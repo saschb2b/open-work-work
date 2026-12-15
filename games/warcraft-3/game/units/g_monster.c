@@ -9,6 +9,7 @@
  * which advances the current animation frame and calls the active umove_t *think callback each game tick.
  */
 #include "g_local.h"
+#include "units/acquisition.h"
 #include "units/death_timing.h"
 #include "units/unit_form.h"
 
@@ -440,7 +441,6 @@ static void unit_spawn_base(edict_t *self) {
     UnitBalance_t const *b = self->data.UnitBalance;
     UnitData_t const *d = self->data.UnitData;
     UnitUI_t const *ui = self->data.UnitUI;
-    UnitWeapons_t const *w = self->data.UnitWeapons;
     cstring_t uber_splat = ui->groundTexture;
     self->s.flags |= EF_UNIT;
     self->runtime.flags = (unit_spawn_aiflags(self->class_id) & AI_IMMOBILE) ? UNIT_BALANCE_BUILDING : 0;
@@ -497,12 +497,9 @@ static void unit_spawn_base(edict_t *self) {
     self->unitinfo.FlyHeight = d->moveHeight;
     self->runtime.sight_radius.day = b->sightRadius;
     self->runtime.sight_radius.night = b->nightSightRadius;
-    /* Unit-table values are immutable after spawn; cache them before the per-frame AI/FOW paths consume them. */
-    self->runtime.acquisition_range = w->acquisitionRange;
+    self->runtime.acquisition_range = G_DefaultAcquisitionRange(self);
     if (self->runtime.acquisition_range <= 0.0f)
         self->runtime.acquisition_range = self->runtime.sight_radius.day * 0.5f;
-    if (self->runtime.sight_radius.day > 0.0f && self->runtime.acquisition_range > self->runtime.sight_radius.day)
-        self->runtime.acquisition_range = self->runtime.sight_radius.day;
     self->think = monster_think;
     /* Blighted gold mines earn gold on an interval instead of via workers. */
     if (G_ActorHasSkill(self, "Abgm")) {

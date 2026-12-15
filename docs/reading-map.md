@@ -99,6 +99,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 campaign screen ambient sound: CampaignStrings `AmbientSound`, AmbienceSounds.slk, the menu's loop | [docs/games/warcraft-3/campaign-ambient.md](games/warcraft-3/campaign-ambient.md) |
 | WC3 campaign completion check: playing every mission to its end headless, plans, results, the driver's cheats | [docs/games/warcraft-3/campaign-completion.md](games/warcraft-3/campaign-completion.md) |
 | WC3 custom-map sweep: running popular maps in bulk, what was fixed, open gaps | [docs/games/warcraft-3/custom-map-compatibility.md](games/warcraft-3/custom-map-compatibility.md) |
+| WC3 tower defense, repeated attacks, selling towers and wave orders | [docs/games/warcraft-3/tower-defense.md](games/warcraft-3/tower-defense.md) |
 | WC3 hero siege maps (X Hero Siege): steps from hero pick to victory, castle damage, the end-game chain, driving a run | [docs/games/warcraft-3/hero-siege.md](games/warcraft-3/hero-siege.md) |
 | WC3 DotA custom-map playability, protected-MPQ load, hashtable demand | [docs/games/warcraft-3/dota-map-playability.md](games/warcraft-3/dota-map-playability.md) |
 | WC3 Reforged-era maps on 1.29.2 data: w3i 33, doo skins, object data v3, 24-slot players, Reforged natives | [docs/games/warcraft-3/reforged-maps.md](games/warcraft-3/reforged-maps.md) |

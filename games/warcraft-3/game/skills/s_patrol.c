@@ -38,7 +38,8 @@ bool G_ResumePatrolContinuation(edict_t *self) {
 }
 
 static void ai_patrol_walk(edict_t *ent) {
-    if (G_ShouldAcquireThisFrame(ent)) {
+    /* A worker keeps patrolling past enemies. It used to attack as on an attack-move. */
+    if (G_ShouldAcquireThisFrame(ent) && !G_UnitIsWorker(ent)) {
         edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
         if (enemy) {
             order_attack(ent, enemy);

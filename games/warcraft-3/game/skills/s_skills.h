@@ -99,6 +99,7 @@ BZ_ABILITY_PROC(CAbilityAttack);
 BZ_ABILITY_PROC(CAbilityAttackGround);
 BZ_ABILITY_PROC(CAbilityBuild);
 BZ_ABILITY_PROC(CAbilityTrain);
+bool G_StructureHasTrainingQueue(edict_t const *producer);
 void TrainSetBuildMove(edict_t *producer);
 void G_RefreshTrainingQueue(edict_t *producer);
 void unit_add_build_queue(edict_t *self, edict_t *item);

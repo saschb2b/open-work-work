@@ -253,6 +253,8 @@ player goes through from the first minute to a finished game, and each step's st
 
 ### Tower defense
 
+See [Tower targeting, sales and wave orders](tower-defense.md) for Counter-Strike TD 4.0 Beta 34.
+
 Players build towers along a path or a maze; creeps spawn in waves, walk to an exit and cost a life each when they
 get there. Three styles: maze TD (players wall the creeps' way with towers: Wintermaul), fixed-lane TD (the path is
 fixed and towers line it: GREEN TD, Element TD, Burbenog TD, Green Circle TD) and fighter TD (players buy fighters

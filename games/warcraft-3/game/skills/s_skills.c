@@ -52,7 +52,7 @@ static ability_t abilitylist[] = {
     { STR_CmdCancel, CAbilityCancel, AB_COMMAND },  // Cancel — engine command
     { STR_CmdCancelBuild, CAbilityCancel, AB_COMMAND },  // Cancel Build — engine command
     { STR_CmdSelectSkill, CAbilitySelectSkill, AB_COMMAND },  // Select Skill — engine command
-    { STR_CmdTrains, CAbilityTrain, 0 },  // Training — internal move identity
+    { STR_CmdTrains, CAbilityTrain, AB_UPDATE },  // Training can run alongside a tower's attack
 
     { "Amrf", CAbilityRavenForm, AB_SPELL | AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Medivh Crow Form */
     { "Arav", CAbilityRavenForm, AB_SPELL | AB_COMMAND | AB_UPDATE, SPELL_TARGET_NONE, raven_orders },  /* Storm Crow Form */

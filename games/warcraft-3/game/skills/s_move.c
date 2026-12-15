@@ -3764,11 +3764,26 @@ static float move_reach_share(edict_t *ent, float reach) {
     return move_limit_reach(ent, reach, updates * MOVE_TURN_STEP / FRAMETIME);
 }
 
+/* Recycling a shared waypoint used to stop a whole wave short of its next region. Resolve the
+ * issued point again without issuing a second order. A formation's point is not its member's
+ * slot, and a reused interaction entity must never become the new target. */
+static bool move_check_goal(edict_t *ent) {
+    edict_t *goal = ent->goalentity;
+    if (!goal || !goal->inuse || !ent->movement) return false;
+    if (ent->movement->active_move_goal_generation == move_goal_generation(goal)) return true;
+    vec2_t point, target;
+    uint32_t const id = G_GetCurrentOrderId(ent);
+    if (!move_goal_is_waypoint(goal) || ent->movement->group_move_id ||
+        (id != G_OrderId("move") && id != G_OrderId("smart")) || !G_GetIssuedOrderPoint(ent, &point)) return false;
+    target = point;
+    if (!G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING)) M_MoveStandPoint(ent, &point, &target);
+    ent->goalentity = Waypoint_addShared(&target);
+    ent->movement->active_move_goal_generation = move_goal_generation(ent->goalentity);
+    return true;
+}
+
 static void ai_move_walk(edict_t *ent) {
-    /* Move's destination may be a private waypoint or an interaction entity.
-     * Reused edict slots must not silently become this order's destination. */
-    if (!ent->goalentity || !ent->goalentity->inuse || !ent->movement ||
-        ent->movement->active_move_goal_generation != move_goal_generation(ent->goalentity)) {
+    if (!move_check_goal(ent)) {
         ent->stand(ent); /* includes FIFO handoff */
         return;
     }

@@ -229,17 +229,24 @@ Open, because the data does not settle it:
 
 ## Acquisition range
 
-A unit scans for targets within `runtime.acquisition_range` (`G_AcquisitionRange`). It is seeded at spawn from
-`UnitWeapons.acquire` (half the day sight radius when the cell is 0, and never more than the day sight radius) and
-is kept by the save as a plain value in `edict_t.runtime`.
+A unit scans within `runtime.acquisition_range` (`G_AcquisitionRange`). Saves retain this value. At spawn,
+`G_DefaultAcquisitionRange` reads `UnitWeapons.acquire`. An armed type with a missing or zero cell uses
+its full day sight in 1.29.2, 900 for the [Counter-Strike TD tower](tower-defense.md) and 1400 for a modified
+Footman. An explicit range can exceed sight. A tower with 800 sight, 2000 attack range and 3000 acquisition
+hit a target 1800 away when a scout revealed it. It ignored the same target in fog, with acquisition set to
+1000, or at 2400 even in sight (`t_tower_acquire.c`). Neutral owners have no player sight grid.
+
+Armed workers stay passive when idle, holding position or patrolling. Attack and attack-move still work.
+The acquisition scan reads the current worker classification. In 1.29.2 a script changing that classification
+on a standing unit sometimes needed a subsequent order before the change took effect.
 
 The World Editor can set a placed creep's acquisition range in `war3map.j` with
 `call SetUnitAcquireRange( u, 200.0 )` (all 64 creeps of `(2)EchoIsles.w3x`). The shore camp on
 `(4)LostTemple.w3m` keeps the type's 500 for the golem and three trolls.
 
 `SetUnitAcquireRange` and `GetUnitAcquireRange` write and read `runtime.acquisition_range`, the same value the
-Reforged unit field `uacq` reaches. `GetUnitDefaultAcquireRange` returns the unit type's `UnitWeapons.acquire`,
-whatever the setter stored. The setter stores the script's value as given, without the spawn-time sight clamp,
+Reforged unit field `uacq` reaches. `GetUnitDefaultAcquireRange` returns the type default described above,
+whatever the setter stored. The setter stores the script's value as given,
 except a value of 50 or less, which 1.29.2 refuses: the unit keeps the range it had, the type's or one set before
 (#1740, `tools/parity/probes/acquire-zero.j`, `wc3_acquire_floor.*`).
 

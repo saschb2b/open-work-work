@@ -831,9 +831,10 @@ uint32_t GetTrainedUnitType(jass_t *j) {
     return jass_pushinteger(j, context->source ? (int32_t)context->source->class_id : context->eventValue);
 }
 uint32_t GetTrainedUnit(jass_t *j) {
-    jassContext_t const *context = jass_getcontext(j);
-    edict_t *trained = context->source ? context->source : context->unit;
-    return jass_pushlighthandle(j, G_EventIn(j, UNIT_EVENTS(TRAIN_START, TRAIN_FINISH)) ? trained : NULL, "unit");
+    /* Only FINISH exposes a unit in 1.29.2. START leaked the hidden queue entry to scripts
+     * and CANCEL substituted the producer when there was no source. */
+    bool const finished = G_EventIn(j, UNIT_EVENTS(TRAIN_FINISH, TRAIN_FINISH));
+    return jass_pushlighthandle(j, finished ? jass_getcontext(j)->source : NULL, "unit");
 }
 uint32_t GetDetectedUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(DETECTED, DETECTED))); }
 uint32_t GetSummoningUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(SUMMON, SUMMON))); }

@@ -1,5 +1,6 @@
 #include <float.h>
 #include "g_local.h"
+#include "units/acquisition.h"
 #include "skills/s_skills.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 
@@ -195,6 +196,16 @@ bool G_ShouldAcquireThisFrame(edict_t const *self) {
            (level.time + G_AcquirePhase(self)) % AI_ACQUIRE_INTERVAL < (uint32_t)FRAMETIME;
 }
 
+/* Armed custom units with an empty acquire cell use their full day sight in 1.29.2. A tower
+ * with a longer authored range can use allied sight, so do not cap that range at its own sight. */
+float G_DefaultAcquisitionRange(edict_t const *self) {
+    UnitWeapons_t const *w = self ? self->data.UnitWeapons : NULL;
+    if (!w) return 0;
+    if (w->acquisitionRange <= 0 && w->attacksEnabled && self->data.UnitBalance)
+        return self->data.UnitBalance->sightRadius;
+    return w->acquisitionRange;
+}
+
 /* Return the spawn-cached range; repeated SLK walks dominated large acquisition scans. */
 float G_AcquisitionRange(edict_t const *self) {
     return self->runtime.acquisition_range;
@@ -284,6 +295,9 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, float limit, bool (*s
         bool const edges = guard || (buildings && G_UnitIsStructure(ent));
         if (edges ? d > reach + ent->collision : d >= radius) continue;
         if (buildings && d >= (edges ? limit : limit - AI_RETARGET_MARGIN)) continue;
+        /* A long-range tower can use its player's shared sight, but checking invisibility alone let it fire
+         * into fog. Neutral owners have no sight grid (G_FowTerrainViewers). */
+        if (self->s.player < PLAYER_NEUTRAL_AGGRESSIVE && !G_FowPlayerCanHoverEntity(self->s.player, ent)) continue;
         uint32_t priority = self->orders && self->orders->creep_guard_enabled &&
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
@@ -383,14 +397,12 @@ void G_UnitAcquire(edict_t *self) {
     if (G_TryUnitIdleAutocast(self))
         return;
 
-    /* Idle units auto-engage the nearest enemy within acquisition range — for
-     * the player's own units too. Units with no attack (workers/critters) and
-     * units already chasing/attacking stay as they are. With nobody to engage,
-     * a computer's or creep's healer heals its side (S_TryUnitAIIdleCast): the
-     * quiet after a fight, which used to heal nobody. */
-    edict_t *best = unit_has_attack(self) ? G_FindNearestEnemy(self, G_AcquisitionRange(self)) : NULL;
+    /* Armed workers used to chase passing enemies. In 1.29.2 they stay idle until ordered to attack.
+     * Leave sight, autocasts and the quieter AI healing turn available to them. */
+    bool const fight = unit_has_attack(self) && !G_UnitIsWorker(self);
+    edict_t *best = fight ? G_FindNearestEnemy(self, G_AcquisitionRange(self)) : NULL;
     if (!best) {
-        if (unit_has_attack(self) && creep_structure_walk(self)) return;
+        if (fight && creep_structure_walk(self)) return;
         if (S_TryUnitAIIdleCast(self)) G_BotIdleCast(self);
         return;
     }

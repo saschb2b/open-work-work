@@ -7877,7 +7877,17 @@ TEST(wc3_building, idle_acquisition_without_autocast_still_auto_attacks) {
     level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(worker);
     ai_stand(worker);
 
-    T_ASSERT(worker->goalentity == enemy);
+    /* A Peasant stays idle even with repair off. A combat unit with the same attack still engages. */
+    T_ASSERT(G_UnitIsWorker(worker));
+    T_ASSERT(worker->goalentity == NULL);
+    edict_t *soldier = alloc_test_unit(BZ_WC3_UNIT_FOOTMAN, 0, 0);
+    soldier->svflags |= SVF_MONSTER;
+    soldier->runtime.acquisition_range = worker->runtime.acquisition_range;
+    soldier->unit_state->attack1 = worker->unit_state->attack1;
+    gi.LinkEntity(soldier);
+    level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(soldier);
+    ai_stand(soldier);
+    T_ASSERT(soldier->goalentity == enemy);
 }
 
 TEST(wc3_building, repair_autocast_ignores_full_health_nearer_building) {

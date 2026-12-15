@@ -138,7 +138,9 @@ static bool group_enum_area_unit(edict_t const *ent) {
  * Area and selection queries continue to exclude all deferred frees. */
 static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
     vec2_t const *pos = &ent->s.origin2;
-    if (!IS_UNIT(ent)) return false;
+    /* A queued trainee is only production progress. Owner and type queries exposed it to scripts
+     * before TRAIN_FINISH, unlike an existing unit hidden with ShowUnit, which both must still list. */
+    if (!IS_UNIT(ent) || G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) return false;
     switch (q->kind) {
         case GROUPENUM_RANGE:
             return Vector2_distance(pos, &q->center) <= q->radius && group_enum_area_unit(ent);
