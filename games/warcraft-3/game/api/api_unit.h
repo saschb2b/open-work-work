@@ -1052,9 +1052,8 @@ uint32_t UnitUseItemTarget(jass_t *j) {
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     API_ALLOC(vec2_t, location);
-    if (whichUnit) {
-        G_ResolveRallyTarget(whichUnit, location, NULL);
-    }
+    if (G_ResolveRallyTarget(whichUnit, location, NULL) == RALLY_TARGET_SELF)
+        *location = (vec2_t){ 0 };
     return 1;
 }
 uint32_t GetUnitRallyUnit(jass_t *j) {
