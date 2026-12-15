@@ -15,12 +15,7 @@
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
-
-/* Hero per-attribute regen bonuses (WC3 Units\MiscGame.txt):
- * StrRegenBonus=0.05 HP/sec per Strength, IntRegenBonus=0.05 mana/sec per
- * Intelligence.  hero.str/intel are 0 on non-heroes, so this only affects heroes. */
-#define STR_REGEN_BONUS 0.05f
-#define INT_REGEN_BONUS 0.05f
+#include "units/hero_regeneration.h"
 
 /* IS_HOLLOW is shared and lives in g_local.h. */
 #define IS_STATIC(ent) (ent->movetype == MOVETYPE_NONE)
@@ -239,8 +234,7 @@ static bool G_UnitRegeneratesHP(edict_t const *ent) {
 
 /* Hit-point regeneration (WC3 'uhpr', HP/second), plus a hero's Strength
  * regen bonus (MiscGame StrRegenBonus = 0.05 HP/sec per Strength). Only base
- * healthRegen ('uhpr') is gated by 'uhrt' regenType; Strength, Unholy Aura,
- * and item HP regeneration always tick on living, wounded units (retail 1.29.2).
+ * healthRegen ('uhpr') is gated by 'uhrt' regenType.
  * Fix (#1612): a unit in a training queue is skipped. Its life is its training progress (skills/s_train.c), so
  * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55. */
 static void G_RunHealthRegen(edict_t *ent) {
@@ -248,10 +242,8 @@ static void G_RunHealthRegen(edict_t *ent) {
         !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
         (ent->health.value < ent->health.max_value ||
          (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
-        float const str_regen = game.constants.combatConstantsLoaded ? game.constants.strRegenBonus : STR_REGEN_BONUS;
         float const aura = S_RegenerationHealthAura(ent);
-        float rate = aura +
-                     (float)(ent->unit_state ? ent->unit_state->hero.str : 0) * str_regen +
+        float rate = aura + G_HeroStrengthRegeneration(ent) +
                      S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
                      S_UnitAbilityLifeRegen(ent);
         if (G_UnitRegeneratesHP(ent)) rate += ent->data.UnitBalance->healthRegen;
@@ -328,9 +320,7 @@ void G_RunEntity(edict_t *ent) {
                !S_UnitHasStatus(ent, MAKEFOURCC('B','E','i','m'))) {
         /* "Normal" regeneration is what AIrm's DataA ("Mana Regeneration Bonus (as fraction of normal)") scales:
          * the unit's own umpr and its Intelligence term, not other bonuses or auras. */
-        float const int_regen = game.constants.combatConstantsLoaded ? game.constants.intRegenBonus : INT_REGEN_BONUS;
-        float const normal = (!S_UnitAbilityEvent(ent, A_NATURAL_MANA_REGEN_BLOCKED) ? ent->data.UnitBalance->manaRegen
-            : 0.0f) + (float)(ent->unit_state ? ent->unit_state->hero.intel : 0) * int_regen;
+        float const normal = G_UnitNaturalManaRegeneration(ent);
         float const rate = normal * (1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MANA_REGEN_PERCENT))
                  + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0) + S_BrillianceManaRegen(ent)
                  + S_RegenerationManaAura(ent);

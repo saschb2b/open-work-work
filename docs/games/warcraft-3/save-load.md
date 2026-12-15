@@ -170,6 +170,11 @@ has no string payload and still occupies its parent/child slot. Non-null strings
 the fixed-size string payload. `wc3_jass_stored_strings.hashtable_null_empty_and_text_survive_a_save` clears the
 slots between saving and restoring them.
 
+Version 269 (browser 129) uses two bits of `edict_t.unit_flags` for Strength and Intelligence regeneration refreshed
+independently during the current `PauseUnit` (#1692). Even a setter call with the original attribute value changes
+regeneration. The round-trip `wc3_paused_hero_regeneration.independent_attribute_refreshes_survive_a_save` restores
+a Strength-only Archmage, an Intelligence-only Archmage and a base-regeneration control with identical attributes.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

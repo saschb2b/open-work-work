@@ -254,7 +254,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 123 persists Shadowmeld's night counter and more precise running day/night time (native 263). */
 /* Browser version 124 persists the scripted time-of-day scale (native 264). */
 /* Browser version 125: hashtable string records distinguish null from empty (native 265). */
-static uint32_t const save_version = 125;
+/* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
+static uint32_t const save_version = 129;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -456,7 +457,8 @@ static uint32_t const save_version = 125;
  * It also stores double-precision elapsed clock time and the natural-advance flag (#2347). */
 /* Version 264 persists SetTimeOfDayScale's signed multiplier in level.timeofday (#2346). */
 /* Version 265 gives hashtable strings a presence byte so saved nulls and empty strings remain distinct (#1910). */
-static uint32_t const save_version = 265;
+/* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
+static uint32_t const save_version = 269;
 
 #endif
 
