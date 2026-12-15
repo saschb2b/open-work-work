@@ -88,7 +88,7 @@ struct client_state {
     uint32_t dynamicPicCursor;
     font_t const *fonts[MAX_FONTSTYLES];
     PATHSTR configstrings[MAX_CONFIGSTRINGS];
-    uint8_t sound_bus_loss[S_BUS_COUNT]; /* Game-authored attenuation independent of user settings. */
+    uint8_t sound_bus_loss[S_GAIN_COUNT]; /* Bus and policy attenuation independent of user settings. */
     centity_t ents[MAX_CLIENT_ENTITIES];
     /* Game-authored HUD-only stats; no spatial or world-visibility information. */
     struct { uint8_t hp, mana, has_mana, valid; } ui_entity_stats[MAX_CLIENT_ENTITIES];

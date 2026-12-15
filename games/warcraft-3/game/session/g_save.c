@@ -285,7 +285,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 146 stores launch-adjusted weapon damage (native 286). */
 /* Browser version 147 saves suspended text tags and trigger counters and retirement (native 287). */
 /* Browser version 148 saves script effect handles independently of art (native 288). */
-static uint32_t const save_version = 148;
+/* Browser version 149 adds per-listener effect group gains (native 289). */
+static uint32_t const save_version = 149;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -510,7 +511,8 @@ static uint32_t const save_version = 148;
 /* Version 286 includes rounded weapon bonuses in the saved projectile damage (#2265). */
 /* Version 287 saves suspended text tags and trigger counters and retirement. */
 /* Version 288 saves script effect creation points and retired coordinates separately from visual edicts. */
-static uint32_t const save_version = 288;
+/* Version 289 adds per-listener effect group gains. */
+static uint32_t const save_version = 289;
 
 #endif
 

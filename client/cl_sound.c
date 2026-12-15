@@ -50,12 +50,13 @@ static void CL_UpdateSoundMix(void) {
         .mono = Cvar_Integer("s_mono", 0) != 0,
     };
     FOR_LOOP(i, S_BUS_COUNT) mix.bus[i] *= 1.0f - cl.sound_bus_loss[i] / 255.0f;
+    memcpy(mix.group_loss, cl.sound_bus_loss + S_BUS_COUNT, sizeof(mix.group_loss));
     S_SetMix(&mix);
     /* Silent speech is refused rather than played at zero, so a unit's portrait does not talk without a voice. */
     S_MuteSounds(Cvar_Integer("s_responses", 1) && mix.bus[S_BUS_VOICE] > 0 ? 0 : SOUND_RESPONSE);
 }
 
-void CL_SetSoundBusGain(soundBus_t bus, uint8_t gain) {
+void CL_SetSoundBusGain(unsigned bus, uint8_t gain) {
     cl.sound_bus_loss[bus] = UINT8_MAX - gain;
     CL_UpdateSoundMix();
 }

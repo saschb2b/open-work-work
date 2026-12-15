@@ -12,7 +12,8 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 79 // v79: svc_minimap_ping can reset recall without drawing a marker (#2475).
+#define BZ_PROTOCOL_VERSION 80 // v80: svc_sound_bus_gain can scale independent sound policy groups (#2656).
+                               // v79: svc_minimap_ping can reset recall without drawing a marker (#2475).
                                // v78: entityState_t.flags can exempt models from the playable boundary tint (#2334).
                                // v77: svc_sound_control can seek a tagged start in source milliseconds (#2017).
                                // v76: tooltips may lead with UI_TOOLTIP_NEAR_SOURCE to anchor to the source (#2061).
