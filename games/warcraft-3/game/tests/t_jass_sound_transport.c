@@ -60,14 +60,14 @@ TEST(wc3_jass_sound_transport, an_abrupt_stop_reaches_playback_and_leaves_an_unr
         "    call StartSound(primary)\n"
         "    call BJassAssert(GetSoundIsPlaying(primary), \"immediate restart reads playing\")\n"
         "endfunction\n"
-        "function Overlap takes nothing returns nothing\n"
+        "function StartPrimary takes nothing returns nothing\n"
         "    call StartSound(primary)\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "    set primary = CreateSound(\"TestUI\\\\Sounds\\\\stop-a.wav\", false, false, false, 10, 1000, \"\")\n"
         "    set independent = CreateSound(\"TestUI\\\\Sounds\\\\stop-b.wav\", false, false, false, 10, 1000, \"\")\n"
         "    call SetSoundDuration(primary, 3000)\n"
-        "    call SetSoundDuration(independent, 3000)\n"
+        "    call SetSoundDuration(independent, 5000)\n"
         "    call StartSound(primary)\n"
         "    call StartSound(independent)\n"
         "endfunction\n"));
@@ -75,7 +75,12 @@ TEST(wc3_jass_sound_transport, an_abrupt_stop_reaches_playback_and_leaves_an_unr
     script_sound_control_writes = script_sound_control_broadcasts = 0;
     level.time += 500;
     level.framenum++;
-    jass_callbyname(level.vm, "Overlap", false);
+    jass_callbyname(level.vm, "StartPrimary", false);
+    T_EQ(script_sound_starts, 2u);
+    /* Let the primary finish to obtain a genuine second sequence while the independent voice is live. */
+    level.time += 2600;
+    level.framenum++;
+    jass_callbyname(level.vm, "StartPrimary", false);
     T_EQ(script_sound_starts, 3u);
     jass_callbyname(level.vm, "StopPrimary", false);
     T_ASSERT(!jass_rterror_pending(level.vm));

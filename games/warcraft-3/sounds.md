@@ -370,8 +370,16 @@ playback identifiers therefore live with the VM handle and are omitted from save
 remain separate.
 
 For warm ordinary broadcast one-shots, only the first start of a file in a simulation frame is admitted
-(#1963). Later starts on the same handle can overlap. A stop followed immediately by a restart leaves the new
-voice eligible. The cold-load behavior and different-handle admission at a 150 ms stagger remain open.
+(#1963). A later start on that still-playing handle leaves the original voice and end time intact.
+An abrupt stop permits an immediate restart. A different handle of the same file can play 150 ms later,
+as heard in the staggered Error.wav recordings. Cold admission and the number of audible voices for
+four staggered handles remain open.
+
+Run `python3 tools/oww.py parity tools/parity/probes/sound-active-restart.j --record` for the
+four-file control. At +1 s the short Error clip can restart, while Hint, Warning and GoodJob are still
+playing. At +3.2 s all four have ended unless explicitly stopped and restarted at +1 s, in which
+case GoodJob still plays. Avoid using the exact end of a clip as a reference sample. Retail runs
+disagreed at +2.0 s for Hint and +2.6 s for GoodJob.
 
 The client mixer currently decodes WAV PCM only. Campaign dialogue and thematic music assets authored as MP3 therefore remain unsupported even when registration and recipient routing are correct. Music/thematic-music natives should stay explicit gaps until a compressed-audio/music transport exists.
 
