@@ -158,6 +158,11 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 78 assigns bit 31 of the existing entity flags to `EF_NO_BOUNDARY_TINT` (#2334). The flag is
+authored in the recipient's snapshot and is carried by the existing four-byte delta field, including replays.
+Clients pass it to the renderer as `RF_NO_BOUNDARY_TINT`. It affects only the playable-boundary model tint.
+Version 77 clients would still tint these models. The authoritative entity and save formats are unchanged.
+
 Protocol version 70 adds a float after a `TE_TEXT_TAG`'s font: the tag's exact em in UI pixels at 600 lines
 (height × 600, before the font size rounds it). The client takes the tag's whole-pixel glyph steps at the 0.05 tag's
 size and scales them to that em, as 1.29.2 spaces every text tag

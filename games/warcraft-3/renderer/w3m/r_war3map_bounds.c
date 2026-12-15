@@ -50,9 +50,10 @@ rect_t R_MinimapWorld(void) {
 
 /* 1.29.2's BoundaryObject tint is one weight per model. The west and south thresholds start half a tile outside
  * the playable rectangle. East and north start at the rectangle's maximum coordinates (#1766, #2334).
- * A view without boundary tint or a model drawn without fog has zero weight. */
+ * A view without boundary tint, an exempt model, or a model drawn without fog has zero weight. */
 float R_W3BoundaryObject(renderEntity_t const *entity) {
-    if (tr.scene.fogBounds.z <= tr.scene.fogBounds.x || (entity->flags & RF_NO_FOGOFWAR)) return 0.0f;
+    if (tr.scene.fogBounds.z <= tr.scene.fogBounds.x ||
+        (entity->flags & (RF_NO_FOGOFWAR | RF_NO_BOUNDARY_TINT))) return 0.0f;
     rect_t const a = R_W3PlayableWorld();
     vec3_t const o = entity->origin;
     float const half_tile = TILE_SIZE * 0.5f;

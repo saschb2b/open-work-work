@@ -47,6 +47,7 @@
 #include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
 #include "hud/score_screen_table.h"
+#include "units/effect_draw.h"
 #include "units/ghost_draw.h"
 #include "script/jass_ability_presentation.h"
 #include <stdarg.h>
@@ -2845,6 +2846,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
     G_CustomizeGhostDraw(player, ent, state);
+    G_CustomizeEffectBoundary(ent, state);
     /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
      * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */
     if (player < MAX_PLAYERS && viewer->ps.number == player && (ent->selected & G_ClientViewBit(viewer)))
