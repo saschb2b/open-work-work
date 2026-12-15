@@ -1555,6 +1555,8 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     uint32_t const order = alive ? G_OrderId(S_AbilityOrder(caster, code)) : 0;
     uint32_t const unorder = alive ? G_OrderId(S_ToggleOrder(code, false)) : 0; /* the way back's, "unrobogoblin" */
     uint32_t const waiting = alive ? G_UnitQueuedOrderCount(caster) : 0; /* orders given during the hold (#1474) */
+    bool const rage = G_AbilityCode(code) == MAKEFOURCC('A','N','c','r');
+    uint32_t const rank = alive && rage ? S_SpellLevel(caster, code) : 0, serial = alive ? caster->serial : 0;
     abilityitem_t const item = S_AbilityItem(code);
 
     /* A unit morph changes the unit's type now, at its end (spell_unit_morph, #1670); orders wait for the hold (#1474),
@@ -1564,12 +1566,13 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
     else {
         if (caster && caster->inuse)
-            spell_publish_end(caster, code, G_AbilityCode(code) == MAKEFOURCC('A','N','c','r') ? &none : NULL);
+            spell_publish_end(caster, code, rage ? &none : NULL);
         G_FreeEdict(thinker);
         /* FINISH and ENDCAST run their triggers now, under the morph's order, as spell_cast_end runs them (#1496):
          * they waited for the next frame and read the order given during the hold (#1474). */
         G_RunEventsNow();
     }
+    if (rank && caster->serial == serial) S_ApplyChemicalRageBuff(caster, code, rank);
     /* Fix (#2023): a way back cast by its Unorder (unrobogoblin) kept that order after the hold, since only the base
      * order ended it; 1.29.2's Tinker read no order a second after turning back, as after the way out (hero-morphs.j). */
     if (alive && order && (G_GetCurrentOrderId(caster) == order || G_GetCurrentOrderId(caster) == unorder))
@@ -1596,7 +1599,9 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         return;
     }
     if (caster->inuse && !M_IsDead(caster) && (hold = S_SpellMorphMs(caster, thinker->class_id))) {
-        cast->phase = CAST_HOLD, cast->phase_end = G_Time() + hold;
+        /* #2193. A timer can order Chemical Rage between frames. Count Dur from its EFFECT. */
+        uint32_t const at = G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','N','c','r') ? S_CastTime() : G_Time();
+        cast->phase = CAST_HOLD, cast->phase_end = at + hold;
         return;
     }
     /* Fix (#1376): an effect that ended its caster's order cut the cast, ENDCAST alone: 1.29.2's Mirror Image, which
@@ -1612,7 +1617,7 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         return;
     }
     cast->phase = CAST_BACKSWING;
-    cast->phase_end = (level.timer_at ? level.timer_at : G_Time()) +
+    cast->phase_end = S_CastTime() +
         spell_cast_ms(caster, thinker->class_id, cast->source_item, true);
     /* Fix (#1247): Heal holds its order to its cooldown's end, where it heals again or ends (spell_cast_end); 1.29.2's
      * Priest ended it at effect + 1.02 s, past its 0.67 s backswing, where every other cast's order ends. */
@@ -2037,8 +2042,13 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
  * casts in entity order and let the normal thinker suspend paused casts once. */
 bool S_CastFrameDeadline(edict_t *ent, uint64_t *remaining) {
     channel_t const *cast = G_GetChannel(ent);
-    if (!cast || (cast->phase != CAST_POINT && cast->phase != CAST_BACKSWING)) return false;
-    uint32_t const left = G_Time() - cast->phase_end;
+    if (!cast) return false;
+    bool const revert = ent->think == morph_end;
+    if (revert || cast->phase == CAST_HOLD) {
+        if (G_AbilityCode(ent->class_id) != MAKEFOURCC('A','N','c','r')) return false;
+    } else if (cast->phase != CAST_POINT && cast->phase != CAST_BACKSWING) return false;
+    uint32_t const due = revert ? (ent->freetime ? ent->freetime : ent->spawn_time) : cast->phase_end;
+    uint32_t const left = G_Time() - due;
     if (!left || left >= FRAMETIME) return false;
     edict_t *caster = S_SpellChannelOwner(ent);
     if (!caster || !G_UnitIsWorldActive(caster) || G_IsDeferredFree(caster)) return false;

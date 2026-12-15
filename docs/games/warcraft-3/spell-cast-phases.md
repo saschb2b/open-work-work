@@ -312,7 +312,12 @@ comes with it. `spell_hero_morph` (`s_spell.c`) has `spell_hold_end` send these 
 - `metamorphosis_take` (`s_requested_abilities.c`) and `tinker_robo_toggle` (`s_tinker.c`) turn the Hero there.
 - `morph_end` runs the way back in two steps. At `HeroDur` it publishes `S_SpellPublishEffect` and drops the buff.
   At `freetime` (`Dur` later) it turns the Hero back.
-- With 100 ms frames, Chemical Rage's 0.35 s ends on the 0.4 s frame, a tick after retail.
+- Chemical Rage (#2193) uses the cast clock for both holds and the free return. `S_CastFrameDeadline`
+  reads the initial hold's `phase_end`, then the return thinker's `spawn_time` and `freetime`. The timer pass
+  runs fractional deadlines before later map timers. Frame boundaries keep their usual entity order.
+  An order at 1.030 s ends at 1.380 s and returns at 16.380 s, with normal form due at 16.730 s.
+  ENDCAST sees the alternate form and the original order before the buff appears. The free EFFECT sees
+  the alternate form without the buff. See `wc3_rage_clock.*` and `tools/parity/probes/rage-clock.j`.
 - Whether orders wait during the way back's `Dur` is not measured; they don't here.
 
 What the Hero keeps across the morph (its own armor and life, plus the ability's bonus) and `Aatk` are the rest of
