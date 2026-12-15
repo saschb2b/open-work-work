@@ -101,6 +101,7 @@ static void wmo_end(slkTestData_t *rows, slkTestData_t *old) {
 }
 
 #include "wisp_script_move.inc"
+#include "wisp_target_cargo.inc"
 
 TEST(wc3_wisp_mining_order, harvest_readback_survives_boarding_and_load_until_depletion) {
     slkTestData_t *rows, *old;
