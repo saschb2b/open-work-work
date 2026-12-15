@@ -560,6 +560,12 @@ counter-clockwise from each ring's south-west corner, the unit on the first free
 requested point stays. The retail addresses and the walk are in
 [custom map compatibility](custom-map-compatibility.md#footmen-frenzy).
 
+The position natives keep each axis between the world minimum and the world maximum minus one 32-unit pathing
+cell. On Lost Temple, retail accepted `(-9984, -10496)` through `(10464, 9952)`. It kept a point one unit above
+the minimum and clamped a point one unit below the world maximum. Both natives also cancel a current Move order,
+even when repositioned to the same point. A region notification sees the canceled order. Raw `SetUnitX/Y` keep
+the supplied coordinates and the current walk.
+
 Open Work Work implements it in `G_FindUnitUnstuckPosition()` (`g_spawn.c`, tests in `t_createunit_ring.c`). Each
 candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live
 blockers in the mover's overlapping collision domain(s). Authored building/destructable
