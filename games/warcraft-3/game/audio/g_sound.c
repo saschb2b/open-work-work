@@ -284,7 +284,11 @@ static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t varian
     if (sound > 0 && sound < MAX_SOUNDS) {
         sound_index_policy[sound] = policy;
         sound_index_row[sound] = row;
-        sound_index_volume[sound] = MAX(0.0f, MIN(1.0f, row->Volume / 127.0f));
+        /* Channel 8 UI cues match the measured script curve at 80 and 105. Linear gain made the upkeep
+         * ring and completion announcements too loud by different amounts (#2437, #2415). */
+        sound_index_volume[sound] = (policy.flags & SOUND_INTERFACE) && policy.group == 8
+            ? G_JassSoundGainForVolume(lroundf(row->Volume))
+            : MAX(0.0f, MIN(1.0f, row->Volume / 127.0f));
         sound_index_volume_valid[sound] = true;
     }
     return sound;

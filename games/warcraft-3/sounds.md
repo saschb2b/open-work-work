@@ -205,6 +205,13 @@ known WC3 command error key
 ```
 
 SLK-backed immediate/queued UI sounds use their authored row volume when sent.
+For channel 8 in `UISounds.slk`, registration converts that level with the measured
+`SetSoundVolume` curve. With the same raw Error.wav reference, the 1.29.2 upkeep
+ring (level 80, #2437) was 5.6 dB below linear playback. Human upgrade and research
+completion (both 105, #2415) were 3.62 and 3.61 dB below it. The packet gains
+change from 160 to 83 and 210 to 139 out of 255 respectively. These measurements
+cover the game UI path, leaving other channels and explicit script gains independent.
+
 Gameplay carries established Warcraft failures as external keys instead of
 English text. Resource/training/building-upgrade, spell, inventory, shop-purchase,
 known corpse, and known build-placement failures call `G_ShowCommandErrorKey`
