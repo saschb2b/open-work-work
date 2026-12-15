@@ -15,8 +15,8 @@ typedef struct harvestLumberTuning_s {
     float search_range;
 } harvestLumberTuning_t;
 
-/* Resolve the worker's authored harvest alias, including runtime-added aliases. */
-static uint32_t harvest_actor_ability_alias(edict_t const *ent, uint32_t base_code) {
+/* Resolve an owned ability by its base code, including runtime-added aliases. */
+static uint32_t actor_ability_alias(edict_t const *ent, uint32_t base_code) {
     char alias_name[5] = {0};
 
     if (!ent) return 0;
@@ -41,8 +41,8 @@ static uint32_t harvest_actor_ability_alias(edict_t const *ent, uint32_t base_co
 
 /* Prefer the lumber-only ability and otherwise use the shared Harvest ability. */
 static uint32_t harvest_lumber_alias(edict_t const *ent) {
-    uint32_t alias = harvest_actor_ability_alias(ent, MAKEFOURCC('A','h','r','l'));
-    return alias ? alias : harvest_actor_ability_alias(ent, MAKEFOURCC('A','h','a','r'));
+    uint32_t alias = actor_ability_alias(ent, MAKEFOURCC('A','h','r','l'));
+    return alias ? alias : actor_ability_alias(ent, MAKEFOURCC('A','h','a','r'));
 }
 
 /* Confirm that the worker has authoritative lumber-harvest data with capacity. */
@@ -60,7 +60,7 @@ bool S_HarvestCanLumber(edict_t const *ent) {
 
 /* Confirm that the worker has authoritative gold-harvest data with capacity. */
 bool S_HarvestCanGold(edict_t const *ent) {
-    uint32_t const alias = harvest_actor_ability_alias(ent, MAKEFOURCC('A','h','a','r'));
+    uint32_t const alias = actor_ability_alias(ent, MAKEFOURCC('A','h','a','r'));
     AbilityData_t const *data;
 
     if (!alias) return false;
@@ -590,6 +590,8 @@ bool harvest_auto_start_lumber(edict_t *self) {
 bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
     int32_t index;
     if (!ent || !code || actor_has_skill(ent, code)) return false;
+    /* A locked Backpack already occupies the inventory, so retail rejects a second AInv (#2530). */
+    if (code == MAKEFOURCC('A','I','n','v') && actor_ability_alias(ent, code)) return false;
     /* 1.29.2 never gives Attack back: UnitAddAbility(u, 'Aatk') after its removal answered false and the unit stayed
      * unarmed (tools/parity/probes/remove-attack.j). */
     if (code == BZ_AATK && G_ActorSkillRemoved(ent, code)) return false;
@@ -1029,7 +1031,7 @@ static umove_t wisp_harvest_mine;
 static umove_t wisp_harvest_walk;
 
 static uint32_t wisp_harvest_alias(edict_t const * ent) {
-    return harvest_actor_ability_alias(ent, MAKEFOURCC('A','w','h','a'));
+    return actor_ability_alias(ent, MAKEFOURCC('A','w','h','a'));
 }
 
 static void wisp_harvest_warn_invalid_data(uint32_t alias) {
@@ -1370,7 +1372,7 @@ BZ_ABILITY_PROC(CAbilityWispHarvest) {
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource) {
     if (resource == RETURN_RESOURCE_LUMBER) return S_HarvestCanLumber(unit) || S_WispHarvestCanLumber(unit);
     return S_HarvestCanGold(unit) || wisp_harvest_alias(unit) ||
-           harvest_actor_ability_alias(unit, MAKEFOURCC('A','a','h','a'));
+           actor_ability_alias(unit, MAKEFOURCC('A','a','h','a'));
 }
 
 /* Send a worker to a tree or a mine the way its own ability gathers there, as the player's Gather order does.

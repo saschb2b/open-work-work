@@ -581,15 +581,6 @@ static void item_regeneration_pulse(edict_t *target, uint32_t code, uint32_t lev
     }
 }
 
-/* The generic sweep removes the status before dispatching its last tick. Catch up only through expiry. */
-static bool item_regeneration_finish(edict_t *ent, heroabilitystatus_t *status) {
-    while (unit_status_take_due_tick(status, ITEM_REGEN_TICK_MS, status->timestamp - 1u))
-        item_regeneration_pulse(ent, status->source_ability, status->rank);
-    if (status->next_tick == status->timestamp)
-        item_regeneration_pulse(ent, status->source_ability, status->rank);
-    return true;
-}
-
 BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     if ((msg == A_VALIDATE || msg == A_EXECUTE) && call && call->item && call->target &&
         call->item->code == MAKEFOURCC('A','I','r','l')) {
@@ -619,14 +610,16 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     }
     if (msg == A_STATUS_REMOVE && call && call->status.reason == STATUS_REMOVE_EXPIRE && call->status.slot) {
         heroabilitystatus_t *status = call->status.slot;
-        if (item_replenishment_potion(status->source_ability) && status->timestamp &&
-            status->timestamp <= G_Time() && !M_IsDead(ent))
-            return item_regeneration_finish(ent, status);
-        if (status->code == ITEM_REGEN_LIFE_BUFF && status->timestamp && status->timestamp <= G_Time() &&
-            !M_IsDead(ent) && item_life_buff(status->source_ability, status->rank)) {
-            /* The 45th pulse lands at expiry on an unrefreshed scroll or salve. The generic sweep expires it
+        bool const life = status->code == ITEM_REGEN_LIFE_BUFF && item_life_buff(status->source_ability, status->rank);
+        if ((life || item_replenishment_potion(status->source_ability)) && status->timestamp &&
+            status->timestamp <= G_Time() && !M_IsDead(ent)) {
+            /* The last pulse lands at expiry for scrolls, salves and replenishment potions. The sweep expires it
              * before dispatching ticks. A refresh off phase only pays the pulses that were due by expiry. */
-            return item_regeneration_finish(ent, status);
+            while (unit_status_take_due_tick(status, ITEM_REGEN_TICK_MS, status->timestamp - 1u))
+                item_regeneration_pulse(ent, status->source_ability, status->rank);
+            if (status->next_tick == status->timestamp)
+                item_regeneration_pulse(ent, status->source_ability, status->rank);
+            return true;
         }
     }
     if (msg == A_STATUS_TICK && call && call->status.slot) {

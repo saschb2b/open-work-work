@@ -24,7 +24,7 @@ TEST(wc3_item_parity, script_inventory_on_peasant) {
         "  local unit f = CreateUnit(Player(0), 'hfoo', 256, 0, 0)\n"
         "  call CheckPack(Player(0))\n"
         "  call CheckPack(Player(1))\n"
-        "  call UnitAddAbility(f, 'AInv')\n"
+        "  call BJassAssert(not UnitAddAbility(f, 'AInv'), \"Backpack already present\")\n"
         "  call BJassAssert(UnitInventorySize(f) == 0, \"Backpack locked\")\n"
         "endfunction\n"));
 }

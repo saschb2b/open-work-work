@@ -91,5 +91,4 @@ item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown,
   [#1654](https://github.com/saschb2b/open-work-work/issues/1654).
 - **Script-added Peasant inventory.** An authored inventory works in both engines. In retail a stock Peasant
   given `AInv` through `UnitAddAbility` reads six usable slots. The earlier Footman, Knight, Priest and Rifleman
-  control read zero. The stock Peasant mismatch is tracked in
-  [#2530](https://github.com/saschb2b/open-work-work/issues/2530).
+  controls read zero because their [authored Backpack already owns the inventory](inventory-and-items.md#inventory-capability-and-capacity).
