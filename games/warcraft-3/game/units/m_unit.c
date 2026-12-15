@@ -2700,12 +2700,7 @@ void unit_updatestatuses(edict_t *ent) {
     if (militia_expired && !M_IsDead(ent)) {
         S_MilitiaExpire(ent);
     }
-    if (kill && !M_IsDead(ent)) {
-        G_SetHealth(ent, 0);
-        if (ent->die) {
-            ent->die(ent, ent->owner);
-        }
-    }
+    if (kill && !M_IsDead(ent)) S_ExpireTimedLife(ent);
 }
 
 /* Pure preflight for producers: validate before resource commit.

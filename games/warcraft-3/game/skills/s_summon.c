@@ -8,6 +8,24 @@
 #define ID_LAVA_CONTROLLER MAKEFOURCC('L','v','S','p')
 #define ID_TIMED_LIFE MAKEFOURCC('B','T','L','F')
 
+void S_ExpireTimedLife(edict_t *unit) {
+    uint32_t const ability = unit->summon_ability;
+    uint32_t const serial = unit->serial;
+    bool const feral_spirit = ability == MAKEFOURCC('A', 'O', 's', 'f') &&
+        (unit->aiflags & AI_SUMMON_EXPLODES_ON_DEATH);
+
+    if (ability == MAKEFOURCC('A', 'H', 'w', 'e')) {
+        heroabilitystatus_t *buff = unit_findstatus(unit, MAKEFOURCC('B', 'H', 'w', 'e'));
+        if (buff) unit_removestatus(unit, buff, STATUS_REMOVE_EXPIRE);
+    }
+    G_SetHealth(unit, 0.0f);
+    SAFE_CALL(unit->die, unit, unit->owner);
+    /* A stock wolf's death already hides it and selects corpse removal. Keep
+     * that dead handle through the same-frame entity tick and the next polls. */
+    if (feral_spirit && unit->inuse && unit->serial == serial)
+        unit->wait = 1.8f + FRAMETIME / 1000.0f;
+}
+
 static edict_t *lava_controller(edict_t const *unit) {
     if (!unit || !unit->inuse) return NULL;
     FILTER_EDICTS(marker, marker->class_id == ID_LAVA_CONTROLLER &&

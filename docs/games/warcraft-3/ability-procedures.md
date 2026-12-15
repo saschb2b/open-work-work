@@ -309,6 +309,11 @@ flight height and bypasses water/bridge support and Swim-tag synchronization.
 flying summons at one point and checks separation and the second unit's
 180-unit flight height before any scheduler tick can repair it.
 
+At natural timed-life expiry, a stock Water Elemental loses its `BHwe` presentation buff in the death callback and
+stays unhidden. A stock Spirit Wolf is hidden by the next poll and remains readable as a dead unit for about 1.8 s.
+`wc3_summon_expiry.*` checks the same expiry path and verifies that the wolf's queued death still has a live handle.
+See #1792 for the separate observations about manual cancellation and the first death callback.
+
 The procedure conversion is covered by game tests for direct registry metadata, shared-procedure aliases,
 Holy Bolt validation/execution, command dispatch, item charge consumption, autocast state, ability membership
 and levels, persistent updates, animation ownership and save-safe rawcode identity. Run:
