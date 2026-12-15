@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_destructable.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
 #endif
@@ -56,6 +57,20 @@ static void G_ApplyDestructableDeathPathing(edict_t *ent) {
     ent->s.flags &= ~EF_GROUND_SURFACE;
 }
 
+/* Derived from war3map.doo at spawn and load. A dynamic object reusing a slot has no map placement. */
+static bool boundary[MAX_ENTITIES];
+
+bool G_IsBoundaryDestructable(edict_t const *ent) {
+    destructable_t const *dstr = G_GetDestructable(ent);
+    return dstr && dstr->map_placed && boundary[ent->s.number];
+}
+
+static void G_BindDestructablePlacement(edict_t *ent, destructable_t *dstr, doodad_t const *placement) {
+    boundary[ent->s.number] = placement->flags == 3; /* Lost Temple boundary trees, #1649 */
+    dstr->drop_sets = placement->droppableItemSets;
+    ARRAY_COUNT(dstr->drop_sets) = placement->num_droppedItemSets;
+}
+
 /* Saved records retain logical placement state; map/model pointers are rebuilt. */
 void G_RestoreDestructableData(edict_t *ent) {
     destructable_t *dstr = G_GetDestructable(ent);
@@ -71,8 +86,7 @@ void G_RestoreDestructableData(edict_t *ent) {
         bool found = false;
         FOR_EACH_LIST(doodad_t const, placement, CM_GetDoodads()) {
             if (placement->unitID != dstr->editor_id || placement->doodID != ent->class_id) continue;
-            dstr->drop_sets = placement->droppableItemSets;
-            ARRAY_COUNT(dstr->drop_sets) = placement->num_droppedItemSets;
+            G_BindDestructablePlacement(ent, dstr, placement);
             found = true;
             break;
         }
@@ -395,8 +409,7 @@ void G_InitializeDestructablePlacement(edict_t *ent, doodad_t const *placement) 
 
     dstr->editor_id = placement->unitID;
     dstr->item_table = placement->droppedItemSetPtr;
-    dstr->drop_sets = placement->droppableItemSets;
-    ARRAY_COUNT(dstr->drop_sets) = placement->num_droppedItemSets;
+    G_BindDestructablePlacement(ent, dstr, placement);
     dstr->loot_processed = false;
     dstr->placement_solid = (placement->flags & 2) != 0;
     visible = placement->flags != 0;

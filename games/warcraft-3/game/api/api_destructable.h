@@ -1,3 +1,5 @@
+#include "world/g_destructable.h"
+
 uint32_t CreateDestructable(jass_t *j) {
     int32_t objectid = jass_checkinteger(j, 1);
     float x = jass_checknumber(j, 2);
@@ -141,7 +143,7 @@ uint32_t IsDestructableInvulnerable(jass_t *j) {
     return jass_pushboolean(j, d && G_UnitHasFlag(d, UNIT_FLAG_INVULNERABLE));
 }
 uint32_t EnumDestructablesInRect(jass_t *j) {
-    /* Visit every destructable inside the rect, exposing each as the enum
+    /* Visit non-boundary destructables inside the rect, exposing each as the enum
      * destructable (GetEnumDestructable) while the action runs.  Mirrors
      * GroupEnumUnitsInRect + ForGroup; like GroupEnumUnitsInRect we ignore the
      * boolexpr filter (arg 2) for now. */
@@ -157,6 +159,7 @@ uint32_t EnumDestructablesInRect(jass_t *j) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = &globals.edicts[i];
         if (G_IsDestructable(ent) && Box2_containsPoint(r, &ent->s.origin2)) {
+            if (G_IsBoundaryDestructable(ent)) continue;
             currentdestructable = ent;
             if (actionFunc) {
                 jass_pushfunction(j, actionFunc);
