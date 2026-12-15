@@ -73,31 +73,43 @@ void UI_WriteChatLines(gameClient_t const *client) {
     float const configured = height ? (float)atof(height) : 0;
     float const line_height = configured > 0 ? configured : 0.013f;
     float const width = UI_BASE_WIDTH - 2 * WC3_CHAT_LEFT;
-    FRAMEDEF box, frames[WC3_CHAT_LINES];
+    /* Chat is viewport-relative in both HUD modes. Its clip and row anchors stay inside the message layer. */
+    uiFrame_t box = { .flags.type = FT_FRAME, .parent = UI_EnsureWideRoot() };
+    box.flagsvalue |= UIFLAG_CLIP_CHILDREN;
+    box.size.width = width;
+    box.size.height = UI_BASE_HEIGHT - WC3_CHAT_BOTTOM;
+    UI_SetFramePoint(&box.points.x[FPP_MIN], FPP_MIN, UI_PARENT, WC3_CHAT_LEFT, false);
+    UI_SetFramePoint(&box.points.y[FPP_MAX], FPP_MAX, UI_PARENT, -WC3_CHAT_BOTTOM, true);
+    UI_WriteProxyFrame(&box, NULL, 0);
 
-    UI_InitFrame(&box, FT_FRAME);
-    UI_SetSize(&box, width, UI_BASE_HEIGHT - WC3_CHAT_BOTTOM);
-    UI_SetPoint(&box, FRAMEPOINT_BOTTOMLEFT, NULL, FRAMEPOINT_BOTTOMLEFT, WC3_CHAT_LEFT, WC3_CHAT_BOTTOM);
-    box.ui_flags |= UIFLAG_CLIP_CHILDREN;
-    UI_WriteFrame(&box);
+    uiLabel_t label = {
+        .textalignx = FONT_JUSTIFYLEFT,
+        .textaligny = FONT_JUSTIFYTOP,
+        .font = GI_FontIndex(&gi, Theme_String("MessageFont", "Fonts\\FRIZQT__.TTF"),
+                             (uint32_t)(line_height * 1000.0f + 0.5f)),
+        .lineheight = (uint16_t)(line_height * UI_FRAMEPOINT_SCALE),
+        .shadowx = (int16_t)(hud.msg_text.Font.ShadowOffset.x * UI_FRAMEPOINT_SCALE),
+        .shadowy = (int16_t)(hud.msg_text.Font.ShadowOffset.y * UI_FRAMEPOINT_SCALE),
+        .shadow = hud.msg_text.Font.ShadowColor,
+    };
 
-    FRAMEDEF style = hud.msg_text;
-    style.Parent = &box;
-    memset(&style.Points, 0, sizeof(style.Points));
-    UI_SetSize(&style, width, line_height);
-    style.Font.Size = style.Font.LineHeight = line_height;
-    style.Font.Index = GI_FontIndex(&gi, Theme_String("MessageFont", "Fonts\\FRIZQT__.TTF"),
-                                    (uint32_t)(line_height * 1000.0f + 0.5f));
+    uint32_t previous = UI_PARENT;
     FOR_LOOP(i, stack->count) {
         chatLine_t const *line = stack->lines + i;
-        FRAMEDEF *frame = frames + i;
-        *frame = style;
-        frame->Text = (string_t)line->text;
-        frame->TextLength = strlen(line->text);
-        frame->Font.Color.a = line->alpha;
-        UI_SetPoint(frame, FRAMEPOINT_BOTTOMLEFT, i ? frame - 1 : &box,
-                    i ? FRAMEPOINT_TOPLEFT : FRAMEPOINT_BOTTOMLEFT, 0, 0);
-        UI_WriteFrame(frame);
+        if (!line->alpha) break;
+        uiFrame_t frame = {
+            .flags.type = FT_TEXT,
+            .parent = box.number,
+            .size = { .width = width, .height = line_height },
+            .color = { 255, 255, 255, line->alpha },
+            .text = line->text,
+            .textLength = strlen(line->text),
+        };
+        frame.flagsvalue |= UIFLAG_SIZE_TO_CONTENT;
+        UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0, false);
+        UI_SetFramePoint(&frame.points.y[FPP_MAX], i ? FPP_MIN : FPP_MAX, previous, 0, true);
+        UI_WriteProxyFrame(&frame, &label, sizeof(label));
+        previous = frame.number;
     }
 }
 

@@ -88,6 +88,11 @@ HUD and successful-load resets and when that viewer disconnects. The message log
 text keep their existing storage. The sender is the in-game player name, initialized from the single-player profile
 when configured and overridable by a map, or the connection name for a guest typing from a shared seat.
 
+The chat clip anchors to the existing full-width message-layer root in either HUD mode. Game text keeps its HUD
+anchor. With the same stage 11 input, the first bright pixel of the last chat tag is x 10 in both engines at
+1024×768. At 1280×720 it is x 9 here and x 11 in 1.29.2. The long-line probe still wraps earlier here at
+1280×720. In both engines, a newer short message sits below the full wrapped line.
+
 ## Tests
 
 - `wc3_chat_targets.*` in `game/tests/t_chat_targets.c`: who receives each target's line, the prompts each key gets,
