@@ -4,12 +4,13 @@
 static char const wmo_slk[] =
     "ID;PWXL;N;E\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"DataA1\"\nC;X4;K\"DataB1\"\n"
-    "C;X5;K\"Rng1\"\nC;X6;K\"targs1\"\n"
+    "C;X5;K\"Rng1\"\nC;X6;K\"targs1\"\nC;X7;K\"Dur1\"\n"
     "C;X1;Y2;K\"Agld\"\nC;X2;K\"Agld\"\nC;X3;K12500\nC;X4;K1\n"
     "C;X1;Y3;K\"Aegm\"\nC;X2;K\"Aegm\"\nC;X3;K10\nC;X4;K1\n"
     "C;X1;Y4;K\"Aenc\"\nC;X2;K\"Aenc\"\nC;X3;K5\nC;X5;K120\nC;X6;K\"ground,player,invu,vuln\"\n"
     "C;X1;Y5;K\"Aloa\"\nC;X2;K\"Aloa\"\nC;X5;K120\n"
     "C;X1;Y6;K\"Acar\"\nC;X2;K\"Acar\"\nC;X3;K5\nC;X5;K120\nC;X6;K\"ground,player,invu,vuln\"\n"
+    "C;X1;Y7;K\"Awha\"\nC;X2;K\"Awha\"\nC;X3;K5\nC;X5;K900\nC;X7;K8\n"
     "E\n";
 
 static UnitBalance_t const wmo_balance = { .collision = 50 };
@@ -104,6 +105,7 @@ static void wmo_end(slkTestData_t *rows, slkTestData_t *old) {
 #include "wisp_target_cargo.inc"
 #include "t_wisp_board_income.inc"
 #include "t_wisp_first_gold.inc"
+#include "t_wisp_departure.inc"
 
 TEST(wc3_wisp_mining_order, harvest_readback_survives_boarding_and_load_until_depletion) {
     slkTestData_t *rows, *old;

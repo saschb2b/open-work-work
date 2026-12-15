@@ -771,12 +771,19 @@ static void ai_cargo_board_walk(edict_t *unit) {
         cargo_board_cancel(unit);
         return;
     }
+    float const before = unit->facing;
     unit_changeangle_for_radius_worker(unit, unit->collision);
     if (unit->movement->flow_goal_reached && !cargo_target_in_range(transport, unit)) {
         cargo_board_cancel(unit);
         return;
     }
-    unit_moveindirection(unit);
+    if (!cargo_is_entangled_mine(transport)) {
+        unit_moveindirection(unit);
+        return;
+    }
+    S_MoveWorkerStep(unit, before, false);
+    if (cargo_target_in_range(transport, unit) && !G_GetConstruction(transport) &&
+        !cargo_board_worker(unit, transport)) cargo_board_cancel(unit);
 }
 
 static umove_t cargo_board_move_walk = { "walk", ai_cargo_board_walk, NULL, CAbilityBattlestations, .travel = true };

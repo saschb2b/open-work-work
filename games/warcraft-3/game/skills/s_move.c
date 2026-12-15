@@ -1045,8 +1045,9 @@ bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
  * the last few units to attachment range are clear. Keep live collision. */
 void S_MoveToTreeEdge(edict_t *self, vec2_t const *edge) {
     if (move_snap_to_point(self, edge, MOVE_COLLIDE_UNITS)) return;
+    float const before = self->facing;
     unit_changeangle_towards_point_worker(self, edge);
-    unit_moveindirection(self);
+    S_MoveWorkerStep(self, before, false);
 }
 
 /* Retail's global movement updates fall at whole multiples of MOVE_TURN_STEP of game time, and the tick ending at
@@ -1430,7 +1431,9 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     /* #969: behind a zero-collision ally walking the same way and no slower, close up on it along the line
      * (move_partial_step). A faster walker still steps round a slower one. Only an ally ahead, and not one pinned
      * for MOVE_CLOSE_UP_PINNED: packed up behind a leader stuck against the lane's edge at Wintermaul's first turn,
-     * the followers filled its slide ring and the whole lane stood there for good. */
+     * the followers filled its slide ring and the whole lane stood there for good.
+     * At a pile release the walking radii can already overlap across neighbouring
+     * cells. With separate goals slide apart there, as closing up cannot gain space. */
     vec2_t const fwd = { cosf(goal_angle), sinf(goal_angle) };
     vec2_t const along = b && b->goalentity ? Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2) : (vec2_t){ 0 };
     vec2_t const ahead = b ? Vector2_sub(&b->s.origin2, &self->s.origin2) : (vec2_t){ 0 };
@@ -1445,7 +1448,9 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     }
     if (b && move_cell_walker(self) && move_cell_walker(b) && move_is_active_order_walk(b) &&
         b->movement->blocked_frames < MOVE_CLOSE_UP_PINNED && unit_current_speed(b) >= unit_current_speed(self) &&
-        Vector2_dot(&fwd, &along) > 0 && Vector2_dot(&fwd, &ahead) > 0)
+        Vector2_dot(&fwd, &along) > 0 && Vector2_dot(&fwd, &ahead) > 0 &&
+        (!self->movement->yield_until || Vector2_len(&ahead) >= move_walker_radius(self) + move_walker_radius(b) ||
+         Vector2_distance(&self->goalentity->s.origin2, &b->goalentity->s.origin2) <= EPSILON))
         return goal_angle;
     if (move_leg_queue(self, b, goal_angle))
         return goal_angle;
@@ -1694,6 +1699,7 @@ typedef struct {
     vec2_t positions[MOVE_LOCAL_IDLE_BLOCKERS];
     float radii[MOVE_LOCAL_IDLE_BLOCKERS];
     box2_t cells[MOVE_LOCAL_IDLE_BLOCKERS];
+    edict_t *crossing;
     uint32_t count, boxes;
 } moveIdleSnapshot_t;
 
@@ -1725,6 +1731,15 @@ static void move_idle_cells(moveIdleSnapshot_t *snapshot, edict_t const *body, v
         return;
     box2_t box = G_FootprintBox(&body->s.origin2, body->collision);
     float const cell = CM_PathCellWorldSize();
+    if (move_body_travelling(body) && body->goalentity) {
+        vec2_t const dir = Vector2_sub(&body->goalentity->s.origin2, &body->s.origin2);
+        vec2_t const next = Vector2_mad(&body->s.origin2, cell / MAX(cell, Vector2_len(&dir)), &dir);
+        box2_t const b = G_FootprintBox(&next, body->collision);
+        box.min.x = MIN(box.min.x, b.min.x);
+        box.min.y = MIN(box.min.y, b.min.y);
+        box.max.x = MAX(box.max.x, b.max.x);
+        box.max.y = MAX(box.max.y, b.max.y);
+    }
     box.max.x += cell;
     box.max.y += cell;
     if (!Box2_containsPoint(&box, start))
@@ -1747,17 +1762,29 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
         { MAX(self->s.origin2.x, end.x) + padding, MAX(self->s.origin2.y, end.y) + padding }
     };
     snapshot->count = snapshot->boxes = 0;
+    snapshot->crossing = NULL;
     bool const cells = (move_is_active_order_walk(self) || (goal && goal->targtype == TARG_TREE)) &&
         !unit_is_flying(self) && CM_FootprintCells(radius) == 2;
     trymove_self = self;
     uint32_t const count = gi.BoxEdicts(&box, trymove_colliders,
                                         MAX_MOVE_COLLIDERS, filter_blockers);
     FOR_LOOP(i, count) {
-        edict_t const *body = trymove_colliders[i];
+        edict_t *body = trymove_colliders[i];
         if (!body->inuse || (body->s.renderfx & RF_HIDDEN) ||
             (!(body->svflags & SVF_MONSTER) && !G_UnitIsStructure(body)) ||
-            M_IsDead(body) || move_body_travelling(body) || body == goal)
+            M_IsDead(body) || body == goal)
             continue;
+        if (move_body_travelling(body)) {
+            if (!cells || !goal || goal->targtype != TARG_TREE || !body->goalentity ||
+                !body->movement || !body->orders || !body->orders->resource_goal ||
+                body->s.player != self->s.player || unit_is_flying(body)) continue;
+            vec2_t const dir = Vector2_sub(&body->goalentity->s.origin2, &body->s.origin2);
+            vec2_t const gap = Vector2_sub(&body->s.origin2, &self->s.origin2);
+            float const reach = CM_PathCellWorldSize() + radius + body->collision;
+            if (Vector2_dot(&delta, &dir) >= 0 || Vector2_dot(&gap, &delta) <= 0 ||
+                Vector2_dot(&gap, &dir) >= 0 || fabsf(gap.x) > reach || fabsf(gap.y) > reach) continue;
+            snapshot->crossing = body;
+        }
         float const separation = radius + body->collision;
         /* Already overlapping bodies are resolved by move-time separation;
          * a local cell veto must not trap the mover inside its start node. */
@@ -1828,7 +1855,8 @@ static bool move_boxed_start(edict_t *self) {
     trymove_self = self;
     uint32_t const n = gi.BoxEdicts(&area, trymove_colliders, MAX_MOVE_COLLIDERS, move_pile_blocker);
     if (n < 2) return false;
-    bool east = false, west = false, north = false, south = false, separate = false;
+    bool east = false, west = false, north = false, south = false, separate = false, queued = false;
+    vec2_t const goal = Vector2_sub(&self->goalentity->s.origin2, &p);
     FOR_LOOP(i, n) {
         edict_t const *other = trymove_colliders[i];
         box2_t const b = G_FootprintBox(&other->s.origin2, other->collision);
@@ -1846,13 +1874,15 @@ static bool move_boxed_start(edict_t *self) {
          * its own queue and gather behaviour (unit-placement-cells.md). */
         if (move_is_active_order_walk(other) && other->goalentity &&
             other->movement && other->movement->blocked_frames < MOVE_CLOSE_UP_PINNED &&
-            Vector2_distance(&other->goalentity->s.origin2, &self->goalentity->s.origin2) > EPSILON)
+            Vector2_distance(&other->goalentity->s.origin2, &self->goalentity->s.origin2) > EPSILON) {
             separate = true;
+            vec2_t const delta = Vector2_sub(&other->s.origin2, &p);
+            if (other->movement->yield_until && Vector2_dot(&delta, &goal) > 0) queued = true;
+        }
     }
     if (!separate || east + west + north + south < 2) return false;
     bool const held[] = { east, west, north, south };
     static vec2_t const side[] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
-    vec2_t const goal = Vector2_sub(&self->goalentity->s.origin2, &p);
     int pick = -1;
     float best = -FLT_MAX;
     FOR_LOOP(i, 4) {
@@ -1867,6 +1897,9 @@ static bool move_boxed_start(edict_t *self) {
         self->movement->yield_until = level.time + 4 * MOVE_TURN_STEP;
         return true;
     }
+    /* #1608. The boxed centre turns toward its goal while the row ahead
+     * clears. A rear opening alone does not send it back through the pile. */
+    if (best < 0 && queued && self->movement->yield_until) return true;
     if (best < MAX(fabsf(goal.x), fabsf(goal.y))) {
         float const update = unit_current_speed(self) * MOVE_TURN_STEP / 1000.0f;
         if (update <= 0) return false;
@@ -1919,6 +1952,11 @@ static bool move_take_departure(edict_t *ent) {
         move_step_share(ent, MIN(1.0f, Vector2_len(&hop) / distance));
         if (Vector2_distance(&start, &ent->s.origin2) <= EPSILON)
             ent->movement->flow_direct = false;
+        return true;
+    }
+    if (ent->movement->path_request && ent->movement->yield_until) {
+        unit_facefrom(ent, ent->movement->leg_started);
+        move_stand_without_translation(ent);
         return true;
     }
     return false;
@@ -1977,6 +2015,10 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
                 CM_LineIsPathableForRadiusFlags(&self->s.origin2, target, radius, flags)) {
                 move_local_route_clear(self); /* blocker left: recover the authored goal */
             } else if (move_local_route_direction(self, target, radius, flags, &direction)) {
+                edict_t *b = snapshot.crossing;
+                if (b && unit_current_speed(b) <= unit_current_speed(self) &&
+                    level.time >= b->movement->yield_until + MOVE_YIELD_REST)
+                    b->movement->yield_until = level.time + MOVE_YIELD_TIME;
                 self->movement->flow_generation = 0;
                 self->movement->flow_direct = false;
                 self->movement->flow_unreachable = false;
@@ -3509,6 +3551,19 @@ static float move_item_share(edict_t *ent, float before) {
     return MIN(share, (level.time - first) / (float)FRAMETIME);
 }
 
+/* Resource approaches use the same first movement update as a point walk.
+ * The mine and drop-off still allow workers to share the approach. */
+void S_MoveWorkerStep(edict_t *self, float before, bool ignore_units) {
+    if (!ignore_units && self->movement->yield_until > level.time) {
+        move_stand_without_translation(self);
+        return;
+    }
+    bool const timed = self->unitinfo.TurnSpeed > 0 && self->movement->leg_started;
+    float const share = timed ? move_item_share(self, before) : 1;
+    if (ignore_units) unit_moveindirection_policy(self, MOVE_IGNORE_UNITS, share);
+    else move_step_share(self, share);
+}
+
 /* End a spell or sale approach on the first movement update in reach. Each order supplies
  * its available share of the frame after turning and owns the transition out of the walk. */
 static float move_limit_reach(edict_t *ent, float reach, float share) {
@@ -3643,6 +3698,7 @@ static void ai_move_walk(edict_t *ent) {
         /* Another walker is stepping round this one (move_step_round): stand and keep the order. The stand counts as
          * a stalled step does, so one standing at the crowd on its goal settles there as a blocked one would. */
         if (ent->movement->yield_until > level.time) {
+            if (ent->movement->path_request) unit_facefrom(ent, ent->movement->leg_started);
             if (blocked && crowd)
                 move_finish_arrival(ent);
             else
