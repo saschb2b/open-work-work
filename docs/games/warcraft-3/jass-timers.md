@@ -144,6 +144,27 @@ Eight consecutive 1.0 s sleeps from a resumed thread took 8.7985 s in retail and
 short waits still differ, including 0.050 s (0.200 s in the retail sequence and 0.100 s here). The matched rows
 and phase measurements are tracked in [#1946](https://github.com/saschb2b/open-work-work/issues/1946).
 
+### Sleep order measured in 1.29.2
+
+On TFT Lost Temple, start a thread at 0, 1.337, 2.375, 3.300, 4.337 and 5.375 seconds. After a 0.1 s wait,
+launch two children with `ExecuteFunc`. Each child and then the caller sleeps twice, logging its name and a
+reference timer after each wait. Use 0.05 s for the first three groups and 0.1 s for the rest. In two runs all
+24 wakes of the trio had one timestamp and the order child one, child two, caller. Elapsed times varied.
+
+The VM used to visit the oldest coroutine first. For 0.05 s the caller ran first, and for 0.1 s each child
+counted from the initial script phase and woke a frame early. `jass_resume` carries the resumed phase through
+the immediate call. `jass_runevents` checks the newly appended threads for the same deadline and dispatch
+and puts a waiting caller behind them. The saved list already preserves this order.
+
+The [dialog control](https://github.com/saschb2b/open-work-work/issues/2275) separates wake order from the
+pause itself. Repeat the first dialog of `tools/parity/probes/dialog-pause-timing.j` at 0, 8.337, 16.375 and
+24.300 s, holding each for two wall seconds. Immediately before display, start a six-second sleeper and a peer
+that waits 0.1 s then six seconds. Have the caller launch another six-second sleeper after its own 0.1 s wait,
+just before it waits six seconds. In eight trials the peer and caller reached the long wait together, in that
+order, 0.025 game seconds before the button event. Both resumed 0.10 to 0.30 game seconds after the event.
+Both fresh sleepers kept their long waits, even the one started at the same instant as the caller's long wait.
+The display-to-freeze interval varied. A common wake on dismissal would break both controls.
+
 ## Regression coverage
 
 `games/warcraft-3/game/tests/t_timer_subframe.c` (`wc3_timer_subframe.*`): expiries per period for 0.02, 0.03 and
@@ -153,3 +174,4 @@ with a distinct elapsed time for every expiry, a 0.0 s period, and a callback th
 callback earlier in the same frame.
 `wc3_jass_script_sleep_timing.*` checks expiry offsets, repeated whole-frame waits, and zero and negative script
 sleeps.
+`wc3_jass_sleep_order.*` checks two consecutive ties and an independent longer wait.
