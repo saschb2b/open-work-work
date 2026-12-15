@@ -21,6 +21,7 @@
 #include "../ai/bot_defend.h"
 #include "../ai/bot_hit.h"
 #include "../core/g_event_order.h"
+#include "../units/death_timing.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -320,6 +321,53 @@ static void rocket_line_spill(artillery_t *splash, edict_t const *ent, unitAttac
     splash->line_origin = ent->s.origin2;
 }
 
+/* A non-homing splash shot leads a walker once, at release. Stopping Wintermaul's scout in flight
+ * left the same bystanders in the blast in 1.29.2. Solve |offset + velocity * t| = speed * t for
+ * the first positive intercept. A target that cannot be intercepted is aimed at where it stands. */
+static vec2_t splash_intercept(edict_t *unit, vec3_t start, float speed) {
+    vec2_t const pos = unit->s.origin2;
+    if (!unit->movement || unit->movement->nav_state != MOVE_NAV_MOVING ||
+        G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || !S_UnitCanTranslate(unit)) return pos;
+    float const pace = S_UnitMoveSpeed(unit), angle = unit->movement->heading;
+    vec2_t const velocity = { pace * cosf(angle), pace * sinf(angle) };
+    vec2_t const offset = { pos.x - start.x, pos.y - start.y };
+    float const dot = Vector2_dot(&offset, &velocity), dist2 = Vector2_lengthsq(&offset);
+    float const disc = dot * dot + (speed * speed - pace * pace) * dist2;
+    if (disc < 0) return pos;
+    float const closing = sqrtf(disc) - dot;
+    return closing > 0 ? Vector2_mad(&pos, dist2 / closing, &velocity) : pos;
+}
+
+#define SPLASH_STEP_MS 5 // ms; non-homing splash lands on the first flight step past its aim in 1.29.2
+
+/* At speed 1800, ranges 396 through 404 centred on 405, then 405 through 407 on 414. */
+static vec2_t splash_aim(edict_t *unit, vec3_t start, float speed) {
+    vec2_t const aim = splash_intercept(unit, start, speed), from = { start.x, start.y };
+    vec2_t const dir = Vector2_sub(&aim, &from);
+    float const dist = Vector2_len(&dir), step = speed * SPLASH_STEP_MS / 1000.0f;
+    if (dist <= 0 || step <= 0) return aim;
+    float const travel = (floorf(dist / step) + 1) * step;
+    return Vector2_mad(&from, travel / dist, &dir);
+}
+
+/* Save the selected weapon's rings once. A subsequent morph or upgrade cannot change a shot in flight. */
+static void rocket_splash(edict_t *rocket, edict_t *ent, rocketDesc_t const *desc, bool fixed_splash) {
+    unitAttack_t const *atk = desc->attack;
+    artillery_t *splash = G_AddArtillery(rocket);
+    splash->attack_type = atk->type;
+    splash->area_targets = desc->area_targets;
+    splash->targets_allowed = atk->targetsAllowed;
+    splash->tree_attack_allowed = desc->tree_attack_allowed;
+    splash->fixed_splash = fixed_splash;
+    if (desc->impaling_line) rocket_line_spill(splash, ent, atk);
+    if (atk->weapon == WPN_MLINE) return;
+    splash->area_full = atk->areaFull;
+    splash->area_medium = atk->areaMedium;
+    splash->area_small = atk->areaSmall;
+    splash->factor_medium = atk->factorMedium;
+    splash->factor_small = atk->factorSmall;
+}
+
 /* Spawn a projectile entity aimed at desc->target.
  * The entity is given MOVETYPE_FLYMISSILE so that SV_Physics_Toss() in
  * g_phys.c will move it each frame until it reaches the target. */
@@ -330,7 +378,14 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     if (!ent || !desc || (!desc->target && !desc->fixed_target)) return;
     rocket = G_Spawn();
     if (!rocket) return;
+    /* Afak supplies its own homing splash only on paid shots, even on a Destroyer with an msplash weapon. */
+    bool const msplash = desc->attack && desc->attack->weapon == WPN_MSPLASH &&
+        !(desc->allow_destroyer_orb && S_ResolveAbilityAlias(ent, MAKEFOURCC('A','f','a','k')).level);
+    UnitProfile_t const *profile = ent->data.UnitProfile;
+    bool const fixed_splash = msplash && desc->target && profile && profile->id &&
+        !profile->attack[desc->attack == &ent->unit_state->attack2].homing;
     aim = desc->fixed_target ? *desc->fixed_target : desc->target->s.origin2;
+    if (fixed_splash) aim = splash_aim(desc->target, desc->start, desc->speed);
     rocket->s.origin = desc->start;
     rocket->facing = atan2f(aim.y - desc->start.y, aim.x - desc->start.x);
     rocket->s.model = desc->model;
@@ -343,64 +398,16 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     rocket->missile->owner_spawn_time = ent->spawn_time;
     rocket->missile->arrow_ability = desc->arrow_ability;
     rocket->missile->arrow_level = desc->arrow_level;
-    if (desc->fixed_target) {
+    rocket->goalentity = desc->target;
+    if (desc->fixed_target || fixed_splash) {
         rocket->aiflags |= AI_PROJECTILE_FIXED_TARGET;
         channel_t *cast = G_AddChannel(rocket);
-        cast->origin = *desc->fixed_target;
-        /* ARTILLERY flies to the snapshotted point, but retaining the original
-         * unit identity lets impact apply the ordinary primary-hit listeners
-         * only when that same unit is still inside the splash bands. */
-        rocket->goalentity = desc->target;
+        cast->origin = aim;
         cast->target_spawn_time = desc->target ? desc->target->spawn_time : 0;
-        if (desc->attack) {
-            artillery_t *splash = G_AddArtillery(rocket);
-            splash->attack_type = desc->attack->type;
-            splash->area_targets = desc->area_targets;
-            splash->targets_allowed = desc->attack->targetsAllowed;
-            splash->area_full = desc->attack->areaFull;
-            splash->area_medium = desc->attack->areaMedium;
-            splash->area_small = desc->attack->areaSmall;
-            splash->factor_medium = desc->attack->factorMedium;
-            splash->factor_small = desc->attack->factorSmall;
-            splash->tree_attack_allowed = desc->tree_attack_allowed;
-            if (desc->impaling_line) rocket_line_spill(splash, ent, desc->attack);
-        }
-    } else {
-        rocket->goalentity = desc->target;
-        if (G_GetLocustMember(ent))
-            G_AddChannel(rocket)->target_spawn_time = desc->target->spawn_time;
-        /* A line missile (mline, the Gryphon Rider's hammer) homes on its target as a plain missile does and
-         * carries the same follow-through as aline, with no rings; without a spill distance it is a plain missile. */
-        if (desc->impaling_line) {
-            artillery_t *splash = G_AddArtillery(rocket);
-            splash->attack_type = desc->attack->type;
-            splash->area_targets = desc->area_targets;
-            splash->targets_allowed = desc->attack->targetsAllowed;
-            rocket_line_spill(splash, ent, desc->attack);
-        }
-    }
-    /* Missile Splash follows a unit instead of the artillery impact point.
-     * Both weapons snapshot their splash profile when the projectile launches,
-     * so morphs, upgrades and target changes cannot change an in-flight hit. */
-    /* Afak's authored splash belongs to empowered shots, not the Destroyer's
-     * ordinary weapon. Stock Destroyers may author WPN_MSPLASH as the weapon
-     * delivery type; do not apply its default splash when the Orb is off or
-     * cannot be paid. Other splash weapons retain their ordinary profile. */
-    bool const destroyer_orb_weapon = desc->allow_destroyer_orb &&
-        desc->attack && desc->attack->weapon == WPN_MSPLASH &&
-        S_ResolveAbilityAlias(ent, MAKEFOURCC('A','f','a','k')).level != 0;
-    if (desc->attack && (desc->attack->weapon == WPN_ARTILLERY ||
-                         (desc->attack->weapon == WPN_MSPLASH && !destroyer_orb_weapon))) {
-        artillery_t *splash = G_AddArtillery(rocket);
-        splash->attack_type = desc->attack->type;
-        splash->area_targets = desc->area_targets;
-        splash->targets_allowed = desc->attack->targetsAllowed;
-        splash->area_full = desc->attack->areaFull;
-        splash->area_medium = desc->attack->areaMedium;
-        splash->area_small = desc->attack->areaSmall;
-        splash->factor_medium = desc->attack->factorMedium;
-        splash->factor_small = desc->attack->factorSmall;
-    }
+    } else if (G_GetLocustMember(ent))
+        G_AddChannel(rocket)->target_spawn_time = desc->target->spawn_time;
+    if (desc->attack && (desc->fixed_target || desc->impaling_line || msplash))
+        rocket_splash(rocket, ent, desc, fixed_splash);
     /* Afak supplies its own splash rings even when the unit's weapon is a
      * plain missile. The generic Missile Splash route then applies attack
      * damage once to the primary and falloff to the other valid targets. */
@@ -1012,6 +1019,12 @@ static bool damage_target_closed(edict_t *target) {
         unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) || S_UnitIsCycloned(target) || M_IsDead(target);
 }
 
+/* Legion TD's Crabs used to survive at 0.40 life. Check the same unit threshold before the flee response
+ * and again after the damage event, where a script can change the outcome. */
+static bool damage_is_lethal(edict_t const *target, float damage) {
+    return damage > 0.0f && target->health.value - damage <= (target->unit_state ? UNIT_MIN_LIFE : 0.0f);
+}
+
 /* Damage sources that trigger a computer's items. Only the primary weapon hit applies attack effects. */
 typedef enum {
     HIT_OTHER,
@@ -1091,7 +1104,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
     /* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim flees before
      * the damage callback. Dispatch the orders together, then recheck both units after triggers. */
     hitResponse_t response = HIT_PENDING;
-    if (primary_attack && attacker && target->health.value > damage) {
+    if (primary_attack && attacker && !damage_is_lethal(target, damage)) {
         uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
         if (G_UnitIsStructure(target)) {
             G_BotAllyHit(target, attacker);
@@ -1144,7 +1157,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
      * alert surviving allies too. This is a single non-recursive fan-out. */
     G_CreepGuardCallForHelp(target, attacker);
     G_UnitCallForHelp(target, attacker);
-    if (target->health.value <= damage) {
+    if (damage_is_lethal(target, damage)) {
         G_SetHealth(target, 0);
         unit_leavecombat(target);
         target->die(target, attacker);
@@ -1577,12 +1590,24 @@ static void fragmentation_shards(edict_t *attacker, vec2_t const *impact, uint32
     }
 }
 
-/* Artillery snapshots an impact point, while Missile Splash resolves around a
- * homing unit on arrival. Both use the authored rings and only the primary
- * victim receives attack-hit listeners. */
+/* Use the walker's position when the shot crossed its aim, not the end of its 100 ms move.
+ * A fresh spawn has no previous position. A teleport is not a walk through the blast. */
+static float splash_distance(edict_t *unit, vec2_t const *impact, bool fixed, float part) {
+    vec2_t pos = unit->s.origin2;
+    if (fixed && part < 1 && unit->movement && unit->movement->nav_state == MOVE_NAV_MOVING &&
+        unit->old_origin.x != FLT_MAX && !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) {
+        float const step = Vector2_distance(&unit->old_origin, &pos);
+        float const speed = MAX(game.constants.maxUnitSpeed, unit->data.UnitBalance->maxSpeed);
+        if (step <= speed * FRAMETIME / 1000.0f) pos = Vector2_lerp(&unit->old_origin, &pos, part);
+    }
+    /* A zero-collision scout at six from the centre was still inside the five-unit ring. */
+    return MAX(0.0f, Vector2_distance(&pos, impact) - MAX(fixed ? 1.0f : 0.0f, unit->collision));
+}
+
+/* Both fixed and homing shots use the authored rings. Only the primary receives attack-hit listeners. */
 static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                      struct artillery_s const *profile, bool missile_splash,
-                                     uint32_t arrow_code, uint32_t arrow_level) {
+                                     uint32_t arrow_code, uint32_t arrow_level, float part) {
     float max_radius, share = 1.0f;
     bool primary_hit = false;
     uint32_t mask, aimed;
@@ -1616,7 +1641,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     hit = MAKE(attackHit_t, .share = share, .atk = profile->attack_type, .arrow_code = arrow_code, .arrow_level = arrow_level);
 
     FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, other == primary ? aimed : mask)) {
-        float const distance = MAX(0.0f, Vector2_distance(&other->s.origin2, impact) - MAX(0.0f, other->collision));
+        float const distance = splash_distance(other, impact, profile->fixed_splash, part);
         float factor, damage;
 
         if (distance <= profile->area_full) factor = 1.0f;
@@ -1636,7 +1661,9 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     if (!missile_splash && attacker->inuse) fragmentation_shards(attacker, impact, profile->attack_type);
     if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker &&
         attack_hit_valid(attacker, primary)) {
-        hit.raw = (float)raw_damage;
+        /* In 1.29.2 a scout moved clear of a non-homing blast still took its outer-ring share. */
+        hit.raw = profile->fixed_splash ? raw_damage * profile->factor_small : (float)raw_damage;
+        if (hit.raw <= 0) return;
         attack_hit_lands(attacker, primary, &hit);
     }
     /* A direct, researched tree attack is legal even if the weapon's splash
@@ -1697,24 +1724,20 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
 
 void S_ResolveArtilleryPointHit(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                 struct artillery_s const *profile) {
-    resolve_splash_point_hit(attacker, primary, impact, raw_damage, profile, false, 0, 0);
-}
-
-void S_ResolveArtilleryPointHitWithArrow(edict_t *attacker, edict_t *primary, vec2_t const *impact,
-                                        int raw_damage, struct artillery_s const *profile,
-                                        uint32_t arrow_code, uint32_t arrow_level) {
-    resolve_splash_point_hit(attacker, primary, impact, raw_damage, profile, false, arrow_code, arrow_level);
+    resolve_splash_point_hit(attacker, primary, impact, raw_damage, profile, false, 0, 0, 1);
 }
 
 void S_ResolveMissileSplashHit(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                struct artillery_s const *profile) {
-    resolve_splash_point_hit(attacker, primary, impact, raw_damage, profile, true, 0, 0);
+    resolve_splash_point_hit(attacker, primary, impact, raw_damage, profile, true, 0, 0, 1);
 }
 
-void S_ResolveMissileSplashHitWithArrow(edict_t *attacker, edict_t *primary, vec2_t const *impact,
-                                       int raw_damage, struct artillery_s const *profile,
-                                       uint32_t arrow_code, uint32_t arrow_level) {
-    resolve_splash_point_hit(attacker, primary, impact, raw_damage, profile, true, arrow_code, arrow_level);
+/* The flight mode and the splash policy both belong to the launched shot, even across a saved game. */
+void S_ResolveSplashProjectile(edict_t *shot, edict_t *primary, vec2_t const *impact, float part) {
+    artillery_t const *profile = G_GetArtillery(shot);
+    bool const missile = !(shot->aiflags & AI_PROJECTILE_FIXED_TARGET) || (profile && profile->fixed_splash);
+    uint32_t const code = shot->missile->arrow_ability, rank = shot->missile->arrow_level;
+    resolve_splash_point_hit(shot->owner, primary, impact, shot->damage, profile, missile, code, rank, part);
 }
 
 void S_ResolveArtilleryHit(edict_t *attacker, edict_t *target, int raw_damage) {

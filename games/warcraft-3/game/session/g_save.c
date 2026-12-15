@@ -289,7 +289,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 149 adds per-listener effect group gains (native 289). */
 /* Browser version 150 saves detector contacts (native 290). */
 /* Browser version 151 retains individual channel damage deadlines (native 291). */
-static uint32_t const save_version = 151;
+/* Browser version 152 identifies non-homing splash shots in flight (native 292). */
+static uint32_t const save_version = 152;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -517,7 +518,8 @@ static uint32_t const save_version = 151;
 /* Version 289 adds per-listener effect group gains. */
 /* Version 290 retains contacts sampled by passive detectors. */
 /* Version 291 registers the per-recipient channel damage callback. */
-static uint32_t const save_version = 291;
+/* Version 292 preserves non-homing Missile Splash on the saved projectile. */
+static uint32_t const save_version = 292;
 
 #endif
 
@@ -1106,7 +1108,8 @@ static field_t const artillery_fields[] = {
     TF(artillery_t, spill_distance, F_FLOAT), TF(artillery_t, spill_radius, F_FLOAT),
     TF(artillery_t, damage_loss, F_FLOAT),
     TF(artillery_t, line_origin, F_VECTOR),
-    TF(artillery_t, tree_attack_allowed, F_INT), { NULL, 0, 0, 0, 0, 0 }
+    TF(artillery_t, tree_attack_allowed, F_INT), TF(artillery_t, fixed_splash, F_INT),
+    { NULL, 0, 0, 0, 0, 0 }
 };
 
 static field_t const link_fields[] = {

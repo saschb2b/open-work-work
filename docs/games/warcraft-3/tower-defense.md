@@ -34,6 +34,49 @@ Keep the map, extracted script and measurements under `build/`.
   tower facing its group at 209 and another at 693. In 12 seconds both engines recorded 36 shots and 36
   kills up close, 59 shots and 29 kills at distance. The longer flight allowed two shots at the same victim.
 
+## Wave checks on other maps
+
+These are controlled lanes on local copies with each map's object data. They exercise combat and
+scripted orders independently of voting, countdowns and multiplayer setup. Count attack starts
+with `EVENT_PLAYER_UNIT_ATTACKED` and damage events on each victim separately. One shot can hit
+several units or land after the original target dies.
+
+| First wave | Before | After | Retail 1.29.2 |
+|---|---:|---:|---:|
+| Wintermaul DV 4, damage events by 35 s | 97 | 127 | 127 |
+| Wintermaul, damage by 35 s | 960 | 596.906 | 630.719 |
+| Wintermaul, kills by 35 s | 42 | 25 | 26 |
+| Element TD Survivor 3.0, life lost to an 18 damage hit | 18 | 12.414 | 12.414 |
+| Element TD, kills and gold by 35 s | 6 and 6 | 5 and 5 | 5 and 5 |
+| Legion TD Mega 3.44, deaths in five isolated low-life hits | 1 | 3 | 3 |
+| Legion TD, Crabs killed by 35 s | 17 | 16 | 8 |
+| GREEN TD MegaPro 11.6, Chaos Tower attack starts to clear | 3 | 3 | 12 |
+
+- In [Wintermaul](https://www.epicwar.com/maps/1/), keep the west lane and its movement and sale triggers.
+  Place five `hC02` towers at y = 1024, x = −4096 through −3584 every 128. Spawn two groups of 35
+  `ushd` as in level one and sell the centre tower at 17 seconds. To isolate crowd movement, omit
+  the towers. By 25 seconds 62 scouts passed y = 700 here and 41 in retail. All 70 passed by 30 seconds.
+  See [walking with zero collision](unit-placement-cells.md) and [#2733](https://github.com/saschb2b/open-work-work/issues/2733).
+- In [Element TD](https://www.epicwar.com/maps/7519/), start the red lane with 50 lives, difficulty
+  three and three `h01T` at x = −3776, y = 4288, 4160 and 4032. All 24 creeps start at 56.25 HP.
+  Check `A01R` in isolation with an 18 damage hit. Ranks one to five cost 15.652, 13.846, 12.414,
+  11.250 and 10.286 life. Removing it restores 18. The wave still recorded 39 hits here and 53
+  in retail. Without towers, both respawned all 24 creeps and reached 26 lives, by the 60 and
+  65 second samples respectively.
+- In [Legion TD](https://www.epicwar.com/maps/202849/), replace only the script in the archive.
+  Repacking with `maptool -save` lost the imported unit SLKs. Use `Vg` to convert three `h00M`
+  in lane three and start `Xb`. Both games spawned 36 Crabs in each lane. In undefended lane one
+  the midpoint trigger counted 36 entries by 30 seconds here and 15 in retail
+  ([#2738](https://github.com/saschb2b/open-work-work/issues/2738)).
+- In [GREEN TD](https://www.epicwar.com/maps/12211/), build `h000` at (384, 512), upgrade to
+  `h002` and sell via `ncop`. The cost, upgrade and refund were 25, 1 and 25 gold in both games.
+  Build `h00T` at (384, 1920) at 14 seconds. All 16 Footmen were moving by 44 seconds. The tower
+  cleared them by 47 seconds here and 50 in retail. Both entered wave two with 1,249 gold
+  ([#2737](https://github.com/saschb2b/open-work-work/issues/2737)).
+
+Run `python3 tools/oww.py test wc3-engine 'wc3_tower*'`, then use the patterns
+`wc3_unit_armor_ability.*` and `wc3_damage_min_life.*` for the isolated damage checks.
+
 ## Where to look
 
 - **Missing repeat hits.** `o016` sets a 0.2 second cooldown and no damage point. In `skills/s_attack.c`,

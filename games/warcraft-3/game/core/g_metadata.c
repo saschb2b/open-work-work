@@ -377,8 +377,8 @@ static slkField_t const weapons_schema[] = {
     { "Farea1",        offsetof(UnitWeapons_t, attack1.areaFull), STB_SLK_FLOAT },
     { "Harea1",        offsetof(UnitWeapons_t, attack1.areaMedium), STB_SLK_FLOAT },
     { "Qarea1",        offsetof(UnitWeapons_t, attack1.areaSmall), STB_SLK_FLOAT },
-    { "Hfact1",        offsetof(UnitWeapons_t, attack1.factorMedium), STB_SLK_FLOAT },
-    { "Qfact1",        offsetof(UnitWeapons_t, attack1.factorSmall), STB_SLK_FLOAT },
+    { "Hfact1", offsetof(UnitWeapons_t, attack1.factorMedium), STB_SLK_FLOAT, .default_value = "0.5" },
+    { "Qfact1", offsetof(UnitWeapons_t, attack1.factorSmall), STB_SLK_FLOAT, .default_value = "0.25" },
     { "spillDist1",    offsetof(UnitWeapons_t, attack1.spillDistance), STB_SLK_FLOAT },
     { "spillRadius1",  offsetof(UnitWeapons_t, attack1.spillRadius), STB_SLK_FLOAT },
     { "splashTargs1",  offsetof(UnitWeapons_t, attack1.areaTargetsText), STB_SLK_STR   },
@@ -406,8 +406,8 @@ static slkField_t const weapons_schema[] = {
     { "Farea2",        offsetof(UnitWeapons_t, attack2.areaFull), STB_SLK_FLOAT },
     { "Harea2",        offsetof(UnitWeapons_t, attack2.areaMedium), STB_SLK_FLOAT },
     { "Qarea2",        offsetof(UnitWeapons_t, attack2.areaSmall), STB_SLK_FLOAT },
-    { "Hfact2",        offsetof(UnitWeapons_t, attack2.factorMedium), STB_SLK_FLOAT },
-    { "Qfact2",        offsetof(UnitWeapons_t, attack2.factorSmall), STB_SLK_FLOAT },
+    { "Hfact2", offsetof(UnitWeapons_t, attack2.factorMedium), STB_SLK_FLOAT, .default_value = "0.5" },
+    { "Qfact2", offsetof(UnitWeapons_t, attack2.factorSmall), STB_SLK_FLOAT, .default_value = "0.25" },
     { "spillDist2",    offsetof(UnitWeapons_t, attack2.spillDistance), STB_SLK_FLOAT },
     { "spillRadius2",  offsetof(UnitWeapons_t, attack2.spillRadius), STB_SLK_FLOAT },
     { "splashTargs2",  offsetof(UnitWeapons_t, attack2.areaTargetsText), STB_SLK_STR   },
@@ -1689,10 +1689,12 @@ static void AddMapUnitAbilitiesOverride(unitData_t const *unit, uint32_t target_
  * whose row has no attack, and turns its creeps' attacks off with uaen 0; without this table both were ignored.
  * Target lists arrive as text, as targsN does in the SLK, and get the same mask. */
 static void AddMapUnitWeaponsOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
-    UnitWeapons_t const *base = FindMapUnitWeaponsOverride(base_id);
+    /* A copy starts with the sheet weapon. Copying an edit to the original instead gave Wintermaul's
+     * Piercing Flare Tower the Crystal Shooter's Chaos attack and range. A map-only base has no sheet row. */
+    UnitWeapons_t const *base = FS_SLKLookup(&weapons_idx, base_id);
     mapUnitWeaponsOverride_t *override;
 
-    if (!base) base = FS_SLKLookup(&weapons_idx, base_id);
+    if (!base) base = FindMapUnitWeaponsOverride(base_id);
     override = map_unit_weapons_overrides + map_unit_weapons_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;

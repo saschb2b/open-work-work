@@ -570,6 +570,7 @@ float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);
 float S_UnholyHealthRegen(edict_t *unit);
 float S_UnitAbilityLifeRegen(edict_t *ent); /* life a second from ent's own abilities (A_LIFE_REGEN) */
+float S_UnitAbilityArmor(edict_t *ent);
 float S_UnholyMoveBonus(edict_t *unit);
 float S_EnduranceMoveBonus(edict_t *unit);
 float S_EnduranceAttackBonus(edict_t *unit);
@@ -668,10 +669,7 @@ void S_ResolveArtilleryPointHit(edict_t *attacker, edict_t *primary, vec2_t cons
                                 struct artillery_s const *profile);
 void S_ResolveMissileSplashHit(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                struct artillery_s const *profile);
-void S_ResolveMissileSplashHitWithArrow(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
-                                        struct artillery_s const *profile, uint32_t arrow_code, uint32_t arrow_level);
-void S_ResolveArtilleryPointHitWithArrow(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
-                                         struct artillery_s const *profile, uint32_t arrow_code, uint32_t arrow_level);
+void S_ResolveSplashProjectile(edict_t *shot, edict_t *primary, vec2_t const *impact, float part);
 bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
 /* The unit walks its attack-move toward the point (s_attack.c), not fighting on the way: its group's pace holds. */
 bool S_AttackMoveWalking(edict_t const *unit);

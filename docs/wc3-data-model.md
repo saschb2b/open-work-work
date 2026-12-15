@@ -111,8 +111,14 @@ through `areabounds` must remain aligned with `server.h`.
 
 `CM_LoadMap` parses original-unit edits and user-created units from `war3map.w3u` into `MAPINFO.originalUnits` and
 `MAPINFO.userCreatedUnits`. Before map entities spawn, `G_SetMapUnitOverrides` builds stable per-map `UnitBalance_t`,
-`UnitProfile_t`, `UnitUI_t`, `UnitAbilities_t`, `UnitData_t` and `UnitWeapons_t` rows. Original-unit edits are applied first;
-a custom unit then inherits the already-overridden base rows and applies its own registered modifications. `G_UnitBalance(id)`,
+`UnitProfile_t`, `UnitUI_t`, `UnitAbilities_t`, `UnitData_t` and `UnitWeapons_t` rows. Original-unit edits are applied first.
+A custom unit inherits the overridden base rows except for weapons. `AddMapUnitWeaponsOverride` copies the base's
+sheet weapon before applying the custom edits. It uses a map-defined base only when the sheet has no such row.
+In Wintermaul DV, the original Guard Tower has a Chaos attack while a Flare Tower copied from it keeps Piercing.
+For both attacks a missing or dash-valued `Hfact` or `Qfact` defaults to 0.5 or 0.25 respectively. An explicit
+zero in the sheet or the map stays zero. See `wc3_tower_weapon_rows.*`.
+
+`G_UnitBalance(id)`,
 `G_UnitProfile(id)`, `G_UnitUI(id)`, `G_UnitAbil(id)`, `G_UnitData(id)` and `G_UnitWeapons(id)` check these exact-ID rows before
 falling back to the base-SLK/custom-ID remap. Weapon target lists (`ua1g`/`ua2g`) are text in the W3U, as `targs1`/`targs2`
 are in the SLK; they land in `targetsAllowedText` and the override row gets the same `targetsAllowed` mask. Armor sound edits

@@ -171,20 +171,12 @@ void SV_Physics_Toss(edict_t *ent) {
              * target defense/armor on impact, matching Warsmash and allowing
              * in-flight armor/defense changes to affect the hit. Spell
              * missiles install currentmove/endfunc and bypass this branch. */
-            if (fixed_target) {
+            if (fixed_target || G_GetArtillery(ent)) {
                 vec2_t impact = fixed_target ? cast->origin : ent->goalentity->s.origin2;
                 edict_t *primary = ent->goalentity;
                 if (fixed_target && primary &&
                     (!primary->inuse || primary->spawn_time != cast->target_spawn_time)) primary = NULL;
-                S_ResolveArtilleryPointHitWithArrow(attacker, primary, &impact, ent->damage,
-                    G_GetArtillery(ent), ent->missile->arrow_ability, ent->missile->arrow_level);
-            } else if (G_GetArtillery(ent)) {
-                /* Unit-target Missile Splash follows the victim, unlike fixed
-                 * artillery. Its authored attack type and splash bands were
-                 * captured on the projectile at the launch damage point. */
-                vec2_t const impact = ent->goalentity->s.origin2;
-                S_ResolveMissileSplashHitWithArrow(attacker, ent->goalentity, &impact, ent->damage,
-                    G_GetArtillery(ent), ent->missile->arrow_ability, ent->missile->arrow_level);
+                S_ResolveSplashProjectile(ent, primary, &impact, ent->spawn_time == G_Time() ? 1 : length / distance);
             } else {
                 attackHit_t const hit = { .raw = ent->damage, .atk = ent->missile->attack_type,
                                           .arrow_code = ent->missile->arrow_ability,
@@ -216,8 +208,11 @@ void G_LaunchMissile(edict_t *ent) { ent->spawn_time = G_Time(), SV_Physics_Toss
 /* #2292: a homing spell can also take its first step in G_LaunchMissile.
  * A reused slot later in this frame's entity pass must not move twice. */
 static bool G_MissileLaunchedNow(edict_t const *ent) {
-    return (ent->missile || ent->spawn_time) && !(ent->aiflags & AI_PROJECTILE_FIXED_TARGET) &&
-        ent->spawn_time == G_Time();
+    if ((!ent->missile && !ent->spawn_time) || ent->spawn_time != G_Time()) return false;
+    if (!(ent->aiflags & AI_PROJECTILE_FIXED_TARGET)) return true;
+    /* A non-homing splash shot takes the same first step at release as the other unit missiles. */
+    artillery_t const *profile = G_GetArtillery(ent);
+    return profile && profile->fixed_splash;
 }
 
 void SV_Physics_Link(edict_t *ent) {

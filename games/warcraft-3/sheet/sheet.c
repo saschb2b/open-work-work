@@ -511,6 +511,12 @@ static void *FS_LoadSheetTyped(sheetTable_t const *sheet, slkField_t const *sche
         for (slkField_t const *field = schema; field->column; field++) {
             char element[MAX_PATHLEN];
             cstring_t value = field->column[0] ? FS_FindGroupCell(group, count, field->column) : name;
+            /* An unused numeric cell can be a padded dash. Passing it to atof erased the half and quarter
+             * splash factors when a map gave a single-target tower splash. Authored zero stays zero. */
+            if (value && field->default_value && field->type == BZ_FIELD_FLOAT) {
+                cstring_t p = value + strspn(value, " \t");
+                if (*p == '-' && !p[1 + strspn(p + 1, " \t")]) value = NULL;
+            }
             if (!value) value = field->default_value;
             if (!value)
                 continue;

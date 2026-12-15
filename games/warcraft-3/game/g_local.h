@@ -1115,6 +1115,7 @@ typedef enum {
     A_LIFE_REGEN,        /* Ability query: the additive life regeneration (milli-HP per second) the ability gives ent now; summed by S_UnitAbilityLifeRegen. */
     A_FRIEND_ATTACKED,   /* ent's autocast: an enemy attack on entity, a friend of ent or ent, reached its damage point (S_AttackDamagePoint); return whether it cast. */
     A_POINT_ORDER,       /* Point-order dispatch to the ability whose registry orders name call->order: handle it at call->point; return an abilityOrderResult_t, UNHANDLED leaving it to Move. */
+    A_ARMOR_BONUS,       /* Unit ability query for additive armor points at the current rank. */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -2112,6 +2113,7 @@ typedef struct artillery_s {
     float spill_distance, spill_radius, damage_loss;
     vec2_t line_origin;
     bool tree_attack_allowed;
+    bool fixed_splash; /* non-homing Missile Splash keeps its primary hit even outside the blast */
 } artillery_t;
 
 /* Ancient root/unroot lifecycle including reversible transition phases. */

@@ -33,22 +33,32 @@ travelling between targets; see [Moon Glaive](moon-glaive.md).
 `WPN_ARTILLERY` shares the physical projectile launch path instead of falling through the melee resolver. The unit-level authored `minRange` is a real dead zone: a mobile attacker backs away until the target is outside it, while a holding/immobile attacker cannot fire. At the attack damage point an artillery unit target is converted to a fixed point, matching Warsmash's `CBehaviorAttack`: the missile flies to that snapshot even if the original unit moves afterward. The projectile snapshots its attack type, splash bands, factors, and matching `splashTargs` mask at launch, so later orders or target selection cannot change impact behavior. Impact then applies those values around the fixed point. If the original unit target is still inside the blast, it retains the ordinary primary-hit pipeline; secondary victims (and all victims of Attack Ground, which has no primary unit) receive physical splash damage without duplicating primary-only orb/lifesteal/cleave behavior. `CmdAttackGround` uses the same point-target projectile/splash path and is exposed only for the implemented `WPN_ARTILLERY` class. Attack Ground approach/retreat steps consult Move-owned `S_UnitCanTranslate` (immobile, Cyclone, Roots, Ensnare, Purge pause) every tick: a locked unit holds its firing point without translating or cancelling, and still fires in-range points.
 
 `WPN_MSPLASH` uses that same server-owned missile launch/presentation pipeline,
-with the transformed Demon Hunter (`AEme`, `Edmm`) as the stock example. Unlike
-artillery it follows its unit target and resolves splash around the *arrival*
-position. The launch snapshots raw damage, attack type, three splash radii and
+with the transformed Demon Hunter (`AEme`, `Edmm`) as the stock example.
+The selected attack's `MissileHoming` flag determines its aim. Homing shots follow the target.
+A non-homing shot stores its aim in `channel_t.origin` at release. For a moving unit,
+`splash_aim` projects its current heading and speed to the first straight-line intercept.
+The shot still lands there if the target stops, changes direction, dies or disappears.
+The launch snapshots raw damage, attack type, three splash radii and
 medium/small factors, and the authored `splashTargs` mask from the selected
 Attack 1/2 profile. The transformed unit's own `Missileart`, `Missilespeed`,
 and launch offset select projectile appearance, speed, and origin rather than
 hardcoded Demon Hunter asset names; stock Demon Hunter missile art resolves to
 `Abilities\Weapons\DemonHunterMissile\DemonHunterMissile.mdx`. Secondary
 victims are those the weapon's [splash target list](#splash-target-lists) admits. The primary
-victim uses the normal attack-hit pipeline exactly once; if it is excluded from
-the splash enumeration it still takes one ordinary primary hit. Artillery keeps
-its existing fixed-point policy, and only artillery supports Attack Ground.
-The current generic missile mover still treats unit-target missiles as homing
-and uses straight-line 3D motion: authored `MissileHoming=false` and visual
-`Missilearc` trajectories remain separate projectile-physics gaps. Other missile
-variants (bounce, line) remain separate work.
+victim uses the normal attack-hit pipeline once. A primary that moves clear of a non-homing
+blast takes the outer-ring share. In the [Wintermaul probe](tower-defense.md) the two displaced
+scouts took 1.5 and 2.25 damage when the full hits were 6 and 9. The original unit's spawn
+time protects a reused slot. Only artillery supports Attack Ground. Ordinary single-target
+missiles still home and projectile motion is straight even for a visual `Missilearc`.
+
+Item Armor Bonus (`AIde`) on a unit contributes its own rank's DataA through `A_ARMOR_BONUS`.
+The ability dispatcher counts each alias once, including abilities present at spawn.
+Only inventory pickup and drop change the temporary armor ledger. In Element TD, removing
+the creep's innate ability previously subtracted rank one from a ledger that had never received it.
+
+Positive damage that leaves a unit at or below `UNIT_MIN_LIFE` (0.405) is lethal, as for
+`SetUnitState`. Check before the flee response and again after damage callbacks, which can
+change the unit's life. Items and destructables retain the zero threshold.
 
 `T_Damage()` ignores targets whose life is already zero, and `unit_die()` is a one-shot transition once `SVF_DEADMONSTER` is set. This matters for simultaneous or near-simultaneous missile impacts: only the first lethal hit may publish WC3 death events, so map-authored death/loot triggers cannot run twice for the same corpse.
 
