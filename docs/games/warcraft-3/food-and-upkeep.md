@@ -18,6 +18,14 @@ Do not add or subtract the type value directly in lifecycle code. Use `G_SetUnit
 
 ## Lifecycle
 
+`SetPlayerState` writes food used and cap without updating either food score.
+When a unit changes either balance, `G_AdjustFoodStat` samples both peaks.
+The comparison is unsigned even though JASS reads a signed integer. In
+`tools/parity/probes/food-score.j` on 1.29.2, setting used to 10 then −3
+left the peak at zero. Creating a Peasant raised it to −2, which survived
+removal and a later balance of 6. Conversely, −4 replaced a peak of 11.
+Food affordability still uses signed arithmetic.
+
 Pre-placed live units are normalized through the same per-edict setters during `G_ClientBegin()`. Runtime CreateUnit-style creation, summons, figurines, and debug unit spawning activate food after the entity exists. Dead units do not contribute.
 
 Construction is:
