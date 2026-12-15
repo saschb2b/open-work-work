@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -19,20 +20,37 @@ SCENARIOS = {
     "game-relay": (("game-host", "game-guest"), 1),
     "game-crash": (("game-crash-host", "game-guest"), 1),
     "game-guest-crash": (("game-survivor", "game-crash-guest"), 1),
+    "game-rejoin-default": (("game-rejoin-host", "game-drop-guest"), 0),
+    "game-rejoin-relay": (("game-rejoin-host", "game-drop-guest"), 1),
 }
 DEADLINE = 220  # seconds; includes container startup around the 180-second SDK watchdog
+
+
+def forward_hold(host, guest):
+    """Keep draining host output even after the guest resumes."""
+    with host.stdout, guest.stdin:
+        for line in host.stdout:
+            print(line.decode(errors="replace"), end="", flush=True)
+            if line.rstrip() == b"EOS rejoin slot held" and not guest.stdin.closed:
+                try:
+                    guest.stdin.write(b"held\n")
+                    guest.stdin.close()
+                except BrokenPipeError:
+                    pass  # The worker's exit status fails the scenario.
 
 
 def run_scenario(root, image, run_id, scenario):
     roles, relay = SCENARIOS[scenario]
     room = f"ci-{run_id}-{scenario}"
+    instance = uuid.uuid4().hex[:12]
     containers = []
     processes = []
+    bridge = None
     deadline = time.monotonic() + DEADLINE
     print(f"EOS live check: {scenario} ({room})", flush=True)
     try:
         for role in roles:
-            name = f"eos-{run_id}-{scenario}-{role}"
+            name = f"eos-{instance}-{scenario}-{role}"
             containers.append(name)
             # Mount only the build/config read-only. Each container owns its
             # writable home and native guest store; the guest rejects equal IDs.
@@ -48,7 +66,19 @@ def run_scenario(root, image, run_id, scenario):
                 "+dedicated", "1", "+online_force_relay", str(relay),
                 "+online_acceptance", role, room,
             ]
-            processes.append((role, subprocess.Popen(command)))
+            if role == "game-rejoin-host":
+                host = subprocess.Popen(command, stdout=subprocess.PIPE)
+                processes.append((role, host))
+            elif role == "game-drop-guest":
+                command.insert(2, "-i")
+                index = command.index("build/bin/openwarcraft3-tests")
+                command[index:index] = ["python3", "dist-scripts/eos/guest_worker.py"]
+                guest = subprocess.Popen(command, stdin=subprocess.PIPE)
+                processes.append((role, guest))
+                bridge = threading.Thread(target=forward_hold, args=(host, guest), daemon=True)
+                bridge.start()
+            else:
+                processes.append((role, subprocess.Popen(command)))
         for role, process in processes:
             result = process.wait(timeout=max(0.01, deadline - time.monotonic()))
             if result:
@@ -65,6 +95,8 @@ def run_scenario(root, image, run_id, scenario):
                 print(f"EOS container cleanup failed: {name}", file=sys.stderr)
         for _, process in processes:
             process.wait(timeout=10)
+        if bridge:
+            bridge.join(timeout=10)
     print(f"EOS live check: {scenario} PASS", flush=True)
 
 
