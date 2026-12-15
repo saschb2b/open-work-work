@@ -170,12 +170,13 @@ uint32_t SaveBoolean(jass_t *j) {
 
 uint32_t SaveStr(jass_t *j) {
     hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
-    cstring_t text = jass_checkstring(j, 4);
+    cstring_t text = jass_checknullablestring(j, 4);
     hashtableEntry_t *e;
-    if (!table || !text) return jass_pushboolean(j, false);
+    if (!table) return jass_pushboolean(j, false);
     e = hashtable_ensure(table, jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_STRING);
     if (!e) return jass_pushboolean(j, false);
-    snprintf(e->value.string, sizeof(e->value.string), "%s", text);
+    e->string_null = text == NULL;
+    if (text) snprintf(e->value.string, sizeof(e->value.string), "%s", text);
     return jass_pushboolean(j, true);
 }
 
@@ -211,7 +212,7 @@ uint32_t LoadBoolean(jass_t *j) {
 uint32_t LoadStr(jass_t *j) {
     hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"),
         jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_STRING);
-    return jass_pushstring(j, e ? e->value.string : "");
+    return e && !e->string_null ? jass_pushstring(j, e->value.string) : jass_pushnullhandle(j, "string");
 }
 
 uint32_t HaveSavedInteger(jass_t *j) {

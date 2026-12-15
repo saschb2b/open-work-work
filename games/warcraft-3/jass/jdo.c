@@ -2055,17 +2055,19 @@ bool jass_toboolean(jass_t *j, int index) {
     return jass_truthmask(var) != 0;
 }
 
-cstring_t jass_checkstring(jass_t *j, int index) {
+/* A nullable string argument may be a bare null or a value already typed as string. */
+cstring_t jass_checknullablestring(jass_t *j, int index) {
     jassVar_t const *var = jass_stackvalue(j, index);
-    /* JASS null is polymorphic.  The VM stores it as a null handle, but Blizzard's
-     * cinematic helpers pass null through string parameters; treat that value as
-     * the empty string while retaining argument validation for non-null values.
-     * A string-typed null (UnitId2String of an id without a name) reads the same
-     * way: natives such as S2I would otherwise get NULL. */
     if ((jass_getvarbasetype(var) == jasstype_handle || jass_getvarbasetype(var) == jasstype_string) && !var->value)
-        return "";
+        return NULL;
     assert_type(var, jasstype_string);
     return var->value;
+}
+
+/* Most string natives and Blizzard's cinematic helpers consume null as an empty C string. */
+cstring_t jass_checkstring(jass_t *j, int index) {
+    cstring_t value = jass_checknullablestring(j, index);
+    return value ? value : "";
 }
 
 jassFunc_t const *jass_checkcode(jass_t *j, int index) {

@@ -25,7 +25,7 @@ TEST(wc3_api, hashtable_scalar_round_trip_and_missing_keys) {
         "  call BJassAssert(LoadInteger(ht, 9, 9) == 0, \"missing integer not 0\")\n"
         "  call BJassAssert(LoadReal(ht, 9, 9) == 0.0, \"missing real not 0\")\n"
         "  call BJassAssert(not LoadBoolean(ht, 9, 9), \"missing boolean not false\")\n"
-        "  call BJassAssert(LoadStr(ht, 9, 9) == \"\", \"missing string not empty\")\n"
+        "  call BJassAssert(LoadStr(ht, 9, 9) == null, \"missing string not null\")\n"
         "  call BJassAssert(LoadUnitHandle(ht, 9, 9) == null, \"missing unit not null\")\n"
         "endfunction\n"));
 }
