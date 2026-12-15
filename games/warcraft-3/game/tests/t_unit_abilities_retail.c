@@ -83,7 +83,7 @@ TEST(wc3_unit_abilities_retail, creep_slam_and_berserk_and_frost_breath_modifier
     memset(unit->unit_state->statuses, 0, sizeof(unit->unit_state->statuses));
 
     /* Frost Breath (Afrb) must be passive on-hit and apply Bfro slow (50% move, 25% attack). */
-    S_ColdArrowsDamage(wyrm, unit, 100);
+    S_ResolveAttackHit(wyrm, unit, 100);
     T_ASSERT(S_UnitHasStatus(unit, MAKEFOURCC('B','f','r','o')));
     T_FEQ(S_UnitMoveSpeed(unit), 150.0f, 1.0f);
     T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), -0.25f, 0.01f);

@@ -21,6 +21,13 @@ time on the status. Only natural expiry sends the closing zero, after slot clean
 so the callback reads no buff and can reapply it. The ability list lives in
 `skills/s_disable_events.c`. Run `wc3_disable_events.*` for #1788.
 
+Frost Wyrm Frost Breath (`Afrb`) sends its zero **after** each primary hit. In
+`tools/parity/probes/frost-breath-events.j` the first hit reads `Bfro` level 0 and
+its zero reads 1. Both callbacks read 1 on each of the next two hits. The Wyrm
+is the source of all six. Keep the ability and rank on the attack stack through
+damage resolution, then apply or refresh the slow before notifying the map.
+An existing `Bfro` alone does not qualify a later hit. Run `wc3_frost_breath_events.*`.
+
 Stock Slow (`Aslo`) uses the same opening notification in `human_status_execute`.
 The [Sorceress probe](attack-swing-rate.md) measures application only, so Slow does not
 join the expiry list. `wc3_slow_event.*` checks the source, zero amount, absent buff
