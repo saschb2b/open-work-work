@@ -4919,6 +4919,7 @@ bool G_OrderSubgroupAdmits(gameClient_t const *, edict_t const *);
 typedef enum {
     SELECT_ADD = 1 << 0, // Shift: "queue"
     SELECT_BOX = 1 << 1, // a drag box: "box"
+    SELECT_SAME_TYPE = 1 << 2, // "sametype": a one-unit expansion adds instead of toggling
 } selectFlags_t;
 uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out); // units/g_select_rules.c
 bool G_UnitCanSpendResources(gameClient_t *, edict_t const *);

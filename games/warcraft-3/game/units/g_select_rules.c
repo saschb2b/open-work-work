@@ -22,8 +22,9 @@ static uint32_t G_SelectRuleBase(gameClient_t *client, bool structure, edict_t *
 
 /* Fills out (G_SelectionLimit() entries at most) with the membership a click or box leaves. cand holds the
  * selectable units the client hit, n > 0 of them; flags are selectFlags_t. One candidate is a click (0x5fff10): it
- * selects any unit for inspection, and with Shift takes a selected unit out or adds a controllable one. More are a
- * box (0x5fa130): it keeps the controllable units, the player's own before shared-control ones (the order of the
+ * selects any unit for inspection, and with Shift takes a selected unit out or adds a controllable one. An additive
+ * same-type expansion adds even when the anchor is the sole candidate. A group uses the box rule (0x5fa130):
+ * it keeps the controllable units, the player's own before shared-control ones (the order of the
  * candidate builder 0x601410), structures only when it holds no controllable unit, and the first candidate alone when
  * it holds nothing the player controls, even with Shift. */
 uint32_t G_SelectRules(gameClient_t *client, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out) {
@@ -33,7 +34,7 @@ uint32_t G_SelectRules(gameClient_t *client, edict_t *const *cand, uint32_t n, u
     uint32_t count = 0, type = 0;
 
     if (n == 1) {
-        if (add && G_IsEntitySelected(client, cand[0])) {
+        if (add && !(flags & SELECT_SAME_TYPE) && G_IsEntitySelected(client, cand[0])) {
             FOR_SELECTED_UNITS(client, ent) if (ent != cand[0]) G_SelectRuleAdd(out, &count, ent);
             return count;
         }
