@@ -35,10 +35,12 @@ def splice(script: str, probe: str, name: str | None = None) -> str:
     """The map's war3map.j with the probe in: its globals, its functions before main, main without the melee
     triggers and ending in Route_Start(name)."""
     block = re.search(r'^// globals\n(.*?)^// endglobals', probe, re.S | re.M)
-    if not block or "endglobals" not in script or "\nfunction main takes" not in script:
+    # Generated JASS marks library boundaries with "//endglobals from ...".
+    end = re.search(r'^[ \t]*endglobals\b', script, re.M)
+    if not block or not end or "\nfunction main takes" not in script:
         raise SystemExit("probe or map script has no globals block or no main")
     decls = "".join(line[2:].lstrip() + "\n" for line in block.group(1).splitlines())
-    script = script.replace("endglobals", decls + "endglobals", 1)
+    script = script[:end.start()] + decls + script[end.start():]
     head, main = script.split("\nfunction main takes", 1)
     body, rest = main.split("\nendfunction", 1)
     body = re.sub(r'\n\s*call (InitCustomTriggers|RunInitializationTriggers)\(\s*\)', "", body)

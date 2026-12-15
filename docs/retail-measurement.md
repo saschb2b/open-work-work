@@ -172,7 +172,11 @@ python3 tools/oww.py parity tools/parity/probes/current-order.j
 
 The command splices `// globals` through `// endglobals` and `Probe_Start()` into a temporary copy of
 `Maps/(4)LostTemple.w3m` (override with `--stock` relative to the data folder). The route harness supplies the
-splice. Use a stock melee map with the same script layout. Both engines play the same file with TFT data.
+splice. It inserts declarations before the first line starting with the keyword `endglobals`, ignoring
+indentation and skipping generated library comments such as `//endglobals from Library`. It removes the
+calls to `InitCustomTriggers` and `RunInitializationTriggers` in `main`. A probe that needs the map's own
+orders must restore those calls in their original order before observing play. Use a stock melee map with
+the same script layout. Both engines play the same file with TFT data.
 Emit ordered `Preload("PROBE ...")` observations, a final `PROBE done S end` and one literal
 `PreloadGenEnd("name.txt")`. The [file format](games/warcraft-3/preload-files.md) includes unrelated engine loads.
 Only probe rows count. Leave probes with variable events or intermediate writes to their specialized comparisons.
