@@ -47,12 +47,29 @@ An ordinary Footman on Hold Position within melee reach is a poor control becaus
 reaction even without a VM. The ability sends the normal target order for the closest eligible local
 tree, preserving a pending cast or existing player order. The general AI spell policy stays unchanged.
 
-The local search covers the measured distances through 500 world units. In a separate control, remove
-map destructables, create one tree per Giant, then set the Giant's exact position from the tree's
-coordinates after placement. At 450, 499 and 500 the hit gave a tree order. A different site gave none
-at 501, while three others worked at 512, 513 and 550. Setting acquisition to 100 still allowed grabs
-at 300 and 450. Setting it to 900 did not give one at 700. The outer search and Taunt under repeated
-hits remain unresolved in #2345.
+The search takes a **visible tree within 800 world units**, center to center. Check the tree's
+position in the computer player's fog before choosing the nearest candidate. The earlier 500 limit
+mixed different sight conditions. The Giant's weapon acquisition range and the spell's 32-unit
+cast range govern other decisions.
+
+Run `python3 tools/oww.py parity tools/parity/probes/giant-tree-range.j --record`. The probe clears
+map destructables, holds one tree fixed and places each new Giant relative to its actual coordinates.
+At 400, explicitly masking or fogging the tree gave no order. Write the fog state immediately before
+the hit and log `IsVisibleToPlayer`. At spawn the engines can disagree about sight, as they did in
+a 550-unit trial where only native saw the tree and issued the order. With fog and mask off, both armed
+and disarmed Giants targeted that tree at 550, 799 and 800, and skipped 801, 825, 849 and 1000.
+A separate sweep at four sites in 50-unit steps from 400 to 1400 agreed. Distance walked in a
+forest can include detours and does not measure the initial order's reach.
+
+In a separate Lost Temple control, a Footman attacked from 2 to 18 seconds at each of four sites
+(±2048 on each axis) after clearing trees. Damage events confirmed repeated hits on armed and
+disarmed Giants. Neither the idle computer slot nor the slot with a Human melee start and
+`StartMeleeAI(Player(1), "human.ai")` issued Taunt in that window. Both issued War Club in the
+preceding single-hit trials. For a longer control, use the eight sites from `giant-ai.j`, remove
+`Agra` from pairs 0/1 and 4/5, and give the other pairs a tree 300 west. At 2 s order one Footman
+per Giant to attack, plus two more per Giant in the second row. Through 42 s both engines issued
+four War Club orders and no Taunt. Retail issued those orders from 2.54 to 2.78 s, native at 2.60 s.
+These results establish no Taunt timer (#2345).
 
 ## Animation
 
