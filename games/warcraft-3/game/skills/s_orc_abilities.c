@@ -9,9 +9,10 @@
 #define SPIRIT_WALKER_CORPOREAL_SPELL MAKEFOURCC('A','c','p','f')
 #define SPIRIT_WALKER_ETHEREAL_SPELL MAKEFOURCC('A','e','t','f')
 
-cstring_t const spirit_walker_form_orders[] = {
-    "corporealform", "uncorporealform", "etherealform", "unetherealform", NULL
-};
+/* Let the spell pipeline issue the right order before EFFECT. Handling A_ORDER
+ * here would raise the issued event across an already dispatched EFFECT. */
+cstring_t const corporeal_form_orders[] = { "corporealform", "unetherealform", NULL };
+cstring_t const ethereal_form_orders[] = { "uncorporealform", "etherealform", NULL };
 
 static uint32_t spirit_walker_form_code(edict_t const *unit) {
     if (!unit) return 0;
@@ -44,15 +45,6 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
         if (any) Get_Commands_f(call->entity);
         return any;
     }
-    case A_ORDER: {
-        cstring_t order = call ? call->order : NULL;
-        if (!active_code || !order) return false;
-        if (active_code == SPIRIT_WALKER_CORPOREAL_SPELL &&
-            strcmp(order, "corporealform") && strcmp(order, "unetherealform")) return false;
-        if (active_code == SPIRIT_WALKER_ETHEREAL_SPELL &&
-            strcmp(order, "etherealform") && strcmp(order, "uncorporealform")) return false;
-        return S_CastNoTargetSpell(ent, active_code);
-    }
     case A_VALIDATE: {
         /* S_CastNoTargetSpell commits mana/cooldown before A_EXECUTE.
          * Missing custom-map endpoints must fail before that commit. */
@@ -61,11 +53,16 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
         return active_code && call && call->item && call->item->code == active_code &&
                G_UnitUI(target)->modelFile != NULL;
     }
-    case A_EXECUTE: {
+    case A_EXECUTE:
+    case A_MORPH_END: {
         uint32_t const target = active_code == SPIRIT_WALKER_CORPOREAL_SPELL ?
             SPIRIT_WALKER_CORPOREAL : SPIRIT_WALKER_ETHEREAL;
-        if (!active_code || !call || !call->item || call->item->code != active_code ||
-            !G_TransformUnitType(ent, target)) return false;
+        if (!active_code || !call || !call->item || call->item->code != active_code) return false;
+        if (msg == A_EXECUTE && S_SpellMorphMs(ent, active_code)) {
+            unit_setmove(ent, &spirit_walker_morph);
+            return true;
+        }
+        if (!G_TransformUnitType(ent, target)) return false;
         /* The transform replaces the command button. Move Aetf's authored
          * cooldown onto the visible Acpf button in Ethereal form; returning
          * to Corporeal clears Acpf so the newly visible Aetf button is ready. */
@@ -84,8 +81,11 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
         ent->goalentity = NULL;
         if (ent->orders) ent->orders->resource_goal = NULL;
         move_reset_progress(ent);
-        unit_setmove(ent, &spirit_walker_morph);
-        if (!ent->animation) spirit_walker_morph_finished(ent);
+        if (msg == A_MORPH_END) unit_stand(ent);
+        else {
+            unit_setmove(ent, &spirit_walker_morph);
+            if (!ent->animation) spirit_walker_morph_finished(ent);
+        }
         return true;
     }
     default:

@@ -281,18 +281,20 @@ The effect fired at the order both ways; none of these waited the unit's `castpt
 | Order | Rule | Time | Seen by the 0.1 s reads |
 |---|---|---|---|
 | `bearform`, `unbearform`, `burrow`, `unburrow` | `Dur` | 1.45 s | 1.5 s |
+| `corporealform`, `uncorporealform` | `Dur` | 0.7 s | 0.8 s |
 | `stoneform` (a landing) | `DataD` + `Dur` | 1.0 s | 1.1 s |
 | `unstoneform`, `ravenform` (takeoffs) | none | 0 | 0.1 s |
 | `unravenform` (a landing) | `DataD` + `Dur` | 1.6 s | 1.7 s |
 
 A landing is a flying form (`movetp` `fly`) turning into one that is not, a takeoff the reverse.
-`S_SpellMorphMs` (`s_spell.c`) gives Bear Form, Burrow, Stone Form and Storm Crow Form that time and no cast point; a takeoff casts at
+`S_SpellMorphMs` (`s_spell.c`) gives these forms that time and no cast point. A takeoff casts at
 once (`spell_cast_now`). Their `A_EXECUTE` plays the morph clip and keeps the type; `spell_hold_end` sends `A_MORPH_END`
 and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `stone_form_execute`, `raven_form_turn`). A death
 during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
 `A_EXECUTE`. The Crypt Fiend's 1.0 s clips end before its type changes, so each direction's clip end stands it in the
-form it is becoming. With 100 ms frames a 1.45 s hold ends on the 1.5 s frame, after that frame's timers, so the probe
-reads Bear Form and Burrow 0.1 s after 1.29.2 (t=26 against 25); Stone Form and Storm Crow Form match. Storm Crow
+form it is becoming. Bear Form and both [Spirit Walker forms](spirit-walker.md) turn on the timer clock after
+tied timers, before regeneration can round the [trained mana](research-and-upgrades.md) in the wrong form (#1890).
+Burrow still changes after the frame's timers, so the probe reads it 0.1 s late (t=26 against 25). Storm Crow
 Form became a cast for this ([Raven Form orders](unit-animation-properties.md#raven-form-orders)). The computer's Druids of the Claw count a
 mate on its `bearform` order as already turning (`ai_cast_bear`). Test: `games/warcraft-3/game/tests/t_morph_time.c`.
 

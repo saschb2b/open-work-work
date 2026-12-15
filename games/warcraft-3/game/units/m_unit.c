@@ -1733,7 +1733,7 @@ bool unit_issueorder(edict_t *self, cstring_t order, vec2_t const *point) {
  * trigger references keep pointing at the same unit. */
 bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     gameClient_t *client;
-    float health_ratio, mana_ratio, temporary_armor, temporary_health, temporary_mana;
+    float health_ratio, temporary_armor, temporary_health, temporary_mana;
     float temporary_attack1, temporary_attack2;
     heroMorph_t carry;
     bool hero;
@@ -1755,7 +1755,8 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
      * mobile-unit family or within the building family, but never cross it. */
     if (source_building != target_building) return false;
     health_ratio = unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f;
-    mana_ratio = unit->mana.max_value > 0.0f ? unit->mana.value / unit->mana.max_value : 0.0f;
+    edictStat_t const mana = unit->mana;
+    float const training = hero ? 0.0f : G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_MAX_MANA);
     temporary_armor = unit->unit_state->temporary_armor_bonus;
     temporary_health = unit->unit_state->temporary_health_bonus;
     temporary_mana = unit->unit_state->temporary_mana_bonus;
@@ -1811,9 +1812,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     G_ApplyTemporaryMaxHealthBonus(unit, temporary_health);
     G_ApplyTemporaryMaxManaBonus(unit, temporary_mana);
     G_SetHealth(unit, MIN(unit->health.max_value, MAX(0.0f, unit->health.max_value * health_ratio)));
-    /* A transform retains current mana proportion, including temporary
-     * overcharge; ordinary mana regeneration will remove the excess. */
-    unit->mana.value = MIN(WC3_MANA_OVERCHARGE_LIMIT * unit->mana.max_value, MAX(0.0f, unit->mana.max_value * mana_ratio));
+    unit->mana.value = G_FormMana(unit, mana, training);
     G_ApplyTemporaryArmorBonus(unit, temporary_armor);
     unit->unit_state->attack1.temporaryDamageBonus = temporary_attack1;
     unit->unit_state->attack2.temporaryDamageBonus = temporary_attack2;
