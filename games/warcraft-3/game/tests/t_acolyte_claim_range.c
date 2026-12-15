@@ -90,6 +90,7 @@ static bool acr_claims_at_start(edict_t *mine, float dx, float dy, UnitAbilities
 }
 
 #include "t_acolyte_slot_positions.inc"
+#include "t_acolyte_departure.inc"
 
 TEST(wc3_acolyte_claim_range, same_authored_reach_on_the_axis_and_diagonal) {
     acrFixture_t fix = acr_begin_mine();
