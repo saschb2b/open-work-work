@@ -1599,6 +1599,7 @@ typedef struct {
 /* JASS hashtable handle owning script key/value entries across trigger calls. */
 struct ghashtable_s {
     bool inuse;
+    bool retired; /* whole flush leaves the registry handle reserved */
     uint32_t num_entries, capacity; /* capacity is runtime only; entries pointer is not in the level schema */
     hashtableEntry_t *entries;
 };
@@ -1716,6 +1717,7 @@ typedef struct {
     PATHSTR campaign;
     uint32_t num_entries;
     bool dirty;
+    bool retired; /* whole flush retires this handle, not the named sidecar */
     gameCacheEntry_t entries[MAX_GAMECACHE_ENTRIES];
 } gameCache_t;
 

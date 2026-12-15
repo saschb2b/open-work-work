@@ -91,9 +91,10 @@ static hashtableEntry_t *hashtable_find(hashtable_t *table, int32_t parent, int3
 }
 
 static hashtableEntry_t *hashtable_ensure(hashtable_t *table, int32_t parent, int32_t child, hashtableSlotType_t type) {
+    if (!table || table->retired) return NULL;
     hashtableEntry_t *e = hashtable_find(table, parent, child, type);
     if (e) return e;
-    if (!table || !G_HashtableReserve(table, table->num_entries + 1)) return NULL;
+    if (!G_HashtableReserve(table, table->num_entries + 1)) return NULL;
     e = table->entries + table->num_entries++;
     memset(e, 0, sizeof(*e));
     e->parent = parent;
@@ -263,6 +264,8 @@ uint32_t FlushParentHashtable(jass_t *j) {
         if (table->entries) gi.MemFree(table->entries);
         table->entries = NULL;
         table->num_entries = table->capacity = 0;
+        /* Releasing the registry slot would let another table reuse this script handle. */
+        table->retired = true;
     }
     return 0;
 }

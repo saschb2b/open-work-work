@@ -98,6 +98,7 @@ static bool G_GameCacheMemorySave(gameCache_t const *cache) {
     }
     slot->cache = *cache;
     slot->cache.dirty = false;
+    slot->cache.retired = false; /* a new handle for the named cache starts live, as it does from disk */
     return true;
 }
 
@@ -261,7 +262,7 @@ static gameCacheEntry_t *G_GameCacheGetOrCreate(gameCache_t *cache, cstring_t mi
                                                 gameCacheValueType_t type) {
     gameCacheEntry_t *entry;
 
-    if (!cache ||
+    if (!cache || cache->retired ||
         !G_GameCacheKeyFits(mission, sizeof(cache->entries[0].mission), "mission key") ||
         !G_GameCacheKeyFits(key, sizeof(cache->entries[0].key), "entry key")) {
         return NULL;
@@ -586,6 +587,7 @@ void G_GameCacheFlush(gameCache_t *cache) {
     memset(cache->entries, 0, sizeof(cache->entries));
     cache->num_entries = 0;
     cache->dirty = true;
+    cache->retired = true; /* only the whole-cache native prevents later stores into this handle */
 }
 
 void G_GameCacheFlushMission(gameCache_t *cache, cstring_t mission) {
