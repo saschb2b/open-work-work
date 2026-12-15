@@ -152,7 +152,7 @@ uint32_t CM_GetPathRevision(void) { return path_map_revision; }
 
 
 #define PATH_ACCEL_MAX_EXPANSIONS 4096 // nodes/request; bounds immediate point-route work before shared-field fallback. Was 2048: a route round a band 2560 wide ran out, so 100 walkers to points of their own waited for one flow field each, the last at 5.0 s (1.29.2: 0.76 s, path-cost.j, #1455). 3072 still left some waiting; at 6144 the #1119 dead-end search (t_move_partial_turn.c) no longer runs out
-#define PATH_ACCEL_MAX_DISTANCE 48 // pathing cells/axis; limits the accelerator to nearby obstacle detours
+#define PATH_ACCEL_MAX_DISTANCE 48 // cells per axis beyond which only a scheduled static detour can run
 
 static uint8_t normalize_blocked_flags(uint8_t blocked_flags) {
     return blocked_flags ? blocked_flags : CM_PATHING_UNWALKABLE;
@@ -1356,9 +1356,10 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
                 *next_node = (pathNode_t){ .heap_pos = -1, .stamp = path_search_stamp,
                                            .veto_stamp = next_node->veto_stamp, .veto = next_node->veto };
             next_node->parent = (int)current; next_node->g = next_g;
-            /* Weight the estimate only on long detours. The Battle Tanks walk runs out of nodes
-             * at 1.5 times the estimate and finishes in 1824 at twice the estimate. */
-            next_node->f = next_g + (far ? 2 : 1) * path_octile(nx, ny, target.x, target.y);
+            /* Prefer progress on the long axis. Weighting both axes pulled the walk into the grove
+             * before it could reach the clear road around it. Local searches retain their cost ties. */
+            int const span = MAX(abs(nx - target.x), abs(ny - target.y));
+            next_node->f = next_g + (far ? 2 * gv[0] * span : path_octile(nx, ny, target.x, target.y));
             if (next_node->heap_pos < 0) {
                 next_node->heap_pos = (int)heap_count;
                 pathmap.pathheap[heap_count++] = next; path_heap_up(heap_count - 1);

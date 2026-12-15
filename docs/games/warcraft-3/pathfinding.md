@@ -414,10 +414,12 @@ movement of all 100 walkers at both distances.
 Two groves can put even the last obstruction outside 48 cells (#2732). On Battle Tanks AI Evolution,
 a light tank ordered from (−16, −432) to (5232, −1600) stayed still through the first three half-second
 samples. Retail 1.29.2 had covered 143 units by the first sample. The granted search for a body with
-collision now tries that longer detour once. Doubling the octile estimate found the last turn in 1,824
-expansions where a weight of 1.5 exhausted the 4,096-node budget. This favours a quick legal route and
-can take a different path from the completed field. A full buffer of 16 turns still works because the
-last leg is checked and direct steering takes over when it comes into view.
+collision now tries that longer detour once. Using twice the cost of the longer axis as the remaining
+distance estimate kept the tank on the open road. The search found eight turns in 1,798 expansions
+within the 4,096-node budget. Weighting the octile estimate instead took the tank south into the grove
+and added 2.5 seconds. On the open road the tank covered 113 units by the first sample and finished in 21.5 seconds
+(22 seconds in retail). A full buffer of 16 turns still works because the last leg is checked and
+direct steering takes over when it comes into view.
 
 The distance limit stays in force for repeated steering, occupancy checks and cell walkers that need
 the field's straight step to hold their rows (#1430). A partial detour never starts the unit toward a
