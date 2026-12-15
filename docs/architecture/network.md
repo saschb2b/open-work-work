@@ -158,6 +158,10 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 79 adds `MINIMAP_PING_RESET_RECALL` to the flags byte of `svc_minimap_ping` (#2475). The
+client validates the same 17-byte payload, forgets remembered positions and leaves visible pings alone.
+A version 78 client would draw a marker and retain its old recall list.
+
 Protocol version 78 assigns bit 31 of the existing entity flags to `EF_NO_BOUNDARY_TINT` (#2334). The flag is
 authored in the recipient's snapshot and is carried by the existing four-byte delta field, including replays.
 Clients pass it to the renderer as `RF_NO_BOUNDARY_TINT`. It affects only the playable-boundary model tint.

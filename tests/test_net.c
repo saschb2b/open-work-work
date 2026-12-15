@@ -4611,6 +4611,8 @@ TEST(net, minimap_ping_packet_reaches_generic_client_state) {
     T_EQ(msg.cursize, 18); /* opcode + 17-byte position/lifetime/RGBA/flags payload */
 }
 
+#include "test_net_minimap_recall.inc"
+
 /* A truncated marker cannot create partial presentation or history state. */
 TEST(net, minimap_ping_packet_rejects_truncated_payload) {
     uint8_t buf[16];

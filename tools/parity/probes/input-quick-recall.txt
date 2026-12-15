@@ -1,0 +1,7 @@
+wait 1.5
+console s1; wait 1; key space; wait 1; shot quick
+console s2; wait 1; key space; wait 1; shot ping
+console s3; wait 3; key space; wait 1; shot attack
+console s4; wait 1; key space; wait 1; shot newer
+console s5; wait 1; key space; wait 1; shot again
+console s6; wait 1; key space; wait 1; shot last
