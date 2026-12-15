@@ -64,6 +64,12 @@ taken and `IsUnitEnemy` said enemy. `S_SpellIsEnemy` called such units nobody's 
 case where Possession was refused. Acquisition keeps its own rule (`m_unit.c`), which that probe does not settle.
 Tests: `games/warcraft-3/game/tests/t_spell_empty_slot_target.c`.
 
+The same probe samples the Mountain King every 0.5 s (#2285). Both games ignore a request for
+[zero acquisition range](neutral-creep-guard.md). By the order at 1 s he has moved east from x=300
+to 343 in 1.29.2 and 315 here. Both bolts leave 320 of 420 life at 2 s. The next drops come by 2.5,
+4.5 and 6 s in retail (218 left), by 3 and 5 s here (259 left). His current order reads zero through
+these attacks. The remaining difference is in the follow-up hits, not the bolt's damage.
+
 A building is refused as a building before its owner is checked: Storm Bolt on your own Farm says "Unable to target
 buildings.", not "your own units". The valid click casts in silence.
 
