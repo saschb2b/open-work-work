@@ -1,0 +1,1 @@
+- **Great Cleave now respects armor type.** A Pit Lord’s Cleave deals half its normal splash damage to fortified units such as Siege Engines.

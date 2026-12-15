@@ -292,6 +292,13 @@ Moving the Pit Lord in moved the circle away from the target by as much, so the 
 Overlord's smaller Area shrank both the step and the radius. An attacker on its target's spot uses its facing
 (not measured). `wc3_cleave_reach.*` covers it (#1729).
 
+Each secondary recipient uses the primary weapon's attack type and its own armor type for the damage table.
+In retail 1.29.2, a Pit Lord's Hero attack gave both Siege Engines half the Great Cleave damage at every rank,
+with one at 0 armor and one at 10. The Archmage and the spell-immune Footman took the whole share, even when
+the Footman had 10 armor. Numeric armor still applies to the primary hit through the ordinary weapon resolver.
+The engine applies the type multiplier to its existing Cleave share. Sub-point differences before that multiplier
+are tracked in #1663. `wc3_cleave_defense_type.*` covers the table, armor, immunity and an out-of-range target (#1842).
+
 ### High-ground miss
 
 After Evasion, Drunken Haze and Curse (each an independent roll that cancels the hit), `S_ResolveAttackHitWithArrow`
