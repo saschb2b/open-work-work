@@ -971,7 +971,7 @@ BZ_ABILITY_PROC(CAbilityItemDetectByBuff) {
     if (radius <= 0.0f || duration <= 0.0f) return false;
     FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) &&
                   S_SpellAllowsAreaTarget(code, caster, target) &&
-                  Vector2_distance(&caster->s.origin2, &target->s.origin2) <= radius) {
+                  S_SpellInArea(target, &caster->s.origin2, radius)) {
         heroabilitystatus_t *status = S_SpellApplyTimedStatusFromAbility(target, code, level, "Bdet", duration);
         if (!status) continue;
         status->data = caster->s.player + 1;
@@ -1463,7 +1463,7 @@ BZ_ITEM_PROC(AbilityItemDefenseAoe) {
 #define ITEM_DEFENSE_AOE_TARGET(t) \
     ((t)->inuse && S_SpellIsAliveTarget(t) && S_SpellIsFriend(caster, (t)) && \
      S_SpellAllowsTarget(code, caster, (t)) && \
-     Vector2_distance(&(t)->s.origin2, &caster->s.origin2) <= area)
+     S_SpellInArea((t), &caster->s.origin2, area))
 
     FILTER_EDICTS(target, ITEM_DEFENSE_AOE_TARGET(target)) {
         float duration = S_SpellHeroDuration(code, level, target);
