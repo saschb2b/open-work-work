@@ -1,3 +1,5 @@
+#include "units/inventory_size.h"
+
 uint32_t CreateItem(jass_t *j) {
     int32_t itemid = jass_checkinteger(j, 1);
     float x = jass_checknumber(j, 2);
@@ -247,11 +249,13 @@ uint32_t IsItemSellable(jass_t *j) {
 uint32_t IsItemPawnable(jass_t *j) { return jass_pushboolean(j, G_ItemIsPawnable(jass_checkhandle(j, 1, "item"))); }
 uint32_t SetItemPawnable(jass_t *j) {
     edict_t *whichItem = jass_checkhandle(j, 1, "item");
-    item_t *rec = G_GetItem(whichItem);
+    item_t *rec = G_ItemState(whichItem);
     bool flag = jass_checkboolean(j, 2);
-    if (whichItem) {
+    if (rec) {
+        bool const changed = G_ItemIsPawnable(whichItem) != flag;
         rec->pawnable_set = true;
         rec->pawnable = flag;
+        if (changed && rec->carrier) G_RefreshInventoryUI(rec->carrier);
     }
     return 0;
 }

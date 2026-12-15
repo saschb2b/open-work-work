@@ -2,6 +2,8 @@
 #define api_unitfield_h
 
 #include "jass/jass.h"
+#include "script/unit_state_death.h"
+#include "units/upgrade_progress.h"
 
 /* Per-unit stat natives: the 1.29 setters (BlzSetUnitMaxHP, BlzSetUnitArmor, BlzSetUnitBaseDamage, ...) and the
  * Reforged unit field natives (BlzGet/SetUnit*Field, BlzGet/SetUnitWeapon*Field) that Reforged-era maps use to
@@ -39,14 +41,17 @@ static bool JassReforgedMap(void) { return level.mapinfo && level.mapinfo->fileF
  * Frenzy passes 0. */
 static int32_t JassWeaponSlot(int32_t index) { return JassReforgedMap() ? index : index - 1; }
 
-/* Max life and mana keep the current fraction, as SetUnitState(UNIT_STATE_MAX_LIFE) does. A Hero's recompute
- * rebuilds the maximum from its attributes, so the change also lands in the bonus that recompute keeps. */
+/* Keep the absolute current value within the new cap. The bonus still carries the maximum through Hero recompute. */
 static void JassSetUnitMaxStat(edict_t *unit, edictStat_t *stat, float *bonus, float value) {
-    float const ratio = stat->max_value > 0.0f ? stat->value / stat->max_value : 0.0f;
+    float const current = MAX(0.0f, MIN(stat->value, value));
     *bonus += value - stat->max_value;
     stat->max_value = value;
-    if (stat == &unit->health) G_SetHealth(unit, MAX(1.0f, value * ratio));
-    else stat->value = value * ratio;
+    if (stat == &unit->health) {
+        if (value <= 0.0f && !M_IsDead(unit) && unit->die) G_JassUnitStateDeath(unit);
+        else G_SetHealth(unit, current);
+    } else {
+        stat->value = current;
+    }
 }
 
 static void JassSetUnitTint(edict_t *unit, uint32_t channel, int32_t value) {
@@ -259,7 +264,7 @@ uint32_t BlzSetUnitWeaponRealField(jass_t *j) {
 /* 1.29 stat natives. */
 uint32_t BlzSetUnitMaxHP(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
-    if (unit) JassSetUnitMaxStat(unit, &unit->health, &unit->unit_state->permanent_health_bonus, MAX(1, jass_checkinteger(j, 2)));
+    if (unit) JassSetUnitMaxStat(unit, &unit->health, &unit->unit_state->permanent_health_bonus, jass_checkinteger(j, 2));
     return 0;
 }
 uint32_t BlzGetUnitMaxHP(jass_t *j) {
@@ -268,7 +273,7 @@ uint32_t BlzGetUnitMaxHP(jass_t *j) {
 }
 uint32_t BlzSetUnitMaxMana(jass_t *j) {
     edict_t *unit = JassCheckUnit(j, 1);
-    if (unit) JassSetUnitMaxStat(unit, &unit->mana, &unit->unit_state->temporary_mana_bonus, MAX(0, jass_checkinteger(j, 2)));
+    if (unit) JassSetUnitMaxStat(unit, &unit->mana, &unit->unit_state->temporary_mana_bonus, jass_checkinteger(j, 2));
     return 0;
 }
 uint32_t BlzGetUnitMaxMana(jass_t *j) {
@@ -382,11 +387,11 @@ uint32_t UnitSetConstructionProgress(jass_t *j) {
     if (whichUnit) G_SetConstructionProgress(whichUnit, (float)jass_checkinteger(j, 2) / 100.0f);
     return 0;
 }
-/* TODO: building upgrade progress is driven by the production queue; scripts cannot set it yet. */
 uint32_t UnitSetUpgradeProgress(jass_t *j) {
-    static bool warned;
-    (void)j;
-    if (!warned) { warned = true; fprintf(stderr, "WC3: UnitSetUpgradeProgress is not implemented; ignoring\n"); }
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    /* Retail clips an unsigned percentage, so a negative JASS integer also sets full progress. */
+    uint32_t const percent = (uint32_t)jass_checkinteger(j, 2);
+    if (G_SetBuildingUpgradeProgress(unit, percent)) G_RunEventsNow();
     return 0;
 }
 

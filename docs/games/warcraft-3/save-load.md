@@ -189,6 +189,21 @@ independently during the current `PauseUnit` (#1692). Even a setter call with th
 regeneration. The round-trip `wc3_paused_hero_regeneration.independent_attribute_refreshes_survive_a_save` restores
 a Strength-only Archmage, an Intelligence-only Archmage and a base-regeneration control with identical attributes.
 
+Version 270 (browser 130) stores the script's music and UI group attenuations in each raw client record (#1983).
+In a 1.29.2 checkpoint, reloading after a reset recovered the two group gains. The engine republishes the restored
+gains to the affected client with its music state. `wc3_volume_groups.*` covers the reset and reload separately.
+
+Version 271 (browser 131) stores whether a pending item pickup came from JASS in the unit's raw order state
+(#2029). When the inventory fills after restoring that walk, only a player-issued pickup shows a refusal.
+`wc3_script_order_feedback.*` walks and reloads both variants, then replaces a scripted pickup with a player order.
+
+Version 272 (browser 132) adds the two typed aura records for measured Devotion and Ancient Janggo timing
+([aura timing](aura-targets-and-overlays.md#provider-checks-for-devotion-and-the-ancient-janggo)).
+The provider record retains its first check and contacts. The recipient record retains the active bonus,
+ability rank, source identity and expiry even after a source disappears. `edict_t.unit_flags` records which
+units `ShowUnit(false)` hid. `wc3_combat_aura_timing.*` reloads before first application and during lingering,
+and `wc3_script_hidden_devotion.*` reloads a script-hidden provider and then removes it.
+
 Version 273 (browser 133) stores the JASS timer start sequence and each timer's latest start order and negative
 timeout (#1947). Restored ties keep their callback order, and a fresh start after loading follows existing ties.
 `wc3_jass_timer_start_order.restored_timers_keep_their_order_before_a_fresh_start` tests the sequence and getters.

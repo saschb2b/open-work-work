@@ -2,6 +2,7 @@
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "units/inventory_size.h"
+#include "units/script_order.h"
 
 /* Keep the native itemtype mapping in one table shared by GetItemType and the
  * random-item selectors. */
@@ -711,6 +712,7 @@ bool G_PickupItem(edict_t *unit, edict_t *item) {
 
 static void G_StopPickupOrder(edict_t *unit) {
     unit->goalentity = NULL;
+    unit->orders->item_pickup_scripted = false;
     if (unit->stand) {
         unit->stand(unit);
     } else {
@@ -730,7 +732,7 @@ static void G_PickupItemThink(edict_t *unit) {
         return;
     }
     if (G_FindFreeInventorySlot(unit) < 0 && !G_CanConsumePickupPowerup(unit, item)) {
-        G_ShowInventoryFull(unit);
+        if (!unit->orders->item_pickup_scripted) G_ShowInventoryFull(unit);
         G_StopPickupOrder(unit);
         return;
     }
@@ -739,7 +741,7 @@ static void G_PickupItemThink(edict_t *unit) {
     if (distance <= G_ItemReach(ITEM_REACH_PICKUP)) {
         if (!G_PickupItem(unit, item) && G_FindFreeInventorySlot(unit) < 0 &&
             !G_CanConsumePickupPowerup(unit, item)) {
-            G_ShowInventoryFull(unit);
+            if (!unit->orders->item_pickup_scripted) G_ShowInventoryFull(unit);
         }
         G_StopPickupOrder(unit);
         return;
@@ -769,6 +771,7 @@ bool G_OrderPickupItem(edict_t *unit, edict_t *item) {
     unit->goalentity = item;
     move_reset_progress(unit);
     unit_setmove(unit, &item_move_pickup);
+    unit->orders->item_pickup_scripted = G_ScriptOrderActive();
     return true;
 }
 

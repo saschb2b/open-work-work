@@ -1,0 +1,1 @@
+- **Custom map scripts can adjust music and interface sound groups.** Cutscenes can quiet either group, and saved games restore each player's scripted mix.

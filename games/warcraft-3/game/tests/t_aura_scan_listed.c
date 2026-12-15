@@ -56,6 +56,7 @@ static edict_t *asl_world(edict_t **foot1, edict_t **foot2) {
     src = asl_paladin(0);
     FOR_LOOP(i, ASL_FILLER) T_NOT_NULL(G_Spawn());
     *foot1 = asl_footman(40), *foot2 = asl_footman(80);
+    level.time += 500 + FRAMETIME;
     level.framenum++;
     monster_think(*foot1); monster_think(*foot2);
     T_FEQ(S_DevotionArmorBonus(*foot1), 3.0f, 0.001f);

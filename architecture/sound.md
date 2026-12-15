@@ -57,6 +57,14 @@ Ordinary one-shot/game SFX have a separate archived user master: `s_sound` gates
 
 WC3 music is transported separately with reliable `svc_music`: game-specific code resolves `war3skins.txt` and `Music.slk`, while `client/cl_music.c` owns playlist and optional FFmpeg decoding. Movies use `S_STREAM_MOVIE` and temporarily suspend `S_STREAM_MUSIC` without resetting its decoder/buffer. Keep new long-form sources generic at the `client/`/`sound/` boundary; game-specific aliases and metadata stay under `games/<game>/`.
 
+The script's UI volume group (#1983) scales the interface bus independently of the player's slider. In 1.29.2 a
+settled scale of 0.5 lowered the labeled InterfaceError by about 13 dB, matching the ordinary script sound gain
+at volume 64. The same file played directly as a raw sound kept its level. The game sends the measured linear
+gain as a reliable `svc_sound_bus_gain` message to the selected player. The client multiplies its user bus gain
+by the authored gain before passing the mix to the audio device. This also applies to sounds already on the bus.
+The map's music and UI gains are independent and reset to full gain together when the script calls
+`VolumeGroupReset()`.
+
 ## Entity Sound Events (One-Shot)
 
 Unit sounds (attack, death, movement) are delivered through `svc_sound`, independently of entity snapshot deltas. Entity

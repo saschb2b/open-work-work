@@ -754,6 +754,7 @@ TEST(retail_item_effect, ancient_janggo_provides_authored_endurance_aura) {
     re_init(&f, ability_slk, items);
     f.enemy->s.player = 0;
     re_equip(&f, "ajen", 0);
+    level.time += 500 + FRAMETIME;
     level.framenum++;
     T_FEQ(S_EnduranceMoveBonus(f.enemy), 0.1f, 0.001f);
     T_FEQ(S_EnduranceAttackBonus(f.enemy), 0.05f, 0.001f);

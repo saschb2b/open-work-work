@@ -1,0 +1,12 @@
+#ifndef UNITS_SCRIPT_ORDER_H
+#define UNITS_SCRIPT_ORDER_H
+
+#include "server/game.h"
+
+bool G_ScriptOrderActive(void);
+bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order);
+bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point);
+bool G_ScriptTargetOrder(edict_t *unit, uint32_t order, edict_t *target);
+bool G_ScriptGroupPointOrder(edict_t *const *units, uint32_t count, uint32_t order, vec2_t const *point);
+
+#endif

@@ -843,7 +843,7 @@ void damage_point_think(edict_t *ent) {
 static bool t_damage_dispatch_hook(jassDamageEvent_t *ev, edict_t **attacker, float *damage, bool pre) {
     ev->source = *attacker;
     ev->damage = *damage;
-    float const result = G_DispatchDamageEvent(ev, pre);
+    float const result = G_DispatchDamageEvent(ev, pre, false);
     if (!ev->target->inuse || M_IsDead(ev->target)) return false;
     if (*attacker && !(*attacker)->inuse) *attacker = NULL;
     *damage = MAX(0.0f, result);
@@ -961,15 +961,6 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, b
     /* GetEventDamage / BlzSetEventDamage / BlzGetEventIsAttack / BlzGetEventDamageTarget / *Type. */
     if (!t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, false))
         return !target->inuse || M_IsDead(target);
-    {
-        gameEvent_t *ev = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, (int32_t)damage);
-        if (ev) ev->is_attack = is_attack, ev->amount = damage;
-    }
-    if (target->health.value <= damage) {
-        G_RunDamagedHandlersNow(target);
-        if (!target->inuse || M_IsDead(target)) return true;
-        if (attacker && !attacker->inuse) attacker = NULL;
-    }
     /* Only real post-mitigation unit damage should refresh the owning Hero shortcut's transient attack warning. */
     G_AlertHeroShortcutDamage(target);
     G_TournamentHit(target, attacker, damage);
@@ -1048,7 +1039,7 @@ void T_DamageDeflected(edict_t *target, edict_t *attacker) {
         .attack_type = atk != ATK_NONE ? jass_attack_type_from_atk(atk) : 0u };
     gameEvent_t *pub;
     if (damage_target_closed(target)) return;
-    G_DispatchDamageEvent(&ev, false); /* the player-unit event; a trigger's BlzSetEventDamage has nothing to change */
+    G_DispatchDamageEvent(&ev, false, true); /* the player-unit event; BlzSetEventDamage has no pending hit to change */
     if (!target->inuse || M_IsDead(target)) return;
     if (attacker && !attacker->inuse) attacker = NULL;
     if ((pub = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 0))) pub->is_attack = true;
@@ -2161,6 +2152,20 @@ static void ai_attack_react(edict_t *ent) {
 }
 
 static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAttack };
+
+/* Retail drops the active chase or uncommitted swing. After the hit, the attack and its cooldown carry on. */
+void S_AttackInterrupt(edict_t *attacker) {
+    if (!attacker || M_IsDead(attacker)) return;
+    umove_t const *move = attacker->currentmove;
+    if ((move == &attack_move_melee || move == &attack_move_ranged) && attacker->wait > 0.0f) {
+        attacker->wait = 0.0f;
+        attacker->unit_state->attack_cooldown_end_time = attacker->unit_state->attack_hit_time = 0;
+    } else if (move != &attack_move_walk && move != &attack_move_react) {
+        return;
+    }
+    G_ClearActiveUnitOrder(attacker);
+    attack_finish_after_combat(attacker, attacker->goalentity, "script_interrupt");
+}
 
 /* Player orders replace retained movement; automatic acquisition keeps it so combat can resume Follow/Patrol. */
 bool S_OrderAttack(edict_t *self, edict_t *target) {

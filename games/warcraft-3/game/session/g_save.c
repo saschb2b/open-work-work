@@ -258,6 +258,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 127 persists immediate limit event registration order (native 267). */
 /* Browser version 128 persists whole-flush retirement of hashtables and game caches (native 268). */
 /* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
+/* Browser version 130 persists the scripted music and UI group attenuations per player (native 270). */
+/* Browser version 131 persists the origin of a pending item pickup (native 271). */
+/* Browser version 132 persists timed Devotion/Janggo providers, recipient effects and script-hide ownership (native 272). */
 /* Browser version 133 stores timer start order and negative timeouts (native 273). */
 static uint32_t const save_version = 133;
 #else
@@ -465,6 +468,9 @@ static uint32_t const save_version = 133;
 /* Version 267 persists event_t.limit_order so immediate limit events keep their order after slot reuse and load. */
 /* Version 268 persists whole-flush retirement in the hashtable schema and raw VM game cache payload (#1919). */
 /* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
+/* Version 270 persists scripted music and UI group attenuations in each raw client record (#1983). */
+/* Version 271 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
+/* Version 272 persists timed Devotion/Janggo activation and contact state, recipient expiry and ShowUnit ownership. */
 /* Version 273 stores timer start order and negative timeouts (#1947). */
 static uint32_t const save_version = 273;
 

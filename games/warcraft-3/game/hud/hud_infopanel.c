@@ -293,17 +293,19 @@ static void FormatArmorValue(char *buffer, size_t buffer_size, edict_t const *en
     float const temporary_bonus = ent->unit_state ? ent->unit_state->temporary_armor_bonus : 0.0f;
     float const total = G_UnitArmorValue(ent);
     float const base_raw = (ent->unit_state ? ent->unit_state->armor_value : 0.0f) - temporary_bonus;
-    /* Retail 1.29.2 truncates fractional armor toward zero and displays aura/buff/item armor as green +N. */
-    int32_t const base = (int32_t)base_raw;
-    int32_t const bonus = (int32_t)lroundf(total - base_raw);
+    float const bonus = total - base_raw;
+    long const base = lroundf(base_raw);
 
-    if (bonus > 0) {
-        snprintf(buffer, buffer_size, "%ld |cff00ff00+%ld|r", (long)base, (long)bonus);
-    } else if (bonus < 0) {
-        snprintf(buffer, buffer_size, "%ld |cffff0000%ld|r", (long)base, (long)bonus);
-    } else {
-        snprintf(buffer, buffer_size, "%ld", (long)base);
+    if (bonus == 0.0f) {
+        snprintf(buffer, buffer_size, "%ld", base);
+        return;
     }
+
+    /* Adding a whole bonus back to the base avoids rounding noise from subtracting fractional armor. */
+    bool const whole = base_raw + roundf(bonus) == total;
+    cstring_t const color = bonus > 0.0f ? "|cff00ff00" : "|cffff0000";
+    double const shown_bonus = round((double)bonus * 10.0) / 10.0;
+    snprintf(buffer, buffer_size, "%ld %s%+.*f|r", base, color, whole ? 0 : 1, shown_bonus);
 }
 
 /* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */
@@ -1379,36 +1381,27 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     WriteBuffStatusFrames(ent);
 }
 
-static float HeroLevelProgress(edict_t *ent) {
-    uint32_t level;
-    uint32_t have;
-    uint32_t need;
-
-    if (!ent) return 0.0f;
-    level = MAX(1u, ent->unit_state->hero.level);
-    have = G_HeroXPForLevel(level);
-    need = G_HeroXPForLevel(level + 1);
+/* The bar fills over the current level's span even though its tooltip displays totals. */
+static float HeroLevelProgress(uint32_t xp, uint32_t have, uint32_t need) {
     if (need <= have) return 1.0f;
-    if (ent->unit_state->hero.xp <= have) return 0.0f;
-    return MIN(1.0f, (float)(ent->unit_state->hero.xp - have) / (float)(need - have));
+    if (xp <= have) return 0.0f;
+    return MIN(1.0f, (float)(xp - have) / (float)(need - have));
 }
 
 static void WriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
     char tooltip[64];
-    uint32_t const level = MAX(1u, ent->unit_state->hero.level);
+    uint32_t const cap = G_MaxHeroLevel();
+    uint32_t const level = MIN(cap, MAX(1u, ent->unit_state->hero.level));
     uint32_t const have = G_HeroXPForLevel(level);
-    uint32_t const need = G_HeroXPForLevel(level + 1);
-    uint32_t const span = need > have ? need - have : 0;
-    uint32_t const earned = span && ent->unit_state->hero.xp > have
-        ? MIN(ent->unit_state->hero.xp - have, span) : 0;
+    uint32_t const need = level < cap ? G_HeroXPForLevel(level + 1) : have;
+    uint32_t const xp = level < cap ? ent->unit_state->hero.xp : have;
     cstring_t const old_tip = bar->Tip;
     cstring_t const old_ubertip = bar->Ubertip;
 
-    snprintf(tooltip, sizeof(tooltip), "XP: %lu / %lu",
-             (unsigned long)earned, (unsigned long)span);
+    snprintf(tooltip, sizeof(tooltip), "%u / %u", xp, need);
     bar->Tip = tooltip;
     bar->Ubertip = NULL;
-    UI_WriteFrameValue(bar, HeroLevelProgress(ent));
+    UI_WriteFrameValue(bar, HeroLevelProgress(xp, have, need));
     bar->Tip = old_tip;
     bar->Ubertip = old_ubertip;
 }
@@ -2010,6 +2003,24 @@ static void WriteInventoryTitle(void) {
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
+/* Pawnable items show the sale quote before the localized instruction and item description. */
+static void FormatInventoryTooltip(gameInventoryItem_t const *icon, edict_t const *item, string_t out, uint32_t size) {
+    char brief[1024];
+    cstring_t tip = icon->tooltip;
+    if (G_ItemIsPawnable(item)) {
+        static char const hint_key[] = "ITEM_PAWN_TOOLTIP";
+        shopPawnValue_t const pawn = G_ShopPawnValue(item);
+        uint32_t const gold_icon = GI_ImageIndex(&gi, "ToolTipGoldIcon");
+        cstring_t const hint = UI_GetString(hint_key);
+        bool const has_hint = strcmp(hint, hint_key) && *hint;
+        /* Retail keeps the price and instruction in the short form too. */
+        snprintf(brief, sizeof(brief), "%s|n<Icon,%u> |cffffcc00%u|r%s%s",
+                 tip, gold_icon, pawn.gold, has_hint ? "|n" : "", has_hint ? hint : "");
+        tip = brief;
+    }
+    UI_FormatTooltip("", tip, icon->ubertip, 0, out, size);
+}
+
 static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
     gameInventoryItem_t items[MAX_INVENTORY];
     uint32_t capacity = G_InventoryCapacity(ent);
@@ -2036,7 +2047,7 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
         state.radialEndTime = items[i].cooldown_end_time;
         if (state.radialEndTime != state.radialStartTime) frame.flagsvalue |= UIFLAG_RADIAL_SHADE;
         if (disabled) frame.flagsvalue |= UIFRAME_DISABLED;
-        UI_FormatTooltip("", items[i].tooltip, items[i].ubertip, 0, tooltip, sizeof(tooltip));
+        FormatInventoryTooltip(&items[i], G_InventoryItem(ent, items[i].slot), tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;
         if (!disabled) {
             snprintf(onclick, sizeof(onclick), "inventory %u", (unsigned)items[i].slot);

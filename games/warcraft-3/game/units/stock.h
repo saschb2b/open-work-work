@@ -9,6 +9,13 @@
  * G_CanUseItemShop/G_CanUseUnitShop. */
 bool G_ShopShowsMerchandise(gameClient_t *client, edict_t const *shop);
 
+/* Resource amounts quoted for a carried item and paid by the pawn order. */
+typedef struct {
+    uint32_t gold, lumber;
+} shopPawnValue_t;
+
+shopPawnValue_t G_ShopPawnValue(edict_t const *item);
+
 #define SHOP_OPEN_DELAY 2000 // ms; 1.29.2's Goblin Merchant sold nothing until after 2 s from its creation, on Lost Temple and when made at 10 s (shop-restock.j, #1767); G_ShopPurchaseItem
 
 #endif

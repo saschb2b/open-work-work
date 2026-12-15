@@ -155,6 +155,7 @@ bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit);
 bool jass_evaluateplayerexpr(jass_t *j, jassFunc_t const *expr, player_t *player);
 bool jass_evaluateplayerinteger(jass_t *j, jassFunc_t const *expr, player_t *player, int32_t *result);
 void jass_executetrigger(jass_t *j, trigger_t *trigger, edict_t *unit);
+void jass_executetriggerwait(jass_t *j, trigger_t *trigger, edict_t *unit);
 
 /* -------------------------------------------------------------------------
  * Runtime error / test-assertion boundary.

@@ -1,0 +1,128 @@
+#ifdef BZ_TESTS
+#include "t_utils.h"
+
+TEST(wc3_jass_target_damage_event, retail_probe_e5_can_replace_pending_damage) {
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  unit source = null\n"
+        "  unit victim = null\n"
+        "  integer hits = 0\n"
+        "  real expected = 0.0\n"
+        "  real before_life = 0.0\n"
+        "endglobals\n"
+        "function changed takes nothing returns nothing\n"
+        "  set hits = hits + 1\n"
+        "  call BJassAssert(GetTriggerUnit() == victim and GetEventDamageSource() == source, \"damage context\")\n"
+        "  call BJassAssert(GetEventDamage() == expected, \"callback sees pending damage\")\n"
+        "  call BJassAssert(GetUnitState(victim, UNIT_STATE_LIFE) == before_life, \"damage has yet to land\")\n"
+        "  call BlzSetEventDamage(7.0)\n"
+        "  call BJassAssert(GetEventDamage() == 7.0, \"the setter changes live readback\")\n"
+        "endfunction\n"
+        "function verify_yield takes nothing returns nothing\n"
+        "  call BJassAssert(hits == 2, \"no duplicate deferred notifications\")\n"
+        "endfunction\n"
+        "function hit takes unit u, real amount returns nothing\n"
+        "  call UnitDamageTarget(source, u, amount, true, false, ConvertAttackType(0), ConvertDamageType(26), ConvertWeaponType(0))\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local trigger t = CreateTrigger()\n"
+        "  local unit untouched = CreateUnit(Player(1), 'hfoo', 400.0, 0.0, 0.0)\n"
+        "  set source = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "  set victim = CreateUnit(Player(1), 'hfoo', 200.0, 0.0, 0.0)\n"
+        "  call TriggerRegisterUnitEvent(t, victim, EVENT_UNIT_DAMAGED)\n"
+        "  call TriggerAddAction(t, function changed)\n"
+        "  set expected = 100.0\n"
+        "  set before_life = 420.0\n"
+        "  call hit(victim, 100.0)\n"
+        "  call BJassAssert(hits == 1, \"target callback runs once before the damage call returns\")\n"
+        "  call BJassAssert(GetUnitState(victim, UNIT_STATE_LIFE) == 413.0, \"Probe_E5 leaves 413 life\")\n"
+        "  set expected = 1000.0\n"
+        "  set before_life = 413.0\n"
+        "  call hit(victim, 1000.0)\n"
+        "  call BJassAssert(hits == 2 and not IsUnitType(victim, UNIT_TYPE_DEAD), \"replacing lethal damage saves the unit\")\n"
+        "  call BJassAssert(GetUnitState(victim, UNIT_STATE_LIFE) == 406.0, \"only seven damage landed again\")\n"
+        "  call hit(untouched, 100.0)\n"
+        "  call BJassAssert(GetUnitState(untouched, UNIT_STATE_LIFE) == 320.0, \"unmodified hit still lands\")\n"
+        "  call SetUnitInvulnerable(victim, true)\n"
+        "  call hit(victim, 100.0)\n"
+        "  call BJassAssert(hits == 2 and GetUnitState(victim, UNIT_STATE_LIFE) == 406.0, \"invulnerable hit stays rejected\")\n"
+        "endfunction\n"));
+    if (jass_rterror_pending(level.vm)) return;
+    G_RunEvents();
+    jass_callbyname(level.vm, "verify_yield", true);
+    jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
+TEST(wc3_jass_target_damage_event, target_callbacks_follow_player_phase_and_restore_nested_context) {
+    setup_test_world();
+    T_ASSERT(run_test_jass_reforged(
+        "globals\n"
+        "  unit source = null\n"
+        "  unit outer = null\n"
+        "  unit inner = null\n"
+        "  string order = \"\"\n"
+        "endglobals\n"
+        "function hit takes unit u, real amount returns nothing\n"
+        "  call UnitDamageTarget(source, u, amount, true, false, ConvertAttackType(0), ConvertDamageType(26), ConvertWeaponType(0))\n"
+        "endfunction\n"
+        "function player_hit takes nothing returns nothing\n"
+        "  if GetTriggerUnit() == outer then\n"
+        "    call BJassAssert(GetEventDamage() == 100.0, \"player sees the original hit\")\n"
+        "    set order = order + \"P\"\n"
+        "    call BlzSetEventDamage(80.0)\n"
+        "  else\n"
+        "    call BJassAssert(GetEventDamage() == 20.0, \"nested player sees its own hit\")\n"
+        "    set order = order + \"Q\"\n"
+        "  endif\n"
+        "endfunction\n"
+        "function inner_hit takes nothing returns nothing\n"
+        "  set order = order + \"N\"\n"
+        "  call BJassAssert(GetEventDamage() == 20.0 and BlzGetEventDamageTarget() == inner, \"nested damage frame\")\n"
+        "  call BlzSetEventDamage(3.0)\n"
+        "endfunction\n"
+        "function first takes nothing returns nothing\n"
+        "  set order = order + \"A\"\n"
+        "  call BJassAssert(GetEventDamage() == 80.0, \"target sees the player-phase edit\")\n"
+        "  call BlzSetEventDamage(7.0)\n"
+        "  call hit(inner, 20.0)\n"
+        "  call BJassAssert(GetUnitState(inner, UNIT_STATE_LIFE) == 417.0, \"nested hit landed for three\")\n"
+        "  call BJassAssert(GetEventDamage() == 7.0 and GetTriggerUnit() == outer, \"outer context restored\")\n"
+        "  set order = order + \"R\"\n"
+        "endfunction\n"
+        "function second takes nothing returns nothing\n"
+        "  set order = order + \"B\"\n"
+        "  call BJassAssert(GetEventDamage() == 7.0, \"later target callback sees the edit\")\n"
+        "  call BJassAssert(GetUnitState(outer, UNIT_STATE_LIFE) == 420.0, \"outer hit has yet to land\")\n"
+        "endfunction\n"
+        "function verify_order takes nothing returns nothing\n"
+        "  call BJassAssert(order == \"PAQNRB\", \"one player phase and ordered target callbacks per hit\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local trigger a = CreateTrigger()\n"
+        "  local trigger b = CreateTrigger()\n"
+        "  local trigger n = CreateTrigger()\n"
+        "  local trigger p = CreateTrigger()\n"
+        "  set source = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "  set outer = CreateUnit(Player(1), 'hfoo', 200.0, 0.0, 0.0)\n"
+        "  set inner = CreateUnit(Player(1), 'hfoo', 400.0, 0.0, 0.0)\n"
+        "  call TriggerRegisterUnitEvent(a, outer, EVENT_UNIT_DAMAGED)\n"
+        "  call TriggerAddAction(a, function first)\n"
+        "  call TriggerRegisterUnitEvent(b, outer, EVENT_UNIT_DAMAGED)\n"
+        "  call TriggerAddAction(b, function second)\n"
+        "  call TriggerRegisterUnitEvent(n, inner, EVENT_UNIT_DAMAGED)\n"
+        "  call TriggerAddAction(n, function inner_hit)\n"
+        "  call TriggerRegisterPlayerUnitEvent(p, Player(1), EVENT_PLAYER_UNIT_DAMAGED, null)\n"
+        "  call TriggerAddAction(p, function player_hit)\n"
+        "  call hit(outer, 100.0)\n"
+        "  call BJassAssert(GetUnitState(outer, UNIT_STATE_LIFE) == 413.0, \"target phase has the final edit\")\n"
+        "  call verify_order()\n"
+        "endfunction\n"));
+    if (jass_rterror_pending(level.vm)) return;
+    G_RunEvents();
+    jass_callbyname(level.vm, "verify_order", true);
+    jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+#endif
