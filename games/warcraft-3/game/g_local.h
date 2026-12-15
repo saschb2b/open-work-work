@@ -747,6 +747,7 @@ typedef struct {
     bool left; /* gave up a LAN slot nobody reclaimed (PLAYER_CONNECTION_GONE): GetPlayerSlotState says LEFT */
     uint8_t pending_game_result; /* 0 = none, PLAYER_GAME_RESULT_* + 1 while fallback UI is deferred */
     uint32_t pending_game_result_event; /* level.events.read must reach this write ordinal before fallback UI */
+    uint32_t removed_hero_tiers; /* completed heroes removed by JASS still advance altar requirements */
     char name[MAX_PATHLEN];
     uint32_t *disabled_abilities; /* SetPlayerAbilityAvailable(false) rawcodes */
     uint32_t disabled_ability_count;
@@ -5008,6 +5009,7 @@ void T_Damage(edict_t *, edict_t *, float);
 bool G_UnitIsWorldActive(edict_t const *);
 void G_FreeEdict(edict_t *);
 void G_DeferFreeEdict(edict_t *);
+void G_DeferScriptUnitRemoval(edict_t *);
 bool G_IsDeferredFree(edict_t const *);
 void G_RunDeferredFrees(void);
 void G_ResetDeferredFrees(void);

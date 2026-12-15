@@ -207,7 +207,7 @@ uint32_t RemoveUnit(jass_t *j) {
          * the unit and fired nothing. Cut before the removal queues, which turns the unit's handle null. */
         if (S_SpellIsChanneling(whichUnit)) S_SpellCancelChannel(whichUnit), G_RunEventsNow();
         if (owner && owner->ps.number == whichUnit->s.player) G_InvalidateCommands(owner);
-        G_DeferFreeEdict(whichUnit);
+        G_DeferScriptUnitRemoval(whichUnit);
     }
     return 0;
 }

@@ -254,7 +254,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 123 persists Shadowmeld's night counter and more precise running day/night time (native 263). */
 /* Browser version 124 persists the scripted time-of-day scale (native 264). */
 /* Browser version 125: hashtable string records distinguish null from empty (native 265). */
-static uint32_t const save_version = 125;
+/* Browser version 126 persists removed heroes for altar training requirements (native 266). */
+static uint32_t const save_version = 126;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -456,7 +457,8 @@ static uint32_t const save_version = 125;
  * It also stores double-precision elapsed clock time and the natural-advance flag (#2347). */
 /* Version 264 persists SetTimeOfDayScale's signed multiplier in level.timeofday (#2346). */
 /* Version 265 gives hashtable strings a presence byte so saved nulls and empty strings remain distinct (#1910). */
-static uint32_t const save_version = 265;
+/* Version 266 persists playerScript_t.removed_hero_tiers in each raw client record (#1928). */
+static uint32_t const save_version = 266;
 
 #endif
 
@@ -2199,10 +2201,11 @@ static bool ReadField(FILE *f, field_t const *field, uint8_t *base) {
         }
         return true;
     }
-    if (!size || field->type == F_IGNORE) return true;
+    if (!size || (field->type != F_EDICT && field->type != F_MMOVE && field->type != F_CFUNCTION)) return true;
     FOR_LOOP(i, count) {
         void *p = base + field->ofs + i * size;
-        int index = *(int *)p;
+        int index;
+        memcpy(&index, p, sizeof(index));
         switch (field->type) {
         case F_EDICT:
             if (index < -1 || index >= globals.num_edicts) {

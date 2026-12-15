@@ -17,6 +17,18 @@ They come from the race `*UnitFunc.txt` profiles and unit-object overrides; prer
 unit/building counts or researched upgrade levels. A missing amount means one. `Requirescount` / `Requires1`
 and subsequent tiers are separate tier requirements, not a general hide-locked-buildings option.
 
+Retail 1.29.2 keeps a completed hero in its owner's prerequisite history after JASS `RemoveUnit` (#1928).
+With a fresh player, the Orc, Undead and Night Elf altars offer their first heroes without a town hall and
+at zero food cap. After one level-1 Blademaster removal, both the Blademaster and Far Seer require Stronghold.
+Adding a living Blademaster selects the Fortress tier. Repeated removals of the same type count individually,
+and the final authored tier repeats when the history exceeds it. The original command-card survey reaches
+Fortress, Black Citadel and Tree of Eternity after cycling through heroes and removing them.
+
+When a scripted removal retires the hero's edict, the owner's history takes its place in the prerequisite
+calculation. The altar button, its requirement tooltip and the train order use that same tier. Hero ownership
+limits and the few-heroes XP bonus count their own roster as before. The history persists in the client record
+of a save. `wc3_altar_hero_history.*` covers the tier transitions, a second player's altar and a reload.
+
 Stock Human archive values checked in both editions:
 
 | Structure | Rawcode | ROC `Requires` | TFT `Requires` |

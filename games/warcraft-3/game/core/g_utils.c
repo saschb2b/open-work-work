@@ -2,10 +2,12 @@
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #include "core/g_state_hash.h"
+#include "units/hero_training_tier.h"
 
 typedef struct {
     edict_t *ent;
     uint32_t spawn_time;
+    bool script_removal;
 } deferred_free_t;
 
 static deferred_free_t deferred_frees[MAX_ENTITIES];
@@ -27,14 +29,20 @@ bool G_UnitIsWorldActive(edict_t const *ent) {
     return ent && ent->inuse && !(ent->aiflags & (AI_SOUL_TRAPPED | AI_DEVOURED));
 }
 
-/* Drop a queued removal when another lifecycle path frees the same edict first. */
+/* Retire a queued removal when its edict is freed, even if another lifecycle path frees it first. */
 /* The count shrinks inside the loop, so the bound is read on every pass: FOR_LOOP kept the old count, and when the
  * freed unit was the last entry its stale copy past the new end matched again, dropping the other entries until the
  * count wrapped and the swap read far outside the array (Legion TD crashed in G_FreeEdict). */
 static void G_CancelDeferredFree(edict_t *ent) {
-    for (uint32_t i = 0; i < deferred_free_count;)
-        if (deferred_frees[i].ent == ent) deferred_frees[i] = deferred_frees[--deferred_free_count];
-        else i++;
+    for (uint32_t i = 0; i < deferred_free_count;) {
+        deferred_free_t const pending = deferred_frees[i];
+        if (pending.ent != ent) {
+            i++;
+            continue;
+        }
+        if (pending.script_removal && pending.spawn_time == ent->spawn_time) G_RecordHeroTrainingRemoval(ent);
+        deferred_frees[i] = deferred_frees[--deferred_free_count];
+    }
 }
 
 /* Identify hidden-but-live edicts whose JASS handles must already behave as null. */
@@ -148,7 +156,7 @@ void G_FreeEdict(edict_t *ent) {
 }
 
 /* Match Warsmash RemoveUnit: hide now, then retire the handle after this simulation tick. */
-void G_DeferFreeEdict(edict_t *ent) {
+static void G_QueueDeferredFree(edict_t *ent, bool script_removal) {
     bool static_footprint;
     if (!ent || !ent->inuse) return;
     FOR_LOOP(i, deferred_free_count)
@@ -168,8 +176,14 @@ void G_DeferFreeEdict(edict_t *ent) {
     if (ent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     G_InvalidateCommands(G_GetPlayerClientByNumber(ent->s.player));
     G_RemoveEntityFromJassGroups(ent);
-    deferred_frees[deferred_free_count++] = (deferred_free_t){ .ent = ent, .spawn_time = ent->spawn_time };
+    deferred_frees[deferred_free_count++] = (deferred_free_t){
+        .ent = ent, .spawn_time = ent->spawn_time, .script_removal = script_removal,
+    };
 }
+
+void G_DeferFreeEdict(edict_t *ent) { G_QueueDeferredFree(ent, false); }
+
+void G_DeferScriptUnitRemoval(edict_t *ent) { G_QueueDeferredFree(ent, true); }
 
 /* Complete queued JASS removals after entity iteration and before the next snapshot. */
 void G_RunDeferredFrees(void) {
@@ -183,10 +197,9 @@ void G_RunDeferredFrees(void) {
             jass_runevents(level.vm);
             continue;
         }
-        /* Retire the queue entry even if the edict was already replaced;
-         * only a matching live identity may be freed. */
-        deferred_free_count--;
+        /* G_FreeEdict retires the matching queue entry. A replaced edict must remain untouched. */
         if (pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time) G_FreeEdict(pending.ent);
+        else deferred_free_count--;
     }
 }
 
