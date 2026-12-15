@@ -32,6 +32,7 @@
 #include "g_minimap_markers.h"
 #include "world/effect_sight.h"
 #include "core/g_state_hash.h"
+#include "audio/script_playback.h"
 #include "script/texttag.h"
 #include "script/handle_ids.h"
 #include "script/jass_item_text.h"
@@ -1290,6 +1291,7 @@ static void G_InitGame(void) {
     G_InitMapSkinTexts();
     G_ResetSelectionSoundState();
     G_ResetSoundPresentationState();
+    G_SeedScriptPitch((uint32_t)G_RandomState());
     G_CommandErrorReset();
     G_RegisterGlobalSounds();
     UI_ResetHud();

@@ -268,6 +268,31 @@ a stopped sound's `TriggerWaitForSound` then waits as for one never started. Not
 about 0.3 s past the length (GoodJob.wav, 2548 ms, false at +2.85 s), and `GetSoundIsLoading` reads true for 50 to
 200 ms after the first `StartSound` of a file while 1.29.2 loads it; ours always answers false.
 
+### Pitch on a sound created from a label
+
+`CreateSoundFromLabel` draws once for a row with the complete `RANDOMPITCH` flag and positive
+`PitchVariance` (#2655). The transient VM playback rate belongs to that handle. Assigning the handle
+to another variable or restarting it keeps the rate. The first start after a restore draws again from
+the saved creation label. The private generator starts at game initialization and advances independently
+of both simulation streams. The existing sound message carries the result.
+
+The 1.29.2 TFT control used a 250 ms mono 1400 Hz tone, one file per row, attached to a stationary
+Peasant. Map-local `UI/SoundInfo/UnitAckSounds.slk` alone gave zero-length labels. Use an isolated copy
+of the installation with the synthetic table in both archives, including the installation's
+`redist/miles` drivers, and record with `python3 tools/oww.py retail MAP --audio FILE --result rate.txt`.
+Divide the measured frequency by 1400. At pitch 0.8 the four zero-variance and four unflagged controls
+all gave 0.8. With variance 0.2 and the flag, 160 clean windows spanned 0.602–0.998, mean 0.798,
+standard deviation 0.111. A uniform additive interval of ±0.2 fits these data (maximum empirical CDF
+distance 0.051). At base 1.2 the range included 1.015 and 1.341. The exact retail generator and seed
+are unknown. Reseeding JASS to 42 gave the same next real (0.945) after creation and after starting.
+The measurements distinguish a handle from a start. Binding at construction makes start order irrelevant.
+
+Two aliases gave 0.876 before saving and 0.873 after the load event. Another handle went from
+0.692 to 0.758. A handle first played after saving went from 0.857 to 0.622 on reload.
+This wider control resolves the apparent persistence of the narrow ±0.01
+warcry in #1962. A varied loop stayed at 0.855 through a live 1.4 setter and restart. A plain raw file
+went from 1 to 1.4. Applying `SetSoundParamsFromLabel` alone to a raw file left it at 1.
+
 ## Playlist Behavior
 
 The generic client stores at most 32 resolved paths for one active playlist. `random=true` affects only the initial selection. After the client reports the chosen track with `music_selected`, retained server state records that exact index and marks the current session sequential while leaving the stored map policy unchanged.

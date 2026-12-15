@@ -366,8 +366,9 @@ Explicit `SetSoundPitch` advances the source cursor proportionally on current an
 The 1.29.2 neutral setter leaves a previously applied nonneutral rate in place. `GetSoundDuration` still
 answers the original file length. In the save control, the same restored handle played its original length
 after a pre-save 0.5 rate. A separate comparison handle explicitly received 2 then 1 in each run. Pitch and
-playback identifiers therefore live with the VM handle and are omitted from saves. Label pitch and variance
-remain separate.
+playback identifiers therefore live with the VM handle and are omitted from saves.
+[Creation labels](../../docs/games/warcraft-3/music.md#pitch-on-a-sound-created-from-a-label) with
+`RANDOMPITCH` and positive variance keep one rate per handle until reload.
 
 For warm ordinary broadcast one-shots, only the first start of a file in a simulation frame is admitted
 (#1963). A later start on that still-playing handle leaves the original voice and end time intact.
