@@ -280,10 +280,12 @@ attacks at 0.4, 1.8, 3.1 and 4.5 s. Setting 51 prevented all attacks. With that 
 explicit attack order both started four attacks, 1.3 to 1.4 s apart. First acquisition with
 the untouched default varied between engines, so count releases separately from impacts.
 
-The full scene still differs. At 5.5 s the summon has 166 life (previously 330) versus 209 in
-1.29.2. Native also reports Necromancer swings at 0.6, 2.4 and 4.2 s. Retail reports only the
-Destroyer and shows a 25-point life gain between 2.5 and 3.0 s. The attack count alone cannot
-predict the remaining life in this scene.
+The full scene still differs. Log `GetUnitCurrentOrder(ud_cast[32])` beside life and also
+record the target of attacks by `ud_cast[38]`. Retail's Priest had order 852063 (Heal) at
+2.5 s when the summon had 361 life, then 386 at 3.0 s. The [computer Priest](autocast.md)
+now heals here too, bringing native life at 5.5 s from 166 to 196 versus 209 in 1.29.2.
+Native still reports Necromancer swings on the summon at 0.6, 2.4 and 4.2 s. Retail's
+Necromancer attacked a Footman at 0.5, 2.2 and 4.0 s. Only the Destroyer attacked the summon.
 
 **An attacker plays its whole attack sequence after the hit or the shot, past `dmgpt` + `backSw`, until the
 sequence's own end; then it stands ready until the next swing.** What cuts it in 1.29.2: the next swing (cooldown and

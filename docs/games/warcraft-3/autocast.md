@@ -335,6 +335,19 @@ ability, so its autocast turns (`G_TryUnitAutocast`, `G_TryUnitCombatAutocast`) 
 has that is not its `auto` (Raise Dead and Replenish, switched on by the engine), which keeps the switch.
 Test: `t_creep_autocast_off.c`.
 
+The computer's Priest also heals with the switch off (#2309). Run
+`python3 tools/oww.py parity tools/parity/probes/computer-priest.j --record` on Lost Temple.
+Each Priest accepted `healoff` at 0.2 s and refused a second one at 6 s. Each had a paused
+Water Elemental 180 away set to 250 life just after the first order. Both human targets
+had 251 life at 6 s. With no AI script, the computer Priests had order 852063 (Heal).
+After an intervening Inner Fire order the target had 326 life in both engines. Without
+Inner Fire it had 301 in 1.29.2 and 351 here. The timing of that first heal remains open.
+
+`G_UnitAutocastCode` gives a computer-controlled `hmpr` its authored default `Ahea` when no
+autocast is selected. This leaves the switch off and keeps the existing scan, cooldown and
+target selection. The result does not establish a rule for other computer casters.
+Test: `t_computer_priest.c`.
+
 ## Acquisition ordering
 
 `ai_stand()` tries the unit's autocast first, on the idle scan below, and its attack acquisition at the staggered

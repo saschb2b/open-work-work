@@ -1515,7 +1515,14 @@ static uint32_t G_UnitAutoAbility(edict_t *ent) {
  * left the creep's spell unused. */
 static uint32_t G_UnitAutocastCode(edict_t *ent) {
     if (ent->aiflags & AI_AUTOCAST_ACTIVE) return ent->unit_state->autocast;
-    return ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE && ent->unit_state ? G_UnitAutoAbility(ent) : 0;
+    if (!ent->unit_state) return 0;
+    if (ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE) return G_UnitAutoAbility(ent);
+    /* A computer Priest still used Heal after healoff (#2309). Only creeps got that turn before. */
+    if (ent->class_id != MAKEFOURCC('h','m','p','r')) return 0;
+    gameClient_t const *owner = G_GetPlayerClientByNumber(ent->s.player);
+    if (!owner || owner->jass.controller != 1) return 0; /* MAP_CONTROL_COMPUTER */
+    uint32_t const code = G_UnitAutoAbility(ent);
+    return code == MAKEFOURCC('A','h','e','a') ? code : 0;
 }
 
 void G_ApplyDefaultAutocast(edict_t *ent) {
