@@ -17,6 +17,7 @@
 #define BURNING_OIL_GROUND_EFFECT_COUNT 12u /* patches per impact; matches retail's scattered ground fire presentation */
 #define BURNING_OIL_GROUND_EFFECT_ATTEMPTS 192u /* placement tries per impact; bounds deterministic non-overlap sampling */
 #define LIQUID_FIRE_TICK_MS 1000
+#define WAR_CLUB_HIT_RANGE 500.0f // world units to a tree center, confirmed through 500 on Lost Temple (#2345)
 
 static uint32_t burning_oil_random(uint32_t *seed) {
     *seed = *seed * 1664525u + 1013904223u;
@@ -656,6 +657,26 @@ static bool war_club_tree(edict_t const *tree) {
     return state && !state->dead && tree->health.value > 0.0f;
 }
 
+/* A hit made both armed and disarmed computer Giants issue grabtree in the damage tick, without a running
+ * AI script (#2345). TODO: resolve the longer grabs. Retail skipped 501 at one site but took 550 at another,
+ * and changing the Giant's acquisition range did not set the search distance. */
+static bool war_club_hit(edict_t *unit, edict_t *attacker, uint32_t code) {
+    if (!unit->unit_state || !attacker || !G_UnitAbilityLevel(unit, code) || S_WarClubActive(unit) ||
+        (unit->aiflags & AI_ILLUSION) || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || S_SpellPendingCode(unit) ||
+        G_GetCurrentOrderId(unit) || !S_SpellIsEnemy(unit, attacker)) return false;
+    gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
+    if (!client || client->jass.controller != 1) return false; /* MAP_CONTROL_COMPUTER */
+    float reach = WAR_CLUB_HIT_RANGE;
+    edict_t *nearest = NULL;
+    FILTER_EDICTS(tree, tree->targtype == TARG_TREE && war_club_tree(tree)) {
+        float const distance = Vector2_distance(&unit->s.origin2, &tree->s.origin2);
+        if (distance > reach) continue;
+        nearest = tree;
+        reach = distance;
+    }
+    return nearest && unit_issuetargetorder(unit, "grabtree", nearest);
+}
+
 /* No magic/area damage is applied to the tree. Destructable death owns
  * navigation, triggers, loot and the regular tree-fall presentation. */
 BZ_ABILITY_PROC(CAbilityGrabTree) {
@@ -663,6 +684,7 @@ BZ_ABILITY_PROC(CAbilityGrabTree) {
     bool const has_target = msg == A_VALIDATE || msg == A_EXECUTE;
     edict_t *tree = has_target && call && call->target && call->target->type == SPELL_TARGET_UNIT ?
                     call->target->entity : NULL;
+    if (msg == A_DAMAGED) return war_club_hit(ent, call->entity, code);
     if (msg == A_SPELL_TARGET_MODE) {
         if (call) ((abilityCall_t *)call)->spell_entity_target_mode = true;
         return true;
