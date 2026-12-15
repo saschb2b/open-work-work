@@ -151,6 +151,8 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     cargo_t *hold = G_AddCargo(transport);
     old_count = hold->count;
     hold->units[hold->count++] = unit;
+    if (!old_count && cargo_is_entangled_mine(transport))
+        S_EntangledMineStartIncome(transport);
     G_ClearUnitOrderQueue(unit);
     unit->goalentity = NULL;
     unit->orders->resource_goal = NULL;

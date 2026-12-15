@@ -13,7 +13,7 @@ worker ordered to `harvest` the haunted or entangled mine at 1.0 s:
 | Worker | First gold, 1.29.2 | Then |
 |---|---|---|
 | Acolyte | 6.35 to 6.40 s, about 5 s after taking its slot in the clustered start | every 5.0 s |
-| Wisp | 6.35 to 7.00 s, 4.35 to 5.0 s after it enters the mine at 2.0 s | every 5.0 s |
+| Wisp | 6.40 s alone or 7.00 s in the group, 5 s after entry in each case | every 5.0 s |
 
 Five workers bring one load a second. Rerun with `python3 tools/oww.py parity tools/parity/probes/econ-trip.j --record`.
 
@@ -48,9 +48,16 @@ difference is tracked in [#2495](https://github.com/saschb2b/open-work-work/issu
 ## Entangled Gold Mine (`Aegm`)
 
 `entangled_mine_update` ticks every `DataB` (1 s) and moves `active_interval_index` round the hold's slots (`Aenc`
-`DataA`, 5). A tick on the slot of a Wisp inside pays `DataA` gold. While the mine is empty, the index rests on slot
-0, the slot just served. A Wisp that enters takes slot 0 and waits a whole round, 4 to 5 s by the phase of the
-1 s tick, which is 1.29.2's 4.35 to 5.0 s.
+`DataA`, 5). A tick on an occupied slot pays `DataA` gold. When the first Wisp enters an empty hold,
+`cargo_add_unit` calls `S_EntangledMineStartIncome`. Slot 1 comes due one interval later, so slot 0 waits
+five intervals. Subsequent arrivals keep that schedule. An idle mine's previous tick used to shorten the wait.
+
+`tools/parity/probes/wisp-first-gold.j` orders one Wisp at each Lost Temple start, with orders staggered
+across the idle tick. At 50 ms resolution the four 1.29.2 entries were at 1.15, 1.50, 1.90 and 2.20 s.
+First payments came at 6.20, 6.55, 6.90 and 7.25 s. Native payments moved from 5.15, 6.15, 6.15 and
+7.15 s to 6.15, 6.55, 6.85 and 7.25 s. Both paid again exactly 5 s later. Native in-range orders
+still board immediately. The engine tests in `t_wisp_first_gold.inc` check both entity orders and the
+parent mine's balance, including a second arrival during the first interval.
 
 ## Before #1680
 
@@ -87,11 +94,12 @@ measured, so any reach from 160 to 191 fits as well. The Wisp walks toward the e
 (`cargo_prepare_board_approach`), which lies inside the box, and boards where the box begins.
 
 Before, the reach was 136 (range 120 and the Wisp's collision 16) from the core's footprint, 264 from the centre on
-an axis, so a Wisp up to 264 away went in on the order. The gold Wisp in `econ-trip.j` now enters on the 1.45 s
-sample and is paid on the 6.15 s sample. In 1.29.2 the clustered worker first moves at 1.15 s, holds its position
+an axis, so a Wisp up to 264 away went in on the order. At 0.1 s resolution the gold Wisp in `econ-trip.j`
+first appears inside at 1.50 s and is paid at 6.50 s (previously 6.20 s). In 1.29.2 the clustered worker
+first moves at 1.15 s, holds its position
 from 1.25 through 1.80 s even after its facing settles, and enters at 2.00 s. With the other Wisps removed and its
 starting position and facing preserved, it enters at 1.40 s and gets first gold at 6.40 s instead of 7.00 s.
-The same native control leaves its entry and first payment times unchanged. Later payments are 5 s apart in both.
+Removing the other Wisps did not change native entry time. Later payments are 5 s apart in both.
 
 A Wisp inside the mine under its own Harvest order reads `harvest` (852018) from `GetUnitCurrentOrder`. The Wisp's
 remembered resource target and its issued Harvest target must still identify the same mine in whose cargo hold it
