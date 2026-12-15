@@ -56,13 +56,19 @@ static bool pb_make(uint32_t n, edict_t **ents) {
 
 /* Orders n walkers 1200 north in creation order, as path-queue.j's loop, and writes the tick each first moved
  * (PB_TICKS when it never did). */
-static void pb_first_steps(uint32_t n, int *first) {
+static void pb_first_steps(uint32_t n, int *first, bool shifted) {
     edict_t *ents[PB_MAX];
     vec2_t start[PB_MAX];
     FOR_LOOP(i, n) first[i] = -1;
     pb_world();
     if (!pb_make(n, ents)) return;
     FOR_LOOP(i, n) {
+        /* Translating the grid changes the first waypoint on long walks.
+         * Keep both the original fixture and the actual path-queue.j rows. */
+        if (!shifted) {
+            ents[i]->s.origin2 = MAKE(vec2_t, -2560.0f + i % 20 * 128, -3000.0f + i / 20 * 128);
+            gi.LinkEntity(ents[i]);
+        }
         start[i] = ents[i]->s.origin2, first[i] = PB_TICKS;
         T_ASSERT(unit_issueorder(ents[i], "move", &MAKE(vec2_t, start[i].x, start[i].y + 1200.0f)));
     }
@@ -75,13 +81,13 @@ static void pb_first_steps(uint32_t n, int *first) {
 
 TEST(wc3_path_budget, twenty_walkers_all_start_at_once) {
     int first[PB_MAX];
-    pb_first_steps(20, first);
+    pb_first_steps(20, first, true);
     FOR_LOOP(i, 20) T_EQ(first[i], 0);
 }
 
 TEST(wc3_path_budget, a_hundred_start_in_batches_the_last_ordered_first) {
     int first[PB_MAX], counts[PB_TICKS + 1] = { 0 };
-    pb_first_steps(PB_MAX, first);
+    pb_first_steps(PB_MAX, first, false);
     FOR_LOOP(i, PB_MAX) if (first[i] >= 0) counts[first[i]]++;
     fprintf(stderr, "wc3_path_budget: first steps by tick %d %d %d %d, never %d\n", counts[0], counts[1], counts[2],
             counts[3], counts[PB_TICKS]);
@@ -90,6 +96,9 @@ TEST(wc3_path_budget, a_hundred_start_in_batches_the_last_ordered_first) {
     T_EQ(counts[1], 42);
     /* Newest first: no walker started before one ordered after it. */
     FOR_LOOP(i, PB_MAX - 1) T_ASSERT(first[i] >= first[i + 1]);
+    /* At (-1280,-1500) 1.29.2 instead released 37, 31, 29 and 3. */
+    pb_first_steps(PB_MAX, first, true);
+    FOR_LOOP(i, PB_MAX) T_EQ(first[i], i < 32);
 }
 
 /* A request still waiting at a save is runtime state (movement_t.path_request, save version 219): loading clears
