@@ -498,8 +498,16 @@ static void death_coil_projectile_hit(edict_t *missile) {
         if (G_UnitIsUndead(target) && S_SpellIsFriend(caster, target)) {
             S_SpellHeal(target, missile->damage);
             applied = true;
-        } else if (!G_UnitIsUndead(target) && S_SpellIsEnemy(caster, target)) {
-            applied = S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
+        } else if (!G_UnitIsUndead(target) && S_SpellIsEnemy(caster, target) &&
+                   !S_UnitSpellImmune(target) && !S_UnitInvulnerable(target)) {
+            /* #1788: the damaging impact used to skip the zero callback before
+             * the hit. A trigger there can remove either unit or reuse its slot. */
+            uint32_t const source_serial = caster->serial, target_serial = target->serial;
+            jassDamageEvent_t event = { .target = target, .source = caster, .damage_type = 14u /* DAMAGE_TYPE_MAGIC */ };
+            (void)G_DispatchDamageEvent(&event, false, false);
+            if (caster->inuse && caster->serial == source_serial && !G_IsDeferredFree(caster) &&
+                target->serial == target_serial && !G_IsDeferredFree(target) && S_SpellIsAliveTarget(target))
+                applied = S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
         }
         if (applied) G_SpawnAbilityEffectTarget(missile->class_id, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
     }
