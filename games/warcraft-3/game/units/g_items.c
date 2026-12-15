@@ -303,7 +303,9 @@ static bool G_UsesClassicHeroInventory(edict_t const *unit, cstring_t ability) {
         G_UnitIsHero(unit) && !G_AbilityDataName(ability)->id;
 }
 
-static bool G_InventoryAbilityFlag(edict_t const *unit, uint32_t data_index, bool roc_hero_default) {
+/* Capacity and permissions must come from the same inventory. Even a locked Backpack owns the inventory
+ * on a Footman. A Peasant has no authored pack, so UnitAddAbility can supply AInv (#2530). */
+static bool G_InventoryAbility(edict_t const *unit, char id[5]) {
     cstring_t abilities = NULL;
     bool has_inventory_ability = false;
 
@@ -311,26 +313,30 @@ static bool G_InventoryAbilityFlag(edict_t const *unit, uint32_t data_index, boo
     if (unit->data.UnitAbilities) abilities = unit->data.UnitAbilities->abilList;
     if (abilities) {
         PARSE_LIST(abilities, abil, parse_segment) {
-            abilityLevel_t const *ability_level;
             uint32_t const code = G_AbilityCodeName(abil);
 
             if (code != MAKEFOURCC('A','I','n','v')) continue;
             has_inventory_ability = true;
             if (!G_InventoryAbilityAvailable(unit, abil)) continue;
-            if (G_UsesClassicHeroInventory(unit, abil)) return roc_hero_default;
-            ability_level = G_AbilityLevel(FS_SLKKey(abil), 1);
-            return ability_level &&
-                   data_index < sizeof(ability_level->data) / sizeof(ability_level->data[0]) &&
-                   ability_level->data[data_index].number != 0.0f;
+            memcpy(id, abil, 5);
+            return true;
         }
     }
 
-    /* Reign of Chaos synthesizes the normal hero inventory when no inventory
-     * ability is authored. That stock hero inventory can use items and does
-     * not drop them on death; callers supply the appropriate default. */
-    if (!has_inventory_ability && G_IsReignOfChaosMap(level.mapinfo) && G_UnitIsHero(unit))
-        return roc_hero_default;
-    return false;
+    if (has_inventory_ability) return false;
+    if (!G_ActorHasSkill(unit, "AInv") && !(G_IsReignOfChaosMap(level.mapinfo) && G_UnitIsHero(unit))) return false;
+    memcpy(id, "AInv", 5);
+    return true;
+}
+
+static bool G_InventoryAbilityFlag(edict_t const *unit, uint32_t data_index, bool roc_hero_default) {
+    char id[5];
+    if (!G_InventoryAbility(unit, id)) return false;
+    if (G_UsesClassicHeroInventory(unit, id)) return roc_hero_default;
+    abilityLevel_t const *ability_level = G_AbilityLevel(FS_SLKKey(id), 1);
+    return ability_level &&
+           data_index < sizeof(ability_level->data) / sizeof(ability_level->data[0]) &&
+           ability_level->data[data_index].number != 0.0f;
 }
 
 bool G_InventoryCanUseItems(edict_t const *unit) {
@@ -390,27 +396,8 @@ static uint32_t G_InventoryAbilityCapacity(edict_t const *unit, cstring_t abilit
 
 /* The slots the unit's inventory ability gives it; G_InventoryCapacity puts a script's size over it. */
 uint32_t G_InventoryAbilitySlots(edict_t const *unit) {
-    cstring_t abilities = NULL;
-    bool has_inventory_ability = false;
-
-    if (!unit || !unit->inuse) return 0;
-    if (unit->data.UnitAbilities) abilities = unit->data.UnitAbilities->abilList;
-    if (abilities) {
-        PARSE_LIST(abilities, abil, parse_segment) {
-            uint32_t const code = G_AbilityCodeName(abil);
-            if (code != MAKEFOURCC('A','I','n','v')) continue;
-            has_inventory_ability = true;
-            if (!G_InventoryAbilityAvailable(unit, abil)) continue;
-            return G_InventoryAbilityCapacity(unit, abil);
-        }
-    }
-
-    /* Restore the classic hero inventory when no inventory ability is authored.
-     * ROC map formats are <= 24; TFT/custom data may
-     * intentionally omit inventory, so do not synthesize there. */
-    if (!has_inventory_ability && G_IsReignOfChaosMap(level.mapinfo) && G_UnitIsHero(unit))
-        return G_InventoryAbilityCapacity(unit, "AInv");
-    return 0;
+    char id[5];
+    return G_InventoryAbility(unit, id) ? G_InventoryAbilityCapacity(unit, id) : 0;
 }
 
 bool G_UnitHasInventory(edict_t *unit) {

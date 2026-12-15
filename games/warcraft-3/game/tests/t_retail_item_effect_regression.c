@@ -1120,6 +1120,9 @@ TEST(retail_item_effect, replenishment_potions_and_scrolls_use_authored_targets_
     T_FEQ(S_SpellHeroDuration(FS_SLKKey("AIp1"), 1, f.hero), 30.0f, 0.001f);
     T_ASSERT(G_AbilityLevel(FS_SLKKey("AIp1"), 1)->area >= 0.0f);
     T_ASSERT(S_AbilityMessage(f.hero, A_ITEM_USE, &call));
+    T_FEQ(f.hero->health.value, 100.0f, 0.001f);
+    T_FEQ(f.hero->mana.value, 50.0f, 0.001f);
+    re_run_frame_at(f.hero, level.time + 1000);
     T_FEQ(f.hero->health.value, 100.0f + 100.0f / 30.0f, 0.001f);
     T_FEQ(f.hero->mana.value, 50.0f + 25.0f / 30.0f, 0.001f);
     T_NULL(unit_findstatus(nearby, FS_SLKKey("BIrg")));

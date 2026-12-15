@@ -557,9 +557,12 @@ static bool item_regeneration_ability(uint32_t code) {
            code == MAKEFOURCC('A','I','r','l') || code == MAKEFOURCC('A','I','p','r') ||
            (code >= MAKEFOURCC('A','I','p','1') && code <= MAKEFOURCC('A','I','p','6'));
 }
+static bool item_replenishment_potion(uint32_t code) {
+    return code >= MAKEFOURCC('A','I','p','1') && code <= MAKEFOURCC('A','I','p','4');
+}
 static bool item_regeneration_self_only(uint32_t code) {
     return code == MAKEFOURCC('A','I','p','l') || code == MAKEFOURCC('A','I','p','r') ||
-           (code >= MAKEFOURCC('A','I','p','1') && code <= MAKEFOURCC('A','I','p','4'));
+           item_replenishment_potion(code);
 }
 static void item_regeneration_end(edict_t *target, heroabilitystatus_t *status) {
     if (!target || !status || !status->level) return;
@@ -575,6 +578,15 @@ static void item_regeneration_pulse(edict_t *target, uint32_t code, uint32_t lev
         target->mana.value = MIN(target->mana.max_value, target->mana.value + mana / duration);
         G_InvalidateUnitInfoPanel(target);
     }
+}
+
+/* The generic sweep removes the status before dispatching its last tick. Catch up only through expiry. */
+static bool item_regeneration_finish(edict_t *ent, heroabilitystatus_t *status) {
+    while (unit_status_take_due_tick(status, ITEM_REGEN_TICK_MS, status->timestamp - 1u))
+        item_regeneration_pulse(ent, status->source_ability, status->rank);
+    if (status->next_tick == status->timestamp)
+        item_regeneration_pulse(ent, status->source_ability, status->rank);
+    return true;
 }
 
 BZ_ABILITY_PROC(CAbilityItemRegeneration) {
@@ -605,15 +617,14 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     }
     if (msg == A_STATUS_REMOVE && call && call->status.reason == STATUS_REMOVE_EXPIRE && call->status.slot) {
         heroabilitystatus_t *status = call->status.slot;
+        if (item_replenishment_potion(status->source_ability) && status->timestamp &&
+            status->timestamp <= G_Time() && !M_IsDead(ent))
+            return item_regeneration_finish(ent, status);
         if (status->code == ITEM_REGEN_LIFE_BUFF && status->timestamp && status->timestamp <= G_Time() &&
             !M_IsDead(ent) && item_scroll_life_buff(status->source_ability, status->rank)) {
             /* The 45th pulse lands at expiry on an unrefreshed stock scroll. The generic sweep expires it
              * before dispatching ticks. A refresh off phase only pays the pulses that were due by expiry. */
-            while (unit_status_take_due_tick(status, ITEM_REGEN_TICK_MS, status->timestamp - 1u))
-                item_regeneration_pulse(ent, status->source_ability, status->rank);
-            if (status->next_tick == status->timestamp)
-                item_regeneration_pulse(ent, status->source_ability, status->rank);
-            return true;
+            return item_regeneration_finish(ent, status);
         }
     }
     if (msg == A_STATUS_TICK && call && call->status.slot) {
@@ -683,7 +694,7 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         status->source = target;
         status->source_spawn_time = target->spawn_time;
         status->next_tick = next_tick ? next_tick : G_Time() + ITEM_REGEN_TICK_MS;
-        if (!scroll_buff) {
+        if (!scroll_buff && !item_replenishment_potion(code)) {
             item_regeneration_pulse(target, code, rank);
         }
     }
