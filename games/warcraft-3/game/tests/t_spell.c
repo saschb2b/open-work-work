@@ -11134,7 +11134,7 @@ TEST(wc3_spell, poison_attacks_share_poison_procedure) {
 	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-/* ROC omits poison BuffID; fallbacks apply the Bpoi/Bpsd and BIpb/BIpd pairs
+/* ROC omits poison BuffID; fallbacks apply Bpoi and the BIpb/BIpd pair
  * with authored durations. Covers native ownership and a held Apo2 item; the
  * item also carries Aven, so the same poison from both sources applies once. */
 TEST(wc3_spell, poison_on_hit_applies_buff_pair_with_authored_duration) {
@@ -11176,12 +11176,12 @@ TEST(wc3_spell, poison_on_hit_applies_buff_pair_with_authored_duration) {
 	S_PoisonOnHit(attacker, target);
 	S_PoisonOnHit(attacker, hero);
 	T_ASSERT(S_UnitHasStatus(target, MAKEFOURCC('B','p','o','i')));
-	T_ASSERT(S_UnitHasStatus(target, MAKEFOURCC('B','p','s','d')));
+	T_ASSERT(!S_UnitHasStatus(target, MAKEFOURCC('B','p','s','d')));
 	T_ASSERT(S_UnitHasStatus(target, MAKEFOURCC('B','I','p','b')));
 	T_ASSERT(S_UnitHasStatus(target, MAKEFOURCC('B','I','p','d')));
 	{
 		static uint32_t const physical_buffs[] = {
-			MAKEFOURCC('B','p','o','i'), MAKEFOURCC('B','p','s','d'),
+			MAKEFOURCC('B','p','o','i'),
 			MAKEFOURCC('B','I','p','b'), MAKEFOURCC('B','I','p','d')
 		};
 		FOR_LOOP(i, sizeof(physical_buffs) / sizeof(physical_buffs[0])) {
