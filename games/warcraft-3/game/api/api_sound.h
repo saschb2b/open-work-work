@@ -81,6 +81,7 @@ uint32_t CreateSoundFromLabel(jass_t *j) {
     sound->fadeOutRate = fadeOutRate;
     sound->soundIndex = sound_index;
     G_JassSoundRuntimeInit(sound);
+    G_InitScriptLabelPitch(j, sound);
     G_JassSoundSetVolume(sound, volume);
     return 1;
 }

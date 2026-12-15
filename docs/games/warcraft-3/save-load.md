@@ -788,7 +788,8 @@ Handle encoding dispatches value handles, VM-owned payloads, and function handle
 
 The VM snapshot saves each sound descriptor, including its file path and optional creation label. The first
 `StartSound` after reload resolves that source in the new registry. It recovers the authored base pitch for a
-labeled handle, while an explicit `SetSoundPitch` override and the active playback state are lost on reload.
+labeled handle and makes a fresh [random pitch draw](music.md#pitch-on-a-sound-created-from-a-label)
+when the row requests one. Explicit pitch overrides and active playback state are lost on reload.
 
 Point-order waypoints follow Quake II's body-queue/TRAIL pattern: 256 classless, collisionless, `SVF_NOCLIENT` edicts are reserved before map entities and recycled as a ring. Its base, count, and cursor live in serialized level state. Consequently `goalentity` and other waypoint references use the ordinary `F_EDICT` index relocation path; there is only one entity pointer address domain.
 

@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_unitrow.h"
 #include "jass/jass.h"
 #include "audio/script_playback.h"
 #include "audio/sound_handle.h"
@@ -19,6 +20,10 @@ typedef struct {
 } scriptSoundFrame_t;
 
 static scriptSoundFrame_t file_starts[MAX_SOUNDS];
+static uint32_t pitch_seed;
+
+/* Registry rebuilds on load must not replay the original pitch sequence. */
+void G_SeedScriptPitch(uint32_t seed) { pitch_seed = seed; }
 
 void G_ResetScriptPlayback(void) {
     memset(file_starts, 0, sizeof(file_starts));
@@ -26,6 +31,36 @@ void G_ResetScriptPlayback(void) {
 
 static scriptPlayback_t *G_ScriptSoundState(jass_t *j, bool create) {
     return jass_ownedhandletransient(j, 1, "sound", create ? sizeof(scriptPlayback_t) : 0);
+}
+
+/* A raw sound given the same row's parameters keeps its own pitch. Match whole catalog flags. */
+static UnitAckSounds_t const *G_VariedLabel(gsound_t const *sound) {
+    if (!sound->creationLabel[0]) return NULL;
+    UnitAckSounds_t const *row = G_KeyedSound(sound->creationLabel);
+    if (!row || !isfinite(row->PitchVariance) || row->PitchVariance <= 0) return NULL;
+    char flag[32];
+    for (unsigned i = 0; G_CsvToken(row->Flags, i, flag, sizeof(flag)); i++)
+        if (!strcmp(flag, "RANDOMPITCH")) return row;
+    return NULL;
+}
+
+/* One independent draw per handle, shared by aliases. Retail's spread is additive, even away from
+ * pitch 1. Use the high bits of a private LCG so audio never advances either simulation stream. */
+static float G_VaryPitch(UnitAckSounds_t const *row) {
+    float const base = isfinite(row->Pitch) && row->Pitch > 0 ? row->Pitch : 1.0f;
+    pitch_seed = pitch_seed * 1664525u + 1013904223u;
+    float const rate = base + row->PitchVariance * ((pitch_seed >> 8) / 8388608.0f - 1.0f);
+    if (isfinite(rate) && rate > 0) return rate;
+    fprintf(stderr, "WC3 sound %s: invalid varied pitch %g, using %g\n", row->name, rate, base);
+    return base;
+}
+
+/* The constructor's result is on top of the VM stack. Only the transient playback owns the draw. */
+void G_InitScriptLabelPitch(jass_t *j, gsound_t const *sound) {
+    UnitAckSounds_t const *row = G_VariedLabel(sound);
+    if (!row) return;
+    scriptPlayback_t *state = jass_ownedhandletransient(j, -1, "sound", sizeof(*state));
+    if (state) state->playback.rate = G_VaryPitch(row);
 }
 
 static void G_SendScriptSoundControl(edict_t *recipient) {
@@ -52,6 +87,8 @@ static double G_ScriptSoundElapsed(scriptPlayback_t const *state) {
 
 void G_SetScriptSoundPitch(jass_t *j, gsound_t *sound, float pitch) {
     if (sound->ambient || !isfinite(pitch) || pitch <= 0 || pitch == 1) return;
+    /* A varied label retained its own rate even through a live setter and restart (#2655). */
+    if (G_VariedLabel(sound)) return;
     edict_t *recipient = G_ScriptSoundRecipient();
     if (currentplayer && !recipient) return;
     scriptPlayback_t *state = G_ScriptSoundState(j, true);
@@ -120,7 +157,11 @@ void G_StartScriptSound(jass_t *j, gsound_t *sound) {
         return;
     }
     state->playback.sequence++;
-    if (!state->playback.rate) state->playback.rate = base_rate;
+    if (!state->playback.rate) {
+        /* Loading restores the label without running its constructor. Draw once on first use. */
+        UnitAckSounds_t const *row = G_VariedLabel(sound);
+        state->playback.rate = row ? G_VaryPitch(row) : base_rate;
+    }
     state->playback.flags = sound->looping ? SOUND_PLAYBACK_LOOP : 0;
     state->updated = G_Time();
     state->elapsed = 0;
