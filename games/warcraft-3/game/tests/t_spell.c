@@ -3314,6 +3314,9 @@ TEST(wc3_spell, requested_active_callback_families_change_simulation) {
 	T_ASSERT(M_IsDead(third));
 
 	test_execute_code(caster, "AOcl", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = first));
+	T_FEQ(first->health.value, 499.0f, 0.001f); /* Only the point of damage that woke it. */
+	level.time += 250;
+	FILTER_EDICTS(ent, ent->think == chain_lightning_think) chain_lightning_think(ent);
 	/* Banish makes the first target Ethereal, so Chain Lightning deals 166% damage. */
 	T_ASSERT(unit_hasstatusstate(first, WC3_STATUS_STATE_ETHEREAL));
 	T_FEQ(first->health.value, 333.0f, 0.001f);
@@ -8315,6 +8318,9 @@ TEST(wc3_spell, unit_target_click_accepts_out_of_range_target_and_casts_after_ap
     thinker->think(thinker);
 
     T_ASSERT(!thinker->inuse);
+    T_FEQ(target->health.value, 500.0f, 0.001f);
+    level.time += 250;
+    G_RunEntities();
     T_FEQ(target->health.value, 400.0f, 0.001f);
     T_FEQ(caster->mana.value, 225.0f, 0.001f);
     T_ASSERT(!S_SpellCooldownReady(caster, MAKEFOURCC('A','O','c','l')));
@@ -8554,6 +8560,9 @@ TEST(wc3_spell, target_order_name_routes_chain_lightning_through_spell_pipeline)
     T_EQ(G_OrderId("chainlightning"), 852119);
     T_STREQ(G_OrderId2String(852119), "chainlightning");
     T_ASSERT(unit_issuetargetorder(caster, "chainlightning", target));
+    T_FEQ(target->health.value, 500.0f, 0.001f);
+    level.time += 250;
+    G_RunEntities();
     T_FEQ(target->health.value, 400.0f, 0.001f);
     T_FEQ(caster->mana.value, 225.0f, 0.001f);
     T_EQ(G_GetIssuedOrderId(caster), 852119);
@@ -11990,9 +11999,14 @@ TEST(wc3_spell, chain_lightning_bounces_respect_authored_target_mask) {
     caster->s.player = 0;
     air->s.player = ground->s.player = 1;
     air->targtype = TARG_AIR; ground->targtype = TARG_GROUND;
+    air->svflags |= SVF_MONSTER;
+    ground->svflags |= SVF_MONSTER;
     air->health.value = air->health.max_value = 500;
     ground->health.value = ground->health.max_value = 500;
     test_execute_code(caster, "AOcl", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = air));
+    T_FEQ(air->health.value, 500.0f, 0.001f);
+    level.time += 250;
+    G_RunEntities();
     T_FEQ(air->health.value, 400.0f, 0.001f);
     {
         edict_t *thinker = NULL;
@@ -12037,29 +12051,34 @@ TEST(wc3_spell, chain_lightning_delays_each_jump_and_never_rehits_previous_targe
     third->svflags |= SVF_MONSTER;
     level.time = 0;
     test_execute_code(caster, "AOcl", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = first));
-    T_FEQ(first->health.value, 400.0f, 0.001f);
+    T_FEQ(first->health.value, 500.0f, 0.001f);
     T_FEQ(second->health.value, 500.0f, 0.001f);
     T_FEQ(third->health.value, 500.0f, 0.001f);
     FILTER_EDICTS(ent, ent->think == chain_lightning_think) { thinker = ent; break; }
     T_NOT_NULL(thinker);
 
     level.time = 249; G_RunEntities();
+    T_FEQ(first->health.value, 500.0f, 0.001f);
     T_FEQ(second->health.value, 500.0f, 0.001f);
     T_FEQ(third->health.value, 500.0f, 0.001f);
 
     level.time = 250; G_RunEntities();
     T_FEQ(first->health.value, 400.0f, 0.001f);
+    T_FEQ(second->health.value + third->health.value, 1000.0f, 0.001f);
+    level.time = 499; G_RunEntities();
+    T_FEQ(second->health.value + third->health.value, 1000.0f, 0.001f);
+    level.time = 500; G_RunEntities();
     T_FEQ(second->health.value + third->health.value, 950.0f, 0.001f);
     T_ASSERT(thinker->inuse);
 
-    level.time = 499; G_RunEntities();
+    level.time = 749; G_RunEntities();
     T_FEQ(second->health.value + third->health.value, 950.0f, 0.001f);
-    level.time = 500; G_RunEntities();
+    level.time = 750; G_RunEntities();
     T_FEQ(first->health.value, 400.0f, 0.001f);
     T_FEQ(second->health.value + third->health.value, 925.0f, 0.001f);
     T_ASSERT(!thinker->inuse);
 
-    /* The nearest unvisited unit is second at 250 ms, then third at 500 ms. */
+    /* The nearest unvisited unit is second at 500 ms, then third at 750 ms. */
     T_FEQ(second->health.value, 450.0f, 0.001f);
     T_FEQ(third->health.value, 475.0f, 0.001f);
 
