@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 #ifdef BZ_TESTS
 #include "test.h"
 #endif
@@ -1611,7 +1612,8 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         return;
     }
     cast->phase = CAST_BACKSWING;
-    cast->phase_end = G_Time() + spell_cast_ms(caster, thinker->class_id, cast->source_item, true);
+    cast->phase_end = (level.timer_at ? level.timer_at : G_Time()) +
+        spell_cast_ms(caster, thinker->class_id, cast->source_item, true);
     /* Fix (#1247): Heal holds its order to its cooldown's end, where it heals again or ends (spell_cast_end); 1.29.2's
      * Priest ended it at effect + 1.02 s, past its 0.67 s backswing, where every other cast's order ends. */
     if (spell && spell->proc == CAbilityHeal && S_SpellCooldownWindow(caster, thinker->class_id, &cool))
@@ -2029,6 +2031,19 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
         return;
     }
     spell_cast_resolve_unit(thinker, target, approach);
+}
+
+/* #2316: War Stomp lands at 1.470, before the 1.500 timer. Leave frame-boundary
+ * casts in entity order and let the normal thinker suspend paused casts once. */
+bool S_CastFrameDeadline(edict_t *ent, uint64_t *remaining) {
+    channel_t const *cast = G_GetChannel(ent);
+    if (!cast || (cast->phase != CAST_POINT && cast->phase != CAST_BACKSWING)) return false;
+    uint32_t const left = G_Time() - cast->phase_end;
+    if (!left || left >= FRAMETIME) return false;
+    edict_t *caster = S_SpellChannelOwner(ent);
+    if (!caster || !G_UnitIsWorldActive(caster) || G_IsDeferredFree(caster)) return false;
+    *remaining = left * TIMER_TICKS_PER_MS;
+    return true;
 }
 
 void S_SpellTargetApproachThink(edict_t *thinker) {
