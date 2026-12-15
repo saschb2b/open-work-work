@@ -7,6 +7,7 @@
  */
 #include "test.h"
 #include "../g_local.h"
+#include "../hud/chat_lines.h"
 
 void setup_test_world(void);
 bool run_test_jass(cstring_t src);
@@ -144,7 +145,7 @@ TEST(wc3_chat_cheats, a_multiplayer_game_takes_no_code) {
     cc_seat(2);
     cc_say("greedisgood 500");
     T_EQ(cc_gold(), CC_START);
-    T_STREQ(cc_last(), "[Fixture All] " CC_HOST ": greedisgood 500");
+    T_STREQ(UI_TestChatLine(game.clients, 0), "[Fixture All] " CC_HOST ": greedisgood 500");
     cc_end();
 }
 
@@ -154,7 +155,7 @@ TEST(wc3_chat_cheats, other_lines_stay_chat) {
     cc_seat(1);
     cc_say("greedisgoodness");
     T_EQ(cc_gold(), CC_START);
-    T_STREQ(cc_last(), "[Fixture All] " CC_HOST ": greedisgoodness");
+    T_STREQ(UI_TestChatLine(game.clients, 0), "[Fixture All] " CC_HOST ": greedisgoodness");
     cc_end();
 }
 

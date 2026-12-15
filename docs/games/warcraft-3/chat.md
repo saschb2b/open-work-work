@@ -52,14 +52,14 @@ not seen; their units were ([team colours](team-colors.md#ally-color-mode-in-the
 |---|---|
 | Enter runs `messagemode`, Shift+Enter `messagemode2` (`bind SHIFT+ENTER`, `CTRL+ENTER` in `config.cfg`); each opens the client's line editor, which sends `say` or `say_all` | `CL_ChatOpen`, `CL_ChatClose` in `client/cl_input.c` |
 | The game authors one prompt per line editor: two `UI_STAT_CLIENT_MESSAGE_TEXT` strings, frame value 0 for `messagemode`, 1 for `messagemode2`; the client draws the open editor's | `UI_WriteMessageInputLayout` in `game/hud/hud_multiboard.c`, `SCR_GetStringValue` in `client/cl_layout.c` |
-| `say` goes to the player's target, `say_all` to everyone; an observer's both go to the observers | `CMD_Say`, `CMD_SayAll` in `g_commands.c`, `G_ChatTarget` in `g_chat.c` |
+| `say` goes to the player's target, `say_all` to everyone; an observer's both go to the observers | `CMD_Say`, `CMD_SayAll` in `player/g_commands.c`, `G_ChatTarget` in `player/g_chat.c` |
 | The target starts unset and resolves on use: Allies when another playing player is allied (passive), else All; All in a single-player game | `G_ChatDefault`, `G_ChatTarget` |
 | `chatto all\|allies\|observers\|player N` sets the target, as the Messaging dialog does, and authors the prompts and the open Messaging dialog again | `G_ChatToCommand` |
 | F12 and the Chat button run `log`: a single-player game's Message Log, a multiplayer game's Messaging dialog | `CMD_Log` in `g_commands.c` |
 | The Messaging dialog (`ChatDialog.fdf`): a radio button per target, Enter's checked, each running `chatto`; Send to Player's names the player its popup shows | `UI_WriteChatDialog` in `game/hud/hud_chat.c`, `G_ChatChoices` |
 | The Send to Player popup: the other humans who play, rows `name<TAB>number`, action `command_popup chatto player` (the client sends `chatto player N`); its title is the private target while Enter chats to it, else the first player | `ChatPlayerPopup`, [command popups](../../architecture/client-windows.md#server-authored-cvar-controls) |
 | The history is the player's message log, a line each, in the Log too: 1.29.2 puts no blank line between entries, after a wrapped entry or one with a `\|n` inside either (probe of four lines, #814); OK closes | `UI_MessageLogText` in `game/hud/hud_log.c`; test `t_message_log_spacing.c` |
-| A chat line enters that log in a multiplayer game only: a single-player game's log is the Message Log, which 1.29.2 kept for the game's text (#786) | `G_ChatDeliver` (`UI_ShowTransientText`); test `t_message_log_chat.c` |
+| A chat line enters that log in a multiplayer game only: a single-player game's log is the Message Log, which 1.29.2 kept for the game's text (#786) | `G_ChatDeliver` and `UI_ShowChatLine`; test `t_message_log_chat.c` |
 | An observer's dialog takes only Send to Observers; the other buttons and the popup are disabled | `UI_WriteChatDialog` |
 | `chatto` authors the dialog again with `UI_WINDOW_REFRESH`, so a client without it open drops the window | `UI_WriteChatDialog(ent, true)` |
 | The line (tag from `CHAT_RECIPIENT_*`) goes to each connected recipient's message area only, written for that recipient: the name in the colour it sees the sender in | `G_ChatDeliver` |
@@ -74,6 +74,20 @@ The prompts and tags are GlobalStrings texts (`COLON_MESSAGE_ALL`, `_ALLIES`, `_
 `COLON_MESSAGE_SINGLEPLAYER`; `CHAT_RECIPIENT_*`). `COLON_MESSAGE_PLAYER` is spliced at its `%s`, never used as a
 format string.
 
+## In-game chat lines
+
+In `input-hud.j` stage 11 at 1024×768, 1.29.2 shows the game text at x 67 and four chat lines starting at x 8.
+The newest chat line sits on the bottom row, with the older lines moving up in arrival order. In a separate Lost
+Temple control `ClearTextMessages` removed the game text and left all five chat lines visible, including the line
+that triggered the clear. A short chat line held for about 10 seconds, then faded over about 3 seconds. A long
+line wrapped near the right edge. The font height comes from `MiscUI.txt` (`WorldFrameChatMessage`, stock 0.013).
+
+`hud/hud_chat_lines.c` authors these frames in the existing message layer alongside the game's text or an active
+gameplay transmission. Each recipient has a live chat stack that ages during gameplay and pause. It clears with
+HUD and successful-load resets and when that viewer disconnects. The message log, saved chat target, and script
+text keep their existing storage. The sender is the in-game player name, initialized from the single-player profile
+when configured and overridable by a map, or the connection name for a guest typing from a shared seat.
+
 ## Tests
 
 - `wc3_chat_targets.*` in `game/tests/t_chat_targets.c`: who receives each target's line, the prompts each key gets,
@@ -81,6 +95,8 @@ format string.
 - `wc3_chat_ally_colors.*` in `game/tests/t_chat_ally_colors.c`: the name as self, ally or enemy in mode 2, the
   filter's indices from MiscData, mode 1 and a shown line keeping player colours.
 - `wc3_chat_cheats.other_lines_stay_chat`: a single-player chat line is tagged `[All]`.
+- `wc3_chat_message_stack.*`: separate authored frames, chat after a script clear, placement, pause and fade,
+  transmission, readback after a save/load, and viewer/HUD reset.
 - `wc3_save.chat_target_round_trips`: a private target survives a save.
 - `client_input.message_mode_two_has_its_own_prompt_and_command`: Shift+Enter's editor draws its own prompt and sends
   `say_all`.

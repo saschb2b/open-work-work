@@ -7,6 +7,7 @@
  */
 #include "test.h"
 #include "../g_local.h"
+#include "../hud/chat_lines.h"
 
 void setup_test_world(void);
 
@@ -58,10 +59,9 @@ static void cac_end(void) {
     memset(level.alliances, 0, sizeof(level.alliances));
 }
 
-/* The player's newest (0) or an older game message, "" when none. */
+/* The player's newest (0) or an older chat line, "" when none. */
 static cstring_t cac_line(uint32_t player, uint32_t age) {
-    messageLine_t const *line = &game.clients[player].message.lines[age];
-    return line->inuse ? line->text : "";
+    return UI_TestChatLine(game.clients + player, age);
 }
 
 static void cac_mode(uint32_t player, uint32_t mode) { G_SetMinimapAllyColor(&game.clients[player], mode); }

@@ -11,6 +11,7 @@
  */
 
 #include "g_local.h"
+#include "hud/chat_lines.h"
 
 /* Each target's chatto word, the GlobalStrings tag before its lines and its chat box prompt ("To %s:" a player's). */
 static struct { cstring_t name, tag, prompt; } const chat_targets[CHAT_TO_COUNT] = {
@@ -96,10 +97,7 @@ void G_ChatDeliver(edict_t *ent, cstring_t text, bool all) {
         snprintf(line, sizeof(line), "%s %s: %s", tag, name, text);
         /* The history is the Messaging dialog's Chat History in a multiplayer game; a single-player game's is the
          * Message Log, which 1.29.2 kept for the game's text, never a chat line (measured, #786). Both were kept. */
-        if (G_IsSinglePlayer())
-            UI_ShowTransientText(to, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
-        else
-            UI_ShowText(to, &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
+        UI_ShowChatLine(to, line, !G_IsSinglePlayer());
     }
 }
 

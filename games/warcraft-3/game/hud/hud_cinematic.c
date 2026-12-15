@@ -11,6 +11,7 @@
 #include "hud_local.h"
 #include "hud_parts.h"
 #include "hud_utils.h"
+#include "chat_lines.h"
 #include "player/cinematic_skip.h"
 
 /* DisplayTextToPlayer is DisplayTimedTextToPlayer for StringLength(message) * 0.1 + 3.0 seconds
@@ -155,6 +156,7 @@ static void WriteMessageLayer(edict_t *ent, playerMessage_t const *msg) {
             UI_WriteFrame(&frames[i]);
         }
     }
+    UI_WriteChatLines(ent->client);
     UI_WriteEnd(ent);
 }
 
@@ -337,7 +339,7 @@ float UI_MessageDuration(cstring_t text) {
 
 /* Fade the messages past their duration; true when an alpha changed, so the layer is written again. A faded
  * message keeps its place as an invisible spacer, as retail's empty slot does, until newer ones push it out. */
-bool UI_FadeTextMessages(gameClient_t *client) {
+static bool FadeGameMessages(gameClient_t *client) {
     bool changed = false;
 
     FOR_LOOP(i, WC3_MESSAGE_LINES) {
@@ -348,6 +350,11 @@ bool UI_FadeTextMessages(gameClient_t *client) {
         line->alpha = alpha;
     }
     return changed;
+}
+
+bool UI_FadeTextMessages(gameClient_t *client) {
+    bool const changed = FadeGameMessages(client);
+    return UI_UpdateChatLines(client, 0) || changed;
 }
 
 /* `msec` of a pause off every showing message's remaining time, then the fade: the game clock stands still while
@@ -362,7 +369,8 @@ bool UI_AgeTextMessages(gameClient_t *client, uint32_t msec) {
         line->end_time -= msec;
         if (line->end_time == WC3_MESSAGE_PERMANENT) line->end_time--; /* one ms early, never read as permanent */
     }
-    return UI_FadeTextMessages(client);
+    bool const changed = FadeGameMessages(client);
+    return UI_UpdateChatLines(client, msec) || changed;
 }
 
 void UI_ClearTextMessages(edict_t *ent) {

@@ -42,6 +42,7 @@
 #include "games/warcraft-3/common/minimap.h"
 #include "common/map_load_debug.h"
 #include "jass/jass.h"
+#include "hud/chat_lines.h"
 #include "hud/command_card_refresh.h"
 #include "hud/score_screen_table.h"
 #include "units/ghost_draw.h"
@@ -2488,6 +2489,7 @@ void G_SetClientConnected(edict_t *player, bool connected) {
     if (!player || !player->client) return;
     player->client->connected = connected;
     if (!connected) {
+        UI_ClearChatLines(player->client);
         player->client->quest_dialog_open = false;
         player->client->modal_flags = 0;
         G_ClearUnitShortcutVitals(player->client);
