@@ -1,7 +1,8 @@
 //===========================================================================
 // PROBE: does an idle unit attack after a script requests acquisition range 0 (ignored in 1.29.2), and does a
 // cast change that? Each scene is one attacker of player 0 and one 5000-life Footman of player 1 east of it.
-// Log the two nearby Sorceresses' acquisition and swing starts, plus each target's first hit and hit counts.
+// The original hit counts include zero-damage notifications. Separate the Sorceresses' first positive damage
+// from Slow's notification, and inspect Bslo inside the callback before inferring that a shot survived.
 //   sor-200    Sorceress 200 away, never ordered            sor-slow   the same, casts Slow on it at 1 s
 //   sor-far    Sorceress 800 away (out of her range), casts Slow on it at 1 s
 //   arc-300    Archer 300 away, never ordered               foot-100   Footman 100 away, never ordered
@@ -16,6 +17,7 @@
 //     unit array ua_v
 //     string array ua_name
 //     integer array ua_hits
+//     boolean array ua_wounded
 //     integer ua_n = 0
 //     unit ua_fd = null
 //     unit ua_fa1 = null
@@ -57,6 +59,10 @@ function UA_Damaged takes nothing returns nothing
     loop
         exitwhen i >= ua_n
         if GetTriggerUnit() == ua_v[i] then
+            if i < 2 and not ua_wounded[i] then
+                set ua_wounded[i] = GetEventDamage() > 0.0
+                call Preload("PROBE " + ua_name[i] + " damage t=" + I2S(ua_tick) + " positive=" + B2S(ua_wounded[i]) + " own=" + B2S(GetEventDamageSource() == ua_a[i]) + " Bslo=" + I2S(GetUnitAbilityLevel(ua_v[i], 'Bslo')))
+            endif
             set ua_hits[i] = ua_hits[i] + 1
             if ua_hits[i] == 1 then
                 call Preload("PROBE " + ua_name[i] + " first hit t=" + I2S(ua_tick))

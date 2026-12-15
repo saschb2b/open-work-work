@@ -369,6 +369,17 @@ float S_UnholyFrenzyLifeDrain(edict_t const *unit) {
     return level ? S_SpellData(MAKEFOURCC('A', 'u', 'h', 'f'), level, 2) : 0.0f;
 }
 
+/* #2291: the creation scan precedes first contact. A camp earlier in edict order could
+ * draw Curse in the same pass that alerted it. G_CreepGuardAutoCombat starts the guard
+ * clock on entry. A real hit refreshes it too, but also stamps hurt_time. */
+static bool curse_foe(edict_t *caster, uint32_t code, edict_t *target) {
+    if (!S_AutocastFoeSense(caster, code, target)) return false;
+    unitOrders_t const *guard = target->orders;
+    return !guard || guard->creep_guard_phase != CREEP_GUARD_COMBAT ||
+        guard->creep_guard_last_hit_ms != level.time || target->hurt_time == level.time ||
+        caster->unit_state->autocast_scan != caster->spawn_time + AUTOCAST_SCAN_PERIOD;
+}
+
 /* Name=Curse
  * Ubertip="Curses a target enemy unit, giving it a <Acrs,DataA1,%>% chance to miss when attacking. |nLasts <Acrs,Dur1> seconds."
  * Untip="|cffc3dbffRight-click to activate auto-casting.|r"
@@ -383,7 +394,7 @@ BZ_ABILITY_PROC(CAbilityCurse) {
     case A_EXECUTE: melee_status_execute(ent, target, call ? call->item : NULL); return true;
     case A_AUTOCAST_ON: return ent && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireSensed(ent, code, S_AutocastFoeSense);
+    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireSensed(ent, code, curse_foe);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

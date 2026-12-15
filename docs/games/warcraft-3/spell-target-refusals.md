@@ -53,8 +53,8 @@ and a melee map's W3I describes none of the four neutral slots (24-27), so the `
 `spell_player_is_neutral`: Neutral Passive, or a W3I slot of type neutral. The spells' own `A_VALIDATE` (Polymorph,
 Cripple, Faerie Fire and Curse, Web) read the targs mask for the side too; an `S_SpellIsEnemy` test there refused the
 cast after the mask had taken it. Autocast still goes to enemies only: Neutral Passive counts as a friend to its
-passive alliance (`S_SpellIsFriend`), which the foe sense and Web's pick refuse. Open: the Banshee's early Curse in
-that probe ([#2291](https://github.com/saschb2b/open-work-work/issues/2291)) and Ensnare's buff 0.1 s early
+passive alliance (`S_SpellIsFriend`), which the foe sense and Web's pick refuse. The Banshee's early
+[Curse](autocast.md) came from the nearby camp's first contact (#2291). Ensnare's buff still appears 0.1 s early
 ([#2292](https://github.com/saschb2b/open-work-work/issues/2292)). Test: `python3 tools/oww.py test wc3-engine
 'wc3_neutral_passive_targets.*'`.
 

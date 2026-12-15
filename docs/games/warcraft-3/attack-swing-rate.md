@@ -134,16 +134,20 @@ still holds the next swing; an animation shorter than the cooldown stands ready 
 
 The first swing can start on a different tick even when the time from swing to hit agrees.
 In `tools/parity/probes/unit-idle-acquire.j` (#2269) the two Sorceresses face Footmen 200 east.
-The times below are timer ticks of 0.1 s for acquisition, the attacked event and first damage.
+The times below are timer ticks of 0.1 s for acquisition, the attacked event and first positive damage.
 
 | Scene | 1.29.2 | Engine |
 | --- | --- | --- |
 | Idle | 4, 6, 15 | 2, 3, 12 |
-| Slow ordered at tick 10 | 3, 5, 14 | 3, 4, then another acquisition at 26, swing at 27 and damage at 36 |
+| Slow ordered at tick 10 | 3, 5, reacquire at 25, damage at 37 | 3, 4, reacquire at 25, damage at 35 |
 
-Both idle shots take nine ticks from swing to damage. With Slow, retail deals damage before a
-second swing. The attacked event alone cannot establish that the missile had already left at the
-order. The Sorceress's `UnitWeapons.dmgpt1` is 0.75 s, longer than the five ticks from swing to order.
+Both idle shots take nine ticks from swing to damage. The probe's historical `first hit` and
+`hits` rows count every damage event, including zero. Check the `damage` rows for the source,
+positive amount and buff state. Slow interrupts the 0.75 s windup in both engines. In 1.29.2
+the event at tick 14 is the Sorceress dealing **zero** with no `Bslo` yet. The Footman has
+5000 life immediately before the first positive hit at tick 37. The engine now sends the
+same zero before applying Slow, bringing event counts at 3, 6 and 10 s from 0/2/4 to 1/3/5.
+The idle acquisition phase and post-cast shot timing still differ.
 
 ## The carried deadline
 

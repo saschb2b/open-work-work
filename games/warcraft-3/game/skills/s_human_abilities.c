@@ -55,6 +55,9 @@ static heroabilitystatus_t *human_status_execute(edict_t *caster, spellTarget_t 
     uint32_t level = S_SpellLevel(caster, spell->code);
     cstring_t buff = human_buff(spell, level);
     if (!st.entity || !buff) return NULL;
+    /* #2269: Slow's first damage event is a zero before Bslo, even when it
+     * interrupts a shot. The callback can remove the caster or target. */
+    if (spell->code == MAKEFOURCC('A','s','l','o') && !S_DisableEvent(st.entity, caster)) return NULL;
     float duration = spell->ability && spell->ability->proc == CAbilitySlow
         ? S_SpellResistantDuration(spell->code, level, st.entity)
         : S_SpellHeroDuration(spell->code, level, st.entity);

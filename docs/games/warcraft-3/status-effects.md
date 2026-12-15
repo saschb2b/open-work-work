@@ -21,6 +21,11 @@ time on the status. Only natural expiry sends the closing zero, after slot clean
 so the callback reads no buff and can reapply it. The ability list lives in
 `skills/s_disable_events.c`. Run `wc3_disable_events.*` for #1788.
 
+Stock Slow (`Aslo`) uses the same opening notification in `human_status_execute`.
+The [Sorceress probe](attack-swing-rate.md) measures application only, so Slow does not
+join the expiry list. `wc3_slow_event.*` checks the source, zero amount, absent buff
+inside the callback and unchanged life after the interrupted shot.
+
 The #1786 hero-effect probes read buffs every 0.2 seconds. With 0.03-second
 polls and a lookup inside the damage trigger, Blizzard's second token (`BHbz`)
 is already present at impact and lasts one wave interval. Computer casters must
