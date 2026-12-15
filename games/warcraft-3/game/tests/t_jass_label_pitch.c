@@ -23,7 +23,7 @@ static struct {
 
 static int lp_raw_index(cstring_t path) {
     if (!strcmp(path, "TestUI\\Sounds\\shared.wav")) return lp_capture.reloaded ? 55 : 31;
-    if (lp_capture.reloaded && !strcmp(path, "TestUI\\Sounds\\unrelated.wav")) return 33;
+    if (lp_capture.reloaded && !strcmp(path, "TestUI\\Sounds\\unrelated.wav")) return 31;
     return 0;
 }
 
@@ -62,6 +62,9 @@ TEST(wc3_jass_label_pitch, labels_and_raw_playback_keep_their_own_rates_after_a_
         "    sound alias = null\n"
         "    sound raw = null\n"
         "endglobals\n"
+        "function ApplyParams takes nothing returns nothing\n"
+        "    call SetSoundParamsFromLabel(raw, \"SlowerVoice\")\n"
+        "endfunction\n"
         "function StartVoices takes nothing returns nothing\n"
         "    call StartSound(normal)\n"
         "    call StartSound(slow)\n"
@@ -98,8 +101,13 @@ TEST(wc3_jass_label_pitch, labels_and_raw_playback_keep_their_own_rates_after_a_
 
     G_ResetSoundPresentationState();
     lp_capture.reloaded = true;
-    T_EQ(lp_raw_index("TestUI\\Sounds\\unrelated.wav"), 33);
+    T_EQ(lp_raw_index("TestUI\\Sounds\\unrelated.wav"), 31);
     T_ASSERT(ReadGame(save));
+    T_NULL(G_SoundIndexPolicy(31));
+    T_NULL(G_SoundIndexPolicy(55));
+    jass_callbyname(level.vm, "ApplyParams", false);
+    T_NULL(G_SoundIndexPolicy(31));
+    T_NOT_NULL(G_SoundIndexPolicy(55));
     jass_callbyname(level.vm, "StartVoices", false);
     jass_callbyname(level.vm, "StartAlias", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
