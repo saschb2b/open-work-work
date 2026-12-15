@@ -1,4 +1,5 @@
 #include "units/inventory_size.h"
+#include "script/jass_item_text.h"
 
 uint32_t CreateItem(jass_t *j) {
     int32_t itemid = jass_checkinteger(j, 1);
@@ -196,11 +197,29 @@ uint32_t EnumItemsInRect(jass_t *j) {
     currentenumitem = previous;
     return 0;
 }
-uint32_t GetItemName(jass_t *j) {
-    edict_t *whichItem = jass_checkhandle(j, 1, "item");
-    cstring_t name = whichItem ? G_ObjectName(whichItem->class_id) : NULL;
-    return jass_pushstring(j, name ? name : "");
+static uint32_t JassItemTextGet(jass_t *j, itemTextField_t field) {
+    edict_t const *item = jass_checkhandle(j, 1, "item");
+    return jass_pushstring(j, item ? G_ItemScriptText(item->class_id, field) : "");
 }
+
+static uint32_t JassItemTextSet(jass_t *j, itemTextField_t field) {
+    edict_t const *item = jass_checkhandle(j, 1, "item");
+    cstring_t const text = jass_checkstring(j, 2);
+    if (G_IsItem(item)) G_SetItemTextOverride(item->class_id, field, text);
+    return 0;
+}
+
+uint32_t GetItemName(jass_t *j) { return JassItemTextGet(j, ITEM_TEXT_NAME); }
+uint32_t BlzSetItemName(jass_t *j) { return JassItemTextSet(j, ITEM_TEXT_NAME); }
+uint32_t BlzGetItemDescription(jass_t *j) { return JassItemTextGet(j, ITEM_TEXT_DESCRIPTION); }
+uint32_t BlzSetItemDescription(jass_t *j) { return JassItemTextSet(j, ITEM_TEXT_DESCRIPTION); }
+uint32_t BlzGetItemTooltip(jass_t *j) { return JassItemTextGet(j, ITEM_TEXT_TOOLTIP); }
+uint32_t BlzSetItemTooltip(jass_t *j) { return JassItemTextSet(j, ITEM_TEXT_TOOLTIP); }
+uint32_t BlzGetItemExtendedTooltip(jass_t *j) { return JassItemTextGet(j, ITEM_TEXT_EXTENDED); }
+uint32_t BlzSetItemExtendedTooltip(jass_t *j) { return JassItemTextSet(j, ITEM_TEXT_EXTENDED); }
+uint32_t BlzGetItemIconPath(jass_t *j) { return JassItemTextGet(j, ITEM_TEXT_ICON); }
+uint32_t BlzSetItemIconPath(jass_t *j) { return JassItemTextSet(j, ITEM_TEXT_ICON); }
+
 uint32_t GetItemUserData(jass_t *j) {
     edict_t *whichItem = jass_checkhandle(j, 1, "item");
     return jass_pushinteger(j, whichItem ? G_GetItem(whichItem)->user_data : 0);

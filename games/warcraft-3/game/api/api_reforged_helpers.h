@@ -75,14 +75,6 @@ uint32_t BlzGetAbilityBooleanField(jass_t *j) {
     return jass_pushboolean(j, value);
 }
 
-/* TODO: per-item runtime name override has no saved state yet; matches BlzSetAbilityTooltip. */
-uint32_t BlzSetItemName(jass_t *j) {
-    static bool warned;
-    (void)j;
-    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetItemName is not implemented; ignoring\n"); }
-    return 0;
-}
-
 /* TODO: runtime presentation skin swapping (Reforged BlzSetUnitSkin) is not implemented yet. */
 uint32_t BlzSetUnitSkin(jass_t *j) {
     static bool warned;

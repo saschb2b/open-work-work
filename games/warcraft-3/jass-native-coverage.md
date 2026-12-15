@@ -47,6 +47,13 @@ Reforged-era maps get the 1.31+ declarations from the bundled `common.txt` (load
 `common.j` lacks) plus the unit stat, unit field, effect and frame-placeholder natives listed in
 [Reforged-era maps](../../docs/games/warcraft-3/reforged-maps.md#natives).
 
+The item text natives read the authored name, description, short tooltip, extended tooltip and icon until a
+script changes one. A setter takes an item handle but overrides that field for its rawcode in the current map.
+Existing siblings and new items of that type read the same value. An explicit empty string stays empty.
+Inventory reads the same name, extended text and icon overrides. Retail 1.29.2 restores the authored fields on
+reload, before `EVENT_GAME_LOADED` runs, so the overrides are transient. See
+[#1998](https://github.com/saschb2b/open-work-work/issues/1998#issuecomment-7721367106) and `wc3_jass_item_type_text.*`.
+
 `TimerStart(timer, timeout, periodic, null)` is legal and starts or resets the
 timer without an expiration callback. `TimerStart` must detect that null before
 calling strict `jass_checkcode()`; non-null handlers still require the exact

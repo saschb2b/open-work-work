@@ -31,6 +31,7 @@
 #include "world/effect_sight.h"
 #include "core/g_state_hash.h"
 #include "script/texttag.h"
+#include "script/jass_item_text.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -1294,6 +1295,7 @@ static void G_ShutdownGame(void) {
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearJassGroupRegistry();
     G_ClearJassFrames();
+    G_ClearItemTextOverrides();
     G_FreeEventQueue();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();

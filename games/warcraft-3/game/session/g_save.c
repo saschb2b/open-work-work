@@ -2,6 +2,7 @@
 #include "core/g_timer.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
+#include "script/jass_item_text.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include <stdint.h>
@@ -3436,6 +3437,7 @@ bool ReadGame(cstring_t filename) {
     /* svc_layout layers are client presentation state and are not serialized.
      * Force the restored timer-dialog model to republish on the next frame. */
     G_ClearTimerDialogRealTime();
+    G_ClearItemTextOverrides();
     FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS)) {
         level.timer_dialog_dirty_clients |= 1u << i;
         level.leaderboard_dirty_clients |= 1u << i;
