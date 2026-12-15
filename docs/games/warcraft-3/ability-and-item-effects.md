@@ -221,6 +221,11 @@ Weather effects use a separate map-lifetime handle/renderer path rather than eff
 
 ## Item Use And Charges
 
+`IsItemIdPowerup` and `IsItemIdPawnable` read the loaded type's `ItemData` flags, including map overrides.
+An unknown item ID returns false. The Manual of Health is a powerup and pawnable, and its merchant stock flag is
+false. `SetItemPawnable` affects `IsItemPawnable` for that item instance. The type query keeps the authored value.
+These are the type checks used by `CheckItemcodeStatus` in Blizzard.j. [#2020](https://github.com/saschb2b/open-work-work/issues/2020)
+
 Item object data remains authoritative for item properties. `abilList` is an
 `ItemData.slk` column, so active command dispatch resolves it through the typed
 `ItemData_t.abilList` row first. `FindConfigValue(itemRawcode, "abilList")` is
