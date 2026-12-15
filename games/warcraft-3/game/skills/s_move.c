@@ -14,6 +14,7 @@
  */
 #include "s_skills.h"
 #include "../core/g_footprint.h"
+#include "../script/region_walk.h"
 
 /* With move-time collision (block-and-slide), "blocked" now means the unit
  * could not take a step this frame because it was boxed in — common and
@@ -778,9 +779,17 @@ bool M_MoveIsValid(edict_t *self, vec2_t const *pos) {
 
 static void unit_commit_step(edict_t *self, vec2_t const *cand) {
     if (self->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
-    self->s.origin2 = *cand;
-    self->s.origin.x = cand->x;
-    self->s.origin.y = cand->y;
+    vec2_t to = *cand;
+    if (level.vm && move_is_active_order_walk(self) && self->goalentity && G_EventRegistryHighWater()) {
+        uint32_t const elapsed = level.time - self->movement->leg_started;
+        uint32_t const phase = elapsed > FRAMETIME ? (elapsed - FRAMETIME) % MOVE_TURN_STEP : 0;
+        float const speed = unit_movedistance(self) / FRAMETIME;
+        walkTiming_t const timing = { speed * (MOVE_TURN_STEP - phase), speed * MOVE_TURN_STEP };
+        to = G_WalkCrossing(self, to, timing);
+    }
+    self->s.origin2 = to;
+    self->s.origin.x = to.x;
+    self->s.origin.y = to.y;
     gi.LinkEntity(self);
     /* Reaching legal ground ends a footprint egress; the next think resumes
      * ordinary direct/flow routing. */

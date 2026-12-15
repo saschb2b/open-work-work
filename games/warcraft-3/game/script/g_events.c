@@ -510,7 +510,7 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
     }
 }
 
-static void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
+void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
     uint32_t const registry_high_water = G_EventRegistryHighWater();
     for (uint32_t word = 0; word < (registry_high_water + 63) / 64; ++word) {
       uint64_t touch_events = level.events.touch_trigger_mask[word];
