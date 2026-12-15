@@ -824,6 +824,8 @@ TEST(wc3_save, ghost_runtime_invisibility_round_trips) {
     ward_done(&fix);
 }
 
+#include "sentry_first_scan.inc"
+
 TEST(wc3_spell, sentry_ward_cast_creates_owned_timed_ward_and_detects_hidden) {
 	wardFix_t fix; vec2_t point = { 128, 128 }; edict_t *ward;
 	ward_setup(&fix);
@@ -840,6 +842,7 @@ TEST(wc3_spell, sentry_ward_cast_creates_owned_timed_ward_and_detects_hidden) {
 	T_ASSERT(ward->s.renderfx & RF_HIDDEN);
 	T_EQ(G_UnitStatusLevel(ward, BZ_BTLF), 1);
 	T_FEQ(ward->wait, BZ_SIGHT, .001f);
+	level.time += 600;
 	T_ASSERT(S_UnitIsDetected(fix.enemy));
 	T_ASSERT(S_UnitIsDetectedByPlayer(fix.enemy, 0));
 	T_ASSERT(!S_UnitIsDetectedByPlayer(fix.enemy, 2));
@@ -875,6 +878,8 @@ TEST(wc3_spell, sentry_true_sight_makes_known_rf_hidden_invisibility_selectable_
 	unit_addtimedstatus(fix.enemy, "Binv", 1, 5.0f);
 	T_ASSERT(!G_UnitCanBeSelected(&game.clients[0], fix.enemy));
 	T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_AEYE, &point));
+	T_ASSERT(!G_UnitCanBeSelected(&game.clients[0], fix.enemy));
+	level.time += 600;
 	T_ASSERT(S_UnitIsDetectedByPlayer(fix.enemy, 0));
 	T_ASSERT(G_UnitCanBeSelected(&game.clients[0], fix.enemy));
 	ward_done(&fix);
@@ -901,6 +906,9 @@ TEST(wc3_spell, true_sight_snapshot_and_selection_are_viewer_local) {
 
 	T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_AEYE, &point));
 	state = fix.enemy->s; globals.CustomizeEntity(0, fix.enemy, &state);
+	T_ASSERT(state.renderfx & RF_HIDDEN);
+	level.time += 600;
+	state = fix.enemy->s; globals.CustomizeEntity(0, fix.enemy, &state);
 	T_ASSERT(!(state.renderfx & RF_HIDDEN));
 	T_ASSERT(G_UnitCanBeSelected(&game.clients[0], fix.enemy));
 	state = fix.enemy->s; globals.CustomizeEntity(2, fix.enemy, &state);
@@ -924,6 +932,8 @@ TEST(wc3_spell, permanent_invisibility_blocks_hostile_acquisition_and_spell_targ
 	T_ASSERT(!S_SpellAllowsTarget(BZ_AEYE, fix.caster, fix.enemy));
 
 	T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_AEYE, &point));
+	T_NULL(G_FindNearestEnemy(fix.caster, 128.0f));
+	level.time += 600;
 	T_ASSERT(S_UnitHasInvisibilityState(fix.enemy));
 	T_ASSERT(!S_UnitIsInvisibleToPlayer(fix.enemy, 0));
 	T_ASSERT(G_FindNearestEnemy(fix.caster, 128.0f) == fix.enemy);

@@ -3,7 +3,7 @@
 #define ID_STASIS_BUFF "Bsta"
 #define ID_ADT1 MAKEFOURCC('A', 'd', 't', '1') // Detect (Sentry Ward); Rng is true-sight radius
 #define ID_ATRU MAKEFOURCC('A', 't', 'r', 'u') // Shade True Sight
-#define FIRST_SCAN_MS 500u // ms; Shade and Magic Sentry first reveal after half a second (#1725)
+#define FIRST_SCAN_MS 500u // ms; Shade, Magic Sentry and Sentry Ward first reveal (#1725)
 #define ID_ASTA MAKEFOURCC('A', 's', 't', 'a') // Stasis Trap placement
 #define ID_AEYE MAKEFOURCC('A', 'e', 'y', 'e') // Sentry Ward placement base code
 #define ID_AMIN MAKEFOURCC('A', 'm', 'i', 'n') // Mine - exploding intrinsic behavior
@@ -558,6 +558,8 @@ bool S_UnitIsDetectedByPlayer(edict_t const *unit, uint32_t player) {
 	              (ward_is_sentry(detector) || sentinel_owl_active(detector) || S_SpellIsAliveTarget(detector)) &&
 	              detector_shared_with_player(detector, player) &&
 	              S_SpellIsEnemy(detector, (edict_t *)unit)) {
+		/* Only the Witch Doctor's cast was measured. Item wards share its base code. */
+		if (detector->summon_ability == ID_AEYE && G_Time() - detector->spawn_time <= FIRST_SCAN_MS) continue;
 		float range = (ward_is_sentry(detector) || detector->think == sentinel_owl_think) ?
 			detector->wait : unit_detector_range(detector);
 		/* Fix (#1725): the reach is the range plus the target's collision, and a target at it is outside. 1.29.2's

@@ -38,17 +38,34 @@ See [Shadow Meld](shadowmeld.md) for the separate `Ashm`/`Ahid` night/stationary
   not 916 or 918, and Footmen with `Apiv` (collision 31) at 917, 920 and 926 but not 932, 936 or 945 (probe
   `tools/parity/probes/unit-detection-reach.j`). The engine had stopped at 900. Far Sight, Flare and Crystal Ball
   keep their plain radius (not measured). Test: `t_true_sight_reach.c`.
-- **The first Shade and Magic Sentry reveal waits until the detector is over 500 ms old** (#1725).
+- **Shades, Magic Sentry and Sentry Wards first reveal enemies when the detector is over 500 ms old** (#1725).
   `unit_detector_range` compares the existing unit spawn time with game time for `Atru` and `Adts`.
   Both engines first reveal at 0.6 s in `unit-detection.j` (0.1 s samples) and the initial Shade
   at 0.55 s in `unit-detection-reach.j` (0.05 s samples). The Shade created at 1.15 s first reveals
   at 1.70 s in retail and 1.75 s in OWW. The simulation advances in 100 ms frames.
-  Sentry Wards still reveal at 1.0 s against 1.4 s in retail. Later checks remain on demand.
+  Summoned [Sentry Wards](sentry-ward.md) use their own spawn time in the separate ward range path.
+  Later checks remain on demand.
   In retail a target entering at about 4.1 s was detected at 4.55 s. Loss of detection on leaving
   range is unmeasured. The first reveal check adds no saved state.
 - `AIvi` Item Temporary Invisibility is an `AB_ITEM` ability that applies its authored status to the selected living carrier. Duration is read through `S_SpellDuration()`, including HeroDur for hero carriers.
 
 Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner and shared-vision snapshots also receive [half the authored vertex alpha](#how-translucent-the-owner-sees-it). Hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.
+
+### Why the detection rows cycle on Lost Temple
+
+The distances in `unit-detection.j` are offsets from the requested position (#2014).
+Log the Guard Tower's actual coordinates after creation and the target's position,
+life and current order on each visibility change in `UI_Tick`. Two 1.29.2 runs agreed.
+Both engines place the tower at (−3392, −512). The Shade labelled 700 starts at
+(−2400, −300), over 1000 away. Its absence does not imply a shorter detection range.
+
+The 400 Shade starts at (−2700, −300) with 125 life. At 2.1 s it has 105 life and
+is moving away at (−2471, −226) under Move (851986). At 6.1 s it is back at
+(−2690, −297) and visible. The 700 Shade beside the ward likewise leaves at 13.9 s
+at (−1966, −2696) and reappears at 15.9 s at (−2095, −2699) under Attack (851983).
+The ward still has 200 life at both readings. In OWW the tower's target stops at
+(−2427, −214) with 106 life. Compare [flight after a hit](flee-when-hit.md) before
+changing detector cadence. The moving targets do not isolate scan timing.
 
 ### How translucent the owner sees it
 
@@ -213,8 +230,8 @@ When the Burrow transition completes, enter `BURROWED` atomically:
 600, 850 and 1000 away from it, just as it reveals invisible Shades at those distances: `IsUnitInvisible` false,
 `IsUnitVisible` and `IsUnitDetected` true for the ward's owner. A Shade's True Sight reveals burrowed Fiends 300 and 600
 away (probe `tools/parity/probes/unit-detection-reach.j` for the reach, `tools/parity/probes/unit-ward-burrow.j` for
-burrowed units). The engine does the same through `S_UnitIsDetectedByPlayer`; only the reveal comes 0.5 s later in
-1.29.2 (#1725). In `unit-stealth-cargo.j` the ward never reveals the Fiends because 1.29.2 refused its `evileye` target
+burrowed units). The engine does the same through `S_UnitIsDetectedByPlayer` after the first scan
+(#1725). In `unit-stealth-cargo.j` the ward never reveals the Fiends because 1.29.2 refused its `evileye` target
 point, a rock doodad's unwalkable pathing ([Sentry Ward](sentry-ward.md#target-point)), not because
 detection skips burrowed units.
 
