@@ -36,6 +36,13 @@ map's line with any conversion other than two `%s`, one `%d` and `%%` prints not
 UnitUI's `hideHeroDeathMsg` (TFT, "Hide Hero Death Message") keeps a Hero type silent. An illusion's end prints
 nothing, because `unit_begin_decay` does not treat an illusion as a Hero.
 
+The advisor voice starts at the same death-time boundary as the line. An off-screen Paladin still played the local
+warning about 1.5 s after a marked death, even though its positional unit sound was inaudible. The listener's race
+skin selects `HeroDiesSound` for their own Hero and `AllyHeroDiesSound` for an eligible ally's Hero. A custom Paladin
+whose only change was `uhhd` (`hideHeroDeathMsg`) suppressed both the line and the voice. An ally hears the voice
+when `ALLIANCE_HELP_RESPONSE` is set in both directions. The message's audience still follows mutual
+`ALLIANCE_PASSIVE`. [Measured controls](https://github.com/saschb2b/open-work-work/issues/2028#issuecomment-7720824121)
+
 Not measured:
 
 - How long the line stays on screen. Open Work Work uses `DisplayTextToPlayer`'s duration
