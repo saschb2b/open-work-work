@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "g_unitrow.h"
 #include "jass/jass.h"
+#include "audio/ability_sound.h"
 #include "audio/sound_handle.h"
 #include "audio/script_playback.h"
 #include "units/script_order.h"
@@ -414,7 +415,11 @@ int G_UISoundIndex(cstring_t alias) {
     return G_RegisterUISound(alias);
 }
 
-static cstring_t G_AbilitySoundAlias(uint32_t ability_id, bool looped) {
+static bool G_HasAbilitySoundField(cstring_t value, bool authored) {
+    return value && (authored || (*value && strcmp(value, "-") && strcmp(value, "_")));
+}
+
+static cstring_t G_FindAbilitySoundLabel(uint32_t ability_id, bool looped, bool authored) {
     char classname[5];
     cstring_t field = looped ? "Effectsoundlooped" : "Effectsound";
     cstring_t value;
@@ -425,34 +430,39 @@ static cstring_t G_AbilitySoundAlias(uint32_t ability_id, bool looped) {
     memcpy(classname, &ability_id, 4);
     classname[4] = '\0';
     value = FindConfigValue(classname, field);
-    if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+    if (G_HasAbilitySoundField(value, authored)) return value;
 
     ability = G_AbilityData(ability_id);
     if (ability->code && ability->code != ability_id) {
         memcpy(classname, &ability->code, 4);
         classname[4] = '\0';
         value = FindConfigValue(classname, field);
-        if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+        if (G_HasAbilitySoundField(value, authored)) return value;
     }
 
     /* Effect objects such as Blizzard's EfctID live in AbilityBuffData.slk. */
     buff = G_AbilityBuffData(ability_id);
     if (buff->id == ability_id) {
         value = looped ? buff->effectSoundLooped : buff->effectSound;
-        if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+        if (G_HasAbilitySoundField(value, authored)) return value;
         if (buff->code && buff->code != ability_id) {
             AbilityBuffData_t const *base = G_AbilityBuffData(buff->code);
             if (base->id == buff->code) {
                 value = looped ? base->effectSoundLooped : base->effectSound;
-                if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+                if (G_HasAbilitySoundField(value, authored)) return value;
             }
         }
     }
     return NULL;
 }
 
+/* A native reads the authored field itself. An explicit empty field is different from an absent field. */
+cstring_t G_AbilitySoundLabel(uint32_t ability_id, bool looped) {
+    return G_FindAbilitySoundLabel(ability_id, looped, true);
+}
+
 int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped) {
-    cstring_t alias = G_AbilitySoundAlias(ability_id, looped);
+    cstring_t alias = G_FindAbilitySoundLabel(ability_id, looped, false);
     return alias ? G_RegisterAbilitySoundRow(G_AbilitySound(alias)) : 0;
 }
 
@@ -460,13 +470,13 @@ int G_AbilityEffectSoundIndex(uint32_t ability_id, bool looped) {
  * CreepSleepSnoreLoop) is on 1.29.2's ambient volume group (muting it silenced the snore, #756), so its loop plays on
  * the ambient bus. */
 uint32_t G_AbilityLoopSoundFlags(uint32_t ability_id) {
-    cstring_t alias = G_AbilitySoundAlias(ability_id, true);
+    cstring_t alias = G_FindAbilitySoundLabel(ability_id, true, false);
     UnitAckSounds_t const *row = alias ? G_AbilitySound(alias) : NULL;
     return row && row >= g_AmbienceSounds && row < g_AmbienceSounds + g_AmbienceSoundsCount ? EF_SOUND_AMBIENT : 0;
 }
 
 void G_PlayAbilityEffectSound(uint32_t ability_id, vec2_t const *point) {
-    cstring_t alias = G_AbilitySoundAlias(ability_id, false);
+    cstring_t alias = G_FindAbilitySoundLabel(ability_id, false, false);
     UnitAckSounds_t const *row = alias ? G_AbilitySound(alias) : NULL;
     int sound = row ? G_RegisterAbilitySoundRow(row) : 0;
     /* The cast path played this cast's one-shot at its effect (issue #603); its handler's call would be a second. */

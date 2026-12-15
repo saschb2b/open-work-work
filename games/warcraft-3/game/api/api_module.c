@@ -1124,6 +1124,7 @@ jassModule_t jass_funcs[] = {
     { "AddSpellEffectTargetById", AddSpellEffectTargetById },
     { "GetAbilityEffect", GetAbilityEffect },
     { "GetAbilityEffectById", GetAbilityEffectById },
+    { "GetAbilitySoundById", GetAbilitySoundById },
     { "SetTerrainType", SetTerrainType },
     { "SetBlight", SetBlight },
     { "SetBlightRect", SetBlightRect },

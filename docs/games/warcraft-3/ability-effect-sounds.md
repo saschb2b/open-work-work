@@ -7,14 +7,20 @@ as `SND` events are in [MDX event objects](mdx-event-objects.md).
 
 ## Lookup
 
-`G_AbilitySoundAlias` (`games/warcraft-3/game/audio/g_sound.c`) resolves a rawcode's field in this order:
+The ability sound lookup in `games/warcraft-3/game/audio/g_sound.c` resolves a rawcode's field in this order:
 
 1. the rawcode's section (`FindConfigValue`: map object text, then `Units\*AbilityFunc.txt`);
 2. the section of its `AbilityData` `code`, when that differs;
 3. the `AbilityBuffData` row of that rawcode (buffs and effect objects such as `XHbz`), then that row's `code`.
 
-An empty value, `-` or `_` names nothing. `G_AbilityEffectSoundIndex` registers the `AbilitySounds.slk` row (its
+For playback, an empty value, `-` or `_` names nothing. `G_AbilityEffectSoundIndex` registers the `AbilitySounds.slk` row (its
 `FileNames`, `DirectoryBase` and `Volume`, out of 127); `G_PlayAbilityEffectSound` plays the one-shot at a point.
+
+`GetAbilitySoundById` returns the field's label for `SOUND_TYPE_EFFECT` or `SOUND_TYPE_EFFECT_LOOPED`. In retail
+1.29.2, Stampede returned `StampedeCast` and `StampedeLoop`, and the Banish buff returned `BanishLoop` for its loop.
+A map-authored label still came back when no sound table row had that name. Overriding one field left the other
+field inherited. An explicit empty string came back empty, while an absent field or unknown rawcode returned null.
+The native shares the field lookup without registering a sound.
 
 To list the 1.29.2 sections that name a sound:
 
