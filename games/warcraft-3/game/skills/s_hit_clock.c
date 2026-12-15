@@ -19,7 +19,7 @@ static int hit_compare(void const *a, void const *b) {
 }
 
 static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
-    if (ent->think == S_SpellTargetApproachThink) return S_CastFrameDeadline(ent, remaining);
+    if (ent->think == S_SpellTargetApproachThink || ent->think == morph_end) return S_CastFrameDeadline(ent, remaining);
     if (!ent->currentmove || !G_UnitIsWorldActive(ent)) return false;
     if (S_IsTimedBolt(ent)) {
         edict_t *target = S_SpellProjectileTarget(ent);
@@ -39,7 +39,7 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
 /* One scan per simulation frame, independent of how often the map's timers expire. */
 void S_CollectFrameHits(void) {
     hit_count = next_hit = 0;
-    FILTER_EDICTS(ent, ent->inuse && (ent->currentmove || ent->think == S_SpellTargetApproachThink)) {
+    FILTER_EDICTS(ent, ent->inuse && (ent->currentmove || ent->think == S_SpellTargetApproachThink || ent->think == morph_end)) {
         uint64_t left;
         if (hit_deadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left);
@@ -60,6 +60,10 @@ void S_RunFrameHit(void) {
     if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent) ||
         !hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
     if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
-    else if (S_IsTimedBolt(ent)) ent->currentmove->endfunc(ent);
+    else if (ent->think == morph_end) {
+        bool const effect = !ent->freetime;
+        morph_end(ent);
+        if (effect) G_RunEventsNow(); /* #2193. The next map timer already saw the free EFFECT. */
+    } else if (S_IsTimedBolt(ent)) ent->currentmove->endfunc(ent);
     else S_ReleaseInstantShot(ent);
 }

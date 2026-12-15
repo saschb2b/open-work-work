@@ -91,6 +91,14 @@ Scripted jumps around these cutoffs still need a phase rule (#2347). With the cl
 In `tools/parity/probes/shadowmeld-clock.j`, a forward jump from 5.99000 to 6.00000 left the phase at night.
 A jump from 18.00125 to 6.00000 started daylight in the follow-up probe.
 
+`tools/parity/probes/shadowmeld-retarget.j` checks six targets per boundary with Player 1 granted vision.
+Without that vision, fog made even the daytime controls read invisible. In two 1.29.2 runs the immediate
+read and the suspended read 100 ms later agreed. From 17.95, new Archers were visible through 18.00375
+and hidden at 18.005. From 5.95, they stayed hidden through 6.005 and appeared at 6.00625. From 18.05
+and 6.05, respectively, they stayed hidden and visible at every target down to the exact boundary.
+After resuming for 100 ms the forward jump to 6.005 still read hidden at 6.009999. These samples bracket
+the transitions for new Archers. They do not establish a shared cutoff for other night effects.
+
 ## Developer Time-Of-Day Cheats
 
 The `day` and `night` console commands are `sv_cheats`-gated shortcuts that queue an explicit write through the same

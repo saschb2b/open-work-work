@@ -47,7 +47,10 @@ a Footman given `ACnr` and a Farm given `Aoar`, life logged every 0.05 s; #1579)
 - A Witch Doctor's Healing Ward starts its 0.5 s grid at placement (#2172). On TFT Lost Temple,
   `tools/parity/probes/support-timing.j` first saw the ward at 1.40 s and the nearby Footman's first heal at
   1.90 s in 1.29.2. The engine applies that heal at 1.90 s, visible to the next timer at 1.95 s. The former
-  extra frame delayed the first visible heal to 2.05 s. Match the concrete summon alias `Ahwd`. Resolving
+  extra frame delayed the first visible heal to 2.05 s. At 2 s the timer reads 101.315 life here and
+  101.760 in retail, which round to 101 and 102 in `unit-misc-abilities.j`. Both read 110 at 3 s and
+  188 at 12 s. The first 1.90 s sample also reads `Boar` level 1 in retail and 0 here.
+  Match the concrete summon alias `Ahwd`. Resolving
   the base code also shifts the item `AIhw` and breaks its measured 33 s replacement interval.
 - Other sources check every 0.5 s on a grid one tick after spawn (in the engine one 100 ms
   frame). The first check is 0.5 s in: a Priest made beside a Fountain of Mana, short of mana

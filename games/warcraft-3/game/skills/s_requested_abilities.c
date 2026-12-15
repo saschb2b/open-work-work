@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
 #define ID_EARTHQUAKE_BUFF MAKEFOURCC('B', 'O', 'e', 'q')
@@ -261,7 +262,8 @@ void morph_end(edict_t *thinker) {
             G_AddUnitAnimationProperties(owner, "alternate", false);
             if (!M_IsDead(owner)) unit_setmove(owner, &chemical_rage_leave_move);
         }
-        thinker->freetime = G_Time() + (uint32_t)(MAX(0.0f, dur) * 1000.0f + 0.5f);
+        /* #2193. Count the return hold from the free EFFECT, including its fractional frame. */
+        thinker->freetime = S_CastTime() + (uint32_t)(MAX(0.0f, dur) * 1000.0f + 0.5f);
         if (G_Time() < thinker->freetime) return;
     }
     if (owner && base == MAKEFOURCC('A','E','m','e')) G_AddUnitAnimationProperties(owner, "alternate", false);
@@ -1376,7 +1378,7 @@ static void bear_form_turn(edict_t *unit) {
         unit_stand(unit);
 }
 
-static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell);
+static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool held);
 
 static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     (void)st;
@@ -1393,11 +1395,20 @@ static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abil
         return;
     }
     /* A Hero keeps its type through the morph's hold; A_MORPH_END takes the form, or now for a row without a Dur. */
-    if (!S_SpellMorphMs(caster, spell->code)) metamorphosis_take(caster, spell);
+    if (!S_SpellMorphMs(caster, spell->code)) metamorphosis_take(caster, spell, false);
+}
+
+/* #2193. ENDCAST sees the alternate form but no buff. Its trigger may also remove or kill the Hero. */
+void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank) {
+    if (!caster->inuse || G_IsDeferredFree(caster) || M_IsDead(caster) || caster->class_id != S_SpellUnitId(code, rank))
+        return;
+    cstring_t buff = S_SpellBuffId(code, rank);
+    if (!buff || strlen(buff) < 4) buff = "BNcr";
+    (void)S_SpellApplyTimedStatus(caster, buff, rank, S_SpellDuration(code, rank, true));
 }
 
 /* The Hero takes its form at the end of the morph's hold (#1830): type, buff, bonus life and the way-back thinker. */
-static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell) {
+static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool held) {
     uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level), original = caster->class_id;
     float duration = S_SpellDuration(spell->code, level, true);
     float bonus_health = 0.0f;
@@ -1462,9 +1473,7 @@ static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell) {
         /* The three authored Nalm/Nal2/Nal3 forms already encode the
          * movement and weapon-rate bonuses.  Do not multiply them again by
          * DataE/DataF.  Alternate model sequences belong to this form. */
-        cstring_t buff = S_SpellBuffId(spell->code, level);
-        if (!buff || strlen(buff) < 4) buff = "BNcr";
-        (void)S_SpellApplyTimedStatus(caster, buff, level, duration);
+        if (!held) S_ApplyChemicalRageBuff(caster, spell->code, level);
         G_AddUnitAnimationProperties(caster, "alternate", false);
         unit_setmove(caster, &chemical_rage_enter_move);
     }
@@ -1474,7 +1483,9 @@ static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell) {
     if (bonus_health > 0.0f) thinker->velocity = bonus_health;
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = caster->spawn_time;
-    thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f); thinker->think = morph_end;
+    /* #2193. HeroDur starts at the end of the hold, before the next timer can poll the form. */
+    thinker->spawn_time = S_CastTime() + (uint32_t)(duration * 1000.0f);
+    thinker->think = morph_end;
 }
 
 BZ_ABILITY_PROC(CAbilityMetamorphosis) {
@@ -1503,7 +1514,7 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
     if (msg == A_MORPH_END && call && call->item && call->item->code == ID_BEAR_FORM_ABILITY)
         return bear_form_turn(ent), true;
     if (msg == A_MORPH_END && call && call->item && call->item->code != ID_DESTROYER_FORM)
-        return metamorphosis_take(ent, call->item), true;
+        return metamorphosis_take(ent, call->item, true), true;
     if (msg == A_EXECUTE) {
         if (!call || !call->item) return false;
         AbilityMetamorphosis_Execute(ent, call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE), call->item);
