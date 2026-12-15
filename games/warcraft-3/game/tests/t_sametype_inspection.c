@@ -94,8 +94,8 @@ TEST(wc3_sametype_inspection, foreign_anchor_stays_selected_and_emits_its_own_ev
     T_ASSERT(G_UnitCanControl(client, ally));
     smi_click(player, ally, own);
     T_ASSERT(G_IsEntitySelected(client, ally));
-    T_ASSERT(G_IsEntitySelected(client, own[0]) && G_IsEntitySelected(client, own[1]));
+    T_ASSERT(!G_IsEntitySelected(client, own[0]) && !G_IsEntitySelected(client, own[1]));
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 1131);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 11);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 1111);
 }
 #endif

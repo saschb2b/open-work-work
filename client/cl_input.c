@@ -2830,8 +2830,7 @@ void IN_SelectUp(void) {
         }
         if (re.TraceEntity(&cl.viewDef, r.x, r.y, &entnum)) {
             bool const same_type_enabled = Cvar_Integer("cl_same_type_select", 0) != 0;
-            bool const ctrl_same_type = same_type_enabled && !queue &&
-                (mods & (KMOD_LCTRL | KMOD_RCTRL));
+            bool const ctrl_same_type = same_type_enabled && (mods & KMOD_CTRL);
             bool const double_click_same_type = same_type_enabled &&
                 input.last_select_entity == entnum &&
                 (uint32_t)(cl.time - input.last_select_ms) < BZ_SELECT_DOUBLE_CLICK_MS;
@@ -3334,13 +3333,13 @@ TEST(client_input, same_type_selection_click_paths_use_visible_matching_candidat
     MSG_ReadString(&cls.netchan.message, command); T_STREQ(command, "select 7 sametype 8");
     T_EQ(cl.selection.num_selected, 1); T_EQ(cl.selection.entity_nums[0], 7);
 
-    /* A single Ctrl+Shift click keeps its ordinary toggle dispatch. */
+    /* A single Ctrl+Shift click gathers visible peers without replacing the current selection. */
     CL_ResetSelectClickChain(); SDL_SetModState(KMOD_LCTRL | KMOD_LSHIFT); cl.time = 2200;
     input.select = true; cl.selection.in_progress = true;
     cl.selection.rect = (rect_t){ .x = 200, .y = 200, .w = 0, .h = 0 };
     SZ_Init(&cls.netchan.message, data, sizeof(data)); IN_SelectUp();
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
-    MSG_ReadString(&cls.netchan.message, command); T_STREQ(command, "select 7 queue");
+    MSG_ReadString(&cls.netchan.message, command); T_STREQ(command, "select 7 sametype 8 queue");
     T_EQ(input.last_select_entity, 7);
 
     input = old_input; cl.selection = old_sel; cl.viewDef = old_view; cl.time = old_time; re = saved;

@@ -115,14 +115,15 @@ rejected selections reconcile that cache. Game rules remain authoritative. Group
 resets at map boundaries and is not pruned merely because a snapshot cannot currently see a member.
 
 `cl_same_type_select` is a shared input policy switch enabled by WC3. Ctrl+click
-or an unshifted second click on the same entity within 500 ms sends the clicked
+or a second click on the same entity within 500 ms sends the clicked
 entity plus renderer-visible viewport candidates through `select ... sametype`.
 The client may pre-filter those candidates by snapshot `class_id` so unrelated
 visible entities do not consume the bounded selection packet, but the game
 module rechecks the anchor type, legal membership, and capacity authoritatively.
 The candidate suffix is capped at 61 entries because the shared command tokenizer
 accepts 64 tokens and `select <anchor> sametype` consumes three of them.
-Shift-modified clicks stay on the existing selection/target-command path.
+Holding Shift during either gather reserves one more token for `queue`, leaving 60 peers.
+An ordinary Shift-click still toggles one unit.
 
 ## Minimap and context-click routing
 
