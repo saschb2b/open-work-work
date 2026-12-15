@@ -43,6 +43,7 @@
 #include "common/map_load_debug.h"
 #include "jass/jass.h"
 #include "hud/chat_lines.h"
+#include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
 #include "hud/score_screen_table.h"
 #include "units/ghost_draw.h"
@@ -1744,22 +1745,7 @@ void G_RunClients(void) {
             client->ps.distance = MAX(client->ps.distance, 2200.0f);
         }
         if (client_ent) client_ent->s.origin = client->ps.vieworigin;
-        /* Transmission scene and voice lifetimes are independent. Blizzard.j
-         * keeps the portrait scene alive past the voice, so Portrait Talk must
-         * fall back to Portrait before the entire transmission disappears. */
-        if (client->cinematic_end_time && G_Time() >= client->cinematic_end_time) {
-            G_SetPlayerText(client, PLAYERTEXT_SPEAKER, "");
-            G_SetPlayerText(client, PLAYERTEXT_DIALOGUE, "");
-            client->ps.cinematic_portrait = 0;
-            client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
-            client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
-            client->cinematic_end_time = 0;
-            client->cinematic_voice_end_time = 0;
-            client->presentation_dirty = true;
-        } else if (client->cinematic_voice_end_time && G_Time() >= client->cinematic_voice_end_time) {
-            client->cinematic_voice_end_time = 0;
-            client->presentation_dirty = true;
-        }
+        if (UI_UpdateTransmissionLifetime(client, 0)) client->presentation_dirty = true;
         if (UI_FadeTextMessages(client)) client->presentation_dirty = true;
         if (client_ent) G_UpdateCommandError(client_ent);
         if (client->connected && client->presentation_dirty && client_ent) {

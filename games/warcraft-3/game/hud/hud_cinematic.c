@@ -12,6 +12,7 @@
 #include "hud_parts.h"
 #include "hud_utils.h"
 #include "chat_lines.h"
+#include "transmission_lifetime.h"
 #include "player/cinematic_skip.h"
 
 /* DisplayTextToPlayer is DisplayTimedTextToPlayer for StringLength(message) * 0.1 + 3.0 seconds
@@ -140,20 +141,26 @@ static FRAMEDEF MessageFrame(FRAMEDEF const *box, FRAMEDEF const *newer, cstring
     return frame;
 }
 
-/* Write the message layer from msg's lines in use, the newest first; none clears the layer. */
-static void WriteMessageLayer(edict_t *ent, playerMessage_t const *msg) {
-    FRAMEDEF box, frames[WC3_MESSAGE_LINES];
+/* A gameplay subtitle is the newest displayed line without becoming part of the stored game-text stack. */
+static void WriteMessageLayer(edict_t *ent, cstring_t subtitle) {
+    FRAMEDEF box, frames[WC3_MESSAGE_LINES + 1];
 
-    if (!ent || !hud.msg_text.Name[0]) return;
+    if (!ent || !ent->client || !hud.msg_text.Name[0]) return;
+    playerMessage_t const *msg = &ent->client->message;
     UI_WriteStart(LAYER_MESSAGE);
-    if (msg->lines[0].inuse) {
+    if (subtitle || msg->lines[0].inuse) {
+        FRAMEDEF *next = frames;
         box = UI_MessageBox(&msg->position);
         UI_WriteFrame(&hud.msg_root);
         UI_WriteFrame(&box);
+        if (subtitle) {
+            *next = MessageFrame(&box, NULL, subtitle, 255);
+            UI_WriteFrame(next++);
+        }
         /* Newest first: each older message anchors to a frame already written. */
         for (uint32_t i = 0; i < WC3_MESSAGE_LINES && msg->lines[i].inuse; i++) {
-            frames[i] = MessageFrame(&box, i ? &frames[i - 1] : NULL, msg->lines[i].text, msg->lines[i].alpha);
-            UI_WriteFrame(&frames[i]);
+            *next = MessageFrame(&box, next == frames ? NULL : next - 1, msg->lines[i].text, msg->lines[i].alpha);
+            UI_WriteFrame(next++);
         }
     }
     UI_WriteChatLines(ent->client);
@@ -161,7 +168,7 @@ static void WriteMessageLayer(edict_t *ent, playerMessage_t const *msg) {
 }
 
 void WriteStoredMessageLayer(edict_t *ent) {
-    if (ent && ent->client) WriteMessageLayer(ent, &ent->client->message);
+    WriteMessageLayer(ent, NULL);
 }
 
 static void WriteGameplayTransmissionPortrait(edict_t *ent) {
@@ -215,18 +222,11 @@ void UI_RecordTransmissionMessage(edict_t *ent) {
     if (*message) UI_MessageLogAppend(ent, UI_FormatMessageText(message));
 }
 
-/* The transmission is one opaque message at the box's stock place, shown instead of the stored ones. */
 static void WriteGameplayTransmissionMessage(edict_t *ent) {
-    static playerMessage_t tx; // the game runs on the server thread only; 16 lines are too big for the stack
     char message[1200];
 
-    if (!ent || !ent->client) return;
     format_gameplay_transmission_message(ent->client, message, sizeof(message));
-    memset(&tx, 0, sizeof(tx));
-    snprintf(tx.lines[0].text, sizeof(tx.lines[0].text), "%s", UI_FormatMessageText(message));
-    tx.lines[0].inuse = tx.lines[0].text[0] != '\0';
-    tx.lines[0].alpha = 255;
-    WriteMessageLayer(ent, &tx);
+    WriteMessageLayer(ent, *message ? UI_FormatMessageText(message) : NULL);
 }
 
 void UI_ClearLayer(edict_t *ent, uint32_t layer) {
@@ -315,10 +315,6 @@ static void UI_ShowTextInternal(edict_t *ent, vec2_t const *pos, cstring_t text,
     snprintf(client->message.lines[0].text, sizeof(client->message.lines[0].text), "%s", message);
     if (record_in_log) UI_MessageLogAppend(ent, client->message.lines[0].text);
 
-    /* A gameplay transmission owns LAYER_MESSAGE while active.  Preserve an
-     * ordinary message started underneath it and reveal that message when the
-     * transmission ends if its own lifetime has not expired. */
-    if (client->ps.client_ui_state == CLIENT_UI_GAME && HasTransmission(client)) return;
     UI_InvalidateDialoguePresentation(ent);
 }
 
@@ -357,6 +353,31 @@ bool UI_FadeTextMessages(gameClient_t *client) {
     return UI_UpdateChatLines(client, 0) || changed;
 }
 
+static bool TransmissionDeadlineExpired(uint32_t *deadline, uint32_t now, uint32_t paused_ms) {
+    if (!*deadline) return false;
+    /* Check how much is left before subtracting: a pause can expire a scene while game time is still near zero. */
+    if (*deadline <= now || *deadline - now <= paused_ms) {
+        *deadline = 0;
+        return true;
+    }
+    *deadline -= paused_ms;
+    return false;
+}
+
+bool UI_UpdateTransmissionLifetime(gameClient_t *client, uint32_t paused_ms) {
+    uint32_t const now = G_Time();
+    if (!TransmissionDeadlineExpired(&client->cinematic_end_time, now, paused_ms))
+        return TransmissionDeadlineExpired(&client->cinematic_voice_end_time, now, paused_ms);
+
+    G_SetPlayerText(client, PLAYERTEXT_SPEAKER, "");
+    G_SetPlayerText(client, PLAYERTEXT_DIALOGUE, "");
+    client->ps.cinematic_portrait = 0;
+    client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
+    client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
+    client->cinematic_voice_end_time = 0;
+    return true;
+}
+
 /* `msec` of a pause off every showing message's remaining time, then the fade: the game clock stands still while
  * paused, so a message's end moves back instead (G_PausedFrame). Early in a game the end may go before time 0,
  * which MessageAlpha reads by wrap-around; a faded line stops moving, so its end never wraps far. True when an alpha
@@ -370,7 +391,11 @@ bool UI_AgeTextMessages(gameClient_t *client, uint32_t msec) {
         if (line->end_time == WC3_MESSAGE_PERMANENT) line->end_time--; /* one ms early, never read as permanent */
     }
     bool const changed = FadeGameMessages(client);
-    return UI_UpdateChatLines(client, msec) || changed;
+    bool const chat_changed = UI_UpdateChatLines(client, msec);
+    bool const dialog_pause = level.modal_paused && (client->modal_flags & WC3_MODAL_DIALOG);
+    bool const transmission_changed = client->ps.client_ui_state == CLIENT_UI_GAME &&
+        (dialog_pause || level.script_paused) && UI_UpdateTransmissionLifetime(client, msec);
+    return changed || chat_changed || transmission_changed;
 }
 
 void UI_ClearTextMessages(edict_t *ent) {
@@ -379,7 +404,6 @@ void UI_ClearTextMessages(edict_t *ent) {
     if (!ent || !ent->client) return;
     client = ent->client;
     memset(&client->message, 0, sizeof(client->message));
-    if (client->ps.client_ui_state == CLIENT_UI_GAME && HasTransmission(client)) return;
     UI_InvalidateDialoguePresentation(ent);
 }
 
