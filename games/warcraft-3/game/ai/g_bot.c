@@ -2851,6 +2851,8 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
     float sum = 0.0f;
     uint32_t count = 0;
     if (!row || (group && !S_SpellCooldownReady(hero, group))) return 0.0f;
+    /* A Priest with a usable inventory drank Clarity without a hit (#1654). Salve has separate selection rules. */
+    if (!hit && code != MAKEFOURCC('A','I','p','r') && !G_UnitIsHero(hero)) return 0.0f;
     /* A Potion of Restoration on a hit under BOT_HERO_LAST_LIFE, worth the life the hero misses: its own amounts do
      * not decide, 1.29.2's 450-life Archmage drank its 500 at 90 life (pot5, ri1, ri2). */
     if (row->use == BOT_ITEM_LAST)
@@ -3051,6 +3053,9 @@ void G_BotUpdateHeroItems(player_t *player) {
         if (buy_due && G_BotBuyBestShopItem(player, hero)) break;
     }
     if (buy_due) bot->hero_buy_last_scan = now;
+    /* Non-Heroes can use their carried Clarity on this pass, independent of Hero pickups and shopping. */
+    FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitIsHero(unit) &&
+                  G_InventoryCanUseItems(unit) && !G_BotReadingPortal(unit)) G_BotUseRestoreItem(unit, false, false);
 }
 
 static edict_t *G_BotAlliedThreat(player_t *player) {
