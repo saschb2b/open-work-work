@@ -244,6 +244,11 @@ The label recovers the authored rate and asset registration after the sound regi
 name the same file with different rates. Explicit pitch overrides and active playback remain transient. The
 VM-owned handle payload grows while the JSVM 17 encoding remains unchanged.
 
+Version 281 (browser 141) saves the script's ambient-group attenuation in each raw client record (#1983).
+After restoring a game, the client receives its own ambient gain with the existing sound-bus command while
+its sound preferences still provide a separate multiplier. The scripted music and interface levels remain
+independently persisted.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

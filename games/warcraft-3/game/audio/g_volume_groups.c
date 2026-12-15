@@ -2,7 +2,7 @@
 #include "audio/sound_handle.h"
 #include "jass/jass.h"
 
-enum { WC3_VOLUME_GROUP_UI = 4, WC3_VOLUME_GROUP_MUSIC = 5 };
+enum { WC3_VOLUME_GROUP_UI = 4, WC3_VOLUME_GROUP_MUSIC = 5, WC3_VOLUME_GROUP_AMBIENT = 6 };
 
 typedef struct {
     int32_t group;
@@ -23,14 +23,27 @@ edict_t *G_AudioRecipientEntity(gameClient_t *client) {
     return G_GetPlayerEntityByNumber(client->ps.number);
 }
 
-void G_VolumeGroupWriteUI(gameClient_t *client) {
+static void G_VolumeGroupWriteBus(gameClient_t *client, soundBus_t bus, uint8_t loss) {
     edict_t *recipient = G_AudioRecipientEntity(client);
     if (!recipient) return;
 
     gi.Write(PF_BYTE, &(int32_t){ svc_sound_bus_gain });
-    gi.Write(PF_BYTE, &(int32_t){ S_BUS_INTERFACE });
-    gi.Write(PF_BYTE, &(int32_t){ UINT8_MAX - client->volume_groups.ui_loss });
+    gi.Write(PF_BYTE, &(int32_t){ bus });
+    gi.Write(PF_BYTE, &(int32_t){ UINT8_MAX - loss });
     gi.unicast(recipient);
+}
+
+void G_VolumeGroupSyncClient(gameClient_t *client) {
+    G_VolumeGroupWriteBus(client, S_BUS_INTERFACE, client->volume_groups.ui_loss);
+    G_VolumeGroupWriteBus(client, S_BUS_AMBIENT, client->volume_groups.ambient_loss);
+}
+
+/* The live Sleep snore measures roughly -22, -12 and -6 dB at 0.25, 0.50 and 0.75. */
+static uint8_t G_AmbientGroupLoss(float scale) {
+    static uint8_t const gain[] = { 0, 21, 64, 128, UINT8_MAX };
+    float const step = scale * 4;
+    unsigned const lower = MIN((unsigned)step, 3u);
+    return UINT8_MAX - lroundf(gain[lower] + (step - lower) * (gain[lower + 1] - gain[lower]));
 }
 
 static void G_VolumeGroupUpdateClient(gameClient_t *client, void *context) {
@@ -38,15 +51,18 @@ static void G_VolumeGroupUpdateClient(gameClient_t *client, void *context) {
     if (change->group == WC3_VOLUME_GROUP_MUSIC) {
         client->volume_groups.music_loss = 1.0f - change->scale;
         G_MusicSyncVolume(client);
+    } else if (change->group == WC3_VOLUME_GROUP_AMBIENT) {
+        client->volume_groups.ambient_loss = G_AmbientGroupLoss(change->scale);
+        G_VolumeGroupWriteBus(client, S_BUS_AMBIENT, client->volume_groups.ambient_loss);
     } else {
         float const gain = G_JassSoundGainForVolume(lroundf(127 * change->scale));
         client->volume_groups.ui_loss = UINT8_MAX - lroundf(UINT8_MAX * gain);
-        G_VolumeGroupWriteUI(client);
+        G_VolumeGroupWriteBus(client, S_BUS_INTERFACE, client->volume_groups.ui_loss);
     }
 }
 
 void G_VolumeGroupSetVolume(int32_t group, float scale) {
-    if ((group != WC3_VOLUME_GROUP_MUSIC && group != WC3_VOLUME_GROUP_UI) || !isfinite(scale)) return;
+    if (group < WC3_VOLUME_GROUP_UI || group > WC3_VOLUME_GROUP_AMBIENT || !isfinite(scale)) return;
     volumeGroupChange_t change = { group, MAX(0.0f, MIN(scale, 1.0f)) };
     G_AudioForRecipients(G_VolumeGroupUpdateClient, &change);
 }
@@ -54,7 +70,7 @@ void G_VolumeGroupSetVolume(int32_t group, float scale) {
 static void G_VolumeGroupResetClient(gameClient_t *client, void *context) {
     client->volume_groups = (wc3VolumeGroups_t){0};
     G_MusicSyncVolume(client);
-    G_VolumeGroupWriteUI(client);
+    G_VolumeGroupSyncClient(client);
 }
 
 void G_VolumeGroupReset(void) {

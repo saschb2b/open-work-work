@@ -65,6 +65,15 @@ by the authored gain before passing the mix to the audio device. This also appli
 The map's music and UI gains are independent and reset to full gain together when the script calls
 `VolumeGroupReset()`.
 
+The ambient volume group uses the same packet for `S_BUS_AMBIENT`. The 1.29.2 Sleep buff's snore measures
+approximately 22, 12 and 6 dB below full gain at scales of 0.25, 0.50 and 0.75. The game interpolates between
+these measured points and zero and full gain. In the active-loop control, the recorded listener's zero
+silenced the snore, another player's zero left it audible, and reset restored the full level without waiting
+for a new loop. Saving with an active Sleep buff at half gain restored that gain after reload. Raw effects,
+interface sounds and music kept their levels during the ambient changes. Existing ambient bus assignments
+remain in use. The Sleep capture verifies the gain and routing without establishing other sources' retail
+group membership.
+
 ## Entity Sound Events (One-Shot)
 
 Unit sounds (attack, death, movement) are delivered through `svc_sound`, independently of entity snapshot deltas. Entity

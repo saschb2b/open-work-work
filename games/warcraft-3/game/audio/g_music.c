@@ -273,7 +273,7 @@ void G_MusicSyncClient(gameClient_t *client) {
     restore = G_MusicRestore(client);
 
     G_MusicSyncVolume(client);
-    G_VolumeGroupWriteUI(client);
+    G_VolumeGroupSyncClient(client);
     G_MusicWriteSimple(client, MUSIC_CMD_SET_THEMATIC_VOLUME, state->thematic_volume);
 
     switch (state->current_source) {
