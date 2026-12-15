@@ -4,6 +4,7 @@
 #include "units/inventory_size.h"
 #include "units/script_order.h"
 #include "units/stock.h"
+#include "core/g_footprint.h"
 
 /* Keep the native itemtype mapping in one table shared by GetItemType and the
  * random-item selectors. */
@@ -1118,16 +1119,20 @@ static void G_PawnItemThink(edict_t *source) {
         G_StopDropItemOrder(source);
         return;
     }
-    float distance = M_DistanceToGoal(source);
+    float const distance = M_DistanceToGoal(source);
     float const reach = G_PawnWalkReach(source, sale.shop);
-    if (distance > reach) {
+    /* A carrier already pressed against the shop waits for movement to report contact. */
+    bool const contact = distance > reach && G_FootprintTouches(sale.shop, &source->s.origin2, source->collision);
+    if (contact && !move_turn_count(source->movement->leg_started)) return;
+    if (distance > reach && !contact) {
         if (move_is_blocked(source, distance, unit_movedistance(source))) {
             G_StopDropItemOrder(source);
             return;
         }
         S_MoveToPawnRange(source, reach);
         /* In the south approach the carrier entered reach a tick before it sold (#2259). */
-        distance = M_DistanceToGoal(source);
+        if (M_DistanceToGoal(source) > reach && !G_FootprintTouches(sale.shop, &source->s.origin2, source->collision))
+            return;
     } else {
         /* #2248: the first update after turning into the window pays. A 90 degree turn at 1.00
          * finishes on the third update and pays on the fourth (1.11), outside the first tick. */
@@ -1138,10 +1143,7 @@ static void G_PawnItemThink(edict_t *source) {
             if (unit_turn_lag(source, off, PAWN_FACE_ANGLE, from) < 0) return;
         }
     }
-    if (distance <= reach) {
-        G_FinishPawnItemOrder(&sale);
-        return;
-    }
+    G_FinishPawnItemOrder(&sale);
 }
 
 static umove_t item_move_pawn = {

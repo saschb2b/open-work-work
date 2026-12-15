@@ -187,7 +187,12 @@ camera at the base has to do it in its own trigger. Ours does the same. Three th
   where its trigger put it. An item sale's `SELL_ITEM` triggers and a sale clicked in the UI still run on the frame's
   event pass; their timing is not measured. Test: `t_sell_trigger_inside.c`.
 - A sold unit leaves the shop on the training exit rule ([where a trained or sold unit leaves](unit-exit-spot.md)).
-  The Tavern's three hires now land on 1.29.2's spots. The Mercenary Camp's Troll still does not (#1775).
+  To isolate #1775, log the Footman's position in `Tv_View` with the stock delay import above.
+  Pause the Footman immediately after creation and all three Tavern exits match at x = 1296, 1392
+  and 1392. Leave it free and the approaches already differ 0.3 s after sale a. Retail has moved
+  to (1629.728,-1102.354) while the engine still reads (1648,-1104). By b the Footman stands
+  at (1411.659,-1219.516) in retail and (1366.654,-1212.673) here. The occupied row changes
+  before the next sale. Keep the buyer's walk separate from the exit search.
 
 ## Tavern Awaken
 
@@ -248,9 +253,21 @@ and 7.60 s to 1.30 and 3.70 s (1.29 and 3.63 s in 1.29.2).
 
 On a clear line, cap the final stride at the first 30 ms movement update that reaches the handoff circle.
 Spending the remaining frame there put the west Hero 211 units from the shop and the further south-west
-Hero 204 away. They now sell about 231 and 227 away. The crowded west callback moves to 3.60 s. The two
-south-west callbacks still differ at 1.30 and 1.80 s against 1.20 and 2.16 s. The nearer Hero in retail
-stops at (-185,-185), in the further Hero's way. See `t_pawn_approach.c` and `t_pawn_stop.c`.
+Hero 204 away. The crowded west callback moves to 3.60 s. See `t_pawn_approach.c` and `t_pawn_stop.c`.
+
+For the corner control in #2259, put a Goblin Merchant at player 0's start on Lost Temple and
+place Paladins at all four (±216,±216) offsets, facing north. Drop Circlets at 1.00 s.
+Retail sold at absolute offsets (185,185) at 1.20 s from the south and 1.29 from the north.
+The southern pair now match. The northern pair sell at (183,183) at 1.30 s. The original
+north-east shop displaces the south-east start to (144,-176), already inside handoff range.
+
+The Merchant's `12x12Simple.tga` has an 8×8 blocked centre. The Paladin's three-cell
+square touches it at (191.75,191.75) and (-191,-155), where aligned carriers sold without
+moving. At (-192,192) and (193,-165) they walked. `G_FootprintTouches` tests those cells.
+`move_contact_share` caps the stride at the update after contact and the inventory checks
+the committed location after avoidance. The original nearer south-west callback now matches
+1.20 s at (-185,-185). The following Hero still takes a different route, selling at 1.90
+against 2.16 s. See `t_pawn_corner.c`.
 
 The diagonal stop also occurs alone. Remove neutral hostiles and send one north-facing Paladin at a
 time to the same merchant with a Circlet. From offsets (-216,-216) and (-283,-283), retail pays at
@@ -265,7 +282,7 @@ the item leaves its inventory and the bank changes. During pawn, `GetSoldItem` i
 `GetSellingUnit` is its carrier and `GetBuyingUnit` is the shop. During drop, `GetManipulatedItem` is the same item
 with its charges and inventory slot still intact. A callback can sell another item in place and then read its
 original event context again. Open Work Work rejects a recursive sale of the item already being sold. 1.29.2
-paid it twice in the measured recursive case. The blocked corner remains open.
+paid it twice in the measured recursive case.
 [#2248](https://github.com/saschb2b/open-work-work/issues/2248)
 
 `tools/parity/probes/shop-cardinal.j` places Paladins 210 units from the Lost Temple merchant at 1.00 s.
@@ -281,8 +298,8 @@ The refund is `floor(authored cost * PawnItemRate)` (scaled by `charges / uses` 
 is not inserted into the shop's authored merchandise or stock.
 
 A walking sale checks reach again after each movement step. In the Lost Temple probe the old native southern
-approach reached 204 units on the 1.45 s sample still carrying its item, then paid at 1.55 s. The south-west
-corner and 900-unit west approaches have separate route and reach differences. [#2259](https://github.com/saschb2b/open-work-work/issues/2259)
+approach reached 204 units on the 1.45 s sample still carrying its item, then paid at 1.55 s. The 900-unit
+west approach now pays at 3.60 s against 3.63 s in retail. [#2259](https://github.com/saschb2b/open-work-work/issues/2259)
 
 Carried items use the localized item profile `Name`, with a map's item name override taking precedence (#2059).
 The inventory tooltip shows a gold icon and the shared pawn quote, then the grey `ITEM_PAWN_TOOLTIP` line from

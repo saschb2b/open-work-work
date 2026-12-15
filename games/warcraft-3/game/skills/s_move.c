@@ -1066,7 +1066,7 @@ uint32_t S_NextMoveUpdate(uint32_t from) { return from + MOVE_TURN_STEP - from %
  * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
  * signed sin of the angle to turn, dot = cos); atan2 only writes the gameplay
  * facing; m_facing.c turns the drawn s.angle after it. */
-static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
+static void unit_turn_toward(edict_t *self, float target, uint32_t updates) {
     vec2_t const facing = { cosf(self->facing), sinf(self->facing) };
     vec2_t const goal   = { cosf(target), sinf(target) };
     float const cross = facing.x * goal.y - facing.y * goal.x;
@@ -1080,7 +1080,7 @@ static void unit_turn_toward(edict_t *self, float target, uint32_t from) {
      * (unit_turn_lag); it turned 100/30 of a turnRate every tick, which ended every turn on a tick boundary.
      * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
      * at all in retail was not read. */
-    turn = turn > 0.0f ? turn * move_turn_count(from) : 0.5f;
+    turn = turn > 0.0f ? turn * updates : 0.5f;
 
     /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
     if (turn >= (float)M_PI || dot >= cosf(turn)) {
@@ -1120,9 +1120,20 @@ bool unit_canface(edict_t const *self) {
 void unit_facefrom(edict_t *self, uint32_t from) {
     if (!self || !self->goalentity || !unit_canface(self)) return;
     vec2_t delta = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
-    if (Vector2_len(&delta) > 0.001f) unit_turn_toward(self, atan2f(delta.y, delta.x), from);
+    if (Vector2_len(&delta) > 0.001f) unit_turn_toward(self, atan2f(delta.y, delta.x), move_turn_count(from));
 }
 void unit_facegoal(edict_t *self) { unit_facefrom(self, 0); }
+
+/* A timer can replace a new point order before the entity pass. Keep the turns already
+ * spent on the old heading, excluding an update tied with the replacing timer. */
+void S_FinishPointTurn(edict_t *self) {
+    if (!level.timer_at || !move_is_active_order_walk(self) || !self->goalentity || !unit_canface(self)) return;
+    uint32_t const start = self->movement->leg_started;
+    if (level.time - start >= FRAMETIME || start >= level.timer_at) return;
+    uint32_t const steps = move_turn_count(start) - move_turn_count(level.timer_at - 1);
+    vec2_t const dir = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
+    if (steps && Vector2_len(&dir) > 0.001f) unit_turn_toward(self, atan2f(dir.y, dir.x), steps);
+}
 
 /* Walk straight out of a blocked footprint before requesting any route.  The
  * nearest legal point is cached on the mover so the escape stays local and the
@@ -1141,7 +1152,7 @@ static bool move_steer_egress(edict_t *self) {
     self->movement->flow_generation = 0;
     self->movement->flow_goal_reached = false;
     self->movement->flow_unreachable = false;
-    unit_turn_toward(self, self->movement->heading, 0);
+    unit_turn_toward(self, self->movement->heading, move_turn_updates());
     return true;
 }
 
@@ -1540,7 +1551,7 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
                                                 unit_movedistance(self), policy);
     self->movement->heading = desired;
     uint32_t const from = move_timed_point(self) || move_idle_start(self) ? self->movement->leg_started : 0;
-    unit_turn_toward(self, desired, from);
+    unit_turn_toward(self, desired, move_turn_count(from));
 }
 
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy) {
@@ -3677,6 +3688,23 @@ static float move_limit_reach(edict_t *ent, float reach, float share) {
     return MIN(ceilf(gap / step) * MOVE_TURN_STEP / FRAMETIME, share);
 }
 
+/* The movement update after entering the adjacent cell ends a corner approach.
+ * Spending the whole frame carried mirrored walkers past the measured stop (#2259).
+ * This only caps the proposed stride. The sale checks the actual position after avoidance. */
+static float move_contact_share(edict_t *unit, float share) {
+    if (!unit->goalentity->pathtex || share <= 0) return share;
+    vec2_t const dir = { cosf(unit->facing), sinf(unit->facing) };
+    float const step = unit_movedistance(unit);
+    uint32_t const start = level.time - (uint32_t)roundf(share * FRAMETIME);
+    for (uint32_t at = S_NextMoveUpdate(start); at < level.time; at += MOVE_TURN_STEP) {
+        float const part = (at - start) / (float)FRAMETIME;
+        vec2_t const point = Vector2_mad(&unit->s.origin2, step * part, &dir);
+        if (G_FootprintTouches(unit->goalentity, &point, unit->collision))
+            return MIN(share, (at + MOVE_TURN_STEP - start) / (float)FRAMETIME);
+    }
+    return share;
+}
+
 /* #2259: routing to a merchant's blocked centre pulled even a clear south approach sideways.
  * Aim at the handoff if the carrier fits all the way there. Keep the shop as the route goal
  * around obstacles and use ordinary idle-unit avoidance on the open approach. */
@@ -3689,7 +3717,7 @@ void S_MoveToPawnRange(edict_t *self, float reach) {
     uint8_t const flags = M_UnitStaticPathingFlags(self);
     bool const clear = CM_LineIsPathableForRadiusFlags(&self->s.origin2, &end, self->collision, flags);
     unit_changeangle_policy(self, MOVE_AVOID_GENERIC, clear ? &end : NULL);
-    float const share = move_item_share(self, before);
+    float const share = move_contact_share(self, move_item_share(self, before));
     move_step_share(self, clear ? move_limit_reach(self, reach, share) : share);
 }
 

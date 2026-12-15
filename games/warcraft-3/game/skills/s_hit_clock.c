@@ -30,6 +30,7 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
     }
     if (ent->think == S_SpellTargetApproachThink || ent->think == morph_end) return S_CastFrameDeadline(ent, remaining);
     if (!ent->currentmove || !G_UnitIsWorldActive(ent)) return false;
+    if (ent->currentmove->proc == CAbilityBattlestations) return S_BoardFrameDeadline(ent, remaining);
     if (S_IsTimedBolt(ent)) {
         edict_t *target = S_SpellProjectileTarget(ent);
         if (!target || ent->velocity <= 0 || ent->spawn_time == G_Time()) return false;
@@ -74,6 +75,26 @@ void S_CollectFrameHits(void) {
     if (hit_count > 1) qsort(frame_hits, hit_count, sizeof(*frame_hits), hit_compare);
 }
 
+/* A timer can order a turn after collection. Insert the new deadline in the unplayed
+ * suffix, reclaiming spent entries and the mover's old slot so repeated orders stay bounded. */
+void S_QueueFrameMove(edict_t *unit) {
+    uint64_t left;
+    if (!level.timer_at || level.timer_at == level.time || !hit_deadline(unit, &left)) return;
+    frameHit_t const hit = MAKE(frameHit_t, (uint32_t)(unit - globals.edicts), unit->serial, left, HIT_MOVE);
+    uint32_t count = 0;
+    for (uint32_t i = next_hit; i < hit_count; i++) {
+        if (frame_hits[i].index == hit.index && frame_hits[i].kind == HIT_MOVE) continue;
+        frame_hits[count++] = frame_hits[i];
+    }
+    next_hit = 0;
+    hit_count = count + 1;
+    while (count && hit_compare(&hit, &frame_hits[count - 1]) < 0) {
+        frame_hits[count] = frame_hits[count - 1];
+        count--;
+    }
+    frame_hits[count] = hit;
+}
+
 bool S_NextFrameHit(uint64_t *remaining) {
     if (next_hit == hit_count) return false;
     *remaining = frame_hits[next_hit].remaining;
@@ -98,7 +119,8 @@ void S_RunFrameHit(void) {
         return;
     }
     if (!hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
-    if (ent->think == chain_lightning_think) chain_lightning_think(ent);
+    if (ent->currentmove && ent->currentmove->proc == CAbilityBattlestations) ent->currentmove->think(ent);
+    else if (ent->think == chain_lightning_think) chain_lightning_think(ent);
     else if (ent->think == impale_wave_think) impale_wave_think(ent);
     else if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
     else if (ent->think == morph_end) {

@@ -674,6 +674,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
 /* The unit walks its attack-move toward the point (s_attack.c), not fighting on the way: its group's pace holds. */
 bool S_AttackMoveWalking(edict_t const *unit);
 uint32_t S_NextMoveUpdate(uint32_t from);
+void S_FinishPointTurn(edict_t *unit);
 void S_MoveChaseStep(edict_t *unit, float before);
 bool S_MoveToLoadRange(edict_t *unit, float reach);
 void S_MoveToPawnRange(edict_t *unit, float reach);

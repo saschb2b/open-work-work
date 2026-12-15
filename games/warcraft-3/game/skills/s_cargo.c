@@ -1,7 +1,7 @@
 #include <float.h>
 
 #include "s_skills.h"
-#include "s_cargo_lane.h"
+#include "s_cargo_turn.h"
 
 #define BZ_AMEL MAKEFOURCC('A','m','e','l')
 #define BZ_AMED MAKEFOURCC('A','m','e','d')
@@ -727,6 +727,11 @@ static void cargo_board_cancel(edict_t *unit) {
 
 static umove_t cargo_board_move_walk, cargo_board_move_wait;
 
+bool S_BoardFrameDeadline(edict_t *unit, uint64_t *remaining) {
+    return cargo_turning(unit) && cargo_board_target_valid(unit, unit->goalentity) &&
+        cargo_target_in_range(unit->goalentity, unit) && cargo_turn_due(unit, remaining);
+}
+
 /* Worker-initiated boarding keeps the mine as the worker's resource goal while it harvests.
  * A transport-initiated load still clears the passenger's goal in cargo_add_unit. */
 static bool cargo_board_worker(edict_t *unit, edict_t *transport) {
@@ -744,6 +749,7 @@ static void ai_cargo_board_walk(edict_t *unit) {
         return;
     }
     if (cargo_target_in_range(transport, unit)) {
+        if (cargo_turn_pending(unit)) return;
         if (cargo_is_entangled_mine(transport) && G_GetConstruction(transport)) {
             if (unit->goalentity && unit->goalentity != transport &&
                 unit->goalentity->class_id == 0)
@@ -793,7 +799,8 @@ static umove_t cargo_board_move_wait = { "stand", ai_cargo_board_walk, NULL, CAb
 
 bool S_CargoOrderBoard(edict_t *unit, edict_t *transport) {
     if (!cargo_board_target_valid(unit, transport)) return false;
-    if (cargo_target_in_range(transport, unit)) {
+    bool const near = cargo_target_in_range(transport, unit);
+    if (near && !S_CargoIsBurrow(transport)) {
         if (cargo_is_entangled_mine(transport) && G_GetConstruction(transport)) {
             G_ClearUnitOrderQueue(unit);
             unit->goalentity = transport;
@@ -804,6 +811,8 @@ bool S_CargoOrderBoard(edict_t *unit, edict_t *transport) {
         }
         return cargo_board_worker(unit, transport);
     }
+    /* Immediate boarding erased a Move's last turn before a recall (#2273). */
+    if (near) S_FinishPointTurn(unit);
     G_ClearUnitOrderQueue(unit);
     unit->orders->follow_target = NULL;
     unit->orders->attackmove_waypoint = NULL;
@@ -813,6 +822,7 @@ bool S_CargoOrderBoard(edict_t *unit, edict_t *transport) {
     unit->orders->holding_position = false;
     if (!cargo_prepare_board_approach(unit, transport)) return false;
     unit_setmove(unit, &cargo_board_move_walk);
+    if (near) cargo_start_turn(unit);
     return true;
 }
 
