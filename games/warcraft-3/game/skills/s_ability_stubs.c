@@ -16,7 +16,7 @@
 /* Passive permanent immolation is enabled by owning the ability: no click,
  * upkeep mana, or toggled stance. The same saveable BEim status provides a
  * one-second deadline without introducing a new edict field. */
-static bool immolation_update_passive(edict_t *ent) {
+bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
     abilityAliasRef_t passive;
     heroabilitystatus_t *status;
     abilityLevel_t const *row;
@@ -40,7 +40,8 @@ static bool immolation_update_passive(edict_t *ent) {
         };
         status = unit_applystatus(ent, &app);
         if (!status) return true;
-        status->next_tick = G_Time() + IMMOLATION_TICK_MS;
+        /* #2453: the Infernal's first pulse follows its blast in the landing frame. */
+        status->next_tick = G_Time() + (landing ? 0 : IMMOLATION_TICK_MS);
     }
     /* A custom map may change ability rank while the passive is running. */
     status->data = passive.alias;
@@ -174,7 +175,7 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
     if (msg == A_TOGGLE_ON)
         return ent && unit_findstatus(ent, ID_IMMOLATION_STATUS) != NULL;
     if (msg == A_UPDATE) {
-        if (immolation_update_passive(ent)) return true;
+        if (S_UpdatePermanentImmolation(ent, false)) return true;
         if (!ent || !ent->unit_state || !S_AuraUnitActive(ent)) return true;
         status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
         if (!status || !status->level || !status->data) return true;

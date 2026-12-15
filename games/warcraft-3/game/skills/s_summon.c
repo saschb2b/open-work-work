@@ -460,6 +460,7 @@ static void inferno_finish_summon(edict_t *summon, edict_t const *thinker) {
     G_ActivateUnitFood(summon);
     SAFE_CALL(summon->stand, summon);
     if (life > 0.0f) S_SpellApplyTimedLife(summon, 1, life);
+    S_UpdatePermanentImmolation(summon, true);
 }
 
 void inferno_think(edict_t *ent) {
@@ -467,7 +468,10 @@ void inferno_think(edict_t *ent) {
     if (ent->freetime && now < ent->freetime) return;
     if (ent->class_id == ID_DREADLORD_INFERNO) {
         if (ent->owner && ent->owner->inuse && ent->owner->serial == ent->resources && !G_IsDeferredFree(ent->owner)) {
-            inferno_blast(ent->owner, ent->class_id, (uint32_t)ent->wait, &ent->s.origin2);
+            /* #2453: damage triggers see the pending Infernal as the source.
+             * Recheck its lifetime after triggers before revealing it. */
+            edict_t *pending = inferno_pending_summon(ent);
+            inferno_blast(pending ? pending : ent->owner, ent->class_id, (uint32_t)ent->wait, &ent->s.origin2);
             inferno_finish_summon(inferno_pending_summon(ent), ent);
         } else {
             edict_t *pending = inferno_pending_summon(ent);
