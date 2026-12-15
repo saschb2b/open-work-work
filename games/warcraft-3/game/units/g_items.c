@@ -1075,28 +1075,30 @@ static bool G_FinishPawnItemOrder(shopPawnItemParams_t *sale) {
 /* The approach of a sale: walk to the shop as a give walks to its recipient, and sell on entering its reach.
  * The sale is decided here, on arrival, so an item or a shop that changed on the way is refused. Fix (#1715): the
  * reach is the handoff's (G_PawnWalkReach): 1.29.2 walked a Paladin in from 306, inside PawnItemRange, and sold at 226
- * to 231 from a Goblin Merchant's centre from every side (drop-item-pawn.j). It sold on entering PawnItemRange. */
+ * to 231 from a Goblin Merchant's centre on the ordinary approaches (drop-item-pawn.j). */
 static void G_PawnItemThink(edict_t *source) {
     edict_t *item = source->orders ? source->orders->item_drop : NULL;
     shopPawnItemParams_t sale;
-    float distance, move_distance;
 
     if (!G_PawnOrderValid(source, item, source->goalentity, &sale)) {
         G_StopDropItemOrder(source);
         return;
     }
-    distance = M_DistanceToGoal(source);
+    float distance = M_DistanceToGoal(source);
+    if (distance > G_PawnWalkReach(source, sale.shop)) {
+        if (move_is_blocked(source, distance, unit_movedistance(source))) {
+            G_StopDropItemOrder(source);
+            return;
+        }
+        unit_changeangle(source);
+        unit_moveindirection(source);
+        /* In the south approach the carrier entered reach a tick before it sold (#2259). */
+        distance = M_DistanceToGoal(source);
+    }
     if (distance <= G_PawnWalkReach(source, sale.shop)) {
         G_FinishPawnItemOrder(&sale);
         return;
     }
-    move_distance = unit_movedistance(source);
-    if (move_is_blocked(source, distance, move_distance)) {
-        G_StopDropItemOrder(source);
-        return;
-    }
-    unit_changeangle(source);
-    unit_moveindirection(source);
 }
 
 static umove_t item_move_pawn = {
