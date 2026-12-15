@@ -2922,7 +2922,7 @@ static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
  * (pot1-pot4). A Scroll of Healing and a Potion of Restoration (under 100 life) went the same way, on the first hit,
  * and were kept while it only attacked (pot5). Fix: only a hero did; 1.29.2's Peasants given an inventory used all
  * three on a hit as well (pot6, pot7; docs/games/warcraft-3/ai-hero-potion-hit.md). Called from T_DamageInternal for
- * a weapon's primary hit on any unit of a computer player; `attacker` is the unit whose weapon hit. */
+ * primary hits, splash and cleave on computer units. The attacker owns the weapon that hit. */
 void G_BotUnitHit(edict_t *unit, edict_t *attacker) {
     bot_t *bot = unit ? G_BotState(unit->s.player) : NULL;
     if (!bot || !bot->vm || !G_BotUnitAlive(unit) || !G_InventoryCapacity(unit) || !attacker || !attacker->inuse ||

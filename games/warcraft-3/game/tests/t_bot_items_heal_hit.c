@@ -32,7 +32,7 @@ enum {
 /* AInv, a healing potion (AIh1 of class AIhe, no target), Scroll of Healing (AIha, Area 600) and Potion of
  * Restoration (AIre) as 1.29.2's AbilityData.slk has them, their amounts not stock. */
 static char const bhh_ability_slk[] =
-    "ID;PWXL;N;E\nB;X11;Y5;D0\n"
+    "ID;PWXL;N;E\nB;X11;Y6;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cool1\"\nC;X5;K\"DataA1\"\nC;X6;K\"levels\"\n"
     "C;X7;K\"DataB1\"\nC;X8;K\"DataC1\"\nC;X9;K\"DataD1\"\nC;X10;K\"DataE1\"\nC;X11;K\"Area1\"\n"
     "C;X1;Y2;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K\"_\"\nC;X5;K6\nC;X6;K1\nC;X7;K0\nC;X8;K1\nC;X9;K1\nC;X10;K1\n"
@@ -40,6 +40,7 @@ static char const bhh_ability_slk[] =
     "C;X1;Y4;K\"AIha\"\nC;X2;K\"AIha\"\nC;X3;K\"ground,air,friend,self,organic,vuln,invu\"\nC;X4;K25\nC;X5;K130\n"
     "C;X6;K1\nC;X11;K600\n"
     "C;X1;Y5;K\"AIre\"\nC;X2;K\"AIre\"\nC;X3;K\"_\"\nC;X4;K40\nC;X5;K470\nC;X6;K1\nC;X7;K190\n"
+    "C;X1;Y6;K\"ANca\"\nC;X2;K\"ANca\"\nC;X5;K0.5\nC;X6;K1\nC;X11;K200\n"
     "E\n";
 
 /* Potion of Healing as ItemData.slk has it, with the measured three charges: cooldown group AIhe. */
@@ -156,6 +157,26 @@ static bool bhh_frame(edict_t *hero, float life) {
     CM_ProcessPathJobs(65536);
     G_BotRunFrame();
     return level.bots[BHH_BOT].vm && !jass_rterror_pending(level.bots[BHH_BOT].vm);
+}
+
+/* Share the live AI and potion fixture with secondary hit tests. */
+void bhh_secondary(void (*hit)(edict_t *, edict_t *, edict_t *)) {
+    slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
+    edict_t *hero = bhh_hero(BHH_BOT, BHH_LIFE, -160, &bhh_sword);
+    edict_t *foe = bhh_foe(), *primary = bhh_unit(BHH_FOE, -60, BHH_BOT, NULL);
+    T_ASSERT(bhh_frame(hero, BHH_LIFE));
+    hero->unit_state->armor_value = 0;
+    /* A 20-point hit crosses the threshold. Only the next hit may use the potion. */
+    hero->health.value = BHH_LIFE - BHH_HEAL + 10;
+    hit(foe, primary, hero);
+    T_FEQ(hero->health.value, BHH_LIFE - BHH_HEAL - 10, 0.01f);
+    T_EQ(bhh_left(hero), 3);
+    hero->health.value = 405;
+    hero->hurt_time = 0;
+    hit(foe, primary, hero);
+    T_EQ(bhh_left(hero), 2);
+    T_FEQ(hero->health.value, 405 + BHH_HEAL - 20, 0.01f);
+    bhh_restore(abil, old);
 }
 
 /* Frames until `hero` at `life` drinks, at most `limit`; true when it drank in the frame of a hit and no earlier. */

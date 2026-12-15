@@ -934,9 +934,16 @@ static bool damage_target_closed(edict_t *target) {
         unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) || S_UnitIsCycloned(target) || M_IsDead(target);
 }
 
-static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, bool primary_attack,
+typedef enum {
+    HIT_OTHER,
+    HIT_PRIMARY,
+    HIT_AREA
+} weaponHit_t;
+
+static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, weaponHit_t hit,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
+    bool const primary_attack = hit == HIT_PRIMARY;
     bool instant_kill;
     jassDamageEvent_t dmg_ev = {
         .target = target, .source = attacker, .damage = damage, .is_attack = is_attack,
@@ -988,7 +995,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, b
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, damage));
     /* A computer's unit drinks its healing potion as a weapon hit lands, before the damage event and the damage:
      * 1.29.2's damage event read the life the potion gave (#580). */
-    if (primary_attack) G_BotUnitHit(target, attacker);
+    if (hit != HIT_OTHER) G_BotUnitHit(target, attacker);
     /* GetEventDamage / BlzSetEventDamage / BlzGetEventIsAttack / BlzGetEventDamageTarget / *Type. */
     if (!t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, false))
         return !target->inuse || M_IsDead(target);
@@ -1051,12 +1058,13 @@ static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, 
     }
 }
 
-static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float damage, bool primary_attack,
+static bool T_DamageWithDefaultTypes(edict_t *target, edict_t *attacker, float damage, weaponHit_t hit,
                                      bool is_attack, uint32_t arrow_code, uint32_t arrow_level) {
+    bool const primary_attack = hit == HIT_PRIMARY;
     uint32_t const atk = (primary_attack || is_attack) && attacker && attacker->unit_state && target
         ? jass_attack_type_from_atk(attack_profile(attacker, target)->type) : 0u;
     uint32_t const dtype = (primary_attack || is_attack) ? 4u /* DAMAGE_TYPE_NORMAL */ : 14u /* DAMAGE_TYPE_MAGIC */;
-    return T_DamageInternal(target, attacker, damage, primary_attack, is_attack,
+    return T_DamageInternal(target, attacker, damage, hit, is_attack,
                             arrow_code, arrow_level, atk, dtype, 0u);
 }
 
@@ -1079,16 +1087,22 @@ void T_DamageDeflected(edict_t *target, edict_t *attacker) {
 
 void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
                    uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
-    T_DamageInternal(target, attacker, damage, false, is_attack, 0, 0,
+    T_DamageInternal(target, attacker, damage, HIT_OTHER, is_attack, 0, 0,
                      attack_type, damage_type, weapon_type);
 }
 
 void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack) {
-    T_DamageWithDefaultTypes(target, attacker, damage, false, is_attack, 0, 0);
+    T_DamageWithDefaultTypes(target, attacker, damage, HIT_OTHER, is_attack, 0, 0);
 }
 
 void T_Damage(edict_t *target, edict_t *attacker, float damage) {
-    T_DamageWithDefaultTypes(target, attacker, damage, false, false, 0, 0);
+    T_DamageWithDefaultTypes(target, attacker, damage, HIT_OTHER, false, 0, 0);
+}
+
+/* #1652: splash and cleave trigger the victim's potion without granting primary attack effects or changing
+ * the damage event's existing script-visible types. */
+static void attack_area_damage(edict_t *target, edict_t *attacker, float damage) {
+    T_DamageWithDefaultTypes(target, attacker, damage, HIT_AREA, false, 0, 0);
 }
 
 /* Secondary hits carry the primary weapon's type, not a different weapon selected for the victim.
@@ -1210,7 +1224,7 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, float amount, 
         /* Cleave uses the primary weapon's damage table, without applying the recipient's numeric armor (#1842). */
         uint32_t const defense_type = other->unit_state ? other->unit_state->defense_type : 0;
         G_SpawnAbilityEffectTarget(cleave_code, WC3_EFFECT_SPECIAL, 0, other, attachment, true);
-        T_Damage(other, attacker, cleave_damage * G_AttackTypeDamageMultiplier(attack_type, defense_type));
+        attack_area_damage(other, attacker, cleave_damage * G_AttackTypeDamageMultiplier(attack_type, defense_type));
         if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) break;
     }
 }
@@ -1298,7 +1312,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     G_WC3_AttackAlert(target, attacker);
     G_PlayCombatImpactSound(attacker, target);
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
-    if (!T_DamageWithDefaultTypes(target, attacker, damage, true, true, hit->arrow_code, hit->arrow_level)) return;
+    if (!T_DamageWithDefaultTypes(target, attacker, damage, HIT_PRIMARY, true, hit->arrow_code, hit->arrow_level)) return;
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
@@ -1462,7 +1476,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
             if (attack_hit_valid(attacker, other)) hit.raw = damage, attack_hit_lands(attacker, other, &hit);
         } else {
             damage = attack_damage_type(attacker, other, damage, profile->attack_type) * share;
-            T_Damage(other, attacker, damage);
+            attack_area_damage(other, attacker, damage);
         }
     }
     if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker &&
