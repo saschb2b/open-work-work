@@ -1004,7 +1004,8 @@ CLIENTCOMMAND(Select) {
             uint32_t number;
             if (!G_ParseEntityNumber(argv[i], &number)) continue;
             edict_t *e = &globals.edicts[number];
-            if (same_type && e->class_id != same_type_anchor->class_id) continue;
+            if (same_type && (e->class_id != same_type_anchor->class_id || e->s.player != same_type_anchor->s.player))
+                continue;
             if (G_UnitCanBeSelected(client, e)) cand[ncand++] = e;
         }
         /* A click or box that hit nothing selectable leaves the selection alone. Otherwise retail's rules decide

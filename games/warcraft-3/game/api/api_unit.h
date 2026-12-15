@@ -549,7 +549,8 @@ uint32_t SetHeroXP(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newXpVal = jass_checkinteger(j, 2);
     if (whichHero && !whichHero->unit_state->hero.suspend_xp) {
-        G_HeroSetXPWithPresentation(whichHero, (uint32_t)MAX(0, newXpVal), jass_checkboolean(j, 3));
+        uint32_t const cap = G_HeroXPForLevel(G_MaxHeroLevel());
+        G_HeroSetXPWithPresentation(whichHero, MIN(cap, (uint32_t)MAX(0, newXpVal)), jass_checkboolean(j, 3));
     }
     return 0;
 }
@@ -906,19 +907,26 @@ uint32_t BlzStartUnitAbilityCooldown(jass_t *j) {
     return 0;
 }
 
+static bool api_revive_hero(edict_t *hero, float x, float y) {
+    if (!G_ReviveHero(hero, x, y)) return false;
+    G_PublishEvent(hero, EVENT_PLAYER_HERO_REVIVE_FINISH);
+    G_RunEventsNow();
+    return true;
+}
+
 uint32_t ReviveHero(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     float x = jass_checknumber(j, 2);
     float y = jass_checknumber(j, 3);
     //bool doEyecandy = jass_checkboolean(j, 4);
-    return jass_pushboolean(j, G_ReviveHero(whichHero, x, y));
+    return jass_pushboolean(j, api_revive_hero(whichHero, x, y));
 }
 uint32_t ReviveHeroLoc(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     vec2_t const *location = jass_checkhandle(j, 2, "location");
     //bool doEyecandy = jass_checkboolean(j, 3);
     return jass_pushboolean(j, whichHero && location &&
-        G_ReviveHero(whichHero, location->x, location->y));
+        api_revive_hero(whichHero, location->x, location->y));
 }
 uint32_t SetUnitExploded(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1193,6 +1201,9 @@ uint32_t IsUnitVisible(jass_t *j) {
      * still read the fog grid (neutral-sight.j, #1117). */
     if (viewer >= PLAYER_NEUTRAL_AGGRESSIVE && viewer <= PLAYER_NEUTRAL_PASSIVE)
         return jass_pushboolean(j, 1);
+    /* A hidden unit can still sit on visible ground (#2451). Stealth keeps its detection rules. */
+    if ((whichUnit->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(whichUnit))
+        return jass_pushboolean(j, G_FowPointState(viewer, &whichUnit->s.origin2) == WC3_FOG_STATE_VISIBLE);
     /* The native asks for current unit visibility, not remembered buildings
      * in explored fog. This includes Faerie Fire's target-only sight. */
     return jass_pushboolean(j, !S_UnitIsHiddenFromPlayer(whichUnit, viewer) &&

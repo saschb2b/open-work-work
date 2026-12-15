@@ -59,7 +59,8 @@ Kill XP first searches `HeroExpRange` for alive, non-illusion, XP-enabled Heroes
 The kill award stops at the XP threshold for `MaxHeroLevel`. A capped Hero can still take a share in the divisor,
 and receives zero XP either way. In the 1.29.2 control for #1738, a level-4 cap was 900 XP. A nearby level-1
 Hero gained 20 XP from a Footman with drain enabled and 40 XP with drain disabled. A solo Hero at 890 XP
-reached 900 on the same kill in both configurations. This cap applies to kill awards.
+reached 900 on the same kill in both configurations. Scripted `SetHeroXP` also limits the requested total
+to the configured threshold. In #2504, setting 950 at level 4 left the Hero at 900 with either drain setting.
 
 Victim XP is data-driven from `GrantNormalXP` / `GrantHeroXP` and their A/B/C recurrence constants. Neutral-aggressive victims additionally use `HeroFactorXP[receivingHeroLevel-1]`; enemy player-controlled units and Heroes do not use the creep reduction, so level-5+ Heroes continue progressing from player units. Summoned victims apply `SummonedKillFactor`. `BuildingKillsGiveExp` checks the killing source, while passive enemy structures do not grant victim XP unless the structure has an authored attack. The final per-Hero award also applies that receiving player's XP handicap. The native `Get/SetPlayerHandicapXP` value is a multiplier (`1.0` means 100%); Blizzard's `Get/SetPlayerHandicapXPBJ` wrappers convert between that multiplier and percentage values.
 

@@ -520,35 +520,44 @@ static void CM_W3ClearMapData(void) {
     memset(&world, 0, sizeof(world));
 }
 
+/* The game compiles this reader with hidden visibility, so use its imported clock there. */
+static double CM_W3LoadTime(void) {
+#ifdef BZ_CLIENT_WORLD
+    return MAP_LOAD_NOW();
+#else
+    return GAME_MAP_LOAD_NOW();
+#endif
+}
+
 /* Every failure clears what it read, then raises ERR_DROP, which never returns in either copy: Com_Error on the
  * client, gi.error in the game module (games/warcraft-3/game/g_world.c). */
 void CM_LoadMapFormat(cstring_t mapFilename, cmLoadYield_t yield) {
     uint32_t mapSize = 0;
-    double stage_start = MAP_LOAD_NOW();
+    double stage_start = CM_W3LoadTime();
 
     CM_W3ClearMapData();
     cm_w3_map_data = FS_ReadFile(mapFilename, &mapSize);
     MAP_LOAD_LOG("map=%s phase=map-file-read bytes=%u ms=%.3f\n", mapFilename, mapSize,
-                     MAP_LOAD_NOW() - stage_start);
+                     CM_W3LoadTime() - stage_start);
     if (!cm_w3_map_data || mapSize == 0) {
         SAFE_DELETE(cm_w3_map_data, MemFree);
         Com_Error(ERR_DROP, "CM_LoadMap: failed to read map %s\n", mapFilename);
     }
-    stage_start = MAP_LOAD_NOW();
+    stage_start = CM_W3LoadTime();
     if (!SFileOpenArchiveFromMemory(cm_w3_map_data, mapSize, 0, &cm_w3_map_archive)) {
         SAFE_DELETE(cm_w3_map_data, MemFree);
         Com_Error(ERR_DROP, "CM_LoadMap: failed to open map archive %s\n", mapFilename);
     }
     MAP_LOAD_LOG("map=%s phase=archive-open bytes=%u ms=%.3f\n", mapFilename, mapSize,
-                     MAP_LOAD_NOW() - stage_start);
+                     CM_W3LoadTime() - stage_start);
     /* Keep the open map as the highest-priority FS source so sheet/INI loaders
      * (G_ReadGameDataFile) see map-imported Units\*.txt and war3mapMisc.txt. */
     FS_SetPriorityArchive(cm_w3_map_archive);
     FOR_LOOP(i, sizeof(cm_w3_readers) / sizeof(*cm_w3_readers)) {
-        stage_start = MAP_LOAD_NOW();
+        stage_start = CM_W3LoadTime();
         cm_w3_readers[i].read(cm_w3_map_archive);
         MAP_LOAD_LOG("map=%s phase=map-reader:%s ms=%.3f\n", mapFilename,
-                         cm_w3_readers[i].name, MAP_LOAD_NOW() - stage_start);
+                         cm_w3_readers[i].name, CM_W3LoadTime() - stage_start);
         /* No partial W3E map: clear it, then drop. */
         if (cm_w3_readers[i].read == CM_ReadHeightmap && (!world.map || !world.map->vertices)) {
             CM_W3ClearMapData();

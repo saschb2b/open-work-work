@@ -18,8 +18,11 @@ bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order) {
 
 bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool *held_for_construction) {
     bool accepted;
-    *held_for_construction = order == G_OrderId("move") && G_HoldConstructionMove(unit, point, &accepted);
+    bool const move = order == G_OrderId("move");
+    *held_for_construction = move && G_HoldConstructionMove(unit, point, &accepted);
     if (*held_for_construction) return accepted;
+    if (move && unit && (unit->s.renderfx & RF_HIDDEN) &&
+        S_CargoIsEntangledHarvester(unit, G_GetIssuedOrderTarget(unit))) return false;
     script_order_depth++;
     accepted = G_IssuePointOrderById(unit, order, point);
     script_order_depth--;

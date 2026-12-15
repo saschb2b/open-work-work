@@ -24,7 +24,8 @@ by script ([which unit acts](spell-cast-phases.md#channel-options)). A unit and 
 | drags a box holding nothing the player controls | the first unit in it alone, also with Shift |
 | Shift-drags a box holding controllable units | the selection plus what the box keeps, when the main unit is controllable and of the same kind; otherwise what the box keeps alone |
 | Shift-drags a box of structures while the main unit is a controllable structure | the selection plus the box's structures of the main unit's type |
-| Ctrl-clicks or double-clicks | the visible units of a controllable anchor's type, through the box rule. An enemy, uncontrolled ally or neutral anchor is selected alone |
+| Ctrl-clicks or double-clicks | visible units matching the clicked unit's type and owner. An uncontrolled anchor is selected alone |
+| Ctrl+Shift-clicks | adds the same group to a compatible selection and repeats selected events for retained hits |
 | Shift-double-clicks | The first click uses the ordinary Shift-click rule. The second adds the on-screen units of the clicked type, retaining a compatible selection. |
 | recalls a control group | the group's members the player can still select; a group of mixed buildings stays mixed |
 
@@ -47,6 +48,7 @@ until an ally ticks Share Units for the player in the Allies dialog (`hud_allies
 | drag | `select N N ... box` (the hits, own units first) |
 | Shift-drag | `select N N ... box queue` (the hits only; the game adds them to the selection) |
 | Ctrl-click, double-click | `select ANCHOR sametype N N ...` |
+| Ctrl+Shift-click | `select ANCHOR sametype N N ... queue` on the first click |
 | Shift-double-click | `select ANCHOR sametype N N ... queue` on the second click |
 | control-group recall, gamepad add/remove | `select N N ...` (the whole new membership) |
 

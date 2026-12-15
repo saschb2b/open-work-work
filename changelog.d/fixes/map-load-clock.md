@@ -1,0 +1,1 @@
+- **Linux builds with map loading diagnostics link again.** Map makers can time each stage of loading a map.

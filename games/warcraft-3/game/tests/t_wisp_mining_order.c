@@ -100,6 +100,8 @@ static void wmo_end(slkTestData_t *rows, slkTestData_t *old) {
     free_slk_rows(rows);
 }
 
+#include "wisp_script_move.inc"
+
 TEST(wc3_wisp_mining_order, harvest_readback_survives_boarding_and_load_until_depletion) {
     slkTestData_t *rows, *old;
     edict_t *parent;

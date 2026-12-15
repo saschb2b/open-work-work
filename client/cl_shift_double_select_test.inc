@@ -23,7 +23,8 @@ TEST(client_input, shift_double_click_uses_second_click_modifier_and_viewport) {
         { KMOD_LSHIFT, KMOD_LSHIFT, "select 7 queue", "select 7 sametype 8 queue" },
         { KMOD_NONE, KMOD_LSHIFT, "select 7", "select 7 sametype 8 queue" },
         { KMOD_LSHIFT, KMOD_NONE, "select 7 queue", "select 7 sametype 8" },
-        { KMOD_LSHIFT | KMOD_LCTRL, KMOD_LSHIFT, "select 7 queue", "select 7 sametype 8 queue" },
+        { KMOD_LSHIFT | KMOD_LCTRL, KMOD_LSHIFT, "select 7 sametype 8 queue", "select 7 sametype 8 queue" },
+        { KMOD_RSHIFT | KMOD_RCTRL, KMOD_NONE, "select 7 sametype 8 queue", "select 7 sametype 8" },
     };
     selectionClickTest_t click;
     __typeof__(input) const old_input = input;
