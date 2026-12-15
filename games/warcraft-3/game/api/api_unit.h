@@ -1,3 +1,5 @@
+#include "units/hero_level.h"
+
 extern player_t *currentplayer;
 
 #define UNIT_TYPED_ACCESS(NAME, FIELD, TYPE) \
@@ -541,9 +543,8 @@ uint32_t GetHeroXP(jass_t *j) {
 uint32_t SetHeroXP(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t newXpVal = jass_checkinteger(j, 2);
-//    bool showEyeCandy = jass_checkboolean(j, 3);
     if (whichHero && !whichHero->unit_state->hero.suspend_xp) {
-        G_HeroSetXP(whichHero, (uint32_t)MAX(0, newXpVal));
+        G_HeroSetXPWithPresentation(whichHero, (uint32_t)MAX(0, newXpVal), jass_checkboolean(j, 3));
     }
     return 0;
 }
@@ -562,13 +563,13 @@ uint32_t UnitModifySkillPoints(jass_t *j) {
 uint32_t AddHeroXP(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t xpToAdd = jass_checkinteger(j, 2);
-//    bool showEyeCandy = jass_checkboolean(j, 3);
     if (whichHero && !whichHero->unit_state->hero.suspend_xp && xpToAdd > 0) {
         uint32_t add = (uint32_t)xpToAdd;
         uint32_t cur = whichHero->unit_state->hero.xp;
         /* Cap at INT32_MAX so GetHeroXP (signed return) never reads negative. */
         uint32_t sum = cur + add;
-        G_HeroSetXP(whichHero, (sum < cur || sum > (uint32_t)INT32_MAX) ? (uint32_t)INT32_MAX : sum);
+        G_HeroSetXPWithPresentation(whichHero, (sum < cur || sum > (uint32_t)INT32_MAX) ? (uint32_t)INT32_MAX : sum,
+                                    jass_checkboolean(j, 3));
     }
     return 0;
 }
@@ -580,28 +581,25 @@ uint32_t UnitStripHeroLevel(jass_t *j) {
 uint32_t SetHeroLevelBJ(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t const newLevel = jass_checkinteger(j, 2);
-    /* The Blizzard.j wrapper uses SetHeroLevel for raises and the strip
-     * native for reductions. The third showEyeCandy argument applies only
-     * to the raise path and is currently a presentation TODO. */
+    /* The Blizzard.j wrapper uses SetHeroLevel and its presentation flag for raises, and the strip native for reductions. */
     if (!whichHero || !G_UnitIsHero(whichHero)) return 0;
     if (newLevel < (int32_t)whichHero->unit_state->hero.level) {
         int64_t const remove = (int64_t)whichHero->unit_state->hero.level - newLevel;
         G_HeroStripLevels(whichHero, (uint32_t)MIN(remove, (int64_t)UINT32_MAX));
     } else if (newLevel > (int32_t)whichHero->unit_state->hero.level) {
-        G_HeroSetLevel(whichHero, (uint32_t)newLevel);
+        G_HeroSetLevelWithPresentation(whichHero, (uint32_t)newLevel, jass_checkboolean(j, 3));
     }
     return 0;
 }
 uint32_t SetHeroLevel(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     int32_t level = jass_checkinteger(j, 2);
-//    bool showEyeCandy = jass_checkboolean(j, 3);
     if (whichHero && level > (int32_t)whichHero->unit_state->hero.level) {
         /* WC3 SetHeroLevel raises the level by granting enough XP to reach it
          * (level only increases). Route through the XP transition so skill
          * points and both Hero-level event families per crossed level stay
          * identical to ordinary XP gains. */
-        G_HeroSetLevel(whichHero, (uint32_t)level);
+        G_HeroSetLevelWithPresentation(whichHero, (uint32_t)level, jass_checkboolean(j, 3));
     }
     return 0;
 }
