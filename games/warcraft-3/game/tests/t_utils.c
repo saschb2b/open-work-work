@@ -12,6 +12,7 @@
 #include "../g_minimap_markers.h"
 #include "../hud/hud_local.h"
 #include "jass/jass.h"
+#include "script/jass_item_text.h"
 
 extern jassModule_t jass_funcs[];
 extern jassRawcode_t jass_rawcodes[];
@@ -242,6 +243,7 @@ static void reset_test_state(void) {
     }
     G_ClearJassGroupRegistry();
     G_ClearJassFrames();
+    G_ClearItemTextOverrides();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
     G_ClearTerrainPathEdits();

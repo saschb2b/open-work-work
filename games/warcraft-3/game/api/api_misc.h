@@ -2399,17 +2399,6 @@ uint32_t BlzGetAbilityPosY(jass_t *j) {
     JassAbilityButtonPos((uint32_t)jass_checkinteger(j, 1), &x, &y);
     return jass_pushinteger(j, y);
 }
-uint32_t BlzSetItemExtendedTooltip(jass_t *j) {
-    static bool warned;
-    (void)j;
-    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetItemExtendedTooltip is not implemented; ignoring\n"); }
-    return 0;
-}
-uint32_t BlzGetItemExtendedTooltip(jass_t *j) {
-    edict_t *item = jass_checkhandle(j, 1, "item");
-    cstring_t const tip = item && G_IsItem(item) ? FindConfigValue(GetClassName(item->class_id), STR_UBERTIP) : NULL;
-    return jass_pushstring(j, G_ScriptTooltipString(tip, 0));
-}
 uint32_t GetTerrainCliffLevel(jass_t *j) {
     /* The native changes level halfway across a tile. The direct CM query floored until the next corner. */
     vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };

@@ -3,6 +3,7 @@
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/difficulty.h"
 #include "jass/jass.h"
+#include "script/jass_item_text.h"
 #include "skills/s_skills.h"
 
 #define MAX_SPAWN_ITERATIONS 10
@@ -1000,6 +1001,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ClearSaveRegistries();
     G_ClearJassGroupRegistry();
     G_ClearJassFrames();
+    G_ClearItemTextOverrides();
     G_FreeEventQueue();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();

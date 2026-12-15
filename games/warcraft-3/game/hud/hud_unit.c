@@ -5,6 +5,7 @@
 #include "hud_local.h"
 #include "hud_utils.h"
 #include "hud/command_card_refresh.h"
+#include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
 #include "../world/g_day_night.h"
 
@@ -1278,12 +1279,19 @@ bool G_BuildInventoryItem(edict_t *ent, edict_t *item, uint8_t slot, gameInvento
 
     memset(out, 0, sizeof(*out));
     memcpy(item_name, &item->class_id, sizeof(item->class_id));
-    art = FindConfigValue(item_name, STR_ART);
+    art = G_ItemTextOverride(item->class_id, ITEM_TEXT_ICON);
+    if (!art) art = FindConfigValue(item_name, STR_ART);
     UI_CopyString(out->art, sizeof(out->art), G_UIArtPath(art));
     /* Inventory uses the local profile Name, which also resolves a map's item name override. */
-    cstring_t const name = FindConfigValue(item_name, "Name");
-    UI_CopyString(out->tooltip, sizeof(out->tooltip), name && *name ? G_CleanTooltipString(name, 0) : G_ObjectName(item->class_id));
-    UI_CopyString(out->ubertip, sizeof(out->ubertip), G_CleanTooltipString(FindConfigValue(item_name, STR_UBERTIP), 0));
+    cstring_t name = G_ItemTextOverride(item->class_id, ITEM_TEXT_NAME);
+    if (!name) {
+        cstring_t const profile = FindConfigValue(item_name, "Name");
+        name = profile && *profile ? G_CleanTooltipString(profile, 0) : G_ObjectName(item->class_id);
+    }
+    UI_CopyString(out->tooltip, sizeof(out->tooltip), name);
+    cstring_t const extended = G_ItemTextOverride(item->class_id, ITEM_TEXT_EXTENDED);
+    UI_CopyString(out->ubertip, sizeof(out->ubertip),
+                  extended ? extended : G_CleanTooltipString(FindConfigValue(item_name, STR_UBERTIP), 0));
     out->slot = slot;
     out->charges = G_ItemCharges(item);
     {
