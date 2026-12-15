@@ -135,7 +135,13 @@ Upkeep is derived from authoritative Food Used, not Food Cap. `G_InitFoodConstan
 
 `G_SetUnitFoodUsed()` recomputes the rates whenever accounted food changes. Direct JASS `SetPlayerState(PLAYER_STATE_RESOURCE_FOOD_USED, ...)` does the same. Fresh player state initializes both upkeep-rate slots to 100 before the first food recomputation.
 
-Resource acquisition remains split into gross gathering and player income. Workers keep the full carried amount; income sites now commit through `G_CreditResourceIncome()`, which uses the pure `G_ApplyResourceIncome()` calculation, credits the resulting net amount, then emits the matching resource-gain presentation event. Standard lumber remains 100%, while the generic lumber-rate player state is still honored if explicitly changed. Blighted-mine and Wisp interval income use the same commit helper rather than bypassing player income policy. The floating `+N` therefore reports the same net amount that reached the resource bar; see [resource-gain-text.md](resource-gain-text.md).
+JASS upkeep states expose the tax percentage, so the Frozen Throne probe read gold 0 at 50 food, 30 at 51 and 80,
+and 60 at 81 and 100. Lumber read 0 in all stock tiers. Explicit writes read back until Food Used changes. The
+income and HUD slots store the percentage kept. In 1.29.2, setting gold tax to 70 and lumber tax to 60 yielded
+3 gold and 4 lumber per 10 gathered. Upkeep state limits also compare tax percentages. Their saved baselines
+store the same income percentages as the slots and convert at comparison time.
+
+Resource acquisition remains split into gross gathering and player income. Workers keep the full carried amount; income sites now commit through `G_CreditResourceIncome()`, which uses the pure `G_ApplyResourceIncome()` calculation, credits the resulting net amount, then emits the matching resource-gain presentation event. Blighted-mine and Wisp interval income use the same commit helper rather than bypassing player income policy. The floating `+N` therefore reports the same net amount that reached the resource bar; see [resource-gain-text.md](resource-gain-text.md).
 
 Stored resources are never retroactively changed when the upkeep tier changes.
 

@@ -1,0 +1,1 @@
+- **Missing script strings now read back as null.** Hashtables preserve an explicitly saved null through a save and reload, and empty strings stay distinct.

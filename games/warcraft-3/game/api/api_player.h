@@ -1,3 +1,5 @@
+#include "player/player_state.h"
+
 extern player_t *currentplayer;
 
 static bool TutorialTextDebugEnabledPlayer(void) {
@@ -31,6 +33,7 @@ uint32_t ForcePlayerStartLocation(jass_t *j) {
     int32_t startLocIndex = jass_checkinteger(j, 2);
     if (!whichPlayer) return 0;
     PLAYER_CLIENT(whichPlayer)->ps.start_location = startLocIndex;
+    PLAYER_CLIENT(whichPlayer)->ps.stats[PLAYERSTATE_PLACED] = 1;
     if (PLAYER_NUM(whichPlayer) < 32) level.setup.forced_start_locations |= 1u << PLAYER_NUM(whichPlayer);
     return 0;
 }
@@ -407,7 +410,8 @@ uint32_t GetPlayerState(jass_t *j) {
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
     gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
     uint32_t const *slot = client && whichPlayerState ? G_PlayerStateSlot(client, *whichPlayerState) : NULL;
-    return jass_pushinteger(j, slot ? *slot : 0);
+    if (!slot) return jass_pushinteger(j, 0);
+    return jass_pushinteger(j, (int32_t)(G_PlayerStateIsUpkeep(*whichPlayerState) ? 100u - *slot : *slot));
 }
 uint32_t GetPlayerAlliance(jass_t *j) {
     player_t *sourcePlayer = jass_checkhandle(j, 1, "player");
@@ -522,6 +526,7 @@ uint32_t SetPlayerState(jass_t *j) {
     /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
      * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
     *slot = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
+    if (G_PlayerStateIsUpkeep(*whichPlayerState)) *slot = 100u - *slot;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);

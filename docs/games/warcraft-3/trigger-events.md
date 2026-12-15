@@ -1,7 +1,7 @@
 # Warcraft III Trigger Event Dispatch And Response Context
 
 Open Work Work routes Warcraft III gameplay events through `GAMEEVENT` in
-`games/warcraft-3/game/g_events.c`. Map JASS registers `LPEVENT` handlers;
+`games/warcraft-3/game/script/g_events.c`. Map JASS registers `LPEVENT` handlers;
 authoritative gameplay publishes an event only when the corresponding state
 transition actually happens. Tutorial/campaign behavior must use this generic
 bridge rather than map-specific checks.

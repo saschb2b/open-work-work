@@ -970,9 +970,21 @@ uint32_t BlzSetEventWeaponType(jass_t *j) {
     ev->weapon_type = *val;
     return jass_pushboolean(j, true);
 }
+/* Script names use the localized profile Name first for items and the first level name for upgrades. */
 uint32_t GetObjectName(jass_t *j) {
-    int32_t objectId = jass_checkinteger(j, 1);
-    return jass_pushstring(j, G_ObjectName((uint32_t)objectId));
+    uint32_t id = (uint32_t)jass_checkinteger(j, 1);
+    cstring_t name = NULL;
+    if (id) {
+        name = G_UnitProfile(id)->name;
+        if (!name || !*name) {
+            name = G_DataConfigValue(GetClassName(id), "Name");
+            if (!name || !*name)
+                name = G_ItemData(id)->displayName;
+            else if (G_UpgradeData(id)->id == id)
+                name = G_StringForLevel(name, 1);
+        }
+    }
+    return jass_pushstring(j, name && *name ? G_LevelString(name) : "Default string");
 }
 /* Sell, sell item and pawn item: the ranges stay one event wide, since change owner sits between sell and sell item. */
 uint32_t GetSellingUnit(jass_t *j) {
@@ -1515,7 +1527,8 @@ uint32_t GetStoredBoolean(jass_t *j) {
 }
 uint32_t GetStoredString(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    return jass_pushstring(j, G_GameCacheGetString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3)));
+    cstring_t text = G_GameCacheGetString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3));
+    return text ? jass_pushstring(j, text) : jass_pushnullhandle(j, "string");
 }
 uint32_t RestoreUnit(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");

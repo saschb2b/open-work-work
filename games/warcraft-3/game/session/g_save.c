@@ -253,7 +253,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 122: a game cache's stored unit holds every inventory slot and the size (native 262). */
 /* Browser version 123 persists Shadowmeld's night counter and more precise running day/night time (native 263). */
 /* Browser version 124 persists the scripted time-of-day scale (native 264). */
-static uint32_t const save_version = 124;
+/* Browser version 125: hashtable string records distinguish null from empty (native 265). */
+static uint32_t const save_version = 125;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -454,7 +455,8 @@ static uint32_t const save_version = 124;
 /* Version 263 persists Shadowmeld's Shm2 counter and completed fade in its raw pool record (#2039).
  * It also stores double-precision elapsed clock time and the natural-advance flag (#2347). */
 /* Version 264 persists SetTimeOfDayScale's signed multiplier in level.timeofday (#2346). */
-static uint32_t const save_version = 264;
+/* Version 265 gives hashtable strings a presence byte so saved nulls and empty strings remain distinct (#1910). */
+static uint32_t const save_version = 265;
 
 #endif
 
@@ -2584,7 +2586,11 @@ static bool WriteHashtableEntry(FILE *f, hashtableEntry_t const *e) {
     case HT_INTEGER: return SaveBytes(f, &e->value.integer, sizeof(e->value.integer));
     case HT_REAL: return SaveBytes(f, &e->value.real, sizeof(e->value.real));
     case HT_BOOLEAN: return SaveBytes(f, &e->value.boolean, sizeof(e->value.boolean));
-    case HT_STRING: return SaveBytes(f, e->value.string, sizeof(e->value.string));
+    case HT_STRING: {
+        uint8_t present = !e->string_null;
+        return SaveBytes(f, &present, sizeof(present)) &&
+               (!present || SaveBytes(f, e->value.string, sizeof(e->value.string)));
+    }
     case HT_HANDLE:
         if (!SaveBytes(f, e->handle_type, sizeof(e->handle_type))) return false;
         /* A removed unit's entry is null like a variable holding it: its slot's next occupant would have been written
@@ -2612,7 +2618,13 @@ static bool ReadHashtableEntry(FILE *f, hashtableEntry_t *e) {
     case HT_INTEGER: return LoadBytes(f, &e->value.integer, sizeof(e->value.integer));
     case HT_REAL: return LoadBytes(f, &e->value.real, sizeof(e->value.real));
     case HT_BOOLEAN: return LoadBytes(f, &e->value.boolean, sizeof(e->value.boolean));
-    case HT_STRING: return LoadBytes(f, e->value.string, sizeof(e->value.string));
+    case HT_STRING: {
+        uint8_t present;
+        if (!LoadBytes(f, &present, sizeof(present)) || present > 1) return false;
+        e->string_null = present == 0;
+        return !present || (LoadBytes(f, e->value.string, sizeof(e->value.string)) &&
+                            e->value.string[sizeof(e->value.string) - 1] == '\0');
+    }
     case HT_HANDLE: {
         jassHandleDomain_t domain;
         if (!LoadBytes(f, e->handle_type, sizeof(e->handle_type)) ||

@@ -145,7 +145,7 @@ This is separate from the JASS-level ESC skip mechanism.
 | `games/warcraft-3/game/g_ai.c` | `unit_setmove()`, `unit_changeangle()`, `unit_moveindirection()` |
 | `games/warcraft-3/game/g_monster.c` | `M_MoveFrame()` (animation clock), `monster_think()` |
 | `games/warcraft-3/game/skills/s_move.c` | `order_move()`, `ai_move_walk()` |
-| `games/warcraft-3/game/g_events.c` | `G_ExecuteEvent()` — dispatches JASS triggers |
+| `games/warcraft-3/game/script/g_events.c` | `G_ExecuteEvent()` — dispatches JASS triggers |
 | `games/warcraft-3/jass/jdo.c` | `jass_calltrigger()`, `jass_evaluatetrigger()` — coroutine execution; `jass_eachplayer()` — shared-context presentation |
 | `games/warcraft-3/game/hud/hud_cinematic.c` | Loads FDF cinematic/message frames, binds runtime data, serializes HUD layers |
 | `games/warcraft-3/game/hud/hud_write.c` | C-constructed `FT_FRAME`+`FT_TEXTAREA` message overlay (size, font, inset, anchor) |

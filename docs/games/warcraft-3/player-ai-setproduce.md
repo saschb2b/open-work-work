@@ -172,7 +172,7 @@ the same pass asks for the Barracks (also waiting) and queues the Peasant.
 
 **A measurement ends when the idle player dies.** The computer destroys an idle opponent about 370 to 410 s in.
 Blizzard.j then gives it its result with `RemovePlayer`, and a player with a result has its script stopped
-(`G_BotRequestStop` in `games/warcraft-3/game/g_events.c`); the units keep doing what they were doing. Anything
+(`G_BotRequestStop` in `games/warcraft-3/game/script/g_events.c`); the units keep doing what they were doing. Anything
 sampled after that tick is no AI behavior: the computer's gold climbs by its miners' income for the rest of the run
 and nothing is built. Putting both slots on one team in `lobby_slot` did not keep the idle player alive.
 
