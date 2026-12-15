@@ -43,6 +43,8 @@ typedef struct {
     color32_t color;
     uint32_t font;        /* configstring font index */
     float em;             /* a text tag's exact em in UI units, which its font's whole size only approximates */
+    vec2_t offset;        /* canvas displacement accumulated before the latest velocity update */
+    uint32_t updated;     /* remaining lifetime and velocity apply from this update */
     uint32_t starttime;
     uint32_t lifetime;    /* ms */
     uint32_t fade_start;  /* ms from spawn */
@@ -111,18 +113,22 @@ uint32_t cl_confcounter = 0;
 /* Transient labels are presentation-only. If a pathological burst fills the
  * bounded pool, replacing the oldest label avoids unbounded client memory. */
 static floatingText_t *CL_AllocFloatingText(void) {
-    floatingText_t *oldest = &tents.texts[0];
+    floatingText_t *oldest = &tents.texts[0], *hidden = NULL;
     FOR_LOOP(i, MAX_FLOATING_TEXTS) {
-        if (!tents.texts[i].active) return &tents.texts[i];
+        /* A hidden keyed label can return with the same generation. Prefer a slot without motion history. */
+        if (!tents.texts[i].active) {
+            if (!tents.texts[i].is_texttag) return &tents.texts[i];
+            if (!hidden || tents.texts[i].updated < hidden->updated) hidden = &tents.texts[i];
+        }
         if (tents.texts[i].starttime < oldest->starttime) oldest = &tents.texts[i];
     }
-    return oldest;
+    return hidden ? hidden : oldest;
 }
 
 static floatingText_t *CL_FindTextTag(uint32_t id) {
     FOR_LOOP(i, MAX_FLOATING_TEXTS) {
         floatingText_t *text = &tents.texts[i];
-        if (text->active && text->is_texttag && text->texttag_id == id) return text;
+        if (text->is_texttag && text->texttag_id == id) return text;
     }
     return NULL;
 }
@@ -234,6 +240,7 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
                 int32_t operation = MSG_ReadByte(msg);
                 floatingText_t *text;
                 uint32_t starttime = cl.time;
+                vec2_t offset = { 0 };
                 uint32_t packed;
                 int32_t font, lifetime, fade_start;
 
@@ -245,8 +252,17 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
                 }
                 if (operation != 1) break;
                 if (!text) text = CL_AllocFloatingText();
-                else if (text->texttag_generation == generation) starttime = text->starttime;
+                else if (text->texttag_generation == generation) {
+                    /* Integrate the previous velocity only up to this change. Applying the new speed to
+                     * the whole age snapped a stopped label back to its anchor, then jumped on resume. */
+                    float seconds = (cl.time - text->updated) / 1000.0f;
+                    offset.x = text->offset.x + text->velocity_x * seconds;
+                    offset.y = text->offset.y + text->velocity_y * seconds;
+                    starttime = text->starttime;
+                }
                 memset(text, 0, sizeof(*text));
+                text->offset = offset;
+                text->updated = cl.time;
                 text->texttag_id = (uint32_t)id;
                 text->texttag_generation = generation;
                 text->is_texttag = true;
@@ -413,7 +429,7 @@ void CL_DrawTEnts(void) {
         drawText_t draw;
 
         if (!text->active) continue;
-        age = cl.time - text->starttime;
+        age = cl.time - (text->is_texttag ? text->updated : text->starttime);
         if (!text->permanent && text->lifetime && age >= text->lifetime) {
             text->active = false;
             continue;
@@ -434,8 +450,8 @@ void CL_DrawTEnts(void) {
         }
         seconds = (float)age / 1000.0f;
         if (text->ui_velocity) {
-            screen.x += text->velocity_x * seconds;
-            screen.y -= text->velocity_y * seconds;
+            screen.x += text->offset.x + text->velocity_x * seconds;
+            screen.y -= text->offset.y + text->velocity_y * seconds;
         } else {
             /* A share of the viewport's height per second, the unit the game sends since protocol v51; it was window
              * pixels, which made the rise depend on the resolution. */
@@ -460,6 +476,7 @@ void CL_DrawTEnts(void) {
 
 #ifdef BZ_TESTS
 #include "shared/test.h"
+#include "cl_texttag_motion_test.inc"
 
 TEST(client_tent, confirmation_carries_walkable_ground_conform_contract) {
     model_t model = { 0 };

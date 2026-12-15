@@ -22,7 +22,12 @@ A map-authored label still came back when no sound table row had that name. Over
 field inherited. An explicit empty string came back empty, while an absent field or unknown rawcode returned null.
 The native shares the field lookup without registering a sound.
 
-The string overload `GetAbilitySound` still has no verified positive key (#2017). On 1.29.2 TFT Echo Isles,
+The string overload `GetAbilitySound` still has no verified positive key (#2017). In 1.29.2,
+`GetAbilitySound(name, SOUND_TYPE_EFFECT)` returned null for `ANst`, `stampede`, `Stampede`,
+`neutralstampede` and `StampedeCast`. The same probe read `StampedeCast` with
+`GetAbilitySoundById('ANst', SOUND_TYPE_EFFECT)`.
+
+On 1.29.2 TFT Echo Isles,
 `AbilityId2String` returned null for 799 stock AbilityData aliases. A second probe tried 2,186 distinct
 strings from AbilityData and AbilityBuffData aliases, codes and comments plus ability profile orders.
 Both sound types returned null and `AbilityId` returned zero throughout. The same run read `StampedeCast`
