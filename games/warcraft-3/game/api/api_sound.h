@@ -1,7 +1,15 @@
 #include "audio/sound_handle.h"
 #include "audio/script_playback.h"
+#include "audio/ability_sound.h"
 
 extern player_t *currentplayer;
+
+uint32_t GetAbilitySoundById(jass_t *j) {
+    uint32_t const ability_id = (uint32_t)jass_checkinteger(j, 1);
+    uint32_t const *type = jass_checkhandle(j, 2, "soundtype");
+    cstring_t const label = type && *type <= 1 ? G_AbilitySoundLabel(ability_id, *type == 1) : NULL;
+    return label ? jass_pushstring(j, label) : jass_pushnullhandle(j, "string");
+}
 
 uint32_t CreateSound(jass_t *j) {
     cstring_t fileName = jass_checkstring(j, 1);

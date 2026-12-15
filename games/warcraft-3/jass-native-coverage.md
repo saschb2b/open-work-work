@@ -839,6 +839,11 @@ the WC3 sound-data tables; they must not treat the label itself as a filename.
 The server emits sound commands/state through the existing sound architecture;
 JASS callbacks must not call a client mixer directly.
 
+`GetAbilitySoundById` reads an ability or buff's authored effect or loop label without playing it. It distinguishes
+an explicitly empty value from an absent field. The `GetAbilitySound` string overload and `SetSoundPlayPosition`
+remain open under [#2017](https://github.com/saschb2b/open-work-work/issues/2017).
+See [ability effect sounds](../../docs/games/warcraft-3/ability-effect-sounds.md) for the measured lookup.
+
 Triggered transmissions reuse this sound path but remain presentation state,
 not cinematic-mode policy. `StartSound` preserves `GetLocalPlayer()` context so
 force-gated Blizzard.j transmissions send speech only to the represented local
