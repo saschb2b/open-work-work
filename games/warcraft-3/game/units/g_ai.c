@@ -236,7 +236,7 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
 
 /* acquire-fortified.j (#1834): a disarmed Siege Engine loses to a farther disarmed Footman, but wins with
  * large armor. An armed tower beats a disarmed or paused Footman, yet loses to an active one. */
-static uint32_t ai_idle_priority(edict_t const *self, edict_t const *target) {
+static uint32_t ai_acquire_priority(edict_t const *self, edict_t const *target) {
     bool const fortified = G_UnitIsStructure(target) ||
         (target->unit_state && target->unit_state->defense_type == AI_DEFENSE_FORT);
     if (!unit_has_attack(target) || G_UnitHasFlag(target, UNIT_FLAG_PAUSED))
@@ -253,6 +253,9 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t 
      * walking in up to 536 away (acquire-walk-in-player.j), so a crowd's back rank stood out of the fight
      * (crowd-melee.md). */
     bool const guard = self->currentmove && self->currentmove->think == ai_stand && radius > 0;
+    /* Attack-move used distance alone. Its first picks match all 25 standing pairs in acquire-fortified.j.
+     * Keep the standing collision reach separate and leave an ongoing chase to its own retarget rules. */
+    bool const acquiring = guard || S_AttackMoveWalking(self);
     float const reach = guard ? radius + self->collision : radius;
     ai_current_entity = self;
     box2_t const sightbox = {
@@ -276,7 +279,7 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t 
         uint32_t priority = self->orders && self->orders->creep_guard_enabled &&
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
-        if (guard) priority = priority * 3 + ai_idle_priority(self, ent);
+        if (acquiring) priority = priority * 3 + ai_acquire_priority(self, ent);
         if ((priority < best_priority || (priority == best_priority && d < best_dist)) && !(skip && skip(self, ent))) {
             best_priority = priority;
             best_dist = d;
