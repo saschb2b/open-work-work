@@ -5,6 +5,10 @@ This document tracks the Warcraft III JASS host callbacks registered by
 signature authority. HiveWorkshop references are useful for observable editor
 and map-script behavior, but do not replace the native declarations.
 
+`UnitHasBuffsEx` and `UnitCountBuffsEx` use the same tally. They include the timed stock Devotion effect for a
+matching aura filter, and both removal natives use its existing provider refresh schedule. See
+[aura targets and overlays](../../docs/games/warcraft-3/aura-targets-and-overlays.md).
+
 Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
 same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level
