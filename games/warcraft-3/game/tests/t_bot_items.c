@@ -222,6 +222,8 @@ TEST(wc3_bot_items, second_potion_waits_for_the_cooldown_group) {
     bi_restore(f);
 }
 
+#include "bot_nonhero_portal.inc"
+
 /* The hero-flee policy walks a badly hurt hero away from the enemy, here toward its hall (#868). With a Town Portal
  * scroll in its pack it still walks and keeps the scroll: 1.29.2's Paladin did at a fifth of its life 1990 from its
  * hall with four Ogres at it. */

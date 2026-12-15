@@ -22,7 +22,7 @@
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
 #define BOT_GROUP_FLEE_HOME_RADIUS 128.0f // world units; BZ_COMPAT_GUESS: exact captain home-arrival tolerance is unknown
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
-#define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // of max life; BZ_COMPAT_GUESS: the item escape's (BOT_ITEM_ESCAPE)
+#define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // of max life; BZ_COMPAT_GUESS: Staff of Teleportation threshold
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
 #define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
                                   // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
@@ -37,13 +37,12 @@
 #define BOT_HERO_PORTAL_MIN_DISTANCE 1024.0f // world units from the hall beyond which a hurt hero teleports home
 /* 1.29.2's computer heroes drank a Potion of Restoration in a fight at 87.5 and 90 hit points and kept it at 105 and
  * 101, a Mountain King with 700 and an Archmage with 450 alike (player-ai.md#heroes-use-their-items): a number of hit
- * points, not a fraction or what the hero misses. BZ_COMPAT_GUESS: the cut between 90 and 101 is not measured closer. */
+ * points, not a fraction or what the hero misses. The scripted hit spent it at 99 and kept it at 100. */
 #define BOT_HERO_LAST_LIFE 100.0f // hit points; under them a hero drinks its Potion of Restoration as a hit lands
-/* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
- * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
+/* #1651: Scroll of Regeneration counted three eligible units, including a wounded carrier. */
 #define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
 #define BOT_FIGURINE_ENEMIES 3 // enemies; 1.29.2 kept the Book against two even at 20% life
-#define BOT_FIGURINE_RADIUS 500.0f // world units; BZ_COMPAT_GUESS: a Paladin reached 531-532 including collision
+#define BOT_FIGURINE_RADIUS 500.0f // world units to the counted unit's edge (Peasant 516, Footman 531, Knight 532)
 #define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
 /* G_BotHarvestTarget's lists: the player's finished gold drop-offs, gathered once so the owner of each mine is told
@@ -98,12 +97,10 @@ typedef enum {
     BOT_ITEM_RESTORE, /* when it misses what the item gives back, at its class's moment (G_BotUseRestoreItem) */
     BOT_ITEM_BUFF, /* in a fight, while no status of the class runs on it: with no target, or on itself */
     BOT_ITEM_FOE, /* in a fight, on the enemy it attacks, or where it stands for an item aimed at a point */
-    BOT_ITEM_FIGURINE, /* summon when the enemy has enough units and the Hero's side has no numerical advantage */
-    BOT_ITEM_ESCAPE, /* under BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION of its life, seen by an enemy near, with no target */
-    BOT_ITEM_HOME, /* the same moment, on its primary hall when that is farther than BOT_HERO_PORTAL_MIN_DISTANCE */
+    BOT_ITEM_HOME, /* under attack far from the primary hall, teleport home */
     BOT_ITEM_LAST, /* as an enemy's weapon hit lands on it under BOT_HERO_LAST_LIFE hit points (G_BotUnitHit) */
     BOT_ITEM_WARD, /* in a fight, under BOT_HERO_WARD_LIFE of its life, where it stands, while none of its wards lives */
-    BOT_ITEM_HIT, /* a restore item drunk as an enemy's weapon hit lands on the unit, before its damage (G_BotUnitHit) */
+    BOT_ITEM_HIT, /* instant healing or Speed before a hostile hit deals damage (G_BotUnitHit) */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -131,12 +128,10 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','I','h','a'), BOT_ITEM_HIT, 1, 0 }, /* ItemAreaHeal: Scroll of Healing, for the hero alone */
     { MAKEFOURCC('A','r','o','a'), BOT_ITEM_BUFF }, /* Roar: Scroll of the Beast */
     { MAKEFOURCC('A','I','d','a'), BOT_ITEM_BUFF }, /* ItemDefenseAoe: Scroll of Protection */
-    { MAKEFOURCC('A','I','s','a'), BOT_ITEM_BUFF }, /* ItemSpeedAoe: Scroll of Speed */
+    { MAKEFOURCC('A','I','s','a'), BOT_ITEM_HIT }, /* Scroll of Speed against a faster attacker */
     { MAKEFOURCC('A','l','s','h'), BOT_ITEM_BUFF }, /* Lightning Shield: Wand of Lightning Shield */
     { MAKEFOURCC('A','c','y','c'), BOT_ITEM_FOE }, /* Cyclone: Wand of the Wind */
     { MAKEFOURCC('A','U','i','n'), BOT_ITEM_FOE }, /* Inferno: Inferno Stone (AIin) */
-    { MAKEFOURCC('A','I','f','s'), BOT_ITEM_FIGURINE }, /* Book of the Dead, figurines and Red Drake Egg */
-    { MAKEFOURCC('A','I','v','u'), BOT_ITEM_ESCAPE }, /* ItemInvul: Potion of Invulnerability */
     { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
     { MAKEFOURCC('A','h','w','d'), BOT_ITEM_WARD }, /* Healing Ward: Healing Wards (AIhw) */
 };
@@ -2790,8 +2785,9 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
     float sum = 0.0f;
     uint32_t count = 0;
     if (!row || (group && !S_SpellCooldownReady(hero, group))) return 0.0f;
-    /* A Priest with a usable inventory drank Clarity without a hit (#1654). Salve has separate selection rules. */
-    if (!hit && code != MAKEFOURCC('A','I','p','r') && !G_UnitIsHero(hero)) return 0.0f;
+    /* #1654: Peasants also drank Lesser Clarity on the scan, at its own DataB deficit. */
+    if (!hit && !G_UnitIsHero(hero) && code != MAKEFOURCC('A','I','p','r') &&
+        code != MAKEFOURCC('A','I','p','l')) return 0.0f;
     /* A Potion of Restoration on a hit under BOT_HERO_LAST_LIFE, worth the life the hero misses: its own amounts do
      * not decide, 1.29.2's 450-life Archmage drank its 500 at 90 life (pot5, ri1, ri2). */
     if (row->use == BOT_ITEM_LAST)
@@ -2838,28 +2834,26 @@ void G_BotUnitHit(edict_t *unit, edict_t *attacker) {
     if (!bot || !bot->vm || !G_BotUnitAlive(unit) || !G_InventoryCapacity(unit) || !attacker || !attacker->inuse ||
         !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
         G_BotReadingPortal(unit)) return;
-    if (unit->inventory) G_BotUseHitItems(unit, attacker->s.player);
+    if (unit->inventory) G_BotUseHitItems(unit, attacker);
 }
 
-/* Figurines used to stay in the pack. In 1.29.2 a Paladin summoned against three Footmen with up to two
- * Priests beside him, and against four with three. Count the Hero too. Items share their normal cooldown. */
-static bool G_BotNeedsSummon(player_t *player, edict_t *hero) {
+/* #1651: the old scan counted the carrier's collision. The first hit counts each neighbour's own edge. */
+bool G_BotNeedsSummon(edict_t *carrier) {
+    player_t *player = G_GetPlayerByNumber(carrier->s.player);
     uint32_t enemies = 0, friends = 0;
     FILTER_EDICTS(unit, G_BotUnitAlive(unit) && (unit->svflags & SVF_MONSTER) &&
-                  Vector2_distance(&hero->s.origin2, &unit->s.origin2) <= BOT_FIGURINE_RADIUS + hero->collision) {
+                  Vector2_distance(&carrier->s.origin2, &unit->s.origin2) <= BOT_FIGURINE_RADIUS + unit->collision) {
         if (G_BotIsHostile(player, unit)) enemies++;
-        else if (S_SpellIsFriend(hero, unit)) friends++;
+        else if (S_SpellIsFriend(carrier, unit)) friends++;
     }
     return enemies >= BOT_FIGURINE_ENEMIES && enemies >= friends;
 }
 
 /* The hero uses the first carried item, in slot order, of a class that restores nothing whose moment has come; one
  * item a scan. Fix: these items stayed in the pack. 1.29.2's computer Paladin read its Scrolls of the Beast,
- * Protection and Speed and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
- * life, and drank its Potion of Invulnerability or Invisibility or used its Staff of Teleportation at 14% to 20% of
- * its life once an enemy came at it, having walked 25 s that hurt with nothing near; invisible, it kept its
- * Invulnerability until it was found again, so an escape waits while no enemy near sees the hero or it is
- * invulnerable. It used its Inferno Stone 0.1 s after three Footmen came at it, at full life, on the fight (#580).
+ * Protection and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
+ * life, and used its Staff of Teleportation at 18% life. Escape potions wait for a hit (g_bot_hit.c).
+ * It used its Inferno Stone 0.1 s after three Footmen came at it, at full life, on the fight (#580).
  * BZ_COMPAT_GUESS: the fraction and the danger radius it is read with are the flee policy's, not measured. */
 static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
     bool const danger = G_BotHostileNear(player, hero, false), fight = danger && unit_affectingcombat(hero);
@@ -2878,15 +2872,12 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
         case BOT_ITEM_FOE:
             if (fight && foe && (G_BotUseItem(hero, slot, foe) || G_BotUseItemAt(hero, slot, foe))) return true;
             break;
-        case BOT_ITEM_FIGURINE:
-            if (fight && G_BotNeedsSummon(player, hero) && G_BotUseItem(hero, slot, NULL)) return true;
+        case BOT_ITEM_HOME: {
+            /* #1653: mere proximity to a paused enemy used to start a teleport outside combat. */
+            edict_t *enemy = escape && far ? G_BotFleeFrom(player, hero) : NULL;
+            if (enemy && enemy->goalentity == hero && G_BotUseItem(hero, slot, home)) return true;
             break;
-        case BOT_ITEM_ESCAPE:
-            if (escape && G_BotUseItem(hero, slot, NULL)) return true;
-            break;
-        case BOT_ITEM_HOME:
-            if (escape && far && G_BotUseItem(hero, slot, home)) return true;
-            break;
+        }
         case BOT_ITEM_WARD: /* on 1.29.2's 3 s grid instead of this scan's 1 s one (G_BotUpdateHealingWards, #580) */
             break;
         case BOT_ITEM_RESTORE:

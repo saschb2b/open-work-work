@@ -69,8 +69,8 @@ For #1652, two Potions of Healing with the same cooldown group gave priority to 
 visible slot was moved. This held with reversed creation order, transfer between carriers, and reacquisition of the
 same dropped item. Acquiring Restoration last could spend it and Healing before the first damage. Acquiring Healing
 last could raise life over 100 and leave Restoration in the pack. The retail save/load control kept all ten inventory
-and first-hit results. On Open Work Work, the same checkpoint can exercise item choice when the map explicitly
-restarts its AI ([#2541](https://github.com/saschb2b/open-work-work/issues/2541)).
+and first-hit results. Since #2664, `wc3_bot_save.loaded_computer_drinks_only_with_saved_ai` checks the
+checkpoint without restarting the script. A saved running AI drinks on the next hit and a stopped one stays idle.
 
 The raw inventory save record stores a bounded list of slot indices, newest first. Moving an item remaps its slot in
 that list. Empty slots are skipped until something is acquired into them. Before using anything, the hit path captures
@@ -89,9 +89,14 @@ Priest accepted a Clarity Potion and drank it on command. The computer Priest an
 after a script lowered its mana to miss 220. Its Potion of Healing on a separate unit went on the first
 weapon hit, as did the potion on a Peasant with an authored inventory.
 
-`G_BotUpdateHeroItems` now considers Clarity (`AIpr`) for units with a usable inventory during its existing
+`G_BotUpdateHeroItems` considers Clarity (`AIpr`) and Lesser Clarity (`AIpl`) for usable inventories during its existing
 item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown, and active regeneration checks.
 `t_bot_nonhero_restore_scan.c` covers the scan, manual use, a transport-only inventory and the hit-only potion control.
+
+In the seated TFT follow-up, give quiet computer Peasants `AInv`, 500 maximum mana and one potion each.
+At 4.3 seconds Lesser Clarity remained at 99 missing and had gone at 100 and 101, with mana increasing.
+Regular Clarity stayed at 160 missing and went at 220. The test uses a custom 110 mana amount for Lesser
+Clarity to distinguish the ability row from the shared cooldown group. Scan timing remains unmodified.
 
 For Healing Salve, the #1654 seated TFT control separated computer Peasants by 1500 units, gave them
 `AInv` and three charges each, and logged the target order, use, charges and life. With 220 maximum life,

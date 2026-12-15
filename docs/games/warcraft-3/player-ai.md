@@ -394,7 +394,7 @@ applies the policy to newly trained or created workers.
 `SetUnitsFlee` steps a unit 189 straight away from the enemy whose attack lands on it under 150 life, and
 `SetHeroesFlee` moves a Hero under a third of its life 1200 away ([when a computer's unit steps back](ai-unit-flee.md)). `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
 `ItemData.prio`; `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already
-within an accessible shop's activation range. A Hero uses the potions and the Town Portal scroll it carries whatever
+within an accessible shop's activation range. A Hero checks carried potions and keeps its Town Portal scroll whatever
 these two settings say ([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` redirects only the defense captain to an actively
 attacked, mutually allied player's position and returns it to its authored home after the threat ends. 1.29.2 sends the
 computer's idle units to the attacked building or unit itself ([measured](player-ai-captain-measured.md#allied-defence), #1627). `BZ_COMPAT_GUESS`:
@@ -402,6 +402,12 @@ flee threshold/radius/cadence, item scan radius/cadence and `ItemData.prio` rank
 purchase cadence/ranking, allied-defense scan cadence, and first-threat selection are isolated in `g_bot.c`; retail engine
 policy for these details is not established. These policies use the normal order, item, and shop systems, preserving their
 target, inventory, stock, access, and resource checks.
+
+For #1575 a flat TFT map ran stock `Scripts\human.ai` with a finished Hall, Altar, two Farms, Arcane Vault,
+five Peasants, a mine, 50,000 gold and 5,000 lumber. At five-second samples the level-one Paladin stayed
+200 from the Vault. The computer's unit count rose from 6 to 13. Through 90.1 seconds there was no
+`EVENT_PLAYER_UNIT_PICKUP_ITEM` and slot zero was empty at the end. This supplies no positive purchase
+from which to infer the trigger or interval.
 
 #### Flee and item pickup, measured
 
@@ -758,9 +764,8 @@ revival as the only thing a Hero request does.
 A Hero of a computer player whose script runs drinks its healing potions and reads its Scroll of Healing in a fight,
 uses its regeneration items between fights, reads its buff scrolls and wands in a fight, drinks its escape potions
 or uses its Staff of Teleportation when it is nearly dead, and takes a tome with a full inventory. It never reads Scroll of Town
-Portal. The policy is in the hero item functions of
-`games/warcraft-3/game/ai/g_bot.c` and runs from `G_BotRunFrame`, so a person's Heroes and a computer slot without a
-script are never touched.
+Portal. `G_BotRunFrame` runs the inventory scan in `ai/g_bot.c`. Hostile damage calls `G_BotUnitHit`
+and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer script.
 
 - **Evidence (1.29.2).** `Scripts\common.ai` declares no native that uses an item, and no race or campaign script
   calls one. What the scripts do is make Heroes own items: `StandardAI` calls `SetHeroesBuyItems(not isNewbie)` and
@@ -829,13 +834,14 @@ script are never touched.
   | `AItp` ItemTownPortal | Scroll of Town Portal | unit target: a friendly town hall |
   | `AIrg` ItemRegenerate | Healing Salve (`AIrl`), Clarity Potion (`AIpr`), Lesser Clarity Potion (`AIpl`), the Replenishment potions (`AIp1`-`AIp4`), the Replenishment scrolls (`AIp5`, `AIp6`), Scroll of Regeneration (`AIsl`) | `DataA`: life over the duration, `DataB`: mana, `DataE`: Dispel On Attack, `Area`: the scrolls' reach |
   | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area`; read as an enemy's weapon hit lands, for the Hero's own wound ([measured](ai-hero-potion-hit.md)) |
-  | `Aroa`, `AIda`, `AIsa`, `Alsh` | Scrolls of the Beast, Protection and Speed, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
+  | `Aroa`, `AIda`, `Alsh` | Scrolls of the Beast and Protection, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
+  | `AIsa` | Scroll of Speed | on a hit from a faster enemy |
   | `Acyc` Cyclone | Wand of the Wind | in a fight, on the enemy the Hero attacks |
   | `AUin` Inferno | Inferno Stone (`AIin`) | in a fight, on the ground where the enemy the Hero attacks stands |
-  | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | in a fight with at least three nearby enemies and at least as many enemies as friends including the Hero |
+  | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | on a hit with at least three nearby enemies and at least as many enemies as friends including the carrier |
   | `AIvi` | Potion of Invisibility | on a hostile hit below a third of maximum life, before damage |
-  | `AIvu` | Potion of Invulnerability | still uses the estimated 30% and 800 range on the scan |
-  | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
+  | `AIvu` | Potion of Invulnerability | on a hostile hit at 100 life or less, blocking that hit |
+  | `AHmt` Mass Teleport | Staff of Teleportation | under attack, on the primary hall. The 30% life, 800 threat range and 1024 home distance remain estimates |
   | `Ahwd` Healing Ward | Healing Wards (`AIhw`) | on its own 3 s grid (`G_BotUpdateHealingWards`, `g_bot_ward.c`): in a fight under `BOT_HERO_WARD_LIFE` (80%) of its life, not under a move order, with no ward of its player in reach and no Boar, where it stands |
 
   The scan uses `bot_item_classes` and tries one item in slot order. Hit items use pickup order in
@@ -845,6 +851,19 @@ script are never touched.
   At exactly 200/600, 250/750 and 350/1050 it kept the potion, but at 300/900 and 400/1200 it spent it.
   The engine uses the strict Hero flee comparison. The equality cases remain open. Invulnerability is
   separate. On a scripted hit at 99, 100 and 101 life out of 800, retail blocked the first two hits only.
+  At 600 and 1200 maximum life it also blocked 100 and took 101. A paused Footman 200 away prompted
+  no use for 3.3 seconds. A distant hostile `UnitDamageTarget` with attack false spent the potion at 100,
+  left the slot empty and delivered zero damage to the target callback. The first Footman weapon hit
+  at 95 plus passive recovery also dealt zero. A Peasant with `AInv` gave the same 100/101 results
+  and used Invisibility at 265/800 but kept it at 268. Restoration separately went at 99 and stayed at 100.
+
+  **Scroll of Speed (#1652).** In a seated TFT game with an idle melee AI reporting entry, give each
+  carrier one scroll and vary `SetUnitMoveSpeed`. Read both speeds and the slot before the hit and
+  check the slot inside `EVENT_UNIT_DAMAGED`. Against a Footman at 270, a Paladin at 269 spent it
+  and one at 270 kept it. Carrier/attacker pairs 250/200 and 265/265 kept it, 290/350 spent it.
+  Archmages at 260/270 and Peasants at 190/270 spent it too. Both a scripted hit and an attack order
+  gave those results. Protection, Beast and Lightning Shield stayed through the first isolated hit
+  against a lone Footman. Their later triggers remain open.
 
 - **Restore items.** Once a second (`BOT_HERO_ITEM_SCAN_MS`, the take policy's cadence) a Hero wants each amount of
   a carried restore item's row that it misses whole (`G_BotRestoreGain`): a Potion of Healing's `DataA` of life,
@@ -862,8 +881,8 @@ script are never touched.
   quarter of its mana, in a fight or not, until #580's measurement.
 - **Area items.** An item whose row has an `Area` and that a hit ends (Scroll of Regeneration, the Replenishment
   scrolls) restores every friend inside it, so it is worth the sum of what they miss whole, and only when
-  `BOT_HERO_AREA_ITEM_UNITS` (3, the Hero included) of them do: retail read Scroll of Regeneration for a Hero and
-  three Footmen and never alone, so the count is between 2 and 4, not measured closer. Scroll of Healing, which no
+  `BOT_HERO_AREA_ITEM_UNITS` (3) of them do. In #1651 retail needed two wounded Footmen with an eligible
+  carrier or three with a whole carrier. Scroll of Healing, which no
   hit ends, is read on a hit for the Hero alone, as retail's was; a whole Hero kept it while its wounded Footmen
   were hit.
 - **Potion of Restoration** (`BOT_ITEM_LAST`) is drunk on a hit under `BOT_HERO_LAST_LIFE` (100) hit points:
@@ -873,6 +892,16 @@ script are never touched.
   (`G_BotUpdateIndividualFlee`) with its Scroll of Town Portal in its pack, as retail's kept it in all six runs. The
   engine read the scroll at that moment until #580's measurement. The walk order breaks no teleport already begun
   (`G_BotReadingPortal`: a channel of Mass Teleport's procedure, the Staff's included).
+  In #1653's seated TFT control, place a Hall at the computer start and give separated Paladins at
+  90–240/800 life one Staff or Town Portal each. With and without `SetHeroesFlee(true)`, they kept
+  both items for four seconds beside a paused Footman 130 away and eight more after it attacked.
+  The Staff scan now requires a nearby enemy targeting the Hero. The stock melee AI's positive
+  Staff case above still differs from the idle script under attack. The exact trigger remains open.
+  In a second run with fog disabled and a hostile Shade 220 away, Paladins and Peasants with `AInv`
+  kept Town Portal in quiet and under attack. Manual orders at 13 seconds consumed both scrolls
+  and brought both carriers to the Hall. Sentry Wards kept both charges until a manual order placed
+  a ward and revealed the Shade. At the first sample all four Gem carriers already saw their Shades
+  without an item order. The [Gem is passive](inventory-and-items.md).
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.
@@ -958,7 +987,13 @@ script are never touched.
   Paladin. Against three Footmen the Figurine went with two Priests and stayed with three, against four it went
   with three and stayed with four, against five it went with four and stayed with five.
   With two Footmen beside the Paladin and a third enemy paused farther out, the last distance that counted was
-  531 for a Footman and 532 for a Knight. `G_BotNeedsSummon` uses 500 plus Hero collision as an approximation.
+  531 for a Footman and 532 for a Knight. #1651 repeated this with two stationary enemies at the tested
+  distance and one close. Reset the carrier's coordinates immediately before hostile scripted damage,
+  since acquisition can move it even with zero acquisition range. The last distances were 516, 531 and
+  532 for Peasants, Footmen and Knights respectively. One more unit kept the Book in each case.
+  A Peasant carrying the Book also spent at 516 and kept at 517 against Peasants. `G_BotNeedsSummon`
+  therefore counts each neighbour to 500 plus its own collision. With three nearby Footmen, reversing
+  pickup of a Book and Egg reversed the first use. The newer item always went on the hit.
   The spacing between uses follows `ItemData.cooldownID` (all four share `AIfs`, 20 seconds). The summons live
   longer and still count toward the friendly force. Test `wc3_bot_items_summon.*` shortens the Egg's cooldown.
 - **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
@@ -966,8 +1001,8 @@ script are never touched.
   click either.
 - **Tests.** `wc3_bot_items.*` (`games/warcraft-3/game/tests/t_bot_items.c`), with potions of non-stock amounts:
   `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`. `wc3_bot_items_combat.*`
-  (`t_bot_items_combat.c`): the buff scrolls and wands in a fight and not out of one, the escape potions and the
-  Staff at a fifth of the Hero's life with an enemy at it and not alone or lightly hurt, Invulnerability kept while
+  (`t_bot_items_combat.c`): the buff scrolls and wands, the escape potion boundaries and the
+  Staff under attack and in quiet, Invulnerability kept while
   invisible, Anti-magic and Speed potions kept, a person's Hero using none. `wc3_ai_heal_idle.*`
   (`games/warcraft-3/game/tests/t_ai_heal_idle.c`): a wounded computer Hero uses one Healing Salve charge out of
   combat and waits for it to run; keeps it while an enemy is near and while in a fight, and uses it once both are

@@ -4,7 +4,7 @@
  * pack. 1.29.2 measured with tools/parity/probes/ai-hero-items.j (a Paladin of a Human computer given the items,
  * then a quiet spell, a fight with four Ogres and a flight at a sixth of its life) reads Scrolls of the Beast,
  * Protection and Speed and uses its Wand of the Wind within two seconds of a fight's start, at full life; drinks a
- * Potion of Invulnerability or Invisibility, or uses its Staff of Teleportation, at a fifth of its life once an enemy
+ * Potion of Invulnerability at 100 life or less, or uses Invisibility or its Staff at a fifth of its life once an enemy
  * is at it (and not in the 25 s before, hurt as much with no enemy near); and never touched an Anti-magic Potion or
  * a Potion of Speed. Each test puts the Hero into the situation through the ordinary thinkers (acquisition, the
  * attack loop) and the bots' own frame entry; no test calls the item policy itself. */
@@ -217,12 +217,16 @@ TEST(wc3_bot_items_combat, fighting_hero_reads_its_buff_scrolls) {
     ic_restore(f);
 }
 
+#include "bot_speed_hit.inc"
+
 /* The Scroll of Speed and the Wand of Lightning Shield, the latter on the Hero itself, as retail's 0.9 s and 9 s in. */
 TEST(wc3_bot_items_combat, fighting_hero_hastens_and_shields_itself) {
     icFix_t f = ic_install();
     edict_t *hero = ic_hero(0, IC_BOT, 1.0f), *haste = ic_give(hero, &ic_haste), *wand = ic_give(hero, &ic_shield);
 
-    T_NOT_NULL(ic_unit(IC_FOE, 90, IC_ENEMY));
+    edict_t *foe = ic_unit(IC_FOE, 90, IC_ENEMY);
+    T_NOT_NULL(foe);
+    foe->unitinfo.MoveSpeed = 350;
     T_ASSERT(ic_spent(hero, haste, 1));
     T_ASSERT(ic_spent(hero, wand, 2));
     T_ASSERT(ic_buffed(hero, MAKEFOURCC('B','l','s','h')));
@@ -252,13 +256,16 @@ TEST(wc3_bot_items_combat, fighting_hero_blows_its_foe_away) {
     ic_restore(f);
 }
 
-/* At a fifth of its life with an enemy at it, the Hero drinks its Potion of Invulnerability: retail's did at 14%. */
+/* Start at a fifth of life. The first blow must land before the next one prompts a drink (#1651). */
 TEST(wc3_bot_items_combat, hurt_hero_under_attack_drinks_invulnerability) {
     icFix_t f = ic_install();
     edict_t *hero = ic_hero(0, IC_BOT, 0.2f), *potion = ic_give(hero, &ic_invul);
 
-    T_NOT_NULL(ic_unit(IC_FOE, 90, IC_ENEMY));
+    edict_t *foe = ic_unit(IC_FOE, 90, IC_ENEMY);
+    T_NOT_NULL(foe);
+    foe->unit_state->attack1.damageBase = 110;
     T_ASSERT(ic_spent(hero, potion, 1));
+    T_ASSERT(hero->health.value > 0 && hero->health.value <= 100);
     T_ASSERT(ic_buffed(hero, MAKEFOURCC('B','v','u','l')));
     ic_restore(f);
 }
@@ -281,6 +288,8 @@ TEST(wc3_bot_items_combat, hero_out_of_danger_keeps_its_escape_potions) {
 }
 
 #include "bot_invisibility_hit.inc"
+#include "bot_invulnerability_hit.inc"
+#include "bot_staff_quiet.inc"
 
 /* The Potion of Invisibility is the Hero's only escape. */
 TEST(wc3_bot_items_combat, hurt_hero_under_attack_drinks_invisibility) {

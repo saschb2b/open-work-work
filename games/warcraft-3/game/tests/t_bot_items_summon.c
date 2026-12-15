@@ -47,7 +47,7 @@ static edict_t *bis_unit(uint32_t player, float x) {
     return unit;
 }
 
-static void bis_give(edict_t *hero, ItemData_t *data) {
+static void bis_give(edict_t *hero, ItemData_t *data, uint32_t slot) {
     edict_t *item = alloc_test_unit(MAKEFOURCC('I','0','0','0'), 0, 0);
     item->targtype = TARG_ITEM;
     item->movetype = MOVETYPE_NONE;
@@ -57,7 +57,7 @@ static void bis_give(edict_t *hero, ItemData_t *data) {
     G_GetItem(item)->in_world = true;
     G_GetItem(item)->charges = 1;
     gi.LinkEntity(item);
-    T_ASSERT(G_AddItemToSlot(hero, item, G_FindFreeInventorySlot(hero)));
+    T_ASSERT(G_AddItemToSlot(hero, item, slot));
 }
 
 static void bis_run(unsigned frames) {
@@ -69,10 +69,20 @@ static void bis_run(unsigned frames) {
     }
 }
 
-/* The computer script runs in both cases. Player zero's Hero must keep both items. */
-static void bis_scene(uint32_t owner) {
+static edict_t *bis_carrier(uint32_t owner) {
     static UnitAbilities_t const abilities = { .abilList = "AInv", .heroAbilList = "" };
     static UnitBalance_t const balance = { .strength = 20 };
+    edict_t *hero = bis_unit(owner, 0);
+    hero->class_id = MAKEFOURCC('H','p','a','l');
+    hero->data.UnitAbilities = &abilities;
+    hero->data.UnitBalance = &balance;
+    return hero;
+}
+
+#include "bot_figurine_hit.inc"
+
+/* The computer script runs in both cases. Player zero's Hero must keep both items. */
+static void bis_scene(uint32_t owner) {
     slkTestData_t *rows = parse_slk_string(bis_rows), *old;
     edict_t *hero;
     reset_entities();
@@ -82,16 +92,16 @@ static void bis_scene(uint32_t owner) {
     level.time = 5000;
     game.clients[BIS_BOT].ps.number = BIS_BOT;
     T_ASSERT(G_BotStart(&game.clients[BIS_BOT].ps, "test_idle.ai", BOT_MELEE));
-    hero = bis_unit(owner, 0);
-    hero->class_id = MAKEFOURCC('H','p','a','l');
-    hero->data.UnitAbilities = &abilities;
-    hero->data.UnitBalance = &balance;
-    bis_give(hero, &bis_egg);
-    bis_give(hero, &bis_book);
-    unit_entercombat(hero, bis_unit(BIS_ENEMY, 90));
+    hero = bis_carrier(owner);
+    /* Retail spent the last pickup. Keep the Egg in slot zero so its short cooldown runs first. */
+    bis_give(hero, &bis_book, 1);
+    bis_give(hero, &bis_egg, 0);
+    edict_t *foe = bis_unit(BIS_ENEMY, 90);
+    unit_entercombat(hero, foe);
     bis_unit(BIS_ENEMY, 140);
     bis_unit(BIS_ENEMY, 650);
     hero->health.value = 200;
+    S_ResolveAttackHit(foe, hero, 1);
     bis_run(11);
     T_NOT_NULL(G_InventoryItem(hero, 0));
     hero->health.value = 1000;
@@ -99,16 +109,20 @@ static void bis_scene(uint32_t owner) {
     bis_unit(owner, -100);
     bis_unit(owner, -150);
     edict_t *ally = bis_unit(owner, -200);
+    S_ResolveAttackHit(foe, hero, 1);
     bis_run(11);
     T_NOT_NULL(G_InventoryItem(hero, 0));
     G_FreeEdict(ally);
+    S_ResolveAttackHit(foe, hero, 1);
     bis_run(11);
     T_EQ(G_InventoryItem(hero, 0) == NULL, owner == BIS_BOT);
     T_NOT_NULL(G_InventoryItem(hero, 1));
     bis_unit(BIS_ENEMY, 200);
     bis_run(10);
+    S_ResolveAttackHit(foe, hero, 1);
     T_NOT_NULL(G_InventoryItem(hero, 1));
     bis_run(30);
+    S_ResolveAttackHit(foe, hero, 1);
     T_EQ(G_InventoryItem(hero, 1) == NULL, owner == BIS_BOT);
     G_BotStop(BIS_BOT);
     reset_entities();

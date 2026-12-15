@@ -16,7 +16,7 @@ enum {
 };
 
 static char const scan_abilities[] =
-    "ID;PWXL;N;EBB;Y6;X13\n"
+    "ID;PWXL;N;EBB;Y7;X13\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"targs1\"\n"
     "C;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"DataB1\"\nC;Y1;X7;K\"DataC1\"\nC;Y1;X8;K\"DataD1\"\n"
     "C;Y1;X9;K\"DataE1\"\nC;Y1;X10;K\"Dur1\"\nC;Y1;X11;K\"BuffID1\"\nC;Y1;X12;K\"HeroDur1\"\nC;Y1;X13;K\"Rng1\"\n"
@@ -29,7 +29,9 @@ static char const scan_abilities[] =
     "C;Y4;X11;K\"BIrg,BIrl,BIrm\"\nC;Y4;X12;K45\n"
     "C;Y5;X1;K\"AIh1\"\nC;Y5;X2;K\"AIhe\"\nC;Y5;X3;K1\nC;Y5;X4;K\"_\"\nC;Y5;X5;K180\n"
     "C;Y6;X1;K\"AIrl\"\nC;Y6;X2;K\"AIrg\"\nC;Y6;X3;K1\nC;Y6;X4;K\"ground,friend,self,organic,vuln,invu\"\n"
-    "C;Y6;X5;K370\nC;Y6;X9;K1\nC;Y6;X10;K45\nC;Y6;X11;K\"BIrg,BIrl,BIrm\"\nC;Y6;X13;K500\nE\n";
+    "C;Y6;X5;K370\nC;Y6;X9;K1\nC;Y6;X10;K45\nC;Y6;X11;K\"BIrg,BIrl,BIrm\"\nC;Y6;X13;K500\n"
+    "C;Y7;X1;K\"AIpl\"\nC;Y7;X2;K\"AIrg\"\nC;Y7;X3;K1\nC;Y7;X4;K\"_\"\n"
+    "C;Y7;X6;K110\nC;Y7;X8;K1\nC;Y7;X9;K1\nC;Y7;X10;K30\nC;Y7;X11;K\"BIrg,BIrl,BIrm\"\nE\n";
 
 static ItemData_t scan_clarity = {
     .abilList = "AIpr", .cooldownID = "AIpr", .uses = 1, .usable = true, .perishable = true,
@@ -87,6 +89,7 @@ static void scan_frames(uint32_t count) {
 }
 
 #include "bot_nonhero_salve.inc"
+#include "bot_lesser_clarity.inc"
 
 TEST(wc3_bot_nonhero_restore_scan, a_priest_with_a_usable_inventory_drinks_clarity_on_the_scan) {
     ItemData_t *packs[SCAN_CARRIERS] = {

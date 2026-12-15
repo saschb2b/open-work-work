@@ -1052,7 +1052,11 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
     if (primary_attack && attacker)
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, damage));
     /* The damage event already reads the life the potion gave (#580, #1652). */
-    if (hit != HIT_OTHER) G_BotUnitHit(target, attacker);
+    if (hit != HIT_OTHER) {
+        G_BotUnitHit(target, attacker);
+        /* #1651: drinking Invulnerability blocks this hit too. The damage event still fires with zero. */
+        if (S_UnitInvulnerable(target)) damage = 0.0f;
+    }
     /* #1783. In all three measured redirects the gathered defenders issued AImove before the Farm's
      * damage callback. Let the entire group take its orders before any trigger can change the roster. */
     bool const defended = primary_attack && attacker && target->health.value > damage && G_UnitIsStructure(target);
