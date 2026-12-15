@@ -239,7 +239,7 @@ the unit publishes 851974, a point `attack` at that last place and is gathered w
 after the death, as the AI's pass runs before the units' thinkers. A script's order of another kind ends the answer
 and leaves the unit out. `t_computer_unit_walk_hit.c`.
 
-A hit on a building (`G_BotAllyHit` in `ai/g_bot_defend.c`, from the same place as `G_BotHomeHit`) is answered by
+A hit on a building (`G_BotAllyHit` in `ai/g_bot_defend.c`) is answered by
 every bot that defends its owner: SetDefendPlayer on, the owner allied with it both ways, and the attacker its enemy.
 Each gathered unit, and each home unit with no order, publishes `AImove` to the attacker, moves there and enters
 `BOT_HOMING_DEFEND`. On the gathering tick, `G_BotDefendGather` gives a unit that would be gathered a point `attack`
@@ -247,6 +247,12 @@ instead. It does so while an enemy is attacking such a building after its first 
 `BOT_DEFEND_GATHER_REACH` (2450) of the home. When the order ends, `G_BotDefendArrive` attacks where the attacker
 stands, once, and the unit is home again. The defence captain's own diversion (`G_BotUpdateDefendPlayer`) is
 unmeasured and still answers any attacked unit. `t_bot_ally_defend.c`.
+
+All three seated redirects in [#1783](https://github.com/saschb2b/open-work-work/issues/1783) preceded the
+Farm's damage callback. On a nonlethal primary hit, `T_DamageInternal` now dispatches the gathered defenders'
+orders together before that callback and rechecks the participants in case a listener removed one.
+`t_ally_defend_callbacks.c` checks both listener scopes and removal. This ordering does not decide which
+early hits qualify. The late attack redirected on hit one, the early attacks on hit nine.
 
 `G_EndCurrentOrder` notifies `G_BotMoveEnded` once for a point move. A blocked move outside the active
 homing list publishes 851974 for a computer or creep, ending that order immediately. An active guard

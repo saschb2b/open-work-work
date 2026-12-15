@@ -110,13 +110,20 @@ static bool G_BotBlockedPoint(edict_t const *unit) {
         !CM_PointIsPathableForRadiusFlags(&point, unit->collision, M_UnitStaticPathingFlags(unit));
 }
 
+static bool G_BotOwnStep(botHoming_t const *it) {
+    vec2_t point;
+    return it && it->state == BOT_HOMING_STEP && G_GetIssuedOrderId(it->unit) == G_OrderId("move") &&
+        G_GetIssuedOrderPoint(it->unit, &point) && point.x == it->flee_point.x && point.y == it->flee_point.y;
+}
+
 /* A blocked move gives a creep or computer 851974 even without a guard. Leave an active walk to
  * G_BotWalkBack, which publishes the pair after the stand transition has finished (#1164). */
 void G_BotMoveEnded(edict_t *unit) {
     gameClient_t const *client = unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
     if (!(unit->orders && unit->orders->creep_guard_enabled) &&
         (!client || client->jass.controller != BOT_CONTROL_COMPUTER)) return;
-    if (!G_BotBlockedPoint(unit)) return;
+    bool const step = client && G_BotOwnStep(G_BotHoming(unit, BOT_HOMING_STEP));
+    if (!step && !G_BotBlockedPoint(unit)) return;
     if (G_BotHomeCaptain(unit)) {
         bot_t const *bot = &level.bots[unit->s.player];
         FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
@@ -124,7 +131,7 @@ void G_BotMoveEnded(edict_t *unit) {
     }
     G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
-    if (G_BotSpawnGuard(unit)) {
+    if (!step && G_BotSpawnGuard(unit)) {
         bot_t *bot = &level.bots[unit->s.player];
         FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards)
             if (it->unit == unit && it->spawn_time == unit->spawn_time) return;
@@ -358,6 +365,10 @@ static void G_BotHomeFight(botHoming_t *it, botCaptain_t const *captain) {
     bool const same = foe->inuse && foe->spawn_time == it->foe_born; /* else the slot was freed, maybe reused */
     bool const alive = same && !M_IsDead(foe) && !G_IsDeferredFree(foe); /* RemoveUnit frees after the frame */
     if (same) it->foe_at = foe->s.origin2;
+    /* Its own step and the 851974 that ends it keep the original foe until death or a replacement order. */
+    if (alive && it->state == BOT_HOMING_STEP &&
+        (G_BotOwnStep(it) || G_GetIssuedOrderId(unit) == ORDER_ID_NAMELESS)) return;
+    it->state = BOT_HOMING_FIGHT;
     if (alive && G_GetIssuedOrderId(unit) == G_OrderId("attack")) return;
     it->foe = NULL, it->state = BOT_HOMING_OUT;
     if (alive) return;
@@ -380,7 +391,7 @@ void G_BotGatherHome(bot_t *bot) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
         if (!unit->inuse || unit->spawn_time != it->spawn_time || M_IsDead(unit)) continue;
-        if (it->state == BOT_HOMING_FIGHT) G_BotHomeFight(it, captain);
+        if (it->state == BOT_HOMING_FIGHT || it->state == BOT_HOMING_STEP) G_BotHomeFight(it, captain);
         if (it->state == BOT_HOMING_DEFEND) G_BotDefendArrive(it);
         if (it->state == BOT_HOMING_OUT && captain->home_valid) G_BotWalkBack(it, captain);
         if (it->state == BOT_HOMING_GATHERED && G_GetIssuedOrderId(unit) != aimove) it->state = BOT_HOMING_HOME;

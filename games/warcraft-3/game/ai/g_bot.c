@@ -23,10 +23,6 @@
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // of max life; BZ_COMPAT_GUESS: the item escape's (BOT_ITEM_ESCAPE)
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
-#define BOT_FLEE_UNIT_STEP 189.0f // world units; 1.29.2's Footmen, Knight and Rifleman moved this far straight away
-                                  // from their attacker (#868); the flee order's length for a unit
-#define BOT_FLEE_HERO_STEP 1200.0f // world units; 1.29.2's Mountain Kings and Paladins the same way from a third of
-                                   // their life down (BOT_FLEE_HERO_FRACTION); a Hero's flee
 #define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
                                   // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
 #define BOT_FLEE_BAND_FIRST 200.0f // hit points; the lowest of the hundreds above which a hit also steps a unit back
@@ -2700,21 +2696,6 @@ static edict_t *G_BotFleeFrom(player_t *player, edict_t *unit) {
         best = enemy, best_d = d, best_hits = hits;
     }
     return best;
-}
-
-/* The flee order: BOT_FLEE_UNIT_STEP for a unit, BOT_FLEE_HERO_STEP for a Hero, straight away from `foe` whichever way
- * the hall lies. Fix (#868): a wounded unit walked to its primary hall and left the fight. */
-static void G_BotFleeStep(edict_t *unit, edict_t const *foe) {
-    vec2_t away = Vector2_sub(&unit->s.origin2, &foe->s.origin2);
-    /* The walk order breaks no teleport already begun (the Staff of Teleportation's, G_BotUseCombatItem). Fix: the
-     * hero read its Scroll of Town Portal here; 1.29.2's computer heroes never did in six measured flights, one
-     * invulnerable 1640 from its hall with the scroll and a ready Staff in its pack. */
-    if (G_BotReadingPortal(unit)) return;
-    if (Vector2_len(&away) < 1.0f) return; /* on the enemy's own spot no way is away: wait for a step apart */
-    Vector2_normalize(&away);
-    away = Vector2_mad(&unit->s.origin2, G_UnitIsHero(unit) ? BOT_FLEE_HERO_STEP : BOT_FLEE_UNIT_STEP, &away);
-    unit_leavecombat(unit);
-    order_move(unit, Waypoint_addShared(&away));
 }
 
 /* Fix (#868): 1.29.2 steps a computer's unit back in the frame of each hit it takes under BOT_FLEE_UNIT_LIFE (its

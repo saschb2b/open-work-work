@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "unit_state_death.h"
+#include "skills/s_skills.h"
 
 void G_RunJassUnitDeathEventsNow(edict_t *unit, uint32_t first_event) {
     /* A native's scripted unit death runs the player notification before the unit notification in 1.29.2.
@@ -11,6 +12,7 @@ void G_RunJassUnitDeathEventsNow(edict_t *unit, uint32_t first_event) {
         gameEvent_t const death = *first;
         *first = *second;
         *second = death;
+        S_AttackScriptDeath(unit, n);
         break;
     }
     G_RunEventsNow();

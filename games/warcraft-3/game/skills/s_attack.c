@@ -623,15 +623,18 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
 
 /* A computer's direct Attack finishes with 851974 after its backswing (#1737). Let the immediate order be current
  * in its callbacks, and keep a replacement order they issue. The home path publishes its own point-order sequence. */
-static bool attack_complete_computer_order(edict_t *attacker, edict_t const *target) {
+static bool attack_computer_order_ended(edict_t *attacker, edict_t const *target) {
     if (!target || !target->inuse || !(target->s.flags & EF_UNIT) || !M_IsDead(target) ||
         attacker->unit_state->attack_target_spawn_time != target->spawn_time ||
         !attacker->orders->attack_ordered || G_GetIssuedOrderTarget(attacker) != target ||
-        G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return true;
+        G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return false;
     gameClient_t const *client = G_GetPlayerClientByNumber(attacker->s.player);
     /* MAP_CONTROL_COMPUTER */
-    if (!client || client->ps.number != attacker->s.player || client->jass.controller != 1) return true;
+    return client && client->ps.number == attacker->s.player && client->jass.controller == 1;
+}
 
+static bool attack_complete_computer_order(edict_t *attacker, edict_t const *target) {
+    if (!attack_computer_order_ended(attacker, target)) return true;
     uint32_t const serial = attacker->serial;
     G_PublishIssuedImmediateOrder(attacker, ORDER_ID_NAMELESS, attacker->s.player, "");
     G_RunEventsNow();
@@ -639,6 +642,27 @@ static bool attack_complete_computer_order(edict_t *attacker, edict_t const *tar
         attacker->goalentity != target || G_GetCurrentOrderId(attacker) != ORDER_ID_NAMELESS) return false;
     G_EndCurrentOrder(attacker);
     return true;
+}
+
+/* KillUnit outside backswing (#1737). Queue every chaser before dispatch, since even the first listener can
+ * issue an order and drain the remaining events. Keep the death pair behind all the completions. */
+void S_AttackScriptDeath(edict_t *target, uint32_t death) {
+    uint32_t const from = level.events.write;
+    FILTER_EDICTS(unit, unit->inuse && unit->goalentity == target && unit->currentmove &&
+                  unit->currentmove->proc == CAbilityAttack && !M_IsDead(unit) && !G_IsDeferredFree(unit)) {
+        if (!attack_holds_backswing(unit) && attack_computer_order_ended(unit, target))
+            G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
+    }
+    G_RaiseQueuedEvents(death, from);
+}
+
+void S_AttackCompletionRan(edict_t *unit) {
+    if (!unit->currentmove || unit->currentmove->proc != CAbilityAttack || !unit->orders->attack_ordered ||
+        !unit->goalentity || unit->goalentity->spawn_time != unit->unit_state->attack_target_spawn_time ||
+        !M_IsDead(unit->goalentity) || attack_holds_backswing(unit) || M_IsDead(unit) || G_IsDeferredFree(unit) ||
+        G_GetCurrentOrderId(unit) != ORDER_ID_NAMELESS) return;
+    G_EndCurrentOrder(unit);
+    attack_finish_after_combat(unit, unit->goalentity, "target_killed");
 }
 
 static bool attack_stop_if_target_invalid(edict_t *attacker) {
@@ -933,7 +957,8 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
     }
 }
 
-static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, bool is_attack);
+static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, bool defended);
+static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 
 /* A hit cannot touch the unit: out of the world, invulnerable, cycloned or dead. */
 static bool damage_target_closed(edict_t *target) {
@@ -1013,6 +1038,18 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, damage));
     /* The damage event already reads the life the potion gave (#580, #1652). */
     if (hit != HIT_OTHER) G_BotUnitHit(target, attacker);
+    /* #1783. In all three measured redirects the gathered defenders issued AImove before the Farm's
+     * damage callback. Let the entire group take its orders before any trigger can change the roster. */
+    bool const defended = primary_attack && attacker && target->health.value > damage && G_UnitIsStructure(target);
+    if (defended) {
+        uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
+        G_BotAllyHit(target, attacker);
+        if (level.events.write != from) {
+            G_RunEventsNow();
+            if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return false;
+            if (!attack_hit_same_unit(attacker, source)) attacker = NULL;
+        }
+    }
     /* GetEventDamage / BlzSetEventDamage / BlzGetEventIsAttack / BlzGetEventDamageTarget / *Type. */
     if (!t_damage_dispatch_hook(&dmg_ev, &attacker, &damage, false))
         return !target->inuse || M_IsDead(target);
@@ -1036,12 +1073,14 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         S_BlackArrowMarkHit(attacker, target, arrow_code, arrow_level);
     else if (primary_attack && attacker && !arrow_code)
         S_BlackArrowOrbOnHit(attacker, target);
-    attack_hit_reacts(target, attacker, damage, is_attack);
+    attack_hit_reacts(&dmg_ev, attacker, defended);
     return true;
 }
 
 /* What follows a hit's damage event: combat state, the call for help, death or the survivor's answer. */
-static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, bool is_attack) {
+static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, bool defended) {
+    edict_t *target = hit->target;
+    float const damage = hit->damage;
     unit_entercombat(attacker, target);
     unit_entercombat(target, attacker);
 
@@ -1064,8 +1103,8 @@ static void attack_hit_reacts(edict_t *target, edict_t *attacker, float damage, 
     bool const held = target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
-    G_BotAllyHit(target, attacker); /* a computer ally sends its home army to this building (#1627) */
-    if (is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
+    if (!defended) G_BotAllyHit(target, attacker);
+    if (hit->is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
@@ -1105,7 +1144,8 @@ void T_DamageDeflected(edict_t *target, edict_t *attacker) {
     if (!target->inuse || M_IsDead(target)) return;
     if (attacker && !attacker->inuse) attacker = NULL;
     if ((pub = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 0))) pub->is_attack = true;
-    attack_hit_reacts(target, attacker, 0.0f, true);
+    ev.damage = 0.0f; /* Deflection has no pending damage, even if a listener wrote a value. */
+    attack_hit_reacts(&ev, attacker, false);
 }
 
 /* #1652: UnitDamageTarget used to lose its source in T_DamageTyped. Both attack flags trigger healing
