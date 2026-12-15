@@ -7,9 +7,34 @@ forth. The code:
 
 - `games/warcraft-3/game/skills/s_move.c`: `move_leg_queue`, `move_chase_blocked`, `move_chase_hold`, `M_ChaseCrowded`.
 - `games/warcraft-3/game/skills/s_attack.c`: `attack_retarget_nearer`, `attack_retarget_in_crowd`.
-- `games/warcraft-3/game/g_ai.c`: `G_FindNearerEnemy`, `G_FindOpenEnemy`.
+- `games/warcraft-3/game/units/g_ai.c`: `G_FindNearerEnemy`, `G_FindOpenEnemy`.
 
 The tests are in `games/warcraft-3/game/tests/t_crowd_melee.c`.
+
+## Choosing the first target
+
+Run `python3 tools/oww.py parity tools/parity/probes/acquire-fortified.j --record` on Lost Temple.
+Each Water Elemental reports its first `EVENT_UNIT_ACQUIRED_TARGET` before movement and damage can obscure
+the choice. A Footman at (350, 70) competes with one nearer unit at (200, -70). These are the winners in 1.29.2.
+
+| Attack removed from | Siege Engine | Farm | Guard Tower | Demolisher | Footman |
+|---|---|---|---|---|---|
+| Both | Far | Far | Far | Near | Near |
+| Near only | Far | Far | Far | Far | Far |
+| Far only | Near | Far | Near | Near | Near |
+| Neither | Far | Far | Far | Near | Near |
+| Neither, far paused | Near | Far | Near | Near | Near |
+
+To isolate armor, repeat with `--import war3map.w3u=FILE`. Use version 2 original-unit string modifications
+of `udty` to `large` for hmtt, hhou and hgtw and `fort` for ocat, hpea and hrif. The disarmed Siege Engine
+and Demolisher swap outcomes. Both buildings keep theirs. The armed Demolisher now loses to the active
+Footman too. This rules out a fixed preference against mechanical units or a sort on UnitData.prio.
+
+`ai_idle_priority` models these choices within each existing bot or creep priority. Active ordinary units
+that can hit back come first. Unarmed or paused structures and Fortified targets come last. Distance decides
+within a group. This applies to standing scans only. Explicit orders, chase retargeting and the separate
+long-range creep walk toward structures keep their own rules. These pairs do not settle the full six-target
+summon scene in #1834 or the initial approach from outside acquisition range in #2313.
 
 ## Approaching a stationary Hero
 

@@ -118,6 +118,7 @@ void ai_idle(edict_t *self) {
 void order_attack(edict_t *self, edict_t *target);
 
 #define MAX_SIGHT_ENTITIES 256
+#define AI_DEFENSE_FORT 3u // UnitBalance.defType index for Fortified
 #define CREEP_STRUCTURE_RANGE 1472.0f // world units, centre to centre; 1.29.2's Neutral Hostile Footman made after
                                       // main() walked at a Town Hall or Farm from 1470, never from 1475, by day and
                                       // at night (#1181); creep_structure_walk's reach
@@ -236,6 +237,16 @@ static uint32_t ai_bot_target_priority(edict_t const *self, edict_t const *targe
     return 0;
 }
 
+/* acquire-fortified.j (#1834): a disarmed Siege Engine loses to a farther disarmed Footman, but wins with
+ * large armor. An armed tower beats a disarmed or paused Footman, yet loses to an active one. */
+static uint32_t ai_idle_priority(edict_t const *self, edict_t const *target) {
+    bool const fortified = G_UnitIsStructure(target) ||
+        (target->unit_state && target->unit_state->defense_type == AI_DEFENSE_FORT);
+    if (!unit_has_attack(target) || G_UnitHasFlag(target, UNIT_FLAG_PAUSED))
+        return fortified ? 2 : 1;
+    return fortified || !S_AttackCanTarget(target, self) ? 1 : 0;
+}
+
 /* The nearest enemy, or with skip the nearest that skip leaves: it is asked only of a candidate that would beat the
  * best so far, so an expensive test (G_FindOpenEnemy's) runs a few times, not once per enemy in range. */
 static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t *, edict_t *)) {
@@ -254,7 +265,7 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t 
     uint32_t numents = gi.BoxEdicts(&sightbox, sight_entities, MAX_SIGHT_ENTITIES, filter_sight);
     edict_t *best = NULL;
     float best_dist = FLT_MAX;
-    uint32_t best_priority = 2;
+    uint32_t best_priority = UINT32_MAX;
     FOR_LOOP(i, numents) {
         edict_t *ent = sight_entities[i];
         /* Retry a failed automatic chase later; explicit target Attack never
@@ -264,10 +275,11 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, bool (*skip)(edict_t 
             (int32_t)(self->orders->failed_chase_retry_at - level.time) > 0)
             continue;
         float const d = Vector2_distance(&ent->s.origin2, &self->s.origin2);
-        uint32_t const priority = self->orders && self->orders->creep_guard_enabled &&
+        if (guard ? d > reach + ent->collision : d >= radius) continue;
+        uint32_t priority = self->orders && self->orders->creep_guard_enabled &&
             self->s.player == PLAYER_NEUTRAL_AGGRESSIVE ?
             ai_creep_target_priority(self, ent) : ai_bot_target_priority(self, ent);
-        if (guard ? d > reach + ent->collision : d >= radius) continue;
+        if (guard) priority = priority * 3 + ai_idle_priority(self, ent);
         if ((priority < best_priority || (priority == best_priority && d < best_dist)) && !(skip && skip(self, ent))) {
             best_priority = priority;
             best_dist = d;
