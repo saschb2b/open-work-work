@@ -25,7 +25,8 @@
 #define CL_MUSIC_MAX_TRACKS 32
 #define CL_MUSIC_PLAYLIST_MAX 2048
 #define CL_MUSIC_AUDIO_TARGET_FRAMES 22050
-#define CL_MUSIC_STOP_FADE_MS 2000
+#define CL_MUSIC_DEFAULT_VOLUME 0.18 // linear gain; about -15 dB at the factory music-to-effects balance
+#define CL_MUSIC_STOP_FADE_MS 1000 // milliseconds; the audible tail is about 1.1 s with output latency (#1984)
 
 typedef enum {
     CL_MUSIC_SOURCE_NONE,
@@ -116,17 +117,13 @@ static void CL_MusicSendFinished(uint32_t session_id);
 static void CL_MusicSendSelected(uint32_t session_id, uint32_t index, int32_t position_ms);
 static void CL_MusicSendThematicSnapshot(uint32_t thematic_session_id);
 
-/* Music at zero volume pauses, as retail's Music checkbox did, so raising the slider resumes the same track. */
-static bool CL_MusicUserEnabled(void) {
-    return Cvar_Value("s_musicvolume", 1.0f) > 0;
-}
-
 static float CL_MusicUserVolume(void) {
-    return MAX(0.0f, MIN(Cvar_Value("s_musicvolume", 1.0f), 1.0f));
+    return MAX(0.0f, MIN(Cvar_Value("s_musicvolume", CL_MUSIC_DEFAULT_VOLUME), 1.0f));
 }
 
+/* Music at zero volume pauses so raising the slider resumes the same track. */
 static bool CL_MusicShouldPause(void) {
-    return cl_music.paused || cl_music.suspended || !CL_MusicUserEnabled();
+    return cl_music.paused || cl_music.suspended || CL_MusicUserVolume() <= 0.0f;
 }
 
 static float CL_MusicTargetVolume(void) {
@@ -750,7 +747,7 @@ static void CL_MusicSendThematicSnapshot(uint32_t thematic_session_id) {
 }
 
 void CL_MusicInit(void) {
-    Cvar_Get("s_musicvolume", "1", CVAR_ARCHIVE | CVAR_UI);
+    Cvar_Get("s_musicvolume", BZ_XSTR(CL_MUSIC_DEFAULT_VOLUME), CVAR_ARCHIVE | CVAR_UI);
     memset(&cl_music, 0, sizeof(cl_music));
     cl_music.music_volume = 127;
     cl_music.thematic_volume = 127;
@@ -884,8 +881,7 @@ void CL_MusicStop(bool fade_out) {
         return;
     }
 
-    /* Warcraft exposes only a fade/no-fade boolean.  Use the best-evidence
-     * two-second compatibility estimate and preserve the decoder for ResumeMusic. */
+    /* Finish the measured stop fade at zero gain and preserve the decoder for ResumeMusic. */
     start_factor = CL_MusicFadeFactor();
     cl_music.fade = CL_MUSIC_FADE_OUT;
     cl_music.fade_start_factor = start_factor;
@@ -962,6 +958,8 @@ void CL_MusicUpdate(void) {
     if (paused) CL_MusicFreezeFade();
     else cl_music.fade_clock_ticks = SDL_GetTicks();
     CL_MusicApplyVolume();
+    /* The fade can finish in ApplyVolume. Keep that pause instead of resuming the stream for one frame. */
+    paused = paused || cl_music.paused;
     S_StreamSetPaused(S_STREAM_MUSIC, paused);
     if (paused) return;
     if (!CL_MusicPumpDecoder()) {
