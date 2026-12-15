@@ -198,8 +198,9 @@ uint32_t EnumItemsInRect(jass_t *j) {
 }
 uint32_t GetItemName(jass_t *j) {
     edict_t *whichItem = jass_checkhandle(j, 1, "item");
-    cstring_t name = whichItem ? G_ObjectName(whichItem->class_id) : NULL;
-    return jass_pushstring(j, name ? name : "");
+    if (!whichItem) return jass_pushstring(j, "");
+    cstring_t const name = G_DataConfigValue(GetClassName(whichItem->class_id), "Name");
+    return jass_pushstring(j, name && *name ? G_ScriptTooltipString(name, 0) : G_ObjectName(whichItem->class_id));
 }
 uint32_t GetItemUserData(jass_t *j) {
     edict_t *whichItem = jass_checkhandle(j, 1, "item");

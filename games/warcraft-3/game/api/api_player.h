@@ -478,7 +478,7 @@ uint32_t BlzDecPlayerTechResearched(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t techid = jass_checkinteger(j, 2);
     int32_t levels = jass_checkinteger(j, 3);
-    if (whichPlayer) G_AddPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, -levels);
+    if (whichPlayer && levels > 0) G_AddPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, -levels);
     return 0;
 }
 uint32_t GetPlayerTechResearched(jass_t *j) {
