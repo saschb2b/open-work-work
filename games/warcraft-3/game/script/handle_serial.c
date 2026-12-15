@@ -4,6 +4,7 @@
  * docs/games/warcraft-3/leak-cleanup-idioms.md#how-a-dead-handle-is-told-apart.
  */
 #include "script/handle_serial.h"
+#include "script/effect_handle.h"
 #include "script/handle_ids.h"
 #include "script/multiboard.h"
 
@@ -25,6 +26,7 @@ uint32_t G_JassHandleSerial(handle_t value, cstring_t type) {
     edict_t const *ent = value;
     ggroup_t const *group = value;
     if (G_HandleIsEdict(value, NULL)) return ent->inuse ? ent->serial : ~ent->serial;
+    if (G_EffectHandleIndex(value, NULL)) return ((scriptEffect_t const *)value)->serial;
     uint32_t const object = G_JassTimerTriggerSerial(value, type);
     if (object) return object;
     uint32_t const board = G_MultiboardSerial(value); /* 0 for a destroyed board and for anything that is no board slot */

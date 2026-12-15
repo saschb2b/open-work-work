@@ -1,4 +1,5 @@
 #include "games/warcraft-3/common/effect_rotation.h"
+#include "script/effect_handle.h"
 
 uint32_t AddWeatherEffect(jass_t *j) {
     box2_t const *where = jass_checkhandle(j, 1, "rect");
@@ -27,7 +28,8 @@ static bool JassEffectType(jass_t *j, int32_t arg, wc3EffectType_t *out) {
 }
 
 static uint32_t JassPushEffect(jass_t *j, edict_t *effect) {
-    return effect ? jass_pushlighthandle(j, effect, "effect") : jass_pushnullhandle(j, "effect");
+    scriptEffect_t *handle = effect ? G_NewEffectHandle(effect) : NULL;
+    return handle ? jass_pushlighthandle(j, handle, "effect") : jass_pushnullhandle(j, "effect");
 }
 
 static uint32_t JassAbilityStringId(cstring_t ability) {
@@ -61,9 +63,13 @@ uint32_t AddSpecialEffectTarget(jass_t *j) {
         ? G_SpawnModelEffect(modelName, NULL, targetWidget, attachPointName, false)
         : NULL);
 }
+static scriptEffect_t *JassEffectHandle(jass_t *j) {
+    handle_t value = jass_checkhandle(j, 1, "effect");
+    return G_EffectHandleIndex(value, NULL) ? value : NULL;
+}
+
 uint32_t DestroyEffect(jass_t *j) {
-    edict_t *whichEffect = jass_checkhandle(j, 1, "effect");
-    G_DestroyEffect(whichEffect);
+    G_DestroyScriptEffect(JassEffectHandle(j));
     return 0;
 }
 uint32_t AddSpellEffect(jass_t *j) {
@@ -129,10 +135,7 @@ uint32_t GetAbilityEffectById(jass_t *j) {
     return jass_pushstring(j, G_AbilityEffectString(abilityId, type, index));
 }
 /* Special-effect transforms update the effect edict. Effects attached to a widget keep following it. */
-static edict_t *JassCheckEffect(jass_t *j) {
-    edict_t *effect = jass_checkhandle(j, 1, "effect");
-    return effect && effect->inuse ? effect : NULL;
-}
+static edict_t *JassCheckEffect(jass_t *j) { return G_EffectArt(JassEffectHandle(j)); }
 static void JassMoveEffect(edict_t *effect, float x, float y, float z) {
     effect->s.origin = (vec3_t){ x, y, z };
     effect->s.origin2 = (vec2_t){ x, y };
@@ -143,36 +146,33 @@ uint32_t BlzSetSpecialEffectPosition(jass_t *j) {
     return 0;
 }
 uint32_t BlzSetSpecialEffectPositionLoc(jass_t *j) {
-    edict_t *effect = JassCheckEffect(j);
+    scriptEffect_t *handle = JassEffectHandle(j);
+    edict_t *effect = G_EffectArt(handle);
     vec2_t const *location = jass_checkhandle(j, 2, "location");
-    if (effect && location)
-        JassMoveEffect(effect, location->x, location->y, CM_GetHeightAtPoint(location->x, location->y));
+    if (effect && location) JassMoveEffect(effect, location->x, location->y, handle->creation.z);
     return 0;
 }
-uint32_t BlzSetSpecialEffectX(jass_t *j) {
-    edict_t *effect = JassCheckEffect(j);
-    if (effect) JassMoveEffect(effect, jass_checknumber(j, 2), effect->s.origin.y, effect->s.origin.z);
+static uint32_t JassEffectAxis(jass_t *j, unsigned axis) {
+    scriptEffect_t *handle = JassEffectHandle(j);
+    edict_t *effect = G_EffectArt(handle);
+    if (!effect) return 0;
+    vec3_t const p = handle->creation;
+    float const v = jass_checknumber(j, 2);
+    JassMoveEffect(effect, axis == 0 ? v : p.x, axis == 1 ? v : p.y, axis == 2 ? v : p.z);
     return 0;
 }
-uint32_t BlzSetSpecialEffectY(jass_t *j) {
-    edict_t *effect = JassCheckEffect(j);
-    if (effect) JassMoveEffect(effect, effect->s.origin.x, jass_checknumber(j, 2), effect->s.origin.z);
-    return 0;
-}
-uint32_t BlzSetSpecialEffectZ(jass_t *j) {
-    edict_t *effect = JassCheckEffect(j);
-    if (effect) effect->s.origin.z = jass_checknumber(j, 2);
-    return 0;
-}
+uint32_t BlzSetSpecialEffectX(jass_t *j) { return JassEffectAxis(j, 0); }
+uint32_t BlzSetSpecialEffectY(jass_t *j) { return JassEffectAxis(j, 1); }
+uint32_t BlzSetSpecialEffectZ(jass_t *j) { return JassEffectAxis(j, 2); }
 /* In 1.29.2, Height is an absolute Z (#1995). */
 uint32_t BlzSetSpecialEffectHeight(jass_t *j) {
     edict_t *effect = JassCheckEffect(j);
     if (effect) effect->s.origin.z = jass_checknumber(j, 2);
     return 0;
 }
-uint32_t BlzGetLocalSpecialEffectX(jass_t *j) { edict_t *e = JassCheckEffect(j); return jass_pushnumber(j, e ? e->s.origin.x : 0); }
-uint32_t BlzGetLocalSpecialEffectY(jass_t *j) { edict_t *e = JassCheckEffect(j); return jass_pushnumber(j, e ? e->s.origin.y : 0); }
-uint32_t BlzGetLocalSpecialEffectZ(jass_t *j) { edict_t *e = JassCheckEffect(j); return jass_pushnumber(j, e ? e->s.origin.z : 0); }
+uint32_t BlzGetLocalSpecialEffectX(jass_t *j) { return jass_pushnumber(j, G_EffectPosition(JassEffectHandle(j)).x); }
+uint32_t BlzGetLocalSpecialEffectY(jass_t *j) { return jass_pushnumber(j, G_EffectPosition(JassEffectHandle(j)).y); }
+uint32_t BlzGetLocalSpecialEffectZ(jass_t *j) { return jass_pushnumber(j, G_EffectPosition(JassEffectHandle(j)).z); }
 uint32_t BlzSetSpecialEffectScale(jass_t *j) {
     edict_t *effect = JassCheckEffect(j);
     if (effect) effect->s.scale = jass_checknumber(j, 2);

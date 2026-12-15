@@ -293,8 +293,10 @@ void G_RunTimers(void) {
         if (!override) G_AdvanceDayClock(at / (1000.0 * TIMER_TICKS_PER_MS));
         left -= at;
         level.timer_at = level.time - (uint32_t)(left / TIMER_TICKS_PER_MS);
+        level.timer_order = hit ? 0 : timer->start_order;
         if (hit) S_RunFrameHit();
         else G_TimerExpire(timer);
+        level.timer_order = 0;
         level.timer_at = 0;
     }
     G_AdvanceTimers(left);
