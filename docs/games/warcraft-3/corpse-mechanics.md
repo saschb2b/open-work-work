@@ -18,8 +18,12 @@ not reuse the living-target spell-immunity/invisibility gate.
 The death animation remains separate from corpse timing. When that animation finishes:
 
 ```text
-ordinary unit with decay bit
+ordinary unit with raise and decay bits (deathType 3)
   -> Misc.DecayTime flesh phase
+  -> Misc.BoneDecayTime bone/remains phase
+  -> remove edict
+
+ordinary unit with only the decay bit (deathType 2)
   -> Misc.BoneDecayTime bone/remains phase
   -> remove edict
 
@@ -45,6 +49,12 @@ family (so a lone generic `Decay` sequence can serve both phases). A model with 
 usable Decay family does not block the authoritative corpse timer.
 `AI_CORPSE_RESERVED` suspends either ordinary decay phase while a consumer owns the
 corpse. The flag rides in persisted `aiflags`, so no new save pointer is required.
+
+The Demolisher, Meat Wagon, Glaive Thrower and Siege Engine have authored `deathType` 2. In the 1.29.2
+combat-death probe, the first three disappear at 91.50, 89.75 and 91.50 s after the kill. The bone timer
+starts when death presentation ends. A runtime `AI_CORPSE_UNRAISABLE` flag can deny resurrection while
+the unit's authored bits still select both decay phases. Saving during decay retains the active move and its
+remaining time.
 
 ## Cannibalize (`Acan`)
 
