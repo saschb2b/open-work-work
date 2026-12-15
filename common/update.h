@@ -23,10 +23,13 @@
 #define UPD_MANIFEST_URL UPD_RELEASES "/latest/download/update.json"
 #define UPD_DIR ".oww-update" /* in the install root: the download, staged/, old/ and the cached update.json */
 #define UPD_URL_MAX 4096 // bytes; GitHub's signed release-asset redirects run past 1500 characters
-#define UPD_MANIFEST_MAX 65536 // bytes; update.json is about 600 bytes, so a larger answer is not ours
+#define UPD_MANIFEST_MAX 65536 // bytes; existing limit for all clients, including the release's plain-text notes
 #define UPD_ASSET_MAX (1024ull * 1024 * 1024) // bytes; a release archive is ~60 MB, 1 GiB rejects garbage sizes
-#define UPD_NEWS_ENTRIES 16 // entries kept from update.json; 0.2.0's notes have 11, the launcher shows what fits
-#define UPD_NEWS_TEXT 192 // bytes of UTF-8 per title or entry; 0.2.0's longest line, its title, has 55
+#define UPD_NEWS_ENTRIES 16 // highlights; releases usually have 8-12, also bounds the bundled picture slots
+#define UPD_NEWS_TEXT 192 // bytes of UTF-8 for one heading or short change in the release reader
+#define UPD_NEWS_BODY 1024 // bytes per paragraph; the 0.12 intro alone takes 775 bytes
+#define UPD_NEWS_GROUPS 10 // topics; one per changelog area plus room for a new one
+#define UPD_NEWS_ROWS 384 // short changes across all topics; 0.15 has 129
 
 /* The release file this build downloads and the executable's place inside it (and so inside the install). The
  * Linux archive is what the Steam Deck runs; platforms without a key here never look for updates. */
@@ -62,15 +65,25 @@ typedef struct {
     uint8_t sha256[32]; /* its SHA-256 */
 } updManifest_t;
 
-/* The newest release's news as the launcher's What's New shows it (client/cl_launcher.c): update.json's title and
- * entries, which tools/update_manifest.py takes from the release's players' notes (docs/releases/<tag>.md). Plain
- * UTF-8 text. */
+/* One folded topic or Fixes in the release reader. Indices survive the updater's locked snapshot copy. */
+typedef struct {
+    char title[UPD_NEWS_TEXT];
+    uint32_t first, count;
+} updTopic_t;
+
+/* Plain text from tools/update_manifest.py. Older feeds have only the tag, title and highlight headings. */
 typedef struct {
     char tag[32];                                  /* vX.Y.Z; the release notes' address is built from it */
     char title[UPD_NEWS_TEXT];                     /* the release's one-line summary; may be empty */
     char entries[UPD_NEWS_ENTRIES][UPD_NEWS_TEXT]; /* its entries' headings, in the notes' order */
     uint32_t num_entries;
     uint32_t total_entries;                        /* full non-empty entry count, including those past UPD_NEWS_ENTRIES */
+    char intro[UPD_NEWS_BODY], notice[UPD_NEWS_BODY];
+    char details[UPD_NEWS_ENTRIES][UPD_NEWS_BODY];
+    uint32_t pictures;                             /* installed screenshot slots, one bit per highlight */
+    updTopic_t topics[UPD_NEWS_GROUPS];
+    char rows[UPD_NEWS_ROWS][UPD_NEWS_TEXT];
+    uint32_t num_topics, num_rows;
 } updNews_t;
 
 /* Incremental SHA-256 (FIPS 180-4), fed as a download comes in: the SHA family's shared stream (common/sha.h). */

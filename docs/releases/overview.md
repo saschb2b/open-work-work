@@ -21,7 +21,8 @@ layout follows Cyberworld Endless's release notes.
       one line, its lead sentence without the bold. Most of these bring the game closer to 1.29.2; one sentence
       above the blocks says so and links the [parity report](https://saschb2b.github.io/open-work-work/parity/).
     - **`## 🔧 Fixes`**: the Fixes area as plain lines, not folded.
-- Only the Highlights are `###` headings, so the launcher's What's New lists those and nothing else. A folded block
+- Only the Highlights are `###` headings. The launcher pairs each with its paragraph, gives each folded block
+  a topic of its own and collects the final bullets under Fixes. A folded block
   is HTML that GitHub and the site both render; keep the blank lines, which let Markdown work inside it:
 
   ```html
@@ -40,9 +41,9 @@ layout follows Cyberworld Endless's release notes.
   `tools/release_notes.py` rewrites them to the tag's raw files and links to other pages to the tag's blob view.
 - The words are the CHANGELOG's: short, for players who know Warcraft III, never explaining the original's own
   mechanics.
-- The title line and the `###` headings (the Highlights) are also the launcher's What's New:
-  `tools/update_manifest.py` writes them into `update.json` as plain text ([updates](../updates.md#whats-new)), so
-  each heading has to read on its own.
+- Write the title and each highlight heading to stand alone. Older launchers read just those lines from
+  [the feed](../updates.md#whats-new). The installed launcher also shows the first local `.jpg` in each
+  highlight. If the first highlight has no picture, it uses the opening picture.
 - Pages before 0.11.0 show every entry as a `###` with its picture; they stay as published.
 
 ## The releases

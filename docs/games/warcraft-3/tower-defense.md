@@ -53,7 +53,7 @@ Keep the map, extracted script and measurements under `build/`.
   point value to the Peon's owner. [Group queries](jass-groups.md#group-enumerations) skip queued units.
   A producer pending removal cannot complete another item on the way out.
 - **Missed corners.** A separate stress test recycles the whole waypoint pool while two runners share a
-  destination. `move_check_goal` recovers the issued point for individual Move and Smart orders without
+  destination. `move_ensure_goal` recovers the issued point for individual Move and Smart orders without
   publishing another order. Formation slots and interaction targets cannot be reconstructed this way.
 
 Run `python3 tools/oww.py test wc3-engine 'wc3_tower*'` for combat and training. The related tests are

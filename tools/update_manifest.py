@@ -8,10 +8,11 @@ always serves the newest one. It names the release's version, tag and network pr
 file its name, size and SHA-256, which the game checks before it unpacks the file. It holds no address: the game
 builds it from the tag, so update.json cannot send a download anywhere else.
 
-The launcher's What's New (client/cl_launcher.c) shows its title and entries: the centred <h2> and the "### "
-headings of docs/releases/TAG.md, else the CHANGELOG section's bold lead sentences, as plain text.
+The launcher reads plain text from the same page. Only the installed copy carries screenshots.
 
     python3 tools/update_manifest.py vX.Y.Z dist > dist/update.json
+    python3 tools/update_manifest.py --notes X.Y.Z [notes.json]
+    python3 tools/update_manifest.py --bundle X.Y.Z build/share/warcraft-3/release-notes.json
 """
 import hashlib
 import html
@@ -58,16 +59,56 @@ def protocol(root=ROOT):
     return int(found.group(1))
 
 
-def plain(text):
-    """One line the launcher draws as it is: no HTML, links as their words, no Markdown marks, no < or > (the
-    game's fonts read those as markup) and no closing full stop on a heading."""
+def paragraph(text):
+    """Keep punctuation in descriptions. Images, link targets and font markup never reach the text renderer."""
+    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", "", text)
     text = re.sub(r"<[^>]*>", "", text)
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = html.unescape(re.sub(r"[`*]", "", text)).replace("<", "").replace(">", "")
-    return re.sub(r"\s+", " ", text).strip().rstrip(".")
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def news(tag, root=ROOT):
+def plain(text):
+    return paragraph(text).rstrip(".")
+
+
+def section(title, text):
+    """Count actual rows, including wrapped Markdown bullets, independently of the summary's printed count."""
+    rows = re.findall(r"^- (.+(?:\n[ \t]+.+)*)", text, re.M)
+    return {"title": plain(title), "entries": list(filter(None, map(paragraph, rows)))}
+
+
+def feature_page(text, pictures):
+    """Since 0.11 only highlights have ### headings. Preserve their bodies and the two other sections too."""
+    parts = re.split(r"^## [^\w\n]*(Highlights|Everything else|Fixes)\s*$", text, flags=re.M)
+    blocks = dict(zip(parts[1::2], parts[2::2]))
+    if "Highlights" not in blocks:
+        return {}
+    paragraphs = re.findall(r"<p\b[^>]*>(.*?)</p>", parts[0], re.S)
+    intro = list(filter(None, map(paragraph, paragraphs)))
+    notice = " ".join(s for s in re.split(r"(?<=\.)\s+", " ".join(intro[1:])) if "GitHub" not in s)
+    entries, details = [], []
+    for heading, body in re.findall(r"^### ([^\n]+)\n(.*?)(?=^### |\Z)", blocks["Highlights"] + "\n", re.M | re.S):
+        title = plain(heading)
+        if not title:
+            continue
+        image = re.search(r'<img\b[^>]*\bsrc="([^"]+)"', body)
+        if not details and not image:  # the opening picture can double as the first highlight's
+            image = re.search(r'<img\b[^>]*\bsrc="([^"]+)"', parts[0])
+        if image and pictures is not None:
+            pictures[len(details)] = image.group(1)
+        entries.append(title)
+        details.append(paragraph(body))
+    groups = []
+    for summary, body in re.findall(r"<summary>(.*?)</summary>(.*?)</details>", blocks.get("Everything else", ""), re.S):
+        groups.append(section(re.sub(r"\s*\(\d+\)$", "", paragraph(summary)), body))
+    if "Fixes" in blocks:
+        groups.append(section("Fixes", blocks["Fixes"]))
+    return {"intro": intro[0] if intro else "", "notice": notice, "entries": entries, "details": details,
+            "sections": [group for group in groups if group["title"] and group["entries"]]}
+
+
+def news(tag, root=ROOT, pictures=None):
     """The release's title and entries for the launcher, or {} with a warning when it has no notes yet."""
     found = release_notes.source(tag, str(root))
     if not found:
@@ -77,12 +118,13 @@ def news(tag, root=ROOT):
     kind, text = found
     if kind == "page":
         title = re.search(r"<h2[^>]*>(.*?)</h2>", text, re.S)
-        entries = re.findall(r"^### (.+)$", text, re.M)
     else:  # the CHANGELOG's section: its first sentence, then each entry's bold lead sentence
         title = re.match(r"([^\n-][^.]*\.)", text)
-        entries = re.findall(r"^- \*\*(.+?)\*\*", text, re.M)
     out = {"title": plain(title.group(1))} if title else {}
-    return {**out, "entries": [plain(e) for e in entries if plain(e)]}
+    if kind == "page" and (page := feature_page(text, pictures)):
+        return {**out, **page}
+    entries = re.findall(r"^### (.+)$" if kind == "page" else r"^- \*\*(.+?)\*\*", text, re.M)
+    return {**out, "entries": list(filter(None, map(plain, entries)))}
 
 
 def manifest(tag, folder, root=ROOT):
@@ -119,7 +161,28 @@ def latest_tag(root=ROOT):
     return max(tags)[1] if tags else None
 
 
-def bundled_notes(version, root=ROOT):
+def install_pictures(tag, pictures, folder, root):
+    """Only copy this tag's checked-in screenshots. Slots keep both the output names and the install size bounded."""
+    mask = 0
+    for index in range(16):  # UPD_NEWS_ENTRIES
+        dest = folder / "release" / f"{index}.jpg"
+        src = pictures.get(index, "")
+        if src and re.fullmatch(rf"\.\./images/{re.escape(tag)}/[\w.-]+\.jpg", src):
+            path = root / "docs/images" / tag / Path(src).name
+            if path.is_file():
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                data = path.read_bytes()
+                if not dest.is_file() or dest.read_bytes() != data:
+                    dest.write_bytes(data)
+                mask |= 1 << index
+                continue
+        if src:
+            print(f"update_manifest: no bundled picture for {tag} highlight {index + 1}: {src}", file=sys.stderr)
+        dest.unlink(missing_ok=True)
+    return mask
+
+
+def bundled_notes(version, root=ROOT, folder=None):
     """Bundled release-notes.json payload for the build: this release's notes, or the newest release for dev builds."""
     tag = None
     if re.fullmatch(r"v?\d+\.\d+\.\d+", version):
@@ -128,28 +191,40 @@ def bundled_notes(version, root=ROOT):
         tag = latest_tag(root)
     if not tag:
         return None
-    data = news(tag, root)
+    pictures = {}
+    data = news(tag, root, pictures)
+    if folder is not None:
+        data["pictures"] = install_pictures(tag, pictures, folder, root)
     return {"tag": tag, **data} if data else None
 
 
+def encode(data):
+    """Keep update.json within the read buffer of already installed versions (UPD_MANIFEST_MAX)."""
+    text = json.dumps(data, indent=2) + "\n"
+    if len(text) >= 65536 - 1:  # ASCII JSON, leave room for the reader to see EOF and append a terminator
+        raise SystemExit("update_manifest: release notes too large for the 64 KiB launcher buffer")
+    return text
+
+
 def main(argv):
-    if len(argv) in (3, 4) and argv[1] == "--notes":
-        data = bundled_notes(argv[2])
+    bundle = len(argv) == 4 and argv[1] == "--bundle"
+    if bundle or (len(argv) in (3, 4) and argv[1] == "--notes"):
+        data = bundled_notes(argv[2], folder=Path(argv[3]).parent if bundle else None)
         if not data:
             return
-        text = json.dumps(data, indent=2) + "\n"
+        text = encode(data)
         if len(argv) == 4:
             out = Path(argv[3])
             if out.is_file() and out.read_text(encoding="utf-8") == text:
                 return
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(text, encoding="utf-8")
+            out.write_text(text, encoding="utf-8", newline="\n")
         else:
             print(text, end="")
         return
     if len(argv) != 3:
         raise SystemExit(__doc__)
-    print(json.dumps(manifest(argv[1], argv[2]), indent=2))
+    print(encode(manifest(argv[1], argv[2])), end="")
 
 
 if __name__ == "__main__":

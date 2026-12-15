@@ -162,6 +162,10 @@ through the tick. A full tick gains 20 at 350, so testing at its end could stop 
 early. Gaps at 350 went from 56, 64, 52, 60 and 48 to 36, 44, 52, 40 and 48. At 200 they are now
 58, 61, 59, 57 and 60. The actual collision check still covers one step.
 
+At equal speed, measure the gap from the follower's present position. Testing after advancing
+only the follower made walker 5 wait in the pile even with its follower removed. A centre
+half a cell across is already in the next lane. Keep the full walking corridor for collisions.
+
 At equal speed 200 the nine followers starting 32 to 64 behind in steps of four all moved at
 least half a cell sideways in the first 0.7 s in 1.29.2. The six-unit columns starting 32, 48, 64
 and 80 apart all paused on the way and finished at 13.3, 12.4, 12.3 and 11.9 s. Open Work Work
@@ -185,8 +189,14 @@ reached -10.1 for x 0, and with Locust it reached -4.1 for x 8. The idle unit in
 
 The distinction matters at the end of a point Move. `move_cell_arrival` checks the same cells as
 `CreateUnit` without changing the order's destination. When a cell is taken the walker stops on
-the approach within one step of the first free ring. If already sharing a cell it walks towards
-a free spot. Through traffic still tests the walking circles. The 35 Shades in scene D occupy 35
+the approach within one step of the first free ring. Check the square ring as well as the
+distance to its first free spot. Distance alone left the tail five rows back. If two walkers
+finish in one cell on a deep ring, one can take the first free adjacent centre farther out,
+with a clear line to it. In the centred run at 18.6 s, walkers 8 and 13 shared cell (0,3).
+At 18.7 s, 13 had gone from (7.6,112) to (48,144). Walker 10 had done the same beside 4
+at 16.4 s, from (74.4,−60.2) to (80,−80). See `t_move_gather_ring.c`.
+
+Through traffic still tests the walking circles. The 35 Shades in scene D occupy 35
 different cells in 1.29.2 by 18 s, with the closest two only 13.8 units apart at 27 s. Here the
 35 occupy separate cells by 16 s, the closest pair 15.6 apart. See `t_zero_collision_column.c`.
 
@@ -197,22 +207,23 @@ The camera is fixed at the destination. The clock starts two seconds before the 
 Count a unit as moving when its position changed by more than one unit in the previous 0.5 s.
 An order can end before the last turn. In 1.29.2 at 15 s there are 16 moving but 15 orders.
 
-| Measurement | Before | After | 1.29.2 |
+| Measurement | Before pile release | With pile release | 1.29.2 |
 |---|---:|---:|---:|
-| Moving at 15 s | 0 | 11 | 16 |
-| Last walker stops | 14.5 s | 18.5 s | 20.0 s |
-| Final x × y span at 27 s | 213 × 166 | 216 × 211 | 202 × 239 |
-| Within 100 of the click | 30 | 26 | 25 |
-| Facing within 45° of the click, excluding the exact centre | 11 | 35 | 35 |
+| Started at the first 0.1 s read | 32 | 15 | 15 |
+| Moving at 15 s | 11 | 19 | 16 |
+| Final x × y span at 27 s | 216 × 211 | 201 × 207 | 202 × 239 |
+| Within 100 of the click | 26 | 26 | 25 |
+| Facing within 45° of the click, counting the centre | 35 | 35 | 35 |
 
-From the south 1.29.2 has 14 moving at 15 s, the last stopping at 19.0 s, and 26 inside 100 in a
-203 × 224 footprint. Here it was 0, 14.5 s, 29 and 140 × 207 before and is 15, 18.6 s, 26 and
-193 × 250. A single cell is still held even when its occupant can be walked through. An arriving
+After the first 15, the remaining walkers first moved over eight more 0.1 s reads,
+five in 1.29.2. From the south the same probe now gives 20 moving at 15 s, 26 inside
+100 and 35 distinct cells in a 177 × 188 footprint. The paired 1.29.2 run gave 13, 26
+and 35 in 239 × 193. A single cell is still held even when its occupant can be walked through. An arriving
 walker inside the free ring of a deeper crowd walks out of it, respects a yield already in progress
 and faces the original point at its turn rate. `t_zero_collision_gather.c` runs the same wave on
 the test map and gives the same numbers as the live game.
 
-On the way (x < −200, 2.2 to 11 s), walking ticks and stands of the 35 compare as follows:
+The earlier close-up change measured the 35 on the way (x < −200, 2.2 to 11 s) as follows.
 
 | On the way | Before | After | 1.29.2 |
 |---|---:|---:|---:|
@@ -259,7 +270,7 @@ went north. One on the west edge went west. From a cell centre the first 30 ms u
 the edge is the third, 18 units at this speed.
 
 The path service checks adjacent placement squares before the walkers take their steps.
-For independent destinations it records a free side by request number for this tick. Turning
+For both shared and independent destinations it records a free side by request number for this tick. Turning
 back after the step costs movement updates. Otherwise a walker on the rear edge can reoccupy
 its cell before the centre gets a chance to move. A boxed walker keeps its request and retries
 after four movement updates, the common 0.12 s stand for both footprint sizes. The measured
@@ -271,9 +282,9 @@ its destination as it waits. On a flat map with twenty Footmen, sampled every 30
 2 degrees at 0.30 s and stepped east as the row ahead moved. A free rear square alone used to
 send it west on tick three. Keep the request while the walker ahead is also queued. When the
 lane opens, adjacent cells can already overlap at walking radius. Allow a separating slide
-in that case, since closing the gap along the line cannot succeed. Shared
-destinations still use the column and gather rules above. Applying the same side steps there
-narrowed the centred gather to 162 across the walk, against 239 in 1.29.2.
+in that case, since closing the gap along the line cannot succeed. A spaced formation can
+round to adjacent squares too. Only a neighbour within the combined half widths of the
+two placements counts as packed.
 
 `t_move_pile_trail.c` follows the edge through the turn. Walkers 1, 2 and 9 of the two-cell
 pile face north and need another tick to turn south. Consuming the request while outside
@@ -282,17 +293,36 @@ Only a translated hop sets the runtime navigation state `MOVE_NAV_SIDE_HOP`. Dir
 alone is ambiguous because egress can also start before a route exists. After a hop,
 check the next footprint along the goal axis against walkers heading the same
 way before turning back onto the route. Walker 6 waits after going north in the one-cell
-pile and walker 9 waits after going south in the two-cell pile. The check ends on leaving
-the departure square for the route. It does not reproduce every subsequent stop in #1608,
-including the one-cell walker 5's stand at x offset 54.
+pile and walker 9 waits after going south in the two-cell pile. Read the row before any
+walker takes a step. If still blocked on the next look, continue along the free edge.
+Walker 7 first went west, then turned north along the back of the pile. In the two-cell
+pile, walker 4 stopped at x offset 12 while its neighbour moved past its corner.
 
 `path-cohorts.j` holds the ten starting positions fixed. In scenes 0 and 1, walker 5
 went north by 13 at the first 0.1 s read and stood at (53,19) from 0.5 through 0.7 s
 in 1.29.2, both for separate goals and for one point. Ordering walkers 5–9 two reads
 later (scenes 2 and 3) changed its first step to (11,1). Walker 7 still went west.
 All ten requests fit in one native service. Changing their priority cannot fix that
-later stand. Giving shared goals the same opening hops alone narrowed the 35-unit
-gather to 169 across the walk, against 239 in 1.29.2.
+later stand. In another run removing just walker 6 before issuing the orders removed
+5's stand. The follower's pass makes 5 wait. A walker still waiting for its own path
+cannot be made to stand a second time by a pass.
+
+In the matched native run, walker 5 stood at (49,16) for separate goals and (47,16)
+for one goal through 0.9 s. With the delayed orders it instead reached (119,−1)
+and (119,−2) at that read. In 1.29.2 it stood at (22,−2) in both delayed runs.
+
+At speed 350, facing east, walkers 17–20 of the 35-unit wave start on the north edge
+at y 80. The first moving update still has an eastward component as they turn inside
+`PropWindow`. Their first two displacements from the start were (3,9) and (2,20).
+Walkers 19 and 20 then waited behind the occupied square, turned north again and
+reached y 130 while 17 and 18 went east. See `t_move_pile_release.c`.
+
+When replacing a wave, `RemoveUnit` hides the old unit immediately and frees its handle
+at the end of the frame. Skip that unit in both the request pass and the Move step.
+Otherwise the last walker at (113.6,−6) relative to the spawn could ask the new walker
+at (144,−16) to stand for 0.6 s. In a sequence of piles this held the centre of 20
+Footmen until 1.02 s. It now moves by 0.42 s, against 0.33 s in the paired 30 ms reads.
+See `t_move_replaced_wave.c`.
 
 At the right-angle crossing in #1608, two walkers of collision zero approach (512,0) from
 256 west and south at speed 350. One stood from 0.69 to 0.84 s in 1.29.2. The blocked walker
@@ -338,23 +368,34 @@ Here a walker with a body that a standing unit stops now stands and asks for a n
 paragraph describes for a leg's first path; once served, its detour round the standing bodies is searched at once
 (`move_wait_at_blocker` in `s_move.c`, [crowd melee](crowd-melee.md#the-clash)). It asks once per 500 ms and slides
 round in between (the U pocket below); an attack asks again each tick until that search has run,
-and so stands while standing units shut its way. Two parts still differ: 1.29.2's
-walker stands 68 short of the blocker where ours stands at contact, and the 1.29.2 delays above fall as the flood
-grows from 20 to 80 orders every 0.03 s, which the order of service alone does not explain
-([#1228](https://github.com/saschb2b/open-work-work/issues/1228)).
+and so stands while standing units shut its way. In 1.29.2 the walker stands 68 short
+of the blocker. Here it stands at contact.
+
+A detour requested after the path pass waits behind the outstanding work of that
+pass. Replacing a walker's order drops its old request. With 80 orders every 0.03 s
+the same 400 Shades get new orders every 0.15 s. This clears earlier work faster
+than with 20. It also wraps the waypoint ring during the walk. Recover the issued
+click without restarting the leg (`t_move_path_requeue.c`). The first sideways step
+was at 1.23, 1.41 and 1.32 s with 0, 20 and 80 orders respectively, against 1.20,
+1.47 and 1.20 s in 1.29.2. The earlier native pass gave 1.23 s for all three and
+lost the last walk when its slot was reused.
 
 Move serves each leg's first path the same way (`move_path_granted` in `s_move.c`). A leg asks when it
 starts (`move_reset_progress`), and the first walker to ask in a tick runs that tick's pass. The pass
-hands out 29 paths for each 0.06 s service in the tick. A walker whose request is
-unserved stands in its route wait. With 300 far-off walkers ordered with the columns, the columns'
-first step moves from 0.2 s to 0.8 or 0.9 s (1.29.2: 0.7 or 0.8 s):
+charges each search to the current 0.06 s service. A walker whose request is
+unserved stands in its route wait. In the 400-unit replay the native 0.1 s reads combined
+the services into 29, 58, 58, 29, 58, 58, 29, 58 and 23 starts. For 200 going 3400 the reads
+gave 37, 74, 74 and 15. `t_move_path_cost.c` shifts the first read to check the individual
+service boundaries.
 
 | Columns of `zero-collision-columns.j` | First step | Pauses |
 |---|---|---|
 | Before, with 300 walkers | 0.2 s | 97, 1, 1, 1 |
-| After, with 300 walkers | 0.8 to 0.9 s | 138, 42, 37, 37 |
+| Fixed count, with 300 walkers | 0.8 to 0.9 s | 138, 42, 37, 37 |
+| Search work, with 300 walkers | 0.8 s | 57, 38, 52, 39 |
 | 1.29.2, with 300 walkers | 0.7 to 0.8 s | 97, 70, 69, 54 |
-| After, 300 idle | 0.2 to 0.3 s | 28, 1, 1, 1 |
+| Fixed count, 300 idle | 0.2 to 0.3 s | 28, 1, 1, 1 |
+| Search work, 300 idle | 0.3 s | 26, 8, 21, 9 |
 | 1.29.2, 300 idle | 0.2 s | 49, 38, 25, 26 |
 
 **Order across ticks.** `path-cohorts.j` scenes 4–7 put 100 Shades at x −1200,
@@ -368,18 +409,52 @@ The first displacement over one unit in 1.29.2 fell in these 0.1 s reads.
 | Separate | 0.1–0.7 s | 0.8 s |
 | Shared | 0.1–0.7 s | 0.7–0.9 s |
 
-`move_request_path` stamps both new legs and retries with the tick they asked.
-When demand exceeds capacity, older ticks go first and the newest request within
-each tick goes first. A replacement order gets a fresh stamp. Loading clears requests.
-`t_path_cohorts.c` checks grants directly after three native services. Of 87 grants,
-80 now go to the earlier group and seven to the later one, previously 67 and 20.
-This only models ordering. In the native separate-goal replay the last group still
-starts at 0.2–0.3 s. A turn or an occupied square can delay movement after a grant.
+`S_MoveRequestPath` stamps both new legs and retries with the tick they asked.
+When demand exceeds capacity, older ticks go first. Within a tick, serve orders
+already waiting at the pass before detours requested afterwards, newest first in
+each group. A replacement order gets a fresh stamp. Loading clears requests.
+`t_path_cohorts.c` checks every grant through both waves. On straight lanes with
+87 grants after three services, 80 go to the earlier group and seven to the later one.
+A turn or an occupied square can delay movement after a grant. `t_move_path_cost.c`
+also checks the first actual displacement.
 
-Two parts are not modelled yet. A path's cost (the 3400 paths fit more to a batch) counts as one request
-each. A zero-collision walker's re-path does not use the budget: it still slides round a blocker without asking
-for a path ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)). Wintermaul's left lane hardly
-changes with the budget: at 105 s its front is at −2248 and its mean at 357 (1.29.2: 509 and 3007). The
+**Blocked clicks.** The north end of the row reaches the unwalkable map boundary.
+Place 12 walkers at x −1200, y 2320 to 3024 in steps of 64, and order them east.
+All 12 started together for (0,3056). For (0,3072), the next cell, they started in
+fours at 0.06, 0.18 and 0.30 s, even though the resolved row was the same. Varying
+the x coordinates of the blocked goals kept the groups of four. Behind 80 earlier
+orders the delay disappeared. `S_MoveBeginPathService` therefore records when each
+request can run before charging routes to the queue. `t_move_path_edge.c` checks
+both the boundary and the overlap with work for earlier orders.
+
+In the matched replay the simultaneous 100 finished starting at 1.1 s for separate
+goals and 0.9 s for one goal (1.29.2 took 1.2 and 0.9 s). In both staggered scenes
+the first 80 finished starting at 0.7 s. The later 20 moved at 0.7 s on separate
+goals and 0.7–0.9 s on one goal.
+
+**Work per search.** On the flat map, move the start of the row in `path-cost.j`
+32 units at a time and vary the length of a straight run. For 11, 15, 20, 24 and 35
+cells the first batches were 92, 69, 53, 45 and 31. They fit a service starting a
+new search while at most 1100 cells have been charged, including the starting cell
+of each path. The search that crosses the limit finishes. No excess carries over.
+
+For long runs the batch repeats every 16 starting cells. The first leg ends one
+cell into a sector at least 20 cells away, unless the destination sector comes first.
+Measure that distance from the actual position to the candidate cell centre. A
+half-cell shift can change the selected sector. This predicts all six unequal
+batches of the 200-unit 3400 run above. Translating the 100-unit 1200 grid to
+(−1280,−1500) changes the batches to 37, 31, 29 and 3 in 1.29.2.
+
+`s_move_budget.c` estimates oblique work from the combinations of diagonal and
+straight steps to the first turn and checks both sides of each diagonal. The cost
+is independent of the host's speed and the state of a cached route field. This
+models the delay across the group. Individual oblique batch boundaries can differ.
+With a band in the way the first turn comes from the
+[bounded search](pathfinding.md#many-walkers-to-points-of-their-own).
+
+A zero-collision walker can still slide round a blocker without asking
+for a path ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)). In the earlier fixed-count
+budget run Wintermaul's left lane at 105 s had its front at −2248 and its mean at 357 (1.29.2: 509 and 3007). The
 490 Shades are ordered at once and all walk within about 1 s, so the budget cannot account for the slow lanes
 ([#969](https://github.com/saschb2b/open-work-work/issues/969)). Counting idle units in a leg's first route
 ([#1307](https://github.com/saschb2b/open-work-work/issues/1307), below) leaves it as well: the front at 105 s is at

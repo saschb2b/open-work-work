@@ -25,8 +25,8 @@ What's New:
 - **A copy that cannot update itself** (a Flatpak, a read-only folder, settings kept beside the game, a folder that
   is not a release's) says why in the banner, and **Releases** opens github.com/saschb2b/open-work-work/releases.
 - **What's New** shows the installed release's bundled notes (`share/warcraft-3/release-notes.json`) right away and
-  updates to the newest release's title and entries once `update.json` is fetched ([below](#whats-new)); **Release
-  Notes** opens its page.
+  previews a newer release's [highlights and changes by topic](#whats-new) when the check finishes.
+  **Release Notes** opens its page.
 
 Mouse, keyboard and controller reach these buttons like the rest of the page, so Steam Deck Game Mode needs no
 keyboard. A start that goes past the launcher (`-play`, `+map`, `-data`, **Start the game directly**) still looks;
@@ -92,22 +92,31 @@ starts for an hour.
 
 ### What's New
 
-`title` and `entries` (since 0.3.0) are the launcher's news: plain text, no markup. `tools/update_manifest.py` takes
-them from the release's notes page `docs/releases/<tag>.md` (the centred `<h2>` and every `### ` heading: since
-0.11.0 only the Highlights, [release notes](releases/overview.md)), else from
-its `CHANGELOG.md` section (the first sentence and each entry's bold lead sentence), with HTML, links' addresses,
-backticks, `*`, `<`, `>` and a closing full stop removed. A tag with neither gets no news and a warning on stderr.
-The build also writes `share/warcraft-3/release-notes.json` (`tools/update_manifest.py --notes $(OWW_VERSION)`) so
-every installed copy displays its own changelog immediately — even offline or with `cl_update_check 0` — until an
-online `update.json` brings newer notes.
+`tools/update_manifest.py` reads [the release page](releases/overview.md) once for each output. Older launchers
+use `title` (the centred heading) and `entries` (the `###` headings). Since 0.11 only highlights have those headings.
+Stopping there lost both the explanations and the folded changes. A page with a Highlights section now supplies
+these optional plain-text fields as well.
 
-The game reads both files with `UPD_ParseNews` (`common/update.c`), apart from the download's `UPD_ParseManifest`, so
-news that does not parse never stops an update: JSON escapes are decoded (`\u` with surrogate pairs to UTF-8), and a
-broken string, `\u0000` or a raw control character drops the news. It keeps up to `UPD_NEWS_ENTRIES` (16) entries
-of up to `UPD_NEWS_TEXT` (192) bytes, cut at a whole character, while counting every non-empty entry in `total_entries`
-for the "and N more in the release notes" footer; empty entries are skipped. Older copies ignore both
-keys. **Release Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`, built from the tag
-(`UPD_NotesUrl`), like the downloads.
+- `intro` and `notice` carry the opening pitch and compatibility note.
+- `details` holds one paragraph per heading, in the same order as `entries`.
+- `sections` holds a title and an array of changes for each folded area and for Fixes. The counts come from the
+  non-empty rows, so editing a summary's printed count cannot hide changes.
+
+Without a page, the tool uses the first sentence and bold leads from `CHANGELOG.md`. A tag with neither gets a
+warning and no news. Both outputs must fit the existing 64 KiB reader, including the download metadata in
+`update.json`. The generator fails before publishing an oversized file.
+
+`make install-share` runs the tool with `--bundle` to write `share/warcraft-3/release-notes.json` and numbered
+`release/<index>.jpg` files beside it. Only local pictures from `docs/images/<tag>/` qualify. Bit zero of
+`pictures` means the first highlight has a screenshot, and so on. The launcher ignores that field in online
+feeds. A check for the installed tag keeps the illustrated copy. A newer release can be previewed as text
+without fetching images. `CL_UpdateNews` copies the snapshot under the updater lock only when its serial changes.
+
+`UPD_ParseNews` decodes both files independently of `UPD_ParseManifest`, so a malformed story cannot block a
+download. It decodes JSON escapes to UTF-8, rejects broken strings and embedded NULs, and shortens text at a
+whole character. Buffers hold 192 bytes per short line and 1024 per paragraph. It keeps 16 highlights and
+counts any extra headings for the footer. The topic index allows 10 groups and 384 rows in total. **Release
+Notes** opens the GitHub release URL built from the validated tag by `UPD_NotesUrl`.
 
 ## How it works
 
@@ -117,7 +126,8 @@ keys. **Release Notes** opens `https://github.com/saschb2b/open-work-work/releas
 | `common/update_apply.c` | The `.tar.gz` (Linux) and `.zip` (Windows) readers on zlib, the entries a release may hold, staging, and the move into the install with rollback |
 | `client/cl_http.c` | HTTPS GET: libcurl on Linux, WinHTTP on Windows, redirects followed by hand |
 | `client/cl_update.c` | The cvar and commands, the start's look and the download on a thread, the state and news the launcher reads (`CL_UpdateStatus`, `CL_UpdateNews`) |
-| `client/cl_launcher.c` | The Update row (`CL_LauncherUpdateView`: each state's line and button) and What's New |
+| `client/cl_launcher.c` | The Update row (`CL_LauncherUpdateView`) and input routing |
+| `client/cl_launcher_news.c` | What's New, its highlights, picture viewer, topic index and page breaks |
 | `common/main.c` | `-version`, `Sys_ApplyStagedUpdate` before `Com_Init`, `Sys_Relaunch` for Restart |
 | `tools/update_manifest.py` | update.json from the release's files, and its news from the release's notes (`tools/release_notes.py`) |
 
@@ -206,11 +216,12 @@ prints its build ([main-menu version text](ui-authoring.md#main-menu-version-tex
   staging, the move into a made-up install (Warcraft III's files, a map and the player's config untouched), a
   discarded older stage and a failed move put back.
 - `make test-update-manifest`: the tool's update.json from made-up files, its refusals, the news from a notes page,
-  from the CHANGELOG and from neither, and its platform keys and names against `common/update.h`, the workflow and
+  from the CHANGELOG and from neither, picture selection, size limits and platform keys against `common/update.h`, the workflow and
   the C test.
 - `make test-commands`: `launcher.update_row_follows_the_updater` checks every state's line and button;
   `launcher.whats_new_comes_from_update_json` reads a local feed through the real launcher, opens Release Notes and
-  looks again with Check Now.
+  looks again with Check Now. The `launcher.release_reader*` tests browse highlights and topics, page with
+  the keyboard and mouse, go back by controller and refresh the feed while reading.
 
 **End to end with a local feed.** `OWW_UPDATE_FEED=<folder>` reads `update.json` and the release file from a
 folder instead of GitHub (and lets a `com_frame_limit` run look). This plays a whole update without a release:
