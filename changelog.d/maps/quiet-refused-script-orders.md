@@ -1,0 +1,1 @@
+- **Refused map-script orders stay quiet.** Failed scripted training and item pickups keep their result for the map, while mouse and hotkey orders still show and play their errors.

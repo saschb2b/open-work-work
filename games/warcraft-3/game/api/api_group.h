@@ -1,3 +1,5 @@
+#include "units/script_order.h"
+
 #define IS_UNIT(ent) (ent->svflags & SVF_MONSTER)
 #define GROUP_ORDER_MAX 12u // units; 1.29.2's point and target group orders reach only the group's first 12 in its own order, a selection's worth; immediate orders reach every unit (#751)
 
@@ -199,7 +201,7 @@ uint32_t GroupEnumUnitsSelected(jass_t *j) {
 static bool group_immediate_order(ggroup_t const *whichGroup, uint32_t order) {
     bool any = false;
     FOR_LOOP(i, G_JassGroupValid(whichGroup) ? whichGroup->num_units : 0)
-        any |= G_IssueImmediateOrderById(whichGroup->units[i], order);
+        any |= G_ScriptImmediateOrder(whichGroup->units[i], order);
     return any;
 }
 /* A group's move stands it in 1.29.2's grid round the point rather than giving every unit the point (#682). Like a
@@ -209,14 +211,14 @@ static bool group_point_order(ggroup_t const *whichGroup, uint32_t order, vec2_t
     bool any;
     if (!G_JassGroupValid(whichGroup) || !dest) return false;
     CM_BeginPathingBatch();
-    any = S_MoveScriptGroupOrder(whichGroup->units, MIN(whichGroup->num_units, GROUP_ORDER_MAX), order, dest);
+    any = G_ScriptGroupPointOrder(whichGroup->units, MIN(whichGroup->num_units, GROUP_ORDER_MAX), order, dest);
     CM_EndPathingBatch();
     return any;
 }
 static bool group_target_order(ggroup_t const *whichGroup, uint32_t order, edict_t *target) {
     bool any = false;
     FOR_LOOP(i, G_JassGroupValid(whichGroup) ? MIN(whichGroup->num_units, GROUP_ORDER_MAX) : 0)
-        any |= G_IssueTargetOrderById(whichGroup->units[i], order, target);
+        any |= G_ScriptTargetOrder(whichGroup->units[i], order, target);
     return any;
 }
 uint32_t GroupImmediateOrder(jass_t *j) {

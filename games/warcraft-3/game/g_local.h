@@ -2600,6 +2600,7 @@ typedef struct {
     bool resource_return_explicit; /* one-shot player Return, not automatic Resume */
     unitOrderQueue_t queue; /* Shift orders retained across travel/attack/work transitions */
     edict_t *item_drop; /* carried item owned by a pending point-drop/give approach */
+    bool item_pickup_scripted; /* origin of the pending item pickup */
 } unitOrders_t;
 
 /* Destination-owned flow cache and waypoint incarnation; allocated only for routing targets. */

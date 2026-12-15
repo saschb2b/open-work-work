@@ -259,7 +259,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 128 persists whole-flush retirement of hashtables and game caches (native 268). */
 /* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
 /* Browser version 130 persists the scripted music and UI group attenuations per player (native 270). */
-static uint32_t const save_version = 130;
+/* Browser version 131 persists the origin of a pending item pickup (native 271). */
+static uint32_t const save_version = 131;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -466,7 +467,8 @@ static uint32_t const save_version = 130;
 /* Version 268 persists whole-flush retirement in the hashtable schema and raw VM game cache payload (#1919). */
 /* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
 /* Version 270 persists scripted music and UI group attenuations in each raw client record (#1983). */
-static uint32_t const save_version = 270;
+/* Version 271 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
+static uint32_t const save_version = 271;
 
 #endif
 
