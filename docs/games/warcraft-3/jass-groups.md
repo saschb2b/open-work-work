@@ -14,9 +14,10 @@ All implemented group natives validate handles with `G_JassGroupValid()`. A dest
 enumeration still visit the snapshot's original members once. A unit a callback removes with `RemoveUnit` retains
 its handle and membership until the current frame retires it. This applies to `FirstOfGroup`, `ForGroup` and
 `IsUnitInGroup`. A type or player filter that has started can still visit a candidate removed by an earlier filter
-callback. New queries keep excluding pending removals so campaign objectives such as
-[Human07's building count](human07-troubleshooting.md) see the removal immediately. Retail fresh-query eligibility
-for pending units is tracked separately in [#2436](https://github.com/saschb2b/open-work-work/issues/2436).
+callback. Fresh type and owner queries also visit script removals until retirement, with or without a filter
+([#2436](https://github.com/saschb2b/open-work-work/issues/2436)). `G_JassGroupCanVisitUnit` excludes other
+deferred frees. Area and selection queries still exclude all pending removals.
+[Human07's building count](human07-troubleshooting.md) runs on a later death event.
 
 After retirement, the member's position holds null. `FirstOfGroup` returns null for an expired head, even when
 `ForGroup` still visits later members. Reusing the edict cannot fill the old position. Explicit removal of the
