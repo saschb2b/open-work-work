@@ -3938,10 +3938,10 @@ TEST(renderer_texture, blp1_preserves_shadow_borders_and_all_mip_texels) {
     }
 }
 
-TEST(renderer_texture, blp1_jpeg_zero_alpha_bits_preserves_authored_alpha_band) {
-    /* A 1x1 four-band baseline JPEG whose blocks are all DC 0, so every band decodes to 128. */
-    static uint8_t const jpeg[] = {
+/* A 1x1 four-band baseline JPEG whose blocks are all DC 0, so every band decodes to 128. */
+static uint8_t const blp_jpeg[] = {
         0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00,
+        1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
         0xFF, 0xC4, 0x00, 0x14, 0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00,
@@ -3950,12 +3950,16 @@ TEST(renderer_texture, blp1_jpeg_zero_alpha_bits_preserves_authored_alpha_band) 
         0xFF, 0xDA, 0x00, 0x0E, 4, 1, 0, 2, 0, 3, 0, 4, 0, 0, 0x3F, 0,
         0x00, 0xFF, 0xD9,
     };
-    struct { struct tBLP1Header hdr; uint32_t header_size; uint8_t data[sizeof(jpeg)]; } file = {0};
+
+#include "test_blp_upload.inc"
+
+TEST(renderer_texture, blp1_jpeg_zero_alpha_bits_preserves_authored_alpha_band) {
+    struct { struct tBLP1Header hdr; uint32_t header_size; uint8_t data[sizeof(blp_jpeg)]; } file = {0};
     ri.MemAlloc = test_alloc; ri.MemFree = test_free;
     r_bgra_internal = 0;
     file.hdr.magic = ID_BLP1; file.hdr.type = 0; file.hdr.width = file.hdr.height = 1;
-    file.hdr.offsets[0] = offsetof(__typeof__(file), data); file.hdr.lengths[0] = sizeof(jpeg);
-    memcpy(file.data, jpeg, sizeof(jpeg));
+    file.hdr.offsets[0] = offsetof(__typeof__(file), data); file.hdr.lengths[0] = sizeof(blp_jpeg);
+    memcpy(file.data, blp_jpeg, sizeof(blp_jpeg));
     file.hdr.alphaBits = 8; /* A declared alpha band is authored data, as in Goldmine.blp. */
     test_free(R_LoadTextureBLP1(&file, sizeof(file)));
     T_EQ(upload_pixel.a, 128);

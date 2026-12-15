@@ -140,7 +140,17 @@ Do not blame extension aliases for this capture.
 - **Texture compression is additional work:** BLP1 JPEG/paletted sources are decoded to RGBA, not supplied as GPU block-compressed
   data. A compressed path requires conversion/caching and alpha/quality validation, rather than merely preserving source blocks.
   Keep fonts/UI text lossless and preserve mipmap/minification behavior.
-- **Small leak:** BLP1 loader metadata remains allocated after `R_LoadTextureBLP1`; `blp1_release` exists but is not called there.
+- **BLP1 metadata leak fixed.** `R_LoadTextureBLP1Named` keeps the descriptor on the stack and borrows the shared
+  JPEG header and mip bytes from the file through synchronous upload. Only separated header and mip ranges need
+  a temporary join buffer. The four-band stb decoder already produces RGBA, so the renderer uploads that image
+  directly and calls `stbi_image_free`. Palette mips still use BGRA and `ri.MemFree`. This removes a second
+  four-byte-per-pixel image (1 MiB at 512×512) and the extra conversion on GLES. The Base.blp alpha rule still
+  runs before upload. `renderer_texture.blp1_jpeg_upload*` checks the split-header allocation and upload contract.
+  To isolate CPU cost from GL, use the renderer model test's `blp_jpeg` fixture with both SOF dimensions set to
+  512 and 4,096 zero entropy bytes before EOI (one per four-band 8×8 block). Split at byte 115 with no gap.
+  Time 200 loads and texture frees with `clock()`, BGRA support enabled, in the release test harness. Alternating
+  two sets of five batches per build gave median CPU of 1.21 ms per texture before and 1.06 ms after. This
+  excludes real driver time and measures a solid texture, not the total first-use delay of a model.
   Allocation stacks attribute only ~0.33 MiB to the info blocks in this run. Fix it, but it is not the missing hundreds of MiB.
 
 ## Verification scope

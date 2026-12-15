@@ -32,7 +32,7 @@ struct tBLP1Infos
 
         struct {
             uint32_t headerSize;
-            uint8_t* header;        // Shared between all mipmap levels
+            uint8_t const *header;  // Borrowed from the file until the last mip upload
         } jpeg;
     };
 };
@@ -49,12 +49,6 @@ color32_t *blp1_convert_paletted_no_alpha(uint8_t* pSrc, struct tBLP1Infos* pInf
 color32_t *blp1_convert_paletted_separated_alpha(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t width, uint32_t height);
 color32_t *blp1_convert_paletted_alpha1(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t width, uint32_t height);
 color32_t *blp1_convert_paletted_alpha4(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t width, uint32_t height);
-
-void blp1_release(struct tInternalBLPInfos* pBLPInfos) {
-    if (pBLPInfos->header.type == 0)
-        ri.MemFree(pBLPInfos->infos.jpeg.header);
-    ri.MemFree(pBLPInfos);
-}
 
 enum tBLPFormat blp1_format(struct tInternalBLPInfos* pBLPInfos) {
     if (pBLPInfos->header.type == 0)
@@ -104,8 +98,7 @@ static color32_t *blp1_convert(handle_t buffer, uint32_t filesize, struct tInter
     color32_t *pDst = 0;
     uint32_t offset = pBLPInfos->header.offsets[mipLevel];
     uint32_t size   = pBLPInfos->header.lengths[mipLevel];
-    uint8_t* pSrc = ri.MemAlloc(size);
-    memcpy(pSrc, buffer + offset, size);
+    uint8_t *pSrc = (uint8_t *)buffer + offset;
     switch (blp1_format(pBLPInfos)) {
         case BLP_FORMAT_JPEG:
             pDst = blp1_convert_jpeg(pSrc, &pBLPInfos->infos, size);
@@ -130,8 +123,6 @@ static color32_t *blp1_convert(handle_t buffer, uint32_t filesize, struct tInter
             break;
     }
 
-    ri.MemFree(pSrc);
-
     return pDst;
 }
 
@@ -150,23 +141,18 @@ static bool blp1_is_base_texture(cstring_t name) {
 }
 
 texture_t *R_LoadTextureBLP1Named(handle_t data, uint32_t filesize, cstring_t texture_name) {
-    struct tInternalBLPInfos* pBLPInfos = ri.MemAlloc(sizeof(struct tInternalBLPInfos));
+    /* No mip outlives this call. Heap metadata and its copy of the shared JPEG header used to leak per texture. */
+    struct tInternalBLPInfos info, *pBLPInfos = &info;
     bool const force_opaque_jpeg_alpha = blp1_is_base_texture(texture_name);
     memcpy(&pBLPInfos->header, data, sizeof(struct tBLP1Header));
     pBLPInfos->infos.nbMipLevels = 0;
-    while ((pBLPInfos->header.offsets[pBLPInfos->infos.nbMipLevels] != 0) &&
-           (pBLPInfos->infos.nbMipLevels < 16))
+    while (pBLPInfos->infos.nbMipLevels < 16 && pBLPInfos->header.offsets[pBLPInfos->infos.nbMipLevels])
     {
         ++pBLPInfos->infos.nbMipLevels;
     }
     if (pBLPInfos->header.type == 0) {
         memcpy(&pBLPInfos->infos.jpeg.headerSize, data + sizeof(struct tBLP1Header), sizeof(uint32_t));
-        if (pBLPInfos->infos.jpeg.headerSize > 0) {
-            pBLPInfos->infos.jpeg.header = ri.MemAlloc(pBLPInfos->infos.jpeg.headerSize);
-            memcpy(pBLPInfos->infos.jpeg.header, data + sizeof(struct tBLP1Header) + sizeof(uint32_t), pBLPInfos->infos.jpeg.headerSize);
-        } else {
-            pBLPInfos->infos.jpeg.header = 0;
-        }
+        pBLPInfos->infos.jpeg.header = (uint8_t const *)data + sizeof(struct tBLP1Header) + sizeof(uint32_t);
     } else {
         memcpy(&pBLPInfos->infos.palette, data + sizeof(struct tBLP1Header), sizeof(pBLPInfos->infos.palette));
     }
@@ -178,8 +164,11 @@ texture_t *R_LoadTextureBLP1Named(handle_t data, uint32_t filesize, cstring_t te
         uint32_t const height = blp1_height(pBLPInfos, level);
         color32_t *pPixels = blp1_convert(data, filesize, pBLPInfos, level, force_opaque_jpeg_alpha);
         if (pPixels) {
-            R_LoadTextureMipLevel(pTexture, &(texMip_t){ pPixels, width, height, level, PIXEL_BGRA });
-            ri.MemFree(pPixels);
+            /* stb already returns RGBA. Swapping it into a second BGRA image forced another swap on GLES. */
+            bool const jpeg = pBLPInfos->header.type == 0;
+            R_LoadTextureMipLevel(pTexture, &(texMip_t){ pPixels, width, height, level, jpeg ? PIXEL_RGBA : PIXEL_BGRA });
+            if (jpeg) stbi_image_free(pPixels);
+            else ri.MemFree(pPixels);
         }
     }
 
@@ -191,41 +180,20 @@ texture_t *R_LoadTextureBLP1(handle_t data, uint32_t filesize) {
 }
 
 color32_t *blp1_convert_jpeg(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t dataSize) {
-    uint8_t* pSrcBuffer = ri.MemAlloc(pInfos->jpeg.headerSize + dataSize);
-
-    if (pInfos->jpeg.headerSize > 0) {
-        memcpy(pSrcBuffer, pInfos->jpeg.header, pInfos->jpeg.headerSize);
+    uint32_t const prefix = pInfos->jpeg.headerSize;
+    uint8_t const *src = prefix ? pInfos->jpeg.header : pSrc;
+    uint8_t *joined = NULL;
+    int width, height;
+    /* A contiguous first mip can go straight to stb. Later mips need the same prefix. */
+    if (src + prefix != pSrc) {
+        joined = ri.MemAlloc(prefix + dataSize);
+        memcpy(joined, src, prefix);
+        memcpy(joined + prefix, pSrc, dataSize);
+        src = joined;
     }
-    memcpy(pSrcBuffer + pInfos->jpeg.headerSize, pSrc, dataSize);
-
-    int width;
-    int height;
-    uint8_t* image = stbi_load_from_memory(
-        pSrcBuffer,
-        (int)(pInfos->jpeg.headerSize + dataSize),
-        &width,
-        &height,
-        NULL,
-        STBI_rgb_alpha);
-
-    if (!image) {
-        ri.MemFree(pSrcBuffer);
-        return NULL;
-    }
-
-    color32_t *pBuffer = ri.MemAlloc(sizeof(color32_t) * width * height);
-
-    for (uint32_t p = 0; p < (uint32_t)(width * height); ++p) {
-        pBuffer[p].r = image[p * 4 + 2];
-        pBuffer[p].g = image[p * 4 + 1];
-        pBuffer[p].b = image[p * 4 + 0];
-        pBuffer[p].a = image[p * 4 + 3];
-    }
-
-    stbi_image_free(image);
-    ri.MemFree(pSrcBuffer);
-
-    return pBuffer;
+    uint8_t *image = stbi_load_from_memory(src, (int)(prefix + dataSize), &width, &height, NULL, STBI_rgb_alpha);
+    if (joined) ri.MemFree(joined);
+    return (color32_t *)image;
 }
 
 color32_t *blp1_convert_paletted_separated_alpha(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t width, uint32_t height) {
