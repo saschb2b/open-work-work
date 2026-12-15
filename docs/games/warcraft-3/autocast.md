@@ -126,6 +126,10 @@ Replenish's profile names only `Order=recharge`, its cast. Its on and off orders
 `rechargeon` and `rechargeoff`, bound to Ambt there (`g_orders.c`); `S_ToggleOrder` reads a class's own on and off
 rows before a profile's plain `Order`/`Unorder`. Test: `t_moon_well_recharge_order.c`.
 
+For #2181, `tools/parity/probes/support-timing.j` samples the well every 50 ms after enabling Replenish at
+0.50 s. The first and second mana drops appeared at 0.55 and 1.10 s in 1.29.2 and at 0.65 and 1.25 s in the
+engine. The one-second samples alone overstate the interval between casts.
+
 Everything after the selection is the ordinary contract: the player's toggle
 clears it and nothing brings it back, a morph or an illusion goes through the
 same spawn ([Illusions](#illusions)), and a hero that learns such an ability

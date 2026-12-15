@@ -41,8 +41,8 @@ path. `t_shadowmeld_night.c` exercises both dusk cohorts, partial and full dayli
 
 The 1.29.2 day/night cycling measurements for #2039 gave 0.65 s to hide after a 0.6 s day, 1.2 s after a 1.15 s day,
 1.55 s after a 1.5 s day, and 2.5 s after a 4 s day. Samples were taken every 0.05 s.
-The Lost Temple trace reads both cohorts hidden at sample 94 in retail and 95 in Open Work Work. The engine's clock
-reaches dusk one sample later after the initial scripted clock set (#2359).
+For the clock values seen by the 50 ms sampling timer after a scripted set, see
+[time of day](time-of-day.md#simulation-data-flow). The passive update itself still runs once per server frame.
 
 That answer for a unit with no `shadowMeld_t` is what nearly every unit gets, and `S_AuraUnitActive` asks it about
 every source and target an aura looks at. At night it asks `G_UnitAbilityLevel` for `Ashm` and `Ahid` and walks the

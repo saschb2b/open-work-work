@@ -276,14 +276,19 @@ static void G_AdvanceTimers(uint64_t ticks) {
  * clock-absolute state, so a loaded timer resumes with exactly the time it had left. */
 void G_RunTimers(void) {
     uint64_t left = (uint64_t)FRAMETIME * TIMER_TICKS_PER_MS;
+    bool const override = level.timeofday.false_time.active;
     gtimer_t *timer;
+    /* A false clock consumes one whole frame, even when it expires during this update. */
+    if (override) G_UpdateTimeOfDay();
     while ((timer = G_NextTimer(left))) {
         uint64_t const at = timer->remaining;
         G_AdvanceTimers(at);
+        if (!override) G_AdvanceDayClock(at / (1000.0 * TIMER_TICKS_PER_MS));
         left -= at;
         level.timer_at = level.time - (uint32_t)(left / TIMER_TICKS_PER_MS);
         G_TimerExpire(timer);
         level.timer_at = 0;
     }
     G_AdvanceTimers(left);
+    if (!override) G_AdvanceDayClock(left / (1000.0 * TIMER_TICKS_PER_MS));
 }

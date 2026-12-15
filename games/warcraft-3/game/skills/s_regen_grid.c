@@ -14,6 +14,7 @@
  */
 #include "s_skills.h"
 
+#define RGRID_WARD MAKEFOURCC('A','h','w','d') // Healing Ward summon
 #define RGRID_TICK_MS 500    // ms; a source's check interval: foh1 contact instances start at the first check after
 #define RGRID_PERIOD_MS 2000 // ms; every fourth check gives every hurt unit in reach an instance (foh1, foh6)
 #define RGRID_LIFE_MS 4000   // ms; an instance's length: foh1's resting units regained 2x DataA from the second check
@@ -119,7 +120,10 @@ void S_UpdateRegenGrid(edict_t *unit) {
 
     FOR_LOOP(mana, 2) {
         for (uint32_t i = 0; (source = S_RegenAuraSource(i, mana, &alias, &lvl)); i++) {
-            int32_t const offs = (int32_t)(level.time - source->spawn_time) - FRAMETIME;
+            /* #2172: the extra frame delayed a Witch Doctor's first heal past 0.50 s. Match the
+             * concrete summon alias because the item AIhw shares its base code but has its own phase. */
+            bool const ward = !mana && source->summon_ability == RGRID_WARD;
+            int32_t const offs = (int32_t)(level.time - source->spawn_time) - (ward ? 0 : FRAMETIME);
             if (!alias || !S_RegenGridSource(source) || offs < RGRID_TICK_MS || offs % RGRID_TICK_MS >= FRAMETIME)
                 continue;
             rgrid_check(unit, source, mana, alias, lvl, offs % RGRID_PERIOD_MS < FRAMETIME);
