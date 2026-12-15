@@ -48,6 +48,12 @@ Every native and order reads `G_InventoryCapacity`, so `UnitInventorySize`, `Uni
 `UnitAddItemToSlotById`, `UnitRemoveItemFromSlot`, `UnitDropItemPoint`, pickup, drag, use and the HUD's `inventory N`
 and `itemdrag N` commands see slots 7 to 12 with no change of their own. Slot indices stay 0-based as in `common.j`.
 
+`UnitDropItemSlot(unit, item, slot)` rearranges the unit's own inventory. The move takes effect during the call, an
+occupied destination swaps the two items, and the same slot succeeds. Undroppable items can move between slots.
+An index outside the unit's capacity, a ground item, or an item held by another carrier fails. The item stays
+carried with its existing charges. The operation refreshes the inventory and neither issues an order nor publishes
+pickup or drop events. [1.29.2 scope in #2020](https://github.com/saschb2b/open-work-work/issues/2020)
+
 ## The HUD
 
 `HUD_InventorySlotRect` (`hud/hud_inventory_grid.c`) places every button; `WriteInventory` (`hud/hud_infopanel.c`)

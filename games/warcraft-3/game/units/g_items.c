@@ -602,6 +602,29 @@ bool G_AddItemToSlot(edict_t *unit, edict_t *item, uint32_t slot) {
     return G_AddItemToSlotInternal(unit, item, slot, true);
 }
 
+/* UnitDropItemSlot edits two slots of the same inventory without an item order or a drop event (#2020). */
+bool G_MoveItemInInventory(edict_t *unit, edict_t *item, uint32_t slot) {
+    uint32_t const capacity = MIN(G_InventoryCapacity(unit), MAX_INVENTORY);
+    item_t *record = G_ItemState(item);
+    if (slot >= capacity || !record || record->carrier != unit || record->in_world) return false;
+    uint32_t const source = (uint32_t)record->inventory_slot;
+    if (source >= capacity || G_InventoryItem(unit, source) != item) return false;
+    if (source == slot) return true;
+
+    edict_t *other = G_InventoryItem(unit, slot);
+    if (other) {
+        item_t *other_record = G_ItemState(other);
+        if (!other_record || other_record->carrier != unit || other_record->in_world ||
+            other_record->inventory_slot != (int32_t)slot) return false;
+        other_record->inventory_slot = (int32_t)source;
+    }
+    unit->inventory->slots[source] = other;
+    unit->inventory->slots[slot] = item;
+    record->inventory_slot = (int32_t)slot;
+    G_RefreshInventoryUI(unit);
+    return true;
+}
+
 /* Transfer a carried item without manufacturing a world item. Native callers
  * may move an item regardless of player-issued drop permissions; order callers
  * validate those permissions before beginning an approach. The source and
