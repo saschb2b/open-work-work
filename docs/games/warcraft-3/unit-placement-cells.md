@@ -236,6 +236,32 @@ lane stood there from 78 s on. A walker now closes up only on an ally blocked fo
 (`MOVE_CLOSE_UP_PINNED`, `t_zero_collision_pinned.c`). The 2 s is a native anti-stall threshold, not a
 measured 1.29.2 value.
 
+### Leaving a pile
+
+[#1608](https://github.com/saschb2b/open-work-work/issues/1608) records the 1.29.2 trails for a
+variant of `path-cost.j`. Make all the units on one point facing north, speed 200, then issue
+individual orders east starting 2560 away and spaced 128 apart. Collision 0 and 8 gave the
+same trails, as did 16 and 24. A walker on the north edge with its east side occupied first
+went north. One on the west edge went west. From a cell centre the first 30 ms update across
+the edge is the third, 18 units at this speed.
+
+The path service checks adjacent placement squares before the walkers take their steps.
+For independent destinations it records a free side by request number for this tick. Turning
+back after the step costs movement updates. Otherwise a walker on the rear edge can reoccupy
+its cell before the centre gets a chance to move. A boxed walker keeps its request and retries
+after four movement updates, the common 0.12 s stand for both footprint sizes. The measured
+0.18 s stands give the same retry tick here. Ghost, Ghost (Visible) and Locust hold no side.
+
+In `t_move_spawn_release.c` the centre first moves on tick three for both footprint sizes.
+Retail's 0.22 s for ten units is in tick three, its 0.34 s for twenty in tick four. Shared
+destinations still use the column and gather rules above. Applying the same side steps there
+narrowed the centred gather to 162 across the walk, against 239 in 1.29.2.
+
+At the right-angle crossing in #1608, two walkers of collision zero approach (512,0) from
+256 west and south at speed 350. One stood from 0.69 to 0.84 s in 1.29.2. The blocked walker
+waits those five updates without closing the gap. A partial step would force the other walker
+off its line. `t_move_cell_wait.c` measures two server ticks and no drift.
+
 ### Path requests
 
 1.29.2 hands out paths from a shared budget. `tools/parity/probes/path-queue.j` makes n Shades 128 apart,
