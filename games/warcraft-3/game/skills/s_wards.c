@@ -2,6 +2,8 @@
 
 #define ID_STASIS_BUFF "Bsta"
 #define ID_ADT1 MAKEFOURCC('A', 'd', 't', '1') // Detect (Sentry Ward); Rng is true-sight radius
+#define ID_ATRU MAKEFOURCC('A', 't', 'r', 'u') // Shade True Sight
+#define FIRST_SCAN_MS 500u // ms; Shade and Magic Sentry first reveal after half a second (#1725)
 #define ID_ASTA MAKEFOURCC('A', 's', 't', 'a') // Stasis Trap placement
 #define ID_AEYE MAKEFOURCC('A', 'e', 'y', 'e') // Sentry Ward placement base code
 #define ID_AMIN MAKEFOURCC('A', 'm', 'i', 'n') // Mine - exploding intrinsic behavior
@@ -314,7 +316,7 @@ static float unit_detector_range(edict_t const *detector) {
 	static uint32_t const abilities[] = {
 		MAKEFOURCC('A', 'd', 'e', 't'), /* Detector */
 		MAKEFOURCC('A', 'g', 'y', 'v'), /* True Sight (Flying Machine) */
-		MAKEFOURCC('A', 't', 'r', 'u'), /* True Sight (Undead Shade) */
+		ID_ATRU,
 		MAKEFOURCC('A', 'd', 't', 's'), /* Magic Sentry */
 		MAKEFOURCC('A', 'b', 'd', 't'), /* Burrow Detection */
 		ID_ADT1,                         /* Detect (Sentry Ward) */
@@ -322,6 +324,10 @@ static float unit_detector_range(edict_t const *detector) {
 	float range = 0.0f;
 	FOR_LOOP(i, sizeof(abilities) / sizeof(*abilities)) {
 		uint32_t level = G_UnitAbilityLevel(detector, abilities[i]);
+		/* These passives used to reveal on creation. A Shade made at 1.15 s first revealed at 1.70 s,
+		 * on its own clock. Item detection below is independent of the carrier's age. */
+		if (level && (abilities[i] == ID_ATRU || abilities[i] == magic_sentry) &&
+		    G_Time() - detector->spawn_time <= FIRST_SCAN_MS) continue;
 		if (abilities[i] == magic_sentry) {
 			gameClient_t *owner = G_GetPlayerClientByNumber(detector->s.player);
 			/* Towers carry Adts in their unit rows before research; Rhse is

@@ -16,9 +16,10 @@ slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
 
 static char const tsr_slk[] =
-    "ID;PWXL;N;EBB;Y2;X4\n"
+    "ID;PWXL;N;EBB;Y3;X4\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"Rng1\"\n"
-    "C;Y2;X1;K\"Atru\"\nC;Y2;X2;K\"Atru\"\nC;Y2;X3;K\"1\"\nC;Y2;X4;K\"900\"\nE\n";
+    "C;Y2;X1;K\"Atru\"\nC;Y2;X2;K\"Atru\"\nC;Y2;X3;K\"1\"\nC;Y2;X4;K\"900\"\n"
+    "C;Y3;X1;K\"Adts\"\nC;Y3;X2;K\"Adts\"\nC;Y3;X3;K\"1\"\nC;Y3;X4;K\"900\"\nE\n";
 
 typedef struct {
     slkTestData_t *rows, *old;
@@ -51,6 +52,8 @@ static bool tsr_seen_at(tsrFix_t *fix, float distance) {
     fix->target->s.origin2 = (vec2_t){ distance, 0 };
     return S_UnitIsDetectedByPlayer(fix->target, 0);
 }
+
+#include "true_sight_first_scan.inc"
 
 TEST(wc3_true_sight_reach, a_shade_target_counts_its_collision) {
     tsrFix_t fix;
