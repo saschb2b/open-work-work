@@ -972,8 +972,19 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
     }
 }
 
-static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, bool defended);
+/* A damage trigger can replace an early order. Never issue it again after the callback. */
+typedef enum { HIT_PENDING, HIT_DEFENDED, HIT_FLED } hitResponse_t;
+static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response);
 static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
+
+static bool attack_idle_on_hit(edict_t const *unit) {
+    return !unit_is_walking(unit) && unit->orders->creep_guard_phase != CREEP_GUARD_RETURNING;
+}
+
+static bool attack_flee_on_hit(edict_t *unit, edict_t *source) {
+    return S_SpellIsEnemy(unit, source) && !attack_can_retaliate(unit, source) &&
+        (!unit->currentmove || unit->currentmove->proc != CAbilityAttack) && S_AttackFleeHit(unit, source);
+}
 
 /* A hit cannot touch the unit: out of the world, invulnerable, cycloned or dead. */
 static bool damage_target_closed(edict_t *target) {
@@ -1057,12 +1068,18 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         /* #1651: drinking Invulnerability blocks this hit too. The damage event still fires with zero. */
         if (S_UnitInvulnerable(target)) damage = 0.0f;
     }
-    /* #1783. In all three measured redirects the gathered defenders issued AImove before the Farm's
-     * damage callback. Let the entire group take its orders before any trigger can change the roster. */
-    bool const defended = primary_attack && attacker && target->health.value > damage && G_UnitIsStructure(target);
-    if (defended) {
+    /* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim flees before
+     * the damage callback. Dispatch the orders together, then recheck both units after triggers. */
+    hitResponse_t response = HIT_PENDING;
+    if (primary_attack && attacker && target->health.value > damage) {
         uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
-        G_BotAllyHit(target, attacker);
+        if (G_UnitIsStructure(target)) {
+            G_BotAllyHit(target, attacker);
+            response = HIT_DEFENDED;
+        } else if (damage > 0 && !S_UnitWeaponsOn(target) && attack_idle_on_hit(target) &&
+                   attack_flee_on_hit(target, attacker)) {
+            response = HIT_FLED;
+        }
         if (level.events.write != from) {
             G_RunEventsNow();
             if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return false;
@@ -1092,12 +1109,12 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         S_BlackArrowMarkHit(attacker, target, arrow_code, arrow_level);
     else if (primary_attack && attacker && !arrow_code)
         S_BlackArrowOrbOnHit(attacker, target);
-    attack_hit_reacts(&dmg_ev, attacker, defended);
+    attack_hit_reacts(&dmg_ev, attacker, response);
     return true;
 }
 
 /* What follows a hit's damage event: combat state, the call for help, death or the survivor's answer. */
-static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, bool defended) {
+static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response) {
     edict_t *target = hit->target;
     float const damage = hit->damage;
     unit_entercombat(attacker, target);
@@ -1122,17 +1139,17 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, b
     bool const held = target->orders && target->orders->acquire_held;
     attack_survived_hit(target, attacker, damage);
     G_BotHomeHit(target, attacker); /* a computer's unit walking home answers the hit (#1006) */
-    if (!defended) G_BotAllyHit(target, attacker);
+    if (response != HIT_DEFENDED) G_BotAllyHit(target, attacker);
     if (hit->is_attack) G_BotFleeHit(target, attacker, target->health.value + damage); /* steps back (#868, #1372) */
     /* A creep walking home inside its leash answers the hit (G_CreepGuardReturnHit); it used to skip retaliation
      * until it was home. Leaving the return phase lets G_CreepGuardAutoCombat restart the leash timers. */
     bool const turn = G_CreepGuardReturnHit(target, attacker);
-    bool const idle = turn || (!unit_is_walking(target) && target->orders->creep_guard_phase != CREEP_GUARD_RETURNING);
+    if (response == HIT_FLED) return;
+    bool const idle = turn || attack_idle_on_hit(target);
     /* Fix (#1580): a unit with no weapon that can reach its attacker, not already fighting, runs from it
      * (S_AttackFleeHit); it stood and took the hits. */
-    if (idle && S_SpellIsEnemy(target, attacker) && !attack_can_retaliate(target, attacker) &&
-        (!target->currentmove || target->currentmove->proc != CAbilityAttack) && S_AttackFleeHit(target, attacker)) {
-    } else if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker)) {
+    if (idle && attack_flee_on_hit(target, attacker)) return;
+    if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker)) {
         attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
         target->pain(target);
@@ -1164,7 +1181,7 @@ void T_DamageDeflected(edict_t *target, edict_t *attacker) {
     if (attacker && !attacker->inuse) attacker = NULL;
     if ((pub = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 0))) pub->is_attack = true;
     ev.damage = 0.0f; /* Deflection has no pending damage, even if a listener wrote a value. */
-    attack_hit_reacts(&ev, attacker, false);
+    attack_hit_reacts(&ev, attacker, HIT_PENDING);
 }
 
 /* #1652: UnitDamageTarget used to lose its source in T_DamageTyped. Both attack flags trigger healing
