@@ -31,6 +31,18 @@ there. 1.29.2 reads the whole timeout instead: 0.500 in a 0.5 s periodic callbac
 expiry runs (`jass_getcontext(j)->timer`) and no time has passed since the re-arm; later in the period, or after a
 wait in the callback, it counts up from 0 as before.
 
+On Lost Temple (TFT, 1.29.2), call `SetCameraPosition(512, -512)` at the end of `main`. Read the target
+with `GetCameraTargetPositionX/Y` immediately, in a zero timer and at 0.25 s. The three readings were
+(-6784, -2752), (512, -512) and (512, -512). Before #2315 the zero timer still saw the start.
+`G_StartScripts` now applies completed camera positions after the initial JASS pass, before `G_RunTimers`.
+The getters still read `ps.vieworigin`. Timed pans and controllers keep their ordinary frame updates.
+`wc3_camera_startup.*` covers the two paths.
+
+On an empty 52×52 map retail's first sample varied from about (491, -491) to (512, -512).
+The game uses the completed position for an instant move. It does not model variable render time during loading.
+An ordinary timer that moves the camera and schedules another zero timer is a separate case. See the
+[timing controls](https://github.com/saschb2b/open-work-work/issues/2315).
+
 ## Periods shorter than a frame
 
 The server frame is `FRAMETIME`, 100 ms. `G_RunTimers` runs once a frame and plays that 100 ms through the timers
