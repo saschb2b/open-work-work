@@ -116,7 +116,7 @@ uint32_t SetSoundChannel(jass_t *j) {
 uint32_t SetSoundVolume(jass_t *j) {
     gsound_t *sound = jass_checkhandle(j, 1, "sound");
     int32_t volume = jass_checkinteger(j, 2);
-    if (sound) G_JassSoundSetVolume(sound, (float)MAX(0, MIN(volume, 127)) / 127.0f);
+    if (sound) G_JassSoundSetVolume(sound, G_JassSoundGainForVolume(volume));
     return 0;
 }
 uint32_t SetSoundPitch(jass_t *j) {

@@ -13,4 +13,7 @@ int32_t G_JassSoundLength(handle_t sound);
 /* Whether GetSoundIsPlaying answers true: started and not stopped, and looping or within its length (#1836). */
 bool G_JassSoundIsPlaying(handle_t sound);
 
+/* Ordinary SetSoundVolume levels use their measured script gain. Catalog rows use their own authored gains. */
+float G_JassSoundGainForVolume(int32_t volume);
+
 #endif

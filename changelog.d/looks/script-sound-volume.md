@@ -1,0 +1,1 @@
+- **Scripted sound volumes follow the measured Warcraft III gain curve.** Quiet effects are softer, and a sound at volume zero retains its playback lifetime in silence.
