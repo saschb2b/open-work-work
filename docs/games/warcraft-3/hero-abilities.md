@@ -56,6 +56,11 @@ the stock level 10 cap, including after a scripted attempt to grant more XP.
 
 Kill XP first searches `HeroExpRange` for alive, non-illusion, XP-enabled Heroes owned by the killer or covered by the killer player's directional `ALLIANCE_SHARED_XP`. If no local receiver exists and `Misc/GlobalExperience` is enabled, the same eligibility check is repeated without the distance limit. This is a fallback, not an additional second award. `MaxLevelHeroesDrainExp=0` removes max-level Heroes from that recipient/divisor set; the stock value keeps them draining a share.
 
+The kill award stops at the XP threshold for `MaxHeroLevel`. A capped Hero can still take a share in the divisor,
+and receives zero XP either way. In the 1.29.2 control for #1738, a level-4 cap was 900 XP. A nearby level-1
+Hero gained 20 XP from a Footman with drain enabled and 40 XP with drain disabled. A solo Hero at 890 XP
+reached 900 on the same kill in both configurations. This cap applies to kill awards.
+
 Victim XP is data-driven from `GrantNormalXP` / `GrantHeroXP` and their A/B/C recurrence constants. Neutral-aggressive victims additionally use `HeroFactorXP[receivingHeroLevel-1]`; enemy player-controlled units and Heroes do not use the creep reduction, so level-5+ Heroes continue progressing from player units. Summoned victims apply `SummonedKillFactor`. `BuildingKillsGiveExp` checks the killing source, while passive enemy structures do not grant victim XP unless the structure has an authored attack. The final per-Hero award also applies that receiving player's XP handicap. The native `Get/SetPlayerHandicapXP` value is a multiplier (`1.0` means 100%); Blizzard's `Get/SetPlayerHandicapXPBJ` wrappers convert between that multiplier and percentage values.
 
 ### The hall tier bonus
