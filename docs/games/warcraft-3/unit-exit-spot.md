@@ -45,7 +45,14 @@ Probe: `tools/parity/probes/unit-exit-spot.j`. It needs `--import war3map.w3u=FI
   camp is at (1792,-960), beside the Tavern. Ours uses (1776,-1200), on the south row. That cell is walkable and
   buildable in both games (`IsTerrainPathable`), and no unit stands within 700 of the camp. The site causes it, not
   the Tavern. `unit-exit-camp.j` gives the same miss with the Camp alone there, and matches retail with a Camp alone
-  on open ground and with a Camp next to a Tavern. 1.29.2 probably also refuses spots inside the doodads' pathing
-  textures near the site (#2191, not measured yet).
+  on open ground and with a Camp next to a Tavern. In the isolated sale the buyer stands at (1904,-784)
+  in both games. Removing trees and occupying the two south slots with idle Trolls still separates the
+  first sale (1872,-720 versus 1584,-784, #2191). Neither the later walk nor earlier sales are necessary
+  for that difference. These observations do not establish a doodad exclusion rule.
+- In the original four-sale replay on `adbb97e28`, Tavern sales a and d match. At b the Footman stands
+  at (1415,-1188.5) in Open Work Work. Its collision of 31 blocks (1392,-1168) for the Naga's collision
+  of 32. The first free spot is (1488,-1168). At d the Footman has moved to (1342.5,-1224.7) and the
+  same search accepts (1392,-1168). Log exact positions when diagnosing these rows. The probe's
+  `Tv_Round` adds 0.5 before truncating, so it prints -1168 as -1152 and -1200 as -1184.
 - `CreateUnit` puts some buildings elsewhere than 1.29.2 (#2125), so a unit leaving such a building lands elsewhere
   too, even when its offset is right.
