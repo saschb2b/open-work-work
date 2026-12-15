@@ -12,6 +12,14 @@ apply the placement's initial-life percentage and visibility/pathing flags.
 Their maximum life, target type, model, selection radius, and alive/death
 pathing textures come from destructable object data.
 
+`EnumDestructablesInRect` skips placements with flags 3. On Lost Temple,
+`tools/parity/probes/destructable-snap.j` recorded 3,177 visits in 1.29.2,
+including 36 dead placements with flags 2 and excluding 1,282 boundary trees
+([#1649](https://github.com/saschb2b/open-work-work/issues/1649)).
+`G_BindDestructablePlacement` rebuilds the per-slot boundary marker from the
+map at spawn and load. Only map placements consult it. This observation
+concerns enumeration alone and leaves pathing, targeting and harvesting unchanged.
+
 ### The pathing grid
 
 1.29.2 moves a destructable with a pathing texture onto the pathing grid, both one `CreateDestructable` makes and
@@ -29,7 +37,7 @@ pathing texture (`OTsp`) stays where it was put.
 The grid is world-absolute, not taken from the map's corner. The World Editor's own rule (`W3_PutOnGrid` in
 `games/warcraft-3/common/w3_placing.c`) rounds from the map's corner. Where that corner lies on the 64 grid, as on
 Lost Temple, the editor's placements are already on the game's grid and do not move: all 3177 of Lost Temple's
-stayed. `G_PutDestructableOnGrid` in `g_destructable.c` applies the rule where
+stayed. `G_PutDestructableOnGrid` in `world/g_destructable.c` applies the rule where
 `SP_SpawnDestructable` sets the pathing texture, and again where `CreateAllDestructables` rebinds a map placement
 (`G_ActivateScriptedDestructable`). It takes the turned extents from `CM_GetPathTexTransform`.
 

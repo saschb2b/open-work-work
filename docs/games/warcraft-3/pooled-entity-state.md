@@ -64,7 +64,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Food | `units/g_food.c` | first non-zero food used/made transaction | entity teardown; ownership transfer and HUD queries check presence |
 | Stock | `g_stock.c` | shop slot assignment or first stock initialization | entity teardown; stock lists are rewritten in place |
 | Channel | `s_spell.c` and the spell owners | cast begin, channel thinkers, fixed-target missiles and markers | entity teardown; `code` 0 marks an idle record whose `serial` keeps increasing |
-| Destructable | `g_destructable.c`, `g_spawn.c` | destructable spawn; map-placed instances keep it for their whole life | entity teardown; death keeps the record for loot and pathing |
+| Destructable | `world/g_destructable.c`, `core/g_spawn.c` | destructable spawn; map-placed instances keep it for their whole life | entity teardown; death keeps the record for loot and pathing |
 | Construction | `g_building.c` strategies | construction start; presence is the active-construction check | completion and stop/cancel free it after worker cleanup |
 | Item | `g_items.c` | item spawn (`SP_SpawnItem`); every item edict carries it for its whole life | entity teardown; carrier, charges and overrides are rewritten in place |
 | Damage point | `s_attack.c` | `UnitDamagePoint` with a delay, on its own thinker edict (owner = source, `s.origin2` = point) | `damage_point_think` frees the thinker after the hit |

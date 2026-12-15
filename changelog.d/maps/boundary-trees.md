@@ -1,0 +1,1 @@
+- **Map scripts now skip boundary trees when searching a region.** Tree-clearing triggers leave the outer forest standing while still finding dead trees inside the map.
