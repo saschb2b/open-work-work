@@ -3460,28 +3460,28 @@ TEST(wc3_time, game_state_event_fires_on_false_to_true_transition) {
 }
 
 TEST(wc3_api, variable_event_fires_when_counter_reaches_limit) {
-    uint32_t writes;
-
     T_ASSERT(run_test_jass(
         "globals\n"
-        "  integer counter = 0\n"
+        "  real counter = 0.0\n"
+        "  integer fires = 0\n"
         "endglobals\n"
         "function onCounter takes nothing returns nothing\n"
+        "  set fires = fires + 1\n"
         "  call SetFloatGameState(GAME_STATE_TIME_OF_DAY, 12.0)\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
         "  call TriggerRegisterVariableEvent(t, \"counter\", ConvertLimitOp(2), 100.0)\n"
         "  call TriggerAddAction(t, function onCounter)\n"
-        "  set counter = 99\n"
-        "  set counter = 100\n"
-        "  set counter = 101\n"
+        "  set counter = 99.0\n"
+        "  set counter = 100.0\n"
+        "  set counter = 101.0\n"
+        "  call BJassAssert(fires == 1, \"only the exact limit fires\")\n"
         "endfunction\n"));
-    writes = level.events.write;
-    T_EQ(writes, 1);
+    T_EQ(level.events.write, 0);
     G_RunEvents();
     jass_runevents(level.vm);
-    T_EQ(level.events.read, writes);
+    T_EQ(level.events.read, 0);
     G_UpdateTimeOfDay();
     T_FEQ(G_GetTimeOfDay(), 12.0f, 0.001f);
 }
