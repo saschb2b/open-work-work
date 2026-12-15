@@ -672,6 +672,8 @@ bool S_MoveToLoadRange(edict_t *unit, float reach);
 void S_MoveToPawnRange(edict_t *unit, float reach);
 void S_MoveToTreeEdge(edict_t *self, vec2_t const *edge);
 void S_MoveWorkerStep(edict_t *self, float before, bool ignore_units);
+bool S_MoveWorkerArrival(edict_t *ent, vec2_t const *goal, float before);
+bool S_MoveWorkerCrossing(edict_t *self, vec2_t const *goal);
 bool S_MoveTouchesOccupant(edict_t *self);
 bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */

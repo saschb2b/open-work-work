@@ -30,7 +30,8 @@ void S_CargoStandDown(edict_t *caster) {
         edict_t *peon = S_CargoUnitAt(caster, i / 2);
         if (peon) G_PublishIssuedImmediateOrder(peon, G_OrderId("stop"), peon->s.player, "stop");
     }
-    cargo_drop_all(caster);
+    /* #2273. Each Peon claims the next free exit in admission order, like the Stop events above. */
+    while (hold && hold->count) S_CargoUnloadAt(caster, 0);
 }
 
 /* Fix (#1764): Stand Down answered only the command card; 1.29.2 takes a script's standdown too (burrow-stations.j). */
