@@ -1012,8 +1012,8 @@ uint32_t G_GetCurrentOrderId(edict_t const *self) {
  * both. Only the script's answer changes: the engine compares its own orders with G_OrderId("patrol"). */
 uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     uint32_t const id = G_GetCurrentOrderId(self);
-    /* A shop pawn uses the inventory move without publishing an issued order (#2248). */
-    if (G_PawnItemOrderActive(self)) return G_OrderId("dropitem");
+    /* A shop pawn or point drop uses the inventory move without publishing an issued order (#2248, #2020). */
+    if (G_DropItemOrderActive(self)) return G_OrderId("dropitem");
     if (id && G_ProductionHasNoScriptOrder(self)) return 0;
     /* A Smart ground rally changes the producer's target metadata and reads idle in 1.29.2 (#1976). */
     if (id == G_OrderId("smart") && issued_order_point_valid[self->s.number] && G_UnitHasRally(self)) return 0;

@@ -54,6 +54,13 @@ An index outside the unit's capacity, a ground item, or an item held by another 
 carried with its existing charges. The operation refreshes the inventory and neither issues an order nor publishes
 pickup or drop events. [1.29.2 scope in #2020](https://github.com/saschb2b/open-work-work/issues/2020)
 
+`IssueInstantPointOrder(hero, "dropitem", x, y, item)` and its ById form (852001) start the inventory's
+point drop. The item stays carried until the unit reaches drop range. A second order before the first tick
+replaces the first. Neither form sends an issued-order event. The player drop callback runs before the unit
+drop callback, both read 852001, and the idle Hero then reads zero. The ordinary point order lacks the item
+and fails. Instant Move and drops with a null, unit, ground item or undroppable item widget also failed.
+Replay the Lost Temple controls with `python3 tools/oww.py parity tools/parity/probes/instant-point-drop.j --record`.
+
 ## The HUD
 
 `HUD_InventorySlotRect` (`hud/hud_inventory_grid.c`) places every button; `WriteInventory` (`hud/hud_infopanel.c`)

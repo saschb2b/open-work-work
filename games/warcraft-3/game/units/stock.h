@@ -16,7 +16,7 @@ typedef struct {
 
 shopPawnValue_t G_ShopPawnValue(edict_t const *item);
 bool G_ShopItemBeingPawned(edict_t const *item);
-bool G_PawnItemOrderActive(edict_t const *carrier);
+bool G_DropItemOrderActive(edict_t const *carrier);
 
 /* One machine's shop presentation. The displayed buyer can be automatic or an explicit Select User patron. */
 typedef struct {

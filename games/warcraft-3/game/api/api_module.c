@@ -5,6 +5,7 @@
 #include "api_ai.h"
 #include "api_test.h"
 #include "api_unit.h"
+#include "api_instant_point.h"
 #include "api_effect.h"
 #include "api_camera.h"
 #include "api_misc.h"
@@ -688,6 +689,8 @@ jassModule_t jass_funcs[] = {
     { "IssuePointOrderByIdLoc", IssuePointOrderByIdLoc },
     { "IssueTargetOrder", IssueTargetOrder },
     { "IssueTargetOrderById", IssueTargetOrderById },
+    { "IssueInstantPointOrder", IssueInstantPointOrder },
+    { "IssueInstantPointOrderById", IssueInstantPointOrderById },
     { "IssueInstantTargetOrder", IssueInstantTargetOrder },
     { "IssueInstantTargetOrderById", IssueInstantTargetOrderById },
     { "IssueBuildOrder", IssueBuildOrder },

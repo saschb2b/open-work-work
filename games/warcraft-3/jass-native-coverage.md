@@ -98,7 +98,7 @@ unit tables (`InitUnitData`) that `UnitId` and `UnitId2String` read. The in-engi
 
 ## Baseline
 
-The registry currently contains 1406 callbacks. The last conservative source
+The registry currently contains 1549 callbacks. The last conservative source
 audit snapshot now classifies 502 as implemented and 334 as clear placeholders
 across 836 callbacks (60.0% overall at that snapshot). Newer registrations,
 including `GetUnitAbilityLevel`, are not folded into the implementation split
@@ -534,6 +534,7 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
 | `IssueImmediateOrder`, `IssuePointOrder(Loc)`, `IssueTargetOrder`, `Group*Order` | The string as an order, else as a UnitUI name, through the `...ById` form; false when it is neither |
 | `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches, or a shop sells to its owner |
 | `IssuePointOrderById(Loc)`, `GroupPointOrderById(Loc)` | A building rawcode is a build order; other ids are orders |
+| `IssueInstantPointOrder`, `IssueInstantPointOrderById` | `dropitem` (852001) uses the carried item widget and the destination point. See [inventory orders](../../docs/games/warcraft-3/inventory-size.md). |
 | `IssueTargetOrderById`, `GroupTargetOrderById` | `'ugol'` on a gold mine is the Acolyte's build order; other ids are orders |
 
 - **Two lookups.** `OrderId` (`0x004A3BE0`) calls only the order table (`0x00477030`) and turns a miss into 0;
@@ -563,8 +564,7 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
 
 Still open:
 
-- `IssueInstantPointOrder(ById)` are unregistered and `IssueInstantTargetOrder(ById)` are placeholders returning
-  false.
+- `IssueInstantTargetOrder(ById)` are placeholders returning false.
 - The command card's own train, upgrade and research buttons (`g_commands.c`) and the AI's `SP_TrainUnit` calls
   publish no issued-order event; retail fires one with the produced rawcode. Only the JASS order natives do here.
 
