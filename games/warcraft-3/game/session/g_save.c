@@ -281,7 +281,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 143 stores ten passenger references per hold (native 283). */
 /* Browser version 144 saves Hero name cycles (native 284). */
 /* Browser version 145 restores player AI programs and policy (native 285). */
-static uint32_t const save_version = 145;
+/* Browser version 146 stores launch-adjusted weapon damage (native 286). */
+static uint32_t const save_version = 146;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -503,7 +504,8 @@ static uint32_t const save_version = 145;
 /* Version 283 expands cargo_t.units from eight to ten saved edict references (#2433). */
 /* Version 284 saves the entries drawn from each Hero type's name list. */
 /* Version 285 restores private player AI programs and policy (#2541). */
-static uint32_t const save_version = 285;
+/* Version 286 includes rounded weapon bonuses in the saved projectile damage (#2265). */
+static uint32_t const save_version = 286;
 
 #endif
 

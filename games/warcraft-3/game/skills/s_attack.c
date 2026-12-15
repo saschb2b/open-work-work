@@ -463,7 +463,7 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
 //    gi.linkentity (rocket);
 }
 
-static float attack_roll(unitAttack_t const *atk) {
+static float attack_roll_dice(unitAttack_t const *atk) {
     float damageBase = atk->damageBase;
     FOR_LOOP(i, atk->numberOfDice) {
         /* Warsmash treats a malformed zero-sided die as contributing +1
@@ -472,7 +472,22 @@ static float attack_roll(unitAttack_t const *atk) {
                     ? (float)(G_Rand() % atk->sidesPerDie + 1)
                     : 1.0f;
     }
-    return damageBase + atk->temporaryDamageBonus;
+    return damageBase;
+}
+
+/* #2265: each provider rounds against the same white roll. Soul Burn removes 21 from 41 at 50%. */
+static float attack_adjust_roll(edict_t *unit, float roll) {
+    return roll + roundf(roll * S_TrueshotAttackBonus(unit))
+                + roundf(roll * S_CommandAuraAttackBonus(unit))
+                + roundf(roll * S_WarDrumsAttackBonus(unit))
+                + roundf(roll * S_RoarDamageBonus(unit))
+                - roundf(roll * S_SoulBurnDamageReduction(unit));
+}
+
+static float attack_launch_damage(edict_t *unit) {
+    unitAttack_t const *atk = ACTIVE_ATTACK(unit);
+    float const damage = attack_adjust_roll(unit, attack_roll_dice(atk)) + atk->temporaryDamageBonus;
+    return MAX(0.0f, damage);
 }
 
 /* The drawn model's matrix, on purpose: a missile leaves the model's launch point. A shot after a 90 or 180 degree
@@ -1330,12 +1345,14 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     float damage = hit->raw;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
-    /* TODO (#2265): retail's Trueshot, Command Aura, War Drums, Roar and Soul Burn exclude Claws from their base.
-     * The percentage is also part of a ranged shot's launch snapshot. Here it uses the combined roll at impact. */
-    damage *= (1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker) +
-                                         S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker)
-                                         + unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT)
-                                         - S_SoulBurnDamageReduction(attacker));
+    /* Swarm missiles and melee bites both keep the combined fractional impact multiplier. */
+    float const status = unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT);
+    if (G_GetLocustMember(attacker))
+        damage *= 1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker)
+                + S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker) + status
+                - S_SoulBurnDamageReduction(attacker);
+    else
+        damage *= 1.0f + status;
     float const reflected_roll = damage * hit->share;
     damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
@@ -1437,8 +1454,10 @@ void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit
 
 void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, float damage,
                                  uint32_t arrow_code, uint32_t arrow_level) {
-    uint32_t const atk = attacker && attacker->unit_state && target ? attack_profile(attacker, target)->type : 0;
-    S_ResolveAttackHitTyped(attacker, target, MAKE(attackHit_t, .raw = damage, .atk = atk, .arrow_code = arrow_code, .arrow_level = arrow_level));
+    if (!attacker || !attacker->unit_state || !target) return;
+    uint32_t const atk = attack_profile(attacker, target)->type;
+    S_ResolveAttackHitTyped(attacker, target, MAKE(attackHit_t, .raw = attack_adjust_roll(attacker, damage),
+        .atk = atk, .arrow_code = arrow_code, .arrow_level = arrow_level));
 }
 
 void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage) {
@@ -1461,9 +1480,9 @@ void S_LocustAttackFire(edict_t *locust, edict_t *target, unitAttack_t const *at
     if (!S_SpellIsEnemy(locust, target) ||
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) return;
-    int const damage = (int)attack_roll(atk);
+    int const damage = (int)(attack_roll_dice(atk) + atk->temporaryDamageBonus);
     if (atk->weapon != WPN_MISSILE) {
-        S_ResolveAttackHit(locust, target, damage);
+        S_ResolveAttackHitTyped(locust, target, MAKE(attackHit_t, .raw = damage, .atk = atk->type));
         return;
     }
     mat4_t matrix;
@@ -1705,7 +1724,8 @@ static void damage_target(edict_t *ent) {
     uint32_t arrow_code = 0, arrow_level = 0;
     S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
-    S_ResolveAttackHitWithArrow(ent, target, attack_roll(ACTIVE_ATTACK(ent)), arrow_code, arrow_level);
+    S_ResolveAttackHitTyped(ent, target, MAKE(attackHit_t, .raw = attack_launch_damage(ent),
+        .atk = ACTIVE_ATTACK(ent)->type, .arrow_code = arrow_code, .arrow_level = arrow_level));
     /* Count committed weapon swings, not issued orders or approach frames.
      * Damage (including the final Siege strike) has been resolved before the
      * club expires and changes the effective profile. */
@@ -1732,7 +1752,7 @@ static void throw_missile(edict_t *ent) {
     edict_t *other = ent->goalentity;
     /* Roll at launch, but defer target armor/type mitigation until impact so
      * armor or defense changes while the projectile is in flight are honored. */
-    int damage = (int)attack_roll(ACTIVE_ATTACK(ent));
+    int damage = (int)attack_launch_damage(ent);
     mat4_t matrix;
     unitAttack_t const *atk = ACTIVE_ATTACK(ent);
     M_GetEntityMatrix(&ent->s, &matrix);
@@ -2553,7 +2573,7 @@ static void throw_artillery_ground(edict_t *ent) {
 
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     impact = G_GetChannel(ent)->origin;
-    damage = (int)attack_roll(ACTIVE_ATTACK(ent));
+    damage = (int)attack_launch_damage(ent);
     M_GetEntityMatrix(&ent->s, &matrix);
     origin = Matrix4_multiply_vector3(&matrix, &ent->unit_state->attack1.origin);
     fire_rocket(ent, &(rocketDesc_t) {

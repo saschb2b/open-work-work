@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 286 (browser 146) stores the [weapon launch amount](attack-damage.md#damage-roll) in the projectile's
+existing `damage` field (#2265). Native 285 and browser 145 stored an unadjusted roll including equipment.
+The shooter's current buffs cannot recover the launch bonuses, so the exact-version guard rejects those saves.
+The victim's defense type and armor still apply on impact after loading.
+
 Version 285 (browser 145) records the event queue's read ordinal before its count and appends player AI state
 after Hero names (#2541). Native 284 and browser 144 are incompatible. Even an empty queue needs its ordinal.
 On Lost Temple the load trigger registered at 424. Resetting the queue to zero made the dispatcher's

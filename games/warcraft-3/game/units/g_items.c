@@ -509,8 +509,11 @@ void G_RunConsumedItemFrees(void) {
         edict_t *item = globals.edicts + i;
         item_t *rec = item->inuse && item->targtype == TARG_ITEM ? G_GetItem(item) : NULL;
         if (!rec || !rec->pending_use_removal) continue;
+        /* Auto-use leaves the authored charges readable through retained JASS values.
+         * Final-charge inventory uses still finalize as soon as the event contexts drain. */
         if (G_ConsumedItemHasQueuedEvent(item) ||
-            (level.vm && jass_context_references_entity(level.vm, item))) {
+            (level.vm && (jass_context_references_entity(level.vm, item) ||
+                          (rec->charges && jass_holds_item(level.vm, item))))) {
             level.pending_consumed_item_cleanup = true;
             continue;
         }

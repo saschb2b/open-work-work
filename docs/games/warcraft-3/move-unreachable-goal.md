@@ -329,7 +329,7 @@ All ended with order zero by 15 s. Both retail runs agreed.
 | (1360, -1808) | (1707, -1428) | (2391, -1679) |
 | (1808, -2608) | (1704, -1360) | (2367, -1709) |
 
-The engine picks the southeast cell (8 cells on each axis, closer by straight distance than 12 west).
+The old search picked the southeast cell (8 cells on each axis, closer by straight distance than 12 west).
 `stand-far.j` isolates that choice on Lost Temple. A Peasant starts 24 cells west of a closed pocket.
 With the west edge 10 through 16 cells away, retail always ended west, whereas the engine went
 southeast from 12 on. With the corner southwest instead, **both** went to the corner from 12 on.
@@ -345,7 +345,7 @@ Peasant walked northeast first, through (2907, -1528) after one second. Here all
 `stand-mirror.j` opens a margin around the pocket and rotates the corner through all four quadrants.
 From 21 cells west, retail took either western corner (8 cells on each axis) but stayed on the west
 face when either eastern corner was open. From 21 cells east it took either eastern corner and stayed
-east for both western ones. Open Work Work chose the corner in all eight cases. The mirrored result rules
+east for both western ones. Open Work Work originally chose the corner in all eight cases. The mirrored result rules
 out a fixed compass preference. Applying it as a starting-side rule would break the eastern Peasant above.
 
 `stand-click.j` keeps the start at (2704, -1808) and changes only the click. The Peasant reached
@@ -356,6 +356,30 @@ Both go west for the detector's requested position (2000, -1500), which is why t
 position matters. These probes run through
 `python3 tools/oww.py parity tools/parity/probes/stand-click.j --record --timeout 150` and likewise
 for the other filenames.
+
+**Isolating the edge click.** Run
+`python3 tools/oww.py parity tools/parity/probes/stand-rim.j --record --timeout 150`.
+Cases 0–3 start west and move the click east one cell at a time from (2096, -1424).
+Cases 4–7 repeat from the east at the pit, starting with q1. Rows give case, half-second tick,
+x and y after one second and at rest or timeout. Both retail runs agreed. Case 0 reached (895, -1494)
+after one second and stopped at (1706, -1425). **One cell east**, still on the same island, the walker
+went southwest first and stopped at (2351, -1694). Cases 2 and 3 also went southeast. At the pit,
+q1 ended at (-2579, 1456). Choosing the facing wall for every corner beyond the click broke q1,
+stopping at (-2000, 1232). The island click is on the edge facing the walker, q1 is inside walkable ground.
+
+`M_MoveStandPoint` now checks that edge for a walkable click in a different region. If the nearest
+cell lies diagonally beyond the click (negative dot product of the offsets to walker and cell), look
+toward the walker along the dominant axis. The adjacent footprint must be blocked. Take the first
+cell of the walker's region on that axis only if the entire segment to it clears the footprint.
+This uses the existing labels and leaves the shared field alone. The tests in `t_stand_corner.c`
+cover mirrored approaches, the next click, an intervening blocker, the pit and a completed order.
+
+All eight mirrored endpoints now land within 16 units of retail, though the four walks to the
+face finish sooner. In `unit-detection-reach.j`, the distance at 5.5 s fell from 1958 to 408
+(retail 432). The second walker stays 429 away throughout. Retail's first walker moves away again
+after arrival, reaching 807 at 7 s, while ours stays 384 away. The eastern approach in `stand-click.j`
+still differs. In case 5 of `stand-rim.j`, one cell east of q1, retail stops at (-1993, 1232)
+and the engine still walks round to (-2576, 1456). The edge check covers the initial detour.
 
 ### The shore
 
@@ -431,7 +455,8 @@ a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`serv
 1. A point the unit can stand on and get to is kept as it is. A walker's point in another walkable region
    (`CM_StaticRegionForRadius`: a walled pit, the far side of a gap narrower than its footprint) is not one it can
    get to. The unit walks round to its own region's cell
-   nearest the goal however long the walk ([the walled pit](#the-walled-pit)). Other movers keep the point, since
+   nearest the goal however long the walk ([the walled pit](#the-walled-pit)), subject to the facing-edge
+   check above for diagonal openings beyond a disconnected click. Other movers keep the point, since
    the region labels know walking only. The labels of each footprint size are kept until the pathing changes, so orders that alternate between
    sizes do not flood the map each time.
 2. Otherwise the target is the **stand cell nearest the goal's cell**, distance measured from the goal cell's centre
