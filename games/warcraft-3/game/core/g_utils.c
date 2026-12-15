@@ -845,6 +845,7 @@ void G_InitPlayerAlliances(mapInfo_t const *mapinfo) {
 }
 
 void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE type, bool value) {
+    if (type == ALLIANCE_PASSIVE && p1->number == p2->number) return;
     uint32_t const flag = 1u << type;
     uint32_t const before = level.alliances[p1->number][p2->number];
 
@@ -873,6 +874,7 @@ void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE 
 }
 
 bool G_GetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE type) {
+    if (type == ALLIANCE_PASSIVE && p1->number == p2->number) return true;
     return level.alliances[p1->number][p2->number] & (1 << type);
 }
 

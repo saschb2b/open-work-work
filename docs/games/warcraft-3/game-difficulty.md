@@ -185,7 +185,8 @@ Handicap is the share of their type's hit points a player's units get (GlobalStr
 this player will have their maximum hit points adjusted by this percentage"). It is chosen per lobby slot from
 PlayerSlot.fdf's `PERCENT_100` ... `PERCENT_50` rows, or set by `SetPlayerHandicap`, whose value is a multiplier
 (Blizzard.j's `SetPlayerHandicapBJ` passes `percent * 0.01`, `GetPlayerHandicapBJ` multiplies by 100). It lives in
-`playerScript_t.handicap` (1.0 without a lobby, saved with the client record):
+`playerScript_t.handicap` (1.0 without a lobby, saved with the client record). The script setter floors the
+multiplier at 0.01. In 1.29.2, -1.0 and 0.005 both read back as 0.01, while 0.5 and 5.0 read back as supplied.
 
 What it scales was measured in 1.29.2 (December 2026, #573) with `tools/parity/probes/handicap.j` on
 `(4)LostTemple.w3m`, players at 50%, 75% and 100%, one moved from 100% to 50% afterwards. `G_HandicapLife`

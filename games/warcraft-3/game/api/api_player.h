@@ -431,7 +431,7 @@ uint32_t GetPlayerHandicapXP(jass_t *j) {
 }
 uint32_t SetPlayerHandicap(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
-    if (player) G_SetPlayerHandicap(PLAYER_CLIENT(player), MAX(0, jass_checknumber(j, 2)));
+    if (player) G_SetPlayerHandicap(PLAYER_CLIENT(player), MAX(0.01f, jass_checknumber(j, 2)));
     return 0;
 }
 uint32_t SetPlayerHandicapXP(jass_t *j) {
@@ -450,7 +450,7 @@ uint32_t GetPlayerTechMaxAllowed(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t techid = jass_checkinteger(j, 2);
     int32_t maximum = whichPlayer ? G_GetPlayerTechMaxAllowed(PLAYER_CLIENT(whichPlayer), (uint32_t)techid) : -1;
-    return jass_pushinteger(j, maximum);
+    return jass_pushinteger(j, whichPlayer && maximum < 0 ? INT32_MAX : maximum);
 }
 uint32_t AddPlayerTechResearched(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
@@ -523,9 +523,13 @@ uint32_t SetPlayerState(jass_t *j) {
             (unsigned)whichPlayer->number, (long)*whichPlayerState,
             (unsigned)*slot, (long)value);
     }
-    /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
-     * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
-    *slot = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
+    if (resource) {
+        /* Retail converts to signed 32-bit tenths before clamping. Multiply unsigned to define the wrap. */
+        uint32_t const tenths = (uint32_t)value * 10u;
+        *slot = tenths > INT32_MAX ? 0 : G_ClampResource(tenths / 10u);
+    } else {
+        *slot = *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ? (uint32_t)value : (uint32_t)MAX(0, value);
+    }
     if (G_PlayerStateIsUpkeep(*whichPlayerState)) *slot = 100u - *slot;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {

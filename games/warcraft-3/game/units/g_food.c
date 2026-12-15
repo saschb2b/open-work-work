@@ -56,11 +56,12 @@ int32_t G_GetUpkeepLumberRateForTier(uint32_t tier) {
 }
 
 static void G_AdjustFoodStat(gameClient_t *client, uint32_t state, int32_t delta) {
-    int32_t value;
-
     if (!client || !delta) return;
-    value = (int32_t)client->ps.stats[state] + delta;
-    client->ps.stats[state] = (uint32_t)MAX(0, value);
+    int32_t const before = (int32_t)client->ps.stats[state];
+    int64_t const value = (int64_t)before + delta;
+    /* A map can set a negative used-food balance. Ordinary accounting still floors at zero. */
+    int32_t const floor = state == PLAYERSTATE_RESOURCE_FOOD_USED && before < 0 ? INT32_MIN : 0;
+    client->ps.stats[state] = (uint32_t)MAX(floor, MIN(value, INT32_MAX));
     if (state == PLAYERSTATE_RESOURCE_FOOD_USED || state == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
     }
@@ -87,7 +88,7 @@ bool G_PlayerHasFoodFor(gameClient_t *client, int32_t food_cost) {
     if (food_cost <= 0 || !G_FoodLimitsEnabled() || G_PlayerChatCheat(client->ps.number, CHAT_CHEAT_FOOD)) return true;
     used = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED];
     cap = G_GetEffectiveFoodCap(client);
-    return used <= cap && food_cost <= cap - used;
+    return (int64_t)used + food_cost <= cap;
 }
 
 cstring_t G_FoodCommandErrorKey(gameClient_t *client, int32_t food_cost) {
@@ -99,7 +100,7 @@ cstring_t G_FoodCommandErrorKey(gameClient_t *client, int32_t food_cost) {
 
     /* If the requested unit would exceed the absolute player-state ceiling,
      * another Farm/Burrow/Ziggurat/Moon Well cannot solve this shortage. */
-    if (ceiling > 0 && (used > ceiling || food_cost > ceiling - used)) return "Maxsupply";
+    if (ceiling > 0 && (int64_t)used + food_cost > ceiling) return "Maxsupply";
     return "Nofood";
 }
 

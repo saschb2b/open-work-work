@@ -141,7 +141,8 @@ float G_PlayerStateValue(uint32_t player, uint32_t state) {
     gameClient_t *client = G_GetPlayerClientByNumber(player);
     uint32_t const *slot = client->ps.number == player ? G_PlayerStateSlot(client, state) : NULL;
     if (!slot) return 0.0f;
-    return G_PlayerStateIsUpkeep(state) ? (float)(int32_t)*slot : (float)*slot;
+    bool const signed_state = state == PLAYERSTATE_RESOURCE_FOOD_USED || G_PlayerStateIsUpkeep(state);
+    return signed_state ? (float)(int32_t)*slot : (float)*slot;
 }
 
 /* Player states change in many places (income, purchases, training, food of every unit that is made or dies), so
