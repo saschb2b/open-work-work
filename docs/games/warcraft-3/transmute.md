@@ -31,7 +31,10 @@ neutral. Over-level creeps fail `DataC`.
 In retail 1.29.2 an ordinary and a spell-immune Footman at the same distance both took the cast (EFFECT at
 0.900 s, death at 1.260 s in the matched probe). Inside their death callbacks, both were dead with
 `IsUnitHidden` false. The next 0.010 s poll read both as hidden, with the original owner and type intact.
-Open Work Work resolves those impacts at 1.300 s in this probe and leaves the corpse visible (#1822).
+Open Work Work resolves those impacts at 1.300 s in this probe (#1822). In `transmute_resolve`,
+`unit_die` queues the death triggers. Run them with `G_RunEventsNow` before setting `RF_HIDDEN` so
+drop scripts can still inspect the visible victim. Recheck the serial, death and removal state after
+the callbacks because a script can remove the unit or replace it.
 
 Summoned / Resistant Skin counters from wiki are not in AbilityData targs and
 are left unresolved unless a later brief proves them.
