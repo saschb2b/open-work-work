@@ -24,12 +24,17 @@ way `Anhe`/`ACtc` repair `Anh1`/`ACt2`.
 
 | Poison | BuffID (TFT; ROC omits) | Behavior |
 | --- | --- | --- |
-| `Aven` | `Bpoi,Bpsd` | native passive, `Dur`/`HeroDur` |
+| `Aven` | `Bpoi,Bpsd` | native passive, applies `Bpoi` only, `Dur`/`HeroDur` |
 | `Apoi` | `Bpoi,Bpsd` | native passive, `Dur`/`HeroDur` |
 | `Apo2` | `BIpb,BIpd` | held orb item, `Dur`/`HeroDur` |
 
-`S_PoisonOnHit` in `s_status_spells.c` applies both `BuffID` tokens
-with authored durations from `S_ResolveAttackHit`, checking native
+Retail 1.29.2 reported only `Bpoi` at 6, 8, 10 and 14 seconds on a Footman
+attacked by a Wind Rider (#1756, `unit-misc-abilities.j`). A separate control
+with two attackers on the same target also reported `Bpoi` alone at every
+sample. Stock `Aven` therefore applies the first token of its stock pair.
+
+`S_PoisonOnHit` in `s_status_spells.c` applies the other authored tokens
+with their durations from `S_ResolveAttackHit`, checking native
 ownership and held poison-orb items (the same poison from both applies
 once).
 

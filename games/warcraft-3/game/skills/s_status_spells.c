@@ -245,6 +245,8 @@ static void poison_apply(edict_t *attacker, edict_t *target, uint32_t code, uint
         if (seen[i] == code) return;
     buffs = poison_buffs(code);
     if (!buffs) return;
+    /* Stock Wind Rider poison reports only Bpoi, even with two attackers (#1756). */
+    if (code == ID_VENOM_SPEARS && !strcmp(buffs, "Bpoi,Bpsd")) buffs = "Bpoi";
     level = MAX(1, G_UnitAbilityLevel(attacker, code));
     seen[(*count)++] = code;
     for (uint32_t buff_index = 0;; buff_index++) {
@@ -259,8 +261,7 @@ static void poison_apply(edict_t *attacker, edict_t *target, uint32_t code, uint
                 slot->source_spawn_time == attacker->spawn_time) next_tick = slot->next_tick;
         }
         slot = S_SpellApplyTimedStatus(target, buff, level, S_SpellResistantDuration(code, level, target));
-        /* Both authored buff tokens remain visible state, but only the first
-         * owns the poison pulse so a Bpoi/Bpsd pair does not double DataA DPS.
+        /* When a poison applies both tokens, only the first owns the pulse.
          * Same-source refresh keeps its existing pulse deadline; a new source
          * starts a fresh one-second phase. */
         /* Poison attack tokens are physical; never grant spell-transfer
