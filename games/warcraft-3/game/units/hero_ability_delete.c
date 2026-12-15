@@ -1,9 +1,9 @@
 #include "units/hero_ability_delete.h"
 
-void G_DeleteHeroAbility(edict_t *unit, uint32_t code) {
-    if (!unit || !code) return;
+bool G_DeleteHeroAbility(edict_t *unit, uint32_t code) {
+    if (!unit || !code) return false;
     bool const installed = G_ActorHasSkill(unit, GetClassName(code));
-    if (installed && !G_ActorRemoveSkill(unit, code)) return;
+    if (installed && !G_ActorRemoveSkill(unit, code)) return false;
 
     FOR_LOOP(i, unit->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t *rank = unit->unit_state->ranks + i;
@@ -17,6 +17,7 @@ void G_DeleteHeroAbility(edict_t *unit, uint32_t code) {
         S_AuraProviderOwnershipChanged(unit);
         G_InvalidateUnitInfoPanel(unit);
         G_InvalidateUnitCommands(unit);
-        return;
+        return true;
     }
+    return installed;
 }

@@ -24,7 +24,7 @@ by script ([which unit acts](spell-cast-phases.md#channel-options)). A unit and 
 | drags a box holding nothing the player controls | the first unit in it alone, also with Shift |
 | Shift-drags a box holding controllable units | the selection plus what the box keeps, when the main unit is controllable and of the same kind; otherwise what the box keeps alone |
 | Shift-drags a box of structures while the main unit is a controllable structure | the selection plus the box's structures of the main unit's type |
-| Ctrl-clicks or double-clicks | the visible units of the clicked unit's type, through the box rule (an enemy alone) |
+| Ctrl-clicks or double-clicks | the visible units of a controllable anchor's type, through the box rule. An enemy, uncontrolled ally or neutral anchor is selected alone |
 | Shift-double-clicks | The first click uses the ordinary Shift-click rule. The second adds the on-screen units of the clicked type, retaining a compatible selection. |
 | recalls a control group | the group's members the player can still select; a group of mixed buildings stays mixed |
 
@@ -53,6 +53,11 @@ until an ally ticks Share Units for the player in the Allies dialog (`hud_allies
 `box` tells a drag apart from a recall, which sends the same list of units: only a box narrows structures to one
 type. Each word takes one of the command parser's 64 tokens, so a drag sends at most 62 hits and a Shift-drag 61. A
 drag that hits one unit is a click, with `box` or without.
+
+For `sametype`, the game checks whether the anchor can be selected and controlled before admitting peers. An
+inspection anchor enters the ordinary single-click path, including the repeated selected event on a second click.
+In `input-sel` s16, retail publishes one selected event for the enemy Footman. In s17, retail publishes two
+selected events for the uncontrolled allied Footman without deselecting it.
 
 The second click's modifier decides whether to add the same-type group. Retail `input-sel` s22 with the clicks
 spaced 0.14 s apart shows F1, then F1 and R1, then F1 and all three on-screen Riflemen. With only R1 on screen,

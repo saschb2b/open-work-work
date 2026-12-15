@@ -986,6 +986,7 @@ CLIENTCOMMAND(Select) {
         edict_t *old_selection[WC3_SELECTION_MAX] = { 0 };
         edict_t *cand[MAX_SELECTED_ENTITIES], *next[WC3_SELECTION_MAX];
         uint32_t old_count = 0, ncand = 0, nnext;
+        uint32_t max_candidates = MAX_SELECTED_ENTITIES;
 
         FOR_SELECTED_UNITS(client, selected) {
             if (old_count >= WC3_SELECTION_MAX) break;
@@ -996,8 +997,10 @@ CLIENTCOMMAND(Select) {
             if (!G_ParseEntityNumber(argv[1], &anchor_number)) return;
             same_type_anchor = &globals.edicts[anchor_number];
             if (!G_UnitCanBeSelected(client, same_type_anchor)) return;
+            /* An inspection anchor is a single click even if its type has controllable units on screen. */
+            if (!G_UnitCanControl(client, same_type_anchor)) max_candidates = 1;
         }
-        for (uint32_t i = 1; i < argc && ncand < MAX_SELECTED_ENTITIES; i++) {
+        for (uint32_t i = 1; i < argc && ncand < max_candidates; i++) {
             uint32_t number;
             if (!G_ParseEntityNumber(argv[i], &number)) continue;
             edict_t *e = &globals.edicts[number];
