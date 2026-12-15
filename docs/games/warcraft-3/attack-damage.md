@@ -499,11 +499,14 @@ final damage after armor, Ethereal, or other status modifiers. `ATK_SPELLS`
 uses its own active row. Normal armor's fallback explains its default neutral
 matchups rather than copying Medium armor's text.
 
-`FormatArmorValue` and the armor tooltip title round signed armor values
-symmetrically, so negative armor does not show as zero due to truncation of
-`value + 0.5`. `wc3_game.armor_icon_formats_negative_values_without_rounding_toward_zero`
-and `wc3_game.damage_and_armor_tooltips_use_map_specific_attack_matrix`
-exercise the display contract without installed game data.
+The info panel and armor tooltip title use the same presentation. In 1.29.2,
+base armor rounds to the nearest integer with ties away from zero (Paladin
+`3.9` shows `4`, and `−2.5` shows `−3`). The separate green bonus or red
+penalty rounds to one decimal place. Whole modifiers display without a decimal,
+and fractional modifiers retain their decimal after rounding (`+1.98` shows
+`+2.0`). Devotion Aura on a Footman shows `2 +1.5` at rank 1 and `2 +3` at
+rank 2. The rounding applies to display text only. Combat and `BlzGetUnitArmor`
+use the full armor value. `wc3_armor_panel_value.*` covers these formats.
 
 ## Numeric Armor
 
