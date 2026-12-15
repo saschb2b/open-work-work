@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 #define ID_CHAIN_LIGHTNING_VISIT MAKEFOURCC('C', 'L', 'v', 's')
 #define CHAIN_LIGHTNING_JUMP_MS 250 // ms from EFFECT to first strike and between strikes in 1.29.2 (#1791)
@@ -141,6 +142,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityChainLightning) {
     thinker->wait = damage;
     thinker->velocity = 1.0f - S_SpellData(spell->code, level, 3);
     thinker->resources = hits;
-    thinker->freetime = G_Time() + CHAIN_LIGHTNING_JUMP_MS;
+    /* EFFECT can land inside a frame. Rounding it up delayed every subsequent strike (#1791). */
+    thinker->freetime = S_CastTime() + CHAIN_LIGHTNING_JUMP_MS;
     thinker->think = chain_lightning_think;
 }

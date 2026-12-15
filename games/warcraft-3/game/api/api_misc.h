@@ -1310,7 +1310,7 @@ uint32_t SetFloatGameState(jass_t *j) {
     uint32_t *whichFloatGameState = jass_checkhandle(j, 1, "fgamestate");
     float value = jass_checknumber(j, 2);
     if (whichFloatGameState && *whichFloatGameState == WC3_GAME_STATE_TIME_OF_DAY)
-        G_SetTimeOfDay(value);
+        G_SetScriptTimeOfDay(value);
     return 0;
 }
 uint32_t GetFloatGameState(jass_t *j) {

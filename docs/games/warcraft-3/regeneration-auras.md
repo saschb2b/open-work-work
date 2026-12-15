@@ -44,7 +44,12 @@ instances' sum. `Aoar` and `Aabr` are distinct health-regeneration families and 
 Measured in 1.29.2 with `build/retail/foh1.j`-`foh7.j` (Footmen beside `nfoh`, `nmoo`, `ohwd`,
 a Footman given `ACnr` and a Farm given `Aoar`, life logged every 0.05 s; #1579):
 
-- A Witch Doctor's Healing Ward starts its 0.5 s grid at placement (#2172). On TFT Lost Temple,
+- A Witch Doctor's Healing Ward starts its 0.5 s grid at placement (#2172). With the caster already facing
+  the target, `spell_cast_think` starts the cast point at the order's timer expiry. In `ward-phase.j`
+  orders at 1.000, 1.025, 1.050 and 1.075 s produced EFFECT at 1.350, 1.375, 1.400 and 1.425 s in both
+  engines. Previously the last three all landed at 1.450 s. In retail the first Footman read 100.462 life
+  without Boar at 1.850 s, then 100.679 with Boar at 1.875 s. Each later cast shifted this by 25 ms.
+  The engine still applies regeneration in whole entity frames after the timer pass. On TFT Lost Temple,
   `tools/parity/probes/support-timing.j` first saw the ward at 1.40 s and the nearby Footman's first heal at
   1.90 s in 1.29.2. The engine applies that heal at 1.90 s, visible to the next timer at 1.95 s. The former
   extra frame delayed the first visible heal to 2.05 s. At 2 s the timer reads 101.315 life here and

@@ -19,6 +19,13 @@ static int hit_compare(void const *a, void const *b) {
 }
 
 static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
+    /* #1791: a chain's 250 ms strikes can fall between two script callbacks in this frame. */
+    if (ent->think == chain_lightning_think) {
+        uint32_t const left = G_Time() - ent->freetime;
+        if (left >= FRAMETIME) return false;
+        *remaining = left * TIMER_TICKS_PER_MS;
+        return true;
+    }
     if (ent->think == S_SpellTargetApproachThink || ent->think == morph_end) return S_CastFrameDeadline(ent, remaining);
     if (!ent->currentmove || !G_UnitIsWorldActive(ent)) return false;
     if (S_IsTimedBolt(ent)) {
@@ -39,7 +46,9 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
 /* One scan per simulation frame, independent of how often the map's timers expire. */
 void S_CollectFrameHits(void) {
     hit_count = next_hit = 0;
-    FILTER_EDICTS(ent, ent->inuse && (ent->currentmove || ent->think == S_SpellTargetApproachThink || ent->think == morph_end)) {
+    FILTER_EDICTS(ent, ent->inuse) {
+        if (!ent->currentmove && ent->think != S_SpellTargetApproachThink &&
+            ent->think != morph_end && ent->think != chain_lightning_think) continue;
         uint64_t left;
         if (hit_deadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left);
@@ -59,7 +68,8 @@ void S_RunFrameHit(void) {
     uint64_t left;
     if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent) ||
         !hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
-    if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
+    if (ent->think == chain_lightning_think) chain_lightning_think(ent);
+    else if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
     else if (ent->think == morph_end) {
         bool const effect = !ent->freetime;
         morph_end(ent);

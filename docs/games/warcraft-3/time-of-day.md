@@ -24,7 +24,7 @@ MiscGame data
      JASS    sight/regen  HUD phase stat
 ```
 
-`G_SetTimeOfDay()` queues a value that scripts can read immediately. `G_RunTimers()` advances the canonical clock
+`G_SetScriptTimeOfDay()` queues a value that scripts can read immediately. `G_RunTimers()` advances the canonical clock
 to each timer expiry and then to the frame end. `G_AdvanceDayClock()` applies a queued set before counting that
 interval. Previously the set consumed a whole frame and both 50 ms callbacks saw the same value (#2359).
 Suspension stops progression but still allows sets. A temporary clock consumes one tick per frame regardless of
@@ -86,23 +86,30 @@ the first daytime sample at dawn. The stock half-speed probe put the two changes
 `G_IsNight()` supplies the shared gameplay phase. The elapsed clock uses double precision so repeated frame additions
 stay accurate near the hundredth-hour cutoffs.
 
-Scripted jumps around these cutoffs still need a phase rule (#2347). With the clock suspended, a fresh Archer at
-18.00125 stayed visible after a jump forward from 18.00000 and spawned hidden after a jump backward from 18.01000.
-In `tools/parity/probes/shadowmeld-clock.j`, a forward jump from 5.99000 to 6.00000 left the phase at night.
-A jump from 18.00125 to 6.00000 started daylight in the follow-up probe.
+Scripted jumps use the previous phase (#2347). On TFT Lost Temple the following intervals gave daylight
+immediately after a suspended set. The brackets include the endpoint and parentheses exclude it.
 
-`tools/parity/probes/shadowmeld-retarget.j` checks six targets per boundary with Player 1 granted vision.
-Without that vision, fog made even the daytime controls read invisible. In two 1.29.2 runs the immediate
-read and the suspended read 100 ms later agreed. From 17.95, new Archers were visible through 18.00375
-and hidden at 18.005. From 5.95, they stayed hidden through 6.005 and appeared at 6.00625. From 18.05
-and 6.05, respectively, they stayed hidden and visible at every target down to the exact boundary.
-After resuming for 100 ms the forward jump to 6.005 still read hidden at 6.009999. These samples bracket
-the transitions for new Archers. They do not establish a shared cutoff for other night effects.
+| Starting phase | Daylight after the set |
+| --- | --- |
+| Night before dawn | (6.005, 18) |
+| Day | [5.995, 18.005) |
+| Night after dusk | [6, 17.995] |
+
+These are offsets from authored Dawn and Dusk. Jumping across the other boundary first removes the margin
+at the destination. A sweep from 0, 5.95, 6.05, 8, 12, 17.95, 18.05 and 21 sampled the four margins in
+0.00001-hour steps. Chaining sets through the same intermediate hour retained different phases even within
+one callback. `timeofday.advanced` still selects the running cutoffs. The setter selects them immediately
+when the earlier phase must persist through the next clock step. A false clock keeps its own hour and minute.
+
+`tools/parity/probes/shadowmeld-retarget.j` checks six targets per boundary immediately, after 100 ms suspended
+and after 100 ms running. Player 1 needs vision or fog makes the daytime controls read invisible.
+`shadowmeld-clock.j` holds each hour for 3.2 s. New and standing Archers, Hide orders, sight, regeneration
+and creep sleep all changed together between 6.005 and 6.009 and between 18 and 18.005 in 1.29.2.
 
 ## Developer Time-Of-Day Cheats
 
-The `day` and `night` console commands are `sv_cheats`-gated shortcuts that queue an explicit write through the same
-`G_SetTimeOfDay()` path used by JASS:
+The `day` and `night` console commands are `sv_cheats`-gated shortcuts. `G_SetTimeOfDay()` explicitly selects
+the requested phase at the authored boundaries.
 
 ```sh
 set sv_cheats 1
