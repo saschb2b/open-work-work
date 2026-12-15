@@ -44,7 +44,12 @@ still need comparison against retail.
 `ANab` launches a homing `BottleMissile` at `Missilespeed` (stock 700).
 The primary target is revalidated at impact, including Spell Shield. On a
 successful impact, all eligible enemies in `Area` (stock 200), including
-original target, receive `BNab` as a timed negative magical status.
+the original target, receive `BNab` as a timed negative magical status.
+The primary's air or ground classification limits the splash even though
+`targs` allows both. In 1.29.2 (#1827), a Footman impact skipped Gryphons
+70 and 148 units away, including one lowered to height 90. Reversing the
+primary to a Gryphon hit the other Gryphons and spared a Footman at 148.
+Use the target type rather than distance in three dimensions.
 
 * `DataC`: armor reduction as a **negative status modifier**, not a permanent
   change to the unit's base armor.
@@ -54,17 +59,19 @@ original target, receive `BNab` as a timed negative magical status.
 * The authored buff TargetArt (`BottleImpact`) is attached to the chest.
 
 Each affected unit gets a damage thinker bound to its buff **instance ID**,
-owner incarnation and target incarnation. One-second pulses preserve fractional
-DPS. A replaced/dispelled buff prevents an older thinker from applying more
+owner incarnation and target incarnation. The first pulse lands at impact.
+The stock spell deals 15 hits through second 14, with none at expiry.
+Each hit passes its full fractional amount to spell resistance, as measured
+in `tools/parity/probes/hero-effects-neutral2.j` (Acid Bomb).
+A replaced/dispelled buff prevents an older thinker from applying more
 damage or removing the newer debuff. Death and ordinary expiry also end the
 thinker. Shared status serialization saves the debuff, armor modifier and its
 identity; `acid_bomb_think` is already on `g_save.c`'s callback roster. The
 initial per-target status application samples victims only **at impact**;
 units entering the area later are not retroactively affected.
 
-Unconfirmed retail details: whether DOT starts immediately at impact versus
-one second later, the exact refresh policy for simultaneous casts and any
-special treatment of flying/immune units beyond the authored target mask.
+The refresh policy for simultaneous casts and the two zero-damage callbacks
+on a spell-immune Footman remain separate questions.
 
 ## Transmute (`ANtm`)
 
@@ -85,12 +92,13 @@ upkeep on the conversion payment depend on `G_CreditResourceIncome`.
 
 ## Verification
 
-No local build or test execution was performed while authoring this patch.
+The air and ground cases in `t_acid_impact.c` check health at impact and
+every second through expiry.
 The existing Healing Spray/Transmute tests remain in place. Focused synthetic
 fixtures check `DataC` bottle count, Acid Bomb splash/armor/DOT/dispel and
 DOT thinker save/load, and `DataD=0` Transmute bounty suppression.
 
-Recommended in-game comparisons: Acid Bomb one-target vs splash DOT tick
-cadence; simultaneous recasts and dispels; Chemical Rage level-specific movement,
+Recommended in-game comparisons: simultaneous Acid Bomb recasts and dispels;
+Chemical Rage level-specific movement,
 attack and morph clip lengths; GoldBottle travel/impact and kill events; and
 Healing Spray visual bottles during early channel interruption.

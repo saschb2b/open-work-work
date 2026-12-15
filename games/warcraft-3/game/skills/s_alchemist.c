@@ -130,18 +130,14 @@ void acid_bomb_think(edict_t *thinker) {
     uint32_t const now = G_Time();
     if (!target || !caster || M_IsDead(target) || !status ||
         status->instance_id != thinker->variation ||
-        (status->timestamp && status->timestamp < now) || now > thinker->spawn_time) {
+        (status->timestamp && status->timestamp <= now) || now >= thinker->spawn_time) {
         G_FreeEdict(thinker);
         return;
     }
     if (now < thinker->freetime) return;
-    /* Fractional secondary DPS (e.g. 8.5) is carried across whole-number
-     * damage pulses instead of truncating half a point each second. */
-    thinker->wait += thinker->velocity;
-    int const damage = (int)floorf(thinker->wait);
-    thinker->wait -= damage;
-    if (damage > 0) S_SpellDamage(target, caster, damage);
+    /* Each hit retains its fraction before spell resistance (8.5 every second, not alternating 8 and 9). */
     thinker->freetime += 1000;
+    if (thinker->velocity > 0) S_SpellDamage(target, caster, thinker->velocity);
 }
 
 static void acid_bomb_apply(edict_t *caster, uint32_t code, uint32_t rank,
@@ -179,9 +175,11 @@ static void acid_bomb_apply(edict_t *caster, uint32_t code, uint32_t rank,
     thinker->resources = FS_SLKKey(buff);
     thinker->variation = status->instance_id;
     thinker->velocity = MAX(0.0f, S_SpellData(code, rank, primary ? 4 : 5));
-    thinker->freetime = G_Time() + 1000;
+    thinker->freetime = G_Time();
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
     thinker->think = acid_bomb_think;
+    /* 1.29.2 starts at impact, then ticks through second 14. Waiting a second lost the first hit (#1827). */
+    acid_bomb_think(thinker);
 }
 
 static void acid_bomb_hit(edict_t *missile) {
@@ -192,7 +190,11 @@ static void acid_bomb_hit(edict_t *missile) {
         vec2_t const point = (primary && S_SpellIsAliveTarget(primary))
             ? primary->s.origin2 : missile->s.origin2;
         float const area = S_SpellNumber(missile->class_id, ABILITY_NUMBER_AREA, rank);
+        /* Both types can be targeted, but 1.29.2 splashes only the primary's side of the air/ground
+         * boundary, even for a lowered Gryphon. The radius alone hit both (#1827). */
+        bool const air = G_UnitTargetType(primary) == TARG_AIR;
         FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) &&
+                      (!primary || (G_UnitTargetType(unit) == TARG_AIR) == air) &&
                       Vector2_distance(&unit->s.origin2, &point) <= area &&
                       S_SpellAllowsAreaTarget(missile->class_id, caster, unit)) {
             acid_bomb_apply(caster, missile->class_id, rank, unit, unit == primary);
