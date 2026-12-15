@@ -153,7 +153,6 @@ BZ_ABILITY_PROC(CAbilityResistantSkin);
 BZ_ABILITY_PROC(CAbilityCreepAura);
 BZ_ABILITY_PROC(CAbilityReincarnation);
 BZ_ABILITY_PROC(CAbilityItemReincarnation);
-BZ_ABILITY_PROC(CAbilityOrbAnnihilation);
 BZ_ABILITY_PROC(CAbilityTrueSight);
 BZ_ABILITY_PROC(CAbilityAbsorb);
 BZ_ABILITY_PROC(CAbilityChaos);
@@ -672,7 +671,6 @@ bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_typ
 float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage);
 float S_HardenedSkinDamage(edict_t *target, float damage);
 float S_ArmorDamageFactor(float armor);
-float S_OrbAnnihilationDamage(edict_t *attacker, float damage);
 bool S_UnitIsResistant(edict_t const *unit);
 void S_HumanAttackSplash(edict_t *attacker, edict_t *target, float damage);
 void S_HumanBreakInvisibility(edict_t *unit);

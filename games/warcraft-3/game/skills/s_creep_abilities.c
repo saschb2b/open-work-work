@@ -11,7 +11,6 @@
 #define ID_HARDENED_SKIN MAKEFOURCC('A','s','s','k')
 #define ID_HARDENED_SKIN_NAGA MAKEFOURCC('A','n','s','k')
 #define ID_MANA_REGEN_AURA MAKEFOURCC('A','a','r','m')
-#define ID_ORB_ANNIHILATION MAKEFOURCC('A','N','a','k')
 #define ID_BURNING_OIL MAKEFOURCC('A','b','o','f')
 #define ID_BURNING_OIL_RESEARCH MAKEFOURCC('R','o','b','f')
 #define BURNING_OIL_TICK_MS 1000u /* milliseconds; ground fire reacquisition and Burning Oil damage cadence */
@@ -368,7 +367,6 @@ BZ_ABILITY_PROC(CAbilityResistantSkin) { return CAbilityPassive(ent, msg, call);
 BZ_ABILITY_PROC(CAbilityCreepAura) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityReincarnation) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityItemReincarnation) { return CAbilityPassive(ent, msg, call); }
-BZ_ABILITY_PROC(CAbilityOrbAnnihilation) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityTrueSight) { return CAbilityPassive(ent, msg, call); }
 /* Destroyer Absorb Mana: target-owned mana moves to the caster only when
  * the homing missile reaches a still-eligible friendly unit. */
@@ -737,12 +735,6 @@ bool S_UnitIsResistant(edict_t const *unit) {
     return true;
 }
 
-/* ANak is a separate passive Orb ability, not the mana-paid Afak attack
- * modifier. Afak's shot bonus is already snapshotted in missile->damage. */
-float S_OrbAnnihilationDamage(edict_t *attacker, float damage) {
-    uint32_t level = attacker ? G_UnitAbilityLevel(attacker, ID_ORB_ANNIHILATION) : 0;
-    return level ? damage + S_SpellData(ID_ORB_ANNIHILATION, level, 1) : damage;
-}
 BZ_ABILITY_PROC(CAbilitySlowAura) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityCommandAura) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityWarDrums) { return CAbilityPassive(ent, msg, call); }

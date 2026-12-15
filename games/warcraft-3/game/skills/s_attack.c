@@ -384,7 +384,7 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
      * cannot be paid. Other splash weapons retain their ordinary profile. */
     bool const destroyer_orb_weapon = desc->allow_destroyer_orb &&
         desc->attack && desc->attack->weapon == WPN_MSPLASH &&
-        G_UnitAbilityLevel(ent, MAKEFOURCC('A','f','a','k')) != 0;
+        S_ResolveAbilityAlias(ent, MAKEFOURCC('A','f','a','k')).level != 0;
     if (desc->attack && (desc->attack->weapon == WPN_ARTILLERY ||
                          (desc->attack->weapon == WPN_MSPLASH && !destroyer_orb_weapon))) {
         artillery_t *splash = G_AddArtillery(rocket);
@@ -1269,15 +1269,11 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
         ? S_CriticalStrikeMultiplier(attacker, damage) : 1.0f;
     /* Fixed rolls (#2538): 99 doubled loses 12 once (186). Reducing first doubled the loss too (174). */
     damage = S_HardenedSkinDamage(target, damage * critical);
-    damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
-    /* TODO (#2263, #2169): these still come after the attack type and armor, unmeasured: Orb of Annihilation (ANak;
-     * 1.29.2 added nothing when a script gave a Paladin the ability, ours 15), a timed item's flat bonus (AIpv), and
-     * Fragmentation Shards (its splash-ring amounts, #2169). */
-    /* ANak is independent of the mana-paid Afak missile modifier: only the
-     * former belongs in this generic on-hit path. */
-    damage = S_OrbAnnihilationDamage(attacker, damage);
-    damage = S_HumanAttackDamage(attacker, target, damage);
+    /* A 40-point hit with Vampirism (+12) deals 32.5 at armor 10, not 37 (#2263). */
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
+    damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
+    /* TODO (#2169): Fragmentation Shards' splash-ring amounts remain unmeasured. */
+    damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0.0f) return;
     /* Defend deflects a Piercing hit as it lands, once more after the missile's own roll (#1763). */
     if (S_DefendDeflectsHit(attacker, target, attack_profile(attacker, target)->type, damage)) return;

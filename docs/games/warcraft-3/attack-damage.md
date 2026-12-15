@@ -252,8 +252,9 @@ splash resolver the aimed unit's ring share of it). The engine uses these stages
    backstab);
 3. critical strike;
 4. Hardened Skin;
-5. the attack type, Demolish, ethereal and armor (`attack_damage_type`), times the miss share;
-6. still after armor, unmeasured (#2263, #2169): Orb of Annihilation, Fragmentation Shards, a timed item's flat bonus.
+5. the timed item's flat bonus, then the attack type, Demolish, ethereal and armor (`attack_damage_type`), times
+   the miss share. Only the potion's placement relative to armor was measured;
+6. still after armor, unmeasured (#2169): Fragmentation Shards.
 
 1.29.2 (`tools/parity/probes/flat-bonus-armor.j`, defenders paused at fixed armor, armor 10 = x0.625, each bonus row
 beside a plain control):
@@ -266,6 +267,12 @@ beside a plain control):
 | Black Arrow 3 (+20), Cold Arrows 3 (+15) | 0.625 x (roll + bonus) | never fired (#2264) |
 | Critical Strike x4 on a Hardened Skin giant | 4 x roll - 12 (fixed controls above) | the same |
 | Claws of Attack +12 (an item's `AIat`), Orb of Fire +5 | 0.625 x (roll + bonus) | the same: they raise the unit's damage |
+
+Fixed-roll checks for #2263 and #2264 use a paused armor-10 Footman and weapon 1 with base 39 and a 1 by 1
+die. The first nonzero hit is 25 for a plain hero. Using `vamp` raises it to 32.5. Giving a Paladin `ANak`
+leaves it at 25. On both engines a level-5 Dark Ranger ordered `blackarrowon` with Black Arrow 3 deals 37.5,
+and a level-5 Priestess given `AHca` rank 3 and ordered `coldarrows` deals 34.375. The missing bonuses reported
+in #2264 no longer reproduce. Retail also fires a zero-damage event before each arrow hit.
 
 The fixed-roll controls in #2265 show that retail Trueshot counts the weapon base, primary attribute and dice. Trueshot,
 Command Aura, War Drums, Roar and Soul Burn exclude Claws of Attack from their base. The positive terms also exclude

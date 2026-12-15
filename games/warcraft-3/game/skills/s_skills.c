@@ -696,7 +696,8 @@ static ability_t abilitylist[] = {
     { "ACwb", CAbilityWeb, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Web (creep) */
     { "ACwe", CAbilityWaterElemental, AB_SPELL },  /* Summon Sea Elemental */
     { "AHta", CAbilityFarSight, AB_SPELL, SPELL_TARGET_POINT },  /* Reveal (Arcane Tower) */
-    { "ANak", CAbilityOrbAnnihilation, AB_PASSIVE },  /* Orb of Annihilation (Quill Spray) */
+    /* ANak is code Afak. The passive added damage even when autocast was off (#2263). */
+    { "ANak", CAbilityFlamingArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Quill Spray */
     { "ANb2", CAbilityBash, AB_PASSIVE },  /* Bash (maul, SP Bear, level 3) */
     { "ANbh", CAbilityBash, AB_PASSIVE },  /* Bash (Beastmaster Bear) */
     { "ANbl", CAbilityBlink, AB_SPELL, SPELL_TARGET_POINT },  /* Blink (Beastmaster Bear) */
