@@ -963,6 +963,7 @@ static bool unit_issued_order_lifetime_valid(edict_t const *self) {
  * creation. */
 void G_PauseUnit(edict_t *unit, bool flag) {
     if (!flag && G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) && unit->unit_state) unit->unit_state->unpaused = level.time;
+    if (!flag) G_SetUnitFlag(unit, UNIT_FLAG_PAUSED_STRENGTH_REGEN | UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN, false);
     G_SetUnitFlag(unit, UNIT_FLAG_SCRIPT_PAUSED, flag);
     if (flag || !(unit->aiflags & AI_SOUL_TRAPPED))
         G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, flag || (unit->unit_state && unit->unit_state->pause_count));
@@ -3409,6 +3410,8 @@ void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
     if (level < 1) level = 1;
     if (level > G_MaxHeroLevel()) level = G_MaxHeroLevel();
 
+    if (level != ent->unit_state->hero.level && G_UnitHasFlag(ent, UNIT_FLAG_SCRIPT_PAUSED))
+        G_SetUnitFlag(ent, UNIT_FLAG_PAUSED_STRENGTH_REGEN | UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN, true);
     float const steps = (float)(level - 1);
     ent->unit_state->hero.level = level;
     /* Reforged unit fields can restate a Hero's per-level gains (G_RestatUnit). */
@@ -3461,6 +3464,12 @@ void G_HeroSetBaseAttribute(edict_t *ent, uint32_t attr_index, int32_t new_val, 
         uint32_t *fields[3] = { &hero->str, &hero->agi, &hero->intel };
         *fields[attr_index] = (uint32_t)MAX(0, clamped + bonus[attr_index]);
         G_RecomputeHeroStats(ent);
+    }
+    if (G_UnitHasFlag(ent, UNIT_FLAG_SCRIPT_PAUSED)) {
+        static unitFlags_t const regen_flags[3] = {
+            UNIT_FLAG_PAUSED_STRENGTH_REGEN, 0, UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN,
+        };
+        G_SetUnitFlag(ent, regen_flags[attr_index], true);
     }
 }
 

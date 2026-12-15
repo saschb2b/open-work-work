@@ -2736,6 +2736,8 @@ typedef enum {
     UNIT_FLAG_SCRIPT_PAUSED = 1u << 12, /* PauseUnit ownership, separate from transform/cargo pauses */
     UNIT_FLAG_TRAINING_TOKEN = 1u << 13, /* queued hero paid for with a hero token; cancelling returns the token */
     UNIT_FLAG_SPECIAL_EFFECT = 1u << 14, /* G_SpawnModelEffect's art: owned by nobody in snapshots (world/effect_sight.h) */
+    UNIT_FLAG_PAUSED_STRENGTH_REGEN = 1u << 15, /* a Strength refresh enables regeneration during the current PauseUnit */
+    UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN = 1u << 16, /* the independent Intelligence refresh */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
