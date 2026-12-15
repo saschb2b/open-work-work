@@ -65,26 +65,27 @@ void  unit_runwait(edict_t *self, void (*callback)(edict_t *));
 
 TEST(wc3_game, timer_dialog_formats_zero_padded_countdown) {
     gtimer_t timer = {0};
+    timerdialog_t const dialog = { .timer = &timer };
     char value[32];
 
     timer.remaining = 30u * 60u * 1000u * TIMER_TICKS_PER_MS;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "00:30:00");
 
     timer.remaining = (9u * 60u * 1000u + 7u * 1000u) * TIMER_TICKS_PER_MS;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "00:09:07");
 
     timer.remaining = 64u * 1000u * TIMER_TICKS_PER_MS;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "00:01:04");
 
     timer.remaining = 9u * 1000u * TIMER_TICKS_PER_MS;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "00:00:09");
 
     timer.remaining = 0;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "00:00:00");
 }
 

@@ -7,16 +7,17 @@
 
 TEST(wc3_timer_dialog_hours, the_time_reads_hours_minutes_and_seconds) {
     gtimer_t timer = {0};
+    timerdialog_t const dialog = { .timer = &timer };
     char value[32];
 
     timer.remaining = 39u * 1000u * TIMER_TICKS_PER_MS;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "00:00:39");
     timer.remaining = (19u * 60u * 1000u + 29u * 1000u) * TIMER_TICKS_PER_MS;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "00:19:29");
     timer.remaining = 3674u * 1000u * TIMER_TICKS_PER_MS;
-    G_FormatTimerDialogValue(&timer, value, sizeof(value));
+    G_FormatTimerDialogValue(&dialog, value, sizeof(value));
     T_STREQ(value, "01:01:14");
 }
 

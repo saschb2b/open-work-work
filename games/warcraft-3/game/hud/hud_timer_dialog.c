@@ -105,7 +105,7 @@ static void UI_WriteTimerDialog(timerdialog_t const *dialog, uint32_t column) {
     UI_SetTextPointer(td->TimerDialogTitle, title && *title ? title : " ");
     td->TimerDialogTitle->Color = dialog->title_color_set ? dialog->title_color : hud.timer_dialog_default_title_color;
     td->TimerDialogValue->Color = dialog->time_color_set ? dialog->time_color : hud.timer_dialog_default_time_color;
-    G_FormatTimerDialogValue(dialog->timer, value, sizeof(value));
+    G_FormatTimerDialogValue(dialog, value, sizeof(value));
     UI_SetText(td->TimerDialogValue, "%s", value);
     UI_WriteFrameWithChildren(td->TimerDialog, &hud.corner);
 }

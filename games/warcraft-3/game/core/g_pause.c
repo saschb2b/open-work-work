@@ -170,6 +170,7 @@ void G_PausedFrame(uint32_t msec) {
     FOR_LOOP(i, game.max_clients)
         if (UI_AgeTextMessages(game.clients + i, msec)) game.clients[i].presentation_dirty = true;
     PauseWriteMessages();
+    G_UpdateTimerDialogs();
 }
 
 /* The game menu was written for `ent`: on its main panel (where Pause Game is) or on another one. A menu the player
