@@ -1,7 +1,7 @@
 //===========================================================================
-// PROBE: does an idle unit with acquisition range 0 attack an enemy inside its weapon range, and does a cast change
-// that? Each scene is one attacker of player 0 and one 5000-life Footman of player 1 (acquisition range 0) east of
-// it; the map's creeps are removed. Logged: each Footman's first hit and its hits by 3, 6 and 10 s.
+// PROBE: does an idle unit attack after a script requests acquisition range 0 (ignored in 1.29.2), and does a
+// cast change that? Each scene is one attacker of player 0 and one 5000-life Footman of player 1 east of it.
+// Log the two nearby Sorceresses' acquisition and swing starts, plus each target's first hit and hit counts.
 //   sor-200    Sorceress 200 away, never ordered            sor-slow   the same, casts Slow on it at 1 s
 //   sor-far    Sorceress 800 away (out of her range), casts Slow on it at 1 s
 //   arc-300    Archer 300 away, never ordered               foot-100   Footman 100 away, never ordered
@@ -28,6 +28,28 @@ function B2S takes boolean b returns string
         return "1"
     endif
     return "0"
+endfunction
+
+function UA_Acquired takes nothing returns nothing
+    local integer i = 0
+    loop
+        exitwhen i >= 2
+        if GetTriggerUnit() == ua_a[i] and GetEventTargetUnit() == ua_v[i] then
+            call Preload("PROBE " + ua_name[i] + " acquired t=" + I2S(ua_tick))
+        endif
+        set i = i + 1
+    endloop
+endfunction
+
+function UA_Attacked takes nothing returns nothing
+    local integer i = 0
+    loop
+        exitwhen i >= 2
+        if GetAttacker() == ua_a[i] and GetTriggerUnit() == ua_v[i] and ua_hits[i] == 0 then
+            call Preload("PROBE " + ua_name[i] + " swing t=" + I2S(ua_tick))
+        endif
+        set i = i + 1
+    endloop
 endfunction
 
 function UA_Damaged takes nothing returns nothing
@@ -119,6 +141,14 @@ function Probe_Start takes nothing returns nothing
     call UA_Add("arc-stop", 'earc', 300.0, true, t)
     call UA_Add("foot-def", 'hfoo', 400.0, false, t)
     call TriggerAddAction(t, function UA_Damaged)
+    set t = CreateTrigger()
+    call TriggerRegisterUnitEvent(t, ua_a[0], EVENT_UNIT_ACQUIRED_TARGET)
+    call TriggerRegisterUnitEvent(t, ua_a[1], EVENT_UNIT_ACQUIRED_TARGET)
+    call TriggerAddAction(t, function UA_Acquired)
+    set t = CreateTrigger()
+    call TriggerRegisterUnitEvent(t, ua_v[0], EVENT_UNIT_ATTACKED)
+    call TriggerRegisterUnitEvent(t, ua_v[1], EVENT_UNIT_ATTACKED)
+    call TriggerAddAction(t, function UA_Attacked)
     set ua_fd = CreateUnit(Player(0), 'efdr', 2000.0, -1100.0, 90.0)
     call SetUnitAcquireRange(ua_fd, 0.0)
     set ua_fa1 = CreateUnit(Player(1), 'earc', 1850.0, -700.0, 270.0)

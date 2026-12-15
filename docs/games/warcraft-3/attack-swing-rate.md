@@ -132,6 +132,19 @@ so the Blademaster swung every 1.2 s and a second without a hit came every 6 s.
 animation swings every 1.0 s and hits three times in 3 s; agility brings it to 0.994 s; a backswing past the cooldown
 still holds the next swing; an animation shorter than the cooldown stands ready between swings.
 
+The first swing can start on a different tick even when the time from swing to hit agrees.
+In `tools/parity/probes/unit-idle-acquire.j` (#2269) the two Sorceresses face Footmen 200 east.
+The times below are timer ticks of 0.1 s for acquisition, the attacked event and first damage.
+
+| Scene | 1.29.2 | Engine |
+| --- | --- | --- |
+| Idle | 4, 6, 15 | 2, 3, 12 |
+| Slow ordered at tick 10 | 3, 5, 14 | 3, 4, then another acquisition at 26, swing at 27 and damage at 36 |
+
+Both idle shots take nine ticks from swing to damage. With Slow, retail deals damage before a
+second swing. The attacked event alone cannot establish that the missile had already left at the
+order. The Sorceress's `UnitWeapons.dmgpt1` is 0.75 s, longer than the five ticks from swing to order.
+
 ## The carried deadline
 
 1.29.2 swings exactly one cooldown after the previous swing, off its 0.03 s update grid. The discovery sweep's

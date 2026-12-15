@@ -550,6 +550,13 @@ of the side in range ([#622](https://github.com/saschb2b/open-work-work/issues/6
 - A Sorceress under a player's Attack order slowed nobody, not even the Footman she attacked that was attacking her
   Peasant: [On an attack order](#on-an-attack-order).
 
+The `curse-unit` scene of `tools/parity/probes/unit-buff-timers.j` (#2291) includes the map's own
+creeps. Its first effect now logs `GetSpellTargetUnit`. In the engine the Banshee curses player 24's
+Gnoll Assassin before the scripted order, which is refused two ticks later. In 1.29.2 the order
+succeeds, the target is player 27's Footman and `Bcrs` appears a tick after the effect. Both games
+target player 27's Paladin in `curse-hero`. The Footman's missing buff does not establish that the
+spell rejected a neutral target.
+
 #### Not in the caster's first 3 s
 
 **The wait is the autocast scan, not an age** ([#1247](https://github.com/saschb2b/open-work-work/issues/1247)). A
