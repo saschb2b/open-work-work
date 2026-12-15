@@ -194,7 +194,7 @@ issues `G_OrderPawnItem`, and so does the `UnitDropItemTarget` native before it 
 
 - the dragged item is still carried by a local-player-controlled inventory unit;
 - the target shop carries the `Apit` purchase-item marker ability;
-- `ItemData.pawnable` is true;
+- the item's effective pawnable flag is true, from `ItemData.pawnable` or `SetItemPawnable`;
 - carrier and shop are within `Misc.PawnItemRange` plus collision radii (`G_ShopPawnReach`; 300 in 1.29.2, twice the
   `GiveItemRange` of a handoff between units).
 
@@ -215,6 +215,12 @@ carrier that cannot move (`AI_IMMOBILE`) sells only from where it stands. The go
 The refund is `floor(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber:
 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) at 1 of 3 charges. The removed item
 is not inserted into the shop's authored merchandise or stock.
+
+Carried items use the localized item profile `Name`, with a map's item name override taking precedence (#2059).
+The inventory tooltip shows a gold icon and the shared pawn quote, then the grey `ITEM_PAWN_TOOLTIP` line from
+`GlobalStrings.fdf` above the item's description (#2060). Retail's Claws of Attack +6 and Boots of Speed show
+62 and 125 gold on `input-tips.j` stage 5. Items with pawnability turned off keep their title and description.
+`SetItemPawnable` refreshes the selected carrier's tooltip when the flag changes.
 
 ## Known Gaps
 

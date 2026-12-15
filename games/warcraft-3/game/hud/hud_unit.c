@@ -1259,20 +1259,19 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
 
 bool G_BuildInventoryItem(edict_t *ent, edict_t *item, uint8_t slot, gameInventoryItem_t *out) {
     item_t *rec = G_ItemState(item);
-    cstring_t item_name;
+    char item_name[5] = { 0 };
     cstring_t art;
 
     if (!ent || !out || slot >= G_InventoryCapacity(ent) || !rec ||
         rec->carrier != ent || rec->inventory_slot != slot || rec->in_world) return false;
 
     memset(out, 0, sizeof(*out));
-    item_name = GetClassName(item->class_id);
+    memcpy(item_name, &item->class_id, sizeof(item->class_id));
     art = FindConfigValue(item_name, STR_ART);
     UI_CopyString(out->art, sizeof(out->art), G_UIArtPath(art));
-    /* Item Tip is also used by shop purchase buttons and may intentionally
-     * start with "Purchase".  Inventory owns the item already, so its title
-     * comes from ItemData's display name instead of the purchase tooltip. */
-    UI_CopyString(out->tooltip, sizeof(out->tooltip), G_ObjectName(item->class_id));
+    /* Inventory uses the local profile Name, which also resolves a map's item name override. */
+    cstring_t const name = FindConfigValue(item_name, "Name");
+    UI_CopyString(out->tooltip, sizeof(out->tooltip), name && *name ? G_CleanTooltipString(name, 0) : G_ObjectName(item->class_id));
     UI_CopyString(out->ubertip, sizeof(out->ubertip), G_CleanTooltipString(FindConfigValue(item_name, STR_UBERTIP), 0));
     out->slot = slot;
     out->charges = G_ItemCharges(item);
