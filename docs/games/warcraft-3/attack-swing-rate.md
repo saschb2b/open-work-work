@@ -265,7 +265,11 @@ Waiting for the next attack update delivered it at 1.500 s. When `G_RunJassUnitD
 death pair, `S_AttackScriptDeath` queues all matching direct attackers and raises their events ahead of that pair.
 Queue the whole group first because a listener can issue a move and drain the queue recursively. The unit-scoped
 event retires an unchanged attack. A unit still in backswing waits for its own completion check.
-`t_script_attack_loss.c` exercises both paths together. Captain retargets and additional point attacks remain open.
+`t_script_attack_loss.c` exercises both paths together. [Captain target loss](player-ai-captain-measured.md#order-events)
+has a separate death-frame response. Do not copy it to direct chasers. In a separate computer control without an
+AI script, the killer hit at 0.680 s and finished at 1.180 s. A follower ordered from (-1150, -220) toward the
+victim at (-160, -220) issued 851974 and point attack at its **starting** position at 3.330 s. The condition for
+that follow-up remains open.
 [#1737](https://github.com/saschb2b/open-work-work/issues/1737)
 
 ## The attack animation after the hit

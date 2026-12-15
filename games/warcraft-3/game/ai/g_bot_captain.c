@@ -10,6 +10,8 @@
  * script never called CaptainGoHome.
  */
 #include "g_local.h"
+#include "ai/bot_hit.h"
+#include "core/g_event_order.h"
 #include "skills/s_skills.h"
 
 #define BOT_GROUP_FLEE_ENEMY_RADIUS 1200.0f // world units; BZ_COMPAT_GUESS: exact retail local-force comparison radius is unknown
@@ -79,6 +81,62 @@ void G_BotCaptainHit(edict_t *unit) {
         G_BotCaptainBeginRetreat(captain);
 }
 
+void G_BotCaptainGoHome(player_t *player) { G_BotCaptainReturn(player, NULL); }
+
+/* A captain member retains its route while fighting. Direct attacks and replacement orders do not own it. */
+static bool captain_fighting(edict_t *unit, edict_t const *dead, uint32_t order) {
+    return G_BotUnitAlive(unit) && !G_IsDeferredFree(unit) && unit->currentmove &&
+        unit->currentmove->proc == CAbilityAttack && unit->goalentity == dead &&
+        unit->unit_state->attack_target_spawn_time == dead->spawn_time && unit->orders->attackmove_waypoint &&
+        !unit->orders->attack_ordered && G_GetCurrentOrderId(unit) == order;
+}
+
+/* #1737, #1734. The orders fire even during backswing. End the acquired attack and report the last point
+ * before the group resumes. A callback can replace an order or rebuild the roster, so keep no array cursor. */
+static void captain_lost_target(botCaptain_t *cap, edict_t *dead, edict_t **lost) {
+    vec2_t const at = dead->s.origin2;
+    uint32_t const count = ARRAY_COUNT(cap->units);
+    for (uint32_t i = 0; i < count && count == ARRAY_COUNT(cap->units); i++) {
+        edict_t *unit = cap->units[i];
+        lost[i] = NULL;
+        if (!captain_fighting(unit, dead, G_OrderId("AImove"))) continue;
+        uint32_t const serial = unit->serial;
+        G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
+        G_RunEventsNow();
+        if (count != ARRAY_COUNT(cap->units) || cap->state != BOT_CAPTAIN_ACTIVE) return;
+        if (cap->units[i] != unit || unit->serial != serial || !captain_fighting(unit, dead, ORDER_ID_NAMELESS)) continue;
+        G_PublishIssuedPointOrder(unit, G_OrderId("attack"), &at, unit->s.player, "attack");
+        G_RunEventsNow();
+        if (unit->serial == serial) lost[i] = unit;
+    }
+}
+
+/* Remember which point attacks we issued. An independent attack-move can be fighting the same foe.
+ * The attack ability resumes the retained route, which can differ from the group goal. */
+static void captain_after_kill(botCaptain_t *cap, player_t *player, edict_t *dead) {
+    uint32_t const count = ARRAY_COUNT(cap->units);
+    edict_t *local[16], **lost = count <= sizeof(local) / sizeof(*local) ? local : gi.MemAlloc(count * sizeof(*lost));
+    vec2_t const goal = cap->goal;
+    captain_lost_target(cap, dead, lost);
+    bool const active = count == ARRAY_COUNT(cap->units) && cap->state == BOT_CAPTAIN_ACTIVE;
+    if (active && Vector2_distance(&goal, &cap->goal) == 0) {
+        bool left = false;
+        FILTER_EDICTS(enemy, !left && G_BotCaptainEnemy(cap, player, enemy)) left = true;
+        FOR_LOOP(i, count) {
+            edict_t *unit = cap->units[i];
+            if (lost[i] == unit && captain_fighting(unit, dead, G_OrderId("attack"))) {
+                vec2_t const *route = &unit->orders->attackmove_origin;
+                if (left) G_PublishIssuedPointOrder(unit, G_OrderId("AImove"), route, unit->s.player, "AImove");
+            } else {
+                lost[i] = G_BotUnitAlive(unit) && !G_IsDeferredFree(unit) &&
+                    G_GetIssuedOrderId(unit) == G_OrderId("AImove") ? unit : NULL;
+            }
+        }
+        if (!left) G_BotCaptainReturn(player, lost);
+    }
+    if (lost != local) gi.MemFree(lost);
+}
+
 /* A unit died (unit_die, its life already 0): an attack captain sent at a goal whose group had it as a hostile
  * neighbour, and has none left, walks home in this frame. Runs on every death, so a captain not on an attack goal
  * costs one look. */
@@ -87,7 +145,6 @@ void G_BotCaptainKilled(edict_t *dead) {
     FOR_LOOP(i, MAX_PLAYERS) {
         botCaptain_t *captain = level.bots[i].captains + BOT_CAPTAIN_ATTACK;
         player_t *player;
-        bool left = false;
         if (!level.bots[i].vm || captain->state != BOT_CAPTAIN_ACTIVE || dead->s.player == i ||
             Vector2_distance(&captain->goal, &captain->home) < 1.0f)
             continue;
@@ -95,7 +152,6 @@ void G_BotCaptainKilled(edict_t *dead) {
         if (G_GetPlayerAlliance(player, G_GetPlayerByNumber(dead->s.player), ALLIANCE_PASSIVE) ||
             !G_BotRetreatEnemyNearCaptain(captain, dead))
             continue;
-        FILTER_EDICTS(enemy, !left && G_BotCaptainEnemy(captain, player, enemy)) left = true;
-        if (!left) G_BotCaptainGoHome(player);
+        captain_after_kill(captain, player, dead);
     }
 }

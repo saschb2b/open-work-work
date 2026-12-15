@@ -608,7 +608,6 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* Fix (#1989): 1.29.2 read GetUnitCurrentOrder 0 on a killed unit, already inside its death event (dead-order.j);
      * the unit kept the order it died with, so a dead Peasant read its build order's rawcode. */
     G_EndCurrentOrder(self);
-    G_BotCaptainKilled(self); /* an attack captain whose goal this death cleared walks home in this frame (#1622) */
     /* Marks belong to their applying abilities, even when another unit lands the killing blow. */
     unit_statusdeath(self);
     /* Construction owns Repair workers and a self-linked HUD queue marker.
@@ -668,12 +667,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* Started here, before the death is published: only a reincarnation that got its timer edict skips the death
      * events (issue #493). It used to be asked read-only here and started after A_DEATH, crashing at the edict cap. */
     bool const will_reincarnate = S_ReincarnationOnDeath(self);
+    /* A captain order listener can call KillUnit again. Mark the corpse before dispatching it (#1737). */
+    self->svflags |= SVF_DEADMONSTER;
     if (!will_reincarnate) {
         if (self->currentmove == &unit_move_death) G_StartAuthoredUnitDeath(self);
+        G_BotCaptainKilled(self);
         G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
         G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
     }
-    self->svflags |= SVF_DEADMONSTER;
     S_UnitAbilityEvent(self, A_DEATH);
     /* When an Avatar of Vengeance dies, its raised Spirits of Vengeance die with it. */
     FILTER_EDICTS(spirit, spirit->inuse && !M_IsDead(spirit) && spirit->owner == self &&
