@@ -6,21 +6,23 @@
 typedef struct {
     uint32_t index, serial;
     uint64_t remaining;
+    enum { HIT_MOVE, HIT_PULSE, HIT_WARD } kind;
 } frameHit_t;
 
-static frameHit_t frame_hits[MAX_ENTITIES];
+static frameHit_t frame_hits[MAX_ENTITIES * 2]; /* A summoned attacker may also have an aura pulse. */
 static uint32_t hit_count, next_hit;
 
 /* More time left in this frame means an earlier hit. Equal hits retain entity order. */
 static int hit_compare(void const *a, void const *b) {
     frameHit_t const *x = a, *y = b;
     if (x->remaining != y->remaining) return x->remaining > y->remaining ? -1 : 1;
+    if (x->index == y->index) return (int)x->kind - (int)y->kind;
     return (int)x->index - (int)y->index;
 }
 
 static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
     /* #1791: a chain's 250 ms strikes can fall between two script callbacks in this frame. */
-    if (ent->think == chain_lightning_think) {
+    if (ent->think == chain_lightning_think || (ent->think == impale_wave_think && ent->class_id == IMPALE_ECHO_ID)) {
         uint32_t const left = G_Time() - ent->freetime;
         if (left >= FRAMETIME) return false;
         *remaining = left * TIMER_TICKS_PER_MS;
@@ -43,15 +45,29 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
     return true;
 }
 
+static bool infernal_pulse(edict_t *ent, uint64_t *remaining) {
+    if (ent->summon_ability != MAKEFOURCC('A','U','i','n')) return false;
+    heroabilitystatus_t *slot = unit_findstatus(ent, ID_IMMOLATION_STATUS);
+    if (!slot || slot->source != ent || !slot->next_tick || G_Time() - slot->next_tick >= FRAMETIME) return false;
+    *remaining = (G_Time() - slot->next_tick) * TIMER_TICKS_PER_MS;
+    return true;
+}
+
 /* One scan per simulation frame, independent of how often the map's timers expire. */
 void S_CollectFrameHits(void) {
     hit_count = next_hit = 0;
+    S_BeginFrameRegen();
     FILTER_EDICTS(ent, ent->inuse) {
-        if (!ent->currentmove && ent->think != S_SpellTargetApproachThink &&
-            ent->think != morph_end && ent->think != chain_lightning_think) continue;
         uint64_t left;
+        S_CollectFrameRegen(ent);
+        if (infernal_pulse(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PULSE);
+        else if (S_WardDeadline(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_WARD);
+        if (!ent->currentmove && ent->think != S_SpellTargetApproachThink && ent->think != impale_wave_think &&
+            ent->think != morph_end && ent->think != chain_lightning_think) continue;
         if (hit_deadline(ent, &left))
-            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left);
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_MOVE);
     }
     if (hit_count > 1) qsort(frame_hits, hit_count, sizeof(*frame_hits), hit_compare);
 }
@@ -66,9 +82,18 @@ void S_RunFrameHit(void) {
     frameHit_t const hit = frame_hits[next_hit++];
     edict_t *ent = globals.edicts + hit.index;
     uint64_t left;
-    if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent) ||
-        !hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
+    if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent)) return;
+    if (hit.kind == HIT_WARD) {
+        if (S_WardDeadline(ent, &left) && left == hit.remaining) S_WardCheck(ent);
+        return;
+    }
+    if (hit.kind == HIT_PULSE) {
+        if (infernal_pulse(ent, &left) && left == hit.remaining) S_UpdatePermanentImmolation(ent, false);
+        return;
+    }
+    if (!hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
     if (ent->think == chain_lightning_think) chain_lightning_think(ent);
+    else if (ent->think == impale_wave_think) impale_wave_think(ent);
     else if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
     else if (ent->think == morph_end) {
         bool const effect = !ent->freetime;

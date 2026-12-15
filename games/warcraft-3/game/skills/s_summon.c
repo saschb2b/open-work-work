@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 /* A separate, saveable controller owns each summoned Lava Spawn's successful-hit
  * count, generation and pending split deadline. Idle controllers have no think
@@ -305,10 +306,10 @@ void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float dura
 
 /* S_SummonAt's unit without the SUMMON events. 1.29.2 fires none for a Locust, the Pocket Factory or its Clockwerk
  * Goblins (tools/parity/probes/summon-events.j, #1379); the engine fired one for each. */
-edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
+static edict_t *summon_quiet_at(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration, bool precise) {
     edict_t *summon;
     if (!caster || !unit_id || !loc) return NULL;
-    summon = SP_SpawnAtLocation(unit_id, caster->s.player, loc);
+    summon = precise ? SP_SpawnAtCastTime(unit_id, caster->s.player, loc) : SP_SpawnAtLocation(unit_id, caster->s.player, loc);
     if (!summon) return NULL;
     if (!summon_move_to_clear_position(summon, loc)) {
         G_FreeEdict(summon);
@@ -318,6 +319,10 @@ edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, f
     if (summon->stand) summon->stand(summon);
     if (duration > 0.0f) S_SpellApplyTimedLife(summon, 1, duration);
     return summon;
+}
+
+edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
+    return summon_quiet_at(caster, unit_id, loc, duration, false);
 }
 
 edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
@@ -342,7 +347,10 @@ static edict_t *summon_ability_mark(edict_t *summon, uint32_t code) {
 }
 
 edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration) {
-    return summon_ability_mark(S_SummonAt(caster, unit_id, loc, duration), code);
+    bool const ward = code == MAKEFOURCC('A','h','w','d');
+    edict_t *summon = summon_quiet_at(caster, unit_id, loc, duration, ward);
+    if (summon) G_PublishSummonEvents(caster, summon);
+    return summon_ability_mark(summon, code);
 }
 
 /* S_SummonAbilityAt without the SUMMON events (S_SummonQuietAt). */
@@ -424,9 +432,12 @@ static void inferno_blast(edict_t *caster, uint32_t code, uint32_t level, vec2_t
     int damage = (int)S_SpellData(code, level, 1);
 
     FILTER_EDICTS(target, inferno_hits(caster, target, area, point)) {
+        uint32_t const victim = target->serial, source = caster->serial;
         S_SpellDamageUltimate(target, caster, damage, false);
-        if (!M_IsDead(target))
-            S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
+        if (!caster->inuse || caster->serial != source || G_IsDeferredFree(caster)) return;
+        if (!target->inuse || target->serial != victim || G_IsDeferredFree(target) || M_IsDead(target)) continue;
+        heroabilitystatus_t *stun = S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
+        if (stun && code == ID_DREADLORD_INFERNO) stun->source_ability = code;
     }
 }
 

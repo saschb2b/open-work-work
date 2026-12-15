@@ -30,6 +30,7 @@ bool S_UnitHasAuraBuff(edict_t *unit, uint32_t buff) {
     cstring_t id;
 
     if (!unit || !unit->inuse || !buff) return false;
+    if (buff == MAKEFOURCC('B','o','a','r') && S_RegenGridHasBuff(unit, buff)) return true;
     FOR_LOOP(i, sizeof(aura_buff_of) / sizeof(*aura_buff_of))
         if (aura_buff_of[i](unit) == buff) return true;
     spiked = S_ResolveAbilityAlias(unit, AB_ID_SPIKED_CARAPACE);

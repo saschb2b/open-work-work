@@ -13,6 +13,7 @@
  * and stay on s_hero_passives.c's live refresh; the recipient art stays there too.
  */
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 #define RGRID_WARD MAKEFOURCC('A','h','w','d') // Healing Ward summon
 #define RGRID_TICK_MS 500    // ms; a source's check interval: foh1 contact instances start at the first check after
@@ -86,6 +87,32 @@ static void rgrid_check(edict_t *unit, edict_t *source, bool mana, uint32_t alia
 
 bool S_RegenGridSource(edict_t const *source) { return !G_UnitIsHero(source); }
 
+bool S_WardDeadline(edict_t *source, uint64_t *remaining) {
+    if (source->summon_ability != RGRID_WARD || !source->unit_state) return false;
+    uint32_t const age = G_Time() - source->spawn_time;
+    if (age < RGRID_TICK_MS || age % RGRID_TICK_MS >= FRAMETIME) return false;
+    *remaining = (age % RGRID_TICK_MS) * TIMER_TICKS_PER_MS;
+    return true;
+}
+
+void S_WardCheck(edict_t *source) {
+    uint32_t alias, lvl;
+    edict_t *provider;
+    for (uint32_t i = 0; (provider = S_RegenAuraSource(i, false, &alias, &lvl)); i++) {
+        if (provider != source || !alias || !S_RegenGridSource(source)) continue;
+        abilityLevel_t const *row = G_AbilityLevel(alias, lvl);
+        if (!rgrid_named(row) || strcmp(row->buffID, "Boar")) return;
+        bool const periodic = (S_CastTime() - source->spawn_time) % RGRID_PERIOD_MS == 0;
+        FILTER_EDICTS(unit, unit->inuse && unit->unit_state && !G_IsDeferredFree(unit)) {
+            if (!S_RegenAuraReaches(source, unit, row) && !G_GetRegenGrid(unit)) continue;
+            float const previous = G_HealthRegenRate(unit);
+            rgrid_check(unit, source, false, alias, lvl, periodic);
+            if (S_RegenGridHasBuff(unit, MAKEFOURCC('B','o','a','r'))) S_StartWardRegen(unit, previous);
+        }
+        return;
+    }
+}
+
 /* The running instances' sum per second; S_RegenerationHealthAura/ManaAura take it when above the live sources. */
 float S_RegenGridAmount(edict_t const *unit, bool mana) {
     regenGrid_t const *grid = G_GetRegenGrid(unit);
@@ -102,13 +129,17 @@ float S_RegenGridAmount(edict_t const *unit, bool mana) {
 
 /* Does a life instance of a row with a BuffID run on `unit` (a Healing Ward's Boar)? A computer Hero places no ward
  * while it does: hwd1-4's Paladins waited out the buff's 2.8-4.1 s after leaving a ward's reach (g_bot_ward.c). */
-bool S_RegenGridNamedRunning(edict_t const *unit) {
+bool S_RegenGridHasBuff(edict_t const *unit, uint32_t buff) {
     regenGrid_t const *grid = G_GetRegenGrid(unit);
-    FOR_LOOP(i, grid ? REGEN_GRID_STACK : 0)
-        if (grid->inst[0][i].end_ms > level.time &&
-            rgrid_named(G_AbilityLevel(grid->inst[0][i].alias, grid->inst[0][i].level))) return true;
+    FOR_LOOP(i, grid ? REGEN_GRID_STACK : 0) {
+        if (grid->inst[0][i].end_ms <= level.time) continue;
+        abilityLevel_t const *row = G_AbilityLevel(grid->inst[0][i].alias, grid->inst[0][i].level);
+        if (rgrid_named(row) && (!buff || (strlen(row->buffID) >= 4 && FS_SLKKey(row->buffID) == buff))) return true;
+    }
     return false;
 }
+
+bool S_RegenGridNamedRunning(edict_t const *unit) { return S_RegenGridHasBuff(unit, 0); }
 
 /* Runs each frame for each unit (S_UpdateUnitPassiveEffects): the checks of the sources whose 0.5 s grid point is
  * this frame, then the record freed once nothing runs and no source holds the unit in reach. */
@@ -123,6 +154,10 @@ void S_UpdateRegenGrid(edict_t *unit) {
             /* #2172: the extra frame delayed a Witch Doctor's first heal past 0.50 s. Match the
              * concrete summon alias because the item AIhw shares its base code but has its own phase. */
             bool const ward = !mana && source->summon_ability == RGRID_WARD;
+            if (ward && alias && S_FrameRegenPaid(unit)) {
+                abilityLevel_t const *row = G_AbilityLevel(alias, lvl);
+                if (rgrid_named(row) && !strcmp(row->buffID, "Boar")) continue;
+            }
             int32_t const offs = (int32_t)(level.time - source->spawn_time) - (ward ? 0 : FRAMETIME);
             if (!alias || !S_RegenGridSource(source) || offs < RGRID_TICK_MS || offs % RGRID_TICK_MS >= FRAMETIME)
                 continue;

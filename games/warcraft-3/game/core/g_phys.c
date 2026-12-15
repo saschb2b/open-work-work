@@ -253,7 +253,7 @@ static bool G_UnitRegeneratesHP(edict_t const *ent) {
  * healthRegen ('uhpr') is gated by 'uhrt' regenType.
  * Fix (#1612): a unit in a training queue is skipped. Its life is its training progress (skills/s_train.c), so
  * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55. */
-static void G_RunHealthRegen(edict_t *ent) {
+float G_HealthRegenRate(edict_t *ent) {
     if (ent->data.UnitBalance && ent->health.max_value > 0 && ent->health.value > 0 &&
         !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
         (ent->health.value < ent->health.max_value ||
@@ -263,13 +263,20 @@ static void G_RunHealthRegen(edict_t *ent) {
                      S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
                      S_UnitAbilityLifeRegen(ent);
         if (G_UnitRegeneratesHP(ent)) rate += ent->data.UnitBalance->healthRegen;
-        if (rate != 0.0f) {
-            G_AddHealth(ent, rate * (FRAMETIME / 1000.0f));
-            /* Negative authored regen (Phoenix: -25 HP/sec) must be lethal;
-             * G_AddHealth intentionally has no generic death side effects. */
-            if (ent->health.value <= 0.0f && ent->die && !(ent->svflags & SVF_DEADMONSTER))
-                ent->die(ent, NULL);
-        }
+        return rate;
+    }
+    return 0;
+}
+
+static void G_RunHealthRegen(edict_t *ent) {
+    if (S_FrameRegenPaid(ent)) return;
+    float const rate = G_HealthRegenRate(ent);
+    if (rate != 0.0f) {
+        G_AddHealth(ent, rate * (FRAMETIME / 1000.0f));
+        /* Negative authored regen (Phoenix: -25 HP/sec) must be lethal;
+         * G_AddHealth intentionally has no generic death side effects. */
+        if (ent->health.value <= 0.0f && ent->die && !(ent->svflags & SVF_DEADMONSTER))
+            ent->die(ent, NULL);
     }
 }
 
