@@ -47,6 +47,11 @@ This means an initialization trigger may independently configure both progressio
 
 Hero XP is one progression state regardless of source. `AddHeroXP`, `SetHeroXP`, `SetHeroLevel`, kill XP, `AIem` experience items, and `AIlm` level items all converge on `G_HeroSetXP()` / `G_HeroXPForLevel()`. `SetHeroXP` is raise-only: asking for XP at or below the current value leaves both XP and level unchanged, matching the Warsmash contract and avoiding a high-level Hero with an XP total below its level threshold.
 
+The info panel's XP tooltip shows accumulated XP over the next level's total threshold (#2061). Retail 1.29.2
+shows `500 / 900` at the start of level 3 and `700 / 900` halfway through it. The bar fill is measured within the
+current level. At the maximum level the bar is full and both numbers are the cap's threshold, `5400 / 5400` for
+the stock level 10 cap, including after a scripted attempt to grant more XP.
+
 `G_HeroXPForLevel()` reads the active `Misc/NeedHeroXP` per-level requirement table and extends it with `NeedHeroXPFormulaA/B/C` when the authored list is exhausted. The values are accumulated to produce the XP required to *reach* a Hero level. The stock TFT data authors `NeedHeroXP=200` plus formula values `A=1, B=100, C=0`; retail measurements give per-level requirements `200,300,400,...`, or cumulative thresholds `0,200,500,900,...` for levels 1, 2, 3, 4, .... Open Work Work recognizes that stock one-entry configuration and generates the measured linear sequence. The generic recurrence remains active for custom tables. If Misc data is unavailable entirely, Open Work Work also falls back directly to the stock per-level requirements. `war3mapMisc.txt` participates in the same loaded Misc cache, so map gameplay-constant overrides affect JASS, items, HUD progress, and level calculation through the same lookup.
 
 Kill XP first searches `HeroExpRange` for alive, non-illusion, XP-enabled Heroes owned by the killer or covered by the killer player's directional `ALLIANCE_SHARED_XP`. If no local receiver exists and `Misc/GlobalExperience` is enabled, the same eligibility check is repeated without the distance limit. This is a fallback, not an additional second award. `MaxLevelHeroesDrainExp=0` removes max-level Heroes from that recipient/divisor set; the stock value keeps them draining a share.
