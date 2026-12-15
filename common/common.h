@@ -90,7 +90,7 @@ enum svc_ops {
     svc_ui_entity_stats,         // [byte clear] [byte count] [count * (short entity, byte hp, mana, has_mana)]
     svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
     svc_save_offer,              // [byte gameStorageKind_t] [string name] a stored file to fetch with "getsave"
-    svc_sound_bus_gain,          // [byte soundBus_t] [byte linear gain in 1/255 units]
+    svc_sound_bus_gain,          // [byte bus or S_BUS_COUNT + policy group] [byte linear gain in 1/255 units]
     svc_sound_control,           // [byte operation] [long group] [long sequence ceiling] [operation payload]
 };
 
@@ -395,11 +395,14 @@ void S_StopAllSounds(void);
 /* The mixer's buses: each sound plays on one, scaled by its volume (docs/gameplay-and-sound-options.md). Streams
  * (music, movies) carry their own volume; master scales everything. */
 typedef enum { S_BUS_EFFECTS, S_BUS_VOICE, S_BUS_AMBIENT, S_BUS_INTERFACE, S_BUS_COUNT } soundBus_t;
+/* Policy gains multiply the user bus. Unaddressed groups retain unity gain. */
+enum { S_GAIN_GROUPS = 16, S_GAIN_COUNT = S_BUS_COUNT + S_GAIN_GROUPS };
 /* Audio Mode: how much the mix's loud and quiet parts are brought together (s_dynamics). */
 typedef enum { S_RANGE_WIDE, S_RANGE_NORMAL, S_RANGE_NIGHT, S_RANGE_COUNT } soundRange_t;
 /* The player's mix, from the s_* cvars (client/cl_sound.c); the mixer applies it from its next block. */
 typedef struct {
     float master, bus[S_BUS_COUNT]; /* 0..1 */
+    uint8_t group_loss[S_GAIN_GROUPS]; /* attenuation in 1/255 units, zero by default */
     soundRange_t range;
     bool mono;                      /* both ears hear the sum of left and right */
 } soundMix_t;

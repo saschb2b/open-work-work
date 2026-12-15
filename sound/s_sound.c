@@ -740,8 +740,13 @@ static void S_MixBlock(Sint16 *out, int frames) {
         if (!s.channels[ch].active || !s.channels[ch].sc) continue;
         S_SpatializeChannel(ch);
         sfxcache_t *sc   = s.channels[ch].sc;
-        float       lvol = s.channels[ch].leftvol * s.mix.bus[s.channels[ch].bus];
-        float       rvol = s.channels[ch].rightvol * s.mix.bus[s.channels[ch].bus];
+        soundPolicy_t const *policy = &s.channels[ch].policy;
+        float gain = s.mix.bus[s.channels[ch].bus];
+        /* Apply each block so an active sound follows script changes without restarting. */
+        if (policy->max_total && policy->group < S_GAIN_GROUPS)
+            gain *= (255 - s.mix.group_loss[policy->group]) / 255.0f;
+        float const lvol = s.channels[ch].leftvol * gain;
+        float const rvol = s.channels[ch].rightvol * gain;
         double      pos  = s.channels[ch].pos;
         float const rate = s.channels[ch].playback.rate > 0 ? s.channels[ch].playback.rate : 1.0f;
         bool const repeat = s.channels[ch].looping || (s.channels[ch].playback.flags & SOUND_PLAYBACK_LOOP);
@@ -1336,6 +1341,7 @@ void S_SetMix(soundMix_t const *mix) {
     soundMix_t next = { .master = S_Unit(mix->master), .mono = mix->mono,
                         .range = mix->range < S_RANGE_COUNT ? mix->range : S_RANGE_WIDE };
     FOR_LOOP(i, S_BUS_COUNT) next.bus[i] = S_Unit(mix->bus[i]);
+    memcpy(next.group_loss, mix->group_loss, sizeof(next.group_loss));
     if (!s.initialized || !memcmp(&next, &s.mix, sizeof(next))) return;
 #ifndef __EMSCRIPTEN__
     if (!s.device) {

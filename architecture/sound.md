@@ -74,6 +74,34 @@ interface sounds and music kept their levels during the ambient changes. Existin
 remain in use. The Sleep capture verifies the gain and routing without establishing other sources' retail
 group membership.
 
+For #2656, the game maps stock SLK channels to script controls. A channel here is the row's admission
+group, independent of the user volume slider and of JASS `SetSoundChannel`. Each listener's gain scales
+active one-shots and script loops in the mixer. For entity loops `G_CustomizeEntity` scales only that
+listener's copy of `sound_damp`. Reset, initial state, replay keyframes and save restore send the full mix.
+
+Measured in 1.29.2 on Lost Temple with `tools/oww.py retail --audio`. Remove the map units, stop ambient
+and music, set the camera target to (1280, −6848) and distance to 1000. Start each 3D label at the target
+for one second with minimum distance 3000. Reset between passes and mute one group at a time. Repeat with
+quarter, half and three-quarter scale. Approximate peak changes in dB relative to each source's default follow.
+
+| Group | Stock controls | SLK Channel | 0.25 | 0.5 | 0.75 |
+|---|---|---|---:|---:|---:|
+| 0 movement | HumanKnightMovement | 9 | −9.5 | −9.5 | −3.5 |
+| 1 units | FootmanWhat, FootmanYesAttack, FootmanYes, FootmanReady | 1–4 | −21 | −13 | −7 |
+| 2 combat | MetalHeavyBashFlesh | 5 | −22 | −14 | −7 |
+| 3 spells | HolyBolt | 11 | −21 | −13 | −7 |
+| 7 fire | HumanFireSmall | 14 | −18 | −10.4 | −5 |
+
+Combat pitch varies. Full-volume rows use the existing script curve. Movement and fire interpolate
+the measured steps for the stock Volume 55 and 110 rows. The local zero silenced the five sources,
+reset restored them and a Player(1) guard left Player(0) audible. Save at half, mute and load restored
+attenuation. Labeled InterfaceError, raw Error.wav and Human1 at 30 seconds stayed near −20, −20 and
+−19 dBFS. BlizzardWave (13) stayed audible with spells muted. Keep it independent.
+
+The installed War3x.mpq `Scripts\common.j` defines only groups 0 through 7. Both sweeps entering the
+extra cinematic IDs 8–14 from the repository's common.txt ended retail with exit 1. No source mapping
+was established for those IDs. Blizzard.j cinematic mode uses the eight ordinary controls.
+
 ## Entity Sound Events (One-Shot)
 
 Unit sounds (attack, death, movement) are delivered through `svc_sound`, independently of entity snapshot deltas. Entity

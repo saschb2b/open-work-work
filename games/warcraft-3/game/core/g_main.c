@@ -2862,6 +2862,7 @@ cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
  * that did not select this entity while leaving world sounds unchanged. */
 static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t *state) {
     gameClient_t const *viewer = G_GetPlayerClientByNumber(player);
+    if (state->sound) G_VolumeGroupLoop(viewer, state);
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
     G_CustomizeGhostDraw(player, ent, state);
     G_CustomizeEffectBoundary(ent, state);

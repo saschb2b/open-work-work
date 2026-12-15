@@ -158,6 +158,9 @@ presentation relationships; when neither is set, game-specific renderers may tre
 packed value in `entityState_t` requires a `MSG_WriteDeltaEntity`/`MSG_ReadDeltaEntity` round-trip test; WC3 snapshot flag tests live in
 `games/warcraft-3/tests/test_server_net.c`.
 
+Protocol version 80 extends the target range of [sound bus gain](#sound-bus-gain-protocol-74) to policy
+groups. A version 79 client would discard those gains. Packet size and snapshot fields are unchanged.
+
 Protocol version 79 adds `MINIMAP_PING_RESET_RECALL` to the flags byte of `svc_minimap_ping` (#2475). The
 client validates the same 17-byte payload, forgets remembered positions and leaves visible pings alone.
 A version 78 client would draw a marker and retain its old recall list.
@@ -915,6 +918,11 @@ both ends up to the last slot.
 `svc_sound_bus_gain` carries a sound bus byte and a linear gain byte from 0 to 255. It is a reliable
 per-recipient presentation message. The client multiplies that bus's user gain by the received value
 divided by 255, starting at full gain for a fresh client state.
+
+Since protocol 80 a target from `S_BUS_COUNT` through `S_GAIN_COUNT - 1` addresses the corresponding
+zero-based `soundPolicy_t.group`. Its gain multiplies the user bus on every mixer block. A sound without
+a policy stays independent. The replay parser restores these gains during seeks. Snapshot loops already
+carry the recipient's combined gain in `sound_damp` and need no policy packet.
 
 ## LAN rejoin (protocol 29)
 
