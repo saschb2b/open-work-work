@@ -525,6 +525,7 @@ bool S_GhostActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);
 void S_PermanentInvisibilityReveal(edict_t *unit);
 void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
+bool S_UpdatePermanentImmolation(edict_t *ent, bool landing);
 bool S_HoldPosition(edict_t *unit);
 bool S_HoldPositionQueued(edict_t *unit);
 bool S_MilitiaEnsureHallAbility(edict_t *hall);

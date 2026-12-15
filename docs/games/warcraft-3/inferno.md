@@ -55,6 +55,14 @@ time in 1.29.2. The `hero-effects-follow.j` clock starts 0.500 s before the orde
 type, full life and summoned classification already available. Impact damage, stun and the Infernal's appearance
 still follow the authored `DataC` delay. The landing starts the `DataB` timed life.
 
+Both orders in `tools/parity/probes/inferno-impact.j` gave the same two damage events on 1.29.2.
+The Infernal dealt 50 at order +1.300 s and 10 at +1.310 s. The second hit comes from Permanent
+Immolation, so a custom summon without it only deals the blast. The engine runs the first pulse
+in the landing frame and keeps the passive's normal one-second interval thereafter. At +1.350 s
+the Footman reads 360 here and 360.012 in retail, which has already counted partial regeneration.
+Scripts see only `BPSE`. Reading or removing the internal `Bstu` returns zero or false and leaves
+the stun intact.
+
 The Inferno thinker saves the pending Infernal's edict reference and lifetime serial. Reloading between the event
 and impact reveals the same unit without publishing another SUMMON. Creep Inferno and Rain of Chaos still create
 their summons at impact.
