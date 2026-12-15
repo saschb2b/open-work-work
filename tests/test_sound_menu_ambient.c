@@ -8,10 +8,13 @@
 struct client_static cls;
 struct client_state cl;
 static bool mat_movie;
+float test_ambient_user_gain = 1.0f;
 
 bool CL_MovieActive(void) { return mat_movie; }
 cstring_t Cvar_String(cstring_t name, cstring_t fallback) { (void)name; return fallback; }
-float Cvar_Value(cstring_t name, float fallback) { (void)name; return fallback; }
+float Cvar_Value(cstring_t name, float fallback) {
+    return !strcmp(name, "s_ambientvolume") ? test_ambient_user_gain : fallback;
+}
 
 /* The mixer's looping channel of the menu's sound, NULL without one. */
 static typeof(s.channels[0]) const *mat_loop(void) {
