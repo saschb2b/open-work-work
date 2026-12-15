@@ -244,8 +244,13 @@ clear, the walker aims at the handoff and still avoids idle units. A blocked lin
 the shop. Routing every walk to the blocked centre sent even the south walker sideways. The walk shares the
 point item's first movement update and turn timing. A timer ordering a sale before the entity pass gets no
 movement on that frame. In `drop-item-pawn.j` the south and crowded west pawn callbacks moved from 1.40
-and 7.60 s to 1.30 and 3.70 s (1.29 and 3.63 s in 1.29.2). The further south-west walker still arrives
-early, at 1.80 s against 2.16 s. See `t_pawn_approach.c` for the clear line, sealed approach and timer cases.
+and 7.60 s to 1.30 and 3.70 s (1.29 and 3.63 s in 1.29.2).
+
+On a clear line, cap the final stride at the first 30 ms movement update that reaches the handoff circle.
+Spending the remaining frame there put the west Hero 211 units from the shop and the further south-west
+Hero 204 away. They now sell about 231 and 227 away. The crowded west callback moves to 3.60 s. The two
+south-west callbacks still differ at 1.30 and 1.80 s against 1.20 and 2.16 s. The nearer Hero in retail
+stops at (-185,-185), in the further Hero's way. See `t_pawn_approach.c` and `t_pawn_stop.c`.
 
 1.29.2 exposes `dropitem` while the pawn order is active, including inside the sale callbacks. The order itself
 emits no issued-order event. The sale runs player pawn, unit pawn, player drop and unit drop callbacks before
