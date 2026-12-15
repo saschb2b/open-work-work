@@ -3321,6 +3321,21 @@ static float move_item_share(edict_t *ent, float before) {
     return (level.time + MOVE_TURN_EPOCH - first) / (float)FRAMETIME;
 }
 
+/* #2259: routing to a merchant's blocked centre pulled even a clear south approach sideways.
+ * Aim at the handoff if the carrier fits all the way there. Keep the shop as the route goal
+ * around obstacles and use ordinary idle-unit avoidance on the open approach. */
+void S_MoveToPawnRange(edict_t *self, float reach) {
+    if (self->movement->leg_started == level.time) return;
+    float const before = self->facing;
+    vec2_t const *shop = &self->goalentity->s.origin2;
+    vec2_t const from = Vector2_sub(&self->s.origin2, shop);
+    vec2_t const end = Vector2_mad(shop, reach / Vector2_len(&from), &from);
+    uint8_t const flags = M_UnitStaticPathingFlags(self);
+    bool const clear = CM_LineIsPathableForRadiusFlags(&self->s.origin2, &end, self->collision, flags);
+    unit_changeangle_policy(self, MOVE_AVOID_GENERIC, clear ? &end : NULL);
+    move_step_share(self, move_item_share(self, before));
+}
+
 static void ai_move_walk(edict_t *ent) {
     /* Move's destination may be a private waypoint or an interaction entity.
      * Reused edict slots must not silently become this order's destination. */

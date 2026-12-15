@@ -1116,13 +1116,13 @@ static void G_PawnItemThink(edict_t *source) {
         return;
     }
     float distance = M_DistanceToGoal(source);
-    if (distance > G_PawnWalkReach(source, sale.shop)) {
+    float const reach = G_PawnWalkReach(source, sale.shop);
+    if (distance > reach) {
         if (move_is_blocked(source, distance, unit_movedistance(source))) {
             G_StopDropItemOrder(source);
             return;
         }
-        unit_changeangle(source);
-        unit_moveindirection(source);
+        S_MoveToPawnRange(source, reach);
         /* In the south approach the carrier entered reach a tick before it sold (#2259). */
         distance = M_DistanceToGoal(source);
     } else {
@@ -1135,7 +1135,7 @@ static void G_PawnItemThink(edict_t *source) {
             if (unit_turn_lag(source, off, PAWN_FACE_ANGLE, from) < 0) return;
         }
     }
-    if (distance <= G_PawnWalkReach(source, sale.shop)) {
+    if (distance <= reach) {
         G_FinishPawnItemOrder(&sale);
         return;
     }

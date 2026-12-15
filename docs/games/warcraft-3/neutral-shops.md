@@ -239,6 +239,14 @@ when the sale think finds the carrier in reach. Any other order
 replaces the sale; an item that stopped being pawnable, a shop that died or a blocked path ends it with the item kept. A
 carrier that cannot move (`AI_IMMOBILE`) sells only from where it stands. The gold goes to the carrier's owner.
 
+`S_MoveToPawnRange` checks the carrier's footprint along the line to the handoff circle. When that line is
+clear, the walker aims at the handoff and still avoids idle units. A blocked line keeps the normal route to
+the shop. Routing every walk to the blocked centre sent even the south walker sideways. The walk shares the
+point item's first movement update and turn timing. A timer ordering a sale before the entity pass gets no
+movement on that frame. In `drop-item-pawn.j` the south and crowded west pawn callbacks moved from 1.40
+and 7.60 s to 1.30 and 3.70 s (1.29 and 3.63 s in 1.29.2). The further south-west walker still arrives
+early, at 1.80 s against 2.16 s. See `t_pawn_approach.c` for the clear line, sealed approach and timer cases.
+
 1.29.2 exposes `dropitem` while the pawn order is active, including inside the sale callbacks. The order itself
 emits no issued-order event. The sale runs player pawn, unit pawn, player drop and unit drop callbacks before
 the item leaves its inventory and the bank changes. During pawn, `GetSoldItem` is the carried item,

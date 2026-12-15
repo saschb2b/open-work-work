@@ -666,6 +666,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
 /* The unit walks its attack-move toward the point (s_attack.c), not fighting on the way: its group's pace holds. */
 bool S_AttackMoveWalking(edict_t const *unit);
 bool S_MoveToLoadRange(edict_t *unit, float reach);
+void S_MoveToPawnRange(edict_t *unit, float reach);
 bool S_MoveTouchesOccupant(edict_t *self);
 bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
