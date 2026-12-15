@@ -132,6 +132,7 @@ void earthquake_think(edict_t *ent) {
     abilityitem_t item = S_AbilityItem(ent->class_id);
     abilityitem_t const *spell = &item;
     cstring_t buff = spell_buff(spell, level);
+    cstring_t structure_buff = S_SpellBuffToken(buff, 1);
     cstring_t targets = G_AbilityLevel(ent->class_id, level)->targs;
     float radius = S_SpellNumber(ent->class_id, ABILITY_NUMBER_AREA, level);
     float damage = S_SpellData(ent->class_id, level, 2);
@@ -147,6 +148,10 @@ void earthquake_think(edict_t *ent) {
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(ent->class_id, ent->owner, target) &&
                   S_SpellInArea(target, &ent->s.origin2, radius)) {
         if (G_UnitIsStructure(target)) {
+            /* The one-second structure buff is already visible to the damage callback. Friendly buildings
+             * receive it too, even when the damage policy excludes them (#2064). */
+            if (structure_buff)
+                (void)S_SpellApplyTimedStatus(target, structure_buff, level, EARTHQUAKE_PULSE_MS / 1000.0f);
             if (earthquake_allows_unit(ent->class_id, targets, ent->owner, target))
                 S_SpellDamage(target, ent->owner, (int)damage);
         } else if (G_UnitTargetType(target) == TARG_GROUND && buff) {
