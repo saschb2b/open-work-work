@@ -1,4 +1,5 @@
 #include "units/hero_level.h"
+#include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
@@ -1359,6 +1360,11 @@ uint32_t UnitRemoveAbility(jass_t *j) {
     status = whichUnit && whichUnit->unit_state ? api_unit_buff(whichUnit, abilityId) : NULL;
     if (status) unit_removestatus(whichUnit, status, STATUS_REMOVE_SCRIPT);
     return jass_pushboolean(j, status != NULL);
+}
+uint32_t BlzDeleteHeroAbility(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    G_DeleteHeroAbility(unit, (uint32_t)jass_checkinteger(j, 2));
+    return 0;
 }
 uint32_t UnitMakeAbilityPermanent(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

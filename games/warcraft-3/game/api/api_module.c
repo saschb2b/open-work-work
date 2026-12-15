@@ -668,6 +668,7 @@ jassModule_t jass_funcs[] = {
     { "UnitSuspendDecay", UnitSuspendDecay },
     { "UnitAddAbility", UnitAddAbility },
     { "UnitRemoveAbility", UnitRemoveAbility },
+    { "BlzDeleteHeroAbility", BlzDeleteHeroAbility },
     { "UnitMakeAbilityPermanent", UnitMakeAbilityPermanent },
     { "UnitRemoveBuffs", UnitRemoveBuffs },
     { "UnitRemoveBuffsEx", UnitRemoveBuffsEx },
