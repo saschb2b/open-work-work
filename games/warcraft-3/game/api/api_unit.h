@@ -218,6 +218,7 @@ uint32_t KillUnit(jass_t *j) {
     if (whichUnit && whichUnit->inuse && !(whichUnit->svflags & SVF_DEADMONSTER)) {
         uint32_t const start = level.events.write;
         unit_die(whichUnit, NULL);
+        if (whichUnit->inuse && whichUnit->summon_ability) S_KeepSummonCorpse(whichUnit);
         /* 1.29.2 runs the death triggers inside KillUnit: one disabled around the call never runs, and the next line
          * sees what they did. Queued for the frame's pass, Battleships Crossfire's victory trigger, disabled while
          * the map killed the empty Goblins' castle, ran after it was enabled again and ended the game at the start. */
@@ -707,7 +708,10 @@ uint32_t GetHeroInt(jass_t *j) {
 uint32_t GetUnitLevel(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     if (!whichUnit) return jass_pushinteger(j, 0);
-    if (G_UnitIsHero(whichUnit)) return jass_pushinteger(j, (int32_t)whichUnit->unit_state->hero.level);
+    /* #1792: a level-ten Blademaster's image reads five, the type's level.
+     * The copied hero level still drives the image's attributes. */
+    if (G_UnitIsHero(whichUnit) && !(whichUnit->aiflags & AI_ILLUSION))
+        return jass_pushinteger(j, (int32_t)whichUnit->unit_state->hero.level);
     return jass_pushinteger(j, G_UnitLevel(whichUnit));
 }
 #define ORDER_ID_PAUSED 851973 // order id; what 1.29.2's GetUnitCurrentOrder reads for a script-paused unit (#1454)

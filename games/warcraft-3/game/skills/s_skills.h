@@ -850,6 +850,7 @@ edict_t *S_SpellStatusSource(heroabilitystatus_t const *slot);
 heroabilitystatus_t *S_SpellApplyTimedLife(edict_t *unit, uint32_t level, float duration);
 bool S_StatusIsTimedLife(heroabilitystatus_t const *status);
 void S_ExpireTimedLife(edict_t *unit);
+void S_KeepSummonCorpse(edict_t *unit);
 bool S_SpellRemoveTimedLife(edict_t *unit);
 heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
 heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);

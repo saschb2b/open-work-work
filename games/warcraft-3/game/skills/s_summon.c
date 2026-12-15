@@ -8,19 +8,44 @@
 #define ID_LAVA_CONTROLLER MAKEFOURCC('L','v','S','p')
 #define ID_TIMED_LIFE MAKEFOURCC('B','T','L','F')
 #define ID_DREADLORD_INFERNO MAKEFOURCC('A','U','i','n')
+#define WOLF_CORPSE_TIME 1.8f // seconds until a Spirit Wolf's handle becomes invalid (#1792)
+
+static bool is_spirit_wolf(edict_t const *unit) {
+    return unit->summon_ability == MAKEFOURCC('A', 'O', 's', 'f') &&
+        (unit->aiflags & AI_SUMMON_EXPLODES_ON_DEATH);
+}
+
+/* #1792: KillUnit hid these summons but discarded their handles on the next
+ * entity pass. The first invalid polls were 1.8 s and 2.6 s after the call. */
+void S_KeepSummonCorpse(edict_t *unit) {
+    if (is_spirit_wolf(unit)) unit->wait = WOLF_CORPSE_TIME;
+    else if (G_AbilityCode(unit->summon_ability) == MAKEFOURCC('A','N','e','f')) {
+        unit->s.renderfx |= RF_HIDDEN;
+        unit->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
+        unit_begin_decay(unit);
+        unit->wait = 2.5f + FRAMETIME / 1000.0f;
+    }
+}
 
 void S_ExpireTimedLife(edict_t *unit) {
-    uint32_t const ability = unit->summon_ability;
     uint32_t const serial = unit->serial;
-    bool const feral_spirit = ability == MAKEFOURCC('A', 'O', 's', 'f') &&
-        (unit->aiflags & AI_SUMMON_EXPLODES_ON_DEATH);
+    bool const feral_spirit = is_spirit_wolf(unit);
+    bool const image = unit->aiflags & AI_ILLUSION;
+    bool const hidden = unit->s.renderfx & RF_HIDDEN;
 
     G_SetHealth(unit, 0.0f);
     SAFE_CALL(unit->die, unit, unit->owner);
-    /* A stock wolf's death already hides it and selects corpse removal. Keep
-     * that dead handle through the same-frame entity tick and the next polls. */
-    if (feral_spirit && unit->inuse && unit->serial == serial)
-        unit->wait = 1.8f + FRAMETIME / 1000.0f;
+    if ((!feral_spirit && !image) || !unit->inuse || unit->serial != serial) return;
+    /* #1792: the wolf's explosion hid it before its death triggers, while
+     * the image stayed visible afterward. Both keep their original visibility
+     * through the callback and disappear before the next timer poll. */
+    if (!hidden) unit->s.renderfx &= ~RF_HIDDEN;
+    G_RunEventsNow();
+    if (!unit->inuse || unit->serial != serial || !M_IsDead(unit) || G_IsDeferredFree(unit)) return;
+    unit->s.renderfx |= RF_HIDDEN;
+    /* Natural expiry occurs inside the wolf's own tick, which consumes one step. */
+    if (feral_spirit) unit->wait = WOLF_CORPSE_TIME + FRAMETIME / 1000.0f;
+    G_InvalidateUnitShortcutsForUnit(unit);
 }
 
 static edict_t *lava_controller(edict_t const *unit) {

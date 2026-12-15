@@ -253,11 +253,7 @@ static void brewmaster_expire_elemental(edict_t *unit) {
     uint32_t const serial = unit->serial;
     unit_die(unit, NULL);
     if (!unit->inuse || unit->serial != serial) return;
-    unit->s.renderfx |= RF_HIDDEN;
-    unit->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
-    unit_begin_decay(unit);
-    /* 1.29.2 keeps the hidden dead spirit for about 2.5 seconds after split expiry (#1792). */
-    unit->wait = 2.5f + FRAMETIME / 1000.0f;
+    S_KeepSummonCorpse(unit);
 }
 
 void brewmaster_split_think(edict_t *controller) {
@@ -289,6 +285,9 @@ void brewmaster_split_think(edict_t *controller) {
     bool const prior_external_pause = controller->resources != 0;
     G_FreeEdict(controller);
     FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, code)) {
+        /* Script-killed spirits already have a removal timer. Reforming the hero
+         * used to free their handles before the first poll (#1792). */
+        if (M_IsDead(unit) && (unit->aiflags & AI_CORPSE_NO_DECAY)) continue;
         if (unit != earth && unit != storm && unit != fire) G_FreeEdict(unit);
     }
     brewmaster_expire_elemental(fire);

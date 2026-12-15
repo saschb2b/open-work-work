@@ -10,9 +10,10 @@ wand copies its target unit beside that unit, for the caster's player.
 |---|---|
 | `AI_ILLUSION` in `aiflags`; `owner` is the caster | `illusion_spawn` |
 | Copies the class, Hero level and skills, life, mana, colour and facing of the unit it copies; holds no items | `illusion_spawn` |
+| `GetUnitLevel` reads the unit type's level (5 on a level-10 Blademaster's image). The copied Hero level still drives stats. | `api_unit.h`, #1792 |
 | Copies held attack, defense, attack-speed and move-speed bonuses when `MiscGame.txt` / `war3mapMisc.txt` sets `IllusionsGetAttackBonus`, `IllusionsGetDefenseBonus`, `IllusionsGetAttackSpeedBonus` or `IllusionsGetMoveSpeedBonus` (1 in retail melee `MiscGame.txt`, 0 in `Custom_V1`) | `illusion_copy_bonuses` |
 | No food, experience or bounty, no Hero revival | `m_unit.c` reads `AI_ILLUSION` (`unit_award_bounty`, `G_GrantKillXP`, `hero_become_revivable`) |
-| Dies when its timed life (`BTLF`, the row's `Dur`) runs out | the BTLF expiry in `unit_updatestatuses` |
+| Dies when timed life runs out. The image is visible in the death callback and hidden at the next poll. | `unit_updatestatuses` calls `S_ExpireTimedLife` |
 | Carries the row's `BuffID` (stock `BOmi`, `BIil`) for as long as `Dur`, with `source_ability` set to the casting rawcode | `S_SpellApplyTimedStatusFromAbility` |
 | Damage factors are two modifiers on that buff | see below |
 | Dispelling that buff destroys the illusion, whoever owns it | `illusion_dispelled` |
