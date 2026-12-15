@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_tree.h"
+#include "ai/bot_salve.h"
 #include "jass/jass.h"
 #include "skills/s_skills.h"
 #include <stdarg.h>
@@ -2679,7 +2680,7 @@ static bool G_BotUseItemAt(edict_t *hero, uint32_t slot, edict_t const *target) 
 
 /* Is the unit inside a teleport's cast (Scroll of Town Portal, Staff of Teleportation, Mass Teleport)? Neither the
  * flee order nor an item order may break it. */
-static bool G_BotReadingPortal(edict_t const *unit) {
+bool G_BotReadingPortal(edict_t const *unit) {
     channel_t const *cast = G_GetChannel(unit);
     abilityitem_t const item = cast && cast->code ? S_AbilityItem(cast->code) : MAKE(abilityitem_t, 0);
     return item.ability && item.ability->proc == CAbilityMassTeleport;
@@ -2764,7 +2765,7 @@ static botItemClass_t const *G_BotItemClass(uint32_t code) {
 /* Does a status run on `unit` that an item ability of `code`'s class gave it, or, with `code` 0, one that a hit
  * would end (a regeneration item's)? A unit under a regeneration item waits for it to run out instead of being given
  * a second item, and a buff item is not read again while its buff lasts. */
-static bool G_BotUnderItem(edict_t const *unit, uint32_t code) {
+bool G_BotUnderItem(edict_t const *unit, uint32_t code) {
     FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *status = unit->unit_state->statuses + i;
         botItemClass_t const *row = status->level ? G_BotItemClass(status->source_ability) : NULL;
@@ -3285,6 +3286,7 @@ void G_BotRunFrame(void) {
         G_BotUpdateDefendPlayer(bot->player);
         G_BotUpdateIndividualFlee(bot->player);
         G_BotUpdateHeroItems(bot->player);
+        G_BotUpdateSalves(bot->player);
         G_BotUpdateHealingWards(bot->player);
         G_BotGatherHome(bot);
         G_RunEventsNow(); /* AImove at the whole second reached its triggers then in 1.29.2 (5.008 s), ours at 5.1 (#1006) */
