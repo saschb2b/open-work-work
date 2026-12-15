@@ -265,7 +265,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 132 persists timed Devotion/Janggo providers, recipient effects and script-hide ownership (native 272). */
 /* Browser version 133 stores timer start order and negative timeouts (native 273). */
 /* Browser version 134 distinguishes unassigned locals in the JSVM snapshot (native 274). */
-static uint32_t const save_version = 134;
+/* Browser version 135 preserves expired JASS group positions as null members (native 275). */
+static uint32_t const save_version = 135;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -476,7 +477,8 @@ static uint32_t const save_version = 134;
 /* Version 272 persists timed Devotion/Janggo activation and contact state, recipient expiry and ShowUnit ownership. */
 /* Version 273 stores timer start order and negative timeouts (#1947). */
 /* Version 274 records unassigned locals in JSVM snapshot version 16 (#1921). */
-static uint32_t const save_version = 274;
+/* Version 275 preserves expired JASS group positions as null members (#1968). */
+static uint32_t const save_version = 275;
 
 #endif
 
@@ -2547,7 +2549,9 @@ static bool WriteGroups(FILE *f) {
         }
         FOR_LOOP(j, count) {
             int index;
-            if (!WriteMappedIndex(&member_field, &group->units[j], &index) ||
+            edict_t *member = group->units[j];
+            if (G_IsDeferredFree(member)) member = NULL; /* save at the removal's post-frame state */
+            if (!WriteMappedIndex(&member_field, &member, &index) ||
                 !SaveBytes(f, &index, sizeof(index))) {
                 fprintf(stderr, "WC3 SaveGame: failed at group %u member %u\n", (unsigned)i, (unsigned)j);
                 return false;
@@ -2559,15 +2563,27 @@ static bool WriteGroups(FILE *f) {
 
 static bool ReadGroups(FILE *f, uint32_t count) {
     field_t member_field = { .type = F_EDICT };
+    long const start = ftell(f);
+    if (start < 0 || fseek(f, 0, SEEK_END)) return false;
+    long const file_end = ftell(f);
+    if (file_end < start || file_end - start < (long)sizeof(saveFooter_t) || fseek(f, start, SEEK_SET)) return false;
+    long const payload_end = file_end - (long)sizeof(saveFooter_t);
     if (!G_EnsureJassGroupSlots(count)) return false;
     level.first_free_group = count;
     FOR_LOOP(i, count) {
         ggroup_t *group = G_JassGroupByIndex(i);
         bool inuse;
         uint32_t member_count;
-        if (!group || !LoadBytes(f, &inuse, sizeof(inuse)) ||
-            !LoadBytes(f, &member_count, sizeof(member_count)) || member_count > globals.max_edicts) {
+        if (!group || !LoadBytes(f, &inuse, sizeof(inuse)) || !LoadBytes(f, &member_count, sizeof(member_count))) {
             fprintf(stderr, "WC3 LoadGame: failed at group %u\n", (unsigned)i);
+            return false;
+        }
+        /* Reused edicts can leave more expired positions than the number of edicts. Bound allocation by the
+         * remaining payload, with division before comparison so the claimed count cannot overflow. */
+        long const member_start = ftell(f);
+        if ((!inuse && member_count) || member_start < 0 || member_start > payload_end ||
+            (uint64_t)member_count > (uint64_t)(payload_end - member_start) / sizeof(int)) {
+            fprintf(stderr, "WC3 LoadGame: invalid group %u member count %u\n", (unsigned)i, (unsigned)member_count);
             return false;
         }
         if (group->units) gi.MemFree(group->units);
@@ -2587,7 +2603,6 @@ static bool ReadGroups(FILE *f, uint32_t count) {
         }
         group->handle_id = i;
         if (!group->inuse) {
-            if (group->num_units) return false;
             if (i < level.first_free_group) level.first_free_group = i;
         }
     }
@@ -3572,6 +3587,8 @@ TEST(wc3_save, jass_group_members_grow_and_round_trip_past_256) {
     }
     remove(filename);
 }
+
+#include "tests/t_group_member_codec.inc"
 
 /* The mission may be temporarily reduced while the campaign/default remains
  * Hard. A restored save must not consult the current frontend preference or
