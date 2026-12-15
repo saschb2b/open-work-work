@@ -1,0 +1,1 @@
+- **The Goblin Tinker revives in normal form.** Dying in Robo-Goblin form removes its bonus armor and life, and the Tinker can cast Robo-Goblin again after revival.

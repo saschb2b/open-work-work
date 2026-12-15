@@ -69,6 +69,15 @@ the damage waves is unmeasured; the engine launches each wave's share as that wa
 
 On entering robot form, add the current variant's `DataE` Strength (+5/+7/+9/+11); remove exactly that addition on return. `DataF` adds robot armor (+1/+2/+3/+4) in the hero-stat recompute path, not in an accumulating temporary-bonus ledger, on top of the Tinker's own armor, which the form keeps ([a Hero morph keeps the Hero's own stats](unit-stat-modifiers.md#a-hero-morph-keeps-the-heros-own-stats)). Learning Engineering while already transformed changes the Strength difference once and recomputes armor. The `Nrob` UnitBalance row supplies mechanical classification and metal presentation; existing mechanical spell-target restrictions and worker-repair eligibility are reused. Individual retail spell immunities, repair costs and morph switch-frame timing still need retail comparison.
 
+Death ends Robo-Goblin's Strength and armor bonuses before the death callback while keeping the corpse's type `Nrob`.
+Revival restores `Ntin` on the same handle before computing revival life and mana. This transition emits no morph
+order or spell effect. In 1.29.2 the level-10 stock form dropped from 1250 to 1125 max life and lost 1.0 armor,
+including after a script had set armor to zero before the morph. `Aatk` and the learned rank stayed at level 1.
+The original 17 s stat change in `hero-morphs.j` came from a lethal hit (#2194). Removing the creeps left all four
+live armor and attack controls in form. An explicit `robogoblin` requires `Ntin` and `unrobogoblin` requires `Nrob`.
+The command card chooses direction from the current form. Test `wc3_tinker_revive.*` covers a reload while dead,
+same-handle revival, both refused orders, and the next valid casts.
+
 ## Demolish and Pocket Factory
 
 `ANde` and `ANd1..3` add building-only normal-attack multipliers of 2, 2.5, 3 and 3.5. They are effective only on the mechanical `Nrob` form when it carries Demolish. Apply the multiplier in the shared basic-attack damage path **once**, before regular attack-vs-defense multipliers; no extra splash or spell damage is introduced.
