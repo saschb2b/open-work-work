@@ -27,6 +27,8 @@ Everyone in a LAN or online match needs 0.15.0. Earlier saves and replays won’
 
 ### LAN, internet and replays
 
+- **Brief disk stalls during replay recording no longer freeze the match.** The host writes replay data in
+  the background and waits for pending writes to finish before making the replay available.
 - **The LAN list and lobby now show the host's extra settings.**
 
 ### Interface, options and minimap
