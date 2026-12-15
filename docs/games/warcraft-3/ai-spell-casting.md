@@ -215,9 +215,8 @@ map units removed). In 1.29.2:
 | nine lone hags shot by Riflemen for 20 s | always in the frame of a hit; six hags on 11 of about 32 ready hits, three never in 29 |
 
 The Dark Troll Shadow Priests in `unit-creep-spells.j` (#2267) can fight before the order at 1 s.
-[Setting acquisition to zero](neutral-creep-guard.md) leaves the type's range in place. In both engines the
-Footman and Paladin scenes show Sleep before the order, a refused order and later unscripted Sleeps. Their
-timings differ. In particular, `r=-1` means the scene has yet to log its own caster's first effect. A buff
+[Setting acquisition to zero](neutral-creep-guard.md) leaves the type's range in place. Retail refuses both
+orders. In particular, `r=-1` means the scene has yet to log its own caster's first effect. A buff
 on the target alone does not identify the caster. `wc3_troll_sleep_order.*` isolates the Footman's hit
 by starting on its acquisition scan and compares a legal range of 100 at the same separation of 200.
 

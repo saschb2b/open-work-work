@@ -11,7 +11,7 @@ static void tso_scene(bool zero) {
         "ID;PWXL;N;E\nB;X10;Y2;D0\n"
         "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Rng1\"\n"
         "C;X7;K\"DataA1\"\nC;X8;K\"Dur1\"\nC;X9;K\"HeroDur1\"\nC;X10;K\"BuffID1\"\n"
-        "C;X1;Y2;K\"ACsl\"\nC;X2;K\"ACsl\"\nC;X3;K\"ground,enemy,organic\"\n"
+        "C;X1;Y2;K\"ACsl\"\nC;X2;K\"AUsl\"\nC;X3;K\"ground,enemy,organic\"\n"
         "C;X4;K125\nC;X5;K6\nC;X6;K800\nC;X7;K2\nC;X8;K10\nC;X9;K5\nC;X10;K\"BUsl\"\nE\n";
     float const hour = G_GetTimeOfDay();
     reset_entities();
