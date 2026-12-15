@@ -26,7 +26,8 @@ void G_PlayerScoreObserveFood(gameClient_t *client) {
 
     if (!client) return;
     produced = client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP];
-    used = (uint32_t)MAX(0, (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED]);
+    /* Unit food changes sample both peaks as unsigned values, even after a negative script write (#2389). */
+    used = client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED];
     client->score.values[WC3_PLAYER_SCORE_FOOD_MAXPROD] =
         MAX(client->score.values[WC3_PLAYER_SCORE_FOOD_MAXPROD], produced);
     client->score.values[WC3_PLAYER_SCORE_FOOD_MAXUSED] =

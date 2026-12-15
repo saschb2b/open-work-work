@@ -536,10 +536,6 @@ uint32_t SetPlayerState(jass_t *j) {
     }
     if (G_PlayerStateIsUpkeep(*whichPlayerState)) *slot = 100u - *slot;
     if (before != *slot) changed |= UINT32_C(1) << *whichPlayerState;
-    if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
-        *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
-        G_PlayerScoreObserveFood(client);
-    }
     if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED)
         client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] = *slot;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {

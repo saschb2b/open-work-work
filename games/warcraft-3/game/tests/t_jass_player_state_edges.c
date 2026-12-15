@@ -57,7 +57,7 @@ TEST(wc3_jass_player_state_edges, negative_food_preserves_score_ceiling_and_sign
     gameClient_t *client = &game.clients[0];
     T_EQ(G_GetEffectiveFoodCap(client), 40);
     T_FEQ(G_PlayerStateValue(0, PLAYERSTATE_RESOURCE_FOOD_USED), -2.0f, 0.001f);
-    T_EQ(client->score.values[WC3_PLAYER_SCORE_FOOD_MAXUSED], 10);
+    T_EQ((int32_t)client->score.values[WC3_PLAYER_SCORE_FOOD_MAXUSED], -2);
     T_ASSERT(G_PlayerHasFoodFor(client, 42));
     T_ASSERT(!G_PlayerHasFoodFor(client, 43));
     T_STREQ(G_FoodCommandErrorKey(client, 43), "Nofood");
@@ -69,7 +69,7 @@ TEST(wc3_jass_player_state_edges, negative_food_preserves_score_ceiling_and_sign
     T_ASSERT(!jass_rterror_pending(level.vm));
     T_ASSERT(G_PlayerHasFoodFor(client, INT32_MAX));
     T_STREQ(G_FoodCommandErrorKey(client, INT32_MAX), "Nofood");
-    T_EQ(client->score.values[WC3_PLAYER_SCORE_FOOD_MAXUSED], 10);
+    T_EQ((int32_t)client->score.values[WC3_PLAYER_SCORE_FOOD_MAXUSED], -2);
     edict_t *worker = NULL;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *unit = globals.edicts + i;
@@ -81,7 +81,14 @@ TEST(wc3_jass_player_state_edges, negative_food_preserves_score_ceiling_and_sign
     T_EQ((int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], INT32_MIN);
     G_SetUnitFoodUsed(worker, 1);
     T_EQ((int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], INT32_MIN + 1);
+    T_EQ((int32_t)client->score.values[WC3_PLAYER_SCORE_FOOD_MAXUSED], -2);
+}
 
+TEST(wc3_jass_player_state_edges, positive_food_score_and_ceiling) {
+    setup_test_world();
+    gameClient_t *client = &game.clients[0];
+    client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 40;
+    client->ps.stats[PLAYERSTATE_FOOD_CAP_CEILING] = 120;
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 39;
     G_PlayerScoreObserveFood(client);
     T_ASSERT(G_PlayerHasFoodFor(client, 1));
