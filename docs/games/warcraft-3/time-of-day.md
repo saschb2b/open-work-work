@@ -28,6 +28,29 @@ MiscGame data
 Warsmash ordering used by `SetFloatGameState(GAME_STATE_TIME_OF_DAY, ...)`. `G_SuspendTimeOfDay(true)` stops ordinary progression,
 but does not prevent a queued explicit set from applying.
 
+### Scripted clock scale
+
+`SetTimeOfDayScale(rate)` multiplies the map's authored clock rate. `GetTimeOfDayScale()` reads the last accepted
+rate immediately and starts at 1 on each map. A zero request leaves the previous rate in effect. Use
+`SuspendTimeOfDay(true)` to hold the clock. Scripts can set the rate during suspension and it takes effect on resume.
+The multiplier belongs to the canonical clock and is stored in the save.
+
+On TFT Lost Temple in 1.29.2, `tools/parity/probes/time-of-day-scale.j` measured these one-second advances.
+
+| Request | Getter | Game hours advanced |
+| --- | ---: | ---: |
+| Default | 1 | 0.05 |
+| 0.5 | 0.5 | 0.025 |
+| 2 | 2 | 0.10 |
+| 0 after 2 | 2 | 0.10 |
+| -1 | -1 | -0.05 |
+| -0.5 | -0.5 | -0.025 |
+| 2 while suspended | 2 | 0 |
+
+Forward progression wraps across midnight and keeps the remaining advance. In reverse, the clock stops at 0
+while the negative rate remains selected. `wc3_time_scale.*` runs the frame loop through these cases, and
+`wc3_save.clock_scale_round_trips` restores a saved negative rate over a live positive rate.
+
 ### Temporary / false time
 
 Warsmash has a second clock state for `AIct` (`itemchangetimeofday`, used by Moonstone-style items). Open Work Work mirrors the inspected
@@ -239,14 +262,9 @@ Implemented against the authoritative clock:
 
 - `SetFloatGameState(GAME_STATE_TIME_OF_DAY, value)`
 - `GetFloatGameState(GAME_STATE_TIME_OF_DAY)`
-- `SuspendTimeOfDay`
+- `SuspendTimeOfDay`, `SetTimeOfDayScale`, and `GetTimeOfDayScale`
 - `TriggerRegisterGameStateEvent` for the time-of-day float state, firing on false-to-true condition entry
 - Warsmash-style false-time state used by `AIct` (`itemchangetimeofday`)
-
-Still intentionally unresolved:
-
-- `SetTimeOfDayScale` / `GetTimeOfDayScale`: a fresh inspection of `WarsmashModEngine-main` found no implementation or registered
-  native to mirror, so Open Work Work keeps these placeholders rather than inventing a scale contract.
 
 Warsmash also registers a non-retail `SetFalseTimeOfDay` helper inside its ability-builder JASS environment. Open Work Work registers the
 same host native so an extension script that explicitly declares it can call the simulation operation, but deliberately does not add

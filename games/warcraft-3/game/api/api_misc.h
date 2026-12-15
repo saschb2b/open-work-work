@@ -1897,11 +1897,11 @@ uint32_t SetFalseTimeOfDay(jass_t *j) {
     return 0;
 }
 uint32_t SetTimeOfDayScale(jass_t *j) {
-    //float r = jass_checknumber(j, 1);
+    G_SetTimeOfDayScale(jass_checknumber(j, 1));
     return 0;
 }
 uint32_t GetTimeOfDayScale(jass_t *j) {
-    return jass_pushnumber(j, 0);
+    return jass_pushnumber(j, G_GetTimeOfDayScale());
 }
 uint32_t ShowInterface(jass_t *j) {
     API_EACH_PLAYER(ShowInterface);
