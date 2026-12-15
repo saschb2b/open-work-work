@@ -245,8 +245,16 @@ the item leaves its inventory and the bank changes. During pawn, `GetSoldItem` i
 `GetSellingUnit` is its carrier and `GetBuyingUnit` is the shop. During drop, `GetManipulatedItem` is the same item
 with its charges and inventory slot still intact. A callback can sell another item in place and then read its
 original event context again. Open Work Work rejects a recursive sale of the item already being sold. 1.29.2
-paid it twice in the measured recursive case. Facing-related timing in reach and the blocked corner remain open.
+paid it twice in the measured recursive case. The blocked corner remains open.
 [#2248](https://github.com/saschb2b/open-work-work/issues/2248)
+
+`tools/parity/probes/shop-cardinal.j` places Paladins 210 units from the Lost Temple merchant at 1.00 s.
+The aligned sale finishes in the call. From 45, 90 and 180 degrees off, the call returns with `dropitem`
+and the pawn event follows at 1.05, 1.11 and 1.17 in 1.29.2. With the four starting facings changed to
+11.37, 191.49, 101.6 and 281.8 degrees, only the first sells in the call. This brackets the same
+0.2-radian window as a swing. The first movement update after turning into it permits the sale.
+The engine dispatches on the containing simulation tick (1.10, 1.20 and 1.20), so callback times,
+drawn facing and the order of sales within a tick can still differ. The walk still hands off on entry.
 
 The refund is `floor(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber:
 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) at 1 of 3 charges. The removed item
