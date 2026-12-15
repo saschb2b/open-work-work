@@ -3962,9 +3962,11 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
         return;
     }
 
+    uint32_t const maxLevel = G_MaxHeroLevel();
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *h = &globals.edicts[i];
-        if (!G_HeroReceivesKillXP(h, victim, killer, global ? -1.0f : range)) {
+        if (!G_HeroReceivesKillXP(h, victim, killer, global ? -1.0f : range) ||
+            h->unit_state->hero.level >= maxLevel) {
             continue;
         }
 
@@ -4009,10 +4011,11 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
             (unsigned)(victim - globals.edicts), receivers, baseXP,
             creepFactor, handicap, tierBonus, factor,
             award);
-        if (award > 0 && UINT32_MAX - h->unit_state->hero.xp >= award) {
-            G_HeroSetXP(h, h->unit_state->hero.xp + award);
-        } else if (award > 0) {
-            G_HeroSetXP(h, UINT32_MAX);
+        if (award > 0) {
+            uint32_t const xp = (uint32_t)MIN((uint64_t)h->unit_state->hero.xp + award, (uint64_t)UINT32_MAX);
+            uint32_t levelXP;
+            uint32_t const reached = G_HeroWalkXP(maxLevel, xp, &levelXP);
+            G_HeroSetXP(h, reached == maxLevel ? levelXP : xp);
         }
         if (debug) fprintf(stderr, "WC3 kill XP: result hero=%u xp-after=%u level-after=%u\n",
             i, h->unit_state->hero.xp, h->unit_state->hero.level);
