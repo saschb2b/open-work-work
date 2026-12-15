@@ -91,7 +91,11 @@ same buildings keeps only one type ([Click And Box Selection Rules](selection-ru
 
 ### Camera Focus
 
-Recall always selects immediately. A second deliberate press of the same group within `BZ_GROUP_TAP_MS` (500 ms) centers the camera on the average position of live, modeled, selectable members. SDL key-repeat is ignored for gameplay `Key_Event` so holding a number cannot count as the second tap.
+Recall always selects immediately. A second deliberate press of the same group within `BZ_GROUP_TAP_MS` (500 ms)
+centers the camera on its first live, modeled, selectable member. The original 1.29.2 probe (#2005) moved to F1
+at a 0.2 s interval and stayed put at 0.8 s. Reversing the selection clicks kept F1 first, while assigning F2
+alone and appending F1 could move F2 to the start of the recalled group. The camera follows that ordering,
+and does not change the stored IDs or the authoritative selection. SDL key-repeat cannot count as a second tap.
 
 `group assign` and `group add` both reset double-tap recall state.
 
