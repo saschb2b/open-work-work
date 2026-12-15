@@ -1323,6 +1323,9 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     /* #1553: a patrol at a unit follows it as a move on it does (1.29.2, patrol-unit-walk.j: at a paused Footman 400
      * away both stopped 359 from it, at a walking one both trailed it), under its own order, 851990. It was refused. */
     if ((!strcmp(order, "move") || !strcmp(order, "patrol")) && (target->svflags & SVF_MONSTER)) {
+        /* #1626 measured hostile Move only. Preserve Patrol's existing armed target restriction. */
+        if (!strcmp(order, "patrol") && S_UnitWeaponsOn(self) && unit_smart_target_is_enemy(self, target))
+            return false;
         order_follow(self, target);
         return self->orders->follow_target == target;
     }

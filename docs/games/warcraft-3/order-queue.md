@@ -262,7 +262,14 @@ Before, it stood at 481: `ai_follow_walk` called `move_reset_progress` on every 
 since 7b47f3303 (the walk no longer set its animation there) is every tick it waits for a route. Each reset dropped
 the route and the approach of the tick before. A follow walk now restarts only without a movement record, as after
 it stood on its line. Not measured: `StructureFollowRange` (100, a structure's footprint distance, unchanged).
-Tests: `wc3_follow_stop.*`, `wc3_follow_unreachable.*`.
+An enemy follows the same distance rule (#1626). In two 1.29.2 runs of `follow-enemy.j`, an armed Footman
+given Move and one without Aatk given Smart both stopped 163 from a Footman initially 268 away, 358 on
+the long approaches (673 and 700), and 357 after the near target walked away. The engine stops at 165,
+362 and 362. The 129 in `disarm-orders.j` came after an earlier Attack Move, not a separate enemy range.
+Smart still attacks when armed. Move accepts the enemy and skips it during automatic acquisition so the
+order stays 851986. The first steps still differ in timing.
+
+Tests: `wc3_follow_stop.*`, `wc3_follow_unreachable.*`, `wc3_follow_enemy.*`.
 
 ### How a follow trails a unit that moves
 
