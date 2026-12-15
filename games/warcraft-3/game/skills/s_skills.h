@@ -763,6 +763,7 @@ bool S_HarvestGather(edict_t *worker, edict_t *target);
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
 uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines);
 bool S_EntangleGoldMine(edict_t *caster, edict_t *mine);
+void S_EntangledMineStartIncome(edict_t *mine);
 
 typedef enum {
 	ABILITY_NUMBER_CAST,

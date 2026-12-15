@@ -1739,10 +1739,25 @@ BZ_ABILITY_PROC(CAbilityEntangle) {
     }
 }
 
+static uint32_t entangled_interval(uint32_t alias) {
+    float const seconds = G_AbilityLevel(alias, 1)->data[1].number;
+    return MAX(1u, (uint32_t)(MAX(0.0f, seconds) * 1000.0f));
+}
+
+/* #1680: the first Wisp waits a full rotation from boarding. Inheriting the
+ * empty mine's next tick paid up to one interval early (wisp-first-gold.j). */
+void S_EntangledMineStartIncome(edict_t *mine) {
+    mineOverlay_t *ovl = G_GetMineOverlay(mine);
+    if (!ovl) return;
+    uint32_t const alias = goldmine_actor_ability_alias(mine, MAKEFOURCC('A','e','g','m'));
+    ovl->active_interval_index = 0;
+    ovl->income_time = G_Time() + entangled_interval(alias);
+}
+
 static void entangled_mine_update(edict_t *mine) {
     cargo_t *hold = G_GetCargo(mine);
     mineOverlay_t *ovl = G_GetMineOverlay(mine);
-    uint32_t alias, capacity, interval_ms, now, index;
+    uint32_t alias, capacity, now, index;
     int32_t gold_per_interval, gold;
     edict_t *parent;
     player_t *player;
@@ -1756,19 +1771,13 @@ static void entangled_mine_update(edict_t *mine) {
 
     now = G_Time();
     if (now < ovl->income_time) return;
-    interval_ms = (uint32_t)(MAX(0.0f, G_AbilityLevel(alias, 1)->data[1].number) * 1000.0f);
-    ovl->income_time = now + MAX(1u, interval_ms);
+    ovl->income_time = now + entangled_interval(alias);
 
     if (parent->resources == 0) {
         unit_die(mine, NULL);
         return;
     }
-    /* Fix (#1680): an empty mine's rotation rests on the slot just served, so a Wisp that enters (slot 0) waits for
-     * the whole round, 4 to 5 s (1.29.2: 4.35 to 5.0 s). It turned on while empty: a Wisp was paid 1 to 5 s in. */
-    if (!hold || !hold->count) {
-        ovl->active_interval_index = 0;
-        return;
-    }
+    if (!hold || !hold->count) return;
     index = (ovl->active_interval_index + 1) % capacity;
     ovl->active_interval_index = index;
     if (index >= hold->count) return;
