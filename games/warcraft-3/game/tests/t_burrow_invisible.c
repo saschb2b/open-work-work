@@ -92,7 +92,12 @@ TEST(wc3_burrow_invisible, fiend_turns_invisible_when_the_burrow_ends_and_visibl
     biv_run(BIV_FRAMES);
     T_ASSERT(S_UnitIsInvisibleToPlayer(fiend, BIV_ENEMY));
     T_ASSERT(unit_issueimmediateorder(fiend, "unburrow"));
-    biv_run(15);
+    /* Both enemy queries change on the order, before the unit changes form (#1820). */
+    T_ASSERT(!S_UnitIsInvisibleToPlayer(fiend, BIV_ENEMY));
+    biv_run(14);
+    T_EQ(fiend->class_id, MAKEFOURCC('u','c','r','m'));
+    T_ASSERT(!S_UnitIsInvisibleToPlayer(fiend, BIV_ENEMY));
+    biv_run(1);
     T_EQ(fiend->class_id, MAKEFOURCC('u','c','r','y'));
     T_ASSERT(!S_UnitIsInvisibleToPlayer(fiend, BIV_ENEMY));
     biv_end(&fix);

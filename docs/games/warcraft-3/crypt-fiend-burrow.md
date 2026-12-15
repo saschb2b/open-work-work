@@ -20,8 +20,15 @@ form's data lists Permanent Invisibility (`ucrm` has `Aspa`, `Abur`, `Aiun`), so
 `UnitID` form. `SP_SpawnUnit` clears `runtime.flags` and sends `A_UNIT_INIT` on every type rebind, so the flag follows
 the type: set at the burrow's end and for a unit placed burrowed, cleared when it rises. Detection then works as for any
 invisible unit (`S_UnitIsInvisibleToPlayer`, `s_wards.c`). The flag is Permanent Invisibility's. With no `Apiv`, a cast
-reveals the Fiend for good (`S_PermanentInvisibilityReveal`), so it is visible through its 1.45 s unburrow; retail's
-unburrow wasn't measured (#1820). In the same probe a Sentry Ward placed at 1 s revealed Fiends 600 to 1000 away in the
+reveals the Fiend for good (`S_PermanentInvisibilityReveal`).
+
+Run `python3 tools/oww.py parity tools/parity/probes/fiend-unburrow.j --record` for #1820.
+With enemy vision over the map, both engines changed the enemy's `IsUnitInvisible` from true to false
+and `IsUnitVisible` from false to true inside the 10.0 s timer callback that issued `unburrow`.
+All 32 visibility samples matched through 13.0 s. The first `ucry` sample was at 11.5 s in 1.29.2
+and 11.6 s in OWW. Visibility therefore precedes the change of type in both engines.
+
+In `unit-stealth-cargo.j` a Sentry Ward placed at 1 s revealed Fiends 600 to 1000 away in the
 engine, while 1.29.2 read all four invisible; that is #1813. Test: `games/warcraft-3/game/tests/t_burrow_invisible.c`.
 
 ## Verification and remaining fidelity
