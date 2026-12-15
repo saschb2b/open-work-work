@@ -232,6 +232,10 @@ The refund is `floor(authored cost * PawnItemRate)` (scaled by `charges / uses` 
 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) at 1 of 3 charges. The removed item
 is not inserted into the shop's authored merchandise or stock.
 
+A walking sale checks reach again after each movement step. In the Lost Temple probe the old native southern
+approach reached 204 units on the 1.45 s sample still carrying its item, then paid at 1.55 s. The south-west
+corner and 900-unit west approaches have separate route and reach differences. [#2259](https://github.com/saschb2b/open-work-work/issues/2259)
+
 Carried items use the localized item profile `Name`, with a map's item name override taking precedence (#2059).
 The inventory tooltip shows a gold icon and the shared pawn quote, then the grey `ITEM_PAWN_TOOLTIP` line from
 `GlobalStrings.fdf` above the item's description (#2060). The short tooltip retains the gold and hint.
