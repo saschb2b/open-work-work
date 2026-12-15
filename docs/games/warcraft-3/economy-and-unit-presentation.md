@@ -759,6 +759,12 @@ the server received `CmdBuild`, but pre-dispatch SLK normalization produced `Cmd
 unit's `trains` list. Peasants have a `Builds` list rather than a `trains` list, so the visible Build button appeared to do nothing.
 The investigative trace was removed after the root cause was confirmed.
 
+#### Mana on spell buttons
+
+In retail 1.29.2, Holy Light's icon is blue when the Paladin is below the rank-one cost of 65 mana. Comparing the low- and sufficient-mana frames gives a `(64, 64, 255)` colour multiplier on the normal icon. Clicking the icon or pressing `T` still submits the spell command. The game reports `Not enough mana.` before opening target mode. The normal colours return at the affordability threshold, and the cooldown sweep retains its own timing. The stages in `tools/parity/probes/input-cooldown.j` provide the low-mana and cooldown controls.
+
+`hud_unit.c` uses `S_SpellUnitCost()` for the focused unit's current rank and its per-unit overrides. `hud_commands.c` applies the tint while keeping the input bindings. `hud/command_card_refresh.c` remembers each view's highest affordable and lowest unaffordable cost, then republishes the card when the focused unit crosses either threshold. `spell_cmd()` checks affordability before arming target mode and uses the ordinary spell refusal path. The `wc3_spell_button_mana.*` regression exercises both transitions through the shared controller's view.
+
 ### Human building construction
 
 The command-card `CmdBuild` resolver is only the entry point. Authoritative build availability, WC3 grid snapping, placement/pathing validation, arrival-time revalidation, and Human Repair/power-building state live in [building-construction.md](building-construction.md). Use `+set wc3_build_all 1` to bypass tech/prerequisite gates for structures and trained units already present in the selected producer's authoritative `Builds` / `Trains` list; structure resource charges are also bypassed while world-placement validation remains authoritative.

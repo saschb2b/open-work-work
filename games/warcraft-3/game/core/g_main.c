@@ -41,6 +41,7 @@
 #include "games/warcraft-3/common/minimap.h"
 #include "common/map_load_debug.h"
 #include "jass/jass.h"
+#include "hud/command_card_refresh.h"
 #include "hud/score_screen_table.h"
 #include "units/ghost_draw.h"
 #include <stdarg.h>
@@ -1788,26 +1789,6 @@ void G_InvalidateUnitCommands(edict_t *unit) {
         gameClient_t *client = game.clients + i;
         /* Any machine of the client may have it selected (g_views.c); the view pass rebuilds each one's card. */
         if (client->connected && (unit->selected & G_ClientSelectionMask(client))) client->commands_dirty = true;
-    }
-}
-
-static void G_UpdateClientCommandCards(void) {
-    FOR_LOOP(i, game.max_clients) FOR_CLIENT_VIEWS(game.clients + i) { /* each machine's card shows its selection */
-        gameClient_t *client = game.clients + i;
-        edict_t *clent;
-
-        if (!client->connected) continue;
-        G_UpdateSelectedShopStock(client);
-        if (!client->commands_dirty) continue;
-        if (client->menu.on_entity_selected || client->menu.on_location_selected) continue;
-        clent = G_GetPlayerEntityByNumber(client->ps.number);
-        if (!clent || clent->client != client) continue;
-        if (client->menu.refresh) {
-            client->commands_dirty = false;
-            client->menu.refresh(clent);
-        } else {
-            Get_Commands_f(clent);
-        }
     }
 }
 

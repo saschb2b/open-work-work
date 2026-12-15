@@ -21,6 +21,7 @@ typedef struct {
     uint8_t active;
     uint8_t engaged; /* ability is active; drives the command button's edge glow */
     uint8_t disabled;
+    uint8_t mana_dimmed; /* tint the icon while retaining the spell's input bindings */
     uint8_t unmet; /* the ubertip lists unmet requirements; the tooltip leaves out the cost line */
     uint8_t indicator; /* passive ability art; render as a plain texture, never a disabled button */
     uint8_t indicator_dimmed; /* indicator is unavailable until its research is completed */

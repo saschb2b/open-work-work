@@ -82,6 +82,7 @@ static edict_t *spell_cursor_test_begin(slkTestData_t **rows, slkTestData_t **ol
     caster->svflags |= SVF_MONSTER;
     caster->stand = unit_stand;
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','E','b','l'), .level = 1);
+    caster->mana.value = caster->mana.max_value = 10.0f;
     G_SelectEntity(clent->client, caster);
     clent->client->menu.ability_code = MAKEFOURCC('A','E','b','l');
     spell_cursor_clear_seen = false;
