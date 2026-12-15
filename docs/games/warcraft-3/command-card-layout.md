@@ -25,6 +25,13 @@ applies it to every card: the unit
 card at each return of `G_GetCommandButtons`, and the build menu (`G_BuildMenuButtons`, `skills/s_build.c`), where
 Cancel's cell counts as taken first. It returns the count of buttons left, packed at the front in card order.
 
+## Undead town halls
+
+Halls of the Dead (`unp1`) and Black Citadel (`unp2`) keep their automatic weapons. Their cards leave manual
+Stop and Attack off. With the upper-right cell free, Research Backpack (`Rupm`) keeps its authored position
+at 3,0 and its Tomb of Relics requirement. Necropolis already follows that card layout. Armed towers retain
+their manual weapon commands.
+
 ## Measurements
 
 Measured 2026-12-13 with `tools/oww.py retail` on an Altar of Kings whose `Trains` list names Paladin copies, each
@@ -84,6 +91,12 @@ custom Taverns and a custom Goblin Merchant with `maptool -objects ... -new ntav
 In one pass, Otch would have taken 3,2 and pushed Nalc to 1,2. Placing the units in two passes like the items
 would have put pinv at 2,0 and cnob at 0,0. Before this, both kinds filled the cells in list order and stopped
 at the slots, so Poke War's Tavern showed 11 of its 12 Pokemon, out of place.
+
+## Naval transports
+
+An empty Orc Transport Ship (`obot`) shows Load (`Slo3`) at 0,2. Its naval Unload command (`Sdro`) appears at
+1,2 as soon as the first passenger boards and disappears when the last one leaves. The same selection shows
+both changes because the cargo paths already invalidate its command card.
 
 ## Not covered
 

@@ -1,4 +1,5 @@
-#include "g_local.h"
+#include "units/food.h"
+#include "hud/upkeep_notice.h"
 
 static gameClient_t *G_FoodClient(uint32_t player) {
     gameClient_t *client = G_GetPlayerClientByNumber(player);
@@ -22,20 +23,18 @@ int32_t G_GetEffectiveFoodCap(gameClient_t *client) {
     return MAX(0, cap);
 }
 
-uint32_t G_GetPlayerUpkeepTier(gameClient_t *client) {
-    int32_t food;
-    uint32_t count;
-
-    if (!client) return 0;
-    count = game.constants.upkeepUsageCount;
-    if (!count) return 0;
-    food = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED];
+static uint32_t G_UpkeepTierForFood(int32_t food) {
+    uint32_t const count = game.constants.upkeepUsageCount;
     FOR_LOOP(i, count) {
         if ((float)food <= game.constants.upkeepUsage[i]) return i;
     }
     /* Thresholds delimit tiers; food above the final threshold enters the
      * following tier instead of remaining at the last bounded tier. */
     return count;
+}
+
+uint32_t G_GetPlayerUpkeepTier(gameClient_t *client) {
+    return client ? G_UpkeepTierForFood((int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED]) : 0;
 }
 
 static int32_t G_UpkeepRate(float const *taxes, uint32_t count, uint32_t tier) {
@@ -66,7 +65,7 @@ static void G_AdjustFoodStat(gameClient_t *client, uint32_t state, int32_t delta
         G_PlayerScoreObserveFood(client);
     }
     if (state == PLAYERSTATE_RESOURCE_FOOD_USED) {
-        G_RecomputePlayerUpkeep(client);
+        G_UpdateUpkeepAfterFoodChange(client, before);
     }
     G_InvalidateCommands(client);
 }
@@ -78,6 +77,14 @@ void G_RecomputePlayerUpkeep(gameClient_t *client) {
     tier = G_GetPlayerUpkeepTier(client);
     client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = (uint16_t)G_GetUpkeepGoldRateForTier(tier);
     client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = (uint16_t)G_GetUpkeepLumberRateForTier(tier);
+}
+
+void G_UpdateUpkeepAfterFoodChange(gameClient_t *client, int32_t previous_food) {
+    G_RecomputePlayerUpkeep(client);
+    if (client->connected && !client->ps.stats[PLAYERSTATE_OBSERVER] &&
+        G_UpkeepTierForFood(previous_food) != G_GetPlayerUpkeepTier(client)) {
+        UI_QueueUpkeepNotice(client->ps.number);
+    }
 }
 
 bool G_PlayerHasFoodFor(gameClient_t *client, int32_t food_cost) {
