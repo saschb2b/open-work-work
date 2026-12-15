@@ -535,6 +535,7 @@ static void creep_guard_alert(edict_t *victim, edict_t *attacker, bool first_con
         if (!first_contact && Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius) continue;
         if (!S_SpellIsEnemy(ally, attacker) || !S_AttackCanTarget(ally, attacker)) continue;
         creep_guard_provoke(ally, attacker);
+        if (first_contact) S_TryCampOpener(ally, attacker);
     }
 }
 
@@ -718,6 +719,9 @@ static bool creep_guard_is_assailant(edict_t const *unit, edict_t const *ent, fl
         !victim->orders || !victim->orders->creep_guard_enabled ||
         Vector2_distance(&victim->orders->creep_guard_origin, &unit->orders->creep_guard_origin) > radius ||
         Vector2_distance(&victim->s.origin2, &unit->s.origin2) > radius)) return false;
+    /* Hold can acquire or answer a hit with an Attack it cannot reach. That transient goal made the
+     * camp chase a stationary Peasant beyond acquisition range just after Hurl Boulder (#1247). */
+    if (ent->orders->holding_position && !S_AttackCanReachFrom(ent, &ent->s.origin2)) return false;
     return S_SpellIsEnemy((edict_t *)unit, (edict_t *)ent) && S_AttackCanTarget(unit, ent);
 }
 

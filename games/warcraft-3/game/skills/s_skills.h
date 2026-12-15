@@ -847,6 +847,7 @@ edict_t *S_UnitAttackTarget(edict_t const *unit);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
 void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit);
+void S_TryCampOpener(edict_t *unit, edict_t *target);
 bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 bool S_AIChannelSpent(edict_t *unit); /* s_ai_cast.c: a computer's or creep's area channel has no enemy left in it */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
