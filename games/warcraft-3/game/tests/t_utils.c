@@ -309,6 +309,7 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .LoadHandle       = G_LoadJassHandle,
         .HandleId         = G_JassHandleId,
         .HostObjectId     = G_JassHostObjectId,
+        .IsZeroHandle     = G_JassIsZeroHandle,
         .NewOwnedObjectId = G_NewJassOwnedId,
         .ObjectIdValid    = G_JassObjectIdValid,
         .HandleSerial     = G_JassHandleSerial,

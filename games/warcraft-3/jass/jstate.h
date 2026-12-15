@@ -135,6 +135,7 @@ struct jass_coroutine {
     jass_t *state;
     jassCoroutineframe_t *frames;
     uint32_t wake_time;
+    uint32_t work; /* Operations since the last dispatch break. Suspended saves start a fresh dispatch. */
     uint32_t wake_run; /* first eligible dispatch at the root's jass_runevents count */
     bool yielded;
     bool resuming; /* the current slice follows a yield, including a restored suspended coroutine */
@@ -182,6 +183,7 @@ struct jass_s {
     struct jass_eval_page *eval_page;
     uint32_t eval_depth;
     uint32_t native_depth; /* root only: actual C/native re-entry */
+    uint32_t sync_work; /* Outermost synchronous entry, when no coroutine owns the work. */
     jassContext_t context;
     jass_t *root;
     jasscoroutine_t *coroutines;

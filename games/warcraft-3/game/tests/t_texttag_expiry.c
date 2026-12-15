@@ -100,8 +100,7 @@ TEST(wc3_texttag_expiry, only_a_tag_that_is_not_permanent_expires) {
     T_ASSERT(kept->inuse && plain->inuse);
 }
 
-/* With all 100 taken, 1.29.2's CreateTextTag returns null and the script goes on (measured: tags 100 to 104 null,
- * no error); destroying one gives its slot to the next create. */
+/* All 100 slots fill. The last tag compares equal to null, as do the four exhausted requests. */
 TEST(wc3_texttag_expiry, full_pool_returns_null_and_the_script_runs_on) {
     reset_entities();
     setup_test_world();
@@ -132,12 +131,13 @@ TEST(wc3_texttag_expiry, full_pool_returns_null_and_the_script_runs_on) {
         "endfunction\n"
         "function Check takes nothing returns nothing\n"
         "  call BJassAssert(udg_after, \"the thread ran past the full pool\")\n"
-        "  call BJassAssert(udg_made == 100 and udg_null == 4, \"100 tags, then null\")\n"
+        "  call BJassAssert(udg_made == 99 and udg_null == 5, \"tag zero and four failed creates\")\n"
         "  call DestroyTextTag(udg_first)\n"
         "  call BJassAssert(CreateTextTag() != null, \"a destroyed tag frees its slot\")\n"
         "  call BJassAssert(CreateTextTag() == null, \"and only that one\")\n"
         "endfunction\n"));
     T_ASSERT(!jass_rterror_pending(level.vm));
+    T_EQ(tte_live(), MAX_TEXTTAGS);
     jass_callbyname(level.vm, "Check", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
     T_EQ(tte_live(), MAX_TEXTTAGS);

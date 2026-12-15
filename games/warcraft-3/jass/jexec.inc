@@ -73,6 +73,7 @@ static void jass_freeeval(jass_t *j) {
 
 static void jass_startexpr(jass_t *j, token_t const *token) {
     if (!token) return;
+    if (token->type != TT_CALL) jass_charge(j, token->type == TT_LOGIC ? 2 : 1);
     switch (token->type) {
         case TT_INTEGER: VM_EvalInteger(j, token); break;
         case TT_REAL: VM_EvalReal(j, token); break;
@@ -176,10 +177,14 @@ static void jass_stepcall(jass_t *j, jassEvalFrame_t *frame) {
     if (frame->func) jass_traceexpr(j, token, frame->base, true);
 #endif
     if (frame->func && !frame->func->nativefunc) {
+        jass_script_cost(j, frame->count);
         frame->phase = CALL_RETURN;
         jass_startfunction(j, frame->count, frame->func);
         return;
     }
+    /* Binary operators save and restore the first operand. A unary operator only executes. */
+    bool const unary = frame->count == 1 && (!strcmp(token->primary, "__unm") || !strcmp(token->primary, "__not"));
+    jass_charge(j, unary ? 1 : 1 + frame->count);
     jass_rawcode_swap_args(j, j->num_stack - frame->count, frame->mask, frame->order_mask);
     if (jass_hasperplayerargs(j, frame->count)) jass_callperplayer(j, frame->count, token->primary);
     else jass_native_call(j, frame->count);
@@ -202,8 +207,10 @@ static void jass_steplogic(jass_t *j, jassEvalFrame_t *frame) {
     if (j->num_stack == frame->operand) jass_pushnull(j);
     uint32_t const mask = jass_popmask(j);
     if (frame->phase == 2) jass_pushmask(j, is_or ? frame->mask | mask : frame->mask & mask);
-    else if (mask == (is_or ? BZ_JASS_ALL_LANES : 0)) jass_pushboolean(j, is_or);
-    else {
+    else if (mask == (is_or ? BZ_JASS_ALL_LANES : 0)) {
+        jass_charge(j, 1); /* Short circuit supplies the result without evaluating the right operand. */
+        jass_pushboolean(j, is_or);
+    } else {
         frame->mask = mask;
         frame->phase = 2;
         jass_requestexpr(j, frame, frame->token->args->next);
@@ -287,6 +294,8 @@ static void jass_startassign_value(jass_t *j, jassEvalFrame_t *frame) {
 }
 
 static void jass_finishassign(jass_t *j, jassEvalFrame_t *frame) {
+    /* Array stores preserve the index across the right hand side. Locals also declare a slot. */
+    jass_charge(j, 1 + 2 * (frame->token->index != NULL) + (frame->token->type == TT_VARDECL));
     if (frame->assign.op) {
         if (j->num_stack == frame->operand) jass_pushnull(j);
         jass_native_call(j, 2);
@@ -356,13 +365,20 @@ static void jass_stepassign(jass_t *j, jassEvalFrame_t *frame) {
 
 static void jass_stepif(jass_t *j, jassEvalFrame_t *frame) {
     enum { IF_SETUP, IF_CONDITION, IF_BODY, IF_LANE, IF_LANE_CONDITION, IF_LANE_BODY };
-    if (frame->phase == IF_BODY) { jass_popeval(j); return; }
+    if (frame->phase == IF_BODY) {
+        /* Returning from the branch skips the join at endif. */
+        if (frame->next->body && !jass_mustreturn(j)) jass_charge(j, 1);
+        jass_popeval(j);
+        return;
+    }
     if (frame->phase == IF_SETUP) frame->next = frame->token;
     if (frame->phase == IF_CONDITION) {
         if (j->num_stack == frame->operand) jass_pushnull(j);
         frame->mask = jass_popmask(j);
-        if (!frame->mask) frame->next = frame->next->elseblock;
-        else if (frame->mask == BZ_JASS_ALL_LANES) {
+        if (!frame->mask) {
+            if (frame->next->body) jass_charge(j, 1);
+            frame->next = frame->next->elseblock;
+        } else if (frame->mask == BZ_JASS_ALL_LANES) {
             frame->phase = IF_BODY;
             jass_startblock(j, frame->next->body);
             return;
@@ -380,6 +396,7 @@ static void jass_stepif(jass_t *j, jassEvalFrame_t *frame) {
             jass_startblock(j, frame->next->body);
         } else {
             frame->phase = IF_CONDITION;
+            if (frame->next->body || frame->next->elseblock) jass_charge(j, 1);
             jass_requestexpr(j, frame, frame->next->condition);
         }
         return;
@@ -458,6 +475,7 @@ static void jass_step_control(jass_t *j, jassEvalFrame_t *frame) {
                 jass_popeval(j);
             } else {
                 if (frame->count++ > INF_LOOP_PROTECTION) jass_looplimit(j);
+                if (frame->count > 1) jass_charge(j, 1);
                 jass_startblock(j, frame->token->body);
             }
             break;
@@ -476,6 +494,7 @@ static void jass_step_control(jass_t *j, jassEvalFrame_t *frame) {
                 frame->phase = 1;
                 jass_requestexpr(j, frame, frame->token->condition);
             } else {
+                jass_charge(j, 1);
                 if (jass_popboolean(j)) env->env.break_pending = true;
                 jass_popeval(j);
             }
