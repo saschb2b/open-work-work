@@ -3,14 +3,7 @@
  * tree within 1500 of the hall removed and eight placed by script, custom script ClearHarvestAI + HarvestWood(0, 20)
  * every second, the five starting Peasants and then new ones). The trees are T1..T8 in creation order. */
 #ifdef BZ_TESTS
-#include "test.h"
-#include "../g_local.h"
-
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
-void reset_entities(void);
-void setup_test_world(void);
-void unit_stand(edict_t *self);
-void SP_monster_tree(edict_t *self);
+#include "t_utils.h"
 
 #define ATL_PLAYER 2 // Computer slot
 
@@ -29,7 +22,7 @@ static edict_t *atl_tree(float x, float y) {
     return tree;
 }
 
-static void atl_begin(void) {
+static void atl_layout(float const spots[8][2]) {
     reset_entities();
     setup_test_world();
     level.time = 1000;
@@ -41,8 +34,10 @@ static void atl_begin(void) {
     hall->svflags |= SVF_MONSTER;
     hall->stand = unit_stand;
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
-    for (uint32_t i = 0; i < 8; i++) atl_trees[i] = atl_tree(atl_spots[i][0], atl_spots[i][1]);
+    for (uint32_t i = 0; i < 8; i++) atl_trees[i] = atl_tree(spots[i][0], spots[i][1]);
 }
+
+static void atl_begin(void) { atl_layout(atl_spots); }
 
 static void atl_end(void) {
     G_BotStop(ATL_PLAYER);
@@ -53,7 +48,8 @@ static void atl_end(void) {
 static void atl_workers(uint32_t count) {
     static UnitAbilities_t const gather = { .abilList = "Ahar" };
     for (uint32_t i = 0; i < count; i++) {
-        edict_t *worker = unit_create(ATL_PLAYER, MAKEFOURCC('h','p','e','a'), &MAKE(vec2_t, 300 + 40 * (i % 5), -300 - 40 * (i / 5)), 270);
+        vec2_t pos = {300 + 40 * (i % 5), -300.0f - 40 * (i / 5)};
+        edict_t *worker = unit_create(ATL_PLAYER, MAKEFOURCC('h','p','e','a'), &pos, 270);
         worker->data.UnitAbilities = &gather;
         worker->script_unit_types |= 1u << WC3_UNIT_TYPE_PEON;
     }
@@ -73,6 +69,14 @@ static void atl_pass(edict_t *const *extra, uint32_t const *want, uint32_t count
         ++next;
     }
     T_EQ(next, count);
+}
+
+/* The flat-map range probes send ten Peasants in one pass, recording every target in order. */
+void test_tree_orders(float const spots[8][2], uint32_t const *want, uint32_t count) {
+    atl_layout(spots);
+    atl_workers(10);
+    atl_pass(NULL, want, count);
+    atl_end();
 }
 
 /* treectl: 1-5 at the start; the eight of the next pass 6, 7, 8, 1, ..., 5 while the first five still cut 1-5; six

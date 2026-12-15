@@ -99,6 +99,18 @@ wood pass and sends each woodcutter it orders to the next slot, in turn across p
 Native: `botTown_t.trees`, filled by `G_BotListTrees` and handed out by `G_BotNextTree` in `G_BotHarvest`, for a
 worker carrying nothing. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
 
+**Search distance (#1296).** `ai/g_bot_tree.c` limits the list to a circle of 1200 world units around the
+town origin. On the 64 grid the nearest distances on either side are 1195.62 and 1202.45. This fixes the
+old map-wide search. It does not settle which eight trees win inside a crowded circle.
+
+To repeat, use the [flat map](ai-build-site.md#measurements) with a hall at (0,0), a mine at (-1536,-1536)
+and ten Peasants west of the hall. Place `LTlt` trees before starting the computer, call `ClearHarvestAI()`
+and `HarvestWood(0,20)` every second, and log `GetOrderTargetDestructable()` positions on issued target
+orders for two seconds. All orders came at time zero. The first layout in `t_ai_tree_range.c` alternated
+(0,1152) and (320,1152) five times, skipping (512,1088) and five farther trees. Another layout alternated
+(1152,320) and (-1152,-320), skipping (-1088,512), (1024,-640), (0,1216), (896,896), (-1152,1152) and
+(-1280,0). With trees only at x = 2048, 2304, 2560 and 2816 on the east axis there were no orders.
+
 The probes ran on Plunder Isle with the custom script `ClearHarvestAI` + `HarvestWood(0, 20)` every second. Every
 tree within 1500 of the hall was removed and eight were placed by script at known distances. Each run had the five
 starting Peasants, then new ones. The probe names are those of #1226's measurement comments:
@@ -131,6 +143,8 @@ from the hall, where a min-heap built by insertion never swaps:
 What these settle and rule out:
 
 - The order comes from the trees' positions, not their creation order: 8a and 8b agree.
+- On the flat map above, the same eight offsets as 8a gave (0,-640) first and (384,512) last, with the
+  same six middle slots. Relative positions alone therefore do not determine the order.
 - The hall's centre is the only measuring point for which all the lists are valid heaps (`ring8` holds only with exact
   ties there).
 - No insertion order that looks like a spatial scan reproduces the 8-tree list:
