@@ -552,7 +552,10 @@ uint32_t TriggerRemoveCondition(jass_t *j) {
 uint32_t TriggerClearConditions(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     if (!whichTrigger) return 0;
-    DELETE_LIST(gTriggerCondition_t, whichTrigger->conditions, gi.MemFree);
+    /* DELETE_LIST frees the nodes without resetting the owning pointer. */
+    gTriggerCondition_t *conditions = whichTrigger->conditions;
+    whichTrigger->conditions = NULL;
+    DELETE_LIST(gTriggerCondition_t, conditions, gi.MemFree);
     return 0;
 }
 uint32_t TriggerAddAction(jass_t *j) {
