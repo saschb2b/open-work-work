@@ -389,7 +389,7 @@ void G_UnitAcquire(edict_t *self) {
         return;
     }
     S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
-    order_attack(self, best);
+    S_AttackIdle(self, best);
     if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack) {
         G_CreepGuardAutoCombat(self);
         if (self->orders && self->orders->creep_guard_enabled)

@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 /* Name=Immolation
  * Ubertip="Immolates nearby enemy units, dealing damage over time."
@@ -40,8 +41,8 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
         };
         status = unit_applystatus(ent, &app);
         if (!status) return true;
-        /* #2453: the Infernal's first pulse follows its blast in the landing frame. */
-        status->next_tick = G_Time() + (landing ? 0 : IMMOLATION_TICK_MS);
+        /* #2453: both 1.29.2 orders gave 50 at 1.300 s, then the passive at 1.310 s. */
+        status->next_tick = landing ? S_CastTime() + 10u : G_Time() + IMMOLATION_TICK_MS;
     }
     /* A custom map may change ability rank while the passive is running. */
     status->data = passive.alias;
@@ -49,16 +50,22 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
     status->rank = passive.level;
     row = G_AbilityLevel(passive.alias, passive.level);
     if (!status->next_tick) status->next_tick = G_Time() + IMMOLATION_TICK_MS;
-    while ((int32_t)(G_Time() - status->next_tick) >= 0) {
+    while ((int32_t)(S_CastTime() - status->next_tick) >= 0) {
         float const damage = MAX(0.0f, row->data[0].number);
         float const area = MAX(0.0f, row->area);
         /* Advance before damage: target deaths may dispatch status callbacks. */
         status->next_tick += IMMOLATION_TICK_MS;
         if (damage <= 0.0f || area <= 0.0f) continue;
+        uint32_t const serial = ent->serial, code = status->code, instance = status->instance_id;
         FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                       S_SpellIsEnemy(ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
-                      Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area)
-            if (S_SpellDamage(target, ent, (int)damage)) G_SpawnBuffSpecialArt(status->code, target);
+                      Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
+            uint32_t const victim = target->serial;
+            if (S_SpellDamage(target, ent, (int)damage) && target->inuse && target->serial == victim &&
+                !G_IsDeferredFree(target)) G_SpawnBuffSpecialArt(code, target);
+            if (!ent->inuse || ent->serial != serial || G_IsDeferredFree(ent) || M_IsDead(ent) ||
+                unit_findstatus(ent, code) != status || status->instance_id != instance || !status->next_tick) return true;
+        }
     }
     return true;
 }

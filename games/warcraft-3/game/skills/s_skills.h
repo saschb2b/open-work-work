@@ -546,6 +546,7 @@ bool S_RegenAuraReaches(edict_t *source, edict_t *unit, abilityLevel_t const *ro
 bool S_RegenGridSource(edict_t const *source);
 float S_RegenGridAmount(edict_t const *unit, bool mana);
 bool S_RegenGridNamedRunning(edict_t const *unit);
+bool S_RegenGridHasBuff(edict_t const *unit, uint32_t buff);
 void S_UpdateRegenGrid(edict_t *unit);
 void S_UpdateRegenerationAuraEffects(edict_t *unit);
 void S_UpdateHeroAuraEffects(edict_t *unit);
@@ -813,6 +814,7 @@ bool S_SpellCooldownReady(edict_t *caster, uint32_t code);
 bool S_SpellCanActivate(edict_t *caster, uint32_t code, uint32_t level, bool ignore_cooldown);
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellInterrupt(edict_t *unit); /* casts `unit` starts until S_SpellInterrupt(NULL) resume its order after */
+void S_AttackIdle(edict_t *self, edict_t *target);
 void G_UnitAcquire(edict_t *self); /* g_ai.c: an idle unit's acquisition turn, off ai_stand's stagger (#1247) */
 void S_SpellIssues(edict_t *unit); /* casts `unit` starts until S_SpellIssues(NULL) issue their spell's order first */
 float S_SpellCooldownRemaining(edict_t *caster, uint32_t code);

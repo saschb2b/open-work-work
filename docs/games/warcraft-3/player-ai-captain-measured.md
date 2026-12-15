@@ -43,6 +43,23 @@ When the enemy chases, the group turns and attack-moves at it, then retreats aga
 holds. Ours retreated to map (0, 0), 2.5 s after its Footmen picked targets: `InitAssault` cleared the home
 `SetCaptainHome` had set, and the turn waited on a persistence guess counted from target pick-up. Both are fixed (#1621; `t_captain_retreat.c`); the chase-and-turn is not (#1633).
 
+For [#1633](https://github.com/saschb2b/open-work-work/issues/1633), four Footmen at 200 of 2000 life faced one
+Rifleman. After his first weapon hit the map paused him and placed him 350 west of the same victim before each
+scripted hit, first 1.5 s later to start the retreat, then once at the offset below. The AI sampled
+`CaptainRetreating()` independently through a lumber marker. Times are scene seconds. Home was (−500,250).
+
+| Follow-up | Move home | First clear sample | First member x then | Group response |
+|---|---|---|---|---|
+| Quiet | 9.250 | 11.266 | −1531 | Kept moving home |
+| +1.95 s | 9.250 | 11.227 | −1547 | Attack at 11.203 while flag still set |
+| +2.05 s | 9.250 | 11.266 | −1531 | Attack at 11.305 |
+| +2.05 s, speed 135 instead of 270 | 9.250 | 11.266 | −1759 | Attack at 11.305 |
+| +2.05 s, assault setup delayed 0.55 s | 9.016 | 10.820 | −1575 | Attack at 11.063 |
+
+All four members attacked the shooter's point on either side of the quiet control's flag change.
+Halving speed changed progress without changing the clear time. Delaying setup changed formation too,
+so it does not isolate an absolute AI tick. These runs give no fixed delay for accepting a hit.
+
 ## Home after a cleared goal
 
 When the last enemy at the goal dies, 1.29.2 orders every member to move to the attack captain's home in the same frame

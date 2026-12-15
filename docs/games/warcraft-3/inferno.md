@@ -57,9 +57,12 @@ still follow the authored `DataC` delay. The landing starts the `DataB` timed li
 
 Both orders in `tools/parity/probes/inferno-impact.j` gave the same two damage events on 1.29.2.
 The Infernal dealt 50 at order +1.300 s and 10 at +1.310 s. The second hit comes from Permanent
-Immolation, so a custom summon without it only deals the blast. The engine runs the first pulse
-in the landing frame and keeps the passive's normal one-second interval thereafter. At +1.350 s
-the Footman reads 360 here and 360.012 in retail, which has already counted partial regeneration.
+Immolation, so a custom summon without it only deals the blast. The passive's saved `BEim.next_tick`
+starts 10 ms after the blast and retains the one-second interval thereafter. The frame hit clock
+rechecks the Infernal and its passive before damage, independently of any pending attack.
+The [regeneration clock](regeneration-auras.md#check-grid) advances life between hits and samples.
+At +1.350 s the Footman reads 360.012 in both engines. Run
+`python3 tools/oww.py parity tools/parity/probes/inferno-impact.j --record` for both order forms.
 Scripts see only `BPSE`. Reading or removing the internal `Bstu` returns zero or false and leaves
 the stun intact.
 

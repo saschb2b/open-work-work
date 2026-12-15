@@ -82,7 +82,7 @@ With periodic scans the first tower return matches at 6.1 s, but the first depar
 three times in retail starting at 15.9 s. The attack and flight sequences still differ.
 At the 2.0 s scan the tower target is at (−2599, −269) here and (−2504, −236) in retail,
 inside and outside the 916 boundary respectively. At 13.9, 20.9 and 27.9 s the ward
-target stays idle at (−2391, −2702) with 116 life here. Retail shows Move with 116,
+target stays idle at (−2391, −2702) with unchanged life here. Retail shows Move with 116,
 105 and 96 life at those samples. A detector timer alone cannot reproduce those flights.
 The native enter trigger misses the ward creation in this probe, so a null ward handle
 in that callback trace cannot establish that the ward died.

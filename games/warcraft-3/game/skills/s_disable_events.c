@@ -24,6 +24,8 @@ edict_t *S_StatusExpirySource(heroabilitystatus_t const *status) {
     case MAKEFOURCC('A','H','b','n'):
     case MAKEFOURCC('A','O','h','x'):
         return S_SpellStatusSource(status);
+    case MAKEFOURCC('A','U','i','m'):
+        return G_IsDeferredFree(status->source) ? NULL : S_SpellStatusSource(status);
     default:
         return NULL;
     }

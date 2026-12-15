@@ -263,6 +263,7 @@ static gtimer_t *G_NextTimer(uint64_t left) {
 
 /* Count every running timer down by `ticks`. */
 static void G_AdvanceTimers(uint64_t ticks) {
+    S_AdvanceFrameRegen(ticks);
     FOR_LOOP(i, level.num_timers) {
         gtimer_t *timer = &level.timers[i];
         if (timer->running && !timer->paused) timer->remaining = timer->remaining > ticks ? timer->remaining - ticks : 0;
