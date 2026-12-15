@@ -174,7 +174,7 @@ void setup_test_world(void) {
 }
 
 /* Every in-engine WC3 test starts from the state contract the old standalone harness provided. */
-static void reset_test_state(void) {
+void reset_test_state(void) {
     G_TestResetScoreTransition();
     G_ResetDeferredFrees();
     /* Aura buffs are kept per edict slot and lifetime serial, and serials restart with each test's level: a unit in a

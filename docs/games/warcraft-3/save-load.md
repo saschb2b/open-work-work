@@ -259,6 +259,14 @@ The tag retains its age and authored velocity while held. The exact-version guar
 Run `wc3_texttag_suspend.*` for script-driven reload and resume and `wc3_save.rejects_prior_save_versions`
 for rejection. [Text tag lifetime](multiboard-and-texttag.md#text-tag-lifetime) covers client displacement.
 
+The same version saves `eval_count`, `exec_count`, `destroyed` and `destroyed_at` in `trigger_fields` (#2671).
+Disabled triggers still accept direct execution. Destroyed slots retain their retirement time for reuse.
+The existing script ID and lifetime serial identify each trigger. On 1.29.2 the load event saw counts
+2/2, 1/1 and 0/0 for enabled, disabled and destroyed triggers. Direct calls brought the shared action
+total to 4, 5 and 5. `wc3_save.loaded_event_sees_runtime_trigger_counts_and_retired_handles` makes the calls
+after initialization, rebuilds the VM and runs `main` again before reading the save. Reading into the
+original registry masked missing fields because the old counters were still in memory.
+
 Version 286 (browser 146) stores the [weapon launch amount](attack-damage.md#damage-roll) in the projectile's
 existing `damage` field (#2265). Native 285 and browser 145 stored an unadjusted roll including equipment.
 The shooter's current buffs cannot recover the launch bonuses, so the exact-version guard rejects those saves.

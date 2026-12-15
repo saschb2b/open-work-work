@@ -1464,7 +1464,7 @@ struct gtrigger_s {
     uint32_t eval_count, exec_count; /* runtime counters for trigger dispatch and ResetTrigger */
     uint32_t script_id, lifetime_serial;
     bool disabled;
-    bool destroyed;        /* runtime only: DestroyTrigger ran; the slot may be reused (G_AllocJassTrigger) */
+    bool destroyed;        /* DestroyTrigger ran; the slot may be reused (G_AllocJassTrigger) */
     uint32_t destroyed_at; /* level.time of DestroyTrigger */
 };
 

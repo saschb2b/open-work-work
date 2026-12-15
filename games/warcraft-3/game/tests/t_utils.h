@@ -15,6 +15,7 @@
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
+void reset_test_state(void);
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
 void setup_test_world(void);
 void test_first_farm(vec2_t mine, vec2_t block, vec2_t want);

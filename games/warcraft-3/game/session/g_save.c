@@ -282,7 +282,7 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 144 saves Hero name cycles (native 284). */
 /* Browser version 145 restores player AI programs and policy (native 285). */
 /* Browser version 146 stores launch-adjusted weapon damage (native 286). */
-/* Browser version 147 saves suspended text tags (native 287). */
+/* Browser version 147 saves suspended text tags and trigger counters and retirement (native 287). */
 static uint32_t const save_version = 147;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
@@ -506,7 +506,7 @@ static uint32_t const save_version = 147;
 /* Version 284 saves the entries drawn from each Hero type's name list. */
 /* Version 285 restores private player AI programs and policy (#2541). */
 /* Version 286 includes rounded weapon bonuses in the saved projectile damage (#2265). */
-/* Version 287 saves suspended text tags. */
+/* Version 287 saves suspended text tags and trigger counters and retirement. */
 static uint32_t const save_version = 287;
 
 #endif
@@ -815,6 +815,11 @@ static field_t const save_game_event_fields[] = {
 
 static field_t const trigger_fields[] = {
     F(gtrigger_s, disabled, F_INT),
+    /* Direct calls can run disabled triggers. Retired slots must stay distinct until their reuse deadline. */
+    F(gtrigger_s, destroyed, F_INT),
+    F(gtrigger_s, destroyed_at, F_INT),
+    F(gtrigger_s, eval_count, F_INT),
+    F(gtrigger_s, exec_count, F_INT),
     F(gtrigger_s, script_id, F_INT),
     F(gtrigger_s, lifetime_serial, F_INT),
     F(gtrigger_s, actions, F_FUNCTION_LIST),
