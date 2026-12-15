@@ -2,6 +2,7 @@
 #define s_skills_h
 
 #include "../g_local.h"
+#include "s_shadowmeld.h"
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
 

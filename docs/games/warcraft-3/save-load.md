@@ -156,6 +156,11 @@ Version 262 (browser 122) grows a game cache's stored unit (`gameCacheUnit_t`) t
 JASS snapshot as a VM-owned payload, so the payload grew. The cache's own file is version 4
 ([campaign game cache](campaign-game-cache.md)); `wc3_gamecache_inventory.*`.
 
+Version 263 (browser 123) persists the per-unit Day/Night Duration counter, its last update, and the finished fade
+in the raw Shadow Meld pool record (#2039, [Shadow Meld](shadowmeld.md#when-it-hides)). It also stores elapsed time
+as a double and records whether the clock advanced naturally after the last scripted set (#2347,
+[time of day](time-of-day.md#simulation-data-flow)). Tests `wc3_save.shadowmeld*_round_trips` cover both records.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

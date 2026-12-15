@@ -48,8 +48,18 @@ its remaining simulation-tick lifetime.
 minute, and false-time duration. This follows Warsmash's `core/assets/abilityBehaviors/itemSimple.json`; no item-specific clock value
 is hard-coded in gameplay.
 
-Daytime is the half-open interval `Dawn <= time < Dusk`. Exact Dawn is day; exact Dusk is night. Existing FOW sight-radius and
-night-regeneration consumers call `G_IsNight()` and therefore follow the same thresholds.
+On the running clock, daylight spans `Dawn + 0.01 <= time < Dusk + 0.01` in game hours. TFT 1.29.2 switched
+Shadow Meld, Archer life regeneration, and natural creep sleep together just past 5.01 and 19.01 on Lost Temple.
+The `tools/parity/probes/shadowmeld-clock-running.j` probe imports a `war3mapMisc.txt` with `[Misc]`, `Dawn=5` and
+`Dusk=19` and runs at 0.05 speed. Archer sight also followed the phase, reading short 2.25 s after the dusk change and wide on
+the first daytime sample at dawn. The stock half-speed probe put the two changes at about 6.01 and 18.01 (#2347).
+`G_IsNight()` supplies the shared gameplay phase. The elapsed clock uses double precision so repeated frame additions
+stay accurate near the hundredth-hour cutoffs.
+
+Scripted jumps around these cutoffs still need a phase rule (#2347). With the clock suspended, a fresh Archer at
+18.00125 stayed visible after a jump forward from 18.00000 and spawned hidden after a jump backward from 18.01000.
+In `tools/parity/probes/shadowmeld-clock.j`, a forward jump from 5.99000 to 6.00000 left the phase at night.
+A jump from 18.00125 to 6.00000 started daylight in the follow-up probe.
 
 ## Developer Time-Of-Day Cheats
 
@@ -279,4 +289,5 @@ the frozen canonical phase on expiry, and maps without DNC models retain the leg
 
 ## Shadow Meld consumer
 
-Night Elf Shadow Meld now consumes the canonical effective day/night state through `G_IsNight()`. Both stock `Ashm` and the distinct Akama `Ahid` class begin the standard 1.5-second stationary fade only at night; daylight cancels a pending fade and removes active Shadow Meld. The 1.5-second value is intentionally still a compatibility constant. Warcraft exposes `Shm1`/`Shm2`/`Shm3` as Shadow Meld Fade Duration, Day/Night Duration, and Action Duration fields, so the fade should ultimately be resolved from the concrete ability row for custom/variant compatibility. Both classes expose the `ambush` Hide order; explicit Hide suppresses voluntary acquisition, and the Akama class additionally suppresses automatic acquisition by class behavior. This deliberately follows the repository's pre-1.31 classic-data baseline; the later Cloak of Shadows daytime exception still needs dataset/item-provenance handling rather than making every Shadow Meld class daytime-capable.
+[Shadow Meld](shadowmeld.md) reads the effective phase through `G_IsNight()` for invisibility and availability of
+the Hide order. Its per-unit Day/Night Duration counter fills at night and drains in daylight.
