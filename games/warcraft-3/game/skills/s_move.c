@@ -1840,7 +1840,7 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     return true;
 }
 
-static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
+static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec2_t const *look) {
     if (!self) return;
     if (self->aiflags & AI_IMMOBILE) { unit_facegoal(self); return; }
     G_BeginMovement(self);
@@ -1884,7 +1884,6 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
         return;
     }
     self->movement->route_resume_active = false;
-    vec2_t to_goal = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
     vec2_t dir;
     /* Attack retains an entity/range goal, but its route must still fit the
      * attacker's footprint. A point-only field can thread a tower gap that
@@ -1896,8 +1895,12 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
         ? self->collision : 0.0f;
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(self);
 
-    if (self->goalentity && move_idle_detour_steer(self, &self->goalentity->s.origin2,
-            radius, blocked_flags, policy))
+    /* #1635: the direct walk and its idle-body detour aim at the last look. Steering to the live unit
+     * turned a follower east before the first look in follow-cross.j. Blocked terrain still needs the
+     * entity's shared field and closest-reachable approach. */
+    vec2_t const *goal = look ? look : &self->goalentity->s.origin2;
+    vec2_t const to_goal = Vector2_sub(goal, &self->s.origin2);
+    if (move_idle_detour_steer(self, goal, radius, blocked_flags, policy))
         return;
     self->movement->heading = self->facing;  /* default if no heading is resolved this tick */
     self->movement->flow_generation = 0;
@@ -1910,7 +1913,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
      * collision-sized approach field without completing an attack at that
      * field's adjusted endpoint; it continues toward the real target and the
      * attack range check decides when to engage. */
-    if (CM_LineIsPathableForRadiusFlags(&self->s.origin2, &self->goalentity->s.origin2, radius, blocked_flags)) {
+    if (CM_LineIsPathableForRadiusFlags(&self->s.origin2, goal, radius, blocked_flags)) {
         move_local_route_clear(self);
         self->movement->flow_direct = true;
         self->movement->nav_state = MOVE_NAV_MOVING;
@@ -2012,11 +2015,11 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy) {
 }
 
 void unit_changeangle(edict_t *self) {
-    unit_changeangle_policy(self, MOVE_AVOID_GENERIC);
+    unit_changeangle_policy(self, MOVE_AVOID_GENERIC, NULL);
 }
 
 void unit_changeangle_worker(edict_t *self) {
-    unit_changeangle_policy(self, MOVE_AVOID_RESOURCE_WORKER);
+    unit_changeangle_policy(self, MOVE_AVOID_RESOURCE_WORKER, NULL);
 }
 
 /* Behaviors that route around authored blocked geometry may request a
@@ -3043,16 +3046,17 @@ static void ai_follow_walk(edict_t *ent) {
     }
 
     /* Fix (#1571): a follow of a unit walks to where the unit stood at its last look, not to where it is. Looks come
-     * every FOLLOW_LOOK_MSEC from the order and take the unit's place, with FollowRange to stop at, only when it stands
+     * every FOLLOW_LOOK_MSEC from the order and take the unit's place only when it stands
      * in another FOLLOW_SQUARE than at the last one. The follower trailed every frame at its line, 362 from a walking
-     * Footman where 1.29.2's trailed at 499 and stood short until its next look (follow-trail.j, follow-restart.j).
-     * TODO: it still heads for the unit itself, not for that place: the router steers to goalentity, and holding a
-     * point goal beside the follow target is not there yet. Along a straight walk off the two are the same line. */
+     * Footman where 1.29.2's trailed at 499 and stood short until its next look (follow-trail.j, follow-restart.j). */
     if (!G_UnitIsStructure(target) && !((level.time - ent->orders->follow_since) % FOLLOW_LOOK_MSEC) &&
         (floorf(target->s.origin2.x / FOLLOW_SQUARE) != floorf(ent->orders->follow_goal.x / FOLLOW_SQUARE) ||
          floorf(target->s.origin2.y / FOLLOW_SQUARE) != floorf(ent->orders->follow_goal.y / FOLLOW_SQUARE))) {
+        /* #1635: only a settled follower restarts at FollowRange. Resetting mid-walk stopped the slow
+         * Footman at 75 instead of 211 when its mate walked off (follow-cross.j f3). */
+        if (Vector2_distance(&ent->orders->follow_goal, &ent->s.origin2) <= G_FollowStopRange(ent, target))
+            ent->orders->follow_gap = game.constants.followRange;
         ent->orders->follow_goal = target->s.origin2;
-        ent->orders->follow_gap = game.constants.followRange;
     }
     distance = G_UnitIsStructure(target) ? M_DistanceToGoal(ent) : Vector2_distance(&ent->orders->follow_goal, &ent->s.origin2);
     follow_range = G_FollowStopRange(ent, target);
@@ -3070,7 +3074,7 @@ static void ai_follow_walk(edict_t *ent) {
      * approach worked out the tick before, so a follower of a unit it cannot reach stood in its pocket, 481 from
      * the mate where 1.29.2's walked out to 358 (follow-stop.j f450). */
     if (!ent->movement) move_reset_progress(ent);
-    unit_changeangle(ent);
+    unit_changeangle_policy(ent, MOVE_AVOID_GENERIC, G_UnitIsStructure(target) ? NULL : &ent->orders->follow_goal);
     if (ent->movement->flow_unreachable) {
         unit_setanimation(ent, "stand");
         return;
@@ -3111,8 +3115,8 @@ void order_follow_resume(edict_t *self) {
     /* Where the follow stops is set as it begins (G_FollowStopRange, #1595). 1.29.2, follow-near.j with FollowRange
      * 200, 300 and 450 (a war3mapMisc.txt): from beyond FollowRange, edge to edge, the follower stopped on it (255,
      * 360 and 506 between Footman centres, collisions 31); from inside, it walked half the gap, whatever FollowRange,
-     * its speed or a move or smart order (Footman 320 -> 190, 200 -> 128; Peasant 320 -> 183). Not measured: a near
-     * follow whose unit walks off during its walk-in. Its looks begin here (ai_follow_walk, #1571). */
+     * its speed or a move or smart order (Footman 320 -> 190, 200 -> 128; Peasant 320 -> 183).
+     * Its looks begin here (ai_follow_walk, #1571). */
     {
         float const gap = Vector2_distance(&self->s.origin2, &target->s.origin2) - self->collision - target->collision;
         self->orders->follow_gap = gap > game.constants.followRange ? game.constants.followRange : MAX(gap, 0.0f) / 2;
