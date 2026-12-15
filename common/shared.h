@@ -434,7 +434,7 @@ typedef enum {
 #define SND_PLAYBACK    0x80 // opaque playback group, sequence, rate and flags
 
 enum { SOUND_PLAYBACK_LOOP = 1 };
-enum { SOUND_CONTROL_STOP = 1, SOUND_CONTROL_RATE };
+enum { SOUND_CONTROL_STOP = 1, SOUND_CONTROL_RATE, SOUND_CONTROL_SEEK };
 #define SOUND_MAX_FADE_STEPS 127
 
 typedef struct {

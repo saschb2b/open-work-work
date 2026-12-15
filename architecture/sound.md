@@ -134,6 +134,19 @@ fractional source positions. A stop can end immediately or provide gain steps at
 authors those gains and the mixer applies them in device time under the audio lock. Tagged repeats use the
 one-shot channel pool and preserve the separate snapshot loop admission and lifetime.
 
+Protocol 77 carries a seek as an absolute source position in milliseconds for one tagged start. The client
+applies it only to the exact group and sequence, preserving the rate and excluding a later restart even if its
+start arrived first. It consumes the command without touching the mixer when fast-forwarding a replay. The game
+accepts an in-range seek on a live scripted one-shot. A global seek updates the transient source clock used by
+`GetSoundIsPlaying`. A `GetLocalPlayer()`-guarded seek reaches that listener's mixer and leaves the shared clock
+alone. A new start begins at zero, and `GetSoundDuration` still reports the source duration.
+
+The 1.29.2 four-tone control sought to 2800 ms after one second of playback and skipped the second tone. The
+same request before the first start left all four tones audible. Two distinct handles for the same file kept
+independent positions, corroborated with staggered `Error.wav` starts. The repeated starts on a single handle
+did not establish a second overlapping voice in the seek runs. Looping, fades and overlapping same-handle
+seeks remain outside the verified behavior.
+
 ### Legacy Entity Event Types (`entity_event_t` in `common/shared.h`)
 
 | Value | Name | Trigger |
