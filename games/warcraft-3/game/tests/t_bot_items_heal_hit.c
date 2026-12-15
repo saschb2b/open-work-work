@@ -4,7 +4,7 @@
  * computer Paladins of 1000 life under StartMeleeAI, three Potions of Healing each, life held at 500): every one of
  * pot4's 24 drinks fell in the frame an enemy's weapon hit landed on the Hero, a Footman's or a Rifleman's missile, the
  * damage event of that hit already read the potion's life; each next one on the first hit after the 20 s cooldown. A
- * Hero that only attacked an enemy kept it at half its life for 30 s, as it did after UnitDamageTarget or
+ * Hero that only attacked an enemy kept it at half its life for 30 s, as it did after
  * SetWidgetLife. The engine drank it on its item scan of once a second, in a fight or with an enemy within 800. Each
  * test drives the ordinary thinkers and the bots' own frame entry; none calls the item policy itself. */
 
@@ -240,8 +240,8 @@ TEST(wc3_bot_items_heal_hit, kept_while_the_hero_only_attacks) {
     bhh_restore(abil, old);
 }
 
-/* pot2, pot3: UnitDamageTarget from the enemy, attack true, is no weapon hit: the Paladin kept it. */
-TEST(wc3_bot_items_heal_hit, kept_after_a_scripts_damage) {
+/* Generic damage with the attack flag alone has no specific hit source. UnitDamageTarget has its own test. */
+TEST(wc3_bot_items_heal_hit, kept_after_generic_damage_with_attack_flag) {
     slkTestData_t *abil = parse_slk_string(bhh_ability_slk), *old = bhh_install(abil);
     edict_t *hero = bhh_hero(BHH_BOT, BHH_LIFE / 2 + 11, 80, NULL), *foe = bhh_foe();
 

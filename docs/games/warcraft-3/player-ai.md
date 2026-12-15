@@ -846,7 +846,7 @@ script are never touched.
   Clarity's `DataB` of mana. It uses the item that gives back the most, the lower slot on a tie, one item a scan; an
   item whose cooldown group runs is passed over, so two healing potions are 20 seconds apart as for a player. When
   an item may go is its row's (`G_BotRestoreValue`), as measured: a healing potion, the Scroll of Healing and the
-  Potion of Restoration go not on the scan but in the frame an enemy's weapon hit lands on the Hero
+  Potion of Restoration go on the hit, including hostile `UnitDamageTarget` against an already wounded Hero
   ([measured](ai-hero-potion-hit.md), `G_BotUnitHit`); one a hit ends (`AIrg`'s `DataE`, Dispel
   On Attack, 1 for every stock regeneration item) waits for the quiet after it if it gives life, while one that only
   gives mana (Clarity) goes either way. Healing Salve, the one-target healing item a hit ends, goes on at any wound.
