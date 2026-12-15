@@ -536,7 +536,7 @@ gameDataSet=0xFFFFFFFF`. That last value must be interpreted as an unset/default
 marker for this map: the map is not marked melee, the retail score values match
 `Custom_V1`, and the Open Work Work log shows the incorrect `Melee_V1` lookup. The
 code path to audit is `G_MapGameDataSet()` in
-`games/warcraft-3/game/g_metadata.c`, followed by
+`games/warcraft-3/game/core/g_metadata.c`, followed by
 `G_ReadGameDataFile()` in `games/warcraft-3/game/core/g_main.c`. The latter tries
 the chosen versioned prefix and then root; the regular filesystem lookup checks
 the map-priority archive before the mounted game archives. Thus a logged

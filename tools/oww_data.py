@@ -32,7 +32,7 @@ import oww
 
 LIMIT = 200  # lines a command prints; the rest of a longer answer goes to build/logs/data-<command>.log
 GREP_WIDTH = 240  # characters of a grep hit shown; an SLK or JASS line can run to thousands
-METADATA = oww.ROOT / "games" / "warcraft-3" / "game" / "g_metadata.c"  # the profile files the game reads, in order
+METADATA = oww.ROOT / "games" / "warcraft-3" / "game" / "core" / "g_metadata.c"  # profile files in load order
 CONFIG = oww.ROOT / "games" / "warcraft-3" / "share" / "config.cfg"  # fs_expansion_archive_prefix
 SHARE = oww.ROOT / "games" / "warcraft-3" / "share"  # installed as share/warcraft-3, the first loose root
 BLP2JPG = oww.ROOT / "build" / "bin" / f"blp2jpg{oww.EXE}"

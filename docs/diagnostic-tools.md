@@ -75,7 +75,7 @@ tools/oww.py data img 'Environment\Sky\DalaranSky\DalaranSky.blp'  # PNG in buil
   wins over `Custom_V1\Units\UnitBalance.slk`) or a path. It reads the row as `games/warcraft-3/sheet/sheet.c` does
   (row 1 names the columns, column 1 the row; a repeated row only fills the columns the first lacks), then the row
   id's section in the profile files in `FindConfigValue`'s order, read from `config_files[]` and `profile_files[]` of
-  `games/warcraft-3/game/g_metadata.c`: the first file whose section has a key wins, and in a section the last
+  `games/warcraft-3/game/core/g_metadata.c`. The first file whose section has a key wins, and in a section the last
   assignment wins. A map's object data (`war3map.w3u` and kin), which the game reads before both, is not applied.
 - `str KEY` shows every definition below `UI\` (each FDF `StringList` and `KEY=value` tables such as
   `WorldEditStrings.txt`), since the screen asking decides which file it loaded; `TRIGSTR_n` or `n` reads the map's

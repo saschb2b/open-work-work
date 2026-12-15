@@ -159,7 +159,7 @@ nor the game's archives, so retail cannot load them either. The lookup order its
 ## Object data the game skips
 
 A map's object-data files edit the game's tables. `G_SetMapUnitOverrides` and `G_SetMapAbilityOverrides`
-(`games/warcraft-3/game/g_metadata.c`) apply them through the `UnitsMetaData` field table and
+(`games/warcraft-3/game/core/g_metadata.c`) apply them through the `UnitsMetaData` field table and
 `ApplyMapObjectTypedField`, which converts the type the file stores (int, real, unreal or string) to the field's.
 An int or bool (stored as an int) that goes to a text field becomes its decimal text, the way the txt and SLK files
 hold it (`Revive=1`): `urev` (Revive), `uspe` (special), `urqc` (Requirescount), `ulfi`/`ulfo` (looping sound fades)
