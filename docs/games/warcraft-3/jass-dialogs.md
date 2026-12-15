@@ -33,16 +33,19 @@ UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE`: the client asks for no pause, because
 the game owns it. Text is resolved through `G_LevelString` and the existing FDF
 UI layer.
 
-**A shown dialog pauses a single-player game.** 1.29.2 stops the simulation from the moment
-`DialogDisplay(true)` shows a dialog to the player of a single-player game until the dialog is
-answered, hidden or cleared. Probe `dp.w3m` (BootyBay with a 200 s timer dialog, a `TICK n` line each
+**A shown dialog pauses a single-player game.** `DialogDisplay(true)` blocks input immediately.
+A running script gets the next [script turn](jass-timers.md#script-sleeps) before the game stops.
+The pause lasts until the dialog is answered, hidden or cleared. Probe `dp.w3m` (BootyBay with a
+200 s timer dialog, a `TICK n` line each
 second and `DialogDisplay` at tick 30) stayed at tick 30 and 2:51 in retail; BK's Gem TD v4.0 waits
 at "Level 1 in... 00:00:54" under its difficulty and mode dialogs. `g_dialog.c` sets the player's
 `WC3_MODAL_DIALOG` modal bit on show and on the restore after a load (modal flags are not saved),
 and clears it on a click, `DialogDisplay(false)` of the shown dialog, `DialogClear` and
 `DialogDestroy`. The existing modal policy (`G_RefreshQuestPause`) turns it into a pause only while
-exactly one client is connected, so a LAN game with two players runs on. The click's event runs on
-the next frame, which the cleared bit allows. Test: `wc3_dialog_pause.*`.
+exactly one client is connected, so a LAN game with two players runs on. A close during opening cancels
+the request. A dialog restored on load is already open. The button event runs before the first wakes
+after release. The hold itself consumes none of a fresh child's delay, even when it lasts longer than
+the requested wait. See `wc3_dialog_pause.*` and `wc3_jass_dialog_clock.*`.
 
 **A shown dialog darkens the world behind it, as the pausing windows do.** Measured 2026-12-13 in 1.29.2 (#835,
 #922; probes `tod12`, `dlg1`, `dlg2`, `qm1` and `qm2`: flat Lordaeron ground at noon with fog and the dark mask
@@ -64,7 +67,7 @@ filter of its own. So it covers the 3D view only, the world beside a centred con
 Allies dialog has no allies to show in a single-player game, so it was not measured; ours does not dim under it
 (`UI_WINDOW_NO_PAUSE`), nor under the Messaging dialog. Nor is a multiplayer game measured, where these windows do
 not pause; ours dims there too. The filter is written every frame and also by `G_SetClientModal`, because a modal
-pauses a single-player game on the same call and no frame runs after it; the paused server still sends player
+can pause a single-player game before the next frame. The paused server still sends player
 states. A
 map's own filter wins over the dim (how 1.29.2 stacks the two is not measured), and so does a skipped cutscene's
 hidden one. Whether retail fades the dim in was not measured; ours shows it at once. This was BK's Gem TD v4.0 at

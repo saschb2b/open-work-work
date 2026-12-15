@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "core/g_timer.h"
+#include "script/wait_clock.h"
 #include "skills/s_hit_clock.h"
 #include "jass/jass.h"
 
@@ -262,8 +263,9 @@ static gtimer_t *G_NextTimer(uint64_t left) {
 }
 
 /* Count every running timer down by `ticks`. */
-static void G_AdvanceTimers(uint64_t ticks) {
+static void G_AdvanceTimers(uint64_t ticks, bool held) {
     S_AdvanceFrameRegen(ticks);
+    if (held) return;
     FOR_LOOP(i, level.num_timers) {
         gtimer_t *timer = &level.timers[i];
         if (timer->running && !timer->paused) timer->remaining = timer->remaining > ticks ? timer->remaining - ticks : 0;
@@ -277,7 +279,9 @@ static void G_AdvanceTimers(uint64_t ticks) {
  * starts, pauses or resumes counts from that moment. Countdown rather than a level.time deadline: a save carries no
  * clock-absolute state, so a loaded timer resumes with exactly the time it had left. */
 void G_RunTimers(void) {
-    uint64_t left = (uint64_t)FRAMETIME * TIMER_TICKS_PER_MS;
+    uint64_t const frame = (uint64_t)FRAMETIME * TIMER_TICKS_PER_MS;
+    uint64_t left = frame;
+    scriptFrame_t scripts = G_ScriptFrame();
     bool const override = level.timeofday.false_time.active;
     gtimer_t *timer;
     /* A false clock consumes one whole frame, even when it expires during this update. */
@@ -285,21 +289,27 @@ void G_RunTimers(void) {
     S_CollectFrameHits();
     for (;;) {
         uint64_t hit_left;
-        timer = G_NextTimer(left);
+        timer = scripts.held ? NULL : G_NextTimer(left);
         /* On a tie the timer still sees the pre-hit state, as at the frame boundary. */
         bool const hit = S_NextFrameHit(&hit_left) && (!timer || left - hit_left < timer->remaining);
-        if (!timer && !hit) break;
-        uint64_t const at = hit ? left - hit_left : timer->remaining;
-        G_AdvanceTimers(at);
+        uint64_t const next = hit ? left - hit_left : timer ? timer->remaining : UINT64_MAX;
+        uint64_t const script = G_NextScriptTime(&scripts, frame - left, timer && !timer->remaining);
+        bool const dispatch = script <= frame && script - (frame - left) <= next;
+        if (!dispatch && !timer && !hit) break;
+        uint64_t const at = dispatch ? script - (frame - left) : next;
+        G_AdvanceTimers(at, scripts.held);
         if (!override) G_AdvanceDayClock(at / (1000.0 * TIMER_TICKS_PER_MS));
         left -= at;
         level.timer_at = level.time - (uint32_t)(left / TIMER_TICKS_PER_MS);
-        level.timer_order = hit ? 0 : timer->start_order;
-        if (hit) S_RunFrameHit();
-        else G_TimerExpire(timer);
+        if (dispatch) G_RunScriptTime(&scripts, script);
+        else if (hit) S_RunFrameHit();
+        else {
+            level.timer_order = timer->start_order;
+            G_TimerExpire(timer);
+        }
         level.timer_order = 0;
         level.timer_at = 0;
     }
-    G_AdvanceTimers(left);
+    G_AdvanceTimers(left, scripts.held);
     if (!override) G_AdvanceDayClock(left / (1000.0 * TIMER_TICKS_PER_MS));
 }

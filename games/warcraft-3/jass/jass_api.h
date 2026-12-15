@@ -146,6 +146,12 @@ bool   jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode);
 bool   jass_hasfunction(jass_t *j, cstring_t name);
 void   jass_callbyname(jass_t *j, cstring_t name, bool spawn_coroutine);
 void   jass_runevents(jass_t *j);
+/* The map advances script waits independently of timers and ordinary event delivery. */
+uint32_t jass_waitframe(jass_t *j, uint32_t start, uint32_t step, uint32_t answer);
+uint32_t jass_waitstep(jass_t *j);
+bool   jass_runwaits(jass_t *j, uint32_t at, uint32_t paused, uint32_t opening);
+void   jass_waitboundary(jass_t *j, uint32_t at);
+void   jass_freezewaits(jass_t *j, uint32_t unused);
 /* Milliseconds the VM's outermost calls and resumes took since the last call (natives they call included), and keep
  * timing them while `on`: the JASS share of a tick, wherever in the frame a script runs. 0 without a host Clock. */
 double jass_profile(bool on);

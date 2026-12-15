@@ -4,7 +4,7 @@
 /* jstate.h — Internal VM state definitions.
  * Mirrors Lua's lstate.h: full struct layouts for the opaque types in jass.h,
  * plus the two global broadcast variables used during coroutine dispatch.
- * Only jdo.c and jcode.c need this header. */
+ * Private to the VM. */
 
 #include <setjmp.h>
 
@@ -137,6 +137,8 @@ struct jass_coroutine {
     uint32_t wake_time;
     uint32_t work; /* Operations since the last dispatch break. Suspended saves start a fresh dispatch. */
     uint32_t wake_run; /* first eligible dispatch at the root's jass_runevents count */
+    bool timed; /* TriggerSleepAction uses the map's script clock. Plain Sleep and sound waits keep game time. */
+    uint32_t crossing; /* sleep order of a deadline crossing the opening dialog, zero for other waits */
     bool yielded;
     bool resuming; /* the current slice follows a yield, including a restored suspended coroutine */
     bool done;
@@ -192,6 +194,8 @@ struct jass_s {
     jasscoroutine_t *current_coroutine;
     bool halt_events;
     uint32_t runs; /* jass_runevents calls completed on this root; see jass_coroutine.wake_run */
+    uint32_t wait_step; /* game milliseconds per script turn, zero until the host drives the clock */
+    uint32_t wait_phase; /* turn offset from the game clock, modulo wait_step */
     /* Runtime error state — owned by root, written by jass_rterror(). */
     jassmissing_t *missing;
     bool rterror_pending;
@@ -216,6 +220,7 @@ static inline jassVar_t *jass_slot(jass_t const *j, uint32_t index) {
 
 jassVar_t *jass_stack_push(jass_t *j);
 void jass_stack_trim(jass_t *j, uint32_t keep);
+void jass_free_coroutine(jasscoroutine_t *co);
 
 /* jarray.c: an array's element at index, NULL when it has none; and the element, made when missing. */
 jassVar_t *jass_arrayfind(jassArrayTable_t const *table, uint32_t index);

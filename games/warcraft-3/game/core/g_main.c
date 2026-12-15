@@ -26,6 +26,7 @@
 #include "common/common.h"
 #include "g_local.h"
 #include "core/g_camera_origin.h"
+#include "script/wait_clock.h"
 #include "player/player_state.h"
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
@@ -2422,25 +2423,27 @@ void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name) {
 /* Every reason the simulation stops, combined: a map's PauseGame, a single player's open modal, a finished game, and a
  * multiplayer Pause Game (level.pause, g_pause.c). */
 void G_RefreshPauseState(void) {
-    gi.SetPaused(level.script_paused || level.modal_paused || score_transition.terminal || level.pause.by);
+    bool const modal = level.modal_paused && !level.pause.dialog;
+    gi.SetPaused(level.script_paused || modal || score_transition.terminal || level.pause.by);
 }
 
 /* Quest presentation is local, so only a single connected client may promote
  * that modal state into an authoritative simulation pause. */
 static void G_RefreshQuestPause(void) {
     uint32_t connected = 0;
-    bool modal_open = false;
+    uint32_t modal = 0;
 
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         if (!client->connected) continue;
         connected++;
-        if (client->modal_flags) modal_open = true;
+        modal |= client->modal_flags;
     }
 
     /* A local/single-player modal may freeze the simulation. One player's
      * quest screen must never globally pause a multi-client match. */
-    level.modal_paused = connected == 1 && modal_open;
+    G_DialogPauseOpening(connected == 1 && modal == WC3_MODAL_DIALOG);
+    level.modal_paused = connected == 1 && modal;
     level.quest_paused = level.modal_paused;
     G_RefreshPauseState();
 }
@@ -2456,7 +2459,7 @@ void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
     uint32_t const old = player->client->modal_flags;
     if (open) player->client->modal_flags |= modal;
     else player->client->modal_flags &= ~modal;
-    /* The console caches the upper buttons. A choice pauses immediately, so waiting for a resource change
+    /* The console caches the upper buttons. A choice blocks them immediately, so waiting for a resource change
      * left the enabled hotkey labels behind the dialog (#537). Refresh just this viewer on either edge. */
     if (((old ^ player->client->modal_flags) & WC3_MODAL_DIALOG) && player->client->connected) {
         player->client->resourcebar.gold = -1;

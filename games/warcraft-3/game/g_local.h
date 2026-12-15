@@ -3319,6 +3319,8 @@ typedef struct {
     uint8_t used[MAX_PLAYERS]; /* pauses each player number has taken, out of WC3_PAUSE_TIMEOUTS */
     uint32_t menu_main;        /* bit per client index: its game menu was last written on the main panel */
     uint32_t waiting;          /* player numbers holding an automatic LAN pause, one bit per missing guest */
+    uint32_t dialog;           /* script dialog opening time in game ms + 1, zero once hidden or paused */
+    bool dialog_held;          /* next simulation frame follows a choice, even with no click trigger */
 } playerPause_t;
 
 /* Save Game in a multiplayer game (g_mp_save.c, issue #554): who saved, each player once, and the "Saving Game..."

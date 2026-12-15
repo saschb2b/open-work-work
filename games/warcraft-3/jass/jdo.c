@@ -622,7 +622,7 @@ static void jass_free_frame(jasscoroutine_t *co, jassCoroutineframe_t *frame) {
     jass_free(frame);
 }
 
-static void jass_free_coroutine(jasscoroutine_t *co) {
+void jass_free_coroutine(jasscoroutine_t *co) {
     while (co->frames) {
         jassCoroutineframe_t *next = co->frames->next;
         jass_free_frame(co, co->frames);
@@ -875,21 +875,20 @@ bool jass_triggerdisabled(trigger_t *trigger) {
  * Sleep / yield
  * ========================================================================= */
 
-void jass_sleep(jass_t *j, uint32_t msec) {
-    /* A sleep, even of zero, waits for the next dispatch by default. */
-    jass_sleepuntil(j, jass_gettime() + msec, true);
-}
-
-void jass_sleepuntil(jass_t *j, uint32_t deadline, bool next_run) {
+/* A sound or AI wait uses the game clock. Only TriggerSleepAction joins the script turns. */
+static void jass_yielduntil(jass_t *j, uint32_t deadline, bool next_run, bool timed) {
     jass_t *root = jass_root(j);
     jasscoroutine_t *co = root->current_coroutine;
-    if (!co) {
-        return;
-    }
+    if (!co) return;
     co->wake_time = deadline;
     co->wake_run = root->runs + next_run;
+    co->timed = timed;
     co->yielded = true;
 }
+
+void jass_sleep(jass_t *j, uint32_t msec) { jass_yielduntil(j, jass_gettime() + msec, true, false); }
+
+void jass_sleepuntil(jass_t *j, uint32_t deadline, bool next_run) { jass_yielduntil(j, deadline, next_run, true); }
 
 bool jass_resuming(jass_t *j) {
     jasscoroutine_t const *co = jass_root(j)->current_coroutine;
@@ -1373,7 +1372,8 @@ void jass_runevents(jass_t *j) {
 
     while (co) {
         jasscoroutine_t *next, *tail = root->coroutine_tail;
-        jass_resume(root, co);
+        /* A second event drain in this frame must not deliver a future script turn early. */
+        if (!root->wait_step || !co->timed) jass_resume(root, co);
 
         next = co->next;
         bool const defer = co->yielded && co->wake_run > root->runs && jass_childwait(tail->next, co);
@@ -3394,6 +3394,15 @@ static bool jass_snapshot_writecoroutines(jass_t *j, jassSnapshot_t *snapshot) {
     return true;
 }
 
+/* The saved program counter follows the suspending call, including at the end of a block. Only
+ * TriggerSleepAction belongs to the script clock. A sound wait or AI Sleep still uses game time. */
+static bool jass_snapshot_scriptwait(jassCoroutineframe_t const *frame) {
+    for (token_t const *t = frame->body; t && t != frame->pc; t = t->next)
+        if (t->next == frame->pc)
+            return t->type == TT_CALL && t->primary && !strcmp(t->primary, "TriggerSleepAction");
+    return false;
+}
+
 static bool jass_snapshot_readcoroutines(jass_t *j, jassSnapshot_t *snapshot, jasscoroutine_t * *list) {
     uint32_t count, now = jass_gettime();
     if (!jass_snapshot_io(snapshot, &count, sizeof(count)) || count > BZ_JASS_SNAPSHOT_MAX_COUNT) return false;
@@ -3434,6 +3443,7 @@ static bool jass_snapshot_readcoroutines(jass_t *j, jassSnapshot_t *snapshot, ja
             }
             *tail = frame; tail = &frame->next;
         }
+        co->timed = jass_snapshot_scriptwait(co->frames);
         PUSH_BACK(jasscoroutine_t, co, *list);
     }
     return true;
