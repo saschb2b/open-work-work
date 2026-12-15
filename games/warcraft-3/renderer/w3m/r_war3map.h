@@ -68,6 +68,7 @@ typedef struct {
 } w3MapInfo_t;
 bool R_W3ParseMapInfo(uint8_t const *data, size_t size, w3MapInfo_t *info);
 bool R_W3LoadMapInfo(uint8_t const *data, size_t size);
+void R_W3InvalidateBoundary(void);
 uint32_t R_W3MapFlags(void);
 float R_W3BoundaryObject(renderEntity_t const *entity);
 rect_t R_W3MinimapFogUV(void);

@@ -1,4 +1,4 @@
-/* #2334's paired captures on a 64x64 playable-boundary probe map. Offsets are measured from the W3I rectangle. */
+/* #2334's paired captures on a 64x64 probe map. Offsets are measured from the terrain border. */
 TEST(renderer_boundary_models, east_and_north_tint_at_the_edge) {
     struct render_globals saved = tr;
     int32_t const margins[4] = { 6, 6, 4, 8 };
@@ -6,6 +6,7 @@ TEST(renderer_boundary_models, east_and_north_tint_at_the_edge) {
     uint8_t w3i[160];
     renderEntity_t model = { 0 };
     tr.world = &map;
+    rbt_tiles(&map, margins);
     T_ASSERT(R_W3LoadMapInfo(w3i, rbm_w3i(w3i, margins)));
     tr.scene.fogBounds = R_FogBoundary();
 
