@@ -147,12 +147,12 @@ No `entityState_t` or `playerState_t` network fields are added.
   "Your Builder (F8)" / "Jump to your Builder"). It was a fixed "Select Idle Worker"
   (`wc3_idle_worker_tooltip.idle_worker_button_reads_idle_peon_strings`).
 - The idle-worker count is drawn in the skin's `CommandButtonNumberOverlay` box, `0.0135` square, flush in the button's bottom-right corner, with the digit centred in it (retail's framed count; [Count Box](#count-box)).
-- A Hero with unspent skill points uses the same number box, showing the current `hero.skillpoints` value and omitting it at zero: the count is the unspent points, not the level.
-- Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a cyan mana bar when the Hero has a mana pool. The vertical slot spacing accommodates both without overlapping the next portrait. Dead Heroes keep their icon and display an empty health fill.
+- A Hero with unspent skill points uses the same number box with a smaller digit. At zero points the box is hidden.
+- Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a dark blue mana bar when the Hero has a mana pool. Dead Heroes keep their icon and display an empty health fill.
 - During an active unit-target command, a Hero icon can be clicked as a target even when that Hero is not in the current selection. The server validates it through the active game target callback; rejected targets leave targeting active. A target click does not count toward Hero select/double-click camera activation.
 - Real damage to an owned Hero refreshes a transient red pulse on that Hero shortcut. The server rebuilds the shortcut once with an absolute expiry timestamp; the client animates the tint locally until expiry, so there is no per-frame shortcut serialization.
 
-The shortcut layer emits an invisible `FT_SIMPLEFRAME` root with `UIFLAG_EXTEND_WIDESCREEN_X`. Hero buttons and their passive bars, the idle-worker button, and its count are parented to that root. On 4:3 the root is still `0.8 x 0.6`; the Hero slot stride is now `0.046` (formerly `0.037`) to make space for the two bars, while the first Hero's top-left anchor and the idle-worker button are unchanged. On a wider display only the root expands to the full UI canvas, putting the shortcuts against the physical left edge while ConsoleUI remains centered in its 4:3 safe area.
+The shortcut layer emits an invisible `FT_SIMPLEFRAME` root with `UIFLAG_EXTEND_WIDESCREEN_X`. Hero buttons and their passive bars, the idle-worker button, and its count are parented to that root. The first Hero portrait starts at about (5, 34) and measures 48 px square at 1024×768. The bar backings span 51 px. The slot stride of `0.050` leaves room for both bars. On a wider display the root expands to the full UI canvas, putting the shortcuts against the physical left edge while ConsoleUI remains centered in its 4:3 safe area.
 
 Both buttons use `FT_COMMANDBUTTON`, so they share the existing server-authored click/tooltip path rather than adding client-specific gameplay widgets.
 
@@ -169,6 +169,12 @@ designated initializer clears the frame type and the frame draws nothing.
 Measured in 1.29.2: a probe map gave player 1 a level 3 Paladin that had learned three skills (0 points) and a level
 4 Archmage that had learned one (3 points), read with `GetHeroLevel` and `GetHeroSkillPoints`. The Archmage's button
 shows "3" in the box, the Paladin's no box: the count is the unspent skill points, as `hero.skillpoints` is here.
+
+The retail Paladin's animated border in `input-hud.j` follows that same value. With the Paladin selected, spending
+his last point removes the border and the box. Giving him a point back while the Town Hall is selected restores
+both. Use the viewer skin's `HeroBarPointModel` as a passive sprite behind the icon. Its `Cast` sequence loops,
+with positive model coordinates starting at the portrait's bottom-left. The same point changes already invalidate
+the shortcut layout, so the sprite needs no selection or animation updates from the game.
 
 ### Shared Health Bar Colouring
 
@@ -189,7 +195,7 @@ control, and revoked-control recipients. It checks both cached-roster sends and
 excluded. Authorization follows `G_UnitCanControl`: passive from the viewer's
 side, shared control from the owner's grant (`level.alliances[owner][viewer]`).
 
-`hud_shortcuts.c` emits *both* passive `FT_SIMPLESTATUSBAR` frames for each Hero. Art uses the multiselect status panel's `SimpleHpBarConsole` and `SimpleManaBarConsole`. Health fill uses the shared continuous red-to-yellow-to-green life gradient, whereas mana remains cyan. The client hides mana bars for Heroes without a mana pool, including when max mana changes to zero, without resending the layout. Portrait commands retain selection, tooltips, skill-point badges, and damage alerts. The native-frame geometry uses inline normalized UI coordinates and stays entirely in the WC3 game module.
+`hud_shortcuts.c` emits *both* passive `FT_SIMPLESTATUSBAR` frames for each Hero. Art uses the multiselect status panel's `SimpleHpBarConsole` and `SimpleManaBarConsole`. Health uses the shared continuous red-to-yellow-to-green gradient. A pure-blue mana tint on the skin's fill texture gives the dark body and bright top edge seen in retail. The client hides mana fills for Heroes without a mana pool, including when max mana changes to zero, without resending the layout. The native-frame geometry uses normalized UI coordinates in the game module.
 
 The generic renderer in `client/cl_scrn.c` interprets `UIFLAG_ENTITY_STATUSBAR` as a binding: `uiFrame_t.value` is the integral entity number and `uiFrame_t.stat` is `ENT_HEALTH` or `ENT_MANA`. `svc_ui_entity_stats` supplies only `(entity number, compressed HP, compressed mana, has_mana)` to the recipient's HUD cache, not the unit's world position. The client clips the statusbar image/UV by the live normalized fraction. Invalid bindings or missing cache entries are not drawn. This does not change the ordinary statusbar/playerstate/context bindings.
 
