@@ -1136,7 +1136,7 @@ static bool attack_hit_valid(edict_t *attacker, edict_t *target) {
 }
 
 /* Cleaving Attack (ANca/ACce) splashes a fraction of pre-armor melee damage. */
-static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_damage) {
+static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_damage, uint32_t attack_type) {
     uint32_t const cleave_code = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','N','c','a')) ?
         MAKEFOURCC('A','N','c','a') : MAKEFOURCC('A','C','c','e');
     uint32_t const cleave_level = G_UnitAbilityLevel(attacker, cleave_code);
@@ -1166,12 +1166,15 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
     else
         ahead = MAKE(vec2_t, .x = cosf(attacker->facing), .y = sinf(attacker->facing));
     vec2_t const centre = Vector2_mad(&attacker->s.origin2, radius, &ahead);
+    int const cleave_damage = (int)MAX(1.0f, (float)pre_armor_damage * fraction);
     FILTER_EDICTS(other, other != target && other != attacker && S_SpellIsAliveTarget(other) &&
                   S_AttackHitAllowed(attacker, target, other) &&
                   S_SpellAllowsAreaTarget(cleave_code, attacker, other) &&
                   Vector2_distance(&other->s.origin2, &centre) - MAX(0.0f, other->collision) <= radius) {
+        /* Cleave uses the primary weapon's damage table, without applying the recipient's numeric armor (#1842). */
+        uint32_t const defense_type = other->unit_state ? other->unit_state->defense_type : 0;
         G_SpawnAbilityEffectTarget(cleave_code, WC3_EFFECT_SPECIAL, 0, other, attachment, true);
-        T_Damage(other, attacker, (int)MAX(1.0f, (float)pre_armor_damage * fraction));
+        T_Damage(other, attacker, cleave_damage * G_AttackTypeDamageMultiplier(attack_type, defense_type));
     }
 }
 
@@ -1267,7 +1270,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     S_CreepAttackOnHit(attacker, target);
     S_PulverizeAttack(attacker, target);
     S_HumanAttackSplash(attacker, target, damage);
-    attack_hit_cleave(attacker, target, pre_armor_damage);
+    attack_hit_cleave(attacker, target, pre_armor_damage, hit->atk);
     S_MoonGlaiveAttack(attacker, target, damage);
     S_SlowPoisonOnHit(attacker, target);
     S_OrbOnHit(attacker, target);

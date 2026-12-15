@@ -11277,9 +11277,9 @@ TEST(wc3_spell, ethereal_secondary_targets_reject_physical_attacks) {
         attacker->unit_state->attack1.areaFull = attacker->unit_state->attack1.areaMedium = attacker->unit_state->attack1.areaSmall = 200;
         primary->svflags |= SVF_MONSTER; nearby->svflags |= SVF_MONSTER;
         primary->targtype = nearby->targtype = TARG_GROUND;
-        /* The hit takes the attack type and armor itself: defType "normal" (4) at armor 0 lets Normal and Magic
-         * land the roll whole, so the 50 below is what the primary loses either way. */
+        /* Normal defense at armor zero isolates ethereal eligibility for both victims. */
         primary->unit_state->defense_type = 4, primary->unit_state->armor_value = 0;
+        nearby->unit_state->defense_type = 4, nearby->unit_state->armor_value = 0;
         ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
         ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
         memset(level.alliances, 0, sizeof(level.alliances));
