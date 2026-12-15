@@ -2022,10 +2022,8 @@ void unit_changeangle(edict_t *self) {
 /* #2180: a flying transport used the entire step even when it spent most of it turning.
  * The first update inside PropWindow starts flight (zeppelin-load.j). Keep the pre-turn
  * facing local to this approach so another mover cannot inherit its timing. */
-static float move_flight_share(edict_t *self) {
-    float const before = self->facing, window = self->unitinfo.PropWindow;
-    if (self->movement->leg_started == level.time) return 0.0f;
-    unit_changeangle(self);
+static float move_turn_share(edict_t *self, float before) {
+    float const window = self->unitinfo.PropWindow;
     float const off = fabsf(angle_wrap(self->movement->heading - before));
     int32_t const ms = unit_turn_lag(self, off, window, self->movement->leg_started);
     return off <= window || self->unitinfo.TurnSpeed <= 0 ? 1.0f : MAX(ms, 0) / (float)FRAMETIME;
@@ -2037,7 +2035,13 @@ bool S_MoveToLoadRange(edict_t *self, float reach) {
     float const distance = Vector2_len(&dir);
     if (distance <= reach) return true;
     if (!self->movement) move_reset_progress(self);
-    float const share = unit_is_flying(self) ? move_flight_share(self) : 1.0f;
+    float share = 1.0f;
+    if (unit_is_flying(self)) {
+        float const before = self->facing;
+        if (self->movement->leg_started == level.time) return false;
+        unit_changeangle(self);
+        share = move_turn_share(self, before);
+    }
     if (distance - reach <= unit_movedistance(self) * share) {
         vec2_t const to = Vector2_mad(&self->s.origin2, (distance - reach) / distance, &dir);
         if (unit_snap_to_point_ignore_units(self, &to)) return true;
@@ -3261,6 +3265,17 @@ static bool move_cell_arrival(edict_t *ent, float distance, float step) {
     return true;
 }
 
+/* #1563: a point item's approach starts on the first movement update after the order or the
+ * turn into PropWindow. The old whole step on the order frame fired the item a tick early.
+ * At 1.00 s the first update is 1.02, or 1.05 after one turn (item-use-order.j). */
+static float move_item_share(edict_t *ent, float before) {
+    uint32_t const start = ent->movement->leg_started;
+    float const share = move_turn_share(ent, before);
+    if (share < 1.0f || level.time - start > FRAMETIME) return share;
+    uint32_t const first = (move_turn_base(start) + 1) * MOVE_TURN_STEP;
+    return (level.time + MOVE_TURN_EPOCH - first) / (float)FRAMETIME;
+}
+
 static void ai_move_walk(edict_t *ent) {
     /* Move's destination may be a private waypoint or an interaction entity.
      * Reused edict slots must not silently become this order's destination. */
@@ -3281,6 +3296,8 @@ static void ai_move_walk(edict_t *ent) {
         return;
     }
 
+    bool const item = S_SpellIsItemApproach(ent->goalentity);
+    if (item && ent->movement->leg_started == level.time) return;
     if (move_displacement_active(ent) && !move_displacement_reached(ent)) {
         unit_changeangle(ent);
         unit_moveindirection(ent);
@@ -3374,6 +3391,7 @@ static void ai_move_walk(edict_t *ent) {
             unit_moveindirection(ent);
             return;
         }
+        float const before = ent->facing;
         unit_changeangle(ent);
 
         if (ent->movement->flow_unreachable &&
@@ -3478,7 +3496,7 @@ static void ai_move_walk(edict_t *ent) {
         }
         if (blocked)
             ent->movement->blocked_frames = 0;
-        unit_moveindirection(ent);
+        move_step_share(ent, item ? move_item_share(ent, before) : 1.0f);
     }
 }
 

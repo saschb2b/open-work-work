@@ -2048,6 +2048,12 @@ void S_SpellTargetApproachThink(edict_t *thinker) {
     if (!thinker->inuse && caster->inuse && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);
 }
 
+/* Point casts walk to their own thinker. Only an item use gets the measured item walk timing. */
+bool S_SpellIsItemApproach(edict_t *goal) {
+    channel_t const *cast = goal->think == S_SpellTargetApproachThink ? G_GetChannel(goal) : NULL;
+    return cast && cast->phase == CAST_APPROACH && cast->source_item;
+}
+
 /* Start the ordinary walk order used to bring an out-of-range spell target into range. */
 static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t *target,
                                         vec2_t const *point, edict_t *source_item,
