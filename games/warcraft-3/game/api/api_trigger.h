@@ -294,6 +294,18 @@ uint32_t TriggerRegisterGameEvent(jass_t *j) {
     registration->trigger = trigger;
     return jass_pushlighthandle(j, registration, "event");
 }
+
+/* The engine has no tournament finish events. Use the ordinary melee results. */
+uint32_t GetTournamentFinishSoonTimeRemaining(jass_t *j) {
+    return jass_pushnumber(j, 0.0f);
+}
+uint32_t GetTournamentFinishNowRule(jass_t *j) {
+    return jass_pushinteger(j, 0);
+}
+uint32_t GetTournamentFinishNowPlayer(jass_t *j) {
+    return jass_pushnullhandle(j, "player");
+}
+
 uint32_t TriggerRegisterEnterRegion(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     handle_t region = jass_checkhandle(j, 2, "region");
