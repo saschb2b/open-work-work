@@ -9,6 +9,8 @@ void G_BotFleeStep(edict_t *unit, edict_t const *foe);
 void G_BotUseHitItems(edict_t *unit, edict_t *attacker);
 bool G_BotWantsHitRestore(edict_t *unit, edict_t const *item);
 bool G_BotNeedsSummon(edict_t *carrier);
+edict_t *G_BotMainHall(player_t *player);
+void G_BotTeleportHit(edict_t *unit, edict_t *attacker, float life);
 void G_BotCaptainReturn(player_t *player, edict_t *const *returning);
 
 #endif

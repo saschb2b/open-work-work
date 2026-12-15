@@ -3,8 +3,8 @@
 /* 1.29.2's AI scripts make a computer player's heroes take and buy items (common.ai: SetHeroesTakeItems(true),
  * SetHeroesBuyItems(not isNewbie), "gold_buffer = 0 // usually for potion money") and contain no call that uses one:
  * drinking the potion is the engine's part. The engine only picked up and bought, so a computer hero died with its
- * potions and with six items left every tome on the ground. Reading the Town Portal scroll is not: retail's computer
- * heroes kept it through six measured flights (t_bot_items_combat.c has the other items). */
+ * potions and with six items left every tome on the ground. Retail kept Town Portal through six flights
+ * but used it to defend a town (#1653). */
 
 #include "../g_local.h"
 #include "../skills/s_skills.h"
@@ -223,6 +223,7 @@ TEST(wc3_bot_items, second_potion_waits_for_the_cooldown_group) {
 }
 
 #include "bot_nonhero_portal.inc"
+#include "bot_portal_hit.inc"
 
 /* The hero-flee policy walks a badly hurt hero away from the enemy, here toward its hall (#868). With a Town Portal
  * scroll in its pack it still walks and keeps the scroll: 1.29.2's Paladin did at a fifth of its life 1990 from its

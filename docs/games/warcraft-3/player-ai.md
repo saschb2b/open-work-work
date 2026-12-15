@@ -763,9 +763,10 @@ revival as the only thing a Hero request does.
 
 A Hero of a computer player whose script runs drinks its healing potions and reads its Scroll of Healing in a fight,
 uses its regeneration items between fights, reads its buff scrolls and wands in a fight, drinks its escape potions
-or uses its Staff of Teleportation when it is nearly dead, and takes a tome with a full inventory. It never reads Scroll of Town
-Portal. `G_BotRunFrame` runs the inventory scan in `ai/g_bot.c`. Hostile damage calls `G_BotUnitHit`
-and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer script.
+or uses its Staff of Teleportation when hurt, and takes a tome with a full inventory. A hit at home can call a
+healthy Hero back with Town Portal or the Staff. `G_BotRunFrame` runs the inventory scan in `ai/g_bot.c`.
+Hostile damage checks pickup order in `ai/g_bot_hit.c`, then teleports in `ai/g_bot_teleport.c` after damage.
+Both require a running computer script.
 
 - **Evidence (1.29.2).** `Scripts\common.ai` declares no native that uses an item, and no race or campaign script
   calls one. What the scripts do is make Heroes own items: `StandardAI` calls `SetHeroesBuyItems(not isNewbie)` and
@@ -831,7 +832,7 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   |---|---|---|
   | `AIhe` ItemHeal | Potion of Healing, Potion of Greater Healing, Health Stone | `DataA`: hit points; drunk as an enemy's weapon hit lands ([measured](ai-hero-potion-hit.md)) |
   | `AIre` ItemRestore | Potion of Restoration | as an enemy's weapon hit lands under `BOT_HERO_LAST_LIFE` (100) hit points ([measured](ai-hero-potion-hit.md)) |
-  | `AItp` ItemTownPortal | Scroll of Town Portal | unit target: a friendly town hall |
+  | `AItp` ItemTownPortal | Scroll of Town Portal | defend an attacked town, targeting its Hall |
   | `AIrg` ItemRegenerate | Healing Salve (`AIrl`), Clarity Potion (`AIpr`), Lesser Clarity Potion (`AIpl`), the Replenishment potions (`AIp1`-`AIp4`), the Replenishment scrolls (`AIp5`, `AIp6`), Scroll of Regeneration (`AIsl`) | `DataA`: life over the duration, `DataB`: mana, `DataE`: Dispel On Attack, `Area`: the scrolls' reach |
   | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area`; read as an enemy's weapon hit lands, for the Hero's own wound ([measured](ai-hero-potion-hit.md)) |
   | `Aroa`, `AIda`, `Alsh` | Scrolls of the Beast and Protection, Wand of Lightning Shield | in a fight, while its buff is not on the Hero: no target, or the Hero |
@@ -841,7 +842,7 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | on a hit with at least three nearby enemies and at least as many enemies as friends including the carrier |
   | `AIvi` | Potion of Invisibility | on a hostile hit below a third of maximum life, before damage |
   | `AIvu` | Potion of Invulnerability | on a hostile hit at 100 life or less, blocking that hit |
-  | `AHmt` Mass Teleport | Staff of Teleportation | under attack, on the primary hall. The 30% life, 800 threat range and 1024 home distance remain estimates |
+  | `AHmt` Mass Teleport | Staff of Teleportation | defend a town, or with `SetHeroesFlee` escape to the primary Hall when hit at 300 life or less |
   | `Ahwd` Healing Ward | Healing Wards (`AIhw`) | on its own 3 s grid (`G_BotUpdateHealingWards`, `g_bot_ward.c`): in a fight under `BOT_HERO_WARD_LIFE` (80%) of its life, not under a move order, with no ward of its player in reach and no Boar, where it stands |
 
   The scan uses `bot_item_classes` and tries one item in slot order. Hit items use pickup order in
@@ -902,13 +903,51 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   In #1653's seated TFT control, place a Hall at the computer start and give separated Paladins at
   90–240/800 life one Staff or Town Portal each. With and without `SetHeroesFlee(true)`, they kept
   both items for four seconds beside a paused Footman 130 away and eight more after it attacked.
-  The Staff scan now requires a nearby enemy targeting the Hero. The stock melee AI's positive
-  Staff case above still differs from the idle script under attack. The exact trigger remains open.
   In a second run with fog disabled and a hostile Shade 220 away, Paladins and Peasants with `AInv`
   kept Town Portal in quiet and under attack. Manual orders at 13 seconds consumed both scrolls
   and brought both carriers to the Hall. Sentry Wards kept both charges until a manual order placed
   a ward and revealed the Shade. At the first sample all four Gem carriers already saw their Shades
   without an item order. The [Gem is passive](inventory-and-items.md).
+  The independent Dust control spent one of two charges and revealed a Shade 250 away. The manual
+  Wand of Illusion control spent one of three charges and created one illusion of an allied Footman.
+  The computer kept both items in separate quiet and attacked scenes through 12.3 s (#1653).
+- **Staff on a hit (#1651, #1653).** On TFT Echo Isles, seat a computer, put its Hall at its start
+  and check the imported melee script's entry marker. Call `InitAI`, `SetMeleeAI`, enable Hero flight,
+  buying and pickup, then `CreateCaptains`. Give separated full-life Paladins one `stel`
+  each. At 3.4 s set life to 305 through 296 in descending order and immediately call
+  `UnitDamageTarget` from distant paused hostile Footmen (0.1 damage, attack false). At 600, 900
+  and 1200 maximum life the 300 carrier started the first Hall channel at 3.51 s and finished at
+  6.51 s. At 405 through 396 of 1200 none did. A 25-damage run that crossed the boundary from
+  301 started channels at 300 and 299, with only the latter completing. These simultaneous hits
+  identify the first eligible life, not a rule for choosing between multiple callers.
+
+  With just one Paladin at 300/600, set its position 300, 1024, 3000 or 5000 east of the Hall
+  before the 25-damage hit. In each run `EVENT_PLAYER_UNIT_SPELL_CHANNEL` named the Hall at
+  3.48 s and `EVENT_PLAYER_UNIT_USE_ITEM` fired at 6.48 s. The engine used to require an enemy
+  targeting the Hero within 800, life below 30% and a Hall farther than 1024. The hit now orders
+  the Staff through `G_BotTeleportHit` and leaves the three-second channel alone. Native reports
+  item use at channel start. Check the destination as well as the event (`bot_staff_hit.inc`).
+- **Town defense (#1653).** The minimal positive script called `StopGathering()` then `CreateCaptains()`
+  and slept. Give a Paladin 1200/1200 life and one `stwp`, 3000 east of the Hall. A distant hostile
+  Footman's scripted hit on the Hall at 3.4 s started a channel at 3.48 s and consumed the scroll at
+  8.48 s. Hitting the Paladin 300 from the Hall also worked at full life. Hitting it 3000 away at
+  300 or 301 life left the scroll in its pack. The five-second cast protects against subsequent hits.
+
+  Move a friendly Footman toward the Hall one unit per hit, with 0.6 s between hits. East of the
+  Hall, 1077 kept the scroll and 1076 started the channel. South of it, both items gave the same edge.
+  In the south runs native started both channels on the 5.2 s hit, retail at 5.34 s. At 11 s
+  the Staff carrier was back with its Staff. At 12 s the scroll carrier was back with an empty slot.
+  The engine checks distance from the hit unit to the town's Hall for a computer with a defense
+  captain home. Tests use `bot_portal_hit.inc` and `bot_staff_defend.inc`. Other Hall sizes, multiple
+  ready carriers and the choice between two teleport items have not been isolated.
+
+  At 300/1200 life and 3000 from the Hall, `StopGathering` and `CreateCaptains` alone kept the Staff.
+  Adding only `SetHeroesFlee(true)` started the channel at 3.48 s. The flight setting alone left
+  the Hero idle. At 300 from the Hall, the two setup calls alone sufficed for defense. The engine
+  checks the defense captain's home for both paths. It can still answer under an idle script
+  because it assigns a default home at startup when the town has a mine. An explicit walk order
+  alone did not reproduce the retail escape. Neither did `SetHeroesFlee(true)` with a bare
+  `SetCaptainHome(3, -5184., 2944.)` and no captain creation.
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.
@@ -1007,8 +1046,7 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   pickup of a Book and Egg reversed the first use. The newer item always went on the hit.
   The spacing between uses follows `ItemData.cooldownID` (all four share `AIfs`, 20 seconds). The summons live
   longer and still count toward the friendly force. Test `wc3_bot_items_summon.*` shortens the Egg's cooldown.
-- **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
-  not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
+- **Open.** The inventory path does not ask whether the Hero is stunned, for a player's
   click either.
 - **Tests.** `wc3_bot_items.*` (`games/warcraft-3/game/tests/t_bot_items.c`), with potions of non-stock amounts:
   `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`. `wc3_bot_items_combat.*`

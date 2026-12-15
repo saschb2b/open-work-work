@@ -19,6 +19,7 @@
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
 #include "../ai/bot_defend.h"
+#include "../ai/bot_hit.h"
 #include "../core/g_event_order.h"
 
 void attack_walk(edict_t *ent);
@@ -938,6 +939,7 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, float damage
     G_CreepGuardDamaged(target);
     S_UnitAbilityEventWithCall(target, A_DAMAGED, &call);
     S_TryUnitAIHitCast(target, attacker, life_before_hit);
+    G_BotTeleportHit(target, attacker, life_before_hit);
 }
 
 /* The Attack order 1.29.2 gives a hit unit that does not retaliate: to the point ATTACK_HELD_HIT_BACK straight away

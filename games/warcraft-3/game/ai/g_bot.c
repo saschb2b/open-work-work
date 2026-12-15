@@ -22,7 +22,6 @@
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
 #define BOT_GROUP_FLEE_HOME_RADIUS 128.0f // world units; BZ_COMPAT_GUESS: exact captain home-arrival tolerance is unknown
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
-#define BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION 0.30f // of max life; BZ_COMPAT_GUESS: Staff of Teleportation threshold
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
 #define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
                                   // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
@@ -32,9 +31,6 @@
 #define BOT_HERO_ITEM_SCAN_MS 1000u // ms; 1.29.2 sends its idle hero for an item on a 1 s tick (#869)
 #define BOT_HERO_ITEM_RADIUS 1000.0f // world units past the hero's edge; 1.29.2's took 1030, left 1050 (#869)
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
-/* BZ_COMPAT_GUESS: within the base radius IsTowered uses here a fleeing hero is home already and walks instead of
- * spending its Staff of Teleportation. */
-#define BOT_HERO_PORTAL_MIN_DISTANCE 1024.0f // world units from the hall beyond which a hurt hero teleports home
 /* 1.29.2's computer heroes drank a Potion of Restoration in a fight at 87.5 and 90 hit points and kept it at 105 and
  * 101, a Mountain King with 700 and an Archmage with 450 alike (player-ai.md#heroes-use-their-items): a number of hit
  * points, not a fraction or what the hero misses. The scripted hit spent it at 99 and kept it at 100. */
@@ -97,10 +93,9 @@ typedef enum {
     BOT_ITEM_RESTORE, /* when it misses what the item gives back, at its class's moment (G_BotUseRestoreItem) */
     BOT_ITEM_BUFF, /* in a fight, while no status of the class runs on it: with no target, or on itself */
     BOT_ITEM_FOE, /* in a fight, on the enemy it attacks, or where it stands for an item aimed at a point */
-    BOT_ITEM_HOME, /* under attack far from the primary hall, teleport home */
     BOT_ITEM_LAST, /* as an enemy's weapon hit lands on it under BOT_HERO_LAST_LIFE hit points (G_BotUnitHit) */
     BOT_ITEM_WARD, /* in a fight, under BOT_HERO_WARD_LIFE of its life, where it stands, while none of its wards lives */
-    BOT_ITEM_HIT, /* instant healing or Speed before a hostile hit deals damage (G_BotUnitHit) */
+    BOT_ITEM_HIT, /* items chosen when a hostile hit lands (G_BotUnitHit) */
 } botItemUse_t;
 
 /* An AbilityData class (the `code` column) whose item a computer hero uses, and when. A restore class names the
@@ -132,7 +127,8 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','l','s','h'), BOT_ITEM_BUFF }, /* Lightning Shield: Wand of Lightning Shield */
     { MAKEFOURCC('A','c','y','c'), BOT_ITEM_FOE }, /* Cyclone: Wand of the Wind */
     { MAKEFOURCC('A','U','i','n'), BOT_ITEM_FOE }, /* Inferno: Inferno Stone (AIin) */
-    { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
+    { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HIT }, /* Staff of Teleportation */
+    { MAKEFOURCC('A','I','t','p'), BOT_ITEM_HIT }, /* Scroll of Town Portal */
     { MAKEFOURCC('A','h','w','d'), BOT_ITEM_WARD }, /* Healing Ward: Healing Wards (AIhw) */
 };
 
@@ -142,7 +138,6 @@ bot_t *G_BotState(uint32_t player) {
 
 static int32_t G_BotTownCount(player_t *);
 static void G_BotTownHome(bot_t *);
-static edict_t *G_BotMainHall(player_t *);
 
 #ifdef WC3_TRACE_AI
 static int32_t G_BotTracePlayer(jass_t *vm) {
@@ -830,7 +825,7 @@ edict_t *G_BotTown(player_t *player, int32_t town) {
 
 /* The player's base for the engine's own searches (home, enemy base, expansion ranking): the hall of its first town
  * that has one. It was town 0's, which is the same hall until that town loses its own. */
-static edict_t *G_BotMainHall(player_t *player) {
+edict_t *G_BotMainHall(player_t *player) {
     bot_t *bot = G_BotTowns(player);
     if (!bot) return NULL;
     FOR_EACH_ARRAY(botTown_t, town, bot->towns)
@@ -2849,15 +2844,11 @@ bool G_BotNeedsSummon(edict_t *carrier) {
 /* The hero uses the first carried item, in slot order, of a class that restores nothing whose moment has come; one
  * item a scan. Fix: these items stayed in the pack. 1.29.2's computer Paladin read its Scrolls of the Beast,
  * Protection and the Wands of Lightning Shield and the Wind within 0.2 to 9 s of a fight's start, at full
- * life, and used its Staff of Teleportation at 18% life. Escape potions wait for a hit (g_bot_hit.c).
- * It used its Inferno Stone 0.1 s after three Footmen came at it, at full life, on the fight (#580).
- * BZ_COMPAT_GUESS: the fraction and the danger radius it is read with are the flee policy's, not measured. */
-static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
+ * life. Escape potions and teleports wait for a hit (g_bot_hit.c, g_bot_teleport.c).
+ * It used its Inferno Stone 0.1 s after three Footmen came at it, at full life, on the fight (#580). */
+static bool G_BotUseCombatItem(player_t *player, edict_t *hero) {
     bool const danger = G_BotHostileNear(player, hero, false), fight = danger && unit_affectingcombat(hero);
-    bool const escape = hero->health.value < hero->health.max_value * BOT_INDIVIDUAL_FLEE_HEALTH_FRACTION &&
-        !S_UnitInvulnerable(hero) && G_BotHostileNear(player, hero, true);
     edict_t *foe = hero->currentmove && hero->currentmove->proc == CAbilityAttack ? hero->goalentity : NULL;
-    bool const far = home && Vector2_distance(&hero->s.origin2, &home->s.origin2) > BOT_HERO_PORTAL_MIN_DISTANCE;
     FOR_LOOP(slot, danger ? G_InventoryCapacity(hero) : 0) {
         uint32_t const code = G_ItemUseCode(G_InventoryItem(hero, slot));
         botItemClass_t const *row = G_BotItemClass(code);
@@ -2869,12 +2860,6 @@ static bool G_BotUseCombatItem(player_t *player, edict_t *hero, edict_t *home) {
         case BOT_ITEM_FOE:
             if (fight && foe && (G_BotUseItem(hero, slot, foe) || G_BotUseItemAt(hero, slot, foe))) return true;
             break;
-        case BOT_ITEM_HOME: {
-            /* #1653: mere proximity to a paused enemy used to start a teleport outside combat. */
-            edict_t *enemy = escape && far ? G_BotFleeFrom(player, hero) : NULL;
-            if (enemy && enemy->goalentity == hero && G_BotUseItem(hero, slot, home)) return true;
-            break;
-        }
         case BOT_ITEM_WARD: /* on 1.29.2's 3 s grid instead of this scan's 1 s one (G_BotUpdateHealingWards, #580) */
             break;
         case BOT_ITEM_RESTORE:
@@ -2953,13 +2938,11 @@ static bool G_BotBuyBestShopItem(player_t *player, edict_t *hero) {
  * BZ_COMPAT_GUESS: purchases every two seconds. ItemData.prio ranks candidates. */
 void G_BotUpdateHeroItems(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    edict_t *home;
     uint32_t now;
     bool buy_due;
     if (!bot) return;
     now = G_Time();
     if ((uint32_t)(now - bot->item_policy_last_scan) < BOT_HERO_ITEM_SCAN_MS) return;
-    home = G_BotMainHall(player);
     bot->item_policy_last_scan = now;
     buy_due = (bot->flags & BOT_HEROES_BUY_ITEMS) &&
         (uint32_t)(now - bot->hero_buy_last_scan) >= BOT_HERO_BUY_SCAN_MS;
@@ -2973,7 +2956,7 @@ void G_BotUpdateHeroItems(player_t *player) {
          * interrupts, wait for it, and the potions wait for its end (G_BotRestoreValue). While a regeneration item
          * runs (G_BotUnderItem) nothing is spent on top of it. */
         quiet = !unit_affectingcombat(hero) && !G_BotHostileNear(player, hero, false);
-        if (G_BotReadingPortal(hero) || G_BotUseCombatItem(player, hero, G_BotUnitAlive(home) ? home : NULL) ||
+        if (G_BotReadingPortal(hero) || G_BotUseCombatItem(player, hero) ||
             G_BotUseRestoreItem(hero, quiet) || unit_affectingcombat(hero)) continue;
         if ((bot->flags & BOT_HEROES_TAKE_ITEM) && (item = G_BotNearestGroundItem(hero))) {
             if (hero->currentmove && hero->currentmove->proc == CAbilityInventory && hero->goalentity == item)
