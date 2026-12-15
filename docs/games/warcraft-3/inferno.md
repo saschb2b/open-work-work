@@ -16,7 +16,7 @@ TFT `AUin` (`CAbilityDreadLordInferno`, parent `ANin`) is registered on its own 
 | --- | --- | --- |
 | `DataA` | `Nin1` / `Uin1` Damage | Impact damage |
 | `DataB` | `Nin2` / `Uin2` Duration | Infernal timed life (not `Dur`) |
-| `DataC` | `Nin3` / `Uin3` Impact Delay | Seconds before blast + summon |
+| `DataC` | `Nin3` / `Uin3` Impact Delay | Seconds before the blast and the Infernal enters combat |
 | `Dur` / `HeroDur` | — | Stun lengths (`Bstu`), not summon life |
 | `Area` | — | Blast radius |
 | `UnitID` | — | Summoned unit (`ninf` on TFT; ROC row empty) |
@@ -47,6 +47,18 @@ CAbilityRainOfChaos
 Zero `DataC` impacts immediately (no thinker). Missing `UnitID` logs and skips
 the summon; damage/stun still apply. Tree destruction remains unimplemented.
 
+### Dreadlord summon event
+
+For `AUin`, the Dreadlord's `dreadlordinferno` order (ID `852224`) fires SPELL_EFFECT and SUMMON at the same game
+time in 1.29.2. The `hero-effects-follow.j` clock starts 0.500 s before the order, so its 0.800 s SUMMON is
+0.300 s after either order form. The SUMMON callback sees the hidden Infernal at the requested point, with its unit
+type, full life and summoned classification already available. Impact damage, stun and the Infernal's appearance
+still follow the authored `DataC` delay. The landing starts the `DataB` timed life.
+
+The Inferno thinker saves the pending Infernal's edict reference and lifetime serial. Reloading between the event
+and impact reveals the same unit without publishing another SUMMON. Creep Inferno and Rain of Chaos still create
+their summons at impact.
+
 ## Known Pitfalls
 
 - `tools/ability_map.c` wrongly maps `ANin` → `CAbilityCreepThunderBolt`. TFT
@@ -72,7 +84,8 @@ make test-wc3-engine WC3_PATTERN='wc3_spell.rain_of_chaos*'
 
 Focused tests cover procedure/flags, non-stock DataA/DataC/Dur, Area damage+stun
 after delay, out-of-area immunity, UnitID summon with DataB life, HeroDur vs Dur,
-and Rain of Chaos landings still summoning through the Inferno row.
+and Rain of Chaos landings still summoning through the Inferno row. The Dreadlord case saves after SUMMON and
+checks the same Infernal and unchanged impact timing after reload.
 
 ## Registry (parent)
 
