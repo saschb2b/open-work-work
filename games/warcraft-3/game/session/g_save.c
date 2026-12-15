@@ -255,7 +255,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 124 persists the scripted time-of-day scale (native 264). */
 /* Browser version 125: hashtable string records distinguish null from empty (native 265). */
 /* Browser version 126 persists removed heroes for altar training requirements (native 266). */
-static uint32_t const save_version = 126;
+/* Browser version 130 persists the scripted music and UI group attenuations per player (native 270). */
+static uint32_t const save_version = 130;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -458,7 +459,8 @@ static uint32_t const save_version = 126;
 /* Version 264 persists SetTimeOfDayScale's signed multiplier in level.timeofday (#2346). */
 /* Version 265 gives hashtable strings a presence byte so saved nulls and empty strings remain distinct (#1910). */
 /* Version 266 persists playerScript_t.removed_hero_tiers in each raw client record (#1928). */
-static uint32_t const save_version = 266;
+/* Version 270 persists scripted music and UI group attenuations in each raw client record (#1983). */
+static uint32_t const save_version = 270;
 
 #endif
 

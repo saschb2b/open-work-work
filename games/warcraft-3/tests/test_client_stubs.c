@@ -215,6 +215,7 @@ void CL_MusicEndThematic(void) {}
 void CL_MusicSetVolume(int32_t volume) { (void)volume; }
 void CL_MusicSetPosition(int32_t millisecs) { (void)millisecs; }
 void CL_MusicSetThematicVolume(int32_t volume) { (void)volume; }
+void CL_SetSoundBusGain(soundBus_t bus, uint8_t gain) { (void)bus; (void)gain; }
 void CL_MusicSetThematicPosition(int32_t millisecs) { (void)millisecs; }
 void Cmd_ForwardToServer(cstring_t text) {
     snprintf(test_forwarded_command, sizeof(test_forwarded_command), "%s", text ? text : "");

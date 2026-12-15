@@ -117,6 +117,7 @@ The server sends the resulting path/playlist string to the correct client. The g
 Music semantics are retained per Warcraft `GAMECLIENT` in `wc3MusicState_t` even while that slot is disconnected. `G_ClientBegin()` calls `G_MusicSyncClient()` after the slot becomes presentation-safe. The sync sends:
 
 - ordinary music volume;
+- the script's interface sound group gain;
 - thematic music volume;
 - stored map music;
 - any explicit/thematic current session that supersedes map music;
@@ -148,6 +149,14 @@ The game interpolates between the measured levels and sends the resulting linear
 script value for joins and saved games, so each sync applies the curve once. The raw Error sound served as the
 independent effects control. Repeating the 100, 64, and 32 settings against the same Orc1 passage put each
 peak within 0.6 dB of retail, and Orc1 was also silent at 4 and 0.
+
+`VolumeGroupSetVolume(SOUND_VOLUMEGROUP_MUSIC, scale)` scales the script's ordinary music level before the
+volume curve is applied. On the same Human1 passage, half group gain at script volume 127 matched script
+volume 64 with the group at full gain (−26.9 dBFS peak). Applying both put the peak at −33.9 dBFS.
+Matching the waveform over the full measurement window put both the 0.75 group scale and explicit level 96
+about 3.3 dB below full gain.
+`VolumeGroupReset()` restored it to −26.9 dBFS, keeping the script value of 64. Each player keeps their own
+group setting across a save and reload. The local Music slider still supplies its own multiplier.
 
 The in-game F10 Options button opens the stock `EscMenuOptionsPanel` category page; the Sound button switches to the Sound page (`hud_menu_sound.c`, [In-game Options](../../gameplay-and-sound-options.md#in-game-options)) by hiding the category/navigation frame. The shared `BottomButtonPanel` is hidden on the category page and shown with Sound, keeping OK/Cancel on the Sound page. Slider and checkbox edits preview live; OK accepts them and Cancel restores the entry values (a transaction over every cvar the window edits). This transaction spans ordinary options-window changes and ends on a full client-state clear without applying a stale snapshot. Sound controls edit only cvars registered `CVAR_UI`, so a multiplayer server cannot select or overwrite unrelated local preferences. `NetworkPanel` is a separate direct child of `EscMenuOptionsPanel`, so it must be explicitly hidden alongside the Gameplay/Video/Sound siblings; `game/generated/esc_menu_options_panel.h` must be generated from the retail `War3x.mpq` FDF so that this panel is bound.
 

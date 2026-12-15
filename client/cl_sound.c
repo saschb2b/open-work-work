@@ -35,10 +35,10 @@ static void CL_MenuAmbientFrame(void) {
     cl_menu_ambient.on = play;
 }
 
-/* The mixer's bus volumes from their cvars. A slider at zero is retail's unchecked Sound or Music box. */
-static void CL_SoundMix(soundMix_t *mix) {
+/* Game-authored bus gains scale the player's chosen mix. */
+static void CL_UpdateSoundMix(void) {
     bool const away = !Cvar_Integer("s_background", 1) && !SDL_GetKeyboardFocus();
-    *mix = (soundMix_t){
+    soundMix_t mix = {
         .master = away ? 0 : Cvar_Value("s_mastervolume", 1),
         .bus = {
             [S_BUS_EFFECTS] = Cvar_Value("s_volume", 1),
@@ -49,17 +49,22 @@ static void CL_SoundMix(soundMix_t *mix) {
         .range = (soundRange_t)Cvar_Integer("s_dynamics", S_RANGE_WIDE),
         .mono = Cvar_Integer("s_mono", 0) != 0,
     };
+    FOR_LOOP(i, S_BUS_COUNT) mix.bus[i] *= 1.0f - cl.sound_bus_loss[i] / 255.0f;
+    S_SetMix(&mix);
+    /* Silent speech is refused rather than played at zero, so a unit's portrait does not talk without a voice. */
+    S_MuteSounds(Cvar_Integer("s_responses", 1) && mix.bus[S_BUS_VOICE] > 0 ? 0 : SOUND_RESPONSE);
+}
+
+void CL_SetSoundBusGain(soundBus_t bus, uint8_t gain) {
+    cl.sound_bus_loss[bus] = UINT8_MAX - gain;
+    CL_UpdateSoundMix();
 }
 
 void CL_SoundFrame(void) {
     static char device[256]; /* the device the output is open on; "" the system's default */
     cstring_t const want = Cvar_String("s_device", "");
-    soundMix_t mix;
     CL_MenuAmbientFrame();
-    CL_SoundMix(&mix);
-    S_SetMix(&mix);
-    /* Silent speech is refused rather than played at zero, so a unit's portrait does not talk without a voice. */
-    S_MuteSounds(Cvar_Integer("s_responses", 1) && mix.bus[S_BUS_VOICE] > 0 ? 0 : SOUND_RESPONSE);
+    CL_UpdateSoundMix();
     if (!want || !strcmp(want, device)) return;
     snprintf(device, sizeof(device), "%s", want);
     S_SetDevice(device);

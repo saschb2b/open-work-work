@@ -1459,6 +1459,12 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
             case svc_sound:
                 CL_ParseSound(msg);
                 break;
+            case svc_sound_bus_gain: {
+                int const bus = MSG_ReadByte(msg);
+                int const gain = MSG_ReadByte(msg);
+                if (bus >= 0 && bus < S_BUS_COUNT && gain >= 0) CL_SetSoundBusGain(bus, gain);
+                break;
+            }
             case svc_music:
                 CL_ParseMusic(msg);
                 break;

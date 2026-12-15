@@ -26,6 +26,7 @@
 #include "g_unitrow.h"
 #include "jass/jlex.h"
 #include "world/g_day_night.h"
+#include "audio/volume_groups.h"
 
 /* Investigative score/result traces only. Arguments are not evaluated unless
  * WC3_DEBUG_SCORE=1 enables this instrumentation for the game module. */
@@ -897,6 +898,7 @@ struct client_s {
     messageLog_t message_log;
     struct { uint8_t to, player; } chat; /* Enter's chatTo_t and a private line's player number; saved raw */
     wc3MusicState_t music; /* client-local Warcraft music semantics; synced on ClientBegin */
+    wc3VolumeGroups_t volume_groups;
     uint32_t cinematic_end_time;       /* game time (ms) when current SetCinematicScene expires, 0 = none */
     uint32_t cinematic_voice_end_time; /* game time (ms) when Portrait Talk becomes Portrait, 0 = not talking */
 };

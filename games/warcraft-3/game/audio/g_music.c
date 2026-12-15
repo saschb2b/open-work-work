@@ -1,8 +1,6 @@
 #include "g_local.h"
 #include "g_unitrow.h"
 
-extern player_t *currentplayer;
-
 static uint32_t G_MusicNextSession(gameClient_t *client) {
     wc3MusicState_t *state;
 
@@ -67,11 +65,6 @@ static void G_MusicResolvePlaylist(gameClient_t *client, cstring_t music_name, s
     }
 }
 
-static edict_t *G_MusicRecipientEntity(gameClient_t *client) {
-    if (!client || !client->connected) return NULL;
-    return G_GetPlayerEntityByNumber(client->ps.number);
-}
-
 static void G_MusicWriteNamed(gameClient_t *client, musicCommand_t command, cstring_t music_name,
                               bool random, int32_t index, int32_t start_ms, int32_t fade_ms,
                               uint32_t played_mask, uint32_t session_id) {
@@ -79,7 +72,7 @@ static void G_MusicWriteNamed(gameClient_t *client, musicCommand_t command, cstr
     char playlist[WC3_MUSIC_NAME_MAX];
 
     if (command != MUSIC_CMD_SET_MAP && command != MUSIC_CMD_PLAY && command != MUSIC_CMD_PLAY_THEMATIC) return;
-    recipient = G_MusicRecipientEntity(client);
+    recipient = G_AudioRecipientEntity(client);
     if (!recipient) return;
 
     G_MusicResolvePlaylist(client, music_name, playlist, sizeof(playlist));
@@ -109,7 +102,7 @@ static void G_MusicWriteNamed(gameClient_t *client, musicCommand_t command, cstr
 static int32_t G_MusicScriptGain(int32_t volume) {
     static struct { int32_t volume, gain; } const levels[] = {
         {4, 0}, {8, 6}, {16, 12}, {24, 17}, {32, 23}, {48, 40},
-        {64, 52}, {80, 69}, {96, 80}, {100, 92}, {112, 104}, {127, 127},
+        {64, 52}, {80, 69}, {95, 87}, {96, 87}, {100, 92}, {112, 104}, {127, 127},
     };
 
     if (volume <= levels[0].volume) return 0;
@@ -139,7 +132,7 @@ static void G_MusicWriteSimple(gameClient_t *client, musicCommand_t command, int
             return;
     }
 
-    recipient = G_MusicRecipientEntity(client);
+    recipient = G_AudioRecipientEntity(client);
     if (!recipient) return;
     gi.Write(PF_BYTE, &(int32_t){ svc_music });
     gi.Write(PF_BYTE, &(int32_t){ command });
@@ -257,21 +250,18 @@ void G_MusicThematicSnapshot(gameClient_t *client, uint32_t thematic_session_id,
     restore->played_mask = played_mask;
 }
 
-static void G_MusicForRecipients(void (*callback)(gameClient_t *client, void *context), void *context) {
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        if (client) callback(client, context);
-        return;
-    }
-    FOR_LOOP(i, game.max_clients) callback(game.clients + i, context);
-}
-
 void G_MusicResetState(void) {
     FOR_LOOP(i, game.max_clients) {
         memset(&game.clients[i].music, 0, sizeof(game.clients[i].music));
         game.clients[i].music.volume = 127;
         game.clients[i].music.thematic_volume = 127;
+        game.clients[i].volume_groups = (wc3VolumeGroups_t){0};
     }
+}
+
+void G_MusicSyncVolume(gameClient_t *client) {
+    float const scale = 1.0f - client->volume_groups.music_loss;
+    G_MusicWriteSimple(client, MUSIC_CMD_SET_VOLUME, lroundf(client->music.volume * scale));
 }
 
 void G_MusicSyncClient(gameClient_t *client) {
@@ -282,7 +272,8 @@ void G_MusicSyncClient(gameClient_t *client) {
     state = &client->music;
     restore = G_MusicRestore(client);
 
-    G_MusicWriteSimple(client, MUSIC_CMD_SET_VOLUME, state->volume);
+    G_MusicSyncVolume(client);
+    G_VolumeGroupWriteUI(client);
     G_MusicWriteSimple(client, MUSIC_CMD_SET_THEMATIC_VOLUME, state->thematic_volume);
 
     switch (state->current_source) {
@@ -397,7 +388,7 @@ static void G_MusicSetMapClient(gameClient_t *client, void *context) {
 
 void G_MusicSetMap(cstring_t music_name, bool random, int32_t index) {
     musicSetMapContext_t context = { music_name, random, index };
-    G_MusicForRecipients(G_MusicSetMapClient, &context);
+    G_AudioForRecipients(G_MusicSetMapClient, &context);
 }
 
 static void G_MusicClearMapClient(gameClient_t *client, void *context) {
@@ -410,7 +401,7 @@ static void G_MusicClearMapClient(gameClient_t *client, void *context) {
 }
 
 void G_MusicClearMap(void) {
-    G_MusicForRecipients(G_MusicClearMapClient, NULL);
+    G_AudioForRecipients(G_MusicClearMapClient, NULL);
 }
 
 typedef struct {
@@ -432,7 +423,7 @@ static void G_MusicPlayClient(gameClient_t *client, void *context) {
 
 void G_MusicPlay(cstring_t music_name, int32_t start_ms, int32_t fade_ms) {
     musicPlayContext_t context = { music_name, MAX(0, start_ms), MAX(0, fade_ms) };
-    G_MusicForRecipients(G_MusicPlayClient, &context);
+    G_AudioForRecipients(G_MusicPlayClient, &context);
 }
 
 static void G_MusicStopClient(gameClient_t *client, void *context) {
@@ -442,7 +433,7 @@ static void G_MusicStopClient(gameClient_t *client, void *context) {
 }
 
 void G_MusicStop(bool fade_out) {
-    G_MusicForRecipients(G_MusicStopClient, &fade_out);
+    G_AudioForRecipients(G_MusicStopClient, &fade_out);
 }
 
 static void G_MusicResumeClient(gameClient_t *client, void *context) {
@@ -452,7 +443,7 @@ static void G_MusicResumeClient(gameClient_t *client, void *context) {
 }
 
 void G_MusicResume(void) {
-    G_MusicForRecipients(G_MusicResumeClient, NULL);
+    G_AudioForRecipients(G_MusicResumeClient, NULL);
 }
 
 static void G_MusicPlayThematicClient(gameClient_t *client, void *context) {
@@ -470,7 +461,7 @@ static void G_MusicPlayThematicClient(gameClient_t *client, void *context) {
 
 void G_MusicPlayThematic(cstring_t music_name, int32_t start_ms) {
     musicPlayContext_t context = { music_name, MAX(0, start_ms), 0 };
-    G_MusicForRecipients(G_MusicPlayThematicClient, &context);
+    G_AudioForRecipients(G_MusicPlayThematicClient, &context);
 }
 
 void G_MusicMapTransitionFinished(gameClient_t *client) {
@@ -525,7 +516,7 @@ static void G_MusicEndThematicClient(gameClient_t *client, void *context) {
 }
 
 void G_MusicEndThematic(void) {
-    G_MusicForRecipients(G_MusicEndThematicClient, NULL);
+    G_AudioForRecipients(G_MusicEndThematicClient, NULL);
 }
 
 typedef struct { int32_t value; } musicValueContext_t;
@@ -533,12 +524,12 @@ typedef struct { int32_t value; } musicValueContext_t;
 static void G_MusicSetVolumeClient(gameClient_t *client, void *context) {
     int32_t value = ((musicValueContext_t *)context)->value;
     client->music.volume = value;
-    G_MusicWriteSimple(client, MUSIC_CMD_SET_VOLUME, value);
+    G_MusicSyncVolume(client);
 }
 
 void G_MusicSetVolume(int32_t volume) {
     musicValueContext_t context = { MAX(0, MIN(volume, 127)) };
-    G_MusicForRecipients(G_MusicSetVolumeClient, &context);
+    G_AudioForRecipients(G_MusicSetVolumeClient, &context);
 }
 
 static void G_MusicSetPositionClient(gameClient_t *client, void *context) {
@@ -550,7 +541,7 @@ static void G_MusicSetPositionClient(gameClient_t *client, void *context) {
 
 void G_MusicSetPosition(int32_t millisecs) {
     musicValueContext_t context = { MAX(0, millisecs) };
-    G_MusicForRecipients(G_MusicSetPositionClient, &context);
+    G_AudioForRecipients(G_MusicSetPositionClient, &context);
 }
 
 static void G_MusicSetThematicVolumeClient(gameClient_t *client, void *context) {
@@ -561,7 +552,7 @@ static void G_MusicSetThematicVolumeClient(gameClient_t *client, void *context) 
 
 void G_MusicSetThematicVolume(int32_t volume) {
     musicValueContext_t context = { MAX(0, MIN(volume, 127)) };
-    G_MusicForRecipients(G_MusicSetThematicVolumeClient, &context);
+    G_AudioForRecipients(G_MusicSetThematicVolumeClient, &context);
 }
 
 static void G_MusicSetThematicPositionClient(gameClient_t *client, void *context) {
@@ -573,5 +564,5 @@ static void G_MusicSetThematicPositionClient(gameClient_t *client, void *context
 
 void G_MusicSetThematicPosition(int32_t millisecs) {
     musicValueContext_t context = { MAX(0, millisecs) };
-    G_MusicForRecipients(G_MusicSetThematicPositionClient, &context);
+    G_AudioForRecipients(G_MusicSetThematicPositionClient, &context);
 }

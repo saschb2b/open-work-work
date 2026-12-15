@@ -174,6 +174,10 @@ Version 266 (browser 126) stores each player's removed hero count for training p
 client record (#1928). After a reload, the next hero still requires the same town hall tier.
 `wc3_altar_hero_history.removal_preserves_training_tier_through_save_load` checks the restored order gate and tooltip.
 
+Version 270 (browser 130) stores the script's music and UI group attenuations in each raw client record (#1983).
+In a 1.29.2 checkpoint, reloading after a reset recovered the two group gains. The engine republishes the restored
+gains to the affected client with its music state. `wc3_volume_groups.*` covers the reset and reload separately.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
