@@ -25,6 +25,13 @@ applies it to every card: the unit
 card at each return of `G_GetCommandButtons`, and the build menu (`G_BuildMenuButtons`, `skills/s_build.c`), where
 Cancel's cell counts as taken first. It returns the count of buttons left, packed at the front in card order.
 
+## Undead town halls
+
+Halls of the Dead (`unp1`) and Black Citadel (`unp2`) keep their automatic weapons. Their cards leave manual
+Stop and Attack off. With the upper-right cell free, Research Backpack (`Rupm`) keeps its authored position
+at 3,0 and its Tomb of Relics requirement. Necropolis already follows that card layout. Armed towers retain
+their manual weapon commands.
+
 ## Measurements
 
 Measured 2026-12-13 with `tools/oww.py retail` on an Altar of Kings whose `Trains` list names Paladin copies, each

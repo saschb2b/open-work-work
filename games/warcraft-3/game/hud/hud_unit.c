@@ -994,6 +994,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     bool is_burrow;
     bool burrow_occupied;
     bool armed_structure;
+    bool undead_hall;
 
     if (!ent || !ent->class_id || !buttons) {
         return 0;
@@ -1004,7 +1005,8 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     a = ent->data.UnitAbilities;
     is_burrow = S_CargoIsBurrow(ent);
     burrow_occupied = is_burrow && ent_hold && ent_hold->count > 0;
-    armed_structure = G_UnitIsStructure(ent) &&
+    undead_hall = ent->class_id == MAKEFOURCC('u','n','p','1') || ent->class_id == MAKEFOURCC('u','n','p','2');
+    armed_structure = !undead_hall && G_UnitIsStructure(ent) &&
         ((w->attack1.damageDice && S_UnitAttackSlotEnabled(ent, 0)) ||
          (w->attack2.damageDice && S_UnitAttackSlotEnabled(ent, 1)));
 
@@ -1051,7 +1053,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
          * occupied, when their attack slot is enabled. */
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdStop, false, 0);
     }
-    if (!S_UnitPolymorphed(ent) && S_AncientCanShowRootedAttackCommand(ent) &&
+    if (!undead_hall && !S_UnitPolymorphed(ent) && S_AncientCanShowRootedAttackCommand(ent) &&
         ((w->attack1.damageDice != 0 && S_UnitAttackSlotEnabled(ent, 0)) ||
          (w->attack2.damageDice != 0 && S_UnitAttackSlotEnabled(ent, 1))) && (!is_burrow || burrow_occupied)) {
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdAttack, false, 0);
