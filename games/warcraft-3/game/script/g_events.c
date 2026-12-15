@@ -1,6 +1,7 @@
 #include <float.h>
 #include "g_local.h"
 #include "jass/jass.h"
+#include "pawn_item_events.h"
 #include "player_state_events.h"
 #include "player/player_state.h"
 
@@ -773,6 +774,26 @@ void G_RunEvents(void) {
     events_running = true;
     events_drain();
     events_running = false;
+}
+
+/* A pawn's callbacks run before the item leaves the inventory. Dispatch only this sale's events, one at a time,
+ * so a nested sale can finish inside its caller's action without running the remaining outer callbacks early. */
+void G_RunPawnItemEventsNow(edict_t *carrier, edict_t *item, edict_t *shop) {
+    static EVENTTYPE const types[] = {
+        EVENT_PLAYER_UNIT_PAWN_ITEM, EVENT_UNIT_PAWN_ITEM, EVENT_PLAYER_UNIT_DROP_ITEM, EVENT_UNIT_DROP_ITEM
+    };
+    if (!level.vm) return;
+    uint32_t const item_serial = item->serial;
+    gameEvent_t evt = {
+        .edict = carrier, .edict_spawn_time = carrier->spawn_time, .edict_spawn_tracked = true,
+        .source = item, .source_spawn_time = item->spawn_time, .source_spawn_tracked = true,
+        .sold_unit = shop, .sold_unit_spawn_time = shop->spawn_time,
+    };
+    FOR_LOOP(i, sizeof(types) / sizeof(*types)) {
+        if (!item->inuse || item->serial != item_serial || G_IsDeferredFree(item)) break;
+        evt.type = types[i];
+        G_ExecuteEvent(&evt, level.events.write);
+    }
 }
 
 #define MAX_EVENTS_NOW_DEPTH 16 // nested G_RunEventsNow calls; a spell an EFFECT trigger casts runs its own, and a

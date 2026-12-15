@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "script/pawn_item_events.h"
 #include "skills/s_skills.h"
 #include "units/stock.h"
 
@@ -1495,6 +1496,17 @@ float G_ShopPawnReach(edict_t const *carrier, edict_t const *shop) {
     return G_ItemReach(ITEM_REACH_PAWN) + MAX(0.0f, carrier->collision) + MAX(0.0f, shop->collision);
 }
 
+static struct { edict_t const *item; uint32_t serial; } pawn_items[16];
+static uint32_t pawn_depth;
+
+bool G_ShopItemBeingPawned(edict_t const *item) {
+    if (!item || !item->inuse) return false;
+    FOR_LOOP(i, pawn_depth) {
+        if (pawn_items[i].item == item && pawn_items[i].serial == item->serial) return true;
+    }
+    return false;
+}
+
 /* Everything a sale needs but the distance: shop authority, the Apit marker, ownership and a pawnable carried
  * item. The walk to the shop asks this every frame and G_ShopPawnItem once more on arrival. */
 bool G_ShopCanPawnItem(shopPawnItemParams_t const *params) {
@@ -1502,9 +1514,13 @@ bool G_ShopCanPawnItem(shopPawnItemParams_t const *params) {
     item_t *rec = G_ItemState(item);
     gameClient_t *client = params->clent ? params->clent->client : NULL;
 
-    if (!G_CanUseItemShop(client, shop) || !G_ActorHasSkill(shop, "Apit") ||
-        !carrier || carrier->s.player != client->ps.number || !rec ||
-        rec->carrier != carrier || rec->in_world) return false;
+    if (!G_UnitIsWorldActive(shop) || M_IsDead(shop) || G_IsDeferredFree(shop) ||
+        !G_CanUseItemShop(client, shop) || !G_ActorHasSkill(shop, "Apit") ||
+        !G_UnitIsWorldActive(carrier) || M_IsDead(carrier) || G_IsDeferredFree(carrier) ||
+        carrier->s.player != client->ps.number || !rec ||
+        G_IsDeferredFree(item) || rec->carrier != carrier || rec->in_world ||
+        rec->inventory_slot < 0 || rec->inventory_slot >= MAX_INVENTORY ||
+        G_InventoryItem(carrier, rec->inventory_slot) != item || G_ShopItemBeingPawned(item)) return false;
     return G_ItemIsPawnable(item);
 }
 
@@ -1536,6 +1552,18 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
 
     if (!params || !G_ShopCanPawnItem(params) ||
         Vector2_distance(&carrier->s.origin2, &shop->s.origin2) > G_ShopPawnReach(carrier, shop)) return false;
+    if (pawn_depth == sizeof(pawn_items) / sizeof(*pawn_items)) {
+        fprintf(stderr, "WC3 shop: too many nested pawn callbacks\n");
+        return false;
+    }
+    uint32_t const carrier_serial = carrier->serial, item_serial = item->serial, shop_serial = shop->serial;
+    pawn_items[pawn_depth].item = item;
+    pawn_items[pawn_depth++].serial = item_serial;
+    G_RunPawnItemEventsNow(carrier, item, shop);
+    pawn_depth--;
+    /* A callback may hand the item off, consume it or remove a participant. Never sell the replacement edict. */
+    if (carrier->serial != carrier_serial || item->serial != item_serial || shop->serial != shop_serial ||
+        !G_ShopCanPawnItem(params)) return false;
     shopPawnValue_t const pawn = G_ShopPawnValue(item);
     G_RemoveItem(item);
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, pawn.gold);
