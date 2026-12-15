@@ -67,11 +67,11 @@ and then once a second, 7 hits from 0.0 to 6.1 (#1789; `wc3_bladestorm_ticks.*`)
 
 ## The other wave spells
 
-Checked against their own rows; none adds a delay to its interval, and only Death and Decay changed:
+The engine uses these pulse schedules for the stock rows.
 
 | Spell | Interval | Channel | Engine |
 |---|---|---|---|
-| Starfall `AEsf` | `DataB` Damage Interval (1.5) | `HeroDur` 30 | a wave at the cast, then every interval; the end is checked before the wave: 20 waves in 30 s |
+| Starfall `AEsf` | `DataB` Damage Interval (1.5) | `Dur` 45 | a wave at EFFECT, then every interval, for 30 waves in 45 s |
 | Tranquility `AEtq` | `DataB` Heal Interval (1) | `HeroDur` 15 | as Starfall: 15 heals in 15 s |
 | Death and Decay `AUdd`, `SNdd` | none in the row: 1 s, from the `Udd1` label "Max Life Drained per Second (%)" | `HeroDur` 35 | a pulse at the cast, then every second; the end is checked before the pulse, so none falls at 35 s |
 | Earthquake `AOeq` | none in the row: 1 s, from the `Oeq2` label "Damage per Second to Buildings", after `DataA` Effect Delay (0.5) | `Dur` 25 | the end is checked before the pulse: 25 pulses in 25 s (`EARTHQUAKE_PULSE_MS`) |
@@ -114,11 +114,17 @@ as Death and Decay always did. This count is inferred from the tooltips; retail'
 
 **Starfall pierces spell immunity** (#1815). `tools/parity/probes/hero-effects-nelf.j`, round "Starfall" (level 1,
 2000-life units of 0 armor): a magic-immune Footman (`hfoo` + `ACmi`) took 28 to 30 stars of 50 as the plain Footman
-did, an Archmage 35 a star (the armor table's Hero 0.70), a Scout Tower 17.5 (`DataC` 0.35). `starfall_think` deals
-each star through `S_SpellDamageUltimate(..., false)`: immunity pierced, armor table kept. 1.29.2 also drops each
-star on its own random delay (first star 2.1 to 3.5 s after the cast, then about every 1.5 s, jittered per unit),
-so it lands 5-10% less than the engine's common beat; that part is not reproduced (#1815). Test:
-`t_starfall_spell_immune.c`.
+did, and an Archmage took 35 a star (the armor table's Hero 0.70). `starfall_think` deals each star through
+`S_SpellDamageUltimate(..., false)` and keeps Starfall's `DataC` building reduction in floating point. A Scout
+Tower takes 50 × 0.35 = 17.5 per hit in both its health and its damage callback. Tests:
+`t_starfall_spell_immune.c`, `t_starfall_building_damage.c`.
+
+In two matching groups of stationary targets, both casts reached EFFECT at 3.500 s. Retail first-hit times
+ranged from 5.127 to 6.564 s. The full-channel Footman's first three hits were 5.127, 6.621 and 8.752 s. The
+immune Footman's were 5.843, 6.681 and 8.047 s. The changing intervals rule out a single shared phase or fixed
+per-target offset. Retail landed 26–29 hits per target in the full group and 1–2 in the group stopped at
+7.250 s, with no hits after either channel ended. Open Work Work still hits on EFFECT and every 1.5 s while
+channeling. The mechanism behind the retail delay and any state that must persist remain open in #1815.
 
 Earthquake's second is not a field either, but its `DataB` label and tooltip ("`<AOeq,DataB1>` damage per second to
 buildings ... Lasts `<AOeq,Dur1>` seconds") give it, as `Udd1` does Death and Decay's; the engine already pulsed so,
