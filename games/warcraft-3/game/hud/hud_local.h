@@ -65,7 +65,7 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define WC3_HUD_IDLE_WORKER_X     0.0050f
 #define WC3_HUD_IDLE_WORKER_Y     0.3925f
 #define WC3_HUD_IDLE_WORKER_SIZE  0.0375f
-#define WC3_HUD_COMMAND_ERROR_Y   0.4145f // UI units from the top; the error line's row, once shared with the old idle-worker top
+#define WC3_HUD_COMMAND_ERROR_Y   0.3985f // UI units from top; Holy Light refusal baseline at y 527 on a 768-line screen
 #define BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP 0.0040f // normalized UI units; separates a leaderboard from a visible timer
 #define WC3_MESSAGE_LOG_TEXT_SIZE \
     (WC3_MESSAGE_LOG_MAX_ENTRIES * (WC3_MESSAGE_LOG_ENTRY_SIZE + 4) + 1)

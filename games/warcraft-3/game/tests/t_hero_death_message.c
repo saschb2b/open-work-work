@@ -10,7 +10,7 @@
 #include "t_utils.h"
 
 #define HDM_PLAYERS 3 // players; the reader 0, its ally 1 and their enemy 2
-#define HDM_LINE(words) "|cff0042ffMoriune the Mighty|r the Paladin (level 3) " words // 0042ff: colour 1, the ally's
+#define HDM_LINE(words) "|cff0042ffMoriune the Mighty|r  the Paladin (level 3) " words // 0042ff: colour 1, the ally's
 
 static char hdm_names[HDM_PLAYERS][8] = { "Reader", "Ally", "Foe" };
 

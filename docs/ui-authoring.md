@@ -35,6 +35,13 @@ campaign titles legible when the right edge of a wide window places them over br
 
 ### Passive FDF tooltips
 
+`UI_WriteTooltipFrame` sets the shared tooltip label's font size and line advance from
+`UI\MiscUI.txt` → `[FontHeights]` → `ToolTipDesc` (0.011). Without the advance, the client's default
+label spacing puts wrapped lines about 20 pixels apart at 1024×768. Retail steps 14 pixels.
+With `tools/parity/probes/input-cards.j`, hover the second bottom button at `s43` (Liquid Fire)
+and the first at `s65` (Cannibalize). The descriptions occupy six and two lines respectively.
+The single label still uses the same advance between sections, where retail leaves extra space.
+
 `uiFrame_t.tooltip` is a generic hover contract, not a command-button-only field. Persistent HUD hit testing treats a frame with non-empty tooltip text as hoverable even when `onclick` is empty; this is required for passive FDF labels such as the WC3 resource bar. Do not add fake click commands merely to make a frame hoverable. `FT_TOOLTIPTEXT` remains the shared presentation proxy. When multiple visible HUD layers serialize that presentation frame, the client draws it only in the layer/window that owns the current hovered source.
 
 For the WC3 resource bar, `ResourceBarGoldText`, `ResourceBarLumberText`, `ResourceBarSupplyText`, and `ResourceBarUpkeepText` are the stable named anchors. The retail resource icon textures are unnamed, so bind passive resource help to the named FDF value frames rather than creating project-owned icon geometry. Gold/Lumber/Food resource `Tip` headings use the generic `{value}` marker; `SCR_GetTooltipText()` expands it from the hovered frame's current `Stat` display value, preventing a server-authored layout packet from freezing an older amount while replicated playerstate continues to change. The descriptive `Ubertip` remains driven by Warcraft `GlobalStrings.fdf`. Upkeep prefers split `RESOURCE_UBERTIP_UPKEEP_INFO[_WOOD]` rows, preserves a base body that already contains tier ranges, and generates a gameplay-data-backed fallback legend if neither representation supplies one. See [WC3 food and upkeep](games/warcraft-3/food-and-upkeep.md).

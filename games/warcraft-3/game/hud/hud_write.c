@@ -221,7 +221,10 @@ void UI_WriteCommandError(edict_t *ent, cstring_t text) {
         frame.text = text;
         frame.color = COLOR32_BLACK;
         frame.textLength = strlen(text);
-        label.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE);
+        /* Holy Light refusal at 768 and 720 lines measures 17 and 16 px per em. The small HUD font
+         * was 13 and 12 px, while registering WorldFrameMessage's full 0.015 gave 19 and 18 px. */
+        cstring_t font = Theme_String("MessageFont", "Fonts\\FRIZQT__.TTF");
+        label.font = GI_FontIndex(&gi, font, 13);
         label.textalignx = FONT_JUSTIFYLEFT;
         label.textaligny = FONT_JUSTIFYTOP;
         UI_SetFrameRect(&frame, WC3_HUD_PORTRAIT_X + 0.001f,
@@ -255,7 +258,18 @@ void UI_WriteTooltipFrame(void) {
     tooltip.background.BackgroundInsets[2] = 0.0025f;
     tooltip.background.BackgroundInsets[3] = 0.0025f;
     tooltip.background.TileBackground = true;
-    tooltip.text.font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE);
+    /* A tooltip advances one ToolTipDesc height per wrapped line. The default label advance
+     * put the lines 20 px apart instead of 14 at 1024x768, even with the smaller HUD font. */
+    cstring_t height = Stb_IniCacheFind(&game.config.misc, "FontHeights", "ToolTipDesc");
+    float line = height ? (float)atof(height) : 0;
+    if (!(line > 0 && line <= UI_BASE_HEIGHT)) {
+        /* HACK: retain the stock height for incomplete data sets. */
+        fprintf(stderr, "MiscUI.txt: invalid or missing FontHeights.ToolTipDesc, using 0.011\n");
+        line = 0.011f;
+    }
+    cstring_t font = Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF");
+    tooltip.text.font = GI_FontIndex(&gi, font, (uint32_t)(line * UI_FONT_COORD_SCALE + 0.5f));
+    tooltip.text.lineheight = (uint16_t)(line * UI_FRAMEPOINT_SCALE);
     tooltip.text.textalignx = FONT_JUSTIFYLEFT;
     tooltip.text.textaligny = FONT_JUSTIFYTOP;
     tooltip.text.flags = UILABEL_ICONS; /* UI_FormatTooltip writes inline images for the cost line. */
@@ -264,9 +278,9 @@ void UI_WriteTooltipFrame(void) {
         frame.size.width = 0.220f;
         frame.size.height = 0.100f;
         UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, 0.0f, false);
-        UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, 0.340f, true);
+        UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, 0.337f, true);
     } else {
-        UI_SetFrameRect(&frame, 0.580f, 0.340f, 0.220f, 0.100f);
+        UI_SetFrameRect(&frame, 0.580f, 0.337f, 0.220f, 0.100f);
     }
     UI_WriteProxyFrame(&frame, &tooltip, sizeof(tooltip));
 }

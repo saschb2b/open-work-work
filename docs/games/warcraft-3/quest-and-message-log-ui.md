@@ -12,7 +12,7 @@ server-authored HUD dialogs.
   bounded `client_s.message_log` retains both that text and
   triggered transmission dialogue after the transient presentation expires or
   `ClearTextMessages` clears it.
-- Command errors use `UI_ShowTransientText` and do not enter the Message Log.
+- Command errors use `UI_WriteCommandError` on their own replacing layer and do not enter the Message Log.
 - `UpperButtonBarQuestsButton` sends the existing `quests` client command.
 - `UpperButtonBarChatButton` currently sends `log`, implementing the
   single-player Log role of Warcraft's fourth system button. Multiplayer Chat
@@ -215,7 +215,12 @@ immediates passed to the size and `SetPoint` calls after it (`objdump -d -M inte
 | `WorldFrameTopMessage` (upkeep) | | | `WorldFrameTopMessage=0.024` |
 | `WorldFrameChatMessage` (chat) | | | `WorldFrameChatMessage=0.013` |
 
-So the game messages box runs from x 0.052 to 0.552 and from 0.2305 to 0.4805 above the screen bottom, above the
+The error frame's nominal height and the size that reproduces its ink differ. In the Lost Temple
+`input-cooldown.j` probe, send `s1`, then `s2`, then press T. The yellow refusal spans about 151 px at
+1024×768 and 138 px at 1280×720 in 1.29.2. Registering size 15 gave about 165 and 152 px. Size 13
+with the label top at 0.3985 fits both within a few pixels. This is local to the command error label.
+
+The game messages box runs from x 0.052 to 0.552 and from 0.2305 to 0.4805 above the screen bottom, above the
 console and the portrait; `UI_LoadHudMessage` builds exactly that (BOTTOM on the root's BOTTOM at
 (-0.098, 0.2305)) and reads the font height from `MiscUI.txt`, as size * 1000 like an FDF font. JASS x,y shift the
 box from that point toward (0.8, 0.452) by `max(x, 0)` and `max(y, 0)` (`0x5f4860`, no upper clamp). Its height is

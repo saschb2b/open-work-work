@@ -2,3 +2,6 @@
 
 // Fixture value, deliberately not the stock 0.015, so a test sees the game message font come from this file.
 WorldFrameUnitMessage=0.017
+
+[FontHeights]
+ToolTipDesc=0.011

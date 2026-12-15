@@ -25,6 +25,10 @@ player 2 their enemy. Each phase kills one or more Heroes.
   Elf read "%s the %s (level %d) has fallen.", Orc "has been slain." and Undead "has been killed.". The race was
   fixed through a copy of the map with the w3i's fixed player settings on.
 - **Values:** the Hero's proper name, in its owner's player colour; the unit's name; the Hero's level.
+- **Name spacing:** in a Lost Temple control, print the same Hero's `GetHeroProperName` and the remainder
+  of the line with `DisplayTimedTextToPlayer` before `KillUnit`. At 1024×768 the plain name, a name ending
+  in `|r` and a colour change before the space all put “the” at the same x. The death notice matched
+  the copy with **two** spaces after the name. Keep the extra gap in the notice, away from generic text layout.
 - **Where:** in the game messages and in the Message Log (F12).
 - `Herodies` ("%s has fallen in battle.") was not shown in any phase.
 
