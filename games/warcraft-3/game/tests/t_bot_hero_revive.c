@@ -25,7 +25,7 @@ enum {
     REV_LUMBER = 90, // lumber; its price, not the stock 100
     REV_LEVEL = 3, // hero level; makes the revival price differ from the base factor
     REV_GOLD_COST = 280, // gold; 400 * (0.5 + 0.1 * (3 - 1))
-    REV_LUMBER_COST = 27, // lumber; 90 * (0.1 + 0.1 * (3 - 1))
+    REV_LUMBER_COST = 25, // lumber; 90 * (0.1 + 0.1 * (3 - 1)) rounds down from 27 to 25 at the Altar
 };
 
 static const char rev_balance_slk[] =
