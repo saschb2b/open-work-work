@@ -1497,9 +1497,9 @@ bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *o
  * CreateUnit's structures in 64-unit steps (G_PlaceCreatedStructure, #684): each search sets its own ring limit,
  * each from its south-west corner east along the south row, north up the east column, west along the north row and
  * south down the west column, testing each spot after its step. OUT is written only when a spot fits. */
-bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out) {
+static bool G_WalkRingsFrom(vec2_t const *centre, float step, int first, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out) {
     static int const dir[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
-    for (int ring = 1; ring <= rings; ring++) {
+    for (int ring = first; ring <= rings; ring++) {
         int x = -ring, y = -ring;
         FOR_LOOP(side, 4) FOR_LOOP(i, 2 * ring) {
             vec2_t spot;
@@ -1511,8 +1511,12 @@ bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFi
     return false;
 }
 
+bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out) {
+    return G_WalkRingsFrom(centre, step, 1, rings, fits, ctx, out);
+}
+
 /* A spot the unit CTX may leave a producer to: outside every cell of each building's pathing texture, the unbuildable
- * border included (a 12x12 Barracks or Tavern lets out on ring 6, a 16x16 Castle on ring 8; a Mercenary Camp's
+ * border included (a 12x12 Barracks or Tavern lets out on ring 7, a 16x16 Castle on ring 9; a Mercenary Camp's
  * Troll passed over the spots on the Tavern's border beside it, #1775), on pathable ground for the unit's radius and
  * free of occupied cells. A Footman 20 east and 52 south of the first spot leaves it free despite
  * overlapping circles, while one 23 east and 20 south holds three candidate spots (#1775). */
@@ -1532,16 +1536,15 @@ static bool SP_UnitExitFits(void *ctx, vec2_t const *spot) {
     return CM_PointIsPathableForRadiusFlags(spot, unit->collision, M_UnitStaticPathingFlags(unit));
 }
 
-/* Where a trained, sold or awakened unit appears beside its producer, as 1.29.2 puts it (#1775, probe
- * unit-exit-spot.j): the free-spot ring walk of G_WalkFreeSpotRings in 32-unit steps around the centre of the pathing
- * cell south-west of the producer's origin (a building's origin is a cell corner), the first fitting spot taken.
- * Two Footmen from a Barracks left 64 apart, three Heroes from a Tavern 96 apart, along the south row from (-176,
- * -208). This replaced 64-unit rings around the origin itself, which put every unit 16 off and Heroes 64 apart. */
+/* Start beyond the producer's footprint around the cell containing its origin. A blocked south row
+ * distinguishes this from the same first spot around the south-west cell. A 12x12 Camp continues
+ * east to (+240,-208) and turns west at (+240,+240) in 1.29.2 (#2191). */
 bool SP_FindUnitExitPosition(edict_t *producer, edict_t *unit, vec2_t *out, float *angle) {
-    vec2_t const min = CM_GetWorldBounds().min, o = producer ? producer->s.origin2 : (vec2_t){ 0 };
-    vec2_t const cell = { min.x + (ceilf((o.x - min.x) / UNSTUCK_CELL) - 0.5f) * UNSTUCK_CELL,
-                          min.y + (ceilf((o.y - min.y) / UNSTUCK_CELL) - 0.5f) * UNSTUCK_CELL };
-    if (!producer || !unit || !out || !angle || !G_WalkFreeSpotRings(&cell, UNSTUCK_CELL, UNSTUCK_RINGS, SP_UnitExitFits, unit, out))
+    if (!producer || !unit || !out || !angle) return false;
+    vec2_t const o = producer->s.origin2, cell = G_UnstuckCellCenter(&o);
+    pathTex_t const *tex = producer->pathtex;
+    int const first = tex ? 1 + MIN(tex->width, tex->height) / 2 : 1;
+    if (!G_WalkRingsFrom(&cell, UNSTUCK_CELL, first, UNSTUCK_RINGS, SP_UnitExitFits, unit, out))
         return false;
     *angle = atan2f(out->y - o.y, out->x - o.x);
     return true;
