@@ -1307,7 +1307,6 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     /* A 40-point hit with Vampirism (+12) deals 32.5 at armor 10, not 37 (#2263). */
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
-    /* TODO (#2169): Fragmentation Shards' splash-ring amounts remain unmeasured. */
     damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0.0f) return;
     /* Defend deflects a Piercing hit as it lands, once more after the missile's own roll (#1763). */
@@ -1445,6 +1444,26 @@ static bool artillery_splash_target_allowed(edict_t *attacker, edict_t *target, 
             level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral);
 }
 
+/* #2169: a separate hit after the shell, including beyond its splash. The stock
+ * small radius (250) takes precedence inside the medium radius (275). */
+static void fragmentation_shards(edict_t *attacker, vec2_t const *impact, uint32_t attack_type) {
+    uint32_t const code = MAKEFOURCC('A','f','s','h');
+    uint32_t const rank = G_UnitAbilityLevel(attacker, code);
+    if (!rank || !G_UnitAbilityResearchAvailable(attacker, code)) return;
+    float const full = S_SpellNumber(code, ABILITY_NUMBER_AREA, rank);
+    float const medium = S_SpellData(code, rank, 1);
+    float const small = S_SpellData(code, rank, 2);
+    FILTER_EDICTS(unit, unit->inuse && unit->unit_state && unit != attacker) {
+        uint32_t const defense = unit->unit_state->defense_type;
+        if (defense != 1 && defense != 7) continue; /* Medium and Unarmored */
+        float const distance = Vector2_distance(&unit->s.origin2, impact) - MAX(0.0f, unit->collision);
+        if (distance > MAX(full, MAX(medium, small)) || !S_SpellAllowsAreaTarget(code, attacker, unit)) continue;
+        uint32_t const field = distance <= full ? 3 : distance <= small ? 5 : 4;
+        float const damage = attack_damage_type(attacker, unit, S_SpellData(code, rank, field), attack_type);
+        if (damage > 0) attack_area_damage(unit, attacker, damage);
+    }
+}
+
 /* Artillery snapshots an impact point, while Missile Splash resolves around a
  * homing unit on arrival. Both use the authored rings and only the primary
  * victim receives attack-hit listeners. */
@@ -1501,6 +1520,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
             attack_area_damage(other, attacker, damage);
         }
     }
+    if (!missile_splash && attacker->inuse) fragmentation_shards(attacker, impact, profile->attack_type);
     if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker &&
         attack_hit_valid(attacker, primary)) {
         hit.raw = (float)raw_damage;

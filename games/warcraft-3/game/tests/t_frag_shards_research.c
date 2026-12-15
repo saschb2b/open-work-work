@@ -7,10 +7,10 @@
 #include "t_utils.h"
 #include "../skills/s_skills.h"
 
-#define FSR_HIT 50.0f // damage; the hit S_HumanAttackDamage adds the shards' bonus to
-#define FSR_LARGE 2   // defense type index; Large, Afsh's DataE
+#define FSR_HIT 50.0f // raw shell damage
+#define FSR_LARGE 2   // defense type index; Heavy takes no shards
 
-/* Afsh with a non-stock Large bonus of 7 (DataC small, DataD medium, DataE large; stock 25/18/12), and a non-stock
+/* Afsh with non-stock ring damage (DataC full, DataD medium, DataE small; stock 25/18/12), and a non-stock
  * ability A0rq that checks dependencies. */
 static char const fsr_abilities[] =
     "ID;PWXL;N;EBB;Y3;X7\n"
@@ -52,11 +52,22 @@ static void fsr_teardown(void) {
 /* The stock link, from the fixture's HumanAbilityFunc.txt ([Afsh] Requires=Rhfs). */
 TEST(wc3_frag_shards_research, the_shards_wait_for_rhfs) {
     edict_t *foot, *mortar = fsr_setup(&foot);
+    artillery_t profile = { .attack_type = ATK_CHAOS, .area_targets = WC3_TARGET_FLAG_GROUND };
+    foot->targtype = TARG_GROUND;
+    foot->svflags |= SVF_MONSTER;
+    foot->health.value = foot->health.max_value = 500;
+    foot->unit_state->armor_value = 0;
     T_ASSERT(!G_UnitAbilityResearchAvailable(mortar, MAKEFOURCC('A','f','s','h')));
     T_FEQ(S_HumanAttackDamage(mortar, foot, FSR_HIT), FSR_HIT, 0.001f);
+    foot->unit_state->defense_type = 1; /* Medium */
+    S_ResolveArtilleryPointHit(mortar, NULL, &foot->s.origin2, FSR_HIT, &profile);
+    T_FEQ(foot->health.value, 450, 0.001f);
     G_SetPlayerTechResearched(&game.clients[0], MAKEFOURCC('R','h','f','s'), 1);
     T_ASSERT(G_UnitAbilityResearchAvailable(mortar, MAKEFOURCC('A','f','s','h')));
-    T_FEQ(S_HumanAttackDamage(mortar, foot, FSR_HIT), FSR_HIT + 7.0f, 0.001f);
+    S_ResolveArtilleryPointHit(mortar, NULL, &foot->s.origin2, FSR_HIT, &profile);
+    T_FEQ(foot->health.value, 379, 0.001f); /* shell plus DataC's 21 */
+    foot->unit_state->defense_type = FSR_LARGE;
+    T_FEQ(S_HumanAttackDamage(mortar, foot, FSR_HIT), FSR_HIT, 0.001f);
     fsr_teardown();
 }
 
