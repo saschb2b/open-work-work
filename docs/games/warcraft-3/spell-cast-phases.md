@@ -514,7 +514,7 @@ The four neutral owners skip the fog part of that test (#1743): they have no fog
 `G_FowPlayerCanHoverEntity` put every enemy in their fog and a Neutral Hostile creep refused every script cast at
 one. `tools/parity/probes/neutral-fogged-target.j` had a Kobold Geomancer's Slow taken at noon at a Footman 200,
 1457 and 2991 away, past any creep's sight, with `IsUnitVisible(footman, Neutral Hostile)` true at each distance.
-At midnight the same creeps were asleep and refused it (our script-made creeps never sleep, #2255). Hidden and
+At midnight their [natural sleep](creep-sleep.md#script-orders-while-asleep) prevented Slow (#2255). Hidden and
 invisible targets are still refused. Test: `games/warcraft-3/game/tests/t_creep_target_orders.c`.
 
 The engine (`skills/s_arrow_cast.c`) begins the cast in `attack_melee` and `attack_ranged` when the swing carries

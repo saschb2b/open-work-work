@@ -132,6 +132,15 @@ the camp's entity numbers, and with them that frame.
 Still different: right after the melee setup, 1.29.2 still lists the 8 units `MeleeClearExcessUnits` removed (101
 units) and drops them by the 0 s timer. Ours drops them at once (93).
 
+### Script orders while asleep
+
+`tools/parity/probes/script-creep-sleep.j` checks Neutral Hostile Kobold Geomancers on TFT Lost Temple (#2255).
+Both engines put the Geomancers to sleep inside `CreateUnit` at midnight. In retail the sleeping Geomancers refused
+Slow at near and far Footmen, disabling Slow autocast, a point Move, and a targeted Attack. A scripted Stop
+returned true and left its Geomancer asleep with no active order. Slow worked after `UnitWakeUp` and for a
+Geomancer created at noon. Open Work Work applies this policy in the three ById dispatchers shared by the string
+and numeric order natives. `t_creep_sleep_script_orders.c` exercises creation, delayed orders, Stop, and wake.
+
 ## JASS natives
 
 The following natives now consume the natural-sleep state:

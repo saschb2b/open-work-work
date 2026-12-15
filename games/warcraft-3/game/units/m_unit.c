@@ -2011,6 +2011,8 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     cstring_t const order = G_OrderId2String(id);
     bool accepted;
 
+    /* A sleeping neutral creep takes scripted Stop without waking. Other orders are refused (#2255). */
+    if (G_UnitIsSleeping(self)) return order && !strcmp(order, "stop");
     if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
     if (!self || M_IsDead(self)) return false;
     /* The Cancel button's order has an id but no name in 1.29.2's table; a structure takes it as the button (#700,
@@ -2027,7 +2029,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 /* A building's rawcode is a point order too, the build order of retail's build buttons; it is no entry of the
  * order table, so it takes the construction path rather than the order router. */
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
-    if (!self || !point) return false;
+    if (!self || !point || G_UnitIsSleeping(self)) return false;
     /* #1553: 1.29.2 fires the issued point event for ORDER_ID_PATROLLING, then refuses it: the native answers false
      * and the unit's order reads as before (0 for an idle Footman, patrol-order-id.j). The engine fired nothing. */
     if (id == ORDER_ID_PATROLLING) return unit_publish_point_events(self, id, point), false;
@@ -2038,7 +2040,7 @@ bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
 /* Blizzard.j's IssueBuildOrderByIdLocBJ sends a Haunted Gold Mine as a target order on the gold mine it found: the
  * Acolyte's build-on-mine order, which walks to the mine and binds the overlay on arrival. Other ids are orders. */
 bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
-    if (!self) return false;
+    if (!self || G_UnitIsSleeping(self)) return false;
     if (id == BZ_WC3_UNIT_HAUNTED_GOLD_MINE && target && target->class_id == BZ_WC3_UNIT_GOLD_MINE)
         return G_IssueBuildOrder(self, id, &target->s.origin2);
     return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issuetargetorder(self, G_OrderId2String(id), target);
