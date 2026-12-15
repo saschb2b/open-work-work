@@ -1,6 +1,7 @@
 #include <float.h>
 
 #include "s_skills.h"
+#include "s_cargo_lane.h"
 
 #define BZ_AMEL MAKEFOURCC('A','m','e','l')
 #define BZ_AMED MAKEFOURCC('A','m','e','d')
@@ -778,6 +779,7 @@ static void ai_cargo_board_walk(edict_t *unit) {
         return;
     }
     if (!cargo_is_entangled_mine(transport)) {
+        if (S_CargoIsBurrow(transport) && cargo_lane_taken(unit, transport)) return;
         unit_moveindirection(unit);
         return;
     }

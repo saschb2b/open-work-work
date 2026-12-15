@@ -1853,6 +1853,28 @@ static bool move_pile_blocker(edict_t const *other) {
         !G_ActorHasSkill(other, "Aloc");
 }
 
+/* #2024. Test the next diagonal cell on departure and the whole square when
+ * turning back into the lane. Workers on the same resource route pass through. */
+bool S_MoveWorkerCrossing(edict_t *self, vec2_t const *goal) {
+    vec2_t const p = self->s.origin2, dir = Vector2_sub(goal, &p);
+    float const width = CM_FootprintCells(self->collision) * CM_PathCellWorldSize();
+    float const look = self->movement->worker_avoid_active ? width : CM_PathCellWorldSize();
+    if (MIN(fabsf(dir.x), fabsf(dir.y)) < look) return false;
+    vec2_t const end = { p.x + copysignf(look, dir.x), p.y + copysignf(look, dir.y) };
+    box2_t const want = G_FootprintBox(&end, self->collision);
+    box2_t const area = { { end.x - width, end.y - width }, { end.x + width, end.y + width } };
+    trymove_self = self;
+    uint32_t const n = gi.BoxEdicts(&area, trymove_colliders, MAX_MOVE_COLLIDERS, move_pile_blocker);
+    FOR_LOOP(i, n) {
+        edict_t const *b = trymove_colliders[i];
+        if (!move_body_travelling(b) || !b->movement || b->movement->blocked_frames >= MOVE_CLOSE_UP_PINNED ||
+            b->currentmove->proc == self->currentmove->proc || b->movement->worker_avoid_active) continue;
+        box2_t const held = G_FootprintBox(&b->s.origin2, b->collision);
+        if (Box2_intersects(&want, &held)) return true;
+    }
+    return false;
+}
+
 /* #1608. Check the four translations of the placement square together, before anyone
  * takes this tick's step. Overlapping placements have no square to release. */
 static bool move_boxed_start(edict_t *self) {
@@ -3491,8 +3513,29 @@ static bool move_point_walk(edict_t *ent) {
         !move_cell_walker(ent) && !unit_is_flying(ent);
 }
 
-/* #1601: a point walk ends on the first 30 ms update within 16, not on the click. Count from
- * the start of the leg so the final fraction of a 100 ms server tick depends on the walk length. */
+/* #1601, #2024. The last update of a walk can end short of the target cell centre. */
+static float move_point_travel(edict_t *ent, float dist, float step) {
+    uint32_t const phase = dist <= MOVE_POINT_RANGE ? 0 : move_step_phase(ent);
+    float const ms = MAX(0.0f, dist - MOVE_POINT_RANGE) * FRAMETIME / step;
+    return (ceilf((phase + ms) / MOVE_TURN_STEP) * MOVE_TURN_STEP - phase) * step / FRAMETIME;
+}
+
+static float move_item_share(edict_t *ent, float before);
+
+/* Finish a clear resource approach within point range, keeping static collision on the whole line. */
+bool S_MoveWorkerArrival(edict_t *ent, vec2_t const *goal, float before) {
+    vec2_t const dir = Vector2_sub(goal, &ent->s.origin2);
+    float const dist = Vector2_len(&dir), step = unit_movedistance(ent);
+    if (!ent->movement->flow_direct || step <= 0 || dist > step + MOVE_POINT_RANGE) return false;
+    if (dist <= MOVE_POINT_RANGE) return true;
+    float const travel = move_point_travel(ent, dist, step);
+    if (travel > step || (ent->unitinfo.TurnSpeed > 0 && ent->movement->leg_started &&
+        travel > step * move_item_share(ent, before))) return false;
+    vec2_t const at = Vector2_mad(&ent->s.origin2, MIN(travel / dist, 1.0f), &dir);
+    return unit_snap_to_point_ignore_units(ent, &at);
+}
+
+/* Count from the start of the leg so the final fraction of a tick depends on the walk length. */
 bool S_MovePointArrival(edict_t *ent, float step) {
     vec2_t const *goal = &ent->goalentity->s.origin2;
     vec2_t const dir = Vector2_sub(goal, &ent->s.origin2);
@@ -3501,9 +3544,7 @@ bool S_MovePointArrival(edict_t *ent, float step) {
         !move_point_walk(ent) || move_arrival_turn_pending(ent, goal) ||
         !move_should_arrive(ent, step + MOVE_POINT_RANGE) || !M_MoveIsValid(ent, goal))
         return false;
-    uint32_t const phase = dist <= MOVE_POINT_RANGE ? 0 : move_step_phase(ent);
-    float const ms = MAX(0.0f, dist - MOVE_POINT_RANGE) * FRAMETIME / step;
-    float const travel = (ceilf((phase + ms) / MOVE_TURN_STEP) * MOVE_TURN_STEP - phase) * step / FRAMETIME;
+    float const travel = move_point_travel(ent, dist, step);
     if (travel > step) return false;
     if (travel > 0 && dist > 0) {
         vec2_t const at = Vector2_mad(&ent->s.origin2, MIN(travel / dist, 1.0f), &dir);

@@ -51,6 +51,8 @@ static pathTex_t *gms_pathtex(void) {
 }
 
 static bool gms_corridor; /* the cliffs round the west mine of (2)Booty Bay, as the game's pathing has them */
+/* Occupant of the first diagonal square on the opening walk. */
+static enum { GMS_CLEAR, GMS_CROSSING, GMS_MINER } gms_neighbor;
 static bool gms_room; /* a closed room east of the mine whose west wall stands on the mine's inner ring */
 
 /* The mine's 8x8 no-walk cells at 38..45; with gms_corridor Booty Bay's pocket: blocked from 4 cells east of the
@@ -72,8 +74,9 @@ static void gms_world(void) {
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-1024.0f, -1024.0f}, .max = {1024.0f, 1024.0f}));
 }
 
-/* Runs one worker from (dx,dy) off the mine centre; returns whether it entered within ten seconds. */
-static bool gms_worker_enters(float dx, float dy) {
+/* With an endpoint requested, advance the clock from the order at 1 s to the first
+ * poll after entry. The original side sweep exercises untimed movement directly. */
+static bool gms_approach(float dx, float dy, vec2_t *end) {
     static UnitAbilities_t const harvest = { .abilList = "Ahar" }, mine_abil = { .abilList = "Agld" };
     pathTex_t *tex = gms_pathtex();
     edict_t *worker, *mine;
@@ -91,6 +94,34 @@ static bool gms_worker_enters(float dx, float dy) {
     worker->health.value = worker->health.max_value = 220.0f;
     gi.LinkEntity(worker);
     unit_stand(worker);
+    if (end) {
+        level.time = 1000;
+        worker->facing = atan2f(-dy, -dx);
+        worker->unitinfo.TurnSpeed = 0.2f;
+        worker->unitinfo.PropWindow = DEG2RAD(60);
+    }
+    edict_t *other = NULL;
+    if (gms_neighbor) {
+        worker->facing = DEG2RAD(270);
+        other = alloc_test_unit(worker->class_id, GMS_MINE + dx + 64, GMS_MINE + dy - 54);
+        other->s.model = 1;
+        other->svflags |= SVF_MONSTER;
+        worker->svflags |= SVF_MONSTER;
+        other->collision = 16;
+        other->movetype = MOVETYPE_STEP;
+        other->stand = unit_stand;
+        other->unitinfo.MoveSpeed = 190;
+        unit_stand(other);
+        gi.LinkEntity(other);
+        if (gms_neighbor == GMS_MINER) {
+            other->data.UnitAbilities = &harvest;
+            harvest_gold_start(other, mine);
+        } else {
+            order_move(other, Waypoint_add(&MAKE(vec2_t, GMS_MINE - 144, GMS_MINE - 500)));
+        }
+        /* A detour can cost progress toward the tree while the worker still moves. */
+        other->movement->blocked_frames = 2;
+    }
     T_ASSERT(CM_PointIsPathableForRadius(&worker->s.origin2, worker->collision));
     /* the other workers of the base already had the mine's route built */
     for (int i = 0; i < 64 && !CM_RequestHeatmapForMoverFlags(worker, mine, 16.0f, M_UnitStaticPathingFlags(worker)); i++)
@@ -98,13 +129,27 @@ static bool gms_worker_enters(float dx, float dy) {
     harvest_gold_start(worker, mine);
     FOR_LOOP(frame, 100) {
         worker->currentmove->think(worker);
+        if (end) level.time += FRAMETIME;
+        if (gms_neighbor == GMS_CROSSING) {
+            /* Sampled crossing, relative to the mine. The woodcutter moves
+             * south-east to the column at -144, then straight south. */
+            if (frame == 3) T_ASSERT(worker->s.origin2.y > GMS_MINE + 264);
+            other->s.origin2.x = MIN(GMS_MINE - 144, other->s.origin2.x + 11);
+            other->s.origin2.y -= frame < 3 ? 15 : 19;
+            gi.LinkEntity(other);
+        }
         CM_ProcessPathJobs(65536);
         if ((entered = worker->s.renderfx & RF_HIDDEN))
             break;
     }
+    if (end) *end = Vector2_sub(&worker->s.origin2, &mine->s.origin2);
     gi.MemFree(tex);
     return entered;
 }
+
+static bool gms_worker_enters(float dx, float dy) { return gms_approach(dx, dy, NULL); }
+
+#include "t_gold_cell_arrival.inc"
 
 TEST(wc3_gold_mine_sides, a_worker_beside_the_mine_enters_from_every_side) {
     slkTestData_t *rows = parse_slk_string(gms_slk), *old = G_SetSLKRows("AbilityData", rows);

@@ -58,6 +58,13 @@ Individual cargo-slot unload is distinct from Stand Down. Stand Down is the
 place to restore worker work policy; individual slot unload only ejects the
 selected occupant.
 
+Stand Down assigns exit cells in admission order (#2273). In the Lost Temple
+`burrow-stations.j` control, send two Peons in with staggered Smart orders, then reverse
+their orders on the next call. The first out always takes (-80, -112) relative to the
+Burrow and the second takes (-16, -112). The pair of Stop events follows each worker in
+that same order. The generic instant drop empties the hold from the back, so Stand Down
+uses the existing slot-zero unload repeatedly.
+
 ### Battle Stations and boarding
 
 Open Work Work implements `Abtl` as a data-driven nearby-worker call: eligible Peons
@@ -74,6 +81,19 @@ reading the building's collision from its rows (`G_UnitRowsCollision`). Its edic
 is too large. The Peon walks at the Burrow and boards on entering the circle. It used to be measured 136 from the 6x6
 footprint, so it boarded at 225 on the axes and 0.1 to 0.4 s early. An Entangled Mine keeps its box
 ([#1680](haunted-and-entangled-mine-income.md)).
+
+In `burrow-stations.j`, Peon 0 stops twice in 1.29.2 while Peon 1 approaches the same
+face. Their circles are still clear. `s_cargo_lane.h` checks the next placement square
+against another boarder's current and next squares. The worker closer to the face's
+centre line has priority. Hiding a passenger releases its square. The first four
+admissions now match 3.35, 3.75, 3.85 and 4.55 s, in order 1, 0, 2, 3.
+The native hold is continuous where retail has two pauses.
+
+On the second call Peon 0 is already inside the 208-unit circle. With Move at 11.95 s,
+retail shows three hidden at 12.05 and four at 12.10. Here both samples show four.
+Without Move both engines show four at 12.05. The two samples are in the same
+[timer pass](jass-timers.md) before the next entity update. Changing the boarding
+radius or adding a whole walk frame cannot reproduce this handoff.
 
 **Script orders** ([#1764](https://github.com/saschb2b/open-work-work/issues/1764),
 `tools/parity/probes/burrow-stations.j`). In 1.29.2, `IssueImmediateOrder(burrow, "battlestations")` returned true
