@@ -1218,53 +1218,28 @@ void _W3M_DrawAlphaSurfaces(void) {
     if (tr.viewDef.rdflags & RDF_NOWORLDMODEL)
         return;
 
-    /* Cull water segments once; skip both depth and color passes when no water is in view. */
-    mapsegment_t *visible[256];
-    uint32_t nvisible = 0;
-    bool overflow = false;
+    /* Blend against the opaque scene, leaving its depth for later particles and alpha layers (#1943). */
+    texture_t const *frame = R_WaterFrame(R_WaterStyle(), tr.viewDef.time);
+    uint32_t const mask = 1u << MAPLAYERTYPE_WATER;
+    bool drawing = false;
     FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
-        if (segment->layer_mask && !(segment->layer_mask & (1u << MAPLAYERTYPE_WATER))) continue;
+        if (segment->layer_mask && !(segment->layer_mask & mask)) continue;
         if (!Frustum_ContainsAABox(&tr.viewDef.frustum, &segment->bbox)) continue;
-        if (nvisible < 256) visible[nvisible++] = segment;
-        else { overflow = true; break; }
-    }
-    if (!nvisible && !overflow) return;
-
-    /* Establish the translucent water plane in depth before drawing alpha
-     * unit geosets. That lets fragments above water pass and fragments below
-     * water remain occluded, while the following color pass still blends. */
-    R_Call(glDepthMask, GL_TRUE);
-    R_Call(glEnable, GL_DEPTH_TEST);
-    R_Call(glDepthFunc, GL_LEQUAL);
-    R_Call(glColorMask, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-    R_Call(glDisable, GL_BLEND);
-    R_SetAlphaKeyState(false);
-    if (!overflow) {
-        FOR_LOOP(i, nvisible) R_DrawTerrainSegment(visible[i], (1 << MAPLAYERTYPE_WATER));
-    } else {
-        FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
-            R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_WATER));
-    }
-    R_Call(glColorMask, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-
-    R_Call(glEnable, GL_BLEND);
-    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    R_Call(glDepthMask, GL_FALSE);
-    _W3M_SetSceneFog();
-
-    texture_t const *water_frame = R_WaterFrame(R_WaterStyle(), tr.viewDef.time);
-    if (!overflow) {
-        FOR_LOOP(i, nvisible) {
-            FOR_EACH_LIST(maplayer_t, layer, visible[i]->layers)
-                if (layer->type == MAPLAYERTYPE_WATER) layer->texture = water_frame;
-            R_DrawTerrainSegment(visible[i], (1 << MAPLAYERTYPE_WATER));
+        if (!drawing) {
+            R_Call(glEnable, GL_DEPTH_TEST);
+            R_Call(glDepthFunc, GL_LEQUAL);
+            R_SetAlphaKeyState(false);
+            R_Call(glEnable, GL_BLEND);
+            R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            R_Call(glDepthMask, GL_FALSE);
+            _W3M_SetSceneFog();
+            drawing = true;
         }
-    } else {
-        FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
-            FOR_EACH_LIST(maplayer_t, layer, segment->layers)
-                if (layer->type == MAPLAYERTYPE_WATER) layer->texture = water_frame;
-            R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_WATER));
-        }
+        FOR_EACH_LIST(maplayer_t, layer, segment->layers)
+            if (layer->type == MAPLAYERTYPE_WATER) layer->texture = frame;
+        R_DrawTerrainSegment(segment, mask);
     }
-    R_Call(glDepthMask, GL_TRUE);
+    if (drawing) {
+        R_Call(glDepthMask, GL_TRUE);
+    }
 }

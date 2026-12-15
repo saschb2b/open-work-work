@@ -55,6 +55,7 @@ static GLuint pixels_texture(void) {
 #include "tests/test_enhanced_light.inc"
 #include "tests/test_terrain_relief.inc"
 #include "tests/test_scene_fog_pixels.inc"
+#include "tests/test_water_depth_pixels.inc"
 
 /* Opt-in driver test: CPU upload/source assertions cannot detect a fragment
  * cutoff. Run with a GL display (a hidden SDL window is sufficient). */

@@ -11,11 +11,14 @@ R_RenderFogOfWar   → update fog-of-war render targets
 R_RenderShadowMap  → real-time shadows only: depth pass into RT_DEPTHMAP
                      (cliffs and models, from the DNC light)
 R_RenderView       → colour pass: ground + cliffs, then entities,
-                     then water depth/color, transparent MDX geosets,
-                     supported selection overlays + particles
+                     then water color, low-priority particles, transparent MDX geosets,
+                     supported selection overlays + remaining particles
 ```
 
-`R_DrawWorld` is called in both the shadow-map and the colour passes. In the shadow-map pass it opens the view's pose and instance caches and draws only the `CLIFF` layers as casters; in the colour pass it iterates every `MAPSEGMENT` and draws its `GROUND` and `CLIFF` layers. `R_DrawAlphaSurfaces` is called only in the colour pass; it establishes water depth, blends water color, emits lightning/weather, and then draws transparent MDX geosets.
+`R_DrawWorld` opens the pose and instance caches in the shadow pass and draws only `CLIFF` casters.
+In the colour pass it draws the `GROUND` and `CLIFF` layers. Only the colour pass calls
+`R_DrawAlphaSurfaces`, which blends water, emits lightning and weather, and places low-priority
+particles behind transparent MDX geosets.
 
 ## Data Loading
 
@@ -51,7 +54,19 @@ Each segment stores a `BOX3 bbox` used for frustum culling in `R_DrawSegment`. I
 
 `R_DrawSegment` receives a bitmask that selects which layer types to draw. When the first layer in the linked list is being drawn, blending is **disabled** (opaque base pass). All subsequent layers within the same segment draw with `GL_SRC_ALPHA / GL_ONE_MINUS_SRC_ALPHA` blending so that higher ground textures alpha-blend over lower ones at tile boundaries.
 
-Because `MAPLAYERTYPE_WATER` is masked out of `R_DrawWorld` and handled separately in `R_DrawAlphaSurfaces`, the water pass first writes water depth with color writes disabled, then alpha-blends the water color without depth writes. Opaque geometry above the water can occlude it; the depth prepass also hides transparent MDX fragments below the water surface. `R_DrawAlphaSurfaces` then renders the MDX blended geosets and per-instance translucent geosets over the water. Particle rendering and water/deck-supported selection, hover, and indicator overlays follow that pass so they remain visible at their authored support height.
+`_W3M_DrawAlphaSurfaces` tests water against opaque geometry with `GL_LEQUAL` and leaves depth
+writes off while blending. An earlier depth-only pass cut particles off at the surface even
+when the script made the water invisible. The GL regression
+`renderer_shadow_pixels.water_preserves_bed_depth_for_particles` checks both colour and depth.
+
+For #1943, place three stock Forcewall effects at X −480, 0 and 480, Y 0 on a flat bed at
+−192. Use `BlzSetSpecialEffectPosition` to hold all three at Z −192. Set the W3E water values
+to 7936, 8448 and 8960 respectively, then switch `SetWaterBaseColor` alpha from 255 to 0.
+At 1024×768 in TFT 1.29.2 the three streaks extend to the bed in both stages, even with
+Outland's black surface. A second model with stationary opaque Blend PRE2 squares at Z −102
+and +158 shows both rows, including the submerged squares. This separates water occlusion
+from emitter placement, tail length and particle age. The ground tint under zero-alpha water
+is a separate terrain colour calculation.
 
 ## Ground Layers (`r_war3map_ground.c`)
 
