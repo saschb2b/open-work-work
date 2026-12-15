@@ -72,11 +72,12 @@ void G_MinimapMarkersReset(void) {
 static mmMarker_t const *mm_marker(edict_t const *ent) {
     uint32_t number;
     mmMarker_t const *marker;
-    if (!ent || ent < g_edicts || !ent->inuse) return NULL;
+    /* The camp-only tint pass walks every slot. Check the dense index before fetching a cold edict. */
+    if (!ent || ent < g_edicts) return NULL;
     number = (uint32_t)(ent - g_edicts);
     if (number >= MAX_GAME_ENTITIES || !mm_slot[number] || mm_slot[number] > mm_marker_count) return NULL;
     marker = &mm_markers[mm_slot[number] - 1];
-    return marker->ent == ent ? marker : NULL;
+    return marker->ent == ent && ent->inuse ? marker : NULL;
 }
 
 wc3MinimapContact_t G_MinimapMarkerContact(edict_t const *ent) {
