@@ -69,7 +69,9 @@ amounts and for both racial income paths. Build-on-mine Undead structures acquir
 validated `UnitData.isBuildOn`. Save format 21 persists the parent relationship.
 
 `Aaha` Acolytes target completed same-owner `Abgm` mines. `Abgm` DataC supplies the maximum miner count and DataD the mining-ring
-radius. Slots are evenly distributed at `(2*pi/N)*slot + pi/2`; an arriving Acolyte claims the nearest free slot, snaps to it, remains
+radius. The ring and its effects share a centre 16 units east and north of the mine origin. The east and southeast
+approaches on Lost Temple both showed this offset (#2495). Claim range still uses the original mine coordinates.
+Slots are evenly distributed at `(2*pi/N)*slot + pi/2`. An arriving Acolyte claims the nearest free slot, snaps to it, remains
 visible in `stand work`, and stores the mine pointer/spawn generation plus slot on the worker. Replacing the harvest behavior, worker
 death/removal, or mine teardown releases that relationship. The Haunted Mine scans those active relationships for income. DataA is
 gold per interval and DataB is the base interval; to match current Warsmash source the interval multiplier uses integer division

@@ -89,6 +89,8 @@ static bool acr_claims_at_start(edict_t *mine, float dx, float dy, UnitAbilities
     return active;
 }
 
+#include "t_acolyte_slot_positions.inc"
+
 TEST(wc3_acolyte_claim_range, same_authored_reach_on_the_axis_and_diagonal) {
     acrFixture_t fix = acr_begin_mine();
     T_ASSERT(acr_claims_at_start(fix.mine, 264, 0, &acr_stock_abilities));
