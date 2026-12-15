@@ -7,8 +7,7 @@
 
 #define WC3_BANISH_PRESENTATION_ALPHA 0.5f
 #define WC3_PHASE_SHIFT_PRESENTATION_ALPHA 0.0f
-#define WC3_OWNER_INVISIBLE_ALPHA 0.58f // fraction of the colour its owner sees of an invisible unit; 1.29.2 drew
-                                        // Apiv, Agho, Wind Walk and Binv at 0.56-0.60 (#2216); was a guessed 0.35
+#define WC3_OWNER_INVISIBLE_ALPHA 0.5f // 1.29.2's owner tint matches vertex alpha 128 after separating the shadow (#2335)
 
 static bool G_WeatherValid(gweather_t const *effect) {
     return effect && effect >= level.weather_effects &&
@@ -95,9 +94,8 @@ static bool G_ClientVertexColor(edict_t *client_ent, edict_t const *unit, color3
         if (unit->s.player != player && !G_FowPlayerCanSeeEntity(player, unit)) return false;
         if (unit->s.player == player || G_FowPlayersShareVision(player, unit->s.player)) {
             float ghost_alpha = S_ShadowMeldPresentationAlpha(unit);
-            /* Fix (#2216): the cap was Shadow Meld's 0.35, which left every invisible unit as faint as a melded
-             * one; measured in 1.29.2 (tools/parity/probes/invis-owner-alpha.j), the owner sees the others at
-             * 0.58. A melded unit keeps its own lower alpha through the MIN. */
+            /* Permanent Invisibility, Ghost, Wind Walk and Invisibility share this cap (#2335).
+             * A melded unit keeps its own lower alpha through the MIN. */
             if (S_UnitHasInvisibilityState(unit)) ghost_alpha = MIN(ghost_alpha, WC3_OWNER_INVISIBLE_ALPHA);
             presentation_alpha *= ghost_alpha;
             /* Warcraft marks Mirror Image clones with a blue cast for their
