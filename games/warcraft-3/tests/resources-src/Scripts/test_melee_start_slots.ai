@@ -1,0 +1,5 @@
+function main takes nothing returns nothing
+    call SetPlayerName(Player(GetAiPlayer()), "AI-main-entered")
+    call SetProduce(1, 'hfoo', -1)
+    call Sleep(1000.0)
+endfunction

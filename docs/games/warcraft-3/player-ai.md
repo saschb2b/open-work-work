@@ -132,6 +132,14 @@ Both dispatch the triggers of the orders the script gave in that same step (`G_R
 pass came 0.2 s late (#1230, `t_ai_pass_phase.c`). A C caller of `G_BotStart` (tests, a replacement inside the AI)
 still leaves the first step to the next frame.
 
+**Melee AI slot eligibility.** In 1.29.2, calling `StartMeleeAI` for a playing user (controller 0, slot 1)
+or an empty user (0, 0) left the player's name and production alone. A playing computer (1, 1) changed its name
+in the AI's first statement, before the call returned, and recorded two Footman starts and one completion at
+24 seconds. The empty computer controls (1, 0) also produced no AI pass. Before the fix, the native test ran the
+marker and trained on the user slots too. `wc3_ai_start_slots.*` covers the gate, training and the separate
+campaign and direct starts. The LEFT state and other controller types retain their existing handling.
+[#2341](https://github.com/saschb2b/open-work-work/issues/2341)
+
 Do not allocate active AI merely because W3I says `MAP_CONTROL_COMPUTER`. Human02 has several computer slots, but only the player passed to `StartCampaignAI` owns this script. The native call starts or replaces the player's AI; `PauseCompAI` controls it.
 
 ## Gameplay Boundary
