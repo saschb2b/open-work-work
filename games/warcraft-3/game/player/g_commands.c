@@ -3393,8 +3393,13 @@ CLIENTCOMMAND(GamepadArmy) {
 static void CMD_QuickCamera(edict_t *clent, uint32_t argc, cstring_t argv[]) {
     (void)argc;
     (void)argv;
-    if (!clent || !clent->client || !clent->client->camera.quick_position_set) return;
-    G_ClientSetCameraPosition(clent, &clent->client->camera.quick_position);
+    gameClient_t *client = clent ? clent->client : NULL;
+    if (!client) return;
+    uint32_t const start = (uint32_t)client->ps.start_location;
+    if (client->camera.quick_position_set)
+        G_ClientSetCameraPosition(clent, &client->camera.quick_position);
+    else if (client->mapplayer && level.mapinfo && start < MAX_PLAYERS)
+        G_ClientSetCameraPosition(clent, &level.mapinfo->players[start].startingPosition);
 }
 
 static void CMD_PortraitCameraUp(edict_t *clent, uint32_t argc, cstring_t argv[]) {

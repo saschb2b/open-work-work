@@ -235,7 +235,16 @@ If a new alert arrives during traversal, the cursor resets so the next Space goe
 
 `SetCameraQuickPosition` remains non-moving server-side state in `game/api/api_camera.h`. It records `client->camera.quick_position` and does not move the current camera.
 
-When recent history is empty, the minimap handler leaves Space unconsumed. WC3's normal `SPACE "cmd quickcamera"` binding then invokes `CMD_QuickCamera`, which reads the authoritative server-side quick position and applies it through `G_ClientSetCameraPosition()`. Automatic alert history therefore retains priority without a game-specific branch in client code.
+When recent history is empty, WC3's normal `SPACE "cmd quickcamera"` binding invokes `CMD_QuickCamera`. It reads
+the server-side quick position when one is set. Otherwise it uses the start location assigned to that player,
+which can differ from their player slot. Both use `G_ClientSetCameraPosition()` for the map bounds and normal camera
+update. In the Lost Temple replay (#2007), player 0 was assigned to start location 1. Space returned from the
+script's 1280/-6832 camera target to the original -6768/-2736 trace (rounded by the probe).
+
+The same replay showed that ordinary and flashy script pings leave an explicit quick position in place. A later
+attack alert took priority in both engines. In a separate control, a new quick position took precedence over the
+older attack alert in 1.29.2 even with the attacker and victim alive. Open Work Work's alert history still takes
+Space to the attack in that sequence.
 
 `CL_ClearState()` calls `CL_ClearMinimap()` directly to clear active pings, history, and dragging across disconnect/map resets; scripted quick-position state remains server-owned.
 
@@ -247,7 +256,7 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 
 - under-attack, town-under-attack and allied alert producers/throttling;
 - hero-revive and building-morph completion alert policy;
-- exact retail precedence between automatic transmission history and `SetCameraQuickPosition`.
+- applying the measured newer quick position over an earlier attack alert.
 
 Do not fill these gaps by guessing constants or emitting damage alerts every hit.
 
