@@ -28,6 +28,12 @@ line; without it the rule would be plain bilinear between block centres, which a
 
 `CM_GetHeightAtPoint` stays the exact ground: units, items, effects and `GetLocationZ` stand on it.
 
+On Lost Temple at `(1280, -6848)`, the 1.29.2 camera's target Z is 670.360. Open Work Work sent 669.961 in its
+snapshots but rendered 690.921, because the client subtracted the exact ground at the target and added the smoothed
+ground. This extra 20.96 units framed the Footman, Priest and Archer scenes about six pixels lower and one percent
+narrower at 1024×768. Flat terrain made both height queries agree, so the effect disappeared there. Client prediction
+and interpolation now use the camera-height query for both ends of a movement. [#2096](https://github.com/saschb2b/open-work-work/issues/2096)
+
 Before #1233 the game used the exact ground and the renderer a box blur of radius 4 cells with 4 taps a side; on
 Element TD's terrain the box blur missed retail by 28 units on average and the exact ground by up to its cliffs'
 whole height.

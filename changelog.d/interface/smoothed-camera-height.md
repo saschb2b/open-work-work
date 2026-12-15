@@ -1,0 +1,1 @@
+- **The world camera keeps its intended height over uneven terrain.** Terrain and units line up with the classic view on maps such as Lost Temple.

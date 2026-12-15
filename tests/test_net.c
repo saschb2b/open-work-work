@@ -3805,7 +3805,7 @@ TEST(net, camera_prediction_preserves_terrain_offsets) {
     player_t from = { 0 }, to = { .number = 1, .client_ui_state = CLIENT_UI_GAME, .vieworigin = { 50, 0, 90 } };
     sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
     test_client_stubs_init();
-    re.CameraUsesTerrainHeight = test_camera_terrain; re.GetHeightAtPoint = test_camera_height;
+    re.CameraUsesTerrainHeight = test_camera_terrain; re.GetCameraHeightAtPoint = test_camera_height;
     test_client_stubs_set_world_bounds((box2_t){ .min = { -1000, -1000 }, .max = { 1000, 1000 } });
     cl.viewDef.camerastate[0].origin = (vec3_t){ 0, 0, 20 };
     cl.viewDef.camerastate[1].origin = (vec3_t){ 10, 0, 40 };

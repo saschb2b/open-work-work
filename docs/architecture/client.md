@@ -133,19 +133,20 @@ and entity-number reuse paths.
 
 `CL_ParsePlayerInfo` copies `vieworigin`, `viewangles`, `distance`, `fov`, `znear`, and `zfar` onto `viewDef.camerastate[]`. When the first snapshot with a valid projection (`fov > 0` and `zfar > 0`) arrives after `CL_ClearState` or `CL_RestartRefresh`, both `camerastate[0]` and `camerastate[1]` are seeded from it so a map that pauses on frame 0 never interpolates at `lerpfrac = 0` against a zeroed camera (`net.first_playerinfo_seeds_both_camera_samples`). Clip planes are required camera samples, same as `fov`: the game must author them on `playerState` through `player_set_lens` so FOV and clip cannot be written apart. Zero is a real value, not a keep-previous sentinel. Gameplay defaults live in `CL_GameDefaultCamera` (`WC3_CAMERA_DEFAULT_*`); Input controls do not invent clip. The game supplies full focus XYZ, including actor eye height where needed. `Matrix4_getCameraMatrix` converts both snapshots with `Quaternion_fromEuler`, slerps, and builds the orbit view with `Matrix4_fromViewQuat`. Do not pack a non-Euler value such as camera height into a component; put a real Euler on the snapshot. Height belongs in `vieworigin.z`.
 
-Terrain-relative cameras keep exact terrain plus authored offset in each `camerastate` sample. `CL_PredictCameraPosition`
-rebases Z by `height(new XY) - height(old XY)` before changing either sample's XY; the same helper handles immediate input and
-prediction reapplied to an unacknowledged server snapshot. Changing XY alone used the previous terrain Z as a new authored offset,
-which caused a vertical jump when the server acknowledged the move. `playerstate` remains the untouched server sample.
+Terrain-relative cameras keep the camera's smoothed ground plus authored offset in each `camerastate` sample.
+`CL_PredictCameraPosition` rebases Z by `cameraHeight(new XY) - cameraHeight(old XY)` before changing either sample's XY.
+The same helper handles immediate input and prediction reapplied to an unacknowledged server snapshot.
+`playerstate` retains the authoritative sample.
 
-At render time, `Matrix4_getCameraMatrix` extracts both terrain-relative offsets and interpolates those offsets, then adds the
-camera's smoothed ground at the interpolated XY ([camera height](../games/warcraft-3/camera-height.md), the same function the game
-composes the target from). Using only the latest offset made scripted Z transitions jump at snapshot frequency.
+At render time, `Matrix4_getCameraMatrix` replaces the linearly interpolated camera ground with the ground at
+the rendered XY. The authored height offset still interpolates between the snapshots. A fixed XY already shares one base.
+The client uses the same [smoothed ground](../games/warcraft-3/camera-height.md) as the game when composing a camera sample.
+The renderer includes the current terrain deformation at all three sample points, so the adjustment preserves its local
+change relative to the interpolation between the two sample locations.
 The resulting `viewDef.target` accompanies the projection matrix and is used by drag-plane tracing and shadow focus. The same final
 orbit view is inverted once to publish the rendered eye in `viewDef.camerastate[0].eye`; camera-relative effects such as the WC3 sky
-model and particles must use that eye rather than the look-at target. `renderer/r_trace.c` owns screen rays and picking. Its drag plane
-must use the rendered target, since exact snapshot terrain
-can change beneath a camera held steady by the spatial filter. Absolute-height cameras keep ordinary XYZ interpolation.
+model and particles use that eye. `renderer/r_trace.c` owns screen rays and picking. Its drag plane uses the rendered target to
+track the camera across changes in ground height. Absolute-height cameras keep ordinary XYZ interpolation.
 
 `viewoffset` and `eyeoffset` are copied onto each `camerastate` sample as well. They are game-evaluated transient offsets
 (camera shake): `Matrix4_getCameraMatrix` lerps the two samples, adds them to the look-at target and the derived eye, and
