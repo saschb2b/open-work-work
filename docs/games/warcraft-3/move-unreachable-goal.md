@@ -312,6 +312,31 @@ With the camp removed and a one-second wait before each order, the Peasant from 
 (-2589, 1455) in 1.29.2 and (-2576, 1456) here. On q4 the endpoints were (-2714, 624) and (-2704, 624).
 All four had order zero and 220 life at second 25.
 
+**The Shade's detour (#2008).** In `unit-detection-reach.j` the detector requested at (2000, -1500)
+actually stands at (2096, -1424), in a different walkable region from (500, -1500). In two 1.29.2 runs
+a Peasant at speed 350, a Shade and a Shade without Agho all passed (800, -1494) after one second
+and (1150, -1490) after two. All three went southwest in Open Work Work. Changing hover terrain
+permissions would leave the Peasant's detour.
+
+`route-sides.j` removes the camps and the detector. Both engines placed a Peasant at the click, at
+(1712, -1424) west and at (2352, -1680) southeast. Four Peasants then approached the click together.
+All ended with order zero by 15 s. Both retail runs agreed.
+
+| Start | 1.29.2 | Open Work Work |
+|---|---|---|
+| (500, -1500) | (1696, -1487) | (2399, -1793) |
+| (2704, -1808) | (1700, -1296) | (2352, -1680) |
+| (1360, -1808) | (1707, -1428) | (2391, -1679) |
+| (1808, -2608) | (1704, -1360) | (2367, -1709) |
+
+The engine picks the southeast cell (8 cells on each axis, closer by straight distance than 12 west).
+`stand-far.j` isolates that choice on Lost Temple. A Peasant starts 24 cells west of a closed pocket.
+With the west edge 10 through 16 cells away, retail always ended west, whereas the engine went
+southeast from 12 on. With the corner southwest instead, **both** went to the corner from 12 on.
+The control used bounds of 21 cells north, south and east and continued to 18 west. These are
+successive orders on one map. Neither a blanket preference for the starting side nor a change to
+straight distance alone explains both the four approaches and the corner control.
+
 ### The shore
 
 `tools/parity/probes/move-shore.j` isolates the water order from s4 on (4)LostTemple. The original loop
