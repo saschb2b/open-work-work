@@ -211,6 +211,20 @@ pass. The same snapshot state can start a loop again when it comes into range. A
 cutoff. An ordinary one-shot can take a loop's slot when all slots are busy and its normal priority rule would
 find none. Lost Temple's distant creep loops used to leave script sounds with zero available slots (#1925).
 
+Positioned ambient loops use lateral displacement along the listener's right vector for stereo balance.
+Normalizing by the source distance made a loop just off center completely silent in the opposite ear.
+The fitted pan fraction is lateral displacement divided by 4800 world units. This is a symmetric fit to
+the measured balance, not an audible range. The existing attenuation and cutoff still apply.
+
+On Lost Temple, `tools/parity/probes/sleep-pan.j` moves the same sleeping unit every two seconds.
+Compare right minus left in dB after the cast, with the listener at (1280, −6848). Retail 1.29.2
+gave +0.28/−0.43 at ±84 units, +1.16/−1.31 at ±336 and +2.37/−2.49 at ±672, then zero at center.
+The fit gives ±0.30, ±1.22 and ±2.45 dB. A separate positioned mono tone stayed in both channels
+at camera distances 1000 and 2000, with a different slope. Its unpositioned control was centered.
+The fit applies only to ambient snapshot loops. For native SDL disk audio use the offscreen video
+driver, `+set vid_hidden 0` and `+set cl_camera_edge_scroll 0`. A hidden run skips audio initialization
+and an offscreen pointer at the corner can scroll the listener out of range.
+
 ## Renderer-authored one-shot sounds
 
 Model animation sounds are client presentation, not server simulation state. The shared renderer contract exposes a generic positional one-shot callback (`refImport_t.PlaySoundAt`); the Warcraft III renderer resolves MDX `SND` events through `AnimLookups.slk` / `AnimSounds.slk` and invokes that callback when an animation crosses the authored event key. The shared client and mixer do not know WC3 event names or SLK keys.

@@ -598,6 +598,7 @@ void S_StopAllSounds(void) {
 
 #define S_FULL_DIST   400.0f
 #define S_CUTOFF_DIST 3000.0f
+#define S_AMBIENT_PAN_DISTANCE 4800.0f // world units to full pan from measured lateral loop balance
 
 /* Use the spatializer's cutoff for loop admission. An everywhere loop has no origin. */
 static bool S_LoopInRange(vec2_t const *origin) {
@@ -626,8 +627,12 @@ static void S_SpatializeChannel(int ch) {
 
     if (s.channels[ch].attenuation == 0.0f) att = 1.0f;
     else if (s.channels[ch].attenuation > 1.0f) att = powf(att, s.channels[ch].attenuation);
+    /* Normalizing by distance hard-panned even a nearby ambient loop. Its measured balance
+     * follows lateral displacement, with both channels audible throughout the falloff. */
     float dot = 0.0f;
-    if (dist > 1.0f)
+    if (s.channels[ch].looping && s.channels[ch].bus == S_BUS_AMBIENT)
+        dot = (dx * s.listener.right.x + dy * s.listener.right.y) / S_AMBIENT_PAN_DISTANCE;
+    else if (dist > 1.0f)
         dot = (dx / dist) * s.listener.right.x + (dy / dist) * s.listener.right.y;
 
     s.channels[ch].leftvol  = s.channels[ch].master_vol * att * (0.5f * (1.0f - dot));
