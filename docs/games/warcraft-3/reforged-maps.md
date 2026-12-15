@@ -176,7 +176,12 @@ column of 35, Earth Shock costs 75, 75, 75 and 65.
   requires a known object, and neither icon setter accepts empty or null text. The retail normal card shows
   the written art and position on reselection. Activated and research text appear in their corresponding cards.
   Research art and placement keep their own authored values. These overrides disappear on reload.
-  The switch back from active Immolation and right-click autocast hints are tracked in [#1997](https://github.com/saschb2b/open-work-work/issues/1997).
+  In the 1.29.2 Echo Isles probe for [#1997](https://github.com/saschb2b/open-work-work/issues/1997), set
+  Immolation's ordinary icon to Footman at (2,1) and its activated icon to Rifleman at (1,1). Reselecting
+  the Demon Hunter showed Footman, switching on showed Rifleman, and switching off and reselecting both
+  showed Footman. The tooltip again read Activate Immolation over the Footman icon. The ordinary getters
+  still returned Footman and (2,1). Button clicks and scripted orders agreed (`wc3_immolation_card`).
+  Right-click autocast hints were outside this probe.
 - A setter at level 0 writes nothing; one at level 1 sets what a rank 1 cast waits or pays.
 - `BlzSetUnitAbilityManaCost` sets one rank of one unit's ability, as `BlzSetUnitAbilityCooldown` does, in the same
   `unitState_t.cooldown_sets` entry (`fields` says which of the two were set). Every cost read for that unit goes
