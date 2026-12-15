@@ -273,7 +273,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 137 stores when each worker reached a full Gold Mine (native 277). */
 /* Browser version 138 stores JASS object ids and JSVM 17 retired identities (native 278). */
 /* Browser version 139 persists a unit's authored Death move and deadline (native 279). */
-static uint32_t const save_version = 139;
+/* Browser version 140 retains the creation label for each catalog sound handle (native 280). */
+static uint32_t const save_version = 140;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -489,7 +490,8 @@ static uint32_t const save_version = 139;
 /* Version 277 stores when each worker reached a full Gold Mine (#2042). */
 /* Version 278 stores JASS object ids and JSVM 17 retired identities (#1917). */
 /* Version 279 stores unitState_t.death_deadline for the authored Death move (#1747). */
-static uint32_t const save_version = 279;
+/* Version 280 retains the creation label for each catalog sound handle (#1962). */
+static uint32_t const save_version = 280;
 
 #endif
 

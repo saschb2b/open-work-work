@@ -4,6 +4,7 @@
 #include "jass/jass.h"
 
 void G_ResetScriptPlayback(void);
+int G_ResolveScriptSoundSource(gsound_t const *sound, float *base_rate);
 void G_StartScriptSound(jass_t *j, gsound_t *sound);
 void G_StopScriptSound(jass_t *j, gsound_t *sound, bool kill_when_done, bool fade);
 void G_SetScriptSoundPitch(jass_t *j, gsound_t *sound, float pitch);

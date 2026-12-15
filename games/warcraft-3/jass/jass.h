@@ -64,6 +64,7 @@ typedef struct {
     uint32_t attached_spawn_time;
     bool has_position;
     bool ambient; /* CreateMIDISound: StartSound and StopSound drive the map's ambient loop entity (g_sound.c) */
+    PATHSTR creationLabel; /* CreateSoundFromLabel catalog key, stable across sound-index registry rebuilds. */
 } gsound_t;
 
 struct vm_program {

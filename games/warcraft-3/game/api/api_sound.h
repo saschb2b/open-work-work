@@ -71,7 +71,8 @@ uint32_t CreateSoundFromLabel(jass_t *j) {
     int sound_index = 0;
 
     API_ALLOC(gsound_t, sound);
-    G_SoundLabelDescriptor(soundLabel, path, sizeof(path), &sound_index, &volume);
+    if (G_SoundLabelDescriptor(soundLabel, path, sizeof(path), &sound_index, &volume))
+        strlcpy(sound->creationLabel, soundLabel, sizeof(sound->creationLabel));
     strlcpy(sound->fileName, path, sizeof(sound->fileName));
     sound->looping = looping;
     sound->is3D = is3D;
@@ -105,7 +106,7 @@ uint32_t SetSoundParamsFromLabel(jass_t *j) {
     /* This native changes the label-authored playback parameters, not the
      * filename chosen when the handle was created. Open Work Work currently
      * transports authored volume and the row's rules and bus (a DialogSounds
-     * label is speech); pitch/channel/distance remain mixer gaps. */
+     * label is speech). Retail retained the rate of an existing file-based handle in the measured control. */
     if (sound && G_SoundLabelDescriptor(soundLabel, NULL, 0, NULL, &volume)) {
         G_JassSoundSetVolume(sound, volume);
         G_SoundIndexTakeLabel(sound->soundIndex, soundLabel);
@@ -178,8 +179,9 @@ uint32_t AttachSoundToUnit(jass_t *j) {
 uint32_t StartSound(jass_t *j) {
     gsound_t *sound = jass_checkhandle(j, 1, "sound");
 
-    if (!sound || !sound->soundIndex) return 0;
+    if (!sound) return 0;
     if (sound->ambient) {
+        if (!sound->soundIndex) return 0;
         /* TODO: one ambient entity serves every player, so a GetLocalPlayer block's StartSound reaches them all;
          * Blizzard.j starts and stops ambience for everyone. A per-player loop needs a per-player entity. */
         if (currentplayer) fprintf(stderr, "WC3 sound: a player-local ambient sound plays for every player\n");

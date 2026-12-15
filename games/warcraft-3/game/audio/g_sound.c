@@ -337,6 +337,20 @@ int G_SoundLabelIndex(cstring_t alias) {
     return row ? G_RegisterSoundRowVariant(row, 0) : 0;
 }
 
+/* Numeric indexes can name a different sound after load. The creation label distinguishes even identical files. */
+int G_ResolveScriptSoundSource(gsound_t const *sound, float *base_rate) {
+    *base_rate = 1.0f;
+    if (!sound->creationLabel[0])
+        return sound->fileName[0] ? GI_SoundIndex(&gi, sound->fileName) : 0;
+    UnitAckSounds_t const *row = G_KeyedSound(sound->creationLabel);
+    if (!row) {
+        fprintf(stderr, "WC3 sound: missing creation label '%s'\n", sound->creationLabel);
+        return 0;
+    }
+    if (isfinite(row->Pitch) && row->Pitch > 0) *base_rate = row->Pitch;
+    return G_RegisterSoundRowVariant(row, 0);
+}
+
 /* SetSoundParamsFromLabel gives a map's sound file (CreateSound) its label row's playback rules, bus included: World
  * Editor writes every campaign line as CreateSound of the .mp3 and SetSoundParamsFromLabel of its DialogSounds row.
  * A file another row already registered keeps that row's rules. */

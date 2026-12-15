@@ -76,15 +76,19 @@ bool G_ScriptSoundIsPlaying(jass_t *j, gsound_t *sound) {
 }
 
 void G_StartScriptSound(jass_t *j, gsound_t *sound) {
-    int const index = sound->soundIndex;
     edict_t *recipient = G_ScriptSoundRecipient();
-    if (index <= 0 || index >= MAX_SOUNDS || (currentplayer && !recipient)) return;
+    if (currentplayer && !recipient) return;
+    if (!sound->fileName[0]) return;
+    scriptPlayback_t *state = G_ScriptSoundState(j, true);
+    if (!state) return;
+    float base_rate = 1.0f;
+    if (!state->playback.sequence) sound->soundIndex = G_ResolveScriptSoundSource(sound, &base_rate);
+    int const index = sound->soundIndex;
+    if (index <= 0 || index >= MAX_SOUNDS) return;
     soundPolicy_t const *registered = G_SoundIndexPolicy(index);
     /* Warm raw one-shots sent together admit their first start. The other measured playback paths keep their
      * existing policies. An explicit stop permits that handle to restart in the same frame. */
     scriptSoundFrame_t *frame = !recipient && !sound->looping && !sound->is3D && !registered ? &file_starts[index] : NULL;
-    scriptPlayback_t *state = G_ScriptSoundState(j, true);
-    if (!state) return;
     if (frame && frame->group && frame->time == G_Time() &&
         (frame->group != state->playback.group || (sound->started && !state->fading))) return;
     if (state->playback.sequence == UINT32_MAX) {
@@ -92,7 +96,7 @@ void G_StartScriptSound(jass_t *j, gsound_t *sound) {
         return;
     }
     state->playback.sequence++;
-    if (!state->playback.rate) state->playback.rate = 1.0f;
+    if (!state->playback.rate) state->playback.rate = base_rate;
     state->playback.flags = sound->looping ? SOUND_PLAYBACK_LOOP : 0;
     state->updated = G_Time();
     state->elapsed = 0;
