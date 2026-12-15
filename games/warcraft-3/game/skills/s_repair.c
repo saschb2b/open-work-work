@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/construction_finish.h"
 #include <float.h>
 
 bool repair_build_primary(edict_t *ent, edict_t *building);
@@ -640,8 +641,15 @@ static void ai_repair(edict_t *ent) {
                 duration, hp->value, hp->max_value, building->s.frame);
 #endif
         if (site->progress >= duration) {
+            uint32_t const worker_serial = ent->serial, building_serial = building->serial;
+            umove_t const *work_move = ent->currentmove;
             G_CompleteConstruction(building);
-            repair_stop_reason(ent, "construction_complete");
+            if (G_ConstructionUnitCurrent(ent, worker_serial) &&
+                ent->currentmove == work_move && ent->build == building) {
+                /* The same slot may now hold another unit. Release the old Repair without touching that unit. */
+                if (building->serial != building_serial) ent->build = NULL;
+                repair_stop_reason(ent, "construction_complete");
+            }
         }
         return;
     }
@@ -708,9 +716,14 @@ static void ai_repair_legacy(edict_t *ent) {
          * EVENT_PLAYER_UNIT_CONSTRUCT_FINISH.  Route the self-linked build
          * sentinel through the shared completion lifecycle so campaign
          * triggers (for example Prologue02's Orc Burrow objective) fire. */
+        uint32_t const worker_serial = ent->serial, building_serial = building->serial;
+        umove_t const *work_move = ent->currentmove;
         G_CompleteConstruction(building);
+        if (!G_ConstructionUnitCurrent(ent, worker_serial) ||
+            ent->currentmove != work_move || ent->build != building) return;
+        if (building->serial != building_serial) ent->goalentity = NULL;
         ent->stand(ent);
-        if (WC3_TUTORIAL_DEBUG_ENABLED()) {
+        if (WC3_TUTORIAL_DEBUG_ENABLED() && building->serial == building_serial) {
             fprintf(stderr,
                     "WC3_QUEST_BUILD legacy-release worker=%ld id=%.4s building=%ld id=%.4s worker_build=%ld goal=%ld building_build=%ld\n",
                     (long)(ent - globals.edicts), (cstring_t)&ent->class_id,

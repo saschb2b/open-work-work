@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/construction_finish.h"
 #include "units/script_order.h"
 
 /* A native's synchronous order dispatch can enter another script. Scope refusals to that dispatch and release the
@@ -15,9 +16,12 @@ bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order) {
     return accepted;
 }
 
-bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point) {
+bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool *held_for_construction) {
+    bool accepted;
+    *held_for_construction = order == G_OrderId("move") && G_HoldConstructionMove(unit, point, &accepted);
+    if (*held_for_construction) return accepted;
     script_order_depth++;
-    bool const accepted = G_IssuePointOrderById(unit, order, point);
+    accepted = G_IssuePointOrderById(unit, order, point);
     script_order_depth--;
     return accepted;
 }

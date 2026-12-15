@@ -529,6 +529,12 @@ bool G_ActorHasSkill(edict_t const *ent, cstring_t id) {
 
 static edict_t *wisp_find_nearest_tree(edict_t *worker, edict_t const *origin);
 
+/* Resolve the ordinary mine before an automatic order commits to it. */
+edict_t *S_HarvestFindOrdinaryGoldTarget(edict_t *worker) {
+    if (!worker || (worker->aiflags & AI_IMMOBILE) || !S_HarvestCanGold(worker)) return NULL;
+    return harvest_find_nearest_resource(worker, RETURN_RESOURCE_GOLD);
+}
+
 static bool harvest_auto_start(edict_t *self, returnResource_t resource) {
     edict_t *target;
 
@@ -541,6 +547,10 @@ static bool harvest_auto_start(edict_t *self, returnResource_t resource) {
      * Wisps too. Their gold work is cargo boarding, not Ahar mining. */
     if (self && resource == RETURN_RESOURCE_GOLD && G_ActorHasSkill(self, "Awha"))
         return S_CargoOrderNearestEntangledMine(self);
+    if (resource == RETURN_RESOURCE_GOLD) {
+        target = S_HarvestFindOrdinaryGoldTarget(self);
+        return target && harvest_gold_order(self, target);
+    }
 
     /* Wisp lumber uses Awha's direct periodic harvesting state, not the
      * worker chop-and-return loop backed by Ahrl/Ahar. */
@@ -556,15 +566,12 @@ static bool harvest_auto_start(edict_t *self, returnResource_t resource) {
      * Harvest to arbitrary units. Ahrl is lumber-only while Ahar can harvest
      * both resources, matching Warsmash's shared CAbilityHarvest behavior. */
     if (!self || (self->aiflags & AI_IMMOBILE)) return false;
-    if (resource == RETURN_RESOURCE_GOLD && !S_HarvestCanGold(self)) return false;
     if (resource == RETURN_RESOURCE_LUMBER && !S_HarvestCanLumber(self)) return false;
 
     target = harvest_find_nearest_resource(self, resource);
     if (!target)
         return false;
 
-    if (resource == RETURN_RESOURCE_GOLD)
-        return harvest_gold_order(self, target);
     if (resource == RETURN_RESOURCE_LUMBER) {
         harvest_start(self, target);
         return true;
