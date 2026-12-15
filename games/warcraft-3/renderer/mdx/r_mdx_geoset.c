@@ -340,6 +340,7 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
     if (!MDLX_SetLayerBlend(layer, state->layerID))
         return false;
     shader->state.alphaKey = layer->blendMode == BLEND_MODE_ALPHAKEY;
+    shader->state.alphaCutoff = 0.5f;
     /* Fix (#2177, #2215): 1.29.2 draws a dissipating Hero and an ethereal unit as light added onto the scene: under
      * them the ground only ever brightens and their dark texels vanish (ghost-units.j, ghost-two.j). We faded the
      * lit model with SRC_ALPHA, ONE_MINUS_SRC_ALPHA instead, so it showed dark and team-coloured. */
@@ -357,11 +358,19 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
     if (state->translucent && !state->additive &&
         (layer->blendMode == BLEND_MODE_NONE ||
          layer->blendMode == BLEND_MODE_ALPHAKEY)) {
-        shader->state.alphaKey = 0;
+        /* Front-first overlapping quads at vertex alpha 128 read 0.50 in retail, rear-first 0.75.
+         * Keep depth writes unless NoDepthSet overrides them. A faded cutout rejects only holes (#2335). */
+        bool const colour = tr.render_phase != RENDER_PHASE_LIGHTS;
+        if (colour) shader->state.alphaCutoff = 0;
+        else shader->state.alphaKey = false;
         R_SetAlphaKeyState(false);
         R_Call(glEnable, GL_BLEND);
         R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        R_Call(glDepthMask, GL_FALSE);
+        if (colour) {
+            R_Call(glDepthMask, GL_TRUE);
+        } else {
+            R_Call(glDepthMask, GL_FALSE);
+        }
     }
     MDLX_ApplyLayerFlags(layer);
     shader->state.unshaded = state->unshaded;
@@ -402,6 +411,7 @@ static void MDLX_RenderGeoset(mdxModel_t const *model,
         float const *factor = &tint->x;
         FOR_LOOP(i, 4) component[i] *= factor[i];
     }
+    if (tint->w == 0 && !additive && tr.render_phase != RENDER_PHASE_LIGHTS) return;
     MDLX_BindGeosetMatrixPalette(model, geoset);
     shader->state.layerAlpha = 1.0f;
     shader->state.geosetColor = (vec4_t){ geosetColor.x, geosetColor.y, geosetColor.z, geosetColor.w };
@@ -764,6 +774,7 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
         R_Call(glDisable, GL_CULL_FACE);
         if (!MDLX_SetLayerBlend(layer, layerID)) continue;
         shader->state.alphaKey = layer->blendMode == BLEND_MODE_ALPHAKEY;
+        shader->state.alphaCutoff = 0.5f;
         MDLX_ApplyLayerFlags(layer);
         shader->state.unshaded = (layer->flags & MODEL_GEO_UNSHADED) ? 1 : 0;
         layerFog = tr.viewDef.fogEnable &&

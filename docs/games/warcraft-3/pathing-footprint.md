@@ -59,7 +59,7 @@ Every stop is a cell centre, or up to 16 units short of it on the side the mover
 the first ring's first cell; 32 and 48 at (-656, 464), the second ring's. With the old 3x3 square collision 16 and 20
 would have gone to the second ring.
 
-## Not matched yet
+## Model and selection circle
 
 The footprint also affects where a ground unit appears (#2516). On flat terrain at 1024×768,
 create the unit at (0, 0), then use `SetUnitPosition` to move it to (261, 5) and centre the camera
@@ -73,9 +73,18 @@ together when only the collision changes. The offset persists away from the cell
 | Archer | 32 | 492–531 | 48 | 483–522 |
 
 Both positions give the same spans. The bottom is y 336 for even footprints and 328–329 for odd
-ones. Count pixels near the unit with G > 100 and G more than 42 above R and B. Open Work Work
-draws all three stock circles at x 492–531, bottom 329–330. Take care with a change to the snapshot
-origin. The client's `CL_AddBuildingPlacementGrid` also uses it for the placement preview.
+ones. Count pixels near the unit with G > 100 and G more than 42 above R and B.
+
+`CL_GamePositionModel` centres the render copy on the footprint. Its extra cell to the west and south
+puts the centre half a cell in each direction from the interpolated position, without snapping it.
+`V_PositionEntity` applies this once per sample, including cached moving frames. Buildings, units above
+ground and water-supported rings keep their original positions. The snapshot still drives orders and
+`CL_AddBuildingPlacementGrid`. The unshifted interpolated XY in `ground_origin` keeps boundary tint,
+minimap contacts, support queries and area targeting at the game position.
+
+On TFT Lost Temple, run `input-cards.j` with `s2`, `s5`, `s96` and 1.4 seconds per stage. Footman and
+Priest now span x 483–522, bottom 344 at 1024×768 (retail 483–521, 343), and 613–649, bottom 323
+at 1280×720 (retail 613–649, 322). The Archer stays at 492–531 and 621–658 respectively.
 
 Run the [flat map recipe](move-unreachable-goal.md#running-it) through `-jassgen` with output
 `build/gen.w3x`. Use the same data folder `D` for the collision control.
@@ -89,6 +98,8 @@ for map in gen edited; do
   cp -r build/parity/input-anchors "build/anchors-$map"
 done
 ```
+
+## Not matched yet
 
 1.29.2 ranks the free cells for a blocked point order by their distance from the **target's cell centre**, and in a
 tie keeps the side the mover comes from. Ordered to the wall's centre line (-640, 640), whose cell centre is 656,

@@ -226,6 +226,13 @@ bool CM_GetPathingFlagsAt(vec2_t const *pos, uint8_t *flags) {
 
 cstring_t CL_GameOrderQueueReleaseCommand(void) { return "orderqueuerelease"; }
 
+/* Follow the footprint centre continuously, including between cell centres (#2516). */
+void CL_GamePositionModel(entityState_t const *state, vec3_t *origin) {
+    if (!WC3_EvenGroundFootprint(state)) return;
+    origin->x -= WC3_BUILD_CELL * 0.5f;
+    origin->y -= WC3_BUILD_CELL * 0.5f;
+}
+
 bool CL_GameBuildCursorBlocked(vec3_t const *origin) {
     float const min_dist_sq = WC3_GOLD_MINE_MIN_DISTANCE * WC3_GOLD_MINE_MIN_DISTANCE;
     if (!origin || !cl.cursorEntity || !(cl.cursorEntity->flags & EF_RESOURCE_RETURN)) return false;

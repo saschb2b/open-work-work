@@ -138,8 +138,6 @@ static uint32_t path_search_stamp = 0;
  * an ordinary moving unit temporarily occupies a cell. Zero is reserved. */
 static uint32_t path_map_revision = 0;
 
-#define PATH_FOOTPRINT_MAX_CELLS 4 // pathing cells per side; collision 48 and up all stand on 4x4 cells in 1.29.2
-
 /* The walkable regions of the static pathmap, one labelling per mover size (radius_cells - 1), for footprint approach
  * points (a worker is sent only to a side of a building its own region touches) and Move's stand point (a point in
  * another region is out of reach). Each is built on its first query after a static change and kept: one labelling for
@@ -529,9 +527,7 @@ static uint32_t collision_radius_cells(float collision) {
  * (retail capture in docs/games/warcraft-3/pathing-footprint.md). It used to be a ring of
  * ceil(radius / cell) cells round the mover's cell, 3x3 for collision 1..32, so a collision-20 mover stood a cell
  * further from a wall than in 1.29.2 and stopped short of trigger regions authored against the wall (#403). */
-static int footprint_cells(float radius) {
-    return MIN(PATH_FOOTPRINT_MAX_CELLS, 1 + (int)floorf(MAX(0.f, radius) / (pathmap_cell_world_size() * 0.5f)));
-}
+static int footprint_cells(float radius) { return CM_FootprintCellsForSize(radius, pathmap_cell_world_size()); }
 
 /* The same square for the game, whose free-spot search keeps placed units apart by these squares, not circles. */
 int CM_FootprintCells(float radius) { return footprint_cells(radius); }

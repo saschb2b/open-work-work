@@ -645,7 +645,9 @@ const shader_desc_t sd_model = {
         "  col.rgb = apply_fow_object(col.rgb, fog, v_texcoord2.z);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
-        "  if (u_alphaKey) {\n"
+        /* Faded cutouts blend their fractional alpha directly. A hole must never write depth. */
+        "  if (u_alphaKey && u_alphaCutoff == 0.0 && col.a <= 0.0) discard;\n"
+        "  if (u_alphaKey && u_alphaCutoff > 0.0) {\n"
         "#ifndef BZ_USE_MSAA\n"
         "    if (col.a < u_alphaCutoff) discard;\n"
         "#else\n"

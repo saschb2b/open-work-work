@@ -92,11 +92,35 @@ Removing the measured shadow colour component gave these 1.29.2 body readings ac
 | Priest under Invisibility (`Binv`) | 0.513 | 0.513 |
 | Plain Peasant | 0.525 | 1.000 |
 
-Overlapping model layers can accumulate opacity in Open Work Work, including with a scripted alpha of 128.
-After the snapshot correction, the native Rifleman and Priest measured 0.590 and 0.620 with scripted alpha 128
-and with invisibility. Treat body estimates from such models as apparent opacity. In the 1024×768 Footman probe,
-clean body pixels moved from 0.567 to 0.488 for `Apiv` and 0.576 to 0.485 for `Agho`. The plain body stayed at
-1.000. `wc3_invisible_owner_alpha.*` tests the snapshot value.
+The snapshot correction alone left a Rifleman and Priest at 0.590 and 0.620 even at scripted alpha 128.
+The same model can contribute more than once to one pixel. `wc3_invisible_owner_alpha.*` tests the snapshot
+value, while `tests/test_mdx_fade_depth.inc` covers the separate draw state.
+
+The depth control uses a top-down camera, a flat map and a single unshaded model with overlapping white
+quads at Z 100 and 50. Submit the front quad first, a lone front quad, then the rear quad first in three
+separate columns. Capture vertex alpha 255, 128 and 0 and take the median (half − clear) / (whole − clear)
+in each interior. The table shows the front-first column. The single panel reads about 0.50 and rear-first
+about 0.75 throughout.
+
+| Material | Before | After | 1.29.2 |
+|---|---:|---:|---:|
+| Opaque | .756 | .495 | .500 |
+| Opaque with NoDepthSet | .757 | .757 | .751 |
+| Alpha key | .756 | .495 | .500 |
+| Blend | .756 | .756 | .751 |
+
+`MDLX_ApplyLayerState` keeps depth writes on faded solids and cutouts in the colour pass. At vertex alpha
+128, vary the front cutout texture's alpha through 0, 64, 128 and 255 over a white rear quad. The mean blue
+values in 1.29.2 were 154, 78, 104 and 154. Only zero let the rear through. A zero alpha cutoff in
+`sd_model` therefore discards holes and blends the other samples directly, without alpha-to-coverage.
+This does not change ordinary cutouts at full vertex opacity. In that separate control a texture alpha of
+128 showed the ground in retail and white in the native build.
+
+On the 1024×768 flat map, freeze two Footmen, a Rifleman, a Priest and a control Footman at noon. Apply
+`Apiv`, `Agho`, `Apiv`, `Agho` and no ability respectively. For each pixel use the channel with the
+largest body contrast (at least 65 levels between whole and clear) and reject shadows that move that
+channel by 12 or more from empty ground. Median apparent opacity after the fix was .500, .498, .539,
+.507 and 1.000 against .500, .500, .520, .500 and 1.000 in retail. The Rifleman still differs slightly.
 
 ### The shadow fades with it
 

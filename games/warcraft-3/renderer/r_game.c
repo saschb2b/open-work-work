@@ -1366,7 +1366,7 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
     rect_t marker;
 
     if (!entity || !entity->number || contact == WC3_MINIMAP_CONTACT_NONE) return;
-    world = MAKE(vec2_t, entity->origin.x, entity->origin.y);
+    world = R_W3GroundOrigin(entity);
     /* A unit dot stays at the tile's low edge even across the origin (#1187). */
     if (contact == WC3_MINIMAP_CONTACT_UNIT && !(entity->flags & RF_BUILDING)) {
         world.x = floorf(world.x / TILE_SIZE) * TILE_SIZE;
@@ -1950,6 +1950,7 @@ void R_ConformGroundSurfaces(viewDef_t *viewdef) {
 
         /* Overflow deliberately falls back to the original exhaustive
          * iteration, including any surfaces beyond the bounded index. */
+        vec2_t const at = R_W3GroundOrigin(ent);
         uint32_t const candidates = overflow ? viewdef->num_entities : surface_count;
         FOR_LOOP(j, candidates) {
             uint32_t const surface_index = overflow ? j : surface_indices[j];
@@ -1958,7 +1959,7 @@ void R_ConformGroundSurfaces(viewDef_t *viewdef) {
 
             W3_GROUND_VISIT();
             if (!(surface->flags & RF_GROUND_SURFACE)) continue;
-            if (!R_W3WalkableSurfaceHit(surface, ent->origin.x, ent->origin.y, &hit_z)) continue;
+            if (!R_W3WalkableSurfaceHit(surface, at.x, at.y, &hit_z)) continue;
             if (!found_surface || hit_z > authored_support) {
                 authored_support = hit_z;
                 found_surface = true;
@@ -2682,8 +2683,8 @@ static bool R_W3InCursorArea(renderEntity_t const *entity) {
      * It remains positive for pathing-texture trees whose gameplay collision
      * is zero. No spell targets-allowed or invulnerability test belongs here. */
     footprint = MAX(entity->radius, 0.0f) * MAX(entity->scale, 0.0f);
-    return WC3_AreaPreviewIntersects(&tr.viewDef.cursor_area_origin,
-        tr.viewDef.cursor_area_radius, (vec2_t const *)&entity->origin, footprint);
+    vec2_t const at = R_W3GroundOrigin(entity);
+    return WC3_AreaPreviewIntersects(&tr.viewDef.cursor_area_origin, tr.viewDef.cursor_area_radius, &at, footprint);
 }
 
 void R_RenderModel(renderEntity_t const *entity) {

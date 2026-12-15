@@ -55,7 +55,7 @@ float R_W3BoundaryObject(renderEntity_t const *entity) {
     if (tr.scene.fogBounds.z <= tr.scene.fogBounds.x ||
         (entity->flags & (RF_NO_FOGOFWAR | RF_NO_BOUNDARY_TINT))) return 0.0f;
     rect_t const a = R_W3PlayableWorld();
-    vec3_t const o = entity->origin;
+    vec2_t const o = R_W3GroundOrigin(entity);
     float const half_tile = TILE_SIZE * 0.5f;
     return o.x <= a.x - half_tile || o.y <= a.y - half_tile ||
            o.x >= a.x + a.w || o.y >= a.y + a.h ? 1.0f : 0.0f;

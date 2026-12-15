@@ -87,6 +87,7 @@ typedef struct {
     float radius;
     float splatsize;
     float ground_offset; /* current altitude above an authored ground/support surface */
+    vec2_t ground_origin; /* interpolated XY before model placement, valid with ground_snapshot_valid */
     float ground_snapshot_z; /* authoritative current snapshot Z, before client interpolation */
     bool ground_snapshot_valid;
     texture_t const *shadow;

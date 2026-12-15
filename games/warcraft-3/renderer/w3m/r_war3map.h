@@ -8,6 +8,11 @@
 #include "r_terrain_layers.h"
 
 extern mapsegment_t *g_mapSegments;
+/* Spatial queries stay at the interpolated game position even when the visible footprint is asymmetric. */
+static inline vec2_t R_W3GroundOrigin(renderEntity_t const *entity) {
+    if (entity->ground_snapshot_valid) return entity->ground_origin;
+    return (vec2_t){ entity->origin.x, entity->origin.y };
+}
 splat_shader_t *R_W3ShadowShader(texture_t const *texture);
 void R_W3ShutdownShadowShader(void);
 void R_ResetCliffSplatIndex(void);
