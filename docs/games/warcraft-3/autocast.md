@@ -506,7 +506,14 @@ Tests: `t_autocast_order_event.c`, `wc3_save.autocast_cast_issued_round_trip`.
 
 ### Who a debuff goes to
 
-Slow, Curse and Faerie Fire go only to an enemy attacking a unit of the caster's own player or of an ally;
+Storm Crow Faerie Fire (`Afa2`) has **Always Autocast** (`Fae2`, DataB) set. It can pick an idle enemy.
+When Enchanted Crows (`Reec`) unlocks that selected autocast, the next frame can scan again. In 1.29.2
+the crow facing a paused Footman 300 away had already spent 45 mana and applied `Bfae` half a second after
+research. Both `IssueTargetOrder` and order ID 852149 then returned false during cooldown. With autocast off
+both succeeded. The order name was correct throughout (#2244, `tools/parity/probes/ability-requires.j`,
+`wc3_faerie_always.*`).
+
+Slow, Curse and ordinary Faerie Fire go only to an enemy attacking a unit of the caster's own player or of an ally;
 Inner Fire only to a friend that is attacking. Measured in 1.29.2 with JASS probe maps (`sl1.j` to `sl4.j` in the
 spells workers' notes; 0.02 s timer, damage events, `GetUnitCurrentOrder`), a Sorceress with Slow on by default and
 no attack of her own beside Footmen with acquisition range 0:
@@ -526,7 +533,7 @@ enemy Footman holding position nearer. A Priest with Inner Fire put it on a Foot
 one walking past under a Move order inside 500 while she was off cooldown; it went on that one after its first
 swing. Heal is not held to this: a wounded friend is healed whatever it is doing.
 
-`S_AutocastFoeSense` (Slow, Curse, Faerie Fire and their creep aliases) asks `S_UnitAttackTarget(target)`, the
+`S_AutocastFoeSense` (Slow, Curse, Faerie Fire without `Fae2` and their creep aliases) asks `S_UnitAttackTarget(target)`, the
 unit it chases or swings at by an order or an acquisition, and takes the enemy when that unit is a friend of the
 caster (`S_SpellIsFriend`: her own player or an ally). `S_AutocastFighterSense` (Inner Fire) takes a friend with
 an attack target, the caster included ([who Inner Fire goes to](#who-inner-fire-goes-to)). The engine took any unit
