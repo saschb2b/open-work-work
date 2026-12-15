@@ -202,11 +202,12 @@ uint32_t KillUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     /* KillUnit is a death transition, not a raw life write; unit_die owns the death animation, events, and cleanup. */
     if (whichUnit && whichUnit->inuse && !(whichUnit->svflags & SVF_DEADMONSTER)) {
+        uint32_t const start = level.events.write;
         unit_die(whichUnit, NULL);
         /* 1.29.2 runs the death triggers inside KillUnit: one disabled around the call never runs, and the next line
          * sees what they did. Queued for the frame's pass, Battleships Crossfire's victory trigger, disabled while
          * the map killed the empty Goblins' castle, ran after it was enabled again and ended the game at the start. */
-        G_RunEventsNow();
+        G_RunJassUnitDeathEventsNow(whichUnit, start);
     }
     return 0;
 }
