@@ -184,7 +184,24 @@ From 585 east, walking northwest, west or southwest gave the same split at noon.
 each route drew a throw even with an explicit order on the troll. Both units walking east out of
 contact drew none; native creeps still acquire them (#1201). Prior alertness is still approximated from the hour and sleep permission.
 
-**A creep's Sleep (#1247).** A Neutral Hostile caster's `ACsl` follows the boulder's two triggers, without its life
+**A creep's Sleep (#1247, #1684).** Both ROC and TFT list `ACsl` with implementation code `AUsl`
+(`python3 tools/oww.py data slk AbilityData ACsl code`, repeat with `--roc`). The AI used to compare
+only that implementation with `ACsl`, so stock creeps bypassed the check and slept a lone enemy on
+acquisition. `ai_cast_enemy_valid` checks the ability ID too. The hero spell itself keeps its ordinary
+target selection. Test: `wc3_creep_sleep_alias.*`.
+
+In `creep-sleep-acquire.j`, a lone Storm-hag and a lone Dark Troll Shadow Priest both acquired a
+held Footman at 350 without casting in either engine. A free Footman at 200 hit the priest twice
+in retail without drawing Sleep. Here its first hit drew Sleep at tick 12. In the crowded
+`unit-creep-spells.j` scene the corrected check leaves the Footman's scripted order at 1 s accepted
+and the Paladin's refused. Both targets still receive later unscripted Sleeps (#2267).
+
+Two separate 1.29.2 runs of `creep-sleep-rifle.j` gave identical probe rows, including acquisitions
+and all eleven Sleep orders. Reversing the loop in `Cs_Tick` (last index first for both creations)
+changed the first caster from g to c at 1.46 s. The same sites a, b and e never cast in either order.
+With only a enabled it still did not cast in 20 s. Creation order alone does not explain the omissions.
+
+A Neutral Hostile caster's `ACsl` follows the boulder's two triggers, without its life
 band. It sleeps an enemy as that enemy's hit lands on it (`ai_hit_reply`, from `S_TryUnitAIHitCast`), or an enemy a
 camp mate already fights (`ai_camp_support`, the boulder's support check). The engine used to sleep every enemy at
 acquisition. Probes: `tools/parity/probes/creep-sleep-ai.j` and `creep-sleep-support.j` (Harpy Storm-hag `nhrh`, noon,
