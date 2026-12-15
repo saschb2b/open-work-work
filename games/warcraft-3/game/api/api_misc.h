@@ -2347,18 +2347,19 @@ uint32_t BlzSetAbilityTooltip(jass_t *j) {
  * entry for the 1-based level the script names, or the last entry outside the list (0, -1, 4 of three), with its
  * <code,field> tags filled in, as 1.29.2 answers. The level used to be read as 0-based, a level past the list gave
  * the whole list, and the tags stayed raw (#1462). */
-static uint32_t JassAbilityTip(jass_t *j, cstring_t key) {
+static uint32_t JassAbilityTip(jass_t *j, cstring_t key, cstring_t missing) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
     int32_t const level = jass_checkinteger(j, 2);
     cstring_t const text = FindConfigValue(GetClassName(code), key);
+    if (!text) return missing ? jass_pushstring(j, missing) : jass_pushnullhandle(j, "string");
     uint32_t const count = G_StringLevelCount(text);
     return jass_pushstring(j, G_ScriptTooltipString(text, level >= 1 && (uint32_t)level <= count ? (uint32_t)level : count));
 }
-uint32_t BlzGetAbilityTooltip(jass_t *j) { return JassAbilityTip(j, STR_TIP); }
-uint32_t BlzGetAbilityActivatedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNTIP); }
-uint32_t BlzGetAbilityActivatedExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNUBERTIP); }
-uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassAbilityTip(j, "Researchtip"); }
-uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassAbilityTip(j, "Researchubertip"); }
+uint32_t BlzGetAbilityTooltip(jass_t *j) { return JassAbilityTip(j, STR_TIP, "Tool tip missing!"); }
+uint32_t BlzGetAbilityActivatedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNTIP, "Tool tip missing!"); }
+uint32_t BlzGetAbilityActivatedExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNUBERTIP, NULL); }
+uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassAbilityTip(j, "Researchtip", ""); }
+uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassAbilityTip(j, "Researchubertip", ""); }
 /* Retail 1.31+ BlzGetAbilityIcon returns Art for abilities as well as unit, item, and upgrade rawcodes. */
 uint32_t BlzGetAbilityIcon(jass_t *j) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
@@ -2382,7 +2383,7 @@ uint32_t BlzSetAbilityExtendedTooltip(jass_t *j) {
     if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetAbilityExtendedTooltip is not implemented; ignoring\n"); }
     return 0;
 }
-uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UBERTIP); }
+uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UBERTIP, ""); }
 static void JassAbilityButtonPos(uint32_t code, int *x, int *y) {
     cstring_t const pos = FindConfigValue(GetClassName(code), STR_BUTTONPOS);
     *x = 0, *y = 0;
@@ -2407,7 +2408,7 @@ uint32_t BlzSetItemExtendedTooltip(jass_t *j) {
 uint32_t BlzGetItemExtendedTooltip(jass_t *j) {
     edict_t *item = jass_checkhandle(j, 1, "item");
     cstring_t const tip = item && G_IsItem(item) ? FindConfigValue(GetClassName(item->class_id), STR_UBERTIP) : NULL;
-    return jass_pushstring(j, tip ? tip : "");
+    return jass_pushstring(j, G_ScriptTooltipString(tip, 0));
 }
 uint32_t GetTerrainCliffLevel(jass_t *j) {
     /* The native changes level halfway across a tile. The direct CM query floored until the next corner. */

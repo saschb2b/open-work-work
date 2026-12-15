@@ -1052,9 +1052,8 @@ uint32_t UnitUseItemTarget(jass_t *j) {
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     API_ALLOC(vec2_t, location);
-    if (whichUnit) {
-        G_ResolveRallyTarget(whichUnit, location, NULL);
-    }
+    if (G_ResolveRallyTarget(whichUnit, location, NULL) == RALLY_TARGET_SELF)
+        *location = (vec2_t){ 0 };
     return 1;
 }
 uint32_t GetUnitRallyUnit(jass_t *j) {
@@ -1123,7 +1122,7 @@ uint32_t GetUnitName(jass_t *j) {
 uint32_t BlzSetUnitName(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     cstring_t name = jass_checkstring(j, 2);
-    if (whichUnit) G_InitUnitState(whichUnit), G_RenameUnit(whichUnit, &whichUnit->unit_state->name, name);
+    if (whichUnit && *name) G_InitUnitState(whichUnit), G_RenameUnit(whichUnit, &whichUnit->unit_state->name, name);
     return 0;
 }
 uint32_t GetUnitFoodUsed(jass_t *j) {

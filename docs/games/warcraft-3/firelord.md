@@ -20,8 +20,11 @@ ability's learned rank, not hardcoded. Stock data differs from modern patches
 that lower the attack threshold. A dedicated **idle/event-driven** controller
 entity tracks the successful hit counter and generation and only ticks during a
 pending split. It validates unit and caster spawn identities, including across
-save/load, and uses normal `S_SummonAbilityAt` creation/ownership/events and
-collision-safe placement. BTLF is the single expiry owner. Child inherits the
+save/load. The original cast uses `S_SummonAbilityAt` and publishes SUMMON.
+Split copies use the same ability-owned creation and collision-safe placement
+through `S_SummonAbilityQuietAt`. Retail 1.29.2 counted one original Lava
+Spawn event and none as the group grew to two and four (`hero-effects-follow.j`,
+#1855). BTLF is the single expiry owner. Each child inherits the
 parent's remaining BTLF time plus the authored extension. A split in progress
 is cancelled if the parent dies before completion; no phantom child is made.
 Attack orders are suspended while splitting; the authoritative hit counter

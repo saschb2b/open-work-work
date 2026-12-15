@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "audio/race_warning.h"
 
 extern float HARVEST_GOLD_CAPACITY;
 
@@ -646,8 +647,10 @@ void harvestgold_walkback(edict_t *ent) {
         float const authored = har ? G_AbilityLevel(har, 1)->data[2].number : 0.0f;
         carry_capacity = authored > 0.0f ? (uint32_t)authored
             : (HARVEST_GOLD_CAPACITY > 0 ? (uint32_t)HARVEST_GOLD_CAPACITY : 0);
-        amount = MIN(mine->resources, carry_capacity);
+        uint32_t const previous = mine->resources;
+        amount = MIN(previous, carry_capacity);
         mine->resources -= amount;
+        G_PlayMineHarvestWarning(ent->s.player, previous, mine->resources);
     }
 
     goldmine_unregister_miner(ent);

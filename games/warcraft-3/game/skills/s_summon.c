@@ -83,7 +83,7 @@ void lava_spawn_split_think(edict_t *marker) {
     unit_id = parent->class_id;
     bonus = S_SpellData(code, rank, 5);
     factor = MAX(0.0f, S_SpellData(code, rank, 4));
-    /* Collision-safe placement, preserving the ordinary summon events. */
+    /* A split copy uses collision-safe placement. */
     loc = parent->s.origin2;
     loc.x += MAX(32.0f, parent->collision + 24.0f);
     if (!SP_FindEmptySpaceAround(parent, unit_id, &loc, &angle)) {
@@ -97,7 +97,8 @@ void lava_spawn_split_think(edict_t *marker) {
       }
       life = (clock->timestamp - G_Time()) / 1000.0f + MAX(0.0f, bonus);
     }
-    child = S_SummonAbilityAt(caster, code, unit_id, &loc, life);
+    /* Retail publishes SUMMON for the original cast only (#1855). */
+    child = S_SummonAbilityQuietAt(caster, code, unit_id, &loc, life);
     if (child) {
         (void)lava_extend_timed_life(parent, bonus);
         cstring_t buff = S_SpellBuffId(code, rank);

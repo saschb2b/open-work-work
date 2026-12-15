@@ -1,4 +1,6 @@
+#include <limits.h>
 #include "units/script_order.h"
+#include "script/group_members.h"
 
 #define IS_UNIT(ent) (ent->svflags & SVF_MONSTER)
 #define GROUP_ORDER_MAX 12u // units; 1.29.2's point and target group orders reach only the group's first 12 in its own order, a selection's worth; immediate orders reach every unit (#751)
@@ -21,7 +23,7 @@ typedef struct {
 } groupEnum_t;
 
 static bool group_insert_entity(ggroup_t *group, edict_t *ent, bool by_edict) {
-    if (!G_JassGroupValid(group) || !ent) return false;
+    if (!G_JassGroupValid(group) || !ent || group->num_units == UINT32_MAX) return false;
     uint32_t at = group->num_units;
     FOR_LOOP(i, group->num_units) {
         edict_t const *member = group->units[i];
@@ -114,6 +116,7 @@ uint32_t BlzGroupRemoveGroupFast(jass_t *j) {
     if (!G_JassGroupValid(dst) || !G_JassGroupValid(src)) return jass_pushinteger(j, 0);
     FOR_LOOP(s, src->num_units) {
         edict_t *unit = src->units[s];
+        if (!unit) continue;
         FOR_LOOP(i, dst->num_units) {
             if (dst->units[i] != unit) continue;
             for (uint32_t k = i; k + 1 < dst->num_units; k++) dst->units[k] = dst->units[k + 1];
@@ -132,7 +135,7 @@ static bool group_enum_area_unit(edict_t const *ent) {
 /* Find units that meet the query before the script filter runs. */
 static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
     vec2_t const *pos = &ent->s.origin2;
-    if (!IS_UNIT(ent) || G_IsDeferredFree(ent)) return false;
+    if (!IS_UNIT(ent)) return false;
     switch (q->kind) {
         case GROUPENUM_RANGE:
             return Vector2_distance(pos, &q->center) <= q->radius && group_enum_area_unit(ent);
@@ -169,12 +172,13 @@ static void group_enum_filter_by_creation(jass_t *j, ggroup_t *group, jassFunc_t
         jass_rterror(j, "GroupEnumUnits: candidate allocation failed");
         return;
     }
-    FILTER_EDICTS(ent, group_enum_matches(q, ent))
+    FILTER_EDICTS(ent, group_enum_matches(q, ent) && !G_IsDeferredFree(ent))
         candidates[count++] = MAKE(groupEnumCandidate_t, .unit = ent, .serial = ent->serial);
     qsort(candidates, count, sizeof(*candidates), group_enum_newest_first);
     FOR_LOOP(i, count) {
         edict_t *ent = candidates[i].unit;
-        if (ent->serial != candidates[i].serial || !group_enum_matches(q, ent)) continue;
+        if (ent->serial != candidates[i].serial || !G_JassGroupCanVisitUnit(ent) || !group_enum_matches(q, ent))
+            continue;
         bool const accepted = jass_evaluateboolexpr(j, filter, ent);
         if (!group->inuse || group->serial != group_serial) break;
         if (accepted && ent->inuse && ent->serial == candidates[i].serial)
@@ -202,7 +206,7 @@ static uint32_t group_enum(jass_t *j, int filter_arg, groupEnum_t const *q) {
     }
     for (uint32_t i = 0; i < globals.num_edicts && !(q->limit && failed >= q->limit); i++) {
         edict_t *ent = &globals.edicts[i];
-        if (group_enum_matches(q, ent) && jass_evaluateboolexpr(j, filter, ent))
+        if (group_enum_matches(q, ent) && !G_IsDeferredFree(ent) && jass_evaluateboolexpr(j, filter, ent))
             failed += !group_add_entity(group, ent);
     }
     return 0;
@@ -254,25 +258,35 @@ uint32_t GroupEnumUnitsSelected(jass_t *j) {
  * same per-unit order. */
 static bool group_immediate_order(ggroup_t const *whichGroup, uint32_t order) {
     bool any = false;
-    FOR_LOOP(i, G_JassGroupValid(whichGroup) ? whichGroup->num_units : 0)
-        any |= G_ScriptImmediateOrder(whichGroup->units[i], order);
+    FOR_LOOP(i, G_JassGroupValid(whichGroup) ? whichGroup->num_units : 0) {
+        edict_t *unit = whichGroup->units[i];
+        if (unit && !G_IsDeferredFree(unit)) any |= G_ScriptImmediateOrder(unit, order);
+    }
     return any;
 }
 /* A group's move stands it in 1.29.2's grid round the point rather than giving every unit the point (#682). Like a
  * target order it reaches the first GROUP_ORDER_MAX units only: 1.29.2 left the other 12 of a group of 24 standing,
  * where every unit used to walk (#751). */
 static bool group_point_order(ggroup_t const *whichGroup, uint32_t order, vec2_t const *dest) {
+    edict_t *units[GROUP_ORDER_MAX];
+    uint32_t count = 0;
     bool any;
     if (!G_JassGroupValid(whichGroup) || !dest) return false;
+    FOR_LOOP(i, MIN(whichGroup->num_units, GROUP_ORDER_MAX)) {
+        edict_t *unit = whichGroup->units[i];
+        if (unit && !G_IsDeferredFree(unit)) units[count++] = unit;
+    }
     CM_BeginPathingBatch();
-    any = G_ScriptGroupPointOrder(whichGroup->units, MIN(whichGroup->num_units, GROUP_ORDER_MAX), order, dest);
+    any = G_ScriptGroupPointOrder(units, count, order, dest);
     CM_EndPathingBatch();
     return any;
 }
 static bool group_target_order(ggroup_t const *whichGroup, uint32_t order, edict_t *target) {
     bool any = false;
-    FOR_LOOP(i, G_JassGroupValid(whichGroup) ? MIN(whichGroup->num_units, GROUP_ORDER_MAX) : 0)
-        any |= G_ScriptTargetOrder(whichGroup->units[i], order, target);
+    FOR_LOOP(i, G_JassGroupValid(whichGroup) ? MIN(whichGroup->num_units, GROUP_ORDER_MAX) : 0) {
+        edict_t *unit = whichGroup->units[i];
+        if (unit && !G_IsDeferredFree(unit)) any |= G_ScriptTargetOrder(unit, order, target);
+    }
     return any;
 }
 uint32_t GroupImmediateOrder(jass_t *j) {
@@ -326,19 +340,25 @@ uint32_t ForGroup(jass_t *j) {
     }
     edict_t *previous = currentunit;
     edict_t *previous_enum = currentenumunit;
-    struct { edict_t *unit; uint32_t spawn; } *units;
-    uint32_t count = whichGroup->num_units;
-    if ((size_t)count > (size_t)-1 / sizeof(*units)) return 0;
-    units = count ? gi.MemAlloc((size_t)count * sizeof(*units)) : NULL;
-    if (count && !units) return 0;
-    /* RemoveUnit compacts every group immediately; walking that array skipped Elves01's trackers. */
-    FOR_LOOP(i, count) {
-        units[i].unit = whichGroup->units[i];
-        units[i].spawn = units[i].unit->spawn_time;
+    struct { edict_t *unit; uint32_t serial; } *units;
+    uint32_t const max_count = MIN((uintmax_t)UINT32_MAX,
+                                  MIN((uintmax_t)SIZE_MAX, (uintmax_t)LONG_MAX) / sizeof(*units));
+    uint32_t count = 0, index = 0;
+    FOR_LOOP(i, whichGroup->num_units) if (whichGroup->units[i]) count++;
+    if (!count || count > max_count) return 0;
+    units = gi.MemAlloc((long)((size_t)count * sizeof(*units)));
+    if (!units) return 0;
+    /* A callback may edit the group or retire a pending unit before the snapshot reaches it. Null slots cannot
+     * produce callbacks, even when there are more expired positions than live units. */
+    FOR_LOOP(i, whichGroup->num_units) {
+        edict_t *unit = whichGroup->units[i];
+        if (!unit) continue;
+        units[index].unit = unit;
+        units[index++].serial = unit->serial;
     }
     FOR_LOOP(i, count) {
         edict_t *unit = units[i].unit;
-        if (!unit->inuse || unit->spawn_time != units[i].spawn || G_IsDeferredFree(unit)) continue;
+        if (unit->serial != units[i].serial || !G_JassGroupCanVisitUnit(unit)) continue;
         currentunit = unit;
         currentenumunit = unit;
         jass_pushfunction(j, callback);
@@ -346,7 +366,7 @@ uint32_t ForGroup(jass_t *j) {
     }
     currentunit = previous;
     currentenumunit = previous_enum;
-    if (units) gi.MemFree(units);
+    gi.MemFree(units);
     return 0;
 }
 uint32_t FirstOfGroup(jass_t *j) {

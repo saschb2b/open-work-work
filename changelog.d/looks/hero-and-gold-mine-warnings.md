@@ -1,0 +1,1 @@
+- **Heroes and ordinary gold mines play their warning voices.** Hear the race's advisor when an eligible Hero falls or a worked mine runs low or collapses, even if the source is off screen.
