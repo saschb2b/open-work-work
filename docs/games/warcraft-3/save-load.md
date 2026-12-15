@@ -234,6 +234,11 @@ A retired handle in a script variable retains its ID with no host object or payl
 preserve their values, and a stale group stored as a handle still loads as null. Timer callback generations
 are independent of both public IDs and the slot's lifetime serial.
 
+Version 279 (browser 139) stores `unitState_t.death_deadline` with the active authored Death move (#1747).
+The deadline uses the saved simulation clock, so a reload during death resumes at the original time. The
+move remains encoded through `F_MMOVE`, and the following corpse phases retain their own timers.
+`wc3_authored_death_time.reload_in_death_keeps_the_original_deadline` covers the pending move.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
@@ -921,7 +926,7 @@ authoritative server clock:
 level.time = gi.GetTime();
 ```
 
-Every persisted absolute deadline lives in this clock: `edict_s.spawn_time`, `edict_s.freetime`,
+Every persisted absolute deadline lives in this clock: `edict_s.spawn_time`, `edict_s.freetime`, `unitState_t.death_deadline`,
 `edict_s.route->time`, `heroabilitystatus_t.timestamp`, client `camera.start_time` /
 `message.end_time` / `cinematic_end_time`, and `level.cinefilter`. A save taken at `level.time = 20800`
 must restore the server clock to `20800`; otherwise every deadline would sit ~20.7 s in the future and
