@@ -2,7 +2,9 @@
 #include "games/warcraft-3/common/minimap.h"
 #include "g_minimap_markers.h"
 #include "script/jass_ability_presentation.h"
+#include "script/pawn_item_events.h"
 #include "script/unit_state_death.h"
+#include "units/stock.h"
 
 extern player_t *currentplayer;
 
@@ -997,15 +999,26 @@ uint32_t GetSellingUnit(jass_t *j) {
     return JassPushEventUnit(j, own || G_EventIn(j, UNIT_EVENTS(PAWN_ITEM, PAWN_ITEM)));
 }
 uint32_t GetBuyingUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
+    jassContext_t const *context = jass_getcontext(j);
+    if (G_IsPawnItemEvent(context->eventType)) {
+        edict_t *shop = context->soldUnit;
+        return jass_pushlighthandle(j, shop && shop->inuse && !G_IsDeferredFree(shop) &&
+            shop->spawn_time == context->soldUnitSpawnTime ? shop : NULL, "unit");
+    }
+    return jass_pushlighthandle(j, context->soldUnit && G_IsDropItemEvent(context->eventType) ? NULL : context->source, "unit");
 }
 uint32_t GetSoldUnit(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
-    edict_t *unit = context ? context->soldUnit : NULL;
+    edict_t *unit = context && !G_IsPawnItemEvent(context->eventType) && !G_IsDropItemEvent(context->eventType)
+        ? context->soldUnit : NULL;
     return jass_pushlighthandle(j, unit && unit->inuse &&
         unit->spawn_time == context->soldUnitSpawnTime ? unit : NULL, "unit");
 }
 uint32_t GetSoldItem(jass_t *j) {
+    jassContext_t const *context = jass_getcontext(j);
+    if (G_IsPawnItemEvent(context->eventType))
+        return jass_pushlighthandle(j, G_ShopItemBeingPawned(context->source) ? context->source : NULL, "item");
+    if (context->soldUnit && G_IsDropItemEvent(context->eventType)) return jass_pushnullhandle(j, "item");
     return jass_pushlighthandle(j, eventsolditem, "item");
 }
 uint32_t StringLength(jass_t *j) {

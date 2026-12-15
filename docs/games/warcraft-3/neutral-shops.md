@@ -221,12 +221,21 @@ and 900 from a Goblin Merchant (collision 50) walked in and sold 226 to 231 from
 and south-west alike. Only a Hero 45 degrees off, which caught on the merchant's footprint corner, sold from 262. The
 engine sold at once inside `PawnItemRange` plus radii until then, and the native tried only a handoff and answered false.
 
-From within that reach the sale is immediate and the carrier's current order is left alone. From outside it the carrier
+From within that reach an aligned carrier sells during the call. From outside it the carrier
 takes the sale as an order: it walks toward the shop with the approach move of a unit handoff (`G_PawnItemThink`,
 `orders->item_drop` holding the item), checks the first three conditions again every tick (`G_ShopCanPawnItem`) and sells
-on the tick it enters the reach. Any other order
+when the sale think finds the carrier in reach. Any other order
 replaces the sale; an item that stopped being pawnable, a shop that died or a blocked path ends it with the item kept. A
 carrier that cannot move (`AI_IMMOBILE`) sells only from where it stands. The gold goes to the carrier's owner.
+
+1.29.2 exposes `dropitem` while the pawn order is active, including inside the sale callbacks. The order itself
+emits no issued-order event. The sale runs player pawn, unit pawn, player drop and unit drop callbacks before
+the item leaves its inventory and the bank changes. During pawn, `GetSoldItem` is the carried item,
+`GetSellingUnit` is its carrier and `GetBuyingUnit` is the shop. During drop, `GetManipulatedItem` is the same item
+with its charges and inventory slot still intact. A callback can sell another item in place and then read its
+original event context again. Open Work Work rejects a recursive sale of the item already being sold. 1.29.2
+paid it twice in the measured recursive case. Facing-related timing in reach and the blocked corner remain open.
+[#2248](https://github.com/saschb2b/open-work-work/issues/2248)
 
 The refund is `floor(authored cost * PawnItemRate)` (scaled by `charges / uses` on charged items) independently for gold and lumber:
 1.29.2 paid 87 for a Circlet of Nobility (175) and 16 for a Healing Salve (100) at 1 of 3 charges. The removed item

@@ -1,5 +1,7 @@
 #include "units/inventory_size.h"
 #include "script/jass_item_text.h"
+#include "script/pawn_item_events.h"
+#include "units/stock.h"
 
 uint32_t CreateItem(jass_t *j) {
     int32_t itemid = jass_checkinteger(j, 1);
@@ -153,7 +155,11 @@ uint32_t IsItemInvulnerable(jass_t *j) {
     return jass_pushboolean(j, item && G_IsItem(item) && G_UnitHasFlag(item, UNIT_FLAG_INVULNERABLE));
 }
 uint32_t GetManipulatedItem(jass_t *j) {
-    edict_t *item = jass_getcontext(j)->source;
+    jassContext_t const *context = jass_getcontext(j);
+    if (G_IsPawnItemEvent(context->eventType)) return jass_pushnullhandle(j, "item");
+    edict_t *item = context->source;
+    if (context->soldUnit && G_IsDropItemEvent(context->eventType) && !G_ShopItemBeingPawned(item))
+        return jass_pushnullhandle(j, "item");
     return item && G_IsItem(item) ? jass_pushlighthandle(j, item, "item") : jass_pushnullhandle(j, "item");
 }
 uint32_t GetOrderTargetItem(jass_t *j) {

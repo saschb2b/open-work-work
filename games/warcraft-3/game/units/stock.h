@@ -15,6 +15,8 @@ typedef struct {
 } shopPawnValue_t;
 
 shopPawnValue_t G_ShopPawnValue(edict_t const *item);
+bool G_ShopItemBeingPawned(edict_t const *item);
+bool G_PawnItemOrderActive(edict_t const *carrier);
 
 typedef struct {
     edict_t *shop, *patron, *arrow;

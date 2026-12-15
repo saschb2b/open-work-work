@@ -3,6 +3,7 @@
 #include "jass/jass.h"
 #include "units/inventory_size.h"
 #include "units/script_order.h"
+#include "units/stock.h"
 
 /* Keep the native itemtype mapping in one table shared by GetItemType and the
  * random-item selectors. */
@@ -1053,6 +1054,24 @@ static bool G_PawnOrderValid(edict_t *source, edict_t *item, edict_t *shop, shop
     return G_ShopCanPawnItem(sale);
 }
 
+static umove_t item_move_pawn;
+
+bool G_PawnItemOrderActive(edict_t const *carrier) {
+    return carrier && carrier->currentmove == &item_move_pawn && carrier->orders && carrier->orders->item_drop;
+}
+
+static bool G_FinishPawnItemOrder(shopPawnItemParams_t *sale) {
+    edict_t *carrier = sale->carrier;
+    uint32_t const carrier_serial = carrier->serial, item_serial = sale->item->serial;
+    bool const sold = G_ShopPawnItem(sale);
+    /* A callback may start another sale or issue a different order. Only retire this sale's move. */
+    if (carrier->serial == carrier_serial && G_PawnItemOrderActive(carrier) &&
+        carrier->orders->item_drop == sale->item && sale->item->serial == item_serial &&
+        carrier->goalentity == sale->shop)
+        G_StopDropItemOrder(carrier);
+    return sold;
+}
+
 /* The approach of a sale: walk to the shop as a give walks to its recipient, and sell on entering its reach.
  * The sale is decided here, on arrival, so an item or a shop that changed on the way is refused. Fix (#1715): the
  * reach is the handoff's (G_PawnWalkReach): 1.29.2 walked a Paladin in from 306, inside PawnItemRange, and sold at 226
@@ -1068,8 +1087,7 @@ static void G_PawnItemThink(edict_t *source) {
     }
     distance = M_DistanceToGoal(source);
     if (distance <= G_PawnWalkReach(source, sale.shop)) {
-        G_ShopPawnItem(&sale);
-        G_StopDropItemOrder(source);
+        G_FinishPawnItemOrder(&sale);
         return;
     }
     move_distance = unit_movedistance(source);
@@ -1091,14 +1109,14 @@ bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop) {
     shopPawnItemParams_t sale;
 
     if (!G_PawnOrderValid(source, item, shop, &sale)) return false;
-    if (Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_PawnWalkReach(source, shop))
-        return G_ShopPawnItem(&sale);
-    if (source->aiflags & AI_IMMOBILE) return false;
+    bool const immediate = Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_PawnWalkReach(source, shop);
+    if (!immediate && (source->aiflags & AI_IMMOBILE)) return false;
     source->goalentity = shop;
     move_reset_progress(source);
     unit_setmove(source, &item_move_pawn);
     /* unit_setmove clears a pending item_drop when replacing an old order. */
     source->orders->item_drop = item;
+    if (immediate) return G_FinishPawnItemOrder(&sale);
     unit_setanimation(source, "stand");
     return true;
 }
