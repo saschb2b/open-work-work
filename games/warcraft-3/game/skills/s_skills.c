@@ -22,8 +22,8 @@ static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenish
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
 /* Abilities that start with autocast on for a computer player's unit whose UnitAbilities.slk `auto` cell is blank,
  * by AbilityData `code`, so the creep alias ACrd and a map's own aliases are covered (`auto=_` for the Necromancer
- * unec, uktn and the Moon Well emow, ncmw). A user's units start with both off, as 1.29.2's did (#1696, #1793); the
- * computer's are unmeasured (#1841). Read by G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit
+ * unec, uktn and the Moon Well emow, ncmw). A user's units start with both off (#1696, #1793). A seated
+ * computer's stock Necromancer also starts with Raise Dead off (#1841). Carrion Beetles, Essence of Blight and Spirit
  * Touch are deliberately not here. */
 static uint32_t const autocast_on_codes[] = {
     MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
@@ -1520,14 +1520,13 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
     uint32_t code = G_UnitAutoAbility(ent);
     /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
      * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
-    /* Fix (#1696, #1793): a user's Necromancer and Moon Well start with Raise Dead and Replenish off. 1.29.2's raised
-     * nothing until the script's `raisedeadon` (true), and its wells kept their 100 mana beside a wounded Footman
-     * until `rechargeon` (true); the engine cast at once and refused both orders.
-     * TODO: a computer player's keep them on, unmeasured (#1841): S_TryUnitAICast casts no autocast spell. */
-    bool const user = level.mapinfo && ent->s.player < MAX_PLAYERS &&
-                      level.mapinfo->players[ent->s.player].playerType == kPlayerTypeHuman;
-    FOR_LOOP(i, code || user ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
+    playerType_t const player_type = level.mapinfo && ent->s.player < MAX_PLAYERS
+        ? level.mapinfo->players[ent->s.player].playerType : kPlayerTypeNone;
+    bool const computer_necromancer = player_type == kPlayerTypeComputer && ent->class_id == MAKEFOURCC('u','n','e','c');
+    FOR_LOOP(i, code || player_type == kPlayerTypeHuman ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes)) {
+        if (computer_necromancer && autocast_on_codes[i] == MAKEFOURCC('A','r','a','i')) continue;
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
+    }
     if (!code || !G_SetUnitAutocast(ent, code, true)) return;
     /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
      * Priests issued `creephealon`, a player's Priest `healon` and Sorceress `slowon` inside CreateUnit; the engine
