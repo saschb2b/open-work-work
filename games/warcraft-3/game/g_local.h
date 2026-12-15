@@ -4920,7 +4920,7 @@ typedef enum {
     SELECT_ADD = 1 << 0, // Shift: "queue"
     SELECT_BOX = 1 << 1, // a drag box: "box"
 } selectFlags_t;
-uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out); // g_select_rules.c
+uint32_t G_SelectRules(gameClient_t *, edict_t *const *cand, uint32_t n, uint32_t flags, edict_t **out); // units/g_select_rules.c
 bool G_UnitCanSpendResources(gameClient_t *, edict_t const *);
 bool G_CanViewTeamResources(uint32_t viewer, uint32_t owner);
 selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent);
