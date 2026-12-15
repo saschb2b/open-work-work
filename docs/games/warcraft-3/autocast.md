@@ -55,7 +55,9 @@ the ability the unit carries for that value through
 `G_SetUnitAutocast(unit, rawcode, true)`. This keeps `edict.autocast_code`,
 ability-owned policy state, `AI_AUTOCAST_ACTIVE`, and the command-card active
 glow synchronized. A morph runs the same spawn, so the new form's default
-applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`).
+applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`). In `unit-morphs.j` the Druid takes off
+without issuing `faeriefireon`. The order fires once on landing. A newly created crow still uses
+the normal creation path (#1866).
 
 ### The default names the base rawcode
 

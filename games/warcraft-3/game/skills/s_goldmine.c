@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "audio/race_warning.h"
+#include "games/warcraft-3/common/w3_pathing.h"
 
 extern float HARVEST_GOLD_CAPACITY;
 
@@ -1083,8 +1084,10 @@ static void haunted_mine_slot_position(edict_t *mine, uint32_t slot, uint32_t ca
     if (!out || !mine || !capacity) return;
     angle = ((M_PI * 2.0) / (double)capacity) * (double)slot + (M_PI / 2.0);
     radius = haunted_mine_ring_radius(mine);
-    out->x = mine->s.origin2.x + (float)cos(angle) * radius;
-    out->y = mine->s.origin2.y + (float)sin(angle) * radius;
+    /* The ring is centred half a pathing cell northeast of the mine's origin (#2495).
+     * The claim range still uses the mine itself. */
+    out->x = mine->s.origin2.x + W3_PATH_CELL * 0.5f + (float)cos(angle) * radius;
+    out->y = mine->s.origin2.y + W3_PATH_CELL * 0.5f + (float)sin(angle) * radius;
 }
 
 /* CAbilityBlightedGoldMine.onAdd() creates one persistent EFFECT render

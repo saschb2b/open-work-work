@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/unit_form.h"
 
 #ifdef WC3_DEBUG_AUTOCAST
 int G_AutocastDebugLevel(void) {
@@ -1517,6 +1518,10 @@ static uint32_t G_UnitAutocastCode(edict_t *ent) {
 }
 
 void G_ApplyDefaultAutocast(edict_t *ent) {
+    G_ApplyFormAutocast(ent, 0);
+}
+
+void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
     uint32_t code = G_UnitAutoAbility(ent);
     /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
      * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
@@ -1528,6 +1533,9 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
     }
     if (!code || !G_SetUnitAutocast(ent, code, true)) return;
+    /* Storm Crow takes its default silently on takeoff. Landing still issues faeriefireon (#1866). */
+    if (previous_type == MAKEFOURCC('e','d','o','t') && ent->class_id == MAKEFOURCC('e','d','t','m') &&
+        code == MAKEFOURCC('A','f','a','2')) return;
     /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
      * Priests issued `creephealon`, a player's Priest `healon` and Sorceress `slowon` inside CreateUnit; the engine
      * issued nothing. A trigger registered later does not hear it (#937). */

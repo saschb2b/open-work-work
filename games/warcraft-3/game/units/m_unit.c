@@ -8,6 +8,7 @@
 #include "units/hero_level.h"
 #include "units/hero_morph.h"
 #include "units/stock.h"
+#include "units/unit_form.h"
 #include "units/upgrade_effect.h"
 #include "units/upgrade_progress.h"
 #include "core/g_event_order.h"
@@ -1498,7 +1499,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
  * walked to its enemy); S_OrderAttack refused it. So does an empty Cargo Hold's (Abun, #1719, abun-disarm.j). */
 bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target, bool queue, uint32_t issuer_player) {
     if (self && order && target && target->inuse && !strcmp(order, "attack") &&
-        (!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
+        (target->svflags & SVF_MONSTER) && S_AttackOrderUsesPoint(self, target))
         return G_IssueUnitPointOrder(self, order, &target->s.origin2, queue, issuer_player, 0.0f);
     return unit_issue_target_order(self, order, target, queue, issuer_player);
 }
@@ -1757,6 +1758,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
         unit->pathtex = NULL;
     }
     if (old_flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
+    uint32_t const previous_type = unit->class_id;
     unit->class_id = unit->s.class_id = type;
     G_BindEntityData(unit);
     unit->s.flags &= ~(EF_BUILDING | EF_FOW_BLOCKER | EF_FOW_REVEALER);
@@ -1773,7 +1775,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     unit->unit_state->temporary_armor_bonus = 0.0f;
     unit->unit_state->temporary_health_bonus = 0.0f;
     unit->unit_state->temporary_mana_bonus = 0.0f;
-    SP_SpawnUnit(unit);
+    G_SpawnUnitForm(unit, previous_type);
     /* Spawn rebinding initializes the new type's base Hero state; a Hero form keeps the Hero's own (units/hero_morph.c). */
     if (hero) G_HeroMorphTake(unit, &carry);
     /* A transformation retains the same handle, owner, and guard post. Do not

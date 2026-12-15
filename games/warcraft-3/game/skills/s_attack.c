@@ -509,7 +509,8 @@ static bool can_attack(edict_t const *ent) {
 /* Weapon target masks are authoritative for ordinary unit targets as well as
  * destructables.  UnitData.targetType supplies the target category while
  * UnitWeapons.targs1/ua1g supplies the attacker's allowed categories. */
-static bool attack_can_target_mask(edict_t const *attacker, edict_t const *target, uint32_t mask) {
+static bool attack_can_target_mask(edict_t const *attacker, edict_t const *target, uint32_t mask,
+                                   bool ignore_ethereal_target) {
     uint32_t flag;
     if (!attacker || S_UnitPolymorphed(attacker) || S_LavaSpawnIsSplitting(attacker) ||
         S_UnitIsFreezingBreathFrozen(attacker) || G_BuildingIsUnsummoning(attacker) ||
@@ -517,7 +518,7 @@ static bool attack_can_target_mask(edict_t const *attacker, edict_t const *targe
         !attack_mask_has_weapon(attacker, mask) || S_UnitIsCycloned(target) ||
         (S_ImpaleIsAirborne(target) && !S_ImpaleAirborneVulnerable(target)) ||
         unit_hasstatusstate(attacker, WC3_STATUS_STATE_ETHEREAL) ||
-        (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL) &&
+        (!ignore_ethereal_target && unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL) &&
          !(((mask & 1u) && attacker->unit_state->attack1.type == ATK_MAGIC &&
              (attacker->unit_state->attack1.targetsAllowed & G_TargetFlagForType(G_UnitTargetType(target)))) ||
            ((mask & 2u) && attacker->unit_state->attack2.type == ATK_MAGIC &&
@@ -536,14 +537,22 @@ static bool attack_can_target_mask(edict_t const *attacker, edict_t const *targe
 }
 
 bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target) {
-    return attack_can_target_mask(attacker, target, attacker ? attack_order_mask(attacker) : 0);
+    return attack_can_target_mask(attacker, target, attacker ? attack_order_mask(attacker) : 0, false);
+}
+
+/* Banish alone can turn an explicit physical attack into an attack-move (#1758).
+ * A compatible magic slot keeps a unit order. Acquisition and retaliation still require a real hit. */
+bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target) {
+    if (!S_UnitWeaponsOn(attacker) || !S_CargoAttacksEnabled(attacker)) return true;
+    return G_UnitStatusLevel(target, MAKEFOURCC('B','H','b','n')) && !S_AttackCanTarget(attacker, target) &&
+        attack_can_target_mask(attacker, target, attack_order_mask(attacker), true);
 }
 
 /* Unlike an explicit Attack order, a counterattack never targets the
  * attacker's own units (e.g. after Charm changes the damage source owner). */
 static bool attack_can_retaliate(edict_t const *attacker, edict_t const *target) {
     return attacker && target && attacker->s.player != target->s.player &&
-        attack_can_target_mask(attacker, target, attack_retaliation_mask(attacker));
+        attack_can_target_mask(attacker, target, attack_retaliation_mask(attacker), false);
 }
 
 /* Keep attack-move anchored to its authored point across waypoint ring recycling.

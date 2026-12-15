@@ -10,6 +10,7 @@
  */
 #include "g_local.h"
 #include "units/death_timing.h"
+#include "units/unit_form.h"
 
 #define ORDER_ID_GUARD_MADE 851974 // order id; nameless in 1.29.2's order table, issued after "stop" by a new creep (#982) or computer's unit (#1008)
 
@@ -429,11 +430,8 @@ void G_ApplyUnitAbilityTraits(edict_t *ent) {
  * a flight only by its square. */
 static vec3_t G_UnitLaunchOrigin(uint32_t id) { return MAKE(vec3_t, G_UnitAttack1LaunchY(id), -G_UnitAttack1LaunchX(id), G_UnitAttack1LaunchZ(id)); }
 
-/* Initialize a unit entity from the unit data tables.
- * Reads model path, scale, collision radius, HP, mana, and attack parameters
- * (type, weapon class, damage dice, range, projectile model/speed) for the
- * unit's class_id and stores them in the edict. */
-void SP_SpawnUnit(edict_t *self) {
+/* Initialize the model, movement, vitals and sight for the current form. */
+static void unit_spawn_base(edict_t *self) {
     G_InitUnitOrders(self);
     G_InitUnitState(self);
     PATHSTR model_filename;
@@ -442,7 +440,6 @@ void SP_SpawnUnit(edict_t *self) {
     UnitUI_t const *ui = self->data.UnitUI;
     UnitWeapons_t const *w = self->data.UnitWeapons;
     cstring_t uber_splat = ui->groundTexture;
-    cstring_t path_tex = d->pathingTexture;
     self->s.flags |= EF_UNIT;
     self->runtime.flags = (unit_spawn_aiflags(self->class_id) & AI_IMMOBILE) ? UNIT_BALANCE_BUILDING : 0;
     if (G_UnitIsBuilding(self->class_id)) self->s.flags |= EF_BUILDING;
@@ -526,7 +523,11 @@ void SP_SpawnUnit(edict_t *self) {
     if (self->s.player < MAX_PLAYERS &&
         level.mapinfo->players[self->s.player].playerType == kPlayerTypeNeutral)
         self->aiflags |= AI_SLEEPING;
+}
 
+static void unit_spawn_combat(edict_t *self) {
+    UnitBalance_t const *b = self->data.UnitBalance;
+    UnitWeapons_t const *w = self->data.UnitWeapons;
     self->unit_state->defense_type = FindEnumValue(b->defenseType, defense_type);
     self->unit_state->armor_value = b->armor;
     /* Heroes carry their base primary attributes.  realHP/realM/realdef already
@@ -611,8 +612,12 @@ void SP_SpawnUnit(edict_t *self) {
         self->unit_state->attack2.projectile.arc = G_UnitProfile(self->class_id)->attack[1].arc;
         self->unit_state->attack2.projectile.speed = G_UnitProfile(self->class_id)->attack[1].speed;
     }
+}
 
-    if ((self->pathtex = M_LoadPathTex(path_tex))) {
+void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
+    unit_spawn_base(self);
+    unit_spawn_combat(self);
+    if ((self->pathtex = M_LoadPathTex(self->data.UnitData->pathingTexture))) {
         /* Buildings: collide by footprint (their collisionSize is ~0). */
         if (self->runtime.flags & UNIT_BALANCE_BUILDING) {
             self->collision = get_unit_collision(self->pathtex);
@@ -633,7 +638,7 @@ void SP_SpawnUnit(edict_t *self) {
     /* `auto` / `udaa` is Warcraft's Default Active Ability rawcode.  Feed it
      * through the ordinary toggle path so ability policy, scheduler state,
      * and command-card presentation all start from the same state. */
-    G_ApplyDefaultAutocast(self);
+    G_ApplyFormAutocast(self, previous_type);
     /* Fix (#982): a creep that guards its camp is made issuing "stop" and then the nameless order 851974, after its
      * autocast's on order, and carries neither out. 1.29.2's Neutral Hostile Ogre and Shadow Priest did inside
      * CreateUnit and had no current order after; a player's Footman and a Neutral Passive Sheep issued nothing. */
@@ -642,6 +647,10 @@ void SP_SpawnUnit(edict_t *self) {
      * late. 1.29.2's creep Geomancers and Shadowdancers ordered Slow and Curse 3.02 s after CreateUnit, and Priests
      * beside a wounded Footman ordered Heal 0.02 s after it (autocast.md#the-idle-scan): the scan stays on creation. */
     if (self->unit_state) self->unit_state->autocast_scan = 0;
+}
+
+void SP_SpawnUnit(edict_t *self) {
+    G_SpawnUnitForm(self, 0);
 }
 
 /* "stop" and then the nameless order 851974, each ended at once: what 1.29.2's units issue as they take a guard

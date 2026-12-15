@@ -283,6 +283,11 @@ Secondary hits use two stages of the weapon hit (#2266):
 `wc3_flat_bonus_order.*` covers the primary hit stages. `wc3_secondary_weapon_damage.*` covers the separate secondary
 amounts, the return's source and immunity, and removal from a damage callback.
 
+A physical attacker ordered to attack a Banished enemy accepts an attack-move to the enemy's position.
+In the Lost Temple `combat-ethereal.j` control extended with order listeners, the Footman issued point order
+851983 and walked without swinging. A compatible magic weapon retains the unit target. This affects explicit
+orders only (#1758).
+
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;
 do not select a different magic weapon for an Ethereal secondary victim. These effects already receive mitigated primary damage,
