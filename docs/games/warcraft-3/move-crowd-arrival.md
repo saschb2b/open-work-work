@@ -5,6 +5,13 @@ How a point Move ends when other units already stand on its point (issue
 `move_count_blocked` in `games/warcraft-3/game/skills/s_move.c`; the test is
 `games/warcraft-3/game/tests/t_move_crowd_settle.c`.
 
+An unarmed Attack on a unit becomes Attack Move to its position (#1625). After each step
+`S_MoveTouchesOccupant` checks for contact with a standing body covering the point, using the same collision
+layer and slot margin as Move. Contact clears the waypoint immediately. Waiting for the crowd's eight stalled
+ticks lets the walker circle the occupant. In `disarm-orders.j` both engines now show order 0 after 0.75 s,
+though the approach angles differ. Armed units keep their normal acquisition and chase. See `t_attackmove_occupied.c` and
+[approaching a stationary Hero](crowd-melee.md#approaching-a-stationary-hero).
+
 ## What 1.29.2 does
 
 Measured with `tools/parity/route_probe.py` ([routes traced against 1.29.2](route-traces.md)): once within 300 of

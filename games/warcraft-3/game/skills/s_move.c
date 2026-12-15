@@ -2895,6 +2895,18 @@ static uint32_t move_crowd_query(edict_t *self, box2_t const *box, edict_t **cro
     return count;
 }
 
+/* A walker has reached the body covering its point. A bystander along the route does not count. */
+bool S_MoveTouchesOccupant(edict_t *self) {
+    edict_t *bodies[MOVE_LOCAL_IDLE_BLOCKERS];
+    vec2_t const *goal = &self->goalentity->s.origin2;
+    if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) || M_DistanceToGoal(self) > MOVE_CROWD_REACH) return false;
+    uint32_t const n = move_crowd_query(self, &MAKE(box2_t, *goal, *goal), bodies);
+    FOR_LOOP(i, n)
+        if (Vector2_distance(goal, &bodies[i]->s.origin2) <= bodies[i]->collision &&
+            move_touches(&self->s.origin2, self->collision, bodies[i])) return true;
+    return false;
+}
+
 /* 1.29.2 ends a point move when the unit reaches the crowd already standing on the point: 12 Footmen ordered to one
  * point stop within 4 s of coming within 300 of it, in a cluster of mean radius 86, their orders done
  * (docs/games/warcraft-3/move-crowd-arrival.md). The crowd is the standing bodies that cover the goal, where this unit

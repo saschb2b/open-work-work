@@ -1605,6 +1605,9 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
             }
             uint32_t const id = params->movement_event_id ? params->movement_event_id : unit_order_event_id(order);
             G_PublishIssuedPointOrder(self, id, issued, issuer_player, order);
+            /* A repeated attack-move can reacquire immediately. As for target orders, swing only
+             * after publishing the order and installing formation speed, since a swing releases movement. */
+            if (!strcmp(order, "attack")) S_AttackSwingNow(self);
         }
         return accepted;
     }

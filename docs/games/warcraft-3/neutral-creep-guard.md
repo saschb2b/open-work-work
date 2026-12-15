@@ -225,6 +225,12 @@ whatever the setter stored. The setter stores the script's value as given, witho
 except a value of 50 or less, which 1.29.2 refuses: the unit keeps the range it had, the type's or one set before
 (#1740, `tools/parity/probes/acquire-zero.j`, `wc3_acquire_floor.*`).
 
+For a stationary probe setup 300 apart, use 51 on both units. `tools/parity/probes/hero-idle-range.j`
+(#2336) samples a Mountain King and Footman every 0.02 s through 0.5 s. With default range or a request
+of zero both keep 500 and can move under order 0. With 51 both stay put in both engines. In the east-facing
+zero case the King turned 17 degrees in 1.29.2 and 53 here. Acquisition phases differ, so a zero request
+does not give a reproducible starting pose for measuring a later spell.
+
 | Set (Footman, type 500) | `GetUnitAcquireRange` after | Walked by 4 s to a held enemy at 300 |
 |---|---|---|
 | 0, 1, 50 | 500 | 153 |
