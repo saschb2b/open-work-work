@@ -138,6 +138,13 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   (its share over ticks 300–1800: 7.8–9.5% before, 3.2–3.9% after). At night the Shadow Meld check every aura makes
   of its sources and targets was 8.2% of the tick; it now skips the lists and lookups that cannot match
   ([cost](shadowmeld.md#when-it-hides)): 2.9%.
+  In a release run of DotA 6.83c (`--ticks 850 --warmup 300 --profile --under jass_native_call --profile-us 500`),
+  38.7% of native samples were in `G_InvalidateCommands`, mostly from `SetPlayerState`. Each resource update walked
+  every edict for each other connected viewer. A viewer with a pending card refresh needs no second one, and
+  `G_PlayerCanControl(viewer, owner)` excludes viewers without the [owner's grant](selection-and-control.md)
+  before the selection walk. Eligible viewers still use the same selected-unit and subgroup checks. Script time
+  at frames 750 and 1060 fell from 23.38 and 20.96 ms to 9.39 and 14.40 ms in paired runs. Both whole ticks
+  still exceeded 20 ms.
 - [#1269](https://github.com/saschb2b/open-work-work/issues/1269): snapshots, 4–12 ms a tick per client, two thirds
   of it after the frame is built. `SV_BuildClientFrame` runs three times a tick per human player (its own snapshot
   and the replay recorder's fogged and full views), so `send_ms` and `snapshots` hold the recorder too: on Divide and

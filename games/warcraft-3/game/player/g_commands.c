@@ -12,6 +12,7 @@
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "player/cinematic_skip.h"
+#include "player/player_state.h"
 
 typedef struct {
     edict_t *const *previous;
@@ -461,32 +462,23 @@ bool G_UnitCanBeSelected(gameClient_t *client, edict_t const *ent) {
     return G_FowPlayerCanHoverEntity(client->ps.number, ent);
 }
 
-bool G_UnitCanControl(gameClient_t *client, edict_t const *ent) {
-    uint32_t owner;
+/* Test the grant independently of a unit so a resource change can exclude unrelated viewers before selection. */
+bool G_PlayerCanControl(uint32_t viewer, uint32_t owner) {
     uint32_t alliances;
-
-    /* Control is an authority relationship, not a visibility/selectability
-     * test.  Callers that issue player orders already operate on an active
-     * selected unit via G_IsEntitySelected(), which filters dead, hidden, and
-     * unselectable entities.  Keeping these decisions separate prevents fog
-     * or presentation state from revoking ownership/shared-control rights. */
-    if (!client || !G_UnitIsWorldActive(ent)) {
-        return false;
-    }
-    owner = ent->s.player;
-    if (owner == client->ps.number) {
-        return true;
-    }
-    if (owner >= MAX_PLAYERS || client->ps.number >= MAX_PLAYERS) {
-        return false;
-    }
+    if (owner == viewer) return true;
+    if (owner >= MAX_PLAYERS || viewer >= MAX_PLAYERS) return false;
     /* SetPlayerAlliance(owner, viewer, ALLIANCE_SHARED_CONTROL) hands the owner's units to the viewer: 1.29.2's
      * control test (Warcraft III.exe 0x47f9f0, called as (owner, viewer) by the box filter 0x5fa130) reads the
      * owner's row. This read the viewer's row, so a one-way grant gave control to the granting player instead. */
-    alliances = level.alliances[owner][client->ps.number];
-    return G_PlayerTreatsPlayerAsAlly(client->ps.number, owner) &&
+    alliances = level.alliances[owner][viewer];
+    return G_PlayerTreatsPlayerAsAlly(viewer, owner) &&
            (alliances & ((1u << ALLIANCE_SHARED_CONTROL) |
                          (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0;
+}
+
+/* G_IsEntitySelected separately filters dead, hidden and unselectable units. Fog never revokes control. */
+bool G_UnitCanControl(gameClient_t *client, edict_t const *ent) {
+    return client && G_UnitIsWorldActive(ent) && G_PlayerCanControl(client->ps.number, ent->s.player);
 }
 
 /* The owner's advanced grant to the viewer. The lobby's Full Shared Unit Control (WC3_MAP_SHARED_ADVANCED_CONTROL)
