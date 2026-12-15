@@ -80,10 +80,13 @@ static bool scan_give(edict_t *unit, ItemData_t *data) {
 static void scan_frames(uint32_t count) {
     FOR_LOOP(i, count) {
         level.time += FRAMETIME;
+        level.framenum++;
         G_RunEntities();
         G_BotRunFrame();
     }
 }
+
+#include "bot_nonhero_salve.inc"
 
 TEST(wc3_bot_nonhero_restore_scan, a_priest_with_a_usable_inventory_drinks_clarity_on_the_scan) {
     ItemData_t *packs[SCAN_CARRIERS] = {

@@ -93,13 +93,23 @@ weapon hit, as did the potion on a Peasant with an authored inventory.
 item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown, and active regeneration checks.
 `t_bot_nonhero_restore_scan.c` covers the scan, manual use, a transport-only inventory and the hit-only potion control.
 
+For Healing Salve, the #1654 seated TFT control separated computer Peasants by 1500 units, gave them
+`AInv` and three charges each, and logged the target order, use, charges and life. With 220 maximum life,
+170.1 stayed untreated and 170.0 and 169.9 were treated. Adding `AIlf` raised maximum life to 370.
+At 200.1 the carrier kept the Salve and at 200.0 it used one charge. The probe reset life every 0.01 s
+until use so passive regeneration would not carry a unit across the boundary between passes.
+
+`ai/g_bot_salve.c` checks quiet non-Hero carriers for both conditions, at least 50 life missing and
+at most 200 left. Each player gets one self-application every two seconds. By 22.3 s the same eleven
+Peasants had used one charge in both engines. Retail treated 169.9 before 170.0, while the engine
+used entity order. The earlier Priest at 80 missing kept the Salve and at 130 missing used it.
+
 ## Not settled
 
 - **Other damage.** The #1652 probes saw Healing before Storm Bolt. Spell damage remains on
   [#1652](https://github.com/saschb2b/open-work-work/issues/1652), along with buff and mana items.
-- **Non-Hero Salve selection and cadence.** In the #1654 probe, an authored Peasant used Salve with 56 or 80 life
-  missing at 2.301 s. An authored Priest used it with 130 life missing at 4.301 s and kept it with 80 missing
-  through 12.3 s despite successful manual use. Other scan items and cases remain on
+- **Salve selection.** Priority among carriers, treating another unit, sharing a pass with Heroes and other
+  scan items remain on
   [#1654](https://github.com/saschb2b/open-work-work/issues/1654).
 - **Script-added Peasant inventory.** An authored inventory works in both engines. In retail a stock Peasant
   given `AInv` through `UnitAddAbility` reads six usable slots. The earlier Footman, Knight, Priest and Rifleman
