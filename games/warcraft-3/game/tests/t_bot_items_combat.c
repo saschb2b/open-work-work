@@ -290,6 +290,8 @@ TEST(wc3_bot_items_combat, hero_out_of_danger_keeps_its_escape_potions) {
 #include "bot_invisibility_hit.inc"
 #include "bot_invulnerability_hit.inc"
 #include "bot_staff_quiet.inc"
+#include "bot_staff_hit.inc"
+#include "bot_staff_defend.inc"
 
 /* The Potion of Invisibility is the Hero's only escape. */
 TEST(wc3_bot_items_combat, hurt_hero_under_attack_drinks_invisibility) {
@@ -324,9 +326,15 @@ TEST(wc3_bot_items_combat, hurt_hero_under_attack_teleports_home) {
     uint32_t frames = 0;
 
     T_NOT_NULL(staff);
-    T_NOT_NULL(ic_unit(IC_FOE, 90, IC_ENEMY));
+    edict_t *foe = ic_unit(IC_FOE, 90, IC_ENEMY);
+    T_NOT_NULL(foe);
+    /* Keep the fleeing Hero in range through the first windup so the three-second channel fits in IC_WAIT. */
+    foe->unit_state->attack1.range = 500;
+    T_ASSERT(ic_run(0));
+    G_BotSetCaptainHome(&game.clients[IC_BOT].ps, 3, -3000, 0);
     while (frames++ < IC_WAIT && Vector2_distance(&hero->s.origin2, &hall->s.origin2) > 400.0f)
         T_ASSERT(ic_run(1));
+    T_ASSERT(hero->health.value < IC_LIFE * 0.2f);
     T_ASSERT(Vector2_distance(&hero->s.origin2, &hall->s.origin2) <= 400.0f);
     T_EQ(ic_left(hero, staff), 1);
     ic_restore(f);
