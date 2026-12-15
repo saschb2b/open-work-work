@@ -1,0 +1,1 @@
+- **Custom map groups keep a removed unit through the current frame.** After the unit expires, its slot reads as null and group callbacks still visit the remaining units.

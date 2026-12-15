@@ -1,7 +1,9 @@
+#include <limits.h>
 #include "g_local.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #include "core/g_state_hash.h"
+#include "script/group_members.h"
 #include "units/hero_training_tier.h"
 
 typedef struct {
@@ -33,33 +35,53 @@ bool G_UnitIsWorldActive(edict_t const *ent) {
 /* The count shrinks inside the loop, so the bound is read on every pass: FOR_LOOP kept the old count, and when the
  * freed unit was the last entry its stale copy past the new end matched again, dropping the other entries until the
  * count wrapped and the swap read far outside the array (Legion TD crashed in G_FreeEdict). */
-static void G_CancelDeferredFree(edict_t *ent) {
+static bool G_CancelDeferredFree(edict_t *ent) {
+    bool script_removal = false;
     for (uint32_t i = 0; i < deferred_free_count;) {
         deferred_free_t const pending = deferred_frees[i];
         if (pending.ent != ent) {
             i++;
             continue;
         }
-        if (pending.script_removal && pending.spawn_time == ent->spawn_time) G_RecordHeroTrainingRemoval(ent);
+        if (pending.script_removal && pending.spawn_time == ent->spawn_time) {
+            G_RecordHeroTrainingRemoval(ent);
+            script_removal = true;
+        }
         deferred_frees[i] = deferred_frees[--deferred_free_count];
     }
+    return script_removal;
 }
 
-/* Identify hidden-but-live edicts whose JASS handles must already behave as null. */
-bool G_IsDeferredFree(edict_t const *ent) {
-    if (!ent) return false;
+static deferred_free_t const *G_FindDeferredFree(edict_t const *ent) {
+    if (!ent) return NULL;
     FOR_LOOP(i, deferred_free_count)
-        if (deferred_frees[i].ent == ent && deferred_frees[i].spawn_time == ent->spawn_time) return true;
-    return false;
+        if (deferred_frees[i].ent == ent && deferred_frees[i].spawn_time == ent->spawn_time)
+            return deferred_frees + i;
+    return NULL;
 }
 
-/* Remove an entity from every live JASS group before its handle becomes stale. */
-static void G_RemoveEntityFromJassGroups(edict_t *ent) {
+/* Identify hidden-but-live edicts pending retirement. */
+bool G_IsDeferredFree(edict_t const *ent) {
+    return G_FindDeferredFree(ent) != NULL;
+}
+
+bool G_JassGroupCanVisitUnit(edict_t const *unit) {
+    if (!unit || !unit->inuse) return false;
+    deferred_free_t const *pending = G_FindDeferredFree(unit);
+    return !pending || pending->script_removal;
+}
+
+/* An expired RemoveUnit member leaves a null position. Other frees remove the reference outright. */
+static void G_RemoveEntityFromJassGroups(edict_t *ent, bool keep_position) {
     FOR_LOOP(i, level.num_groups) {
         ggroup_t *group = level.groups[i];
         if (!group->inuse) continue;
         for (uint32_t k = 0; k < group->num_units;) {
             if (group->units[k] != ent) { k++; continue; }
+            if (keep_position) {
+                group->units[k++] = NULL;
+                continue;
+            }
             for (uint32_t n = k + 1; n < group->num_units; n++) group->units[n - 1] = group->units[n];
             group->num_units--;
         }
@@ -101,7 +123,7 @@ void G_FreeEdict(edict_t *ent) {
     S_LavaSpawnRelease(ent);
     S_DevourUnitExit(ent);
     G_ClearUnitResponses(ent);
-    G_CancelDeferredFree(ent);
+    bool const script_removal = G_CancelDeferredFree(ent);
     /* An accepted-build indicator may be removed independently of its worker. */
     if (ent->owner && ent->owner->inuse && ent->owner->orders &&
         ent->owner->orders->build_preview == ent)
@@ -126,16 +148,7 @@ void G_FreeEdict(edict_t *ent) {
      * RemoveUnit must not leave construction placeholders behind. */
     G_ClearBuildPreview(ent);
     G_ClearUnitOrderQueue(ent);
-    /* Removed units cannot remain in JASS groups: save files require every group member to resolve to a live edict. */
-    FOR_LOOP(i, level.num_groups) {
-        ggroup_t *group = level.groups[i];
-        if (!group->inuse) continue;
-        for (uint32_t k = 0; k < group->num_units;) {
-            if (group->units[k] != ent) { k++; continue; }
-            for (uint32_t n = k + 1; n < group->num_units; n++) group->units[n - 1] = group->units[n];
-            group->num_units--;
-        }
-    }
+    G_RemoveEntityFromJassGroups(ent, script_removal);
     G_UnregisterGroundSurface(ent);
     G_InvalidateUnitShortcutsForUnit(ent);
     G_InvalidateRallyTarget(ent);
@@ -175,7 +188,7 @@ static void G_QueueDeferredFree(edict_t *ent, bool script_removal) {
     if (static_footprint) CM_BakeStaticObstacles();
     if (ent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     G_InvalidateCommands(G_GetPlayerClientByNumber(ent->s.player));
-    G_RemoveEntityFromJassGroups(ent);
+    if (!script_removal) G_RemoveEntityFromJassGroups(ent, false);
     deferred_frees[deferred_free_count++] = (deferred_free_t){
         .ent = ent, .spawn_time = ent->spawn_time, .script_removal = script_removal,
     };
@@ -567,16 +580,17 @@ static bool G_GrowJassGroupRegistry(uint32_t count) {
 
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count) {
     edict_t **units;
+    uint32_t const max_capacity = MIN((uintmax_t)UINT32_MAX,
+                                     MIN((uintmax_t)SIZE_MAX, (uintmax_t)LONG_MAX) / sizeof(*units));
     uint32_t capacity;
-    if (!group) return false;
+    if (!group || count > max_capacity) return false;
     if (count <= group->unit_capacity) return true;
     capacity = group->unit_capacity ? group->unit_capacity : 16;
     while (capacity < count) {
-        if (capacity > UINT32_MAX / 2) { capacity = count; break; }
+        if (capacity > max_capacity / 2) { capacity = count; break; }
         capacity *= 2;
     }
-    if ((size_t)capacity > (size_t)-1 / sizeof(*units)) return false;
-    units = gi.MemAlloc((size_t)capacity * sizeof(*units));
+    units = gi.MemAlloc((long)((size_t)capacity * sizeof(*units)));
     if (!units) return false;
     if (group->units && group->num_units)
         memcpy(units, group->units, (size_t)group->num_units * sizeof(*units));
