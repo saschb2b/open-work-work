@@ -67,11 +67,11 @@ and then once a second, 7 hits from 0.0 to 6.1 (#1789; `wc3_bladestorm_ticks.*`)
 
 ## The other wave spells
 
-Checked against their own rows; none adds a delay to its interval, and only Death and Decay changed:
+The engine uses these pulse schedules for the stock rows.
 
 | Spell | Interval | Channel | Engine |
 |---|---|---|---|
-| Starfall `AEsf` | `DataB` Damage Interval (1.5) | `HeroDur` 30 | a wave at the cast, then every interval; the end is checked before the wave: 20 waves in 30 s |
+| Starfall `AEsf` | `DataB` Damage Interval (1.5) | `Dur` 45 | a wave at EFFECT, then every interval, for 30 waves in 45 s |
 | Tranquility `AEtq` | `DataB` Heal Interval (1) | `HeroDur` 15 | as Starfall: 15 heals in 15 s |
 | Death and Decay `AUdd`, `SNdd` | none in the row: 1 s, from the `Udd1` label "Max Life Drained per Second (%)" | `HeroDur` 35 | a pulse at the cast, then every second; the end is checked before the pulse, so none falls at 35 s |
 | Earthquake `AOeq` | none in the row: 1 s, from the `Oeq2` label "Damage per Second to Buildings", after `DataA` Effect Delay (0.5) | `Dur` 25 | the end is checked before the pulse: 25 pulses in 25 s (`EARTHQUAKE_PULSE_MS`) |
