@@ -24,9 +24,21 @@ See [creep combat effects](creep-combat-effects.md).
 | `ACen` | ROC and TFT | creep Ensnare (`code=Aens`) |
 | `AIwb` | TFT | Spider Silk item Web |
 
-Casting binds one living enemy/neutral unit so it cannot move for `Dur` /
-`HeroDur`. Air units lose `AI_FLYING` immediately so ground attacks can hit them,
+The net binds one living enemy/neutral unit on impact for `Dur` /
+`HeroDur`. Air units lose `AI_FLYING` on impact so ground attacks can hit them,
 then descend to the support surface over `DataA`.
+
+The Raider's `OrcAbilityFunc.txt` profile gives a homing missile at 1500 units/s.
+`G_LaunchMissile` takes the first step at EFFECT. Otherwise a new slot outside
+the current entity pass waits an extra frame, while a later recycled slot moves
+immediately. A profile without positive speed still binds immediately. Web
+shares the bind and retains its own delivery timing.
+
+For #2292, check the actual distance at EFFECT. In the full `unit-buff-timers.j`
+grid, placement moved the native Raider to (-368, 2128) and the Paladin to
+(-350, 2200), only 74 units apart. The one-tick flight there agrees with a
+separate 1.29.2 measurement at 80 units. At 200 units the net takes two
+100 ms polls. Use `ensnare-flight.j` to isolate both 200-unit casts.
 
 ## ROC vs TFT
 
@@ -58,7 +70,8 @@ TFT class tree; move lock and land restore treat all three as ensnare.
 AbilityData.slk (Aens / ANen)
   -> targs, Cost, Rng, Dur/HeroDur, BuffID, DataA-C
 CAbilityEnsnare
-  -> A_EXECUTE: apply Bena | Beng | Bens fallback with TargetArt
+  -> A_EXECUTE: launch the net with its casting rank
+  -> impact: apply Bena | Beng | Bens fallback with TargetArt
               store spell->code in status.data; begin land (DataA/B)
   -> A_UPDATE: advance land / rise FlyHeight; M_CheckGround
 m_unit status machinery (storage, iteration, timing only)
@@ -92,6 +105,8 @@ build/bin/ability_audit -data 'data/Warcraft III' -raw ANen
 
 ```sh
 make test-wc3-engine WC3_PATTERN='wc3_spell.ensnare*'
+python3 tools/oww.py test wc3-engine 'wc3_ensnare_impact.*'
+python3 tools/oww.py parity tools/parity/probes/ensnare-flight.j --record
 ```
 
 Focused tests cover alias procedure lookup, ground `Bens` move lock, flyer

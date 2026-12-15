@@ -29,7 +29,7 @@ Measured on 1.29.2 with `tools/parity/probes/leak-cleanup.j` (see [Measuring](#m
 | `DestroyGroup` of the group `ForGroup` is walking, from its callback | the walk visits all 3 units | the same: `ForGroup` walks a copy | `group_destroyed_inside_its_own_forgroup` |
 | Run-once trigger: `DestroyTrigger(GetTriggeringTrigger())`, actions after it | runs once, the actions after it run | the same | `run_once_trigger_destroys_itself_while_it_runs` |
 | `DestroyEffect(AddSpecialEffect(...))`; an array of effects destroyed after 2 s | models with or without Death can draw after same-frame destruction | Death plays when present, otherwise same-frame point art plays its initial sequence once, and the five array-held effects are reclaimed after explicit destruction | `effect_destroyed_at_once_plays_its_death_and_is_freed`, `wc3_effect_destroy_same_frame.*` |
-| Dummy caster: `UnitApplyTimedLife(u, 'BTLF', 2.00)` then a cast order in the same run | a Sorceress dummy (`hsor`) casts Slow and is dead at 4 s; with 0.01 s the order is accepted and no cast happens | the dummy casts and dies at its timer; the 0.01 s case is not comparable (#2258) | `dummy_caster_casts_before_its_expiration_timer` |
+| Dummy caster with a timed life | Stock Sorceress casts Slow with 2 s but dies before casting with 0.01 s. A zero cast point lets her cast immediately in both cases. | Zero cast point matches all three timers below (#2258). | `dummy_caster_casts_before_its_expiration_timer`, `instant-dummy.j` |
 | Text tags: `SetTextTagPermanent(false)` + lifespan versus `DestroyTextTag` | both free the tag's slot of 100; a full pool returns `null` | the same since #2260 | `wc3_texttag_expiry.*` ("Text tag lifetime" in [multiboard and texttag](multiboard-and-texttag.md)) |
 | A map that never cleans up | plays on, no cap | plays on; 100,000 locations and 10,000 groups leaked at once | `leaked_locations_and_groups_keep_playing` |
 
@@ -96,6 +96,23 @@ python3 tools/oww.py tick Maps/leak-leak.w3m --home build/tickleak/home --debug 
 ```
 
 ## Measuring
+
+For #2258, clone `hsor` as `h000` with Locust and Slow, no model, zero cast point
+and zero backswing. Two 1.29.2 runs and the native replay agreed on all 12 rows.
+All orders succeeded and `Bslo` was present inside the issuing trigger and at 4 s.
+The 2 s and 0.01 s dummies were dead then. The 0 s dummy still had 325 life.
+Generate the unit override locally before running the probe.
+
+```sh
+python3 -c '
+from pathlib import Path
+from struct import pack
+fields = [(b"ucpt", 1, pack("<f", 0)), (b"ucbs", 1, pack("<f", 0)),
+          (b"uabi", 3, b"Aloc,Aslo\0"), (b"umdl", 3, b".mdl\0")]
+unit = pack("<III4s4sI", 2, 0, 1, b"hsor", b"h000", len(fields))
+Path("build/instant.w3u").write_bytes(unit + b"".join(pack("<4sI", k, t) + v + b"h000" for k, t, v in fields))'
+python3 tools/oww.py parity tools/parity/probes/instant-dummy.j --import war3map.w3u=build/instant.w3u --record
+```
 
 ```bash
 python3 tools/oww.py parity tools/parity/probes/leak-cleanup.j --record   # 1.29.2 through tools/oww.py retail, and ours

@@ -196,9 +196,21 @@ Bash's bonus is not part of the attack: it is spell damage of its own (`ATTACK_T
 through `G_ScriptDamageAmount`), dealt just before the attack's, so a damage trigger sees two events. 1.29.2
 (`tools/parity/probes/bash-types.j`, Mountain Kings with Bash 3) read the bonus as 25.000 on a Footman at armor 0
 and at armor 10 and on a Medium Rifleman, 17.500 on a Paladin (Spells against Hero, 0.7), and fired no bonus event
-on a spell-immune Dryad; the attack's event followed at the same time. Which magical damage type it carries, and
-whether the stun still lands on a spell-immune unit, were not measured. `wc3_bash_own_event.*` covers the order,
+on a spell-immune Dryad. The exact magical damage type remains unmeasured. `wc3_bash_own_event.*` covers the order,
 armor, the Medium and Hero targets and immunity (#1711).
+
+For #2045, `bash-end.j` sets Bash's chance to 100% in the map and polls every 0.03 s.
+The Dryad still gets the stun (`BPSE`). `UNIT_TYPE_STUNNED` stays false even on the
+surviving Footman, so it cannot distinguish these cases. On the 20-life Footman
+the 25 damage bonus is the only damage event and no stun appears. Generate the
+level-one `Hbh1` override locally and import it with the probe.
+
+```sh
+python3 -c 'from struct import pack
+from pathlib import Path
+Path("build/bash.w3a").write_bytes(pack("<II4sII4sIIIfII", 2, 1, b"AHbh", 0, 1, b"Hbh1", 2, 1, 1, 100.0, 0, 0))'
+python3 tools/oww.py parity tools/parity/probes/bash-end.j --import war3map.w3a=build/bash.w3a --record
+```
 
 A paused unit (`PauseUnit`, `UNIT_FLAG_PAUSED`) never evades. 1.29.2 (`tools/parity/probes/combat-procs.j`, Footmen on
 Demon Hunters with Evasion 3) landed 165 of 170 swings on paused ones, the rest still in the air at the end, and 126
