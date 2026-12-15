@@ -8,6 +8,7 @@ typedef struct {
     vec3_t origin;
     orientation_t angles;
     float scale;
+    mat4_t basis; /* Storage for a per-instance basis returned by R_EntityPose. */
 } modelPose_t;
 
 typedef struct {

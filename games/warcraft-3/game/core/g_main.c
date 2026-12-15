@@ -2918,7 +2918,8 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     state->flags &= ~(EF_HOVER_HEALTH | EF_HOVER_MANA | EF_HOSTILE | EF_NEUTRAL | EF_ALLIED |
                       EF_OVERLAY_A | EF_OVERLAY_B | EF_OVERLAY_C | EF_OVERLAY_MANA);
     state->name = state->flags & EF_NAMED_ATTACHMENT ? ent->s.name : 0;
-    state->hover_value = state->flags & EF_NAMED_ATTACHMENT ? ent->s.hover_value : 0;
+    bool const effect = G_UnitHasFlag(ent, UNIT_FLAG_SPECIAL_EFFECT);
+    state->hover_value = (state->flags & EF_NAMED_ATTACHMENT) || effect ? ent->s.hover_value : 0;
     state->stats[ENT_CARGO] = 0;
     /* World items have no health/mana hover bars, but their authored display
      * name should still appear when the pointer rests on a visible pickup. */
