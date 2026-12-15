@@ -999,6 +999,16 @@ authored 10% movement-speed and 5% attack-speed aura to nearby allies. The
 regression `retail_item_effect.ancient_janggo_provides_authored_endurance_aura`
 covers both values and range exclusion.
 
+For #1807, run `python3 tools/oww.py parity tools/parity/probes/combat-items-spells.j --record`.
+Group the `a` swing starts by tag and divide the time from first to last by the number of intervals.
+Individual native intervals round to simulation frames. The 25 s run on Lost Temple gave these means.
+
+| Level 1 Paladin | Intervals per engine | 1.29.2 | OWW |
+|---|---:|---:|---:|
+| No item (`pal`) | 15 | 1.587 s | 1.593 s |
+| Carrier (`pal-janggo`) | 16 | 1.527 s | 1.531 s |
+| Ally 500 away (`pal-claws6`) | 16 | 1.528 s | 1.531 s |
+
 Gloves of Spell Mastery (`gvsm`) carry the Control Magic item ability `AIcm`
 (`Acmg`) alongside their intellect bonus. Using the item opens unit targeting;
 the regression `retail_item_effect.gloves_of_spell_mastery_control_summoned_units_from_inventory`
