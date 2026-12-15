@@ -281,7 +281,7 @@ units before leaving, so the exact exit coordinates also depend on steering.
 | West entry X | 1016.0 | 994.4 | 994.4 |
 | North entry Y | -2997.0 | -2983.5 | -2983.0 |
 | East exit X | 1323.0 | 1317.7 | 1313.9 |
-| South exit Y | -3328.7 | -3331.2 | -3330.1 |
+| South exit Y | -3328.7 | -3333.0 | -3330.1 |
 
 `wc3_region_walk.crossing_position` shifts the west lane by 768 units and checks the filter and action
 at X 226.4, the uninterrupted walker at X 248 by frame end, and the callback orders independently.

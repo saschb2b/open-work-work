@@ -1,2 +1,2 @@
-- **Region triggers catch walkers as they cross the boundary.** A trigger that stops, redirects or teleports
-  a walking unit can act before it travels the rest of the frame.
+- **Walkers start on the next movement update and trigger regions as they cross.** A unit turning toward
+  its destination waits until it faces close enough to walk. A trigger can stop or redirect it mid-step.

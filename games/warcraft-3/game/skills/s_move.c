@@ -777,12 +777,28 @@ bool M_MoveIsValid(edict_t *self, vec2_t const *pos) {
     return move_is_valid_policy(self, pos, MOVE_COLLIDE_UNITS, false);
 }
 
+/* Only Move with an authored turn rate advances on the turn clock. Attack Move
+ * owns its own start and a row without turnRate still turns by the server tick. */
+static bool move_timed_point(edict_t *ent) {
+    return ent->movement->leg_started && ent->unitinfo.TurnSpeed > 0 && move_is_active_order_walk(ent) &&
+        ent->goalentity && !ent->orders->wisp_egress_active && move_point_walk(ent);
+}
+
+/* A standing point walker starts on the global 30 ms grid. The first fraction starts
+ * on an update itself, later frames start partway between two updates. */
+static uint32_t move_step_phase(edict_t *ent) {
+    uint32_t const elapsed = level.time - ent->movement->leg_started;
+    if (elapsed <= FRAMETIME) return 0;
+    if (move_timed_point(ent))
+        return (level.time + MOVE_TURN_EPOCH - FRAMETIME) % MOVE_TURN_STEP;
+    return (elapsed - FRAMETIME) % MOVE_TURN_STEP;
+}
+
 static void unit_commit_step(edict_t *self, vec2_t const *cand) {
     if (self->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     vec2_t to = *cand;
     if (level.vm && move_is_active_order_walk(self) && self->goalentity && G_EventRegistryHighWater()) {
-        uint32_t const elapsed = level.time - self->movement->leg_started;
-        uint32_t const phase = elapsed > FRAMETIME ? (elapsed - FRAMETIME) % MOVE_TURN_STEP : 0;
+        uint32_t const phase = move_step_phase(self);
         float const speed = unit_movedistance(self) / FRAMETIME;
         walkTiming_t const timing = { speed * (MOVE_TURN_STEP - phase), speed * MOVE_TURN_STEP };
         to = G_WalkCrossing(self, to, timing);
@@ -923,9 +939,9 @@ static void unit_moveindirection_policy(edict_t *self, moveCollisionPolicy_t col
     /* Only an admitted, positive-speed translation gets a Walk pose. Speed
      * modifiers are sampled here on every tick, not captured at route setup. */
     float dist = unit_movedistance(self) * share;
-    /* A timer can order a walk before this frame's think. Only complete movement updates
-     * belong to this initial step, so the next frame starts on the same phase as a queued walk. */
-    if (self->movement->leg_started == level.time && self->goalentity && move_point_walk(self))
+    /* Walkers using the leg-relative arrival clock start with whole updates. */
+    if (self->movement->leg_started == level.time && self->goalentity &&
+        !move_timed_point(self) && move_point_walk(self))
         dist *= (FRAMETIME / MOVE_TURN_STEP * MOVE_TURN_STEP) / (float)FRAMETIME;
     if (dist <= 0.0f) {
         move_stand_without_translation(self);
@@ -1504,7 +1520,8 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
     float const desired = unit_desired_heading(self, goal_angle,
                                                 unit_movedistance(self), policy);
     self->movement->heading = desired;
-    unit_turn_toward(self, desired, 0);
+    uint32_t const from = move_timed_point(self) ? self->movement->leg_started : 0;
+    unit_turn_toward(self, desired, from);
 }
 
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy) {
@@ -3428,8 +3445,7 @@ bool S_MovePointArrival(edict_t *ent, float step) {
         !move_point_walk(ent) || move_arrival_turn_pending(ent, goal) ||
         !move_should_arrive(ent, step + MOVE_POINT_RANGE) || !M_MoveIsValid(ent, goal))
         return false;
-    uint32_t const elapsed = level.time - ent->movement->leg_started;
-    uint32_t const phase = elapsed > FRAMETIME ? (elapsed - FRAMETIME) % MOVE_TURN_STEP : 0;
+    uint32_t const phase = dist <= MOVE_POINT_RANGE ? 0 : move_step_phase(ent);
     float const ms = MAX(0.0f, dist - MOVE_POINT_RANGE) * FRAMETIME / step;
     float const travel = (ceilf((phase + ms) / MOVE_TURN_STEP) * MOVE_TURN_STEP - phase) * step / FRAMETIME;
     if (travel > step) return false;
@@ -3482,15 +3498,15 @@ static bool move_cell_arrival(edict_t *ent, float distance, float step) {
     return true;
 }
 
-/* #1563: a point item's approach starts on the first movement update after the order or the
+/* #1491, #1563: a point walk or item approach starts on the first movement update after the order or the
  * turn into PropWindow. The old whole step on the order frame fired the item a tick early.
  * At 1.00 s the first update is 1.02, or 1.05 after one turn (item-use-order.j). */
 static float move_item_share(edict_t *ent, float before) {
     uint32_t const start = ent->movement->leg_started;
     float const share = move_turn_share(ent, before);
-    if (share < 1.0f || level.time - start > FRAMETIME) return share;
-    uint32_t const first = (move_turn_base(start) + 1) * MOVE_TURN_STEP;
-    return (level.time + MOVE_TURN_EPOCH - first) / (float)FRAMETIME;
+    uint32_t const first = start + MOVE_TURN_STEP - start % MOVE_TURN_STEP;
+    if (first >= level.time) return 0;
+    return MIN(share, (level.time - first) / (float)FRAMETIME);
 }
 
 /* #2259: routing to a merchant's blocked centre pulled even a clear south approach sideways.
@@ -3539,6 +3555,9 @@ static void ai_move_walk(edict_t *ent) {
     }
 
     bool const item = S_SpellIsItemApproach(ent->goalentity);
+    bool const starting = move_timed_point(ent) &&
+        !memcmp(&ent->movement->last_origin, &ent->s.origin2, sizeof(vec2_t));
+    if (starting && !move_turn_count(ent->movement->leg_started)) return;
     if (item && ent->movement->leg_started == level.time) return;
     if (move_displacement_active(ent) && !move_displacement_reached(ent)) {
         unit_changeangle(ent);
@@ -3747,8 +3766,9 @@ static void ai_move_walk(edict_t *ent) {
         if (blocked)
             ent->movement->blocked_frames = 0;
         float const reach = S_SpellCorpseReach(ent);
-        move_step_share(ent, reach > 0 ? move_reach_share(ent, reach) : item ? move_item_share(ent, before) :
-                        departing ? move_turn_share(ent, before) : 1.0f);
+        float const share = reach > 0 ? move_reach_share(ent, reach) : item || starting ? move_item_share(ent, before) :
+                            departing ? move_turn_share(ent, before) : 1.0f;
+        move_step_share(ent, share);
     }
 }
 
@@ -3808,7 +3828,13 @@ void order_move(edict_t *self, edict_t *target) {
                 (long)(self - g_edicts), self->s.origin2.x, self->s.origin2.y,
                 target->s.origin2.x, target->s.origin2.y, (long)(target - g_edicts));
 #endif
+    /* A replacement point order during a stride keeps moving. Preserve the last
+     * position until move_count_blocked takes the next sample. */
+    vec2_t const last = move_is_active_order_walk(self) && self->movement ?
+        self->movement->last_origin : self->s.origin2;
     move_reset_progress(self);
+    self->movement->last_origin = last;
+    if (level.timer_at) self->movement->leg_started = level.timer_at;
     self->movement->active_move_goal_generation = move_goal_generation(target);
     unit_setmove(self, &move_move_walk);
     /* No route heading exists at submission time. Hold the stand pose instead
