@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_hit_clock.h"
+#include "ai/bot_spawn_guard.h"
 
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
 #define ID_EARTHQUAKE_BUFF MAKEFOURCC('B', 'O', 'e', 'q')
@@ -1525,7 +1526,7 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
 /* Name=Sleep
  * Ubertip="Puts a target enemy unit to sleep."
  */
-BZ_SIMPLE_SPELL_PROC(AbilitySleep) {
+static void sleep_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t const level = S_SpellLevel(caster, spell->code);
     float const duration = S_SpellResistantDuration(spell->code, level, st.entity);
     float const grace = MIN(duration, S_SpellData(spell->code, level, 1));
@@ -1546,6 +1547,21 @@ BZ_SIMPLE_SPELL_PROC(AbilitySleep) {
         if ((status = S_SpellApplyTimedStatus(st.entity, buff, level, grace)))
             status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
     }
+}
+
+/* Keep the guard asleep through the damage callback. Only BUsl expiry resumes the return. */
+BZ_ABILITY_PROC(CAbilitySleep) {
+    if (msg == A_EXECUTE) {
+        if (!call || !call->target || !call->item) return false;
+        sleep_execute(ent, *call->target, call->item);
+        return true;
+    }
+    if (msg == A_STATUS_REMOVE && call->status.reason == STATUS_REMOVE_EXPIRE &&
+        call->status.slot->code == MAKEFOURCC('B','U','s','l')) {
+        G_BotWakeGuard(ent);
+        return true;
+    }
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Neutral direct-damage bolt; unlike Fire Bolt it has no authored stun. */

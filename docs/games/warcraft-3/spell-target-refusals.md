@@ -71,6 +71,10 @@ The same probe samples the Mountain King every 0.5 s (#2285). Both games ignore 
 to 343 in 1.29.2 and 315 here. Both bolts leave 320 of 420 life at 2 s. The next drops come by 2.5,
 4.5 and 6 s in retail (218 left), by 3 and 5 s here (259 left). His current order reads zero through
 these attacks. The remaining difference is in the follow-up hits, not the bolt's damage.
+The King's only issued point or target order is Storm Bolt (852095). Filtering damage by source
+confirms three later hits from the King in 1.29.2 (35.7, 33.0, 33.9) and two here (29.5, 32.1).
+`wc3_spell_combat_orders` checks the 100 damage separately, then requires a further hit on the
+same Footman with current order zero and no new issued order.
 
 A building is refused as a building before its owner is checked: Storm Bolt on your own Farm says "Unable to target
 buildings.", not "your own units". The valid click casts in silence.

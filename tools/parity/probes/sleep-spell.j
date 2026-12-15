@@ -24,6 +24,7 @@ function SL_Add takes string name returns nothing
     call SelectHeroSkill(sl_h[i], 'AUsl')
     call SetUnitState(sl_h[i], UNIT_STATE_MANA, 1000.0)
     set sl_name[i] = name
+    call Preload("PROBE " + name + " start x=" + I2S(R2I(GetUnitX(sl_u[i]))) + " y=" + I2S(R2I(GetUnitY(sl_u[i]))))
     set sl_last[i] = ""
     set sl_n = sl_n + 1
 endfunction
@@ -57,6 +58,7 @@ function SL_Log takes nothing returns nothing
 endfunction
 
 function SL_Hit takes integer i returns nothing
+    call Preload("PROBE " + sl_name[i] + " before hit y=" + I2S(R2I(GetUnitY(sl_u[i]))) + " casterY=" + I2S(R2I(GetUnitY(sl_h[i]))))
     call UnitDamageTarget(sl_h[i], sl_u[i], 10.0, true, false, ATTACK_TYPE_NORMAL, DAMAGE_TYPE_NORMAL, WEAPON_TYPE_WHOKNOWS)
     call Preload("PROBE " + sl_name[i] + " t=" + SL_Time() + " hit life=" + R2SW(GetUnitState(sl_u[i], UNIT_STATE_LIFE), 1, 0))
 endfunction
@@ -94,7 +96,15 @@ endfunction
 // Distinguish an issued attack-move from retaliation or a target order (#2198).
 function SL_Order takes nothing returns nothing
     local unit u = GetTriggerUnit()
+    call Preload("PROBE wake x=" + I2S(R2I(GetUnitX(u))) + " y=" + I2S(R2I(GetUnitY(u))) + " busl=" + I2S(GetUnitAbilityLevel(u, 'BUsl')) + " point=" + I2S(R2I(GetOrderPointX())) + "," + I2S(R2I(GetOrderPointY())))
     call Preload("PROBE order t=" + SL_Time() + " id=" + I2S(GetIssuedOrderId()) + " hitter=" + SL_B2S(GetOrderTargetUnit() == sl_h[2]) + " dx=" + I2S(R2I(GetOrderPointX() - GetUnitX(u))) + " dy=" + I2S(R2I(GetOrderPointY() - GetUnitY(u))))
+endfunction
+
+// A point order doesn't establish whom the Footman actually hits.
+function SL_Answer takes nothing returns nothing
+    if GetEventDamageSource() == sl_u[2] then
+        call Preload("PROBE hit-late answer t=" + SL_Time() + " damage=" + R2SW(GetEventDamage(), 1, 1))
+    endif
 endfunction
 
 function SL_Remove takes nothing returns nothing
@@ -122,6 +132,9 @@ function Probe_Start takes nothing returns nothing
     call TriggerRegisterUnitEvent(t, sl_u[2], EVENT_UNIT_ISSUED_POINT_ORDER)
     call TriggerRegisterUnitEvent(t, sl_u[2], EVENT_UNIT_ISSUED_TARGET_ORDER)
     call TriggerAddAction(t, function SL_Order)
+    set t = CreateTrigger()
+    call TriggerRegisterUnitEvent(t, sl_h[2], EVENT_UNIT_DAMAGED)
+    call TriggerAddAction(t, function SL_Answer)
     set t = null
     call TimerStart(CreateTimer(), 0.05, true, function SL_Tick)
 endfunction
