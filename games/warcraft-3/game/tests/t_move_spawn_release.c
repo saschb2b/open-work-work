@@ -98,9 +98,11 @@ static bool msr_pile(int n, float collision, int *first) {
         level.time += FRAMETIME;
         globals.RunFrame();
         FOR_LOOP(i, n) {
+            if (n == 20 && !i && tick == 3) T_ASSERT(cosf(units[i]->facing) > 0.9f);
             if (first[i] || Vector2_distance(&units[i]->s.origin2, &at[i]) <= 0.5f) continue;
             first[i] = tick;
             vec2_t const step = Vector2_sub(&units[i]->s.origin2, &at[i]);
+            if (n == 20 && !i) T_ASSERT(step.x > 0);
             if (n == 10 && i == 5) T_ASSERT(step.y > fabsf(step.x));
             if (n == 10 && i == 7) T_ASSERT(-step.x > fabsf(step.y));
             T_ASSERT(Vector2_len(&step) <= MSR_SPEED * FRAMETIME / 1000.0f + 0.01f);
@@ -124,10 +126,9 @@ static void msr_check(int n, float collision, int lo, int hi) {
 TEST(wc3_move_spawn_release, a_boxed_unit_of_collision_0_waits_for_a_free_square) { msr_check(10, 0, 3, 3); }
 TEST(wc3_move_spawn_release, a_boxed_unit_of_collision_16_waits_for_a_free_square) { msr_check(10, 16, 3, 3); }
 
-/* 1.29.2: 0.34 s behind a second ring, the update after its retry at 0.31 s; the engine steps in the tick that serves
- * the request, an update sooner (#1491), so the third or fourth tick. */
+/* 1.29.2: 0.34 s behind a second ring, the update after its retry at 0.31 s. */
 TEST(wc3_move_spawn_release, a_unit_behind_two_rings_waits_longer) {
-    msr_check(20, 0, 3, 4);
-    msr_check(20, 16, 3, 4);
+    msr_check(20, 0, 4, 4);
+    msr_check(20, 16, 4, 4);
 }
 #endif
