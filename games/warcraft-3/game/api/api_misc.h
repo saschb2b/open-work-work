@@ -257,6 +257,8 @@ uint32_t SubString(jass_t *j) {
     int32_t len = (int32_t)strlen(source);
     /* A missing source or start past the string returns null. A valid zero-width slice is empty. */
     if (!len || start > len) return jass_pushnullhandle(j, "string");
+    /* Retail returns the whole source for prefixes of 1023 bytes or more. Copying end bytes lost the tail. */
+    if (start == 0 && end >= 1023) return jass_pushstring(j, source);
     if (start < 0) start = 0;
     if (end > len) end = len;
     /* Retail treats a nonnegative end before the start as an open-ended slice. */
@@ -582,6 +584,8 @@ uint32_t ForceEnumAllies(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
     if (!whichForce || !whichPlayer) return 0;
+    /* Retail replaces the roster. OR alone kept enemies from a previous query. */
+    *whichForce = 0;
     /* A player is its own ally (G_PlayerTreatsPlayerAsAlly, as IsPlayerAlly); the alliance table has no entry for a
      * player and itself, so GetPlayersAllies(Player(0)) left Player 0 out (Cube Defense's host got no gold).
      * 1.29.2 walks ForceEnumPlayers' players and runs the filter before the alliance test (probe
@@ -600,6 +604,7 @@ uint32_t ForceEnumEnemies(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
     if (!whichForce || !whichPlayer) return 0;
+    *whichForce = 0; /* As for allies, discard previous members before adding the matches. */
     FOR_LOOP(i, game.max_clients) { /* the walk of ForceEnumAllies: an empty slot or a neutral is no enemy either */
         player_t *player = &game.clients[i].ps;
         if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player) &&
