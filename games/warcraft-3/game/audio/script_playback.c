@@ -76,13 +76,14 @@ bool G_ScriptSoundIsPlaying(jass_t *j, gsound_t *sound) {
 }
 
 void G_SeekScriptSound(jass_t *j, gsound_t *sound, int32_t position) {
-    if (position < 0 || !sound->started || sound->ambient || sound->looping) return;
+    if (position < 0 || !sound->started || sound->ambient) return;
     edict_t *recipient = G_ScriptSoundRecipient();
     if (currentplayer && !recipient) return;
     scriptPlayback_t *state = G_ScriptSoundState(j, false);
     if (!state || !state->playback.group || state->fading) return;
     int32_t const length = G_JassSoundLength(sound);
-    if (position >= length || G_ScriptSoundElapsed(state) >= length) return;
+    /* A loop still accepts source offsets after wrapping. Only a one-shot expires at the first end. */
+    if (position >= length || (!sound->looping && G_ScriptSoundElapsed(state) >= length)) return;
 
     G_WriteScriptSoundControl(&state->playback, SOUND_CONTROL_SEEK);
     gi.Write(PF_LONG, &position);
