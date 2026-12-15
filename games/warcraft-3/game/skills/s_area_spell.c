@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_carrion_order.h"
 
 #define WAVE_DAMAGE_PHASE 0x80000000u // flag in a wave thinker's variation; set while the falling wave is still to hit
 #define WAVE_LEVEL_MASK   0x7fffffffu // mask of a wave thinker's variation; the ability level
@@ -181,7 +182,7 @@ static float carrion_wave_width(carrionWave_t const *state, float distance) {
  * sweeps a widening circle whose centre leads its projectile by one Area. */
 static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t *state,
                                    edict_t *target, vec2_t const *start, float step,
-                                   float *out_along, bool visited_cached) {
+                                   carrionCandidate_t *hit, bool visited_cached) {
     vec2_t offset;
     float along, across, width;
 
@@ -193,6 +194,7 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         (!visited_cached && carrion_wave_visited(wave, target))) return false;
 
+    *hit = MAKE(carrionCandidate_t, .index = target - globals.edicts, .serial = target->serial);
     offset = Vector2_sub(&target->s.origin2, start);
     along = Vector2_dot(&offset, &state->direction);
     if (state->ability == ID_CARRION_SWARM || G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE) {
@@ -201,44 +203,37 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
         width = carrion_wave_width(state, state->travelled + section);
         if (state->travelled + along < 0.0f ||
             Vector2_distance(&target->s.origin2, &center) > width + MAX(0.0f, target->collision)) return false;
+        if (state->ability == ID_CARRION_SWARM) {
+            swarm_contact_cell(hit, center, width);
+            if (!step) along = 0.0f; /* All contacts in the launch circle are simultaneous. */
+        }
     } else {
         if (along < 0.0f || along > step) return false;
         across = offset.x * state->direction.y - offset.y * state->direction.x;
         width = carrion_wave_width(state, state->travelled + along);
         if (fabsf(across) > width + MAX(0.0f, target->collision)) return false;
     }
-    *out_along = along;
+    hit->along = along;
     return true;
 }
 
 static void carrion_wave_hit(edict_t *wave, edict_t *caster, carrionWave_t *state,
-                             edict_t *target, cstring_t buff) {
-    float damage;
-    int applied;
+                             edict_t *target, cstring_t buff, float share) {
+    float applied;
     if (state->capped && state->remaining_damage <= 0.0f) return;
-    damage = state->capped ? MIN(state->damage_per_target, state->remaining_damage) : state->damage_per_target;
-    applied = (int)damage;
-    if (applied <= 0) return;
+    if (state->capped) share = MIN(share, state->remaining_damage);
+    if (state->ability != ID_CARRION_SWARM) share = (float)(int)share;
+    if (share <= 0) return;
     if (!carrion_wave_mark_visited(wave, target)) return;
     if (buff && !S_UnitInvulnerable(target))
         (void)S_SpellApplyTimedStatus(target, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
-    if (!S_SpellDamage(target, caster, applied)) return;
-    if (state->capped) state->remaining_damage = MAX(0.0f, state->remaining_damage - (float)applied);
+    applied = S_ApplySpellDamage(target, caster, share);
+    if (applied <= 0) return;
+    /* #2478: hero resistance leaves part of the Swarm budget for the next contact. */
+    if (state->ability != ID_CARRION_SWARM) applied = share;
+    if (state->capped) state->remaining_damage = MAX(0.0f, state->remaining_damage - applied);
     if (G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE)
         S_BrewmasterBreathHit(caster, target, state);
-}
-
-typedef struct {
-    uint32_t index;
-    uint32_t spawn_time;
-    float along;
-} carrionCandidate_t;
-
-static int carrion_candidate_compare(void const *a, void const *b) {
-    carrionCandidate_t const *left = a, *right = b;
-    if (left->along < right->along) return -1;
-    if (left->along > right->along) return 1;
-    return (left->index > right->index) - (left->index < right->index);
 }
 
 static void carrion_swarm_refresh_marker(edict_t *wave, carrionWave_t const *state, cstring_t buff,
@@ -257,6 +252,8 @@ static void carrion_swarm_refresh_marker(edict_t *wave, carrionWave_t const *sta
 static void carrion_wave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state, vec2_t const *start, float step) {
     uint32_t const count = globals.num_edicts;
     uint32_t eligible = 0;
+    float share = state->damage_per_target;
+    bool const split = state->ability == ID_CARRION_SWARM && state->capped;
     carrionCandidate_t *candidates = malloc((size_t)count * sizeof(*candidates));
     uint8_t *visited = carrion_wave_visited_map(wave, state, count);
     cstring_t const buff = state->ability == ID_CARRION_SWARM ? S_SpellBuffId(state->ability, state->level) : NULL;
@@ -265,47 +262,48 @@ static void carrion_wave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *st
     if (candidates && visited) {
         FOR_LOOP(i, count) {
             edict_t *target = &globals.edicts[i];
-            float along;
-            if (visited[i] || !carrion_wave_candidate(wave, caster, state, target,
-                                                       start, step, &along, true)) continue;
-            candidates[eligible++] = (carrionCandidate_t){ i, target->spawn_time, along };
+            if (!visited[i] && carrion_wave_candidate(wave, caster, state, target, start, step, &candidates[eligible], true))
+                eligible++;
         }
         qsort(candidates, eligible, sizeof(*candidates), carrion_candidate_compare);
         FOR_LOOP(i, eligible) {
             edict_t *target = &globals.edicts[candidates[i].index];
-            float along;
+            carrionCandidate_t check;
             if (state->capped && state->remaining_damage <= 0.0f) break;
-            if (!target->inuse || target->spawn_time != candidates[i].spawn_time ||
-                !carrion_wave_candidate(wave, caster, state, target, start, step, &along, true)) continue;
-            carrion_wave_hit(wave, caster, state, target, buff);
+            /* Split the remaining budget once, before the first callback of the group. */
+            if (split && (!i || candidates[i].along != candidates[i-1].along)) {
+                uint32_t end = i + 1;
+                while (end < eligible && candidates[end].along == candidates[i].along) end++;
+                share = MIN(state->damage_per_target, state->remaining_damage / (end - i));
+            }
+            if (!target->inuse || target->serial != candidates[i].serial ||
+                !carrion_wave_candidate(wave, caster, state, target, start, step, &check, true)) continue;
+            carrion_wave_hit(wave, caster, state, target, buff, share);
         }
     } else {
         /* Preserve spell delivery on allocation failure. */
-        uint32_t previous_index = 0;
-        float previous_along = 0.0f;
+        carrionCandidate_t prev = {0};
         bool have_previous = false;
         for (;;) {
-            edict_t *nearest = NULL;
-            uint32_t nearest_index = 0;
-            float nearest_along = 0.0f;
+            carrionCandidate_t best = {0};
+            uint32_t tied = 0;
             if (state->capped && state->remaining_damage <= 0.0f) break;
             FOR_LOOP(i, count) {
                 edict_t *target = &globals.edicts[i];
-                float along;
-                if (!carrion_wave_candidate(wave, caster, state, target, start, step, &along, false)) continue;
-                if (have_previous && (along < previous_along ||
-                    (along == previous_along && i <= previous_index))) continue;
-                if (!nearest || along < nearest_along ||
-                    (along == nearest_along && i < nearest_index)) {
-                    nearest = target;
-                    nearest_along = along;
-                    nearest_index = i;
+                carrionCandidate_t hit;
+                if (!carrion_wave_candidate(wave, caster, state, target, start, step, &hit, false)) continue;
+                if (have_previous && carrion_candidate_compare(&hit, &prev) <= 0) continue;
+                if (!tied || hit.along < best.along) tied = 1, best = hit;
+                else if (hit.along == best.along) {
+                    tied++;
+                    if (carrion_candidate_compare(&hit, &best) < 0) best = hit;
                 }
             }
-            if (!nearest) break;
-            carrion_wave_hit(wave, caster, state, nearest, buff);
-            previous_along = nearest_along;
-            previous_index = nearest_index;
+            if (!tied) break;
+            if (split && (!have_previous || prev.along != best.along))
+                share = MIN(state->damage_per_target, state->remaining_damage / tied);
+            carrion_wave_hit(wave, caster, state, &globals.edicts[best.index], buff, share);
+            prev = best;
             have_previous = true;
         }
     }

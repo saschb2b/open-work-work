@@ -273,8 +273,8 @@ on one map. Played as one fresh order per map (`move-walk-cap.j`, whose `hh` set
 
 The cap of twice the straight distance had the Peasant 48 east of a bar stay where it stood, on the east face, in every
 row from (144, 0); now it walks round. `wc3_move_unreachable_goal.a_fresh_order_walks_round_however_far` and
-`a_walk_round_a_bar_is_taken` assert these. Without the cap the search floods the unit's whole region for each order
-to a point it cannot stand on, as the walled pit already did.
+`a_walk_round_a_bar_is_taken` assert these. The uncapped search used to flood the whole region for each
+order. It can now reuse [the region labels](#the-rule).
 
 ### The walled pit
 
@@ -311,6 +311,51 @@ shorter way.
 With the camp removed and a one-second wait before each order, the Peasant from the east ended q1 at
 (-2589, 1455) in 1.29.2 and (-2576, 1456) here. On q4 the endpoints were (-2714, 624) and (-2704, 624).
 All four had order zero and 220 life at second 25.
+
+**The Shade's detour (#2008).** In `unit-detection-reach.j` the detector requested at (2000, -1500)
+actually stands at (2096, -1424), in a different walkable region from (500, -1500). In two 1.29.2 runs
+a Peasant at speed 350, a Shade and a Shade without Agho all passed (800, -1494) after one second
+and (1150, -1490) after two. All three went southwest in Open Work Work. Changing hover terrain
+permissions would leave the Peasant's detour.
+
+`route-sides.j` removes the camps and the detector. Both engines placed a Peasant at the click, at
+(1712, -1424) west and at (2352, -1680) southeast. Four Peasants then approached the click together.
+All ended with order zero by 15 s. Both retail runs agreed.
+
+| Start | 1.29.2 | Open Work Work |
+|---|---|---|
+| (500, -1500) | (1696, -1487) | (2399, -1793) |
+| (2704, -1808) | (1700, -1296) | (2352, -1680) |
+| (1360, -1808) | (1707, -1428) | (2391, -1679) |
+| (1808, -2608) | (1704, -1360) | (2367, -1709) |
+
+The engine picks the southeast cell (8 cells on each axis, closer by straight distance than 12 west).
+`stand-far.j` isolates that choice on Lost Temple. A Peasant starts 24 cells west of a closed pocket.
+With the west edge 10 through 16 cells away, retail always ended west, whereas the engine went
+southeast from 12 on. With the corner southwest instead, **both** went to the corner from 12 on.
+The control used bounds of 21 cells north, south and east and continued to 18 west. These are
+successive orders on one map. Neither a blanket preference for the starting side nor a change to
+straight distance alone explains both the four approaches and the corner control.
+
+`route-alone.j` sends the four Peasants separately, east first. Both 1.29.2 runs ended west at
+(1703, -1415), (1701, -1425), (1707, -1429) and (1703, -1425), all with order zero. The eastern
+Peasant walked northeast first, through (2907, -1528) after one second. Here all four stopped at
+(2352, -1680). Neither a crowd nor the western Peasant searching first accounts for the west stop.
+
+`stand-mirror.j` opens a margin around the pocket and rotates the corner through all four quadrants.
+From 21 cells west, retail took either western corner (8 cells on each axis) but stayed on the west
+face when either eastern corner was open. From 21 cells east it took either eastern corner and stayed
+east for both western ones. Open Work Work chose the corner in all eight cases. The mirrored result rules
+out a fixed compass preference. Applying it as a starting-side rule would break the eastern Peasant above.
+
+`stand-click.j` keeps the start at (2704, -1808) and changes only the click. The Peasant reached
+(2352, -1680) directly. Clicking along the diagonal back toward the island, through (2128, -1456),
+also ended there within 6 units. One cell farther northwest, (2096, -1424), sent it around to
+(1709, -1421). The southeast corner is reachable. Open Work Work stays southeast for that click.
+Both go west for the detector's requested position (2000, -1500), which is why the detector's actual
+position matters. These probes run through
+`python3 tools/oww.py parity tools/parity/probes/stand-click.j --record --timeout 150` and likewise
+for the other filenames.
 
 ### The shore
 
@@ -380,7 +425,7 @@ a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`serv
 
 1. A point the unit can stand on and get to is kept as it is. A walker's point in another walkable region
    (`CM_StaticRegionForRadius`: a walled pit, the far side of a gap narrower than its footprint) is not one it can
-   get to, and goes through the steps below without step 3's cap: the unit walks round to its own region's cell
+   get to. The unit walks round to its own region's cell
    nearest the goal however long the walk ([the walled pit](#the-walled-pit)). Other movers keep the point, since
    the region labels know walking only. The labels of each footprint size are kept until the pathing changes, so orders that alternate between
    sizes do not flood the map each time.
@@ -389,10 +434,15 @@ a single unit's click, and `CM_ClosestReachablePointWithinForRadiusFlags` (`serv
    centre a square's faces then tie for an even footprint (Peasant, Footman, Tauren) and the + side is a cell nearer
    for the Knight's three, which is why the Knight alone walks round. A tie goes to the cell nearer the centre of the
    unit's own cell, then the higher y, then the higher x.
-3. A search from the unit floods its region and heads there, **however long the walk** ([the walk is not
-   capped](#the-walk-is-not-capped)). Reached, the stand cell is the point.
-4. Not reached (the stand cell is in another region), the point is the searched cell nearest the goal's cell, with
-   the same ties: the face toward the start.
+3. For an [uncapped walk](#the-walk-is-not-capped), the ring scan accepts only cells labelled with the
+   mover's region. The labels use four neighbours. The price flood permits diagonals only with both
+   side cells open, so the two searches reach exactly the same cells. Without current labels, with a
+   different pathing mask or with a walk budget, the price flood still resolves reachability.
+
+`t_stand_region_cost.c` checks an exact reachable click, a blocked wall and eight orders into an isolated
+pocket from alternating sides. Reusing the region labels cut heatmap queue pops from 34,992 to zero on
+the 64×64 fixture, with one region build either way. It also checks a limited walk and opening the pocket
+before the labels are rebuilt.
 
 Until #685's fresh-map runs the search was capped at twice the straight distance, fitted on scenes played one after
 another on one map. A pathable goal inside a closed ring is in another region, so the

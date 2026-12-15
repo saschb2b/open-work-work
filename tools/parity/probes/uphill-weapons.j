@@ -2,13 +2,12 @@
 // cliff level 2 attack paused Footmen of player 1 on level 3 to their north, fog off, for 40 s, beside the same
 // pairs on level ground ("flat"):
 //   mortar   Mortar Team (artillery)        lizard   Lightning Lizard (msplash)
-//   glaive   Glaive Thrower (aline)         huntress Huntress (mbounce), 200 from its target, the others 450
-// The Huntresses' spots are on level 3 (their p lines say so): the cliff face is wider than their reach, so mbounce
-// is not measured here; their rows only show level ground.
+//   glaive   Glaive Thrower (aline)         huntress Huntress (mbounce), 220 from its target, the others 450
+// For Moon Glaive count only hits on the attacker's own target. Half damage on a neighbour is a bounce.
 // Targets have armor 0 and 100000 life, topped up after each hit; an area weapon's half-damage miss shows in the
 // damage of a hit on its own target. Lines:
 //   p <name> <x> <y> <cliff level>          where each unit stands at the start
-//   a <t> <attacker>                         the attacker swings
+//   a <t> <attacker> <source level> <target level>    actual levels at the swing
 //   h <t> <attacker> <damaged unit> <damage>
 // Splice into (4)LostTemple.w3m: python3 tools/oww.py parity tools/parity/probes/uphill-weapons.j
 // globals
@@ -59,7 +58,7 @@ endfunction
 function UHW_OnSwing takes nothing returns nothing
     local integer i = UHW_Idx(GetAttacker())
     if i >= 0 then
-        call Preload("PROBE a " + R2S(TimerGetElapsed(uhw_clock)) + " " + uhw_name[i])
+        call Preload("PROBE a " + R2S(TimerGetElapsed(uhw_clock)) + " " + uhw_name[i] + " " + I2S(GetTerrainCliffLevel(GetUnitX(GetAttacker()), GetUnitY(GetAttacker()))) + " " + I2S(GetTerrainCliffLevel(GetUnitX(GetTriggerUnit()), GetUnitY(GetTriggerUnit()))))
     endif
 endfunction
 
@@ -77,7 +76,6 @@ function UHW_Tgt takes real x, real y, string name returns unit
     set uhw_tgt[uhw_tn] = u
     set uhw_tname[uhw_tn] = name
     set uhw_tn = uhw_tn + 1
-    call UHW_Where(u, name)
     return u
 endfunction
 
@@ -85,6 +83,15 @@ endfunction
 function UHW_Pair takes integer id, real x, real y, real dist, string name returns nothing
     local unit t = UHW_Tgt(x, y + dist, name + "-t")
     local unit a = CreateUnit(Player(0), id, x, y, 90.0)
+    if id == 'esen' then
+        // CreateUnit can snap both onto the same plateau. Keep the pair within the Huntress's 225 range.
+        call SetUnitPathing(a, false)
+        call SetUnitX(a, x)
+        call SetUnitY(a, y)
+        call SetUnitX(t, x)
+        call SetUnitY(t, y + dist)
+    endif
+    call UHW_Where(t, name + "-t")
     set uhw_att[uhw_n] = a
     set uhw_name[uhw_n] = name
     set uhw_n = uhw_n + 1
@@ -104,7 +111,11 @@ function UHW_Type takes integer id, string name, real dist, real x0, real fx0 re
     local integer k = 0
     loop
         exitwhen k >= 4
-        call UHW_Pair(id, x0 + 100.0 * k, -2250.0 + 450.0 - dist, dist, "up-" + name + I2S(k))
+        if id == 'esen' then
+            call UHW_Pair(id, x0 + 150.0 * k, -2180.0, dist, "up-" + name + I2S(k))
+        else
+            call UHW_Pair(id, x0 + 100.0 * k, -2250.0, dist, "up-" + name + I2S(k))
+        endif
         call UHW_Pair(id, fx0 + 130.0 * k, -2500.0, dist, "flat-" + name + I2S(k))
         set k = k + 1
     endloop
@@ -122,7 +133,7 @@ function UHW_Go takes nothing returns nothing
     call UHW_Type('hmtm', "mortar", 450.0, -2000.0, -4400.0)
     call UHW_Type('nltl', "lizard", 450.0, -1600.0, -3800.0)
     call UHW_Type('ebal', "glaive", 450.0, -1200.0, -3200.0)
-    call UHW_Type('esen', "huntress", 200.0, -800.0, -2600.0)
+    call UHW_Type('esen', "huntress", 220.0, -800.0, -2600.0)
     call TimerStart(CreateTimer(), 40.0, false, function UHW_End)
     set tr = null
 endfunction

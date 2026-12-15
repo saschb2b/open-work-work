@@ -15,6 +15,7 @@
  * is killed.
  */
 #include "s_skills.h"
+#include "s_hit_clock.h"
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
 #include "../ai/bot_defend.h"
@@ -769,6 +770,12 @@ static float attack_damage_type(edict_t *attacker, edict_t *target, float base, 
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
         dmg *= attack_ethereal_bonus(atk);
     }
+    /* Elune's Grace is on the receiver, including when Defend returns its own Piercing arrow (#1939). */
+    if (atk == ATK_PIERCE || atk == ATK_MAGIC) {
+        uint32_t const grace = MAKEFOURCC('A','e','g','r');
+        uint32_t const rank = G_UnitAbilityLevel(target, grace);
+        if (rank) dmg *= S_SpellData(grace, rank, atk == ATK_PIERCE ? 1 : 5);
+    }
     /* Fix (#1663): the result keeps its fraction, as 1.29.2's did (12 against 2 armor lands 10.7); it was cut to a
      * whole number. */
     return MAX(1.0f, dmg * attack_armor_factor(target));
@@ -1296,7 +1303,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0.0f) return;
     /* Defend deflects a Piercing hit as it lands, once more after the missile's own roll (#1763). */
-    if (S_DefendDeflectsHit(attacker, target, attack_profile(attacker, target)->type, damage)) return;
+    if (S_DefendDeflectsHit(attacker, target, hit->atk, damage)) return;
     if (non_struct_enemy && !(attacker->aiflags & AI_ILLUSION) && !S_UnitPolymorphed(attacker)) {
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);
@@ -1318,7 +1325,8 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     G_WC3_AttackAlert(target, attacker);
     G_PlayCombatImpactSound(attacker, target);
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
-    if (!T_DamageWithDefaultTypes(target, attacker, damage, HIT_PRIMARY, true, hit->arrow_code, hit->arrow_level)) return;
+    if (!T_DamageInternal(target, attacker, damage, HIT_PRIMARY, true, hit->arrow_code, hit->arrow_level,
+                          jass_attack_type_from_atk(hit->atk), SCRIPT_DAMAGE_NORMAL, 0)) return;
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
@@ -1727,6 +1735,11 @@ static void ai_melee(edict_t *ent) {
     if (ent->wait <= 0.0f && G_TryUnitSwingAutocast(ent)) return;
     if (attack_swing_again(ent, attack_melee)) return;
     unit_facegoal(ent);
+    /* A timer can order a shot inside this frame. Spend only the part after the order. */
+    if (S_InstantShotPending(ent) && (int32_t)(ent->unit_state->attack_hit_time - G_Time()) > 0) {
+        ent->wait = (ent->unit_state->attack_hit_time - G_Time()) / 1000.0f;
+        return;
+    }
     unit_runwait(ent, damage_target);
 }
 
@@ -1965,7 +1978,11 @@ static void attack_backdate(edict_t *ent, int32_t lag) {
 /* Start the next swing or shot with `start` (attack_melee, attack_ranged) `lag` ms ago: its cooldown too. */
 static void attack_swing(edict_t *ent, void (*start)(edict_t *), int32_t lag) {
     start(ent);
-    if (lag > 0) ent->unit_state->attack_cooldown_end_time -= (uint32_t)lag, ent->unit_state->attack_hit_time -= (uint32_t)lag;
+    /* A ranged instant hit counts from the attack event. Cooldown carry still controls the swing rate. */
+    int32_t const hit_lag = S_InstantShotPending(ent) ?
+        (level.timer_at ? (int32_t)(G_Time() - level.timer_at) : 0) : lag;
+    if (lag > 0) ent->unit_state->attack_cooldown_end_time -= (uint32_t)lag;
+    if (hit_lag > 0) ent->unit_state->attack_hit_time -= (uint32_t)hit_lag;
     attack_backdate(ent, lag);
 }
 
@@ -2149,6 +2166,22 @@ static umove_t attack_move_melee_cooldown = { "stand ready", ai_melee_cooldown, 
 static umove_t attack_move_melee = { "attack", ai_melee, attack_melee_cooldown, CAbilityAttack };
 static umove_t attack_move_ranged_cooldown = { "stand ready", ai_ranged_cooldown, NULL, CAbilityAttack };
 static umove_t attack_move_ranged = { "attack range", ai_ranged, attack_ranged_cooldown, CAbilityAttack };
+
+/* A ranged instant attack shares the melee move, but its damage point is visible between ticks (#2420). */
+bool S_InstantShotPending(edict_t *ent) {
+    if (ent->currentmove != &attack_move_melee || ent->wait <= 0 || !ent->goalentity || !ent->goalentity->inuse)
+        return false;
+    unitAttack_t const *atk = ACTIVE_ATTACK(ent);
+    return atk->weapon == WPN_INSTANT && !S_AttackProfileIsMelee(atk) &&
+        !G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) && !unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED);
+}
+
+void S_ReleaseInstantShot(edict_t *ent) {
+    if (S_UnitIsDisarmed(ent) || attack_stop_if_target_invalid(ent) ||
+        attack_target_out_of_swing_range(ent) || attack_target_too_close(ent)) return;
+    ent->wait = 0;
+    damage_target(ent);
+}
 
 void attack_walk(edict_t *self) {
     unit_setmove(self, &attack_move_walk);

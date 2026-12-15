@@ -627,6 +627,9 @@ TEST(wc3_slk, map_w3a_custom_rawcode_inherits_mechanics_and_authored_level) {
     next->health.value = next->health.max_value = 1000.0f;
     last->health.value = last->health.max_value = 1000.0f;
     T_ASSERT(S_CastUnitTargetSpell(caster, id, target));
+    T_FEQ(target->health.value, 1000.0f, 0.01f);
+    level.time += 250;
+    G_RunEntities();
     T_FEQ(target->health.value, 700.0f, 0.01f);
     FILTER_EDICTS(ent, ent->think == chain_lightning_think) { thinker = ent; break; }
     T_NOT_NULL(thinker);

@@ -8,6 +8,7 @@ bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
+#define CHAIN_LIGHTNING_BOLT_MS 2000 // ms of bolt art per link for Chain Lightning and related spells
 
 edict_t *S_SpellBeginAreaPresentation(edict_t *owner, uint32_t code, uint32_t level, vec2_t const *point);
 void S_SpellEndAreaPresentation(edict_t *owner);
@@ -689,6 +690,8 @@ float S_AntiMagicShellAbsorb(edict_t *target, float damage);
 float S_SpiritLinkRedirect(edict_t *target, edict_t *attacker, float damage);
 bool S_PossessionSpellImmune(edict_t const *unit);
 float S_PossessionDamageTaken(edict_t *target, float damage);
+/* Return the amount passed to T_Damage after spell resistance and absorption. */
+float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage);
 bool S_SpellDamage(edict_t *target, edict_t *caster, float damage);
 void S_AttackDropTarget(edict_t *target);
 void S_AttackInterrupt(edict_t *attacker);

@@ -103,3 +103,26 @@ In the flee cases the hit landed where the target had walked during the damage p
 350: 255 between centres; Knight, RngBuff 300, on one at 400: 341), within range plus `rangeBuffer`. A Footman whose
 Peasant walked off at 190 stood out its backswing, chased and swung again from 205 between centres, 158 past their
 edges, beyond its range of 90; Open Work Work's chases into range first.
+
+**Second swing against a fleeing Peasant (#1867).** In a local copy of `melee-reach.j`, replace the
+`Reach_Add` list with Footman against Peasant at speeds 100, 130, 150, 160, 170, 180, 190, 200, 210
+and 220 in order, then Footman against Footman, Knight against Peasant and Grunt against Peasant
+at 190. Run `python3 tools/oww.py parity build/chase-speed.j --record --timeout 135`. Both 1.29.2
+runs agreed. The first three Peasants all travelled at 150. The time column is the last 0.05 s sample
+before the second attacked event, relative to the first. A dash means no second event in four seconds.
+
+| Peasant speed | Retail time (s) | Retail centre distance | Engine centre distance |
+|---:|---:|---:|---:|
+| 150 | 1.70 | 188 | 136 |
+| 160 | 1.75 | 197 | 131 |
+| 170 | 1.80 | 211 | 131 |
+| 180 | 1.85 | 222 | 128 |
+| 190 | 2.30 | 205 | 134 |
+| 200 | 2.35 | 222 | — |
+| 210 | 2.80 | 217 | — |
+| 220 | 3.30 | 227 | — |
+
+At 190 the other three pairs swung from 221, 218 and 224 respectively. The Footman's distance
+drops between 180 and 190 as its chase lengthens by nearly half a second. A fixed extra reach
+would miss that change. To test whether the chase uses an earlier position, turn the target across
+the attacker's path while keeping its speed constant and log both positions at the second event.

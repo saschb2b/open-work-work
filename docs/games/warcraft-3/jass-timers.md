@@ -45,6 +45,23 @@ in time order:
    immediately). A callback that starts, pauses or destroys a timer changes what step 1 finds next.
 4. Repeat; then count the rest of the frame off every timer.
 
+The same pass delivers ranged instant shots and Storm Bolt impacts between timer expiries (#2420, #2337).
+`skills/s_hit_clock.c` gathers candidates once at frame start from the current swing's damage point or the
+bolt's remaining horizontal distance divided by its speed. The list is temporary. Equal deadlines keep timers
+first and then entity order. Each hit rechecks the move and deadline because a prior callback can interrupt
+the swing, remove the victim or move it. New moves and changed deadlines still get the normal entity pass.
+The cooldown keeps its carry between swings. Only the instant hit counts from the observed attack event.
+
+Lost Temple, 1.29.2 and native, with `tools/parity/probes/rifle-hit-clock.j`: six Riflemen started 31 ms apart,
+three interrupted on their first attack. All 24 hits followed the attack event by 170 ms (`hrif.dmgpt1`).
+Previously one took 138 ms and 23 took 200 ms. With `storm-bolt-clock.j`, poll BPSE every 20 ms after EFFECT.
+At 100 and 150 units both engines first saw the stun at 120 and 160 ms respectively. Both used to take 220 ms
+here. Use distance at EFFECT because placement can shift the units. Height affects the drawn path only.
+The tests in `t_hit_clock.c` read a running timer from the damage trigger and cover removal before impact.
+The original unpaused #2337 pairs still differ in placement and movement. A bolt at 134 units now shows
+BPSE after 140 ms and one at 433 after 440 ms (previously 220 and 520). Retail measured 160 ms at 146 and
+410 ms at 451, with the second victim moving to 442. The stationary controls isolate travel from movement.
+
 A period never reloads below `TIMER_MIN_PERIOD`, one tick (0.1 ms), so a 0.0 s or a 0.00005 s periodic timer expires
 10000 times a second, as in 1.29.2, instead of stalling the frame.
 

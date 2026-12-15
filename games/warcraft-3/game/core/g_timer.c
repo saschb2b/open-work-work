@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "core/g_timer.h"
+#include "skills/s_hit_clock.h"
 #include "jass/jass.h"
 
 /* A countdown never starts or reloads below this, so a callback that restarts its timer at 0 s cannot stall the
@@ -280,13 +281,20 @@ void G_RunTimers(void) {
     gtimer_t *timer;
     /* A false clock consumes one whole frame, even when it expires during this update. */
     if (override) G_UpdateTimeOfDay();
-    while ((timer = G_NextTimer(left))) {
-        uint64_t const at = timer->remaining;
+    S_CollectFrameHits();
+    for (;;) {
+        uint64_t hit_left;
+        timer = G_NextTimer(left);
+        /* On a tie the timer still sees the pre-hit state, as at the frame boundary. */
+        bool const hit = S_NextFrameHit(&hit_left) && (!timer || left - hit_left < timer->remaining);
+        if (!timer && !hit) break;
+        uint64_t const at = hit ? left - hit_left : timer->remaining;
         G_AdvanceTimers(at);
         if (!override) G_AdvanceDayClock(at / (1000.0 * TIMER_TICKS_PER_MS));
         left -= at;
         level.timer_at = level.time - (uint32_t)(left / TIMER_TICKS_PER_MS);
-        G_TimerExpire(timer);
+        if (hit) S_RunFrameHit();
+        else G_TimerExpire(timer);
         level.timer_at = 0;
     }
     G_AdvanceTimers(left);

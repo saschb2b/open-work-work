@@ -15,6 +15,7 @@
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "skills/s_hit_clock.h"
 #include "units/hero_regeneration.h"
 
 /* IS_HOLLOW is shared and lives in g_local.h. */
@@ -128,7 +129,7 @@ void SV_Physics_Toss(edict_t *ent) {
     float distance;
     vec3_t target, dir;
     bool const fixed_target = (ent->aiflags & AI_PROJECTILE_FIXED_TARGET) != 0;
-    /* Only fixed-point projectiles carry a channel record; homing missiles skip the lookup. */
+    /* Fixed-point shots keep their destination here. A reflected shot also records its new target's identity. */
     channel_t const *cast = fixed_target ? G_GetChannel(ent) : NULL;
 
     if (!fixed_target && (!ent->goalentity || !ent->goalentity->inuse)) { G_FreeEdict(ent); return; }
@@ -144,7 +145,9 @@ void SV_Physics_Toss(edict_t *ent) {
         target.z += G_UnitImpactZ(ent->goalentity->class_id);
     }
     dir = Vector3_sub(&target, &ent->s.origin);
-    if (Vector3_len(&dir) < distance) {
+    bool const planar = S_IsTimedBolt(ent);
+    float const length = planar ? Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2) : Vector3_len(&dir);
+    if (length < distance || (planar && length == distance)) {
         if (ent->currentmove && ent->currentmove->endfunc) {
             ent->currentmove->endfunc(ent);
         } else {
@@ -153,6 +156,11 @@ void SV_Physics_Toss(edict_t *ent) {
             edict_t *attacker = ent->owner;
             if (!attacker || !attacker->inuse || !attacker->unit_state ||
                 !ent->missile || attacker->spawn_time != ent->missile->owner_spawn_time) {
+                G_FreeEdict(ent);
+                return;
+            }
+            if (ent->missile->reflected && G_GetChannel(ent) &&
+                ent->goalentity->spawn_time != G_GetChannel(ent)->target_spawn_time) {
                 G_FreeEdict(ent);
                 return;
             }
@@ -187,6 +195,8 @@ void SV_Physics_Toss(edict_t *ent) {
             if (!G_StartProjectileDeathPresentation(ent)) G_FreeEdict(ent);
         }
     } else {
+        /* Interpolate height over the same map distance the impact clock uses (#2337). */
+        if (planar) distance *= Vector3_len(&dir) / length;
         Vector3_normalize(&dir);
         /* Homing projectiles must visually follow their changing trajectory;
          * the previous implementation kept only the launch-time yaw. */
