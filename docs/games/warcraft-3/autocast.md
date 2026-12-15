@@ -127,8 +127,11 @@ Replenish's profile names only `Order=recharge`, its cast. Its on and off orders
 rows before a profile's plain `Order`/`Unorder`. Test: `t_moon_well_recharge_order.c`.
 
 For #2181, `tools/parity/probes/support-timing.j` samples the well every 50 ms after enabling Replenish at
-0.50 s. The first and second mana drops appeared at 0.55 and 1.10 s in 1.29.2 and at 0.65 and 1.25 s in the
-engine. The one-second samples alone overstate the interval between casts.
+0.50 s. The first and second mana drops appeared at 0.55 and 1.10 s in 1.29.2 and at 0.65 and 1.15 s in the
+engine after fractional backswings joined the timer pass. The stock well has `UnitWeapons.castbsw=0.51`
+even though `Ambt.Cool1=0`. Omitting the backswing lets both casts land before 1 s. In layout w3 of
+`moon-well-target.j`, both engines read 80 well mana, 420 Footman life and 0 Banshee mana at 1 s, then
+0, 420 and 41 at 2 s. `wc3_moon_well_sequence.*` covers those integer reads.
 
 Everything after the selection is the ordinary contract: the player's toggle
 clears it and nothing brings it back, a morph or an illusion goes through the
