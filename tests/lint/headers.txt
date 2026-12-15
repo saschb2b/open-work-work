@@ -7,7 +7,6 @@ games/warcraft-3/game/api/api_ai.h: does not compile on its own
 games/warcraft-3/game/api/api_camera.h: does not compile on its own
 games/warcraft-3/game/api/api_cinefilter.h: does not compile on its own
 games/warcraft-3/game/api/api_destructable.h: does not compile on its own
-games/warcraft-3/game/api/api_effect.h: does not compile on its own
 games/warcraft-3/game/api/api_group.h: does not compile on its own
 games/warcraft-3/game/api/api_hashtable.h: does not compile on its own
 games/warcraft-3/game/api/api_item.h: does not compile on its own

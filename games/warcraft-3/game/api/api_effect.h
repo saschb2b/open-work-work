@@ -1,4 +1,5 @@
 #include "games/warcraft-3/common/effect_rotation.h"
+#include "jass/jass.h"
 #include "script/effect_handle.h"
 
 uint32_t AddWeatherEffect(jass_t *j) {
