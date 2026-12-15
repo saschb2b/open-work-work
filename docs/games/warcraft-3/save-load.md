@@ -189,6 +189,10 @@ independently during the current `PauseUnit` (#1692). Even a setter call with th
 regeneration. The round-trip `wc3_paused_hero_regeneration.independent_attribute_refreshes_survive_a_save` restores
 a Strength-only Archmage, an Intelligence-only Archmage and a base-regeneration control with identical attributes.
 
+Version 273 (browser 133) stores the JASS timer start sequence and each timer's latest start order and negative
+timeout (#1947). Restored ties keep their callback order, and a fresh start after loading follows existing ties.
+`wc3_jass_timer_start_order.restored_timers_keep_their_order_before_a_fresh_start` tests the sequence and getters.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

@@ -9,7 +9,7 @@ periods shorter than the server frame. Timer dialogs, the HUD countdowns that sh
 | Piece | Where |
 | --- | --- |
 | Timer pool `level.timers[MAX_TIMERS]`, `gtimer_t` | `games/warcraft-3/game/g_local.h` |
-| Start, pause, resume, destroy, `G_RunTimers` | `games/warcraft-3/game/g_timer.c` |
+| Start, pause, resume, destroy, `G_RunTimers` | `games/warcraft-3/game/core/g_timer.c` |
 | Natives (`TimerStart`, `TimerGetElapsed`, `PauseTimer`, ...) | `games/warcraft-3/game/api/api_misc.h` |
 | Expiry triggers (`TriggerRegisterTimerExpireEvent`) | `jass_calltriggerwithtimer` in `games/warcraft-3/jass/jdo.c` |
 
@@ -18,7 +18,12 @@ the time left. `G_TimerTicks` turns a script's seconds into ticks, rounded to th
 turns them back for `TimerGetElapsed`, `TimerGetRemaining` and `TimerGetTimeout`. `G_TimerStart`,
 `G_TimerPause` and `G_TimerDestroy` bump `generation`, which drops a callback queued for an older run. A save
 stores the countdown as it is, so a loaded timer resumes with exactly the time it had left; there is no
-clock-absolute deadline to rebase.
+clock-absolute deadline to rebase. It also stores each timer's latest start order, the level's last assigned order,
+and any negative script timeout, so a new start after loading can join a tie behind the existing timers.
+
+A negative timeout schedules at the same minimum period as zero. `TimerGetTimeout` returns the negative input.
+`TimerGetElapsed` is zero until expiry, then returns that input. Retail measured −1.0 at expiry and afterward, with
+the zero timer reading zero throughout ([#1947](https://github.com/saschb2b/open-work-work/issues/1947)).
 
 `G_TimerExpire` re-arms a periodic timer before its callback and expiry triggers run, so `duration - remaining` is 0
 there. 1.29.2 reads the whole timeout instead: 0.500 in a 0.5 s periodic callback on all 82 expiries
@@ -31,8 +36,8 @@ wait in the callback, it counts up from 0 as before.
 The server frame is `FRAMETIME`, 100 ms. `G_RunTimers` runs once a frame and plays that 100 ms through the timers
 in time order:
 
-1. Find the running timer with the least time left that ends within what is left of the frame (`G_NextTimer`;
-   on a tie, the lowest slot, which is the timer created first).
+1. Find the running timer with the least time left that ends within what is left of the frame (`G_NextTimer`).
+   On a tie, the earliest start wins. Restarting a timer gives it a new place in that order.
 2. Count every running timer down to that moment (`G_AdvanceTimers`), so `TimerGetElapsed` and
    `TimerGetRemaining` read the moment of this expiry.
 3. Expire it: reload a periodic timer, then run its callback and its expiry triggers **at once**, each until it
@@ -68,7 +73,12 @@ A 0.05 s timer (`b`, started first) and a 0.03 s timer (`a`) expired in this ord
 elapsed time: `a0.0300 b0.0500 a0.0601 a0.0900 b0.1000 a0.1201 b0.1500 a0.1500 a0.1801 b0.2000 a0.2100 a0.2401`.
 Retail runs each expiry at its own moment, in time order, and the timer started first goes first on a tie.
 
-Open Work Work matches all of this (`t_timer_subframe.c`, and `t_timer_floor.c` for the 0.1 ms floor). Retail's
+A second probe restarted one of two tied 0.5 s timers and started a 0.45 s timer last. Retail fired the 0.45 s timer
+first, then the original 0.5 s start, then the restart. Five timers started in reverse creation order likewise
+fired in start order (`tools/parity/probes/jass-timers.j`, [#1947](https://github.com/saschb2b/open-work-work/issues/1947)).
+
+Open Work Work matches these ordering and cadence checks (`t_timer_subframe.c`, `t_timer_floor.c` and
+`t_jass_timer_start_order.c`). Retail's
 two extra expiries per second (10002 rather than 10000) are not modelled. Until issue #879 the countdown was in whole
 milliseconds and a 0.0 s timer fired 1000 times a second here.
 

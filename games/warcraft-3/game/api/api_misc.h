@@ -1,3 +1,4 @@
+#include "core/g_timer.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "g_minimap_markers.h"
 
@@ -469,19 +470,15 @@ uint32_t TimerStart(jass_t *j) {
     bool periodic = jass_checkboolean(j, 3);
     /* Warcraft accepts null to start/reset a timer without an expiration callback. */
     jassFunc_t const *handlerFunc = jass_toboolean(j, 4) ? jass_checkcode(j, 4) : NULL;
-    if (whichTimer) G_TimerStart(whichTimer, G_TimerTicks(timeout), periodic, handlerFunc);
+    if (whichTimer) {
+        G_TimerStart(whichTimer, G_TimerTicks(timeout), periodic, handlerFunc);
+        if (timeout < 0.0f) whichTimer->negative_timeout = timeout;
+    }
     return 0;
 }
-/* In a periodic timer's own expiry (its callback and expiry triggers) the elapsed time is the whole timeout until
- * time moves on: 1.29.2 read 0.500 in a 0.5 s periodic callback on every expiry. The timer is re-armed before its
- * callback runs, so this read 0 (#1796). */
 uint32_t TimerGetElapsed(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");
-    bool expiring;
-    if (!whichTimer) return jass_pushnumber(j, 0.0f);
-    expiring = whichTimer->periodic && jass_getcontext(j)->timer == whichTimer &&
-        G_TimerRemaining(whichTimer) == whichTimer->duration;
-    return jass_pushnumber(j, G_TimerSeconds(expiring ? whichTimer->duration : whichTimer->duration - G_TimerRemaining(whichTimer)));
+    return jass_pushnumber(j, G_TimerElapsed(whichTimer, jass_getcontext(j)->timer == whichTimer));
 }
 uint32_t TimerGetRemaining(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");
@@ -489,7 +486,8 @@ uint32_t TimerGetRemaining(jass_t *j) {
 }
 uint32_t TimerGetTimeout(jass_t *j) {
     gtimer_t *whichTimer = jass_checkhandle(j, 1, "timer");
-    return jass_pushnumber(j, whichTimer ? G_TimerSeconds(whichTimer->duration) : 0.0f);
+    if (!whichTimer) return jass_pushnumber(j, 0.0f);
+    return jass_pushnumber(j, whichTimer->duration ? G_TimerSeconds(whichTimer->duration) : whichTimer->negative_timeout);
 }
 uint32_t PauseTimer(jass_t *j) {
     G_TimerPause(jass_checkhandle(j, 1, "timer")); return 0;
