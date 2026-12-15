@@ -567,11 +567,18 @@ of the side in range ([#622](https://github.com/saschb2b/open-work-work/issues/6
   Peasant: [On an attack order](#on-an-attack-order).
 
 The `curse-unit` scene of `tools/parity/probes/unit-buff-timers.j` (#2291) includes the map's own
-creeps. Its first effect now logs `GetSpellTargetUnit`. In the engine the Banshee curses player 24's
-Gnoll Assassin before the scripted order, which is refused two ticks later. In 1.29.2 the order
-succeeds, the target is player 27's Footman and `Bcrs` appears a tick after the effect. Both games
-target player 27's Paladin in `curse-hero`. The Footman's missing buff does not establish that the
-spell rejected a neutral target.
+creeps. Register `EVENT_UNIT_ACQUIRED_TARGET` on the map's Neutral Hostile units and log
+`GetEventTargetUnit` alongside the probe's `GetSpellTargetUnit`. The Gnoll Assassin at (121, -45)
+acquires player 0's Footman at (-350, 0) on tick 3 in 1.29.2. Here the camp acquired on tick 1,
+before the Banshee at (550, 0) took her creation scan in the same pass. She cursed the Gnoll
+on tick 8 and refused the scripted order on tick 10.
+
+`curse_foe` excludes that first contact from the creation scan. `G_TryUnitIdleAutocast` has
+already advanced the deadline by one scan period when the ability picks. A guard enters combat
+with its guard clock set to the current time. Damage refreshes that clock too and stamps
+`hurt_time`, so a hit in an established fight still permits Curse. The probe now matches
+1.29.2 on both orders and targets, player 27's Footman and Paladin, with `Bcrs` one tick
+after each effect. Run `wc3_curse_contact.*` for the first contact and established fights.
 
 #### Not in the caster's first 3 s
 
