@@ -313,6 +313,8 @@ static void contract_extended(creepExtendedCase_t const *c) {
         T_ASSERT(S_UnitHasStatus(f.enemy, buff));
         contract_ext_tick(2100, f.enemy);
         S_ResolveAttackHit(f.caster, f.enemy, 10);
+        T_ASSERT(S_UnitHasStatus(f.enemy, buff));
+        contract_ext_tick(FRAMETIME, f.enemy);
         T_ASSERT(!S_UnitHasStatus(f.enemy, buff));
         break;
     case CE_UNIT_CYCLONE:

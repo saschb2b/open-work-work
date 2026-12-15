@@ -1002,9 +1002,15 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, w
     /* Only real post-mitigation unit damage should refresh the owning Hero shortcut's transient attack warning. */
     G_AlertHeroShortcutDamage(target);
     G_TournamentHit(target, attacker, damage);
-    FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
-        if (target->unit_state->statuses[i].level && target->unit_state->statuses[i].code == MAKEFOURCC('B','U','s','l'))
-            unit_removestatus(target, target->unit_state->statuses + i, STATUS_REMOVE_SCRIPT);
+    /* #2198: 1.29.2 still reports Sleep to the script that dealt the damage. Let the next status
+     * update wake the survivor instead of stripping BUsl inside UnitDamageTarget. */
+    FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t *sleep = target->unit_state->statuses + i;
+        if (!sleep->level || sleep->code != MAKEFOURCC('B','U','s','l')) continue;
+        if (!sleep->timestamp) unit_status_invalidate_update_mask(target);
+        if (!sleep->timestamp || sleep->timestamp > G_Time() + FRAMETIME)
+            sleep->timestamp = G_Time() + FRAMETIME;
+    }
     unit_updatestatuses(target);
     /* A real, positive, post-shield/Spirit-Link Black Arrow hit marks the
      * victim before lethal damage dispatches A_STATUS_DEATH. Projectile

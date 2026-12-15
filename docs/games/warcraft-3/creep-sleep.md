@@ -153,9 +153,16 @@ The following natives now consume the natural-sleep state:
   `Sleep Always` ability (`Asla`).
 
 `UnitIsSleeping` and `UnitWakeUp` intentionally do not inspect or remove the
-Dreadlord Sleep buff (`BUsL`).  Spell sleep still wakes from damage through its
+Dreadlord Sleep buff (`BUsl`).  Spell sleep still wakes from damage through its
 existing timed-status cleanup, and the camp notices (call for help, sale, construction) leave a creep under it
 asleep and without an order.
+
+In `tools/parity/probes/sleep-spell.j` (#2198), the hit at 4.00 s leaves the Footman at 411 life with both
+`BUsl` and `UNIT_TYPE_SLEEPING` still set. Both clear by the 4.05 s sample in 1.29.2 and the engine.
+Damage shortens the status deadline to the next simulation update. A timer can run before the expired slot
+is swept, so the level query checks that deadline too. The 1.29.2 order event after the hit was Attack
+(851983) to a point 113 units north of the Footman with no unit target. The engine reports no issued order.
+The visible order alone cannot establish that the Footman was ordered to attack the Dreadlord directly.
 
 Nobody attacks a unit under spell sleep (`WC3_STATUS_STATE_SLEEPING`) unless ordered to (#1384). When Sleep lands,
 `S_AttackDropTarget` ends every attack under way on its victim, ordered or acquired; afterwards

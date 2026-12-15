@@ -3304,6 +3304,9 @@ TEST(wc3_spell, requested_active_callback_families_change_simulation) {
 	test_execute_code(caster, "AUsl", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = first));
 	T_ASSERT(S_UnitHasStatus(first, MAKEFOURCC('B','U','s','l')));
 	T_Damage(first, caster, 1);
+	T_ASSERT(S_UnitHasStatus(first, MAKEFOURCC('B','U','s','l')));
+	level.time += FRAMETIME;
+	unit_updatestatuses(first);
 	T_ASSERT(!S_UnitHasStatus(first, MAKEFOURCC('B','U','s','l')));
 
 	test_execute_code(caster, "AUdp", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = third));

@@ -657,13 +657,20 @@ static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
         if (G_UnitStatusBuffCode(unit->unit_state->statuses + i) == buff) return unit->unit_state->statuses + i;
     return status;
 }
+/* A timer can see the survivor before the status sweep. Sleep's level must fall with SLEEPING
+ * on that update (#2198). Other buffs, including the BUsp grace, stay visible through the sweep. */
+static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
+    if (buff == MAKEFOURCC('B','U','s','l')) return G_UnitStatusLevel(unit, buff) != 0;
+    return api_unit_buff(unit, buff) != NULL;
+}
+
 uint32_t GetUnitAbilityLevel(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     int32_t abilcode = jass_checkinteger(j, 2);
     /* A buff rawcode answers 1 while the unit has it, a common map test for "is this unit affected". 1.29.2 read 1
      * for buffs of rank 2 and 3 abilities (auras, Wind Walk, Frost Armor; #886); this returned the rank. */
     if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) &&
-        (api_unit_buff(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
+        (api_unit_buff_active(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
         return jass_pushinteger(j, 1);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) : 0);
 }
