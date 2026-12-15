@@ -669,11 +669,11 @@ uint32_t GetEnumPlayer(jass_t *j) {
     return jass_pushlighthandle(j, currentenumplayer, "player");
 }
 uint32_t ExecuteFunc(jass_t *j) {
-    cstring_t funcName = jass_checkstring(j, 1);
-    /* Retail runs the new thread right away, up to its first wait: scripts create state
-     * in ExecuteFunc and use it on the next line of the caller. */
-    jasscoroutine_t *co = jass_startcoroutinebyname(j, funcName);
-    if (co) jass_resume(j, co);
+    jassContext_t context = *jass_getcontext(j);
+    context.func = jass_functionbyname(j, jass_checkstring(j, 1));
+    /* Retail ignores a missing name and runs an exact match immediately, up to its first wait. */
+    if (context.func)
+        jass_resume(j, jass_startcoroutine(j, &context));
     return 0;
 }
 uint32_t newthread(jass_t *j) {
