@@ -224,16 +224,21 @@ Skin left (0.5 of 12.5). `wc3_hardened_skin_order.*` covers the rule and the rem
 
 #### Where it falls in a weapon hit
 
-1.29.2 builds a weapon hit as roll + flat bonuses, then Hardened Skin, then critical strike; armor and the attack type
-apply after the flat bonuses (where among Hardened Skin and crit cannot be told, they multiply). Measured:
+1.29.2 adds flat bonuses to the roll, multiplies the critical hit and then subtracts Hardened Skin once.
+Armor and attack type also apply after the flat bonuses.
 
 - `tools/parity/probes/paused-defences.j`: a Footman's 12 and 13 (Normal) dealt 4.5 and 1.5 to a Medium Mountain
   Giant, 3 and 1 times 1.5.
 - `tools/parity/probes/bonus-order.j`: Searing Arrows 3 (+30) dealt (roll + 30) - 12 = 22-28 to the giant, so Hardened
   Skin reduces the bonus with the roll; on a Footman with armor 10 it dealt (roll + 30) x 0.625, so armor reduces the
-  bonus. Critical Strike 3 (x4) dealt 16 and 44, that is 4 x (roll - 12). The probe's fixed rolls did not take
-  (`BlzSetUnitDiceSides` changed nothing) and the unarmed defenders wander after about 17 s (#2188): read the early
+  bonus. The 16 and 44 critical hits did not establish the order. The intended fixed rolls used weapon index 0,
+  which changes nothing in 1.29.2. The unarmed defenders wander after about 17 s (#2188). Read the early
   rows against the plain controls. Its Claws of Attack row measured nothing (a Footman has no inventory).
+- For #2538 use weapon index **1**, a 1 by 1 die and base damage 19 or 98. Give a level 10 Pit Lord a copy of
+  `AOcr` with `Ocr1` set to 100 and `Ocr2` to 2 or 4. Record the first damage callback on an unpaused, disarmed,
+  zero-armor Mountain Giant after researching `Rehs`. Plain hits were 8 and 87, doubles 28 and 186, quadruples
+  68 and 384. Learning Great Cleave rank 1 changed none of them. A Blademaster with the stock rank 3 multiplier
+  and guaranteed chance also dealt 68 and 384. See `wc3_critical_skin.*`.
 
 ### How a weapon hit is built
 
@@ -245,8 +250,8 @@ splash resolver the aimed unit's ring share of it). The engine uses these stages
    Burn;
 2. the flat bonuses are added: Black Arrow, Searing Arrows, Cold Arrows, an ability's attack bonus (Wind Walk's
    backstab);
-3. Hardened Skin;
-4. critical strike;
+3. critical strike;
+4. Hardened Skin;
 5. the attack type, Demolish, ethereal and armor (`attack_damage_type`), times the miss share;
 6. still after armor, unmeasured (#2263, #2169): Orb of Annihilation, Fragmentation Shards, a timed item's flat bonus.
 
@@ -259,7 +264,7 @@ beside a plain control):
 | Trueshot 2 with Searing 3 | 0.625 x (roll x pct + 30), 39.4-44.4 | (0.625 x roll + 30) x 1.2, 57-60 |
 | Wind Walk 3 backstab (+100) | 0.625 x (roll + 100), 83.8-95.6 | 0.625 x roll + 100, 121-133 |
 | Black Arrow 3 (+20), Cold Arrows 3 (+15) | 0.625 x (roll + bonus) | never fired (#2264) |
-| Critical Strike x4 on a Hardened Skin giant | 4 x (roll - 12), at most 152 | 4 x roll - 12, at most 184 |
+| Critical Strike x4 on a Hardened Skin giant | 4 x roll - 12 (fixed controls above) | the same |
 | Claws of Attack +12 (an item's `AIat`), Orb of Fire +5 | 0.625 x (roll + bonus) | the same: they raise the unit's damage |
 
 The fixed-roll controls in #2265 show that retail Trueshot counts the weapon base, primary attribute and dice. Trueshot,
@@ -277,8 +282,8 @@ Secondary hits use two stages of the weapon hit (#2266):
 - Cleave uses the percent-adjusted roll plus the flat on-hit bonuses, multiplied by the same crit and hit share as
   the primary. It bypasses Hardened Skin on the primary. A 99-point hit with 12 reduction still cleaves for 29.7 at
   rank 1, and its 2× critical cleaves for 59.4. The full fraction goes through the attack table for each secondary's
-  defense type independently (#1842). Its numeric armor does not reduce Cleave. The primary's combined crit and
-  Hardened Skin amount is tracked in #2538.
+  defense type independently (#1842). Its numeric armor does not reduce Cleave. The primary takes 186 on that
+  doubled 99-point roll after Hardened Skin.
 
 `wc3_flat_bonus_order.*` covers the primary hit stages. `wc3_secondary_weapon_damage.*` covers the separate secondary
 amounts, the return's source and immunity, and removal from a damage callback.

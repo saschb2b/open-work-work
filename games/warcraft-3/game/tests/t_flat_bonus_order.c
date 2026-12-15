@@ -1,9 +1,8 @@
 #ifdef BZ_TESTS
-/* A weapon hit is built from the raw roll: the flat bonuses added, then Hardened Skin, critical strike, and last the
+/* A weapon hit is built from the raw roll: the flat bonuses added, then critical strike, Hardened Skin, and last the
  * attack type and armor (#2217). 1.29.2 (tools/parity/probes/flat-bonus-armor.j, armor 10 = x0.625): Black Arrow 3
- * dealt 0.625 x (roll + 20) and Searing Arrows 3 0.625 x (roll + 30); a Blademaster's Critical Strike x4 dealt at most
- * 152 = 4 x (50 - 12) to a Hardened Skin Mountain Giant (Assk: 12 off). Ours mitigated the roll first and added the
- * bonuses after armor (20 x 0.625 + 9 = 21.5 below), and crit before Hardened Skin (4 x 50 - 12 = 188). */
+ * dealt 0.625 x (roll + 20) and Searing Arrows 3 0.625 x (roll + 30). The random critical hits did not establish
+ * their raw rolls. Fixed rolls (#2538) show the reduction applies once to the multiplied hit. */
 #include "test.h"
 #include "t_utils.h"
 #include "../skills/s_skills.h"
@@ -64,16 +63,16 @@ TEST(wc3_flat_bonus_order, an_arrow_bonus_takes_armor_with_the_roll) {
     fbo_teardown();
 }
 
-TEST(wc3_flat_bonus_order, hardened_skin_comes_before_critical_strike) {
+TEST(wc3_flat_bonus_order, hardened_skin_comes_after_critical_strike) {
     static UnitAbilities_t const skin = { .abilList = "Ansk" }, stock_skin = { .abilList = "Assk" };
     edict_t *target, *atk = fbo_setup(&target, 0.0f);
     target->data.UnitAbilities = (UnitAbilities_t *)&skin;
     atk->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','O','c','r'), .level = 1);
-    T_FEQ(fbo_hit(atk, target, 20.0f, 0), 3.0f * (20.0f - 7.0f), 0.001f);
-    /* Stock-shaped: x4 and 12 off, the probe's largest critical hit from a roll of 50. */
+    T_FEQ(fbo_hit(atk, target, 20.0f, 0), 3.0f * 20.0f - 7.0f, 0.001f);
+    /* Stock-shaped: x4 and 12 off a roll of 50. */
     target->data.UnitAbilities = (UnitAbilities_t *)&stock_skin;
     atk->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','C','c','t'), .level = 1);
-    T_FEQ(fbo_hit(atk, target, 50.0f, 0), 152.0f, 0.001f);
+    T_FEQ(fbo_hit(atk, target, 50.0f, 0), 188.0f, 0.001f);
     fbo_teardown();
 }
 #endif

@@ -1235,11 +1235,10 @@ static void attack_hit_reflect(edict_t *attacker, edict_t *target, float roll, f
 
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made.
  * Fix (#2217): 1.29.2 builds the hit from the raw roll: the percent bonuses on the roll, the flat bonuses added, then
- * Hardened Skin, critical strike, and last the attack type and armor (flat-bonus-armor.j, armor 10 = x0.625: Searing
+ * critical strike, Hardened Skin, and last the attack type and armor (flat-bonus-armor.j, armor 10 = x0.625: Searing
  * Arrows 3 dealt 0.625 x (roll + 30), Trueshot 2 with it 0.625 x (1.2 roll + 30) as near as its share of the roll
- * reads, a Wind Walk backstab 0.625 x (roll + 100), Black Arrow 3 and Cold Arrows 3 0.625 x (roll + 20 / 15); a
- * Critical Strike x4 on a Hardened Skin giant 4 x (roll - 12)). Every caller mitigated the roll first and the bonuses
- * were added after armor, crit before Hardened Skin. */
+ * reads, a Wind Walk backstab 0.625 x (roll + 100), Black Arrow 3 and Cold Arrows 3 0.625 x (roll + 20 / 15)).
+ * Every caller used to mitigate the roll first and add the bonuses after armor. */
 static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t const *hit) {
     float const initial_health = target->health.value;
     bool const non_struct_enemy = !G_UnitIsStructure(target) && !S_SpellIsFriend(attacker, target);
@@ -1266,10 +1265,10 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     if (non_struct_enemy)
         damage += (float)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
     float const cleave_roll = damage * hit->share;
-    damage = S_HardenedSkinDamage(target, damage);
     float const critical = non_struct_enemy && target->targtype != TARG_WARD
         ? S_CriticalStrikeMultiplier(attacker, damage) : 1.0f;
-    damage *= critical;
+    /* Fixed rolls (#2538): 99 doubled loses 12 once (186). Reducing first doubled the loss too (174). */
+    damage = S_HardenedSkinDamage(target, damage * critical);
     damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
     /* TODO (#2263, #2169): these still come after the attack type and armor, unmeasured: Orb of Annihilation (ANak;
      * 1.29.2 added nothing when a script gave a Paladin the ability, ours 15), a timed item's flat bonus (AIpv), and
