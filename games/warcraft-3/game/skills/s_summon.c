@@ -7,6 +7,7 @@
 #define ID_LAVA_SPAWN MAKEFOURCC('A','N','l','m')
 #define ID_LAVA_CONTROLLER MAKEFOURCC('L','v','S','p')
 #define ID_TIMED_LIFE MAKEFOURCC('B','T','L','F')
+#define ID_DREADLORD_INFERNO MAKEFOURCC('A','U','i','n')
 
 static edict_t *lava_controller(edict_t const *unit) {
     if (!unit || !unit->inuse) return NULL;
@@ -387,9 +388,8 @@ static void inferno_prepare_summon(edict_t *thinker, uint32_t level) {
     uint32_t const unit_id = inferno_unit_id(thinker->class_id, level);
     edict_t *summon;
 
-    /* Existing saved thinker fields: variation marks early publication, goalentity
-     * holds the pending unit, and damage and resources hold the unit and caster serials. */
-    thinker->variation = 1;
+    /* The saved goalentity holds the pending unit. Damage and resources hold
+     * the unit and caster serials, respectively. */
     thinker->resources = thinker->owner->serial;
     if (!unit_id) return;
     summon = SP_SpawnAtLocationNoBirth(unit_id, thinker->owner->s.player, &thinker->s.origin2);
@@ -426,7 +426,7 @@ static void inferno_finish_summon(edict_t *summon, edict_t const *thinker) {
 void inferno_think(edict_t *ent) {
     uint32_t now = G_Time();
     if (ent->freetime && now < ent->freetime) return;
-    if (ent->variation) {
+    if (ent->class_id == ID_DREADLORD_INFERNO) {
         if (ent->owner && ent->owner->inuse && ent->owner->serial == ent->resources && !G_IsDeferredFree(ent->owner)) {
             inferno_blast(ent->owner, ent->class_id, (uint32_t)ent->wait, &ent->s.origin2);
             inferno_finish_summon(inferno_pending_summon(ent), ent);
@@ -456,7 +456,7 @@ void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const 
     thinker->s.origin2 = *point; thinker->s.origin.x = point->x; thinker->s.origin.y = point->y;
     thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
     thinker->think = inferno_think;
-    if (code == MAKEFOURCC('A', 'U', 'i', 'n')) inferno_prepare_summon(thinker, level);
+    if (code == ID_DREADLORD_INFERNO) inferno_prepare_summon(thinker, level);
 }
 
 /* Name=Inferno

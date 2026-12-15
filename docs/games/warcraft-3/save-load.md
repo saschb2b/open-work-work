@@ -218,6 +218,11 @@ Group lists can outgrow the live edict table as units are removed and their slot
 list by the remaining payload before allocating it. The round-trip tests retain a null head with a surviving member
 and cover a list larger than the edict table.
 
+Version 276 (browser 136) saves the Dreadlord's pending Infernal between SPELL_EFFECT and impact (#1898).
+The Inferno thinker's `goalentity` points to the hidden Infernal and `damage` and `resources` retain the summon and
+caster lifetime serials. Reloading preserves the handle and landing deadline without firing SUMMON again.
+`wc3_spell.inferno_dreadlord_summon_precedes_impact_and_round_trips_save` checks that boundary.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

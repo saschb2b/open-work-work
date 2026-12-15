@@ -230,6 +230,7 @@ TEST(wc3_spell, inferno_dreadlord_summon_precedes_impact_and_round_trips_save) {
     T_EQ(events, 1u);
     T_NOT_NULL(summon);
     if (summon) {
+        uint32_t const caster_slot = fix.caster->s.number;
         uint32_t const summon_slot = summon->s.number;
         uint32_t const enemy_slot = fix.enemy->s.number;
         uint32_t const serial = summon->serial;
@@ -246,8 +247,10 @@ TEST(wc3_spell, inferno_dreadlord_summon_precedes_impact_and_round_trips_save) {
         saved = WriteGame(path) && ReadGame(path);
         T_ASSERT(saved);
         if (saved) {
+            edict_t *thinker = inferno_thinker(&globals.edicts[caster_slot]);
             summon = &globals.edicts[summon_slot];
             fix.enemy = &globals.edicts[enemy_slot];
+            T_ASSERT(thinker && thinker->goalentity == summon);
             level.time += delay - 1;
             G_RunEntities();
             T_ASSERT(summon->inuse && (summon->s.renderfx & RF_HIDDEN));
