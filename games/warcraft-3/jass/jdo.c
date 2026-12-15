@@ -18,8 +18,7 @@
 #define JASS_UNM       "-"
 #define JASS_COMMA     ","
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
-#define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
-                                       iteration costs at least one, so no loop that works there runs longer */
+#define INF_LOOP_PROTECTION 300000 // iterations per loop without a scheduler break; bounds runaway map scripts
 #define BZ_JASS_SNAPSHOT_VERSION 17 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
                                     // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16), v15 contexts keep
                                     // eventAmount (fractional GetEventDamage, #1663), v16 marks unassigned locals (#1921),
@@ -1291,6 +1290,12 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
      * value is only a starting point. Otherwise a loop that waits between
      * iterations resumes at its original index and can repeat forever. */
     if (co->yielded) {
+        /* #1922: counting through sleeps killed long-running loops even when every batch yielded.
+         * Only a handoff to a later dispatch earns a fresh allowance, never a same-run timer wait. */
+        if (co->wake_run > root->runs) {
+            for (jassCoroutineframe_t *f = co->frames; f; f = f->next)
+                if (f->type == JASS_FRAME_LOOP) f->loop_count = 0;
+        }
         if (loop_index && loop_index->value && jass_getvarbasetype(loop_index) == jasstype_integer) {
             co->loop_a_index = *(int32_t *)loop_index->value;
             co->loop_a_index_valid = true;
