@@ -224,6 +224,122 @@ static int impale_candidate_compare(void const *a, void const *b) {
     return (left->index > right->index) - (left->index < right->index);
 }
 
+typedef struct {
+    float first, last, spacing;
+} impaleSweep_t;
+
+/* #1811 measured the stock hero wave. A creep or an authored travel or width
+ * override continues to use its existing sweep. */
+static bool impale_stock_contact(impaleWave_t const *state) {
+    return state->ability == MAKEFOURCC('A', 'U', 'i', 'm') && state->distance == 600.0f &&
+        state->duration == 0.3f && state->half_width == 125.0f;
+}
+
+static bool impale_sweep_contains(impaleWave_t const *state, impaleSweep_t const *sweep,
+                                 edict_t const *target, float *along) {
+    vec2_t const offset = Vector2_sub(&target->s.origin2, &state->origin);
+    float const across = offset.x * state->direction.y - offset.y * state->direction.x;
+    float const radius = state->half_width + MAX(0.0f, target->collision);
+    *along = Vector2_dot(&offset, &state->direction);
+    if (*along < 0.0f || fabsf(across) > radius) return false;
+    if (sweep->spacing > 0.0f) {
+        float const sample = sweep->first + roundf((*along - sweep->first) / sweep->spacing) * sweep->spacing;
+        float const dx = *along - MIN(sweep->last, MAX(sweep->first, sample));
+        return dx * dx + across * across <= radius * radius;
+    }
+    return *along >= sweep->first && *along <= sweep->last;
+}
+
+static void impale_sweep_targets(edict_t *wave, impaleWave_t const *state, float start, float end) {
+    edict_t *caster = wave->owner;
+    impaleSweep_t sweep = { start, end, 0.0f };
+    if (impale_stock_contact(state)) {
+        /* First circle at EFFECT, one half-width ahead. The stock wave then
+         * advances its samples 120 units every 0.06 s, through the last
+         * sample at 0.30 s. Visit every crossed sample on a server frame. */
+        sweep.spacing = 120.0f;
+        float const first = end > start ? floorf(start / sweep.spacing) + 1.0f : 0.0f;
+        float const last = floorf(end / sweep.spacing);
+        if (first > last) return;
+        sweep.first = state->half_width + first * sweep.spacing;
+        sweep.last = state->half_width + last * sweep.spacing;
+    }
+    {
+        uint32_t const count = globals.num_edicts;
+        impaleCandidate_t *candidates = malloc((size_t)count * sizeof(*candidates));
+        uint8_t *visited = calloc(count, sizeof(*visited));
+        uint32_t eligible = 0;
+        if (candidates && visited) {
+            FOR_LOOP(i, count) {
+                edict_t const *mark = &globals.edicts[i];
+                if (mark->inuse && mark->class_id == IMPALE_HIT_ID &&
+                    mark->owner == wave && mark->damage == wave->spawn_time &&
+                    mark->goalentity && mark->goalentity >= globals.edicts &&
+                    mark->goalentity < globals.edicts + count &&
+                    mark->resources == mark->goalentity->spawn_time)
+                    visited[mark->goalentity - globals.edicts] = 1;
+            }
+            FOR_LOOP(i, count) {
+                edict_t *target = &globals.edicts[i];
+                float along;
+                if (visited[i] || !S_SpellIsAliveTarget(target) ||
+                    !S_SpellIsEnemy(caster, target) ||
+                    !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
+                    G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
+                    unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) continue;
+                if (!impale_sweep_contains(state, &sweep, target, &along)) continue;
+                candidates[eligible++] = (impaleCandidate_t){ i, target->spawn_time, along };
+            }
+            qsort(candidates, eligible, sizeof(*candidates), impale_candidate_compare);
+            FOR_LOOP(i, eligible) {
+                edict_t *target = &globals.edicts[candidates[i].index];
+                float along;
+                if (!target->inuse || target->spawn_time != candidates[i].spawn_time) continue;
+                /* Previous impacts can remove or move a candidate. Recheck
+                 * its contact footprint as well as its entity identity. */
+                if (!impale_sweep_contains(state, &sweep, target, &along)) continue;
+                impale_hit(wave, state, target, true);
+            }
+        } else {
+            /* Allocation failure must not suppress paid spell damage. The
+             * legacy nearest-first search remains the emergency fallback. */
+            uint32_t previous_index = 0;
+            float previous_along = 0.0f;
+            bool have_previous = false;
+            for (;;) {
+                edict_t *best = NULL;
+                uint32_t best_index = 0;
+                float best_along = 0.0f;
+                FOR_LOOP(i, count) {
+                    edict_t *target = &globals.edicts[i];
+                    float along;
+                    if (!S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
+                        !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
+                        G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
+                        unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) ||
+                        impale_already_hit(wave, target)) continue;
+                    if (!impale_sweep_contains(state, &sweep, target, &along) ||
+                        (have_previous && (along < previous_along ||
+                         (along == previous_along && i <= previous_index)))) continue;
+                    if (!best || along < best_along ||
+                        (along == best_along && i < best_index)) {
+                        best = target;
+                        best_index = i;
+                        best_along = along;
+                    }
+                }
+                if (!best) break;
+                if (!impale_hit(wave, state, best, false)) break;
+                previous_along = best_along;
+                previous_index = best_index;
+                have_previous = true;
+            }
+        }
+        free(candidates);
+        free(visited);
+    }
+}
+
 void impale_wave_think(edict_t *wave) {
     impaleWave_t *state = G_GetImpaleWave(wave);
     edict_t *caster = wave->owner;
@@ -253,94 +369,9 @@ void impale_wave_think(edict_t *wave) {
     start = state->previous_distance;
     if (end < start) end = start;
     if (end > start) {
-        float const step = end - start;
-        uint32_t const count = globals.num_edicts;
-        impaleCandidate_t *candidates = malloc((size_t)count * sizeof(*candidates));
-        uint8_t *visited = calloc(count, sizeof(*visited));
-        uint32_t eligible = 0;
-        if (candidates && visited) {
-            FOR_LOOP(i, count) {
-                edict_t const *mark = &globals.edicts[i];
-                if (mark->inuse && mark->class_id == IMPALE_HIT_ID &&
-                    mark->owner == wave && mark->damage == wave->spawn_time &&
-                    mark->goalentity && mark->goalentity >= globals.edicts &&
-                    mark->goalentity < globals.edicts + count &&
-                    mark->resources == mark->goalentity->spawn_time)
-                    visited[mark->goalentity - globals.edicts] = 1;
-            }
-            FOR_LOOP(i, count) {
-                edict_t *target = &globals.edicts[i];
-                vec2_t delta;
-                float along, across;
-                if (visited[i] || !S_SpellIsAliveTarget(target) ||
-                    !S_SpellIsEnemy(caster, target) ||
-                    !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
-                    G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
-                    unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) continue;
-                delta = Vector2_sub(&target->s.origin2, &state->origin);
-                along = Vector2_dot(&delta, &state->direction) - start;
-                if (along < 0.0f || along > step) continue;
-                across = delta.x * state->direction.y - delta.y * state->direction.x;
-                if (fabsf(across) > state->half_width + MAX(0.0f, target->collision)) continue;
-                candidates[eligible++] = (impaleCandidate_t){ i, target->spawn_time, along };
-            }
-            qsort(candidates, eligible, sizeof(*candidates), impale_candidate_compare);
-            FOR_LOOP(i, eligible) {
-                edict_t *target = &globals.edicts[candidates[i].index];
-                if (!target->inuse || target->spawn_time != candidates[i].spawn_time) continue;
-                /* Previous impacts can remove or move a candidate. Recheck
-                 * its finite swept segment, not only its entity identity. */
-                vec2_t const delta = Vector2_sub(&target->s.origin2, &state->origin);
-                float const along = Vector2_dot(&delta, &state->direction) - start;
-                float const across = delta.x * state->direction.y - delta.y * state->direction.x;
-                if (along < 0.0f || along > step ||
-                    fabsf(across) > state->half_width + MAX(0.0f, target->collision)) continue;
-                impale_hit(wave, state, target, true);
-            }
-        } else {
-            /* Allocation failure must not suppress paid spell damage. The
-             * legacy nearest-first search remains the emergency fallback. */
-            uint32_t previous_index = 0;
-            float previous_along = 0.0f;
-            bool have_previous = false;
-            for (;;) {
-                edict_t *best = NULL;
-                uint32_t best_index = 0;
-                float best_along = 0.0f;
-                FOR_LOOP(i, count) {
-                    edict_t *target = &globals.edicts[i];
-                    vec2_t delta;
-                    float along, across;
-                    if (!S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
-                        !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
-                        G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
-                        unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) ||
-                        impale_already_hit(wave, target)) continue;
-                    delta = Vector2_sub(&target->s.origin2, &state->origin);
-                    along = Vector2_dot(&delta, &state->direction) - start;
-                    if (along < 0.0f || along > step ||
-                        (have_previous && (along < previous_along ||
-                         (along == previous_along && i <= previous_index)))) continue;
-                    across = delta.x * state->direction.y - delta.y * state->direction.x;
-                    if (fabsf(across) > state->half_width + MAX(0.0f, target->collision)) continue;
-                    if (!best || along < best_along ||
-                        (along == best_along && i < best_index)) {
-                        best = target;
-                        best_index = i;
-                        best_along = along;
-                    }
-                }
-                if (!best) break;
-                if (!impale_hit(wave, state, best, false)) break;
-                previous_along = best_along;
-                previous_index = best_index;
-                have_previous = true;
-            }
-        }
-        free(candidates);
-        free(visited);
+        impale_sweep_targets(wave, state, start, end);
+        impale_present_sweep(wave, state, start, end);
     }
-    if (end > start) impale_present_sweep(wave, state, start, end);
     state->previous_distance = end; /* the full distance once the wave's time is up: it then holds the tail */
     wave->s.origin2 = Vector2_mad(&state->origin, end, &state->direction);
 }
@@ -395,5 +426,6 @@ BZ_ABILITY_PROC(CAbilityImpale) {
     wave->think = impale_wave_think;
     /* The caster model owns its authored sound events. */
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, ent, NULL, true);
+    if (impale_stock_contact(state)) impale_sweep_targets(wave, state, 0.0f, 0.0f);
     return true;
 }

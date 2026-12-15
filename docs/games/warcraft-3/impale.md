@@ -16,11 +16,12 @@ Retail-accurate spike spacing and lift motion remain future work.
   `S_ImpaleLiftUpdate` deals it as the lift ends; a second wave in mid-air adds
   its damage to the one still falling. Without air time (a custom `DataD` 0, or
   no lift record) the damage lands on contact. 1.29.2 (`hero-effects-undead.j`,
-  round "Impale", level 1): spikes and `BUim` at 0.60 s, damage at 1.41 s,
-  `BUim` off at 3.6 s on a Footman (Dur 2) and 2.6 s on an Archmage (HeroDur 1).
-- `Area` is provisionally treated as the **full width**, so half the value
-  is applied on either side of the line, extended by target collision radius.
-  The precise retail width convention still requires verification.
+  round "Impale", level 1): contact at EFFECT (0.41 s), `BUim` first polled at 0.60 s,
+  damage at 1.41 s, and `BUim` first polled off at 3.6 s on a Footman (Dur 2) and 2.6 s
+  on an Archmage (HeroDur 1).
+- `Area` supplies the full width. Stock `AUim` uses circular impact samples with
+  half that width plus the target collision radius. Other travel rows still use
+  the half-width on either side of the swept line, extended by target collision radius.
 - `targs` is evaluated by the shared `S_SpellAllowsAreaTarget` filter,
   in addition to the enemy/alive checks. A cast does not require visibility
   of every unit subsequently struck by its travelling area effect.
@@ -48,9 +49,17 @@ The non-rendered wave thinker has one `impaleWave_t` optional component
 (`COMPONENT_IMPALE_WAVE`). It snapshots cast origin, direction, damage, width,
 travel parameters, ability/rank and the caster's spawn identity. Its previous
 travel distance is saved so skipped simulation frames cannot cause missed hits.
-Distance travelled is `DataA * clamp(elapsed / DataB, 0, 1)`; the thinker
-resolves the finite swept interval between its last and new distances. Targets
-are processed by projected distance and stable edict index for exact ties.
+Distance travelled is `DataA * clamp(elapsed / DataB, 0, 1)`. For stock `AUim`
+(`DataA` 600, `DataB` 0.3, `Area` 250), the first circle is 125 units ahead at
+EFFECT. The sample advances 120 units every 0.06 s, including the last sample at
+0.30 s. Those centers fit the isolated retail controls: x275 contacts at EFFECT
+and x282 at the next sample. For x250, a Footman at y65 contacts at EFFECT and
+one at y100 at the next sample. The server visits every sample crossed since
+the previous simulation frame, so later impacts resolve on 0.1 s frame boundaries.
+Other travel rows resolve the finite swept interval between the previous and
+current distances. Both paths process targets by projected distance and stable
+edict index for exact ties. `t_impale_contact.c` checks lift, landing and expiry
+alongside the first footprint and subsequent samples.
 
 An invisible `ImpH` identity edict tracks each hit with the wave pointer,
 wave incarnation timestamp, victim pointer and victim incarnation timestamp.
