@@ -4,6 +4,21 @@ A unit that has nothing to answer a hit with runs from the enemy that hit it. Un
 Footman whose `Aatk` a script removed, a wisp, a dummy. So does an armed unit whose weapon cannot reach the hitter,
 such as a Footman hit by a Gryphon Rider. Issue #1580.
 
+**Who owns the defender matters (#2188).** Run
+`python3 tools/oww.py parity tools/parity/probes/unarmed-owner.j --record`. The probe reverses the owners
+of a disarmed Crypt Lord and its attacking Footman at the same spot. Both retail runs agreed. From
+y -2880, slot 0 received Attack (851983) toward -2580. Computer slot 1 received Move (851986) toward
+-2690. Both point orders appeared **before** the first damage callback, which already read the new order.
+Native reported order 0 inside both callbacks, then Attack toward -2580 for both. In `skills/s_attack.c`,
+`attack_hit_reacts` runs after the damage event. The computer's move resembles the
+[AI flee step](ai-unit-flee.md), but this defender is a disarmed Hero. The probe does not establish
+which AI policy issued it.
+
+This distinction also affects `paused-defences.j`. Over 40 s on `a35b3c0fc`, unpaused computer-owned
+Mountain Giant, Keeper and Crypt Lord took 19, 29 and 18 hits, against 26, 25 and 25 on retail.
+All paused defenders took 30 in both engines. Changing the Footman's cooldown would affect those
+controls and leave the different orders unexplained.
+
 ## In the engine
 
 `T_Damage` (`skills/s_attack.c`) answers every hit that the target survives. The target runs when all of these hold:

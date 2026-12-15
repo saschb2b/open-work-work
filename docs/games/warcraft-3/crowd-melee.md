@@ -62,6 +62,23 @@ every 0.1 or 0.3 s still interrupt the Paladin's 0.433 s windup. With 0.1 s orde
 the order pattern. Footmen Frenzy Free For All v7.60 checks for idle Heroes every 3 s and its control point
 logic checks for an ongoing fight before reordering, so the probe does not establish which path ran in a match.
 
+On `a35b3c0fc`, three native runs of 2,000 ticks used a private copy of Footmen Frenzy Free For All
+v7.60 with its own initialization triggers and AI. Use a local lobby with one human and five Normal
+computers on separate teams, one Hero, middle income on, All Pick, unique Heroes and Experienced.
+Record point orders, attacks on the test Hero and damage sources separately. Spells such as Death Coil
+also deal damage. The control was an added Player 0 Paladin on Hold Position at (0, 0), healed every
+half second. No probe issued an order to a computer Hero.
+
+With the Paladin added at 70 s, only a ranged Hero swung at it in the first run. In the second,
+the melee type `H032` swung from (-148, -66) and dealt 8. Several units had that type and owner,
+so those events cannot establish a single Hero's route. Adding the Paladin at 10 s in the third run
+caught two melee approaches. The Death Knight (`U002`) attack-moved
+to (-242, -167) and the Crypt Lord (`U005`) to (-127, -174). They first swung at the Paladin from
+(-141, -64) and (163, -71), followed by 22 and 35 damage from those positions. They started 49 and 19
+swings at it respectively. The Paladin stayed at the origin in all 381 half-second samples. This run
+did not reproduce continuous circling. Hero selection varies, and the added target differs from a
+player's purchased Hero.
+
 ## What 1.29.2 does
 
 `tools/parity/probes/crowd-melee.j` sets up two blocks of 24 Footmen on Lost Temple's open lane (y -2880), 6 deep, 4
