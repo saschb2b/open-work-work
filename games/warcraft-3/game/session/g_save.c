@@ -4,6 +4,7 @@
 #include "jass/jass.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
+#include "script/jass_ability_text.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -3456,6 +3457,7 @@ bool ReadGame(cstring_t filename) {
         level.leaderboard_dirty_clients |= 1u << i;
     }
     G_DisableStartingResourceCheatForLoadedGame();
+    G_ClearAbilityTooltipOverrides();
     /* A post-load signon can refresh client preferences for future resets,
      * but must keep the actual camera and any interpolation restored above. */
     FOR_LOOP(i, MAX_PLAYERS) level.camera_preferences[i].initialized = true;
