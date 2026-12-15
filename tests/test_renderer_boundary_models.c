@@ -22,6 +22,7 @@ static size_t rbm_w3i(uint8_t *out, int32_t const margins[4]) {
 
 #include "test_renderer_boundary_model_edges.inc"
 #include "test_renderer_boundary_effect.inc"
+#include "test_renderer_boundary_footprint.inc"
 
 /* The probe's map: 64x64 tiles from (-4096, -4096), margins 6, 6, 4 and 8 tiles: the west edge at x = -3328. */
 TEST(renderer_boundary_models, a_model_64_outside_the_playable_edge_draws_black) {

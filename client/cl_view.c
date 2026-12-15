@@ -311,21 +311,27 @@ float LerpRotation(float a, float b, float t) {
     return aneg + (b - aneg) * t;
 }
 
-static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
-    if (view_state.num_entities >= MAX_CLIENT_ENTITIES) return;
-    renderEntity_t *re = &view_state.entities[view_state.num_entities++];
-    memset(re, 0, sizeof(*re));
-    float const frac = cl.viewDef.lerpfrac;
+/* Rebuild from both samples on cache hits too, so presentation offsets never accumulate or disappear. */
+static void V_PositionEntity(renderEntity_t *re, centity_t const *ent, float frac) {
     vec3_t const *p0 = &ent->prev.origin, *p1 = &ent->current.origin;
     if (p0->x == p1->x && p0->y == p1->y && p0->z == p1->z)
         re->origin = *p1;
     else
         re->origin = (vec3_t){ p0->x + (p1->x - p0->x) * frac, p0->y + (p1->y - p0->y) * frac, p0->z + (p1->z - p0->z) * frac };
+    re->ground_origin = (vec2_t){ re->origin.x, re->origin.y };
+    CL_GamePositionModel(&ent->current, &re->origin);
     re->angle = LerpRotation(ent->prev.angle, ent->current.angle, frac);
     float const s0 = ent->prev.scale, s1 = ent->current.scale;
     /* Entity scale defaults to one; an omitted replacement delta must not
      * collapse the rendered model and its collision shape to zero. */
     re->scale = cl_normalize_entity_scale(s0 == s1 ? s1 : s0 + (s1 - s0) * frac);
+}
+
+static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
+    if (view_state.num_entities >= MAX_CLIENT_ENTITIES) return;
+    renderEntity_t *re = &view_state.entities[view_state.num_entities++];
+    memset(re, 0, sizeof(*re));
+    V_PositionEntity(re, ent, cl.viewDef.lerpfrac);
     re->frame = ent->current.frame;
     re->owner = ent->current.player;
     re->oldframe = ent->prev.frame;
@@ -374,7 +380,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
             *last = cl.time;
             fprintf(stderr, "CL_BUILD paused-render ent=%u model=%u time=%d frame=%u oldframe=%u lerp=%.3f flags=0x%08x\n",
                     (unsigned)ent->current.number, (unsigned)ent->current.model,
-                    cl.time, re->frame, re->oldframe, frac, ef);
+                    cl.time, re->frame, re->oldframe, cl.viewDef.lerpfrac, ef);
         }
     }
     re->radius = ent->current.radius;
@@ -595,18 +601,11 @@ static void CL_UpdateMovingEntity(viewMovingEntity_t const *m, float frac) {
     /* R_AdvanceFrameClocks wrote last frame's drawn frame into both samples; without them again a clock doodad
      * stayed on the frame of the first render after each snapshot (#1317). */
     re->frame = ent->current.frame, re->oldframe = ent->prev.frame;
-    vec3_t const *p0 = &ent->prev.origin, *p1 = &ent->current.origin;
-    if (p0->x == p1->x && p0->y == p1->y && p0->z == p1->z)
-        re->origin = *p1;
-    else
-        re->origin = (vec3_t){ p0->x + (p1->x - p0->x) * frac, p0->y + (p1->y - p0->y) * frac,
-                               p0->z + (p1->z - p0->z) * frac };
-    re->angle = LerpRotation(ent->prev.angle, ent->current.angle, frac);
-    float const s0 = ent->prev.scale, s1 = ent->current.scale;
-    re->scale = cl_normalize_entity_scale(s0 == s1 ? s1 : s0 + (s1 - s0) * frac);
+    V_PositionEntity(re, ent, frac);
     if (m->has_model2) {
         renderEntity_t *re2 = &view_state.entities[m->render_slot + 1];
         re2->origin = re->origin;
+        re2->ground_origin = re->ground_origin;
         re2->angle = re->angle;
         if (ent->current.renderfx & RF_ATTACH_OVERHEAD) re2->origin.z += re2->radius * 2.5f;
     }
@@ -1006,6 +1005,8 @@ static bool v_test_terrain(void) { return true; }
 static bool v_test_absolute(void) { return false; }
 static float v_test_exact(float x, float y) { (void)y; return x; }
 static float v_test_blurred(float x, float y) { (void)x; (void)y; return 50.0f; }
+
+#include "../tests/test_client_footprint.inc"
 
 TEST(client_entities, effect_model_over_255_is_independent_of_model2_and_bounded) {
     model_t model = { 0 }, effect = { 0 }, attachment = { 0 };

@@ -96,6 +96,12 @@ uint32_t CM_StaticRegionForRadius(vec2_t const *location, float radius);
 bool CM_PointIsPathableForRadius(vec2_t const *location, float radius);
 bool CM_PointIsPathableForRadiusFlags(vec2_t const *location, float radius, uint8_t blocked_flags);
 int CM_FootprintCells(float radius);
+/* Pure size classification for routing and presentation. A remote client has no server pathmap. */
+#define PATH_FOOTPRINT_MAX_CELLS 4
+static inline int CM_FootprintCellsForSize(float radius, float cell) {
+    float const side = MAX(0.f, radius) / (cell * 0.5f);
+    return 1 + (int)MIN(side, PATH_FOOTPRINT_MAX_CELLS - 1);
+}
 bool CM_LineIsWalkable(vec2_t const *a, vec2_t const *b);
 /* Optional byte-mask pathing sample used by generic local presentation.
  * Backends without a compatible cell mask return false and clear flags. */

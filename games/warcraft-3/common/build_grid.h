@@ -4,11 +4,20 @@
 /* Where a structure's centre snaps on the build grid, shared by the game (a build order's G_SnapBuildingPoint,
  * CreateUnit's G_PlaceCreatedStructure) and the client's build cursor ghost (CL_GameSnapBuildCursor), so the ghost
  * stands where the server will build. Measured in 1.29.2: docs/games/warcraft-3/create-structure-snap.md. */
-#include "common/shared.h"
+#include "common/common.h"
 #include <math.h>
 
 #define WC3_BUILD_GRID 64.0f // world units; the build grid a structure's footprint corners stay on
 #define WC3_BUILD_CELL 32.0f // world units; one pathing cell, one path-texture texel, half a grid step
+
+/* An even ground footprint extends one cell farther west and south (#2516). Classify the snapshot
+ * on the authored grid without reading the server's live pathmap. */
+static inline bool WC3_EvenGroundFootprint(entityState_t const *state) {
+    uint32_t const ground = EF_UNIT | EF_GROUND_CONFORM;
+    if ((state->flags & ground) != ground || (state->flags & (EF_BUILDING | EF_SELECTION_CIRCLE_ON_WATER))) return false;
+    if (state->ground_offset != 0 || !isfinite(state->collision) || state->collision <= 0) return false;
+    return !(CM_FootprintCellsForSize(state->collision, WC3_BUILD_CELL) & 1);
+}
 
 /* One axis of a centre with a path texture TEXELS wide: truncated toward zero to the grid, then half a step further
  * from zero when the footprint is an odd number of grid steps wide, which keeps the corners on the grid. A Farm (4
