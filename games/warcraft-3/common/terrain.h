@@ -51,6 +51,7 @@ static inline float W3_WaterSurfaceHeight(uint16_t waterlevel, float slk_height)
 /* Collision-world side: the game applies the loaded map's Water.slk height. */
 void CM_W3SetWaterHeight(float slk_height);
 float CM_W3WaterHeight(void);
+float CM_W3LocationHeight(vec2_t const *point);
 
 uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point);
 uint8_t CM_W3GroundVariationAtPoint(vec2_t const *point);
