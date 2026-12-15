@@ -8,15 +8,16 @@ The tests are in `games/warcraft-3/game/tests/t_bot_build_site.c`.
 
 1. **Centre.** The point halfway between the town's hall and its gold mine (`G_BotTownMine`). A town with no mine
    uses its own origin. A `ShiftTownSpot` spot replaces the centre ([town spot](ai-upgrade-costs-and-town-spot.md)).
-   A centre off the grid on both axes, between four sites, leans toward the hall (`BOT_SITE_TIE`, 0.5). The lean is
+   A centre off the grid on both axes, between four sites, leans toward world zero (`BOT_SITE_TIE`, 0.5). The lean is
    smaller than the 32 between two rings, so it only breaks ties between sites at the same distance: the site of the
-   four toward the hall comes first, and every later tie goes the same way. A centre off the grid on one axis only
-   does not lean.
+   four toward zero comes first, and every later tie goes the same way. A centre halfway between two sites
+   tries the one toward zero first, without shifting the outer rings.
 2. **Sites.** Points of the 64-unit build grid, searched in square rings of growing Chebyshev distance from the centre.
 3. **Order within a ring.** The left column, then the bottom row, then the top row, then the right column.
    - A row runs left to right and owns the corners at its left end.
    - The right column owns both of its corners.
-   - A column runs outward from the middle. Of two sites the same distance away, the upper one comes first.
+   - A column runs outward from the middle. A pair 32 above and below the centre starts toward world zero.
+     For other equal distances the upper site comes first.
 4. **Clearance.** A site is taken only if it keeps all three distances:
    - from the town hall's centre: Chebyshev distance 512;
    - from the town mine's centre: 480;
@@ -137,11 +138,10 @@ More runs narrowed fbA down (2026-12-14, `build/probe/flatbuild.py` with `PARK`,
 
 - **It is static.** fbAstatic and fbAlong made fbA's first six Farms finished with `CreateUnit` before the AI started.
   1.29.2 again took (-320,1024) first, then (-64,1024) (-512,512) (1024,256) (1024,512) (1024,-64) (192,1088)
-  (448,1088) (704,1088) (-576,192). The rule gives (-448,1024) (-192,1024) (-512,512) (1024,320) (1024,576) (1024,0)
-  (1024,832) (64,1088).
-- **Three sites are refused that the rule allows.** (-448,1024) is the upper-left diagonal of the Farm at (-192,768),
-  a gap of 128 on both axes. (1024,320) is the upper-right diagonal of the Farm at (768,64). (-384,1024) is 64 left of
-  (-192,768) and 128 above it. Every later difference follows from these three.
+  (448,1088) (704,1088) (-576,192). The rule now gives (-448,1024) (-192,1024) (-512,512) (1024,256)
+  (1024,512) (1024,-64) (1024,768) (1024,-384) (1024,1024) (64,1088).
+- **Two earlier sites are still skipped.** (-448,1024) is the upper-left diagonal of the Farm at (-192,768),
+  a gap of 128 on both axes. (-384,1024) has gaps of 64 and 128 from that Farm.
 - **The ground is fine.** `IsTerrainPathable` reported every point of those footprints buildable and walkable, and the
   playable area runs to (-3328,-3584) (3328,3072).
 - **Not the construction.** fbBcon had a Peasant start a Farm at (-576,64) at 0.7 s and started the AI at 6 s. 1.29.2
@@ -152,28 +152,51 @@ More runs narrowed fbA down (2026-12-14, `build/probe/flatbuild.py` with `PARK`,
 So fbB's upper-left diagonal is taken and fbA's identical one is not, with nothing but other structures farther away
 differing. Eight more fbAlong runs found the structure (`build/probe/fbx.sh`, `build/probe/fby.sh`):
 
-| Run | fbAlong's six Farms, but | 1.29.2's first Farm | (1024,320) |
-|---|---|---|---|
-| fbAx1 | without (0,512) | (-448,1024), the diagonal | refused: (1024,256) taken |
-| fbAx2, fbAx4 | without (512,64), without (512,-256) | (-320,1024), as fbAlong | refused |
-| fbAx3, fbAx5 | without (768,64), without (768,-256) | that Farm again, then as fbAlong | refused |
-| fbAy1 | (0,512) moved to (64,512) | (-448,1024) | refused |
-| fbAy2 | (0,512) moved to (0,448) | (-448,1024) | refused |
-| fbAy3 | (0,512) moved to (-512,512) | (-448,1024) | refused |
+| Run | fbAlong's six Farms, but | 1.29.2's first Farm |
+|---|---|---|
+| fbAx1 | without (0,512) | (-448,1024), the diagonal |
+| fbAx2, fbAx4 | without (512,64), without (512,-256) | (-320,1024), as fbAlong |
+| fbAx3, fbAx5 | without (768,64), without (768,-256) | that Farm again, then as fbAlong |
+| fbAy1 | (0,512) moved to (64,512) | (-448,1024) |
+| fbAy2 | (0,512) moved to (0,448) | (-448,1024) |
+| fbAy3 | (0,512) moved to (-512,512) | (-448,1024) |
 
 The diagonal (-448,1024) is refused only with a Farm exactly at (0,512): 64 right of (-192,768) and 128 below it,
-nowhere near the site (320 and 384 apart). That Farm 64 farther right, 64 lower or gone frees the site. The diagonal
-(1024,320) was refused in every run, whichever of the other Farms was gone, so its blocker is the hall, the mine or the
-Farm at (768,64) itself. A link of narrow gaps back to the hall does not explain it either: in fbB the Farm at
+nowhere near the site (320 and 384 apart). That Farm 64 farther right, 64 lower or gone frees the site.
+A link of narrow gaps back to the hall does not explain it either. In fbB the Farm at
 (-576,64) is 192 above the mine, as (768,64) is 192 below it here, and 1.29.2 took its diagonal (-832,320). The rule
 for diagonal sites is still open (#1513).
 
 Ten more runs moved that Farm over a grid round (-192,768) (`build/probe/fbz.sh`, fbAz): at offsets (0,-192)
 (64,-192) (128,-192) (192,-192) (256,-192) (0,-256) (64,-256) (128,-256) (128,-320) (64,-320) from (-192,768),
 1.29.2 took (-448,1024) first every time. Of the fourteen places tried, only the original offset (192,-256) refuses
-the diagonal: a Farm 64 apart from (-192,768) on x and 128 on y. The third refused site, (-384,1024), stands to
-(-192,768) at those same gaps, 64 and 128, on its other side. A rule that refuses such a pair, near the site or made
-by it, would explain both; why (1024,320) is refused is still unknown.
+the diagonal: a Farm 64 apart from (-192,768) on x and 128 on y. The other skipped site, (-384,1024), stands to
+(-192,768) at those same gaps, 64 and 128, on its other side.
+
+Three flat-map controls (#1513) kept all six finished Farms and changed only the worker or the search
+centre. One Peasant at (-1408,1280) still received (-320,1024) at time zero. From there the direct walk
+to (-448,1024) stays north of the pair, ruling out a straight walk through their gap as the cause.
+With one Peasant at (304,144), calling `ShiftTownSpot` immediately before `SetProduce(1,'hhou',-1)`
+at (-448,1024) and (1024,320) in separate runs gave the requested site in each. Both sites can take
+an AI order with the original structures present. The ordinary search still skips them.
+
+**The eastern column is a tie.** In every fbAx and fbAy run (1024,256) preceded (1024,320).
+Both are 32 from y=288. The following 1.29.2 controls isolate that choice. Use the same flat map,
+log the first Farm order, and place the blocker with `CreateUnit` before starting the AI.
+
+| Hall | Mine | Existing Farm | First Farm |
+|---|---|---|---|
+| (0,0) | (1408,±64) or (1408,±192) | none | (704,0) or (704,±64) respectively |
+| (0,0) | (±64,1408) or (±192,1408) | none | (0,704) or (±64,704) respectively |
+| (0,0) | (1408,±64) | (576,0) | (832,0) |
+| (0,0) | (-1408,±64) | (-576,0) | (-896,0) |
+| (0,±1024) | (1408,±960) | (576,±1024) | (832,±960) |
+| (0,-1024) | (1408,-960) or (1472,-960) | none | (704,-960) |
+
+Moving the hall separates world zero from the hall, which coincided in fbFar and fbP1–4. The nearest
+site follows zero on both sides. Applying a lean to every ring when only y is off-grid breaks fbB,
+placing (-320,512) before (-1024,-960). Keep the outer row order. Tests in `t_bot_site_ties.c`
+check the 16 first orders, and `t_bot_build_site.c` checks the longer sequences.
 
 1.29.2 also gave each order to the newest free Peasant (handles 1048701, 1048700, ... in creation order 1048697 up).
 `G_BotBuildNearTown` gives it to the newest free worker that can reach the site, by `serial` (#1481; it took the
@@ -183,5 +206,5 @@ oldest before). Test: `t_bot_build_site.c` (`the_newest_free_peasant_builds`).
 
 - the other races' structures and workers;
 - a hall with its mine more than about 1600 away;
-- a `ShiftTownSpot` centre;
+- the order around an occupied `ShiftTownSpot` centre;
 - terrain that blocks part of a ring. The build order's own checks refuse such a site, and the search goes on.

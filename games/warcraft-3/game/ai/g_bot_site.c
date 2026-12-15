@@ -19,7 +19,7 @@
                             // another were taken, 128 to its left and below were not
 #define BOT_SITE_SIDE (2 * BOT_SITE_RINGS + 2) // grid sites on each side of the searched square
 #define BOT_SITE_MAX (BOT_SITE_SIDE * BOT_SITE_SIDE) // grid sites in the searched square
-#define BOT_SITE_TIE 0.5f // world units; how far a centre between four grid sites leans toward the hall: under the
+#define BOT_SITE_TIE 0.5f // world units; how far a centre between four grid sites leans toward zero: under the
                           // 32 between two rings, so it only breaks ties between sites at the same distance
 #define BOT_SITE_STRUCTURES 256 // structures near a town the clearance is checked against; more are ignored
 
@@ -37,12 +37,18 @@ typedef struct {
 
 /* The ring's sides in 1.29.2's order: the left column, the bottom row, the top row and the right column. A row runs
  * left to right and owns the corners at its left end, the right column owns both of its corners, and a column runs
- * outward from the middle, the upper of two equal sites first. Measured on four mine directions: Farms went to the
+ * outward from the middle. Measured on four mine directions: Farms went to the
  * bottom row before the top one (mine east), to the left column before the right one (mine south). */
 static void bsite_rank(botSite_t *site, vec2_t const *center) {
-    float const dx = site->at.x - center->x, dy = site->at.y - center->y, column = fabsf(dy) * 2.0f + (dy < 0);
+    float const dx = site->at.x - center->x, dy = site->at.y - center->y;
+    float const half = BOT_SITE_STEP * 0.5f;
+    /* #1513: the nearest pair in a column straddling a half step starts toward world zero.
+     * Always taking the upper site put fbA's eastern Farm at y=320 instead of 256. */
+    float const column = fabsf(dy) * 2.0f + (fabsf(dy) == half ? dy * center->y > 0 : dy < 0);
     site->ring = MAX(fabsf(dx), fabsf(dy));
-    if (dx > 0 && dx == site->ring) site->side = 3, site->rank = column;
+    /* A free centre between two sites follows the same rule before the usual ring sides begin. */
+    if (site->ring == half && (!dx || !dy)) site->side = 0, site->rank = dx * center->x + dy * center->y;
+    else if (dx > 0 && dx == site->ring) site->side = 3, site->rank = column;
     else if (fabsf(dy) == site->ring) site->side = dy < 0 ? 1 : 2, site->rank = dx;
     else site->side = 0, site->rank = column;
 }
@@ -63,15 +69,15 @@ static bool bsite_apart(vec2_t const *a, vec2_t const *b, float tx, float ty) {
 /* Half a path texture's footprint on each axis, in world units (a texel is a 32-unit pathing cell). */
 static vec2_t bsite_half(pathTex_t const *tex) { return MAKE(vec2_t, tex->width * 16.0f, tex->height * 16.0f); }
 
-/* The centre the search ranks sites round. Fix (#1513): a centre off the grid on both axes, between four sites, leans
- * toward the hall. 1.29.2 took the site of the four toward the hall first and broke every later tie the same way:
- * fbFar's (1600,-1600) mine (768,-768) first, not (768,-832), and fbP1 to fbP4's in every direction. A centre on the
- * grid, or off it on one axis only (fbB, fbA), does not lean. */
+/* Between four sites the centre leans toward world zero. The hall used to decide the sign, but translating
+ * the hall to y=-1024 left the first site toward zero at y=-960. Leaning on just one axis would swap fbB's
+ * outer rows, so those ties stay local to bsite_rank. */
 static vec2_t bsite_center(botSiteQuery_t const *query) {
     vec2_t c = query->center;
-    vec2_t const *hall = query->hall ? &query->hall->s.origin2 : NULL;
-    if (hall && fmodf(c.x, BOT_SITE_STEP) && fmodf(c.y, BOT_SITE_STEP))
-        c.x += hall->x > c.x ? BOT_SITE_TIE : -BOT_SITE_TIE, c.y += hall->y > c.y ? BOT_SITE_TIE : -BOT_SITE_TIE;
+    if (query->hall && fmodf(c.x, BOT_SITE_STEP) && fmodf(c.y, BOT_SITE_STEP)) {
+        c.x -= copysignf(BOT_SITE_TIE, c.x);
+        c.y -= copysignf(BOT_SITE_TIE, c.y);
+    }
     return c;
 }
 

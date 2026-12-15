@@ -17,6 +17,7 @@ edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
 void setup_test_world(void);
+void test_first_farm(vec2_t mine, vec2_t block, vec2_t want);
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 bool run_test_jass_reforged(cstring_t src);
