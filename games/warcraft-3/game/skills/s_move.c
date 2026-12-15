@@ -1060,6 +1060,7 @@ static uint32_t move_turn_base(uint32_t from) {
 }
 uint32_t move_turn_count(uint32_t from) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(from); }
 uint32_t move_turn_updates(void) { return move_turn_count(0); }
+uint32_t S_NextMoveUpdate(uint32_t from) { return from + MOVE_TURN_STEP - from % MOVE_TURN_STEP; }
 
 /* Turn the facing vector toward a target heading by at most what the unit's
  * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
@@ -1513,6 +1514,13 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     return angle == goal_angle ? angle : move_step_round(self, b, angle);
 }
 
+/* A standing scan hands its reaction time to the new chase leg. Later ticks get a full step. */
+static bool move_idle_start(edict_t *self) {
+    uint32_t const start = self->movement->leg_started;
+    return start && level.time - S_NextMoveUpdate(start) < FRAMETIME && move_chasing(self) && !self->orders->attack_ordered &&
+        !self->orders->attackmove_waypoint && start == self->orders->react_end && self->unitinfo.TurnSpeed > 0;
+}
+
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy) {
     float const dirlen = Vector2_len(dir);
     if (dirlen <= 0.001f)
@@ -1531,7 +1539,7 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
     float const desired = unit_desired_heading(self, goal_angle,
                                                 unit_movedistance(self), policy);
     self->movement->heading = desired;
-    uint32_t const from = move_timed_point(self) ? self->movement->leg_started : 0;
+    uint32_t const from = move_timed_point(self) || move_idle_start(self) ? self->movement->leg_started : 0;
     unit_turn_toward(self, desired, from);
 }
 
@@ -3560,9 +3568,13 @@ static bool move_cell_arrival(edict_t *ent, float distance, float step) {
 static float move_item_share(edict_t *ent, float before) {
     uint32_t const start = ent->movement->leg_started;
     float const share = move_turn_share(ent, before);
-    uint32_t const first = start + MOVE_TURN_STEP - start % MOVE_TURN_STEP;
+    uint32_t const first = S_NextMoveUpdate(start);
     if (first >= level.time) return 0;
     return MIN(share, (level.time - first) / (float)FRAMETIME);
+}
+
+void S_MoveChaseStep(edict_t *self, float before) {
+    move_step_share(self, move_idle_start(self) ? move_item_share(self, before) : 1.0f);
 }
 
 /* Resource approaches use the same first movement update as a point walk.

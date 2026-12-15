@@ -38,7 +38,7 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
         *remaining = FRAMETIME * TIMER_TICKS_PER_MS - (uint64_t)llroundf(ms * TIMER_TICKS_PER_MS);
         return true;
     }
-    if (!S_InstantShotPending(ent)) return false;
+    if (!S_InstantShotPending(ent)) return S_IdleShotDeadline(ent, remaining);
     uint32_t const left = G_Time() - ent->unit_state->attack_hit_time;
     if (left >= FRAMETIME) return false;
     *remaining = left * TIMER_TICKS_PER_MS;
@@ -100,5 +100,6 @@ void S_RunFrameHit(void) {
         morph_end(ent);
         if (effect) G_RunEventsNow(); /* #2193. The next map timer already saw the free EFFECT. */
     } else if (S_IsTimedBolt(ent)) ent->currentmove->endfunc(ent);
-    else S_ReleaseInstantShot(ent);
+    else if (S_InstantShotPending(ent)) S_ReleaseInstantShot(ent);
+    else S_StartIdleShot(ent);
 }
