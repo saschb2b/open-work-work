@@ -72,6 +72,34 @@ did not change either.
 | `tools/oww.py test wc3-engine 'client_rejoin.a_failed*'` | `CL_RejoinOnline` picks the newest Internet game behind a newer LAN one; `CL_RejoinFailed` forgets an Internet game and keeps a LAN one |
 | `tools/oww.py test menu 'online_list.a_rejoin*'` | The row's text (the map's file without an answer's name, the game name and players with one) and Join, a full game included |
 
-End to end there is no local run: an Internet game needs the EOS SDK and the deployment's credentials
-([live acceptance](epic-online-services.md#github-eos-checks)). `tools/lan_pair.py --guest native --rejoin` runs
-the shared server path over UDP.
+`python3 tools/oww.py build test-eos-release` exercises the supervisor offline on Linux. A stand-in child receives
+SIGKILL and its replacement checks the shared test home. Early exit, a missing hold confirmation and a failed
+replacement must fail the run. `tools/lan_pair.py --guest native --rejoin` covers the shared server path over UDP.
+
+## Live guest recovery
+
+On Linux with Docker and the [prepared SDK and deployment](epic-online-services.md#github-eos-checks), run from
+the checkout root with the generated fixture and an isolated test deployment. No retail data is needed.
+
+```sh
+python3 tools/oww.py build EOS=1 EOS_SDK_ROOT=data/eos/SDK openwarcraft3 test-eos-service
+python3 dist-scripts/eos/run_acceptance.py --scenario game-rejoin-default
+python3 dist-scripts/eos/run_acceptance.py --scenario game-rejoin-relay
+```
+
+The host stays in the match. After both players move and the guest has a saved token, the guest worker kills
+only its engine child with SIGKILL. It waits for the host to report player 1 away before starting a new process
+in the same container. This preserves the native Device ID store. Because `tests/test_home.c` normally gives
+each process a fresh home, the worker also supplies one temporary `OWW_EOS_TEST_HOME` for both processes.
+Only the hold signal crosses between containers. The host checks the returning Product User ID against the
+original connection.
+
+Record the guest's `EOS rejoin P2P established in … ms via …` line and the final scenario result for each policy.
+The timer starts at the first Internet list refresh after login and stops on the pump that observes the SDK
+connection callback. It excludes crash detection, login, sign-on and movement. Read the path before Join clears
+the probe peer. Default permits direct or relay. Forced relay requires relay on both peers.
+
+The guest joins the rejoin row matching its saved game and host, signs on as player 1 and moves its Footman
+from (768, 512) back to (768, 0). After 100 fresh snapshots it acknowledges with a camera command. The host
+checks the original unit's destination before shutdown. Both processes must succeed. Neither policy has a
+measured live result here yet.

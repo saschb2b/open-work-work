@@ -312,6 +312,7 @@ test-render-harness: fdfbindgen mpqtool
 .PHONY: test-eos-release
 test-eos-release:
 	python3 tests/test_eos_acceptance_runner.py
+	python3 tests/test_eos_rejoin.py
 	python3 tests/test_eos_release.py
 	python3 tests/test_eos_bundle.py
 
@@ -476,6 +477,7 @@ $(eval $(call app_schema,$(BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME
 GAME_WC3_TEST_LIB := $(LIB_DIR)/libgame-wc3-test$(LIB_EXT)
 WC3_TEST_BINARY   := $(BIN_DIR)/openwarcraft3-tests$(EXE_EXT)
 $(WC3_TEST_BINARY): tests/online_acceptance.h $(WC3_TEST_DIR)/online_gameplay.h
+$(WC3_TEST_BINARY): $(WC3_TEST_DIR)/online_rejoin.inc
 
 $(eval $(call unity_lib_schema,$(GAME_WC3_TEST_LIB),$(WC3_SC2API_BUILD_CONFIG) $(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR)),game-wc3-test,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS) -DBZ_TESTS,common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
 $(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_custom_campaign.c $(WC3_TEST_DIR)/test_map_launch_names.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c $(WC3_TEST_DIR)/test_replay_edge_scroll.c tests/test_home.c,openwarcraft3-tests,$(WC3_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_custom_campaign.c $(WC3_TEST_DIR)/test_map_launch_names.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c $(WC3_TEST_DIR)/test_replay_edge_scroll.c tests/test_home.c,$(WC3_DIR)/common/world_w3.c))

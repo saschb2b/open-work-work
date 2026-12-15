@@ -498,11 +498,12 @@ builds, then runs `make EOS=1 TEST_JOBS=4 test` in the published Linux CI image.
 Fork PRs retain the SDK-free jobs; they cannot access these secrets. This job
 uses ordinary `pull_request`, never privileged execution of fork code.
 
-`dist-scripts/eos/run_acceptance.py` then runs eight explicit live scenarios:
+`dist-scripts/eos/run_acceptance.py` now runs ten explicit live scenarios:
 single-guest publication/reconnect, paired default-policy exchange/departure,
 paired forced-relay exchange/departure, and forced-relay host-crash cleanup.
 Four additional scenarios run real game clients: default-policy gameplay,
 forced-relay gameplay, host crash during gameplay and guest crash during gameplay.
+Two more check [guest recovery](internet-rejoin.md#live-guest-recovery) with default and forced relay policies.
 Host and guest run concurrently in separate disposable Docker containers with
 private writable homes/native guest stores and a read-only source/build/config
 mount. The adapter rejects identical Product User IDs. Rooms include the
@@ -641,6 +642,7 @@ bytes for CRC tests and cannot load a game. No retail archives are required.
 | Graceful host leave | Guest takes the normal client disconnect path, pumps queued menu restoration, signs in again and observes public-room removal |
 | Host process crash | Host exits without engine/SDK teardown after guest gameplay acknowledgement; guest returns to menu, reconnects and measures directory cleanup |
 | Guest process crash | Guest exits after shared-simulation verification; host stays active with advancing snapshots, releases the lobby slot to Open and reclaims the server client slot |
+| Guest recovery under both policies | SIGKILL, held slot, same installation, Internet list rejoin and a second move verified by both peers |
 
 The gameplay container sets `SDL_VIDEODRIVER=offscreen`,
 `SDL_AUDIODRIVER=dummy` and `LIBGL_ALWAYS_SOFTWARE=1`. Mesa software rendering

@@ -27,9 +27,17 @@ static void Online_LiveCommand(cstring_t command) {
     MSG_WriteString(&cls.netchan.message, command);
 }
 
+static bool Online_LivePath(onlinePeer_t const *peer) {
+    return peer && (peer->network_type == EOS_NCT_RelayedConnection ||
+                    (peer->network_type == EOS_NCT_DirectConnection && !Cvar_Integer("online_force_relay", 0)));
+}
+
+#include "online_rejoin.inc"
+
 static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
     bool local = !strcmp(role, "local"), host = strstr(role, "guest") == NULL;
     bool crash = !strcmp(role, "game-crash-host");
+    bool returning = !strcmp(role, "game-return-guest");
     Cvar_Set("dedicated", "0");
     /* Main-menu initialization intentionally leaves Internet play. Complete
      * that phase before enabling the online lobby, as the normal UI does. */
@@ -48,6 +56,8 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
     if (local) {
         SV_Map("Maps/Transport.w3m");
         CL_Connect("localhost", 0);
+    } else if (returning) {
+        if (!Online_LiveRejoin()) return false;
     } else if (host) {
         SV_StartLobby("Maps/Transport.w3m");
         SV_LobbySetConfig(2, 2, room);
@@ -83,7 +93,7 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
         fprintf(stderr, "EOS gameplay: incompatible discovery bucket and mismatching map CRC rejected\n");
         Online_Join(index);
     }
-    if (!local) {
+    if (!local && !returning) {
         while (online_live_lobby.slot_count != 2 || !online_live_lobby.slots[1].occupied) {
             if (!Online_LivePump()) return false;
         }
@@ -116,12 +126,11 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
     }
     if (cl.playerstate.client_ui_state != CLIENT_UI_GAME || !cl.refresh_prepped ||
         strcmp(cl.configstrings[CS_WORLD], "Maps/Transport.w3m") || !CM_GetMapChecksum()) return false;
-    if (!local) {
+    if (!local && !returning) {
         if (host) while (svs.clients[1].state != cs_spawned) if (!Online_LivePump()) return false;
         onlinePeer_t *peer = Online_Peer(host ? EOS_ProductUserId_FromString(svs.clients[1].netchan.remote_address.peer) : online.owner,
             host ? NS_SERVER : NS_CLIENT);
-        if (!peer || (peer->network_type != EOS_NCT_DirectConnection && peer->network_type != EOS_NCT_RelayedConnection) ||
-            (Cvar_Integer("online_force_relay", 0) && peer->network_type != EOS_NCT_RelayedConnection)) return false;
+        if (!Online_LivePath(peer)) return false;
         fprintf(stderr, "EOS gameplay: engine traffic uses %s\n", peer->network_type == EOS_NCT_RelayedConnection ? "relay" : "direct");
     }
     uint32_t first = cl.frame.serverframe, previous = first, frames = 0;
@@ -135,9 +144,11 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
         fprintf(stderr, "EOS gameplay: both authored units must reach the initial snapshot\n"); return false;
     }
     char select[64];
+    if (returning && (cl.playerstate.number != 1 || fabsf(cl.ents[units[1]].current.origin.y - 512) > 32))
+        return false;
     snprintf(select, sizeof(select), "select %u", units[host ? 0 : 1]);
     Online_LiveCommand(select);
-    Online_LiveCommand(host ? "smartpoint -768 512" : "smartpoint 768 512");
+    Online_LiveCommand(host ? "smartpoint -768 512" : returning ? "smartpoint 768 0" : "smartpoint 768 512");
     Online_LiveCommand(host ? "camera move -384 128" : "camera move 384 128");
     while (frames < 100) {
         if (!Online_LivePump() || cls.state != ca_active) return false;
@@ -155,7 +166,7 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
     }
     for (uint32_t i = 0; i < (local ? 1u : 2u); i++) {
         entityState_t const *ent = &cl.ents[units[i]].current;
-        if (fabsf(ent->origin.x - (i ? 768 : -768)) > 32 || fabsf(ent->origin.y - 512) > 32) {
+        if (fabsf(ent->origin.x - (i ? 768 : -768)) > 32 || fabsf(ent->origin.y - (returning && i ? 0 : 512)) > 32) {
             fprintf(stderr, "EOS gameplay: player %u Move command not reflected in shared snapshot: %.1f %.1f\n",
                 i, ent->origin.x, ent->origin.y); return false;
         }
@@ -174,6 +185,11 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
         return true;
     }
     if (host) {
+        if (!strcmp(role, "game-rejoin-host")) {
+            if (!Online_LiveReturn(units[1])) return false;
+            SV_Shutdown();
+            return Online_LiveDeparture();
+        }
         if (!strcmp(role, "game-survivor")) {
             started = SDL_GetTicks();
             while (svs.num_clients > 1 || svs.lobby.slots[1].occupied) {
@@ -194,6 +210,14 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
         }
         SV_Shutdown();
         return Online_LiveDeparture();
+    }
+    if (!strcmp(role, "game-drop-guest")) {
+        clRejoin_t saved;
+        if (!CL_RejoinOnline(&saved)) return false;
+        fprintf(stderr, "\nEOS rejoin ready for SIGKILL\n");
+        fflush(stderr);
+        while (Online_LivePump() && cls.state == ca_active) { }
+        return false;
     }
     if (!strcmp(role, "game-crash-guest")) {
         fprintf(stderr, "EOS gameplay: exiting guest without engine/SDK teardown\n"); fflush(stderr); _Exit(0);

@@ -207,9 +207,20 @@ void Online_Acceptance_f(void) {
         strlen(map_path) >= sizeof(map) ||
         (strcmp(role, "solo") && strcmp(role, "host") && strcmp(role, "guest") && strcmp(role, "crash-host") &&
          strcmp(role, "game-host") && strcmp(role, "game-guest") && strcmp(role, "game-crash-host") &&
-         strcmp(role, "game-survivor") && strcmp(role, "game-crash-guest") && strcmp(role, "local"))) {
-        fprintf(stderr, "Usage: +online_acceptance <solo|host|guest|crash-host|game-host|game-guest|game-crash-host|game-survivor|game-crash-guest|local> <unique-room-name>\n");
+         strcmp(role, "game-survivor") && strcmp(role, "game-crash-guest") && strcmp(role, "local") &&
+         strcmp(role, "game-rejoin-host") && strcmp(role, "game-drop-guest") && strcmp(role, "game-return-guest"))) {
+        fprintf(stderr, "Usage: +online_acceptance <solo|host|guest|crash-host|game-host|game-guest|game-crash-host|"
+                "game-survivor|game-crash-guest|game-rejoin-host|game-drop-guest|game-return-guest|local> <unique-room-name>\n");
         exit(1);
+    }
+    if (!strcmp(role, "game-drop-guest") || !strcmp(role, "game-return-guest")) {
+        /* test_home.c deliberately gives unrelated processes different homes. */
+        cstring_t home = getenv("OWW_EOS_TEST_HOME");
+        FS_SetHomeDirectory(home);
+        if (!home || !*home || strcmp(home, FS_HomePath())) {
+            fprintf(stderr, "EOS rejoin needs the guest worker's private home\n");
+            exit(1);
+        }
     }
     snprintf(map, sizeof(map), "%s", map_path);
     if (SDL_InitSubSystem(SDL_INIT_TIMER) != 0 || !SDL_AddTimer(ONLINE_LIVE_TIMEOUT, Online_LiveWatchdog, NULL)) {
