@@ -4765,18 +4765,31 @@ TEST(wc3_api, human04_intro_cancel_preserves_unit_lifecycle_until_frame_end) {
     T_ASSERT(worker->s.renderfx & RF_HIDDEN);
     T_ASSERT(building->s.renderfx & RF_HIDDEN);
     cancel_group = level.groups[0];
-    T_EQ(cancel_group->num_units, 0);
+    T_EQ(cancel_group->num_units, 2);
+    if (cancel_group->num_units == 2) {
+        T_ASSERT(cancel_group->units[0] == worker);
+        T_ASSERT(cancel_group->units[1] == building);
+    }
     T_ASSERT(!G_UnitCanBeSelected(&game.clients[0], worker));
 
     level.started = true; level.scriptsStarted = true; globals.RunFrame();
     T_ASSERT(!worker->inuse);
     T_ASSERT(!building->inuse);
+    T_EQ(cancel_group->num_units, 2);
+    if (cancel_group->num_units == 2) {
+        T_NULL(cancel_group->units[0]);
+        T_NULL(cancel_group->units[1]);
+    }
     replacement = alloc_test_unit(BZ_WC3_UNIT_BARRACKS, 128.0f, 0.0f);
     T_NOT_NULL(replacement);
     if (replacement) {
         replacement->s.player = 0;
         replacement->svflags |= SVF_MONSTER;
         T_ASSERT(replacement != building);
+        if (cancel_group->num_units == 2) {
+            T_ASSERT(cancel_group->units[0] != replacement);
+            T_ASSERT(cancel_group->units[1] != replacement);
+        }
         T_ASSERT(G_UnitCanBeSelected(&game.clients[0], replacement));
         snprintf(number, sizeof(number), "%u", replacement->s.number);
         globals.ClientCommand(&g_edicts[0], 2, select);

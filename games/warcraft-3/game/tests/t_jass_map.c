@@ -658,7 +658,7 @@ TEST(wc3_jass_map, nightelfx01_cleanup_removes_every_tracker) {
     T_ASSERT(!jass_rterror_pending(level.vm));
 }
 
-/* Snapshot membership survives mutation; removed handles are skipped and nested context is restored. */
+/* Snapshot membership survives mutation. Script removals still have their lifetime in the current frame. */
 TEST(wc3_jass_map, forgroup_snapshot_survives_nested_mutation) {
     setup_test_world();
     T_ASSERT(run_test_jass(
@@ -667,14 +667,14 @@ TEST(wc3_jass_map, forgroup_snapshot_survives_nested_mutation) {
         "  group inner = null\n"
         "  unit removed = null\n"
         "  unit added = null\n"
-        "  integer total = 0\n"
+        "  string visits = \"\"\n"
         "endglobals\n"
         "function InnerAction takes nothing returns nothing\n"
         "  call BJassAssert(GetEnumUnit() == added, \"nested enum unit\")\n"
         "endfunction\n"
         "function OuterAction takes nothing returns nothing\n"
         "  local unit u = GetEnumUnit()\n"
-        "  set total = total + GetUnitUserData(u)\n"
+        "  set visits = visits + I2S(GetUnitUserData(u)) + \",\"\n"
         "  if GetUnitUserData(u) == 1 then\n"
         "    call GroupClear(outer)\n"
         "    call GroupAddUnit(outer, added)\n"
@@ -705,7 +705,7 @@ TEST(wc3_jass_map, forgroup_snapshot_survives_nested_mutation) {
         "    set i = i + 1\n"
         "  endloop\n"
         "  call ForGroup(outer, function OuterAction)\n"
-        "  call BJassAssert(total == 4, \"visit original live members once despite group mutation\")\n"
+        "  call BJassAssert(visits == \"1,2,3,\", \"visit each original member once and skip the newly added unit\")\n"
         "endfunction\n"));
 }
 

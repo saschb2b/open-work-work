@@ -10,12 +10,21 @@ All implemented group natives validate handles with `G_JassGroupValid()`. A dest
 
 ## Enumeration during mutation
 
-`ForGroup` snapshots member identities before invoking callbacks. Removing
-units, clearing/destroying the group, or performing nested enumeration must
-not skip or repeat its remaining live members. Removed or reused edicts are
-excluded by their lifetime identity. See the retail-backed
-[NightElfX01 flow investigation](nightelfx01-flow.md) for the cinematic cleanup
-failure that exposed mutation during enumeration and its regression tests.
+`ForGroup` snapshots member identities before invoking callbacks. Clearing or destroying the group and nested
+enumeration still visit the snapshot's original members once. A unit a callback removes with `RemoveUnit` retains
+its handle and membership until the current frame retires it. This applies to `FirstOfGroup`, `ForGroup` and
+`IsUnitInGroup`. A type or player filter that has started can still visit a candidate removed by an earlier filter
+callback. New queries keep excluding pending removals so campaign objectives such as
+[Human07's building count](human07-troubleshooting.md) see the removal immediately. Retail fresh-query eligibility
+for pending units is tracked separately in [#2436](https://github.com/saschb2b/open-work-work/issues/2436).
+
+After retirement, the member's position holds null. `FirstOfGroup` returns null for an expired head, even when
+`ForGroup` still visits later members. Reusing the edict cannot fill the old position. Explicit removal of the
+expired handle leaves the position in place. `GroupClear` releases it. A corpse created by `KillUnit` remains a
+member while its handle is live. A null position counts against the first 12 slots for point and target group
+orders. Immediate orders still reach every live recipient. [Measured controls](https://github.com/saschb2b/open-work-work/issues/1968)
+
+The [NightElfX01 cleanup regression](nightelfx01-flow.md) covers removing each tracker from a `ForGroup` callback.
 
 ## Group enumerations
 
