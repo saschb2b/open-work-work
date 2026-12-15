@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "ai/bot_hit.h"
 #include "ai/bot_tree.h"
 #include "jass/jass.h"
 #include "skills/s_skills.h"
@@ -25,8 +26,6 @@
                                   // from their attacker (#868); the flee order's length for a unit
 #define BOT_FLEE_HERO_STEP 1200.0f // world units; 1.29.2's Mountain Kings and Paladins the same way from a third of
                                    // their life down (BOT_FLEE_HERO_FRACTION); a Hero's flee
-#define BOT_FLEE_HERO_FRACTION (1.0f / 3.0f) // of a Hero's maximum life; 1.29.2's Mountain King and Paladin fled at 32%
-                                             // and not at 34% (#868); under it a Hero flees on the flee scan
 #define BOT_FLEE_UNIT_LIFE 150.0f // hit points before the hit; 1.29.2's units stepped back from a hit taken at 148
                                   // and never at 150, whatever their maximum life (200, 360 to 1000; #868)
 #define BOT_FLEE_BAND_FIRST 200.0f // hit points; the lowest of the hundreds above which a hit also steps a unit back
@@ -140,7 +139,6 @@ static botItemClass_t const bot_item_classes[] = {
     { MAKEFOURCC('A','U','i','n'), BOT_ITEM_FOE }, /* Inferno: Inferno Stone (AIin) */
     { MAKEFOURCC('A','I','f','s'), BOT_ITEM_FIGURINE }, /* Book of the Dead, figurines and Red Drake Egg */
     { MAKEFOURCC('A','I','v','u'), BOT_ITEM_ESCAPE }, /* ItemInvul: Potion of Invulnerability */
-    { MAKEFOURCC('A','I','v','i'), BOT_ITEM_ESCAPE }, /* ItemInvis: Potion of Invisibility */
     { MAKEFOURCC('A','H','m','t'), BOT_ITEM_HOME }, /* Mass Teleport: Staff of Teleportation */
     { MAKEFOURCC('A','h','w','d'), BOT_ITEM_WARD }, /* Healing Ward: Healing Wards (AIhw) */
 };
@@ -2827,45 +2825,16 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
     return count >= BOT_HERO_AREA_ITEM_UNITS ? sum : 0.0f;
 }
 
-/* On a primary weapon hit, retail tries carried restoratives newest pickup first (#1652). Each drink can change
- * the next one's eligibility: Restoration may leave room for Healing, while Healing can take life past 100. */
-static bool G_BotUseHitRestoreItems(edict_t *unit) {
-    struct { edict_t *item; uint32_t serial; } pending[MAX_INVENTORY];
-    uint32_t count = 0, seen = 0;
-    uint32_t const cap = MIN(G_InventoryCapacity(unit), MAX_INVENTORY);
-    uint32_t const serial = unit->serial, owner = unit->s.player;
-    bool used = false;
-    if (!unit->inventory) return false;
-    FOR_LOOP(i, MAX_INVENTORY) {
-        uint32_t const entry = unit->inventory->pickup_order[i];
-        if (!entry || entry > cap || (seen & (1u << (entry - 1)))) continue;
-        seen |= 1u << (entry - 1);
-        edict_t *item = G_InventoryItem(unit, entry - 1);
-        item_t const *state = G_ItemState(item);
-        if (!state || state->carrier != unit || state->inventory_slot != (int32_t)(entry - 1)) continue;
-        pending[count].item = item;
-        pending[count++].serial = item->serial;
-    }
-    FOR_LOOP(i, count) {
-        edict_t *item = pending[i].item;
-        if (!G_BotUnitAlive(unit) || unit->serial != serial || unit->s.player != owner || G_IsDeferredFree(unit)) break;
-        if (!item->inuse || item->serial != pending[i].serial || G_IsDeferredFree(item)) continue;
-        item_t const *state = G_ItemState(item);
-        if (!state || state->carrier != unit || state->inventory_slot < 0) continue;
-        uint32_t const slot = (uint32_t)state->inventory_slot;
-        if (slot >= G_InventoryCapacity(unit) || G_InventoryItem(unit, slot) != item) continue;
-        if (G_BotRestoreValue(unit, item, false, true) > 0.0f && G_BotUseItem(unit, slot, NULL)) used = true;
-    }
-    return used;
+bool G_BotWantsHitRestore(edict_t *unit, edict_t const *item) {
+    return G_BotRestoreValue(unit, item, false, true) > 0.0f;
 }
 
 /* The scheduled scan uses the restore item that gives back most. The lower slot wins a tie. A potion takes no
  * target and Healing Salve takes the hero itself; G_OrderUseItem checks the target shape before it does anything.
  * The hit path tries its instant restores in acquisition order. */
-static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
+static bool G_BotUseRestoreItem(edict_t *hero, bool quiet) {
     float best = 0.0f;
     uint32_t slot = 0;
-    if (hit) return G_BotUseHitRestoreItems(hero);
     FOR_LOOP(i, G_InventoryCapacity(hero)) {
         float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), quiet, false);
         if (value > best) best = value, slot = i;
@@ -2886,7 +2855,7 @@ void G_BotUnitHit(edict_t *unit, edict_t *attacker) {
     if (!bot || !bot->vm || !G_BotUnitAlive(unit) || !G_InventoryCapacity(unit) || !attacker || !attacker->inuse ||
         !(attacker->svflags & SVF_MONSTER) || !G_BotIsHostile(G_GetPlayerByNumber(unit->s.player), attacker) ||
         G_BotReadingPortal(unit)) return;
-    G_BotUseRestoreItem(unit, false, true);
+    if (unit->inventory) G_BotUseHitItems(unit, attacker->s.player);
 }
 
 /* Figurines used to stay in the pack. In 1.29.2 a Paladin summoned against three Footmen with up to two
@@ -3034,7 +3003,7 @@ void G_BotUpdateHeroItems(player_t *player) {
          * runs (G_BotUnderItem) nothing is spent on top of it. */
         quiet = !unit_affectingcombat(hero) && !G_BotHostileNear(player, hero, false);
         if (G_BotReadingPortal(hero) || G_BotUseCombatItem(player, hero, G_BotUnitAlive(home) ? home : NULL) ||
-            G_BotUseRestoreItem(hero, quiet, false) || unit_affectingcombat(hero)) continue;
+            G_BotUseRestoreItem(hero, quiet) || unit_affectingcombat(hero)) continue;
         if ((bot->flags & BOT_HEROES_TAKE_ITEM) && (item = G_BotNearestGroundItem(hero))) {
             if (hero->currentmove && hero->currentmove->proc == CAbilityInventory && hero->goalentity == item)
                 continue;
@@ -3045,7 +3014,7 @@ void G_BotUpdateHeroItems(player_t *player) {
     if (buy_due) bot->hero_buy_last_scan = now;
     /* Non-Heroes can use their carried Clarity on this pass, independent of Hero pickups and shopping. */
     FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitIsHero(unit) &&
-                  G_InventoryCanUseItems(unit) && !G_BotReadingPortal(unit)) G_BotUseRestoreItem(unit, false, false);
+                  G_InventoryCanUseItems(unit) && !G_BotReadingPortal(unit)) G_BotUseRestoreItem(unit, false);
 }
 
 static edict_t *G_BotAlliedThreat(player_t *player) {

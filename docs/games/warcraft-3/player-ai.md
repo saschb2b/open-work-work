@@ -833,13 +833,18 @@ script are never touched.
   | `Acyc` Cyclone | Wand of the Wind | in a fight, on the enemy the Hero attacks |
   | `AUin` Inferno | Inferno Stone (`AIin`) | in a fight, on the ground where the enemy the Hero attacks stands |
   | `AIfs` Figurine | Book of the Dead, Red Drake Egg, Spiked Collar, Demonic Figurine | in a fight with at least three nearby enemies and at least as many enemies as friends including the Hero |
-  | `AIvu`, `AIvi` | Potions of Invulnerability and Invisibility | under 30% of its life, seen by an enemy within 800, not invulnerable |
+  | `AIvi` | Potion of Invisibility | on a hostile hit below a third of maximum life, before damage |
+  | `AIvu` | Potion of Invulnerability | still uses the estimated 30% and 800 range on the scan |
   | `AHmt` Mass Teleport | Staff of Teleportation | the same moment, on the primary hall when that is farther than 1024 |
   | `Ahwd` Healing Ward | Healing Wards (`AIhw`) | on its own 3 s grid (`G_BotUpdateHealingWards`, `g_bot_ward.c`): in a fight under `BOT_HERO_WARD_LIFE` (80%) of its life, not under a move order, with no ward of its player in reach and no Boar, where it stands |
 
-  These are the rows of `bot_item_classes`; the moments of the last four groups are the measured ones above, their
-  fraction and radius the flee policy's guesses (`BOT_INDIVIDUAL_FLEE_*`). One item a scan, slot order first:
-  retail used three in one frame.
+  The scan uses `bot_item_classes` and tries one item in slot order. Hit items use pickup order in
+  `ai/g_bot_hit.c`. In #1651's seated TFT probe, Paladins at 120 life kept Invisibility beside a paused
+  Footman until its first hit. A hostile `UnitDamageTarget` from across the map also spent it. Varying
+  maximum life from 600 to 1200, retail spent at a third minus 0.1 and kept at a third plus 0.1.
+  At exactly 200/600, 250/750 and 350/1050 it kept the potion, but at 300/900 and 400/1200 it spent it.
+  The engine uses the strict Hero flee comparison. The equality cases remain open. Invulnerability is
+  separate. On a scripted hit at 99, 100 and 101 life out of 800, retail blocked the first two hits only.
 
 - **Restore items.** Once a second (`BOT_HERO_ITEM_SCAN_MS`, the take policy's cadence) a Hero wants each amount of
   a carried restore item's row that it misses whole (`G_BotRestoreGain`): a Potion of Healing's `DataA` of life,
