@@ -80,7 +80,9 @@ uint32_t DestroyTrigger(jass_t *j) {
     return 0;
 }
 uint32_t ResetTrigger(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (whichTrigger && !whichTrigger->destroyed)
+        whichTrigger->eval_count = whichTrigger->exec_count = 0;
     return 0;
 }
 uint32_t EnableTrigger(jass_t *j) {
@@ -197,12 +199,12 @@ uint32_t GetTriggerEventId(jass_t *j) {
     return 1;
 }
 uint32_t GetTriggerEvalCount(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    return jass_pushinteger(j, 0);
+    trigger_t const *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    return jass_pushinteger(j, whichTrigger && !whichTrigger->destroyed ? (int32_t)whichTrigger->eval_count : 0);
 }
 uint32_t GetTriggerExecCount(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    return jass_pushinteger(j, 0);
+    trigger_t const *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    return jass_pushinteger(j, whichTrigger && !whichTrigger->destroyed ? (int32_t)whichTrigger->exec_count : 0);
 }
 /* Registrations own their subject/filter/limit data. Dispatch installs event
  * response context before conditions and actions, then restores it for nested
@@ -711,14 +713,15 @@ uint32_t TriggerExecute(jass_t *j) {
     return 0;
 }
 uint32_t TriggerExecuteWait(jass_t *j) {
-    /* TODO: Execute and yield until the trigger finishes once the coroutine scheduler supports waits. */
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    jassContext_t const *context = jass_getcontext(j);
     if (QuestPeonStageDebugEnabled() && TutorialFlowDebugTrigger(whichTrigger)) {
         fprintf(stderr,
-                "WC3_TUTORIAL_FLOW direct trigger=%ld op=execute-wait caller=\"%s\" implementation=stub\n",
+                "WC3_TUTORIAL_FLOW direct trigger=%ld op=execute-wait caller=\"%s\"\n",
                 (long)QuestPeonStageTriggerOrdinal(whichTrigger),
                 jass_currentfunctionname(j) ? jass_currentfunctionname(j) : "(native/root)");
     }
+    jass_executetriggerwait(j, whichTrigger, context ? context->unit : NULL);
     return 0;
 }
 uint32_t GetTriggerUnit(jass_t *j) {
