@@ -6,6 +6,13 @@ measured, and how `skills/s_spell.c` reproduces it, with the [trigger events](#t
 
 ## Measured in 1.29.2
 
+The Tauren Chieftain's War Stomp ordered at 1.000 s fired EFFECT at 1.470 and FINISH and ENDCAST at
+2.270 on 1.29.2 (#2316). A separate elapsed timer in `tools/parity/probes/instant-cast-order.j`'s scene
+confirmed the authored 0.47 s cast point and 0.8 s backswing. The 0.1 s counter still reads 14 and 22.
+For deadlines inside a simulation frame, `s_hit_clock.c` interleaves cast thinkers with map timers.
+The backswing starts at the effect's deadline. A timer that interrupts or pauses the caster before that
+deadline invalidates the pending step. Frame-boundary casts stay in the entity pass.
+
 Measured with JASS probe maps in the retail 1.29.2 game. Each map logs every spell event, the caster's facing, mana
 and current order every 0.02 s (`PreloadGenEnd`), the method of
 [pathing footprints](pathing-footprint.md#measured-in-1292).
