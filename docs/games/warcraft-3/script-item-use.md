@@ -81,6 +81,33 @@ order. Before [#1552](https://github.com/saschb2b/open-work-work/issues/1552), n
 measured: a refused use (the potion at full life) and a player's click. The turn before the Flare and the mine is
 [an item's turn](spell-cast-phases.md#an-items-turn) (#1563).
 
+## Clarity inside issued-order callbacks
+
+Run `python3 tools/oww.py parity tools/parity/probes/potion-callback.j --record --timeout 40` for #2535.
+Each case gives a fresh Archmage a Clarity Potion in slot zero and sets mana to zero. The player listener
+reads the order before changing anything. The unit listener then reads the same carrier, followed by the
+caller as soon as `UnitUseItem` returns. In the trace, `ch=-1` means the original item is absent from slot
+zero. Mana is truncated to whole points.
+
+In 1.29.2 the player listener always reads order 852008, one charge and zero whole mana. All four calls
+return true. The unit listener and caller also read zero whole mana.
+
+| Player listener action | Unit listener order / slot | Caller order / slot |
+| --- | --- | --- |
+| Observe only | 852008 / one charge | 0 / empty |
+| Order a move | 851986 / one charge | 851986 / one charge |
+| Remove the potion | 852008 / empty | 0 / empty |
+| Remove the carrier | 0 / one charge | 0 / one charge |
+
+The move replaces the drink before it spends a charge. A snapshot of the original order and inventory
+would hide that replacement and the item removal from the unit listener. The carrier removal row only
+measures access during this call. It establishes no longer lifetime for a removed unit.
+
+On native `b649460bc`, the caller runs first and reads order 0, an empty slot and 4 whole mana in all
+four cases. The player listener then sees the same state. Removing the carrier suppresses the unit listener.
+`G_UseItemWithController` applies the regeneration pulse before it queues the order, ends the order and
+completes consumption before either listener runs. The comparison reports 12 retail rows and 11 native rows.
+
 ## When the order is refused
 
 Nothing is spent when:
