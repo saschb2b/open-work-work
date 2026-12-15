@@ -1525,11 +1525,11 @@ CLIENTCOMMAND(Research) {
     if (G_ProducerCanResearch(ent, abilcode)) {
         if (!G_UnitCanSpendResources(client, ent)) return;
         G_QueueResearch(ent, abilcode);
+        Get_Commands_f(clent);
     } else {
         /* Hero skill points do not spend the owning player's gold/lumber. */
-        G_HeroLearnSkill(ent, abilcode);
+        S_SelectHeroSkill(clent, abilcode);
     }
-    Get_Commands_f(clent);
 }
 
 CLIENTCOMMAND(Upgrade) {

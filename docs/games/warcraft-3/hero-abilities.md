@@ -113,6 +113,12 @@ There is no separate “starting XP” subsystem. Preplaced units exist before t
 
 ## Skill Menu
 
+In 1.29.2 a level 3 Paladin with two points stays on the learn card after learning Holy Light,
+with rank 2 offered immediately. Both the button callback and the `research` command use
+`S_SelectHeroSkill`. While points remain, learning marks the card dirty and its normal end-of-tick
+refresh redraws the open menu. Calling `Get_Commands_f` after each purchase used to reset the menu.
+Restore the ordinary card on the last point. Direct research outside the menu never opens it.
+
 `skills/s_selectskill.c` enumerates `heroAbilList` in authored order. Each button is built with the next rank rather than hardcoded rank 1, so Research tooltip selection uses the rank being purchased and `%d` level placeholders are replaced with that next rank. Warcraft ability strings commonly store a quoted single ResearchTip; the shared list lexer must leave its cursor on the terminating NUL when that quoted item has no following comma. Advancing a missing comma produces the invalid `0x1` parser address and crashes when rank 2 asks for another list item.
 
 - level-locked skills remain visible but disabled and append `Requires: Level N`;

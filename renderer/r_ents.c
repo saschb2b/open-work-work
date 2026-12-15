@@ -213,6 +213,8 @@ void R_DrawEntities(void) {
     static uint8_t state[MAX_GAME_ENTITIES]; /* static: avoid a 16 KB stack frame on every entity pass */
     static bool initialized = false;
     int debug_entities = R_DebugEntities();
+    uint32_t const overlay = tr.render_phase == RENDER_PHASE_SOLID && tr.viewDef.num_splat_rects
+        ? tr.viewDef.splat_before_entity : 0;
     uint32_t drawn = 0;
     uint32_t culled = 0;
 
@@ -238,6 +240,13 @@ void R_DrawEntities(void) {
 
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *ent = tr.viewDef.entities+i;
+        /* Ground feedback used to disappear under solid models. Overlay those already
+         * drawn, keeping depth intact for the opaque cursor model that follows. */
+        if (overlay && i == overlay) {
+            R_Call(glDisable, GL_DEPTH_TEST);
+            R_DrawSplatRects();
+            R_Call(glEnable, GL_DEPTH_TEST);
+        }
         R_UpdateEntityPresentation(ent);
         bool in_view = R_EntityInView(ent);
         R_SolidVisibilityRecord(i, in_view);

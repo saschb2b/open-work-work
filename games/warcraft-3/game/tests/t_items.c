@@ -1940,7 +1940,7 @@ TEST(wc3_items, inventory_panel_uses_race_cover_when_selected_unit_has_no_invent
           0.4415f, 0.001f);
 }
 
-TEST(wc3_items, inventory_panel_covers_inventory_of_selected_unit_without_control) {
+TEST(wc3_items, inventory_panel_covers_unselectable_hero_without_control) {
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
     int (*old_image_index)(cstring_t) = game_test_media.ImageIndex;
@@ -1958,6 +1958,7 @@ TEST(wc3_items, inventory_panel_covers_inventory_of_selected_unit_without_contro
     G_SelectEntity(client, hero);
 
     T_ASSERT(!G_UnitCanControl(client, hero));
+    T_ASSERT(!G_UnitCanBeSelected(client, hero));
     T_EQ(G_InventoryCapacity(hero), CLASSIC_INVENTORY);
     reset_inventory_refresh_capture(); reset_inventory_panel_capture();
     gi.Write = capture_inventory_refresh_write; gi.unicast = capture_inventory_refresh_unicast;

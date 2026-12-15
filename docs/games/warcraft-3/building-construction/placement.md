@@ -27,7 +27,10 @@ The placement cursor carries its authored pathing-texture width/height in dedica
 - live unit-circle occupancy, excluding the builder and non-blocking Construction Site Indicators;
 - exact build-on-target presence when `isBuildOn` requires a `canBuildOn` structure.
 
-The common collision-model contract exposes `CM_GetPathingFlagsAt()` so the generic client can sample immutable terrain + baked-static pathing without reaching into WC3 routing internals or mutating movement's dynamic path map. WC3 implements the byte-mask query in `server/sv_routing.c`; game backends without this style of pathing grid return `false`, which suppresses cell classification rather than leaving a cross-game unresolved symbol.
+The server's `CM_GetPathingFlagsAt()` includes baked structures. The client world adapter reads terrain
+alone, even in a local match. The [placement grid](placement-grid-preview.md) therefore combines terrain
+with the footprints of buildings in the viewer's snapshot. The server checks the actual pathing texels
+again on placement and arrival.
 
 The footprint is every texel of the pathing texture that stamps anything: red (no-walk), green (no-fly) or blue
 (no-build). Placement samples the ground under each such texel, and the whole footprint must be buildable (#1646). The

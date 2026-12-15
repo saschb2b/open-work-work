@@ -2037,7 +2037,7 @@ static void WriteInventoryTitle(void) {
 static void FormatInventoryTooltip(gameInventoryItem_t const *icon, edict_t const *item, string_t out, uint32_t size) {
     char brief[1024];
     cstring_t tip = icon->tooltip;
-    if (G_ItemIsPawnable(item)) {
+    if (item && G_ItemIsPawnable(item)) {
         static char const hint_key[] = "ITEM_PAWN_TOOLTIP";
         shopPawnValue_t const pawn = G_ShopPawnValue(item);
         uint32_t const gold_icon = GI_ImageIndex(&gi, "ToolTipGoldIcon");
@@ -2051,7 +2051,8 @@ static void FormatInventoryTooltip(gameInventoryItem_t const *icon, edict_t cons
     UI_FormatTooltip("", tip, icon->ubertip, 0, out, size);
 }
 
-static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
+static void WriteInventory(edict_t *player, edict_t *ent, bool shop_mode, bool can_control) {
+    bool const disabled = shop_mode || !can_control;
     gameInventoryItem_t items[MAX_INVENTORY];
     uint32_t capacity = G_InventoryCapacity(ent);
     uint8_t count;
@@ -2077,7 +2078,9 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {
         state.radialEndTime = items[i].cooldown_end_time;
         if (state.radialEndTime != state.radialStartTime) frame.flagsvalue |= UIFLAG_RADIAL_SHADE;
         if (disabled) frame.flagsvalue |= UIFRAME_DISABLED;
-        FormatInventoryTooltip(&items[i], G_InventoryItem(ent, items[i].slot), tooltip, sizeof(tooltip));
+        /* 1.29.2 omits the price and sell instruction when inspecting another player's items. */
+        edict_t const *sale_item = can_control ? G_InventoryItem(ent, items[i].slot) : NULL;
+        FormatInventoryTooltip(&items[i], sale_item, tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;
         if (!disabled) {
             snprintf(onclick, sizeof(onclick), "inventory %u", (unsigned)items[i].slot);
@@ -2112,10 +2115,16 @@ static void UI_SendInventoryLayer(edict_t *ent, edict_t * *selected, uint32_t co
     gameClient_t *previous_ui_client = ui_current_client;
     UI_SetCurrentClient(ent ? ent->client : NULL);
     UI_WriteStart(LAYER_INVENTORY);
-    /* 1.29.2 covers the inventory, lion emblem and all, when nothing is selected too; an empty layer here left
-     * the console's bare item slots showing at the start of every game. */
-    if (focused && (can_control || shop_mode)) WriteInventory(ent, focused, shop_mode);
-    else WriteInventoryCover(ent);
+    /* A visible hero's items can be inspected without control. The cover used to hide them too.
+     * Reuse the shop's read-only slots so neither use nor drag commands reach the viewer. */
+    bool const inspect = !can_control && G_UnitIsHero(focused) && G_UnitCanBeSelected(ent->client, focused);
+    if (focused && (can_control || shop_mode || inspect)) {
+        WriteInventory(ent, focused, shop_mode, can_control);
+    } else {
+        /* 1.29.2 covers the inventory, lion emblem and all, when nothing is selected too; an empty layer here left
+         * the console's bare item slots showing at the start of every game. */
+        WriteInventoryCover(ent);
+    }
     UI_WriteEnd(ent);
     UI_SetCurrentClient(previous_ui_client);
 }

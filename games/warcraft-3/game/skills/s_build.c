@@ -267,12 +267,16 @@ bool G_IssueBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *loc
     return true;
 }
 
+static bool build_can_receive_order(edict_t const *builder) {
+    return builder && !M_IsDead(builder) && S_AncientCanReceiveOrder(builder) &&
+        !G_BuildingUpgradeActive(builder) && !S_GoldMineWorkerIsInside(builder);
+}
+
 bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location,
                            bool queue, uint32_t issuer_player) {
     vec2_t snapped;
 
-    if (!builder || !building_id || !location || M_IsDead(builder) || !S_AncientCanReceiveOrder(builder) ||
-        G_BuildingUpgradeActive(builder) || S_GoldMineWorkerIsInside(builder)) return false;
+    if (!building_id || !location || !build_can_receive_order(builder)) return false;
     snapped = *location;
     G_SnapBuildingPoint(building_id, &snapped);
 
@@ -319,6 +323,18 @@ static void build_publish_construct_start(edict_t *building) {
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_START);
     G_RunEventsNow();
     if (building->inuse && building->spawn_time == spawn) G_SetHealth(building, start);
+}
+
+/* The client's terrain lacks baked buildings. The movement radius missed their corners and
+ * the walkable no-build rim, so publish the live footprint in the existing snapshot dimensions. */
+void S_BuildFootprint(edict_t const *building, entityState_t *state) {
+    if ((building->svflags & SVF_DEADMONSTER) || (state->renderfx & RF_HIDDEN) || entity_is_pathing_ignored(building)) {
+        state->collision = 0;
+        return;
+    }
+    if (!building->pathtex) return;
+    state->pathing_width = building->pathtex->width;
+    state->pathing_height = building->pathtex->height;
 }
 
 void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
@@ -587,6 +603,31 @@ void build_build(edict_t *ent) {
     Get_Portrait_f(G_GetPlayerEntityByNumber(ent->s.player));
 }
 
+/* The focused unit supplies the menu and payer. Sending every click to it used to replace
+ * or queue its first job while the other Peasants stood idle. In 1.29.2 the nearest free
+ * worker takes the site, with or without Shift. Use the orders themselves to track work. */
+static edict_t *build_selected_worker(gameClient_t *client, uint32_t owner, vec2_t const *site) {
+    edict_t *best = NULL;
+    uint32_t fewest = 0;
+    float nearest = 0;
+    FOR_CONTROLLABLE_SELECTED_UNITS(client, worker) {
+        if (worker->s.player != owner || !G_WorkerCanBuild(worker, client->menu.build_project) ||
+            !build_can_receive_order(worker) || G_UnitHasFlag(worker, UNIT_FLAG_PAUSED)) continue;
+        uint32_t jobs = G_UnitQueuedOrderCount(worker);
+        if (client->menu.order_queued && jobs >= MAX_UNIT_ORDER_QUEUE) continue;
+        if (G_UnitHasActiveOrder(worker)) jobs++;
+        /* An ordinary order replaces a walk or harvest before it replaces another site. */
+        if (!client->menu.order_queued && (worker->build || (worker->orders && worker->orders->build_project))) jobs++;
+        float distance = Vector2_distance(&worker->s.origin2, site);
+        if (!best || jobs < fewest || (jobs == fewest && distance < nearest)) {
+            best = worker;
+            fewest = jobs;
+            nearest = distance;
+        }
+    }
+    return best;
+}
+
 bool build_menu_send_builder(edict_t *clent, vec2_t const *location) {
     edict_t *builder;
     gameClient_t *owner;
@@ -636,6 +677,8 @@ bool build_menu_send_builder(edict_t *clent, vec2_t const *location) {
         G_ShowCommandErrorKey(clent, "Cantsee", NULL);
         return false;
     }
+    builder = build_selected_worker(clent->client, owner->ps.number, &snapped);
+    if (!builder) return false;
     placement = G_EvaluateBuildPlacement(builder, clent->client->menu.build_project, location, &snapped);
     if (placement != PLACE_OK) {
 #ifdef WC3_DEBUG_MINING

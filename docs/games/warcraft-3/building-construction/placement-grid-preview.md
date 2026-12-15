@@ -2,18 +2,30 @@
 
 Part of [Building construction](../building-construction.md).
 
-While a normal footprint-based structure is selected for placement, the client draws a terrain-conforming grid under the ghost model. Every texel position in the authored pathing-map dimensions is represented by one solid splat rectangle, matching Warsmash's preview presentation: green when the local pathing sample satisfies the same prevented/required masks used by `G_EvaluateBuildPlacement()`, and red when the cell is out of bounds, violates those masks, or overlaps a live entity collision circle. The builder is excluded by the ignored-entity field packed into `entityState_t.pathing_preview`, matching the authoritative `G_LiveUnitBlocksBuild()` exclusion. Dead/non-selectable snapshot entities are not preview blockers.
+The client draws one terrain rectangle per 32-unit cell under the placement model. Out-of-bounds cells,
+cells failing the cursor's pathing masks and occupied cells are red. The rest are green. The cursor's
+ignored entity number excludes the worker who opened the menu.
 
-Gold-return town-hall previews add one whole-footprint rule on top of those per-cell tests. Unit ability data marks the cursor with `EF_RESOURCE_GOLD_RETURN`, while live `Agld`-class mine snapshots carry `EF_RESOURCE_GOLD_SOURCE`. If the snapped cursor centre is less than `RESOURCE_GOLD_SOURCE_MIN_DISTANCE` (512 world units) from a visible live mine snapshot, every placement-grid cell is drawn red. The server repeats the same centre-distance rule from authoritative entity data, so cursor presentation cannot make an otherwise forbidden placement legal; a mine unavailable to the client's current snapshot can therefore still be rejected authoritatively when clicked.
+The client terrain lacks the server's baked building pathing. A Town Hall's 16×16 footprint includes
+corners and a walkable no-build rim outside its movement circle. `S_BuildFootprint` supplies live
+structures' dimensions in the existing snapshot fields `pathing_width` and `pathing_height`.
+`CL_AddBuildingPlacementGrid` clips these rectangles to the cursor, excluding an edge that only
+touches it. Dead buildings and site indicators leave no footprint. The preview has dimensions only,
+so a custom texture with holes can mark more ground than the server's per-texel check.
+
+Gold-return town halls add one whole-footprint check. If a cursor marked `EF_RESOURCE_RETURN` is
+closer than `WC3_GOLD_MINE_MIN_DISTANCE` (768 world units, centre to centre) to a visible
+`EF_RESOURCE_SOURCE` mine, the entire grid turns red. The server also checks mines outside the
+client's snapshot.
 
 The cursor packs its per-cell preview metadata into one aligned `DWORD`: bits 0..15 are the ignored entity number, bits 16..23 are prevented pathing predicates, and bits 24..31 are required pathing predicates. Most predicates map directly to WPM bits; `unamph` uses the authored `0x80` predicate value but is evaluated by the WC3 world adapter as `UNWALKABLE && UNSWIMMABLE` rather than sampled as a raw pathing bit. The same adapter handles the Naga shallow-water exception. The universal client submits the pathing sample and authored masks to the active game's `CL_GameBuildPathingBlocked()` hook and only draws its returned blocked/valid colour. The authoritative WC3 result still comes from `G_EvaluateBuildPlacement()`. `EntityPathingPreviewPack()` and the matching accessors are the only code that should depend on that wire layout. Resource-placement classification reuses spare `entityState_t.flags` bits rather than widening the cursor payload; the same flags survive ordinary entity deltas and have explicit round-trip coverage.
 
-The snapshot `entityState_t.collision` field is the gameplay collision radius used for this preview. Do not substitute `entityState_t.radius`: WC3 uses `radius` for the selection/UI circle and `edict.collision` for unit occupancy. `SP_SpawnUnit()` publishes the authored/runtime collision value into `s.collision` after building pathing has finalized its derived collision radius.
+Entities without footprint dimensions use `entityState_t.collision` for circle overlap.
+`entityState_t.radius` is the selection circle.
 
-Rendering deliberately reuses the terrain-splat path rather than uploading a regenerated RGBA texture each mouse frame. `client/tr_public.h:renderSplatRect_t` is a generic client→renderer scene primitive; `renderer/r_ents.c:R_DrawSplatRects()` batches all submitted rectangles with the built-in white texture through `R_BeginSplatBatch()` / `R_AddRectSplat()` / `R_EndSplatBatch()`. The placement colours use alpha 166/255 (approximately 65%). Warsmash uses about 20% for its inspected `MeleeUI.handleBuildCursor()` splat; Open Work Work deliberately uses the stronger opacity so blocked and buildable cells remain obvious against terrain and the placement model. This keeps the plan under the ghost model and avoids one draw/upload per pathing cell.
-
-The Warsmash reference also samples one 32-world-unit pathing cell per preview texel and colours prevented/required pathing failures red and valid cells green. Open Work Work preserves that presentation model but keeps placement authority on the server.
-
-The placement building itself is rendered as a white-tinted MDX instance at full 255/255 alpha, so the ghost model remains fully opaque while the terrain plan provides the placement feedback underneath it. `renderEntity_t.tint` owns this presentation state. The inspected Warsmash source contains a commented-out `0.5f` vertex-alpha experiment in its build-cursor code; Open Work Work deliberately keeps the placement model opaque.
+In 1.29.2 a Farm over a Town Hall shows a translucent red square over the Hall, underneath the Farm.
+Drawing the grid with ground decals hid it completely. The client sets `viewDef_t.splat_before_entity`
+to the placement model's index. `R_DrawSplatRects` batches the white-texture rectangles at alpha 76/255
+over earlier solids with depth testing off. The depth buffer stays intact for the opaque preview model.
 
 Build-on-target structures (`UnitData.isBuildOn`) are intentionally excluded from the coloured grid for now. Their authoritative validity depends on finding an eligible `canBuildOn` parent, and that parent-eligibility state is not yet part of the client cursor contract. The ghost still uses authored dimensions for snapping; suppressing the grid is preferable to showing a misleading all-green plan.

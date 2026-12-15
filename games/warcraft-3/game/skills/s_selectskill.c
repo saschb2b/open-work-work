@@ -1,10 +1,13 @@
 #include "s_skills.h"
 
-static void selectskill_menu_selected(edict_t *clent, uint32_t classname) {
-    edict_t *ent = G_GetMainSelectedUnit(clent->client);
-    uint32_t abilcode = classname;
-
-    G_HeroLearnSkill(ent, abilcode);
+/* Both research clicks and submenu commands used to replace the card after every rank. Learning
+ * dirties the card, so let its existing refresh draw the next ranks until the last point is spent. */
+void S_SelectHeroSkill(edict_t *clent, uint32_t code) {
+    gameClient_t *client = clent->client;
+    edict_t *hero = G_GetMainSelectedUnit(client);
+    G_HeroLearnSkill(hero, code);
+    if (client->menu.cmdbutton == S_SelectHeroSkill && G_UnitIsHero(hero) && hero->unit_state->hero.skillpoints)
+        return;
     Get_Commands_f(clent);
 }
 
@@ -57,6 +60,6 @@ void ui_selectskill(gameClient_t *client) {
 
 BZ_COMMAND_PROC(AbilitySelectSkill) {
     UI_WRITE_LAYER(clent, ui_selectskill, LAYER_COMMANDBAR);
-    clent->client->menu.cmdbutton = selectskill_menu_selected;
+    clent->client->menu.cmdbutton = S_SelectHeroSkill;
     clent->client->menu.refresh = AbilitySelectSkill_Command;
 }
