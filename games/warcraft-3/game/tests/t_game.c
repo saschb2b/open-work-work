@@ -3865,7 +3865,8 @@ TEST(wc3_game, hero_xp_bar_serializes_level_one_tooltip) {
     UI_TestWriteHeroLevelBar(&bar, hero);
     gi.Write = old_write;
 
-    T_STREQ(hero_xp_bar_tooltip, "75 / 200");
+    T_EQ(hero_xp_bar_tooltip[0], UI_TOOLTIP_NEAR_SOURCE);
+    T_STREQ(hero_xp_bar_tooltip + 1, "75 / 200");
     T_FEQ(hero_xp_bar_value, 0.375f, 0.001f);
 }
 

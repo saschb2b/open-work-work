@@ -12,7 +12,8 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 75 // v75: tagged sound starts and reliable playback controls (#1961, #1962).
+#define BZ_PROTOCOL_VERSION 76 // v76: tooltips may lead with UI_TOOLTIP_NEAR_SOURCE to anchor to the source (#2061).
+                               // v75: tagged sound starts and reliable playback controls (#1961, #1962).
                                // v74: svc_sound_bus_gain carries a game-authored mixer bus gain (#1983).
                                // v73: every command-button hotkey goes as "quickcast", the game decides from the
                                // player's userinfo cl_quick_cast and CustomKeys.txt QuickCast (issue #2136); a v72

@@ -166,11 +166,15 @@ stay on the screen. Measured at 800x600 (issue [#778](https://github.com/saschb2
 | Set Rally Point (card's right column) | 750..788 x 513..550 | 718..798 x 493..509, moved left |
 | Idle workers, info-panel attack icon | | the same rule |
 
-With the option on, every tooltip fills the bottom of the fixed box above the command card, as before.
-`SCR_LayoutUpdateFrame` keeps the hovered frame's rect beside its text, and `CL_BriefTooltipRect` (`client/cl_scrn.c`)
-puts the box there, wrapped at the authored box's width. The gamepad radial has no hovered frame and keeps the fixed
-box. The client needs no wire change, because the box's place depends only on the player's own setting. Test:
-`tests/test_net_brief_tooltip.c`.
+With the option on, ordinary tooltips fill the bottom of the box above the command card. The Hero XP bar uses a compact
+box beside the bar with either setting. In the 1024×768 `input-tips.j` stage 5 control its visible border begins
+around (634, 617), just above and to the right of the bar. Moving the pointer within the bar keeps the box there.
+
+`SCR_LayoutUpdateFrame` keeps the hovered frame's rectangle beside its text. A leading `UI_TOOLTIP_NEAR_SOURCE`
+marker selects that anchor in either detail mode. Both compact forms reuse `CL_BriefTooltipRect` to fit the box to the
+canvas and wrap within the authored presenter's width. The client strips the marker even on the gamepad radial, where
+there is no mouse source and the presenter supplies the box. Tests: `tests/test_net_brief_tooltip.c` and
+`client/cl_tooltip_anchor_test.inc`.
 
 ### Unmet requirements
 

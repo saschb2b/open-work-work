@@ -1113,6 +1113,9 @@ typedef enum {
  * both forms in one text, the client drops the detail (CL_TooltipText), and a tooltip left empty is not drawn. */
 #define UI_TOOLTIP_DETAIL_BEGIN '\x0e' // text byte, ASCII Shift Out: no authored or localized string uses it
 #define UI_TOOLTIP_DETAIL_END '\x0f' // text byte, ASCII Shift In
+/* A leading byte that puts the tooltip beside its source frame in either detail mode. Consumed before
+ * measuring or drawing text, including when a presenter has no source frame (protocol 76). */
+#define UI_TOOLTIP_NEAR_SOURCE '\x11'
 /* A text only viewers with one of their own options on see: "<UI_TEXT_OPTION>cvar<UI_TEXT_OPTION>text" shows the text
  * while the viewer's cvar is nonzero and nothing otherwise (CL_OptionText), as the Deny Indicator's floating text is
  * cl_deny_indicator's. The game decides who is told; each client decides whether its player wants to see it. */

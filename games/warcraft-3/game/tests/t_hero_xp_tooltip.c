@@ -20,7 +20,8 @@ static void hxt_check(edict_t *hero, uint32_t level_value, uint32_t xp, cstring_
     hxt_fill = -1.0f;
     UI_ResetFrameWriteList();
     UI_TestWriteHeroLevelBar(&bar, hero);
-    T_STREQ(hxt_text, totals);
+    T_EQ(hxt_text[0], UI_TOOLTIP_NEAR_SOURCE);
+    T_STREQ(hxt_text + 1, totals);
     T_FEQ(hxt_fill, fill, 0.001f);
     T_STREQ(bar.Tip, "Other title");
     T_EQ(hero->unit_state->hero.xp, xp);

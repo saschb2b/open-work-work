@@ -1998,14 +1998,13 @@ rect_t CL_BriefTooltipRect(rect_t const *source, vec2_t size, vec2_t canvas) {
                      .w = size.x, .h = size.y };
 }
 
-/* Same renderer for ordinary mouse hover and focused radial-menu commands.
- * The tooltip's image/font/layout still originate from WC3's authored frame. The detail shown, the text fills the
- * bottom of the authored box; hidden, it gets a box of its own as wide as its text beside the hovered `source`, wrapped
- * at the authored box's width. The radial menu has no source and keeps the authored box. */
+/* Use the authored box as a width limit. Brief tooltips and sources marked UI_TOOLTIP_NEAR_SOURCE get a
+ * compact box beside the source. Without a mouse source, the radial tooltip stays in its own box. */
 static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, rect_t const *source,
                                     cstring_t tooltip) {
     bool const details = Cvar_Integer("cl_enhanced_tooltips", 1); /* registered in Cvar_InitOptions */
-    tooltip = CL_TooltipText(tooltip, details);
+    bool const near_source = tooltip && *tooltip == UI_TOOLTIP_NEAR_SOURCE;
+    tooltip = CL_TooltipText(near_source ? tooltip + 1 : tooltip, details);
     if (!tooltip || !frame || !frame->buffer.data || frame->buffer.size < sizeof(uiTooltip_t)) return;
     uiTooltip_t const *tt = frame->buffer.data;
     float const PAD = 0.005f;
@@ -2014,7 +2013,7 @@ static void SCR_DrawAuthoredTooltip(uiFrame_t const *frame, rect_t const *scrn, 
     dt.flags |= DRAW_WORD_WRAP;
     vec2_t tsz = re.GetTextSize(&dt);
     tsz.y    += PAD * 2;
-    if (!details && source) {
+    if (source && (near_source || !details)) {
         screen = CL_BriefTooltipRect(source, MAKE(vec2_t, tsz.x + PAD * 2, tsz.y),
                                      MAKE(vec2_t, SCR_UICanvasWidth(), UI_BASE_HEIGHT));
     } else {
@@ -3048,6 +3047,7 @@ void CL_ParseUnitUI(sizeBuf_t *msg) {
 
 #ifdef BZ_TESTS
 #include "shared/test.h"
+#include "cl_tooltip_anchor_test.inc"
 
 TEST(client_layout, health_fraction_gradient_follows_portrait_colour) {
     color32_t color;
