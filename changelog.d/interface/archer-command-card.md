@@ -1,0 +1,1 @@
+- **Archers show Elune's Grace and dim Hide by day.** The Hide button lights up at night while the Archer stays selected.
