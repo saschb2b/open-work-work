@@ -126,6 +126,8 @@ TEST(wc3_bot_nonhero_restore_scan, a_priest_with_a_usable_inventory_drinks_clari
     edict_t *manual_item = G_InventoryItem(carriers[5], 0);
     use_code = G_ItemUseCode(manual_item);
     manual = G_OrderUseItem(carriers[5], manual_item, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+    T_FEQ(carriers[0]->mana.value, mana_before, 0.001f);
+    scan_frames(1000u / FRAMETIME);
     mana_after = carriers[0]->mana.value;
     G_BotStop(SCAN_PLAYER);
     reset_entities();

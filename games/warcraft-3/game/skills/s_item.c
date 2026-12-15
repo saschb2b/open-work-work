@@ -561,6 +561,10 @@ static bool item_regeneration_ability(uint32_t code) {
 static bool item_replenishment_potion(uint32_t code) {
     return code >= MAKEFOURCC('A','I','p','1') && code <= MAKEFOURCC('A','I','p','4');
 }
+/* Clarity's first mana arrives on the timer (#2535), so its last pulse falls at expiry too. */
+static bool item_delayed_potion(uint32_t code) {
+    return code == MAKEFOURCC('A','I','p','r') || item_replenishment_potion(code);
+}
 static bool item_regeneration_self_only(uint32_t code) {
     return code == MAKEFOURCC('A','I','p','l') || code == MAKEFOURCC('A','I','p','r') ||
            item_replenishment_potion(code);
@@ -611,9 +615,9 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     if (msg == A_STATUS_REMOVE && call && call->status.reason == STATUS_REMOVE_EXPIRE && call->status.slot) {
         heroabilitystatus_t *status = call->status.slot;
         bool const life = status->code == ITEM_REGEN_LIFE_BUFF && item_life_buff(status->source_ability, status->rank);
-        if ((life || item_replenishment_potion(status->source_ability)) && status->timestamp &&
+        if ((life || item_delayed_potion(status->source_ability)) && status->timestamp &&
             status->timestamp <= G_Time() && !M_IsDead(ent)) {
-            /* The last pulse lands at expiry for scrolls, salves and replenishment potions. The sweep expires it
+            /* The last pulse lands at expiry for scrolls, salves and delayed potions. The sweep expires it
              * before dispatching ticks. A refresh off phase only pays the pulses that were due by expiry. */
             while (unit_status_take_due_tick(status, ITEM_REGEN_TICK_MS, status->timestamp - 1u))
                 item_regeneration_pulse(ent, status->source_ability, status->rank);
@@ -655,7 +659,8 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
             item_regeneration_pulse(ent, code, rank);
         return true;
     }
-    if (msg != A_ITEM_USE || !call || !call->item) {
+    bool const check = msg == A_VALIDATE && call && call->item && call->item->code == MAKEFOURCC('A','I','p','r');
+    if ((!check && msg != A_ITEM_USE) || !call || !call->item) {
         return call && call->item && call->item->code == MAKEFOURCC('A','I','r','l') ?
             CAbilitySimpleSpell(ent, msg, call) : false;
     }
@@ -671,6 +676,7 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     if (scroll_buff) buff = scroll_buff;
     if (!buff) buff = "BIrg";
     if (!caster || !(duration > 0.0f) || !row || !(row->area >= 0.0f)) return false;
+    if (check) return true;
 
     /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
      * Area + 30 were taken, at + 40 not. Ours measured the centre. */
@@ -690,7 +696,7 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         status->source = target;
         status->source_spawn_time = target->spawn_time;
         status->next_tick = next_tick ? next_tick : G_Time() + ITEM_REGEN_TICK_MS;
-        if (!scroll_buff && !item_replenishment_potion(code)) {
+        if (!scroll_buff && !item_delayed_potion(code)) {
             item_regeneration_pulse(target, code, rank);
         }
     }

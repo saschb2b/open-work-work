@@ -1173,6 +1173,8 @@ TEST(retail_item_effect, clarity_potion_regenerates_mana_and_interrupts_on_damag
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
     T_ASSERT(S_AbilityMessage(f.hero, A_ITEM_USE, &call));
     T_FEQ(f.hero->health.value, 500.0f, 0.001f);
+    T_FEQ(f.hero->mana.value, 100.0f, 0.001f);
+    re_run_frame_at(f.hero, level.time + 1000);
     T_FEQ(f.hero->mana.value, 100.0f + 200.0f / 45.0f, 0.001f);
     T_NOT_NULL(unit_findstatus(f.hero, FS_SLKKey("BIrg")));
     S_ResolveAttackHit(f.enemy, f.hero, 10);
@@ -1180,6 +1182,9 @@ TEST(retail_item_effect, clarity_potion_regenerates_mana_and_interrupts_on_damag
     float const after_interrupt = f.hero->mana.value;
     re_run_frame_at(f.hero, level.time + 1000);
     T_FEQ(f.hero->mana.value, after_interrupt, 0.001f);
+    T_ASSERT(S_AbilityMessage(f.hero, A_ITEM_USE, &call));
+    FOR_LOOP(i, 45) re_run_frame_at(f.hero, level.time + 1000);
+    T_FEQ(f.hero->mana.value, after_interrupt + 200.0f, 0.001f);
     re_done(&f);
 }
 

@@ -5500,7 +5500,7 @@ bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop);
 float G_ItemReach(itemReach_t which);
 void G_RemoveItem(edict_t *item);
 void G_UseItem(edict_t *unit, uint32_t slot);
-void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
+bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
 // g_item_order.c
 uint32_t G_ItemUseCode(edict_t const *item);
 bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim);

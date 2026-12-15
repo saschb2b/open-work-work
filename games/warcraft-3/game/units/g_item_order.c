@@ -10,6 +10,48 @@
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "script_order.h"
+#include "jass/jass.h"
+
+/* A listener can use another item, but cannot spend the one it is currently inspecting. */
+typedef struct drink_s {
+    edict_t *item;
+    uint32_t serial;
+    struct drink_s *outer;
+} drink_t;
+static drink_t *drinking;
+
+/* Dispatch only this order. A deferred RemoveUnit still owes its unit listener until the call unwinds (#2535). */
+static void drink_event(edict_t *unit, edict_t *subject, EVENTTYPE type, uint32_t id) {
+    if (!level.vm) return;
+    uint32_t const serial = unit->serial, count = G_EventRegistryHighWater();
+    gameEvent_t event = { .edict = unit, .type = type, .value = (int32_t)id };
+    FOR_LOOP(i, count) {
+        event_t *reg = level.events.handlers + i;
+        if (!unit->inuse || unit->serial != serial) break;
+        if (!reg->inuse || reg->type != type || reg->subject != subject) continue;
+        if (reg->subject_spawn_tracked && reg->subject_spawn_time != subject->spawn_time) continue;
+        jass_calltriggerevent_now(level.vm, reg->trigger, &event);
+    }
+}
+
+/* A replacement order or item ends the accepted drink without spending it. */
+bool G_BeginDrink(edict_t *unit, edict_t *item, uint32_t slot) {
+    uint32_t const id = ORDER_ID_USESLOT1 + slot, serial = unit->serial;
+    drink_t drink = { item, item->serial, drinking };
+    G_RecordNonpointOrder(unit, id, NULL);
+    drinking = &drink;
+    drink_event(unit, G_GetPlayerEntityByNumber(unit->s.player), EVENT_PLAYER_UNIT_ISSUED_ORDER, id);
+    if (unit->inuse && unit->serial == serial) {
+        if (G_IsDeferredFree(unit)) G_EndCurrentOrder(unit);
+        drink_event(unit, unit, EVENT_UNIT_ISSUED_ORDER, id);
+    }
+    drinking = drink.outer;
+    if (!unit->inuse || unit->serial != serial || G_GetCurrentOrderId(unit) != id) return false;
+    G_EndCurrentOrder(unit);
+    return !G_IsDeferredFree(unit) && !M_IsDead(unit) && item->inuse && item->serial == drink.serial &&
+           !G_IsDeferredFree(item) && G_InventoryItem(unit, slot) == item;
+}
 
 /* The ability a click on the item's slot runs: the first of its abilList that is an item use or a command, as in
  * G_UseItemWithController. NULL for an item that is not usable or has nothing to use. */
@@ -51,7 +93,9 @@ static bool G_UseItemSelected(edict_t *clent, edict_t *unit, edict_t *item, spel
     int32_t const slot = G_ItemState(item)->inventory_slot;
     uint32_t const charges = G_ItemCharges(item), group = G_ItemCooldownCode(item, code);
     bool const ready = !group || S_SpellCooldownReady(unit, group);
-    G_UseItemWithController(unit, (uint32_t)slot, clent);
+    for (drink_t *d = drinking; d; d = d->outer)
+        if (d->item == item && d->serial == item->serial) return false;
+    if (G_UseItemWithController(unit, (uint32_t)slot, clent)) return true;
     if (!client->menu.on_entity_selected && !client->menu.on_location_selected)
         return G_InventoryItem(unit, slot) != item || G_ItemCharges(item) != charges ||
                (ready && group && !S_SpellCooldownReady(unit, group));
