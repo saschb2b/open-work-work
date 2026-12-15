@@ -151,7 +151,11 @@ BZ_ABILITY_PROC(CAbilityAncestralSpirit) {
     if (msg == A_ISSUED_TARGET_ORDER) {
         if (!call->order || G_OrderId(call->order) != G_OrderId("ancestralspirittarget"))
             return ABILITY_ORDER_UNHANDLED;
-        return ancestral_spirit_raises(ent, call->entity) && S_IssueAimedSpell(ent, call->item->code, call->entity) ?
+        /* An owned corpse passes the ordinary owner visibility check even in fog. Retail required sight of
+         * its position before taking the aimed order on Lost Temple (#2251, spirit-edge.j). */
+        if (!ancestral_spirit_raises(ent, call->entity) || !G_FowPointIsVisible(ent->s.player, &call->entity->s.origin2))
+            return ABILITY_ORDER_REJECTED;
+        return S_IssueAimedSpell(ent, call->item->code, call->entity) ?
             ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
     }
     if (msg == A_VALIDATE || msg == A_EXECUTE) {

@@ -59,7 +59,19 @@ Tauren killed at 0.5 s):
 | Target `ancestralspirittarget`, corpse 200 away | taken, Tauren alive 0.9 s later | the same |
 | Target `ancestralspirittarget`, corpse 700 away | walks 275, raises at 1.8 s | walks 296, raises at 1.9 s ([#2249](https://github.com/saschb2b/open-work-work/issues/2249)) |
 | Any of them with food 15 of 0 | refused | refused |
-| `ancestralspirittarget` at (592, -816), where the map pushed both units apart | refused | taken ([#2251](https://github.com/saschb2b/open-work-work/issues/2251)) |
+| `ancestralspirittarget` at (592, -816), where the map pushed both units apart | refused in fog | refused in fog |
+
+Run `python3 tools/oww.py parity tools/parity/probes/spirit-edge.j --record` on Lost Temple.
+At 4.1 s the Walker at (336, -720) cannot see the ground under its own dead Tauren (#2251).
+Both engines refuse the order and accept it at 5.5 s after a fog modifier reveals the same position.
+The usual entity check grants owners visibility, so the aimed order checks `G_FowPointIsVisible`
+before dispatch. The immediate order and AI selection use separate paths.
+
+The east-facing controls isolate the approach from turning (#2249). At 430 centre distance neither
+engine walked. At 450 and 700, 1.29.2 walked 24.297 and 275.354, consistent with 3 and 34 movement
+updates at 270 units/s and 30 ms per update. OWW walked 27 and 270 in 100 ms steps. The north-facing
+Walker in `ancestral-spirit-orders.j` also turns before reaching the corpse. Increasing the range
+would change the already matching boundary.
 
 Food: a raise needs the Tauren's `foodUsed` free under the cap, unless its `nofood` is set
 (`S_AncestralSpiritFits`, used by the order, the cast and the AI). Without it every order is refused
