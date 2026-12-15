@@ -999,18 +999,29 @@ void unit_moveindirection_ignore_units(edict_t *self) {
 /* Interaction routing may finish at a collision-safe staging point rather
  * than at the blocked building centre.  When that endpoint is within this
  * tick's movement budget, land exactly on it instead of stepping past it and
- * selecting it again from the opposite side next think.  This is the same
- * arrival snap used by ordinary Move, but deliberately ignores live units for
- * Warsmash-style Mine/drop-off legs while retaining all static pathing. */
-bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
+ * selecting it again from the opposite side next think. Only Mine/drop-off
+ * legs ignore live units. Both policies retain static pathing. */
+static bool move_snap_to_point(edict_t *self, vec2_t const *point, moveCollisionPolicy_t policy) {
     if (!self || !point || (self->aiflags & AI_IMMOBILE))
         return false;
     if (Vector2_distance(&self->s.origin2, point) > unit_movedistance(self) + 0.001f)
         return false;
-    if (!move_is_valid_policy(self, point, MOVE_IGNORE_UNITS, true))
+    if (!move_is_valid_policy(self, point, policy, true))
         return false;
     unit_commit_step(self, point);
     return true;
+}
+
+bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
+    return move_snap_to_point(self, point, MOVE_IGNORE_UNITS);
+}
+
+/* A full stride can enter the tree and turn the worker aside even when
+ * the last few units to attachment range are clear. Keep live collision. */
+void S_MoveToTreeEdge(edict_t *self, vec2_t const *edge) {
+    if (move_snap_to_point(self, edge, MOVE_COLLIDE_UNITS)) return;
+    unit_changeangle_towards_point_worker(self, edge);
+    unit_moveindirection(self);
 }
 
 /* Retail's global movement updates fall at whole multiples of MOVE_TURN_STEP of game time, and the tick ending at
@@ -1651,12 +1662,13 @@ bool unit_changeangle_towards_point_ignore_units(edict_t *self, vec2_t const *po
     return true;
 }
 
-/* Idle solids are a temporary local constraint, not part of the WPM or
- * shared flow field. Snapshot only after a genuine blocked-movement window. */
+/* Local detour constraints. Standing walkers can also exclude a half-open
+ * box of mover positions, shared by the direct test and bounded search. */
 typedef struct {
     vec2_t positions[MOVE_LOCAL_IDLE_BLOCKERS];
     float radii[MOVE_LOCAL_IDLE_BLOCKERS];
-    uint32_t count;
+    box2_t cells[MOVE_LOCAL_IDLE_BLOCKERS];
+    uint32_t count, boxes;
 } moveIdleSnapshot_t;
 
 /* The detour search's veto, asked for thousands of points per search against up to 64 bodies (#1270). It answers as
@@ -1665,6 +1677,8 @@ typedef struct {
  * relative), above radius^2 * (1 + band) one above it, and only d2 in between computes the distance as before. */
 static bool move_idle_blocked(vec2_t const *point, void *opaque) {
     moveIdleSnapshot_t const *snapshot = opaque;
+    FOR_LOOP(i, snapshot->boxes)
+        if (Box2_containsPoint(&snapshot->cells[i], point)) return true;
     FOR_LOOP(i, snapshot->count) {
         float const dx = point->x - snapshot->positions[i].x, dy = point->y - snapshot->positions[i].y;
         float const d2 = dx * dx + dy * dy, r2 = snapshot->radii[i] * snapshot->radii[i];
@@ -1674,6 +1688,21 @@ static bool move_idle_blocked(vec2_t const *point, void *opaque) {
             return true;
     }
     return false;
+}
+
+/* #1871: circles passed through a single free column. For a two-cell walker
+ * the anchor cell and its west/south neighbours must all be free. Expand
+ * the held square east and north to include those forbidden anchors. */
+static void move_idle_cells(moveIdleSnapshot_t *snapshot, edict_t const *body, vec2_t const *start) {
+    if (G_UnitIsStructure(body) || !(body->svflags & SVF_MONSTER) || M_UnitMoveDisabled(body) ||
+        (body->runtime.flags & UNIT_BALANCE_GHOST_INVISIBLE) || G_ActorHasSkill(body, "Aloc"))
+        return;
+    box2_t box = G_FootprintBox(&body->s.origin2, body->collision);
+    float const cell = CM_PathCellWorldSize();
+    box.max.x += cell;
+    box.max.y += cell;
+    if (!Box2_containsPoint(&box, start))
+        snapshot->cells[snapshot->boxes++] = box;
 }
 
 /* goal, the body at the line's end, is left out: the walker steps up to it, never round it. */
@@ -1691,7 +1720,9 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
         { MIN(self->s.origin2.x, end.x) - padding, MIN(self->s.origin2.y, end.y) - padding },
         { MAX(self->s.origin2.x, end.x) + padding, MAX(self->s.origin2.y, end.y) + padding }
     };
-    snapshot->count = 0;
+    snapshot->count = snapshot->boxes = 0;
+    bool const cells = (move_is_active_order_walk(self) || (goal && goal->targtype == TARG_TREE)) &&
+        !unit_is_flying(self) && CM_FootprintCells(radius) == 2;
     trymove_self = self;
     uint32_t const count = gi.BoxEdicts(&box, trymove_colliders,
                                         MAX_MOVE_COLLIDERS, filter_blockers);
@@ -1710,11 +1741,20 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
         uint32_t const at = snapshot->count++;
         snapshot->positions[at] = body->s.origin2;
         snapshot->radii[at] = separation;
+        if (cells) move_idle_cells(snapshot, body, &self->s.origin2);
     }
 }
 
 static bool move_idle_segment_blocked(vec2_t const *start, vec2_t const *goal,
                                       moveIdleSnapshot_t const *snapshot) {
+    line3_t const line = { { start->x, start->y, 0 }, { goal->x, goal->y, 0 } };
+    FOR_LOOP(i, snapshot->boxes) {
+        box2_t const b = snapshot->cells[i];
+        /* Line3 includes both edges. A path on the upper edge is free. */
+        vec3_t const max = { nextafterf(b.max.x, b.min.x), nextafterf(b.max.y, b.min.y), 1 };
+        box3_t const box = { { b.min.x, b.min.y, -1 }, max };
+        if (Line3_intersect_box3(&line, &box, NULL)) return true;
+    }
     FOR_LOOP(i, snapshot->count) {
         if (point_segment_distance(start, goal, &snapshot->positions[i]) < snapshot->radii[i])
             return true;

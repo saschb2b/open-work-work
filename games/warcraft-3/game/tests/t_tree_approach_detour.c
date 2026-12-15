@@ -113,4 +113,5 @@ TEST(wc3_tree_approach_detour, harvest_walk_stays_straight_on_an_open_field) {
     T_FEQ(x, -166.0f, 8.0f);
 }
 
+#include "t_tree_approach_gap.inc"
 #endif

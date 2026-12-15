@@ -1269,8 +1269,23 @@ static void ai_wisp_walktree(edict_t * ent) {
     {
         float const distance = M_DistanceToGoal(ent);
         if (distance > HARVEST_RANGE) {
-            unit_changeangle_for_radius_worker(ent, ent->collision);
-            unit_moveindirection(ent);
+            /* #1871: the tree centre is blocked. Routing to its field seed
+             * pulled Wisps out of a clear lane that reached attachment range. */
+            vec2_t const offset = Vector2_sub(&ent->s.origin2, &tree->s.origin2);
+            vec2_t edge = Vector2_mad(&tree->s.origin2, HARVEST_RANGE / distance, &offset);
+            /* Rounding the world coordinates outward left a Wisp snapping
+             * to the same point just outside range forever (econ-trip.j). */
+            if (Vector2_distance(&edge, &tree->s.origin2) > HARVEST_RANGE) {
+                edge.x = nextafterf(edge.x, tree->s.origin2.x);
+                edge.y = nextafterf(edge.y, tree->s.origin2.y);
+            }
+            uint8_t const flags = M_UnitStaticPathingFlags(ent);
+            if (CM_LineIsPathableForRadiusFlags(&ent->s.origin2, &edge, ent->collision, flags)) {
+                S_MoveToTreeEdge(ent, &edge);
+            } else {
+                unit_changeangle_for_radius_worker(ent, ent->collision);
+                unit_moveindirection(ent);
+            }
             return;
         }
     }

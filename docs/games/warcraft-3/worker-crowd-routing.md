@@ -13,17 +13,13 @@ Harvest movement uses the Warsmash-style collision split directly:
   `unit_changeangle_towards_point_policy` asks `move_idle_detour_steer` for a detour
   toward the tree itself (the approach point turns with the worker's bearing, the tree
   does not). Before, the worker steered straight at its approach point and slid through
-  any gap its circle fitted, such as the 74-wide one between two starting Wisps in
-  `wisp-tree-route.j`. `wc3_tree_approach_detour.*` covers it. 1.29.2 still takes longer:
-  its Wisp got to the tree in 5.0 s, ours in 4.25 s (3.75 s before), and in `econ-trip.j`
-  it went round the Tree of Life's west side in 6.0 s while ours goes east in 4.0 s (3.5 s
-  before). The latest `econ-trip.j` samples show the Wisp at the tree by 5.0 s here and 7.0 s in
+  any gap its circle fitted. `wc3_tree_approach_detour.*` covers it. In `econ-trip.j`
+  the Wisp still goes east around the Tree of Life here and west in 1.29.2.
+  The samples show the Wisp at the tree by 5.0 s here and 7.0 s in
   1.29.2. First lumber lands at 12.6 and 14.7 s respectively, then every 8 s in both.
   `wc3_wisp_harvest_order.lumber_starts_one_interval_after_attachment` times from attachment.
   Reissuing Harvest on the same tree at 10 s in `econ-trip.j` succeeds and restarts the lumber
   interval in both engines (first lumber at 18.1 s). An Acolyte on its own mine rejects the repeat.
-  Its standing units take whole pathing cells (unit-placement-cells.md), so its
-  gaps are narrower than circles leave them; #2146 tracks that for moves.
 - Resource-building routes use the worker collision radius for static pathing. A newly constructed Farm therefore invalidates/rebuilds the static route and the bounded mover-owned A* accelerator can detour around it without reintroducing worker-vs-worker blocking.
 - Return Resources targets the innermost collision-safe ring around the Town Hall/Lumber Mill footprint, choosing the worker's current side. Reaching that exact rasterized endpoint is a valid deposit handoff when the path grid leaves it just outside the continuous footprint+step threshold.
 
@@ -51,21 +47,30 @@ therefore do not select `MOVE_AVOID_RESOURCE_WORKER`.
 
 ## Standing units on the way to a tree
 
-1.29.2 routes a tree approach around units that stand on the straight line, as it routes a plain move; Open Work Work
-passes between them when the gap fits its collision radius (#1871). `tools/parity/probes/wisp-tree-route.j` sends three
-units from Player 3's first starting Wisp on Lost Temple (7112, 2272) to the nearest tree (7296, 1344), past the other
-four starting Wisps at y 2144 to 2217:
+The original 25-unit gap report (#1871) predates the idle detour. In `wisp-tree-route.j` the three walkers
+start at different places after placement. The harvesting Wisp starts at (7112, 2272), the Move Wisp at
+(7120, 2224) and the Footman at (7184, 2288). Retail's harvester first walks west, then turns east and
+attaches at 6.00 s. Here it goes east immediately and attaches at 5.00 s.
 
-| Unit, order | 1.29.2 | Open Work Work |
-|---|---|---|
-| Wisp, `harvest` the tree | east along y 2286 to x 7240, then south; at the tree at 6.0 s | straight, through a 25-unit gap between two Wisps; 5.0 s |
-| Wisp, `move` to the tree's point | east to x 7250, then south; stops at 5.75 s | the same; 5.5 s |
-| Footman, `move` | east, then south; 4.75 s | weaves among the Wisps; 7.75 s |
+`tools/parity/probes/wisp-tree-gap.j` sends one Wisp at a time from (7296, 2016) toward (7296, 1344).
+These are X positions on the first 50 ms sample at or below the row at Y 1824. Each pair is Harvest / Move.
 
-So the harvest walk's direct approach point (`harvest_near_side_approach`, `CM_FindDirectApproachPointForRadius`)
-with `MOVE_AVOID_RESOURCE_WORKER` steering does not avoid standing units the way 1.29.2's path grid does. In
-`econ-trip.j` the same Wisp, with other Wisps working around it, went round to the west and reached its tree 1.7 s
-later than ours.
+| Standing Wisp spacing | Before | Now | 1.29.2 |
+|---|---|---|---|
+| Empty lane | 7269 / 7302 | 7296 / 7302 | 7301 / 7304 |
+| 96, one free column | 7212 / 7302 | 7184 / 7401 | 7401 / 7404 |
+| 128, two free columns | 7199 / 7302 | 7296 / 7302 | 7304 / 7304 |
+
+For two-cell ground walkers on Move and tree approaches, the local detour checks the
+[placement square](unit-placement-cells.md) of each standing unit. A walker occupies its anchor cell and
+the cells west, south and southwest, so the forbidden anchors extend one cell east and north of the square.
+The straight line and bounded search use the same half-open bounds. Starting overlaps remain escapable.
+Moving units still use step collision. The narrow Harvest detour still chooses the opposite side here.
+
+Wisps use `ai_wisp_walktree`, separate from ordinary woodcutters. When the line reaches attachment range,
+the Wisp aims there and checks live collision on the last short step. Steering to the blocked tree centre
+could pull it out of an open lane. Rounding the projected point beyond range could leave it repeating the
+last step indefinitely. See `wc3_wisp_harvest_order.*`.
 
 ## Near-Side Chop Targets
 
