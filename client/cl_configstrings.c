@@ -136,8 +136,17 @@ static void CL_RegisterOrderMarker(void) {
     if (!cl.moveConfirmation) fprintf(stderr, "CL_RegisterOrderMarker: failed to load %s\n", name);
 }
 
+static void CL_RegisterMinimapIndicator(void) {
+    cstring_t name = cl.configstrings[CS_MINIMAP];
+    SAFE_DELETE(cl.minimap_model, re.ReleaseModel);
+    if (!name[0]) return;
+    cl.minimap_model = re.LoadModel(name);
+    if (!cl.minimap_model) fprintf(stderr, "CL_RegisterMinimapIndicator: failed to load %s\n", name);
+}
+
 void CL_RegisterConfigString(uint32_t index) {
     if (index == CS_ORDER_MARKER && !cl.moveConfirmation) CL_RegisterOrderMarker();
+    if (index == CS_MINIMAP) CL_RegisterMinimapIndicator();
     if (index > CS_MODELS && index < CS_MODELS + MAX_MODELS) CL_RegisterModelConfigString(index, false, NULL);
     else if (index > CS_IMAGES && index < CS_IMAGES + MAX_IMAGES) CL_RegisterImageConfigString(index, false, NULL);
     else if (index > CS_FONTS && index < CS_FONTS + MAX_FONTSTYLES) CL_RegisterFontConfigString(index, false, NULL);
@@ -146,6 +155,7 @@ void CL_RegisterConfigString(uint32_t index) {
 
 void CL_UpdateConfigString(uint32_t index, cstring_t olds) {
     if (index == CS_ORDER_MARKER && strcmp(olds, cl.configstrings[index])) CL_RegisterOrderMarker();
+    if (index == CS_MINIMAP && strcmp(olds, cl.configstrings[index])) CL_RegisterMinimapIndicator();
     if (index > CS_MODELS && index < CS_MODELS + MAX_MODELS) CL_RegisterModelConfigString(index, true, olds);
     else if (index > CS_IMAGES && index < CS_IMAGES + MAX_IMAGES) CL_RegisterImageConfigString(index, true, olds);
     else if (index > CS_SOUNDS && index < CS_SOUNDS + MAX_SOUNDS && *cl.configstrings[index]) S_RegisterSound(cl.configstrings[index]);

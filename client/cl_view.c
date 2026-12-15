@@ -735,6 +735,7 @@ void CL_PrepRefresh(void) {
         CL_RegisterConfigString(CS_MODELS + i);
     }
     CL_RegisterConfigString(CS_ORDER_MARKER);
+    if (report_load) CL_RegisterConfigString(CS_MINIMAP);
     if (report_load)
         MAP_LOAD_LOG("map=%s phase=client-refresh-models count=%u ms=%.3f\n",
                          cl.configstrings[CS_WORLD], registered_models, MAP_LOAD_NOW() - stage_start);

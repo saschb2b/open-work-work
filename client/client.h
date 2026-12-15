@@ -291,7 +291,6 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame);
 void CL_LayoutDrawMinimap(uiFrame_t const *frame, rect_t const *screen);
 void CL_ClearMinimap(void);
 void CL_ParseMinimapPing(sizeBuf_t *msg);
-void CL_UpdateMinimapModel(void);
 #ifdef BZ_TESTS
 uint32_t CL_MinimapPingCount(void);
 uint32_t CL_MinimapRecentCount(void);
