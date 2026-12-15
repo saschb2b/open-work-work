@@ -15,6 +15,7 @@
 #include "s_skills.h"
 #include "../core/g_footprint.h"
 #include "../script/region_walk.h"
+#include "../units/stock.h"
 
 /* With move-time collision (block-and-slide), "blocked" now means the unit
  * could not take a step this frame because it was boxed in — common and
@@ -1726,6 +1727,7 @@ typedef struct {
     box2_t cells[MOVE_LOCAL_IDLE_BLOCKERS];
     edict_t *crossing;
     uint32_t count, boxes;
+    int width;
 } moveIdleSnapshot_t;
 
 /* The detour search's veto, asked for thousands of points per search against up to 64 bodies (#1270). It answers as
@@ -1747,9 +1749,8 @@ static bool move_idle_blocked(vec2_t const *point, void *opaque) {
     return false;
 }
 
-/* #1871: circles passed through a single free column. For a two-cell walker
- * the anchor cell and its west/south neighbours must all be free. Expand
- * the held square east and north to include those forbidden anchors. */
+/* Expand the held square by the mover's cells on the opposite side of its anchor.
+ * Two cells extend west and south (#1871), three extend both ways (#2259). */
 static void move_idle_cells(moveIdleSnapshot_t *snapshot, edict_t const *body, vec2_t const *start) {
     if (G_UnitIsStructure(body) || !(body->svflags & SVF_MONSTER) || M_UnitMoveDisabled(body) ||
         (body->runtime.flags & UNIT_BALANCE_GHOST_INVISIBLE) || G_ActorHasSkill(body, "Aloc"))
@@ -1767,8 +1768,12 @@ static void move_idle_cells(moveIdleSnapshot_t *snapshot, edict_t const *body, v
         box.max.x = MAX(box.max.x, b.max.x);
         box.max.y = MAX(box.max.y, b.max.y);
     }
-    box.max.x += cell;
-    box.max.y += cell;
+    float const low = (snapshot->width - 1) / 2 * cell;
+    float const high = snapshot->width / 2 * cell;
+    box.min.x -= low;
+    box.min.y -= low;
+    box.max.x += high;
+    box.max.y += high;
     if (!Box2_containsPoint(&box, start))
         snapshot->cells[snapshot->boxes++] = box;
 }
@@ -1803,8 +1808,11 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
     };
     snapshot->count = snapshot->boxes = 0;
     snapshot->crossing = NULL;
-    bool const cells = (move_is_active_order_walk(self) || (goal && goal->targtype == TARG_TREE)) &&
-        !unit_is_flying(self) && CM_FootprintCells(radius) == 2;
+    snapshot->width = CM_FootprintCells(radius);
+    /* #1775: a chaser using only circles cuts through the corner of a standing Hero's square. */
+    bool const carrier = G_PawnItemOrderActive(self);
+    bool const walk = move_is_active_order_walk(self) || move_chasing(self) || (goal && goal->targtype == TARG_TREE);
+    bool const cells = !unit_is_flying(self) && ((walk && snapshot->width == 2) || carrier);
     trymove_self = self;
     uint32_t const count = gi.BoxEdicts(&box, trymove_colliders,
                                         MAX_MOVE_COLLIDERS, filter_blockers);
@@ -1815,7 +1823,12 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
             M_IsDead(body) || body == goal)
             continue;
         bool const moving = move_body_travelling(body);
-        if (moving && (!cells || !goal || goal->targtype != TARG_TREE || !move_worker_crossing(self, body, &delta)))
+        /* A seller ahead can stop across the handoff line. Recheck when it settles
+         * instead of caching a clear lane for the entire approach (#2259). */
+        bool const ahead = moving && carrier && body->goalentity == goal && G_PawnItemOrderActive(body) &&
+            Vector2_distance(&body->s.origin2, target) < dist &&
+            point_segment_distance(&self->s.origin2, target, &body->s.origin2) < radius + body->collision;
+        if (moving && !ahead && (!cells || !goal || goal->targtype != TARG_TREE || !move_worker_crossing(self, body, &delta)))
             continue;
         float const separation = radius + body->collision;
         /* Already overlapping bodies are resolved by move-time separation;
@@ -1825,6 +1838,7 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
         if (snapshot->count == MOVE_LOCAL_IDLE_BLOCKERS) break;
         if (moving && (!snapshot->crossing || Vector2_distance(&self->s.origin2, &body->s.origin2) <
             Vector2_distance(&self->s.origin2, &snapshot->crossing->s.origin2))) snapshot->crossing = body;
+        if (ahead) continue;
         uint32_t const at = snapshot->count++;
         snapshot->positions[at] = body->s.origin2;
         snapshot->radii[at] = separation;
@@ -2086,6 +2100,7 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
         return false;
     float const settle_distance = unit_movedistance(self) + radius + MOVE_SLOT_MARGIN;
     bool const chase = move_chasing(self);
+    bool const carrier = G_PawnItemOrderActive(self);
     /* A chaser's counter only runs within MOVE_CROWD_REACH of its target (move_chase_blocked), so it retries after
      * the settle window: 2.4 s of pacing before the first retry was most of what the measured crowd did. */
     uint32_t const stuck_threshold = chase || (self->movement->last_distance >= 0 &&
@@ -2104,7 +2119,9 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
             if (!move_idle_segment_blocked(&self->s.origin2, target, &snapshot) &&
                 CM_LineIsPathableForRadiusFlags(&self->s.origin2, target, radius, flags)) {
                 move_local_route_clear(self); /* blocker left: recover the authored goal */
-            } else if (move_local_route_direction(self, target, radius, flags, &direction)) {
+            /* The handoff point rotates around the same shop as the carrier steps aside.
+             * Keep the original detour until the new line clears the seller. */
+            } else if (move_local_route_direction(self, carrier ? &route->requested_goal : target, radius, flags, &direction)) {
                 if (snapshot.crossing && policy == MOVE_AVOID_RESOURCE_WORKER)
                     move_ask_yield(self, snapshot.crossing);
                 self->movement->flow_generation = 0;
@@ -2129,6 +2146,15 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     self->movement->dynamic_retry_valid = true;
     self->movement->dynamic_retry_time = level.time;
     move_idle_snapshot(self, self->goalentity, target, radius, &snapshot);
+    if (snapshot.crossing && carrier) {
+        self->movement->dynamic_retry_valid = false;
+        vec2_t const line = Vector2_sub(target, &self->s.origin2);
+        float const step = unit_movedistance(self);
+        vec2_t const next = Vector2_mad(&self->s.origin2, step / MAX(step, Vector2_len(&line)), &line);
+        box2_t const want = G_FootprintBox(&next, radius);
+        box2_t const held = G_FootprintBox(&snapshot.crossing->s.origin2, snapshot.crossing->collision);
+        return Box2_intersects(&want, &held) && move_chase_hold(self);
+    }
     if (!snapshot.count || !move_idle_segment_blocked(&self->s.origin2, target, &snapshot))
         return false;
     vec2_t delta = Vector2_sub(target, &self->s.origin2);
@@ -2216,7 +2242,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
      * move-time collision rejects, leaving local slide to stall at the obstacle.
      * flow_goal_reached below still hands the real target to the attack behavior
      * for its authored interaction-range check. */
-    float const radius = (unit_routes_to_location(self) ||
+    float const radius = (unit_routes_to_location(self) || G_PawnItemOrderActive(self) ||
         (self->currentmove && self->currentmove->proc == CAbilityAttack))
         ? self->collision : 0.0f;
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(self);

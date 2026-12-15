@@ -55,7 +55,7 @@ Probe: `tools/parity/probes/unit-exit-spot.j`. It needs `--import war3map.w3u=FI
   The earlier 288-cell `CreateUnit` comparison agreed on every fit. The search order explains #2191.
   Later movement can change the result of sampling the same unit three seconds after the sale.
 
-## What still differs
+## Moving buyers
 
 - In the four-sale replay on `8e3a58bfe`, the buyer at (1366.65,-1212.67) blocks (1392,-1168)
   for sales b and d. Both use (1424,-1168). Retail accepts (1392,-1168) with the buyer at
@@ -64,5 +64,14 @@ Probe: `tools/parity/probes/unit-exit-spot.j`. It needs `--import war3map.w3u=FI
   Pause the invulnerable buyer and the sold units, then put the buyer at the first point before b
   and the second before d. Both engines give x=1424 at b and x=1392 at d. Use the original replay
   for c. With the paused buyer at the first point, retail refuses the Camp order and ours accepts it.
+- The Footman chases the Berserker at (1196,-1247). Its old route ran from (1584,-1104) to
+  (1328,-1232), cutting across the first hire's square. Counting the two-cell chaser's footprint
+  against the hire moves the turn to (1360,-1232). The buyer clears the row before b and d.
+  The original `tavern-hire-view.j` matches all 133 observations, including the Camp sale.
+  The buyer's exact position and facing still differ. See [the controls](neutral-shops.md)
+  and `t_pawn_queue.c`.
+
+## What still differs
+
 - `CreateUnit` puts some buildings elsewhere than 1.29.2 (#2125), so a unit leaving such a building lands elsewhere
   too, even when its offset is right.

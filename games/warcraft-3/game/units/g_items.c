@@ -1085,7 +1085,7 @@ static float G_PawnTurnOffset(edict_t const *source) {
     return Vector2_len(&dir) <= 0.001f ? 0 : acosf(cosf(atan2f(dir.y, dir.x) - source->facing));
 }
 
-static bool G_PawnItemOrderActive(edict_t const *carrier) {
+bool G_PawnItemOrderActive(edict_t const *carrier) {
     return carrier && carrier->currentmove == &item_move_pawn && carrier->orders && carrier->orders->item_drop;
 }
 
