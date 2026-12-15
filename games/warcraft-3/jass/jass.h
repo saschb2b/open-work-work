@@ -96,6 +96,10 @@ struct jass_context {
     jassFunc_t const *func;
 };
 
+/* Numeric natives and script operators share the VM's single-precision rounding. */
+float jass_real_mul(float a, float b);
+float jass_real_div(float a, float b);
+
 int32_t jass_checkinteger(jass_t *j, int index);
 float jass_checknumber(jass_t *j, int index);
 bool jass_checkboolean(jass_t *j, int index);

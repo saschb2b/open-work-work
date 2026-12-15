@@ -110,8 +110,10 @@ CONVERT_FUNC(EffectType, effecttype);
 
 MATH_FUNC(Deg2Rad, DEG2RAD, number, number);
 MATH_FUNC(Rad2Deg, RAD2DEG, number, number);
-MATH_FUNC(Sin, sin, number, number);
-MATH_FUNC(Cos, cos, number, number);
+/* Retail peaks stop one float short of unity. Host rounding to +/-1 changed integer projections. */
+static float G_TrigPeak(float x) { return fabsf(x) == 1.0f ? copysignf(0x1.fffffep-1f, x) : x; }
+uint32_t Sin(jass_t *j) { return jass_pushnumber(j, G_TrigPeak(sin(jass_checknumber(j, 1)))); }
+uint32_t Cos(jass_t *j) { return jass_pushnumber(j, G_TrigPeak(cos(jass_checknumber(j, 1)))); }
 MATH_FUNC(Tan, tan, number, number);
 MATH_FUNC(Atan, atan, number, number);
 MATH_FUNC(I2R, (float), integer, number);
@@ -164,6 +166,18 @@ static double G_TruncFloat(double x) {
     float const f = (float)x;
     return fabs(f) > fabs(x) ? nextafterf(f, 0.0f) : f;
 }
+/* Build the scale separately. Multiplying the parsed digits by ten repeatedly lost
+ * precision from the twelfth digit onward. The same powers yield all 38 measured tenths. */
+static float G_DecimalScale(uint32_t n) {
+    float scale = 1, power = 10;
+    while (n) {
+        if (n & 1) scale = jass_real_mul(scale, power);
+        n >>= 1;
+        if (n) power = jass_real_mul(power, power);
+    }
+    return scale;
+}
+
 /* A string as 1.29.2's S2R reads it, measured on tools/parity/probes/string-to-real.j (2026-12-13,
  * custom-map-script-contracts.md): an optional sign, digits and one '.', up to the first other character, with no
  * space before it ("  1.5" is 0, "2.5abc" 2.5, "1e3" and "1,5" 1). It keeps nine significant digits, a whole digit
@@ -171,20 +185,9 @@ static double G_TruncFloat(double x) {
  * decimals kept, each step truncated to float, so S2R("1.5") is 1.50000012 and S2R("0.1") differs from
  * S2R("0.10"). Past float's range, and past 37 decimals, it reads 0. This used atoi: S2R("1.5") was 1 (#973). */
 static float G_StringToReal(cstring_t s) {
-    /* float bits of 1.29.2's tenths, 10^-n for n = 0..37 decimals, each read from S2R("0.0...01"): 0 to 6 ulps
-     * above the nearest float */
-    static uint32_t const tenths[] = {
-        0x3f800000, 0x3dccccce, 0x3c23d70b, 0x3a83126f, 0x38d1b718, 0x3727c5ae, 0x358637be, 0x33d6bf97,
-        0x322bcc78, 0x30897060, 0x2edbe701, 0x2d2fec01, 0x2b8cbccd, 0x29e12e16, 0x283424df, 0x26901d7d,
-        0x24e69598, 0x233877ad, 0x219392f0, 0x1fec1e50, 0x1e3ce50c, 0x1c971da2, 0x1af1c906, 0x19416d9e,
-        0x179abe17, 0x15f7968d, 0x1446120b, 0x129e74d5, 0x10fd87b9, 0x0f4ad2fd, 0x0da24263, 0x0c01ceb5,
-        0x0a4fb123, 0x08a6274e, 0x0704ec3f, 0x0554ad34, 0x03aa2428, 0x02081cec,
-    };
     bool const neg = *s == '-';
     bool point = false;
     uint32_t v = 0, sig = 0, decimals = 0, scale = 0;
-    float tenth;
-    double x;
     s += *s == '-' || *s == '+';
     for (; isdigit((unsigned char)*s) || (*s == '.' && !point); s++) {
         if (*s == '.')
@@ -194,14 +197,15 @@ static float G_StringToReal(cstring_t s) {
         else
             sig += v || *s != '0', v = v * 10 + (uint32_t)(*s - '0'), decimals += point;
     }
-    if (decimals >= sizeof(tenths) / sizeof(*tenths)) return 0.0f;
-    for (x = G_TruncFloat(v); scale; scale--) {
-        if (x * 10 > FLT_MAX) return 0.0f;
-        x = G_TruncFloat(x * 10);
+    if (decimals > 37 || scale > 30) return 0.0f;
+    float x = (float)G_TruncFloat(v);
+    if (decimals) x = jass_real_div(x, G_DecimalScale(decimals));
+    if (scale) {
+        float const factor = G_DecimalScale(scale);
+        if ((double)x * factor > FLT_MAX) return 0.0f;
+        x = jass_real_mul(x, factor);
     }
-    memcpy(&tenth, &tenths[decimals], sizeof(tenth));
-    x = G_TruncFloat(x * tenth);
-    return (float)(neg ? -x : x);
+    return neg ? -x : x;
 }
 /* 1.29.2 clamps before narrowing. atoi could wrap and a direct real cast could overflow.
  * Double represents both integer bounds exactly, whereas float rounds INT32_MAX up to 2^31. */
@@ -245,7 +249,16 @@ static void G_FormatReal(char *out, size_t size, float r, int32_t width, int32_t
             prec--;
         }
     }
-    int const n = snprintf(digits, sizeof(digits), "%.0f", whole);
+    /* Retail prints a signed-range integer followed by one zero per division.
+     * Printing the complete binary float exposed different low decimal digits. */
+    int zeros = 0;
+    while (whole > INT32_MAX) {
+        whole = jass_real_div((float)whole, 10.0f);
+        zeros++;
+    }
+    int const n = snprintf(digits, sizeof(digits), "%.0f", whole) + zeros;
+    memset(digits + n - zeros, '0', zeros);
+    digits[n] = '\0';
     snprintf(out, size, "%s%*s%s.%0*u", r < 0 ? "-" : "", MAX(width - n - prec, 0), "", digits, MAX(prec, 1), frac);
 }
 uint32_t R2S(jass_t *j) {
