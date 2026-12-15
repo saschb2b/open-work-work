@@ -232,7 +232,9 @@ font_t *R_LoadFont(cstring_t filename, uint32_t size) {
         return NULL;
     }
 
-    size = MAX(9, size);
+    /* A small label's glyphs must fit its authored steps. R_LoadGlyphSet already rounds
+     * the screen em to at least one pixel. Keep a nonzero scale for an empty size. */
+    size = MAX(1, size);
     font_t const *same = NULL;
     for (font_t *cached = r_fonts; cached; cached = cached->next) {
         if (strcasecmp(cached->filename, filename)) continue;

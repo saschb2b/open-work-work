@@ -1291,10 +1291,12 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
     blocked_flags = normalize_blocked_flags(params->blocked_flags);
     radius_cells = footprint_cells(params->radius);
     if (!closest_pathable_node_original_flags(params->from, params->radius, blocked_flags, &start) ||
-        !closest_pathable_node_original_flags(params->target, params->radius, blocked_flags, &target) ||
-        abs(start.x - target.x) > PATH_ACCEL_MAX_DISTANCE ||
-        abs(start.y - target.y) > PATH_ACCEL_MAX_DISTANCE)
+        !closest_pathable_node_original_flags(params->target, params->radius, blocked_flags, &target))
         return false;
+    /* A distant second obstruction used to force even a simple detour to wait for the full field (#2732).
+     * Keep the 48-cell gate on repeated steering queries and the expansion cap on every search. */
+    bool const far = MAX(abs(start.x - target.x), abs(start.y - target.y)) > PATH_ACCEL_MAX_DISTANCE;
+    if (far && (!params->detour || blocked)) return false;
 
     if (++path_search_stamp == 0) {
         FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = pathmap.pathnodes[i].veto_stamp = 0;
@@ -1354,14 +1356,16 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
                 *next_node = (pathNode_t){ .heap_pos = -1, .stamp = path_search_stamp,
                                            .veto_stamp = next_node->veto_stamp, .veto = next_node->veto };
             next_node->parent = (int)current; next_node->g = next_g;
-            next_node->f = next_g + path_octile(nx, ny, target.x, target.y);
+            /* Weight the estimate only on long detours. The Battle Tanks walk runs out of nodes
+             * at 1.5 times the estimate and finishes in 1824 at twice the estimate. */
+            next_node->f = next_g + (far ? 2 : 1) * path_octile(nx, ny, target.x, target.y);
             if (next_node->heap_pos < 0) {
                 next_node->heap_pos = (int)heap_count;
                 pathmap.pathheap[heap_count++] = next; path_heap_up(heap_count - 1);
             } else path_heap_up((uint32_t)next_node->heap_pos);
         }
     }
-    if (best_index == start_index)
+    if (params->detour || best_index == start_index)
         return false; /* A pending field may still find a route. No movement yet. */
     *end_index = best_index;
     return true;

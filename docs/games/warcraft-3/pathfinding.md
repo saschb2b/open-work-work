@@ -411,6 +411,18 @@ check. Steering consumes those same points. A failed search leaves the regular f
 partial-route handling intact. `t_move_path_band.c` checks both the grants and the first
 movement of all 100 walkers at both distances.
 
+Two groves can put even the last obstruction outside 48 cells (#2732). On Battle Tanks AI Evolution,
+a light tank ordered from (−16, −432) to (5232, −1600) stayed still through the first three half-second
+samples. Retail 1.29.2 had covered 143 units by the first sample. The granted search for a body with
+collision now tries that longer detour once. Doubling the octile estimate found the last turn in 1,824
+expansions where a weight of 1.5 exhausted the 4,096-node budget. This favours a quick legal route and
+can take a different path from the completed field. A full buffer of 16 turns still works because the
+last leg is checked and direct steering takes over when it comes into view.
+
+The distance limit stays in force for repeated steering, occupancy checks and cell walkers that need
+the field's straight step to hold their rows (#1430). A partial detour never starts the unit toward a
+possible dead end (#1119). See `wc3_move_long_grove`, `wc3_move_long_columns` and `wc3_move_partial_turn`.
+
 While a resumable request is pending, `unit_changeangle*()` leaves both `movement->flow_generation == 0` and `movement->flow_direct == false`. `unit_moveindirection()` treats that pair as "no heading resolved this tick" and does not commit a step. This shared guard is important: a caller must never turn a pending route into movement along the unit's stale facing.
 
 Plain Move also keeps the stand presentation while that pair is clear. The order switches to walk only after direct steering or a completed flow field supplies a heading; starting the walk pose at order submission made the old facing look like an incorrect first turn during a long route build.

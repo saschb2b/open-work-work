@@ -6,9 +6,8 @@
  */
 #include "player/smart_tree.h"
 
-/* Fix (#1973): give the unit a Smart order at the live tree's point, which it walks to and stops short of where the
- * tree blocks. The right-click did nothing for it before. True when the unit took the order. */
-bool G_SmartTreeWalk(edict_t *ent, edict_t *tree, bool queued, uint32_t player) {
+/* The canopy is the picked widget, but the point below the cursor can be well clear of the trunk (#2732). */
+bool G_SmartTreeWalk(edict_t *ent, edict_t *tree, pointOrderParams_t const *order) {
     if (tree->targtype != TARG_TREE || !G_IsDestructable(tree) || M_IsDead(tree)) return false;
-    return G_IssueUnitPointOrder(ent, "smart", &tree->s.origin2, queued, player, 0.0f);
+    return unit_issue_point_order(ent, "smart", order);
 }
