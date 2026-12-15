@@ -385,6 +385,7 @@ jassModule_t jass_funcs[] = {
     { "GetTournamentFinishSoonTimeRemaining", GetTournamentFinishSoonTimeRemaining },
     { "GetTournamentFinishNowRule", GetTournamentFinishNowRule },
     { "GetTournamentFinishNowPlayer", GetTournamentFinishNowPlayer },
+    { "GetTournamentScore", GetTournamentScore },
     { "GetWinningPlayer", GetWinningPlayer },
     { "TriggerRegisterEnterRegion", TriggerRegisterEnterRegion },
     { "GetTriggeringRegion", GetTriggeringRegion },

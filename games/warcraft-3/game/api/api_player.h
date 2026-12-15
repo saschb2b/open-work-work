@@ -1,4 +1,5 @@
 #include "player/player_state.h"
+#include "session/tournament_score.h"
 #include "script/player_state_events.h"
 #include "units/food.h"
 
@@ -394,6 +395,11 @@ uint32_t GetPlayerStructureCount(jass_t *j) {
     }
     return jass_pushinteger(j, count);
 }
+uint32_t GetTournamentScore(jass_t *j) {
+    player_t const *player = jass_checkhandle(j, 1, "player");
+    return jass_pushinteger(j, player ? G_TournamentScore(PLAYER_NUM(player)) : 0);
+}
+
 uint32_t GetPlayerScore(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     uint32_t *whichScore = jass_checkhandle(j, 2, "playerscore");
