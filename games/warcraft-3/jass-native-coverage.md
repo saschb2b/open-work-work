@@ -9,9 +9,9 @@ In ordinary melee, `GetTournamentFinishSoonTimeRemaining` returns 0.0,
 `GetTournamentFinishNowRule` returns 0, and `GetTournamentFinishNowPlayer` returns
 a null player. The engine has no JASS tournament finish event context. Retail
 1.29.2 returned these defaults on Echo Isles with a human and a computer.
-The same probe found that tournament score can differ from `GetPlayerScore`'s
-total, so the score getter remains open. See [the normal-melee measurements](https://github.com/saschb2b/open-work-work/issues/2017#issuecomment-7720532808)
-and `wc3_jass_tournament_finish.*`.
+`GetTournamentScore` reads current unit and structure costs plus living hero XP.
+See [the ownership and timing controls](../../docs/games/warcraft-3/retail-score-experiments.md#tournament-score),
+`wc3_jass_tournament_score.*` and `wc3_jass_tournament_finish.*`.
 
 `UnitHasBuffsEx` and `UnitCountBuffsEx` use the same tally. They include the timed stock Devotion effect for a
 matching aura filter, and both removal natives use its existing provider refresh schedule. See

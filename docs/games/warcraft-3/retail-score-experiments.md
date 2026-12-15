@@ -12,6 +12,32 @@ files are evidence artifacts, not inputs that a clean checkout can assume are
 present. Keep each run's map, trace, screenshot, game version and observed
 difficulty together.
 
+## Tournament score
+
+`GetTournamentScore` works during ordinary play. In `session/g_score.c`, the getter sums each current
+owner's live units and structures at their UnitBalance gold plus lumber cost, plus each living hero's
+current XP. It reads the entities on demand. The score screen's cumulative production and tenfold XP
+weight would give different results. A null player and an empty seat both returned zero.
+
+To reproduce on 1.29.2 TFT Echo Isles, skip melee initialization, use two empty seats, and sample both
+scores synchronously after each change. These are individual contributions measured for #2017.
+
+| Change | Tournament points |
+|---|---:|
+| Footman, then injure or hide it | 135 throughout |
+| Rifleman, Town Hall | 235, 590 |
+| Archmage at 0, 1, 199, 200 and 537 XP | 525, 526, 724, 725, 1062 |
+| Set bank to 1200 gold and 250 lumber, or grant Iron Forged Swords | No change |
+| Transfer a unit, hall or hero | Full value moves, including XP |
+| Kill the transferred object | Full value disappears immediately |
+| Remove a living unit | Still counted in the same call stack, gone one second later |
+
+In a separate run, order a Town Hall to train a Peasant and another player's Peasant to build a Farm.
+Four seconds later the queued worker still added zero and the unfinished Farm already added 100 (80 + 20).
+
+Replay the paired ownership, XP, bank, death and removal cases with
+`python3 tools/oww.py parity tools/parity/probes/tournament-score.j --stock "Maps/FrozenThrone/(2)EchoIsles.w3x" --record --timeout 55`.
+
 ## What was measured
 
 The reference is TFT retail 1.29.2 on `Maps\\FrozenThrone\\Campaign\\UndeadX07c.w3x`.

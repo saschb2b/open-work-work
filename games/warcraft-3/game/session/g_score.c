@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "session/tournament_score.h"
 
 static gameClient_t *G_ScoreClient(uint32_t player) {
     gameClient_t *client;
@@ -202,6 +203,18 @@ void G_PlayerScoreResourceIncome(player_t *player, uint32_t resource_state,
  * first approximation; compare each value with stock WC3 before finalizing. */
 static int32_t G_ScoreClamp(uint64_t value) {
     return (int32_t)MIN(value, (uint64_t)INT32_MAX);
+}
+
+/* Retail scores current ownership, including hidden units until their deferred free.
+ * Death removes both cost and XP immediately, unlike the historical score screen. */
+int32_t G_TournamentScore(uint32_t player) {
+    uint64_t value = 0;
+    FILTER_EDICTS(unit, unit->inuse && unit->s.player == player && unit->data.UnitBalance) {
+        if (unit->svflags & SVF_DEADMONSTER || G_UnitHasFlag(unit, UNIT_FLAG_TRAINING)) continue;
+        value += G_ScoreUnitValue(unit);
+        if (G_UnitIsHero(unit) && unit->unit_state) value += unit->unit_state->hero.xp;
+    }
+    return G_ScoreClamp(value);
 }
 
 /* Candidate retail scoring rule: researched levels across the full, authored,
