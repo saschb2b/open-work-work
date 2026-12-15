@@ -19,6 +19,7 @@ void reset_test_state(void);
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
 void setup_test_world(void);
 void test_first_farm(vec2_t mine, vec2_t block, vec2_t want);
+void test_twelve_trees(float const spots[12][2], uint32_t const *want);
 void test_tree_orders(float const spots[8][2], uint32_t const *want, uint32_t count);
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
