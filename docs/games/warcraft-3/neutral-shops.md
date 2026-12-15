@@ -252,6 +252,13 @@ Hero 204 away. They now sell about 231 and 227 away. The crowded west callback m
 south-west callbacks still differ at 1.30 and 1.80 s against 1.20 and 2.16 s. The nearer Hero in retail
 stops at (-185,-185), in the further Hero's way. See `t_pawn_approach.c` and `t_pawn_stop.c`.
 
+The diagonal stop also occurs alone. Remove neutral hostiles and send one north-facing Paladin at a
+time to the same merchant with a Circlet. From offsets (-216,-216) and (-283,-283), retail pays at
+(-185.676,-185.051) and (-184.792,-184.596). The Hero stays there after the callback. In a separate
+test, face the shop before issuing the order and inspect the inventory during the call. At 45 degrees
+the item leaves immediately at distance 232 and stays at 234, just as on the axes. Keep this initial
+reach separate from the walking stop when investigating #2259.
+
 1.29.2 exposes `dropitem` while the pawn order is active, including inside the sale callbacks. The order itself
 emits no issued-order event. The sale runs player pawn, unit pawn, player drop and unit drop callbacks before
 the item leaves its inventory and the bank changes. During pawn, `GetSoldItem` is the carried item,

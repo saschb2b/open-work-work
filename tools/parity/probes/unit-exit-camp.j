@@ -1,5 +1,5 @@
-// PROBE (issue #1775): where 1.29.2 lets a Mercenary Camp's Forest Troll Berserker (nftb, collision 32) out. k2 and k3
-// match ours; k1 does not: 1.29.2 passes over spots near that site's doodads (see unit-exit-spot.md).
+// PROBE (#1775, #2191): where a Mercenary Camp lets a Forest Troll Berserker (nftb, collision 32) out.
+// k1 reaches the north row at (1680,-720). k2 and k3 take the first south spot (see unit-exit-spot.md).
 //   k1  camp alone at tavern-hire-view.j's site (1800,-1000), buyer Footman north at (1792,-740)
 //   k2  camp alone on open ground (2496,-1920), buyer north at (2496,-1700)
 //   k3  camp at (3200,-1920) with a Tavern on its north side (3200,-1536), buyer east at (3420,-1920)

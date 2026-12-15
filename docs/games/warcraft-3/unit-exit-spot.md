@@ -7,9 +7,10 @@ building (`units/g_building.c`).
 
 ## The rule (1.29.2, measured for #1775)
 
-- **Centre.** The centre of the 32-unit pathing cell south-west of the producer's origin, `(x - 16, y - 16)`. A
-  building's origin is a cell corner.
-- **Walk.** `G_WalkFreeSpotRings` in 32-unit steps out to 31 rings. This is the ring walk of `CreateUnit`'s free-spot
+- **Centre.** The centre of the 32-unit cell containing the producer's origin. A building on a cell corner
+  uses the cell to its north-east, `(x + 16, y + 16)`.
+- **Walk.** `G_WalkRingsFrom` in 32-unit steps out to 31 rings. Start one ring beyond half the shorter
+  texture dimension in cells. This is the ring walk of `CreateUnit`'s free-spot
   search ([where CreateUnit puts a unit next to units](unit-placement-cells.md)): each ring starts from its
   south-west corner, goes east along the south row, north up the east column, west along the north row and south
   down the west column, and tests each spot after its step.
@@ -20,8 +21,8 @@ building (`units/g_building.c`).
   - its [square of pathing cells](pathing-footprint.md) is clear of other blocking walkers' squares.
 - **The first spot that fits is used**, and the unit faces away from the producer's origin.
 
-The texture rule sets the first ring. A 12x12 Barracks or Tavern lets units out on ring 6, 208 south of the origin.
-A 16x16 Castle lets them out on ring 8, 272 south. The rule does not depend on the producer's facing.
+The texture rule sets the first ring. A 12x12 Barracks or Tavern lets units out on ring 7, 208 south of the origin.
+A 16x16 Castle lets them out on ring 9, 272 south. The rule does not depend on the producer's facing.
 
 | Measured (offsets from the producer's origin) | 1.29.2 | Before #1775 |
 |---|---|---|
@@ -44,30 +45,24 @@ Probe: `tools/parity/probes/unit-exit-spot.j`. It needs `--import war3map.w3u=FI
   (2320,-2128) there, where the old circle check skipped to (2384,-2128). At k3 the Footman is 23 east and
   20 south and holds cells in the Troll's row. Both games skip three spots to (3120,-2128).
   See `t_exit_occupied.c`.
+- **Block the south row to distinguish the ring centres.** Ring 6 around the south-west cell starts
+  at the same (-176,-208) as ring 7 around the north-east cell. Paused Trolls at offsets
+  (-144,-208), (-48,-208), (48,-208) and (144,-208) force the sale to (+240,-208). Blocking the east
+  side too gives (+240,+240). Only the larger ring reaches those corners. See `t_exit_sides.c`.
+- **Read the SELL callback before the unit walks.** At Lost Temple's (1792,-960), `unit-exit-camp.j`
+  and sale c in `tavern-hire-view.j` both give (1680,-720) with the trees present. Remove the trees
+  and hold (1776,-1168) and (1872,-1168) with idle Trolls and the exit becomes (1872,-720).
+  The earlier 288-cell `CreateUnit` comparison agreed on every fit. The search order explains #2191.
+  Later movement can change the result of sampling the same unit three seconds after the sale.
 
 ## What still differs
 
-- In `tavern-hire-view.j`, 1.29.2 lets the Mercenary Camp's Troll out at (1680,-720), on the camp's north side. The
-  camp is at (1792,-960), beside the Tavern. Ours uses (1776,-1200), on the south row. That cell is walkable and
-  buildable in both games (`IsTerrainPathable`), and no unit stands within 700 of the camp. The site causes it, not
-  the Tavern. `unit-exit-camp.j` gives the same miss with the Camp alone there, and matches retail with a Camp alone
-  on open ground and with a Camp next to a Tavern. In the isolated sale the buyer stands at (1904,-784)
-  in both games. Removing trees and occupying the two south slots with idle Trolls still separates the
-  first sale (1872,-720 versus 1584,-784, #2191). Neither the later walk nor earlier sales are necessary
-  for that difference. Creating and immediately removing a Troll at each cell centre from (1520,-1232)
-  through (2000,-688) with the Camp and buyer present gave identical fit results in both games across
-  all 288 cells. Both accepted (1584,-784), (1776,-1200) and (1680,-720). A Troll requested at
-  (1776,-976) moved to (1616,-816) in both. Ordinary unit placement cannot explain the sale difference.
-- In the original four-sale replay, Tavern sales a and d match. At b the Footman stands
-  at (1415,-1188.5) in Open Work Work. Its cells block (1392,-1168) for the Naga.
-  The first free spot is (1488,-1168). At d the Footman has moved to (1342.5,-1224.7) and the
-  same search accepts (1392,-1168). Log exact positions when diagnosing these rows. The probe's
-  `Tv_Round` adds 0.5 before truncating, so it prints -1168 as -1152 and -1200 as -1184.
-- Logging `GetSoldUnit()` before the trigger's teleport and again one and three seconds later on
-  `b2f2ef6d2` separates placement from walking. Retail's Troll stays at (1680,-720) for the first
-  sample and reaches (1483.928,-763.271) by the second. Ours starts at (1776,-1200) and reaches
-  (1795.092,-1246.092) by the first. At b retail accepts (1392,-1168) with the buyer at
-  (1411.659,-1219.516), only 55 units away. Replaying with our buyer at (1414.953,-1188.523)
-  tests a different occupied cell.
+- In the four-sale replay on `8e3a58bfe`, the buyer at (1366.65,-1212.67) blocks (1392,-1168)
+  for sales b and d. Both use (1424,-1168). Retail accepts (1392,-1168) with the buyer at
+  (1411.659,-1219.516) at b, one cell farther south. The probe's `Tv_Round` adds 0.5 before
+  truncating, so it prints -1168 as -1152 and -720 as -704.
+  Pause the invulnerable buyer and the sold units, then put the buyer at the first point before b
+  and the second before d. Both engines give x=1424 at b and x=1392 at d. Use the original replay
+  for c. With the paused buyer at the first point, retail refuses the Camp order and ours accepts it.
 - `CreateUnit` puts some buildings elsewhere than 1.29.2 (#2125), so a unit leaving such a building lands elsewhere
   too, even when its offset is right.
