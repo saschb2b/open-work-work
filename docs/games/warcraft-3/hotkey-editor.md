@@ -87,9 +87,8 @@ Design calls (the `game-design` skill; retail has no such toggle, Reforged has o
   move to a popup, Space is no button's key, and the waiting note names it.
 - **Kept in CustomKeys.txt** (`QuickCast` in the ability's section): the choice travels with the player's hotkeys, to
   another machine and to a guest's game, as the keys do ([custom keys](custom-keys.md#where-it-is-read)), and a
-  third file was not needed. TODO: 1.29.2's reader with a `QuickCast` line is unmeasured; its profile files carry
-  keys the game does not ask for, so an unknown key is expected to be skipped, issue
-  [#2159](https://github.com/saschb2b/open-work-work/issues/2159).
+  third file was not needed. In [1.29.2](custom-keys.md#measured-in-1292), K still called the Peasant to arms
+  with `QuickCast=1` either before or after `Hotkey=K` in `[Amil]`.
 
 ## The Grid
 
