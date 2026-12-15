@@ -116,7 +116,18 @@ Item purchase still requires inventory capacity even when Aneu is more permissiv
 tome, rune or ability-less quest powerup (`G_ItemTypeUsedOnAcquire`, the same rule as world pickup, asked by item type because
 the item does not exist yet) can be bought with a full inventory, and `G_PickupItem` uses it at once. Unit purchase does not incorrectly require an
 inventory. The selected item shop's inventory panel borrows the resolved inventory patron's display while the shop remains the selected
-world entity. Open Work Work still resolves patrons on demand rather than persisting Warsmash's explicit per-player selected patron.
+world entity.
+
+The neutral interaction ability's `DataC1` exposes the authored `Anei` Select User command. Selecting it leaves the
+shop selected and asks for a controlled, eligible unit in its interaction radius. A refused target leaves the cursor
+in targeting mode. The owning machine's live view keeps a valid explicit choice for the arrow, card, and purchase
+checks. Two machines sharing one player can choose different patrons and still spend from that player's shared balance.
+A selection or map change clears the live choice, and loading starts with fresh views.
+
+In the 1.29.2 Merchant control for #2053, moving the chosen Archmage outside the activation radius cleared the
+marker and blocked purchases with no charge despite the Paladin remaining nearby. Returning the Archmage made the
+automatic Paladin the purchaser again. Other reacquisition sequences while that unit remains outside the radius
+are unmeasured.
 
 ## Command Card And Purchase
 

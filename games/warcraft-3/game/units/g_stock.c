@@ -232,6 +232,16 @@ static bool G_ShopShowsPatronIndicator(edict_t const *shop) {
     return true;
 }
 
+static bool G_ShopHasSelectUser(edict_t const *shop) {
+    cstring_t abilities = shop && shop->data.UnitAbilities ? shop->data.UnitAbilities->abilList : NULL;
+    if (!abilities) return false;
+    PARSE_LIST(abilities, ability, parse_segment) {
+        if (strlen(ability) == 4 && G_AbilityIsNeutralBuilding(G_AbilityCodeName(ability)) &&
+            S_SpellData(FS_SLKKey(ability), 1, 3) != 0.0f) return true;
+    }
+    return false;
+}
+
 static gameClient_t *G_ShopRequirementsOwner(gameClient_t *buyer, edict_t const *shop) {
     if (shop && shop->s.player != PLAYER_NEUTRAL_PASSIVE) {
         gameClient_t *owner = G_GetPlayerClientByNumber(shop->s.player);
@@ -380,15 +390,32 @@ static bool G_ShopPatronEligible(edict_t const *shop, edict_t const *unit, bool 
     return G_ShopPatronMatchesInteraction(G_ShopInteractionType(shop), unit, require_inventory);
 }
 
-/* Warsmash's CAbilityNeutralBuilding stores one eligible unit per player and
- * periodically reacquires it within DataA according to DataB interaction type.
- * Open Work Work resolves the nearest valid controllable unit deterministically when
- * shop state is requested; item purchases additionally require inventory capacity. */
+static bool G_ShopPatronControllable(gameClient_t *client, edict_t *shop, edict_t *patron, bool require_inventory) {
+    return patron && patron->inuse && patron != shop && G_UnitCanControl(client, patron) &&
+        G_ShopPatronMatchesInteraction(G_ShopInteractionType(shop), patron, require_inventory);
+}
+
+/* Find one patron for the current machine's card, indicator and transactions. */
 static edict_t *G_FindShopPatronInternal(gameClient_t *client, edict_t *shop, bool require_inventory) {
     edict_t *best = NULL;
     float best_distance = FLT_MAX;
 
     if (!G_CanUseShop(client, shop)) return NULL;
+    shopView_t *view = G_ViewShop(client);
+    if (view && view->shop == shop && view->shop_spawn == shop->spawn_time && view->patron &&
+        G_GetMainSelectedUnit(client) == shop) {
+        edict_t *patron = view->patron;
+        if (patron->spawn_time == view->patron_spawn && G_ShopPatronControllable(client, shop, patron, require_inventory)) {
+            /* A moving explicit patron can temporarily leave the card without a buyer, even with other units
+             * nearby. On its return the measured shop chose the automatic patron again (#2053). */
+            if (!G_ShopPatronInRange(shop, patron)) {
+                view->patron_left = true;
+                return NULL;
+            }
+            if (!view->patron_left) return patron;
+        }
+        view->patron = NULL;
+    }
     FILTER_EDICTS(unit,
         unit->inuse && unit != shop && G_UnitCanControl(client, unit) &&
         G_ShopPatronEligible(shop, unit, require_inventory)) {
@@ -452,35 +479,102 @@ edict_t *G_FindUnitShopPatron(gameClient_t *client, edict_t *shop) {
     return G_FindShopPatronInternal(client, shop, false);
 }
 
+static bool G_ShopSelectTarget(edict_t *player, edict_t *target) {
+    gameClient_t *client = player->client;
+    edict_t *shop = G_GetMainSelectedUnit(client);
+    shopView_t *view = G_ViewShop(client);
+    if (!view || !G_ShopHasSelectUser(shop) || !G_CanUseShop(client, shop)) return false;
+    if (!G_ShopPatronControllable(client, shop, target, G_IsItemShop(shop))) {
+        G_ShowCommandErrorKey(player, "Targetally", NULL);
+        return false;
+    }
+    if (!G_ShopPatronInRange(shop, target)) {
+        G_ShowCommandErrorKey(player, "Notinrange", NULL);
+        return false;
+    }
+    view->shop = shop;
+    view->shop_spawn = shop->spawn_time;
+    view->patron = target;
+    view->patron_spawn = target->spawn_time;
+    view->patron_left = false;
+    Get_Portrait_f(player);
+    return true;
+}
+
+static bool G_ShopSelectGround(edict_t *player, vec2_t const *point) {
+    (void)point;
+    G_ShowCommandErrorKey(player, "Targetally", NULL);
+    return false;
+}
+
+static edict_t *G_ShopUser(gameClient_t *client, edict_t *shop) {
+    return G_IsItemShop(shop) ? G_FindShopPatron(client, shop) : G_FindUnitShopPatron(client, shop);
+}
+
+void G_BeginShopSelectUser(edict_t *player, edict_t *shop) {
+    gameClient_t *client = player->client;
+    if (!G_ShopHasSelectUser(shop) || !G_ShopUser(client, shop)) return;
+    UI_AddCancelButton(player);
+    client->menu.on_entity_selected = G_ShopSelectTarget;
+    client->menu.on_location_selected = G_ShopSelectGround;
+    client->menu.supports_order_queue = false;
+}
+
+static edict_t *G_ViewShopArrow(shopView_t const *view) {
+    edict_t *arrow = view ? view->arrow : NULL;
+    if (!arrow || !arrow->inuse || arrow->spawn_time != view->arrow_spawn ||
+        arrow->status_effect_code != WC3_EFFECT_SHOP_PATRON_ARROW) return NULL;
+    return arrow;
+}
+
+void G_ClearShopView(shopView_t *view) {
+    edict_t *arrow = G_ViewShopArrow(view);
+    if (arrow) G_FreeEdict(arrow);
+    *view = (shopView_t){ 0 };
+}
+
+bool G_ShopArrowInView(uint32_t player, edict_t const *arrow) {
+    gameClient_t *client = player < MAX_PLAYERS ? G_GetPlayerClientByNumber(player) : NULL;
+    return client && G_ViewShopArrow(G_ViewShop(client)) == arrow;
+}
+
 /* Keep the Aneu customer arrow attached to the patron for the player's
  * currently focused shop. The effect is presentation-only; patron choice and
  * purchase validation remain derived from the authoritative shop rules. */
 void G_UpdateShopPatronEffect(gameClient_t *client) {
     static float const patron_arrow_yaw = -0.78539816339f; // radians; southeast-facing authored arrow orientation
-    edict_t *client_entity, *shop, *patron = NULL, *existing = NULL;
+    edict_t *client_entity, *shop, *patron, *existing;
+    shopView_t *view;
     cstring_t art;
 
     if (!client || client->ps.number >= MAX_PLAYERS) return;
     client_entity = G_GetPlayerEntityByNumber(client->ps.number);
     if (!client_entity || client_entity->client != client) return;
+    view = G_ViewShop(client);
+    if (!view) return;
     shop = G_GetMainSelectedUnit(client);
-    if (shop && G_ShopShowsPatronIndicator(shop)) {
-        if (G_CanUseItemShop(client, shop))
-            patron = G_FindShopPatron(client, shop);
-        else if (G_CanUseUnitShop(client, shop)) {
-            patron = G_FindUnitShopPatron(client, shop);
-            if (patron == shop) patron = NULL; /* no customer to mark */
-        }
+    if (view->shop != shop || (shop && view->shop_spawn != shop->spawn_time)) {
+        G_ClearShopView(view);
+        view->shop = shop;
+        view->shop_spawn = shop ? shop->spawn_time : 0;
     }
-
-    FILTER_EDICTS(effect, effect->inuse && effect->status_effect_code == WC3_EFFECT_SHOP_PATRON_ARROW &&
-                  effect->owner == client_entity) {
-        existing = effect;
-        break;
+    patron = G_ShopUser(client, shop);
+    bool const can_select_user = patron && G_ShopHasSelectUser(shop);
+    if (can_select_user != view->can_select_user) {
+        view->can_select_user = can_select_user;
+        G_InvalidateCommands(client);
+    }
+    if (patron == shop || !G_ShopShowsPatronIndicator(shop)) patron = NULL;
+    existing = G_ViewShopArrow(view);
+    /* Arrows saved before the live view is initialized are unclaimed. */
+    if (!existing) FILTER_EDICTS(effect, effect->inuse && effect->status_effect_code == WC3_EFFECT_SHOP_PATRON_ARROW &&
+                                effect->owner == client_entity && !G_ViewOwnsShopArrow(effect)) {
+        G_FreeEdict(effect);
     }
     if (existing && existing->goalentity == patron && patron &&
         existing->damage == patron->spawn_time) return;
     if (existing) G_FreeEdict(existing);
+    view->arrow = NULL;
     if (!patron) return;
 
     /* AbilityFunc TargetArt permits map-authored overrides; the stock asset
@@ -497,6 +591,8 @@ void G_UpdateShopPatronEffect(gameClient_t *client) {
         existing->svflags |= SVF_OWNER_ONLY;
         existing->owner = client_entity;
         existing->facing = patron_arrow_yaw;
+        view->arrow = existing;
+        view->arrow_spawn = existing->spawn_time;
     }
 }
 
@@ -948,6 +1044,18 @@ void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
              "%s|cffffcc00%s|r", used ? "|n" : "", reason);
 }
 
+static void G_ShopPatronRequirement(gameCommandButton_t *button) {
+    char text[128];
+    UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
+    cstring_t heading = UI_GetString("REQUIRESTOOLTIP");
+    cstring_t patron = UI_GetString("REQUIRESNEARPATRON");
+    snprintf(text, sizeof(text), "%s|n - %s|r",
+             strcmp(heading, "REQUIRESTOOLTIP") ? heading : "|cffffff00Requires:",
+             strcmp(patron, "REQUIRESNEARPATRON") ? patron : "Nearby Patron");
+    button->disabled = button->unmet = 1;
+    UI_AppendTooltipRequirement(button, text, true);
+}
+
 /* Builds the visible merchandise card while revalidating patron, stock, and resources. */
 uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
     gameClient_t *client = params ? params->client : NULL;
@@ -983,7 +1091,7 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
                                               requirement_reason, sizeof(requirement_reason))) {
             G_DisableShopButton(button, requirement_reason);
         } else if (!patron) {
-            G_DisableShopButton(button, "No eligible purchaser is nearby.");
+            G_ShopPatronRequirement(button);
         } else if (wares->items[i].current <= 0) {
             G_DisableShopButton(button, "Out of stock.");
             if (wares->items[i].delay_end > wares->items[i].delay_start) {
@@ -1070,6 +1178,19 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
     return count;
 }
 
+static bool G_BuildShopSelectUser(shopItemButtonsParams_t const *params, uint8_t count) {
+    gameCommandButton_t *button = &params->buttons[count];
+    edict_t *shop = params->shop;
+    if (!G_ShopShowsMerchandise(params->client, shop) || !G_ShopHasSelectUser(shop) ||
+        !G_BuildCommandButton(shop, "Anei", false, 0, button)) return false;
+    uint32_t const cell = G_CommandButtonCellBit(button);
+    if (!cell) return false;
+    FOR_LOOP(i, count) if (G_CommandButtonCellBit(&params->buttons[i]) == cell) return false;
+    strlcpy(button->command, SHOP_SELECT_USER_COMMAND, sizeof(button->command));
+    if (!G_ShopUser(params->client, shop)) G_ShopPatronRequirement(button);
+    return true;
+}
+
 /* The shop's card as 1.29.2 lays it out (command-card-layout.md#a-shops-card): the items in list order, one with no
  * Buttonpos at 0,0; then the sold units, first each one whose cell no earlier unit names, then the others in list
  * order; then a Tavern's dead Heroes. G_ResolveCommandButtonCollisions moves the clashing ones in that order. The
@@ -1108,7 +1229,9 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
     sub.max_buttons = (uint8_t)(params->max_buttons - count);
     added = G_GetAwakenButtons(&sub);
     FOR_LOOP(i, added) params->buttons[count].x = params->buttons[count].y = UINT8_MAX, count++; /* first free cell */
-    return G_ResolveCommandButtonCollisions(params->buttons, count, 0);
+    count = G_ResolveCommandButtonCollisions(params->buttons, count, 0);
+    if (count < params->max_buttons && G_BuildShopSelectUser(params, count)) ++count;
+    return count;
 }
 
 bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {

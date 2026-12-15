@@ -16,6 +16,19 @@ typedef struct {
 
 shopPawnValue_t G_ShopPawnValue(edict_t const *item);
 
+typedef struct {
+    edict_t *shop, *patron, *arrow;
+    uint32_t shop_spawn, patron_spawn, arrow_spawn;
+    bool patron_left, can_select_user;
+} shopView_t;
+
+#define SHOP_SELECT_USER_COMMAND "shopselectuser"
+shopView_t *G_ViewShop(gameClient_t const *client);
+bool G_ViewOwnsShopArrow(edict_t const *arrow);
+void G_ClearShopView(shopView_t *view);
+bool G_ShopArrowInView(uint32_t player, edict_t const *arrow);
+void G_BeginShopSelectUser(edict_t *player, edict_t *shop);
+
 #define SHOP_OPEN_DELAY 2000 // ms; 1.29.2's Goblin Merchant sold nothing until after 2 s from its creation, on Lost Temple and when made at 10 s (shop-restock.j, #1767); G_ShopPurchaseItem
 
 #endif
