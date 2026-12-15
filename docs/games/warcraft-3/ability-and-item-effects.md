@@ -242,6 +242,23 @@ speed zero. At 0, 0.4, 0.8, 1.2 and 2 seconds the flash peaks in column two and 
 The Farms above sample ten times those offsets. Only the last has raised scaffolding at 20 seconds.
 The generated Birth fixture in `wc3_jass_effect_time.*` starts at 1001 ms to catch absolute frame writes.
 
+In 1.29.2 the arguments to `BlzSetSpecialEffectOrientation` turn point art about **X, Y, Z** in
+radians. Yaw tips the rider toward −Y, Pitch tips the horse's nose down and Roll turns it north.
+The model matrix is `Rx(yaw) Ry(pitch) Rz(roll)` on column vectors (`Matrix4_rotate` with
+`ROTATE_ZYX`). Unit facing uses different conventions. Each setter replaces its own component.
+The snapshot heading carries Roll. Nonselectable point art has neither hover text nor a socket,
+so its game-specific `hover_value` carries Yaw in the low half and Pitch in the high half, each
+in 65536 steps per turn. The view matrix cache includes this value. Attached art follows its parent
+and named sockets keep the parent number in that field.
+
+Pack `tools/parity/probes/effect-rotation.j` into a new map using `maptool -script`. Run
+`python3 tools/oww.py retail build/rotation.w3x --size 1024x768 --timeout 46 --do 'wait 30; shot axes'`.
+At frame 480 here and in the retail shot the top row shows identity and single quarter turns.
+The middle row repeats them through Orientation and sets Yaw twice. The front row shows
+(0.6, 0.9, 1.3) together, separately in both orders, then with Pitch reset to zero.
+An earlier control with all three angles at 1.5707963 gave different retail poses for reversed
+calls at the Pitch singularity. This build retains the independent components there.
+
 The Undead01 intro trace showed two `MassTeleportCaster` effects being added, but cleanup called `DestroyEffect` only for the later handle. The earlier JASS handle was overwritten and lost. Its flagged non-looping `Stand` now stops rendering at the sequence boundary, while its edict remains live because no `DestroyEffect` can reach it.
 
 TODO: Decide whether the engine should diagnose or reclaim effects whose last JASS handle reference is overwritten. A variable reassignment alone does not prove the handle is lost; another JASS variable or array entry may still alias it. The JASS VM currently exposes global assignment names at its value-copy point, so an opt-in overwrite trace is feasible for globals; local and array assignments need additional instrumentation.

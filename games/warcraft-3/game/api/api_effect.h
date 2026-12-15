@@ -1,3 +1,5 @@
+#include "games/warcraft-3/common/effect_rotation.h"
+
 uint32_t AddWeatherEffect(jass_t *j) {
     box2_t const *where = jass_checkhandle(j, 1, "rect");
     uint32_t effectID = (uint32_t)jass_checkinteger(j, 2);
@@ -176,15 +178,35 @@ uint32_t BlzSetSpecialEffectScale(jass_t *j) {
     if (effect) effect->s.scale = jass_checknumber(j, 2);
     return 0;
 }
-/* Yaw is in radians. TODO: entityState_t carries yaw only, so pitch and roll are dropped. */
-uint32_t BlzSetSpecialEffectYaw(jass_t *j) {
+/* Named attachments take their transform from the parent socket. */
+static edict_t *JassPointArt(jass_t *j) {
     edict_t *effect = JassCheckEffect(j);
+    if (!G_UnitHasFlag(effect, UNIT_FLAG_SPECIAL_EFFECT) || effect->goalentity) return NULL;
+    return effect->s.flags & EF_NAMED_ATTACHMENT ? NULL : effect;
+}
+uint32_t BlzSetSpecialEffectYaw(jass_t *j) {
+    edict_t *effect = JassPointArt(j);
+    if (effect)
+        effect->s.hover_value = (effect->s.hover_value & 0xffff0000u) | W3_EffectTurn(jass_checknumber(j, 2));
+    return 0;
+}
+uint32_t BlzSetSpecialEffectPitch(jass_t *j) {
+    edict_t *effect = JassPointArt(j);
+    if (effect)
+        effect->s.hover_value = (effect->s.hover_value & 0xffffu) | W3_EffectTilt(0, jass_checknumber(j, 2));
+    return 0;
+}
+uint32_t BlzSetSpecialEffectRoll(jass_t *j) {
+    edict_t *effect = JassPointArt(j);
     if (effect) effect->facing = jass_checknumber(j, 2);
     return 0;
 }
 uint32_t BlzSetSpecialEffectOrientation(jass_t *j) {
-    edict_t *effect = JassCheckEffect(j);
-    if (effect) effect->facing = jass_checknumber(j, 2);
+    edict_t *effect = JassPointArt(j);
+    if (effect) {
+        effect->s.hover_value = W3_EffectTilt(jass_checknumber(j, 2), jass_checknumber(j, 3));
+        effect->facing = jass_checknumber(j, 4);
+    }
     return 0;
 }
 uint32_t BlzSetSpecialEffectTimeScale(jass_t *j) {

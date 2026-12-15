@@ -40,6 +40,7 @@
 #undef R_EndSplatBatch
 
 #include "test.h"
+#include "test_renderer_effect_rotation.h"
 
 extern void R_TestUseProductionModelLoader(bool enabled);
 extern cstring_t R_TestLastTextureLoad(void);
