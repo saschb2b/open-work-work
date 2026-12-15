@@ -1,0 +1,44 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-14,Gameplay,Sideways drift on a straight two-row march,I1430,1430,2026-12-14,2026-12-15,2704,2026-12-15,2704
+2026-12-14,Gameplay,First movement update after a Move order,I1491,1491,2026-12-14,2026-12-15,2689,2026-12-15,2689
+2026-12-14,Gameplay,Remaining distance at a point destination,I1601,1601,2026-12-14,2026-12-15,2598,,
+2026-12-14,Gameplay,Ending Attack Move at an occupied point,I1625,1625,2026-12-14,2026-12-15,2589,,
+2026-12-14,Gameplay,Armed follower pursuing an enemy,I1626,1626,2026-12-14,2026-12-15,2603,,
+2026-12-14,Gameplay,Direction and distance after a short follow,I1635,1635,,2026-12-15,2591,,
+2026-12-14,Map scripts,Boundary trees in region searches,I1649,1649,2026-12-14,2026-12-15,2552,2026-12-15,2552
+2026-12-14,Gameplay,Thunder Clap against an unlisted player slot,I1659,1659,2026-12-14,2026-12-14,2282,,
+2026-12-14,Map scripts,Avatar finish event and cooldown order,I1709,1709,2026-12-14,2026-12-15,2567,2026-12-15,2567
+2026-12-14,Gameplay,Mass Teleport to a Neutral Hostile Footman,I1710,1710,2026-12-14,2026-12-15,2577,2026-12-15,2577
+2026-12-14,Map scripts,Bloodlust buff after death,I1717,1717,2026-12-14,2026-12-15,2567,2026-12-15,2567
+2026-12-14,Multiplayer,Computer resource panel during replay playback,I1722,1722,2026-12-14,2026-12-15,2583,2026-12-15,2583
+2026-12-14,Gameplay,First reveal and loss on detector scan boundaries,I1725,1725,2026-12-14,2026-12-15,2699,2026-12-15,2699
+2026-12-14,Gameplay,Physical attack order against a Banished unit,I1758,1758,2026-12-14,2026-12-15,2550,2026-12-15,2550
+2026-12-14,Gameplay,Replenishment potion first tick,I1760,1760,2026-12-14,2026-12-15,2551,,
+2026-12-14,Gameplay,Delay between Chain Lightning strikes,I1791,1791,2026-12-14,2026-12-15,2688,2026-12-15,2688
+2026-12-14,Gameplay,Ancient Janggo attack intervals,I1807,1807,,,,,
+2026-12-14,Gameplay,Altar gold cost by Hero level,I1808,1808,,2026-12-15,2604,2026-12-15,2604
+2026-12-14,Gameplay,Fan of Knives travel time,I1814,1814,2026-12-14,2026-12-15,2602,,
+2026-12-14,Gameplay,Crypt Fiend visibility at the Unburrow order,I1820,1820,,,,2026-12-15,2579
+2026-12-14,Gameplay,Breath of Fire reach and arrival at a Scout Tower,I1824,1824,2026-12-14,2026-12-15,2607,,
+2026-12-14,Gameplay,Acid Bomb impact and splash across movement types,I1827,1827,2026-12-14,2026-12-15,2554,2026-12-15,2554
+2026-12-14,Gameplay,Straight approach to a building,I1865,1865,2026-12-14,2026-12-15,2614,,
+2026-12-14,Map scripts,Faerie Fire order while changing Storm Crow Form,I1866,1866,2026-12-14,2026-12-15,2550,2026-12-15,2550
+2026-12-14,Gameplay,Second swing at a fleeing Peasant,I1867,1867,2026-12-14,2026-12-15,2706,,
+2026-12-14,Map scripts,Movement speed setter under an aura,I1877,1877,,2026-12-15,2597,,
+2026-12-14,Map scripts,Script operation limit across function calls,I1922,1922,2026-12-14,2026-12-15,2686,2026-12-15,2686
+2026-12-14,Gameplay,Damage and source of a reflected Archer arrow,I1939,1939,2026-12-14,2026-12-15,2608,2026-12-15,2608
+2026-12-14,Gameplay,Melee reach at building corners,I1940,1940,2026-12-14,2026-12-15,2614,,
+2026-12-14,Gameplay,First heading toward isolated ground,I2008,2008,2026-12-14,2026-12-15,2670,,
+2026-12-14,Map scripts,Coordinates of region crossings,I2015,2015,2026-12-14,2026-12-15,2689,2026-12-15,2689
+2026-12-14,Gameplay,Bash stun on a Dryad and lethal bonus event,I2045,2045,,,,2026-12-15,2571
+2026-12-14,Map scripts,Camera target at the first zero timer,I2315,2315,2026-12-14,2026-12-15,2622,2026-12-15,2622
+2026-12-14,Map scripts,War Stomp effect and finish times,I2316,2316,2026-12-14,2026-12-15,2632,2026-12-15,2632
+2026-12-14,Map scripts,Robo-Goblin return finish event,I2318,2318,2026-12-14,,,,
+2026-12-14,Map scripts,Duplicate orders on a creep morph,I2325,2325,2026-12-14,2026-12-15,2569,2026-12-15,2569
+2026-12-14,Gameplay,Storm Bolt arrival at short range,I2337,2337,2026-12-14,2026-12-15,2612,2026-12-15,2612
+2026-12-14,Map scripts,Ally enumeration into an existing force,I2352,2352,,2026-12-15,2549,2026-12-15,2549
+2026-12-15,Rendering,Terrain boundary after editing minimap margins,I2653,2653,2026-12-15,2026-12-15,2661,2026-12-15,2661
+2026-12-15,Sound,Random pitch on sound label creation,I2655,2655,2026-12-15,2026-12-15,2680,,
+2026-12-15,Sound,Cutscene attenuation by sound group,I2656,2656,2026-12-15,2026-12-15,2683,,
+2026-12-15,Gameplay,Gold Mine sharing under passive alliance,I2657,2657,2026-12-15,2026-12-15,2663,2026-12-15,2663
+2026-12-15,Map scripts,Trigger counts after loading a save,I2671,2671,2026-12-15,2026-12-15,2672,,

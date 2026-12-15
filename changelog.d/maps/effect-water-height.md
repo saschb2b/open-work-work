@@ -1,1 +1,0 @@
-- **Custom map effects now start at the water surface over submerged terrain.** Scripts also read the surface height when they query a location there.
