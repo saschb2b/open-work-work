@@ -2752,17 +2752,16 @@ bool G_BotUnderItem(edict_t const *unit, uint32_t code) {
     return false;
 }
 
-/* What one use of the `row` item ability `code` gives back to `unit`: each of the row's amounts that the unit misses
- * whole, or with `any` its life at any wound. Fix: what it missed under half its life or a quarter of its mana. The
+/* What one use gives back to a unit missing a whole life or mana amount. The
  * measured heroes of 1.29.2 waited for the whole amount: a Potion of Healing (250) went at 60% of a Mountain King's
  * 700 life and not at 65%, and at 40% of an Archmage's 450 and not at 45%; Clarity's 200 mana at 25% of 285 and not
- * at 30%. Only Healing Salve went on at any wound, at 95% (`any`). */
-static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, uint32_t code, bool any) {
+ * at 30%. Healing Salve has a separate recipient pass in g_bot_salve.c. */
+static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, uint32_t code) {
     float const life = row->life ? S_SpellData(code, 1, row->life) : 0.0f;
     float const mana = row->mana ? S_SpellData(code, 1, row->mana) : 0.0f;
     float const hurt = unit->health.max_value - unit->health.value, dry = unit->mana.max_value - unit->mana.value;
     if (G_BotUnderItem(unit, 0)) return 0.0f;
-    return (life > 0.0f && (any ? hurt > 0.0f : hurt >= life) ? MIN(hurt, life) : 0.0f) +
+    return (life > 0.0f && hurt >= life ? life : 0.0f) +
            (mana > 0.0f && dry >= mana ? mana : 0.0f);
 }
 
@@ -2771,12 +2770,11 @@ static float G_BotRestoreGain(edict_t const *unit, botItemClass_t const *row, ui
  * potions, Scroll of Healing and Potion of Restoration go on an enemy's weapon hit (`hit`, G_BotUnitHit), as a
  * Potion of Healing stayed in the pack of a hero at 15% for 70 s with no enemy near; one a hit ends (Healing Salve,
  * the Replenishment potions and scrolls, Scroll of Regeneration) waits out a fight if it heals, while Clarity, which
- * only gives mana, was drunk by an Archmage attacking. Healing Salve, the one-target healing item a hit ends, goes on
- * at any wound. An item with an Area that a hit ends restores the friends inside it, the hero included, and is worth
+ * only gives mana, was drunk by an Archmage attacking. An area item restores friends including the hero and is worth
  * something only when BOT_HERO_AREA_ITEM_UNITS of them miss its amount whole: a Scroll of Regeneration was read for
  * a Mountain King and three Footmen, never for the hero alone. A Scroll of Healing was read for the hero alone, and
  * kept by a whole hero while its wounded Footmen beside it were hit (pot5), so it counts the hero only. With `hit`
- * only a BOT_ITEM_HIT or BOT_ITEM_LAST row counts, whatever `quiet` says, and without it only a BOT_ITEM_RESTORE row. */
+ * regeneration also checks the carrier alone, before the incoming damage changes its deficit (#1652). */
 static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, bool hit) {
     uint32_t const code = G_ItemUseCode(item), group = G_ItemCooldownCode(item, code);
     botItemClass_t const *row = G_BotItemClass(code);
@@ -2786,20 +2784,19 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
     float sum = 0.0f;
     uint32_t count = 0;
     if (!row || (group && !S_SpellCooldownReady(hero, group))) return 0.0f;
-    /* #1654: Peasants also drank Lesser Clarity on the scan, at its own DataB deficit. */
-    if (!hit && !G_UnitIsHero(hero) && code != MAKEFOURCC('A','I','p','r') &&
-        code != MAKEFOURCC('A','I','p','l')) return 0.0f;
+    if (code == MAKEFOURCC('A','I','r','l')) return 0.0f; /* G_BotUpdateSalves selects its target */
     /* A Potion of Restoration on a hit under BOT_HERO_LAST_LIFE, worth the life the hero misses: its own amounts do
      * not decide, 1.29.2's 450-life Archmage drank its 500 at 90 life (pot5, ri1, ri2). */
     if (row->use == BOT_ITEM_LAST)
         return hit && hero->health.value < BOT_HERO_LAST_LIFE ? hero->health.max_value - hero->health.value : 0.0f;
-    if (row->use != (hit ? BOT_ITEM_HIT : BOT_ITEM_RESTORE) || (!hit && (dispel ? heals && !quiet : quiet)))
-        return 0.0f;
-    if (!(area > 0.0f) || !dispel) return G_BotRestoreGain(hero, row, code, dispel && !(area > 0.0f));
+    if (hit && (row->use == BOT_ITEM_HIT || row->use == BOT_ITEM_RESTORE))
+        return G_BotRestoreGain(hero, row, code);
+    if (hit || row->use != BOT_ITEM_RESTORE || (dispel ? heals && !quiet : quiet)) return 0.0f;
+    if (!(area > 0.0f) || !dispel) return G_BotRestoreGain(hero, row, code);
     FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == hero || S_SpellIsFriend(hero, unit)) &&
                   Vector2_distance(&unit->s.origin2, &hero->s.origin2) <= area &&
                   S_SpellAllowsAreaTarget(code, hero, unit)) {
-        float const gain = G_BotRestoreGain(unit, row, code, false);
+        float const gain = G_BotRestoreGain(unit, row, code);
         if (gain > 0.0f) sum += gain, count++;
     }
     return count >= BOT_HERO_AREA_ITEM_UNITS ? sum : 0.0f;
@@ -2809,8 +2806,7 @@ bool G_BotWantsHitRestore(edict_t *unit, edict_t const *item) {
     return G_BotRestoreValue(unit, item, false, true) > 0.0f;
 }
 
-/* The scheduled scan uses the restore item that gives back most. The lower slot wins a tie. A potion takes no
- * target and Healing Salve takes the hero itself; G_OrderUseItem checks the target shape before it does anything.
+/* The scheduled scan uses the restore item that gives back most. The lower slot wins a tie.
  * The hit path tries its instant restores in acquisition order. */
 static bool G_BotUseRestoreItem(edict_t *hero, bool quiet) {
     float best = 0.0f;
@@ -2819,7 +2815,7 @@ static bool G_BotUseRestoreItem(edict_t *hero, bool quiet) {
         float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), quiet, false);
         if (value > best) best = value, slot = i;
     }
-    return best > 0.0f && (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero));
+    return best > 0.0f && G_BotUseItem(hero, slot, NULL);
 }
 
 /* Fix (#580): a computer hero drank its healing potion on the item scan of once a second, in a fight or with an enemy
@@ -2987,9 +2983,10 @@ void G_BotUpdateHeroItems(player_t *player) {
         if (buy_due && G_BotBuyBestShopItem(player, hero)) break;
     }
     if (buy_due) bot->hero_buy_last_scan = now;
-    /* Non-Heroes can use their carried Clarity on this pass, independent of Hero pickups and shopping. */
-    FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitIsHero(unit) &&
-                  G_InventoryCanUseItems(unit) && !G_BotReadingPortal(unit)) G_BotUseRestoreItem(unit, false);
+    /* #1654: usable inventories share the restore scan, independently of Hero pickups and shopping. */
+    FILTER_EDICTS(unit, unit->inventory && unit->s.player == PLAYER_NUM(player) && G_BotUnitAlive(unit) &&
+                  !G_UnitIsHero(unit) && G_InventoryCanUseItems(unit) && !G_BotReadingPortal(unit))
+        G_BotUseRestoreItem(unit, !unit_affectingcombat(unit) && !G_BotHostileNear(player, unit, false));
 }
 
 static edict_t *G_BotAlliedThreat(player_t *player) {

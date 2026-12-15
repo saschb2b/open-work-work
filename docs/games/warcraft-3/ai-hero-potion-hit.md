@@ -104,18 +104,61 @@ For Healing Salve, the #1654 seated TFT control separated computer Peasants by 1
 At 200.1 the carrier kept the Salve and at 200.0 it used one charge. The probe reset life every 0.01 s
 until use so passive regeneration would not carry a unit across the boundary between passes.
 
-`ai/g_bot_salve.c` checks quiet non-Hero carriers for both conditions, at least 50 life missing and
-at most 200 left. Each player gets one self-application every two seconds. By 22.3 s the same eleven
+`ai/g_bot_salve.c` accepts a partial deficit at 50 or more life missing and at most 200 left.
+Each player gets one order every two seconds. By 22.3 s the same eleven
 Peasants had used one charge in both engines. Retail treated 169.9 before 170.0, while the engine
 used entity order. The earlier Priest at 80 missing kept the Salve and at 130 missing used it.
+
+The larger-pool control below used 1000 maximum life. Hold a Peasant and a Paladin at 600 each
+and another pair at 600.1. Only the first pair spent charges, at 2.301 and 4.301 s. In isolation
+Mountain Kings and Paladins starting at 970 and 950 kept their charges through 16.4 s. The old
+95% observation did not establish the target. A full-life carrier can treat another unit.
+With a Footman 100 away, both self and friend trials starting at 500, 550 and 590 qualified,
+while 600 with passive regeneration and 610 did not. The test substitutes 370 for the stock 400.
+
+Place a wounded unit due north of each full Peasant, one pair per lane 1200 apart. At 400/1000
+life Footmen received treatment at 631 but not 632, Peasants at 616 but not 617. The search
+uses `S_SpellInArea` with radius 600. The order can walk into the separate 500 cast range.
+Tests in `bot_salve_recipient.inc` check charges and the recipient's recovery.
+
+## Regeneration on the scan and on a hit
+
+For #1651, #1652 and #1654, use a two-player TFT map with Player 1 seated as a computer.
+Start an idle melee AI at 0.300 s and check its lumber marker (4321) before damage. Space the
+groups 1200 apart. Give each Paladin or Peasant with `AInv` one item at full life and mana,
+verify the rawcode in slot zero, then lower life or mana from 1000 and 500. Record use events,
+the slot inside the damage callback and recovery separately. Run through
+`python3 tools/oww.py retail MAP --result items.txt --timeout 65`.
+
+In quiet, both carriers used Scroll of Regeneration at 2.300 s with two Footmen, all at 400 life.
+With just one Footman they kept it through 6.400 s. With two at 790 and the carrier at 790 they
+also kept it. All three must qualify. Peasants used all four Replenishment potions and both
+scrolls with large deficits (three wounded Footmen for the scrolls). Minor Replenishment went
+with only 25 mana missing and stayed at 24. With full mana it went starting at 895 life and
+stayed at 905. Missing 50 life and 15 mana together did not qualify.
+
+In separate groups without friends, issue a Footman attack at 0.800 s or deal 5 hostile damage
+with `UnitDamageTarget` then. Both carriers made the same decisions in both runs. The use event
+preceded the first damage callback, which read an empty slot. The retained items worked on
+manual use at 9.400 s in the scripted run.
+
+| Item | Spent on first hit | Kept on first hit |
+|---|---|---|
+| Scroll of Regeneration | 760 starting life | 780 |
+| Minor Replenishment | 880 life or 470 mana | 910 life or 480 mana |
+| Replenishment scroll (rej5) | 400 life or zero mana | |
+| Clarity and Lesser Clarity | zero mana | |
+
+`G_BotRestoreValue` uses the carrier's pre-damage deficit on a hit, even for an area item.
+Only the quiet area scan counts recipients. The normal item order still applies the effect
+to nearby friends. Tests in `bot_replenishment.inc` use the authored Priest inventory too.
 
 ## Not settled
 
 - **Other damage.** The #1652 probes saw Healing before Storm Bolt. Spell damage remains on
   [#1652](https://github.com/saschb2b/open-work-work/issues/1652), along with buff and mana items.
-- **Salve selection.** Priority among carriers, treating another unit, sharing a pass with Heroes and other
-  scan items remain on
-  [#1654](https://github.com/saschb2b/open-work-work/issues/1654).
+- **Salve selection.** Where several units qualify, the engine uses entity order. The measurements
+  above establish eligibility and the shared pass, leaving tie-breaking uncertain.
 - **Script-added Peasant inventory.** An authored inventory works in both engines. In retail a stock Peasant
   given `AInv` through `UnitAddAbility` reads six usable slots. The earlier Footman, Knight, Priest and Rifleman
   controls read zero because their [authored Backpack already owns the inventory](inventory-and-items.md#inventory-capability-and-capacity).

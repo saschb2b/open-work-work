@@ -818,7 +818,7 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   | Healing Wards | a fight with three Footmen as hurt: 15% | alone: 10%; quiet with the Footmen: 10% |
 
   So the healing potions and Scroll of Healing go in a fight, once the Hero misses the whole amount; Healing Salve
-  between fights at any wound; Clarity whenever the Hero misses its whole mana; a Scroll of Regeneration for a group
+  between fights for an [eligible recipient](ai-hero-potion-hit.md#non-hero-clarity); Clarity whenever the Hero misses its whole mana; a Scroll of Regeneration for a group
   that misses its whole amount; a Potion of Restoration at a number of hit points. Not settled: why the measured
   Paladins of run D drank a Potion of Greater Mana (at 28% life) and read Scroll of Restoration and Healing Wards
   beside an army.
@@ -863,7 +863,12 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   and one at 270 kept it. Carrier/attacker pairs 250/200 and 265/265 kept it, 290/350 spent it.
   Archmages at 260/270 and Peasants at 190/270 spent it too. Both a scripted hit and an attack order
   gave those results. Protection, Beast and Lightning Shield stayed through the first isolated hit
-  against a lone Footman. Their later triggers remain open.
+  against a lone Footman. With three hostile Footmen ordered to attack at 0.800 s and three
+  friendly Footmen beside each carrier, Beast went before the first damage callbacks at 1.400 s
+  (Paladin) and 1.460 s (Peasant). Both isolated carriers without friends kept Beast through
+  14.400 s. With three paused enemies and scripted damage, Beast and Protection stayed for
+  zero through four full-life friends. Protection, Lightning Shield and Wind also saw later
+  uses on Peasants in live fights. The exact triggers remain open on #1652.
 
 - **Restore items.** Once a second (`BOT_HERO_ITEM_SCAN_MS`, the take policy's cadence) a Hero wants each amount of
   a carried restore item's row that it misses whole (`G_BotRestoreGain`): a Potion of Healing's `DataA` of life,
@@ -873,15 +878,17 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   Potion of Restoration go on the hit, including hostile `UnitDamageTarget` against an already wounded Hero
   ([measured](ai-hero-potion-hit.md), `G_BotUnitHit`); one a hit ends (`AIrg`'s `DataE`, Dispel
   On Attack, 1 for every stock regeneration item) waits for the quiet after it if it gives life, while one that only
-  gives mana (Clarity) goes either way. Healing Salve, the one-target healing item a hit ends, goes on at any wound.
+  gives mana (Clarity) goes either way. On a [hostile hit](ai-hero-potion-hit.md#regeneration-on-the-scan-and-on-a-hit)
+  Clarity, Replenishment and Scroll of Regeneration check the carrier alone for a whole life or mana deficit.
+  Healing Salve has its own targeting rule.
   While a regeneration item runs on the Hero (a status whose `source_ability` is of a dispel class,
   `G_BotUnderItem`) nothing is spent on top of it. Taking and buying still wait for the fight to end. Healing Salve
-  is a unit-target item: `G_OrderUseItem` refuses a shape the item does not take before doing anything, so the use
-  is tried without a target, then on the Hero. The engine used every restore item under half the Hero's life or a
+  uses a shared two-second pass for Heroes and other usable inventories. `G_BotUpdateSalves` orders a cast on
+  a wounded unit of the same player, including the carrier. The engine used every restore item under half the Hero's life or a
   quarter of its mana, in a fight or not, until #580's measurement.
 - **Area items.** An item whose row has an `Area` and that a hit ends (Scroll of Regeneration, the Replenishment
   scrolls) restores every friend inside it, so it is worth the sum of what they miss whole, and only when
-  `BOT_HERO_AREA_ITEM_UNITS` (3) of them do. In #1651 retail needed two wounded Footmen with an eligible
+  `BOT_HERO_AREA_ITEM_UNITS` (3) of them do on the scan. In #1651 retail needed two wounded Footmen with an eligible
   carrier or three with a whole carrier. Scroll of Healing, which no
   hit ends, is read on a hit for the Hero alone, as retail's was; a whole Hero kept it while its wounded Footmen
   were hit.
@@ -970,6 +977,10 @@ and checks pickup order in `ai/g_bot_hit.c`. Both require a running computer scr
   and every point held back. The two it misses: Paladin 1 of hwd1 placed wards at 18 s and 33 s while its Boar still
   ran out of reach (`/* TODO: */` in `g_bot_ward.c`). The once-a-second item scan placed the ward from its own
   phase, whenever the Hero's own ward was gone, even on top of another Hero's. Test `t_bot_ward_timing.c`.
+  In a seated #1651 control, start the AI at 0.300 s, hold Paladins at 200, 340, 620 and 760 of
+  1000 life against one Footman each and move each pair 900 units at 17.500 s. All four placed
+  at 3.300 s, had Boar at 18.300 s and placed again at 24.300 s without Boar. Leaving reach
+  alone did not reproduce the two exceptions.
 - **Summoning and offensive items, measured** (#580; a Plunder Isle splice, a computer Paladin of 1200 life beside
   its start with the items in his pack, every use and order logged). Quiet, 20 s at 40% life: nothing used. A fight
   at full life with three Footmen of 3000 life: the Inferno Stone 0.1 s in, on the fight, then the Wand of the Wind's
