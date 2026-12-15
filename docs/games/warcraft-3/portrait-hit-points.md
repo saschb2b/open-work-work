@@ -3,6 +3,17 @@
 The hit points and mana under the selected unit's portrait (`WritePortraitStats` in
 `games/warcraft-3/game/hud/hud_infopanel.c`), as Warcraft III 1.29.2 draws them.
 
+Current life rounds up in both the initial label and the live player stat. Mana drops the fraction.
+On Lost Temple in TFT 1.29.2, set a Farm's life every three seconds, read it back before the next change
+and capture the portrait halfway through each interval. The stable values 30, 30.25, 30.75, 30.99, 31.01
+and 31 displayed as 30, 31, 31, 31, 32 and 31. A paused Archmage with the same mana values showed
+30, 30, 30, 30, 31 and 31 mana.
+
+Remove neutral fountains before measuring regeneration. With a paused Archmage released from repeated
+life writes at 31, samples about 1.5, 4.5, 7.5 and 10.5 seconds later read 31.377, 32.127, 32.877 and
+33.627 life. The corresponding frames showed 32, 33, 33 and 34. A script reading just below 32 cannot
+establish that a later frame still had less than 32 life. Run `tools/oww.py test wc3-engine 'wc3_portrait_fraction.*'`.
+
 ## Which units show them
 
 | Unit | 1.29.2 |
