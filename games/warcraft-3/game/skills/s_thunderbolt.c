@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 #define ID_FIRE_BOLT MAKEFOURCC('A', 'N', 'f', 'b')
 
@@ -12,6 +13,10 @@ static void thunderbolt_projectile_hit(edict_t *missile);
 static umove_t thunderbolt_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityThunderBolt };
 static umove_t firebolt_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityFireBolt };
 static umove_t stormbolt_campaign_projectile_move = { "stand", NULL, thunderbolt_projectile_hit, CAbilityStormBoltCampaign };
+
+bool S_IsTimedBolt(edict_t const *ent) {
+    return ent->movetype == MOVETYPE_FLYMISSILE && ent->currentmove == &thunderbolt_projectile_move;
+}
 
 static float bolt_missile_speed(uint32_t code) {
     char classname[5] = { 0 };

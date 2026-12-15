@@ -1,0 +1,63 @@
+#include "s_skills.h"
+#include "s_hit_clock.h"
+
+/* A timer can cancel an attack, move a target or remove either unit before the hit. Keep only a candidate
+ * deadline and the entity incarnation. The owning move must still agree when the clock gets there. */
+typedef struct {
+    uint32_t index, serial;
+    uint64_t remaining;
+} frameHit_t;
+
+static frameHit_t frame_hits[MAX_ENTITIES];
+static uint32_t hit_count, next_hit;
+
+/* More time left in this frame means an earlier hit. Equal hits retain entity order. */
+static int hit_compare(void const *a, void const *b) {
+    frameHit_t const *x = a, *y = b;
+    if (x->remaining != y->remaining) return x->remaining > y->remaining ? -1 : 1;
+    return (int)x->index - (int)y->index;
+}
+
+static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
+    if (!ent->currentmove || !G_UnitIsWorldActive(ent)) return false;
+    if (S_IsTimedBolt(ent)) {
+        edict_t *target = S_SpellProjectileTarget(ent);
+        if (!target || ent->velocity <= 0 || ent->spawn_time == G_Time()) return false;
+        float const ms = Vector2_distance(&ent->s.origin2, &target->s.origin2) / ent->velocity;
+        if (!(ms <= FRAMETIME)) return false;
+        *remaining = FRAMETIME * TIMER_TICKS_PER_MS - (uint64_t)llroundf(ms * TIMER_TICKS_PER_MS);
+        return true;
+    }
+    if (!S_InstantShotPending(ent)) return false;
+    uint32_t const left = G_Time() - ent->unit_state->attack_hit_time;
+    if (left >= FRAMETIME) return false;
+    *remaining = left * TIMER_TICKS_PER_MS;
+    return true;
+}
+
+/* One scan per simulation frame, independent of how often the map's timers expire. */
+void S_CollectFrameHits(void) {
+    hit_count = next_hit = 0;
+    FILTER_EDICTS(ent, ent->inuse && ent->currentmove) {
+        uint64_t left;
+        if (hit_deadline(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left);
+    }
+    if (hit_count > 1) qsort(frame_hits, hit_count, sizeof(*frame_hits), hit_compare);
+}
+
+bool S_NextFrameHit(uint64_t *remaining) {
+    if (next_hit == hit_count) return false;
+    *remaining = frame_hits[next_hit].remaining;
+    return true;
+}
+
+void S_RunFrameHit(void) {
+    frameHit_t const hit = frame_hits[next_hit++];
+    edict_t *ent = globals.edicts + hit.index;
+    uint64_t left;
+    if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent) ||
+        !hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
+    if (S_IsTimedBolt(ent)) ent->currentmove->endfunc(ent);
+    else S_ReleaseInstantShot(ent);
+}
