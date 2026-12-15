@@ -1072,6 +1072,15 @@ static bool G_PawnOrderValid(edict_t *source, edict_t *item, edict_t *shop, shop
 
 static umove_t item_move_pawn;
 
+#define PAWN_FACE_ANGLE 0.2f // radians; the merchant sold at 11.37 degrees and waited at 11.49 (#2248)
+
+/* An in-range carrier turns in place. A fixed inventory building cannot turn. */
+static float G_PawnTurnOffset(edict_t const *source) {
+    if (!unit_canface(source) || source->unitinfo.TurnSpeed <= 0) return 0;
+    vec2_t const dir = Vector2_sub(&source->goalentity->s.origin2, &source->s.origin2);
+    return Vector2_len(&dir) <= 0.001f ? 0 : acosf(cosf(atan2f(dir.y, dir.x) - source->facing));
+}
+
 static bool G_PawnItemOrderActive(edict_t const *carrier) {
     return carrier && carrier->currentmove == &item_move_pawn && carrier->orders && carrier->orders->item_drop;
 }
@@ -1116,6 +1125,15 @@ static void G_PawnItemThink(edict_t *source) {
         unit_moveindirection(source);
         /* In the south approach the carrier entered reach a tick before it sold (#2259). */
         distance = M_DistanceToGoal(source);
+    } else {
+        /* #2248: the first update after turning into the window pays. A 90 degree turn at 1.00
+         * finishes on the third update and pays on the fourth (1.11), outside the first tick. */
+        float const off = G_PawnTurnOffset(source);
+        if (off > PAWN_FACE_ANGLE) {
+            uint32_t const from = source->movement->leg_started;
+            unit_facefrom(source, from);
+            if (unit_turn_lag(source, off, PAWN_FACE_ANGLE, from) < 0) return;
+        }
     }
     if (distance <= G_PawnWalkReach(source, sale.shop)) {
         G_FinishPawnItemOrder(&sale);
@@ -1127,20 +1145,20 @@ static umove_t item_move_pawn = {
     .animation = "walk", .think = G_PawnItemThink, .endfunc = NULL, .proc = CAbilityInventory, .travel = true
 };
 
-/* Sells a carried item to a shop: at once from within the handoff reach and otherwise by walking there first
+/* Sells a carried item to a shop: at once when aligned within handoff reach and otherwise by turning or walking
  * (G_PawnItemThink). The order used to fail from outside the range, which retail answers by sending the Hero over. */
 bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop) {
     shopPawnItemParams_t sale;
 
     if (!G_PawnOrderValid(source, item, shop, &sale)) return false;
-    bool const immediate = Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_PawnWalkReach(source, shop);
-    if (!immediate && (source->aiflags & AI_IMMOBILE)) return false;
+    bool const in_reach = Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_PawnWalkReach(source, shop);
+    if (!in_reach && (source->aiflags & AI_IMMOBILE)) return false;
     source->goalentity = shop;
     move_reset_progress(source);
     unit_setmove(source, &item_move_pawn);
     /* unit_setmove clears a pending item_drop when replacing an old order. */
     source->orders->item_drop = item;
-    if (immediate) return G_FinishPawnItemOrder(&sale);
+    if (in_reach && G_PawnTurnOffset(source) <= PAWN_FACE_ANGLE) return G_FinishPawnItemOrder(&sale);
     unit_setanimation(source, "stand");
     return true;
 }

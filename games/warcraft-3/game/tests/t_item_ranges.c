@@ -130,10 +130,26 @@ TEST(wc3_item_ranges, pawn_range_is_the_authored_misc_value) {
 TEST(wc3_item_ranges, sell_order_in_range_sells_at_once) {
     irFix_t f;
     ir_setup(&f, IR_STOCK, 140.0f + IR_RADII);
+    f.hero->facing = M_PI; /* Aligned with the shop to the west (#2248). */
     ir_drag_onto(&f, f.shop);
     T_NULL(G_InventoryItem(f.hero, 0));
     T_EQ(ir_gold(&f), (int32_t)floorf(f.price * 0.5f));
     T_NULL(f.clent->client->menu.dragged_item);
+    ir_done(&f);
+
+    /* The same drag facing east releases the cursor immediately but keeps the item until the turn. */
+    ir_setup(&f, IR_STOCK, 140.0f + IR_RADII);
+    f.hero->facing = 0;
+    ir_drag_onto(&f, f.shop);
+    T_NULL(f.clent->client->menu.dragged_item);
+    T_ASSERT(G_InventoryItem(f.hero, 0) == f.item);
+    T_EQ(ir_gold(&f), 0);
+    FOR_LOOP(i, 2) {
+        level.time += FRAMETIME;
+        G_RunEntities();
+    }
+    T_NULL(G_InventoryItem(f.hero, 0));
+    T_EQ(ir_gold(&f), (int32_t)floorf(f.price * 0.5f));
     ir_done(&f);
 }
 
