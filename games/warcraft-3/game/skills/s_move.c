@@ -1060,6 +1060,7 @@ static uint32_t move_turn_base(uint32_t from) {
 }
 uint32_t move_turn_count(uint32_t from) { return (level.time + MOVE_TURN_EPOCH) / MOVE_TURN_STEP - move_turn_base(from); }
 uint32_t move_turn_updates(void) { return move_turn_count(0); }
+uint32_t S_NextMoveUpdate(uint32_t from) { return from + MOVE_TURN_STEP - from % MOVE_TURN_STEP; }
 
 /* Turn the facing vector toward a target heading by at most what the unit's
  * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
@@ -1513,6 +1514,13 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     return angle == goal_angle ? angle : move_step_round(self, b, angle);
 }
 
+/* A standing scan hands its reaction time to the new chase leg. Later ticks get a full step. */
+static bool move_idle_start(edict_t *self) {
+    uint32_t const start = self->movement->leg_started;
+    return start && level.time - S_NextMoveUpdate(start) < FRAMETIME && move_chasing(self) && !self->orders->attack_ordered &&
+        !self->orders->attackmove_waypoint && start == self->orders->react_end && self->unitinfo.TurnSpeed > 0;
+}
+
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy) {
     float const dirlen = Vector2_len(dir);
     if (dirlen <= 0.001f)
@@ -1531,7 +1539,7 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
     float const desired = unit_desired_heading(self, goal_angle,
                                                 unit_movedistance(self), policy);
     self->movement->heading = desired;
-    uint32_t const from = move_timed_point(self) ? self->movement->leg_started : 0;
+    uint32_t const from = move_timed_point(self) || move_idle_start(self) ? self->movement->leg_started : 0;
     unit_turn_toward(self, desired, from);
 }
 
@@ -1861,6 +1869,28 @@ static uint32_t move_pile_neighbours(edict_t *self) {
     box2_t const area = { { p.x - reach, p.y - reach }, { p.x + reach, p.y + reach } };
     trymove_self = self;
     return gi.BoxEdicts(&area, trymove_colliders, MAX_MOVE_COLLIDERS, move_pile_blocker);
+}
+
+/* #2024. Test the next diagonal cell on departure and the whole square when
+ * turning back into the lane. Workers on the same resource route pass through. */
+bool S_MoveWorkerCrossing(edict_t *self, vec2_t const *goal) {
+    vec2_t const p = self->s.origin2, dir = Vector2_sub(goal, &p);
+    float const width = CM_FootprintCells(self->collision) * CM_PathCellWorldSize();
+    float const look = self->movement->worker_avoid_active ? width : CM_PathCellWorldSize();
+    if (MIN(fabsf(dir.x), fabsf(dir.y)) < look) return false;
+    vec2_t const end = { p.x + copysignf(look, dir.x), p.y + copysignf(look, dir.y) };
+    box2_t const want = G_FootprintBox(&end, self->collision);
+    box2_t const area = { { end.x - width, end.y - width }, { end.x + width, end.y + width } };
+    trymove_self = self;
+    uint32_t const n = gi.BoxEdicts(&area, trymove_colliders, MAX_MOVE_COLLIDERS, move_pile_blocker);
+    FOR_LOOP(i, n) {
+        edict_t const *b = trymove_colliders[i];
+        if (!move_body_travelling(b) || !b->movement || b->movement->blocked_frames >= MOVE_CLOSE_UP_PINNED ||
+            b->currentmove->proc == self->currentmove->proc || b->movement->worker_avoid_active) continue;
+        box2_t const held = G_FootprintBox(&b->s.origin2, b->collision);
+        if (Box2_intersects(&want, &held)) return true;
+    }
+    return false;
 }
 
 /* #1608. Check the four translations of the placement square together, before anyone
@@ -3528,8 +3558,29 @@ static bool move_point_walk(edict_t *ent) {
         !move_cell_walker(ent) && !unit_is_flying(ent);
 }
 
-/* #1601: a point walk ends on the first 30 ms update within 16, not on the click. Count from
- * the start of the leg so the final fraction of a 100 ms server tick depends on the walk length. */
+/* #1601, #2024. The last update of a walk can end short of the target cell centre. */
+static float move_point_travel(edict_t *ent, float dist, float step) {
+    uint32_t const phase = dist <= MOVE_POINT_RANGE ? 0 : move_step_phase(ent);
+    float const ms = MAX(0.0f, dist - MOVE_POINT_RANGE) * FRAMETIME / step;
+    return (ceilf((phase + ms) / MOVE_TURN_STEP) * MOVE_TURN_STEP - phase) * step / FRAMETIME;
+}
+
+static float move_item_share(edict_t *ent, float before);
+
+/* Finish a clear resource approach within point range, keeping static collision on the whole line. */
+bool S_MoveWorkerArrival(edict_t *ent, vec2_t const *goal, float before) {
+    vec2_t const dir = Vector2_sub(goal, &ent->s.origin2);
+    float const dist = Vector2_len(&dir), step = unit_movedistance(ent);
+    if (!ent->movement->flow_direct || step <= 0 || dist > step + MOVE_POINT_RANGE) return false;
+    if (dist <= MOVE_POINT_RANGE) return true;
+    float const travel = move_point_travel(ent, dist, step);
+    if (travel > step || (ent->unitinfo.TurnSpeed > 0 && ent->movement->leg_started &&
+        travel > step * move_item_share(ent, before))) return false;
+    vec2_t const at = Vector2_mad(&ent->s.origin2, MIN(travel / dist, 1.0f), &dir);
+    return unit_snap_to_point_ignore_units(ent, &at);
+}
+
+/* Count from the start of the leg so the final fraction of a tick depends on the walk length. */
 bool S_MovePointArrival(edict_t *ent, float step) {
     vec2_t const *goal = &ent->goalentity->s.origin2;
     vec2_t const dir = Vector2_sub(goal, &ent->s.origin2);
@@ -3538,9 +3589,7 @@ bool S_MovePointArrival(edict_t *ent, float step) {
         !move_point_walk(ent) || move_arrival_turn_pending(ent, goal) ||
         !move_should_arrive(ent, step + MOVE_POINT_RANGE) || !M_MoveIsValid(ent, goal))
         return false;
-    uint32_t const phase = dist <= MOVE_POINT_RANGE ? 0 : move_step_phase(ent);
-    float const ms = MAX(0.0f, dist - MOVE_POINT_RANGE) * FRAMETIME / step;
-    float const travel = (ceilf((phase + ms) / MOVE_TURN_STEP) * MOVE_TURN_STEP - phase) * step / FRAMETIME;
+    float const travel = move_point_travel(ent, dist, step);
     if (travel > step) return false;
     if (travel > 0 && dist > 0) {
         vec2_t const at = Vector2_mad(&ent->s.origin2, MIN(travel / dist, 1.0f), &dir);
@@ -3597,9 +3646,13 @@ static bool move_cell_arrival(edict_t *ent, float distance, float step) {
 static float move_item_share(edict_t *ent, float before) {
     uint32_t const start = ent->movement->leg_started;
     float const share = move_turn_share(ent, before);
-    uint32_t const first = start + MOVE_TURN_STEP - start % MOVE_TURN_STEP;
+    uint32_t const first = S_NextMoveUpdate(start);
     if (first >= level.time) return 0;
     return MIN(share, (level.time - first) / (float)FRAMETIME);
+}
+
+void S_MoveChaseStep(edict_t *self, float before) {
+    move_step_share(self, move_idle_start(self) ? move_item_share(self, before) : 1.0f);
 }
 
 /* Resource approaches use the same first movement update as a point walk.

@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "../core/g_footprint.h"
 #include "audio/race_warning.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 
@@ -137,11 +138,62 @@ static bool gold_route_pending(edict_t const *worker) {
 /* What gold_walk_to_footprint did this tick. */
 typedef enum { FOOTPRINT_LEG_NONE, FOOTPRINT_LEG_WALKING, FOOTPRINT_LEG_ARRIVED } footprintLeg_t;
 
-/* The last leg to a Gold Mine or a drop-off ends at a concrete static endpoint, not at the blocked centre: the point
- * of the innermost collision-safe pathing-cell ring around the authored footprint closest to this worker, which keeps
- * the worker's approach side (mine on the left -> left edge of the Town Hall). The rasterized ring may lie just
- * outside the continuous collision + step threshold, so reaching it is the hand-off. NONE leaves the tick to the
- * shared collision-sized route (farther than the bounded accelerator, or no footprint). */
+/* #2024. Follow a clear diagonal to its last free cell. Ranking by footprint distance alone
+ * discards the corner touching both faces, turning a worker aside on the way into the mine. */
+static void gold_diagonal_cell(edict_t *worker, edict_t *target, vec2_t *at) {
+    vec2_t const *from = &worker->s.origin2;
+    vec2_t const dir = Vector2_sub(&target->s.origin2, from), delta = Vector2_sub(at, from);
+    float const cell = CM_PathCellWorldSize();
+    float const dx = dir.x < 0 ? -delta.x : delta.x, dy = dir.y < 0 ? -delta.y : delta.y;
+    if (MAX(dx, dy) + cell * 0.5f >= MIN(fabsf(dir.x), fabsf(dir.y))) return;
+    /* Round the offset once. Rounding each coordinate independently changes
+     * lanes when the worker crosses the two grid lines at different times. */
+    vec2_t const step = { copysignf(cell, dir.x), copysignf(cell, dir.y) };
+    vec2_t end = *at;
+    if (dx > dy) end.y += roundf((dx - dy) / cell) * step.y;
+    else end.x += roundf((dy - dx) / cell) * step.x;
+    if (CM_DistanceToPathingFootprint(target, &end) <= worker->collision)
+        end = Vector2_sub(&end, &step);
+    vec2_t const next = Vector2_add(&end, &step);
+    if (CM_DistanceToPathingFootprint(target, &next) <= worker->collision &&
+        CM_LineIsWalkableForRadius(from, &end, worker->collision)) *at = end;
+}
+
+/* #2024. An occupied diagonal can leave one of its two sides open. Steer through that
+ * cell while the lane clears. This is a waypoint, never a mine or deposit handoff. */
+static bool gold_open_side(edict_t *worker, vec2_t *at) {
+    vec2_t const *from = &worker->s.origin2;
+    float const cell = CM_PathCellWorldSize();
+    vec2_t const dir = Vector2_sub(at, from);
+    if (worker->movement->worker_avoid_active) {
+        vec2_t const start = worker->movement->worker_avoid_origin;
+        float const angle = worker->movement->worker_avoid_heading;
+        vec2_t const side = { start.x + cell * cosf(angle), start.y + cell * sinf(angle) };
+        if ((Vector2_distance(from, &side) > cell * 0.5f || S_MoveWorkerCrossing(worker, at)) &&
+            Vector2_distance(from, &start) < cell &&
+            G_CanRepositionUnitAt(worker, &side)) {
+            *at = side;
+            return true;
+        }
+        worker->movement->worker_avoid_active = false;
+    }
+    if (G_UnitHasFlag(worker, UNIT_FLAG_NO_PATHING) || !S_MoveWorkerCrossing(worker, at)) return false;
+    box2_t const box = G_FootprintBox(from, 0);
+    vec2_t const here = Box2_center(&box);
+    vec2_t const next = { here.x + copysignf(cell, dir.x), here.y + copysignf(cell, dir.y) };
+    if (!CM_PointIsPathableForRadius(&next, worker->collision)) return false;
+    vec2_t const x = { next.x, here.y }, y = { here.x, next.y };
+    bool const east = G_CanRepositionUnitAt(worker, &x), north = G_CanRepositionUnitAt(worker, &y);
+    if (!east && !north) return false;
+    *at = east && (!north || fabsf(dir.x) >= fabsf(dir.y)) ? x : y;
+    worker->movement->worker_avoid_origin = here;
+    worker->movement->worker_avoid_heading = atan2f(at->y - here.y, at->x - here.x);
+    worker->movement->worker_avoid_active = true;
+    return true;
+}
+
+/* A rasterized endpoint may lie outside the continuous contact threshold. Keep the
+ * reachable inner ring for obstructed lanes and the shared route for distant goals. */
 static footprintLeg_t gold_walk_to_footprint(edict_t *worker, edict_t *target) {
     float const band = worker->collision + CM_PathCellWorldSize() * 1.41421356237f;
     vec2_t at;
@@ -149,11 +201,13 @@ static footprintLeg_t gold_walk_to_footprint(edict_t *worker, edict_t *target) {
     if (!target->pathtex || !CM_FindInnerApproachPointToFootprintForRadius(target, &worker->s.origin2, band,
                                                                          worker->collision, &at))
         return FOOTPRINT_LEG_NONE;
-    if (unit_snap_to_point_ignore_units(worker, &at))
-        return FOOTPRINT_LEG_ARRIVED;
+    bool const side = gold_open_side(worker, &at);
+    if (!side) gold_diagonal_cell(worker, target, &at);
     float const before = worker->facing;
     if (!unit_changeangle_towards_point_ignore_units(worker, &at))
         return FOOTPRINT_LEG_NONE;
+    if (S_MoveWorkerArrival(worker, &at, before))
+        return side ? FOOTPRINT_LEG_WALKING : FOOTPRINT_LEG_ARRIVED;
     S_MoveWorkerStep(worker, before, true);
     return FOOTPRINT_LEG_WALKING;
 }

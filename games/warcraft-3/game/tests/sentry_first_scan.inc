@@ -12,6 +12,7 @@ TEST(wc3_spell, sentry_ward_waits_for_its_own_first_scan) {
     T_ASSERT(S_UnitIsInvisibleToPlayer(fix.enemy, 0));
     level.time = 1300;
     T_ASSERT(S_UnitIsInvisibleToPlayer(fix.enemy, 0));
+    G_RunTimers();
     level.time = 1400;
     T_ASSERT(!S_UnitIsInvisibleToPlayer(fix.enemy, 0));
     ward_done(&fix);

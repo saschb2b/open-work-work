@@ -23,24 +23,32 @@ Harvest movement uses the Warsmash-style collision split directly:
   Reissuing Harvest on the same tree at 10 s in `econ-trip.j` succeeds and restarts the lumber
   interval in both engines (first lumber at 18.1 s). An Acolyte on its own mine rejects the repeat.
 - Resource-building routes use the worker collision radius for static pathing. A newly constructed Farm therefore invalidates/rebuilds the static route and the bounded mover-owned A* accelerator can detour around it without reintroducing worker-vs-worker blocking.
-- Return Resources targets the innermost collision-safe ring around the Town Hall/Lumber Mill footprint, choosing the worker's current side. Reaching that exact rasterized endpoint is a valid deposit handoff when the path grid leaves it just outside the continuous footprint+step threshold.
+- Return Resources targets the innermost collision-safe ring around the Town Hall/Lumber Mill footprint,
+  choosing the worker's current side. Gold uses point-walk arrival on the clear final approach.
 
-In `econ-trip.j`, the Peasant enters at 2.0 s, leaves at 3.0 s, deposits at 4.6 s and re-enters at 6.2 s.
-The 1.29.2 times are 2.1, 3.1, 4.8 and 6.5 s. Both spend 1 s inside. The first entry and delivery have
-their own regression in `wc3_gold_trip_pace.first_entry_stops_the_walk_until_the_load_is_ready`.
-The approach used to spend a full step on the order frame (1.9 / 2.9 / 4.5 / 6.0 s).
-`S_MoveWorkerStep` uses the point walk's available time after the order and turn.
-`wc3_gold_trip_pace.order_frame_has_no_travel_budget` checks the aligned start.
-With 50 ms samples and the original south facing, removing the other Peasants after issuing orders
-changes retail entry / deposit from 2.05 / 4.75 to 1.75 / 4.20 s. Native still takes the same
-ring approach in both starts. Isolated entry / deposit moved from 1.85 / 4.45 to 1.95 / 4.55 s.
-The isolated worker enters at (1744, -7184) here and (1702, -7174) in retail. A uniform extra
-wait would increase the isolated error. See #2024.
+Run `python3 tools/oww.py parity tools/parity/probes/econ-trip.j` and compare worker 0 (#2024).
+The Peasant enters at 2.1 s, leaves at 3.1 s, deposits at 4.8 s and re-enters at 6.5 s in both
+engines. Before the lane change these were 2.0, 3.0, 4.6 and 6.2 s. The next deposit is at 9.5 s
+in both. Later payments can differ by one 100 ms sample. The mine holds the worker for 1 s.
 
-For comparison, `burrow-stations.j` still boards the first two Peons at 3.25 and 3.35 s against 3.35 and
-3.75 s in 1.29.2. Both reach four at 4.55 s. After Stand Down, four are hidden here at 12.05 s against
-three in 1.29.2. Test in-range re-entry separately from the unload positions and approach paths with
-`wc3_burrow_board_order.in_range_calls_board_once_without_an_extra_step`.
+The order and turn budget in `S_MoveWorkerStep` exposed a second problem. With the other Peasants
+removed just after the orders, the first delivery slipped from 4.45 to 4.55 s. Both native starts
+snapped to (1744, -7184). Retail used different lanes. With 50 ms polls the isolated Peasant now
+enters at 1.75 s in both and deposits at 4.25 s here versus 4.20 s in retail. With the neighbours
+and original south facing, both read 2.05 / 4.75 s. Settling the clustered Peasant at 315 degrees
+before the order still produces a longer eastward detour in retail (entry 2.65 s).
+
+For the geometry control, face a single Peasant at a mine from 400 units north, then north-west.
+In 1.29.2 the last positions relative to the mine are (15, 190) and (-154, 154). The worker stops
+within 16 of the cell centre on a movement update. `gold_diagonal_cell` rounds the difference
+between the two remaining distances once, keeping a diagonal across the grid. The next cell must
+touch the target and the final segment must be walkable. The reachable ring still handles walls.
+
+`gold_open_side` uses a free side cell when another walk crosses the next diagonal square. Before
+turning back, the worker checks a full footprint ahead. A woodcutter moving around the mine can
+lose progress toward its tree while still crossing. Miners sharing a route need no such detour.
+Check `wc3_gold_mine_sides.*`, `wc3_gold_trip_pace.*` and the five-worker phase of `econ-harvest.j`.
+The [Burrow approach](orc-burrows.md) also checks occupied cells but keeps its own circular reach.
 
 `games/warcraft-3/game/skills/s_move.c` owns both sides of that movement split:
 `MOVE_AVOID_STATIC_ONLY` / `unit_changeangle_interaction_ignore_units` for

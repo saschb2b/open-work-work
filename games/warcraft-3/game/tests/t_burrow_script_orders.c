@@ -51,6 +51,9 @@ static bsoWorld_t bso_begin(void) {
 
 static void bso_end(bsoWorld_t *w) { G_SetSLKRows("AbilityData", w->old), free_slk_rows(w->rows); }
 
+#include "t_burrow_exit.inc"
+#include "t_burrow_lane.inc"
+
 /* How many queued events of `type` carry `value` (an order id); empties the queue. */
 static uint32_t bso_events(uint32_t type, uint32_t value) {
     uint32_t count = 0;

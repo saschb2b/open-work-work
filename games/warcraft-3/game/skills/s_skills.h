@@ -510,6 +510,10 @@ void possession_two_think(edict_t *thinker);
 void lsh_think(edict_t *thinker);
 bool S_UnitIsDetected(edict_t const *unit);
 bool S_UnitIsDetectedByPlayer(edict_t const *unit, uint32_t player);
+void S_DetectorBirth(edict_t *unit);
+bool S_DetectorDeadline(edict_t *unit, uint64_t *remaining);
+void S_ScanDetector(edict_t *unit);
+bool S_DetectorContact(edict_t const *detector, edict_t const *target);
 bool S_UnitIsInvisibleToPlayer(edict_t const *unit, uint32_t player);
 bool S_UnitIsHiddenFromPlayer(edict_t const *unit, uint32_t player);
 bool S_UnitStatusIsTemporaryInvisibility(heroabilitystatus_t const *status);
@@ -669,10 +673,14 @@ void S_ResolveArtilleryPointHitWithArrow(edict_t *attacker, edict_t *primary, ve
 bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
 /* The unit walks its attack-move toward the point (s_attack.c), not fighting on the way: its group's pace holds. */
 bool S_AttackMoveWalking(edict_t const *unit);
+uint32_t S_NextMoveUpdate(uint32_t from);
+void S_MoveChaseStep(edict_t *unit, float before);
 bool S_MoveToLoadRange(edict_t *unit, float reach);
 void S_MoveToPawnRange(edict_t *unit, float reach);
 void S_MoveToTreeEdge(edict_t *self, vec2_t const *edge);
 void S_MoveWorkerStep(edict_t *self, float before, bool ignore_units);
+bool S_MoveWorkerArrival(edict_t *ent, vec2_t const *goal, float before);
+bool S_MoveWorkerCrossing(edict_t *self, vec2_t const *goal);
 bool S_MoveTouchesOccupant(edict_t *self);
 bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */

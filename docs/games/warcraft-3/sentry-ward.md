@@ -19,13 +19,12 @@ from `Aeye` Data cells (`Aeye` has no DataA–I).
 
 In `tools/parity/probes/unit-detection.j` the Witch Doctor orders the cast at 0.5 s.
 Retail 1.29.2 reports the ward entering at 0.8 s and first reveals all five in-range
-Shades at 1.4 s. The ward path in `S_UnitIsDetectedByPlayer` reads the stored radius
-directly, bypassing the first scan check in `unit_detector_range`. It therefore checks
-the summoned ward's age separately. With the same 500 ms threshold as a Shade, the
-engine first reveals at 1.5 s (previously 1.0 s). The probe samples every 100 ms.
-The test in `sentry_first_scan.inc` fixes the spawn time at 0.8 s to isolate detection
-from casting. Only the measured Witch Doctor cast (`Aeye`) waits. The item alias
-and Watcher rune retain immediate detection. Later losses of detection remain a separate question (#2014).
+Shades at 1.4 s. The engine now also reveals them at 1.4 s. Rounding the cast effect
+up to the enclosing frame first revealed them at 1.5 s. `S_DetectorBirth` keeps the
+effect's offset within that frame. Each [scan](invisibility.md#why-the-detection-rows-cycle-on-lost-temple)
+uses the radius stored in `ward->wait` for a Witch Doctor cast and the authored
+`Adt1` range for a directly created ward. The item alias and Watcher rune retain
+immediate detection. The test in `sentry_first_scan.inc` isolates the first scan from casting.
 
 ## Target point
 

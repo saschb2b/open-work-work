@@ -286,7 +286,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 147 saves suspended text tags and trigger counters and retirement (native 287). */
 /* Browser version 148 saves script effect handles independently of art (native 288). */
 /* Browser version 149 adds per-listener effect group gains (native 289). */
-static uint32_t const save_version = 149;
+/* Browser version 150 saves detector contacts (native 290). */
+static uint32_t const save_version = 150;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -512,7 +513,8 @@ static uint32_t const save_version = 149;
 /* Version 287 saves suspended text tags and trigger counters and retirement. */
 /* Version 288 saves script effect creation points and retired coordinates separately from visual edicts. */
 /* Version 289 adds per-listener effect group gains. */
-static uint32_t const save_version = 289;
+/* Version 290 retains contacts sampled by passive detectors. */
+static uint32_t const save_version = 290;
 
 #endif
 

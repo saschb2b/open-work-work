@@ -3,7 +3,6 @@
 #define ID_STASIS_BUFF "Bsta"
 #define ID_ADT1 MAKEFOURCC('A', 'd', 't', '1') // Detect (Sentry Ward); Rng is true-sight radius
 #define ID_ATRU MAKEFOURCC('A', 't', 'r', 'u') // Shade True Sight
-#define FIRST_SCAN_MS 500u // ms; Shade, Magic Sentry and Sentry Ward first reveal (#1725)
 #define ID_ASTA MAKEFOURCC('A', 's', 't', 'a') // Stasis Trap placement
 #define ID_AEYE MAKEFOURCC('A', 'e', 'y', 'e') // Sentry Ward placement base code
 #define ID_AMIN MAKEFOURCC('A', 'm', 'i', 'n') // Mine - exploding intrinsic behavior
@@ -312,7 +311,6 @@ static bool ward_is_sentry(edict_t const *ward) {
  * Keep this list data-driven rather than keying detection to unit rawcodes. */
 static float unit_detector_range(edict_t const *detector) {
 	static uint32_t const magic_sentry = MAKEFOURCC('A', 'd', 't', 's');
-	static uint32_t const magic_sentry_research = MAKEFOURCC('R', 'h', 's', 'e');
 	static uint32_t const abilities[] = {
 		MAKEFOURCC('A', 'd', 'e', 't'), /* Detector */
 		MAKEFOURCC('A', 'g', 'y', 'v'), /* True Sight (Flying Machine) */
@@ -323,18 +321,9 @@ static float unit_detector_range(edict_t const *detector) {
 	};
 	float range = 0.0f;
 	FOR_LOOP(i, sizeof(abilities) / sizeof(*abilities)) {
+		/* These unit abilities use sampled contacts. Carried items below still use live range. */
+		if (abilities[i] == ID_ATRU || abilities[i] == magic_sentry || abilities[i] == ID_ADT1) continue;
 		uint32_t level = G_UnitAbilityLevel(detector, abilities[i]);
-		/* These passives used to reveal on creation. A Shade made at 1.15 s first revealed at 1.70 s,
-		 * on its own clock. Item detection below is independent of the carrier's age. */
-		if (level && (abilities[i] == ID_ATRU || abilities[i] == magic_sentry) &&
-		    G_Time() - detector->spawn_time <= FIRST_SCAN_MS) continue;
-		if (abilities[i] == magic_sentry) {
-			gameClient_t *owner = G_GetPlayerClientByNumber(detector->s.player);
-			/* Towers carry Adts in their unit rows before research; Rhse is
-			 * what activates its true-sight radius. The owning player's allied
-			 * vision recipients then share the detector through the usual path. */
-			if (!owner || G_GetPlayerTechResearchedLevel(owner, magic_sentry_research) <= 0) continue;
-		}
 		if (level) range = MAX(range, S_SpellRange(abilities[i], level));
 	}
 	if (G_InventoryCanUseItems(detector)) {
@@ -558,8 +547,8 @@ bool S_UnitIsDetectedByPlayer(edict_t const *unit, uint32_t player) {
 	              (ward_is_sentry(detector) || sentinel_owl_active(detector) || S_SpellIsAliveTarget(detector)) &&
 	              detector_shared_with_player(detector, player) &&
 	              S_SpellIsEnemy(detector, (edict_t *)unit)) {
-		/* Only the Witch Doctor's cast was measured. Item wards share its base code. */
-		if (detector->summon_ability == ID_AEYE && G_Time() - detector->spawn_time <= FIRST_SCAN_MS) continue;
+		if (S_DetectorContact(detector, unit)) return true;
+		if (detector->summon_ability == ID_AEYE) continue;
 		float range = (ward_is_sentry(detector) || detector->think == sentinel_owl_think) ?
 			detector->wait : unit_detector_range(detector);
 		/* Fix (#1725): the reach is the range plus the target's collision, and a target at it is outside. 1.29.2's
@@ -740,6 +729,7 @@ BZ_WARD_SPELL_PROC(AbilityEvilEye) {
 	if (!ward) return;
 	ward->s.renderfx |= RF_HIDDEN;
 	ward->wait = S_SpellRange(ID_ADT1, 1);
+	if (spell->code == ID_AEYE) S_DetectorBirth(ward);
 	if (ward->wait <= 0.0f)
 		fprintf(stderr, "WC3 Sentry Ward: Adt1 Rng missing for detect on %.4s\n", (cstring_t)&spell->code);
 }

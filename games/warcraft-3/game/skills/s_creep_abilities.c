@@ -368,7 +368,10 @@ BZ_ABILITY_PROC(CAbilityResistantSkin) { return CAbilityPassive(ent, msg, call);
 BZ_ABILITY_PROC(CAbilityCreepAura) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityReincarnation) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityItemReincarnation) { return CAbilityPassive(ent, msg, call); }
-BZ_ABILITY_PROC(CAbilityTrueSight) { return CAbilityPassive(ent, msg, call); }
+BZ_ABILITY_PROC(CAbilityTrueSight) {
+    if (msg == A_UNIT_INIT && call->item->code == MAKEFOURCC('A','t','r','u')) S_DetectorBirth(ent);
+    return CAbilityPassive(ent, msg, call);
+}
 /* Destroyer Absorb Mana: target-owned mana moves to the caster only when
  * the homing missile reaches a still-eligible friendly unit. */
 static bool absorb_mana_validate(edict_t *caster, edict_t *target, uint32_t code) {
@@ -725,8 +728,12 @@ BZ_ABILITY_PROC(CAbilityGrabTree) {
     }
     return CAbilitySimpleSpell(ent, msg, call);
 }
-BZ_ABILITY_PROC(CAbilityDetector) { return CAbilityPassive(ent, msg, call); }
+BZ_ABILITY_PROC(CAbilityDetector) {
+    if (msg == A_UNIT_INIT && call->item->code == MAKEFOURCC('A','d','t','1')) S_DetectorBirth(ent);
+    return CAbilityPassive(ent, msg, call);
+}
 BZ_ABILITY_PROC(CAbilityMagicSentry) {
+    if (msg == A_UNIT_INIT) S_DetectorBirth(ent);
     switch (msg) {
     case A_UNIT_INIT:
     case A_ENABLE:

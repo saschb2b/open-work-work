@@ -2203,6 +2203,7 @@ static void ai_attack_walk(edict_t *ent) {
             return;
         }
         if (!S_UnitCanTranslate(ent)) return;
+        float const before = ent->facing;
         /* Fix (#629): a gate's field is seeded at the stand cell nearest its centre, which for a gate four cells deep
          * and a 3x3-cell mover lay inside the room the gate closes (NightElfX01's prison), so every Archer and
          * Rifleman outside read the gate as unreachable and stood for good; only walls took the path below, which
@@ -2232,7 +2233,7 @@ static void ai_attack_walk(edict_t *ent) {
             ent->orders->chase_unreachable_since = 0;
         }
         if (ent->movement->flow_unreachable) return;
-        unit_moveindirection(ent);
+        S_MoveChaseStep(ent, before);
     } else if (attack_target_too_close(ent)) {
         /* Artillery minimum range is a real dead zone. Mobile siege units back
          * away until they can fire; Hold Position/immobile attackers cannot. */
@@ -2359,11 +2360,41 @@ static bool attack_one_shot_armed(edict_t const *self) {
  * the updates after react_end (attack_turn), and ai_attack_walk keeps the swing itself from starting before it. */
 static void ai_attack_react(edict_t *ent) {
     if (level.time < ent->orders->react_end) return;
+    bool const idle = !ent->orders->attack_ordered;
+    if (idle && ent->unitinfo.TurnSpeed > 0 && !move_turn_count(ent->orders->react_end)) return;
     attack_walk(ent);
+    if (idle) ent->movement->leg_started = ent->orders->react_end;
     ai_attack_walk(ent);
 }
 
 static umove_t attack_move_react = { "stand", ai_attack_react, NULL, CAbilityAttack };
+
+/* idle-clock.j: an idle missile attacker already facing its victim starts on a movement update.
+ * A turn, approach or cooldown still belongs to the unit thinker. */
+static bool idle_shot_ready(edict_t *ent) {
+    return ent->goalentity && ent->goalentity->inuse && ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE &&
+        !attack_is_cooling_down(ent) && attack_faces_target(ent) &&
+        !attack_target_out_of_base_range(ent) && !attack_target_too_close(ent);
+}
+
+bool S_IdleShotDeadline(edict_t *ent, uint64_t *remaining) {
+    if (ent->currentmove != &attack_move_react || ent->orders->attack_ordered) return false;
+    uint32_t const at = S_NextMoveUpdate(ent->orders->react_end), left = G_Time() - at;
+    if (left >= FRAMETIME || ent->unit_state->attack_cooldown_end_time > at ||
+        ent->unit_state->attack_backswing_end_time > at || G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) ||
+        unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || !idle_shot_ready(ent)) return false;
+    *remaining = left * TIMER_TICKS_PER_MS;
+    return true;
+}
+
+void S_StartIdleShot(edict_t *ent) {
+    if (S_UnitIsDisarmed(ent) || attack_stop_if_target_invalid(ent)) return;
+    int32_t const lag = G_Time() - level.timer_at;
+    attack_swing(ent, attack_ranged, lag);
+    /* ai_ranged will debit one whole tick later this frame. Only lag has elapsed. */
+    ent->wait += FRAMETIME / 1000.0f;
+    G_RunEventsNow();
+}
 
 /* Retail drops the active chase or uncommitted swing. After the hit, the attack and its cooldown carry on. */
 void S_AttackInterrupt(edict_t *attacker) {
@@ -2392,8 +2423,12 @@ static void attack_react(edict_t *self, uint32_t from) {
  * The scan owns this draw. Retargeting and attack-move children keep their existing timing. */
 void S_AttackIdle(edict_t *self, edict_t *target) {
     order_attack(self, target);
-    if (self->currentmove == &attack_move_walk && self->goalentity == target && !G_IsDestructable(target))
+    if (self->currentmove == &attack_move_walk && self->goalentity == target && !G_IsDestructable(target)) {
         attack_react(self, level.time);
+        if (self->currentmove == &attack_move_walk && (idle_shot_ready(self) ||
+            (self->unitinfo.TurnSpeed > 0 && attack_target_out_of_base_range(self))))
+            unit_setmove(self, &attack_move_react);
+    }
 }
 
 /* Player orders replace retained movement; automatic acquisition keeps it so combat can resume Follow/Patrol. */

@@ -6,10 +6,10 @@
 typedef struct {
     uint32_t index, serial;
     uint64_t remaining;
-    enum { HIT_MOVE, HIT_PULSE, HIT_WARD } kind;
+    enum { HIT_MOVE, HIT_PULSE, HIT_WARD, HIT_SCAN } kind;
 } frameHit_t;
 
-static frameHit_t frame_hits[MAX_ENTITIES * 2]; /* A summoned attacker may also have an aura pulse. */
+static frameHit_t frame_hits[MAX_ENTITIES * 3]; /* A detector can also attack and pulse in one frame. */
 static uint32_t hit_count, next_hit;
 
 /* More time left in this frame means an earlier hit. Equal hits retain entity order. */
@@ -38,7 +38,7 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
         *remaining = FRAMETIME * TIMER_TICKS_PER_MS - (uint64_t)llroundf(ms * TIMER_TICKS_PER_MS);
         return true;
     }
-    if (!S_InstantShotPending(ent)) return false;
+    if (!S_InstantShotPending(ent)) return S_IdleShotDeadline(ent, remaining);
     uint32_t const left = G_Time() - ent->unit_state->attack_hit_time;
     if (left >= FRAMETIME) return false;
     *remaining = left * TIMER_TICKS_PER_MS;
@@ -59,6 +59,8 @@ void S_CollectFrameHits(void) {
     S_BeginFrameRegen();
     FILTER_EDICTS(ent, ent->inuse) {
         uint64_t left;
+        if (S_DetectorDeadline(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_SCAN);
         S_CollectFrameRegen(ent);
         if (infernal_pulse(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PULSE);
@@ -83,6 +85,10 @@ void S_RunFrameHit(void) {
     edict_t *ent = globals.edicts + hit.index;
     uint64_t left;
     if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent)) return;
+    if (hit.kind == HIT_SCAN) {
+        if (S_DetectorDeadline(ent, &left) && left == hit.remaining) S_ScanDetector(ent);
+        return;
+    }
     if (hit.kind == HIT_WARD) {
         if (S_WardDeadline(ent, &left) && left == hit.remaining) S_WardCheck(ent);
         return;
@@ -100,5 +106,6 @@ void S_RunFrameHit(void) {
         morph_end(ent);
         if (effect) G_RunEventsNow(); /* #2193. The next map timer already saw the free EFFECT. */
     } else if (S_IsTimedBolt(ent)) ent->currentmove->endfunc(ent);
-    else S_ReleaseInstantShot(ent);
+    else if (S_InstantShotPending(ent)) S_ReleaseInstantShot(ent);
+    else S_StartIdleShot(ent);
 }

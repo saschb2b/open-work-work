@@ -254,6 +254,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 290 (browser 150) saves the detector's contact bits, the latest edict serial at the
+scan and the offset from its creation timer to the frame boundary. The next scan follows
+from the saved spawn time and offset. Recomputing from current positions would lose a
+contact between scans. The header rejects version 289 (browser 149) and earlier.
+`true_sight_refresh.inc` reloads before a first scan and after a target has left range.
+
 Version 289 (browser 149) adds five attenuation bytes to each client's volume groups in movement, unit,
 combat, spell and fire order. Zero loss gives full gain. ReadGame sends each listener's restored gains
 through `G_MusicSyncClient` and the next customized snapshot applies them to loops. The prior version
