@@ -31,7 +31,7 @@ its quests (`CreateQuestBJ`) carry CRLF too.
   lines between messages, and widened its line by the box's advance.
 - Nothing strips the CR earlier: the JASS VM and the string loaders keep the bytes as retail does.
 - Game-side line counters already treat CR as a break: `UI_IsSingleLineText` in
-  `games/warcraft-3/game/hud/hud.c`. The client's `SCR_TextExtraLines` measures through `re.GetTextSize`.
+  `games/warcraft-3/game/hud/hud.c`. The client's `SCR_LayoutRect` measures through `re.GetTextSize`.
 
 ## Trigger strings keep their lines
 

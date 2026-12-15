@@ -1,0 +1,1 @@
+- **Long chat messages wrap later on widescreen displays.** Replies stay below the last line of the previous message.

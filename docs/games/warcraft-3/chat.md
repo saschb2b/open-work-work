@@ -90,11 +90,22 @@ when configured and overridable by a map, or the connection name for a guest typ
 
 The chat clip anchors to the existing full-width message-layer root in either HUD mode. Game text keeps its HUD
 anchor. With the same stage 11 input, the first bright pixel of the last chat tag is x 10 in both engines at
-1024×768. At 1280×720 it is x 9 here and x 11 in 1.29.2. The long-line probe still wraps earlier here at
-1280×720. In both engines, a newer short message sits below the full wrapped line.
+1024×768. At 1280×720 it is x 9 here and x 11 in 1.29.2.
+
+The right edge tracks the centre of the screen. On Lost Temple, send eight groups of `WWWWWW` followed by
+the alphabet with a space between letters. Retail wraps before `g` at 1024×768 and before `u` at 1280×720.
+The last visible letters end near x 987 and x 1086. A right anchor 0.375 UI units from centre gives x 992
+and x 1090, within one letter of both breaks. The former fixed 4:3 width ended near x 953 on widescreen.
+The clip spans these anchors and each row fills the clip. The client measures at that resolved width before
+stacking the previous message, so a reply stays below all wrapped lines.
+For a second control, send `WWWW10` through `WWWW27` separated by spaces, then `ShortAfter`. The last
+first-row suffix at 1280×720 moved from 18 to 20 (retail 21). At 1024×768 it moved from 19 to 18
+(retail 19). The text widths still differ, so the geometry does not guarantee identical word breaks.
 
 ## Tests
 
+- `wc3_chat_wrap.*` checks both right anchors. `client_layout.stretched_text_grows_at_its_resolved_width`
+  checks the same row at two widths with a left inset.
 - `wc3_chat_targets.*` in `game/tests/t_chat_targets.c`: who receives each target's line, the prompts each key gets,
   an observer's chat, and an observer making the game multiplayer.
 - `wc3_chat_ally_colors.*` in `game/tests/t_chat_ally_colors.c`: the name as self, ally or enemy in mode 2, the
