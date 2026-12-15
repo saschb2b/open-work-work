@@ -5,6 +5,14 @@ This document tracks the Warcraft III JASS host callbacks registered by
 signature authority. HiveWorkshop references are useful for observable editor
 and map-script behavior, but do not replace the native declarations.
 
+In ordinary melee, `GetTournamentFinishSoonTimeRemaining` returns 0.0,
+`GetTournamentFinishNowRule` returns 0, and `GetTournamentFinishNowPlayer` returns
+a null player. The engine has no JASS tournament finish event context. Retail
+1.29.2 returned these defaults on Echo Isles with a human and a computer.
+The same probe found that tournament score can differ from `GetPlayerScore`'s
+total, so the score getter remains open. See [the normal-melee measurements](https://github.com/saschb2b/open-work-work/issues/2017#issuecomment-7720532808)
+and `wc3_jass_tournament_finish.*`.
+
 Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
 same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level
@@ -178,6 +186,22 @@ maximum life kills a live unit. A later maximum write on a corpse leaves it dead
 A `SetUnitState` life write at or below 0.405 kills a live unit. The Lost Temple probe measured fresh Footmen
 at 0.4, 0.4049 and 0.405 as dead at zero, with 0.4051 and 0.5 still alive. Writing 0.4 or 100 to the existing
 corpse stores the raw life and leaves the death flag set. See [death events](../../docs/games/warcraft-3/trigger-events.md#death-events-from-a-script-kill).
+
+The Lost Temple controls for [#2001](https://github.com/saschb2b/open-work-work/issues/2001) established four 1.29.2
+unit native contracts:
+
+- `BlzIsUnitSelectable` reads true for the measured Footman, Farm, Sentry Ward, Locust unit, hidden unit, paused unit
+  and retained corpse. It reads false for null. The native uses handle validity independently of command selection.
+- `BlzGetLocalUnitZ` reads the current fly height. The Footman read 0 over raised ground and the Gryphon read 240,
+  then 123 after a fly height change. The native shares `GetUnitFlyHeight`. `BlzGetUnitZ` reads terrain height.
+- `BlzUnitInterruptAttack` ends a direct chase or a pending melee or ranged swing and allows normal reacquisition.
+  The pending swing's cooldown is cleared with its damage point. A Footman's interruption after its hit retained
+  the order and the full 1.35-second attack cadence. Move, point attack-move and patrol also kept their orders.
+- `BlzUnitCancelTimedLife` expires a running or paused timed-life status immediately. The usual death transition
+  clears orders and delivers player-unit then unit death inside the call. A unit with only the summoned type lives.
+  An untouched timer still expires at its deadline.
+
+The `wc3_jass_blz_unit_natives.*` tests exercise these calls through the JASS registrations.
 
 Known examples include:
 

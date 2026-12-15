@@ -260,7 +260,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
 /* Browser version 130 persists the scripted music and UI group attenuations per player (native 270). */
 /* Browser version 131 persists the origin of a pending item pickup (native 271). */
-static uint32_t const save_version = 131;
+/* Browser version 132 persists timed Devotion/Janggo providers, recipient effects and script-hide ownership (native 272). */
+/* Browser version 133 stores timer start order and negative timeouts (native 273). */
+static uint32_t const save_version = 133;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -468,7 +470,9 @@ static uint32_t const save_version = 131;
 /* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
 /* Version 270 persists scripted music and UI group attenuations in each raw client record (#1983). */
 /* Version 271 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
-static uint32_t const save_version = 271;
+/* Version 272 persists timed Devotion/Janggo activation and contact state, recipient expiry and ShowUnit ownership. */
+/* Version 273 stores timer start order and negative timeouts (#1947). */
+static uint32_t const save_version = 273;
 
 #endif
 
@@ -784,6 +788,8 @@ static field_t const trigger_fields[] = {
 static field_t const timer_fields[] = {
     F(gtimer_s, duration, F_INT),
     F(gtimer_s, remaining, F_INT),
+    F(gtimer_s, start_order, F_INT),
+    F(gtimer_s, negative_timeout, F_FLOAT),
     F(gtimer_s, generation, F_INT),
     F(gtimer_s, periodic, F_INT),
     F(gtimer_s, paused, F_INT),
@@ -980,6 +986,7 @@ static field_t const level_fields[] = {
     F(level_locals, lightning_effects, F_STRUCT, MAX_LIGHTNING_EFFECTS, lightning_fields),
     F(level_locals, quests, F_STRUCT, MAX_QUESTS, quest_fields),
     FC(level_locals, triggers, F_STRUCT, MAX_TRIGGERS, trigger_fields, num_triggers),
+    F(level_locals, last_timer_start_order, F_INT),
     FC(level_locals, timers, F_STRUCT, MAX_TIMERS, timer_fields, num_timers),
     F(level_locals, timer_dialogs, F_STRUCT, MAX_TIMERDIALOGS, timer_dialog_fields),
     F(level_locals, dialog_count, F_INT),

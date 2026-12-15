@@ -72,6 +72,10 @@ unrelated edit does not move a finding.
    ([c-style](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules/c-style.md)).
 4. Delete the finding's line from `tests/lint/sanitizers.txt` in the same pull request.
 
+The engine test world can contain edicts whose SLK overrides have already been freed, or whose fixture rows
+were local to a test helper that returned. Reset the pools and aura caches directly during teardown. The
+normal ability ownership change hook reads those rows to refresh active aura providers.
+
 ## What the run leaves out
 
 - **Leaks** (`detect_leaks=0`): the test programs exit without freeing what they loaded; leak reports would bury

@@ -46,6 +46,14 @@ card's first free cell from 0,0, and a full card left the rest overlapping. Ordi
 elemental, the Peasant under CustomKeys.txt or a map that moves one ability onto another's cell, kept the buttons
 on top of each other; the elementals had a special case of their own, which this rule replaces.
 
+## Research indicators
+
+TFT units can own passive abilities before the owner's research enables them. Storm Hammers (`Asth`), Flying
+Machine Bombs (`Agyb`), Flak Cannons (`Aflk`), Fragmentation Shards (`Afsh`) and Magic Sentry (`Adts`) occupy
+their authored cells in both states. The HUD uses the ability's research requirement for the disabled art and
+tooltip. Completed research lights the same passive icon. The separately authored Flare, Reveal, Cloud and
+Control Magic commands stay in their own cells and become usable when their own research completes.
+
 ## A shop's card
 
 A shop's `Sellitems`/`Makeitems` and `Sellunits` buttons take their own `Buttonpos` too, but each kind in its own
@@ -77,6 +85,12 @@ In one pass, Otch would have taken 3,2 and pushed Nalc to 1,2. Placing the units
 would have put pinv at 2,0 and cnob at 0,0. Before this, both kinds filled the cells in list order and stopped
 at the slots, so Poke War's Tavern showed 11 of its 12 Pokemon, out of place.
 
+## Naval transports
+
+An empty Orc Transport Ship (`obot`) shows Load (`Slo3`) at 0,2. Its naval Unload command (`Sdro`) appears at
+1,2 as soon as the first passenger boards and disappears when the last one leaves. The same selection shows
+both changes because the cargo paths already invalidate its command card.
+
 ## Not covered
 
 - The shop unit's own buttons are spread among themselves before they are added after the merchandise
@@ -94,3 +108,19 @@ a Peasant whose map moves Repair onto Gather's cell. `games/warcraft-3/game/test
 and `wc3_upgrade_button_collisions.*` cover the build menu and an Upgrade list. The fixture's Call to Arms
 (`games/warcraft-3/tests/resources-src/Units/HumanAbilityFunc.txt`) sat on Repair's 1,1; it now has 1.29.2's `Buttonpos=1,2` and
 `Unbuttonpos=2,2`.
+
+## Archer abilities
+
+The Archer has three different icons in the retail survey (`input-cards.j`, stage 96). Hide (`Ashm`) is at
+2,1 and dims by day. Mount Hippogryph (`Aco2`) is at 0,2 and dims until Hippogryph Taming. The moon at 1,2
+is the always-lit passive Elune's Grace (`Aegr`). A held selection showed the Hide icon turn on at night and
+dim again by day. The server refreshes the card on those phase changes, using the existing per-view cache
+that already follows mana affordability. Hide order validation and the passive Shadow Meld fade use their
+existing behavior.
+
+## Militia
+
+TFT Militia (`hmil`) and Peasants share the authored Harvest, Call to Arms and Repair ability list. The
+Militia card suppresses Harvest, Repair and the Build submenu. Back to Work uses `Amil`'s alternate art
+and position at 2,2. Returning to an eligible Keep restores the same unit's Peasant card with all three
+worker actions. This presentation uses the unit's current type, including Militia created directly by a script.

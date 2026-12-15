@@ -52,6 +52,22 @@ Completion generalizes `G_TransformUnitType()` from mobile->mobile morphs to sam
 
 This same data-driven path covers defensive structure upgrades such as Ziggurat -> Spirit Tower when the mounted Warcraft data exposes that `uupt` target and its prerequisites. The source building's Food Made contribution remains active during the upgrade; completion replaces it with the target unit's authored Food Made value. Ordinary attacks/idle acquisition are suppressed while `G_BuildingUpgradeActive()` is true, and the completed target receives its authored weapon/target-mask state through the normal unit transform/spawn path. Dynamic Ziggurat/Spirit Tower Blight growth is a separate unresolved terrain mechanic; see [Race Mechanics](../race-mechanics.md).
 
+## Scripted progress and the completion cue
+
+`UnitSetUpgradeProgress` sets the percentage of an active in-place upgrade (#2030). In 1.29.2, setting a Keep
+upgrade to 99 leaves 1.4 seconds of its 140-second timer. Zero rewinds it. Values from 100 upward finish the
+upgrade and fire its finish events before the native returns. Retail treats the percentage as unsigned, so
+the tested negative value −5 also finished the upgrade. A paused Hall retains the new progress and finishes
+on its next upgrade tick after unpausing. A canceled or completed upgrade has no progress left to set.
+
+The same native left the measured Footman and Iron Forged Swords orders on their normal 20- and 60-second
+timers. For those active training and research heads and for an in-place upgrade, the script reads
+`GetUnitCurrentOrder() == 0`. The simulation keeps its normal internal order record.
+
+Natural and scripted completion both queue the owner's skin-defined `UpgradeComplete` cue (#2026). The owner
+hears it once, alongside the in-place type transform. A separate retail seat control verified silence for
+another player's completion and confirmed that Blacksmith research still uses its own `ResearchComplete` cue.
+
 The current implementation intentionally does not attempt a separate target-model construction overlay or retail-specific upgrade dust/effect layer; it drives the source building's authored `Birth` sequence by authoritative progress. Those presentation details should be added only after their exact data/retail contract is established.
 
 ## Upgrade displacement review contracts

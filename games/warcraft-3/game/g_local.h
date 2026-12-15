@@ -1469,6 +1469,8 @@ struct gtrigger_s {
 struct gtimer_s {
     struct jass_function const *handler;
     uint64_t duration, remaining; /* TIMER_TICKS_PER_MS ticks; 64 bits, as 32 hold only 119 hours of them */
+    uint64_t start_order; /* most recent start, used to break equal deadlines */
+    float negative_timeout; /* original JASS seconds when negative; scheduling uses the zero-period floor */
     uint32_t generation;
     bool periodic, paused, running;
     bool destroyed;        /* runtime only: DestroyTimer ran; the slot may be reused (G_AllocJassTimer) */
@@ -1951,7 +1953,9 @@ typedef struct shopStockItem_s {
     X(33, LOCUST_MEMBER, locust_member, LocustMember, locustMember_t, LIFECYCLE_POOL_CAP, locust_member_fields) \
     X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields) \
     X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(36, REGEN_GRID, regen_grid, RegenGrid, regenGrid_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(36, REGEN_GRID, regen_grid, RegenGrid, regenGrid_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(37, TIMED_AURA_PROVIDER, timed_aura_provider, TimedAuraProvider, timedAuraProvider_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(38, TIMED_AURA_RECIPIENT, timed_aura_recipient, TimedAuraRecipient, timedAuraRecipient_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1959,11 +1963,7 @@ typedef enum {
 #undef G_COMPONENT_ID
 } componentId_t;
 
-/* Intrusive owner list; links are process-owned and rebuilt after loading. */
-typedef struct component_s {
-    uint32_t id;
-    struct component_s *next;
-} component_t;
+#include "skills/s_timed_aura_state.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -2742,6 +2742,7 @@ typedef enum {
     UNIT_FLAG_SPECIAL_EFFECT = 1u << 14, /* G_SpawnModelEffect's art: owned by nobody in snapshots (world/effect_sight.h) */
     UNIT_FLAG_PAUSED_STRENGTH_REGEN = 1u << 15, /* a Strength refresh enables regeneration during the current PauseUnit */
     UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN = 1u << 16, /* the independent Intelligence refresh */
+    UNIT_FLAG_SCRIPT_HIDDEN = 1u << 17, /* ShowUnit(false), separate from other uses of RF_HIDDEN */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -3346,6 +3347,7 @@ struct level_locals {
     uint32_t num_triggers;
     gtimer_t timers[MAX_TIMERS];
     uint32_t num_timers;
+    uint64_t last_timer_start_order; /* last sequence assigned to a timer start, including before a save */
     timerdialog_t timer_dialogs[MAX_TIMERDIALOGS];
     ARRAY(leaderboard_t *, leaderboards); /* every board the map made, unlimited as on retail; G_EnsureLeaderboards */
     int32_t player_leaderboards[MAX_PLAYERS]; /* registry index, -1 = none */
@@ -5307,7 +5309,6 @@ bool G_ActorRemoveSkill(edict_t *, uint32_t);
 bool G_ActorSetSkillPermanent(edict_t *, uint32_t, bool);
 bool G_ActorSkillPermanent(edict_t *, uint32_t);
 bool G_ActorSkillRemoved(edict_t const *, uint32_t);
-void G_FreeActorSkills(edict_t *);
 bool S_GoldMineIsMine(edict_t const *);
 bool S_GoldMineIsOverlay(edict_t const *);
 bool S_UnitTypeIsGoldMine(uint32_t);

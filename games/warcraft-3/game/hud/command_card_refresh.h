@@ -3,7 +3,9 @@
 
 #include "g_local.h"
 
-void UI_TrackCommandMana(gameClient_t const *client, edict_t const *unit, gameCommandButton_t const *buttons, uint8_t count);
+bool UI_CommandUsesNight(uint32_t code);
+void UI_TrackCommandAvailability(gameClient_t const *client, edict_t const *unit,
+                                 gameCommandButton_t const *buttons, uint8_t count);
 void G_UpdateClientCommandCards(void);
 
 #endif

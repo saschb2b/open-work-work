@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "core/g_timer.h"
 #include "jass/jass.h"
 
 /* A countdown never starts or reloads below this, so a callback that restarts its timer at 0 s cannot stall the
@@ -138,9 +139,21 @@ uint64_t G_TimerTicks(float seconds) { return (uint64_t)llroundf(MAX(0.0f, secon
 
 float G_TimerSeconds(uint64_t ticks) { return (float)((double)ticks / (1000.0 * TIMER_TICKS_PER_MS)); }
 
+/* During its own expiry, a periodic timer reports the completed period even though it has re-armed (#1796).
+ * A zero or negative period still counts down one scheduling tick. It reports no elapsed time before expiry. */
+float G_TimerElapsed(gtimer_t const *timer, bool own_expiry) {
+    if (!timer) return 0.0f;
+    bool const expiring = timer->periodic && own_expiry && timer->remaining == MAX(timer->duration, TIMER_MIN_PERIOD);
+    if (expiring || !timer->remaining)
+        return timer->duration ? G_TimerSeconds(timer->duration) : timer->negative_timeout;
+    return G_TimerSeconds(timer->duration - MIN(timer->duration, timer->remaining));
+}
+
 void G_TimerStart(gtimer_t *timer, uint64_t ticks, bool periodic, jassFunc_t const *handler) {
     if (!timer) return;
     timer->generation++;
+    timer->start_order = ++level.last_timer_start_order;
+    timer->negative_timeout = 0.0f;
     timer->handler = handler; timer->duration = ticks; timer->remaining = MAX(ticks, TIMER_MIN_PERIOD);
     timer->periodic = periodic; timer->paused = false; timer->running = true;
     FOR_LOOP(i, MAX_TIMERDIALOGS) if (level.timer_dialogs[i].inuse && level.timer_dialogs[i].timer == timer)
@@ -214,13 +227,14 @@ static void G_TimerExpire(gtimer_t *timer) {
     jass_settimercontext(NULL);
 }
 
-/* The counting timer that expires first within `left` ticks, the lowest slot on a tie (1.29.2 fires the timer started
- * first), or NULL. */
+/* The counting timer that expires first within `left` ticks. On a tie, 1.29.2 fires the first start. */
 static gtimer_t *G_NextTimer(uint64_t left) {
     gtimer_t *next = NULL;
     FOR_LOOP(i, level.num_timers) {
         gtimer_t *timer = &level.timers[i];
-        if (timer->running && !timer->paused && timer->remaining <= left && (!next || timer->remaining < next->remaining))
+        if (timer->running && !timer->paused && timer->remaining <= left &&
+            (!next || timer->remaining < next->remaining ||
+             (timer->remaining == next->remaining && timer->start_order < next->start_order)))
             next = timer;
     }
     return next;
