@@ -111,6 +111,15 @@ Its first data slot is Warcraft III field `inv1` (Item Capacity). `AB_Data`
 resolves the archive-version spelling (`Data11` in ROC, `DataA1` in TFT).
 Capacity is clamped to the six-slot Open Work Work storage/UI ceiling.
 
+Capacity and permissions use the same lookup in `G_InventoryAbility`. When the unit has no authored inventory,
+`UnitAddAbility(u, 'AInv')` supplies the stock row through the actor's added skills. In 1.29.2 a Peasant has
+no inventory in its ability list and gains six usable slots this way (#2530). A Footman, Knight, Priest or
+Rifleman already owns Human Backpack (`Aihn`). Even before research, adding `AInv` returns false and the
+inventory stays at zero. Check the ability's base code before accepting the addition, independent of capacity.
+On Lost Temple, create the carriers 0.3 s into the game with the two owners separated. Give the first Peasant
+a Healing Salve, set life to 100 and call `UnitUseItemTarget` on itself. Both engines read two charges and
+109.264 life 1.5 s later. Keep opposing units apart because damage interrupts the Salve.
+
 Reign of Chaos heroes have one compatibility exception. On ROC maps
 (`war3map.w3i` format version `<= 24`), a hero without an authored inventory
 ability receives stock `AInv` capacity. Classic ROC archives omit that row;
@@ -900,7 +909,15 @@ out-of-range targets are rejected by the normal spell validation path. The
 regeneration pulse and interruption lifecycle are covered by
 `retail_item_effect.healing_salve_targets_friendly_unit_and_interrupts_on_damage`.
 
-The replenishment family uses the same timed regeneration lifecycle:
+Replenishment potions start one second after use (#1760). The generic expiry sweep runs before the last tick,
+so the expiry handler pays that tick just as it does for Healing Salve. On Lost Temple, give two level-one
+Paladins `rej1` and `rej3`, leave a third untreated, set all three to 100 life and zero mana at 2 s and use
+the potions. In 1.29.2 all three read 100.540 life and 0.340 mana after 0.4 s. After 1.4 s the gains over
+the control are 3.333/0.833 and 6.667/2.500. After 30.4 s they are 100/25 and 200/75 within 0.001.
+Subtract the control to exclude natural regeneration. The same check here shows under 0.01 drift in the
+absolute late readings, including the control.
+
+The replenishment family uses the same timed regeneration lifecycle.
 `AIp1`–`AIp4` apply to the carrier, while `AIp5`–`AIp6` affect nearby
 eligible allies using their authored area, health, mana, duration, and target
 mask. Damage interrupts each affected unit independently. Regression coverage
