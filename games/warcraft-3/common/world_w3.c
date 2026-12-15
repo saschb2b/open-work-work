@@ -611,6 +611,17 @@ static war3mapVertex_t const *CM_W3NearestGroundCorner(vec2_t const *point) {
     return CM_W3CornerAtPoint(point->x + TILE_SIZE / 2, point->y + TILE_SIZE / 2);
 }
 
+/* 1.29.2 locations switch to the nearest submerged corner's surface at the half tile.
+ * Sampling only ground put point art on the bed. Dry banks still interpolate the ground. */
+float CM_W3LocationHeight(vec2_t const *point) {
+    war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);
+    if (corner && corner->water) {
+        float const water = CM_GetWar3MapVertexWaterHeight(corner);
+        if (water > CM_GetWar3MapVertexHeight(corner)) return water;
+    }
+    return CM_GetHeightAtPoint(point->x, point->y);
+}
+
 uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point) {
     war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);
     return corner && world.map->grounds && corner->ground < world.map->num_grounds

@@ -213,7 +213,24 @@ These migrations are deliberately presentation-only. They do not change damage/h
 `AddSpecialEffect*` takes an explicit model path and does not consult ability data. `AddSpellEffect*` takes an ability rawcode/string plus a converted effect type and resolves the corresponding ability presentation field. A returned JASS `effect` handle points at the independent effect edict, not at the target unit. Destroying the effect therefore cannot overwrite or clear the target unit's `model2` state.
 
 For point effects, `BlzSetSpecialEffectPosition` and `BlzSetSpecialEffectHeight` accept absolute Z coordinates.
-`BlzSetSpecialEffectPositionLoc` uses the destination's X and Y and samples the same terrain height as `GetLocationZ`.
+`AddSpecialEffect` and `AddSpecialEffectLoc` use `GetLocationZ` at creation. In 1.29.2 the nearest W3E
+corner supplies its water height when flagged wet and submerged. Otherwise the ground interpolates.
+On a Lordaeron Summer map, give the dry and wet vertices at X −384 and −256 the same bed (−192)
+and water level (96 before Water.slk). At X −352 all three calls read −192. At −320 they read 6.4.
+Raising only the wet vertex's water level by 64 gives 70.4 at −320 and −288. At the opposite bank
+the bed rises from −192 at 256 to 128 at 384, both wet flags set. X 320 reads −32, the interpolated
+ground. See `wc3_jass_effect_water.*`. Explicit Z still permits submerged art.
+
+`BlzSetSpecialEffectPositionLoc` moves X and Y. This build samples destination ground for Z. In retail
+an effect created over water at Z 6.4 and then positioned at (50, 30, 88) read 6.4 after a location
+move to either dry bank. The flat-ground control below cannot distinguish these rules.
+
+Two 1.29.2 runs of `python3 tools/oww.py parity tools/parity/probes/effect-axes.j --record` agreed on
+all 11 samples. X, Y and Z replace one coordinate of the **creation point**. Even after Position
+(10, 20, 30), setting X to 310 reads (310, 200, 127.5). Height preserves that XY. After PositionLoc,
+Z and X, a 0.25 s wait and Y = 777 give (100, 777, 127.5). The game currently retains only the live
+pose. `s.origin2` aliases its XY and cannot store the creation point.
+
 Lost Temple's Holy Bolt art starts at (100, 200, 127.5), reads Z=90 after setting height to 90 from (10, 20, 30),
 and reads (70, 80, 127.5) after moving to `Location(70, 80)`. The per-call trace also tracks the remaining axis
 and retired-handle cases. [1.29.2 effect measurements](https://github.com/saschb2b/open-work-work/issues/1995#issuecomment-7721218328)

@@ -26,7 +26,8 @@ line; without it the rule would be plain bilinear between block centres, which a
 | `games/warcraft-3/game/core/g_main.c`, `api/api_camera.h` | `G_MakeServerOrigin`, `G_MakeCameraOrigin`, the orient and `CameraSetupApply` paths compose the target from it; `GetCameraTargetPositionZ` reports it |
 | `games/warcraft-3/renderer/w3m/r_war3map.c` | `R_W3CameraHeightAtPoint`: the client draws the camera on the same function of the drawn vertices, plus terrain deformation offsets |
 
-`CM_GetHeightAtPoint` stays the exact ground: units, items, effects and `GetLocationZ` stand on it.
+`CM_GetHeightAtPoint` stays the exact ground. `GetLocationZ` and new [point effects](ability-and-item-effects.md#jass-effect-handles)
+also check the nearest corner for water.
 
 On Lost Temple at `(1280, -6848)`, the 1.29.2 camera's target Z is 670.360. Open Work Work sent 669.961 in its
 snapshots but rendered 690.921, because the client subtracted the exact ground at the target and added the smoothed

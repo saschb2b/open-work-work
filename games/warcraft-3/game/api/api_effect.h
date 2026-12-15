@@ -34,15 +34,22 @@ static uint32_t JassAbilityStringId(cstring_t ability) {
     return id;
 }
 
+/* Both JASS point constructors start at GetLocationZ. Other art can use the ground under water. */
+static uint32_t JassPointEffect(jass_t *j, cstring_t model, vec2_t const *point) {
+    edict_t *effect = point ? G_SpawnModelEffect(model, point, NULL, NULL, false) : NULL;
+    if (effect) effect->s.origin.z = CM_W3LocationHeight(point);
+    return JassPushEffect(j, effect);
+}
+
 uint32_t AddSpecialEffect(jass_t *j) {
     cstring_t modelName = jass_checkstring(j, 1);
     vec2_t where = { jass_checknumber(j, 2), jass_checknumber(j, 3) };
-    return JassPushEffect(j, G_SpawnModelEffect(modelName, &where, NULL, NULL, false));
+    return JassPointEffect(j, modelName, &where);
 }
 uint32_t AddSpecialEffectLoc(jass_t *j) {
     cstring_t modelName = jass_checkstring(j, 1);
     vec2_t const *where = jass_checkhandle(j, 2, "location");
-    return JassPushEffect(j, where ? G_SpawnModelEffect(modelName, where, NULL, NULL, false) : NULL);
+    return JassPointEffect(j, modelName, where);
 }
 uint32_t AddSpecialEffectTarget(jass_t *j) {
     cstring_t modelName = jass_checkstring(j, 1);
