@@ -695,6 +695,7 @@ static uint32_t layout_right_press_frame, layout_right_press_layer;
 static char layout_held_command[CMDARG_LEN * 2];
 static uint32_t layout_hovered_number;
 static uint32_t layout_hovered_layer;
+static bool layout_hover_dirty;
 static uint32_t layout_current_layer;
 static handle_t layout_hovered;
 static handle_t layout_current;
@@ -2637,12 +2638,12 @@ void SCR_DrawLoadingLayout(void) {
 }
 
 void SCR_SetLayoutLayer(uint32_t layer, handle_t data) {
-    if (layer < MAX_LAYOUT_LAYERS) layout_layers[layer] = data;
+    if (layer >= MAX_LAYOUT_LAYERS) return;
+    layout_layers[layer] = data;
+    if (layer != LAYER_WORLD_HOVER) layout_hover_dirty = true;
 }
 
-void SCR_ClearLayoutLayer(uint32_t layer) {
-    if (layer < MAX_LAYOUT_LAYERS) layout_layers[layer] = NULL;
-}
+void SCR_ClearLayoutLayer(uint32_t layer) { SCR_SetLayoutLayer(layer, NULL); }
 
 void SCR_ReleaseLayoutCameraEvents(uint32_t layer) {
     if (layer >= MAX_LAYOUT_LAYERS || !re.ReleaseEntityCameraEvents) return;
@@ -2699,18 +2700,9 @@ static void SCR_LayoutApplyOrderModifiers(uiFrame_t const *frame, char *command,
     strlcat(command, CL_OrderModifierWords(frame->flagsvalue & UIFLAG_ORDER_QUEUEABLE ? mods : mods & ~KEY_MOD_SHIFT), size);
 }
 
-bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
-    menuMouseEvent_t const event = mouse_event->event;
-    int const x = mouse_event->x;
-    int const y = mouse_event->y;
-    int32_t const param = mouse_event->param;
-    uint32_t const mods = mouse_event->mods;
-    vec2_t const point = SCR_ScreenToUI(x, y);
-    uiFrame_t const *hovered_frame = NULL;
-    int const modal_layer = SCR_LayoutModalLayer();
-    /* This path handles persistent layout layers, not client-managed windows. */
+/* Resolve hover in the persistent layers using the same frame order as mouse input. */
+static uiFrame_t const *SCR_FindLayoutHover(vec2_t const *point, int modal_layer) {
     layout_current_window = false;
-    layout_hovered = NULL;
     layout_hovered_number = 0;
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) {
         handle_t layout = layout_layers[layer];
@@ -2724,20 +2716,38 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
 
             if (!frame || !SCR_LayoutFrameRowsVisible(frame)) continue;
             if (frame->flags.type == FT_MULTISELECT)
-                hit = SCR_LayoutMultiselectEntityAt(frame, &point) != 0;
+                hit = SCR_LayoutMultiselectEntityAt(frame, point) != 0;
             else
                 hit = (SCR_LayoutFrameHasClickCommand(frame) ||
                        (frame->tooltip && *frame->tooltip)) &&
-                      Rect_contains(SCR_LayoutRect(frame), &point);
+                      Rect_contains(SCR_LayoutRect(frame), point);
             if (hit) {
                 layout_hovered_number = frame->number;
-                hovered_frame = frame;
                 layout_hovered_layer = layer;
-                break;
+                return frame;
             }
         }
-        if (layout_hovered_number) break;
     }
+    return NULL;
+}
+
+/* A replacement can give the hovered frame number to a different cell. Resolve the pointer after the packet. */
+void SCR_RefreshLayoutHover(void) {
+    if (!layout_hover_dirty) return;
+    layout_hover_dirty = false;
+    if (layout_hovered || cls.state != ca_active) return;
+    vec2_t const point = SCR_ScreenToUI((int)mouse.origin.x, (int)mouse.origin.y);
+    SCR_FindLayoutHover(&point, SCR_LayoutModalLayer());
+}
+
+bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
+    menuMouseEvent_t const event = mouse_event->event;
+    int32_t const param = mouse_event->param;
+    uint32_t const mods = mouse_event->mods;
+    vec2_t const point = SCR_ScreenToUI(mouse_event->x, mouse_event->y);
+    int const modal_layer = SCR_LayoutModalLayer();
+    layout_hovered = NULL;
+    uiFrame_t const *hovered_frame = SCR_FindLayoutHover(&point, modal_layer);
 
     /* Proxy command buttons may carry a secondary command in text. Warcraft
      * uses this for right-click autocast toggles while preserving left-click

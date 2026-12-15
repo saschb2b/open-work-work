@@ -1,0 +1,1 @@
+- **Altars remember heroes removed by map scripts.** The next hero's button and tooltip show the required town hall tier, including after loading a save.

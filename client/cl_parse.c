@@ -1521,6 +1521,7 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
     }
 done:
     CL_RecordMessageEnd();
+    SCR_RefreshLayoutHover();
     cl_frame_discard = false; /* a discarded frame never reaches into the next message */
     return;
 }

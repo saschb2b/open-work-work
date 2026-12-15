@@ -3460,28 +3460,28 @@ TEST(wc3_time, game_state_event_fires_on_false_to_true_transition) {
 }
 
 TEST(wc3_api, variable_event_fires_when_counter_reaches_limit) {
-    uint32_t writes;
-
     T_ASSERT(run_test_jass(
         "globals\n"
-        "  integer counter = 0\n"
+        "  real counter = 0.0\n"
+        "  integer fires = 0\n"
         "endglobals\n"
         "function onCounter takes nothing returns nothing\n"
+        "  set fires = fires + 1\n"
         "  call SetFloatGameState(GAME_STATE_TIME_OF_DAY, 12.0)\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
         "  call TriggerRegisterVariableEvent(t, \"counter\", ConvertLimitOp(2), 100.0)\n"
         "  call TriggerAddAction(t, function onCounter)\n"
-        "  set counter = 99\n"
-        "  set counter = 100\n"
-        "  set counter = 101\n"
+        "  set counter = 99.0\n"
+        "  set counter = 100.0\n"
+        "  set counter = 101.0\n"
+        "  call BJassAssert(fires == 1, \"only the exact limit fires\")\n"
         "endfunction\n"));
-    writes = level.events.write;
-    T_EQ(writes, 1);
+    T_EQ(level.events.write, 0);
     G_RunEvents();
     jass_runevents(level.vm);
-    T_EQ(level.events.read, writes);
+    T_EQ(level.events.read, 0);
     G_UpdateTimeOfDay();
     T_FEQ(G_GetTimeOfDay(), 12.0f, 0.001f);
 }
@@ -8832,7 +8832,7 @@ TEST(wc3_api, gamecache_scalar_values_round_trip_and_flush_by_type) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local gamecache c = InitGameCache(\"oww-test-memory-only.w3v\")\n"
-        "  call FlushGameCache(c)\n"
+        "  call FlushStoredMission(c, \"mission\")\n"
         "  call StoreInteger(c, \"mission\", \"value\", 42)\n"
         "  call StoreReal(c, \"mission\", \"real\", 3.5)\n"
         "  call StoreBoolean(c, \"mission\", \"flag\", true)\n"
@@ -8874,7 +8874,7 @@ TEST(wc3_api, gamecache_save_commits_to_process_memory) {
         "  local gamecache source = InitGameCache(\"oww-test-memory-save.w3v\")\n"
         "  local gamecache unsaved\n"
         "  local gamecache saved\n"
-        "  call FlushGameCache(source)\n"
+        "  call FlushStoredMission(source, \"Human01\")\n"
         "  call BJassAssert(SaveGameCache(source), \"initial memory save failed\")\n"
         "  call StoreInteger(source, \"Human01\", \"Stage\", 2)\n"
         "  set unsaved = InitGameCache(\"oww-test-memory-save.w3v\")\n"
@@ -9098,7 +9098,7 @@ TEST(wc3_api, gamecache_restore_does_not_publish_pickup_events) {
         "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_PICKUP_ITEM, null)\n"
         "  call TriggerAddAction(t, function onPickup)\n"
         "  call UnitAddItem(source, i)\n"
-        "  call FlushGameCache(c)\n"
+        "  call FlushStoredMission(c, \"Human01\")\n"
         "  call BJassAssert(StoreUnit(c, \"Human01\", \"Arthas\", source), \"StoreUnit failed\")\n"
         "  set pickupCount = 0\n"
         "  set restored = RestoreUnit(c, \"Human01\", \"Arthas\", Player(0), 128.0, 64.0, 0.0)\n"
@@ -9196,7 +9196,7 @@ TEST(wc3_api, rexxar_stash_cache_survives_hidden_carrier_removal) {
         " set stashCarrier = CreateUnit(Player(0), 'Hpal', 128.0, 0.0, 0.0)\n"
         " call ShowUnit(stashCarrier, false)\n"
         " set stashCache = InitGameCache(\"Campaigns.w3v\")\n"
-        " call FlushGameCache(stashCache)\n"
+        " call FlushStoredMission(stashCache, \"OrcX02\")\n"
         " loop\n"
         "  exitwhen slot >= 6\n"
         "  set itemToMove = CreateItem('ratf', 16.0, 0.0)\n"
@@ -9282,7 +9282,7 @@ TEST(wc3_api, rexxar_stash_cache_sparse_slots_survive_carrier_removal) {
         " set stashCarrier = CreateUnit(Player(0), 'Hpal', 128.0, 0.0, 0.0)\n"
         " call ShowUnit(stashCarrier, false)\n"
         " set stashCache = InitGameCache(\"Campaigns.w3v\")\n"
-        " call FlushGameCache(stashCache)\n"
+        " call FlushStoredMission(stashCache, \"OrcX02\")\n"
         " call BJassAssert(UnitAddItemToSlotById(stashCarrier, 'ratf', 0), \"first insert failed\")\n"
         " call BJassAssert(UnitAddItemToSlotById(stashCarrier, 'spro', 5), \"last insert failed\")\n"
         " set first = UnitItemInSlot(stashCarrier, 0)\n"
@@ -9324,7 +9324,7 @@ TEST(wc3_api, gamecache_restore_preserves_hero_progression) {
         "function main takes nothing returns nothing\n"
         "  local gamecache c = InitGameCache(\"oww-test-hero-memory-only.w3v\")\n"
         "  local unit h = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
-        "  call FlushGameCache(c)\n"
+        "  call FlushStoredMission(c, \"Human01\")\n"
         "  call SetHeroLevel(h, 2, false)\n"
         "  call SelectHeroSkill(h, 'AHhb')\n"
         "  call BJassAssert(StoreUnit(c, \"Human01\", \"Arthas\", h), \"StoreUnit failed\")\n"
@@ -9360,7 +9360,7 @@ TEST(wc3_api, gamecache_restore_dead_hero_at_quarter_health) {
         "function main takes nothing returns nothing\n"
         "  local gamecache c = InitGameCache(\"oww-test-dead-hero-memory-only.w3v\")\n"
         "  local unit h = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
-        "  call FlushGameCache(c)\n"
+        "  call FlushStoredMission(c, \"Human01\")\n"
         "  call SetHeroLevel(h, 2, false)\n"
         "  call KillUnit(h)\n"
         "  call BJassAssert(StoreUnit(c, \"Human01\", \"Arthas\", h), \"StoreUnit failed for dead hero\")\n"
@@ -9394,7 +9394,7 @@ TEST(wc3_api, gamecache_restore_preserves_explicit_red_unit_color) {
         "function main takes nothing returns nothing\n"
         "  local gamecache c = InitGameCache(\"oww-test-color-memory-only.w3v\")\n"
         "  local unit u = CreateUnit(Player(4), 'hfoo', 0.0, 0.0, 0.0)\n"
-        "  call FlushGameCache(c)\n"
+        "  call FlushStoredMission(c, \"Human01\")\n"
         "  call SetUnitColor(u, PLAYER_COLOR_RED)\n"
         "  call BJassAssert(StoreUnit(c, \"Human01\", \"Guard\", u), \"StoreUnit failed\")\n"
         "  set restoredUnit = RestoreUnit(c, \"Human01\", \"Guard\", Player(4), 192.0, 64.0, 0.0)\n"

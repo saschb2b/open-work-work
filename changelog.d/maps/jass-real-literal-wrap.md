@@ -1,0 +1,1 @@
+- **Large decimal literals in JASS now wrap like Warcraft III.** Actual real values passed to `R2I` still clamp to the signed integer range.

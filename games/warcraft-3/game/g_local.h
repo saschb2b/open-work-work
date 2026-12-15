@@ -747,6 +747,7 @@ typedef struct {
     bool left; /* gave up a LAN slot nobody reclaimed (PLAYER_CONNECTION_GONE): GetPlayerSlotState says LEFT */
     uint8_t pending_game_result; /* 0 = none, PLAYER_GAME_RESULT_* + 1 while fallback UI is deferred */
     uint32_t pending_game_result_event; /* level.events.read must reach this write ordinal before fallback UI */
+    uint32_t removed_hero_tiers; /* completed heroes removed by JASS still advance altar requirements */
     char name[MAX_PATHLEN];
     uint32_t *disabled_abilities; /* SetPlayerAbilityAvailable(false) rawcodes */
     uint32_t disabled_ability_count;
@@ -1598,6 +1599,7 @@ typedef struct {
 /* JASS hashtable handle owning script key/value entries across trigger calls. */
 struct ghashtable_s {
     bool inuse;
+    bool retired; /* whole flush leaves the registry handle reserved */
     uint32_t num_entries, capacity; /* capacity is runtime only; entries pointer is not in the level schema */
     hashtableEntry_t *entries;
 };
@@ -1715,6 +1717,7 @@ typedef struct {
     PATHSTR campaign;
     uint32_t num_entries;
     bool dirty;
+    bool retired; /* whole flush retires this handle, not the named sidecar */
     gameCacheEntry_t entries[MAX_GAMECACHE_ENTRIES];
 } gameCache_t;
 
@@ -2977,9 +2980,10 @@ struct gevent_s {
     uint32_t state;
     uint32_t limitop;
     float limitval;
-    float limit_seen; /* player-state events: the state as the last frame's check saw it (G_CheckPlayerStateEvents) */
+    float limit_seen; /* player-state events: baseline in the same units as the stored stat */
     cstring_t variable;
     uint32_t since; /* level.events.write when registered: an event queued before it never reaches it (#937) */
+    uint32_t limit_order; /* registration order for immediate player-state and variable limit callbacks */
     bool inuse;
     uint32_t handle_generation;
     uint8_t generation_exhausted;
@@ -3009,6 +3013,7 @@ typedef struct {
     uint32_t capacity;
     uint32_t write, read;
     uint32_t registry_high_water; /* derived: highest occupied handler slot plus one */
+    uint32_t last_limit_order; /* derived after load from the live limit subscriptions */
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
     uint64_t game_state_event_mask[MAX_EVENTS / 64]; /* derived slots for game-state-limit subscriptions */
     uint64_t variable_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterVariableEvent subscriptions */
@@ -5010,6 +5015,7 @@ void T_Damage(edict_t *, edict_t *, float);
 bool G_UnitIsWorldActive(edict_t const *);
 void G_FreeEdict(edict_t *);
 void G_DeferFreeEdict(edict_t *);
+void G_DeferScriptUnitRemoval(edict_t *);
 bool G_IsDeferredFree(edict_t const *);
 void G_RunDeferredFrees(void);
 void G_ResetDeferredFrees(void);

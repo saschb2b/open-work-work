@@ -163,6 +163,16 @@ supplies `BHab` for stock `AHab`. Endurance, Vampiric, Thorns, and Command Aura
 do not use these world-space overlay slots. Vampiric's extra buff `SpecialArt`
 is a separate contract.
 
+In `tools/parity/probes/brilliance-invisibility.j` (TFT Lost Temple, #1771), two Paladins 680 units from Khadgar's
+Pipe gained about 16 mana over ten seconds in 1.29.2 and both reported `BHab`. One had drunk a Potion of
+Invisibility. The visible and invisible pairs at 1,400 units and beside a Paladin without a Pipe all gained
+about 8.5 mana and reported no buff. The Pipe's `AIba` row supplies 0.75 mana per second within 900.
+
+Brilliance's recipient check permits the active item invisibility status. It uses the same range and target
+mask for mana regeneration and the virtual buff. The recipient cache refreshes when it switches between
+ordinary eligibility and the Brilliance-only state. The source check still reads ordinary aura eligibility.
+The attached recipient effect follows the unit's normal snapshot visibility.
+
 Scripts see the same virtual buffs. `GetUnitAbilityLevel(u, buff)` (and so `UnitHasBuffBJ`) answers 1 for a
 recipient's aura buff through `S_UnitHasAuraBuff` (`skills/s_aura_buffs.c`), as 1.29.2 does for every unit inside
 Devotion, Unholy, Endurance, Brilliance, Trueshot, Vampiric and Thorns Aura, the Hero included, and for the Crypt
@@ -195,7 +205,7 @@ All four end at the same moment, whatever the removal time, so 1.29.2 checks on 
 at the second check without it. Its first check gave the bonus at 0.6 s; ours give it at once, so our checks fall
 0.6 s earlier. Still different and not modelled: a recipient that walks out of reach kept the Janggo's bonus in 1.29.2
 from leaving the 900 range at about 4.1 s until 8.1 s, the moment it stopped walking; ours drops it at the next check.
-A hidden, dead or invisible source or recipient still drops at once (not measured). The probe needs a key press on
+A dead or inactive source or recipient still drops at once (not measured). The probe needs a key press on
 1.29.2's "Press any key" screen, which `tools/oww.py parity` does not give: run it with
 `tools/oww.py retail MAP --result item-aura-linger.txt --do "wait 30; key Space; wait 5; key Space; wait 60"` on
 the map `oww_parity.prepare` builds.

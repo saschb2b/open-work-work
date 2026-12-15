@@ -302,6 +302,7 @@ bool G_CommandButtonToggleOn(edict_t *ent, abilityitem_t const *item, bool resea
 static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool research, uint32_t level, int toggle_state, gameCommandButton_t *button) {
     char command_code[256];
     char art_level[256];
+    char base_name[5] = { 0 };
     cstring_t base_code;
     cstring_t art_code;
     cstring_t art;
@@ -335,7 +336,8 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     ability = FindAbilityForCommand(code);
     if (strlen(code) == 4) {
         ability_code = G_AbilityCodeName(code);
-        base_code = GetClassName(ability_code);
+        memcpy(base_name, &ability_code, sizeof(ability_code));
+        base_code = base_name;
         upgrade_research = research && G_UpgradeData(ability_code)->id == ability_code;
     } else {
         base_code = code;
@@ -454,6 +456,11 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
             active = G_SelectedSubgroupAutocastAllOn(client, ent, autocast_code);
         }
         button->alternate_active = active ? 1 : 0;
+        /* Auto-cast profiles use their alternate text for the right-click hint below the ordinary description. */
+        cstring_t const field = active ? STR_UNUBERTIP : STR_UNTIP;
+        cstring_t hint = FindConfigValue(art_code, field);
+        if ((!hint || !*hint) && strcmp(art_code, base_code)) hint = FindConfigValue(base_code, field);
+        UI_AppendAutocastHint(button, G_CleanTooltipString(hint, text_level));
     }
     hotkey = research ? G_StringForLevel(hotkey, level) : hotkey;
     button->hotkey = hotkey && *hotkey ? *hotkey : '\0';
