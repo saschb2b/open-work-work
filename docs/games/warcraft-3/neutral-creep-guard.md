@@ -136,11 +136,19 @@ scan. On Lost Temple (#1916), the isolated Forest Troll Berserker at (-6788, -27
 (-6272, -3072) alone at acquisition 200 and fired at 500. The centres are 592.8 apart. The scan counts
 collision radii (`wc3_camp_barracks`).
 
-The full #1916 camp also has a Town Hall at (-6848, -2432). Register `EVENT_UNIT_ACQUIRED_TARGET` on
-all four guards at map initialization. Retail shares the Barracks at 0.297 s, then the Golem and western
-Berserker switch to the Hall at 0.375 and 0.383 s. Here the western Berserker shares the Hall at 0.300 s
-and the Barracks still has 1500 HP at 22 s. The four events in one frame describe one choice and its
-camp alert. They cannot establish four independent target preferences.
+The full #1916 camp also has a Town Hall at (-6848, -2432). Run
+`python3 tools/oww.py parity tools/parity/probes/camp-split.j --record`. The four acquisition events
+in one frame describe one choice and its camp alert. Retail shares the Barracks at 0.289 s, then the
+Golem and western Berserker switch to the Hall at 0.373 and 0.378 s. Here the western Berserker
+shares the Hall at 0.300 s. The southern Berserker turns to the Barracks at 0.500 s. At 22 s food
+is 4 in both games and Barracks life is 1381 here (previously 1500) and 1274 in retail.
+
+The southern guard scans 736 from the Hall and 655 from the Barracks. The old centre cutoff of
+500 and the 100-unit chase margin each excluded the Barracks. When chasing a building beyond
+weapon reach, compare buildings by centre distance within the scan's collision edges. Keep the
+margin for moving targets. To reverse retail's initial alert, delay the Barracks to 0.55 s and
+omit training. Only the southern guard switches in retail, at 0.799 s. Here the Barracks misses
+its 0.500 s scan and the Hall is in reach before the next scan. The initial scan phases still differ.
 
 A newly started construction provokes eligible nearby creeps, by day and by night, using
 `[Misc] BuildingPlacementNotifyRadius` (`Units\MiscData.txt`, "Radius of creep notification when a new building gets
