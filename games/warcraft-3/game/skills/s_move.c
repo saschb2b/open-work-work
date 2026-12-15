@@ -50,7 +50,7 @@
 #define MOVE_TURN_STEP 30 // ms; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030): one global timer turns every mover by at most its turnRate once per update, 3 or 4 updates a 100 ms tick
 #define MOVE_TURN_EPOCH 3000 // ms; a common multiple of FRAMETIME and MOVE_TURN_STEP added to game time, so counting the updates of a tick that starts before time 0 needs no negative division
 #define MOVE_PATH_SERVICE 60 // ms; 1.29.2 serves path requests every two movement updates: 100 to 400 Shades ordered at once took their first steps in batches 0.06 s apart (path-queue.j, #1228)
-#define MOVE_PATH_BATCH 29 // requests; one service hands out this many paths, newest request first: 1.29.2's batches of Shades ordered 1200 away were 29 (path-queue.j, #1228); TODO: ordered 3400 away they were 33 to 41, so the real budget is a search cost not modelled yet
+#define MOVE_PATH_BATCH 29 // requests per service for 1200 straight (path-queue.j, #1228). TODO: 3400 fits 33 to 41, so search cost still differs.
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 #define FOLLOW_LOOK_MSEC 500 // ms; a follow looks at its unit this often from its order: 1.29.2's walked again 0.5, 1.0 s after the order or one given 0.12 s later (follow-restart.j, #1571)
 #define FOLLOW_SQUARE 64.0f // world units; a look takes the unit's place only if it stands in another square of this side (world grid) than at the last: 1.29.2's came for mates put 4 to 64 off across a multiple of 64, not 16 to 56 off inside one (#1571)
@@ -131,6 +131,7 @@ static struct {
     vec2_t step;
 } move_departure[MOVE_PATH_BATCH * ((FRAMETIME + MOVE_PATH_SERVICE - 1) / MOVE_PATH_SERVICE)];
 static uint32_t move_departures;
+static uint32_t move_requested_at[MAX_ENTITIES];
 
 static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy_t policy);
 static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy);
@@ -1340,6 +1341,13 @@ static bool move_body_travelling(edict_t const *body) {
     return body->currentmove && body->currentmove->travel && !G_UnitHasFlag(body, UNIT_FLAG_PAUSED);
 }
 
+/* Only read for a live request. A replacement order stamps the slot again
+ * and loading clears all pending requests. */
+static void move_request_path(edict_t *self) {
+    move_requested_at[self->s.number] = level.time;
+    self->movement->path_request = ++level.paths.seq;
+}
+
 /* How a walker with a body waits at a unit in its way, before it slides round it (crowd-melee.md#the-clash). In
  * 1.29.2's clash of two blocks of 24 Footmen a blocked Footman stood, then walked one way round; Open Work Work's slid
  * round at once, a tick aside and the next back: 75 reversals where 1.29.2's made 35 (crowd-melee-all.j).
@@ -1373,7 +1381,8 @@ static bool move_wait_at_blocker(edict_t *self, edict_t const *b) {
     if ((m->dynamic_retry_valid || (walker && m->dynamic_retry_time)) &&
         (uint32_t)(level.time - m->dynamic_retry_time) < MOVE_DETOUR_RETRY_MS)
         return false;
-    m->path_request = ++level.paths.seq, m->dynamic_retry_valid = false;
+    move_request_path(self);
+    m->dynamic_retry_valid = false;
     if (walker) m->dynamic_retry_time = level.time;
     return move_chase_hold(self);
 }
@@ -1871,11 +1880,13 @@ bool M_ChaseCrowded(edict_t *self, edict_t *enemy) {
     return move_idle_segment_blocked(&self->s.origin2, &enemy->s.origin2, &snapshot);
 }
 
-/* #1228: 1.29.2 hands out paths from one budget, MOVE_PATH_BATCH every MOVE_PATH_SERVICE, newest request first, so a
- * crowd ordered at once starts walking in batches and 300 far-off walkers ordered at the same moment delay everyone
- * else's first step. The first walker to ask in a tick runs the tick's service pass over all unserved requests. */
-static int move_path_newest(void const *a, void const *b) {
-    uint32_t const x = (*(edict_t *const *)a)->movement->path_request, y = (*(edict_t *const *)b)->movement->path_request;
+/* #1228. Finish earlier ticks first. Within a tick the last order goes
+ * first, even when the orders run against entity allocation order. */
+static int move_path_order(void const *a, void const *b) {
+    edict_t const *left = *(edict_t *const *)a, *right = *(edict_t *const *)b;
+    uint32_t const first = move_requested_at[left->s.number], second = move_requested_at[right->s.number];
+    if (first != second) return first < second ? -1 : 1;
+    uint32_t const x = left->movement->path_request, y = right->movement->path_request;
     return x < y ? 1 : x > y ? -1 : 0;
 }
 
@@ -2005,7 +2016,7 @@ static void move_serve_paths(void) {
         edict_t *ent = &g_edicts[i];
         if (ent->inuse && ent->movement && ent->movement->path_request) wait[n++] = ent;
     }
-    if (n > level.paths.left) qsort(wait, n, sizeof(*wait), move_path_newest);
+    if (n > level.paths.left) qsort(wait, n, sizeof(*wait), move_path_order);
     for (uint32_t i = 0; i < n && level.paths.left; i++) {
         if (move_is_active_order_walk(wait[i]) &&
             (wait[i]->movement->yield_until > level.time || move_boxed_start(wait[i]))) continue;
@@ -2067,7 +2078,7 @@ static bool move_take_departure(edict_t *ent) {
 }
 
 /* True once this walker's path request has been served; one asked after the tick's pass takes what budget is left,
- * as it is the newest. A leg's first path asks, and so does a walker with a body stopped by a standing unit
+ * after earlier requests. A leg's first path asks, and so does a walker with a body stopped by a standing unit
  * (move_wait_at_blocker, path-requeue.j). */
 static bool move_path_granted(edict_t *self) {
     move_serve_paths();
@@ -3059,7 +3070,7 @@ void move_reset_progress(edict_t *self) {
     self->movement->group_speed = 0;  /* single-unit/default: travel at own speed */
     self->movement->group_move_id = 0;
     self->movement->leg_started = level.time;
-    self->movement->path_request = ++level.paths.seq; /* #1228: each leg asks for its path */
+    move_request_path(self);
     self->movement->group_goal = (vec2_t){ 0, 0 };
     self->movement->group_speed_checked_at = 0;
     self->movement->group_last_effective_speed = 0;

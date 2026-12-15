@@ -286,6 +286,14 @@ pile and walker 9 waits after going south in the two-cell pile. The check ends o
 the departure square for the route. It does not reproduce every subsequent stop in #1608,
 including the one-cell walker 5's stand at x offset 54.
 
+`path-cohorts.j` holds the ten starting positions fixed. In scenes 0 and 1, walker 5
+went north by 13 at the first 0.1 s read and stood at (53,19) from 0.5 through 0.7 s
+in 1.29.2, both for separate goals and for one point. Ordering walkers 5–9 two reads
+later (scenes 2 and 3) changed its first step to (11,1). Walker 7 still went west.
+All ten requests fit in one native service. Changing their priority cannot fix that
+later stand. Giving shared goals the same opening hops alone narrowed the 35-unit
+gather to 169 across the walk, against 239 in 1.29.2.
+
 At the right-angle crossing in #1608, two walkers of collision zero approach (512,0) from
 256 west and south at speed 350. One stood from 0.69 to 0.84 s in 1.29.2. The blocked walker
 waits those five updates without closing the gap. A partial step would force the other walker
@@ -332,12 +340,12 @@ paragraph describes for a leg's first path; once served, its detour round the st
 round in between (the U pocket below); an attack asks again each tick until that search has run,
 and so stands while standing units shut its way. Two parts still differ: 1.29.2's
 walker stands 68 short of the blocker where ours stands at contact, and the 1.29.2 delays above fall as the flood
-grows from 20 to 80 orders every 0.03 s, which no fixed order of serving explains; ours serves newest first
+grows from 20 to 80 orders every 0.03 s, which the order of service alone does not explain
 ([#1228](https://github.com/saschb2b/open-work-work/issues/1228)).
 
 Move serves each leg's first path the same way (`move_path_granted` in `s_move.c`). A leg asks when it
 starts (`move_reset_progress`), and the first walker to ask in a tick runs that tick's pass. The pass
-hands out 29 paths for each 0.06 s service in the tick, newest request first. A walker whose request is
+hands out 29 paths for each 0.06 s service in the tick. A walker whose request is
 unserved stands in its route wait. With 300 far-off walkers ordered with the columns, the columns'
 first step moves from 0.2 s to 0.8 or 0.9 s (1.29.2: 0.7 or 0.8 s):
 
@@ -348,6 +356,25 @@ first step moves from 0.2 s to 0.8 or 0.9 s (1.29.2: 0.7 or 0.8 s):
 | 1.29.2, with 300 walkers | 0.7 to 0.8 s | 97, 70, 69, 54 |
 | After, 300 idle | 0.2 to 0.3 s | 28, 1, 1, 1 |
 | 1.29.2, 300 idle | 0.2 s | 49, 38, 25, 26 |
+
+**Order across ticks.** `path-cohorts.j` scenes 4–7 put 100 Shades at x −1200,
+64 apart on y, speed 200. Separate goals are 1200 east and 768 north of each start.
+The shared goal is (0,0). With simultaneous orders the highest indices started first.
+Order 0–79 together and 80–99 at 0.1 s and the earlier orders keep priority.
+The first displacement over one unit in 1.29.2 fell in these 0.1 s reads.
+
+| Goals | First 80 | Later 20 |
+|---|---|---|
+| Separate | 0.1–0.7 s | 0.8 s |
+| Shared | 0.1–0.7 s | 0.7–0.9 s |
+
+`move_request_path` stamps both new legs and retries with the tick they asked.
+When demand exceeds capacity, older ticks go first and the newest request within
+each tick goes first. A replacement order gets a fresh stamp. Loading clears requests.
+`t_path_cohorts.c` checks grants directly after three native services. Of 87 grants,
+80 now go to the earlier group and seven to the later one, previously 67 and 20.
+This only models ordering. In the native separate-goal replay the last group still
+starts at 0.2–0.3 s. A turn or an occupied square can delay movement after a grant.
 
 Two parts are not modelled yet. A path's cost (the 3400 paths fit more to a batch) counts as one request
 each. A zero-collision walker's re-path does not use the budget: it still slides round a blocker without asking
@@ -449,6 +476,9 @@ end of the order can be distinguished. Set `traffic = 300` for the distant walke
 
 `path-queue.j` uses the same map and splice with `--result pathqueue.txt`; set `n` and `dist`. Each
 `PQ <index> t=..` row is the first time that Shade left its spot, in hundredths of a second after the orders.
+
+`path-cohorts.j` uses that map and splice with `--result matched.txt`. Read scene,
+decisecond, index and integer offsets from spawn after `OBS`.
 
 `path-requeue.j` also uses that map, with `--result requeue.txt`. Set `flood`, `per`, `reach`, and `burn`
 for random draws before the scene. Each `RQ t=.. x=.. y=..` row is the walker's place every 0.03 s.
