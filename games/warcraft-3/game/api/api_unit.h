@@ -1355,7 +1355,7 @@ uint32_t UnitRemoveAbility(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t abilityId = jass_checkinteger(j, 2);
     heroabilitystatus_t *status;
-    if (G_ActorRemoveSkill(whichUnit, abilityId)) return jass_pushboolean(j, true);
+    if (G_DeleteHeroAbility(whichUnit, abilityId)) return jass_pushboolean(j, true);
     /* Retail also removes a buff by its rawcode. */
     status = whichUnit && whichUnit->unit_state ? api_unit_buff(whichUnit, abilityId) : NULL;
     if (status) unit_removestatus(whichUnit, status, STATUS_REMOVE_SCRIPT);

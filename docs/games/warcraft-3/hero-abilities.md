@@ -153,6 +153,12 @@ Blizzard also drops from rank 1 to 0. Both deletions survive a successful load. 
 Archmage can learn Blizzard at rank 1 by spending one point because the authored learn list is still available.
 The engine uses the existing rank and ordinary ability records for this path. [#1997](https://github.com/saschb2b/open-work-work/issues/1997)
 
+`UnitRemoveAbility` also clears a learned rank and reports whether it removed an ability or buff. In 1.29.2,
+removing learned Spiked Carapace or Impale returns true once, reads back as rank zero, and leaves skill points
+alone. Relearning starts at rank one for one point. Spiked Carapace's armor, `BUts`, and melee damage return
+end with that rank. An installed ability's runtime rank is cleared alongside its membership, so a second
+removal returns false. [#2289](https://github.com/saschb2b/open-work-work/issues/2289)
+
 ## Known Boundaries
 
 Map/campaign object modifications are only partially merged into typed runtime rows. `war3map.w3u` applies registered `UnitBalance`/`UnitProfile`/`UnitUI`/`UnitAbilities` fields such as `usst`, `uani`, `umdl`, `uabi`, `uhab`, and `udaa`, but Data/Weapons fields and `war3map.w3a`/campaign overrides for `levels`, `reqLevel`, `levelSkip`, or Research UI fields still require the broader object-data merge layer.

@@ -47,10 +47,10 @@ unit-type bind; add coverage there when introducing another persistent ledger.
 Carapace, a Footman in Devotion Aura, one with Iron Plating and an Archmage with a Ring of Protection all read 0 and
 take a 100-point hit whole. A bonus that ends after the set lowers the total again: set 10, then Inner Fire's buff
 removed gives 5, Spiked Carapace removed gives 3, the ring dropped gives 8. So the native moves `armor_value` by
-`v - G_UnitArmorValue(u)` and leaves every ledger alone. Not measured: a hero's level-up after a set, which runs the
-armor recompute. The probe's two other differences are not the native's: `UnitRemoveAbility(u, 'AUts')` keeps the
-carapace's armor in ours (#2289), and a removed Paladin's Devotion Aura stays more than 1 s in 1.29.2 but ends at
-once in ours (#2328). `wc3_set_armor_total.*` covers it.
+`v - G_UnitArmorValue(u)` and leaves every ledger alone. A hero's level-up after a set still needs measurement.
+Removing learned Spiked Carapace clears the ability rank, so its derived armor, `BUts`, and melee damage return
+all end together (#2289). The Devotion Aura removal timing is tracked in #2328. `wc3_set_armor_total.*` and
+`wc3_jass_remove_learned_ability.*` cover the set and removal.
 
 ### A Hero morph keeps the Hero's own stats
 

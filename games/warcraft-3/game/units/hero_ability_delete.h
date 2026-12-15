@@ -3,6 +3,6 @@
 
 #include "g_local.h"
 
-void G_DeleteHeroAbility(edict_t *unit, uint32_t code);
+bool G_DeleteHeroAbility(edict_t *unit, uint32_t code);
 
 #endif
