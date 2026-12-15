@@ -110,7 +110,8 @@ That timing difference also affects which targets receive a last hit when the Li
 Starfall and Tranquility used to pulse at the very end of their duration as well, one more than duration / interval
 (Tranquility healed 16 times in 15 s). Their tooltips give a rate and a length ("`<AEtq,DataA1>` hit points per
 second. Lasts `<AEtq,Dur1>` seconds"), which is duration / interval pulses; they now check the end before the pulse,
-as Death and Decay always did. This count is inferred from the tooltips; retail's pulse times are not traced.
+as Death and Decay always did. This count is inferred from the tooltips. The Starfall traces below
+show that the actual number of hits varies by recipient.
 
 **Starfall pierces spell immunity** (#1815). `tools/parity/probes/hero-effects-nelf.j`, round "Starfall" (level 1,
 2000-life units of 0 armor): a magic-immune Footman (`hfoo` + `ACmi`) took 28 to 30 stars of 50 as the plain Footman
@@ -125,6 +126,31 @@ immune Footman's were 5.843, 6.681 and 8.047 s. The changing intervals rule out 
 per-target offset. Retail landed 26–29 hits per target in the full group and 1–2 in the group stopped at
 7.250 s, with no hits after either channel ended. Open Work Work still hits on EFFECT and every 1.5 s while
 channeling. The mechanism behind the retail delay and any state that must persist remain open in #1815.
+
+The re-entry control for #1803 and #1815 runs with
+`python3 tools/oww.py parity tools/parity/probes/channel-return.j --record --timeout 70`.
+The comparison currently reports differences. Each cast has two paused, disarmed Footmen
+150 units from the caster. In one cast of each pair the eastern Footman leaves on the first
+50 ms poll after its first hit, spends 1.75 s outside and returns. Its partner stays in range.
+The other cast leaves both in place. Times are seconds on the probe clock, with orders at
+1.000, Death and Decay EFFECT at 1.400, Starfall EFFECT at 1.500 and Stop at 11.000.
+Each seed reproduced twice on 1.29.2. For the other run change `SetRandomSeed(846)` to
+`SetRandomSeed(135)` in a scratch copy.
+
+| Spell and moving target | Seed | First hit | Out | Back | Next two hits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Death and Decay 7 | 846 | 1.855 | 1.900 | 3.650 | 4.028, 5.028 |
+| Death and Decay 7 | 135 | 1.587 | 1.600 | 3.350 | 3.800, 4.800 |
+| Starfall 3 | 846 | 3.799 | 3.800 | 5.550 | 7.869, 9.839 |
+| Starfall 3 | 135 | 3.671 | 3.700 | 5.450 | 7.083, 7.993 |
+
+Death and Decay lost `BUdd` outside and resumed with a different fractional second.
+Its stationary partner kept hitting at exactly one-second intervals. Starfall also varied
+on the stationary partner (seed 846 gave 3.354, 5.282, 7.418). Neither returning unit
+took damage outside. Native first hit both pairs on EFFECT and returned them to the
+shared beat, at 3.400 and 4.500 respectively, on both seeds. These observations rule
+out a fixed phase that survives leaving Death and Decay. They do not determine the
+random distribution or when Starfall selects recipients.
 
 Earthquake's second is not a field either, but its `DataB` label and tooltip ("`<AOeq,DataB1>` damage per second to
 buildings ... Lasts `<AOeq,Dur1>` seconds") give it, as `Udd1` does Death and Decay's; the engine already pulsed so,
