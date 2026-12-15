@@ -1,6 +1,7 @@
 #include "s_skills.h"
 
 #define ID_BRILLIANCE MAKEFOURCC('A', 'H', 'a', 'b')
+#define ID_ITEM_INVIS MAKEFOURCC('A', 'I', 'v', 'i')
 #define ID_DEVOTION_AURA MAKEFOURCC('A', 'H', 'a', 'd')
 #define ID_CRITICAL_STRIKE MAKEFOURCC('A', 'O', 'c', 'r')
 #define ID_CREEP_CRITICAL_STRIKE MAKEFOURCC('A', 'C', 'c', 't')
@@ -200,6 +201,7 @@ static float aura_cache[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cac
 static uint8_t aura_cache_misses[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
 static uint16_t aura_cache_src[MAX_ENTITIES][sizeof(aura_cache_keys) / sizeof(*aura_cache_keys)];
 static bool aura_cache_hard[MAX_ENTITIES]; /* recipient or source turned inactive: drop what is gone at once */
+static bool aura_cache_potion_hidden[MAX_ENTITIES]; /* only Brilliance is cached for this recipient */
 static uint32_t aura_cache_owner_seen[MAX_ENTITIES], aura_cache_owner_generation; /* ability/item ownership */
 static uint32_t aura_cache_next_update[MAX_ENTITIES];
 static uint32_t aura_cache_generation[MAX_ENTITIES];
@@ -546,19 +548,30 @@ static auraAbilityRef_t mana_shield_ability(edict_t *ent) {
     return ref.alias ? ref : unit_ability_with_proc(ent, CAbilityManaShield);
 }
 
-/* Static scenery, hidden, and gameplay-invisible actors do not participate in auras.
- * RF_HIDDEN covers ShowUnit-style hidden state and temporary invisibility such as
- * Invisibility/Wind Walk; Permanent Invisibility and Shadow Meld are tracked
- * independently. Fog visibility and detector state are deliberately irrelevant:
- * detection reveals an invisible actor to a viewer, but does not reactivate auras. */
-bool S_AuraUnitActive(edict_t const *unit) {
+/* Retail's Brilliance recipient keeps its buff and mana bonus under item invisibility (#1771).
+ * RF_HIDDEN also covers units held outside the world, so identify the item status and keep those exclusions. */
+static bool brilliance_item_concealed(edict_t const *unit) {
+    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
+        if (!status->level || !status->data || G_AbilityCode(status->data) != ID_ITEM_INVIS) continue;
+        return G_UnitIsWorldActive(unit) && !(unit->svflags & SVF_NOCLIENT) &&
+               !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) && !S_GoldMineWorkerIsInside(unit) &&
+               !(G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) && S_CargoTransportForUnit(unit));
+    }
+    return false;
+}
+
+/* Fog and detection are viewer state. The Brilliance exception applies only to its recipient. */
+static bool aura_unit_active(edict_t const *unit, bool brilliance_recipient) {
     return unit && unit->inuse && !M_IsDead(unit) &&
            !(unit->svflags & SVF_STATIC_SCENERY) &&
-           !(unit->s.renderfx & RF_HIDDEN) &&
+           (!(unit->s.renderfx & RF_HIDDEN) || (brilliance_recipient && brilliance_item_concealed(unit))) &&
            !(unit->aiflags & AI_ILLUSION) &&
            !S_UnitPolymorphed(unit) && !S_UnitIsCycloned(unit) &&
            !S_PermanentInvisibilityActive(unit) && !S_GhostActive(unit) && !S_ShadowMeldActive(unit);
 }
+
+bool S_AuraUnitActive(edict_t const *unit) { return aura_unit_active(unit, false); }
 
 static bool aura_target_has_token(cstring_t targets, cstring_t full, cstring_t short_name) {
     char token[32];
@@ -581,7 +594,6 @@ static bool aura_allows_target(edict_t *source, edict_t *target, cstring_t targe
     bool const wants_vulnerability = aura_target_has_token(targets, "vulnerable", "vuln") ||
         aura_target_has_token(targets, "invulnerable", "invu");
 
-    if (!S_AuraUnitActive(source) || !S_AuraUnitActive(target)) return false;
     /* `neutral` is a relation to the source, not a property of the target's
      * slot: another owner's Neutral-typed slot can appear friendly under the
      * default passive alliances, yet its authored relation remains neutral and
@@ -728,6 +740,7 @@ void G_ResetHeroPassiveCaches(void) {
     memset(aura_cache_misses, 0, sizeof(aura_cache_misses));
     memset(aura_cache_src, 0, sizeof(aura_cache_src));
     memset(aura_cache_hard, 0, sizeof(aura_cache_hard));
+    memset(aura_cache_potion_hidden, 0, sizeof(aura_cache_potion_hidden));
     memset(aura_cache_owner_seen, 0, sizeof(aura_cache_owner_seen));
     aura_cache_owner_generation = 0;
     memset(aura_cache_next_update, 0, sizeof(aura_cache_next_update));
@@ -971,7 +984,7 @@ edict_t *S_RegenAuraSource(uint32_t index, bool mana, uint32_t *alias, uint32_t 
 
 /* Whether a living, active source's regeneration row reaches the unit: its Area and its targs. */
 bool S_RegenAuraReaches(edict_t *source, edict_t *unit, abilityLevel_t const *row) {
-    return S_AuraUnitActive(source) && S_SpellIsAliveTarget(source) &&
+    return S_AuraUnitActive(source) && S_SpellIsAliveTarget(source) && S_AuraUnitActive(unit) &&
         Vector2_distance(&source->s.origin2, &unit->s.origin2) <= row->area && aura_allows_target(source, unit, row->targs);
 }
 
@@ -1247,6 +1260,7 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
      * eligibility instead of caching the recipient result. */
     if (aura_cache_keys[slot].enemy) {
         float result = 0.0f;
+        if (!S_AuraUnitActive(unit)) return 0.0f;
         regen_aura_cache_update();
         FOR_LOOP(i, regen_source_count) {
             regenAuraSource_t const *source = regen_sources + i;
@@ -1264,13 +1278,17 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
         }
         return result;
     }
-    /* Hidden/dead/invisible transitions suppress auras immediately. The numeric
-     * values keep their retail refresh cadence, but an active-state transition
-     * invalidates the recipient snapshot before it can be observed again. */
-    if (!S_AuraUnitActive(unit)) {
+    bool const active = S_AuraUnitActive(unit);
+    bool const potion_hidden = !active && aura_unit_active(unit, true);
+    if (!active && !potion_hidden) {
         aura_cache_hard[unit->s.number] = true;
         return 0.0f;
     }
+    if (potion_hidden != aura_cache_potion_hidden[unit->s.number]) {
+        aura_cache_potion_hidden[unit->s.number] = potion_hidden;
+        aura_cache_hard[unit->s.number] = true;
+    }
+    if (potion_hidden && code != ID_BRILLIANCE) return 0.0f;
     ability_generation = G_AbilityDataGeneration();
     aura_cache_update_time();
     regen_aura_cache_update();
@@ -1299,6 +1317,7 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
                 auraAbilityRef_t const ability = source->combat[j];
                 abilityLevel_t const *row;
                 if (!ability.alias) continue;
+                if (potion_hidden && aura_cache_keys[j].code != ID_BRILLIANCE) continue;
                 if (aura_cache_keys[j].code == ID_BRILLIANCE && unit->mana.max_value <= 0.0f) continue;
                 if (aura_cache_keys[j].enemy ? !S_SpellIsEnemy(aura, unit) : !S_SpellIsFriend(aura, unit)) continue;
                 row = G_AbilityLevel(ability.alias, ability.level);
@@ -1345,7 +1364,8 @@ typedef struct {
 static heroAuraPresentation_t hero_aura_presentation(edict_t *unit, uint32_t base_code) {
     heroAuraPresentation_t result = {0};
 
-    if (base_code == ID_BRILLIANCE && (!unit || unit->mana.max_value <= 0.0f)) return result;
+    if (!aura_unit_active(unit, base_code == ID_BRILLIANCE)) return result;
+    if (base_code == ID_BRILLIANCE && unit->mana.max_value <= 0.0f) return result;
     if (base_code == ID_VAMPIRIC_AURA && !aura_unit_has_melee_attack(unit)) return result;
     if (base_code == ID_TRUESHOT_AURA && !aura_unit_has_ranged_attack(unit)) return result;
     regen_aura_cache_update();
