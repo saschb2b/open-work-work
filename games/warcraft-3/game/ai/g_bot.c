@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "ai/bot_hit.h"
+#include "ai/bot_save.h"
 #include "ai/bot_tree.h"
 #include "ai/bot_salve.h"
 #include "jass/jass.h"
@@ -3179,26 +3180,12 @@ bool G_BotStart(player_t *player, cstring_t script, botMode_t mode) {
     }
 
     G_BotStop(playernum);
-    /* AI VMs can start before map spawning, which previously left the shared JASS allocator unset. */
-    G_InitJassHost();
-    bot->vm = jass_newstate();
     bot->player = player;
     bot->mode = mode;
     bot->replacement_count = BOT_DEFAULT_REPLACEMENT_COUNT;
     bot->flags = BOT_NEW_HEROES; /* on until a script says otherwise: no melee script calls SetNewHeroes and all train Heroes */
     strlcpy(bot->script, path, sizeof(bot->script));
-    if (!jass_dofile(bot->vm, "Scripts\\common.j")) {
-        fprintf(stderr, "WC3 AI: player %u could not load Scripts\\common.j\n", playernum);
-        G_BotStop(playernum);
-        return false;
-    }
-    if (!jass_dofile(bot->vm, "Scripts\\common.ai")) {
-        fprintf(stderr, "WC3 AI: player %u could not load Scripts\\common.ai\n", playernum);
-        G_BotStop(playernum);
-        return false;
-    }
-    if (!jass_dofile(bot->vm, path)) {
-        fprintf(stderr, "WC3 AI: player %u could not load %s\n", playernum, path);
+    if (!G_BotLoadProgram(bot, false)) {
         G_BotStop(playernum);
         return false;
     }

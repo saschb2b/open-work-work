@@ -656,10 +656,10 @@ enemies' towns.
   units, the origin of the enemy-base, creep and expansion rankings, the hall `GetMegaTarget` looks at). That is
   town 0's hall until town 0 loses it.
 
-What is not kept: towns are bot state, and no bot state is saved, so a loaded game lists the standing halls afresh
-and a town that had no hall at the save is gone; a script that restarts (`G_BotStart`) starts with a fresh list as
-well. A finished Haunted or Entangled mine of the player with no town within that reach founds a town without a
-hall, as an Undead expansion begins (`BasicExpansion(.., UNDEAD_MINE)`; [expansion](player-ai-expansion.md)).
+A [loaded game](save-load.md) keeps town IDs, sites without a hall and the woodcutting rotation. A script that
+restarts (`G_BotStart`) starts with a fresh list. A finished Haunted or Entangled mine of the player with no town
+within that reach founds a town without a hall, as an Undead expansion begins
+(`BasicExpansion(.., UNDEAD_MINE)`, [expansion](player-ai-expansion.md)).
 A site keeps its mine, so `TownWithMine()` still answers town 0 after its hall is lost: `human.ai` with an
 expansion standing goes on gathering at town 0's mine and carries to the expansion's hall until its build order asks
 for the first hall again. Whether 1.29.2's `TownWithMine` skips a town without a hall is not known.

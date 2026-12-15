@@ -185,7 +185,7 @@ TEST(wc3_bot_hit_item_priority, each_live_handle_is_attempted_once_per_hit) {
 }
 
 /* The saved inventory has the older potion in slot 1. Its counterpart changes rank after the checkpoint. */
-TEST(wc3_bot_hit_item_priority, checkpoint_preserves_order_for_a_restarted_ai) {
+void priority_checkpoint(bool restart, bool active) {
     hitItemsFixture_t const fixture = priority_setup();
     cstring_t const path = Test_TempPath("wc3-item-pickup-priority.sav");
     edict_t *hero = priority_hero(0);
@@ -193,10 +193,13 @@ TEST(wc3_bot_hit_item_priority, checkpoint_preserves_order_for_a_restarted_ai) {
     edict_t *small = priority_item(&priority_small), *large = priority_item(&priority_large);
     T_ASSERT(G_AddItemToSlot(hero, large, 1));
     T_ASSERT(G_AddItemToSlot(hero, small, 0));
+    if (!active) G_BotStop(PRIORITY_BOT);
+    G_BotRunFrame();
     bool const saved = WriteGame(path);
     T_ASSERT(saved);
     T_ASSERT(G_DropItemAtScripted(hero, 1, &hero->s.origin2));
     T_ASSERT(G_AddItemToSlot(hero, large, 1));
+    G_BotShutdown();
     bool const loaded = saved && ReadGame(path);
     T_ASSERT(loaded);
     if (loaded) {
@@ -205,18 +208,24 @@ TEST(wc3_bot_hit_item_priority, checkpoint_preserves_order_for_a_restarted_ai) {
         large = G_InventoryItem(hero, 1);
         T_ASSERT(small && small->class_id == PRIORITY_SMALL && large && large->class_id == PRIORITY_LARGE);
         if (small && large) {
-            /* Fixture item data is not part of the save. Starting the AI is independent of the saved inventory. */
+            /* Fixture item data is not part of the save. */
             small->data.ItemData = &priority_small;
             large->data.ItemData = &priority_large;
             hero->data.UnitAbilities = &priority_pack;
-            G_BotStop(PRIORITY_BOT);
-            T_ASSERT(G_BotStart(&game.clients[PRIORITY_BOT].ps, "test_idle.ai", BOT_MELEE));
+            if (restart) {
+                G_BotStop(PRIORITY_BOT);
+                T_ASSERT(G_BotStart(&game.clients[PRIORITY_BOT].ps, "test_idle.ai", BOT_MELEE));
+            }
             priority_hit(hero, 300);
-            T_EQ(G_InventoryItem(hero, 0), NULL);
+            T_EQ(G_InventoryItem(hero, 0), active ? NULL : small);
             T_EQ(G_InventoryItem(hero, 1), large);
         }
     }
     remove(path);
     priority_done(fixture);
+}
+
+TEST(wc3_bot_hit_item_priority, checkpoint_preserves_order_for_a_restarted_ai) {
+    priority_checkpoint(true, true);
 }
 #endif

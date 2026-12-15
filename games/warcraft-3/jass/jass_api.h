@@ -46,6 +46,8 @@ typedef enum {
     JASS_MODE_JASS   = 0,
     JASS_MODE_JASS_MISSING, /* JASS that declares only the types, globals and functions the VM lacks */
     JASS_MODE_CHECK_NAMES, /* check map identifiers against the loaded scripts before evaluating any initializer */
+    JASS_MODE_AI, /* snapshot script constants too, since their initializers can call natives */
+    JASS_MODE_AI_RESTORE, /* bind declarations without running those initializers a second time */
 } JASSMODE;
 
 /* Forward-declared; the game module defines playerState_s. */

@@ -1,0 +1,15 @@
+globals
+    constant trigger startup = CreateTrigger()
+    integer pulse = 0
+endglobals
+
+function main takes nothing returns nothing
+    local integer owner = GetAiPlayer()
+    call SetPlayerName(Player(owner), "entered")
+    call SetHeroesFlee(true)
+    set pulse = 41
+    call Sleep(2)
+    if owner == GetAiPlayer() and pulse == 41 and startup != null then
+        call SetPlayerName(Player(owner), "resumed")
+    endif
+endfunction

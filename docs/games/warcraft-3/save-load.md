@@ -254,6 +254,22 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 285 (browser 145) records the event queue's read ordinal before its count and appends player AI state
+after Hero names (#2541). Native 284 and browser 144 are incompatible. Even an empty queue needs its ordinal.
+On Lost Temple the load trigger registered at 424. Resetting the queue to zero made the dispatcher's
+`event_t.since` check skip `EVENT_GAME_LOADED` and later item events.
+
+`ai/g_bot_save.c` replaces the map baseline's bots before the load event. Each active slot binds its saved script
+path against common.j, common.ai and the same program identity. AI globals, including script constants, come
+from the private JASS snapshot so their initializers and `main` do not run during restoration. Sleeping threads
+keep their player, locals and remaining delay. The Hero skill callback binds by name, unit references by edict
+index. Native policy includes captains, commands, guard and worker assignments, timers and towns. Other players
+can query a slot's towns even without a VM. An inactive slot gets no VM or script-owned worker assignments.
+
+Run `python3 tools/oww.py test wc3-engine 'wc3_bot_save.*'` and `wc3_save.loaded_event*`. A saved player name
+alone cannot prove that the AI resumed. The sleeping script must update it at its original deadline, and only
+the active computer should drink on a hit without a fresh `StartMeleeAI`.
+
 Version 284 (browser 144) stores [Hero name cycles](hero-death-message.md) after the JASS payload.
 Each rawcode records the slot count, cycle number and one used byte per slot. The loader counts unused
 slots to resume the draw. Removed and script-renamed Heroes still consume slots, so the live units alone

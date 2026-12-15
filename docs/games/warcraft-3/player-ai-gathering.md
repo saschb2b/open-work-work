@@ -73,8 +73,9 @@ or `harvest_start` at a tree, `S_AcolyteHarvestOrder` or `S_CargoOrderBoard` at 
 Acolyte at a Gold Mine nobody has haunted); the worker stays reserved for that pass and idle.
 
 1.29.2 counts only the workers its own passes sent (#1170). `bot->gatherers` remembers them across
-`ClearHarvestAI`, by edict and spawn time; bot shutdown and a load clear it, and `RecycleGuardPosition` drops the
-worker. A worker the map or a recycle ordered to the mine is assigned again at the next pass. Plunder Isle, custom
+`ClearHarvestAI`, by edict and spawn time. Bot shutdown clears the list and `RecycleGuardPosition` drops the
+worker. A load restores the list only for a running AI. A worker the map or a recycle ordered to the mine is
+assigned again at the next pass. Plunder Isle, custom
 script `ClearHarvestAI` + `HarvestWood(0, 20)` every second: the starting Peasants, harvesting gold from their
 creation orders, all went to trees at the first pass, and a recycled woodcutter took the two mine orders, then
 851974 and `smart` on a tree at the next pass. With `HarvestGold(0, 20)` the recycled worker got a third 851974 and
