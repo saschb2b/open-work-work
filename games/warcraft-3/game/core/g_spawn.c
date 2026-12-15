@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "audio/script_playback.h"
+#include "games/warcraft-3/common/w3_placing.h"
 #include "games/warcraft-3/common/w3_testmap.h"
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/difficulty.h"
@@ -1104,6 +1105,11 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
             if (footprint) gi.MemFree(footprint);
             ent->facing = DEG2RAD(row->fixedRot);
             ent->s.scale = row->defScale > 0.0f ? row->defScale : 1.0f;
+        } else if (!(doodad->flags & W3_PLACE_FIXED_Z)) {
+            Doodads_t const *row = G_Doodad(doodad->doodID);
+            /* An ordinary nonfloating doodad follows the bed even under water (#1943). Only fixed Z uses the record. */
+            if (row->id && !row->floats)
+                ent->s.origin.z = CM_GetHeightAtPoint(ent->s.origin.x, ent->s.origin.y);
         }
         SP_CallSpawn(ent);
         spawned_entities++;
