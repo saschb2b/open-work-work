@@ -67,7 +67,32 @@ ReviveMaxTimeFactor
 Gold uses the Hero's `goldCost`; lumber independently uses `lumberCost`. Cost
 factors grow by Hero level and are capped by `ReviveMaxFactor`. Revival time is
 the Hero's normal `buildTime * level * ReviveTimeFactor`, capped by
-`ReviveMaxTimeFactor`.
+`ReviveMaxTimeFactor`. At an Altar, round each level-scaled price and duration
+down to a multiple of five before the absolute caps. A positive duration below
+five seconds takes one second. Apply the player's time handicap after that.
+
+Run `python3 tools/oww.py parity tools/parity/probes/revive-levels.j --record --timeout 210`.
+Four Paladins die at 1 s. At 10 s, after dissipation, each has its own Altar
+and enough food. Each order reserves 5 food and costs no lumber. Both 1.29.2
+runs gave these finish events on the map clock (#1808, #2067).
+
+| Level | Gold | Retail finish (s) | Native finish (s) |
+|---|---:|---:|---:|
+| 1 | 170 | 45.003 | 45.000 |
+| 2 | 210 | 80.004 | 80.000 |
+| 5 | 340 | 120.002 | 120.000 |
+| 10 | 550 | 120.002 | 120.000 |
+
+With levels 1–4 and `ReviveTimeFactor=0.14`, the 55 s Paladin took 5, 15, 20
+and 30 s. Rounding before multiplying by level would give 5, 10, 15 and 20.
+With `ReviveTimeFactor=0.04` the times were 1, 1, 5 and 5 s. Gold and lumber
+caps of 183 and 28 stayed exact in that control.
+
+`ai_train_build` skips the order frame and uses `G_ProductionDue` to absorb
+float accumulation error. The two errors used to cancel at 110 s. A Hero
+already exists when queued, so its spawn time cannot date the order.
+`level.revival_starts` tracks all orders in the current frame outside the
+save. The Hero's saved `revival.progress` still counts elapsed seconds.
 
 A [hero token](hero-tokens.md) pays for training or hiring a Hero, never for
 reviving one.
@@ -138,7 +163,7 @@ life and mana keys of its kind: 1.29.2's `HeroAwakenLifeFactor=0.5`, `HeroAwaken
 The Altar's price and time are then held at its absolute caps, "// Max revival cost of a hero" in
 `Units\MiscGame.txt` (World Editor: "Hero Maximum Revive Cost - Gold / Lumber / Time"): `HeroMaxReviveCostGold=700`,
 `HeroMaxReviveCostLumber=0`, `HeroMaxReviveTime=150` seconds. No stock Hero reaches them (a level 10 Paladin costs
-552 gold and takes 110 seconds), but a map's dearer or slower Hero does: one of 900 gold and 100 seconds at level 10
+550 gold and takes 110 seconds), but a map's dearer or slower Hero does: one of 900 gold and 100 seconds at level 10
 is charged 700 instead of 1170 and revives in 150 seconds instead of 200. Unlike the Awaken caps, data without these
 keys gets the 1.29.2 values (`HeroReviveCap`), not an unpriced Hero. Choices the data does not settle:
 

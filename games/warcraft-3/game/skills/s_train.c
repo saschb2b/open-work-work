@@ -28,12 +28,6 @@ static heroCostKeys_t const hero_cost_keys[HERO_RETURN_COUNT] = {
         .maxFactor = "AwakenMaxFactor", .maxGold = "HeroMaxAwakenCostGold", .maxLumber = "HeroMaxAwakenCostLumber" },
 };
 
-/* HeroReviveValues' answer: what the return charges, and the seconds an Altar's queue takes (0 at a Tavern). */
-typedef struct {
-    uint32_t gold, lumber;
-    float seconds;
-} heroCost_t;
-
 static void RefreshTrainingQueue(edict_t *producer) {
     gameClient_t *client;
     edict_t *clent;
@@ -377,6 +371,10 @@ bool G_HeroCanBeRevivedAt(edict_t const *altar, edict_t const *hero) {
         G_HeroAwaitsRevival(hero) && !G_HeroIsReviving(hero);
 }
 
+/* The Altar rounds each level-scaled amount down to a multiple of five before absolute caps (#1808).
+ * Truncating to whole gold instead charged 212 for a level 2 Paladin instead of 210. */
+static float altar_amount(float value) { return floorf(value / 5.0f) * 5.0f; }
+
 /* What bringing this Hero back costs, and for an Altar how long it takes. The Altar and the Tavern share the formula
  * in MiscGame.txt's comments, cost * (base + perLevel * (level - 1)) held at cost * maxFactor, with their own keys;
  * the Tavern's price is also held at HeroMaxAwakenCostGold/Lumber, and its revival takes no time. */
@@ -411,11 +409,13 @@ static bool HeroReviveValues(edict_t const *hero, heroReturn_t kind, heroCost_t 
     factor = goldBase + goldLevel * (float)(level - 1);
     if (maxFactor > 0.0f) factor = MIN(factor, maxFactor);
     cost = MAX(0.0f, (float)MAX(0, hero->data.UnitBalance->goldCost) * factor);
+    if (kind == HERO_RETURN_REVIVE) cost = altar_amount(cost);
     out->gold = (uint32_t)(capped ? MIN(cost, MAX(0.0f, maxGold)) : cost);
 
     factor = lumberBase + lumberLevel * (float)(level - 1);
     if (maxFactor > 0.0f) factor = MIN(factor, maxFactor);
     cost = MAX(0.0f, (float)MAX(0, hero->data.UnitBalance->lumberCost) * factor);
+    if (kind == HERO_RETURN_REVIVE) cost = altar_amount(cost);
     out->lumber = (uint32_t)(capped ? MIN(cost, MAX(0.0f, maxLumber)) : cost);
 
     factor = (float)MAX(0, hero->data.UnitBalance->buildTime) * (float)level * timeFactor;
@@ -423,7 +423,8 @@ static bool HeroReviveValues(edict_t const *hero, heroReturn_t kind, heroCost_t 
         float const maximum = (float)MAX(0, hero->data.UnitBalance->buildTime) * maxTimeFactor;
         factor = MIN(factor, maximum);
     }
-    if (kind == HERO_RETURN_REVIVE) factor = MIN(factor, MAX(0.0f, maxTime));
+    /* Even a positive time below five seconds takes one second in 1.29.2. */
+    if (kind == HERO_RETURN_REVIVE && factor > 0.0f) factor = MIN(MAX(1.0f, altar_amount(factor)), MAX(0.0f, maxTime));
     /* SetPlayerHandicapReviveTime scales the owner's revive times. */
     if (hero->s.player < MAX_PLAYERS) factor *= game.clients[hero->s.player].jass.handicap_revive;
     out->seconds = MAX(0.0f, factor);
@@ -670,8 +671,12 @@ void ai_train_build(edict_t *ent) {
         }
         required = G_HeroReviveTime(hero);
         if (required <= 0.0f) return;
-        revival->progress += (float)FRAMETIME / 1000.0f;
-        if (revival->progress >= required) CompleteHeroRevive(ent, hero);
+        /* Orders run before the Altar thinks. Counting that frame finished a 35 s revival early,
+         * while float drift hid the error at 110 s (#2067). */
+        if (revival_just_started(&level.revival_starts, G_Time(), hero->s.number)) return;
+        float const step = (float)FRAMETIME / 1000.0f;
+        revival->progress += step;
+        if (G_ProductionDue(revival->progress, required, step)) CompleteHeroRevive(ent, hero);
         return;
     }
 
@@ -796,6 +801,7 @@ bool G_QueueHeroRevive(edict_t *altar, edict_t *hero) {
     revival_t *revival = G_AddRevival(hero);
     *revival = (revival_t){ .component = revival->component, .awaiting = revival->awaiting, .reviving = true,
                             .producer = altar, .player = altar->s.player, .gold = (int32_t)gold, .lumber = (int32_t)lumber };
+    revival_started(&level.revival_starts, G_Time(), hero->s.number);
     unit_add_build_queue(altar, hero);
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;

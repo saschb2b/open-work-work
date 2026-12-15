@@ -20,6 +20,7 @@
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
 #include "server/game.h"
+#include "units/hero_revival.h"
 #include "g_hud_query.h"
 #include "server/routing.h"
 #include "g_shared.h"
@@ -2179,25 +2180,6 @@ typedef struct {
     float lumber_accum;
 } buildwork_t;
 
-/* Persistent Hero death/revival queue state; awaiting revival differs from queued revival.
- * It lives on the Hero edict; queue_next links the Hero into a producer's production chain
- * without borrowing hero->build, which may have independent gameplay use. */
-typedef struct {
-    component_t component;
-    bool awaiting;
-    bool reviving;
-    edict_t *producer;
-    edict_t *queue_next;
-    uint32_t player;
-    int32_t gold, lumber;
-    float progress;
-} revival_t;
-
-/* How a dead Hero comes back: queued at an Altar, priced and restored by Misc's Revive* keys, or bought at once at a
- * Tavern (Aawa), by its Awaken* keys. Owned by Train's revival helper (s_train.c); read by G_ReviveHeroAs, the
- * Hero's command button (hud_unit.c) and Awaken (s_awaken.c). Indexes their key tables. */
-typedef enum { HERO_RETURN_REVIVE, HERO_RETURN_AWAKEN, HERO_RETURN_COUNT } heroReturn_t;
-
 /* Hidden sacrifice-result queue record retaining the consumed worker for cancellation.
  * The queue item is the hidden result unit, so generic unit AI stays Pit-free. */
 typedef struct {
@@ -3451,6 +3433,7 @@ struct level_locals {
     /* CreateUnit spawns kept at their requested point because no legal spot was found nearby (unit_create); the first
      * one per map is logged. A diagnostic count: not in level_fields, so a load starts it at zero again. */
     uint32_t spawn_overlaps;
+    revivalStarts_t revival_starts; /* s_train.c, local to the order frame and outside level_fields */
 };
 
 /* FOR_EACH_EVENT, FOR_EACH_QUEST and FOR_EACH_QUESTITEM are two nested loops: `break` inside one ends only the

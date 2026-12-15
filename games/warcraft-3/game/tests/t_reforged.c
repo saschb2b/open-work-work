@@ -215,7 +215,7 @@ TEST(wc3_reforged, revive_time_handicap_scales_hero_revive_time) {
         "ReviveMaxFactor=4\nReviveTimeFactor=0.65\nReviveMaxTimeFactor=2\n"));
     game.clients[0].jass.handicap_revive = 1.0f; /* G_InitMapPlayer's default; the test world skips it */
     full = G_HeroReviveTime(hero);
-    T_FEQ(full, 55.0f * 0.65f, 0.001f);
+    T_FEQ(full, 35.0f, 0.001f); /* 55 * 0.65 rounds down to 35 before the handicap (#1808). */
     T_ASSERT(run_test_jass_reforged(
         "function main takes nothing returns nothing\n"
         "  call SetPlayerHandicapReviveTimeBJ(Player(0), 50.0)\n"
