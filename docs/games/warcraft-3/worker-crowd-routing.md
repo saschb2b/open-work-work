@@ -4,7 +4,8 @@
 
 Harvest movement uses the Warsmash-style collision split directly:
 
-- Gold Mine approach keeps terrain, tree, and building pathing but ignores live-unit collision.
+- Peasant and Peon Gold Mine approaches keep terrain, tree, and building pathing but ignore live-unit collision.
+  An Acolyte uses the [Haunted Mine claim circle](haunted-and-entangled-mine-income.md#acolyte-slot-claim-range).
 - Gold/lumber return keeps terrain, tree, and building pathing but ignores live-unit collision.
 - Tree approach keeps live-unit collision and uses the resource-worker local
   avoidance policy: same-stream workers queue briefly, then use a deterministic
@@ -26,6 +27,9 @@ Harvest movement uses the Warsmash-style collision split directly:
 In `econ-trip.j`, the Peasant enters at 1.9 s, leaves at 2.9 s, deposits at 4.5 s and re-enters at 6.0 s.
 The 1.29.2 times are 2.1, 3.1, 4.8 and 6.5 s. Both spend 1 s inside. The first entry and delivery have
 their own regression in `wc3_gold_trip_pace.first_entry_stops_the_walk_until_the_load_is_ready`.
+With 50 ms samples and the original south facing, removing the other Peasants after issuing orders
+changes retail entry / deposit from 2.05 / 4.75 to 1.75 / 4.20 s. Native stays at 1.85 / 4.45 s in
+both cases. A uniform extra wait would increase the isolated error.
 
 For comparison, `burrow-stations.j` still boards the first two Peons at 3.25 and 3.35 s against 3.35 and
 3.75 s in 1.29.2. Both reach four at 4.55 s. After Stand Down, four are hidden here at 12.05 s against

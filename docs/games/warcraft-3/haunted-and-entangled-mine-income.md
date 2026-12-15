@@ -38,12 +38,26 @@ still applies to movement. 1.29.2 claimed a slot from 264 and walked first from 
 approaches, matching the authored sum of 200 + 16 + 50. The visible ring position is a separate calculation.
 [#1817](https://github.com/saschb2b/open-work-work/issues/1817)
 
-In the clustered Lost Temple start, 1.29.2 first shows the Acolyte in its slot at 1.35 s and pays at 6.35 s.
-The 0.1 s samples in `econ-trip.j` show both workers at (-890, 6766) by 1.50 s, with first payment at
-6.30 s here and 6.40 s in 1.29.2. The position samples alone cannot resolve the claim to a frame.
-With neighbors removed and the worker facing
-the mine at the start, 1.29.2 still walks before claiming its slot and pays at 6.20 s. The separate slot position
-difference is tracked in [#2495](https://github.com/saschb2b/open-work-work/issues/2495).
+The old walk spent a full step on the frame that issued Harvest. The Acolyte now uses the same approach
+as a sale (`S_MoveToPawnRange`), which aims at the reach circle, avoids live blockers and accounts for the
+turn into the movement window. A worker already in range claims directly. From outside, the first step
+is visible even at 268. A worker already walking claims on the step that enters range. When driving the
+walk directly in a test, advance `level.time` between calls or it stays on the order frame.
+
+For the table, run `econ-trip.j` with `Probe_Watch` every 0.05 s and log every position through 2.5 s.
+Keep worker 5 at (-840.5, 6681.75). For the isolated runs remove its other Acolytes, and for the aligned
+run face it toward (-1024, 6912) before the order. The stock turn speed is 0.6 radians per movement update
+and the window is 60 degrees. Each pair is first sample at (-890, 6766) / first gold, in seconds.
+
+| Start | Before | Now | 1.29.2 |
+|---|---|---|---|
+| Clustered, south | 1.25 / 6.25 | 1.35 / 6.35 | 1.35 / 6.35 |
+| Alone, south | 1.25 / 6.25 | 1.35 / 6.35 | 1.30 / 6.30 |
+| Alone, aligned | 1.25 / 6.25 | 1.25 / 6.25 | 1.20 / 6.20 |
+
+The original 0.1 s poll now sees 6.40 s in both engines. In every case the second payment follows 5 s later.
+The native 0.05 s poll sees two samples per simulation frame, so matching the claim does not imply matching
+every intermediate position. See `wc3_acolyte_claim_range.turn_before_the_first_mining_step`.
 
 ## Entangled Gold Mine (`Aegm`)
 
@@ -99,7 +113,8 @@ first appears inside at 1.50 s and is paid at 6.50 s (previously 6.20 s). In 1.2
 first moves at 1.15 s, holds its position
 from 1.25 through 1.80 s even after its facing settles, and enters at 2.00 s. With the other Wisps removed and its
 starting position and facing preserved, it enters at 1.40 s and gets first gold at 6.40 s instead of 7.00 s.
-Removing the other Wisps did not change native entry time. Later payments are 5 s apart in both.
+At 0.05 s resolution native entry and first gold are 1.45 and 6.45 s with or without the other Wisps.
+The clustered lead becomes a one-sample lag in isolation. Later payments are 5 s apart in both.
 
 A Wisp inside the mine under its own Harvest order reads `harvest` (852018) from `GetUnitCurrentOrder`. The Wisp's
 remembered resource target and its issued Harvest target must still identify the same mine in whose cargo hold it

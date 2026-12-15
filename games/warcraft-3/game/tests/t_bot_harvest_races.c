@@ -166,8 +166,10 @@ TEST(wc3_bot_harvest_races, undead_acolytes_mine_and_free_ghouls_chop) {
 
     /* The Acolytes arrive, take their ring slots and the mine pays the player from the Gold Mine under it. */
     FOR_LOOP(i, 3) {
-        for (int tick = 0; tick < 400 && aco[i]->currentmove && !S_AcolyteHarvestIsActive(aco[i]); tick++)
+        for (int tick = 0; tick < 400 && aco[i]->currentmove && !S_AcolyteHarvestIsActive(aco[i]); tick++) {
+            level.time += FRAMETIME;
             aco[i]->currentmove->think(aco[i]);
+        }
         T_ASSERT(S_AcolyteHarvestIsActive(aco[i]));
     }
     player->stats[PLAYERSTATE_RESOURCE_GOLD] = 0; level.time += 10000;
