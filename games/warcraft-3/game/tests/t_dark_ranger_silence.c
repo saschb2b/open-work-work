@@ -32,6 +32,7 @@ typedef struct {
 } drSilenceFix_t;
 
 static void dr_silence_setup(drSilenceFix_t *fix) {
+    static UnitAbilities_t const target_abilities = { .abilList = "Ahea" };
     memset(fix, 0, sizeof(*fix));
     reset_entities(); setup_test_world(); level.time = 1000;
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
@@ -54,6 +55,7 @@ static void dr_silence_setup(drSilenceFix_t *fix) {
     FOR_LOOP(i, sizeof(units) / sizeof(units[0])) {
         units[i]->svflags |= SVF_MONSTER;
         units[i]->targtype = TARG_GROUND;
+        units[i]->data.UnitAbilities = &target_abilities;
     }
     fix->mechanical->targtype = TARG_MECHANICAL;
     fix->enemy->s.radius = fix->hero->s.radius = 32.0f;

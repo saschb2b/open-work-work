@@ -3268,6 +3268,7 @@ TEST(wc3_spell, campaign_ability_rawcodes_are_registered_explicitly) {
 }
 
 TEST(wc3_spell, requested_active_callback_families_change_simulation) {
+	static UnitAbilities_t const target_abilities = { .abilList = "Ahea" };
 	const char slk[] =
 		"ID;PWXL;N;EBB;Y6;X9\n"
 		"C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"Area1\"\nC;Y1;X4;K\"Dur1\"\n"
@@ -3284,6 +3285,7 @@ TEST(wc3_spell, requested_active_callback_families_change_simulation) {
 	slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
 	caster->s.player = 0; caster->health.max_value = 500; caster->health.value = 100;
 	first->s.player = second->s.player = third->s.player = 1;
+	first->data.UnitAbilities = second->data.UnitAbilities = third->data.UnitAbilities = &target_abilities;
 	first->svflags |= SVF_MONSTER; second->svflags |= SVF_MONSTER; third->svflags |= SVF_MONSTER;
 	first->die = unit_die; second->die = unit_die; third->die = unit_die;
 	first->health.value = first->health.max_value = 500;
@@ -5579,6 +5581,7 @@ TEST(wc3_spell, howl_of_terror_reduces_enemy_attack_damage_by_authored_25_percen
 		"C;Y2;X4;K\"10\"\nC;Y2;X5;K\"10\"\nC;Y2;X6;K\"500\"\n"
 		"C;Y2;X7;K\"0.25\"\nC;Y2;X8;K\"BNht\"\nE\n";
 	static UnitAbilities_t const caster_abilities = { .abilList = "ANht" };
+	static UnitWeapons_t const enemy_weapons = { .attacksEnabled = 1 };
 	slkTestData_t *rows = parse_slk_string(slk), *old;
 	edict_t *caster, *enemy, *victim;
 	reset_entities(); setup_test_world();
@@ -5598,6 +5601,7 @@ TEST(wc3_spell, howl_of_terror_reduces_enemy_attack_damage_by_authored_25_percen
 	((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
 	enemy->svflags |= SVF_MONSTER; victim->svflags |= SVF_MONSTER;
 	enemy->targtype = victim->targtype = TARG_GROUND;
+	enemy->data.UnitWeapons = &enemy_weapons;
 	enemy->health.value = enemy->health.max_value = 500;
 	victim->health.value = victim->health.max_value = 500;
 	enemy->unit_state->attack1.type = ATK_NORMAL;
