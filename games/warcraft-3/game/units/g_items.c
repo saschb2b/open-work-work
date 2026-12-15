@@ -1239,30 +1239,31 @@ void G_ReleaseInventoryOnUnitRemoval(edict_t *unit) {
 /* The HUD caller may share-control a unit owned by another player.
  * Preserve that actual command client for item targeting and feedback while
  * retaining G_UseItem as the owner-context/script-compatible wrapper. */
-void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) {
+bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) {
     edict_t *item;
     edict_t *clent;
     cstring_t abilities;
 
     if (!unit || !G_InventoryCanUseItems(unit) ||
         slot >= G_InventoryCapacity(unit) || unit->s.player >= MAX_PLAYERS) {
-        return;
+        return false;
     }
     item = G_InventoryItem(unit, slot);
     if (!item) {
-        return;
+        return false;
     }
 
     clent = controller ? controller : G_GetPlayerEntityByNumber(unit->s.player);
-    if (!clent || !clent->client || !G_UnitCanControl(clent->client, unit)) return;
+    if (!clent || !clent->client || !G_UnitCanControl(clent->client, unit)) return false;
     abilities = G_ItemAbilityList(item);
-    if (!abilities) return;
+    if (!abilities) return false;
 
     PARSE_LIST(abilities, ability_name, parse_segment) {
         ability_t const *ability = FindAbilityForCommand(ability_name);
         abilityitem_t ability_item = MAKE(abilityitem_t, .code = FS_SLKKey(ability_name), .ability = ability);
         abilityCall_t call = MAKE(abilityCall_t, .item = &ability_item, .entity = clent);
         bool succeeded = false;
+        bool const clarity = ability_item.code == MAKEFOURCC('A','I','p','r');
 
         if (!ability) continue;
         clent->client->menu.ability_code = FS_SLKKey(ability_name);
@@ -1270,9 +1271,14 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
             uint32_t const cooldown_code = G_ItemCooldownCode(item, ability_item.code);
             if (cooldown_code && !S_SpellCooldownReady(unit, cooldown_code)) {
                 G_ShowCommandErrorKey(clent, "Cooldown", NULL);
-                return;
+                return false;
             }
-            succeeded = S_AbilityMessage(clent, A_ITEM_USE, &call);
+            /* #2535: Clarity's order is accepted even when a listener replaces it before consumption. */
+            if (clarity) {
+                if (!S_AbilityMessage(unit, A_VALIDATE, &call)) return false;
+                if (!G_BeginDrink(unit, item, slot)) return true;
+            }
+            succeeded = S_AbilityMessage(clarity ? unit : clent, A_ITEM_USE, &call);
         } else if (S_AbilityHasCommand(ability)) {
             clent->client->menu.ability_item = item;
             clent->client->menu.ability_item_spawn_time = item->spawn_time;
@@ -1281,7 +1287,7 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
                 clent->client->menu.ability_item = NULL;
                 clent->client->menu.ability_item_spawn_time = 0;
             }
-            return;
+            return false;
         } else {
             continue;
         }
@@ -1289,16 +1295,19 @@ void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
         if (succeeded) {
             if (ability->flags & AB_ITEM) {
                 /* #1552: a potion's drink is its slot's immediate order, done at once (1.29.2: 852008, then 0) */
-                G_PublishItemSlotOrder(unit, (int32_t)slot, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
-                G_EndCurrentOrder(unit);
+                if (!clarity) {
+                    G_PublishItemSlotOrder(unit, (int32_t)slot, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+                    G_EndCurrentOrder(unit);
+                }
                 G_StartItemCooldown(unit, item, ability_item.code, 1);
                 /* An instant item use is no cast either: it plays its Effectsound here, as a pickup does (#756). */
                 G_CastEffectSound(unit, ability_item.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
             }
             G_CompleteItemUse(unit, item);
         }
-        return;
+        return succeeded;
     }
+    return false;
 }
 
 void G_UseItem(edict_t *unit, uint32_t slot) {

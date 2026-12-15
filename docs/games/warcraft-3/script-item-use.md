@@ -75,7 +75,7 @@ case, the use at 1 s) in 1.29.2:
 `useslot1`..6 are not in this engine's order table (what 1.29.2's `OrderId("useslot1")` answers is not measured);
 `ORDER_ID_USESLOT1` (`g_local.h`) names the first. `G_PublishItemSlotOrder` (`g_item_order.c`) publishes the event by the use's target.
 A cast item publishes it from `spell_issue_order` (`skills/s_spell.c`) in place of the spell's own order, so the cast
-ends it as a spell's order ends. A potion (`AB_ITEM`) publishes it in `G_UseItemWithController` (`g_items.c`) once
+ends it as a spell's order ends. Except for Clarity below, a potion publishes it in `G_UseItemWithController` once
 the drink is taken, and ends it at once. A player's click on the slot takes the same path, so it issues the same
 order. Before [#1552](https://github.com/saschb2b/open-work-work/issues/1552), neither issued any order. Not
 measured: a refused use (the potion at full life) and a player's click. The turn before the Flare and the mine is
@@ -103,10 +103,15 @@ The move replaces the drink before it spends a charge. A snapshot of the origina
 would hide that replacement and the item removal from the unit listener. The carrier removal row only
 measures access during this call. It establishes no longer lifetime for a removed unit.
 
-On native `b649460bc`, the caller runs first and reads order 0, an empty slot and 4 whole mana in all
-four cases. The player listener then sees the same state. Removing the carrier suppresses the unit listener.
-`G_UseItemWithController` applies the regeneration pulse before it queues the order, ends the order and
-completes consumption before either listener runs. The comparison reports 12 retail rows and 11 native rows.
+`G_BeginDrink` in `units/g_item_order.c` records the accepted Clarity order and runs each scope synchronously.
+The inventory and order remain live. A recursive use of the same item is refused while another item can
+replace the order. The original carrier and item lifetimes, slot and current order must survive both scopes
+for the drink to take effect. Removal leaves the carrier available to its unit listener until deferred cleanup.
+
+In two 1.29.2 runs, two Archmages started at zero mana and only one drank Clarity. Their mana difference
+sampled every 0.1 seconds was zero through sample 10, 4.444 at sample 11 and 8.889 at sample 21.
+`AIpr` uses the one-second regeneration timer through expiry for all 45 pulses. The immediate pulse used
+to put the drinker ahead by 4.444 as soon as the call returned.
 
 ## When the order is refused
 
@@ -120,7 +125,8 @@ Nothing is spent when:
 - the ability refuses the use: its cooldown group is running, the target fails the row's `targs` or the cast's own
   `A_VALIDATE` (a Healing Salve on a unit at full life), or the unit cannot act.
 
-A use without a prompt counts as taken when it spent the item or a charge or started the item's cooldown group; one
+A successful immediate ability or an interrupted Clarity order counts as taken. For casts without a prompt
+the evidence is a spent item, a spent charge or a started cooldown group. A use
 with a prompt is taken when the prompt's answer is, and for a target out of range that is the accepted walk (the
 charge goes on arrival).
 
@@ -131,9 +137,6 @@ charge goes on arrival).
 - An item with unlimited uses and no cooldown that takes no target cannot be told from a refusal and returns false.
 - A use given while the owner is in the middle of a target prompt of their own keeps that prompt but clears its cursor
   preview.
-- `UnitDropItemTarget` onto a shop only tries the handoff and does not sell as a player's drag does
-  ([handoff](inventory-and-items.md#unit-to-unit-item-handoff)): no retail map, campaign map or `Blizzard.j` function
-  gives an item to a shop by script, so there is no call pattern to follow.
 
 ## Tests
 

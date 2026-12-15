@@ -8,6 +8,7 @@
 #include "units/hero_level.h"
 #include "units/hero_morph.h"
 #include "units/point_order.h"
+#include "units/script_order.h"
 #include "units/stock.h"
 #include "units/unit_form.h"
 #include "units/upgrade_effect.h"
@@ -1112,7 +1113,7 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
 }
 
 /* Store the actual order before either its queued or construction-scoped event sees it. */
-static void unit_record_nonpoint_order(edict_t *self, uint32_t order_id, edict_t *target) {
+void G_RecordNonpointOrder(edict_t *self, uint32_t order_id, edict_t *target) {
     issued_order_ids[self->s.number] = order_id;
     issued_order_source_spawn_times[self->s.number] = self->spawn_time;
     issued_order_ended[self->s.number] = false;
@@ -1130,14 +1131,14 @@ static void unit_record_nonpoint_order(edict_t *self, uint32_t order_id, edict_t
 
 void G_PublishConstructionExitOrder(edict_t *worker, edict_t *mine) {
     uint32_t const order_id = mine ? G_OrderId("harvest") : ORDER_ID_NAMELESS;
-    unit_record_nonpoint_order(worker, order_id, mine);
+    G_RecordNonpointOrder(worker, order_id, mine);
     G_RunConstructionExitEvents(worker, order_id, mine);
 }
 
 void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
                                    uint32_t issuer_player, cstring_t debug_order) {
     if (!self || self->s.number >= MAX_ENTITIES) return;
-    unit_record_nonpoint_order(self, order_id, NULL);
+    G_RecordNonpointOrder(self, order_id, NULL);
     G_PublishEventWithValue(self, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
     G_PublishEventWithValue(self, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)order_id);
 }
@@ -1145,7 +1146,7 @@ void G_PublishIssuedImmediateOrder(edict_t *self, uint32_t order_id,
 void G_PublishIssuedTargetOrder(edict_t *self, uint32_t order_id, edict_t *target,
                                 uint32_t issuer_player, cstring_t order) {
     if (!self || self->s.number >= MAX_ENTITIES) return;
-    unit_record_nonpoint_order(self, order_id, target);
+    G_RecordNonpointOrder(self, order_id, target);
     if (WC3_TUTORIAL_DEBUG_ENABLED()) {
         fprintf(stderr,
                 "WC3_QUEST_ORDER publish event=TARGET player=%u unit=%u id=%.4s order=\"%s\" order_id=%u target=%u target_id=%.4s\n",
