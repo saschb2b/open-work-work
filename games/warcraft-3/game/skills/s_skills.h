@@ -26,6 +26,7 @@ void G_ActorRestoreAttack(edict_t *ent); /* s_harvest_lumber.c: a Hero morph's w
 #define CLUSTER_WAVE_FIRST_MS 790 // milliseconds; EFFECT to the first wave, 1.29.2 for intervals 0.25-2 s, targets 189-700 away
 #define CLUSTER_WAVE_TAIL_MS 480 // milliseconds; the channel's end after the last wave plus one DataB, 1.29.2 (same probes)
 void attack_ranged(edict_t *ent);          /* s_attack.c */
+void S_RevealShot(edict_t const *attacker, edict_t const *target);
 void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
 void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
 void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */

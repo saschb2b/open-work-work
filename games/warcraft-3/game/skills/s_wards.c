@@ -531,8 +531,8 @@ bool S_UnitIsDetectedByPlayer(edict_t const *unit, uint32_t player) {
 		    (!status->timestamp || G_Time() < status->timestamp)) return true;
 	}
 
-	/* Far Sight owns an independent timed thinker after the caster is gone. */
-	FILTER_EDICTS(sight, sight->inuse && sight->think == far_sight_think &&
+	/* Attack flashes use the same timed area without detecting invisible units. */
+	FILTER_EDICTS(sight, sight->inuse && sight->think == far_sight_think && sight->class_id != BZ_AATK &&
 	              sight->s.player < MAX_PLAYERS && G_Time() < sight->spawn_time &&
 	              sight->collision > 0.0f && detector_shared_with_player(sight, player)) {
 		if (Vector2_distance(&sight->s.origin2, &unit->s.origin2) <= sight->collision) return true;
