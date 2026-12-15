@@ -366,7 +366,7 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 | The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
 | Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
 | High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
-| Only ranged weapons that are not `instant` roll: an Archer's missile does, a Rifleman's `instant` shot never misses uphill (#1728); `artillery`, `msplash` and `aline` roll and their misses deal the factor (#2102) | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows; `tools/parity/probes/uphill-weapons.j`, below. `mbounce` and `mline` are not measured |
+| An Archer's missile and a Huntress's `mbounce` can miss uphill. A Rifleman's `instant` shot always lands (#1728). Misses by `artillery`, `msplash` and `aline` deal the reduced share (#2102). | 1.29.2, `tools/parity/probes/combat-attacks-2.j`: 124 of 124 Rifleman shots up a cliff landed, 82 of 116 Archer arrows. See `tools/parity/probes/uphill-weapons.j` below. No ground unit carries `mline`. |
 | A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
 | A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
 
@@ -374,7 +374,8 @@ rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the
 and a map's `war3mapMisc.txt` overrides them. A data set without `ChanceToMiss` has no miss; no stock value stands in.
 The roll is made only when the conditions hold, so level ground draws no random number.
 
-`uphill-weapons.j` (#2102) has four units of each type on level 2 attack paused Footmen on level 3 450 away for 40 s,
+`uphill-weapons.j` (#2102) has four units of each type on level 2 attack paused Footmen on level 3 for 40 s,
+450 units away for the three area weapons and 220 for the Huntress,
 beside the same pairs on level ground. Each hit on its own target that fell below the level-ground minimum was a miss
 at half damage:
 
@@ -384,9 +385,12 @@ at half damage:
 | `msplash` (Lightning Lizard) | 31 of 107 | 23 of 106 |
 | `aline` (Glaive Thrower) | 13 of 48 | 14 of 48 |
 
-On level ground none fell short. The Huntress (`mbounce`, range 225) could not be measured there: no level-2 spot
-on that cliff is within its reach of a level-3 one, and 1.29.2 has no native to lengthen a weapon's range. No
-ground unit carries `mline`.
+On level ground none fell short. For the Huntress (`mbounce`, range 225), `CreateUnit` alone put both units on
+level 3. Set the Huntress's Y to −2180 and the Footman's to −1960 on Lost Temple and check the levels at each
+swing. Both engines logged 92 swings from level 2 to 3 and 92 from level 2 to 2. At the cutoff, 60 direct hits
+had landed uphill in 1.29.2 and 57 here, against 88 on level ground in both. The last volley was still in flight.
+Every direct hit dealt 16–18. Every 8–9 hit struck a neighbour, including on level ground. Count only rows
+where the target name equals the attacker's name plus `-t` or the bounces look like half-damage misses.
 
 Open Work Work's own choices, not retail evidence:
 
