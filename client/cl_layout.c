@@ -271,8 +271,7 @@ bool SCR_LayoutContextFrameVisible(uiFrame_t const *frame) {
 
     if (!frame) return false;
     if (!SCR_LayoutEntityContextActive()) return true;
-    if (entity_overlay_context && (frame->stat == UI_STAT_CONTEXT_NAME ||
-                                   frame->flags.type == FT_SEGMENTED_STATUSBAR)) return false;
+    if (entity_overlay_context && frame->stat == UI_STAT_CONTEXT_NAME) return false;
     if (frame->stat == UI_STAT_CONTEXT_NAME) {
         ent = SCR_LayoutContextEntity();
         return ent && ent->name;
@@ -284,7 +283,10 @@ bool SCR_LayoutContextFrameVisible(uiFrame_t const *frame) {
     if (frame->flags.type != FT_SEGMENTED_STATUSBAR) return true;
 
     ent = SCR_LayoutContextEntity();
-    return ent && frame->stat < ENT_STAT_COUNT && EntityCargoCapacity(ent->stats[frame->stat]) > 0;
+    if (!ent || frame->stat >= ENT_STAT_COUNT) return false;
+    uint8_t const packed = ent->stats[frame->stat];
+    if (entity_overlay_context && (ent->player != cl.playerstate.number || !EntityCargoCount(packed))) return false;
+    return EntityCargoCapacity(packed) > 0;
 }
 
 cstring_t SCR_GetStringValue(uiFrame_t const *frame) {

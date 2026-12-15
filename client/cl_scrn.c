@@ -2598,7 +2598,7 @@ static void SCR_DrawEntityOverlays(void) {
     uint32_t const saved_hover = cl.hover_entity;
     bool const all_held = CL_EntityOverlayAllHeld();
     handle_t layout = layout_layers[LAYER_WORLD_HOVER];
-    if (!mask || !layout || ((1u << LAYER_WORLD_HOVER) & cl.playerstate.uiflags)) return;
+    if (!layout || ((1u << LAYER_WORLD_HOVER) & cl.playerstate.uiflags)) return;
     SCR_SetEntityOverlayContext(true);
     FOR_LOOP(i, cl.viewDef.num_entities) {
         renderEntity_t const *render = &cl.viewDef.entities[i];
@@ -2606,8 +2606,11 @@ static void SCR_DrawEntityOverlays(void) {
         vec3_t top;
         vec2_t screen;
         if (!render->number || render->number >= MAX_CLIENT_ENTITIES ||
-            (!all_held && render->number == saved_hover) ||
-            !(cl.ents[render->number].current.flags & mask)) continue;
+            (!all_held && render->number == saved_hover)) continue;
+        entityState_t const *state = &cl.ents[render->number].current;
+        bool const vitals = (state->flags & mask) != 0;
+        /* Occupied segments persist independently of the optional vitals overlay (#2433). */
+        if (!vitals && (state->player != cl.playerstate.number || !EntityCargoCount(state->stats[ENT_CARGO]))) continue;
         cl.hover_entity = render->number;
         if (!SCR_LayoutContextEntity() || !re.GetEntityOverheadPosition(render, &top) ||
             !SCR_ProjectWorldPoint(&top, &screen)) continue;
@@ -2616,7 +2619,11 @@ static void SCR_DrawEntityOverlays(void) {
         layout_current_layer = LAYER_WORLD_HOVER;
         SCR_ClearLayer(layout, LAYER_WORLD_HOVER);
         SCR_SetLayoutRoot(&root);
-        SCR_LayoutDrawOverlay(layout);
+        if (vitals) SCR_LayoutDrawOverlay(layout);
+        else FOR_LOOP(j, SCR_NumFrames()) {
+            uiFrame_t const *frame = SCR_Frame(j);
+            if (frame->flags.type == FT_SEGMENTED_STATUSBAR) SCR_LayoutDrawFrame(frame);
+        }
     }
     cl.hover_entity = saved_hover;
     SCR_SetEntityOverlayContext(false);

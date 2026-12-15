@@ -66,11 +66,12 @@ static uint32_t UI_WriteHoverCargoBar(cstring_t filled_art, cstring_t empty_art)
     frame.tex.index = GI_ImageIndex(&gi, filled_art);
     frame.tex.index2 = GI_ImageIndex(&gi, empty_art);
     frame.stat = ENT_CARGO;
-    frame.color = MAKE(color32_t, 255, 204, 0, 255);
+    frame.color = MAKE(color32_t, 255, 230, 0, 255);
     frame.value = 0.001f; /* separation between capacity-sized segments */
-    frame.size.width = 0.043f; frame.size.height = 0.004f;
+    /* Lost Temple at 1024x768: ten occupied segments span 141 by 9 pixels (#2433). */
+    frame.size.width = 0.110f; frame.size.height = 0.007f;
     UI_SetFramePoint(&frame.points.x[FPP_MID], FPP_MID, 0, 0.0f, false);
-    UI_SetFramePoint(&frame.points.y[FPP_MAX], FPP_MIN, 0, -0.002f, true);
+    UI_SetFramePoint(&frame.points.y[FPP_MAX], FPP_MIN, 0, 0.006f, true);
     UI_WriteProxyFrame(&frame, NULL, 0);
     return number;
 }

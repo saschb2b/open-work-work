@@ -915,6 +915,11 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
      * implementation pointer rather than rawcode so custom abilities derived
      * from Astd inherit the same visibility rule. */
     if (ability->proc == CAbilityStandDown && (!S_CargoIsBurrow(ent) || !G_GetCargo(ent) || G_GetCargo(ent)->count == 0)) return;
+    /* A full ship keeps Unload alone until a seat opens (#2433). */
+    if (rawcode == MAKEFOURCC('S','l','o','3')) {
+        cargo_t const *hold = G_GetCargo(ent);
+        if (hold && hold->count && hold->count >= S_CargoCapacity(ent)) return;
+    }
     if (rawcode == MAKEFOURCC('S','d','r','o')) {
         cargo_t const *hold = G_GetCargo(ent);
         if (!hold || !hold->count) return;

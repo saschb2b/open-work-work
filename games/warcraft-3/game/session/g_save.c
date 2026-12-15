@@ -276,7 +276,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 140 retains the creation label for each catalog sound handle (native 280). */
 /* Browser version 141 persists each client's scripted ambient group attenuation (native 281). */
 /* Browser version 142 retains the newest-first pickup order of each inventory (native 282). */
-static uint32_t const save_version = 142;
+/* Browser version 143 stores ten passenger references per hold (native 283). */
+static uint32_t const save_version = 143;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -495,7 +496,8 @@ static uint32_t const save_version = 142;
 /* Version 280 retains the creation label for each catalog sound handle (#1962). */
 /* Version 281 persists scripted ambient group attenuation in each raw client record (#1983). */
 /* Version 282 retains the newest-first pickup order in each raw inventory record (#1652). */
-static uint32_t const save_version = 282;
+/* Version 283 expands cargo_t.units from eight to ten saved edict references (#2433). */
+static uint32_t const save_version = 283;
 
 #endif
 
