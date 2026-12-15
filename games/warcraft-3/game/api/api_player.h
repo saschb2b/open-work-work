@@ -1,5 +1,6 @@
 #include "player/player_state.h"
 #include "script/player_state_events.h"
+#include "units/food.h"
 
 extern player_t *currentplayer;
 
@@ -544,7 +545,7 @@ uint32_t SetPlayerState(jass_t *j) {
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
         uint32_t const gold = client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
         uint32_t const lumber = client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE];
-        G_RecomputePlayerUpkeep(client);
+        G_UpdateUpkeepAfterFoodChange(client, (int32_t)before);
         if (gold != client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE]) changed |= UINT32_C(1) << PLAYERSTATE_GOLD_UPKEEP_RATE;
         if (lumber != client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE]) changed |= UINT32_C(1) << PLAYERSTATE_LUMBER_UPKEEP_RATE;
     }

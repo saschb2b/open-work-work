@@ -8,6 +8,7 @@
  */
 
 #include "hud_local.h"
+#include "upkeep_notice.h"
 #include "hud_utils.h"
 #include "hud/command_card_refresh.h"
 #include "../skills/s_skills.h"
@@ -2337,7 +2338,9 @@ void G_UpdateClientResourceBars(void) {
     bool const quests = UI_QuestsAvailable();
     FOR_LOOP(i, game.max_clients) {
         if (quests != quests_shown) game.clients[i].resourcebar.gold = -1;
-        G_RefreshResourceBar(G_GetPlayerEntityByNumber(game.clients[i].ps.number));
+        edict_t *ent = G_GetPlayerEntityByNumber(game.clients[i].ps.number);
+        UI_UpdateUpkeepNotice(ent);
+        G_RefreshResourceBar(ent);
     }
     quests_shown = quests;
 }
