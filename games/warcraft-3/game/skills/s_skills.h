@@ -697,6 +697,8 @@ float S_PossessionDamageTaken(edict_t *target, float damage);
 float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage);
 bool S_SpellDamage(edict_t *target, edict_t *caster, float damage);
 void S_AttackDropTarget(edict_t *target);
+void S_AttackScriptDeath(edict_t *target, uint32_t death);
+void S_AttackCompletionRan(edict_t *unit);
 void S_AttackInterrupt(edict_t *attacker);
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure);
 void S_AvatarExpire(edict_t *unit);

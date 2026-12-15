@@ -2,8 +2,8 @@
 
 A melee computer (`SetUnitsFlee`, `SetHeroesFlee`, both on in `Scripts\human.ai` and the other race scripts) pulls a
 wounded unit out of the attack it takes. It does not send it home. This page has the rule 1.29.2 follows, the
-measurements behind it and what is still open. The code is `G_BotFleeHit`, `G_BotUpdateIndividualFlee` and
-`G_BotFleeStep` in `games/warcraft-3/game/ai/g_bot.c`. Tests: `t_bot_flee_hit.c`, `t_bot_flee_band.c`,
+measurements behind it and what is still open. The code is `G_BotFleeHit` and `G_BotUpdateIndividualFlee` in
+`games/warcraft-3/game/ai/g_bot.c` and `G_BotFleeStep` in `ai/g_bot_flee_step.c`. Tests: `t_bot_flee_hit.c`, `t_bot_flee_band.c`,
 `t_bot_flee_away.c` and `t_bot.c` (`individual_flee_policy_steps_damaged_combat_unit_away`).
 
 ## The rule
@@ -117,7 +117,12 @@ step was ended by one of three orders, not by a fixed delay:
 So `fight2` s4's 2.992 was no AI tick and no walk end: it came 138 into the 190 walk, with no hit in that frame, as an
 attack-move on the second attacker F's current position.
 
-The engine does not give the walk-end orders yet: when `G_BotFleeStep`'s move ends the unit waits for its captain
+An accepted non-Hero step publishes a point `move` to both trigger scopes. The old direct call to `order_move`
+changed the walk alone. During a walk-home fight, `BOT_HOMING_STEP` keeps the original foe while the step is
+current. `G_BotMoveEnded` issues 851974 at the end of that step, including an unobstructed arrival. A move to
+a different point supersedes it. The homing record is transient. See `t_flee_point_order.c`.
+
+The captain's choice of the next point attack or widget move remains open
 ([#1372](https://github.com/saschb2b/open-work-work/issues/1372)).
 
 ## Not settled

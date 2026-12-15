@@ -5,6 +5,8 @@
 #include "player_state_events.h"
 #include "region_walk.h"
 #include "player/player_state.h"
+#include "core/g_event_order.h"
+#include "skills/s_skills.h"
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
  * operation, not a physical filesystem path or a script-selectable scope. */
@@ -768,8 +770,10 @@ static void events_drain(void) {
         *G_QueuedEvent(n) = evt;
         /* The unit-scoped event is published last of an order's two (G_PublishIssuedImmediateOrder). */
         if (evt.type == EVENT_UNIT_ISSUED_ORDER && evt.edict && evt.edict->inuse &&
-            (!evt.edict_spawn_tracked || evt.edict_spawn_time == evt.edict->spawn_time))
+            (!evt.edict_spawn_tracked || evt.edict_spawn_time == evt.edict->spawn_time)) {
             G_IssuedOrderEventRan(evt.edict, (uint32_t)evt.value);
+            if (evt.value == ORDER_ID_NAMELESS) S_AttackCompletionRan(evt.edict);
+        }
     }
 }
 

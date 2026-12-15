@@ -3208,6 +3208,7 @@ typedef enum {
     BOT_HOMING_GATHERED,
     BOT_HOMING_HOME,
     BOT_HOMING_FIGHT,
+    BOT_HOMING_STEP,
     BOT_HOMING_DEFEND,
 } botHomingState_t;
 
@@ -3221,6 +3222,7 @@ typedef struct {
     edict_t *foe; /* BOT_HOMING_FIGHT: the attacker answered, NULL otherwise; held with foe_born as `unit` is */
     uint32_t foe_born; /* the attacker's spawn_time, so a freed and reused edict is never taken for it */
     vec2_t foe_at; /* where the attacker last stood, the point of the attack issued once it is gone */
+    vec2_t flee_point; /* BOT_HOMING_STEP: distinguish the fight's step from a replacement move */
 } botHoming_t;
 
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */

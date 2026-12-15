@@ -5,6 +5,7 @@
 
 #define BOT_FLEE_HERO_FRACTION (1.0f / 3.0f) // life fraction for Hero flight (#868) and Invisibility on hit (#1651)
 
+void G_BotFleeStep(edict_t *unit, edict_t const *foe);
 void G_BotUseHitItems(edict_t *unit, uint32_t enemy);
 bool G_BotWantsHitRestore(edict_t *unit, edict_t const *item);
 

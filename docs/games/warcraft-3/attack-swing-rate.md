@@ -254,8 +254,14 @@ computer Footman's target died at 0.890 s and its immediate order fired at 1.390
 triggers read 851974 as current. A target killed by script during the Footman's backswing also gave the event at
 completion. A nearby unrelated death, human attacks, and a replacement move given by the victim's death trigger
 gave no such order. `attack_stop_if_target_invalid` verifies the same direct order and target lifetime at its
-existing completion check. The unit keeps any new order issued by the completion callback. The captain's attack
-orders and the synchronous scripted-death ordering outside backswing remain open.
+existing completion check. The unit keeps any new order issued by the completion callback.
+
+Outside backswing, the seated probe's scripted kill at 1.450 s delivered 851974 **before** the death callback.
+Waiting for the next attack update delivered it at 1.500 s. When `G_RunJassUnitDeathEventsNow` finds the actual
+death pair, `S_AttackScriptDeath` queues all matching direct attackers and raises their events ahead of that pair.
+Queue the whole group first because a listener can issue a move and drain the queue recursively. The unit-scoped
+event retires an unchanged attack. A unit still in backswing waits for its own completion check.
+`t_script_attack_loss.c` exercises both paths together. Captain retargets and additional point attacks remain open.
 [#1737](https://github.com/saschb2b/open-work-work/issues/1737)
 
 ## The attack animation after the hit
