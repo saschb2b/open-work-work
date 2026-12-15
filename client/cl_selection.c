@@ -12,11 +12,8 @@ static void CL_ResetGroupTap(void) {
     cl.group_last_ms = 0;
 }
 
-static bool CL_GroupCenter(uint32_t const *ids, uint32_t n, vec2_t *center) {
-    double x = 0.0, y = 0.0;
-    uint32_t valid = 0;
-
-    if (!ids || !center) return false;
+static bool CL_GroupFocusPosition(uint32_t const *ids, uint32_t n, vec2_t *position) {
+    if (!ids || !position) return false;
     n = MIN(n, CL_SelectionLimit());
     FOR_LOOP(i, n) {
         uint32_t const number = ids[i];
@@ -25,14 +22,10 @@ static bool CL_GroupCenter(uint32_t const *ids, uint32_t n, vec2_t *center) {
         state = &cl.ents[number].current;
         if (!state->model || state->stats[ENT_HEALTH] == 0 ||
             (state->flags & EF_NOT_SELECTABLE)) continue;
-        x += state->origin.x;
-        y += state->origin.y;
-        valid++;
+        *position = (vec2_t){ state->origin.x, state->origin.y };
+        return true;
     }
-    if (!valid) return false;
-    center->x = (float)(x / valid);
-    center->y = (float)(y / valid);
-    return true;
+    return false;
 }
 
 /* The configured capacity bounds local hints; the server reconciles legality through svc_set_selection. */
@@ -117,7 +110,8 @@ static void CL_GroupRecall(uint32_t g) {
     center_on_group = cl.group_last == g &&
         (uint32_t)(now - cl.group_last_ms) <= BZ_GROUP_TAP_MS;
     CL_ApplySelection(cl.groups[g].entity_nums, cl.groups[g].num_selected);
-    if (Cvar_Integer("cl_group_focus", 1) && center_on_group && CL_GroupCenter(cl.groups[g].entity_nums, cl.groups[g].num_selected, &center))
+    if (Cvar_Integer("cl_group_focus", 1) && center_on_group &&
+        CL_GroupFocusPosition(cl.groups[g].entity_nums, cl.groups[g].num_selected, &center))
         CL_SetCameraPosition(center);
     cl.group_last = g;
     cl.group_last_ms = now;
@@ -161,6 +155,7 @@ void CL_ControlGroupsInit(void) {
 
 #ifdef BZ_TESTS
 #include "shared/test.h"
+#include "cl_selection_group_test.inc"
 TEST(client_input, single_selection_groups_recall_one_target_without_moving_camera) {
     uint8_t old_sel[sizeof(cl.selection)], old_group[sizeof(cl.groups[0])], data[256];
     sizeBuf_t old_msg = cls.netchan.message;
