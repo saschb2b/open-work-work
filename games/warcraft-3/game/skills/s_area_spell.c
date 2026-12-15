@@ -11,6 +11,8 @@ static uint32_t wave_level(edict_t const *ent) {
 }
 
 #define ID_CARRION_WAVE_HIT MAKEFOURCC('C','W','h','t')
+#define ID_CARRION_SWARM MAKEFOURCC('A','U','c','s')
+#define CARRION_SWARM_MARKER_SECONDS 0.13f // seconds; #1786, first off poll about 0.13 after last contact
 static uint32_t carrion_wave_identity;
 static float carrion_clamp(float value, float low, float high) { return MIN(high, MAX(low, value)); }
 
@@ -169,9 +171,13 @@ static uint8_t *carrion_wave_visited_map(edict_t *wave, carrionWave_t const *sta
     return visited;
 }
 
-/* Return the distance along *this frame's finite sweep*. A target outside
- * either end cannot be damaged merely because it lies close to the infinite
- * line through the projectile. The authored width expands with distance. */
+static float carrion_wave_width(carrionWave_t const *state, float distance) {
+    return state->initial_width + (state->final_width - state->initial_width) *
+        carrion_clamp(distance / MAX(0.001f, state->travel_distance), 0.0f, 1.0f);
+}
+
+/* Return the target's projected distance for cap order. The Dreadlord's wave
+ * sweeps a widening circle whose centre leads its projectile by one Area. */
 static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t *state,
                                    edict_t *target, vec2_t const *start, float step,
                                    float *out_along, bool visited_cached) {
@@ -188,19 +194,24 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
 
     offset = Vector2_sub(&target->s.origin2, start);
     along = Vector2_dot(&offset, &state->direction);
-    /* Test the bounded swept interval before the lateral corridor. A wide
-     * wave must not hit units behind its current position or past its end. */
-    if (along < 0.0f || along > step) return false;
-    across = offset.x * state->direction.y - offset.y * state->direction.x;
-    width = state->initial_width + (state->final_width - state->initial_width) *
-        carrion_clamp((state->travelled + along) / MAX(0.001f, state->travel_distance), 0.0f, 1.0f);
-    if (fabsf(across) > width + MAX(0.0f, target->collision)) return false;
+    if (state->ability == ID_CARRION_SWARM) {
+        float const section = carrion_clamp(along - state->initial_width, 0.0f, step);
+        vec2_t const center = Vector2_mad(start, state->initial_width + section, &state->direction);
+        width = carrion_wave_width(state, state->travelled + section);
+        if (state->travelled + along < 0.0f ||
+            Vector2_distance(&target->s.origin2, &center) > width + MAX(0.0f, target->collision)) return false;
+    } else {
+        if (along < 0.0f || along > step) return false;
+        across = offset.x * state->direction.y - offset.y * state->direction.x;
+        width = carrion_wave_width(state, state->travelled + along);
+        if (fabsf(across) > width + MAX(0.0f, target->collision)) return false;
+    }
     *out_along = along;
     return true;
 }
 
 static void carrion_wave_hit(edict_t *wave, edict_t *caster, carrionWave_t *state,
-                             edict_t *target) {
+                             edict_t *target, cstring_t buff) {
     float damage;
     int applied;
     if (state->capped && state->remaining_damage <= 0.0f) return;
@@ -208,6 +219,8 @@ static void carrion_wave_hit(edict_t *wave, edict_t *caster, carrionWave_t *stat
     applied = (int)damage;
     if (applied <= 0) return;
     if (!carrion_wave_mark_visited(wave, target)) return;
+    if (buff && !S_UnitInvulnerable(target))
+        (void)S_SpellApplyTimedStatus(target, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
     if (S_SpellDamage(target, caster, applied) && state->capped)
         state->remaining_damage = MAX(0.0f, state->remaining_damage - (float)applied);
 }
@@ -225,32 +238,33 @@ static int carrion_candidate_compare(void const *a, void const *b) {
     return (left->index > right->index) - (left->index < right->index);
 }
 
-void carrion_wave_think(edict_t *wave) {
-    carrionWave_t *state = G_GetCarrionWave(wave);
-    edict_t *caster;
-    vec2_t start;
-    float step;
-    uint32_t count, eligible = 0;
-    carrionCandidate_t *candidates;
-    uint8_t *visited;
-    if (!state || !(caster = wave->owner) || !caster->inuse || caster->spawn_time != state->caster_spawn_time) {
-        carrion_wave_finish(wave); return;
+static void carrion_swarm_refresh_marker(edict_t *wave, carrionWave_t const *state, cstring_t buff,
+                                        vec2_t const *start, float step, uint8_t const *visited, uint32_t count) {
+    vec2_t const center = Vector2_mad(start, state->initial_width + step, &state->direction);
+    float const width = carrion_wave_width(state, state->travelled + step);
+    FOR_LOOP(i, count) {
+        edict_t *unit = &globals.edicts[i];
+        if (!S_SpellIsAliveTarget(unit) || Vector2_distance(&unit->s.origin2, &center) > width + MAX(0.0f, unit->collision))
+            continue;
+        if (visited ? visited[i] : carrion_wave_visited(wave, unit))
+            (void)S_SpellApplyTimedStatus(unit, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
     }
-    if (state->travelled >= state->travel_distance || state->speed <= 0.0f) {
-        carrion_wave_finish(wave); return;
-    }
-    start = state->previous_position;
-    step = MIN(Vector2_distance(&wave->s.origin2, &start), state->travel_distance - state->travelled);
-    if (step <= 0.001f) return;
-    count = globals.num_edicts;
-    candidates = malloc((size_t)count * sizeof(*candidates));
-    visited = carrion_wave_visited_map(wave, state, count);
+}
+
+static void carrion_wave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state, vec2_t const *start, float step) {
+    uint32_t const count = globals.num_edicts;
+    uint32_t eligible = 0;
+    carrionCandidate_t *candidates = malloc((size_t)count * sizeof(*candidates));
+    uint8_t *visited = carrion_wave_visited_map(wave, state, count);
+    cstring_t const buff = state->ability == ID_CARRION_SWARM ? S_SpellBuffId(state->ability, state->level) : NULL;
+    if (buff && step > 0.0f && (!state->capped || state->remaining_damage > 0.0f))
+        carrion_swarm_refresh_marker(wave, state, buff, start, step, visited, count);
     if (candidates && visited) {
         FOR_LOOP(i, count) {
             edict_t *target = &globals.edicts[i];
             float along;
             if (visited[i] || !carrion_wave_candidate(wave, caster, state, target,
-                                                       &start, step, &along, true)) continue;
+                                                       start, step, &along, true)) continue;
             candidates[eligible++] = (carrionCandidate_t){ i, target->spawn_time, along };
         }
         qsort(candidates, eligible, sizeof(*candidates), carrion_candidate_compare);
@@ -259,8 +273,8 @@ void carrion_wave_think(edict_t *wave) {
             float along;
             if (state->capped && state->remaining_damage <= 0.0f) break;
             if (!target->inuse || target->spawn_time != candidates[i].spawn_time ||
-                !carrion_wave_candidate(wave, caster, state, target, &start, step, &along, true)) continue;
-            carrion_wave_hit(wave, caster, state, target);
+                !carrion_wave_candidate(wave, caster, state, target, start, step, &along, true)) continue;
+            carrion_wave_hit(wave, caster, state, target, buff);
         }
     } else {
         /* Preserve spell delivery on allocation failure. */
@@ -275,7 +289,7 @@ void carrion_wave_think(edict_t *wave) {
             FOR_LOOP(i, count) {
                 edict_t *target = &globals.edicts[i];
                 float along;
-                if (!carrion_wave_candidate(wave, caster, state, target, &start, step, &along, false)) continue;
+                if (!carrion_wave_candidate(wave, caster, state, target, start, step, &along, false)) continue;
                 if (have_previous && (along < previous_along ||
                     (along == previous_along && i <= previous_index))) continue;
                 if (!nearest || along < nearest_along ||
@@ -286,7 +300,7 @@ void carrion_wave_think(edict_t *wave) {
                 }
             }
             if (!nearest) break;
-            carrion_wave_hit(wave, caster, state, nearest);
+            carrion_wave_hit(wave, caster, state, nearest, buff);
             previous_along = nearest_along;
             previous_index = nearest_index;
             have_previous = true;
@@ -294,6 +308,23 @@ void carrion_wave_think(edict_t *wave) {
     }
     free(candidates);
     free(visited);
+}
+
+void carrion_wave_think(edict_t *wave) {
+    carrionWave_t *state = G_GetCarrionWave(wave);
+    edict_t *caster;
+    vec2_t start;
+    float step;
+    if (!state || !(caster = wave->owner) || !caster->inuse || caster->spawn_time != state->caster_spawn_time) {
+        carrion_wave_finish(wave); return;
+    }
+    if (state->travelled >= state->travel_distance || state->speed <= 0.0f) {
+        carrion_wave_finish(wave); return;
+    }
+    start = state->previous_position;
+    step = MIN(Vector2_distance(&wave->s.origin2, &start), state->travel_distance - state->travelled);
+    if (step <= 0.001f) return;
+    carrion_wave_sweep(wave, caster, state, &start, step);
     state->travelled += step;
     state->previous_position = wave->s.origin2;
     wave->think = carrion_wave_think;
@@ -405,6 +436,7 @@ static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t
     state->capped = state->remaining_damage > 0.0f;
     if (!carrion_wave_launch(missile, caster)) { G_FreeEdict(missile); return; }
     missile->think = carrion_wave_think;
+    if (code == ID_CARRION_SWARM) carrion_wave_sweep(missile, caster, state, &state->previous_position, 0.0f);
 }
 
 /* Shockwave's wave, as measured in 1.29.2 (shockwave.md): a circle of the authored area, widening from Area to
