@@ -1379,36 +1379,27 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     WriteBuffStatusFrames(ent);
 }
 
-static float HeroLevelProgress(edict_t *ent) {
-    uint32_t level;
-    uint32_t have;
-    uint32_t need;
-
-    if (!ent) return 0.0f;
-    level = MAX(1u, ent->unit_state->hero.level);
-    have = G_HeroXPForLevel(level);
-    need = G_HeroXPForLevel(level + 1);
+/* The bar fills over the current level's span even though its tooltip displays totals. */
+static float HeroLevelProgress(uint32_t xp, uint32_t have, uint32_t need) {
     if (need <= have) return 1.0f;
-    if (ent->unit_state->hero.xp <= have) return 0.0f;
-    return MIN(1.0f, (float)(ent->unit_state->hero.xp - have) / (float)(need - have));
+    if (xp <= have) return 0.0f;
+    return MIN(1.0f, (float)(xp - have) / (float)(need - have));
 }
 
 static void WriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
     char tooltip[64];
-    uint32_t const level = MAX(1u, ent->unit_state->hero.level);
+    uint32_t const cap = G_MaxHeroLevel();
+    uint32_t const level = MIN(cap, MAX(1u, ent->unit_state->hero.level));
     uint32_t const have = G_HeroXPForLevel(level);
-    uint32_t const need = G_HeroXPForLevel(level + 1);
-    uint32_t const span = need > have ? need - have : 0;
-    uint32_t const earned = span && ent->unit_state->hero.xp > have
-        ? MIN(ent->unit_state->hero.xp - have, span) : 0;
+    uint32_t const need = level < cap ? G_HeroXPForLevel(level + 1) : have;
+    uint32_t const xp = level < cap ? ent->unit_state->hero.xp : have;
     cstring_t const old_tip = bar->Tip;
     cstring_t const old_ubertip = bar->Ubertip;
 
-    snprintf(tooltip, sizeof(tooltip), "XP: %lu / %lu",
-             (unsigned long)earned, (unsigned long)span);
+    snprintf(tooltip, sizeof(tooltip), "%u / %u", xp, need);
     bar->Tip = tooltip;
     bar->Ubertip = NULL;
-    UI_WriteFrameValue(bar, HeroLevelProgress(ent));
+    UI_WriteFrameValue(bar, HeroLevelProgress(xp, have, need));
     bar->Tip = old_tip;
     bar->Ubertip = old_ubertip;
 }
