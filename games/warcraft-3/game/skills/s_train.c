@@ -600,8 +600,18 @@ static void train_rally(edict_t *producer, edict_t *unit) {
     G_ApplyRallyOrder(producer, unit);
 }
 
+/* A structure's training queue survives orders. A worker's build target, the self-link during
+ * construction and the link from one hidden queue entry to the next are not producers. */
+bool G_StructureHasTrainingQueue(edict_t const *producer) {
+    edict_t const *head = producer ? producer->build : NULL;
+    return head && head != producer && head->inuse && G_UnitHasFlag(head, UNIT_FLAG_TRAINING) &&
+        !G_UnitHasFlag(producer, UNIT_FLAG_TRAINING) && G_UnitIsStructure(producer);
+}
+
 void ai_train_build(edict_t *ent) {
-    if (G_BuildingIsUnsummoning(ent)) return;
+    /* RemoveUnit retires the producer at frame end. Finishing a trainee after a TRAIN_START
+     * trigger sold the tower detached it from the queue before removal could cancel it. */
+    if (G_IsDeferredFree(ent) || G_BuildingIsUnsummoning(ent)) return;
     if (!ent || !ent->build) {
         if (ent && ent->stand) ent->stand(ent);
         return;
@@ -697,7 +707,7 @@ void ai_train_build(edict_t *ent) {
             G_BOT_TRACE(completed->s.player, NULL, "unit_completed",
                        "producer=%ld unit=%ld type=%.4s", (long)(ent - g_edicts),
                        (long)(completed - g_edicts), (cstring_t)&completed->class_id);
-            if (!ent->build) {
+            if (!ent->build && ent->currentmove && ent->currentmove->think == ai_train_build) {
                 ent->stand(ent);
             }
             if (clent) Get_Portrait_f(clent);
@@ -843,6 +853,11 @@ void unit_build(edict_t *self, uint32_t class_id) {
          * command-time food check. */
         ReserveTrainingFood(self, ent);
     }
+    /* A tower keeps firing while training, including during a one-second Sell. Its ordinary
+     * thinker advances the queue alongside combat, so leave acquisition and the current shot intact. */
+    if (G_UnitIsStructure(self) && unit_has_attack(self) && self->currentmove &&
+        (self->currentmove->think == ai_stand || self->currentmove->proc == CAbilityAttack ||
+         self->currentmove->proc == CAbilityAttackGround)) return;
     unit_setmove(self, &train_move_train);
 }
 
@@ -941,5 +956,14 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
 }
 
 BZ_ABILITY_PROC(CAbilityTrain) {
+    /* With another move active the work animation no longer ticks the queue. Count one
+     * production step, respecting the same pause and stun gates as the ordinary thinker. */
+    if (msg == A_UPDATE) {
+        if (!ent || !ent->build || !ent->currentmove || ent->currentmove == &train_move_train ||
+            !G_StructureHasTrainingQueue(ent) || G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) ||
+            unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED)) return false;
+        ai_train_build(ent);
+        return true;
+    }
     return CAbilityNoop(ent, msg, call);
 }

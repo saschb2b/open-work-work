@@ -55,6 +55,10 @@ natives are registered at `0x0049CD20..0x0049CE30` as `push signature; push name
   rect (`InRect*`), a null location (`InRangeOfLoc*`), a null player (`OfPlayer`, `Selected`), or a unit name no
   row has (`OfType*` looks it up with `0x4770C0` before the group). `Selected` clears once its player resolves, so
   a player with nothing selected gets an empty group.
+- **Trainees first appear at train finish.** The engine allocates a queue entry for each training order.
+  `group_enum_matches` skips `UNIT_FLAG_TRAINING` before running filters. Given two queued Footmen and a
+  script-hidden Footman, 1.29.2 lists one Footman in the type and owner queries until the first completes
+  (`t_group_enum_training.c`). This matters for [tower sales](tower-defense.md).
 - **Area queries skip hidden units.** The range and rect enumerators skip a hidden unit (`ShowUnit(false)`
   and the Gold Mine under an Entangled Gold Mine, both measured). Owner and type queries still list it. Open Work Work tests
   `RF_HIDDEN`, so a worker inside a mine, site or transport is skipped too; that is not measured in 1.29.2.

@@ -231,7 +231,8 @@ a short swing waiting out its recovery in six ticks.
 out that backswing; then the order ends.** The order's end is what moves the unit on: it goes to its next queued
 order, resumes an attack-move or patrol, returns to a creep camp, walks back to a computer player's guard home, or
 stands and acquires the next target at its scan phase ([acquisition timing](neutral-creep-guard.md#acquisition-timing)).
-A new order given during the held backswing takes over at once.
+A new order given during the held backswing takes over at once. An [automatically firing tower](tower-defense.md)
+can take a new target after the kill without waiting for another idle scan.
 
 Measured with the homing kit's `fightkill` and `fightkill2` scenes (December 2026, `build/probe/run.py`, a Footman of
 `backSw1` 0.5 ordered onto a paused Footman one hit from death):

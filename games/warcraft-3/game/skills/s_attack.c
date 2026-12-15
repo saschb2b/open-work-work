@@ -586,6 +586,21 @@ static edict_t *attackmove_ensure_waypoint(edict_t *ent) {
     return wp;
 }
 
+/* Between kills a 1.29.2 tower kept its 0.2 s shot cadence. Going back through the 0.5 s
+ * idle scan and drawing another reaction delay lost over half the shots on a packed lane.
+ * Let stand hand off queued orders first, and keep the weapon deadline on the new target. */
+static void attack_tower_continue(edict_t *self) {
+    if (!G_UnitIsWorldActive(self) || G_IsDeferredFree(self) || G_UnitHasFlag(self, UNIT_FLAG_PAUSED) ||
+        unit_hasstatusstate(self, WC3_STATUS_STATE_STUNNED) || !self->currentmove ||
+        self->currentmove->think != ai_stand || G_GetCurrentOrderId(self) ||
+        G_UnitIsWorker(self) || !unit_has_attack(self) || G_BuildingUpgradeActive(self) ||
+        S_UnitAbilityEvent(self, A_NO_ACQUIRE) || S_UnitAbilityEvent(self, A_NO_SELF_ACQUIRE)) return;
+    edict_t *next = G_FindNearestEnemy(self, G_AcquisitionRange(self));
+    if (!next) return;
+    S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
+    order_attack(self, next);
+}
+
 /* Delayed damage can outlive its attack order; only that order may complete or resume its parent behavior. */
 static void attack_finish_after_combat(edict_t *attacker, edict_t const *target, cstring_t reason) {
     if (!attacker || M_IsDead(attacker) || !attacker->currentmove ||
@@ -633,7 +648,10 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
     } else if (S_UnitAbilityEvent(attacker, A_AUTO_COMBAT_END)) {
         return;
     } else if (attacker->stand) {
+        bool const tower = (attacker->aiflags & AI_IMMOBILE) && G_UnitIsStructure(attacker) &&
+            !attacker->orders->attack_ordered && target && target->inuse && M_IsDead(target);
         attacker->stand(attacker);
+        if (tower) attack_tower_continue(attacker);
     }
 }
 
@@ -2436,8 +2454,21 @@ static bool idle_shot_ready(edict_t *ent) {
 }
 
 bool S_IdleShotDeadline(edict_t *ent, uint64_t *remaining) {
-    if (ent->currentmove != &attack_move_react || ent->orders->attack_ordered) return false;
-    uint32_t const at = S_NextMoveUpdate(ent->orders->react_end), left = G_Time() - at;
+    if (!ent->currentmove || ent->currentmove->proc != CAbilityAttack || ent->orders->attack_ordered) return false;
+    uint32_t at;
+    if (ent->currentmove == &attack_move_react) {
+        at = S_NextMoveUpdate(ent->orders->react_end);
+    } else {
+        /* A tower with no windup can release its next missile at the cooldown deadline,
+         * including after a kill. Starting a new windup at that deadline cost a full extra tick. */
+        if (!(ent->aiflags & AI_IMMOBILE) || !G_UnitIsStructure(ent) ||
+            (ent->currentmove != &attack_move_walk && ent->currentmove != &attack_move_ranged_cooldown &&
+             !(ent->currentmove == &attack_move_ranged && ent->wait <= 0)) ||
+            !ent->goalentity || !ent->goalentity->inuse || ACTIVE_ATTACK(ent)->damagePoint > 0) return false;
+        at = ent->unit_state->attack_cooldown_end_time;
+        if (!at) return false;
+    }
+    uint32_t const left = G_Time() - at;
     if (left >= FRAMETIME || ent->unit_state->attack_cooldown_end_time > at ||
         ent->unit_state->attack_backswing_end_time > at || G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) ||
         unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED) || !idle_shot_ready(ent)) return false;
@@ -2584,10 +2615,9 @@ void attack_melee_cooldown(edict_t *self) {
     }
     unit_setmove(self, &attack_move_melee_cooldown);
     self->wait = MAX(attack_cooldown_remaining(self), attack_backswing_remaining(self));
-    /* The next swing must satisfy both authored gates: weapon cooldown from
-     * swing start and backswing after damage point.  If both have already
-     * elapsed, transition explicitly instead of parking on wait==0. */
-    if (self->wait <= 0.0f && attack_faces_target(self)) /* else ai_melee_cooldown turns first */
+    /* If both cooldown and backswing have elapsed, the next swing starts here,
+     * skipping ai_melee_cooldown. Give autocasts their usual turn between hits. */
+    if (self->wait <= 0.0f && attack_faces_target(self) && !G_TryUnitSwingAutocast(self))
         attack_swing(self, attack_melee, attack_carry(self)); /* at the animation's end: the deadline is carried */
 }
 
@@ -2614,6 +2644,10 @@ static void attack_start_swing(edict_t *self, umove_t *move) {
         self->s.frame = self->animation->interval[0];
     self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
     self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
+    /* A zero damage point is due now. Zero wait means already dealt to unit_runwait, so custom
+     * towers used to start every swing but never release the repeat shots. As in attack_backdate,
+     * keep the hit pending without moving its deadline or adding a millisecond to the tick. */
+    self->wait = MAX(self->wait, FLT_MIN);
 }
 
 void attack_melee(edict_t *self) {
@@ -2762,7 +2796,7 @@ static void attack_ground_ranged(edict_t *ent) {
     float divisor = attack_speed_divisor(ent);
     S_PermanentInvisibilityReveal(ent);
     unit_setmove(ent, &attack_ground_move_ranged);
-    ent->wait = ent->unit_state->attack1.damagePoint / divisor;
+    ent->wait = MAX(ent->unit_state->attack1.damagePoint / divisor, FLT_MIN); /* pending as in attack_start_swing */
 }
 
 bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {

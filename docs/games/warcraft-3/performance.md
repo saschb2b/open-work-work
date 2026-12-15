@@ -2223,9 +2223,10 @@ player grid now records which rows contain visible cells. The next update scans 
 that were actually populated; it still marks those rows dirty so the existing network delta contract is unchanged.
 The row-occupied state is allocated, reset, and freed with the other per-player FOW planes.
 
-Immutable unit acquisition range and building classification are now resolved by `SP_SpawnUnit`. AI acquisition and
-FOW/snapshot visibility read the cached values instead of repeatedly walking unit metadata/SLK tables. Acquisition
-range retains the old default-to-half-day-sight and cap-to-day-sight behavior. Building classification retains the
+Initial unit acquisition range and building classification are resolved by `SP_SpawnUnit`. AI acquisition and
+FOW/snapshot visibility read the cached values instead of repeatedly walking unit metadata/SLK tables. These
+benchmarks predate the [shared sight and acquisition rules](neutral-creep-guard.md#acquisition-range).
+Building classification retains the
 explored-plane rule, so buildings stay shrouded after current vision leaves while ordinary units disappear.
 
 Clean detached worktrees at `d1a60ff4`, both including the waterfall particle-FOW shader change, were built with

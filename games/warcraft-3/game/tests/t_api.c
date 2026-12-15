@@ -8450,7 +8450,7 @@ TEST(wc3_api, player_unit_counts_support_campaign_peon_goals) {
         "endfunction"));
 }
 
-TEST(wc3_api, train_start_event_exposes_producer_and_trainee) {
+TEST(wc3_api, train_start_event_exposes_producer_and_trainee_type) {
     edict_t *producer = NULL;
 
     T_ASSERT(run_test_jass(
@@ -8459,9 +8459,9 @@ TEST(wc3_api, train_start_event_exposes_producer_and_trainee) {
         "endglobals\n"
         "function onTrainStart takes nothing returns nothing\n"
         "  set trainStarted = true\n"
-        "  call BJassAssert(GetTriggerUnit() != null, \"train start must expose producer\")\n"
+        "  call BJassAssert(GetUnitTypeId(GetTriggerUnit()) == 'ogre', \"train start must expose producer\")\n"
         "  call BJassAssert(GetTrainedUnitType() == 'opeo', \"train start must expose queued Peon type\")\n"
-        "  call BJassAssert(GetTrainedUnit() != null, \"train start must expose queued trainee\")\n"
+        "  call BJassAssert(GetTrainedUnit() == null, \"only train finish exposes the trained unit\")\n"
         "endfunction\n"
         "function verifyTrainStart takes nothing returns nothing\n"
         "  call BJassAssert(trainStarted, \"train-start trigger did not fire\")\n"

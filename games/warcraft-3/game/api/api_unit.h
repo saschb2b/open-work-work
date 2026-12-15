@@ -1,3 +1,4 @@
+#include "units/acquisition.h"
 #include "units/hero_level.h"
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
@@ -336,8 +337,7 @@ uint32_t SetUnitPosition(jass_t *j) {
 }
 uint32_t GetUnitDefaultAcquireRange(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    /* The unit type's authored UnitWeapons acquire, whatever SetUnitAcquireRange stored; it returned 0. */
-    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitWeapons ? whichUnit->data.UnitWeapons->acquisitionRange : 0);
+    return jass_pushnumber(j, G_DefaultAcquisitionRange(whichUnit));
 }
 uint32_t GetUnitDefaultTurnSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

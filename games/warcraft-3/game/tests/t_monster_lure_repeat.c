@@ -142,11 +142,14 @@ TEST(wc3_monster_lure_repeat, a_creep_that_comes_later_is_drawn_at_the_next_pull
     T_NOT_NULL(fix.lure);
     mlr_until(MLR_STOCK_FIRST + 500);
     late = mlr_creep(1100, false);
+    /* Zero-windup attacks now land. Keep the 200 HP ward alive through the later pull. */
+    late->unit_state->attack1.damageBase = 1;
     mlr_until(MLR_STOCK_FIRST + MLR_STOCK_EVERY - FRAMETIME);
     T_ASSERT(!mlr_drawn(fix.lure, late));
     mlr_until(MLR_STOCK_FIRST + MLR_STOCK_EVERY);
     T_ASSERT(mlr_drawn(fix.lure, late));
     mlr_until(MLR_STOCK_FIRST + 17 * MLR_STOCK_EVERY - 700); /* 38.3 seconds after placement */
+    T_ASSERT(fix.lure->health.value > 0 && fix.lure->health.value < 200);
     later = mlr_creep(-1100, false);
     mlr_until(MLR_STOCK_FIRST + 17 * MLR_STOCK_EVERY);
     T_ASSERT(mlr_drawn(fix.lure, later));

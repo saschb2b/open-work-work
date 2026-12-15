@@ -3,7 +3,8 @@
 static void ai_holdpos_stand(edict_t *self) {
     if (G_UnitQueuedOrderCount(self) && G_UnitStartNextQueuedOrder(self))
         return;
-    if (!G_ShouldAcquireThisFrame(self))
+    /* Hold used to start a fight even for a worker, which stays passive in 1.29.2. */
+    if (!G_ShouldAcquireThisFrame(self) || G_UnitIsWorker(self))
         return;
     /* Hold Position still detects hostile units at the data-defined acquisition
      * radius; the order controls the post-acquisition chase, not perception. */

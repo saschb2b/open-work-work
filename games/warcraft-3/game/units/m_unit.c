@@ -238,7 +238,8 @@ bool unit_affectingcombat(edict_t *self) {
 }
 
 static void unit_prepare_stand(edict_t *self) {
-    self->build = NULL;
+    /* Losing an attack target used to orphan a tower's hidden trainee. */
+    if (!G_StructureHasTrainingQueue(self)) self->build = NULL;
     self->s.renderfx &= ~RF_NO_UBERSPLAT;
     self->s.ability = 255;
     G_FreeMovement(self);
