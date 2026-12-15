@@ -193,6 +193,10 @@ Version 270 (browser 130) stores the script's music and UI group attenuations in
 In a 1.29.2 checkpoint, reloading after a reset recovered the two group gains. The engine republishes the restored
 gains to the affected client with its music state. `wc3_volume_groups.*` covers the reset and reload separately.
 
+Version 274 (browser 134) carries JSVM snapshot version 16, which distinguishes never-assigned locals from
+explicitly assigned nulls (#1921). A suspended coroutine resumes with the same assignment state.
+`wc3_jass_local_initialization.saving_suspended_locals_distinguishes_null_from_unassigned` exercises both cases.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
@@ -666,10 +670,11 @@ format version change remain follow-up work; see [Game difficulty](game-difficul
 
 ## JASS Snapshot
 
-The embedded snapshot starts with `JSVM`, snapshot format version 6, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
+The embedded snapshot starts with `JSVM`, snapshot format version 16, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
 
 - mutable scalar globals and sparse array entries;
 - integer, real, boolean, string, code, null, and supported typed-handle values;
+- a separate tag for unassigned local values, so a restored coroutine distinguishes them from explicitly assigned nulls;
 - shared-handle identity by stable native-domain ID;
 - VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, and converted value objects;
 - `boolexpr`, `conditionfunc`, and `filterfunc` handles by semantic JASS function name;

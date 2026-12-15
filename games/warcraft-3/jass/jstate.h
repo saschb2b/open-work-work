@@ -31,6 +31,7 @@ struct jass_var {
     jassref_t *ref;
     bool constant;
     bool array;
+    bool uninitialized; /* local declared without an assigned value; distinct from an explicitly assigned null */
     struct {
         jassdict_t *locals;
         uint32_t returnstack;
