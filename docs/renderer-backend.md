@@ -90,7 +90,7 @@ stay plain `GL_LINEAR`, so art drawn at or above its size is as sharp as before.
 
 - **One count says what a texture can sample.** `texture_t.levels` holds the mip levels uploaded without a gap from
   level 0; every chain goes through `R_SetMipChain` (`renderer/r_texture.c`), which sets `GL_TEXTURE_MAX_LEVEL`, the
-  minification filter and anisotropy. BLP and DDS upload their own levels; PNG and TGA (`R_LoadTextureSTB`) get one
+  minification filter and anisotropy. BLP and DDS upload their own levels; JPEG, PNG and TGA (`R_LoadTextureSTB`) get one
   from `glGenerateMipmap`, core in GL 3 and GLES 3. A level that follows a missing one is logged and left out: GL
   samples an incomplete chain as black.
 - **One function sets wrap and filters.** `R_SetTextureSampling(texture, wrapS, wrapT, mips)` keeps both in the

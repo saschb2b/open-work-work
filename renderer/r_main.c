@@ -387,7 +387,8 @@ static texture_t *R_LoadTexturePath(cstring_t textureFilename, bool *found) {
         default:
             if (R_IsTexturePCX(buffer, fileSize) || R_PathHasExtension(load_path, ".pcx")) {
                 texture = R_LoadTexturePCX(buffer, fileSize);
-            } else if (R_PathHasExtension(load_path, ".tga") || R_PathHasExtension(load_path, ".png")) {
+            } else if (R_PathHasExtension(load_path, ".tga") || R_PathHasExtension(load_path, ".png") ||
+                       R_PathHasExtension(load_path, ".jpg") || R_PathHasExtension(load_path, ".jpeg")) {
                 texture = R_LoadTextureSTB(buffer, fileSize);
             }
             if (!texture) {

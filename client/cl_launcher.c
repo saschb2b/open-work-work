@@ -19,11 +19,10 @@
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
-    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, LN_COFFEE, NUM_LN
+    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NEWS, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
 typedef enum { LS_DIRECT, LS_MUSIC, LS_UPDATES, LS_STATS, LS_DONE, NUM_LS } launcherSetting_t;
-enum { MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT };
 
 /* The start's command line as the launcher reads it. */
 typedef struct {
@@ -41,26 +40,24 @@ typedef struct {
  * button while it has nothing to do) goes on one more step the same way, or stays put (CL_LauncherMove). */
 static launcherItem_t const launcher_moves[NUM_LN][4] = {
     [LN_ROC] = { LN_ROC, LN_TFT, LN_ROC, LN_EDITOR },
-    [LN_TFT] = { LN_ROC, LN_PLAY, LN_TFT, LN_NOTES },
+    [LN_TFT] = { LN_ROC, LN_PLAY, LN_TFT, LN_NEWS },
     [LN_PLAY] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_SETTINGS },
-    [LN_SETTINGS] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_NOTES },
-    [LN_UPDATE] = { LN_PLAY, LN_UPDATE, LN_UPDATE, LN_NOTES },
-    [LN_EDITOR] = { LN_EDITOR, LN_NOTES, LN_ROC, LN_CHANGE },
-    [LN_CHANGE] = { LN_CHANGE, LN_NOTES, LN_EDITOR, LN_CHANGE },
-    [LN_NOTES] = { LN_CHANGE, LN_NOTES, LN_PLAY, LN_COFFEE },
-    [LN_COFFEE] = { LN_CHANGE, LN_COFFEE, LN_NOTES, LN_COFFEE },
+    [LN_SETTINGS] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_NEWS },
+    [LN_UPDATE] = { LN_PLAY, LN_UPDATE, LN_UPDATE, LN_NEWS },
+    [LN_EDITOR] = { LN_EDITOR, LN_NEWS, LN_ROC, LN_CHANGE },
+    [LN_CHANGE] = { LN_CHANGE, LN_NEWS, LN_EDITOR, LN_CHANGE },
+    [LN_NEWS] = { LN_CHANGE, LN_NEWS, LN_PLAY, LN_NEWS },
 };
 
 static launcherItem_t const launcher_banner_moves[NUM_LN][4] = {
     [LN_ROC] = { LN_ROC, LN_TFT, LN_ROC, LN_EDITOR },
     [LN_TFT] = { LN_ROC, LN_PLAY, LN_TFT, LN_UPDATE },
     [LN_PLAY] = { LN_TFT, LN_PLAY, LN_PLAY, LN_SETTINGS },
-    [LN_SETTINGS] = { LN_TFT, LN_SETTINGS, LN_PLAY, LN_NOTES },
-    [LN_UPDATE] = { LN_CHANGE, LN_NOTES, LN_TFT, LN_UPDATE },
+    [LN_SETTINGS] = { LN_TFT, LN_SETTINGS, LN_PLAY, LN_NEWS },
+    [LN_UPDATE] = { LN_CHANGE, LN_NEWS, LN_TFT, LN_UPDATE },
     [LN_EDITOR] = { LN_EDITOR, LN_UPDATE, LN_ROC, LN_CHANGE },
     [LN_CHANGE] = { LN_CHANGE, LN_UPDATE, LN_EDITOR, LN_CHANGE },
-    [LN_NOTES] = { LN_UPDATE, LN_NOTES, LN_PLAY, LN_COFFEE },
-    [LN_COFFEE] = { LN_UPDATE, LN_COFFEE, LN_NOTES, LN_COFFEE },
+    [LN_NEWS] = { LN_UPDATE, LN_NEWS, LN_PLAY, LN_NEWS },
 };
 
 /* The window's own controls in the title bar, right to left: close, maximise (restore while maximised), minimise. */
@@ -207,16 +204,6 @@ static void CL_LauncherUpdateAction(void) {
     }
 }
 
-/* Release Notes: the newest release's page, built from its tag (update.json carries no address); all releases when
- * no update.json was read. */
-static void CL_LauncherOpenNotes(void) {
-    updNews_t news;
-    char url[UPD_URL_MAX];
-    if (CL_UpdateNews(&news)) UPD_NotesUrl(news.tag, url, sizeof(url));
-    else snprintf(url, sizeof(url), "%s", UPD_RELEASES);
-    Sys_OpenURL(url);
-}
-
 /* One step of a settings row (dir -1 or 1); Done closes the dialog. The display (window, borderless, its size) is
  * the game's, in its own Options (Video, Display): the launcher has its own window and the editor its own. */
 static void CL_LauncherChangeSetting(int row, int dir) {
@@ -285,8 +272,7 @@ static void CL_LauncherActivate(int item) {
     case LN_EDITOR: CL_LauncherStart(true); break;
     case LN_CHANGE: ln.notice[0] = '\0', ln.hover = -1, CL_SetupOpen(NULL, ln.install.roc), ln.chooser = true; break;
     case LN_UPDATE: CL_LauncherUpdateAction(); break;
-    case LN_NOTES: CL_LauncherOpenNotes(); break;
-    case LN_COFFEE: Sys_OpenURL("https://buymeacoffee.com/saschb2b"); break;
+    case LN_NEWS: CL_NewsActivate(); break;
     case LN_SETTINGS: ln.notice[0] = '\0', ln.hover = -1, ln.settings = true, ln.sfocus = LS_DIRECT, ln.shover = -1; break;
     }
 }
@@ -302,7 +288,6 @@ static void CL_LauncherActivate(int item) {
 #define LN_M SETUP_PX(32)      // FDF units; the margin inside the column and around the page
 #define LN_WC_W SETUP_PX(46)   // FDF units; a window control's width, as the system's own
 #define LN_LOGO_Y 96           // reference pixels; the logo model's origin under the title bar: its art hangs above it
-#define LN_ART_H 160           // reference pixels; the painting's hero band at the head of the news card
 #define LN_HEADER_H SETUP_PX(68) // FDF units; the translucent action and install header bar on the right stage
 #define LN_OK_DOT ((color32_t){ 62, 214, 152, 255 })     // healthy install / up-to-date emerald status indicator
 
@@ -509,20 +494,12 @@ static float CL_LauncherDrawUpdateBanner(float W, updateStatus_t const *status, 
     return by + bh + SETUP_PX(14);
 }
 
-/* The featured What's New glass card, delegated to CL_SetupNewsCard. */
+/* Keep the reader below the update banner, including when a check finishes mid-session. */
 static void CL_LauncherDrawNews(float W, float y, updateStatus_t const *status) {
-    updNews_t news;
-    uint32_t st = SB_ON;
-    if (ln.page && ln.focus == LN_NOTES && (ln.keys || look.have_controller)) st |= SB_FOCUS;
-    if (ln.page && ln.hover == LN_NOTES) st |= SB_HOVER;
-    CL_SetupNewsCard(&(launcherNewsCard_t){
-        .x = LN_ART_W + LN_M, .y = y, .cw = W - LN_ART_W - 2 * LN_M, .max_y = 0.6f - LN_M, .art_h = SETUP_PX(LN_ART_H),
-        .has_news = CL_UpdateNews(&news), .news = &news, .status = status, .notes_state = st,
-        .notes_hover = ln.anim[LN_NOTES], .notes_press = ln.press[LN_NOTES], .notes_rect = &ln.rects[LN_NOTES],
-    });
-    rect_t const r = ln.rects[LN_NOTES];
-    ln.rects[LN_COFFEE] = (rect_t){ r.x + r.w + SETUP_PX(8), r.y, SETUP_PX(132), r.h };
-    CL_LauncherButton(LN_COFFEE, "Buy me a coffee", SB_ON | SB_GHOST);
+    ln.rects[LN_NEWS] = (rect_t){ LN_ART_W + LN_M, y, W - LN_ART_W - 2 * LN_M, 0.6f - LN_M - y };
+    bool const focus = ln.page && ln.focus == LN_NEWS && (ln.keys || look.have_controller);
+    CL_NewsHover(ln.page && ln.inside ? ln.mx : -1, ln.my);
+    CL_NewsDraw(&ln.rects[LN_NEWS], status, focus);
 }
 
 static void CL_LauncherDrawSettings(float W) {
@@ -577,14 +554,17 @@ static int CL_LauncherHit(rect_t const *rects, int count, float x, float y) {
 }
 
 static void CL_LauncherMove(int dir) {
+    if (ln.focus == LN_NEWS && CL_NewsMove(dir)) return;
     launcherItem_t const (*moves)[4] = ln.banner ? launcher_banner_moves : launcher_moves;
     int const item = moves[ln.focus][dir], next = moves[item][dir];
     ln.focus = CL_LauncherShown(item) ? item : CL_LauncherShown(next) ? next : ln.focus;
 }
 
 static void CL_LauncherTab(int dir) {
+    if (ln.focus == LN_NEWS && CL_NewsTab(dir, false)) return;
     do ln.focus = (ln.focus + dir + NUM_LN) % NUM_LN;
     while (!CL_LauncherShown(ln.focus));
+    if (ln.focus == LN_NEWS) CL_NewsTab(dir, true);
 }
 
 static void CL_LauncherRefreshHover(void) {
@@ -593,14 +573,27 @@ static void CL_LauncherRefreshHover(void) {
 
 static void CL_LauncherPageEvent(SDL_Event const *event) {
     int hit;
+    if (CL_NewsZoomed()) {
+        if (event->type == SDL_MOUSEBUTTONDOWN || event->type == SDL_KEYDOWN || event->type == SDL_CONTROLLERBUTTONDOWN)
+            CL_NewsBack();
+        return;
+    }
     switch (event->type) {
     case SDL_MOUSEMOTION:
         ln.hover = CL_LauncherHit(ln.rects, NUM_LN, event->motion.x * look.px, event->motion.y * look.px);
         break;
     case SDL_MOUSEBUTTONDOWN:
         hit = CL_LauncherHit(ln.rects, NUM_LN, event->button.x * look.px, event->button.y * look.px);
-        if (event->button.button == SDL_BUTTON_LEFT && hit >= 0 && CL_LauncherEnabled(hit))
+        if (event->button.button != SDL_BUTTON_LEFT) break;
+        if (hit == LN_NEWS) {
+            CL_NewsHover(event->button.x * look.px, event->button.y * look.px);
+            if (!CL_NewsPoint()) break;
+        }
+        if (hit >= 0 && CL_LauncherEnabled(hit))
             ln.focus = hit, CL_LauncherActivate(hit);
+        break;
+    case SDL_MOUSEWHEEL:
+        if (ln.hover == LN_NEWS && event->wheel.y) CL_NewsStep(event->wheel.y < 0 ? 1 : -1);
         break;
     case SDL_KEYDOWN:
         switch (event->key.keysym.sym) {
@@ -616,7 +609,9 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
             break;
         }
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: CL_LauncherActivate(ln.focus); break;
-        case SDLK_ESCAPE: break; /* backs out of a dialog only: the page is closed with its close button */
+        case SDLK_PAGEUP: CL_NewsStep(-1); break;
+        case SDLK_PAGEDOWN: CL_NewsStep(1); break;
+        case SDLK_ESCAPE: CL_NewsBack(); break;
         default: break;
         }
         break;
@@ -630,7 +625,7 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDL_CONTROLLER_BUTTON_START: CL_LauncherActivate(LN_PLAY); break;
         case SDL_CONTROLLER_BUTTON_X: CL_LauncherActivate(LN_CHANGE); break;
         case SDL_CONTROLLER_BUTTON_Y: CL_LauncherActivate(LN_SETTINGS); break;
-        case SDL_CONTROLLER_BUTTON_B: CL_LauncherFinish(); break;
+        case SDL_CONTROLLER_BUTTON_B: if (!CL_NewsBack()) CL_LauncherFinish(); break;
         default: break;
         }
         break;
@@ -847,6 +842,7 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
         if (!Cmd_Exists(commands[i].name)) Cmd_AddCommand(commands[i].name, commands[i].func);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     launcher_active = true;
+    CL_NewsReset();
     CL_StatsOpen(true);
     ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
     CL_LauncherStickReset(&ln.stick);
@@ -867,7 +863,8 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
 /* The hand over an enabled control (page, settings, install chooser, folder browser, or window buttons), arrow elsewhere. */
 static void CL_LauncherCursor(void) {
     bool const over = ln.whover >= 0 || (CL_StatsVisible() ? CL_StatsHover() :
-        (ln.page && ln.hover >= 0 && CL_LauncherEnabled(ln.hover)) || (ln.settings && ln.shover >= 0) || CL_SetupHovering());
+        (ln.page && (ln.hover == LN_NEWS ? CL_NewsHovering() : ln.hover >= 0 && CL_LauncherEnabled(ln.hover))) ||
+        (ln.settings && ln.shover >= 0) || CL_SetupHovering());
     if (over == ln.over) return;
     if (!ln.hand) ln.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
     ln.over = over;

@@ -50,7 +50,7 @@ typedef struct {
     bool known;                /* manifest holds a newer release */
     bool answered;             /* a look read update.json */
     updManifest_t manifest;
-    bool has_news;             /* news holds the newest release's (UPD_ParseNews) */
+    uint32_t news_id;          /* zero until bundled or fetched notes are published */
     updNews_t news;
     char error[160];
     char skipped[96];          /* why the start's look did not run, until a player's update_check runs */
@@ -215,7 +215,12 @@ static int SDLCALL CL_UpdateCheckThread(void *data) {
     bool const release = UPD_ParseVersion(BZ_VERSION, &have);
     bool const newer = ok && release && UPD_CompareVersions(m.version, have) > 0;
     SDL_LockMutex(upd.lock);
-    if (has_news) upd.news = news, upd.has_news = true;
+    /* A check for this same tag used to overwrite the installed notes with the headings-only feed.
+     * Only the installed bundle owns picture slots, never an update.json for another release. */
+    if (has_news && (!upd.news_id || strcmp(upd.news.tag, news.tag) || !upd.news.pictures)) {
+        news.pictures = 0;
+        if (!upd.news_id || memcmp(&upd.news, &news, sizeof(news))) upd.news = news, upd.news_id++;
+    }
     upd.answered |= ok;
     if (newer) {
         upd.manifest = m, upd.known = true;
@@ -415,14 +420,14 @@ bool CL_UpdateReadBundledNews(cstring_t base, updNews_t *out) {
     return ok;
 }
 
-/* The newest release's news, once bundled notes or update.json supplied it (the launcher's What's New). */
-bool CL_UpdateNews(updNews_t *out) {
-    bool has = false;
+/* Copy the complete reader snapshot under the lock only when it changed, not on every frame. */
+bool CL_UpdateNews(updNews_t *out, uint32_t *id) {
     if (!upd.lock) return false;
     SDL_LockMutex(upd.lock);
-    if ((has = upd.has_news)) *out = upd.news;
+    bool const changed = *id != upd.news_id;
+    if (changed) *out = upd.news, *id = upd.news_id;
     SDL_UnlockMutex(upd.lock);
-    return has;
+    return changed;
 }
 
 /* Once per process: the launcher registers cvars/commands and reads bundled notes immediately (defer=true), then
@@ -430,7 +435,6 @@ bool CL_UpdateNews(updNews_t *out) {
  * Windows loader lock. CL_Init calls CL_UpdateInit (defer=false) when the launcher was skipped. */
 static void CL_UpdateInitInternal(bool defer) {
     updVersion_t v;
-    updNews_t bundled;
     cstring_t feed = getenv("OWW_UPDATE_FEED"), why;
     if (upd.lock) return;
     upd.release = UPD_ParseVersion(BZ_VERSION, &v);
@@ -441,7 +445,7 @@ static void CL_UpdateInitInternal(bool defer) {
     Cmd_AddCommand("update_restart", CL_UpdateRestart_f);
     Cmd_AddCommand("update_status", CL_UpdateStatus_f);
     upd.lock = SDL_CreateMutex();
-    if (CL_UpdateReadBundledNews(FS_BasePath(), &bundled)) upd.news = bundled, upd.has_news = true;
+    if (CL_UpdateReadBundledNews(FS_BasePath(), &upd.news)) upd.news_id++;
     if (feed && *feed) strlcpy(upd.feed, feed, sizeof(upd.feed)), fprintf(stderr, "update: reading releases from %s\n", feed);
     if (upd.release) upd.why_not[0] = '\0'; /* install writability is probed on the worker thread */
     else strlcpy(upd.why_not, "a dev build", sizeof(upd.why_not)), upd.install_checked = true;

@@ -368,16 +368,14 @@ void CL_SetupTip(rect_t const *r, cstring_t text, bool above) {
 }
 
 /* An accent-tinted capsule eyebrow tag ("OPEN WORK WORK 0.4.1" or "WHAT'S NEW"); returns the y under it. */
-float CL_SetupBadge(cstring_t text, float x, float y, bool draw) {
+float CL_SetupBadge(cstring_t text, float x, float y) {
     float const h = SETUP_PX(22), w = CL_SetupWidth(look.label, text) + SETUP_PX(18);
-    if (draw) {
-        color32_t const acc = CL_SkinLiveAccent();
-        rect_t const r = { x, y, w, h };
-        CL_SetupRoundFill(&r, SETUP_PX(4), (color32_t){ acc.r, acc.g, acc.b, 46 });
-        CL_SetupRoundFrame(&r, SETUP_PX(4), look.px, CL_SetupScale(acc, 1.35f, 165));
-        CL_SetupText(&(setupText_t){ look.label, text, x, y + h * 0.5f - CL_SetupLineMid(look.label), w,
-                                     CL_SetupMix(acc, SETUP_WHITE, 0.65f), FONT_JUSTIFYCENTER });
-    }
+    color32_t const acc = CL_SkinLiveAccent();
+    rect_t const r = { x, y, w, h };
+    CL_SetupRoundFill(&r, SETUP_PX(4), (color32_t){ acc.r, acc.g, acc.b, 46 });
+    CL_SetupRoundFrame(&r, SETUP_PX(4), look.px, CL_SetupScale(acc, 1.35f, 165));
+    CL_SetupText(&(setupText_t){ look.label, text, x, y + h * 0.5f - CL_SetupLineMid(look.label), w,
+                                 CL_SetupMix(acc, SETUP_WHITE, 0.65f), FONT_JUSTIFYCENTER });
     return y + h + SETUP_PX(12);
 }
 
@@ -546,77 +544,6 @@ void CL_SetupCardArt(rect_t const *card, float art_h) {
         CL_SetupShadeH(&(rect_t){ band.x, band.y + band.h - SETUP_PX(2), band.w, SETUP_PX(2) }, accent, 0.85f, 0.0f);
     }
     CL_SetupFill(card->x + LD_R_CARD, card->y, card->w - 2 * LD_R_CARD, SETUP_PX(2), accent);
-}
-
-/* Draw or measure text for the two-pass news card layout; returns its height either way. */
-static float LD_NewsPut(bool draw, setupText_t const *t) {
-    return draw ? CL_SetupText(t) : CL_SetupMeasure(t->font, t->text, t->w);
-}
-
-/* What's New body: release tag badge, display headline, accent-pipped entries, overflow count and Release Notes pill. */
-static float LD_NewsBody(launcherNewsCard_t const *nc, float x, float y, float w, float end, bool draw) {
-    static color32_t const news_col = { 194, 200, 212, 255 };
-    char line[256];
-    float const top = y, bw = w - SETUP_PX(20);
-    color32_t const accent = CL_SkinLiveAccent();
-    if (!nc->has_news) {
-        updateStatus_t const *st = nc->status;
-        if (st->looking) snprintf(line, sizeof(line), "Looking for the newest release...");
-        else if (st->skipped[0] && !strcmp(st->skipped, "cl_update_check is 0"))
-            snprintf(line, sizeof(line), "Automatic update checks are off. Turn them on in Settings or view every "
-                                         "release on GitHub.");
-        else if (st->skipped[0])
-            snprintf(line, sizeof(line), "Release notes are not loaded at this start. Every release's notes are on GitHub.");
-        else snprintf(line, sizeof(line), "Release notes could not be loaded right now. Every release's notes are on GitHub.");
-        y = CL_SetupBadge("WHAT'S NEW", x, y, draw);
-        y += LD_NewsPut(draw, &(setupText_t){ look.body, line, x, y, w, news_col, FONT_JUSTIFYLEFT, true });
-    } else {
-        updNews_t const *news = nc->news;
-        uint32_t const total = MAX(news->num_entries, news->total_entries);
-        uint32_t shown = 0;
-        /* %.30s: tag is char[32] with its 'v' skipped; -O2's fortify cannot bound tag + 1 by itself */
-        snprintf(line, sizeof(line), "OPEN WORK WORK %.30s", news->tag + 1);
-        y = CL_SetupBadge(line, x, y, draw);
-        if (news->title[0])
-            y += SETUP_PX(14) + LD_NewsPut(draw, &(setupText_t){ look.title, news->title, x, y, w, SETUP_WHITE,
-                                                                 FONT_JUSTIFYLEFT, true, true });
-        else if (!news->num_entries) /* update.json from before 0.3.0 carries no news */
-            y += LD_NewsPut(draw, &(setupText_t){ look.body, "This release's notes are on GitHub.", x, y, w,
-                                                  news_col, FONT_JUSTIFYLEFT, true });
-        for (uint32_t i = 0; i < news->num_entries; i++) {
-            float const h = CL_SetupMeasure(look.body, news->entries[i], bw);
-            if (y + h > end - (i + 1 < total ? SETUP_PX(24) : 0)) break; /* keep a line for what did not fit */
-            if (draw) CL_SetupIcon(LUI_ICON_PIP, x + SETUP_PX(5), y + CL_SetupLineMid(look.body), SETUP_PX(4.5f), accent);
-            y += SETUP_PX(10) + LD_NewsPut(draw, &(setupText_t){ look.body, news->entries[i], x + SETUP_PX(20), y, bw,
-                                                                 news_col, FONT_JUSTIFYLEFT, true });
-            shown++;
-        }
-        if (shown < total) {
-            snprintf(line, sizeof(line), "and %u more in the release notes", (unsigned)(total - shown));
-            y += SETUP_PX(10) + LD_NewsPut(draw, &(setupText_t){ look.small, line, x + SETUP_PX(20), y, bw,
-                                                                 SETUP_GREY, FONT_JUSTIFYLEFT });
-        }
-    }
-    y += SETUP_PX(22);
-    if (draw)
-        CL_SetupPillIcon(&(launcherPill_t){
-            .label = nc->has_news ? "Release Notes" : "All Releases", .x = x, .y = y, .state = nc->notes_state,
-            .has_icon = true, .icon_right = true, .icon = LUI_ICON_LINK,
-            .hover = nc->notes_hover, .press = nc->notes_press, .out_rect = nc->notes_rect,
-        });
-    return y + SETUP_PX(36) - top;
-}
-
-/* Featured What's New glass card: edition artwork framed inside the obsidian glass card with seamless dissolve. */
-void CL_SetupNewsCard(launcherNewsCard_t const *nc) {
-    float const pad = SETUP_PX(28), body_y = CL_SkinHasArt() ? nc->y + nc->art_h - SETUP_PX(20) : nc->y + pad;
-    float const w = MIN(nc->cw - 2 * pad, SETUP_PX(680)), end = nc->max_y - pad - SETUP_PX(56);
-    float const content = LD_NewsBody(nc, nc->x + pad, body_y, w, end, false) + pad + (body_y - nc->y);
-    rect_t const card = { nc->x, nc->y, nc->cw, MIN(nc->max_y - nc->y, MAX(SETUP_PX(210), content)) };
-
-    CL_SetupPanel(&card, PANEL_CARD);
-    CL_SetupCardArt(&card, nc->art_h);
-    LD_NewsBody(nc, nc->x + pad, body_y, w, end, true);
 }
 
 /* Contextual right-stage update banner: full-width glass bar shown only when an update needs attention or is active. */

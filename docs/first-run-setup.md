@@ -76,11 +76,12 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
   | Failed | Stage banner | `Update failed: …` | Try Again, or Releases when it cannot retry |
 
   Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box.
-- **What's New**: a card as tall as its content, seeded immediately from the build's shipped
-  `share/warcraft-3/release-notes.json` (so freshly installed releases, offline starts, and `cl_update_check 0`
-  configs always show the release's changelog) and superseded when `update.json` fetches newer release notes
-  (`title`, `entries`; see [updates.md](updates.md#whats-new)). Shows as many entries as fit, then "and N more in the
-  release notes" using the release's full entry count. **Release Notes**, a pill under them, opens
+- **What's New** opens on the installed release's title, introduction and first highlight. Select the picture
+  to enlarge it. **Previous** and **Next** step through the highlights at your pace. The LAN and save notice stays
+  below them. **N more changes** opens the topic index, with a count beside each topic and pages of changes on the
+  right. **Back to highlights** returns to the same highlight. The [bundled notes](updates.md#whats-new) and
+  screenshots work offline and with `cl_update_check 0`. A newer release preview offers **Up Next** shortcuts in
+  place of the pictures. Older feeds with only headings open as numbered pages. **Release Notes** opens
   `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All Releases** and opens
   the releases page. **Buy me a coffee** is a quiet text link beside either label. Right from the release button
   focuses it, and Left returns. Only activating it opens the README's fixed
@@ -161,9 +162,13 @@ a dialog and leaves the page as it is); controller (D-pad or Left Stick with rep
 select, Start plays, X Change Folder, Y Settings, B quits; in Settings A changes and B closes). Leaving the window or losing focus clears stale hover highlights and
 tooltips immediately. The focus ring shows once a key or a controller moves the focus, not for the mouse, which a
 ring on Play only confused. Keys and focus follow the page: up and down along the art column's foot (the editions,
-Play, the updater's button), right to the page's pills and the news's button; a move onto a control that is not there
+Play, the updater's button), right to the page's pills and the release reader. A move onto a control that is not there
 goes one step further, or stays. There are no input hints on the page. Steam Input on the Deck presents a game
 controller, so Game Mode needs no keyboard.
+
+Play keeps the initial focus. In What's New, use the arrows or D-pad to move between controls and up or down
+to browse topics. The mouse wheel over the card or `Page Up` / `Page Down` steps through highlights or pages.
+Escape or B closes an enlarged screenshot or returns from a topic before the usual page controls apply.
 
 Active frames sleep only the remaining budget after rendering so vsynced windows run at native 60 frames a second
 instead of halving to 30; while another window has the focus (the game it started) the launcher draws 10 frames a
@@ -253,7 +258,7 @@ written in Noto Sans, the accent blue, and nothing plays.
 | Edition | Two rounded 44 px glass tiles with 26 px edition crests; the active tile adds a horizontal accent wash, 3 px accent bar and status pip |
 | Play | Seamless rounded 56 px split button in a vertical accent gradient with ambient glow, specular top highlight, hover sheen and play triangle / spinner; attached 56 px settings half with a sliders icon |
 | Pills | Rounded 36 px dark-glass pills with leading/trailing geometric icons, top highlight and animated accent border glow on hover |
-| Stage and card | Full-bleed live 3D scene behind sculpted dark atmospheric scrims, a 68 px translucent top utility bar with install status pip, and a rounded obsidian glass news card with drop shadow, framed artwork dissolved into the card, accent tag badge and accent bullet pips |
+| Stage and card | Full-bleed live 3D scene behind dark scrims, a 68 px translucent top utility bar with install status pip, and a rounded glass release reader with a painted title band, a version badge, an uncropped screenshot and a segmented position indicator |
 | Dialogs | Rounded elevated obsidian modals (`cl_launcher_draw.c`) with soft multi-layer drop shadow, 2 px accent top crown, pill toggle switches in Settings and an accent primary action button |
 | Text | White `#F4F6FA` with subtle drop shadows on display headings and primary buttons, secondary `#949BA8`, labels in 12 px capitals |
 | Focus | A 2 px rounded `#C4E0FF` ring just inside the control, once a key or a controller moves the focus |

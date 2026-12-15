@@ -267,34 +267,86 @@ static bool upd_json_string(updSpan_t v, string_t out, size_t size) {
     return true;
 }
 
-/* update.json's news (tools/update_manifest.py): its "tag" and, from 0.3.0's on, "title" (a string) and "entries"
- * (an array of strings), each optional. A title or entry update.json breaks fails the whole news, so the launcher
- * says it could not be read instead of showing part of it; entries past UPD_NEWS_ENTRIES are not kept. */
+/* A news array is a span of its remaining elements, without the brackets or surrounding space. */
+static bool upd_array(updSpan_t v, updSpan_t *list) {
+    if (v.n < 2 || *v.p != '[' || v.p[v.n - 1] != ']') return false;
+    char const *e = v.p + v.n - 1;
+    list->p = upd_json_ws(v.p + 1, e);
+    list->n = e - list->p;
+    return true;
+}
+
+static bool upd_next(updSpan_t *list, updSpan_t *item) {
+    char const *e = list->p + list->n, *p = upd_json_skip(list->p, e);
+    if (!p || p == list->p) return false;
+    *item = (updSpan_t){ list->p, (size_t)(p - list->p) };
+    p = upd_json_ws(p, e);
+    if (p < e && (*p++ != ',' || (p = upd_json_ws(p, e)) == e)) return false;
+    *list = (updSpan_t){ p, (size_t)(e - p) };
+    return true;
+}
+
+/* The old entries array stays readable by installed versions. Pair descriptions before dropping empty headings. */
+static bool upd_highlights(updSpan_t root, updNews_t *out) {
+    updSpan_t v, list = { 0 }, details = { 0 };
+    if (upd_json_member(root, "entries", &v) && !upd_array(v, &list)) return false;
+    if (upd_json_member(root, "details", &v) && !upd_array(v, &details)) return false;
+    while (list.n) {
+        char title[UPD_NEWS_TEXT], body[UPD_NEWS_BODY] = "";
+        if (!upd_next(&list, &v) || !upd_json_string(v, title, sizeof(title))) return false;
+        if (details.n && (!upd_next(&details, &v) || !upd_json_string(v, body, sizeof(body)))) return false;
+        if (!*title) continue;
+        out->total_entries++;
+        if (out->num_entries == UPD_NEWS_ENTRIES) continue;
+        uint32_t const i = out->num_entries++;
+        strlcpy(out->entries[i], title, sizeof(out->entries[i]));
+        strlcpy(out->details[i], body, sizeof(out->details[i]));
+    }
+    return !details.n;
+}
+
+/* Rebuild topic counts from the actual changes. Never trust a count or offset from the feed. */
+static bool upd_topics(updSpan_t root, updNews_t *out) {
+    updSpan_t v, list, group, rows;
+    if (!upd_json_member(root, "sections", &v)) return true;
+    if (!upd_array(v, &list)) return false;
+    while (list.n) {
+        if (out->num_topics == UPD_NEWS_GROUPS || !upd_next(&list, &group)) return false;
+        updTopic_t *topic = &out->topics[out->num_topics];
+        if (!upd_json_member(group, "title", &v) || !upd_json_string(v, topic->title, sizeof(topic->title)) ||
+            !*topic->title || !upd_json_member(group, "entries", &v) || !upd_array(v, &rows)) return false;
+        topic->first = out->num_rows;
+        while (rows.n) {
+            if (out->num_rows == UPD_NEWS_ROWS || !upd_next(&rows, &v)) return false;
+            char *line = out->rows[out->num_rows];
+            if (!upd_json_string(v, line, UPD_NEWS_TEXT)) return false;
+            if (*line) out->num_rows++;
+        }
+        topic->count = out->num_rows - topic->first;
+        if (topic->count) out->num_topics++;
+    }
+    return true;
+}
+
+/* News is optional and decoded separately from the download manifest. A malformed story cannot block an update. */
 bool UPD_ParseNews(char const *json, size_t len, updNews_t *out) {
     updSpan_t const root = { json, len };
-    updSpan_t v, list;
+    updSpan_t v;
     updVersion_t version;
-    char const *p, *e, *end;
-    *out = (updNews_t){ 0 };
+    uint64_t pictures;
+    struct { cstring_t key; char *text; size_t size; } const fields[] = {
+        { "title", out->title, sizeof(out->title) },
+        { "intro", out->intro, sizeof(out->intro) },
+        { "notice", out->notice, sizeof(out->notice) },
+    };
+    memset(out, 0, sizeof(*out));
     if (!upd_json_text(root, "tag", out->tag, sizeof(out->tag)) || out->tag[0] != 'v' ||
         !UPD_ParseVersion(out->tag + 1, &version))
         return false;
-    if (upd_json_member(root, "title", &v) && !upd_json_string(v, out->title, sizeof(out->title))) return false;
-    if (!upd_json_member(root, "entries", &list)) return true;
-    if (list.p[0] != '[') return false;
-    e = list.p + list.n - 1;
-    for (p = upd_json_ws(list.p + 1, e); p < e; p = upd_json_ws(p, e)) {
-        char discard[UPD_NEWS_TEXT];
-        string_t dst = out->num_entries < UPD_NEWS_ENTRIES ? out->entries[out->num_entries] : discard;
-        if (!(end = upd_json_skip(p, e))) return false;
-        if (!upd_json_string((updSpan_t){ p, (size_t)(end - p) }, dst, UPD_NEWS_TEXT)) return false;
-        if (dst[0]) {
-            if (out->num_entries < UPD_NEWS_ENTRIES) out->num_entries++;
-            out->total_entries++;
-        }
-        if ((p = upd_json_ws(end, e)) < e && *p++ != ',') return false;
-    }
-    return true;
+    FOR_LOOP(i, sizeof(fields) / sizeof(*fields))
+        if (upd_json_member(root, fields[i].key, &v) && !upd_json_string(v, fields[i].text, fields[i].size)) return false;
+    if (upd_json_number(root, "pictures", &pictures)) out->pictures = (uint32_t)pictures;
+    return upd_highlights(root, out) && upd_topics(root, out);
 }
 
 /* update.json's key for this copy: the AppImage's when it runs from one (appimage: its file, or NULL), else the

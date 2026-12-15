@@ -341,6 +341,7 @@ test-lan-pair:
 .PHONY: test-update-manifest
 test-update-manifest:
 	python3 tests/test_update_manifest.py
+	python3 tests/test_launcher_notes.py
 
 # The merge guard (tools/pr_merge.py), against a scripted gh.
 .PHONY: test-pr-merge
