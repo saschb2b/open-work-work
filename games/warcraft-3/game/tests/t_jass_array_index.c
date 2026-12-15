@@ -65,7 +65,8 @@ TEST(wc3_jass_array_index, every_index_of_a_full_array_reads_back_its_own_value)
         "  call BJassAssert(bad == 0, \"every element of a full array reads back its own value\")\n"
         "  call BJassAssert(names[3] == \"drei\", \"an overwrite replaces the element\")\n"
         "  call BJassAssert(names[4] == null and names[2] == null, \"neighbours of a written string stay null\")\n"
-        "  call BJassAssert(squares[-1] == 7 and squares[2147483647] == 11, \"sparse and negative indices hold\")\n"
+        "  call BJassAssert(squares[-1] == 0, \"a negative key still reads its default after a write\")\n"
+        "  call BJassAssert(squares[2147483647] == 11, \"a large positive sparse key keeps its value\")\n"
         "  call BJassAssert(squares[0] == 0 and squares[8191] == 8191 * 8191, \"the ends of the range hold\")\n"
         "  call BJassAssert(squares[8192] == 0, \"an unwritten index past the range reads 0\")\n"
         "endfunction\n"));

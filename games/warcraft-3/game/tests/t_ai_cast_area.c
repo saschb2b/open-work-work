@@ -254,9 +254,11 @@ TEST(wc3_ai_cast_area, a_lone_unit_is_not_stomped_and_a_lone_hero_is) {
 /* A spell with a round area at a point is cast on the unit the caster is attacking and reaches its neighbour,
  * and is not cast again on units that are still silenced, although its cooldown is long over. */
 TEST(wc3_ai_cast_area, silence_covers_the_attack_target_and_is_not_repeated_while_it_lasts) {
+    static UnitAbilities_t const target_abilities = { .abilList = "Ahea" };
     aaWorld_t w = aa_begin();
     edict_t *caster = aa_unit(AA('n', 'c', 'n', 'k'), MAKE(vec2_t, 0, 0), AA_BOT, true, &aa_hush);
     edict_t *one = aa_foe(90, 0), *two = aa_foe(300, 0), *out = aa_foe(90, 500);
+    one->data.UnitAbilities = two->data.UnitAbilities = out->data.UnitAbilities = &target_abilities;
 
     T_ASSERT(aa_first_hit(caster, one));
     T_ASSERT(aa_gets(one, AA('B', 'N', 's', 'i')));

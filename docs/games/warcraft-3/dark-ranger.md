@@ -35,7 +35,15 @@ Eligible units must be alive enemy targets inside the authored radius and pass
 `S_SpellAllowsAreaTarget()`. This shared predicate handles authored air/ground,
 organic/mechanical, spell immunity, and resistant/hero mask restrictions, and
 must not apply the unit-target visibility check: an area spell can affect units
-in fog. The selected rank's first `BuffID` supplies the timed status (stock
+in fog. In retail 1.29.2 (#1852), heroes qualify with all skills unlearned.
+A regular unit needs an eligible spell among its native or script-added abilities.
+A Priest with Heal qualified at zero mana and after its mana capacity was set to
+zero. A Footman with 200/200 mana and no spell, and a Priest stripped of its
+spells, were skipped. Adding zero-cost Heal made a manaless Footman qualify.
+Defend, Berserk, Stone Form and Universal Channel did not qualify on their own.
+Ordinary and Physical Channel both qualified.
+
+The selected rank's first `BuffID` supplies the timed status (stock
 `BNsi`). Normal/Hero timing uses `S_SpellHeroDuration()`; classifying
 level-6 creeps as Heroes for duration is **not** part of this patch.
 

@@ -66,6 +66,7 @@ TEST(wc3_aura_buff_level, a_unit_in_devotion_aura_has_its_buff) {
         /* The fixture's unit rows have no target type; Devotion Aura reaches ground units. */
         paladin->targtype = near->targtype = far->targtype = TARG_GROUND;
         S_AuraProviderOwnershipChanged(paladin);
+        level.time += 500 + FRAMETIME;
         FOR_LOOP(i, 3) S_UpdateHeroAuraEffects((edict_t *[]){ paladin, near, far }[i]);
         T_EQ(S_DevotionAuraBuff(near), MAKEFOURCC('B', 'H', 'a', 'd'));
         jass_callbyname(level.vm, "ABL_Check", true);

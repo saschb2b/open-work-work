@@ -2,6 +2,7 @@
 #include "g_unitrow.h"
 #include "jass/jass.h"
 #include "audio/sound_handle.h"
+#include "units/script_order.h"
 
 static soundPolicy_t sound_index_policy[MAX_SOUNDS];
 static int32_t sound_index_length[MAX_SOUNDS]; /* the file's length in ms + 1, read once per map; 0 not read yet */
@@ -617,7 +618,7 @@ void G_UpdateCommandError(edict_t *clent) {
 void G_ShowCommandErrorKey(edict_t *clent, cstring_t error_key, cstring_t fallback) {
     cstring_t text;
 
-    if (!clent || !clent->client || !error_key || !error_key[0]) return;
+    if (G_ScriptOrderActive() || !clent || !clent->client || !error_key || !error_key[0]) return;
     text = G_ResolveCommandErrorText(clent->client, error_key);
     if (!text || !text[0]) text = fallback;
     if (text && text[0]) G_ShowCommandErrorPresentation(clent, text);
@@ -625,7 +626,7 @@ void G_ShowCommandErrorKey(edict_t *clent, cstring_t error_key, cstring_t fallba
 }
 
 void G_ShowCommandErrorText(edict_t *clent, cstring_t text) {
-    if (!clent || !text || !text[0]) return;
+    if (G_ScriptOrderActive() || !clent || !text || !text[0]) return;
     /* Plain text remains available for engine-specific failures that do not
      * have a Warcraft CommandStrings key. Known Warcraft failures must call
      * G_ShowCommandErrorKey directly so simulation reasons are never recovered

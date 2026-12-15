@@ -1,36 +1,49 @@
 #include "hud/command_card_refresh.h"
+#include "../world/g_day_night.h"
 
-/* Mana interval that leaves the published card's icons the same for one viewer's selection. */
+/* Conditions that leave the published card's icons the same for one viewer's selection. */
 typedef struct {
     edict_t const *unit;
     uint32_t spawn;
     float lower, upper;
-} commandManaRange_t;
+    bool tracks_night, night;
+} commandAvailability_t;
 
 /* One cache per selection bit, including each extra machine of a shared seat. */
-static commandManaRange_t command_mana[sizeof(uint32_t) * CHAR_BIT];
+static commandAvailability_t command_availability[sizeof(uint32_t) * CHAR_BIT];
 
-/* The next change is at the greatest affordable or least unaffordable cost on this card. */
-void UI_TrackCommandMana(gameClient_t const *client, edict_t const *unit, gameCommandButton_t const *buttons, uint8_t count) {
-    commandManaRange_t range = { .lower = -INFINITY, .upper = INFINITY };
-    FOR_LOOP(i, count) {
-        gameCommandButton_t const *button = buttons + i;
-        if (button->disabled || button->indicator || button->research || button->engaged || button->manacost <= 0) continue;
-        range.unit = unit;
-        range.spawn = unit->spawn_time;
-        if (button->mana_dimmed) range.upper = MIN(range.upper, button->manacost);
-        else range.lower = MAX(range.lower, button->manacost);
-    }
-    command_mana[__builtin_ctz(G_ClientViewBit(client))] = range;
+bool UI_CommandUsesNight(uint32_t code) {
+    return G_AbilityCode(code) == MAKEFOURCC('A', 's', 'h', 'm');
 }
 
-/* Check the focused unit's mana without serializing the card on each regeneration tick. */
-static bool CommandManaChanged(gameClient_t *client) {
-    commandManaRange_t const *range = command_mana + __builtin_ctz(G_ClientViewBit(client));
-    if (!range->unit) return false;
+/* The next change is at the greatest affordable or least unaffordable cost on this card. */
+void UI_TrackCommandAvailability(gameClient_t const *client, edict_t const *unit,
+                                 gameCommandButton_t const *buttons, uint8_t count) {
+    commandAvailability_t state = { .lower = -INFINITY, .upper = INFINITY };
+    FOR_LOOP(i, count) {
+        gameCommandButton_t const *button = buttons + i;
+        if (button->indicator || button->research) continue;
+        if (strlen(button->command) == 4 && UI_CommandUsesNight(FS_SLKKey(button->command)))
+            state.tracks_night = true;
+        if (button->disabled || button->engaged || button->manacost <= 0) continue;
+        if (button->mana_dimmed) state.upper = MIN(state.upper, button->manacost);
+        else state.lower = MAX(state.lower, button->manacost);
+    }
+    if (state.tracks_night || state.lower > -INFINITY || state.upper < INFINITY) {
+        state.unit = unit;
+        state.spawn = unit->spawn_time;
+        state.night = state.tracks_night && G_IsNight();
+    }
+    command_availability[__builtin_ctz(G_ClientViewBit(client))] = state;
+}
+
+static bool CommandAvailabilityChanged(gameClient_t *client) {
+    commandAvailability_t const *state = command_availability + __builtin_ctz(G_ClientViewBit(client));
+    if (!state->unit) return false;
     edict_t const *unit = G_GetMainSelectedUnit(client);
-    if (unit != range->unit || unit->spawn_time != range->spawn) return false;
-    return unit->mana.value < range->lower || unit->mana.value >= range->upper;
+    if (unit != state->unit || unit->spawn_time != state->spawn) return false;
+    return (state->tracks_night && state->night != G_IsNight()) ||
+        unit->mana.value < state->lower || unit->mana.value >= state->upper;
 }
 
 /* Each machine's command card follows its selection, leaving open target modes and submenus in place. */
@@ -42,7 +55,7 @@ void G_UpdateClientCommandCards(void) {
         if (!client->connected) continue;
         G_UpdateSelectedShopStock(client);
         if (client->menu.on_entity_selected || client->menu.on_location_selected) continue;
-        if (!client->commands_dirty && (client->menu.refresh || !CommandManaChanged(client))) continue;
+        if (!client->commands_dirty && (client->menu.refresh || !CommandAvailabilityChanged(client))) continue;
         clent = G_GetPlayerEntityByNumber(client->ps.number);
         if (!clent || clent->client != client) continue;
         if (client->menu.refresh) {

@@ -68,11 +68,15 @@ TEST(wc3_brilliance_invisibility, potion_keeps_brilliance_without_enabling_other
     edict_t *source = bin_hero(0, 0), *target = bin_hero(680, 0);
     T_ASSERT(G_ActorAddSkill(source, BIN_AURA));
     T_ASSERT(G_ActorAddSkill(source, MAKEFOURCC('A', 'H', 'a', 'd')));
+    level.time += 500 + FRAMETIME;
     T_FEQ(S_DevotionArmorBonus(target), 3.0f, 0.001f);
     heroabilitystatus_t *status = bin_drink(target);
     T_FEQ(S_BrillianceManaRegen(target), 0.625f, 0.001f);
     T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
+    level.time += 500;
+    T_FEQ(S_DevotionArmorBonus(target), 0.0f, 0.001f);
     unit_removestatus(target, status, STATUS_REMOVE_SCRIPT);
+    level.time += 500;
     T_FEQ(S_DevotionArmorBonus(target), 3.0f, 0.001f);
     target->s.renderfx |= RF_HIDDEN; /* ShowUnit(false) without the potion status */
     T_FEQ(S_BrillianceManaRegen(target), 0.0f, 0.001f);

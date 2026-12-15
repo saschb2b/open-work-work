@@ -1,4 +1,5 @@
 #include "units/hero_level.h"
+#include "units/script_order.h"
 #include "../common/w3_pathing.h"
 #include "script/unit_state_death.h"
 
@@ -115,6 +116,16 @@ uint32_t GetUnitFlyHeight(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
 }
+/* The 1.29.2 query also returned true for Locust, hidden units and retained corpses (#2001). */
+uint32_t BlzIsUnitSelectable(jass_t *j) {
+    return jass_pushboolean(j, jass_checkhandle(j, 1, "unit") != NULL);
+}
+
+uint32_t BlzUnitInterruptAttack(jass_t *j) {
+    S_AttackInterrupt(jass_checkhandle(j, 1, "unit"));
+    return 0;
+}
+
 /* Retail 1.31+ BlzGetUnitZ returns terrain height under the unit without GetUnitFlyHeight. */
 uint32_t BlzGetUnitZ(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -241,6 +252,7 @@ uint32_t ShowUnit(jass_t *j) {
     } else {
         whichUnit->s.renderfx |= RF_HIDDEN;
     }
+    G_SetUnitFlag(whichUnit, UNIT_FLAG_SCRIPT_HIDDEN, !show);
     is_hidden = !!(whichUnit->s.renderfx & RF_HIDDEN);
     if (was_hidden != is_hidden) {
         /* Visibility is authoritative for static footprint stamping. */
@@ -1385,6 +1397,13 @@ uint32_t UnitApplyTimedLife(jass_t *j) {
     whichUnit->script_unit_types_removed &= ~(1u << WC3_UNIT_TYPE_SUMMONED);
     return 0;
 }
+
+uint32_t BlzUnitCancelTimedLife(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    /* Retail expires the timer immediately, including while paused. The summoned type alone is insufficient. */
+    if (S_SpellRemoveTimedLife(whichUnit)) return KillUnit(j);
+    return 0;
+}
 /* 1.29.2 runs a script order's ISSUED_ORDER triggers before the Issue* or Group* native returns (#1274, probe
  * issue-order-events.j: each trigger logged between the script's line before the call and its line after). Queued
  * for the frame's pass, they ran after the script had gone on. Earlier queued events go first, as with KillUnit. */
@@ -1403,43 +1422,43 @@ static uint32_t api_point_order_result(jass_t *j, uint32_t order, bool accepted)
  * returns false, a rawcode string ("hfoo") included. */
 uint32_t IssueImmediateOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return api_order_result(j, G_IssueImmediateOrderById(whichUnit, G_StringOrderId(jass_checkstring(j, 2))));
+    return api_order_result(j, G_ScriptImmediateOrder(whichUnit, G_StringOrderId(jass_checkstring(j, 2))));
 }
 uint32_t IssueImmediateOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return api_order_result(j, G_IssueImmediateOrderById(whichUnit, (uint32_t)jass_checkinteger(j, 2)));
+    return api_order_result(j, G_ScriptImmediateOrder(whichUnit, (uint32_t)jass_checkinteger(j, 2)));
 }
 uint32_t IssuePointOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssuePointOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderByIdLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssueTargetOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return api_order_result(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, G_ScriptTargetOrder(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t IssueTargetOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return api_order_result(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, G_ScriptTargetOrder(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t BlzQueueImmediateOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

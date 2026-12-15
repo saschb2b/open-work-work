@@ -5,6 +5,7 @@
 #include "units/hero_level.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
+#include "units/upgrade_progress.h"
 #include "core/g_event_order.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -1000,6 +1001,7 @@ uint32_t G_GetCurrentOrderId(edict_t const *self) {
  * both. Only the script's answer changes: the engine compares its own orders with G_OrderId("patrol"). */
 uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     uint32_t const id = G_GetCurrentOrderId(self);
+    if (id && G_ProductionHasNoScriptOrder(self)) return 0;
     return id == G_OrderId("patrol") && issued_order_point_valid[self->s.number] ? ORDER_ID_PATROLLING : id;
 }
 
@@ -2153,11 +2155,6 @@ static void unit_timed_status_log(cstring_t stage, edict_t const *ent, heroabili
             unit_statusremainingfraction(status));
 }
 
-/* BTLF, or a status its ability marked as the unit's timed life (WC3_STATUS_BUFF_TIMED_LIFE): its expiry kills. */
-static bool unit_status_timedlife(heroabilitystatus_t const *status) {
-    return status->code == MAKEFOURCC('B', 'T', 'L', 'F') || (status->buff_flags & WC3_STATUS_BUFF_TIMED_LIFE);
-}
-
 bool unit_statusshowstimedbar(uint32_t code) {
     return code == MAKEFOURCC('B', 'T', 'L', 'F') ||
            code == MAKEFOURCC('B', 'm', 'i', 'l') ||
@@ -2670,7 +2667,7 @@ void unit_updatestatuses(edict_t *ent) {
             continue;
         }
         if (status->timestamp && now >= status->timestamp) {
-            if (unit_status_timedlife(status)) {
+            if (S_StatusIsTimedLife(status)) {
                 kill = true;
             }
             if (status->code == MAKEFOURCC('B', 'm', 'i', 'l')) {

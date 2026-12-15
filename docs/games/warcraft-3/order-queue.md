@@ -172,9 +172,12 @@ Only then does it run the existing order resolver. A stale or no-longer-accepted
 **The current order ends there too** ([#683](https://github.com/saschb2b/open-work-work/issues/683)). When neither a
 queued order, a Patrol leg nor an ability (Hold Position, Wander) takes the stand over, `unit_install_stand_move`
 calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an unreachable point.
-`GetUnitCurrentOrder` (`G_GetCurrentOrderId`) then reads 0, as 1.29.2 does for every unit of the route traces once it
+`GetUnitCurrentOrder` then reads 0, as 1.29.2 does for every unit of the route traces once it
 stopped and for a builder after Build or Repair. The issued record stays until the next published order, which
 clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows).
+
+Active in-place upgrades, training and research also report 0 to the script (#2030). The engine retains the
+underlying order for simulation. See [scripted upgrade progress](building-construction/structure-upgrades.md#scripted-progress-and-the-completion-cue).
 
 **Death ends the current order** ([#1989](https://github.com/saschb2b/open-work-work/issues/1989),
 `tools/parity/probes/dead-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 0 on a unit killed while it moved, built,
@@ -309,6 +312,20 @@ normal X
 Unmodified Stop still clears the FIFO before standing, and unmodified Hold Position clears the FIFO before installing the existing holding-position state. Their queued forms use the same state transitions without clearing later entries. `UNIT_ORDER_TARGET_NONE` replay handles those delayed Stop/Hold commands, and ordinary Stop/Hold idle updates can advance any command intentionally queued after them. `unit_die()` clears the FIFO before entering the death lifecycle.
 
 Open Work Work does not yet have Warsmash's per-ability `onCancelFromQueue()` reservation callback. Queued construction does not reserve gold/lumber at insertion time: the placement is validated when clicked, and `G_ExecuteBuildOrder()` revalidates command state and placement when that queued build actually begins. Spell queueing remains disabled because mana/cooldown/cast reservations need an explicit policy first.
+
+## Refused script orders
+
+In 1.29.2, a refused JASS order gives the script its return value with no command error text or voice (#2029).
+The game suppresses command errors during the native's order dispatch and leaves the scope before running the
+issued-order events. A command given by a click or hotkey still uses the normal error layer and sound.
+
+The `input-hud.j` s5-to-s1 transition exposed the difference. Stage 5 tries Footman, Rifleman, and Knight at the
+Barracks. Knight's first missing requirement is Lumber Mill. The Town Hall in stage 1 only inherits the visible
+error from stage 5.
+
+An accepted item pickup can become impossible if the unit's inventory fills during the walk. Its move retains
+whether it came from JASS so this later refusal behaves the same after a save and reload. A newly accepted pickup
+records its own origin, including when a player replaces a script's pickup.
 
 ## Save/load
 
