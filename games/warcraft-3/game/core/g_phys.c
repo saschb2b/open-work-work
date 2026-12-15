@@ -316,7 +316,9 @@ void G_RunEntity(edict_t *ent) {
          * active Siphon channel temporarily suspends that decay. */
         float const rate = S_ManaExcessDecayRate(ent);
         ent->mana.value = MAX(ent->mana.max_value, ent->mana.value - rate * (FRAMETIME / 1000.0f));
-    } else if (world_active && ent->health.value > 0 && ent->mana.max_value > 0 && ent->mana.value < ent->mana.max_value &&
+    } else if (world_active && ent->health.value > 0 && ent->mana.max_value > 0 &&
+               (ent->mana.value < ent->mana.max_value ||
+                (ent->data.UnitBalance && ent->data.UnitBalance->manaRegen < 0.0f)) &&
                !S_UnitHasStatus(ent, MAKEFOURCC('B','E','i','m'))) {
         /* "Normal" regeneration is what AIrm's DataA ("Mana Regeneration Bonus (as fraction of normal)") scales:
          * the unit's own umpr and its Intelligence term, not other bonuses or auras. */
@@ -324,7 +326,8 @@ void G_RunEntity(edict_t *ent) {
         float const rate = normal * (1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MANA_REGEN_PERCENT))
                  + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0) + S_BrillianceManaRegen(ent)
                  + S_RegenerationManaAura(ent);
-        ent->mana.value = MIN(ent->mana.max_value, ent->mana.value + rate * (FRAMETIME / 1000.0f));
+        /* Destroyer 'umpr' drains at full mana and stops at zero (1.29.2, #1755). */
+        ent->mana.value = MAX(0.0f, MIN(ent->mana.max_value, ent->mana.value + rate * (FRAMETIME / 1000.0f)));
     }
     G_RunHealthRegen(ent);
     /* Unholy Frenzy drains HP at DataB HP/sec regardless of current health. */

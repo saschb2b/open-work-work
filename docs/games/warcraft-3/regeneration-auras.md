@@ -139,6 +139,12 @@ Mana regeneration remains the existing per-second path plus the new `Aarm` contr
 All values are multiplied by `FRAMETIME / 1000.0f`, so the authored rates remain per-second
 rather than per-frame.
 
+### Negative natural mana regeneration
+
+The Destroyer's authored `umpr` is −3 mana per second. It drains from full mana, stops at zero, and keeps draining
+under `PauseUnit(true)` in 1.29.2. In the #1755 control, 400 mana reached 391 and 4.5 mana reached zero after three
+seconds. Natural regeneration clamps to the normal mana range. Siphon Mana still owns the decay of excess mana.
+
 ### Script-paused Heroes
 
 Retail 1.29.2 suspends the Hero's Strength and natural mana regeneration on `PauseUnit(true)`, even after a Hero

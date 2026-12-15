@@ -1,0 +1,1 @@
+- **Destroyer mana drain starts at full mana and stops at zero.** A Destroyer can no longer build up negative mana.
