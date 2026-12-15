@@ -162,6 +162,7 @@ bool S_PlaySoundPlayback(cstring_t path, vec3_t const *origin, bool positioned, 
                          soundPlayback_t const *playback);
 void S_StopPlayback(uint32_t group, uint32_t sequence, unsigned step_ms, uint8_t count, uint8_t const *gains);
 void S_SetPlaybackRate(uint32_t group, uint32_t sequence, float rate);
+void S_SeekPlayback(uint32_t group, uint32_t sequence, int32_t position_ms);
 #ifdef BZ_TESTS
 void S_TestMix(int16_t *out, uint32_t frames);
 #endif

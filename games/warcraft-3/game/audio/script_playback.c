@@ -75,6 +75,25 @@ bool G_ScriptSoundIsPlaying(jass_t *j, gsound_t *sound) {
            (sound->looping || G_ScriptSoundElapsed(state) < length);
 }
 
+void G_SeekScriptSound(jass_t *j, gsound_t *sound, int32_t position) {
+    if (position < 0 || !sound->started || sound->ambient || sound->looping) return;
+    edict_t *recipient = G_ScriptSoundRecipient();
+    if (currentplayer && !recipient) return;
+    scriptPlayback_t *state = G_ScriptSoundState(j, false);
+    if (!state || !state->playback.group || state->fading) return;
+    int32_t const length = G_JassSoundLength(sound);
+    if (position >= length || G_ScriptSoundElapsed(state) >= length) return;
+
+    G_WriteScriptSoundControl(&state->playback, SOUND_CONTROL_SEEK);
+    gi.Write(PF_LONG, &position);
+    G_SendScriptSoundControl(recipient);
+    /* A player-local presentation command leaves the shared JASS clock alone. */
+    if (!recipient) {
+        state->elapsed = position;
+        state->updated = G_Time();
+    }
+}
+
 void G_StartScriptSound(jass_t *j, gsound_t *sound) {
     edict_t *recipient = G_ScriptSoundRecipient();
     if (currentplayer && !recipient) return;

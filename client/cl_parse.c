@@ -1226,6 +1226,12 @@ static void CL_ParseSoundControl(sizeBuf_t *msg) {
             if (!cl_replay.seeking) S_SetPlaybackRate(group, sequence, rate);
             break;
         }
+        case SOUND_CONTROL_SEEK: {
+            if (msg->cursize - msg->readcount < 4) Com_Error(ERR_DROP, "CL_ParseSoundControl: truncated seek");
+            int32_t const position = MSG_ReadLong(msg);
+            if (!cl_replay.seeking) S_SeekPlayback(group, sequence, position);
+            break;
+        }
         default:
             Com_Error(ERR_DROP, "CL_ParseSoundControl: bad operation %d", operation);
     }

@@ -135,6 +135,12 @@ uint32_t SetSoundPitch(jass_t *j) {
     if (sound) G_SetScriptSoundPitch(j, sound, pitch);
     return 0;
 }
+uint32_t SetSoundPlayPosition(jass_t *j) {
+    gsound_t *sound = jass_checkhandle(j, 1, "sound");
+    int32_t const position = jass_checkinteger(j, 2);
+    if (sound) G_SeekScriptSound(j, sound, position);
+    return 0;
+}
 uint32_t SetSoundDistances(jass_t *j) {
     //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
     //float minDist = jass_checknumber(j, 2);

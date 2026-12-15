@@ -1140,6 +1140,19 @@ void S_SetPlaybackRate(uint32_t group, uint32_t sequence, float rate) {
     S_Unlock();
 }
 
+void S_SeekPlayback(uint32_t group, uint32_t sequence, int32_t position_ms) {
+    if (!group || !sequence || position_ms < 0) return;
+    /* The cache is resampled to 44100 Hz. Rate scales playback, not the source position. */
+    double const pos = (double)position_ms * 44100 / 1000;
+    S_Lock();
+    FOR_LOOP(ch, S_MAX_CHANNELS) {
+        if (!S_MatchesPlayback(ch, group, sequence) || s.channels[ch].playback.sequence != sequence) continue;
+        sfxcache_t const *sample = s.channels[ch].sc;
+        if (sample && pos < sample->length) s.channels[ch].pos = pos;
+    }
+    S_Unlock();
+}
+
 void S_BeginLoopingSounds(void) {
     if (!s.initialized) return;
     if (++s.loop_generation == 0) ++s.loop_generation;

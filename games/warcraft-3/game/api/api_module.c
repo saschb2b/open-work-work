@@ -1079,6 +1079,7 @@ jassModule_t jass_funcs[] = {
     { "SetSoundChannel", SetSoundChannel },
     { "SetSoundVolume", SetSoundVolume },
     { "SetSoundPitch", SetSoundPitch },
+    { "SetSoundPlayPosition", SetSoundPlayPosition },
     { "SetSoundDistances", SetSoundDistances },
     { "SetSoundConeAngles", SetSoundConeAngles },
     { "SetSoundConeOrientation", SetSoundConeOrientation },

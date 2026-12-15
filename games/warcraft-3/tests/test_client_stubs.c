@@ -197,6 +197,13 @@ void S_StopPlayback(uint32_t group, uint32_t sequence, unsigned step_ms, uint8_t
 void S_SetPlaybackRate(uint32_t group, uint32_t sequence, float rate) {
     (void)group; (void)sequence; (void)rate;
 }
+uint32_t test_sound_seek_group, test_sound_seek_sequence;
+int32_t test_sound_seek_ms;
+void S_SeekPlayback(uint32_t group, uint32_t sequence, int32_t position_ms) {
+    test_sound_seek_group = group;
+    test_sound_seek_sequence = sequence;
+    test_sound_seek_ms = position_ms;
+}
 uint32_t test_cbuf_adds;
 char test_cbuf_last[256]; /* the last text queued, for tests of commands the server queues (lobby countdown) */
 void Cbuf_AddText(cstring_t text) { snprintf(test_cbuf_last, sizeof(test_cbuf_last), "%s", text); test_cbuf_adds++; }
