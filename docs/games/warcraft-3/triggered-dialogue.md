@@ -53,10 +53,15 @@ CLIENT_UI_CINEMATIC
 A gameplay transmission does not set `CLIENT_UI_CINEMATIC`. When it expires,
 the HUD restores the selected-unit portrait and removes the subtitle from the next layout.
 
-`ForceCinematicSubtitles` is registered and consumes its boolean argument, but
-current Warsmash effectively renders gameplay transmission subtitles regardless
-of that override. Open Work Work intentionally matches that behavior for now rather
-than inventing an unverified user-preference policy.
+For gameplay, `UI_RecordTransmissionMessage` samples the player's `cl_subtitles` preference and
+`ForceCinematicSubtitles` override at scene start. The runtime HUD keeps the decision across layout refreshes.
+Hiding the combined speaker and dialogue line leaves the portrait, game text, chat and message log intact.
+The option still defaults to on here. The override is local to the player's HUD and is not serialized.
+
+On Echo Isles in 1.29.2, select a Footman and call `SetCinematicScene` with a Paladin portrait every six
+seconds. The fresh profile showed no subtitle, then one after forcing subtitles, then none after releasing
+the override, including under a choice dialog. Forcing subtitles six seconds into an already hidden
+17-second scene did not reveal its line. See `wc3_transmission_subtitles`.
 
 Build with `WC3_DEBUG_TUTORIAL_FLOW=1` and enable `wc3_quest_debug 1` at runtime to emit `WC3_TUTORIAL_TEXT` diagnostics before message/transmission presentation state is mutated. Without the build option, these diagnostics are compiled out. Timestamps in the cinematic-scene diagnostics are elapsed simulation time in `HH:MM:SS.mmm`, not wall-clock time. Each record includes the active trigger ordinal and JASS caller plus both the raw map string token and its resolved text. Ordinary `DisplayText*` calls also record target/position/duration; `SetCinematicScene` records speaker, dialogue, portrait and scene/voice lifetimes, and `EndCinematicScene` records the clear. This is intended for campaign tutorial progression debugging and does not alter message timing or retention.
 

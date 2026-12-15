@@ -1,4 +1,5 @@
 #include "core/g_timer.h"
+#include "hud/transmission_subtitles.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "g_minimap_markers.h"
 #include "script/jass_ability_presentation.h"
@@ -2222,10 +2223,8 @@ uint32_t EndCinematicScene(jass_t *j) {
     return 0;
 }
 uint32_t ForceCinematicSubtitles(jass_t *j) {
-    /* Current Warsmash always renders transmission subtitles even when this
-     * override is false. Consume the native so campaign scripts remain valid
-     * without pretending Open Work Work has a separate subtitle preference yet. */
-    (void)jass_checkboolean(j, 1);
+    API_EACH_PLAYER(ForceCinematicSubtitles);
+    UI_ForceSubtitles(PLAYER_NUM(currentplayer), jass_checkboolean(j, 1));
     return 0;
 }
 uint32_t NewSoundEnvironment(jass_t *j) {

@@ -33,7 +33,7 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Sound | Audio Mode | `s_dynamics` | Wide (0, retail's mix), Normal (1), Night (2, for quiet listening) |
 | Sound | Mono Audio | `s_mono` | checked: both ears hear the same mono mix |
 | Sound | Sound in Background | `s_background` | unchecked: silence while the window is not focused |
-| Sound | Subtitles | `cl_subtitles` | unchecked: cinematic and transmission dialogue text stays blank; the speaker's name still shows |
+| Sound | Subtitles | `cl_subtitles` | Unchecked hides cinematic dialogue and the whole gameplay subtitle line unless the map forces it. The cinematic speaker name stays visible. |
 | Sound | Unit Responses | `s_responses` | unchecked: a unit's spoken reply to its player's selection or order is not played |
 
 The checkbox and scroll-slider rows are the table `options_controls` in `games/warcraft-3/common/options_controls.h`,
@@ -116,8 +116,9 @@ page, its tab and that its anchors resolve on the wire.
   `cl_camera_scroll_speed` and the screen edge's by `cl_camera_mouse_scroll_speed` before it moves the camera, as
   retail has separate Mouse and Keyboard sliders. Without the mouse cvar the edge uses the keyboard speed.
 - **Subtitles.** The game writes cinematic dialogue into `PLAYERTEXT_DIALOGUE`; the client's `SCR_GetStringValue`
-  (`client/cl_layout.c`) returns it empty while `cl_subtitles` is 0. The setting is the viewer's own: in a LAN game
-  each player chooses for themselves.
+  (`client/cl_layout.c`) returns it empty while `cl_subtitles` is 0. Gameplay transmissions use a combined speaker
+  and dialogue line. The client sends its preference through `userinfo` so the game can omit that line for the
+  viewer, subject to [the map's override](games/warcraft-3/triggered-dialogue.md).
 - **Unit Responses.** The game marks a unit response (the request-carrying sound `G_PlaySound` sends for a selection
   or an order, `games/warcraft-3/game/audio/g_sound.c`) with the policy flag `SOUND_RESPONSE`. The client tells the mixer
   `S_MuteSounds(SOUND_RESPONSE)` while `s_responses` is 0, and `S_PlaySoundPolicy` refuses such a sound with
