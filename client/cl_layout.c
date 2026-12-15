@@ -499,16 +499,6 @@ cstring_t SCR_EllipsisText(uiFrame_t const *frame, float width, cstring_t text, 
     return cut;
 }
 
-/* A UIFLAG_SIZE_TO_CONTENT text frame keeps its authored height as the box of its first line: every further line,
- * a |n break or a wrap at its authored width, adds the advance the renderer draws it with. Measured the way
- * layout_text() draws it (word wrap at the frame width). */
-static float SCR_TextExtraLines(uiFrame_t const *frame, uiLabel_t const *label) {
-    drawText_t text = SCR_GetDrawText(frame, frame->size.width, SCR_GetStringValue(frame), label);
-    drawText_t const line = SCR_GetDrawText(frame, frame->size.width, "", label);
-    text.flags |= DRAW_WORD_WRAP;
-    return MAX(0.0f, re.GetTextSize(&text).y - re.GetTextSize(&line).y);
-}
-
 static bool SCR_IsWithin(uint32_t number, uint32_t box) {
     for (uint32_t depth = 0; number && number < num_frames && depth < num_frames; depth++)
         if ((number = frames[number].parent) == box) return true;
@@ -593,22 +583,26 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
         case FT_STRING:
         case FT_TEXT: {
             uiLabel_t const label = SCR_FrameLabel(frame);
-            if (frame->size.width > 0) {
-                avl_space = frame->size.width;
-            }
+            /* A stretched label has no authored width. Measure at its anchors or wrapped rows overlap. */
+            bool const grow_text = (frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT) && assigned_height;
+            bool const stretch = grow_text && frame->points.x[FPP_MIN].used && frame->points.x[FPP_MAX].used;
+            if (assigned_width) avl_space = frame->size.width;
+            else if (stretch) avl_space = get_position(frame, frame->points.x, 0, get_x, false).y;
             drawtext = SCR_GetDrawText(frame, avl_space, SCR_GetStringValue(frame), &label);
             /* A frame with a width is measured wrapped at it, as layout_text() draws it and retail sizes a TEXT frame
              * without a Height. Measured unwrapped, Loading.fdf's LoadingText got only its |n lines' height and the
              * wrapped lines, centred in it, ran up over the subtitle (docs/games/warcraft-3/loading-screen.md). */
-            if (frame->size.width > 0) drawtext.flags |= DRAW_WORD_WRAP;
+            if (assigned_width || stretch) drawtext.flags |= DRAW_WORD_WRAP;
             elemsize = re.GetTextSize(&drawtext);
-            if (frame->size.width == 0 && frame->textLength > 0) {
+            if (grow_text && (assigned_width || stretch)) {
+                /* The first line keeps its authored height. Add one advance for each further line. */
+                drawText_t const line = SCR_GetDrawText(frame, avl_space, "", &label);
+                grow = MAX(0.0f, elemsize.y - re.GetTextSize(&line).y);
+            } else if (!assigned_width && frame->textLength > 0) {
                 drawText_t space = SCR_GetDrawText(frame, avl_space, " ", &label);
                 vec2_t const space_size = re.GetTextSize(&space);
                 elemsize.x = (float)frame->textLength * space_size.x;
             }
-            if ((frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT) && assigned_width && assigned_height)
-                grow = SCR_TextExtraLines(frame, &label);
             break;
         }
         case FT_NAMETAG: {

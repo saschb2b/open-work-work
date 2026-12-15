@@ -297,7 +297,7 @@ The same flag has two more forms, both resolved in `SCR_LayoutRect()` (`client/c
 
 | Frame | Authored | Client result |
 |---|---|---|
-| `FT_TEXT`/`FT_STRING` with a width and height | the box of its first line | height grows by one line advance per further line: `\|n`/`\n`/`\r` breaks ([line breaks](../text-line-breaks.md)) and word wraps at the width, measured as `layout_text()` draws it (`SCR_TextExtraLines()`) |
+| `FT_TEXT`/`FT_STRING` with a height and either a width or opposing horizontal anchors | the box of its first line | `SCR_LayoutRect` adds one line advance per further line for [line breaks](../text-line-breaks.md) and word wraps. An explicit width wins. Otherwise the anchors supply the wrapping width. |
 | Any frame without a payload (a container) | its minimum height; `frame.value` = bottom padding | height grows to enclose its content plus the padding (`SCR_FitContentHeights()`) |
 
 A container's content is every descendant whose vertical anchors all lead, through frames anchored the same way, to the

@@ -72,13 +72,12 @@ void UI_WriteChatLines(gameClient_t const *client) {
     cstring_t const height = Stb_IniCacheFind(&game.config.misc, "Misc", "WorldFrameChatMessage");
     float const configured = height ? (float)atof(height) : 0;
     float const line_height = configured > 0 ? configured : 0.013f;
-    float const width = UI_BASE_WIDTH - 2 * WC3_CHAT_LEFT;
-    /* Chat is viewport-relative in both HUD modes. Its clip and row anchors stay inside the message layer. */
+    /* A fixed width wrapped early on wide screens. Retail starts at the viewport but ends near the HUD edge. */
     uiFrame_t box = { .flags.type = FT_FRAME, .parent = UI_EnsureWideRoot() };
     box.flagsvalue |= UIFLAG_CLIP_CHILDREN;
-    box.size.width = width;
     box.size.height = UI_BASE_HEIGHT - WC3_CHAT_BOTTOM;
     UI_SetFramePoint(&box.points.x[FPP_MIN], FPP_MIN, UI_PARENT, WC3_CHAT_LEFT, false);
+    UI_SetFramePoint(&box.points.x[FPP_MAX], FPP_MID, UI_PARENT, 0.375f, false);
     UI_SetFramePoint(&box.points.y[FPP_MAX], FPP_MAX, UI_PARENT, -WC3_CHAT_BOTTOM, true);
     UI_WriteProxyFrame(&box, NULL, 0);
 
@@ -100,13 +99,14 @@ void UI_WriteChatLines(gameClient_t const *client) {
         uiFrame_t frame = {
             .flags.type = FT_TEXT,
             .parent = box.number,
-            .size = { .width = width, .height = line_height },
+            .size.height = line_height,
             .color = { 255, 255, 255, line->alpha },
             .text = line->text,
             .textLength = strlen(line->text),
         };
         frame.flagsvalue |= UIFLAG_SIZE_TO_CONTENT;
         UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0, false);
+        UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, 0, false);
         UI_SetFramePoint(&frame.points.y[FPP_MAX], i ? FPP_MIN : FPP_MAX, previous, 0, true);
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
         previous = frame.number;
