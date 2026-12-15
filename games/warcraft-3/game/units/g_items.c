@@ -575,6 +575,16 @@ bool G_CanPickupItem(edict_t *unit, edict_t *item) {
            !(item->s.renderfx & RF_HIDDEN) && !(item->svflags & SVF_NOCLIENT);
 }
 
+/* Genuine pickup and transfer make a slot newest. An empty slot may still have its old place in the order. */
+static void G_RecordInventoryPickup(inventory_t *inventory, uint32_t slot) {
+    uint8_t *order = inventory->pickup_order;
+    uint8_t const entry = (uint8_t)(slot + 1);
+    uint32_t prior = 0;
+    while (prior + 1 < MAX_INVENTORY && order[prior] && order[prior] != entry) ++prior;
+    memmove(order + 1, order, prior * sizeof(*order));
+    order[0] = entry;
+}
+
 bool G_AddItemToSlotInternal(edict_t *unit, edict_t *item, uint32_t slot, bool publish_event) {
     item_t *rec = G_GetItem(item);
     if (slot >= G_InventoryCapacity(unit) || !G_CanPickupItem(unit, item) || G_InventoryItem(unit, slot)) {
@@ -589,6 +599,7 @@ bool G_AddItemToSlotInternal(edict_t *unit, edict_t *item, uint32_t slot, bool p
     rec->inventory_slot = (int32_t)slot;
     G_InitInventory(unit);
     unit->inventory->slots[slot] = item;
+    G_RecordInventoryPickup(unit->inventory, slot);
     G_ApplyItemStats(unit, item, true);
     G_RefreshInventoryUI(unit);
     if (publish_event) {
@@ -622,6 +633,12 @@ bool G_MoveItemInInventory(edict_t *unit, edict_t *item, uint32_t slot) {
     unit->inventory->slots[source] = other;
     unit->inventory->slots[slot] = item;
     record->inventory_slot = (int32_t)slot;
+    /* A rearrangement moves an item's acquisition place with it, including into an empty slot. */
+    FOR_LOOP(i, MAX_INVENTORY) {
+        uint8_t *entry = unit->inventory->pickup_order + i;
+        if (*entry == source + 1) *entry = (uint8_t)(slot + 1);
+        else if (*entry == slot + 1) *entry = (uint8_t)(source + 1);
+    }
     G_RefreshInventoryUI(unit);
     return true;
 }
@@ -656,6 +673,7 @@ static bool G_TransferCarriedItemInternal(edict_t *recipient, edict_t *item, boo
     source->inventory->slots[source_slot] = NULL;
     G_InitInventory(recipient);
     recipient->inventory->slots[target_slot] = item;
+    G_RecordInventoryPickup(recipient->inventory, (uint32_t)target_slot);
     rec->carrier = recipient;
     rec->inventory_slot = target_slot;
     G_ApplyItemStats(recipient, item, true);

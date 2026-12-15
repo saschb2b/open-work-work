@@ -40,9 +40,9 @@ and a drink came during either leg.
 
 `T_DamageInternal` (`skills/s_attack.c`) calls `G_BotUnitHit` (`g_bot.c`) for a weapon's primary hit, a sword's
 or a missile's impact (`g_phys.c` reaches it through `S_ResolveAttackHitWithArrow`). The call comes before the
-damage event and the damage. For a unit with an inventory, Hero or not, of a computer player whose script runs,
-hit by an enemy unit, it uses the
-carried item that gives back the most, its cooldown group ready (`G_BotRestoreValue` with `hit`):
+damage event and the damage. A computer unit with a running script checks its carried items from newest pickup
+to oldest. Each use changes the life and cooldowns used to evaluate the next item (`G_BotRestoreValue`
+with `hit`):
 
 | Row | Classes | When, on the hit | Worth |
 |---|---|---|---|
@@ -52,10 +52,21 @@ carried item that gives back the most, its cooldown group ready (`G_BotRestoreVa
 The once-a-second item scan (`G_BotUpdateHeroItems`) no longer uses these. A script's damage (`T_DamageTyped`,
 `T_DamageEx`) is no weapon hit.
 
+For #1652, two Potions of Healing with the same cooldown group gave priority to the last acquired even when its
+visible slot was moved. This held with reversed creation order, transfer between carriers, and reacquisition of the
+same dropped item. Acquiring Restoration last could spend it and Healing before the first damage. Acquiring Healing
+last could raise life over 100 and leave Restoration in the pack. The retail save/load control kept all ten inventory
+and first-hit results. On Open Work Work, the same checkpoint can exercise item choice when the map explicitly
+restarts its AI ([#2541](https://github.com/saschb2b/open-work-work/issues/2541)).
+
+The raw inventory save record stores a bounded list of slot indices, newest first. Moving an item remaps its slot in
+that list. Empty slots are skipped until something is acquired into them. Before using anything, the hit path captures
+the current item identities and checks ownership, slot capacity, and current eligibility at each attempt.
+
 Until #580's measurement the engine used all three on that scan, with the Hero in combat or an enemy within 800.
 So it used them while the Hero only attacked, and up to 1 s after a hit.
 
-Test: `games/warcraft-3/game/tests/t_bot_items_heal_hit.c`.
+Tests `games/warcraft-3/game/tests/t_bot_items_heal_hit.c` and `t_bot_hit_item_priority.c`.
 
 ## Non-Hero Clarity
 
@@ -71,12 +82,9 @@ item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown,
 
 ## Not settled
 
-- **Which item first.** Two items on one hit (a healing potion and a Potion of Restoration under 100 life) were
-  not measured together; the engine takes the one worth more.
-- **Spell damage.** Whether an enemy spell's damage (Storm Bolt, Shockwave) sets the potion off as a weapon hit does
-  is not measured; the engine counts weapon hits only.
-- **Splash and cleave.** A unit hit by splash or cleave rather than the aimed attack is not measured; the engine
-  counts the aimed unit's hit only.
+- **Other damage.** The #1652 probes saw Healing before measured Storm Bolt, Demolisher splash, Pit Lord Cleave,
+  and scripted damage. Earlier scripted-damage rows gave a different answer. Those trigger conditions remain on
+  [#1652](https://github.com/saschb2b/open-work-work/issues/1652), along with buff and mana items.
 - **Non-Hero Salve selection and cadence.** In the #1654 probe, an authored Peasant used Salve with 56 or 80 life
   missing at 2.301 s. An authored Priest used it with 130 life missing at 4.301 s and kept it with 80 missing
   through 12.3 s despite successful manual use. Other scan items and cases remain on

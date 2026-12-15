@@ -2869,15 +2869,47 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
     return count >= BOT_HERO_AREA_ITEM_UNITS ? sum : 0.0f;
 }
 
-/* The hero uses the carried restore item whose moment has come (G_BotRestoreValue: `quiet` is no fight and no enemy
- * near) that gives back the most; the lower slot wins a tie. One item a scan. A potion takes no target and Healing
- * Salve a unit, the hero itself: G_OrderUseItem refuses the shape an item does not take before it does anything, so
- * the use is tried without a target and then on the hero. `hit` picks the items drunk on a hit instead (G_BotUnitHit). */
+/* On a primary weapon hit, retail tries carried restoratives newest pickup first (#1652). Each drink can change
+ * the next one's eligibility: Restoration may leave room for Healing, while Healing can take life past 100. */
+static bool G_BotUseHitRestoreItems(edict_t *unit) {
+    struct { edict_t *item; uint32_t serial; } pending[MAX_INVENTORY];
+    uint32_t count = 0, seen = 0;
+    uint32_t const cap = MIN(G_InventoryCapacity(unit), MAX_INVENTORY);
+    uint32_t const serial = unit->serial, owner = unit->s.player;
+    bool used = false;
+    if (!unit->inventory) return false;
+    FOR_LOOP(i, MAX_INVENTORY) {
+        uint32_t const entry = unit->inventory->pickup_order[i];
+        if (!entry || entry > cap || (seen & (1u << (entry - 1)))) continue;
+        seen |= 1u << (entry - 1);
+        edict_t *item = G_InventoryItem(unit, entry - 1);
+        item_t const *state = G_ItemState(item);
+        if (!state || state->carrier != unit || state->inventory_slot != (int32_t)(entry - 1)) continue;
+        pending[count].item = item;
+        pending[count++].serial = item->serial;
+    }
+    FOR_LOOP(i, count) {
+        edict_t *item = pending[i].item;
+        if (!G_BotUnitAlive(unit) || unit->serial != serial || unit->s.player != owner || G_IsDeferredFree(unit)) break;
+        if (!item->inuse || item->serial != pending[i].serial || G_IsDeferredFree(item)) continue;
+        item_t const *state = G_ItemState(item);
+        if (!state || state->carrier != unit || state->inventory_slot < 0) continue;
+        uint32_t const slot = (uint32_t)state->inventory_slot;
+        if (slot >= G_InventoryCapacity(unit) || G_InventoryItem(unit, slot) != item) continue;
+        if (G_BotRestoreValue(unit, item, false, true) > 0.0f && G_BotUseItem(unit, slot, NULL)) used = true;
+    }
+    return used;
+}
+
+/* The scheduled scan uses the restore item that gives back most. The lower slot wins a tie. A potion takes no
+ * target and Healing Salve takes the hero itself; G_OrderUseItem checks the target shape before it does anything.
+ * The hit path tries its instant restores in acquisition order. */
 static bool G_BotUseRestoreItem(edict_t *hero, bool quiet, bool hit) {
     float best = 0.0f;
     uint32_t slot = 0;
+    if (hit) return G_BotUseHitRestoreItems(hero);
     FOR_LOOP(i, G_InventoryCapacity(hero)) {
-        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), quiet, hit);
+        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), quiet, false);
         if (value > best) best = value, slot = i;
     }
     return best > 0.0f && (G_BotUseItem(hero, slot, NULL) || G_BotUseItem(hero, slot, hero));
