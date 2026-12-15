@@ -1,1 +1,0 @@
-- **Scripted supply changes no longer inflate peak food scores.** Maps that set food directly see the score update when a unit changes supply.
