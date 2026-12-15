@@ -21,8 +21,14 @@ Five workers bring one load a second. Rerun with `python3 tools/oww.py parity to
 
 `blight_mine_think` in `games/warcraft-3/game/skills/s_goldmine.c` pays `DataA` gold every `DataB` × max / active
 seconds. With stock data that is 10 gold every 5 s for one Acolyte, down to every 1 s for five. `mineOverlay_t.income_time`
-is the last payment. While no Acolyte is active it follows the clock, so the first Acolyte is paid one whole interval
-after it starts.
+records the first successful slot claim on an empty mine, then the last payment. A later arrival changes the rate
+without restarting the interval. Using the last idle mine update as the start paid one frame early when the
+worker ran before the mine. `wc3_mine_entry_clock.*` checks both entity orders, the worker's position, the
+player's balance and the parent mine's reserve through two payments.
+
+To check a repeated order, repeat `IssueTargetOrder(probe_w[5], "harvest", probe_mine[2])` at 6.00 s in
+`econ-trip.j`. In 1.29.2 it returned false and the Acolyte stayed at (-890, 6766). Gold still arrived at
+6.40, 11.40 and 16.40 s. Reject the order before releasing the slot or clearing the queue.
 
 ### Acolyte slot claim range
 
@@ -33,7 +39,9 @@ approaches, matching the authored sum of 200 + 16 + 50. The visible ring positio
 [#1817](https://github.com/saschb2b/open-work-work/issues/1817)
 
 In the clustered Lost Temple start, 1.29.2 first shows the Acolyte in its slot at 1.35 s and pays at 6.35 s.
-Open Work Work now shows the slot at 1.25 s and pays at 6.25 s. With neighbors removed and the worker facing
+The 0.1 s samples in `econ-trip.j` show both workers at (-890, 6766) by 1.50 s, with first payment at
+6.30 s here and 6.40 s in 1.29.2. The position samples alone cannot resolve the claim to a frame.
+With neighbors removed and the worker facing
 the mine at the start, 1.29.2 still walks before claiming its slot and pays at 6.20 s. The separate slot position
 difference is tracked in [#2495](https://github.com/saschb2b/open-work-work/issues/2495).
 

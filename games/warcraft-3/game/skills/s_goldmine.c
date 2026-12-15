@@ -1219,6 +1219,7 @@ static bool acolyte_in_harvest_range(edict_t *worker, edict_t *mine) {
 /* Claim the nearest unoccupied authored ring slot for an Acolyte. */
 static bool acolyte_claim_slot(edict_t *worker, edict_t *mine) {
     uint32_t const capacity = haunted_mine_max_miners(mine);
+    bool empty = true;
     int32_t best = -1;
     float best_distance = FLT_MAX;
 
@@ -1226,7 +1227,10 @@ static bool acolyte_claim_slot(edict_t *worker, edict_t *mine) {
     FOR_LOOP(i, capacity) {
         vec2_t point;
         float dx, dy, distance;
-        if (haunted_slot_occupied(mine, (int32_t)i)) continue;
+        if (haunted_slot_occupied(mine, (int32_t)i)) {
+            empty = false;
+            continue;
+        }
         haunted_mine_slot_position(mine, i, capacity, &point);
         dx = point.x - worker->s.origin2.x;
         dy = point.y - worker->s.origin2.y;
@@ -1238,6 +1242,10 @@ static bool acolyte_claim_slot(edict_t *worker, edict_t *mine) {
     }
     if (best < 0) return false;
 
+    /* Start the first interval on arrival. Using the last idle mine think
+     * credited a frame early when the worker ran first (#1680, #1817). */
+    if (empty)
+        G_GetMineOverlay(mine)->income_time = G_Time();
     acolyteMine_t *amine = G_AddAcolyteMine(worker);
     amine->mine = mine;
     amine->mine_spawn_time = mine->spawn_time;
@@ -1318,6 +1326,10 @@ bool S_AcolyteHarvestOrder(edict_t *worker, edict_t *mine) {
         return false;
     }
 
+    /* 1.29.2 rejects Harvest on the same occupied mine. Releasing the
+     * slot here restarted the walk and interrupted the income clock. */
+    if (S_AcolyteHarvestIsActive(worker) && G_GetAcolyteMine(worker)->mine == mine)
+        return false;
     G_ClearUnitOrderQueue(worker);
     S_AcolyteHarvestRelease(worker);
     worker->orders->follow_target = NULL;
@@ -1374,9 +1386,6 @@ void blight_mine_think(edict_t *mine) {
     if (parent->resources == 0) { unit_die(mine, NULL); return; }
     player = G_GetPlayerByNumber(mine->s.player);
     maximum = haunted_mine_max_miners(mine);
-    /* Fix (#1680): the clock holds while no Acolyte works the mine, so the first one is paid a whole interval after
-     * it starts, as in 1.29.2. It ran on before: an Acolyte that started 2.3 s into the clock was paid 2.7 s later. */
-    if (!active) ovl->income_time = G_Time();
     if (!player || !maximum || !active) return;
 
     /* Retail 1.29.2 Haunted Gold Mine scales linearly with active Acolytes
