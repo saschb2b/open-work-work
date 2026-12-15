@@ -103,3 +103,10 @@ is the always-lit passive Elune's Grace (`Aegr`). A held selection showed the Hi
 dim again by day. The server refreshes the card on those phase changes, using the existing per-view cache
 that already follows mana affordability. Hide order validation and the passive Shadow Meld fade use their
 existing behavior.
+
+## Militia
+
+TFT Militia (`hmil`) and Peasants share the authored Harvest, Call to Arms and Repair ability list. The
+Militia card suppresses Harvest, Repair and the Build submenu. Back to Work uses `Amil`'s alternate art
+and position at 2,2. Returning to an eligible Keep restores the same unit's Peasant card with all three
+worker actions. This presentation uses the unit's current type, including Militia created directly by a script.
