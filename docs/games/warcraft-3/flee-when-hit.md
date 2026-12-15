@@ -36,9 +36,8 @@ unit `Abun` to disarm it (#1719). `S_UnitAttackSlotEnabled` (`skills/s_attack.c`
 makes it flee; an attack order on a unit becomes the unarmed walk to it (`G_IssueUnitTargetOrder` in
 `units/m_unit.c`). 1.29.2, `abun-disarm.j`: a Footman with `Abun` hit once ran 291 under an Attack order; one on
 Hold Position beside an enemy never hit it; one ordered to attack an enemy 200 away answered true, walked 113 and
-stood. Before the fix only acquisition was gated, so the unit hit back and never fled. Ours walks round the unit's
-spot instead of standing beside it, as every unarmed attack order on a unit does
-([#1625](https://github.com/saschb2b/open-work-work/issues/1625)).
+stood. Before the fix only acquisition was gated, so the unit hit back and never fled. The unarmed attack-move
+ends [on contact with the occupant](move-crowd-arrival.md) (#1625).
 
 ## Measured
 

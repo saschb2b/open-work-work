@@ -218,6 +218,13 @@ Lost Temple's Holy Bolt art starts at (100, 200, 127.5), reads Z=90 after settin
 and reads (70, 80, 127.5) after moving to `Location(70, 80)`. The per-call trace also tracks the remaining axis
 and retired-handle cases. [1.29.2 effect measurements](https://github.com/saschb2b/open-work-work/issues/1995#issuecomment-7721218328)
 
+`BlzSetSpecialEffectTime` seeks in seconds from the current sequence's start. The game writes the
+millisecond frame inside the sequence's half-open interval and leaves playback speed alone. A missing
+model has no sequence to seek. In `tools/parity/probes/effect-time.j`, 1.29.2 holds five Holy Bolts at
+speed zero. At 0, 0.4, 0.8, 1.2 and 2 seconds the flash peaks in column two and fades toward the right.
+The Farms above sample ten times those offsets. Only the last has raised scaffolding at 20 seconds.
+The generated Birth fixture in `wc3_jass_effect_time.*` starts at 1001 ms to catch absolute frame writes.
+
 The Undead01 intro trace showed two `MassTeleportCaster` effects being added, but cleanup called `DestroyEffect` only for the later handle. The earlier JASS handle was overwritten and lost. Its flagged non-looping `Stand` now stops rendering at the sequence boundary, while its edict remains live because no `DestroyEffect` can reach it.
 
 TODO: Decide whether the engine should diagnose or reclaim effects whose last JASS handle reference is overwritten. A variable reassignment alone does not prove the handle is lost; another JASS variable or array entry may still alias it. The JASS VM currently exposes global assignment names at its value-copy point, so an opt-in overwrite trace is feasible for globals; local and array assignments need additional instrumentation.

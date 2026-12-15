@@ -185,6 +185,17 @@ uint32_t BlzSetSpecialEffectTimeScale(jass_t *j) {
     if (effect) effect->animation_speed = MAX(0.0f, jass_checknumber(j, 2));
     return 0;
 }
+/* 1.29.2 seeks in seconds within the active sequence even at zero speed (#1999).
+ * Keep the frame inside the half-open MDX interval so the next tick won't reset it. */
+uint32_t BlzSetSpecialEffectTime(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    double const ms = 1000.0 * jass_checknumber(j, 2);
+    if (!effect || !effect->animation) return 0;
+    uint32_t const start = effect->animation->interval[0], end = effect->animation->interval[1];
+    if (end > start)
+        effect->s.frame = start + (uint32_t)fmin(end - start - 1, fmax(0.0, ms));
+    return 0;
+}
 static void JassTintEffect(edict_t *effect, int32_t r, int32_t g, int32_t b, int32_t a) {
     effect->vertex_color = MAKE(color32_t, BZ_CLAMP_U8(r), BZ_CLAMP_U8(g), BZ_CLAMP_U8(b), BZ_CLAMP_U8(a));
     G_SetUnitFlag(effect, UNIT_FLAG_VERTEX_COLOR_SET, true);

@@ -24,6 +24,19 @@ a follower whether the body ahead can advance. Waiting for that body's blocked f
 Blademaster now lands at 1.8 and 2.0 seconds. The route and timing still differ. The engine regression in
 `t_melee_approach.c` also checks that the attacker reaches normal melee range.
 
+`tools/parity/probes/hero-point-repeat.j` aims at the held Paladin's own point from 500 away. At 0.5 s
+intervals a fresh order replaced the chase with a walk until the next acquisition scan. The attacker could
+lose the entire interval and never hit. `order_attackmove` now scans again when given the same point during
+an active attack-move. After publishing the order, `unit_issue_point_order` lets a ready unit swing. Starting
+the swing earlier would release movement before the group speed is installed. A resumed walk after losing
+a target has no goal entity and keeps the usual scan schedule.
+
+At 2 s with half-second orders the target has 624 of 650 life in both engines, previously 650 here. Orders
+every 0.1 or 0.3 s still interrupt the Paladin's 0.433 s windup. With 0.1 s orders ours closes faster
+(152 away along x at 5.5 s, retail 271). At 1 s intervals the number of hits still differs. The probe isolates
+the order pattern. Footmen Frenzy Free For All v7.60 checks for idle Heroes every 3 s and its control point
+logic checks for an ongoing fight before reordering, so the probe does not establish which path ran in a match.
+
 ## What 1.29.2 does
 
 `tools/parity/probes/crowd-melee.j` sets up two blocks of 24 Footmen on Lost Temple's open lane (y -2880), 6 deep, 4

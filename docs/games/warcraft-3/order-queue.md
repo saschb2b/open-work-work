@@ -278,14 +278,23 @@ walked the mate off, or put it a few units further with `SetUnitY` so the distan
   mate walking off at 270 was trailed at 499 (362 + 0.5 s at 270); once it stopped, the follower stood 434 to 474
   off until its next look. If that last look caught the mate still walking inside its final square, it stood short
   for good: `patrol-unit-walk.j`'s follower stood 385 off a mate walked 1200 east.
-- A look stops on FollowRange, never on a half gap: under FollowRange 450 a follow begun from 450 (stopped at 256)
+- A settled follower restarts at FollowRange. Under FollowRange 450 a follow begun from 450 (stopped at 256)
   stayed when its mate left a gap of 210 to 294, inside FollowRange.
 
 `order_follow_resume` keeps the place in `unitOrders_t.follow_goal` and the order's time in `follow_since` (saved,
-version 243). `ai_follow_walk` looks every `FOLLOW_LOOK_MSEC` from `follow_since` and measures its distance, and
-the step it lands on the line with, to `follow_goal`; `FOLLOW_SQUARE` is the 64 (`skills/s_move.c`). It still heads
-for the unit, not for the place (a TODO: the router steers to `goalentity`); along a straight walk off that is the
-same line. Before, a follower took its unit's live place every frame: it trailed at its line, 362, and stood there.
+version 243). `ai_follow_walk` looks every `FOLLOW_LOOK_MSEC` from `follow_since`. The direct heading, detour
+around idle units and stopping distance use that same place. Terrain routing still uses the unit's shared
+field when the direct path is blocked. Check the previous stopping distance before replacing the goal.
+The movement record alone cannot tell whether the follower has settled.
+
+Measured in 1.29.2 with `python3 tools/oww.py parity tools/parity/probes/follow-cross.j --record` (#1635).
+In f0 the mate walked 124 east by 0.48 s while the follower went 124 south and zero east. It turned east
+after the first look. In f2 the follower started 200 away and had already stopped by 0.32 s. To catch a
+look during the walk, f1 and f3 start 320 apart with the follower slowed to 150. The mate leaves at 0.2 s.
+The follower keeps its initial half gap through the walk. In f3 it walked 211 south after seeing its mate
+398 south, then stayed there as the mate stopped at 409. In f1 it walked 899 after a much longer chase
+(mate at 1105). Switching to FollowRange at the first look stopped both at 75. Tests cover the crossing
+and short walk in `wc3_follow_cross.*`, and the settled case in `wc3_follow_trail.*`.
 
 | | 1.29.2 | Before | Engine |
 |---|---|---|---|
