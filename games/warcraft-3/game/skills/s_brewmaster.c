@@ -11,58 +11,6 @@ static uint32_t brewmaster_haze_ability(heroabilitystatus_t const *status) {
     return status && status->source_ability ? status->source_ability : MAKEFOURCC('A','N','d','h');
 }
 
-static umove_t brewmaster_breath_move = {
-    .animation = "Stand",
-    .endfunc = G_FreeEdict
-};
-
-/* Breath of Fire damage resolves over the cone immediately; this point missile
- * is its independent, authored flame presentation. */
-static void brewmaster_breath_projectile(edict_t *caster, uint32_t code, vec2_t const *point) {
-    cstring_t art = G_AbilityEffectArt(code, WC3_EFFECT_MISSILE, 0);
-    cstring_t speed_text = S_SpellString(code, "Missilespeed", 0);
-    uint32_t const base_code = G_AbilityCode(code);
-    float speed = speed_text ? (float)atof(speed_text) : 0.0f;
-    vec2_t offset, direction;
-    float horizontal_distance, spatial_distance;
-    vec3_t endpoint;
-    edict_t *missile;
-    channel_t *flight;
-
-    if (!caster || !point || !art || !*art) return;
-    if ((!isfinite(speed) || speed <= 0.0f) && base_code != code) {
-        speed_text = S_SpellString(base_code, "Missilespeed", 0);
-        speed = speed_text ? (float)atof(speed_text) : 0.0f;
-    }
-    if (!isfinite(speed) || speed <= 0.0f) return;
-    offset = Vector2_sub(point, &caster->s.origin2);
-    horizontal_distance = Vector2_len(&offset);
-    if (horizontal_distance <= 0.001f) return;
-    direction = Vector2_scale(&offset, 1.0f / horizontal_distance);
-    missile = G_Spawn();
-    if (!missile) return;
-    missile->class_id = code;
-    missile->owner = caster;
-    missile->s.player = caster->s.player;
-    missile->s.origin = caster->s.origin;
-    missile->s.origin2 = caster->s.origin2;
-    missile->facing = atan2f(direction.y, direction.x);
-    missile->s.model = G_RegisterModel(art);
-    if (!missile->s.model) { G_FreeEdict(missile); return; }
-    G_InheritUnitTeamColor(missile, caster);
-    flight = G_AddChannel(missile);
-    if (!flight) { G_FreeEdict(missile); return; }
-    flight->owner_spawn_time = caster->spawn_time;
-    flight->origin = *point;
-    endpoint = MAKE(vec3_t, point->x, point->y, CM_GetHeightAtPoint(point->x, point->y));
-    spatial_distance = Vector3_distance(&missile->s.origin, &endpoint);
-    missile->velocity = speed / 1000.0f * spatial_distance / horizontal_distance;
-    missile->movetype = MOVETYPE_FLYMISSILE;
-    missile->aiflags |= AI_PROJECTILE_FIXED_TARGET;
-    missile->currentmove = &brewmaster_breath_move;
-    G_StartProjectilePresentation(missile);
-}
-
 bool S_BrewmasterHazeMiss(edict_t const *victim) {
     heroabilitystatus_t const *status = unit_findstatus((edict_t *)victim, BREW_HAZE);
     uint32_t rank, code;
@@ -117,46 +65,12 @@ static void brewmaster_ignite(edict_t *caster, edict_t *victim, uint32_t code, u
     burn->think = brewmaster_burn_think;
 }
 
-/* DataC is the cone length; DataD its terminal width. DataB caps the sum
- * of initial damage from one cast, while DataA is damage per eligible unit.
- * The hit corridor starts at the caster, not at the clicked endpoint. */
-void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t code) {
-    uint32_t rank = S_SpellLevel(caster, code);
-    vec2_t direction, start;
-    float length = MAX(0.0f, S_SpellData(code, rank, 3));
-    float start_radius = MAX(0.0f, S_SpellNumber(code, ABILITY_NUMBER_AREA, rank));
-    float end_radius = MAX(start_radius, MAX(0.0f, S_SpellData(code, rank, 4)));
-    float damage = MAX(0.0f, S_SpellData(code, rank, 1));
-    float budget = MAX(0.0f, S_SpellData(code, rank, 2));
-    float remaining = budget > 0.0f ? budget : FLT_MAX;
-    if (!caster || !point || length <= 0.0f) return;
-    start = caster->s.origin2;
-    direction = Vector2_sub(point, &start);
-    float distance = Vector2_distance(point, &start);
-    if (distance <= 0.001f) return;
-    direction = Vector2_scale(&direction, 1.0f / distance);
-    brewmaster_breath_projectile(caster, code, point);
-    G_SpawnAbilityEffectTarget(code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
-    FILTER_EDICTS(victim, remaining >= 1.0f && victim != caster &&
-                  S_SpellIsAliveTarget(victim) && S_SpellIsEnemy(caster, victim) &&
-                  S_SpellAllowsAreaTarget(code, caster, victim)) {
-        vec2_t relative = Vector2_sub(&victim->s.origin2, &start);
-        float along = relative.x * direction.x + relative.y * direction.y;
-        float across = fabsf(relative.x * direction.y - relative.y * direction.x);
-        float const frac = MIN(1.0f, MAX(0.0f, along / length));
-        float const radius = start_radius + (end_radius - start_radius) * frac;
-        if (along < 0.0f || along > length + victim->collision ||
-            across > radius + victim->collision) continue;
-        int dealt = (int)MIN(damage, remaining);
-        if (dealt <= 0 || !S_SpellDamage(victim, caster, dealt)) continue;
-        remaining -= (float)dealt;
-        G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, victim, NULL, true);
-        if (!M_IsDead(victim)) {
-            heroabilitystatus_t const *haze = unit_findstatus(victim, BREW_HAZE);
-            if (haze && (!haze->timestamp || haze->timestamp > G_Time()))
-                brewmaster_ignite(caster, victim, code, rank);
-        }
-    }
+/* Sample Haze when the advancing wave reaches this victim (#1824). */
+void S_BrewmasterBreathHit(edict_t *caster, edict_t *victim, carrionWave_t const *wave) {
+    G_SpawnAbilityEffectTarget(wave->ability, WC3_EFFECT_TARGET, 0, victim, NULL, true);
+    heroabilitystatus_t const *haze = unit_findstatus(victim, BREW_HAZE);
+    if (!M_IsDead(victim) && haze && (!haze->timestamp || haze->timestamp > G_Time()))
+        brewmaster_ignite(caster, victim, wave->ability, wave->level);
 }
 
 /* The Strong Drink bottle is homing. Its impact, not the click, samples the

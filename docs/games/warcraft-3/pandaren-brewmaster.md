@@ -9,18 +9,28 @@ reported active TFT data and are **not** hardcoded in the implementation.
 
 Breath of Fire uses `DataA` initial damage, `DataB` total initial-damage budget,
 `DataC` length, `DataD` terminal cone width, and `DataE` ignition damage per
-second. The corridor extends **from the caster toward the target point**. It
-uses the authored area targeting rules plus enemy relationship, so allied units
-outside the hostile effect are not burned. An eligible unit already carrying
-`BNdh` gets the `BNbf` burn status. The initial cone hit does not consume Haze.
+second. `ANbf` inherits from `AUcs`. The point chooses the direction for the
+shared Carrion Swarm wave in `s_area_spell.c`. Its first circle leads the
+caster by `Area`, then widens from `Area` to `DataD` over `DataC` travel.
+The radius includes target collision. Clipping the target centre at `DataC`
+missed a Scout Tower at (420, 260) with a 375 travel distance (#1824).
+The wave records hits and the remaining budget across saves. At impact,
+`S_BrewmasterBreathHit` checks for `BNdh` and starts the `BNbf` burn without
+consuming Haze.
 
 Ignition is owned by a dispellable `BNbf` status and a saveable one-second
 thinker keyed to the status instance. New applications replace the previous
 status: its old thinker retires without applying extra damage. Dispel, target
 death and expiration stop damage. `BNbf` target art is owned by the status.
-`ANbf`'s authored `BreathOfFireMissile.mdl` travels toward the selected point as
-presentation only; the cone damage still resolves through the gameplay path.
+`ANbf`'s `BreathOfFireMissile.mdl` travels with the wave at the profile's
+`Missilespeed` (1050). Missing art leaves the damage wave active.
 The persistent `BreathOfFireDamage.mdl` target effect appears on ignited units.
+
+The Breath of Fire round of `tools/parity/probes/hero-effects-neutral1.j`
+aims 250 ahead. At ranks 1/2/3 the tower took 65/125/170 at 0.60/0.70/0.60 s
+in 1.29.2 and 0.70/0.70/0.60 s natively. The Gryphon took damage at 0.50 s
+in both. `wc3_brewmaster.breath_wave_reaches_tower_after_near_units` saves
+after the Gryphon hit and checks that the tower still takes damage.
 
 Drunken Haze (`ANdh`, `Acdh`) launches the authored homing bottle and samples
 its `Area` at impact. The resulting `BNdh` status owns its duration, target art,
@@ -71,8 +81,8 @@ Pulverize, Taunt, Resistant Skin; Fire: Permanent Immolation, Resistant Skin).
 
 ## Remaining retail parity / limitations
 
-- Precise Breath of Fire cone sampling, target-order damage cap, projectile
-  travel time and ignition tick phase have not been compared with retail.
+- Exact cone edges, target order at the damage cap and ignition tick phase
+  remain unverified. The rank-one tower hit is one native frame late.
 - Drunken Haze impact after primary target death and exact bottle arc/audio
   are not yet retail-verified.
 - The linked hero is suspended rather than moved to an explicit separate realm.
