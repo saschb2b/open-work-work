@@ -221,6 +221,9 @@ static edict_t *cargo_drop_unit(edict_t *transport, uint32_t index) {
     hold->units[hold->count] = NULL;
     if (!unit) return NULL;
 
+    if (unit->orders && unit->orders->resource_goal == transport && cargo_is_entangled_mine(transport) &&
+        S_HarvestRememberedGoalValid(unit, transport))
+        S_HarvestRememberGoal(unit, NULL);
     {
         bool const was_corpse = S_CorpseCargoIsStored(unit);
         cargo_place_unloaded_unit(transport, unit);
@@ -471,6 +474,16 @@ bool S_CargoTryLoad(edict_t *transport, edict_t *target) {
     if (!cargo_target_in_range(transport, target)) return false;
     cargo_add_unit(transport, target);
     return S_CargoTransportForUnit(target) == transport;
+}
+
+bool S_CargoIsEntangledHarvester(edict_t const *unit, edict_t *mine) {
+    cargo_t const *hold = G_GetCargo(mine);
+    if (!hold || !unit || !unit->orders || unit->orders->resource_goal != mine ||
+        !S_HarvestRememberedGoalValid(unit, mine) || M_IsDead(mine) || !cargo_is_entangled_mine(mine))
+        return false;
+    FOR_LOOP(i, hold->count)
+        if (hold->units[i] == unit) return true;
+    return false;
 }
 
 bool S_CorpseCargoTryLoad(edict_t *transport, edict_t *target) {
@@ -733,6 +746,14 @@ static void cargo_board_cancel(edict_t *unit) {
 
 static umove_t cargo_board_move_walk, cargo_board_move_wait;
 
+/* Worker-initiated boarding keeps the mine as the worker's resource goal while it harvests.
+ * A transport-initiated load still clears the passenger's goal in cargo_add_unit. */
+static bool cargo_board_worker(edict_t *unit, edict_t *transport) {
+    if (!S_CargoTryLoad(transport, unit)) return false;
+    if (cargo_is_entangled_mine(transport)) S_HarvestRememberGoal(unit, transport);
+    return true;
+}
+
 static void ai_cargo_board_walk(edict_t *unit) {
     edict_t *transport = unit ? unit->orders->resource_goal : NULL;
     float distance, step;
@@ -755,7 +776,7 @@ static void ai_cargo_board_walk(edict_t *unit) {
             unit_setmove(unit, &cargo_board_move_wait);
             return;
         }
-        if (!S_CargoTryLoad(transport, unit)) cargo_board_cancel(unit);
+        if (!cargo_board_worker(unit, transport)) cargo_board_cancel(unit);
         return;
     }
     if (!unit->goalentity || !unit->goalentity->inuse) {
@@ -792,7 +813,7 @@ bool S_CargoOrderBoard(edict_t *unit, edict_t *transport) {
             unit_setmove(unit, &cargo_board_move_wait);
             return true;
         }
-        return S_CargoTryLoad(transport, unit);
+        return cargo_board_worker(unit, transport);
     }
     G_ClearUnitOrderQueue(unit);
     unit->orders->follow_target = NULL;

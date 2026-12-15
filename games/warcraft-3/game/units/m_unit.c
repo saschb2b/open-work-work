@@ -1004,6 +1004,11 @@ uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     if (id && G_ProductionHasNoScriptOrder(self)) return 0;
     /* A Smart ground rally changes the producer's target metadata and reads idle in 1.29.2 (#1976). */
     if (id == G_OrderId("smart") && issued_order_point_valid[self->s.number] && G_UnitHasRally(self)) return 0;
+    /* A Wisp's boarding move ends in the hold, but Harvest remains current for JASS while it mines (#2195). */
+    if (!id && self && (self->s.renderfx & RF_HIDDEN) && !M_IsDead(self) &&
+        G_GetIssuedOrderId(self) == G_OrderId("harvest") &&
+        S_CargoIsEntangledHarvester(self, G_GetIssuedOrderTarget(self)))
+        return G_OrderId("harvest");
     return id == G_OrderId("patrol") && issued_order_point_valid[self->s.number] ? ORDER_ID_PATROLLING : id;
 }
 
