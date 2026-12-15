@@ -233,30 +233,21 @@ void G_ActivateHeroKey(edict_t *clent, uint32_t slot) {
 
 void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number) {
     gameClient_t *client;
-    edict_t *worker = NULL;
-    uint32_t number;
 
     if (!clent || !(client = clent->client)) return;
 
-    /* The HUD embeds its precomputed next worker as a hint. Never reuse the
-     * worker selected by the previous activation; rapid repeated clicks must
-     * still advance even before the dirty layer has crossed the network. */
-    if (hinted_number > 0 && hinted_number < globals.num_edicts &&
-        hinted_number != client->shortcuts.last_idle_worker) {
-        edict_t *hinted = &globals.edicts[hinted_number];
-        if (G_UnitShowsIdleWorkerShortcut(client, hinted)) worker = hinted;
-    }
-    if (!worker) worker = G_GetNextIdleWorker(client, client->shortcuts.last_idle_worker);
+    /* F8 and the HUD take the first eligible worker in 1.29.2 (#2006). A HUD hint can predate an idle transition. */
+    (void)hinted_number;
+    edict_t *worker = G_GetNextIdleWorker(client, 0);
     if (!worker) {
         client->shortcuts.last_idle_worker = 0;
         G_InvalidateUnitShortcuts(client);
         return;
     }
 
-    number = (uint32_t)(worker - globals.edicts);
     if (!G_SelectShortcutUnit(clent, worker)) return;
     G_CenterShortcutUnit(clent, worker);
-    client->shortcuts.last_idle_worker = number;
+    client->shortcuts.last_idle_worker = (uint32_t)(worker - globals.edicts);
     G_InvalidateUnitShortcuts(client);
 }
 
