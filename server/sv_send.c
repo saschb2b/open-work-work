@@ -183,6 +183,21 @@ client_t *SV_ClientForEntityRecipient(edict_t *ent) {
     return NULL;
 }
 
+/* A sound emitted immediately can outrun its freshly registered filename. Keep the two opcodes in the same
+ * payload when the configstring is still pending or UDP's reliable stream hasn't caught up. The normal reliable
+ * publication still feeds other recipients and future packets. */
+static void SV_SendSoundToClient(client_t *client, uint32_t sound_index, bool immediate) {
+    struct netchan *chan = &client->netchan;
+    sizeBuf_t *msg = SV_ClientMessage(client);
+    uint32_t const index = CS_SOUNDS + sound_index;
+    if (sv.state == ss_game && sv.configstrings[index][0] &&
+        (!sv.syncstrings[index] || (msg == &chan->message && Netchan_IsSequenced(chan) &&
+                                   (chan->inflight_length || Netchan_Reliable(chan)->cursize))))
+        SV_AppendConfigString(msg, index);
+    SZ_Write(msg, sv.multicast.data, sv.multicast.cursize);
+    if (immediate) Netchan_Transmit(NS_SERVER, chan);
+}
+
 /* Encode one Quake 2-compatible sound event and deliver it to the selected
  * recipients.  CHAN_OWNER is a delivery policy and never crosses the wire. */
 void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
@@ -192,7 +207,6 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
     vec3_t const *pos = origin;
     bool owner_only = channel & CHAN_OWNER;
     bool reliable = channel & CHAN_RELIABLE;
-    uint8_t *data;
 
     if (sound_index <= 0 || sound_index >= MAX_SOUNDS || volume < 0.0f || volume > 1.0f || attenuation < 0.0f ||
         attenuation > 4.0f || timeofs < 0.0f || timeofs > 0.255f) {
@@ -236,15 +250,13 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
     if (flags & SND_ENT) MSG_WriteShort(&sv.multicast, (int)ent_num), MSG_WriteByte(&sv.multicast, channel & 7);
     if (flags & SND_POS) MSG_WritePos(&sv.multicast, pos);
 
-    data = sv.multicast.data;
     if (owner_only) {
         client_t *target = SV_ClientForEntityRecipient(ent);
         if (target) {
             FOR_SEAT_CLIENTS(target->edict, cl) { /* each connection of a shared seat hears its player's sounds */
                 /* ...but a reply to one machine's click is that machine's, as its unicasts are (#1391): both heard it */
                 if (target->edict == sv.unicast_view.ent && cl->view != (uint32_t)sv.unicast_view.view) continue;
-                SZ_Write(SV_ClientMessage(cl), data, sv.multicast.cursize);
-                if (reliable) Netchan_Transmit(NS_SERVER, &cl->netchan);
+                SV_SendSoundToClient(cl, sound_index, reliable);
             }
         } else if (!ent || SV_PlayerConnected(ent, ent->s.player)) { /* a computer's unit has no listener (#1346) */
             fprintf(stderr, "SV_StartSound: recipient unavailable for player=%u sound=%d\n",
@@ -252,10 +264,8 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
         }
     } else {
         FOR_LOOP(i, svs.num_clients)
-            if (svs.clients[i].state == cs_spawned && SV_ClientHearsSound(&svs.clients[i], ent, origin)) {
-                SZ_Write(SV_ClientMessage(&svs.clients[i]), data, sv.multicast.cursize);
-                if (reliable) Netchan_Transmit(NS_SERVER, &svs.clients[i].netchan);
-            }
+            if (svs.clients[i].state == cs_spawned && SV_ClientHearsSound(&svs.clients[i], ent, origin))
+                SV_SendSoundToClient(&svs.clients[i], sound_index, reliable);
     }
     SZ_Clear(&sv.multicast);
 }
