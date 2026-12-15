@@ -9,6 +9,7 @@
 
 #include "hud_local.h"
 #include "hud_utils.h"
+#include "hud/command_card_refresh.h"
 #include "../skills/s_skills.h"
 #include "../units/stock.h"
 
@@ -1751,6 +1752,7 @@ void Get_Commands_f(edict_t *ent) {
     }
     memset(&ent->client->menu, 0, sizeof(ent->client->menu));
     if (!selected || (!G_UnitCanControl(ent->client, selected) && !G_ShopShowsMerchandise(ent->client, selected))) {
+        UI_TrackCommandMana(ent->client, NULL, NULL, 0);
         UI_ClearLayer(ent, LAYER_COMMANDBAR);
         return;
     }
@@ -1808,6 +1810,7 @@ void Get_Commands_f(edict_t *ent) {
     FOR_LOOP(i, count) {
         UI_WriteCommandButtonFrame(&buttons[i]);
     }
+    UI_TrackCommandMana(ent->client, selected, buttons, count);
     if (count) UI_WriteTooltipFrame();
     UI_WriteEnd(ent);
     UI_SetCurrentClient(previous_ui_client);

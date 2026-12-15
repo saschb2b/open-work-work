@@ -9,6 +9,7 @@
 #include "hud_local.h"
 
 #define UI_DISABLED_ICON_SHADE 96 // 0-255 colour multiply; about the brightness of retail DISBTN art; tints an enabled icon standing in for missing DIS art
+#define UI_LOW_MANA_RED_GREEN 64 // 0-255 colour multiply; retail quarters the icon's red and green and keeps blue
 
 /* What UI_FormatTooltipLevel writes a tooltip from: the command's type (its prices), its texts, the level and producer
  * that price a research or a building upgrade, and `unpriced` for a button listing unmet requirements. */
@@ -246,6 +247,8 @@ static void UI_SetCommandButtonImage(uiFrame_t *frame, gameCommandButton_t const
     frame->tex.index = 0;
     if (!dimmed) {
         frame->tex.index = GI_ImageIndex(&gi, button->art);
+        if (!button->indicator && button->mana_dimmed)
+            frame->color = MAKE(color32_t, UI_LOW_MANA_RED_GREEN, UI_LOW_MANA_RED_GREEN, 255, 255);
         return;
     }
     prefix = Theme_PlayerString(ui_current_client, "CommandButtonDisabledArtPath", NULL);

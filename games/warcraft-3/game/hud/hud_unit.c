@@ -475,6 +475,8 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     }
     if (ability_code) {
         button->manacost = S_SpellUnitCost(ent, ability_code, text_level);
+        /* Low mana affects the icon. The input still reaches the spell's refusal path. */
+        button->mana_dimmed = !research && !toggle_on && button->manacost > 0 && ent->mana.value < button->manacost;
     }
     if (!button->art[0]) {
         fprintf(stderr,

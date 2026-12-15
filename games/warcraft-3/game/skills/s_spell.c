@@ -382,7 +382,11 @@ bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, floa
 }
 bool S_SpellSetUnitCost(edict_t *caster, uint32_t code, uint32_t level, int32_t cost) {
     abilityCooldownSet_t *set = spell_unit_set(caster, code, level);
-    return set && (set->cost = cost, set->fields |= ABILITY_SET_COST, true);
+    if (!set) return false;
+    set->cost = cost;
+    set->fields |= ABILITY_SET_COST;
+    G_InvalidateUnitCommands(caster);
+    return true;
 }
 
 /* Every rank's set cooldown and cost leave with the ability (UnitRemoveAbility). */
@@ -3112,6 +3116,27 @@ static void spell_cursor_area(edict_t *clent, edict_t *caster, abilityitem_t con
     S_SpellCursorSplat(clent, area);
 }
 
+/* Resolve the point cursor before opening target mode so a missing Tiny Structure has no dead Cancel button. */
+static void spell_arm_point_command(edict_t *clent, edict_t *caster, abilityitem_t *item) {
+    ability_t const *spell = item->ability;
+    uint32_t const code = item->code;
+    if (spell_is_tiny_structure(spell) && !spell_tiny_cursor_show(clent, caster, code)) {
+        fprintf(stderr, "spell_cmd: Tiny Structure '%.4s' has no buildable UnitID\n", (cstring_t)&code);
+        return;
+    }
+    UI_AddCancelButton(clent);
+    clent->client->menu.ability_code = code;
+    abilityCall_t target_mode = MAKE(abilityCall_t, .item = item);
+    spell->proc(caster, A_SPELL_TARGET_MODE, &target_mode);
+    if (target_mode.spell_entity_target_mode) {
+        clent->client->menu.on_location_selected = NULL;
+        clent->client->menu.on_entity_selected = spell_ability_entity_target_selected;
+    } else {
+        if (!spell_is_tiny_structure(spell)) spell_cursor_area(clent, caster, item);
+        clent->client->menu.on_location_selected = spell_point_target_selected;
+    }
+}
+
 /* Shared command entry point for all spell abilities.  Sets up the appropriate
  * target-selection UI based on ability_t.target_type, or executes
  * immediately for no-target spells. */
@@ -3186,7 +3211,16 @@ void spell_cmd(edict_t *clent) {
     }
 
 
-    switch (S_SpellTargetTypeForCode(spell, code)) {
+    spellTargetType_t const aim = S_SpellTargetTypeForCode(spell, code);
+    if (aim != SPELL_TARGET_NONE && !clent->client->menu.ability_item) {
+        uint32_t const rank = S_SpellLevel(caster, code);
+        /* An unaffordable spell reports its refusal on button activation, before opening targeting. */
+        if (!S_SpellCanPay(caster, code, rank)) {
+            spell_activation_check(clent, caster, code, rank, false, NULL);
+            return;
+        }
+    }
+    switch (aim) {
     case SPELL_TARGET_NONE:
         spell_no_target_execute(clent);
         break;
@@ -3196,28 +3230,9 @@ void spell_cmd(edict_t *clent) {
         clent->client->menu.on_location_selected = spell_unit_point_refused;
         if (spell->proc == CAbilityChannel) spell_cursor_area(clent, caster, &item);
         break;
-    case SPELL_TARGET_POINT: {
-        /* Resolve the Tiny cursor before opening target mode: the Cancel
-         * button used to be added first, so an unresolvable cursor (an AIbg
-         * row without a UnitID) left a dead Cancel button with no
-         * on_location_selected handler behind it. */
-        if (spell_is_tiny_structure(spell) && !spell_tiny_cursor_show(clent, caster, code)) {
-            fprintf(stderr, "spell_cmd: Tiny Structure '%.4s' has no buildable UnitID\n", (cstring_t)&code);
-            return;
-        }
-        UI_AddCancelButton(clent);
-        clent->client->menu.ability_code = code;
-        abilityCall_t target_mode = MAKE(abilityCall_t, .item = &item);
-        spell->proc(caster, A_SPELL_TARGET_MODE, &target_mode);
-        bool const entity_target = target_mode.spell_entity_target_mode;
-        if (entity_target) {
-            clent->client->menu.on_location_selected = NULL;
-            clent->client->menu.on_entity_selected = spell_ability_entity_target_selected;
-        } else if (!spell_is_tiny_structure(spell)) spell_cursor_area(clent, caster, &item);
-        if (!entity_target)
-            clent->client->menu.on_location_selected = spell_point_target_selected;
+    case SPELL_TARGET_POINT:
+        spell_arm_point_command(clent, caster, &item);
         break;
-    }
     case SPELL_TARGET_UNIT_OR_POINT: {
         /* Clicking a unit targets it; clicking the ground targets the point
          * (Carrion Swarm, Shockwave, Channel with DataB 3). */
