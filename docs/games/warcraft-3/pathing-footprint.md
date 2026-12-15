@@ -61,6 +61,35 @@ would have gone to the second ring.
 
 ## Not matched yet
 
+The footprint also affects where a ground unit appears (#2516). On flat terrain at 1024×768,
+create the unit at (0, 0), then use `SetUnitPosition` to move it to (261, 5) and centre the camera
+on each point. Both engines report those exact coordinates. In 1.29.2 the model and circle move
+together when only the collision changes. The offset persists away from the cell corner.
+
+| Unit | Stock collision | Retail circle x | Edited collision | Retail circle x |
+|---|---:|---|---:|---|
+| Footman | 31 | 483–522 | 32 | 492–531 |
+| Priest | 16 | 483–522 | 15 | 492–531 |
+| Archer | 32 | 492–531 | 48 | 483–522 |
+
+Both positions give the same spans. The bottom is y 336 for even footprints and 328–329 for odd
+ones. Count pixels near the unit with G > 100 and G more than 42 above R and B. Open Work Work
+draws all three stock circles at x 492–531, bottom 329–330. Take care with a change to the snapshot
+origin. The client's `CL_AddBuildingPlacementGrid` also uses it for the placement preview.
+
+Run the [flat map recipe](move-unreachable-goal.md#running-it) through `-jassgen` with output
+`build/gen.w3x`. Use the same data folder `D` for the collision control.
+
+```sh
+P=tools/parity/probes
+build/bin/maptool -objects build/gen.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq" \
+  -obj hfoo.ucol=32 -obj hmpr.ucol=15 -obj earc.ucol=48 -save build/edited.w3x
+for map in gen edited; do
+  python3 "$P/input-probe.py" "$P/input-anchors.j" "$P/input-anchors.txt" --stock "$PWD/build/$map.w3x" --timeout 150
+  cp -r build/parity/input-anchors "build/anchors-$map"
+done
+```
+
 1.29.2 ranks the free cells for a blocked point order by their distance from the **target's cell centre**, and in a
 tie keeps the side the mover comes from. Ordered to the wall's centre line (-640, 640), whose cell centre is 656,
 collision 8 and 40 went over the wall to the nearer cell above (784, 816) even from below; collision 20 and 48, whose
