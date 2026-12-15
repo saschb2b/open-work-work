@@ -38,8 +38,12 @@ and a drink came during either leg.
 
 ## How the engine does it
 
-`T_DamageInternal` (`skills/s_attack.c`) calls `G_BotUnitHit` (`g_bot.c`) for a weapon's primary hit, a sword's
-or a missile's impact (`g_phys.c` reaches it through `S_ResolveAttackHitWithArrow`). The call comes before the
+`T_DamageInternal` (`skills/s_attack.c`) calls `G_BotUnitHit` (`ai/g_bot.c`) for primary hits, splash and cleave.
+In the seated TFT trials for #1652, a Paladin near 405/1000 life gained 250 before the damage callback for
+both Demolisher splash and Pit Lord Cleave aimed at a different unit. These paths used to call generic
+`T_Damage`, losing the hit source. `HIT_AREA` preserves it without enabling primary effects such as Pillage
+or changing the event's attack flag. `t_bot_secondary_hit.c` also checks that a hit crossing the missing-life
+threshold leaves the potion available for the next hit. The call comes before the
 damage event and the damage. A computer unit with a running script checks its carried items from newest pickup
 to oldest. Each use changes the life and cooldowns used to evaluate the next item (`G_BotRestoreValue`
 with `hit`):
@@ -82,8 +86,8 @@ item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown,
 
 ## Not settled
 
-- **Other damage.** The #1652 probes saw Healing before measured Storm Bolt, Demolisher splash, Pit Lord Cleave,
-  and scripted damage. Earlier scripted-damage rows gave a different answer. Those trigger conditions remain on
+- **Other damage.** The #1652 probes saw Healing before Storm Bolt and scripted damage.
+  Earlier scripted-damage rows gave a different answer. Those trigger conditions remain on
   [#1652](https://github.com/saschb2b/open-work-work/issues/1652), along with buff and mana items.
 - **Non-Hero Salve selection and cadence.** In the #1654 probe, an authored Peasant used Salve with 56 or 80 life
   missing at 2.301 s. An authored Priest used it with 130 life missing at 4.301 s and kept it with 80 missing
