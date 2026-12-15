@@ -1,0 +1,1 @@
+- **JASS decimal literals and real sums follow Warcraft III rounding.** Custom maps get the measured results for small offsets, decimal boundaries and expressions such as `R2I(1.1 * 10.0)`.

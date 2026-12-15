@@ -7,5 +7,7 @@
 #include "jparser.h"
 
 vmprogram_t VM_Compile(token_t const *token);
+float jass_real_add(float a, float b);
+float jass_real_literal(cstring_t text);
 
 #endif /* jvm_h */
