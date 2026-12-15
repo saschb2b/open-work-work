@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_save.h"
+#include "ai/bot_site.h"
 #include "ai/bot_tree.h"
 #include "ai/bot_salve.h"
 #include "jass/jass.h"
@@ -82,14 +83,6 @@ typedef enum {
     BOT_HERO_REVIVED, /* the player's dead Hero of the type entered an Altar's revive queue */
     BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
 } botHeroRequest_t;
-
-/* What one building of a SetProduce request came to; G_BotProduce dispatches on it (G_BotBuildNearTown and
- * G_BotBuildOnTownMine decide). */
-typedef enum {
-    BOT_BUILD_NONE, /* no worker or no site: the request stops */
-    BOT_BUILD_STARTED, /* a worker took the order */
-    BOT_BUILD_HELD, /* the order was refused over the computer's own unit on the site; the next unit asks again */
-} botBuild_t;
 
 /* When a computer hero uses an item of one class, read by the hero item policy. The moments of the classes that
  * restore nothing are 1.29.2's, measured (docs/games/warcraft-3/player-ai.md#heroes-use-their-items). */
@@ -1206,40 +1199,26 @@ static botBuild_t G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_
     /* The search is centred on the town, not on its hall: with the hall gone no building was ever ordered again,
      * the hall itself least of all. A request that names no town still goes to the first one. */
     int32_t const town = town_id < 0 ? 0 : town_id;
-    vec2_t const *origin = G_BotTownOrigin(player, town), *sites;
+    vec2_t const *origin = G_BotTownOrigin(player, town);
     edict_t const *mine;
-    edict_t **crew;
-    uint32_t count, workers = 0;
-    bool built = false, held = false;
+    botSiteQuery_t query = { .class_id = class_id };
     if (!bot || !origin || G_BotBuildPending(player)) return BOT_BUILD_NONE;
-    /* Fix (#1414): 1.29.2 searches from halfway between the hall and its mine and keeps both clear (G_BotBuildSites);
+    /* Fix (#1414): 1.29.2 searches from halfway between the hall and its mine and keeps both clear;
      * the search ran round the hall and put the first Farms in the mine's path. */
     mine = G_BotTownMine(player, town);
-    sites = G_BotBuildSites(&MAKE(botSiteQuery_t, .hall = G_BotTown(player, town), .mine = mine, .class_id = class_id,
-        .center = bot->town_spot_valid ? bot->town_spot : mine ? MAKE(vec2_t, (origin->x + mine->s.origin2.x) * 0.5f,
-        (origin->y + mine->s.origin2.y) * 0.5f) : *origin), &count);
+    query.center = mine ? Vector2_lerp(origin, &mine->s.origin2, 0.5f) : *origin;
+    if (bot->town_spot_valid) query.center = bot->town_spot;
     /* Fix (#1481): the order goes to the newest free worker that reaches the site. 1.29.2 gave a town's five
      * Peasants their Farms from the last made to the first; the oldest, first in edict order, was given each. */
-    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) workers++;
-    if (!workers) return BOT_BUILD_NONE;
-    crew = gi.MemAlloc(workers * sizeof(*crew));
-    workers = 0;
-    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) crew[workers++] = worker;
-    qsort(crew, workers, sizeof(*crew), G_BotNewerFirst);
-    for (uint32_t i = 0; i < count && !built && !held; i++) for (uint32_t w = 0; w < workers && !built && !held; w++) {
-        vec2_t from;
-        if (!G_BotWorkerStart(crew[w], &from) || !G_BotBuildSiteReachable(crew[w], &from, &sites[i])) continue;
-        if (G_EvaluateBotSitePlacement(crew[w], class_id, &sites[i]) != PLACE_OK) break; /* the next site */
-        built = G_IssueBuildOrder(crew[w], class_id, &sites[i]);
-        /* Fix (#1512): the search took the next site past one its own unit that cannot be shoved stood on. 1.29.2
-         * asked for that site again each second, every order refused, and built nothing (fbBpark). */
-        held = !built && G_EvaluateBuildPlacement(crew[w], class_id, &sites[i], NULL) == PLACE_UNIT_BLOCKED;
-        /* Fix (#1522): only an accepted order was reported. 1.29.2 fired the issued point order for each of the AI's
-         * refused ones too, with the building's id and the site (fbBpark); a script's refused order fires none. */
-        if (held) G_PublishIssuedPointOrder(crew[w], class_id, &sites[i], crew[w]->s.player, "build");
-    }
-    gi.MemFree(crew);
-    return built ? BOT_BUILD_STARTED : held ? BOT_BUILD_HELD : BOT_BUILD_NONE;
+    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) ARRAY_COUNT(query.crew)++;
+    if (!ARRAY_COUNT(query.crew)) return BOT_BUILD_NONE;
+    query.crew = gi.MemAlloc(ARRAY_COUNT(query.crew) * sizeof(*query.crew));
+    ARRAY_COUNT(query.crew) = 0;
+    FILTER_EDICTS(worker, G_BotBuilder(player, worker, class_id)) query.crew[ARRAY_COUNT(query.crew)++] = worker;
+    qsort(query.crew, ARRAY_COUNT(query.crew), sizeof(*query.crew), G_BotNewerFirst);
+    botBuild_t const result = G_BotOrderBuilding(&query);
+    gi.MemFree(query.crew);
+    return result;
 }
 
 /* A Keep, a Guard Tower or a Spirit Tower is in no worker's Builds: it is the Upgrade of a building the player
@@ -1460,6 +1439,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     /* The town may have no hall: undead.ai's harvest_gold calls HarvestGold(town, 5) behind TownHasMine alone. Its
      * workers gather at the site and carry to the drop-off their own ability finds. */
     if (!bot || peons <= 0 || !(target = G_BotHarvestTarget(player, town_id, resource))) return;
+    if (!gold) G_BotPrepareTrees(&bot->towns[town_id]);
     town = G_BotTown(player, town_id);
     /* elf.ai gathers at its expansion with HarvestGold(T+1, 5) and never asks for an Entangled Gold Mine, and a
      * Wisp gathers at no other mine: the town's Tree of Life entangles a free mine first. Nothing did, so a Night

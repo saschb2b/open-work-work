@@ -24,12 +24,13 @@ enum {
 /* 1.29.2's path textures of the four structures: 16x16Simple, 4x4SimpleSolid, 10x10Simple, 16x16Goldmine. */
 static char const bbs_data_slk[] =
     "ID;PWXL;N;E\n"
-    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"race\"\nC;Y1;X3;K\"pathTex\"\n"
-    "C;Y2;X1;K\"htow\"\nC;Y2;X2;K\"human\"\nC;Y2;X3;K\"PathTextures\\16x16Simple.tga\"\n"
+    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"race\"\nC;Y1;X3;K\"pathTex\"\nC;Y1;X4;K\"buffRadius\"\nC;Y1;X5;K\"buffType\"\n"
+    "C;Y2;X1;K\"htow\"\nC;Y2;X2;K\"human\"\nC;Y2;X3;K\"PathTextures\\16x16Simple.tga\"\nC;Y2;X4;K8\nC;Y2;X5;K\"townhall\"\n"
     "C;Y3;X1;K\"hhou\"\nC;Y3;X2;K\"human\"\nC;Y3;X3;K\"PathTextures\\4x4SimpleSolid.tga\"\n"
-    "C;Y4;X1;K\"halt\"\nC;Y4;X2;K\"human\"\nC;Y4;X3;K\"PathTextures\\10x10Simple.tga\"\n"
-    "C;Y5;X1;K\"ngol\"\nC;Y5;X2;K\"other\"\nC;Y5;X3;K\"PathTextures\\16x16Goldmine.tga\"\n"
-    "C;Y6;X1;K\"hpea\"\nC;Y6;X2;K\"human\"\nE\n";
+    "C;Y4;X1;K\"halt\"\nC;Y4;X2;K\"human\"\nC;Y4;X3;K\"PathTextures\\10x10Simple.tga\"\nC;Y4;X4;K9\nC;Y4;X5;K\"factory\"\n"
+    "C;Y5;X1;K\"ngol\"\nC;Y5;X2;K\"other\"\nC;Y5;X3;K\"PathTextures\\16x16Goldmine.tga\"\nC;Y5;X4;K7\nC;Y5;X5;K\"resource\"\n"
+    "C;Y6;X1;K\"hpea\"\nC;Y6;X2;K\"human\"\n"
+    "C;Y7;X1;K\"hwtw\"\nC;Y7;X2;K\"human\"\nC;Y7;X3;K\"PathTextures\\4x4SimpleSolid.tga\"\nC;Y7;X4;K15\nC;Y7;X5;K\"buffer\"\nE\n";
 static char const bbs_balance_slk[] =
     "ID;PWXL;N;E\n"
     "C;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"goldcost\"\nC;Y1;X3;K\"lumbercost\"\nC;Y1;X4;K\"realHP\"\n"
@@ -37,7 +38,8 @@ static char const bbs_balance_slk[] =
     "C;Y2;X1;K\"htow\"\nC;Y2;X2;K385\nC;Y2;X3;K205\nC;Y2;X4;K1500\nC;Y2;X5;K180\nC;Y2;X6;K1\nC;Y2;X7;K\"unbuildable\"\n"
     "C;Y3;X1;K\"hhou\"\nC;Y3;X2;K80\nC;Y3;X3;K20\nC;Y3;X4;K500\nC;Y3;X5;K35\nC;Y3;X6;K1\nC;Y3;X7;K\"unbuildable\"\n"
     "C;Y4;X1;K\"halt\"\nC;Y4;X2;K180\nC;Y4;X3;K50\nC;Y4;X4;K900\nC;Y4;X5;K60\nC;Y4;X6;K1\nC;Y4;X7;K\"unbuildable\"\n"
-    "C;Y5;X1;K\"ngol\"\nC;Y5;X4;K2000\nC;Y5;X6;K1\nE\n";
+    "C;Y5;X1;K\"ngol\"\nC;Y5;X4;K2000\nC;Y5;X6;K1\n"
+    "C;Y6;X1;K\"hwtw\"\nC;Y6;X4;K300\nC;Y6;X6;K1\nE\n";
 static char const bbs_ui_slk[] =
     "ID;PWXL;N;E\n"
     "C;Y1;X1;K\"unitUIID\"\nC;Y1;X2;K\"isbldg\"\nC;Y1;X3;K\"file\"\n"
@@ -50,7 +52,7 @@ static char const bbs_ability_slk[] =
 
 static UnitAbilities_t const bbs_mine_abilities = { .abilList = "Agld" };
 static UnitBalance_t const bbs_hall_balance = { .type = "TownHall" };
-static UnitProfile_t const bbs_peasant_profile = { .builds = "hhou,halt" };
+static UnitProfile_t const bbs_peasant_profile = { .builds = "hhou,halt,hwtw" };
 
 /* The swapped-in tables and asset reader of one test, and what they replaced. */
 typedef struct {
@@ -174,6 +176,53 @@ void test_first_farm(vec2_t mine, vec2_t block, vec2_t want) {
     bbs_layout(mine.x, mine.y - block.y, block.y);
     if (block.x) bbs_unit(BBS_FARM, block.x, block.y, BBS_PLAYER);
     vec2_t at = bbs_produce(f, BBS_FARM);
+    T_FEQ(at.x, want.x, BBS_EPS);
+    T_FEQ(at.y, want.y, BBS_EPS);
+    bbs_restore(f);
+}
+
+/* The first PLACED Farms already stand when the computer begins its search. */
+void test_farm_orders(vec2_t const *sites, testFarms_t run) {
+    bbsFix_t f = bbs_install();
+    bbs_town(512, 576);
+    FOR_LOOP(i, run.placed) bbs_unit(BBS_FARM, sites[i].x, sites[i].y, BBS_PLAYER);
+    if (run.spot) G_BotShiftTownSpot(f.player, run.spot->x, run.spot->y);
+    for (uint32_t i = run.placed; i < run.count; i++) {
+        vec2_t at = bbs_produce(f, BBS_FARM);
+        T_FEQ(at.x, sites[i].x, BBS_EPS);
+        T_FEQ(at.y, sites[i].y, BBS_EPS);
+    }
+    bbs_restore(f);
+}
+
+/* Shift the town well away from its hall and mine, leaving just the blocker beside the spot. */
+void test_build_buffer(uint32_t id, uint32_t order, vec2_t const want[2]) {
+    FOR_LOOP(i, 2) {
+        bbsFix_t f = bbs_install();
+        bbs_town(512, 576);
+        /* CreateUnit moves the Altar to (±288,1824) before the order is issued. */
+        edict_t *block = bbs_unit(id, i ? -256 : 256, 1792, BBS_PLAYER);
+        WC3_SnapBuildPoint(&block->s.origin2, block->pathtex->width, block->pathtex->height);
+        G_BotShiftTownSpot(f.player, 0, 1792);
+        vec2_t const at = bbs_produce(f, order);
+        T_FEQ(at.x, want[i].x, BBS_EPS);
+        T_FEQ(at.y, want[i].y, BBS_EPS);
+        bbs_restore(f);
+    }
+}
+
+/* Restrict buildability to one 4x4 Farm footprint without changing walking routes. */
+void test_only_farm(vec2_t const *sites, vec2_t want) {
+    uint8_t cells[BBS_CELLS][BBS_CELLS];
+    int32_t const x = (int32_t)((want.x + BBS_HALF) / WC3_BUILD_CELL);
+    int32_t const y = (int32_t)((want.y + BBS_HALF) / WC3_BUILD_CELL);
+    bbsFix_t f = bbs_install();
+    memset(cells, WC3_PATH_UNBUILDABLE, sizeof(cells));
+    for (int32_t j = y - 2; j < y + 2; j++) memset(&cells[j][x - 2], 0, 4);
+    CM_SetupTestPathmap(BBS_CELLS, BBS_CELLS, &cells[0][0]);
+    bbs_town(512, 576);
+    FOR_LOOP(i, 6) bbs_unit(BBS_FARM, sites[i].x, sites[i].y, BBS_PLAYER);
+    vec2_t const at = bbs_produce(f, BBS_FARM);
     T_FEQ(at.x, want.x, BBS_EPS);
     T_FEQ(at.y, want.y, BBS_EPS);
     bbs_restore(f);

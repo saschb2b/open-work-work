@@ -11,28 +11,50 @@
 static float const atl_spots[][2] = {{-896, 0}, {0, -640}, {-576, -576}, {704, -192}, {-768, 320}, {320, -768},
                                      {-1024, -320}, {896, -512}};
 static edict_t *atl_trees[8];
+static pathTex_t *atl_wood, *atl_hall;
+static uint32_t atl_frame;
 
 static edict_t *atl_tree(float x, float y) {
     edict_t *tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), x, y);
     SP_monster_tree(tree);
+    tree->pathtex = atl_wood;
     G_AddDestructable(tree);
     G_GetDestructable(tree)->item_table = (uint32_t)-1;
     tree->targtype = TARG_TREE; tree->health.value = tree->health.max_value = 100;
     return tree;
 }
 
-static void atl_layout(float const spots[8][2]) {
+static pathTex_t *atl_texture(uint32_t side) {
+    pathTex_t *tex = gi.MemAlloc(sizeof(*tex) + side * side * sizeof(color32_t));
+    tex->width = tex->height = side;
+    memset(tex->map, 255, side * side * sizeof(color32_t));
+    return tex;
+}
+
+static void atl_setup(void) {
+    static uint8_t cells[128 * 128];
     reset_entities();
     setup_test_world();
+    setup_test_pathmap(128, 128, cells);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-2048,-2048}, .max = {2048,2048}));
+    atl_frame = level.framenum;
+    level.framenum = 1;
+    atl_wood = atl_texture(4);
+    atl_hall = atl_texture(16);
     level.time = 1000;
     ((mapInfo_t *)level.mapinfo)->players[ATL_PLAYER].playerType = kPlayerTypeComputer;
     game.clients[ATL_PLAYER].jass.controller = 1;
     game.clients[ATL_PLAYER].ps.number = ATL_PLAYER;
     edict_t *hall = alloc_test_unit(MAKEFOURCC('h','t','o','w'), 0, 0);
+    hall->pathtex = atl_hall;
     hall->s.player = ATL_PLAYER;
     hall->svflags |= SVF_MONSTER;
     hall->stand = unit_stand;
     hall->script_unit_types |= 1u << WC3_UNIT_TYPE_TOWNHALL;
+}
+
+static void atl_layout(float const spots[8][2]) {
+    atl_setup();
     for (uint32_t i = 0; i < 8; i++) atl_trees[i] = atl_tree(spots[i][0], spots[i][1]);
 }
 
@@ -42,6 +64,10 @@ static void atl_end(void) {
     G_BotStop(ATL_PLAYER);
     game.clients[ATL_PLAYER].jass.controller = 0;
     reset_entities();
+    gi.MemFree(atl_wood);
+    gi.MemFree(atl_hall);
+    level.framenum = atl_frame;
+    setup_test_world();
 }
 
 static void atl_workers(uint32_t count) {
@@ -78,6 +104,46 @@ void test_twelve_trees(float const spots[12][2], uint32_t const *want) {
     atl_workers(10);
     atl_pass(extra, want, 10);
     atl_end();
+}
+
+/* CM_ReadDoodads prepends each record. Spawn in that order, keeping indices in file order. */
+void test_placed_trees(float const spots[12][2], uint32_t const *want) {
+    edict_t *placed[12];
+    atl_setup();
+    for (int i = 11; i >= 0; i--) {
+        placed[i] = atl_tree(spots[i][0], spots[i][1]);
+        G_GetDestructable(placed[i])->map_placed = true;
+    }
+    memcpy(atl_trees, placed, sizeof(atl_trees));
+    atl_workers(10);
+    atl_pass(placed + 8, want, 10);
+    atl_end();
+}
+
+static void atl_shift(vec2_t offset) {
+    FILTER_EDICTS(ent, ent->inuse && (ent->targtype == TARG_TREE || ent->pathtex == atl_hall))
+        ent->s.origin2 = Vector2_add(&ent->s.origin2, &offset);
+}
+
+/* The hall and stand move together. Optionally run HarvestWood once before any workers exist. */
+void test_wood_passes(testWood_t layout, vec2_t shift, uint32_t const *want) {
+    edict_t *extra[4];
+    pathTex_t *core = NULL;
+    atl_layout(layout.spots);
+    for (uint32_t i = 8; i < layout.count; i++) extra[i - 8] = atl_tree(layout.spots[i][0], layout.spots[i][1]);
+    atl_shift(shift);
+    if (layout.mine) {
+        vec2_t const at = Vector2_add(&shift, layout.mine);
+        edict_t *mine = alloc_test_unit(MAKEFOURCC('n','g','o','l'), at.x, at.y);
+        mine->pathtex = core = atl_texture(8);
+    }
+    if (layout.early) atl_pass(NULL, NULL, 0);
+    level.framenum += layout.delay / FRAMETIME;
+    level.time += layout.delay;
+    atl_workers(10);
+    atl_pass(extra, want, 10);
+    atl_end();
+    if (core) gi.MemFree(core);
 }
 
 /* The flat-map range probes send ten Peasants in one pass, recording every target in order. */
@@ -127,20 +193,25 @@ TEST(wc3_ai_tree_list, a_dead_trees_slot_is_passed_over) {
     atl_end();
 }
 
-/* treectlrefill: two nearer trees N1 (-512,0) and N2 (640,0) stood up as T4 and T1 died; the eight of the next pass
- * got T5, T8, T7, N1, T2, N2, T6, T3: a list made afresh, the turn at slot 6 still. TODO: retail's last two, T6
- * before T3 though T3 is nearer, are its list's heap order (G_BotListTrees); ours are nearest first. */
-TEST(wc3_ai_tree_list, a_tree_left_out_remakes_the_list_at_the_same_slot) {
-    static uint32_t const first[] = {1, 3, 2, 5, 4}, second[] = {4, 7, 6, 8, 1, 9, 2, 5};
+/* treectlrefill. Keep slot six as the next two trees stand up and T4 and T1 die. */
+void test_tree_refill(vec2_t offset, bool delayed, uint32_t const *want) {
+    static uint32_t const first[] = {1, 3, 2, 5, 4};
     edict_t *extra[2];
     atl_begin();
+    atl_shift(offset);
     atl_workers(5);
     atl_pass(NULL, first, 5);
-    extra[0] = atl_tree(-512, 0);
-    extra[1] = atl_tree(640, 0);
+    if (delayed) level.framenum += 1000 / FRAMETIME;
+    extra[0] = atl_tree(offset.x - 512, offset.y);
+    extra[1] = atl_tree(offset.x + 640, offset.y);
     atl_trees[3]->health.value = atl_trees[0]->health.value = 0;
     atl_workers(8);
-    atl_pass(extra, second, 8);
+    atl_pass(extra, want, 8);
     atl_end();
+}
+
+TEST(wc3_ai_tree_list, a_tree_left_out_remakes_the_list_at_the_same_slot) {
+    static uint32_t const second[] = {4, 7, 6, 8, 1, 9, 2, 5};
+    test_tree_refill(MAKE(vec2_t, 0, 0), false, second);
 }
 #endif

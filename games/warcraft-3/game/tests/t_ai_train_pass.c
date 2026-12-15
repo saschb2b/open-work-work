@@ -5,9 +5,9 @@
 static void atp_write(pfWriteType_t type, void const *data) { (void)type; (void)data; }
 static void atp_unicast(edict_t *ent) { (void)ent; }
 
-/* #1606. The fixture Footman takes 60 seconds. Give its copy the measured 20 and let the normal
- * frame loop run both the Barracks and the two-second production script. */
-TEST(wc3_ai_train_pass, a_twenty_second_footman_leaves_a_pass_before_the_next_start) {
+/* The fixture Footman takes 60 seconds. Give its copy the measured 20 and let the normal
+ * frame loop run both the Barracks and the production script. Check the queue every frame. */
+void test_train_passes(cstring_t script, uint32_t interval_ms) {
     static UnitProfile_t const profile = { .trains = "h0FP" };
     int32_t seconds = 20;
     unitModification_t mod = { .modID = MAKEFOURCC('u','b','l','d'), .type = mod_int, .data = &seconds };
@@ -34,16 +34,21 @@ TEST(wc3_ai_train_pass, a_twenty_second_footman_leaves_a_pass_before_the_next_st
     level.started = level.scriptsStarted = true;
     gi.Write = atp_write;
     gi.unicast = atp_unicast;
-    T_ASSERT(G_BotStart(player, "test_ai_train_pass.ai", BOT_MELEE));
+    T_ASSERT(G_BotStart(player, script, BOT_MELEE));
     for (uint32_t ms = 0; ms <= 44000; ms += FRAMETIME) {
         level.time += FRAMETIME;
         globals.RunFrame();
-        T_EQ(G_ProductionQueueCount(bar), ms % 22000 < 20000 ? 1u : 0u);
+        T_EQ(G_ProductionQueueCount(bar), ms % interval_ms < 20000 ? 1u : 0u);
     }
     G_BotStop(2);
     gi.Write = write;
     gi.unicast = unicast;
     G_SetMapUnitOverrides(NULL);
     reset_entities();
+}
+
+/* #1606. The next two-second pass starts another Footman. */
+TEST(wc3_ai_train_pass, a_twenty_second_footman_leaves_a_pass_before_the_next_start) {
+    test_train_passes("test_ai_train_pass.ai", 22000);
 }
 #endif

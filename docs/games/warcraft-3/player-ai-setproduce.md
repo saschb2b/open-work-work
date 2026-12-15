@@ -116,6 +116,14 @@ the 42-second pass, and even stock retail `buildlogq` logged both the fifth fini
 182.102. Millisecond precision cannot establish a tie. Keep the order of `G_BotRunFrame` and
 `G_RunEntities` out of conclusions drawn from rounded event times.
 
+**A waking thread (#2342).** Repeat the direct loop inside `StartThread`. After the check at 20 s
+sleep 0.1 s, then repeat the same cycle from that wake. With a finished Barracks and six Farms,
+retail finished at 20.00266 and 40.10120 and started the next two at 20.10001 and 40.20001.
+Native finished at 20.00000 and 40.10000 and started at 20.10000 and 40.20000. The first pass
+after completion can train again. This control separates the timing of the next check from any
+fixed two-second cooldown. The finishes still fell on opposite sides of a pass in the earlier runs.
+`python3 tools/oww.py test wc3-engine 'wc3_ai_train*'` checks the queue on every frame for both loops.
+
 **Measuring.** `python3 build/probe/run.py buildlogq` (the local retail probe kit; results in
 `build/probe/buildlogq.log`) and the same map natively: `lobby_start_local "Maps/buildlogq.w3m"`, `lobby_config 2 2
 PlunderIsle`, `lobby_slot 0 1 0 1 1 0 0 1 100 Player`, `lobby_slot 1 1 1 2 1 1 1 1 100 Human`, `map
@@ -230,8 +238,8 @@ Farms happen to land, not a cure. Fixed in the route finder: the Farms do not se
 the one side of it they could not reach.
 
 - **What happens.** On PlunderIsle's south-west start the hall stands at (-3520, -5632) and its mine at
-  (-4160, -6080). `G_BotBuildNearTown` (`games/warcraft-3/game/ai/g_bot.c`) searches rings of 64-unit cells around the
-  hall and takes the first cell the worker reaches in a straight line. In the stalled runs the four Farms came to
+  (-4160, -6080). The old search took the first site around the hall with a clear straight line from
+  the worker. The [current search](ai-build-site.md) starts between the hall and mine. In the stalled runs the four Farms came to
   (-3776, -5888), (-3648, -5888) or (-3648, -5952), (-3456, -6016) and (-3328, -5888): a row along the hall's south
   side that closes when the fourth one starts (gold income ends within a second of its `building_started`, 223 s
   in). After that every gold miner and most lumber carriers walk in place just south of the row, around
