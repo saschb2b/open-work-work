@@ -348,7 +348,7 @@ static edict_t *tavern_spawn(void) {
     tavern->data.UnitAbilities = &tavern_abilities;
     tavern->s.player = PLAYER_NEUTRAL_PASSIVE;
     tavern->collision = 32.0f;
-    tavern->spawn_time = G_Time();
+    tavern->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1; /* these Tavern fixtures exercise an open shop */
     G_SetStockSlots(tavern, false, 11);
     gi.LinkEntity(tavern);
     return tavern;
@@ -3042,7 +3042,7 @@ TEST(wc3_items, map_custom_reward_stock_uses_base_item_art_in_shop_buttons) {
     armory->data.UnitAbilities = &sell_items;
     armory->s.player = PLAYER_NEUTRAL_PASSIVE;
     armory->collision = 32.0f;
-    armory->spawn_time = G_Time();
+    armory->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1;
     G_SetStockSlots(armory, true, 11);
     gi.LinkEntity(armory);
 
@@ -3290,7 +3290,8 @@ TEST(wc3_items, neutral_unit_shop_runtime_stock_override_is_immediate_and_replen
     shop = make_unit_test_shop(0, 0);
     params = (shopItemButtonsParams_t){ .client = client, .shop = shop, .buttons = buttons, .max_buttons = 12 };
 
-    /* Campaign stock natives override the authored initial delay immediately. */
+    /* Campaign stock natives override the authored 3 s stock delay as soon as the shop is open. */
+    level.time += SHOP_OPEN_DELAY + 1;
     T_ASSERT(G_AddUnitStock(shop, MAKEFOURCC('n','m','e','r'), 1, 1));
     T_EQ(G_GetShopButtons(&params), 1);
     T_EQ(G_GetStock(shop)->units[0].current, 1);

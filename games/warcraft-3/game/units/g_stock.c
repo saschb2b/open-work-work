@@ -436,8 +436,13 @@ static edict_t *G_FindShopPatronInternal(gameClient_t *client, edict_t *shop, bo
     return best;
 }
 
+static bool G_ShopIsOpening(edict_t const *shop) {
+    return G_Time() - shop->spawn_time <= SHOP_OPEN_DELAY;
+}
+
 edict_t *G_FindShopPatron(gameClient_t *client, edict_t *shop) {
     if (!G_CanUseItemShop(client, shop)) return NULL;
+    if (shop->s.player == PLAYER_NEUTRAL_PASSIVE && G_ShopIsOpening(shop)) return NULL;
     return G_FindShopPatronInternal(client, shop, true);
 }
 
@@ -923,7 +928,8 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
 
     if (!client) return;
     shop = G_GetMainSelectedUnit(client);
-    if (G_IsItemShop(shop) && G_ShopShowsMerchandise(client, shop)) {
+    bool const item_shop = G_IsItemShop(shop) && G_ShopShowsMerchandise(client, shop);
+    if (item_shop) {
         G_InitItemStock(shop);
         wares = G_GetStock(shop);
         if (wares && G_ShopStockDeadlineReached(wares->items, wares->item_count, now)) {
@@ -943,7 +949,11 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
     /* Unit movement does not inherently dirty the shop command card. Keep
      * the selected patron arrow current without a full per-frame search. */
     if (now >= client->shop_patron_refresh_ms) {
-        client->shop_patron_refresh_ms = now + 150u;
+        uint32_t refresh_in = 150u;
+        /* Refresh the selected merchant on its first open frame, between patron polls. */
+        if (item_shop && shop->s.player == PLAYER_NEUTRAL_PASSIVE && G_ShopIsOpening(shop))
+            refresh_in = MIN(refresh_in, SHOP_OPEN_DELAY + 1u - (now - shop->spawn_time));
+        client->shop_patron_refresh_ms = now + refresh_in;
         G_UpdateShopPatronEffect(client);
     }
 }
@@ -1244,10 +1254,10 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     uint32_t lumber;
 
     if (!G_CanUseItemShop(client, shop)) return false;
-    /* Fix (#1767): 1.29.2's shop sold nothing until after SHOP_OPEN_DELAY from its creation; this sold at once.
-     * TODO: the message 1.29.2 shows, and whether a unit shop waits too, were not measured (#2329). */
-    if (G_Time() - shop->spawn_time <= SHOP_OPEN_DELAY) {
-        G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
+    if (G_ShopIsOpening(shop)) {
+        /* A fresh neutral merchant has stock but no active patron (#2329). */
+        if (shop->s.player != PLAYER_NEUTRAL_PASSIVE)
+            G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
     stock_index = G_FindShopItemStock(shop, item_id);
@@ -1325,6 +1335,7 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     float exit_angle;
 
     if (!G_CanUseUnitShop(client, shop)) return false;
+    if (shop->s.player == PLAYER_NEUTRAL_PASSIVE && G_ShopIsOpening(shop)) return false;
     stock_index = G_FindShopUnitStock(shop, unit_id);
     if (stock_index < 0) return false;
     wares = G_GetStock(shop); /* The lookup initializes and attaches the stock record. */

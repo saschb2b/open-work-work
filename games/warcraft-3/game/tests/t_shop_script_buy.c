@@ -4,6 +4,7 @@
  * and IssueNeutralImmediateOrderById for a player buying from a neutral shop through a customer of theirs in range. */
 #include "test.h"
 #include "../g_local.h"
+#include "../units/stock.h"
 #include "jass/jass.h"
 
 bool run_test_jass(cstring_t src);
@@ -52,22 +53,30 @@ TEST(wc3_custom_maps, script_buys_from_owned_and_neutral_shops) {
     level.mapinfo = &mapinfo;
     G_SetMapUnitOverrides(&mapinfo);
     ok = run_test_jass(
+        "globals\n"
+        "    unit neutral = null\n"
+        "endglobals\n"
         "function main takes nothing returns nothing\n"
         "    local unit owned = null\n"
-        "    local unit neutral = null\n"
         "    call SetAllUnitTypeSlots(11)\n" /* what InitBlizzard sets, bj_MAX_STOCK_UNIT_SLOTS */
         "    set owned = CreateUnit(Player(0), 'h003', 256.0, 192.0, 270.0)\n"
         "    set neutral = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), 'h004', -1024.0, 192.0, 270.0)\n"
         "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, 100)\n"
         "    call BJassAssert(IssueImmediateOrderById(owned, 'h01C'), \"the owner buys from its own shop\")\n"
         "    call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) == 70, \"the sale costs its gold\")\n"
+        "    call BJassAssert(not IssueImmediateOrderById(owned, 'hfoo'), \"a shop sells only its own stock\")\n"
+        "endfunction\n"
+        "function BuyFromNeutral takes nothing returns nothing\n"
         "    call BJassAssert(not IssueNeutralImmediateOrderById(Player(0), neutral, 'h01C'), \"no customer in range\")\n"
         "    call CreateUnit(Player(0), 'hfoo', -1024.0, 64.0, 90.0)\n"
         "    call BJassAssert(IssueNeutralImmediateOrderById(Player(0), neutral, 'h01C'), \"a customer buys\")\n"
         "    call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) == 40, \"the neutral sale costs gold\")\n"
-        "    call BJassAssert(not IssueImmediateOrderById(owned, 'hfoo'), \"a shop sells only its own stock\")\n"
         "endfunction\n");
     T_ASSERT(ok);
+    level.time += SHOP_OPEN_DELAY + 1;
+    jass_callbyname(level.vm, "BuyFromNeutral", true);
+    jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
     T_EQ(count_units(MAKEFOURCC('h','0','1','C'), 0), 2);
     G_SetMapUnitOverrides(NULL);
     level.mapinfo = saved;
