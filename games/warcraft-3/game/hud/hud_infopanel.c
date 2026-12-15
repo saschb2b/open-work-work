@@ -1475,8 +1475,10 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
             UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
             UI_SetHidden(hud.simple.SimpleClassValue, false);
         } else {
-            UI_SetText(hud.simple.SimpleClassValue, "%s", "");
-            UI_SetHidden(hud.simple.SimpleClassValue, true);
+            /* The Abomination shows its Undead classification here, independent of the player's race (#2363). */
+            cstring_t label = G_UnitHasClassification(ent, 14) ? G_DataConfigValue("Categories", "UndeadClass") : NULL;
+            UI_SetText(hud.simple.SimpleClassValue, "%s", label ? label : "");
+            UI_SetHidden(hud.simple.SimpleClassValue, !label || !*label);
         }
         hud.simple.SimpleProgressIndicator->Stat = 0;
         UI_SetHidden(hud.simple.SimpleProgressIndicator, true);
@@ -1757,7 +1759,9 @@ void Get_Commands_f(edict_t *ent) {
         gi.unicast(ent);
     }
     memset(&ent->client->menu, 0, sizeof(ent->client->menu));
-    if (!selected || (!G_UnitCanControl(ent->client, selected) && !G_ShopShowsMerchandise(ent->client, selected))) {
+    /* PauseUnit leaves the portrait and inventory selected but clears the command grid (#2401). */
+    if (!selected || G_UnitHasFlag(selected, UNIT_FLAG_SCRIPT_PAUSED) ||
+        (!G_UnitCanControl(ent->client, selected) && !G_ShopShowsMerchandise(ent->client, selected))) {
         UI_TrackCommandAvailability(ent->client, NULL, NULL, 0);
         UI_ClearLayer(ent, LAYER_COMMANDBAR);
         return;
