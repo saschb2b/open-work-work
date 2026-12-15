@@ -572,7 +572,6 @@ float S_TrueshotAttackBonus(edict_t *unit);
 float S_SearingArrowDamage(edict_t *attacker, float damage);
 bool S_DestroyerOrbCommitAttack(edict_t *attacker, edict_t *target,
                                 uint32_t *ability, uint32_t *rank, int *bonus);
-float S_ColdArrowsDamage(edict_t *attacker, edict_t *target, float damage);
 cstring_t S_SearingArrowsMissileArt(edict_t *attacker);
 bool S_SearingArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
 bool S_ColdArrowsIssueOrder(edict_t *attacker, edict_t *target, uint32_t ability);
@@ -588,6 +587,8 @@ abilityOrderResult_t S_SpellArrowOrder(edict_t *ent, abilityCall_t const *call, 
 float S_ThornsDamageReturn(edict_t const *target, edict_t const *attacker, float damage);
 float S_ThornsMeleeDamageReturn(edict_t const *target, float damage);
 typedef struct { uint32_t alias; uint32_t level; } abilityAliasRef_t;
+float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *breath);
+bool S_FrostBreathHit(edict_t *attacker, edict_t *target, abilityAliasRef_t breath);
 abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code);
 bool S_BrewmasterHazeMiss(edict_t const *victim);
 void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t code);

@@ -1358,13 +1358,14 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     else
         damage *= 1.0f + status;
     float const reflected_roll = damage * hit->share;
+    abilityAliasRef_t breath = { 0 };
     damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
      * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
     if (!hit->arrow_code) {
         float const after_searing = !S_UnitIsSilenced(attacker) && !S_SpellIsFriend(attacker, target)
             ? S_SearingArrowDamage(attacker, damage) : damage;
-        damage = S_ColdArrowsDamage(attacker, target, after_searing);
+        damage = after_searing + S_ColdArrowsBonus(attacker, target, &breath);
     }
     /* The bonus an ability adds to this attack (Wind Walk's backstab). */
     if (non_struct_enemy)
@@ -1407,6 +1408,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
+    if (breath.alias && !M_IsDead(target) && !S_FrostBreathHit(attacker, target, breath)) return;
     /* A swarm member has already flown on by impact. Credit only life lost to this hit, capped at lethal. */
     locustMember_t *member = G_GetLocustMember(attacker);
     if (member) member->damage_credit += MAX(0.0f, initial_health - MAX(0.0f, target->health.value));
