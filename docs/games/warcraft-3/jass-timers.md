@@ -10,6 +10,7 @@ periods shorter than the server frame. Timer dialogs, the HUD countdowns that sh
 | --- | --- |
 | Timer pool `level.timers[MAX_TIMERS]`, `gtimer_t` | `games/warcraft-3/game/g_local.h` |
 | Start, pause, resume, destroy, `G_RunTimers` | `games/warcraft-3/game/core/g_timer.c` |
+| Script turns and the waits due on each | `games/warcraft-3/game/script/wait_clock.c` and `games/warcraft-3/jass/jwait.c` |
 | Natives (`TimerStart`, `TimerGetElapsed`, `PauseTimer`, ...) | `games/warcraft-3/game/api/api_misc.h` |
 | Expiry triggers (`TriggerRegisterTimerExpireEvent`) | `jass_calltriggerwithtimer` in `games/warcraft-3/jass/jdo.c` |
 
@@ -125,11 +126,30 @@ The same with `timer-subframe-order.j` and `--result timer-subframe2.txt`.
 
 ## Script sleeps
 
-`TriggerSleepAction` issued inside a timer expiry counts from the expiry's position within the frame
-(`level.timer_at`). When that deadline falls before the frame ends, the thread can resume in the upcoming script
-pass. During a resumed slice outside a timer expiry, the native requests the first script frame strictly past its
-deadline. This gives another exact 1.0 s wait a cadence of 1.1 s. The VM saves the remaining delay as before.
-`PolledWait` in `Blizzard.j` checks a timer between sleeps and inherits the sleep cadence.
+`TriggerSleepAction` runs on a script clock. One turn takes 100 real ms at the nominal game speed.
+`G_ScriptStep` derives the game time per turn from `G_GameSpeedTickMsec`. The simulation frame stays at
+100 game ms. On TFT Lost Temple, start four consecutive one-second waits and a separate one-shot at the
+same time. A 25 ms periodic timer counts pulses alongside a 100 s reference timer.
+
+| Speed | Turn in game ms | Repeated 1 s wait in game seconds | One-shot timer |
+| --- | ---: | ---: | ---: |
+| Fast | 100 | 1.100 | 1.000 |
+| Normal | 80 | 0.880 | 1.000 |
+| Slow | 60 | 0.660 | 1.000 |
+
+These are the recurring intervals in 1.29.2. The first wait depends on where it starts within the turn.
+At 1.500 s on Fast the waking script saw 59 pulses and the tied one-shot saw 60 in both retail runs.
+Running all sleepers after the timer pass reversed that order and missed turns at slower speeds.
+`G_RunTimers` now visits turns alongside expiries, with a wake first on a tie. The VM takes the due
+batch before executing it, ordered by deadline then sleep order. An ordinary event drain cannot deliver
+a second turn. A speed change rescales just the outstanding portion of each wait at the next frame.
+
+Use the expiry or turn position (`level.timer_at`) as the start time. Convert the request at timer
+precision first because the literal 0.1 can parse as 100.0000076 ms. A resumed wait normally crosses
+its deadline, giving 11 turns for 1.0 s. The turn accepting a dialog includes the caller's pending
+one-turn wait. `PolledWait` in `Blizzard.j` checks a game timer between sleeps. The VM saves remaining
+game milliseconds as before. On load the call immediately preceding the saved program counter identifies
+a script wait. A sound wait or AI `Sleep` keeps using game time.
 
 The probe `tools/parity/probes/jass-sleep-phases.j` registers actions for three timed events and
 starts each group of sleeps together. These are elapsed seconds in 1.29.2, read from a reference timer.
@@ -140,9 +160,17 @@ starts each group of sleeps together. These are elapsed seconds in 1.29.2, read 
 | 0.337 s | 0.063 | 0.063 | 0.063 | 0.163 |
 | 0.375 s | 0.025 | 0.125 | 0.125 | 0.125 |
 
-Eight consecutive 1.0 s sleeps from a resumed thread took 8.7985 s in retail and 8.8000 s here. Some sequential
-short waits still differ, including 0.050 s (0.200 s in the retail sequence and 0.100 s here). The matched rows
-and phase measurements are tracked in [#1946](https://github.com/saschb2b/open-work-work/issues/1946).
+Eight consecutive 1.0 s sleeps from a resumed thread took 8.7985 s in retail and 8.8000 s here.
+On 2026-12-15 two runs matched 69 of 72 elapsed times each within 1 ms. At 0.300 s, 0.101 and 1.000 took
+0.100 and 1.100 s in both retail runs, 0.200 and 1.000 here. At 0.375 s the third mismatch switched from
+0.133 to 0.020. A second control launched 33 timer actions and 33 `ExecuteFunc` children together.
+At 0.300 both groups took 0.200 for 0.101 in two runs. At 1.300 both took 0.100.
+
+The original `jass-timers.j` sequence took about 0.2, 0.3 and 0.4 s for 0.05, 0.15 and 0.25.
+Run its sequence from a 0.5 s timer alongside nine peers, each repeating one delay after the same
+0, 0, 0.001, 0.010 and 0.020 s opening. The same three waits then took 0.1, 0.2 and 0.3 s in
+two retail runs, as here. Removing the 25 ms periodic timer kept those three results. Adding a fixed
+extra turn to fractional waits would break these controls. See [#1946](https://github.com/saschb2b/open-work-work/issues/1946).
 
 ### Sleep order measured in 1.29.2
 
@@ -165,6 +193,42 @@ order, 0.025 game seconds before the button event. Both resumed 0.10 to 0.30 gam
 Both fresh sleepers kept their long waits, even the one started at the same instant as the caller's long wait.
 The display-to-freeze interval varied. A common wake on dismissal would break both controls.
 
+To separate the age of a wait from the hold duration, start older sleepers before a timer shows the
+dialog. Also start waits of 0 through 0.300 s at 0.025 s intervals of requested duration at display.
+On each wake start a fresh child and have both request six seconds. Record the reference timer and pulse
+count at each request, button and wake. Repeat without a dialog and with 0.7, 2 and 7.5 wall seconds held.
+Across the three holds, 18 of 39 parents reached their second wait on the opening turn in one retail
+run, 17 in a repeat and 21 here. In all three runs exactly those parents resumed early, in reverse
+request order. All 39 children kept the full wait even through the longest hold. In a separate sweep
+an already overdue sleeper delivered on that turn kept its next wait too.
+
+`level.pause.dialog` records the opening time plus one until the next turn finishes or the choice closes.
+`wait_batch` records the original order of due requests whose deadline crossed the opening. Only a member
+of that batch that waits again can resume early. `dialog_held` carries the release into the next simulation
+frame even without a button trigger. The button preceded the tied timer and followed the final opening wake
+by 25, 20 and 15 game ms on Fast, Normal and Slow. The next turn follows the button.
+
+An idle partial turn cannot accept the pause. To check this, show the first choice after two 0.1 s
+waits, then open another from a 5 s timer with no sleepers due. Count income on a 0.1 s periodic timer.
+In two retail runs the first choice opened at 0.300, the long wait began at 0.400, the button ran at
+0.425 and the caller woke at 0.525. The second button ran at 5.1499 with 51 income ticks. Accepting at
+the empty 5.025 turn lost the last tick.
+
+Repeat with a new zero wait at display, followed by a two-second wait. The button then ran at
+5.275 or 5.300 in retail. Add a thread at 4.860 that waits 0.100 and then the same two seconds.
+Both threads now reached the second wait at 5.025, the answer ran at 5.050 and only the newer
+thread resumed early. The older one woke at 7.175. The same split held at 8.337 and 11.375.
+`wait_overdue` lets an outstanding deadline from before display finish a partial turn. A new
+zero wait alone has to wait for a complete turn. Retail's variable lag can still change how many
+deadlines fit in an opening.
+
+For `PauseGame(true)`, at 0.1 s start 0.7 and 2 s waits. At 0.540 s start another pair, request the
+pause, start a third pair and let a separate sleeper release the pause. Repeat at 4.577 and 8.615 s with
+holds of 0.15, 0.95 and 2.65 s respectively. Retail and native stopped at 0.550, 4.600 and 8.625 on Fast,
+with 21, 183 and 344 pulses. A 0.05 s marker started with each pause fired only after release.
+`jass_freezewaits` excludes the unused portion of the server frame. The [paused frame](pause-and-modal-ui.md)
+advances only waits that existed before each elapsed turn. A newly started wait cannot inherit that time.
+
 ## Regression coverage
 
 `games/warcraft-3/game/tests/t_timer_subframe.c` (`wc3_timer_subframe.*`): expiries per period for 0.02, 0.03 and
@@ -175,3 +239,6 @@ callback earlier in the same frame.
 `wc3_jass_script_sleep_timing.*` checks expiry offsets, repeated whole-frame waits, and zero and negative script
 sleeps.
 `wc3_jass_sleep_order.*` checks two consecutive ties and an independent longer wait.
+`wc3_jass_wake_clock.*` covers the speed sweep, in-flight speed changes, dispatch ties, explicit pause,
+menu ownership and restoring a sound wait alongside a script wait. `wc3_jass_dialog_clock.*` covers
+different ages, hold lengths, button order, a cancelled opening and two connected players.

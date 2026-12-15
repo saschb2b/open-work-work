@@ -75,23 +75,15 @@ Paused world submission must set `viewDef.deltaTime = 0`. Otherwise an emitter h
 
 ## Warcraft Pause Sources
 
-`games/warcraft-3/game/core/g_main.c` currently combines two sources:
+`G_RefreshPauseState` in `games/warcraft-3/game/core/g_main.c` combines these sources.
 
 | Source | State | Behavior |
 |---|---|---|
 | JASS `PauseGame(flag)` | `level.script_paused` | Global authoritative pause requested explicitly by map script. |
-| Quest dialog | `level.quest_paused` | Pauses only when exactly one game client is connected and that client's Quest dialog is open. |
-
-The final engine state is:
-
-```text
-script_paused || quest_paused
-```
-
-Quest pause is intentionally single-client-only. A local campaign Quest dialog may freeze its simulation, but one player's F9/Quest UI must not globally stop a multi-client match.
-
-A third source, `level.pause.by`, is a player's Pause Game in a multiplayer game
-([Multiplayer pause](#multiplayer-pause)). `G_RefreshPauseState` (`g_main.c`) ORs it with the others.
+| Quest, F10 and other local modal windows | `level.modal_paused` | Only a sole connected client can pause play this way. |
+| [JASS choice](jass-dialogs.md) | `level.modal_paused` and `level.pause.dialog` | A choice opened from running script lets the next script turn finish before acquiring the pause. |
+| [Multiplayer pause](#multiplayer-pause) | `level.pause.by` | The match stays paused until released. |
+| Finished match | `score_transition.terminal` | Releasing another owner cannot restart gameplay. |
 
 ## Multiplayer pause
 
@@ -152,9 +144,14 @@ adding another modal layout layer.
 
 ## Time Semantics
 
-Global pause freezes anything that depends on server simulation advancement because `ge->RunFrame()` is not called and `sv.time` is unchanged. In particular, WC3 systems using `gi.GetTime()` see a frozen clock, including `TriggerSleepAction` scheduling and spell/camera deadlines.
+The server skips `ge->RunFrame()` and holds `sv.time` still during a pause. Game timers, spells and camera
+deadlines stay put. With only `PauseGame(true)` active, `G_PausedScriptTurns` consumes the elapsed time
+supplied by `ge->PausedFrame` one turn at a time. This lets a sleeping trigger call `PauseGame(false)`
+even while its reference timer stays frozen. A menu, a held choice, a LAN pause or a terminal result
+also stops the [script clock](jass-timers.md#script-sleeps). Check ownership between turns because the
+first wake in a batch can change it. See `wc3_jass_wake_clock.*`.
 
-Text messages are the exception: 1.29.2 times them out on real time whatever paused the game (#809). Measured
+1.29.2 times text messages out on real time whatever paused the game (#809). Measured
 2026-12-13: Footman Frenzy's victory dialog after `PauseGame(true)` (its opening lines gone at 35 s), a script
 dialog's pause (probe `dp.w3m`, #833) and the F10 menu (probe pz1: a 25 s `DisplayTimedTextToPlayer` line gone after
 30 s in the menu). Instead the server calls `ge->PausedFrame(msec)` every `FRAMETIME` of real time while paused

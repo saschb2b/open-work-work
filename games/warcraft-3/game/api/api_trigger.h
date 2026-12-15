@@ -1,3 +1,5 @@
+#include "script/wait_clock.h"
+
 static bool QuestPeonStageDebugEnabled(void) {
     return WC3_TUTORIAL_DEBUG_ENABLED();
 }
@@ -629,12 +631,20 @@ uint32_t TriggerSleepAction(jass_t *j) {
     uint32_t const now = gi.GetTime();
     uint32_t const timer_at = !skip && level.timer_at <= now ? level.timer_at : 0;
     uint32_t const start = timer_at ? timer_at : now;
-    double msec = timeout > 0.0f ? timeout * 1000.0f : 0.0;
-    /* Timer sleeps count from the expiry. A resumed thread crosses its deadline, so another one-second wait
-     * reaches the following script frame at 1.1 s and a zero wait cannot resume again at the same time. */
+    /* Use the timer's precision before comparing deadlines. The JASS literal 0.1 can parse as
+     * 100.0000076 ms, putting a wait on the wrong side of an exact turn. */
+    double msec = (double)G_TimerTicks(MIN(timeout, (float)UINT32_MAX)) / TIMER_TICKS_PER_MS;
+    bool const resumed = jass_resuming(j);
+    /* A timer can start a wait between turns. A resumed wait crosses its deadline, except for the
+     * pending dispatch that also accepts a dialog pause. A new zero wait always yields. */
     if (skip) msec = MIN(msec, 1.0);
-    else if (timer_at) msec = MAX(ceil(msec), timer_at == now ? 1.0 : 0.0);
-    else if (jass_resuming(j)) msec = floor(msec) + 1.0;
+    else {
+        uint32_t const active = jass_waitstep(j);
+        uint32_t const step = active ? active : G_ScriptStep();
+        msec *= (double)step / FRAMETIME;
+        if (resumed && (!level.pause.dialog || msec > step)) msec = floor(msec) + 1.0;
+        else if (timer_at) msec = MAX(ceil(msec), timer_at == now ? 1.0 : 0.0);
+    }
     uint32_t const delay = (uint32_t)MIN(msec, (double)(UINT32_MAX - start));
     if (QuestPeonStageDebugEnabled() && ctx && TutorialFlowDebugTrigger(ctx->trigger)) {
         char chain[256];
@@ -644,7 +654,7 @@ uint32_t TriggerSleepAction(jass_t *j) {
                 (long)QuestPeonStageTriggerOrdinal(ctx->trigger),
                 (unsigned long)delay, chain);
     }
-    jass_sleepuntil(j, start + delay, !timer_at || timer_at == now);
+    jass_sleepuntil(j, start + delay, resumed || !timer_at || timer_at == now);
     return 0;
 }
 uint32_t TriggerWaitForSound(jass_t *j) {

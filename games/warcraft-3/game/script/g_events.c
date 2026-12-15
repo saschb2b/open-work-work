@@ -4,6 +4,7 @@
 #include "pawn_item_events.h"
 #include "player_state_events.h"
 #include "region_walk.h"
+#include "wait_clock.h"
 #include "player/player_state.h"
 #include "core/g_event_order.h"
 #include "skills/s_skills.h"
@@ -759,8 +760,8 @@ static bool events_hold(gameEvent_t const *evt) {
 
 /* Dispatch every queued event in order. Each is taken off the queue before its triggers see it, so G_RunEventsNow
  * from inside one of them goes on with the next and never dispatches it twice. */
-static void events_drain(void) {
-    for (levelEvents_t *e = &level.events; e->read < e->write;) {
+static void events_drain(uint32_t end) {
+    for (levelEvents_t *e = &level.events; e->read < e->write && e->read < end;) {
         uint32_t const n = e->read++;
         /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
          * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
@@ -777,12 +778,15 @@ static void events_drain(void) {
     }
 }
 
-void G_RunEvents(void) {
+/* A dialog answer can also drain just the queue through that input, ahead of the first wakes. */
+void G_RunEventsThrough(uint32_t end) {
     if (events_running) return; /* a handler's damage stays queued for this same pass */
     events_running = true;
-    events_drain();
+    events_drain(end);
     events_running = false;
 }
+
+void G_RunEvents(void) { G_RunEventsThrough(UINT32_MAX); }
 
 /* A pawn's callbacks run before the item leaves the inventory. Dispatch only this sale's events, one at a time,
  * so a nested sale can finish inside its caller's action without running the remaining outer callbacks early. */
@@ -820,7 +824,7 @@ void G_RunEventsNow(void) {
         return;
     }
     depth++, events_now = true;
-    events_drain();
+    events_drain(UINT32_MAX);
     events_now = was, depth--;
     FOR_LOOP(i, events_held_count) {
         gameEvent_t *queued = G_PublishEvent(NULL, EVENT_GAME_ENTER_REGION);
