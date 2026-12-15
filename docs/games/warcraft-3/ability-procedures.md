@@ -310,9 +310,17 @@ flying summons at one point and checks separation and the second unit's
 180-unit flight height before any scheduler tick can repair it.
 
 At natural timed-life expiry, a stock Water Elemental loses its `BHwe` presentation buff in the death callback and
-stays unhidden. A stock Spirit Wolf is hidden by the next poll and remains readable as a dead unit for about 1.8 s.
-`wc3_summon_expiry.*` checks the same expiry path and verifies that the wolf's queued death still has a live handle.
-See #1792 for the separate observations about manual cancellation and the first death callback.
+stays unhidden. Spirit Wolves and Mirror Images retain their visibility during the death callback, then disappear
+before the next poll (#1792, 1.29.2 hero-effect probes). The explosion used to hide a wolf before the queued
+events ran. `S_ExpireTimedLife` runs them with the original visibility and rechecks the handle before hiding it.
+The wolf stays readable for about 1.8 s. `wc3_summon_expiry.*` and `wc3_summon_death_reads.*` cover natural expiry.
+Scripted kills and explicit cancellation go through `KillUnit` separately.
+In `python3 tools/oww.py parity tools/parity/probes/summon-controls.j --record`,
+`KillUnit` runs three seconds after the orders. Both wolves and all three split spirits
+were hidden with zero life in their death callbacks, on return and at the first 0.2 s poll.
+The first invalid reads were poll 9 for wolves and 13 for spirits. `S_KeepSummonCorpse`
+sets their removal timers. The split controller must leave those timers running
+when the last spirit dies. Test with `wc3_script_summon_death.*`.
 
 The procedure conversion is covered by game tests for direct registry metadata, shared-procedure aliases,
 Holy Bolt validation/execution, command dispatch, item charge consumption, autocast state, ability membership
