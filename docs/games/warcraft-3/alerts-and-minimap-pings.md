@@ -37,9 +37,10 @@ A completion ping is `PingColor` (green) for 1.35 seconds, [measured](#measured-
 Automatic normal-weapon attack alerts are also produced by the WC3 game module. The resolved primary weapon-hit path calls `G_WC3_AttackAlert()` before applying the hit; direct spell, DoT, splash, and scripted `T_Damage()` callers do not automatically become attack alarms. A qualifying remote alert:
 
 - resolves `AttackNotifyDelay` and `AttackNotifyRange` from the active Misc data (`Units\MiscData.txt`: 30 and 1250), with the same stock fallbacks, and waits [1.25 times the delay, at most 18 seconds](#how-often-an-attack-alerts) before the next alert of its kind;
-- resolves the stock `Units\\CommandStrings.txt` advisor text (`Unitattack` / `Townattack`) through the same archive/`TRIGSTR` string path used elsewhere; retail comments out the `[AdvisorStrings]` header, so those keys are read from the active `[Errors]` section, with explicit `[AdvisorStrings]` overrides preferred;
-- resolves allied advisor text through `Allyunderattack` / `Allytownattack` and substitutes the attacked player's current name for the stock `%s` token;
-- presents advisor text through the ordinary transient gameplay-message layer, not the command-error HUD and not the persistent Message Log;
+- leaves the message area untouched for own unit, own town, and allied town alerts. In Lost Temple's
+  `input-alerts.j` stages 3–5, retail showed the chat lines alone. Native stage 4 carried the fading stage 3
+  line between the two chat entries. An isolated `KillUnit` produced no attack message. An isolated allied
+  Town Hall hit flashed and pulsed on the minimap without a message ([#2073](https://github.com/saschb2b/open-work-work/issues/2073));
 - uses the recipient's race/map skin `UnderAttackSound` or `TownAttackSound`;
 - uses `AllyUnderAttackSound` / `AllyTownUnderAttackSound` for passive allies for whom the attacked owner has `ALLIANCE_HELP_REQUEST`;
 - emits a `PingAttackColor` (red) ping for 2.8 seconds ([measured](#measured-in-1292)) with `MINIMAP_PING_REMEMBER`, using the recipient's `MinimapIndicator` model, so only notifications which survive range/cooldown filtering enter the existing eight-entry Space history;
@@ -53,7 +54,9 @@ The following compatibility choices are deliberately marked in code with `BZ_COM
 3. An authored building (`G_UnitIsBuilding`) is classified as a town alert; other units use the forces alert.
 4. Retired: the attacked signal's colour is `[PingColor] PingAttackColor` and its lifetime is [measured](#measured-in-1292).
 5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. This intentionally excludes direct spell/DoT/script damage, but direct retail capture is still needed to decide whether a missed/evaded attack should alarm earlier at swing or projectile-launch time.
-6. Advisor text uses the existing gameplay-message overlay's automatic duration rule (message length / 6 + 5 seconds) and no dedicated fade. The retail `[AdvisorStrings]` keys/wording are data-backed; the exact retail advisor position, lifetime, and fade curve still need direct capture.
+6. Allied unit alerts still use the transient `Allyunderattack` text and substitute the attacked player's name.
+   The isolated allied Footman scene showed no retail alert in the measured window. A positive allied unit
+   alert is needed to verify that remaining path.
 
 These guesses are confined to the attack-alert call site and `g_minimap.c`; replacing any of them after direct retail capture must not require changes to generic damage or ordinary minimap contact rendering. The generic ping packet intentionally retains its stable position/lifetime/RGBA/flags layout; matching a unit, building, or Hero alert to its WC3 contact footprint would require an approved wire-format change. Hero-revive and building-morph completion alerts remain separate work.
 

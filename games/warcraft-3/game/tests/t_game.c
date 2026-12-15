@@ -1169,7 +1169,7 @@ TEST(wc3_game, unit_ignore_alarm_suppresses_ping_without_changing_combat) {
     gi.configstring = saved_configstring;
 }
 
-TEST(wc3_game, attack_alert_shows_advisor_text_without_message_log_entry) {
+TEST(wc3_game, own_attack_alert_leaves_the_message_overlay_and_log_empty) {
     void (*saved_ping)(edict_t *, vec2_t const *, float, color32_t, uint32_t) = gi.MinimapPing;
     void (*saved_configstring)(uint32_t, cstring_t) = gi.configstring;
     edict_t *victim = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 2000.0f, 0.0f);
@@ -1192,8 +1192,7 @@ TEST(wc3_game, attack_alert_shows_advisor_text_without_message_log_entry) {
 
     G_WC3_AttackAlert(victim, attacker);
 
-    T_STREQ(owner->message.lines[0].text, "The battle has been joined.");
-    T_ASSERT(owner->message.lines[0].end_time > level.time);
+    T_ASSERT(!owner->message.lines[0].inuse);
     T_EQ(owner->message_log.count, 0);
     T_EQ(alert_ping_count, 1);
 
