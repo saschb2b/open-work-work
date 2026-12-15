@@ -61,7 +61,9 @@ A trigger on `EVENT_PLAYER_UNIT_ISSUED_*_ORDER` sees each captain order in 1.29.
 - `attack` (851983) at one enemy's position, 3 s after the AImove and at kills (#1734);
 - `move` home, at a retreat or a cleared goal.
 
-A unit also fires 851974 in the frame its own attack target dies, killers only (#1737).
+The original captain trace logged 851974 from killers in the frame their target died. A separate direct-attack
+probe found 851974 at the end of the backswing. See [the attack completion](attack-swing-rate.md#after-the-last-hit)
+for the seated direct-attack measurements ([#1737](https://github.com/saschb2b/open-work-work/issues/1737)).
 
 Ours now fires `AImove` at `CaptainAttack` and `move` home at a retreat, a cleared goal and `CaptainGoHome`
 (`t_captain_order_events.c`). It does not gather at `AddAssault` (no order, no event) and does not re-target (#1623,
