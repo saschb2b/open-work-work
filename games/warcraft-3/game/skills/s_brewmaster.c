@@ -248,6 +248,18 @@ static void brewmaster_unhide(edict_t *hero, vec2_t const *point, bool prior_ext
     G_InvalidateCommands(G_GetPlayerClientByNumber(hero->s.player));
 }
 
+static void brewmaster_expire_elemental(edict_t *unit) {
+    if (!unit) return;
+    uint32_t const serial = unit->serial;
+    unit_die(unit, NULL);
+    if (!unit->inuse || unit->serial != serial) return;
+    unit->s.renderfx |= RF_HIDDEN;
+    unit->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
+    unit_begin_decay(unit);
+    /* 1.29.2 keeps the hidden dead spirit for about 2.5 seconds after split expiry (#1792). */
+    unit->wait = 2.5f + FRAMETIME / 1000.0f;
+}
+
 void brewmaster_split_think(edict_t *controller) {
     edict_t *hero = S_SpellChannelOwner(controller);
     edict_t *survivor = NULL;
@@ -277,8 +289,11 @@ void brewmaster_split_think(edict_t *controller) {
     bool const prior_external_pause = controller->resources != 0;
     G_FreeEdict(controller);
     FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, code)) {
-        G_FreeEdict(unit); /* elementals disappear, not normal corpse deaths */
+        if (unit != earth && unit != storm && unit != fire) G_FreeEdict(unit);
     }
+    brewmaster_expire_elemental(fire);
+    brewmaster_expire_elemental(storm);
+    brewmaster_expire_elemental(earth);
     brewmaster_unhide(hero, &return_point, prior_external_pause);
     if (!alive) {
         G_SetHealth(hero, 0.0f);

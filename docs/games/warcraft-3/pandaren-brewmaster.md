@@ -59,9 +59,11 @@ hero skill ranks, experience and attributes remain stored on the hidden hero;
 the elemental units never copy them.
 
 The controller checks its linked elementals while the ultimate is active. If
-all die, the hero is unhidden and killed. At expiry, surviving elemental(s)
-vanish and the original hero returns at a legal location near the last surviving
-elemental. The same controller persists in saves via the registered function
+all die, the hero is unhidden and killed. At expiry, the hero returns near the
+highest-priority survivor (Earth, Storm, Fire). Surviving elementals die in the
+order Fire, Storm, Earth. In 1.29.2 their death callbacks already see zero life
+and hidden units. The dead handles remain readable for about 2.5 seconds before
+the corpses are removed (#1792). The same controller persists in saves via the registered function
 pointer and shared incarnation-safe owner identity. No new edict fields are
 required. Elementals receive the authored `UnitAbilities` of their own form
 (Storm: Dispel/Cyclone/Wind Walk/Resistant Skin; Earth: Spell Immunity,

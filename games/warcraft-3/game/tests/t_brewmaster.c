@@ -220,7 +220,8 @@ TEST(wc3_brewmaster, ultimate_returns_same_hero_if_one_elemental_survives) {
     T_ASSERT(G_UnitIsWorldActive(hero));
     T_ASSERT(!(hero->s.renderfx & RF_HIDDEN));
     T_ASSERT(!G_UnitHasFlag(hero, UNIT_FLAG_PAUSED));
-    T_ASSERT(!survivor->inuse);
+    T_ASSERT(survivor->inuse && M_IsDead(survivor));
+    T_ASSERT(survivor->s.renderfx & RF_HIDDEN);
     T_FEQ(hero->s.origin2.x, 190.0f, 50.0f); /* may shift to legal nearby cell */
 }
 
