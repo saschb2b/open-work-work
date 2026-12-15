@@ -769,6 +769,12 @@ static float attack_damage_type(edict_t *attacker, edict_t *target, float base, 
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
         dmg *= attack_ethereal_bonus(atk);
     }
+    /* Elune's Grace is on the receiver, including when Defend returns its own Piercing arrow (#1939). */
+    if (atk == ATK_PIERCE || atk == ATK_MAGIC) {
+        uint32_t const grace = MAKEFOURCC('A','e','g','r');
+        uint32_t const rank = G_UnitAbilityLevel(target, grace);
+        if (rank) dmg *= S_SpellData(grace, rank, atk == ATK_PIERCE ? 1 : 5);
+    }
     /* Fix (#1663): the result keeps its fraction, as 1.29.2's did (12 against 2 armor lands 10.7); it was cut to a
      * whole number. */
     return MAX(1.0f, dmg * attack_armor_factor(target));
@@ -1296,7 +1302,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0.0f) return;
     /* Defend deflects a Piercing hit as it lands, once more after the missile's own roll (#1763). */
-    if (S_DefendDeflectsHit(attacker, target, attack_profile(attacker, target)->type, damage)) return;
+    if (S_DefendDeflectsHit(attacker, target, hit->atk, damage)) return;
     if (non_struct_enemy && !(attacker->aiflags & AI_ILLUSION) && !S_UnitPolymorphed(attacker)) {
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);
@@ -1318,7 +1324,8 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     G_WC3_AttackAlert(target, attacker);
     G_PlayCombatImpactSound(attacker, target);
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
-    if (!T_DamageWithDefaultTypes(target, attacker, damage, HIT_PRIMARY, true, hit->arrow_code, hit->arrow_level)) return;
+    if (!T_DamageInternal(target, attacker, damage, HIT_PRIMARY, true, hit->arrow_code, hit->arrow_level,
+                          jass_attack_type_from_atk(hit->atk), SCRIPT_DAMAGE_NORMAL, 0)) return;
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;

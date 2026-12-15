@@ -1203,10 +1203,16 @@ static bool defend_projectile_reaction(edict_t *projectile) {
         !(target = projectile->goalentity) || !target->inuse) return false;
     attack_type = projectile->missile->attack_type;
     if (!defend_deflects(target, attack_type, &deflect_factor)) return false;
+    uint32_t const defender_serial = target->serial;
     /* The returned arrow hits its target first: the damage event with 0 from the Archer (1.29.2, #1763). */
     defend_deflected_hit(attacker, target, deflect_factor > 0.0f ? defend_damage_taken(target, attack_type,
         G_AttackDamageWithType(attacker, target, (float)projectile->damage * deflect_factor, attack_type)) : 0.0f);
-    if (!attacker->inuse) { G_FreeEdict(projectile); return true; } /* a trigger on the event removed the Archer */
+    /* A trigger on the zero hit can remove either participant before the return. */
+    if (!attacker->inuse || attacker->spawn_time != projectile->missile->owner_spawn_time ||
+        !target->inuse || target->serial != defender_serial) {
+        G_FreeEdict(projectile);
+        return true;
+    }
 
     projectile->missile->reflected = true;
     if (G_UnitIsStructure(attacker)) {
@@ -1216,6 +1222,10 @@ static bool defend_projectile_reaction(edict_t *projectile) {
         return true;
     }
 
+    /* #1939: the defender owns the return. Keep the original shooter's identity as the new target. */
+    G_AddChannel(projectile)->target_spawn_time = attacker->spawn_time;
+    projectile->owner = target;
+    projectile->missile->owner_spawn_time = target->spawn_time;
     projectile->goalentity = attacker;
     dir = Vector3_sub(&attacker->s.origin, &projectile->s.origin);
     if (Vector3_len(&dir) > 0.0f) projectile->facing = atan2f(dir.y, dir.x);

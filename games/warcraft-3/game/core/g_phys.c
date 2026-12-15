@@ -128,7 +128,7 @@ void SV_Physics_Toss(edict_t *ent) {
     float distance;
     vec3_t target, dir;
     bool const fixed_target = (ent->aiflags & AI_PROJECTILE_FIXED_TARGET) != 0;
-    /* Only fixed-point projectiles carry a channel record; homing missiles skip the lookup. */
+    /* Fixed-point shots keep their destination here. A reflected shot also records its new target's identity. */
     channel_t const *cast = fixed_target ? G_GetChannel(ent) : NULL;
 
     if (!fixed_target && (!ent->goalentity || !ent->goalentity->inuse)) { G_FreeEdict(ent); return; }
@@ -153,6 +153,11 @@ void SV_Physics_Toss(edict_t *ent) {
             edict_t *attacker = ent->owner;
             if (!attacker || !attacker->inuse || !attacker->unit_state ||
                 !ent->missile || attacker->spawn_time != ent->missile->owner_spawn_time) {
+                G_FreeEdict(ent);
+                return;
+            }
+            if (ent->missile->reflected && G_GetChannel(ent) &&
+                ent->goalentity->spawn_time != G_GetChannel(ent)->target_spawn_time) {
                 G_FreeEdict(ent);
                 return;
             }

@@ -107,9 +107,13 @@ Defend (`tools/parity/probes/defend-deflect.j`, 122 arrows): 52% read 0 and 28% 
 0.3 + 0.7 × 0.3. A Footman took 3.63 a hit, against 15.18 for a plain one. Before the fix ours rolled only at the
 missile, fired nothing for a deflected arrow and took 7.51 a hit. Tests: `wc3_defend_deflect.*`.
 
-A returned arrow differs from 1.29.2 in two ways (#1939). Its damage there was the arrow's dice × 0.4875
-(7.80, 8.29 and 8.77 for 16, 17 and 18), with the Footman as the damage source; ours deals dice × 0.75, Piercing
-against the Archer's Medium armor, with the Archer as the source.
+The Footman owns the return (#1939). Keep the arrow's launch type for damage and the event, and track the
+original shooter's spawn time in the channel target so a reused slot cannot receive the return.
+To isolate the multiplier, run `defend-deflect.j` with `UnitRemoveAbility(dd_a[i], 'Aegr')` after creating
+Archers 0–2. In 1.29.2 the 15 returns to those Archers dealt 12, 12.75 or 13.5 (Piercing × 0.75 against Medium).
+The 19 returns to Archers 3–5 dealt 7.80, 8.29 or 8.77. Elune's Grace (`Aegr`, Data A 0.65) accounts for the
+remaining factor. Both groups reported their Footman as source. Ordinary melee hits were 18 or 19.5.
+`wc3_defend_return.*` forces the return of a 16-point arrow.
 
 Basic projectiles snapshot `missile->owner_spawn_time` at launch. Validate the
 owner's incarnation before dispatching `S_UnitProjectileHit` or resolving an
