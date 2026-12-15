@@ -12,6 +12,7 @@ static uint32_t wave_level(edict_t const *ent) {
 
 #define ID_CARRION_WAVE_HIT MAKEFOURCC('C','W','h','t')
 #define ID_CARRION_SWARM MAKEFOURCC('A','U','c','s')
+#define ID_BREATH_OF_FIRE MAKEFOURCC('A','N','b','f')
 #define CARRION_SWARM_MARKER_SECONDS 0.13f // seconds; #1786, first off poll about 0.13 after last contact
 static uint32_t carrion_wave_identity;
 static float carrion_clamp(float value, float low, float high) { return MIN(high, MAX(low, value)); }
@@ -194,7 +195,7 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
 
     offset = Vector2_sub(&target->s.origin2, start);
     along = Vector2_dot(&offset, &state->direction);
-    if (state->ability == ID_CARRION_SWARM) {
+    if (state->ability == ID_CARRION_SWARM || G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE) {
         float const section = carrion_clamp(along - state->initial_width, 0.0f, step);
         vec2_t const center = Vector2_mad(start, state->initial_width + section, &state->direction);
         width = carrion_wave_width(state, state->travelled + section);
@@ -221,8 +222,10 @@ static void carrion_wave_hit(edict_t *wave, edict_t *caster, carrionWave_t *stat
     if (!carrion_wave_mark_visited(wave, target)) return;
     if (buff && !S_UnitInvulnerable(target))
         (void)S_SpellApplyTimedStatus(target, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
-    if (S_SpellDamage(target, caster, applied) && state->capped)
-        state->remaining_damage = MAX(0.0f, state->remaining_damage - (float)applied);
+    if (!S_SpellDamage(target, caster, applied)) return;
+    if (state->capped) state->remaining_damage = MAX(0.0f, state->remaining_damage - (float)applied);
+    if (G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE)
+        S_BrewmasterBreathHit(caster, target, state);
 }
 
 typedef struct {
@@ -376,6 +379,7 @@ static bool carrion_wave_launch(edict_t *missile, edict_t *caster) {
 /* The selected point establishes direction; authored DataC controls travel. */
 static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t level,
                                        vec2_t const *point) {
+    bool const breath = G_AbilityCode(code) == ID_BREATH_OF_FIRE;
     cstring_t art = G_AbilityEffectArt(code, WC3_EFFECT_MISSILE, 0);
     cstring_t speed_text = S_SpellString(code, "Missilespeed", 0);
     float speed = speed_text ? (float)atof(speed_text) : 0.0f;
@@ -396,10 +400,17 @@ static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t
     if (speed <= 0.0f && code == MAKEFOURCC('A','U','c','s')) speed = 1100.0f;
 #endif
     if (distance <= 0.0f || travel <= 0.0f) return;
-    /* The damage wave is authoritative gameplay. Missing/invalid visual data
-     * may hide its model, but must not cancel the paid spell. Use the retail
-     * Carrion Swarm travel rate when custom missile speed is unavailable. */
-    if (!isfinite(speed) || speed <= 0.0f) speed = 1100.0f;
+    /* A custom Breath row can inherit the base profile's flight speed. */
+    if (breath && (!isfinite(speed) || speed <= 0.0f)) {
+        speed_text = S_SpellString(ID_BREATH_OF_FIRE, "Missilespeed", 0);
+        speed = speed_text ? (float)atof(speed_text) : 0.0f;
+    }
+    /* TODO: rows without a usable profile still need a travelling wave.
+     * Use the measured 1.29.2 speed for the corresponding spell family. */
+    if (!isfinite(speed) || speed <= 0.0f) {
+        speed = breath ? 1050.0f : 1100.0f;
+        fprintf(stderr, "WC3 %.4s: missing missile speed, using %.0f\n", (cstring_t)&code, speed);
+    }
     direction = Vector2_scale(&offset, 1.0f / distance);
     missile = G_Spawn();
     if (!missile) return;
@@ -436,7 +447,16 @@ static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t
     state->capped = state->remaining_damage > 0.0f;
     if (!carrion_wave_launch(missile, caster)) { G_FreeEdict(missile); return; }
     missile->think = carrion_wave_think;
-    if (code == ID_CARRION_SWARM) carrion_wave_sweep(missile, caster, state, &state->previous_position, 0.0f);
+    if (code == ID_CARRION_SWARM || breath)
+        carrion_wave_sweep(missile, caster, state, &state->previous_position, 0.0f);
+}
+
+/* Breath of Fire inherits Carrion Swarm's widening front. The old instant
+ * corridor cut off targets whose bodies overlap the final circle (#1824). */
+void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t code) {
+    if (!caster || !point) return;
+    G_SpawnAbilityEffectTarget(code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
+    carrion_swarm_spawn_missile(caster, code, S_SpellLevel(caster, code), point);
 }
 
 /* Shockwave's wave, as measured in 1.29.2 (shockwave.md): a circle of the authored area, widening from Area to
