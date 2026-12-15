@@ -201,6 +201,7 @@ static int32_t handle_ids_fallback_player_collision(handle_t value) {
 }
 
 extern jassModule_t jass_funcs[];
+extern jassRawcode_t jass_rawcodes[];
 
 TEST(wc3_jass_handle_ids, reserved_pointer_hashes_use_signed_legacy_keys_through_reload) {
     T_EQ(G_JassFallbackId(0), 0x80000000u);
@@ -210,7 +211,7 @@ TEST(wc3_jass_handle_ids, reserved_pointer_hashes_use_signed_legacy_keys_through
     T_EQ(G_JassFallbackId(REGION_HANDLE_ID_BASE), REGION_HANDLE_ID_BASE);
     /* Supply a fixed hash at the player boundary without relying on process pointer addresses. */
     jass_sethost(&(jassHost_t){ .MemAlloc = gi.MemAlloc, .MemFree = gi.MemFree, .natives = jass_funcs,
-        .HandleId = handle_ids_fallback_player_collision });
+        .rawcodes = jass_rawcodes, .HandleId = handle_ids_fallback_player_collision });
     level.vm = jass_newstate();
     char source[] =
         "type location extends handle\n"
