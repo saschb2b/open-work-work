@@ -1371,6 +1371,7 @@ jassModule_t jass_funcs[] = {
     { "BlzSetSpecialEffectYaw", BlzSetSpecialEffectYaw },
     { "BlzSetSpecialEffectOrientation", BlzSetSpecialEffectOrientation },
     { "BlzSetSpecialEffectTimeScale", BlzSetSpecialEffectTimeScale },
+    { "BlzSetSpecialEffectTime", BlzSetSpecialEffectTime },
     { "BlzSetSpecialEffectColor", BlzSetSpecialEffectColor },
     { "BlzSetSpecialEffectAlpha", BlzSetSpecialEffectAlpha },
     { "BlzSetSpecialEffectColorByPlayer", BlzSetSpecialEffectColorByPlayer },
