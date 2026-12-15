@@ -664,6 +664,8 @@ static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
 static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
     /* Bladestorm keeps its immunity in BOww, but the spinning caster reads zero (#1786). */
     if (buff == MAKEFOURCC('B','O','w','w')) return false;
+    if (S_UnitHasLifeDrainBuff(unit, buff)) return true;
+    if (buff == MAKEFOURCC('B','N','b','f') && S_BreathWaveHit(unit)) return true;
     if (buff == MAKEFOURCC('B','U','s','l') || buff == MAKEFOURCC('B','H','b','z') ||
         buff == MAKEFOURCC('B','O','s','h') || buff == MAKEFOURCC('B','H','f','s'))
         return G_UnitStatusLevel(unit, buff) != 0;

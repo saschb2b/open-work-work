@@ -29,6 +29,20 @@ static bool carrion_wave_visited(edict_t *wave, edict_t *target) {
     return false;
 }
 
+/* #1786. Breath registers a hit even without Haze. Read the wave's saved hit record so this
+ * marker cannot start a burn, replace an ignition or outlive the wave that owns it. */
+bool S_BreathWaveHit(edict_t *target) {
+    FILTER_EDICTS(hit, hit->inuse && hit->class_id == ID_CARRION_WAVE_HIT && hit->goalentity == target &&
+                  hit->resources == target->spawn_time) {
+        edict_t *wave = hit->owner;
+        carrionWave_t const *state = G_GetCarrionWave(wave);
+        if (state && hit->damage == wave->spawn_time && hit->variation == state->identity &&
+            G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE &&
+            S_SpellTargetHasToken(S_SpellBuffId(state->ability, state->level), "BNbf", NULL)) return true;
+    }
+    return false;
+}
+
 static bool carrion_wave_mark_visited(edict_t *wave, edict_t *target) {
     edict_t *marker = G_Spawn();
     carrionWave_t *wave_state = G_GetCarrionWave(wave);

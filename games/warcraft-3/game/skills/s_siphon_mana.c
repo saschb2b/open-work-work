@@ -18,6 +18,23 @@ static bool siphon_mana_is_life_drain(uint32_t code) {
     return item.ability && item.ability->proc == CAbilityDrainNeutral;
 }
 
+/* #1786. The channel already owns both effects. Read its live endpoints so Stop clears the
+ * markers immediately and a second caster draining the same victim retains its own marker. */
+bool S_UnitHasLifeDrainBuff(edict_t *unit, uint32_t buff) {
+    bool const source = buff == MAKEFOURCC('B','d','c','l');
+    if (!source && buff != MAKEFOURCC('B','d','t','l')) return false;
+    FILTER_EDICTS(caster, caster->inuse && caster->unit_state && (!source || caster == unit)) {
+        channel_t const *cast = G_GetChannel(caster);
+        if (!cast || !cast->code || !cast->target || (!source && cast->target != unit) ||
+            !cast->target->inuse || cast->target_spawn_time != cast->target->spawn_time ||
+            !siphon_mana_is_life_drain(cast->code)) continue;
+        uint32_t const rank = S_SpellLevel(caster, cast->code);
+        cstring_t const id = S_SpellBuffToken(S_SpellBuffId(cast->code, rank), source ? 1 : 4);
+        if (id && !memcmp(id, &buff, 4)) return true;
+    }
+    return false;
+}
+
 /* The authored LightningEffect array contains DRAB (mixed drain), DRAL (life)
  * and DRAM (mana).  Select by the effective DataA/B/D/E transfer modes rather
  * than hardcoding ANdr, so custom ability aliases keep their own fields. */

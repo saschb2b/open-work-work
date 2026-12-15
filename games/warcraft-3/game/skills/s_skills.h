@@ -591,6 +591,7 @@ typedef struct { uint32_t alias; uint32_t level; } abilityAliasRef_t;
 abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code);
 bool S_BrewmasterHazeMiss(edict_t const *victim);
 void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t code);
+bool S_BreathWaveHit(edict_t *target);
 void S_BrewmasterBreathHit(edict_t *caster, edict_t *victim, carrionWave_t const *wave);
 void S_BrewmasterDrunkenHaze(edict_t *caster, edict_t *target, uint32_t code);
 void brewmaster_burn_think(edict_t *burn);
@@ -946,6 +947,7 @@ void S_SpellEndChannel(edict_t *thinker);
 void spell_cmd(edict_t *clent);
 void spell_run_frame(edict_t *ent);
 float S_ManaExcessDecayRate(edict_t *ent);
+bool S_UnitHasLifeDrainBuff(edict_t *unit, uint32_t buff);
 
 void possession_projectile_death_think(edict_t *missile);
 
