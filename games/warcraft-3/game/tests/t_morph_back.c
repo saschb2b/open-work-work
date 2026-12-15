@@ -83,6 +83,8 @@ static void mbk_morph_back(uint32_t normal, uint32_t form, cstring_t order, cstr
     FOR_LOOP(i, 5) G_SetSLKRows(mbk_tables[i], fix.old[i]), free_slk_rows(fix.rows[i]);
 }
 
+#include "creep_morph_orders.inc"
+
 TEST(wc3_morph_back, bear_form_takes_unbearform) {
     mbk_morph_back(MAKEFOURCC('e','d','o','c'), MAKEFOURCC('e','d','c','m'), "bearform", "unbearform");
 }

@@ -28,6 +28,14 @@ player 2 their enemy. Each phase kills one or more Heroes.
 - **Where:** in the game messages and in the Message Log (F12).
 - `Herodies` ("%s has fallen in battle.") was not shown in any phase.
 
+For [#2173](https://github.com/saschb2b/open-work-work/issues/2173), run
+`python3 tools/oww.py parity tools/parity/probes/hero-name-pool.j --record` and compare groups of 15 names.
+In two 1.29.2 runs, 45 Paladins alternating between players 0 and 1 shared three consecutive groups.
+The first had no suffix, the next used II and the last III. Each contained Granis Darkhammer twice and
+13 other names once each. Removing the first Paladin before the seventh creation and killing the second
+before the eighth did not restart that cycle. Checking only living Heroes for duplicate strings would
+miss both the repeated name and the suffix progression. Saves currently store each Hero's chosen name.
+
 `Herodeath` sits under `[Errors]` in the stock file, because its `[AdvisorStrings]` header is commented out. The
 line is read through `G_ResolveCommandErrorText`. That function picks the race's variant and lets a map's
 `war3mapSkin.txt` `[Errors]` replace the words. The line is filled by hand, never used as a C format string: a

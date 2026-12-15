@@ -7,6 +7,7 @@
 #include "units/hero_death.h"
 #include "units/hero_level.h"
 #include "units/hero_morph.h"
+#include "units/point_order.h"
 #include "units/stock.h"
 #include "units/unit_form.h"
 #include "units/upgrade_effect.h"
@@ -1513,9 +1514,13 @@ static void unit_set_queued_group_move(edict_t *self, uint32_t group_move_id,
     entry->group_goal = *group_goal;
 }
 
-static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const *point,
-                           bool queue, uint32_t issuer_player, float group_speed,
-                                   uint32_t group_move_id, vec2_t const *group_goal) {
+bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t const *params) {
+    vec2_t const *point = params->point;
+    vec2_t const *group_goal = params->group_goal;
+    uint32_t const group_move_id = params->group_move_id;
+    uint32_t const issuer_player = params->issuer_player;
+    float const group_speed = params->group_speed;
+    bool const queue = params->queue;
     /* A group member walks to its own slot, but its issued point is the group's: 1.29.2's GetOrderPointX reads the
      * GroupPointOrder's point for every unit (#682). It read the slot. */
     vec2_t const *issued = group_goal ? group_goal : point;
@@ -1598,24 +1603,11 @@ static bool unit_issue_point_order(edict_t *self, cstring_t order, vec2_t const 
                 self->movement->group_goal = *group_goal;
                 self->movement->group_speed_checked = false;
             }
-            G_PublishIssuedPointOrder(self, unit_order_event_id(order), issued,
-                                      issuer_player, order);
+            uint32_t const id = params->movement_event_id ? params->movement_event_id : unit_order_event_id(order);
+            G_PublishIssuedPointOrder(self, id, issued, issuer_player, order);
         }
         return accepted;
     }
-}
-
-bool G_IssueUnitPointOrder(edict_t *self, cstring_t order, vec2_t const *point,
-                           bool queue, uint32_t issuer_player, float group_speed) {
-    return unit_issue_point_order(self, order, point, queue, issuer_player,
-                                  group_speed, 0, NULL);
-}
-
-bool G_IssueGroupPointOrder(edict_t *self, cstring_t order, vec2_t const *slot, bool queue,
-                            uint32_t issuer_player, float group_speed,
-                            uint32_t group_move_id, vec2_t const *group_goal) {
-    return group_goal && unit_issue_point_order(self, order, slot, queue, issuer_player,
-                                               group_speed, group_move_id, group_goal);
 }
 
 /* Fix (#1988): a Shift-queued point or target order fires its issued-order event here, as it starts; 1.29.2 fired a
