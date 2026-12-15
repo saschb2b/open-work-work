@@ -208,19 +208,18 @@ These rows do not establish a distance rule for choosing the opening spell.
 **A creep's Sleep (#1247, #1684).** Both ROC and TFT list `ACsl` with implementation code `AUsl`
 (`python3 tools/oww.py data slk AbilityData ACsl code`, repeat with `--roc`). The AI used to compare
 only that implementation with `ACsl`, so stock creeps bypassed the check and slept a lone enemy on
-acquisition. `ai_cast_enemy_valid` checks the ability ID too. The hero spell itself keeps its ordinary
+acquisition. `ai_cast_enemy_unit` checks the ability ID too. The hero spell itself keeps its ordinary
 target selection. Test: `wc3_creep_sleep_alias.*`.
 
 In `creep-sleep-acquire.j`, a lone Storm-hag and a lone Dark Troll Shadow Priest both acquired a
 held Footman at 350 without casting in either engine. A free Footman at 200 hit the priest twice
-in retail without drawing Sleep. Here its first hit drew Sleep at tick 12. In the crowded
-`unit-creep-spells.j` scene the corrected check leaves the Footman's scripted order at 1 s accepted
-and the Paladin's refused. Both targets still receive later unscripted Sleeps (#2267).
+in retail without drawing Sleep. The priest now ignores the isolated hits here too.
 
 Two separate 1.29.2 runs of `creep-sleep-rifle.j` gave identical probe rows, including acquisitions
 and all eleven Sleep orders. Reversing the loop in `Cs_Tick` (last index first for both creations)
 changed the first caster from g to c at 1.46 s. The same sites a, b and e never cast in either order.
-With only a enabled it still did not cast in 20 s. Creation order alone does not explain the omissions.
+Those are exactly the sites with no Rifleman 750 west. That second enemy enables a cast on the
+attacker. Searching other fights instead sent the spell to the neighbouring Rifleman.
 
 A Neutral Hostile caster's `ACsl` follows the boulder's two triggers, without its life
 band. It sleeps an enemy as that enemy's hit lands on it (`ai_hit_reply`, from `S_TryUnitAIHitCast`), or an enemy a
@@ -233,17 +232,31 @@ map units removed). In 1.29.2:
 | lone Footman, Paladin or Rifleman, at acquisition | never (about 12 trials) |
 | Paladin a Gnoll of the camp fights | at once, 0.01 s after acquisition |
 | Gnoll fighting a Footman beside the hag, five copies | 2 (at acquisition, mid-fight), none in 12 s in 3 |
-| nine lone hags shot by Riflemen for 20 s | always in the frame of a hit; six hags on 11 of about 32 ready hits, three never in 29 |
+| nine hags shot by Riflemen for 20 s | eleven orders, all on the attacker in the frame of a hit |
+
+Run `python3 tools/oww.py parity tools/parity/probes/creep-sleep-pairs.j --record --timeout 90`.
+Repeat with `creep-sleep-range.j` and `creep-sleep-interval.j`. At noon on Lost Temple:
+
+- Fifteen scripted hits from one held Footman drew no Sleep from either caster, including beside
+  a Gnoll. Add another held Footman 350 or 750 west and the first hit draws Sleep on the attacker.
+  Varying the western distance with the attacker 200 or 400 east gave the same last positive
+  distance of 1031 and first negative of 1032. `ai_sleep_company` checks 1000 to the collision edge.
+- In fights 4400 apart the priest could answer 1000 ms after the hag ordered Sleep. At 999 ms
+  it could not. The neutral player's cooldown uses `S_CastTime()` so those callbacks remain distinct
+  inside one frame. Manual orders and the caster's own six-second cooldown stay independent.
+- The range sweep agrees on all sixteen cast decisions. With Gnoll support five orders still come
+  before the scripted hit here. The nine-hag replay gives eleven replies here too, from five hags
+  against six in retail. Acquisition and hit times differ. Tests: `wc3_creep_sleep_gate.*` and
+  `wc3_creep_sleep_trigger.*`.
 
 The Dark Troll Shadow Priests in `unit-creep-spells.j` (#2267) can fight before the order at 1 s.
 [Setting acquisition to zero](neutral-creep-guard.md) leaves the type's range in place. Retail refuses both
 orders. In particular, `r=-1` means the scene has yet to log its own caster's first effect. A buff
-on the target alone does not identify the caster. `wc3_troll_sleep_order.*` isolates the Footman's hit
-by starting on its acquisition scan and compares a legal range of 100 at the same separation of 200.
-
-`BZ_COMPAT_GUESS`: retail does not answer every trigger, and its gate is not a per-hit roll (three hags with none in
-about ten ready hits each). The engine answers every ready trigger; the gate is #1684. Test:
-`t_creep_sleep_trigger.c`.
+on the target alone does not identify the caster. Log the acquired unit and issued target for
+`ub_c[9]` and `ub_c[10]`. Both priests acquire the Footman at x=750 before the first 0.1 s poll.
+The priest at x=1650 orders Sleep on it and lands the effect at tick 8. Here that priest acquires
+the Paladin at x=1776 instead, leaving the Footman's scripted order legal. `wc3_troll_sleep_order.*`
+isolates a hit with a second enemy present and compares a legal acquisition range of 100.
 
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and

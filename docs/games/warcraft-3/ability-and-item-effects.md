@@ -143,7 +143,8 @@ buff and unit, tagged with the buff in `status_effect_code`:
   art on that replacement restarted its birth animation each time.
 - **Producers that still ask** (`unit_status_enabletargetart`, about 30 call sites) find the existing model and get
   no second one. Producers that drew the buff's model themselves no longer do: Unsummon's `Buns` and Phoenix Fire's
-  `Bpxf` per-hit copy. Life Drain draws `Bdcl`/`Bdtl` through its channel without applying those buffs.
+  `Bpxf` per-hit copy. Life Drain draws `Bdcl`/`Bdtl` through its channel. The same live channel
+  supplies [the two script markers](drain-channel-pulses.md#life-drain-visual-ownership).
 - **Saves** keep the effect edict with its tag, so a loaded buff's art still leaves with it.
 
 `games/warcraft-3/game/tests/t_buff_target_art.c` covers it (fixture sections in the test archive's

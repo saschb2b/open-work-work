@@ -10,6 +10,7 @@
 
 #define DEFAULT_SPELL_AREA_CURSOR "ReplaceableTextures\\Selection\\SpellAreaOfEffect.blp"
 #define NEUTRAL_BOLT_INTERVAL 1001 // ms from one AI order to the next, inclusive at 1001 (#1174)
+#define NEUTRAL_SLEEP_INTERVAL 1000 // ms between Sleep orders in separate fights, 999 blocked (#1684)
 typedef struct {
     edict_t *caster;
     uint32_t code, level;
@@ -1767,19 +1768,24 @@ static bool spell_cast_now(spellCast_t const *c) {
 /* #1174. Two independent fights 4000 apart shared the interval, even across Hurl Boulder and
  * Firebolt and after removal of the first caster. Keep the timer on Neutral Hostile's own edict.
  * The caster's command-card cooldown still starts at the effect, independently of this order. */
-static bool spell_ai_bolt_order(edict_t *caster, uint32_t code) {
+static bool spell_ai_order_ready(edict_t *caster, uint32_t code) {
     uint32_t const boulder = MAKEFOURCC('A','C','t','b');
+    bool const sleep = code == MAKEFOURCC('A','C','s','l');
     if (caster->s.player != PLAYER_NEUTRAL_AGGRESSIVE ||
-        (code != boulder && code != MAKEFOURCC('A','C','f','b'))) return true;
+        (!sleep && code != boulder && code != MAKEFOURCC('A','C','f','b'))) return true;
+    /* A hag's Sleep also holds off a distant priest. Manual orders bypass this player timer. */
+    uint32_t const key = sleep ? code : boulder;
     edict_t *player = G_GetPlayerEntityByNumber(caster->s.player);
-    if (!S_SpellCooldownReady(player, boulder)) return false;
-    abilityCooldown_t *timer = S_SpellAllocCooldown(player, boulder);
+    /* A timer's 999 ms hit and its 1000 ms hit can land in the same server frame. */
+    uint32_t const now = sleep ? S_CastTime() : G_Time();
+    abilityCooldown_t *timer = S_SpellAllocCooldown(player, key);
     if (!timer) {
-        fprintf(stderr, "Hurl Boulder: no player cooldown slot for Neutral Hostile\n");
+        fprintf(stderr, "No Neutral Hostile cooldown slot for %s\n", sleep ? "Sleep" : "Hurl Boulder");
         return false;
     }
-    timer->start_time = G_Time();
-    timer->end_time = timer->start_time + NEUTRAL_BOLT_INTERVAL;
+    if ((int32_t)(timer->end_time - now) > 0) return false;
+    timer->start_time = now;
+    timer->end_time = timer->start_time + (sleep ? NEUTRAL_SLEEP_INTERVAL : NEUTRAL_BOLT_INTERVAL);
     return true;
 }
 
@@ -1795,7 +1801,7 @@ static bool spell_cast_begin(spellCast_t const *c) {
     if (S_SpellOrdersLocked(c->caster)) return false;
     /* Fix (#872): a computer's or a creep's own cast published its spell's events alone; 1.29.2 issued the order
      * first, `order windwalk` and the Wind Walk at one instant, so GetIssuedOrderId saw it. */
-    if (spell_issuer == c->caster && !spell_ai_bolt_order(c->caster, c->code)) return false;
+    if (spell_issuer == c->caster && !spell_ai_order_ready(c->caster, c->code)) return false;
     /* Fix (#2184): a script's no-target order is issued here, once the cast is accepted and before its CHANNEL.
      * 1.29.2 fired the issued-order trigger first, then CHANNEL, CAST and EFFECT inside IssueImmediateOrder (Robo-Goblin,
      * Avatar, Wind Walk, Divine Shield, War Stomp: hero-morphs.j, instant-cast-order.j); the order natives published it

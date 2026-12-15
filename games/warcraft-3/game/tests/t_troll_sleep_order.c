@@ -3,8 +3,8 @@
 #include "t_ai_cast_boulder.h"
 #include "t_utils.h"
 
-/* #2267, unit-creep-spells.j. A rejected zero range lets the Footman engage and draw Sleep before the
- * script orders it. A legal short range on both units keeps the same pair out of combat. */
+/* #2267. The second enemy enables Sleep. A rejected zero range lets the first Footman engage and
+ * draw Sleep before the script orders it. A legal short range keeps the same pair out of combat. */
 static void tso_scene(bool zero) {
     static UnitAbilities_t const skills = { .abilList = "ACsl" };
     static char const data[] =
@@ -26,6 +26,8 @@ static void tso_scene(bool zero) {
     T_ASSERT(G_TestPushAbilityConfig("[ACsl]\nOrder=sleep\n"));
     edict_t *troll = boulder_unit("ndth", PLAYER_NEUTRAL_AGGRESSIVE, 0);
     edict_t *foe = boulder_unit("hfoo", 0, 200);
+    edict_t *extra = boulder_unit("hfoo", 0, -750);
+    T_ASSERT(unit_issueimmediateorder(extra, "holdposition"));
     troll->mana.value = troll->mana.max_value = 400;
     troll->data.UnitAbilities = &skills;
     troll->unit_state->attack1.range = 500;
