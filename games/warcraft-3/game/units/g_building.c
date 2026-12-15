@@ -304,41 +304,6 @@ static float G_UpgradeEffectValue(UpgradeData_t const *upgrade, uint32_t effect,
     return upgrade->effectBase[effect] + upgrade->effectMod[effect] * (float)(level_value - 1);
 }
 
-typedef struct {
-    bool matched;
-    int32_t required_level;
-} abilityUpgradeRequirement_t;
-
-static abilityUpgradeRequirement_t G_GetAbilityUpgradeRequirement(
-    UpgradeData_t const *upgrade, AbilityData_t const *ability) {
-    abilityUpgradeRequirement_t result = { false, 0 };
-
-    if (!upgrade || !ability || !ability->id) return result;
-
-    /* rlev explicitly names the affected ability in UpgradeData.effectCode.
-     * Its first researched level is the unlock threshold; subsequent levels
-     * raise the ability rank. */
-    FOR_LOOP(i, 4) {
-        if (upgrade->effect[i] == ID_UPGRADE_EFFECT_SPELL_LEVEL &&
-            upgrade->effectCode[i] == ability->id) {
-            result.matched = true;
-            result.required_level = 1;
-            return result;
-        }
-    }
-
-    if (ability->checkDep ||
-        ability->id == MAKEFOURCC('A', 's', 'a', 'l') ||
-        ability->id == MAKEFOURCC('A', 'e', 's', 'n') ||
-        ability->id == MAKEFOURCC('A', 'a', 'v', 'e')) {
-        /* Fix (#2224, #2169): the link is the ability profile's Requires (Units\*AbilityFunc.txt); a hardcoded
-         * table held 29 of them (each as the profiles author it) and missed 47, Fragmentation Shards' Rhfs among them,
-         * so an unresearched Mortar Team added the shards' bonus. */
-        result.matched = G_AbilityRequiresUpgrade(ability->id, upgrade->id, &result.required_level);
-    }
-    return result;
-}
-
 /* The owner's researched value of one effect over the unit's Upgrades Used: Base plus Mod per further level, from any
  * of the four slots. A nonzero code takes only the slots naming that rawcode (raud's ability); found is set when a
  * researched slot holds the effect at all, for effects with no number (rauv). */
@@ -385,12 +350,7 @@ static bool G_UnitAbilityResearchState(edict_t const *unit, uint32_t ability_id,
                                       bool *visible, uint32_t *research_id,
                                       int32_t *required_level) {
     gameClient_t *owner;
-    AbilityData_t const *ability;
-    cstring_t upgrades;
-    char token[64];
-    bool gated = false;
-    bool researchable = false;
-    bool available = false;
+    bool researchable;
 
     if (visible) *visible = true;
     if (research_id) *research_id = 0;
@@ -546,48 +506,7 @@ static bool G_UnitAbilityResearchState(edict_t const *unit, uint32_t ability_id,
         if (visible) *visible = eligible;
         return eligible && G_GetPlayerTechResearchedLevel(owner, upgrade_id) >= required;
     }
-    if (!unit || !ability_id || !unit->data.UnitBalance) return true;
-    ability = G_AbilityData(ability_id);
-    if (!ability || ability->id != ability_id) return true;
-    upgrades = unit->data.UnitBalance->upgrades;
-    if (!upgrades || !*upgrades) return true;
-    owner = G_GetPlayerClientByNumber(unit->s.player);
-
-    for (uint32_t u = 0; G_CsvToken(upgrades, u, token, sizeof(token)); u++) {
-        uint32_t upgrade_id;
-        UpgradeData_t const *upgrade;
-
-        if (strlen(token) != 4) continue;
-        memcpy(&upgrade_id, token, sizeof(upgrade_id));
-        upgrade = G_UpgradeData(upgrade_id);
-        if (!upgrade || upgrade->id != upgrade_id) continue;
-
-        {
-            abilityUpgradeRequirement_t const requirement =
-                G_GetAbilityUpgradeRequirement(upgrade, ability);
-            if (!requirement.matched) continue;
-            gated = true;
-            if (research_id) *research_id = upgrade_id;
-            if (required_level) *required_level = requirement.required_level;
-            if (!owner || owner->ps.number != unit->s.player) {
-                /* An invalid owner cannot inherit the fallback client. Keep
-                 * the command visible, while execution remains unavailable. */
-                researchable = true;
-                continue;
-            }
-            {
-                int32_t const maximum = G_GetPlayerTechMaxAllowed(owner, upgrade_id);
-                bool const allowed = maximum < 0 || maximum >= requirement.required_level;
-                if (allowed) {
-                    researchable = true;
-                    if (G_GetPlayerTechResearchedLevel(owner, upgrade_id) >= requirement.required_level)
-                        available = true;
-                }
-            }
-        }
-    }
-    if (visible) *visible = !gated || researchable;
-    return !gated || available;
+    return G_UnitAuthoredAbilityResearch(unit, ability_id, visible, research_id, required_level);
 }
 
 bool G_UnitAbilityResearchAvailable(edict_t const *unit, uint32_t ability_id) {
