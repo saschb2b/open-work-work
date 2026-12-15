@@ -101,8 +101,8 @@ Native: `botTown_t.trees`, filled by `G_BotListTrees` and handed out by `G_BotNe
 worker carrying nothing. `G_BotTownTree`, a new Wisp's job, still names the nearest tree.
 
 **Search distance (#1296).** `ai/g_bot_tree.c` limits the list to a circle of 1200 world units around the
-town origin. On the 64 grid the nearest distances on either side are 1195.62 and 1202.45. This fixes the
-old map-wide search. It does not settle which eight trees win inside a crowded circle.
+town origin. On the 64 grid the nearest distances on either side are 1195.62 and 1202.45.
+Inside the circle the town ranks short trips back to the hall.
 
 To repeat, use the [flat map](ai-build-site.md#measurements) with a hall at (0,0), a mine at (-1536,-1536)
 and ten Peasants west of the hall. Place `LTlt` trees before starting the computer, call `ClearHarvestAI()`
@@ -118,34 +118,59 @@ starting Peasants, then new ones. The probe names are those of #1226's measureme
 
 | Probe | Setup | What it showed |
 |---|---|---|
-| `treectl` | 8 trees on open ground | Order by straight-line distance from the hall (not creation order, not octile). Start: slots 1-5. Eight new: 6, 7, 8, 1, ..., 5, though the first five still cut 1-5. Six more: 6, 7, 8, 1, 2, 3 |
-| `treectl2` | A closed wall around the nearest tree; 4 nearer trees added in scene 2 | The walled tree stayed first, its worker walking around: no path distance. The 4 new trees were never handed out: the list is kept |
+| `treectl` | 8 trees on open ground | This list agrees with straight-line distance. The first five workers took slots 1–5, the next eight 6, 7, 8, 1, ..., 5 and six more 6, 7, 8, 1, 2, 3 |
+| `treectl2` | A closed wall around the nearest tree and 4 nearer trees added in scene 2 | The walled tree stayed first, its worker walking around. The 4 new trees were never handed out |
 | `treectl12` | 12 trees | The turn wraps after 8: the list holds 8 |
 | `treectlkill` | Slots 2 and 6 (the next) killed, no other tree | The dead slots are passed over: T8, T7, T2, T3, T6, T5, T8, T7 |
-| `treectlrefill` | Same kill as two nearer trees stand up | List made afresh, the turn going on at slot 6 |
+| `treectlrefill` | Same kill as two nearer trees stand up | Both replacements join the list, the turn going on at slot 6 |
 | `treeorder` | Plunder Isle's own forest | Same turn pattern; the list is the order below, not the 8 nearest |
 
-**Equal distances at startup (#1296).** On the flat map above, record `EnumDestructablesInRect` over
-the square from (-1200,-1200) to (1200,1200) before starting the AI. At time zero the first eight
-trees from the enumeration won both the eight-tree and twelve-tree rings below. `G_BotTreeBefore`
-breaks distance ties in that order, including at the eighth slot. Compare 256-unit rows south to north,
+**Enumeration and ties (#1296).** On the flat map above, record `EnumDestructablesInRect` over
+the square from (-1200,-1200) to (1200,1200) before starting the AI. Visit 256-unit rows south to north,
 then columns west to east, then newest creation first within a cell. Use floor on world coordinates.
+For placed trees, `CM_ReadDoodads` prepends each record, so the last placement in the file has the
+lowest spawn serial. Scripted trees have higher serials in creation order and come before the placements.
 The positions (320,448) and (448,320) switched order when creation was reversed. Across the row
 boundary (512,384) preceded (384,512) in either creation order. The original `treectl` pair T6 and
 T5 now works at the measured coordinates. Tests are in `t_ai_tree_ties.c` and `t_ai_tree_list.c`.
 
-The time of the first pass matters. Number the twelve trees in `treectlring` below from 1 in creation
+`G_BotListTrees` fills eight slots in that order. A closer ninth candidate replaces the first farthest
+in place. An equal score leaves the old occupant there. Finally swap the nearest remaining entry
+into each slot in turn. This can change the relative order of equal scores even with only eight
+candidates. `t_ai_tree_selection.c` distinguishes those swaps from stable insertion.
+
+**Route scores.** Use the [town route grid](ai-build-site.md#the-rule) in `ai/g_bot_route.c` from
+the tree to the hall with a budget of 32 queue entries. Leave both endpoint rectangles clear,
+including the far edges. For a 4×4 tree texture that clears three cells on each axis of the 64 grid,
+including a shared edge with a neighbour. Sum the length of each link truncated to whole half-cells.
+The map-aligned squares make translating the whole town by 64 or 128 change which trips tie.
+
+`G_BotPrepareTrees` runs once per wood pass before choosing workers. At map start the route grid
+acquires tree obstacles as each tested footprint is restored. Restore all occupied cells inside its
+rectangle, including those covered by a neighbour. Later searches start with every living footprint
+present, even for trees created immediately before the pass. A pass at zero with no Peasants still
+selects the startup list. Ten Peasants created at 0.5 seconds got that list on the one-second pass.
+
+Number the twelve trees in `treectlring` below from 1 in creation
 order. Starting the computer immediately gave 9, 10, 5, 8, 3, 2, 6, 7. Delaying only `StartMeleeAI`
 by three seconds gave 9, 10, 5, 11, 3, 2, 6, 12. Replacing the trees and workers after the first pass
-also gave that second list once the cursor was accounted for. Both lists had the same enumeration
-at tree creation. What changes between creation and the delayed pass is still open.
+also gave that second list once the cursor was accounted for. Both lists had the same enumeration.
 
-**Remaining differences (#1296).** In the original Plunder Isle probes with trees on the map's 64 grid the list is a valid binary min-heap
-array (each slot nearer than its children), not always sorted; the trees moved onto that grid below break it: `treectl12` had T6 (832) before T3 (815). Plunder Isle left out a tree at 960
-and one at 995 while listing one at 1049. Building a heap capped at 8 from the trees in the order
-`EnumDestructablesInRect` returns them, in the doo file's order or in sorted grid scans, matched none of those. The
-selection in those cases is still unknown. `G_BotListTrees` keeps the 8 nearest, nearest first: it gives the same
-list as retail on open ground with distinct distances, the case `t_ai_tree_list.c` covers.
+**Independent checks.** With Plunder Isle's own forest and the hall at (3776,4928) the first eight
+targets relative to the hall were (-704,448), (-640,576), (-576,704), (512,-832), (-832,448),
+(-768,576), (704,-704), (640,-832). The last tree is farther than the omitted (768,-576).
+Both starts, including (-3520,-5632), agreed with 1.29.2 through orders nine and ten. On the
+flat map replace all trees and eight workers between passes. Compare by pass, keeping each layout
+in place for a whole number of native frames. All 316 layouts agreed, including overlapping stands,
+arcs on all four sides, cutoff ties and two sets of random positions on the 64 grid.
+
+**Partial refill (#2725).** The original Plunder Isle refill resumes at slot six and gives T5, T8, T7, N1,
+T2, N2, T6, T3 on both engines. A separate control moves the hall to (0,0), kills T4 and T1 at 0.5 s
+and adds N1 at (-512,0) and N2 at (640,0). At 1 s retail gives T6, T8, T7, N1, T2, N2, T3, T5.
+Starting a fresh search on the surviving stand gives a different order. In 21 independent eight-tree
+layouts with two replacements, filling dead slots in enumeration order and retaining survivors'
+original scores before sorting reproduced all 21 retail lists. The engine rebuilds the scores on
+refill. The town save record keeps the tree identities, spawn times and cursor only.
 
 Three more runs (`treectlring`, `treectlring8a`, `treectlring8b` in `build/probe/run.py`) placed trees exactly 640
 from the hall, where a min-heap built by insertion never swaps:
@@ -156,18 +181,9 @@ from the hall, where a min-heap built by insertion never swaps:
 | `treectlring8b` | the same 8, made in another order | the same list |
 | `treectlring` | 12 at 640: (384,512) (-640,0) (512,-384) (0,640) (-384,-512) (640,0) (-512,384) (384,-512) (0,-640) (-512,-384) (512,384) (-384,512) | (384,512) (-512,-384) (-384,-512) (384,-512) (512,-384) (-640,0) (640,0) (-512,384) |
 
-What these settle and rule out:
-
-- The order comes from the trees' positions, not their creation order: 8a and 8b agree.
-- On the flat map above, the same eight offsets as 8a gave (0,-640) first and (384,512) last, with the
-  same six middle slots. Relative positions alone therefore do not determine the order.
-- The hall's centre is the only measuring point for which all the lists are valid heaps (`ring8` holds only with exact
-  ties there).
-- No insertion order that looks like a spatial scan reproduces the 8-tree list:
-  - not one of the three heap builds tried (sift-up and Floyd's heapify, equal keys swapping or not), each inverted;
-  - not cell rows or columns of 32 to 1024 units with either sign and creation order inside a cell;
-  - not those same scans with Plunder Isle's own trees beyond the cleared square in the heap (radius 1024 to 4096),
-    taking its first 8 slots.
+On the flat map the same eight offsets as 8a gave (0,-640) first and (384,512) last, with the same
+six middle slots. Reproducing the Plunder Isle ring needs both the town's position within a 512-unit
+square and its mine at (512,576) relative to the hall. See `t_ai_tree_routes.c`.
 
 Five more runs (2026-12-14, `treectlxq1` to `treectlxq4` and `treectlxmix`; `run.py` takes the trees from `TREES`)
 asked `CreateDestructable` for 8 trees exactly 650 from the hall each: one quadrant's 8 lattice points per run, then a
@@ -183,12 +199,9 @@ distances below are from the hall to the moved trees:
 | `treectlxq4` | (576,-192) (576,-256) (512,-384) (512,-448) (192,-640) (128,-640) (320,-576) (384,-576) | 607 630 640 680 668 653 659 692 |
 | `treectlxmix` | (576,-192) (128,576) (-192,-640) (-640,128) (640,0) (0,640) (-704,0) (0,-704) | 607 590 668 653 640 640 704 704 |
 
-Only `treectlxq4` is a valid min-heap of those distances; in the other four a slot is nearer than its parent
-(`treectlxq1`'s fifth, 590 under 604). No measuring point within 96 of the hall's centre makes all ten lists valid
-heaps, and neither does the distance to the hall's footprint, the larger axis or the sum of both. So the list is not
-always a heap of the trees' distances. One reading keeps it: if the AI measured the position each tree was asked for,
-all 8 of a run were exactly 650 away, and a heap built by insertion keeps equal keys in their order, so each list would
-be the order the trees were enumerated in. The probes cannot tell the two apart: JASS reads only the moved position.
+Only `treectlxq4` is a valid min-heap of straight-line distances. In the other four a slot is
+nearer than its parent (`treectlxq1`'s fifth, 590 under 604). Use the actual positions read back
+from JASS when checking the trip from each tree.
 
 ### Which worker a pass sends
 
@@ -212,6 +225,9 @@ Tests: `t_bot_newest_worker.c`. A computer's build order goes to its newest free
 - **`StopGathering` does not stop Acolytes or Wisps inside a mine**; it names the three Harvest moves.
 
 ## Tests And Checks
+
+- `python3 tools/oww.py test wc3-engine 'wc3_ai_tree*'` covers the radius, ties, map placement order,
+  startup and delayed passes, the cursor, dead slots and the Plunder Isle refill.
 
 - `python3 tools/oww.py test wc3-engine 'wc3_bot_harvest_races.*'` (`t_bot_harvest_races.c`): a Necropolis with a
   Haunted Mine, three Acolytes and Ghouls, a Tree of Life with an Entangled Mine and five Wisps, the natives through

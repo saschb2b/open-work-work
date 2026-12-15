@@ -1,142 +1,133 @@
-#include "g_local.h"
+#include "ai/bot_site.h"
+#include "ai/bot_route.h"
 
-/*
- * Where a computer builds (#1414), measured in 1.29.2 on a flat map with a Human computer whose script asked only
- * for Farms, Barracks or Altars (docs/games/warcraft-3/ai-build-site.md has the probe and its runs). The search runs
- * outward from the point halfway between the town's hall and its gold mine in square rings of 64-unit build-grid
- * steps, and takes the first site that keeps clear of the hall, the mine and every structure. Open Work Work searched
- * 32-unit rings round the hall and took the first legal footprint, so its Farms stood against the hall in the mine's
- * path ((-320,-320) where 1.29.2 took (-576,64)).
- */
+#define BOT_SITE_RADIUS 50 // path cells, the town's 1600-unit search radius on each axis
+#define BOT_SITE_SIDE (2 * BOT_SITE_RADIUS + 1) // cells along the search square, including the centre
+#define BOT_SITE_COUNT (BOT_SITE_SIDE * BOT_SITE_SIDE) // cells in the breadth-first walk
+#define BOT_SITE_DEFAULT 6 // path cells from a footprint with no AI radius, measured with Farms and Vaults
+#define BOT_SITE_BUFFER 5 // path cells between a buffer footprint and another buffer's centre, measured with towers
 
-#define BOT_SITE_STEP 64.0f // world units; every site 1.29.2's AI chose lies on the 64-unit build grid
-#define BOT_SITE_RINGS 24 // 64-unit rings round the town's centre; 1536 units, twice the 736 of the 12th Farm measured
-#define BOT_SITE_HALL 512.0f // world units; Chebyshev distance of a structure's centre from its town hall's: Farms at
-                             // 512 to the right and above were taken, 512 to the left and below were not
-#define BOT_SITE_MINE 480.0f // world units; the same from the town's gold mine: an Altar 480 above it was taken,
-                             // 480 below it was not, and no Farm 448 from it on any side
-#define BOT_SITE_GAP 128.0f // world units; footprint gap to every other structure: Farms 128 to the right of and above
-                            // another were taken, 128 to its left and below were not
-#define BOT_SITE_SIDE (2 * BOT_SITE_RINGS + 2) // grid sites on each side of the searched square
-#define BOT_SITE_MAX (BOT_SITE_SIDE * BOT_SITE_SIDE) // grid sites in the searched square
-#define BOT_SITE_TIE 0.5f // world units; how far a centre between four grid sites leans toward zero: under the
-                          // 32 between two rings, so it only breaks ties between sites at the same distance
-#define BOT_SITE_STRUCTURES 256 // structures near a town the clearance is checked against; more are ignored
+/* A raw path cell relative to the centre, before snapping to the structure's build grid. */
+typedef struct { int8_t x, y; } botSiteCell_t;
 
-/* One grid site of the search and its place in the order: ring, then ring side, then position on that side. */
+/* Exclusion rectangle of a live structure, including its AI placement margin. */
+typedef struct { vec2_t at, half; } botSiteBlock_t;
+
+/* One SetProduce search. Only the walk order is shared across requests. */
 typedef struct {
-    vec2_t at;
-    float ring, rank;
-    int32_t side;
-} botSite_t;
+    ARRAY(botSiteBlock_t, blocks);
+    uint32_t width, height, deferred;
+    bool seen[BOT_SITE_SIDE][BOT_SITE_SIDE];
+    vec2_t later[BOT_SITE_COUNT];
+} botSiteSearch_t;
 
-/* A structure the search keeps clear of: its centre and half its footprint on each axis. */
-typedef struct {
-    vec2_t at, half;
-} botSiteBlock_t;
+static botSiteCell_t bsite_cells[BOT_SITE_COUNT];
 
-/* The ring's sides in 1.29.2's order: the left column, the bottom row, the top row and the right column. A row runs
- * left to right and owns the corners at its left end, the right column owns both of its corners, and a column runs
- * outward from the middle. Measured on four mine directions: Farms went to the
- * bottom row before the top one (mine east), to the left column before the right one (mine south). */
-static void bsite_rank(botSite_t *site, vec2_t const *center) {
-    float const dx = site->at.x - center->x, dy = site->at.y - center->y;
-    float const half = BOT_SITE_STEP * 0.5f;
-    /* #1513: the nearest pair in a column straddling a half step starts toward world zero.
-     * Always taking the upper site put fbA's eastern Farm at y=320 instead of 256. */
-    float const column = fabsf(dy) * 2.0f + (fabsf(dy) == half ? dy * center->y > 0 : dy < 0);
-    site->ring = MAX(fabsf(dx), fabsf(dy));
-    /* A free centre between two sites follows the same rule before the usual ring sides begin. */
-    if (site->ring == half && (!dx || !dy)) site->side = 0, site->rank = dx * center->x + dy * center->y;
-    else if (dx > 0 && dx == site->ring) site->side = 3, site->rank = column;
-    else if (fabsf(dy) == site->ring) site->side = dy < 0 ? 1 : 2, site->rank = dx;
-    else site->side = 0, site->rank = column;
-}
-
-static int bsite_compare(void const *pa, void const *pb) {
-    botSite_t const *a = pa, *b = pb;
-    if (a->ring != b->ring) return a->ring < b->ring ? -1 : 1;
-    if (a->side != b->side) return a->side - b->side;
-    return a->rank < b->rank ? -1 : a->rank > b->rank;
-}
-
-/* Whether A is at least TX or TY from B on some axis. 1.29.2 lets a site touch the limit on its right and top only:
- * on the left and below it must pass it, as one half-open footprint test does. */
-static bool bsite_apart(vec2_t const *a, vec2_t const *b, float tx, float ty) {
-    return a->x - b->x >= tx || b->x - a->x > tx || a->y - b->y >= ty || b->y - a->y > ty;
-}
-
-/* Half a path texture's footprint on each axis, in world units (a texel is a 32-unit pathing cell). */
-static vec2_t bsite_half(pathTex_t const *tex) { return MAKE(vec2_t, tex->width * 16.0f, tex->height * 16.0f); }
-
-/* Between four sites the centre leans toward world zero. The hall used to decide the sign, but translating
- * the hall to y=-1024 left the first site toward zero at y=-960. Leaning on just one axis would swap fbB's
- * outer rows, so those ties stay local to bsite_rank. */
-static vec2_t bsite_center(botSiteQuery_t const *query) {
-    vec2_t c = query->center;
-    if (query->hall && fmodf(c.x, BOT_SITE_STEP) && fmodf(c.y, BOT_SITE_STEP)) {
-        c.x -= copysignf(BOT_SITE_TIE, c.x);
-        c.y -= copysignf(BOT_SITE_TIE, c.y);
+/* #1513. The first visit decides a tie. Walking the 32-unit cells before snapping accounts for
+ * centres between sites, including on the far side of zero, without ranking approximate rings. */
+static void bsite_walk(void) {
+    static int8_t const dx[] = {-1,-1,-1, 1, 1, 1, 0, 0}, dy[] = {0,-1,1, 0,-1,1,-1,1};
+    bool seen[BOT_SITE_SIDE][BOT_SITE_SIDE] = {0};
+    uint32_t tail = 1;
+    seen[BOT_SITE_RADIUS][BOT_SITE_RADIUS] = true;
+    for (uint32_t i = 0; i < tail; i++) FOR_LOOP(j, 8) {
+        int32_t const x = bsite_cells[i].x + dx[j], y = bsite_cells[i].y + dy[j];
+        if (abs(x) > BOT_SITE_RADIUS || abs(y) > BOT_SITE_RADIUS) continue;
+        if (seen[y + BOT_SITE_RADIUS][x + BOT_SITE_RADIUS]) continue;
+        seen[y + BOT_SITE_RADIUS][x + BOT_SITE_RADIUS] = true;
+        bsite_cells[tail++] = MAKE(botSiteCell_t, x, y);
     }
-    return c;
 }
 
-/* The live structures within reach of the town other than its hall and mine, which keep their own distances. */
-static uint32_t bsite_blocks(botSiteQuery_t const *query, botSiteBlock_t *out) {
-    vec2_t const *center = &query->center;
-    float const reach = (BOT_SITE_RINGS + 8) * BOT_SITE_STEP;
-    uint32_t count = 0;
-    FILTER_EDICTS(ent, ent->inuse && ent->pathtex && !M_IsDead(ent) && G_UnitIsBuilding(ent->class_id) &&
-        ent != query->hall && ent != query->mine &&
-        fabsf(ent->s.origin2.x - center->x) < reach && fabsf(ent->s.origin2.y - center->y) < reach) {
-        if (count == BOT_SITE_STRUCTURES) {
-            fprintf(stderr, "WC3 AI: build site search ignores structures past %d near (%.0f,%.0f)\n",
-                    BOT_SITE_STRUCTURES, center->x, center->y);
-            break;
+static bool bsite_buffer(UnitData_t const *data) { return data->buffType && !strcasecmp(data->buffType, "buffer"); }
+
+/* #1513. The standing building supplies the margin in path cells. A fixed gap between
+ * footprints gave a Farm and Scout Tower the same clearance and moved larger requests. */
+static vec2_t bsite_half(edict_t const *ent, bool buffer) {
+    UnitData_t const *data = G_UnitData(ent->class_id);
+    float cells = data->buffRadius > 0 ? data->buffRadius : BOT_SITE_DEFAULT;
+    if (buffer && bsite_buffer(data)) cells = BOT_SITE_BUFFER;
+    pathTexTransform_t const rot = CM_GetPathTexTransform(ent);
+    vec2_t const half = {rot.width * 0.5f + cells, rot.height * 0.5f + cells};
+    return Vector2_scale(&half, WC3_BUILD_CELL);
+}
+
+/* Build clearance includes unbuildable borders. Routes use only the solid core. */
+static void bsite_init(botSiteSearch_t *s, botSiteQuery_t const *q) {
+    UnitData_t const *data = G_UnitData(q->class_id);
+    pathTex_t *tex = M_LoadPathTex(data->pathingTexture);
+    bool const buffer = bsite_buffer(data);
+    if (tex) {
+        s->width = tex->width;
+        s->height = tex->height;
+        gi.MemFree(tex);
+    }
+    if (!bsite_cells[1].x) bsite_walk();
+    s->blocks = gi.MemAlloc(globals.num_edicts * sizeof(*s->blocks));
+    FILTER_EDICTS(ent, ent->inuse && ent->pathtex && G_UnitIsStructure(ent) && !M_IsDead(ent)) {
+        botSiteBlock_t block = { .at = ent->s.origin2, .half = bsite_half(ent, buffer) };
+        float const reach = BOT_SITE_RADIUS * WC3_BUILD_CELL;
+        if (fabsf(block.at.x - q->center.x) <= reach + block.half.x &&
+            fabsf(block.at.y - q->center.y) <= reach + block.half.y) s->blocks[ARRAY_COUNT(s->blocks)++] = block;
+    }
+}
+
+/* The right and top edges of a clearance rectangle can be touched, the left and bottom cannot. */
+static bool bsite_clear(botSiteSearch_t *s, vec2_t p, vec2_t center) {
+    int32_t const x = BOT_SITE_RADIUS + (int32_t)floorf((p.x - center.x) / WC3_BUILD_CELL);
+    int32_t const y = BOT_SITE_RADIUS + (int32_t)floorf((p.y - center.y) / WC3_BUILD_CELL);
+    if ((unsigned)x >= BOT_SITE_SIDE || (unsigned)y >= BOT_SITE_SIDE || s->seen[y][x]) return false;
+    s->seen[y][x] = true;
+    FOR_EACH_ARRAY(botSiteBlock_t const, b, s->blocks) {
+        if (p.x >= b->at.x - b->half.x && p.x < b->at.x + b->half.x &&
+            p.y >= b->at.y - b->half.y && p.y < b->at.y + b->half.y) return false;
+    }
+    return true;
+}
+
+/* Test the actual worker from its own position after the town has picked a candidate. */
+static botBuild_t bsite_try(botSiteQuery_t const *q, vec2_t const *at) {
+    uint32_t const id = q->class_id;
+    FOR_LOOP(i, ARRAY_COUNT(q->crew)) {
+        edict_t *worker = q->crew[i];
+        vec2_t from;
+        if (!G_BotWorkerStart(worker, &from) || !G_BotBuildSiteReachable(worker, &from, at)) continue;
+        if (G_EvaluateBotSitePlacement(worker, id, at) != PLACE_OK) break;
+        if (G_IssueBuildOrder(worker, id, at)) return BOT_BUILD_STARTED;
+        /* #1512, #1522. Own units that cannot be shoved hold the site. Retail reports each
+         * refused AI order there, and the next request asks for that same site again. */
+        if (G_EvaluateBuildPlacement(worker, id, at, NULL) == PLACE_UNIT_BLOCKED) {
+            G_PublishIssuedPointOrder(worker, id, at, worker->s.player, "build");
+            return BOT_BUILD_HELD;
         }
-        out[count++] = MAKE(botSiteBlock_t, .at = ent->s.origin2, .half = bsite_half(ent->pathtex));
     }
-    return count;
+    return BOT_BUILD_NONE;
 }
 
-/* The sites a structure of the query's type may go to, best first. A footprint an odd number of 64-unit steps wide
- * stands 32 off the grid toward the town's centre, as 1.29.2's Altars of Kings did ((-544,32) for a Farm's
- * (-576,64)). Pathing, reach and the build order's own checks are the caller's. */
-vec2_t const *G_BotBuildSites(botSiteQuery_t const *query, uint32_t *count) {
-    static botSite_t sites[BOT_SITE_MAX];
-    static vec2_t out[BOT_SITE_MAX];
-    static botSiteBlock_t blocks[BOT_SITE_STRUCTURES];
-    vec2_t const center = bsite_center(query), *c = &center;
-    float const reach = BOT_SITE_RINGS * BOT_SITE_STEP;
-    int32_t const x0 = (int32_t)ceilf((c->x - reach) / BOT_SITE_STEP), y0 = (int32_t)ceilf((c->y - reach) / BOT_SITE_STEP);
-    pathTex_t *tex = M_LoadPathTex(G_UnitData(query->class_id)->pathingTexture);
-    vec2_t const half = tex ? bsite_half(tex) : MAKE(vec2_t, 0, 0);
-    bool const odd_x = tex && ((tex->width / 2) & 1), odd_y = tex && ((tex->height / 2) & 1);
-    uint32_t total = 0, nblocks = bsite_blocks(query, blocks);
-    if (tex) gi.MemFree(tex);
-    FOR_LOOP(i, BOT_SITE_SIDE) FOR_LOOP(j, BOT_SITE_SIDE) {
-        botSite_t *site = &sites[total];
-        site->at = MAKE(vec2_t, (x0 + (int32_t)i) * BOT_SITE_STEP, (y0 + (int32_t)j) * BOT_SITE_STEP);
-        bsite_rank(site, c);
-        if (site->ring <= reach) total++;
-    }
-    qsort(sites, total, sizeof(*sites), bsite_compare);
-    *count = 0;
-    FOR_LOOP(i, total) {
-        vec2_t at = sites[i].at;
-        bool clear = true;
-        if (odd_x) at.x += c->x > at.x ? 32.0f : -32.0f;
-        if (odd_y) at.y += c->y > at.y ? 32.0f : -32.0f;
-        if (query->hall && !bsite_apart(&at, &query->hall->s.origin2, BOT_SITE_HALL, BOT_SITE_HALL)) continue;
-        if (query->mine && !bsite_apart(&at, &query->mine->s.origin2, BOT_SITE_MINE, BOT_SITE_MINE)) continue;
-        FOR_LOOP(k, nblocks) {
-            botSiteBlock_t const *b = &blocks[k];
-            if (!bsite_apart(&at, &b->at, BOT_SITE_GAP + half.x + b->half.x, BOT_SITE_GAP + half.y + b->half.y)) {
-                clear = false;
-                break;
-            }
+/* #1513. A legal site can miss the town's short route search. Keep it in order for the second
+ * pass if nothing closer works. Previously the first legal footprint always won, even in fbA. */
+botBuild_t G_BotOrderBuilding(botSiteQuery_t const *q) {
+    botSiteSearch_t *s = gi.MemAlloc(sizeof(*s));
+    botRoutes_t *routes = G_BotRoutes(q->center, NULL);
+    botBuild_t result = BOT_BUILD_NONE;
+    memset(s, 0, sizeof(*s));
+    bsite_init(s, q);
+    FOR_LOOP(i, BOT_SITE_COUNT) {
+        botSiteCell_t const cell = bsite_cells[i];
+        vec2_t p = {q->center.x + cell.x * WC3_BUILD_CELL, q->center.y + cell.y * WC3_BUILD_CELL};
+        WC3_SnapBuildPoint(&p, s->width, s->height);
+        if (!bsite_clear(s, p, q->center)) continue;
+        if (!G_BotSiteRoute(routes, p)) {
+            s->later[s->deferred++] = p;
+            continue;
         }
-        if (clear) out[(*count)++] = at;
+        result = bsite_try(q, &p);
+        if (result != BOT_BUILD_NONE) break;
     }
-    return out;
+    for (uint32_t i = 0; i < s->deferred && result == BOT_BUILD_NONE; i++)
+        result = bsite_try(q, &s->later[i]);
+    gi.MemFree(s->blocks);
+    gi.MemFree(routes);
+    gi.MemFree(s);
+    return result;
 }
