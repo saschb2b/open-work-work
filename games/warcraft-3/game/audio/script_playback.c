@@ -110,6 +110,10 @@ void G_StartScriptSound(jass_t *j, gsound_t *sound) {
     scriptSoundFrame_t *frame = !recipient && !sound->looping && !sound->is3D && !registered ? &file_starts[index] : NULL;
     if (frame && frame->group && frame->time == G_Time() &&
         (frame->group != state->playback.group || (sound->started && !state->fading))) return;
+    /* A later StartSound on the same live one-shot used to stack a voice and reset its clock. Retail
+     * ignores it, leaving the file available to another handle and allowing a restart after StopSound. */
+    if (frame && state->playback.sequence && sound->started && !state->fading && G_ScriptSoundIsPlaying(j, sound))
+        return;
     if (state->playback.sequence == UINT32_MAX) {
         fprintf(stderr, "WC3 sound: exhausted start sequences for %s\n", sound->fileName);
         return;
