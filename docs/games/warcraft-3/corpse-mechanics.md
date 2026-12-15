@@ -15,7 +15,17 @@ not reuse the living-target spell-immunity/invisibility gate.
 
 ## Decay timing
 
-The death animation remains separate from corpse timing. When that animation finishes:
+For ordinary units, `UnitData.death` controls when the death period ends and corpse decay begins. The Death
+clip can finish sooner and hold its final frame. The deadline runs during `PauseUnit` and uses simulation time
+regardless of animation speed. A kill from a timer uses that timer's expiry within the simulation frame.
+Authored zero ends at the first simulation opportunity. Missing values, Heroes and special death paths retain
+their existing handling.
+
+The fixed-model 1.29.2 control cloned one Flying Machine with death times 0, 0.04, 0.35, 1.0 and 4.2 s.
+The first empty-handle polls were 0.010, 0.050, 0.370, 1.010 and 4.210 s after death, with 20 ms polls.
+The 4.2 s clone also read 4.210 while paused or at double animation speed.
+
+When the death period finishes:
 
 ```text
 ordinary unit with raise and decay bits (deathType 3)

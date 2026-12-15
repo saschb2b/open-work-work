@@ -1,0 +1,1 @@
+- **Computer units report the end of a direct attack.** Custom-map order triggers receive 851974 after the unit finishes its swing against a target that died.

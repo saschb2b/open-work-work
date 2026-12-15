@@ -542,8 +542,18 @@ BZ_ABILITY_PROC(CAbilityItemBlight) {
  * authored AIrg regeneration family. DataA/Duration restore life; DataB/Dur
  * restore mana. Statuses keep ticking independently of the item's lifetime. */
 #define ITEM_REGEN_TICK_MS 1000u
+#define ITEM_REGEN_SCROLL MAKEFOURCC('A','I','s','l')
+#define ITEM_REGEN_LIFE_BUFF MAKEFOURCC('B','I','r','l')
+
+/* The stock scroll uses the life token from the ordered AIrg family list. Single-token rows keep their own buff. */
+static cstring_t item_scroll_life_buff(uint32_t code, uint32_t level) {
+    if (code != ITEM_REGEN_SCROLL) return NULL;
+    cstring_t const buff = S_SpellBuffToken(S_SpellBuffId(code, level), 1);
+    return buff && FS_SLKKey(buff) == ITEM_REGEN_LIFE_BUFF ? buff : NULL;
+}
+
 static bool item_regeneration_ability(uint32_t code) {
-    return code == MAKEFOURCC('A','I','s','l') || code == MAKEFOURCC('A','I','p','l') ||
+    return code == ITEM_REGEN_SCROLL || code == MAKEFOURCC('A','I','p','l') ||
            code == MAKEFOURCC('A','I','r','l') || code == MAKEFOURCC('A','I','p','r') ||
            (code >= MAKEFOURCC('A','I','p','1') && code <= MAKEFOURCC('A','I','p','6'));
 }
@@ -593,6 +603,19 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
         return true;
     }
+    if (msg == A_STATUS_REMOVE && call && call->status.reason == STATUS_REMOVE_EXPIRE && call->status.slot) {
+        heroabilitystatus_t *status = call->status.slot;
+        if (status->code == ITEM_REGEN_LIFE_BUFF && status->timestamp && status->timestamp <= G_Time() &&
+            !M_IsDead(ent) && item_scroll_life_buff(status->source_ability, status->rank)) {
+            /* The 45th pulse lands at expiry on an unrefreshed stock scroll. The generic sweep expires it
+             * before dispatching ticks. A refresh off phase only pays the pulses that were due by expiry. */
+            while (unit_status_take_due_tick(status, ITEM_REGEN_TICK_MS, status->timestamp - 1u))
+                item_regeneration_pulse(ent, status->source_ability, status->rank);
+            if (status->next_tick == status->timestamp)
+                item_regeneration_pulse(ent, status->source_ability, status->rank);
+            return true;
+        }
+    }
     if (msg == A_STATUS_TICK && call && call->status.slot) {
         heroabilitystatus_t *status = call->status.slot;
         uint32_t const code = status->source_ability ? status->source_ability : status->data;
@@ -609,7 +632,8 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         bool interrupted = false;
         FOR_LOOP(i, MAX_UNIT_STATUSES) {
             heroabilitystatus_t *status = ent->unit_state->statuses + i;
-            if (!status->level || status->code != MAKEFOURCC('B','I','r','g') ||
+            bool const scroll_life = status->code == ITEM_REGEN_LIFE_BUFF && status->source_ability == ITEM_REGEN_SCROLL;
+            if (!status->level || (!scroll_life && status->code != MAKEFOURCC('B','I','r','g')) ||
                 !item_regeneration_ability(status->source_ability)) continue;
             item_regeneration_end(ent, status);
             interrupted = true;
@@ -631,11 +655,13 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     edict_t *caster = item_use_caster(ent, call);
     uint32_t const code = call->item->code;
     uint32_t const rank = 1;
+    cstring_t const scroll_buff = item_scroll_life_buff(code, rank);
     cstring_t buff = code == MAKEFOURCC('A','I','p','l') ? "BIrg" :
         S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
     float const duration = caster ? S_SpellHeroDuration(code, rank, caster) : 0.0f;
     abilityLevel_t const *row = G_AbilityLevel(code, rank);
     /* AIrg children can omit BuffID in older/classic datasets. */
+    if (scroll_buff) buff = scroll_buff;
     if (!buff) buff = "BIrg";
     if (!caster || !(duration > 0.0f) || !row || !(row->area >= 0.0f)) return false;
 
@@ -645,6 +671,9 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
                  S_SpellAllowsAreaTarget(code, caster, target) &&
                  S_SpellIsFriend(caster, target) &&
                  (item_regeneration_self_only(code) ? target == caster : S_SpellInArea(target, &caster->s.origin2, row->area))) {
+        heroabilitystatus_t const *previous = scroll_buff ? unit_findstatus(target, ITEM_REGEN_LIFE_BUFF) : NULL;
+        uint32_t const next_tick = previous && previous->source_ability == code &&
+            previous->timestamp > G_Time() ? previous->next_tick : 0;
         heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, code, rank, buff, duration);
         if (!status) continue;
         status->data = code;
@@ -653,10 +682,10 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         /* The regeneration outlives the consumed item and its carrier. */
         status->source = target;
         status->source_spawn_time = target->spawn_time;
-        status->next_tick = G_Time() + ITEM_REGEN_TICK_MS;
-        /* Apply the first authored fraction now; the remaining pulses cover
-         * the rest of the duration, including the final second before expiry. */
-        item_regeneration_pulse(target, code, rank);
+        status->next_tick = next_tick ? next_tick : G_Time() + ITEM_REGEN_TICK_MS;
+        if (!scroll_buff) {
+            item_regeneration_pulse(target, code, rank);
+        }
     }
     return true;
 }

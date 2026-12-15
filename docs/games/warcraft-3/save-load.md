@@ -227,17 +227,22 @@ Version 277 (browser 137) stores `goldMine_t.waiting_since` with each waiting wo
 remembered mine already persist. The arrival time preserves the order of pending admissions after reload.
 `wc3_gold_mine_admission.crossed_arrival_stays_in_order_after_save` saves one worker mining and two waiting.
 
-Version 280 (browser 140) saves the creation label for each `CreateSoundFromLabel` sound handle (#1962).
-The label recovers the authored rate and asset registration after the sound registry is rebuilt. Two labels can
-name the same file with different rates. Explicit pitch overrides and active playback remain transient. The
-VM-owned handle payload grows while the JSVM 17 encoding remains unchanged.
-
 Version 278 (browser 138) retains the public JASS object ID counter and the public IDs of live groups,
 timers and triggers (#1917). The IDs of locations, forces and rects travel with their JSVM payload.
 JSVM 17 identifies these handles by public ID and concrete type, including aliases declared as `handle`.
 A retired handle in a script variable retains its ID with no host object or payload. Numeric hashtable keys
 preserve their values, and a stale group stored as a handle still loads as null. Timer callback generations
 are independent of both public IDs and the slot's lifetime serial.
+
+Version 279 (browser 139) stores `unitState_t.death_deadline` with the active authored Death move (#1747).
+The deadline uses the saved simulation clock, so a reload during death resumes at the original time. The
+move remains encoded through `F_MMOVE`, and the following corpse phases retain their own timers.
+`wc3_authored_death_time.reload_in_death_keeps_the_original_deadline` covers the pending move.
+
+Version 280 (browser 140) saves the creation label for each `CreateSoundFromLabel` sound handle (#1962).
+The label recovers the authored rate and asset registration after the sound registry is rebuilt. Two labels can
+name the same file with different rates. Explicit pitch overrides and active playback remain transient. The
+VM-owned handle payload grows while the JSVM 17 encoding remains unchanged.
 
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
@@ -928,7 +933,7 @@ authoritative server clock:
 level.time = gi.GetTime();
 ```
 
-Every persisted absolute deadline lives in this clock: `edict_s.spawn_time`, `edict_s.freetime`,
+Every persisted absolute deadline lives in this clock: `edict_s.spawn_time`, `edict_s.freetime`, `unitState_t.death_deadline`,
 `edict_s.route->time`, `heroabilitystatus_t.timestamp`, client `camera.start_time` /
 `message.end_time` / `cinematic_end_time`, and `level.cinefilter`. A save taken at `level.time = 20800`
 must restore the server clock to `20800`; otherwise every deadline would sit ~20.7 s in the future and

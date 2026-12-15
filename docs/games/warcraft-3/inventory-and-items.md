@@ -885,6 +885,12 @@ transitions. See [component lookup](pooled-entity-state.md#optional-components).
 
 ## Item regeneration effects
 
+The stock Scroll of Regeneration (`AIsl`, item `sreg`) uses the life token `BIrl` from the
+`BIrg,BIrl,BIrm` list. It applies the buff to its user and eligible allies on use. The first 5 HP arrives
+one second later, and an unrefreshed 45-second scroll pays its 45th pulse as the buff expires, for 225 HP
+apart from the unit's own regeneration. A second scroll extends the buff without moving the next pulse.
+Damage interrupts a recipient's buff independently. [#2323](https://github.com/saschb2b/open-work-work/issues/2323)
+
 The targeted Healing Salve (`AIrl`, item `hslv`) applies its authored `BIrg`
 status to an eligible wounded friendly organic unit, restores `DataA` health
 over `HeroDur`, and consumes one charge only after a successful cast. Incoming

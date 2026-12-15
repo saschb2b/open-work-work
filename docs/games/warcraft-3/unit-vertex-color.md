@@ -52,7 +52,7 @@ When a full tint section is received, active client entities are first returned 
 
 ## Opaque MDX Layers
 
-The Warcraft III MDX renderer already supports fading models whose authored layers are normally `None` or `AlphaKey`. When the instance alpha is below `1.0`, those layers use standard source-alpha blending and disable depth writes for the translucent pass. `SetUnitVertexColor`, Shadow Meld, and gameplay invisibility presentation reuse that existing path; none introduces a second fade renderer. Shadow Meld eases the friendly alpha multiplier from `1.0` to `0.35` over its 1.5-second gameplay fade using smoothstep (`t*t*(3-2*t)`). Other active invisibility uses `0.58` while hidden, measured in 1.29.2 ([invisibility](invisibility.md#how-translucent-the-owner-sees-it)). Shadow Meld's curve and end alpha are presentation approximations, not recovered retail constants.
+The Warcraft III MDX renderer already supports fading models whose authored layers are normally `None` or `AlphaKey`. When the instance alpha is below `1.0`, those layers use standard source-alpha blending and disable depth writes for the translucent pass. `SetUnitVertexColor`, Shadow Meld, and gameplay invisibility presentation reuse that existing path; none introduces a second fade renderer. Shadow Meld eases the friendly alpha multiplier from `1.0` to `0.35` over its 1.5-second gameplay fade using smoothstep (`t*t*(3-2*t)`). Other active invisibility uses the [measured multiplier of 0.5](invisibility.md#how-translucent-the-owner-sees-it). Shadow Meld's curve and end alpha are presentation approximations, not recovered retail constants.
 
 ## Persistence
 

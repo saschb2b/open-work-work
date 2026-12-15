@@ -44,39 +44,55 @@ See [Shadow Meld](shadowmeld.md) for the separate `Ashm`/`Ahid` night/stationary
   it reveals in the same frame. When a target leaving the reach is hidden again is not measured.
 - `AIvi` Item Temporary Invisibility is an `AB_ITEM` ability that applies its authored status to the selected living carrier. Duration is read through `S_SpellDuration()`, including HeroDur for hero carriers.
 
-Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner/shared-vision snapshots also receive a ghosted vertex alpha (0.58 multiplied by authored alpha, [measured](#how-translucent-the-owner-sees-it)); hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.
+Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner and shared-vision snapshots also receive [half the authored vertex alpha](#how-translucent-the-owner-sees-it). Hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.
 
 ### How translucent the owner sees it
 
-`WC3_OWNER_INVISIBLE_ALPHA` (`world/g_weather.c`, `G_ClientVertexColor`) caps the owner's tint alpha of every unit
-in an invisibility state (`S_UnitHasInvisibilityState`). Measured in 1.29.2 with
-`tools/parity/probes/invis-owner-alpha.j` (#2216): frozen Player 0 units shot visible, then invisible, over the same
-ground; alpha is the median of `(invisible - ground) / (visible - ground)` over the unit's strongly coloured pixels.
+`G_ClientVertexColor` in `world/g_weather.c` multiplies the authored alpha by 0.5 for the owner and allies
+sharing vision. A byte of 255 becomes 128 and 201 becomes 101, with the original vertex colour left in unit state.
+Shadow Meld keeps its own lower multiplier. A hostile detector viewer gets the unit's ordinary tint.
 
-| Source | 1.29.2 | Before | After |
-|---|---|---|---|
-| Footman + Permanent Invisibility (`Apiv`) | 0.56 | 0.47 | 0.66 |
-| Footman + Ghost (`Agho`) | 0.58 | 0.46 | 0.65 |
-| Blademaster's Wind Walk (`BOwk`) | 0.56 | 0.32-0.38 | 0.56 |
-| Footman under Invisibility (`Binv`) | 0.60 | 0.35 | 0.60 |
-| Plain Footman (control) | 1.00 | 1.00 | 1.00 |
+The original estimate (#2216) sampled the body together with the dark ground shadow. The replay in #2335 used
+`tools/parity/probes/invis-owner-alpha.j` with a fixed noon camera. Capture the bare ground, then freeze unit poses
+and capture them at vertex alpha 255, 0, and 255 again before applying invisibility. An alpha of 0 leaves the shadow
+visible. Use stable body pixels and separate samples with little or no shadow from those over the footprint. In
+1.29.2, the Footman under either permanent ability measured 0.501 on the body alone, with 0.546 for `Apiv` and
+0.566 for `Agho` over the shadow. The plain Footman stayed at 1.000.
 
-One value fits every source to within the estimator's noise, so there is no per-source table. Our `Apiv` and `Agho`
-Footmen read high because their shadows fall inside the measured box: 0.66 and 0.65 while the shadow stayed whole,
-0.62 and 0.62 once it fades too ([below](#the-shadow-fades-with-it)).
+At 1280×720, a second replay included explicit vertex alpha 128 before restoring 255 and applying the abilities.
+Removing the measured shadow colour component gave these 1.29.2 body readings across two late frames.
+
+| Body | Explicit alpha 128 | Invisible |
+|---|---:|---:|
+| Rifleman with Permanent Invisibility (`Apiv`) | 0.516 | 0.515 |
+| Knight with Ghost (`Agho`) | 0.503 | 0.500 |
+| Grunt with Ghost (`Agho`) | 0.501 | 0.500 |
+| Blademaster with Wind Walk (`BOwk`) | 0.504 | 0.492 |
+| Priest under Invisibility (`Binv`) | 0.513 | 0.513 |
+| Plain Peasant | 0.525 | 1.000 |
+
+Overlapping model layers can accumulate opacity in Open Work Work, including with a scripted alpha of 128.
+After the snapshot correction, the native Rifleman and Priest measured 0.590 and 0.620 with scripted alpha 128
+and with invisibility. Treat body estimates from such models as apparent opacity. In the 1024×768 Footman probe,
+clean body pixels moved from 0.567 to 0.488 for `Apiv` and 0.576 to 0.485 for `Agho`. The plain body stayed at
+1.000. `wc3_invisible_owner_alpha.*` tests the snapshot value.
 
 ### The shadow fades with it
 
-1.29.2 fades an invisible unit's ground shadow for its owner by the same alpha as the body; a `SetUnitVertexColor`
-alpha (128 or 0) leaves the shadow whole, and a Banished unit keeps it. Measured with
+1.29.2 fades an invisible unit's ground shadow for its owner by the same alpha as the body. A
+`SetUnitVertexColor` alpha (128 or 0) leaves the shadow whole, and a Banished unit keeps it. Measured with
 `tools/parity/probes/shadow-fade.j` (#2278): a Gryphon Rider's shadow lies clear of its body, so its depth below
 the ground compares cleanly, the sum over the shadow's pixels invisible against visible.
 
-| Gryphon Rider + `Apiv` | Shadow depth | Body |
+| Earlier Gryphon Rider probe with `Apiv` | Shadow depth | Body |
 |---|---|---|
 | 1.29.2 | 0.57 | 0.56-0.58 |
 | Before | 1.00 | 0.56 |
 | After | 0.59 | 0.56 |
+
+In the #2335 replay, stable Footman footprint pixels clear of the body measured 0.495 in 1.29.2 for `Apiv`,
+`Agho` and `Binv`. The native figures moved from 0.574, 0.576 and 0.579 to 0.499, 0.501 and 0.503. The plain
+control stayed at 1.000. The separate shadow capture keeps the estimate clear of body opacity and cast effects.
 
 `G_CustomizeGhostDraw` (`units/ghost_draw.c`) sets `EF_FADE_SHADOW` in the recipient's copy of the state when that
 recipient sees the unit translucent (owner or shared vision, `S_UnitHasInvisibilityState`); the client copies it to

@@ -259,7 +259,7 @@ static slkField_t const data_schema[] = {
     { "canBuildOn",         offsetof(UnitData_t, canBuildOn),       STB_SLK_BOOL  }, /* TFT */
     { "isBuildOn",          offsetof(UnitData_t, isBuildOn),        STB_SLK_BOOL  }, /* TFT */
     { "cargoSize",          offsetof(UnitData_t, cargoSize),        STB_SLK_INT   },
-    { "death",              offsetof(UnitData_t, death),            STB_SLK_FLOAT },
+    { "death",              offsetof(UnitData_t, death),            STB_SLK_FLOAT, .default_value = "-inf" },
     { "deathType",          offsetof(UnitData_t, deathType),        STB_SLK_INT   },
     { "fatLOS",             offsetof(UnitData_t, useExtendedLineOfSight), STB_SLK_BOOL  },
     { "formation",          offsetof(UnitData_t, formationRank),    STB_SLK_INT   },
@@ -1711,6 +1711,7 @@ static void AddMapUnitDataOverride(unitData_t const *unit, uint32_t target_id, u
     override = map_unit_data_overrides + map_unit_data_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
+    else override->row.death = -INFINITY;
     override->id = target_id;
 
     FOR_LOOP(i, unit->numbeOfModifications)
@@ -2230,7 +2231,10 @@ static uint8_t const *UnitFieldValue(edict_t *unit, uint32_t field_id, bzFieldTy
     uint8_t const *row = *(uint8_t const *const *)((uint8_t const *)unit + metadata->row_offset);
     if (!row) return NULL;
     *type = metadata->type;
-    return row + metadata->field_offset;
+    uint8_t const *value = row + metadata->field_offset;
+    /* A missing Death Time uses the field getters' usual missing-value result. */
+    if (field_id == MAKEFOURCC('u','d','t','m') && *(float const *)value == -INFINITY) return NULL;
+    return value;
 }
 
 cstring_t UnitMetaString(edict_t *unit, uint32_t field_id) {
