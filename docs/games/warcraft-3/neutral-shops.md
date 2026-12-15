@@ -218,7 +218,8 @@ is not inserted into the shop's authored merchandise or stock.
 
 Carried items use the localized item profile `Name`, with a map's item name override taking precedence (#2059).
 The inventory tooltip shows a gold icon and the shared pawn quote, then the grey `ITEM_PAWN_TOOLTIP` line from
-`GlobalStrings.fdf` above the item's description (#2060). Retail's Claws of Attack +6 and Boots of Speed show
+`GlobalStrings.fdf` above the item's description (#2060). The short tooltip retains the gold and hint.
+Retail's Claws of Attack +6 and Boots of Speed show
 62 and 125 gold on `input-tips.j` stage 5. Items with pawnability turned off keep their title and description.
 `SetItemPawnable` refreshes the selected carrier's tooltip when the flag changes.
 

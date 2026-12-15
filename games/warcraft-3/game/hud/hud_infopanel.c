@@ -2012,18 +2012,20 @@ static void WriteInventoryTitle(void) {
 
 /* Pawnable items show the sale quote before the localized instruction and item description. */
 static void FormatInventoryTooltip(gameInventoryItem_t const *icon, edict_t const *item, string_t out, uint32_t size) {
+    char brief[1024];
+    cstring_t tip = icon->tooltip;
     if (G_ItemIsPawnable(item)) {
         static char const hint_key[] = "ITEM_PAWN_TOOLTIP";
-        char title[sizeof(icon->tooltip) + 64], detail[1024];
         shopPawnValue_t const pawn = G_ShopPawnValue(item);
         uint32_t const gold_icon = GI_ImageIndex(&gi, "ToolTipGoldIcon");
         cstring_t const hint = UI_GetString(hint_key);
-        snprintf(title, sizeof(title), "%s|n<Icon,%u> |cffffcc00%u|r", icon->tooltip, gold_icon, pawn.gold);
-        if (strcmp(hint, hint_key) && *hint) {
-            snprintf(detail, sizeof(detail), "%s%s%s", hint, *icon->ubertip ? "|n" : "", icon->ubertip);
-            UI_FormatTooltip("", title, detail, 0, out, size);
-        } else UI_FormatTooltip("", title, icon->ubertip, 0, out, size);
-    } else UI_FormatTooltip("", icon->tooltip, icon->ubertip, 0, out, size);
+        bool const has_hint = strcmp(hint, hint_key) && *hint;
+        /* Retail keeps the price and instruction in the short form too. */
+        snprintf(brief, sizeof(brief), "%s|n<Icon,%u> |cffffcc00%u|r%s%s",
+                 tip, gold_icon, pawn.gold, has_hint ? "|n" : "", has_hint ? hint : "");
+        tip = brief;
+    }
+    UI_FormatTooltip("", tip, icon->ubertip, 0, out, size);
 }
 
 static void WriteInventory(edict_t *player, edict_t *ent, bool disabled) {

@@ -40,13 +40,17 @@ static void ist_expect(uint32_t slot, cstring_t title, cstring_t value, cstring_
     cstring_t const cost = strstr(text, "<Icon,73>");
     cstring_t const hint = strstr(text, ist_hint);
     cstring_t const body = strstr(text, description);
+    cstring_t const detail = strchr(text, UI_TOOLTIP_DETAIL_BEGIN);
     T_ASSERT(!strncmp(text, title, strlen(title)));
     T_NOT_NULL(body);
+    T_NOT_NULL(detail);
+    if (detail && body) T_ASSERT(detail < body);
     if (value) {
         T_NOT_NULL(cost);
         T_NOT_NULL(hint);
         if (cost) T_ASSERT(!strncmp(cost, value, strlen(value)));
-        if (cost && hint && body) T_ASSERT(cost < hint && hint < body);
+        /* Enhanced Tooltips off removes the detail span. The name, price and hint stay visible. */
+        if (cost && hint && detail) T_ASSERT(cost < hint && hint < detail);
     } else {
         T_NULL(cost);
         T_NULL(hint);
