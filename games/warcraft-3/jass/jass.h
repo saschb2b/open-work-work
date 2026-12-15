@@ -99,6 +99,7 @@ int32_t jass_checkinteger(jass_t *j, int index);
 float jass_checknumber(jass_t *j, int index);
 bool jass_checkboolean(jass_t *j, int index);
 cstring_t jass_checkstring(jass_t *j, int index);
+cstring_t jass_checknullablestring(jass_t *j, int index);
 jassFunc_t const *jass_checkcode(jass_t *j, int index);
 jassFunc_t const *jass_makeboolexpr(char op, jassFunc_t const *a, jassFunc_t const *b);
 handle_t jass_checkhandle(jass_t *j, int index, cstring_t type);

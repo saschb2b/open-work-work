@@ -156,6 +156,11 @@ Version 262 (browser 122) grows a game cache's stored unit (`gameCacheUnit_t`) t
 JASS snapshot as a VM-owned payload, so the payload grew. The cache's own file is version 4
 ([campaign game cache](campaign-game-cache.md)); `wc3_gamecache_inventory.*`.
 
+Version 265 (browser 125) gives each hashtable string entry a presence byte (#1910). An explicitly saved null
+has no string payload and still occupies its parent/child slot. Non-null strings, including empty strings, keep
+the fixed-size string payload. `wc3_jass_stored_strings.hashtable_null_empty_and_text_survive_a_save` clears the
+slots between saving and restoring them.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

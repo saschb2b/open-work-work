@@ -695,7 +695,7 @@ bool G_GameCacheGetBoolean(gameCache_t const *cache, cstring_t mission, cstring_
 
 cstring_t G_GameCacheGetString(gameCache_t const *cache, cstring_t mission, cstring_t key) {
     gameCacheEntry_t const *entry = G_GameCacheFindConst(cache, mission, key, GAMECACHE_STRING);
-    return entry ? entry->value.string : "";
+    return entry ? entry->value.string : NULL;
 }
 
 edict_t *G_GameCacheRestoreUnit(gameCache_t const *cache, cstring_t mission, cstring_t key,

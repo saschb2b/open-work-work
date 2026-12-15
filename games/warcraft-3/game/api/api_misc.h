@@ -1508,7 +1508,8 @@ uint32_t GetStoredBoolean(jass_t *j) {
 }
 uint32_t GetStoredString(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");
-    return jass_pushstring(j, G_GameCacheGetString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3)));
+    cstring_t text = G_GameCacheGetString(cache, jass_checkstring(j, 2), jass_checkstring(j, 3));
+    return text ? jass_pushstring(j, text) : jass_pushnullhandle(j, "string");
 }
 uint32_t RestoreUnit(jass_t *j) {
     ggamecache_t *cache = jass_checkhandle(j, 1, "gamecache");

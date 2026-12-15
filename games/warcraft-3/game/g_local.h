@@ -1579,6 +1579,7 @@ typedef enum {
 typedef struct {
     int32_t parent, child;
     hashtableSlotType_t type;
+    bool string_null; /* HT_STRING only; an explicitly saved null still occupies the slot */
     char handle_type[MAX_HASHTABLE_TYPE]; /* HT_HANDLE only; SaveUnitHandle vs SaveItemHandle */
     /* HT_HANDLE only: G_JassHandleSerial of the value when it was saved (an edict's lifetime, 0 for other handles).
      * Load*Handle pushes it with the pointer, so a removed unit's entry names the removed unit, not its slot's next
