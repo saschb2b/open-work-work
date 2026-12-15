@@ -37,12 +37,11 @@ static char const upa_script[] =
     "function Begin takes unit hall returns boolean\n"
     "    return IssueImmediateOrderById(hall, 'hkee')\n"
     "endfunction\n"
-    "function Current takes unit hall returns integer\n"
-    "    return GetUnitCurrentOrder(hall)\n"
+    "function IsOrderClear takes unit hall returns boolean\n"
+    "    return GetUnitCurrentOrder(hall) == 0\n"
     "endfunction\n"
-    "function Progress takes unit hall, integer percent returns integer\n"
+    "function Progress takes unit hall, integer percent returns nothing\n"
     "    call UnitSetUpgradeProgress(hall, percent)\n"
-    "    return GetUnitTypeId(hall)\n"
     "endfunction\n"
     "function main takes nothing returns nothing\n"
     "endfunction\n";
@@ -134,18 +133,12 @@ static edict_t *upa_building(uint32_t type, uint32_t owner, float x) {
     return building;
 }
 
-static int32_t upa_read_integer(void) {
-    int32_t const result = jass_checkinteger(level.vm, -1);
-    jass_pop(level.vm, 1);
-    return result;
-}
-
-static uint32_t upa_progress(edict_t *building, int percent) {
+static void upa_progress(edict_t *building, int32_t percent) {
     jass_pushfunction(level.vm, jass_functionbyname(level.vm, "Progress"));
     jass_pushlighthandle(level.vm, building, "unit");
     jass_pushinteger(level.vm, percent);
     jass_call(level.vm, 2);
-    return (uint32_t)upa_read_integer();
+    T_ASSERT(!jass_rterror_pending(level.vm));
 }
 
 static void upa_call_unit(cstring_t name, edict_t *building) {
@@ -163,11 +156,13 @@ TEST(wc3_upgrade_progress_audio, scripted_keep_completion_and_owner_cue) {
     upa_call_unit("Begin", hall);
     T_ASSERT(jass_popboolean(level.vm));
     T_EQ(game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 4680);
-    upa_call_unit("Current", hall);
-    T_EQ(upa_read_integer(), 0);
+    upa_call_unit("IsOrderClear", hall);
+    T_ASSERT(jass_popboolean(level.vm));
     T_EQ(G_GetCurrentOrderId(hall), UPA_KEEP);
-    T_EQ(upa_progress(hall, 100), UPA_KEEP);
-    T_EQ(upa_progress(hall, 100), UPA_KEEP);
+    upa_progress(hall, 100);
+    T_EQ(hall->class_id, UPA_KEEP);
+    upa_progress(hall, 100);
+    T_EQ(hall->class_id, UPA_KEEP);
     G_RunEntities();
     G_RunEntities();
     T_EQ(upa_sounds[0][0], 1u);
@@ -193,12 +188,59 @@ TEST(wc3_upgrade_progress_audio, research_and_training_hide_the_current_order_bu
     T_EQ(G_ScriptCurrentOrderId(barracks), 0u);
     edict_t *research = smith->build;
     edict_t *trainee = barracks->build;
-    T_EQ(upa_progress(smith, 100), UPA_SMITH);
-    T_EQ(upa_progress(barracks, 100), UPA_BARRACKS);
+    upa_progress(smith, 100);
+    upa_progress(barracks, 100);
     T_ASSERT(smith->build == research);
     T_ASSERT(barracks->build == trainee);
     if (research && G_GetResearch(research)) T_FEQ(G_GetResearch(research)->progress, 0.0f, .001f);
     T_EQ(upa_sounds[0][2], 0u);
+    upa_restore(fixture);
+}
+
+TEST(wc3_upgrade_progress_audio, progress_bounds_pause_and_cancel_use_the_normal_upgrade_lifecycle) {
+    static UnitProfile_t const profile = { .upgrade = "hkee" };
+    upgradeAudioFixture_t fixture = upa_setup();
+    edict_t *near_finish = upa_building(UPA_HALL, 0, 0);
+    edict_t *canceled = upa_building(UPA_HALL, 0, 400);
+    edict_t *paused = upa_building(UPA_HALL, 0, 800);
+    edict_t *negative = upa_building(UPA_HALL, 0, 1200);
+    edict_t *halls[] = { near_finish, canceled, paused, negative };
+    T_ASSERT(run_test_jass(upa_script));
+    FOR_LOOP(i, 4) {
+        halls[i]->data.UnitProfile = &profile;
+        T_ASSERT(G_StartBuildingUpgrade(halls[i], UPA_KEEP));
+    }
+
+    upa_progress(near_finish, 99);
+    T_EQ(near_finish->class_id, UPA_HALL);
+    FOR_LOOP(i, 13) {
+        level.time += FRAMETIME;
+        G_RunBuildingUpgradeFrame(near_finish);
+    }
+    T_EQ(near_finish->class_id, UPA_HALL);
+    level.time += FRAMETIME;
+    G_RunBuildingUpgradeFrame(near_finish);
+    T_EQ(near_finish->class_id, UPA_KEEP);
+
+    upa_progress(canceled, 99);
+    upa_progress(canceled, 0);
+    T_FEQ(G_GetResearch(canceled)->progress, 0.0f, .001f);
+    T_ASSERT(G_CancelBuildingUpgrade(canceled));
+    upa_progress(canceled, 100);
+    T_EQ(canceled->class_id, UPA_HALL);
+    T_ASSERT(!canceled->sound || !canceled->sound->owner_pending);
+
+    G_PauseUnit(paused, true);
+    upa_progress(paused, 101);
+    T_EQ(paused->class_id, UPA_HALL);
+    G_PauseUnit(paused, false);
+    T_EQ(paused->class_id, UPA_HALL);
+    level.time += FRAMETIME;
+    G_RunBuildingUpgradeFrame(paused);
+    T_EQ(paused->class_id, UPA_KEEP);
+
+    upa_progress(negative, -5);
+    T_EQ(negative->class_id, UPA_KEEP);
     upa_restore(fixture);
 }
 

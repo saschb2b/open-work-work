@@ -5,6 +5,7 @@
 #include "units/hero_level.h"
 #include "units/hero_morph.h"
 #include "units/upgrade_effect.h"
+#include "units/upgrade_progress.h"
 #include "core/g_event_order.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -1000,6 +1001,7 @@ uint32_t G_GetCurrentOrderId(edict_t const *self) {
  * both. Only the script's answer changes: the engine compares its own orders with G_OrderId("patrol"). */
 uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     uint32_t const id = G_GetCurrentOrderId(self);
+    if (id && G_ProductionHasNoScriptOrder(self)) return 0;
     return id == G_OrderId("patrol") && issued_order_point_valid[self->s.number] ? ORDER_ID_PATROLLING : id;
 }
 
