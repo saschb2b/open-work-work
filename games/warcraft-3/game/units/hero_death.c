@@ -1,6 +1,7 @@
 /* units/hero_death.c - Units\CommandStrings.txt's Herodeath line that 1.29.2 prints when a Hero's death time ends
  * (docs/games/warcraft-3/hero-death-message.md, probe tools/parity/probes/hero-death-message.j). */
 #include "g_local.h"
+#include "audio/race_warning.h"
 #include "units/hero_death.h"
 
 /* Herodeath's two %s and one %d, filled without making a map's line (war3mapSkin.txt [Errors]) a C format string:
@@ -38,6 +39,7 @@ void G_HeroDeathMessage(edict_t const *hero) {
     gameClient_t *owner = G_GetPlayerClientByNumber(hero->s.player);
     UnitUI_t const *ui = hero->data.UnitUI;
     if (!owner || owner->ps.number != hero->s.player || !hero->unit_state || (ui && ui->hideHeroDeathMsg)) return;
+    G_PlayHeroDeathWarning(hero->s.player);
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *reader = game.clients + i;
         cstring_t format;

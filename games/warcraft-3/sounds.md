@@ -357,9 +357,9 @@ The following remain separate follow-up work:
 - remaining JASS sound-handle controls such as stop/fade, pitch, channel, cone, and distance parameters;
 - volume-group mixing and music/thematic-music natives;
 - MP3 decoding for campaign speech/music assets;
-- race alerts such as `UnderAttack`, `GoldMineLow`, and hero death. Research
-  completion now resolves the active race skin's `ResearchComplete` alias; the
-  remaining race-alert families are still incomplete.
+- warning triggers for Haunted and Entangled mines and unmeasured custom mining conditions. Ordinary mine low and
+  collapse warnings follow [gold extraction](../../docs/games/warcraft-3/harvest-timing.md#mining-gold).
+  Hero warnings follow the [Hero death presentation](../../docs/games/warcraft-3/hero-death-message.md).
 
 ### Client/server flow
 
