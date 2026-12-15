@@ -123,9 +123,18 @@ function UD_Quiet takes unit u returns nothing
     call IssueImmediateOrder(u, "bloodlustoff")
 endfunction
 
+function UD_Attacked takes nothing returns nothing
+    if GetTriggerUnit() == ud_s[4] or GetAttacker() == ud_cast[38] then
+        call Preload("PROBE devour swing " + GetUnitName(GetAttacker()) + " -> " + GetUnitName(GetTriggerUnit()) + " t=" + I2S(ud_tick))
+    endif
+endfunction
+
 function UD_Tick takes nothing returns nothing
     local integer i = 0
     set ud_tick = ud_tick + 1
+    if ud_tick <= 55 and ModuloInteger(ud_tick, 5) == 0 then
+        call Preload("PROBE devour t=" + I2S(ud_tick) + " summon=" + I2S(R2I(GetWidgetLife(ud_s[4])+0.5)) + " order=" + I2S(GetUnitCurrentOrder(ud_s[4])) + " priest=" + I2S(GetUnitCurrentOrder(ud_cast[32])) + " necro=" + I2S(GetUnitCurrentOrder(ud_cast[38])))
+    endif
     if ud_tick == 2 then
         loop
             exitwhen i >= ud_nc
@@ -222,5 +231,8 @@ function Probe_Start takes nothing returns nothing
     call UD_Add("spellsteal-friend", 'hspt', "spellsteal", true)
     call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_SPELL_EFFECT, null)
     call TriggerAddAction(t, function UD_Effect)
+    set t = CreateTrigger()
+    call TriggerRegisterPlayerUnitEvent(t, Player(1), EVENT_PLAYER_UNIT_ATTACKED, null)
+    call TriggerAddAction(t, function UD_Attacked)
     call TimerStart(CreateTimer(), 0.1, true, function UD_Tick)
 endfunction

@@ -6,9 +6,11 @@ into `game.constants.reactionDelay` (`g_main.c`).
 
 ## In the engine
 
-- `S_OrderAttack` (`skills/s_attack.c`) draws `G_Rand() % (ReactionDelay ms + 1)` and stores
+- `S_OrderAttack` and `S_AttackIdle` share `attack_react` in `skills/s_attack.c`. It draws
+  `G_Rand() % (ReactionDelay ms + 1)` and stores
   `unitOrders_t.react_end` = the order's moment + the draw. The moment is `level.timer_at` when a script timer's
-  callback gave the order (`g_timer.c` sets it around each expiry), else `level.time`.
+  callback gave the explicit order (`g_timer.c` sets it around each expiry), else `level.time`. An idle
+  scan always uses `level.time`, including a new scan at the end of a spell.
 - While `react_end` is ahead, the unit stands in `attack_move_react` (the stand pose, the Attack ability's proc). Its
   think hands over to `attack_move_walk` on the first tick at or after `react_end`.
 - `ai_attack_walk` keeps a swing from being backdated before `react_end`, and the turn of the hand-over tick counts
@@ -24,7 +26,33 @@ into `game.constants.reactionDelay` (`g_main.c`).
 | `smart` (right-click) on an enemy unit | yes | `attack-reaction-repeat.j` with `smart` |
 | An arrow's one-shot order (`flamingarrowstarg`, `blackarrow`, ...) | no | `arrow-spell-events.j`: CHANNEL at 0.00 s |
 | `attack` or `smart` on a destructable | no | not measured |
-| Automatic attacks: acquisition, retaliation, call for help, attack-move children | no | not measured |
+| Standing acquisition | yes | `idle-clock.j` |
+| Retaliation, call for help, attack-move children | no | not measured |
+
+### Standing acquisition
+
+Run `python3 tools/oww.py parity tools/parity/probes/idle-clock.j --record` on Lost Temple.
+Repeat with `--import war3mapMisc.txt=build/zero.txt` where the file has two lines, `[Misc]` and
+`ReactionDelay=0`. Pairs 4 to 15 are Sorceresses with Slow off facing paused Footmen 200 east.
+Measure from each unit's own acquired event to its first attacked event and first damage (#2269).
+
+| Seconds after acquisition | Retail stock | Retail zero | Engine before | Engine stock | Engine zero |
+|---|---|---|---|---|---|
+| Swing range | .024–.307 | .002–.055 | .100–.100 | .100–.300 | .100–.100 |
+| Mean swing | .135 | .020 | .100 | .150 | .100 |
+| Mean damage | 1.134 | 1.019 | 1.058 | 1.117 | 1.058 |
+
+The zero control preserves the scan times. The engine starts an idle attack on the next available
+100 ms thinker tick even with zero delay. The scan phase is separate from the reaction draw.
+In `t_idle_reaction.c` a spell replaces a pending attack and its completion gets a fresh reaction.
+Stop cancels the pending shot. An ordinary melee approach starts on the first eligible tick.
+
+Pairs 0 and 1 request acquisition zero. Pairs 2 and 3 keep the default. Each position row gives
+x, y, facing and current order every 20 ms (#2336). Both engines already place pair 1's Footman
+at (-2192, -1552) on creation instead of the requested (-2300, -1700). That displacement precedes
+acquisition. With stock settings the second Mountain King stays put through 0.5 s in both engines.
+The first still turns 53 degrees here versus zero in retail, where it acquired at 0.450 s.
+An order of zero throughout does not rule out an automatic chase.
 
 ## Measured
 
