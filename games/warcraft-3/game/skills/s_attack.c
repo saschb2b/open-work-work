@@ -1691,6 +1691,7 @@ static void throw_missile(edict_t *ent) {
                                G_ImpalingBoltResearchLevel(ent) > 0 && G_IsDestructable(other),
         .area_targets = ent->data.UnitWeapons ? (atk == &ent->unit_state->attack2 ? ent->data.UnitWeapons->attack2.areaTargets : ent->data.UnitWeapons->attack1.areaTargets) : 0,
     });
+    S_RevealShot(ent, other);
     S_WarClubConsumeAttack(ent);
     /* Fix: the shot used to enter the "stand ready" recovery at release for every model, which cut the attack sequence
      * where the projectile left: the Firelord's lava ball (Attack 1.167 s, dmgpt1 0.5), a Forest Troll's spear

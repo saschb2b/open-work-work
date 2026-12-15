@@ -262,6 +262,30 @@ used to treat each newly lit cell as another source. That let neighboring blocke
 to the sight limit in scan order. A rim cell now looks back toward the viewer for direct sight
 within one tile plus the two canopy margins. Cached spans still contain only runs of visible cells.
 
+## Sight from a shot
+
+On Lost Temple a Giant at (1600, −2400), cliff level 2, cannot see the ground at
+(1600, −1910), level 3, in either game. Removing nearby destructables leaves that
+result unchanged. In scene 2 of `taunt-reach-2.j`, pausing just the three northern
+Archers for three seconds keeps them and their ground hidden in 1.29.2. Within a
+second of unpausing them, both are visible (#2317). This is a poor test of the
+cliff shadow shape (#1614). Use a lone viewer and sample the ground without combat.
+
+`python3 tools/oww.py parity tools/parity/probes/shot-sight.j --record` isolates
+one Archer. At 1.9 s, before damage, retail lights the launch tile and its west,
+south and southwest neighbours. Removing the Archer at 2.1 s leaves that patch
+visible through 5.2 s. With `[Misc]` overrides `FoggedAttackRevealRadius=512` and
+`FogFlashTime=1` in an imported `war3mapMisc.txt`, the centre row spans nine tiles
+instead of two and goes dark at 4.5 s. The observed lifetime differs from the
+configured seconds in both runs.
+
+`throw_missile` calls `S_RevealShot` on a unit-targeted shot. If the victim's
+player cannot see the launch point, the existing saved area timer applies the
+map's radius and duration (stock 200 units and 3 seconds). The `Aatk` origin
+distinguishes ordinary sight from Far Sight's detection. Shared vision receives
+the patch. Neither the shooter nor the missile must remain alive. The timer uses
+the configured duration directly. Test with `wc3_shot_sight.*`.
+
 ## Direct Trigger Reveals
 
 `SetFogStateRect`, `SetFogStateRadius`, and `SetFogStateRadiusLoc` write directly into the authoritative player fog grid through

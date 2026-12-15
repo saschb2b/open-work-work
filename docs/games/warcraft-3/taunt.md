@@ -31,10 +31,12 @@ taunt at 0.5 s, and logs the issued orders.
   collisions, not `S_SpellInArea`'s Area plus the target's. Footmen in player 0's fog at 0.5 s (490, 500, 520) and
   permanently invisible ones at 430 were left out; of twelve Footmen at 200–420 the closest ten were taunted. A
   Footman given `Atau` taunted no one, in either game.
-- **Not Taunt questions:** a taunted unit is already walking 0.1 s after the cast in retail (about 20 closer) and not
-  yet in ours, and three Archers north of the scene-2 Giant at (1600,-2400) are in our fog at 3 s but seen in retail
-  ([#2319](https://github.com/saschb2b/open-work-work/issues/2319),
-  [#2317](https://github.com/saschb2b/open-work-work/issues/2317)).
+- **Archers firing from fog (#2317).** The three Archers north of the scene-2 Giant at (1600,−2400)
+  give away their positions when they shoot. At 3 s all eight Archers are visible in both games.
+  The three at 480, 490 and 500 now receive the Giant's Attack order too. See
+  [sight from a shot](fog-and-cinematics.md#sight-from-a-shot).
+- A taunted unit can already be walking 0.1 s after the cast in retail (about 20 closer) and
+  still be at its starting point here ([#2319](https://github.com/saschb2b/open-work-work/issues/2319)).
 - **Not a Taunt question (#1740):** in the same scene, some Giants with acquisition range 0 walked toward the nearest
   enemy in the first half second.
 
