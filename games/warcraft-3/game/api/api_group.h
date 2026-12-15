@@ -131,10 +131,11 @@ uint32_t BlzGroupRemoveGroupFast(jass_t *j) {
 }
 /* Area enumerators used to admit Locust dummies. Retail skips them alongside hidden units before the filter. */
 static bool group_enum_area_unit(edict_t const *ent) {
-    return !(ent->s.renderfx & RF_HIDDEN) && !G_ActorHasSkill(ent, "Aloc");
+    return !(ent->s.renderfx & RF_HIDDEN) && !G_ActorHasSkill(ent, "Aloc") && !G_IsDeferredFree(ent);
 }
 
-/* Find units that meet the query before the script filter runs. */
+/* Owner and type queries still see a script-removed unit until frame retirement (#2436).
+ * Area and selection queries continue to exclude all deferred frees. */
 static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
     vec2_t const *pos = &ent->s.origin2;
     if (!IS_UNIT(ent)) return false;
@@ -145,9 +146,9 @@ static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
             /* Box2_containsPoint admits the minimum edges. Retail requires a centre strictly inside all four. */
             return q->rect->min.x < pos->x && pos->x < q->rect->max.x &&
                    q->rect->min.y < pos->y && pos->y < q->rect->max.y && group_enum_area_unit(ent);
-        case GROUPENUM_PLAYER: return ent->s.player == q->player;
-        case GROUPENUM_TYPE: return ent->class_id == q->type;
-        case GROUPENUM_SELECTED: return ent->selected & G_PlayerSelectionMask(q->player);
+        case GROUPENUM_PLAYER: return ent->s.player == q->player && G_JassGroupCanVisitUnit(ent);
+        case GROUPENUM_TYPE: return ent->class_id == q->type && G_JassGroupCanVisitUnit(ent);
+        case GROUPENUM_SELECTED: return (ent->selected & G_PlayerSelectionMask(q->player)) && !G_IsDeferredFree(ent);
     }
     return false;
 }
@@ -174,12 +175,12 @@ static void group_enum_filter_by_creation(jass_t *j, ggroup_t *group, jassFunc_t
         jass_rterror(j, "GroupEnumUnits: candidate allocation failed");
         return;
     }
-    FILTER_EDICTS(ent, group_enum_matches(q, ent) && !G_IsDeferredFree(ent))
+    FILTER_EDICTS(ent, group_enum_matches(q, ent))
         candidates[count++] = MAKE(groupEnumCandidate_t, .unit = ent, .serial = ent->serial);
     qsort(candidates, count, sizeof(*candidates), group_enum_newest_first);
     FOR_LOOP(i, count) {
         edict_t *ent = candidates[i].unit;
-        if (ent->serial != candidates[i].serial || !G_JassGroupCanVisitUnit(ent) || !group_enum_matches(q, ent))
+        if (ent->serial != candidates[i].serial || !group_enum_matches(q, ent))
             continue;
         bool const accepted = jass_evaluateboolexpr(j, filter, ent);
         if (!group->inuse || group->serial != group_serial) break;
@@ -208,7 +209,7 @@ static uint32_t group_enum(jass_t *j, int filter_arg, groupEnum_t const *q) {
     }
     for (uint32_t i = 0; i < globals.num_edicts && !(q->limit && failed >= q->limit); i++) {
         edict_t *ent = &globals.edicts[i];
-        if (group_enum_matches(q, ent) && !G_IsDeferredFree(ent) && jass_evaluateboolexpr(j, filter, ent))
+        if (group_enum_matches(q, ent) && jass_evaluateboolexpr(j, filter, ent))
             failed += !group_add_entity(group, ent);
     }
     return 0;

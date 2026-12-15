@@ -25,6 +25,15 @@ qualifying Player 6 structures and explicitly excludes the rawcodes `uzg1` and
 Easy and Normal. Those are authored exceptions, not a general rule that all neutral
 or unfinished structures should be ignored.
 
+On 1.29.2, Normal initialization removes the Crypt without firing
+`CheckGreenBuildings`. The trigger listens to Player(6)'s unit deaths.
+In an instrumented Human07 copy, the same filter counted nine buildings before
+and immediately after initialization, then eight 0.5 seconds later. Killing
+the Graveyard then fired the condition once with seven buildings and a zero
+Crypt type ID. To repeat, log the filter count around `RunInitializationTriggers`,
+in the timer and in `Trig_CheckGreenBuildings_Conditions`. Use the managed
+retail runner with `--do "wait 26; key Space; wait 20"` to pass the loading screen.
+
 The runtime path for a JASS-created building is:
 
 ```text
@@ -46,7 +55,7 @@ and callers that own a Birth or construction lifecycle continue to use
 
 | Problem | Confirmed cause | Solution |
 | --- | --- | --- |
-| Human07 did not finish after the visible enemy force was destroyed | `RemoveUnit` freed the edict while JASS trigger/group/entity iteration was still using the handle. The map's objective query could therefore observe stale or invalid state. | Hide the unit immediately, remove it from JASS groups and command state, then defer `G_FreeEdict` until the entity iteration has completed. `G_RunDeferredFrees()` runs after collision solving. |
+| Human07 did not finish after the visible enemy force was destroyed | `RemoveUnit` freed the edict while JASS triggers and groups were still using the handle. | Hide the unit immediately and keep the handle available to groups until `G_RunDeferredFrees()` runs after collision solving. |
 | The campaign script could not launch its authored assault | Open Work Work did not expose the `SuicidePlayer` AI native used by the campaign AI path. | Implement and register `G_BotSuicidePlayer`: validate the AI player, captain, and `check_full`; issue attack orders against valid units owned by the target player, falling back to the staged point when no target is visible; launch live captain members and update captain state. |
 | A runtime-created building could be walked through | `SP_SpawnAtLocationInternal()` linked the entity before `SP_CallSpawn()`. `SP_SpawnUnit()` populated building collision during spawn, but `SV_LinkEntity()` had already calculated zero-sized broad-phase bounds. `BoxEdicts()` consequently could not return the building as a blocker. | Call `SP_CallSpawn()` first and link afterward. This preserves the authored collision in the server spatial index. |
 | The Town Hall could remain on the Birth model or retain a birth delay | `unit_create()` used the presentation-aware Birth path and then immediately requested Stand. Stand changed the animation but did not clear `edict.wait`, which still contained the authored build time. | Use `SP_SpawnAtLocationNoBirth()` in `unit_create()`, request Stand once, apply facing, and activate food. Immediate JASS creation now starts ready. |
@@ -65,9 +74,8 @@ map-placed entities.
 - [`g_utils.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_utils.c) owns deferred edict
   retirement; [`g_main.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/core/g_main.c) drains it after
   the frame's entity iteration and collision solve.
-- [`api_group.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_group.h) keeps deferred
-  removals out of JASS unit enumerations while their edicts remain live for the
-  rest of the frame.
+- [`api_group.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_group.h) includes
+  script removals in type and owner queries until the frame ends.
 - [`g_bot.c`](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/game/ai/g_bot.c), [`api_ai.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_ai.h),
   and [`api_module.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_module.c) own the
   `SuicidePlayer` native implementation and registration.
@@ -102,7 +110,7 @@ The following evidence is reproducible in the current tree:
   visible and selectable in the live renderer; it is not controlled by a runtime cvar.
 - `wc3_jass_map.human07_normal_removal_is_absent_from_green_building_count` follows
   Human07's Normal-difficulty `usep` removal and its `CheckGreenBuildings` query;
-  it verifies the Crypt handle remains deferred but is absent from the count.
+  it counts the Crypt during initialization and excludes it after frame retirement.
 - The focused API tests passed 4/4 for the no-birth lifecycle and 11/11 for the
   building-link contract in each data mode.
 - `make test-wc3-engine` passed `25784/25784` assertions in `1235` tests in both

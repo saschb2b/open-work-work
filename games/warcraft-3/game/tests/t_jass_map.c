@@ -938,7 +938,10 @@ TEST(wc3_jass_map, human07_normal_removal_is_absent_from_green_building_count) {
         "  endif\n"
         "  call BJassAssert(GetUnitTypeId(gg_unit_usep_0049) == 'usep', "
         "\"removed Crypt handle survives the trigger\")\n"
-        "  call BJassAssert(Human07CountGreenBuildings() == 1, \"removed Crypt must not be counted\")\n"
+        "  call BJassAssert(Human07CountGreenBuildings() == 2, \"pending Crypt still counts during initialization\")\n"
+        "endfunction\n"
+        "function Human07AfterInitialization takes nothing returns nothing\n"
+        "  call BJassAssert(Human07CountGreenBuildings() == 1, \"retired Crypt must not be counted\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local unit survivingBuilding = CreateUnit(Player(0), 'hbar', 0.0, 0.0, 0.0)\n"
@@ -973,6 +976,8 @@ TEST(wc3_jass_map, human07_normal_removal_is_absent_from_green_building_count) {
     T_ASSERT(G_IsDeferredFree(crypt));
     level.started = true; level.scriptsStarted = true; globals.RunFrame();
     T_ASSERT(!crypt->inuse);
+    jass_callbyname(level.vm, "Human07AfterInitialization", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
 
 cleanup:
     ; /* label cannot end a compound statement pre-C23 */

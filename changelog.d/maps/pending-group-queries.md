@@ -1,0 +1,1 @@
+- **Scripts can still find a unit by owner or type during the frame that removes it.** A new search after that frame leaves the unit out.
