@@ -7,6 +7,7 @@
 
 #include "test.h"
 #include "t_utils.h"
+#include "t_channel_clock.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
@@ -47,10 +48,12 @@ TEST(wc3_death_and_decay_everyone, hurts_the_caster_structures_and_heroes_at_sev
     lich->unit_state->defense_type = mage->unit_state->defense_type = DDE_DEF_HERO;
     lich->data.UnitAbilities = &dde_abilities;
     lich->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A', 'U', 'd', 'd'), .level = 1);
+    G_SeedRandom(846);
     T_ASSERT(S_CastPointTargetSpell(lich, MAKEFOURCC('A', 'U', 'd', 'd'), &feet));
     FILTER_EDICTS(ent, ent->think == death_and_decay_think && ent->owner == lich) { thinker = ent; break; }
     T_NOT_NULL(thinker);
-    /* The cast runs the first pulse. */
+    T_FEQ(foot->health.value, 2000, .001f);
+    channel_test_ticks(10);
     T_FEQ(foot->health.value, 2000.0f - 80.0f, 0.5f);
     T_FEQ(tower->health.value, 2000.0f - 80.0f, 0.5f);
     T_FEQ(mage->health.value, 2000.0f - 56.0f, 0.5f);

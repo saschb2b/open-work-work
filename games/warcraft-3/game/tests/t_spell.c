@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "t_utils.h"
+#include "t_channel_clock.h"
 #include "../g_local.h"
 #include "../game/skills/s_skills.h"
 
@@ -7419,11 +7420,12 @@ TEST(wc3_spell, death_and_decay_uses_percentage_damage_and_enemy_filter) {
 	memset(level.alliances, 0, sizeof(level.alliances));
     UnitAbilities_t abilities = { .abilList = "AUdd" };
     caster->data.UnitAbilities = &abilities;
+    G_SeedRandom(1292);
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AUdd"), &st.point));
 	thinker = &globals.edicts[thinker_slot];
-	T_FEQ(enemy->health.value, 96.0f, 0.01f);
+	T_FEQ(enemy->health.value, 100.0f, 0.01f);
 	T_FEQ(tree->health.value, 480.0f, 0.01f);
-	T_FEQ(caster->health.value, 240.0f, 0.01f); /* the caster standing in it takes his 4% too (1.29.2, #1803) */
+	T_FEQ(caster->health.value, 250.0f, 0.01f);
 	T_ASSERT(thinker->inuse);
 	T_EQ(thinker->spawn_time, G_Time() + 35000);
 	T_ASSERT(area_effect_model > 0);
@@ -7438,7 +7440,10 @@ TEST(wc3_spell, death_and_decay_uses_percentage_damage_and_enemy_filter) {
 	}
 	T_EQ(area_effect_count, 10);
 	T_ASSERT(Vector2_distance(&area_effects[0]->s.origin2, &area_effects[1]->s.origin2) > 0.001f);
-	/* Effects are emitted only with damage pulses, once per authored second. */
+	/* Unit pulses are staggered. The area effects still emit once per second. */
+	channel_test_ticks(9);
+	T_FEQ(enemy->health.value, 96.0f, 0.01f);
+	T_FEQ(caster->health.value, 240.0f, 0.01f);
 	level.time = 999;
 	death_and_decay_think(thinker);
 	T_FEQ(tree->health.value, 480.0f, 0.01f);

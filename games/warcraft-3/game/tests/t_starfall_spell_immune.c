@@ -6,6 +6,7 @@
 
 #include "test.h"
 #include "t_utils.h"
+#include "t_channel_clock.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
@@ -47,8 +48,10 @@ TEST(wc3_starfall_spell_immune, stars_fall_on_magic_immune_units) {
     immune->data.UnitAbilities = &sfim_immune;
     mage->unit_state->defense_type = SFIM_DEF_HERO;
     T_ASSERT(S_UnitSpellImmune(immune));
+    G_SeedRandom(846);
     T_ASSERT(S_CastNoTargetSpell(potm, SFIM_CODE));
-    /* The cast drops the first wave. */
+    T_FEQ(immune->health.value, 2000, .001f);
+    channel_test_ticks(25); /* Each target has taken one star on this seed. */
     T_FEQ(foot->health.value, 2000.0f - 50.0f, 0.01f);
     T_FEQ(immune->health.value, 2000.0f - 50.0f, 0.01f);
     T_FEQ(mage->health.value, 2000.0f - 35.0f, 0.01f);

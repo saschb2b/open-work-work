@@ -7,6 +7,7 @@
  * scheduler, recording the frame at which each wave lands (the thinker's remaining waves drop). */
 
 #include "test.h"
+#include "t_channel_clock.h"
 #include "../skills/s_skills.h"
 
 #define WV_START 1000u // milliseconds; level.time when every test casts
@@ -256,12 +257,12 @@ static wvDecay_t wv_decay_cast(char const *code) {
     house->s.flags |= EF_BUILDING;
     house->targtype = TARG_STRUCTURE;
     vec2_t point = unit->s.origin2;
+    G_SeedRandom(846);
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey(code), &point));
     FOR_LOOP(i, WV_FRAMES + 1) {
         float const unit_before = i ? unit->health.value : WV_LIFE, house_before = i ? house->health.value : WV_LIFE;
         if (i) {
-            level.time += FRAMETIME;
-            level.framenum++;
+            channel_test_ticks(1);
             G_RunEntities();
         }
         if (unit_before - unit->health.value > 1.0f && run.unit_count < 64) {
@@ -283,7 +284,8 @@ TEST(wc3_wave_spell_timing, death_and_decay_pulses_once_a_second) {
     slkTestData_t *rows = parse_slk_string(wv_decay), *old = G_SetSLKRows("AbilityData", rows);
     wvDecay_t run = wv_decay_cast("Awvd");
     T_EQ(run.unit_count, 4u);
-    FOR_LOOP(i, run.unit_count) T_EQ(run.unit_at[i], WV_START + i * 1000);
+    T_ASSERT(run.unit_at[0] > WV_START && run.unit_at[0] <= WV_START + 1000);
+    FOR_LOOP(i, run.unit_count) T_EQ(run.unit_at[i], run.unit_at[0] + i * 1000);
     T_EQ(run.released, WV_START + 4000);
     T_FEQ(run.unit_loss, 40.0f, .1f); /* 4% of 1000, less the Footman's regeneration */
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
@@ -303,8 +305,9 @@ TEST(wc3_wave_spell_timing, death_and_decay_building_reduction_scales_buildings)
 TEST(wc3_wave_spell_timing, stock_death_and_decay_pulses_once_a_second) {
     slkTestData_t *rows = parse_slk_string(wv_decay), *old = G_SetSLKRows("AbilityData", rows);
     wvDecay_t run = wv_decay_cast("AUdd");
-    T_EQ(run.unit_count, 13u); /* WV_FRAMES covers the first 12 s: pulses at 0, 1 .. 12 s */
-    FOR_LOOP(i, run.unit_count) T_EQ(run.unit_at[i], WV_START + i * 1000);
+    T_EQ(run.unit_count, 12u); /* First pulse after EFFECT, then one per second. */
+    T_ASSERT(run.unit_at[0] > WV_START && run.unit_at[0] <= WV_START + 1000);
+    FOR_LOOP(i, run.unit_count) T_EQ(run.unit_at[i], run.unit_at[0] + i * 1000);
     T_FEQ(run.house_loss, 40.0f, .1f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -324,7 +327,9 @@ TEST(wc3_wave_spell_timing, death_and_decay_damages_every_side_and_its_caster) {
     ally = wv_unit(0, 280);
     neutral = wv_unit(PLAYER_NEUTRAL_AGGRESSIVE, 300);
     vec2_t point = caster->s.origin2;
+    G_SeedRandom(846);
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AUdd"), &point));
+    channel_test_ticks(10);
     T_FEQ(enemy->health.value, WV_LIFE - 40, .1f);
     T_FEQ(ally->health.value, WV_LIFE - 40, .1f);
     T_FEQ(neutral->health.value, WV_LIFE - 40, .1f);
@@ -366,8 +371,7 @@ static uint32_t wv_rain_pulses(char const *code, bool friendly, uint32_t *releas
     T_ASSERT(S_CastNoTargetSpell(caster, FS_SLKKey(code)));
     FOR_LOOP(i, WV_FRAMES + 1) {
         if (i) {
-            level.time += FRAMETIME;
-            level.framenum++;
+            channel_test_ticks(1);
             G_RunEntities();
         }
         if (fabsf(target->health.value - last) > 1.0f) count++;
@@ -377,9 +381,10 @@ static uint32_t wv_rain_pulses(char const *code, bool friendly, uint32_t *releas
     return count;
 }
 
-/* Starfall's waves fall at 0, 1, 2 and 3 s and the channel ends at 4 s with no wave: before, a fifth fell at 4 s. */
-TEST(wc3_wave_spell_timing, starfall_lands_duration_over_interval_waves) {
+/* This seed produces four stars inside the channel. The next one must not land after it ends. */
+TEST(wc3_wave_spell_timing, starfall_cuts_off_at_channel_end) {
     slkTestData_t *rows = parse_slk_string(wv_rains), *old = G_SetSLKRows("AbilityData", rows);
+    G_SeedRandom(846);
     uint32_t released, waves = wv_rain_pulses("AEsf", false, &released);
     T_EQ(waves, 4u);
     T_EQ(released, WV_START + 4000);

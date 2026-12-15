@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_hit_clock.h"
+#include "s_channel_pulse.h"
 
 /* A timer can cancel an attack, move a target or remove either unit before the hit. Keep only a candidate
  * deadline and the entity incarnation. The owning move must still agree when the clock gets there. */
@@ -22,7 +23,8 @@ static int hit_compare(void const *a, void const *b) {
 
 static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
     /* #1791: a chain's 250 ms strikes can fall between two script callbacks in this frame. */
-    if (ent->think == chain_lightning_think || (ent->think == impale_wave_think && ent->class_id == IMPALE_ECHO_ID)) {
+    if (ent->think == chain_lightning_think || ent->think == S_ChannelPulseThink ||
+        (ent->think == impale_wave_think && ent->class_id == IMPALE_ECHO_ID)) {
         uint32_t const left = G_Time() - ent->freetime;
         if (left >= FRAMETIME) return false;
         *remaining = left * TIMER_TICKS_PER_MS;
@@ -68,7 +70,7 @@ void S_CollectFrameHits(void) {
         else if (S_WardDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_WARD);
         if (!ent->currentmove && ent->think != S_SpellTargetApproachThink && ent->think != impale_wave_think &&
-            ent->think != morph_end && ent->think != chain_lightning_think) continue;
+            ent->think != morph_end && ent->think != chain_lightning_think && ent->think != S_ChannelPulseThink) continue;
         if (hit_deadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_MOVE);
     }
@@ -121,6 +123,7 @@ void S_RunFrameHit(void) {
     if (!hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
     if (ent->currentmove && ent->currentmove->proc == CAbilityBattlestations) ent->currentmove->think(ent);
     else if (ent->think == chain_lightning_think) chain_lightning_think(ent);
+    else if (ent->think == S_ChannelPulseThink) S_ChannelPulseThink(ent);
     else if (ent->think == impale_wave_think) impale_wave_think(ent);
     else if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
     else if (ent->think == morph_end) {
