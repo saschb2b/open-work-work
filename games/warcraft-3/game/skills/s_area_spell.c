@@ -963,33 +963,61 @@ BZ_SIMPLE_SPELL_PROC(AbilityThunderClap) {
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
     area_damage_status_execute(caster, st, spell);
 }
+
+static bool frost_nova_current_unit(edict_t const *unit, uint32_t serial) {
+    return unit->inuse && unit->serial == serial && !G_IsDeferredFree(unit);
+}
+
 /* Name=Frost Nova
  * Ubertip="Blasts nearby enemy units with frost, damaging and slowing them."
  */
 BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
+    bool const split_damage = spell->code == MAKEFOURCC('A', 'U', 'f', 'n');
+    edict_t *primary = st.entity;
+    uint32_t const caster_serial = caster->serial, primary_serial = primary->serial;
     uint32_t rank = S_SpellLevel(caster, spell->code);
     float radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, rank);
     cstring_t buff = S_SpellBuffId(spell->code, rank);
+    bool primary_in_area = false;
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC AbilityData omits BuffID; stock Frost Nova uses Bfro. */
     if ((!buff || strlen(buff) < 4) && G_AbilityCode(spell->code) == MAKEFOURCC('A','U','f','n')) buff = "Bfro";
 #endif
-    vec2_t center = st.entity->s.origin2;
+    vec2_t const center = primary->s.origin2;
     /* The cast impact is a presentation event. Spell immunity or full damage
      * absorption must not suppress Frost Nova's visible burst. */
-    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_EFFECT, 0, st.entity, NULL, true);
+    G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_EFFECT, 0, primary, NULL, true);
+    /* Stock Nova notifies its primary target at zero before the area hit or slow is applied (#1788). */
+    if (split_damage && buff && strlen(buff) >= 4 && frost_nova_current_unit(primary, primary_serial) &&
+        S_SpellIsAliveTarget(primary) && S_SpellIsEnemy(caster, primary) &&
+        S_SpellAllowsTarget(spell->code, caster, primary) && !S_UnitSpellImmune(primary) && !S_UnitInvulnerable(primary)) {
+        jassDamageEvent_t event = { .target = primary, .source = caster, .damage_type = 14u /* DAMAGE_TYPE_MAGIC */ };
+        (void)G_DispatchDamageEvent(&event, false, false);
+        if (!frost_nova_current_unit(caster, caster_serial)) return;
+    }
     FILTER_EDICTS(target, S_SpellIsEnemy(caster, target) && S_SpellAllowsTarget(spell->code, caster, target) &&
                   S_SpellInArea(target, &center, radius)) {
+        uint32_t const target_serial = target == primary ? primary_serial : target->serial;
         float damage = S_SpellData(spell->code, rank, 1);
-        if (target == st.entity) damage += S_SpellData(spell->code, rank, 2);
-        if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target)) {
+        if (split_damage && !frost_nova_current_unit(target, target_serial)) continue;
+        if (target == primary) {
+            if (split_damage) primary_in_area = true;
+            else damage += S_SpellData(spell->code, rank, 2);
+        }
+        if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target) &&
+            (!split_damage || frost_nova_current_unit(target, target_serial))) {
             if (buff && strlen(buff) >= 4) {
                 heroabilitystatus_t *status = S_SpellApplyTimedStatus(
                     target, buff, rank, S_SpellResistantDuration(spell->code, rank, target));
                 if (status) unit_status_enabletargetart(target, status, "origin");
             }
         }
+        if (split_damage && !frost_nova_current_unit(caster, caster_serial)) return;
     }
+    /* Resolve the directed hit after the area pass. A script can cancel the area hit without cancelling this one. */
+    if (primary_in_area && frost_nova_current_unit(primary, primary_serial) && S_SpellIsAliveTarget(primary) &&
+        S_SpellIsEnemy(caster, primary) && S_SpellAllowsTarget(spell->code, caster, primary))
+        S_SpellDamage(primary, caster, (int)S_SpellData(spell->code, rank, 2));
 }
 
 void tranquility_think(edict_t *ent) {
