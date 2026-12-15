@@ -23,7 +23,7 @@ typedef struct {
     entityState_t ent[SRC_EDICTS], base[SRC_EDICTS];
     bool live[SRC_EDICTS];
     player_t ps;
-    uint32_t bad, frames, fog;  /* fog: the computer's fog messages seen */
+    uint32_t bad, frames, fog, consoles, panels;
     char print[64], late[64];   /* the last console line; the configstring registered mid-game */
 } srcWorld_t;
 
@@ -40,6 +40,12 @@ static void src_parse(srcWorld_t *w, uint8_t const *data, uint32_t size) {
     while (msg.readcount < msg.cursize && (op = MSG_ReadByte(&msg)) > 0) {
         switch (op) {
         case svc_nop: break;
+        case svc_layout:
+            n = MSG_ReadByte(&msg);
+            if (n == LAYER_CONSOLE) w->consoles++;
+            else if (n == LAYER_INFOPANEL) w->panels++;
+            else w->bad = svc_layout;
+            break;
         case svc_configstring:
             n = MSG_ReadShort(&msg);
             if (n == CS_MODELS + 5) snprintf(w->late, sizeof(w->late), "%s", MSG_ReadString2(&msg));
@@ -110,7 +116,12 @@ static void src_print(edict_t *ent, cstring_t line) {
 static void src_record_player(edict_t *ent, bool recorded) {
     T_ASSERT(ent == &src_edicts[2]);
     src_recorded = recorded, src_record_calls++;
-    if (recorded) src_print(ent, "fog full");
+    if (!recorded) return;
+    src_print(ent, "fog full");
+    /* Only sent at startup. Seeking past the next keyframe must restore it from STATE. */
+    MSG_WriteByte(&sv.multicast, svc_layout);
+    MSG_WriteByte(&sv.multicast, LAYER_CONSOLE);
+    PF_Unicast(ent);
 }
 
 /* Every frame the walker walks, the client is told the frame, and the computer's fog changes (when it is watched);
@@ -203,7 +214,9 @@ TEST(server_replay_computer, a_computers_perspective_shows_what_it_saw_and_hides
     uint32_t const late = rp.header.start + rp.header.duration - 5 * FRAMETIME;
     memset(&w, 0, sizeof(w));
     T_ASSERT(Replay_Seek(&rp, 1, REPLAY_VIEW_FOG, late, src_visit, &w) > 0);
-    T_EQ(w.bad, 0u); /* no HUD layer: the parser knows none, and a computer's perspective keeps none */
+    T_EQ(w.bad, 0u);
+    T_EQ(w.consoles, 1u);
+    T_ASSERT(w.panels > 1);
     T_ASSERT(w.frames > 0);
     T_ASSERT(w.live[3]);  /* its own scout */
     T_ASSERT(!w.live[4]); /* the client's, which it could not see */
@@ -220,6 +233,8 @@ TEST(server_replay_computer, a_computers_perspective_shows_what_it_saw_and_hides
     T_EQ(w.bad, 0u);
     T_ASSERT(w.live[4] && !w.live[3]); /* the client's perspective keeps its own fog */
     T_EQ(w.fog, 0u);
+    T_EQ(w.consoles, 0u);
+    T_EQ(w.panels, 0u);
     Replay_Free(&rp);
 }
 

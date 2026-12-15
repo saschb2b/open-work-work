@@ -12,6 +12,7 @@
 #include "upkeep_notice.h"
 #include "hud_utils.h"
 #include "hud/command_card_refresh.h"
+#include "replay_console.h"
 #include "../skills/s_skills.h"
 #include "../units/stock.h"
 
@@ -2336,17 +2337,13 @@ void G_RefreshResourceBar(edict_t *ent) {
         return;
 
     /* Allied Team Resources reads this player's economy; refresh eligible
-     * viewers on real changes, not on every frame.  Computer and departed
-     * owners have no console to redraw, but their cached values still feed
-     * the panels of allies holding advanced control. */
+     * viewers on real changes, not on every frame. Even owners without a
+     * viewer feed the panels of allies holding advanced control. */
     G_MarkMultiboardPlayerDirty(ent->client->ps.number);
 
-    if (ent->client->connected) {
-        UI_WriteStart(LAYER_CONSOLE);
-        UI_WriteConsoleBackdrop(ent->client, food_u, food_c);
-        UI_WriteMinimapFrame();
-        UI_WriteEnd(ent);
-    }
+    uint32_t const player = ent->client->ps.number;
+    if (ent->client->connected || (player < MAX_PLAYERS && level.fow.players[player].recorded))
+        UI_WritePlayerConsole(ent, food_u, food_c);
 
     ent->client->resourcebar.quest_until = ent->client->quest_until;
     ent->client->resourcebar.gold        = gold;
