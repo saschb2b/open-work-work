@@ -891,9 +891,10 @@ one second later, and an unrefreshed 45-second scroll pays its 45th pulse as the
 apart from the unit's own regeneration. A second scroll extends the buff without moving the next pulse.
 Damage interrupts a recipient's buff independently. [#2323](https://github.com/saschb2b/open-work-work/issues/2323)
 
-The targeted Healing Salve (`AIrl`, item `hslv`) applies its authored `BIrg`
-status to an eligible wounded friendly organic unit, restores `DataA` health
-over `HeroDur`, and consumes one charge only after a successful cast. Incoming
+The stock targeted Healing Salve (`AIrl`, item `hslv`) applies `BIrl` to the wounded friendly
+organic target. Healing begins one second later and includes the expiry pulse for 400 HP over
+45 seconds. A successful cast consumes one charge. Single-token custom rows retain their own
+buff and immediate first pulse. Incoming
 damage interrupts the regeneration. Enemy, mechanical, dead, full-health, and
 out-of-range targets are rejected by the normal spell validation path. The
 regeneration pulse and interruption lifecycle are covered by

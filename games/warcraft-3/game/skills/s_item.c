@@ -543,11 +543,12 @@ BZ_ABILITY_PROC(CAbilityItemBlight) {
  * restore mana. Statuses keep ticking independently of the item's lifetime. */
 #define ITEM_REGEN_TICK_MS 1000u
 #define ITEM_REGEN_SCROLL MAKEFOURCC('A','I','s','l')
+#define ITEM_REGEN_SALVE MAKEFOURCC('A','I','r','l')
 #define ITEM_REGEN_LIFE_BUFF MAKEFOURCC('B','I','r','l')
 
-/* The stock scroll uses the life token from the ordered AIrg family list. Single-token rows keep their own buff. */
-static cstring_t item_scroll_life_buff(uint32_t code, uint32_t level) {
-    if (code != ITEM_REGEN_SCROLL) return NULL;
+/* Both stock life restorers use the second AIrg token. Single-token rows keep their own buff. */
+static cstring_t item_life_buff(uint32_t code, uint32_t level) {
+    if (code != ITEM_REGEN_SCROLL && code != ITEM_REGEN_SALVE) return NULL;
     cstring_t const buff = S_SpellBuffToken(S_SpellBuffId(code, level), 1);
     return buff && FS_SLKKey(buff) == ITEM_REGEN_LIFE_BUFF ? buff : NULL;
 }
@@ -583,7 +584,8 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         edict_t *target = call->target->type == SPELL_TARGET_UNIT ? call->target->entity : NULL;
         uint32_t const code = call->item->code;
         uint32_t const rank = 1;
-        cstring_t buff = S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
+        cstring_t const life = item_life_buff(code, rank);
+        cstring_t buff = life ? life : S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
         abilityLevel_t const *row = G_AbilityLevel(code, rank);
         float const duration = S_SpellHeroDuration(code, rank, target);
         if (!buff) buff = "BIrg";
@@ -599,15 +601,15 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         status->source = target;
         status->source_spawn_time = target->spawn_time;
         status->next_tick = G_Time() + ITEM_REGEN_TICK_MS;
-        item_regeneration_pulse(target, code, rank);
+        if (!life) item_regeneration_pulse(target, code, rank);
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
         return true;
     }
     if (msg == A_STATUS_REMOVE && call && call->status.reason == STATUS_REMOVE_EXPIRE && call->status.slot) {
         heroabilitystatus_t *status = call->status.slot;
         if (status->code == ITEM_REGEN_LIFE_BUFF && status->timestamp && status->timestamp <= G_Time() &&
-            !M_IsDead(ent) && item_scroll_life_buff(status->source_ability, status->rank)) {
-            /* The 45th pulse lands at expiry on an unrefreshed stock scroll. The generic sweep expires it
+            !M_IsDead(ent) && item_life_buff(status->source_ability, status->rank)) {
+            /* The 45th pulse lands at expiry on an unrefreshed scroll or salve. The generic sweep expires it
              * before dispatching ticks. A refresh off phase only pays the pulses that were due by expiry. */
             while (unit_status_take_due_tick(status, ITEM_REGEN_TICK_MS, status->timestamp - 1u))
                 item_regeneration_pulse(ent, status->source_ability, status->rank);
@@ -632,8 +634,9 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
         bool interrupted = false;
         FOR_LOOP(i, MAX_UNIT_STATUSES) {
             heroabilitystatus_t *status = ent->unit_state->statuses + i;
-            bool const scroll_life = status->code == ITEM_REGEN_LIFE_BUFF && status->source_ability == ITEM_REGEN_SCROLL;
-            if (!status->level || (!scroll_life && status->code != MAKEFOURCC('B','I','r','g')) ||
+            bool const life = status->code == ITEM_REGEN_LIFE_BUFF &&
+                (status->source_ability == ITEM_REGEN_SCROLL || status->source_ability == ITEM_REGEN_SALVE);
+            if (!status->level || (!life && status->code != MAKEFOURCC('B','I','r','g')) ||
                 !item_regeneration_ability(status->source_ability)) continue;
             item_regeneration_end(ent, status);
             interrupted = true;
@@ -655,7 +658,7 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
     edict_t *caster = item_use_caster(ent, call);
     uint32_t const code = call->item->code;
     uint32_t const rank = 1;
-    cstring_t const scroll_buff = item_scroll_life_buff(code, rank);
+    cstring_t const scroll_buff = code == ITEM_REGEN_SCROLL ? item_life_buff(code, rank) : NULL;
     cstring_t buff = code == MAKEFOURCC('A','I','p','l') ? "BIrg" :
         S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
     float const duration = caster ? S_SpellHeroDuration(code, rank, caster) : 0.0f;
