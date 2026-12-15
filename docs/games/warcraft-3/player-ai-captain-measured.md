@@ -46,10 +46,9 @@ holds. Ours retreated to map (0, 0), 2.5 s after its Footmen picked targets: `In
 ## Home after a cleared goal
 
 When the last enemy at the goal dies, 1.29.2 orders every member to move to the attack captain's home in the same frame
-(after 1, 3 and 4 foes alike), although the script never calls `CaptainGoHome`. While enemies remain, each kill
-re-issues an attack-move (851983) at the remaining enemies. Ours left the group at the goal; it now walks home in
-the frame of the last kill (#1622, `G_BotCaptainKilled`, `t_captain_goal_cleared.c`). The re-issued attack-move is
-not done.
+(after 1, 3 and 4 foes alike), although the script never calls `CaptainGoHome`. Ours now walks home in
+the frame of the last kill (#1622, `G_BotCaptainKilled`, `t_captain_goal_cleared.c`). The point attack at death
+names the lost foe's last position, as the separated targets below show.
 
 ## Order events
 
@@ -66,8 +65,8 @@ probe found 851974 at the end of the backswing. See [the attack completion](atta
 for the seated direct-attack measurements ([#1737](https://github.com/saschb2b/open-work-work/issues/1737)).
 
 Ours now fires `AImove` at `CaptainAttack` and `move` home at a retreat, a cleared goal and `CaptainGoHome`
-(`t_captain_order_events.c`). It does not gather at `AddAssault` (no order, no event) and does not re-target (#1623,
-#1734).
+(`t_captain_order_events.c`). The gather at `AddAssault` remains open (#1623). The saved target widget moves
+during an assault and survives home changes. A fixed waypoint at the initial home would give scripts stale coordinates.
 
 A separate seated probe distinguished the direct `AttackMoveKill` call from autonomous retargeting. The call issued one
 point `AImove` to each of three members before returning. After `CaptainAttack`, retail's first autonomous `attack` was
@@ -75,6 +74,19 @@ to the same nearby position in three layouts with reversed enemy creation and sw
 the initial `AImove`. When the foe there died, the group issued `attack` at the dead foe's last point and resumed
 `AImove` to the captain's goal. A different live foe drew the next `attack` about 1.894 s later. These observations leave
 the autonomous selection and update rules open ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
+
+**Target loss in 1.29.2.** On an empty map, Player 1 (computer, playing, AI lumber marker 41) sent three Footmen
+from home (-900, 0) toward (400, 0) at 2.200 s. Pause two hostile Footmen at (-160, -220) and (-100, 220).
+Log issued orders, current orders and damage sources. All three hit the first foe before `KillUnit` at 8.000 s.
+Each immediately issued 851974 then point attack at (-160, -220), including the member that hit at 7.760 s.
+All three then issued point AImove to (400, 0). At 8.505 s they attacked the second position. Killing that foe
+at 13.000 s gave each 851974 and point attack at (-100, 220), then the group moved home. Current matched issued.
+
+`G_BotCaptainKilled` runs after the corpse flag is set and before the death events. Only a member fighting that
+target under the captain's AImove reports the loss. Keep track of which point orders came from that response
+because a separate point attack can have acquired the very same foe. Recheck the order after each listener
+before reporting the retained route or sending the member home. `t_captain_target_loss.c` covers both scopes,
+replacement orders, a nested kill and a lethal hit through the scheduler.
 
 ## Allied defence
 

@@ -2013,7 +2013,8 @@ void G_BotCaptainAttack(player_t *player, float x, float y) {
     if (any) captain->state = BOT_CAPTAIN_ACTIVE;
 }
 
-void G_BotCaptainGoHome(player_t *player) {
+/* An explicit CaptainGoHome takes the whole roster. On target loss, preserve independent and replacement orders. */
+void G_BotCaptainReturn(player_t *player, edict_t *const *returning) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     botCaptain_t *captain;
     if (!bot) return;
@@ -2025,7 +2026,7 @@ void G_BotCaptainGoHome(player_t *player) {
         edict_t *member = captain->units[i];
         vec2_t destination;
         bool partial;
-        if (!G_BotUnitAlive(member)) continue;
+        if (!G_BotUnitAlive(member) || (returning && returning[i] != member)) continue;
         destination = G_BotCaptainRoutePoint(bot, member, &captain->home, &partial);
         G_BotCaptainRecordRoute(captain, i, member, destination, partial);
         order_move(member, Waypoint_addShared(&destination));
