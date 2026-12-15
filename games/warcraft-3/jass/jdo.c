@@ -1834,6 +1834,7 @@ void jass_setnull(jassVar_t *var) {
         case jasstype_handle:
             if (var->ref && var->ref->refs > 0) {
                 var->ref->refs--;
+                if (!var->ref->refs && var->ref->tracked_item) jass_release_item(var->ref);
                 var->value = NULL;
                 var->ref = NULL;
             } else {
@@ -1994,10 +1995,10 @@ uint32_t jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint
     JASS_ADD_STACK(j, var, jasstype_handle);
     jass_setnull(var);
     var->type = find_type(j, type);
+    jassref_t ref = { .refs = 1, .serial = serial, .type = var->type, .script_id = jass_hostobjectid(value, type) };
+    var->ref = jass_lightref(j, value, ref);
+    if (!var->ref) jass_rterror(j, "cannot allocate light handle");
     var->value = value;
-    var->ref = jass_alloc(sizeof(*var->ref));
-    *var->ref = (jassref_t){ .refs = 1, .serial = serial, .type = var->type,
-        .script_id = jass_hostobjectid(value, type) };
     return 1;
 }
 
@@ -3040,11 +3041,10 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
             fprintf(stderr, "JASS snapshot: cannot resolve %s handle %u\n", type->name, id);
             return false;
         }
-        var->ref = jass_alloc(sizeof(*var->ref));
+        jassref_t ref = { .refs = 1, .serial = jass_hostserial(value, type->name), .script_id = script_id, .type = type };
+        var->ref = jass_lightref(j, value, ref);
         if (!var->ref) return false;
         var->value = value;
-        *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value, type->name),
-            .script_id = script_id, .type = type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_FUNCTION) {
@@ -3496,6 +3496,7 @@ void jass_close(jass_t *j) {
     SAFE_DELETE(root->globals, jass_deletedict);
     if (root->handle_ids) FOR_LOOP(i, BZ_JASS_HANDLE_ID_BUCKETS) jass_setnull(root->handle_ids + i);
     SAFE_DELETE(root->handle_ids, jass_free);
+    SAFE_DELETE(root->items, jass_free);
     DELETE_LIST(jassmissing_t, root->missing, jass_free);
     while (root->functions) {
         jassFunc_t *func = root->functions, *next = func->next;
