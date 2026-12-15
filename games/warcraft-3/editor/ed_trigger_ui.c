@@ -10,6 +10,7 @@
  */
 #include "ed_trigger_local.h"
 #include "ed_trigfuncs.h"
+#include "ed_trigblocks.h"
 #include "ed_trigvars.h"
 #include "ed_trigcheck.h"
 #include "ed_trigrefs.h"
@@ -85,7 +86,7 @@ void Ed_TrigAskRename(void) {
     tui.renaming = tui.focus = true;
 }
 
-void Ed_TrigAskVariables(void) { Ed_TrigFuncsReset(), ed.dialog = DLG_TRIGGER; }
+void Ed_TrigAskVariables(void) { Ed_BlockDismiss(), Ed_TrigFuncsReset(), ed.dialog = DLG_TRIGGER; }
 
 /* The model's text behind a field: its bytes and how many, without a closing NUL. */
 static cstring_t Ed_TuiGet(edTuiField_t f, uint32_t *len) {
@@ -345,6 +346,7 @@ static void Ed_TuiPane(float h) {
     Ed_TuiCheck(TS_ENABLED, &g->enabled, false);
     if (g->custom) Ed_TuiCheck(TS_RUN_INIT, &g->runinit, false);
     else Ed_TuiCheck(TS_INIT_ON, &g->off, true);
+    if (!g->custom && Ed_BlocksShown()) return Ed_BlocksDraw(g, h - lab - gap);
     nk_layout_row_dynamic(nk, lab, 1), nk_label(nk, edt.text[TS_COMMENT], NK_TEXT_LEFT);
     Ed_TuiText(TF_DESC, note, false);
     nk_layout_row_dynamic(nk, lab, 1), nk_label(nk, edt.text[TS_FUNCTIONS], NK_TEXT_LEFT);
@@ -413,12 +415,16 @@ void Ed_TrigFrame(void) {
         wtgTrigger_t *sel = Ed_TrigSel();
         bool const row = sel || Ed_TrigSelCategory();
         tui.hover = ED_TUI_NONE, tui.funcs = nk_rect(0, 0, 0, 0);
-        nk_layout_row_static(nk, ED_TUI_TOOL, (int)ED_TUI_TOOL, 7);
+        float const t = ED_TUI_TOOL;
+        nk_layout_row(nk, NK_STATIC, t, 10, (float[]){ t, t, t, t, t, t, t, 96, 68, 52 });
         if (Ed_TuiTool(TI_VARIABLES, TS_TIP_VARS, true)) Ed_TrigAskVariables();
         if (Ed_TuiTool(TI_NEW_CATEGORY, TS_TIP_CATEGORY, true)) Ed_TrigNewCategory();
         if (Ed_TuiTool(TI_NEW_TRIGGER, TS_TIP_TRIGGER, row)) Ed_TrigNewTrigger(false);
         if (Ed_TuiTool(TI_NEW_COMMENT, TS_TIP_COMMENT, row && edt.t.version >= WTG_TFT)) Ed_TrigNewTrigger(true);
-        Ed_TrigFuncsToolbar(sel && !sel->comment && !sel->custom);
+        /* Inserting a trigger can move the entire array. Only borrow the current row after the creation buttons. */
+        sel = Ed_TrigSel();
+        bool const gui = sel && !sel->comment && !sel->custom;
+        Ed_TrigFuncsToolbar(gui), Ed_BlocksToolbar(gui);
         nk_layout_row(nk, NK_DYNAMIC, h, 2, (float[]){ ED_TUI_TREE, 1.0f - ED_TUI_TREE });
         tui.tree = nk_widget_bounds(nk);
         if (nk_group_begin(nk, "te_tree", NK_WINDOW_BORDER | ro)) Ed_TuiTree(), nk_group_end(nk);
@@ -434,7 +440,7 @@ void Ed_TrigFrame(void) {
         }
         if (nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_RIGHT, tui.tree)) tui.menu = 1;
         else if (tui.funcs.w > 0 && nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_RIGHT, tui.funcs)) tui.menu = 2;
-        if (tui.menu == 2) Ed_TrigFuncsMenu(sel, tui.funcs);
+        if (tui.menu == 2 && tui.funcs.w > 0) Ed_TrigFuncsMenu(Ed_TrigSel(), tui.funcs);
         else Ed_TuiMenu();
     }
     nk_end(nk);
@@ -444,6 +450,7 @@ void Ed_TrigFrame(void) {
 /* The Variables dialog (ed_trigvars.c) or Function editor dialog (ed_trigfuncs.c). */
 void Ed_TrigDialog(void) {
     if (Ed_TrigCheckAsking()) Ed_TrigCheckDialog();
+    else if (Ed_BlockDialog()) return;
     else if (Ed_TrigFuncsOpen()) Ed_TrigFuncsDialog();
     else Ed_TrigVarsDialog();
 }

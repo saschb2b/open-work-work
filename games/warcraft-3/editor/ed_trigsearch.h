@@ -28,6 +28,7 @@ void Ed_TrigFilterReset(void);
 
 /* A picker opened: an empty field that takes the keyboard, the list scrolled to row cur (-1: its top). */
 void Ed_TrigPickOpen(int32_t cur);
+bool Ed_TrigPickMatches(void);
 /* The field and below it the rows that match it, best first, in dialog rectangle r (Ed_Put's space). The row chosen
  * this frame (a click, Up or Down, or the best match of a changed search), -1 for none. */
 int32_t Ed_TrigPickDraw(edTrigPickRow_t const *rows, uint32_t count, int32_t cur, struct nk_rect r);

@@ -19,6 +19,17 @@ typedef struct {
     void *ctx;
 } w3TrigWords_t;
 
+/* A borrowed span of a TriggerStrings row. A slot consumes one parameter in declaration order. */
+typedef struct {
+    cstring_t text;
+    size_t len;
+    bool slot;
+} w3TrigPart_t;
+
+cstring_t W3_TrigPattern(stbIniCache_t const *words, wtgFunc_t const *f);
+bool W3_TrigPart(cstring_t *pattern, w3TrigPart_t *part);
+void W3_TrigParamText(w3TrigWords_t const *w, wtgParam_t const *p, char *out, size_t size);
+
 /* A function as UI\TriggerStrings.txt lays it out, cut at size. */
 void W3_TrigFuncText(w3TrigWords_t const *w, wtgFunc_t const *f, char *out, size_t size);
 /* Every category, variable and trigger, one row a line in the Trigger Editor's order and indents, appended to out:

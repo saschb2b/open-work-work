@@ -35,7 +35,7 @@ them on save:
     the functions nested in it (an If's branches, a loop's actions). Choosing another value or function replaces
     them. Before, OK rebuilt the function from the shown values, so an unchanged "Set A[M] = (Units in R)" was saved as
     "Set A = GetUnitsInRectAll" and an If lost its body (`editor_trigedit_keep.*`, `test_editor_trigedit_keep.c`).
-    Editing a nested call or an index in the dialog is not built: a parameter is a preset, a variable or a value.
+    Switch to [Blocks](trigger-blocks.md) to edit the inputs of a nested call or an array index directly.
 
 | Code | What it holds |
 | --- | --- |

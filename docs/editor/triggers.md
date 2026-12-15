@@ -6,8 +6,8 @@ script written from the triggers.
 World Editor 1.29.2 keeps a map's triggers in `war3map.wtg` (categories, variables, triggers and their events,
 conditions and actions) and `war3map.wct` (the map's custom script code and each custom-text trigger's JASS), shows
 them in its Trigger Editor (Module menu, F4) and writes `war3map.j` from them at every save. The editor reads and
-writes both files whole, shows them in that window and writes the script's variables, custom script code and
-custom-text triggers from them. Changing a trigger's events, conditions and actions is not built yet.
+writes both files whole and generates the script from them. Edit a trigger's events, conditions and actions
+in [Blocks](trigger-blocks.md) or the [function list](trigger-functions.md).
 
 ## The files
 
@@ -40,8 +40,9 @@ when the map's triggers read and its `war3map.j`, if it has one, is one World Ed
 not read, gets the [script window](script.md) as before, with the reason in the log: its triggers are not what its
 script was written from, and a save must not write the script again from them.
 
-- **The toolbar**: Variables, New Category, New Trigger, New Trigger Comment, with `[WorldEditArt]`'s
-  `ToolBarIcon_SE_*` icons and `WESTRING_TOOLBAR_SE_*` as their tooltips.
+- **The toolbar** offers Variables, New Category, New Trigger, New Trigger Comment and the three function
+  buttons with `[WorldEditArt]`'s `ToolBarIcon_SE_*` icons. **+ New rule** opens a new trigger in Blocks.
+  Select a GUI trigger to switch between Blocks and List.
 - **The tree**: the map (its file name), each category in the file's order with `SEIcon_TriggerCategory` or
   `SEIcon_TriggerCategoryOpen`, and under an open one its triggers in the file's order: `SEIcon_Trigger`,
   `SEIcon_TriggerUnused` for one initially off, `SEIcon_TriggerDisabled` and grey text for a disabled one,
@@ -65,8 +66,8 @@ script was written from, and a save must not write the script again from them.
   `[TriggerCategories]`, whose second field is the icon. A disabled function is grey.
 - **Variables** (the toolbar's first button) lists each variable's name, its type by `[TriggerTypes]`' string (with
   `WESTRING_ARRAY` and the size for an array) and its initial value, or the type's default of
-  `[TriggerTypeDefaults]` followed by `WESTRING_GLOBVAR_DEFAULT`, in a dialog the size of `[VariablesDialog]`. It
-  only shows them.
+  `[TriggerTypeDefaults]` followed by `WESTRING_GLOBVAR_DEFAULT`. The [Variables dialog](trigger-variables.md)
+  also creates, edits and deletes them.
 
 A string the data lacks shows as its key and an icon it lacks is left out, both logged.
 

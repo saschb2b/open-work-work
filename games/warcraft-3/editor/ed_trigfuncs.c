@@ -7,6 +7,7 @@
  */
 #include "ed_trigfuncs.h"
 #include "ed_trigger_local.h"
+#include "ed_trigblocks.h"
 #include "ed_trigsearch.h"
 #include "ed_chrome.h"
 #include "ed_escape.h"
@@ -81,8 +82,8 @@ static cstring_t const ed_tf_art[TFI_COUNT] = {
     [TFI_ACTION] = "ToolBarIcon_SE_NewAction",
 };
 
-static cstring_t const ed_tf_word_sec[3] = {
-    "TriggerEventStrings", "TriggerConditionStrings", "TriggerActionStrings",
+static cstring_t const ed_tf_word_sec[WTG_KINDS] = {
+    "TriggerEventStrings", "TriggerConditionStrings", "TriggerActionStrings", "TriggerCallStrings",
 };
 
 static struct {
@@ -125,7 +126,7 @@ bool Ed_TrigFuncsOpen(void) { return edtf.editing; }
 
 /* Extract the first quoted phrase of a TriggerStrings entry as a function's readable name. */
 static void Ed_TfFuncLabel(wtgKind_t kind, cstring_t name, char *out, size_t size) {
-    cstring_t const raw = kind < 3 ? Stb_IniCacheFind(&edt.words, ed_tf_word_sec[kind], name) : NULL;
+    cstring_t const raw = Stb_IniCacheFind(&edt.words, ed_tf_word_sec[kind], name);
     if (!raw || !*raw) { snprintf(out, size, "%s", name); return; }
     size_t n = 0;
     for (cstring_t p = raw; *p && n + 1 < size;) {
@@ -140,25 +141,6 @@ static void Ed_TfFuncLabel(wtgKind_t kind, cstring_t name, char *out, size_t siz
     }
     out[n] = '\0';
     if (!out[0]) snprintf(out, size, "%s", name);
-}
-
-static void Ed_TfFreeParam(wtgParam_t *p);
-static void Ed_TfFreeFunc(wtgFunc_t *f) {
-    if (!f) return;
-    free(f->name);
-    FOR_EACH_ARRAY(wtgParam_t, p, f->params) Ed_TfFreeParam(p);
-    free(f->params);
-    FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) Ed_TfFreeFunc(s);
-    free(f->subs);
-    *f = (wtgFunc_t){ 0 };
-}
-
-static void Ed_TfFreeParam(wtgParam_t *p) {
-    if (!p) return;
-    free(p->value);
-    if (p->call) Ed_TfFreeFunc(p->call), free(p->call);
-    if (p->index) Ed_TfFreeParam(p->index), free(p->index);
-    *p = (wtgParam_t){ 0 };
 }
 
 /* Populate edtf.params for the currently selected function from _<Name>_Defaults or an existing wtgFunc_t. */
@@ -219,7 +201,7 @@ static void Ed_TfInitParams(wtgFunc_t const *existing) {
  * words), after its category's name unless the category stands bare; its key where the file has no line for it. */
 static void Ed_TfNames(void) {
     stbIniPair_t *pairs = NULL;
-    uint32_t const n = edtf.kind < 3 ? Stb_IniCacheKeys(&edt.words, ed_tf_word_sec[edtf.kind], &pairs) : 0;
+    uint32_t const n = Stb_IniCacheKeys(&edt.words, ed_tf_word_sec[edtf.kind], &pairs);
     FOR_LOOP(f, edtf.num_funcs) {
         edTfEntry_t *e = &edtf.funcs[f];
         cstring_t name = e->key, cat = "";
@@ -270,7 +252,12 @@ static void Ed_TfLoadCatalog(wtgFunc_t const *existing) {
     }
     free(pairs);
     Ed_TfNames();
-    Ed_TfInitParams(existing);
+}
+
+edTrigPickRow_t const *Ed_TrigCatalog(wtgKind_t kind, uint32_t *count) {
+    edtf.kind = kind, Ed_TfLoadCatalog(NULL);
+    *count = edtf.num_funcs;
+    return edtf.rows;
 }
 
 static void Ed_TfOpen(wtgKind_t kind, int32_t edit_idx) {
@@ -280,7 +267,7 @@ static void Ed_TfOpen(wtgKind_t kind, int32_t edit_idx) {
     edtf.kind = ex ? (wtgKind_t)ex->kind : kind;
     edtf.edit_idx = ex ? edit_idx : -1;
     edtf.editing = true, ed.dialog = DLG_TRIGGER;
-    Ed_TfLoadCatalog(ex);
+    Ed_TfLoadCatalog(ex), Ed_TfInitParams(ex);
     Ed_TrigPickOpen(ex ? (int32_t)edtf.func_idx : -1);
 }
 
@@ -293,7 +280,7 @@ int32_t Ed_TrigFuncsReveal(void) {
 
 static void Ed_TfDelete(wtgTrigger_t *g, int32_t idx) {
     if (!g || idx < 0 || (uint32_t)idx >= ARRAY_COUNT(g->funcs)) return;
-    Ed_TfFreeFunc(&g->funcs[idx]);
+    W3_FreeTrigFunc(&g->funcs[idx]);
     uint32_t const last = --ARRAY_COUNT(g->funcs);
     memmove(&g->funcs[idx], &g->funcs[idx + 1], (last - (uint32_t)idx) * sizeof(*g->funcs));
     if (edtf.sel_func >= (int32_t)last) edtf.sel_func = (int32_t)last - 1;
@@ -348,12 +335,12 @@ static bool Ed_TfCommit(void) {
             wtgParam_t *old = &f->params[i];
             int32_t const shown = old->type == WTG_UNSET ? WTG_STRING : old->type; /* as Ed_TfInitParams shows it */
             if (shown != ps[i].type || strcmp(old->value ? old->value : "", ps[i].value)) continue;
-            Ed_TfFreeParam(&ps[i]), ps[i] = *old, *old = (wtgParam_t){ 0 };
+            W3_FreeTrigParam(&ps[i]), ps[i] = *old, *old = (wtgParam_t){ 0 };
         }
         wtgFunc_t *subs = same ? f->subs : NULL;
         uint32_t const nsubs = same ? ARRAY_COUNT(f->subs) : 0;
         if (same) f->subs = NULL, ARRAY_COUNT(f->subs) = 0;
-        Ed_TfFreeFunc(f);
+        W3_FreeTrigFunc(f);
         *f = (wtgFunc_t){ .kind = edtf.kind, .group = grp, .name = fn, .enabled = en, .params = ps,
                           .params_count = edtf.num_params, .subs = subs, .subs_count = nsubs };
     }
@@ -402,9 +389,11 @@ void Ed_TrigFuncsToolbar(bool can_edit) {
             edtf.icons[i] = edtf.art[i][0] ? Ed_ArtIcon(edtf.art[i]) : 0;
         edtf.art_loaded = true;
     }
-    if (Ed_TfToolBtn(TFI_EVENT, TF_EVENT, can_edit)) Ed_TfOpen(WTG_EVENT, -1);
-    if (Ed_TfToolBtn(TFI_COND, TF_COND, can_edit)) Ed_TfOpen(WTG_CONDITION, -1);
-    if (Ed_TfToolBtn(TFI_ACTION, TF_ACTION, can_edit)) Ed_TfOpen(WTG_ACTION, -1);
+    FOR_LOOP(k, TFI_COUNT) if (Ed_TfToolBtn((edTfIcon_t)k, (edTfStr_t)k, can_edit)) {
+        wtgTrigger_t *g = Ed_TrigSel();
+        if (Ed_BlocksShown()) Ed_BlockPick((edBlockList_t){ &g->funcs, &ARRAY_COUNT(g->funcs), 0, (wtgKind_t)k });
+        else Ed_TfOpen((wtgKind_t)k, -1);
+    }
 }
 
 void Ed_TrigFuncsRow(wtgTrigger_t *g, uint32_t idx, uint32_t depth, uint32_t icon, cstring_t text) {

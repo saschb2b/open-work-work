@@ -72,25 +72,38 @@ static void W3_TtParam(w3TrigWords_t const *w, wtgParam_t const *p, cstring_t un
     W3_TtAdd(out, size, n, "[", 1), W3_TtParam(w, p->index, "", 0, out, size, n), W3_TtAdd(out, size, n, "]", 1);
 }
 
-/* A function as UI\TriggerStrings.txt lays it out: quoted texts and ~parameters between commas. A function the file
- * has no words for shows as its name and its parameters, which is what the data gives. */
+void W3_TrigParamText(w3TrigWords_t const *w, wtgParam_t const *p, char *out, size_t size) {
+    size_t n = 0;
+    out[0] = '\0', W3_TtParam(w, p, "?", 1, out, size, &n);
+}
+
+cstring_t W3_TrigPattern(stbIniCache_t const *words, wtgFunc_t const *f) {
+    return f->kind < WTG_KINDS && words ? Stb_IniCacheFind(words, w3_tt_words[f->kind], f->name) : NULL;
+}
+
+/* The block view and plain text use the same quoted phrases and ~parameters. Commas in quotes are literal. */
+bool W3_TrigPart(cstring_t *pattern, w3TrigPart_t *part) {
+    cstring_t p = *pattern ? strpbrk(*pattern, "\"~") : NULL;
+    if (!p) return false;
+    part->slot = *p == '~', part->text = ++p;
+    part->len = strcspn(p, part->slot ? "," : "\"");
+    p += part->len, *pattern = p + (*p != '\0');
+    return true;
+}
+
+/* A function the file has no words for shows as its name and its parameters, which is what the data gives. */
 static void W3_TtFunc(w3TrigWords_t const *w, wtgFunc_t const *f, char *out, size_t size, size_t *n) {
-    cstring_t at = f->kind < WTG_KINDS && w->words ? Stb_IniCacheFind(w->words, w3_tt_words[f->kind], f->name) : NULL;
+    cstring_t at = W3_TrigPattern(w->words, f);
+    w3TrigPart_t part;
     uint32_t next = 0;
     if (!at) {
         W3_TtAdd(out, size, n, f->name, strlen(f->name));
         FOR_EACH_ARRAY(wtgParam_t, p, f->params) W3_TtAdd(out, size, n, " ", 1), W3_TtParam(w, p, "?", 1, out, size, n);
         return;
     }
-    while (*at) {
-        if (*at == '"') {
-            size_t const len = strcspn(++at, "\"");
-            W3_TtAdd(out, size, n, at, len), at += len + (at[len] == '"');
-        } else if (*at == '~') {
-            size_t const len = strcspn(++at, ",");
-            if (next < ARRAY_COUNT(f->params)) W3_TtParam(w, &f->params[next], at, len, out, size, n);
-            next++, at += len;
-        } else at++;
+    while (W3_TrigPart(&at, &part)) {
+        if (!part.slot) W3_TtAdd(out, size, n, part.text, part.len);
+        else if (next < ARRAY_COUNT(f->params)) W3_TtParam(w, &f->params[next++], part.text, part.len, out, size, n);
     }
 }
 

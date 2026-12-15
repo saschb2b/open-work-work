@@ -69,6 +69,7 @@ bool Ed_TrigCanConvert(void);
 void Ed_TrigConvert(void);
 /* A function in words, as UI\TriggerStrings.txt lays it out, into out; a function's icon (its category's). */
 void Ed_TrigFuncText(wtgFunc_t const *f, char *out, size_t size);
+void Ed_TrigParamText(wtgParam_t const *p, char *out, size_t size);
 uint32_t Ed_TrigFuncIcon(wtgFunc_t const *f);
 /* A variable type's name as the Variables dialog shows it. */
 cstring_t Ed_TrigTypeName(cstring_t type, char *out);

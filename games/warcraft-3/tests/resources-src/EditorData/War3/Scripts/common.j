@@ -15,6 +15,7 @@ type conditionfunc      extends boolexpr
 type mapcontrol         extends handle
 type playerslotstate    extends handle
 type playerstate        extends handle
+type force              extends handle
 type playercolor        extends handle
 type racepreference     extends handle
 type placement          extends handle
@@ -47,6 +48,7 @@ native SetPlayerController              takes player whichPlayer, mapcontrol con
 constant native GetPlayerController     takes player whichPlayer returns mapcontrol
 constant native GetPlayerSlotState      takes player whichPlayer returns playerslotstate
 native SetPlayerState                   takes player whichPlayer, playerstate whichPlayerState, integer value returns nothing
+native GetPlayerState                   takes player whichPlayer, playerstate whichPlayerState returns integer
 native CreateTrigger                    takes nothing returns trigger
 native TriggerRegisterTimerEvent        takes trigger whichTrigger, real timeout, boolean periodic returns event
 native Condition                        takes code func returns conditionfunc

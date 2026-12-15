@@ -115,6 +115,9 @@ bool W3_DataField(cstring_t line, uint32_t n, char *out, size_t size);
 /* The two files' bytes as they are (an edit's Undo and Redo); the document takes them, also when it fails. */
 bool W3Map_PutTriggers(w3MapDoc_t *doc, w3Bytes_t wtg, w3Bytes_t wct, char *err, size_t errsz);
 void W3_FreeTrigger(wtgTrigger_t *g);
+/* Release one editable subtree, leaving the slot empty. */
+void W3_FreeTrigFunc(wtgFunc_t *f);
+void W3_FreeTrigParam(wtgParam_t *p);
 /* Whether a trigger runs at map initialization: a custom text trigger says so itself (runinit), another holds
  * UI\TriggerData.txt's MapInitializationEvent, enabled. */
 bool W3_TriggerRunsAtInit(wtgTrigger_t const *t);

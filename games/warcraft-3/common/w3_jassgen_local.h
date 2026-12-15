@@ -86,5 +86,7 @@ typedef struct {
 void W3_JassGuiFuncs(w3JassGui_t const *c);
 void W3_JassGuiEvents(w3JassGui_t const *c);
 bool W3_JassGuiFits(wtgTrigger_t const *g, stbIniCache_t const *data, char *why, size_t size);
+/* Lists the writer executes, including empty ones the editor can fill. */
+uint32_t W3_JassGuiGroups(wtgFunc_t const *f);
 
 #endif

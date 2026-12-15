@@ -7,6 +7,10 @@ MapInitializationEvent="Beim Kartenstart-X"
 MapInitializationEventHint=
 TriggerRegisterTimerEventSingle="Zeit"
 TriggerRegisterTimerEventSingle="Nach ",~Time," Sekunden-X"
+TriggerRegisterTimerEventPeriodic="Intervall"
+TriggerRegisterTimerEventPeriodic="Alle ",~Time," Sekunden-X"
+TriggerRegisterEnterRectSimple="Betreten"
+TriggerRegisterEnterRectSimple="Einheit betritt ",~Region
 
 [TriggerConditionStrings]
 OperatorCompareBoolean="Vergleich"
@@ -19,3 +23,17 @@ TestVictory="Sieg"
 TestVictory="Siegbedingungen pruefen-X"
 DisplayTextToForce="Text"
 DisplayTextToForce="Zeige ",~Force," den Text ",~Text,"-X"
+AdjustPlayerStateBJ="Guthaben"
+AdjustPlayerStateBJ="Gib ",~Number," an ",~Player," ",~State
+IfThenElseMultiple="Abzweigung"
+IfThenElseMultiple="Wenn / Dann / Sonst-X"
+ForLoopAMultiple="Wiederholen"
+ForLoopAMultiple="Von ",~Start," bis ",~End
+SetVariable="SetVariable"
+SetVariable="Setze ",~Target," auf ",~Value
+
+[TriggerCallStrings]
+GetPlayersAll="Alle"
+GetPlayersAll="Alle Teilnehmer-X"
+GetPlayerState="Punkte"
+GetPlayerState="Punkte von ",~Player," fuer ",~State
