@@ -8,6 +8,12 @@ steal, replacement, death, source loss, transform, and script cancellation.
 `unit_expirestatus()` remains a compatibility wrapper. Replace retires its
 previous owner; Refresh and Stack retain their existing status instance.
 
+On death, `unit_statusdeath` dispatches all live marks' `A_STATUS_DEATH` callbacks
+before removing remaining buff slots with `STATUS_REMOVE_DEATH`. Previously only
+the art was destroyed, so `GetUnitAbilityLevel` could still see Bloodlust after
+`KillUnit` (#1717, `unit-mana-regen.j`). This also retires a Water Elemental's
+`BHwe` on death regardless of how its timed life ended. Learned ranks live separately.
+
 ## Source identity and application
 
 `unit_applystatus(unit, &app)` accepts a `status_application_t` and returns the

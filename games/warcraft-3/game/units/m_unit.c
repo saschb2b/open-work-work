@@ -2301,12 +2301,16 @@ void unit_statusdeath(edict_t *ent) {
         if (slot->level && (!slot->timestamp || slot->timestamp > G_Time()))
             UnitDispatchStatus(ent, slot, (slot->source_ability ? slot->source_ability : slot->data), A_STATUS_DEATH, STATUS_REMOVE_DEATH);
     }
-    /* Status state can remain on the corpse for its death presentation, but
-     * attached target art must not keep following the dead unit. */
+    /* #1717: removing only art left buffs readable after KillUnit. Let death marks
+     * run first, then retire buffs while preserving internal ability records. */
     FOR_LOOP(i, ent->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *slot = ent->unit_state->statuses + i;
-        if (slot->level) G_DestroyStatusEffectTarget(slot->code, ent);
+        heroabilitystatus_t *slot = ent->unit_state->statuses + i;
+        if (!slot->level) continue;
+        if (G_UnitStatusBuffCode(slot)) unit_removestatus_deferred(ent, slot, STATUS_REMOVE_DEATH);
+        else G_DestroyStatusEffectTarget(slot->code, ent);
     }
+    unit_refreshstatusflags(ent);
+    G_InvalidateUnitInfoPanel(ent);
 }
 
 /* Legacy Warcraft buff identities provide their categorical contributions even

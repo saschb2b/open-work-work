@@ -15,10 +15,6 @@ void S_ExpireTimedLife(edict_t *unit) {
     bool const feral_spirit = ability == MAKEFOURCC('A', 'O', 's', 'f') &&
         (unit->aiflags & AI_SUMMON_EXPLODES_ON_DEATH);
 
-    if (ability == MAKEFOURCC('A', 'H', 'w', 'e')) {
-        heroabilitystatus_t *buff = unit_findstatus(unit, MAKEFOURCC('B', 'H', 'w', 'e'));
-        if (buff) unit_removestatus(unit, buff, STATUS_REMOVE_EXPIRE);
-    }
     G_SetHealth(unit, 0.0f);
     SAFE_CALL(unit->die, unit, unit->owner);
     /* A stock wolf's death already hides it and selects corpse removal. Keep
