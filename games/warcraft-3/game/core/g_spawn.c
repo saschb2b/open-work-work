@@ -722,6 +722,13 @@ static void G_InitMapPlayerSlot(gameClient_t *client, mapPlayer_t const *player)
     }
 }
 
+/* Startup places human and computer players. A forced start also places an otherwise unused slot. */
+static void G_InitPlacedState(gameClient_t *client) {
+    uint32_t const player = client->ps.number;
+    bool const seated = player < PLAYER_NEUTRAL_AGGRESSIVE && client->jass.controller <= 1;
+    client->ps.stats[PLAYERSTATE_PLACED] = seated || (level.setup.forced_start_locations & (1u << player));
+}
+
 void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum) {
     mapPlayer_t const *player = mapinfo ? mapinfo->players + playernum : NULL;
     cstring_t name = player && player->playerName ? G_LevelString(player->playerName) : NULL;
@@ -745,6 +752,7 @@ void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernu
     /* Empty users keep their script location, but Echo Isles' unused slots have none. */
     ps->start_location = player && (!level.setup.direct_random || player->used) ? (int32_t)playernum : -1;
     ps->stats[PLAYERSTATE_OBSERVER] = player && player->lobbyObserver; /* g_observers.c */
+    ps->stats[PLAYERSTATE_GAME_RESULT] = 3; /* PLAYER_GAME_RESULT_NEUTRAL until a result is set. */
     ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint32_t)MAX(0, game.constants.foodCeiling);
     ps->stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
     ps->stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 100;
@@ -782,6 +790,7 @@ void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernu
     clent->client->mapplayer = player;
     /* Built-in neutrals start with MAP_CONTROL_CREEP. Their empty W3I rows gave NONE before config() (#1089). */
     clent->client->jass.controller = playernum >= PLAYER_NEUTRAL_AGGRESSIVE ? 4 : G_MapControl(player);
+    G_InitPlacedState(clent->client);
     clent->client->jass.race_pref = G_RacePreference(player);
     clent->client->jass.race_selectable = true;
     G_InitMapPlayerSlot(clent->client, player);
@@ -967,6 +976,7 @@ void G_RunMapConfig(void) {
         mapPlayer_t const *player = client->mapplayer;
         if (!player) continue;
         if (player->lobbyResolved || player->directOpponent) client->jass.controller = G_MapControl(player);
+        G_InitPlacedState(client);
         if (player->directOpponent) G_PlayerSlotName(client, player, UI_GetString("COMPUTER_NORMAL"));
     }
     G_GameOptionsAfterConfig();

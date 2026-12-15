@@ -203,6 +203,11 @@ Camera state is client-visible runtime state rather than mutable map metadata: `
 
 ## Player Result / End-Game Lifecycle
 
+`PLAYER_STATE_GAME_RESULT` initializes to `PLAYER_GAME_RESULT_NEUTRAL` (3). The actual match result replaces this
+default when `RemovePlayer` runs. `PLAYER_STATE_PLACED` initializes to 1 for the human and computer players.
+The loader uses the controller after `config()` and lobby resolution. Empty and built-in neutral slots start
+unplaced. `ForcePlayerStartLocation` marks a slot placed, while `SetPlayerStartLocation` only assigns a location.
+
 `RemovePlayer` now consumes all four `PLAYER_GAME_RESULT_*` values, stores the result in
 `PLAYER_STATE_GAME_RESULT`, marks the runtime player slot `PLAYER_SLOT_STATE_LEFT`, stops that player's bot, and
 publishes `EVENT_PLAYER_VICTORY` / `EVENT_PLAYER_DEFEAT` for the two corresponding results. Repeated removal is

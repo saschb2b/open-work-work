@@ -1,6 +1,7 @@
 #include <float.h>
 #include "g_local.h"
 #include "jass/jass.h"
+#include "player/player_state.h"
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
  * operation, not a physical filesystem path or a script-selectable scope. */
@@ -135,11 +136,12 @@ uint32_t *G_PlayerStateSlot(gameClient_t *client, uint32_t state) {
     return NULL;
 }
 
-/* Trigger limits compare the same value GetPlayerState reads. */
+/* Keep the saved event baseline in the same units as the stat, including the income side of upkeep. */
 float G_PlayerStateValue(uint32_t player, uint32_t state) {
     gameClient_t *client = G_GetPlayerClientByNumber(player);
     uint32_t const *slot = client->ps.number == player ? G_PlayerStateSlot(client, state) : NULL;
-    return slot ? (float)*slot : 0.0f;
+    if (!slot) return 0.0f;
+    return G_PlayerStateIsUpkeep(state) ? (float)(int32_t)*slot : (float)*slot;
 }
 
 /* Player states change in many places (income, purchases, training, food of every unit that is made or dies), so
@@ -153,10 +155,12 @@ void G_CheckPlayerStateEvents(void) {
             edict_t const *pent = evt->subject;
             uint32_t const player = pent && pent->client ? pent->client->ps.number : MAX_PLAYERS;
             float const before = evt->limit_seen, after = G_PlayerStateValue(player, evt->state);
+            bool const upkeep = G_PlayerStateIsUpkeep(evt->state);
             gameEvent_t *published;
             evt->limit_seen = after;
-            if (!evt->inuse || player >= MAX_PLAYERS || G_LimitMatches(evt->limitop, before, evt->limitval) ||
-                !G_LimitMatches(evt->limitop, after, evt->limitval))
+            if (!evt->inuse || player >= MAX_PLAYERS ||
+                G_LimitMatches(evt->limitop, upkeep ? 100.0f - before : before, evt->limitval) ||
+                !G_LimitMatches(evt->limitop, upkeep ? 100.0f - after : after, evt->limitval))
                 continue;
             if ((published = G_PublishEventWithValue(NULL, EVENT_PLAYER_STATE_LIMIT, NULL, (int32_t)evt->state)))
                 published->responseTo = evt, published->player = player + 1;
