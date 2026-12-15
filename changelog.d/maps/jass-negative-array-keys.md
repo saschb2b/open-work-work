@@ -1,1 +1,0 @@
-- **Custom map scripts now ignore writes to negative array keys.** Reads from those keys return the usual default for the array's type.

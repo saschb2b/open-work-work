@@ -1,1 +1,0 @@
-- **Space returns the camera to your starting location when there is no alert or saved position.**

@@ -1,1 +1,0 @@
-- **Integer division by zero no longer crashes custom maps.** The affected script thread ends and the match continues.

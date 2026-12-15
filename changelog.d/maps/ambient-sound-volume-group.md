@@ -1,1 +1,0 @@
-- **Custom maps can adjust ambient sound volume for each player.** A map can quiet an ambient loop while it plays, restore the group with a reset, and retain each player's setting in a saved game.

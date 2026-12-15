@@ -1,1 +1,0 @@
-- **JASS boolean chains now group from left to right as in Warcraft III.** Custom map scripts that mix `and` and `or` take the expected branch and skip the expected operands.

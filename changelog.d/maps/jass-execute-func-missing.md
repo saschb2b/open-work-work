@@ -1,1 +1,0 @@
-- **Custom map scripts can call optional functions with `ExecuteFunc`.** A missing name leaves the caller running, and an exact match runs immediately.

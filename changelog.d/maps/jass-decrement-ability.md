@@ -1,1 +1,0 @@
-- **Custom map scripts can decrease an ability's level.** The GUI action and JASS native keep owned abilities at a minimum of level one.

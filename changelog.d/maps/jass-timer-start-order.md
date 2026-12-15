@@ -1,1 +1,0 @@
-- **Custom map timers with the same deadline now fire in start order.** Restarting moves a timer behind earlier starts at that deadline. Negative timeouts still expire alongside zero timeouts and retain their signed value in scripts.

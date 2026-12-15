@@ -1,1 +1,0 @@
-- **Reading an unassigned JASS local now ends that script thread.** Explicitly assigned zero, false and null values remain valid, and saves preserve the distinction for suspended scripts.

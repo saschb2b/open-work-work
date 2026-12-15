@@ -1,1 +1,0 @@
-- **Custom maps can call four more Warcraft III 1.29.2 unit natives.** Scripts can query selection and local height, cut a pending attack and expire a unit's timed life.

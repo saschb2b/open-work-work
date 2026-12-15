@@ -115,7 +115,7 @@ own CPU core beside the drawing. The figures are this engine's own, before and a
     <td valign="top">
       <img src="docs/images/v0.4.0/pr-200-toolbar-after.jpg" alt="The map editor on Meadows with its toolbar and terrain palette" /><br>
       <b>A map editor of its own (preview).</b> World Editor's palettes, brushes, Object Editor and dialogs, read from
-      your game files. Open, edit, save and test-play maps.
+      your game files. Build rules with clickable blocks in the Trigger Editor, then test-play your map.
     </td>
   </tr>
   <tr>

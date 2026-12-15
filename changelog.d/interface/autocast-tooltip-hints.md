@@ -1,1 +1,0 @@
-- **Autocast tooltips show the right-click hint.** Heal, Repair and other abilities with authored hints say whether right-clicking will turn autocast on or off.

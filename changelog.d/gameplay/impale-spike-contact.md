@@ -1,1 +1,0 @@
-- **The Crypt Lord’s Impale now lifts nearby enemies as the first spikes emerge.** Later spikes reach enemies farther along the wave. Damage still lands when each victim falls back down.

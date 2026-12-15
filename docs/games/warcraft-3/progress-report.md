@@ -22,6 +22,8 @@ behave differently.
   [internet game list](../../internet-game-list.md), map download from the host, observers who join a running game
   and [rejoin](../../architecture/internet-rejoin.md); no Epic account is needed.
 - Single-player save and load, cinematics, music, unit voices and the score screen.
+- Map scripts can run deeply recursive functions, change ability tooltips by rank and adjust sound groups
+  per player. The [Trigger Editor](../../editor/triggers.md) lets map authors create rules with blocks.
 
 ## What differs
 

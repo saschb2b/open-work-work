@@ -1,1 +1,0 @@
-- **Scripted one-shot sounds can jump to a new playback position.** Custom maps can seek within a playing sound while other handles of the same file continue independently.

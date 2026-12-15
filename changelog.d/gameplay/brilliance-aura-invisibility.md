@@ -1,1 +1,0 @@
-- **Potion of Invisibility preserves Brilliance Aura.** Allies inside the aura's range keep its mana regeneration.

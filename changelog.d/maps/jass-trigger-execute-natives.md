@@ -1,1 +1,0 @@
-- **Custom map scripts can run action sequences with TriggerExecuteWait.** The first action starts immediately, later actions wait their turn, and the calling script continues. Trigger counters now track dispatch, and destroyed triggers cannot start new actions.

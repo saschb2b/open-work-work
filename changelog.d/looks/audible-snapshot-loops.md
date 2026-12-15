@@ -1,1 +1,0 @@
-- **Scripted sounds play even on maps with many ambient loops.** Distant loops free their mixer channels, and nearby sounds return as the camera moves into range.

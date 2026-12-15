@@ -1,1 +1,0 @@
-- **JASS real equality now allows differences smaller than 0.001.** Real inequality still compares the numeric values exactly, matching Warcraft III's comparison operators.

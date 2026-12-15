@@ -1,1 +1,0 @@
-- **Spell icons turn blue when the selected unit lacks mana.** The normal colours return once the unit has enough mana. Clicking the button or using its hotkey while short on mana shows the usual error without opening targeting.

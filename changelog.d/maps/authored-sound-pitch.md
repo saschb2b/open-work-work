@@ -1,1 +1,0 @@
-- **Sounds created by label play at their authored base pitch.** Saved handles recover that pitch when played after reload.

@@ -1,1 +1,0 @@
-- **Upkeep changes ring and show the new tier beneath the clock.** The notice uses the game's localized colors and wording, and fades independently of ordinary messages.

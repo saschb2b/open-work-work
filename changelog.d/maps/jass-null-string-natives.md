@@ -1,1 +1,0 @@
-- **JASS string operations preserve null results where Warcraft III does.** Empty slices at valid positions and ordinary concatenation still produce strings.

@@ -1,1 +1,0 @@
-- **Haunted and Entangled Gold Mines play advisor warnings.** Their own race's advisor calls out low gold and depletion to the owner and eligible shared-control players.

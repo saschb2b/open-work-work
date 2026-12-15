@@ -1,1 +1,0 @@
-- **The hero XP tooltip shows the running total.** Level 3 starts at 500 / 900, and the bar fills completely when the hero reaches the level cap.

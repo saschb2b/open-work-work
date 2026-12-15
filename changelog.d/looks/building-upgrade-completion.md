@@ -1,1 +1,0 @@
-- **Finished building upgrades play their completion voice.** Custom maps can set an active building upgrade's progress, and training and research stay on their normal timers.

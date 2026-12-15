@@ -1,2 +1,0 @@
-- **The default soundtrack sits lower in the mix.** New music settings start closer to the original music-to-effects balance, and saved slider values continue to control playback.
-- **Scripted music fades out in about one second.** `StopMusic(true)` reaches silence sooner and preserves the track for `ResumeMusic`.
