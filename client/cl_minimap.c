@@ -78,6 +78,10 @@ void CL_ParseMinimapPing(sizeBuf_t *msg) {
         fprintf(stderr, "CL_ParseMinimapPing: invalid duration=%.3f\n", duration);
         return;
     }
+    if (ping.flags & MINIMAP_PING_RESET_RECALL) {
+        minimap_recent_count = minimap_recent_cursor = 0;
+        return;
+    }
     ping.end_time = cl.time + (uint32_t)MAX(1.0f, duration * 1000.0f);
     FOR_LOOP(i, CL_MINIMAP_PING_COUNT) {
         uint32_t age;

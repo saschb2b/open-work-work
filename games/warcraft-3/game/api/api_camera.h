@@ -461,6 +461,9 @@ uint32_t SetCameraQuickPosition(jass_t *j) {
      * mutate the current camera target when the script assigns it. */
     gc->camera.quick_position = MAKE(vec2_t, x, y);
     gc->camera.quick_position_set = true;
+    /* A newer quick position supersedes prior alerts on repeated Space presses (#2475).
+     * The reliable marker envelope requires a positive duration even for a non-drawing reset. */
+    G_SendMinimapPing(gc, &gc->camera.quick_position, 1.0f, COLOR32_WHITE, MINIMAP_PING_RESET_RECALL);
     return 0;
 }
 uint32_t SetCameraBounds(jass_t *j) {

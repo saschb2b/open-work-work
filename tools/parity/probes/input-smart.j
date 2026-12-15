@@ -78,6 +78,16 @@ function SA_Target takes string kind, real x, real y returns nothing
     endif
 endfunction
 
+// Stage 36 keeps the follow order. Sample it again after the Footman has walked so the last click
+// can be checked independently of the order-change poll and the file's done marker.
+function SA_Follow takes nothing returns nothing
+    local unit u = ip_watch[0]
+    if ip_stage == 36 then
+        call IP_Row("FOLLOW " + I2S(GetUnitCurrentOrder(u)) + " " + IP_Round(GetUnitX(u)) + " " + IP_Round(GetUnitY(u)))
+    endif
+    call DestroyTimer(GetExpiredTimer())
+endfunction
+
 function Scene_Stage takes nothing returns nothing
     local unit a = SA_Actor(sa_actor[ip_stage], sa_x - 384.0, sa_y)
     call SA_Target(sa_target[ip_stage], sa_x + 256.0, sa_y)
@@ -85,6 +95,9 @@ function Scene_Stage takes nothing returns nothing
     call IP_Watch(a)
     call SetCameraPosition(sa_x, sa_y)
     call SelectUnit(a, true)
+    if ip_stage == 36 then
+        call TimerStart(CreateTimer(), 3.2, false, function SA_Follow)
+    endif
 endfunction
 
 function SA_Rally takes nothing returns nothing

@@ -253,10 +253,11 @@ which can differ from their player slot. Both use `G_ClientSetCameraPosition()` 
 update. In the Lost Temple replay (#2007), player 0 was assigned to start location 1. Space returned from the
 script's 1280/-6832 camera target to the original -6768/-2736 trace (rounded by the probe).
 
-The same replay showed that ordinary and flashy script pings leave an explicit quick position in place. A later
-attack alert took priority in both engines. In a separate control, a new quick position took precedence over the
-older attack alert in 1.29.2 even with the attacker and victim alive. Open Work Work's alert history still takes
-Space to the attack in that sequence.
+In `input-quick-recall` (#2475) ordinary and flashy script pings leave the quick position at (1984, −6528).
+An off-screen attack takes priority at (4528, −5584). After a second quick position is set, all three Space
+presses with a pan back between them return to (688, −6336) in 1.29.2. The setter therefore sends a reliable
+`MINIMAP_PING_RESET_RECALL` to that seat. It clears the client's recall count and cursor while leaving visible
+markers and minimap dragging alone. A later alert begins a fresh history.
 
 `CL_ClearState()` calls `CL_ClearMinimap()` directly to clear active pings, history, and dragging across disconnect/map resets; scripted quick-position state remains server-owned.
 
@@ -267,8 +268,7 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 ## Known Gaps
 
 - under-attack, town-under-attack and allied alert producers/throttling;
-- hero-revive and building-morph completion alert policy;
-- applying the measured newer quick position over an earlier attack alert.
+- hero-revive and building-morph completion alert policy.
 
 Do not fill these gaps by guessing constants or emitting damage alerts every hit.
 
