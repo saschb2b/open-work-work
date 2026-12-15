@@ -255,6 +255,8 @@ uint32_t SubString(jass_t *j) {
     if (!len || start > len) return jass_pushnullhandle(j, "string");
     if (start < 0) start = 0;
     if (end > len) end = len;
+    /* Retail treats a nonnegative end before the start as an open-ended slice. */
+    if (end >= 0 && end < start) end = len;
     if (start >= end) return jass_pushstring(j, "");
     int32_t n = end - start;
     char *buf = gi.MemAlloc(n + 1);

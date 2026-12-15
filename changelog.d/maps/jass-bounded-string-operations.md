@@ -1,0 +1,1 @@
+- **Custom map string concatenation now keeps the first 4096 bytes.** A substring with a valid end before its start returns the remainder of the string.
