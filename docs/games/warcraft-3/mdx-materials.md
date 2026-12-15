@@ -64,6 +64,21 @@ uses the corresponding terrain light. The particle alpha keys, unshaded emitters
 and Enhanced's shader lighting stay independent. The long black flashes across the ground
 were a separate ribbon camera problem (#1161).
 
+To separate brightness from order (#1184), pair shaded and unshaded stationary Blend emitters
+using `White_mask`, opaque alpha, constant grey keys of 0.25, 0.5 and 1, scale 46, life 1 s and
+six births per second. Sample the centres above water with Lordaeron day/night models at midnight.
+At 1024×768 the shaded RGBs were (21,37,55), (43,74,111), (87,149,223) in TFT 1.29.2 and
+(22,37,56), (45,75,113), (87,149,224) in native JPEGs. Both unshaded rows read 63, 127 and 255.
+This does not support darkening the shared lighting calculation for overlapping smoke.
+
+The same comparison in an isolated portrait (#2034) gives a different result. Use four squares
+at X and Z ±70, scale 48, camera at (0,−600,0) looking at the origin, FoV 0.95 radians.
+At 1024×768 the unshaded squares span 26 pixels in retail and 29 here. Their centres read
+grey 102 and 204 in both. The shaded pair at midnight reads (35,59,89) and (70,119,179) in
+retail, while the native no-world view leaves them grey. The stock Wisp portrait's only
+PRE2 has flags `0x19000` including Unshaded, so this lighting difference cannot account for
+its cyan dust. Keep framing and overlapping layers separate from that measurement.
+
 ## Particle priority planes (#940)
 
 A `PRE2` emitter's `PriorityPlane` is a signed draw order: lower draws first, behind. BloodElfBall names it with
