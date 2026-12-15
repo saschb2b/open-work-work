@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "t_utils.h"
+#include "t_channel_clock.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
@@ -127,8 +128,10 @@ TEST(wc3_area_collision, point_area_spells_reach_collision) {
         edict_t *caster = aspc_setup(&rows, &old), *ring[ACS_RING_COUNT];
         vec2_t const centre = { 600.0f, 0.0f };
         aspc_place(ring, centre, areas[s], 1, 1000.0f);
+        G_SeedRandom(846);
         T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey(codes[s]), &centre));
         if (steps[s]) aspc_run(caster, FS_SLKKey(codes[s]), steps[s]);
+        else channel_test_ticks(10);
         aspc_check(ring, 1000.0f, codes[s]);
         aspc_done(caster, rows, old);
     }

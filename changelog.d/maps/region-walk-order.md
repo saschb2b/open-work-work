@@ -1,1 +1,0 @@
-- **Region triggers handle walkers entering together in registration order.** On custom maps, the first trigger can now act on both units before the next trigger runs.

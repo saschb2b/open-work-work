@@ -1,9 +1,8 @@
 # Threads
 
 A listen host (single player, the LAN host) runs its local server on a second thread while the main thread
-prepares and draws client frames. Everything else is still one thread: the server frame itself, rendering, map
-loading and the dedicated server. This page records what runs where, what both threads touch and how it is
-protected, and how to check a change against it.
+prepares and draws client frames. Simulation and snapshot building stay on one thread. This page records what
+runs where, what threads share, how that state is protected and how to check a change against it.
 
 ## What runs where
 
@@ -11,6 +10,7 @@ protected, and how to check a change against it.
 |---|---|
 | Main | SDL events and input, `CL_FramePrepare` (packets from the server, commands to it, console commands, session requests, asset registration), `CL_FrameRender` (`SCR_UpdateScreen`), map loads, save loads, shutdown |
 | Server (`server-frame`, `common/main.c`) | `SV_FrameWorker`: reading client packets, one `G_RunFrame` tick when it is due, building and sending snapshots |
+| Replay output (`replay-write`, `common/replay_output.c`) | Writes compressed blocks and flushes completed keyframes for one [server recording](replays.md#lifecycle), including dedicated servers and fast-forward runs |
 | Audio (SDL) | the mixer callback, as before |
 | Sound loading (`sound-load`, `sound/s_sound.c`) | `S_LoadRegistered` at the end of a map's sound registration: up to seven threads beside the waiting main thread read and decode the named sounds, then end (`architecture/sound.md`) |
 
@@ -83,6 +83,27 @@ layers under `fs_lock` and runs the callbacks without it, so a callback may pars
 `common/sys_lock.h` is the lock: a recursive mutex on `pthread_mutex_t` or a Windows SRW lock, statically
 initialised with `SYS_MUTEX_INIT`, header-only so every module's copy of `mpq.c` locks the same way.
 
+## Replay output
+
+`Replay_Begin` opens the file and writes the initial header synchronously. A server recording then starts its
+own SDL worker, independent of `com_server_worker`. A guest and direct `Replay_Create` callers keep synchronous
+output. If a worker cannot start, the recorder logs why and continues synchronously.
+
+The producer alone runs zlib. Each of the 16 slots holds a copy of up to 64 KiB of compressed output or a
+zero-length flush request. The worker keeps the head occupied until the write or flush finishes and releases
+the mutex during I/O. If all slots are occupied, the producer waits for one to become free. This bounds memory
+at 1 MiB of payload per server recording without dropping records or borrowing game buffers.
+
+`Replay_Close` queues the output of `Z_FINISH`, signals the worker to drain and joins it before seeking back
+to mark the header complete. A failed write or flush wakes a blocked producer and fails close, even if the
+last block failed while the producer was stopping. `Replay_End` then removes the failed part and leaves the
+previous replay in place. Successful close precedes rename and autosave.
+
+Run `python3 tools/oww.py test server-net 'server_replay*'`. The output tests lock one file while a second
+writer finishes, compare a long stream with synchronous output and exercise disk errors on Linux. The crash
+test joins the worker without finishing zlib or issuing another flush, then copies the partial file. Counting
+server frames alone cannot establish that the worker has run, especially on one CPU.
+
 ## Determinism
 
 The simulation order is unchanged: the game runs one tick at a time, on one thread. Client commands reach it
@@ -98,7 +119,8 @@ once per run (`G_InitGame`), `SetRandomSeed` and the SC2API seed set it, and in-
   entity pass is order-dependent.
 - **Rendering**, input and asset loading, on the main thread.
 - **Map and save loading**, signon and the loading screen: serial.
-- **Dedicated servers**, Internet (EOS) sessions, SC2API-controlled sessions and `com_fast_forward` runs.
+- **The simulation and client loop together** on dedicated servers, in Internet (EOS) and SC2API-controlled
+  sessions and in `com_fast_forward` runs. Replay output still has its own worker.
 
 ## Measurements
 

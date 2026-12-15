@@ -3,6 +3,7 @@
 #include "core/g_timer.h"
 #include "hud/chat_lines.h"
 #include "skills/s_skills.h"
+#include "skills/s_channel_pulse.h"
 #include "jass/jass.h"
 #include "script/handle_ids.h"
 #include "script/effect_handle.h"
@@ -287,7 +288,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 148 saves script effect handles independently of art (native 288). */
 /* Browser version 149 adds per-listener effect group gains (native 289). */
 /* Browser version 150 saves detector contacts (native 290). */
-static uint32_t const save_version = 150;
+/* Browser version 151 retains individual channel damage deadlines (native 291). */
+static uint32_t const save_version = 151;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -514,7 +516,8 @@ static uint32_t const save_version = 150;
 /* Version 288 saves script effect creation points and retired coordinates separately from visual edicts. */
 /* Version 289 adds per-listener effect group gains. */
 /* Version 290 retains contacts sampled by passive detectors. */
-static uint32_t const save_version = 290;
+/* Version 291 registers the per-recipient channel damage callback. */
+static uint32_t const save_version = 291;
 
 #endif
 
@@ -569,6 +572,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(rain_of_fire_think),
     SAVE_CFUNCTION(starfall_think),
     SAVE_CFUNCTION(death_and_decay_think),
+    SAVE_CFUNCTION(S_ChannelPulseThink),
     SAVE_CFUNCTION(tranquility_think),
     SAVE_CFUNCTION(earthquake_think),
     SAVE_CFUNCTION(whirlwind_think),

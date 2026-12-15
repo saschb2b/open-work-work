@@ -92,9 +92,12 @@ typedef struct {
     replayPerspective_t perspectives[BZ_REPLAY_MAX_PERSPECTIVES];
 } replayHeader_t;
 
-/* The writing side: the open file and its deflate stream. Owned by a recording (replayRecording_t). */
+#define BZ_REPLAY_OUTPUT_SIZE 65536 // bytes; one deflate output buffer, also the largest queued write
+
+/* The recording thread owns deflate. Between open and drain only the optional output worker touches the file. */
 typedef struct {
     FILE *file;
+    struct replayOutput *output;
     void *zs;             /* z_stream */
     uint8_t *out;         /* deflate output buffer */
     uint64_t written;     /* uncompressed record bytes */
@@ -145,6 +148,11 @@ void Replay_Write(replayWriter_t *w, replayRecord_t type, uint32_t perspective, 
                   uint32_t size);
 void Replay_Flush(replayWriter_t *w);
 bool Replay_Close(replayWriter_t *w, replayHeader_t const *hdr);
+
+/* replay_output.c: a server recording queues compressed blocks. A zero size requests an ordered file flush. */
+void Replay_StartOutput(replayWriter_t *w);
+void Replay_Output(replayWriter_t *w, uint32_t size);
+void Replay_DrainOutput(replayWriter_t *w);
 
 void Replay_LobbyPlayers(replayHeader_t *hdr, lobbyState_t const *lobby);
 bool Replay_Begin(replayRecording_t *rec, replayHeader_t const *hdr);

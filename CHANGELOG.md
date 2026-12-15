@@ -7,6 +7,175 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.15.0 (2026-12-15)
+
+Ferry ten Grunts at once, check your Hero’s inventory while shopping and watch a replay through the computer’s eyes.
+Everyone in a LAN or online match needs 0.15.0. Earlier saves and replays won’t load.
+
+### Highlights
+
+- **Take ten Grunts across in one trip.** An Orc Transport Ship can now carry all ten passengers. Check their life bars and click a portrait to unload that unit. The yellow bar above your ship shows how full it is even after you select something else. Enemy cargo stays hidden.
+- **Watch a replay from the computer’s seat.** Switch to a computer player to see its gold, lumber, food and minimap. Jump ahead in the recording and those panels still show what that player could see.
+- **Check your Hero’s bags at the Goblin Merchant.** Select the shop to see what the current buyer is carrying. The inventory updates as you buy or sell items and follows the next buyer when your Hero walks away.
+- **See how long your Militia have left.** Militia created by a custom map show their remaining time and turn back into Peasants when it runs out. Use Back to Work to send them back early.
+- **Read command errors above the portrait.** When a Hero is short on mana, the warning appears higher up in larger type. Long ability descriptions wrap sooner, and death notices leave more space after the Hero’s name.
+- **Choose whether to see dialogue during play.** Turn off Subtitles to hide spoken lines while keeping the speaker’s portrait, chat and map messages. Map authors can still require a particular line to appear.
+- **Turn a special effect on all three axes.** Map authors can tilt, roll and turn an effect without stopping the script. They can also jump to a particular moment in its animation, even while it’s paused.
+- **Place effects on the water’s surface.** When a map places an effect over submerged ground, it starts at the surface. Scripts that ask for the height at that spot get the same answer.
+- **See spell effects through the water.** A spell that extends below the surface stays visible down to the riverbed. Terrain still hides the part of the effect that lies underground.
+- **See through invisible units more clearly.** Overlapping parts of an invisible unit no longer make it look solid. You can still see through openings in the model.
+
+### LAN, internet and replays
+
+- **Brief disk stalls during replay recording no longer freeze the match.** The host writes replay data in
+  the background and waits for pending writes to finish before making the replay available.
+- **The LAN list and lobby now show the host's extra settings.**
+
+### Interface, options and minimap
+
+- **Hold Ctrl and Shift and click a unit to add visible units of its type to your selection.**
+- **Space now recalls a newly saved camera position after an attack alert.**
+- **The portrait rounds life up and shows only whole mana points available to spend.**
+- **Paused Heroes keep their inventory and regain their commands when play resumes.**
+- **Long chat messages wrap later on widescreen displays.**
+- **Idle Arcane Towers show Feedback and leave Stop unlit.**
+- **The Abomination’s panel shows its Undead classification.**
+
+### Computer players and creeps
+
+- **Computer players resume their scripts when you load a game.**
+- **Computer units can use Healing Salve on themselves and wounded allies.**
+- **Computer units can drink healing potions in response to scripted hits, splash damage and Cleave.**
+- **Computer units use escape potions, summoning items and Scrolls of Speed as hits land.**
+- **Computer Heroes save Invisibility for an incoming hit.**
+- **Computer Priests keep healing wounded allies after a map script switches Heal off.**
+- **Disarmed computer Heroes now move away when hit without marching back to their post.**
+- **Computer Footmen can turn back on a pursuer while stepping away.**
+- **Unarmed computer guards return to their posts after fleeing a hit.**
+- **Computer guards fight their way back after Sleep.**
+- **Computer Mountain Giants can grab visible trees up to 800 units away when hit.**
+- **Creeps can spot completed buildings near their camp.**
+- **Rock Golems can throw a boulder from their camp when a nearby creep spots an enemy.**
+- **Storm-hags and Dark Troll Shadow Priests save Sleep when facing a lone attacker.**
+- **Computer woodcutters stay near town and choose consistently between equally distant trees.**
+- **Computer builders choose the same side of a grid tie as the original game.**
+- **Map triggers receive computer combat orders when a target dies or an attacker retreats.**
+
+### Units, combat and sight
+
+- **Packed groups can step out to either side and keep separate lanes on long walks.**
+- **Units waiting for a path keep their place when more orders arrive.**
+- **Groups spend less time finding a place to stop at blocked destinations.**
+- **Units take a direct approach to the near edge of isolated ground.**
+- **Ground units stop just short of a move destination.**
+- **Followers turn toward the last place they saw their ally.**
+- **Armed units can follow an enemy with Move.**
+- **Workers make room for each other on their first trips to gold and lumber.**
+- **Wisps now go around standing units when only one pathing column is free.**
+- **Peons turn before boarding a nearby Burrow.**
+- **Acolytes turn toward Haunted Gold Mines and start earning gold once they reach their slots.**
+- **The first Wisp in an empty Entangled Gold Mine works five seconds before earning gold.**
+- **Workers need mutual full control to share an ordinary Gold Mine.**
+- **Zeppelins turn before flying to pick up a passenger.**
+- **Units give earlier customers room at crowded shops.**
+- **Heroes take a direct route to a shop and turn toward it before selling at the edge of range.**
+- **New hires and trained units can leave through free gaps beside other units and trees.**
+- **Altars charge the right price and revive Heroes on time.**
+- **Heroes now draw from a shared list of names across players.**
+- **Peasants can carry and use items when a map gives them an inventory.**
+- **Heroes turn as they walk into range to use an item at a point.**
+- **Melee units can land hits between repeated Attack Move orders.**
+- **Idle and attack-moving units prefer threats such as Footmen over nearby buildings.**
+- **Idle units wait for the map’s reaction delay before starting a shot or chase.**
+- **Attackers walk straight toward a building when they can reach it along that line.**
+- **Melee units can reach an enemy behind paused allies.**
+- **Melee units can catch a fleeing enemy with their next swing.**
+- **Ranged units can finish a shot at a fleeing enemy and switch targets between shots.**
+- **Arrows keep the damage bonuses they had when fired.**
+- **Rifleman shots and Storm Bolts land on time.**
+- **Footmen get credit for arrows they send back with Defend.**
+- **Hardened Skin subtracts its damage reduction once from a critical hit.**
+- **Armor now reduces the Potion of Vampirism's bonus damage.**
+- **Physical attackers accept orders to approach a Banished enemy.**
+- **Shades, Magic Sentry towers and Sentry Wards check for invisible enemies every half second.**
+- **Firing from fog briefly reveals the firing position.**
+- **Chain Lightning waits a quarter second before each strike, including the first.**
+- **Breath of Fire now travels outward from the Brewmaster.**
+- **Fan of Knives now hits enemies as the knives reach them.**
+- **Ensnare now catches units when the net reaches them.**
+- **Acid Bomb deals damage as soon as the bottle lands.**
+- **Locust Swarm now deals damage when each missile hits.**
+- **Carrion Swarm shares its remaining damage among enemies struck together.**
+- **Volcano now spaces its rocks and sizes their blasts to match the map’s ring count.**
+- **Researched Fragmentation Shards now hit nearby Medium and Unarmored units.**
+- **The Infernal now deals its first Immolation damage when it lands.**
+- **Chemical Rage now transforms the Alchemist on time.**
+- **Storm Crows can autocast Faerie Fire on idle enemies as soon as research finishes.**
+- **Storm Crow Form reports Faerie Fire activation only on landing.**
+- **Banshees keep Curse ready when a nearby creep camp first spots an ally as they spawn.**
+- **Mass Teleport can target Neutral Hostile units.**
+- **Ancestral Spirit now checks sight of the targeted corpse.**
+- **Spirit Walkers stop within casting range of a distant Tauren corpse.**
+- **Replenishment potions start restoring life and mana after one second.**
+- **Healing Wards start healing half a second after placement.**
+- **Destroyed buildings now get their full decay time.**
+
+### Custom maps and scripts
+
+- **Large maps such as DotA load player colours and ability settings faster.**
+- **Custom maps spend less time updating command cards when triggers change player resources.**
+- **Custom maps can pause and resume floating text.**
+- **Loading a game preserves trigger counts.**
+- **Moving an effect along one axis preserves its other coordinates.**
+- **Map scripts can jump to a different position in a looping sound.**
+- **Repeated triggers no longer stack the same playing sound handle.**
+- **Map triggers can interrupt a Clarity Potion before it is spent.**
+- **Custom map scripts can order a Hero to drop a carried item at a point.**
+- **Map scripts can read a tome’s charge after pickup.**
+- **Map scripts can unload a single Wisp from an Entangled Gold Mine.**
+- **Map scripts now skip boundary trees when searching a region.**
+- **Custom map scripts can count and remove friendly aura buffs.**
+- **Custom map triggers now see buffs disappear when units die.**
+- **Map scripts can identify six more kinds of temporary summons by their buffs.**
+- **Expired Mirror Images now disappear after their death triggers run.**
+- **Scripts can still find a unit by owner or type during the frame that removes it.**
+- **Transmute hides the victim after death triggers run.**
+- **Scripts can still see Sleep immediately after dealing damage.**
+- **Death Coil now tells map scripts when it hits an enemy before dealing damage.**
+- **Map triggers now detect hits from illusions that deal no damage.**
+- **Custom maps can track more hero spells through buffs and damage triggers.**
+- **Maps now receive both notifications when Impale ends.**
+- **War Stomp now lands on time for map triggers.**
+- **Death and Decay and Starfall stop hitting other units when a map trigger kills the caster.**
+- **Hero revival triggers run as soon as a script brings the Hero back.**
+- **Map triggers can observe a newly trained unit's first rally order.**
+- **Walkers start on the next movement update and trigger regions as they cross.**
+- **Region triggers handle walkers entering together in registration order.**
+- **Map scripts can read the opening camera move in their first timer.**
+- **Scripted supply changes no longer inflate peak food scores.**
+- **Map scripts calculate fractional costs and display large numbers more accurately.**
+- **Custom map scripts now match Warcraft III when rebuilding teams and checking long strings.**
+- **Long scripts share a work limit across calls and can resume after a wait.**
+- **Functions started by a resumed script wake in launch order when their waits match.**
+- **Custom map scripts now continue past SetPlayerUnitsOwner.**
+- **Map scripts can continue through preload batches and automation markers.**
+- **Custom maps can read tournament scores without stopping their scripts.**
+
+### Looks and sound
+
+- **Cutscenes can quiet movement, unit responses, combat, spells and fire separately.**
+- **Scripted sounds can vary in pitch again.**
+- **Nearby ambient loops now reach both speakers.**
+- **Upkeep and completion sounds play at their intended volume.**
+- **Footmen and Priests stand at the centre of their selection circles.**
+- **The dark map border now follows the terrain.**
+- **New models use less temporary memory when their textures first appear.**
+
+### Fixes
+
+- **Healing Salve starts healing after one second.**
+- **Loading a save restores each sound’s own playback settings.**
+
 ## 0.14.0 (2026-12-15)
 
 Build map rules with clickable blocks, add units to a group with Shift-double-click and check Hero progress at a

@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "s_carrion_order.h"
+#include "s_channel_pulse.h"
 
 #define WAVE_DAMAGE_PHASE 0x80000000u // flag in a wave thinker's variation; set while the falling wave is still to hit
 #define WAVE_LEVEL_MASK   0x7fffffffu // mask of a wave thinker's variation; the ability level
@@ -703,71 +704,20 @@ static void rain_of_fire_wave_damage(edict_t *wave) {
  * at the EFFECT together with its art. */
 void rain_of_fire_think(edict_t *ent) { area_wave_step(ent, rain_of_fire_wave_presentation, rain_of_fire_wave_damage); }
 
-/* Starfall: self-centered periodic area damage.  AbilityData stores the
- * authored damage in DataA, wave interval in DataB, area in Area, and the
- * channel lifetime in Dur. */
-static cstring_t starfall_target_art_code(uint32_t code, uint32_t level) {
-    cstring_t buff = S_SpellBuffId(code, level);
-#if BZ_COMPAT_WORKAROUNDS
-    if (!buff && G_AbilityCode(code) == MAKEFOURCC('A','E','s','f')) {
-        return "AEsd";
-    }
-#endif
-    return buff;
-}
+#define CHANNEL_MEMBERSHIP_MS 500u // ms between recipient scans, independent of individual damage times
 
-/* A damage trigger can end or replace this cast between two recipients.
- * Check identity without running the caster's per-frame AI for every hit. */
-static bool area_channel_continues(edict_t *thinker, uint32_t serial) {
-    if (!thinker->inuse || thinker->serial != serial || G_IsDeferredFree(thinker)) return false;
-    edict_t *caster = S_SpellChannelOwner(thinker);
-    if (!caster || G_IsDeferredFree(caster) || M_IsDead(caster)) return false;
-    channel_t const *cast = G_GetChannel(caster);
-    return cast && cast->code == thinker->class_id && cast->serial == G_GetChannel(thinker)->serial;
-}
-
+/* Starfall anchors its area at the caster. Each recipient has its own clock. */
 void starfall_think(edict_t *ent) {
-    uint32_t const serial = ent->serial;
-    uint32_t now = G_Time();
-    edict_t *caster = ent->owner;
-    uint32_t level = S_SpellLevel(caster, ent->class_id);
-    cstring_t target_art_code = starfall_target_art_code(ent->class_id, level);
-
-    if (!S_SpellChannelActive(ent)) {
+    uint32_t const now = G_Time();
+    if (!S_SpellChannelActive(ent) || (ent->spawn_time && now >= ent->spawn_time)) {
+        S_RefreshChannelPulses(ent, NULL);
         S_SpellEndAreaPresentation(ent);
         S_SpellEndChannel(ent);
         return;
     }
-    /* The end is checked before the wave, so Dur / DataB waves fall in Dur
-     * seconds; a wave used to fall at the very end too, one more than that. */
-    if (ent->spawn_time && now >= ent->spawn_time) {
-        S_SpellEndAreaPresentation(ent);
-        S_SpellEndChannel(ent);
-        return;
-    }
-    if (ent->freetime && now < ent->freetime)
-        return;
-    FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-                  S_SpellIsEnemy(caster, target) &&
-                  (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR ||
-                   G_UnitIsStructure(target)) &&
-                  Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
-        float const building_scale = S_SpellData(ent->class_id, level, 3);
-        /* 1.29.2 applies the authored building reduction as real damage (#1815). */
-        float const dmg = G_UnitIsStructure(target) && building_scale > 0.0f
-            ? MAX(1.0f, (float)ent->damage * building_scale)
-            : (float)ent->damage;
-        /* Fix (#1815): the stars pierce spell immunity; 1.29.2's magic-immune Footman took them as the plain one
-         * did, and the armor table still applies (an Archmage took 35 of 50). Ordinary spell damage spared it. */
-        uint32_t const victim = target->serial;
-        S_SpellDamageUltimate(target, caster, dmg, false);
-        if (!area_channel_continues(ent, serial)) return;
-        if (target->inuse && target->serial == victim && !G_IsDeferredFree(target) &&
-            target_art_code && strlen(target_art_code) >= 4)
-            G_SpawnAbilityEffectTarget(FS_SLKKey(target_art_code), WC3_EFFECT_TARGET, 0,
-                                       target, "origin", true);
-    }
-    ent->freetime = now + (uint32_t)MAX(1.0f, ent->velocity * 1000.0f);
+    if (now < ent->freetime) return;
+    S_RefreshChannelPulses(ent, ent->owner);
+    ent->freetime = now + CHANNEL_MEMBERSHIP_MS;
 }
 
 /* Name=Blizzard
@@ -916,7 +866,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityRainOfFire) {
  * on every pulse; unlike Rain of Fire, DataA is not a fixed damage amount. */
 #define DEATH_AND_DECAY_AREA_EFFECT_COUNT 10
 #define DEATH_AND_DECAY_PULSE_MS 1000u // milliseconds; AUdd authors no interval, Udd1 is "Max Life Drained per Second (%)"
-#define DEATH_AND_DECAY_MEMBERSHIP_MS 500u
 
 umove_t death_and_decay_area_effect_move = { "stand", NULL, G_FreeEdict, NULL };
 
@@ -924,15 +873,6 @@ static bool death_and_decay_hits_tree(edict_t const *target, vec2_t const *origi
     return target && target->inuse && target->targtype == TARG_TREE && G_IsDestructable(target) &&
            !G_GetDestructable(target)->dead && !G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) &&
            Vector2_distance(&target->s.origin2, origin) <= radius;
-}
-
-static uint32_t death_and_decay_random(uint32_t *state) {
-    *state = *state * 1664525u + 1013904223u;
-    return *state;
-}
-
-static float death_and_decay_random_unit(uint32_t *state) {
-    return (float)(death_and_decay_random(state) >> 8) * (1.0f / 16777216.0f);
 }
 
 static edict_t *death_and_decay_spawn_area_effect(edict_t *owner, uint32_t code,
@@ -958,8 +898,8 @@ static void death_and_decay_spawn_area_effects(edict_t *thinker, uint32_t code,
     if (!seed) seed = 1;
 
     FOR_LOOP(i, DEATH_AND_DECAY_AREA_EFFECT_COUNT) {
-        float const angle = death_and_decay_random_unit(&seed) * (2.0f * (float)M_PI);
-        float const distance = sqrtf(death_and_decay_random_unit(&seed)) * radius;
+        float const angle = S_ChannelRandom(&seed) * (2.0f * (float)M_PI);
+        float const distance = sqrtf(S_ChannelRandom(&seed)) * radius;
         vec2_t point = { center->x + cosf(angle) * distance,
                          center->y + sinf(angle) * distance };
         edict_t *effect = death_and_decay_spawn_area_effect(thinker, code, effect_code, &point);
@@ -967,73 +907,29 @@ static void death_and_decay_spawn_area_effects(edict_t *thinker, uint32_t code,
     }
 }
 
-static bool death_and_decay_contains(edict_t const *thinker, edict_t *caster, edict_t *target) {
-    return S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(thinker->class_id, caster, target) &&
-        S_SpellInArea(target, &thinker->s.origin2, thinker->collision);
-}
-
-/* A marker belongs to its channel thinker, so stopping one overlapping cast
- * only removes that cast's contribution. Use the existing saved status source. */
-static void death_and_decay_update_markers(edict_t *thinker, edict_t *caster) {
-    uint32_t const code = thinker->class_id;
-    uint32_t const rank = caster ? S_SpellLevel(caster, code) : 0;
-    cstring_t const buff = caster ? S_SpellBuffToken(S_SpellBuffId(code, rank), 0) : NULL;
-    uint32_t const buff_code = buff ? FS_SLKKey(buff) : 0;
-
-    FILTER_EDICTS(target, target->inuse && target->unit_state) {
-        bool const inside = buff_code && !G_IsDeferredFree(target) && death_and_decay_contains(thinker, caster, target);
-        bool marked = false;
-        FOR_LOOP(i, MAX_UNIT_STATUSES) {
-            heroabilitystatus_t *slot = target->unit_state->statuses + i;
-            if (!slot->level || slot->source != thinker || slot->source_ability != code ||
-                slot->source_spawn_time != thinker->spawn_time) continue;
-            if (inside && slot->code == buff_code) marked = true;
-            else unit_removestatus(target, slot, STATUS_REMOVE_EXPIRE);
-        }
-        if (inside && !marked)
-            unit_applystatus(target, &MAKE(status_application_t, .buff = buff, .level = 1,
-                .source = thinker, .source_ability = code, .rank = rank, .stack_policy = WC3_STATUS_STACK_INDEPENDENT));
-    }
-}
-
-/* DataB is Building Reduction (Udd2), read at each pulse so the thinker's
- * saved fields keep their meaning. It used to be read as the pulse interval:
- * one second only because the stock reduction is 1, and no reduction. */
+/* Unit damage follows each target's entry. The area art and trees retain
+ * their one-second beat, with a second BUdd scan between emissions. */
 void death_and_decay_think(edict_t *ent) {
-    uint32_t const serial = ent->serial;
-    uint32_t now = G_Time();
+    uint32_t const serial = ent->serial, now = G_Time();
     edict_t *caster = ent->owner;
-    float const reduction = S_SpellData(ent->class_id, S_SpellLevel(caster, ent->class_id), 2);
-
     if (!S_SpellChannelActive(ent) || (ent->spawn_time && now >= ent->spawn_time)) {
-        death_and_decay_update_markers(ent, NULL);
+        S_RefreshChannelPulses(ent, NULL);
         S_SpellEndAreaPresentation(ent);
         S_SpellEndChannel(ent);
         return;
     }
-    if (ent->freetime && now < ent->freetime) {
-        /* Retail refreshes BUdd on the half-second between damage pulses. */
+    if (now < ent->freetime) {
         uint32_t const remaining = ent->freetime - now;
-        if (remaining <= DEATH_AND_DECAY_MEMBERSHIP_MS && remaining > DEATH_AND_DECAY_MEMBERSHIP_MS - FRAMETIME)
-            death_and_decay_update_markers(ent, caster);
+        if (remaining <= CHANNEL_MEMBERSHIP_MS && remaining > CHANNEL_MEMBERSHIP_MS - FRAMETIME)
+            S_RefreshChannelPulses(ent, caster);
         return;
     }
-    death_and_decay_update_markers(ent, caster);
+    S_RefreshChannelPulses(ent, caster);
     death_and_decay_spawn_area_effects(ent, ent->class_id, S_SpellLevel(caster, ent->class_id),
                                       &ent->s.origin2, ent->collision);
-    /* "Damages everything in its area of effect" (its tooltip), and the row's target list names no side: allies,
-     * neutrals and the caster himself. Fix (#1803): the Lich was spared and a hero took the full share; 1.29.2's
-     * Lich took 4% of 925 x 0.7 = 25.9 a tick and an Archmage 56 where a Footman took 80. Spell immunity is
-     * pierced (80 to a magic-immune Footman), so only the armor table's spell multiplier applies. */
-    FILTER_EDICTS(target, target->inuse && death_and_decay_contains(ent, caster, target)) {
-        float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
-        float const armor = G_AttackTypeDamageMultiplier(ATK_SPELLS, target->unit_state ? target->unit_state->defense_type : 0);
-        S_SpellDamageUltimate(target, caster, MAX(1.0f, target->health.max_value * ent->wait * scale) * armor, true);
-        if (!area_channel_continues(ent, serial)) return;
-    }
     FILTER_EDICTS(target, death_and_decay_hits_tree(target, &ent->s.origin2, ent->collision)) {
         G_DestructableApplyDamage(target, caster, MAX(1.0f, target->health.max_value * ent->wait));
-        if (!area_channel_continues(ent, serial)) return;
+        if (!S_AreaChannelContinues(ent, serial)) return;
     }
     ent->freetime = now + DEATH_AND_DECAY_PULSE_MS;
 }
@@ -1051,6 +947,7 @@ static void death_and_decay_execute(edict_t *caster, spellTarget_t st, abilityit
     thinker->wait = S_SpellData(spell->code, level, 1);
     thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.1f, S_SpellDuration(spell->code, level, true)) * 1000.0f);
     thinker->think = death_and_decay_think;
+    thinker->variation = (uint32_t)G_Rand();
     {
         uint32_t effect_code = G_AbilityEffectCode(spell->code, level);
         if (G_AbilityEffectSoundIndex(spell->code, false))
@@ -1073,7 +970,7 @@ BZ_ABILITY_PROC(CAbilityDeathAndDecay) {
     if (msg == A_CANCEL && call && call->item) {
         FILTER_EDICTS(thinker, thinker->inuse && thinker->think == death_and_decay_think &&
                       thinker->class_id == call->item->code && S_SpellChannelOwner(thinker) == ent)
-            death_and_decay_update_markers(thinker, NULL);
+            S_RefreshChannelPulses(thinker, NULL);
         return true;
     }
     if (msg == A_STATUS_DEATH && call && call->status.slot) {
@@ -1242,7 +1139,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityStarfall) {
     thinker->s.origin.y = caster->s.origin.y;
     thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
-    thinker->velocity = MAX(1.0f, S_SpellData(spell->code, level, 2));
+    thinker->velocity = MAX(0.0f, S_SpellData(spell->code, level, 2));
+    thinker->variation = (uint32_t)G_Rand();
     {
         float const dur = S_SpellDuration(spell->code, level, false);
         thinker->spawn_time = G_Time() + (uint32_t)(MAX(1.0f, dur > 0.0f ? dur : S_SpellDuration(spell->code, level, true)) * 1000.0f);

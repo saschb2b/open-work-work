@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "skills/s_channel_end.h"
 #include "script/construction_events.h"
 #include "units/construction_finish.h"
 #include "units/death_timing.h"
@@ -607,7 +608,9 @@ void unit_die(edict_t *self, edict_t *attacker) {
     S_TinkerOnDeath(self);
     /* Fix (#1989): 1.29.2 read GetUnitCurrentOrder 0 on a killed unit, already inside its death event (dead-order.j);
      * the unit kept the order it died with, so a dead Peasant read its build order's rawcode. */
-    G_EndCurrentOrder(self);
+    channelEnd_t end;
+    bool const cut = S_TakeChannelEnd(self, &end);
+    if (!cut) G_EndCurrentOrder(self);
     /* Marks belong to their applying abilities, even when another unit lands the killing blow. */
     unit_statusdeath(self);
     /* Construction owns Repair workers and a self-linked HUD queue marker.
@@ -667,8 +670,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* Started here, before the death is published: only a reincarnation that got its timer edict skips the death
      * events (issue #493). It used to be asked read-only here and started after A_DEATH, crashing at the edict cap. */
     bool const will_reincarnate = S_ReincarnationOnDeath(self);
-    /* A captain order listener can call KillUnit again. Mark the corpse before dispatching it (#1737). */
+    /* A captain or ENDCAST listener can call KillUnit again. Mark the corpse before dispatching it. */
     self->svflags |= SVF_DEADMONSTER;
+    if (cut) {
+        uint32_t const killer = attacker ? attacker->serial : 0;
+        if (!S_RunChannelEnd(&end) || !(self->svflags & SVF_DEADMONSTER)) return;
+        if (attacker && (!attacker->inuse || attacker->serial != killer || G_IsDeferredFree(attacker))) attacker = NULL;
+        G_EndCurrentOrder(self);
+    }
     if (!will_reincarnate) {
         if (self->currentmove == &unit_move_death) G_StartAuthoredUnitDeath(self);
         G_BotCaptainKilled(self);
@@ -1352,6 +1361,16 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     return false;
 }
 
+/* ENDCAST sees the old order. Its listeners can remove or kill this unit. */
+static bool unit_cut_channel_order(edict_t *self) {
+    channelEnd_t end;
+    if (!S_TakeChannelEnd(self, &end)) return true;
+    if (!S_RunChannelEnd(&end) || M_IsDead(self)) return false;
+    if (!G_IsDeferredFree(self)) return true;
+    G_EndCurrentOrder(self); /* The handle remains readable until the deferred free. */
+    return false;
+}
+
 static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *point, float group_speed) {
     vec2_t target;
     edict_t *waypoint;
@@ -1363,7 +1382,8 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
      * clicked point and allow immobile artillery to accept it. */
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
     if (self->aiflags & AI_IMMOBILE) return false;
-    if ((!strcmp(order, "smart") || !strcmp(order, "move")) && !S_UnitCanTranslate(self)) return false;
+    bool const walk = !strcmp(order, "smart") || !strcmp(order, "move");
+    if (walk && (!S_UnitCanTranslate(self) || !unit_cut_channel_order(self))) return false;
     if (!strcmp(order, "attack") && S_UnitPolymorphed(self)) return false;
 
     target = *point;
@@ -1377,7 +1397,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
         return true;
     }
     self->orders->holding_position = false;
-    if (!strcmp(order, "smart") || !strcmp(order, "move")) {
+    if (walk) {
         order_move(self, waypoint);
         self->movement->group_speed = group_speed;
         return true;
@@ -1713,7 +1733,7 @@ bool unit_issueorder(edict_t *self, cstring_t order, vec2_t const *point) {
  * trigger references keep pointing at the same unit. */
 bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     gameClient_t *client;
-    float health_ratio, mana_ratio, temporary_armor, temporary_health, temporary_mana;
+    float health_ratio, temporary_armor, temporary_health, temporary_mana;
     float temporary_attack1, temporary_attack2;
     heroMorph_t carry;
     bool hero;
@@ -1735,7 +1755,8 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
      * mobile-unit family or within the building family, but never cross it. */
     if (source_building != target_building) return false;
     health_ratio = unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f;
-    mana_ratio = unit->mana.max_value > 0.0f ? unit->mana.value / unit->mana.max_value : 0.0f;
+    edictStat_t const mana = unit->mana;
+    float const training = hero ? 0.0f : G_UnitUpgradeEffectBonus(unit, ID_UPGRADE_EFFECT_MAX_MANA);
     temporary_armor = unit->unit_state->temporary_armor_bonus;
     temporary_health = unit->unit_state->temporary_health_bonus;
     temporary_mana = unit->unit_state->temporary_mana_bonus;
@@ -1791,9 +1812,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     G_ApplyTemporaryMaxHealthBonus(unit, temporary_health);
     G_ApplyTemporaryMaxManaBonus(unit, temporary_mana);
     G_SetHealth(unit, MIN(unit->health.max_value, MAX(0.0f, unit->health.max_value * health_ratio)));
-    /* A transform retains current mana proportion, including temporary
-     * overcharge; ordinary mana regeneration will remove the excess. */
-    unit->mana.value = MIN(WC3_MANA_OVERCHARGE_LIMIT * unit->mana.max_value, MAX(0.0f, unit->mana.max_value * mana_ratio));
+    unit->mana.value = G_FormMana(unit, mana, training);
     G_ApplyTemporaryArmorBonus(unit, temporary_armor);
     unit->unit_state->attack1.temporaryDamageBonus = temporary_attack1;
     unit->unit_state->attack2.temporaryDamageBonus = temporary_attack2;
@@ -1945,6 +1964,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         return true;
     }
     if (!strcmp(order, "stop")) {
+        if (!unit_cut_channel_order(self)) return false;
         G_ClearUnitOrderQueue(self);
         order_stop(self);
         G_ClearActiveUnitOrder(self);

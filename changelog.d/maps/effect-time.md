@@ -1,1 +1,0 @@
-- **Custom maps can seek to a specific moment in a special effect.** Scripts that set the animation time now continue running, even when the effect is paused.

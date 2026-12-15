@@ -8,6 +8,7 @@
 #include "player/player_state.h"
 #include "core/g_event_order.h"
 #include "skills/s_skills.h"
+#include "skills/s_channel_end.h"
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
  * operation, not a physical filesystem path or a script-selectable scope. */
@@ -787,6 +788,11 @@ void G_RunEventsThrough(uint32_t end) {
 }
 
 void G_RunEvents(void) { G_RunEventsThrough(UINT32_MAX); }
+
+/* A cut channel needs live order state. Only dispatch its current scope, leaving the FIFO intact. */
+void G_RunChannelEndScope(gameEvent_t *event) {
+    G_ExecuteEvent(event, level.events.write);
+}
 
 /* A pawn's callbacks run before the item leaves the inventory. Dispatch only this sale's events, one at a time,
  * so a nested sale can finish inside its caller's action without running the remaining outer callbacks early. */

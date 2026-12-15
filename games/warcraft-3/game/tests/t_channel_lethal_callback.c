@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
+#include "t_channel_clock.h"
 
 static char const clc_rows[] =
     "ID;PWXL;N;E\nB;X11;Y3;D0\n"
@@ -37,8 +38,11 @@ static void clc_cast(bool starfall) {
         first->health.value = first->health.max_value = 500;
         second->health.value = second->health.max_value = 500;
         first->targtype = second->targtype = TARG_GROUND;
+        G_SeedRandom(846); /* The registered Footman gets the earlier deadline. */
         T_ASSERT(starfall ? S_CastNoTargetSpell(caster, FS_SLKKey("AEsf")) :
                            S_CastPointTargetSpell(caster, FS_SLKKey("AUdd"), &(vec2_t){ 0, 0 }));
+        T_ASSERT(!M_IsDead(caster));
+        channel_test_ticks(35);
         T_ASSERT(M_IsDead(caster));
         T_FEQ(first->health.value, starfall ? 450 : 480, 0.001f);
         T_FEQ(second->health.value, 500, 0.001f);

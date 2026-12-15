@@ -11,7 +11,6 @@
 #include "replay.h"
 #include "net.h"
 
-#define REPLAY_DEFLATE_CHUNK 65536 // bytes; deflate output buffer, written to the file each time it fills
 #define REPLAY_INFLATE_STEP (4 * 1024 * 1024) // bytes; how much the loaded record buffer grows at a time
 #define REPLAY_TICK_SIZE 8 // bytes; a TICK payload: [u32 game time][u32 server frame]
 
@@ -97,19 +96,15 @@ static void Replay_Deflate(replayWriter_t *w, void const *data, uint32_t size, i
     if (!w->file || w->failed) return;
     zs->next_in = (Bytef *)data, zs->avail_in = size;
     do {
-        zs->next_out = w->out, zs->avail_out = REPLAY_DEFLATE_CHUNK;
+        zs->next_out = w->out, zs->avail_out = BZ_REPLAY_OUTPUT_SIZE;
         if (deflate(zs, flush) == Z_STREAM_ERROR) {
             fprintf(stderr, "Replay: deflate failed\n");
             w->failed = true;
             return;
         }
-        size_t const have = REPLAY_DEFLATE_CHUNK - zs->avail_out;
-        if (have && fwrite(w->out, 1, have, w->file) != have) {
-            fprintf(stderr, "Replay: writing the replay failed (disk full?)\n");
-            w->failed = true;
-            return;
-        }
-    } while (zs->avail_out == 0);
+        uint32_t const have = BZ_REPLAY_OUTPUT_SIZE - zs->avail_out;
+        if (have) Replay_Output(w, have);
+    } while (!w->failed && zs->avail_out == 0);
 }
 
 static void Replay_FreeWriter(replayWriter_t *w) {
@@ -122,7 +117,8 @@ static void Replay_FreeWriter(replayWriter_t *w) {
 /* Open path for writing and put the header in front of the record stream. */
 bool Replay_Create(replayWriter_t *w, cstring_t path, replayHeader_t const *hdr) {
     uint8_t head[BZ_REPLAY_HEADER_SIZE];
-    *w = (replayWriter_t){ .file = fopen(path, "wb"), .zs = calloc(1, sizeof(z_stream)), .out = malloc(REPLAY_DEFLATE_CHUNK) };
+    *w = (replayWriter_t){ .file = fopen(path, "wb"), .zs = calloc(1, sizeof(z_stream)),
+                           .out = malloc(BZ_REPLAY_OUTPUT_SIZE) };
     if (!w->file || !w->zs || !w->out ||
         deflateInit2(w->zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
         fprintf(stderr, "Replay: cannot write %s\n", path);
@@ -147,10 +143,10 @@ void Replay_Write(replayWriter_t *w, replayRecord_t type, uint32_t perspective, 
     w->written += sizeof(head) + size;
 }
 
-/* Make everything written so far readable from the file, as if the game ended here. */
+/* The flush follows the last compressed byte of the keyframe, even when the file is still catching up. */
 void Replay_Flush(replayWriter_t *w) {
     Replay_Deflate(w, NULL, 0, Z_SYNC_FLUSH);
-    if (w->file) fflush(w->file);
+    if (w->file && !w->failed) Replay_Output(w, 0);
 }
 
 /* End the stream and rewrite the header with what is known only now; false when the file is not usable. */
@@ -159,6 +155,7 @@ bool Replay_Close(replayWriter_t *w, replayHeader_t const *hdr) {
     bool ok;
     if (!w->file) return false;
     Replay_Deflate(w, NULL, 0, Z_FINISH);
+    Replay_DrainOutput(w);
     Replay_EncodeHeader(head, hdr);
     ok = !w->failed && !fseek(w->file, 0, SEEK_SET) && fwrite(head, 1, sizeof(head), w->file) == sizeof(head);
     ok = !fclose(w->file) && ok;

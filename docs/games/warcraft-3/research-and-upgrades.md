@@ -651,16 +651,17 @@ Headhunter turned Berserker, both listing `Rotr`, added Troll Regeneration twice
 1.29.2's 1.05/s (`berserker-regen.j`). `wc3_morph_health_regen.*` tests it, also there and back. Mana changes at the
 turn itself are #1890.
 
-What 1.29.2 does to current mana at the turn (#1890, not modelled; `tools/parity/probes/morph-mana-landing.j`, ordered
-at 0.2 s, logged every 0.1 s): without the trainings the landing tick gains only its regeneration, as here. With Redc 2
-or Rowt 2 the landed mana is a fixed step above the last discrete mana event (spawn, the cast's payment or
-`SetUnitState`), whatever the unit held just before. The step is the same from 0, 50 or 150 mana:
-- Bear Form: +3.05 after the cast's payment, +2.05 after a later set, so 51.05 to 51.71 all landed at 52.05. The way
-  back always lands at X.07.
-- Ethereal Form: +2.18 after a set at or before 0.3 s, +0.18 after a later one, so 50.55 landed at 50.18.
+At the turn (#1890), `G_FormMana` rounds the current share to whole mana in the untrained pool, then rounds
+again when reapplying the same `rmnx` bonus to the same maximum. With two ranks the pool doubles, so the result
+is even. With one rank a Spirit Walker at 48.89 of 450 goes to 33 of 300, then 50 of 450. An untrained Walker
+keeps its fraction. Hero forms, different pools and overcharge retain the ordinary proportional rule.
 
-It looks like an internal mana value kept apart from the displayed one, carried across the morph, and it is under
-1.1 mana a morph. Modelling it waits for that internal rule.
+The original `morph-mana-landing.j` used 0, 50 and 150, all even, hiding the rounding. Run
+`python3 tools/oww.py parity tools/parity/probes/morph-mana-fractions.j --record` for the quarter-mana sweep.
+The 1.45 s Bear Form hold can end between timers. `S_CollectMorphMana` defers the regeneration step spanning
+the change to the timer pass, where each side accrues at its own rate. The saved hold supplies the deadline.
+At 48.90 with 50 ms left in Druid form, only 0.066 mana accrues before rounding to 48. A full 100 ms step
+would round to 50. See `wc3_morph_mana_landing.*`.
 
 The existing info panel resolves the attack/armor upgrade holder from the unit's
 `Upgrades Used` list and the upgrade's `class`; it therefore displays the same

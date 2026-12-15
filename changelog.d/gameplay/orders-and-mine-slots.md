@@ -1,3 +1,0 @@
-- **Physical attackers accept orders to approach a Banished enemy.** They walk to its position without striking it.
-- **Storm Crow Form reports Faerie Fire activation only on landing.** Map triggers no longer see an extra order on takeoff.
-- **Acolytes stand at the corrected Haunted Mine positions.** The mining ring and its effects move 16 units north and east.

@@ -281,18 +281,20 @@ The effect fired at the order both ways; none of these waited the unit's `castpt
 | Order | Rule | Time | Seen by the 0.1 s reads |
 |---|---|---|---|
 | `bearform`, `unbearform`, `burrow`, `unburrow` | `Dur` | 1.45 s | 1.5 s |
+| `corporealform`, `uncorporealform` | `Dur` | 0.7 s | 0.8 s |
 | `stoneform` (a landing) | `DataD` + `Dur` | 1.0 s | 1.1 s |
 | `unstoneform`, `ravenform` (takeoffs) | none | 0 | 0.1 s |
 | `unravenform` (a landing) | `DataD` + `Dur` | 1.6 s | 1.7 s |
 
 A landing is a flying form (`movetp` `fly`) turning into one that is not, a takeoff the reverse.
-`S_SpellMorphMs` (`s_spell.c`) gives Bear Form, Burrow, Stone Form and Storm Crow Form that time and no cast point; a takeoff casts at
+`S_SpellMorphMs` (`s_spell.c`) gives these forms that time and no cast point. A takeoff casts at
 once (`spell_cast_now`). Their `A_EXECUTE` plays the morph clip and keeps the type; `spell_hold_end` sends `A_MORPH_END`
 and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `stone_form_execute`, `raven_form_turn`). A death
 during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
 `A_EXECUTE`. The Crypt Fiend's 1.0 s clips end before its type changes, so each direction's clip end stands it in the
-form it is becoming. With 100 ms frames a 1.45 s hold ends on the 1.5 s frame, after that frame's timers, so the probe
-reads Bear Form and Burrow 0.1 s after 1.29.2 (t=26 against 25); Stone Form and Storm Crow Form match. Storm Crow
+form it is becoming. Bear Form and both [Spirit Walker forms](spirit-walker.md) turn on the timer clock after
+tied timers, before regeneration can round the [trained mana](research-and-upgrades.md) in the wrong form (#1890).
+Burrow still changes after the frame's timers, so the probe reads it 0.1 s late (t=26 against 25). Storm Crow
 Form became a cast for this ([Raven Form orders](unit-animation-properties.md#raven-form-orders)). The computer's Druids of the Claw count a
 mate on its `bearform` order as already turning (`ai_cast_bear`). Test: `games/warcraft-3/game/tests/t_morph_time.c`.
 
@@ -496,6 +498,34 @@ point lost the cast (no effect, no mana, no cooldown), and a blow in the backswi
 0.80 s). `order_attack_internal` now takes no automatic attack (retaliation, acquisition, a call for help) while
 `S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
 Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
+
+### Interrupting an active channel
+
+`python3 tools/oww.py parity tools/parity/probes/channel-end-order.j --record --timeout 65` compares
+both ENDCAST listeners, order callbacks, deaths and the next timer poll (#1803). All 57 rows match.
+The last three columns report current order, Death and Decay marker level, and whether life is above
+the death threshold. Exact hit points vary with the cast's damage deadlines.
+
+| What the script did | Player ENDCAST | Unit ENDCAST | Next event's order | After the call |
+|---|---:|---:|---:|---:|
+| Stop Death and Decay | 852221 | 852221 | 851972 | 0 |
+| Kill the same caster | 852221 | 852221 | 0 | 0 |
+| Stop Starfall | 852183 | 852183 | 851972 | 0 |
+| Stop Blizzard | 852089 | 852089 | 851972 | 0 |
+| Move during Death and Decay | 852221 | 852221 | 851986 | 851986 |
+
+`S_TakeChannelEnd` detaches the active cast and removes its marker before either listener runs.
+`S_RunChannelEnd` delivers each scope separately while the old order is still active. If the
+player listener issues Move during Stop, its Move callback runs immediately, the unit listener
+sees that Move, then the original Stop takes effect. On death, the caster has zero life and is
+already marked dead before the first listener. A second KillUnit from the listener cannot repeat
+the death. Retiring the order before the death notification preserves #1989.
+
+The `wc3_channel_interrupt_order` regressions also cover a player listener that removes the caster.
+In that extra control, 1.29.2 still ran the unit listener and a Stop callback before disposal.
+Here, the pending removal ends the order and skips further spell and order callbacks. A death
+already underway still delivers its death notification before disposal. No callback follows a
+replacement in the same slot. This differs from removing the caster to interrupt it in the first place.
 
 ### A channelling caster removed
 

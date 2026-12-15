@@ -144,9 +144,10 @@ machine refuses).
 | the score screen sent (`G_FlushScoreTransition`) | `gi.FinishReplay` (`SV_ReplayFinish`): each client's reliable data still queued, the score screen, is recorded, then `SV_ReplayStop` runs at once, so the replay is whole while the score screen shows and what the game sends after (Save Replay, its panel) is not in it; it answers whether this game's replay is `LastReplay.owr` |
 | `SV_Map` (next map) and `SV_Shutdown` | `SV_ReplayStop`: the header is completed and `.part` renamed to `LastReplay.owr`; with `sv_replay_autosave 1` (Options, Automatically Save Replays) it is also copied to `Autosaved/Custom/Replay_YYYY_MM_DD_HHMM.owr`, or `Autosaved/Multiplayer/...` when the server opened the network port (a LAN game), named by the local time it is saved, which the next game does not replace ([measured in 1.29.2](#automatically-saved-replays-in-1292)) |
 
-A player who rejoins keeps the perspective of their player number; their new BEGIN starts it again. Everything runs
-on the server thread ([threads](threads.md)); the reader (`Replay_ReadHeader`) uses only stack buffers, so the menu
-can list replays while a game records.
+A player who rejoins keeps the perspective of their player number and starts it again with a new BEGIN.
+The server records and compresses the game. A [disk worker](threads.md#replay-output) writes the compressed
+blocks in order. `Replay_Close` drains it before updating the header. The menu can list replays independently
+because `Replay_ReadHeader` uses only stack buffers.
 
 ## The file
 
@@ -170,8 +171,9 @@ Version 4 added `STATE` records, where a seek starts ([Seeking](#seeking)).
 | `FRAME` / `KEYFRAME` | one view's `svc_frame` + game datagram + `svc_playerinfo` + `svc_packetentities`; a keyframe's base is -1 |
 | `STATE` | a run of records just before a perspective's keyframes: every configstring set since the signon, the kept HUD messages and what the game writes again ([Seeking](#seeking)) |
 
-The stream is flushed (`Z_SYNC_FLUSH`) after every keyframe, so a game that crashes leaves a `.part` that loads up to
-its last keyframe: the loader accepts a stream without its end and takes the length from the records.
+After each set of keyframes the recorder issues `Z_SYNC_FLUSH` and queues an `fflush` behind those bytes.
+Crash recovery reaches the last completed flush. The loader accepts an unfinished stream and takes its length
+from whole records. A keyframe still in the queue can be lost in a crash.
 
 ## Seeking
 

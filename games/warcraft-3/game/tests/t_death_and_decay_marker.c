@@ -2,6 +2,7 @@
 
 #include "test.h"
 #include "t_utils.h"
+#include "t_channel_clock.h"
 #include "../g_local.h"
 #include "../skills/s_skills.h"
 
@@ -54,6 +55,7 @@ TEST(wc3_death_and_decay_marker, refreshes_membership_between_damage_pulses_and_
     tower->targtype = TARG_STRUCTURE;
     tower->s.flags |= EF_BUILDING;
 
+    G_SeedRandom(1);
     T_ASSERT(S_CastPointTargetSpell(lich, DECAY_ABILITY, &lich->s.origin2));
     FILTER_EDICTS(ent, ent->think == death_and_decay_think && ent->owner == lich) { thinker = ent; break; }
     T_NOT_NULL(thinker);
@@ -61,31 +63,36 @@ TEST(wc3_death_and_decay_marker, refreshes_membership_between_damage_pulses_and_
     T_EQ(G_UnitStatusLevel(foot, DECAY_BUFF), 1);
     T_EQ(G_UnitStatusLevel(tower, DECAY_BUFF), 1);
     T_EQ(G_UnitStatusLevel(outside, DECAY_BUFF), 0);
-    T_FEQ(foot->health.value, 1920.0f, 0.01f);
-    T_FEQ(tower->health.value, 1920.0f, 0.01f);
+    T_FEQ(foot->health.value, 2000.0f, 0.01f);
+    T_FEQ(tower->health.value, 2000.0f, 0.01f);
 
     if (thinker) {
         foot->s.origin2.x = 500;
-        level.time = 1400;
+        channel_test_ticks(4);
+        T_FEQ(foot->health.value, 1920.0f, 0.01f); /* Still a member until the scan. */
         death_and_decay_think(thinker);
         T_EQ(G_UnitStatusLevel(foot, DECAY_BUFF), 1);
-        level.time = 1500;
+        channel_test_ticks(1);
         death_and_decay_think(thinker);
         T_EQ(G_UnitStatusLevel(foot, DECAY_BUFF), 0);
         foot->s.origin2.x = 100;
-        level.time = 1900;
+        channel_test_ticks(4);
+        T_FEQ(tower->health.value, 1920.0f, 0.01f);
         death_and_decay_think(thinker);
         T_EQ(G_UnitStatusLevel(foot, DECAY_BUFF), 0);
         T_FEQ(foot->health.value, 1920.0f, 0.01f);
-        level.time = 2000;
+        channel_test_ticks(1);
         death_and_decay_think(thinker);
         T_EQ(G_UnitStatusLevel(foot, DECAY_BUFF), 1);
+        T_FEQ(foot->health.value, 1920.0f, 0.01f);
+        channel_test_ticks(10);
         T_FEQ(foot->health.value, 1840.0f, 0.01f);
         S_SpellCancelChannel(lich);
         T_EQ(G_UnitStatusLevel(lich, DECAY_BUFF), 0);
         T_EQ(G_UnitStatusLevel(foot, DECAY_BUFF), 0);
         T_EQ(G_UnitStatusLevel(tower, DECAY_BUFF), 0);
         death_and_decay_think(thinker);
+        channel_test_ticks(10);
         T_FEQ(foot->health.value, 1840.0f, 0.01f);
     }
     G_SetSLKRows("AbilityData", old);
@@ -106,6 +113,7 @@ TEST(wc3_death_and_decay_marker, reload_keeps_overlapping_casts_independent_unti
     edict_t *first_thinker = NULL, *second_thinker = NULL;
     vec2_t point = { 0, 0 };
 
+    G_SeedRandom(846);
     T_ASSERT(S_CastPointTargetSpell(first, DECAY_ABILITY, &point));
     T_ASSERT(S_CastPointTargetSpell(second, DECAY_ABILITY, &point));
     FILTER_EDICTS(ent, ent->think == death_and_decay_think) {
@@ -119,6 +127,9 @@ TEST(wc3_death_and_decay_marker, reload_keeps_overlapping_casts_independent_unti
         T_ASSERT(ReadGame(file));
         T_NOT_NULL(unit_findstatussource(foot, DECAY_BUFF, first_thinker));
         T_NOT_NULL(unit_findstatussource(foot, DECAY_BUFF, second_thinker));
+        T_FEQ(foot->health.value, 2000.0f, .01f);
+        channel_test_ticks(10);
+        T_FEQ(foot->health.value, 1840.0f, .01f);
 
         unit_die(first, foot);
         T_EQ(G_UnitStatusLevel(first, DECAY_BUFF), 0);

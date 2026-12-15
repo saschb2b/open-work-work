@@ -125,54 +125,54 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Interface,Noon jump on the running daylight dial,I1937,1937,,,,,
 2026-12-14,Map scripts,Life readback during a damage callback,I1959,1959,2026-12-14,2026-12-15,2407,,
 2026-12-14,Gameplay,Footman following an allied Peasant,I1974,1974,,,,,
-2026-12-14,Gameplay,Shadow Meld after a scripted dusk jump,I2347,2347,,,,,
-2026-12-14,Gameplay,Archer visibility north of the Lost Temple Giant,I2317,2317,2026-12-14,,,,
+2026-12-14,Gameplay,Shadow Meld after a scripted dusk jump,I2347,2347,,2026-12-15,2688,2026-12-15,2688
+2026-12-14,Gameplay,Archer visibility north of the Lost Temple Giant,I2317,2317,2026-12-14,2026-12-15,2630,2026-12-15,2630
 2026-12-14,Gameplay,Guard retargeting at a Barracks and Town Hall,I1916,1916,2026-12-14,,,,
-2026-12-14,Gameplay,First Peasant mining trip and deposit,I2024,2024,2026-12-14,,,,
+2026-12-14,Gameplay,First Peasant mining trip and deposit,I2024,2024,2026-12-14,2026-12-15,2700,2026-12-15,2700
 2026-12-14,Gameplay,First movement after a Taunt order,I2319,2319,2026-12-14,,,,
 2026-12-14,Computer players,Training completion at an AI pass boundary,I2342,2342,,,,,
 2026-12-14,Computer players,Retreat changes on paired hits,I1633,1633,2026-12-14,,,,
 2026-12-14,Computer players,Summoning item timing on a first hit,I1651,1651,2026-12-14,,,,
 2026-12-14,Computer players,Timing of redirects during gathering,I1783,1783,2026-12-14,,,,
-2026-12-14,Gameplay,"Day clock starts one timer sample late after Lost Temple setup",I2359,2359,2026-12-14,,,,
-2026-12-14,Interface,"The Abomination’s info panel omits the Undead label",I2363,2363,2026-12-14,,,,
-2026-12-14,Interface,"Ability tooltips use wider line spacing and wrap differently from 1.29.2",I2364,2364,2026-12-14,,,,
-2026-12-15,Interface,"The low-mana error line is smaller and lower than in 1.29.2",I2372,2372,2026-12-15,,,,
-2026-12-15,Map scripts,"Scripted food changes update the maximum food score too early",I2389,2389,2026-12-15,,,,
-2026-12-15,Interface,"A paused Archmage keeps commands visible, 1.29.2 leaves the card empty",I2401,2401,2026-12-15,,,,
-2026-12-15,Interface,"Hero portrait shows 32 life where 1.29.2 shows 33 on a paused Archmage",I2405,2405,2026-12-15,,,,
-2026-12-15,Gameplay,"SubString returns 4096 bytes for a slice ending at 4095 in retail",I2410,2410,2026-12-15,,,,
-2026-12-15,Sound,"Human completion cues with authored volume 105 play about 3.6 dB too loud",I2415,2415,2026-12-15,,,,
-2026-12-15,Gameplay,"Rifleman damage follows the attack event after 0.20 s vs 0.17 s",I2420,2420,2026-12-15,,,,
-2026-12-15,Interface,"Arcane Tower lacks Feedback and highlights Stop while idle",I2424,2424,2026-12-15,,,,
-2026-12-15,Interface,"Militia lacks the blue status bar and highlights Back to Work while idle",I2430,2430,2026-12-15,,,,
-2026-12-15,Interface,"Orc Transport Ship shows six cargo slots instead of two rows of five",I2433,2433,2026-12-15,,,,
-2026-12-15,Gameplay,"Fresh group queries skip units awaiting RemoveUnit retirement",I2436,2436,2026-12-15,,,,
-2026-12-15,Sound,"The upkeep ring peaks 5.6 dB above the retail recording",I2437,2437,2026-12-15,,,,
-2026-12-15,Interface,"A selected Goblin Merchant omits the buyer’s inventory panel",I2450,2450,2026-12-15,,,,
-2026-12-15,Gameplay,"IsUnitVisible rejects script-hidden units on visible terrain",I2451,2451,2026-12-15,,,,
-2026-12-15,Map scripts,"Inferno landing gives different Footman life and Bstu readings",I2453,2453,2026-12-15,,,,
+2026-12-14,Gameplay,"Day clock starts one timer sample late after Lost Temple setup",I2359,2359,2026-12-14,2026-12-15,2568,2026-12-15,2568
+2026-12-14,Interface,"The Abomination’s info panel omits the Undead label",I2363,2363,2026-12-14,2026-12-15,2548,2026-12-15,2548
+2026-12-14,Interface,"Ability tooltips use wider line spacing and wrap differently from 1.29.2",I2364,2364,2026-12-14,2026-12-15,2573,,
+2026-12-15,Interface,"The low-mana error line is smaller and lower than in 1.29.2",I2372,2372,2026-12-15,2026-12-15,2573,,
+2026-12-15,Map scripts,"Scripted food changes update the maximum food score too early",I2389,2389,2026-12-15,2026-12-15,2555,2026-12-15,2555
+2026-12-15,Interface,"A paused Archmage keeps commands visible, 1.29.2 leaves the card empty",I2401,2401,2026-12-15,2026-12-15,2548,2026-12-15,2548
+2026-12-15,Interface,"Hero portrait shows 32 life where 1.29.2 shows 33 on a paused Archmage",I2405,2405,2026-12-15,2026-12-15,2558,2026-12-15,2558
+2026-12-15,Gameplay,"SubString returns 4096 bytes for a slice ending at 4095 in retail",I2410,2410,2026-12-15,2026-12-15,2549,2026-12-15,2549
+2026-12-15,Sound,"Human completion cues with authored volume 105 play about 3.6 dB too loud",I2415,2415,2026-12-15,2026-12-15,2560,,
+2026-12-15,Gameplay,"Rifleman damage follows the attack event after 0.20 s vs 0.17 s",I2420,2420,2026-12-15,2026-12-15,2612,2026-12-15,2612
+2026-12-15,Interface,"Arcane Tower lacks Feedback and highlights Stop while idle",I2424,2424,2026-12-15,2026-12-15,2553,2026-12-15,2553
+2026-12-15,Interface,"Militia lacks the blue status bar and highlights Back to Work while idle",I2430,2430,2026-12-15,2026-12-15,2556,2026-12-15,2556
+2026-12-15,Interface,"Orc Transport Ship shows six cargo slots instead of two rows of five",I2433,2433,2026-12-15,2026-12-15,2648,2026-12-15,2648
+2026-12-15,Gameplay,"Fresh group queries skip units awaiting RemoveUnit retirement",I2436,2436,2026-12-15,2026-12-15,2557,,
+2026-12-15,Sound,"The upkeep ring peaks 5.6 dB above the retail recording",I2437,2437,2026-12-15,2026-12-15,2560,,
+2026-12-15,Interface,"A selected Goblin Merchant omits the buyer’s inventory panel",I2450,2450,2026-12-15,2026-12-15,2553,2026-12-15,2553
+2026-12-15,Gameplay,"IsUnitVisible rejects script-hidden units on visible terrain",I2451,2451,2026-12-15,2026-12-15,2546,,
+2026-12-15,Map scripts,"Inferno landing gives different Footman life and Bstu readings",I2453,2453,2026-12-15,2026-12-15,2696,2026-12-15,2696
 2026-12-15,Gameplay,"The input-smart trace misses the last Smart order in stage 36",I2469,2469,2026-12-15,,,,
-2026-12-15,Map scripts,"Town Hall rally gives a trained Peasant order 851971 instead of 851970",I2471,2471,2026-12-15,,,,
-2026-12-15,Interface,"Space recalls an older attack alert over a newer quick position",I2475,2475,2026-12-15,,,,
-2026-12-15,Gameplay,"Carrion Swarm reverses damage callbacks for two targets hit together",I2478,2478,2026-12-15,,,,
-2026-12-15,Gameplay,"Entangled Mine targeted load and unload differ from 1.29.2",I2487,2487,2026-12-15,,,,
-2026-12-15,Gameplay,"A Wisp accepts a scripted Move while inside an Entangled Mine",I2488,2488,2026-12-15,,,,
-2026-12-15,Interface,"Shared-control same-type selection gathers Footmen from the wrong owner",I2491,2491,2026-12-15,,,,
-2026-12-15,Gameplay,"Haunted Mine ring slots sit 16 units southwest of their retail positions",I2495,2495,2026-12-15,,,,
-2026-12-15,Interface,"Ctrl+Shift-click adds only the clicked Footman",I2496,2496,2026-12-15,,,,
-2026-12-15,Gameplay,"SetHeroXP raises experience above the configured hero cap",I2504,2504,2026-12-15,,,,
-2026-12-15,Gameplay,"JASS real inequality distinguishes signed zero in 1.29.2",I2509,2509,2026-12-15,,,,
-2026-12-15,Gameplay,"Healing Salve uses BIrg and heals immediately on landing",I2510,2510,2026-12-15,,,,
-2026-12-15,Rendering,"Footman and Priest selection circles sit right and high on Lost Temple",I2516,2516,2026-12-15,,,,
-2026-12-15,Sound,"A restored sound can apply label policy to an unrelated sound slot",I2526,2526,2026-12-15,,,,
-2026-12-15,Gameplay,"ReviveHero omits the player hero revival-finish event",I2527,2527,2026-12-15,,,,
-2026-12-15,Gameplay,"UnitAddAbility(AInv) leaves a stock Peasant without inventory slots",I2530,2530,2026-12-15,,,,
-2026-12-15,Gameplay,"Raw X/Y setters relocate an idle Troll beside a Lost Temple tree",I2532,2532,2026-12-15,,,,
-2026-12-15,Gameplay,"Immediate potion order callbacks see an empty slot and current order 0",I2535,2535,2026-12-15,,,,
-2026-12-15,Sound,"Sleep loop 84 units right of the camera is silent on the left channel",I2537,2537,2026-12-15,,,,
-2026-12-15,Gameplay,"A fixed 99-point critical hit through Hardened Skin deals 186 in retail",I2538,2538,2026-12-15,,,,
-2026-12-15,Computer players,"Computer Heroes stop using healing potions on hits after LoadGame",I2541,2541,2026-12-15,,,,
+2026-12-15,Map scripts,"Town Hall rally gives a trained Peasant order 851971 instead of 851970",I2471,2471,2026-12-15,2026-12-15,2569,2026-12-15,2569
+2026-12-15,Interface,"Space recalls an older attack alert over a newer quick position",I2475,2475,2026-12-15,2026-12-15,2566,2026-12-15,2566
+2026-12-15,Gameplay,"Carrion Swarm reverses damage callbacks for two targets hit together",I2478,2478,2026-12-15,2026-12-15,2615,2026-12-15,2615
+2026-12-15,Gameplay,"Entangled Mine targeted load and unload differ from 1.29.2",I2487,2487,2026-12-15,2026-12-15,2565,2026-12-15,2565
+2026-12-15,Gameplay,"A Wisp accepts a scripted Move while inside an Entangled Mine",I2488,2488,2026-12-15,2026-12-15,2546,,
+2026-12-15,Interface,"Shared-control same-type selection gathers Footmen from the wrong owner",I2491,2491,2026-12-15,2026-12-15,2546,,
+2026-12-15,Gameplay,"Haunted Mine ring slots sit 16 units southwest of their retail positions",I2495,2495,2026-12-15,2026-12-15,2550,2026-12-15,2550
+2026-12-15,Interface,"Ctrl+Shift-click adds only the clicked Footman",I2496,2496,2026-12-15,2026-12-15,2546,,
+2026-12-15,Gameplay,"SetHeroXP raises experience above the configured hero cap",I2504,2504,2026-12-15,2026-12-15,2546,,
+2026-12-15,Gameplay,"JASS real inequality distinguishes signed zero in 1.29.2",I2509,2509,2026-12-15,2026-12-15,2549,2026-12-15,2549
+2026-12-15,Gameplay,"Healing Salve uses BIrg and heals immediately on landing",I2510,2510,2026-12-15,2026-12-15,2547,,
+2026-12-15,Rendering,"Footman and Priest selection circles sit right and high on Lost Temple",I2516,2516,2026-12-15,2026-12-15,2652,,
+2026-12-15,Sound,"A restored sound can apply label policy to an unrelated sound slot",I2526,2526,2026-12-15,2026-12-15,2547,,
+2026-12-15,Gameplay,"ReviveHero omits the player hero revival-finish event",I2527,2527,2026-12-15,2026-12-15,2546,,
+2026-12-15,Gameplay,"UnitAddAbility(AInv) leaves a stock Peasant without inventory slots",I2530,2530,2026-12-15,2026-12-15,2551,2026-12-15,2551
+2026-12-15,Gameplay,"Raw X/Y setters relocate an idle Troll beside a Lost Temple tree",I2532,2532,2026-12-15,2026-12-15,2565,2026-12-15,2565
+2026-12-15,Gameplay,"Immediate potion order callbacks see an empty slot and current order 0",I2535,2535,2026-12-15,2026-12-15,2618,2026-12-15,2618
+2026-12-15,Sound,"Sleep loop 84 units right of the camera is silent on the left channel",I2537,2537,2026-12-15,2026-12-15,2599,,
+2026-12-15,Gameplay,"A fixed 99-point critical hit through Hardened Skin deals 186 in retail",I2538,2538,2026-12-15,2026-12-15,2561,2026-12-15,2561
+2026-12-15,Computer players,"Computer Heroes stop using healing potions on hits after LoadGame",I2541,2541,2026-12-15,2026-12-15,2664,,
 2026-12-15,Gameplay,Carrion Swarm first contact on nearby units,P2476,,2026-12-15,2026-12-15,2476,2026-12-15,2476
 2026-12-15,Gameplay,Death and Decay marker removal on Stop,P2479,,2026-12-15,2026-12-15,2479,2026-12-15,2479
 2026-12-15,Gameplay,Impale lift at spell effect for near targets,P2484,,2026-12-15,2026-12-15,2484,2026-12-15,2484

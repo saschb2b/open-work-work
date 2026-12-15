@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "t_utils.h"
+#include "t_channel_clock.h"
 #include "../g_local.h"
 #include "../game/skills/s_skills.h"
 
@@ -1449,18 +1450,21 @@ TEST(wc3_ability_lifecycle, priestess_starfall_repeatedly_damages_enemies_in_are
     far_enemy->s.origin2.x = 151;
     far_enemy->s.origin.x = 151;
 
+    G_SeedRandom(1292);
     T_ASSERT(S_CastNoTargetSpell(caster, code));
     thinker = review_thinker(caster);
     T_NOT_NULL(thinker);
+    T_FEQ(near_ground->health.value, 1000, .001f);
+    channel_test_ticks(18);
     T_FEQ(near_ground->health.value, 960, .001f);
     T_FEQ(near_air->health.value, 960, .001f);
     T_FEQ(far_enemy->health.value, 1000, .001f);
     T_FEQ(ally->health.value, 1000, .001f);
 
-    level.time = 1999;
+    channel_test_ticks(4);
     G_RunEntity(thinker);
     T_FEQ(near_ground->health.value, 960, .001f);
-    level.time = 2000;
+    channel_test_ticks(5);
     G_RunEntity(thinker);
     T_FEQ(near_ground->health.value, 920, .001f);
     T_FEQ(near_air->health.value, 920, .001f);
@@ -1469,10 +1473,11 @@ TEST(wc3_ability_lifecycle, priestess_starfall_repeatedly_damages_enemies_in_are
 
     caster->s.origin2.x += 10;
     caster->s.origin.x += 10;
-    level.time = 3000;
+    level.time += FRAMETIME;
     G_RunEntity(thinker);
     T_ASSERT(!thinker->inuse);
     T_ASSERT(!G_GetChannel(caster) || G_GetChannel(caster)->code == 0);
+    channel_test_ticks(20);
     T_FEQ(near_ground->health.value, 920, .001f);
 
     G_SetSLKRows("AbilityData", old);
