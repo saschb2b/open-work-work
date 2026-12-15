@@ -86,25 +86,6 @@ bool S_CargoIsCorpseHolder(edict_t *transport) {
     return cargo_actor_ability_alias(transport, BZ_AMTC) != 0;
 }
 
-bool S_CorpseCargoIsStored(edict_t const *unit) {
-    return unit && (unit->aiflags & AI_CORPSE_IN_CARGO) != 0;
-}
-
-/* Stored corpse edicts keep their identity and decay state, but corpse-fed
- * abilities treat them as physically present at their current holder.  Do not
- * rely on the hidden edict's stale pre-load origin after the Wagon moves. */
-bool S_CorpseCargoPosition(edict_t const *corpse, vec2_t *out) {
-    edict_t *transport;
-
-    if (!corpse || !out) return false;
-    *out = corpse->s.origin2;
-    if (!S_CorpseCargoIsStored(corpse)) return true;
-    transport = S_CargoTransportForUnit(corpse);
-    if (!transport || !transport->inuse) return false;
-    *out = transport->s.origin2;
-    return true;
-}
-
 /* Identify Entangled Mines so their cargo count can drive the authored model animation. */
 static bool cargo_is_entangled_mine(edict_t *transport) {
     return cargo_actor_ability_alias(transport, MAKEFOURCC('A','e','g','m')) != 0;
@@ -458,7 +439,7 @@ static bool corpse_cargo_target_valid(edict_t *transport, edict_t *target) {
     return alias && S_SpellAllowsCorpseTarget(alias, transport, target);
 }
 
-bool S_CargoTryLoad(edict_t *transport, edict_t *target) {
+static bool cargo_try_load(edict_t *transport, edict_t *target, bool ordered) {
     if (!transport || !target || target == transport || M_IsDead(transport) || M_IsDead(target)) return false;
     /* Retail permits Wisps to rally to an unfinished Entangled Mine, but the
      * cargo transition itself must wait until its construction is complete. */
@@ -472,8 +453,17 @@ bool S_CargoTryLoad(edict_t *transport, edict_t *target) {
     if (!cargo_load_type_allowed(transport, target)) return false;
     if (!cargo_load_target_allowed(transport, target)) return false;
     if (!cargo_target_in_range(transport, target)) return false;
+    /* A mine's explicit Load gives the Wisp Board then Stop. Harvest boards on its own order. */
+    if (ordered && cargo_is_entangled_mine(transport)) {
+        G_PublishIssuedTargetOrder(target, G_OrderId("board"), transport, target->s.player, "board");
+        G_PublishIssuedImmediateOrder(target, G_OrderId("stop"), target->s.player, "stop");
+    }
     cargo_add_unit(transport, target);
     return S_CargoTransportForUnit(target) == transport;
+}
+
+bool S_CargoTryLoad(edict_t *transport, edict_t *target) {
+    return cargo_try_load(transport, target, false);
 }
 
 bool S_CargoIsEntangledHarvester(edict_t const *unit, edict_t *mine) {
@@ -649,7 +639,7 @@ static umove_t cargo_load_move_walk = { "walk", ai_cargo_load_walk, NULL, CAbili
  * its button does (TODO: a Burrow's script load is not measured). */
 static bool cargo_order_load(edict_t *transport, edict_t *target) {
     if (!cargo_board_target_valid(target, transport)) return false;
-    if ((transport->aiflags & AI_IMMOBILE) || !S_UnitCanTranslate(transport)) return S_CargoTryLoad(transport, target);
+    if ((transport->aiflags & AI_IMMOBILE) || !S_UnitCanTranslate(transport)) return cargo_try_load(transport, target, true);
     transport->orders->resource_goal = target;
     transport->goalentity = target;
     move_reset_progress(transport);
@@ -663,8 +653,10 @@ BZ_ABILITY_PROC(CAbilityCargoLoad) {
 
     switch (msg) {
     case A_ISSUED_TARGET_ORDER:
-        if (corpse_load || !call || !call->order || G_OrderId(call->order) != G_OrderId("load"))
-            return ABILITY_ORDER_UNHANDLED;
+        if (corpse_load || !call || !call->order) return ABILITY_ORDER_UNHANDLED;
+        /* Entangled Mines have Load but no separate Drop ability. */
+        if (G_OrderId(call->order) != G_OrderId("load"))
+            return cargo_is_entangled_mine(ent) ? CAbilityCargoDrop(ent, msg, call) : ABILITY_ORDER_UNHANDLED;
         return cargo_order_load(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
     case A_MOVE_LEAVE:
         if (!ent || ent->currentmove != &cargo_load_move_walk || (call && call->next_move_proc == CAbilityCargoLoad))

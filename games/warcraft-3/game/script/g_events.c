@@ -624,7 +624,8 @@ static void G_SettleRepositionedUnit(edict_t *ent) {
     ent->reposition_pending = false;
     if (!(ent->svflags & SVF_MONSTER) || (ent->svflags & SVF_DEADMONSTER) ||
         G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) || !G_UnitIsWorldActive(ent) ||
-        CM_PointIsPathableForRadiusFlags(&ent->s.origin2, ent->collision, M_UnitStaticPathingFlags(ent))) return;
+        /* Raw X/Y may leave the footprint overlapping a tree if the centre cell is open (#2532). */
+        CM_PointIsPathableForRadiusFlags(&ent->s.origin2, 0, M_UnitStaticPathingFlags(ent))) return;
     if (!G_FindUnitUnstuckPosition(ent, &ent->s.origin2, &position) ||
         !memcmp(&position, &ent->s.origin2, sizeof(position))) return;
     ent->s.origin2 = position;

@@ -571,8 +571,9 @@ candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (gr
 blockers in the mover's overlapping collision domain(s). Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
-coordinate setters; do not route them through the unstuck search. After the script, the next simulation step settles a
-unit they left on statically blocked ground, a doodad or a cliff, which our routing could not walk out of
+coordinate setters. The next simulation step tests only the centre cell. In 1.29.2 an idle Forest Troll Berserker
+stayed at (1872, -720) beside a Lost Temple tree through 8 s, even though its footprint overlapped blocked terrain
+([#2532](https://github.com/saschb2b/open-work-work/issues/2532)). Only a blocked centre triggers recovery
 (`G_SettleRepositionedUnit` in `g_events.c`). A unit they put onto other units stays there, as in 1.29.2: settling those
 too spread `move-u-pocket.j`'s wall of overlapping paused Footmen onto a 64-unit grid
 ([#1828](https://github.com/saschb2b/open-work-work/issues/1828), `t_set_unit_x_overlap.c`).
