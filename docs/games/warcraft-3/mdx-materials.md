@@ -195,8 +195,10 @@ ribbon keep their mapping.
 
 The probe is `tools/parity/probes/forcewall-streaks.j`: two `Forcewall.mdl` effects on flat ground, with a Footman
 beside each, seen nearly side-on. In Footman heights, a streak is 4.8 tall in retail and 4.5 in ours. In Pudge Wars
-1.25 the two `YOtf` walls (placed at z −128 in a river) still stand taller in ours than in retail. That comes from
-the doodad's height, not the particles, and is still to be measured (#1943).
+1.25 the two `YOtf` walls (placed at z −128 in a river) drew taller here than in retail. The controlled #1943
+replay isolated an origin difference by comparing [fixed and unfixed doodads at the same authored heights](doodad-animation.md#map-placement-height).
+Some submerged streaks still reach farther down in retail even when the origins are matched. The placement
+probe did not retest the original map.
 
 ## World ribbon lifetime (#1161)
 

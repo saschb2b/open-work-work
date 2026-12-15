@@ -13,6 +13,21 @@ The map's `war3map.doo` placement owns each doodad's type, position, variation, 
 
 Changing a doodad animation is presentation state only.  It does not turn the doodad into a destructable and does not change its pathing footprint.
 
+## Map placement height
+
+Ordinary nonfloating doodads with `W3_PLACE_FIXED_Z` (bit 4 of the `war3map.doo` flags) use the
+record's absolute Z. Without the bit, map spawn takes Z from `CM_GetHeightAtPoint` at the placement
+XY. That query reads the ground under water. `G_SpawnEntities` applies this rule to known doodad
+rows before spawning them. Floating doodads retain their record Z. Special terrain doodads use their
+own footprint and terrain path, and destructables such as bridges have a separate spawn path.
+
+The #1943 probe used `D000` inherited from `YOtf` with the stock Forcewall model. It placed the same
+three record heights (−128, 0, +128) on dry ground at 0, raised ground at 128, and a bed at −192 under
+a water surface at 6.4. The retail rows with flags 2 followed the ground. Flags 6 and scripted effects
+with explicit Z kept the three authored heights. A wheelbarrow at record Z 160 followed the ground
+with flags 2 and kept 160 with flags 6. Static effects at Z 128, 256 and 384 served as screen-space
+height references. `wc3_doodad_placement_height.*` tests the map spawn path.
+
 ## Runtime Flow
 
 ```text
