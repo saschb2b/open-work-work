@@ -123,9 +123,10 @@ TEST(wc3_chat_message_stack, active_transmission_keeps_its_message_and_chat) {
     ent->client->ps.texts[PLAYERTEXT_DIALOGUE] = "Transmission";
     cms_say(ent, "Here");
     cms_capture(ent, UI_WriteDialoguePresentation);
-    T_EQ(cms_written.count, 2);
+    T_EQ(cms_written.count, 3);
     T_STREQ(cms_written.text[0], "Transmission");
-    T_ASSERT(strstr(cms_written.text[1], "CustomProfile|r: Here"));
+    T_STREQ(cms_written.text[1], "Map text");
+    T_ASSERT(strstr(cms_written.text[2], "CustomProfile|r: Here"));
     ent->client->ps.texts[PLAYERTEXT_DIALOGUE] = NULL;
     cms_capture(ent, UI_WriteDialoguePresentation);
     T_EQ(cms_written.count, 2);

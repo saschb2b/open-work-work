@@ -16,8 +16,8 @@ The server owns transmission/message state in `games/warcraft-3/game/client_s`:
 - `PLAYERTEXT_SPEAKER` / `PLAYERTEXT_DIALOGUE` — resolved map strings.
 - `cinematic_voice_end_time` — end of `Portrait Talk`; the scene may remain.
 - `cinematic_end_time` — end of the complete transmission scene.
-- `message` — one ordinary transient `DisplayText*` message, including
-  position and expiry time.
+- `message` — the ordinary transient `DisplayText*` stack, including
+  position and each line's expiry time.
 - `message_log` — bounded historical `DisplayText*` and transmission entries
   used by the single-player Message Log; its lifetime is independent from
   `message` and the active transmission.
@@ -44,15 +44,14 @@ resolve TRIGSTR speaker/text
 ```text
 CLIENT_UI_GAME
   -> LAYER_PORTRAIT: temporary transmission portrait
-  -> LAYER_MESSAGE: yellow speaker name + dialogue
+  -> LAYER_MESSAGE: yellow speaker name + dialogue, ordinary text, and chat
 
 CLIENT_UI_CINEMATIC
   -> LAYER_CINEMATIC: CinematicPanel portrait/speaker/dialogue
 ```
 
 A gameplay transmission does not set `CLIENT_UI_CINEMATIC`. When it expires,
-`G_RunClients` clears transmission state, restores the selected-unit portrait,
-and restores an ordinary timed message if that message is still alive.
+the HUD restores the selected-unit portrait and removes the subtitle from the next layout.
 
 `ForceCinematicSubtitles` is registered and consumes its boolean argument, but
 current Warsmash effectively renders gameplay transmission subtitles regardless
@@ -138,26 +137,29 @@ After voice expiry it requests `Portrait` until `cinematic_end_time` clears the
 scene. This allows Blizzard.j's transmission portrait hang time to remain
 visible without forcing the talking animation for the entire hang period.
 
+In the Lost Temple #2108 probes, retail displayed a gameplay portrait while a single-player choice dialog was
+open, whether the transmission started before or after the dialog. With subtitles forced by the map, the
+subtitle appeared beside earlier game text and chat. The portrait returned to the selected unit during a long
+dialog hold and during an explicit `PauseGame(true)`. An early dismissal left the still-active scene visible.
+The default-subtitle run showed the portrait but no subtitle in either normal play or under the dialog. Its timer
+dialog held at `00:00:30` while the portrait and older text aged. The exact subtitle fade tail and the original
+Troll And Elves scene remain [open on #2108](https://github.com/saschb2b/open-work-work/issues/2108).
+
+`UI_UpdateTransmissionLifetime` uses the game clock on ordinary frames. In the two measured paused gameplay
+cases, `UI_AgeTextMessages` moves each live deadline back by the paused delta or expires it when that delta reaches
+the remaining time. It checks the remaining time before subtracting because the game clock can still be near zero.
+Cinematic-mode scenes and other pause sources keep their existing clock behavior.
+
 ## Ordinary Text Messages
 
-`DisplayTimedTextToPlayer` stores its JASS X/Y coordinates and explicit
-lifetime. `DisplayTextToPlayer` passes the untimed sentinel to `UI_ShowText`,
-which derives the current compatibility duration as:
-
-```text
-strlen(resolved text) / 6 + 5 seconds
-```
-
-The current HUD intentionally retains one **active** ordinary message per
-player because `LAYER_MESSAGE` is a single server-authored layer. A new
-ordinary message replaces the previous transient message state. Independently,
+`DisplayTimedTextToPlayer` stores its JASS X/Y coordinates and explicit lifetime in the game-text stack.
+`DisplayTextToPlayer` uses `UI_MessageDuration`, which derives the hold from the resolved text length.
 `UI_ShowText` appends the formatted text to the bounded `message_log` history.
 `SetCinematicScene` records the same speaker/dialogue formatting used by the
 gameplay transmission overlay only while the player is in gameplay UI mode, so
 narrator/tutorial prompts and `DisplayText*` hints share the retained F12
 history. Cutscene-mode dialogue and blank cinematic clear calls are not
-recorded. `ClearTextMessages` clears only the active ordinary message and
-leaves that historical log intact.
+recorded. `ClearTextMessages` clears the ordinary game-text stack and leaves the transmission, chat, and history.
 
 Command errors are deliberately different: established Warcraft failures are
 resolved from their `CommandStrings` key and written to the dedicated
@@ -166,9 +168,8 @@ recorded in Message Log history, and is replaced by the next command failure.
 Engine-specific failures without a confirmed Warcraft key use the same
 dedicated presentation through `G_ShowCommandErrorText`.
 
-During a gameplay transmission, `LAYER_MESSAGE` belongs to the transmission.
-An ordinary message started underneath it retains its own expiry time and is
-shown after the transmission only if it has not expired.
+`WriteMessageLayer` composes the active subtitle as the newest displayed line without modifying ordinary text,
+its positions or its lifetimes. The ordinary messages use their existing clipping area and chat uses its own area.
 
 ## Direct Local-Player Text Calls
 
