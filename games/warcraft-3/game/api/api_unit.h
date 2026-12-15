@@ -115,6 +115,16 @@ uint32_t GetUnitFlyHeight(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
 }
+/* The 1.29.2 query also returned true for Locust, hidden units and retained corpses (#2001). */
+uint32_t BlzIsUnitSelectable(jass_t *j) {
+    return jass_pushboolean(j, jass_checkhandle(j, 1, "unit") != NULL);
+}
+
+uint32_t BlzUnitInterruptAttack(jass_t *j) {
+    S_AttackInterrupt(jass_checkhandle(j, 1, "unit"));
+    return 0;
+}
+
 /* Retail 1.31+ BlzGetUnitZ returns terrain height under the unit without GetUnitFlyHeight. */
 uint32_t BlzGetUnitZ(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1383,6 +1393,13 @@ uint32_t UnitApplyTimedLife(jass_t *j) {
      * Dispel Magic and Control Magic took it (unit-buff-timers-3.j). UnitRemoveType takes it back, as for UnitAddType. */
     whichUnit->script_unit_types |= 1u << WC3_UNIT_TYPE_SUMMONED;
     whichUnit->script_unit_types_removed &= ~(1u << WC3_UNIT_TYPE_SUMMONED);
+    return 0;
+}
+
+uint32_t BlzUnitCancelTimedLife(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    /* Retail expires the timer immediately, including while paused. The summoned type alone is insufficient. */
+    if (S_SpellRemoveTimedLife(whichUnit)) return KillUnit(j);
     return 0;
 }
 /* 1.29.2 runs a script order's ISSUED_ORDER triggers before the Issue* or Group* native returns (#1274, probe
