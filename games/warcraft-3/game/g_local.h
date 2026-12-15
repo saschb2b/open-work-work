@@ -3118,7 +3118,7 @@ typedef enum {
 
 /* Transient captain orders: record the destination actually issued to each
  * member, so amphibious planning cannot strand CaptainAtGoal at an
- * unreachable original coordinate. Bot/AI VMs are not saved. */
+ * unreachable original coordinate. */
 typedef struct {
     edict_t *unit;
     vec2_t destination;
@@ -3164,8 +3164,7 @@ typedef struct {
 
 /* One AI town of a player (bot_t.towns; g_bot.c and the town natives of api_ai.h). Its index is the town id of
  * common.ai and never changes. A town is the place a hall stood on first and outlives that hall: the site keeps its
- * mine, its units and its build centre, so the script can ask for a hall there again. Not saved, as no bot state is:
- * a loaded game lists the standing halls afresh. */
+ * mine, its units and its build centre, so the script can ask for a hall there again after loading. */
 typedef struct {
     vec2_t origin; /* the hall's position, as last seen standing */
     edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
@@ -3213,7 +3212,7 @@ typedef enum {
 } botHomingState_t;
 
 /* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
- * the AI's end. Bot state is not saved. */
+ * the AI's end. */
 typedef struct {
     edict_t *unit;
     uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */

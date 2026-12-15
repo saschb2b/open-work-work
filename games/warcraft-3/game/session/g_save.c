@@ -1,4 +1,5 @@
 #include "g_save.h"
+#include "ai/bot_save.h"
 #include "core/g_timer.h"
 #include "hud/chat_lines.h"
 #include "skills/s_skills.h"
@@ -279,7 +280,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 142 retains the newest-first pickup order of each inventory (native 282). */
 /* Browser version 143 stores ten passenger references per hold (native 283). */
 /* Browser version 144 saves Hero name cycles (native 284). */
-static uint32_t const save_version = 144;
+/* Browser version 145 restores player AI programs and policy (native 285). */
+static uint32_t const save_version = 145;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -500,7 +502,8 @@ static uint32_t const save_version = 144;
 /* Version 282 retains the newest-first pickup order in each raw inventory record (#1652). */
 /* Version 283 expands cargo_t.units from eight to ten saved edict references (#2433). */
 /* Version 284 saves the entries drawn from each Hero type's name list. */
-static uint32_t const save_version = 284;
+/* Version 285 restores private player AI programs and policy (#2541). */
+static uint32_t const save_version = 285;
 
 #endif
 
@@ -2399,7 +2402,9 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             fieldRing_t const *ring = (fieldRing_t const *)fields->flags;
             uint32_t read = *(uint32_t *)(base + ring->read_ofs), write = *(uint32_t *)(base + ring->write_ofs);
             count = write - read;
-            if (count > fields->array_size || !SaveBytes(f, &count, sizeof(count))) return false;
+            /* Registrations keep their absolute since ordinal, even when the queue is empty. */
+            if (count > fields->array_size || !SaveBytes(f, &read, sizeof(read)) ||
+                !SaveBytes(f, &count, sizeof(count))) return false;
             FOR_LOOP(i, count) if (!WriteMappedFields(f, ring->fields, ring->slot(read + i))) return false;
             break;
         }
@@ -2501,11 +2506,13 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             break;
         case F_STRUCT_RING: {
             fieldRing_t const *ring = (fieldRing_t const *)fields->flags;
-            if (!LoadBytes(f, &count, sizeof(count)) || count > fields->array_size) return false;
-            *(uint32_t *)(base + ring->read_ofs) = *(uint32_t *)(base + ring->write_ofs) = 0;
+            uint32_t read;
+            if (!LoadBytes(f, &read, sizeof(read)) || !LoadBytes(f, &count, sizeof(count)) ||
+                count > fields->array_size || count > UINT32_MAX - read) return false;
+            *(uint32_t *)(base + ring->read_ofs) = *(uint32_t *)(base + ring->write_ofs) = read;
             if (!ring->reserve(count)) return false;
-            *(uint32_t *)(base + ring->write_ofs) = count;
-            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, ring->slot(i))) return false;
+            *(uint32_t *)(base + ring->write_ofs) = read + count;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, ring->slot(read + i))) return false;
             break;
         }
         case F_FUNCTION_LIST:
@@ -3238,6 +3245,7 @@ bool WriteGame(cstring_t filename) {
     if (!WriteHashtables(f)) { fprintf(stderr, "WC3 SaveGame: failed at hashtables\n"); goto done; }
     if (!WriteJass(f)) { fprintf(stderr, "WC3 SaveGame: failed at jass\n"); goto done; }
     if (!G_WriteHeroNames(f)) { fprintf(stderr, "WC3 SaveGame: failed at Hero names\n"); goto done; }
+    if (!G_BotSnapshot(&(jassSnapshot_t){ f, WriteJassBytes }, false)) goto done;
     if (!WriteFooter(f)) { fprintf(stderr, "WC3 SaveGame: failed at footer/checksum\n"); goto done; }
     ok = true;
 done:
@@ -3438,6 +3446,7 @@ bool ReadGame(cstring_t filename) {
      * the snapshot version rejects older layouts before reconstruction. */
     if (!ReadJass(f)) { fprintf(stderr, "WC3 LoadGame: failed at jass\n"); goto failed_entities; }
     if (!G_ReadHeroNames(f)) { fprintf(stderr, "WC3 LoadGame: failed at Hero names\n"); goto failed_entities; }
+    if (!G_BotSnapshot(&(jassSnapshot_t){ f, ReadJassBytes }, true)) goto failed_entities;
     {
         saveFooter_t footer;
         /* ReadFooter already verified the checksum. The current payload must
@@ -3451,7 +3460,6 @@ bool ReadGame(cstring_t filename) {
     G_ResetSelectionSoundState();
     G_ResetClientViews(); /* a loaded game's machines get their views as the server names them */
     UI_ResetChatLines();
-    FOR_LOOP(i, MAX_PLAYERS) G_BotClearRemovedGuards(&level.bots[i]);
     G_CommandErrorReset();
     G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;
@@ -3515,6 +3523,7 @@ bool ReadGame(cstring_t filename) {
     return true;
 failed_entities:
     /* A rejected restore owns no usable gameplay records, even after a late VM/footer error. */
+    G_BotShutdown();
     G_PoolsReset();
     fclose(f);
     return false;

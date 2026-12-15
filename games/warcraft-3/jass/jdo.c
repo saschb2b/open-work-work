@@ -157,6 +157,8 @@ static const jassSyntax_t jass_syntax[] = {
     [JASS_MODE_JASS] = { JASS_DELIMITERS, JASS_ParseTokens },
     [JASS_MODE_JASS_MISSING] = { JASS_DELIMITERS, JASS_ParseTokens },
     [JASS_MODE_CHECK_NAMES] = { JASS_DELIMITERS, JASS_ParseTokens },
+    [JASS_MODE_AI] = { JASS_DELIMITERS, JASS_ParseTokens },
+    [JASS_MODE_AI_RESTORE] = { JASS_DELIMITERS, JASS_ParseTokens },
 };
 
 
@@ -2806,7 +2808,16 @@ bool jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode) {
     jassprogram_t *owned = JASSALLOC(jassprogram_t);
     owned->tokens = program;
     ADD_TO_LIST(owned, jass_root(j)->programs);
-    jass_evalprogram(j, program);
+    jassdict_t *previous = j->globals;
+    if (mode == JASS_MODE_AI_RESTORE) {
+        FOR_EACH_LIST(token_t const, token, program) {
+            if (token->type == TT_GLOBAL) jass_addglobal(j, jass_declare(j, token));
+            else eval_SINGLETOKEN(j, token);
+        }
+    } else jass_evalprogram(j, program);
+    /* Only common.j constants are reconstructed. Keep the parsed tokens intact for program identity. */
+    if (mode == JASS_MODE_AI || mode == JASS_MODE_AI_RESTORE)
+        for (jassdict_t *item = j->globals; item != previous; item = item->next) item->value.constant = false;
     return !jass_rterror_pending(j);
 }
 

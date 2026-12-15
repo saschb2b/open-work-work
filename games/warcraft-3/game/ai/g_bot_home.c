@@ -214,8 +214,7 @@ static bool G_BotDropHome(edict_t *unit) {
     return found;
 }
 
-/* A loaded edict can have both the same address and the same spawn time as one from the old game.
- * The bot's runtime assignments are not saved, even when there is no AI script. */
+/* Drop the outgoing assignments before restoring any saved AI, even for slots without a script. */
 void G_BotClearRemovedGuards(bot_t *bot) {
     if (!bot->vm) ARRAY_COUNT(bot->homing) = 0;
     if (bot->removed_guards) gi.MemFree(bot->removed_guards);
