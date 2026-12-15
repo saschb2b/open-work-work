@@ -254,6 +254,13 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 291 (browser 151) registers `S_ChannelPulseThink` for Death and Decay and Starfall.
+Each private helper retains its area and recipient identities and its next simulation deadline
+in `freetime`. The area thinker keeps the random state in `variation`. Loading between hits
+restores both the outstanding hit and the subsequent sequence. Version 290 (browser 150)
+and earlier are rejected. Run `wc3_channel_pulses.*`, `wc3_death_and_decay_marker.*` and
+`wc3_save.rejects_prior_save_versions`.
+
 Version 290 (browser 150) saves the detector's contact bits, the latest edict serial at the
 scan and the offset from its creation timer to the frame boundary. The next scan follows
 from the saved spawn time and offset. Recomputing from current positions would lose a

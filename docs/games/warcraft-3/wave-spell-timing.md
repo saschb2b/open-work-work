@@ -103,26 +103,20 @@ updates membership every half second, and clears its own markers when the channe
 status source already persisted in saves, so ending an overlapping cast preserves the other's markers.
 Test: `t_death_and_decay_marker.c`.
 
-Damage has its own timing. In two identical target clusters ordered at 5.000 s, retail first dealt damage
-at 5.435–6.408 s, depending on the victim, while Open Work Work first pulsed for everyone at 5.400 s.
-That timing difference also affects which targets receive a last hit when the Lich dies or is ordered to stop.
+Damage has its own timing. In two identical target clusters ordered at 5.000 s, 1.29.2 first dealt damage
+at 5.435–6.408 s, depending on the victim. The first damage follows entry by about 0.01–1.01 s. Each
+subsequent hit advances that recipient's deadline by exactly one second. Tree damage and area art
+stay on the original one-second area clock.
 
 For both spells, `tools/parity/probes/channel-lethal-callback.j` kills the caster inside the first
-Footman's damage callback. With two Footmen in range, 1.29.2 recorded one hit, one ENDCAST and
-no FINISH per cast. Checking the channel only at the start of the pulse allowed the second hit here.
-After each damage call, `area_channel_continues` checks the thinker, owner and cast serial before
-the loop can damage another unit or tree. The normal channel cleanup still owns ENDCAST and
-marker removal. This test counts hits independently of which Footman gets hit first.
-
-Starfall and Tranquility used to pulse at the very end of their duration as well, one more than duration / interval
-(Tranquility healed 16 times in 15 s). Their tooltips give a rate and a length ("`<AEtq,DataA1>` hit points per
-second. Lasts `<AEtq,Dur1>` seconds"), which is duration / interval pulses; they now check the end before the pulse,
-as Death and Decay always did. This count is inferred from the tooltips. The Starfall traces below
-show that the actual number of hits varies by recipient.
+Footman's damage callback. With two Footmen in range, both engines recorded one hit, one ENDCAST and
+no FINISH per cast. `S_AreaChannelContinues` checks the thinker, owner and cast serial before
+an individual hit and after a damage callback that could invalidate later work such as hit art
+or the next tree. The channel end is exclusive.
 
 **Starfall pierces spell immunity** (#1815). `tools/parity/probes/hero-effects-nelf.j`, round "Starfall" (level 1,
 2000-life units of 0 armor): a magic-immune Footman (`hfoo` + `ACmi`) took 28 to 30 stars of 50 as the plain Footman
-did, and an Archmage took 35 a star (the armor table's Hero 0.70). `starfall_think` deals each star through
+did, and an Archmage took 35 a star (the armor table's Hero 0.70). `starfall_strike` deals each star through
 `S_SpellDamageUltimate(..., false)` and keeps Starfall's `DataC` building reduction in floating point. A Scout
 Tower takes 50 × 0.35 = 17.5 per hit in both its health and its damage callback. Tests:
 `t_starfall_spell_immune.c`, `t_starfall_building_damage.c`.
@@ -131,8 +125,44 @@ In two matching groups of stationary targets, both casts reached EFFECT at 3.500
 ranged from 5.127 to 6.564 s. The full-channel Footman's first three hits were 5.127, 6.621 and 8.752 s. The
 immune Footman's were 5.843, 6.681 and 8.047 s. The changing intervals rule out a single shared phase or fixed
 per-target offset. Retail landed 26–29 hits per target in the full group and 1–2 in the group stopped at
-7.250 s, with no hits after either channel ended. Open Work Work still hits on EFFECT and every 1.5 s while
-channeling. The mechanism behind the retail delay and any state that must persist remain open in #1815.
+7.250 s, with no hits after either channel ended.
+
+**Independent recipient clocks** (#1803, #1815). Run
+`python3 tools/oww.py parity tools/parity/probes/channel-intervals.j --record --timeout 112`.
+Group hit rows by unit, subtract the same caster's EFFECT from the first hit and take successive
+differences for all later hits. Compare these distributions across engines. A row-by-row diff will
+also report differences in the random draws and the relative order of independent targets.
+
+| 64 stationary targets per spell | Previous | Current | Retail 1.29.2 |
+|---|---:|---:|---:|
+| Death and Decay first hit after EFFECT, s | 0 | 0.038–1.000 | 0.031–1.000 |
+| Death and Decay intervals of one second within 0.1 ms | 1,600 | 1,600 | 1,600 |
+| Starfall hits in 45 s | 1,920 | 1,750 | 1,738 |
+| Starfall hits per recipient | 30 | 24–30 | 25–30 |
+| Starfall mean interval, s | 1.500 | 1.591 | 1.610 |
+| Starfall interval standard deviation, s | 0 | 0.408 | 0.396 |
+
+The 1,674 retail intervals between stars span 0.612–2.575 s with a triangular distribution
+centred near 1.6 s. To vary the authored interval, add `--import war3map.w3a=FILE` with
+an original-object override for `AEsf`, field `Esf2`, type unreal (2), level 1, data column 2.
+Type real (1) gave identical retail results for both settings and is an invalid control.
+The same 64-target recording with each override gave these results.
+
+| Authored interval | Current mean | Retail mean | Current hits | Retail hits |
+|---|---:|---:|---:|---:|
+| 0.5 s | 0.718 s | 0.724 s | 3,922 | 3,893 |
+| 3.0 s | 3.092 s | 3.092 s | 881 | 888 |
+
+`s_channel_pulse.c` models the measured spread using independent uniform draws in seconds.
+Each interval is `0.1 + max(0, Esf2 - U) + V`, with an extra uniform second of spread on
+entry. The first-hit and interval distributions constrain this model. Retail's exact random
+number sequence is unknown. A single draw seeds the cast's saved `variation` and later hits
+use that state, independently of area art. Each target has a private, non-networked
+`S_SpellIdentityThinker` recording its next hit. The frame hit clock orders those deadlines
+relative to script timers. The area scan keeps existing deadlines and retires lost contacts.
+Targets teleported away at 3.050 s still took pending hits until the 3.400 s Decay and
+3.500 s Starfall scans. Moving at 3.550 s shifted those cutoffs by half a second.
+Removing a target or ending the spell invalidates pending hits immediately.
 
 The re-entry control for #1803 and #1815 runs with
 `python3 tools/oww.py parity tools/parity/probes/channel-return.j --record --timeout 70`.
@@ -154,10 +184,10 @@ Each seed reproduced twice on 1.29.2. For the other run change `SetRandomSeed(84
 Death and Decay lost `BUdd` outside and resumed with a different fractional second.
 Its stationary partner kept hitting at exactly one-second intervals. Starfall also varied
 on the stationary partner (seed 846 gave 3.354, 5.282, 7.418). Neither returning unit
-took damage outside. Native first hit both pairs on EFFECT and returned them to the
-shared beat, at 3.400 and 4.500 respectively, on both seeds. These observations rule
-out a fixed phase that survives leaving Death and Decay. They do not determine the
-random distribution or when Starfall selects recipients.
+took damage during that absence. In the native seed 846 run the returning Death and Decay
+target took damage at 2.289 s, left at 2.300 s, returned at 4.050 s and took damage at
+4.458, 5.458 and 6.458 s. The returning Starfall target took hits at 6.960, 8.425 and
+9.992 s after coming back at 5.450 s.
 
 Earthquake's second is not a field either, but its `DataB` label and tooltip ("`<AOeq,DataB1>` damage per second to
 buildings ... Lasts `<AOeq,Dur1>` seconds") give it, as `Udd1` does Death and Decay's; the engine already pulsed so,
