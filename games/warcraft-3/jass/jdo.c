@@ -386,7 +386,12 @@ static bool jass_eventid_family(cstring_t type) {
     return false;
 }
 
-static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
+/* Retail's real == accepts a strict absolute tolerance. Real != compares the promoted operands exactly. */
+static bool real_eq(float a, float b, bool approximate) {
+    return a == b || (approximate && fabsf(a - b) < 0.001f);
+}
+
+static bool var_eq(jassVar_t const *a, jassVar_t const *b, bool approximate) {
     switch ((a->value == NULL) + (b->value == NULL)) {
         case 2: return true;
         case 1: {
@@ -407,11 +412,11 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
          * `exitwhen i == Missiles_SWEET_SPOT` (a constant real) from ever ending, spawning dummies forever. */
         bool const an = jass_getvarbasetype(a) == jasstype_integer || jass_getvarbasetype(a) == jasstype_real;
         bool const bn = jass_getvarbasetype(b) == jasstype_integer || jass_getvarbasetype(b) == jasstype_real;
-        return an && bn && jass_numbervalue(a) == jass_numbervalue(b);
+        return an && bn && real_eq(jass_numbervalue(a), jass_numbervalue(b), approximate);
     }
     switch (jass_getvarbasetype(a)) {
         case jasstype_integer: return !memcmp(a->value, b->value, sizeof(int32_t));
-        case jasstype_real: return !memcmp(a->value, b->value, sizeof(float));
+        case jasstype_real: return real_eq(*(float const *)a->value, *(float const *)b->value, approximate);
         case jasstype_string: return !strcmp(a->value, b->value);
         case jasstype_boolean: return !memcmp(a->value, b->value, sizeof(bool));
         case jasstype_code: return !memcmp(a->value, b->value, sizeof(handle_t));
@@ -430,11 +435,11 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
 }
 
 uint32_t __eq(jass_t *j) {
-    return jass_pushboolean(j, var_eq(jass_stackvalue(j, 1), jass_stackvalue(j, 2)));
+    return jass_pushboolean(j, var_eq(jass_stackvalue(j, 1), jass_stackvalue(j, 2), true));
 }
 
 uint32_t __ne(jass_t *j) {
-    return jass_pushboolean(j, !var_eq(jass_stackvalue(j, 1), jass_stackvalue(j, 2)));
+    return jass_pushboolean(j, !var_eq(jass_stackvalue(j, 1), jass_stackvalue(j, 2), false));
 }
 
 uint32_t __not(jass_t *j) {
