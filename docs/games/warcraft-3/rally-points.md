@@ -38,7 +38,7 @@ Right-click point handling preserves the existing formation-aware SmartPoint pat
 
 Rally is a control operation, not a consequence of selection. `SmartPoint` and the Rally point/entity target callbacks iterate `FOR_CONTROLLABLE_SELECTED_UNITS`, and `rally_command` validates the focused producer with `G_UnitCanControl`. Selecting an enemy or neutral producer for inspection must therefore never change its Rally target. See [selection-and-control.md](selection-and-control.md).
 
-An untouched producer uses `RALLY_TARGET_SELF`. Explicitly clicking the producer stores an entity target to preserve the Smart order selected by the player; both states resolve to the same producer for the marker and JASS getters.
+An untouched producer uses `RALLY_TARGET_SELF`. Explicitly clicking the producer stores an entity target to preserve the Smart order selected by the player. Both states resolve to the producer for the marker and `GetUnitRallyUnit`.
 
 ## Production handoff
 
@@ -70,9 +70,13 @@ Destroyed destructable and consumed/removed item semantics are intentionally not
 
 The following declared natives are registered and read the same producer state:
 
-- `GetUnitRallyPoint` returns the resolved target's current X/Y. Widget rallies therefore follow the widget's current position.
+- `GetUnitRallyPoint` returns (0, 0) for the untouched self-rally. For an explicit ground or widget target it returns the resolved target's current X/Y, so widget rallies follow the widget.
 - `GetUnitRallyUnit` returns the widget only when it is a unit. The default self-rally of a producer therefore returns the producer.
 - `GetUnitRallyDestructable` returns the widget only when it is a destructable.
+
+A Smart click on bare ground updates the rally target while `GetUnitCurrentOrder` reads zero, as measured for the
+Barracks in `tools/parity/probes/input-smart.j` stage 27 ([#1976](https://github.com/saschb2b/open-work-work/issues/1976)).
+The engine uses the issued Smart record for its point-order events. The zero result applies to script current-order reads.
 
 There is no JASS rally-item getter in `common.txt`, although the runtime rally state may store an item widget.
 
