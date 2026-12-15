@@ -64,13 +64,41 @@ static float tinker_form_stat(uint32_t engineering_rank, uint32_t data) {
 }
 
 float S_TinkerRoboArmor(edict_t const *unit) {
-    return unit && unit->class_id == TINKER_ROBOT ?
+    return unit && unit->class_id == TINKER_ROBOT && !M_IsDead(unit) ?
         tinker_form_stat(S_TinkerEngineeringRank(unit), 6) : 0.0f;
 }
 
 int32_t S_TinkerRoboStrBonus(edict_t const *unit) {
-    return unit && unit->class_id == TINKER_ROBOT ?
+    return unit && unit->class_id == TINKER_ROBOT && !M_IsDead(unit) ?
         (int32_t)tinker_form_stat(S_TinkerEngineeringRank(unit), 5) : 0;
+}
+
+/* #2194: a killed Robo-Goblin keeps Nrob for the corpse, without the form's armor or Strength. The death
+ * callback already sees these changes. Keep any script adjustment to the total armor made during the form. */
+void S_TinkerOnDeath(edict_t *unit) {
+    if (unit->class_id != TINKER_ROBOT || !G_UnitIsHero(unit)) return;
+    uint32_t const rank = S_TinkerEngineeringRank(unit);
+    float const armor = unit->unit_state->armor_value - tinker_form_stat(rank, 6);
+    doodadHero_t *hero = &unit->unit_state->hero;
+    hero->str = MAX(0, (int64_t)hero->str - (int32_t)tinker_form_stat(rank, 5));
+    G_RecomputeHeroStats(unit);
+    unit->unit_state->armor_value = armor;
+}
+
+/* Revival changes the original handle back to Ntin before its life and mana are restored. No cast occurs. */
+void S_TinkerBeforeRevive(edict_t *unit) {
+    if (unit->class_id != TINKER_ROBOT) return;
+    if (!G_TransformUnitType(unit, TINKER_NORMAL)) {
+        fprintf(stderr, "WC3 Robo-Goblin: could not restore Tinker form on revival for unit %u\n", unit->s.number);
+    }
+}
+
+/* A repeated explicit order for the form the Tinker already has is refused. The command card chooses direction
+ * from the current form, so casts from it do not need this explicit-order check. */
+bool S_TinkerCanOrder(edict_t const *unit, uint32_t code, cstring_t order) {
+    int const direction = S_ToggleOrderState(code, order);
+    return (unit->class_id == TINKER_NORMAL && direction == 1) ||
+        (unit->class_id == TINKER_ROBOT && direction == 0);
 }
 
 float S_TinkerDemolishMultiplier(edict_t const *attacker, edict_t const *target) {

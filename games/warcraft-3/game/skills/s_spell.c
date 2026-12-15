@@ -2433,6 +2433,7 @@ bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order)
                     caster->mana.max_value, S_SpellUnitCost(caster, code, level));
         return false;
     }
+    if (spell->proc == CAbilityRoboGoblin && order && !S_TinkerCanOrder(caster, code, order)) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) {
         if (WC3_MISHA_DEBUG_ENABLED() && code == MAKEFOURCC('A','r','s','g'))
             fprintf(stderr, "WC3_MISHA cast-rejected ability=Arsg reason=ability_validate caster=%u\n",

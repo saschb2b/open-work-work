@@ -599,6 +599,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
     G_FreePolymorph(self);
     G_ClearUnitOrderQueue(self);
     G_SetHealth(self, 0.0f);
+    S_TinkerOnDeath(self);
     /* Fix (#1989): 1.29.2 read GetUnitCurrentOrder 0 on a killed unit, already inside its death event (dead-order.j);
      * the unit kept the order it died with, so a dead Peasant read its build order's rawcode. */
     G_EndCurrentOrder(self);
@@ -4046,6 +4047,7 @@ bool G_ReviveHeroAs(edict_t *ent, float x, float y, heroReturn_t kind) {
     if (!ent || !ent->inuse || !G_UnitIsHero(ent) || !M_IsDead(ent) ||
         (ent->aiflags & (AI_SOUL_TRAPPED | AI_ILLUSION))) return false;
     if (G_HeroIsReviving(ent)) G_CancelHeroRevive(G_GetRevival(ent)->producer, ent);
+    S_TinkerBeforeRevive(ent);
     float const lifeFactor = G_MiscNum(keys[kind][0], kind == HERO_RETURN_AWAKEN ? 0.5f : 1.0f);
     float const manaFactor = G_MiscNum(keys[kind][1], 0.0f);
     float const manaStart = G_MiscNum(keys[kind][2], kind == HERO_RETURN_REVIVE ? 1.0f : 0.0f);
