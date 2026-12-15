@@ -27,9 +27,9 @@ Shockwave (`AOsh`) rides the same record with a sweep of its own ([Shockwave](sh
 - The Dreadlord's `BUcs` is on victims before their damage callbacks, despite its editor label “Carrion Swarm
   (Caster)”. It remains while they overlap the wave and lingers for about 0.13 s after the last contact. The caster
   and targets behind the cast origin do not get the marker.
-- When several targets occupy a single swept interval, the wave resolves them
-  in increasing projected travel distance, then by edict index for exact
-  ties. This controls which targets consume `DataB` first. Targets already
+- The wave resolves contacts in increasing projected travel distance. The launch circle is one contact.
+  At equal distances the Dreadlord's wave follows the cell order below. Other waves retain edict-index
+  order for ties. Targets already
   hit are remembered by saveable `CWht` identity markers and cannot be hit
   again by later segments of the same wave.
 - For performance, the collision pass snapshots the edict count, reconstructs
@@ -65,7 +65,23 @@ from the production path:
   allocated in reverse spatial order are encountered in one tick, receiving
   the capped 50/50/20 damage amounts in spatial order.
 
-The optimized collision ordering retains the deterministic travel-distance
-then edict-index tie break. Gameplay damage remains server-authoritative;
-client effect-model index bounds only protect presentation from invalid
-snapshot indices.
+`t_swarm_order.c` checks the damage trigger order and cap at equal contacts (#2478).
+Run `python3 tools/oww.py parity tools/parity/probes/swarm-order.j --record --timeout 100` for the
+three-rank callback comparison. Target numbers 1 through 4 are the Footman, Archmage, Siege Engine
+and Gryphon. To reproduce on
+Lost Temple, face east from (−3700, −2880) and place the four units from `t_carrion_swarm_contact.c`
+relative to the caster. Pause the targets and set their coordinates after creation. Reversing creation
+and trigger registration independently leaves the Siege Engine ahead of the Archmage. Mirroring their
+Y coordinates reverses those callbacks. A northbound cast places both in one cell and the later creation
+goes first.
+
+The 1.29.2 probe moved eight Footmen in 32-unit steps across rows, then stepped by one unit around
+four boundaries from −3072 to −2304. The first cell shared by the wave and unit bounds controls the
+order. At a boundary plus 31 (Footman), 32 (Archmage) or 48 (Siege Engine), the unit moves to the
+next row. The same check on X with two rows of Footmen gives Y first, then X, both increasing in
+256-unit cells. Within a cell the newest creation goes first. These measurements cover stationary units.
+
+Eight Footmen in the launch circle each take 50 from the 400 cap. With five Footmen consuming 375,
+the next two share 25 equally before resistance. The Archmage takes 8.75 and the Siege Engine 12.5.
+The Gryphon takes the remaining 3.75. `S_ApplySpellDamage` returns the mitigated amount passed to
+`T_Damage` so this calculation keeps the fraction without applying resistance twice.
