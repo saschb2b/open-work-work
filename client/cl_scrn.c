@@ -1399,36 +1399,79 @@ static uint32_t SCR_LayoutMultiselectEntityAt(uiFrame_t const *frame, vec2_t con
     return 0;
 }
 
+/* A selection tile can use the layout's texture slots for portrait and bar frames. */
+static void SCR_DrawMultiselectBar(rect_t const *bar, uint16_t texture, uint16_t border,
+                                  float fraction, color32_t tint) {
+    rect_t const uv = { 0, 0, 1, 1 };
+    float const inset = bar->h * 0.14f;
+    rect_t const fill = { bar->x + inset, bar->y + inset, (bar->w - inset * 2) * fraction, bar->h - inset * 2 };
+    rect_t const progress_uv = { 0, 0, fraction, 1 };
+    re.DrawImage(cl.pics[texture], bar, &uv, COLOR32_BLACK);
+    if (fraction > 0) re.DrawImage(cl.pics[texture], &fill, &progress_uv, tint);
+    if (border) re.DrawImage(cl.pics[border], bar, &uv, COLOR32_WHITE);
+}
+
+static void SCR_DrawFramedMultiselectCell(uiFrame_t const *frame, rect_t const *cell,
+                                         uiMultiselect_t const *ms, uiMultiselectItem_t const *item) {
+    entityState_t const *ent = &cl.ents[item->entity].current;
+    rect_t const uv = { 0, 0, 1, 1 };
+    float const gap = frame->value * 0.28f;
+    bool const has_mana = (ent->flags & EF_OVERLAY_MANA) != 0;
+    bool const focused = (item->flags & UI_MULTISELECT_ITEM_FOCUSED) != 0;
+    rect_t const bounds = { cell->x, cell->y, cell->w, cell->h + (frame->value + gap) * (has_mana ? 2 : 1) };
+    rect_t bar = { cell->x, cell->y + cell->h + gap, cell->w, frame->value };
+    if (focused && ms->focus_highlight) {
+        float const edge = frame->value * 0.56f;
+        rect_t const glow = { bounds.x - edge, bounds.y - edge, bounds.w + edge * 2, bounds.h + edge * 2 };
+        re.DrawImage(cl.pics[ms->focus_highlight], &glow, &uv, MAKE(color32_t, 255, 255, 0, 255));
+    }
+    re.DrawImage(cl.pics[ms->hp_bar], &bounds, &uv, COLOR32_BLACK);
+    re.DrawImage(cl.pics[item->image], cell, &uv, frame->color);
+    re.DrawImage(cl.pics[frame->tex.index], cell, &uv, COLOR32_WHITE);
+    float const hp = BYTE2FLOAT(ent->stats[ENT_HEALTH]);
+    SCR_DrawMultiselectBar(&bar, ms->hp_bar, frame->tex.index2, hp, SCR_HealthFractionColor(hp));
+    if (has_mana) {
+        bar.y += bar.h + gap;
+        SCR_DrawMultiselectBar(&bar, ms->mana_bar, frame->tex.index2,
+                               BYTE2FLOAT(ent->stats[ENT_MANA]), MAKE(color32_t, 0, 255, 255, 255));
+    }
+    if (focused) re.DrawImage(cl.pics[frame->tex.index], &bounds, &uv, COLOR32_WHITE);
+}
+
+static void SCR_DrawUnframedMultiselectCell(uiFrame_t const *frame, rect_t const *screen,
+                                           uiMultiselect_t const *ms, uiMultiselectItem_t const *item) {
+    rect_t uv = { 0, 0, 1, 1 };
+    if ((item->flags & UI_MULTISELECT_ITEM_FOCUSED) && ms->focus_highlight) {
+        rect_t const highlight = {
+            screen->x - screen->w * 0.185f,
+            screen->y - screen->h * 0.10f,
+            screen->w * 1.37f,
+            screen->h * 1.75f
+        };
+        re.DrawImage(cl.pics[ms->focus_highlight], &highlight, &uv, MAKE(color32_t, 255, 255, 0, 255));
+    }
+    re.DrawImage(cl.pics[item->image], screen, &uv, frame->color);
+    entityState_t const *ent = &cl.ents[item->entity].current;
+    float const hp = BYTE2FLOAT(ent->stats[ENT_HEALTH]);
+    float const mana = BYTE2FLOAT(ent->stats[ENT_MANA]);
+    rect_t bar = { screen->x, screen->y + screen->h * (1 + HP_BAR_SPACING_RATIO),
+                   screen->w * hp, screen->h * HP_BAR_HEIGHT_RATIO };
+    uv.w = hp;
+    re.DrawImage(cl.pics[ms->hp_bar], &bar, &uv, SCR_HealthFractionColor(hp));
+    uv.w = mana;
+    bar.w = screen->w * mana;
+    bar.y += screen->h * (HP_BAR_HEIGHT_RATIO + HP_BAR_SPACING_RATIO);
+    re.DrawImage(cl.pics[ms->mana_bar], &bar, &uv, MAKE(color32_t, 0, 255, 255, 255));
+}
+
 void SCR_LayoutDrawMultiSelect(uiFrame_t const *frame, rect_t const *scrn) {
     rect_t screen = *scrn;
     uiMultiselect_t const *ms = frame->buffer.data;
     uint32_t column = 0;
     FOR_LOOP(i, ms->numitems) {
-        rect_t uv = { 0, 0, 1, 1 };
         uiMultiselectItem_t const *item = &ms->items[i];
-        if ((item->flags & UI_MULTISELECT_ITEM_FOCUSED) && ms->focus_highlight) {
-            rect_t highlight = {
-                screen.x - screen.w * 0.185f,
-                screen.y - screen.h * 0.10f,
-                screen.w * 1.37f,
-                screen.h * 1.75f
-            };
-            re.DrawImage(cl.pics[ms->focus_highlight], &highlight, &uv,
-                         MAKE(color32_t, 255, 255, 0, 255));
-        }
-        re.DrawImage(cl.pics[item->image], &screen, &uv, frame->color);
-        entityState_t const *ent = &cl.ents[item->entity].current;
-        if (ent) {
-            float hp   = BYTE2FLOAT(ent->stats[ENT_HEALTH]);
-            float mana = BYTE2FLOAT(ent->stats[ENT_MANA]);
-            rect_t rect  = { screen.x, screen.y + screen.h * (1 + HP_BAR_SPACING_RATIO),
-                           screen.w * hp, screen.h * HP_BAR_HEIGHT_RATIO };
-            uv.w = hp;
-            re.DrawImage(cl.pics[ms->hp_bar], &rect, &uv, SCR_HealthFractionColor(hp));
-            uv.w  = mana; rect.w  = screen.w * mana;
-            rect.y += screen.h * (HP_BAR_HEIGHT_RATIO + HP_BAR_SPACING_RATIO);
-            re.DrawImage(cl.pics[ms->mana_bar], &rect, &uv, MAKE(color32_t,0,255,255,255));
-        }
+        if (frame->tex.index && frame->value > 0) SCR_DrawFramedMultiselectCell(frame, &screen, ms, item);
+        else SCR_DrawUnframedMultiselectCell(frame, &screen, ms, item);
         if (++column >= ms->numcolumns) {
             column   = 0;
             screen.x = SCR_LayoutRect(frame)->x;

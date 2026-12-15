@@ -2279,10 +2279,10 @@ TEST(wc3_game, multiselect_payload_switches_to_compact_grid_above_twelve_units) 
     gi.unicast = old_unicast;
     T_EQ(multiselect_capture_count, 12);
     T_EQ(multiselect_capture_columns, 6);
-    T_FEQ(multiselect_capture_offset.x, 0.031f, 0.0001f);
+    T_FEQ(multiselect_capture_offset.x, 0.03125f, 0.0001f);
     T_FEQ(multiselect_capture_offset.y, 0.050f, 0.0001f);
-    T_FEQ(multiselect_capture_item_width, 0.025f, 0.0001f);
-    T_FEQ(multiselect_capture_item_height, 0.025f, 0.0001f);
+    T_FEQ(multiselect_capture_item_width, 0.0296875f, 0.0001f);
+    T_FEQ(multiselect_capture_item_height, 0.028125f, 0.0001f);
 }
 
 TEST(wc3_game, select_command_caps_oversized_candidate_lists_at_the_selection_limit) {

@@ -10,6 +10,13 @@ Marquee selection gathers and sends up to 63 candidates to the server. Snapshot 
 
 Warcraft III Reforged supports selecting up to 24 units starting with patch 3.0.0. The classic 12-unit option is retained for compatibility.
 
-At 1–12 selected units, the multiselect panel retains the original 6×2 layout. At 13–24, it uses an Open Work Work 8×3 compact grid. This is **not** a claim of retail-exact Reforged geometry. Portrait hit tests use the same frame rect and offsets as drawing. Visual inspection at 640×480 is required.
+At 2–12 selected units, the multiselect panel uses the original 6×2 layout. At 1024×768 its first tile starts around
+x 398, y 643, with a 40 px horizontal pitch. Each portrait has a separate framed life bar below it, and the focused
+subgroup's glow surrounds both. The game sends the portrait and bar art in the layout's texture slots and the bar
+height in its value. The stock skin's `GroupButtonBorder` path omits the asset's `CommandButton` directory.
+The client uses the same portrait rect and offsets for hit tests and drawing, with current health from snapshots.
+
+At 13–24 selections, the panel uses the existing Open Work Work 8×3 compact grid. Visual inspection at
+640×480 is required.
 
 Manual checks: box-select 12/13/18/24/25 units; validate cap, 8×3 icons, click targets, bars and subgroup highlight; use Tab, Shift-click, double-click collapse, group assign/recall and movement/attack orders. Change `wc3_selection_limit` from 24 to 12 while 24 units are selected and verify trims/events/HUD/commands; repeat with `cl_selection_limit 12`. Verify map reload, 640×480 and pre-existing user configs.

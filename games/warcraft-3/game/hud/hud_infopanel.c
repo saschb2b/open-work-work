@@ -1639,7 +1639,7 @@ void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer) 
     /* The 8x3 Reforged-style layout fits inside the existing info panel.
      * Keep original spacing at the classic capacity to preserve the classic HUD. */
     bool const compact = count > WC3_MULTISELECT_CLASSIC_CAPACITY;
-    multi->offset = compact ? MAKE(vec2_t, 0.022f, 0.038f) : MAKE(vec2_t, 0.031f, 0.050f);
+    multi->offset = compact ? MAKE(vec2_t, 0.022f, 0.038f) : MAKE(vec2_t, 0.03125f, 0.050f);
     multi->numcolumns = compact ? 8 : 6;
     multi->numitems = count;
     FOR_LOOP(i, count) {
@@ -1656,8 +1656,20 @@ void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer) 
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_MULTISELECT;
     frame.color = COLOR32_WHITE;
-    UI_SetFrameRect(&frame, 0.314f, 0.500f, compact ? 0.019f : 0.025f,
-                    compact ? 0.019f : 0.025f);
+    if (compact) {
+        UI_SetFrameRect(&frame, 0.314f, 0.500f, 0.019f, 0.019f);
+    } else {
+        cstring_t border = Theme_PlayerString(viewer, "GroupButtonBorder", NULL);
+        /* The stock skin names the file without its CommandButton directory. */
+        if (border && !strcasecmp(border, "UI\\Widgets\\Console\\Human\\human-multipleselection-border.blp"))
+            border = "UI\\Widgets\\Console\\Human\\CommandButton\\human-multipleselection-border.blp";
+        if (border && *border) {
+            frame.tex.index = GI_ImageIndex(&gi, border);
+            frame.tex.index2 = GI_ImageIndex(&gi, "UI\\Feedback\\HPBarConsoleSmall\\human-statbar-edge.blp");
+        }
+        frame.value = 0.00546875f; /* framed bar height */
+        UI_SetFrameRect(&frame, 0.309375f, 0.5015625f, 0.0296875f, 0.028125f);
+    }
     UI_WriteProxyFrame(&frame, buffer, size);
     gi.MemFree(buffer);
 }
