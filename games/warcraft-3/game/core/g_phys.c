@@ -331,27 +331,7 @@ void G_RunEntity(edict_t *ent) {
     if (ent->inuse && G_GetImpaleLift(ent) && (world_active || M_IsDead(ent)))
         S_ImpaleLiftUpdate(ent);
     if (world_active) G_RunDestructableAnimation(ent);
-    /* Mana regeneration (WC3 'umpr', mana/second), plus a hero's Intelligence
-     * regen bonus (MiscGame IntRegenBonus = 0.05 mana/sec per Intelligence;
-     * hero.intel is 0 for non-heroes). Living active units only. */
-    if (world_active && ent->health.value > 0 && ent->mana.max_value > 0 && ent->mana.value > ent->mana.max_value) {
-        /* Excess from Siphon Mana decays until the ordinary maximum, but the
-         * active Siphon channel temporarily suspends that decay. */
-        float const rate = S_ManaExcessDecayRate(ent);
-        ent->mana.value = MAX(ent->mana.max_value, ent->mana.value - rate * (FRAMETIME / 1000.0f));
-    } else if (world_active && ent->health.value > 0 && ent->mana.max_value > 0 &&
-               (ent->mana.value < ent->mana.max_value ||
-                (ent->data.UnitBalance && ent->data.UnitBalance->manaRegen < 0.0f)) &&
-               !S_UnitHasStatus(ent, MAKEFOURCC('B','E','i','m'))) {
-        /* "Normal" regeneration is what AIrm's DataA ("Mana Regeneration Bonus (as fraction of normal)") scales:
-         * the unit's own umpr and its Intelligence term, not other bonuses or auras. */
-        float const normal = G_UnitNaturalManaRegeneration(ent);
-        float const rate = normal * (1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MANA_REGEN_PERCENT))
-                 + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0) + S_BrillianceManaRegen(ent)
-                 + S_RegenerationManaAura(ent);
-        /* Destroyer 'umpr' drains at full mana and stops at zero (1.29.2, #1755). */
-        ent->mana.value = MAX(0.0f, MIN(ent->mana.max_value, ent->mana.value + rate * (FRAMETIME / 1000.0f)));
-    }
+    if (world_active && !S_ManaRegenDeferred(ent)) G_RunManaRegen(ent, FRAMETIME / 1000.0f);
     G_RunHealthRegen(ent);
     /* Unholy Frenzy drains HP at DataB HP/sec regardless of current health. */
     { float const drain = S_UnholyFrenzyLifeDrain(ent); if (drain > 0.0f && ent->health.value > 0) G_AddHealth(ent, -drain * (FRAMETIME / 1000.0f)); }
@@ -365,6 +345,30 @@ void G_RunEntity(edict_t *ent) {
         ent->s.ability = 255;
     }
     ent->s.class_id = ent->class_id;
+}
+
+void G_RunManaRegen(edict_t *ent, float seconds) {
+    /* Mana regeneration (WC3 'umpr', mana/second), plus a hero's Intelligence
+     * regen bonus (MiscGame IntRegenBonus = 0.05 mana/sec per Intelligence;
+     * hero.intel is 0 for non-heroes). Living active units only. */
+    if (ent->health.value <= 0 || ent->mana.max_value <= 0) return;
+    if (ent->mana.value > ent->mana.max_value) {
+        /* Excess from Siphon Mana decays until the ordinary maximum, but the
+         * active Siphon channel temporarily suspends that decay. */
+        float const rate = S_ManaExcessDecayRate(ent);
+        ent->mana.value = MAX(ent->mana.max_value, ent->mana.value - rate * seconds);
+    } else if ((ent->mana.value < ent->mana.max_value ||
+                (ent->data.UnitBalance && ent->data.UnitBalance->manaRegen < 0.0f)) &&
+               !S_UnitHasStatus(ent, MAKEFOURCC('B','E','i','m'))) {
+        /* "Normal" regeneration is what AIrm's DataA ("Mana Regeneration Bonus (as fraction of normal)") scales:
+         * the unit's own umpr and its Intelligence term, not other bonuses or auras. */
+        float const normal = G_UnitNaturalManaRegeneration(ent);
+        float const rate = normal * (1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MANA_REGEN_PERCENT))
+                 + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0) + S_BrillianceManaRegen(ent)
+                 + S_RegenerationManaAura(ent);
+        /* Destroyer 'umpr' drains at full mana and stops at zero (1.29.2, #1755). */
+        ent->mana.value = MAX(0.0f, MIN(ent->mana.max_value, ent->mana.value + rate * seconds));
+    }
 }
 
 inline bool M_CheckCollision(vec2_t const *origin, float radius) {

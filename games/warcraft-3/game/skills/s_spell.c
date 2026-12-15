@@ -1385,10 +1385,14 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
  * where its ability turns it (A_MORPH_END). Fix (#1670): 1.29.2's units changed type 1.5 s (Bear Form, Burrow), 1.1 s
  * (stoneform) and 1.7 s (unravenform) after the order (unit-morphs.j, GetUnitTypeId read every 0.1 s); the engine
  * changed it at the order. The hero morphs above took effect at the order (#1382) and are not these. */
+static bool spell_caster_morph(ability_t const *spell, uint32_t code) {
+    return spell && (spell->proc == CAbilitySpiritWalkerForm ||
+        (spell->proc == CAbilityMetamorphosis && G_AbilityCode(code) == MAKEFOURCC('A','b','r','f')));
+}
+
 static bool spell_unit_morph(ability_t const *spell, uint32_t code) {
     return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow ||
-        spell->proc == CAbilityRavenForm ||
-        (spell->proc == CAbilityMetamorphosis && G_AbilityCode(code) == MAKEFOURCC('A','b','r','f')));
+        spell->proc == CAbilityRavenForm || spell_caster_morph(spell, code));
 }
 
 /* A Hero's own morph (Metamorphosis, Chemical Rage, Robo-Goblin): it too takes hold at its morph's end (A_MORPH_END).
@@ -1600,8 +1604,10 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         return;
     }
     if (caster->inuse && !M_IsDead(caster) && (hold = S_SpellMorphMs(caster, thinker->class_id))) {
-        /* #2193. A timer can order Chemical Rage between frames. Count Dur from its EFFECT. */
-        uint32_t const at = G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','N','c','r') ? S_CastTime() : G_Time();
+        /* #2193, #1890. A timer can give the order between frames. Count Dur from its EFFECT. */
+        bool const timed = G_AbilityCode(thinker->class_id) == MAKEFOURCC('A','N','c','r') ||
+                           spell_caster_morph(spell, thinker->class_id);
+        uint32_t const at = timed ? S_CastTime() : G_Time();
         cast->phase = CAST_HOLD, cast->phase_end = at + hold;
         return;
     }
@@ -2046,18 +2052,33 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
     spell_cast_resolve_unit(thinker, target, approach);
 }
 
-/* #2316: War Stomp lands at 1.470, before the 1.500 timer. Leave frame-boundary
- * casts in entity order and let the normal thinker suspend paused casts once. */
+/* #1890. Mana paid in the entity pass is visible to the next frame's timers. If
+ * the pool changes in that interval, pay it in the timer pass on either side
+ * of the deadline instead. Derive both frames from the saved cast. */
+void S_CollectMorphMana(edict_t *ent) {
+    channel_t const *cast = G_GetChannel(ent);
+    if (!cast || cast->phase != CAST_HOLD) return;
+    int32_t const until = (int32_t)(cast->phase_end - G_Time());
+    if (!until || until <= -(int32_t)FRAMETIME || until >= (int32_t)FRAMETIME ||
+        !spell_caster_morph(S_SpellAbilityForCode(ent->class_id), ent->class_id)) return;
+    edict_t *caster = S_SpellChannelOwner(ent);
+    if (caster && G_UnitIsWorldActive(caster)) S_TrackMorphMana(caster, until > 0);
+}
+
+/* #2316: War Stomp lands at 1.470, before the 1.500 timer. A caster changing
+ * its mana pool at a boundary turns after tied timers but before regeneration. */
 bool S_CastFrameDeadline(edict_t *ent, uint64_t *remaining) {
     channel_t const *cast = G_GetChannel(ent);
     if (!cast) return false;
     bool const revert = ent->think == morph_end;
+    bool const turning = !revert && cast->phase == CAST_HOLD &&
+        spell_caster_morph(S_SpellAbilityForCode(ent->class_id), ent->class_id);
     if (revert || cast->phase == CAST_HOLD) {
-        if (G_AbilityCode(ent->class_id) != MAKEFOURCC('A','N','c','r')) return false;
+        if (!turning && G_AbilityCode(ent->class_id) != MAKEFOURCC('A','N','c','r')) return false;
     } else if (cast->phase != CAST_POINT && cast->phase != CAST_BACKSWING) return false;
     uint32_t const due = revert ? (ent->freetime ? ent->freetime : ent->spawn_time) : cast->phase_end;
     uint32_t const left = G_Time() - due;
-    if (!left || left >= FRAMETIME) return false;
+    if ((!left && !turning) || left >= FRAMETIME) return false;
     edict_t *caster = S_SpellChannelOwner(ent);
     if (!caster || !G_UnitIsWorldActive(caster) || G_IsDeferredFree(caster)) return false;
     *remaining = left * TIMER_TICKS_PER_MS;

@@ -85,7 +85,8 @@ void AbilityHowlOfTerror_Execute(edict_t *caster, spellTarget_t st, abilityitem_
 extern cstring_t const raven_orders[];
 extern cstring_t const barkskin_orders[];
 extern cstring_t const stone_form_orders[];
-extern cstring_t const spirit_walker_form_orders[];
+extern cstring_t const corporeal_form_orders[];
+extern cstring_t const ethereal_form_orders[];
 extern cstring_t const crypt_fiend_burrow_orders[];
 extern cstring_t const submerge_orders[];
 extern cstring_t const ancient_root_orders[];

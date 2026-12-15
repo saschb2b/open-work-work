@@ -13,9 +13,10 @@ unit starts in; runtime preserves that rawcode. `Acpf` turns `ospm` into
 spells with no mana cost and authored 30-second cooldowns. On entering Ethereal,
 the `Aetf` cooldown is shown on the newly visible `Acpf` button; returning to
 Corporeal clears the `Acpf` cooldown so the newly visible `Aetf` button is ready.
-`Dur=0.7` is
-an authored gameplay field; the MDX `Spell Morph` clip is 1.267 seconds. The
-exact retail frame at which combat state changes remains to be measured.
+Both directions use `Dur=0.7`. In 1.29.2 an order at 0.2 s fires one `EFFECT`
+immediately. A timer at 0.9 s still reads the original form, then `FINISH` and
+`ENDCAST` at 0.9 s read the new form with its [trained mana](research-and-upgrades.md).
+The MDX `Spell Morph` clip lasts 1.267 seconds.
 
 ## Runtime implementation
 
@@ -24,7 +25,8 @@ JASS handle, ownership, buffs, food, control group, and upgrades. The existing
 `Acpf` unit ability becomes an `Aetf` button when the current class is `ospw`.
 Entering Ethereal starts the authored `Aetf` cooldown. Returning to Corporeal
 does not start a cooldown on `Acpf`. Animation playback uses the shared-model
-`Spell Morph` sequence.
+`Spell Morph` sequence. Each ability registers its own two order aliases so
+the normal spell path publishes the order before the synchronous effect.
 
 An `ospm` unit is intrinsically ethereal even without a timed status buff. The
 shared status-state query reports ethereal for this form **in addition to** any
