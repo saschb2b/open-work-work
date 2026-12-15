@@ -275,8 +275,22 @@ splash resolver the aimed unit's ring share of it). The engine uses these stages
 3. critical strike;
 4. Hardened Skin;
 5. the timed item's flat bonus, then the attack type, Demolish, ethereal and armor (`attack_damage_type`), times
-   the miss share. Only the potion's placement relative to armor was measured;
-6. still after armor, unmeasured (#2169): Fragmentation Shards.
+   the miss share. Only the potion's placement relative to armor was measured.
+
+Fragmentation Shards (`Afsh`, gated by `Rhfs`) deals a separate area hit after the Mortar Team's
+shell (#2169). Measure from impact to the target's collision edge. Check `Area` first, then
+`DataB`, then `DataA`. The stock small-damage ring lies inside the medium-damage ring.
+In `tools/parity/probes/shard-rings.j` on 1.29.2, Heavy Footmen took only shell damage.
+At zero armor the Siege factors for Medium and Unarmored give the following shard events.
+
+| Distance to edge | Field | Rifleman (×0.5) | Priest (×1.5) |
+|---|---|---|---|
+| Through 100 | DataC = 25 | 12.5 | 37.5 |
+| Over 100 through 250 | DataE = 12 | 6 | 18 |
+| Over 250 through 275 | DataD = 18 | 9 | 27 |
+
+At center distance 270 the Priest took 27 from shards alone. The larger Rifleman still took
+shell splash and 6 from shards. At center distance 300 the Rifleman took 9 from shards alone.
 
 1.29.2 (`tools/parity/probes/flat-bonus-armor.j`, defenders paused at fixed armor, armor 10 = x0.625, each bonus row
 beside a plain control):
