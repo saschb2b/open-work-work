@@ -90,13 +90,29 @@ void CL_ParseMinimapPing(sizeBuf_t *msg) {
     if (ping.flags & MINIMAP_PING_REMEMBER) CL_RememberMinimapPosition(&ping.position);
 }
 
+/* The fallback is measured in window pixels, then projected onto the authored UI canvas. */
+static void CL_DrawMinimapFallback(minimapPing_t const *ping, vec2_t point) {
+    uiCanvas_t const *canvas = CL_Canvas();
+    if (!canvas->window.width || !canvas->window.height) return;
+    float const x = canvas->scene.w / canvas->window.width;
+    float const y = canvas->scene.h / canvas->window.height;
+    float const pulse = 3.0f + (float)((cl.time - ping->start_time) % 500) / 250.0f;
+    rect_t marker = { point.x - pulse * x, point.y - y, 2 * pulse * x, 2 * y };
+    re.DrawFill(&marker, ping->color);
+    marker = (rect_t){ point.x - x, point.y - pulse * y, 2 * x, 2 * pulse * y };
+    re.DrawFill(&marker, ping->color);
+    if (ping->flags & MINIMAP_PING_EXTRA_EFFECTS) {
+        float const accent = pulse + 2;
+        marker = (rect_t){ point.x - accent * x, point.y - accent * y, 2 * accent * x, y };
+        re.DrawFill(&marker, ping->color);
+    }
+}
+
 /* Draw authored models when supplied; otherwise use a generic colored attention marker. */
 static void CL_DrawMinimapPings(void) {
     FOR_LOOP(i, CL_MINIMAP_PING_COUNT) {
         minimapPing_t *ping = &minimap_pings[i];
         vec2_t screen;
-        rect_t marker;
-        float pulse;
         if (!ping->active) continue;
         bool const over = (int32_t)(cl.time - ping->end_time) >= 0;
         if (!re.WorldToMinimap(&ping->position, &screen)) { ping->active = !over; continue; }
@@ -109,27 +125,8 @@ static void CL_DrawMinimapPings(void) {
             continue;
         }
         if (over) { ping->active = false; continue; }
-        pulse = 3.0f + (float)((cl.time - ping->start_time) % 500) / 250.0f;
-        marker = MAKE(rect_t, screen.x - pulse, screen.y - 1.0f, pulse * 2.0f, 2.0f);
-        re.DrawFill(&marker, ping->color);
-        marker = MAKE(rect_t, screen.x - 1.0f, screen.y - pulse, 2.0f, pulse * 2.0f);
-        re.DrawFill(&marker, ping->color);
-        if (ping->flags & MINIMAP_PING_EXTRA_EFFECTS) {
-            marker = MAKE(rect_t, screen.x - pulse - 2.0f, screen.y - pulse - 2.0f, pulse * 2.0f + 4.0f, 1.0f);
-            re.DrawFill(&marker, ping->color);
-        }
+        CL_DrawMinimapFallback(ping, screen);
     }
-}
-
-/* Load the authored alert model named by the Quake-style CS_MINIMAP slot. */
-void CL_UpdateMinimapModel(void) {
-    cstring_t name = cl.configstrings[CS_MINIMAP];
-
-    SAFE_DELETE(cl.minimap_model, re.ReleaseModel);
-    if (!name[0]) return;
-    cl.minimap_model = re.LoadModel(name);
-    if (!cl.minimap_model)
-        fprintf(stderr, "CL_UpdateMinimapModel: failed to load %s\n", name);
 }
 
 /* Draw the server-authored minimap frame and all transient attention markers. */

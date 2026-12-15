@@ -130,7 +130,16 @@ For rectangular Warcraft maps, world-space minimap content must **not** be stret
 
 `client/cl_minimap.c` stores up to 16 simultaneously active visual pings. Sixteen is an Open Work Work implementation cap, not a retail Warcraft constant. When all slots are occupied, the oldest active visual ping is replaced. Lifetime uses the normal advancing `cl.time` clock.
 
-`FT_MINIMAP` invokes `CL_LayoutDrawMinimap()`, which first asks the game renderer to draw terrain, fog, entities, and camera bounds, then draws active attention markers. A nonzero model index uses the registered authored model. Model zero, or an unavailable model after a logged warning, uses the generic colored cross/pulse. The stable packet carries no marker-size field, so pings use the authored model or the generic fallback size.
+`FT_MINIMAP` invokes `CL_LayoutDrawMinimap()`, which first asks the game renderer to draw terrain, fog, entities, and camera bounds, then draws active attention markers. The first client refresh registers `CS_MINIMAP`, and later configstring replacements release and replace its model. When #2207 moved the string to signon, it arrived before the late-update hook and the initial refresh omitted its model. All three ping variants used the fallback and filled the view because its pixel lengths were passed as FDF lengths.
+
+An empty or unavailable model uses the generic colored cross. Its dimensions are converted from window pixels through the UI canvas before drawing. The stable packet carries no marker-size field. With the stock indicator loaded, the game renderer plays its authored sequences and sizes.
+
+On the 1024×768 Lost Temple input probe, the restored ordinary marker has a roughly 31 px inner ring and a
+visible outer pulse about 62 px across. The extra-effects opening reaches roughly 112 px across near 0.6 s
+in both engines, then fades to the streak before the smaller pulse returns. The scripted attack alert draws
+rotating wedges that converge on the attacked point, with an alternate offscreen target showing the same
+motion independent of the camera box. The command-to-alert delay still differs in the original stage 3
+timing. Registration leaves both the attack trigger and camera recall unchanged.
 
 `MDLX_DrawSpriteTinted()` temporarily replaces `tr.viewDef`. Because minimap pings are drawn after the world, it must restore the previous `tr.viewDef` after its sprite pass; otherwise a post-world sprite can corrupt renderer state expected by subsequent HUD/overlay work.
 

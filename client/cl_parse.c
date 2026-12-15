@@ -336,8 +336,6 @@ static void CL_ParseConfigString(sizeBuf_t *msg) {
         entity_name_pool_decode(cl.configstrings[index]);
     if (cl.refresh_prepped)
         CL_UpdateConfigString(index, olds);
-    if (index == CS_MINIMAP && cl.refresh_prepped && strcmp(olds, cl.configstrings[index]))
-        CL_UpdateMinimapModel();
     if (index == CS_WORLD && cl.configstrings[index][0] &&
         strcmp(last_world, cl.configstrings[index])) {
         strlcpy(last_world, cl.configstrings[index], sizeof(last_world));
