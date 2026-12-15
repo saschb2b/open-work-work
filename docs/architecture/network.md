@@ -758,6 +758,14 @@ chat line only to its recipients' clients. Retail's targets and the flow are in 
 III sets it under `iseedeadpeople` ([chat cheats](../games/warcraft-3/chat-cheats.md#iseedeadpeople)). A v55 client
 fogs its minimap there.
 
+## Tooltip placement (protocol 76)
+
+A leading `UI_TOOLTIP_NEAR_SOURCE` byte (0x11) in a frame's tooltip string selects a compact box anchored to the
+source frame's resolved rectangle. The client strips this byte before filtering detail and measuring text. Without a
+source rectangle, such as on the gamepad radial, the client uses the presenter's box. The string and frame still
+use their existing wire encoding. A v75 client would display the byte as part of the text and depend on its own
+detail option for placement.
+
 ## Tooltip detail (protocol 55)
 
 A frame's tooltip text may hold `UI_TOOLTIP_DETAIL_BEGIN` and `UI_TOOLTIP_DETAIL_END` (bytes 0x0e and 0x0f) around the

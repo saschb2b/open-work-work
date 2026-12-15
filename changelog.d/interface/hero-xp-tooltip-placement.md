@@ -1,0 +1,1 @@
+- **Hero experience tooltips appear beside the XP bar.** The compact totals stay beside the bar with either Enhanced Tooltips setting.

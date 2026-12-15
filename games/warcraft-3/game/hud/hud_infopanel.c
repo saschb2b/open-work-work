@@ -1399,7 +1399,7 @@ static void WriteHeroLevelBar(frameDef_t *bar, edict_t *ent) {
     cstring_t const old_tip = bar->Tip;
     cstring_t const old_ubertip = bar->Ubertip;
 
-    snprintf(tooltip, sizeof(tooltip), "%u / %u", xp, need);
+    snprintf(tooltip, sizeof(tooltip), "%c%u / %u", UI_TOOLTIP_NEAR_SOURCE, xp, need);
     bar->Tip = tooltip;
     bar->Ubertip = NULL;
     UI_WriteFrameValue(bar, HeroLevelProgress(xp, have, need));
