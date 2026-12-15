@@ -36,7 +36,9 @@ static void gmr_reject_group_record(bool inuse, uint32_t declared, int member) {
     FILE *f = tmpfile();
     T_NOT_NULL(f);
     if (!f) return;
+    uint32_t const script_id = 0;
     bool const ready = SaveBytes(f, &inuse, sizeof(inuse)) &&
+                       SaveBytes(f, &script_id, sizeof(script_id)) &&
                        SaveBytes(f, &declared, sizeof(declared)) &&
                        SaveBytes(f, &member, sizeof(member)) &&
                        WriteFooter(f) && fseek(f, 0, SEEK_SET) == 0;

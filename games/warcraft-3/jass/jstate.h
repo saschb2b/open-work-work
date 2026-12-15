@@ -51,6 +51,7 @@ struct jass_var {
 /* Shared handle metadata distinguishes VM-owned payloads from native light handles. */
 struct jass_ref {
     uint32_t refs, size, id;
+    uint32_t script_id;
     bool invalid; /* explicit removed-VM-handle state; size/id still track lifetime */
     /* The host object's lifetime when the host pushed it (jassHost_t.HandleSerial): a unit's edict serial. Once the
      * object's storage holds another lifetime the handle names a removed object (jass_handleended). 0: no lifetime. */

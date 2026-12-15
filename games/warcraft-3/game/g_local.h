@@ -1385,6 +1385,7 @@ _Static_assert(EVENT_TOKEN_SLOT_BITS - 2 + EVENT_HANDLE_ID_GENERATION_BITS <= 28
 typedef struct {
     uint32_t handle_id; // runtime ordinal in level.groups; rebuilt from slot position on load
     uint32_t serial; // the slot's current lifetime, from 1, one more for each group made in it; not saved
+    uint32_t script_id; // the map's public GetHandleId for this lifetime
     bool inuse;
     edict_t **units; // dynamically sized member array; retained group handles may contain every map unit
     uint32_t num_units;
@@ -1460,6 +1461,7 @@ struct gtrigger_s {
     gTriggerAction_t *actions;
     gTriggerCondition_t *conditions;
     uint32_t eval_count, exec_count; /* runtime counters for trigger dispatch and ResetTrigger */
+    uint32_t script_id, lifetime_serial;
     bool disabled;
     bool destroyed;        /* runtime only: DestroyTrigger ran; the slot may be reused (G_AllocJassTrigger) */
     uint32_t destroyed_at; /* level.time of DestroyTrigger */
@@ -1472,6 +1474,7 @@ struct gtimer_s {
     uint64_t start_order; /* most recent start, used to break equal deadlines */
     float negative_timeout; /* original JASS seconds when negative; scheduling uses the zero-period floor */
     uint32_t generation;
+    uint32_t script_id, lifetime_serial;
     bool periodic, paused, running;
     bool destroyed;        /* runtime only: DestroyTimer ran; the slot may be reused (G_AllocJassTimer) */
     uint32_t destroyed_at; /* level.time of DestroyTimer */
@@ -3345,6 +3348,7 @@ struct level_locals {
     uint32_t num_groups;
     uint32_t group_capacity;
     uint32_t first_free_group;
+    uint32_t last_jass_object_id;
     trigger_t triggers[MAX_TRIGGERS];
     uint32_t num_triggers;
     gtimer_t timers[MAX_TIMERS];

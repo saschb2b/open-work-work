@@ -1,4 +1,5 @@
 #include "jass/jass.h"
+#include "script/handle_ids.h"
 #include "script/handle_serial.h"
 
 #include "api_ai.h"

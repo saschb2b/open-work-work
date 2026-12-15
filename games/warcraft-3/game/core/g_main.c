@@ -31,6 +31,7 @@
 #include "world/effect_sight.h"
 #include "core/g_state_hash.h"
 #include "script/texttag.h"
+#include "script/handle_ids.h"
 #include "script/jass_item_text.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
@@ -1195,6 +1196,9 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .GetPlayerByNumber  = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .HandleId           = G_JassHandleId,
+        .HostObjectId       = G_JassHostObjectId,
+        .NewOwnedObjectId   = G_NewJassOwnedId,
+        .ObjectIdValid      = G_JassObjectIdValid,
         .HandleSerial       = G_JassHandleSerial,
     ));
 

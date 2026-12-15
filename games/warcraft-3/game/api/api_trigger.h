@@ -57,8 +57,10 @@ static void QuestPeonStageLogRegistration(trigger_t *trigger, EVENTTYPE type,
 }
 
 uint32_t CreateTrigger(jass_t *j) {
+    uint32_t const script_id = G_UpcomingJassObjectId(j);
     trigger_t *trigger = G_AllocJassTrigger();
     if (!trigger) { jass_rterror(j, "CreateTrigger: trigger registry is full"); return 0; }
+    trigger->script_id = level.last_jass_object_id = script_id;
     return jass_pushlighthandle(j, trigger, "trigger");
 }
 uint32_t DestroyTrigger(jass_t *j) {

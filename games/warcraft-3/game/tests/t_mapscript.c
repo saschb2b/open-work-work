@@ -9,6 +9,7 @@
 #include "test.h"
 #include "../g_local.h"
 #include "jass/jass.h"
+#include "script/handle_ids.h"
 
 #include <stdio.h>
 #include <unistd.h>
@@ -72,6 +73,9 @@ TEST(wc3_mapscript, jass_dobuffer_null_returns_false) {
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
         .HandleId = G_JassHandleId,
+        .HostObjectId = G_JassHostObjectId,
+        .NewOwnedObjectId = G_NewJassOwnedId,
+        .ObjectIdValid = G_JassObjectIdValid,
         .VariableChanged = G_JassVariableChanged,
     ));
     j = jass_newstate();

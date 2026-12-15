@@ -140,7 +140,7 @@ TEST(wc3_leak_cleanup, destroyed_group_is_not_the_group_made_after_it) {
 }
 
 /* A save holding a live group and a destroyed one: after the load the live group's handle still works, the destroyed
- * one's is still dead (saved as null), and once the live group is destroyed after the load the next CreateGroup in
+ * one is still dead, and once the live group is destroyed after the load the next CreateGroup in
  * its slot is again a group of its own (the lifetime is not saved; the load gives each live group a new one). */
 TEST(wc3_leak_cleanup, group_lifetimes_survive_a_save) {
     cstring_t filename = Test_TempPath("wc3-leak-cleanup-groups.sav");

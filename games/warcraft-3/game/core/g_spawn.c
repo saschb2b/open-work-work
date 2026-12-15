@@ -4,6 +4,7 @@
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/difficulty.h"
 #include "jass/jass.h"
+#include "script/handle_ids.h"
 #include "script/jass_item_text.h"
 #include "skills/s_skills.h"
 #include "script/jass_ability_presentation.h"
@@ -158,6 +159,9 @@ void G_InitJassHost(void) {
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
         .HandleId = G_JassHandleId,
+        .HostObjectId = G_JassHostObjectId,
+        .NewOwnedObjectId = G_NewJassOwnedId,
+        .ObjectIdValid = G_JassObjectIdValid,
         .HandleSerial = G_JassHandleSerial,
         .CoroutineTrace = G_JassCoroutineTrace,
         .FunctionTrace = G_JassFunctionTrace,
