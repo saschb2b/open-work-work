@@ -185,8 +185,8 @@ TEST(wc3_spell, charm_rejects_ineligible_targets_without_spending_or_creating_ar
     T_FEQ(fix.caster->mana.value, mana, 0.001f);
     fix.target->targtype = TARG_GROUND;
     T_NOT_NULL(unit_applystatus(fix.target, &(status_application_t){
-        .buff = "Zimm", .level = 1, .duration = 30.0f,
-        .state_mask = WC3_STATUS_STATE_MAGIC_IMMUNE
+        .buff = "Zinv", .level = 1, .duration = 30.0f,
+        .state_mask = WC3_STATUS_STATE_INVULNERABLE
     }));
     T_ASSERT(!S_CastUnitTargetSpell(fix.caster, BZ_ANCH, fix.target));
     T_FEQ(fix.caster->mana.value, mana, 0.001f);

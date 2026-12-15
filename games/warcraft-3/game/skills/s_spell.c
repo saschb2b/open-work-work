@@ -640,7 +640,7 @@ static uint32_t spell_channel_options(uint32_t code, uint32_t level) {
  * Spell Breaker and on an Avatar while refusing Inner Fire, Bloodlust, Abolish Magic and Purge there
  * (spell-immunity.md). The heals were refused before (issue #717). Stampede's beasts trampled a magic-immune Footman
  * in 1.29.2 and spared it here before #1826. */
-static bool spell_pierces_immunity(ability_t const *ability, edict_t *caster, edict_t *target) {
+static bool spell_pierces_immunity(uint32_t code, ability_t const *ability, edict_t *caster, edict_t *target) {
     static abilityProc_t const anyone[] = {
         CAbilityDevour, CAbilityTaunt, CAbilityCleavingAttack, CAbilityDoom, CAbilityDeathAndDecay,
         CAbilityEarthquake, CAbilityLocustSwarm, CAbilityMassTeleport, CAbilityWhirlwind, CAbilityDreadLordInferno,
@@ -648,6 +648,8 @@ static bool spell_pierces_immunity(ability_t const *ability, edict_t *caster, ed
     };
     static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
     if (!ability) return false;
+    /* The stock Hero versions of Charm and Transmute reach immune Footmen (#1822). */
+    if (code == MAKEFOURCC('A', 'N', 'c', 'h') || code == MAKEFOURCC('A', 'N', 't', 'm')) return true;
     if ((ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic")) ||
         (ability->proc == CAbilityWeb && !spell_misc_flag("WebIsMagic"))) return true;
     FOR_LOOP(i, sizeof(anyone) / sizeof(*anyone)) if (ability->proc == anyone[i]) return true;
@@ -662,7 +664,7 @@ static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *targe
      * parent class too. Devour is a physical swallowing ability, not a magic projectile. */
     if (!ability) ability = S_AbilityItem(code).ability;
     return !(spell_channel_options(code, S_SpellLevel(caster, code)) & CHANNEL_UNIVERSAL) &&
-           !spell_pierces_immunity(ability, caster, target) && S_UnitSpellImmune(target);
+           !spell_pierces_immunity(code, ability, caster, target) && S_UnitSpellImmune(target);
 }
 
 /* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211, #1259,

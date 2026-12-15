@@ -12,6 +12,9 @@ A spell-immune unit refuses every spell except:
   Swarm, Mass Teleport, Whirlwind, Inferno, Tornado), and Stampede, whose beasts trampled a magic-immune Footman in all
   four areas of `tools/parity/probes/hero-effects-neutral2.j` (15 hits, 900 damage in area 0; #1826). Their damage
   goes through `S_SpellDamageUltimate`, since `S_SpellDamage` refuses an immune target;
+- stock Dark Ranger Charm (`ANch`) and Alchemist Transmute (`ANtm`) on otherwise eligible targets. In 1.29.2,
+  both orders take a neutral hostile Footman granted `ACmi`. Charm changes its owner and Transmute kills it
+  on impact. The ordinary rules for hero, Resistant Skin, structure, and hidden targets still apply (#1822);
 - an ally's heals: Heal, Holy Light, Rejuvenation and Healing Wave. They are taken and land: Holy Light gave a Spell
   Breaker its 200 life, Heal and Rejuvenation put their buffs on it;
 - an area spell aimed at it (`dispel` on the unit is a point for Dispel Magic).
@@ -47,8 +50,9 @@ makes a second `heal` order on it return false while the buff lasts, which first
 ## The engine
 
 `S_SpellAllowsAreaTarget` (`games/warcraft-3/game/skills/s_spell.c`) refuses a target for which `S_UnitSpellImmune`
-holds unless `spell_pierces_immunity` lets the ability through: the `MiscGame.txt` list on anyone and the four heals
-on a friend (`S_SpellIsFriend`). A Channel with the Universal Spell option skips the check. `S_SpellAllowsTarget`
+holds unless `spell_pierces_immunity` lets the ability through. It uses the registered procedure for the
+`MiscGame.txt` list and heals, and the measured hero rawcodes for Charm and Transmute. The four heals check
+`S_SpellIsFriend`. A Channel with the Universal Spell option skips the check. `S_SpellAllowsTarget`
 (unit-target orders) and every area effect go through it; auras have their own check (`aura_allows_target` in
 `s_hero_passives.c`). Before issue #717 the heals were refused on a spell-immune ally.
 

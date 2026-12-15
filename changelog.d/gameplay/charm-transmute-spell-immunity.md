@@ -1,0 +1,1 @@
+- **Charm and Transmute now reach spell-immune targets.** The Dark Ranger and Alchemist can use their ultimates on eligible units with Spell Immunity.
