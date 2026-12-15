@@ -2,6 +2,7 @@
 #include "core/g_timer.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
+#include "script/handle_ids.h"
 #include "script/jass_item_text.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
@@ -269,7 +270,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 135 preserves expired JASS group positions as null members (native 275). */
 /* Browser version 136 retains the Dreadlord's pending Infernal and both lifetime serials (native 276). */
 /* Browser version 137 stores when each worker reached a full Gold Mine (native 277). */
-static uint32_t const save_version = 137;
+/* Browser version 138 stores JASS object ids and JSVM 17 retired identities (native 278). */
+static uint32_t const save_version = 138;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -483,7 +485,8 @@ static uint32_t const save_version = 137;
 /* Version 275 preserves expired JASS group positions as null members (#1968). */
 /* Version 276 retains the Dreadlord's pending Infernal and both lifetime serials (#1898). */
 /* Version 277 stores when each worker reached a full Gold Mine (#2042). */
-static uint32_t const save_version = 277;
+/* Version 278 stores JASS object ids and JSVM 17 retired identities (#1917). */
+static uint32_t const save_version = 278;
 
 #endif
 
@@ -791,6 +794,8 @@ static field_t const save_game_event_fields[] = {
 
 static field_t const trigger_fields[] = {
     F(gtrigger_s, disabled, F_INT),
+    F(gtrigger_s, script_id, F_INT),
+    F(gtrigger_s, lifetime_serial, F_INT),
     F(gtrigger_s, actions, F_FUNCTION_LIST),
     F(gtrigger_s, conditions, F_FUNCTION_LIST),
     { NULL, 0, 0, 0, 0, 0 }
@@ -802,6 +807,8 @@ static field_t const timer_fields[] = {
     F(gtimer_s, start_order, F_INT),
     F(gtimer_s, negative_timeout, F_FLOAT),
     F(gtimer_s, generation, F_INT),
+    F(gtimer_s, script_id, F_INT),
+    F(gtimer_s, lifetime_serial, F_INT),
     F(gtimer_s, periodic, F_INT),
     F(gtimer_s, paused, F_INT),
     F(gtimer_s, running, F_INT),
@@ -998,6 +1005,7 @@ static field_t const level_fields[] = {
     F(level_locals, quests, F_STRUCT, MAX_QUESTS, quest_fields),
     FC(level_locals, triggers, F_STRUCT, MAX_TRIGGERS, trigger_fields, num_triggers),
     F(level_locals, last_timer_start_order, F_INT),
+    F(level_locals, last_jass_object_id, F_INT),
     FC(level_locals, timers, F_STRUCT, MAX_TIMERS, timer_fields, num_timers),
     F(level_locals, timer_dialogs, F_STRUCT, MAX_TIMERDIALOGS, timer_dialog_fields),
     F(level_locals, dialog_count, F_INT),
@@ -2547,8 +2555,10 @@ static bool WriteGroups(FILE *f) {
         }
         inuse = group->inuse;
         count = group->num_units;
+        uint32_t const script_id = inuse ? group->script_id : 0;
         if (count > group->unit_capacity || (count && !group->units) ||
-            !SaveBytes(f, &inuse, sizeof(inuse)) || !SaveBytes(f, &count, sizeof(count))) {
+            !SaveBytes(f, &inuse, sizeof(inuse)) || !SaveBytes(f, &script_id, sizeof(script_id)) ||
+            !SaveBytes(f, &count, sizeof(count))) {
             fprintf(stderr, "WC3 SaveGame: failed at group %u membership header\n", (unsigned)i);
             return false;
         }
@@ -2578,8 +2588,9 @@ static bool ReadGroups(FILE *f, uint32_t count) {
     FOR_LOOP(i, count) {
         ggroup_t *group = G_JassGroupByIndex(i);
         bool inuse;
-        uint32_t member_count;
-        if (!group || !LoadBytes(f, &inuse, sizeof(inuse)) || !LoadBytes(f, &member_count, sizeof(member_count))) {
+        uint32_t member_count, script_id;
+        if (!group || !LoadBytes(f, &inuse, sizeof(inuse)) || !LoadBytes(f, &script_id, sizeof(script_id)) ||
+            !LoadBytes(f, &member_count, sizeof(member_count))) {
             fprintf(stderr, "WC3 LoadGame: failed at group %u\n", (unsigned)i);
             return false;
         }
@@ -2596,6 +2607,8 @@ static bool ReadGroups(FILE *f, uint32_t count) {
         group->num_units = 0;
         group->unit_capacity = 0;
         group->inuse = inuse;
+        if (script_id && (!inuse || !G_JassObjectIdValid(script_id))) return false;
+        group->script_id = script_id;
         if (!G_EnsureJassGroupMembers(group, member_count)) return false;
         FOR_LOOP(j, member_count) {
             int index;
@@ -3316,6 +3329,19 @@ bool ReadGame(cstring_t filename) {
     }
     if (!ReadMappedFields(f, level_fields, (uint8_t *)&level)) {
         fprintf(stderr, "WC3 LoadGame: failed at level state\n"); fclose(f); return false;
+    }
+    if (level.last_jass_object_id && !G_JassObjectIdValid(level.last_jass_object_id)) {
+        fprintf(stderr, "WC3 LoadGame: invalid JASS object id cursor\n"); fclose(f); return false;
+    }
+    FOR_LOOP(i, level.num_timers) if (level.timers[i].script_id &&
+        (!level.timers[i].lifetime_serial || !G_JassObjectIdValid(level.timers[i].script_id))) {
+        fprintf(stderr, "WC3 LoadGame: invalid JASS timer identity at slot %u\n", (unsigned)i);
+        fclose(f); return false;
+    }
+    FOR_LOOP(i, level.num_triggers) if (level.triggers[i].script_id &&
+        (!level.triggers[i].lifetime_serial || !G_JassObjectIdValid(level.triggers[i].script_id))) {
+        fprintf(stderr, "WC3 LoadGame: invalid JASS trigger identity at slot %u\n", (unsigned)i);
+        fclose(f); return false;
     }
     G_RebuildEventRegistryCache();
     /* A slot main() filled is live in the save, or the game retired it since (G_RetireEvent moves the generation on):

@@ -1,0 +1,83 @@
+#include "script/handle_ids.h"
+#include "script/handle_serial.h"
+#include "jass/jass.h"
+
+bool G_JassObjectIdValid(uint32_t id) {
+    return id >= JASS_OBJECT_ID_FIRST && id <= level.last_jass_object_id && id < REGION_HANDLE_ID_BASE &&
+        !(id >= JASS_HASHTABLE_ID_FIRST && id < JASS_HASHTABLE_ID_FIRST + MAX_HASHTABLES) &&
+        !(id >= JASS_EVENT_ID_FIRST && id < JASS_EVENT_ID_FIRST + MAX_EVENTS);
+}
+
+uint32_t G_UpcomingJassObjectId(jass_t *j) {
+    if (level.last_jass_object_id >= REGION_HANDLE_ID_BASE - 1) jass_rterror(j, "JASS object id range exhausted");
+    uint32_t next = level.last_jass_object_id ? level.last_jass_object_id + 1 : JASS_OBJECT_ID_FIRST;
+    if (next == JASS_HASHTABLE_ID_FIRST) next += MAX_HASHTABLES;
+    if (next == JASS_EVENT_ID_FIRST) next += MAX_EVENTS;
+    return next;
+}
+
+uint32_t G_NewJassOwnedId(jass_t *j, cstring_t type) {
+    if (!strcmp(type, "location") || !strcmp(type, "rect") || !strcmp(type, "force"))
+        return level.last_jass_object_id = G_UpcomingJassObjectId(j);
+    return 0;
+}
+
+static bool slot_contains(handle_t value, void const *base, size_t size, uint32_t count) {
+    uintptr_t const addr = (uintptr_t)value, start = (uintptr_t)base;
+    return addr >= start && addr - start < size * count && (addr - start) % size == 0;
+}
+
+static gtimer_t const *timer_handle(handle_t value, cstring_t type) {
+    return type && !strcmp(type, "timer") &&
+        slot_contains(value, level.timers, sizeof(gtimer_t), level.num_timers) ? value : NULL;
+}
+
+static trigger_t const *trigger_handle(handle_t value, cstring_t type) {
+    return type && !strcmp(type, "trigger") &&
+        slot_contains(value, level.triggers, sizeof(trigger_t), level.num_triggers) ? value : NULL;
+}
+
+uint32_t G_JassHostObjectId(handle_t value, cstring_t type) {
+    gtimer_t const *timer = timer_handle(value, type);
+    trigger_t const *trigger = trigger_handle(value, type);
+    if (timer) return timer->script_id;
+    if (trigger) return trigger->script_id;
+    if (type && !strcmp(type, "group") && G_JassGroupIndex(value, NULL)) return ((ggroup_t const *)value)->script_id;
+    return 0;
+}
+
+uint32_t G_JassTimerTriggerSerial(handle_t value, cstring_t type) {
+    gtimer_t const *timer = timer_handle(value, type);
+    trigger_t const *trigger = trigger_handle(value, type);
+    if (timer && timer->lifetime_serial) return timer->destroyed ? ~timer->lifetime_serial : timer->lifetime_serial;
+    if (trigger && trigger->lifetime_serial)
+        return trigger->destroyed ? ~trigger->lifetime_serial : trigger->lifetime_serial;
+    return 0;
+}
+
+/* Preserve the legacy hash outside the null and public ID bands. The old return-bug table accepts signed keys. */
+uint32_t G_JassFallbackId(uint32_t hash) {
+    if (!hash || (hash >= HASHTABLE_HANDLE_ID_BASE && hash < REGION_HANDLE_ID_BASE)) return hash | 0x80000000u;
+    return hash;
+}
+
+int32_t G_JassHandleId(handle_t value) {
+    uint32_t id, slot, generation;
+    if (!value) return 0;
+    if (G_HandleIsEdict(value, &id)) return (int32_t)id;
+    if (G_HashtableIndex(value, &id)) return (int32_t)(JASS_HASHTABLE_ID_FIRST + id);
+    FOR_LOOP(i, game.max_clients)
+        if (value == &game.clients[i].ps) return (int32_t)(HASHTABLE_HANDLE_ID_BASE + (uint32_t)i);
+    if (G_RegionHandleParts(value, &slot, &generation))
+        return (int32_t)(REGION_HANDLE_ID_BASE | (generation << (REGION_TOKEN_SLOT_BITS - 2)) | slot);
+    if (G_EventHandleParts(value, &slot, &generation))
+        return (int32_t)(REGION_EVENT_HANDLE_ID_BASE | (generation << (EVENT_TOKEN_SLOT_BITS - 2)) | slot);
+    if (G_SaveJassHandle("event", value, &id)) return (int32_t)(JASS_EVENT_ID_FIRST + id);
+    uintptr_t const ptr = (uintptr_t)value;
+#if UINTPTR_MAX > UINT32_MAX
+    id = (uint32_t)((ptr >> 3) ^ (ptr >> 32));
+#else
+    id = (uint32_t)(ptr >> 3);
+#endif
+    return (int32_t)G_JassFallbackId(HASHTABLE_HANDLE_ID_BASE + 0x1000u + id);
+}

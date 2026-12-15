@@ -781,7 +781,9 @@ trigger_t *G_AllocJassTrigger(void) {
     if (!trigger) return NULL;
     DELETE_LIST(gTriggerAction_t, trigger->actions, gi.MemFree);
     DELETE_LIST(gTriggerCondition_t, trigger->conditions, gi.MemFree);
+    uint32_t const lifetime = trigger->lifetime_serial + 1;
     memset(trigger, 0, sizeof(*trigger));
+    trigger->lifetime_serial = lifetime;
     return trigger;
 }
 

@@ -65,6 +65,10 @@ typedef struct {
     handle_t (*LoadHandle)(cstring_t type, uint32_t id);
     /* The id GetHandleId gives; the return bug turns a handle returned from an integer function into it. */
     int32_t (*HandleId)(handle_t value);
+    /* Public object IDs for the tracked native lifetimes and VM-owned objects, with save-time range validation. */
+    uint32_t (*HostObjectId)(handle_t value, cstring_t type);
+    uint32_t (*NewOwnedObjectId)(jass_t *j, cstring_t type);
+    bool (*ObjectIdValid)(uint32_t id);
     /* Which lifetime of a host object `value` points at: a serial that changes when its storage is given to another
      * object (an edict slot to the next unit), 0 for an object without lifetimes. The VM records it when the host
      * pushes a light handle; jass_checkhandle gives NULL once it changed, so a removed unit's handle never reaches
@@ -178,6 +182,7 @@ handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);
 /* An enum handle's integer (a Convert* native's gamespeed, playercolor, eventid, ...): GetHandleId answers it, as
  * 1.29.2 does. NULL for any other handle. */
 int32_t const *jass_tovaluehandle(jass_t *j, int index);
+int32_t jass_gethandleid(jass_t *j, int index);
 /* Mark a VM-owned, correctly typed handle unusable across all aliases. */
 void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
 /* Shared by aliases of an owned handle; allocate on first use when size is nonzero. */

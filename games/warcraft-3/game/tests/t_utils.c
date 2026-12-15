@@ -13,6 +13,7 @@
 #include "../g_minimap_markers.h"
 #include "../hud/hud_local.h"
 #include "jass/jass.h"
+#include "script/handle_ids.h"
 #include "script/jass_item_text.h"
 
 extern jassModule_t jass_funcs[];
@@ -303,6 +304,9 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .SaveHandle       = G_SaveJassHandle,
         .LoadHandle       = G_LoadJassHandle,
         .HandleId         = G_JassHandleId,
+        .HostObjectId     = G_JassHostObjectId,
+        .NewOwnedObjectId = G_NewJassOwnedId,
+        .ObjectIdValid    = G_JassObjectIdValid,
         .HandleSerial     = G_JassHandleSerial,
         .VariableChanged  = G_JassVariableChanged,
     ));

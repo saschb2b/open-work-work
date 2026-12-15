@@ -20,9 +20,10 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
                                        iteration costs at least one, so no loop that works there runs longer */
-#define BZ_JASS_SNAPSHOT_VERSION 16 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+#define BZ_JASS_SNAPSHOT_VERSION 17 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
                                     // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16), v15 contexts keep
-                                    // eventAmount (fractional GetEventDamage, #1663), v16 marks unassigned locals (#1921)
+                                    // eventAmount (fractional GetEventDamage, #1663), v16 marks unassigned locals (#1921),
+                                    // v17 preserves public ids and retired handle identities (#1917)
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
@@ -272,6 +273,10 @@ static uint32_t jass_hostserial(handle_t value, cstring_t type) {
     return value && jass_host.HandleSerial ? jass_host.HandleSerial(value, type) : 0;
 }
 
+static uint32_t jass_hostobjectid(handle_t value, cstring_t type) {
+    return value && jass_host.HostObjectId ? jass_host.HostObjectId(value, type) : 0;
+}
+
 /* A handle whose host object ended: its storage holds another lifetime now (a removed unit's edict given to the next
  * unit). 1.29.2 keeps such a handle naming the removed object, on which natives do nothing; the raw pointer alone
  * named the newcomer, and Footmen Frenzy's periodic RemoveUnit of a defeated team's shops removed whatever took
@@ -404,6 +409,12 @@ static bool real_eq(float a, float b, bool approximate) {
     return a == b || (approximate && fabsf(a - b) < 0.001f);
 }
 
+static bool jass_samehandle(jassVar_t const *a, jassVar_t const *b) {
+    if (a->ref && b->ref && a->ref->invalid && b->ref->invalid && a->ref->script_id)
+        return a->ref->script_id == b->ref->script_id;
+    return a->value == b->value && (a->ref ? a->ref->serial : 0) == (b->ref ? b->ref->serial : 0);
+}
+
 static bool var_eq(jassVar_t const *a, jassVar_t const *b, bool approximate) {
     switch ((a->value == NULL) + (b->value == NULL)) {
         case 2: return true;
@@ -436,7 +447,8 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b, bool approximate) {
         case jasstype_cfunction: return a->cfunction == b->cfunction;
         case jasstype_handle:
             /* One edict, two lifetimes: a removed unit is not the unit that took its slot. */
-            if (a->value == b->value) return (a->ref ? a->ref->serial : 0) == (b->ref ? b->ref->serial : 0);
+            if (a->value == b->value || (a->ref && b->ref && a->ref->invalid && b->ref->invalid))
+                return jass_samehandle(a, b);
             /* GetTriggerEventId() returns eventid; the constants it is compared with are its subtypes. */
             if (a->type && b->type && jass_eventid_family(a->type->name) && jass_eventid_family(b->type->name))
                 return !memcmp(a->value, b->value, sizeof(uint32_t));
@@ -1958,6 +1970,7 @@ handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type) {
         jassVar_t *var = jass_topvalue(j);
         var->ref->size = size;
         var->ref->id = ++jass_root(j)->next_handle_id;
+        if (jass_host.NewOwnedObjectId) var->ref->script_id = jass_host.NewOwnedObjectId(j, type);
     }
     return data;
 }
@@ -1972,7 +1985,8 @@ uint32_t jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint
     var->type = find_type(j, type);
     var->value = value;
     var->ref = jass_alloc(sizeof(*var->ref));
-    *var->ref = (jassref_t){ .refs = 1, .serial = serial, .type = var->type };
+    *var->ref = (jassref_t){ .refs = 1, .serial = serial, .type = var->type,
+        .script_id = jass_hostobjectid(value, type) };
     return 1;
 }
 
@@ -2066,7 +2080,8 @@ static void jass_finishreturn(jass_t *j, uint32_t count, jassFunc_t const *func)
     if (count != 1 || !func || !func->returns) return;
     want = get_base_type(func->returns), top = jass_topvalue(j);
     if (want == &jass_types[jasstype_integer] && jass_getvarbasetype(top) == jasstype_handle) {
-        id = top->value ? jass_host.HandleId(top->value) : 0;
+        id = top->ref && top->ref->script_id ? (int32_t)top->ref->script_id :
+            top->value && jass_host.HandleId ? jass_host.HandleId(top->value) : 0;
         if (id) {
             slot = ensure_array_value(j, jass_handlebucket(root, id), (uint32_t)id);
             slot->type = top->type;
@@ -2234,6 +2249,14 @@ int32_t const *jass_tovaluehandle(jass_t *j, int index) {
     return value && var->value && var->ref && var->ref->size >= sizeof(int32_t) ? var->value : NULL;
 }
 
+int32_t jass_gethandleid(jass_t *j, int index) {
+    jassVar_t const *var = jass_stackvalue(j, index);
+    int32_t const *value = jass_tovaluehandle(j, index);
+    if (value) return *value;
+    if (var->ref && var->ref->script_id) return (int32_t)var->ref->script_id;
+    return jass_host.HandleId ? jass_host.HandleId(jass_checkidentity(j, index, "handle")) : 0;
+}
+
 bool jass_popboolean(jass_t *j) {
     bool value = jass_toboolean(j, -1);
     jass_discard(j, 1);
@@ -2270,6 +2293,9 @@ static bool jass_samevalue(jassVar_t const *a, jassVar_t const *b) {
     case jasstype_real: return *(float const *)a->value == *(float const *)b->value;
     case jasstype_boolean: return *(bool const *)a->value == *(bool const *)b->value;
     case jasstype_string: return !strcmp(a->value, b->value);
+    case jasstype_handle:
+        if ((a->ref && a->ref->script_id) || (b->ref && b->ref->script_id)) return jass_samehandle(a, b);
+        return a->value == b->value;
     default: return a->value == b->value;
     }
 }
@@ -2867,6 +2893,7 @@ typedef enum {
     JASS_SNAPSHOT_HANDLE_HOST,
     JASS_SNAPSHOT_HANDLE_OWNED,
     JASS_SNAPSHOT_HANDLE_FUNCTION,
+    JASS_SNAPSHOT_HANDLE_IDENTIFIED, /* a public id and concrete type, followed by its payload or a retired marker */
 } jassSnapshotHandleType_t;
 
 typedef struct jass_snapshot_handle_s {
@@ -2911,40 +2938,46 @@ static void jass_snapshot_freehandles(jassSnapshot_t *snapshot) {
 /* Handles use explicit encodings: native IDs relocate through the host, while safe VM-owned payloads carry identity+bytes. */
 static bool jass_snapshot_writehandle(jass_t *j, jassSnapshot_t *snapshot, jassVar_t const *var) {
     uint32_t encoding, id;
+    cstring_t type = var->type->name;
     (void)j;
-    if (!strcmp(var->type->name, "terraindeformation")) {
+    if (var->ref && var->ref->script_id) {
+        if (!var->ref->type) return false;
+        encoding = JASS_SNAPSHOT_HANDLE_IDENTIFIED;
+        type = var->ref->type->name;
+        if (!jass_snapshot_io(snapshot, &encoding, sizeof(encoding)) ||
+            !jass_snapshot_io(snapshot, &var->ref->script_id, sizeof(var->ref->script_id)) ||
+            !jass_snapshot_writestr(snapshot, type)) return false;
+    }
+    if (!strcmp(type, "terraindeformation")) {
         /* Renderer-only effects and their transient handles do not survive save/load. */
         encoding = JASS_SNAPSHOT_HANDLE_NULL;
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding));
     }
-    /* Removed VM-owned handles are serialized as null, not as an owned
-     * record with an invalid ID. Enum/value handles are independent. A host
-     * object whose lifetime ended is null too: SaveHandle would find the object
-     * now in its slot and the load would hand the handle that one. */
+    /* A retired value carries no payload. Identified handles retain their id through the prefix above. */
     if ((var->ref && var->ref->invalid) || jass_handleended(var)) {
         encoding = JASS_SNAPSHOT_HANDLE_NULL;
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding));
     }
-    if (jass_valuehandle(var->type->name)) {
+    if (jass_valuehandle(type)) {
         encoding = JASS_SNAPSHOT_HANDLE_VALUE;
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding)) &&
             jass_snapshot_io(snapshot, var->value, sizeof(uint32_t));
     }
     /* VM-owned and function handles must bypass the host: a host miss means stale only for host-owned domains. */
-    if (jass_snapshot_ownedhandle(var->type->name) && var->ref && var->ref->size) {
+    if (jass_snapshot_ownedhandle(type) && var->ref && var->ref->size) {
         encoding = JASS_SNAPSHOT_HANDLE_OWNED;
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding)) &&
             jass_snapshot_io(snapshot, &var->ref->id, sizeof(var->ref->id)) &&
             jass_snapshot_io(snapshot, &var->ref->size, sizeof(var->ref->size)) &&
             jass_snapshot_io(snapshot, var->value, var->ref->size);
     }
-    if (jass_snapshot_functionhandle(var->type->name)) {
+    if (jass_snapshot_functionhandle(type)) {
         encoding = JASS_SNAPSHOT_HANDLE_FUNCTION;
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding)) &&
             jass_snapshot_writestr(snapshot, jass_functionname(var->value));
     }
     if (jass_host.SaveHandle) {
-        if (jass_host.SaveHandle(var->type->name, var->value, &id)) {
+        if (jass_host.SaveHandle(type, var->value, &id)) {
             encoding = JASS_SNAPSHOT_HANDLE_HOST;
             return jass_snapshot_io(snapshot, &encoding, sizeof(encoding)) && jass_snapshot_io(snapshot, &id, sizeof(id));
         }
@@ -2952,17 +2985,40 @@ static bool jass_snapshot_writehandle(jass_t *j, jassSnapshot_t *snapshot, jassV
         encoding = JASS_SNAPSHOT_HANDLE_NULL;
         return jass_snapshot_io(snapshot, &encoding, sizeof(encoding));
     }
-    fprintf(stderr, "JASS snapshot: cannot encode %s handle\n", var->type->name);
+    fprintf(stderr, "JASS snapshot: cannot encode %s handle\n", type);
     return false;
 }
 
 static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVar_t *var) {
-    uint32_t encoding, id, size;
+    uint32_t encoding, id, size, script_id = 0;
+    jassType_t const *type = var->type;
     handle_t value;
     string_t name = NULL;
     if (!jass_snapshot_io(snapshot, &encoding, sizeof(encoding))) return false;
+    if (encoding == JASS_SNAPSHOT_HANDLE_IDENTIFIED) {
+        if (!jass_snapshot_io(snapshot, &script_id, sizeof(script_id)) ||
+            !jass_host.ObjectIdValid || !jass_host.ObjectIdValid(script_id) ||
+            !jass_snapshot_readstr(snapshot, &name)) return false;
+        type = name ? find_type(j, name) : NULL;
+        SAFE_DELETE(name, jass_free);
+        if (!type || !is_handle_convertible(type, var->type) ||
+            !jass_snapshot_io(snapshot, &encoding, sizeof(encoding))) return false;
+        cstring_t const kind = type->name;
+        bool const owned = !strcmp(kind, "location") || !strcmp(kind, "rect") || !strcmp(kind, "force");
+        bool const host = !strcmp(kind, "group") || !strcmp(kind, "timer") || !strcmp(kind, "trigger");
+        if ((!owned && !host) ||
+            (encoding != JASS_SNAPSHOT_HANDLE_NULL &&
+             encoding != (owned ? JASS_SNAPSHOT_HANDLE_OWNED : JASS_SNAPSHOT_HANDLE_HOST))) return false;
+    }
     if (encoding == JASS_SNAPSHOT_HANDLE_NULL) {
-        var->value = NULL;
+        if (script_id) {
+            /* Keep a non-null VM value for equality and H2I; ordinary natives see an invalid handle. */
+            var->value = jass_alloc(1);
+            if (!var->value) return false;
+            var->ref = jass_alloc(sizeof(*var->ref));
+            if (!var->ref) return false;
+            *var->ref = (jassref_t){ .invalid = true, .script_id = script_id, .type = type };
+        } else var->value = NULL;
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_VALUE) {
@@ -2975,14 +3031,16 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_HOST) {
         if (!jass_snapshot_io(snapshot, &id, sizeof(id))) return false;
-        if (!jass_host.LoadHandle || !(value = jass_host.LoadHandle(var->type->name, id))) {
-            fprintf(stderr, "JASS snapshot: cannot resolve %s handle %u\n", var->type->name, id);
+        if (!jass_host.LoadHandle || !(value = jass_host.LoadHandle(type->name, id)) ||
+            (script_id && jass_hostobjectid(value, type->name) != script_id)) {
+            fprintf(stderr, "JASS snapshot: cannot resolve %s handle %u\n", type->name, id);
             return false;
         }
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
         var->value = value;
-        *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value, var->type->name), .type = var->type };
+        *var->ref = (jassref_t){ .refs = 1, .serial = jass_hostserial(value, type->name),
+            .script_id = script_id, .type = type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_FUNCTION) {
@@ -2994,12 +3052,12 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         *var->ref = (jassref_t){ .refs = 1, .type = var->type };
         return true;
     }
-    if (encoding != JASS_SNAPSHOT_HANDLE_OWNED || !jass_snapshot_ownedhandle(var->type->name) ||
+    if (encoding != JASS_SNAPSHOT_HANDLE_OWNED || !jass_snapshot_ownedhandle(type->name) ||
         !jass_snapshot_io(snapshot, &id, sizeof(id)) || !id ||
         !jass_snapshot_io(snapshot, &size, sizeof(size)) || !size || size > BZ_JASS_SNAPSHOT_MAX_STRING) return false;
     jassSnapshotHandle_t *item = jass_snapshot_findhandle(snapshot, id);
     if (item) {
-        if (item->size != size || strcmp(item->type, var->type->name) ||
+        if (item->size != size || item->ref->script_id != script_id || strcmp(item->type, type->name) ||
             !jass_snapshot_io(snapshot, item->value, size)) return false;
         var->value = item->value; var->ref = item->ref; var->ref->refs++;
         return true;
@@ -3010,8 +3068,8 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         if (item) { SAFE_DELETE(item->value, jass_free); SAFE_DELETE(item->ref, jass_free); jass_free(item); }
         return false;
     }
-    item->id = id; item->size = size; item->type = var->type->name;
-    *item->ref = (jassref_t){ .size = size, .id = id, .type = var->type };
+    item->id = id; item->size = size; item->type = type->name;
+    *item->ref = (jassref_t){ .size = size, .id = id, .script_id = script_id, .type = type };
     ADD_TO_LIST(item, snapshot->handles);
     var->value = item->value; var->ref = item->ref;
     jass_root(j)->next_handle_id = MAX(jass_root(j)->next_handle_id, id);

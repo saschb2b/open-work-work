@@ -55,31 +55,6 @@ static uint32_t hashtable_sstrhash2(cstring_t text) {
     return c;
 }
 
-/* Prefer stable registry ordinals over pointer hashes so GetHandleId survives save/load. */
-static uint32_t hashtable_handle_id(handle_t h) {
-    uint32_t id;
-    uintptr_t p;
-    uint32_t slot, generation;
-    if (!h) return 0;
-    if (G_HandleIsEdict(h, &id)) return id;
-    if (G_HashtableIndex(h, &id)) return HASHTABLE_HANDLE_ID_BASE + 0x3000u + id;
-    FOR_LOOP(i, game.max_clients)
-        if (h == &game.clients[i].ps) return HASHTABLE_HANDLE_ID_BASE + (uint32_t)i;
-    if (G_JassGroupIndex(h, &id)) return HASHTABLE_HANDLE_ID_BASE + 0x2000u + id;
-    if (G_RegionHandleParts(h, &slot, &generation)) return REGION_HANDLE_ID_BASE |
-        (generation << (REGION_TOKEN_SLOT_BITS - 2)) | slot;
-    if (G_EventHandleParts(h, &slot, &generation))
-        return REGION_EVENT_HANDLE_ID_BASE |
-            (generation << (EVENT_TOKEN_SLOT_BITS - 2)) | slot;
-    if (G_SaveJassHandle("event", h, &id)) return HASHTABLE_HANDLE_ID_BASE + 0x5000u + id;
-    p = (uintptr_t)h;
-#if UINTPTR_MAX > UINT32_MAX
-    return HASHTABLE_HANDLE_ID_BASE + 0x1000u + (uint32_t)((p >> 3) ^ (p >> 32));
-#else
-    return HASHTABLE_HANDLE_ID_BASE + 0x1000u + (uint32_t)(p >> 3);
-#endif
-}
-
 static hashtableEntry_t *hashtable_find(hashtable_t *table, int32_t parent, int32_t child, hashtableSlotType_t type) {
     uint32_t i;
     if (!table || !table->inuse) return NULL;
@@ -134,14 +109,8 @@ uint32_t InitHashtable(jass_t *j) {
     return jass_pushlighthandle(j, hashtable, "hashtable");
 }
 
-int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(value); }
-
-/* A removed unit keeps its id, as in 1.29.2: read through the handle's identity, not jass_checkhandle's NULL. An enum
- * answers its integer, as 1.29.2 does: GetHandleId(GetGameSpeed()) is 2 at Fast. It answered a handle number made
- * from the payload's address (issue #836). */
 uint32_t GetHandleId(jass_t *j) {
-    int32_t const *value = jass_tovaluehandle(j, 1);
-    return jass_pushinteger(j, value ? *value : (int32_t)hashtable_handle_id(jass_checkidentity(j, 1, "handle")));
+    return jass_pushinteger(j, jass_gethandleid(j, 1));
 }
 
 uint32_t StringHash(jass_t *j) {

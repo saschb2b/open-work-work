@@ -227,6 +227,13 @@ Version 277 (browser 137) stores `goldMine_t.waiting_since` with each waiting wo
 remembered mine already persist. The arrival time preserves the order of pending admissions after reload.
 `wc3_gold_mine_admission.crossed_arrival_stays_in_order_after_save` saves one worker mining and two waiting.
 
+Version 278 (browser 138) retains the public JASS object ID counter and the public IDs of live groups,
+timers and triggers (#1917). The IDs of locations, forces and rects travel with their JSVM payload.
+JSVM 17 identifies these handles by public ID and concrete type, including aliases declared as `handle`.
+A retired handle in a script variable retains its ID with no host object or payload. Numeric hashtable keys
+preserve their values, and a stale group stored as a handle still loads as null. Timer callback generations
+are independent of both public IDs and the slot's lifetime serial.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
@@ -700,12 +707,13 @@ format version change remain follow-up work; see [Game difficulty](game-difficul
 
 ## JASS Snapshot
 
-The embedded snapshot starts with `JSVM`, snapshot format version 16, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
+The embedded snapshot starts with `JSVM`, snapshot format version 17, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
 
 - mutable scalar globals and sparse array entries;
 - integer, real, boolean, string, code, null, and supported typed-handle values;
 - a separate tag for unassigned local values, so a restored coroutine distinguishes them from explicitly assigned nulls;
 - shared-handle identity by stable native-domain ID;
+- public IDs for timers, groups, locations, triggers, forces and rects, including typed retired identities;
 - VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, and converted value objects;
 - `boolexpr`, `conditionfunc`, and `filterfunc` handles by semantic JASS function name;
 - sleeping coroutine frames as function names, body and statement token ordinals, locals, loop counters, wake delay, and event context, including scalar and optional point spell response data.

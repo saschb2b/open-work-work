@@ -8,8 +8,8 @@ what it does for each idiom, what this engine does and the test that pins it.
 
 The rule behind every row: **a destroyed handle is dead.** Natives given it do nothing and return zero, `false` or
 `null`; it stays equal to every variable that holds it and unequal to every handle made after it, even one that
-takes its slot. 1.29.2 gives the next object of the same kind a new `GetHandleId` (5 higher on Lost Temple with
-nothing in between), so a stale variable can never reach a new object.
+takes its slot. 1.29.2 assigns IDs across object types. A replacement group had an ID five higher in the
+Lost Temple probe, which created four intervening objects.
 
 ## The idioms
 
@@ -47,8 +47,17 @@ handle ends its own way (`games/warcraft-3/jass/jdo.c`):
   (`core/g_utils.c`). It is not saved: a load rebuilds the groups and the script's handles together, so both start
   over at the same lifetime.
 
-`GetHandleId` is not yet retail's counter: groups are numbered by slot (a reused slot gives the old id again) and
-other kinds by pointer hash; see #1917.
+Timers, groups, locations, triggers, forces and rects receive a public ID from a shared creation counter. A
+retired handle held in a script variable retains that ID without access to the old object or its replacement.
+On reload, the variable remains distinct from null and a fresh handle. An integer keyed by the old ID remains
+readable. A stored group handle whose lifetime ended still loads as null. These cases are covered by
+`wc3_jass_handle_ids.*`.
+
+The public sequence starts after the reserved player IDs, skips the legacy hashtable and event ranges, and
+ends before the region ID range. Pointer hashes for other families that fall in its range, the player
+range, or at zero are moved into the signed negative range. That fallback has no general uniqueness guarantee.
+Exact retail absolute IDs, text tags and other unmeasured handle families remain open in
+[#1917](https://github.com/saschb2b/open-work-work/issues/1917).
 
 ## Leaking costs
 

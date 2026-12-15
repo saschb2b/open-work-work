@@ -51,7 +51,6 @@ static uint32_t TimerDialogTickedPlayers(void) {
 
 gtimer_t *G_AllocJassTimer(void) {
     gtimer_t *timer = NULL, *oldest = NULL;
-    uint32_t generation;
     FOR_LOOP(i, level.num_timers) {
         gtimer_t *candidate = &level.timers[i];
         if (candidate->destroyed && (!oldest || candidate->destroyed_at < oldest->destroyed_at)) oldest = candidate;
@@ -61,9 +60,11 @@ gtimer_t *G_AllocJassTimer(void) {
     else if (level.num_timers < MAX_TIMERS)
         timer = &level.timers[level.num_timers++];
     if (!timer) return NULL;
-    generation = timer->generation + 1;
+    uint32_t const generation = timer->generation + 1;
+    uint32_t const lifetime = timer->lifetime_serial + 1;
     memset(timer, 0, sizeof(*timer));
     timer->generation = generation;
+    timer->lifetime_serial = lifetime;
     return timer;
 }
 

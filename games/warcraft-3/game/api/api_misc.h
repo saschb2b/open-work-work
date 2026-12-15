@@ -459,8 +459,10 @@ uint32_t GetStartLocationLoc(jass_t *j) {
 }
 
 uint32_t CreateTimer(jass_t *j) {
+    uint32_t const script_id = G_UpcomingJassObjectId(j);
     gtimer_t *timer = G_AllocJassTimer();
     if (!timer) { jass_rterror(j, "CreateTimer: timer registry is full"); return 0; }
+    timer->script_id = level.last_jass_object_id = script_id;
     return jass_pushlighthandle(j, timer, "timer");
 }
 uint32_t DestroyTimer(jass_t *j) {
