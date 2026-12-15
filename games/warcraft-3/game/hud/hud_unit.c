@@ -867,6 +867,9 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
         ((ability->proc == CAbilityRoar && strcmp(code, "Aroa")) ||
          ability->proc == CAbilityRejuvination)) return;
     memcpy(&rawcode, code, sizeof(rawcode));
+    /* Stock Militia carries the Peasant's worker abilities in UnitAbilities. */
+    if (ent->class_id == MAKEFOURCC('h','m','i','l') &&
+        (rawcode == MAKEFOURCC('A','h','a','r') || rawcode == MAKEFOURCC('A','h','r','p'))) return;
     /* Channel's DataC option bit 1 is "Visible"; maps hide dummy-cast channels. */
     if (ability->proc == CAbilityChannel && !((int)S_SpellData(rawcode, 1, 3) & CHANNEL_VISIBLE)) return;
     if (!G_AbilityCommandMatchesMorphSource(ent, rawcode, ability)) return;
@@ -1064,7 +1067,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     if (burrow_occupied) {
         G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, "Astd");
     }
-    if (G_UnitHasBuildMenu(ent)) {
+    if (ent->class_id != MAKEFOURCC('h','m','i','l') && G_UnitHasBuildMenu(ent)) {
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdBuild, false, 0);
     }
     if (a->heroAbilList) {
