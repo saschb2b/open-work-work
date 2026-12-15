@@ -437,7 +437,8 @@ void CM_SetupTestWorldBounds(box2_t const *bounds) {
 #endif
 
 static float CM_GetWar3MapVertexHeight(war3mapVertex_t const *vert) {
-	return DECODE_HEIGHT(vert->accurate_height) + vert->level * TILE_SIZE - HEIGHT_COR;
+	/* Keep W3E quarter-units through interpolation. Integer decoding rounded each corner toward zero. */
+	return DECODE_HEIGHT((float)vert->accurate_height) + vert->level * TILE_SIZE - HEIGHT_COR;
 }
 
 static float cm_w3_water_height; /* Water.slk height (tiles) for the loaded tileset; set by the game. */
@@ -582,13 +583,34 @@ float CM_GetHeightAtPoint(float sx, float sy) {
  * or an edit's terrain is never behind. */
 float CM_GetCameraHeightAtPoint(float sx, float sy) { return W3_CameraHeight(world.map, sx, sy); }
 
-/* GetTerrainCliffLevel: the W3E cliff layer of the vertex at the point's tile corner; 0 without a map. */
-int32_t CM_GetCliffLevelAtPoint(float sx, float sy) {
+/* Read the lower W3E corner, clamping to the vertex grid at the edges. */
+static war3mapVertex_t const *CM_W3CornerAtPoint(float sx, float sy) {
     war3map_t const *map = world.map;
-    if (!map || !map->vertices || !map->width || !map->height) return 0;
+    if (!map || !map->vertices || !map->width || !map->height) return NULL;
     uint32_t const x = (uint32_t)fminf(fmaxf((sx - map->center.x) / TILE_SIZE, 0), map->width - 1);
     uint32_t const y = (uint32_t)fminf(fmaxf((sy - map->center.y) / TILE_SIZE, 0), map->height - 1);
-    return ((war3mapVertex_t const *)map->vertices)[(size_t)y * map->width + x].level;
+    return (war3mapVertex_t const *)map->vertices + (size_t)y * map->width + x;
+}
+
+int32_t CM_GetCliffLevelAtPoint(float sx, float sy) {
+    war3mapVertex_t const *corner = CM_W3CornerAtPoint(sx, sy);
+    return corner ? corner->level : 0;
+}
+
+/* The ground queries switch at the midpoint on each axis, as the Lost Temple samples establish. */
+static war3mapVertex_t const *CM_W3NearestGroundCorner(vec2_t const *point) {
+    return CM_W3CornerAtPoint(point->x + TILE_SIZE / 2, point->y + TILE_SIZE / 2);
+}
+
+uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point) {
+    war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);
+    return corner && world.map->grounds && corner->ground < world.map->num_grounds
+        ? world.map->grounds[corner->ground] : 0;
+}
+
+uint8_t CM_W3GroundVariationAtPoint(vec2_t const *point) {
+    war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);
+    return corner ? corner->groundVariation : 0;
 }
 
 float CM_GetWaterHeightAtPoint(float sx, float sy) {
