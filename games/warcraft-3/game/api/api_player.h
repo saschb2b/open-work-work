@@ -806,6 +806,12 @@ uint32_t ClearTextMessages(jass_t *j) {
 }
 uint32_t StartMeleeAI(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
+    if (!player) return 0;
+    gameClient_t const *client = PLAYER_CLIENT(player);
+    int32_t const slot = G_PlayerSlotState(client);
+    /* A user in EMPTY or PLAYING and a computer in EMPTY leave the AI slot alone. */
+    if ((client->jass.controller == 0 && slot < 2) ||
+        (client->jass.controller == 1 && slot == 0)) return 0;
     cstring_t script = jass_checkstring(j, 2);
     if (G_BotStart(player, script, BOT_MELEE)) G_BotRunNow(player);
     return 0;

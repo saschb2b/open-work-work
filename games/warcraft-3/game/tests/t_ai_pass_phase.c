@@ -31,12 +31,15 @@ static edict_t *app_peasant(float x, float y) {
 
 /* Player APP_BOT is a computer slot with a Town Hall at (0, 0) and a Gold Mine at (512, 576); the map script logs each
  * target order its units issue with the milliseconds since Start, and the line after StartMeleeAI. */
-static void app_begin(void) {
+static mapPlayer_t const *app_begin(void) {
     edict_t *hall, *mine;
+    mapPlayer_t const *previous_seat = game.clients[APP_BOT].mapplayer;
     reset_entities();
     setup_test_world();
     level.time = 1000;
-    ((mapInfo_t *)level.mapinfo)->players[APP_BOT].playerType = kPlayerTypeComputer;
+    mapPlayer_t *seat = &((mapInfo_t *)level.mapinfo)->players[APP_BOT];
+    seat->playerType = kPlayerTypeComputer;
+    game.clients[APP_BOT].mapplayer = seat;
     game.clients[APP_BOT].jass.controller = 1; /* MAP_CONTROL_COMPUTER */
     game.clients[APP_BOT].ps.number = APP_BOT;
     hall = alloc_test_unit(MAKEFOURCC('h','t','o','w'), 0, 0);
@@ -87,6 +90,14 @@ static void app_begin(void) {
     G_RunEvents();
     jass_runevents(level.vm);
     level.started = level.scriptsStarted = true;
+    return previous_seat;
+}
+
+static void app_end(mapPlayer_t const *previous_seat) {
+    G_BotStop(APP_BOT);
+    game.clients[APP_BOT].jass.controller = 0;
+    game.clients[APP_BOT].mapplayer = previous_seat;
+    reset_entities();
 }
 
 static void app_call(cstring_t name) {
@@ -104,7 +115,7 @@ static void app_frames(uint32_t count) {
 }
 
 TEST(wc3_ai_pass_phase, the_first_pass_runs_inside_start_melee_ai_and_the_next_a_second_later) {
-    app_begin();
+    mapPlayer_t const *previous_seat = app_begin();
     app_peasant(-256, 256);
     app_call("Start");
     app_call("First");
@@ -112,20 +123,16 @@ TEST(wc3_ai_pass_phase, the_first_pass_runs_inside_start_melee_ai_and_the_next_a
     app_peasant(-256, 320); /* idle until the next pass */
     app_frames(5);
     app_call("Second");
-    G_BotStop(APP_BOT);
-    game.clients[APP_BOT].jass.controller = 0;
-    reset_entities();
+    app_end(previous_seat);
 }
 
 TEST(wc3_ai_pass_phase, aimove_reaches_its_triggers_in_the_whole_second_frame) {
-    app_begin();
+    mapPlayer_t const *previous_seat = app_begin();
     app_call("Start");
     app_frames(5);
     app_call("Footman"); /* at 0.5 s */
     app_frames(15); /* to 2.0 s; gathered at 1.0 s, with no event pass of the test's own in between */
     app_call("Gathered");
-    G_BotStop(APP_BOT);
-    game.clients[APP_BOT].jass.controller = 0;
-    reset_entities();
+    app_end(previous_seat);
 }
 #endif
