@@ -70,7 +70,13 @@ returns. The callback sees the new owner and reads the old one through `GetChang
 the current owner queues no transfer. In the [#2020](https://github.com/saschb2b/open-work-work/issues/2020)
 control, a direct transfer fired once. On Lost Temple, `SetPlayerUnitsOwner(Player(PLAYER_NEUTRAL_PASSIVE), 0)`
 left both a preplaced unit and a newly created Footman with player 27 immediately and 0.5 seconds later.
-Neither entered player 0's group or fired a change event. A successful bulk transfer remains unverified.
+Neither entered player 0's group or fired a change event.
+
+`tools/parity/probes/owner-control.j` repeats the call on player 1's Footman and Barracks before and
+after defeat and on a preplaced neutral unit. In two 1.29.2 runs the owners stayed 1, 1 and 27 through
+the next half second. A direct transfer then put only the Footman in player 0's group and fired one
+change event. The bulk native accepts its arguments and returns without changing ownership. No context
+that produces a bulk transfer has been demonstrated.
 
 ## Explicit trigger execution
 
