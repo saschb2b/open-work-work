@@ -8,6 +8,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_ship.h"
 #include "upkeep_notice.h"
 #include "hud_utils.h"
 #include "hud/command_card_refresh.h"
@@ -1477,6 +1478,11 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
         } else {
             /* The Abomination shows its Undead classification here, independent of the player's race (#2363). */
             cstring_t label = G_UnitHasClassification(ent, 14) ? G_DataConfigValue("Categories", "UndeadClass") : NULL;
+            if (HUD_IsTransportShip(ent) && G_UnitIsMechanical(ent)) {
+                cargo_t const *hold = G_GetCargo(ent);
+                bool loaded = viewer && viewer->ps.number == ent->s.player && hold && hold->count;
+                label = loaded ? NULL : G_DataConfigValue("Categories", "MechanicalClass");
+            }
             UI_SetText(hud.simple.SimpleClassValue, "%s", label ? label : "");
             UI_SetHidden(hud.simple.SimpleClassValue, !label || !*label);
         }
@@ -1527,7 +1533,9 @@ uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool sho
 }
 
 void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
-    cargo_t *hold = G_GetCargo(ent);
+    bool const ship = HUD_IsTransportShip(ent);
+    /* A ship's passenger identities and health belong only to its owner. */
+    cargo_t *hold = !ship || (viewer && viewer->ps.number == ent->s.player) ? G_GetCargo(ent) : NULL;
     UnitBalance_t const *balance = ent->data.UnitBalance;
     UnitWeapons_t const *weapons = ent->data.UnitWeapons;
     cstring_t name = G_HeroDisplayName(ent), unit_name = G_UnitDisplayName(ent);
@@ -1570,7 +1578,8 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
                 uiFrame_t backdrop = { .flags = { .type = FT_TEXTURE }, .tex = { .index = slot_image },
                                        .color = COLOR32_WHITE };
 
-                UI_SetFrameRect(&backdrop, x, 0.5000390625f, 0.02671875f, 0.02671875f);
+                if (ship) HUD_ShipSocket(&backdrop, i);
+                else UI_SetFrameRect(&backdrop, x, 0.5000390625f, 0.02671875f, 0.02671875f);
                 UI_WriteProxyFrame(&backdrop, NULL, 0);
                 if (occupant) {
                     uiFrame_t frame;
@@ -1603,7 +1612,8 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
                     frame.tooltip = tip && *tip ? tip : GetClassName(occupant->class_id);
                     snprintf(command, sizeof(command), "cargounload %u", (unsigned)i);
                     frame.onclick = command;
-                    UI_SetFrameRect(&frame, x, 0.5000390625f, 0.02671875f, 0.02671875f);
+                    if (ship) HUD_ShipPassenger(&frame, occupant, i);
+                    else UI_SetFrameRect(&frame, x, 0.5000390625f, 0.02671875f, 0.02671875f);
                     UI_WriteProxyFrame(&frame, NULL, 0);
                 }
             }
@@ -1694,6 +1704,7 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
     if (!ent->client) return;
     if (count == 1 && !UI_UsesBuildingQueuePanel(ent->client, selected[0])) {
         ent->client->infopanel.entity = selected[0]->s.number;
+        HUD_ShipHealthChanged(ent->client, selected[0]);
         ent->client->infopanel.count = 0;
         ent->client->infopanel.xp = (int32_t)(selected[0]->unit_state ? selected[0]->unit_state->hero.xp : 0);
     } else {
@@ -2271,7 +2282,8 @@ void G_RefreshInfoPanel(edict_t *ent) {
     /* HP/mana/timed-status progress are live player-state bindings, so changing
      * their values must not force LAYER_INFOPANEL/FDF reserialization every frame. */
     if (selected[0]->s.number == ent->client->infopanel.entity &&
-        (int32_t)(selected[0]->unit_state ? selected[0]->unit_state->hero.xp : 0) == ent->client->infopanel.xp) {
+        (int32_t)(selected[0]->unit_state ? selected[0]->unit_state->hero.xp : 0) == ent->client->infopanel.xp &&
+        !HUD_ShipHealthChanged(ent->client, selected[0])) {
         return;
     }
     UI_SendInfoPanel(ent, selected, count);

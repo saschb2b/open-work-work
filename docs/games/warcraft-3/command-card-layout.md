@@ -98,6 +98,17 @@ An empty Orc Transport Ship (`obot`) shows Load (`Slo3`) at 0,2. Its naval Unloa
 1,2 as soon as the first passenger boards and disappears when the last one leaves. The same selection shows
 both changes because the cargo paths already invalidate its command card.
 
+On Lost Temple, keep the ship selected and issue `load` on a new friendly Grunt 90 units away every
+two seconds. Check `IsUnitLoaded` before issuing the next order. Of eleven attempts, TFT 1.29.2 took ten
+and Open Work Work took eight. `tools/oww.py data slk AbilityData Sch5 DataA1` gives ten, but
+`S_CargoCapacity` caps the hold at `MAX_CARGO` (eight). The save's `cargo_fields` fixes up exactly that
+many passenger references. The HUD uses the playable capacity so it cannot offer empty places on a full ship.
+
+At 1024×768 the retail sockets start near (397,649) and repeat every 49×58 pixels in five columns.
+The old single row put passengers seven and eight behind the inventory. The owner's panel tracks health
+bytes per view because hidden passengers have no world snapshots. The empty ship uses `MechanicalClass`
+from `Units/UnitGlobalStrings.txt`. Run `tools/oww.py test wc3-engine 'wc3_ship_panel.*'`.
+
 ## Not covered
 
 - The shop unit's own buttons are spread among themselves before they are added after the merchandise
