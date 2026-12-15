@@ -86,6 +86,7 @@ static void aso_run(uint32_t frames) {
 }
 
 #include "ancestral_order_edges.inc"
+#include "ancestral_order_fog.inc"
 
 /* The target order on the corpse is taken and brings the Tauren back with DataA of its life, for Cost. */
 TEST(wc3_ancestral_spirit_order, the_target_order_revives_the_corpse) {
