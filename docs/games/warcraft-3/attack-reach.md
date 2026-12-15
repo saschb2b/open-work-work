@@ -102,7 +102,7 @@ stops up to a tick's walk (27 at speed 270) short.
 In the flee cases the hit landed where the target had walked during the damage point (Footman on a Peasant at speed
 350: 255 between centres; Knight, RngBuff 300, on one at 400: 341), within range plus `rangeBuffer`. A Footman whose
 Peasant walked off at 190 stood out its backswing, chased and swung again from 205 between centres, 158 past their
-edges, beyond its range of 90; Open Work Work's chases into range first.
+edges, beyond its range of 90. Open Work Work used to chase into range first.
 
 **Second swing against a fleeing Peasant (#1867).** In a local copy of `melee-reach.j`, replace the
 `Reach_Add` list with Footman against Peasant at speeds 100, 130, 150, 160, 170, 180, 190, 200, 210
@@ -144,4 +144,40 @@ or 40 respectively. Log both units' coordinates at each S row. Two 1.29.2 runs a
 These are centre distances at the event, rounded to the nearest unit. A dash means no third swing
 within four seconds. At 25 samples the second retail swing went from (-2431, -2865) to (-2342, -2769).
 The third went from (-2418, -2663) to (-2492, -2455). The longer reach returns on the new heading.
-The measurements do not distinguish a delayed position update from a change in pursuit behaviour.
+
+**The pursuit point (#1867).** Run
+`python3 tools/oww.py parity tools/parity/probes/pursuit.j --record --timeout 150`.
+The Peasant runs from the order, before any hit. Count 0.03 s updates from the Footman's first
+step, excluding its random reaction delay. In case 6 the Footman's heading changed on steps
+18, 35 and 52. At step 51 the Peasant stood at (641.48, 17.18) relative to the probe origin.
+The Footman stopped at (509.89, 15.47), 132 from that point and 200 from the live Peasant.
+Across the nine straight runs at speeds 150, 190 and 220, the stop was within one movement
+step of 137 from the last sampled position. The turns in cases 7–9 change the gap at the event.
+In case 7 the first swing started 131 away and the next started 193 away on the new heading.
+Two retail runs agreed.
+
+`attack_walk` in `skills/s_attack.c` starts a fresh look after reaction or backswing. Melee
+pursuit uses the same last position and time fields as Follow (`follow_goal`, `follow_since`).
+Resuming Follow samples its own target again. At the engine's 100 ms tick, check the last
+step against that point before refreshing at 500 ms. A live target already in range still
+qualifies immediately. The live range buffer limits the extra reach and is checked again
+during windup. Buildings, destructables and shots keep their own reach checks.
+
+**Arrival during cooldown.** Start the Peasant paused 100 east of the Footman, facing east.
+Unpause it and order it east at speed 190 on the first, third, fifth, seventh, ninth or
+eleventh 0.03 s sample after damage. In two retail runs the first case reached x +56 on
+sample 46, stayed there through 51, then chased again to +121 on 59. The Peasant advanced
+from +231 to +305 in that interval. The Footman waits on arrival until cooldown ends,
+then checks live reach. In `ai_melee_cooldown`, a look taken after the backswing
+deadline identifies that arrival. A look from before the hit still allows the first chase
+as soon as backswing ends (#1149). A separate control stopped the Peasant after seven
+updates from a starting gap of 220. The Footman swung at a gap of 163 even though the
+Peasant's order was already zero. Current movement alone cannot decide reach.
+
+In `melee-reach.j` case 15 the second swing now starts at 212 and hits at 307, against
+205 and 300 in retail. The last sample before that swing is 2.00 s after the first swing,
+down from 3.00 s, versus 2.25 s in retail. The first hit remains at 172 versus 200. Steering still follows the
+live unit, so the trajectories and the timing of turns differ. The short escapes in
+`paused-defences.j` (#2188) still give 27, 29 and 23 hits on the free defenders versus
+26, 25 and 25. All paused rows stay at 30. See `t_pursuit_reach.c` for the straight,
+turn, backswing and buffer controls.

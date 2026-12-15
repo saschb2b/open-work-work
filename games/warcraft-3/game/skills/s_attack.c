@@ -2140,6 +2140,10 @@ static void ai_melee_cooldown(edict_t *ent) {
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn_carry(ent); /* follow the target between swings; the next one waits for the turn */
     if (attack_holds_backswing(ent)) return;
+    /* A look after backswing marks arrival from a chase. Retail waits here for cooldown before
+     * taking a fresh look (#1867). Recovery from the swing itself still starts the chase (#1149). */
+    if (!ready && S_AttackProfileIsMelee(ACTIVE_ATTACK(ent)) &&
+        ent->orders->follow_since > ent->unit_state->attack_backswing_end_time) return;
     if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
         attack_walk(ent);
     else if (ready && lag >= 0)
@@ -2199,6 +2203,33 @@ static bool attack_retarget_nearer(edict_t *ent) {
     return true;
 }
 
+#define ATTACK_LOOK_MSEC 500 // ms; the pursuit point changes every 17 movement updates in pursuit.j (#1867)
+
+/* Follow resumes with a fresh look at its own target after a combat detour. */
+static void attack_look(edict_t *ent) {
+    ent->orders->follow_goal = ent->goalentity->s.origin2;
+    ent->orders->follow_since = level.time;
+}
+
+/* A melee chase follows a sampled position, as Follow does. Check the end of the last step before
+ * refreshing it. Testing only the live position made a Footman chase through its second swing.
+ * The damage point still tests the live target against the weapon's range buffer. */
+static bool attack_reached_look(edict_t *ent) {
+    edict_t const *target = ent->goalentity;
+    unitOrders_t *o = ent->orders;
+    if (!S_AttackProfileIsMelee(ACTIVE_ATTACK(ent)) || G_UnitIsStructure(target) || G_IsDestructable(target))
+        return false;
+    uint32_t const age = level.time - o->follow_since;
+    if (age <= ATTACK_LOOK_MSEC && !o->holding_position && !attack_target_out_of_swing_range(ent)) {
+        /* Translate the gap to the live target so the ordinary reach check keeps both collision radii. */
+        vec2_t const gap = Vector2_sub(&ent->s.origin2, &o->follow_goal);
+        vec2_t const at = Vector2_add(&target->s.origin2, &gap);
+        if (S_AttackCanReachFrom(ent, &at) && S_UnitCanTranslate(ent)) return true;
+    }
+    if (age >= ATTACK_LOOK_MSEC) attack_look(ent);
+    return false;
+}
+
 static void ai_attack_walk(edict_t *ent) {
     bool cooldown_ready = false;
     if (S_UnitIsDisarmed(ent)) return;
@@ -2211,7 +2242,7 @@ static void ai_attack_walk(edict_t *ent) {
      * the chase it now gets the combat turn of the swings, autocast first, at the same 300 ms cadence, while the
      * target is beyond its weapon's reach (issue #593): 1.29.2's Priest heals on the order's first tick. */
     if (attack_target_out_of_base_range(ent) && G_TryUnitCombatAutocast(ent)) return;
-    if (attack_target_out_of_base_range(ent)) {
+    if (attack_target_out_of_base_range(ent) && !attack_reached_look(ent)) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving
          * an immobile tower stuck forever in attack_walk. */
@@ -2270,8 +2301,10 @@ static void ai_attack_walk(edict_t *ent) {
                 ACTIVE_ATTACK(ent)->weapon == WPN_MSPLASH || ACTIVE_ATTACK(ent)->weapon == WPN_MBOUNCE ||
                 ACTIVE_ATTACK(ent)->weapon == WPN_ALINE || ACTIVE_ATTACK(ent)->weapon == WPN_MLINE)
                 unit_setmove(ent, &attack_move_ranged_cooldown);
-            else
+            else {
+                if (S_AttackProfileIsMelee(ACTIVE_ATTACK(ent))) attack_look(ent);
                 unit_setmove(ent, &attack_move_melee_cooldown);
+            }
             return;
         }
         /* mline was missing here: the Gryphon Rider's hammer was a melee swing that hit from 450 away at the damage
@@ -2308,6 +2341,7 @@ void S_ReleaseInstantShot(edict_t *ent) {
 }
 
 void attack_walk(edict_t *self) {
+    if (self->goalentity && S_AttackProfileIsMelee(ACTIVE_ATTACK(self))) attack_look(self);
     unit_setmove(self, &attack_move_walk);
 }
 
