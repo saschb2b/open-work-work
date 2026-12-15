@@ -18,6 +18,7 @@
  */
 #include "g_local.h"
 #include "player/cinematic_skip.h"
+#include "units/stock.h"
 
 #define MAX_EXTRA_VIEWS (32 - MAX_PLAYERS) // views; one edict_t.selected bit each, above the players' bits
 
@@ -29,6 +30,7 @@ typedef struct {
     uint32_t cursorstats[UI_PLAYERSTAT_CURSOR_FLAGS - UI_PLAYERSTAT_CURSOR_INTERACTIONL + 1];
     menu_t menu;
     bool cursor_signal;
+    uint32_t shop_patron_refresh_ms;
     infoPanelCache_t infopanel;
     uint32_t focus; /* the selection's focused unit (G_SelectionFocusSlot) */
 } viewState_t;
@@ -38,6 +40,7 @@ typedef struct {
     gameClient_t *client; /* NULL: free */
     uint32_t view;
     uint32_t hint;     /* G_Time() ms its machine's cinematic skip hint ends (player/g_cinematic_skip.c), 0 none */
+    shopView_t shop;
     viewState_t state; /* the view's own fields while it is not in place */
 } extraView_t;
 
@@ -48,6 +51,7 @@ typedef struct {
     bool acting, resync;    /* resync: a view not in place had its selection changed; the next view pass syncs all */
     bool commands, selection, presentation;
     clientCamera_t rest;
+    shopView_t shop;
 } clientViews_t;
 
 static extraView_t extra[MAX_EXTRA_VIEWS];
@@ -77,6 +81,7 @@ static void G_ExchangeView(gameClient_t *c, viewState_t *v) {
     G_SwapBytes(&c->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTIONL], v->cursorstats, sizeof(v->cursorstats));
     G_SwapBytes(&c->menu, &v->menu, sizeof(v->menu));
     G_SwapBytes(&c->cursor_signal, &v->cursor_signal, sizeof(v->cursor_signal));
+    G_SwapBytes(&c->shop_patron_refresh_ms, &v->shop_patron_refresh_ms, sizeof(v->shop_patron_refresh_ms));
     G_SwapBytes(&c->infopanel, &v->infopanel, sizeof(v->infopanel));
     G_SwapBytes(G_SelectionFocusSlot(c), &v->focus, sizeof(v->focus));
 }
@@ -147,6 +152,24 @@ uint32_t G_ClientViewBit(gameClient_t const *c) {
     return slot ? 1u << (MAX_PLAYERS + slot - 1) : 1u << c->ps.number;
 }
 
+shopView_t *G_ViewShop(gameClient_t const *c) {
+    if (!G_ClientInRange(c)) return NULL;
+    clientViews_t *cv = &views[G_ClientIndex(c)];
+    return cv->resident ? &extra[cv->resident - 1].shop : &cv->shop;
+}
+
+bool G_ViewOwnsShopArrow(edict_t const *arrow) {
+    FOR_LOOP(i, MAX_CLIENTS) {
+        shopView_t const *shop = &views[i].shop;
+        if (shop->arrow == arrow && shop->arrow_spawn == arrow->spawn_time) return true;
+    }
+    FOR_LOOP(i, MAX_EXTRA_VIEWS) {
+        shopView_t const *shop = &extra[i].shop;
+        if (extra[i].client && shop->arrow == arrow && shop->arrow_spawn == arrow->spawn_time) return true;
+    }
+    return false;
+}
+
 /* Every view's selection bit of the client: what a unit selected by any of its machines has. */
 uint32_t G_ClientSelectionMask(gameClient_t const *c) {
     uint32_t mask = 1u << c->ps.number;
@@ -201,6 +224,7 @@ void G_ClientView(edict_t *ent, uint32_t view, clientViewEvent_t event) {
             uint32_t const bit = slot ? 1u << (MAX_PLAYERS + slot - 1) : 1u << c->ps.number;
             G_PutView(c, 0);
             FOR_LOOP(e, globals.num_edicts) g_edicts[e].selected &= ~bit; /* its selection leaves with its machine */
+            G_ClearShopView(slot ? &extra[slot - 1].shop : &cv->shop);
             if (slot) extra[slot - 1].client = NULL;
             c->selection_dirty = true;
             break;

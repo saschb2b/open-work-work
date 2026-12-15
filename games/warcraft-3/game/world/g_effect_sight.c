@@ -12,6 +12,7 @@
  */
 #include "world/effect_sight.h"
 #include "g_minimap_markers.h"
+#include "units/stock.h"
 
 bool G_SnapshotCanSeePoint(uint32_t player, vec3_t const *point) {
     gameClient_t const *client = player < MAX_PLAYERS ? G_GetPlayerClientByNumber(player) : NULL;
@@ -34,6 +35,7 @@ bool G_LightningInDatagram(uint32_t player, gLightning_t const *beam) {
 }
 
 bool G_EffectInSnapshot(uint32_t player, edict_t const *effect) {
+    if (effect->status_effect_code == WC3_EFFECT_SHOP_PATRON_ARROW && !G_ShopArrowInView(player, effect)) return false;
     if (effect->goalentity && effect->movetype == MOVETYPE_LINK)
         return G_SnapshotCanSeeEntity(player, effect->goalentity);
     /* A coin of a kill bounty is its recipient's, as the bounty text is (m_unit.c, hud_resource_text.c). */

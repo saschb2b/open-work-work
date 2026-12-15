@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "units/stock.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "player/smart_tree.h"
@@ -1301,6 +1302,10 @@ CLIENTCOMMAND(Button) {
      * the client's active target mode (including rooted Ancient targeting). */
     if (!strcmp(classname, STR_CmdCancel) || !strcmp(classname, STR_CmdCancelBuild)) {
         CMD_CancelCommand(clent);
+        return;
+    }
+    if (!strcmp(classname, SHOP_SELECT_USER_COMMAND)) {
+        G_BeginShopSelectUser(clent, producer);
         return;
     }
     /* A neutral shop remains neutral selection state; buying from it must not
