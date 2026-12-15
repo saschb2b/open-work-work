@@ -1,7 +1,5 @@
 #ifdef BZ_TESTS
-/* t_owner_invisibility.c — how translucent a player sees their own invisible unit (#2216). 1.29.2 draws a Footman
- * with Permanent Invisibility or Ghost, a Wind Walking Blademaster and a Footman under Invisibility at 0.56-0.60 of
- * its visible colour for its owner (tools/parity/probes/invis-owner-alpha.j); we drew all of them at 0.35. */
+/* 1.29.2 draws a player's invisible units at half opacity once the ground shadow is measured separately (#2335). */
 #include "test.h"
 #include "t_utils.h"
 
@@ -47,6 +45,6 @@ TEST(wc3_owner_invisibility, the_owner_sees_a_ghost_footman_at_retails_alpha) {
     T_ASSERT(S_UnitHasInvisibilityState(unit));
     T_ASSERT(oi_tint(unit->s.number, &color));
     T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 255);
-    T_EQ(color.a, 148);
+    T_EQ(color.a, 128);
 }
 #endif
