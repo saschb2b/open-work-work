@@ -4,6 +4,8 @@
 #include "../g_local.h"
 #include "s_shadowmeld.h"
 
+bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
+
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
 
 edict_t *S_SpellBeginAreaPresentation(edict_t *owner, uint32_t code, uint32_t level, vec2_t const *point);

@@ -93,6 +93,8 @@ static uint32_t rfc_change_frame(edict_t *unit, cstring_t order, uint32_t to) {
     return frame;
 }
 
+#include "t_crow_autocast.inc"
+
 TEST(wc3_raven_form_cast, takes_off_at_once_lands_after_its_delay_and_costs_both_ways) {
     rfcFix_t fix;
     edict_t *druid = rfc_begin(&fix, 1);

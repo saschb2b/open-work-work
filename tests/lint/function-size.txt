@@ -44,7 +44,6 @@ games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, far_seer_feral_spirit_sum
 games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, immolation_command_toggle_damages_enemy_land_units_until_mana_or_toggle_off) over 120 lines
 games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, tornado_spin_lift_lasts_ten_seconds) over 120 lines
 games/warcraft-3/game/units/g_building.c: G_UnitAbilityResearchState() over 120 lines
-games/warcraft-3/game/units/g_monster.c: SP_SpawnUnit() over 120 lines
 games/warcraft-3/game/units/m_unit.c: G_GrantKillXP() over 120 lines
 games/warcraft-3/game/units/m_unit.c: unit_die() over 120 lines
 games/warcraft-3/jass/jdo.c: jass_resumecoroutine() over 120 lines
