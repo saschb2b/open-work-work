@@ -26,6 +26,7 @@
 #include "common/common.h"
 #include "g_local.h"
 #include "core/g_camera_origin.h"
+#include "player/player_state.h"
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
@@ -1771,7 +1772,9 @@ void G_InvalidateCommands(gameClient_t *client) {
      * cards live when the owner changes tech, queue, food, or resources. */
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *viewer = game.clients + i;
-        if (!viewer->connected || viewer == client) continue;
+        /* SetPlayerState can run for every player in a trigger. Only a clean controller's card can change here. */
+        if (!viewer->connected || viewer->commands_dirty || !G_PlayerCanControl(viewer->ps.number, client->ps.number))
+            continue;
         FOR_CONTROLLABLE_SELECTED_UNITS(viewer, ent) {
             if (ent->s.player == client->ps.number) {
                 viewer->commands_dirty = true;
@@ -2753,7 +2756,8 @@ static uint32_t G_HoverResourceValue(edict_t const *ent) {
     uint32_t value;
 
     if (!ent) return 0;
-    if (S_GoldMineIsOverlay(ent) && ovl && (parent = ovl->parent)) {
+    /* A bound parent already proves this is an overlay. Unbound units use their own resources. */
+    if (ovl && (parent = ovl->parent)) {
         if (!parent->inuse || parent->spawn_time != ovl->parent_spawn_time ||
             M_IsDead(parent) || !(parent->s.flags & EF_RESOURCE_SOURCE)) return 0;
         value = parent->resources;
@@ -2769,7 +2773,7 @@ static uint32_t G_HoverResourceValue(edict_t const *ent) {
  * object-editor suppression flags. The distinct uhhm/uhom fields are kept
  * independent: hiding only the Hero icon falls through to the ordinary path,
  * while uhom can suppress that fallback. */
-wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState_t const *state) {
+static wc3MinimapContact_t G_MinimapContact(edict_t const *ent, entityState_t const *state, bool rank) {
     UnitUI_t const *ui;
     wc3MinimapContact_t const marker = G_MinimapMarkerContact(ent);
 
@@ -2794,6 +2798,9 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     if (ui && ui->hideOnMinimap)
         return WC3_MINIMAP_CONTACT_NONE;
 
+    /* All remaining cases have a contact. Defer the mine ability queries until the entity survives ranking. */
+    if (rank) return WC3_MINIMAP_CONTACT_UNIT;
+
     if (S_GoldMineIsOverlay(ent)) {
         if (G_ActorHasSkill(ent, "Aegm")) return WC3_MINIMAP_CONTACT_GOLD_ENTANGLED;
         if (G_ActorHasSkill(ent, "Abgm")) return WC3_MINIMAP_CONTACT_GOLD_HAUNTED;
@@ -2813,6 +2820,10 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     return WC3_MINIMAP_CONTACT_UNIT;
 }
 
+wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState_t const *state) {
+    return G_MinimapContact(ent, state, false);
+}
+
 bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
@@ -2822,7 +2833,7 @@ bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     if ((state.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
         !S_UnitIsInvisibleToPlayer(ent, player))
         state.renderfx &= ~RF_HIDDEN;
-    return G_WC3_MinimapMarkerForEntity(ent, &state) != WC3_MINIMAP_CONTACT_NONE;
+    return G_MinimapContact(ent, &state, true) != WC3_MINIMAP_CONTACT_NONE;
 }
 
 /* A destructable type's Name, for the hover and GetDestructableName: a WESTRING_ key resolves through

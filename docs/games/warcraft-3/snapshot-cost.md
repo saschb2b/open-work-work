@@ -24,6 +24,15 @@ So the snapshot path asks a question of scenery only when scenery can have the a
 `G_FowPlayerCanSeeEntity` answers the replay observer (`BZ_REPLAY_OBSERVER`, one past the last player) before its item
 lookup, since the recorder's full view asks it of every edict.
 
+Snapshot priority only needs to know whether a minimap contact exists. In `G_MinimapContact`, after the explicit
+markers, unit eligibility, Hero and suppression rules, every remaining branch returns a contact. Ranking stops
+there. The surviving entity still gets its precise mine, building or unit icon during customization. Hover text
+uses the overlay's bound parent directly because that binding itself satisfies `goldmine_is_overlay_type`.
+No per-unit cache is needed. On Divide and Conquer (`--ticks 900 --warmup 300 --profile --under SV_SendClientMessages
+--profile-us 500`), overlay queries fell from 0.8% to 0.3% of send samples. The replays differed only at byte 29.
+Total snapshot medians were 1.52 and 1.71 ms under different loads, so this measures less classification work
+without establishing a wall-time improvement.
+
 ## Measuring a change
 
 `perf` is refused on the reference machine (`kernel.perf_event_paranoid` 4), so CPU samples come from a preloaded

@@ -216,7 +216,16 @@ bool S_GoldMineIsMine(edict_t const *mine) {
     return goldmine_ability_data(mine) != NULL;
 }
 
-bool S_GoldMineIsOverlay(edict_t const *mine) { return goldmine_is_overlay_type(mine); }
+#ifdef BZ_TESTS
+uint32_t g_test_overlay_queries;
+#endif
+
+bool S_GoldMineIsOverlay(edict_t const *mine) {
+#ifdef BZ_TESTS
+    g_test_overlay_queries++;
+#endif
+    return goldmine_is_overlay_type(mine);
+}
 
 uint32_t S_GoldMineMaximumGold(edict_t const *mine) {
     AbilityData_t const *data = goldmine_ability_data(mine);
