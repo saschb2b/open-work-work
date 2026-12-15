@@ -45,8 +45,14 @@ See [Shadow Meld](shadowmeld.md) for the separate `Ashm`/`Ahid` night/stationary
   at 1.70 s in retail and 1.75 s in OWW. The simulation advances in 100 ms frames.
   Summoned [Sentry Wards](sentry-ward.md) use their own spawn time in the separate ward range path.
   Later checks remain on demand.
-  In retail a target entering at about 4.1 s was detected at 4.55 s. Loss of detection on leaving
-  range is unmeasured. The first reveal check adds no saved state.
+  With the [isolated approach](move-unreachable-goal.md) corrected (#2670), the incoming Shade
+  in `unit-detection-reach.j` closes to 933 at 4.0 s and is revealed at 898 at 4.05 s here.
+  Retail reads 944 at 4.0 s, 780 at 4.5 s and first reveals at 762 at 4.55 s.
+  Loss of detection on leaving
+  range also waits in retail. In `unit-detection.j`, move the untouched shade-1100 with
+  `SetUnitX/Y` to 850 east of the Shade at 18.0 s and 1000 east at 19.2 s, before sampling.
+  Two retail runs revealed it at 18.1 s and hid it at 19.6 s. Here both changes were immediate.
+  The first reveal check adds no saved state.
 - `AIvi` Item Temporary Invisibility is an `AB_ITEM` ability that applies its authored status to the selected living carrier. Duration is read through `S_SpellDuration()`, including HeroDur for hero carriers.
 
 Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner and shared-vision snapshots also receive [half the authored vertex alpha](#how-translucent-the-owner-sees-it). Hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.
@@ -58,14 +64,21 @@ Log the Guard Tower's actual coordinates after creation and the target's positio
 life and current order on each visibility change in `UI_Tick`. Two 1.29.2 runs agreed.
 Both engines place the tower at (−3392, −512). The Shade labelled 700 starts at
 (−2400, −300), over 1000 away. Its absence does not imply a shorter detection range.
+Likewise shade-950 actually stands at (−2192, −1552), about 909 from (−3100, −1500).
+Both engines reveal it at 0.6 s. A true distance of 950 would be outside.
 
 The 400 Shade starts at (−2700, −300) with 125 life. At 2.1 s it has 105 life and
 is moving away at (−2471, −226) under Move (851986). At 6.1 s it is back at
 (−2690, −297) and visible. The 700 Shade beside the ward likewise leaves at 13.9 s
 at (−1966, −2696) and reappears at 15.9 s at (−2095, −2699) under Attack (851983).
-The ward still has 200 life at both readings. In OWW the tower's target stops at
-(−2427, −214) with 106 life. Compare [flight after a hit](flee-when-hit.md) before
-changing detector cadence. The moving targets do not isolate scan timing.
+The ward still has 200 life at both readings. Log `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER`
+and `EVENT_PLAYER_UNIT_ATTACKED` to separate the two attackers. The tower sends its target
+to (−1935, −65), then the guard returns to (−2700, −300). The Witch Doctor hits the
+ward's neighbour, which flees to (−1700, −2696) and returns to (−2400, −2700).
+The old 300-unit Attack stranded the tower target at (−2427, −214) with 106 life.
+With [guard flight](flee-when-hit.md), both engines show five returns by 30 s at the tower.
+The Doctor first attacks the 700 target at 4.8 s here and 11.3 s in retail, then selects
+different targets. The 700 target reappears once here and three times in retail.
 
 ### How translucent the owner sees it
 

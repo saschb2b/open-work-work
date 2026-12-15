@@ -88,6 +88,12 @@ void G_BotWakeGuard(edict_t *unit) {
         G_BotTrackHome(unit)->state = BOT_HOMING_GATHERED;
 }
 
+static bool G_BotOwnStep(botHoming_t const *it) {
+    vec2_t point;
+    return it && it->state == BOT_HOMING_STEP && G_GetIssuedOrderId(it->unit) == G_OrderId("move") &&
+        G_GetIssuedOrderPoint(it->unit, &point) && point.x == it->flee_point.x && point.y == it->flee_point.y;
+}
+
 static void G_BotArrived(edict_t *unit) {
     FOR_LOOP(i, 2) {
         G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
@@ -102,7 +108,9 @@ void G_BotReturnToSpawn(bot_t *bot) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
         if (unit->spawn_time != it->spawn_time || !G_BotSpawnGuard(unit) || &level.bots[unit->s.player] != bot) continue;
-        if (it->state == BOT_HOMING_OUT) {
+        if (it->state == BOT_HOMING_STEP) {
+            if (!G_BotOwnStep(it)) continue;
+        } else if (it->state == BOT_HOMING_OUT) {
             if (G_GetIssuedOrderId(unit) != ORDER_ID_NAMELESS ||
                 !unit_issueorder(unit, "attack", &unit->orders->creep_guard_origin)) continue;
             it->state = BOT_HOMING_GATHERED;
@@ -126,25 +134,21 @@ static bool G_BotBlockedPoint(edict_t const *unit) {
         !CM_PointIsPathableForRadiusFlags(&point, unit->collision, M_UnitStaticPathingFlags(unit));
 }
 
-static bool G_BotOwnStep(botHoming_t const *it) {
-    vec2_t point;
-    return it && it->state == BOT_HOMING_STEP && G_GetIssuedOrderId(it->unit) == G_OrderId("move") &&
-        G_GetIssuedOrderPoint(it->unit, &point) && point.x == it->flee_point.x && point.y == it->flee_point.y;
-}
-
 /* A blocked move gives a creep or computer 851974 even without a guard. Leave an active walk to
  * G_BotWalkBack, which publishes the pair after the stand transition has finished (#1164). */
 void G_BotMoveEnded(edict_t *unit) {
     gameClient_t const *client = unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
     if (!(unit->orders && unit->orders->creep_guard_enabled) &&
         (!client || client->jass.controller != BOT_CONTROL_COMPUTER)) return;
-    bool const step = client && G_BotOwnStep(G_BotHoming(unit, BOT_HOMING_STEP));
+    botHoming_t *flight = client ? G_BotHoming(unit, BOT_HOMING_STEP) : NULL;
+    bool const step = G_BotOwnStep(flight);
     if (!step && !G_BotBlockedPoint(unit)) return;
     if (G_BotHomeCaptain(unit)) {
         bot_t const *bot = &level.bots[unit->s.player];
         FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
             if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == BOT_HOMING_OUT) return;
     }
+    if (step && G_BotSpawnGuard(unit)) flight->state = BOT_HOMING_OUT;
     G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
     if (!step && G_BotSpawnGuard(unit)) {
@@ -212,6 +216,32 @@ static bool G_BotDropHome(edict_t *unit) {
     }
     ARRAY_COUNT(bot->homing) = kept;
     return found;
+}
+
+#define GUARD_FLEE_MARGIN 100.0f // world units beyond the attacker's range, measured on four attackers (#2014)
+
+/* An unarmed computer guard moves away and then attacks back to its post. The ordinary 300-unit
+ * attack-move left it stranded outside True Sight. A replacement order cancels the tracked step. */
+bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker) {
+    if (!G_BotSpawnGuard(unit) || G_UnitIsHero(unit) || S_UnitWeaponsOn(unit) ||
+        !S_UnitAttackSlotEnabled(attacker, 0)) return false;
+    unitAttack_t const *atk = &attacker->unit_state->attack1;
+    if (atk->type == ATK_NONE || atk->range <= 0 ||
+        !(atk->targetsAllowed & G_TargetFlagForType(G_UnitTargetType(unit)))) return false;
+    bot_t *bot = &level.bots[unit->s.player];
+    FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards)
+        if (it->unit == unit && it->spawn_time == unit->spawn_time) return false;
+    vec2_t away = Vector2_sub(&unit->s.origin2, &attacker->s.origin2);
+    float const len = Vector2_len(&away);
+    if (!len) return false;
+    float const dist = atk->range + GUARD_FLEE_MARGIN;
+    vec2_t const point = Vector2_mad(&unit->s.origin2, dist / len, &away);
+    if (!unit_issueorder(unit, "move", &point)) return false;
+    G_BotDropHome(unit);
+    botHoming_t *it = G_BotTrackHome(unit);
+    it->state = BOT_HOMING_STEP;
+    it->flee_point = point;
+    return true;
 }
 
 /* Drop the outgoing assignments before restoring any saved AI, even for slots without a script. */
