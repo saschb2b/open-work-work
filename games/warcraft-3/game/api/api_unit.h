@@ -1,5 +1,6 @@
 #include "units/hero_level.h"
 #include "../common/w3_pathing.h"
+#include "script/unit_state_death.h"
 
 extern player_t *currentplayer;
 
@@ -252,41 +253,27 @@ uint32_t ShowUnit(jass_t *j) {
     return 0;
 }
 
+#define JASS_UNIT_MIN_LIFE 0.405f // life points; retail SetUnitState kills a live unit at or below this value
+
 uint32_t SetUnitState(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     UNITSTATE *whichUnitState = jass_checkhandle(j, 2, "unitstate");
     float newVal = jass_checknumber(j, 3);
-    float oldLife;
-    bool was_dead;
-    if (!whichUnit || !whichUnitState) {
-        return 0;
-    }
-    was_dead = M_IsDead(whichUnit);
-    oldLife = whichUnit->health.value;
+    if (!whichUnit || !whichUnitState) return 0;
+
     if (*whichUnitState == WC3_UNIT_STATE_LIFE) {
-        /* Life stops at the maximum, as the mana branch does: 1.29.2 reads 430 back from a Druid of the Claw set to
-         * 10000; ours kept 10000 (#1795). */
+        bool const was_dead = M_IsDead(whichUnit);
         newVal = MIN(newVal, whichUnit->health.max_value);
+        if (!was_dead && newVal <= JASS_UNIT_MIN_LIFE && whichUnit->die) {
+            G_JassUnitStateDeath(whichUnit);
+            return 0;
+        }
         G_SetHealth(whichUnit, newVal);
-        /* A JASS life write to zero is a death transition. G_SetHealth updates
-         * the value and state-limit events; unit_die owns death events,
-         * animation, cleanup, and campaign triggers that react to death. */
-        if (oldLife > 0.0f && newVal <= 0.0f && !(whichUnit->svflags & SVF_DEADMONSTER) && whichUnit->die)
-            whichUnit->die(whichUnit, NULL);
-    } else if (*whichUnitState == WC3_UNIT_STATE_MAX_LIFE) {
-        float const old_max = whichUnit->health.max_value;
-        float const ratio = old_max > 0.0f ? whichUnit->health.value / old_max : 0.0f;
-        whichUnit->health.max_value = MAX(0.0f, newVal);
-        G_SetHealth(whichUnit, MIN(whichUnit->health.max_value, whichUnit->health.max_value * ratio));
+        if ((whichUnit->s.flags & EF_FOW_BLOCKER) && was_dead != M_IsDead(whichUnit)) G_FowMarkBlockersDirty();
     } else if (*whichUnitState == WC3_UNIT_STATE_MANA) {
         whichUnit->mana.value = MAX(0.0f, MIN(whichUnit->mana.max_value, newVal));
-    } else if (*whichUnitState == WC3_UNIT_STATE_MAX_MANA) {
-        float const old_max = whichUnit->mana.max_value;
-        float const ratio = old_max > 0.0f ? whichUnit->mana.value / old_max : 0.0f;
-        whichUnit->mana.max_value = MAX(0.0f, newVal);
-        whichUnit->mana.value = whichUnit->mana.max_value * ratio;
     }
-    if ((whichUnit->s.flags & EF_FOW_BLOCKER) && was_dead != M_IsDead(whichUnit)) G_FowMarkBlockersDirty();
+    /* MAX_LIFE and MAX_MANA are read-only through this legacy native. */
     return 0;
 }
 //uint32_t SetUnitState(jass_t *j) {

@@ -170,6 +170,15 @@ unit/player death events, clears orders and selection, updates pathing/FOW state
 For destructables, it runs the destructable death path. Bypassing the owning death callback leaves death events,
 presentation, and gameplay cleanup inconsistent with the native contract.
 
+For `SetUnitState`, the maximum life and mana selectors are read-only. Use `BlzSetUnitMaxHP` or
+`BlzSetUnitMaxMana` to change those ceilings. Each Blz setter keeps the absolute current value, capped at the
+new maximum with a floor of zero for the current value. The maximum itself can be zero or negative. A nonpositive
+maximum life kills a live unit. A later maximum write on a corpse leaves it dead.
+
+A `SetUnitState` life write at or below 0.405 kills a live unit. The Lost Temple probe measured fresh Footmen
+at 0.4, 0.4049 and 0.405 as dead at zero, with 0.4051 and 0.5 still alive. Writing 0.4 or 100 to the existing
+corpse stores the raw life and leaves the death flag set. See [death events](../../docs/games/warcraft-3/trigger-events.md#death-events-from-a-script-kill).
+
 Known examples include:
 
 - `GroupAddUnit` and `GroupRemoveUnit` are declared to return `boolean`, but the

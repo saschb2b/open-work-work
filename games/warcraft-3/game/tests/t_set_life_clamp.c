@@ -16,7 +16,7 @@ TEST(wc3_set_life_clamp, life_above_the_maximum_stores_the_maximum) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local unit u = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
-        "  call SetUnitState(u, UNIT_STATE_MAX_LIFE, 430.0)\n"
+        "  call BlzSetUnitMaxHP(u, 430)\n"
         "  call SetUnitState(u, UNIT_STATE_LIFE, 100.0)\n"
         "  call BJassAssert(GetUnitState(u, UNIT_STATE_LIFE) == 100.0, \"a life below the maximum is kept\")\n"
         "  call SetUnitState(u, UNIT_STATE_LIFE, 10000.0)\n"

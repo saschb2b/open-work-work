@@ -361,7 +361,7 @@ TEST(wc3_leak_cleanup, dummy_caster_casts_before_its_expiration_timer) {
         "endfunction\n"
         "function Dummy takes nothing returns nothing\n"
         "  call UnitAddAbility(udg_dummy, 'Ainf')\n"
-        "  call SetUnitState(udg_dummy, ConvertUnitState(3), 500.0)\n"
+        "  call BlzSetUnitMaxMana(udg_dummy, 500)\n"
         "  call SetUnitState(udg_dummy, ConvertUnitState(2), 500.0)\n"
         "  call UnitApplyTimedLife(udg_dummy, 'BTLF', 2.00)\n"
         "  call BJassAssert(IssueTargetOrder(udg_dummy, \"innerfire\", udg_target), \"the dummy takes the order\")\n"
