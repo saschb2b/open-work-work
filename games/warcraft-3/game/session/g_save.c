@@ -256,8 +256,11 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 125: hashtable string records distinguish null from empty (native 265). */
 /* Browser version 126 persists removed heroes for altar training requirements (native 266). */
 /* Browser version 127 persists immediate limit event registration order (native 267). */
-/* Browser version 132 persists the origin of a pending item pickup (native 272). */
-static uint32_t const save_version = 132;
+/* Browser version 128 persists whole-flush retirement of hashtables and game caches (native 268). */
+/* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
+/* Browser version 130 persists the scripted music and UI group attenuations per player (native 270). */
+/* Browser version 131 persists the origin of a pending item pickup (native 271). */
+static uint32_t const save_version = 131;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -461,8 +464,11 @@ static uint32_t const save_version = 132;
 /* Version 265 gives hashtable strings a presence byte so saved nulls and empty strings remain distinct (#1910). */
 /* Version 266 persists playerScript_t.removed_hero_tiers in each raw client record (#1928). */
 /* Version 267 persists event_t.limit_order so immediate limit events keep their order after slot reuse and load. */
-/* Version 272 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
-static uint32_t const save_version = 272;
+/* Version 268 persists whole-flush retirement in the hashtable schema and raw VM game cache payload (#1919). */
+/* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
+/* Version 270 persists scripted music and UI group attenuations in each raw client record (#1983). */
+/* Version 271 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
+static uint32_t const save_version = 271;
 
 #endif
 
@@ -874,6 +880,7 @@ static field_t const texttag_fields[] = {
 /* entries/capacity stay process-owned; WriteHashtables persists the entry payload. */
 static field_t const hashtable_fields[] = {
     F(ghashtable_s, inuse, F_INT),
+    F(ghashtable_s, retired, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 

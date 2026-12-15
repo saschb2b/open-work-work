@@ -90,6 +90,7 @@ enum svc_ops {
     svc_ui_entity_stats,         // [byte clear] [byte count] [count * (short entity, byte hp, mana, has_mana)]
     svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
     svc_save_offer,              // [byte gameStorageKind_t] [string name] a stored file to fetch with "getsave"
+    svc_sound_bus_gain,          // [byte soundBus_t] [byte linear gain in 1/255 units]
 };
 
 // client to server

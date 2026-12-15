@@ -179,7 +179,21 @@ It lets a reused slot keep its place when a write runs subscriptions newest firs
 registration's order from the live subscriptions. `wc3_jass_state_event_dispatch.*` covers reuse, nested writes,
 and callback timing across a reload.
 
-Version 272 (browser 132) stores whether a pending item pickup came from JASS in the unit's raw order state
+Version 268 (browser 128) persists whether a whole-table flush retired a JASS hashtable or game cache (#1919).
+The level schema records the hashtable flag and the VM snapshot records the flag in its game cache payload.
+The [campaign sidecar](campaign-game-cache.md) keeps its existing entry format.
+`wc3_jass_flush_tables.whole_flush_state_survives_a_save` checks both retired handles and writable empty handles.
+
+Version 269 (browser 129) uses two bits of `edict_t.unit_flags` for Strength and Intelligence regeneration refreshed
+independently during the current `PauseUnit` (#1692). Even a setter call with the original attribute value changes
+regeneration. The round-trip `wc3_paused_hero_regeneration.independent_attribute_refreshes_survive_a_save` restores
+a Strength-only Archmage, an Intelligence-only Archmage and a base-regeneration control with identical attributes.
+
+Version 270 (browser 130) stores the script's music and UI group attenuations in each raw client record (#1983).
+In a 1.29.2 checkpoint, reloading after a reset recovered the two group gains. The engine republishes the restored
+gains to the affected client with its music state. `wc3_volume_groups.*` covers the reset and reload separately.
+
+Version 271 (browser 131) stores whether a pending item pickup came from JASS in the unit's raw order state
 (#2029). When the inventory fills after restoring that walk, only a player-issued pickup shows a refusal.
 `wc3_script_order_feedback.*` walks and reloads both variants, then replaces a scripted pickup with a player order.
 

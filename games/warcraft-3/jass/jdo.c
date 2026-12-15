@@ -821,16 +821,24 @@ bool jass_triggerdisabled(trigger_t *trigger) {
  * ========================================================================= */
 
 void jass_sleep(jass_t *j, uint32_t msec) {
+    /* A sleep, even of zero, waits for the next dispatch by default. */
+    jass_sleepuntil(j, jass_gettime() + msec, true);
+}
+
+void jass_sleepuntil(jass_t *j, uint32_t deadline, bool next_run) {
     jass_t *root = jass_root(j);
     jasscoroutine_t *co = root->current_coroutine;
     if (!co) {
         return;
     }
-    co->wake_time = jass_gettime() + msec;
-    /* A trigger's actions start inside the event pass, before the frame's jass_runevents (#1315). A sleep, even of 0,
-     * still waits for the next call, as when the actions first ran inside jass_runevents. */
-    co->wake_run = root->runs + 1;
+    co->wake_time = deadline;
+    co->wake_run = root->runs + next_run;
     co->yielded = true;
+}
+
+bool jass_resuming(jass_t *j) {
+    jasscoroutine_t const *co = jass_root(j)->current_coroutine;
+    return co && co->resuming;
 }
 
 static bool jass_yielded(jass_t *j) {
@@ -1052,6 +1060,7 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
         return;
     }
 
+    co->resuming = co->yielded;
     co->yielded = false;
     while (co->frames && !co->yielded) {
         jassCoroutineframe_t *frame = co->frames;
@@ -1336,9 +1345,9 @@ static bool jass_evaluatecode_event(jass_t *j, jassFunc_t const *code, jassEvalu
     return ok;
 }
 
-/* A trigger's conditions in order until one fails: for each event the trigger receives, TriggerEvaluate and the check
- * before an event queues the trigger's actions. Each sees the event's trigger, unit and player over its caller's
- * context. Engine event dispatch isolates each condition; direct TriggerEvaluate shares the caller's thread. */
+/* Evaluate every trigger condition in registration order and combine the results. Each sees the event's trigger,
+ * unit and player over its caller's context. Engine event dispatch isolates each condition; direct TriggerEvaluate
+ * shares the caller's thread. */
 static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t const *params, bool isolate) {
     /* Retail treats a null trigger as a no-op; maps with optional systems rely on it. */
     if (!params->trigger) return false;
@@ -1353,11 +1362,14 @@ static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t co
     ctx->playerState = params->event_player ? params->event_player : jass_eventplayer(params->unit);
     ctx->localPlayerState = currentplayer, ctx->timer = currenttimer;
     if (params->region) ctx->region = params->region;
-    /* A null condition passes, as in retail. */
-    FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions)
-        if (cond->expr && (!(isolate ? jass_evaluatecode_event(j, cond->expr, &e) : jass_evaluatecode(j, cond->expr, &e)) || !e.value))
-            return false;
-    return true;
+    bool passed = true;
+    FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions) {
+        if (!cond->expr) continue; /* A null condition passes, as in retail. */
+        bool const returned = isolate ? jass_evaluatecode_event(j, cond->expr, &e) : jass_evaluatecode(j, cond->expr, &e);
+        if (!returned) return false;
+        if (!e.value) passed = false;
+    }
+    return passed;
 }
 
 bool jass_evaluatetrigger(jass_t *j, trigger_t *trigger, edict_t *unit) {

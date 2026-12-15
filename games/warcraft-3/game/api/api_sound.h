@@ -292,11 +292,13 @@ uint32_t GetSoundFileDuration(jass_t *j) {
     return jass_pushinteger(j, G_SoundFileDuration(jass_checkstring(j, 1)));
 }
 uint32_t VolumeGroupSetVolume(jass_t *j) {
-    //handle_t vgroup = jass_checkhandle(j, 1, "volumegroup");
-    //float scale = jass_checknumber(j, 2);
+    int32_t const *group = jass_checkhandle(j, 1, "volumegroup");
+    float const scale = jass_checknumber(j, 2);
+    if (group) G_VolumeGroupSetVolume(*group, scale);
     return 0;
 }
 uint32_t VolumeGroupReset(jass_t *j) {
+    G_VolumeGroupReset();
     return 0;
 }
 uint32_t GetSoundIsPlaying(jass_t *j) {

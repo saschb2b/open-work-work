@@ -1,0 +1,1 @@
+- **Custom map triggers now run callbacks in the order they were added.** Every condition runs even if an earlier one returns false. Automatic actions still run only when all conditions pass.

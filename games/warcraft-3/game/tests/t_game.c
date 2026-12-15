@@ -3849,7 +3849,7 @@ TEST(wc3_game, single_info_panel_serializes_tooltip_presenter) {
     T_ASSERT(hover_infopanel_tooltip_seen);
 }
 
-TEST(wc3_game, hero_xp_bar_serializes_current_level_progress_tooltip) {
+TEST(wc3_game, hero_xp_bar_serializes_level_one_tooltip) {
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     edict_t *hero;
     frameDef_t bar = { .Type = FT_SIMPLESTATUSBAR, .Width = 0.180f, .Height = 0.008f };
@@ -3865,7 +3865,7 @@ TEST(wc3_game, hero_xp_bar_serializes_current_level_progress_tooltip) {
     UI_TestWriteHeroLevelBar(&bar, hero);
     gi.Write = old_write;
 
-    T_STREQ(hero_xp_bar_tooltip, "XP: 75 / 200");
+    T_STREQ(hero_xp_bar_tooltip, "75 / 200");
     T_FEQ(hero_xp_bar_value, 0.375f, 0.001f);
 }
 

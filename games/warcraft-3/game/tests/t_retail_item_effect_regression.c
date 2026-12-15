@@ -759,6 +759,9 @@ TEST(retail_item_effect, ancient_janggo_provides_authored_endurance_aura) {
     T_FEQ(S_EnduranceAttackBonus(f.enemy), 0.05f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
     level.time += AURA_UPDATE_MS;
+    T_FEQ(S_EnduranceMoveBonus(f.enemy), 0.1f, 0.001f);
+    T_FEQ(S_EnduranceAttackBonus(f.enemy), 0.05f, 0.001f);
+    level.time += AURA_UPDATE_MS;
     T_FEQ(S_EnduranceMoveBonus(f.enemy), 0.0f, 0.001f);
     T_FEQ(S_EnduranceAttackBonus(f.enemy), 0.0f, 0.001f);
     re_done(&f);

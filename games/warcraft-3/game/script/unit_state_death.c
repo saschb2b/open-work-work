@@ -1,0 +1,22 @@
+#include "g_local.h"
+#include "unit_state_death.h"
+
+void G_JassUnitStateDeath(edict_t *unit) {
+    uint32_t const start = level.events.write;
+    G_SetHealth(unit, 0.0f);
+    unit->die(unit, NULL);
+    if ((unit->s.flags & EF_FOW_BLOCKER) && M_IsDead(unit)) G_FowMarkBlockersDirty();
+
+    /* A state setter's death runs the player notification before the unit notification in 1.29.2.
+     * The unit's death callback publishes its pair together, and may skip it for reincarnation. */
+    for (uint32_t n = MAX(start, level.events.read); n + 1 < level.events.write; n++) {
+        gameEvent_t *first = G_QueuedEvent(n), *second = G_QueuedEvent(n + 1);
+        if (first->edict != unit || first->type != EVENT_UNIT_DEATH ||
+            second->edict != unit || second->type != EVENT_PLAYER_UNIT_DEATH) continue;
+        gameEvent_t const death = *first;
+        *first = *second;
+        *second = death;
+        break;
+    }
+    G_RunEventsNow();
+}

@@ -1,6 +1,6 @@
 #ifdef BZ_TESTS
 /* Damage keeps its fractions (#1663): 1.29.2 landed Thunder Clap on a Hero as 45.5 (65 x 0.70) and a Footman's 12
- * against 2 armor as 10.7, both in life and in GetEventDamage of a queued EVENT_UNIT_DAMAGED (hero-effect probe). */
+ * against 2 armor as 10.7, both in life and in GetEventDamage of EVENT_UNIT_DAMAGED (hero-effect probe). */
 #include "test.h"
 #include "t_utils.h"
 #include "../skills/s_skills.h"
@@ -67,8 +67,8 @@ TEST(wc3_damage_fraction, fractional_hits_sum_to_a_kill) {
     T_ASSERT(M_IsDead(tgt));
 }
 
-/* A queued EVENT_UNIT_DAMAGED answers GetEventDamage with the fraction that landed. */
-TEST(wc3_damage_fraction, queued_damaged_event_reads_the_fraction) {
+/* A real hit's EVENT_UNIT_DAMAGED answers GetEventDamage with the fraction that will land. */
+TEST(wc3_damage_fraction, live_damaged_event_reads_the_fraction) {
     edict_t *caster, *hero = NULL;
     dfrac_setup();
     caster = dfrac_unit(0, 0.0f, DFRAC_DEF_HERO, 0.0f, 500.0f);
@@ -95,8 +95,6 @@ TEST(wc3_damage_fraction, queued_damaged_event_reads_the_fraction) {
     hero->unit_state->defense_type = DFRAC_DEF_HERO;
     G_SetHealth(hero, 400.0f);
     T_ASSERT(S_SpellDamage(hero, caster, 65));
-    G_RunEvents();
-    jass_runevents(level.vm);
     jass_callbyname(level.vm, "dfrac_verify", true);
     jass_runevents(level.vm);
     T_ASSERT(!jass_rterror_pending(level.vm));
@@ -131,7 +129,7 @@ static cstring_t const dfrac_save_script =
     "  call TriggerAddAction(t, function dfrac_on_hit)\n"
     "endfunction\n";
 
-static edict_t *dfrac_save_setup(void) {
+static edict_t *dfrac_save_setup(bool queued) {
     edict_t *hero = NULL;
     dfrac_setup();
     if (!run_test_jass(dfrac_save_script)) return NULL;
@@ -140,13 +138,20 @@ static edict_t *dfrac_save_setup(void) {
     if (!hero) return NULL;
     hero->unit_state->defense_type = DFRAC_DEF_HERO;
     G_SetHealth(hero, 400.0f);
-    return S_SpellDamage(hero, dfrac_unit(0, 0.0f, DFRAC_DEF_HERO, 0.0f, 500.0f), 65) ? hero : NULL;
+    edict_t *caster = dfrac_unit(0, 0.0f, DFRAC_DEF_HERO, 0.0f, 500.0f);
+    if (!queued) return S_SpellDamage(hero, caster, 65) ? hero : NULL;
+    /* Supply a queued record directly to exercise the save codec. Actual damaging hits now notify inline. */
+    gameEvent_t *event = G_PublishEventWithValue(hero, EVENT_UNIT_DAMAGED, caster, 45);
+    if (!event) return NULL;
+    event->amount = 45.5f;
+    G_SetHealth(hero, 354.5f);
+    return hero;
 }
 
 TEST(wc3_damage_fraction, queued_damaged_event_keeps_the_fraction_through_a_save) {
     cstring_t path = Test_TempPath("wc3-damage-fraction-queued.sav");
     bool found = false;
-    T_NOT_NULL(dfrac_save_setup());
+    T_NOT_NULL(dfrac_save_setup(true));
     T_ASSERT(WriteGame(path));
     for (uint32_t i = level.events.read; i != level.events.write; i++)
         if (G_QueuedEvent(i)->type == EVENT_UNIT_DAMAGED) G_QueuedEvent(i)->amount = 0.0f, found = true;
@@ -169,7 +174,7 @@ TEST(wc3_damage_fraction, queued_damaged_event_keeps_the_fraction_through_a_save
 
 TEST(wc3_damage_fraction, sleeping_handler_keeps_the_fraction_through_a_save) {
     cstring_t path = Test_TempPath("wc3-damage-fraction-slept.sav");
-    T_NOT_NULL(dfrac_save_setup());
+    T_NOT_NULL(dfrac_save_setup(false));
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "dfrac_verify_asleep", false);

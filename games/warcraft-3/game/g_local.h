@@ -26,6 +26,7 @@
 #include "g_unitrow.h"
 #include "jass/jlex.h"
 #include "world/g_day_night.h"
+#include "audio/volume_groups.h"
 
 /* Investigative score/result traces only. Arguments are not evaluated unless
  * WC3_DEBUG_SCORE=1 enables this instrumentation for the game module. */
@@ -897,6 +898,7 @@ struct client_s {
     messageLog_t message_log;
     struct { uint8_t to, player; } chat; /* Enter's chatTo_t and a private line's player number; saved raw */
     wc3MusicState_t music; /* client-local Warcraft music semantics; synced on ClientBegin */
+    wc3VolumeGroups_t volume_groups;
     uint32_t cinematic_end_time;       /* game time (ms) when current SetCinematicScene expires, 0 = none */
     uint32_t cinematic_voice_end_time; /* game time (ms) when Portrait Talk becomes Portrait, 0 = not talking */
 };
@@ -1599,6 +1601,7 @@ typedef struct {
 /* JASS hashtable handle owning script key/value entries across trigger calls. */
 struct ghashtable_s {
     bool inuse;
+    bool retired; /* whole flush leaves the registry handle reserved */
     uint32_t num_entries, capacity; /* capacity is runtime only; entries pointer is not in the level schema */
     hashtableEntry_t *entries;
 };
@@ -1716,6 +1719,7 @@ typedef struct {
     PATHSTR campaign;
     uint32_t num_entries;
     bool dirty;
+    bool retired; /* whole flush retires this handle, not the named sidecar */
     gameCacheEntry_t entries[MAX_GAMECACHE_ENTRIES];
 } gameCache_t;
 
@@ -2735,6 +2739,8 @@ typedef enum {
     UNIT_FLAG_SCRIPT_PAUSED = 1u << 12, /* PauseUnit ownership, separate from transform/cargo pauses */
     UNIT_FLAG_TRAINING_TOKEN = 1u << 13, /* queued hero paid for with a hero token; cancelling returns the token */
     UNIT_FLAG_SPECIAL_EFFECT = 1u << 14, /* G_SpawnModelEffect's art: owned by nobody in snapshots (world/effect_sight.h) */
+    UNIT_FLAG_PAUSED_STRENGTH_REGEN = 1u << 15, /* a Strength refresh enables regeneration during the current PauseUnit */
+    UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN = 1u << 16, /* the independent Intelligence refresh */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -5037,8 +5043,7 @@ typedef struct {
     uint32_t weapon_type; /* common.j WEAPON_TYPE_* (0=WHOKNOWS) */
 } jassDamageEvent_t;
 
-void G_RunDamagedHandlersNow(edict_t *target);
-float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation);
+float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation, bool deflected);
 jassDamageEvent_t *G_CurrentDamageEvent(void);
 void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack);
 void T_DamageDeflected(edict_t *target, edict_t *attacker); /* a hit Defend deflects: the event with 0 and the answer */

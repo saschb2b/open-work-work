@@ -835,7 +835,7 @@ Attack-target validation takes both the attacker and target, including the anima
 Relevant source/tests:
 
 - `games/warcraft-3/game/skills/s_attack.c`
-- `games/warcraft-3/game/g_phys.c`
+- `games/warcraft-3/game/core/g_phys.c`
 - `games/warcraft-3/game/units/m_unit.c`
 - `games/warcraft-3/game/units/g_building.c`
 - `games/warcraft-3/game/skills/s_item_stats.c`
