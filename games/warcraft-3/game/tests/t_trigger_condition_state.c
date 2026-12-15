@@ -28,6 +28,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
+#include "../../jass/jstate.h"
 
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
@@ -35,7 +36,7 @@ void setup_test_world(void);
 void reset_entities(void);
 extern edict_t *currentunit;
 
-#define CONDITION_REPEAT 300 // evaluations; past MAX_JASS_STACK (256), so a slot leaked per error would overflow it
+#define CONDITION_REPEAT 300
 #define CONDITION_PLAYERS 4  // players in Human slots; ForceEnumPlayers skips empty slots
 
 /* Shared script head: three Player(0) footmen a, b, c and a Player(1) peasant d inside r, the trigger `failing` whose
@@ -118,6 +119,9 @@ static void condition_world(bool players) {
 
 /* The root state holds no trigger, unit or player of a condition or filter that has returned or been unwound. */
 static void condition_root_clean(void) {
+    T_EQ(level.vm->num_stack, 0u);
+    T_EQ(level.vm->eval_depth, 0u);
+    T_EQ(level.vm->native_depth, 0u);
     jassContext_t const *ctx = jass_getcontext(level.vm);
     T_NULL(ctx->trigger);
     T_NULL(ctx->unit);

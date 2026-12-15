@@ -27,7 +27,10 @@ struct jass_missing { jassmissing_t *next; char name[]; };
 
 struct jass_var {
     jassType_t const *type;
-    handle_t value;
+    union {
+        handle_t value;
+        jassCFunction_t cfunction;
+    };
     jassref_t *ref;
     bool constant;
     bool array;
@@ -36,7 +39,7 @@ struct jass_var {
         jassdict_t *locals;
         uint32_t returnstack;
         bool done;
-        bool break_pending;  /* set by an exitwhen inside a nested block; cleared by eval_LOOP */
+        bool break_pending;  /* set by an exitwhen inside a nested block; cleared by the enclosing loop */
         bool lane_frame;     /* function slot: called in one player's context, so its locals are that player's alone */
     } env;
     jassArrayTable_t *_array;
@@ -145,7 +148,8 @@ struct jass_program {
     token_t *tokens;
 };
 
-#define MAX_JASS_STACK 256
+#define BZ_JASS_STACK_PAGE 64u
+#define BZ_JASS_STACK_LIMIT (1u << 18)
 #define BZ_JASS_HANDLE_ID_BUCKETS 256 // buckets; keeps each return-bug id lookup to a short list; used by handle_ids
 
 /* A code function the engine evaluates on its caller's state (jass_evaluatecode: a trigger condition, a unit or force
@@ -156,7 +160,8 @@ struct jass_filterframe {
     jass_t *state;
     jmp_buf *boundary;        /* where an error raised inside it unwinds to; NULL when its own jass_call is that */
     jassContext_t context;    /* the caller's */
-    jassVar_t *stack_pointer; /* the caller's frame */
+    uint32_t stack_base; /* the caller's frame */
+    uint32_t eval_depth;
     uint32_t num_stack;
     edict_t *unit;            /* currentunit */
 };
@@ -168,9 +173,12 @@ struct jass_s {
     jassFunc_t *functions;
     jassFunc_t *function_hash[BZ_JASS_HASH_SIZE];
     jassprogram_t *programs;
-    jassVar_t stack[MAX_JASS_STACK];
-    uint32_t num_stack;
-    jassVar_t *stack_pointer;
+    jassVar_t **stack_pages;
+    uint32_t stack_pages_used, stack_pages_capacity;
+    uint32_t num_stack, stack_base;
+    struct jass_eval_page *eval_page;
+    uint32_t eval_depth;
+    uint32_t native_depth; /* root only: actual C/native re-entry */
     jassContext_t context;
     jass_t *root;
     jasscoroutine_t *coroutines;
@@ -192,6 +200,13 @@ struct jass_s {
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
     jassVar_t *handle_ids;
 };
+
+static inline jassVar_t *jass_slot(jass_t const *j, uint32_t index) {
+    return j->stack_pages[index / BZ_JASS_STACK_PAGE] + index % BZ_JASS_STACK_PAGE;
+}
+
+jassVar_t *jass_stack_push(jass_t *j);
+void jass_stack_trim(jass_t *j, uint32_t keep);
 
 /* jarray.c: an array's element at index, NULL when it has none; and the element, made when missing. */
 jassVar_t *jass_arrayfind(jassArrayTable_t const *table, uint32_t index);
