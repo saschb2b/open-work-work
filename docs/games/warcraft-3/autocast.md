@@ -111,10 +111,14 @@ off), then raised at 4.5 s and 13.1 s (probe `unit-autocast-idle.j`, rows `raise
 refused the order. **A user's Moon Well starts with Replenish off** too (#1793): 1.29.2's wells of player 0 kept
 their 100 mana for 20 s beside a wounded Footman and a manaless Banshee, also while an enemy shot the Footman, and
 cast within 1 s of `rechargeon`, which returned true (probe `moon-well-autocast.j`); the engine's cast at 2.5 s and
-refused the order. So a unit whose owner's slot is `kPlayerTypeHuman` takes nothing from the table. A computer
-player's (and a creep's carrying `ACrd` without `auto`) still starts with both on: that is not measured (#1841), and
-the computer's spell policy (`S_TryUnitAICast`) casts no autocast spell, so off would leave its Necromancers and
-wells idle.
+refused the order. A unit whose owner's slot is `kPlayerTypeHuman` takes nothing from the fallback table.
+
+The stock Necromancer (`unec`) also starts with Raise Dead off for a seated computer (#1841). In 1.29.2 the
+unit issues no birth toggle and accepts `raisedeadon`. The control verified `MAP_CONTROL_COMPUTER` and
+`PLAYER_SLOT_STATE_PLAYING`. It produced zero computer casts through 15.5 s, including with `undead.ai` started
+and autocast explicitly on. That same enabled Necromancer raised two skeletons at 19.070 s after transfer to
+the user at 15.5 s. The engine's birth fallback skips Raise Dead for `unec` in a computer slot. Authored
+`auto` still takes precedence. The engine still schedules explicitly enabled computer autocasts in this scene.
 
 Replenish's profile names only `Order=recharge`, its cast. Its on and off orders are the order table's
 `rechargeon` and `rechargeoff`, bound to Ambt there (`g_orders.c`); `S_ToggleOrder` reads a class's own on and off

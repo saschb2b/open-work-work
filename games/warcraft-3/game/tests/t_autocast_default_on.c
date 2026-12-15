@@ -2,10 +2,8 @@
 #include "test.h"
 #include "../skills/s_skills.h"
 
-/* Raise Dead and the Moon Well's Replenish Mana and Life start with autocast on although UnitAbilities.slk leaves
- * the `auto` cell of the Necromancer and the Moon Well blank. Before, only `auto` switched an autocast on, so a
- * computer player's Necromancers raised nothing and its wells healed nobody. Player 0 is a computer here: a user's
- * Necromancer starts with Raise Dead off, as 1.29.2's did (#1696, the last test). */
+/* Autocast controls with a computer owner. The Moon Well starts with Replenish on even with a blank `auto` cell.
+ * The Necromancer starts with Raise Dead off and accepts the explicit toggle (#1841). The last test uses a human. */
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
@@ -141,12 +139,13 @@ static uint32_t do_count(uint32_t class_id, uint32_t summoned_by) {
     return count;
 }
 
-/* A trained Necromancer raises skeletons from a corpse in reach without the player switching anything on: one
+/* An explicitly enabled Necromancer raises skeletons from a corpse in reach: one
  * cast for the one corpse, at the row's cost and count. */
-TEST(wc3_autocast_default_on, necromancer_raises_a_nearby_corpse_by_itself) {
+TEST(wc3_autocast_default_on, enabled_necromancer_raises_a_nearby_corpse_by_itself) {
     uint32_t const arai = DO('A','r','a','i');
     doRows_t rows = do_install();
     edict_t *necro = do_spawn(DO('u','n','e','c'), 0), *corpse = do_corpse(150);
+    T_ASSERT(G_SetUnitAutocast(necro, arai, true));
     T_EQ(necro->unit_state ? necro->unit_state->autocast : 0u, arai);
     T_ASSERT(necro->aiflags & AI_AUTOCAST_ACTIVE);
     T_ASSERT(G_UnitAutocastIsOn(necro, arai));
@@ -165,6 +164,7 @@ TEST(wc3_autocast_default_on, necromancer_switched_off_stays_off) {
     uint32_t const arai = DO('A','r','a','i');
     doRows_t rows = do_install();
     edict_t *necro = do_spawn(DO('u','n','e','c'), 0), *corpse;
+    T_ASSERT(G_SetUnitAutocast(necro, arai, true));
     T_ASSERT(G_UnitAutocastIsOn(necro, arai));
     T_ASSERT(G_SetUnitAutocast(necro, arai, false));
     corpse = do_corpse(150);
