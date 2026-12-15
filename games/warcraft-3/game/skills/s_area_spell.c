@@ -823,6 +823,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityRainOfFire) {
  * on every pulse; unlike Rain of Fire, DataA is not a fixed damage amount. */
 #define DEATH_AND_DECAY_AREA_EFFECT_COUNT 10
 #define DEATH_AND_DECAY_PULSE_MS 1000u // milliseconds; AUdd authors no interval, Udd1 is "Max Life Drained per Second (%)"
+#define DEATH_AND_DECAY_MEMBERSHIP_MS 500u
 
 umove_t death_and_decay_area_effect_move = { "stand", NULL, G_FreeEdict, NULL };
 
@@ -873,6 +874,35 @@ static void death_and_decay_spawn_area_effects(edict_t *thinker, uint32_t code,
     }
 }
 
+static bool death_and_decay_contains(edict_t const *thinker, edict_t *caster, edict_t *target) {
+    return S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(thinker->class_id, caster, target) &&
+        S_SpellInArea(target, &thinker->s.origin2, thinker->collision);
+}
+
+/* A marker belongs to its channel thinker, so stopping one overlapping cast
+ * only removes that cast's contribution. Use the existing saved status source. */
+static void death_and_decay_update_markers(edict_t *thinker, edict_t *caster) {
+    uint32_t const code = thinker->class_id;
+    uint32_t const rank = caster ? S_SpellLevel(caster, code) : 0;
+    cstring_t const buff = caster ? S_SpellBuffToken(S_SpellBuffId(code, rank), 0) : NULL;
+    uint32_t const buff_code = buff ? FS_SLKKey(buff) : 0;
+
+    FILTER_EDICTS(target, target->inuse && target->unit_state) {
+        bool const inside = buff_code && !G_IsDeferredFree(target) && death_and_decay_contains(thinker, caster, target);
+        bool marked = false;
+        FOR_LOOP(i, MAX_UNIT_STATUSES) {
+            heroabilitystatus_t *slot = target->unit_state->statuses + i;
+            if (!slot->level || slot->source != thinker || slot->source_ability != code ||
+                slot->source_spawn_time != thinker->spawn_time) continue;
+            if (inside && slot->code == buff_code) marked = true;
+            else unit_removestatus(target, slot, STATUS_REMOVE_EXPIRE);
+        }
+        if (inside && !marked)
+            unit_applystatus(target, &MAKE(status_application_t, .buff = buff, .level = 1,
+                .source = thinker, .source_ability = code, .rank = rank, .stack_policy = WC3_STATUS_STACK_INDEPENDENT));
+    }
+}
+
 /* DataB is Building Reduction (Udd2), read at each pulse so the thinker's
  * saved fields keep their meaning. It used to be read as the pulse interval:
  * one second only because the stock reduction is 1, and no reduction. */
@@ -881,22 +911,27 @@ void death_and_decay_think(edict_t *ent) {
     edict_t *caster = ent->owner;
     float const reduction = S_SpellData(ent->class_id, S_SpellLevel(caster, ent->class_id), 2);
 
-    if (!S_SpellChannelActive(ent)) { S_SpellEndAreaPresentation(ent); S_SpellEndChannel(ent); return; }
-    if (ent->spawn_time && now >= ent->spawn_time) {
+    if (!S_SpellChannelActive(ent) || (ent->spawn_time && now >= ent->spawn_time)) {
+        death_and_decay_update_markers(ent, NULL);
         S_SpellEndAreaPresentation(ent);
         S_SpellEndChannel(ent);
         return;
     }
-    if (ent->freetime && now < ent->freetime) return;
+    if (ent->freetime && now < ent->freetime) {
+        /* Retail refreshes BUdd on the half-second between damage pulses. */
+        uint32_t const remaining = ent->freetime - now;
+        if (remaining <= DEATH_AND_DECAY_MEMBERSHIP_MS && remaining > DEATH_AND_DECAY_MEMBERSHIP_MS - FRAMETIME)
+            death_and_decay_update_markers(ent, caster);
+        return;
+    }
+    death_and_decay_update_markers(ent, caster);
     death_and_decay_spawn_area_effects(ent, ent->class_id, S_SpellLevel(caster, ent->class_id),
                                       &ent->s.origin2, ent->collision);
     /* "Damages everything in its area of effect" (its tooltip), and the row's target list names no side: allies,
      * neutrals and the caster himself. Fix (#1803): the Lich was spared and a hero took the full share; 1.29.2's
      * Lich took 4% of 925 x 0.7 = 25.9 a tick and an Archmage 56 where a Footman took 80. Spell immunity is
      * pierced (80 to a magic-immune Footman), so only the armor table's spell multiplier applies. */
-    FILTER_EDICTS(target, target->inuse && S_SpellIsAliveTarget(target) &&
-                  S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
-                  S_SpellInArea(target, &ent->s.origin2, ent->collision)) {
+    FILTER_EDICTS(target, target->inuse && death_and_decay_contains(ent, caster, target)) {
         float const scale = G_UnitIsStructure(target) ? reduction : 1.0f;
         float const armor = G_AttackTypeDamageMultiplier(ATK_SPELLS, target->unit_state ? target->unit_state->defense_type : 0);
         S_SpellDamageUltimate(target, caster, MAX(1.0f, target->health.max_value * ent->wait * scale) * armor, true);
@@ -909,7 +944,7 @@ void death_and_decay_think(edict_t *ent) {
 /* Name=Death and Decay
  * Ubertip="Damages enemy units in a target area over time."
  */
-BZ_SIMPLE_SPELL_PROC(AbilityDeathAndDecay) {
+static void death_and_decay_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     edict_t *thinker = S_SpellChannelThinker(caster, spell->code);
     thinker->s.origin2 = st.point;
@@ -931,6 +966,24 @@ BZ_SIMPLE_SPELL_PROC(AbilityDeathAndDecay) {
         if (loop_sound) thinker->s.sound = (uint16_t)loop_sound;
     }
     death_and_decay_think(thinker);
+}
+
+BZ_ABILITY_PROC(CAbilityDeathAndDecay) {
+    if (msg == A_EXECUTE && call && call->target && call->item) {
+        death_and_decay_execute(ent, *call->target, call->item);
+        return true;
+    }
+    if (msg == A_CANCEL && call && call->item) {
+        FILTER_EDICTS(thinker, thinker->inuse && thinker->think == death_and_decay_think &&
+                      thinker->class_id == call->item->code && S_SpellChannelOwner(thinker) == ent)
+            death_and_decay_update_markers(thinker, NULL);
+        return true;
+    }
+    if (msg == A_STATUS_DEATH && call && call->status.slot) {
+        unit_removestatus_deferred(ent, call->status.slot, STATUS_REMOVE_DEATH);
+        return true;
+    }
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 static void area_damage_status_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
