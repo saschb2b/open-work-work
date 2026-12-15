@@ -262,7 +262,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 131 persists the origin of a pending item pickup (native 271). */
 /* Browser version 132 persists timed Devotion/Janggo providers, recipient effects and script-hide ownership (native 272). */
 /* Browser version 133 stores timer start order and negative timeouts (native 273). */
-static uint32_t const save_version = 133;
+/* Browser version 134 distinguishes unassigned locals in the JSVM snapshot (native 274). */
+static uint32_t const save_version = 134;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -472,7 +473,8 @@ static uint32_t const save_version = 133;
 /* Version 271 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
 /* Version 272 persists timed Devotion/Janggo activation and contact state, recipient expiry and ShowUnit ownership. */
 /* Version 273 stores timer start order and negative timeouts (#1947). */
-static uint32_t const save_version = 273;
+/* Version 274 records unassigned locals in JSVM snapshot version 16 (#1921). */
+static uint32_t const save_version = 274;
 
 #endif
 
