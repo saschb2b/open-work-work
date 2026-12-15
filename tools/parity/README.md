@@ -204,6 +204,10 @@ inspection.
   `input-sel`, `input-groups`, `input-queue`, `input-smart` (right-click and rally resolution), `input-cards` (one
   command card per unit type), `input-keys` (`input-keychange.py` lists the keys that did something in one engine only), `input-tips`,
   `input-hud`, `input-stats`, `input-alerts`, `input-cooldown`, `input-ground`.
+  The input scenes run from Player 0's seat. Only that player writes the files because camera and selection
+  observations can give each player a different row count. A shared JASS `exitwhen` would end the loop at the
+  shortest count. In `input-local-rows`, check that both the live and final files show `HOST`, the timestamped
+  `end` row and then `done S end`. The last marker alone only means the writer finished.
   On a machine without GE-Proton set `OWW_FFMPEG` to an ffmpeg with x11grab and put wineserver on `PATH`.
 - `route_probe.py build|oww|compare` — splices `probes/routes.j` into your own stock melee maps
   (`build/parity/routes/`), plays them headless in Open Work Work with a private user folder, and compares a retail

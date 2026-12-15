@@ -34,7 +34,7 @@
 //     integer ip_itemc = 0
 // endglobals
 
-function IP_Flush takes string name returns nothing
+function IP_WriteRows takes string name returns nothing
     local integer i = 0
     call PreloadGenClear()
     call PreloadGenStart()
@@ -45,6 +45,14 @@ function IP_Flush takes string name returns nothing
     endloop
     call Preload("PROBE done S end")
     call PreloadGenEnd(name)
+endfunction
+
+// Selection and camera changes give each player a different ip_count. Enter the host's context before the
+// loop so another player's shorter trace cannot end the host's file early (#2469).
+function IP_Flush takes string name returns nothing
+    if GetLocalPlayer() == Player(0) then
+        call IP_WriteRows(name)
+    endif
 endfunction
 
 function IP_Row takes string what returns nothing

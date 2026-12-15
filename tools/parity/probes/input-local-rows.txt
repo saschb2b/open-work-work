@@ -1,0 +1,4 @@
+wait 1.5
+console s1
+wait 0.5
+shot end
