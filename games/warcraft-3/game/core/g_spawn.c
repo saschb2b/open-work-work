@@ -8,6 +8,7 @@
 #include "jass/jass.h"
 #include "script/handle_ids.h"
 #include "script/jass_item_text.h"
+#include "units/hero_names.h"
 #include "skills/s_skills.h"
 #include "script/jass_ability_presentation.h"
 
@@ -1011,6 +1012,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ClearAbilityPresentationOverrides();
     G_ClearJassFrames();
     G_ClearItemTextOverrides();
+    G_ClearHeroNames();
     G_FreeEventQueue();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();

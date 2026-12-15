@@ -5,6 +5,7 @@
 #include "jass/jass.h"
 #include "script/handle_ids.h"
 #include "script/jass_item_text.h"
+#include "units/hero_names.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "script/jass_ability_presentation.h"
@@ -277,7 +278,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 141 persists each client's scripted ambient group attenuation (native 281). */
 /* Browser version 142 retains the newest-first pickup order of each inventory (native 282). */
 /* Browser version 143 stores ten passenger references per hold (native 283). */
-static uint32_t const save_version = 143;
+/* Browser version 144 saves Hero name cycles (native 284). */
+static uint32_t const save_version = 144;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -497,7 +499,8 @@ static uint32_t const save_version = 143;
 /* Version 281 persists scripted ambient group attenuation in each raw client record (#1983). */
 /* Version 282 retains the newest-first pickup order in each raw inventory record (#1652). */
 /* Version 283 expands cargo_t.units from eight to ten saved edict references (#2433). */
-static uint32_t const save_version = 283;
+/* Version 284 saves the entries drawn from each Hero type's name list. */
+static uint32_t const save_version = 284;
 
 #endif
 
@@ -3234,6 +3237,7 @@ bool WriteGame(cstring_t filename) {
      * resolve would see baseline slots and drop script-created units. */
     if (!WriteHashtables(f)) { fprintf(stderr, "WC3 SaveGame: failed at hashtables\n"); goto done; }
     if (!WriteJass(f)) { fprintf(stderr, "WC3 SaveGame: failed at jass\n"); goto done; }
+    if (!G_WriteHeroNames(f)) { fprintf(stderr, "WC3 SaveGame: failed at Hero names\n"); goto done; }
     if (!WriteFooter(f)) { fprintf(stderr, "WC3 SaveGame: failed at footer/checksum\n"); goto done; }
     ok = true;
 done:
@@ -3433,6 +3437,7 @@ bool ReadGame(cstring_t filename) {
     /* Sound-handle presentation state is part of the VM-owned handle payload;
      * the snapshot version rejects older layouts before reconstruction. */
     if (!ReadJass(f)) { fprintf(stderr, "WC3 LoadGame: failed at jass\n"); goto failed_entities; }
+    if (!G_ReadHeroNames(f)) { fprintf(stderr, "WC3 LoadGame: failed at Hero names\n"); goto failed_entities; }
     {
         saveFooter_t footer;
         /* ReadFooter already verified the checksum. The current payload must

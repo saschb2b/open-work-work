@@ -16,6 +16,7 @@
 #include "jass/jass.h"
 #include "script/handle_ids.h"
 #include "script/jass_item_text.h"
+#include "units/hero_names.h"
 
 extern jassModule_t jass_funcs[];
 extern jassRawcode_t jass_rawcodes[];
@@ -249,6 +250,7 @@ static void reset_test_state(void) {
     G_ClearAbilityPresentationOverrides();
     G_ClearJassFrames();
     G_ClearItemTextOverrides();
+    G_ClearHeroNames();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
     G_ClearTerrainPathEdits();
