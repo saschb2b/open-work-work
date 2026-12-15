@@ -7,7 +7,7 @@ Warcraft music is long-form client presentation, not an ordinary `sound` handle 
 ```text
 war3map.j
     -> SetMapMusic / PlayMusic / thematic natives
-    -> games/warcraft-3/game/g_music.c
+    -> games/warcraft-3/game/audio/g_music.c
          -> per-recipient war3skins.txt lookup
          -> Music.slk alias expansion
          -> reliable svc_music
@@ -141,9 +141,13 @@ The Music slider of both Options screens updates it immediately. The slider uses
 
 The factory setting applies about −15 dB of music gain (#1985). On Lost Temple, matched Human1 and Orc1 windows
 landed within 0.6 dB of 1.29.2 after the change. The Error one-shot peaked within 0.1 dB of the retail recording.
-Saved user values supply their own gain. Replaying the same Human1 passage from 30 seconds at
-`SetMusicVolume(64)` and `127` produced a 7.8 dB step in retail and 6.0 dB with the engine's linear
-script-volume mapping.
+Saved user values supply their own gain. The 1.29.2 script volume curve (#1985) was measured with the same
+Human1 passage starting at 30 seconds for every level. Compared with 127, 64 lowered the peak by 7.8 dB,
+32 by 14.8 dB, and 8 by 26.9 dB. The tested values 4, 1, and 0 produced digital silence.
+The game interpolates between the measured levels and sends the resulting linear gain. It keeps the original
+script value for joins and saved games, so each sync applies the curve once. The raw Error sound served as the
+independent effects control. Repeating the 100, 64, and 32 settings against the same Orc1 passage put each
+peak within 0.6 dB of retail, and Orc1 was also silent at 4 and 0.
 
 The in-game F10 Options button opens the stock `EscMenuOptionsPanel` category page; the Sound button switches to the Sound page (`hud_menu_sound.c`, [In-game Options](../../gameplay-and-sound-options.md#in-game-options)) by hiding the category/navigation frame. The shared `BottomButtonPanel` is hidden on the category page and shown with Sound, keeping OK/Cancel on the Sound page. Slider and checkbox edits preview live; OK accepts them and Cancel restores the entry values (a transaction over every cvar the window edits). This transaction spans ordinary options-window changes and ends on a full client-state clear without applying a stale snapshot. Sound controls edit only cvars registered `CVAR_UI`, so a multiplayer server cannot select or overwrite unrelated local preferences. `NetworkPanel` is a separate direct child of `EscMenuOptionsPanel`, so it must be explicitly hidden alongside the Gameplay/Video/Sound siblings; `game/generated/esc_menu_options_panel.h` must be generated from the retail `War3x.mpq` FDF so that this panel is bound.
 
@@ -350,7 +354,7 @@ The Warcraft game module resolves each recipient's skin before serialization. `G
 
 | File | Role |
 |---|---|
-| `games/warcraft-3/game/g_music.c` | Warcraft JASS music state, skin/SLK resolution, per-recipient sync |
+| `games/warcraft-3/game/audio/g_music.c` | Warcraft JASS music state, skin/SLK resolution, per-recipient sync |
 | `games/warcraft-3/game/audio/g_audio_duration.c` | synchronous WAV/MP3/Ogg/FLAC metadata duration for `GetSoundFileDuration` |
 | `games/warcraft-3/game/player/g_commands.c` | internal client acknowledgements for natural music state transitions |
 | `games/warcraft-3/game/api/api_sound.h` | Music native implementations |

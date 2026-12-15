@@ -1,0 +1,1 @@
+- **Custom map music follows Warcraft III's script volume levels.** Maps can quiet their music to match the original game while your Music slider keeps its own gain.

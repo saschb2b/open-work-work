@@ -105,6 +105,23 @@ static void G_MusicWriteNamed(gameClient_t *client, musicCommand_t command, cstr
     gi.unicast(recipient);
 }
 
+/* Measured at the same track position for each script value. The wire value is linear gain in 1/127 units. */
+static int32_t G_MusicScriptGain(int32_t volume) {
+    static struct { int32_t volume, gain; } const levels[] = {
+        {4, 0}, {8, 6}, {16, 12}, {24, 17}, {32, 23}, {48, 40},
+        {64, 52}, {80, 69}, {96, 80}, {100, 92}, {112, 104}, {127, 127},
+    };
+
+    if (volume <= levels[0].volume) return 0;
+    for (size_t i = 1; i < sizeof(levels) / sizeof(*levels); i++) {
+        if (volume > levels[i].volume) continue;
+        int32_t const width = levels[i].volume - levels[i - 1].volume;
+        int32_t const rise = levels[i].gain - levels[i - 1].gain;
+        return levels[i - 1].gain + ((volume - levels[i - 1].volume) * rise + width / 2) / width;
+    }
+    return 127;
+}
+
 static void G_MusicWriteSimple(gameClient_t *client, musicCommand_t command, int32_t value) {
     edict_t *recipient;
 
@@ -131,6 +148,8 @@ static void G_MusicWriteSimple(gameClient_t *client, musicCommand_t command, int
             gi.Write(PF_BYTE, &(int32_t){ value ? 1 : 0 });
             break;
         case MUSIC_CMD_SET_VOLUME:
+            gi.Write(PF_LONG, &(int32_t){ G_MusicScriptGain(value) });
+            break;
         case MUSIC_CMD_SET_POSITION:
         case MUSIC_CMD_SET_THEMATIC_VOLUME:
         case MUSIC_CMD_SET_THEMATIC_POSITION:
