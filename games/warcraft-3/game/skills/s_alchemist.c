@@ -245,6 +245,7 @@ static bool transmute_validate(edict_t *caster, spellTarget_t st, abilityitem_t 
 /* Resolve conversion at impact, not at launch.  The native death path still
  * owns XP, death triggers, corpses and score accounting. */
 static void transmute_resolve(edict_t *caster, edict_t *target, uint32_t code, uint32_t rank) {
+    uint32_t const serial = target->serial;
     UnitBalance_t const *bal = target->data.UnitBalance;
     gameClient_t *client = G_GetPlayerClientByNumber(caster->s.player);
     float const gold_factor = S_SpellData(code, rank, 1);
@@ -265,7 +266,14 @@ static void transmute_resolve(edict_t *caster, edict_t *target, uint32_t code, u
     G_SetHealth(target, 0);
     if (target->die) target->die(target, caster);
     else unit_die(target, caster);
-    if (target->inuse) target->aiflags &= ~AI_TRANSMUTE_NO_BOUNTY;
+    if (!target->inuse || target->serial != serial) return;
+    target->aiflags &= ~AI_TRANSMUTE_NO_BOUNTY;
+    /* #1822: the old corpse stayed visible. Death triggers still see the unit,
+     * then the next script poll sees the same handle hidden. */
+    G_RunEventsNow();
+    if (!target->inuse || target->serial != serial || !M_IsDead(target) || G_IsDeferredFree(target)) return;
+    target->s.renderfx |= RF_HIDDEN;
+    G_InvalidateUnitShortcutsForUnit(target);
 }
 
 static void transmute_missile_hit(edict_t *missile) {
