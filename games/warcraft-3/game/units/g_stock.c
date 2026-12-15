@@ -565,6 +565,14 @@ void G_UpdateShopPatronEffect(gameClient_t *client) {
         view->shop_spawn = shop ? shop->spawn_time : 0;
     }
     patron = G_ShopUser(client, shop);
+    /* A new buyer can leave Select User lit. Refresh the separate inventory layer even in that case. */
+    if (G_IsItemShop(shop) && (view->inventory_dirty || view->buyer != patron ||
+        (patron && view->buyer_spawn != patron->spawn_time))) {
+        view->buyer = patron;
+        view->buyer_spawn = patron ? patron->spawn_time : 0;
+        view->inventory_dirty = false;
+        G_RefreshInventoryLayer(client_entity);
+    }
     bool const can_select_user = patron && G_ShopHasSelectUser(shop);
     if (can_select_user != view->can_select_user) {
         view->can_select_user = can_select_user;

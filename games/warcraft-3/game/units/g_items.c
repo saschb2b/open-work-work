@@ -58,6 +58,8 @@ void G_RefreshInventoryUI(edict_t *unit) {
         return;
     }
 
+    /* A merchant viewer has the shop selected, so the carrier selection check misses their panel. */
+    G_InvalidateShopInventory(unit);
     /* Player/client edicts occupy the reserved [0, max_clients) range and are
      * intentionally not normal in-use gameplay entities.  Refresh inventory by
      * connection state instead of edict->inuse, otherwise a successful pickup

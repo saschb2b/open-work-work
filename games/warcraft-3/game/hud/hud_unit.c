@@ -499,7 +499,9 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
      * state while its persistent no-chase policy is active, including after
      * combat returns the unit to idle. */
     if (!research && ability && ability->proc == CAbilityStop) {
-        button->engaged = !ent->orders->holding_position && ent->currentmove &&
+        /* The idle Arcane Tower can cancel an attack, but its stand move never lights Stop (#2424). */
+        button->engaged = ent->class_id != MAKEFOURCC('h','a','t','w') &&
+                          !ent->orders->holding_position && ent->currentmove &&
                           ent->currentmove->think == ai_stand;
     } else if (!research && ability && ability->proc == CAbilityHoldPosition) {
         button->engaged = ent->orders->holding_position ? 1 : 0;
@@ -774,7 +776,8 @@ static void G_AddPassiveEffectIndicator(edict_t *ent, gameCommandButton_t *butto
 static void G_AddPassiveEffectIndicators(edict_t *ent, gameCommandButton_t *buttons,
                                          uint8_t max_buttons, uint8_t *count) {
     static uint32_t const demolish = MAKEFOURCC('A','N','d','e');
-    static uint32_t const feedback[] = { MAKEFOURCC('A','f','b','k') };
+    /* The tower owns a separate Feedback profile with its own Buttonpos. */
+    static uint32_t const feedback[] = { MAKEFOURCC('A','f','b','k'), MAKEFOURCC('A','f','b','t') };
     static uint32_t const critical_strike[] = {
         MAKEFOURCC('A','C','c','t'), /* Critical Strike (creep) */
         MAKEFOURCC('A','O','c','r')  /* Critical Strike */
