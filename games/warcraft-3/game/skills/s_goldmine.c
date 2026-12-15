@@ -1194,16 +1194,14 @@ static bool haunted_mine_valid_for(edict_t *worker, edict_t *mine) {
     return parent && parent->resources > 0;
 }
 
-/* Determine whether the worker has reached the mine's authored interaction range. */
+/* In 1.29.2 an Acolyte claims its slot from 264 units away and walks first at 268, on an axis or diagonal (#1817).
+ * Aaha's range (200) plus the worker and mine's authored collision (16 and 50) gives the measured reach. */
 static bool acolyte_in_harvest_range(edict_t *worker, edict_t *mine) {
-    uint32_t alias = goldmine_actor_ability_alias(worker, MAKEFOURCC('A','a','h','a'));
-    float const range = alias ? MAX(0.0f, G_AbilityLevel(alias, 1)->range) : 0.0f;
-    float footprint;
     if (!worker || !mine) return false;
-    footprint = CM_DistanceToPathingFootprint(mine, &worker->s.origin2);
-    if (footprint < FLT_MAX) return footprint <= worker->collision + range;
-    return Vector2_distance(&worker->s.origin2, &mine->s.origin2) <=
-           worker->collision + mine->collision + range;
+    uint32_t const alias = goldmine_actor_ability_alias(worker, MAKEFOURCC('A','a','h','a'));
+    float const range = alias ? MAX(0.0f, G_AbilityLevel(alias, 1)->range) : 0.0f;
+    float const mine_collision = G_UnitRowsCollision(mine->data.UnitBalance, mine->data.UnitData);
+    return Vector2_distance(&worker->s.origin2, &mine->s.origin2) <= worker->collision + MAX(0.0f, mine_collision) + range;
 }
 
 /* Claim the nearest unoccupied authored ring slot for an Acolyte. */
