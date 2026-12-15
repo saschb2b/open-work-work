@@ -33,7 +33,13 @@ static void thunderbolt_projectile_hit(edict_t *missile) {
 
     if (caster && S_SpellIsAliveTarget(target) &&
         !S_TryBlockSpellShield(caster, missile->class_id, target)) {
-        if (S_SpellDamage(target, caster, missile->damage) && !M_IsDead(target)) {
+        if (missile->class_id == MAKEFOURCC('A','H','t','b') && missile->wait > 0) {
+            /* Retail exposes BPSE at the damaging hit, after the initial zero. */
+            if (!S_UnitSpellImmune(target) && !S_UnitInvulnerable(target) && S_DisableEvent(target, caster)) {
+                S_DisableSource(S_SpellApplyStun(target, missile->wait), caster, missile->class_id);
+                S_SpellDamage(target, caster, missile->damage);
+            }
+        } else if (S_SpellDamage(target, caster, missile->damage) && !M_IsDead(target)) {
             S_SpellApplyStun(target, missile->wait);
         }
     }

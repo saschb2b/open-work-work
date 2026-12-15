@@ -75,6 +75,7 @@ static void blizzard_wave_damage(edict_t *ent) {
     float damage = (float)ent->damage;
     float maxtotal = ent->velocity;
     float building_scale = S_SpellData(ent->class_id, level, 4);
+    cstring_t const marker = S_SpellBuffToken(S_SpellBuffId(ent->class_id, level), 1);
 
     FILTER_EDICTS(target, blizzard_hits(ent, target)) ntargets++;
     if (maxtotal > 0.0f && ntargets && damage * (float)ntargets > maxtotal)
@@ -84,6 +85,9 @@ static void blizzard_wave_damage(edict_t *ent) {
         float amount = damage;
         if (G_UnitIsStructure(target))
             amount *= building_scale;
+        /* #1786: the second token is visible during damage, until the next wave. */
+        if (amount >= 1.0f && marker && ent->wait > 0 && !S_UnitInvulnerable(target))
+            S_SpellApplyTimedStatus(target, marker, level, ent->wait);
         if (amount > 0.0f) S_SpellDamage(target, caster, (uint32_t)amount);
     }
 }
@@ -236,16 +240,22 @@ static void carrion_wave_hit(edict_t *wave, edict_t *caster, carrionWave_t *stat
         S_BrewmasterBreathHit(caster, target, state);
 }
 
-static void carrion_swarm_refresh_marker(edict_t *wave, carrionWave_t const *state, cstring_t buff,
+static void wave_refresh_marker(edict_t *wave, carrionWave_t const *state, cstring_t buff,
                                         vec2_t const *start, float step, uint8_t const *visited, uint32_t count) {
-    vec2_t const center = Vector2_mad(start, state->initial_width + step, &state->direction);
+    /* Shockwave's start already includes the initial radius. */
+    float const offset = state->ability == ID_CARRION_SWARM ? state->initial_width : 0;
+    vec2_t const center = Vector2_mad(start, offset + step, &state->direction);
     float const width = carrion_wave_width(state, state->travelled + step);
     FOR_LOOP(i, count) {
         edict_t *unit = &globals.edicts[i];
         if (!S_SpellIsAliveTarget(unit) || Vector2_distance(&unit->s.origin2, &center) > width + MAX(0.0f, unit->collision))
             continue;
-        if (visited ? visited[i] : carrion_wave_visited(wave, unit))
-            (void)S_SpellApplyTimedStatus(unit, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
+        if (visited ? visited[i] : carrion_wave_visited(wave, unit)) {
+            if (state->ability == ID_CARRION_SWARM)
+                S_SpellApplyTimedStatus(unit, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
+            else if (!S_UnitInvulnerable(unit))
+                S_SpellApplyTimedStatus(unit, buff, state->level, FRAMETIME / 1000.0f);
+        }
     }
 }
 
@@ -258,7 +268,7 @@ static void carrion_wave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *st
     uint8_t *visited = carrion_wave_visited_map(wave, state, count);
     cstring_t const buff = state->ability == ID_CARRION_SWARM ? S_SpellBuffId(state->ability, state->level) : NULL;
     if (buff && step > 0.0f && (!state->capped || state->remaining_damage > 0.0f))
-        carrion_swarm_refresh_marker(wave, state, buff, start, step, visited, count);
+        wave_refresh_marker(wave, state, buff, start, step, visited, count);
     if (candidates && visited) {
         FOR_LOOP(i, count) {
             edict_t *target = &globals.edicts[i];
@@ -465,6 +475,8 @@ static void shockwave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state
     uint32_t const count = globals.num_edicts;
     uint8_t *visited = carrion_wave_visited_map(wave, state, count);
     uint32_t *hits = malloc((size_t)count * sizeof(*hits)), n = 0, damage;
+    cstring_t const buff = S_SpellBuffId(state->ability, state->level);
+    if (buff && step > 0) wave_refresh_marker(wave, state, buff, start, step, visited, count);
 
     if (hits && !(state->capped && state->remaining_damage <= 0.0f)) {
         FOR_LOOP(i, count) {
@@ -485,6 +497,8 @@ static void shockwave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state
         FOR_LOOP(i, n) {
             edict_t *target = &globals.edicts[hits[i]];
             if (!damage || !target->inuse || !carrion_wave_mark_visited(wave, target)) continue;
+            if (buff && !S_UnitInvulnerable(target))
+                S_SpellApplyTimedStatus(target, buff, state->level, CARRION_SWARM_MARKER_SECONDS);
             if (S_SpellDamage(target, caster, damage) && state->capped)
                 state->remaining_damage = MAX(0.0f, state->remaining_damage - (float)damage);
         }

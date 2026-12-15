@@ -2554,14 +2554,6 @@ void unit_removebuffs(edict_t *ent, bool remove_positive, bool remove_negative,
     }
 }
 
-/* Opt-in only: many existing abilities/aura systems already manage their own
- * visuals. The buff rawcode, not its source ability, resolves TargetArt. */
-void unit_status_enabletargetart(edict_t *ent, heroabilitystatus_t *status, cstring_t attach_point) {
-    if (!ent || !status || !status->level) return;
-    status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
-    G_SpawnStatusEffectTarget(status->code, ent, attach_point ? attach_point : "origin");
-}
-
 /* A_STATUS_REMOVE owners can perform nested cleanup. Keep the original slot
  * readable for callbacks, but never enter removal for the same slot twice. */
 typedef struct status_removal_guard_s {
@@ -2583,6 +2575,7 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
     guard = (status_removal_guard_t){ .entity = ent, .slot = status,
                                     .previous = status_removal_stack };
     status_removal_stack = &guard;
+    edict_t *source = reason == STATUS_REMOVE_EXPIRE ? S_StatusExpirySource(status) : NULL;
     S_HumanStatusExpired(ent, status->code, status->level);
     origin = status->source_ability ? status->source_ability : status->data;
     UnitDispatchStatus(ent, status, origin, A_STATUS_REMOVE, reason);
@@ -2608,6 +2601,8 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
         unit_refreshstatusflags(ent);
         G_InvalidateUnitInfoPanel(ent);
     }
+    /* A map callback must see the old slot gone and may apply a new one. */
+    if (source && S_SpellIsAliveTarget(ent)) S_DisableEvent(ent, source);
 }
 
 void unit_removestatus(edict_t *ent, heroabilitystatus_t *status, status_remove_reason_t reason) {

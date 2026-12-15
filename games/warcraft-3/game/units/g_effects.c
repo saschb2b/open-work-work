@@ -784,6 +784,14 @@ edict_t *G_SpawnBuffSpecialArt(uint32_t buff_id, edict_t *target) {
     return G_SpawnAbilityEffectTarget(buff_id, WC3_EFFECT_SPECIAL, 0, target, FindConfigValue(name, "Specialattach"), true);
 }
 
+/* Opt-in only: many existing abilities/aura systems already manage their own
+ * visuals. The buff rawcode, not its source ability, resolves TargetArt. */
+void unit_status_enabletargetart(edict_t *ent, heroabilitystatus_t *status, cstring_t attach_point) {
+    if (!ent || !status || !status->level) return;
+    status->buff_flags |= WC3_STATUS_BUFF_TARGET_ART;
+    G_SpawnStatusEffectTarget(status->code, ent, attach_point ? attach_point : "origin");
+}
+
 /* Persistent buff/status visuals are presentation entities owned by the
  * status identity, not by the casting ability. Keep one live target effect per
  * status rawcode and target generation so refresh/reapplication cannot stack

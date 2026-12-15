@@ -162,10 +162,13 @@ static aiHostileClass_t const ai_hostile_classes[] = {
 /* Would the cast only repeat what the target already suffers? True when the target carries one of the buffs the
  * spell's row names in BuffID (a stun on a stunned unit, Hex on a hexed one). G_UnitStatusBuffCode gives each
  * status its retail buff, so the engine's own stun status counts as the rows' BPSE. */
-static bool ai_cast_wasted(uint32_t code, uint32_t level, edict_t *target) {
-    cstring_t const buffs = S_SpellBuffId(code, level);
+static bool ai_cast_wasted(abilityitem_t const *item, uint32_t level, edict_t *target) {
+    cstring_t const buffs = S_SpellBuffId(item->code, level);
     cstring_t buff;
     for (uint32_t i = 0; (buff = S_SpellBuffToken(buffs, i)); i++) {
+        /* Blizzard's second token marks a wave hit. The next wave still hurts
+         * that unit, so its presence must not end the computer's channel. */
+        if (i == 1 && item->ability->proc == CAbilityBlizzard) continue;
         uint32_t id;
         memcpy(&id, buff, sizeof(id));
         FOR_LOOP(k, target->unit_state ? MAX_UNIT_STATUSES : 0)
@@ -185,7 +188,7 @@ static bool ai_cast_target_valid(edict_t *caster, abilityitem_t const *item, uin
         (enemy ? S_SpellIsEnemy(caster, target) : S_SpellIsFriend(caster, target)) &&
         S_SpellTargetInRange(caster, target, S_SpellRange(item->code, level)) &&
         S_SpellAllowsTarget(item->code, caster, target) && S_AbilityMessage(caster, A_VALIDATE, &call) &&
-        !ai_cast_wasted(item->code, level, target);
+        !ai_cast_wasted(item, level, target);
 }
 
 /* Does a target list name a side? Holy Light's and Death Coil's (`notself`) name none: they are for both. */
@@ -284,7 +287,7 @@ static bool ai_area_covers(aiArea_t const *area, edict_t const *unit) {
 static bool ai_area_target(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target) {
     return target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
         S_SpellAllowsAreaTarget(item->code, caster, target) && !S_UnitIsInvisibleToPlayer(target, caster->s.player) &&
-        !ai_cast_wasted(item->code, level, target);
+        !ai_cast_wasted(item, level, target);
 }
 
 /* The area class of a registered procedure, or NULL. */
@@ -478,7 +481,7 @@ static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32
  * yet. A row
  * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
 static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    return !ai_cast_wasted(item->code, level, caster) && S_CastNoTargetSpell(caster, item->code);
+    return !ai_cast_wasted(item, level, caster) && S_CastNoTargetSpell(caster, item->code);
 }
 
 /* Self-preservation (Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. Divine Shield is
