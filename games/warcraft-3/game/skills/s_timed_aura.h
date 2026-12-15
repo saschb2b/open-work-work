@@ -20,6 +20,6 @@ bool S_FriendlyAuraReaches(edict_t *source, edict_t *recipient, abilityLevel_t c
 void S_UpdateTimedAuras(void);
 void S_ResetTimedAuras(void);
 timedAuraEffect_t const *S_TimedAuraEffect(edict_t *unit, timedAuraFamily_t family);
-void S_RemoveTimedDevotionAura(edict_t *unit);
+void S_RemoveTimedAuras(edict_t *unit);
 
 #endif

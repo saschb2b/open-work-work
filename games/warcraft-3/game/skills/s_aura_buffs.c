@@ -14,6 +14,14 @@ static uint32_t (*const aura_buff_of[])(edict_t *) = {
     S_TrueshotAuraBuff,
 };
 
+/* Count each family once, even when both an item and a Hero grant Endurance (#2044). */
+int32_t S_CountAuraBuffs(edict_t *unit) {
+    int32_t count = 0;
+    FOR_LOOP(i, sizeof(aura_buff_of) / sizeof(*aura_buff_of))
+        if (aura_buff_of[i](unit)) count++;
+    return count;
+}
+
 /* Whether `unit` carries `buff` from a passive aura. Auras act from a cache and put no status on the unit, so
  * GetUnitAbilityLevel(u, 'BHad') read 0 where 1.29.2 reads 1 for every unit inside the aura, the Hero included
  * (#1840). Spiked Carapace's BUts is on the Crypt Lord who has it. */
