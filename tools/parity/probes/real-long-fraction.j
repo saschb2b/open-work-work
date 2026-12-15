@@ -1,0 +1,37 @@
+// globals
+// endglobals
+
+function Probe_Fraction takes integer digits, real small, real large returns nothing
+    local real scaled = small * 1073741824.0 * 16777216.0
+    call Preload("PROBE digits " + I2S(digits) + " reciprocal " + I2S(R2I(scaled)) + " fraction " + I2S(R2I(large * 8388608.0)))
+endfunction
+
+function Probe_Start takes nothing returns nothing
+    call PreloadGenClear()
+    call PreloadGenStart()
+    call Probe_Fraction(10, 0.0000000001, 0.1234567890)
+    call Probe_Fraction(11, 0.00000000001, 0.12345678901)
+    call Probe_Fraction(12, 0.000000000001, 0.123456789012)
+    call Probe_Fraction(13, 0.0000000000001, 0.1234567890123)
+    call Probe_Fraction(14, 0.00000000000001, 0.12345678901234)
+    call Probe_Fraction(15, 0.000000000000001, 0.123456789012345)
+    call Probe_Fraction(16, 0.0000000000000001, 0.1234567890123456)
+    call Probe_Fraction(17, 0.00000000000000001, 0.12345678901234567)
+    call Probe_Fraction(18, 0.000000000000000001, 0.123456789012345678)
+    call Probe_Fraction(19, 0.0000000000000000001, 0.1234567890123456789)
+    call Probe_Fraction(20, 0.00000000000000000001, 0.12345678901234567890)
+    call Probe_Fraction(21, 0.000000000000000000001, 0.123456789012345678901)
+    call Probe_Fraction(22, 0.0000000000000000000001, 0.1234567890123456789012)
+    call Probe_Fraction(23, 0.00000000000000000000001, 0.12345678901234567890123)
+    call Probe_Fraction(24, 0.000000000000000000000001, 0.123456789012345678901234)
+    call Probe_Fraction(25, 0.0000000000000000000000001, 0.1234567890123456789012345)
+    call Probe_Fraction(26, 0.00000000000000000000000001, 0.12345678901234567890123456)
+    call Probe_Fraction(27, 0.000000000000000000000000001, 0.123456789012345678901234567)
+    call Probe_Fraction(28, 0.0000000000000000000000000001, 0.1234567890123456789012345678)
+    call Probe_Fraction(29, 0.00000000000000000000000000001, 0.12345678901234567890123456789)
+    call Probe_Fraction(30, 0.000000000000000000000000000001, 0.123456789012345678901234567890)
+    call Probe_Fraction(31, 0.0000000000000000000000000000001, 0.1234567890123456789012345678901)
+    call Preload("PROBE whole " + I2S(R2I(1.1234567890 * 8388608.0)) + " signed " + I2S(R2I(0.3000000000 * 8388608.0)))
+    call Preload("PROBE done S end")
+    call PreloadGenEnd("real-long-fraction.txt")
+endfunction
