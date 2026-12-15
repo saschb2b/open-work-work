@@ -302,9 +302,9 @@ and short walk in `wc3_follow_cross.*`, and the settled case in `wc3_follow_trai
 | `follow-restart.j`, mate put 16 inside its square (a40d16) | stands 377 | walks to 362 | stands 378 |
 | `follow-trail.j` w270, the mate walking 800 south: trail | 499 | 362 | 497 |
 
-`follow-trail.j`'s mates walk the whole 800 or 200 in the engine and 14 short in 1.29.2 (#1601), so its last look
-can catch the mate in its final square and stand short for good: w270, p270 and t124 end 379, 364 and 373 (1.29.2
-361, 347, 361). Ordered to 1.29.2's end points instead, they end 362, 347 and 362. Test: `wc3_follow_trail.*`.
+The mate's [point arrival](move-end-point.md) matters to that final square. Before #1601 the mate walked
+the whole 800 or 200, so w270, p270 and t124 ended 379, 364 and 373 apart (1.29.2 measured 361, 347, 361).
+Test: `wc3_follow_trail.*`.
 
 ## Replacement, Stop, Hold, and death
 

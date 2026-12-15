@@ -5,7 +5,18 @@ spot, in 1.29.2 and in the engine.
 
 ## In the engine
 
-`move_should_arrive` (`skills/s_move.c`) calls a unit near its goal in two cases:
+`S_MovePointArrival` in `skills/s_move.c` handles an issued ground Move, Smart or Attack walk to its
+actual click. It stops on the first 30 ms movement update within 16 units. Both the click and the stopping
+point must be free, and the last segment must pass the footprint check. A waypoint alone does not identify
+such a walk. Guard returns, ability approaches, formation slots away from the click, flying, collision-cell
+walkers and pathing-disabled moves keep their existing arrival rules.
+
+The final step uses the phase of `movement->leg_started` in the 30 ms cycle. An order given before the
+same frame's think can already take a step there. That initial step takes only whole updates (90 ms)
+so later ticks have the same phase as an order given between frames. This approximates the first step
+and turns. The 100 ms server does not reproduce retail's individual samples or the delay before walking.
+
+For other arrivals, `move_should_arrive` calls a unit near its goal in two cases:
 
 - it is within one step (`unit_movedistance`);
 - the goal lies ahead within one step plus `MOVE_ARRIVE_TOLERANCE`.
@@ -30,17 +41,22 @@ ordered by script.
 
 | Order | 1.29.2 end | Engine end |
 | --- | --- | --- |
-| Attack 300 north | 291 on | 300 (270 before #1600) |
-| Move 300 north | 291 on | 300 |
-| Attack 400 east | 389 on | 400 (378 before #1600) |
-| Move 400 east | 389 on | 400 |
-| Move 800 north | 786 on | 800 |
+| Attack 300 north | 8 short | 8 short |
+| Move 300 north | 8 short | 8 short |
+| Attack 400 east | 11 short | 11 short |
+| Move 400 east | 11 short | 11 short |
+| Move 800 north | 14 short | 14 short |
 
-1.29.2 ends 8, 11 and 14 short of the point, depending on the distance. A Knight ended 293 of 300
-(`flee-distance.j`). Why is not known yet (#1601). The engine reaches the point. The attack-move 800 north acquired
-something on the way in both games and is not compared.
+The table uses the probe's integer distances. The attack-move 800 north acquired a target in both games
+and is excluded. For finer samples run `python3 tools/oww.py parity tools/parity/probes/move-end.j --record`
+(#1601). Compare the clear lanes. The Footman's shortfalls at 100, 200 and 300 north were 10.90, 13.71
+and 8.41 in 1.29.2 and 10.90, 13.70 and 8.40 here. A Knight at 300 stopped 6.03 short versus 6.00 here.
+At 270 speed each update covers 8.1 units, so 36 updates cover 291.6. Turning east for 300 leaves
+9.00 in retail and 8.40 here. The f400, f600 and f800 lanes in this second probe encounter terrain.
 
 ## Tests
+
+- `wc3_move_end_short.*` covers both first-frame schedules and a point already inside 16.
 
 - `wc3_attackmove_arrival.an_attack_move_ends_where_a_move_ends` (`games/warcraft-3/game/tests/t_attackmove_arrival.c`)
 - `wc3_movement.group_smart_attack_keeps_unreachable_member_on_its_side_of_water` (`t_movement.c`): the snap still

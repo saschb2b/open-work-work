@@ -176,9 +176,20 @@ TEST(wc3_computer_attack_completion, human_and_superseded_orders_do_not_publish_
     target = attack_completion_unit(ATTACK_COMPLETION_USER, 90.0f, 0.0f, 5.0f);
     attacker = attack_completion_start(ATTACK_COMPLETION_CPU, target, false);
     attack_completion_wait_hit(attacker, target);
-    T_ASSERT(unit_issueorder(attacker, "move", &MAKE(vec2_t, -320.0f, 0.0f)));
-    FOR_LOOP(i, 30) attack_completion_frame(attacker);
+    vec2_t const dest = { -320.0f, 0.0f };
+    vec2_t last = attacker->s.origin2;
+    T_ASSERT(unit_issueorder(attacker, "move", &dest));
+    FOR_LOOP(i, 30) {
+        vec2_t const before = attacker->s.origin2;
+        attack_completion_frame(attacker);
+        if (Vector2_distance(&before, &attacker->s.origin2) > 0) last = before;
+    }
     attack_completion_expect_callbacks(0);
-    T_FEQ(attacker->s.origin2.x, -320.0f, 1.0f);
+    /* #1601: the replacement order ends on its first update within 16. After the turn and
+     * twelve ticks, one more 30 ms step at 270 gets there. A snap to -320 would overshoot. */
+    T_ASSERT(Vector2_distance(&last, &dest) > 16.0f);
+    T_FEQ(Vector2_distance(&last, &attacker->s.origin2), 8.1f, 0.01f);
+    T_ASSERT(Vector2_distance(&attacker->s.origin2, &dest) <= 16.0f);
+    T_EQ(G_GetCurrentOrderId(attacker), 0u);
 }
 #endif
