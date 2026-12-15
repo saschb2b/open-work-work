@@ -57,6 +57,18 @@ So it used them while the Hero only attacked, and up to 1 s after a hit.
 
 Test: `games/warcraft-3/game/tests/t_bot_items_heal_hit.c`.
 
+## Non-Hero Clarity
+
+The #1654 seated probe gave a custom Priest a three-slot, usable inventory derived from `AInv`. The user-owned
+Priest accepted a Clarity Potion and drank it on command. The computer Priest and Archmage drank theirs at
+2.300 s without a hit. In a separate run, the Priest kept its potion with 180 mana missing, then drank it
+after a script lowered its mana to miss 220. Its Potion of Healing on a separate unit went on the first
+weapon hit, as did the potion on a Peasant with an authored inventory.
+
+`G_BotUpdateHeroItems` now considers Clarity (`AIpr`) for units with a usable inventory during its existing
+item pass. `G_BotRestoreValue` uses the authored mana amount, existing cooldown, and active regeneration checks.
+`t_bot_nonhero_restore_scan.c` covers the scan, manual use, a transport-only inventory and the hit-only potion control.
+
 ## Not settled
 
 - **Which item first.** Two items on one hit (a healing potion and a Potion of Restoration under 100 life) were
@@ -65,6 +77,11 @@ Test: `games/warcraft-3/game/tests/t_bot_items_heal_hit.c`.
   is not measured; the engine counts weapon hits only.
 - **Splash and cleave.** A unit hit by splash or cleave rather than the aimed attack is not measured; the engine
   counts the aimed unit's hit only.
-- **Other non-Heroes.** Only Peasants were measured: `UnitAddAbility(u, 'AInv')` left a Footman, Knight, Priest and
-  Rifleman with an inventory of size 0 in 1.29.2. Whether a non-Hero uses the scan's items (Healing Salve,
-  Clarity) is not measured; the engine gives it none.
+- **Non-Hero Salve selection and cadence.** In the #1654 probe, an authored Peasant used Salve with 56 or 80 life
+  missing at 2.301 s. An authored Priest used it with 130 life missing at 4.301 s and kept it with 80 missing
+  through 12.3 s despite successful manual use. Other scan items and cases remain on
+  [#1654](https://github.com/saschb2b/open-work-work/issues/1654).
+- **Script-added Peasant inventory.** An authored inventory works in both engines. In retail a stock Peasant
+  given `AInv` through `UnitAddAbility` reads six usable slots. The earlier Footman, Knight, Priest and Rifleman
+  control read zero. The stock Peasant mismatch is tracked in
+  [#2530](https://github.com/saschb2b/open-work-work/issues/2530).
