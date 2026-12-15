@@ -45,7 +45,10 @@ See [Shadow Meld](shadowmeld.md) for the separate `Ashm`/`Ahid` night/stationary
   at 1.70 s in retail and 1.75 s in OWW. The simulation advances in 100 ms frames.
   Summoned [Sentry Wards](sentry-ward.md) use their own spawn time in the separate ward range path.
   Later checks remain on demand.
-  In retail a target entering at about 4.1 s was detected at 4.55 s. Loss of detection on leaving
+  With the [isolated approach](move-unreachable-goal.md) corrected (#2670), the incoming Shade
+  in `unit-detection-reach.j` closes to 933 at 4.0 s and is revealed at 898 at 4.05 s here.
+  Retail reads 944 at 4.0 s, 780 at 4.5 s and first reveals at 762 at 4.55 s.
+  Loss of detection on leaving
   range also waits in retail. In `unit-detection.j`, move the untouched shade-1100 with
   `SetUnitX/Y` to 850 east of the Shade at 18.0 s and 1000 east at 19.2 s, before sampling.
   Two retail runs revealed it at 18.1 s and hid it at 19.6 s. Here both changes were immediate.
