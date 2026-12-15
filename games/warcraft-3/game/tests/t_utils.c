@@ -78,11 +78,9 @@ void reset_entities(void) {
     G_CommandErrorReset();
     G_ResetAttackAlerts();
     G_MinimapMarkersReset();
-    /* Wipe only the live cap, then restore MAX_ENTITIES. Pocket Factory's alloc-failure
-     * test shrinks max_edicts to num_edicts+1 (26 in the full suite); walking 16000
-     * edicts first would G_FreeActorSkills stale high slots. */
+    /* Pocket Factory's alloc-failure test shrinks max_edicts. Wipe only that range before restoring the limit.
+     * The pool reset drops all actor skill overrides without reading ability rows a fixture may have released. */
     if (cap > MAX_ENTITIES) cap = MAX_ENTITIES;
-    FOR_LOOP(i, cap) G_FreeActorSkills(g_edicts + i);
     G_PoolsReset();
     memset(g_edicts, 0, sizeof(edict_t) * cap);
     /* Waypoints occupy a fixed edict ring. Reset its identity whenever the
