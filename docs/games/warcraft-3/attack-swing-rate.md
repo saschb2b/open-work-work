@@ -196,7 +196,7 @@ the one after a re-order, where they read 1400.
 ## Whole ticks
 
 A swing's damage point and its recovery are `wait`s in float seconds, counted down once per 100 ms tick by
-`unit_waittick` (`games/warcraft-3/game/g_ai.c`, through `unit_runwait` and `attack_cooldown_elapsed`). It compares
+`unit_waittick` (`games/warcraft-3/game/units/g_ai.c`, through `unit_runwait` and `attack_cooldown_elapsed`). It compares
 what is left in whole milliseconds, so a wait runs out on tick `ceil(wait / 0.1)`: a 0.3 s damage point on the third,
 0.33 s on the fourth. Before ([#923](https://github.com/saschb2b/open-work-work/issues/923)) it compared floats, and
 `0.3f - 0.1f - 0.1f` is still above `0.1f`: the hit landed on the fourth tick, a 0.6 s recovery took seven, and a
