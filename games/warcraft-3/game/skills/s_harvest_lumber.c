@@ -1540,6 +1540,11 @@ BZ_ABILITY_PROC(CAbilityHarvest) {
         return true;
     case A_COMMAND: harvest_command(call && call->entity ? call->entity : ent); return true;
     case A_TOGGLE_ON: return harvest_is_toggle_on(ent);
+    case A_MOVE_LEAVE: {
+        goldMine_t *gmine = G_GetGoldMine(ent);
+        if (gmine) gmine->waiting_since = 0;
+        return false;
+    }
     default: return false;
     }
 }

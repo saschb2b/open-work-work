@@ -111,8 +111,15 @@ Counting `ent->wait` down a frame at a time lost 100 ms whenever the worker leav
 came later in the frame's edict order: that waiter ticked in the frame it entered and left after 0.9 s. Five or more
 Peons then took 920 gold out of a mine in 84 s where 1.29.2's took 840, one worker out a second
 (`tools/parity/probes/econ-harvest.j`, Player 1). `games/warcraft-3/game/tests/t_mine_stay.c` holds every stay to
-1.0 s. The waiter let in is the lowest-numbered one, so a sixth Peon on a near mine never gets in; what 1.29.2 does
-with its queue is not measured ([#2042](https://github.com/saschb2b/open-work-work/issues/2042)).
+1.0 s.
+
+The next mining slot goes to the worker that reached the full mine earliest. With six Peons and 430 units between
+the mine and Great Hall centers, all six entered at least six times in 40 seconds in 1.29.2. In a separate
+ordering control a later-issued worker reached the mine first and entered next. Reversing the arrival order
+reversed the admissions. `goldMine_t.waiting_since` holds the worker's first waiting tick until the move ends.
+Waiters first recorded on the same engine tick keep edict order. Retail tie handling remains unmeasured.
+Previously the lowest edict won every vacancy and the last of six could wait indefinitely.
+[#2042](https://github.com/saschb2b/open-work-work/issues/2042)
 
 Feedback on the measured trip gets there within one or two trips. The first paced trip can overshoot: 5.8 s once in
 the two-Peasant scene, against 1.29.2's 4.84. The tests are in `games/warcraft-3/game/tests/t_gold_trip_pace.c`. The
