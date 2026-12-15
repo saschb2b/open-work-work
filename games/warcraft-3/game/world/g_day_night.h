@@ -15,6 +15,7 @@ typedef struct {
 typedef struct {
     double elapsed;
     float pending;
+    float scale; /* zero-initialized maps use the default rate of 1 */
     bool pending_valid;
     bool suspended;
     bool advanced; /* apply running cutoffs after a natural tick outside a scripted boundary window */
@@ -23,5 +24,7 @@ typedef struct {
 
 bool G_IsNight(void);
 void G_AdvanceDayNight(float before);
+void G_SetTimeOfDayScale(float scale);
+float G_GetTimeOfDayScale(void);
 
 #endif

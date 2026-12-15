@@ -161,6 +161,10 @@ in the raw Shadow Meld pool record (#2039, [Shadow Meld](shadowmeld.md#when-it-h
 as a double and records whether the clock advanced naturally after the last scripted set (#2347,
 [time of day](time-of-day.md#simulation-data-flow)). Tests `wc3_save.shadowmeld*_round_trips` cover both records.
 
+Version 264 (browser 124) stores the signed clock scale in the level fields (#2346,
+[time of day](time-of-day.md#scripted-clock-scale)). The zero-initialized value denotes the default rate of 1.
+`wc3_save.clock_scale_round_trips` checks that the saved scale drives the clock again after loading.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

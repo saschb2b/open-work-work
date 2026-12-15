@@ -849,9 +849,9 @@ void G_UpdateTimeOfDay(void) {
             level.timeofday.pending_valid = false;
             level.timeofday.advanced = false;
         } else if (!level.timeofday.suspended) {
-            level.timeofday.elapsed = fmod(
-                level.timeofday.elapsed + FRAMETIME / 1000.0,
-                day_length);
+            float const scale = G_GetTimeOfDayScale();
+            double const elapsed = level.timeofday.elapsed + scale * (FRAMETIME / 1000.0);
+            level.timeofday.elapsed = scale < 0.0f ? MAX(0.0, elapsed) : fmod(elapsed, day_length);
             G_AdvanceDayNight(before);
         }
     }

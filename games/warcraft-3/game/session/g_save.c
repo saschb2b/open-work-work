@@ -252,7 +252,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 121: impaleLift_t.source, source_spawn_time and damage, Impale's damage on landing (native 261). */
 /* Browser version 122: a game cache's stored unit holds every inventory slot and the size (native 262). */
 /* Browser version 123 persists Shadowmeld's night counter and more precise running day/night time (native 263). */
-static uint32_t const save_version = 123;
+/* Browser version 124 persists the scripted time-of-day scale (native 264). */
+static uint32_t const save_version = 124;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -452,7 +453,8 @@ static uint32_t const save_version = 123;
  * in the JASS snapshot as a VM-owned payload. */
 /* Version 263 persists Shadowmeld's Shm2 counter and completed fade in its raw pool record (#2039).
  * It also stores double-precision elapsed clock time and the natural-advance flag (#2347). */
-static uint32_t const save_version = 263;
+/* Version 264 persists SetTimeOfDayScale's signed multiplier in level.timeofday (#2346). */
+static uint32_t const save_version = 264;
 
 #endif
 
@@ -926,6 +928,7 @@ static field_t const level_fields[] = {
     F(level_locals, stock.unit_slots, F_INT),
     F(level_locals, timeofday.elapsed, F_FLOAT),
     F(level_locals, timeofday.pending, F_FLOAT),
+    F(level_locals, timeofday.scale, F_FLOAT),
     F(level_locals, timeofday.pending_valid, F_INT),
     F(level_locals, timeofday.suspended, F_INT),
     F(level_locals, timeofday.advanced, F_INT),

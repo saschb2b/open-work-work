@@ -557,8 +557,8 @@ the client, and the WC3 renderer samples sequence 0 at the same normalized phase
 base world light. `AIct` (`itemchangetimeofday`) now follows Warsmash's false-time behavior: authored DataA/DataB/Dur install a
 temporary effective clock, the canonical cycle freezes underneath it, and the HUD selects the clock model's alternate sequence while
 the override is initialized. The Warsmash-extension host native `SetFalseTimeOfDay` is also registered, but is intentionally absent
-from the bundled retail `common.j`; extension scripts must declare it themselves. `SetTimeOfDayScale` and `GetTimeOfDayScale` remain
-placeholders because the inspected Warsmash source does not provide a behavior to mirror. See [time-of-day.md](../../docs/games/warcraft-3/time-of-day.md) for
+from the bundled retail `common.j`; extension scripts must declare it themselves. `SetTimeOfDayScale` and `GetTimeOfDayScale`
+set and read the map's clock multiplier, including retail's fractional and reverse rates. See [time-of-day.md](../../docs/games/warcraft-3/time-of-day.md) for
 ownership, false-time lifecycle, `Misc` fields, gameplay consumers, HUD synchronization, DNC rendering, and the remaining
 visual-lighting gaps.
 
