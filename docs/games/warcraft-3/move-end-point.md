@@ -11,10 +11,18 @@ point must be free, and the last segment must pass the footprint check. A waypoi
 such a walk. Guard returns, ability approaches, formation slots away from the click, flying, collision-cell
 walkers and pathing-disabled moves keep their existing arrival rules.
 
-The final step uses the phase of `movement->leg_started` in the 30 ms cycle. An order given before the
-same frame's think can already take a step there. That initial step takes only whole updates (90 ms)
-so later ticks have the same phase as an order given between frames. This approximates the first step
-and turns. The 100 ms server does not reproduce retail's individual samples or the delay before walking.
+For a standing ground unit with an authored turn rate ordered to Move, the first update checks the
+facing before turning. The first update within PropWindow starts travel. At 1.000 s, a Peasant facing
+the point starts at 1.020. Facing away, it turns four times at 0.6 radians per update and starts at
+1.140. A timer ordering it at 1.050 leaves only 20 ms of travel before the 1.100 frame ends.
+These are the measured starts from [#1491](https://github.com/saschb2b/open-work-work/issues/1491).
+
+`order_move` records the timer's actual expiry when available. `last_origin` distinguishes a replacement
+order during a stride from a stationary start. The next frame counts whole elapsed time after the
+starting update, including when a timer expires after the last update in its frame. Arrival and region
+crossings use the same global 30 ms phase. A zero leg timestamp retains the unscheduled movement path.
+The server still publishes positions once per 100 ms frame. Attack orders targeting units have a
+separate [reaction delay](attack-reaction-delay.md).
 
 For other arrivals, `move_should_arrive` calls a unit near its goal in two cases:
 
@@ -57,6 +65,7 @@ At 270 speed each update covers 8.1 units, so 36 updates cover 291.6. Turning ea
 ## Tests
 
 - `wc3_move_end_short.*` covers both first-frame schedules and a point already inside 16.
+- `wc3_move_start_update.*` covers standing starts, turns, late timer orders and continuing strides.
 
 - `wc3_attackmove_arrival.an_attack_move_ends_where_a_move_ends` (`games/warcraft-3/game/tests/t_attackmove_arrival.c`)
 - `wc3_movement.group_smart_attack_keeps_unreachable_member_on_its_side_of_water` (`t_movement.c`): the snap still

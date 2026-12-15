@@ -266,8 +266,25 @@ live so a filter retiring a registration can still clear its responses. Explicit
 `CreateUnit` take their own paths. Test `wc3_region_walk.simultaneous_enter_actions` also separates the
 walkers by five frames to check that actions do not wait for another crossing.
 
-The order of the walkers themselves and the position at which a movement step crosses the cell edge
-remain separate differences in [#2015](https://github.com/saschb2b/open-work-work/issues/2015).
+For [#2015](https://github.com/saschb2b/open-work-work/issues/2015), Move checks the accepted segment
+at 30 ms intervals on the same leg phase as point arrival. At a subscribed crossing it links the walker
+there before any filter runs. After the ordinary event pass, only the same live walker with the same
+goal incarnation, position and a valid remaining path can finish the step. The remainder lives only
+inside the frame. A callback can stop, redirect or teleport the walker without a later position restore.
+The order in which the walkers themselves visit the filters is unchanged.
+
+On Lost Temple, `jass-regions.j` group 1 gave these positions. The two walkers detour around other
+units before leaving, so the exact exit coordinates also depend on steering.
+
+| Crossing | Before | After | 1.29.2 |
+| --- | ---: | ---: | ---: |
+| West entry X | 1016.0 | 994.4 | 994.4 |
+| North entry Y | -2997.0 | -2983.5 | -2983.0 |
+| East exit X | 1323.0 | 1317.7 | 1313.9 |
+| South exit Y | -3328.7 | -3333.0 | -3330.1 |
+
+`wc3_region_walk.crossing_position` shifts the west lane by 768 units and checks the filter and action
+at X 226.4, the uninterrupted walker at X 248 by frame end, and the callback orders independently.
 
 ## Region enter from CreateUnit
 
