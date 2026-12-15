@@ -95,14 +95,22 @@ at the slots, so Poke War's Tavern showed 11 of its 12 Pokemon, out of place.
 ## Naval transports
 
 An empty Orc Transport Ship (`obot`) shows Load (`Slo3`) at 0,2. Its naval Unload command (`Sdro`) appears at
-1,2 as soon as the first passenger boards and disappears when the last one leaves. The same selection shows
-both changes because the cargo paths already invalidate its command card.
+1,2 as soon as the first passenger boards and disappears when the last one leaves. At ten passengers
+Load disappears until a seat opens. Boarding and unloading invalidate the card without a new selection.
 
 On Lost Temple, keep the ship selected and issue `load` on a new friendly Grunt 90 units away every
-two seconds. Check `IsUnitLoaded` before issuing the next order. Of eleven attempts, TFT 1.29.2 took ten
-and Open Work Work took eight. `tools/oww.py data slk AbilityData Sch5 DataA1` gives ten, but
-`S_CargoCapacity` caps the hold at `MAX_CARGO` (eight). The save's `cargo_fields` fixes up exactly that
-many passenger references. The HUD uses the playable capacity so it cannot offer empty places on a full ship.
+two seconds. Check `IsUnitLoaded` before issuing the next order. Of eleven attempts, TFT 1.29.2 took ten.
+`tools/oww.py data slk AbilityData Sch5 DataA1` gives ten with and without `--roc`. The old eight-pointer
+hold stopped boarding early. `MAX_CARGO` now holds ten references and `S_CargoCapacity` still limits each
+holder to its own ability data. The HUD uses that playable capacity.
+
+For the overhead bar, clear the map's units, use start location 0 and place an enemy ship 400 units west
+and an empty friendly one 400 east. Load one enemy Grunt and confirm `IsUnitLoaded`. In TFT 1.29.2 the
+loaded owner's bar spans 141×9 pixels at 1024×768 and stays visible when the enemy is selected. The empty
+ship has no persistent bar. Hovering the enemy shows life but no occupancy, and its panel omits passengers.
+`G_CustomizeEntity` withholds the ship's packed `ENT_CARGO` from other players. The client draws occupied
+segments for owned entities between hovers using the same layout as the hover and held health bars.
+Run `tools/oww.py test core 'client_layout.occupied*'` and `tools/oww.py test wc3-engine 'wc3_ship*'`.
 
 At 1024×768 the retail sockets start near (397,649) and repeat every 49×58 pixels in five columns.
 The old single row put passengers seven and eight behind the inventory. The owner's panel tracks health

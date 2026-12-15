@@ -46,6 +46,7 @@
 #include "common/map_load_debug.h"
 #include "jass/jass.h"
 #include "hud/chat_lines.h"
+#include "hud/hud_ship.h"
 #include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
 #include "hud/replay_console.h"
@@ -2976,7 +2977,8 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     }
     if (hoverable) {
         uint32_t const cargo_capacity = S_CargoCapacity((edict_t *)ent);
-        if (cargo_capacity > 0) {
+        /* A visible enemy ship shows life but no occupancy, even under the pointer (#2212). */
+        if (cargo_capacity > 0 && (player == ent->s.player || !HUD_IsTransportShip(ent))) {
             cargo_t const *hold = G_GetCargo(ent);
             state->stats[ENT_CARGO] = EntityCargoPack(hold ? hold->count : 0, cargo_capacity);
         }

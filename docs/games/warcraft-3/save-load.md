@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 283 (browser 143) expands each cargo record from eight passenger references to ten for the
+Orc Transport Ship (#2433). The `cargo_fields` fixup walks all ten slots. Native 282 and browser 142
+files have shorter records and are rejected, as are all earlier versions. `wc3_ship_capacity.*` checks
+the old header, passenger order after reload, unloading and ejection on death.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
