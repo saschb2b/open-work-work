@@ -249,11 +249,12 @@ void Matrix4_getCameraMatrix(mat4_t *output) {
     viewCamera_t *a = cl.viewDef.camerastate+1;
     viewCamera_t *b = cl.viewDef.camerastate+0;
     vec3_t origin = Vector3_lerp(&a->origin, &b->origin, cl.viewDef.lerpfrac);
-    if (re.CameraUsesTerrainHeight()) {
-        float az = a->origin.z - re.GetHeightAtPoint(a->origin.x, a->origin.y);
-        float bz = b->origin.z - re.GetHeightAtPoint(b->origin.x, b->origin.y);
-        /* Only the authored offsets interpolate; the terrain base follows the current rendered XY. */
-        origin.z = re.GetCameraHeightAtPoint(origin.x, origin.y) + LerpNumber(az, bz, cl.viewDef.lerpfrac);
+    if (re.CameraUsesTerrainHeight() && (a->origin.x != b->origin.x || a->origin.y != b->origin.y)) {
+        /* Samples already include the camera's terrain base. Replace its linear interpolation with
+         * the base at the rendered XY, leaving the authored offsets interpolated. */
+        float const old_ground = re.GetCameraHeightAtPoint(a->origin.x, a->origin.y);
+        float const new_ground = re.GetCameraHeightAtPoint(b->origin.x, b->origin.y);
+        origin.z += re.GetCameraHeightAtPoint(origin.x, origin.y) - LerpNumber(old_ground, new_ground, cl.viewDef.lerpfrac);
     }
     cl.viewDef.target = origin;
     quaternion_t qa = Quaternion_fromEuler(&a->viewangles, ROTATE_ZYX);
@@ -1147,6 +1148,8 @@ static float v_test_camera_z(void) {
     return Matrix4_multiply_vector3(&inv, &(vec3_t){ 0, 0, -1 }).z + 1.0f;
 }
 
+#include "cl_camera_height_test.inc"
+
 /* View offsets are server samples: the client lerps them and moves the target and eye, nothing more. */
 TEST(client_camera, server_view_offsets_interpolate_onto_target_and_eye) {
     viewDef_t saved = cl.viewDef;
@@ -1251,15 +1254,17 @@ TEST(client_camera, terrain_offsets_interpolate) {
     re.GetHeightAtPoint = v_test_exact; re.GetCameraHeightAtPoint = v_test_blurred;
     world_loaded = true;
     cl.viewDef = (viewDef_t){ .viewport = { 0, 0, 1, 1 } };
-    cl.viewDef.camerastate[1] = (viewCamera_t){ .origin = { 0, 0, 20 }, .fov = 60, .znear = 1, .zfar = 1000 };
+    cl.viewDef.camerastate[1] = (viewCamera_t){ .origin = { 0, 0, 70 }, .fov = 60, .znear = 1, .zfar = 1000 };
     cl.viewDef.camerastate[0] = cl.viewDef.camerastate[1];
-    cl.viewDef.camerastate[0].origin = (vec3_t){ 100, 0, 140 };
+    cl.viewDef.camerastate[0].origin = (vec3_t){ 100, 0, 90 };
     FOR_LOOP(i, 3) {
         cl.viewDef.lerpfrac = i * 0.5f;
         T_FEQ(v_test_camera_z(), 70.0f + i * 10.0f, 0.001f);
         T_FEQ(cl.viewDef.target.z, 70.0f + i * 10.0f, 0.001f);
     }
     re.CameraUsesTerrainHeight = v_test_absolute;
+    cl.viewDef.camerastate[1].origin.z = 20;
+    cl.viewDef.camerastate[0].origin.z = 140;
     cl.viewDef.lerpfrac = 0.25f;
     T_FEQ(v_test_camera_z(), 50.0f, 0.001f);
     world_loaded = false;
