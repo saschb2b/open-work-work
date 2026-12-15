@@ -3,7 +3,7 @@
 /* Preload's record and the file PreloadGenEnd writes from it (docs/games/warcraft-3/preload-files.md). Maps keep save
  * codes in these files and the parity probes write their traces through them, so the text is 1.29.2's to the byte:
  * every Preload call is recorded, from map start and not only after PreloadGenStart; PreloadGenEnd writes the whole
- * record and keeps it; only PreloadGenClear empties it. The record is the map's: SpawnEntities clears it. */
+ * record and keeps it. PreloadGenClear and the PreloadStart and PreloadEnd boundaries empty the map's record. */
 typedef struct {
     char *text; /* the recorded "\tcall Preload( ... )\r\n" lines, heap, grown by doubling */
     uint32_t len, cap; /* bytes used and allocated in text */

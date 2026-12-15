@@ -6,7 +6,7 @@ and in Open Work Work alike, so one probe script measures both.
 
 | Piece | Where |
 |---|---|
-| The record, the file text | `games/warcraft-3/game/g_preload.c` |
+| The record, the file text | `games/warcraft-3/game/core/g_preload.c` |
 | The natives | `games/warcraft-3/game/api/api_misc.h` (`Preload`, `PreloadGen*`) |
 | The folder | `GAME_STORAGE_MAP_DATA` (`common/game_storage.h`), `FS_MapDataPath` (`common/common.c`) |
 | Tests | `games/warcraft-3/game/tests/t_preload_gen.c`, `tests/test_map_data_path.c` |
@@ -20,7 +20,10 @@ calls:
 - **Every `Preload` call is recorded**, from map start, not only after `PreloadGenStart`.
 - **`PreloadGenEnd(name)` writes the whole record and keeps it.** A later `PreloadGenEnd` writes the earlier lines
   again with the new ones.
-- **Only `PreloadGenClear` empties the record.** Recording goes on after it.
+- **`PreloadGenClear`, `PreloadStart` and `PreloadEnd` empty the record.** Recording continues immediately.
+  In 1.29.2, `tools/parity/probes/script-boundaries.j` kept the lines after the start, including the one between
+  the two automation markers. `preload-end.j` kept only the line after a standalone `PreloadEnd(0.0)`.
+  All three calls use the same host guard. Asset loading and timeout scheduling remain unmodeled.
 - **The file is `Documents\Warcraft III\CustomMapData\<name>`.** A name with folders (`sub\x.txt`) gets them created.
 - **The text is JASS**, with retail's mixed line endings, byte for byte:
 
