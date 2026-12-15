@@ -402,6 +402,17 @@ static void G_BotGather(botHoming_t *it, botCaptain_t const *captain) {
     it->state = BOT_HOMING_GATHERED;
 }
 
+/* The single pursuer's point is known. With several attackers the defence captain can
+ * pick a different one (#1372), so do not substitute the first hit's source. */
+static bool G_BotSolePursuer(edict_t *unit, edict_t *foe) {
+    if (foe->goalentity != unit || !foe->currentmove || foe->currentmove->proc != CAbilityAttack ||
+        !S_SpellIsEnemy(unit, foe)) return false;
+    FILTER_EDICTS(other, other != foe && other->inuse && other->goalentity == unit &&
+        other->currentmove && other->currentmove->proc == CAbilityAttack && !M_IsDead(other))
+        return false;
+    return true;
+}
+
 /* The answer to a hit lasts while the attacker lives. Once it died or was removed 1.29.2's Footman issued 851974, a
  * point attack where the attacker last stood and AImove home in one instant (`fight` s1 at its death 4.938 s, s2 at
  * its removal 10.000 s). An order of another kind ends the answer and leaves the unit out, as before the hit. */
@@ -411,8 +422,15 @@ static void G_BotHomeFight(botHoming_t *it, botCaptain_t const *captain) {
     bool const alive = same && !M_IsDead(foe) && !G_IsDeferredFree(foe); /* RemoveUnit frees after the frame */
     if (same) it->foe_at = foe->s.origin2;
     /* Its own step and the 851974 that ends it keep the original foe until death or a replacement order. */
-    if (alive && it->state == BOT_HOMING_STEP &&
-        (G_BotOwnStep(it) || G_GetIssuedOrderId(unit) == ORDER_ID_NAMELESS)) return;
+    if (alive && G_BotOwnStep(it)) {
+        /* #1372. The gathering tick can interrupt a step while the same foe is still
+         * attacking. Waiting for arrival lost the mid-walk point attack entirely. */
+        if (level.time % 1000 < FRAMETIME && G_BotSolePursuer(unit, foe) &&
+            unit_issueorder(unit, "attack", &it->foe_at))
+            it->state = BOT_HOMING_FIGHT;
+        return;
+    }
+    if (alive && it->state == BOT_HOMING_STEP && G_GetIssuedOrderId(unit) == ORDER_ID_NAMELESS) return;
     it->state = BOT_HOMING_FIGHT;
     if (alive && G_GetIssuedOrderId(unit) == G_OrderId("attack")) return;
     it->foe = NULL, it->state = BOT_HOMING_OUT;

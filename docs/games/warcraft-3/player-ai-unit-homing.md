@@ -243,7 +243,9 @@ A hit on a building (`G_BotAllyHit` in `ai/g_bot_defend.c`) is answered by
 every bot that defends its owner: SetDefendPlayer on, the owner allied with it both ways, and the attacker its enemy.
 Each gathered unit, and each home unit with no order, publishes `AImove` to the attacker, moves there and enters
 `BOT_HOMING_DEFEND`. On the gathering tick, `G_BotDefendGather` gives a unit that would be gathered a point `attack`
-instead. It does so while an enemy is attacking such a building after its first hit there (`unit_affectingcombat`), within
+instead. Starting a chase sets the attacker's combat partner immediately. A Farm records the attacker only when
+hit, so the gathering checks the Farm's combat partner too. This excludes a chaser that appeared earlier in the
+unit list (`t_ally_defend_chase.c`). The attacker must still be targeting the building and stand within
 `BOT_DEFEND_GATHER_REACH` (2450) of the home. When the order ends, `G_BotDefendArrive` attacks where the attacker
 stands, once, and the unit is home again. The defence captain's own diversion (`G_BotUpdateDefendPlayer`) is
 unmeasured and still answers any attacked unit. `t_bot_ally_defend.c`.
@@ -253,6 +255,11 @@ Farm's damage callback. On a nonlethal primary hit, `T_DamageInternal` now dispa
 orders together before that callback and rechecks the participants in case a listener removed one.
 `t_ally_defend_callbacks.c` checks both listener scopes and removal. This ordering does not decide which
 early hits qualify. The late attack redirected on hit one, the early attacks on hit nine.
+
+The stock Plunder Isle repeat with the near Farm reproduced the later reissue. N2 landed the first hit at
+2.820 s. At 3.008 the first defender attacked N2's (−1714,624), before N0 and N1 hit at 3.094 and 3.516.
+At 6.000 it issued 851974, `attack` and `AImove` to that same point, then `move` home. The adjacent Farm
+hits were at 5.789 and 6.211. The reissue therefore needs a separate explanation from the damage callback.
 
 `G_EndCurrentOrder` notifies `G_BotMoveEnded` once for a point move. A blocked move outside the active
 homing list publishes 851974 for a computer or creep, ending that order immediately. An active guard

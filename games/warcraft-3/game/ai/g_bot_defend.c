@@ -56,12 +56,12 @@ void G_BotAllyHit(edict_t *target, edict_t *attacker) {
     }
 }
 
-/* An enemy of an ally `bot` defends, attacking that ally's building after its first hit there (so in combat), within
- * BOT_DEFEND_GATHER_REACH of the home. */
+/* #1783. The chase puts the attacker in combat before it lands a blow. Check the building's
+ * combat partner too, so a chaser cannot draw the gathering away from the actual hitter. */
 static edict_t *G_BotDefendFoe(bot_t const *bot, botCaptain_t const *captain) {
     FILTER_EDICTS(foe, foe->inuse && !M_IsDead(foe) && foe->currentmove && foe->currentmove->proc == CAbilityAttack &&
         foe->goalentity && G_UnitIsStructure(foe->goalentity) && foe->goalentity->s.player < MAX_PLAYERS &&
-        unit_affectingcombat(foe)) {
+        foe->goalentity->combatentity == foe && unit_affectingcombat(foe)) {
         if (G_BotDefends(bot, foe->goalentity, foe) &&
             Vector2_distance(&foe->s.origin2, &captain->home) < BOT_DEFEND_GATHER_REACH) return foe;
     }
