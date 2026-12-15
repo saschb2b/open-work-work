@@ -347,14 +347,17 @@ Temple):
 
 | What | 1.29.2 | Here |
 |---|---|---|
-| Pool | 100 tags. `GetHandleId` counts down from 99; the 100th tag gets id 0, which compares equal to `null` | `level.texttags[MAX_TEXTTAGS]`, ids are the light-handle registry's |
+| Pool | 100 tags. `GetHandleId` counts down from 99 and the 100th tag has ID 0 and compares equal to `null` | `GetHandleId` returns 99 minus the slot in `level.texttags`, including ID 0 for the final slot |
 | Full pool | `CreateTextTag` returns `null` (id 0), no error, the thread runs on | the same, logged once; it used to raise "texttag registry is full" and end the thread |
 | Destroy, then create | after all 100 were destroyed (ids 99 down to 0, in creation order), the next tag gets id 0 again; whether that is the slot freed last or the lowest id is not measured | the lowest free slot |
 | Expiry | 100 tags with lifespan 0.5 and not permanent: a create after they faded gets id 99 again, so expired tags free their slots | `G_RunTextTags` (`script/g_multiboard.c`, each game frame from `G_RunFrame`) ages each tag and frees one that is not permanent once `age >= lifespan`; before, only the client faded it and the slot stayed taken |
 | Permanent tag with a lifespan | stays until `DestroyTextTag` | the same |
 
 The quirk that the 100th tag equals `null` is not copied: a script that tests `t != null` gets 100 tags here and
-99 there. Tests: `wc3_texttag_expiry.*` in `games/warcraft-3/game/tests/t_texttag_expiry.c`.
+99 there. Only the public native uses this numbering. Keep the return-bug table's keys separate because
+zero represents null there and small IDs can name entities. Saves and presentation still use the original
+slot indices. `wc3_jass_texttag_ids.*` covers reverse lookup, a single free slot, timer order and restored
+hashtable aliases. `wc3_texttag_expiry.*` covers the lifetime and exhaustion rules.
 
 ## Save/Load
 
