@@ -44,8 +44,7 @@ TFT unit Cyclone adds the `organic` token so mechanical units fail
 `S_SpellAllowsTarget`. Item `AIcy` keeps `ground,enemy,neutral` in TFT (ubertip
 still says non-mechanical; enforce via authored targs only). ROC rows omit
 `BuffID`; apply `Bcyc` as the documented fallback (same pattern as empty
-`Aams` → `Bams`). `unit_addtimedstatus` reads only the first four characters, so
-`Bcyc,Bcy2` applies `Bcyc`. Do not invent `DataC`.
+`Aams` → `Bams`).
 
 `DataA` is dispel eligibility only (`Can Be Dispelled` / OE `dispelable`):
 
@@ -61,9 +60,11 @@ skip undispellable slots; other buffs on the same unit still clear.
 
 ### Secondary Cyclone buff and lift restoration
 
-`S_UnitIsCycloned` recognizes both `Bcyc` and `Bcy2`. Stock TFT's comma-separated
-`BuffID` chooses its first entry (`Bcyc`), but custom maps can author `Bcy2`
-as the sole first buff. Either rawcode must lift the victim and restore its
+`S_UnitIsCycloned` recognizes both `Bcyc` and `Bcy2`. A Talon's stock `Acyc` row
+lists `Bcyc,Bcy2`. Retail 1.29.2 reports `Bcy2` alone for 20 seconds on a Footman
+and 6 seconds on a Paladin (#1742, `unit-buff-timers-2.j` and `unit-buff-timers-3.j`).
+Standalone BuffIDs, other lists and other ability rawcodes keep their authored
+first token. Either rawcode must lift the victim and restore its
 pre-Cyclone `FlyHeight` on dispel or natural expiry. Reapplying the same status
 or attaching another Cyclone status preserves the original height in each
 status's `next_tick` payload; the lift ends only when the final Cyclone status
@@ -89,7 +90,7 @@ AbilityData.slk (Acyc / ACcy / SCc1 / Acny / AIcy)
   -> targs, Cost, Rng, Dur/HeroDur, BuffID, DataA
 CAbilityCyclone
   -> A_VALIDATE: S_SpellAllowsTarget(code, ...) (rejects cycloned / wrong targs)
-  -> A_EXECUTE: unit_addtimedstatus(first BuffID token or "Bcyc"); status.data = applying code
+  -> A_EXECUTE: apply the same buff selected during validation; status.data = applying code
 S_UnitIsCycloned (Bcyc or Bcy2)
   -> s_move order_move / walk
   -> s_attack can_attack / attack_target_is_valid / T_Damage
