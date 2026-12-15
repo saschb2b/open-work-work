@@ -31,6 +31,9 @@ The two columns hold factors, though the editor names them percent: 0 is no dama
   `T_DamageInternal` (`s_attack.c`), which every damage passes, multiplies what the attacker deals by `1 + total`:
   the primary hit after the additive percent auras and Bash, and splash that enters through `T_Damage`. An illusion
   with factor 0 deals nothing whatever its auras give, and the hit's on-hit effects after the damage do not run.
+  Each landed primary hit still raises one zero `EVENT_UNIT_DAMAGED` from the image. Dispatch it at the
+  factor check before returning. The 1.29.2 Mirror Image round in `hero-effects-orc.j` recorded 60 in 60 seconds
+  (#1788). `wc3_image_events.*` checks the source, count and unchanged life.
   Script damage (`UnitDamageTarget`) with an illusion as its source is scaled the same way; retail has not been
   measured for that case.
 - Taken goes on the buff as `WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT` (factor − 1), the channel Berserk also uses.
