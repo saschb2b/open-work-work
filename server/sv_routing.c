@@ -2028,6 +2028,7 @@ typedef struct {
     vec2_t from;
     int radius_cells;
     uint8_t flags;
+    uint32_t region; // restrict an uncapped walk to this cached component, zero for an unrestricted scan
 } standQuery_t;
 
 /* Whether cell c beats cell b (b.x < 0: none yet): nearer the goal cell, then nearer the mover in a straight line,
@@ -2042,7 +2043,15 @@ static bool stand_cell_better(standQuery_t const *q, point2_t c, point2_t b) {
     return u != bu ? u < bu : c.y != b.y ? c.y > b.y : c.x > b.x;
 }
 
-/* The static cell nearest the goal cell that the mover can stand on, reachable or not: rings out from the goal until
+/* A cached component already excludes blocked cells and has the same diagonal rule as the routing flood. */
+static bool stand_cell_allowed(standQuery_t const *q, point2_t c) {
+    if (!q->region)
+        return is_pathable_node_original_for_radius_cells_flags(c.x, c.y, q->radius_cells, q->flags);
+    uint32_t const *labels = static_components[q->radius_cells - 1].label;
+    return is_valid_point(c.x, c.y) && labels[c.x + c.y * pathmap.width] == q->region;
+}
+
+/* The static cell nearest the goal cell that the mover can stand on: rings out from the goal until
  * no farther ring can hold a nearer cell (a Chebyshev ring's corners lie farther out than the next ring's sides). */
 static bool nearest_stand_cell(standQuery_t const *q, point2_t *out) {
     int const maxr = (int)MAX(pathmap.width, pathmap.height);
@@ -2051,19 +2060,23 @@ static bool nearest_stand_cell(standQuery_t const *q, point2_t *out) {
                                                 (best.y - q->goal.y) * (best.y - q->goal.y)); r++)
         for (c.y = q->goal.y - r; c.y <= q->goal.y + r; c.y++)
             for (c.x = q->goal.x - r; c.x <= q->goal.x + r; c.x += (!r || abs(c.y - q->goal.y) == r) ? 1 : 2 * r)
-                if (is_pathable_node_original_for_radius_cells_flags(c.x, c.y, q->radius_cells, q->flags) &&
-                    stand_cell_better(q, c, best))
+                if (stand_cell_allowed(q, c) && stand_cell_better(q, c, best))
                     best = c;
     *out = best;
     return best.x >= 0;
 }
 
+/* Keep a legal click exact. Only a corrected destination snaps to a cell centre. */
+static vec2_t stand_endpoint(standQuery_t const *q, point2_t cell, vec2_t const *target) {
+    return cell.x == q->goal.x && cell.y == q->goal.y ? *target : path_cell_centre_xy(cell.x, cell.y);
+}
+
 /* Resolve a click to the closest legal point in the mover's static connected component, as 1.29.2 does (#685,
- * move-unreachable-goal.md): an A* search from the mover heads for the stand cell nearest the target and, when it
+ * move-unreachable-goal.md): a search from the mover heads for the stand cell nearest the target and, when it
  * gets there, that cell is the answer; when it cannot (another component, or reach), the answer is the cell nearest
  * the target the search touched. reach (world units, 0 for none) caps the search: a cell's walk plus its straight
  * distance to that stand cell stays within it, so a long walk round a wall is not taken. Ties go by
- * stand_cell_better. Without reach the whole component is flooded, so callers pay it for an exceptional order. */
+ * stand_cell_better. An uncapped walk can use the current component labels directly. */
 bool CM_ClosestReachablePointWithinForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius,
                                                   uint8_t blocked_flags, float reach, vec2_t *out) {
     vec2_t n;
@@ -2081,6 +2094,17 @@ bool CM_ClosestReachablePointWithinForRadiusFlags(vec2_t const *from, vec2_t con
     n = CM_GetNormalizedMapPosition(target->x, target->y);
     q = MAKE(standQuery_t, .goal = { (int)floorf(n.x * pathmap.width), (int)floorf(n.y * pathmap.height) },
              .from = { start.x + 0.5f, start.y + 0.5f }, .radius_cells = footprint_cells(radius), .flags = blocked_flags);
+    /* Move already labelled the map to detect disconnected goals. Flooding it again for every walker also
+     * discarded the in-progress shared field. Only a price limit or a different pathing mask needs prices. */
+    int const slot = q.radius_cells - 1;
+    if (reach <= 0 && blocked_flags == CM_PATHING_UNWALKABLE && is_valid_point(q.goal.x, q.goal.y) &&
+        static_components[slot].revision == path_map_revision && static_components[slot].label)
+        q.region = static_components[slot].label[start.x + start.y * pathmap.width];
+    if (q.region && nearest_stand_cell(&q, &best)) {
+        *out = stand_endpoint(&q, best, target);
+        return true;
+    }
+    q.region = 0;
     if (!nearest_stand_cell(&q, &stand))
         stand = q.goal;
     begin_heatmap_build(&job, start, q.radius_cells, blocked_flags);
@@ -2107,8 +2131,7 @@ bool CM_ClosestReachablePointWithinForRadiusFlags(vec2_t const *from, vec2_t con
                     best = c;
     if (best.x < 0)
         return false;
-    *out = best.x == q.goal.x && best.y == q.goal.y ? *target :
-        CM_GetDenormalizedMapPosition((best.x + 0.5f) / pathmap.width, (best.y + 0.5f) / pathmap.height);
+    *out = stand_endpoint(&q, best, target);
     return true;
 }
 
