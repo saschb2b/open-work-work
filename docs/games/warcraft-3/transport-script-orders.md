@@ -17,6 +17,13 @@ Test: `games/warcraft-3/game/tests/t_zeppelin_load_order.c`.
 - at that moment the unit fires a `stop` and, if it has Defend, an `undefend` immediate-order event, then it is
   loaded and hidden, and the transport's current order reads none.
 
+For a flying Load approach, `S_MoveToLoadRange` in `s_move.c` counts flight time after the turn, including
+on the last step. The leg starts at the order frame. A passenger already in reach needs no flight.
+At 1.00 s facing south, turnRate 0.5 and propWin 61 degrees, a Zeppelin ordered east turns at 1.02 and
+1.05. The next movement update starts flight at 1.08, leaving 20 ms at speed 270 by 1.10. The regression
+`wc3_zeppelin_turn.*` checks that step and a passenger just outside reach. The shared ground movement
+step stays unchanged. The order frame only records whole ticks, so subframe timer orders remain approximate.
+
 `CAbilityCargoLoad` answers `A_ISSUED_TARGET_ORDER` "load" (`cargo_order_load`): it checks the unit as boarding does
 (`cargo_board_target_valid`) and starts the transport's `cargo_load_move_walk`, whose think takes the unit through
 `S_CargoTryLoad` once it is in reach. A transport that cannot move takes only a unit already in reach, as its button
@@ -58,6 +65,8 @@ now stops at 320 and unloads at 400. The corresponding 1.29.2 offsets were 323 a
 
 ## Not matched yet
 
-- The Zeppelin sets off at once; retail's turns from its facing first and took the unit about 0.1 to 0.2 s later ([#2180](https://github.com/saschb2b/open-work-work/issues/2180)).
+- In `zeppelin-load.j` (#2180), terrain displaces z0's passenger to (532, 200) relative to the Zeppelin.
+  The first moving sample is now (5, 0) at 1.15 versus retail's (5, 0) at 1.10. Pickup is at 2.60 versus
+  2.70 for z0 and 5.00 versus 4.92 for z3. An in-range `unloadall` still skips the turn.
 - `zeppelin-load.j`'s `unloadall` 600 north of where its Zeppelin started answered false in retail, where a point 1500
   away answered true (`unloadall-point.j`); the ground at the first point is the likely reason, not measured.

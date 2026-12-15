@@ -837,8 +837,7 @@ static bool move_partial_step(edict_t *self, float dist, moveCollisionPolicy_t p
     return true;
 }
 
-static void unit_moveindirection_policy(edict_t *self,
-                                        moveCollisionPolicy_t collision_policy) {
+static void unit_moveindirection_policy(edict_t *self, moveCollisionPolicy_t collision_policy, float share) {
     if (self->aiflags & AI_IMMOBILE) return;
     G_BeginMovement(self);
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(self);
@@ -903,7 +902,7 @@ static void unit_moveindirection_policy(edict_t *self,
 
     /* Only an admitted, positive-speed translation gets a Walk pose. Speed
      * modifiers are sampled here on every tick, not captured at route setup. */
-    float dist = unit_movedistance(self);
+    float dist = unit_movedistance(self) * share;
     if (dist <= 0.0f) {
         move_stand_without_translation(self);
         return;
@@ -970,14 +969,16 @@ static void unit_moveindirection_policy(edict_t *self,
     }
 }
 
-void unit_moveindirection(edict_t *self) {
+static void move_step_share(edict_t *self, float share) {
     unit_moveindirection_policy(self,
         S_UnitStatusAbilityEvent(self, A_MOVE_COLLISION_QUERY, NULL) ?
-        MOVE_IGNORE_UNITS : MOVE_COLLIDE_UNITS);
+        MOVE_IGNORE_UNITS : MOVE_COLLIDE_UNITS, share);
 }
 
+void unit_moveindirection(edict_t *self) { move_step_share(self, 1.0f); }
+
 void unit_moveindirection_ignore_units(edict_t *self) {
-    unit_moveindirection_policy(self, MOVE_IGNORE_UNITS);
+    unit_moveindirection_policy(self, MOVE_IGNORE_UNITS, 1.0f);
 }
 
 /* Interaction routing may finish at a collision-safe staging point rather
@@ -2016,6 +2017,34 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
 
 void unit_changeangle(edict_t *self) {
     unit_changeangle_policy(self, MOVE_AVOID_GENERIC, NULL);
+}
+
+/* #2180: a flying transport used the entire step even when it spent most of it turning.
+ * The first update inside PropWindow starts flight (zeppelin-load.j). Keep the pre-turn
+ * facing local to this approach so another mover cannot inherit its timing. */
+static float move_flight_share(edict_t *self) {
+    float const before = self->facing, window = self->unitinfo.PropWindow;
+    if (self->movement->leg_started == level.time) return 0.0f;
+    unit_changeangle(self);
+    float const off = fabsf(angle_wrap(self->movement->heading - before));
+    int32_t const ms = unit_turn_lag(self, off, window, self->movement->leg_started);
+    return off <= window || self->unitinfo.TurnSpeed <= 0 ? 1.0f : MAX(ms, 0) / (float)FRAMETIME;
+}
+
+/* Finish on the transport's reach line. Even the final short step must fit after the turn. */
+bool S_MoveToLoadRange(edict_t *self, float reach) {
+    vec2_t const dir = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
+    float const distance = Vector2_len(&dir);
+    if (distance <= reach) return true;
+    if (!self->movement) move_reset_progress(self);
+    float const share = unit_is_flying(self) ? move_flight_share(self) : 1.0f;
+    if (distance - reach <= unit_movedistance(self) * share) {
+        vec2_t const to = Vector2_mad(&self->s.origin2, (distance - reach) / distance, &dir);
+        if (unit_snap_to_point_ignore_units(self, &to)) return true;
+    }
+    if (!unit_is_flying(self)) unit_changeangle(self);
+    move_step_share(self, share);
+    return false;
 }
 
 void unit_changeangle_worker(edict_t *self) {
