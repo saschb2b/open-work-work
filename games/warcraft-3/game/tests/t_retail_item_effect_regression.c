@@ -2090,6 +2090,7 @@ TEST(retail_item_effect, sobi_mask_adds_fractions_of_normal_mana_regeneration_wh
     abilityitem_t lesser;
     re_init(&f, re_bonus_abilities, re_bonus_items);
     balance = *f.hero->data.UnitBalance;
+    balance.baseMana = 50.0f;
     balance.manaRegen = 0.5f;
     f.hero->data.UnitBalance = &balance;
     f.hero->mana.max_value = 200.0f;

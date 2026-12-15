@@ -160,6 +160,18 @@ starting a new one clears them. The engine saves the two refreshes with the unit
 Archmage gains 0.375 HP and 0 mana. A paused Strength-30 Archmage gains 2.625 HP and 0 mana, and a paused
 Intelligence-30 Archmage gains 0.375 HP and 2.250 mana.
 
+## Authored hero mana pools
+
+Retail 1.29.2 applies a Hero's base mana regeneration (`umpr`) when its unit type has a positive authored
+base mana pool (`umpm`). A Hero with zero authored base mana regenerates from Intelligence even when
+`BlzSetUnitMaxMana` gives it capacity. Changing Intelligence to zero removes that contribution, and restoring
+Intelligence brings it back. Nonheroes can use their authored regeneration with zero authored base mana.
+
+In the #1691 controls, a zero-pool Archmage ignored `umpr` from 0.001 through 2 mana per second. A custom Hero
+with an authored pool of 300 used both 0.01 and 2 mana per second, including with zero Intelligence. After mana
+was set to 1 at 5 s, the 25 s values with `umpr` 2 and zero Intelligence were 1.000 with no authored pool and
+40.994 with the authored pool. Both Heroes had a live cap of 300.
+
 ## Presentation
 
 Regeneration aura presentation follows the same independent-effect-edict path as other

@@ -41,7 +41,7 @@ TEST(wc3_mana_drain, destroyer_drains_from_full_and_stops_at_zero) {
 
 TEST(wc3_mana_drain, normal_and_paused_hero_regeneration_keep_their_rates) {
     static UnitBalance_t const balance = { .maxMana = 100, .manaRegen = 1.0f };
-    static UnitBalance_t const hero_balance = { .maxMana = 100, .manaRegen = 1.0f, .intelligence = 20 };
+    static UnitBalance_t const hero_balance = { .baseMana = 100, .maxMana = 100, .manaRegen = 1.0f, .intelligence = 20 };
     reset_entities(); setup_test_world();
     edict_t *priest = mana_drain_unit(MAKEFOURCC('h','p','r','i'), &balance, 99.5f);
     edict_t *hero = mana_drain_unit(MAKEFOURCC('H','a','m','g'), &hero_balance, 50.0f);

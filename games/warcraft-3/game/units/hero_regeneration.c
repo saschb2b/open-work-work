@@ -10,9 +10,12 @@ float G_HeroStrengthRegeneration(edict_t const *unit) {
 }
 
 float G_UnitNaturalManaRegeneration(edict_t *unit) {
-    bool const paused_hero = G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) && G_UnitIsHero(unit);
+    bool const hero = G_UnitIsHero(unit);
+    bool const paused_hero = G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED) && hero;
     float const rate = game.constants.combatConstantsLoaded ? game.constants.intRegenBonus : 0.05f;
-    float const base = !paused_hero && !S_UnitAbilityEvent(unit, A_NATURAL_MANA_REGEN_BLOCKED)
+    /* A script can raise the live cap without giving a Hero an authored mana pool (#1691). */
+    float const base = !paused_hero && !S_UnitAbilityEvent(unit, A_NATURAL_MANA_REGEN_BLOCKED) &&
+        (!hero || unit->data.UnitBalance->baseMana > 0.0f)
         ? unit->data.UnitBalance->manaRegen : 0.0f;
     float const attribute = unit->unit_state &&
         (!paused_hero || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN))

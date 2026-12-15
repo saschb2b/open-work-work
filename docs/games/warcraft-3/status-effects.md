@@ -103,11 +103,12 @@ policies, so a strongest-only family competes across items and buffs alike.
   in `modifier_valid` and `unit_status_modifier_total` (`m_unit.c`), and adds one `BZ_ITEM_PASSIVE_PROC`
   line, a registry row and a consumer that reads the channel total. A new channel value changes no saved layout.
 - `AIrm` DataA is "Mana Regeneration Bonus (as fraction of normal)" (`WESTRING_AEVAL_IMRP`). Normal regeneration is
-  the unit's `umpr` (unless something blocks natural regeneration, such as a Moon Well by day) plus its Intelligence
-  term, 0.05 per point. Flat bonuses (`mana_regen_bonus` from upgrades), Brilliance Aura and the Mana Regeneration
-  Aura are added after the scaling, not scaled. Copies add up, like Gloves of Haste. The authored data names no
-  other rule, and retail's stacking of two Sobi Masks has not been measured. Re-check against 1.29.2 when a
-  retail capture is possible.
+  the unit's applicable `umpr` plus its Intelligence term, 0.05 per point. A Hero needs an
+  [authored mana pool](regeneration-auras.md#authored-hero-mana-pools) for `umpr` to contribute. Natural regeneration
+  can also be blocked, such as for a Moon Well by day. Flat bonuses (`mana_regen_bonus` from upgrades), Brilliance
+  Aura and the Mana Regeneration Aura are added after the scaling. Copies add up, like Gloves of Haste. The
+  authored data names no other rule, and retail's stacking of two Sobi Masks has not been measured. Re-check
+  against 1.29.2 when a retail capture is possible.
 - Ring of Regeneration (`Arel`, `Arll`) is not a passive modifier: its flat hit points per second go through the
   `health_regen_bonus` ledger (`CAbilityLifeRegenBonus`, `BZ_ITEM_BONUS_PROC`). The Healing Salve family (`AIrl` and
   every alias of code `AIrg`) is a timed buff (`CAbilityItemRegeneration`), not a held bonus.
