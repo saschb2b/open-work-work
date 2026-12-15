@@ -178,4 +178,5 @@ TEST(wc3_attack_animation_tail, a_stop_in_the_tail_ends_the_sequence_at_once) {
     T_ASSERT(unit->animation != &aat_anim);
 }
 
+#include "attack_repeat_shot.inc"
 #endif
