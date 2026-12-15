@@ -4,7 +4,9 @@
 
 #include "hud_local.h"
 #include "hud_utils.h"
+#include "hud/command_card_refresh.h"
 #include "../skills/s_skills.h"
+#include "../world/g_day_night.h"
 
 typedef struct {
     edict_t *ent;
@@ -824,6 +826,7 @@ static void G_AddPassiveEffectIndicators(edict_t *ent, gameCommandButton_t *butt
     FOR_LOOP(i, sizeof(spell_immunity) / sizeof(spell_immunity[0]))
         G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, spell_immunity[i], spell_immunity[i]);
     G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, demolish, demolish);
+    G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, FS_SLKKey("Aegr"), FS_SLKKey("Aegr"));
 }
 
 /* Unit morph commands are available only on their authored source form. Some
@@ -909,6 +912,7 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
             if (G_UnitAbilityResearchRequirement(ent, rawcode, &research_id, &required_level))
                 G_AddResearchRequirementTooltip(&buttons[idx], research_id, required_level);
         }
+        if (UI_CommandUsesNight(rawcode) && !G_IsNight()) buttons[idx].disabled = 1;
         G_SetCommandCooldown(&(commandCooldownParams_t){ .ent = ent, .code = rawcode, .level = 0, .button = &buttons[idx] });
     }
     if (!(ability->flags & AB_SEPARATE_OFF) || *count >= max_buttons) return;

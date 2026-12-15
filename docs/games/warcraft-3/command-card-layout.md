@@ -94,3 +94,12 @@ a Peasant whose map moves Repair onto Gather's cell. `games/warcraft-3/game/test
 and `wc3_upgrade_button_collisions.*` cover the build menu and an Upgrade list. The fixture's Call to Arms
 (`games/warcraft-3/tests/resources-src/Units/HumanAbilityFunc.txt`) sat on Repair's 1,1; it now has 1.29.2's `Buttonpos=1,2` and
 `Unbuttonpos=2,2`.
+
+## Archer abilities
+
+The Archer has three different icons in the retail survey (`input-cards.j`, stage 96). Hide (`Ashm`) is at
+2,1 and dims by day. Mount Hippogryph (`Aco2`) is at 0,2 and dims until Hippogryph Taming. The moon at 1,2
+is the always-lit passive Elune's Grace (`Aegr`). A held selection showed the Hide icon turn on at night and
+dim again by day. The server refreshes the card on those phase changes, using the existing per-view cache
+that already follows mana affordability. Hide order validation and the passive Shadow Meld fade use their
+existing behavior.
