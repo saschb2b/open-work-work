@@ -2,6 +2,7 @@
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
 #include "script/unit_state_death.h"
+#include "skills/s_timed_aura.h"
 
 extern player_t *currentplayer;
 
@@ -789,23 +790,40 @@ uint32_t UnitRemoveType(jass_t *j) {
     whichUnit->script_unit_types_removed |= 1u << *whichUnitType;
     return jass_pushboolean(j, 1);
 }
-uint32_t UnitCountBuffsEx(jass_t *j) {
-    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    bool timedLife;
+/* A Devotion grant is positive and uses the aura category, outside both spell kinds and auto dispel. */
+static bool api_unit_buff_filter_devotion(bool aura, bool magic, bool physical, bool autoDispel) {
+    return aura && !magic && !physical && !autoDispel;
+}
+
+static int32_t api_unit_count_buffs(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    bool const positive = jass_checkboolean(j, 2), negative = jass_checkboolean(j, 3);
+    bool const magic = jass_checkboolean(j, 4), physical = jass_checkboolean(j, 5);
+    bool const timedLife = jass_checkboolean(j, 6), aura = jass_checkboolean(j, 7);
+    bool const autoDispel = jass_checkboolean(j, 8);
+    uint32_t const sides = (positive ? WC3_STATUS_BUFF_POSITIVE : 0) | (negative ? WC3_STATUS_BUFF_NEGATIVE : 0);
+    uint32_t const kinds = (magic ? WC3_STATUS_BUFF_MAGICAL : 0) | (physical ? WC3_STATUS_BUFF_PHYSICAL : 0);
     int32_t count = 0;
-    /* TODO: positive/negative/magic/physical/aura/autoDispel filters need buff-type metadata. */
-    (void)jass_checkboolean(j, 2); (void)jass_checkboolean(j, 3);
-    (void)jass_checkboolean(j, 4); (void)jass_checkboolean(j, 5);
-    timedLife = jass_checkboolean(j, 6);
-    (void)jass_checkboolean(j, 7); (void)jass_checkboolean(j, 8);
-    if (!whichUnit) return jass_pushinteger(j, 0);
-    FOR_LOOP(i, whichUnit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *s = whichUnit->unit_state->statuses + i;
-        if (!s->level) continue;
-        if (timedLife && s->code != MAKEFOURCC('B', 'T', 'L', 'F')) continue;
+    if (!unit) return 0;
+    if ((positive || !negative) && api_unit_buff_filter_devotion(aura, magic, physical, autoDispel) &&
+        S_TimedAuraEffect(unit, TIMED_AURA_DEVOTION)) count++;
+    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
+        if (!status->level || (status->timestamp && status->timestamp <= G_Time())) continue;
+        if (timedLife && status->code != MAKEFOURCC('B', 'T', 'L', 'F')) continue;
+        uint32_t const side = unit_status_side(status);
+        uint32_t const kind = status->buff_flags & (WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_PHYSICAL);
+        if (sides && side && !(sides & side)) continue;
+        if (kinds && kind && !(kinds & kind)) continue;
         count++;
     }
-    return jass_pushinteger(j, count);
+    return count;
+}
+uint32_t UnitCountBuffsEx(jass_t *j) {
+    return jass_pushinteger(j, api_unit_count_buffs(j));
+}
+uint32_t UnitHasBuffsEx(jass_t *j) {
+    return jass_pushboolean(j, api_unit_count_buffs(j) != 0);
 }
 uint32_t UnitPauseTimedLife(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1340,6 +1358,7 @@ uint32_t UnitRemoveBuffs(jass_t *j) {
     bool removePositive = jass_checkboolean(j, 2);
     bool removeNegative = jass_checkboolean(j, 3);
     unit_removebuffs(whichUnit, removePositive, removeNegative, true, true, false, false, false);
+    if (removePositive) S_RemoveTimedDevotionAura(whichUnit);
     return 0;
 }
 uint32_t UnitRemoveBuffsEx(jass_t *j) {
@@ -1351,8 +1370,10 @@ uint32_t UnitRemoveBuffsEx(jass_t *j) {
     bool timedLife = jass_checkboolean(j, 6);
     bool aura = jass_checkboolean(j, 7);
     bool autoDispel = jass_checkboolean(j, 8);
-    unit_removebuffs(whichUnit, removePositive, removeNegative, magic, physical,
+    bool const untypedAura = api_unit_buff_filter_devotion(aura, magic, physical, autoDispel);
+    unit_removebuffs(whichUnit, removePositive, removeNegative, magic || untypedAura, physical || untypedAura,
                      timedLife, aura, autoDispel);
+    if (removePositive && untypedAura) S_RemoveTimedDevotionAura(whichUnit);
     return 0;
 }
 uint32_t UnitAddSleep(jass_t *j) {

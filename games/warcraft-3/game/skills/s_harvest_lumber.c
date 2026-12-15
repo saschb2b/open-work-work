@@ -644,13 +644,6 @@ bool G_ActorSkillPermanent(edict_t *ent, uint32_t code) {
     return ent && ent->unit_state && skill_index(ent->unit_state->overrides.permanent, ARRAY_COUNT(ent->unit_state->overrides.permanent), code) >= 0;
 }
 
-void G_FreeActorSkills(edict_t *ent) {
-    if (ent && ent->unit_state) {
-        memset(&ent->unit_state->overrides, 0, sizeof(ent->unit_state->overrides));
-        S_AuraProviderOwnershipChanged(ent);
-    }
-}
-
 /* Nearest legal point inside chop range on the worker's own side of the tree.
  * A field is rooted at the tree centre, which is inside the authored footprint,
  * so its adjusted goal is one grid corner shared by every worker in a group.

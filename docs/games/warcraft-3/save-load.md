@@ -208,6 +208,10 @@ Version 273 (browser 133) stores the JASS timer start sequence and each timer's 
 timeout (#1947). Restored ties keep their callback order, and a fresh start after loading follows existing ties.
 `wc3_jass_timer_start_order.restored_timers_keep_their_order_before_a_fresh_start` tests the sequence and getters.
 
+Version 274 (browser 134) carries JSVM snapshot version 16, which distinguishes never-assigned locals from
+explicitly assigned nulls (#1921). A suspended coroutine resumes with the same assignment state.
+`wc3_jass_local_initialization.saving_suspended_locals_distinguishes_null_from_unassigned` exercises both cases.
+
 Version 275 (browser 135) preserves expired JASS group positions as null members (#1968). Saving during the
 removal frame writes the pending member as null for reload. Each null uses the existing `F_EDICT` index `-1`.
 Group lists can outgrow the live edict table as units are removed and their slots reused. The loader bounds each
@@ -687,10 +691,11 @@ format version change remain follow-up work; see [Game difficulty](game-difficul
 
 ## JASS Snapshot
 
-The embedded snapshot starts with `JSVM`, snapshot format version 6, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
+The embedded snapshot starts with `JSVM`, snapshot format version 16, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
 
 - mutable scalar globals and sparse array entries;
 - integer, real, boolean, string, code, null, and supported typed-handle values;
+- a separate tag for unassigned local values, so a restored coroutine distinguishes them from explicitly assigned nulls;
 - shared-handle identity by stable native-domain ID;
 - VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, and converted value objects;
 - `boolexpr`, `conditionfunc`, and `filterfunc` handles by semantic JASS function name;

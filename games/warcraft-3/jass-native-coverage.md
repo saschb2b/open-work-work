@@ -13,6 +13,10 @@ The same probe found that tournament score can differ from `GetPlayerScore`'s
 total, so the score getter remains open. See [the normal-melee measurements](https://github.com/saschb2b/open-work-work/issues/2017#issuecomment-7720532808)
 and `wc3_jass_tournament_finish.*`.
 
+`UnitHasBuffsEx` and `UnitCountBuffsEx` use the same tally. They include the timed stock Devotion effect for a
+matching aura filter, and both removal natives use its existing provider refresh schedule. See
+[aura targets and overlays](../../docs/games/warcraft-3/aura-targets-and-overlays.md).
+
 Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
 same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level

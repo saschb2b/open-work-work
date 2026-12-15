@@ -269,6 +269,19 @@ JASS_FRAME_STUB(BlzGetTriggerPlayerKey, jass_pushnullhandle(j, "oskeytype"))
 JASS_FRAME_STUB(BlzGetTriggerPlayerMetaKey, jass_pushinteger(j, 0))
 JASS_FRAME_STUB(BlzGetTriggerPlayerIsKeyDown, jass_pushboolean(j, false))
 JASS_FRAME_STUB(BlzGetTriggerPlayerMouseButton, jass_pushnullhandle(j, "mousebuttontype"))
+
+/* The engine has no mouse event context yet. These are the 1.29.2
+ * results outside a mouse event. */
+uint32_t BlzGetTriggerPlayerMouseX(jass_t *j) {
+    return jass_pushnumber(j, 0.0f);
+}
+uint32_t BlzGetTriggerPlayerMouseY(jass_t *j) {
+    return jass_pushnumber(j, 0.0f);
+}
+uint32_t BlzGetTriggerPlayerMousePosition(jass_t *j) {
+    return jass_pushnullhandle(j, "location");
+}
+
 /* Non-zero 16:9 fallback dimensions so aspect-ratio math (width / height) never divides by zero. */
 JASS_FRAME_STUB(BlzGetLocalClientWidth, jass_pushinteger(j, 1920))
 JASS_FRAME_STUB(BlzGetLocalClientHeight, jass_pushinteger(j, 1080))

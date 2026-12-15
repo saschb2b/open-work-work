@@ -135,6 +135,10 @@ Upkeep is derived from authoritative Food Used, not Food Cap. `G_InitFoodConstan
 
 `G_SetUnitFoodUsed()` recomputes the rates whenever accounted food changes. Direct JASS `SetPlayerState(PLAYER_STATE_RESOURCE_FOOD_USED, ...)` does the same. Fresh player state initializes both upkeep-rate slots to 100 before the first food recomputation.
 
+1.29.2 plays `UpkeepLevel` from `UISounds.slk` and shows the new tier below the day/night clock when Food Used crosses a threshold in either direction. A change to another player's economy has no cue on the local seat. Repeated values and changes within the same tier leave the existing notice's timing alone. Each crossing updates tax readback immediately. The presentation pass emits one cue and displays the final tier even when several crossings occur in one tick, including a return to the original tier.
+
+The notice uses the localized, color-marked `UPKEEP_NONE`, `UPKEEP_LOW` and `UPKEEP_HIGH` strings. It replaces the prior notice, stays opaque for about ten seconds, and fades over the following three seconds. The resource bar and the ordinary message stack have their own presentation. A new chat or scripted message can appear while the notice is still visible.
+
 JASS upkeep states expose the tax percentage, so the Frozen Throne probe read gold 0 at 50 food, 30 at 51 and 80,
 and 60 at 81 and 100. Lumber read 0 in all stock tiers. Explicit writes read back until Food Used changes. The
 income and HUD slots store the percentage kept. In 1.29.2, setting gold tax to 70 and lumber tax to 60 yielded

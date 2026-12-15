@@ -21,12 +21,13 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
                                        iteration costs at least one, so no loop that works there runs longer */
-#define BZ_JASS_SNAPSHOT_VERSION 15 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+#define BZ_JASS_SNAPSHOT_VERSION 16 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
                                     // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16), v15 contexts keep
-                                    // eventAmount (fractional GetEventDamage, #1663)
+                                    // eventAmount (fractional GetEventDamage, #1663), v16 marks unassigned locals (#1921)
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
+#define BZ_JASS_SNAPSHOT_UNINITIALIZED 3 // tag; an unassigned local, with no payload
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
 #define BZ_JASS_SNAPSHOT_MAX_STRING (1u << 20) // bytes; bounds strings from corrupt snapshots
 _Static_assert(BZ_JASS_LANES < 32, "lane masks are uint32_t");
@@ -1828,6 +1829,7 @@ static jassVar_t const *find_array_value(jassVar_t const *array, uint32_t index)
 void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other) {
     float fval = 0;
     jass_setnull(var);
+    var->uninitialized = other->uninitialized;
     if (other->_array) {
         var->type = other->type;
         FOR_EACH_LIST(jassArray_t, srcar, other->_array->items) {
@@ -1989,6 +1991,18 @@ uint32_t jass_pushfunction(jass_t *j, jassFunc_t const *func) {
 uint32_t jass_pushvalue(jass_t *j, jassVar_t const *other) {
     int32_t const lane = other->lanes ? jass_currentlane() : -1;
     if (lane >= 0) other = &other->lanes[lane]; /* a player's context reads that player's value */
+    bool uninitialized = other->uninitialized;
+    if (other->lanes) FOR_LOOP(k, BZ_JASS_LANES)
+        if (jass_lanelive(k) && other->lanes[k].uninitialized) {
+            uninitialized = true;
+            break;
+        }
+    if (uninitialized) {
+        cstring_t message = "read of an uninitialized local";
+        if (jass_errorboundary(jass_root(j))) jass_rterror(j, message);
+        jass_setruntimeerror(jass_root(j), message);
+        return jass_pushnull(j);
+    }
     jassType_t const *type = other->type;
     BZ_JASS_REQUIRE_STACK(j);
     jassVar_t *var = &j->stack[j->num_stack++];
@@ -2205,6 +2219,7 @@ static int32_t jass_popinteger(jass_t *j) {
 
 static bool jass_samevalue(jassVar_t const *a, jassVar_t const *b) {
     if (a->lanes || b->lanes || a->_array || b->_array) return false;
+    if (a->uninitialized != b->uninitialized) return false;
     if (!a->value || !b->value) return a->value == b->value;
     if (get_base_type(a->type) != get_base_type(b->type)) return false;
     switch (jass_getvarbasetype(a)) {
@@ -2228,6 +2243,7 @@ static void jass_collapse(jassVar_t *var) {
     }
     if (!first) return;
     var->lanes = NULL;
+    var->uninitialized = first->uninitialized;
     var->value = first->value, var->ref = first->ref;
     first->value = NULL, first->ref = NULL;
     FOR_LOOP(k, BZ_JASS_LANES) jass_setnull(&lanes[k]);
@@ -2322,6 +2338,7 @@ static void jass_assign(jass_t *j, jassVar_t *dest, jassVar_t const *src, bool l
             jass_copy(j, &lanes[k], dest);
         }
         jass_setnull(dest);
+        dest->uninitialized = false;
         dest->lanes = lanes;
     }
     jass_copy(j, &dest->lanes[lane], src);
@@ -2735,6 +2752,7 @@ static jassdict_t *parse_dict(jass_t *j, token_t const *token) {
     jassdict_t *item = JASSALLOC(jassdict_t);
     item->value.constant = token->flags & TF_CONSTANT;
     item->value.array = token->flags & TF_ARRAY;
+    item->value.uninitialized = token->type == TT_VARDECL && !item->value.array;
     item->value.type = find_type(j, token->primary);
     item->key = token->secondary;
     if (token->init) {
@@ -3308,17 +3326,18 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
     return true;
 }
 
-/* Values carry their declared type so changed scripts and corrupt tags reject before mutation. present is 0 (null),
- * 1 (a value or an array) or BZ_JASS_SNAPSHOT_PERPLAYER, followed by one value per lane. */
+/* Values carry their declared type. The presence tag distinguishes null, a value/array, lanes and unassigned locals. */
 static bool jass_snapshot_writevar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t const *var) {
     uint32_t present = var->lanes ? BZ_JASS_SNAPSHOT_PERPLAYER : var->value || var->_array;
     uint32_t count = jass_snapshot_arraycount(var->_array);
     JASSTYPEID base;
     if (!var->type) { fprintf(stderr, "JASS snapshot: value has no declared type\n"); return false; }
     base = jass_getvarbasetype(var);
+    if (var->uninitialized) present = BZ_JASS_SNAPSHOT_UNINITIALIZED;
     if (!jass_snapshot_writestr(snapshot, var->type ? var->type->name : NULL) ||
         !jass_snapshot_io(snapshot, &present, sizeof(present)) ||
         !jass_snapshot_io(snapshot, &count, sizeof(count))) return false;
+    if (present == BZ_JASS_SNAPSHOT_UNINITIALIZED) return !count;
     if (var->_array) FOR_EACH_LIST(jassArray_t const, item, var->_array->items)
         if (!jass_snapshot_io(snapshot, (void *)&item->index, sizeof(item->index)) ||
             !jass_snapshot_writevar(j, snapshot, &item->value)) return false;
@@ -3343,12 +3362,14 @@ static bool jass_snapshot_readvar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t
     uint32_t present, count;
     jassType_t const *declared;
     if (!jass_snapshot_readstr(snapshot, &type) || !type || !(declared = find_type(j, type)) ||
-        !jass_snapshot_io(snapshot, &present, sizeof(present)) || present > BZ_JASS_SNAPSHOT_PERPLAYER ||
+        !jass_snapshot_io(snapshot, &present, sizeof(present)) || present > BZ_JASS_SNAPSHOT_UNINITIALIZED ||
         !jass_snapshot_io(snapshot, &count, sizeof(count)) || count > BZ_JASS_SNAPSHOT_MAX_COUNT) {
         SAFE_DELETE(type, jass_free); return false;
     }
     SAFE_DELETE(type, jass_free);
     var->type = declared;
+    var->uninitialized = present == BZ_JASS_SNAPSHOT_UNINITIALIZED;
+    if (var->uninitialized) return !count;
     if (present == BZ_JASS_SNAPSHOT_PERPLAYER) {
         if (count) return false;
         var->lanes = jass_alloc(BZ_JASS_LANES * sizeof(jassVar_t));

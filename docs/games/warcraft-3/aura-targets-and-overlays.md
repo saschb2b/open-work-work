@@ -176,9 +176,19 @@ The attached recipient effect follows the unit's normal snapshot visibility.
 Scripts see the same virtual buffs. `GetUnitAbilityLevel(u, buff)` (and so `UnitHasBuffBJ`) answers 1 for a
 recipient's aura buff through `S_UnitHasAuraBuff` (`skills/s_aura_buffs.c`), as 1.29.2 does for every unit inside
 Devotion, Unholy, Endurance, Brilliance, Trueshot, Vampiric and Thorns Aura, the Hero included, and for the Crypt
-Lord's own Spiked Carapace (`BUts`) (hero-effect kit, #1840). No status is applied, so `UnitHasBuffsEx`, dispels and
-`UnitRemoveBuffs` still do not see aura buffs. The recipient buffs carry the edict lifetime they were written for
+Lord's own Spiked Carapace (`BUts`) (hero-effect kit, #1840). The recipient buffs carry the edict lifetime they were written for
 (`recipient_buff_serial`): a unit in a recycled slot read the freed unit's aura buff until its own first update.
+
+Retail 1.29.2 counts Devotion once on a recipient with `aura=true` and no magic, physical, or automatic-dispel
+filter (#2044). The positive filter includes it and the negative filter excludes it. `UnitHasBuffsEx` tests the
+same count as `UnitCountBuffsEx`. Ordinary buffs can still count with the aura option enabled: Devotion plus Inner
+Fire counts as two with the positive aura filter and one with the positive magical filter.
+
+`UnitRemoveBuffs(u, true, false)` and `UnitRemoveBuffsEx(u, true, false, false, false, false, true, false)` clear
+the measured Devotion effect and armor in the calling callback. The provider keeps its established contact. In
+the 50 ms probe, a removal at 1.00 s reapplied at the 2.05 s provider refresh. The filtered removal also cleared
+Inner Fire when both were present. Dispel Magic removed Inner Fire and left Devotion active on both the mixed
+and aura-only recipients. This count and removal support covers the timed stock Devotion effect.
 
 The scenery bug made recipient art appear under crates and trees. The recipient
 regression runs `monster_think` on a friendly unit and two static destructables,

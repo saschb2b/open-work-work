@@ -10,6 +10,7 @@
  */
 
 #include "hud_local.h"
+#include "upkeep_notice.h"
 #include "hud_parts.h"
 
 #define RESOURCE_TOOLTIP_TIP_SIZE 256
@@ -35,6 +36,12 @@ static cstring_t UI_OptionalGlobalString(cstring_t key) {
 static cstring_t UI_GlobalStringOrFallback(cstring_t key, cstring_t fallback) {
     cstring_t value = UI_OptionalGlobalString(key);
     return value ? value : fallback;
+}
+
+cstring_t UI_UpkeepLabel(uint32_t tier) {
+    if (tier > 1) return UI_GlobalStringOrFallback("UPKEEP_HIGH", "High Upkeep");
+    if (tier == 1) return UI_GlobalStringOrFallback("UPKEEP_LOW", "Low Upkeep");
+    return UI_GlobalStringOrFallback("UPKEEP_NONE", "No Upkeep");
 }
 
 static void UI_FormatTimeOfDayTooltip(void) {
@@ -65,12 +72,6 @@ static void UI_AppendTooltipText(string_t out, uint32_t out_size, cstring_t text
     used = (uint32_t)strlen(out);
     if (used >= out_size - 1) return;
     snprintf(out + used, out_size - used, "%s", text);
-}
-
-static cstring_t UI_UpkeepLabel(uint32_t tier) {
-    if (tier > 1) return UI_GlobalStringOrFallback("UPKEEP_HIGH", "High Upkeep");
-    if (tier == 1) return UI_GlobalStringOrFallback("UPKEEP_LOW", "Low Upkeep");
-    return UI_GlobalStringOrFallback("UPKEEP_NONE", "No Upkeep");
 }
 
 static bool UI_HasLumberUpkeepTax(void) {
@@ -584,5 +585,6 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     /* Resource-bar fields are present even with no unit selected, so the
      * console layer must carry its own standard tooltip presentation frame. */
     UI_WriteTooltipFrame();
+    UI_WriteUpkeepNotice(client);
     UI_SetCurrentClient(NULL);
 }

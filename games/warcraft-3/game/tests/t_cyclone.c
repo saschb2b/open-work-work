@@ -81,7 +81,7 @@ TEST(wc3_spell, cyclone_cast_spawns_abilitybuff_effectart_on_target) {
         "ID;PWXL;N;EBB;Y2;X2\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\n"
         "C;Y2;X1;K\"Bcyc\"\nC;Y2;X2;K\"Bcyc\"\nE\n";
-    cycFix_t fix = cyc_setup(CYC_SLK, BZ_ACYC);
+    cycFix_t fix = cyc_setup(CYC_SLK_WITH_BUFF("Bcyc"), BZ_ACYC);
     slkTestData_t *buff_rows = parse_slk_string(buff_slk);
     slkTestData_t *old_buffs = G_SetSLKRows("AbilityBuffData", buff_rows);
     uint32_t const expected_model = G_RegisterModel("TestUI\\Models\\anim_pulse.mdx");
@@ -180,16 +180,15 @@ TEST(wc3_spell, cyclone_tft_organic_mechanical_and_ally_filters) {
     T_ASSERT(!S_SpellAllowsTarget(BZ_ACYC, fix.caster, fix.mech));
     T_ASSERT(!S_SpellAllowsTarget(BZ_ACYC, fix.caster, fix.ally));
     T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_ACYC, fix.enemy));
-    T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BCYC), 1);
-    T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BCY2), 0);
+    T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BCYC), 0);
+    T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BCY2), 1);
     T_FEQ(fix.caster->mana.value, 113, 0.001f);
     T_ASSERT(!S_CastUnitTargetSpell(fix.caster, BZ_ACYC, fix.mech));
     T_ASSERT(!S_CastUnitTargetSpell(fix.caster, BZ_ACYC, fix.ally));
     cyc_done(fix);
 }
 
-/* A map may author Bcy2 alone as BuffID, even though stock TFT's first
- * token is Bcyc. That status must own the same lift and inverse lifecycle. */
+/* A map may author Bcy2 alone as BuffID. It owns the same lift and inverse lifecycle. */
 TEST(wc3_spell, cyclone_bcy2_only_cast_restores_height_on_dispel_and_expiry) {
     cycFix_t fix = cyc_setup(CYC_SLK_WITH_BUFF("Bcy2"), BZ_ACYC);
     fix.enemy->unitinfo.FlyHeight = 23.0f;
@@ -371,7 +370,7 @@ TEST(wc3_spell, cyclone_hero_duration_and_expiry_restore) {
     T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_ACYC, fix.enemy));
     T_ASSERT(S_UnitIsCycloned(fix.enemy));
     T_FEQ(fix.enemy->unitinfo.FlyHeight, 200.0f, 0.001f);
-    unit_removestatus(fix.enemy, unit_findstatus(fix.enemy, BZ_BCYC), STATUS_REMOVE_DISPEL);
+    unit_removestatus(fix.enemy, unit_findstatus(fix.enemy, BZ_BCY2), STATUS_REMOVE_DISPEL);
     T_ASSERT(!S_UnitIsCycloned(fix.enemy));
     T_FEQ(fix.enemy->unitinfo.FlyHeight, 12.5f, 0.001f);
 
