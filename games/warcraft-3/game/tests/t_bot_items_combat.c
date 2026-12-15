@@ -280,7 +280,9 @@ TEST(wc3_bot_items_combat, hero_out_of_danger_keeps_its_escape_potions) {
     ic_restore(f);
 }
 
-/* The Potion of Invisibility serves the same moment when it is the Hero's only escape. */
+#include "bot_invisibility_hit.inc"
+
+/* The Potion of Invisibility is the Hero's only escape. */
 TEST(wc3_bot_items_combat, hurt_hero_under_attack_drinks_invisibility) {
     icFix_t f = ic_install();
     edict_t *hero = ic_hero(0, IC_BOT, 0.2f), *potion = ic_give(hero, &ic_invis);
