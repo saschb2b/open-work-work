@@ -440,6 +440,7 @@ static void V_ClearScene(void) {
     cl.viewDef.num_entities = 0;
     cl.viewDef.num_decals = 0;
     cl.viewDef.num_splat_rects = 0;
+    cl.viewDef.splat_before_entity = 0;
 }
 
 static bool CL_CircleOverlapsSplatRect(entityState_t const *state, renderSplatRect_t const *rect) {
@@ -463,6 +464,7 @@ static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
     uint32_t const first_rect = view_state.num_splat_rects;
     uint32_t const remaining = MAX_RENDER_SPLAT_RECTS - first_rect;
     bool const mine_blocked = CL_GameBuildCursorBlocked(origin);
+    color32_t const red = {255, 0, 0, 76}, green = {0, 255, 0, 76};
 
     /* Zero preview flags deliberately suppress build-on-target structures until
      * the client receives enough parent-target data to colour them truthfully. */
@@ -489,18 +491,15 @@ static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
             blocked = !CM_GetPathingFlagsAt(&sample, &pathing);
             if (!blocked) CL_GameModifyBuildPathing(&sample, &pathing);
             blocked = blocked || CL_GameBuildPathingBlocked(&sample, pathing, prevented, required);
-            rect.color = blocked || mine_blocked
-                ? (color32_t){ 255, 0, 0, 166 }
-                : (color32_t){ 0, 255, 0, 166 };
+            rect.color = blocked || mine_blocked ? red : green;
             view_state.splat_rects[view_state.num_splat_rects++] = rect;
         }
     }
 
     if (mine_blocked) return;
 
-    /* Mark only the cells touched by each live collision circle. This mirrors
-     * the server's circle-vs-footprint rule without doing entities*cells work
-     * for every preview frame on low-end clients. */
+    /* Only visit cells in the overlap. Published footprints include corners the old circle
+     * missed. Use half-open bounds so an abutting edge never paints the next cell. */
     FOR_LOOP(i, cl.num_active) {
         uint32_t const number = cl.active_entities[i];
         entityState_t const *state;
@@ -511,13 +510,16 @@ static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
             continue;
         }
         state = &cl.ents[number].current;
-        if (state->collision <= 0.0f || (state->flags & EF_NOT_SELECTABLE)) {
-            continue;
-        }
-        x0 = (int32_t)floorf((state->origin.x - state->collision - (origin->x - half_width)) / cell_size);
-        y0 = (int32_t)floorf((state->origin.y - state->collision - (origin->y - half_height)) / cell_size);
-        x1 = (int32_t)floorf((state->origin.x + state->collision - (origin->x - half_width)) / cell_size);
-        y1 = (int32_t)floorf((state->origin.y + state->collision - (origin->y - half_height)) / cell_size);
+        bool const box = state->pathing_width && state->pathing_height;
+        if ((!box && state->collision <= 0.0f) || (state->flags & EF_NOT_SELECTABLE)) continue;
+        float const rx = box ? state->pathing_width * cell_size * 0.5f : state->collision;
+        float const ry = box ? state->pathing_height * cell_size * 0.5f : state->collision;
+        float const dx = state->origin.x - origin->x + half_width;
+        float const dy = state->origin.y - origin->y + half_height;
+        x0 = (int32_t)floorf((dx - rx) / cell_size);
+        y0 = (int32_t)floorf((dy - ry) / cell_size);
+        x1 = (int32_t)ceilf((dx + rx) / cell_size) - 1;
+        y1 = (int32_t)ceilf((dy + ry) / cell_size) - 1;
         x0 = MAX(0, x0); y0 = MAX(0, y0);
         x1 = MIN((int32_t)width - 1, x1); y1 = MIN((int32_t)height - 1, y1);
         if (x0 > x1 || y0 > y1) continue;
@@ -525,9 +527,7 @@ static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
         for (int32_t x = x0; x <= x1; x++) {
             for (int32_t y = y0; y <= y1; y++) {
                 renderSplatRect_t *rect = &view_state.splat_rects[first_rect + (uint32_t)x * height + (uint32_t)y];
-                if (CL_CircleOverlapsSplatRect(state, rect)) {
-                    rect->color = (color32_t){ 255, 0, 0, 166 };
-                }
+                if (box || CL_CircleOverlapsSplatRect(state, rect)) rect->color = red;
             }
         }
     }
@@ -563,6 +563,7 @@ static void CL_AddBuilding(void) {
     ent.tint = MAKE(color32_t, 255, 255, 255, 255);
 
     CL_AddBuildingPlacementGrid(&ent.origin);
+    cl.viewDef.splat_before_entity = view_state.num_entities;
     view_state.entities[view_state.num_entities++] = ent;
 }
 
@@ -1007,6 +1008,7 @@ static float v_test_exact(float x, float y) { (void)y; return x; }
 static float v_test_blurred(float x, float y) { (void)x; (void)y; return 50.0f; }
 
 #include "../tests/test_client_footprint.inc"
+#include "../tests/test_client_build_grid.inc"
 
 TEST(client_entities, effect_model_over_255_is_independent_of_model2_and_bounded) {
     model_t model = { 0 }, effect = { 0 }, attachment = { 0 };

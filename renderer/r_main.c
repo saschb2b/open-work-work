@@ -1114,7 +1114,7 @@ void R_RenderView(void) {
     R_DrawSky();
     R_DrawWorld();
     R_DrawDecals();
-    R_DrawSplatRects();
+    if (!tr.viewDef.splat_before_entity) R_DrawSplatRects();
     R_ProfileStage(RP_ENTITIES);
     R_DrawEntities();
     tr.render_phase = RENDER_PHASE_ALPHA;

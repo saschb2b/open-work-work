@@ -128,6 +128,7 @@ typedef struct {
     renderDecal_t *decals;
     uint32_t num_splat_rects;
     renderSplatRect_t *splat_rects;
+    uint32_t splat_before_entity; /* layer these rectangles over earlier solids, below this entity */
     uint32_t num_weather_effects;
     wc3WeatherEffect_t const *weather_effects;
     uint32_t num_lightning_effects;

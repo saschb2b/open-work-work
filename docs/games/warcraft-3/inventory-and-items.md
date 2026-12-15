@@ -366,7 +366,7 @@ shows its initial charge count of `1`. No HUD code checks for `spro`.
 
 ### Selected-unit inventory panel state
 
-Inventory visibility is capability-defined independently of hero presentation.
+Inventory capacity determines the number of slots available for inspection.
 For any non-empty selection, `LAYER_INVENTORY` resolves the current focused unit
 through `G_GetMainSelectedUnit()` and authors that unit's inventory state. A
 multi-selection never merges inventories and does not search for the first unit
@@ -379,10 +379,15 @@ action stay aligned.
 With nothing selected (no focused unit) the whole inventory is covered too, as retail 1.29.2 shows the race
 emblem there; it used to leave the six empty slots bare.
 
-The focused unit authors one of three states:
+Without command control the panel stays covered except for the shop patron flow and a Hero
+the viewer can currently select. `UI_SendInventoryLayer` checks `G_UnitCanBeSelected` on refresh,
+including visibility. A visible ally or enemy Hero gets disabled slots with tooltips and charges,
+without use or drag commands. Hovering an enemy Mountain King's Scroll of Protection in 1.29.2
+showed the description without the sale price or shop instructions. Command control determines
+whether to show that information, since a shop can also display your own items in disabled slots.
 
-- no command control: cover the inventory even when the unit has capacity,
-  since its items are not available to this player;
+The focused unit's capacity determines the panel state.
+
 - capacity `0`: cover the underlying six-slot console area with the local
   player's race-skin `ConsoleInventoryCoverTexture`;
 - capacity `1..5`: leave the valid slots visible and cover each slot outside

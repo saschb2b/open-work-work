@@ -48,7 +48,9 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
     preview->s.origin.y = location->y;
     preview->s.origin.z = CM_GetHeightAtPoint(location->x, location->y);
     preview->s.scale = 1.0f;
-    preview->facing = -M_PI / 2;
+    /* Match the cursor and the eventual structure from frame one. Setting only facing made
+     * orientInterp turn the stationary indicator from zero while the builder walked. */
+    preview->s.angle = preview->facing = -M_PI / 2;
     preview->s.player = builder->s.player;
     SP_CallSpawn(preview);
     preview->owner = builder; /* lets direct indicator removal detach accepted build intent */
