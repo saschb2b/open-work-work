@@ -693,6 +693,18 @@ The fix changes the wire format and waits for the owner's approval; its design:
   cursor refuses a cell a script closed and accepts one it opened, with server and client agreeing at cell edges. Tests: `wc3_custom_maps.terrain_pathable_edits_the_cell_and_answers_true_where_blocked`,
 `wc3_save.terrain_pathing_edits_round_trip`.
 
+## Terrain Surface Queries
+
+`GetLocationZ` bilinearly interpolates the four loaded W3E corner heights. Each raw height step is a quarter of a
+world unit, so converting integer vertex samples before division preserves the fractions on flats and slopes.
+`GetTerrainType` resolves the nearest corner's ground index through the loaded ground palette and returns its
+JASS rawcode. `GetTerrainVariance` reads that corner's ground variation field.
+The closest corner changes at the midpoint of each 128-unit axis, as for `GetTerrainCliffLevel`.
+
+The Lost Temple `Probe_Terrain` grid in `tools/parity/probes/jass-state.j` gave Z values 127.500 at (0, 0)
+and 158.449 at (-4, -4). The nearest corner at (-4, -4) supplied `'Ysqd'` and variation 17.
+The walk, fly, build, and float flags still come from the separate 32-unit pathing grid.
+
 ## Global Pause
 
 `PauseGame(flag)` is wired through the WC3 game module to the generic server scheduler pause. The server freezes `sv.time` / simulation frames while continuing network reads and client traffic. Pause sources are combined in game code so closing a Quest modal cannot accidentally clear a script-owned `PauseGame(true)`. Quest-driven pausing is restricted to single-client sessions. See [Pause And Modal UI](../../docs/games/warcraft-3/pause-and-modal-ui.md).
