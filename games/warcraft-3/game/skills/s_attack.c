@@ -366,6 +366,8 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
         }
     } else {
         rocket->goalentity = desc->target;
+        if (G_GetLocustMember(ent))
+            G_AddChannel(rocket)->target_spawn_time = desc->target->spawn_time;
         /* A line missile (mline, the Gryphon Rider's hammer) homes on its target as a plain missile does and
          * carries the same follow-through as aline, with no rings; without a spill distance it is a plain missile. */
         if (desc->impaling_line) {
@@ -461,10 +463,8 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
 //    gi.linkentity (rocket);
 }
 
-static float ai_rolldamage1(edict_t *self, int weapon) {
-    unitAttack_t const *atk = ACTIVE_ATTACK(self);
+static float attack_roll(unitAttack_t const *atk) {
     float damageBase = atk->damageBase;
-    (void)weapon;
     FOR_LOOP(i, atk->numberOfDice) {
         /* Warsmash treats a malformed zero-sided die as contributing +1
          * instead of taking modulo zero. Normal Warcraft data has S > 0. */
@@ -1386,6 +1386,9 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
+    /* A swarm member has already flown on by impact. Credit only life lost to this hit, capped at lethal. */
+    locustMember_t *member = G_GetLocustMember(attacker);
+    if (member) member->damage_credit += MAX(0.0f, initial_health - MAX(0.0f, target->health.value));
     if (target->inuse && G_UnitIsStructure(target) && S_SpellIsEnemy(attacker, target) &&
         target->health.value < initial_health) {
         static uint32_t const ability = MAKEFOURCC('A','f','r','z');
@@ -1448,28 +1451,27 @@ unitAttack_t const *S_LocustAttackWeapon(edict_t const *locust, edict_t const *t
     return attack_profile(locust, target);
 }
 
-/* Locust Swarm attacks use the same weapon selection, damage roll, armor,
- * evasion, shields and primary-hit callbacks as an ordinary weapon hit.
- * HP delta (capped by the victim's pre-hit life) is the healing source, not
- * the nominal roll. This also counts no damage when a hit misses or is
- * negated; a reallocated target slot can never award another entity's HP. */
-float S_LocustAttackHit(edict_t *locust, edict_t *target) {
-    uint32_t spawn_time;
-    float health_before, health_after;
-    float damage;
-    if (!locust || !target || !locust->inuse || !target->inuse ||
-        !locust->unit_state || !S_AttackCanTarget(locust, target) ||
-        !S_SpellIsEnemy(locust, target) ||
+/* The swarm owns steering, so it has no monster attack move or goalentity to supply the weapon. */
+uint32_t S_LocustAttackPoint(edict_t *locust, unitAttack_t const *atk) {
+    return (uint32_t)ceilf(MAX(0.0f, atk->damagePoint / attack_speed_divisor(locust)) * 1000.0f);
+}
+
+/* #2093: uloc fires a normal homing missile, even at its short reach. Custom melee summons hit directly. */
+void S_LocustAttackFire(edict_t *locust, edict_t *target, unitAttack_t const *atk) {
+    if (!S_SpellIsEnemy(locust, target) ||
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
-        unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) return 0.0f;
-    spawn_time = target->spawn_time;
-    health_before = MAX(0.0f, target->health.value);
-    damage = (float)(int)ai_rolldamage1(locust, 1);
-    if (G_AttackDamage(locust, target, damage) <= 0.0f) return 0.0f;
-    S_ResolveAttackHit(locust, target, damage);
-    if (!target->inuse || target->spawn_time != spawn_time) return 0.0f;
-    health_after = MAX(0.0f, target->health.value);
-    return MAX(0.0f, MIN(health_before, health_before - health_after));
+        unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) return;
+    int const damage = (int)attack_roll(atk);
+    if (atk->weapon != WPN_MISSILE) {
+        S_ResolveAttackHit(locust, target, damage);
+        return;
+    }
+    mat4_t matrix;
+    M_GetEntityMatrix(&locust->s, &matrix);
+    fire_rocket(locust, &(rocketDesc_t){
+        .start = Matrix4_multiply_vector3(&matrix, &atk->origin), .target = target,
+        .speed = atk->projectile.speed, .model = atk->projectile.model,
+        .damage = damage, .attack_type = atk->type, .attack = atk });
 }
 
 /* Who a splash reaches. `mask` is the weapon's splash list (UnitWeapons splashTargsN): unit types in the common.j
@@ -1703,7 +1705,7 @@ static void damage_target(edict_t *ent) {
     uint32_t arrow_code = 0, arrow_level = 0;
     S_ArrowCastLaunch(ent);
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
-    S_ResolveAttackHitWithArrow(ent, target, ai_rolldamage1(ent, 1), arrow_code, arrow_level);
+    S_ResolveAttackHitWithArrow(ent, target, attack_roll(ACTIVE_ATTACK(ent)), arrow_code, arrow_level);
     /* Count committed weapon swings, not issued orders or approach frames.
      * Damage (including the final Siege strike) has been resolved before the
      * club expires and changes the effective profile. */
@@ -1730,7 +1732,7 @@ static void throw_missile(edict_t *ent) {
     edict_t *other = ent->goalentity;
     /* Roll at launch, but defer target armor/type mitigation until impact so
      * armor or defense changes while the projectile is in flight are honored. */
-    int damage = (int)ai_rolldamage1(ent, 1);
+    int damage = (int)attack_roll(ACTIVE_ATTACK(ent));
     mat4_t matrix;
     unitAttack_t const *atk = ACTIVE_ATTACK(ent);
     M_GetEntityMatrix(&ent->s, &matrix);
@@ -2551,7 +2553,7 @@ static void throw_artillery_ground(edict_t *ent) {
 
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     impact = G_GetChannel(ent)->origin;
-    damage = (int)ai_rolldamage1(ent, 1);
+    damage = (int)attack_roll(ACTIVE_ATTACK(ent));
     M_GetEntityMatrix(&ent->s, &matrix);
     origin = Matrix4_multiply_vector3(&matrix, &ent->unit_state->attack1.origin);
     fire_rocket(ent, &(rocketDesc_t) {

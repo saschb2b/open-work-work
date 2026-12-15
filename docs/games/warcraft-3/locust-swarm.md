@@ -45,8 +45,7 @@ allocation fails, preventing infinite retry loops.
 ## Saved state
 
 The typed pools use component IDs 32 `LOCUST_SWARM` and 33 `LOCUST_MEMBER`;
-ID 31 is Impale and ID 34 is the independent Impale lift. The save version
-is 135. The component schemas serialize authored schedules, target identities,
+ID 31 is Impale and ID 34 is the independent Impale lift. The component schemas serialize authored schedules, target identities,
 attack deadlines, damage credit and recall phase/deadline. Controller and
 member thinkers are registered for save/load. The controller is game-owned
 and invisible (`SVF_NOCLIENT`), not a client-side simulation or a Warcraft
@@ -69,11 +68,16 @@ plus height and linkage, for networked client presentation. The authored
 `Walk` sequence advances in the member thinker if present; custom units
 without that animation still move normally. The attacker occupancy cap is
 checked on *acquisition*, not against a member's own valid reservation.
-It does not create a separate locust missile: attacks apply through the shared
-physical attack resolver. The controller resolves `SoundLooping` through the
-generic ability sound path. Whether retail uses a separate `LocustMissile.mdx`
-visual, exact orbit path, hit timing, recall grace and heal-threshold ordering
-still needs comparison against retail. Missing art must not suppress simulation.
+The controller resolves `SoundLooping` through the generic ability sound path.
+
+Run `python3 tools/oww.py data slk UnitWeapons uloc`. Stock `weapTp1=missile` has
+`dmgpt1=0`, `backSw1=0`, range 10, zero launch offsets and speed 500. The locust flies at height 150.
+In reach, `next_attack_ms` holds the speed-adjusted damage point. Leaving reach cancels the windup.
+The member releases its reservation and chooses home or another pass before firing. The shared
+`fire_rocket` takes the first 3D step immediately (#1538), so even a short horizontal shot can spend
+another frame flying. The saved missile carries its owner and roll, and the channel records the target
+generation as for reflected shots. Only a landed primary hit credits actual life lost, capped at lethal.
+Custom melee members still hit directly. See `t_locust_missile.c` for the scheduler and reload cases.
 
 ## Measured in 1.29.2
 
@@ -93,8 +97,13 @@ the Crypt Lord's life.
 - **Home:** after its third bite a locust flew through the Crypt Lord and healed it 30.5: 0.75 x (14 + 13 + 13) and
   regeneration. It decided when it fired, before the bite landed, with 0, 14 and 27 of credit against `DataE` 20.
 
-After #1810 the engine lands 237 bites (Footman 150, Archmage 83, Siege Engine 4). The rest of the gap is the bite
-itself: 1.29.2's locust fires a missile after its attack point, ours lands the bite on reaching the target.
+After #1810 the engine landed 237 bites. Repeating the same probe on `4cedf5a9b` gave 239, first at
+1.50 s. With missiles (#2093) it gave 238, first at 1.60 s, versus 201 at 1.88 s in a fresh retail run.
+Match each bite by handle to the first idle sample after `attackonce`. Retail's first attacker was
+attacking at 1.60 s, idle at 1.80 s and hit at 1.88 s. Native was attacking at 1.40 s and sampled idle
+just before the hit at 1.60 s. The 0.2 s polls only bound launch time. In 116 native and 148 retail
+passes an idle sample was visible by impact. Flight alone does not explain the pass rate. Whether
+retail requires a turn before firing remains unmeasured.
 
 ## Regression fixtures
 
