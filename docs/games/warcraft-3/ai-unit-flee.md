@@ -122,7 +122,13 @@ changed the walk alone. During a walk-home fight, `BOT_HOMING_STEP` keeps the or
 current. `G_BotMoveEnded` issues 851974 at the end of that step, including an unobstructed arrival. A move to
 a different point supersedes it. The homing record is transient. See `t_flee_point_order.c`.
 
-The captain's choice of the next point attack or widget move remains open
+In a stock melee repeat with one Footman chasing another, steps at 3.523 and 3.664 s both gave way to a
+point attack at 4.008 s. Shifting the encounters past that tick gave steps at 4.016 and 4.031 s that finished
+at 4.805 and 4.820 s. One then followed a widget and the other attacked. `G_BotHomeFight` now resumes the
+attack on the gathering tick when the unit is still on its own step and its original attacker is the only
+unit pursuing it. A replacement order or a completed step is left alone (`t_home_step_answer.c`).
+
+The captain's choice among several attackers and its choice of point attack or widget move at arrival remain open
 ([#1372](https://github.com/saschb2b/open-work-work/issues/1372)).
 
 ## Not settled
