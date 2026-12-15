@@ -95,6 +95,18 @@ Archmage 56, and the Lich himself 25.9 (4% of 925 x 0.7) until he died at 24.2 s
 (`G_AttackTypeDamageMultiplier(ATK_SPELLS, ...)`, Hero 0.70); the engine spared the caster and gave a hero the full
 4%. Test: `t_death_and_decay_everyone.c`.
 
+**The `BUdd` marker follows area membership** (#1803, #1786). Retail 1.29.2 first exposed it just after
+`SPELL_EFFECT`, including on the caster, structures, and spell-immune units in range. A Footman moved out at
+1.150 s and lost the marker at the 1.410 s poll. Moved back at 1.550 s, it regained the marker at the 1.910 s
+poll. Stop at 2.450 s cleared it by the 2.460 s poll. The channel thinker applies the authored marker at effect,
+updates membership every half second, and clears its own markers when the channel ends. Each instance uses the
+status source already persisted in saves, so ending an overlapping cast preserves the other's markers.
+Test: `t_death_and_decay_marker.c`.
+
+Damage has its own timing. In two identical target clusters ordered at 5.000 s, retail first dealt damage
+at 5.435–6.408 s, depending on the victim, while Open Work Work first pulsed for everyone at 5.400 s.
+That timing difference also affects which targets receive a last hit when the Lich dies or is ordered to stop.
+
 Starfall and Tranquility used to pulse at the very end of their duration as well, one more than duration / interval
 (Tranquility healed 16 times in 15 s). Their tooltips give a rate and a length ("`<AEtq,DataA1>` hit points per
 second. Lasts `<AEtq,Dur1>` seconds"), which is duration / interval pulses; they now check the end before the pulse,
