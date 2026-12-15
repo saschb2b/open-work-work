@@ -541,12 +541,16 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
 
     duration = is_hex ? S_SpellResistantDuration(spell->code, level, st.entity)
                       : S_SpellDuration(spell->code, level, false);
-    if (!S_SpellApplyTimedStatus(st.entity, buff, level, duration)) {
+    bool const notify = spell->code == MAKEFOURCC('A','O','h','x');
+    if (notify && !S_DisableEvent(st.entity, caster)) return;
+    heroabilitystatus_t *status = S_SpellApplyTimedStatus(st.entity, buff, level, duration);
+    if (!status) {
         fprintf(stderr, "WC3 Polymorph: failed to apply buff %08x to target %08x\n",
                 buff_code, st.entity->class_id);
         return;
     }
 
+    if (notify) S_DisableSource(status, caster, spell->code);
     morph = G_GetPolymorph(st.entity);
     if (!morph) { /* The first application owns the inverse; refreshes keep that snapshot. */
         morph = G_AddPolymorph(st.entity);

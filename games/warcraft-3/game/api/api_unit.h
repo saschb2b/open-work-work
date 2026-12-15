@@ -659,10 +659,14 @@ static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
         if (G_UnitStatusBuffCode(unit->unit_state->statuses + i) == buff) return unit->unit_state->statuses + i;
     return status;
 }
-/* A timer can see the survivor before the status sweep. Sleep's level must fall with SLEEPING
- * on that update (#2198). Other buffs, including the BUsp grace, stay visible through the sweep. */
+/* A timer can run before the status sweep. Sleep falls with SLEEPING (#2198)
+ * and pulse markers end at their deadlines before same-time impacts (#1786). */
 static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
-    if (buff == MAKEFOURCC('B','U','s','l')) return G_UnitStatusLevel(unit, buff) != 0;
+    /* Bladestorm keeps its immunity in BOww, but the spinning caster reads zero (#1786). */
+    if (buff == MAKEFOURCC('B','O','w','w')) return false;
+    if (buff == MAKEFOURCC('B','U','s','l') || buff == MAKEFOURCC('B','H','b','z') ||
+        buff == MAKEFOURCC('B','O','s','h') || buff == MAKEFOURCC('B','H','f','s'))
+        return G_UnitStatusLevel(unit, buff) != 0;
     return api_unit_buff(unit, buff) != NULL;
 }
 

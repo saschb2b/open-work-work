@@ -3,6 +3,7 @@
 #include "ai/bot_spawn_guard.h"
 
 #define ID_EARTHQUAKE MAKEFOURCC('A', 'O', 'e', 'q')
+#define VOODOO_TAIL_MS 800u // milliseconds; #1786, BOvd outlives a completed channel by four polls
 #define ID_EARTHQUAKE_BUFF MAKEFOURCC('B', 'O', 'e', 'q')
 #define EARTHQUAKE_PULSE_MS 1000u // milliseconds; AOeq names no interval, its DataB is "Damage per Second to Buildings"
 #define EARTHQUAKE_SLOW_SECS 2.0f // seconds; BOeq per pulse: 1.29.2's ended 2.0-2.2 s after the last pulse (0.2 s poll, #1790), was 1.5
@@ -47,8 +48,11 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
     uint32_t level = S_SpellLevel(caster, spell->code);
     cstring_t buff = spell_buff(spell, level);
     if (!st.entity || !buff) return;
-    S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
+    bool const banish = spell->code == MAKEFOURCC('A','H','b','n');
+    if (banish && !S_DisableEvent(st.entity, caster)) return;
+    heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
                                   S_SpellResistantDuration(spell->code, level, st.entity));
+    if (banish) S_DisableSource(status, caster, spell->code);
 }
 
 /* Data cell `data` times `scale` to every enemy in the area: a per-second cell scaled to one tick. */
@@ -2039,16 +2043,21 @@ static void voodoo_clear_allies(edict_t *caster) {
 void voodoo_think(edict_t *ent) {
     edict_t *caster = S_SpellChannelOwner(ent);
     uint32_t const now = G_Time();
+    uint32_t const level = ent->variation ? ent->variation : 1;
+    abilityitem_t const item = S_AbilityItem(ent->class_id);
+    cstring_t const buff = spell_buff(&item, level);
     if (!S_SpellChannelActive(ent) || now >= ent->spawn_time) {
-        voodoo_clear_allies(caster);
+        cstring_t const self = S_SpellBuffToken(buff, 1);
+        heroabilitystatus_t *status = caster && self ? unit_findstatus(caster, FS_SLKKey(self)) : NULL;
+        if (status && status->timestamp == ent->spawn_time)
+            unit_removestatus(caster, status, STATUS_REMOVE_EXPIRE);
+        if (now < ent->spawn_time) voodoo_clear_allies(caster);
         S_SpellEndAreaPresentation(ent);
         S_SpellEndChannel(ent);
         return;
     }
-    uint32_t const level = ent->variation ? ent->variation : 1;
-    abilityitem_t const item = S_AbilityItem(ent->class_id);
-    cstring_t const buff = spell_buff(&item, level);
-    float const remaining = MAX(0.1f, (float)(ent->spawn_time - now) / 1000.0f);
+    /* The final refresh is one frame before the channel ends. */
+    float const remaining = MAX(VOODOO_TAIL_MS + FRAMETIME, ent->spawn_time - now) / 1000.0f;
     if (!buff) return;
     FILTER_EDICTS(target, target->inuse && target->unit_state) {
         bool const eligible = target != caster && S_SpellIsAliveTarget(target) &&
@@ -2081,6 +2090,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityVoodoo) {
     thinker->variation = level;
     thinker->collision = area;
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
+    S_SpellApplyTimedStatus(caster, S_SpellBuffToken(spell_buff(spell, level), 1), level, duration);
     S_SpellBeginAreaPresentation(thinker, spell->code, level, &caster->s.origin2);
     thinker->think = voodoo_think;
     voodoo_think(thinker);

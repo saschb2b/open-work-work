@@ -14,6 +14,27 @@ the art was destroyed, so `GetUnitAbilityLevel` could still see Bloodlust after
 `KillUnit` (#1717, `unit-mana-regen.j`). This also retires a Water Elemental's
 `BHwe` on death regardless of how its timed life ended. Learned ranks live separately.
 
+The stock Storm Bolt, Banish and Hex send a zero-damage event before application.
+Storm Bolt then deals damage with the stun already present. War Stomp deals damage
+before stunning and skips the initial zero. All four keep the caster and its spawn
+time on the status. Only natural expiry sends the closing zero, after slot cleanup
+so the callback reads no buff and can reapply it. The ability list lives in
+`skills/s_disable_events.c`. Run `wc3_disable_events.*` for #1788.
+
+The #1786 hero-effect probes read buffs every 0.2 seconds. With 0.03-second
+polls and a lookup inside the damage trigger, Blizzard's second token (`BHbz`)
+is already present at impact and lasts one wave interval. Computer casters must
+still count those targets for the next wave. Flame Strike's `BHfs` follows
+each phase's pulse interval, including the gap before the embers. Shockwave
+refreshes `BOsh` while the wave overlaps a hit unit without dealing damage twice.
+Timers can run before status cleanup, so these markers check their deadlines.
+
+Big Bad Voodoo puts the second token (`BOvc`) on the caster. An ally's `BOvd`
+outlasts a completed channel by 0.8 seconds. Leaving the area or interrupting
+the channel clears protection immediately. Bladestorm keeps its immunity
+internally while `GetUnitAbilityLevel` reads zero for `BOww`. Run
+`wc3_hero_rows.*` and the Human and Orc rounds of `tools/parity/probes/hero-effects-run.py`.
+
 ## Source identity and application
 
 `unit_applystatus(unit, &app)` accepts a `status_application_t` and returns the

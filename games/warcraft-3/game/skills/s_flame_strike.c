@@ -73,13 +73,18 @@ void flame_strike_tick(edict_t *ent) {
         ent->wait = 1.0f;
     }
     while (ent->freetime <= now) {
-        bool full = (ent->freetime - ent->spawn_time) / 1000.0f - delay <= S_SpellDuration(code, rank, true);
+        float const full_duration = S_SpellDuration(code, rank, true);
+        bool full = (ent->freetime - ent->spawn_time) / 1000.0f - delay <= full_duration;
         float damage = S_SpellData(code, rank, full ? 1 : 3), total = 0;
         uint32_t step = (uint32_t)(S_SpellData(code, rank, full ? 2 : 4) * 1000.0f);
         if (!step) {
             fprintf(stderr, "WC3 Flame Strike: damage interval became zero for %.4s\n", (cstring_t)&code);
             G_DestroyOwnedEffects(ent); G_FreeEdict(ent); return;
         }
+        bool const last_full = full && (ent->freetime + step - ent->spawn_time) / 1000.0f - delay > full_duration;
+        /* A late frame must not push the last full pulse into the gap before the embers. */
+        uint32_t const marker_end = (last_full ? ent->freetime : now) + step;
+        cstring_t const buff = S_SpellBuffId(code, rank);
 #define BZ_FLAME_HITS(t) (S_SpellAllowsAreaTarget(code, ent->owner, t) && \
     S_SpellInArea(t, &ent->s.origin2, ent->collision))
         FILTER_EDICTS(target, BZ_FLAME_HITS(target))
@@ -87,13 +92,10 @@ void flame_strike_tick(edict_t *ent) {
         FILTER_EDICTS(target, BZ_FLAME_HITS(target)) {
             float hit = damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);
             if (limit > 0 && total > limit) hit *= limit / total;
+            /* The marker owns its TargetArt and lasts one pulse in either phase (#1786). */
+            if (hit >= 1.0f && !S_UnitInvulnerable(target) && marker_end > now)
+                S_SpellApplyTimedStatus(target, buff, rank, (marker_end - now) / 1000.0f);
             S_SpellDamage(target, ent->owner, (int)hit);
-            {
-                cstring_t buff = S_SpellBuffId(code, rank);
-                if (buff && *buff)
-                    G_SpawnAbilityEffectTarget(FS_SLKKey(buff), WC3_EFFECT_TARGET, 0,
-                                               target, NULL, true);
-            }
         }
 #undef BZ_FLAME_HITS
         /* Flame Strike also burns trees and debris inside its fire radius. */
@@ -103,8 +105,8 @@ void flame_strike_tick(edict_t *ent) {
                       Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision)
             G_DestructableApplyDamage(target, ent->owner, damage);
         ent->freetime += step;
-        if (full && (ent->freetime - ent->spawn_time) / 1000.0f - delay > S_SpellDuration(code, rank, true))
-            ent->freetime = ent->spawn_time + (uint32_t)((delay + S_SpellDuration(code, rank, true) + S_SpellData(code, rank, 4)) * 1000.0f);
+        if (last_full)
+            ent->freetime = ent->spawn_time + (uint32_t)((delay + full_duration + S_SpellData(code, rank, 4)) * 1000.0f);
     }
 }
 
