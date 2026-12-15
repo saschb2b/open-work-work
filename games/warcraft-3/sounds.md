@@ -336,6 +336,13 @@ silent and leaves an existing filename handle otherwise unchanged.
 
 `CreateSound` now retains the JASS handle's 0..127 volume, optional fixed world position, and optional attached unit. `StartSound` samples that state into the existing generic `svc_sound` packet: fixed/attached one-shot sounds use `gi.PositionedSound`, local-player calls remain owner-only, and unscoped calls broadcast once rather than once per configured player slot. Attachment currently samples the unit position when playback starts; continuous moving-emitter tracking, stop/fade state, pitch/cone/distance controls, and volume-group mixing remain future work.
 
+`SetSoundVolume` converts script levels to gain before filling `svc_sound`, using the relative peaks of the
+1.29.2 mono sweep (#1964). For example, 100, 64, and 16 play at approximately 49%, 23%, and 5% of the gain at
+127. The 99, 100, and 101 samples increase in order. The earlier capture's reported peaks aligned with the
+preceding probe row. Independent fresh-handle and reused-handle captures confirmed digital silence at level
+zero. The zero-gain handle still reported playing after 200 ms. The explicit `StopSound` control reported
+stopped at the same interval. SLK-authored volume uses its own gain path.
+
 The client mixer currently decodes WAV PCM only. Campaign dialogue and thematic music assets authored as MP3 therefore remain unsupported even when registration and recipient routing are correct. Music/thematic-music natives should stay explicit gaps until a compressed-audio/music transport exists.
 
 ### Not yet implemented
