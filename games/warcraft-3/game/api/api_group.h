@@ -20,12 +20,24 @@ typedef struct {
     uint32_t limit;
 } groupEnum_t;
 
-bool group_add_entity(ggroup_t *group, edict_t *ent) {
+static bool group_insert_entity(ggroup_t *group, edict_t *ent, bool by_edict) {
     if (!G_JassGroupValid(group) || !ent) return false;
-    FOR_LOOP(i, group->num_units) if (group->units[i] == ent) return false;
+    uint32_t at = group->num_units;
+    FOR_LOOP(i, group->num_units) {
+        edict_t const *member = group->units[i];
+        if (member == ent) return false;
+        if (by_edict && at == group->num_units && member && ent->s.number < member->s.number) at = i;
+    }
     if (!G_EnsureJassGroupMembers(group, group->num_units + 1)) return false;
-    group->units[group->num_units++] = ent;
+    if (at < group->num_units)
+        memmove(group->units + at + 1, group->units + at, (group->num_units - at) * sizeof(*group->units));
+    group->units[at] = ent;
+    group->num_units++;
     return true;
+}
+
+bool group_add_entity(ggroup_t *group, edict_t *ent) {
+    return group_insert_entity(group, ent, false);
 }
 
 uint32_t CreateGroup(jass_t *j) {
@@ -146,7 +158,8 @@ static int group_enum_newest_first(void const *a, void const *b) {
 }
 
 /* Retail's type and player filters visit the starting set in reverse creation order (#2035). Edict indexes can
- * be reused, so order by the lifetime serial. The output group has its own ordering contract. */
+ * be reused, so order the visits by lifetime serial. Insert each accepted member immediately in the existing result
+ * order. A filter may observe or edit the group before the next visit. */
 static void group_enum_filter_by_creation(jass_t *j, ggroup_t *group, jassFunc_t const *filter,
                                           groupEnum_t const *q) {
     uint32_t const group_serial = group->serial;
@@ -165,7 +178,7 @@ static void group_enum_filter_by_creation(jass_t *j, ggroup_t *group, jassFunc_t
         bool const accepted = jass_evaluateboolexpr(j, filter, ent);
         if (!group->inuse || group->serial != group_serial) break;
         if (accepted && ent->inuse && ent->serial == candidates[i].serial)
-            failed += !group_add_entity(group, ent);
+            failed += !group_insert_entity(group, ent, true);
         if (q->limit && failed >= q->limit) break;
     }
     gi.MemFree(candidates);

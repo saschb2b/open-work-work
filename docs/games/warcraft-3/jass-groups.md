@@ -63,8 +63,10 @@ natives are registered at `0x0049CD20..0x0049CE30` as `push signature; push name
 - **Type and player filters visit the initial candidates newest first.** A unit keeps its creation rank after movement
   and ownership transfer. The engine sorts by the edict lifetime serial so a newly reused slot takes its new rank.
   An accepted unit enters the destination before the next callback. A unit a callback creates can enter the next
-  query. The [Lost Temple controls](https://github.com/saschb2b/open-work-work/issues/2035) distinguish callback
-  visitation from the resulting group order. Retail's area filter order and its final membership order remain open.
+  query. Automatic additions still insert in edict order, which preserves the measured uniform player and type
+  results and the mixed Footman type result. Explicit group operations still run during the callback.
+  The [Lost Temple controls](https://github.com/saschb2b/open-work-work/issues/2035) distinguish these results from
+  the unresolved general mixed membership order and area visitation.
 
 No stock script relied on appending: Blizzard.j enumerates into fresh groups or calls `GroupClear` before reusing
 one (`PauseAllUnitsBJ`, `GetUnitsOfTypeIdAll`). `wc3_group_enum.*` in `games/warcraft-3/game/tests/t_group_enum.c`
