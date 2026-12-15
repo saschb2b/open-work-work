@@ -54,7 +54,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Interface,German armor label on an invulnerable shop,I1880,1880,2026-12-14,2026-12-14,2109,2026-12-14,2109
 2026-12-14,Interface,Footman queue limit on eleven clicks,I1885,1885,2026-12-14,2026-12-14,2353,2026-12-14,2353
 2026-12-14,Interface,Escape cancellation of the newest queued unit,I1886,1886,2026-12-14,,,,
-2026-12-14,Gameplay,Mana adjustment when a morph lands,I1890,1890,2026-12-14,,,,
+2026-12-14,Gameplay,Mana adjustment when a morph lands,I1890,1890,2026-12-14,2026-12-15,2724,,
 2026-12-14,Gameplay,Troll Regeneration after the Berserker upgrade,I1891,1891,2026-12-14,2026-12-14,2151,2026-12-14,2151
 2026-12-14,Gameplay,Gold left in a saturated mine after 85 seconds,I1900,1900,2026-12-14,2026-12-14,2069,2026-12-14,2069
 2026-12-14,Gameplay,Wisp and Mur’gul orders after construction,I1960,1960,,,,2026-12-14,2128
@@ -151,7 +151,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Dryad automatic Abolish at zero acquisition,I2270,2270,2026-12-14,2026-12-14,2344,2026-12-14,2344
 2026-12-14,Gameplay,Control Magic buff and expiry,I2271,2271,2026-12-14,2026-12-14,2311,2026-12-14,2311
 2026-12-14,Gameplay,Peon boarding times after a second call,I2273,2273,2026-12-14,2026-12-15,2711,2026-12-15,2711
-2026-12-14,Interface,Single-player dialog pause timing,I2275,2275,2026-12-14,,,,
+2026-12-14,Interface,Single-player dialog pause timing,I2275,2275,2026-12-14,2026-12-15,2728,2026-12-15,2728
 2026-12-14,Rendering,Owner view of invisible unit shadows,I2278,2278,2026-12-14,2026-12-14,2304,,
 2026-12-14,Gameplay,Attack after scripted Storm Bolt,I2285,2285,2026-12-14,,,,
 2026-12-14,Gameplay,Armor after Spiked Carapace removal,I2289,2289,2026-12-14,2026-12-15,2492,2026-12-15,2492

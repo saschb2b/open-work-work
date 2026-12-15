@@ -1,0 +1,30 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-14,Computer players,Seventh and eighth Farm sites around obstacles,I1513,1513,2026-12-14,2026-12-15,2727,2026-12-15,2727
+2026-12-14,Gameplay,First side steps leaving a crowded spawn,I1608,1608,2026-12-14,2026-12-15,2729,,
+2026-12-15,Computer players,Tree scores after a partial refill,I2725,2725,2026-12-15,,,,
+2026-12-15,Gameplay,Replacement Ziggurat on clear ground,I2726,2726,2026-12-15,,,,
+2026-12-15,Custom maps,Wintermaul Flare Tower kills among 70 Scouts,I2733,2733,2026-12-15,2026-12-15,2739,,
+2026-12-15,Custom maps,GREEN TD Chaos Tower wave one attack count,I2737,2737,2026-12-15,,,,
+2026-12-15,Custom maps,Legion TD Crab arrival and losses against Peewees,I2738,2738,2026-12-15,,,,
+2026-12-15,Custom maps,Battle Tanks start time on a long detour,I2732,2732,2026-12-15,2026-12-15,2736,,
+2026-12-15,Interface,Enemy Hero inventory tooltips,I2734,2734,2026-12-15,2026-12-15,2735,2026-12-15,2735
+2026-12-15,Gameplay,Per-target Starfall intervals,P2719,,2026-12-15,2026-12-15,2719,,
+2026-12-15,Gameplay,Death and Decay first hit spread,P2719,,2026-12-15,2026-12-15,2719,,
+2026-12-15,Computer players,Town Portal response to a distant Hall attack,P2722,,2026-12-15,2026-12-15,2722,2026-12-15,2722
+2026-12-15,Computer players,Staff escape on a distant hit at 300 life,P2722,,2026-12-15,2026-12-15,2722,2026-12-15,2722
+2026-12-15,Gameplay,Channel order during ENDCAST on Stop or death,P2723,,2026-12-15,2026-12-15,2723,2026-12-15,2723
+2026-12-15,Gameplay,Unit listener on removal during ENDCAST,P2723,,2026-12-15,,,,
+2026-12-15,Map scripts,Script releasing its own pause,P2728,,2026-12-15,2026-12-15,2728,2026-12-15,2728
+2026-12-15,Map scripts,Repeated waits at Normal and Slow speeds,P2728,,2026-12-15,2026-12-15,2728,2026-12-15,2728
+2026-12-15,Gameplay,Moving units at the first 35-unit gather sample,P2729,,2026-12-15,2026-12-15,2729,2026-12-15,2729
+2026-12-15,Custom maps,Counter-Strike TD hits in six seconds,P2731,,2026-12-15,2026-12-15,2731,,
+2026-12-15,Custom maps,Counter-Strike TD sales during retargeting,P2731,,2026-12-15,2026-12-15,2731,2026-12-15,2731
+2026-12-15,Custom maps,Queued Peons visible to a player group query,P2731,,2026-12-15,2026-12-15,2731,2026-12-15,2731
+2026-12-15,Interface,Three workers sharing Farm orders with Shift,P2735,,2026-12-15,2026-12-15,2735,2026-12-15,2735
+2026-12-15,Interface,Hero skill menu with a point left,P2735,,2026-12-15,2026-12-15,2735,2026-12-15,2735
+2026-12-15,Interface,Building preview over occupied ground,P2735,,2026-12-15,2026-12-15,2735,2026-12-15,2735
+2026-12-15,Custom maps,Battle Tanks canopy click position,P2736,,2026-12-15,2026-12-15,2736,,
+2026-12-15,Custom maps,Battle Tanks Overdrive label,P2736,,2026-12-15,2026-12-15,2736,,
+2026-12-15,Custom maps,Wintermaul Flare Tower hits by 35 seconds,P2739,,2026-12-15,2026-12-15,2739,2026-12-15,2739
+2026-12-15,Custom maps,Element TD difficulty three damage,P2739,,2026-12-15,2026-12-15,2739,2026-12-15,2739
+2026-12-15,Custom maps,Legion TD low-life death threshold,P2739,,2026-12-15,2026-12-15,2739,2026-12-15,2739
