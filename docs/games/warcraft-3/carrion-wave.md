@@ -19,10 +19,14 @@ Shockwave (`AOsh`) rides the same record with a sweep of its own ([Shockwave](sh
   units, as 1.29.2's level 1 to 3 waves hit a Siege Engine for 75 / 125 / 200 like a Footman
   (`hero-effects-undead.j`, round "Carrion Swarm", #1809). Every mechanical unit used to be dropped on top of
   the list. Test: `t_carrion_swarm_mechanical.c`.
-- Eligible target **centres** must project within the current finite swept
-  interval; the lateral test includes the target collision radius. No unit
-  behind the current segment, ahead of it, or beyond `DataC` is eligible on
-  that tick simply because it is near the infinite travel line.
+- Stock Dreadlord Carrion Swarm (`AUcs`) sweeps a circle whose centre leads the projectile by `Area`. Its radius
+  grows from `Area` to `DataD`, and each target contributes its collision radius. The first circle resolves at
+  SPELL_EFFECT. A 31-collision Footman at x=230 is hit at cast time, while the Archmage and Siege Engine at x=200
+  and y=130/−150 are hit on the next tick. The circle can reach a target beyond the projectile's `DataC` endpoint,
+  as the x=1200 control showed. The creep and Crushing Wave rows keep their finite swept corridors.
+- The Dreadlord's `BUcs` is on victims before their damage callbacks, despite its editor label “Carrion Swarm
+  (Caster)”. It remains while they overlap the wave and lingers for about 0.13 s after the last contact. The caster
+  and targets behind the cast origin do not get the marker.
 - When several targets occupy a single swept interval, the wave resolves them
   in increasing projected travel distance, then by edict index for exact
   ties. This controls which targets consume `DataB` first. Targets already

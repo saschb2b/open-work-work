@@ -4656,7 +4656,7 @@ TEST(wc3_spell, carrion_swarm_travels_authored_distance_and_hits_once_with_expan
     middle->collision = 16.0f; /* Production units contribute their collision radius to the wave edge. */
     outside = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 650, 180);
     behind = alloc_test_unit(MAKEFOURCC('h','f','o','o'), -80, 0);
-    beyond = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 900, 0);
+    beyond = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 950, 0);
     caster->s.player = 0;
     behind->s.player = beyond->s.player = 1;
     behind->targtype = beyond->targtype = TARG_GROUND;
