@@ -84,6 +84,13 @@ At the 2.0 s scan the tower target is at (−2599, −269) here and (−2504, �
 inside and outside the 916 boundary respectively. At 13.9, 20.9 and 27.9 s the ward
 target stays idle at (−2391, −2702) with unchanged life here. Retail shows Move with 116,
 105 and 96 life at those samples. A detector timer alone cannot reproduce those flights.
+Log the Witch Doctor's x alongside the attacked and point-order events. Both engines first
+attack the 400 Shade at 1.5 s and send it away at 2.8 s. At its first return order the
+Doctor has reached x −2768 here (5.2 s) and −3110 in retail (4.9 s). Here the Doctor
+attacks the 700 Shade at 5.3 s, which moves at 6.5 s and attacks back at 8.8 s. Its
+remaining attacks are on the 400 Shade. Retail attacks the 700 Shade at 11.3, 18.3 and
+25.3 s, with return orders at 14.6, 21.6 and 28.6 s. The missing cycles lack initiating
+hits, with no outstanding return order to resume.
 The native enter trigger misses the ward creation in this probe, so a null ward handle
 in that callback trace cannot establish that the ward died.
 

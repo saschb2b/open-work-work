@@ -148,7 +148,9 @@ void G_BotMoveEnded(edict_t *unit) {
         FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
             if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == BOT_HOMING_OUT) return;
     }
-    if (step && G_BotSpawnGuard(unit)) flight->state = BOT_HOMING_OUT;
+    /* #2188. A disarmed Hero takes the step but never attacks back to spawn. Keep the step
+     * identifiable until here so even a blocked destination cannot start the generic return. */
+    if (step && G_BotSpawnGuard(unit) && !G_UnitIsHero(unit)) flight->state = BOT_HOMING_OUT;
     G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
     if (!step && G_BotSpawnGuard(unit)) {
@@ -220,10 +222,10 @@ static bool G_BotDropHome(edict_t *unit) {
 
 #define GUARD_FLEE_MARGIN 100.0f // world units beyond the attacker's range, measured on four attackers (#2014)
 
-/* An unarmed computer guard moves away and then attacks back to its post. The ordinary 300-unit
- * attack-move left it stranded outside True Sight. A replacement order cancels the tracked step. */
+/* An unarmed computer guard moves away. Non-Heroes then attack back to their post. The ordinary
+ * 300-unit attack-move stranded Shades outside True Sight. A replacement order cancels the step. */
 bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker) {
-    if (!G_BotSpawnGuard(unit) || G_UnitIsHero(unit) || S_UnitWeaponsOn(unit) ||
+    if (!G_BotSpawnGuard(unit) || S_UnitWeaponsOn(unit) ||
         !S_UnitAttackSlotEnabled(attacker, 0)) return false;
     unitAttack_t const *atk = &attacker->unit_state->attack1;
     if (atk->type == ATK_NONE || atk->range <= 0 ||

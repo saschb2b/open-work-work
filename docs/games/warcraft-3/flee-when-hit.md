@@ -9,15 +9,26 @@ such as a Footman hit by a Gryphon Rider. Issue #1580.
 of a disarmed Crypt Lord and its attacking Footman at the same spot. Both retail runs agreed. From
 y -2880, slot 0 received Attack (851983) toward -2580. Computer slot 1 received Move (851986) toward
 -2690. Both point orders appeared **before** the first damage callback, which already read the new order.
-Native reported order 0 inside both callbacks, then Attack toward -2580 for both. In `skills/s_attack.c`,
-`attack_hit_reacts` runs after the damage event. The computer's move resembles the
-[AI flee step](ai-unit-flee.md), but this defender is a disarmed Hero. The probe does not establish
-which AI policy issued it.
+Native used to report order 0 inside both callbacks, then Attack toward -2580 for both.
+`T_DamageInternal` in `skills/s_attack.c` now dispatches the flight of an idle unarmed unit
+before the damage callback on a positive, nonlethal primary hit. It checks both serials after
+the order triggers run. `HIT_FLED` prevents a second flight if a trigger replaces the order.
+All eight observations match. This is separate from the [scripted AI's step](ai-unit-flee.md)
+when a fighting Footman walks home.
 
-This distinction also affects `paused-defences.j`. Over 40 s on `a35b3c0fc`, unpaused computer-owned
-Mountain Giant, Keeper and Crypt Lord took 19, 29 and 18 hits, against 26, 25 and 25 on retail.
-All paused defenders took 30 in both engines. Changing the Footman's cooldown would affect those
-controls and leave the different orders unexplained.
+In `guard-flight.j`, substitute `Ucrl` and `Ekee` for the first two Shades. In two retail runs
+both Heroes received Move at 1 s and no point order back through 7.5 s. In `paused-defences.j`,
+log Player 1's point orders alongside the hits. The Giant moved at 0.580 s and attacked back
+at 1.460 s. The Crypt Lord moved at 0.700, 2.380 and 4.120 s without an intervening return.
+Keep the Hero's step tracked until `G_BotMoveEnded` so a blocked destination cannot start
+the generic return. Only non-Hero guards advance to `BOT_HOMING_OUT` there.
+
+Over 40 s the Giant, Keeper and Crypt Lord took 28, 29 and 19 hits on `7da812820`, then
+27, 29 and 23 with the flight change and detector scans, against 26, 25 and 25 on retail.
+All paused defenders took 30 in both engines. The Crypt Lord's second hit finds it at
+(−3200, −3517) in both engines, but its pursuer stands at (−3200, −3655) here and
+(−3190, −3668) in retail. The next steps diverge. Retail's last nine hits find it stationary
+at (−4426, −1084), while ours keeps moving. The paused controls give no reason to change cooldown.
 
 ## In the engine
 
@@ -37,9 +48,9 @@ When they hold, `T_Damage` calls `S_AttackFleeHit` (`skills/s_attack_flee.c`). T
 - Its owner cannot see the attacker (`S_UnitIsHiddenFromPlayer`, `G_FowPlayerCanHoverEntity`).
 
 **Unarmed computer guards (#2014).** Before the ordinary response, `G_BotFleeGuard`
-in `ai/g_bot_home.c` checks for a non-Hero spawn guard without an AI script or enabled weapons.
+in `ai/g_bot_home.c` checks for a spawn guard without an AI script or enabled weapons.
 When the attacker has a matching primary weapon, the guard takes Move (851986) straight away
-by the weapon range plus 100. At the end of that move it attack-moves to its original post.
+by the weapon range plus 100. At the end of that move a non-Hero attack-moves to its original post.
 `BOT_HOMING_STEP` records the flee destination so a replacement move cancels the return.
 `G_BotMoveEnded` passes the finished step to the existing spawn return. Removing the guard
 also removes that assignment.
@@ -49,7 +60,7 @@ In 1.29.2 a Footman 100, 400 or 700 away sent a Shade 190 away (189 after intege
 A Rifleman sent it 500 and a Witch Doctor 700. Removing Ghost or using a disarmed Footman
 as defender kept the Move and return. Reversing owners or removing the guard gave only the
 ordinary 300-unit Attack. The Guard Tower in [unit-detection.j](invisibility.md#why-the-detection-rows-cycle-on-lost-temple)
-sent the Shade 800. These controls do not establish a rule for secondary weapons or Heroes.
+sent the Shade 800. These controls do not establish a rule for secondary weapons.
 
 Otherwise `S_AttackHitBack` (`skills/s_attack.c`) gives the unit an Attack order (851983) to the point
 `ATTACK_HELD_HIT_BACK` (300) straight away from the attacker. A unit an instant cast holds answers its hit with the
