@@ -109,7 +109,12 @@ A point effect uses the supplied world X/Y and `CM_GetHeightAtPoint` for Z.
 
 Temporary effects try `birth`, then `stand`, and free when that sequence completes. If neither sequence exists, the temporary edict is freed rather than leaked indefinitely.
 
-Persistent effects try `birth`, transition to looping `stand`, and remain until `G_DestroyEffect`. Destruction detaches the effect and attempts `death`; if no death sequence exists, the edict is freed immediately.
+Persistent effects try `birth`, transition to looping `stand`, and remain until `G_DestroyEffect`. Destruction
+detaches the effect and attempts `death`. If a point effect is destroyed on its creation tick and has no Death
+sequence, it plays its initial Birth or Stand once and frees its edict at the end of that sequence. A repeated
+destroy leaves that playback in progress. Later destruction without Death frees the effect immediately.
+The [timed retail probe](leak-cleanup-idioms.md#same-frame-point-effects) compares the drawn art with coordinate
+readback after destruction.
 
 `G_EffectSetAttachment` turns every attachment string but `origin` into a socket name (`hand,left` becomes
 `Hand Left`) and sends it with `EF_NAMED_ATTACHMENT`, the parent's entity number in `hover_value` and the name in

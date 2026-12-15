@@ -19,6 +19,8 @@ static void G_EffectLoopStand(edict_t *effect);
 
 static umove_t wc3_effect_temp_birth = { "birth", NULL, G_FreeEdict };
 static umove_t wc3_effect_temp_stand = { "stand", NULL, G_FreeEdict };
+static umove_t wc3_effect_destroyed_birth = { "birth", NULL, G_FreeEdict };
+static umove_t wc3_effect_destroyed_stand = { "stand", NULL, G_FreeEdict };
 static umove_t wc3_effect_birth = { "birth", NULL, G_EffectEnterStand };
 static umove_t wc3_effect_stand = { "stand", NULL, G_EffectLoopStand };
 static umove_t wc3_effect_death = { "death", NULL, G_FreeEdict };
@@ -598,6 +600,10 @@ void G_EffectValidateTarget(edict_t *effect) {
     }
 }
 
+static bool G_EffectIsFinishingDestroyedPoint(edict_t const *effect) {
+    return effect->currentmove == &wc3_effect_destroyed_birth || effect->currentmove == &wc3_effect_destroyed_stand;
+}
+
 void G_EffectThink(edict_t *effect) {
     if (effect->summon_ability == MAKEFOURCC('A','p','t','s') &&
         effect->spawn_time && G_Time() >= effect->spawn_time) {
@@ -614,10 +620,11 @@ void G_EffectThink(edict_t *effect) {
     } else if (effect->goalentity && effect->wait != 0.0f) {
         effect->s.origin.z += effect->wait;
     }
-    /* A temporary model can think on the tick that spawned it. Give the first snapshot its initial frame so
+    /* A one-shot model can think on the tick that spawned it. Give the first snapshot its initial frame so
      * the renderer can cross early animation keys on the next snapshot, including AHer's level-up cue at 33 ms. */
     if (effect->spawn_time == G_Time() &&
-        (effect->currentmove == &wc3_effect_temp_birth || effect->currentmove == &wc3_effect_temp_stand)) return;
+        (effect->currentmove == &wc3_effect_temp_birth || effect->currentmove == &wc3_effect_temp_stand ||
+         G_EffectIsFinishingDestroyedPoint(effect))) return;
     M_MoveFrame(effect);
 }
 
@@ -653,7 +660,7 @@ static void G_EffectEnterStand(edict_t *effect) {
 }
 
 static void G_EffectStartAnimation(edict_t *effect, bool temporary) {
-    if (temporary) effect->spawn_time = G_Time();
+    if (temporary || effect->movetype == MOVETYPE_NONE) effect->spawn_time = G_Time();
     unit_setmove(effect, temporary ? &wc3_effect_temp_birth : &wc3_effect_birth);
     if (effect->animation) return;
 
@@ -925,10 +932,15 @@ void G_ReclaimFinishedEffects(void) {
 }
 
 void G_DestroyEffect(edict_t *effect) {
-    if (!effect || !effect->inuse) return;
+    if (!effect || !effect->inuse || G_EffectIsFinishingDestroyedPoint(effect)) return;
     if ((effect->aiflags & AI_HOLD_FRAME) && effect->currentmove == &wc3_effect_stand) {
         G_FreeEdict(effect);
         return;
+    }
+    umove_t *one_shot = NULL;
+    if (effect->movetype == MOVETYPE_NONE && !effect->goalentity && effect->spawn_time == G_Time()) {
+        if (effect->currentmove == &wc3_effect_birth) one_shot = &wc3_effect_destroyed_birth;
+        if (effect->currentmove == &wc3_effect_stand) one_shot = &wc3_effect_destroyed_stand;
     }
     effect->prethink = NULL;
     effect->s.sound = 0;
@@ -937,5 +949,11 @@ void G_DestroyEffect(edict_t *effect) {
     effect->wait = 0.0f;
     effect->think = G_EffectThink;
     unit_setmove(effect, &wc3_effect_death);
+    /* Immediate create-and-destroy can show one Birth or Stand sequence when the model has no Death.
+     * Keep a distinct move so a second DestroyEffect cannot interrupt that single playback. */
+    if (!effect->animation && one_shot) {
+        unit_setmove(effect, one_shot);
+        if (effect->animation) effect->s.frame = effect->animation->interval[0];
+    }
     if (!effect->animation) G_FreeEdict(effect);
 }

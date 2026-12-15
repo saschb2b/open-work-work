@@ -28,10 +28,23 @@ Measured on 1.29.2 with `tools/parity/probes/leak-cleanup.j` (see [Measuring](#m
 | `DestroyTimer` on a running timer, and from its own callback | the callback never runs again; a self-destroying periodic timer fires once | the same | `timer_destroyed_running_or_from_its_callback_fires_no_more` |
 | `DestroyGroup` of the group `ForGroup` is walking, from its callback | the walk visits all 3 units | the same: `ForGroup` walks a copy | `group_destroyed_inside_its_own_forgroup` |
 | Run-once trigger: `DestroyTrigger(GetTriggeringTrigger())`, actions after it | runs once, the actions after it run | the same | `run_once_trigger_destroys_itself_while_it_runs` |
-| `DestroyEffect(AddSpecialEffect(...))`; an array of effects destroyed after 2 s | the effect plays its death animation; which models show anything when destroyed at once is not measured (#2257) | a model with a Death sequence plays it and is then freed, one without is freed at once; the handle is dead at once | `effect_destroyed_at_once_plays_its_death_and_is_freed` |
+| `DestroyEffect(AddSpecialEffect(...))`; an array of effects destroyed after 2 s | models with or without Death can draw after same-frame destruction | Death plays when present, otherwise same-frame point art plays its initial sequence once, and the five array-held effects are reclaimed after explicit destruction | `effect_destroyed_at_once_plays_its_death_and_is_freed`, `wc3_effect_destroy_same_frame.*` |
 | Dummy caster: `UnitApplyTimedLife(u, 'BTLF', 2.00)` then a cast order in the same run | a Sorceress dummy (`hsor`) casts Slow and is dead at 4 s; with 0.01 s the order is accepted and no cast happens | the dummy casts and dies at its timer; the 0.01 s case is not comparable (#2258) | `dummy_caster_casts_before_its_expiration_timer` |
 | Text tags: `SetTextTagPermanent(false)` + lifespan versus `DestroyTextTag` | both free the tag's slot of 100; a full pool returns `null` | the same since #2260 | `wc3_texttag_expiry.*` ("Text tag lifetime" in [multiboard and texttag](multiboard-and-texttag.md)) |
 | A map that never cleans up | plays on, no cap | plays on; 100,000 locations and 10,000 groups leaked at once | `leaked_locations_and_groups_keep_playing` |
+
+## Same-frame point effects
+
+In the locked-camera 1.29.2 probe for [#2257](https://github.com/saschb2b/open-work-work/issues/2257), four effects
+were created and destroyed in one callback at 3.0 s. A second row was left alive until 13.0 s. Thunder Clap
+Caster has only a usable Stand, and Holy Bolt Special Art and Stampede Missile Death have only Birth. All three
+show art immediately in the destroyed row. Flame Strike Target has Death and first shows its Death art about
+1.2 s after destruction. The bright parts of each effect finish at different times.
+
+The retail X-coordinate reads remained at the placement point for all four destroyed effects at +5.00 s and
+returned zero by +5.25 s. Their numeric handle IDs were still readable. In Open Work Work the position reads
+follow the live edict, including while its final sequence plays. Exact retail visual tails and coordinate
+lifetime remain separate from the initial playback rule.
 
 ## How a dead handle is told apart
 
