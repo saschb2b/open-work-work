@@ -17,6 +17,7 @@
 #include "s_skills.h"
 #include "../g_tournament.h"
 #include "../ai/bot_defend.h"
+#include "../core/g_event_order.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -610,6 +611,26 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
     }
 }
 
+/* A computer's direct Attack finishes with 851974 after its backswing (#1737). Let the immediate order be current
+ * in its callbacks, and keep a replacement order they issue. The home path publishes its own point-order sequence. */
+static bool attack_complete_computer_order(edict_t *attacker, edict_t const *target) {
+    if (!target || !target->inuse || !(target->s.flags & EF_UNIT) || !M_IsDead(target) ||
+        attacker->unit_state->attack_target_spawn_time != target->spawn_time ||
+        !attacker->orders->attack_ordered || G_GetIssuedOrderTarget(attacker) != target ||
+        G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return true;
+    gameClient_t const *client = G_GetPlayerClientByNumber(attacker->s.player);
+    /* MAP_CONTROL_COMPUTER */
+    if (!client || client->ps.number != attacker->s.player || client->jass.controller != 1) return true;
+
+    uint32_t const serial = attacker->serial;
+    G_PublishIssuedImmediateOrder(attacker, ORDER_ID_NAMELESS, attacker->s.player, "");
+    G_RunEventsNow();
+    if (!attacker->inuse || attacker->serial != serial || M_IsDead(attacker) || G_IsDeferredFree(attacker) ||
+        attacker->goalentity != target || G_GetCurrentOrderId(attacker) != ORDER_ID_NAMELESS) return false;
+    G_EndCurrentOrder(attacker);
+    return true;
+}
+
 static bool attack_stop_if_target_invalid(edict_t *attacker) {
     edict_t const *target = attacker ? attacker->goalentity : NULL;
     bool allied = attacker && target && attacker->s.player < MAX_PLAYERS &&
@@ -627,7 +648,8 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
      * as in 1.29.2 (fightkill, fightkill2: the order stayed `attack` 0.5 s after the hit, even with the target
      * removed). It ended at once, so units moved on, acquired and walked home 0.5 s early. */
     if (attacker && attack_holds_backswing(attacker)) return true;
-    if (attacker) attack_finish_after_combat(attacker, attacker->goalentity, "target_invalid");
+    if (attacker && attack_complete_computer_order(attacker, target))
+        attack_finish_after_combat(attacker, target, "target_invalid");
     return true;
 }
 

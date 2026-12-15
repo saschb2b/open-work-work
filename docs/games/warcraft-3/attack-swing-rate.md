@@ -236,6 +236,15 @@ missile that lands after its backswing ended still ends the order on the frame o
 moved on 0.5 s early, so a computer's unit walked home at 2.300 instead of 2.656. Tests:
 `games/warcraft-3/game/tests/t_attack_kill_backswing.c`.
 
+**A computer's direct attack on a dead unit issues 851974 at the attack completion.** In a seated 1.29.2 probe, a
+computer Footman's target died at 0.890 s and its immediate order fired at 1.390 s. Both player-unit and unit order
+triggers read 851974 as current. A target killed by script during the Footman's backswing also gave the event at
+completion. A nearby unrelated death, human attacks, and a replacement move given by the victim's death trigger
+gave no such order. `attack_stop_if_target_invalid` verifies the same direct order and target lifetime at its
+existing completion check. The unit keeps any new order issued by the completion callback. The captain's attack
+orders and the synchronous scripted-death ordering outside backswing remain open.
+[#1737](https://github.com/saschb2b/open-work-work/issues/1737)
+
 ## The attack animation after the hit
 
 **An attacker plays its whole attack sequence after the hit or the shot, past `dmgpt` + `backSw`, until the
