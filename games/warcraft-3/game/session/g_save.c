@@ -256,7 +256,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 125: hashtable string records distinguish null from empty (native 265). */
 /* Browser version 126 persists removed heroes for altar training requirements (native 266). */
 /* Browser version 127 persists immediate limit event registration order (native 267). */
-static uint32_t const save_version = 127;
+/* Browser version 132 persists the origin of a pending item pickup (native 272). */
+static uint32_t const save_version = 132;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -460,7 +461,8 @@ static uint32_t const save_version = 127;
 /* Version 265 gives hashtable strings a presence byte so saved nulls and empty strings remain distinct (#1910). */
 /* Version 266 persists playerScript_t.removed_hero_tiers in each raw client record (#1928). */
 /* Version 267 persists event_t.limit_order so immediate limit events keep their order after slot reuse and load. */
-static uint32_t const save_version = 267;
+/* Version 272 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
+static uint32_t const save_version = 272;
 
 #endif
 

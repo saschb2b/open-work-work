@@ -1,4 +1,5 @@
 #include "units/hero_level.h"
+#include "units/script_order.h"
 #include "../common/w3_pathing.h"
 
 extern player_t *currentplayer;
@@ -1415,43 +1416,43 @@ static uint32_t api_point_order_result(jass_t *j, uint32_t order, bool accepted)
  * returns false, a rawcode string ("hfoo") included. */
 uint32_t IssueImmediateOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return api_order_result(j, G_IssueImmediateOrderById(whichUnit, G_StringOrderId(jass_checkstring(j, 2))));
+    return api_order_result(j, G_ScriptImmediateOrder(whichUnit, G_StringOrderId(jass_checkstring(j, 2))));
 }
 uint32_t IssueImmediateOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return api_order_result(j, G_IssueImmediateOrderById(whichUnit, (uint32_t)jass_checkinteger(j, 2)));
+    return api_order_result(j, G_ScriptImmediateOrder(whichUnit, (uint32_t)jass_checkinteger(j, 2)));
 }
 uint32_t IssuePointOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssuePointOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
     vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, &point));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderByIdLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return api_point_order_result(j, order, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
+    return api_point_order_result(j, order, G_ScriptPointOrder(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssueTargetOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
-    return api_order_result(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, G_ScriptTargetOrder(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t IssueTargetOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
-    return api_order_result(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
+    return api_order_result(j, G_ScriptTargetOrder(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t BlzQueueImmediateOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

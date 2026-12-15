@@ -179,6 +179,10 @@ It lets a reused slot keep its place when a write runs subscriptions newest firs
 registration's order from the live subscriptions. `wc3_jass_state_event_dispatch.*` covers reuse, nested writes,
 and callback timing across a reload.
 
+Version 272 (browser 132) stores whether a pending item pickup came from JASS in the unit's raw order state
+(#2029). When the inventory fills after restoring that walk, only a player-issued pickup shows a refusal.
+`wc3_script_order_feedback.*` walks and reloads both variants, then replaces a scripted pickup with a player order.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
