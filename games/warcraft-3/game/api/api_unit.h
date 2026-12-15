@@ -372,6 +372,8 @@ uint32_t SetUnitOwner(jass_t *j) {
         } else if (previous_player != PLAYER_NUM(whichPlayer)) {
             G_SetUnitColorOverride(whichUnit, previous_color);
         }
+        /* #2020: delaying change-owner callbacks until the frame hid the transfer from the calling script. */
+        if (previous_player != PLAYER_NUM(whichPlayer)) G_RunEventsNow();
     }
     return 0;
 }

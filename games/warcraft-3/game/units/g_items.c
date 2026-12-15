@@ -944,7 +944,16 @@ static void G_DropItemThink(edict_t *unit) {
     /* Retail releases the item from DropItemRange (100), not from the 150 of a pickup or a handoff. */
     if (distance <= G_ItemReach(ITEM_REACH_DROP)) {
         vec2_t const position = destination->s.origin2;
-        G_DropItemAt(unit, (uint32_t)slot, &position);
+        /* #2020: the ground drop silently skipped both callbacks. Retail still reports dropitem in each. */
+        uint32_t const serial = unit->serial;
+        if (G_DropItemAt(unit, (uint32_t)slot, &position)) {
+            G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_DROP_ITEM, item);
+            G_PublishEventWithSource(unit, EVENT_UNIT_DROP_ITEM, item);
+            G_RunEventsNow();
+            /* A trigger may have replaced this order. Leave its new destination alone. */
+            if (!unit->inuse || unit->serial != serial || unit->goalentity != destination ||
+                !unit->orders || unit->orders->item_drop != item) return;
+        }
         G_StopDropItemOrder(unit);
         return;
     }
@@ -1063,8 +1072,14 @@ static bool G_PawnOrderValid(edict_t *source, edict_t *item, edict_t *shop, shop
 
 static umove_t item_move_pawn;
 
-bool G_PawnItemOrderActive(edict_t const *carrier) {
+static bool G_PawnItemOrderActive(edict_t const *carrier) {
     return carrier && carrier->currentmove == &item_move_pawn && carrier->orders && carrier->orders->item_drop;
+}
+
+/* Both ground drops and sales read as dropitem, but a give uses the same item pointer for a different move. */
+bool G_DropItemOrderActive(edict_t const *carrier) {
+    return G_PawnItemOrderActive(carrier) ||
+        (carrier && carrier->currentmove == &item_move_drop && carrier->orders && carrier->orders->item_drop);
 }
 
 static bool G_FinishPawnItemOrder(shopPawnItemParams_t *sale) {

@@ -65,6 +65,13 @@ through 279 and 296. Keep the `EVENTTYPE` values and the declarations in
 silently publish an event that no retail JASS registration matches. The
 OrcX01 armory regression in `t_items.c` exercises the player sell-item value.
 
+`SetUnitOwner` dispatches the queued ownership change after applying the color choice and before the native
+returns. The callback sees the new owner and reads the old one through `GetChangingUnitPrevOwner`. Assigning
+the current owner queues no transfer. In the [#2020](https://github.com/saschb2b/open-work-work/issues/2020)
+control, a direct transfer fired once. On Lost Temple, `SetPlayerUnitsOwner(Player(PLAYER_NEUTRAL_PASSIVE), 0)`
+left both a preplaced unit and a newly created Footman with player 27 immediately and 0.5 seconds later.
+Neither entered player 0's group or fired a change event. A successful bulk transfer remains unverified.
+
 ## Explicit trigger execution
 
 Event dispatch, on the frame's pass as from `G_RunEventsNow`, evaluates one
