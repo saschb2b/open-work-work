@@ -3,15 +3,13 @@
 /* Volcano's rocks (#1833, docs/games/warcraft-3/volcano.md). Every DataC seconds for DataB waves the volcano throws a
  * centre rock and DataA rings of rocks; each rock is its own small blast where it lands. 1.29.2 measured
  * (tools/parity/probes/volcano-grid.j, volcano-grid4.j; grids of Footmen, collision 31): */
-#define VOLCANO_ROCK_FULL 70.0f // map units, plus the target's collision; DataE edge, 101 from a Footman's centre
-#define VOLCANO_ROCK_HALF 140.0f // map units, plus the target's collision; DataE x DataF edge, 171 from a Footman's
-#define VOLCANO_RING_REACH 0.87f // fraction of Area; the outer ring's mean distance, 435 of 500 (rings at 145/290/435)
-#define VOLCANO_RING_JITTER 30.0f // map units; a rock's spread about its ring, 117..179 seen about 150
+#define VOLCANO_RING_JITTER 0.2f // fraction of spacing; about 30 map units either side of the stock rings
 #define VOLCANO_CENTRE_JITTER 25.0f // map units; the centre rock's distance from the point, 8..25 seen
 #define VOLCANO_ANGLE_JITTER 0.3f // radians; a rock's spread about its even place on the ring
 #define VOLCANO_LAUNCH_FIRST_MS 900u // milliseconds after a wave starts; its first rock leaves (0.93 s seen)
 #define VOLCANO_LAUNCH_SPREAD_MS 1750u // milliseconds; launches spread evenly over this, 0.93..2.67 s seen
-#define VOLCANO_MAX_RINGS 8u // rings; bounds a malformed DataA, each ring is a few rock thinkers
+/* The fifth ring never launches. Higher DataA still compresses the first four (#2152). */
+static uint32_t const volcano_counts[] = { 1, 5, 7, 9, 10 };
 
 static void volcano_rock_impact(edict_t *rock) {
     vec2_t const point = rock->s.origin2;
@@ -28,13 +26,11 @@ static uint32_t volcano_random(uint32_t *state) {
 }
 static float volcano_unit(uint32_t *state) { return (float)volcano_random(state) / (float)UINT32_MAX; }
 
-/* Rocks a wave throws on ring `ring` (0 the centre) of `rings` (DataA). */
-static uint32_t volcano_ring_rocks(uint32_t ring, uint32_t rings) {
-    static uint32_t const stock[] = { 1, 5, 6, 10 }; // rocks; 1.29.2 at DataA 3, the most seen per ring in five waves
-    if (rings == 3) return stock[ring];
-    /* TODO(#2152): rocks per ring at another DataA are not measured; scale the stock outer ring's 10 with the ring's
-     * distance, one rock at the centre. At DataA 3 this would give 1/3/7/10, not the 1/5/6/10 measured. */
-    return ring ? MAX(1u, (uint32_t)(10.0f * ring / rings + 0.5f)) : 1u;
+/* One blast extends a full ring spacing. Its full-damage core ends halfway
+ * to the next ring, so the last core reaches Area. */
+static float volcano_step(float area, float rings) {
+    /* TODO: retain the existing single-rock reach for zero rings, outside the measured 1..8. */
+    return rings > 0 ? area / (rings + 0.5f) : 140.0f;
 }
 
 static float volcano_missile_speed(uint32_t code, uint32_t rank) {
@@ -84,32 +80,47 @@ static bool volcano_hits_destructable(edict_t *target, float radius, vec2_t cons
     return Vector2_distance(&target->s.origin2, origin) <= radius;
 }
 
-/* A rock lands: DataE within VOLCANO_ROCK_FULL, DataE x DataF out to VOLCANO_ROCK_HALF, DataD times that on a
- * building, and the stun. A unit already carrying BuffID's second buff (BNva) takes nothing, so it takes one rock a
- * wave: the rock that hits it gives it that buff for DataC (1.29.2 ended it 4.95-5.0 s after the hit for most units;
- * renewing it with every rock that reaches a unit spared about half the units of each later wave, far more than
- * 1.29.2 did). */
+/* BNva blocks every further hit. Only the first full overlap after a half
+ * hit extends the deadline (#2165). The status owns this distinction, so
+ * removing it also forgets the overlap history. */
+static bool volcano_guard(edict_t *target, status_application_t const *app, bool core) {
+    if (!app->buff) return false;
+    heroabilitystatus_t *guard = unit_findstatus(target, FS_SLKKey(app->buff));
+    bool const active = guard && (!guard->timestamp || guard->timestamp > G_Time());
+    if (!active || (core && guard->data && guard->source_ability == app->source_ability)) {
+        guard = S_SpellApplyTimedStatus(target, app->buff, app->level, app->duration);
+        if (guard) {
+            guard->source_ability = app->source_ability;
+            guard->data = !core;
+        }
+    }
+    return active;
+}
+
+/* The guard is already present in the damage callback. */
 static void volcano_rock_land(edict_t *rock) {
     edict_t *caster = rock->owner;
     uint32_t const code = rock->class_id, level = rock->damage;
     vec2_t const point = rock->s.origin2;
     float const full = S_SpellData(code, level, 5), half = full * S_SpellData(code, level, 6);
-    float const factor = S_SpellData(code, level, 4), guard_s = S_SpellData(code, level, 3);
-    cstring_t const guard = S_SpellBuffToken(S_SpellBuffId(code, level), 1);
-    if (caster && caster->inuse) FILTER_EDICTS(target, volcano_hits(caster, target, VOLCANO_ROCK_HALF, &point)) {
-        if (!guard || !unit_findstatus(target, FS_SLKKey(guard))) {
-            float const dmg = (S_SpellInArea(target, &point, VOLCANO_ROCK_FULL) ? full : half) *
-                              (G_UnitIsStructure(target) ? factor : 1.0f);
+    float const factor = S_SpellData(code, level, 4);
+    float const area = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
+    float const reach = volcano_step(area, S_SpellData(code, level, 1));
+    status_application_t const app = { .buff = S_SpellBuffToken(S_SpellBuffId(code, level), 1),
+        .level = level, .duration = S_SpellData(code, level, 3), .source_ability = code };
+    if (caster && caster->inuse) FILTER_EDICTS(target, volcano_hits(caster, target, reach, &point)) {
+        bool const core = S_SpellInArea(target, &point, reach * 0.5f);
+        if (!volcano_guard(target, &app, core)) {
+            float const dmg = (core ? full : half) * (G_UnitIsStructure(target) ? factor : 1.0f);
             /* Fix (#1833): spell damage that pierces immunity; 1.29.2 dealt the Archmage 70 of 100 (Spells on Hero
              * 0.70) and the spell-immune Footman the full 100. Raw T_Damage gave the Hero 100. */
             S_SpellDamageUltimate(target, caster, dmg, false);
             if (!M_IsDead(target) && !G_UnitIsStructure(target))
                 S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
-            if (guard && !M_IsDead(target)) S_SpellApplyTimedStatus(target, guard, level, guard_s);
         }
     }
-    FILTER_EDICTS(target, volcano_hits_destructable(target, VOLCANO_ROCK_HALF, &point))
-        G_DestructableApplyDamage(target, caster, Vector2_distance(&target->s.origin2, &point) <= VOLCANO_ROCK_FULL ? full : half);
+    FILTER_EDICTS(target, volcano_hits_destructable(target, reach, &point))
+        G_DestructableApplyDamage(target, caster, Vector2_distance(&target->s.origin2, &point) <= reach * 0.5f ? full : half);
     G_FreeEdict(rock);
 }
 
@@ -137,16 +148,18 @@ void volcano_rock_land_wait(edict_t *rock) {
 
 /* One wave: a centre rock and DataA rings about the point, each rock on its own launch time. */
 static void volcano_wave(edict_t *wave, edict_t *caster, uint32_t level) {
-    uint32_t const rings = MIN((uint32_t)MAX(0.0f, S_SpellData(wave->class_id, level, 1)), VOLCANO_MAX_RINGS);
-    float const step = rings ? wave->collision * VOLCANO_RING_REACH / (float)rings : 0.0f;
-    for (uint32_t ring = 0; ring <= rings; ring++) {
-        uint32_t const count = volcano_ring_rocks(ring, rings);
+    float const rings = MAX(0.0f, S_SpellData(wave->class_id, level, 1));
+    float const step = volcano_step(wave->collision, rings);
+    FOR_LOOP(ring, sizeof(volcano_counts) / sizeof(volcano_counts[0])) {
+        if (ring > rings) break;
+        uint32_t const count = volcano_counts[ring];
         float const offset = 2.0f * (float)M_PI * volcano_unit(&wave->variation);
         FOR_LOOP(i, count) {
             float const a = offset + 2.0f * (float)M_PI * (float)i / (float)count +
                             VOLCANO_ANGLE_JITTER * (2.0f * volcano_unit(&wave->variation) - 1.0f);
-            float const dist = ring ? step * (float)ring + VOLCANO_RING_JITTER * (2.0f * volcano_unit(&wave->variation) - 1.0f)
-                                    : VOLCANO_CENTRE_JITTER * volcano_unit(&wave->variation);
+            float const jitter = volcano_unit(&wave->variation);
+            float const dist = ring ? step * (ring + VOLCANO_RING_JITTER * (2.0f * jitter - 1.0f))
+                                    : VOLCANO_CENTRE_JITTER * jitter;
             edict_t *rock = S_SpellIdentityThinker(caster, wave->class_id, wave);
             if (!rock) return;
             rock->s.origin2 = (vec2_t){ wave->s.origin2.x + cosf(a) * dist, wave->s.origin2.y + sinf(a) * dist };
