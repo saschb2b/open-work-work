@@ -1,6 +1,7 @@
 #include "s_skills.h"
 #include "s_train_refund.h"
 #include "units/production_tick.h"
+#include "units/point_order.h"
 
 #define WC3_RESEARCH_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ResearchRefundRate; used when the data has no key
 #define WC3_REVIVE_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ReviveRefundRate; used when the data has no key
@@ -629,6 +630,24 @@ static bool CompleteResearch(edict_t *producer, edict_t *item) {
     return true;
 }
 
+/* A train-finish trigger can register the new unit's order listener (#2471). Resolve the point again after
+ * the callback, which may have changed the rally or removed either unit. */
+static void train_rally(edict_t *producer, edict_t *unit) {
+    vec2_t point;
+    if (G_ResolveRallyTarget(producer, &point, NULL) == RALLY_TARGET_POINT) {
+        uint32_t const producer_serial = producer->serial, unit_serial = unit->serial;
+        G_RunEventsNow();
+        if (!producer->inuse || producer->serial != producer_serial || G_IsDeferredFree(producer) ||
+            !unit->inuse || unit->serial != unit_serial || G_IsDeferredFree(unit)) return;
+        if (G_ResolveRallyTarget(producer, &point, NULL) == RALLY_TARGET_POINT) {
+            unit_issue_point_order(unit, "smart", &MAKE(pointOrderParams_t, .point = &point,
+                .issuer_player = unit->s.player, .movement_event_id = 851970));
+            return;
+        }
+    }
+    G_ApplyRallyOrder(producer, unit);
+}
+
 void ai_train_build(edict_t *ent) {
     if (G_BuildingIsUnsummoning(ent)) return;
     if (!ent || !ent->build) {
@@ -715,7 +734,6 @@ void ai_train_build(edict_t *ent) {
             G_PublishEventWithSource(ent, EVENT_UNIT_TRAIN_FINISH, completed);
             if (ent->build) ProductionStarted(ent);
             G_BotUnitReady(completed);
-            G_ApplyRallyOrder(ent, completed);
 #ifdef WC3_DEBUG_AI
             fprintf(stderr, "WC3_DEBUG_AI training complete producer=%ld unit=%ld id=%.4s player=%u\n",
                 (long)(ent - g_edicts), (long)(completed - g_edicts), (cstring_t)&completed->class_id, completed->s.player);
@@ -727,6 +745,7 @@ void ai_train_build(edict_t *ent) {
                 ent->stand(ent);
             }
             if (clent) Get_Portrait_f(clent);
+            train_rally(ent, completed);
         }
     }
 }

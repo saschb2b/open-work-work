@@ -48,17 +48,23 @@ An untouched producer uses `RALLY_TARGET_SELF`. Explicitly clicking the producer
 
 ## Production handoff
 
-`G_ApplyRallyOrder(producer, produced)` is the single post-production handoff. It resolves the producer's *current* rally state when completion occurs:
+`G_ApplyRallyOrder(producer, produced)` resolves the producer's current rally at completion. Training handles a point
+in `train_rally` so train-finish callbacks can subscribe to the new unit's first order before it is published.
 
 ```text
 self target   -> issue no order; return false (untouched default only)
-point target  -> unit_issueorder(produced, "smart", point)
+point target  -> Smart movement, issued as 851970 for trained units
 widget target -> unit_issuetargetorder(produced, "smart", widget)
 ```
 
 The untouched self target remains visible as the default rally state but is not an instruction to Smart-click the producer. This matches the observed retail behavior at training completion and avoids accidental interactions such as a fresh Peasant repairing a damaged Town Hall while Auto Repair is off. Explicit point and widget targets, including a player-selected producer target, use Smart semantics. Normal training calls the helper only after `SP_FindUnitExitPosition` has found a legal location, the queued unit has been revealed, and the existing train-finish event has been published. Hero revival calls the same helper after `G_ReviveHero` and the Hero revive-finish events.
 
-The existing Smart resolver remains authoritative for what the produced unit does. Current supported downstream cases include point movement, worker Gold Mine harvesting, worker tree harvesting, resource return, worker repair, item pickup, destructable attack, and enemy attack. Rally does not contain special cases for those actions.
+On Lost Temple in 1.29.2, set a Town Hall and a Barracks to bare ground with `setrally`, train a Peasant and
+a Footman and register point and target listeners on `GetTrainedUnit()` inside train-finish. Both first issued
+851970 in two runs, matching the Town Hall point over a neutral mine ([#2471](https://github.com/saschb2b/open-work-work/issues/2471)).
+The Peasant later issued Move (851986) on bare ground. That separate event was absent in the mine control.
+Only the first movement event and current order use 851970. An explicit Smart click still reports 851971.
+Run `python3 tools/oww.py parity tools/parity/probes/trained-point-order.j --record` to compare the event sequence.
 
 Changing Rally while a unit is queued therefore affects that unit if the change occurs before completion. The queue contains no rally copy.
 

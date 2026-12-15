@@ -642,7 +642,7 @@ void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
     /* Fix (#982): a creep that guards its camp is made issuing "stop" and then the nameless order 851974, after its
      * autocast's on order, and carries neither out. 1.29.2's Neutral Hostile Ogre and Shadow Priest did inside
      * CreateUnit and had no current order after; a player's Footman and a Neutral Passive Sheep issued nothing. */
-    if (self->orders && self->orders->creep_guard_enabled) G_PublishGuardOrders(self);
+    if (!previous_type && self->orders && self->orders->creep_guard_enabled) G_PublishGuardOrders(self);
     /* Fix (#1247): those orders restarted the idle autocast scan a frame after creation, so every scan came 100 ms
      * late. 1.29.2's creep Geomancers and Shadowdancers ordered Slow and Curse 3.02 s after CreateUnit, and Priests
      * beside a wounded Footman ordered Heal 0.02 s after it (autocast.md#the-idle-scan): the scan stays on creation. */

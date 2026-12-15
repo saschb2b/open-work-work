@@ -456,8 +456,15 @@ Run the affected build and `make test` locally before merging.
 
 ## Unit transformations
 
-`G_TransformUnitType` rebinds the same unit through `SP_SpawnUnit` rather than
-creating a new creep. It restores the existing Neutral Hostile guard anchor,
+`G_TransformUnitType` passes the previous type to `G_SpawnUnitForm`. Only a fresh
+spawn passes zero and publishes the creation orders. A morph restores the existing Neutral Hostile guard anchor,
 enabled policy, lifecycle phase, and retry/damage timestamps after rebinding so
 a morph away from the original position does not relocate its home or re-enable
 a deliberately disabled guard. Newly created units still initialize normally.
+
+On Lost Temple in 1.29.2, research `Redc` level 2 for Neutral Hostile and player 1. Register immediate
+order listeners before creating each Druid of the Claw, then issue `bearform`. Both Druids issued Stop
+(851972), 851974 and Bear Form (852138), in that order. Both were `edcm` five seconds later with no
+repeat of the first two orders. The Gargoyle control refused Stone Form even with `Rusg` researched.
+Reproduce [#2325](https://github.com/saschb2b/open-work-work/issues/2325) with
+`python3 tools/oww.py parity tools/parity/probes/creep-bear-orders.j --record`.
