@@ -1289,6 +1289,7 @@ jassModule_t jass_funcs[] = {
     { "BlzSetEventWeaponType", BlzSetEventWeaponType },
     { "SetUnitAbilityLevel", SetUnitAbilityLevel },
     { "IncUnitAbilityLevel", IncUnitAbilityLevel },
+    { "DecUnitAbilityLevel", DecUnitAbilityLevel },
     { "UnitDamageTarget", UnitDamageTarget },
     { "UnitDamagePoint", UnitDamagePoint },
     { "GetUnitCurrentOrder", GetUnitCurrentOrder },
