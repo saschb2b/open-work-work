@@ -79,6 +79,12 @@ bool S_MilitiaEnsureHallAbility(edict_t *hall) {
     return militia_hall_ability_alias(hall, true) != 0;
 }
 
+/* A directly created alternate form and a worker armed at a hall share the authored countdown. */
+static void militia_start_timer(edict_t *worker, uint32_t ability) {
+    float const duration = S_SpellDuration(ability, 1, false);
+    if (duration > 0.0f) (void)S_SpellApplyTimedStatus(worker, MILITIA_BUFF, 1, duration);
+}
+
 static void militia_sync_form(edict_t *unit, uint32_t ability) {
     uint32_t normal_type, militia_type;
     militia_t *state = G_GetMilitia(unit);
@@ -92,6 +98,7 @@ static void militia_sync_form(edict_t *unit, uint32_t ability) {
     state->normal_type = normal_type;
     state->militia_type = militia_type;
     state->active = true;
+    militia_start_timer(unit, ability);
 }
 
 static bool militia_partner_valid(edict_t *worker, edict_t *hall) {
@@ -190,7 +197,6 @@ static bool militia_transform_forward(edict_t *worker) {
     uint32_t const ability = state->ability;
     uint32_t const normal_type = S_SpellDataId(ability, 1, 1);
     uint32_t const militia_type = S_SpellDataId(ability, 1, 2);
-    float const duration = S_SpellDuration(ability, 1, false);
 
     if (!normal_type || !militia_type || worker->class_id != normal_type ||
         !G_UnitUI(militia_type)->modelFile) return false;
@@ -202,7 +208,7 @@ static bool militia_transform_forward(edict_t *worker) {
     militia_clear_pairing(worker);
     worker->goalentity = NULL;
     move_reset_progress(worker);
-    if (duration > 0.0f) (void)S_SpellApplyTimedStatus(worker, MILITIA_BUFF, 1, duration);
+    militia_start_timer(worker, ability);
     unit_stand(worker);
     return true;
 }
@@ -456,6 +462,8 @@ BZ_COMMAND_PROC(AbilityMilitiaConvert) {
 
 BZ_ABILITY_PROC(CAbilityMilitia) {
     switch (msg) {
+    /* Waiting for the first order left script-created Militia armed indefinitely (#2430). */
+    case A_UNIT_INIT: militia_sync_form(ent, call->item->code); return true;
     case A_COMMAND: militia_cmd(call && call->entity ? call->entity : ent); return true;
     case A_TOGGLE_ON: return militia_toggle_on(ent);
     default: return false;

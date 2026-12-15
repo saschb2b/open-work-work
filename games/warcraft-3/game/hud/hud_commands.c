@@ -342,7 +342,10 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     if (state.radialEndTime != state.radialStartTime) frame.flagsvalue |= UIFLAG_RADIAL_SHADE;
     frame.hotkey = button->disabled ? 0 : (uint8_t)button->hotkey;
     if (button->alternate_active) frame.flagsvalue |= UIFLAG_ALTERNATE_ACTIVE;
-    if (button->engaged) frame.flagsvalue |= UIFLAG_ABILITY_ENGAGED;
+    /* Amil's alternate state selects Back to Work art. Only Stop gets the idle outline (#2430). */
+    if (button->engaged && !(strlen(button->command) == 4 &&
+        G_AbilityCode(FS_SLKKey(button->command)) == MAKEFOURCC('A','m','i','l')))
+        frame.flagsvalue |= UIFLAG_ABILITY_ENGAGED;
     if (button->queueable) frame.flagsvalue |= UIFLAG_ORDER_QUEUEABLE;
     UI_FormatCommandTooltip(button, tooltip, sizeof(tooltip));
     frame.tooltip = tooltip;

@@ -36,6 +36,15 @@ Amic/Amil command button
 unit type. `S_SpellDataId()` preserves the rawcode interpretation of those
 fields. The authored ability duration controls the per-unit Militia lifetime.
 
+On Lost Temple in TFT 1.29.2, create and select an `hmil` beside a Keep. At 5, 15, 25 and 35 seconds its
+blue Militia bar has about 89%, 67%, 44% and 22% left. At 45 seconds it is a Peasant. This matches
+`tools/oww.py data slk AbilityData Amil Dur1 DataA1 DataB1`. The worker ability synchronizes the alternate
+form on `A_UNIT_INIT` so direct creation starts `Bmil` without waiting for an order. An existing pairing
+already owns the ability and starts its own timer after the transform. Rebinding cannot restart it.
+
+The alternate button state selects Back to Work art and position. Its serialized frame omits the green
+outline while idle Stop retains it. Run `tools/oww.py test wc3-engine 'wc3_militia*'` for both contracts.
+
 A zero pairing `Area` is a sentinel for unbounded search, matching Warsmash's
 generic pairing behavior. Non-zero `Area` remains a literal search radius.
 
