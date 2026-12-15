@@ -254,11 +254,31 @@ static edict_t *summon_unit(edict_t *caster, uint32_t unit_id, uint32_t index, u
     return summon;
 }
 
+/* #1786: BTLF alone left scripts unable to identify these summons. As on Water
+ * Elementals, the authored marker dies with the unit and BTLF owns the clock.
+ * Other spells can name unrelated victim buffs in the same column. */
+static void summon_mark_life(edict_t *summon, uint32_t code) {
+    if (!unit_findstatus(summon, ID_TIMED_LIFE)) return;
+    switch (G_AbilityCode(code)) {
+    case MAKEFOURCC('A','O','s','f'):
+    case MAKEFOURCC('A','O','w','d'):
+    case MAKEFOURCC('A','E','f','n'):
+    case MAKEFOURCC('A','E','s','t'):
+    case MAKEFOURCC('A','N','e','f'): {
+        uint32_t const rank = S_SpellLevel(summon->owner, code);
+        cstring_t buff = S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
+        if (buff) unit_addstatus(summon, buff, rank);
+        break;
+    }
+    }
+}
+
 static edict_t *summon_ability_unit(edict_t *caster, uint32_t code, uint32_t unit_id, uint32_t index,
                                     uint32_t count, float duration) {
     edict_t *summon = summon_unit(caster, unit_id, index, count, duration);
     if (summon) {
         summon->summon_ability = code;
+        summon_mark_life(summon, code);
         if (code == MAKEFOURCC('A','E','s','v') &&
             unit_id == MAKEFOURCC('e','s','p','v'))
             (void)G_SetUnitAutocast(summon, MAKEFOURCC('A','v','n','g'), true);
@@ -312,6 +332,7 @@ edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float 
 static edict_t *summon_ability_mark(edict_t *summon, uint32_t code) {
     if (summon) {
         summon->summon_ability = code;
+        summon_mark_life(summon, code);
         if (summon_magical_death(code)) {
             summon->aiflags |= AI_SUMMON_EXPLODES_ON_DEATH;
             G_SpawnSummonMagicalEffect(summon);

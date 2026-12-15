@@ -1103,7 +1103,10 @@ static void animate_dead_execute(edict_t *caster, spellTarget_t st, abilityitem_
         if (raised_invulnerable) G_SetUnitFlag(selected, UNIT_FLAG_INVULNERABLE, true);
         selected->s.player = caster->s.player; selected->owner = caster;
         selected->summon_ability = spell->code;
-        S_SpellApplyTimedLife(selected, level, duration);
+        /* #1786: the reused corpse also needs the spell's visible buff until death. */
+        cstring_t buff = S_SpellBuffToken(S_SpellBuffId(spell->code, level), 0);
+        if (S_SpellApplyTimedLife(selected, level, duration) && buff)
+            unit_addstatus(selected, buff, level);
         selected->vertex_color = MAKE(color32_t, 255, 0, 0, 255);
         G_SetUnitFlag(selected, UNIT_FLAG_VERTEX_COLOR_SET, true);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, selected, NULL, true);
