@@ -57,7 +57,7 @@ Tauren killed at 0.5 s):
 | Immediate `ancestralspirit`, corpse 200 away | issued order 852490, then target order 852490 on the corpse | both events before channel, one cast |
 | Target `ancestralspirit` at the corpse | refused | refused |
 | Target `ancestralspirittarget`, corpse 200 away | taken, Tauren alive 0.9 s later | the same |
-| Target `ancestralspirittarget`, corpse 700 away | walks 275, raises at 1.8 s | walks 296, raises at 1.9 s ([#2249](https://github.com/saschb2b/open-work-work/issues/2249)) |
+| Target `ancestralspirittarget`, corpse 700 away | walks 275, raises at 1.8 s | walks 275, raises at 1.8 s |
 | Any of them with food 15 of 0 | refused | refused |
 | `ancestralspirittarget` at (592, -816), where the map pushed both units apart | refused in fog | refused in fog |
 
@@ -69,9 +69,15 @@ before dispatch. The immediate order and AI selection use separate paths.
 
 The east-facing controls isolate the approach from turning (#2249). At 430 centre distance neither
 engine walked. At 450 and 700, 1.29.2 walked 24.297 and 275.354, consistent with 3 and 34 movement
-updates at 270 units/s and 30 ms per update. OWW walked 27 and 270 in 100 ms steps. The north-facing
-Walker in `ancestral-spirit-orders.j` also turns before reaching the corpse. Increasing the range
-would change the already matching boundary.
+updates at 270 units/s and 30 ms per update. OWW walked 27 and 270 in 100 ms steps. In scene 3 of
+`ancestral-spirit-orders.j`, the north-facing Walker's initial turn left it just short after ten
+steps, so it took an eleventh and walked 296. `S_SpellCorpseReach` reads the pending spell's range
+and both radii. Move counts the movement updates in each frame and caps travel at the first update
+that can reach the corpse. The cast thinker still checks the actual distance after steering.
+
+The two straight approaches now travel 24.300 and 275.400. Scene 3 raises at 5.9 s after the 4.1 s
+order in both engines. Intermediate positions still differ during turns. On the two displaced
+diagonal controls the X advances are 40.473 and 94.955 versus retail's 45.143 and 93.333.
 
 Food: a raise needs the Tauren's `foodUsed` free under the cap, unless its `nofood` is set
 (`S_AncestralSpiritFits`, used by the order, the cast and the AI). Without it every order is refused
