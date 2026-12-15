@@ -191,28 +191,39 @@ void UI_AppendAutocastHint(gameCommandButton_t *button, cstring_t hint) {
     }
 }
 
-static void UI_WriteCommandButtonNumber(uint32_t parent, float w, float h, uint32_t number) {
-    uiFrame_t frame;
-    uiLabel_t label;
+static void UI_WriteCommandButtonNumber(uint32_t parent, float w, float h, gameCommandButton_t const *button) {
+    uiFrame_t frame = { .flags.type = FT_STRING, .parent = parent, .color = COLOR32_WHITE };
+    uiLabel_t label = { .textalignx = FONT_JUSTIFYRIGHT, .textaligny = FONT_JUSTIFYBOTTOM };
     char text[16];
 
-    if (!number || !parent) {
+    if ((!button->number && !button->stock_count) || !parent) {
         return;
     }
-    memset(&frame, 0, sizeof(frame));
-    memset(&label, 0, sizeof(label));
-    snprintf(text, sizeof(text), "%u", (unsigned)number);
-    frame.flags.type = FT_STRING;
-    frame.parent = parent;
+    if (button->stock_count) {
+        uiFrame_t badge;
+        cstring_t art = Theme_PlayerString(ui_current_client, "CommandButtonNumberOverlay", NULL);
+        if (!button->number) frame.color = MAKE(color32_t, 128, 128, 128, 255);
+        frame.size.width = frame.size.height = 0.0135f;
+        UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, 0, false);
+        UI_SetFramePoint(&frame.points.y[FPP_MAX], FPP_MAX, UI_PARENT, 0, true);
+        badge = frame;
+        badge.flags.type = FT_TEXTURE;
+        badge.flags.alphaMode = BLEND_MODE_BLEND;
+        badge.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
+        badge.tex.index = art && *art ? GI_ImageIndex(&gi, art) : 0;
+        if (badge.tex.index) UI_WriteProxyFrame(&badge, NULL, 0);
+        frame.flags.type = FT_TEXT;
+        frame.flagsvalue |= UIFLAG_TEXT_OVERLAY;
+        label = (uiLabel_t){ .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
+    } else {
+        frame.size.width = w - 0.002f;
+        frame.size.height = h - 0.002f;
+        UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, false);
+        UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, true);
+    }
+    snprintf(text, sizeof(text), "%u", (unsigned)button->number);
     frame.text = text;
-    frame.color = COLOR32_WHITE;
     label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
-    label.textalignx = FONT_JUSTIFYRIGHT;
-    label.textaligny = FONT_JUSTIFYBOTTOM;
-    frame.size.width = w - 0.002f;
-    frame.size.height = h - 0.002f;
-    UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, false);
-    UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, true);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
@@ -254,7 +265,8 @@ static void UI_WarnMissingDisabledArt(cstring_t path) {
 static void UI_SetCommandButtonImage(uiFrame_t *frame, gameCommandButton_t const *button) {
     cstring_t prefix, base;
     PATHSTR path;
-    bool const dimmed = button->indicator ? button->indicator_dimmed : button->disabled;
+    bool const dimmed = button->indicator ? button->indicator_dimmed :
+        button->disabled || (button->stock_count && !button->number);
 
     frame->tex.index = 0;
     if (!dimmed) {
@@ -342,7 +354,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     UI_SetCommandButtonPosition(&frame, x, y, 0.039f, 0.039f);
     UI_WriteProxyFrame(&frame, &state, sizeof(state));
     UI_WriteAutocastIndicator(button, frame.number);
-    UI_WriteCommandButtonNumber(frame.number, 0.039f, 0.039f, button->number);
+    UI_WriteCommandButtonNumber(frame.number, 0.039f, 0.039f, button);
 }
 
 void UI_WriteCommandButton(cstring_t code, bool research, uint32_t level) {

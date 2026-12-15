@@ -25,7 +25,8 @@ typedef struct {
     uint8_t unmet; /* the ubertip lists unmet requirements; the tooltip leaves out the cost line */
     uint8_t indicator; /* passive ability art; render as a plain texture, never a disabled button */
     uint8_t indicator_dimmed; /* indicator is unavailable until its research is completed */
-    uint32_t number; /* optional command-button numeric overlay; 0 hides it */
+    uint8_t stock_count; /* finite shop stock uses a framed count, including zero */
+    uint32_t number; /* optional command-button numeric overlay */
     float cooldown; /* fraction of the ability's cooldown still remaining (0=ready, 1=just used) */
     float manacost; /* mana cost to cast this ability at its current level (0 if not a spell) */
     char alternate[256]; /* optional secondary command, normally activated by right click */

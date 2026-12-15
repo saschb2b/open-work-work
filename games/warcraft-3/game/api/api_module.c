@@ -1350,6 +1350,7 @@ jassModule_t jass_funcs[] = {
     { "SetUbersplatRenderAlways", SetUbersplatRenderAlways },
     /* Reforged (1.31+) natives: api_unitfield.h, api_frame.h and the Reforged blocks of the other headers. */
     { "BlzSetSpecialEffectPosition", BlzSetSpecialEffectPosition },
+    { "BlzSetSpecialEffectPositionLoc", BlzSetSpecialEffectPositionLoc },
     { "BlzSetSpecialEffectX", BlzSetSpecialEffectX },
     { "BlzSetSpecialEffectY", BlzSetSpecialEffectY },
     { "BlzSetSpecialEffectZ", BlzSetSpecialEffectZ },

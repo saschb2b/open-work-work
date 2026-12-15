@@ -1002,6 +1002,8 @@ uint32_t G_GetCurrentOrderId(edict_t const *self) {
 uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     uint32_t const id = G_GetCurrentOrderId(self);
     if (id && G_ProductionHasNoScriptOrder(self)) return 0;
+    /* A Smart ground rally changes the producer's target metadata and reads idle in 1.29.2 (#1976). */
+    if (id == G_OrderId("smart") && issued_order_point_valid[self->s.number] && G_UnitHasRally(self)) return 0;
     return id == G_OrderId("patrol") && issued_order_point_valid[self->s.number] ? ORDER_ID_PATROLLING : id;
 }
 

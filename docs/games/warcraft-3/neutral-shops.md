@@ -136,6 +136,11 @@ and `Makeitems` plus supported `Sellunits` entries into the 12-slot command card
 ([a shop's card](command-card-layout.md#a-shops-card)). Item art/text/cost formatting continues to use ItemFunc/ItemStrings
 and `ItemData`; unit art/text/cost formatting reuses the normal unit command-button path and `UnitBalance`.
 
+Finite item and unit stock uses the skin's `CommandButtonNumberOverlay` in the bottom-right of the icon, even when
+the count is zero. At an eligible Goblin Merchant, depleted items are gray and clicking one reports the stock
+refusal. In-stock items stay lit when the buyer lacks resources or has a full inventory, so the click can report
+the specific reason. Without an eligible patron the merchandise is disabled, but its stock numbers remain visible.
+
 A shop button click is handled before the ordinary `G_UnitCanControl()` check. The authoritative path first verifies that the selected
 shop actually carries the raw object ID, then dispatches to item or unit purchase. Item purchase revalidates patron, stock, inventory
 space (not needed for powerups), gold and lumber. Unit purchase revalidates patron, stock, gold, lumber and food before spawning anything.

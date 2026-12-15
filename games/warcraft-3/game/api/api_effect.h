@@ -119,8 +119,7 @@ uint32_t GetAbilityEffectById(jass_t *j) {
     if (!abilityId || !JassEffectType(j, 2, &type)) return jass_pushstring(j, "");
     return jass_pushstring(j, G_AbilityEffectString(abilityId, type, index));
 }
-/* Reforged special-effect transforms act on the effect edict a point effect created; an effect attached to a widget
- * keeps following it. Z is absolute world height, as Reforged's position natives define it. */
+/* Special-effect transforms update the effect edict. Effects attached to a widget keep following it. */
 static edict_t *JassCheckEffect(jass_t *j) {
     edict_t *effect = jass_checkhandle(j, 1, "effect");
     return effect && effect->inuse ? effect : NULL;
@@ -132,6 +131,13 @@ static void JassMoveEffect(edict_t *effect, float x, float y, float z) {
 uint32_t BlzSetSpecialEffectPosition(jass_t *j) {
     edict_t *effect = JassCheckEffect(j);
     if (effect) JassMoveEffect(effect, jass_checknumber(j, 2), jass_checknumber(j, 3), jass_checknumber(j, 4));
+    return 0;
+}
+uint32_t BlzSetSpecialEffectPositionLoc(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    vec2_t const *location = jass_checkhandle(j, 2, "location");
+    if (effect && location)
+        JassMoveEffect(effect, location->x, location->y, CM_GetHeightAtPoint(location->x, location->y));
     return 0;
 }
 uint32_t BlzSetSpecialEffectX(jass_t *j) {
@@ -149,10 +155,10 @@ uint32_t BlzSetSpecialEffectZ(jass_t *j) {
     if (effect) effect->s.origin.z = jass_checknumber(j, 2);
     return 0;
 }
-/* Height is above the terrain under the effect. */
+/* In 1.29.2, Height is an absolute Z (#1995). */
 uint32_t BlzSetSpecialEffectHeight(jass_t *j) {
     edict_t *effect = JassCheckEffect(j);
-    if (effect) effect->s.origin.z = CM_GetHeightAtPoint(effect->s.origin.x, effect->s.origin.y) + jass_checknumber(j, 2);
+    if (effect) effect->s.origin.z = jass_checknumber(j, 2);
     return 0;
 }
 uint32_t BlzGetLocalSpecialEffectX(jass_t *j) { edict_t *e = JassCheckEffect(j); return jass_pushnumber(j, e ? e->s.origin.x : 0); }
