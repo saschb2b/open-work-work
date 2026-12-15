@@ -8,6 +8,12 @@
  * setjmp/longjmp.  They are the JASS equivalent of Lua's error().
  */
 
+/* Outside Blizzard's test harness both markers return to the map without interrupting its trigger. */
+static uint32_t AutomationTestBoundary(jass_t *j) {
+    (void)j;
+    return 0;
+}
+
 uint32_t BJassError(jass_t *j) {
     cstring_t msg = jass_checkstring(j, 1);
     jass_rterror(j, msg);

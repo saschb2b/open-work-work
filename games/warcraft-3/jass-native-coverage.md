@@ -61,11 +61,12 @@ calling strict `jass_checkcode()`; non-null handlers still require the exact
 fast-forward or ESC skip. HiveWorkshop's timer reset examples confirm the same
 native behavior, commonly followed by `PauseTimer` when resetting getter state.
 
-`PreloadRefresh` and `PreloadEndEx` are registered no-op boundaries so maps can
-advance through preload batches without aborting their JASS trigger. They do
-not load assets; `Preload`, `Preloader`, and preload-file generation remain
-unimplemented. `wc3_api.preload_refresh_boundaries_are_registered` guards the
-map-script call contract.
+`PreloadStart` and `PreloadEnd` clear the host's recorded lines for `PreloadGenEnd`.
+`PreloadRefresh` and `PreloadEndEx` remain no-ops. Asset preloading and `Preloader`
+execution remain unimplemented. Both `AutomationTestStart` and `AutomationTestEnd`
+take a test name in 1.29.2 and return without stopping ordinary map triggers.
+The supplemental declarations differ on the end marker. The data's own declaration
+takes precedence. See `wc3_script_boundaries` and the preload file measurements.
 
 `DestroyTrigger` retires every live event registration owned by the trigger,
 clears queued `responseTo` references, and disables the trigger without freeing

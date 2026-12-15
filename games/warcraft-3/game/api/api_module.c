@@ -1149,13 +1149,17 @@ jassModule_t jass_funcs[] = {
     { "IsNoVictoryCheat", IsNoVictoryCheat },
     { "IsNoDefeatCheat", IsNoDefeatCheat },
     { "Preload", Preload },
-    { "PreloadEnd", PreloadEnd },
+    /* Both batch boundaries discard earlier lines in 1.29.2, even outside a matched pair. */
+    { "PreloadStart", PreloadGenClear },
+    { "PreloadEnd", PreloadGenClear },
     { "PreloadGenClear", PreloadGenClear },
     { "PreloadGenStart", PreloadGenStart },
     { "PreloadGenEnd", PreloadGenEnd },
     { "PreloadRefresh", PreloadRefresh },
     { "PreloadEndEx", PreloadEndEx },
     { "Preloader", Preloader },
+    { "AutomationTestStart", AutomationTestBoundary },
+    { "AutomationTestEnd", AutomationTestBoundary },
     // 1.24 hashtable family
     { "GetHandleId", GetHandleId },
     { "StringHash", StringHash },
