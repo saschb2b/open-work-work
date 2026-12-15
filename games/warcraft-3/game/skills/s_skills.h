@@ -588,6 +588,7 @@ void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lan
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
 float S_CriticalStrikeDamage(edict_t *attacker, float damage);
+float S_CriticalStrikeMultiplier(edict_t *attacker, float damage);
 float S_SpikedArmorBonus(edict_t const *unit);
 float S_SpikedDamageReturn(edict_t const *unit, float damage);
 float S_SpikedCarapaceDamageReturn(edict_t const *unit, float damage);

@@ -1157,8 +1157,12 @@ static bool attack_hit_valid(edict_t *attacker, edict_t *target) {
     return attacker && target && !M_IsDead(target) && S_AttackHitAllowed(attacker, target, target);
 }
 
-/* Cleaving Attack (ANca/ACce) splashes a fraction of pre-armor melee damage. */
-static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_damage, uint32_t attack_type) {
+static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial) {
+    return unit->inuse && unit->serial == serial && !G_IsDeferredFree(unit);
+}
+
+/* Cleaving Attack uses the pre-Skin melee damage with the primary's critical multiplier (#2266). */
+static void attack_hit_cleave(edict_t *attacker, edict_t *target, float amount, uint32_t attack_type) {
     uint32_t const cleave_code = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','N','c','a')) ?
         MAKEFOURCC('A','N','c','a') : MAKEFOURCC('A','C','c','e');
     uint32_t const cleave_level = G_UnitAbilityLevel(attacker, cleave_code);
@@ -1188,7 +1192,8 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
     else
         ahead = MAKE(vec2_t, .x = cosf(attacker->facing), .y = sinf(attacker->facing));
     vec2_t const centre = Vector2_mad(&attacker->s.origin2, radius, &ahead);
-    int const cleave_damage = (int)MAX(1.0f, (float)pre_armor_damage * fraction);
+    float const cleave_damage = MAX(1.0f, amount * fraction);
+    uint32_t const attacker_serial = attacker->serial, target_serial = target->serial;
     FILTER_EDICTS(other, other != target && other != attacker && S_SpellIsAliveTarget(other) &&
                   S_AttackHitAllowed(attacker, target, other) &&
                   S_SpellAllowsAreaTarget(cleave_code, attacker, other) &&
@@ -1197,7 +1202,26 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
         uint32_t const defense_type = other->unit_state ? other->unit_state->defense_type : 0;
         G_SpawnAbilityEffectTarget(cleave_code, WC3_EFFECT_SPECIAL, 0, other, attachment, true);
         T_Damage(other, attacker, cleave_damage * G_AttackTypeDamageMultiplier(attack_type, defense_type));
+        if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) break;
     }
+}
+
+/* Thorns and Carapace return spell damage based on the percent-adjusted melee roll, before flat on-hit bonuses,
+ * Hardened Skin, crit, the attack type or armor. 1.29.2 ignored those stages, but included Claws and Roar (#2266). */
+static void attack_hit_reflect(edict_t *attacker, edict_t *target, float roll, float damage) {
+    if (M_IsDead(attacker) || !S_SpellIsEnemy(target, attacker) ||
+        !S_AttackProfileIsMelee(attack_profile(attacker, target))) return;
+    uint32_t const attacker_serial = attacker->serial, target_serial = target->serial;
+    float const thorns = S_ThornsMeleeDamageReturn(target, roll);
+    float const carapace = S_SpikedCarapaceDamageReturn(target, roll);
+    float const barricades = S_SpikedBarricadesDamageReturn(target, damage);
+    if (thorns > 0.0f) S_SpellDamage(attacker, target, thorns);
+    if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial) ||
+        M_IsDead(attacker)) return;
+    if (carapace > 0.0f) S_SpellDamage(attacker, target, carapace);
+    if (barricades > 0.0f && attack_hit_same_unit(attacker, attacker_serial) &&
+        attack_hit_same_unit(target, target_serial) && !M_IsDead(attacker))
+        S_SpellDamage(attacker, target, barricades);
 }
 
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made.
@@ -1210,16 +1234,17 @@ static void attack_hit_cleave(edict_t *attacker, edict_t *target, int pre_armor_
 static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t const *hit) {
     float const initial_health = target->health.value;
     bool const non_struct_enemy = !G_UnitIsStructure(target) && !S_SpellIsFriend(attacker, target);
-    float damage = hit->raw, pre_armor_damage;
+    uint32_t const attacker_serial = attacker->serial, target_serial = target->serial;
+    float damage = hit->raw;
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
-    /* TODO (#2265): only Trueshot Aura was measured; Command Aura, War Drums, Roar, the status percent and Soul Burn
-     * share its sum, and only its place against the flat bonuses: multiplied, the roll alone meets armor the same
-     * either way. */
+    /* TODO (#2265): retail's Trueshot, Command Aura, War Drums, Roar and Soul Burn exclude Claws from their base.
+     * The percentage is also part of a ranged shot's launch snapshot. Here it uses the combined roll at impact. */
     damage *= (1.0f + S_TrueshotAttackBonus(attacker) + S_CommandAuraAttackBonus(attacker) +
                                          S_WarDrumsAttackBonus(attacker) + S_RoarDamageBonus(attacker)
                                          + unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_PERCENT)
                                          - S_SoulBurnDamageReduction(attacker));
+    float const reflected_roll = damage * hit->share;
     damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
      * snapshot must not pick up a new Searing/Frost autocast mid-flight. */
@@ -1231,12 +1256,11 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     /* The bonus an ability adds to this attack (Wind Walk's backstab). */
     if (non_struct_enemy)
         damage += (float)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
+    float const cleave_roll = damage * hit->share;
     damage = S_HardenedSkinDamage(target, damage);
-    if (non_struct_enemy && target->targtype != TARG_WARD)
-        damage = S_CriticalStrikeDamage(attacker, damage);
-    /* Thorns Aura, Spiked Carapace and Cleave take the hit before the attack type and armor.
-     * TODO (#2266): not measured whether that is with Hardened Skin and the flat bonuses, as here, or the roll alone. */
-    pre_armor_damage = damage * hit->share;
+    float const critical = non_struct_enemy && target->targtype != TARG_WARD
+        ? S_CriticalStrikeMultiplier(attacker, damage) : 1.0f;
+    damage *= critical;
     damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
     /* TODO (#2263, #2169): these still come after the attack type and armor, unmeasured: Orb of Annihilation (ANak;
      * 1.29.2 added nothing when a script gave a Paladin the ability, ours 15), a timed item's flat bonus (AIpv), and
@@ -1273,7 +1297,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     if (!T_DamageWithDefaultTypes(target, attacker, damage, true, true, hit->arrow_code, hit->arrow_level)) return;
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
-    if (!attacker->inuse || !target->inuse) return;
+    if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
     if (target->inuse && G_UnitIsStructure(target) && S_SpellIsEnemy(attacker, target) &&
         target->health.value < initial_health) {
         static uint32_t const ability = MAKEFOURCC('A','f','r','z');
@@ -1292,7 +1316,9 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     S_CreepAttackOnHit(attacker, target);
     S_PulverizeAttack(attacker, target);
     S_HumanAttackSplash(attacker, target, damage);
-    attack_hit_cleave(attacker, target, pre_armor_damage, hit->atk);
+    if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
+    attack_hit_cleave(attacker, target, cleave_roll * critical, hit->atk);
+    if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
     S_MoonGlaiveAttack(attacker, target, damage);
     S_SlowPoisonOnHit(attacker, target);
     S_OrbOnHit(attacker, target);
@@ -1308,22 +1334,8 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
         /* A held life steal (Mask of Death) works for ranged attacks too and heals by the damage the hit really did. */
         G_AddHealth(attacker, dealt_hp * S_ItemLifeSteal(attacker, target));
     }
-    if (target->inuse && attacker->inuse && !M_IsDead(attacker) &&
-        S_SpellIsEnemy(target, attacker)) {
-        /* Damage returned by Thorns Aura / Spiked Carapace scales off pre-armor melee attack damage (retail 1.29.2). */
-        if (S_AttackProfileIsMelee(attack_profile(attacker, target))) {
-            float const thorns = S_ThornsMeleeDamageReturn(target, pre_armor_damage);
-            float const carapace = S_SpikedCarapaceDamageReturn(target, pre_armor_damage);
-            float const barricades = S_SpikedBarricadesDamageReturn(target, damage);
-            if (thorns > 0.0f) T_Damage(attacker, target, thorns);
-            if (carapace > 0.0f && attacker->inuse && !M_IsDead(attacker))
-                T_Damage(attacker, target, carapace);
-            /* Spikes are magic retaliation: go through spell immunity and
-             * anti-magic absorption, not the plain physical-damage path. */
-            if (barricades > 0.0f && attacker->inuse && !M_IsDead(attacker))
-                S_SpellDamage(attacker, target, barricades);
-        }
-    }
+    if (attack_hit_same_unit(attacker, attacker_serial) && attack_hit_same_unit(target, target_serial))
+        attack_hit_reflect(attacker, target, reflected_roll, damage);
 }
 
 void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit) {
