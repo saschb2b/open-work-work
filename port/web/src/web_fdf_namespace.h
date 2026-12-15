@@ -59,6 +59,8 @@
 #define CM_ReadUpgrades BZ_WEB_FDF_NAME(CM_ReadUpgrades)
 #define CM_ReleaseModel BZ_WEB_FDF_NAME(CM_ReleaseModel)
 #define CM_SetupPathMap BZ_WEB_FDF_NAME(CM_SetupPathMap)
+#define CM_W3GroundTypeAtPoint BZ_WEB_FDF_NAME(CM_W3GroundTypeAtPoint)
+#define CM_W3GroundVariationAtPoint BZ_WEB_FDF_NAME(CM_W3GroundVariationAtPoint)
 #define CM_W3SetWaterHeight BZ_WEB_FDF_NAME(CM_W3SetWaterHeight)
 #define CM_W3WaterHeight BZ_WEB_FDF_NAME(CM_W3WaterHeight)
 #define FS_ReadArchiveFileIntoString BZ_WEB_FDF_NAME(FS_ReadArchiveFileIntoString)
