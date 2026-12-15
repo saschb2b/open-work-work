@@ -2597,6 +2597,12 @@ static void ai_attackmove_walk(edict_t *ent) {
             return; /* resumable route field is still being built; do not walk on stale facing */
         }
         unit_moveindirection(ent);
+        /* An unarmed Attack targets the enemy's position. End on contact as in disarm-orders.j
+         * (#1625), before steering takes the walker round the body it cannot attack. */
+        if ((!S_UnitWeaponsOn(ent) || !S_CargoAttacksEnabled(ent)) && S_MoveTouchesOccupant(ent)) {
+            ent->orders->attackmove_waypoint = NULL;
+            ent->stand(ent);
+        }
     }
 }
 
@@ -2608,6 +2614,8 @@ bool S_AttackMoveWalking(edict_t const *unit) { return unit && unit->currentmove
 void order_attackmove(edict_t *self, edict_t *waypoint) {
     if (S_GoldMineWorkerIsInside(self) || !waypoint)
         return;
+    bool const repeat = self->goalentity && self->orders->attackmove_waypoint &&
+        Vector2_distance(&self->orders->attackmove_origin, &waypoint->s.origin2) == 0.0f;
     S_SpellCancelChannel(self);
     self->orders->attackmove_waypoint = waypoint;
     self->orders->attackmove_origin = waypoint->s.origin2;
@@ -2621,6 +2629,13 @@ void order_attackmove(edict_t *self, edict_t *waypoint) {
     self->unit_state->attack_target_spawn_time = 0;
     move_reset_progress(self);
     unit_setmove(self, &attackmove_move_walk);
+    /* Reissuing the same point used to send a fighter walking through its enemy until the next
+     * half-second scan. Reacquire now so a ready swing can finish between orders. A shorter
+     * interval still cancels the windup (hero-point-repeat.j). */
+    if (repeat) {
+        edict_t *enemy = G_FindNearestEnemy(self, G_AcquisitionRange(self));
+        if (enemy) order_attack(self, enemy);
+    }
 }
 
 /* The Attack button's ground click: 1.29.2 attack-moves the group in formation, in the move's slots (#792,
