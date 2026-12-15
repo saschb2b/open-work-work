@@ -174,7 +174,12 @@ Version 266 (browser 126) stores each player's removed hero count for training p
 client record (#1928). After a reload, the next hero still requires the same town hall tier.
 `wc3_altar_hero_history.removal_preserves_training_tier_through_save_load` checks the restored order gate and tooltip.
 
-Version 269 (browser 129) persists whether a whole-table flush retired a JASS hashtable or game cache (#1919).
+Version 267 (browser 127) saves the registration order of player-state and variable limit events (#2016).
+It lets a reused slot keep its place when a write runs subscriptions newest first. The load rebuilds the next
+registration's order from the live subscriptions. `wc3_jass_state_event_dispatch.*` covers reuse, nested writes,
+and callback timing across a reload.
+
+Version 268 (browser 128) persists whether a whole-table flush retired a JASS hashtable or game cache (#1919).
 The level schema records the hashtable flag and the VM snapshot records the flag in its game cache payload.
 The [campaign sidecar](campaign-game-cache.md) keeps its existing entry format.
 `wc3_jass_flush_tables.whole_flush_state_survives_a_save` checks both retired handles and writable empty handles.

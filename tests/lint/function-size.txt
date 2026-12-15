@@ -6,7 +6,6 @@ client/cl_input.c: TEST(client_input, minimap_sdl_click_drag_release_over_hud) o
 client/cl_input.c: TEST(client_input, two_finger_tap_sends_right_click) over 120 lines
 client/cl_scrn.c: SCR_GamepadCaptureFrame() over 120 lines
 client/cl_scrn.c: SCR_GamepadRadialDraw() over 120 lines
-client/cl_scrn.c: SCR_LayoutMouseEvent() over 120 lines
 client/cl_tent.c: CL_ParseTEnt() over 120 lines
 client/cl_view.c: CL_PrepRefresh() over 120 lines
 client/cl_window.c: CL_WindowDebugLayout() over 120 lines

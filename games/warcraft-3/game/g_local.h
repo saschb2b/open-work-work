@@ -2978,9 +2978,10 @@ struct gevent_s {
     uint32_t state;
     uint32_t limitop;
     float limitval;
-    float limit_seen; /* player-state events: the state as the last frame's check saw it (G_CheckPlayerStateEvents) */
+    float limit_seen; /* player-state events: baseline in the same units as the stored stat */
     cstring_t variable;
     uint32_t since; /* level.events.write when registered: an event queued before it never reaches it (#937) */
+    uint32_t limit_order; /* registration order for immediate player-state and variable limit callbacks */
     bool inuse;
     uint32_t handle_generation;
     uint8_t generation_exhausted;
@@ -3010,6 +3011,7 @@ typedef struct {
     uint32_t capacity;
     uint32_t write, read;
     uint32_t registry_high_water; /* derived: highest occupied handler slot plus one */
+    uint32_t last_limit_order; /* derived after load from the live limit subscriptions */
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
     uint64_t game_state_event_mask[MAX_EVENTS / 64]; /* derived slots for game-state-limit subscriptions */
     uint64_t variable_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterVariableEvent subscriptions */

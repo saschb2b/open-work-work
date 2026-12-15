@@ -1767,6 +1767,14 @@ bool is_handle_convertible(jassType_t const *from, jassType_t const *to) {
     }
 }
 
+/* Exact native names also work with scripts that omit a handle type declaration. */
+bool jass_handletypeis(jass_t const *j, cstring_t actual, cstring_t expected) {
+    if (!strcmp(actual, expected)) return true;
+    jassType_t const *from = find_type(j, actual);
+    jassType_t const *to = find_type(j, expected);
+    return from && to && is_handle_convertible(from, to);
+}
+
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index) {
     (void)j;
     return jass_arrayensure(dest, index);
@@ -2110,6 +2118,13 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {
 handle_t jass_checkidentity(jass_t *j, int index, cstring_t type) {
     jassVar_t const *var = jass_stackvalue(j, index);
     return jass_handleended(var) ? var->value : jass_checkhandle(j, index, type);
+}
+
+/* Generic native parameters (such as widget) need the value's concrete type. */
+cstring_t jass_handletypename(jass_t *j, int index) {
+    jassVar_t const *var = jass_stackvalue(j, index);
+    jassType_t const *type = var->ref ? var->ref->type : NULL;
+    return type ? type->name : NULL;
 }
 
 /* The type the handle was pushed with decides, not the `handle` parameter it was passed through (jassref_t.type). */
@@ -2640,8 +2655,7 @@ static void jass_set_value(jass_t *j, jassAssign_t const *a) {
         float before = jass_numbervalue(a->dest);
         jass_assign(j, a->dest, j->stack + jass_top(j), a->lanewrite);
         jass_discard(j, stack);
-        if (a->name && jass_host.VariableChanged &&
-            (jass_getvarbasetype(a->dest) == jasstype_integer || jass_getvarbasetype(a->dest) == jasstype_real))
+        if (a->name && jass_host.VariableChanged && jass_getvarbasetype(a->dest) == jasstype_real)
             jass_host.VariableChanged(a->name, before, jass_numbervalue(a->dest));
     }
 }

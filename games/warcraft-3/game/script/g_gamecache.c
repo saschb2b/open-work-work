@@ -241,12 +241,17 @@ static bool G_GameCacheReadString(FILE *f, string_t value, size_t capacity) {
     return true;
 }
 
+static bool G_GameCacheEntryMatches(gameCacheEntry_t const *entry, cstring_t mission, cstring_t key,
+                                    gameCacheValueType_t type) {
+    return entry->type == type && !strcasecmp(entry->mission, mission) && !strcasecmp(entry->key, key);
+}
+
 static gameCacheEntry_t *G_GameCacheFind(gameCache_t *cache, cstring_t mission, cstring_t key,
                                          gameCacheValueType_t type) {
     if (!cache || !mission || !key) return NULL;
     FOR_LOOP(i, cache->num_entries) {
         gameCacheEntry_t *entry = cache->entries + i;
-        if (entry->type == type && !strcmp(entry->mission, mission) && !strcmp(entry->key, key)) {
+        if (G_GameCacheEntryMatches(entry, mission, key, type)) {
             return entry;
         }
     }
@@ -593,7 +598,7 @@ void G_GameCacheFlush(gameCache_t *cache) {
 void G_GameCacheFlushMission(gameCache_t *cache, cstring_t mission) {
     if (!cache || !mission) return;
     for (uint32_t i = 0; i < cache->num_entries;) {
-        if (!strcmp(cache->entries[i].mission, mission)) {
+        if (!strcasecmp(cache->entries[i].mission, mission)) {
             G_GameCacheRemoveAt(cache, i);
         } else {
             i++;
@@ -603,11 +608,12 @@ void G_GameCacheFlushMission(gameCache_t *cache, cstring_t mission) {
 
 void G_GameCacheFlushEntry(gameCache_t *cache, cstring_t mission, cstring_t key, gameCacheValueType_t type) {
     if (!cache || !mission || !key) return;
-    FOR_LOOP(i, cache->num_entries) {
+    for (uint32_t i = 0; i < cache->num_entries;) {
         gameCacheEntry_t const *entry = cache->entries + i;
-        if (entry->type == type && !strcmp(entry->mission, mission) && !strcmp(entry->key, key)) {
+        if (G_GameCacheEntryMatches(entry, mission, key, type)) {
             G_GameCacheRemoveAt(cache, i);
-            return;
+        } else {
+            i++;
         }
     }
 }

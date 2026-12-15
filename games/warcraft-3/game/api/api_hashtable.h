@@ -181,15 +181,32 @@ uint32_t SaveStr(jass_t *j) {
     return jass_pushboolean(j, true);
 }
 
-static bool hashtable_save_handle(hashtable_t *table, int32_t parent, int32_t child, handle_t value, cstring_t type) {
+/* A base-typed native can store a concrete subtype, such as a unit passed to SaveWidgetHandle. */
+static bool hashtable_save_handle(jass_t *j, int32_t parent, int32_t child, cstring_t type) {
+    hashtable_t *table = jass_checkhandle(j, 1, "hashtable");
+    handle_t value = jass_checkhandle(j, 4, type);
+    cstring_t actual = jass_handletypename(j, 4);
     hashtableEntry_t *e;
-    if (!table || !value || !type) return false;
+    if (!table || !value) return false;
     e = hashtable_ensure(table, parent, child, HT_HANDLE);
     if (!e) return false;
+    if (actual) type = actual;
     e->value.handle = value;
     e->serial = G_JassHandleSerial(value, type); /* the raw pointer alone named whatever took a removed unit's slot */
     snprintf(e->handle_type, sizeof(e->handle_type), "%s", type);
     return true;
+}
+
+/* Old saves recorded "widget" even for unit, item and destructable entries. Resolve only the saved lifetime. */
+static cstring_t hashtable_load_handle_type(hashtableEntry_t const *e) {
+    edict_t const *ent = e->value.handle;
+    if (!strcmp(e->handle_type, "widget") && G_HandleIsEdict(e->value.handle, NULL) &&
+        G_JassHandleSerial(e->value.handle, "widget") == e->serial) {
+        if (G_IsItem(ent)) return "item";
+        if (G_IsDestructable(ent)) return "destructable";
+        if (ent->unit_state) return "unit";
+    }
+    return e->handle_type;
 }
 
 uint32_t LoadInteger(jass_t *j) {
@@ -284,15 +301,17 @@ uint32_t FlushChildHashtable(jass_t *j) {
 
 #define HT_SAVE_HANDLE(Name, Type) \
 uint32_t Save##Name##Handle(jass_t *j) { \
-    return jass_pushboolean(j, hashtable_save_handle(jass_checkhandle(j, 1, "hashtable"), \
-        jass_checkinteger(j, 2), jass_checkinteger(j, 3), jass_checkhandle(j, 4, Type), Type)); \
+    return jass_pushboolean(j, hashtable_save_handle(j, jass_checkinteger(j, 2), jass_checkinteger(j, 3), Type)); \
 }
 #define HT_LOAD_HANDLE(Name, Type) \
 uint32_t Load##Name##Handle(jass_t *j) { \
     hashtableEntry_t *e = hashtable_find(jass_checkhandle(j, 1, "hashtable"), \
         jass_checkinteger(j, 2), jass_checkinteger(j, 3), HT_HANDLE); \
     handle_t value = e ? hashtable_live_handle(e->value.handle) : NULL; \
-    return value ? jass_pushlifetimehandle(j, value, Type, e->serial) : jass_pushnullhandle(j, Type); \
+    if (!value) return jass_pushnullhandle(j, Type); \
+    cstring_t actual = hashtable_load_handle_type(e); \
+    if (!jass_handletypeis(j, actual, Type)) return jass_pushnullhandle(j, Type); \
+    return jass_pushlifetimehandle(j, value, actual, e->serial); \
 }
 
 HT_SAVE_HANDLE(Player, "player")
