@@ -1,4 +1,5 @@
 #include "player/player_state.h"
+#include "script/player_state_events.h"
 
 extern player_t *currentplayer;
 
@@ -431,7 +432,7 @@ uint32_t GetPlayerHandicapXP(jass_t *j) {
 }
 uint32_t SetPlayerHandicap(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
-    if (player) G_SetPlayerHandicap(PLAYER_CLIENT(player), MAX(0, jass_checknumber(j, 2)));
+    if (player) G_SetPlayerHandicap(PLAYER_CLIENT(player), MAX(0.01f, jass_checknumber(j, 2)));
     return 0;
 }
 uint32_t SetPlayerHandicapXP(jass_t *j) {
@@ -450,7 +451,7 @@ uint32_t GetPlayerTechMaxAllowed(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t techid = jass_checkinteger(j, 2);
     int32_t maximum = whichPlayer ? G_GetPlayerTechMaxAllowed(PLAYER_CLIENT(whichPlayer), (uint32_t)techid) : -1;
-    return jass_pushinteger(j, maximum);
+    return jass_pushinteger(j, whichPlayer && maximum < 0 ? INT32_MAX : maximum);
 }
 uint32_t AddPlayerTechResearched(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
@@ -511,6 +512,7 @@ uint32_t SetPlayerState(jass_t *j) {
     int32_t value = jass_checkinteger(j, 3);
     gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
     uint32_t *slot = client && whichPlayerState ? G_PlayerStateSlot(client, *whichPlayerState) : NULL;
+    uint32_t changed = 0;
     bool resource;
 
     if (!slot) return 0;
@@ -523,10 +525,16 @@ uint32_t SetPlayerState(jass_t *j) {
             (unsigned)whichPlayer->number, (long)*whichPlayerState,
             (unsigned)*slot, (long)value);
     }
-    /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
-     * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
-    *slot = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
+    uint32_t const before = *slot;
+    if (resource) {
+        /* Retail converts to signed 32-bit tenths before clamping. Multiply unsigned to define the wrap. */
+        uint32_t const tenths = (uint32_t)value * 10u;
+        *slot = tenths > INT32_MAX ? 0 : G_ClampResource(tenths / 10u);
+    } else {
+        *slot = *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ? (uint32_t)value : (uint32_t)MAX(0, value);
+    }
     if (G_PlayerStateIsUpkeep(*whichPlayerState)) *slot = 100u - *slot;
+    if (before != *slot) changed |= UINT32_C(1) << *whichPlayerState;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
@@ -534,7 +542,11 @@ uint32_t SetPlayerState(jass_t *j) {
     if (*whichPlayerState == PLAYERSTATE_GOLD_GATHERED)
         client->score.values[WC3_PLAYER_SCORE_GOLD_MINED_TOTAL] = *slot;
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
+        uint32_t const gold = client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];
+        uint32_t const lumber = client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE];
         G_RecomputePlayerUpkeep(client);
+        if (gold != client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE]) changed |= UINT32_C(1) << PLAYERSTATE_GOLD_UPKEEP_RATE;
+        if (lumber != client->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE]) changed |= UINT32_C(1) << PLAYERSTATE_LUMBER_UPKEEP_RATE;
     }
     /* A hero token changes what a hero costs, so the card that shows the price is rebuilt with it. */
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
@@ -543,6 +555,7 @@ uint32_t SetPlayerState(jass_t *j) {
         *whichPlayerState == PLAYERSTATE_RESOURCE_HERO_TOKENS) {
         G_InvalidateCommands(client);
     }
+    G_RunPlayerStateEventsNow(PLAYER_NUM(whichPlayer), changed);
     return 0;
 }
 uint32_t RemovePlayer(jass_t *j) {

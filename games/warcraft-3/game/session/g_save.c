@@ -255,6 +255,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 124 persists the scripted time-of-day scale (native 264). */
 /* Browser version 125: hashtable string records distinguish null from empty (native 265). */
 /* Browser version 126 persists removed heroes for altar training requirements (native 266). */
+/* Browser version 127 persists immediate limit event registration order (native 267). */
+/* Browser version 128 persists whole-flush retirement of hashtables and game caches (native 268). */
+/* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
 /* Browser version 130 persists the scripted music and UI group attenuations per player (native 270). */
 static uint32_t const save_version = 130;
 #else
@@ -459,6 +462,9 @@ static uint32_t const save_version = 130;
 /* Version 264 persists SetTimeOfDayScale's signed multiplier in level.timeofday (#2346). */
 /* Version 265 gives hashtable strings a presence byte so saved nulls and empty strings remain distinct (#1910). */
 /* Version 266 persists playerScript_t.removed_hero_tiers in each raw client record (#1928). */
+/* Version 267 persists event_t.limit_order so immediate limit events keep their order after slot reuse and load. */
+/* Version 268 persists whole-flush retirement in the hashtable schema and raw VM game cache payload (#1919). */
+/* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
 /* Version 270 persists scripted music and UI group attenuations in each raw client record (#1983). */
 static uint32_t const save_version = 270;
 
@@ -720,6 +726,7 @@ static field_t const save_event_fields[] = {
     F(gevent_s, limit_seen, F_FLOAT),
     F(gevent_s, variable, F_LSTRING),
     F(gevent_s, since, F_INT),
+    F(gevent_s, limit_order, F_INT),
     F(gevent_s, inuse, F_INT),
     F(gevent_s, handle_generation, F_INT),
     F(gevent_s, generation_exhausted, F_INT),
@@ -871,6 +878,7 @@ static field_t const texttag_fields[] = {
 /* entries/capacity stay process-owned; WriteHashtables persists the entry payload. */
 static field_t const hashtable_fields[] = {
     F(ghashtable_s, inuse, F_INT),
+    F(ghashtable_s, retired, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -3910,8 +3918,8 @@ TEST(wc3_save, player_state_event_baseline_round_trips) {
         "function main takes nothing returns nothing\n"
         "  call SetPlayerState(Player(1), PLAYER_STATE_RESOURCE_GOLD, 100)\n"
         "  call TriggerRegisterPlayerStateEvent(CreateTrigger(), Player(1), PLAYER_STATE_RESOURCE_GOLD, LESS_THAN_OR_EQUAL, 0.0)\n"
-        "  call SetPlayerState(Player(1), PLAYER_STATE_RESOURCE_GOLD, 0)\n"
         "endfunction\n"));
+    G_AddResource(G_GetPlayerByNumber(1), PLAYERSTATE_RESOURCE_GOLD, -100);
     FOR_EACH_EVENT(evt) if (evt->type == EVENT_PLAYER_STATE_LIMIT) registration = evt;
     T_NOT_NULL(registration);
     T_EQ(registration->limit_seen, 100.0f);

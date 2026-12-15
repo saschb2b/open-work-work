@@ -54,7 +54,7 @@ TEST(wc3_aura_linger, a_removed_aura_ends_at_the_second_check_without_it) {
         alg_unlearn(src[i]);
         T_FEQ(S_DevotionArmorBonus(foot[i]), 3.0f, 0.001f);
     }
-    walker->s.origin2.x = -3000.0f + 1000.0f; /* out of reach: lost at the next check, as before (not measured) */
+    walker->s.origin2.x = -3000.0f + 1000.0f; /* first-check behavior for unmeasured Devotion range loss */
     level.time = AURA_UPDATE_MS;
     FOR_LOOP(i, 3) T_FEQ(S_DevotionArmorBonus(foot[i]), 3.0f, 0.001f);
     T_FEQ(S_DevotionArmorBonus(walker), 0.0f, 0.001f);

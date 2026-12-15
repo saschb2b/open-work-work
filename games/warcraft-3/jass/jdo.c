@@ -1336,9 +1336,9 @@ static bool jass_evaluatecode_event(jass_t *j, jassFunc_t const *code, jassEvalu
     return ok;
 }
 
-/* A trigger's conditions in order until one fails: for each event the trigger receives, TriggerEvaluate and the check
- * before an event queues the trigger's actions. Each sees the event's trigger, unit and player over its caller's
- * context. Engine event dispatch isolates each condition; direct TriggerEvaluate shares the caller's thread. */
+/* Evaluate every trigger condition in registration order and combine the results. Each sees the event's trigger,
+ * unit and player over its caller's context. Engine event dispatch isolates each condition; direct TriggerEvaluate
+ * shares the caller's thread. */
 static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t const *params, bool isolate) {
     /* Retail treats a null trigger as a no-op; maps with optional systems rely on it. */
     if (!params->trigger) return false;
@@ -1353,11 +1353,14 @@ static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t co
     ctx->playerState = params->event_player ? params->event_player : jass_eventplayer(params->unit);
     ctx->localPlayerState = currentplayer, ctx->timer = currenttimer;
     if (params->region) ctx->region = params->region;
-    /* A null condition passes, as in retail. */
-    FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions)
-        if (cond->expr && (!(isolate ? jass_evaluatecode_event(j, cond->expr, &e) : jass_evaluatecode(j, cond->expr, &e)) || !e.value))
-            return false;
-    return true;
+    bool passed = true;
+    FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions) {
+        if (!cond->expr) continue; /* A null condition passes, as in retail. */
+        bool const returned = isolate ? jass_evaluatecode_event(j, cond->expr, &e) : jass_evaluatecode(j, cond->expr, &e);
+        if (!returned) return false;
+        if (!e.value) passed = false;
+    }
+    return passed;
 }
 
 bool jass_evaluatetrigger(jass_t *j, trigger_t *trigger, edict_t *unit) {
@@ -1767,6 +1770,14 @@ bool is_handle_convertible(jassType_t const *from, jassType_t const *to) {
     }
 }
 
+/* Exact native names also work with scripts that omit a handle type declaration. */
+bool jass_handletypeis(jass_t const *j, cstring_t actual, cstring_t expected) {
+    if (!strcmp(actual, expected)) return true;
+    jassType_t const *from = find_type(j, actual);
+    jassType_t const *to = find_type(j, expected);
+    return from && to && is_handle_convertible(from, to);
+}
+
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index) {
     (void)j;
     return jass_arrayensure(dest, index);
@@ -2110,6 +2121,13 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {
 handle_t jass_checkidentity(jass_t *j, int index, cstring_t type) {
     jassVar_t const *var = jass_stackvalue(j, index);
     return jass_handleended(var) ? var->value : jass_checkhandle(j, index, type);
+}
+
+/* Generic native parameters (such as widget) need the value's concrete type. */
+cstring_t jass_handletypename(jass_t *j, int index) {
+    jassVar_t const *var = jass_stackvalue(j, index);
+    jassType_t const *type = var->ref ? var->ref->type : NULL;
+    return type ? type->name : NULL;
 }
 
 /* The type the handle was pushed with decides, not the `handle` parameter it was passed through (jassref_t.type). */
@@ -2640,8 +2658,7 @@ static void jass_set_value(jass_t *j, jassAssign_t const *a) {
         float before = jass_numbervalue(a->dest);
         jass_assign(j, a->dest, j->stack + jass_top(j), a->lanewrite);
         jass_discard(j, stack);
-        if (a->name && jass_host.VariableChanged &&
-            (jass_getvarbasetype(a->dest) == jasstype_integer || jass_getvarbasetype(a->dest) == jasstype_real))
+        if (a->name && jass_host.VariableChanged && jass_getvarbasetype(a->dest) == jasstype_real)
             jass_host.VariableChanged(a->name, before, jass_numbervalue(a->dest));
     }
 }

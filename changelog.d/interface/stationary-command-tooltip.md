@@ -1,0 +1,1 @@
+- **Command tooltips follow the button under a stationary cursor.** Changing selection refreshes the tooltip for the new command and clears it when the cell is empty.

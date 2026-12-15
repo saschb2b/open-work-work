@@ -254,6 +254,11 @@ Implemented campaign-cache operations:
 - `FlushGameCache`, `FlushStoredMission`
 - all typed `FlushStored*` operations
 
+`FlushGameCache` clears the cache and retires that handle. Later stores through it leave the cache empty.
+`FlushStoredMission` and typed flushes leave a live cache writable. A fresh `InitGameCache` handle can store
+values independently, including when it opens the same named cache. Measured in 1.29.2
+([#1919](https://github.com/saschb2b/open-work-work/issues/1919)).
+
 `SyncStored*` currently consumes/validates its arguments but is a no-op. That is
 sufficient for the local single-player campaign path; multiplayer synchronization
 semantics remain separate work.

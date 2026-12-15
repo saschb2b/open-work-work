@@ -270,6 +270,23 @@ retail; 0.1 to 0.3 s with the second drain, the rest being the 0.1 s tick). Both
 so the order within a frame is the order the events were raised: attacked, damaged, death. Tests:
 `wc3_event_same_frame.*`, `wc3_attack_new_unit_swing.*`.
 
+## Player-state and variable limits
+
+`SetPlayerState` runs each qualifying subscription before returning when the effective value changes. On Lost
+Temple a gold limit of at least 500 fired for 500, 600 and 700 in the sequence 450, 500, 600, 600, 100, 700. The
+second 600 produced no event. A scripted food change can fire the upkeep tax subscription during the same call.
+The frame pass still detects engine-originated changes as crossings. Both paths keep the saved baseline in storage
+units, including the income percentage for upkeep. Callbacks compare and read the script-facing tax percentage.
+
+Real global writes also run qualifying variable limit callbacks during assignment. The Lost Temple control tested
+plain and `udg_` names for both real and integer globals. Only the reals fired, including a changed value that
+still met the limit. Repeating the same real value produced no event.
+
+Immediate limit callbacks run newest registration first, including after a registration reuses a retired slot.
+Each write captures the matching registrations before callbacks begin. A nested write dispatches its own matches
+immediately, and a retired registration cannot dispatch through a replacement. The save records registration
+order separately from the queued-event ordinal. See [save/load](save-load.md).
+
 ## Spell events
 
 The five spell events fire on the [cast phases](spell-cast-phases.md#trigger-events), each in its player form and

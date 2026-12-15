@@ -99,7 +99,7 @@ TEST(wc3_unit_facing, spawn_and_placement_set_both_angles) {
         "  local gamecache c = InitGameCache(\"oww-test-unit-facing-memory-only.w3v\")\n"
         "  set u = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 135.0)\n"
         "  call BJassAssert(near(GetUnitFacing(u), 135.0), \"a new unit shows its facing\")\n"
-        "  call FlushGameCache(c)\n"
+        "  call FlushStoredMission(c, \"m\")\n"
         "  call BJassAssert(StoreUnit(c, \"m\", \"k\", u), \"StoreUnit failed\")\n"
         "  call RemoveUnit(u)\n"
         "  set u = RestoreUnit(c, \"m\", \"k\", Player(0), 512.0, -256.0, 200.0)\n"

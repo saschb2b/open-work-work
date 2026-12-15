@@ -122,8 +122,7 @@ than adding fountain rawcode checks.
 
 `UnitBalance.regenType` (`uhrt`) gates the unit's *natural* HP regeneration. It must not
 gate an external healing aura. `G_RunEntity` therefore computes regeneration aura HP
-separately and adds natural/Strength/Unholy regeneration only when `G_UnitRegeneratesHP`
-allows it.
+separately. `G_UnitRegeneratesHP` gates base HP regeneration. Strength and Unholy Aura have their own rules.
 
 This matters for units whose authored natural regeneration is `none`, `night`, or (until
 blight exists) `blight`: an eligible Fountain of Health can still restore them.
@@ -139,6 +138,21 @@ for a trained unit is unmeasured.
 Mana regeneration remains the existing per-second path plus the new `Aarm` contribution.
 All values are multiplied by `FRAMETIME / 1000.0f`, so the authored rates remain per-second
 rather than per-frame.
+
+### Script-paused Heroes
+
+Retail 1.29.2 suspends the Hero's Strength and natural mana regeneration on `PauseUnit(true)`, even after a Hero
+has already regenerated or had its attributes edited. Base HP regeneration runs throughout. Paused and unpaused
+Priests both keep their normal HP and mana rates.
+
+While paused, `SetHeroStr` starts the Strength rate and `SetHeroInt` starts the Intelligence rate independently.
+Either call starts its rate even when the attribute value stays the same. Agility has no effect. Raising the
+Hero's level starts both rates. Repeating `PauseUnit(true)` keeps those refreshes, while releasing the pause and
+starting a new one clears them. The engine saves the two refreshes with the unit's pause flags.
+
+`tools/parity/probes/paused-hero-regeneration.j` measures these rates in 1.5 s windows. Its paused level-1
+Archmage gains 0.375 HP and 0 mana. A paused Strength-30 Archmage gains 2.625 HP and 0 mana, and a paused
+Intelligence-30 Archmage gains 0.375 HP and 2.250 mana.
 
 ## Presentation
 

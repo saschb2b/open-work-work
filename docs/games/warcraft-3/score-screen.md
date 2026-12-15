@@ -14,7 +14,7 @@ map copies, repack them safely, and compare UnitBalance variants, see
 The raw score counters are simulation-authored as described in the preceding
 foundation patch. Four **unverified guesses** now return values through
 `GetPlayerScore` and are also shown on the result screen. They are deliberately
-separated from the accounting hooks in `g_score.c` and tagged `GUESS`:
+separated from the accounting hooks in `session/g_score.c` and tagged `GUESS`:
 
 | Player score | Temporary algorithm (NOT confirmed retail) |
 |---|---|
@@ -138,7 +138,7 @@ Raw counters from the frozen snapshot populate known columns. The initial
 patch showed `-` for untracked Heroes Used, Experience Gained and Resources
 Traded; these now have tracking/provisional projections as described below.
 Technology percentage and component aggregate weights retain explicit `GUESS`
-comments in `g_score.c`; the overall sum is supported by the retail reference. Highlighting the
+comments in `session/g_score.c`; the overall sum is supported by the retail reference. Highlighting the
 highest positive score per column is an additional **presentation guess**
 inferred from the screenshot, not verified retail sorting logic.
 

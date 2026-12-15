@@ -476,8 +476,8 @@ bool check_jass(cstring_t func) {
 /* Wintermaul DV 4 starts every level when the creep player's food used "becomes Less than or equal to 0"
  * (TriggerRegisterPlayerStateEvent; retail TriggerStrings.txt words the event "becomes"): two seconds in it kills a
  * placeholder unit that uses 10 food, and later the last creep of a wave dying or leaking does the same. The native
- * registered nothing, so no level ever started. The event fires when the state enters the limit, through the frame
- * scheduler, and not again while it stays there; GetTriggerPlayer and GetEventPlayerState name the change. */
+ * registered nothing, so no level ever started. Engine changes fire on a crossing in the frame scheduler.
+ * GetTriggerPlayer and GetEventPlayerState name the change. */
 TEST(wc3_custom_maps, player_state_event_fires_when_the_state_becomes_the_limit) {
     setup_test_world();
     T_ASSERT(run_test_jass(
@@ -503,9 +503,6 @@ TEST(wc3_custom_maps, player_state_event_fires_when_the_state_becomes_the_limit)
         "endfunction\n"
         "function LeakWave takes nothing returns nothing\n"
         "    call RemoveUnit(holder)\n"
-        "endfunction\n"
-        "function Pay takes nothing returns nothing\n"
-        "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) + 600)\n"
         "endfunction\n"
         "function Cleared0 takes nothing returns nothing\n"
         "    call BJassAssert(cleared == 0, \"no change yet\")\n"
@@ -543,10 +540,10 @@ TEST(wc3_custom_maps, player_state_event_fires_when_the_state_becomes_the_limit)
     globals.RunFrame(); /* RemoveUnit frees the unit, and its food, at the end of this frame */
     globals.RunFrame();
     T_ASSERT(check_jass("Cleared2"));
-    jass_callbyname(level.vm, "Pay", false);
+    G_AddResource(G_GetPlayerByNumber(0), PLAYERSTATE_RESOURCE_GOLD, 600);
     globals.RunFrame();
     T_ASSERT(check_jass("Rich1"));
-    jass_callbyname(level.vm, "Pay", false);
+    G_AddResource(G_GetPlayerByNumber(0), PLAYERSTATE_RESOURCE_GOLD, 600);
     globals.RunFrame();
     T_ASSERT(check_jass("Rich1"));
     T_ASSERT(!jass_rterror_pending(level.vm));

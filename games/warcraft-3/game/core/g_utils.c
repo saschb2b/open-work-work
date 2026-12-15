@@ -223,6 +223,8 @@ event_t *G_MakeEvent(EVENTTYPE type) {
         uintptr_t generation = evt->handle_generation;
         memset(evt, 0, sizeof(*evt)); evt->handle_generation = generation;
         evt->inuse = true; evt->type = type; evt->since = level.events.write;
+        if (type == EVENT_PLAYER_STATE_LIMIT || type == EVENT_GAME_VARIABLE_LIMIT)
+            evt->limit_order = ++level.events.last_limit_order;
         uint64_t *mask = G_EventTypeMask(type);
         if (i >= level.events.registry_high_water) level.events.registry_high_water = i + 1;
         if (mask) mask[i / 64] |= UINT64_C(1) << (i % 64);
@@ -294,6 +296,7 @@ uint32_t G_EventRegistryHighWater(void) {
 
 void G_RebuildEventRegistryCache(void) {
     uint32_t high_water = MAX_EVENTS;
+    level.events.last_limit_order = 0;
     memset(level.events.touch_trigger_mask, 0, sizeof(level.events.touch_trigger_mask));
     memset(level.events.game_state_event_mask, 0, sizeof(level.events.game_state_event_mask));
     memset(level.events.variable_event_mask, 0, sizeof(level.events.variable_event_mask));
@@ -304,6 +307,7 @@ void G_RebuildEventRegistryCache(void) {
         event_t const *event = &level.events.handlers[i];
         uint64_t *mask = event->inuse ? G_EventTypeMask(event->type) : NULL;
         if (mask) mask[i / 64] |= UINT64_C(1) << (i % 64);
+        if (event->inuse) level.events.last_limit_order = MAX(level.events.last_limit_order, event->limit_order);
     }
 }
 
@@ -845,6 +849,7 @@ void G_InitPlayerAlliances(mapInfo_t const *mapinfo) {
 }
 
 void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE type, bool value) {
+    if (type == ALLIANCE_PASSIVE && p1->number == p2->number) return;
     uint32_t const flag = 1u << type;
     uint32_t const before = level.alliances[p1->number][p2->number];
 
@@ -873,6 +878,7 @@ void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE 
 }
 
 bool G_GetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE type) {
+    if (type == ALLIANCE_PASSIVE && p1->number == p2->number) return true;
     return level.alliances[p1->number][p2->number] & (1 << type);
 }
 

@@ -1601,6 +1601,7 @@ typedef struct {
 /* JASS hashtable handle owning script key/value entries across trigger calls. */
 struct ghashtable_s {
     bool inuse;
+    bool retired; /* whole flush leaves the registry handle reserved */
     uint32_t num_entries, capacity; /* capacity is runtime only; entries pointer is not in the level schema */
     hashtableEntry_t *entries;
 };
@@ -1718,6 +1719,7 @@ typedef struct {
     PATHSTR campaign;
     uint32_t num_entries;
     bool dirty;
+    bool retired; /* whole flush retires this handle, not the named sidecar */
     gameCacheEntry_t entries[MAX_GAMECACHE_ENTRIES];
 } gameCache_t;
 
@@ -2736,6 +2738,8 @@ typedef enum {
     UNIT_FLAG_SCRIPT_PAUSED = 1u << 12, /* PauseUnit ownership, separate from transform/cargo pauses */
     UNIT_FLAG_TRAINING_TOKEN = 1u << 13, /* queued hero paid for with a hero token; cancelling returns the token */
     UNIT_FLAG_SPECIAL_EFFECT = 1u << 14, /* G_SpawnModelEffect's art: owned by nobody in snapshots (world/effect_sight.h) */
+    UNIT_FLAG_PAUSED_STRENGTH_REGEN = 1u << 15, /* a Strength refresh enables regeneration during the current PauseUnit */
+    UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN = 1u << 16, /* the independent Intelligence refresh */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -2978,9 +2982,10 @@ struct gevent_s {
     uint32_t state;
     uint32_t limitop;
     float limitval;
-    float limit_seen; /* player-state events: the state as the last frame's check saw it (G_CheckPlayerStateEvents) */
+    float limit_seen; /* player-state events: baseline in the same units as the stored stat */
     cstring_t variable;
     uint32_t since; /* level.events.write when registered: an event queued before it never reaches it (#937) */
+    uint32_t limit_order; /* registration order for immediate player-state and variable limit callbacks */
     bool inuse;
     uint32_t handle_generation;
     uint8_t generation_exhausted;
@@ -3010,6 +3015,7 @@ typedef struct {
     uint32_t capacity;
     uint32_t write, read;
     uint32_t registry_high_water; /* derived: highest occupied handler slot plus one */
+    uint32_t last_limit_order; /* derived after load from the live limit subscriptions */
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
     uint64_t game_state_event_mask[MAX_EVENTS / 64]; /* derived slots for game-state-limit subscriptions */
     uint64_t variable_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterVariableEvent subscriptions */

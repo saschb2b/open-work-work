@@ -137,8 +137,9 @@ TEST(wc3_jass_player_state_defaults, upkeep_threshold_only_crosses_once_across_r
         "function main takes nothing returns nothing\n"
         "  local player p = Player(0)\n"
         "  call TriggerRegisterPlayerStateEvent(CreateTrigger(), p, ConvertPlayerState(13), GREATER_THAN_OR_EQUAL, 30.0)\n"
-        "  call SetPlayerState(p, ConvertPlayerState(5), 51)\n"
         "endfunction\n"));
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 51;
+    G_RecomputePlayerUpkeep(&game.clients[0]);
     FOR_EACH_EVENT(evt) if (evt->type == EVENT_PLAYER_STATE_LIMIT) registration = evt;
     T_NOT_NULL(registration);
     if (!registration) return;

@@ -61,7 +61,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Cargo | `s_cargo.c` | first load or corpse-cargo claim | `cargo_drop_all` empties it; teardown |
 | Soul Trap | `s_item.c` | capture attaches carrier and target records | `soul_trap_free_unused` frees empty records |
 | Research | `s_train.c`, `g_building.c` | research queue items and in-place building upgrades; the whole record is written at queue time | completion/cancel free the queue item or the upgrade record |
-| Food | `g_food.c` | first non-zero food used/made transaction | entity teardown; ownership transfer and HUD queries check presence |
+| Food | `units/g_food.c` | first non-zero food used/made transaction | entity teardown; ownership transfer and HUD queries check presence |
 | Stock | `g_stock.c` | shop slot assignment or first stock initialization | entity teardown; stock lists are rewritten in place |
 | Channel | `s_spell.c` and the spell owners | cast begin, channel thinkers, fixed-target missiles and markers | entity teardown; `code` 0 marks an idle record whose `serial` keeps increasing |
 | Destructable | `g_destructable.c`, `g_spawn.c` | destructable spawn; map-placed instances keep it for their whole life | entity teardown; death keeps the record for loot and pathing |

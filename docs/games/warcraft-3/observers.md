@@ -71,7 +71,7 @@ writes the count (`LAN_CountText`); a running game listed for a rejoin shows non
 | The game gives that player the `PLAYERSTATE_OBSERVER` stat, which `IsPlayerObserver` and `GetPlayerState(.., PLAYER_STATE_OBSERVER)` answer | `G_InitMapPlayer` in `g_spawn.c`, `api_player.h` |
 | Vision: an observer shares every player's sight (not neutral's); its map is explored after `config()` | `G_ObserverSharesVision`, `G_ObserversAfterConfig` in `g_observers.c`, called from `G_FowPlayersShareVision` and `G_GameOptionsAfterConfig` |
 | The end: Blizzard.j's `MeleeRemoveObservers` removes each observer with `PLAYER_GAME_RESULT_NEUTRAL`, which shows "Game over." (`GAMEOVER_NEUTRAL`) over OK (`GAMEOVER_OK`) | `G_RemovePlayerWithResult` in `g_events.c`, `UI_ShowGameResult` in `hud/hud_game_result.c` |
-| The score screen leaves observers out | `G_ScorePlayerEligible` in `g_score.c` |
+| The score screen leaves observers out | `G_ScorePlayerEligible` in `session/g_score.c` |
 | The resource bar shows the viewed player: a player's own, an observer's selected unit's owner's (nobody's, 0/0/0, with nothing of a player's selected) | `G_ResourceBarClient` in `g_observers.c`, `G_RefreshResourceBar` in `hud/hud_infopanel.c` |
 | A player's gold, lumber and food texts are bound to its own stats; an observer's carry the values as text (no stat of its own holds them) and the upkeep slot names the viewed player in white | `UI_SetResourceTexts` in `hud/hud_console.c` |
 | Selecting another player's unit re-sends the observer's bar even when the values match: `hud.res_view` keeps whom each bar showed, runtime-only, so the save is unchanged | `G_RefreshResourceBar` |

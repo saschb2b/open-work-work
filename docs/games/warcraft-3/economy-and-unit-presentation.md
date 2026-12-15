@@ -807,6 +807,10 @@ paths that change them clamp the stored value to `[0, 0x5F5E0F6]` (99999990 tent
 | `0x4bde70` | adding to a player state (current + amount × 10) |
 | `0x4b59b0` | income shared out to players (gathered gold and lumber) |
 
+The JASS setter multiplies by ten in a signed 32-bit slot before the clamp. From a balance of 431, retail returned
+9999999 for 214748364, zero for 214748365, 44 for 429496774, and zero for 2000000000. Both resources behaved the
+same. Apply the wrap only at the script setter. Simulation income continues to clamp the available whole units.
+
 To check it again: find the NUL-terminated string `SetPlayerState` in the exe and turn its file offset into a virtual
 address through the PE section table (image base 0x400000 plus the section's address plus the offset into it), run
 `objdump -d --no-show-raw-insn -M intel` on the exe (MSYS2's `mingw64/bin/objdump.exe` does), and
@@ -816,6 +820,13 @@ address through the PE section table (image base 0x400000 plus the section's add
 Tests: `wc3_resource_cap.*` (SetPlayerState past 65535 and past the cap, income at the cap), the bounty, cheat and
 item tests in `t_combat.c`, `t_game.c` and `t_items.c`, `wc3_save.gold_and_lumber_past_65535_round_trip` and
 `net.all_player_stats_roundtrip_update_and_clear`.
+
+## Scripted food used
+
+`SetPlayerState` stores food used as a signed count in the existing player stat. Retail read back -3 and
+`INT32_MIN`, and creating a one-supply Peasant took -3 to -2. Food availability and shortage messages compare
+the sum of signed used food and the requested cost against the cap or ceiling in wide arithmetic. Score tracking
+retains its previous maximum when used food is negative. The regression is `wc3_jass_player_state_edges.*`.
 
 ## Unit-kill bounty
 
