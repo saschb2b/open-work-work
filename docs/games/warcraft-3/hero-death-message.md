@@ -38,7 +38,19 @@ In two 1.29.2 runs, 45 Paladins alternating between players 0 and 1 shared three
 The first had no suffix, the next used II and the last III. Each contained Granis Darkhammer twice and
 13 other names once each. Removing the first Paladin before the seventh creation and killing the second
 before the eighth did not restart that cycle. Checking only living Heroes for duplicate strings would
-miss both the repeated name and the suffix progression. Saves currently store each Hero's chosen name.
+miss both the repeated name and the suffix progression.
+
+`SP_CallSpawn` asks `units/hero_names.c` for a name only when the Hero has none. The old independent
+random picks could repeat any entry. Now each unit type draws without replacement across all owners.
+`UnitData.nameCount` (`upru`) gives the number of slots. Index into the nonempty `Propernames` (`upro`)
+entries modulo their length. Hpal has 14 strings and 15 slots, so the first string appears twice.
+With no positive count the engine uses the list length. A single slot keeps its plain name.
+
+On Lost Temple with a custom `war3map.w3u`, two strings and four slots gave two copies of each per
+cycle even when the script renamed and removed every Hero. Three strings and two slots gave only
+the first two through cycle V. One string and one slot stayed plain for ten creations.
+Compare sorted groups, since retail and the engine use different random orders.
+The map reset clears the draws. [Saves](save-load.md) keep them separately from each Hero's display name.
 
 `Herodeath` sits under `[Errors]` in the stock file, because its `[AdvisorStrings]` header is commented out. The
 line is read through `G_ResolveCommandErrorText`. That function picks the race's variant and lets a map's
