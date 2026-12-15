@@ -147,6 +147,22 @@ GetAttacker()    = attacker
 The attacked unit is `GAMEEVENT.edict`; the attacker is `GAMEEVENT.source`.
 Destructable attacks do not synthesize unit-attacked events.
 
+## Changing a pending damage event
+
+On Lost Temple, `Probe_E5` in `tools/parity/probes/jass-events.j` sends 100 universal damage to a
+420-life Footman. The target's `EVENT_UNIT_DAMAGED` action reads 100 damage and 420 life, writes 7 with
+`BlzSetEventDamage`, and immediately reads 7. The caller sees 413 life after the native returns.
+
+`G_DispatchDamageEvent` gives the target's subscriptions the pending hit after the existing player-unit phase.
+Each action can read or change the same amount before the health write. A nested hit has its own damage context
+and restores the outer context afterward. On the retail follow-up probe a nested 20-point hit became 3 while
+the outer hit remained 7, and the next subscription saw 7. The same change kept a 1000-point hit from killing
+the target.
+
+Defend's deflection still publishes its queued zero-damage notification. The event queue and the JASS context
+each retain fractional damage through save and load. Tests `wc3_jass_target_damage_event.*`,
+`wc3_blz_damage_event.*` and `wc3_damage_fraction.*` cover these paths.
+
 ## Death events from a script kill
 
 `KillUnit` and a lethal `UnitDamageTarget` run the unit's death triggers (`EVENT_UNIT_DEATH`,
@@ -164,11 +180,12 @@ disabled. Ours queued the death for the frame's pass, after the trigger was enab
 at the start. A death in the simulation (combat, spells) queues and reaches its triggers at the end of its frame
 ([Events from the entity pass](#events-from-the-entity-pass)). Test: `wc3_kill_unit_events_now.*`.
 
-A lethal `SetUnitState` life write and a nonpositive `BlzSetUnitMaxHP` on a live unit also run death callbacks
-before returning. On Lost Temple, retail ran the player-unit callback first and the unit callback second. Both saw
-zero life and a dead unit. A Blz maximum write had already installed its new maximum. `G_JassUnitStateDeath` uses
-the unit's normal death callback and delivers that pair in the measured order. Later writes to the corpse produce
-no repeat death. Tests `wc3_jass_unit_state_limits.*` cover the order and the boundary.
+On Lost Temple, `KillUnit`, a zero `SetWidgetLife` on a live unit, a lethal `SetUnitState` life write and
+a nonpositive `BlzSetUnitMaxHP` all ran player-unit death first and unit death second before returning. Both
+callbacks saw zero life and a dead unit. The Blz setter had already installed its new maximum. Each native uses
+its regular death callback, then `G_RunJassUnitDeathEventsNow` delivers that unit's pair in the measured order.
+Repeated writes to the corpse produce no repeat death. Tests `wc3_jass_script_death_order.*` and
+`wc3_jass_unit_state_limits.*` check the order, unit cleanup, and the life boundary.
 
 `CreateUnit`, `CreateUnitAtLoc`, `CreateUnitByName`, `CreateUnitAtLocByName` and `BlzCreateUnitWithSkin` run the new
 unit's order triggers the same way (`api_create_unit` in `api_unit.h`). In 1.29.2 a computer's new unit logged `stop`

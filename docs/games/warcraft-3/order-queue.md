@@ -310,6 +310,20 @@ Unmodified Stop still clears the FIFO before standing, and unmodified Hold Posit
 
 Open Work Work does not yet have Warsmash's per-ability `onCancelFromQueue()` reservation callback. Queued construction does not reserve gold/lumber at insertion time: the placement is validated when clicked, and `G_ExecuteBuildOrder()` revalidates command state and placement when that queued build actually begins. Spell queueing remains disabled because mana/cooldown/cast reservations need an explicit policy first.
 
+## Refused script orders
+
+In 1.29.2, a refused JASS order gives the script its return value with no command error text or voice (#2029).
+The game suppresses command errors during the native's order dispatch and leaves the scope before running the
+issued-order events. A command given by a click or hotkey still uses the normal error layer and sound.
+
+The `input-hud.j` s5-to-s1 transition exposed the difference. Stage 5 tries Footman, Rifleman, and Knight at the
+Barracks. Knight's first missing requirement is Lumber Mill. The Town Hall in stage 1 only inherits the visible
+error from stage 5.
+
+An accepted item pickup can become impossible if the unit's inventory fills during the walk. Its move retains
+whether it came from JASS so this later refusal behaves the same after a save and reload. A newly accepted pickup
+records its own origin, including when a player replaces a script's pickup.
+
 ## Save/load
 
 The queue is inline numeric data inside `edict_t`; it contains no process pointers, so it persists with the existing raw-edict save record without adding an `F_EDICT` field. Entity targets remain number + `spawn_time` and are re-resolved only at execution.

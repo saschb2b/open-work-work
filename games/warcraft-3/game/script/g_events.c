@@ -800,18 +800,6 @@ void G_RunEventsNow(void) {
     events_held_count = 0;
 }
 
-/* Retail runs EVENT_UNIT_DAMAGED before the damage lands, and maps rely on it to save a unit from a
- * lethal hit. Only a handler bound to this very unit needs that order; everything else stays queued. */
-void G_RunDamagedHandlersNow(edict_t *target) {
-    bool direct = false;
-    for (uint32_t event_index = 0; event_index < G_EventRegistryHighWater(); ++event_index) {
-        event_t *evt = &level.events.handlers[event_index];
-        if (!evt->inuse) continue;
-        if (evt->type == EVENT_UNIT_DAMAGED && evt->subject == target) { direct = true; break; }
-    }
-    if (direct) G_RunEvents();
-}
-
 #define MAX_DAMAGE_EVENT_DEPTH 16
 static jassDamageEvent_t g_damage_stack[MAX_DAMAGE_EVENT_DEPTH];
 static uint32_t g_damage_depth;
@@ -820,14 +808,49 @@ jassDamageEvent_t *G_CurrentDamageEvent(void) {
     return g_damage_depth ? &g_damage_stack[g_damage_depth - 1] : NULL;
 }
 
-/* Retail runs EVENT_UNIT_DAMAGING / EVENT_PLAYER_UNIT_DAMAGING (pre-mitigation)
- * and EVENT_PLAYER_UNIT_DAMAGED (post-mitigation) synchronously before HP is
- * reduced so BlzSetEventDamage can scale or block the hit in flight. */
-float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation) {
-    EVENTTYPE const unit_ev = pre_mitigation ? EVENT_UNIT_DAMAGING : EVENT_UNIT_DAMAGED;
+static void damage_event_call(event_t const *registration, jassDamageEvent_t const *frame) {
+    gameEvent_t const event = {
+        .type = registration->type,
+        .edict = frame->target,
+        .source = frame->source && frame->source->inuse ? frame->source : NULL,
+        .value = (int32_t)frame->damage,
+        .amount = frame->damage,
+        .is_attack = frame->is_attack,
+    };
+    event_call(registration->trigger, &event);
+}
+
+/* A callback can retire a subscription or add one while it runs. The current hit only reaches its captured
+ * subscriptions. The generation check protects a reused slot, including during a nested hit. */
+static void damage_event_target_handlers(jassDamageEvent_t *frame) {
+    struct { uint32_t slot, generation; } local[16], *refs = local;
+    uint32_t const high_water = G_EventRegistryHighWater();
+    uint32_t count = 0;
+    FOR_LOOP(i, high_water) {
+        event_t *evt = &level.events.handlers[i];
+        if (!evt->inuse || evt->type != EVENT_UNIT_DAMAGED || evt->subject != frame->target ||
+            !G_EventSubjectIsCurrent(evt)) continue;
+        if (count == sizeof(local) / sizeof(*local) && refs == local) {
+            refs = gi.MemAlloc(high_water * sizeof(*refs));
+            memcpy(refs, local, sizeof(local));
+        }
+        refs[count].slot = i;
+        refs[count++].generation = evt->handle_generation;
+    }
+    FOR_LOOP(i, count) {
+        event_t *evt = &level.events.handlers[refs[i].slot];
+        if (!evt->inuse || evt->handle_generation != refs[i].generation || !G_EventSubjectIsCurrent(evt)) continue;
+        damage_event_call(evt, frame);
+        if (!frame->target->inuse || M_IsDead(frame->target)) break;
+    }
+    if (refs != local) gi.MemFree(refs);
+}
+
+/* Target-unit damage callbacks run after the player phase and before HP is reduced. Each can change the pending hit
+ * through BlzSetEventDamage. Defend's separate zero-damage notification stays on its existing event path. */
+float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation, bool deflected) {
     EVENTTYPE const player_ev = pre_mitigation ? EVENT_PLAYER_UNIT_DAMAGING : EVENT_PLAYER_UNIT_DAMAGED;
     edict_t *target = ev ? ev->target : NULL;
-    edict_t *attacker = ev ? ev->source : NULL;
     edict_t *owner_ent;
     jassDamageEvent_t *frame;
     if (!ev || !level.vm || !target || !target->inuse || g_damage_depth >= MAX_DAMAGE_EVENT_DEPTH)
@@ -840,20 +863,14 @@ float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation) {
         bool match;
         if (!e->inuse || !G_EventSubjectIsCurrent(e)) continue;
         if (e->type == player_ev) match = (e->subject == owner_ent);
-        else if (pre_mitigation && e->type == unit_ev) match = (e->subject == target);
+        else if (pre_mitigation && e->type == EVENT_UNIT_DAMAGING) match = (e->subject == target);
         else continue;
         if (!match) continue;
-        gameEvent_t evt = {
-            .type = e->type,
-            .edict = target,
-            .source = attacker && attacker->inuse ? attacker : NULL,
-            .value = (int32_t)frame->damage,
-            .amount = frame->damage,
-            .is_attack = frame->is_attack,
-        };
-        jass_calltriggerevent_now(level.vm, e->trigger, &evt);
+        damage_event_call(e, frame);
         if (!target->inuse || M_IsDead(target)) break;
     }
+    if (!pre_mitigation && !deflected && frame->damage > 0.0f && target->inuse && !M_IsDead(target))
+        damage_event_target_handlers(frame);
     *ev = *frame;
     g_damage_depth--;
     return ev->damage;

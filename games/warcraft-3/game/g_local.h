@@ -26,6 +26,7 @@
 #include "g_unitrow.h"
 #include "jass/jlex.h"
 #include "world/g_day_night.h"
+#include "audio/volume_groups.h"
 
 /* Investigative score/result traces only. Arguments are not evaluated unless
  * WC3_DEBUG_SCORE=1 enables this instrumentation for the game module. */
@@ -897,6 +898,7 @@ struct client_s {
     messageLog_t message_log;
     struct { uint8_t to, player; } chat; /* Enter's chatTo_t and a private line's player number; saved raw */
     wc3MusicState_t music; /* client-local Warcraft music semantics; synced on ClientBegin */
+    wc3VolumeGroups_t volume_groups;
     uint32_t cinematic_end_time;       /* game time (ms) when current SetCinematicScene expires, 0 = none */
     uint32_t cinematic_voice_end_time; /* game time (ms) when Portrait Talk becomes Portrait, 0 = not talking */
 };
@@ -1457,6 +1459,7 @@ typedef struct gtriggercondition_s {
 struct gtrigger_s {
     gTriggerAction_t *actions;
     gTriggerCondition_t *conditions;
+    uint32_t eval_count, exec_count; /* runtime counters for trigger dispatch and ResetTrigger */
     bool disabled;
     bool destroyed;        /* runtime only: DestroyTrigger ran; the slot may be reused (G_AllocJassTrigger) */
     uint32_t destroyed_at; /* level.time of DestroyTrigger */
@@ -2595,6 +2598,7 @@ typedef struct {
     bool resource_return_explicit; /* one-shot player Return, not automatic Resume */
     unitOrderQueue_t queue; /* Shift orders retained across travel/attack/work transitions */
     edict_t *item_drop; /* carried item owned by a pending point-drop/give approach */
+    bool item_pickup_scripted; /* origin of the pending item pickup */
 } unitOrders_t;
 
 /* Destination-owned flow cache and waypoint incarnation; allocated only for routing targets. */
@@ -5039,8 +5043,7 @@ typedef struct {
     uint32_t weapon_type; /* common.j WEAPON_TYPE_* (0=WHOKNOWS) */
 } jassDamageEvent_t;
 
-void G_RunDamagedHandlersNow(edict_t *target);
-float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation);
+float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation, bool deflected);
 jassDamageEvent_t *G_CurrentDamageEvent(void);
 void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack);
 void T_DamageDeflected(edict_t *target, edict_t *attacker); /* a hit Defend deflects: the event with 0 and the answer */

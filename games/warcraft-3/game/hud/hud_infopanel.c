@@ -293,17 +293,19 @@ static void FormatArmorValue(char *buffer, size_t buffer_size, edict_t const *en
     float const temporary_bonus = ent->unit_state ? ent->unit_state->temporary_armor_bonus : 0.0f;
     float const total = G_UnitArmorValue(ent);
     float const base_raw = (ent->unit_state ? ent->unit_state->armor_value : 0.0f) - temporary_bonus;
-    /* Retail 1.29.2 truncates fractional armor toward zero and displays aura/buff/item armor as green +N. */
-    int32_t const base = (int32_t)base_raw;
-    int32_t const bonus = (int32_t)lroundf(total - base_raw);
+    float const bonus = total - base_raw;
+    long const base = lroundf(base_raw);
 
-    if (bonus > 0) {
-        snprintf(buffer, buffer_size, "%ld |cff00ff00+%ld|r", (long)base, (long)bonus);
-    } else if (bonus < 0) {
-        snprintf(buffer, buffer_size, "%ld |cffff0000%ld|r", (long)base, (long)bonus);
-    } else {
-        snprintf(buffer, buffer_size, "%ld", (long)base);
+    if (bonus == 0.0f) {
+        snprintf(buffer, buffer_size, "%ld", base);
+        return;
     }
+
+    /* Adding a whole bonus back to the base avoids rounding noise from subtracting fractional armor. */
+    bool const whole = base_raw + roundf(bonus) == total;
+    cstring_t const color = bonus > 0.0f ? "|cff00ff00" : "|cffff0000";
+    double const shown_bonus = round((double)bonus * 10.0) / 10.0;
+    snprintf(buffer, buffer_size, "%ld %s%+.*f|r", base, color, whole ? 0 : 1, shown_bonus);
 }
 
 /* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */

@@ -1,5 +1,6 @@
 #include "games/warcraft-3/common/minimap.h"
 #include "g_minimap_markers.h"
+#include "script/unit_state_death.h"
 
 extern player_t *currentplayer;
 
@@ -254,6 +255,8 @@ uint32_t SubString(jass_t *j) {
     if (!len || start > len) return jass_pushnullhandle(j, "string");
     if (start < 0) start = 0;
     if (end > len) end = len;
+    /* Retail treats a nonnegative end before the start as an open-ended slice. */
+    if (end >= 0 && end < start) end = len;
     if (start >= end) return jass_pushstring(j, "");
     int32_t n = end - start;
     char *buf = gi.MemAlloc(n + 1);
@@ -1037,14 +1040,13 @@ uint32_t SetWidgetLife(jass_t *j) {
     float newLife = jass_checknumber(j, 2);
     if (whichWidget) {
         bool const was_dead = M_IsDead(whichWidget);
-        float const oldLife = whichWidget->health.value;
+        bool const kills = whichWidget->health.value > 0.0f && !was_dead && newLife <= 0.0f && whichWidget->die;
+        bool const unit_death = kills && (whichWidget->s.flags & EF_UNIT);
+        uint32_t const start = level.events.write;
         G_SetHealth(whichWidget, newLife);
-        /* Match SetUnitState(UNIT_STATE_LIFE): setting a live widget's life
-         * to zero must run its death lifecycle, not leave a zero-life entity
-         * without death events or cleanup. */
-        if (oldLife > 0.0f && newLife <= 0.0f && !(whichWidget->svflags & SVF_DEADMONSTER) && whichWidget->die)
-            whichWidget->die(whichWidget, NULL);
+        if (kills) whichWidget->die(whichWidget, NULL);
         if ((whichWidget->s.flags & EF_FOW_BLOCKER) && was_dead != M_IsDead(whichWidget)) G_FowMarkBlockersDirty();
+        if (unit_death) G_RunJassUnitDeathEventsNow(whichWidget, start);
     }
     return 0;
 }

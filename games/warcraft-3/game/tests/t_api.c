@@ -10337,7 +10337,9 @@ TEST(wc3_api, removed_damage_source_does_not_cancel_live_subject_event) {
     T_NOT_NULL(target);
     G_SetHealth(target, 500);
     queued_before = level.events.write;
-    T_Damage(target, attacker, 25);
+    gameEvent_t *published = G_PublishEventWithValue(target, EVENT_UNIT_DAMAGED, attacker, 25);
+    T_NOT_NULL(published);
+    if (published) published->amount = 25.0f;
     T_ASSERT(level.events.write > queued_before);
     for (uint32_t i = queued_before; i < level.events.write; i++) {
         gameEvent_t *queued = G_QueuedEvent(i);
@@ -11003,6 +11005,7 @@ TEST(wc3_api, game_save_event_registration_survives_snapshot) {
     remove(filename);
 }
 
+/* A nonlethal life write leaves the limit event queued until the frame pass. */
 TEST(wc3_api, destroy_trigger_retires_registered_and_queued_events) {
     uint32_t active_events = 0;
     uint32_t queued_response_events = 0;
@@ -11025,9 +11028,9 @@ TEST(wc3_api, destroy_trigger_retires_registered_and_queued_events) {
         "  set watched = CreateTrigger()\n"
         "  set subject = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
         "  call TriggerAddAction(watched, function on_life)\n"
-        "  call TriggerRegisterUnitStateEvent(watched, subject, ConvertUnitState(0), ConvertLimitOp(1), 0.0)\n"
+        "  call TriggerRegisterUnitStateEvent(watched, subject, ConvertUnitState(0), ConvertLimitOp(1), 50.0)\n"
         "  call SetWidgetLife(subject, 100.0)\n"
-        "  call SetWidgetLife(subject, 0.0)\n"
+        "  call SetWidgetLife(subject, 25.0)\n"
         "  call DestroyTrigger(watched)\n"
         "endfunction\n"));
 
