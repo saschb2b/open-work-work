@@ -510,7 +510,7 @@ static ability_t abilitylist[] = {
     { "Amfl", CAbilityManaFlare, AB_SPELL | AB_TOGGLE | AB_UPDATE | AB_STATUS_EVENTS, SPELL_TARGET_NONE, mana_flare_orders },  /* Mana Flare */
     { "Apsh", CAbilityPhaseShift, AB_SPELL | AB_AUTOCAST },  /* Phase Shift */
     { "Aetl", CAbilityEthereal, AB_PASSIVE },  /* Ethereal */
-    { "Agra", CAbilityGrabTree, AB_SPELL, SPELL_TARGET_POINT, grabtree_orders },  /* War Club */
+    { "Agra", CAbilityGrabTree, AB_SPELL | AB_ENGINE_EVENTS, SPELL_TARGET_POINT, grabtree_orders },  /* War Club */
     { "Assk", CAbilityHardenedSkin, AB_PASSIVE },  /* Hardened Skin */
     { "Arsk", CAbilityResistantSkin, AB_PASSIVE },  /* Resistant Skin */
     { "Atau", CAbilityTaunt, AB_SPELL },  /* Taunt */

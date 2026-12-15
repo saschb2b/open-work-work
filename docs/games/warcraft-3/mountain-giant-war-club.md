@@ -35,6 +35,25 @@ unit's authored **Attack 2**; Attack 1 remains intact.
 - `g_save.c` serializes both state fields; save envelope version 123 rejects
   older layouts. No entity pointer is stored for the consumed tree.
 
+## Computer reaction to damage
+
+`python3 tools/oww.py parity tools/parity/probes/giant-ai.j --record` runs eight Giants on Lost Temple
+without a melee AI script. The armed and disarmed Giants hit once by a paused Footman at 2.00 s both
+issued `grabtree` (852511) at 2.00 s in 1.29.2. The other pairs had an enemy with Attack removed
+ordered at them, a paused enemy nearby or no enemy. None issued War Club or Taunt in nine seconds.
+An ordinary Footman on Hold Position within melee reach is a poor control because it can still hit.
+
+`CAbilityGrabTree` receives `A_DAMAGED` through `AB_ENGINE_EVENTS`. The computer controller owns this
+reaction even without a VM. The ability sends the normal target order for the closest eligible local
+tree, preserving a pending cast or existing player order. The general AI spell policy stays unchanged.
+
+The local search covers the measured distances through 500 world units. In a separate control, remove
+map destructables, create one tree per Giant, then set the Giant's exact position from the tree's
+coordinates after placement. At 450, 499 and 500 the hit gave a tree order. A different site gave none
+at 501, while three others worked at 512, 513 and 550. Setting acquisition to 100 still allowed grabs
+at 300 and 450. Setting it to 900 did not give one at 700. The outer search and Taunt under repeated
+hits remain unresolved in #2345.
+
 ## Animation
 
 War Club uses the Mountain Giant model's `Upgrade` animation tag, according
