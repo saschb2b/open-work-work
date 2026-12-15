@@ -69,7 +69,7 @@ void G_SendOwnerMinimapAlert(edict_t *ent) {
 static uint32_t wc3_attack_alert_until[MAX_PLAYERS][4];
 
 /* An alert's kind, its index into wc3_attack_alert_until: town or not, own or an ally's, each with its own sound and
- * advisor text. BZ_COMPAT_GUESS: only own unit and town alerts were measured apart; an ally's are assumed apart too. */
+ * cooldown. BZ_COMPAT_GUESS: only own unit and town alerts were measured apart; an ally's are assumed apart too. */
 static uint32_t G_AttackAlertKind(bool allied, bool town) { return (allied ? 2 : 0) + town; }
 
 void G_ResetAttackAlerts(void) {
@@ -101,18 +101,6 @@ static void G_AttackAlertCommitCooldown(gameClient_t const *recipient, uint32_t 
     wc3_attack_alert_until[recipient->ps.number][kind] = G_Time() + (uint32_t)(wait * 1000.0f);
 }
 
-/* Retail CommandStrings comments out its [AdvisorStrings] header, leaving the
- * advisor keys under [Errors]. Prefer an explicit advisor section for overrides,
- * then read the stock legacy placement from Errors. */
-static cstring_t G_AttackAlertAdvisorString(bool allied, bool town) {
-    cstring_t key = allied
-        ? (town ? "Allytownattack" : "Allyunderattack")
-        : (town ? "Townattack" : "Unitattack");
-    cstring_t value = FindConfigValue("AdvisorStrings", key);
-    if (!value || !value[0]) value = FindConfigValue("Errors", key);
-    return value && value[0] ? G_LevelString(value) : NULL;
-}
-
 /* Replace the one retail %s player-name token without treating map data as a C
  * printf format string. Unknown percent sequences remain literal. */
 static cstring_t G_AttackAlertFormatAdvisor(cstring_t source, cstring_t player_name) {
@@ -140,23 +128,17 @@ static cstring_t G_AttackAlertFormatAdvisor(cstring_t source, cstring_t player_n
     return out;
 }
 
-static void G_AttackAlertShowAdvisor(gameClient_t *recipient, gameClient_t const *owner,
-                                     bool allied, bool town) {
-    edict_t *clent;
-    cstring_t text;
-
-    if (!recipient) return;
-    text = G_AttackAlertAdvisorString(allied, town);
+static void G_AttackAlertShowAllyUnitAdvisor(gameClient_t *recipient, gameClient_t const *owner) {
+    /* CommandStrings has a commented-out AdvisorStrings header, so the stock key is under Errors. */
+    cstring_t text = FindConfigValue("AdvisorStrings", "Allyunderattack");
+    if (!text || !text[0]) text = FindConfigValue("Errors", "Allyunderattack");
     if (!text || !text[0]) return;
-    if (allied) text = G_AttackAlertFormatAdvisor(text, owner && owner->ps.name ? owner->ps.name : "");
-    clent = G_GetPlayerEntityByNumber(recipient->ps.number);
+    text = G_AttackAlertFormatAdvisor(G_LevelString(text), owner && owner->ps.name ? owner->ps.name : "");
+    if (!text) return;
+    edict_t *clent = G_GetPlayerEntityByNumber(recipient->ps.number);
     if (!clent || !clent->client) return;
 
-    /* BZ_COMPAT_GUESS: the AdvisorStrings wording and alert semantics are retail
-     * data, but the exact advisor-message lifetime/fade is not recovered in-tree.
-     * Reuse the gameplay message overlay's automatic text-duration policy until a
-     * direct retail capture supplies dedicated timing. Transient text deliberately
-     * stays out of the Message Log. */
+    /* BZ_COMPAT_GUESS: a positive retail alert for an allied unit still needs a direct capture. */
     UI_ShowTransientText(clent, NULL, text, UI_MessageDuration(text));
 }
 
@@ -177,7 +159,8 @@ static void G_AttackAlertNotify(gameClient_t *recipient, edict_t *victim, bool a
     uint32_t const kind = G_AttackAlertKind(allied, town);
     if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, &victim->s.origin2, kind)) return;
     G_AttackAlertPlaySound(recipient, allied, town);
-    G_AttackAlertShowAdvisor(recipient, G_GetPlayerClientByNumber(victim->s.player), allied, town);
+    /* Own unit, own town, and allied town: retail uses the sound and ping without advisor text (#2073). */
+    if (allied && !town) G_AttackAlertShowAllyUnitAdvisor(recipient, G_GetPlayerClientByNumber(victim->s.player));
     /* An alert opens with the converging wedges (MINIMAP_PING_ALERT, measured, #749); it opened as a plain ping. */
     uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_ALERT;
     G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, flags);
