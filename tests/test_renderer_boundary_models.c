@@ -8,6 +8,7 @@
 #include "renderer/r_game.h"
 #include "renderer/r_shader.h"
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
+#include "test_renderer_boundary_tiles.h"
 
 /* A war3map.w3i (format 25) whose only content the test needs is its four margins. */
 static size_t rbm_w3i(uint8_t *out, int32_t const margins[4]) {
@@ -23,6 +24,7 @@ static size_t rbm_w3i(uint8_t *out, int32_t const margins[4]) {
 #include "test_renderer_boundary_model_edges.inc"
 #include "test_renderer_boundary_effect.inc"
 #include "test_renderer_boundary_footprint.inc"
+#include "test_renderer_boundary_terrain.inc"
 
 /* The probe's map: 64x64 tiles from (-4096, -4096), margins 6, 6, 4 and 8 tiles: the west edge at x = -3328. */
 TEST(renderer_boundary_models, a_model_64_outside_the_playable_edge_draws_black) {
@@ -32,6 +34,7 @@ TEST(renderer_boundary_models, a_model_64_outside_the_playable_edge_draws_black)
     uint8_t w3i[160];
     renderEntity_t ent = { 0 };
     tr.world = &map;
+    rbt_tiles(&map, margins);
     T_ASSERT(R_W3LoadMapInfo(w3i, rbm_w3i(w3i, margins)));
     tr.scene.fogBounds = R_FogBoundary();
     ent.origin = (vec3_t){ -3328 + 128, 0, 0 };

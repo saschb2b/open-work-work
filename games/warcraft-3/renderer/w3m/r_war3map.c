@@ -861,6 +861,7 @@ static void R_W3Retile(war3map_t *map, war3map_t *to) {
     map->grounds = to->grounds, map->num_grounds = to->num_grounds, map->cliffs = to->cliffs;
     map->num_cliffs = to->num_cliffs;
     map->width = to->width, map->height = to->height, map->center = to->center;
+    R_W3InvalidateBoundary();
     if (sized) R_W3Resized(map);
     if (tileset) R_W3OpenTilesetArchive(map->tileset), R_ResetBlightCache();
     if (tileset) R_LoadBlightTexture(map->tileset), R_LoadWaterStyle(map->tileset);
@@ -905,6 +906,7 @@ static bool R_W3ReadVertices(war3map_t *map, uint8_t const *block, uint32_t stri
             continue;
         }
         R_W3MarkMapVertex(map, x, y);
+        if (was.mapedge != verts[i].mapedge || was.boundary != verts[i].boundary) R_W3InvalidateBoundary();
         water |= was.water;
         changed++;
     }

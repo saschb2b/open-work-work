@@ -1,6 +1,6 @@
 /* 1.29.2's boundary tint (issue #1676): ground outside a map's playable area draws at 25/255 where it would draw
  * visible (UI\MiscData.txt [FogOfWar] BoundaryTerrain=230,0,0,0); fogged or never explored it keeps the fog's colours
- * (FoggedBoundaryTerrain = FoggedTerrain). The edge is war3map.w3i's margins, handed to the ground's program in the fog
+ * (FoggedBoundaryTerrain = FoggedTerrain). The edge comes from W3E tiles, handed to the ground's program in the fog
  * texture's coordinates; it ramps over one fog cell, as 1.29.2's does. Models take one weight each instead (#1766,
  * test_renderer_boundary_models.c).
  * docs/games/warcraft-3/fog-and-cinematics.md#the-boundary-tint. */
@@ -9,6 +9,7 @@
 #include "renderer/r_game.h"
 #include "renderer/r_shader.h"
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
+#include "test_renderer_boundary_tiles.h"
 
 #define FBT_DECL_SIZE 16384 // bytes; room for a program's generated uniform and varying declarations
 
@@ -30,6 +31,7 @@ TEST(renderer_fog_boundary, playable_edge_in_fog_coordinates) {
     war3map_t map = { .width = 193, .height = 97, .center = { -12544, -6400 } };
     uint8_t w3i[160];
     tr.world = &map;
+    rbt_tiles(&map, margins);
     T_ASSERT(R_W3LoadMapInfo(w3i, fbt_w3i(w3i, margins)));
     vec4_t edge = R_FogBoundary();
     T_FEQ(edge.x, 18.0f / 192.0f, 1e-6f);

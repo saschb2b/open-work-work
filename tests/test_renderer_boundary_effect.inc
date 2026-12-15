@@ -5,6 +5,7 @@ TEST(renderer_boundary_models, an_exempt_effect_keeps_its_colour_without_disabli
     uint8_t w3i[160];
     renderEntity_t effect = { .origin = { 0, -3784, 0 }, .flags = RF_NO_BOUNDARY_TINT };
     tr.world = &map;
+    rbt_tiles(&map, margins);
     T_ASSERT(R_W3LoadMapInfo(w3i, rbm_w3i(w3i, margins)));
     tr.scene.fogBounds = R_FogBoundary();
     T_FEQ(R_W3BoundaryObject(&effect), 0.0f, 0.0f);

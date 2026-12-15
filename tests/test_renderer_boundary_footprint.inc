@@ -7,6 +7,7 @@ TEST(renderer_boundary_models, footprint_centre_does_not_move_the_tint_threshold
     renderEntity_t unit = { .flags = RF_UNIT, .ground_snapshot_valid = true,
         .origin = { -3407, -16, 0 }, .ground_origin = { -3391, 0 } };
     tr.world = &map;
+    rbt_tiles(&map, margins);
     T_ASSERT(R_W3LoadMapInfo(w3i, rbm_w3i(w3i, margins)));
     tr.scene.fogBounds = R_FogBoundary();
     T_FEQ(R_W3BoundaryObject(&unit), 0, 0);

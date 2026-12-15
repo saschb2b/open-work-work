@@ -64,7 +64,7 @@ Open Work Work:
 
 ## The boundary tint
 
-1.29.2 darkens the ground outside a map's playable area (the terrain less `war3map.w3i`'s four margins), one colour
+1.29.2 darkens the ground along the border marked in `war3map.w3e`, one colour
 per fog state from `UI\MiscData.txt [FogOfWar]`: `BoundaryTerrain=230,0,0,0` where the ground would draw visible
 (25/255 of it left, the dark mask's level), `FoggedBoundaryTerrain=170,16,16,32` where fogged, the same as
 `FoggedTerrain`. Models have `BoundaryObject=255,0,0,0` and `FoggedBoundaryObject` = `FoggedObject`. The native
@@ -112,9 +112,24 @@ Open Work Work:
   as `u_boundary`. Instanced units carry it in their draw record's second texel, z. Both reach the fragment as
   `v_texcoord2.z` beside the fog coordinate.
 
-  In a separate control, editing the W3I margins alone moved the native visible boundary and left the retail
-  boundary at its original position. The threshold rows use the original map with its terrain and margins in
-  agreement.
+  **Measured in 1.29.2 (#2653).** On a flat 64×64 TFT map spanning ±4096, place trees at the original west,
+  south, east and north edges (−3328, −3584, 3328, 3072). Lock noon, turn off fog and mask, set camera bounds
+  to the world and shoot the southwest and northeast corners at 1280×720. Keep the camera, pathing and script
+  fixed. Each row starts from the original west/east/south/north widths of 6/6/4/8 tiles.
+
+  | Edit | Lit trees | Black trees |
+  |---|---|---|
+  | None, or only W3I margins to 7/5/5/7 | West, south | East, north |
+  | Move only W3E `mapedge` to 7/5/5/7 | East, north | West, south |
+  | Keep `mapedge` and add a `boundary` border of 7/5/5/7 | None | All four |
+  | Clear `mapedge` with no painted border | All four | None |
+
+  The ground moved with the trees' tint. `R_W3BoundaryWorld` finds the outer rectangle of tiles with both
+  flags clear. Each tile uses its southwest vertex (water word bit 14 and ground flags bit 7 in W3E v11).
+  The last vertex row and column start no tiles. Map loading, retiling and edits to either flag invalidate
+  the cached rectangle. The first fog view rebuilds it. This rectangle cannot describe isolated painted
+  patches or irregular cuts. The ground ramp and the model thresholds above are unchanged.
+  `R_MinimapWorld` still uses the live view rectangle or W3I margins for the picture, clicks and camera box.
 - **Point effects.** At the south edge in #2334, a normal `LTcr` crate drew black outside. The same
   `crates0.mdx` used as a point effect and the stock WheelBarrel effect each kept their colour. Inside the edge,
   and outside with boundary tint disabled, both forms kept their colour. Under normal fog and the dark mask

@@ -8,6 +8,10 @@
 #include "renderer/r_game.h"
 
 static w3MapInfo_t w3_map_info; /* the drawn map's; zero (no shore waves, the whole terrain) without a usable w3i */
+static rect_t w3_boundary; /* world units, shared by ground and model tint until the terrain changes */
+static bool w3_boundary_valid;
+
+void R_W3InvalidateBoundary(void) { w3_boundary_valid = false; }
 
 uint32_t R_W3MapFlags(void) { return w3_map_info.flags; }
 
@@ -15,6 +19,7 @@ uint32_t R_W3MapFlags(void) { return w3_map_info.flags; }
  * hold, are logged and dropped: no shore waves, or a minimap that spans the whole terrain; false then. */
 bool R_W3LoadMapInfo(uint8_t const *data, size_t size) {
     w3MapInfo_t info = { 0 };
+    R_W3InvalidateBoundary();
     w3_map_info = info;
     if (!R_W3ParseMapInfo(data, size, &info)) {
         if (data) fprintf(stderr, "WC3 renderer: invalid war3map.w3i; shore waves are off, the minimap shows the "
@@ -48,13 +53,37 @@ rect_t R_MinimapWorld(void) {
     return R_W3PlayableWorld();
 }
 
+/* #2653: changing W3I margins alone left the tint fixed in 1.29.2. Either W3E flag at a tile's southwest
+ * vertex can extend the dark border. Only complete outer strips move the rectangular shader bounds.
+ * Defer the scan until a fog view needs it so editor brush strokes without fog never walk the map. */
+static rect_t R_W3BoundaryWorld(void) {
+    war3map_t const *map = tr.world;
+    if (!map || !map->vertices) return (rect_t){ 0 };
+    if (w3_boundary_valid) return w3_boundary;
+    war3mapVertex_t const *v = map->vertices;
+    uint32_t left = map->width, bottom = map->height, right = 0, top = 0;
+    for (uint32_t y = 0; y + 1 < map->height; y++) {
+        for (uint32_t x = 0; x + 1 < map->width; x++) {
+            war3mapVertex_t const *tile = &v[y * map->width + x];
+            if (tile->mapedge || tile->boundary) continue;
+            left = MIN(left, x), bottom = MIN(bottom, y);
+            right = MAX(right, x + 1), top = MAX(top, y + 1);
+        }
+    }
+    w3_boundary_valid = true;
+    if (!right) return w3_boundary = (rect_t){ 0 };
+    w3_boundary = MAKE(rect_t, map->center.x + left * TILE_SIZE, map->center.y + bottom * TILE_SIZE,
+                       (right - left) * TILE_SIZE, (top - bottom) * TILE_SIZE);
+    return w3_boundary;
+}
+
 /* 1.29.2's BoundaryObject tint is one weight per model. The west and south thresholds start half a tile outside
  * the playable rectangle. East and north start at the rectangle's maximum coordinates (#1766, #2334).
  * A view without boundary tint, an exempt model, or a model drawn without fog has zero weight. */
 float R_W3BoundaryObject(renderEntity_t const *entity) {
     if (tr.scene.fogBounds.z <= tr.scene.fogBounds.x ||
         (entity->flags & (RF_NO_FOGOFWAR | RF_NO_BOUNDARY_TINT))) return 0.0f;
-    rect_t const a = R_W3PlayableWorld();
+    rect_t const a = R_W3BoundaryWorld();
     vec2_t const o = R_W3GroundOrigin(entity);
     float const half_tile = TILE_SIZE * 0.5f;
     return o.x <= a.x - half_tile || o.y <= a.y - half_tile ||
@@ -64,7 +93,7 @@ float R_W3BoundaryObject(renderEntity_t const *entity) {
 /* Where 1.29.2's boundary tint begins (#1676): the playable area in the fog texture's coordinates, (world - origin) /
  * size as R_SetupTextureMatrix maps v_texcoord2. The map's own edge: SetCameraBounds moves the minimap's area only. */
 vec4_t R_FogBoundary(void) {
-    rect_t const area = R_W3PlayableWorld();
+    rect_t const area = R_W3BoundaryWorld();
     vec2_t const at = R_WorldOrigin(), size = R_WorldSize();
     if (!tr.world || size.x <= 0 || size.y <= 0) return (vec4_t){ 0 };
     return (vec4_t){ (area.x - at.x) / size.x, (area.y - at.y) / size.y, (area.x + area.w - at.x) / size.x,
