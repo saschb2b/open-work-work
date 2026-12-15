@@ -1902,6 +1902,23 @@ bool CM_FindInnerApproachPointToFootprintForRadius(struct edict_s const *target,
         target, from, range, radius, true, out);
 }
 
+/* #1430. Outside local routing range a column can defer its turn while a step
+ * on the long axis still costs exactly as little as the best route. Blending
+ * in diagonal neighbours here funnels every column into the same row early. */
+bool CM_FlowStraightStep(uint32_t generation, vec2_t const *from, vec2_t *dir) {
+    if (!CM_ActivateCachedFlow(generation)) return false;
+    point2_t const p = LocationToPathMap(from);
+    if (!is_valid_point(p.x, p.y) || !is_valid_point(active_heatmap->target.x, active_heatmap->target.y)) return false;
+    int const x = active_heatmap->target.x - p.x, y = active_heatmap->target.y - p.y;
+    if (MAX(abs(x), abs(y)) <= PATH_ACCEL_MAX_DISTANCE || abs(x) == abs(y)) return false;
+    int const step = abs(x) > abs(y) ? (x > 0) : 2 + (y > 0);
+    int const next = (p.y + dy[step]) * pathmap.width + p.x + dx[step];
+    int const price = active_heatmap->prices[p.y * pathmap.width + p.x];
+    if (price == INT_MAX || active_heatmap->prices[next] != price - gv[step]) return false;
+    *dir = (vec2_t){ dx[step], dy[step] };
+    return true;
+}
+
 static vec2_t compute_flow_at(int const *prices_field, uint32_t x, uint32_t y, int radius_cells, uint8_t blocked_flags) {
     int prices[8];
     int min_price = INT_MAX;

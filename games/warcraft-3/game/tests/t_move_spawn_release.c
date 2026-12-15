@@ -23,7 +23,7 @@ void setup_test_world(void);
 #define MSR_TICKS 8 // simulation ticks watched; 1.29.2's last unit of 20 left at 0.55 s
 #define MSR_MAX 20 // units in the largest pile
 
-static bool msr_setup(int n, float collision, edict_t **units) {
+bool msr_setup(int n, float collision, edict_t **units) {
     enum { SIDE = 256 };
     static uint8_t cells[SIDE * SIDE];
     vec2_t const start = { -2560, 0 };

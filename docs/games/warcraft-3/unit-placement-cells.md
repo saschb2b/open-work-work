@@ -96,6 +96,19 @@ A walking unit of collision 0 and no Ghost meets other walkers as one of collisi
 it stands. When two walkers meet, the [stand-aside rule](move-yield.md#the-rule) decides which one stands. Static
 pathing still takes collision 0, so such a unit fits any gap.
 
+On long point orders these walkers keep their column while a cardinal step toward the goal
+along the longer axis drops the field price by exactly its cost (10). Outside the local
+accelerator's range, `CM_FlowStraightStep` checks that equality before steering blends the
+neighbours. The diagonal can drop the price by 14 and still be no cheaper. Once the straight
+step loses the tie the ordinary blend steers around the corner. Keep body routes on the blend.
+Applying the preference to those too lengthened Lost Temple s1's fourth walk from 7020 to 7668.
+
+`t_move_long_columns.c` puts an opening off the line between start and goal. After 65 ticks
+the two rows still differ by 256, with separate destinations or a shared point. Blending from
+the start moved each walker 384 to 524 sideways. The southbound case uses the start and goal
+from [#1430](https://github.com/saschb2b/open-work-work/issues/1430) with a synthetic wall.
+These tests isolate heading from the pace of a full Wintermaul wave.
+
 December 2026, `tools/parity/probes/zero-collision-crowd.j`, on a flat map whose Shade has collision 0 and no
 abilities, all at move speed 350, each ordered "move" on its own:
 
@@ -261,6 +274,17 @@ lane opens, adjacent cells can already overlap at walking radius. Allow a separa
 in that case, since closing the gap along the line cannot succeed. Shared
 destinations still use the column and gather rules above. Applying the same side steps there
 narrowed the centred gather to 162 across the walk, against 239 in 1.29.2.
+
+`t_move_pile_trail.c` follows the edge through the turn. Walkers 1, 2 and 9 of the two-cell
+pile face north and need another tick to turn south. Consuming the request while outside
+`PropWindow` lost that hop. Keep the request so the path service checks the side again.
+Only a translated hop sets the runtime navigation state `MOVE_NAV_SIDE_HOP`. Direct steering
+alone is ambiguous because egress can also start before a route exists. After a hop,
+check the next footprint along the goal axis against walkers heading the same
+way before turning back onto the route. Walker 6 waits after going north in the one-cell
+pile and walker 9 waits after going south in the two-cell pile. The check ends on leaving
+the departure square for the route. It does not reproduce every subsequent stop in #1608,
+including the one-cell walker 5's stand at x offset 54.
 
 At the right-angle crossing in #1608, two walkers of collision zero approach (512,0) from
 256 west and south at speed 350. One stood from 0.69 to 0.84 s in 1.29.2. The blocked walker

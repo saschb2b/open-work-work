@@ -474,6 +474,7 @@ bool  CM_ActivateCachedFlowForFlags(uint32_t generation, uint8_t blocked_flags);
 bool  CM_FlowReachedGoal(uint32_t generation, float x, float y);
 bool  CM_FlowCanReach(uint32_t generation, float x, float y);
 vec2_t get_flow_direction(uint32_t heatmapindex, float fnx, float fny);
+bool CM_FlowStraightStep(uint32_t generation, vec2_t const *from, vec2_t *dir);
 void CM_BakeStaticObstacles(void);
 void CM_InvalidatePathCache(void);
 void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells);

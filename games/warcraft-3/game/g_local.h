@@ -2472,7 +2472,7 @@ typedef struct {
 /* Active travel scratch owned by Move steering; absent after arrival, Stop, death or a stationary move. */
 typedef enum {
     MOVE_NAV_NONE, MOVE_NAV_MOVING, MOVE_NAV_WAITING, MOVE_NAV_PARTIAL,
-    MOVE_NAV_BLOCKED_RETRY, MOVE_NAV_APPROACH_REACHED
+    MOVE_NAV_BLOCKED_RETRY, MOVE_NAV_APPROACH_REACHED, MOVE_NAV_SIDE_HOP
 } moveNavState_t;
 
 typedef struct {
