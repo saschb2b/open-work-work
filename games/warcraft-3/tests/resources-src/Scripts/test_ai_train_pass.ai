@@ -1,0 +1,8 @@
+function main takes nothing returns nothing
+    loop
+        if GetUnitCount('h0FP') < GetUnitCountDone('h0FP') + 1 then
+            call SetProduce(1, 'h0FP', -1)
+        endif
+        call Sleep(2.0)
+    endloop
+endfunction

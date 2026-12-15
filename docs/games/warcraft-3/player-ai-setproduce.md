@@ -90,17 +90,31 @@ Barracks another Peasant built and got no order for its whole 60.07 s; Auto Repa
 builder works on (`skills/s_repair.c`, `t_autorepair_construction.c`), while the player's own Repair order still
 power-builds. With these the first Footman starts at 76.1 against 74.1 (the Barracks began 0.5 s later).
 
-Still apart: **the next Footman starts on the frame the last one finishes** (76.1, 96.1, 116.1, 136.1 against 74.1,
-96.1, 118.1, 140.1, 162.1). 1.29.2 did that in `buildaiqc` (finish and start both at s1 33.000) but not under
-`human.ai` in `buildlogq` (finish 94.102, start 96.102), so the order of the AI pass against training completion
-within a tick is not pinned yet. Two variants of `buildaiqc` do not settle it: with the passes moved to x.102 like
-`human.ai`'s (`buildaiqd`) and with a rally point on the Barracks (`buildaiqe`), retail's Footmen took 20.000 s or
-20.007 s at random (finish at 33.102 and 75.102, but 53.109 and 11.109). On a finish exactly on the pass time the
-next one started at once; 7 ms later it waited 2 s. Under `human.ai` all four finishes fell exactly on a pass and all
-four waited. It also explains the **Defend research at 156 s** natively: the Barracks finished its
-fourth Footman on a pass while the player was out of food, the Footman request answered true (an idle producer, as
-measured above), and the pass reached `SetBuildUpgr(1, UPG_DEFEND)`, which the idle Barracks took; in 1.29.2 the
-Barracks was still busy on that pass and the fifth Footman started once Farm four finished.
+**Opening pace rechecked (#1606).** Two native `buildlogq` runs at `b463593aa` gave the same first five
+Footman starts. The old 20-second spacing and early Defend research no longer reproduce. The opening
+still differs in when the builder reaches the site. Times below are seconds from scene 1.
+
+| Event | Native | 1.29.2 |
+|---|---|---|
+| Barracks construction | 14.5 | 13.883 |
+| First five Footman starts | 76.1, 98.1, 120.1, 142.1, 164.1 | 74.102, 96.102, 118.102, 140.102, 162.102 |
+| Blacksmith construction | 172.3 and 172.5 | 166.273 |
+| Defend by 240 seconds | No | No |
+
+**A pass near completion (#2342).** On a flat map give Player 1 a hall, a finished Barracks, eight Farms
+and 50000 gold and lumber. Call `InitAI()` so `GetGold()` reads the computer's resources. Every two seconds,
+either ask for one Footman when count equals done, or reset the build array, call
+`SetBuildUnit(GetUnitCountDone('hfoo') + 1, 'hfoo')` and run the stock `OneBuildLoop()`. Its sole entry
+calls `StartUnit`. Log count, done and `TownCount` before the call, using a string array for digits
+(`I2S` returned empty strings in the retail AI). Record train events with `R2SW(TimerGetElapsed(clock),1,5)`.
+
+Both loops on both engines saw 1/0/1, 2/1/2 and 3/2/3 on passes 20, 42 and 64. Native finishes came
+after those passes at 20.00000, 42.00000 and 64.00000, retail at 20.00781, 42.00781 and 64.00781.
+Both started at 0, 22 and 44 seconds. `wc3_ai_train_pass.*` covers the direct loop. This does not
+establish a universal delay. In the earlier cold run on #2342 the second finish at 41.99958 preceded
+the 42-second pass, and even stock retail `buildlogq` logged both the fifth finish and sixth start at
+182.102. Millisecond precision cannot establish a tie. Keep the order of `G_BotRunFrame` and
+`G_RunEntities` out of conclusions drawn from rounded event times.
 
 **Measuring.** `python3 build/probe/run.py buildlogq` (the local retail probe kit; results in
 `build/probe/buildlogq.log`) and the same map natively: `lobby_start_local "Maps/buildlogq.w3m"`, `lobby_config 2 2
