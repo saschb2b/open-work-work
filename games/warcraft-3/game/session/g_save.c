@@ -260,7 +260,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 129: independently refreshed Strength and Intelligence regeneration during PauseUnit (native 269). */
 /* Browser version 130 persists the scripted music and UI group attenuations per player (native 270). */
 /* Browser version 131 persists the origin of a pending item pickup (native 271). */
-static uint32_t const save_version = 131;
+/* Browser version 132 persists timed Devotion/Janggo providers, recipient effects and script-hide ownership (native 272). */
+static uint32_t const save_version = 132;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -468,7 +469,8 @@ static uint32_t const save_version = 131;
 /* Version 269 gives unit_flags two bits for independently refreshed Hero regeneration during PauseUnit (#1692). */
 /* Version 270 persists scripted music and UI group attenuations in each raw client record (#1983). */
 /* Version 271 persists unitOrders_t.item_pickup_scripted for pending item pickups (#2029). */
-static uint32_t const save_version = 271;
+/* Version 272 persists timed Devotion/Janggo activation and contact state, recipient expiry and ShowUnit ownership. */
+static uint32_t const save_version = 272;
 
 #endif
 

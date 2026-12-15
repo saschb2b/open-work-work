@@ -1951,7 +1951,9 @@ typedef struct shopStockItem_s {
     X(33, LOCUST_MEMBER, locust_member, LocustMember, locustMember_t, LIFECYCLE_POOL_CAP, locust_member_fields) \
     X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields) \
     X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(36, REGEN_GRID, regen_grid, RegenGrid, regenGrid_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(36, REGEN_GRID, regen_grid, RegenGrid, regenGrid_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(37, TIMED_AURA_PROVIDER, timed_aura_provider, TimedAuraProvider, timedAuraProvider_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(38, TIMED_AURA_RECIPIENT, timed_aura_recipient, TimedAuraRecipient, timedAuraRecipient_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1959,11 +1961,7 @@ typedef enum {
 #undef G_COMPONENT_ID
 } componentId_t;
 
-/* Intrusive owner list; links are process-owned and rebuilt after loading. */
-typedef struct component_s {
-    uint32_t id;
-    struct component_s *next;
-} component_t;
+#include "skills/s_timed_aura_state.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -2742,6 +2740,7 @@ typedef enum {
     UNIT_FLAG_SPECIAL_EFFECT = 1u << 14, /* G_SpawnModelEffect's art: owned by nobody in snapshots (world/effect_sight.h) */
     UNIT_FLAG_PAUSED_STRENGTH_REGEN = 1u << 15, /* a Strength refresh enables regeneration during the current PauseUnit */
     UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN = 1u << 16, /* the independent Intelligence refresh */
+    UNIT_FLAG_SCRIPT_HIDDEN = 1u << 17, /* ShowUnit(false), separate from other uses of RF_HIDDEN */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */

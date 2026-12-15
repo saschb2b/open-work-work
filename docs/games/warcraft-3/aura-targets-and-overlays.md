@@ -187,9 +187,9 @@ then checks the buff state and attached effect edicts.
 ## How long a removed aura stays
 
 A recipient's friendly aura values (`hero_aura_bonus` in `skills/s_hero_passives.c`) are recomputed at its 2 s
-checks (`AURA_UPDATE_MS`). An ownership change (`S_AuraProviderOwnershipChanged`: an item or ability added or
-removed) recomputes them at once, so a new aura applies at once. A source that **lost** the aura (its item removed or
-dropped, its ability removed) keeps the recipient's value until the second 2 s check that finds it gone
+checks (`AURA_UPDATE_MS`) for families without a measured provider schedule. An ownership change
+(`S_AuraProviderOwnershipChanged`: an item or ability added or removed) recomputes these values at once.
+A source that **lost** the aura keeps the recipient's value until the second 2 s check that finds it gone
 (`aura_cache_linger`; [#1695](https://github.com/saschb2b/open-work-work/issues/1695)).
 
 1.29.2, `tools/parity/probes/item-aura-linger.j` on (4)LostTemple.w3m:
@@ -217,10 +217,29 @@ On (4)LostTemple, `tools/parity/probes/aura-source-expiry.j` found these timings
 | Devotion source removed before or after 4.1 s | 4.0 or 4.2 s | 6.1 or 8.1 s |
 | Devotion source killed or loses the learned ability | 3.1 s | 6.1 s |
 
-Retail first applied these buffs at 0.6 s. Later refresh boundaries in this probe were approximately 2.1 and 4.1 s,
-so elapsed time since the threshold crossing or removal varies. `ShowUnit(false)` at 3.1 s kept Devotion
-active until the source was separately removed at 7.5 s, and the buff and armor dropped at 10.1 s. The separate
-script-hidden provider rule remains to be implemented ([#2328](https://github.com/saschb2b/open-work-work/issues/2328)).
+### Provider checks for Devotion and the Ancient Janggo
+
+`tools/parity/probes/aura-provider-timing.j` reads each numeric bonus and BuffID in the same 0.05 s callback.
+The stock `AHad` and `AIae` providers check for new recipients every 0.5 s after acquiring the ability.
+At 2, 4 and 6 s after acquisition the check also renews established contacts. Each application lasts 4 s.
+Leaving and re-entering between contact checks leaves the established contact in place. A check must see the
+recipient outside the aura before the next entry counts as a new contact.
+
+| 1.29.2 control | First app or rank change | Expiry after last app |
+| --- | ---: | ---: |
+| Devotion source activated at 0, removed at 0.30 s | None | None |
+| Devotion removed at 0.90 or 1.90 s | 0.55 s | 4.55 s |
+| Devotion learned or Janggo equipped at 1.00 s on an existing unit | 1.55 s | 5.55 s when lost before 3.00 s |
+| Provider created and given either aura at 1.00 s, lost at 3.30 s | 1.55 s | 7.05 s |
+| Recipient enters either aura at 0.70 s, stays past 1.00 s and leaves at 1.60 s | 1.05 s | 5.05 s |
+| Recipient enters at 0.70 s and leaves at 0.80 s | None | None |
+| Devotion increases to rank 2 at 1.30 s | Rank 2 at 2.05 s | Same schedule |
+
+The engine uses the ownership hook to start each measured provider and saves its first check and contact set.
+Its numeric and buff queries read the same recipient effect and expiry. The other aura aliases use the existing
+live refresh. Devotion continues supplying allies through `ShowUnit(false)`. Its caster art and the eligibility
+of invisible, transported, training and hidden recipient units follow their ordinary rules. After the hidden
+Paladin was removed at 7.5 s in the earlier probe, both the buff and armor expired at 10.1 s as usual.
 
 ## Known Pitfalls
 

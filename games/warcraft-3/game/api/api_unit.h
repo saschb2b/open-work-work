@@ -252,6 +252,7 @@ uint32_t ShowUnit(jass_t *j) {
     } else {
         whichUnit->s.renderfx |= RF_HIDDEN;
     }
+    G_SetUnitFlag(whichUnit, UNIT_FLAG_SCRIPT_HIDDEN, !show);
     is_hidden = !!(whichUnit->s.renderfx & RF_HIDDEN);
     if (was_hidden != is_hidden) {
         /* Visibility is authoritative for static footprint stamping. */
