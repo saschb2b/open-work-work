@@ -840,9 +840,9 @@ The server emits sound commands/state through the existing sound architecture;
 JASS callbacks must not call a client mixer directly.
 
 `GetAbilitySoundById` reads an ability or buff's authored effect or loop label without playing it. It distinguishes
-an explicitly empty value from an absent field. `SetSoundPlayPosition` seeks an active one-shot in source
+an explicitly empty value from an absent field. `SetSoundPlayPosition` seeks an active one-shot or loop in source
 milliseconds. Requests before a start leave it at the beginning. The `GetAbilitySound` string overload and seek
-behavior for loops and overlapping voices on the same handle remain open under
+behavior for fades and overlapping voices on the same handle remain open under
 [#2017](https://github.com/saschb2b/open-work-work/issues/2017).
 See [ability effect sounds](../../docs/games/warcraft-3/ability-effect-sounds.md) and
 [playback controls](../../architecture/sound.md#playback-controls) for the measured behavior.

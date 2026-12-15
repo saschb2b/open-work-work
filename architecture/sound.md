@@ -146,15 +146,20 @@ one-shot channel pool and preserve the separate snapshot loop admission and life
 Protocol 77 carries a seek as an absolute source position in milliseconds for one tagged start. The client
 applies it only to the exact group and sequence, preserving the rate and excluding a later restart even if its
 start arrived first. It consumes the command without touching the mixer when fast-forwarding a replay. The game
-accepts an in-range seek on a live scripted one-shot. A global seek updates the transient source clock used by
+accepts an in-range seek on a live scripted one-shot or loop. A global seek updates the transient source clock used by
 `GetSoundIsPlaying`. A `GetLocalPlayer()`-guarded seek reaches that listener's mixer and leaves the shared clock
 alone. A new start begins at zero, and `GetSoundDuration` still reports the source duration.
 
 The 1.29.2 four-tone control sought to 2800 ms after one second of playback and skipped the second tone. The
 same request before the first start left all four tones audible. Two distinct handles for the same file kept
 independent positions, corroborated with staggered `Error.wav` starts. The repeated starts on a single handle
-did not establish a second overlapping voice in the seek runs. Looping, fades and overlapping same-handle
-seeks remain outside the verified behavior.
+did not establish a second overlapping voice in the seek runs. Fades and overlapping same-handle seeks remain open.
+
+For `tools/parity/probes/loop-seek.j`, import a four-second mono `tones.wav` with successive one-second
+431, 661, 877 and 1111 Hz bands. At five seconds of playback, after the first wrap, the 2500 ms seek
+lands halfway through 877 Hz. Three seconds later the 500 ms seek lands halfway through 431 Hz.
+Both times retail reaches the next band about half a second later and continues looping on the same handle.
+Elapsed playback can exceed the file length. The requested offset still has to fit inside the source.
 
 ### Legacy Entity Event Types (`entity_event_t` in `common/shared.h`)
 
