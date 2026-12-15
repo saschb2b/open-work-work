@@ -95,16 +95,32 @@ Open Work Work:
   | Scale 0.5 | lit (16 to 56) | lit | | black | |
   | Scale 2 | | | | black | black |
 
-  The size of the model does not matter, so the rule is the origin, not its bounds. `R_W3BoundaryObject`
-  (`r_war3map_bounds.c`) gives 1 to a model 64 or more outside on either axis (`W3_BOUNDARY_OBJECT_DEPTH`), 0
-  otherwise, and 0 wherever the ground has no tint. `apply_fow_object` draws the visible colour times `1 - weight`:
-  black, as `BoundaryObject=255,0,0,0`. Fogged and masked keep the fog's colours, as `FoggedBoundaryObject` =
-  `FoggedObject`. Single draws pass the weight as `u_boundary`. Instanced units carry it in their draw record's
-  second texel, z. Both reach the fragment as `v_texcoord2.z`, beside the fog coordinate, because the model program
-  has no varying to spare (`gl_shader` allows 8). Only the west edge was measured; the others are taken to follow it.
+  Model origin determines the tint, independent of scale. A second flat-map sweep (#2334) used `LTlt` at scale
+  0.6 with fog and the mask disabled, noon locked, and boundary tint enabled. Offsets below are signed distances
+  from the corresponding playable edge. Negative values are inside.
+
+  | Tree edge | −1 | 0 | +1 | +63 | +64 |
+  |---|---|---|---|---|---|
+  | West and south | lit | lit | lit | lit | black |
+  | East and north | lit | black | black | black | black |
+
+  `R_W3BoundaryObject` (`r_war3map_bounds.c`) gives those black models weight 1. West and south start half a
+  tile outside the playable rectangle. East and north start at its maximum coordinates. A view with boundary
+  tint off gives weight 0. `apply_fow_object` multiplies visible colour by `1 - weight`, as
+  `BoundaryObject=255,0,0,0` requires. Fogged and masked models keep the fog's colours. Single draws pass the weight
+  as `u_boundary`. Instanced units carry it in their draw record's second texel, z. Both reach the fragment as
+  `v_texcoord2.z` beside the fog coordinate.
+
+  In a separate control, editing the W3I margins alone moved the native visible boundary and left the retail
+  boundary at its original position. The threshold rows use the original map with its terrain and margins in
+  agreement.
 - **Units never stand there.** 1.29.2's `CreateUnit` outside the playable area puts a ground unit 48 inside the edge
   and a flyer on it (same probe).
-- **Not done.** Particles and ribbon trails keep their colour; retail is not measured for them.
+- **Particles and ribbons.** At the south edge, the Dragonhawk missile's particle-only PRE2 effect kept its
+  visible colour 150 units inside and outside in both engines. The moving Wyvern spear's RIBB tail stayed
+  visible 240 units inside and outside, and stopped when the spear held still. These observations used fog
+  disabled in both engines and a boundary-off control with the same tracks. The spear's own geoset stays lit
+  outside in retail, including at rest. The follow-up on #2334 records that separate model result.
 - Tests: `games/warcraft-3/game/tests/t_world_fog_boundary.c`, `tests/test_renderer_fog_boundary.c`,
   `tests/test_renderer_view_fog_boundary.c`, `tests/test_renderer_boundary_models.c`,
   `tests/test_mdx_instance_boundary.inc`.

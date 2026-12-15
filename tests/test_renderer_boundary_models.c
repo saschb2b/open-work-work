@@ -20,6 +20,8 @@ static size_t rbm_w3i(uint8_t *out, int32_t const margins[4]) {
     return at + 4;
 }
 
+#include "test_renderer_boundary_model_edges.inc"
+
 /* The probe's map: 64x64 tiles from (-4096, -4096), margins 6, 6, 4 and 8 tiles: the west edge at x = -3328. */
 TEST(renderer_boundary_models, a_model_64_outside_the_playable_edge_draws_black) {
     struct render_globals saved = tr;
@@ -36,7 +38,7 @@ TEST(renderer_boundary_models, a_model_64_outside_the_playable_edge_draws_black)
     T_FEQ(R_W3BoundaryObject(&ent), 0.0f, 0.0f);
     ent.origin.x = -3328 - 64;
     T_FEQ(R_W3BoundaryObject(&ent), 1.0f, 0.0f);
-    ent.origin = (vec3_t){ 0, 4096 - 8 * 128 + 64, 0 }; /* the north edge, by the same rule */
+    ent.origin = (vec3_t){ 0, 4096 - 8 * 128 + 64, 0 }; /* well past the north edge */
     T_FEQ(R_W3BoundaryObject(&ent), 1.0f, 0.0f);
     ent.flags = RF_NO_FOGOFWAR; /* drawn without the fog: no tint either */
     T_FEQ(R_W3BoundaryObject(&ent), 0.0f, 0.0f);
