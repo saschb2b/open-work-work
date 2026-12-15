@@ -239,6 +239,11 @@ such as a multiboard, over its SimpleFrames, such as the console: a board's titl
 covers the command card's or the resource bar's tooltip. Test: `client_layout.script_panels*`,
 `client_layout.a_hud_tooltip*` (`games/warcraft-3/tests/test_client_layer_order.c`).
 
+After a server message replaces or clears a persistent layout, the client resolves hover at the current pointer
+position with the same hit test used for mouse events. Frame numbers can move between cells when selection changes.
+The hit test selects the new tooltip source or clears hover for an empty cell. It leaves button presses and order
+dispatch to input events. `client_layout.stationary_hover*` covers the replacement and clear messages.
+
 The server controls visibility via `playerState_t.uiflags` — a bitmask where each bit corresponds to a `UILAYOUTLAYER` value. The client's `SCR_DrawLayout()` skips layers whose bit is set:
 
 ```c

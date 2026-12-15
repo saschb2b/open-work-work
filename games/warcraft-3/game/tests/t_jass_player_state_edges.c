@@ -120,6 +120,7 @@ TEST(wc3_jass_player_state_edges, negative_food_comparisons_keep_the_sign) {
         "  call TriggerAddAction(less, function low_food)\n"
         "  call TriggerAddAction(greater, function high_food)\n"
         "  call SetPlayerState(p, PLAYER_STATE_RESOURCE_FOOD_USED, -3)\n"
+        "  call check_limits()\n"
         "endfunction\n"));
     G_CheckPlayerStateEvents();
     G_RunEvents();

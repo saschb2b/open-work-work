@@ -169,6 +169,9 @@ float  jass_checknumber(jass_t *j, int index);
 bool   jass_checkboolean(jass_t *j, int index);
 cstring_t jass_checkstring(jass_t *j, int index);
 handle_t jass_checkhandle(jass_t *j, int index, cstring_t type);
+/* The payload's type survives copying into a variable declared as an ancestor. */
+cstring_t jass_handletypename(jass_t *j, int index);
+bool jass_handletypeis(jass_t const *j, cstring_t actual, cstring_t expected);
 /* The object a handle names even after its lifetime ended (a removed unit): its identity, which retail keeps, for
  * GetHandleId. Every native that acts on the object uses jass_checkhandle, which gives NULL then. */
 handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);

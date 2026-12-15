@@ -1,6 +1,7 @@
 #include <float.h>
 #include "g_local.h"
 #include "jass/jass.h"
+#include "player_state_events.h"
 #include "player/player_state.h"
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
@@ -113,18 +114,70 @@ bool G_LimitMatches(uint32_t op, float value, float limit) {
     }
 }
 
-/* Runs on every numeric global write, so it visits only the variable-event slots: scanning all handlers made a map
- * with thousands of registrations (Footmen Frenzy) spend seconds in one script loop. */
-void G_JassVariableChanged(cstring_t name, float before, float after) {
+typedef struct {
+    uint32_t slot, generation, order;
+} limitEventRef_t;
+
+static int limit_event_order(void const *left, void const *right) {
+    limitEventRef_t const *a = left, *b = right;
+    return (a->order < b->order) - (a->order > b->order);
+}
+
+#define MAX_LIMIT_EVENT_DEPTH 16 // bound nested JASS stacks when callbacks write the watched value again
+
+/* Collect matches and refresh the frame baselines before calling JASS. Nested writes take their own snapshot,
+ * and a callback can retire a subscription without running its replacement for the outer write. */
+static void run_limit_events_now(gameEvent_t *event, cstring_t variable, float after, uint32_t states) {
+    static uint32_t depth;
     uint32_t const high_water = G_EventRegistryHighWater();
-    for (uint32_t word = 0; word < (high_water + 63) / 64; ++word) {
-        for (uint64_t events = level.events.variable_event_mask[word]; events; events &= events - 1) {
-            event_t *evt = &level.events.handlers[word * 64 + (uint32_t)__builtin_ctzll(events)];
-            if (evt->inuse && evt->variable && !strcmp(evt->variable, name) &&
-                !G_LimitMatches(evt->limitop, before, evt->limitval) && G_LimitMatches(evt->limitop, after, evt->limitval))
-                G_PublishEventResponse(NULL, EVENT_GAME_VARIABLE_LIMIT, evt);
+    uint64_t const *mask = variable ? level.events.variable_event_mask : level.events.player_state_event_mask;
+    limitEventRef_t local[16], *refs = local;
+    uint32_t count = 0;
+
+    if (!level.vm) return;
+    for (uint32_t word = 0; word < (high_water + 63) / 64; word++) {
+        for (uint64_t bits = mask[word]; bits; bits &= bits - 1) {
+            uint32_t const slot = word * 64 + (uint32_t)__builtin_ctzll(bits);
+            event_t *evt = &level.events.handlers[slot];
+            float compared = after;
+            if (!evt->inuse || !G_EventSubjectIsCurrent(evt)) continue;
+            if (variable) {
+                if (!evt->variable || strcmp(evt->variable, variable)) continue;
+            } else {
+                if (evt->state >= MAX_STATS || !(states & (UINT32_C(1) << evt->state)) ||
+                    !evt->subject || !evt->subject->client ||
+                    evt->subject->client->ps.number + 1 != event->player) continue;
+                evt->limit_seen = G_PlayerStateValue(event->player - 1, evt->state);
+                compared = G_PlayerStateIsUpkeep(evt->state) ? 100.0f - evt->limit_seen : evt->limit_seen;
+            }
+            if (!G_LimitMatches(evt->limitop, compared, evt->limitval)) continue;
+            if (count == sizeof(local) / sizeof(*local) && refs == local) {
+                refs = gi.MemAlloc(high_water * sizeof(*refs));
+                memcpy(refs, local, sizeof(local));
+            }
+            refs[count++] = MAKE(limitEventRef_t, slot, evt->handle_generation, evt->limit_order);
         }
     }
+    if (count && depth == MAX_LIMIT_EVENT_DEPTH) {
+        fprintf(stderr, "WC3: too many nested script limit events\n");
+    } else if (count) {
+        if (count > 1) qsort(refs, count, sizeof(*refs), limit_event_order);
+        depth++;
+        FOR_LOOP(i, count) {
+            limitEventRef_t const ref = refs[i];
+            event_t *evt = &level.events.handlers[ref.slot];
+            if (!evt->inuse || evt->handle_generation != ref.generation || !G_EventSubjectIsCurrent(evt)) continue;
+            event->value = (int32_t)evt->state;
+            event_call(evt->trigger, event);
+        }
+        depth--;
+    }
+    if (refs != local) gi.MemFree(refs);
+}
+
+void G_JassVariableChanged(cstring_t name, float before, float after) {
+    gameEvent_t event = { .type = EVENT_GAME_VARIABLE_LIMIT };
+    if (before != after) run_limit_events_now(&event, name, after, 0);
 }
 
 /* Only states 0..15 have matching replicated slots. The HUD overwrote 16 and 25 on each frame.
@@ -143,6 +196,11 @@ float G_PlayerStateValue(uint32_t player, uint32_t state) {
     if (!slot) return 0.0f;
     bool const signed_state = state == PLAYERSTATE_RESOURCE_FOOD_USED || G_PlayerStateIsUpkeep(state);
     return signed_state ? (float)(int32_t)*slot : (float)*slot;
+}
+
+void G_RunPlayerStateEventsNow(uint32_t player, uint32_t states) {
+    gameEvent_t event = { .type = EVENT_PLAYER_STATE_LIMIT, .player = player + 1 };
+    if (states) run_limit_events_now(&event, NULL, 0.0f, states);
 }
 
 /* Player states change in many places (income, purchases, training, food of every unit that is made or dies), so

@@ -54,6 +54,7 @@ void SCR_DrawWorldMask(void);
 void SCR_DrawLayout(void);
 void SCR_DrawLoadingLayout(void);
 bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *event);
+void SCR_RefreshLayoutHover(void);
 bool SCR_LayoutScrollTextAreaAt(handle_t layout, vec2_t const *point, int wheel_y);
 float SCR_LayoutTextAreaMaxScroll(uiFrame_t const *frame);
 bool SCR_LayoutKeyEvent(int key, uint32_t mods);
