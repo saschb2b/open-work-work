@@ -1,0 +1,15 @@
+globals
+    unit assaultTarget = null
+endglobals
+
+function SetAssaultTarget takes unit target returns nothing
+    set assaultTarget = target
+endfunction
+
+function main takes nothing returns nothing
+    local player seat = Player(GetAiPlayer())
+    call SetPlayerState(seat, PLAYER_STATE_RESOURCE_LUMBER, 4)
+    call AttackMoveKill(assaultTarget)
+    call SetPlayerState(seat, PLAYER_STATE_RESOURCE_LUMBER, 5)
+    call Sleep(60.0)
+endfunction

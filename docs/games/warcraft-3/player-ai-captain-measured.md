@@ -69,6 +69,13 @@ Ours now fires `AImove` at `CaptainAttack` and `move` home at a retreat, a clear
 (`t_captain_order_events.c`). It does not gather at `AddAssault` (no order, no event) and does not re-target (#1623,
 #1734).
 
+A separate seated probe distinguished the direct `AttackMoveKill` call from autonomous retargeting. The call issued one
+point `AImove` to each of three members before returning. After `CaptainAttack`, retail's first autonomous `attack` was
+to the same nearby position in three layouts with reversed enemy creation and swapped opponents. It came 1.405 s after
+the initial `AImove`. When the foe there died, the group issued `attack` at the dead foe's last point and resumed
+`AImove` to the captain's goal. A different live foe drew the next `attack` about 1.894 s later. These observations leave
+the autonomous selection and update rules open ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
+
 ## Allied defence
 
 | Scene | Ally first hit | 1.29.2 responds | 1.29.2 first hits the attackers |
