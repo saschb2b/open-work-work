@@ -3,6 +3,7 @@
 
 #include "jass/jass.h"
 #include "script/unit_state_death.h"
+#include "units/upgrade_progress.h"
 
 /* Per-unit stat natives: the 1.29 setters (BlzSetUnitMaxHP, BlzSetUnitArmor, BlzSetUnitBaseDamage, ...) and the
  * Reforged unit field natives (BlzGet/SetUnit*Field, BlzGet/SetUnitWeapon*Field) that Reforged-era maps use to
@@ -386,11 +387,11 @@ uint32_t UnitSetConstructionProgress(jass_t *j) {
     if (whichUnit) G_SetConstructionProgress(whichUnit, (float)jass_checkinteger(j, 2) / 100.0f);
     return 0;
 }
-/* TODO: building upgrade progress is driven by the production queue; scripts cannot set it yet. */
 uint32_t UnitSetUpgradeProgress(jass_t *j) {
-    static bool warned;
-    (void)j;
-    if (!warned) { warned = true; fprintf(stderr, "WC3: UnitSetUpgradeProgress is not implemented; ignoring\n"); }
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    /* Retail clips an unsigned percentage, so a negative JASS integer also sets full progress. */
+    uint32_t const percent = (uint32_t)jass_checkinteger(j, 2);
+    if (G_SetBuildingUpgradeProgress(unit, percent)) G_RunEventsNow();
     return 0;
 }
 

@@ -172,9 +172,12 @@ Only then does it run the existing order resolver. A stale or no-longer-accepted
 **The current order ends there too** ([#683](https://github.com/saschb2b/open-work-work/issues/683)). When neither a
 queued order, a Patrol leg nor an ability (Hold Position, Wander) takes the stand over, `unit_install_stand_move`
 calls `G_EndCurrentOrder`, and `move_hold` does for a Move stopped short of an unreachable point.
-`GetUnitCurrentOrder` (`G_GetCurrentOrderId`) then reads 0, as 1.29.2 does for every unit of the route traces once it
+`GetUnitCurrentOrder` then reads 0, as 1.29.2 does for every unit of the route traces once it
 stopped and for a builder after Build or Repair. The issued record stays until the next published order, which
 clears the mark. Trigger responses read their [own event](trigger-events.md#the-event-queue-grows).
+
+Active in-place upgrades, training and research also report 0 to the script (#2030). The engine retains the
+underlying order for simulation. See [scripted upgrade progress](building-construction/structure-upgrades.md#scripted-progress-and-the-completion-cue).
 
 **Death ends the current order** ([#1989](https://github.com/saschb2b/open-work-work/issues/1989),
 `tools/parity/probes/dead-order.j`). In 1.29.2, `GetUnitCurrentOrder` read 0 on a unit killed while it moved, built,

@@ -3,6 +3,7 @@
 #include "units/ability_requires.h"
 #include "units/production_tick.h"
 #include "units/upgrade_effect.h"
+#include "units/upgrade_progress.h"
 #include "core/g_event_order.h"
 
 /* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: none (rooting),
@@ -1612,7 +1613,7 @@ bool G_CancelBuildingUpgrade(edict_t *building) {
     return true;
 }
 
-static bool G_CompleteBuildingUpgrade(edict_t *building) {
+bool G_CompleteBuildingUpgrade(edict_t *building) {
     research_t *study = G_GetResearch(building);
     gameClient_t *client;
     uint32_t unit_id;
@@ -1652,6 +1653,7 @@ static bool G_CompleteBuildingUpgrade(edict_t *building) {
     if (building->stand) building->stand(building);
     G_PublishEvent(building, EVENT_PLAYER_UNIT_UPGRADE_FINISH);
     G_PublishEvent(building, EVENT_UNIT_UPGRADE_FINISH);
+    G_QueueOwnerUISound(building, "UpgradeComplete");
     G_RefreshBuildingUpgradeUI(building);
     return true;
 }
