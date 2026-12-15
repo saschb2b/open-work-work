@@ -606,23 +606,6 @@ static void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_
     G_ListRequirements(button, line);
 }
 
-static void G_AddMagicSentryIndicator(edict_t *ent, gameCommandButton_t *buttons,
-                                      uint8_t max_buttons, uint8_t *count) {
-    static uint32_t const ability = MAKEFOURCC('A', 'd', 't', 's');
-    static uint32_t const research = MAKEFOURCC('R', 'h', 's', 'e');
-    gameClient_t *owner;
-    uint8_t index;
-
-    if (!ent || !buttons || !count || *count >= max_buttons ||
-        !G_UnitAbilityLevel(ent, ability) || G_HasCommandRawcode(buttons, *count, ability)) return;
-    owner = G_GetPlayerClientByNumber(ent->s.player);
-    if (!owner || G_GetPlayerTechResearchedLevel(owner, research) <= 0) return;
-
-    index = *count;
-    G_AddCommandButton(ent, buttons, max_buttons, count, "Adts", false, 0);
-    if (*count > index) { buttons[index].disabled = 1; buttons[index].indicator = 1; }
-}
-
 static void G_AddPillageIndicator(edict_t *ent, gameCommandButton_t *buttons,
                                   uint8_t max_buttons, uint8_t *count) {
     static uint32_t const ability = MAKEFOURCC('A', 's', 'a', 'l');
@@ -775,6 +758,13 @@ static void G_AddPassiveEffectIndicators(edict_t *ent, gameCommandButton_t *butt
     static uint32_t const pulverize[] = { MAKEFOURCC('A','C','p','v') }; /* Pulverize (Sea Giant) */
     static uint32_t const liquid_fire[] = { MAKEFOURCC('A','l','i','q') };
     static uint32_t const slow_poison[] = { MAKEFOURCC('A','s','p','o') };
+    static uint32_t const human_research[] = {
+        MAKEFOURCC('A','s','t','h'), /* Storm Hammers */
+        MAKEFOURCC('A','g','y','b'), /* Flying Machine Bombs */
+        MAKEFOURCC('A','f','l','k'), /* Flak Cannons */
+        MAKEFOURCC('A','f','s','h'), /* Fragmentation Shards */
+        MAKEFOURCC('A','d','t','s')  /* Magic Sentry */
+    };
     static uint32_t const spiked_shell[] = {
         MAKEFOURCC('A','N','t','h'), /* Spiked Shell */
         MAKEFOURCC('A','N','t','2')  /* Dragon Turtle Spiked Shell */
@@ -809,6 +799,8 @@ static void G_AddPassiveEffectIndicators(edict_t *ent, gameCommandButton_t *butt
         G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, liquid_fire[i], liquid_fire[i]);
     FOR_LOOP(i, sizeof(slow_poison) / sizeof(slow_poison[0]))
         G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, slow_poison[i], slow_poison[i]);
+    FOR_LOOP(i, sizeof(human_research) / sizeof(*human_research))
+        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, human_research[i], human_research[i]);
     FOR_LOOP(i, sizeof(spiked_shell) / sizeof(spiked_shell[0]))
         G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, spiked_shell[i], spiked_shell[i]);
     FOR_LOOP(i, sizeof(hardened_skin) / sizeof(hardened_skin[0]))
@@ -1157,7 +1149,6 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
                 G_AddResearchRequirementTooltip(&buttons[idx], research_id, required_level);
         }
     }
-    G_AddMagicSentryIndicator(ent, buttons, max_buttons, &count);
     G_AddPillageIndicator(ent, buttons, max_buttons, &count);
     G_AddDiseaseCloudIndicator(ent, buttons, max_buttons, &count);
     G_AddExhumeCorpsesIndicator(ent, buttons, max_buttons, &count);
