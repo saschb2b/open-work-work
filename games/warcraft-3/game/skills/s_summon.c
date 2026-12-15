@@ -7,6 +7,7 @@
 #define ID_LAVA_SPAWN MAKEFOURCC('A','N','l','m')
 #define ID_LAVA_CONTROLLER MAKEFOURCC('L','v','S','p')
 #define ID_TIMED_LIFE MAKEFOURCC('B','T','L','F')
+#define ID_DREADLORD_INFERNO MAKEFOURCC('A','U','i','n')
 
 static edict_t *lava_controller(edict_t const *unit) {
     if (!unit || !unit->inuse) return NULL;
@@ -357,30 +358,85 @@ static bool inferno_hits(edict_t *caster, edict_t *target, float radius, vec2_t 
     return G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_STRUCTURE;
 }
 
-/* DataA damage + Bstu Dur/HeroDur, then UnitID with DataB timed life. */
-static void inferno_impact(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point) {
+/* DataA damage and the shared stun begin when the meteor lands. */
+static void inferno_blast(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point) {
     float area = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
     int damage = (int)S_SpellData(code, level, 1);
-    float life = S_SpellData(code, level, 2);
-    uint32_t unit_id = S_SpellUnitId(code, level);
 
     FILTER_EDICTS(target, inferno_hits(caster, target, area, point)) {
         S_SpellDamageUltimate(target, caster, damage, false);
         if (!M_IsDead(target))
             S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
     }
-    if (!unit_id) {
-        fprintf(stderr, "WC3 Inferno: missing UnitID for %.4s\n", (cstring_t)&code);
+}
+
+static uint32_t inferno_unit_id(uint32_t code, uint32_t level) {
+    uint32_t const unit_id = S_SpellUnitId(code, level);
+    if (!unit_id) fprintf(stderr, "WC3 Inferno: missing UnitID for %.4s\n", (cstring_t)&code);
+    return unit_id;
+}
+
+static void inferno_impact(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point) {
+    inferno_blast(caster, code, level, point);
+    uint32_t const unit_id = inferno_unit_id(code, level);
+    if (unit_id) S_SummonAbilityAt(caster, code, unit_id, point, S_SpellData(code, level, 2));
+}
+
+/* The Dreadlord's SUMMON callback sees the live Infernal at the cast point. The landing
+ * owns placement, birth, and timed life, even if a script removes the pending unit. */
+static void inferno_prepare_summon(edict_t *thinker, uint32_t level) {
+    uint32_t const unit_id = inferno_unit_id(thinker->class_id, level);
+    edict_t *summon;
+
+    /* The saved goalentity holds the pending unit. Damage and resources hold
+     * the unit and caster serials, respectively. */
+    thinker->resources = thinker->owner->serial;
+    if (!unit_id) return;
+    summon = SP_SpawnAtLocationNoBirth(unit_id, thinker->owner->s.player, &thinker->s.origin2);
+    if (!summon) return;
+    summon->owner = thinker->owner;
+    summon->summon_ability = thinker->class_id;
+    summon->s.renderfx |= RF_HIDDEN;
+    summon->currentmove = NULL;
+    thinker->goalentity = summon;
+    thinker->damage = summon->serial;
+    G_PublishSummonEvents(thinker->owner, summon);
+}
+
+static edict_t *inferno_pending_summon(edict_t const *thinker) {
+    edict_t *summon = thinker->goalentity;
+    if (!summon || !summon->inuse || summon->serial != thinker->damage || G_IsDeferredFree(summon)) return NULL;
+    return summon;
+}
+
+static void inferno_finish_summon(edict_t *summon, edict_t const *thinker) {
+    float const life = S_SpellData(thinker->class_id, (uint32_t)thinker->wait, 2);
+    if (!summon || M_IsDead(summon)) return;
+    if (!summon_move_to_clear_position(summon, &thinker->s.origin2)) {
+        G_FreeEdict(summon);
         return;
     }
-    S_SummonAbilityAt(caster, code, unit_id, point, life);
+    if (!G_UnitHasFlag(summon, UNIT_FLAG_SCRIPT_HIDDEN)) summon->s.renderfx &= ~RF_HIDDEN;
+    SAFE_CALL(summon->birth, summon);
+    G_ActivateUnitFood(summon);
+    SAFE_CALL(summon->stand, summon);
+    if (life > 0.0f) S_SpellApplyTimedLife(summon, 1, life);
 }
 
 void inferno_think(edict_t *ent) {
     uint32_t now = G_Time();
     if (ent->freetime && now < ent->freetime) return;
-    if (!ent->owner || !ent->owner->inuse) { G_FreeEdict(ent); return; }
-    inferno_impact(ent->owner, ent->class_id, (uint32_t)ent->wait, &ent->s.origin2);
+    if (ent->class_id == ID_DREADLORD_INFERNO) {
+        if (ent->owner && ent->owner->inuse && ent->owner->serial == ent->resources && !G_IsDeferredFree(ent->owner)) {
+            inferno_blast(ent->owner, ent->class_id, (uint32_t)ent->wait, &ent->s.origin2);
+            inferno_finish_summon(inferno_pending_summon(ent), ent);
+        } else {
+            edict_t *pending = inferno_pending_summon(ent);
+            if (pending) G_FreeEdict(pending);
+        }
+    } else if (ent->owner && ent->owner->inuse) {
+        inferno_impact(ent->owner, ent->class_id, (uint32_t)ent->wait, &ent->s.origin2);
+    }
     G_FreeEdict(ent);
 }
 
@@ -400,6 +456,7 @@ void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const 
     thinker->s.origin2 = *point; thinker->s.origin.x = point->x; thinker->s.origin.y = point->y;
     thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
     thinker->think = inferno_think;
+    if (code == ID_DREADLORD_INFERNO) inferno_prepare_summon(thinker, level);
 }
 
 /* Name=Inferno

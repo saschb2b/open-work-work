@@ -265,7 +265,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 133 stores timer start order and negative timeouts (native 273). */
 /* Browser version 134 distinguishes unassigned locals in the JSVM snapshot (native 274). */
 /* Browser version 135 preserves expired JASS group positions as null members (native 275). */
-static uint32_t const save_version = 135;
+/* Browser version 136 retains the Dreadlord's pending Infernal and both lifetime serials (native 276). */
+static uint32_t const save_version = 136;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -477,7 +478,8 @@ static uint32_t const save_version = 135;
 /* Version 273 stores timer start order and negative timeouts (#1947). */
 /* Version 274 records unassigned locals in JSVM snapshot version 16 (#1921). */
 /* Version 275 preserves expired JASS group positions as null members (#1968). */
-static uint32_t const save_version = 275;
+/* Version 276 retains the Dreadlord's pending Infernal and both lifetime serials (#1898). */
+static uint32_t const save_version = 276;
 
 #endif
 

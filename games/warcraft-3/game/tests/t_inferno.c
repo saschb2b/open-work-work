@@ -211,6 +211,68 @@ TEST(wc3_spell, inferno_impact_after_authored_delay) {
     inferno_done(fix);
 }
 
+TEST(wc3_spell, inferno_dreadlord_summon_precedes_impact_and_round_trips_save) {
+    cstring_t const path = Test_TempPath("inferno-pending-summon.bin");
+    uint32_t const code = MAKEFOURCC('A', 'U', 'i', 'n');
+    uint32_t const delay = (uint32_t)(BZ_DELAY * 1000.0f);
+    inFix_t fix;
+    edict_t *summon = NULL;
+    uint32_t events = 0;
+
+    inferno_setup(&fix, code);
+    T_ASSERT(S_CastPointTargetSpell(fix.caster, code, &fix.point));
+    for (uint32_t i = level.events.read; i != level.events.write; i++) {
+        gameEvent_t const *event = G_QueuedEvent(i);
+        if (event->type != EVENT_PLAYER_UNIT_SUMMON || event->edict != fix.caster) continue;
+        summon = event->source;
+        events++;
+    }
+    T_EQ(events, 1u);
+    T_NOT_NULL(summon);
+    if (summon) {
+        uint32_t const caster_slot = fix.caster->s.number;
+        uint32_t const summon_slot = summon->s.number;
+        uint32_t const enemy_slot = fix.enemy->s.number;
+        uint32_t const serial = summon->serial;
+        bool saved;
+
+        T_EQ(summon->class_id, BZ_HFOO);
+        T_EQ(summon->summon_ability, code);
+        T_ASSERT(summon->s.renderfx & RF_HIDDEN);
+        T_FEQ(summon->s.origin2.x, fix.point.x, 0.001f);
+        T_ASSERT(!S_UnitHasStatus(summon, BZ_BTLF));
+        T_FEQ(fix.enemy->health.value, 500.0f, 0.001f);
+        T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BSTU), 0);
+        G_RunEvents();
+        saved = WriteGame(path) && ReadGame(path);
+        T_ASSERT(saved);
+        if (saved) {
+            edict_t *thinker = inferno_thinker(&globals.edicts[caster_slot]);
+            summon = &globals.edicts[summon_slot];
+            fix.enemy = &globals.edicts[enemy_slot];
+            T_ASSERT(thinker && thinker->goalentity == summon);
+            level.time += delay - 1;
+            G_RunEntities();
+            T_ASSERT(summon->inuse && (summon->s.renderfx & RF_HIDDEN));
+            T_EQ(summon->serial, serial);
+            T_FEQ(fix.enemy->health.value, 500.0f, 0.001f);
+            T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BSTU), 0);
+
+            level.time++;
+            G_RunEntities();
+            T_ASSERT(summon->inuse && !(summon->s.renderfx & RF_HIDDEN));
+            T_EQ(summon->serial, serial);
+            T_ASSERT(S_UnitHasStatus(summon, BZ_BTLF));
+            T_FEQ(fix.enemy->health.value, 500.0f - BZ_DMG, 0.001f);
+            T_EQ(G_UnitStatusLevel(fix.enemy, BZ_BSTU), 1);
+            for (uint32_t i = level.events.read; i != level.events.write; i++)
+                T_ASSERT(G_QueuedEvent(i)->type != EVENT_PLAYER_UNIT_SUMMON);
+        }
+    }
+    remove(path);
+    inferno_done(fix);
+}
+
 TEST(wc3_spell, inferno_out_of_area_untouched) {
     inFix_t fix; inferno_setup(&fix, BZ_ANIN);
     T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_ANIN, &fix.point));
