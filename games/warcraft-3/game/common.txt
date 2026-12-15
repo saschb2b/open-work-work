@@ -3935,6 +3935,7 @@ native BlzGetAbilityActivatedPosX                  takes integer abilCode return
 native BlzGetAbilityActivatedPosY                  takes integer abilCode returns integer
 native BlzSetAbilityActivatedPosX                  takes integer abilCode, integer x returns nothing
 native BlzSetAbilityActivatedPosY                  takes integer abilCode, integer y returns nothing
+native BlzDeleteHeroAbility                        takes unit whichUnit, integer abilCode returns nothing
 native BlzGetUnitMaxHP                             takes unit whichUnit returns integer
 native BlzSetUnitMaxHP                             takes unit whichUnit, integer hp returns nothing
 native BlzGetUnitMaxMana                           takes unit whichUnit returns integer

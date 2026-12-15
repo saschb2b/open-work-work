@@ -146,6 +146,13 @@ bounded rank table. In 1.29.2, `DecUnitAbilityLevel` returns the new level with 
 and returns 0 for an absent ability. This holds for learned and script-added Blizzard, and rank-one Defend stays at
 1. Decreasing a rank above 1 reuses the ordinary setter, including its aura refresh. [#2020](https://github.com/saschb2b/open-work-work/issues/2020)
 
+`BlzDeleteHeroAbility` clears the specified learned rank and uses ordinary ability removal for a script-added ability.
+In the 1.29.2 Echo Isles checkpoint, deleting rank-2 Blizzard leaves the Archmage with rank-1 Water Elemental
+and two unspent points. Repeated, unlearned and absent deletes leave the points alone. A Footman's script-added
+Blizzard also drops from rank 1 to 0. Both deletions survive a successful load. Before and after load, the
+Archmage can learn Blizzard at rank 1 by spending one point because the authored learn list is still available.
+The engine uses the existing rank and ordinary ability records for this path. [#1997](https://github.com/saschb2b/open-work-work/issues/1997)
+
 ## Known Boundaries
 
 Map/campaign object modifications are only partially merged into typed runtime rows. `war3map.w3u` applies registered `UnitBalance`/`UnitProfile`/`UnitUI`/`UnitAbilities` fields such as `usst`, `uani`, `umdl`, `uabi`, `uhab`, and `udaa`, but Data/Weapons fields and `war3map.w3a`/campaign overrides for `levels`, `reqLevel`, `levelSkip`, or Research UI fields still require the broader object-data merge layer.
