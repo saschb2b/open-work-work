@@ -46,6 +46,14 @@ card's first free cell from 0,0, and a full card left the rest overlapping. Ordi
 elemental, the Peasant under CustomKeys.txt or a map that moves one ability onto another's cell, kept the buttons
 on top of each other; the elementals had a special case of their own, which this rule replaces.
 
+## Research indicators
+
+TFT units can own passive abilities before the owner's research enables them. Storm Hammers (`Asth`), Flying
+Machine Bombs (`Agyb`), Flak Cannons (`Aflk`), Fragmentation Shards (`Afsh`) and Magic Sentry (`Adts`) occupy
+their authored cells in both states. The HUD uses the ability's research requirement for the disabled art and
+tooltip. Completed research lights the same passive icon. The separately authored Flare, Reveal, Cloud and
+Control Magic commands stay in their own cells and become usable when their own research completes.
+
 ## A shop's card
 
 A shop's `Sellitems`/`Makeitems` and `Sellunits` buttons take their own `Buttonpos` too, but each kind in its own
@@ -103,3 +111,10 @@ is the always-lit passive Elune's Grace (`Aegr`). A held selection showed the Hi
 dim again by day. The server refreshes the card on those phase changes, using the existing per-view cache
 that already follows mana affordability. Hide order validation and the passive Shadow Meld fade use their
 existing behavior.
+
+## Militia
+
+TFT Militia (`hmil`) and Peasants share the authored Harvest, Call to Arms and Repair ability list. The
+Militia card suppresses Harvest, Repair and the Build submenu. Back to Work uses `Amil`'s alternate art
+and position at 2,2. Returning to an eligible Keep restores the same unit's Peasant card with all three
+worker actions. This presentation uses the unit's current type, including Militia created directly by a script.

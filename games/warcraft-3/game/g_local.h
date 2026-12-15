@@ -1469,6 +1469,8 @@ struct gtrigger_s {
 struct gtimer_s {
     struct jass_function const *handler;
     uint64_t duration, remaining; /* TIMER_TICKS_PER_MS ticks; 64 bits, as 32 hold only 119 hours of them */
+    uint64_t start_order; /* most recent start, used to break equal deadlines */
+    float negative_timeout; /* original JASS seconds when negative; scheduling uses the zero-period floor */
     uint32_t generation;
     bool periodic, paused, running;
     bool destroyed;        /* runtime only: DestroyTimer ran; the slot may be reused (G_AllocJassTimer) */
@@ -3345,6 +3347,7 @@ struct level_locals {
     uint32_t num_triggers;
     gtimer_t timers[MAX_TIMERS];
     uint32_t num_timers;
+    uint64_t last_timer_start_order; /* last sequence assigned to a timer start, including before a save */
     timerdialog_t timer_dialogs[MAX_TIMERDIALOGS];
     ARRAY(leaderboard_t *, leaderboards); /* every board the map made, unlimited as on retail; G_EnsureLeaderboards */
     int32_t player_leaderboards[MAX_PLAYERS]; /* registry index, -1 = none */

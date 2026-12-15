@@ -204,6 +204,10 @@ ability rank, source identity and expiry even after a source disappears. `edict_
 units `ShowUnit(false)` hid. `wc3_combat_aura_timing.*` reloads before first application and during lingering,
 and `wc3_script_hidden_devotion.*` reloads a script-hidden provider and then removes it.
 
+Version 273 (browser 133) stores the JASS timer start sequence and each timer's latest start order and negative
+timeout (#1947). Restored ties keep their callback order, and a fresh start after loading follows existing ties.
+`wc3_jass_timer_start_order.restored_timers_keep_their_order_before_a_fresh_start` tests the sequence and getters.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and
