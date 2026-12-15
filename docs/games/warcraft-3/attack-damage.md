@@ -239,7 +239,7 @@ apply after the flat bonuses (where among Hardened Skin and crit cannot be told,
 
 Every weapon hit lands through `attack_hit_lands` (s_attack.c) with its raw roll and attack type (`attackHit_t`:
 `S_ResolveAttackHit*` take the roll, a missile its launch-time attack type through `S_ResolveAttackHitTyped`, the
-splash resolver the aimed unit's ring share of it). It builds the hit in 1.29.2's order (#2217):
+splash resolver the aimed unit's ring share of it). The engine uses these stages (#2217):
 
 1. the percent bonuses multiply the roll: Trueshot Aura, Command Aura, War Drums, Roar, the status percent, less Soul
    Burn;
@@ -262,9 +262,26 @@ beside a plain control):
 | Critical Strike x4 on a Hardened Skin giant | 4 x (roll - 12), at most 152 | 4 x roll - 12, at most 184 |
 | Claws of Attack +12 (an item's `AIat`), Orb of Fire +5 | 0.625 x (roll + bonus) | the same: they raise the unit's damage |
 
-Only Trueshot of the percent terms was measured; the rest share its sum (#2265). Thorns Aura, Spiked Carapace and Cleave
-take the hit after step 4 times the share, before the attack type and armor; which part of the hit retail gives them
-is not measured (#2266). `wc3_flat_bonus_order.*` covers the arrow bonus under armor and Hardened Skin before crit.
+The fixed-roll controls in #2265 show that retail Trueshot counts the weapon base, primary attribute and dice. Trueshot,
+Command Aura, War Drums, Roar and Soul Burn exclude Claws of Attack from their base. The positive terms also exclude
+Searing Arrows. The held and dropped Claws gave the same first missile hit in flight, as did no Claws and a pickup
+in flight. Roar added or removed mid-flight changed the next shot. Both terms belong to the launch snapshot in retail.
+The save currently stores the combined raw weapon roll, and the engine applies the live percent sum at impact.
+
+Secondary hits use two stages of the weapon hit (#2266):
+
+- Thorns Aura and Spiked Carapace use the percent-adjusted roll times the hit share. Claws and Roar affect the return.
+  Wind Walk's on-hit bonus, Hardened Skin, crit, the attack type and numeric armor on the primary do not. The return
+  deals spell damage from the defender. Hero defense reduces it to 70%, numeric armor does not reduce it, and magic
+  immunity blocks it. Rifleman and Priestess ranged attacks never get a return, including Searing Arrows.
+- Cleave uses the percent-adjusted roll plus the flat on-hit bonuses, multiplied by the same crit and hit share as
+  the primary. It bypasses Hardened Skin on the primary. A 99-point hit with 12 reduction still cleaves for 29.7 at
+  rank 1, and its 2× critical cleaves for 59.4. The full fraction goes through the attack table for each secondary's
+  defense type independently (#1842). Its numeric armor does not reduce Cleave. The primary's combined crit and
+  Hardened Skin amount is tracked in #2538.
+
+`wc3_flat_bonus_order.*` covers the primary hit stages. `wc3_secondary_weapon_damage.*` covers the separate secondary
+amounts, the return's source and immunity, and removal from a damage callback.
 
 `S_AttackHitAllowed(attacker, primary, victim)` applies the Ethereal gate to primary hits, Moon Glaive bounce candidates,
 Cleave victims, and Human weapon splash victims. Secondary effects carry the weapon selected for the primary target;

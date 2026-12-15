@@ -1,0 +1,1 @@
+- **Reflected hits and Cleave use the correct attack damage.** Thorns Aura and Spiked Carapace keep their melee damage return through armor and Hardened Skin. Cleave keeps its fractional damage and critical bonus against a target with Hardened Skin.

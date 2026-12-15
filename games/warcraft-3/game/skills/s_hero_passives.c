@@ -1995,27 +1995,32 @@ bool S_EvasionRoll(edict_t *target) {
     return chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance;
 }
 
-float S_CriticalStrikeDamage(edict_t *attacker, float damage) {
+float S_CriticalStrikeMultiplier(edict_t *attacker, float damage) {
     /* Resolve the owned alias/rank, not only the inherited parent: creep and
      * campaign variants can author distinct chance and damage multipliers. */
     static uint32_t const bases[] = {
         ID_CRITICAL_STRIKE, ID_CREEP_CRITICAL_STRIKE,
         ID_DRUNKEN_BRAWLER, ID_DRUNKEN_BRAWLER_CAMPAIGN
     };
-    if (!attacker || S_UnitPolymorphed(attacker)) return damage;
+    if (!attacker || S_UnitPolymorphed(attacker)) return 1.0f;
     FOR_LOOP(i, sizeof(bases) / sizeof(bases[0])) {
         abilityAliasRef_t const own = S_ResolveAbilityAlias(attacker, bases[i]);
         if (!own.level) continue;
-        if ((float)(G_Rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return damage;
+        if ((float)(G_Rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return 1.0f;
         {
-            float const crit = damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2));
+            float const multiplier = MAX(1.0f, S_SpellData(own.alias, own.level, 2));
+            float const crit = damage * multiplier;
             char text[24];
             snprintf(text, sizeof(text), "%d!", (int)crit);
             G_CombatFloatingText(attacker, "CriticalStrike", text);
-            return crit;
+            return multiplier;
         }
     }
-    return damage;
+    return 1.0f;
+}
+
+float S_CriticalStrikeDamage(edict_t *attacker, float damage) {
+    return damage * S_CriticalStrikeMultiplier(attacker, damage);
 }
 
 float S_SpikedArmorBonus(edict_t const *unit) {
