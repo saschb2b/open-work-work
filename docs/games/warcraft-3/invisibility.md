@@ -38,10 +38,14 @@ See [Shadow Meld](shadowmeld.md) for the separate `Ashm`/`Ahid` night/stationary
   not 916 or 918, and Footmen with `Apiv` (collision 31) at 917, 920 and 926 but not 932, 936 or 945 (probe
   `tools/parity/probes/unit-detection-reach.j`). The engine had stopped at 900. Far Sight, Flare and Crystal Ball
   keep their plain radius (not measured). Test: `t_true_sight_reach.c`.
-- **1.29.2 reveals half a second late, the engine at once** (#1725, open). Each 1.29.2 detector seems to scan every
-  0.5 s from when it is made: Shades made at 0 s and 1.15 s revealed their targets at 0.55 s and 1.70 s, and a Shade
-  walking in crossed the reach at about 4.1 s and was revealed at 4.55 s (same probe). The engine asks on demand, so
-  it reveals in the same frame. When a target leaving the reach is hidden again is not measured.
+- **The first Shade and Magic Sentry reveal waits until the detector is over 500 ms old** (#1725).
+  `unit_detector_range` compares the existing unit spawn time with game time for `Atru` and `Adts`.
+  Both engines first reveal at 0.6 s in `unit-detection.j` (0.1 s samples) and the initial Shade
+  at 0.55 s in `unit-detection-reach.j` (0.05 s samples). The Shade created at 1.15 s first reveals
+  at 1.70 s in retail and 1.75 s in OWW. The simulation advances in 100 ms frames.
+  Sentry Wards still reveal at 1.0 s against 1.4 s in retail. Later checks remain on demand.
+  In retail a target entering at about 4.1 s was detected at 4.55 s. Loss of detection on leaving
+  range is unmeasured. The first reveal check adds no saved state.
 - `AIvi` Item Temporary Invisibility is an `AB_ITEM` ability that applies its authored status to the selected living carrier. Duration is read through `S_SpellDuration()`, including HeroDur for hero carriers.
 
 Selected friendly units retain their selection focus and control while invisible. `G_IsEntitySelected()` applies the same viewer-aware invisibility rule as selection admission, so portrait, status, command, and order paths continue to resolve the selected unit. Owner and shared-vision snapshots also receive [half the authored vertex alpha](#how-translucent-the-owner-sees-it). Hostile visibility remains governed by fog and detection. Timed status expiry clears `RF_HIDDEN`, restoring ordinary presentation automatically.
