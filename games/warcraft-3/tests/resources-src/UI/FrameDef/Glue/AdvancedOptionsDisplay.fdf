@@ -1,30 +1,51 @@
 // Minimal test hierarchy for the read-only lobby summary.
 Frame "FRAME" "AdvancedOptionsDisplay" {
     Frame "TEXT" "AdvancedOptionsTitleLabel" {
+        Height 0.018,
+        SetPoint TOPLEFT, "AdvancedOptionsDisplay", TOPLEFT, 0.0, 0.0,
+        SetPoint TOPRIGHT, "AdvancedOptionsDisplay", TOPRIGHT, 0.0, 0.0,
         Frame "TEXT" "AdvancedOptionsTitleValue" {}
     }
     Frame "TEXT" "LockTeamsLabel" {
         Height 0.012,
-        SetPoint TOPLEFT, "AdvancedOptionsDisplay", TOPLEFT, 0.0, -0.02,
-        SetPoint TOPRIGHT, "AdvancedOptionsDisplay", TOPRIGHT, 0.0, -0.02,
+        SetPoint TOPLEFT, "AdvancedOptionsTitleLabel", BOTTOMLEFT, 0.0, -0.002,
+        SetPoint TOPRIGHT, "AdvancedOptionsTitleLabel", BOTTOMRIGHT, 0.0, -0.002,
         Frame "TEXT" "LockTeamsValue" { SetAllPoints, }
     }
     Frame "TEXT" "TeamsTogetherLabel" {
+        Height 0.010,
+        SetPoint TOPLEFT, "LockTeamsLabel", BOTTOMLEFT, 0.0, -0.002,
+        SetPoint TOPRIGHT, "LockTeamsLabel", BOTTOMRIGHT, 0.0, -0.002,
         Frame "TEXT" "TeamsTogetherValue" {}
     }
     Frame "TEXT" "AdvSharedControlLabel" {
+        Height 0.010,
+        SetPoint TOPLEFT, "TeamsTogetherLabel", BOTTOMLEFT, 0.0, -0.002,
+        SetPoint TOPRIGHT, "TeamsTogetherLabel", BOTTOMRIGHT, 0.0, -0.002,
         Frame "TEXT" "AdvSharedControlValue" {}
     }
     Frame "TEXT" "RandomRacesLabel" {
+        Height 0.010,
+        SetPoint TOPLEFT, "AdvSharedControlLabel", BOTTOMLEFT, 0.0, -0.002,
+        SetPoint TOPRIGHT, "AdvSharedControlLabel", BOTTOMRIGHT, 0.0, -0.002,
         Frame "TEXT" "RandomRacesValue" {}
     }
     Frame "TEXT" "RandomHeroLabel" {
+        Height 0.010,
+        SetPoint TOPLEFT, "RandomRacesLabel", BOTTOMLEFT, 0.0, -0.002,
+        SetPoint TOPRIGHT, "RandomRacesLabel", BOTTOMRIGHT, 0.0, -0.002,
         Frame "TEXT" "RandomHeroValue" {}
     }
     Frame "TEXT" "ObserversLabel" {
+        Height 0.010,
+        SetPoint TOPLEFT, "RandomHeroLabel", BOTTOMLEFT, 0.0, -0.002,
+        SetPoint TOPRIGHT, "RandomHeroLabel", BOTTOMRIGHT, 0.0, -0.002,
         Frame "TEXT" "ObserversValue" {}
     }
     Frame "TEXT" "MapVisibilityLabel" {
-        Frame "TEXT" "MapVisibilityValue" {}
+        Height 0.010,
+        SetPoint TOPLEFT, "ObserversLabel", BOTTOMLEFT, 0.0, -0.002,
+        SetPoint TOPRIGHT, "ObserversLabel", BOTTOMRIGHT, 0.0, -0.002,
+        Frame "TEXT" "MapVisibilityValue" { SetAllPoints, }
     }
 }

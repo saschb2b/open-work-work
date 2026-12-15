@@ -108,8 +108,8 @@ Saves** in Advanced Options for a LAN game; it is off by default, which keeps 1.
 
 Why these choices (the game-design skill, `references/interface/guidance-and-feedback.md`, error prevention): a guest's
 Save panel lists the guest's own folder, so a Save Game that wrote only on the host would be a button whose result the
-guest never sees; it is disabled instead. The box stays, an honest signal that a save happened. The guests' lobby
-summary (`AdvancedOptionsDisplay.fdf`) has no row for Open Work Work's own options, Join In Progress's neither (#2295).
+guest never sees; it is disabled instead. The box stays, an honest signal that a save happened. Guests see Host Keeps
+Saves in the [lobby summary](lobby-options.md#data-flow) whenever the host enables it, even with all other defaults.
 No wire or save format changed: the bit travels in the options word that `svc_lobby_setup`, the LAN reply and the save
 header already carry. Tests: `wc3_host_saves.*` (`games/warcraft-3/game/tests/t_host_saves.c`), `menu_host_saves.*`
 (`games/warcraft-3/tests/test_menu_host_saves.c`).

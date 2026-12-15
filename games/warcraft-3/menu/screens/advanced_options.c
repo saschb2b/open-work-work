@@ -25,6 +25,15 @@ static struct {
 #define ADV_JOIN WC3_OPT_CHECKS // menu_advanced_check index of Join In Progress, after the pane's five checkboxes
 #define ADV_SAVES (WC3_OPT_CHECKS + 1) // menu_advanced_check index of Host Keeps Saves, after Join In Progress
 
+static struct {
+    cstring_t label, value, caption;
+    uint32_t mask;
+} const host_rows[] = {
+    { "JoinInProgressLabel", "JoinInProgressValue", "Join In Progress:", WC3_MAP_OBSERVERS_JOIN },
+    { "ObserverDelayLabel", "ObserverDelayValue", "Observer Delay:", WC3_MAP_OBSERVERS_DELAY },
+    { "HostKeepsSavesLabel", "HostKeepsSavesValue", "Host Keeps Saves:", WC3_MAP_HOST_SAVES },
+};
+
 /* Join In Progress (issue #557, beyond 1.29.2): people may join the running LAN game as observers. It belongs to the
  * Observers popup, so it sits right under it, a copy of the Random Hero row with Visibility moved down one row, and it
  * is greyed out unless the popup says Full Observers: a late referee would get a referee's pause from nobody's choice
@@ -41,7 +50,7 @@ static void AdvancedOptions_AddJoin(void) {
     }
     strlcpy(label->Name, "JoinInProgressLabel", sizeof(label->Name));
     strlcpy(adv.join->Name, "JoinInProgressCheckBox", sizeof(adv.join->Name));
-    UI_SetText(label, "Join In Progress:");
+    UI_SetText(label, "%s", host_rows[0].caption);
     UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.ObserversLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
     UI_SetPoint(adv.pane.MapVisibilityLabel, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
     UI_SetPoint(adv.join, FRAMEPOINT_TOPRIGHT, adv.pane.ObserversMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.004f);
@@ -68,7 +77,7 @@ static void AdvancedOptions_AddDelay(void) {
     strlcpy(adv.delay->Name, "ObserverDelayMenu", sizeof(adv.delay->Name));
     strlcpy(menu->Name, "ObserverDelayPopupMenuMenu", sizeof(menu->Name));
     strlcpy(adv.delay->Popup.MenuFrame, menu->Name, sizeof(adv.delay->Popup.MenuFrame)); /* or it finds Visibility's */
-    UI_SetText(label, "Observer Delay:");
+    UI_SetText(label, "%s", host_rows[1].caption);
     UI_MenuClearItems(menu);
     FOR_LOOP(i, sizeof(wc3_option_observer_delay) / sizeof(*wc3_option_observer_delay))
         UI_MenuAddItem(menu, wc3_option_observer_delay[i].label, (int32_t)i);
@@ -97,7 +106,7 @@ static void AdvancedOptions_AddSaves(void) {
     }
     strlcpy(label->Name, "HostKeepsSavesLabel", sizeof(label->Name));
     strlcpy(adv.saves->Name, "HostKeepsSavesCheckBox", sizeof(adv.saves->Name));
-    UI_SetText(label, "Host Keeps Saves:");
+    UI_SetText(label, "%s", host_rows[2].caption);
     UI_SetPoint(label, FRAMEPOINT_TOPLEFT, adv.pane.MapVisibilityLabel, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.004f);
     UI_SetPoint(adv.saves, FRAMEPOINT_TOPRIGHT, adv.pane.MapVisibilityMenu, FRAMEPOINT_BOTTOMRIGHT, 0.0f, -0.004f);
 }
@@ -172,10 +181,71 @@ static void AdvancedOptions_Rows(uint32_t bits, frameDef_t *observers, frameDef_
     }
 }
 
+/* Both LAN panels allow 0.125 for the title and rows. With extra rows, close the gaps and fit ten
+ * lines below the title. Restore the inherited sizes and spacing when the selection changes. */
+static void AdvancedOptions_SummarySize(AdvancedOptionsDisplay_t const *d, bool compact) {
+    struct { frameDef_t *label, *value; } const rows[] = {
+        { d->LockTeamsLabel, d->LockTeamsValue },
+        { d->TeamsTogetherLabel, d->TeamsTogetherValue },
+        { d->AdvSharedControlLabel, d->AdvSharedControlValue },
+        { d->RandomRacesLabel, d->RandomRacesValue },
+        { d->RandomHeroLabel, d->RandomHeroValue },
+        { d->ObserversLabel, d->ObserversValue },
+        { d->MapVisibilityLabel, d->MapVisibilityValue },
+    };
+    frameDef_t const *label = UI_FindFrame("StandardLabelTextTemplate");
+    frameDef_t const *value = UI_FindFrame("StandardValueTextTemplate");
+    if (!label || !value) {
+        fprintf(stderr, "AdvancedOptions: missing standard summary text templates\n");
+        return;
+    }
+    FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
+        rows[i].label->Font.Size = compact ? 0.0105f : label->Font.Size;
+        rows[i].value->Font.Size = compact ? 0.0105f : value->Font.Size;
+        if (i) rows[i].label->Points.y[FPP_MIN].offset = compact ? 0 : d->LockTeamsLabel->Points.y[FPP_MIN].offset;
+    }
+}
+
+static void AdvancedOptions_HostRows(AdvancedOptionsDisplay_t const *d, uint32_t bits) {
+    frameDef_t *above = d->MapVisibilityLabel;
+    FOR_LOOP(i, sizeof(host_rows) / sizeof(*host_rows)) {
+        frameDef_t *label = UI_FindChildFrame(d->AdvancedOptionsDisplay, host_rows[i].label);
+        frameDef_t *value;
+        if (!(bits & host_rows[i].mask)) {
+            UI_SetHidden(label, true);
+            continue;
+        }
+        if (!label) {
+            label = UI_CloneFrameTree(d->MapVisibilityLabel, d->AdvancedOptionsDisplay);
+            if (!label) {
+                fprintf(stderr, "AdvancedOptions: cannot add %s to the summary\n", host_rows[i].label);
+                continue;
+            }
+            value = UI_FindChildFrame(label, "MapVisibilityValue");
+            strlcpy(label->Name, host_rows[i].label, sizeof(label->Name));
+            strlcpy(value->Name, host_rows[i].value, sizeof(value->Name));
+            UI_SetText(label, "%s", host_rows[i].caption);
+        } else {
+            value = UI_FindChildFrame(label, host_rows[i].value);
+        }
+        uint32_t const delay = (bits & WC3_MAP_OBSERVERS_DELAY) >> WC3_MAP_OBSERVERS_DELAY_SHIFT;
+        UI_SetText(value, "%s", host_rows[i].mask == WC3_MAP_OBSERVERS_DELAY ?
+                   wc3_option_observer_delay[delay].label : UI_GetString("YES"));
+        UI_SetHidden(label, false);
+        UI_SetPoint(label, FRAMEPOINT_TOPLEFT, above, FRAMEPOINT_BOTTOMLEFT, 0, 0);
+        UI_SetPoint(label, FRAMEPOINT_TOPRIGHT, above, FRAMEPOINT_BOTTOMRIGHT, 0, 0);
+        above = label;
+    }
+}
+
 /* The lobby shows the host's transmitted flags independently of the local create screen's checkboxes. */
 void AdvancedOptions_Summary(AdvancedOptionsDisplay_t const *display, uint32_t bits) {
     uint32_t shown = WC3_MAP_OBSERVER_MASK | WC3_MAP_FOG_MASK;
-
+    uint32_t extra = 0;
+    FOR_LOOP(i, sizeof(host_rows) / sizeof(*host_rows)) extra |= host_rows[i].mask;
+    AdvancedOptions_SummarySize(display, bits & extra);
+    AdvancedOptions_HostRows(display, bits);
+    shown |= extra;
     FOR_LOOP(i, WC3_OPT_CHECKS) shown |= wc3_option_checks[i].flags;
     /* 1.29.2 shows the summary only once an option it lists differs from a new game's (#1277: none with defaults,
      * there with Random Hero or without Lock Teams); it was always shown. */

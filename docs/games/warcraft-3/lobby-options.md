@@ -63,7 +63,16 @@ below the map. Bind `AdvancedOptionsDisplay.fdf` there and fill it from `GameSet
 update so guests and saved lobbies see the host's settings. Checkbox values use GlobalStrings' YES and NO.
 Observers and Visibility use the same localized rows as the create screen. The summary stays hidden while every
 option it lists is at a new game's default (Lock Teams and Teams Together on, No Observers, Visibility Default),
-as 1.29.2 does (#1277). Single-player Custom Game hides the container. In the lobby a W3I with `hide_minimap_in_preview_screens` shows `Minimap-Unknown.blp` in the preview
+as 1.29.2 does (#1277). Single-player Custom Game hides the container.
+
+The LAN list and the lobby share this display. `AdvancedOptions_Summary` reads the selected advertisement or the
+host's lobby word, independent of the guest's create screen. Join In Progress, Observer Delay and Host Keeps Saves
+all default to off or None. Each non-default setting adds a copy of the Visibility label and value below it (#2295).
+The delay bits index the create popup's `wc3_option_observer_delay`. Both panels are 0.125 high, so the extra rows
+need compact spacing. On each update, skip hidden rows when anchoring the next one and restore the standard
+text and spacing when the last extra row disappears.
+
+In the lobby a W3I with `hide_minimap_in_preview_screens` shows `Minimap-Unknown.blp` in the preview
 frame even when the map contains a picture (WarChasers, #1011). See `menu_lobby_summary.*`.
 
 ## Measured in 1.29.2
