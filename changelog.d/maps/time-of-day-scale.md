@@ -1,0 +1,1 @@
+- **Custom maps can speed up, slow down, or reverse the day/night clock.** The current rate carries through save and load.
