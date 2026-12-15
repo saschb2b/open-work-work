@@ -8,7 +8,7 @@
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
 #include "../world/g_day_night.h"
-#include "script/jass_ability_text.h"
+#include "script/jass_ability_presentation.h"
 
 typedef struct {
     edict_t *ent;
@@ -365,9 +365,12 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         art_code = base_code;
     }
 #endif
+    uint32_t const presentation_code = ability && !unit && !upgrade_research && strlen(code) == 4 ? FS_SLKKey(code) : 0;
+    cstring_t const art_override = presentation_code && !research ? G_AbilityTextOverride(presentation_code, 0, ABILITY_ICON) : NULL;
+    cstring_t const active_art = presentation_code && toggle_on ? G_AbilityTextOverride(presentation_code, 0, ABILITY_ACTIVE_ICON) : NULL;
     art = G_CommandButtonValue(
-        FindConfigValue(art_code, G_ResearchField(STR_ART, research && !upgrade_research)),
-        toggle_on ? FindConfigValue(art_code, STR_UNART) : NULL, toggle_on);
+        art_override ? art_override : FindConfigValue(art_code, G_ResearchField(STR_ART, research && !upgrade_research)),
+        active_art ? active_art : toggle_on ? FindConfigValue(art_code, STR_UNART) : NULL, toggle_on);
     /* CommonAbilityFunc authors Rally art as a comma-separated race list. Resolve
      * it to one icon for every command-card path before handing it to the client. */
     if (!strcmp(code, STR_CmdRally)) art = G_RallyCommandArt(ent);
@@ -438,6 +441,12 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     if (buttonpos && *buttonpos) {
         sscanf(buttonpos, "%u,%u", &x, &y);
     }
+    if (presentation_code && !research) {
+        int32_t const rx = G_AbilityPositionOverride(presentation_code, toggle_on ? ABILITY_ACTIVE_POS_X : ABILITY_POS_X);
+        int32_t const ry = G_AbilityPositionOverride(presentation_code, toggle_on ? ABILITY_ACTIVE_POS_Y : ABILITY_POS_Y);
+        if (rx >= 0) x = (uint32_t)rx;
+        if (ry >= 0) y = (uint32_t)ry;
+    }
 
     UI_CopyString(button->art, sizeof(button->art), art_path);
     /* Tip and Ubertip are per-level lists. Live commands are built with level
@@ -447,11 +456,13 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         text_level = MAX(1u, G_UnitAbilityLevel(ent, ability_code));
     }
     cstring_t tip_override = NULL, ubertip_override = NULL;
-    if (ability && !research && !toggle_on && !unit && strlen(code) == 4) {
-        uint32_t const rawcode = FS_SLKKey(code);
-        int32_t const rank = (int32_t)(level ? level : MAX(1u, G_UnitAbilityLevel(ent, rawcode)));
-        tip_override = G_AbilityTooltipOverride(rawcode, rank, false);
-        ubertip_override = G_AbilityTooltipOverride(rawcode, rank, true);
+    if (presentation_code) {
+        int32_t const rank = (int32_t)(level ? level : MAX(1u, G_UnitAbilityLevel(ent, presentation_code)));
+        abilityTextField_t const short_field = research ? ABILITY_RESEARCH_TIP : toggle_on ? ABILITY_ACTIVE_TIP : ABILITY_TIP;
+        abilityTextField_t const long_field = research ? ABILITY_RESEARCH_EXTENDED_TIP :
+            toggle_on ? ABILITY_ACTIVE_EXTENDED_TIP : ABILITY_EXTENDED_TIP;
+        tip_override = G_AbilityTextOverride(presentation_code, rank, short_field);
+        ubertip_override = G_AbilityTextOverride(presentation_code, rank, long_field);
     }
     UI_CopyString(button->tooltip, sizeof(button->tooltip),
                   tip_override ? tip_override : G_CleanTooltipString(tip, text_level));

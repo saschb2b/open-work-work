@@ -1,7 +1,7 @@
 #include "core/g_timer.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "g_minimap_markers.h"
-#include "script/jass_ability_text.h"
+#include "script/jass_ability_presentation.h"
 #include "script/unit_state_death.h"
 
 extern player_t *currentplayer;
@@ -2336,54 +2336,70 @@ CONVERT_RAWCODE_FUNC(ItemRealField, itemrealfield)
 CONVERT_RAWCODE_FUNC(ItemBooleanField, itembooleanfield)
 CONVERT_RAWCODE_FUNC(ItemStringField, itemstringfield)
 
-static uint32_t JassSetAbilityTip(jass_t *j, bool extended) {
+static uint32_t JassSetAbilityTip(jass_t *j, abilityTextField_t field) {
     uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
     cstring_t const text = jass_checkstring(j, 2);
     int32_t const rank = jass_checkinteger(j, 3);
-    G_SetAbilityTooltipOverride(code, rank, extended, text);
+    G_SetAbilityTextOverride(code, rank, field, text);
     return 0;
 }
-uint32_t BlzSetAbilityTooltip(jass_t *j) { return JassSetAbilityTip(j, false); }
-uint32_t BlzSetAbilityExtendedTooltip(jass_t *j) { return JassSetAbilityTip(j, true); }
+uint32_t BlzSetAbilityTooltip(jass_t *j) { return JassSetAbilityTip(j, ABILITY_TIP); }
+uint32_t BlzSetAbilityExtendedTooltip(jass_t *j) { return JassSetAbilityTip(j, ABILITY_EXTENDED_TIP); }
+uint32_t BlzSetAbilityActivatedTooltip(jass_t *j) { return JassSetAbilityTip(j, ABILITY_ACTIVE_TIP); }
+uint32_t BlzSetAbilityActivatedExtendedTooltip(jass_t *j) { return JassSetAbilityTip(j, ABILITY_ACTIVE_EXTENDED_TIP); }
+uint32_t BlzSetAbilityResearchTooltip(jass_t *j) { return JassSetAbilityTip(j, ABILITY_RESEARCH_TIP); }
+uint32_t BlzSetAbilityResearchExtendedTooltip(jass_t *j) { return JassSetAbilityTip(j, ABILITY_RESEARCH_EXTENDED_TIP); }
 
 /* BlzGetAbility[Activated|Research][Extended]Tooltip(abilCode, level): the ability's profile text under key, the
  * entry for the 1-based level the script names, or the last entry outside the list (0, -1, 4 of three), with its
  * <code,field> tags filled in, as 1.29.2 answers. The level used to be read as 0-based, a level past the list gave
  * the whole list, and the tags stayed raw (#1462). */
-static uint32_t JassAuthoredAbilityTip(jass_t *j, uint32_t code, int32_t level, cstring_t key, cstring_t missing) {
-    cstring_t const text = FindConfigValue(GetClassName(code), key);
+static uint32_t JassGetAbilityTip(jass_t *j, abilityTextField_t field, cstring_t missing) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    int32_t const rank = jass_checkinteger(j, 2);
+    cstring_t const override = G_AbilityTextOverride(code, rank, field);
+    if (override) return jass_pushstring(j, override);
+    cstring_t const text = FindConfigValue(GetClassName(code), G_AbilityTextKey(field));
     if (!text) return missing ? jass_pushstring(j, missing) : jass_pushnullhandle(j, "string");
     uint32_t const count = G_StringLevelCount(text);
-    return jass_pushstring(j, G_ScriptTooltipString(text, level >= 1 && (uint32_t)level <= count ? (uint32_t)level : count));
+    return jass_pushstring(j, G_ScriptTooltipString(text, rank >= 1 && (uint32_t)rank <= count ? (uint32_t)rank : count));
 }
-static uint32_t JassAbilityTip(jass_t *j, cstring_t key, cstring_t missing) {
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    int32_t const rank = jass_checkinteger(j, 2);
-    return JassAuthoredAbilityTip(j, code, rank, key, missing);
-}
-static uint32_t JassGetAbilityTip(jass_t *j, bool extended) {
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    int32_t const rank = jass_checkinteger(j, 2);
-    cstring_t const override = G_AbilityTooltipOverride(code, rank, extended);
-    if (override) return jass_pushstring(j, override);
-    return JassAuthoredAbilityTip(j, code, rank, extended ? STR_UBERTIP : STR_TIP, extended ? "" : "Tool tip missing!");
-}
-uint32_t BlzGetAbilityTooltip(jass_t *j) { return JassGetAbilityTip(j, false); }
-uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) { return JassGetAbilityTip(j, true); }
-uint32_t BlzGetAbilityActivatedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNTIP, "Tool tip missing!"); }
-uint32_t BlzGetAbilityActivatedExtendedTooltip(jass_t *j) { return JassAbilityTip(j, STR_UNUBERTIP, NULL); }
-uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassAbilityTip(j, "Researchtip", ""); }
-uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassAbilityTip(j, "Researchubertip", ""); }
-/* Retail 1.31+ BlzGetAbilityIcon returns Art for abilities as well as unit, item, and upgrade rawcodes. */
-uint32_t BlzGetAbilityIcon(jass_t *j) {
-    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
-    cstring_t art = code ? G_StringForLevel(FindConfigValue(GetClassName(code), "Art"), 1) : NULL;
-    if ((!art || !*art) && code) {
+uint32_t BlzGetAbilityTooltip(jass_t *j) { return JassGetAbilityTip(j, ABILITY_TIP, "Tool tip missing!"); }
+uint32_t BlzGetAbilityExtendedTooltip(jass_t *j) { return JassGetAbilityTip(j, ABILITY_EXTENDED_TIP, ""); }
+uint32_t BlzGetAbilityActivatedTooltip(jass_t *j) { return JassGetAbilityTip(j, ABILITY_ACTIVE_TIP, "Tool tip missing!"); }
+uint32_t BlzGetAbilityActivatedExtendedTooltip(jass_t *j) { return JassGetAbilityTip(j, ABILITY_ACTIVE_EXTENDED_TIP, NULL); }
+uint32_t BlzGetAbilityResearchTooltip(jass_t *j) { return JassGetAbilityTip(j, ABILITY_RESEARCH_TIP, "Tool tip missing!"); }
+uint32_t BlzGetAbilityResearchExtendedTooltip(jass_t *j) { return JassGetAbilityTip(j, ABILITY_RESEARCH_EXTENDED_TIP, NULL); }
+
+static cstring_t JassAbilityIconArt(uint32_t code, abilityTextField_t field) {
+    cstring_t art = code ? G_StringForLevel(FindConfigValue(GetClassName(code), G_AbilityTextKey(field)), 1) : NULL;
+    if ((!art || !*art) && code && field == ABILITY_ICON) {
         UnitProfile_t const *profile = G_UnitProfile(code);
-        if (profile && profile->art && *profile->art) art = G_StringForLevel(profile->art, 1);
+        if (profile->art && *profile->art) art = G_StringForLevel(profile->art, 1);
     }
-    return jass_pushstring(j, art ? art : "");
+    return art;
 }
+
+static uint32_t JassGetAbilityIcon(jass_t *j, abilityTextField_t field) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    cstring_t art = G_AbilityTextOverride(code, 0, field);
+    if (!art) art = JassAbilityIconArt(code, field);
+    return jass_pushstring(j, art && *art ? art : "ReplaceableTextures\\CommandButtons\\BTNTemp.blp");
+}
+
+static uint32_t JassSetAbilityIcon(jass_t *j, abilityTextField_t field) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    cstring_t const art = jass_checkstring(j, 2);
+    /* Ordinary Art resolves an object record. The activated icon accepts a key without a known object. */
+    if (field == ABILITY_ACTIVE_ICON || (code && (G_ProfileKnows(GetClassName(code)) || G_ItemData(code)->id == code))) {
+        G_SetAbilityTextOverride(code, 0, field, art);
+    }
+    return 0;
+}
+uint32_t BlzGetAbilityIcon(jass_t *j) { return JassGetAbilityIcon(j, ABILITY_ICON); }
+uint32_t BlzGetAbilityActivatedIcon(jass_t *j) { return JassGetAbilityIcon(j, ABILITY_ACTIVE_ICON); }
+uint32_t BlzSetAbilityIcon(jass_t *j) { return JassSetAbilityIcon(j, ABILITY_ICON); }
+uint32_t BlzSetAbilityActivatedIcon(jass_t *j) { return JassSetAbilityIcon(j, ABILITY_ACTIVE_ICON); }
 /* TODO: per-unit command-card ability hiding (Reforged's BlzUnitHideAbility) has no state yet; matches BlzUnitDisableAbility. */
 uint32_t BlzUnitHideAbility(jass_t *j) {
     static bool warned;
@@ -2391,21 +2407,29 @@ uint32_t BlzUnitHideAbility(jass_t *j) {
     if (!warned) { warned = true; fprintf(stderr, "WC3: BlzUnitHideAbility is not implemented; ignoring\n"); }
     return 0;
 }
-static void JassAbilityButtonPos(uint32_t code, int *x, int *y) {
-    cstring_t const pos = FindConfigValue(GetClassName(code), STR_BUTTONPOS);
-    *x = 0, *y = 0;
-    if (pos) sscanf(pos, "%d,%d", x, y);
+static uint32_t JassGetAbilityPos(jass_t *j, abilityPositionField_t field) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    int32_t const override = G_AbilityPositionOverride(code, field);
+    if (override >= 0) return jass_pushinteger(j, override);
+    cstring_t const key = field >= ABILITY_ACTIVE_POS_X ? STR_UNBUTTONPOS : STR_BUTTONPOS;
+    cstring_t const pos = FindConfigValue(GetClassName(code), key);
+    int x = 0, y = 0;
+    if (pos) sscanf(pos, "%d,%d", &x, &y);
+    return jass_pushinteger(j, field == ABILITY_POS_X || field == ABILITY_ACTIVE_POS_X ? x : y);
 }
-uint32_t BlzGetAbilityPosX(jass_t *j) {
-    int x, y;
-    JassAbilityButtonPos((uint32_t)jass_checkinteger(j, 1), &x, &y);
-    return jass_pushinteger(j, x);
+static uint32_t JassSetAbilityPos(jass_t *j, abilityPositionField_t field) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    G_SetAbilityPositionOverride(code, field, jass_checkinteger(j, 2));
+    return 0;
 }
-uint32_t BlzGetAbilityPosY(jass_t *j) {
-    int x, y;
-    JassAbilityButtonPos((uint32_t)jass_checkinteger(j, 1), &x, &y);
-    return jass_pushinteger(j, y);
-}
+uint32_t BlzGetAbilityPosX(jass_t *j) { return JassGetAbilityPos(j, ABILITY_POS_X); }
+uint32_t BlzGetAbilityPosY(jass_t *j) { return JassGetAbilityPos(j, ABILITY_POS_Y); }
+uint32_t BlzGetAbilityActivatedPosX(jass_t *j) { return JassGetAbilityPos(j, ABILITY_ACTIVE_POS_X); }
+uint32_t BlzGetAbilityActivatedPosY(jass_t *j) { return JassGetAbilityPos(j, ABILITY_ACTIVE_POS_Y); }
+uint32_t BlzSetAbilityPosX(jass_t *j) { return JassSetAbilityPos(j, ABILITY_POS_X); }
+uint32_t BlzSetAbilityPosY(jass_t *j) { return JassSetAbilityPos(j, ABILITY_POS_Y); }
+uint32_t BlzSetAbilityActivatedPosX(jass_t *j) { return JassSetAbilityPos(j, ABILITY_ACTIVE_POS_X); }
+uint32_t BlzSetAbilityActivatedPosY(jass_t *j) { return JassSetAbilityPos(j, ABILITY_ACTIVE_POS_Y); }
 uint32_t GetTerrainCliffLevel(jass_t *j) {
     /* The native changes level halfway across a tile. The direct CM query floored until the next corner. */
     vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };

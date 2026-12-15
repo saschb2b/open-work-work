@@ -148,6 +148,7 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | Sync events | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix` | implemented (`g_events.c`, `api_trigger.h`): per-player lanes sync into shared trigger state with nested-sync stack (`wc3_blz_sync_data.*`) |
 | OS keys | `BlzTriggerRegisterPlayerKeyEvent` | placeholder: registrations never fire |
 | Ability tooltip overrides | `BlzSetAbilityTooltip`, `BlzSetAbilityExtendedTooltip` | ordinary command-card text by ability rawcode and rank (`wc3_jass_ability_text.*`) |
+| Ability presentation overrides | `BlzSetAbilityActivated*Tooltip`, `BlzSetAbilityResearch*Tooltip`, the ability icon and position getters and setters | activated and research text, normal and active art and grid positions (`wc3_jass_ability_presentation.*`) |
 | Not yet | `BlzSetAbility*LevelField`, `BlzUnitDisableAbility`, `BlzUnitHideAbility`, `BlzSetItemExtendedTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
 
 ### Ability levels
@@ -166,6 +167,17 @@ column of 35, Earth Shock costs 75, 75, 75 and 65.
   writes outside the ability's ranks leave the current value alone. An out-of-range getter can read the last
   rank's override. A successful reload clears overrides before `EVENT_GAME_LOADED`, just as a new map clears them.
   See the [1.29.2 rank and reload probes](https://github.com/saschb2b/open-work-work/issues/1992#issuecomment-7721519479).
+- Activated and research text setters replace existing entries in their own one-based profile lists. In 1.29.2,
+  Immolation and Blizzard each have one research entry, so getters at ranks 2 and 3 read the rank-1 replacement.
+  Blizzard has no activated text entry and rejects those writes. Empty and null writes leave prior text intact.
+  A missing short text reads `Tool tip missing!`, and a missing activated or research description reads null.
+- Ordinary and activated button positions have independent axes. Legal values are x = 0–3 and y = 0–2.
+  An invalid write leaves the axis alone, and a missing authored axis reads 0. Both icon getters use `BTNTemp.blp`
+  for missing art. An activated icon override can be read for an unknown rawcode. An ordinary icon write
+  requires a known object, and neither icon setter accepts empty or null text. The retail normal card shows
+  the written art and position on reselection. Activated and research text appear in their corresponding cards.
+  Research art and placement keep their own authored values. These overrides disappear on reload.
+  The switch back from active Immolation and right-click autocast hints are tracked in [#1997](https://github.com/saschb2b/open-work-work/issues/1997).
 - A setter at level 0 writes nothing; one at level 1 sets what a rank 1 cast waits or pays.
 - `BlzSetUnitAbilityManaCost` sets one rank of one unit's ability, as `BlzSetUnitAbilityCooldown` does, in the same
   `unitState_t.cooldown_sets` entry (`fields` says which of the two were set). Every cost read for that unit goes

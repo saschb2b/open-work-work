@@ -95,7 +95,7 @@ TEST(wc3_battleships_natives, set_text_tag_age_blz_ability_icon_and_hide_ability
         "  call SetTextTagLifespan(tt, 3.0)\n"
         "  call BJassAssert(BlzGetAbilityIcon('A0ic') == \"ReplaceableTextures\\\\CommandButtons\\\\BTNCustomIcon.blp\", \"ability icon\")\n"
         "  call BJassAssert(BlzGetAbilityIcon(GetUnitTypeId(u)) == \"TestUI\\\\Textures\\\\solid_white.blp\", \"unit icon\")\n"
-        "  call BJassAssert(BlzGetAbilityIcon('ZZZZ') == \"\", \"unknown icon\")\n"
+        "  call BJassAssert(BlzGetAbilityIcon('ZZZZ') == \"ReplaceableTextures\\\\CommandButtons\\\\BTNTemp.blp\", \"unknown icon\")\n"
         "  call BlzUnitHideAbility(u, 'A0ic', true)\n"
         "endfunction\n"));
     T_ASSERT(level.texttags[0].inuse);
