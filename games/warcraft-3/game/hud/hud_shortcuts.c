@@ -14,7 +14,7 @@ typedef struct {
     cstring_t command;
     cstring_t tooltip;
     bool damage_alert;
-    bool gamepad_status_icon;
+    bool hero_shortcut;
     bool gamepad_hud_shortcut;
 } shortcutButton_t;
 
@@ -38,13 +38,15 @@ static void UI_SetShortcutRect(uiFrame_t *frame, uint32_t parent,
     frame->points.y[FPP_MIN].relativeTo = UI_PARENT;
 }
 
-/* Retail frames a button's count in the skin's CommandButtonNumberOverlay, a 32-texel box drawn 0.0135 square flush
+/* Retail frames a button's count in the skin's CommandButtonNumberOverlay, a 32-texel box flush
  * in the button's bottom-right corner (its gold edge 3 texels in), with the digit centred inside. The count used to
  * be bare text right-aligned on the icon. The box is an overlay texture and the digit an overlay caption, so the
  * client paints icon, box, digit: as a plain texture the box went in the background pass under the icon and only the
  * digit showed (#652, docs/games/warcraft-3/unit-shortcuts.md#count-box). */
-static void UI_WriteShortcutNumber(uint32_t parent, float x, float y, float w, float h, uint32_t number) {
-    float const size = 0.0135f;
+static void UI_WriteShortcutNumber(shortcutButton_t const *button, uint32_t number) {
+    float const size = button->hero_shortcut ? 0.0160f : 0.0135f;
+    float const x = button->x + button->size - size;
+    float const y = button->y + button->size - size;
     uiFrame_t box = { .flags.type = FT_TEXTURE, .flags.alphaMode = BLEND_MODE_BLEND, .color = COLOR32_WHITE };
     uiFrame_t frame = { .flags.type = FT_TEXT, .color = COLOR32_WHITE };
     uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
@@ -55,20 +57,20 @@ static void UI_WriteShortcutNumber(uint32_t parent, float x, float y, float w, f
     /* A proxy frame registers a file path: resolve the skin key for this recipient first. */
     box.tex.index = GI_ImageIndex(&gi, UI_ThemeImagePath("CommandButtonNumberOverlay"));
     box.tex.coord[1] = box.tex.coord[3] = 0xff;
-    UI_SetShortcutRect(&box, parent, x + w - size, y + h - size, size, size);
+    UI_SetShortcutRect(&box, button->parent, x, y, size, size);
     UI_WriteProxyFrame(&box, NULL, 0);
     snprintf(text, sizeof(text), "%u", (unsigned)number);
     frame.text = text;
-    label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
-    UI_SetShortcutRect(&frame, parent, x + w - size, y + h - size, size, size);
+    label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", button->hero_shortcut ? 8 : HUD_FONT_SIZE);
+    UI_SetShortcutRect(&frame, button->parent, x, y, size, size);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
-static void UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
+static uint32_t UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
     edict_t const *unit = button->unit;
     uiFrame_t frame;
 
-    if (!unit || !button->art || !*button->art) return;
+    if (!unit || !button->art || !*button->art) return 0;
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_COMMANDBUTTON;
     /* Dead Heroes stay in the roster so their button can still locate the
@@ -78,7 +80,7 @@ static void UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
     frame.tex.index = GI_ImageIndex(&gi, button->art);
     frame.onclick = button->command;
     frame.tooltip = button->tooltip;
-    if (button->gamepad_status_icon) frame.flagsvalue |= UIFLAG_GAMEPAD_STATUS_ICON;
+    if (button->hero_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_STATUS_ICON;
     if (button->gamepad_hud_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_HUD_SHORTCUT;
     if (button->damage_alert && unit->unit_state->shortcut_alert_until > G_Time()) {
         frame.flagsvalue |= UIFLAG_ALERT_RED_PULSE;
@@ -86,10 +88,22 @@ static void UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
     }
     UI_SetShortcutRect(&frame, button->parent, button->x, button->y, button->size, button->size);
     UI_WriteProxyFrame(&frame, NULL, 0);
+    return frame.number;
 }
 
-/* Bars bind to the client's HUD-only vital cache, independent of world
- * snapshots. Keep the art and tint identical to multiselect status bars. */
+/* The point model plays behind the portrait, so particles outside its edges stay visible without
+ * washing out the icon or the badge. Retail plays it on unselected Heroes with available points too. */
+static void UI_WriteHeroPointGlow(gameClient_t *client, uint32_t portrait) {
+    uiFrame_t frame = { .flags.type = FT_SPRITE, .color = COLOR32_WHITE, .text = "Cast" };
+    cstring_t model = Theme_PlayerString(client, "HeroBarPointModel", "UI\\Buttons\\HeroLevel\\HeroLevel.mdl");
+    frame.tex.index = GI_ModelIndex(&gi, model);
+    if (!frame.tex.index) return;
+    UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0.0f, false);
+    UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MAX, UI_PARENT, 0.0f, true);
+    UI_WriteProxyFrameToParent(&frame, NULL, 0, portrait);
+}
+
+/* Bars bind to the client's HUD-only vital cache, independent of world snapshots. */
 static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t const *hero, uint32_t vital) {
     uiFrame_t frame = {0};
 
@@ -97,8 +111,8 @@ static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t c
      * border and keeps the empty portion legible over the world. */
     frame.flags.type = FT_TEXTURE;
     frame.tex.index = GI_ImageIndex(&gi, "Textures\\Black32.blp");
-    frame.color = MAKE(color32_t, 0, 0, 0, 220);
-    UI_SetShortcutRect(&frame, parent, x - 0.001f, y - 0.001f, 0.0360f, 0.0060f);
+    frame.color = COLOR32_BLACK;
+    UI_SetShortcutRect(&frame, parent, x - 0.0008f, y - 0.0008f, 0.0400f, 0.0055f);
     UI_WriteProxyFrame(&frame, NULL, 0);
 
     memset(&frame, 0, sizeof(frame));
@@ -108,8 +122,8 @@ static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t c
     frame.stat = vital;
     frame.value = (float)hero->s.number;
     frame.tex.index = GI_ImageIndex(&gi, vital == ENT_HEALTH ? "SimpleHpBarConsole" : "SimpleManaBarConsole");
-    frame.color = vital == ENT_HEALTH ? MAKE(color32_t, 0, 255, 0, 255) : MAKE(color32_t, 0, 255, 255, 255);
-    UI_SetShortcutRect(&frame, parent, x, y, 0.0340f, 0.0040f);
+    frame.color = vital == ENT_HEALTH ? MAKE(color32_t, 0, 255, 0, 255) : MAKE(color32_t, 0, 0, 255, 255);
+    UI_SetShortcutRect(&frame, parent, x, y, 0.0375f, 0.0031f);
     UI_WriteProxyFrame(&frame, NULL, 0);
 }
 
@@ -172,27 +186,29 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     FOR_LOOP(hero_slot, hero_count) {
         edict_t *unit = heroes[hero_slot];
         uint32_t const number = (uint32_t)(unit - globals.edicts);
-        float const y = HUD_HERO_SHORTCUT_TOP_Y + hero_slot * 0.0460f;
-        float const x = HUD_HERO_SHORTCUT_EDGE_X;
+        float const y = 0.0265f + hero_slot * 0.0500f;
+        float const x = 0.0040f;
+        uint32_t const points = unit->unit_state->hero.skillpoints;
         bool const owned = unit->s.player == client->ps.number;
         /* The icon names the Hero as the info panel and world hover do, so a script-given proper name shows here too. */
         cstring_t name = G_HeroDisplayName(unit);
         shortcutButton_t const button = {
-            .parent = shortcut_root, .x = x, .y = y, .size = 0.0340f, .unit = unit, .command = command,
+            .parent = shortcut_root, .x = x, .y = y, .size = 0.0375f, .unit = unit, .command = command,
             .tooltip = tooltip, .art = unit->data.UnitProfile ? unit->data.UnitProfile->art : NULL,
-            .damage_alert = owned, .gamepad_status_icon = true, .gamepad_hud_shortcut = true,
+            .damage_alert = owned, .hero_shortcut = true, .gamepad_hud_shortcut = true,
         };
 
         if (client->shortcuts.vitals)
             client->shortcuts.vitals[hero_slot] = (unitShortcutVital_t){ .entity = number, .spawn_time = unit->spawn_time };
         snprintf(command, sizeof(command), "herobutton %u", (unsigned)number);
         snprintf(tooltip, sizeof(tooltip), "Select %s", name && *name ? name : "Hero");
-        UI_WriteUnitShortcutButton(&button);
-        UI_WriteShortcutNumber(shortcut_root, x, y, 0.0340f, 0.0340f, unit->unit_state->hero.skillpoints);
+        uint32_t const portrait = UI_WriteUnitShortcutButton(&button);
+        if (points && portrait) UI_WriteHeroPointGlow(client, portrait);
+        UI_WriteShortcutNumber(&button, points);
         /* Two passive bars always exist; a zero-max-mana Hero hides its mana
          * bar at render time, so a later acquired mana pool needs no rebuild. */
-        UI_WriteHeroShortcutBar(shortcut_root, x, y + 0.0350f, unit, ENT_HEALTH);
-        UI_WriteHeroShortcutBar(shortcut_root, x, y + 0.0400f, unit, ENT_MANA);
+        UI_WriteHeroShortcutBar(shortcut_root, x, y + 0.0390f, unit, ENT_HEALTH);
+        UI_WriteHeroShortcutBar(shortcut_root, x, y + 0.0430f, unit, ENT_MANA);
     }
 
     if (first_idle) {
@@ -210,8 +226,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
          * "Select Idle Worker". */
         snprintf(tooltip, sizeof(tooltip), "%s\n%s", UI_GetString("IDLE_PEON"), UI_GetString("IDLE_PEON_DESC"));
         UI_WriteUnitShortcutButton(&button);
-        UI_WriteShortcutNumber(shortcut_root, WC3_HUD_IDLE_WORKER_X, WC3_HUD_IDLE_WORKER_Y,
-                               WC3_HUD_IDLE_WORKER_SIZE, WC3_HUD_IDLE_WORKER_SIZE, idle_count);
+        UI_WriteShortcutNumber(&button, idle_count);
     }
 
     UI_WriteEnd(clent);

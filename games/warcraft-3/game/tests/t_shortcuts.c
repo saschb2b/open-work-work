@@ -13,6 +13,7 @@ static bool shortcut_root_extended;
 static bool shortcut_hero_parented;
 static bool shortcut_worker_parented;
 static bool shortcut_count_parented;
+static bool shortcut_number_is_hero;
 static bool shortcut_skill_count_seen;
 static bool shortcut_hero_alert_seen;
 static float shortcut_hero_alert_deadline;
@@ -85,8 +86,7 @@ static int shortcut_test_image(cstring_t name) {
 
 static int shortcut_test_font(cstring_t name, uint32_t size) {
     T_ASSERT(name && *name);
-    T_EQ(size, HUD_FONT_SIZE);
-    return 1;
+    return (int)size;
 }
 
 static void shortcut_test_unicast(edict_t *ent) { (void)ent; }
@@ -117,20 +117,21 @@ static void shortcut_test_write(pfWriteType_t type, void const *value) {
     T_EQ(frame->points.y[FPP_MIN].relativeTo, UI_PARENT);
     if (frame->flags.type == FT_TEXTURE && frame->tex.index && frame->color.r == 255) {
         /* The count's CommandButtonNumberOverlay box (t_hud_retail_console.c checks its placement). */
-        T_FEQ(frame->size.width, 0.0135f, 0.0001f);
+        T_FEQ(frame->size.width, shortcut_number_is_hero ? 0.0160f : 0.0135f, 0.0001f);
     } else if (frame->flags.type == FT_TEXTURE && frame->tex.index) {
         shortcut_vital_backdrop_count++;
         T_EQ(frame->color.r, 0);
         T_EQ(frame->color.g, 0);
         T_EQ(frame->color.b, 0);
-        T_EQ(frame->color.a, 220);
-        T_FEQ(frame->size.width, 0.0360f, 0.0001f);
-        T_FEQ(frame->size.height, 0.0060f, 0.0001f);
+        T_EQ(frame->color.a, 255);
+        T_FEQ(frame->size.width, 0.0400f, 0.0001f);
+        T_FEQ(frame->size.height, 0.0055f, 0.0001f);
     } else if (frame->flags.type == FT_COMMANDBUTTON && frame->onclick) {
         if (!strncmp(frame->onclick, "herobutton ", 11)) {
             unsigned number;
 
             shortcut_hero_parented = true;
+            shortcut_number_is_hero = true;
             T_ASSERT(frame->flagsvalue & UIFLAG_GAMEPAD_HUD_SHORTCUT);
             T_ASSERT(frame->flagsvalue & UIFLAG_GAMEPAD_STATUS_ICON);
             shortcut_hero_alert_seen = !!(frame->flagsvalue & UIFLAG_ALERT_RED_PULSE);
@@ -143,6 +144,7 @@ static void shortcut_test_write(pfWriteType_t type, void const *value) {
         }
         if (!strncmp(frame->onclick, "idleworker ", 11)) {
             shortcut_worker_parented = true;
+            shortcut_number_is_hero = false;
             T_ASSERT(frame->flagsvalue & UIFLAG_GAMEPAD_HUD_SHORTCUT);
             T_ASSERT(!(frame->flagsvalue & UIFLAG_GAMEPAD_STATUS_ICON));
         }
@@ -153,10 +155,10 @@ static void shortcut_test_write(pfWriteType_t type, void const *value) {
         T_ASSERT(frame->stat == ENT_HEALTH || frame->stat == ENT_MANA);
         T_EQ(!!(frame->flagsvalue & UIFLAG_HEALTH_GRADIENT), frame->stat == ENT_HEALTH);
         T_ASSERT(frame->tex.index);
-        T_FEQ(frame->size.width, 0.0340f, 0.0001f);
-        T_FEQ(frame->size.height, 0.0040f, 0.0001f);
+        T_FEQ(frame->size.width, 0.0375f, 0.0001f);
+        T_FEQ(frame->size.height, 0.0031f, 0.0001f);
         T_EQ(frame->color.r, 0);
-        T_EQ(frame->color.g, 255);
+        T_EQ(frame->color.g, frame->stat == ENT_HEALTH ? 255 : 0);
         T_EQ(frame->color.b, frame->stat == ENT_HEALTH ? 0 : 255);
         kind = frame->stat == ENT_HEALTH ? 0 : 1;
         if (shortcut_vital_counts[kind] < 8) {
@@ -165,7 +167,12 @@ static void shortcut_test_write(pfWriteType_t type, void const *value) {
         }
     } else if (frame->flags.type == FT_TEXT) { /* the count's digit, an overlay caption over its box */
         shortcut_count_parented = true;
-        if (frame->text && !strcmp(frame->text, "2")) shortcut_skill_count_seen = true;
+        if (frame->text && !strcmp(frame->text, "2")) {
+            shortcut_skill_count_seen = true;
+            T_EQ(((uiLabel_t const *)frame->buffer.data)->font, 8);
+        } else {
+            T_EQ(((uiLabel_t const *)frame->buffer.data)->font, HUD_FONT_SIZE);
+        }
     }
 }
 
