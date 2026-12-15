@@ -11005,6 +11005,7 @@ TEST(wc3_api, game_save_event_registration_survives_snapshot) {
     remove(filename);
 }
 
+/* A nonlethal life write leaves the limit event queued until the frame pass. */
 TEST(wc3_api, destroy_trigger_retires_registered_and_queued_events) {
     uint32_t active_events = 0;
     uint32_t queued_response_events = 0;
@@ -11027,9 +11028,9 @@ TEST(wc3_api, destroy_trigger_retires_registered_and_queued_events) {
         "  set watched = CreateTrigger()\n"
         "  set subject = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
         "  call TriggerAddAction(watched, function on_life)\n"
-        "  call TriggerRegisterUnitStateEvent(watched, subject, ConvertUnitState(0), ConvertLimitOp(1), 0.0)\n"
+        "  call TriggerRegisterUnitStateEvent(watched, subject, ConvertUnitState(0), ConvertLimitOp(1), 50.0)\n"
         "  call SetWidgetLife(subject, 100.0)\n"
-        "  call SetWidgetLife(subject, 0.0)\n"
+        "  call SetWidgetLife(subject, 25.0)\n"
         "  call DestroyTrigger(watched)\n"
         "endfunction\n"));
 
