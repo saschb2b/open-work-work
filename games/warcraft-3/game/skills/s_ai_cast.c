@@ -38,6 +38,7 @@ typedef struct {
 #define AI_BEAR_RADIUS 300.0f // units before collision: 332 at size 32, 316 at size 16 (#581)
 #define AI_BOULDER_MIN 150 // HP; a supported Rock Golem threw at a passing Footman with 150 life but not 149
 #define AI_BOULDER_MAX 250 // HP; the same Footman at 250 drew a boulder and at 251 did not
+#define AI_SLEEP_RADIUS 1000.0f // units to the second enemy's edge, Footman at 1031 but not 1032 (#1684)
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
@@ -230,6 +231,15 @@ static bool ai_camp_support(edict_t *caster, edict_t *target) {
     return false;
 }
 
+/* #1684. A lone attacker took fifteen hits without drawing Sleep. The same first hit drew it with
+ * another enemy nearby, even outside cast range. Count from the caster, not from the attacker. */
+static bool ai_sleep_company(edict_t *caster, edict_t *target) {
+    FILTER_EDICTS(foe, foe != target && S_SpellIsAliveTarget(foe) && S_SpellIsEnemy(caster, foe) &&
+                  S_SpellInArea(foe, &caster->s.origin2, AI_SLEEP_RADIUS) && S_SpellCasterSees(caster, foe))
+        return true;
+    return false;
+}
+
 /* An enemy the spell can be cast on now, and for a hostile class one its rule finds worth it. */
 static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target,
                                 aiHostileClass_t const *hostile) {
@@ -237,11 +247,6 @@ static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint
     if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && caster->class_id == MAKEFOURCC('n','g','s','t') &&
         G_AbilityCode(item->code) == MAKEFOURCC('A','C','t','b'))
         return ai_boulder_life(target) && ai_camp_support(caster, target);
-    /* #1684: stock ACsl has code AUsl. Checking the implementation alone let lone hags cast on acquisition,
-     * before a hit (ai_hit_reply) or camp support. Keep the hero's own AUsl out of this rule. */
-    uint32_t const sleep = MAKEFOURCC('A','C','s','l');
-    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && (item->code == sleep || G_AbilityCode(item->code) == sleep))
-        return ai_camp_support(caster, target);
     return !hostile || !hostile->worth || hostile->worth(caster, item->code, target);
 }
 
@@ -263,6 +268,12 @@ static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint3
     if (!(hostile && !ai_targs_name_side(targs)) && (!S_SpellTargetHasToken(targs, "enemy", NULL) ||
         S_SpellTargetHasToken(targs, "friend", NULL) || S_SpellTargetHasToken(targs, "self", NULL) ||
         S_SpellTargetHasToken(targs, "player", NULL) || S_SpellTargetHasToken(targs, "ally", NULL))) return false;
+    /* #1684. Stock ACsl implements AUsl. A neighbour enables Sleep, but searching other fights
+     * here slept that neighbour instead of waiting for a hit. Hero Sleep keeps the ordinary search. */
+    uint32_t const sleep = MAKEFOURCC('A','C','s','l');
+    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && (item->code == sleep || G_AbilityCode(item->code) == sleep))
+        return ai_cast_target_valid(caster, item, level, best, true) && ai_camp_support(caster, best) &&
+            ai_sleep_company(caster, best) && S_CastUnitTargetSpell(caster, item->code, best);
     if (!ai_cast_enemy_valid(caster, item, level, best, hostile)) {
         best = NULL;
         FILTER_EDICTS(target, ai_cast_enemy_valid(caster, item, level, target, hostile)) {
@@ -884,15 +895,13 @@ static bool ai_cast_policy_unit(edict_t const *unit) {
 
 /* A creep's opener `code` cast back at the enemy whose hit just landed: Hurl Boulder followed the hit by 1 ms in
  * 1.29.2 (#1125), and a Storm-hag ordered its Sleep in the frame a Rifleman's shot hit it (#1247). React to the actual
- * attacker on this tick, before the ordinary retaliation order, without borrowing support or selecting another enemy.
- * BZ_COMPAT_GUESS: retail's Sleep does not come on every such hit. Of nine lone hags shot by Riflemen for 20 s
- * (creep-sleep-rifle.j) six ever slept, on 11 of the 32 hits that found Sleep ready, and three never
- * did in 29; the gate is not a per-hit roll and is not known, so every ready hit is answered here. */
+ * attacker on this tick, before the ordinary retaliation order, without selecting another enemy. */
 static void ai_hit_reply(edict_t *unit, edict_t *attacker, uint32_t code) {
     uint32_t const rank = G_UnitAbilityLevel(unit, code);
     if (!rank || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || S_SpellPendingCode(unit)) return;
     abilityitem_t const item = S_AbilityItem(code);
     if (!ai_cast_usable(unit, &item, rank) || !ai_cast_target_valid(unit, &item, rank, attacker, true)) return;
+    if (code == MAKEFOURCC('A','C','s','l') && !ai_sleep_company(unit, attacker)) return;
     S_SpellIssues(unit);
     if (S_UnitAttackTarget(unit)) S_SpellInterrupt(unit);
     S_CastUnitTargetSpell(unit, code, attacker);
