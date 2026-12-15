@@ -58,6 +58,16 @@ static void fan_of_knives_damage(edict_t *target, edict_t *caster, int damage) {
     if (dealt > 0) T_Damage(target, caster, dealt);
 }
 
+/* The radial art has no target. Each selected victim gets an independent
+ * flight so a dead or replaced unit cannot take the cast-time hit (#1814). */
+static void fan_of_knives_hit(edict_t *knife) {
+    edict_t *caster = S_SpellProjectileOwner(knife), *target = S_SpellProjectileTarget(knife);
+    if (caster && target && S_SpellIsAliveTarget(target))
+        fan_of_knives_damage(target, caster, knife->damage);
+    G_FreeEdict(knife);
+}
+static umove_t fan_of_knives_move = { "stand", NULL, fan_of_knives_hit };
+
 /* The original models both carry Birth - 1/2/3 and Death. The numbered
  * Birth variants are selected by learned rank here (clamped to the three
  * shipped variants), pending a retail selection trace. No gameplay timing is
@@ -166,6 +176,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
     float const per_target = MAX(0.0f, S_SpellData(spell->code, level, 1));
     int const damage = (int)per_target;
     float const maxtotal = S_SpellData(spell->code, level, 2);
+    cstring_t speed_text = S_SpellString(spell->code, "Missilespeed", 0);
+    float const speed = speed_text ? atof(speed_text) : 0.0f;
     float remaining = maxtotal;
     if (radius <= 0.0f) radius = 400.0f;
     /* An empty or zero-damage cast still has its normal spell presentation. */
@@ -193,7 +205,22 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
     FOR_LOOP(i, count) {
         if (maxtotal > 0.0f && remaining < per_target) break;
         if (!candidates[i].unit->inuse || M_IsDead(candidates[i].unit)) continue;
-        fan_of_knives_damage(candidates[i].unit, caster, damage);
+        if (speed > 0) {
+            edict_t *knife = S_SpellIdentityThinker(caster, spell->code, candidates[i].unit);
+            if (!knife) break;
+            knife->s.origin = caster->s.origin;
+            /* Flight time follows map distance even for a flying victim. */
+            edict_t *target = candidates[i].unit;
+            knife->s.origin.z = target->s.origin.z + G_UnitImpactZ(target->class_id);
+            knife->svflags |= SVF_NOCLIENT;
+            knife->damage = damage;
+            knife->spawn_time = G_Time(); /* No physics step on the cast frame, whatever the slot order. */
+            knife->velocity = speed / 1000.0f;
+            knife->movetype = MOVETYPE_FLYMISSILE;
+            knife->currentmove = &fan_of_knives_move;
+        } else {
+            fan_of_knives_damage(candidates[i].unit, caster, damage);
+        }
         if (maxtotal > 0.0f) remaining -= per_target;
     }
 #undef FOK_HITS
