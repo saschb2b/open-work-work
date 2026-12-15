@@ -2574,7 +2574,10 @@ static void ai_attackmove_walk(edict_t *ent) {
     float move_distance = unit_movedistance(ent);
 
     if (!S_UnitCanTranslate(ent)) return;
-    if (move_should_arrive(ent, move_distance)) {
+    if (S_MovePointArrival(ent, move_distance)) {
+        ent->orders->attackmove_waypoint = NULL;
+        ent->stand(ent);
+    } else if (move_should_arrive(ent, move_distance)) {
         /* A shared attack-move waypoint may be across blocked terrain; move_should_arrive has already walked the last
          * segment with this mover's footprint, so snap onto the goal as a move does when the spot is free. Fix (#1600):
          * the snap also waited for a flow field reaching the goal, which a straight walk never requested, so the first

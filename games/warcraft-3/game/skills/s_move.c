@@ -40,6 +40,7 @@
 #define MOVE_REGROUP_HOLD 100 // ms; one group refresh: a waiting walker's own step refreshes its group (unit_movedistance) before it reads the stand, so the wait ends on the first refresh that finds no laggard; 200 stood a tick too long, 54 units of gap short of 1.29.2's
 #define MOVE_REGROUP_STUCK 10 // ticks of 100 ms; not measured: a laggard blocked this long is not waited for, so a member that cannot get on does not hold the group for good
 #define MOVE_ARRIVE_TOLERANCE 4.0f
+#define MOVE_POINT_RANGE 16.0f // world units; first movement update inside this radius ends a point walk (move-end.j)
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define MOVE_ZERO_COLLISION_WALK 13.0f // world units; the radius a walking unit of collision 0 meets other walkers with: of 1.29.2's Shades of collision 0 walking head-on, one stood on lines up to 24 apart and neither on lines 28 apart, so a pair meets within 24 to 28 (#969)
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
@@ -124,6 +125,7 @@ static void unit_apply_heading(edict_t *self, vec2_t const *dir, moveAvoidPolicy
 static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_cell_walker(edict_t const *unit);
+static bool move_point_walk(edict_t *ent);
 static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle);
 static bool move_chase_hold(edict_t *self);
 static bool move_path_granted(edict_t *self);
@@ -903,6 +905,10 @@ static void unit_moveindirection_policy(edict_t *self, moveCollisionPolicy_t col
     /* Only an admitted, positive-speed translation gets a Walk pose. Speed
      * modifiers are sampled here on every tick, not captured at route setup. */
     float dist = unit_movedistance(self) * share;
+    /* A timer can order a walk before this frame's think. Only complete movement updates
+     * belong to this initial step, so the next frame starts on the same phase as a queued walk. */
+    if (self->movement->leg_started == level.time && self->goalentity && move_point_walk(self))
+        dist *= (FRAMETIME / MOVE_TURN_STEP * MOVE_TURN_STEP) / (float)FRAMETIME;
     if (dist <= 0.0f) {
         move_stand_without_translation(self);
         return;
@@ -3220,6 +3226,40 @@ static bool move_goal_is_waypoint(edict_t const *goal) {
 
 uint32_t move_goal_generation(edict_t const *goal) { return move_goal_is_waypoint(goal) ? goal->route->serial : goal->spawn_time; }
 
+/* Only an issued ground walk to the click. Guard returns, ability staging points, formation
+ * slots and pathing-disabled scripted moves still need their own exact destinations. */
+static bool move_point_walk(edict_t *ent) {
+    vec2_t point;
+    uint32_t const id = G_GetCurrentOrderId(ent);
+    return (id == G_OrderId("move") || id == G_OrderId("smart") || id == G_OrderId("attack")) &&
+        G_GetIssuedOrderPoint(ent, &point) && Vector2_distance(&point, &ent->goalentity->s.origin2) < EPSILON &&
+        move_goal_is_waypoint(ent->goalentity) && !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) &&
+        !move_cell_walker(ent) && !unit_is_flying(ent);
+}
+
+/* #1601: a point walk ends on the first 30 ms update within 16, not on the click. Count from
+ * the start of the leg so the final fraction of a 100 ms server tick depends on the walk length. */
+bool S_MovePointArrival(edict_t *ent, float step) {
+    vec2_t const *goal = &ent->goalentity->s.origin2;
+    vec2_t const dir = Vector2_sub(goal, &ent->s.origin2);
+    float const dist = Vector2_len(&dir);
+    if (step <= 0 || dist > step + MOVE_POINT_RANGE || !ent->movement ||
+        !move_point_walk(ent) || move_arrival_turn_pending(ent, goal) ||
+        !move_should_arrive(ent, step + MOVE_POINT_RANGE) || !M_MoveIsValid(ent, goal))
+        return false;
+    uint32_t const elapsed = level.time - ent->movement->leg_started;
+    uint32_t const phase = elapsed > FRAMETIME ? (elapsed - FRAMETIME) % MOVE_TURN_STEP : 0;
+    float const ms = MAX(0.0f, dist - MOVE_POINT_RANGE) * FRAMETIME / step;
+    float const travel = (ceilf((phase + ms) / MOVE_TURN_STEP) * MOVE_TURN_STEP - phase) * step / FRAMETIME;
+    if (travel > step) return false;
+    if (travel > 0 && dist > 0) {
+        vec2_t const at = Vector2_mad(&ent->s.origin2, MIN(travel / dist, 1.0f), &dir);
+        if (!M_MoveIsValid(ent, &at)) return false;
+        unit_commit_step(ent, &at);
+    }
+    return true;
+}
+
 /* A Move that reached its goal, or the crowd on it: the ability may take the arrival over, a creep walking back to its
  * guard post is home, and stand starts any queued Shift order. */
 static void move_finish_arrival(edict_t *ent) {
@@ -3323,6 +3363,10 @@ static void ai_move_walk(edict_t *ent) {
     }
 
     if (move_cell_arrival(ent, distance, move_distance)) return;
+    if (S_MovePointArrival(ent, move_distance)) {
+        move_finish_arrival(ent);
+        return;
+    }
     if (move_should_arrive(ent, move_distance)) {
         if (move_arrival_turn_pending(ent, &ent->goalentity->s.origin2)) {
             if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING))

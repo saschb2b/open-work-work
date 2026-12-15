@@ -62,10 +62,10 @@ Player 1 unit hits it once for 10 (`UnitDamageTarget`, attack true).
 `flee-sight.j` also hit units 900 and 1500 away just after setting the time of day to 12. Neither ran. That may be
 cliffs between them, or the day sight only applying later.
 
+The 300-unit Attack order uses the same [point arrival](move-end-point.md) as Move (#1601).
+
 ## Differences that remain
 
-- The run ends 300 on, 1.29.2's 291 on: 1.29.2 ends every move a little short of its point
-  ([Where a move ends](move-end-point.md), #1601).
 - Our walks start about 0.1 s before 1.29.2's after the order, on the flee and on a plain move alike.
 
 ## Tests and probes

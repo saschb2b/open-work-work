@@ -57,7 +57,7 @@ static float ama_left(edict_t const *ent, float x, float y) {
     return Vector2_distance(&ent->s.origin2, &MAKE(vec2_t, x, y));
 }
 
-TEST(wc3_attackmove_arrival, an_attack_move_ends_where_a_move_ends) {
+static void ama_run(float collision) {
     slkTestData_t *weapons = parse_slk_string(ama_weapons), *data = parse_slk_string(ama_data);
     slkTestData_t *old_weapons = G_SetSLKRows("UnitWeapons", weapons), *old_data = G_SetSLKRows("UnitData", data);
     edict_t *a1, *m1, *a3, *m3;
@@ -69,6 +69,7 @@ TEST(wc3_attackmove_arrival, an_attack_move_ends_where_a_move_ends) {
     m3 = ama_find(-400.0f, 600.0f);
     T_NOT_NULL(a1); T_NOT_NULL(m1); T_NOT_NULL(a3); T_NOT_NULL(m3);
     if (a1 && m1 && a3 && m3) {
+        a1->collision = m1->collision = a3->collision = m3->collision = collision;
         jass_callbyname(level.vm, "go", false);
         FOR_LOOP(frame, AMA_FRAMES) {
             level.time += FRAMETIME;
@@ -77,6 +78,10 @@ TEST(wc3_attackmove_arrival, an_attack_move_ends_where_a_move_ends) {
         }
         T_EQ(G_GetCurrentOrderId(a1), 0u); /* both orders have ended */
         T_EQ(G_GetCurrentOrderId(a3), 0u);
+        if (collision) {
+            T_FEQ(ama_left(a1, -1200.0f, 300.0f), 8.4f, 0.1f);
+            T_FEQ(ama_left(a3, 0.0f, -600.0f), 11.2f, 1.0f);
+        }
         T_FEQ(ama_left(a1, -1200.0f, 300.0f), ama_left(m1, -800.0f, 300.0f), 1.0f);
         T_FEQ(ama_left(a3, 0.0f, -600.0f), ama_left(m3, 0.0f, 600.0f), 1.0f);
     }
@@ -84,4 +89,7 @@ TEST(wc3_attackmove_arrival, an_attack_move_ends_where_a_move_ends) {
     free_slk_rows(weapons); free_slk_rows(data);
     reset_entities();
 }
+TEST(wc3_attackmove_arrival, an_attack_move_ends_where_a_move_ends) { ama_run(0); }
+
+TEST(wc3_attackmove_arrival, a_footman_stops_short_on_both_orders) { ama_run(31); }
 #endif

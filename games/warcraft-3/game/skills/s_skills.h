@@ -661,6 +661,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point);
 bool S_AttackMoveWalking(edict_t const *unit);
 bool S_MoveToLoadRange(edict_t *unit, float reach);
 bool S_MoveTouchesOccupant(edict_t *self);
+bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
 bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order);
 bool S_ReincarnationOnDeath(edict_t *unit);
