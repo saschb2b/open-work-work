@@ -1126,6 +1126,36 @@ BZ_ABILITY_PROC(CAbilityBlackArrowPassive) {
         return black_arrow_summon_on_death(ent, call ? call->status.slot : NULL);
     return CAbilityPassive(ent, msg, call);
 }
+
+static bool silence_spell_eligible(edict_t const *unit, uint32_t code) {
+    uint32_t const rank = G_UnitAbilityLevel(unit, code);
+    ability_t const *spell = rank ? S_SpellAbilityForCode(code) : NULL;
+    if (!spell) return false;
+    if (spell->proc == CAbilityChannel)
+        return !((uint32_t)S_SpellData(code, rank, 3) & CHANNEL_UNIVERSAL);
+    switch (G_AbilityCode(code)) {
+    case MAKEFOURCC('A', 'd', 'e', 'f'): /* Defend */
+    case MAKEFOURCC('A', 'b', 's', 'k'): /* Berserk */
+    case MAKEFOURCC('A', 's', 't', 'n'): /* Stone Form */
+        return false;
+    default:
+        return true;
+    }
+}
+
+/* Heroes qualify even before learning a spell. Other units qualify by their current abilities (#1852). */
+static bool silence_has_eligible_spell(edict_t const *unit) {
+    if (G_UnitIsHero(unit)) return true;
+    if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
+        PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment) {
+            if (strlen(token) == 4 && silence_spell_eligible(unit, FS_SLKKey(token))) return true;
+        }
+    }
+    FOR_LOOP(i, unit->unit_state ? ARRAY_COUNT(unit->unit_state->overrides.added) : 0)
+        if (silence_spell_eligible(unit, unit->unit_state->overrides.added[i])) return true;
+    return false;
+}
+
 /* Name=Silence
  * Ubertip="Stops enemy units in an area from casting spells."
  */
@@ -1139,7 +1169,7 @@ BZ_SIMPLE_SPELL_PROC(AbilitySilence) {
     G_SpawnAbilityEffectAtPoint(spell->code, WC3_EFFECT_EFFECT, 0, &st.point, true);
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
                   S_SpellAllowsAreaTarget(spell->code, caster, target) &&
-                  Vector2_distance(&target->s.origin2, &st.point) <= area) {
+                  Vector2_distance(&target->s.origin2, &st.point) <= area && silence_has_eligible_spell(target)) {
         heroabilitystatus_t *status = buff ? S_SpellApplyTimedStatusFromAbility(
             target, spell->code, level, buff, S_SpellResistantDuration(spell->code, level, target)) : NULL;
         if (status) {
@@ -1821,7 +1851,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityHowlOfTerror) {
 #endif
     FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
                   S_SpellAllowsAreaTarget(spell->code, caster, target) &&
-                  Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius) {
+                  Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius && S_UnitWeaponsOn(target)) {
         /* BNht owns the persistent HowlTarget model, not ANht's one-shot
          * caster burst. Let the status remove its effect on dispel, death,
          * replacement or expiry, and reuse it on refresh/recast. */

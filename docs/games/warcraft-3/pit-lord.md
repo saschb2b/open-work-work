@@ -26,7 +26,10 @@ need visual in-game verification.
 
 - `AbilityHowlOfTerror_Execute` reads area, duration, level and `BNht` from
   `AbilityData` and applies its authored *ground/enemy* target mask through
-  `S_SpellAllowsAreaTarget`. Status application uses
+  `S_SpellAllowsAreaTarget`. Retail 1.29.2 applied `BNht` to armed Footmen,
+  Riflemen and Priests. It skipped a sheep and the same Footman after
+  `UnitRemoveAbility('Aatk')` (#1854). The spell checks the unit's current
+  enabled weapon mask. Status application uses
   `S_SpellApplyTimedTargetStatus` so `BNht.TargetArt` belongs to the status,
   not to the cast. It also respects `HeroDur` when a target is a Hero.
 - TFT 1.07 omits `ANht.BuffID`; with `BZ_COMPAT_WORKAROUNDS`, the stock status

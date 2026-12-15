@@ -438,7 +438,9 @@ static void contract_extended(creepExtendedCase_t const *c) {
         else
             T_FEQ(f.ally->health.value, 100, 0.001f);
         break;
-    case CE_POINT_SILENCE:
+    case CE_POINT_SILENCE: {
+        static UnitAbilities_t const target_abilities = { .abilList = "Ahea" };
+        f.enemy->data.UnitAbilities = f.ally->data.UnitAbilities = far->data.UnitAbilities = &target_abilities;
         T_ASSERT(S_CastPointTargetSpell(f.caster, id, &point));
         T_ASSERT(S_UnitIsSilenced(f.enemy));
         T_ASSERT(!S_UnitIsSilenced(f.ally));
@@ -446,6 +448,7 @@ static void contract_extended(creepExtendedCase_t const *c) {
         contract_ext_tick(6000, f.enemy);
         T_ASSERT(!S_UnitIsSilenced(f.enemy));
         break;
+    }
     case CE_POINT_DISPEL: case CE_POINT_DISPEL_DRAIN:
         T_ASSERT(unit_addtimedstatus(f.enemy, "Binf", 1, 30));
         heroabilitystatus_t *dispel_status = unit_findstatus(f.enemy, FS_SLKKey("Binf"));
