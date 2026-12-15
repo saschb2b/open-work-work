@@ -124,5 +124,24 @@ before the second attacked event, relative to the first. A dash means no second 
 
 At 190 the other three pairs swung from 221, 218 and 224 respectively. The Footman's distance
 drops between 180 and 190 as its chase lengthens by nearly half a second. A fixed extra reach
-would miss that change. To test whether the chase uses an earlier position, turn the target across
-the attacker's path while keeping its speed constant and log both positions at the second event.
+would miss that change.
+
+**Turning after the first swing.** Keep cases 0–15 of `melee-reach.j`. Replace cases 16–20 with copies
+of case 15 (Footman, Peasant, speed 190). In `Reach_Tick` just before the T row, order the Peasant to
+move to its current x and current y + 1800 when `reach_tick - reach_end + 80` equals 20, 25, 30, 35
+or 40 respectively. Log both units' coordinates at each S row. Two 1.29.2 runs agreed with
+`python3 tools/oww.py parity build/turn.j --record --timeout 140`.
+
+| Turn after first swing (0.05 s samples) | Retail second swing | Native second swing | Retail third swing |
+|---|---:|---:|---:|
+| Straight | 205 | 131 | — |
+| 20 | 125 | 125 | 192 |
+| 25 | 131 | 107 | 221 |
+| 30 | 135 | 132 | 193 |
+| 35 | 127 | 133 | 184 |
+| 40 | 143 | 134 | — |
+
+These are centre distances at the event, rounded to the nearest unit. A dash means no third swing
+within four seconds. At 25 samples the second retail swing went from (-2431, -2865) to (-2342, -2769).
+The third went from (-2418, -2663) to (-2492, -2455). The longer reach returns on the new heading.
+The measurements do not distinguish a delayed position update from a change in pursuit behaviour.

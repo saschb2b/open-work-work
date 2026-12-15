@@ -395,8 +395,13 @@ step, though both end at the same stand point. An LTlt at (2112, -6976) (4 by 4 
 
 Ours was a complete bounded route (`CM_FindBoundedPath`, status complete, four turns) that hugs the corners. 1.29.2's
 first leg turns 120 below a corner that it could have cut. The two lengths are within 20, a near tie of the kind
-[above](#one-fresh-order-per-map), so no rule follows from one scene. On Lost Temple it costs the Golem 0.56 s: its
-first swing is at 3.7 s here and 3.14 s in 1.29.2, because the Peasant on the tree's west face is farther from it.
+[above](#one-fresh-order-per-map), so no rule follows from one scene. That route cost the Golem 0.56 s
+in the original measurement (3.70 s to its first swing here and 3.14 s in 1.29.2).
+
+On `a35b3c0fc`, `python3 tools/oww.py parity tools/parity/probes/shore-attack.j --record` gave a first
+swing at 3.20 s from (1800, -6914), versus 3.14 s from (1740, -6925) in both retail runs. The first
+hit landed for 48 at 3.50 versus 3.44 s. The second landed at 5.20 versus 5.30 s. The original missed
+hit no longer reproduces, though the approach positions still differ.
 
 `tools/parity/probes/lt-tree-route.j` (December 2026) repeats the route with the camp removed, from eight starts north-
 west of the tree to (2340, -7312); eight more start and goal pairs round the tree were run from a copy of it. Retail's
