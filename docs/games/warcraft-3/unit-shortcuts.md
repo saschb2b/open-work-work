@@ -12,8 +12,8 @@ The current behavior is:
 |---|---|
 | Hero HUD button | A single click selects the Hero. A second click on the same Hero within the 500 ms double-click window centers the camera. While an entity-target command is active, clicking the Hero sends it to that command's target validation callback instead of cancelling targeting or changing selection. |
 | Default F1-F7 | A single press selects the corresponding controlled Hero. A second press on the same Hero within the same 500 ms double-activation window centers the camera. |
-| Idle-worker HUD button | Select and center the next idle worker, then advance the cycle cursor. |
-| Default F8 | Same cycle operation as the idle-worker HUD button. |
+| Idle-worker HUD button | Select and center the first eligible idle worker. |
+| Default F8 | Select and center the first eligible idle worker, including when it is already selected. |
 
 The default bindings are declared in `games/warcraft-3/share/config.cfg`; user config overrides can bind any supported key to the same server command strings. The classic backtick/tilde idle-worker shortcut is not bound because Open Work Work currently reserves backtick for its developer console.
 
@@ -85,7 +85,7 @@ to a Human player as the Peasant. Test: `wc3_idle_worker_icon.*`.
 
 The subsystem does **not** scan all entities each rendered/server frame.
 
-Each connected player owns an invalidation flag, an idle-worker cycle cursor, and a runtime-only cached Hero roster. Each cached entry records the Hero's entity ID, spawn identity and last transmitted compressed vitals. The cache is cleared on disconnect and discarded on load.
+Each connected player owns an invalidation flag and a runtime-only cached Hero roster. Each cached entry records the Hero's entity ID, spawn identity and last transmitted compressed vitals. The cache is cleared on disconnect and discarded on load.
 
 Relevant gameplay transitions mark `dirty`:
 
@@ -109,9 +109,13 @@ The generic free path calls the invalidation hook, but the hook rejects non-mons
 Shortcut activations may perform bounded entity scans because those happen only in response to user input. Hero HUD clicks and F1-F7 then enter the same-Hero 500 ms activation tracker, so input source does not change single-vs-double activation semantics:
 
 - F1-F7 finds the requested Hero slot using the same ordering as the visible Hero-button roster;
-- idle-worker cycling finds the next qualifying worker after the saved entity-number cursor.
+- each idle-worker activation rechecks the first eligible worker in roster order. The server verifies eligibility
+  again when a click was sent from an earlier HUD frame.
 
-A dirty HUD rebuild uses one combined entity pass to collect and stably order Hero buttons while also counting idle workers and choosing the next worker icon. The temporary Hero pointer list exists only during that dirty rebuild; there is still no per-frame roster scan. Repeated rapid clicks remain correct even if the previous dirty layout has not reached the client yet: the server rejects the previously selected worker as a stale button hint and advances from `last_idle_worker`.
+A dirty HUD rebuild uses one combined entity pass to collect and stably order Hero buttons while also counting idle
+workers and finding the first eligible worker. The temporary Hero pointer list exists only during that dirty rebuild.
+In 1.29.2 (#2006), repeated F8 and distinct HUD clicks continued to choose W1 as other Peasants became idle. The same
+inputs chose W2 while W1 patrolled, W3 while W1 patrolled and W2 was hidden, and W1 when it became eligible again.
 
 ## Selection Synchronization
 
@@ -224,7 +228,7 @@ Unit tests cover the idle-worker predicate, shortcut dirty invalidation, Hero ba
 4. With multiple Heroes, confirm the persistent Hero icons appear in the order the Heroes were made or trained; F1-F7 must address that same order.
 5. Press F1 once from another selection; only selection should change. Press F1 again within 500 ms to center. After waiting longer than 500 ms, another isolated F1 press must not move the camera even though the Hero is already selected.
 6. Leave three Peasants idle; confirm count `3`.
-7. Repeatedly click the worker button or press F8; each activation should select/center a different idle Peasant and wrap.
+7. Repeatedly click the worker button or press F8. Both select the first idle Peasant. Send it on patrol or hide it and verify that the next eligible worker is selected.
 8. Order one Peasant to harvest and confirm the count drops without periodic polling.
 9. Stop that Peasant and confirm the count rises after its transition to plain stand.
 10. Kill/free/transfer a worker and confirm the count/roster changes.

@@ -115,8 +115,7 @@ static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t c
 
 void UI_WriteUnitShortcutLayer(edict_t *clent) {
     gameClient_t *client;
-    edict_t *next_idle = NULL;
-    edict_t *wrap_idle = NULL;
+    edict_t *first_idle = NULL;
     edict_t * *heroes;
     uint32_t hero_count = 0;
     uint32_t idle_count = 0;
@@ -137,7 +136,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
     shortcut_root = UI_WriteShortcutRoot();
 
     /* One entity pass per dirty rebuild: collect Hero buttons while also
-     * counting workers and choosing the next cycle target. Hero emission is
+     * counting workers and choosing the first eligible one. Hero emission is
      * deferred so the roster can be sorted in the order the Heroes came into
      * play, as F1-F7 are (G_CompareHeroShortcutOrder). */
     FOR_LOOP(i, globals.num_edicts) {
@@ -157,8 +156,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
 
         if (G_UnitShowsIdleWorkerShortcut(client, unit)) {
             idle_count++;
-            if (!wrap_idle) wrap_idle = unit;
-            if (!next_idle && i > client->shortcuts.last_idle_worker) next_idle = unit;
+            if (!first_idle) first_idle = unit;
         }
     }
 
@@ -197,15 +195,14 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         UI_WriteHeroShortcutBar(shortcut_root, x, y + 0.0400f, unit, ENT_MANA);
     }
 
-    if (!next_idle) next_idle = wrap_idle;
-    if (idle_count && next_idle) {
-        uint32_t number = (uint32_t)(next_idle - globals.edicts);
+    if (first_idle) {
+        uint32_t number = (uint32_t)(first_idle - globals.edicts);
         /* 1.29.2 shows the viewer's race skin IdlePeon (war3skins.txt: Human BTNPeasant, Night Elf BTNWisp), or a
          * map's war3mapSkin.txt one, whatever the idle unit is: Footman Wars X's Wisp builder shows a Human player the
          * Peasant. The idle unit's own icon showed before. */
         shortcutButton_t const button = {
             .parent = shortcut_root, .x = WC3_HUD_IDLE_WORKER_X, .y = WC3_HUD_IDLE_WORKER_Y,
-            .size = WC3_HUD_IDLE_WORKER_SIZE, .unit = next_idle, .art = UI_ThemeImagePath("IdlePeon"),
+            .size = WC3_HUD_IDLE_WORKER_SIZE, .unit = first_idle, .art = UI_ThemeImagePath("IdlePeon"),
             .command = command, .tooltip = tooltip, .gamepad_hud_shortcut = true,
         };
         snprintf(command, sizeof(command), "idleworker %u", (unsigned)number);
