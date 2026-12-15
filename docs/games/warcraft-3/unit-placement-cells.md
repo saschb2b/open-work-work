@@ -252,8 +252,13 @@ its cell before the centre gets a chance to move. A boxed walker keeps its reque
 after four movement updates, the common 0.12 s stand for both footprint sizes. The measured
 0.18 s stands give the same retry tick here. Ghost, Ghost (Visible) and Locust hold no side.
 
-In `t_move_spawn_release.c` the centre first moves on tick three for both footprint sizes.
-Retail's 0.22 s for ten units is in tick three, its 0.34 s for twenty in tick four. Shared
+In `t_move_spawn_release.c` the centre first moves on tick three for ten units and tick four
+for twenty, for both footprint sizes (0.22 and 0.34 s in 1.29.2). The boxed centre turns toward
+its destination as it waits. On a flat map with twenty Footmen, sampled every 30 ms, it faced
+2 degrees at 0.30 s and stepped east as the row ahead moved. A free rear square alone used to
+send it west on tick three. Keep the request while the walker ahead is also queued. When the
+lane opens, adjacent cells can already overlap at walking radius. Allow a separating slide
+in that case, since closing the gap along the line cannot succeed. Shared
 destinations still use the column and gather rules above. Applying the same side steps there
 narrowed the centred gather to 162 across the walk, against 239 in 1.29.2.
 

@@ -108,13 +108,18 @@ measured, so any reach from 160 to 191 fits as well. The Wisp walks toward the e
 (`cargo_prepare_board_approach`), which lies inside the box, and boards where the box begins.
 
 Before, the reach was 136 (range 120 and the Wisp's collision 16) from the core's footprint, 264 from the centre on
-an axis, so a Wisp up to 264 away went in on the order. At 0.1 s resolution the gold Wisp in `econ-trip.j`
-first appears inside at 1.50 s and is paid at 6.50 s (previously 6.20 s). In 1.29.2 the clustered worker
+an axis, so a Wisp up to 264 away went in on the order. After the reach correction the gold Wisp in
+`econ-trip.j` still entered at 1.50 s and was paid at 6.50 s. In 1.29.2 the clustered worker
 first moves at 1.15 s, holds its position
 from 1.25 through 1.80 s even after its facing settles, and enters at 2.00 s. With the other Wisps removed and its
 starting position and facing preserved, it enters at 1.40 s and gets first gold at 6.40 s instead of 7.00 s.
-At 0.05 s resolution native entry and first gold are 1.45 and 6.45 s with or without the other Wisps.
-The clustered lead becomes a one-sample lag in isolation. Later payments are 5 s apart in both.
+
+The [tree worker's detour](worker-crowd-routing.md) now asks the miner to yield. Cargo checks
+reach after the step as well as before it, so crossing into the boarding cell starts the rotation
+in the same frame. The stock 0.1 s poll now sees entry at 2.00 s and gold at 7.00 and 12.00 s
+in both engines. The miner here waits at its start, while retail advances before standing.
+Removing the other starting Wisps after the orders and polling every 0.05 s gives native entry
+and first gold at 1.35 and 6.35 s, one sample early. The interval stays 5 s.
 
 A Wisp inside the mine under its own Harvest order reads `harvest` (852018) from `GetUnitCurrentOrder`. The Wisp's
 remembered resource target and its issued Harvest target must still identify the same mine in whose cargo hold it
