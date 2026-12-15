@@ -1,4 +1,5 @@
 #include "audio/sound_handle.h"
+#include "audio/script_playback.h"
 
 extern player_t *currentplayer;
 
@@ -120,8 +121,9 @@ uint32_t SetSoundVolume(jass_t *j) {
     return 0;
 }
 uint32_t SetSoundPitch(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
-    //float pitch = jass_checknumber(j, 2);
+    gsound_t *sound = jass_checkhandle(j, 1, "sound");
+    float pitch = jass_checknumber(j, 2);
+    if (sound) G_SetScriptSoundPitch(j, sound, pitch);
     return 0;
 }
 uint32_t SetSoundDistances(jass_t *j) {
@@ -165,13 +167,8 @@ uint32_t AttachSoundToUnit(jass_t *j) {
     if (sound) G_JassSoundAttach(sound, whichUnit);
     return 0;
 }
-/* StartSound snapshots the current transient sound-handle presentation state
- * into one generic sound packet. Continuous attachment tracking and stop/fade
- * playback lifetime remain separate mixer work. */
 uint32_t StartSound(jass_t *j) {
     gsound_t *sound = jass_checkhandle(j, 1, "sound");
-    jassSoundPlayback_t playback;
-    float attenuation;
 
     if (!sound || !sound->soundIndex) return 0;
     if (sound->ambient) {
@@ -182,38 +179,20 @@ uint32_t StartSound(jass_t *j) {
         G_JassSoundMarkStarted(sound);
         return 0;
     }
-    G_JassSoundPlayback(sound, &playback);
-    attenuation = sound->is3D ? 1.0f : 0.0f;
-
-    if (currentplayer) {
-        edict_t *recipient = PLAYER_ENT(currentplayer);
-        if (!recipient || !recipient->client || !recipient->client->connected) return 0;
-        if (playback.positioned)
-            G_PlaySound(&playback.origin, recipient, CHAN_OWNER | CHAN_RELIABLE, sound->soundIndex,
-                               playback.volume, attenuation, 0.0f);
-        else
-            G_PlaySound(NULL, recipient, CHAN_OWNER | CHAN_RELIABLE, sound->soundIndex,
-                     playback.volume, attenuation, 0.0f);
-        G_JassSoundMarkStarted(sound);
-        return 0;
-    }
-
-    if (playback.positioned)
-        G_PlaySound(&playback.origin, playback.emitter, CHAN_RELIABLE, sound->soundIndex,
-                           playback.volume, attenuation, 0.0f);
-    else
-        G_PlaySound(NULL, NULL, CHAN_RELIABLE, sound->soundIndex, playback.volume, attenuation, 0.0f);
-    G_JassSoundMarkStarted(sound);
+    G_StartScriptSound(j, sound);
     return 0;
 }
-/* Only the ambient loop has a lifetime the game owns; a one-shot already sent plays out (killWhenDone and the fade
- * remain mixer gaps). */
 uint32_t StopSound(jass_t *j) {
     gsound_t *sound = jass_checkhandle(j, 1, "sound");
-    //bool killWhenDone = jass_checkboolean(j, 2);
-    //bool fadeOut = jass_checkboolean(j, 3);
-    if (sound && sound->ambient) G_SetAmbientLoop(sound->soundIndex, false);
-    if (sound) sound->started = false; /* GetSoundIsPlaying reads false at once, as 1.29.2 does (#1836) */
+    bool kill_when_done = jass_checkboolean(j, 2);
+    bool fade = jass_checkboolean(j, 3);
+    if (!sound) return 0;
+    if (sound->ambient) {
+        G_SetAmbientLoop(sound->soundIndex, false);
+        sound->started = false;
+    } else {
+        G_StopScriptSound(j, sound, kill_when_done, fade);
+    }
     return 0;
 }
 uint32_t KillSoundWhenDone(jass_t *j) {
@@ -302,7 +281,7 @@ uint32_t VolumeGroupReset(jass_t *j) {
     return 0;
 }
 uint32_t GetSoundIsPlaying(jass_t *j) {
-    return jass_pushboolean(j, G_JassSoundIsPlaying(jass_checkhandle(j, 1, "sound")));
+    return jass_pushboolean(j, G_ScriptSoundIsPlaying(j, jass_checkhandle(j, 1, "sound")));
 }
 /* TODO: 1.29.2 reads true for 50 to 200 ms after the first StartSound of a file while it loads it (#1836); the game
  * reads no sound file to play it, so it answers false. */

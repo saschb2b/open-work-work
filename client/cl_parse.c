@@ -1161,6 +1161,7 @@ static void CL_ParseSound(sizeBuf_t *msg) {
     vec3_t origin = { 0 };
     cstring_t path;
     soundPolicy_t policy = {0};
+    soundPlayback_t playback = {0};
 
     if (flags & SND_VOLUME) volume = MSG_ReadByte(msg) / 255.0f;
     if (flags & SND_ATTENUATION) attenuation = MSG_ReadByte(msg) / 64.0f;
@@ -1181,21 +1182,55 @@ static void CL_ParseSound(sizeBuf_t *msg) {
         /* An unsigned short entity number, then the channel byte (server/sv_send.c). */
         entity = (uint16_t)MSG_ReadShort(msg);
         channel |= MSG_ReadByte(msg) & 7;
-        if (entity <= 0 || entity >= MAX_CLIENT_ENTITIES) {
-            fprintf(stderr, "CL_ParseSound: bad entity=%d sound=%d\n", entity, sound_index);
-            return;
-        }
-        origin = cl.ents[entity].current.origin;
+        if (entity > 0 && entity < MAX_CLIENT_ENTITIES) origin = cl.ents[entity].current.origin;
     }
     if (flags & SND_POS) MSG_ReadPos(msg, &origin);
+    if (flags & SND_PLAYBACK) {
+        if (msg->cursize - msg->readcount < 13) Com_Error(ERR_DROP, "CL_ParseSound: truncated playback");
+        playback.group = (uint32_t)MSG_ReadLong(msg);
+        playback.sequence = (uint32_t)MSG_ReadLong(msg);
+        playback.rate = MSG_ReadFloat(msg);
+        playback.flags = MSG_ReadByte(msg);
+    }
+    if ((flags & SND_ENT) && (entity <= 0 || entity >= MAX_CLIENT_ENTITIES)) {
+        fprintf(stderr, "CL_ParseSound: bad entity=%d sound=%d\n", entity, sound_index);
+        return;
+    }
     if (sound_index <= 0 || sound_index >= MAX_SOUNDS) {
         fprintf(stderr, "CL_ParseSound: bad sound=%d flags=0x%x\n", sound_index, (unsigned)flags);
         return;
     }
     path = cl.configstrings[CS_SOUNDS + sound_index];
     if (cl_replay.seeking) return; /* a replay seeking to a time passes sounds nobody should hear */
-    if (flags & SND_POLICY) S_PlaySoundPolicy(path, &origin, flags & (SND_POS | SND_ENT), channel, volume, attenuation, timeofs, &policy);
-    else if (path && path[0]) S_PlaySoundPacket(path, &origin, flags & (SND_POS | SND_ENT), channel, volume, attenuation, timeofs);
+    S_PlaySoundPlayback(path, &origin, flags & (SND_POS | SND_ENT), channel, volume, attenuation, timeofs,
+                        flags & SND_POLICY ? &policy : NULL, flags & SND_PLAYBACK ? &playback : NULL);
+}
+
+static void CL_ParseSoundControl(sizeBuf_t *msg) {
+    if (msg->cursize - msg->readcount < 9) Com_Error(ERR_DROP, "CL_ParseSoundControl: truncated header");
+    int const operation = MSG_ReadByte(msg);
+    uint32_t const group = (uint32_t)MSG_ReadLong(msg);
+    uint32_t const sequence = (uint32_t)MSG_ReadLong(msg);
+    switch (operation) {
+        case SOUND_CONTROL_STOP: {
+            if (msg->cursize - msg->readcount < 3) Com_Error(ERR_DROP, "CL_ParseSoundControl: truncated fade");
+            unsigned const step_ms = (uint16_t)MSG_ReadShort(msg);
+            unsigned const count = MSG_ReadByte(msg);
+            uint8_t gains[SOUND_MAX_FADE_STEPS];
+            if (count > SOUND_MAX_FADE_STEPS || (count && (!step_ms || MSG_Read(msg, gains, count) != (int)count)))
+                Com_Error(ERR_DROP, "CL_ParseSoundControl: bad fade length");
+            if (!cl_replay.seeking) S_StopPlayback(group, sequence, step_ms, count, gains);
+            break;
+        }
+        case SOUND_CONTROL_RATE: {
+            if (msg->cursize - msg->readcount < 4) Com_Error(ERR_DROP, "CL_ParseSoundControl: truncated rate");
+            float const rate = MSG_ReadFloat(msg);
+            if (!cl_replay.seeking) S_SetPlaybackRate(group, sequence, rate);
+            break;
+        }
+        default:
+            Com_Error(ERR_DROP, "CL_ParseSoundControl: bad operation %d", operation);
+    }
 }
 
 #if defined(BZ_TESTS) && defined(BZ_CLIENT_WORLD)
@@ -1458,6 +1493,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 break;
             case svc_sound:
                 CL_ParseSound(msg);
+                break;
+            case svc_sound_control:
+                CL_ParseSoundControl(msg);
                 break;
             case svc_sound_bus_gain: {
                 int const bus = MSG_ReadByte(msg);

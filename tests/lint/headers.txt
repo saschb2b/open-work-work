@@ -18,7 +18,6 @@ games/warcraft-3/game/api/api_multiboard.h: does not compile on its own
 games/warcraft-3/game/api/api_player.h: does not compile on its own
 games/warcraft-3/game/api/api_quest.h: does not compile on its own
 games/warcraft-3/game/api/api_rawcode.h: does not compile on its own
-games/warcraft-3/game/api/api_sound.h: does not compile on its own
 games/warcraft-3/game/api/api_test.h: does not compile on its own
 games/warcraft-3/game/api/api_trigger.h: does not compile on its own
 games/warcraft-3/game/api/api_unit.h: does not compile on its own

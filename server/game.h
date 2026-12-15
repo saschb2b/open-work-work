@@ -68,8 +68,9 @@ struct game_import {
     handle_t (*MemAlloc)(long size);
     void (*MemFree)(handle_t);
     int (*RegisterMedia)(gameMediaRequest_t const *request);
+    /* A tagged start with group zero receives a new group from the server. */
     void (*EmitSound)(vec3_t const *origin, edict_t *ent, int channel, int sound_index, float volume,
-                      float attenuation, float timeofs, soundPolicy_t const *policy);
+                      float attenuation, float timeofs, soundPolicy_t const *policy, soundPlayback_t *playback);
     void (*MinimapPing)(edict_t *ent, vec2_t const *position, float duration, color32_t color, uint32_t flags);
     void (*LinkEntity)(edict_t *ent);
     void (*UnlinkEntity)(edict_t *ent);
@@ -148,6 +149,8 @@ typedef struct {
     void (*Sound)(edict_t *, int, int, float, float, float);
     void (*PositionedSound)(vec3_t const *, edict_t *, int, int, float, float, float);
     void (*SoundPolicy)(vec3_t const *, edict_t *, int, int, float, float, float, soundPolicy_t const *);
+    void (*SoundPlayback)(vec3_t const *, edict_t *, int, int, float, float, float, soundPolicy_t const *,
+                          soundPlayback_t *);
 } gameTestMedia_t;
 extern gameTestMedia_t game_test_media;
 #endif
@@ -197,10 +200,14 @@ static inline int GI_FontIndex(struct game_import const *gi, cstring_t name, uin
     }) : 0;
 }
 
-static inline void GI_EmitSound(struct game_import const *gi, vec3_t const *origin, edict_t *ent,
-                                int channel, int index, float volume, float attenuation, float offset,
-                                soundPolicy_t const *policy) {
+static inline void GI_EmitSoundPlayback(struct game_import const *gi, vec3_t const *origin, edict_t *ent,
+                                        int channel, int index, float volume, float attenuation, float offset,
+                                        soundPolicy_t const *policy, soundPlayback_t *playback) {
 #ifdef BZ_TESTS
+    if (playback && game_test_media.SoundPlayback) {
+        game_test_media.SoundPlayback(origin, ent, channel, index, volume, attenuation, offset, policy, playback);
+        return;
+    }
     if (policy && game_test_media.SoundPolicy) {
         game_test_media.SoundPolicy(origin, ent, channel, index, volume, attenuation, offset, policy);
         return;
@@ -214,7 +221,13 @@ static inline void GI_EmitSound(struct game_import const *gi, vec3_t const *orig
         return;
     }
 #endif
-    if (gi->EmitSound) gi->EmitSound(origin, ent, channel, index, volume, attenuation, offset, policy);
+    if (gi->EmitSound) gi->EmitSound(origin, ent, channel, index, volume, attenuation, offset, policy, playback);
+}
+
+static inline void GI_EmitSound(struct game_import const *gi, vec3_t const *origin, edict_t *ent,
+                                int channel, int index, float volume, float attenuation, float offset,
+                                soundPolicy_t const *policy) {
+    GI_EmitSoundPlayback(gi, origin, ent, channel, index, volume, attenuation, offset, policy, NULL);
 }
 
 static inline handle_t Game_ReadAsset(struct game_import const *api, cstring_t path,

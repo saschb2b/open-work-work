@@ -692,6 +692,25 @@ static void S_FinishMix(float *acc, Sint16 *out, int frames) {
     s.gain = s.mix.master;
 }
 
+static float S_PlaybackSample(sfxcache_t const *sc, double pos, int loop_start) {
+    int const index = (int)pos;
+    float const fraction = (float)(pos - index);
+    if (fraction == 0) return sc->data[index];
+    int const next = index + 1 < sc->length ? index + 1 : loop_start;
+    float const right = next < 0 ? sc->data[index] : sc->data[next];
+    return sc->data[index] + (right - sc->data[index]) * fraction;
+}
+
+static float S_PlaybackFadeGain(int ch) {
+    if (!s.channels[ch].fade.count) return 1.0f;
+    float const gain = s.channels[ch].fade.gain[s.channels[ch].fade.step] / 255.0f;
+    if (!--s.channels[ch].fade.frames_left) {
+        s.channels[ch].fade.frames_left = s.channels[ch].fade.step_frames;
+        if (++s.channels[ch].fade.step == s.channels[ch].fade.count) S_EndChannel(ch);
+    }
+    return gain;
+}
+
 /* One block of at most S_MIX_BLOCK frames: streams and channels summed in floats, each channel scaled by its bus,
  * then finished as a whole (S_FinishMix). */
 static void S_MixBlock(Sint16 *out, int frames) {
@@ -718,7 +737,10 @@ static void S_MixBlock(Sint16 *out, int frames) {
         sfxcache_t *sc   = s.channels[ch].sc;
         float       lvol = s.channels[ch].leftvol * s.mix.bus[s.channels[ch].bus];
         float       rvol = s.channels[ch].rightvol * s.mix.bus[s.channels[ch].bus];
-        int         pos  = s.channels[ch].pos;
+        double      pos  = s.channels[ch].pos;
+        float const rate = s.channels[ch].playback.rate > 0 ? s.channels[ch].playback.rate : 1.0f;
+        bool const repeat = s.channels[ch].looping || (s.channels[ch].playback.flags & SOUND_PLAYBACK_LOOP);
+        int const loop_start = repeat ? (sc->loopstart >= 0 && sc->loopstart < sc->length ? sc->loopstart : 0) : -1;
         int         skip = MIN(frames, s.channels[ch].delay);
         s.channels[ch].delay -= skip;
         if (skip == frames) continue;
@@ -727,20 +749,21 @@ static void S_MixBlock(Sint16 *out, int frames) {
             s.channels[ch].notified_start = true;
         }
 
-        for (int i = skip; i < frames; i++) {
+        for (int i = skip; i < frames && s.channels[ch].active; i++) {
             if (pos >= sc->length) {
-                if (s.channels[ch].looping && sc->length > 0) {
-                    pos = sc->loopstart >= 0 && sc->loopstart < sc->length ? sc->loopstart : 0;
+                if (repeat && sc->length > 0) {
+                    pos = loop_start + fmod(pos - sc->length, sc->length - loop_start);
                 } else {
                     S_EndChannel(ch);
                     break;
                 }
             }
-            float const samp = sc->data[pos++];
+            float const samp = S_PlaybackSample(sc, pos, loop_start) * S_PlaybackFadeGain(ch);
+            pos += rate;
             acc[i * 2] += samp * lvol, acc[i * 2 + 1] += samp * rvol;
         }
         s.channels[ch].pos = pos;
-        if (!s.channels[ch].looping && pos >= sc->length) S_EndChannel(ch);
+        if (!repeat && pos >= sc->length) S_EndChannel(ch);
     }
     S_FinishMix(acc, out, frames);
 }
@@ -939,7 +962,8 @@ static int S_AdmitSound(sfxcache_t *sc, soundPolicy_t const *p) {
 }
 
 static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, bool is_positional, int channel,
-                         float attenuation, float timeofs, soundPolicy_t const *policy, soundBus_t bus) {
+                         float attenuation, float timeofs, soundPolicy_t const *policy, soundBus_t bus,
+                         soundPlayback_t const *playback) {
     int selected = -1, loop_slot = -1;
     unsigned priority = policy ? policy->priority : SOUND_PRIORITY(channel);
     if (!sc) return false;
@@ -972,6 +996,7 @@ static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, boo
         s.channels[ch].channel      = channel & 7;
         s.channels[ch].priority     = priority;
         s.channels[ch].policy = policy ? *policy : (soundPolicy_t){0};
+        if (playback) s.channels[ch].playback = *playback;
         s.channels[ch].serial = ++s.sound_serial;
         s.channels[ch].started = SDL_GetTicks();
         s.channels[ch].delay        = (int)(timeofs * 44100.0f);
@@ -998,7 +1023,7 @@ void S_PlaySound(uint32_t kit_id) {
     sSoundKit_t *k = &s.kits[kit_id];
     if (k->id != kit_id) return;
     k->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadKit(k), k->volume > 0.0f ? k->volume : 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE);
+    S_StartSound(S_LoadKit(k), k->volume > 0.0f ? k->volume : 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE, NULL);
 }
 
 void S_PlaySoundByName(cstring_t name) {
@@ -1053,7 +1078,7 @@ void S_PlaySoundFile(cstring_t path) {
     sfx_t *sfx = S_FindSfx(path, true);
     if (!sfx) return;
     sfx->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadSfx(sfx), 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE);
+    S_StartSound(S_LoadSfx(sfx), 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE, NULL);
 }
 
 /* A sound file has new bytes, or is gone (the map editor's import): its decoded sound, and a failure remembered for
@@ -1075,18 +1100,44 @@ void S_PlaySoundAt(cstring_t path, vec2_t const *origin) {
     sfx_t *sfx = S_FindSfx(path, true);
     if (!sfx) return;
     sfx->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadSfx(sfx), 1.0f, origin, true, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_EFFECTS);
+    S_StartSound(S_LoadSfx(sfx), 1.0f, origin, true, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_EFFECTS, NULL);
 }
 
 void S_PlaySoundPacket(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
                        float attenuation, float timeofs) {
-    sfx_t *sfx;
-    if (!s.initialized || !path || !*path) return;
-    sfx = S_FindSfx(path, true);
-    if (!sfx) return;
-    sfx->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadSfx(sfx), volume, positioned ? &(vec2_t){ origin->x, origin->y } : NULL, positioned,
-                 channel, attenuation, timeofs, NULL, S_BUS_EFFECTS);
+    S_PlaySoundPlayback(path, origin, positioned, channel, volume, attenuation, timeofs, NULL, NULL);
+}
+
+/* A control names all of a group's starts up to the issuing sequence, even if a newer start is already mixed. */
+static bool S_MatchesPlayback(int ch, uint32_t group, uint32_t sequence) {
+    return s.channels[ch].active && s.channels[ch].playback.group == group &&
+           s.channels[ch].playback.sequence <= sequence;
+}
+
+void S_StopPlayback(uint32_t group, uint32_t sequence, unsigned step_ms, uint8_t count, uint8_t const *gains) {
+    if (!group || !sequence || count > SOUND_MAX_FADE_STEPS || (count && (!step_ms || !gains))) return;
+    S_Lock();
+    FOR_LOOP(ch, S_MAX_CHANNELS) {
+        if (!S_MatchesPlayback(ch, group, sequence)) continue;
+        if (!count || s.channels[ch].delay) {
+            S_EndChannel(ch);
+            continue;
+        }
+        s.channels[ch].fade.count = count;
+        s.channels[ch].fade.step = 0;
+        s.channels[ch].fade.step_frames = s.channels[ch].fade.frames_left = (uint64_t)step_ms * 44100 / 1000;
+        memcpy(s.channels[ch].fade.gain, gains, count);
+    }
+    S_Unlock();
+}
+
+void S_SetPlaybackRate(uint32_t group, uint32_t sequence, float rate) {
+    if (!group || !sequence || !isfinite(rate) || rate <= 0) return;
+    S_Lock();
+    FOR_LOOP(ch, S_MAX_CHANNELS) {
+        if (S_MatchesPlayback(ch, group, sequence)) s.channels[ch].playback.rate = rate;
+    }
+    S_Unlock();
 }
 
 void S_BeginLoopingSounds(void) {
@@ -1305,28 +1356,37 @@ void S_SetDevice(cstring_t name) {
 }
 
 
-bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
-                       float attenuation, float timeofs, soundPolicy_t const *policy) {
+bool S_PlaySoundPlayback(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
+                         float attenuation, float timeofs, soundPolicy_t const *policy,
+                         soundPlayback_t const *playback) {
     sfx_t *sfx;
     if (policy && policy->request) S_ReserveSoundEvents();
     if (!s.initialized) goto rejected;
     if (!path || !*path) {
-        fprintf(stderr, "S_PlaySoundPolicy: unresolved sound path (request %u)\n", policy ? policy->request : 0);
+        if (policy) fprintf(stderr, "S_PlaySoundPolicy: unresolved sound path (request %u)\n", policy->request);
         goto rejected;
     }
-    if (!policy || !policy->max_total || policy->max_total > S_MAX_CHANNELS || !policy->max_channel ||
-        (policy->cooldown_ms && policy->user >= MAX_GAME_ENTITIES)) {
+    if (policy && (!policy->max_total || policy->max_total > S_MAX_CHANNELS || !policy->max_channel ||
+        (policy->cooldown_ms && policy->user >= MAX_GAME_ENTITIES))) {
         fprintf(stderr, "S_PlaySoundPolicy: invalid admission limits for %s\n", path);
         goto rejected;
     }
-    if (policy->flags & s.muted_flags) goto rejected; /* a muted kind is refused, so its sender hears "rejected" */
+    if (policy && (policy->flags & s.muted_flags)) goto rejected;
+    if (playback && (!playback->group || !playback->sequence ||
+                     !isfinite(playback->rate) || playback->rate <= 0)) goto rejected;
     if (!(sfx = S_FindSfx(path, true))) goto rejected;
     sfx->registration_sequence = s.registration_sequence;
     if (S_StartSound(S_LoadSfx(sfx), volume, positioned ? &(vec2_t){ origin->x, origin->y } : NULL,
-                     positioned, channel, attenuation, timeofs, policy, S_PolicyBus(policy->flags))) return true;
+                     positioned, channel, attenuation, timeofs, policy,
+                     policy ? S_PolicyBus(policy->flags) : S_BUS_EFFECTS, playback)) return true;
 rejected:
     S_Lock();
     S_SoundEvent(policy, SOUND_REJECTED);
     S_Unlock();
     return false;
+}
+
+bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
+                       float attenuation, float timeofs, soundPolicy_t const *policy) {
+    return policy && S_PlaySoundPlayback(path, origin, positioned, channel, volume, attenuation, timeofs, policy, NULL);
 }

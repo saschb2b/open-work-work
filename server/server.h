@@ -8,6 +8,7 @@
 #include "../common/mpq.h"
 #include "../common/replay.h"
 #include "sv_snapshot_memo.h"
+#include "sv_sound_playback.h"
 
 #define EDICT_NUM(n) ((edict_t *)((string_t)ge->edicts + ge->edict_size*(n)))
 #define NUM_FOR_EDICT(e) (uint32_t)(((string_t)(e)-(string_t)ge->edicts) / ge->edict_size)

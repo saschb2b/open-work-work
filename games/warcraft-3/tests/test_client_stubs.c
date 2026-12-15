@@ -180,16 +180,22 @@ void CL_EntityEvent(entityState_t const *ent) { (void)ent; }
 void S_RegisterSound(cstring_t path) { (void)path; }
 void S_PlaySoundFile(cstring_t path) { (void)path; }
 uint32_t test_sound_packets; /* sounds the parser played (test_client_replay.c) */
-void S_PlaySoundPacket(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume, float attenuation,
-                       float timeofs) {
+soundPlayback_t test_sound_playback;
+bool S_PlaySoundPlayback(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
+                         float attenuation, float timeofs, soundPolicy_t const *policy,
+                         soundPlayback_t const *playback) {
     (void)path; (void)origin; (void)positioned; (void)channel; (void)volume; (void)attenuation; (void)timeofs;
-    test_sound_packets++;
-}
-bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
-                       float attenuation, float timeofs, soundPolicy_t const *policy) {
     (void)policy;
-    S_PlaySoundPacket(path, origin, positioned, channel, volume, attenuation, timeofs);
+    if (!path || !*path) return false;
+    test_sound_playback = playback ? *playback : (soundPlayback_t){0};
+    test_sound_packets++;
     return true;
+}
+void S_StopPlayback(uint32_t group, uint32_t sequence, unsigned step_ms, uint8_t count, uint8_t const *gains) {
+    (void)group; (void)sequence; (void)step_ms; (void)count; (void)gains;
+}
+void S_SetPlaybackRate(uint32_t group, uint32_t sequence, float rate) {
+    (void)group; (void)sequence; (void)rate;
 }
 uint32_t test_cbuf_adds;
 char test_cbuf_last[256]; /* the last text queued, for tests of commands the server queues (lobby countdown) */

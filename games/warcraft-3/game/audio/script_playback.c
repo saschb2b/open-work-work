@@ -1,0 +1,153 @@
+#include "g_local.h"
+#include "jass/jass.h"
+#include "audio/script_playback.h"
+#include "audio/sound_handle.h"
+
+enum { SCRIPT_SOUND_FADE_STEP_MS = 100 };
+
+typedef struct {
+    soundPlayback_t playback;
+    double elapsed;
+    uint32_t updated;
+    uint32_t stopping;
+    bool fading;
+} scriptPlayback_t;
+
+typedef struct {
+    uint32_t time;
+    uint32_t group;
+} scriptSoundFrame_t;
+
+static scriptSoundFrame_t file_starts[MAX_SOUNDS];
+
+void G_ResetScriptPlayback(void) {
+    memset(file_starts, 0, sizeof(file_starts));
+}
+
+static scriptPlayback_t *G_ScriptSoundState(jass_t *j, bool create) {
+    return jass_ownedhandletransient(j, 1, "sound", create ? sizeof(scriptPlayback_t) : 0);
+}
+
+static void G_SendScriptSoundControl(edict_t *recipient) {
+    if (recipient) gi.unicast(recipient);
+    else gi.multicast(NULL, MULTICAST_ALL_R);
+}
+
+static void G_WriteScriptSoundControl(soundPlayback_t const *playback, int operation) {
+    gi.Write(PF_BYTE, &(int32_t){ svc_sound_control });
+    gi.Write(PF_BYTE, &(int32_t){ operation });
+    gi.Write(PF_LONG, &playback->group);
+    gi.Write(PF_LONG, &playback->sequence);
+}
+
+static edict_t *G_ScriptSoundRecipient(void) {
+    edict_t *recipient = currentplayer ? PLAYER_ENT(currentplayer) : NULL;
+    return recipient && recipient->client && recipient->client->connected ? recipient : NULL;
+}
+
+/* The asset duration remains in source time; accrue only the portion already played at the old rate. */
+static double G_ScriptSoundElapsed(scriptPlayback_t const *state) {
+    return state->elapsed + (double)(G_Time() - state->updated) * state->playback.rate;
+}
+
+void G_SetScriptSoundPitch(jass_t *j, gsound_t *sound, float pitch) {
+    if (sound->ambient || !isfinite(pitch) || pitch <= 0 || pitch == 1) return;
+    edict_t *recipient = G_ScriptSoundRecipient();
+    if (currentplayer && !recipient) return;
+    scriptPlayback_t *state = G_ScriptSoundState(j, true);
+    if (!state || state->playback.rate == pitch) return;
+    if (state->playback.group) {
+        state->elapsed = G_ScriptSoundElapsed(state);
+        state->updated = G_Time();
+        G_WriteScriptSoundControl(&state->playback, SOUND_CONTROL_RATE);
+        gi.Write(PF_FLOAT, &pitch);
+        G_SendScriptSoundControl(recipient);
+    }
+    state->playback.rate = pitch;
+}
+
+bool G_ScriptSoundIsPlaying(jass_t *j, gsound_t *sound) {
+    scriptPlayback_t const *state = G_ScriptSoundState(j, false);
+    if (!state || !state->playback.sequence) return G_JassSoundIsPlaying(sound);
+    if (!sound || !sound->started) return false;
+    int32_t const length = G_JassSoundLength(sound);
+    return length > 0 && (!state->fading || (int32_t)(G_Time() - state->stopping) < 0) &&
+           (sound->looping || G_ScriptSoundElapsed(state) < length);
+}
+
+void G_StartScriptSound(jass_t *j, gsound_t *sound) {
+    int const index = sound->soundIndex;
+    edict_t *recipient = G_ScriptSoundRecipient();
+    if (index <= 0 || index >= MAX_SOUNDS || (currentplayer && !recipient)) return;
+    soundPolicy_t const *registered = G_SoundIndexPolicy(index);
+    /* Warm raw one-shots sent together admit their first start. The other measured playback paths keep their
+     * existing policies. An explicit stop permits that handle to restart in the same frame. */
+    scriptSoundFrame_t *frame = !recipient && !sound->looping && !sound->is3D && !registered ? &file_starts[index] : NULL;
+    scriptPlayback_t *state = G_ScriptSoundState(j, true);
+    if (!state) return;
+    if (frame && frame->group && frame->time == G_Time() &&
+        (frame->group != state->playback.group || (sound->started && !state->fading))) return;
+    if (state->playback.sequence == UINT32_MAX) {
+        fprintf(stderr, "WC3 sound: exhausted start sequences for %s\n", sound->fileName);
+        return;
+    }
+    state->playback.sequence++;
+    if (!state->playback.rate) state->playback.rate = 1.0f;
+    state->playback.flags = sound->looping ? SOUND_PLAYBACK_LOOP : 0;
+    state->updated = G_Time();
+    state->elapsed = 0;
+    state->fading = false;
+
+    jassSoundPlayback_t start;
+    G_JassSoundPlayback(sound, &start);
+    edict_t *emitter = recipient ? recipient : start.emitter;
+    soundPolicy_t policy;
+    if (registered) {
+        policy = *registered;
+        policy.user = emitter ? emitter->s.number : 0;
+    }
+    GI_EmitSoundPlayback(&gi, start.positioned ? &start.origin : NULL, emitter,
+                         CHAN_RELIABLE | (recipient ? CHAN_OWNER : 0), index, start.volume,
+                         sound->is3D ? 1.0f : 0.0f, 0, registered ? &policy : NULL, &state->playback);
+    if (frame) *frame = (scriptSoundFrame_t){ G_Time(), state->playback.group };
+    G_JassSoundMarkStarted(sound);
+}
+
+/* Script fades step through authored volume levels. Recover the level from the descriptor (including a loaded one)
+ * and send ratios so the mixer can apply an envelope without knowing the game's volume scale. */
+static unsigned G_ScriptSoundFade(gsound_t const *sound, uint8_t *gains) {
+    int level = 0;
+    while (level < 127 && G_JassSoundGainForVolume(level) < sound->volume) level++;
+    unsigned count = 0;
+    for (level -= sound->fadeOutRate; level > 0; level -= sound->fadeOutRate) {
+        float const gain = G_JassSoundGainForVolume(level) / sound->volume;
+        gains[count++] = lroundf(UINT8_MAX * gain);
+    }
+    return count;
+}
+
+void G_StopScriptSound(jass_t *j, gsound_t *sound, bool kill_when_done, bool fade) {
+    edict_t *recipient = G_ScriptSoundRecipient();
+    if (currentplayer && !recipient) return;
+    scriptPlayback_t *state = G_ScriptSoundState(j, false);
+    if (fade && sound->fadeOutRate <= 0) {
+        if (kill_when_done) jass_invalidateownedhandle(j, 1, "sound");
+        return;
+    }
+    if (state && state->playback.group) {
+        uint8_t gains[SOUND_MAX_FADE_STEPS];
+        unsigned const count = fade ? G_ScriptSoundFade(sound, gains) : 0;
+        G_WriteScriptSoundControl(&state->playback, SOUND_CONTROL_STOP);
+        gi.Write(PF_SHORT, &(int32_t){ count ? SCRIPT_SOUND_FADE_STEP_MS : 0 });
+        gi.Write(PF_BYTE, &(int32_t){ count });
+        FOR_LOOP(i, count) gi.Write(PF_BYTE, &(int32_t){ gains[i] });
+        G_SendScriptSoundControl(recipient);
+        if (fade && !kill_when_done) {
+            state->stopping = G_Time() + (count + 1) * SCRIPT_SOUND_FADE_STEP_MS;
+            state->fading = true;
+            return;
+        }
+    }
+    sound->started = false;
+    if (kill_when_done) jass_invalidateownedhandle(j, 1, "sound");
+}

@@ -2,6 +2,7 @@
 #include "g_unitrow.h"
 #include "jass/jass.h"
 #include "audio/sound_handle.h"
+#include "audio/script_playback.h"
 #include "units/script_order.h"
 
 static soundPolicy_t sound_index_policy[MAX_SOUNDS];
@@ -33,6 +34,7 @@ void G_ResetSoundPresentationState(void) {
     memset(sound_index_volume, 0, sizeof(sound_index_volume));
     memset(sound_index_volume_valid, 0, sizeof(sound_index_volume_valid));
     memset(sound_index_length, 0, sizeof(sound_index_length));
+    G_ResetScriptPlayback();
 }
 
 /* GetSoundDuration answered only what SetSoundDuration wrote, 0 for a sound that never called it; 1.29.2 answers
