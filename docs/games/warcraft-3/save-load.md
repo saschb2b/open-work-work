@@ -170,6 +170,10 @@ has no string payload and still occupies its parent/child slot. Non-null strings
 the fixed-size string payload. `wc3_jass_stored_strings.hashtable_null_empty_and_text_survive_a_save` clears the
 slots between saving and restoring them.
 
+Version 266 (browser 126) stores each player's removed hero count for training prerequisites in the raw
+client record (#1928). After a reload, the next hero still requires the same town hall tier.
+`wc3_altar_hero_history.removal_preserves_training_tier_through_save_load` checks the restored order gate and tooltip.
+
 Version 245 (browser 105) adds `goldMine_t.pace` and `paced_at` (#1674, [mining gold](harvest-timing.md#mining-gold)):
 a harvesting worker's factor on its speed for its gold walks, and when it last left the mine with gold, the trip it is
 timing. Plain values in the raw component record. `wc3_gold_trip_pace.a_save_keeps_the_pace` saves a paced worker and

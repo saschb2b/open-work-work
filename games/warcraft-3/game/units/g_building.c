@@ -1232,9 +1232,9 @@ static bool G_RequirementsSatisfied(gameClient_t *client, uint32_t type_id, requ
     }
     if (!profile->requiresCount) return true;
     tier_count = MIN(sizeof(profile->requiresLevel) / sizeof(profile->requiresLevel[0]),
-                     (uint32_t)MAX(0, atoi(profile->requiresCount)));
-    if (!hero_count || hero_count > tier_count) return true;
-    tier = hero_count;
+                     (uint32_t)MAX(1, atoi(profile->requiresCount)) - 1);
+    tier = MIN(tier_count, hero_count + MIN(tier_count, client->jass.removed_hero_tiers));
+    if (!tier) return true;
     if (!profile->requiresLevel[tier - 1] || !*profile->requiresLevel[tier - 1]) return true;
     return G_RequirementsListSatisfied(client, type_id, profile->requiresLevel[tier - 1], NULL, note);
 }
