@@ -139,6 +139,13 @@ module source groups into separate WASM objects and attempts a single link.
 The existing C entry points (`GetGameAPI`, `R_GetAPI`, `M_GetAPI`) are retained.
 The normal native Makefile outputs are not replaced.
 
+The game and engine compile separate copies of the Warcraft III world code
+and each owns its own map state. Shared world exports, including terrain type
+and variation queries, need a game-side alias in
+`port/web/src/web_fdf_namespace.h`. Run
+`node --test port/web/tests/static-link.test.cjs` to check the aliases before
+linking.
+
 This is an **experimental compile/link target**, not a claim of a successful
 build or a working game. The first compiler diagnostics should be resolved in
 follow-up browser-port patches. In particular, browser networking, audio,
