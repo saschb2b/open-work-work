@@ -25,6 +25,7 @@
  */
 #include "common/common.h"
 #include "g_local.h"
+#include "core/g_camera_origin.h"
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
@@ -1408,15 +1409,6 @@ vec3_t G_MakeServerOrigin(float x, float y, float z_offset) {
     return (vec3_t){ x, y, CM_GetCameraHeightAtPoint(x, y) + CM_GetCameraHeightOffset() + z_offset };
 }
 
-/* Compose a server camera sample on the camera's smoothed ground, the one 1.29.2's GetCameraTargetPositionZ reports and
- * the client's renderer draws on; it was the exact ground under the target, which a cliff or a bump moved by its whole
- * height (#1233). */
-static vec3_t G_MakeCameraOrigin(gameClient_t *client, float x, float y, float z_offset) {
-    float const base = CM_GetCameraHeightAtPoint(x, y) + CM_GetCameraHeightOffset();
-    client->camera.target_height = base;
-    return (vec3_t){ x, y, base + z_offset };
-}
-
 vec2_t G_ClampCameraPosition(gameClient_t *client, vec2_t const *position) {
     vec2_t clamped = position ? *position : (vec2_t){ 0, 0 };
     box2_t bounds = level.camera_bounds;
@@ -1828,6 +1820,7 @@ static void G_StartScripts(void) {
     level.scriptsStarted = true;
     jass_runevents(level.vm);
     g_running_main = false;
+    G_ApplyInitialCameraPositions();
     G_StampInitialCreepCamps();
     G_TestMapStart(); /* after main(): a script's own FogEnable there would turn the test's reveal back */
 
