@@ -497,6 +497,34 @@ point lost the cast (no effect, no mana, no cooldown), and a blow in the backswi
 `S_SpellIsCasting` holds, from the turn to the end of the backswing, as it already took none during a channel. An
 Attack the player or a script orders still cuts the cast. The caster answers the next blow once its cast is over.
 
+### Interrupting an active channel
+
+`python3 tools/oww.py parity tools/parity/probes/channel-end-order.j --record --timeout 65` compares
+both ENDCAST listeners, order callbacks, deaths and the next timer poll (#1803). All 57 rows match.
+The last three columns report current order, Death and Decay marker level, and whether life is above
+the death threshold. Exact hit points vary with the cast's damage deadlines.
+
+| What the script did | Player ENDCAST | Unit ENDCAST | Next event's order | After the call |
+|---|---:|---:|---:|---:|
+| Stop Death and Decay | 852221 | 852221 | 851972 | 0 |
+| Kill the same caster | 852221 | 852221 | 0 | 0 |
+| Stop Starfall | 852183 | 852183 | 851972 | 0 |
+| Stop Blizzard | 852089 | 852089 | 851972 | 0 |
+| Move during Death and Decay | 852221 | 852221 | 851986 | 851986 |
+
+`S_TakeChannelEnd` detaches the active cast and removes its marker before either listener runs.
+`S_RunChannelEnd` delivers each scope separately while the old order is still active. If the
+player listener issues Move during Stop, its Move callback runs immediately, the unit listener
+sees that Move, then the original Stop takes effect. On death, the caster has zero life and is
+already marked dead before the first listener. A second KillUnit from the listener cannot repeat
+the death. Retiring the order before the death notification preserves #1989.
+
+The `wc3_channel_interrupt_order` regressions also cover a player listener that removes the caster.
+In that extra control, 1.29.2 still ran the unit listener and a Stop callback before disposal.
+Here, the pending removal ends the order and skips further spell and order callbacks. A death
+already underway still delivers its death notification before disposal. No callback follows a
+replacement in the same slot. This differs from removing the caster to interrupt it in the first place.
+
 ### A channelling caster removed
 
 `RemoveUnit` cuts a channel inside the call (`tools/parity/probes/remove-channel-endcast.j`, issue #1388). The

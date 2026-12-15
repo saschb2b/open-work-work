@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_channel_end.h"
 #include "s_hit_clock.h"
 #ifdef BZ_TESTS
 #include "test.h"
@@ -950,18 +951,41 @@ static spellTarget_t spell_channel_target(channel_t const *cast) {
     return MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
 }
 
-/* A channel ends: its ability strips what it owns (Mana Flare's Bmfl), and the cast's end fires, FINISH and ENDCAST
- * when it ran out, ENDCAST alone naming its target when it was cut. 1.29.2: Blizzard run out and stopped. */
-static void spell_channel_close(edict_t *caster, bool finished) {
+/* Detach before invoking the ability. A second interruption must never end the same cast twice. */
+static uint32_t spell_channel_detach(edict_t *caster, spellTarget_t *cut) {
     channel_t *cast = G_GetChannel(caster);
     abilityitem_t item;
-    spellTarget_t cut;
-
-    if (!caster || !cast || !cast->code) return;
-    item = S_AbilityItem(cast->code), cut = spell_channel_target(cast);
-    item.code = cast->code, cast->code = 0;
+    if (!caster || !cast || !cast->code) return 0;
+    item = S_AbilityItem(cast->code);
+    *cut = spell_channel_target(cast);
+    item.code = cast->code;
+    cast->code = 0;
     if (item.ability) S_AbilityMessage(caster, A_CANCEL, &MAKE(abilityCall_t, .item = &item));
-    spell_publish_end(caster, item.code, finished ? NULL : &cut);
+    return item.code;
+}
+
+/* FINISH and ENDCAST when it ran out, ENDCAST alone naming its target when cut. */
+static void spell_channel_close(edict_t *caster, bool finished) {
+    spellTarget_t cut;
+    uint32_t const code = spell_channel_detach(caster, &cut);
+    if (code) spell_publish_end(caster, code, finished ? NULL : &cut);
+}
+
+/* Stop, Move and death need the old order through ENDCAST (#1803). Copy the response
+ * data before the death move tears down the cast. Keep the usual queue without a VM. */
+bool S_TakeChannelEnd(edict_t *caster, channelEnd_t *end) {
+    spellTarget_t cut;
+    if (!level.vm) return false;
+    uint32_t const code = spell_channel_detach(caster, &cut);
+    if (!code) return false;
+    gameEventPointParams_t const params = spell_event(caster, code, &cut);
+    end->caster_serial = caster->serial;
+    end->target_serial = params.source ? params.source->serial : 0;
+    end->event = MAKE(gameEvent_t, .edict = caster, .edict_spawn_time = caster->spawn_time, .edict_spawn_tracked = true,
+        .source = params.source, .source_spawn_time = params.source ? params.source->spawn_time : 0,
+        .source_spawn_tracked = params.source != NULL, .value = params.value, .has_point = params.point != NULL);
+    if (params.point) end->event.point = *params.point;
+    return true;
 }
 
 void S_SpellCancelChannel(edict_t *caster) { spell_channel_close(caster, false); }
