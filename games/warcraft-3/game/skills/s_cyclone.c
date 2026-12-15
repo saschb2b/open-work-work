@@ -1,5 +1,6 @@
 #include "s_skills.h"
 
+#define BZ_TALON_CYCLONE MAKEFOURCC('A','c','y','c')
 #define BZ_CYCLONE_BUFF MAKEFOURCC('B','c','y','c') // rawcode; primary Cyclone status; locks actions and targeting
 #define BZ_CYCLONE_BUFF_EXTRA MAKEFOURCC('B','c','y','2') // rawcode; extra Cyclone status; locks actions and targeting
 #define BZ_TIMED_LIFE_BUFF MAKEFOURCC('B','T','L','F') // lifecycle marker; dispel must not make a temporary unit permanent
@@ -63,7 +64,15 @@ bool S_StatusIsUndispellable(heroabilitystatus_t const *status) {
     return S_SpellData(status->data, status->level, 1) == 0.0f;
 }
 
-/* Validate via authored targs; empty BuffID falls back to Bcyc like Aams → Bams. DataA is dispel-only. */
+static cstring_t cyclone_buff(uint32_t code, uint32_t level) {
+    cstring_t const buff = S_SpellBuffId(code, level);
+    if (!buff || strlen(buff) < 4) return "Bcyc";
+    /* The Talon's stock pair places only Bcy2 on the recipient (#1742). */
+    if (code == BZ_TALON_CYCLONE && !strcmp(buff, "Bcyc,Bcy2")) return "Bcy2";
+    return buff;
+}
+
+/* Validate via authored targs. DataA is dispel-only. */
 BZ_ABILITY_PROC(CAbilityCyclone) {
     spellTarget_t const *target;
     uint32_t level;
@@ -83,8 +92,7 @@ BZ_ABILITY_PROC(CAbilityCyclone) {
         if (target->type != SPELL_TARGET_UNIT || !target->entity ||
             !S_SpellAllowsTarget(call->item->code, ent, target->entity)) return false;
         level = S_SpellLevel(ent, call->item->code);
-        buff = S_SpellBuffId(call->item->code, level);
-        if (!buff || strlen(buff) < 4) buff = "Bcyc";
+        buff = cyclone_buff(call->item->code, level);
         result = unit_status_checkapplication(target->entity, &(status_application_t){
             .buff = buff, .level = level
         });
@@ -92,8 +100,7 @@ BZ_ABILITY_PROC(CAbilityCyclone) {
     }
     if (target->type != SPELL_TARGET_UNIT || !target->entity) return false;
     level = S_SpellLevel(ent, call->item->code);
-    buff = S_SpellBuffId(call->item->code, level);
-    if (!buff || strlen(buff) < 4) buff = "Bcyc";
+    buff = cyclone_buff(call->item->code, level);
     original_height.height = target->entity->unitinfo.FlyHeight;
     memcpy(&buff_code, buff, sizeof(buff_code));
     if (cyclone_is_lift_buff(buff_code)) {
