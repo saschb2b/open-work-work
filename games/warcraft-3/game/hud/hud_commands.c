@@ -7,6 +7,7 @@
  */
 
 #include "hud_local.h"
+#include "common/ui_command_grid.h"
 
 #define UI_DISABLED_ICON_SHADE 96 // 0-255 colour multiply; about the brightness of retail DISBTN art; tints an enabled icon standing in for missing DIS art
 #define UI_LOW_MANA_RED_GREEN 64 // 0-255 colour multiply; retail quarters the icon's red and green and keeps blue
@@ -318,8 +319,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     if (!button) {
         return;
     }
-    float const x = 0.6175f + (float)button->x * 0.0434f;
-    float const y = 0.4660f + (float)button->y * 0.0440f;
+    vec2_t const pos = UI_CommandPosition(button->x, button->y);
     memset(&frame, 0, sizeof(frame));
     memset(&state, 0, sizeof(state));
     /* Passive/research indicators are non-interactive images, not buttons.
@@ -331,7 +331,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     if (button->indicator) {
         UI_FormatCommandTooltip(button, tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;
-        UI_SetCommandButtonPosition(&frame, x, y, 0.039f, 0.039f);
+        UI_SetCommandButtonPosition(&frame, pos.x, pos.y, 0.039f, 0.039f);
         UI_WriteProxyFrame(&frame, NULL, 0);
         return;
     }
@@ -354,7 +354,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
              button->command);
     frame.onclick = button->disabled ? NULL : onclick;
     frame.text = button->disabled || !button->alternate[0] ? NULL : button->alternate;
-    UI_SetCommandButtonPosition(&frame, x, y, 0.039f, 0.039f);
+    UI_SetCommandButtonPosition(&frame, pos.x, pos.y, 0.039f, 0.039f);
     UI_WriteProxyFrame(&frame, &state, sizeof(state));
     UI_WriteAutocastIndicator(button, frame.number);
     UI_WriteCommandButtonNumber(frame.number, 0.039f, 0.039f, button);

@@ -4,6 +4,54 @@ This document describes the SDL2 controller layer for Open Work Work's Warcraft 
 module. It is an **Open Work Work design**, not a claim about retail Warcraft III's
 controller support. Keyboard/mouse and controller input remain available together.
 
+## Free cursor and command shortcuts
+
+**Click the left stick (L3) in a match** to switch between the default centred
+cursor and a free cursor. The choice is saved. Pan with the left stick and aim
+with the right. Small tilts give fine control. Aim at a unit and tap A (Cross)
+to select it, then aim at the destination and tap X (Square) to issue an order.
+The cursor stays on your target when you press a button. A cursor driven by
+the stick or a native touchpad can reach the edge without panning the camera.
+Moving the mouse restores ordinary mouse behaviour.
+
+**Hold LT (L2) in free cursor mode** to see a button on each available command.
+Press it once to use the command, then release the trigger. For a command that
+needs a target, aim and tap A (Cross) to confirm or B (Circle) to cancel. You
+can also release the trigger without choosing anything. The usual LT shortcuts
+in the gameplay table apply in centred mode.
+
+| Command card, left to right | Xbox | PlayStation |
+|---|---|---|
+| Top, 1–4 | D-pad left, up, right, down | D-pad left, up, right, down |
+| Middle, 5–8 | LB, RB, right-stick click, RT | L1, R1, R3, R2 |
+| Bottom, 9–12 | A, X, Y, B | Cross, Square, Triangle, Circle |
+
+The design borrows [right-stick aiming](https://poexile.com/controller/targeting/)
+and [holding a trigger for a second set of actions](https://poexile.com/controller/second-set/)
+from Path of Exile 2. Warcraft III needs an exact point for buildings, spells and
+group orders, so you move the cursor and choose the target yourself. The prompts
+stay on the existing command card as the selection or build menu changes.
+The radial menu is still on Y (Triangle).
+
+**Steam Controller and Steam Deck.** Use a gamepad layout in
+[Steam Input](https://partner.steamgames.com/doc/features/steam_controller/legacy_mode)
+with the right trackpad set to **As Mouse**. Keep the left stick click bound
+and enable free cursor mode so controller buttons use the point under the pad.
+On a controller without a right stick, map a grip to right-stick click for slot 7.
+
+**DualSense.** When SDL 2.0.14 or newer reports
+[touchpad events](https://wiki.libsdl.org/SDL2/SDL_ControllerTouchpadEvent),
+slide a finger to move the cursor in either mode. Lift and replant to keep moving.
+Touch alone never clicks. If another tool already turns swipes into mouse motion,
+set `cl_gamepad_touchpad 0` to avoid double movement. If Steam presents the pad
+as an Xbox controller, use `cl_gamepad_labels 2` for PlayStation prompts.
+
+To rebind a shortcut, use the Ctrl column of the controller bindings. For example,
+`bind CTRL+JOYA "padslot 10"` and `bind CTRL+JOYX "padslot 9"` exchange the first
+two bottom buttons. LT activates that column through `+selectremove`. The shortcut
+uses the current button's click command. Empty, disabled and hidden buttons do
+nothing. An unbound combination keeps its ordinary action.
+
 ## Enablement and button style
 
 The installed Warcraft III `share/config.cfg` enables controller support. SDL2
@@ -36,7 +84,7 @@ inverts) apply; `joy_name` labels the pad. Recognized pads keep using
 Defaults: `JOYA` `+select` (same command as `MOUSE1`), `JOYX` `+smart` (as
 `MOUSE2`), `JOYB` `+cancel`, `JOYY` `+radial`, `JOYLB` `+statuspanel`, `JOYRB`
 `+selectvisible`, `JOYLT` `+selectremove`, `JOYRT` `+selectadd`, `JOYSTART`
-`+system`, `JOYBACK` `+escape`, `JOYRSTICK` `zoomdefault`, D-pad
+`+system`, `JOYBACK` `+escape`, `JOYLSTICK` `padcursor`, `JOYRSTICK` `zoomdefault`, D-pad
 `+dpadup/right/down/left`. A standalone Start tap opens the game menu when
 Start is released. Holding Start with another button uses the configured
 modifier action instead; for example, Start+RB opens the menu. Bound to a
@@ -49,6 +97,10 @@ command (`bind JOYY "cmd quickcamera"`). Bindings are saved with the config.
 | `cl_gamepad` | `1` (WC3) | Enable controller input; `0` disables it |
 | `cl_gamepad_nintendo` | `0` | `0`: Xbox action labels; `1`: swap A/B and X/Y *functions* for Nintendo-style labels |
 | `cl_gamepad_deadzone` | `0.2` | Deadzone of thumbsticks / triggers |
+| `cl_gamepad_cursor` | `0` | 0 for centred cursor and zoom, 1 for free cursor and LT shortcuts |
+| `cl_gamepad_cursor_speed` | `900` | Maximum free cursor speed in window pixels per second |
+| `cl_gamepad_touchpad` | `1` | Native swipe multiplier, 0 to disable. At 1, one pad width moves one window width |
+| `cl_gamepad_labels` | `0` | 0 detects SDL PlayStation pads where available, 1 forces Xbox, 2 forces PlayStation |
 | `cl_gamepad_hold_ms` | `180` | A-hold threshold for the paint-selection brush |
 | `cl_gamepad_double_ms` | `350` | Same-type double-tap window |
 | `cl_gamepad_group_hold_ms` | `550` | RT+D-pad hold threshold for assigning groups |
@@ -80,7 +132,8 @@ The option does **not** modify the OS/SDL button mapping database.
 | A in build-queue cursor mode | Cancel the focused training queue entry and exit the mode |
 | B or LB in build-queue cursor mode | Exit the mode and recenter the cursor |
 | LB + Y | Reopen the last successfully cast ability from the focused selected subgroup |
-| Right stick up/down | Zoom in/out within existing Warcraft player camera limits |
+| Left-stick click | Toggle free cursor and centred cursor |
+| Right stick | Aim in free cursor mode, zoom up/down in centred mode |
 | Right-stick click | Reset camera to the game-selected default zoom |
 | A, tap | Normal left-click selection / HUD click; accept the focused radial command when it is open |
 | A, hold | Draw a circular paint ring; first hit replaces selection, RT adds, or LT removes; later hits apply live |
@@ -95,20 +148,20 @@ The option does **not** modify the OS/SDL button mapping database.
 | RB, tap | Select visible on-screen units except units currently gathering resources |
 | RB, double-tap | Select all visible units on-screen, including gatherers |
 | RT (tap and release) | Cycle the focused unit subgroup, like Tab (not when used with another control) |
-| LT (tap and release) | Cycle the focused unit subgroup backward |
+| LT (tap and release) | Cycle the focused unit subgroup backward in centred mode |
 | D-pad up | Set global rally for controllable unit-producing buildings at cursor world position |
 | D-pad left | Jump camera through owned/controlled town halls; highest upgrade tier first, then oldest instance |
 | D-pad down | Jump through nearby clusters of *currently attacking* controllable units |
 | D-pad right | Jump to recent alert location, like Space (`quickcamera`) |
 | RT + A, tap | Add cursor unit to selection |
 | RT + A, hold | Paint-select additively, preserving the existing selection |
-| LT + A, hold | Paint-select subtractively, removing touched units from selection |
+| LT + A, hold | In centred mode, remove touched units from selection |
 | RT + B, tap | Remove cursor unit from selection |
 | RT + A, double-tap | Add same-type units visible on camera to selection |
 | RT + B, double-tap | Remove same-type units visible on camera from selection |
 | Hold RT + D-pad direction | Assign the current selection to control group 1–4 once the hold threshold is reached |
 
-The cursor recentres on gamepad activity to the **centre of the rendered camera
+In centred mode, stick activity returns the cursor to the **centre of the rendered camera
 viewport**, not the whole window (the bottom HUD occupies non-gameplay space).
 The normalized viewport rectangle is converted to top-left-origin SDL pixels.
 Moving the physical mouse keeps the normal mouse cursor behaviour. The left
@@ -240,6 +293,11 @@ string and ordinary validation/targeting logic.
 
 ## Implementation ownership
 
+* `client/cl_gamepad_cursor.c` handles stick travel and one relative touch contact.
+  `client/cl_gamepad_badge.inc` reads the live bindings when drawing the prompts.
+* `games/warcraft-3/common/ui_command_grid.h` maps slots to the HUD's authored
+  positions and back. The right edge of a widescreen button and the left edge
+  of a classic button identify the same slot before scaling to window pixels.
 * `client/cl_input.c`: SDL controller lifecycle, bindings, tap/hold timing,
   client-side candidate selection, camera input, menu pointer events.
 * `client/cl_scrn.c`: paints circular brush, collects server-authored
@@ -256,7 +314,15 @@ string and ordinary validation/targeting logic.
 The client sends normal commands to the existing WC3 server. The implementation
 does not add gameplay-specific save fields or change map/JASS logic.
 
-## Suggested manual verification (not performed for this patch)
+## Verification
+
+`python3 tools/oww.py test wc3-engine 'client_input.gamepad*'` exercises the
+input loop with an SDL virtual controller on SDL 2.0.14 and newer. It checks
+order coordinates, touch contact ownership, focus changes, quick HUD clicks
+and the live command card. Add `--roc` for Reign of Chaos.
+
+On hardware, try a short swipe, lift and swipe again, then issue an order with
+the pad. Check prompts against the physical buttons, especially with Steam Input.
 
 Verify on an Xbox-labelled pad and a Nintendo-layout pad: mouse/gamepad cursor
 handoff and viewport-centred positioning (especially with bottom HUD); both
@@ -266,5 +332,4 @@ black corner coverage, correct per-sector icons and stick-hover tooltip parity;
 no display of command indicators/disabled commands; radial targeting and
 spell orders; all four D-pad quick actions; control-group assign/recall/centre;
 Start combinations; both native and server-authored modals; save/load;
-controller unplug/replug; 4:3, 16:9, and 640×480 canvases. No build or tests
-were run by the patch author, per request.
+controller unplug/replug; 4:3, 16:9, and 640×480 canvases.
