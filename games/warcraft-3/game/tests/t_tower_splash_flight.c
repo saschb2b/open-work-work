@@ -28,7 +28,7 @@ static void tsf_shot(bool home, tsfAction_t action, bool save) {
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeComputer;
     edict_t *tower = tsf_unit(0, 0), *scout = tsf_unit(1, moving ? 536 : 540), *shot = NULL;
-    edict_t *near = tsf_unit(1, moving ? 486 : 552), *far = tsf_unit(1, 820);
+    edict_t *nearby = tsf_unit(1, moving ? 486 : 552), *distant = tsf_unit(1, 820);
     edict_t *half = tsf_unit(1, 542), *edge = tsf_unit(1, 555), *outer = tsf_unit(1, 532);
     tower->data.UnitProfile = &profile;
     tower->goalentity = scout;
@@ -48,7 +48,7 @@ static void tsf_shot(bool home, tsfAction_t action, bool save) {
     FILTER_EDICTS(ent, ent->inuse && ent->owner == tower && ent->movetype == MOVETYPE_FLYMISSILE) shot = ent;
     T_NOT_NULL(shot);
     if (!shot) return;
-    T_FEQ(near->health.value, 500, 0.01f);
+    T_FEQ(nearby->health.value, 500, 0.01f);
     if (save) {
         cstring_t file = Test_TempPath("tower-splash.bin");
         T_ASSERT(WriteGame(file));
@@ -69,8 +69,8 @@ static void tsf_shot(bool home, tsfAction_t action, bool save) {
         level.time += FRAMETIME;
     }
     if (action != TSF_REMOVE) T_FEQ(scout->health.value, home || action == TSF_WALK ? 400 : 475, 0.01f);
-    T_FEQ(near->health.value, home ? 500 : 400, 0.01f);
-    T_FEQ(far->health.value, home ? 400 : 500, 0.01f);
+    T_FEQ(nearby->health.value, home ? 500 : 400, 0.01f);
+    T_FEQ(distant->health.value, home ? 400 : 500, 0.01f);
     /* 1.29.2 hit at 549 when aimed at 540. The scout at 542 took half, the one at 555 full damage. */
     T_FEQ(half->health.value, home || moving ? 500 : 450, 0.01f);
     T_FEQ(edge->health.value, home || moving ? 500 : 400, 0.01f);

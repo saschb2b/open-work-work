@@ -1295,8 +1295,8 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
         return false;
     /* A distant second obstruction used to force even a simple detour to wait for the full field (#2732).
      * Keep the 48-cell gate on repeated steering queries and the expansion cap on every search. */
-    bool const far = MAX(abs(start.x - target.x), abs(start.y - target.y)) > PATH_ACCEL_MAX_DISTANCE;
-    if (far && (!params->detour || blocked)) return false;
+    bool const distant = MAX(abs(start.x - target.x), abs(start.y - target.y)) > PATH_ACCEL_MAX_DISTANCE;
+    if (distant && (!params->detour || blocked)) return false;
 
     if (++path_search_stamp == 0) {
         FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = pathmap.pathnodes[i].veto_stamp = 0;
@@ -1359,7 +1359,7 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
             /* Prefer progress on the long axis. Weighting both axes pulled the walk into the grove
              * before it could reach the clear road around it. Local searches retain their cost ties. */
             int const span = MAX(abs(nx - target.x), abs(ny - target.y));
-            next_node->f = next_g + (far ? 2 * gv[0] * span : path_octile(nx, ny, target.x, target.y));
+            next_node->f = next_g + (distant ? 2 * gv[0] * span : path_octile(nx, ny, target.x, target.y));
             if (next_node->heap_pos < 0) {
                 next_node->heap_pos = (int)heap_count;
                 pathmap.pathheap[heap_count++] = next; path_heap_up(heap_count - 1);
