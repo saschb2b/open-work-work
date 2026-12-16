@@ -11,6 +11,11 @@ pacman -S --needed make \
   mingw-w64-ucrt-x86_64-libepoxy
 ```
 
+MinGW headers can define `near` and `far` as empty macros. Which files see them depends on the
+unity shard’s include order. To reproduce a collision such as the one in `server/sv_routing.c`,
+compile just the affected translation unit (`g_world.c` for routing) with `-Dnear= -Dfar=`.
+Applying those flags to every shard also affects files that never see the Windows headers.
+
 From PowerShell, `tools/build-windows.ps1` builds the native executable and
 writes a runnable folder to `dist\windows` by default. Override `-MsysRoot`
 and `-PackageDir` when MSYS2 or the package belongs in a different location.
