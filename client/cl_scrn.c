@@ -2,6 +2,7 @@
 #include "cl_replay.h"
 #include "menu_text_input.h"
 #include "ui_layout.h"
+#include "common/ui_command_grid.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <SDL2/SDL.h>
@@ -1617,6 +1618,8 @@ static float SCR_CommandButtonRadialShade(uiFrame_t const *frame) {
     return MIN(1.0f, (float)(uint32_t)(state->radialEndTime - cl.time) / (float)duration);
 }
 
+#include "cl_gamepad_badge.inc"
+
 void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
     /* The radial overlay replaces the square command-card grid while open. */
     if (gamepad_radial_open && !(frame->flagsvalue & UIFLAG_GAMEPAD_HUD_SHORTCUT)) return;
@@ -1636,6 +1639,7 @@ void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
         .shader      = SHADER_COMMANDBUTTON,
         .uActiveGlow = active_glow,
         .uRadialShade = SCR_CommandButtonRadialShade(frame)));
+    SCR_GamepadBadge(frame, screen);
 }
 
 void layout_text(uiFrame_t const *frame, rect_t const *screen, cstring_t text) {
@@ -2257,21 +2261,17 @@ static void SCR_GamepadCaptureFrame(uiFrame_t const *frame) {
         }
         page = 1; sector = item_sectors[slot];
     } else {
-        /* SCR_LayoutRect already returns virtual-canvas coordinates. A
-         * screen-to-UI conversion here scaled these fractions toward zero,
-         * assigning no command button to a radial slot. */
-        int col = (int)lroundf((rect->x - 0.6175f) / 0.0434f);
-        int row = (int)lroundf((rect->y - 0.4660f) / 0.0440f);
+        int const cell = UI_CommandSlot(frame) - 1;
+        int const col = cell % COMMAND_CARD_COLUMNS, row = cell / COMMAND_CARD_COLUMNS;
         static int const standard_page[3][4] = { {0,0,0,0}, {1,1,0,0}, {0,0,0,0} };
         static int const standard_sector[3][4] = { {8,9,1,2}, {0,5,5,0}, {7,6,4,3} };
-        if (col < 0 || col >= 4 || row < 0 || row >= 3) {
+        if (cell < 0) {
             gamepad_radial_diag.invalid_position++;
             return;
         }
         if (frame->flagsvalue & UIFLAG_GAMEPAD_RADIAL_ORDERED) {
-            int ordinal = row * 4 + col;
-            page = ordinal / GAMEPAD_RADIAL_SLOTS;
-            sector = ordinal % GAMEPAD_RADIAL_SLOTS;
+            page = cell / GAMEPAD_RADIAL_SLOTS;
+            sector = cell % GAMEPAD_RADIAL_SLOTS;
         } else {
             page = standard_page[row][col];
             sector = standard_sector[row][col];
@@ -2310,6 +2310,20 @@ static void SCR_GamepadCaptureFrame(uiFrame_t const *frame) {
     /* Preserve the real command button's cooldown and highlight data. */
     item->present = true;
     gamepad_radial_diag.captured++;
+}
+
+/* Read the live layout like a keyboard hotkey. A selection change can replace it between draws. */
+void SCR_GamepadPressSlot(int slot) {
+    if (slot <= 0 || !SCR_LayoutLayerVisible(LAYER_COMMANDBAR) || !Cvar_Integer("r_hud", 1)) return;
+    SCR_ClearLayer(layout_layers[LAYER_COMMANDBAR], LAYER_COMMANDBAR);
+    for (uint32_t i = SCR_NumFrames(); i > 0; i--) {
+        uiFrame_t const *frame = SCR_Frame(i - 1);
+        if (!SCR_LayoutFrameHasClickCommand(frame) || frame->flags.type != FT_COMMANDBUTTON) continue;
+        if (UI_CommandSlot(frame) != slot || !SCR_LayoutContextFrameVisible(frame) || !SCR_LayoutFrameRowsVisible(frame))
+            continue;
+        SCR_LayoutSendFrameCommand(frame);
+        return;
+    }
 }
 
 void SCR_GamepadRadialRelease(void) {

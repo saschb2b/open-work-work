@@ -54,6 +54,9 @@ Drains the loopback or UDP receive buffer and dispatches each message by its `sv
 `CL_Input` pumps SDL events through key bindings and shared pan/look/zoom/selection controls. All game builds
 use this one implementation. Direct touchscreen contacts use the same UI and binding
 path alongside ordinary mouse and keyboard events; see [SDL2 touch input](touch-input.md). Bindings and independent config options select behavior; there is no RTS/orbit mode.
+The [gamepad controls](../games/warcraft-3/gamepad-controls.md) share the mouse position with right-stick
+aiming, native controller touchpads and Steam Input. A controller shortcut looks up the current layout at
+press time and sends the button's existing click command. Drawing its prompt reads the same binding.
 Controller changes are typed `INPUTCMD` operations: focus XY, orbit Euler/distance, or movement bits/milliseconds.
 Game commands such as selection and abilities continue through `clc_stringcmd`.
 

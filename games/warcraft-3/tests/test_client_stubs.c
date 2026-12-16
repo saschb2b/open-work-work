@@ -39,6 +39,7 @@ bool Com_ServerWorkerBusy(void) { return false; }
 /* Nor common/common.c: com_profile 2's tick timing (server/sv_main.c) reads a clock that stands still. */
 double Com_MonotonicMilliseconds(void) { return 0.0; }
 bool CL_MouseCaptured(void) { return test_mouse_captured; }
+keyCode_t CL_GamepadSlotKey(int slot, bool *sony) { (void)slot; (void)sony; return 0; }
 char test_forwarded_command[128];
 uint32_t test_menu_return_requests;
 char test_console_message[MAX_CONSOLE_MESSAGE_LEN];

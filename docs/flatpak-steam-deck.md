@@ -162,8 +162,10 @@ $XDG_DATA_HOME/Steam/steamapps/common/Steam Controller Configs
 The `~/.steam` grant is intentionally limited to Steam's own directory; do not
 widen it to the whole home directory.
 
-The current profile is intentionally a gamepad-and-mouse Steam Input template,
-not native Open Work Work controller support.
+The gamepad-and-mouse Steam Input template works with the game's
+[controller bindings](games/warcraft-3/gamepad-controls.md). Set the right trackpad
+to **As Mouse** and click the left stick in a match to enable free aiming.
+Hold the left trigger to show command shortcuts.
 
 ## Build And Bundle
 

@@ -8,6 +8,18 @@
 /* Cmd_TokenizeString's 64-token limit includes the command name. */
 #define CL_SELECTION_CANDIDATE_LIMIT (MAX_SELECTED_ENTITIES - 1u)
 
+/* Controller input owns one relative touch contact. The pointer itself always lives in mouse.origin. */
+typedef struct {
+    vec2_t last;
+    int pad, finger;
+    bool touching, active;
+} padCursor_t;
+
+bool CL_PadCursorStick(padCursor_t *cursor, vec2_t stick, float dt);
+#if !defined(__EMSCRIPTEN__) && SDL_VERSION_ATLEAST(2, 0, 14)
+bool CL_PadCursorTouch(padCursor_t *cursor, SDL_ControllerTouchpadEvent const *event);
+#endif
+
 bool CL_MouseOverGameplayUI(void);
 bool CL_GameplayInputReady(void);
 bool CL_InputFocused(void);

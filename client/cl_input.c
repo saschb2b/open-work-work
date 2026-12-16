@@ -33,6 +33,8 @@ static void CL_UpdateHover(float x, float y);
 static void CL_ZoomSteps(float steps, bool block_over_ui);
 static void CL_InputKeyEvent(keyCode_t key, uint32_t mods, bool down, uint32_t time);
 static void CL_GamepadDispatchPointer(uint32_t type, uint8_t button, int x, int y);
+static void CL_GamepadMotion(void);
+static bool CL_GamepadPointerReady(void);
 
 
 /* `inside`: a pointer event has put mouse.origin in the window since it started or the pointer last left. Until then
@@ -73,6 +75,7 @@ typedef struct {
     uint32_t status_stick_next_ms;
     int status_stick_direction;
     float lx, ly, rx, ry, zoom_accumulator, menu_scroll_accumulator;
+    padCursor_t cursor;
     bool menu_scroll_active;
     uint32_t painted[CL_SELECTION_CANDIDATE_LIMIT];
     uint32_t painted_count;
@@ -124,11 +127,59 @@ static int CL_GamepadKeyForButton(int button) {
     return -1;
 }
 
+/* LT borrows the Ctrl binding column in cursor mode. An unbound combination keeps its ordinary pad verb. */
+static bool CL_GamepadLayer(void) {
+    return gamepad.lt && !gamepad.start && !gamepad.rt && Cvar_Integer("cl_gamepad_cursor", 0) &&
+           CL_GameplayInputReady() && CL_GamepadPointerReady();
+}
+
+static cstring_t CL_GamepadBinding(keyCode_t key) {
+    if (CL_GamepadLayer()) {
+        cstring_t binding = Key_GetBinding(key, KEY_MOD_CTRL);
+        if (*binding) return binding;
+    }
+    return Key_GetBinding(key, 0);
+}
+
+/* Steam Input can present a virtual Xbox pad for a Sony controller. Allow an explicit label choice. */
+static bool CL_GamepadSonyLabels(void) {
+    int const style = Cvar_Integer("cl_gamepad_labels", 0);
+    if (style) return style == 2;
+#if !defined(__EMSCRIPTEN__) && SDL_VERSION_ATLEAST(2, 0, 14)
+    if (gamepad.controller) {
+        SDL_GameControllerType const type = SDL_GameControllerGetType(gamepad.controller);
+        return type == SDL_CONTROLLER_TYPE_PS4 || type == SDL_CONTROLLER_TYPE_PS5;
+    }
+#endif
+    return false;
+}
+
+/* Resolve live bindings so a rebinding changes both the action and its label. */
+keyCode_t CL_GamepadSlotKey(int slot, bool *sony) {
+    if (!CL_GamepadLayer()) return 0;
+    char command[32];
+    snprintf(command, sizeof(command), "padslot %d", slot);
+    for (int key = K_JOY_A; key <= K_JOY_RT; key++) {
+        if (strcasecmp(Key_GetBinding(key, KEY_MOD_CTRL), command)) continue;
+        *sony = CL_GamepadSonyLabels();
+        return key;
+    }
+    return 0;
+}
+
+/* A slot is a shortcut to the current authored button. Targeting and validation still follow its click command. */
+static void CL_GamepadSlot_f(void) {
+    if (Cmd_Argc() == 2 && CL_GameplayInputReady() && CL_GamepadPointerReady())
+        SCR_GamepadPressSlot(atoi(Cmd_Argv(1)));
+}
+
 static void CL_GamepadRunBound(int key, bool down, uint32_t time) {
     char cmd[CL_GAMEPAD_BIND_LEN + 32];
     cstring_t kb;
     if (down) {
-        strlcpy(gamepad_bind_held[key], Key_GetBinding((keyCode_t)key, 0), sizeof(gamepad_bind_held[key]));
+        cstring_t binding = CL_GamepadBinding((keyCode_t)key);
+        if (!*binding) return;
+        strlcpy(gamepad_bind_held[key], binding, sizeof(gamepad_bind_held[key]));
         kb = gamepad_bind_held[key];
         if (*kb == '+') snprintf(cmd, sizeof(cmd), "%s %i %u", kb, key, time);
         else strlcpy(cmd, kb, sizeof(cmd));
@@ -145,7 +196,6 @@ static void CL_GamepadRunBound(int key, bool down, uint32_t time) {
 static void CL_GamepadKey(int key, bool down, uint32_t ts) {
     if (key < 0 || key > 255) return;
     if (down == (gamepad_bind_held[key][0] != '\0')) return;
-    if (down && !*Key_GetBinding((keyCode_t)key, 0)) return;
     CL_GamepadRunBound(key, down, ts);
 }
 
@@ -160,6 +210,7 @@ static void CL_GamepadReleaseBound(void) {
 }
 
 static void CL_GamepadReset(void) {
+    gamepad.cursor = (padCursor_t){0};
     CL_GamepadReleaseBound();
     CL_GamepadCancelARelease();
     if (gamepad.x && !gamepad.x_radial)
@@ -190,6 +241,7 @@ static void CL_GamepadReset(void) {
 }
 
 static void CL_GamepadResetHeld(void) {
+    gamepad.cursor = (padCursor_t){0};
     CL_GamepadReleaseBound();
     CL_GamepadCancelARelease();
     if (gamepad.x && !gamepad.x_radial)
@@ -316,9 +368,28 @@ static void CL_GamepadCenterCursor(void) {
         (view.x + view.w * 0.5f) * win.width,
         (1.0f - view.y - view.h * 0.5f) * win.height,
     };
-    CL_UpdateHover(mouse.origin.x, mouse.origin.y);
-    CL_GamepadDispatchPointer(SDL_MOUSEMOTION, 0,
-                              (int)mouse.origin.x, (int)mouse.origin.y);
+    gamepad.cursor.active = false;
+    CL_GamepadMotion();
+}
+
+/* Aiming must survive the button that uses it. Previously every press discarded even a just-arrived mouse event. */
+static void CL_GamepadPrepareCursor(void) {
+    if (gamepad.status_panel_mode || gamepad.build_queue_mode || !CL_GameplayInputReady()) return;
+    if (gamepad.cursor.active || (input.inside && Cvar_Integer("cl_gamepad_cursor", 0))) return;
+    CL_GamepadCenterCursor();
+}
+
+/* One press switches between a movable cursor and the original centred cursor with right-stick zoom. */
+static void CL_GamepadCursor_f(void) {
+    if (!CL_GameplayInputReady() || !CL_GamepadPointerReady()) return;
+    bool const enable = !Cvar_Integer("cl_gamepad_cursor", 0);
+    Cvar_SetValue("cl_gamepad_cursor", enable);
+    gamepad.zoom_accumulator = 0;
+    if (!enable || !input.inside) CL_GamepadCenterCursor();
+    cstring_t message = enable ? "Free cursor" : "Centred cursor";
+    if (enable && !strcasecmp(Key_GetBinding(K_JOY_LT, 0), "+selectremove"))
+        message = CL_GamepadSonyLabels() ? "Free cursor   Hold L2 for commands" : "Free cursor   Hold LT for commands";
+    SCR_ShowLocalNotification(message);
 }
 
 static void CL_GamepadExitStatusPanelMode(void) {
@@ -341,7 +412,7 @@ static void CL_GamepadDispatchPointer(uint32_t type, uint8_t button, int x, int 
     SDL_Event event = {0};
     event.type = type;
     if (type == SDL_MOUSEMOTION) {
-        event.motion.which = 0;
+        event.motion.which = CL_GAMEPAD_MOUSE_ID;
         event.motion.x = x;
         event.motion.y = y;
     } else {
@@ -587,6 +658,7 @@ static void CL_GamepadPaintFrame(void) {
         (uint32_t)(SDL_GetTicks() - gamepad.a_pressed) <
                  (uint32_t)MAX(0, Cvar_Integer("cl_gamepad_hold_ms", 180))) return;
     if (!was_painting) {
+        if (CL_MouseOverGameplayUI()) return;
         gamepad.paint_remove = gamepad.lt;
         gamepad.paint_additive = gamepad.rt && !gamepad.paint_remove;
     }
@@ -682,7 +754,14 @@ static void CL_GamepadFaceA(bool down, uint32_t time) {
         /* The paint path already replaced selection continuously while A was held. */
         gamepad.last_a_released = 0;
         return;
-    } else if (gamepad.last_a_released && time - gamepad.last_a_released <=
+    }
+    /* A second click on a HUD button must not select units behind the button. */
+    if (CL_MouseOverGameplayUI()) {
+        gamepad.last_a_released = 0;
+        CL_GamepadClick(SDL_BUTTON_LEFT);
+        return;
+    }
+    if (gamepad.last_a_released && time - gamepad.last_a_released <=
                                      (uint32_t)MAX(0, Cvar_Integer("cl_gamepad_double_ms", 350))) {
         CL_GamepadSameType(gamepad.rt ? 1 : 0);
         gamepad.last_a_released = 0;
@@ -852,7 +931,8 @@ static void CL_GamepadRole(int button, bool down, uint32_t ts) {
         gamepad.start_used = true;
     if (button == CL_GAMEPAD_LT) {
                 if (down && !gamepad.lt) {
-                    gamepad.lt_used = gamepad.start || gamepad.rt || gamepad.y || SCR_GamepadRadialActive();
+                    gamepad.lt_used = gamepad.start || gamepad.rt || gamepad.y || SCR_GamepadRadialActive() ||
+                                      Cvar_Integer("cl_gamepad_cursor", 0);
                     if (gamepad.start) CL_GamepadExecuteAction("cl_gamepad_start_left_trigger_action", false);
                     if (gamepad.rt) {
                         gamepad.rt_used = true;
@@ -889,8 +969,7 @@ static void CL_GamepadRole(int button, bool down, uint32_t ts) {
         return;
     }
     if (down && gamepad.lt) gamepad.lt_used = true;
-    if (down && !gamepad.status_panel_mode && !gamepad.build_queue_mode &&
-        button != SDL_CONTROLLER_BUTTON_LEFTSHOULDER) CL_GamepadCenterCursor();
+    if (down && button != SDL_CONTROLLER_BUTTON_LEFTSHOULDER) CL_GamepadPrepareCursor();
     if (button == SDL_CONTROLLER_BUTTON_DPAD_UP || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN ||
         button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) {
         int const dir = button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 0 :
@@ -1088,6 +1167,28 @@ static SDL_JoystickID CL_GamepadInstance(void) {
 }
 #endif
 
+/* All sources reach these logical axes, including relative pulses from raw joystick mappings. */
+static void CL_GamepadAxisEvent(SDL_ControllerAxisEvent const *event) {
+    float const axis = CL_GamepadAxis(event->value);
+    switch (event->axis) {
+        case SDL_CONTROLLER_AXIS_LEFTX: gamepad.lx = axis; break;
+        case SDL_CONTROLLER_AXIS_LEFTY: gamepad.ly = axis; break;
+        case SDL_CONTROLLER_AXIS_RIGHTX: gamepad.rx = axis; break;
+        case SDL_CONTROLLER_AXIS_RIGHTY: gamepad.ry = axis; break;
+        case SDL_CONTROLLER_AXIS_TRIGGERLEFT: CL_GamepadPress(CL_GAMEPAD_LT, axis > 0.5f, event->timestamp); break;
+        case SDL_CONTROLLER_AXIS_TRIGGERRIGHT: CL_GamepadPress(CL_GAMEPAD_RT, axis > 0.5f, event->timestamp); break;
+        default: return;
+    }
+    if (gamepad.left_stick_neutral_required && gamepad.lx == 0.0f && gamepad.ly == 0.0f)
+        gamepad.left_stick_neutral_required = false;
+    if (axis != 0 && !CL_GamepadModal()) {
+        if (!Cvar_Integer("cl_gamepad_cursor", 0) && event->axis <= SDL_CONTROLLER_AXIS_RIGHTY)
+            gamepad.cursor.active = false;
+        CL_GamepadPrepareCursor();
+    }
+    if (SCR_GamepadRadialActive()) SCR_GamepadRadialSetAxis(gamepad.lx, gamepad.ly);
+}
+
 /* Controller events are consumed before the mouse/touch dispatch loop. */
 static bool CL_GamepadEvent(SDL_Event const *event) {
     bool down;
@@ -1104,7 +1205,19 @@ static bool CL_GamepadEvent(SDL_Event const *event) {
 #endif
         return true;
     }
+    /* Keep hotplug live in the background, but never latch a new stick position or chord after focus loss. */
+    if (!input.focus) return false;
 #ifndef __EMSCRIPTEN__
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (event->type == SDL_CONTROLLERTOUCHPADDOWN || event->type == SDL_CONTROLLERTOUCHPADMOTION ||
+        event->type == SDL_CONTROLLERTOUCHPADUP) {
+        if (!gamepad.controller || CL_GamepadInstance() != event->ctouchpad.which || !Cvar_Integer("cl_gamepad", 0))
+            return true;
+        if (!CL_GamepadPointerReady()) gamepad.cursor.touching = false;
+        else if (CL_PadCursorTouch(&gamepad.cursor, &event->ctouchpad)) CL_GamepadMotion();
+        return true;
+    }
+#endif
     if (event->type == SDL_JOYBUTTONDOWN || event->type == SDL_JOYBUTTONUP ||
         event->type == SDL_JOYHATMOTION || event->type == SDL_JOYAXISMOTION) {
         /* Raw pads only; mapped controllers report through SDL_CONTROLLER*. */
@@ -1170,25 +1283,7 @@ static bool CL_GamepadEvent(SDL_Event const *event) {
         return true;
 #endif
     if (event->type == SDL_CONTROLLERAXISMOTION) {
-        float axis = CL_GamepadAxis(event->caxis.value);
-        switch (event->caxis.axis) {
-            case SDL_CONTROLLER_AXIS_LEFTX: gamepad.lx = axis; break;
-            case SDL_CONTROLLER_AXIS_LEFTY: gamepad.ly = axis; break;
-            case SDL_CONTROLLER_AXIS_RIGHTX: gamepad.rx = axis; break;
-            case SDL_CONTROLLER_AXIS_RIGHTY: gamepad.ry = axis; break;
-            case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
-                CL_GamepadPress(CL_GAMEPAD_LT, axis > 0.5f, event->caxis.timestamp);
-                break;
-            case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
-                CL_GamepadPress(CL_GAMEPAD_RT, axis > 0.5f, event->caxis.timestamp);
-                break;
-            default: break;
-        }
-        if (gamepad.left_stick_neutral_required && gamepad.lx == 0.0f && gamepad.ly == 0.0f)
-            gamepad.left_stick_neutral_required = false;
-        if (axis != 0 && !CL_GamepadModal() && !gamepad.status_panel_mode && !gamepad.build_queue_mode)
-            CL_GamepadCenterCursor();
-        if (SCR_GamepadRadialActive()) SCR_GamepadRadialSetAxis(gamepad.lx, gamepad.ly);
+        CL_GamepadAxisEvent(&event->caxis);
         return true;
     }
     down = event->type == SDL_CONTROLLERBUTTONDOWN;
@@ -1303,7 +1398,7 @@ static void CL_GamepadFrame(float dt) {
         return;
     }
 #endif
-    if (!CL_GamepadConnected()) return;
+    if (!CL_GamepadConnected() || !input.focus) return;
 #ifndef __EMSCRIPTEN__
     FOR_LOOP(l, 4) {
         static int const axes[4] = {SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY,
@@ -1375,8 +1470,11 @@ static void CL_GamepadFrame(float dt) {
         return;
     }
     if (!CL_GameplayInputReady() && !SCR_GamepadRadialActive()) return;
+    bool const aim = Cvar_Integer("cl_gamepad_cursor", 0);
+    if (aim && CL_GamepadPointerReady() && CL_PadCursorStick(&gamepad.cursor, (vec2_t){gamepad.rx, gamepad.ry}, dt))
+        CL_GamepadMotion();
     CL_GamepadPaintFrame();
-    if (dt > 0) {
+    if (dt > 0 && !aim) {
         /* Coalesce analog zoom changes; avoid sending one tiny camera packet
          * every display frame while the stick is held off centre. */
         if (!SCR_GamepadRadialActive())
@@ -2122,7 +2220,7 @@ vec2_t CL_MouseScroll(void) {
      * margins, and scrolled the camera up-left in a window the pointer never entered (a hidden run, another monitor)
      * or had left. 1.29.2 does not edge-scroll with the pointer outside its window. */
     if (!CL_GameplayInputReady() || CL_ReplayActive() || input.touch_pointer || input.look || camera_drag.active ||
-        !input.inside || Cvar_Value("cl_camera_edge_scroll", 0) == 0)
+        !input.inside || gamepad.cursor.active || Cvar_Value("cl_camera_edge_scroll", 0) == 0)
         return dir;
     size2_t win = re.GetWindowSize();
     float x = mouse.origin.x, y = mouse.origin.y, margin = Cvar_Value("cl_camera_edge_margin", 6);
@@ -2320,6 +2418,37 @@ bool CL_GameplayInputReady(void) {
     return true;
 }
 
+/* A drag or a directional navigation mode keeps ownership until it ends. */
+static bool CL_GamepadPointerReady(void) {
+    return input.focus && !gamepad.y && !SCR_GamepadRadialActive() && !gamepad.status_panel_mode &&
+           !gamepad.build_queue_mode && !touch_pan.pointer_down && !touch_pan.gesture && !CL_MouseCaptured() &&
+           !CL_ReplayActive() && !cl.loading_waiting && !CL_MovieActive() && (CL_GameplayInputReady() || CL_GamepadModal());
+}
+
+/* All pointers use the same menu, window and world precedence. Only a world motion needs a hover trace. */
+static bool CL_PointerMotion(SDL_MouseMotionEvent const *motion) {
+    int const x = motion->x, y = motion->y;
+    uint32_t const mods = CL_BindMods(SDL_GetModState());
+    if (CL_MenuActive() && cls.key_dest == key_menu) {
+        menu.MouseEvent(MENU_MOUSE_MOVE, x, y, 0, mods);
+        return false;
+    }
+    if (cls.state != ca_active || CL_WindowMouseEventWithMods(MENU_MOUSE_MOVE, x, y, 0, mods)) return false;
+    SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_MOVE, x, y, 0, 0 });
+    /* Only the touch midpoint may drive an active touch pan. */
+    if (!touch_pan.gesture) CL_MouseMotion(motion);
+    return true;
+}
+
+/* Dispatch immediately so a queued mouse event cannot overwrite a later aim point or lose fractional stick travel. */
+static void CL_GamepadMotion(void) {
+    SDL_MouseMotionEvent motion = { .type = SDL_MOUSEMOTION, .which = CL_GAMEPAD_MOUSE_ID,
+        .x = (int)mouse.origin.x, .y = (int)mouse.origin.y };
+    input.inside = true;
+    input.touch_pointer = false;
+    if (CL_PointerMotion(&motion)) CL_UpdateHover(motion.x, motion.y);
+}
+
 static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
     SDL_Event event;
     /* Hover is presentation-only; ray-pick the last eligible motion after draining SDL input. */
@@ -2431,6 +2560,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 break;
             case SDL_MOUSEMOTION:
                 input.touch_pointer = translated_touch;
+                if (event.motion.which != CL_GAMEPAD_MOUSE_ID) gamepad.cursor = (padCursor_t){0};
                 input.inside = true;
                 mouse.origin.x = event.motion.x;
                 mouse.origin.y = event.motion.y;
@@ -2532,20 +2662,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                 }
                 break;
             case SDL_MOUSEMOTION:
-                mouse.origin.x = event.motion.x;
-                mouse.origin.y = event.motion.y;
-                if (CL_MenuActive() && cls.key_dest == key_menu) {
-                    menu.MouseEvent(MENU_MOUSE_MOVE, event.motion.x, event.motion.y, 0,
-                                    CL_BindMods(SDL_GetModState()));
-                    break;
-                }
-                if (cls.state != ca_active) break;
-                if (CL_WindowMouseEventWithMods(MENU_MOUSE_MOVE, event.motion.x, event.motion.y, 0,
-                                                CL_BindMods(SDL_GetModState()))) break;
-                SCR_LayoutMouseEvent(&(layoutMouseEvent_t){ MENU_MOUSE_MOVE, event.motion.x, event.motion.y, 0, 0 });
-                /* Only the touch midpoint may drive an active touch pan.
-                 * Real mouse hover remains available without moving that camera. */
-                if (!touch_pan.gesture) CL_MouseMotion(&event.motion);
+                if (!CL_PointerMotion(&event.motion)) break;
                 hover_motion = event.motion; hover_update_pending = true;
                 break;
             case SDL_MOUSEWHEEL:
@@ -2592,7 +2709,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
     }
     CL_FlushPan();
     CL_FlushPinch();
-    if (hover_update_pending) CL_UpdateHover((float)hover_motion.x, (float)hover_motion.y);
+    if (hover_update_pending && !gamepad.cursor.active) CL_UpdateHover((float)hover_motion.x, (float)hover_motion.y);
     CL_InputFrame();
 }
 
@@ -2938,7 +3055,8 @@ void CL_ForwardToServer_f(void) {
     SZ_Printf(&cls.netchan.message, "%s", current_command+4);
 }
 
-void CL_InitInput(void) {
+/* The controller settings are shared by native SDL pads and the browser sampler. */
+static void CL_RegisterGamepad(void) {
     static cstring_t const gamepad_action_cvars[] = {
         "cl_gamepad_dpad_up_action", "cl_gamepad_dpad_right_action",
         "cl_gamepad_dpad_down_action", "cl_gamepad_dpad_left_action",
@@ -2954,12 +3072,6 @@ void CL_InitInput(void) {
         "cl_gamepad_dpad_up_cursor_point", "cl_gamepad_dpad_right_cursor_point",
         "cl_gamepad_dpad_down_cursor_point", "cl_gamepad_dpad_left_cursor_point",
     };
-    /* Route direct SDL fingers ourselves; SDL's synthetic mouse/touch stream
-     * otherwise races real pointer input on hybrid laptops and browsers. */
-    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
-    SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
-    fprintf(stderr, "Input initialization.\n");
     Cvar_Get("cl_gamepad", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_nintendo", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_radial_hold_confirm", "1", CVAR_ARCHIVE);
@@ -2969,6 +3081,10 @@ void CL_InitInput(void) {
     Cvar_Get("cl_gamepad_group_hold_ms", "550", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_paint_radius", "72", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_zoom_rate", "3.0", CVAR_ARCHIVE);
+    Cvar_Get("cl_gamepad_cursor", "0", CVAR_ARCHIVE);
+    Cvar_Get("cl_gamepad_cursor_speed", "900", CVAR_ARCHIVE);
+    Cvar_Get("cl_gamepad_touchpad", "1", CVAR_ARCHIVE);
+    Cvar_Get("cl_gamepad_labels", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_menu_cursor_speed", "600", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_menu_scroll_rate", "10", CVAR_ARCHIVE);
     Cvar_Get("cl_gamepad_fast_pan_multiplier", "5.0", CVAR_ARCHIVE);
@@ -2976,6 +3092,18 @@ void CL_InitInput(void) {
         Cvar_Get(gamepad_action_cvars[i], "", CVAR_ARCHIVE);
     FOR_LOOP(i, sizeof(gamepad_point_cvars) / sizeof(gamepad_point_cvars[0]))
         Cvar_Get(gamepad_point_cvars[i], "0", CVAR_ARCHIVE);
+    Cmd_AddCommand("padcursor", CL_GamepadCursor_f);
+    Cmd_AddCommand("padslot", CL_GamepadSlot_f);
+}
+
+void CL_InitInput(void) {
+    /* Route direct SDL fingers ourselves; SDL's synthetic mouse/touch stream
+     * otherwise races real pointer input on hybrid laptops and browsers. */
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
+    fprintf(stderr, "Input initialization.\n");
+    CL_RegisterGamepad();
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
 #ifndef __EMSCRIPTEN__
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) {
@@ -5096,4 +5224,5 @@ TEST(client_input, gamepad_right_stick_scrolls_menu_at_virtual_cursor) {
     cl_menu_text_input = old_menu_text;
     gamepad = old_pad; mouse = old_mouse; menu = old_menu; cls = old_cls;
 }
+#include "cl_gamepad_test.inc"
 #endif

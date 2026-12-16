@@ -67,6 +67,8 @@ cstring_t CL_OptionText(cstring_t text);
 rect_t CL_BriefTooltipRect(rect_t const *source, vec2_t size, vec2_t canvas);
 
 /* Gamepad presentation reuses server-authored command frames and modal hit targets. */
+keyCode_t CL_GamepadSlotKey(int slot, bool *sony);
+void SCR_GamepadPressSlot(int slot);
 void SCR_GamepadBeginUIFrame(void);
 void SCR_ShowLocalNotification(cstring_t text);
 void SCR_GamepadRadialOpen(void);
