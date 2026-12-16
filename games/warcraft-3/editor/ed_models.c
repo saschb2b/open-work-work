@@ -13,6 +13,8 @@
 #include "ed_ghost.h"
 #include "ed_select.h"
 #include "ed_assetcheck.h"
+#include "games/warcraft-3/common/asset_names.h"
+#include "games/warcraft-3/common/w3_jassgen.h"
 #include <stdlib.h>
 
 #define ED_HASH_ID 0x9E3779B1u    // Fibonacci hashing's multiplier: spreads an id over the slots
@@ -41,6 +43,8 @@ static struct {
     w3ModelTables_t tables;        /* the four tables, read through ed_path.c's reader at Ed_Init */
     PATHSTR art[ART_COUNT];        /* [WorldEditArt]'s models; empty where the file lacks one (logged) */
     float art_scale[ART_COUNT];    /* [WorldEditMisc]'s; 0: the placement's */
+    model_t *terrain, *unit;       /* active map's day/night models, owned until a change of map or environment */
+    uint8_t ground, light;         /* war3map.w3i's tileset and light override used to resolve the pair */
     edModel_t slots[ED_MODEL_SLOTS];
     uint32_t used;
     bool full;                     /* a type found no slot (logged once a map) */
@@ -75,8 +79,17 @@ void Ed_FreeModels(void) {
     edm.ents = NULL, edm.picks = NULL, edm.cap = 0;
 }
 
+/* Keep the viewport from retaining a released light across a tab switch or an edit of Map Properties. */
+static void Ed_ReleaseLights(void) {
+    if (edm.terrain) ed.re->ReleaseModel(edm.terrain);
+    if (edm.unit) ed.re->ReleaseModel(edm.unit);
+    ed.view.terrainLightModel = ed.view.entityLightModel = edm.terrain = edm.unit = NULL;
+    edm.ground = edm.light = 0;
+}
+
 /* The open map's models let go: the next map resolves its own, its imports among them. */
 void Ed_ModelsClose(void) {
+    Ed_ReleaseLights();
     FOR_LOOP(i, ED_MODEL_SLOTS) if (edm.slots[i].model) ed.re->ReleaseModel(edm.slots[i].model);
     memset(edm.slots, 0, sizeof(edm.slots));
     Ed_ClickHelpClose();
@@ -99,6 +112,32 @@ static model_t *Ed_LoadModel(cstring_t path) {
     model_t *model = path[0] ? ed.re->LoadModel(path) : NULL;
     if (model && !ed.re->GetModelInfo(model, &info)) ed.re->ReleaseModel(model), model = NULL;
     return model;
+}
+
+/* Use the same light pair as the map script. The editor has no server clock, so preview steady noon. Without
+ * these models the viewport missed the tileset's ambient and directional light around lamps and torches. */
+static void Ed_ViewLights(void) {
+    w3iFile_t const terrain = { .ground = ed.doc.w3e->tileset };
+    w3iFile_t const *map = ed.doc.w3i ? ed.doc.w3i : &terrain;
+    if (edm.ground != map->ground || edm.light != map->light) {
+        stbIniCache_t data = { 0 };
+        char *text = Ed_ReadText("UI\\WorldEditData.txt");
+        Ed_ReleaseLights();
+        edm.ground = map->ground, edm.light = map->light;
+        if (text && Stb_IniCacheLoadBuffer(&data, text)) {
+            w3JassEnv_t env;
+            W3_JassEnv(&data, map, &env);
+            if (env.terrainLight) edm.terrain = Ed_LoadModel(env.terrainLight);
+            if (env.unitLight) edm.unit = Ed_LoadModel(env.unitLight);
+        }
+        if (!edm.terrain || !edm.unit)
+            fprintf(stderr, "editor: incomplete day/night lighting for %s\n", ed.doc.path);
+        Stb_IniCacheFree(&data);
+        free(text);
+    }
+    ed.view.terrainLightModel = edm.terrain;
+    ed.view.entityLightModel = edm.unit;
+    ed.view.environmentPhase = 0.5f;
 }
 
 /* A type's model as World Editor shows it: its row's (through the map's object data), else World Editor's art for a
@@ -133,13 +172,21 @@ static void Ed_ResolveModel(edModel_t *m) {
     m->scale = art >= 0 ? edm.art_scale[art] : table == W3_MODEL_UNITS || table == W3_MODEL_ITEMS ? row.scale : 0;
     m->radius = base ? W3_SelectionRadius(table, row.sel, row.radius) : W3_SEL_DEFAULT;
     m->team = row.team, m->custom = row.custom, m->helper = base && row.helper;
-    if (table == W3_MODEL_UNITS && base) {
+    if (table == W3_MODEL_UNITS || (table == W3_MODEL_DESTRUCTS && art < 0)) {
         m->tint = MAKE(color32_t, BZ_CLAMP_U8(row.tint[0]), BZ_CLAMP_U8(row.tint[1]), BZ_CLAMP_U8(row.tint[2]), 255);
         m->tinted = row.tint[0] != 255 || row.tint[1] != 255 || row.tint[2] != 255;
     }
-    /* texFile may include an extension; "_" means the model has no replacement texture (g_spawn.c). */
-    if (table == W3_MODEL_DESTRUCTS && art < 0 && row.skin && *row.skin && strcmp(row.skin, "_"))
-        m->skin = ed.re->LoadTexture(row.skin);
+    /* A tree's classic shadow is a separate texture, absent from the baked war3map.shd (SP_SpawnDestructable). */
+    if (table == W3_MODEL_DESTRUCTS && art < 0) {
+        if (W3_AssetPath(row.skin)) m->skin = ed.re->LoadTexture(row.skin);
+        if (W3_AssetPath(row.shadow)) {
+            int const n = snprintf(path, sizeof(path), "ReplaceableTextures\\Shadows\\%s.blp", row.shadow);
+            if (n <= 0 || (size_t)n >= sizeof(path))
+                fprintf(stderr, "editor: shadow path too long for %.4s\n", (char const *)&m->id);
+            else if (Ed_FileExists(path)) m->shadow = ed.re->LoadTexture(path);
+            else fprintf(stderr, "editor: %.4s has no shadow texture %s\n", (char const *)&m->id, path);
+        }
+    }
 }
 
 /* The type a placement shows, resolved the first time a frame asks; NULL when the slots are full (logged). */
@@ -208,6 +255,7 @@ void Ed_DrawModels(void) {
     uint32_t n = 0;
     dooDoodad_t preview;
     dooUnit_t unit;
+    Ed_ViewLights();
     ed.view.entities = NULL, ed.view.num_entities = 0;
     if (!Ed_Room(2 * (nd + nu) + 2)) return; /* each placement, its click helper, the two previews */
     FOR_LOOP(i, nd + nu) {
@@ -218,6 +266,7 @@ void Ed_DrawModels(void) {
         dooDoodad_t const *d = layer == LAYER_DOODADS ? &((dooDoodad_t const *)doo->recs)[index] : NULL;
         dooUnit_t const *u = layer == LAYER_UNITS ? &((dooUnit_t const *)units->recs)[index] : NULL;
         edm.ents[n] = Ed_Entity(m, d, u, neutral);
+        edm.ents[n].shadow = m->shadow;
         edm.ents[n].number = n + 1;
         if (Ed_Selected(layer, index)) edm.ents[n].flags |= RF_SELECTED;
         edm.picks[n++] = (edPick_t){ layer, (int32_t)index };

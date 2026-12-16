@@ -95,8 +95,8 @@ player's archives, so a German install shows a German editor; the shell is drawn
   is filled by the game's server, which the editor never runs, and the map draws black without it. It also sets
   `waterBaseColor` to white, the neutral tint the client gives a game that publishes no `CS_SCENE_WATER_COLOR`: the
   terrain shader multiplies water by it, and a view left at zero drew every water tile with alpha 0, so the editor
-  showed the sea floor and its shipwrecks where the minimap showed water (`test_editor_water.c`). The view hands no
-  environment light, so `r_lighting 1` changes little in the editor. The overlays are
+  showed the sea floor and its shipwrecks where the minimap showed water (`test_editor_water.c`). The view samples
+  the [map's terrain and unit lights](models.md) at noon in both Classic and Enhanced lighting. The overlays are
   Nuklear shapes on a background canvas drawn after it, from the document: doodads (green) and units (orange) as
   markers, the selected one larger and white; pathing (`war3map.wpm`: unwalkable red, unbuildable blue, blight purple)
   as tinted runs on the ground; regions (`war3map.w3r`) outlined in their colour with their names, and since M3 the

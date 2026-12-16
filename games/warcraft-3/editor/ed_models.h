@@ -32,13 +32,13 @@ typedef struct {
     edLayer_t layer;
     bool used;
     model_t *model;
-    texture_t *skin;         /* DestructableData.slk's texFile; NULL for none */
+    texture_t *skin, *shadow; /* DestructableData.slk's texFile and shadow; NULL for none */
     float scale;             /* UnitUI.slk's modelScale, ItemData.slk's scale or an art's; 0: the placement's */
     float radius;            /* world units; the selection circle (W3_SelectionRadius) */
     int32_t team;            /* UnitUI.slk's teamColor; with custom, whether a placement's colour may win */
     bool custom, unit;       /* unit: war3mapUnits.doo's colour and owner apply, else neutral passive */
     bool helper;             /* its row's useClickHelper: World Editor's click helper stands on it (ed_clickhelp.c) */
-    color32_t tint;          /* UnitUI.slk's red, green and blue; tinted when not white */
+    color32_t tint;          /* unit or destructable colour; tinted when not white */
     bool tinted;
 } edModel_t;
 

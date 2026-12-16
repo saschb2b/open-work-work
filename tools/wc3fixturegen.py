@@ -594,6 +594,14 @@ def generate_pathtex(directory):
              "Doodads\\Test\\Post.mdx": mdx_box((-28, -28, 0), (28, 28, 96))}
     for cfg in ("ABAA", "BAAA", "AABA", "AAAB"):
         files[f"Doodads\\Terrain\\TCliff\\TCliff{cfg}0.mdx"] = cliff_model(cfg)
+    # Only TFT has the named shadow. A missing one must not project the placeholder onto the terrain.
+    files["ReplaceableTextures\\Shadows\\TestShadeX.blp"] = blp1(4, 4, [(40, 40, 40)] * 16)
+    # Test editor views resolve these model handles from WorldEditData.txt. The stand-in only checks file presence.
+    for kind in ("Terrain", "Unit"):
+        stem = f"DNCLordaeron{kind}"
+        for edition in ("R", "X"):
+            files[f"Environment\\DNC\\DNCLordaeron\\{stem}\\{stem}-{edition}.mdx"] = mdx_box((0, 0, 0), (1, 1, 1))
+        files[f"Environment\\DNC\\Test{kind}-N.mdx"] = mdx_box((0, 0, 0), (1, 1, 1))
     for name in ("Doodads\\Test\\Bridge", "Units\\Test\\Paladin", "Units\\Test\\Footman", "Units\\Test\\GoldMine",
                  "Objects\\Test\\StartLocation", "Objects\\Test\\InvalidObject", "Objects\\Test\\InvalidModel",
                  "Objects\\Test\\RandomObject"):
