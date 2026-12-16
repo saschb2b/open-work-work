@@ -449,7 +449,9 @@ static void Ed_AgentPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct n
         if (nk_group_begin(nk, "ed_agent_cards", NK_WINDOW_BORDER)) {
             /* only while there is nothing to show: an empty row still takes its height above the cards */
             if (!shown) nk_layout_row_dynamic(nk, 20.0f, 1), nk_label_colored(nk, "No AI edits yet. What an AI changes through the editor's bridge shows here as it runs.", NK_TEXT_LEFT, t->text_muted);
-            FOR_LOOP(i, eda.count) if (Ed_AgentSeen(&eda.cards[i])) Ed_AgentCard(nk, &eda.cards[i], bounds.w - 32.0f);
+            /* A scrollable drawer leaves less width inside the group. Using the dock width added a horizontal bar. */
+            float const width = nk_window_get_content_region(nk).w;
+            FOR_LOOP(i, eda.count) if (Ed_AgentSeen(&eda.cards[i])) Ed_AgentCard(nk, &eda.cards[i], width);
             nk_group_end(nk);
         }
     }
