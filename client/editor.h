@@ -14,7 +14,7 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 15 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 16 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
                              // gained the console's commands (AddCommand to InsertText), for scripted control; 4:
                              // refExport_t gained UpdateMapFilePart, a brush stroke's rectangle; 5: editorImport_t
@@ -30,6 +30,7 @@
                              // FS_ForEachDiskEntry and FS_CreateDirectoryPath, for the Import Manager's folders;
                              // 14: editorExport_t gained BridgeHold, the Agent panel's Ask before applying; 15:
                              // editorImport_t gained EventScripted, the host's own input told from the user's
+                             // 16: editorImport_t gained DeferCommand for a camera pan before a scripted edit
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -61,6 +62,8 @@ typedef struct {
     int (*Argc)(void);
     cstring_t (*Argv)(int arg);
     void (*InsertText)(cstring_t text);
+    /* Before a buffered command acts, put its original line back for the next frame. False outside dispatch. */
+    bool (*DeferCommand)(void);
     /* Every file of the mounted data a mask finds, by its path, sorted, each path once; how many. A mask is a
      * path's beginning ("Maps\*") or, begun with the star, its end ("*.wav"). */
     uint32_t (*FS_FindFiles)(cstring_t mask, void (*callback)(cstring_t path, void *user), void *user);

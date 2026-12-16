@@ -21,6 +21,7 @@ static uint8_t cmd_text_buf[MAX_CMD_BUFFER];
 static uint8_t cmd_defer_buf[sizeof(cmd_text_buf)];
 static uint32_t cmd_defer_size;
 static uint32_t cmd_wait; /* Cbuf_Execute calls (frames) the rest of the buffer still waits: wait [N] */
+static cstring_t cmd_buffered; /* the line on Cbuf_Execute's stack, only during its dispatch */
 static cmd_function_t *cmd_functions; // possible commands to execute
 static int cmd_argc;
 static char cmd_argv[MAX_CMD_TOKENS][MAX_CMD_TOKEN_CHARS];
@@ -410,6 +411,16 @@ void Cbuf_ExecuteNow(cstring_t text) {
     }
 }
 
+/* A buffered command can yield before doing any work. Preserve its exact quoting and its place ahead of
+ * the rest of the script. A nested call or an immediate key binding cannot defer the enclosing command. */
+bool Cbuf_DeferCurrent(void) {
+    if (!cmd_buffered || current_command != cmd_buffered || cmd_wait) return false;
+    if (cmd_text.cursize + strlen(cmd_buffered) + 1 >= cmd_text.maxsize) return false;
+    Cbuf_InsertText(cmd_buffered);
+    cmd_wait = 1;
+    return true;
+}
+
 void Cbuf_Execute(void) {
     uint32_t i;
     string_t text;
@@ -442,7 +453,11 @@ void Cbuf_Execute(void) {
         }
 
 // execute the command line
-        if (fits) Cmd_ExecuteString(line);
+        if (fits) {
+            cmd_buffered = line;
+            Cmd_ExecuteString(line);
+            cmd_buffered = NULL;
+        }
 
         if (cmd_wait) {
             // skip out while text still remains in buffer, leaving it

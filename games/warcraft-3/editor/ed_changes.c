@@ -5,6 +5,7 @@
  */
 #include "ed_changes.h"
 #include "ed_agent.h"
+#include "ed_agent_follow.h"
 #include "ed_ai.h"
 #include "ed_batch.h"
 #include "ed_group.h"
@@ -107,6 +108,7 @@ static void Ed_ChangeAdd(edChange_t *c, edCmd_t const *cmd, bool forward) {
 }
 
 void Ed_Changed(edCmd_t const *cmd, edChangeAct_t act) {
+    Ed_FollowChanged();
     edChange_t *c = &edc.ring[++edc.rev % ED_CHANGES];
     *c = (edChange_t){ .rev = edc.rev, .act = act, .ai = ed.ei.BridgeBusy() };
     if (cmd) Ed_ChangeAdd(c, cmd, act != CHANGE_UNDO), Ed_AgentChanged(cmd, act); /* the running request's card */

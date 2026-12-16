@@ -7,6 +7,7 @@
  * (edCmd_t.req), so Revert knows whether the request's edits are still what Ctrl+Z takes back next.
  */
 #include "ed_agent.h"
+#include "ed_agent_follow.h"
 #include "ed_agent_input.h"
 #include "ed_agent_review.h"
 #include "ed_ai.h"
@@ -125,6 +126,7 @@ void Ed_AgentBegin(cstring_t id, cstring_t cmds) {
     *c = (edAgentCard_t){ .serial = ++eda.serial, .state = AGENT_WORKING };
     snprintf(c->map, sizeof(c->map), "%s", ed.doc.open ? ed.doc.path : "");
     Ed_AgentName(c, id, cmds);
+    Ed_FollowBegin(cmds);
     eda.busy = true;
     if (!eda.shown) eda.shown = true, Ed_WorkspaceActivatePanel("wc3.agent");
 }
@@ -400,31 +402,50 @@ static void Ed_AgentClear(void) {
     eda.count = eda.busy, eda.queries = 0;
 }
 
-/* The panel: one header row (the counts, Pin selection, Clear), the pin under it while one is kept, then the cards.
- * The drawer opens 180 pixels tall, so every row the header takes is a row of cards less. */
+/* Keep the controls on one line when they fit. In a narrow dock put the two toggles together above Pin and
+ * Clear, with the counts below. The header must stay reachable even with a very short drawer at 200% scale. */
+static int Ed_AgentHeader(struct nk_context *nk, float w, cstring_t head) {
+    float const gap = nk->style.window.spacing.x, ask = Ed_AgentAskWidth(), follow = Ed_FollowWidth();
+    float const pin = Ed_ContextPinWidth(), room = w - follow - ask - pin - ED_AGENT_CLEAR - 4 * gap;
+    bool const counts = room >= Ed_TextWidth(head), split = room < 0;
+    nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_HEAD, split ? 2 : 4 + counts);
+    if (counts) {
+        nk_layout_row_push(nk, room);
+        nk_label_colored(nk, head, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    }
+    nk_layout_row_push(nk, follow);
+    Ed_FollowToggle(nk);
+    nk_layout_row_push(nk, ask);
+    Ed_AgentAskToggle(nk);
+    if (split) {
+        nk_layout_row_end(nk);
+        nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_HEAD, 2);
+    }
+    nk_layout_row_push(nk, pin);
+    Ed_ContextPin(nk);
+    nk_layout_row_push(nk, ED_AGENT_CLEAR);
+    if (nk_button_label(nk, "Clear")) Ed_AgentClear();
+    nk_layout_row_end(nk);
+    if (!counts) {
+        nk_layout_row_dynamic(nk, ED_AGENT_HEAD, 1);
+        nk_label_colored(nk, head, NK_TEXT_LEFT, Edp_Theme()->text_muted);
+    }
+    return 1 + split + !counts;
+}
+
+/* The panel header, the pin while one is kept, then the cards. */
 static void Ed_AgentPanelDraw(edpPanel_t *panel, struct nk_context *nk, struct nk_rect bounds) {
     edpTheme_t const *t = Edp_Theme();
     char head[96], pin[192];
     (void)panel;
-    if (nk_begin(nk, "ed_agent_panel", bounds, NK_WINDOW_NO_SCROLLBAR | Ed_BarFlags())) {
-        float const pin_w = Ed_ContextPinWidth(), ask_w = Ed_AgentAskWidth(), gap = nk->style.window.spacing.x;
+    if (nk_begin(nk, "ed_agent_panel", bounds, Ed_BarFlags() & ~(nk_flags)NK_WINDOW_NO_SCROLLBAR)) {
         uint32_t shown = 0;
         FOR_LOOP(i, eda.count) shown += Ed_AgentSeen(&eda.cards[i]);
         Ed_ContextSummary(pin, sizeof(pin));
-        /* no "(1 running)" any more: the pill and the card's badge say it, and the row has Ask first beside it now */
         snprintf(head, sizeof(head), "%u request%s, %u read-only", shown, shown == 1 ? "" : "s", eda.queries);
-        nk_layout_row_begin(nk, NK_STATIC, ED_AGENT_HEAD, 4);
-        nk_layout_row_push(nk, MAX(40.0f, bounds.w - ask_w - pin_w - ED_AGENT_CLEAR - 4 * gap - ED_AGENT_EDGE));
-        nk_label_colored(nk, head, NK_TEXT_LEFT, t->text_muted);
-        nk_layout_row_push(nk, ask_w);
-        Ed_AgentAskToggle(nk); /* Ask first: a request's edits wait for Accept or Reject (ed_agent_review.c) */
-        nk_layout_row_push(nk, pin_w);
-        Ed_ContextPin(nk); /* the selection and the view's middle kept for ed_context (ed_context.c) */
-        nk_layout_row_push(nk, ED_AGENT_CLEAR);
-        if (nk_button_label(nk, "Clear")) Ed_AgentClear();
-        nk_layout_row_end(nk);
+        int const rows = Ed_AgentHeader(nk, nk_window_get_content_region(nk).w, head) + (pin[0] != 0);
         if (pin[0]) nk_layout_row_dynamic(nk, ED_AGENT_HEAD, 1), nk_label_colored(nk, pin, NK_TEXT_LEFT, t->accent);
-        nk_layout_row_dynamic(nk, MAX(40.0f, bounds.h - (pin[0] ? 2 : 1) * (ED_AGENT_HEAD + 4.0f) - ED_AGENT_EDGE), 1);
+        nk_layout_row_dynamic(nk, MAX(40.0f, bounds.h - rows * (ED_AGENT_HEAD + 4.0f) - ED_AGENT_EDGE), 1);
         if (nk_group_begin(nk, "ed_agent_cards", NK_WINDOW_BORDER)) {
             /* only while there is nothing to show: an empty row still takes its height above the cards */
             if (!shown) nk_layout_row_dynamic(nk, 20.0f, 1), nk_label_colored(nk, "No AI edits yet. What an AI changes through the editor's bridge shows here as it runs.", NK_TEXT_LEFT, t->text_muted);
@@ -447,6 +468,7 @@ void Ed_AgentPill(struct nk_context *nk) {
 void Ed_AgentInit(void) {
     memset(&eda, 0, sizeof(eda));
     Ed_ContextInit();
+    Ed_FollowInit();
     Ed_AgentReviewInit(); /* Ask first as the last session left it */
     Edp_PanelRegister(Ed_WorkspaceDock(), &(edpPanel_t){
         .id = "wc3.agent", .title = "Agent", .slot = EDP_SLOT_BOTTOM, .order = 1, .open = true,

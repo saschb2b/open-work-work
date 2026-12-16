@@ -20,6 +20,7 @@
 #include "ed_camps.h"
 #include "ed_pathview.h"
 #include "ed_agent_review.h"
+#include "ed_agent_follow.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -211,6 +212,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawCamps(out);
         Ed_DrawObjects(out);
         Ed_DrawSelection(out);
+        Ed_FollowDraw(out);
         Ed_AgentReviewDraw(out); /* a request waiting for review, outlined (ed_agent_review.c) */
         Ed_DrawPasting(out), Ed_DrawSymmetry(out);
         Ed_DrawBrush(out), Ed_DrawPaint(out);

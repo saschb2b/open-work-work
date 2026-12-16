@@ -5,6 +5,7 @@
  * OpenGL viewport immediately.
  */
 #include "ed_ai.h"
+#include "ed_agent_follow.h"
 #include "ed_newmap.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
@@ -417,6 +418,7 @@ static void Ed_Terrain_f(void) {
             Ed_ReplyError("usage: ed_terrain <circle cx cy r | rect x0 y0 x1 y1> <tile|blight|unblight|boundary|unboundary|height|raise|lower|smooth|cliff|clifftype|water|ramp|pond|sea> [arg]");
         return;
     }
+    if (Ed_FollowPoint(t.circle ? t.x0 : (t.x0 + t.x1) / 2, t.circle ? t.y0 : (t.y0 + t.y1) / 2)) return;
     size_t const bytes = Ed_VertBytes();
     uint8_t *before = malloc(bytes);
     if (!before) return Ed_ReplyError("ed_terrain: out of memory");

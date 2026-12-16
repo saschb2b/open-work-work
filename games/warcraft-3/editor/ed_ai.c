@@ -5,6 +5,7 @@
  */
 #include "ed_ai.h"
 #include "ed_agent.h"
+#include "ed_agent_follow.h"
 #include "ed_batch.h"
 #include "ed_changes.h"
 #include "ed_control.h"
@@ -223,6 +224,7 @@ static void Ed_Spawn_f(void) {
     uint32_t oi = 0;
     while (oi < edu.num_owners && (int32_t)edu.owners[oi].value != owner_num) oi++;
     if (oi >= edu.num_owners) return Ed_ReplyError("ed_spawn: unknown player %d", owner_num);
+    if (Ed_FollowPoint(x, y)) return;
     edAITool_t const tool = Ed_AIToolSave();
     if (!Ed_UnitChoose(id, oi)) return Ed_ReplyError("ed_spawn: unit %s is not available for player %d", ed.ei.Argv(1), owner_num);
     float const rad = W3_Radians(deg);
@@ -252,6 +254,7 @@ static void Ed_Doodad_f(void) {
     w3Site_t site;
     if (!list || !Ed_DoodadSite(id, &site))
         return Ed_ReplyError("ed_doodad: unknown doodad/destructable %s", ed.ei.Argv(1));
+    if (Ed_FollowPoint(x, y)) return;
     float const rad = W3_Radians(deg);
     if (argc >= 5) site.turn = &rad;
     dooDoodad_t d = W3_NewPlacement(&site, (float[]){ x, y }, &edd.rng);
@@ -277,6 +280,7 @@ static void Ed_Region_f(void) {
     if (!w3r) return Ed_ReplyError("ed_region: map has no war3map.w3r");
     if (!Ed_NameOk(LAYER_REGIONS, -1, name)) return Ed_ReplyError("ed_region: invalid or duplicate name \"%s\"", name);
     W3_RegionRect(a, b, rect);
+    if (Ed_FollowPoint((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2)) return;
     w3rRegion_t g;
     if (!W3_NewRegion(w3r, edr.text[R_REGION], rect, &g)) return Ed_ReplyError("ed_region: out of memory");
     char *copy = W3_StrDup(name);
@@ -301,6 +305,7 @@ static void Ed_CamAdd_f(void) {
     if (!w3c) return Ed_ReplyError("ed_cam_add: map has no war3map.w3c");
     if (!Ed_NameOk(LAYER_CAMERAS, -1, name)) return Ed_ReplyError("ed_cam_add: invalid or duplicate name \"%s\"", name);
     w3cCamera_t view, c;
+    if (Ed_FollowPoint(x, y)) return;
     Ed_ViewCamera(&view);
     view.target[0] = x, view.target[1] = y, view.distance = dist, view.aoa = aoa, view.rotation = rot;
     if (!W3_NewCamera(w3c, edr.text[R_CAMERA], &view, &c)) return Ed_ReplyError("ed_cam_add: out of memory");
@@ -321,6 +326,7 @@ static void Ed_MoveObj_f(void) {
         !Ed_AIFloat(ed.ei.Argv(4), &y))
         return Ed_ReplyError("usage: ed_move_obj <units|doodads|regions|cameras> <index|#N> <x> <y>");
     if (!Ed_AIRef("ed_move_obj", layer, ed.ei.Argv(2), &idx)) return;
+    if (Ed_FollowPoint(x, y)) return;
     edList_t const *list = Ed_List(layer);
     if (layer == LAYER_REGIONS) {
         w3rRegion_t copy;
@@ -352,6 +358,7 @@ static void Ed_DeleteObj_f(void) {
     if (ed.ei.Argc() != 3 || !Ed_AILayer(ed.ei.Argv(1), &layer))
         return Ed_ReplyError("usage: ed_delete_obj <units|doodads|regions|cameras> <index|#N>");
     if (!Ed_AIRef("ed_delete_obj", layer, ed.ei.Argv(2), &idx)) return;
+    if (Ed_FollowObject(layer, idx)) return;
     Ed_Delete(layer, idx);
     Ed_Reply("deleted %s %u", ed.ei.Argv(1), idx);
 }
@@ -367,6 +374,7 @@ static void Ed_UnitProp_f(void) {
     if (ed.ei.Argc() != 4 || !(owner ? Ed_AIOwner(ed.ei.Argv(3), &iv) : Ed_AIFloat(ed.ei.Argv(3), &fv)))
         return Ed_ReplyError("usage: ed_unit_prop <index|#N> <owner|hp|mp|gold|level|str|agi|int|facing> <value>");
     if (!Ed_AIRef("ed_unit_prop", LAYER_UNITS, ed.ei.Argv(1), &idx)) return;
+    if (Ed_FollowObject(LAYER_UNITS, idx)) return;
     edList_t const *list = Ed_List(LAYER_UNITS);
     dooUnit_t copy;
     if (!W3_CopyRecord(W3F_UNITS, ed.doc.place[LAYER_UNITS], &((dooUnit_t const *)list->recs)[idx], &copy))
