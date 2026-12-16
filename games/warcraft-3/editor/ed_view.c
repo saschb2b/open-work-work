@@ -150,30 +150,6 @@ static void Ed_DrawMarkers(struct nk_command_buffer *out, edLayer_t layer, uint3
     }
 }
 
-/* A rectangle on the ground (left, bottom, right, top, as w3r stores regions) in window pixels, corner by corner
- * counter-clockwise from the south-west; false when a corner is behind the camera. */
-bool Ed_GroundRect(float const rect[4], float pts[8]) {
-    static int const corner[4][2] = { { 0, 1 }, { 2, 1 }, { 2, 3 }, { 0, 3 } };
-    FOR_LOOP(i, 4) {
-        float const x = rect[corner[i][0]], y = rect[corner[i][1]];
-        struct nk_vec2 p;
-        if (!Ed_Project(x, y, ed.re->GetHeightAtPoint(x, y), &p)) return false;
-        pts[i * 2] = p.x, pts[i * 2 + 1] = p.y;
-    }
-    return true;
-}
-
-/* A tinted rectangle on the ground; false when it is behind the camera or off the window. */
-bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color) {
-    float pts[8], lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
-    if (!Ed_GroundRect(rect, pts)) return false;
-    FOR_LOOP(i, 4) lo[0] = MIN(lo[0], pts[i * 2]), lo[1] = MIN(lo[1], pts[i * 2 + 1]),
-                   hi[0] = MAX(hi[0], pts[i * 2]), hi[1] = MAX(hi[1], pts[i * 2 + 1]);
-    if (hi[0] < 0 || hi[1] < 0 || lo[0] > ed.window.width || lo[1] > ed.window.height) return false;
-    nk_fill_polygon(out, pts, 4, color);
-    return true;
-}
-
 /* The regions in their colours, each with its name; the selected one's outline white and twice as thick. */
 static void Ed_DrawRegions(struct nk_command_buffer *out) {
     w3rFile_t const *w3r = ed.doc.place[LAYER_REGIONS];
@@ -181,15 +157,17 @@ static void Ed_DrawRegions(struct nk_command_buffer *out) {
     FOR_EACH_ARRAY(w3rRegion_t, r, w3r->regions) {
         struct nk_color const color = nk_rgba(r->color[2], r->color[1], r->color[0], 255);
         bool const sel = ed.sel.layer == LAYER_REGIONS && ed.sel.index == (int32_t)(r - w3r->regions);
-        float pts[8];
-        if (!Ed_GroundRect(r->rect, pts)) continue;
-        nk_fill_polygon(out, pts, 4, nk_rgba(color.r, color.g, color.b, 40));
-        nk_stroke_polygon(out, pts, 4, sel ? 2 * ED_REGION_LINE : ED_REGION_LINE, sel ? ed_selected : color);
-        if (r->name) {
+        float pts[2 * ED_GROUND_POINTS];
+        uint32_t const n = Ed_GroundPolygon(r->rect, pts);
+        struct nk_vec2 label;
+        if (!n) continue;
+        nk_fill_polygon(out, pts, (int)n, nk_rgba(color.r, color.g, color.b, 40));
+        nk_stroke_polygon(out, pts, (int)n, sel ? 2 * ED_REGION_LINE : ED_REGION_LINE, sel ? ed_selected : color);
+        if (r->name && Ed_Ground(r->rect[0], r->rect[3], &label)) {
             struct nk_user_font const *font = ed.nk->style.font;
             int const len = (int)strlen(r->name);
             float const w = font->width(font->userdata, font->height, r->name, len);
-            nk_draw_text(out, nk_rect(pts[6] + 4, pts[7] + 2, w + 2, font->height + 2), r->name, len, font, nk_rgba(0, 0, 0, 0), color);
+            nk_draw_text(out, nk_rect(label.x + 4, label.y + 2, w + 2, font->height + 2), r->name, len, font, nk_rgba(0, 0, 0, 0), color);
         }
     }
 }
@@ -205,6 +183,7 @@ static void Ed_DrawOverlays(void) {
     if (nk_begin(nk, "overlay", nk_rect(0, 0, (float)ed.window.width, (float)ed.window.height),
                  NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
         struct nk_command_buffer *out = nk_window_get_canvas(nk);
+        Ed_GroundFrame();
         Ed_DrawGrid(out);
         Ed_DrawPathing(out);
         Ed_DrawRegions(out);

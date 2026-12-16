@@ -119,8 +119,7 @@ void Ed_ClipTerrPaste(float x, float y) {
 /* A block of map vertices, first to last, outlined on the ground. */
 static void Ed_ClipTerrOutline(struct nk_command_buffer *out, int32_t const a[2], int32_t const b[2]) {
     float const rect[4] = { Ed_ClipTerrX(MIN(a[0], b[0])), Ed_ClipTerrY(MIN(a[1], b[1])), Ed_ClipTerrX(MAX(a[0], b[0])), Ed_ClipTerrY(MAX(a[1], b[1])) };
-    float pts[8];
-    if (Ed_GroundRect(rect, pts)) nk_stroke_polygon(out, pts, 4, ED_SEL_LINE, ed_clipt_color);
+    Ed_GroundOutline(out, rect, ED_SEL_LINE, ed_clipt_color);
 }
 
 void Ed_DrawTerrSelection(struct nk_command_buffer *out) {

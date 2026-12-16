@@ -91,9 +91,14 @@ void Ed_DrawCameras(struct nk_command_buffer *out);
 void Ed_OpenCamera(uint32_t index);
 void Ed_ViewCameraAt(uint32_t index);
 void Ed_CameraDialog(void);
-/* ed_view.c: a rect's corners in window pixels, the marker of first to last layer nearest the pointer, the view as a
- * camera and a camera as the view */
+/* ed_ground.c: the four actual corners for picking, the clipped polygon for drawing. Each plane can add at
+ * most half as many points as it receives, even on uneven terrain (4, 6, 9, 13, 19, 28, 42). */
+#define ED_GROUND_POINTS 42
+void Ed_GroundFrame(void);
 bool Ed_GroundRect(float const rect[4], float pts[8]);
+uint32_t Ed_GroundPolygon(float const rect[4], float *pts);
+bool Ed_GroundOutline(struct nk_command_buffer *out, float const rect[4], float width, struct nk_color color);
+/* ed_view.c: the nearest marker, the view as a camera and a camera as the view */
 edPick_t Ed_PickMarker(float x, float y, edLayer_t first, edLayer_t last);
 void Ed_ViewCamera(w3cCamera_t *out);
 void Ed_SetView(w3cCamera_t const *c);

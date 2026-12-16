@@ -464,11 +464,11 @@ void Ed_ObjectEnd(void) {
 /* The region a drag with Add draws, outlined on the ground as it will be placed; the cameras' lines. */
 void Ed_DrawObjects(struct nk_command_buffer *out) {
     uint8_t const *c = w3_region_color;
-    float rect[4], pts[8];
+    float rect[4];
     Ed_DrawCameras(out);
     if (ed.drag != DRAG_OBJECT || edr.grab != GRAB_NEW) return;
     W3_RegionRect(edr.at, edr.to, rect);
-    if (Ed_GroundRect(rect, pts)) nk_stroke_polygon(out, pts, 4, ED_CAMERA_LINE, nk_rgba(c[2], c[1], c[0], 255));
+    Ed_GroundOutline(out, rect, ED_CAMERA_LINE, nk_rgba(c[2], c[1], c[0], 255));
 }
 
 /* ------------------------------------------------------------------------------------------------ the dialogs */
