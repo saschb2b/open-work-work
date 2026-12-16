@@ -8,6 +8,7 @@
  * The placements are one edit, inside a request's batch or alone (ed_batch.c).
  */
 #include "ed_ai.h"
+#include "ed_agent_follow.h"
 #include "ed_batch.h"
 #include "ed_doodad.h"
 #include "ed_scatter.h"
@@ -124,6 +125,7 @@ static void Ed_Scatter_f(void) {
         return Ed_ReplyError("usage: ed_scatter <id4cc[,id4cc...]> <circle cx cy r | rect x0 y0 x1 y1> <count 1..%d> "
                              "[spacing] [seed]", ED_SCATTER_MAX);
     if (!Ed_ScatterIds(ed.ei.Argv(1), &s)) return;
+    if (Ed_FollowPoint(s.circle ? s.x0 : (s.x0 + s.x1) / 2, s.circle ? s.y0 : (s.y0 + s.y1) / 2)) return;
     if (argc > at + 2) s.seed = (uint32_t)seed;
     s.count = (uint32_t)count;
     Ed_BatchBegin();

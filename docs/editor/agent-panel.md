@@ -37,10 +37,9 @@ Multi-User activity feed and Unity's AI Assistant: one card per request, reviewe
 
   Revert, Restore and Keep show only on a card whose request made edits. Undoing an edit of the user's in between
   makes the request's entries top again, so Revert comes back.
-- **Ask first** in the panel's header ([Ask before applying](agent-review.md)), **Pin selection / Unpin**, and **Clear**,
-  which drops every finished card. The header is one row: the drawer opens 180 pixels tall, and each header row is a
-  row of cards less. Its counts no longer say `(1 running)`: the pill and the card's badge say it, and Ask first
-  needed the room.
+- **[Follow agent](agent-follow.md)** pans to the next map edit before it happens. **[Ask first](agent-review.md)**
+  holds the finished edits for review. **Pin selection / Unpin** keeps or releases the current selection and
+  **Clear** drops finished cards. These controls wrap when the dock is narrow.
 - **The Outliner's AI pill** lists the records of the newest request whose edits stand
   ([Last AI request](outliner.md#last-ai-request)).
 

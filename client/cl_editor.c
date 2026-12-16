@@ -112,6 +112,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .Argc = Cmd_Argc,
         .Argv = Cmd_Argv,
         .InsertText = Cbuf_InsertText,
+        .DeferCommand = Cbuf_DeferCurrent,
         .FS_FindFiles = CL_EditorFindFiles,
         .PlaySound = S_PlaySoundFile,
         .StopSounds = S_StopAllSounds,
