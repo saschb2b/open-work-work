@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X18;Y3;D0
+B;X22;Y3;D0
 C;Y1;X1;K"DestructableID"
 C;Y1;X2;K"category"
 C;Y1;X3;K"tilesets"
@@ -18,6 +18,10 @@ C;Y1;X15;K"walkable"
 C;Y1;X16;K"texFile"
 C;Y1;X17;K"selcircsize"
 C;Y1;X18;K"HP"
+C;Y1;X19;K"shadow"
+C;Y1;X20;K"colorR"
+C;Y1;X21;K"colorG"
+C;Y1;X22;K"colorB"
 C;Y2;X1;K"XBrg"
 C;Y2;X2;K"T"
 C;Y2;X3;K"*"
@@ -36,6 +40,10 @@ C;Y2;X15;K1
 C;Y2;X16;K"ReplaceableTextures\Test\PlankX"
 C;Y2;X17;K220
 C;Y2;X18;K260
+C;Y2;X19;K"TestShadeX"
+C;Y2;X20;K190
+C;Y2;X21;K245
+C;Y2;X22;K160
 C;Y3;X1;K"XBar"
 C;Y3;X2;K"T"
 C;Y3;X3;K"L"

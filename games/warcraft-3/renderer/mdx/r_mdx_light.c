@@ -243,41 +243,37 @@ void MDLX_SetViewState(modelProg_t *shader) {
     }
 }
 
-/* The view's environment light plus the model's own light nodes; a fixed sun stands in when there are
- * neither. A NULL draw is an instanced batch: world lighting, no portrait, no light nodes (such models are
- * never instanced). The pose must be bound first, light nodes read it. */
-void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) {
-    modelLighting_t lighting = { 0 };
-    bool const portrait = draw && (draw->entity->flags & RF_PORTRAIT_LIGHTING);
-    environLight_t const *environment = !portrait && tr.viewDef.entityLight.valid
-        ? &tr.viewDef.entityLight
-        : (!portrait && tr.viewDef.terrainLight.valid ? &tr.viewDef.terrainLight : NULL);
-    int numLights = 0;
+/* The fixed lighting of a world without a day/night model, or a model-only view without authored lights. */
+static void MDLX_DefaultSun(modelLighting_t *lighting, bool portrait) {
+    float const ambient = portrait ? 0.58f : 0.35f, direct = portrait ? 0.62f : 0.75f;
+    float const *m = tr.viewDef.lightMatrix.v;
+    lighting->ambient = (vec3_t){ ambient, ambient, ambient };
+    lighting->lights[0] = (rModelLight_t){
+        .dir = { -m[2], -m[6], -m[10] }, .color = { direct, direct, direct },
+        .intensity = 1.0f, .type = R_MODEL_LIGHT_DIRECT,
+    };
+    lighting->count = 1;
+}
 
-    if (environment && R_LightingFromEnviron(environment, &lighting))
-        numLights = lighting.count;
+/* A NULL draw is an instanced batch: world lighting, no portrait, no light nodes (such models are never
+ * instanced). The pose must be bound first, light nodes read it. */
+void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) {
+    modelLighting_t lighting;
+    bool const portrait = draw && (draw->entity->flags & RF_PORTRAIT_LIGHTING);
+    environLight_t const *env = tr.viewDef.entityLight.valid ? &tr.viewDef.entityLight : &tr.viewDef.terrainLight;
+
+    /* A local light adds to daylight. Choosing the sun after collecting lights let a single nearby torch
+     * replace both sun and ambient in a world without DNC, turning the sides facing away from it black. */
+    if (!R_LightingFromEnviron(portrait ? NULL : env, &lighting) && !portrait && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL))
+        MDLX_DefaultSun(&lighting, false);
     if (draw) {
-        int const own = MDLX_CollectModelLights(draw->model, draw->transform, draw->entity->frame,
-                                                &lighting.lights[numLights], BZ_MODEL_LIGHT_MAX - numLights);
-        if (!portrait) MDLX_KeepSceneLights(&lighting.lights[numLights], own);
-        numLights += portrait ? own : MDLX_AddSceneLights(draw->transform, &lighting.lights[numLights], own,
-                                                          BZ_MODEL_LIGHT_MAX - numLights);
+        rModelLight_t *more = &lighting.lights[lighting.count];
+        int const room = BZ_MODEL_LIGHT_MAX - (int)lighting.count;
+        int const own = MDLX_CollectModelLights(draw->model, draw->transform, draw->entity->frame, more, room);
+        if (!portrait) MDLX_KeepSceneLights(more, own);
+        lighting.count += portrait ? own : MDLX_AddSceneLights(draw->transform, more, own, room);
     }
-    float ambient = numLights ? (portrait ? 0.22f : 0.0f) : (portrait ? 0.58f : 0.35f);
-    float directional = portrait ? 0.62f : 0.75f;
-    vec3_t lightDir = {
-        -tr.viewDef.lightMatrix.v[2],
-        -tr.viewDef.lightMatrix.v[6],
-        -tr.viewDef.lightMatrix.v[10],
-    };
-    rModelLight_t sun = {
-        .dir = lightDir,
-        .color = { directional, directional, directional },
-        .intensity = 1.0f,
-        .type = R_MODEL_LIGHT_DIRECT,
-    };
-    lighting.ambient = (vec3_t){ ambient, ambient, ambient };
-    lighting.count = numLights ? numLights : 1;
-    if (!numLights) lighting.lights[0] = sun;
+    if (!lighting.count) MDLX_DefaultSun(&lighting, portrait);
+    else if (portrait) lighting.ambient = (vec3_t){ 0.22f, 0.22f, 0.22f };
     R_SetModelLighting(shader, &lighting);
 }

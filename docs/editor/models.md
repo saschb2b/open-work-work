@@ -30,6 +30,17 @@ the stand sequence, `re.RenderFrame` with the view's entities), so a placement l
   model's replaceable texture. A unit's team colour is the placement's colour when its row has `customTeamColor`, else
   the row's `teamColor` when set, else its owner's; its owner is `war3mapUnits.doo`'s slot, a neutral one counted from
   `W3_NeutralSlot`'s 12 or 24 ([units and items](units-and-items.md)). `red`, `green` and `blue` tint it. Doodads are neutral passive's.
+- **Trees and other destructables.** `DestructableData.slk` supplies `colorR`, `colorG` and `colorB` (255 for a missing
+  channel). A placed destructable casts its own classic shadow from `ReplaceableTextures\Shadows\<shadow>.blp` if
+  present. It moves with the placement. The [baked shadows](shadows.md) of cliffs and doodads stay in `war3map.shd`.
+- **Daylight.** The editor has no running map script or game clock. `Ed_ViewLights` previews noon (phase 0.5) with
+  the terrain and unit models that `W3_JassEnv` selects from `UI\WorldEditData.txt` for the map's tileset or TFT
+  light environment override. A map without `war3map.w3i` uses the terrain's tileset. Changing the environment,
+  undoing the change or closing the map releases the cached pair. The camera target guides the terrain's choice
+  of [nearby lights](../architecture/environment-lighting.md#omni-lights) as the view pans.
+- **Idle animation.** A building's first sequence can be construction. `R_WorldStand` recognises `stand`, `Stand 1`
+  and other numbered variants, then a tagged idle such as `Stand Ready Attack`. A building with its own camera
+  can also have a portrait backdrop that would cover the ground if the viewport played the portrait sequence.
 - **World Editor's own models.** `UI\WorldEditData.txt` `[WorldEditArt]` names what World Editor shows where a
   placement has no model of its own: `StartLocation` for a start location (`sloc`), `RandomUnitModel` for a random
   unit (`uDNR`) or building (`bDNR`) at `[WorldEditMisc]` `RandomUnitScale` or `RandomBuildingScale`,
@@ -64,7 +75,7 @@ the stand sequence, `re.RenderFrame` with the view's entities), so a placement l
 - **TODO**, not settled:
   - the object data's other fields (a custom doodad's scale, a custom unit's `usca`, `uclr`, `uclg`, `uclb`) are not
     applied; only the model is;
-  - units' shadows (`UnitUI.slk` `unitShadow`, the destructables' `shadow` texture) are not drawn;
+  - units' shadows (`UnitUI.slk` `unitShadow`) are not drawn;
   - the preview's look (World Editor may tint or fade it) is not compared; it is drawn as the placement would be;
   - a doodad's selection circle: `Doodads.slk` `selSize` against World Editor's is not compared, so it is 50;
   - a unit owned by a slot no player holds is shown in neutral passive's colour; the game does not spawn it;
@@ -78,6 +89,9 @@ the stand sequence, `re.RenderFrame` with the view's entities), so a placement l
 build/bin/maptool -models "Maps/FrozenThrone/(4)TwistedMeadows.w3x" -data War3.mpq -data War3x.mpq -v
 ```
 
+- **Lighting checks.** `test_editor_lighting.c` checks both editions' light models, camera target, missing textures,
+  tints, environment edits, undo and model release. `test_renderer_world_light.inc` places a torch beside a tree in
+  a world without day/night models. `test_mdx_ui_stand.inc` checks world idles and portrait selection separately.
 - **Checks.** `editor.draws_placements_as_their_models`, `editor.previews_the_chosen_object_as_its_model`,
   `editor.redraws_the_shadows_after_each_edit`, `editor.model_rules_follow_the_game` and
   `editor.custom_objects_take_their_base_model` in `make test-commands` (`test_editor_models.c`), with

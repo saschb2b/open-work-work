@@ -105,6 +105,8 @@ static void Ed_BuildView(uint32_t msec) {
                            .deltaTime = msec, .rdflags = RDF_NOFOG, .terrain_mask = ed.doc.blight,
                            .waterBaseColor = { 1.0f, 1.0f, 1.0f, 1.0f } };
     Matrix4_perspective(&proj, ed.cam.fov, aspect, ED_CAM_NEAR, Ed_FarPlane());
+    /* The terrain chooses nearby lights around the camera's origin, previously always the map centre. */
+    ed.view.camerastate[0].origin = target;
     Matrix4_fromViewQuat(&target, &quat, ed.cam.dist, &look);
     Matrix4_multiply(&proj, &look, &ed.view.viewProjectionMatrix);
     Matrix4_sunLight(&ed_sun, &target, MAX(size.x, size.y) * ED_SHADOW_SCALE + ED_SHADOW_PAD, &ed.view.lightMatrix);

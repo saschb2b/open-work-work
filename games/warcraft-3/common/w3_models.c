@@ -8,7 +8,7 @@
 #include "common/mapinfo.h"
 #include <stdlib.h>
 
-#define W3_DEFAULT_TINT "255" // UnitUI.slk red, green and blue of a row that has none: untinted, as the game reads it
+#define W3_DEFAULT_TINT "255" // unit and destructable colour channels when absent: untinted, as the game reads them
 
 static slkField_t const w3_model_doodads[] = {
     { "", offsetof(w3ModelRow_t, id), STB_SLK_FOURCC },
@@ -25,6 +25,10 @@ static slkField_t const w3_model_destructs[] = {
     { "dir", offsetof(w3ModelRow_t, dir), STB_SLK_STR },
     { "file", offsetof(w3ModelRow_t, file), STB_SLK_STR },
     { "texFile", offsetof(w3ModelRow_t, skin), STB_SLK_STR },
+    { "shadow", offsetof(w3ModelRow_t, shadow), STB_SLK_STR },
+    { "colorR", offsetof(w3ModelRow_t, tint[0]), STB_SLK_INT, NULL, W3_DEFAULT_TINT },
+    { "colorG", offsetof(w3ModelRow_t, tint[1]), STB_SLK_INT, NULL, W3_DEFAULT_TINT },
+    { "colorB", offsetof(w3ModelRow_t, tint[2]), STB_SLK_INT, NULL, W3_DEFAULT_TINT },
     { "numVar", offsetof(w3ModelRow_t, numVar), STB_SLK_INT },
     { "selcircsize", offsetof(w3ModelRow_t, sel), STB_SLK_FLOAT },
     { "radius", offsetof(w3ModelRow_t, radius), STB_SLK_FLOAT },

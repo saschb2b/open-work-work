@@ -214,12 +214,29 @@ bool MDLX_ExtractCamera(mdxCameraView_t const *view) {
     return ok;
 }
 
+/* A world placement can have both a camera and a Stand family. UI selection may choose the portrait
+ * backdrop or sequence zero (often Birth). Prefer an untagged stand, then a tagged one such as a tower's
+ * Stand Ready Attack. Only a model with no Stand at all needs its first sequence. */
+static mdxSequence_t const *R_WorldStand(mdxModel_t const *mdx) {
+    mdxSequence_t const *tagged = NULL;
+    FOR_LOOP(i, mdx->num_sequences) {
+        mdxSequence_t const *seq = &mdx->sequences[i];
+        cstring_t suffix = seq->name + strlen("Stand");
+        if (strncasecmp(seq->name, "Stand", strlen("Stand"))) continue;
+        if (*suffix && *suffix != ' ' && *suffix != '-') continue;
+        if (!suffix[strspn(suffix, " -0123456789")]) return seq;
+        if (!tagged) tagged = seq;
+    }
+    return tagged ? tagged : mdx->num_sequences ? mdx->sequences : NULL;
+}
+
 bool MDLX_SetEntityAnimationFrame(model_t const *model, cstring_t anim, renderEntity_t *entity) {
     if (!model || !model->mdx || !entity) {
         return false;
     }
     mdxModel_t const *mdx = model->mdx;
-    mdxSequence_t const *seq = R_SelectUISequence(mdx, anim);
+    bool const stand = !(entity->flags & RF_PORTRAIT_LIGHTING) && anim && !strcasecmp(anim, "Stand");
+    mdxSequence_t const *seq = stand ? R_WorldStand(mdx) : R_SelectUISequence(mdx, anim);
     if (!seq) {
         return false;
     }

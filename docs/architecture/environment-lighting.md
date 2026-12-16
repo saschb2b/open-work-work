@@ -88,6 +88,11 @@ after the view copy. The game fills `tr.viewDef.terrainLight` / `entityLight`:
 
 ## Omni lights
 
+In a world without a valid environment sample, `MDLX_SetLighting` reserves the fixed sun and ambient before adding
+local lights. Previously a single torch could take the sun's place and turn nearby models black on the side facing
+away from it. Portraits and model-only views keep their own lighting rules. The [editor viewport](../editor/models.md)
+supplies the map's day/night pair at noon when available.
+
 1.29.2 also lights the ground with the omni lights of the models around it: Sheep Tag's five YOlb lightning bolts
 turn its night dirt orange (#1351). Removing the bolts from `war3map.doo` darkened retail's ground to ours, and hiding
 them with `SetDoodadAnimation(..., "hide", ...)` did not. `MDLX_SetLighting` keeps every world model's omni lights

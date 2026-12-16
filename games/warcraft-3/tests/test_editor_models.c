@@ -60,7 +60,7 @@ static tmEdition_t const tm_editions[] = {
         { TM_START, 1, 1, { 0 }, 50 } } },
     { "1", TE_PATHING_TFT, "ReplaceableTextures\\Test\\PlankX",
       { { "Doodads\\Test\\Wall0.mdx", 1, TM_PASSIVE, { 0 }, 50 },
-        { "Doodads\\Test\\Bridge.mdx", 1, TM_PASSIVE, { 0 }, 110 },
+        { "Doodads\\Test\\Bridge.mdx", 1, TM_PASSIVE, { 190, 245, 160, 255 }, 110 },
         { TM_INVALID, 1, TM_PASSIVE, { 0 }, 50 }, { "", 0, 0, { 0 }, 0 }, { TM_INVALID, 1, TM_PASSIVE, { 0 }, 50 } },
       { { "Units\\Test\\Paladin.mdx", 1.4f, 7, { 0 }, 57.6f },
         { "Units\\Test\\Footman.mdx", 1.05f, 0, { 120, 255, 255, 255 }, 36 }, { TM_INVALID, 1, 12, { 0 }, 43.2f },
