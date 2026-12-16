@@ -51,17 +51,16 @@ static bool Ed_AgentReviewBox(edLayer_t layer, uint32_t index, struct nk_rect *b
 void Ed_AgentReviewDraw(struct nk_command_buffer *out) {
     struct nk_color const color = Edp_Theme()->warning;
     edAgentMarks_t m;
-    float pts[8];
     edrv.drawn = 0;
     if (!Ed_AgentPending(&m)) return;
-    if (m.area && Ed_GroundRect(m.rect, pts)) nk_stroke_polygon(out, pts, 4, ED_REVIEW_LINE, color), edrv.drawn++;
+    if (m.area && Ed_GroundOutline(out, m.rect, ED_REVIEW_LINE, color)) edrv.drawn++;
     FOR_LOOP(i, m.count) {
         edAgentRef_t const *it = &m.refs[i];
         int32_t const at = Ed_AgentFind(it);
         struct nk_rect box;
         if (at < 0 || edrv.drawn == ED_REVIEW_MAX || !ed.layers[it->layer]) continue;
-        if (it->layer == LAYER_REGIONS && Ed_GroundRect(Ed_Pos(it->layer, (uint32_t)at), pts))
-            nk_stroke_polygon(out, pts, 4, ED_REVIEW_LINE, color), edrv.drawn++;
+        if (it->layer == LAYER_REGIONS && Ed_GroundOutline(out, Ed_Pos(it->layer, (uint32_t)at), ED_REVIEW_LINE, color))
+            edrv.drawn++;
         else if (it->layer <= LAYER_UNITS && Ed_AgentReviewBox(it->layer, (uint32_t)at, &box))
             nk_stroke_rect(out, box, 0, ED_REVIEW_LINE, color), edrv.drawn++;
     }

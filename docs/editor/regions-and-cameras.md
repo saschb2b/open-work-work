@@ -21,6 +21,7 @@ cyan one at the top.
 | `games/warcraft-3/editor/ed_camera.c` | The Camera palette (Create Camera, View Selected Camera, Set Camera to Current View), a camera's target dragged, the cameras' lines, `CameraPropsDialog` with its preview |
 | `ed_doc.c` | `Ed_Modify` (`CMD_MODIFY`): a record of the list replaced, self-inverse, as one edit (the properties dialogs use it too); `ed_places` gains the two files |
 | `ed_view.c` | `Ed_ViewCamera`, `Ed_SetView`: a camera from the view and back; the selected region white; the cameras' markers; `Ed_PickMarker` by layer |
+| `ed_ground.c` | Clips ground rectangles to the camera frustum before projecting them for drawing. Picking uses the original four corners. |
 | `ed_ui.c`, `ed_we.c` | The Layer menu's two items, the palettes as a table (`ed_palettes`), the undo names; `[RegionBrushes]` and `RegionIcon` read with the other palettes |
 | `games/warcraft-3/common/w3_mapfiles.c` | `W3_ReleaseRecord` for regions and cameras, as the history frees them |
 | `tools/maptool_regions.inc` | `maptool -regions`, `-cameras`: a map's against the rules; `-add` adds one of each as the palettes do |
@@ -32,6 +33,10 @@ cyan one at the top.
   label, field and button; a field the layout gives only a width (`MinXEditWidth`, `CamValEdit_Size`, `ColorEditWidth`)
   takes `[StandardEditBox]`'s height. A key the layout lacks is logged and stays 0. The weather effects are
   `TerrainArt\Weather.slk`'s, named as Map Properties names them; the ambient sounds are the map's `war3map.w3s`.
+- **Clipping.** Nuklear stores polygon coordinates in signed shorts. A corner just in front of the eye can
+  project far enough to wrap across the window. `Ed_GroundPolygon` clips before the perspective divide, with
+  a margin outside the window so clipped outlines stay offscreen. The name stays at the north-west corner.
+  Pathing, placement, terrain selection and agent review share the same clipping.
 - **Regions.** With Add chosen, a drag draws a region over the 32-unit grid cells it touched, at least one cell, and
   places it; Add stays chosen until it is clicked again or Escape. Without it, a press inside a region selects it and
   drags it by grid steps; a press within `ED_EDGE_GRAB` (5) pixels of the selected region's side resizes it by that
