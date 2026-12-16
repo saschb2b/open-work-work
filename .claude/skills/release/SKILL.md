@@ -1,13 +1,12 @@
 ---
 name: release
-description: Cut an Open Work Work release - the changelog.d/ entries fold into the version's CHANGELOG section by area, the players' notes page docs/releases/<tag>.md shows a handful of pictured highlights, every other entry as one line in a folded area and the fixes, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with those notes, update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version, or to prepare one (changelog, notes, pictures).
+description: Prepare or publish an Open Work Work release. Review parity, fold changelog entries, illustrate the notes, and follow the automatic release from a release/X.Y.Z PR through verified downloads and live Pages.
 ---
 
 # A release
 
-Publishing is the owner's call: prepare everything, then ask for the go-ahead before pushing `main` or the tag,
-unless the request already gave it. AGENTS.md ("Pull requests") has the branch model; this is the order. It
-follows Cyberworld Endless's release skill, without its trailer, store and Discord steps.
+Publishing is the owner’s call. Confirm authorization before arming auto-merge on the release PR
+unless the request already gives it. The merge starts publication automatically.
 
 ## 1. What ships
 
@@ -53,37 +52,19 @@ needed only for the lead and the Highlights.
 
 ## 3. The release commit on dev
 
-On a branch from `origin/dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds the `changelog.d/` files
-and `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)` (today's date), one `### ` heading per area, opens a fresh empty
-`## Unreleased` above it and deletes the files (`git add -A CHANGELOG.md changelog.d`). Write the opening paragraph,
-merge, pick the Highlights and sort as step 1 says, and add the notes page and its pictures. Run `make lint` and
-`mkdocs build --strict`. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
-(`gh pr merge N --merge --match-head-commit <sha>`).
+Create `release/X.Y.Z` from `origin/dev` in the same repository. Run `python3 tools/changelog.py release X.Y.Z`,
+edit the opening paragraph and Highlights, then add the notes, pictures and reviewed parity changes.
+Run lint, strict docs and the [parity release check](../../../docs/releasing.md#parity-release-check).
+Open the PR against `dev` titled exactly `Release X.Y.Z`. Its merge is the publication decision. If asked only to
+prepare a release, keep it in draft until the owner authorizes publication. Otherwise arm auto-merge.
 
-## 4. main and the tag
+## 4. Follow automatic promotion
 
-Record the candidate SHA after merging the release PR. Request full CI unless the nightly run already
-passed on that SHA. Confirm the run covers the intended release commit before promotion.
-
-```bash
-git fetch origin dev
-candidate=$(git rev-parse origin/dev)
-gh workflow run ci.yml --ref dev
-gh run list --workflow ci.yml --branch dev --commit "$candidate"
-```
-
-**Before promotion**, rebuild the homepage and `/parity/` from a checkout of `$candidate` with a fresh,
-fully paginated GitHub snapshot. Follow the [parity release check](../../../docs/releasing.md#parity-release-check)
-and record the results. Stop if evidence is stale, incomplete or unavailable. Once parity review and full
-CI pass and publication is authorized, promote that same commit.
-
-```bash
-python3 tools/oww.py release-check "$candidate" --promote X.Y.Z
-```
-
-The command verifies all platforms on that SHA, checks ancestry and pushes main and the annotated tag
-atomically. Stop on failure. Never force or substitute a newer untested commit. Pushing main also runs
-`docs.yml` for changes that affect the site or browser build.
+Record the PR’s merge SHA. Watch the Release run for that SHA. It verifies the version, rebuilds parity,
+runs the full checks and builds the versioned platform packages once. After success it promotes only the
+tested SHA, dispatches Pages and publishes those packages. Do not separately dispatch CI, push refs or
+create a release. Follow [Release flow](../../../docs/releasing.md#release-flow) for retries and fixes.
+A failed or missing check blocks publication. Never substitute a later commit or force a push.
 
 ## 5. Check what was published
 
@@ -91,11 +72,11 @@ atomically. Stop on failure. Never force or substitute a newer untested commit. 
   and compare both live pages with the [parity release check](../../../docs/releasing.md#parity-release-check).
   Resolve discrepancies and report the Pages run URL, snapshot date and verified totals.
 - `gh run watch ID --exit-status` (in the background) on the Release workflow (`.github/workflows/release.yml`):
-  the Linux and Windows jobs (each builds with `OWW_VERSION=X.Y.Z` and checks the build carries it), then
+  the Linux, macOS and Windows jobs (each checks the built version), then
   `publish`, which writes `update.json` and `SHA256SUMS.txt` and takes the notes from `tools/release_notes.py`.
 - `gh release view vX.Y.Z` lists `Open-Work-Work-X.Y.Z-x86_64.AppImage`, `Open-Work-Work-X.Y.Z-Setup.exe`,
   `open-work-work-X.Y.Z-linux-x86_64.tar.gz`, `open-work-work-X.Y.Z-windows-x64.zip`,
-  `ffmpeg-A.B.C-source.tar.xz`, `update.json` and `SHA256SUMS.txt`, and
+  the AppImage zsync file, the macOS DMG and ZIP, `ffmpeg-A.B.C-source.tar.xz`, `update.json` and `SHA256SUMS.txt`, and
   its page shows the notes with their pictures. `gh release download
   vX.Y.Z` and `sha256sum -c SHA256SUMS.txt` pass, and `releases/latest/download/update.json` names X.Y.Z
   (docs/releasing.md, Verification).

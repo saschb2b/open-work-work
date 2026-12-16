@@ -104,6 +104,8 @@ everything. For platform code inside an ordinary shared file, request all jobs w
 `gh workflow run ci.yml --ref BRANCH`. A PR push cancels its own superseded run. A burst of `dev` merges leaves
 one integration run executing and only the newest push pending. Nightly and manual checks run independently.
 
-Only a full nightly or manual run on the exact `dev` commit qualifies it for [release](releasing.md#release-flow).
+Merging an authorized `release/X.Y.Z` PR starts [Release](releasing.md#release-flow) on the merge SHA.
+It reuses the quality checks and runs the platform builds and tests with the actual release version.
+Nightly and manual CI remain available for independent checks.
 Investigate a nightly failure from the last successful full run and fix forward. The merge guard checks only
 `dev` push runs so a platform failure does not stop unrelated PRs.
