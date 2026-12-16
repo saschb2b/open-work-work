@@ -1,12 +1,15 @@
 name: Release
 
-# An annotated tag vX.Y.Z on main (cut with the release skill, .claude/skills/release/) builds Linux (also the Steam
+# Merging release/X.Y.Z into dev builds Linux (also the Steam
 # Deck's), Windows and macOS (Apple Silicon) with that version baked in, and publishes the GitHub release: what players
 # download (Open-Work-Work-X.Y.Z-x86_64.AppImage, Open-Work-Work-X.Y.Z-Setup.exe, Open-Work-Work-X.Y.Z-macos-arm64.dmg),
 # the portable and RecompLauncher archives, update.json (what the game's own updater reads, tools/update_manifest.py)
 # and SHA256SUMS.txt, with that version's CHANGELOG section as its notes. Every file names its version.
 # docs/releasing.md has the whole procedure; docs/updates.md the updater.
 on:
+  pull_request:
+    branches: [dev]
+    types: [closed]
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -23,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ startsWith(github.head_ref, 'release/') && 'promotion' || github.event.pull_request.number || inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -31,17 +34,65 @@ env:
 
 jobs:
   candidate:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.head_ref, 'release/'))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
+      issues: read
+      pull-requests: read
     outputs:
-      sha: ${{ steps.check.outputs.sha }}
+      sha: ${{ steps.request.outputs.sha || steps.check.outputs.sha }}
+      tag: ${{ steps.request.outputs.tag || env.TAG }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Check release PR
+        id: request
+        if: github.event_name == 'pull_request'
+        env:
+          BRANCH: ${{ github.head_ref }}
+          TITLE: ${{ github.event.pull_request.title }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          [[ "$BRANCH" =~ ^release/(0\.[0-9]+\.[0-9]+)$ ]] || exit 1
+          version=${BRANCH#release/}
+          test "$TITLE" = "Release $version"
+          test "$MERGE_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -s "docs/releases/v$version.md"
+          test -z "$(git ls-files 'changelog.d/*.md' ':!changelog.d/README.md')"
+          test "$(awk '/^## [0-9]/{print $2; exit}' CHANGELOG.md)" = "$version"
+          previous=$(git show origin/main:CHANGELOG.md | awk '/^## [0-9]/ && !v {v=$2} END {print v}')
+          test -n "$previous"
+          test "$(printf '%s\n' "$previous" "$version" | sort -V | tail -1)" = "$version"
+          if [ "$previous" = "$version" ]; then
+            test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+            test "$(git rev-parse "v$version^{}")" = "$GITHUB_SHA"
+          fi
+          printf 'tag=v%s\nsha=%s\n' "$version" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v7
+        if: github.event_name == 'pull_request'
+        with:
+          python-version: "3.12"
+      - name: Rebuild parity from every page of GitHub evidence
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install -r requirements-docs.txt
+          mkdocs build --strict -d site/docs
+          gh api graphql --paginate --slurp -F owner='{owner}' -F name='{repo}' \
+            -f query="$(cat tools/site_parity.graphql)" > "$RUNNER_TEMP/parity.json"
+          python3 tools/build_site.py site --issues "$RUNNER_TEMP/parity.json"
+          SITE_DOCS=site/docs make test-site
       - id: check
+        if: github.event_name != 'pull_request'
         name: Resolve the release tag once for all jobs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,15 +100,27 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - name: Require full CI for every publication
+      - name: Require full CI for legacy tag publications
         if: github.event_name == 'push' || inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE: ${{ steps.check.outputs.sha }}
         run: python3 tools/oww.py release-check "$CANDIDATE"
 
+  quality:
+    needs: [candidate]
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      release_checks: true
+
   linux:
     needs: candidate
+    env:
+      TAG: ${{ needs.candidate.outputs.tag }}
     # Built in Ubuntu 22.04, so the Linux files need glibc 2.35 or newer instead of the runner's 2.39 and start on more
     # systems (docs/releasing.md#the-linux-build). CI's "release build (Linux)" job builds in the same image.
     runs-on: ubuntu-24.04
@@ -122,11 +185,9 @@ jobs:
         run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (Linux)
         # FFmpeg also decodes background music; without it a release is silent.
-        # No WERROR here: CI already gates warnings on the same runner images, and a release should not
-        # fail because a runner's compiler was updated between the last CI run and the tag.
         # EOS=1 links the SDK and copies eos.cfg into build/share; package.sh then bundles both (dist-scripts/eos).
         run: >-
-          PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1
+          PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1
           OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg build
       - name: The build reports the release's version
         # One line must be exactly the version. With EOS=1, Epic's libEOSSDK-Linux-Shipping.so prints "Shutdown
@@ -156,6 +217,8 @@ jobs:
 
   windows:
     needs: candidate
+    env:
+      TAG: ${{ needs.candidate.outputs.tag }}
     runs-on: windows-latest
     defaults:
       run:
@@ -214,7 +277,7 @@ jobs:
         run: bash dist-scripts/ffmpeg/build.sh
       - name: Build (Windows)
         run: >-
-          PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1
+          PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1
           OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg build
       - name: The build carries the release's version
         # A GUI-subsystem exe prints nothing here; its updater's User-Agent holds the version as one string.
@@ -231,8 +294,16 @@ jobs:
             dist/open-work-work-${{ env.VERSION }}-windows-x64.zip
           if-no-files-found: error
 
+      - name: Test the Windows build
+        if: github.event_name == 'pull_request'
+        run: >-
+          PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1
+          OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg test-windows
+
   macos:
     needs: candidate
+    env:
+      TAG: ${{ needs.candidate.outputs.tag }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -283,7 +354,7 @@ jobs:
       - name: Build (macOS)
         run: >-
           MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"
-          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1
+          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1
           OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg build
       - name: The build reports the release's version
         run: build/bin/openwarcraft3 -version | grep -qx -- "$VERSION"
@@ -303,21 +374,37 @@ jobs:
             dist/open-work-work-${{ env.VERSION }}-macos-arm64.zip
           if-no-files-found: error
 
+      - name: Test the macOS build
+        if: github.event_name == 'pull_request'
+        run: >-
+          MACOS_DEPS="$PWD/build/macos-deps" PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"
+          make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1
+          OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg test-macos
+
   publish:
-    needs: [candidate, linux, windows, macos]
-    if: github.event_name == 'push' || inputs.publish
+    needs: [candidate, quality, linux, windows, macos]
+    if: >-
+      !cancelled() && needs.candidate.result == 'success' &&
+      needs.linux.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success' &&
+      (github.event_name == 'push' || inputs.publish ||
+       (github.event_name == 'pull_request' && needs.quality.result == 'success'))
+    env:
+      TAG: ${{ needs.candidate.outputs.tag }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          persist-credentials: true
+          fetch-depth: 0
           ref: ${{ needs.candidate.outputs.sha }}
       - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
+          pattern: "@(linux|windows|macos)"
       - name: Update manifest
         # What every copy of the game reads at its start, at releases/latest/download/update.json.
         run: python3 tools/update_manifest.py "$TAG" dist > dist/update.json
@@ -334,6 +421,27 @@ jobs:
       # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").
       - name: Release notes
         run: python3 tools/release_notes.py "$TAG" > notes.md
+      - name: Promote tested commit
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin main dev --tags
+          git merge-base --is-ancestor origin/main "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/dev
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+            test "$(git cat-file -t "$TAG")" = tag
+            test "$(git rev-parse "$TAG^{}")" = "$GITHUB_SHA"
+          else
+            git -c 'user.name=github-actions[bot]' -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' \
+              tag -a "$TAG" -m "Open Work Work ${TAG#v}" "$GITHUB_SHA"
+            git push --atomic origin "$GITHUB_SHA:refs/heads/main" "refs/tags/$TAG"
+          fi
+      # Push events from the workflow token do not trigger the tag or Pages workflows.
+      - name: Deploy Pages from the promoted commit
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --ref main
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

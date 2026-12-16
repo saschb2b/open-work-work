@@ -348,6 +348,7 @@ test-update-manifest:
 test-pr-merge:
 	python3 tests/test_pr_merge.py
 	python3 tests/test_ci_policy.py
+	python3 tests/test_release_merge.py
 
 # The parallel unity shards' splitter (tools/unity_shards.awk), against made-up source lists.
 .PHONY: test-unity-shards

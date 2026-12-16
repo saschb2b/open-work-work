@@ -202,9 +202,9 @@ Read a failing job's log and fix forward, never silence a warning with a flag.
   armed. A pull request held for a "Decision for the owner" is armed once the owner answers. If `dev`'s own CI run
   goes red after your merge, fix forward at once ([how](docs/pull-requests.md#merging)).
 - **Releases** follow the [release skill](.claude/skills/release/SKILL.md). Run `python3 tools/changelog.py release X.Y.Z`.
-  **Before promotion, review and regenerate the [parity report](docs/releasing.md#parity-release-check) with fresh
-  GitHub data. Verify it live on Pages before declaring the release complete.** After full CI on the exact `dev` SHA,
-  `tools/oww.py release-check SHA --promote X.Y.Z` pushes `main` and the tag together.
+  **Merge `release/X.Y.Z` titled `Release X.Y.Z` into `dev` only when publication is authorized.** Review
+  [parity evidence](docs/releasing.md#parity-release-check) first. Release checks, promotion and publication
+  run automatically on that merge SHA. Verify downloads and live Pages before declaring success.
   [`release.yml`](.github/workflows/release.yml) publishes Linux, macOS and Windows builds with `update.json` and
   `SHA256SUMS.txt`. Versions are `0.MINOR.PATCH`, minor for features and patch for fixes.
 

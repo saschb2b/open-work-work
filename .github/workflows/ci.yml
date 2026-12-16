@@ -1,7 +1,12 @@
 name: CI
 
-# The default branch is dev. Full runs there qualify a commit for release (tools/oww_release.py).
+# Release calls the quality jobs and builds its own numbered platform packages.
 on:
+  workflow_call:
+    inputs:
+      release_checks:
+        type: boolean
+        default: false
   push:
     branches: [dev]
   pull_request:
@@ -15,7 +20,7 @@ permissions:
 
 concurrency:
   # Finish the current dev test and keep only the newest pending push. Never displace a release check.
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
+  group: ci-${{ inputs.release_checks && 'release' || github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -34,7 +39,7 @@ jobs:
       - id: filter
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
+          EVENT: ${{ inputs.release_checks && 'release' || github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
           PR: ${{ github.event.pull_request.number }}
           CHANGED: ${{ github.event.pull_request.changed_files }}
@@ -253,7 +258,7 @@ jobs:
   release-linux:
     name: release build (Linux)
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && !inputs.release_checks
     runs-on: ubuntu-24.04
     # Match the release's oldest supported system. Packaging needs apt's installed package metadata.
     container: ubuntu:22.04
@@ -289,7 +294,7 @@ jobs:
   windows:
     name: release build (Windows)
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && !inputs.release_checks
     runs-on: windows-latest
     defaults:
       run:
@@ -345,7 +350,7 @@ jobs:
   macos:
     name: release build (macOS)
     needs: changes
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.full == 'true' && !inputs.release_checks
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -394,3 +399,13 @@ jobs:
           name: junit-macos
           path: build/tests/junit/
           if-no-files-found: ignore
+
+  release-ready:
+    if: always() && inputs.release_checks
+    needs: [changes, scripts, lint, docs, browser, test, sanitizers]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every release check, including jobs that can skip on ordinary PRs
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length == 7 and all(. == "success")' <<< "$RESULTS"

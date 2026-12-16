@@ -10,33 +10,31 @@ walks an agent through the same steps.
 1. On a branch from `dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds every `changelog.d/` file and
    what is still under `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`, one `### ` heading per area, opens a fresh
    empty `## Unreleased` above it and deletes the files. Pick the release's `### Highlights`, merge near-duplicates,
-   and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md) says. Include the [parity evidence review](#parity-release-check) in the release PR. Merge once CI passes.
-2. Record the full SHA of the candidate on `dev`. Start [full CI](checks.md#ci-is-the-gate) unless a nightly
-   run already passed for that SHA. Confirm the run's head SHA if another merge landed during dispatch.
+   and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md) says.
+   Include the [parity evidence review](#parity-release-check) in the release PR.
+2. Use a same-repository branch named `release/X.Y.Z` and the exact title `Release X.Y.Z`. **Merging this
+   PR into `dev` authorizes publication.** Keep it in draft until the owner has requested publication and the
+   parity review is complete. A preparation-only change must not auto-merge under this name.
+3. [Release](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/release.yml) starts on
+   the merged PR. Follow the run for its merge SHA. There is no separate CI dispatch, local push or Publish button.
 
-   ```sh
-   git fetch origin dev
-   candidate=$(git rev-parse origin/dev)
-   gh workflow run ci.yml --ref dev
-   gh run list --workflow ci.yml --branch dev --commit "$candidate"
-   # Only after the parity release check, full CI and publication approval
-   python3 tools/oww.py release-check "$candidate" --promote X.Y.Z
-   ```
+   - The candidate job verifies the branch, title, merge commit, newest changelog version and notes page.
+     It rejects leftover changelog entries, rebuilds parity from a fresh paginated GitHub snapshot and
+     runs the site tests. If another change landed before the release merge, fold its entry into the
+     notes and review it in a follow-up release PR.
+   - The reusable CI workflow runs scripts, lint, docs, Linux tests, sanitizers and WebAssembly. Release builds
+     Linux, Windows and macOS packages once with the numbered version, warnings as errors and the configured
+     online services. Windows and macOS run their platform tests on these builds. No second set of `dev`
+     packages is needed.
+   - Only after those jobs succeed does the publisher prepare the manifest, checksums and notes, verify
+     ancestry and atomically fast-forward `main` and create the annotated tag. It publishes the tested files.
+     The Actions token does not start workflows from its own pushes, so the publisher explicitly dispatches
+     `docs.yml` on `main`. Later merges on `dev` stay out of this release.
 
-   Without `--promote` the command only checks CI. It requires the latest manual or nightly run on this commit
-   to pass, including each platform job. A skipped job cannot qualify. Promotion checks that the commit descends
-   from `origin/main` and belongs to `origin/dev`, then atomically pushes that SHA to `main` and the annotated
-   tag. Later merges stay on `dev`. Stop on an ancestry failure. Never force a push.
-3. The tag triggers [release.yml](https://github.com/saschb2b/open-work-work/blob/main/.github/workflows/release.yml).
-   Before publication, `candidate` verifies the tagged commit again and pins all checkouts to it.
-   Its `linux`, `windows` and `macos` jobs build with `OWW_VERSION=X.Y.Z` (the version the game reports and its updater
-   compares, [The game's own updates](updates.md)), check that the build carries it, and package it with
-   `dist-scripts/linux/package.sh`, `dist-scripts/windows/package.sh` and `dist-scripts/macos/package.sh` (the same
-   scripts used by full CI).
-   The `publish` job then writes `update.json` (`tools/update_manifest.py`) and `SHA256SUMS.txt` and publishes
-   the release as GitHub's latest. Its notes are the players' page `docs/releases/<tag>.md` with its pictures at
-   the tag, else the `## X.Y.Z` section of `CHANGELOG.md` (`tools/release_notes.py`). It fails if there is
-   neither or the tag is not `vX.Y.Z`.
+   If a runner fails, rerun failed jobs on the same Release run. A retry accepts an existing tag only when
+   it is annotated and both it and `main` resolve to the original commit. For a code fix before promotion,
+   put the fix in a fresh `release/X.Y.Z` PR with the same title, review the updated scope and merge again.
+   After promotion, ship code changes under a new version. Never move a tag or force a push.
 4. Every copy of the game that looks for updates finds the release at its next start
    (`releases/latest/download/update.json`) and offers it. LAN players need the same network protocol, so a
    release that changes `BZ_PROTOCOL_VERSION` says so in its notes; the game's offer says it too.
@@ -50,7 +48,7 @@ links. A closed issue or passing regression test alone cannot establish a match.
 and examples in `web/parity/index.html` too. Keep historical measurements tied to their build and show
 the current outcome alongside them when newer evidence supersedes them.
 
-**Before promotion**, check that `git rev-parse HEAD` equals `$candidate` in a clean checkout. Follow
+**Before arming auto-merge**, check the release PR head in a clean checkout. Follow
 [Build and check](website.md#build-and-check) in a fresh output directory using the
 [paginated GitHub snapshot](website.md#parity-evidence) for assembly.
 Run `python3 tools/oww.py build test-site`. The offline build omits the issue chart and area table.
@@ -60,7 +58,8 @@ issue chart, area table, history totals, new release marker and changed cases wi
 Stop if any input is missing or stale, or a check fails. Fix source errors through `dev` and repeat the
 checks on the new candidate.
 
-**Before declaring the release complete**, confirm both jobs of `docs.yml` succeeded for that SHA on
+**Before declaring the release complete**, set `candidate` to the PR’s full merge SHA. Repeat the local
+assembly on that exact commit and confirm both jobs of `docs.yml` succeeded for that SHA on
 `main`. Fetch the published HTML directly. The version badge can update from GitHub independently of
 the static report.
 
@@ -181,8 +180,7 @@ the SDK's init code, called from `_dl_init`.
 
 The Linux job installs its packages with `apt-get` rather than `.github/actions/linux-deps`: that action's cache
 restores files without registering their packages, and `dist-scripts/linux/bundle_media.py` asks dpkg for each
-bundled library's package to copy its copyright notice. A release build has no `WERROR=1`: CI gates warnings on the
-same runner images, and a tag should not fail because a runner's compiler changed since the last CI run.
+bundled library's package to copy its copyright notice. Release builds use `WERROR=1` on all three platforms.
 
 ## The Linux build
 
@@ -215,14 +213,15 @@ gh release download vX.Y.Z --repo saschb2b/open-work-work --dir DIR
 curl -sL https://github.com/saschb2b/open-work-work/releases/latest/download/update.json
 ```
 
-Check that all seven assets are listed with nonzero sizes and their checksums pass, and that the latest `update.json`
+Check that all ten assets have nonzero sizes, that all listed checksums pass and that the latest `update.json`
 names the new version. Check `./Open-Work-Work-X.Y.Z-x86_64.AppImage -version`, and start it once against your own data
 with a bounded `+com_frame_limit` run; install `Open-Work-Work-X.Y.Z-Setup.exe` on Windows and start it from the Start
 menu. A copy of the previous release started without
 `+com_frame_limit` offers the update in its main menu.
 
-To rebuild an existing tag after fixing the workflow, dispatch it manually. `publish=true` requires the same
-full CI evidence on the tagged commit and replaces matching assets. Use `publish=false` for a diagnostic build,
+For a failed publication, retry the original Release run so it retains the tested artifacts. The older
+tag and manual rebuild paths require separate nightly or manual full CI on the tagged commit to publish.
+`publish=true` replaces matching assets. Use `publish=false` for a diagnostic build,
 including on older tags without qualifying CI records.
 
 ```sh
