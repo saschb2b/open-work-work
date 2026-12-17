@@ -19,5 +19,6 @@ struct shadowMeld_s {
 bool S_ShadowMeldActive(edict_t const *unit);
 float S_ShadowMeldPresentationAlpha(edict_t const *unit);
 void S_ShadowMeldBreak(edict_t *unit);
+void S_ResetShadowMeldCache(void);
 
 #endif

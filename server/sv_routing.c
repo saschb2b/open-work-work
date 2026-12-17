@@ -1241,6 +1241,48 @@ static uint32_t path_heap_pop(uint32_t *count) {
  * legal static segment. Never accept that shortcut without a swept veto. */
 /* `to_clear`: the caller already knows *to is clear (the search's neighbour centre, path_dynamic_cell_ok), so a last
  * sample landing exactly on it is not asked again (#1270); a sample that rounds elsewhere still is. */
+/* Precomputed cell-centre mapping and per-direction edge sample counts for one bounded search (#2775).
+ * Hoisting these out of the 8-neighbour loop avoids calling CM_GetDenormalizedMapPosition and ceilf per edge. */
+typedef struct {
+    vec2_t origin, span;
+    int samples_x, samples_y, samples_diag;
+} pathSearchGeom_t;
+
+static pathSearchGeom_t path_search_geom(float radius) {
+    vec2_t const origin = CM_GetDenormalizedMapPosition(0.0f, 0.0f);
+    vec2_t const far = CM_GetDenormalizedMapPosition(1.0f, 1.0f);
+    float cell_x, cell_y;
+    pathmap_cell_world_dimensions(&cell_x, &cell_y);
+    float const cell = (cell_x > 0.0f && cell_y > 0.0f) ? MIN(cell_x, cell_y) : MAX(cell_x, cell_y);
+    float const step = MAX(1.0f, MIN(cell * 0.5f, MAX(1.0f, radius * 0.5f)));
+    float const diag = sqrtf(cell_x * cell_x + cell_y * cell_y);
+    return (pathSearchGeom_t){
+        .origin = origin,
+        .span = { far.x - origin.x, far.y - origin.y },
+        .samples_x = MAX(1, (int)ceilf(cell_x / step)),
+        .samples_y = MAX(1, (int)ceilf(cell_y / step)),
+        .samples_diag = MAX(1, (int)ceilf(diag / step)),
+    };
+}
+
+static inline vec2_t path_geom_centre(pathSearchGeom_t const *geom, int x, int y) {
+    return (vec2_t){
+        (((float)x + 0.5f) / pathmap.width) * geom->span.x + geom->origin.x,
+        (((float)y + 0.5f) / pathmap.height) * geom->span.y + geom->origin.y,
+    };
+}
+
+static bool path_dynamic_edge_clear(vec2_t const *from, vec2_t const *to, int samples,
+                                    cmRouteBlocked_t blocked, void *context) {
+    for (int i = 1; i <= samples; i++) {
+        float const t = (float)i / (float)samples;
+        vec2_t const point = { from->x + (to->x - from->x) * t, from->y + (to->y - from->y) * t };
+        if (i == samples && !memcmp(&point, to, sizeof(point))) break;
+        if (blocked(&point, context)) return false;
+    }
+    return true;
+}
+
 static bool path_dynamic_segment_clear(vec2_t const *from, vec2_t const *to,
                                        float radius, cmRouteBlocked_t blocked,
                                        void *context, bool to_clear) {
@@ -1260,17 +1302,19 @@ static bool path_dynamic_segment_clear(vec2_t const *from, vec2_t const *to,
     return true;
 }
 
-/* The optional veto is used only for a caller-owned local search. All
- * permanent/cacheable pathing remains in pathmap.original. The answer is kept per cell for the running search: the
- * veto is a snapshot that cannot change within one search, and asking it again per neighbour and diagonal side made
- * this search four fifths of a 2,000-unit tick (#1270). */
-static bool path_dynamic_cell_ok(int x, int y, cmRouteBlocked_t blocked, void *context) {
-    if (!blocked) return true;
+/* Static footprint + optional caller veto, cached per cell for the running search (#1270, #2775).
+ * Checking both once per cell eliminates repeated radius-footprint loops across all 8 neighbours and diagonal sides. */
+static bool path_cell_passable(int x, int y, int radius_cells, uint8_t blocked_flags,
+                               pathSearchGeom_t const *geom, cmRouteBlocked_t blocked, void *context) {
     if (x < 0 || y < 0 || !is_valid_point((uint32_t)x, (uint32_t)y)) return false;
     pathNode_t *node = &pathmap.pathnodes[(uint32_t)x + (uint32_t)y * pathmap.width];
     if (node->veto_stamp != path_search_stamp) {
-        vec2_t const centre = path_cell_centre_xy(x, y);
-        node->veto = blocked(&centre, context), node->veto_stamp = path_search_stamp;
+        bool ok = is_pathable_node_original_for_radius_cells_flags(x, y, radius_cells, blocked_flags);
+        if (ok && blocked) {
+            vec2_t const centre = path_geom_centre(geom, x, y);
+            ok = !blocked(&centre, context);
+        }
+        node->veto = !ok, node->veto_stamp = path_search_stamp;
     }
     return !node->veto;
 }
@@ -1298,6 +1342,7 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
     bool const distant = MAX(abs(start.x - target.x), abs(start.y - target.y)) > PATH_ACCEL_MAX_DISTANCE;
     if (distant && (!params->detour || blocked)) return false;
 
+    pathSearchGeom_t const geom = blocked ? path_search_geom(params->radius) : (pathSearchGeom_t){ 0 };
     if (++path_search_stamp == 0) {
         FOR_LOOP(i, cells) pathmap.pathnodes[i].stamp = pathmap.pathnodes[i].veto_stamp = 0;
         path_search_stamp = 1;
@@ -1331,27 +1376,26 @@ static bool path_search_bounded_filtered(pathAccelParams_t const *params,
             *complete = true;
             return true;
         }
-        vec2_t const a = path_cell_centre_xy(cx, cy);
+        vec2_t const a = blocked ? path_geom_centre(&geom, cx, cy) : (vec2_t){ 0, 0 };
         FOR_LOOP(dir, 8) {
             int const nx = cx + dx[dir], ny = cy + dy[dir];
-            if (!is_pathable_node_original_for_radius_cells_flags(nx, ny, radius_cells, blocked_flags) ||
-                !path_dynamic_cell_ok(nx, ny, blocked, context)) continue;
-            if (dir >= 4) {
-                bool const side_x = path_ok(nx, cy, radius_cells, blocked_flags) &&
-                    path_dynamic_cell_ok(nx, cy, blocked, context);
-                bool const side_y = path_ok(cx, ny, radius_cells, blocked_flags) &&
-                    path_dynamic_cell_ok(cx, ny, blocked, context);
-                if (!(side_x && side_y)) continue;
-            }
-            if (blocked) {
-                vec2_t const b = path_cell_centre_xy(nx, ny);
-                if (!path_dynamic_segment_clear(&a, &b, params->radius, blocked, context, true))
-                    continue;
-            }
+            if (nx < 0 || ny < 0 || !is_valid_point((uint32_t)nx, (uint32_t)ny)) continue;
+            /* Reject already-closed or non-improving neighbours before static/dynamic checks (#2775):
+             * the old order ran path_dynamic_segment_clear on reverse edges back into closed cells. */
             uint32_t const next = (uint32_t)nx + (uint32_t)ny * pathmap.width;
             pathNode_t *next_node = &pathmap.pathnodes[next];
             int const next_g = node->g + gv[dir];
             if (next_node->stamp == path_search_stamp && (next_node->closed || next_g >= next_node->g)) continue;
+            if (!path_cell_passable(nx, ny, radius_cells, blocked_flags, &geom, blocked, context)) continue;
+            if (dir >= 4 && (!path_cell_passable(nx, cy, radius_cells, blocked_flags, &geom, blocked, context) ||
+                             !path_cell_passable(cx, ny, radius_cells, blocked_flags, &geom, blocked, context)))
+                continue;
+            if (blocked) {
+                vec2_t const b = path_geom_centre(&geom, nx, ny);
+                int const samples = dir >= 4 ? geom.samples_diag : (dx[dir] ? geom.samples_x : geom.samples_y);
+                if (!path_dynamic_edge_clear(&a, &b, samples, blocked, context))
+                    continue;
+            }
             if (next_node->stamp != path_search_stamp)
                 *next_node = (pathNode_t){ .heap_pos = -1, .stamp = path_search_stamp,
                                            .veto_stamp = next_node->veto_stamp, .veto = next_node->veto };

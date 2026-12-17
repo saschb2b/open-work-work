@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "g_footprint.h"
+#include "g_strings.h"
 #include "audio/script_playback.h"
 #include "games/warcraft-3/common/w3_placing.h"
 #include "games/warcraft-3/common/w3_testmap.h"
@@ -1037,6 +1038,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ResetStartingResourceCheat();
     level.time = gi.GetTime();
 
+    G_ResetStringCaches();
     level.mapinfo = mapinfo;
     G_BlightInit();
     G_EnvironmentFogInitMap();

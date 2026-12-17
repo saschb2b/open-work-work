@@ -111,12 +111,15 @@ order reset and save/load; the pool layout change bumps save format to 125.
 
 **Cost.** In a crowd this search is the entity pass: at 2,000 units it was four fifths of `G_RunEntities` (#1270,
 a sampling profile of `tools/oww.py tick` on the stress map). A search that cannot get through the crowd expands
-all 2,048 nodes, and each expansion asks the predicate for eight neighbour centres, the two side cells of each
-diagonal and four to six samples along every edge, each against up to 64 snapshot bodies. Two rules keep it cheap
-without changing a route: the search keeps the predicate's answer per cell centre for its own duration
-(`pathNode_t.veto`, stamped with the search), and an edge's last sample is not asked again when it lands exactly
-on the neighbour centre already answered. `move_idle_blocked` writes out `Vector2_distance`'s arithmetic, because
-the call into `libshared` (three PLT hops per body) cost more than the test.
+all 4,096 nodes, and each expansion asks the predicate for eight neighbour centres, the two side cells of each
+diagonal and four to six samples along every edge, each against up to 64 snapshot bodies. Several rules keep it cheap
+without changing a route: the search caches static footprint passability and the predicate's answer together per cell
+centre for its own duration (`pathNode_t.veto`, stamped with the search), rejects already-closed and non-improving
+neighbours before static/dynamic edge checks, hoists cell-centre geometry and edge sample counts out of the 8-neighbour
+loop, and skips an edge's last sample when it lands exactly on the already-answered neighbour centre. On the game side,
+`S_MoveIdleBuildIndex` and `S_MoveIdleBlocked` (`skills/s_move_idle.c`, #2775) index the snapshot's up to 64 boxes and
+circles into a 16×16 `uint64_t` bitmask grid over their union AABB and evaluate half-open boxes and squared distances
+inline instead of calling `Box2_containsPoint` or `Vector2_distance` across `libshared`.
 
 ### WC3 mover-owned retained routes (Patch 2)
 

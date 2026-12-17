@@ -49,6 +49,42 @@ static bool shadowmeld_any_ability_available(edict_t const *unit) {
     return shadowmeld_ability_available(unit, false) || shadowmeld_ability_available(unit, true);
 }
 
+#define SHADOWMELD_LIST_CACHE_SIZE 64u // slots; direct-mapped cache on immutable UnitAbilities->abilList pointers (#2775)
+#define SHADOWMELD_LIST_CACHE_MASK (SHADOWMELD_LIST_CACHE_SIZE - 1u)
+
+static struct {
+    cstring_t list;
+    bool has_meld;
+} shadowmeld_list_cache[SHADOWMELD_LIST_CACHE_SIZE];
+
+void S_ResetShadowMeldCache(void) {
+    memset(shadowmeld_list_cache, 0, sizeof(shadowmeld_list_cache));
+}
+
+static bool shadowmeld_abil_list_mentions_meld(cstring_t list) {
+    if (!list || !*list || (list[0] == '_' && !list[1])) return false;
+    uintptr_t const addr = (uintptr_t)list;
+    uint32_t const slot = (uint32_t)(((addr >> 4) ^ (addr >> 10)) & SHADOWMELD_LIST_CACHE_MASK);
+    if (shadowmeld_list_cache[slot].list == list) return shadowmeld_list_cache[slot].has_meld;
+    bool const hit = strstr(list, "Ashm") != NULL || strstr(list, "Ahid") != NULL;
+    shadowmeld_list_cache[slot].list = list;
+    shadowmeld_list_cache[slot].has_meld = hit;
+    return hit;
+}
+
+/* Conservative O(1) gate for units without a shadowMeld_t component (#2775): at night, aura_unit_active asks
+ * S_ShadowMeldActive on every unit and source per tick; units without inventory, runtime abilities, hero ranks,
+ * or Ashm/Ahid in their authored abilList cannot be melded and skip G_IsNight and G_UnitAbilityLevel. */
+static bool shadowmeld_unit_may_have_ability(edict_t const *unit) {
+    if (unit->inventory) return true;
+    if (unit->unit_state) {
+        if (ARRAY_COUNT(unit->unit_state->overrides.added)) return true;
+        FOR_LOOP(i, MAX_HERO_ABILITIES)
+            if (unit->unit_state->ranks[i].level) return true;
+    }
+    return shadowmeld_abil_list_mentions_meld(unit->data.UnitAbilities ? unit->data.UnitAbilities->abilList : NULL);
+}
+
 /* Retail Shadow Meld is conditional invisibility rather than an RF_HIDDEN
  * lifecycle. Keeping the source as explicit unit state lets the existing
  * player-relative invisibility query decide owner/detector visibility without
@@ -57,7 +93,10 @@ bool S_ShadowMeldActive(edict_t const *unit) {
     shadowMeld_t const *meld = G_GetShadowMeld(unit);
     /* A unit its first update has not reached yet is melded if that update will meld it at once (#1688): 1.29.2
      * read an Archer made at night invisible right after CreateUnit, before any frame ran. */
-    if (!meld) return unit && unit->inuse && shadowmeld_eligible(unit) && shadowmeld_duration_ms(unit, 1);
+    if (!meld) {
+        if (!unit || !unit->inuse || !shadowmeld_unit_may_have_ability(unit)) return false;
+        return shadowmeld_eligible(unit) && shadowmeld_duration_ms(unit, 1);
+    }
     return unit->inuse && meld->active && shadowmeld_any_ability_available(unit);
 }
 
@@ -145,7 +184,8 @@ static bool shadowmeld_stationary(edict_t const *unit) {
 }
 
 static bool shadowmeld_eligible(edict_t const *unit) {
-    if (!G_IsNight() || !shadowmeld_stationary(unit)) return false;
+    /* Check stationary state before G_IsNight() so moving and fighting units never read the time-of-day clock (#2775). */
+    if (!shadowmeld_stationary(unit) || !G_IsNight()) return false;
     return shadowmeld_any_ability_available(unit);
 }
 

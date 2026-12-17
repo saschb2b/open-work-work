@@ -186,6 +186,22 @@ Each is an issue labelled `performance`; fix one per pull request with a Before 
   fifths the crowd detour search ([its cost](pathfinding.md#local-stationary-body-detours-patch-5)). Side by side
   on one loaded machine (250 ticks after 500), `entities` p50 went from 90–129 ms to 32–51 ms; the 2 December
   build (`f5fa0c0c0`) measured 59–98 ms in the same runs.
+- [#2775](https://github.com/saschabecker/open-work-work/issues/2775), fixed: in sustained Footman Frenzy AI
+  (`Footman Frenzy v5.0 AI.w3x`, 12 slots: 1 human + 11 Normal computers, release build, Intel Core Ultra X7 358H,
+  3,000 ticks after 100 warm-up), free-moving crowds stayed smooth while active melee combat spiked every 500 ms
+  (`MOVE_DETOUR_RETRY_MS`) past the 100 ms Fast tick (`entities` p99 60.32 ms, max 128.98 ms; total tick p99 67.03 ms,
+  max 136.92 ms at load 2.0 on 16 CPUs). A 500 us CPU profile put 47.7% of server samples in
+  `move_idle_detour_steer` (`CM_FindBoundedPathWithBlockers` 45.4%, `path_dynamic_segment_clear` 33.4%,
+  `move_idle_blocked` 26.4% with `Box2_containsPoint` PLT calls), 12.3% in `G_CustomizeEntity` (`G_MapString` linear
+  WTS list walk 4.9%, `G_NameConfigstring` linear scan 1.3%, `S_CargoCapacity` four-pass `abilList` scan 2.8%), and
+  8.0% in `S_ShadowMeldActive` for non-melded units at night. Rejecting closed/non-improving neighbours before edge
+  checks, hoisting cell geometry and caching static+dynamic cell passability in `server/sv_routing.c`, indexing
+  stationary blockers in a 16×16 `uint64_t` bitmask grid (`skills/s_move_idle.c`), indexing `G_MapString` and
+  self-validating `G_NameConfigstring` (`core/g_strings.c`), single-pass cargo matching (`skills/s_cargo_query.c`),
+  and an O(1) non-melder gate (`skills/s_shadowmeld.c`) cut `entities` p99 from 60.32 to 11.58 ms (−80.8%),
+  `entities` max from 128.98 to 15.08 ms (−88.3%), total tick p99 from 67.03 to 21.46 ms (−68.0%), total tick max
+  from 136.92 to 34.14 ms (−75.1%), and `snapshots` mean from 3.90 to 2.11 ms (−45.9%) at load 1.9 on 16 CPUs, with
+  all 5,100 per-frame `wc3_state_hash` values identical.
 - Which function a part's time is in: `tools/oww.py tick MAP --profile` adds CPU samples by function, without
   `perf` (which needs `kernel.perf_event_paranoid` at 2 or lower; it is 4 on the reference machine) or Valgrind
   ([function-level profile](../../diagnostic-tools.md#function-level-profile-of-the-server-tick)). Its sampler found

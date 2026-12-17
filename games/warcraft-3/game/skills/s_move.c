@@ -15,6 +15,7 @@
 #include "s_skills.h"
 #include "s_move_budget.h"
 #include "s_move_cells.h"
+#include "s_move_idle.h"
 #include "../core/g_footprint.h"
 #include "../script/region_walk.h"
 #include "../units/stock.h"
@@ -87,11 +88,9 @@ typedef struct {
 #define MOVE_WORKER_ESCAPE_DEVIATION 6.0f                      /* collision radii */
 #define MOVE_WORKER_MAX_RETREAT 4.0f                           /* collision radii behind the corridor origin */
 #define MAX_MOVE_COLLIDERS     256
-#define MOVE_LOCAL_IDLE_BLOCKERS 64
 #define MOVE_CROWD_REACH 512.0f // world units; how far from its point a unit looks for the crowd standing on it: 64 Footmen packed round the point reach 320, and 1.29.2's 12 stop within 300; bounds the query
 #define MOVE_DETOUR_RETRY_MS 500u
 #define MOVE_DETOUR_REACH_CELLS 20.0f
-#define MOVE_IDLE_SQRT_BAND 1e-4f // relative; a squared distance this close to radius^2 takes move_idle_blocked's sqrtf test: ~1,000 times float rounding error, so outside it the squares decide the same
 
 typedef enum {
     MOVE_AVOID_GENERIC,
@@ -1762,34 +1761,6 @@ bool unit_changeangle_towards_point_ignore_units(edict_t *self, vec2_t const *po
 
 /* Local detour constraints. Standing walkers can also exclude a half-open
  * box of mover positions, shared by the direct test and bounded search. */
-typedef struct {
-    vec2_t positions[MOVE_LOCAL_IDLE_BLOCKERS];
-    float radii[MOVE_LOCAL_IDLE_BLOCKERS];
-    box2_t cells[MOVE_LOCAL_IDLE_BLOCKERS];
-    edict_t *crossing;
-    uint32_t count, boxes;
-    int width;
-} moveIdleSnapshot_t;
-
-/* The detour search's veto, asked for thousands of points per search against up to 64 bodies (#1270). It answers as
- * Vector2_distance(point, body) < radius did, without the three calls into libshared and, outside a thin band, the
- * sqrtf: d2 below radius^2 * (1 - band) has a sqrtf below the radius whatever the rounding (float error is ~1e-7
- * relative), above radius^2 * (1 + band) one above it, and only d2 in between computes the distance as before. */
-static bool move_idle_blocked(vec2_t const *point, void *opaque) {
-    moveIdleSnapshot_t const *snapshot = opaque;
-    FOR_LOOP(i, snapshot->boxes)
-        if (Box2_containsPoint(&snapshot->cells[i], point)) return true;
-    FOR_LOOP(i, snapshot->count) {
-        float const dx = point->x - snapshot->positions[i].x, dy = point->y - snapshot->positions[i].y;
-        float const d2 = dx * dx + dy * dy, r2 = snapshot->radii[i] * snapshot->radii[i];
-        if (d2 > r2 * (1.0f + MOVE_IDLE_SQRT_BAND))
-            continue;
-        if (d2 < r2 * (1.0f - MOVE_IDLE_SQRT_BAND) || sqrtf(d2) < snapshot->radii[i])
-            return true;
-    }
-    return false;
-}
-
 /* Expand the held square by the mover's cells on the opposite side of its anchor.
  * Two cells extend west and south (#1871), three extend both ways (#2259). */
 static void move_idle_cells(moveIdleSnapshot_t *snapshot, edict_t const *body, vec2_t const *start) {
@@ -1849,6 +1820,7 @@ static void move_idle_snapshot(edict_t *self, edict_t const *goal, vec2_t const 
     };
     snapshot->count = snapshot->boxes = 0;
     snapshot->crossing = NULL;
+    snapshot->indexed = false;
     snapshot->width = CM_FootprintCells(radius);
     /* #1775: a chaser using only circles cuts through the corner of a standing Hero's square. */
     bool const carrier = G_PawnItemOrderActive(self);
@@ -2323,9 +2295,10 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     pathAccelParams_t const params = { .from = &self->s.origin2, .target = &local_target,
                                        .radius = radius, .blocked_flags = flags };
     cmRoutePath_t result;
+    S_MoveIdleBuildIndex(&snapshot);
     if (!CM_FindBoundedPathWithBlockers(&params, route->points,
                                         WC3_LOCAL_ROUTE_CAPACITY, &result,
-                                        move_idle_blocked, &snapshot) || !result.count)
+                                        S_MoveIdleBlocked, &snapshot) || !result.count)
         return chase && stalled && move_chase_hold(self);
     route->requested_goal = *target;
     route->navigation_goal = result.navigation_goal;
