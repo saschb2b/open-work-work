@@ -159,16 +159,39 @@ python3 tools/oww.py queue --release
 
 ## Repeatable comparisons
 
-Use the full 1.29.2 install on Linux for recording. Record the same probe twice with one command, then rerun only
-the native side as needed. Each run first runs `make build` (incremental), because a stale `openwarcraft3` against a
-freshly merged `libgame` crashed and the old `comparison.json` was read as the new run's rows; a run that fails now
-leaves no report. For example, the idle-order probe checks a Footman's order before, during and after a 200-unit
-move on the open lane of Lost Temple.
+Check the subsystem doc and `oww.py data` first. Search `tools/parity/probes/` for an existing deterministic
+probe. For example, `current-order` checks a Footman's order before, during and after a move on Lost Temple.
+Use the full 1.29.2 install on Linux for recording.
 
 ```bash
-python3 tools/oww.py parity tools/parity/probes/current-order.j --record
-python3 tools/oww.py parity tools/parity/probes/current-order.j
+python3 tools/oww.py parity current-order --ensure
+python3 tools/oww.py loop 'wc3_current_order_idle.*' current-order
+python3 tools/oww.py loop
 ```
+
+- A name selects `tools/parity/probes/<name>.j`. Explicit file paths still work.
+  `--ensure` records twice only on a missing reference. Worktrees share a lock per reference and
+  recheck after waiting. An invalid existing reference is an error.
+  `--record` forces two fresh measurements. Without either flag `parity` only replays.
+- Reproduce first with the focused test. For repeated edits `loop PATTERN [PROBE]` builds the test
+  prerequisites alongside `check` in one make invocation. Both must pass before the matching wc3-engine
+  tests run. Only passing tests proceed to optional native replay.
+  Omit the probe when a test covers the behavior. Use `--suite commands` for another test program
+  or `--roc` for ROC tests without a probe. Pass the same `--stock` and `--import` options as for recording.
+- Bare `loop` repeats the last selection from this worktree's `build/loop.json` in the same directory.
+  It reruns each check, never starts Wine and never reuses a pass. Changing inputs can require another
+  `parity NAME --ensure`. Finish with lint and the [affected suites](checks.md#checks-by-change).
+- Each replay builds incrementally and clears its old report first. A stale executable once crashed
+  against a new game library and left misleading rows. Read the summary first. Positions are one-based
+  retail/native row numbers (`-` for missing), then count and retail → native excerpts. Inspect the
+  full rows in the report for any omitted differences.
+
+For visual work use the same scripted inputs and `python3 tools/oww.py compare before.jpg after.jpg retail.jpg`.
+The last line measures both frames against retail. Use `--crop x,y,w,h` for an affected region and inspect
+the [whole frames](pull-requests.md#pictures) for final evidence. A smaller pixel difference alone cannot
+prove that behavior matches.
+
+### Probe format
 
 The command splices `// globals` through `// endglobals` and `Probe_Start()` into a temporary copy of
 `Maps/(4)LostTemple.w3m` (override with `--stock` relative to the data folder). The route harness supplies the

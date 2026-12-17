@@ -58,7 +58,7 @@ TEXT_SUFFIXES = {
     ".c", ".h", ".inc", ".py", ".sh", ".md", ".txt", ".yml", ".yaml", ".json", ".mk",
     ".cfg", ".fdf", ".html", ".js", ".css", ".java", ".xml", ".ini", ".toml",
 }
-AGENTS_MAX_BYTES = 24_000  # bytes; Antigravity caps each rule file at 24,000 bytes (20 KB when AGENTS.md became an index)
+AGENTS_MAX_BYTES = 8_192  # UTF-8 bytes per guide or path rule. Keep reference material in the indexed docs.
 RULES_DIR = ".claude/rules/"
 AGY_RULES_DIR = ".agents/rules/"
 SKILLS_DIR = ".claude/skills/"
