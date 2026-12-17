@@ -367,10 +367,13 @@ uint32_t G_TargetFlagForType(TARGTYPE type) {
 TARGTYPE G_GetTargetType(cstring_t str) {
     /* Missing target metadata means no target flags; strlen(NULL) previously crashed sparse unit transforms. */
     if (!str || !*str) return TARG_NONE;
-    uint32_t const len = (uint32_t)strlen(str);
+    size_t const len = strlen(str);
     if (len < 3) return TARG_NONE;
     char buf[64] = { 0 };
-    FOR_LOOP(c, len) buf[c] = tolower(str[c]);
+    size_t const copy = MIN(len, sizeof(buf) - 1);
+    FOR_LOOP(c, copy) buf[c] = (char)tolower((unsigned char)str[c]);
+    /* UnitEditorData.txt [targetList] lists allies with alts alli and ally; the 4-byte prefix alone misses ally. */
+    if (!strcmp(buf, "ally")) return TARG_ALLIES;
     FOR_LOOP(i, sizeof(targs)/sizeof(*targs)) {
         if (*(uint32_t *)buf == *(uint32_t *)targs[i])
             return i;

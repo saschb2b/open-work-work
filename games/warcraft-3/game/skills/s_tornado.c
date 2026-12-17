@@ -76,7 +76,7 @@ static void tornado_damage_buildings(edict_t *tornado) {
                   S_SpellIsAliveTarget(target) && S_SpellIsEnemy(tornado, target)) {
         float const dist = Vector2_distance(&target->s.origin2, &tornado->s.origin2);
         float dps;
-        if (dist > outer || !S_SpellAllowsAreaTarget(ability.alias, tornado, target)) continue;
+        if (dist > outer || !S_SpellAllowsAreaTargetLevel(ability.alias, ability.level, tornado, target)) continue;
         dps = inner > 0.0f && dist <= inner ? inner_dps :
               medium > 0.0f && dist <= medium ? medium_dps : outer_dps;
         if (dps > 0.0f) S_SpellDamageUltimate(target, tornado, (int)(dps + 0.5f), false);
@@ -96,7 +96,7 @@ static void tornado_spin_one(edict_t *tornado, edict_t *thinker) {
                   S_SpellIsEnemy(tornado, target) && G_UnitTargetType(target) == TARG_GROUND) {
         float const distance = Vector2_distance(&target->s.origin2, &tornado->s.origin2);
         if (distance > row->area || tornado_recent_target(thinker, target) ||
-            !S_SpellAllowsAreaTarget(ability.alias, tornado, target) ||
+            !S_SpellAllowsAreaTargetLevel(ability.alias, ability.level, tornado, target) ||
             S_UnitIsCycloned(target)) continue;
         thinker->variation = thinker->variation * 1664525u + 1013904223u;
         if (thinker->variation % ++seen == 0) choice = target;

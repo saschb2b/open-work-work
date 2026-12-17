@@ -88,7 +88,7 @@ static void brewmaster_haze_hit(edict_t *missile) {
         vec2_t center = (primary && S_SpellIsAliveTarget(primary)) ? primary->s.origin2 : missile->s.origin2;
         G_SpawnAbilityEffectAtPoint(code, WC3_EFFECT_SPECIAL, 0, &center, true);
         FILTER_EDICTS(victim, S_SpellIsAliveTarget(victim) && S_SpellIsEnemy(caster, victim) &&
-                      S_SpellAllowsAreaTarget(code, caster, victim) &&
+                      S_SpellAllowsAreaTargetLevel(code, rank, caster, victim) &&
                       Vector2_distance(&victim->s.origin2, &center) <= radius) {
             S_SpellApplyTimedTargetStatus(victim, code, rank, buff,
                                           S_SpellResistantDuration(code, rank, victim));

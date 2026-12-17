@@ -76,7 +76,7 @@ void carrion_wave_think(edict_t *wave);
 static bool blizzard_hits(edict_t *ent, edict_t *target) {
     edict_t *caster = ent->owner;
     return target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-           S_SpellAllowsAreaTarget(ent->class_id, caster, target) &&
+           S_SpellAllowsAreaTargetLevel(ent->class_id, wave_level(ent), caster, target) &&
            (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR || G_UnitIsStructure(target)) &&
            S_SpellInArea(target, &ent->s.origin2, ent->collision);
 }
@@ -171,9 +171,9 @@ static void area_wave_step(edict_t *ent, void (*present)(edict_t *), void (*hit)
 
 void blizzard_think(edict_t *ent) { area_wave_step(ent, blizzard_spawn_shards, blizzard_wave_damage); }
 
-static bool shockwave_target(edict_t *target, edict_t *caster, uint32_t code) {
+static bool shockwave_target(edict_t *target, edict_t *caster, uint32_t code, uint32_t level) {
     return target->inuse && target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
-           S_SpellAllowsAreaTarget(code, caster, target);
+           S_SpellAllowsAreaTargetLevel(code, level, caster, target);
 }
 
 /* The hit marks of `wave` as one flag per edict slot, rebuilt in one pass from the saved marker edicts; markers
@@ -208,7 +208,7 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
     /* Fix (#1809): the row's target list decides mechanical units (AUcs `ground,air` takes them); every mechanical
      * unit was dropped on top of it, where 1.29.2's wave hit a Siege Engine as it hit a Footman. */
     if (!S_SpellIsAliveTarget(target) || target == caster ||
-        !S_SpellAllowsAreaTarget(state->ability, caster, target) ||
+        !S_SpellAllowsAreaTargetLevel(state->ability, state->level, caster, target) ||
         !S_SpellIsEnemy(caster, target) ||
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         (!visited_cached && carrion_wave_visited(wave, target))) return false;
@@ -423,9 +423,9 @@ static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t
     if (speed <= 0.0f && code == MAKEFOURCC('A','U','c','s')) speed = 1100.0f;
 #endif
     if (distance <= 0.0f || travel <= 0.0f) return;
-    /* A custom Breath row can inherit the base profile's flight speed. */
-    if (breath && (!isfinite(speed) || speed <= 0.0f)) {
-        speed_text = S_SpellString(ID_BREATH_OF_FIRE, "Missilespeed", 0);
+    /* A custom wave row can inherit its base profile's flight speed. */
+    if ((!isfinite(speed) || speed <= 0.0f) && G_AbilityCode(code) != code) {
+        speed_text = S_SpellString(G_AbilityCode(code), "Missilespeed", 0);
         speed = speed_text ? (float)atof(speed_text) : 0.0f;
     }
     /* TODO: rows without a usable profile still need a travelling wave.
@@ -498,7 +498,7 @@ static void shockwave_sweep(edict_t *wave, edict_t *caster, carrionWave_t *state
             edict_t *target = &globals.edicts[i];
             vec2_t offset, near;
             float along, width;
-            if (!shockwave_target(target, caster, state->ability) ||
+            if (!shockwave_target(target, caster, state->ability, state->level) ||
                 (visited ? visited[i] : carrion_wave_visited(wave, target))) continue;
             offset = Vector2_sub(&target->s.origin2, start);
             along = carrion_clamp(Vector2_dot(&offset, &state->direction), 0.0f, step);
@@ -587,17 +587,16 @@ static bool rain_of_fire_hits(edict_t const *wave, edict_t *target) {
      * route this special-case through the normal hostile-area relationship
      * filter. Caster, allies, enemies and neutrals can all be hit. */
     mask = G_AbilityLevel(wave->class_id, rank)->targs;
-    if (mask && (S_SpellTargetHasToken(mask, "air", NULL) ||
-                 S_SpellTargetHasToken(mask, "ground", NULL) ||
-                 S_SpellTargetHasToken(mask, "structure", NULL))) {
-        if (!(S_SpellTargetHasToken(mask, "air", NULL) && type == TARG_AIR) &&
-            !(S_SpellTargetHasToken(mask, "ground", NULL) && type == TARG_GROUND) &&
-            !(S_SpellTargetHasToken(mask, "structure", NULL) && structure)) return false;
+    if (mask) {
+        uint32_t const bits = S_SpellTargetMask(mask);
+        if (bits & BZ_TARG_BIT(TARG_NONE)) return false;
+        if ((bits & (BZ_TARG_BIT(TARG_AIR) | BZ_TARG_BIT(TARG_GROUND) | BZ_TARG_BIT(TARG_STRUCTURE))) &&
+            !((bits & BZ_TARG_BIT(TARG_AIR)) && type == TARG_AIR) &&
+            !((bits & BZ_TARG_BIT(TARG_GROUND)) && type == TARG_GROUND) &&
+            !((bits & BZ_TARG_BIT(TARG_STRUCTURE)) && structure)) return false;
+        if ((bits & BZ_TARG_BIT(TARG_ORGANIC)) && target->targtype == TARG_MECHANICAL) return false;
+        if ((bits & BZ_TARG_BIT(TARG_MECHANICAL)) && target->targtype != TARG_MECHANICAL) return false;
     }
-    if (mask && S_SpellTargetHasToken(mask, "organic", NULL) && target->targtype == TARG_MECHANICAL)
-        return false;
-    if (mask && S_SpellTargetHasToken(mask, "mechanical", NULL) && target->targtype != TARG_MECHANICAL)
-        return false;
     return true;
 }
 
@@ -790,7 +789,9 @@ void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *
     float const distance = Vector2_len(&offset), travel = S_SpellData(spell->code, level, 3);
     float const area = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
     float const final = S_SpellData(spell->code, level, 4);
-    cstring_t speed_text = S_SpellString(G_AbilityCode(spell->code), "Missilespeed", 0);
+    cstring_t speed_text = S_SpellString(spell->code, "Missilespeed", 0);
+    if ((!speed_text || atof(speed_text) <= 0.0) && G_AbilityCode(spell->code) != spell->code)
+        speed_text = S_SpellString(G_AbilityCode(spell->code), "Missilespeed", 0);
     cstring_t art = G_AbilityEffectArt(spell->code, WC3_EFFECT_MISSILE, 0);
     float const speed = speed_text && atof(speed_text) > 0.0 ? (float)atof(speed_text) : 1050.0f;
     carrionWave_t *state;

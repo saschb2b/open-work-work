@@ -232,21 +232,27 @@ static bool death_damage_aoe_allows(uint32_t code, uint32_t ability_level, edict
     targets = row ? row->targs : NULL;
     if (!targets || !*targets) return S_SpellIsEnemy(source, target);
 
-    structure = target->targtype == TARG_STRUCTURE || G_UnitIsBuilding(target->class_id);
-    if ((strstr(targets, "air") || strstr(targets, "ground") || strstr(targets, "structure")) &&
-        !(strstr(targets, "air") && target->targtype == TARG_AIR) &&
-        !(strstr(targets, "ground") && target->targtype == TARG_GROUND) &&
-        !(strstr(targets, "structure") && structure)) return false;
-    if (strstr(targets, "organic") && target->targtype == TARG_MECHANICAL) return false;
-    if (strstr(targets, "mechanical") && target->targtype != TARG_MECHANICAL) return false;
+    uint32_t const mask = S_SpellTargetMask(targets);
+    if (mask & BZ_TARG_BIT(TARG_NONE)) return false;
 
-    if (strstr(targets, "player") && target->s.player == source->s.player) return true;
-    if (strstr(targets, "friend") && S_SpellIsFriend(source, target)) return true;
-    if (strstr(targets, "enemy") && S_SpellIsEnemy(source, target)) return true;
-    if (strstr(targets, "neutral") && target->s.player < MAX_PLAYERS && level.mapinfo &&
+    structure = target->targtype == TARG_STRUCTURE || G_UnitIsBuilding(target->class_id);
+    if ((mask & (BZ_TARG_BIT(TARG_AIR) | BZ_TARG_BIT(TARG_GROUND) | BZ_TARG_BIT(TARG_STRUCTURE))) &&
+        !((mask & BZ_TARG_BIT(TARG_AIR)) && target->targtype == TARG_AIR) &&
+        !((mask & BZ_TARG_BIT(TARG_GROUND)) && target->targtype == TARG_GROUND) &&
+        !((mask & BZ_TARG_BIT(TARG_STRUCTURE)) && structure)) return false;
+    if ((mask & BZ_TARG_BIT(TARG_ORGANIC)) && target->targtype == TARG_MECHANICAL) return false;
+    if ((mask & BZ_TARG_BIT(TARG_MECHANICAL)) && target->targtype != TARG_MECHANICAL) return false;
+
+    if ((mask & BZ_TARG_BIT(TARG_PLAYERUNITS)) && target->s.player == source->s.player) return true;
+    if ((mask & BZ_TARG_BIT(TARG_FRIEND)) && S_SpellIsFriend(source, target)) return true;
+    if ((mask & BZ_TARG_BIT(TARG_ALLIES)) && target->s.player != source->s.player &&
+        source->s.player < MAX_PLAYERS && target->s.player < MAX_PLAYERS &&
+        G_PlayerTreatsPlayerAsAlly(source->s.player, target->s.player)) return true;
+    if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(source, target)) return true;
+    if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && target->s.player < MAX_PLAYERS && level.mapinfo &&
         level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) return true;
-    return !strstr(targets, "player") && !strstr(targets, "friend") &&
-        !strstr(targets, "enemy") && !strstr(targets, "neutral");
+    return !(mask & (BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES) |
+                     BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_NEUTRAL)));
 }
 
 /* AIdm was the old tree/wall helper; retail Amnx/Adda now uses its own
@@ -260,12 +266,13 @@ static bool death_damage_aoe_allows_destructable(uint32_t code, uint32_t ability
     row = G_AbilityLevel(code, ability_level);
     targets = row ? row->targs : NULL;
     if (!targets || !*targets) return false;
+    uint32_t const mask = S_SpellTargetMask(targets);
     switch (target->targtype) {
-    case TARG_TREE:       return strstr(targets, "tree") != NULL;
-    case TARG_WALL:       return strstr(targets, "wall") != NULL;
-    case TARG_DEBRIS:     return strstr(targets, "debris") != NULL;
-    case TARG_BRIDGE:     return strstr(targets, "bridge") != NULL;
-    case TARG_DECORATION: return strstr(targets, "decoration") != NULL;
+    case TARG_TREE:       return (mask & BZ_TARG_BIT(TARG_TREE)) != 0;
+    case TARG_WALL:       return (mask & BZ_TARG_BIT(TARG_WALL)) != 0;
+    case TARG_DEBRIS:     return (mask & BZ_TARG_BIT(TARG_DEBRIS)) != 0;
+    case TARG_BRIDGE:     return (mask & BZ_TARG_BIT(TARG_BRIDGE)) != 0;
+    case TARG_DECORATION: return (mask & BZ_TARG_BIT(TARG_DECORATION)) != 0;
     default:              return false;
     }
 }
@@ -524,14 +531,17 @@ static bool pillage_allows_target(edict_t *attacker, edict_t *target, uint32_t a
         level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral;
 
     if (!mask || !*mask) return enemy;
-    if (S_SpellTargetHasToken(mask, "enemy", NULL) && enemy) return true;
-    if (S_SpellTargetHasToken(mask, "friend", NULL) && friend) return true;
-    if (S_SpellTargetHasToken(mask, "neutral", NULL) && neutral) return true;
-    if (S_SpellTargetHasToken(mask, "player", NULL) && attacker->s.player == target->s.player) return true;
-    return !S_SpellTargetHasToken(mask, "enemy", NULL) &&
-           !S_SpellTargetHasToken(mask, "friend", NULL) &&
-           !S_SpellTargetHasToken(mask, "neutral", NULL) &&
-           !S_SpellTargetHasToken(mask, "player", NULL) && enemy;
+    {
+        uint32_t const bits = S_SpellTargetMask(mask);
+        if (bits & BZ_TARG_BIT(TARG_NONE)) return false;
+        if ((bits & BZ_TARG_BIT(TARG_ENEMIES)) && enemy) return true;
+        if ((bits & BZ_TARG_BIT(TARG_FRIEND)) && friend) return true;
+        if ((bits & BZ_TARG_BIT(TARG_ALLIES)) && attacker->s.player != target->s.player && friend) return true;
+        if ((bits & BZ_TARG_BIT(TARG_NEUTRAL)) && neutral) return true;
+        if ((bits & BZ_TARG_BIT(TARG_PLAYERUNITS)) && attacker->s.player == target->s.player) return true;
+        return !(bits & (BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES) |
+                         BZ_TARG_BIT(TARG_NEUTRAL) | BZ_TARG_BIT(TARG_PLAYERUNITS))) && enemy;
+    }
 }
 
 /* Convert double-precision fractional entitlements into integral transactions.

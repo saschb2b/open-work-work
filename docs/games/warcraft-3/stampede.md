@@ -85,6 +85,35 @@ Four Beastmasters, Stampede level 1, each casting 250 ahead; enemy Footmen with
   (`DataD` 275 plus their collision each side, as [area spells](area-spell-reach.md))
   and no unit took two hits at one moment.
 
+Custom `war3map.w3a` Stampede and line-wave probes (#2778, 2026-12-17, packed with
+`maptool` onto a new map and run on retail 1.29.2 with `oww retail`):
+
+- **World Editor target tokens (`atar`):** World Editor writes `UI\UnitEditorData.txt`
+  `[targetList]` primary names (`enemies`, `allies`) and supports 4-letter alternates
+  (`enem`, `alli`, `grou`, `frie`, `play`, `neut`, `debr`, etc.). Retail hit enemy
+  units and structures with `ground,structure,debris,enemies,neutral`, restricted
+  `ground,enemies` to enemies (sparing allies, own units and Neutral Passive), hit
+  allies (not own or enemy) with `ground,allies`, hit own + allies with `ground,friend`,
+  hit enemies with `grou,enem`, and rejected every target for `none` (on both Stampede
+  and Shockwave). Empty `atar` hit ground targets regardless of side while still sparing
+  air; `air,ground,enemies,neutral` still spared air on Stampede (while Shockwave hit
+  air when `air` was authored). Spell immunity was pierced even when `reqLevel = 1` or
+  `hero = 0`.
+- **Cast-rank snapshot:** multi-level Stampede (`levels = 2`, level 1 `structure,enemies`
+  50 damage, level 2 `ground,enemies` 123 damage) retained level 2's target mask and
+  damage for already-launched beasts after `UnitRemoveAbility` ran mid-flight.
+- **Empty `Missileart` (`amat = ""`):** retail still spawned invisible colliding beasts
+  that dealt full `DataC` damage.
+- **`DataB` vs `DataD`:** `DataB = 0` still collided via the target's collision radius;
+  `DataB = 250, DataD = 30` produced 0 hits at long approach (`Area = 400`) because the
+  beast detonated 250 + target collision away, outside `DataD = 30`, while `DataB = 250,
+  DataD = 275` hit 0.49 s earlier than `DataB = 55, DataD = 275`.
+- **Shared wave/rocket spells:** custom Shockwave (`AOsh`), Carrion Swarm (`AUcs`),
+  Breath of Fire (`ANbf`) and Cluster Rockets (`ANcs`) with World Editor's plural
+  `enemies,neutral` (and Cluster Rockets with `allies`) all matched targets in retail
+  1.29.2 and were previously rejected by literal `"enemy"`/`"ally"` substring matching
+  in `S_SpellAllowsAreaTarget`.
+
 Before #1826 the engine started lizards on the cast point's line within
 `Area`/2 and ran them `Area`: all 60 met the row, the first at 1.3 s, and the
 Footman 500 behind the caster was never hit. Compare those with stock Warcraft III before claiming
@@ -100,6 +129,9 @@ full visual/timing parity.
   lizard's run against the measured start, end and width.
 - `wc3_stampede_spell_immune.beast_blast_hits_a_spell_immune_enemy` checks that
   a blast hits a spell-immune enemy.
+- `wc3_stampede_custom_targs.*` checks custom `w3a` Stampede, Shockwave, Carrion
+  Swarm and Cluster Rockets with World Editor `enemies`/`allies`/4-letter alt/`none`
+  target lists, empty `Missileart`, and mid-flight ability removal preserving cast rank.
 - `wc3_save.stampede_collision_delay_and_explosion_resume_from_save` saves a
   pending `DataE` blast, restores callback identity and verifies exactly one hit.
 - Manual: verify `ANst` / `Arsp` projectile visuals, blast, death, debris,
