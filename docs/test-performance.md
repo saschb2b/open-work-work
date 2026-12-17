@@ -244,8 +244,10 @@ copies of the previous Make recipes for the baseline:
 No SC2 tests were removed or sharded differently. Full-suite wall times varied
 substantially (29.6–65.6 s during validation), so these measurements do not
 establish a reliable whole-suite speedup. Use the same machine/load for further
-comparisons. `make test-test-build` adds ten regression tests for the Make
-schemas without a native compiler or game data.
+comparisons. `make test-test-build` checks the standalone test rules with a fake compiler and
+builds a two-object module with the native compiler. It also checks the command-line tools' dependency
+flags and the port source lists. No game data is required. Private server headers used to rebuild
+every standalone test. Their compiler-generated dependency lists now select only the affected suites.
 
 ### Local suite timing
 

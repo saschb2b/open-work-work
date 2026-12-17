@@ -205,11 +205,6 @@ TOOL_SRCS := $(shell find tools -maxdepth 1 -name '*.c' ! -name 'jass.c' | sort)
 TOOL_NAMES := $(patsubst tools/%.c,%,$(TOOL_SRCS))
 TOOL_BINS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXE_EXT),$(TOOL_NAMES)))
 TOOL_DEPS := $(shell find tools -maxdepth 1 -name '*.h' | sort) common/mpq.c common/mpq.h
-CLIENT_HEADERS := $(shell find client -name '*.h' | sort)
-COMMON_HEADERS := $(shell find common -name '*.h' | sort)
-# Included implementation fragments must invalidate unity-build dependents.
-COMMON_HEADERS += common/script_save_impl.inc common/script_scope_binding.inc common/script_scope_checkpoint.inc
-SERVER_HEADERS := $(shell find server -name '*.h' | sort)
 FONT_SRC := renderer/conchars.pcx
 FONT_HEADER := renderer/conchars_sysfont.h
 FONT_SYMBOL := conchars_sysfont_pcx
@@ -346,7 +341,7 @@ define test_schema
 # Bootstrap dependency files for existing binaries once. Include only existing
 # .d files so unrelated make targets do not build every test's dependencies.
 .PHONY: $(4)-missing-deps
-$(4): $(2) $(5) $$(SERVER_HEADERS) Makefile $(wildcard games/*/game.mk) $(if $(wildcard $(4).d),,$(4)-missing-deps) | $$(BIN_DIR)
+$(4): $(2) $(5) Makefile $(wildcard games/*/game.mk) $(if $(wildcard $(4).d),,$(4)-missing-deps) | $$(BIN_DIR)
 	@$$(CC) $(3) -o $(4) $(5) $$(RPATH) $$(LDFLAGS) $(6)
 	@$$(CC) $(3) -MM -MP -MT $(4) $(5) > $(4).d.tmp && mv $(4).d.tmp $(4).d
 
@@ -409,8 +404,21 @@ include games/warcraft-3/game.mk
 check-standalone: $(CHECK_STANDALONE)
 	@echo "[check-standalone] ok"
 
-$(BIN_DIR)/%$(EXE_EXT): tools/%.c $(TOOL_DEPS) $(CLIENT_HEADERS) $(COMMON_HEADERS) | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(RENDERER_LIB) $(GAME_LIB) $(MENU_LIB)
-	@$(CC) $(CFLAGS) -o $@ $< \
+# The generic rule and the interpreter compile one source each. Keep their depfiles outside packaged bin/.
+# Multi-source tools need separate dependencies because -MF would overwrite the preceding source's file.
+TOOL_DEP_DIR := $(dir $(BIN_DIR))obj/tools
+TOOL_TRACKED := $(filter-out img2sysfont isoextract wc3setup imgdiff blp2jpg,$(TOOL_NAMES)) jass
+TOOL_TRACKED_BINS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXE_EXT),$(TOOL_TRACKED)))
+TOOL_DEPFILES := $(wildcard $(addprefix $(TOOL_DEP_DIR)/,$(addsuffix $(EXE_EXT).d,$(TOOL_TRACKED))))
+TOOL_DEPFLAGS = -MMD -MP -MF $(TOOL_DEP_DIR)/$(@F).d -MT $@
+$(TOOL_DEP_DIR):
+	@mkdir -p $@
+$(TOOL_TRACKED_BINS): | $(TOOL_DEP_DIR)
+$(filter-out $(patsubst $(TOOL_DEP_DIR)/%.d,$(BIN_DIR)/%,$(TOOL_DEPFILES)),$(TOOL_TRACKED_BINS)): missing-deps
+-include $(TOOL_DEPFILES)
+
+$(BIN_DIR)/%$(EXE_EXT): tools/%.c | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(RENDERER_LIB) $(GAME_LIB) $(MENU_LIB)
+	@$(CC) $(CFLAGS) $(TOOL_DEPFLAGS) -o $@ $< \
 		$(RPATH) $(LDFLAGS) -lsheet -lshared -ljass -lrenderer -lgame -lmenu $(LIBS) -lm -lz
 
 $(BIN_DIR)/img2sysfont$(EXE_EXT): tools/img2sysfont.c | $(BIN_DIR)

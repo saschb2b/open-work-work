@@ -1,4 +1,4 @@
-"""Check runner selection and the production commands target without a hosted runner."""
+"""Exercise CI selection, production build dependencies and port source lists on the host."""
 import os
 from pathlib import Path
 import shutil
@@ -115,6 +115,20 @@ $(eval $(call src_lib_schema,$(LIB_DIR)/sample.so,,sample,-fPIC,$(sources),))
         self.assertEqual(len(runs), 4)
         for i in range(4):
             self.assertTrue(any(f"{i}/4" in line and f"test-commands-{i}.xml" in line for line in runs))
+
+    def test_tool_compiles_record_actual_includes_outside_bin(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL")}
+        (ROOT / "build").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+            base = Path(folder).relative_to(ROOT)
+            result = subprocess.run(["make", "-n", "ability_map", "jass-tool", f"BIN_DIR={base}/bin",
+                                     f"LIB_DIR={base}/lib"], cwd=ROOT, env=env, text=True, capture_output=True, check=True)
+            for name in ("ability_map", "jass"):
+                with self.subTest(tool=name):
+                    line = next(s for s in result.stdout.splitlines() if f"tools/{name}.c" in s and " -o " in s)
+                    self.assertIn(" -MMD ", line)
+                    self.assertIn(f" -MF {base}/obj/tools/{name}.d ", line)
+                    self.assertIn(f" -MT {base}/bin/{name} ", line)
 
     def test_header_rebuild_missing_dependencies_and_source_removal(self):
         # Exercise the production rules in a private tree. A dry run cannot catch an unnecessary warm rebuild.
