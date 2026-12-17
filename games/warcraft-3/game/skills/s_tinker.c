@@ -34,11 +34,15 @@ uint32_t S_TinkerEngineeringRank(edict_t const *unit) {
 }
 
 uint32_t S_TinkerVariant(edict_t const *unit, uint32_t code) {
+    uint32_t const resolved = S_EngineeringResolve(unit, code);
     uint32_t const base = G_AbilityCode(code);
     uint32_t const rank = S_TinkerEngineeringRank(unit);
+    if (resolved != code) return resolved;
     /* Directly-authored variant rawcodes (e.g. a custom-map ANc2) remain
-     * authoritative rather than being silently replaced by the hero rank. */
-    if (code != base) return code;
+     * authoritative rather than being silently replaced by the hero rank.
+     * Keep the stock chain fallback only when ANeg carries no authored DataC..F
+     * text (minimal synthetic SLK test fixtures). */
+    if (code != base || !rank || S_EngineeringHasAuthoredPairs(unit)) return code;
     FOR_LOOP(i, 4) {
         if (base == tinker_variants[0][i]) {
             uint32_t const variant = tinker_variants[rank][i];
@@ -49,38 +53,35 @@ uint32_t S_TinkerVariant(edict_t const *unit, uint32_t code) {
 }
 
 float S_TinkerEngineeringMoveBonus(edict_t const *unit) {
-    uint32_t const rank = S_TinkerEngineeringRank(unit);
-    return rank ? MAX(0.0f, S_SpellData(TINKER_ENGINEERING, rank, 1)) : 0.0f;
+    return S_EngineeringMoveBonus(unit);
 }
 
 float S_TinkerEngineeringDamageBonus(edict_t const *unit) {
-    uint32_t const rank = S_TinkerEngineeringRank(unit);
-    return rank ? S_SpellData(TINKER_ENGINEERING, rank, 2) : 0.0f;
+    return S_EngineeringDamageBonus(unit);
 }
 
-static float tinker_form_stat(uint32_t engineering_rank, uint32_t data) {
-    uint32_t const variant = tinker_variants[MIN(engineering_rank, 3u)][2];
+static float tinker_form_stat(edict_t const *unit, uint32_t data) {
+    uint32_t const variant = S_TinkerVariant(unit, TINKER_ROBO_FORM);
     return G_AbilityData(variant)->id ? S_SpellData(variant, 1, data) : 0.0f;
 }
 
 float S_TinkerRoboArmor(edict_t const *unit) {
     return unit && unit->class_id == TINKER_ROBOT && !M_IsDead(unit) ?
-        tinker_form_stat(S_TinkerEngineeringRank(unit), 6) : 0.0f;
+        tinker_form_stat(unit, 6) : 0.0f;
 }
 
 int32_t S_TinkerRoboStrBonus(edict_t const *unit) {
     return unit && unit->class_id == TINKER_ROBOT && !M_IsDead(unit) ?
-        (int32_t)tinker_form_stat(S_TinkerEngineeringRank(unit), 5) : 0;
+        (int32_t)tinker_form_stat(unit, 5) : 0;
 }
 
 /* #2194: a killed Robo-Goblin keeps Nrob for the corpse, without the form's armor or Strength. The death
  * callback already sees these changes. Keep any script adjustment to the total armor made during the form. */
 void S_TinkerOnDeath(edict_t *unit) {
     if (unit->class_id != TINKER_ROBOT || !G_UnitIsHero(unit)) return;
-    uint32_t const rank = S_TinkerEngineeringRank(unit);
-    float const armor = unit->unit_state->armor_value - tinker_form_stat(rank, 6);
+    float const armor = unit->unit_state->armor_value - tinker_form_stat(unit, 6);
     doodadHero_t *hero = &unit->unit_state->hero;
-    hero->str = MAX(0, (int64_t)hero->str - (int32_t)tinker_form_stat(rank, 5));
+    hero->str = MAX(0, (int64_t)hero->str - (int32_t)tinker_form_stat(unit, 5));
     G_RecomputeHeroStats(unit);
     unit->unit_state->armor_value = armor;
 }
@@ -104,23 +105,18 @@ bool S_TinkerCanOrder(edict_t const *unit, uint32_t code, cstring_t order) {
 float S_TinkerDemolishMultiplier(edict_t const *attacker, edict_t const *target) {
     uint32_t code;
     if (!attacker || !target || attacker->class_id != TINKER_ROBOT ||
-        !G_UnitIsStructure(target) || S_SpellIsFriend((edict_t *)attacker, (edict_t *)target) ||
-        !G_UnitAbilityLevel(attacker, TINKER_DEMOLISH)) return 1.0f;
+        !G_UnitIsStructure(target) || S_SpellIsFriend((edict_t *)attacker, (edict_t *)target)) return 1.0f;
     code = S_TinkerVariant(attacker, TINKER_DEMOLISH);
+    if (!G_UnitAbilityLevel(attacker, code) && !G_UnitAbilityLevel(attacker, TINKER_DEMOLISH)) return 1.0f;
     return MAX(1.0f, S_SpellData(code, 1, 2));
 }
 
 /* Ranks live in hero.ranks and survive save/load and morphing unchanged. Rebuilding
- * Hero stats via G_HeroApplyLevel keeps Robo-Goblin's STR bonus synced across
- * Engineering Upgrade ranks and level-ups without mutating raw hero.str. */
+ * Hero stats via S_EngineeringOnChanged keeps Robo-Goblin's STR/armor and all custom
+ * ANeg bonuses synced across Engineering Upgrade ranks and level-ups. */
 void S_TinkerOnEngineeringLearned(edict_t *unit, uint32_t previous_rank) {
-    uint32_t const rank = S_TinkerEngineeringRank(unit);
-    if (!unit || !unit->unit_state || rank == previous_rank) return;
-    G_HeroApplyLevel(unit, unit->unit_state->hero.level);
-    G_InvalidateUnitInfoPanel(unit);
-    G_InvalidateUnitShortcutsForUnit(unit);
-    { gameClient_t *owner = G_GetPlayerClientByNumber(unit->s.player);
-      if (owner && owner->ps.number == unit->s.player) G_InvalidateCommands(owner); }
+    (void)previous_rank;
+    S_EngineeringOnChanged(unit);
 }
 
 static void tinker_robo_morph_finished(edict_t *unit) {

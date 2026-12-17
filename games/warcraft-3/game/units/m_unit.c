@@ -793,9 +793,9 @@ static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code
      * through dispatch so the alias's authored summon data and handler win. */
     FOR_LOOP(i, unit->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *hero_ability = unit->unit_state->ranks + i;
-        uint32_t code = hero_ability->code;
+        uint32_t code = hero_ability->level ? S_EngineeringResolve(unit, hero_ability->code) : 0;
         abilityitem_t item;
-        if (!hero_ability->level || !code || G_AbilityCode(code) != base_code) continue;
+        if (!code || G_AbilityCode(code) != base_code) continue;
         item = S_AbilityItem(code);
         if (item.ability && (item.ability->flags & AB_SPELL)) return code;
     }
@@ -803,15 +803,16 @@ static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code
         PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment) {
             uint32_t code = 0;
             abilityitem_t item;
-            if (strlen(token) != 4) continue;
+            if (strlen(token) != 4 || !G_ActorHasSkill(unit, token)) continue;
             memcpy(&code, token, sizeof(code));
+            code = S_EngineeringResolve(unit, code);
             if (G_AbilityCode(code) != base_code) continue;
             item = S_AbilityItem(code);
             if (item.ability && (item.ability->flags & AB_SPELL)) return code;
         }
     }
     FOR_LOOP(i, (unit->unit_state ? ARRAY_COUNT(unit->unit_state->overrides.added) : 0)) {
-        uint32_t code = unit->unit_state->overrides.added[i];
+        uint32_t code = S_EngineeringResolve(unit, unit->unit_state->overrides.added[i]);
         abilityitem_t item;
         if (!code || G_AbilityCode(code) != base_code) continue;
         item = S_AbilityItem(code);
@@ -2986,7 +2987,9 @@ static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
             if (G_HeroHasCandidateSkill(ent, abilcode)) return 0;
             base_code = G_AbilityCode(abilcode);
         }
-        if (G_AbilityCode(ha->code) == base_code && (abilcode == base_code || ha->code == base_code)) return ha->level;
+        if (G_AbilityCode(ha->code) == base_code &&
+            (abilcode == base_code || (ha->code == base_code && !G_HeroHasCandidateSkill(ent, ha->code))))
+            return ha->level;
     }
     return 0;
 }
@@ -3056,12 +3059,13 @@ bool G_HeroRetrainSkills(edict_t *ent) {
     for (uint32_t i = 0; i < MAX_HERO_ABILITIES; i++) {
         heroability_t *rank = ent->unit_state->ranks + i;
         if (!rank->level || !G_HeroHasCandidateSkill(ent, rank->code)) continue;
-        uint32_t const base = G_AbilityCode(rank->code);
-        if (base == MAKEFOURCC('A','a','m','k') || base == MAKEFOURCC('A','N','e','g'))
+        uint32_t const effective = S_EngineeringResolve(ent, rank->code);
+        uint32_t const base = G_AbilityCode(effective);
+        if (base == MAKEFOURCC('A','a','m','k') || S_EngineeringIsContainerOrUpgrade(effective))
             recompute_stats = true;
         /* Retire the ability's active state while its learned rank is still
          * available to its inverse. Do not install a permanent removal override. */
-        S_DisableAbility(ent, rank->code);
+        S_DisableAbility(ent, effective);
         rank->level = 0;
         rank->code = 0;
     }
@@ -3074,8 +3078,12 @@ bool G_HeroRetrainSkills(edict_t *ent) {
 }
 
 uint32_t G_UnitAbilityLevel(edict_t const *ent, uint32_t abilcode) {
-    uint32_t const hero_level = G_HeroSkillLevel(ent, abilcode);
+    bool eng_handled = false;
+    uint32_t const eng_level = S_EngineeringAbilityLevel(ent, abilcode, &eng_handled);
+    uint32_t hero_level;
     char id[5] = { 0 };
+    if (eng_handled) return eng_level;
+    hero_level = G_HeroSkillLevel(ent, abilcode);
     if (hero_level) {
         return hero_level;
     }
@@ -3110,26 +3118,32 @@ uint32_t G_UnitAbilityLevel(edict_t const *ent, uint32_t abilcode) {
 uint32_t G_UnitSetAbilityLevel(edict_t *ent, uint32_t abilcode, int32_t level) {
     heroability_t *existing;
     char id[5] = { 0 };
-    uint32_t current;
+    uint32_t current, slot_code;
 
     if (!ent || !abilcode) return 0;
     current = G_UnitAbilityLevel(ent, abilcode);
     if (!current) return 0;
     if (level < 1) level = 1;
-    existing = G_FindRuntimeAbility(ent, abilcode);
+    slot_code = S_EngineeringOwnedBase(ent, abilcode);
+    if (!slot_code) slot_code = abilcode;
+    existing = G_FindRuntimeAbility(ent, slot_code);
     if (existing) {
         existing->level = (uint32_t)level;
+        if (S_EngineeringIsContainerOrUpgrade(abilcode) || S_EngineeringIsContainerOrUpgrade(slot_code))
+            S_EngineeringOnChanged(ent);
         S_AuraProviderOwnershipChanged(ent);
         return existing->level;
     }
-    /* Unit owns the skill via abilList/added but has no heroabilities slot yet. */
-    memcpy(id, &abilcode, 4);
-    if (!G_ActorHasSkill(ent, id)) return 0;
+    /* Unit owns the skill via abilList/added/Spell Book but has no heroabilities slot yet. */
+    memcpy(id, &slot_code, 4);
+    if (!G_ActorHasSkill(ent, id) && !S_EngineeringOwnsContained(ent, slot_code)) return 0;
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t *ha = ent->unit_state->ranks + i;
         if (ha->level == 0) {
-            ha->code = abilcode;
+            ha->code = slot_code;
             ha->level = (uint32_t)level;
+            if (S_EngineeringIsContainerOrUpgrade(abilcode) || S_EngineeringIsContainerOrUpgrade(slot_code))
+                S_EngineeringOnChanged(ent);
             S_AuraProviderOwnershipChanged(ent);
             return ha->level;
         }
@@ -3190,7 +3204,8 @@ bool G_HeroHasCandidateSkill(edict_t const *ent, uint32_t abilcode) {
 
 uint32_t G_HeroSkillRequiredLevel(edict_t *ent, uint32_t abilcode) {
     AbilityData_t const *ability = G_AbilityData(abilcode);
-    uint32_t const current = G_HeroExactSkillLevel(ent, abilcode);
+    uint32_t const slot = S_EngineeringCandidateBase(ent, abilcode);
+    uint32_t const current = G_HeroExactSkillLevel(ent, slot ? slot : abilcode);
     uint32_t const base = ability->reqLevel > 0 ? (uint32_t)ability->reqLevel : 1;
     uint32_t const skip = ability->levelSkip > 0 ? (uint32_t)ability->levelSkip : G_HeroAbilityLevelSkip();
     return base + current * skip;
@@ -3198,15 +3213,14 @@ uint32_t G_HeroSkillRequiredLevel(edict_t *ent, uint32_t abilcode) {
 
 heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *next_level, uint32_t *required_level) {
     AbilityData_t const *ability;
-    uint32_t current;
-    uint32_t required;
+    uint32_t slot, current, required;
 
     if (next_level) *next_level = 0;
     if (required_level) *required_level = 0;
     if (!ent || (ent->aiflags & AI_ILLUSION) || M_IsDead(ent)) {
         return HERO_SKILL_ABSENT;
     }
-    if (!G_HeroHasCandidateSkill(ent, abilcode)) {
+    if (!(slot = S_EngineeringCandidateBase(ent, abilcode))) {
         return HERO_SKILL_ABSENT;
     }
     if (!G_IsUnitAbilityAvailable(ent, abilcode)) {
@@ -3217,7 +3231,7 @@ heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *nex
     if (!ability->id || ability->levels <= 0) {
         return HERO_SKILL_ABSENT;
     }
-    current = G_HeroExactSkillLevel(ent, abilcode);
+    current = G_HeroExactSkillLevel(ent, slot);
     if (next_level) *next_level = current + 1;
     if (current >= (uint32_t)ability->levels) {
         return HERO_SKILL_MAXED;
@@ -3235,19 +3249,20 @@ heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *nex
 }
 
 bool G_HeroLearnSkill(edict_t *ent, uint32_t abilcode) {
-    uint32_t const old_level = G_HeroExactSkillLevel(ent, abilcode);
+    uint32_t const slot = S_EngineeringCandidateBase(ent, abilcode);
+    uint32_t const old_level = slot ? G_HeroExactSkillLevel(ent, slot) : 0;
 
-    if (G_HeroSkillState(ent, abilcode, NULL, NULL) != HERO_SKILL_AVAILABLE) {
+    if (!slot || G_HeroSkillState(ent, abilcode, NULL, NULL) != HERO_SKILL_AVAILABLE) {
         return false;
     }
-    unit_learnability(ent, abilcode);
-    if (G_HeroExactSkillLevel(ent, abilcode) != old_level + 1) {
+    unit_learnability(ent, slot);
+    if (G_HeroExactSkillLevel(ent, slot) != old_level + 1) {
         return false;
     }
     if (!G_HeroModifySkillPoints(ent, -1)) {
         return false;
     }
-    if (G_AbilityCode(abilcode) == MAKEFOURCC('A','N','e','g'))
+    if (S_EngineeringIsContainerOrUpgrade(abilcode))
         S_TinkerOnEngineeringLearned(ent, old_level);
     else if (G_AbilityCode(abilcode) == MAKEFOURCC('A','a','m','k'))
         G_HeroApplyLevel(ent, ent->unit_state->hero.level);
@@ -3628,7 +3643,7 @@ bool G_HeroStripLevels(edict_t *ent, uint32_t levels) {
         AbilityData_t const *ability;
         uint32_t base, skip;
         if (!ha->level || !G_HeroHasCandidateSkill(ent, ha->code)) continue;
-        ability = G_AbilityData(ha->code);
+        ability = G_AbilityData(S_EngineeringResolve(ent, ha->code));
         if (!ability->id) continue;
         base = ability->reqLevel > 0 ? (uint32_t)ability->reqLevel : 1;
         skip = ability->levelSkip > 0 ? (uint32_t)ability->levelSkip : G_HeroAbilityLevelSkip();

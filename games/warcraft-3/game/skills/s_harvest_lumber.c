@@ -604,6 +604,7 @@ bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
     }
     if (code == MAKEFOURCC('A', 'h', 'a', 'r')) G_InvalidateUnitShortcutsForUnit(ent);
     S_EnableAbility(ent, code);
+    if (S_EngineeringIsContainerOrUpgrade(code)) S_EngineeringOnChanged(ent);
     S_AuraProviderOwnershipChanged(ent);
     { gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player); if (client) G_InvalidateCommands(client); }
     return true;
@@ -634,6 +635,7 @@ bool G_ActorRemoveSkill(edict_t *ent, uint32_t code) {
     if (index >= 0) skill_remove(ent->unit_state->overrides.permanent, &ARRAY_COUNT(ent->unit_state->overrides.permanent), index);
     S_DisableAbility(ent, code);
     S_SpellForgetUnitCooldowns(ent, code);
+    if (S_EngineeringIsContainerOrUpgrade(code)) S_EngineeringOnChanged(ent);
     S_AuraProviderOwnershipChanged(ent);
     { gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player); if (client) G_InvalidateCommands(client); }
     return true;

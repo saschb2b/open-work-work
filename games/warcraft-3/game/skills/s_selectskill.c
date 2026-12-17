@@ -28,8 +28,9 @@ static uint8_t SelectSkillButtons(edict_t *ent, gameCommandButton_t *buttons, ui
         gameCommandButton_t *button;
 
         if (strlen(abil) != 4 || count >= max_buttons) continue;
-        memcpy(abil_name, abil, 4);
-        memcpy(&abilcode, abil_name, sizeof(abilcode));
+        memcpy(&abilcode, abil, sizeof(abilcode));
+        abilcode = S_EngineeringResolve(ent, abilcode);
+        memcpy(abil_name, &abilcode, sizeof(abilcode));
         state = G_HeroSkillState(ent, abilcode, &next_level, &required_level);
         /* Player-wide availability suppresses learning as well as later use. */
         if (state == HERO_SKILL_ABSENT || state == HERO_SKILL_DISABLED || state == HERO_SKILL_MAXED) continue;

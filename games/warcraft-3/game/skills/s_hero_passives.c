@@ -267,6 +267,7 @@ abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code) {
             uint32_t alias = 0;
             if (strlen(token) != 4 || !G_ActorHasSkill(ent, token)) continue;
             memcpy(&alias, token, sizeof(alias));
+            alias = S_EngineeringResolve(ent, alias);
             if (aura_alias_matches_base(alias, base_code)) {
                 result.alias = alias;
                 result.level = 1;
@@ -275,10 +276,13 @@ abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code) {
         }
     }
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
-        uint32_t const alias = ent->unit_state->overrides.added[i];
-        if (!alias) continue;
-        memcpy(alias_name, &alias, 4);
-        if (G_ActorHasSkill(ent, alias_name) && aura_alias_matches_base(alias, base_code)) {
+        uint32_t const raw = ent->unit_state->overrides.added[i];
+        uint32_t alias;
+        if (!raw) continue;
+        memcpy(alias_name, &raw, 4);
+        if (!G_ActorHasSkill(ent, alias_name)) continue;
+        alias = S_EngineeringResolve(ent, raw);
+        if (aura_alias_matches_base(alias, base_code)) {
             result.alias = alias;
             result.level = 1;
             return result;
@@ -286,8 +290,9 @@ abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code) {
     }
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *hero = ent->unit_state->ranks + i;
-        if (hero->level && aura_alias_matches_base(hero->code, base_code)) {
-            result.alias = hero->code;
+        uint32_t const alias = hero->level ? S_EngineeringResolve(ent, hero->code) : 0;
+        if (alias && aura_alias_matches_base(alias, base_code)) {
+            result.alias = alias;
             result.level = hero->level;
             return result;
         }
@@ -407,6 +412,7 @@ static void aura_resolve_owned_abilities_uncached(edict_t *ent, auraAbilityRef_t
             uint32_t alias = 0, mask;
             if (strlen(token) != 4) continue;
             memcpy(&alias, token, sizeof(alias));
+            alias = S_EngineeringResolve(ent, alias);
             mask = aura_owned_family_mask(alias);
             if (!mask) continue;
 #ifdef BZ_TESTS
@@ -417,12 +423,13 @@ static void aura_resolve_owned_abilities_uncached(edict_t *ent, auraAbilityRef_t
         }
     }
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
-        uint32_t const alias = ent->unit_state->overrides.added[i];
-        uint32_t mask;
-        if (!alias) continue;
+        uint32_t const raw = ent->unit_state->overrides.added[i];
+        uint32_t alias, mask;
+        if (!raw) continue;
+        alias = S_EngineeringResolve(ent, raw);
         mask = aura_owned_family_mask(alias);
         if (!mask) continue;
-        memcpy(alias_name, &alias, 4);
+        memcpy(alias_name, &raw, 4);
 #ifdef BZ_TESTS
         test_aura_ownership_checks++;
 #endif
@@ -449,8 +456,9 @@ static void aura_resolve_owned_abilities_uncached(edict_t *ent, auraAbilityRef_t
     FOR_LOOP(i, (ent->unit_state ? MAX_HERO_ABILITIES : 0)) {
         heroability_t const *hero = ent->unit_state->ranks + i;
         if (hero->level) {
-            uint32_t const mask = aura_owned_family_mask(hero->code);
-            if (mask) aura_record_owned_alias(resolved, hero->code, hero->level, mask);
+            uint32_t const alias = S_EngineeringResolve(ent, hero->code);
+            uint32_t const mask = aura_owned_family_mask(alias);
+            if (mask) aura_record_owned_alias(resolved, alias, hero->level, mask);
         }
     }
 }
@@ -527,6 +535,7 @@ static auraAbilityRef_t unit_ability_with_proc(edict_t *ent, abilityProc_t proc)
             abilityitem_t item;
             if (strlen(token) != 4 || !G_ActorHasSkill(ent, token)) continue;
             memcpy(&alias, token, sizeof(alias));
+            alias = S_EngineeringResolve(ent, alias);
             item = S_AbilityItem(alias);
             if (item.ability && item.ability->proc == proc) {
                 result.alias = alias; result.level = 1; return result;
@@ -534,22 +543,27 @@ static auraAbilityRef_t unit_ability_with_proc(edict_t *ent, abilityProc_t proc)
         }
     }
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
-        uint32_t const alias = ent->unit_state->overrides.added[i];
+        uint32_t const raw = ent->unit_state->overrides.added[i];
+        uint32_t alias;
         abilityitem_t item;
-        if (!alias) continue;
-        memcpy(alias_name, &alias, 4);
+        if (!raw) continue;
+        memcpy(alias_name, &raw, 4);
+        if (!G_ActorHasSkill(ent, alias_name)) continue;
+        alias = S_EngineeringResolve(ent, raw);
         item = S_AbilityItem(alias);
-        if (G_ActorHasSkill(ent, alias_name) && item.ability && item.ability->proc == proc) {
+        if (item.ability && item.ability->proc == proc) {
             result.alias = alias; result.level = 1; return result;
         }
     }
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *hero = ent->unit_state->ranks + i;
+        uint32_t alias;
         abilityitem_t item;
         if (!hero->level) continue;
-        item = S_AbilityItem(hero->code);
+        alias = S_EngineeringResolve(ent, hero->code);
+        item = S_AbilityItem(alias);
         if (item.ability && item.ability->proc == proc) {
-            result.alias = hero->code; result.level = hero->level; return result;
+            result.alias = alias; result.level = hero->level; return result;
         }
     }
     return result;

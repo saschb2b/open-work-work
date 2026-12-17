@@ -516,8 +516,10 @@ static slkField_t const ability_schema[] = {
     AB_ID_LEVELS("DataA", 0), AB_ID_LEVELS("DataB", 1), AB_ID_LEVELS("DataC", 2),
     AB_ID_LEVELS("DataD", 3), AB_ID_LEVELS("DataE", 4), AB_ID_LEVELS("DataF", 5),
     AB_ID_LEVELS("DataG", 6), AB_ID_LEVELS("DataH", 7), AB_ID_LEVELS("DataI", 8),
-    /* Channel's Base Order ID (ANcl DataF, "channel") is an order string, which neither view above keeps. Only the
-     * columns a consumer reads get the text view: every row's cells are copied, and the file has ~800 rows. */
+    /* String Data slots read by gameplay: Spell Book's spell list (Aspb DataA), Engineering Upgrade's
+     * rawcode replacement pairs (ANeg DataC..DataF), and Channel's Base Order ID (ANcl DataF). */
+    AB_TX_LEVELS("DataA", 0),
+    AB_TX_LEVELS("DataC", 2), AB_TX_LEVELS("DataD", 3), AB_TX_LEVELS("DataE", 4),
     AB_TX_LEVELS("DataF", 5),
     AB_F_LEVELS("UnitID", unitID, STB_SLK_FOURCC),
     AB_F_LEVELS("BuffID", buffID, STB_SLK_STR),
@@ -2057,6 +2059,12 @@ static void ApplyMapAbilityMod(mapAbilityOverride_t *override, unitModification_
     case MAKEFOURCC('a','p','r','i'):
         if (mod->type == mod_int) override->row.priority = (int32_t)*(uint32_t const *)mod->data;
         return;
+    case MAKEFOURCC('a','h','e','r'):
+        if (mod->type == mod_int) override->row.hero = *(uint32_t const *)mod->data != 0;
+        return;
+    case MAKEFOURCC('a','i','t','e'):
+        if (mod->type == mod_int) override->row.item = *(uint32_t const *)mod->data != 0;
+        return;
     case MAKEFOURCC('a','t','a','r'):
         if (UnitModificationString(mod) && (slot = MapAbilityOverrideLevel(override, mod->level)))
             slot->targs = (cstring_t)mod->data;
@@ -2083,19 +2091,21 @@ static void ApplyMapAbilityMod(mapAbilityOverride_t *override, unitModification_
         break;
     }
 
-    /* W3A dataPointer is one-based: 1..9 address DataA..DataI. */
-    if (mod->dataPointer >= 1 && mod->dataPointer <= 9 &&
-        (slot = MapAbilityOverrideLevel(override, mod->level))) {
-        if (mod->type == mod_int) {
-            slot->data[mod->dataPointer - 1].number = (float)*(uint32_t const *)mod->data;
-            slot->data[mod->dataPointer - 1].id = *(uint32_t const *)mod->data;
-        } else if (mod->type == mod_real || mod->type == mod_unreal) {
-            slot->data[mod->dataPointer - 1].number = *(float const *)mod->data;
-        } else if (UnitModificationString(mod)) {
-            /* A string field (Channel's Base Order ID, Ncl6) was dropped here, so a custom Channel kept its base's
-             * "channel". Its text lives as long as the map's object data, as atar's targs above does. */
-            slot->data[mod->dataPointer - 1].text = (cstring_t)mod->data;
-        }
+    /* W3A dataPointer is one-based: 1..9 address DataA..DataI; fall back to AbilityMetaData's data index when omitted. */
+    { uint32_t ptr = mod->dataPointer;
+      if (!ptr && meta && meta->field && !strcmp(meta->field, "Data") && meta->data >= 1 && meta->data <= 9)
+          ptr = (uint32_t)meta->data;
+      if (ptr >= 1 && ptr <= 9 && (slot = MapAbilityOverrideLevel(override, mod->level))) {
+          if (mod->type == mod_int) {
+              slot->data[ptr - 1].number = (float)*(uint32_t const *)mod->data;
+              slot->data[ptr - 1].id = *(uint32_t const *)mod->data;
+          } else if (mod->type == mod_real || mod->type == mod_unreal) {
+              slot->data[ptr - 1].number = *(float const *)mod->data;
+          } else if (UnitModificationString(mod)) {
+              /* A string field (Channel's Base Order ID Ncl6, ANeg Neg3..6, Aspb spb1) lives as long as the map's object data. */
+              slot->data[ptr - 1].text = (cstring_t)mod->data;
+          }
+      }
     }
 }
 

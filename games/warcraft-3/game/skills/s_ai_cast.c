@@ -867,18 +867,10 @@ static bool ai_cast_hit(edict_t *unit, uint32_t code, float life) {
 /* The unit's spells in the order it carries them: the unit type's list, abilities added at run time, then a
  * hero's learned skills. A positive hit_life selects damage reactions instead of the ordinary cast turn. */
 static bool ai_cast_any(edict_t *unit, bool idle, float hit_life) {
-    uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES], count = 0;
-    uint32_t const capacity = sizeof(codes) / sizeof(*codes), *added = unit->unit_state->overrides.added;
+    uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES];
+    uint32_t const count = S_EngineeringCollectUnitAbilities(unit, codes, sizeof(codes) / sizeof(*codes));
     bool cast = false;
 
-    if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
-        PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment)
-            if (strlen(token) == 4 && count < capacity) memcpy(codes + count++, token, 4);
-    }
-    FOR_LOOP(i, MAX_ABILITIES)
-        if (added[i] && count < capacity) codes[count++] = added[i];
-    FOR_LOOP(i, MAX_HERO_ABILITIES)
-        if (unit->unit_state->ranks[i].level && count < capacity) codes[count++] = unit->unit_state->ranks[i].code;
     S_SpellIssues(unit); /* its casts issue their orders first, as 1.29.2's do (#872) */
     FOR_LOOP(i, count)
         if ((cast = hit_life > 0 ? ai_cast_hit(unit, codes[i], hit_life) : ai_cast_code(unit, codes[i], idle))) break;
