@@ -84,8 +84,9 @@ static bool earthquake_allows_unit(uint32_t code, cstring_t targets, edict_t *ca
     (void)targets;
     return true;
 #else
-    return S_SpellTargetHasToken(targets, "friend", NULL) || S_SpellTargetHasToken(targets, "enemy", NULL) ||
-        S_SpellTargetHasToken(targets, "neutral", NULL) || S_SpellIsEnemy(caster, target);
+    return (S_SpellTargetMask(targets) & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES) |
+                                          BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_NEUTRAL))) != 0 ||
+           S_SpellIsEnemy(caster, target);
 #endif
 }
 
@@ -93,8 +94,9 @@ static bool earthquake_hits_destructable(edict_t *target, cstring_t targets, flo
     if (!target || !target->inuse || (target->targtype != TARG_TREE && target->targtype != TARG_DEBRIS)) return false;
     if (!G_IsDestructable(target) || G_GetDestructable(target)->dead) return false;
     if (targets && *targets) {
-        if (target->targtype == TARG_TREE && !S_SpellTargetHasToken(targets, "tree", NULL)) return false;
-        if (target->targtype == TARG_DEBRIS && !S_SpellTargetHasToken(targets, "debris", NULL)) return false;
+        uint32_t const mask = S_SpellTargetMask(targets);
+        if (target->targtype == TARG_TREE && !(mask & BZ_TARG_BIT(TARG_TREE))) return false;
+        if (target->targtype == TARG_DEBRIS && !(mask & BZ_TARG_BIT(TARG_DEBRIS))) return false;
     }
     return Vector2_distance(&target->s.origin2, origin) <= radius;
 }
@@ -803,7 +805,8 @@ BZ_ABILITY_PROC(CAbilityMassTeleport) {
          * its retail friendly-destination rule explicitly. */
         if (spell && spell->code == MAKEFOURCC('A','H','m','t')) {
             abilityLevel_t const *row = G_AbilityLevel(spell->code, S_SpellLevel(ent, spell->code));
-            if (row && row->targs && !strstr(row->targs, "player") && !strstr(row->targs, "ally") &&
+            if (row && row->targs &&
+                !(S_SpellTargetMask(row->targs) & (BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_ALLIES))) &&
                 !S_SpellIsFriend(ent, target)) return false;
         }
 #endif

@@ -938,6 +938,10 @@ bool S_UnitInvulnerable(edict_t const *unit);
 bool S_SpellAllowsTarget(uint32_t code, edict_t *caster, edict_t *target);
 bool S_TryBlockSpellShield(edict_t *caster, uint32_t code, edict_t *target);
 bool S_SpellShieldImpactDeferred(uint32_t code);
+#define BZ_TARG_BIT(type) (1u << (uint32_t)(type)) // bitmask entry for TARGTYPE in S_SpellTargetMask
+uint32_t S_SpellTargetMask(cstring_t targets);
+bool S_SpellTargetHasType(cstring_t targets, TARGTYPE type);
+bool S_SpellAllowsAreaTargetLevel(uint32_t code, uint32_t level, edict_t *caster, edict_t *target);
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target);
 bool S_SpellTargetHasToken(cstring_t targets, cstring_t full, cstring_t short_name);
 bool S_SpellAllowsCorpseTarget(uint32_t code, edict_t *caster, edict_t *target);

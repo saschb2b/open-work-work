@@ -196,7 +196,7 @@ static void acid_bomb_hit(edict_t *missile) {
         FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) &&
                       (!primary || (G_UnitTargetType(unit) == TARG_AIR) == air) &&
                       Vector2_distance(&unit->s.origin2, &point) <= area &&
-                      S_SpellAllowsAreaTarget(missile->class_id, caster, unit)) {
+                      S_SpellAllowsAreaTargetLevel(missile->class_id, rank, caster, unit)) {
             acid_bomb_apply(caster, missile->class_id, rank, unit, unit == primary);
         }
     }

@@ -7,15 +7,20 @@ static bool self_destruct_allows(uint32_t code, edict_t *caster, edict_t *target
 		return false;
 	targets = G_AbilityLevel(code, 1)->targs;
 	if (!targets) return true;
-	if ((strstr(targets, "air") || strstr(targets, "ground") || strstr(targets, "structure")) &&
-		!(strstr(targets, "air") && G_UnitTargetType(target) == TARG_AIR) &&
-		!(strstr(targets, "ground") && G_UnitTargetType(target) == TARG_GROUND) &&
-		!(strstr(targets, "structure") && G_UnitIsStructure(target)))
-		return false;
-	if (strstr(targets, "enemy") && S_SpellIsEnemy(caster, target)) return true;
-	if (strstr(targets, "neutral") && target->s.player < MAX_PLAYERS && level.mapinfo &&
-		level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) return true;
-	return !strstr(targets, "friend") && !strstr(targets, "enemy") && !strstr(targets, "neutral");
+	{
+		uint32_t const mask = S_SpellTargetMask(targets);
+		if (mask & BZ_TARG_BIT(TARG_NONE)) return false;
+		if ((mask & (BZ_TARG_BIT(TARG_AIR) | BZ_TARG_BIT(TARG_GROUND) | BZ_TARG_BIT(TARG_STRUCTURE))) &&
+			!((mask & BZ_TARG_BIT(TARG_AIR)) && G_UnitTargetType(target) == TARG_AIR) &&
+			!((mask & BZ_TARG_BIT(TARG_GROUND)) && G_UnitTargetType(target) == TARG_GROUND) &&
+			!((mask & BZ_TARG_BIT(TARG_STRUCTURE)) && G_UnitIsStructure(target)))
+			return false;
+		if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(caster, target)) return true;
+		if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && target->s.player < MAX_PLAYERS && level.mapinfo &&
+			level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) return true;
+		return !(mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES) | BZ_TARG_BIT(TARG_ENEMIES) |
+		                 BZ_TARG_BIT(TARG_NEUTRAL)));
+	}
 }
 
 /* Destructables use their own damage lifecycle and have no player alliance.
@@ -29,13 +34,16 @@ static bool self_destruct_allows_destructable(uint32_t code, uint32_t level, edi
     row = G_AbilityLevel(code, level);
     targets = row ? row->targs : NULL;
     if (!targets) return false;
-    switch (target->targtype) {
-    case TARG_TREE:       return strstr(targets, "tree") != NULL;
-    case TARG_WALL:       return strstr(targets, "wall") != NULL || strstr(targets, "debris") != NULL;
-    case TARG_DEBRIS:     return strstr(targets, "debris") != NULL;
-    case TARG_BRIDGE:     return strstr(targets, "bridge") != NULL;
-    case TARG_DECORATION: return strstr(targets, "decoration") != NULL;
-    default:              return false;
+    {
+        uint32_t const mask = S_SpellTargetMask(targets);
+        switch (target->targtype) {
+        case TARG_TREE:       return (mask & BZ_TARG_BIT(TARG_TREE)) != 0;
+        case TARG_WALL:       return (mask & (BZ_TARG_BIT(TARG_WALL) | BZ_TARG_BIT(TARG_DEBRIS))) != 0;
+        case TARG_DEBRIS:     return (mask & BZ_TARG_BIT(TARG_DEBRIS)) != 0;
+        case TARG_BRIDGE:     return (mask & BZ_TARG_BIT(TARG_BRIDGE)) != 0;
+        case TARG_DECORATION: return (mask & BZ_TARG_BIT(TARG_DECORATION)) != 0;
+        default:              return false;
+        }
     }
 }
 
