@@ -103,6 +103,9 @@ Warcraft III assets and game data, plus the repository's own checks.
     that writes its file later needs a larger one. `--import` writes a file into the map under PATH first (repeatable), e.g.
     `war3mapMisc.txt=build/misc.txt` for other gameplay constants. [Comparison](../docs/retail-measurement.md#repeatable-comparisons).
     `tests/test_parity_workflow.py` covers both commands in `make test-render-harness`.
+  - `tower-bench [--ensure|--record] [--misc FILE]` compares a generated TFT firing range with retail
+    and writes CSV and JSON under `build/tower-bench/`. [Cases and replay](../docs/games/warcraft-3/tower-defense.md#tower-benchmark).
+    `tests/test_oww_tower_bench.py` covers the generator and reports in `make test-render-harness`.
   - `shot START --do "wait 2; click 640 400; key Escape; shot a"` (or `--do-file FILE`), `retail MAP --do "..."`:
     one input script for both engines, with clicks, drags, keys, typed text, chat cheats and named shots
     (`oww_input.py`, [input scripts](../docs/running-the-game.md#input-scripts)). `tests/test_oww_input.py`.

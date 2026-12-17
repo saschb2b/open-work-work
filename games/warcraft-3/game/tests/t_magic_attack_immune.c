@@ -164,11 +164,11 @@ TEST(wc3_magic_attack_immune, second_non_magic_attack_is_used_on_a_spell_immune_
     T_ASSERT(fix.ok && fix.mage && fix.foe);
     if (fix.mage && fix.foe) {
         float const life = fix.foe->health.value;
-        T_ASSERT(S_LocustAttackWeapon(fix.mage, fix.foe) == &fix.mage->unit_state->attack1);
+        T_ASSERT(S_AttackWeapon(fix.mage, fix.foe) == &fix.mage->unit_state->attack1);
         T_EQ(G_AttackDamage(fix.mage, fix.foe, 100), 125);
         fix.foe->data.UnitAbilities = &magic_immune_abilities;
         T_ASSERT(S_AttackCanTarget(fix.mage, fix.foe));
-        T_ASSERT(S_LocustAttackWeapon(fix.mage, fix.foe) == &fix.mage->unit_state->attack2);
+        T_ASSERT(S_AttackWeapon(fix.mage, fix.foe) == &fix.mage->unit_state->attack2);
         T_EQ(G_AttackDamage(fix.mage, fix.foe, 100), 200);
         magic_run_seconds(3);
         T_ASSERT(magic_attacks(&fix));

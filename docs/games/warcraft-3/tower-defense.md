@@ -4,6 +4,62 @@ Counter-Strike TD 4.0 Beta 34 builds its early towers from an unarmed building (
 Fel Orc Grunts (`u008`) with 16,000 life. The similar rawcode `o008` is a Peon used to sell a tower.
 The [map sweep](custom-map-compatibility.md#tower-defense) covers other tower defense maps.
 
+## Tower benchmark
+
+Start here for a damage, targeting or attack-effect report. The same generated TFT map runs in retail
+1.29.2 and in the native game. It needs the player's game data and no downloaded tower defense map.
+
+```sh
+python3 tools/oww.py tower-bench --ensure
+python3 tools/oww.py tower-bench
+python3 tools/oww.py test wc3-engine 'wc3_tower_effects.*'
+```
+
+`--ensure` saves a reference only after two identical, complete retail runs. The second command replays
+against that reference after a build. Use `--record` to measure again. To test custom gameplay constants,
+add `--misc build/misc.txt` to both commands with a local `war3mapMisc.txt`. Changes to the generated map
+or game archives need their own [reference](../../retail-measurement.md#repeatable-comparisons).
+
+Look in `build/tower-bench/` (or `custom/` under it for `--misc`). Open `tower-bench.w3x` to inspect
+the range. Filter `comparison.csv` for nonzero `delta` (native minus retail). Damage and life fields
+ending in `_x100` are integer hundredths. `comparison.json` lists all differences and the reference key.
+Exit 0 means every measured field matches, 1 means differences, and 2 means the run failed. A missing
+or duplicate row, a missing unit or damage from another lane invalidates the run.
+
+`tools/oww_tower_bench.py` builds the object data and passes the cases to `tools/parity/tower_bench.j`.
+Extend the weapon or effect lists there to test a shared rule once across variants.
+
+| Cases | Measurement |
+|---|---|
+| 49 `attack`, 14 `armor` | All seven attack types against seven defense types at zero armor, then each attack at −4 and +4 medium armor. |
+| 8 `weapon`, 2 `point` | All weapon deliveries with a unit target, plus Attack Ground for artillery and artillery line. |
+| 88 `effect` | Each weapon with Frost Attack, Frost Breath, Poison Sting, Slow Poison, Venom Spears, Feedback, Incinerate, or an innate Fire, Frost, Venom or Corruption orb. |
+| 16 `target`, `dual`, `immune` and `rate` | Air, ground and building masks, both weapon slots, spell immunity and two cooldowns. |
+| 1,078 `script` | `UnitDamageTarget` for all 7 attack types × 22 damage types × 7 defenses, with 100 damage and +4 armor. Includes fire, cold, lightning and poison. |
+
+Each of the 177 physical lanes aims a tower at a stationary, non-regenerating 4,096 HP target 384 units
+away. Its main attack rolls 99 + 1d1. Behind the target, extra units sample area damage at 64, 160, 256
+and 384 units. At 1.5 seconds the script reads movement speed, armor, negative buff counts and four buff
+IDs. At four seconds it reports attack starts, primary damage callbacks (including zero), first and total
+event damage, life lost and mana. The separate script table measures life lost only.
+
+### Results and open cases
+
+Stock data and a second run with `DefenseArmor=0.10` and changed `DamageBonusNormal` and `DamageBonusPierce`
+agreed with retail in 1,228 of 1,255 cases after the combat fixes. All attack, armor, script, target,
+dual, immunity and point cases matched. Keep the remaining differences visible on replay.
+
+- **20 line cases.** On unit orders, `mline` and `aline` hit the unit 160 behind the target here. Retail
+  skipped it and dealt full damage at 256, where our `aline` applied quarter damage. Sampling every four
+  units showed separate hits about 0.2 seconds apart. See [line weapons](attack-damage.md#line-weapons).
+- **6 poison cases.** Normal and instant hits expose `Bpoi` or `Bspo` here. Retail reported the second
+  token (`Bpsd` or `Bssd`) in a repeated-shot control. Damage, speed and counts agree. Check removal and
+  refresh with both tokens before changing [poison status handling](poison-attacks.md).
+- **1 fast attack.** A 0.3-second cooldown produced 13 starts in retail and 12 here, with 11 hits in both.
+
+The range isolates engine behavior. It does not cover every combination of stacked abilities, moving
+targets, custom trigger logic or visual effects. Use the wave controls below for movement and acquisition.
+
 ## What to measure
 
 Work on a local copy. Inspect the map's triggers with

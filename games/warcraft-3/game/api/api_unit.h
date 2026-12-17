@@ -849,7 +849,9 @@ static int32_t api_unit_count_buffs(jass_t *j) {
         uint32_t const side = unit_status_side(status);
         uint32_t const kind = status->buff_flags & (WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_PHYSICAL);
         if (sides && side && !(sides & side)) continue;
-        if (kinds && kind && !(kinds & kind)) continue;
+        /* UnitCountBuffsEx requires every requested kind. Selecting both magic and physical
+         * excluded even a visible Frost Attack or Poison Attack buff in 1.29.2. */
+        if ((kind & kinds) != kinds) continue;
         count++;
     }
     return count;
