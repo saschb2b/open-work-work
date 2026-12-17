@@ -58,6 +58,7 @@ static umove_t attack_move_ranged_cooldown;
 #define LIGHTNING_ATTACK_ABILITY MAKEFOURCC('A','l','i','t')
 #define LIGHTNING_ATTACK_BOLT_MS 250u
 #define NEGATIVE_ARMOR_CAP 20.0f // armor points; 1.29.2 counted -30 armor as -20 (#1669); caps the damage bonus
+#define ATTACK_POST_HIT_MIN_MS 20u // ms after a nonzero damage point before another swing (1.29.2 td-wave.j)
 #define ID_ORB_OF_VENOM MAKEFOURCC('o','v','e','n')
 #define ID_POISON_ORB_ABILITY MAKEFOURCC('A','p','o','2')
 #define ID_ORB_OF_SLOW MAKEFOURCC('o','s','l','o')
@@ -1862,7 +1863,7 @@ static void throw_missile(edict_t *ent) {
      * where the projectile left: the Firelord's lava ball (Attack 1.167 s, dmgpt1 0.5), a Forest Troll's spear
      * (Attack - 1 1.5 s, dmgpt1 0.3). 1.29.2 plays the sequence to its end (tools/parity/probes/attack-animation-tail.j:
      * the Troll's raise and crouch run 0.6 to 1.2 s past its backswing). The tail stays in the attack move, where
-     * ai_ranged starts the next shot when cooldown and backswing allow (attack_swing_again), so a sequence longer than
+     * ai_ranged starts the next shot when cooldown allows (attack_swing_again), so a sequence longer than
      * the cooldown still does not stretch the cadence; the sequence's end enters recovery (attack_ranged_cooldown).
      * A model without a finite attack sequence enters it here, as damage_target does. */
     if (S_AttackCanTarget(ent, ent->goalentity) && !attack_animation_can_finish(ent))
@@ -1875,6 +1876,19 @@ static void throw_missile(edict_t *ent) {
 //    gi.WriteShort(Vector2_len(&dir) * 1000 / ent->unit_state->attack1.projectile.speed);
 //    gi.WriteAngle(atan2(dir.y, dir.x));
 //    gi.multicast(&ent->s.origin, MULTICAST_PHS);
+}
+
+/* A fast weapon can hit and become ready on the same server frame. Waiting for the next think
+ * loses the part of cooldown already spent. The hit itself can kill, redirect or enter recovery. */
+static void attack_run_windup(edict_t *ent, void (*hit)(edict_t *), void (*start)(edict_t *)) {
+    umove_t const *move = ent->currentmove;
+    edict_t const *target = ent->goalentity;
+    if (ent->wait <= 0.0f) return;
+    unit_runwait(ent, hit);
+    if (ent->currentmove != move || ent->goalentity != target || ent->wait > 0.0f || attack_is_cooling_down(ent)) return;
+    if (attack_stop_if_target_invalid(ent) || attack_target_out_of_base_range(ent) ||
+        attack_target_too_close(ent) || G_TryUnitSwingAutocast(ent)) return;
+    attack_swing_again(ent, start);
 }
 
 static void ai_melee(edict_t *ent) {
@@ -1906,7 +1920,7 @@ static void ai_melee(edict_t *ent) {
         ent->wait = (ent->unit_state->attack_hit_time - G_Time()) / 1000.0f;
         return;
     }
-    unit_runwait(ent, damage_target);
+    attack_run_windup(ent, damage_target, attack_melee);
 }
 
 static void ai_ranged(edict_t *ent) {
@@ -1925,11 +1939,11 @@ static void ai_ranged(edict_t *ent) {
         return;
     }
     /* Once the shot is gone (wait spent) the rest of the sequence is time between two shots, as for a swing
-     * (ai_melee): the autocast turn of ai_ranged_cooldown, and the next shot when cooldown and backswing have run out. */
+     * (ai_melee): the autocast turn of ai_ranged_cooldown, and the next shot when cooldown has run out. */
     if (ent->wait <= 0.0f && (G_TryUnitSwingAutocast(ent) || attack_swing_again(ent, attack_ranged))) return;
     if (ent->wait > 0.0f && G_TryUnitWindupAutocast(ent)) return; /* Fix (#1247): the scan's turn comes in the windup too */
     unit_facegoal(ent);
-    unit_runwait(ent, throw_missile);
+    attack_run_windup(ent, throw_missile, attack_ranged);
 }
 
 static float attack_minimum_range(edict_t const *ent) {
@@ -2062,7 +2076,9 @@ static bool attack_target_out_of_swing_range(edict_t *ent) {
  * throughout uacq and chase normally; Hold Position keeps its separate
  * disable-chase lifecycle. */
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
-    if (S_UnitIsDisarmed(attacker) || !S_AttackCanTarget(attacker, target)) return false;
+    /* Script-hidden units (ShowUnit(u, false)) do not auto-acquire in 1.29.2 (Legion TD #2738); explicit orders stay live. */
+    if (S_UnitIsDisarmed(attacker) || G_UnitHasFlag(attacker, UNIT_FLAG_SCRIPT_HIDDEN) ||
+        !S_AttackCanTarget(attacker, target)) return false;
     /* An instant cast's hold: the unit acquires nothing itself until its next ordinary order (#1521). */
     if (attacker->orders && attacker->orders->acquire_held) return false;
     /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
@@ -2110,20 +2126,14 @@ static int32_t attack_turn(edict_t *ent) {
                MIN(attack_since(st->attack_cooldown_end_time), attack_since(st->attack_backswing_end_time)));
 }
 
-/* Fix (#1702): the next swing of an attacker standing in reach and facing its target begins at its weapon deadline,
- * not at the frame after it: 1.29.2's swings came exactly one cooldown apart (a Footman every 1.350 s, a Paladin of 13
- * Agility every 1.587/1.588 s; combat-attacks.j), where ours began on the first 100 ms frame after the deadline and
- * counted the next one from there, rounding every cooldown up (1.400, 1.600). attack_turn's lag is 0 for an attacker
- * that already faced its target, and the animation's end (attack_melee_cooldown) started the next swing on its frame,
- * so a cooldown that ran out within this frame, after the backswing, gives the lag instead: attack_swing then counts
- * the next deadline and the damage point from it. Never more than one frame: a swing held longer (a turn, an
- * autocast) starts when it starts; a backswing that holds it, ending on a hit's frame, carries nothing. The swing
- * itself, its event and its animation stay on this frame. */
+/* Fix (#1702): a standing attacker already facing its target repeats at its weapon deadline. Rounding
+ * up to the next frame stretched a Footman's 1.350 s to 1.400 s and a Paladin's 1.587 s to 1.600 s.
+ * Carry at most this frame into the next hit and deadline. Longer holds (turn, autocast) start when
+ * released. The event and animation stay on this frame. A continuing swing can cut backswing (#2737). */
 static int32_t attack_carry(edict_t const *ent) {
     unitState_t const *st = ent->unit_state;
     int32_t const late = attack_since(st->attack_cooldown_end_time);
-    return st->attack_cooldown_end_time && late < FRAMETIME &&
-        (int32_t)(st->attack_cooldown_end_time - st->attack_backswing_end_time) >= 0 ? late : 0;
+    return st->attack_cooldown_end_time && late < FRAMETIME ? late : 0;
 }
 
 /* attack_turn for an attacker standing in reach between swings: one that faced its target before this frame's turn
@@ -2154,14 +2164,15 @@ static void attack_swing(edict_t *ent, void (*start)(edict_t *), int32_t lag) {
     attack_backdate(ent, lag);
 }
 
-/* Fix (#874): once a swing's hit is dealt (wait spent) and its weapon cooldown and backswing have run out, the next
+/* Fix (#874): once a swing's hit is dealt (wait spent) and its weapon cooldown has run out, the next
  * swing starts, cutting the rest of the animation, as 1.29.2's does; it waited for the animation's end (the move's
  * endfunc), so a creep Blademaster whose 1.167 s Attack outlasted his 0.994 s cooldown swung every 1.2 s and missed
  * every sixth second of 1.29.2's hits. A shot's tail does the same with `start` attack_ranged. Says whether it took
  * the tick: it turns first when the target moved. */
 static bool attack_swing_again(edict_t *ent, void (*start)(edict_t *)) {
     int32_t lag;
-    if (ent->wait > 0.0f || attack_is_cooling_down(ent) || attack_backswing_remaining(ent) > 0.0f) return false;
+    /* In 1.29.2 backswing holds order end and chases, never the next swing against a continuing target (#2737). */
+    if (ent->wait > 0.0f || attack_is_cooling_down(ent)) return false;
     if ((lag = attack_turn_carry(ent)) >= 0) attack_swing(ent, start, lag);
     return true;
 }
@@ -2184,15 +2195,16 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn_carry(ent); /* follow the target between swings; the next one waits for the turn */
+    if (!attack_target_out_of_base_range(ent) && !attack_target_too_close(ent)) {
+        if (ready && lag >= 0) attack_swing(ent, attack_melee, lag);
+        return;
+    }
     if (attack_holds_backswing(ent)) return;
     /* A look after backswing marks arrival from a chase. Retail waits here for cooldown before
      * taking a fresh look (#1867). Recovery from the swing itself still starts the chase (#1149). */
     if (!ready && S_AttackProfileIsMelee(ACTIVE_ATTACK(ent)) &&
         ent->orders->follow_since > ent->unit_state->attack_backswing_end_time) return;
-    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
-        attack_walk(ent);
-    else if (ready && lag >= 0)
-        attack_swing(ent, attack_melee, lag);
+    attack_walk(ent);
 }
 
 static void ai_ranged_cooldown(edict_t *ent) {
@@ -2206,10 +2218,9 @@ static void ai_ranged_cooldown(edict_t *ent) {
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn_carry(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
-    if (attack_holds_backswing(ent)) return;
-    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent))
-        attack_walk(ent);
-    else if (ready && lag >= 0)
+    if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent)) {
+        if (!attack_holds_backswing(ent)) attack_walk(ent);
+    } else if (ready && lag >= 0)
         attack_swing(ent, attack_ranged, lag);
 }
 
@@ -2623,6 +2634,15 @@ static float attack_speed_divisor(edict_t *self) {
     return 1.0f + total_bonus;
 }
 
+/* Keep the release and chase hold when the swing cannot repeat. A short animation used to
+ * impose that hold on every attack, even against a stationary target still in reach. */
+static float attack_recovery_wait(edict_t *self) {
+    float const cool = attack_cooldown_remaining(self), back = attack_backswing_remaining(self);
+    if (back > cool && (!S_AttackCanTarget(self, self->goalentity) ||
+        attack_target_out_of_base_range(self) || attack_target_too_close(self))) return back;
+    return cool;
+}
+
 void attack_melee_cooldown(edict_t *self) {
     float divisor = attack_speed_divisor(self);
     /* A normal animated swing starts its cooldown at attack_melee(). The
@@ -2637,9 +2657,9 @@ void attack_melee_cooldown(edict_t *self) {
         attack_set_backswing_deadline(self);
     }
     unit_setmove(self, &attack_move_melee_cooldown);
-    self->wait = MAX(attack_cooldown_remaining(self), attack_backswing_remaining(self));
-    /* If both cooldown and backswing have elapsed, the next swing starts here,
-     * skipping ai_melee_cooldown. Give autocasts their usual turn between hits. */
+    self->wait = attack_recovery_wait(self);
+    /* If cooldown has elapsed, the next swing starts here, skipping ai_melee_cooldown.
+     * Give autocasts their usual turn between hits. */
     if (self->wait <= 0.0f && attack_faces_target(self) && !G_TryUnitSwingAutocast(self))
         attack_swing(self, attack_melee, attack_carry(self)); /* at the animation's end: the deadline is carried */
 }
@@ -2655,9 +2675,15 @@ static void attack_publish_attacked(edict_t *self) {
 }
 
 static void attack_start_swing(edict_t *self, umove_t *move) {
-    float divisor = attack_speed_divisor(self);
+    float const divisor = attack_speed_divisor(self);
+    float const dmgpt = ACTIVE_ATTACK(self)->damagePoint / divisor;
+    uint32_t const hit_ms = (uint32_t)ceilf(MAX(0.0f, dmgpt) * 1000.0f);
     S_PermanentInvisibilityReveal(self);
     attack_set_cooldown(self, ACTIVE_ATTACK(self)->cooldown / divisor);
+    /* At 0.1 s cooldown, 1.29.2 repeats 0.2/0.3/0.5 s windups every 0.22/0.32/0.52 s.
+     * Apply the floor after speed scaling. Zero-point weapons keep their instant release. */
+    if (hit_ms && self->unit_state->attack_cooldown_end_time - G_Time() < hit_ms + ATTACK_POST_HIT_MIN_MS)
+        self->unit_state->attack_cooldown_end_time = G_Time() + hit_ms + ATTACK_POST_HIT_MIN_MS;
     attack_publish_attacked(self);
     S_ArrowCastSwing(self);
     unit_setmove(self, move);
@@ -2665,8 +2691,8 @@ static void attack_start_swing(edict_t *self, umove_t *move) {
      * Its old frame would enter recovery before the new damage point. */
     if (attack_animation_can_finish(self))
         self->s.frame = self->animation->interval[0];
-    self->wait = ACTIVE_ATTACK(self)->damagePoint / divisor;
-    self->unit_state->attack_hit_time = G_Time() + (uint32_t)ceilf(self->wait * 1000.0f);
+    self->wait = dmgpt;
+    self->unit_state->attack_hit_time = G_Time() + hit_ms;
     /* A zero damage point is due now. Zero wait means already dealt to unit_runwait, so custom
      * towers used to start every swing but never release the repeat shots. As in attack_backdate,
      * keep the hit pending without moving its deadline or adding a millisecond to the tick. */
@@ -2688,7 +2714,7 @@ void attack_ranged_cooldown(edict_t *self) {
         attack_set_backswing_deadline(self);
     }
     unit_setmove(self, &attack_move_ranged_cooldown);
-    self->wait = MAX(attack_cooldown_remaining(self), attack_backswing_remaining(self));
+    self->wait = attack_recovery_wait(self);
     if (self->wait <= 0.0f && attack_faces_target(self)) /* else ai_ranged_cooldown turns first */
         attack_swing(self, attack_ranged, attack_carry(self));
 }
@@ -2907,6 +2933,7 @@ static void ai_attackmove_walk(edict_t *ent) {
         ent->stand(ent);
     } else {
         move_is_blocked(ent, distance, move_distance); /* feed dynamic recovery */
+        if (S_MoveYieldStand(ent)) return;
         unit_changeangle(ent);
         if (ent->movement->flow_unreachable) return;
         if (!ent->movement->flow_direct && !ent->movement->path.valid && !ent->movement->flow_generation &&

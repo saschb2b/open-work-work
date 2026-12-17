@@ -154,7 +154,14 @@ slower Shade stands. At 150 and 200 speed, from 128, 136, 144, 152 and 160 apart
 1.29.2 gave 64, 61, 59, 64 and 63. Open Work Work gave 25, no pause, 26, 24 and 25 before the
 change and 63, 61, 64, 62 and 60 after it. At 150 and 350 speed the gap closes by 20 per sample and the
 faster Shade is already turning aside when the slower one stops. The five readings were 47, 41, 42,
-50 and 36. Parallel lines 32 apart let both pass without a stand.
+50 and 36. Parallel lines 32 apart let both pass without a stand during the overtake.
+
+The distinction survives a shared turn. Send two Shades at 150 and 200 from (−896,16) and
+(−1024,48) to x 1808 on their respective rows. At 2.5 seconds the first was at (−524.2,28.6)
+and the second at (−528,48). The gap had narrowed below 26. The leading walker still moved
+through the pass. It briefly paused **after** the pass, at 3.0 to 3.3 seconds. Keep the two
+rows separate while their destinations and current cells are still ordered the same way.
+See `wc3_move_long_columns.the_next_row_can_pass_before_the_lanes_join`.
 
 `move_yield_ahead` in `skills/s_move.c` checks walkers of the same owner going the same way within
 the pair's 26-unit corridor. For a faster follower the 64-unit threshold now uses the gap halfway
@@ -187,7 +194,7 @@ from x -1024 at speed 200. In 1.29.2 it stopped at x -28.1 for each target from 
 reached -10.1 for x 0, and with Locust it reached -4.1 for x 8. The idle unit in scene A of
 `zero-collision-crowd.j` still lets the other walk through it on the way to a farther point.
 
-The distinction matters at the end of a point Move. `move_cell_arrival` checks the same cells as
+The distinction matters at the end of a point Move. `S_MoveCellGoal` checks the same cells as
 `CreateUnit` without changing the order's destination. When a cell is taken the walker stops on
 the approach within one step of the first free ring. Check the square ring as well as the
 distance to its first free spot. Distance alone left the tail five rows back. If two walkers
@@ -195,6 +202,12 @@ finish in one cell on a deep ring, one can take the first free adjacent centre f
 with a clear line to it. In the centred run at 18.6 s, walkers 8 and 13 shared cell (0,3).
 At 18.7 s, 13 had gone from (7.6,112) to (48,144). Walker 10 had done the same beside 4
 at 16.4 s, from (74.4,−60.2) to (80,−80). See `t_move_gather_ring.c`.
+
+The placement scan finds the first ring with room. Its first available cell is a poor steering
+target when walkers approach from different sides. Walker 13 passed outside the unit standing
+at (−90.1,16.7), rounded the northwest corner, then followed the north row from (−62.3,109.6)
+through (−27.4,111.7) to (7.6,112). Check distance to the square edge through the turn.
+Using distance to the middle of the row sent walkers back across the inner cells at the corner.
 
 Through traffic still tests the walking circles. The 35 Shades in scene D occupy 35
 different cells in 1.29.2 by 18 s, with the closest two only 13.8 units apart at 27 s. Here the
@@ -207,21 +220,22 @@ The camera is fixed at the destination. The clock starts two seconds before the 
 Count a unit as moving when its position changed by more than one unit in the previous 0.5 s.
 An order can end before the last turn. In 1.29.2 at 15 s there are 16 moving but 15 orders.
 
-| Measurement | Before pile release | With pile release | 1.29.2 |
-|---|---:|---:|---:|
-| Started at the first 0.1 s read | 32 | 15 | 15 |
-| Moving at 15 s | 11 | 19 | 16 |
-| Final x × y span at 27 s | 216 × 211 | 201 × 207 | 202 × 239 |
-| Within 100 of the click | 26 | 26 | 25 |
-| Facing within 45° of the click, counting the centre | 35 | 35 | 35 |
+| Measurement | Before pile release | With pile release | With sector turns | 1.29.2 |
+|---|---:|---:|---:|---:|
+| Started at the first 0.1 s read | 32 | 15 | 15 | 15 |
+| Moving at 15 s | 11 | 19 | 16 | 16 |
+| Final x × y span at 27 s | 216 × 211 | 201 × 207 | 174 × 213 | 202 × 239 |
+| Within 100 of the click | 26 | 26 | 26 | 25 |
+| Facing within 45° of the click, counting the centre | 35 | 35 | 35 | 35 |
 
-After the first 15, the remaining walkers first moved over eight more 0.1 s reads,
-five in 1.29.2. From the south the same probe now gives 20 moving at 15 s, 26 inside
+In the earlier pile release run the remaining walkers first moved over eight more 0.1 s reads,
+five in 1.29.2. From the south that run gave 20 moving at 15 s, 26 inside
 100 and 35 distinct cells in a 177 × 188 footprint. The paired 1.29.2 run gave 13, 26
 and 35 in 239 × 193. A single cell is still held even when its occupant can be walked through. An arriving
 walker inside the free ring of a deeper crowd walks out of it, respects a yield already in progress
-and faces the original point at its turn rate. `t_zero_collision_gather.c` runs the same wave on
-the test map and gives the same numbers as the live game.
+and faces the original point at its turn rate. `t_zero_collision_gather.c` issues the orders before
+advancing the test clock. It now gives 19 moving, 26 inside and 35 facing in a 179 × 219 footprint.
+Use the live timer run in the table for the comparison with 1.29.2.
 
 The earlier close-up change measured the 35 on the way (x < −200, 2.2 to 11 s) as follows.
 
@@ -330,6 +344,15 @@ waits those five updates without closing the gap. A partial step would force the
 off its line. `t_move_cell_wait.c` measures two server ticks and no drift.
 
 ### Path requests
+
+On long clear walks the path budget and steering use the same sector boundaries. In the
+[four-walker probe](tower-defense.md#what-to-measure), the first two walkers started at
+x −112 and 144, bound for −64 and 64. By 2.5 seconds they reached −80.275 and 175.725.
+The second walker initially walked away from its destination. On the flat map the intermediate
+lane lies at the odd cell centre of each pair. A sideways step out of a pile keeps the lane
+chosen at the start. Recomputing it after that step broke the pause in `t_move_pile_release.c`.
+From (−2448,−80) toward (0,0), the first two turns were near (−1488,−80) and (−464,48).
+The second crosses into the destination sector. Obstructed routes still use terrain pathing.
 
 1.29.2 hands out paths from a shared budget. `tools/parity/probes/path-queue.j` makes n Shades 128 apart,
 too far to meet, and orders each 1200 north in one loop. The first step comes in batches 0.06 s apart

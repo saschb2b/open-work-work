@@ -1621,11 +1621,16 @@ static void ApplyMapObjectTypedField(void *row, size_t row_offset, unitModificat
         fprintf(stderr, "Map object data: %.4s edit stored as type %d does not fit its field, base value kept\n", (char const *)&mod->modID, (int)mod->type);
 }
 
+static UnitProfile_t const *UnitSheetProfile(uint32_t id);
+
+/* A copy starts from the loaded sheets, including imported rows. Looking up the original
+ * edit first also changed its copies' life, speed and abilities in TD maps (#2733, td-wave.j).
+ * A map-only base still needs its override when there is no corresponding sheet row. */
 static void AddMapUnitBalanceOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
-    UnitBalance_t const *base = FindMapUnitBalanceOverride(base_id);
+    UnitBalance_t const *base = FS_SLKLookup(&balance_idx, base_id);
     mapUnitBalanceOverride_t *override;
 
-    if (!base) base = FS_SLKLookup(&balance_idx, base_id);
+    if (!base) base = FindMapUnitBalanceOverride(base_id);
     override = map_unit_balance_overrides + map_unit_balance_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
@@ -1640,7 +1645,7 @@ static void AddMapUnitBalanceOverride(unitData_t const *unit, uint32_t target_id
 }
 
 static void AddMapUnitProfileOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
-    UnitProfile_t const *base = FindMapUnitProfileOverride(base_id);
+    UnitProfile_t const *base = UnitSheetProfile(base_id);
     mapUnitProfileOverride_t *override;
 
     if (!base) base = G_UnitProfile(base_id);
@@ -1655,10 +1660,10 @@ static void AddMapUnitProfileOverride(unitData_t const *unit, uint32_t target_id
 }
 
 static void AddMapUnitUIOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
-    UnitUI_t const *base = FindMapUnitUIOverride(base_id);
+    UnitUI_t const *base = FS_SLKLookup(&ui_idx, base_id);
     mapUnitUIOverride_t *override;
 
-    if (!base) base = FS_SLKLookup(&ui_idx, base_id);
+    if (!base) base = FindMapUnitUIOverride(base_id);
     override = map_unit_ui_overrides + map_unit_ui_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
@@ -1671,10 +1676,10 @@ static void AddMapUnitUIOverride(unitData_t const *unit, uint32_t target_id, uin
 }
 
 static void AddMapUnitAbilitiesOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
-    UnitAbilities_t const *base = FindMapUnitAbilitiesOverride(base_id);
+    UnitAbilities_t const *base = FS_SLKLookup(&abil_idx, base_id);
     mapUnitAbilitiesOverride_t *override;
 
-    if (!base) base = FS_SLKLookup(&abil_idx, base_id);
+    if (!base) base = FindMapUnitAbilitiesOverride(base_id);
     override = map_unit_abilities_overrides + map_unit_abilities_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
@@ -1706,10 +1711,10 @@ static void AddMapUnitWeaponsOverride(unitData_t const *unit, uint32_t target_id
 }
 
 static void AddMapUnitDataOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
-    UnitData_t const *base = FindMapUnitDataOverride(base_id);
+    UnitData_t const *base = FS_SLKLookup(&data_idx, base_id);
     mapUnitDataOverride_t *override;
 
-    if (!base) base = FS_SLKLookup(&data_idx, base_id);
+    if (!base) base = FindMapUnitDataOverride(base_id);
     override = map_unit_data_overrides + map_unit_data_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
@@ -1720,11 +1725,12 @@ static void AddMapUnitDataOverride(unitData_t const *unit, uint32_t target_id, u
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitData), unit->modifications + i);
 }
 
-static void AddMapItemDataOverride(unitData_t const *item, uint32_t target_id, uint32_t base_id) {
-    ItemData_t const *base = FindMapItemDataOverride(base_id);
+static void AddMapItemDataOverride(unitData_t const *item, uint32_t target_id) {
+    uint32_t const base_id = item->originalUnitID;
+    ItemData_t const *base = FS_SLKLookup(&item_idx, base_id);
     mapItemDataOverride_t *override;
 
-    if (!base) base = FS_SLKLookup(&item_idx, base_id);
+    if (!base) base = FindMapItemDataOverride(base_id);
     override = map_item_data_overrides + map_item_data_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
@@ -1779,6 +1785,15 @@ static void AddMapDoodadOverride(unitData_t const *object, uint32_t target_id, u
                  *(int32_t const *)mod->data > 0)
             override->row.numVar = *(int32_t const *)mod->data;
     }
+}
+
+static void AddMapUnitOverrides(unitData_t const *unit, uint32_t id) {
+    AddMapUnitBalanceOverride(unit, id, unit->originalUnitID);
+    AddMapUnitProfileOverride(unit, id, unit->originalUnitID);
+    AddMapUnitUIOverride(unit, id, unit->originalUnitID);
+    AddMapUnitAbilitiesOverride(unit, id, unit->originalUnitID);
+    AddMapUnitWeaponsOverride(unit, id, unit->originalUnitID);
+    AddMapUnitDataOverride(unit, id, unit->originalUnitID);
 }
 
 void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
@@ -1850,33 +1865,14 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         return;
     }
 
-    /* Original-object edits become the inheritance source for custom objects. */
-    FOR_LOOP(i, mapinfo->num_originalUnits) {
-        unitData_t const *unit = mapinfo->originalUnits + i;
-        AddMapUnitBalanceOverride(unit, unit->originalUnitID, unit->originalUnitID);
-        AddMapUnitProfileOverride(unit, unit->originalUnitID, unit->originalUnitID);
-        AddMapUnitUIOverride(unit, unit->originalUnitID, unit->originalUnitID);
-        AddMapUnitAbilitiesOverride(unit, unit->originalUnitID, unit->originalUnitID);
-        AddMapUnitWeaponsOverride(unit, unit->originalUnitID, unit->originalUnitID);
-        AddMapUnitDataOverride(unit, unit->originalUnitID, unit->originalUnitID);
-    }
-    FOR_LOOP(i, mapinfo->num_userCreatedUnits) {
-        unitData_t const *unit = mapinfo->userCreatedUnits + i;
-        AddMapUnitBalanceOverride(unit, unit->newUnitID, unit->originalUnitID);
-        AddMapUnitProfileOverride(unit, unit->newUnitID, unit->originalUnitID);
-        AddMapUnitUIOverride(unit, unit->newUnitID, unit->originalUnitID);
-        AddMapUnitAbilitiesOverride(unit, unit->newUnitID, unit->originalUnitID);
-        AddMapUnitWeaponsOverride(unit, unit->newUnitID, unit->originalUnitID);
-        AddMapUnitDataOverride(unit, unit->newUnitID, unit->originalUnitID);
-    }
-    FOR_LOOP(i, mapinfo->num_originalItems) {
-        unitData_t const *item = mapinfo->originalItems + i;
-        AddMapItemDataOverride(item, item->originalUnitID, item->originalUnitID);
-    }
-    FOR_LOOP(i, mapinfo->num_userCreatedItems) {
-        unitData_t const *item = mapinfo->userCreatedItems + i;
-        AddMapItemDataOverride(item, item->newUnitID, item->originalUnitID);
-    }
+    FOR_LOOP(i, mapinfo->num_originalUnits)
+        AddMapUnitOverrides(mapinfo->originalUnits + i, mapinfo->originalUnits[i].originalUnitID);
+    FOR_LOOP(i, mapinfo->num_userCreatedUnits)
+        AddMapUnitOverrides(mapinfo->userCreatedUnits + i, mapinfo->userCreatedUnits[i].newUnitID);
+    FOR_LOOP(i, mapinfo->num_originalItems)
+        AddMapItemDataOverride(mapinfo->originalItems + i, mapinfo->originalItems[i].originalUnitID);
+    FOR_LOOP(i, mapinfo->num_userCreatedItems)
+        AddMapItemDataOverride(mapinfo->userCreatedItems + i, mapinfo->userCreatedItems[i].newUnitID);
     FOR_LOOP(i, mapinfo->num_originalDestructables) {
         unitData_t const *object = mapinfo->originalDestructables + i;
         AddMapDestructableDataOverride(object, object->originalUnitID, object->originalUnitID);
@@ -2290,14 +2286,10 @@ UpgradeData_t const *G_UpgradeData(uint32_t id) {
 }
 
 UpgradeData_t const *G_StandardUpgradeData(uint32_t id) { return FS_SLKLookup(&upgrade_idx, id); }
-UnitProfile_t const *G_UnitProfile(uint32_t id) {
-    static UnitProfile_t zero;
+static UnitProfile_t const *UnitSheetProfile(uint32_t id) {
     static UnitProfile_t temple_profile;
     static char temple_researches[256];
-    UnitProfile_t const *override = FindMapUnitProfileOverride(id);
-    UnitProfile_t *row;
-    if (override) return override;
-    row = FS_SLKLookup(&profile_idx, ResolveUnitID(id));
+    UnitProfile_t const *row = FS_SLKLookup(&profile_idx, id);
     if (row && id == MAKEFOURCC('u','t','o','d')) {
         /* UndeadUnitFunc.txt authors Researches twice for the Temple of the
          * Damned. The INI cache keeps the later Rusl/Rusm value, dropping the
@@ -2327,6 +2319,13 @@ UnitProfile_t const *G_UnitProfile(uint32_t id) {
         temple_profile.researches = temple_researches;
         return &temple_profile;
     }
+    return row;
+}
+
+UnitProfile_t const *G_UnitProfile(uint32_t id) {
+    static UnitProfile_t zero;
+    UnitProfile_t const *row = FindMapUnitProfileOverride(id);
+    if (!row) row = UnitSheetProfile(ResolveUnitID(id));
     return row ? row : &zero;
 }
 UnitData_t const *G_UnitData(uint32_t id) {

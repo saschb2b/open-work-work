@@ -11,6 +11,37 @@ Work on a local copy. Inspect the map's triggers with
 Use the [retail measurement workflow](../../retail-measurement.md) with the same object data in both runs.
 Keep the map, extracted script and measurements under `build/`.
 
+Run the shared controls before trying another tower. On a flat TFT map, create five Guard Tower copies
+and one Footman copy in this order. The identifiers come from the order of the `-new` arguments.
+
+```sh
+D=$(python3 -c "import sys; sys.path.insert(0,'tools'); import oww; print(oww.data_dir())")
+build/bin/maptool -newmap -data "$D/War3.mpq" -data "$D/War3x.mpq" -save build/td-flat.w3x
+build/bin/maptool -objects build/td-flat.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq" \
+    -new hgtw -new hgtw -new hgtw -new hgtw -new hgtw -new hfoo \
+    -obj hgtw.uhpm=3333 -obj hgtw.uacq=1600 -obj h000.ua1c=0.1 -obj h000.udp1=0.2 \
+    -obj h001.ua1c=0.1 -obj h001.udp1=0.3 -obj h001.ubs1=0.8 -obj h002.ua1c=0.1 -obj h002.udp1=0.5 \
+    -obj h003.ua1c=0.31 -obj h003.udp1=0.3 -obj h004.ua1c=0.4 -obj h004.udp1=0.3 -obj h004.ubs1=0.8 \
+    -obj h005.ucol=0 -obj h005.umvs=400 -obj hfoo.uhpm=10000 -obj hfoo.umvs=180 -save build/td-units.w3x
+build/bin/maptool -script build/td-units.w3x -data "$D/War3.mpq" -data "$D/War3x.mpq" \
+    -j tools/parity/probes/td-wave.j -save build/td-wave.w3x
+python3 tools/oww.py retail build/td-wave.w3x --result td-wave.txt
+```
+
+In 1.29.2 the first five pairs repeat every 220, 320, 520, 320 and 400 ms. Compare deadlines in
+`wc3_attack_swing_rate.*`. Native attack events arrive on 100 ms frames, so a single gap can be longer
+or shorter. The first swing can also differ with reaction delay. Over seven seconds these pairs gave
+32, 22, 14, 22 and 18 starts in retail and 31, 22, 13, 21 and 18 here. Inspect release and impact separately.
+
+Pair 6 starts hidden, becomes visible at 2.5 seconds and first attacks at 2.986 in retail. Pair 7 gets an
+explicit order and keeps firing after being hidden at 0.5 seconds. Both engines recorded five and eight
+starts respectively. Test `wc3_hidden_unit_acquire.*` uses the real `ShowUnit` native.
+The [copy controls](../../wc3-data-model.md) distinguish the original's 3,333 HP and 1,600 acquisition
+from each copy's 500 and 700. All four walkers start with 420 HP. Compare `TD walk` rows by sample number
+every half second with `wc3_move_long_columns.*`. All four final positions were within 0.1 world units
+of retail. The two middle turns matter. At 2.5 seconds walker 2 reaches y 1016, then at 5 seconds
+it reaches y 20. A full step immediately after the turn put it at y 16 instead.
+
 | Beta 34 probe | Before | After | Retail 1.29.2 |
 |---|---:|---:|---:|
 | `o016` acquisition range and type default | 450 and 0 | 900 and 900 | 900 and 900 |
@@ -43,19 +74,28 @@ several units or land after the original target dies.
 
 | First wave | Before | After | Retail 1.29.2 |
 |---|---:|---:|---:|
-| Wintermaul DV 4, damage events by 35 s | 97 | 127 | 127 |
-| Wintermaul, damage by 35 s | 960 | 596.906 | 630.719 |
-| Wintermaul, kills by 35 s | 42 | 25 | 26 |
+| Wintermaul DV 4, attack starts by 35 s | 123 | 136 | 136 |
+| Wintermaul, damage events by 35 s | 97 | 126 | 127 |
+| Wintermaul, damage by 35 s | 960 | 625.875 | 630.719 |
+| Wintermaul, kills by 35 s | 42 | 27 | 26 |
 | Element TD Survivor 3.0, life lost to an 18 damage hit | 18 | 12.414 | 12.414 |
 | Element TD, kills and gold by 35 s | 6 and 6 | 5 and 5 | 5 and 5 |
 | Legion TD Mega 3.44, deaths in five isolated low-life hits | 1 | 3 | 3 |
-| Legion TD, Crabs killed by 35 s | 17 | 16 | 8 |
-| GREEN TD MegaPro 11.6, Chaos Tower attack starts to clear | 3 | 3 | 12 |
+| Legion TD, Crabs reaching mid by 30 s | 36 | 17 | 15 |
+| Legion TD, Crabs killed by 35 s | 17 | 9 | 8 |
+| GREEN TD MegaPro 11.6, Chaos Tower attack starts to clear | 3 | 12 | 12 in the issue, 15 with detailed logging |
+
+The first column records the original reports. After the earlier splash and low-life fixes,
+Wintermaul already had 25 kills from 132 starts and 596.906 total damage. Legion had 16 kills.
+For unambiguous per-wave counts, filter both the attacker and victim by type.
 
 - In [Wintermaul](https://www.epicwar.com/maps/1/), keep the west lane and its movement and sale triggers.
   Place five `hC02` towers at y = 1024, x = −4096 through −3584 every 128. Spawn two groups of 35
   `ushd` as in level one and sell the centre tower at 17 seconds. To isolate crowd movement, omit
-  the towers. By 25 seconds 62 scouts passed y = 700 here and 41 in retail. All 70 passed by 30 seconds.
+  the towers. By 25 seconds 62 Scouts passed y = 700 here and 41 in retail. All 70 passed by 30 seconds.
+  With the towers, 14 had died by 25 seconds here and 11 in retail. At 35 seconds the player
+  held 134 and 133 gold respectively. Of the hits, 58 versus 50 did less than 4 damage and
+  29 versus 18 did at least 8. The aggregate damage still hides a different splash distribution.
   See [walking with zero collision](unit-placement-cells.md) and [#2733](https://github.com/saschb2b/open-work-work/issues/2733).
 - In [Element TD](https://www.epicwar.com/maps/7519/), start the red lane with 50 lives, difficulty
   three and three `h01T` at x = −3776, y = 4288, 4160 and 4032. All 24 creeps start at 56.25 HP.
@@ -66,13 +106,20 @@ several units or land after the original target dies.
 - In [Legion TD](https://www.epicwar.com/maps/202849/), replace only the script in the archive.
   Repacking with `maptool -save` lost the imported unit SLKs. Use `Vg` to convert three `h00M`
   in lane three and start `Xb`. Both games spawned 36 Crabs in each lane. In undefended lane one
-  the midpoint trigger counted 36 entries by 30 seconds here and 15 in retail
+  the midpoint trigger counted 17 entries by 30 seconds here and 15 in retail. The turn trigger
+  counted 37 and 50 entries for the same 36 distinct units. In the defended lane, the hidden
+  towers used to acquire Crabs alongside their replacements. Only the Peewees now attack.
+  All three died after 24 attack starts here and 21 in retail
   ([#2738](https://github.com/saschb2b/open-work-work/issues/2738)).
 - In [GREEN TD](https://www.epicwar.com/maps/12211/), build `h000` at (384, 512), upgrade to
   `h002` and sell via `ncop`. The cost, upgrade and refund were 25, 1 and 25 gold in both games.
   Build `h00T` at (384, 1920) at 14 seconds. All 16 Footmen were moving by 44 seconds. The tower
-  cleared them by 47 seconds here and 50 in retail. Both entered wave two with 1,249 gold
+  cleared them by 49 seconds here and 50 in retail. Both entered wave two with 1,249 gold
   ([#2737](https://github.com/saschb2b/open-work-work/issues/2737)).
+  Keep the original issue counts separate from the detailed trace. The first spawn in the
+  trace came at 43.1 seconds here and 43.614 in retail. By 47 seconds the trace had 10 dead
+  from seven starts here and eight from six in retail. The original retail sample had seven
+  dead from five starts. Count attack events independently of splash hits and wave rewards.
 
 Run `python3 tools/oww.py test wc3-engine 'wc3_tower*'`, then use the patterns
 `wc3_unit_armor_ability.*` and `wc3_damage_min_life.*` for the isolated damage checks.

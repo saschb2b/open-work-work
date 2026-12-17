@@ -1,6 +1,7 @@
 /* Move's path requests, #1228. Charge deterministic grid work independently
  * of the router's cached fields and of how far the unit manages to step. */
 #include "s_move_budget.h"
+#include "s_move_cells.h"
 
 #define BZ_MOVE_PATH_LIMIT 1100u // cells per service, path-queue.j admits one more search at exactly this total
 #define MOVE_PATH_SERVICE 60 // ms; path-queue.j serves requests every two movement updates
@@ -79,6 +80,9 @@ typedef struct {
     float center; // signed distance from the walker to its cell centre
 } moveAxis_t;
 
+/* Cell offsets along and across the first leg, shared by steering and path cost. */
+typedef struct { int run, side; } moveLeg_t;
+
 static moveAxis_t move_path_axis(float from, float to) {
     float const cell = CM_PathCellWorldSize();
     int const start = (int)floorf(from / cell), end = (int)floorf(to / cell);
@@ -91,28 +95,31 @@ static moveAxis_t move_path_axis(float from, float to) {
 /* A long walk only searches to its first intermediate point. In a straight
  * lane that point is one cell into the next sector at least 20 cells away.
  * Project the other axis onto the same grid on an oblique walk. */
-static uint32_t move_path_span(moveAxis_t x, moveAxis_t y, bool turn) {
-    int major = x.count, minor = y.count;
+static moveLeg_t move_path_leg(moveAxis_t x, moveAxis_t y, bool turn) {
     /* A turn is itself on the way to a further sector. Only the final
      * destination can skip the waypoint on entering its own sector. */
-    int const end = major + x.phase - (turn ? 1 : BZ_PATH_SECTOR);
+    int const end = x.count + x.phase - (turn ? 1 : BZ_PATH_SECTOR);
     for (int edge = BZ_PATH_SECTOR; edge <= end; edge += BZ_PATH_SECTOR) {
         int const run = edge + 1 - x.phase;
         /* Pick the lane at the sector edge. Projecting another cell
          * into the sector and rounding twice took the far lane on
          * every eighth walker in path-cohorts.j. */
         float const crossing = edge - x.phase - 0.5f + x.center;
-        float const aim = y.phase - 1 - y.center + crossing * minor / major;
-        int const side = minor < 2 || minor + y.phase < BZ_PATH_SECTOR ? 0 :
+        float const aim = y.phase - 1 - y.center + crossing * y.count / x.count;
+        int const side = y.count < 2 || y.count + y.phase < BZ_PATH_SECTOR ? 0 :
             (int)roundf(aim / BZ_PATH_SECTOR) * BZ_PATH_SECTOR + 1 - y.phase;
         /* Starting on the cell edge instead of the centre can put the
          * same waypoint just outside the near radius (path-cost.j). */
         vec2_t const offset = { run + x.center, side + y.center };
         if (Vector2_dot(&offset, &offset) < BZ_PATH_NEAR * BZ_PATH_NEAR) continue;
-        major = MAX(run, abs(side));
-        minor = MIN(run, abs(side));
-        break;
+        return MAKE(moveLeg_t, run, side);
     }
+    return MAKE(moveLeg_t, x.count, y.count);
+}
+
+static uint32_t move_path_span(moveAxis_t x, moveAxis_t y, bool turn) {
+    moveLeg_t const leg = move_path_leg(x, y, turn);
+    int const major = MAX(leg.run, abs(leg.side)), minor = MIN(leg.run, abs(leg.side));
     /* Each cardinal and diagonal step can occur in either order. The grid
      * of their combinations includes the origin, with two side cells to
      * check at each diagonal corner. One cell off the axis costs the same
@@ -139,4 +146,67 @@ void S_MoveChargePath(edict_t *unit) {
     uint32_t const cost = move_path_cost(unit);
     level.paths.left -= MIN(left, cost);
     unit->movement->path_request = 0;
+}
+
+/* On an open column the intermediate point lies at the odd cell centre of each pair (#2737).
+ * South from x=144 toward x=64, the unit first moves east to 176. Aiming at the final click
+ * throughout squeezed two columns of Footmen into a single splash. Keep diagonal routes separate. */
+static bool move_column_point(vec2_t const *from, vec2_t const *goal, vec2_t *out) {
+    float const cell = CM_PathCellWorldSize();
+    moveAxis_t const x = move_path_axis(from->x, goal->x), y = move_path_axis(from->y, goal->y);
+    bool const swap = y.count > x.count;
+    moveAxis_t const maj = swap ? y : x, mn = swap ? x : y;
+    if (maj.count < BZ_PATH_NEAR || mn.count >= BZ_PATH_SECTOR) return false;
+    moveLeg_t const leg = move_path_leg(maj, mn, false);
+    if (leg.run == maj.count) return false;
+    int const start = (int)floorf((swap ? from->y : from->x) / cell);
+    int const end = (int)floorf((swap ? goal->y : goal->x) / cell);
+    int const edge = (start + (end < start ? -1 : 1) * (leg.run - 1)) | 1;
+    int lane = (int)floorf((swap ? from->x : from->y) / cell) | 1;
+    /* A click just across a sector boundary changes lanes on the last intermediate
+     * leg. From (-2448,-80) toward (0,0) the turns were (-1488,-80) and (-464,48). */
+    if (mn.phase + mn.count >= BZ_PATH_SECTOR && maj.count - leg.run < BZ_PATH_SECTOR) {
+        int const target = (int)floorf((swap ? goal->x : goal->y) / cell);
+        lane = (target & ~(BZ_PATH_SECTOR - 1)) + (lane < target ? 1 : BZ_PATH_SECTOR - 1);
+    }
+    float const along = (edge + 0.5f) * cell, across = (lane + 0.5f) * cell;
+    *out = swap ? MAKE(vec2_t, across, along) : MAKE(vec2_t, along, across);
+    return true;
+}
+
+/* Keep the current turn on the mover until it crosses the edge. Side steps during a pass
+ * must not keep selecting a different lane. The original order remains the arrival target. */
+bool S_MoveColumnDirection(edict_t *unit, vec2_t const *goal, vec2_t *dir) {
+    routePath_t *path = &unit->movement->path;
+    vec2_t const *from = &unit->s.origin2;
+    vec2_t const delta = Vector2_sub(goal, from), left = Vector2_sub(&path->waypoint, from);
+    bool const ahead = fabsf(delta.x) > fabsf(delta.y) ? delta.x * left.x > 0 : delta.y * left.y > 0;
+    if (!path->valid || !ahead || Vector2_len(&left) <= MOVE_POINT_RANGE ||
+        Vector2_distance(&path->target, goal) > EPSILON) {
+        if (!move_column_point(from, goal, &path->waypoint)) return false;
+        path->target = *goal;
+    }
+    if (!CM_LineIsPathableForRadiusFlags(from, &path->waypoint, 0, M_UnitStaticPathingFlags(unit))) return false;
+    path->valid = true;
+    *dir = Vector2_sub(&path->waypoint, from);
+    return true;
+}
+
+/* Two parallel orders a row apart can share a sector turn. In the 150/200 pass the
+ * centres got 19 apart before either left its row. Keep head-on and merging traffic
+ * on the usual swept test. Only a direct column has both a turn and a clear line. */
+bool S_MoveSeparateColumns(edict_t const *a, edict_t const *b) {
+    if (!a->movement || !b->movement || !a->movement->flow_direct || !b->movement->flow_direct ||
+        !a->movement->path.valid || !b->movement->path.valid || a->s.player != b->s.player) return false;
+    vec2_t const *p = &a->s.origin2, *q = &b->s.origin2;
+    vec2_t const *to = &a->movement->path.target, *other = &b->movement->path.target;
+    vec2_t const first = Vector2_sub(to, p), second = Vector2_sub(other, q);
+    bool const vertical = fabsf(first.y) > fabsf(first.x);
+    if (vertical != (fabsf(second.y) > fabsf(second.x))) return false;
+    if ((vertical ? first.y * second.y : first.x * second.x) <= 0) return false;
+    float const cell = CM_PathCellWorldSize();
+    float const gap = vertical ? to->x - other->x : to->y - other->y;
+    float const row = floorf((vertical ? p->x : p->y) / cell);
+    float const neighbour = floorf((vertical ? q->x : q->y) / cell);
+    return fabsf(gap) >= cell && (row - neighbour) * gap > 0;
 }

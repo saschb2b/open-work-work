@@ -112,8 +112,10 @@ through `areabounds` must remain aligned with `server.h`.
 `CM_LoadMap` parses original-unit edits and user-created units from `war3map.w3u` into `MAPINFO.originalUnits` and
 `MAPINFO.userCreatedUnits`. Before map entities spawn, `G_SetMapUnitOverrides` builds stable per-map `UnitBalance_t`,
 `UnitProfile_t`, `UnitUI_t`, `UnitAbilities_t`, `UnitData_t` and `UnitWeapons_t` rows. Original-unit edits are applied first.
-A custom unit inherits the overridden base rows except for weapons. `AddMapUnitWeaponsOverride` copies the base's
-sheet weapon before applying the custom edits. It uses a map-defined base only when the sheet has no such row.
+Each custom unit starts from its base's loaded sheet rows, including imported sheets, and receives its own edits.
+An edit to an original ID applies to that ID alone. Only a missing sheet row needs the map-defined base.
+In [the tower probe](games/warcraft-3/tower-defense.md#what-to-measure), editing the Guard Tower to 3,333 HP and
+1,600 acquisition left its copies at 500 and 700. The Footman copy likewise kept 420 HP.
 In Wintermaul DV, the original Guard Tower has a Chaos attack while a Flare Tower copied from it keeps Piercing.
 For both attacks a missing or dash-valued `Hfact` or `Qfact` defaults to 0.5 or 0.25 respectively. An explicit
 zero in the sheet or the map stays zero. See `wc3_tower_weapon_rows.*`.
@@ -133,7 +135,8 @@ these exact-ID rows before falling back to the base-SLK/custom-ID remap. Ability
 `dataPointer`+`level`. Full AbilityMetaData-driven field coverage remains follow-up work.
 
 The same map-load pass parses `war3map.w3t` into `MAPINFO.originalItems` / `userCreatedItems` and builds stable per-map `ItemData_t`
-rows. Original-item edits are applied before custom items inherit their base row. `G_ItemData(id)` therefore sees map-authored item
+rows. A custom item also starts from the sheet. In 1.29.2, editing a Potion of Greater Healing to level 9 and
+renaming it left its copy at level 3 with its original name. `G_ItemData(id)` sees map-authored item
 prices, models, stock maximum/replenish/start fields, and other registered `ItemData` modifications before falling back to the base
 SLK/custom-ID remap.
 

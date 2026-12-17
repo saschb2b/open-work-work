@@ -266,7 +266,7 @@ live so a filter retiring a registration can still clear its responses. Explicit
 `CreateUnit` take their own paths. Test `wc3_region_walk.simultaneous_enter_actions` also separates the
 walkers by five frames to check that actions do not wait for another crossing.
 
-For [#2015](https://github.com/saschb2b/open-work-work/issues/2015), Move checks the accepted segment
+For [#2015](https://github.com/saschb2b/open-work-work/issues/2015), Move and the walking part of Attack Move check the accepted segment
 at 30 ms intervals on the same leg phase as point arrival. At a subscribed crossing it links the walker
 there before any filter runs. After the ordinary event pass, only the same live walker with the same
 goal incarnation, position and a valid remaining path can finish the step. The remainder lives only
@@ -285,6 +285,8 @@ units before leaving, so the exact exit coordinates also depend on steering.
 
 `wc3_region_walk.crossing_position` shifts the west lane by 768 units and checks the filter and action
 at X 226.4, the uninterrupted walker at X 248 by frame end, and the callback orders independently.
+Both point orders use the same test. Checking only Move on resumption stranded an unchanged attack
+move at the crossing for the rest of the frame. A replacement Move still takes over there.
 
 ## Region enter from CreateUnit
 

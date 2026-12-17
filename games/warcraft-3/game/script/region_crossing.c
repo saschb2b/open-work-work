@@ -65,7 +65,8 @@ vec2_t G_WalkCrossing(edict_t *unit, vec2_t end, walkTiming_t timing) {
 static bool walk_continues(walkPart_t const *part) {
     edict_t *u = part->unit;
     return G_UnitIsWorldActive(u) && u->spawn_time == part->spawn && !G_IsDeferredFree(u) && !M_IsDead(u) &&
-        !G_UnitHasFlag(u, UNIT_FLAG_PAUSED) && S_UnitCanTranslate(u) && move_is_active_order_walk(u) && u->movement &&
+        !G_UnitHasFlag(u, UNIT_FLAG_PAUSED) && S_UnitCanTranslate(u) && u->movement &&
+        (move_is_active_order_walk(u) || S_AttackMoveWalking(u)) &&
         u->goalentity == part->goal && part->goal->inuse && move_goal_generation(part->goal) == part->generation &&
         !memcmp(&u->s.origin2, &part->point, sizeof(vec2_t)) && M_MoveIsValid(u, &part->end);
 }

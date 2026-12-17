@@ -1072,13 +1072,14 @@ TEST(wc3_slk, unitabilities_default_active_ability_is_fourcc) {
     free_slk_rows(rows);
 }
 
-TEST(wc3_slk, map_unit_default_active_ability_override_inherits_to_custom_unit) {
+TEST(wc3_slk, map_unit_default_active_ability_override_does_not_leak_to_custom_unit) {
     static char const slk[] =
         "ID;PWXL;N;E\nB;X3;Y2;D0\n"
         "C;X1;Y1;K\"unitAbilID\"\nC;X2;K\"abilList\"\nC;X3;K\"auto\"\n"
         "C;X1;Y2;K\"hfoo\"\nC;X2;K\"Arep\"\nC;X3;K\"Adef\"\nE\n";
     uint32_t const base_id = MAKEFOURCC('h','f','o','o');
     uint32_t const custom_id = MAKEFOURCC('u','A','0','1');
+    uint32_t const stock_active = MAKEFOURCC('A','d','e','f');
     uint32_t default_active = MAKEFOURCC('A','r','e','p');
     unitModification_t mod = {
         .modID = MAKEFOURCC('u','d','a','a'), .type = mod_int, .data = &default_active
@@ -1102,10 +1103,10 @@ TEST(wc3_slk, map_unit_default_active_ability_override_inherits_to_custom_unit) 
     G_SetMapUnitOverrides(&mapinfo);
 
     T_EQ(G_UnitAbil(base_id)->defaultActiveAbility, default_active);
-    T_EQ(G_UnitAbil(custom_id)->defaultActiveAbility, default_active);
+    T_EQ(G_UnitAbil(custom_id)->defaultActiveAbility, stock_active);
     G_BindEntityData(&unit);
-    T_EQ(unit.data.UnitAbilities->defaultActiveAbility, default_active);
-    T_EQ((uint32_t)UnitMetaInteger(&unit, MAKEFOURCC('u','d','a','a')), default_active);
+    T_EQ(unit.data.UnitAbilities->defaultActiveAbility, stock_active);
+    T_EQ((uint32_t)UnitMetaInteger(&unit, MAKEFOURCC('u','d','a','a')), stock_active);
 
     G_SetMapUnitOverrides(NULL);
     level.mapinfo = saved_mapinfo;
@@ -1331,6 +1332,7 @@ TEST(wc3_slk, map_unit_balance_overrides_stock_fields_and_custom_inheritance) {
     mapInfo_t const *saved_mapinfo;
     UnitBalance_t const *base;
     int32_t saved_stock_max, saved_stock_regen, saved_stock_start, saved_gold;
+    float saved_hp;
     unitModification_t mods[] = {
         { .modID = MAKEFOURCC('u','s','m','a'), .type = mod_int, .data = &stock_max },
         { .modID = MAKEFOURCC('u','s','r','g'), .type = mod_int, .data = &stock_regen },
@@ -1354,6 +1356,7 @@ TEST(wc3_slk, map_unit_balance_overrides_stock_fields_and_custom_inheritance) {
     saved_stock_regen = base->stockRegen;
     saved_stock_start = base->stockStart;
     saved_gold = base->goldCost;
+    saved_hp = base->maxHealth;
     level.mapinfo = &mapinfo;
     G_SetMapUnitOverrides(&mapinfo);
 
@@ -1362,16 +1365,16 @@ TEST(wc3_slk, map_unit_balance_overrides_stock_fields_and_custom_inheritance) {
     T_EQ(G_UnitBalance(base_id)->stockStart, 0);
     T_EQ(G_UnitBalance(base_id)->goldCost, 321);
     T_FEQ(G_UnitBalance(base_id)->maxHealth, 9999.0f, 0.001f);
-    T_EQ(G_UnitBalance(custom_id)->stockMax, 1);
-    T_EQ(G_UnitBalance(custom_id)->stockRegen, 7);
-    T_EQ(G_UnitBalance(custom_id)->stockStart, 0);
-    T_EQ(G_UnitBalance(custom_id)->goldCost, 321);
-    T_FEQ(G_UnitBalance(custom_id)->maxHealth, 9999.0f, 0.001f);
+    T_EQ(G_UnitBalance(custom_id)->stockMax, saved_stock_max);
+    T_EQ(G_UnitBalance(custom_id)->stockRegen, saved_stock_regen);
+    T_EQ(G_UnitBalance(custom_id)->stockStart, saved_stock_start);
+    T_EQ(G_UnitBalance(custom_id)->goldCost, saved_gold);
+    T_FEQ(G_UnitBalance(custom_id)->maxHealth, saved_hp, 0.001f);
     {
         edict_t unit = { .class_id = custom_id };
         G_BindEntityData(&unit);
         T_ASSERT(unit.data.UnitBalance == G_UnitBalance(custom_id));
-        T_EQ(UnitMetaInteger(&unit, MAKEFOURCC('u','s','s','t')), 0);
+        T_EQ(UnitMetaInteger(&unit, MAKEFOURCC('u','s','s','t')), saved_stock_start);
     }
 
     G_SetMapUnitOverrides(NULL);
@@ -1419,15 +1422,15 @@ TEST(wc3_slk, map_item_data_overrides_stock_fields_and_custom_inheritance) {
     T_EQ(G_ItemData(base_id)->stockStart, 3);
     T_EQ(G_ItemData(base_id)->goldcost, 321);
     T_EQ(G_ItemData(custom_id)->id, custom_id);
-    T_EQ(G_ItemData(custom_id)->stockMax, 1);
-    T_EQ(G_ItemData(custom_id)->stockRegen, 7);
-    T_EQ(G_ItemData(custom_id)->stockStart, 3);
-    T_EQ(G_ItemData(custom_id)->goldcost, 321);
+    T_EQ(G_ItemData(custom_id)->stockMax, saved_stock_max);
+    T_EQ(G_ItemData(custom_id)->stockRegen, saved_stock_regen);
+    T_EQ(G_ItemData(custom_id)->stockStart, saved_stock_start);
+    T_EQ(G_ItemData(custom_id)->goldcost, saved_gold);
     {
         edict_t item = { .class_id = custom_id };
         G_BindEntityData(&item);
         T_ASSERT(item.data.ItemData == G_ItemData(custom_id));
-        T_EQ(item.data.ItemData->stockStart, 3);
+        T_EQ(item.data.ItemData->stockStart, saved_stock_start);
     }
 
     G_SetMapUnitOverrides(NULL);
@@ -1595,7 +1598,7 @@ TEST(wc3_slk, map_custom_unit_ui_overrides_model_and_scale) {
     free_slk_rows(rows);
 }
 
-TEST(wc3_slk, map_original_unit_ui_override_is_custom_inheritance_source) {
+TEST(wc3_slk, map_original_unit_ui_override_does_not_leak_to_custom_unit) {
     uint32_t const base_id = MAKEFOURCC('h','f','o','o');
     uint32_t const custom_id = MAKEFOURCC('x','f','o','o');
     mapInfo_t const *saved_mapinfo;
@@ -1614,11 +1617,15 @@ TEST(wc3_slk, map_original_unit_ui_override_is_custom_inheritance_source) {
 
     setup_test_world();
     saved_mapinfo = level.mapinfo;
+    UnitUI_t const *stock = G_UnitUI(base_id);
     level.mapinfo = &mapinfo;
     G_SetMapUnitOverrides(&mapinfo);
 
     T_STREQ(G_UnitUI(base_id)->modelFile, "Units\\Campaign\\OriginalOverride\\OriginalOverride");
-    T_STREQ(G_UnitUI(custom_id)->modelFile, "Units\\Campaign\\OriginalOverride\\OriginalOverride");
+    if (stock->modelFile)
+        T_STREQ(G_UnitUI(custom_id)->modelFile, stock->modelFile);
+    else
+        T_NULL(G_UnitUI(custom_id)->modelFile);
 
     G_SetMapUnitOverrides(NULL);
     level.mapinfo = saved_mapinfo;
@@ -1795,7 +1802,7 @@ TEST(wc3_slk, unit_animation_properties_add_and_remove_persistent_tags) {
     T_STREQ(unit.animation_props, "work");
 }
 
-TEST(wc3_slk, map_original_required_animation_names_feed_custom_inheritance) {
+TEST(wc3_slk, map_original_required_animation_names_do_not_leak_to_custom_unit) {
     uint32_t const base_id = MAKEFOURCC('h','f','o','o');
     uint32_t const custom_id = MAKEFOURCC('x','f','o','b');
     mapInfo_t const *saved_mapinfo;
@@ -1813,14 +1820,22 @@ TEST(wc3_slk, map_original_required_animation_names_feed_custom_inheritance) {
 
     setup_test_world();
     saved_mapinfo = level.mapinfo;
+    slkTestData_t *rows = parse_slk_string(
+        "C;Y1;X1;K\"id\"\nC;Y1;X2;K\"animProps\"\n"
+        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K\"work\"\nE\n");
+    slkTestData_t *old = G_SetProfileRows(rows);
+    T_STREQ(G_UnitProfile(base_id)->animProps, "work");
     level.mapinfo = &mapinfo;
     G_SetMapUnitOverrides(&mapinfo);
 
     T_STREQ(G_UnitProfile(base_id)->animProps, "alternate");
-    T_STREQ(G_UnitProfile(custom_id)->animProps, "alternate");
+    T_STREQ(G_UnitProfile(custom_id)->animProps, "work");
 
     G_SetMapUnitOverrides(NULL);
     level.mapinfo = saved_mapinfo;
+    free_slk_rows(G_SetProfileRows(old));
+    free_slk_rows(rows);
+    free_slk_rows(old);
 }
 
 TEST(wc3_slk, map_custom_unit_profile_overrides_required_animation_names) {
