@@ -1673,6 +1673,8 @@ TEST(net, window_cvar_binding_rejects_cvars_without_ui_flag) {
     CL_WindowClear();
 }
 
+#include "test_net_window_hdr.inc"
+
 TEST(net, window_cvar_escape_cancels_open_transaction) {
     test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
     test_ui_cvar("s_sound", "0");

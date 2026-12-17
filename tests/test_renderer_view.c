@@ -66,6 +66,7 @@ static bool test_scaled_view;
 static int scaled_view_ends;
 bool R_BeginScaledView(viewDef_t const *view) { (void)view; return test_scaled_view; }
 void R_EndScaledView(viewDef_t const *view) { (void)view; scaled_view_ends++; }
+void R_HDRCaptureScene(void) {}
 void R_RenderFogOfWar(void) {}
 uint32_t R_GetFogOfWarTexture(void) { return 0; }
 void R_DrawEntityCameraEventSpawns(model_t const *source_model, uintptr_t source_instance_id) {

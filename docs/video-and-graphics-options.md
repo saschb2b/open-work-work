@@ -2,8 +2,8 @@
 
 The main menu's Options screen has five pages: Gameplay, Video, Graphics, Interface and Sound. Video holds the display
 settings, Graphics the image settings, Interface the client's presentation choices
-([Gameplay and Sound options](gameplay-and-sound-options.md#the-interface-page)). Every row sets one archived cvar that applies at once: the renderer and the main loop read
-them every frame, so nothing needs a restart or `vid_apply` except Display. The in-game Options dialog (Esc, Options)
+([Gameplay and Sound options](gameplay-and-sound-options.md#the-interface-page)). The settings apply live except
+Display (`vid_apply`) and HDR (restart for a new window format). The in-game Options dialog (Esc, Options)
 offers the same rows except Display ([In-game Options](#in-game-options)). The Gameplay and Sound pages are in
 [Gameplay and Sound options](gameplay-and-sound-options.md).
 
@@ -16,6 +16,7 @@ offers the same rows except Display ([In-game Options](#in-game-options)). The G
 | Video | Render Scale | `r_render_scale` | 100, 90, 80, 75, 67, 50 percent (Android: its Display row) |
 | Video | Upscaling | `r_upscale` | Bilinear (0), FSR 1 (1) |
 | Video | FPS Display | `scr_showfps` | Off (0, default), Simple (1), Medium (2), Full (3) |
+| Video | HDR | `r_hdr` | Off (0, default), On (1, restart) |
 | Graphics | Particles | `r_particles` | Low (0), Medium (1), High (2) |
 | Graphics | Unit Shadows | `r_unit_shadows` | Off, Classic, Real-time |
 | Graphics | Lighting | `r_lighting` | Classic (0), Enhanced (1) |
@@ -27,7 +28,7 @@ offers the same rows except Display ([In-game Options](#in-game-options)). The G
 The row tables are `video_rows` and `graphics_rows` in `games/warcraft-3/common/video_options.h`, shared by the main
 menu (`options_graphics.c`) and the in-game dialog (`hud_menu_video.c`); a new setting is one `OPT_ROW` line there and
 needs `CVAR_UI` where its cvar is registered (`common/cvar.c`) for the in-game dialog to set it. The main menu's pages
-have seven popup slots. In game, Video uses five rows and Graphics uses seven (`ESC_ROWS`).
+have seven popup slots. In game, Video uses six rows and Graphics uses seven (`ESC_ROWS`).
 
 **FPS Display** shows local performance in the bottom left. Simple shows frames per second. Medium adds average
 frame time in milliseconds and draw calls. Full also shows the slowest frame in the sample and submitted vertices,
@@ -113,6 +114,30 @@ EASU and RCAS are GLSL ports of `ffx_fsr1.h` 1.0.2 under AMD's MIT licence (the 
 `r_post.c`). FSR 2, 3 and 4 and Intel XeSS need DX12 or Vulkan and temporal inputs (motion vectors, a jittered
 camera, history buffers) that the OpenGL renderer and the MDX pipeline do not produce; they would follow a Vulkan
 backend. MSAA builds (`make MSAA=N`) skip the offscreen view and so the post chain; gamma still applies.
+
+## HDR calibration
+
+Enable HDR on the Linux desktop or in Gamescope, choose **Options → Video → HDR → On**, then restart the game.
+Open **F10 → Options → HDR Calibration** on a map. Check for **HDR10** before adjusting anything.
+If it says **SDR**, check the compositor, 10-bit window and MSAA requirements in
+[HDR output](renderer-backend.md#hdr-output). An inactive output cannot show test patches or edit calibration.
+
+Start with the slider at **Auto** on the far left. Use **Preview** to check the following in your usual room lighting.
+
+1. **White** sets a comfortable brightness for normal whites, text and menus. Choose **White level**
+   (`r_hdr_white`, 80–250 nits, default 160). Leave Gamma at its default for the first pass.
+2. **Highlights** alternates the selected peak and 95% of it. If the checks disappear, lower the peak until
+   they are just distinguishable. If they remain visible at every setting, the display may be rolling off
+   highlights. Use Auto or the display's known peak. The test cannot measure a panel through dynamic tone mapping.
+3. **Shadows** shows black followed by 0.005, 0.02, 0.05 and 0.1 nits. Look for increasing brightness towards the
+   right. Which steps are visible depends on the panel and room. This is a check of the display's black level.
+4. Return to **Scene**. Compare **Saved** and **Adjusted** on the same paused view. Editing a brightness setting
+   returns to Adjusted. **OK** keeps the edits and **Cancel** restores the values from when Options opened.
+
+Auto (`r_hdr_peak 0`) follows the reported peak. A reported 10,000 nits can describe the entire PQ range, so Auto
+uses 1,000 in that case. The slider covers 300–10,000 nits, with more travel near common peaks. **Limited** means
+the requested value exceeded the reported ceiling. The readout shows the effective value. Settings are local to
+the player and shared across displays. The preview and comparison choices last only for the open dialog.
 
 ## Enhanced lighting
 
@@ -217,8 +242,10 @@ sets carries `CVAR_UI`.
 - **Video.** `EscMenuOptionsPanel.fdf`'s `VideoPanel` has Gamma, four popup rows (`<slot>Label` and
   `EscOptions<slot>Menu`, slots Particles, Lights, Shadows, Occlusion) and five read-only text rows (Resolution, Model
   Detail, Animation Quality, Texture Quality, Spell Filter), which are hidden. The popups take `video_rows`.
-  The fifth row copies Occlusion below the fourth, as on Graphics. On Android the four original slots suffice
-  because Display handles Render Scale.
+  The remaining rows copy Occlusion below the fourth, as on Graphics. Android omits Render Scale here.
+- **HDR Calibration.** `hud_menu_hdr.inc` copies the untouched VideoPanel before Video hides its text rows. It reuses
+  the original slider, popups, readouts, OK and Cancel. The last unused Network button opens this page with
+  `wc3_menu_options_video hdr`. The client fills the output status and live peak locally.
 - **Gamma.** `local_cvar_slider r_gamma 0:0.5 <notch>:1 1:2.2`: the main menu's scale, with the notch share read from
   `GammaNotch`'s offset over `GammaSlider`'s width (`OptionsGammaNotch`, 0.027125 / 0.125 in the TFT FDF).
 - **Popups.** `local_cvar_popup <cvar> <value per row>`, e.g. `local_cvar_popup com_maxfps 30 60 64 120 144 165 240 0`.
@@ -253,6 +280,7 @@ Two rules of the wire layout shape this, and the test checks them on every page:
 - `tools/oww.py test wc3-engine 'wc3_options_video.*'` (and `--roc`): the in-game rows' actions, the Graphics and
   Interface pages and tabs, anchors that resolve on the wire, and both commands.
 - `tools/oww.py test core 'net.window_cvar*'`: the client stores popup values and maps slider stops.
+- `tools/oww.py test core 'client_hdr.*'` exercises display limits, inactive controls and Escape during calibration.
 - `tools/oww.py test core 'screen.fps*'` checks the overlay levels, frame timing and reset through `SCR_UpdateScreen`.
 - `tools/oww.py test commands 'commands.video_and_graphics*'`: the cvars carry `CVAR_UI`.
 - `tools/oww.py test renderer-model 'renderer_post.*'`, `'renderer_texture.anisotropy*'`,

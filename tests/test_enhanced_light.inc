@@ -18,6 +18,7 @@ static shader_desc_t const sd_edge = {
         BZ_SHADOW_GLSL
         "mat4 u_lights[8];\n"
         "const int u_lightCount = 1;\n"
+        "const int u_hdrScene = 0;\n"
         BZ_ENHANCED_LIGHT_GLSL
         "vec4 frag() {\n"
         "  float x = (gl_FragCoord.x - 32.0) / (4.0 * " R_GLSL_INT(SHADOW_TEXSIZE) ".0);\n"

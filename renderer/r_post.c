@@ -26,6 +26,8 @@
 #include "r_local.h"
 #include "r_shader.h"
 #include "renderer/r_post.h"
+#include "r_hdr_display.h"
+#include "r_hdr_tone.h"
 
 #define R_POST_GAMMA_MIN 0.5f // r_gamma; darkest the frame may be made, a gamma curve's useful lower end
 #define R_POST_GAMMA_MAX 3.0f // r_gamma; brightest, past which every colour washes out to white
@@ -38,6 +40,8 @@ typedef struct postState_s {
     vec2_t size;            /* the source texture's size in pixels (EASU's pixel grid) */
     float sharpness;        /* RCAS: exp2(-stops), 1 the strongest */
     float gamma;
+    int sceneTex, hasScene, preview, pattern, capture;
+    vec2_t nits;
 } postState_t;
 
 typedef struct postProg_s {
@@ -49,6 +53,7 @@ typedef struct postProg_s {
 typedef struct {
     GLuint fbo, tex;
     size2_t size;
+    bool hdr;
 } postTarget_t;
 
 #define SHADER_TYPE postState_t
@@ -65,6 +70,12 @@ typedef struct {
         UNIFORM(size,      UT_FLOAT_VEC2, PRECISION_HIGH), \
         UNIFORM(sharpness, UT_FLOAT,      PRECISION_HIGH), \
         UNIFORM(gamma,     UT_FLOAT,      PRECISION_HIGH), \
+        UNIFORM(sceneTex,  UT_SAMPLER_2D, PRECISION_HIGH), \
+        UNIFORM(hasScene,  UT_INT,        PRECISION_LOW), \
+        UNIFORM(preview,   UT_INT,        PRECISION_LOW), \
+        UNIFORM(pattern,   UT_INT,        PRECISION_LOW), \
+        UNIFORM(capture,   UT_INT,        PRECISION_LOW), \
+        UNIFORM(nits,      UT_FLOAT_VEC2, PRECISION_HIGH), \
     }, \
     .Attributes = { \
         ATTRIB(position, attrib_position, UT_FLOAT_VEC3), \
@@ -231,12 +242,13 @@ static void R_PostReleaseTarget(postTarget_t *t) {
 }
 
 /* A target of this size, made again only when the size changes. */
-static bool R_PostTarget(postTarget_t *t, size2_t size) {
-    if (t->fbo && t->size.width == size.width && t->size.height == size.height) return true;
+static bool R_PostTarget(postTarget_t *t, size2_t size, bool hdr) {
+    if (t->fbo && t->hdr == hdr && t->size.width == size.width && t->size.height == size.height) return true;
     R_PostReleaseTarget(t);
     R_Call(glGenTextures, 1, &t->tex);
     R_BindGLTexture(GL_TEXTURE_2D, t->tex);
-    R_Call(glTexImage2D, GL_TEXTURE_2D, 0, GL_RGBA8, size.width, size.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    R_Call(glTexImage2D, GL_TEXTURE_2D, 0, hdr ? GL_RGBA16F : GL_RGBA8, size.width, size.height, 0, GL_RGBA,
+           hdr ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, NULL);
     R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -250,6 +262,7 @@ static bool R_PostTarget(postTarget_t *t, size2_t size) {
         return false;
     }
     t->size = size;
+    t->hdr = hdr;
     return true;
 }
 
@@ -279,6 +292,8 @@ static void R_PostDraw(postProg_t *prog, GLuint src, size2_t size) {
 
 static int R_PostCvar(cstring_t name, cstring_t fallback) { return ri.CvarString ? atoi(ri.CvarString(name, fallback)) : 0; }
 
+#include "r_hdr_frame.inc"
+
 bool R_PostWanted(void) { return R_PostCvar("r_fxaa", "0") || R_PostCvar("r_sharpen", "0") > 0; }
 
 
@@ -305,7 +320,7 @@ bool R_PostComposite(postComposite_t const *in) {
     FOR_LOOP(i, n) {
         bool const last = i == n - 1;
         postTarget_t *const target = &post.pass[i % (R_POST_MAX_PASSES - 1)];
-        if (!last && !R_PostTarget(target, sizes[i])) return false;
+        if (!last && !R_PostTarget(target, sizes[i], tr.hdr)) return false;
         R_Call(glBindFramebuffer, GL_FRAMEBUFFER, last ? in->drawable : target->fbo);
         R_Call(glViewport, 0, 0, sizes[i].width, sizes[i].height);
         if (last) R_SetupScissor(&in->clip);
@@ -320,7 +335,7 @@ bool R_PostComposite(postComposite_t const *in) {
 void R_PostGamma(GLuint drawable, size2_t size) {
     float const gamma = ri.CvarString ? (float)atof(ri.CvarString("r_gamma", "1")) : 1.0f;
     if (fabsf(gamma - 1.0f) < 0.005f || !size.width || !size.height || !R_PostLoad()) return;
-    if (!R_PostTarget(&post.frame, size)) return;
+    if (!R_PostTarget(&post.frame, size, false)) return;
     R_Call(glDisable, GL_SCISSOR_TEST);
     R_Call(glBindFramebuffer, GL_READ_FRAMEBUFFER, drawable);
     R_Call(glBindFramebuffer, GL_DRAW_FRAMEBUFFER, post.frame.fbo);
@@ -333,6 +348,7 @@ void R_PostGamma(GLuint drawable, size2_t size) {
 
 void R_ShutdownPost(void) {
     postProg_t *const progs[] = { &post.copy, &post.gamma, &post.fxaa, &post.easu, &post.rcas };
+    R_HDRShutdown();
     FOR_LOOP(i, sizeof(post.pass) / sizeof(*post.pass)) R_PostReleaseTarget(&post.pass[i]);
     R_PostReleaseTarget(&post.frame);
     if (post.loaded) FOR_LOOP(i, sizeof(progs) / sizeof(*progs)) R_DeleteShader(&progs[i]->prog);

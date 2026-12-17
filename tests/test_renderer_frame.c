@@ -198,6 +198,8 @@ void Com_Error(errorCode_t code, cstring_t fmt, ...) {
     abort();
 }
 
+#include "test_renderer_hdr_frame.inc"
+
 /* The real frame entry owns external-state invalidation and samples the live diagnostic toggle once. */
 TEST(renderer_frame, begin_frame_resets_shader_binding_and_honors_live_cache_mode) {
     memset(&frame_test, 0, sizeof(frame_test)); ri.CvarString = frame_cvar; drawable_dirty = false;

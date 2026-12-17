@@ -57,6 +57,14 @@ OpenWarcraft compiles the dependencies below from checked-in sources, matching Q
 - Where it applies here, and that retail 1.29.2 stays the spec, is in
   [the game-design rule](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules/game-design.md).
 
+## Wayland color management
+
+`vendor/wayland/` contains the protocol definitions from
+[wayland-protocols 1.41](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/1.41/staging/color-management/color-management-v1.xml)
+and [Gamescope](https://github.com/ValveSoftware/gamescope/blob/master/protocol/frog-color-management-v1.xml).
+The XML retains both upstream licenses. These files supply the wire definitions for the
+[Linux HDR build](build-and-renderer-platforms.md#linux-hdr-build). The system supplies libwayland-client and the scanner.
+
 ## Loaded from the system, not vendored
 
 The game's own updater ([updates.md](updates.md)) needs HTTPS and SHA-256 and vendors nothing for them:

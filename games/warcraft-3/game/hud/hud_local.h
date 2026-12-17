@@ -350,6 +350,7 @@ typedef enum {
     MENU_OPTIONS_GRAPHICS,
     MENU_OPTIONS_SOUND,
     MENU_OPTIONS_INTERFACE,
+    MENU_OPTIONS_HDR,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
 /* hud_menu_video.c: Video, Graphics and Interface pages */
@@ -368,7 +369,7 @@ void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, struct optio
 frameDef_t *UI_GameMenuCopiedPanel(EscMenuOptionsPanel_t *options, cstring_t name); /* hud_menu_video.c */
 void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
 void UI_ShowGameMenuOptionsGameplay(edict_t *ent);
-void UI_ShowGameMenuOptionsVideo(edict_t *ent);
+void UI_ShowGameMenuOptionsVideo(edict_t *ent, bool hdr);
 void UI_ShowGameMenuOptionsGraphics(edict_t *ent);
 void UI_ShowGameMenuOptionsInterface(edict_t *ent);
 void UI_ShowGameMenuOptionsSound(edict_t *ent);

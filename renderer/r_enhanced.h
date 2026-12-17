@@ -164,8 +164,11 @@
     "  float luminance = dot(c, ENH_LUMINANCE);\n" \
     "  c = mix(c, vec3(luminance), ENH_DESATURATE * smoothstep(0.0, ENH_DESATURATE_FULL, luminance));\n" \
     "  float peak = max(c.r, max(c.g, c.b));\n" \
-    "  if (peak > ENH_SHOULDER_START)\n" \
-    "    c *= enh_knee(vec3(peak), ENH_SHOULDER_START, 1.0 - ENH_SHOULDER_START).x / peak;\n" \
+    "  if (peak > ENH_SHOULDER_START) {\n" \
+    "    float mapped = enh_knee(vec3(peak), ENH_SHOULDER_START, 1.0 - ENH_SHOULDER_START).x;\n" \
+    "    if (u_hdrScene != 0) mapped = mix(mapped, peak, smoothstep(0.8, 1.15, peak));\n" \
+    "    c *= mapped / peak;\n" \
+    "  }\n" \
     "  return sqrt(c);\n" \
     "}\n" \
     "float enh_height(vec4 texel) {\n" \

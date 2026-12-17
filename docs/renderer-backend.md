@@ -82,6 +82,31 @@ Alpha-to-coverage is for cutout coverage, not general order-independent transpar
 True blended and additive material modes keep their existing blend/depth contracts.
 See [Build And Renderer Platforms](build-and-renderer-platforms.md) for build commands and the GLES3 contract.
 
+## HDR output
+
+The game requests `VID_HDR` at startup for `r_hdr 1`. See [Linux HDR build](build-and-renderer-platforms.md#linux-hdr-build)
+and [calibration](video-and-graphics-options.md#hdr-calibration). SDL prefers native Wayland for this request unless
+the player set `SDL_VIDEODRIVER`. The renderer verifies a 10-bit drawable and requires MSAA off. X11, other platforms,
+an unavailable float target or shader, and a compositor reporting no headroom use SDR. Look for `HDR:` in the log.
+
+- `r_hdr_display.h` isolates the window system. `r_hdr_wayland.c` checks the
+  [Wayland color manager](https://wayland.app/protocols/color-management-v1) for parametric Rec.2020 and PQ.
+  It waits for the image description and the surface's preferred luminance range. A preferred-description change
+  invalidates the old peak immediately. When the standard protocol lacks the required capabilities, Gamescope's
+  [frog protocol](https://github.com/ValveSoftware/gamescope/blob/master/protocol/frog-color-management-v1.xml)
+  supplies the active transfer function and peak. Surface tagging and the matching pixels commit together at swap.
+- `R_HDRBegin` redirects drawing to RGBA16F. Scale and post targets follow its precision. Enhanced lighting retains
+  bright peaks and additive passes can exceed white. `R_HDRCaptureScene` records the filtered world before the HUD.
+  During composition, each channel may exceed white only up to the world value under it. A menu with no world gets
+  no extra brightness. The original SDR path still uses its own targets and gamma pass.
+- `r_hdr_tone.h` applies gamma up to white, decodes extended sRGB, then scales linear RGB together to roll off just
+  the excess above paper white towards the peak. The final pass converts Rec.709 to Rec.2020 and encodes ST 2084
+  against 10,000 cd/m². Calibration patterns enter directly in nits before encoding, bypassing artistic adjustments.
+
+Run `python3 tools/oww.py test renderer-shadow-pixels` for RGB10_A2 readback of the actual GLSL, including the
+calibration levels. `r_hdr_preview 1` is an SDR diagnostic that marks world highlights above white in orange.
+JPEG captures show the layout and normalized patches. Only a meter on the target display can verify emitted nits.
+
 ## UI image filtering
 
 A UI image samples its mip chain when it is drawn below its size, as model and terrain textures do: icons, FDF

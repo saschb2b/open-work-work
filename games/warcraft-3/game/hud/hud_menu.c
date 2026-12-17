@@ -531,6 +531,7 @@ void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_
     UI_SetHidden(options->BottomButtonPanel, page == MENU_OPTIONS_CATEGORIES);
     UI_SetHidden(options->GameplayPanel, page != MENU_OPTIONS_GAMEPLAY);
     UI_SetHidden(options->VideoPanel, page != MENU_OPTIONS_VIDEO);
+    UI_SetHidden(UI_GameMenuCopiedPanel(options, "HDR"), page != MENU_OPTIONS_HDR);
     UI_SetHidden(UI_GameMenuCopiedPanel(options, "Graphics"), page != MENU_OPTIONS_GRAPHICS);
     UI_SetHidden(UI_GameMenuCopiedPanel(options, "Interface"), page != MENU_OPTIONS_INTERFACE);
     UI_SetHidden(options->SoundPanel, page != MENU_OPTIONS_SOUND);
@@ -681,8 +682,8 @@ void UI_ShowGameMenuOptionsGameplay(edict_t *ent) {
     MenuWriteOptions(ent, MENU_OPTIONS_GAMEPLAY);
 }
 
-void UI_ShowGameMenuOptionsVideo(edict_t *ent) {
-    MenuWriteOptions(ent, MENU_OPTIONS_VIDEO);
+void UI_ShowGameMenuOptionsVideo(edict_t *ent, bool hdr) {
+    MenuWriteOptions(ent, hdr ? MENU_OPTIONS_HDR : MENU_OPTIONS_VIDEO);
 }
 
 void UI_ShowGameMenuOptionsGraphics(edict_t *ent) {

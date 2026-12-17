@@ -138,6 +138,14 @@ make BUILD=release GL_BACKEND=gl MSAA=0 openwarcraft3
 
 The manifest installs the resulting `build/bin/openwarcraft3`, the six WC3 shared libraries from `build/lib/`, and the complete generated `build/share/` tree without changing their relative deployment contract. Retail Warcraft data remains outside the package and is selected through the XDG FileChooser portal.
 
+## Linux HDR build
+
+Native desktop GL builds enable [Wayland HDR output](renderer-backend.md#hdr-output) when pkg-config finds
+`wayland-client` and `wayland-scanner` and SDL2 has its Wayland driver. On Debian install `libwayland-dev` and
+`libwayland-bin`. `renderer/hdr.mk` generates client headers and private protocol code in `$(OBJ_DIR)/hdr`
+from [vendored XML](vendored-dependencies.md#wayland-color-management). The renderer compiles `r_hdr_wayland.c`
+separately so SDL's native window headers stay out of unity builds. Other platforms and GLES use the SDR stubs.
+
 ## GLSL Version Selection
 
 The `GLSL` variable sets which GLSL version string the descriptor-based shader system emits.  It has no effect when `GL_BACKEND=gles3` — that path always generates `#version 300 es`.

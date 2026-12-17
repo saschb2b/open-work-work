@@ -1,6 +1,7 @@
 #include "r_local.h"
 #include "r_blp.h"
 #include "r_game.h"
+#include "r_hdr_display.h"
 #include "r_shader.h"
 #include "stb/stb_image.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -120,6 +121,7 @@ void R_BindDefaultFramebuffer(void) { R_Call(glBindFramebuffer, GL_FRAMEBUFFER, 
 static struct {
     GLuint framebuffer, color, depth, drawable;
     size2_t size, native;
+    bool hdr;
 } r_scale;
 
 void R_ShutdownRenderScale(void) {
@@ -139,13 +141,14 @@ bool R_BeginScaledView(viewDef_t const *view) {
         return false;
     }
     if (view->viewport.w < 0.5f || view->viewport.h < 0.5f) return false;
-    if (r_scale.size.width != size.width || r_scale.size.height != size.height) {
+    if (r_scale.size.width != size.width || r_scale.size.height != size.height || r_scale.hdr != tr.hdr) {
         R_ShutdownRenderScale();
         glGenFramebuffers(1, &r_scale.framebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, r_scale.framebuffer);
         glGenTextures(1, &r_scale.color);
         R_BindGLTexture(GL_TEXTURE_2D, r_scale.color);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size.width, size.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexImage2D(GL_TEXTURE_2D, 0, tr.hdr ? GL_RGBA16F : GL_RGBA8, size.width, size.height, 0, GL_RGBA,
+                     tr.hdr ? GL_HALF_FLOAT : GL_UNSIGNED_BYTE, NULL);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -162,6 +165,7 @@ bool R_BeginScaledView(viewDef_t const *view) {
             return false;
         }
         r_scale.size = size;
+        r_scale.hdr = tr.hdr;
         fprintf(stderr, "Render scale: %d%%, 3D %ux%u, UI %ux%u\n", percent,
                 size.width, size.height, tr.drawableSize.width, tr.drawableSize.height);
     }
@@ -230,7 +234,9 @@ static void R_Screenshot(void) {
     {
         uint8_t *rgba = ri.MemAlloc((long)((size_t)width * height * 4));
         if (!rgba) { ri.MemFree(pixels); return; }
+        if (tr.hdr) R_HDRScreenshot();
         R_Call(glReadPixels, 0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        if (tr.hdr) R_BindDefaultFramebuffer();
         /* Strip alpha: RGBA → RGB */
         for (uint32_t i = 0; i < width * height; i++) {
             pixels[i*3+0] = rgba[i*4+0];
@@ -805,6 +811,14 @@ static void R_UpdateSwapInterval(void) {
 #endif
 }
 
+/* The window stays opaque. Giving up six alpha bits makes a 32-bit RGB10_A2 visual possible. */
+static void R_WindowChannels(bool ten) {
+    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, ten ? 10 : 8);
+    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, ten ? 10 : 8);
+    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, ten ? 10 : 8);
+    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, ten ? 2 : 8);
+}
+
 void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     renderer_shutdown = false;
     R_ResetShaderBinding(true);
@@ -834,13 +848,18 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
 #endif
     SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
+    bool const hdr = (flags & VID_HDR) != 0;
+#if defined(BZ_HDR_WAYLAND) && defined(SDL_VIDEO_DRIVER_WAYLAND)
+    /* SDL2 often prefers XWayland. Honour explicit driver choices and leave the launcher and editor alone. */
+    if (hdr && !requested_msaa && SDL_getenv("WAYLAND_DISPLAY") && !SDL_getenv("SDL_VIDEODRIVER"))
+        SDL_setenv("SDL_VIDEODRIVER", "wayland,x11", 0);
+#endif
     SDL_Init(SDL_INIT_VIDEO);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
-    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+    bool ten = hdr && !requested_msaa && R_HDRRequest10();
+    if (hdr && !ten) fprintf(stderr, "HDR: requires native Wayland, desktop GL and MSAA off. Using SDR\n");
+    R_WindowChannels(ten);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 #ifdef BZ_GL_ES3
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -910,6 +929,14 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     }
 #else
     context = window ? SDL_GL_CreateContext(window) : NULL;
+    if (!context && ten) {
+        fprintf(stderr, "HDR: no 10-bit context (%s). Retrying in SDR\n", SDL_GetError());
+        if (window) SDL_DestroyWindow(window);
+        ten = false;
+        R_WindowChannels(false);
+        window = R_CreateWindow(width, height);
+        context = window ? SDL_GL_CreateContext(window) : NULL;
+    }
     if (!context && requested_msaa) {
         fprintf(stderr, "OpenGL: %dx MSAA context unavailable (%s); retrying without MSAA\n", requested_msaa, SDL_GetError());
         if (window) SDL_DestroyWindow(window);
@@ -944,6 +971,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
         R_Call(glGetIntegerv, GL_SAMPLE_BUFFERS, &sample_buffers);
         R_Call(glGetIntegerv, GL_SAMPLES, &samples);
         tr.msaa_samples = R_MsaaActiveSamples(sample_buffers, samples);
+        if (ten && !tr.msaa_samples) R_HDRDisplayInit(window);
         fprintf(stderr, "OpenGL setting:\n");
         fprintf(stderr, "GL_VENDOR: %s\n", R_GLString(GL_VENDOR));
         fprintf(stderr, "GL_RENDERER: %s\n", R_GLString(GL_RENDERER));
@@ -1027,6 +1055,7 @@ void R_ShutdownRenderer(void) {
     R_ClearEntityCameraParticleScenes();
     R_ShutdownRenderScale();
     R_ShutdownPost();
+    R_HDRDisplayShutdown();
     R_ShutdownModels();
     R_Shutdown();
     R_ShutdownModelShader();
@@ -1234,6 +1263,10 @@ void R_BeginFrame(void) {
         R_RefreshDrawableSize("window-event");
     }
     memset(&r_frame_stats, 0, sizeof(r_frame_stats));
+    GLuint const drawable = r_default_framebuffer;
+    r_default_framebuffer = R_HDRBegin(drawable, R_HDRDisplayPeak());
+    tr.hdr = drawable != r_default_framebuffer;
+    if (tr.hdr) R_BindDefaultFramebuffer();
     R_Call(glDisable, GL_SAMPLE_ALPHA_TO_COVERAGE);
     R_Call(glEnable, GL_DEPTH_TEST);
     R_Call(glDepthMask, GL_TRUE);
@@ -1245,7 +1278,10 @@ void R_BeginFrame(void) {
 }
 
 void R_EndFrame(void) {
-    R_PostGamma(r_default_framebuffer, tr.drawableSize);
+    if (tr.hdr) {
+        r_default_framebuffer = R_HDREnd();
+        tr.hdr = false;
+    } else R_PostGamma(r_default_framebuffer, tr.drawableSize);
     R_BindDefaultFramebuffer();
     R_FinishFrameStats();
     R_UpdateSwapInterval();
@@ -1420,6 +1456,8 @@ refExport_t R_GetAPI(refImport_t imp) {
         .GetUISceneRect = R_UISceneRect,
         .SetUIScene = R_SetUIScene,
         .GetFrameStats = R_GetFrameStats,
+        .HDRPeak = R_HDRPeak,
+        .CalibrateHDR = R_CalibrateHDR,
         .SetWindowSize = R_SetWindowSize,
         .SetWindowState = R_SetWindowState,
         .GetWindowState = R_GetWindowState,

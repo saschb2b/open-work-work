@@ -207,6 +207,7 @@ static inline vec4_t R_SceneFogParams(viewDef_t const *view) {
  * (fogBounds, fogTexels) by the ground's program, sd_default, only (BZ_FOW_BOUNDARY_GLSL). */
 typedef struct {
     int mode;        /* lightingMode_t */
+    int hdr;         /* a world view with room above diffuse white */
     int water;       /* waterMode_t; read by the default program only */
     int fogMask;     /* fogMaskMode_t: how never-explored ground draws (R_FogMaskMode of the view's rdflags) */
     vec4_t fogBounds; /* the playable edge in fog-texture coordinates (min xy, max xy): R_FogBoundary; zero, no tint */
@@ -373,6 +374,7 @@ enum { RING_SELECTED, RING_HOVER, RING_KINDS };
 enum { RING_FRIEND, RING_NEUTRAL, RING_HOSTILE, RING_RELATIONS };
 
 struct render_globals {
+    bool hdr;                       /* the current frame uses floating-point colour */
     viewDef_t viewDef;
     render_phase_t render_phase;    /* current whole-scene pass (solid / shadow-map / alpha); read by game renderers */
     bool shadow_ready;              /* RT_DEPTHMAP holds this world view's casters: receivers sample it until the

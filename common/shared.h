@@ -628,6 +628,10 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 #define UI_WINDOW_CVAR_CHECKBOX_PREFIX "local_cvar_checkbox "
 #define UI_WINDOW_CVAR_SLIDER_PREFIX "local_cvar_slider "
 #define UI_WINDOW_CVAR_POPUP_PREFIX "local_cvar_popup "
+/* Read-only native window labels. The viewer supplies their display's current signal and peak. */
+#define UI_WINDOW_HDR_PEAK "$local_hdr_peak"
+#define UI_WINDOW_HDR_SIGNAL "$local_hdr_signal"
+#define UI_WINDOW_HDR_INACTIVE "$local_hdr_inactive "
 #define UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "local_cvar_begin_command "
 #define UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "local_cvar_accept_command "
 #define UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "local_cvar_cancel_command "
