@@ -48,6 +48,20 @@ TEST(menu_lobby_fixed_cpu, both_handicaps_lock_but_only_the_map_computer_locks_i
     check_popup(row, "NameMenu", true);
     check_popup(row, "RaceMenu", false);
     check_popup(row, "HandicapMenu", false);
+    /* Host moved to slot 1: opening the race-selectable User slot 0 disables its race popup. */
+    lobbyState_t moved = { .active = true, .map_path = "Maps\\SlotList-fixedcpu.w3m", .slot_count = 4, .teams = 2,
+        .local_slot = 1,
+        .slots = {
+            { .visible = true, .client = MAX_CLIENTS, .map_player = 0, .type = LOBBY_SLOT_COMPUTER,
+              .race = kPlayerRaceHuman, .difficulty = 1, .handicap = 100, .name = "Computer" },
+            { .visible = true, .occupied = true, .client = 0, .map_player = 1, .type = LOBBY_SLOT_HUMAN,
+              .race = kPlayerRaceOrc, .color = 1, .handicap = 100, .name = "Player" },
+            { .visible = true, .client = MAX_CLIENTS, .map_player = 2, .type = LOBBY_SLOT_COMPUTER,
+              .race = kPlayerRaceNightElf, .team = 1, .color = 2, .difficulty = 1, .handicap = 100, .name = "Computer" },
+            { .visible = true, .client = MAX_CLIENTS, .map_player = 3, .type = LOBBY_SLOT_COMPUTER,
+              .race = kPlayerRaceUndead, .team = 1, .color = 3, .difficulty = 1, .handicap = 100, .name = "Computer" },
+        } };
+    GameSetup_UpdateLobbySetup(&moved);
     Cmd_ExecuteString("menu_game_setup_slot_type 0 0");
     check_popup(UI_FindFrame("CreateGamePlayerSlot0"), "RaceMenu", false);
     Cmd_ExecuteString("menu_startserver");

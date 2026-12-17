@@ -6425,7 +6425,7 @@ TEST(menu_fdf, lan_guest_whose_lobby_closed_lands_on_the_game_list) {
     T_ASSERT(modal && !modal->hidden && dialog && !dialog->hidden && dialog->Parent == modal);
     if (!modal || !dialog) { mi = saved; return; }
     T_STREQ(UI_FindChildFrame(dialog, "DialogText")->Text,
-            "The game creator has canceled the game, or the connection to it was lost.");
+            "You were removed from the game, the game creator canceled it, or the connection was lost.");
     T_ASSERT(test_frame_drawn("DialogWar3", "DialogText"));
     T_ASSERT(!UI_ClickFrame("CancelButton", 1, result, sizeof(result))); /* the box is modal */
     captured_command[0] = '\0';
@@ -6924,7 +6924,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_ASSERT(UI_FindChildFrame(UI_FindFrame("Skirmish"), "AdvancedOptionsPanel")->hidden);
     T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
     char const *commands[] = {
-        "menu_game_setup_slot_type 0 1", "menu_game_setup_slot_race 0 1",
+        "menu_game_setup_slot_type 1 1", "menu_game_setup_slot_race 0 1",
         "menu_game_setup_slot_team 0 1", "menu_game_setup_slot_color_next 0",
     };
     FOR_LOOP(i, sizeof(commands) / sizeof(commands[0])) {
@@ -6932,7 +6932,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         Cmd_ExecuteString(commands[i]);
         unsigned slot, visible, player, type, race, team, color;
         T_EQ(sscanf(captured_command, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, &type, &race, &team, &color), 7);
-        T_EQ(slot, 0);
+        T_EQ(slot, i == 0 ? 1u : 0u);
         if (i == 0) T_EQ(type, LOBBY_SLOT_CLOSED); /* name popup row 1: Open, Closed, Computer (Easy) ... */
         if (i == 1) T_EQ(race, 1);
         if (i == 2) T_EQ(team, 1);
@@ -6951,7 +6951,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_NOT_NULL(chat_api.LobbyChat);
     chat_api.LobbyChat("Zażółć; \"gęślą\" // jaźń", false);
     T_ASSERT(strstr(chat->Text, "|cffffcc00Zażółć; \"gęślą\" // jaźń|r") != NULL);
-    Cmd_ExecuteString("menu_game_setup_slot_type 0 3"); /* the closed slot 0 plays again: Start needs two players */
+    Cmd_ExecuteString("menu_game_setup_slot_type 1 3"); /* the closed slot 1 plays again: Start needs two players */
     captured_command[0] = 0;
     Cmd_ExecuteString("menu_game_setup_start");
     /* The lobby stays through the server's countdown; the map command that follows it ends the screen. */

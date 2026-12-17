@@ -33,3 +33,19 @@ TEST(client_drop, bad_configstring_index_ends_the_message) {
     T_STREQ(com_errormsg, "configstring -1 > MAX_CONFIGSTRINGS");
     T_EQ(msg.readcount, 3);
 }
+
+/* svc_disconnect (sent when a host kicks a lobby guest via SV_DropClient) disconnects cleanly and discards trailing bytes. */
+TEST(client_drop, svc_disconnect_disconnects_client_and_stops_parsing) {
+    uint8_t data[32];
+    sizeBuf_t msg = { .data = data, .maxsize = sizeof(data) };
+
+    test_client_stubs_init();
+    cls.state = ca_connected;
+    MSG_WriteByte(&msg, svc_nop);
+    MSG_WriteByte(&msg, svc_disconnect);
+    MSG_WriteByte(&msg, svc_configstring);
+    MSG_WriteShort(&msg, -1); /* trailing bad command after disconnect must never be parsed */
+    T_EQ(Test_ParseServerMessage(&msg), 0);
+    T_EQ(cls.state, ca_disconnected);
+    T_EQ(msg.readcount, msg.cursize);
+}

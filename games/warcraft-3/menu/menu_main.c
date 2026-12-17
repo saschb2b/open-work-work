@@ -458,7 +458,7 @@ static void UI_MenuQuit_f(void) {
  * the original drops the host's guests to the list; it used to land on the main menu. Anyone else gets the main
  * menu's box. */
 static void UI_MenuDisconnected_f(void) {
-    if (UI_InLobby() && GameSetup_IsLanGuest() && UI_InternetMode())
+    if (UI_InLobby() && GameSetup_IsLobbyGuest() && UI_InternetMode())
         UI_RequestScreen(&onlineBrowserScreen, onlineBrowserScreen.glue, NULL); /* its status says the game closed */
     else if (UI_InLobby() && GameSetup_IsLanGuest())
         UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowLobbyClosed);

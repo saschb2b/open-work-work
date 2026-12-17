@@ -277,3 +277,197 @@ TEST(server_lobby_picks, the_lobby_seats_observers_on_their_map_players) {
     FOR_LOOP(i, MAX_PLAYERS) SAFE_DELETE(info.players[i].playerName, MemFree);
     slp_teardown(&a, &b);
 }
+
+/* Drains queued packets on a guest's UDP socket and returns whether the server sent svc_disconnect. */
+static bool slp_got_disconnect(slpGuest_t *g) {
+    uint8_t buf[MAX_MSGLEN];
+    char text[MAX_PATHLEN];
+    int bytes;
+
+    usleep(20000);
+    while ((bytes = (int)recv(g->sock, buf, sizeof(buf), 0)) > 0) {
+        sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf), .cursize = (uint32_t)bytes };
+        if ((bytes >= 4 && *(int32_t *)buf == -1) || !Netchan_Process(&g->chan, &msg)) continue;
+        while (msg.readcount < msg.cursize) {
+            int const op = MSG_ReadByte(&msg);
+            if (op == svc_disconnect) return true;
+            if (op == svc_nop) continue;
+            if (op != svc_lobby_setup) break;
+            MSG_ReadStringN(&msg, text, sizeof(text));
+            MSG_ReadStringN(&msg, text, sizeof(text));
+            MSG_ReadByte(&msg);
+            MSG_ReadLong(&msg);
+            uint32_t const count = (uint32_t)MSG_ReadByte(&msg);
+            MSG_ReadByte(&msg); MSG_ReadLong(&msg); MSG_ReadByte(&msg); MSG_ReadByte(&msg); MSG_ReadByte(&msg);
+            FOR_LOOP(i, count) {
+                FOR_LOOP(b, 11) MSG_ReadByte(&msg);
+                MSG_ReadStringN(&msg, text, sizeof(text));
+            }
+        }
+    }
+    return false;
+}
+
+/* Issue #2817: overwriting a joined guest's slot with Computer, Open or Closed drops the guest with svc_disconnect
+ * instead of leaving them connected with lobby_slot == MAX_PLAYERS, and updates remaining clients cleanly. */
+TEST(server_lobby_kick, overwriting_guest_slot_with_computer_open_or_closed_kicks_them) {
+    slpGuest_t a, b, c, d;
+    client_t *alice, *bob, *charlie, *dave;
+    lobbySlot_t slot, seen = { 0 };
+    uint32_t teams = 0;
+
+    T_ASSERT(slp_lobby());
+    T_NOT_NULL(alice = slp_join(&a, "Alice"));
+    T_NOT_NULL(bob = slp_join(&b, "Bob"));
+    T_NOT_NULL(charlie = slp_join(&c, "Charlie"));
+    T_EQ(alice->lobby_slot, 1); T_EQ(bob->lobby_slot, 2); T_EQ(charlie->lobby_slot, 3);
+    T_ASSERT(slp_read_slot(&a, 1, &seen, &teams)); /* drain initial setup so only post-kick packets remain */
+    T_ASSERT(slp_read_slot(&b, 1, &seen, &teams));
+    T_ASSERT(slp_read_slot(&c, 1, &seen, &teams));
+
+    /* 1. Occupied guest -> Computer (Insane). */
+    slot = svs.lobby.slots[1], slot.type = LOBBY_SLOT_COMPUTER, slot.difficulty = 2, slot.name[0] = '\0';
+    SV_LobbySetSlot(1, &slot);
+    SV_LobbyBroadcastSetup();
+    T_EQ(alice->state, cs_zombie);
+    T_EQ(alice->lobby_slot, MAX_PLAYERS); T_EQ(alice->playernum, MAX_PLAYERS);
+    T_ASSERT(slp_got_disconnect(&a));
+    T_EQ(svs.lobby.slots[1].type, LOBBY_SLOT_COMPUTER);
+    T_EQ(svs.lobby.slots[1].difficulty, 2);
+    T_ASSERT(!svs.lobby.slots[1].occupied && svs.lobby.slots[1].client == MAX_CLIENTS);
+    T_EQ(bob->state, cs_connected); T_EQ(charlie->state, cs_connected);
+    T_ASSERT(slp_read_slot(&b, 1, &seen, &teams));
+    T_EQ(seen.type, LOBBY_SLOT_COMPUTER); T_ASSERT(!seen.occupied && seen.client == 255);
+
+    /* 2. Occupied guest -> Open, then a new guest takes the reopened slot. */
+    slot = svs.lobby.slots[2], slot.type = LOBBY_SLOT_OPEN, slot.name[0] = '\0';
+    SV_LobbySetSlot(2, &slot);
+    SV_LobbyBroadcastSetup();
+    T_EQ(bob->state, cs_zombie); T_EQ(bob->lobby_slot, MAX_PLAYERS);
+    T_ASSERT(slp_got_disconnect(&b));
+    T_EQ(svs.lobby.slots[2].type, LOBBY_SLOT_OPEN);
+    T_ASSERT(!svs.lobby.slots[2].occupied && svs.lobby.slots[2].client == MAX_CLIENTS);
+    T_ASSERT(slp_read_slot(&c, 2, &seen, &teams));
+    T_EQ(seen.type, LOBBY_SLOT_OPEN); T_ASSERT(!seen.occupied);
+    svs.realtime += BZ_CLIENT_ZOMBIE_MSEC;
+    SV_ReapZombieClients();
+    T_NOT_NULL(dave = slp_join(&d, "Dave"));
+    if (dave) {
+        T_EQ(dave->lobby_slot, 2);
+        T_ASSERT(slp_read_slot(&d, 2, &seen, &teams));
+    }
+
+    /* 3. Occupied guest -> Closed, and kicking a guest still downloading the map clears sv_lobby_waiting. */
+    slot = svs.lobby.slots[3], slot.type = LOBBY_SLOT_CLOSED, slot.name[0] = '\0';
+    SV_LobbySetSlot(3, &slot);
+    SV_LobbyBroadcastSetup();
+    T_EQ(charlie->state, cs_zombie); T_EQ(charlie->lobby_slot, MAX_PLAYERS);
+    T_ASSERT(slp_got_disconnect(&c));
+    T_EQ(svs.lobby.slots[3].type, LOBBY_SLOT_CLOSED);
+    if (dave) {
+        T_ASSERT(slp_read_slot(&d, 3, &seen, &teams));
+        T_EQ(seen.type, LOBBY_SLOT_CLOSED); T_ASSERT(!seen.occupied);
+        dave->map_ready_path[0] = '\0';
+        SV_LobbyUpdateWaiting();
+        T_STREQ(Cvar_String("sv_lobby_waiting", "0"), "1");
+        slot = svs.lobby.slots[2], slot.type = LOBBY_SLOT_CLOSED, slot.name[0] = '\0';
+        SV_LobbySetSlot(2, &slot);
+        T_EQ(dave->state, cs_zombie);
+        T_ASSERT(slp_got_disconnect(&d));
+        T_STREQ(Cvar_String("sv_lobby_waiting", "0"), "0");
+    }
+
+    if (c.sock > 0) close(c.sock);
+    if (d.sock > 0) close(d.sock);
+    slp_teardown(&a, &b);
+}
+
+/* Overwriting a guest seated in an observer row to Open or Closed kicks them and keeps the observer team intact. */
+TEST(server_lobby_kick, overwriting_guest_observer_slot_kicks_them) {
+    slpGuest_t a, b;
+    client_t *alice, *bob;
+    lobbySlot_t row, seen = { 0 };
+    uint32_t teams = 0;
+
+    T_ASSERT(slp_lobby());
+    row = (lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 5, .type = LOBBY_SLOT_OPEN,
+                         .team = LOBBY_TEAM_OBSERVER, .color = 5, .difficulty = 1, .handicap = 100 };
+    SV_LobbySetSlot(2, &row);
+    T_NOT_NULL(alice = slp_join(&a, "Alice")); /* takes slot 1 */
+    T_NOT_NULL(bob = slp_join(&b, "Bob"));     /* takes observer slot 2 */
+    T_EQ(bob->lobby_slot, 2);
+    T_EQ(svs.lobby.slots[2].team, LOBBY_TEAM_OBSERVER);
+    T_ASSERT(slp_read_slot(&a, 2, &seen, &teams));
+    T_ASSERT(slp_read_slot(&b, 2, &seen, &teams));
+
+    row = svs.lobby.slots[2], row.type = LOBBY_SLOT_CLOSED, row.name[0] = '\0';
+    SV_LobbySetSlot(2, &row);
+    SV_LobbyBroadcastSetup();
+    T_EQ(bob->state, cs_zombie);
+    T_EQ(bob->lobby_slot, MAX_PLAYERS);
+    T_ASSERT(slp_got_disconnect(&b));
+    T_EQ(svs.lobby.slots[2].type, LOBBY_SLOT_CLOSED);
+    T_EQ(svs.lobby.slots[2].team, LOBBY_TEAM_OBSERVER);
+    T_ASSERT(!svs.lobby.slots[2].occupied);
+    T_EQ(alice->state, cs_connected);
+    T_ASSERT(slp_read_slot(&a, 2, &seen, &teams));
+    T_EQ(seen.type, LOBBY_SLOT_CLOSED); T_EQ(seen.team, LOBBY_TEAM_OBSERVER);
+    slp_teardown(&a, &b);
+}
+
+/* Host's loopback client cannot be overwritten/kicked (even after moving seats), and valid guest updates, moves,
+ * unoccupied slot edits and countdown-refused edits never falsely kick anyone. */
+TEST(server_lobby_kick, host_slot_cannot_be_overwritten_and_valid_updates_do_not_kick) {
+    uint32_t const seat_picks[] = { SLP_ALL | LOBBY_PICK_SEAT, SLP_ALL | LOBBY_PICK_SEAT,
+                                    SLP_ALL | LOBBY_PICK_SEAT, SLP_ALL | LOBBY_PICK_SEAT };
+    slpGuest_t a;
+    client_t *alice;
+    lobbySlot_t slot;
+
+    T_ASSERT(slp_lobby());
+    T_NOT_NULL(alice = slp_join(&a, "Alice"));
+    SV_LobbySetPicks(4, seat_picks, 4);
+    uint32_t const rev_before = svs.lobby.revision;
+
+    /* Refusing Computer, Open, Closed and hidden on host slot 0. */
+    lobbySlotType_t const bad_types[] = { LOBBY_SLOT_COMPUTER, LOBBY_SLOT_OPEN, LOBBY_SLOT_CLOSED };
+    FOR_LOOP(i, 3) {
+        slot = svs.lobby.slots[0], slot.type = bad_types[i];
+        SV_LobbySetSlot(0, &slot);
+        T_EQ(svs.clients[0].state, cs_connected);
+        T_EQ(svs.clients[0].lobby_slot, 0);
+        T_EQ(svs.lobby.slots[0].type, LOBBY_SLOT_HUMAN);
+        T_ASSERT(svs.lobby.slots[0].occupied && svs.lobby.slots[0].client == 0);
+        T_EQ(svs.lobby.revision, rev_before);
+    }
+    slot = svs.lobby.slots[0], slot.visible = false;
+    SV_LobbySetSlot(0, &slot);
+    T_ASSERT(svs.lobby.slots[0].visible && svs.lobby.slots[0].occupied && svs.clients[0].state == cs_connected);
+
+    /* Host updating its own race still works; moving host to slot 2 still protects slot 2. */
+    slot = svs.lobby.slots[0], slot.race = kPlayerRaceOrc;
+    SV_LobbySetSlot(0, &slot);
+    T_EQ(svs.lobby.slots[0].race, kPlayerRaceOrc);
+    T_ASSERT(SV_LobbySeat(0, 2));
+    T_EQ(svs.clients[0].lobby_slot, 2);
+    slot = svs.lobby.slots[2], slot.type = LOBBY_SLOT_CLOSED;
+    SV_LobbySetSlot(2, &slot);
+    T_EQ(svs.clients[0].state, cs_connected); T_EQ(svs.clients[0].lobby_slot, 2);
+    T_EQ(svs.lobby.slots[2].type, LOBBY_SLOT_HUMAN);
+
+    /* Valid guest operations never kick: human republish, seat move, unoccupied edit, countdown lock. */
+    slot = svs.lobby.slots[1], slot.race = kPlayerRaceUndead;
+    SV_LobbySetSlot(1, &slot);
+    T_EQ(alice->state, cs_connected); T_EQ(svs.lobby.slots[1].race, kPlayerRaceUndead);
+    T_ASSERT(SV_LobbySeat(1, 3));
+    T_EQ(alice->state, cs_connected); T_EQ(alice->lobby_slot, 3);
+    slot = svs.lobby.slots[0], slot.type = LOBBY_SLOT_COMPUTER; /* slot 0 is now open (host moved to 2) */
+    SV_LobbySetSlot(0, &slot);
+    T_EQ(svs.lobby.slots[0].type, LOBBY_SLOT_COMPUTER);
+    T_EQ(alice->state, cs_connected); T_EQ(svs.clients[0].state, cs_connected);
+    T_ASSERT(SV_LobbyStartCountdown());
+    slot = svs.lobby.slots[3], slot.type = LOBBY_SLOT_CLOSED;
+    SV_LobbySetSlot(3, &slot);
+    T_EQ(alice->state, cs_connected); T_EQ(alice->lobby_slot, 3);
+    slp_teardown(&a, NULL);
+}
