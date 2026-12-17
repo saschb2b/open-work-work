@@ -126,6 +126,8 @@ void Key_Event(keyCode_t key, uint32_t mods, bool down, uint32_t time) {
     cstring_t kb;
     char cmd[1024];
 
+    if (!key) return;
+
     /* Full-screen movies own keyboard input. Escape skips; every other key is
      * consumed so it cannot activate the hidden menu/game underneath. */
     if (CL_MovieKeyEvent(key, down)) return;

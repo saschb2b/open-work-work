@@ -151,3 +151,30 @@ TFT Militia (`hmil`) and Peasants share the authored Harvest, Call to Arms and R
 Militia card suppresses Harvest, Repair and the Build submenu. Back to Work uses `Amil`'s alternate art
 and position at 2,2. Returning to an eligible Keep restores the same unit's Peasant card with all three
 worker actions. This presentation uses the unit's current type, including Militia created directly by a script.
+
+## Hotkey resolution and dispatch
+
+Measured in Warcraft III 1.29.2 (`#2761`) using `maptool -objects` probe maps (`war3map.w3u`, `w3t`, `w3a`,
+`w3q`, and `war3map.wts`) driven by `ForceUIKey` and `ForceUICancel`:
+
+- **Map `TRIGSTR_` hotkeys:** World Editor exports `stringExt=1` hotkey fields (`uhot`, `ahky`, `auhk`, `arhk`,
+  `ghk1`) into `war3map.wts` as `TRIGSTR_NNN`. Retail resolves them for building upgrades (`uupt`), shop units
+  (`useu`), shop items (`usei`), research (`ures`), and hero learn/cast/toggle abilities (`arhk`/`ahky`/`auhk`),
+  and never matches `'T'`. `G_ResolveCommandHotkey` (`games/warcraft-3/game/hud/hud_hotkey.c`) splits per-level
+  lists (`text_level`), resolves `G_LevelString`, trims quotes/whitespace/`//` comments, and maps Escape codes
+  (`27` from `CommandStrings.txt` and `512` from `CustomKeys.txt`) to ASCII ESC (`27`, `K_ESCAPE`).
+- **Explicit empty `uhot=""`:** Setting `uhot=""` on either a custom unit (`h001` from `hfoo`) or a stock unit
+  (`hpea`) removes its hotkey in 1.29.2 instead of inheriting or falling back to stock profile text.
+- **Altar Revive and Tavern Awaken:** Both buttons inherit the dead Hero's `uhot` / `CustomKeys.txt` hotkey
+  (`G_BuildHeroReturnButton`, verified with custom Hero `uhot=TRIGSTR -> V`).
+- **Cancel buttons and `Q`:** Cancel buttons (`CmdCancel`, `CmdCancelBuild`, `CmdCancelTrain`, `CmdCancelRevive`)
+  emit `frame.hotkey = K_ESCAPE` (`27`) instead of `'2'`, so `SCR_LayoutKeyEvent` dispatches Escape unwrapped
+  without hardcoding `CmdCancelBuild`. `games/warcraft-3/share/config.cfg` no longer binds plain `q` to Quests
+  (retail binds `F9` only), unblocking `Q` command-card hotkeys; digit keys `0`–`9` remain bound to control
+  groups as in 1.29.2 (`ForceUIKey("1")` did not activate `uhot="1"` or stock `rde0` `Hotkey=1`).
+- **Unmapped SDL keys:** `CL_SDLKeyToKeyCode` returns `0` for unmapped `SDLK_SCANCODE_MASK` and non-ASCII keys
+  (CapsLock, NumLock, Numpad, Shift, German umlauts) instead of truncating into ASCII/control-group/`K_AUX` codes.
+
+Tests: `games/warcraft-3/game/tests/t_command_card_hotkeys.c` (`wc3_command_card_hotkeys.*`),
+`games/warcraft-3/tests/test_hotkeys_dispatch.c` (`client_screen.command_card_*`,
+`client_screen.wc3_default_config_*`), and `client_input.unmapped_sdl_keys_*`.

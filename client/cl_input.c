@@ -2331,7 +2331,9 @@ static keyCode_t CL_SDLKeyToKeyCode(int sym) {
         return (keyCode_t)(K_F1 + (sym - SDLK_F1));
     FOR_LOOP(i, sizeof(extra) / sizeof(*extra))
         if (extra[i].sym == sym) return extra[i].key;
-    return (keyCode_t)sym;
+    /* Unmapped SDLK_SCANCODE_MASK keys (CapsLock, NumLock, Numpad, Shift) and non-ASCII codes
+     * must not truncate into ASCII letters/digits or K_F1..K_AUX32 (#2761). */
+    return sym > 0 && sym < 128 ? (keyCode_t)sym : 0;
 }
 
 static void CL_InputKeyEvent(keyCode_t key, uint32_t mods, bool down, uint32_t time) {
@@ -3666,6 +3668,17 @@ TEST(client_input, f12_opens_the_log_and_print_screen_takes_the_screenshot) {
     if (cfg) fclose(cfg);
     T_ASSERT(f12);
     T_ASSERT(print);
+}
+
+/* Unmapped SDL scancode-masked keys (CapsLock, NumLock, Numpad, Shift) and non-ASCII
+ * Latin-1 keys (German umlauts) must return 0 rather than truncating into ASCII/K_AUX. */
+TEST(client_input, unmapped_sdl_keys_do_not_alias_ascii_or_aux) {
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_CAPSLOCK), 0);
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_NUMLOCKCLEAR), 0);
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_0), 0);
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_1), 0);
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_LSHIFT), 0);
+    T_EQ(CL_SDLKeyToKeyCode(0xE4), 0); /* German 'ä'; must not alias K_AUX8 */
 }
 
 /* Shift+Enter opens the second editor (messagemode2): only the prompt the game authored for it (value 1) shows, and
