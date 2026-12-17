@@ -8,19 +8,29 @@
  */
 #include "g_local.h"
 #include "g_tournament.h"
+#include "player/shortcuts.h"
 
 #define WC3_HERO_FUNCTION_KEYS 7
 #define WC3_HERO_BUTTON_DOUBLE_CLICK_MS 500 // milliseconds; matches the existing Hero shortcut double-activation window
+#define WC3_IDLE_WORKER_CYCLE_MS 1000 // milliseconds; retail 1.29.2 cycles F8/HUD clicks within 1.0 s and resets at >= 1.0 s
 #define WC3_HERO_DAMAGE_ALERT_MS 3000 // milliseconds; keeps a damaged Hero conspicuous through several red pulses without rebuilding on expiry
 #define WC3_SHORTCUT_VITAL_SWEEP_INTERVAL_FRAMES 10u
 #define WC3_SHORTCUT_VITAL_SWEEP_MAX_BYTES (3u + BZ_UI_ENTITY_STAT_BATCH * 5u) // bytes; opcode/header plus fixed-size entries
 
+/* Runtime shortcut repeat tracker (entity edict number and game-time ms); cleared on map/load/test reset. */
 typedef struct {
     uint32_t entity;
     uint32_t time;
-} heroShortcutClick_t;
+} shortcutClick_t;
 
-static heroShortcutClick_t hero_shortcut_clicks[MAX_CLIENTS];
+static shortcutClick_t hero_shortcut_clicks[MAX_CLIENTS];
+/* Per-view idle-worker cycle state indexed by G_ClientViewBit slot so shared-seat co-op views cycle independently. */
+static shortcutClick_t idle_worker_cycles[sizeof(uint32_t) * CHAR_BIT];
+
+void G_ResetUnitShortcutClicks(void) {
+    memset(hero_shortcut_clicks, 0, sizeof(hero_shortcut_clicks));
+    memset(idle_worker_cycles, 0, sizeof(idle_worker_cycles));
+}
 
 static bool G_ShortcutIsControlledMonster(gameClient_t *client, edict_t const *ent) {
     return client && ent && ent->inuse && (ent->svflags & SVF_MONSTER) &&
@@ -151,9 +161,10 @@ static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
     return slot < MIN(seen, (uint32_t)WC3_HERO_FUNCTION_KEYS) ? ordered[slot] : NULL;
 }
 
-static bool G_SelectShortcutUnit(edict_t *clent, edict_t *target) {
+static bool G_SelectShortcutUnit(edict_t *clent, edict_t *target, bool additive) {
     gameClient_t *client;
-    uint32_t bit;
+    edict_t *next[WC3_SELECTION_MAX];
+    uint32_t bit, nnext = 0;
 
     if (!clent || !(client = clent->client) ||
         !G_UnitCanControl(client, target) || !G_UnitCanBeSelected(client, target)) {
@@ -161,11 +172,15 @@ static bool G_SelectShortcutUnit(edict_t *clent, edict_t *target) {
     }
 
     bit = G_ClientViewBit(client); /* the selection of the machine that pressed it (g_views.c) */
-    FILTER_EDICTS(ent, ent->inuse && (ent->selected & bit)) {
-        G_DeselectEntity(client, ent);
+    if (additive) nnext = G_SelectRules(client, &target, 1, SELECT_ADD, next);
+    else next[nnext++] = target;
+    FILTER_EDICTS(ent, ent->inuse && (ent->selected & bit)) G_DeselectEntity(client, ent);
+    FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
+    if (nnext) {
+        edict_t *ordered[1];
+        if (G_GetOrderedSelectedUnits(client, ordered, 1)) G_FocusSelectedUnit(client, ordered[0]);
+        if (G_IsEntitySelected(client, target)) G_QueueSelectionSound(target, true);
     }
-    G_SelectEntity(client, target);
-    G_QueueSelectionSound(target, true);
     G_SyncClientSelection(client);
     return true;
 }
@@ -178,7 +193,7 @@ static void G_CenterShortcutUnit(edict_t *clent, edict_t const *target) {
 
 static void G_ActivateHeroShortcut(edict_t *clent, edict_t *hero) {
     int32_t client_index;
-    heroShortcutClick_t *click;
+    shortcutClick_t *click;
     uint32_t number;
     uint32_t now;
     bool double_click;
@@ -201,7 +216,7 @@ static void G_ActivateHeroShortcut(edict_t *clent, edict_t *hero) {
     if (double_click)
         G_CenterShortcutUnit(clent, hero);
     else
-        G_SelectShortcutUnit(clent, hero);
+        G_SelectShortcutUnit(clent, hero, false);
 }
 
 void G_ActivateHeroButton(edict_t *clent, uint32_t number) {
@@ -215,7 +230,7 @@ void G_ActivateHeroButton(edict_t *clent, uint32_t number) {
         if (!G_UnitShowsHeroShortcut(client, hero)) return;
         /* A target click is not part of the select/double-click sequence. */
         if (client_index >= 0 && client_index < game.max_clients && client_index < MAX_CLIENTS)
-            hero_shortcut_clicks[client_index] = (heroShortcutClick_t){0};
+            hero_shortcut_clicks[client_index] = (shortcutClick_t){0};
         if (client->menu.on_entity_selected(clent, hero)) Get_Commands_f(clent);
         return;
     }
@@ -231,23 +246,31 @@ void G_ActivateHeroKey(edict_t *clent, uint32_t slot) {
     G_ActivateHeroShortcut(clent, hero);
 }
 
-void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number) {
+/* F8 and the HUD button share one 1000 ms cycle window in 1.29.2 (#2762): activating again within
+ * WC3_IDLE_WORKER_CYCLE_MS advances from the previous worker in roster order, while >= 1000 ms resets to the first
+ * eligible worker (which is why #2006's 1.2 s probe stayed on W1). Previously this always restarted from 0. */
+void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number, bool additive) {
     gameClient_t *client;
-
     if (!clent || !(client = clent->client)) return;
-
-    /* F8 and the HUD take the first eligible worker in 1.29.2 (#2006). A HUD hint can predate an idle transition. */
     (void)hinted_number;
-    edict_t *worker = G_GetNextIdleWorker(client, 0);
+
+    uint32_t const view = (uint32_t)__builtin_ctz(G_ClientViewBit(client));
+    shortcutClick_t *cycle = &idle_worker_cycles[view];
+    uint32_t const now = G_Time();
+    uint32_t const after = cycle->entity && cycle->time <= now &&
+        (uint32_t)(now - cycle->time) < WC3_IDLE_WORKER_CYCLE_MS ? cycle->entity : 0;
+    edict_t *worker = G_GetNextIdleWorker(client, after);
     if (!worker) {
+        *cycle = (shortcutClick_t){0};
         client->shortcuts.last_idle_worker = 0;
         G_InvalidateUnitShortcuts(client);
         return;
     }
 
-    if (!G_SelectShortcutUnit(clent, worker)) return;
+    if (!G_SelectShortcutUnit(clent, worker, additive)) return;
     G_CenterShortcutUnit(clent, worker);
-    client->shortcuts.last_idle_worker = (uint32_t)(worker - globals.edicts);
+    *cycle = (shortcutClick_t){ .entity = (uint32_t)(worker - globals.edicts), .time = now };
+    client->shortcuts.last_idle_worker = cycle->entity;
     G_InvalidateUnitShortcuts(client);
 }
 

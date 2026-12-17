@@ -10,6 +10,7 @@
 #include "../g_local.h"
 #include "script/jass_ability_presentation.h"
 #include "t_utils.h"
+#include "../player/shortcuts.h"
 #include "../g_minimap_markers.h"
 #include "../hud/chat_lines.h"
 #include "../hud/hud_local.h"
@@ -99,6 +100,7 @@ void reset_entities(void) {
     G_CommandErrorReset();
     G_ResetAttackAlerts();
     G_MinimapMarkersReset();
+    G_ResetUnitShortcutClicks();
     /* Pocket Factory's alloc-failure test shrinks max_edicts. Wipe only that range before restoring the limit.
      * The pool reset drops all actor skill overrides without reading ability rows a fixture may have released. */
     if (cap > MAX_ENTITIES) cap = MAX_ENTITIES;

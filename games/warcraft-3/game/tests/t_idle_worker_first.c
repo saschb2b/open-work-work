@@ -24,6 +24,7 @@ static edict_t *iwf_worker(float x, float y) {
 static void iwf_activate(edict_t *player, edict_t *hint, edict_t *expected) {
     char argument[16];
     snprintf(argument, sizeof(argument), "%u", (unsigned)(hint ? hint->s.number : 0));
+    level.time += 1200; /* >= 1000 ms resets the 1.29.2 cycle window to the first eligible worker (#2006, #2762). */
     G_ClientCommand(player, hint ? 2 : 1, (cstring_t[]){ "idleworker", argument });
     T_EQ(G_GetMainSelectedUnit(player->client), expected);
     T_FEQ(player->client->camera.state.position.x, expected->s.origin2.x, 0.001f);
@@ -33,6 +34,7 @@ static void iwf_activate(edict_t *player, edict_t *hint, edict_t *expected) {
 TEST(wc3_idle_worker_first, function_key_and_hud_choose_the_first_current_eligible_worker) {
     reset_entities();
     setup_test_world();
+    level.time = 5000;
     edict_t *player = G_GetPlayerEntityByNumber(0);
     G_ResetClientViews();
     uint32_t const old_worker = player->client->shortcuts.last_idle_worker;
