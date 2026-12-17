@@ -1348,7 +1348,9 @@ static spellTake_t spell_execute_unit_target(spellUnitTargetParams_t const *para
     if (landed && (params->spell->flags & AB_CHANNEL))
         spell_begin_channel(params->caster, params->code, &st);
     bool const executed = !landed || S_AbilityMessage(params->caster, A_EXECUTE, &call);
-    if (executed && params->source_item) G_CompleteItemUse(params->caster, params->source_item);
+    /* Mass Teleport / Town Portal consume their item charge on teleport completion, not channel start. */
+    if (executed && params->source_item && params->spell->proc != CAbilityMassTeleport)
+        G_CompleteItemUse(params->caster, params->source_item);
     /* Existing unit spells historically accepted the order once validation and
      * commit succeeded even if a handler returned false from A_EXECUTE. Item
      * casts additionally need a positive execution result before consuming. */
@@ -1377,7 +1379,7 @@ static spellTake_t spell_execute_point_target(edict_t *clent, edict_t *caster, u
         spell_begin_channel(caster, code, &st);
     bool const executed = S_AbilityMessage(caster, A_EXECUTE, &call);
     if (executed && source_item) {
-        G_CompleteItemUse(caster, source_item);
+        if (spell->proc != CAbilityMassTeleport) G_CompleteItemUse(caster, source_item);
         if (clent && clent->client && clent->client->menu.ability_item == source_item &&
             clent->client->menu.ability_item_spawn_time == source_item_spawn_time) {
             clent->client->menu.ability_item = NULL;
@@ -1879,7 +1881,10 @@ bool S_SpellOrdersLocked(edict_t *unit) {
 
     if (!code && unit->currentmove == &spell_cast_move) code = S_SpellPendingCode(unit);
     spell = code ? S_SpellAbilityForCode(code) : NULL;
-    return spell && spell->proc == CAbilityChannel && S_SpellData(code, S_SpellLevel(unit, code), 5) != 0.0f;
+    if (!spell) return false;
+    /* Retail 1.29.2: Scroll of Town Portal locks caster orders (stop/move) while channeling (#2779). */
+    if (G_AbilityCode(code) == MAKEFOURCC('A','I','t','p') && cast && cast->code == code) return true;
+    return spell->proc == CAbilityChannel && S_SpellData(code, S_SpellLevel(unit, code), 5) != 0.0f;
 }
 
 /* A computer's or an autocast's cast in the middle of an attack or an attack-move interrupts it, and the caster
@@ -2450,6 +2455,23 @@ bool S_SpellTargetModeOpen(edict_t const *clent) {
                     menu->on_location_selected == spell_point_target_selected);
 }
 
+/* Retail 1.29.2: point and unit-or-point spells (except Tiny Structure building placement) accept minimap clicks. */
+bool S_SpellAcceptsMinimapPoint(gameClient_t const *client) {
+    if (!client || client->menu.on_location_selected != spell_point_target_selected) return false;
+    return !spell_is_tiny_structure(S_SpellAbilityForCode(client->menu.ability_code));
+}
+
+/* Retail 1.29.2 checks UNIT_TYPE_TOWNHALL classification (UnitBalance.type / ROC UnitData.type plus UnitAddType /
+ * UnitRemoveType) rather than UnitData.buffType, so custom utyp=townhall buildings work (#2779). */
+bool S_UnitIsTownHall(edict_t const *unit) {
+    if (!unit) return false;
+    if (unit->script_unit_types & (1u << WC3_UNIT_TYPE_TOWNHALL)) return true;
+    if (unit->script_unit_types_removed & (1u << WC3_UNIT_TYPE_TOWNHALL)) return false;
+    UnitBalance_t const *b = unit->data.UnitBalance ? unit->data.UnitBalance : G_UnitBalance(unit->class_id);
+    UnitData_t const *d = unit->data.UnitData ? unit->data.UnitData : G_UnitData(unit->class_id);
+    return G_UnitRowsHaveClassification(b, d, "townhall");
+}
+
 bool S_SpellEntityTargetMode(edict_t *clent) {
     ability_t const *spell;
     abilityitem_t item;
@@ -2621,7 +2643,8 @@ bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
     if (!spell) return false;
     /* Aast has no player cursor. Its AI order names a corpse and checks its edge in A_VALIDATE. */
     bool const spirit = spell->proc == CAbilityAncestralSpirit;
-    if (!spirit && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT) return false;
+    spellTargetType_t const target_type = S_SpellTargetTypeForCode(spell, code);
+    if (!spirit && target_type != SPELL_TARGET_UNIT && target_type != SPELL_TARGET_UNIT_OR_POINT) return false;
     if (!S_AbilityHasCommand(spell)) return false;
     level = S_SpellLevel(caster, code);
     if (!spell_validate(NULL, caster, code, level, unit, spirit ? 0.0f : S_SpellRange(code, level), NULL)) return false;
@@ -3268,6 +3291,8 @@ static void spell_cursor_area(edict_t *clent, edict_t *caster, abilityitem_t con
     float area = S_SpellNumber(display, ABILITY_NUMBER_AREA, display == code ? level : 1);
     if (item->ability->proc == CAbilityChannel && !(spell_channel_options(code, level) & CHANNEL_TARGET_IMAGE))
         area = 0;
+    /* Mass Teleport / Town Portal Area1 is the caster's departure pickup radius, not a cursor target circle. */
+    if (item->ability->proc == CAbilityMassTeleport) area = 0;
     S_SpellCursorSplat(clent, area);
 }
 

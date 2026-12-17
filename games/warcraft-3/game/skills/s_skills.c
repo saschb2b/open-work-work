@@ -163,7 +163,7 @@ static ability_t abilitylist[] = {
     { "AHbz", CAbilityBlizzard, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Blizzard */
     { "AHwe", CAbilityWaterElemental, AB_SPELL },  /* Summon Water Elemental */
     { "AHab", CAbilityPassive, AB_PASSIVE },  /* Brilliance Aura */
-    { "AHmt", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Mass Teleport */
+    { "AHmt", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT_OR_POINT },  /* Mass Teleport */
     { "AHtb", CAbilityThunderBolt, AB_SPELL, SPELL_TARGET_UNIT },  /* Storm Bolt */
     { "AHtc", CAbilityThunderClap, AB_SPELL },  /* Thunder Clap */
     { "AHbh", CAbilityPassive, AB_PASSIVE },  /* Bash */
@@ -383,7 +383,7 @@ static ability_t abilitylist[] = {
     { "Asou", CAbilitySoulTrapped, AB_PASSIVE },  /* Item Soul Possession */
     { "AIrc", CAbilityItemReincarnation, AB_PASSIVE },  /* Item Reincarnation: Ankh */
     // TODO: AIrt a_item_recall  /* Item Recall */
-    { "AItp", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Scroll of Town Portal */
+    { "AItp", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT_OR_POINT },  /* Scroll of Town Portal */
     { "AIpm", CAbilityPlaceMine, AB_SPELL, SPELL_TARGET_POINT },  /* Item Place Goblin Land Mine */
     { "AIad", CAbilityAuraDevotion, AB_PASSIVE },  /* Lion Horn item aura (code=aura) */
     { "AIcf", CAbilityItemImmolation, AB_PASSIVE | AB_UPDATE },  /* Held-item Immolation */

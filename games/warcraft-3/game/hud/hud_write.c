@@ -10,6 +10,7 @@
 
 #include "hud_local.h"
 #include "hud_utils.h"
+#include "skills/s_skills.h"
 
 uint32_t ui_next_frame_number;
 gameClient_t *ui_current_client;
@@ -754,5 +755,7 @@ void UI_UpdateCursorPresentation(gameClient_t *client) {
         client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION] = WC3_POINTER_TARGETING;
         if (client->menu.on_location_selected && !client->menu.on_entity_selected)
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_LOCATION_POINT;
+        if (S_SpellAcceptsMinimapPoint(client))
+            client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_MINIMAP_POINT;
     }
 }
