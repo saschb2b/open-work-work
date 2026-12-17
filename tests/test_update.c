@@ -102,6 +102,8 @@ typedef struct {
     cstring_t name;
     cstring_t data;
     bool deflate;
+    uint8_t const *stream; /* optional raw DEFLATE data for exact buffer boundaries */
+    uint32_t length;
 } zipEntry_t;
 
 static void zip_write(cstring_t path, zipEntry_t const *entries, uint32_t count, bool corrupt) {
@@ -116,7 +118,8 @@ static void zip_write(cstring_t path, zipEntry_t const *entries, uint32_t count,
         z_stream z = { 0 };
         crcs[i] = (uint32_t)crc32(0, (Bytef const *)e->data, n) ^ (corrupt && i == count - 1);
         packed[i] = n;
-        if (e->deflate) {
+        if (e->stream) packed[i] = e->length;
+        else if (e->deflate) {
             deflateInit2(&z, 9, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
             z.next_in = (Bytef *)e->data, z.avail_in = n, z.next_out = out, z.avail_out = sizeof(out);
             deflate(&z, Z_FINISH);
@@ -127,7 +130,7 @@ static void zip_write(cstring_t path, zipEntry_t const *entries, uint32_t count,
         put32(f, 0x04034b50), put16(f, 20), put16(f, 0), put16(f, e->deflate ? 8 : 0), put32(f, 0);
         put32(f, crcs[i]), put32(f, packed[i]), put32(f, n), put16(f, (uint32_t)strlen(e->name)), put16(f, 0);
         fputs(e->name, f);
-        fwrite(e->deflate ? (char const *)out : e->data, 1, packed[i], f);
+        fwrite(e->stream ? e->stream : e->deflate ? out : (uint8_t const *)e->data, 1, packed[i], f);
     }
     dir_at = (uint32_t)ftell(f);
     FOR_LOOP(i, count) {
@@ -480,6 +483,37 @@ TEST(update, zip_unpacks_stored_and_deflated_entries) {
     T_ASSERT(strstr(err, "which no release has") != NULL);
     put_file(TEST_UPDATE_DIR "/junk.zip", "PK but not really");
     T_ASSERT(!UPD_Extract(TEST_UPDATE_DIR "/junk.zip", TEST_UPDATE_DIR "/junk", err, sizeof(err)));
+}
+
+/* One fixed Huffman block of eight-bit 'a' literals. The three header bits leave the first read one byte
+ * short of a full output buffer. The second read fills it exactly, before the end code in the third read. */
+TEST(update, zip_refills_input_when_both_buffers_end_together) {
+    enum { bytes = 2 * 65536 };
+    static char data[bytes + 1], back[bytes + 1];
+    static uint8_t stream[bytes + 2];
+    zipEntry_t entry = { .name = "share/release.jpg", .data = data, .deflate = true,
+                         .stream = stream, .length = sizeof(stream) };
+    char err[256] = "";
+
+    memset(data, 'a', bytes);
+    stream[0] = 0x4b;
+    memset(stream + 1, 0x4c, bytes - 1);
+    stream[bytes] = 0x04; /* last three literal bits, then seven zero bits for end of block */
+    UPD_RemoveTree(TEST_UPDATE_DIR);
+    put_file(TEST_UPDATE_DIR "/keep", "");
+    zip_write(TEST_UPDATE_DIR "/boundary.zip", &entry, 1, false);
+    T_ASSERT(UPD_Extract(TEST_UPDATE_DIR "/boundary.zip", TEST_UPDATE_DIR "/out", err, sizeof(err)));
+    FILE *f = fopen(TEST_UPDATE_DIR "/out/share/release.jpg", "rb");
+    T_NOT_NULL(f);
+    if (f) {
+        T_EQ(fread(back, 1, sizeof(back), f), (size_t)bytes);
+        T_ASSERT(!memcmp(back, data, bytes));
+        fclose(f);
+    }
+    entry.length--; /* a truncated end code must still fail, even after producing all the expected bytes */
+    zip_write(TEST_UPDATE_DIR "/truncated.zip", &entry, 1, false);
+    T_ASSERT(!UPD_Extract(TEST_UPDATE_DIR "/truncated.zip", TEST_UPDATE_DIR "/out", err, sizeof(err)));
+    T_ASSERT(strstr(err, "cannot unpack share/release.jpg") != NULL);
 }
 
 #ifdef UPD_EXE_REL

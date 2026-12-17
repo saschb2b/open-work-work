@@ -53,6 +53,10 @@ a dev build (version `dev`) without `OWW_UPDATE_FEED`, a dedicated server,
 without libcurl, a platform the release has no file for. A dev build has no release version to compare, so with a
 feed it reads only the news and says "A development build: it does not update itself."
 
+If a Windows update to 0.17.0 stopped at `cannot unpack share/warcraft-3/release/4.jpg`, press **F5** in the
+launcher to refresh the offer. Once What's New shows 0.17.1 or later, choose **Update** or **Try Again**, then
+**Restart**. Try Again alone can reuse the 0.17.0 download. A failed unpack leaves the installed game in place.
+
 ## The release's update.json
 
 The release workflow writes `update.json` with [tools/update_manifest.py](https://github.com/saschb2b/open-work-work/blob/dev/tools/update_manifest.py)
@@ -210,6 +214,19 @@ greeting show it, and the menu library gets it as `mi.version` for the main menu
 prints its build ([main-menu version text](ui-authoring.md#main-menu-version-text)).
 
 ## Testing
+
+The Windows ZIP for 0.17.0 passed a standard CRC check but failed in the 0.16.0 launcher at
+`share/warcraft-3/release/4.jpg`. Its third 64 KiB input chunk produced exactly 64 KiB of output and
+consumed the last byte of input. Calling `inflate` again before refilling returned `Z_BUF_ERROR`.
+`upd_unzip_entry` now refills first when more compressed bytes remain. It still requires the stream's end
+marker, the expected size and the correct CRC. `python3 tools/oww.py test update 'update.zip*'` exercises
+this boundary with fixed Huffman literals and rejects the same stream with its final byte missing.
+
+An installed launcher has to read the update before it can benefit from that fix. The Windows package stores
+JPEGs without a second layer of compression. Before promotion the publisher runs
+`bash dist-scripts/windows/check_update.sh dist/open-work-work-X.Y.Z-windows-x64.zip` on Linux from a
+checkout with tags. It compiles the original reader from `v0.16.0` (also shipped in 0.17.0) and the current
+reader, unpacks the same ZIP with each and compares their output. The original 0.17.0 ZIP reproduces the failure.
 
 - `make test-update`: versions, the host allowlist, update.json and its refusals, the news (escapes, whole
   characters, broken text refused), SHA-256's known answers, the archive readers, the entries a release may hold,

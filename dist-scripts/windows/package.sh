@@ -43,7 +43,9 @@ cp recomplauncher.json "$tree/"
 zip="$(cd "$out" && pwd)/open-work-work-$version-windows-x64.zip"
 setup="$out/Open-Work-Work-$version-Setup.exe"
 rm -f "$zip"
-(cd "$tree" && zip -qr "$zip" .)
+# JPEGs are already compressed. Store them directly so older launchers can install the fixed reader
+# even when a picture's DEFLATE stream would fill both 64 KiB buffers at once.
+(cd "$tree" && zip -qr -n .jpg "$zip" .)
 # The updater's rule for entries (UPD_SafeEntry, common/update_apply.c): under bin/ lib/ share/ licenses/, a top-level
 # .exe or .dll, or the top-level recomplauncher.json. One entry outside it and every copy refuses the update. Listed
 # first, so an unzip failure stops the script instead of reading as "nothing outside".

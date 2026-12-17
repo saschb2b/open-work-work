@@ -195,7 +195,9 @@ static bool upd_unzip_entry(FILE *f, long at, uint8_t const *entry, FILE *out) {
             uInt const n = UPD_CHUNK - z.avail_out;
             if ((zr != Z_OK && zr != Z_STREAM_END) || fwrite(upd_out, 1, n, out) != n) { zr = Z_DATA_ERROR; break; }
             crc = crc32(crc, upd_out, n), made += n;
-        } while (z.avail_out == 0 && zr == Z_OK);
+            /* If both buffers ended together, refill before calling inflate again. An empty retry can
+             * return Z_BUF_ERROR on a valid entry. Only drain without input after the final read. */
+        } while (zr == Z_OK && !z.avail_out && (z.avail_in || !left));
         if (zr == Z_DATA_ERROR) break;
     }
     if (method == 8) inflateEnd(&z);

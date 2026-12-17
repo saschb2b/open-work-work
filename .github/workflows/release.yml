@@ -405,6 +405,8 @@ jobs:
           path: dist
           merge-multiple: true
           pattern: "@(linux|windows|macos)"
+      - name: Check the Windows ZIP with the installed and current updaters
+        run: bash dist-scripts/windows/check_update.sh "dist/open-work-work-${TAG#v}-windows-x64.zip"
       - name: Update manifest
         # What every copy of the game reads at its start, at releases/latest/download/update.json.
         run: python3 tools/update_manifest.py "$TAG" dist > dist/update.json
