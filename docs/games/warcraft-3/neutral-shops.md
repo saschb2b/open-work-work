@@ -195,6 +195,17 @@ camera at the base has to do it in its own trigger. Ours does the same. Three th
   reached x = 1576 instead of 1586. The hire affects the detour around its square during
   the Footman's chase. The buyer now clears the exit row in both games.
 
+### Multi-selected shops (Measured in 1.29.2)
+
+Measured in Warcraft III 1.29.2 (`#2758`) using probe maps with custom player-owned unit shops (`Sellunits` with `Ane2`, with `Asud`, and with neither), stock racial item shops (`hvlt`, `Makeitems`), player-owned Goblin Merchants (`ngme`, `Sellitems`), and real fullscreen 1024×768 XTest command-card clicks plus `ForceUIKey`:
+
+- **All eligible shops in the focused subgroup sell on one click.** Selecting three player-owned unit shops (`Sellunits`, with or without `Ane2`/`Asud`) or three item shops (`Makeitems`/`Sellitems`) and clicking a merchandise button once buys one unit or item from each eligible shop in selection order.
+- **Mixed shop types stay scoped to the focused subgroup.** Selecting two `n005` and two `n002` shops that both sell the same unit, with `n005` focused, sells only from the two `n005` shops.
+- **Partial stock and partial patron range stay clickable.** When the main selected shop has zero stock or no nearby patron while peers in the focused subgroup still have stock and a patron, retail keeps the button enabled, displays `max(stock)` across the subgroup (verified `2` for stocks `0, 1, 2`), and skips the ineligible shop silently on click.
+- **Partial resource exhaustion suppresses errors; zero success reports once.** With gold sufficient for one of two stocked shops, one sells and no `"Not enough gold."` overlay appears. When zero shops can buy (`gold=50` with stocks `0, 1, 2`), retail displays `"Not enough gold."` once (preferring the stocked shop's refusal over the empty main shop's `"Out of stock."`).
+
+`units/shop_group.c` (`G_ShopButtonCommand`, `G_ShopSubgroupStock`, `G_ShopSelectedSubgroup`) implements this subgroup dispatch, card aggregation, and restock refresh (`G_UpdateSelectedShopStock`). `games/warcraft-3/game/tests/t_multi_shop_commands.c` covers each case.
+
 ## Tavern Awaken
 
 A shop that carries `Aawa` (the Tavern: `Ane2,Avul,Aawa`) also sells a dead Hero's instant return. `G_GetShopButtons`
@@ -355,6 +366,8 @@ Retail's Claws of Attack +6 and Boots of Speed show
 `games/warcraft-3/game/tests/t_item_ranges.c` covers the pawn reach (stock 300 and non-stock values, radii included), the sale
 order from outside it (walk, sale on entering the reach, revalidation on the way, replacement by another order, an immobile
 carrier), and the drop, give and pickup reaches each reading its own Misc key.
+
+`games/warcraft-3/game/tests/t_multi_shop_commands.c` covers multi-selected `Sellunits` and `Makeitems`/`Sellitems` shops (focused subgroup scoping, partial stock/patron availability, `max(stock)` badge, partial vs. zero resource/inventory error handling, and non-main peer restock refresh).
 
 `games/warcraft-3/game/tests/t_bot.c` also verifies that Hero item policy buys unlocked merchandise from `Makeitems` and skips a
 higher-priority item whose `Requires` gate is unsatisfied. `games/warcraft-3/game/tests/t_game.c` additionally round-trips both item and

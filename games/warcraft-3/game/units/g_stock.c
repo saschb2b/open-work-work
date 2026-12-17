@@ -924,20 +924,11 @@ static bool G_ShopStockDeadlineReached(shopStockItem_t const *entries, uint32_t 
     return false;
 }
 
-/* Stock is lazily advanced when a shop card is queried. While a shop is
- * selected, also advance matured timers from the simulation loop and dirty
- * that player's command card so the renewed count is sent without requiring
- * a reselection or another click. */
-void G_UpdateSelectedShopStock(gameClient_t *client) {
-    edict_t *shop;
+static bool G_ShopAdvanceRestock(edict_t *shop, uint32_t now) {
     stock_t *wares;
-    uint32_t const now = G_Time();
     bool changed = false;
 
-    if (!client) return;
-    shop = G_GetMainSelectedUnit(client);
-    bool const item_shop = G_IsItemShop(shop) && G_ShopShowsMerchandise(client, shop);
-    if (item_shop) {
+    if (G_IsItemShop(shop)) {
         G_InitItemStock(shop);
         wares = G_GetStock(shop);
         if (wares && G_ShopStockDeadlineReached(wares->items, wares->item_count, now)) {
@@ -945,7 +936,7 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
             changed = true;
         }
     }
-    if (G_IsUnitShop(shop) && G_ShopShowsMerchandise(client, shop)) {
+    if (G_IsUnitShop(shop)) {
         G_InitUnitStock(shop);
         wares = G_GetStock(shop);
         if (wares && G_ShopStockDeadlineReached(wares->units, wares->unit_count, now)) {
@@ -953,7 +944,26 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
             changed = true;
         }
     }
+    return changed;
+}
+
+/* Stock is lazily advanced when a shop card is queried. While a shop is
+ * selected, also advance matured timers from the simulation loop across the
+ * focused subgroup and dirty that player's command card so the renewed count
+ * is sent without requiring a reselection or another click. */
+void G_UpdateSelectedShopStock(gameClient_t *client) {
+    edict_t *shop, *shops[WC3_SELECTION_MAX];
+    uint32_t const now = G_Time();
+    uint32_t count;
+    bool changed = false;
+
+    if (!client) return;
+    shop = G_GetMainSelectedUnit(client);
+    count = G_ShopSelectedSubgroup(client, shop, shops, WC3_SELECTION_MAX);
+    FOR_LOOP(i, count)
+        if (G_ShopShowsMerchandise(client, shops[i]) && G_ShopAdvanceRestock(shops[i], now)) changed = true;
     if (changed) G_InvalidateCommands(client);
+    bool const item_shop = G_IsItemShop(shop) && G_ShopShowsMerchandise(client, shop);
     /* Unit movement does not inherently dirty the shop command card. Keep
      * the selected patron arrow current without a full per-frame search. */
     if (now >= client->shop_patron_refresh_ms) {
@@ -1037,6 +1047,17 @@ bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id) {
     return G_IsUnitShop(shop) && G_FindShopUnitStock(shop, unit_id) >= 0;
 }
 
+bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, shopStockItem_t *out) {
+    int32_t const index = item ? (G_IsItemShop(shop) ? G_FindShopItemStock(shop, id) : -1)
+                               : (G_IsUnitShop(shop) ? G_FindShopUnitStock(shop, id) : -1);
+    stock_t const *wares;
+
+    if (index < 0) return false;
+    wares = G_GetStock(shop);
+    if (out) *out = item ? wares->items[index] : wares->units[index];
+    return true;
+}
+
 /* A script's sale order, IssueImmediateOrderById on a shop or IssueNeutralImmediateOrderById: the command button's
  * purchase for the buying player's client edict, so stock, customer range, cost and food are checked alike. */
 bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id) {
@@ -1096,32 +1117,34 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
         char code[5] = {0};
         char requirement_reason[128] = {0};
         gameCommandButton_t *button;
+        shopSubgroupStock_t group;
         uint32_t now;
 
         if (count >= max_buttons) break;
         memcpy(code, &wares->items[i].id, 4);
         button = &buttons[count];
         if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
+        group = G_ShopSubgroupStock(client, shop, wares->items[i].id, true);
         if (wares->items[i].maximum > 0) {
             button->stock_count = 1;
-            button->number = (uint32_t)MAX(0, wares->items[i].current);
+            button->number = (uint32_t)MAX(0, group.max_stock);
         }
 
         if (!G_ShopItemRequirementsSatisfied(G_ShopRequirementsOwner(client, shop), wares->items[i].id,
                                               requirement_reason, sizeof(requirement_reason))) {
             G_DisableShopButton(button, requirement_reason);
-        } else if (!patron) {
+        } else if (!group.has_patron && !patron) {
             G_ShopPatronRequirement(button);
-        } else if (wares->items[i].current <= 0) {
+        } else if (group.max_stock <= 0) {
             /* A grayed item with finite stock still takes clicks and reports the purchase refusal. */
             if (!button->stock_count) G_DisableShopButton(button, "Out of stock.");
-            if (wares->items[i].delay_end > wares->items[i].delay_start) {
+            if (group.delay_end > group.delay_start) {
                 now = G_Time();
-                button->cooldown_start_time = wares->items[i].delay_start;
-                button->cooldown_end_time = wares->items[i].delay_end;
-                if (now < wares->items[i].delay_end) {
-                    button->cooldown = (float)(wares->items[i].delay_end - now) /
-                        (float)(wares->items[i].delay_end - wares->items[i].delay_start);
+                button->cooldown_start_time = group.delay_start;
+                button->cooldown_end_time = group.delay_end;
+                if (now < group.delay_end) {
+                    button->cooldown = (float)(group.delay_end - now) /
+                        (float)(group.delay_end - group.delay_start);
                 }
             }
         }
@@ -1151,6 +1174,7 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
         char requirement_reason[128] = {0};
         gameCommandButton_t *button;
         UnitBalance_t const *unit;
+        shopSubgroupStock_t group;
         uint32_t now;
 
         if (count >= max_buttons) break;
@@ -1159,26 +1183,27 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
         button = &buttons[count];
         if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
         unit = G_UnitBalance(wares->units[i].id);
+        group = G_ShopSubgroupStock(client, shop, wares->units[i].id, false);
         if (wares->units[i].maximum > 0) {
             button->stock_count = 1;
-            button->number = (uint32_t)MAX(0, wares->units[i].current);
+            button->number = (uint32_t)MAX(0, group.max_stock);
         }
 
-        if (!patron) {
+        if (!group.has_patron && !patron) {
             G_DisableShopButton(button, "No eligible purchaser is nearby.");
         } else if (unit && (unit->strength > 0 || unit->agility > 0 || unit->intelligence > 0) &&
                    !G_HeroRecruitmentAllowed(client, wares->units[i].id,
                                              requirement_reason, sizeof(requirement_reason))) {
             G_DisableShopButton(button, requirement_reason);
-        } else if (wares->units[i].current <= 0) {
+        } else if (group.max_stock <= 0) {
             G_DisableShopButton(button, "Out of stock.");
-            if (wares->units[i].delay_end > wares->units[i].delay_start) {
+            if (group.delay_end > group.delay_start) {
                 now = G_Time();
-                button->cooldown_start_time = wares->units[i].delay_start;
-                button->cooldown_end_time = wares->units[i].delay_end;
-                if (now < wares->units[i].delay_end) {
-                    button->cooldown = (float)(wares->units[i].delay_end - now) /
-                        (float)(wares->units[i].delay_end - wares->units[i].delay_start);
+                button->cooldown_start_time = group.delay_start;
+                button->cooldown_end_time = group.delay_end;
+                if (now < group.delay_end) {
+                    button->cooldown = (float)(group.delay_end - now) /
+                        (float)(group.delay_end - group.delay_start);
                 }
             }
         } else if (unit && !G_HeroTokenPays(&client->ps, wares->units[i].id) &&
@@ -1251,7 +1276,7 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
     return count;
 }
 
-bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
+bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors) {
     stock_t *wares;
     gameClient_t *client = clent ? clent->client : NULL;
     edict_t *patron;
@@ -1264,7 +1289,7 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     if (!G_CanUseItemShop(client, shop)) return false;
     if (G_ShopIsOpening(shop)) {
         /* A fresh neutral merchant has stock but no active patron (#2329). */
-        if (shop->s.player != PLAYER_NEUTRAL_PASSIVE)
+        if (report_errors && shop->s.player != PLAYER_NEUTRAL_PASSIVE)
             G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
@@ -1273,7 +1298,7 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     wares = G_GetStock(shop); /* The lookup initializes and attaches the stock record. */
     patron = G_FindShopPatron(client, shop);
     if (!patron) {
-        G_ShowCommandErrorText(clent, "No eligible purchaser is nearby.");
+        if (report_errors) G_ShowCommandErrorText(clent, "No eligible purchaser is nearby.");
         return false;
     }
     item = G_ItemData(item_id);
@@ -1281,28 +1306,28 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     {
         char reason[128] = {0};
         if (!G_ShopItemRequirementsSatisfied(G_ShopRequirementsOwner(client, shop), item_id, reason, sizeof(reason))) {
-            G_ShowCommandErrorText(clent, reason);
+            if (report_errors) G_ShowCommandErrorText(clent, reason);
             return false;
         }
     }
     if (wares->items[stock_index].current <= 0) {
-        G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
+        if (report_errors) G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
     /* A full inventory used to refuse every purchase; powerups such as tomes need no slot (G_PickupItem uses them). */
     if (G_FindFreeInventorySlot(patron) < 0 && !G_ItemTypeUsedOnAcquire(patron, item_id, item)) {
-        G_ShowCommandErrorKey(clent, "Inventoryfull", NULL);
+        if (report_errors) G_ShowCommandErrorKey(clent, "Inventoryfull", NULL);
         return false;
     }
 
     gold = (uint32_t)MAX(0, item->goldcost);
     lumber = (uint32_t)MAX(0, item->lumbercost);
     if (client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < gold) {
-        G_ShowCommandErrorKey(clent, "Nogold", NULL);
+        if (report_errors) G_ShowCommandErrorKey(clent, "Nogold", NULL);
         return false;
     }
     if (client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < lumber) {
-        G_ShowCommandErrorKey(clent, "Nolumber", NULL);
+        if (report_errors) G_ShowCommandErrorKey(clent, "Nolumber", NULL);
         return false;
     }
 
@@ -1328,7 +1353,9 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     return true;
 }
 
-bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
+bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) { return G_ShopPurchaseItemEx(clent, shop, item_id, true); }
+
+bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, bool report_errors) {
     stock_t *wares;
     gameClient_t *client = clent ? clent->client : NULL;
     edict_t *patron;
@@ -1349,7 +1376,7 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     wares = G_GetStock(shop); /* The lookup initializes and attaches the stock record. */
     patron = G_FindUnitShopPatron(client, shop);
     if (!patron) {
-        G_ShowCommandErrorText(clent, "No eligible purchaser is nearby.");
+        if (report_errors) G_ShowCommandErrorText(clent, "No eligible purchaser is nearby.");
         return false;
     }
 
@@ -1359,12 +1386,12 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     if ((unit->strength > 0 || unit->agility > 0 || unit->intelligence > 0)) {
         char requirement_reason[128] = {0};
         if (!G_HeroRecruitmentAllowed(client, unit_id, requirement_reason, sizeof(requirement_reason))) {
-            G_ShowCommandErrorText(clent, requirement_reason);
+            if (report_errors) G_ShowCommandErrorText(clent, requirement_reason);
             return false;
         }
     }
     if (wares->units[stock_index].current <= 0) {
-        G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
+        if (report_errors) G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
 
@@ -1373,15 +1400,15 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     gold = token ? 0 : (uint32_t)MAX(0, unit->goldCost);
     lumber = token ? 0 : (uint32_t)MAX(0, unit->lumberCost);
     if (client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < gold) {
-        G_ShowCommandErrorKey(clent, "Nogold", NULL);
+        if (report_errors) G_ShowCommandErrorKey(clent, "Nogold", NULL);
         return false;
     }
     if (client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < lumber) {
-        G_ShowCommandErrorKey(clent, "Nolumber", NULL);
+        if (report_errors) G_ShowCommandErrorKey(clent, "Nolumber", NULL);
         return false;
     }
     if (!G_PlayerHasFoodFor(client, MAX(0, unit->foodUsed))) {
-        G_ShowCommandErrorKey(clent, G_FoodCommandErrorKey(client, MAX(0, unit->foodUsed)), NULL);
+        if (report_errors) G_ShowCommandErrorKey(clent, G_FoodCommandErrorKey(client, MAX(0, unit->foodUsed)), NULL);
         return false;
     }
 
@@ -1427,6 +1454,8 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     G_CreepGuardSale(shop, patron, CREEP_SALE_UNIT);
     return true;
 }
+
+bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) { return G_ShopPurchaseUnitEx(clent, shop, unit_id, true); }
 
 edict_t *eventsolditem = NULL;
 

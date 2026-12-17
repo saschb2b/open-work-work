@@ -74,3 +74,12 @@ In stage 3 of `tools/parity/probes/input-queue.j`, retail 1.29.2 accepts seven o
 
 Only the queue head owns a food reservation; later linked queue entries remain unreserved until they advance. See [Warcraft III Food, Supply, And Upkeep](../food-and-upkeep.md) for the food ownership and upkeep lifecycle.
 Queue insertion reserves food immediately when the new item is the head. A later head that cannot reserve food remains paid and queued, reports the shortage once, and retries without progress. Queue icons issue `canceltrain <slot>`; cancellation refunds `Misc.TrainRefundRate` of a unit's gold/lumber (`ResearchRefundRate` of a research's) and releases only a reservation actually owned by that hidden queue edict. See [Cancel refund rates](cancel-refund-rates.md).
+
+### Multi-selected production buildings (Measured in 1.29.2)
+
+Measured in Warcraft III 1.29.2 (`#2758`) with three selected `hbar` Barracks and fullscreen 1024×768 XTest command-card clicks:
+
+- **Training queues one unit at every selected building in the focused subgroup, shortest queue first.** With queues `(2, 1, 0)`, a single Train Footman click dispatched to the buildings in order `hb[2]` (0), `hb[1]` (1), `hb[0]` (2), spending `3 × 135` gold. With partial gold (`200`) and queues `(1, 0, 0)`, `hb[1]` (shortest queue, earliest in selection order) trained while `hb[2]` and `hb[0]` could not afford it.
+- **Research queues once at the single shortest-queue building.** Clicking Defend (`Rhde`) with three Barracks at unequal queues started research only at the shortest-queue Barracks.
+
+`skills/train_group.c` (`G_TrainSelectedGroup`, `G_ResearchSelectedGroup`) implements this shortest-queue-first dispatch across the focused subgroup, suppressing partial-failure error spam once any building queues and reporting once when none succeeds. Covered by `games/warcraft-3/game/tests/t_multi_shop_commands.c`.

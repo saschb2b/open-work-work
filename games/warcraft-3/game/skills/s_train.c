@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "skills/train_group.h"
 #include "s_train_refund.h"
 #include "units/production_tick.h"
 #include "units/point_order.h"
@@ -861,7 +862,7 @@ void unit_build(edict_t *self, uint32_t class_id) {
     unit_setmove(self, &train_move_train);
 }
 
-bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) {
+bool G_QueueResearchEx(edict_t *producer, uint32_t upgrade_id, bool report_errors) {
     gameClient_t *client;
     edict_t *clent;
     edict_t *item;
@@ -877,7 +878,7 @@ bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) {
     clent = G_GetPlayerEntityByNumber(producer->s.player);
     state = G_GetResearchCommandState(client, producer, upgrade_id, &level_value, reason, sizeof(reason));
     if (state != BUILD_COMMAND_AVAILABLE) {
-        if (clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
+        if (report_errors && clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
         return false;
     }
 
@@ -919,7 +920,9 @@ bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) {
     return true;
 }
 
-bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
+bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) { return G_QueueResearchEx(producer, upgrade_id, true); }
+
+bool SP_TrainUnitEx(edict_t *townhall, uint32_t class_id, bool report_errors) {
     gameClient_t *client;
     edict_t *clent, *item;
     player_t *player;
@@ -934,7 +937,7 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
     clent = G_GetPlayerEntityByNumber(townhall->s.player);
     state = G_GetTrainCommandState(client, townhall, class_id, reason, sizeof(reason));
     if (state != BUILD_COMMAND_AVAILABLE) {
-        if (clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
+        if (report_errors && clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
         return false;
     }
     player = G_GetPlayerByNumber(townhall->s.player);
@@ -949,11 +952,13 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
             Get_Commands_f(clent);
         }
         return true;
-    } else if (clent && client->connected) {
+    } else if (report_errors && clent && client->connected) {
         G_ShowCommandErrorText(clent, "Not enough resources");
     }
     return false;
 }
+
+bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) { return SP_TrainUnitEx(townhall, class_id, true); }
 
 BZ_ABILITY_PROC(CAbilityTrain) {
     /* With another move active the work animation no longer ticks the queue. Count one

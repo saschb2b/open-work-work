@@ -10,6 +10,7 @@
 #include "player/click_target.h"
 #include "skills/rally_click.h"
 #include "skills/s_skills.h"
+#include "skills/train_group.h"
 #include "jass/jass.h"
 #include "player/cinematic_skip.h"
 #include "player/player_state.h"
@@ -1322,23 +1323,9 @@ CLIENTCOMMAND(Button) {
         return;
     }
     /* A neutral shop remains neutral selection state; buying from it must not
-     * weaken G_UnitCanControl() for ordinary enemy/neutral units. Merchandise
-     * commands are raw object IDs and the authoritative stock path decides
-     * whether the selected shop sells an item or a non-Hero unit. */
-    if ((G_CanUseItemShop(client, producer) || G_CanUseUnitShop(client, producer)) &&
-        strlen(classname) == 4) {
-        uint32_t merchandise_id = 0;
-        memcpy(&merchandise_id, classname, sizeof(merchandise_id));
-        if (G_ShopSellsItem(producer, merchandise_id)) {
-            if (G_ShopPurchaseItem(clent, producer, merchandise_id)) Get_Portrait_f(clent);
-            Get_Commands_f(clent);
-            return;
-        } else if (G_ShopSellsUnit(producer, merchandise_id)) {
-            G_ShopPurchaseUnit(clent, producer, merchandise_id);
-            Get_Commands_f(clent);
-            return;
-        }
-    }
+     * weaken G_UnitCanControl() for ordinary enemy/neutral units. Multi-selected
+     * shops in the focused subgroup each sell one unit or item per click (#2758). */
+    if (G_ShopButtonCommand(clent, producer, classname)) return;
     /* Awaken is bought at a building that is not the player's, like its merchandise, so it is routed before the
      * control gate; the Tavern checks the Hero, the customer and the price itself. */
     if (!strncmp(classname, "awaken:", 7)) {
@@ -1380,7 +1367,7 @@ CLIENTCOMMAND(Button) {
 
         if (!G_UnitCanSpendResources(client, producer) || strlen(classname) != 4) return;
         memcpy(&class_id, classname, sizeof(class_id));
-        SP_TrainUnit(producer, class_id);
+        G_TrainSelectedGroup(clent, producer, class_id);
     }
     if (!strcmp(argv[1], STR_CmdStop) || !strcmp(argv[1], STR_CmdHoldPos)) {
         /* These immediate state commands change which command button is
@@ -1522,7 +1509,7 @@ CLIENTCOMMAND(Research) {
     memcpy(&abilcode, classname, sizeof(abilcode));
     if (G_ProducerCanResearch(ent, abilcode)) {
         if (!G_UnitCanSpendResources(client, ent)) return;
-        G_QueueResearch(ent, abilcode);
+        G_ResearchSelectedGroup(clent, ent, abilcode);
         Get_Commands_f(clent);
     } else {
         /* Hero skill points do not spend the owning player's gold/lumber. */
