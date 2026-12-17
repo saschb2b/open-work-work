@@ -306,6 +306,7 @@ test-render-harness: fdfbindgen mpqtool
 	python3 tests/test_route_probe_life.py
 	python3 tests/test_crowd_metrics.py
 	python3 tests/test_parity_workflow.py
+	python3 tests/test_oww_iteration.py
 	python3 tests/test_fdfbindgen.py
 	python3 tests/test_frida_weather_alpha.py
 	python3 tests/test_frida_audio_trace.py
@@ -381,6 +382,7 @@ test-oww-data: mpqtool blp2jpg
 .PHONY: test-oww-media
 test-oww-media:
 	python3 tests/test_oww_compare.py
+	python3 tests/test_oww_retail_delta.py
 	python3 tests/test_oww_media.py
 
 # `oww.py clean` removes only finished worktrees, ended test runs' temp folders, old gcc temp files and idle agent

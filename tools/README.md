@@ -19,7 +19,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `sanitizer_report.py`: the findings of a `SANITIZE=1` test log against `tests/lint/sanitizers.txt`; CI's
   `sanitizers` job fails on a new one ([sanitizers](../docs/sanitizers.md)).
-- `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
+- `oww.py`: use `--help` for the index, `COMMAND --help` for options and `--examples` for recipes.
+  It runs from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
   data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and
   keeps its whole output in `build/logs/`. What it starts (make, the game, a test program) it stops on every way
   out, Ctrl-C and SIGTERM included; other scripts get the same from `oww.run_owned` and `oww.stop_on_signals`
@@ -36,7 +37,11 @@ Warcraft III assets and game data, plus the repository's own checks.
     [compiler cache](../docs/build-and-renderer-platforms.md#compiler-cache));
   - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN, after
     building every prerequisite make's database names for that target (the tools its tests start included;
-    `tests/test_oww_test.py`);
+    `tests/test_oww_test.py`). Passing shard summaries are totaled. Failures, warnings and zero-test runs
+    take priority over sample diagnostics. Full logs stay under `build/logs/`;
+  - `loop [PATTERN [PROBE]] [--suite SUITE]`: check, run matching tests (default wc3-engine) and optionally
+    replay against a saved retail reference. No arguments repeats the selection in `build/loop.json`.
+    [Example and options](../docs/retail-measurement.md#repeatable-comparisons). `tests/test_oww_iteration.py`;
   - `data cat|ls|find|grep|slk|str|img` (`oww_data.py`): any retail file as the engine loads it, in its archive order
     for TFT or `--roc`, a map first with `--map`; an SLK row with its profile section, a string key, a BLP as PNG
     ([diagnostic tools](../docs/diagnostic-tools.md#retail-data)). `tests/test_oww_data.py`;
@@ -50,7 +55,8 @@ Warcraft III assets and game data, plus the repository's own checks.
     worktree that every worktree shares, the main checkout's `build/baseline/src`, under a lock (`oww_compare.py`,
     `oww_shared.py`);
   - `compare A B [C] [--labels ...] [--crop x,y,w,h] [--zoom N]`: one labelled side-by-side JPEG and A's and B's
-    mean and largest difference and changed box (`oww_compare.py`, Pillow);
+    mean and largest difference and changed box. With C, also compare A and B against C on A's pixel grid
+    before zoom or JPEG encoding (`oww_compare.py`, Pillow, `tests/test_oww_retail_delta.py`);
   - `media PR FILE...`: pictures onto the `pr-media` branch under `pr-PR/`, printing the SHA-pinned URLs and the
     PR's table, committed in the main checkout's `build/pr-media-upload`, which every worktree shares under a lock
     (`oww_media.py`, [pull requests](../docs/pull-requests.md#the-pr-media-branch)).
@@ -91,7 +97,8 @@ Warcraft III assets and game data, plus the repository's own checks.
     (`oww_editor.py`, [AI bridge](../docs/editor/ai-bridge.md)).
   - `queue [--claim auto|AREA | --release]`: group GitHub bugs and parity work, reserve a batch across local
     worktrees (`oww_queue.py`). [Queue](../docs/retail-measurement.md#queue).
-  - `parity PROBE.j [--record] [--timeout S] [--import PATH=FILE]`: run both engines on one generated map or replay
+  - `parity NAME|FILE [--ensure|--record] [--timeout S] [--import PATH=FILE]`: use a name from `parity/probes/`
+    or a file. Record twice on cache miss with `--ensure`, always with `--record`, otherwise replay
     the saved retail observations (`oww_parity.py`), after `make build`. A retail run stops after `--timeout` seconds (120), so a probe
     that writes its file later needs a larger one. `--import` writes a file into the map under PATH first (repeatable), e.g.
     `war3mapMisc.txt=build/misc.txt` for other gameplay constants. [Comparison](../docs/retail-measurement.md#repeatable-comparisons).

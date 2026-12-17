@@ -1,7 +1,7 @@
 # What to run before a change is done
 
-The narrow check for each kind of change, what `make lint` holds back, and what CI runs. The commands themselves
-(`tools/oww.py`, make targets) are in `AGENTS.md`, "Build and verify".
+Find the affected rows below. See [tool commands](https://github.com/saschb2b/open-work-work/blob/dev/tools/README.md#repository-checks-and-agent-tools)
+and the [focused test and replay loop](retail-measurement.md#repeatable-comparisons).
 
 ## Checks by change
 
@@ -62,7 +62,7 @@ ratchet down: a new finding fails, and a fixed one fails until `make lint-update
 Don't add to a baseline to get a change through. Split the function, include what the header uses, fix the link.
 
 Checks without a baseline also cover: a relative link in `docs/` that leaves `docs/`; `.claude/rules/` files (their
-`paths:`, size budget, link in `AGENTS.md`, and matching `.agents/rules/` glob wrappers for Antigravity); `.claude/skills/`
+`paths:`, 8,192 UTF-8 bytes per guide or rule, link in `AGENTS.md`, and matching `.agents/rules/` glob wrappers for Antigravity); `.claude/skills/`
 frontmatter and `.agents/skills.json`; `AGENTS.md` over its size budget; and `game-layout`, a new top-level source in
 `games/warcraft-3/game/` or one moved into a folder other than its row in the
 [layout map](games/warcraft-3/game-module-layout.md). A finding prints what to do about it. For `file-size` and `function-size` that is never

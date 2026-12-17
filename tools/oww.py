@@ -12,7 +12,7 @@
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py shot [START] --do "wait 2; click 640 400; key Escape; shot a"  an input script; its shots by name
   tools/oww.py shot [START] ... --base [REF]        also the same scene with REF's build (oww_compare.py)
-  tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]  labelled side by side, and how A and B differ
+  tools/oww.py compare A B [C] [--crop x,y,w,h] [--zoom N]  labelled panels, A vs B and both vs C
   tools/oww.py media PR FILE... [--labels L,L,L]    pictures onto pr-media; pinned URLs and the PR table
   tools/oww.py clean [--yes]                        what finished agent sessions left; removed with --yes (oww_clean.py)
   tools/oww.py tick MAP [--ticks N] [--runs N] [--budget-ms MS]  server tick per tick against a budget (oww_tick.py)
@@ -26,7 +26,9 @@
   tools/oww.py retail [MAP] --lan --driver CMD      a host and a guest on one LAN, both at the main menu
   tools/oww.py retail MAP --video F.mkv --audio F.wav  record its screen (ffmpeg) and its sound (PipeWire)
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
-  tools/oww.py parity PROBE [--record] [--timeout S] [--import PATH=FILE]  check a deterministic probe against retail
+  tools/oww.py parity PROBE [--ensure|--record]     compare a probe by name or path with retail
+  tools/oww.py loop [PATTERN [PROBE]]               check, test, optionally replay. No arguments repeats the selection
+  tools/oww.py loop 'wc3_current_order_idle.*' current-order  after parity current-order --ensure
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
   tools/oww.py data cat|ls|find|grep|slk|str|img ...  read retail files as the engine loads them (tools/oww_data.py)
 
@@ -78,6 +80,7 @@ git-ignored file `.wc3data` at the root of this checkout, else the same file in 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import difflib
 import hashlib
 import io
@@ -106,7 +109,10 @@ SHOTS = ROOT / "build" / "shots"
 LOGS = ROOT / "build" / "logs"
 COMPLAINT = re.compile(r"(error|warning:|\bFAIL\b|\*\*\*|new finding|fixed; run|undefined reference|No rule)", re.I)
 # shared/test.c ends every run with "=== N/M assertions passed in K test(s) ===": no such line means a crash.
-TEST_SUMMARY = re.compile(r"^=== \d+/\d+ assertions passed")
+TEST_SUMMARY = re.compile(r"=== \d+/\d+ assertions passed")
+PASSED = re.compile(r"^=== (\d+)/\1 assertions passed in ([1-9]\d*) test\(s\)(?!, \d+ failed)(?: in \d+ ms)?(?: ===)?")
+FAILURE = re.compile(r"^\s*FAIL\b|\bFAILED\b|\bFAIL$|:\d+.*error:|\*\*\* \[|"
+                     r"undefined reference|No rule|^Traceback|^=== |^ERROR: \w+ \(", re.I)
 MAX_COMPLAINTS = 60  # lines; a broken header repeats one error per includer, and the log has the rest
 NOISE = re.compile(r"^(GL_EXTENSIONS|Can't add archive|WC3: map data overlay missing)")
 LOG_KEEP = re.compile(r"(error|fail|warn|assert|crash|Video mode applied|MSAA:|UI_SetScreen|Wrote screenshots|"
@@ -325,16 +331,59 @@ def keep_log(name: str, text: str) -> Path:
     return path
 
 
-def complaints_of(lines: list[str], kind: str = "") -> list[str]:
+def display_path(path: Path) -> str:
+    path = Path(path)
+    cwd = Path.cwd()
+    return str(path.relative_to(cwd) if path.is_relative_to(cwd) else path)
+
+
+def test_diagnostics(found: list[str], failed: bool) -> tuple[list[str], int]:
+    """Keep failures ahead of warnings and repetitive output from negative tests."""
+    diagnostics, passes = [], []
+    for line in found:
+        # Another shard can write before a summary or between its count and closing delimiter.
+        match = TEST_SUMMARY.search(line)
+        if match and match.start():
+            prefix, line = line[:match.start()], line[match.start():]
+            if COMPLAINT.search(prefix):
+                diagnostics.append(prefix)
+        if passed := PASSED.match(line):
+            passes.append(passed)
+            if trailing := line[passed.end():].strip():
+                diagnostics.append(trailing)
+        else:
+            diagnostics.append(line)
+    summaries = [m[0] for m in passes]
+    if len(passes) > 1:
+        assertions, tests = (sum(int(m[i]) for m in passes) for i in (1, 2))
+        summaries = [f"=== {assertions}/{assertions} assertions passed in {tests} test(s) ({len(passes)} runs) ==="]
+    errors, warnings, other = [], [], []
+    for line in diagnostics:
+        if FAILURE.search(line):
+            errors.append(line)
+        elif "warning:" in line.lower():
+            warnings.append(line)
+        else:
+            other.append(line)
+    priority = errors + summaries + warnings
+    limit = MAX_COMPLAINTS if failed else min(MAX_COMPLAINTS, len(set(priority)) + 3)
+    return priority + other, limit
+
+
+def complaints_of(lines: list[str], kind: str = "", failed: bool = False) -> list[str]:
     if kind == "lint":
         found = [line for line in lines if not line.endswith(": ok") and " ok (" not in line]
     else:
-        found = [line for line in lines if (COMPLAINT.search(line) or TEST_SUMMARY.search(line))
+        found = [line for line in lines if (COMPLAINT.search(line) or TEST_SUMMARY.search(line)
+                                            or line.startswith(("Traceback", "FAILED")))
                  and "JASS runtime error" not in line]
+    limit = MAX_COMPLAINTS
+    if kind == "test" or kind.startswith("test-"):
+        found, limit = test_diagnostics(found, failed)
     # A test that logs the same warning on every load, or a header's warning in every includer, says it once.
-    times = {line: found.count(line) for line in dict.fromkeys(found)}
+    times = Counter(found)
     found = [line + (f"  [x{count}]" if count > 1 else "") for line, count in times.items()]
-    return found[:MAX_COMPLAINTS] + ([f"... {len(found) - MAX_COMPLAINTS} more"] if len(found) > MAX_COMPLAINTS else [])
+    return found[:limit] + ([f"... {len(found) - limit} more in log"] if len(found) > limit else [])
 
 
 def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
@@ -354,8 +403,8 @@ def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
     out = proc.stdout + proc.stderr
     log = keep_log("make-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"make {' '.join(args)}: {'ok' if proc.returncode == 0 else f'exit {proc.returncode}'} " \
-           f"in {time.time() - started:.0f}s{ccache_summary(stats)}; log {log}"
-    return proc.returncode == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
+           f"in {time.time() - started:.0f}s{ccache_summary(stats)}; log {display_path(log)}"
+    return proc.returncode == 0, "\n".join([head, *complaints_of(out.splitlines(), kind, proc.returncode != 0)])
 
 
 def test_suites() -> list[str]:
@@ -388,7 +437,8 @@ def make_prerequisites(target: str, tree: list[str] | None = None) -> list[str]:
     return found
 
 
-def run_test(suite: str, pattern: str = "", roc: bool = False, asan: bool = False) -> tuple[bool, str]:
+def run_test(suite: str, pattern: str = "", roc: bool = False, asan: bool = False, *,
+             check: bool = False) -> tuple[bool, str]:
     """One suite of `make test-<suite>`; with a pattern, only its matching tests. With `asan`, the suite's program
     built with the sanitizers (ASAN_TREE), and each sanitizer finding counts as a failure."""
     suite = suite.removeprefix("test-")
@@ -402,8 +452,11 @@ def run_test(suite: str, pattern: str = "", roc: bool = False, asan: bool = Fals
     if asan:  # the fixture tools make runs (mpqtool, ...) are instrumented too
         os.environ.update(SANITIZER_ENV)
     binary = f"build/{'asan/' if asan else ''}bin/{program}{EXE}"
-    # Everything make test-<suite> builds first: the program, and the fixture archive or tools its tests start.
-    ok, text = run_make(*tree, *(["install-share"] if asan else []), *make_prerequisites(f"test-{suite}", tree))
+    # Share one make invocation between the loop's compiler checks and the test program, fixtures and tools.
+    targets = make_prerequisites(f"test-{suite}", tree)
+    if check:
+        targets.insert(0, "check")
+    ok, text = run_make(*tree, *(["install-share"] if asan else []), *targets)
     if not ok:
         return False, text
     pattern = pattern or "*"
@@ -414,14 +467,15 @@ def run_test(suite: str, pattern: str = "", roc: bool = False, asan: bool = Fals
     proc = run_owned(cmd, cwd=ROOT, env={**tool_env(), **(SANITIZER_ENV if asan else {})})
     lines = (proc.stdout + proc.stderr).splitlines()
     log = keep_log(f"test-{suite}{'-asan' if asan else ''}", "\n".join(lines) + "\n")
-    found = complaints_of(lines)
+    found = complaints_of(lines, "test", proc.returncode != 0)
     if asan:
         import sanitizer_report
         sanitized = sorted(f for f in sanitizer_report.findings("\n".join(lines)) if not f.startswith("test-failure"))
         found += [f"sanitizer: {f}" for f in sanitized]
         if sanitized:
             proc.returncode = proc.returncode or 1
-    ran = any(TEST_SUMMARY.search(line) for line in lines)
+    # Only parallel make output can have a summary after another shard's text.
+    ran = any(TEST_SUMMARY.match(line) for line in lines)
     if not ran:  # a crash prints no summary: show where the output stopped
         found += ["no summary line: the program stopped early (a crash?). Last lines:", *lines[-8:]]
     elif any(" in 0 test(s)" in line for line in lines):  # a typo in the pattern must not read as a pass
@@ -429,7 +483,11 @@ def run_test(suite: str, pattern: str = "", roc: bool = False, asan: bool = Fals
         found, ran = [f"no test matches {pattern!r} (suite.test, with * wildcards)"
                       + (f"; suites with a name like it: {', '.join(near)}" if near else "")], False
     state = "ok" if proc.returncode == 0 and ran else f"exit {proc.returncode}" if proc.returncode else "no test ran"
-    head = f"{suite} {pattern!r}: {state} in {time.time() - started:.0f}s; log {log}"
+    head = f"{suite} {pattern!r}: {state} in {time.time() - started:.0f}s; log {display_path(log)}"
+    if "\n" in text:  # Keep compiler diagnostics and the build log path even on a successful build.
+        head = f"{text}\n{head}"
+    elif check:
+        head = f"make check: ok, {head}"
     return proc.returncode == 0 and ran, "\n".join([head, *found])
 
 
@@ -540,8 +598,8 @@ def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[boo
                              pictures=any(arg in ("test", "test-site") for arg in args))
     log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
-           f"log {log} (the build tree is the Docker volume {volume})"
-    return code == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
+           f"log {display_path(log)} (the build tree is the Docker volume {volume})"
+    return code == 0, "\n".join([head, *complaints_of(out.splitlines(), kind, code != 0)])
 
 
 def in_container(image: str, script: str, *args: str, options: list[str], pictures: bool = True) -> tuple[int, str]:
@@ -575,7 +633,7 @@ def run_docs() -> tuple[bool, str]:
         raise SystemExit("No mkdocs and no docker on PATH: `pip install -r requirements-docs.txt`, or install Docker")
     log = keep_log("docs", out)
     found = [line for line in out.splitlines() if DOCS_COMPLAINT.search(line)]
-    head = f"{where} build --strict: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; log {log}"
+    head = f"{where} build --strict: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; log {display_path(log)}"
     return code == 0, "\n".join([head, *found[:MAX_COMPLAINTS]])
 
 
@@ -798,8 +856,9 @@ def misc(maps: list[str] | None = None) -> tuple[bool, str]:
 
 def main() -> int:
     add_tool_dirs()
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--examples", action="version", version=__doc__, help="show usage examples and workflow notes")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
     sub.add_parser("doctor", help="what this machine has: toolchain, game data, what is built")
     release = sub.add_parser("release-check", help="verify full CI on an exact dev commit")
     release.add_argument("sha", help="full release candidate commit SHA")
@@ -809,13 +868,22 @@ def main() -> int:
     cast.add_argument("--port", type=int, default=8791)
     cast.add_argument("--lan", help="also accept viewers on this machine's private LAN IPv4 address")
     p = sub.add_parser("parity", help="compare a Probe_Start script with a local retail reference")
-    p.add_argument("probe", type=Path, help="JASS probe, e.g. tools/parity/probes/handicap.j")
-    p.add_argument("--stock", default="Maps/(4)LostTemple.w3m", help="stock map relative to WC3DATA")
-    p.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
+    p.add_argument("probe", type=Path, help="probe name (e.g. handicap) or path to a JASS file")
+    recording = p.add_mutually_exclusive_group()
+    recording.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
+    recording.add_argument("--ensure", action="store_true", help="measure twice only if the reference is absent")
     p.add_argument("--timeout", type=float, default=120.0,
                    help="seconds a retail run may take; raise it for a probe that writes its file later than ~115 s")
-    p.add_argument("--import", dest="imports", action="append", default=[], metavar="PATH=FILE",
-                   help="also write FILE into the probe map as PATH, e.g. war3mapMisc.txt=misc.txt; repeatable")
+    loop = sub.add_parser("loop", help="repeat build check, a test pattern and optional native probe replay")
+    loop.add_argument("pattern", nargs="?", help="test glob. Omit all arguments to repeat the previous selection")
+    loop.add_argument("probe", nargs="?", type=Path, help="optional probe name or file. Requires a recorded reference")
+    loop.add_argument("--suite", choices=sorted(TEST_PROGRAMS), default="wc3-engine", metavar="SUITE",
+                      help="test program (default wc3-engine)")
+    loop.add_argument("--roc", action="store_true", help="run test with ROC data (test only, probes are TFT)")
+    for parser in (p, loop):
+        parser.add_argument("--stock", default="Maps/(4)LostTemple.w3m", help="stock map relative to WC3DATA")
+        parser.add_argument("--import", dest="imports", action="append", default=[], metavar="PATH=FILE",
+                            help="also write FILE into the probe map as PATH, e.g. war3mapMisc.txt=misc.txt; repeatable")
     q = sub.add_parser("queue", help="list or claim a group of related GitHub issues")
     action = q.add_mutually_exclusive_group()
     action.add_argument("--claim", choices="auto ui jass ai gameplay measure network tools other".split())
@@ -848,7 +916,7 @@ def main() -> int:
     s.add_argument("--do-file", default="", help="the input script from a file")
     s.add_argument("--base", nargs="?", const="", metavar="REF",
                    help="also shoot with REF's build (default: merge-base with origin/dev) in build/baseline/")
-    cmp = sub.add_parser("compare", help="labelled side-by-side JPEG of 2-3 pictures, and how A and B differ")
+    cmp = sub.add_parser("compare", help="labelled panels, A vs B and both vs an optional reference")
     cmp.add_argument("pictures", nargs="+", help="A B [C]")
     cmp.add_argument("--labels", default="", help="comma-separated (default Before,After,Retail 1.29.2)")
     cmp.add_argument("--crop", default="", help="x,y,w,h in A's pixels, cut from every picture")
@@ -975,12 +1043,14 @@ def main() -> int:
         ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
         print(text)
         return 0 if ok else 1
-    if args.cmd in ("parity", "queue"):
+    if args.cmd in ("parity", "loop", "queue"):
         import sqlite3
         try:
-            if args.cmd == "parity":
+            if args.cmd != "queue":
                 import oww_parity
-                return oww_parity.run(args)
+                if args.cmd == "loop":
+                    return oww_parity.loop(loop, args, argv[1:])
+                return oww_parity.run(args, ensure=args.ensure)
             import oww_queue
             return oww_queue.run(args)
         except (OSError, ValueError, sqlite3.Error, subprocess.TimeoutExpired) as error:

@@ -1,9 +1,10 @@
 # Reading map
 
-Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/open-work-work/blob/dev/AGENTS.md) holds the short task table and names the rule file for each part of the tree; this is the full index. A new document gets a row here (and in the nearest game or architecture index).
+Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-work/blob/dev/AGENTS.md) lists the rules by path. Add new documents here and in the nearest subsystem index.
 
 | Topic | File |
 |-------|------|
+| Owner decisions about scope, launcher, editor and legacy JASS | [Project decisions](project-decisions.md) |
 | Architecture, engine boundaries, struct/API discipline, network contracts | [ARCHITECTURE.md](https://github.com/saschb2b/open-work-work/blob/dev/ARCHITECTURE.md) |
 | Game/client boundary: universal client, where logic goes, parameters vs results, camera-noise worked example | [docs/architecture/game-client-boundary.md](architecture/game-client-boundary.md) |
 | Client camera samples, Euler snapshot, quat slerp | [docs/architecture/client.md](architecture/client.md) |

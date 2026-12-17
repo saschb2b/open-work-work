@@ -7,6 +7,7 @@
 wants) and prints how much A and B differ: the mean and largest channel difference, the share of pixels that differ
 by more than --threshold, and the box around them in A's full-image coordinates. --crop cuts the same region out of
 every picture (scaled for a picture of another size), --zoom N then enlarges it N times without smoothing.
+With a third picture, also measure the distance of A and B from that reference on A's pixel grid.
 
 `shot --base [REF]` also captures the same scene with a build of REF (default: the merge-base of HEAD with
 origin/dev). That build lives in one git worktree that every worktree of the repository shares, the main
@@ -124,12 +125,21 @@ def compose(paths: list[Path], labels: list[str] | None = None, crop: tuple[int,
     offset = (crop[0], crop[1]) if crop else (0, 0)
     if crop:
         images = [image.crop(crop_box(crop, first, image.size)) for image in images]
-    a, b = images[0], images[1]
+    a = images[0]
     lines = []
-    if b.size != a.size:
-        lines.append(f"note: B is {b.width}x{b.height}, A {a.width}x{a.height}; B was scaled to A to measure")
-        b = b.resize(a.size, Image.LANCZOS)
+    measured = [a]
+    for name, image in zip("BC", images[1:]):
+        if image.size != a.size:
+            lines.append(f"note: {name} is {image.width}x{image.height}, A {a.width}x{a.height}; "
+                         f"{name} was scaled to A to measure")
+            image = image.resize(a.size, Image.LANCZOS)
+        measured.append(image)
+    b = measured[1]
     lines.insert(0, f"{labels[0]} vs {labels[1]}: {describe(difference(a, b, threshold), offset, threshold)}")
+    if len(measured) == 3:
+        old, new = (difference(image, measured[2], threshold) for image in (a, b))
+        lines.append(f"{labels[0]} -> {labels[1]} vs {labels[2]}: mean {old['mean']:.2f} -> {new['mean']:.2f}, "
+                     f"max {old['max']} -> {new['max']}, pixels > {threshold}: {old['changed']} -> {new['changed']}")
     if zoom > 1:
         images = [image.resize((image.width * zoom, image.height * zoom), Image.NEAREST) for image in images]
     height = images[0].height

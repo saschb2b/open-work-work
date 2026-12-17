@@ -1,0 +1,36 @@
+# Project decisions
+
+These are the owner's standing decisions. Read the relevant subsystem page for implementation details.
+
+## Scope
+
+- **2026-12-01** — Open Work Work forked from [OpenRealm](https://github.com/corepunch/open-realm).
+  Port wanted changes by hand. Develop independently, without upstream merges. Support Warcraft III
+  Reign of Chaos and The Frozen Throne only. World of Warcraft, StarCraft II, Galaxy, Lua, CascLib and
+  per-game conditional compilation were removed. The SC2API agent protocol still drives Warcraft III.
+- The executable remains `openwarcraft3`. All [pull requests](pull-requests.md#merging), including
+  Dependabot, target dev. [Releases](releasing.md) fast-forward main from dev and tag it with an annotated
+  vX.Y.Z. Versions use 0.MINOR.PATCH with minor for features and patch for fixes.
+
+## Launcher and editor
+
+- **2026-12-02** — A single [launcher](first-run-setup.md) opens at every start and owns updates.
+  The map editor ships as a Nuklear module, libeditor.
+- **2026-12-03** — Use World Editor 1.29.2 data, never recompile World Editor.exe. WorldEditStrings.txt
+  supplies localization, WorldEditData.txt palettes and brushes, *MetaData.slk object fields and
+  ReplaceableTextures\WorldEditUI icons. Nuklear draws.
+- **2026-12-06** — [Editor preview](editor.md) is a pill beside Change Folder. The launcher stays
+  open when Play or Editor starts a separate process and window. Follow Blizzard's launcher design
+  with custom window controls, the game's art column, blue Play with attached settings, pills and
+  plain cards. Omit Blizzard's name and logo. See [appearance](first-run-setup.md#how-it-looks).
+- **2026-12-11** — The [pure-C editor platform](editor/platform.md) in `editor/` hosts WC3 domain
+  modules in `games/warcraft-3/editor/`. Modern layout supersedes WorldEditLayout.txt fixed dialogs.
+  Keep data-driven strings, schemas, brushes and icons. The platform owns Obsidian Dark and Studio Light,
+  dockable presets, Ctrl+K Command Palette, Live Selection Inspector, Scene Outliner, Console drawer,
+  multi-tab maps, polymorphic undo history and the anti-aliased 32-bit-index GL backend.
+
+## Scripts
+
+**2026-12-06** — The [JASS VM](games/warcraft-3/custom-map-script-contracts.md#jass) deliberately
+supports the pre-1.24 return bug via an H2I/I2H handle table. This lets older maps such as DotA
+Allstars 6.61c and JDay play even though retail 1.29.2 refuses those scripts.
