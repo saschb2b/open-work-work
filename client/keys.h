@@ -24,6 +24,8 @@ enum {
     K_LALT = 148, K_RALT = 149,
     K_PRINTSCREEN = 150,
 
+    /* Leave existing mouse, JOY and raw AUX numbers intact. Paddles follow SDL order. */
+    K_JOY_PADDLE1 = 196, K_JOY_PADDLE2, K_JOY_PADDLE3, K_JOY_PADDLE4,
     K_MOUSE1 = 200,
     K_MOUSE2 = 201,
     K_MOUSE3 = 202,
@@ -38,6 +40,10 @@ enum {
     K_AUX1 = 221, /* ..K_AUX32 = 252 */
     K_AUX32 = 252,
 };
+
+static inline bool Key_IsPaddle(int key) {
+    return key >= K_JOY_PADDLE1 && key <= K_JOY_PADDLE4;
+}
 
 void Key_Init(void);
 void Key_SetBinding(keyCode_t key, uint32_t mods, cstring_t binding);

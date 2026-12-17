@@ -33,11 +33,9 @@ group orders, so you move the cursor and choose the target yourself. The prompts
 stay on the existing command card as the selection or build menu changes.
 The radial menu is still on Y (Triangle).
 
-**Steam Controller and Steam Deck.** Use a gamepad layout in
-[Steam Input](https://partner.steamgames.com/doc/features/steam_controller/legacy_mode)
-with the right trackpad set to **As Mouse**. Keep the left stick click bound
-and enable free cursor mode so controller buttons use the point under the pad.
-On a controller without a right stick, map a grip to right-stick click for slot 7.
+**Steam Controller and Steam Deck.** Use the [Steam Controller layouts](#steam-controller-layouts)
+below, or keep your gamepad layout and set the right trackpad to **As Mouse**.
+Click the left stick for free aim so the next order goes where you pointed.
 
 **DualSense.** When SDL 2.0.14 or newer reports
 [touchpad events](https://wiki.libsdl.org/SDL2/SDL_ControllerTouchpadEvent),
@@ -51,6 +49,59 @@ To rebind a shortcut, use the Ctrl column of the controller bindings. For exampl
 two bottom buttons. LT activates that column through `+selectremove`. The shortcut
 uses the current button's click command. Empty, disabled and hidden buttons do
 nothing. An unbound combination keeps its ordinary action.
+
+## Steam Controller layouts
+
+Two optional [Steam Input](https://partner.steamgames.com/doc/features/steam_controller/legacy_mode)
+templates ship in `share/warcraft-3/`. Choose the one for your controller. Steam
+handles the physical pads and grips, and the game receives ordinary mouse, key
+and controller events. Installing the game leaves your Steam layouts alone.
+
+1. Exit Steam. Copy **one** of `oww_steam_2015.vdf` or `oww_steam_2026.vdf` into
+   `controller_base/templates/` under your Steam installation. Keep your own layout
+   saved separately. Steam updates can replace this [templates directory](https://retrodeck.readthedocs.io/en/latest/wiki_development/general/steam-input/).
+2. Restart Steam. Open the game's **Controller Layout**, enable Steam Input and
+   choose the matching **Open Work Work** entry under **Templates**. Apply it.
+   If your Steam client does not list local templates, use the bindings below
+   with its Gamepad layout. Save a personal copy in Steam.
+3. Start a match through Steam and click the left stick once to enable **Free
+   cursor**. Aim over a worker with the right pad and squeeze the right grip.
+   Aim at a tree and squeeze the left grip to send the worker there.
+
+| Control | Original Steam Controller (2015) | Steam Controller (2026) |
+|---|---|---|
+| Right pad | Mouse aim, click for right-stick click (including LT + slot 7) | Mouse aim, press and drag for left-mouse box selection |
+| Left pad | Press a direction for the D-pad, hold RT for groups or LT for the top command row | Press left, up or right for heroes 1–3 (F1–F3), down for an idle worker (F8) |
+| Right grip, upper on 2026 | Select or paint (A) | Select or paint (A) |
+| Left grip, upper on 2026 | Give an order (X) | Give an order (X) |
+| Lower grips | Two grips total | Left opens the radial menu (Y), right cancels (B) |
+| Right stick | Right pad click supplies R3 | Aim, click for R3 |
+
+Both templates request light feedback on right pad clicks. The grips follow
+face-button rebindings. With the defaults, hold LT and press the upper right
+or left grip for slot 9 or 10. On the 2026 pad, LT with lower left or right
+reaches slot 11 or 12. Release LT before confirming a target.
+
+**Optional fine aim.** Gyro starts off so setting the controller down cannot
+move the pointer. In Steam Input, choose **Gyro to Mouse**. Use right-pad touch
+as the activation condition on the [2015 controller](https://partner.steamgames.com/doc/features/steam_controller/device/steam_controller)
+or [Grip Sense](https://steamcommunity.com/groups/steam_hardware/announcements/detail/702141807556822238)
+on the 2026 model. Release the touch or grip to reposition your hands.
+
+### Native rear buttons
+
+When SDL 2.0.14 or newer exposes [separate paddle events](https://wiki.libsdl.org/SDL2/SDL_GameControllerButton),
+run `exec steam_controller.cfg` in the game console. This enables free aim and
+binds `JOYPADDLE1` through `JOYPADDLE4` and their LT combinations. It uses
+[SDL2's Steam Deck order](https://github.com/libsdl-org/SDL/blob/SDL2/src/joystick/hidapi/SDL_hidapi_steamdeck.c)
+of R4, L4, R5, L5. Check the order on other devices. The profile persists
+with your bindings and applies to any pad that reports those four inputs.
+
+For example, `bind JOYPADDLE4 "cmd idleworker"` assigns the fourth grip to
+the next idle worker. If only a paddle reaches a command slot, the card shows
+P1–P4. A duplicate keeps the ordinary face prompt. Steam Input can expose a
+virtual Xbox pad with the grips already mapped to face buttons. In that case
+the Steam layout is sufficient and the game cannot distinguish those grips.
 
 ## Enablement and button style
 

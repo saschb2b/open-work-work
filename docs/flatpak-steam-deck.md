@@ -166,6 +166,8 @@ The gamepad-and-mouse Steam Input template works with the game's
 [controller bindings](games/warcraft-3/gamepad-controls.md). Set the right trackpad
 to **As Mouse** and click the left stick in a match to enable free aiming.
 Hold the left trigger to show command shortcuts.
+The [optional Steam Controller layouts](games/warcraft-3/gamepad-controls.md#steam-controller-layouts)
+cover the 2015 and 2026 hardware. The Deck shortcut keeps Valve's template.
 
 ## Build And Bundle
 
@@ -263,6 +265,5 @@ After building, verify on a Deck or equivalent Flatpak desktop:
 10. Steam sees the packaged artwork and the Deck gamepad+mouse template after a
     Steam restart.
 
-This initial package is x86_64 only. Native Open Work Work controller bindings,
-bespoke Steam Input mappings, ARM Flatpak builds, retail installer extraction,
-and a formal Flathub submission are separate follow-up work.
+This initial package is x86_64 only. ARM Flatpak builds, retail installer
+extraction and a formal Flathub submission are separate follow-up work.
