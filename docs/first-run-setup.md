@@ -170,11 +170,12 @@ Play keeps the initial focus. In What's New, use the arrows or D-pad to move bet
 to browse topics. The mouse wheel over the card or `Page Up` / `Page Down` steps through highlights or pages.
 Escape or B closes an enlarged screenshot or returns from a topic before the usual page controls apply.
 
-Active frames sleep only the remaining budget after rendering so vsynced windows run at native 60 frames a second
-instead of halving to 30; while another window has the focus (the game it started) the launcher draws 10 frames a
-second (`LN_IDLE_MS`), pauses drawing completely while minimised or while unfocused behind a running game in Steam
-Deck Game Mode (`CL_LauncherShouldSkipDraw`, polling every `LN_BG_MS` = 250 ms), so it takes no GPU or battery from
-the game. To keep startup fast, game
+Active frames pace to the active monitor's native refresh rate (`CL_LauncherPaceEnd` in `client/cl_launcher_pad.c`,
+clamped to 30–360 Hz) using a high-resolution deadline when VSync is off and yielding directly to `SDL_GL_SwapWindow`
+when VSync is active, so 60–240 Hz displays run smoothly without halving to 30 or 48 FPS; while another window has the
+focus (the game it started) the launcher draws 10 frames a second (`LN_IDLE_MS`), pauses drawing completely while
+minimised or while unfocused behind a running game in Steam Deck Game Mode (`CL_LauncherShouldSkipDraw`, polling every
+`LN_BG_MS` = 250 ms), so it takes no GPU or battery from the game. To keep startup fast, game
 controller enumeration and audio device opening (`CL_SkinInitAudio`) run right after the first frame presents, the
 automatic update check (`CL_UpdateStartPending`) starts on the next frame after controller and audio setup finish (so
 WinHTTP/TLS DLL loads never contend with startup on the Windows loader lock), unused in-game shaders compile lazily on
@@ -242,8 +243,12 @@ launcher's own: the title bar says "Open Work Work".
 | `icon` | `GlueScreen-ROC-EditionButton-up.blp`, `GlueScreen-TFT-EditionButton-up.blp` | Framed 26 px edition crests in the left column's edition tiles |
 | `app_icon` | `open-work-work-icon.png` | Rounded 24 px Open Work Work crest beside "Open Work Work" in the title bar |
 
-The menu cursor is the renderer's own (`re.DrawCursor`, the theme's `Cursor`), drawn over everything; the system's
-pointer shows where it has none. The archives are opened with `FS_AddArchive` for the launcher only (`War3.mpq`, and
+The menu cursor is captured once from the game's authored cursor (`re.CaptureCursor` in `renderer/r_cursor.c`,
+black/white difference-matted and cropped to its hotspot) and installed as a native hardware OS cursor
+(`SDL_CreateColorCursor` in `CL_SkinHardwareCursor`), so pointer motion runs on the compositor's hardware cursor plane
+at the display's full refresh rate with zero frame latency, including over unfocused windows and resize edges. Setting
+`r_cursor 0` keeps the desktop system cursor (arrow and hand); headless or software-only environments without color
+cursor support fall back to `re.DrawCursor` while focused. The archives are opened with `FS_AddArchive` for the launcher only (`War3.mpq`, and
 `War3x.mpq` and `War3Patch.mpq` when present), the sound device with them (`S_Init`); `fs_expansion` follows the
 page's edition, because the file system hides `War3x.mpq` otherwise. Switching to a different Warcraft III folder
 mid-session unloads and remounts the new install's archives (without replaying the start greeting), and the start

@@ -499,6 +499,17 @@ spriteProg_t *R_SpriteShader(SHADERTYPE type);
 
 // r_main.c
 void R_BindDefaultFramebuffer(void);
+GLuint R_DefaultFramebuffer(void);
+void R_SetDefaultFramebuffer(GLuint fbo);
+// r_cursor.c
+typedef struct {
+    uint8_t const *black_gl; /* bottom-to-top GL_RGBA readback rendered over opaque black */
+    uint8_t const *white_gl; /* bottom-to-top GL_RGBA readback rendered over opaque white */
+    uint32_t dim;            /* square capture canvas side in pixels */
+    int32_t hot_x, hot_y;    /* cursor hotspot in top-down canvas pixels */
+} cursorMatte_t;
+bool R_CursorMatteCrop(cursorMatte_t const *matte, cursorImage_t *out);
+bool R_CaptureCursor(cursorImage_t *out);
 bool R_BeginScaledView(viewDef_t const *view);
 void R_EndScaledView(viewDef_t const *view);
 void R_ShutdownRenderScale(void);

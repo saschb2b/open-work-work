@@ -176,7 +176,8 @@ texture_t const *CL_SkinAppIcon(void);
 bool CL_SkinLogo(float x, float y);
 bool CL_SkinHasArt(void);
 bool CL_SkinArt(rect_t const *r);
-void CL_SkinCursor(float x, float y, bool inside);
+SDL_Cursor *CL_SkinHardwareCursor(uint32_t ref_height);
+void CL_SkinCursor(float x, float y, bool inside, bool idle);
 float CL_SetupText(setupText_t const *text);
 float CL_SetupMeasure(font_t const *font, cstring_t text, float w);
 float CL_SetupWidth(font_t const *font, cstring_t text);
@@ -261,8 +262,28 @@ typedef struct {
     int dir;          /* active SDL_CONTROLLER_BUTTON_DPAD_* direction, or -1 */
     uint32_t next_ms; /* SDL_GetTicks timestamp for the next repeat while held */
 } clLauncherStick_t;
+/* High-resolution active frame pacer for the launcher (cl_launcher_pad.c): matches the display's refresh rate without
+ * busy-spinning when VSync is off, and yields to SDL_GL_SwapWindow when VSync is active so high-Hz panels never drop. */
+typedef struct {
+    uint64_t next_tick;   /* SDL_GetPerformanceCounter target for the end of the current active frame; 0: unprimed */
+    uint64_t perf_start;  /* SDL_GetPerformanceCounter at frame start (CL_LauncherPaceBegin) */
+    uint32_t frame_start; /* SDL_GetTicks at frame start for idle throttling */
+    int refresh_hz;       /* cached active monitor refresh rate (0 = re-query on next active frame) */
+    int vsync_cvar;       /* last seen r_vsync value for cached swap-interval lookup */
+    bool vsync;           /* cached SDL_GL_GetSwapInterval() != 0 */
+} clLauncherPace_t;
+/* One frame timing sample for CL_LauncherPaceDelayMs (pure helper, unit-tested without SDL display state). */
+typedef struct {
+    uint64_t frame_start, now, freq;
+    int hz;
+    bool vsync;
+} clLauncherPaceSample_t;
 /* True when the launcher should skip 3D rendering: minimized, or unfocused behind a running child in Game Mode. */
 bool CL_LauncherShouldSkipDraw(bool hidden, bool idle, bool game_mode, bool child_running);
+int CL_LauncherClampHz(int hz);
+uint32_t CL_LauncherPaceDelayMs(clLauncherPace_t *pace, clLauncherPaceSample_t const *sample);
+void CL_LauncherPaceBegin(clLauncherPace_t *pace);
+void CL_LauncherPaceEnd(clLauncherPace_t *pace, uint32_t idle_target_ms);
 void CL_LauncherStickReset(clLauncherStick_t *stick);
 void CL_LauncherStickStep(clLauncherStick_t *stick, uint32_t now);
 bool CL_LauncherStickAxis(clLauncherStick_t *stick, SDL_ControllerAxisEvent const *axis);

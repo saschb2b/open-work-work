@@ -202,6 +202,18 @@ typedef struct {
     bool hover; /* A live, selectable world target is under the pointer. */
 } drawCursor_t;
 
+/* Captured straight-alpha RGBA image (top-to-bottom) of the game's default cursor for a hardware OS cursor
+ * (SDL_CreateColorCursor). Caller supplies ref_height (window height in cursor-API units, e.g. 720 * scale),
+ * max_size (square canvas side in pixels), and pixels (max_size * max_size * 4 bytes); on true return, width,
+ * height, hot_x and hot_y describe the cropped cursor packed row-major into pixels (stride width * 4). */
+typedef struct {
+    uint32_t ref_height;
+    uint32_t max_size;
+    uint8_t *pixels;
+    uint32_t width, height;
+    int32_t hot_x, hot_y;
+} cursorImage_t;
+
 /* How the window sits on the screen (refExport_t.Init, SetWindowSize). The client says it: the game's display from
  * vid_native and vid_fullscreen (Options, Video, Display; client/cl_main.c), VID_WINDOWED for the launcher and the
  * editor, which are desktop programs whatever the game's display is. A hidden window (vid_hidden) is always plain. */
@@ -340,6 +352,9 @@ typedef struct {
      * let go, so the next LoadModel or LoadTexture reads it again; a model or texture handed out before stays valid
      * for its holder. Last, so the members before it keep their offsets. */
     void (*ForgetFile)(cstring_t name);
+    /* Render the game's default authored cursor offscreen into a cropped straight-alpha RGBA buffer for a hardware OS
+     * cursor (SDL_CreateColorCursor). Last, so the members before it keep their offsets. */
+    bool (*CaptureCursor)(cursorImage_t *out);
 } refExport_t;
 
 
