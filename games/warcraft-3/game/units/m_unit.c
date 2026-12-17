@@ -2966,25 +2966,28 @@ static heroability_t *G_FindRuntimeAbility(edict_t *ent, uint32_t abilcode) {
     return NULL;
 }
 
+/* Exact learned rank for one candidate rawcode; never aliases sibling custom skills sharing a base code. */
+static uint32_t G_HeroExactSkillLevel(edict_t const *ent, uint32_t abilcode) {
+    FOR_LOOP(i, ent && abilcode && ent->unit_state ? MAX_HERO_ABILITIES : 0)
+        if (ent->unit_state->ranks[i].level && ent->unit_state->ranks[i].code == abilcode)
+            return ent->unit_state->ranks[i].level;
+    return 0;
+}
+
 static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
+    uint32_t const exact = G_HeroExactSkillLevel(ent, abilcode);
     uint32_t base_code = 0;
-    if (!ent || !abilcode) {
-        return 0;
-    }
-    /* Match exact rawcode first so two custom hero skills sharing one base code (e.g. ANcl) never collide. */
-    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
-        heroability_t const *ha = ent->unit_state->ranks + i;
-        if (ha->level && ha->code == abilcode) return ha->level;
-    }
-    /* The base code is looked up only for a learned rank to compare: a unit with none (every non-Hero) paid an
-     * AbilityData lookup per query, as every unit an aura looked at did for Shadow Meld at night (#1268). */
+    if (exact || !ent || !abilcode) return exact;
+    /* Base-code matching serves internal queries where one side is the canonical code (e.g. AHad for A00D, #1268;
+     * ANen against Aens), never a hero's unlearned candidate skill or two sibling custom abilities (#2774). */
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
         if (!ha->level) continue;
-        if (!base_code) base_code = G_AbilityCode(abilcode);
-        if (G_AbilityCode(ha->code) == base_code) {
-            return ha->level;
+        if (!base_code) {
+            if (G_HeroHasCandidateSkill(ent, abilcode)) return 0;
+            base_code = G_AbilityCode(abilcode);
         }
+        if (G_AbilityCode(ha->code) == base_code && (abilcode == base_code || ha->code == base_code)) return ha->level;
     }
     return 0;
 }
@@ -3160,7 +3163,6 @@ static uint32_t G_HeroAbilityLevelSkip(void) {
 }
 
 bool G_HeroHasCandidateSkill(edict_t const *ent, uint32_t abilcode) {
-    uint32_t const base_code = G_AbilityCode(abilcode);
     cstring_t list;
     if (!ent || !G_UnitIsHero(ent) || !ent->data.UnitAbilities || !abilcode) {
         return false;
@@ -3180,7 +3182,7 @@ bool G_HeroHasCandidateSkill(edict_t const *ent, uint32_t abilcode) {
         while (end > start && isspace((unsigned char)end[-1])) end--;
         if ((size_t)(end - start) == sizeof(item)) {
             memcpy(&item, start, sizeof(item));
-            if (G_AbilityCode(item) == base_code) return true;
+            if (item == abilcode) return true;
         }
         if (*list == ',') list++;
     }
@@ -3189,7 +3191,7 @@ bool G_HeroHasCandidateSkill(edict_t const *ent, uint32_t abilcode) {
 
 uint32_t G_HeroSkillRequiredLevel(edict_t *ent, uint32_t abilcode) {
     AbilityData_t const *ability = G_AbilityData(abilcode);
-    uint32_t const current = G_HeroSkillLevel(ent, abilcode);
+    uint32_t const current = G_HeroExactSkillLevel(ent, abilcode);
     uint32_t const base = ability->reqLevel > 0 ? (uint32_t)ability->reqLevel : 1;
     uint32_t const skip = ability->levelSkip > 0 ? (uint32_t)ability->levelSkip : G_HeroAbilityLevelSkip();
     return base + current * skip;
@@ -3216,7 +3218,7 @@ heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *nex
     if (!ability->id || ability->levels <= 0) {
         return HERO_SKILL_ABSENT;
     }
-    current = G_HeroSkillLevel(ent, abilcode);
+    current = G_HeroExactSkillLevel(ent, abilcode);
     if (next_level) *next_level = current + 1;
     if (current >= (uint32_t)ability->levels) {
         return HERO_SKILL_MAXED;
@@ -3234,13 +3236,13 @@ heroSkillState_t G_HeroSkillState(edict_t *ent, uint32_t abilcode, uint32_t *nex
 }
 
 bool G_HeroLearnSkill(edict_t *ent, uint32_t abilcode) {
-    uint32_t const old_level = G_HeroSkillLevel(ent, abilcode);
+    uint32_t const old_level = G_HeroExactSkillLevel(ent, abilcode);
 
     if (G_HeroSkillState(ent, abilcode, NULL, NULL) != HERO_SKILL_AVAILABLE) {
         return false;
     }
     unit_learnability(ent, abilcode);
-    if (G_HeroSkillLevel(ent, abilcode) != old_level + 1) {
+    if (G_HeroExactSkillLevel(ent, abilcode) != old_level + 1) {
         return false;
     }
     if (!G_HeroModifySkillPoints(ent, -1)) {

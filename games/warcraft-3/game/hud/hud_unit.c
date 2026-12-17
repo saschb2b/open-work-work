@@ -365,7 +365,11 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         art_code = base_code;
     }
 #endif
-    uint32_t const presentation_code = ability && !unit && !upgrade_research && strlen(code) == 4 ? FS_SLKKey(code) : 0;
+    /* Include abilities present in AbilityData even when their base is unregistered in abilitylist[]
+     * so JASS research tooltip overrides still reach custom hero skills (#2774). */
+    uint32_t const raw_code = strlen(code) == 4 ? FS_SLKKey(code) : 0;
+    uint32_t const presentation_code = !unit && !upgrade_research && raw_code &&
+        (ability || G_AbilityData(raw_code)->id == raw_code) ? raw_code : 0;
     cstring_t const art_override = presentation_code && !research ? G_AbilityTextOverride(presentation_code, 0, ABILITY_ICON) : NULL;
     cstring_t const active_art = presentation_code && toggle_on ? G_AbilityTextOverride(presentation_code, 0, ABILITY_ACTIVE_ICON) : NULL;
     art = G_CommandButtonValue(
@@ -512,6 +516,10 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         button->mana_dimmed = !research && !toggle_on && button->manacost > 0 && ent->mana.value < button->manacost;
     }
     if (!button->art[0]) {
+        /* Measured in 1.29.2: a hero skill learn button without Researchart does not fall back to Art,
+         * yet remains visible and learnable with the green missing-icon square (#2774). */
+        if (research && !upgrade_research && raw_code && G_AbilityData(raw_code)->id == raw_code)
+            return true;
         fprintf(stderr,
                 "G_BuildCommandButton: skipping missing art unit=%.4s code=%s art_code=%s raw_art=%s\n",
                 (char *)&ent->class_id,

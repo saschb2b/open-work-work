@@ -1,0 +1,1 @@
+- **Custom Hero skills appear reliably in the Hero Skills learn submenu.** Skills that share a `Researchbuttonpos` cell (such as custom Heroes in Footman Frenzy), omit `Researchart` or `Researchbuttonpos`, or share a base ability like Channel are no longer hidden behind another skill or dropped from the learn menu, matching Warcraft III 1.29.2.
