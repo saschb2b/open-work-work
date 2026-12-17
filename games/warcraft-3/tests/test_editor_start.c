@@ -84,7 +84,7 @@ static void TST_Step(void) {
         T_STREQ(ed.doc.path, "Maps\\Download.w3m"); /* the copy in the user's Maps folder */
         T_ASSERT(TE_SameAs("Maps\\Download.w3m", TST_CODEC));
         Ed_TabsCloseActive();
-        SDL_PushEvent(&(SDL_Event){ .drop = { .type = SDL_DROPFILE, .file = SDL_strdup(tst_drop) } });
+        TE_Drop(SDL_DROPFILE, tst_drop);
         te.stage++;
         break;
     case 5:

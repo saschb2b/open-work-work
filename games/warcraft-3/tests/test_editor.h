@@ -129,6 +129,7 @@ void TE_DoubleClick(float x, float y);
 void TE_Up(void);
 bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);
+void TE_Drop(SDL_EventType type, cstring_t file);
 void TE_Type(cstring_t text);
 bool TE_TypeLines(cstring_t *text); /* test_editor_script.c */
 bool TE_ClickModule(cstring_t label); /* test_editor_import.c: a click on a text of a module window, not the menu bar's */
