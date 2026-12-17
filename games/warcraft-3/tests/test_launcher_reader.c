@@ -85,8 +85,9 @@ static void reader_refresh(void) {
         break;
     case 2:
         T_ASSERT(!LT_Find("Row 1") && LT_Find("Row 25"));
-        LT_Move(600, 400);
-        SDL_PushEvent(&(SDL_Event){ .wheel = { .type = SDL_MOUSEWHEEL, .y = -1 } });
+        /* sdl2-compat loses a pushed wheel's integer delta. Deliver both events in order, as LT_Drop does. */
+        CL_LauncherEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = 600, .y = 400 } });
+        CL_LauncherEvent(&(SDL_Event){ .wheel = { .type = SDL_MOUSEWHEEL, .y = -1 } });
         break;
     case 3:
         T_ASSERT(LT_Find("Row 1") && !LT_Find("Row 25"));

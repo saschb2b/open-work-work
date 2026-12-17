@@ -86,6 +86,12 @@ pass on Windows: `test-core`, `test-commands`, `test-mpq-compression`,
 `build/tests/junit/` as `junit-windows` when a suite fails. Any single suite
 works the same way, e.g. `make test-commands`.
 
+MSYS2 supplies SDL2 through sdl2-compat. With 2.32.76 on SDL 3.4.22 the round trip from
+`SDL_PushEvent` to `SDL_PollEvent` loses a synthetic wheel's integer delta and crashes copying a synthetic
+drop's missing file path. The launcher reader test delivers motion and wheel in order to `CL_LauncherEvent`.
+The editor tests use `TE_Drop` to call the real event handler, then free the path just as the host does.
+These are test input conventions. Keep the system event queue in the running application.
+
 Windows has no RPATH, so the Makefile puts `build/lib` (`LIB_DIR`) first on
 `PATH` for every recipe. Test binaries, fixture tools such as `mpqtool.exe`,
 and `make run` find `libshared.dll` and the other engine DLLs without copying

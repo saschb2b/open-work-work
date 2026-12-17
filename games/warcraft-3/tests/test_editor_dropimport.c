@@ -31,8 +31,12 @@ static uint32_t TD_Held(void) {
     return n;
 }
 
-static void TD_Push(SDL_EventType type, cstring_t file) {
-    SDL_PushEvent(&(SDL_Event){ .drop = { .type = type, .file = file ? SDL_strdup(file) : NULL } });
+/* sdl2-compat crashes polling a pushed SDL_DROPFILE. Hand the editor the event as the host does and release
+ * the file name immediately, so a batch must still keep its own copies until SDL_DROPCOMPLETE. */
+void TE_Drop(SDL_EventType type, cstring_t file) {
+    SDL_Event e = { .drop = { .type = type, .file = file ? SDL_strdup(file) : NULL } };
+    te.ex.Event(&e);
+    SDL_free(e.drop.file);
 }
 
 static void TD_Step(void) {
@@ -40,9 +44,9 @@ static void TD_Step(void) {
     case 0:
         if (!ed.doc.open) break;
         T_EQ(TD_Held(), 0u);
-        TD_Push(SDL_DROPBEGIN, NULL);
-        FOR_LOOP(i, TD_FILES) TD_Push(SDL_DROPFILE, td_disk[i]);
-        TD_Push(SDL_DROPCOMPLETE, NULL);
+        TE_Drop(SDL_DROPBEGIN, NULL);
+        FOR_LOOP(i, TD_FILES) TE_Drop(SDL_DROPFILE, td_disk[i]);
+        TE_Drop(SDL_DROPCOMPLETE, NULL);
         te.wait = 1, te.stage++;
         break;
     case 1:
