@@ -834,7 +834,7 @@ CLIENTCOMMAND(HeroKey) {
 CLIENTCOMMAND(IdleWorker) {
     uint32_t hinted_number = argc >= 2 ? (uint32_t)atoi(argv[1]) : 0;
     G_PrepareUnitShortcut(clent);
-    G_ActivateIdleWorkerShortcut(clent, hinted_number);
+    G_ActivateIdleWorkerShortcut(clent, hinted_number, G_CommandQueueRequested(argc, argv, 1));
 }
 
 void CMD_CancelCommand(edict_t *ent) {

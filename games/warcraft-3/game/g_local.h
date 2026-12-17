@@ -4553,7 +4553,7 @@ void G_AlertHeroShortcutDamage(edict_t *ent);
 void G_ActivateHeroButton(edict_t *clent, uint32_t number);
 void G_ActivateHeroKey(edict_t *clent, uint32_t slot);
 int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
-void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number);
+void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number, bool additive);
 void G_UpdateClientUnitShortcuts(void);
 void G_ClearUnitShortcutVitals(gameClient_t *client);
 void G_SendUnitShortcutVitals(edict_t *clent, bool clear);

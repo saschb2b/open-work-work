@@ -17,6 +17,7 @@
  * does to its own view stays its own.
  */
 #include "g_local.h"
+#include "player/shortcuts.h"
 #include "player/cinematic_skip.h"
 #include "units/stock.h"
 
@@ -333,4 +334,5 @@ bool G_ViewSkipHint(gameClient_t const *c) {
 void G_ResetClientViews(void) {
     memset(extra, 0, sizeof(extra));
     memset(views, 0, sizeof(views));
+    G_ResetUnitShortcutClicks();
 }

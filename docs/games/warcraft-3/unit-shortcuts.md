@@ -12,8 +12,8 @@ The current behavior is:
 |---|---|
 | Hero HUD button | A single click selects the Hero. A second click on the same Hero within the 500 ms double-click window centers the camera. While an entity-target command is active, clicking the Hero sends it to that command's target validation callback instead of cancelling targeting or changing selection. |
 | Default F1-F7 | A single press selects the corresponding controlled Hero. A second press on the same Hero within the same 500 ms double-activation window centers the camera. |
-| Idle-worker HUD button | Select and center the first eligible idle worker. |
-| Default F8 | Select and center the first eligible idle worker, including when it is already selected. |
+| Idle-worker HUD button | Select and center the first eligible idle worker; repeating within 1000 ms cycles to the next idle worker in roster order and wraps around. Holding Shift toggles that worker in the selection while centering on it. |
+| Default F8 (`Shift+F8`) | Shares the exact same 1000 ms cycle cursor, camera centering, and Shift toggle behavior as the idle-worker HUD button. |
 
 The default bindings are declared in `games/warcraft-3/share/config.cfg`; user config overrides can bind any supported key to the same server command strings. The classic backtick/tilde idle-worker shortcut is not bound because Open Work Work currently reserves backtick for its developer console.
 
@@ -109,13 +109,19 @@ The generic free path calls the invalidation hook, but the hook rejects non-mons
 Shortcut activations may perform bounded entity scans because those happen only in response to user input. Hero HUD clicks and F1-F7 then enter the same-Hero 500 ms activation tracker, so input source does not change single-vs-double activation semantics:
 
 - F1-F7 finds the requested Hero slot using the same ordering as the visible Hero-button roster;
-- each idle-worker activation rechecks the first eligible worker in roster order. The server verifies eligibility
-  again when a click was sent from an earlier HUD frame.
+- F8 and the idle-worker HUD button share one per-view 1000 ms cycle window (`WC3_IDLE_WORKER_CYCLE_MS`, measured in 1.29.2, [#2762](https://github.com/saschb2b/open-work-work/issues/2762)). Repeating either input within `< 1000 ms` advances from the previously activated worker in roster order (skipping busy/hidden workers and wrapping around); waiting `>= 1000 ms` resets to the first eligible worker. Selecting another unit mid-cycle does not reset the cursor within the 1000 ms window. Holding Shift (HUD Shift-click or `Shift+F8`) follows the same cycle and camera centering while toggling the chosen worker in the selection. The server verifies eligibility at activation so a stale HUD button hint cannot select an ineligible worker.
 
 A dirty HUD rebuild uses one combined entity pass to collect and stably order Hero buttons while also counting idle
 workers and finding the first eligible worker. The temporary Hero pointer list exists only during that dirty rebuild.
-In 1.29.2 (#2006), repeated F8 and distinct HUD clicks continued to choose W1 as other Peasants became idle. The same
-inputs chose W2 while W1 patrolled, W3 while W1 patrolled and W2 was hidden, and W1 when it became eligible again.
+
+### Idle Worker Cycling Measured in 1.29.2
+
+Measured on Lost Temple with `tools/parity/probes/input-probe.py --side retail` using 2–4 idle Peasants (`W1`–`W4`) at distinct positions plus a Footman (`F`):
+
+- **Cycle window (`< 1000 ms` vs `>= 1000 ms`):** `F8` and HUD idle-worker clicks `(30, 526)` at `1024×768` both cycle `W1 -> W2 -> W3 -> W4 -> W1` when spaced `0.25 s`–`0.98 s` apart (including rapid double-click speed and alternating HUD clicks with `F8`). At `>= 1.00 s` (`1.00 s`, `1.02 s`, `1.13 s`, `1.20 s`, `1.60 s`) both inputs reset to the first eligible worker (`W1`). This explains why [#2006](https://github.com/saschb2b/open-work-work/issues/2006)'s `input-groups.txt` (`wait 1.2`) stayed on `W1` while normal repeated clicking/pressing cycles through every idle worker.
+- **Eligibility and order:** Workers cycle in stable roster order independent of world coordinates. When `W1` patrols or `W2` is hidden, they are skipped; stopping them restores them in their original order (`W1, W2, W3`), and newly created workers join the cycle.
+- **Selection states:** Starting with `W2` or all workers already selected still starts a fresh cycle at `W1` alone (and re-centers `W1` when already selected after `>= 1.0 s`). Selecting another unit (`F`) mid-cycle does not reset the cursor while `< 1000 ms` remains since the last idle-worker activation.
+- **Shift modifier:** `Shift+click` on the HUD button and `Shift+F8` share the same 1000 ms cycle and camera centering, adding each cycled worker to the selection and toggling it off when revisited on wrap-around. Tests: `wc3_idle_worker_cycle.*`, `wc3_idle_worker_first.*`.
 
 ## Selection Synchronization
 
@@ -234,7 +240,7 @@ Unit tests cover the idle-worker predicate, shortcut dirty invalidation, Hero ba
 4. With multiple Heroes, confirm the persistent Hero icons appear in the order the Heroes were made or trained; F1-F7 must address that same order.
 5. Press F1 once from another selection; only selection should change. Press F1 again within 500 ms to center. After waiting longer than 500 ms, another isolated F1 press must not move the camera even though the Hero is already selected.
 6. Leave three Peasants idle; confirm count `3`.
-7. Repeatedly click the worker button or press F8. Both select the first idle Peasant. Send it on patrol or hide it and verify that the next eligible worker is selected.
+7. Repeatedly click the worker button or press F8 within 1 second; verify selection and camera cycle through all three idle Peasants and wrap back to the first. Wait at least 1 second and activate again to confirm it resets to the first eligible Peasant. Send the first Peasant on patrol or hide it and verify the next eligible worker is chosen. Hold Shift while clicking or pressing F8 to verify workers toggle in the selection while centering on each.
 8. Order one Peasant to harvest and confirm the count drops without periodic polling.
 9. Stop that Peasant and confirm the count rises after its transition to plain stand.
 10. Kill/free/transfer a worker and confirm the count/roster changes.

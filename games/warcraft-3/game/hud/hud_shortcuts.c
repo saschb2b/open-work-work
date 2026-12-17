@@ -16,6 +16,7 @@ typedef struct {
     bool damage_alert;
     bool hero_shortcut;
     bool gamepad_hud_shortcut;
+    bool queueable;
 } shortcutButton_t;
 
 static uint32_t UI_WriteShortcutRoot(void) {
@@ -82,6 +83,7 @@ static uint32_t UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
     frame.tooltip = button->tooltip;
     if (button->hero_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_STATUS_ICON;
     if (button->gamepad_hud_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_HUD_SHORTCUT;
+    if (button->queueable) frame.flagsvalue |= UIFLAG_ORDER_QUEUEABLE;
     if (button->damage_alert && unit->unit_state->shortcut_alert_until > G_Time()) {
         frame.flagsvalue |= UIFLAG_ALERT_RED_PULSE;
         frame.value = (float)unit->unit_state->shortcut_alert_until;
@@ -219,7 +221,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         shortcutButton_t const button = {
             .parent = shortcut_root, .x = WC3_HUD_IDLE_WORKER_X, .y = WC3_HUD_IDLE_WORKER_Y,
             .size = WC3_HUD_IDLE_WORKER_SIZE, .unit = first_idle, .art = UI_ThemeImagePath("IdlePeon"),
-            .command = command, .tooltip = tooltip, .gamepad_hud_shortcut = true,
+            .command = command, .tooltip = tooltip, .gamepad_hud_shortcut = true, .queueable = true,
         };
         snprintf(command, sizeof(command), "idleworker %u", (unsigned)number);
         /* GlobalStrings.fdf's "tip\nubertip", which a map's war3mapSkin.txt may rename; this was a fixed English
