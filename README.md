@@ -111,6 +111,7 @@ own CPU core beside the drawing. The figures are this engine's own, before and a
       <img src="docs/images/v0.4.0/pr-290-water-after.jpg" alt="Enhanced water on a coast, mirroring the sky and foaming at the beach" /><br>
       <b>Enhanced lighting, water and sound.</b> Optional per-pixel lighting and reflective water, FPS limit, FSR 1
       upscaling, FXAA and sharpening, and separate volumes for music, effects, voice and ambience.
+      Compatible Linux displays also support <a href="docs/video-and-graphics-options.md#hdr-calibration">HDR calibration</a>.
     </td>
     <td valign="top">
       <img src="docs/images/v0.4.0/pr-200-toolbar-after.jpg" alt="The map editor on Meadows with its toolbar and terrain palette" /><br>
@@ -144,7 +145,8 @@ It also does what the original never did:
 - Every LAN player keeps the game's replay, and a replay can be watched from each computer player's view.
 - Reforged 2.0's optional game timer, gold mine worker counts and Deny Indicator, Quick Cast, and a hotkey editor
   with a Grid layout and per-ability Quick Cast settings ([hotkey editor](docs/games/warcraft-3/hotkey-editor.md)).
-- It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
+- Play with a mouse and keyboard or [aim with a controller](docs/games/warcraft-3/gamepad-controls.md#free-cursor-and-command-shortcuts).
+  Hold LT or L2 in free cursor mode to see command shortcuts. Steam Deck Game Mode needs no keyboard.
 - An observer who joins a LAN game as Projector directs it on a big screen: Cinema follows the fighting, and
   Tournament shows live statistics, production and armies. A host can hold observers who join late a minute or more
   behind the game.

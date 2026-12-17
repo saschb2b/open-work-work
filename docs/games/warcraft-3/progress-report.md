@@ -22,14 +22,18 @@ behave differently.
   [internet game list](../../internet-game-list.md), map download from the host, observers who join a running game
   and [rejoin](../../architecture/internet-rejoin.md); no Epic account is needed.
 - Single-player save and load, cinematics, music, unit voices and the score screen.
+- [Free cursor aiming and command shortcuts](gamepad-controls.md#free-cursor-and-command-shortcuts) on controllers,
+  optional Steam Controller layouts and [HDR on Linux](../../video-and-graphics-options.md#hdr-calibration).
 - Map scripts can run deeply recursive functions, change ability tooltips by rank and adjust sound groups
   per player. The [Trigger Editor](../../editor/triggers.md) lets map authors create rules with blocks.
 
 ## What differs
 
-Every known difference from 1.29.2 is a GitHub issue labelled
-[parity](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity), and each has a
-priority:
+The [tower benchmark](tower-defense.md#tower-benchmark) compares weapons and effects independently of map
+scripts. The [wave checks](tower-defense.md#wave-checks-on-other-maps) track movement, damage and kills together.
+
+GitHub tracks reports under [parity](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity).
+Filter by
 [high](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3A%22priority%3Ahigh%22),
 [medium](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue+is%3Aopen+label%3Aparity+label%3A%22priority%3Amedium%22)
 or

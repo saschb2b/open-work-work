@@ -1,1 +1,0 @@
-- **Retail comparisons take fewer steps.** A single command reruns a focused test and its saved comparison. Screenshot comparisons now show how close both versions are to the retail frame.

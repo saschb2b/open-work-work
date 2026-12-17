@@ -7,6 +7,30 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.17.0 (2026-12-17)
+
+Give orders without moving the cursor off your target, try the new tower defense combat fixes and tune HDR on Linux. Mapmakers can follow each edit as it happens.
+
+### Highlights
+
+- **Give orders right under the cursor.** Click the left stick to aim freely with the right stick or trackpad. Hold LT or L2 to see the Xbox or PlayStation button for each command. Choose a command and the cursor stays on your target.
+- **Hold the lane in tower defense.** Waves keep their spacing through turns and fast towers fire more often. In Legion TD, hidden towers stop picking new targets when their fighters take the field.
+- **Play in HDR on Linux.** Enable HDR on a compatible Wayland desktop or in Gamescope. Choose Options → Video → HDR → On and restart the game. Bright effects can shine while text and menus stay at a comfortable brightness.
+- **Watch the editor follow a batch of changes.** Turn on Follow agent in the Agent tab. The camera pans to each new location and a ring marks nearby edits. Pan or zoom to take back control. One Undo still reverses the batch.
+- **Get the full chain from bouncing attacks.** Custom towers can bounce shots without Moon Glaive. A direct Corruption hit benefits from the armor reduction immediately. Splash attacks no longer poison the main target or drain its mana with Feedback.
+- **Use both Steam Controller pads and the rear grips.** Choose the optional Steam Input layout for the 2015 or 2026 controller. Aim with the right pad, squeeze the right grip to select a worker, then point at a tree and squeeze the left grip to send the worker there.
+- **Preview your map in daylight.** The editor shows the map at noon. Trees keep their colours and shadows beside lamps, and buildings show their finished models even when they have several idle animations.
+- **Calibrate HDR on the map you’re playing.** Open F10 → Options → HDR Calibration. Set the white level for your room, check highlights and shadows, then switch back to Scene to compare the saved and adjusted settings on the same view.
+
+### Custom maps and scripts
+
+- **Copies of units and items keep their original stats when a map edits the base object.** A Flare Tower in Wintermaul can keep its Piercing attack when the original Guard Tower changes to Chaos.
+
+### Fixes
+
+- **The launcher cursor moves smoothly on high-refresh displays.** The pointer follows the desktop refresh rate, including on 120 Hz and 240 Hz monitors.
+- **Panning past a region no longer flashes its colour across the editor.** When you zoom in close, the visible part keeps its outline and tint.
+
 ## 0.16.0 (2026-12-16)
 
 Inspect enemy inventories, split construction orders among workers and get towers firing again in custom maps.
