@@ -79,7 +79,7 @@ def main():
         # Compiled once: data/serialization helpers used by both game and menu.
         "wc3_common": sources(wc3 + "/common", exclude=("world_w3.c",)),
         "engine": sources("client", "server", "common", "sound",
-                          exclude=("stb_vorbis.c", "sv_routing.c")) +
+                          exclude=("sv_routing.c",)) +
                   [ROOT / wc3 / "common/world_w3.c", ROOT / "port/web/src/web_opfs.c",
                    ROOT / "port/web/src/web_loading.c", ROOT / "port/web/src/web_gamepad.c"],
     }

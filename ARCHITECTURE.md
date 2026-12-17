@@ -63,7 +63,7 @@ flowchart TB
 |---|---|---|---|
 | **Renderer (Top)** | [renderer/](renderer/) + [games/warcraft-3/renderer/](games/warcraft-3/renderer/) | Low-level drawing: world terrain, models (MDX), water, particles, 2D sprites, font glyphs. Agnostic of game rules. | [renderer/r_main.c](renderer/r_main.c), `refexport_t` (`re`), `R_BeginFrame`, `R_RenderFrame`, `R_EndFrame`, `R_DrawPic` |
 | **Client & UI Dispatch** | [client/](client/) | Owns window, input sampling, entity interpolation, screen dispatching, in-game layout rendering via `SCR_DrawLayout()`. | [client/cl_main.c](client/cl_main.c), [client/cl_scrn.c](client/cl_scrn.c), [client/cl_layout.c](client/cl_layout.c), [client/cl_input.c](client/cl_input.c) |
-| **Menu / Glue UI Library** | [games/warcraft-3/menu/](games/warcraft-3/menu/) | Client-side menus, glue screens, campaign and LAN screens, loading screens (Quake 3 style UI module). | `menuExport_t` (`menu`), `uiScreen_t`, `M_GetAPI`, `M_Refresh()` |
+| **Menu / Glue UI Library** | [games/warcraft-3/menu/](games/warcraft-3/menu/) | Main menu, campaign selection and LAN screens. The game authors [loading screens](docs/architecture/ui-system.md#loading-screen), the server sends them and the client draws them. | `menuExport_t` (`menu`), `uiScreen_t`, `M_GetAPI`, `M_Refresh()` |
 | **Transport / Common** | [common/](common/) | Network packet dispatch, loopback ring buffers, VFS / MPQ archives, cvars, command buffer, memory allocators. | [common/net.c](common/net.c), [common/mpq.c](common/mpq.c), [common/cmd.c](common/cmd.c), [common/cvar.c](common/cvar.c) |
 | **Server Core** | [server/](server/) | Authoritative server loop, client connection slots, snapshot delta-compression, spatial indexing, packet transmission. | [server/sv_main.c](server/sv_main.c), [server/sv_ents.c](server/sv_ents.c), [server/sv_game.c](server/sv_game.c) |
 | **Game Logic (Bottom)** | [games/warcraft-3/game/](games/warcraft-3/game/) | Authoritative simulation: units, combat, AI, spells, items, quests, JASS triggers, server-authored HUD definitions. | `game_export_t` (`ge`), `game_import_t` (`gi`), `G_RunFrame` |
@@ -149,7 +149,7 @@ For in-depth details on specific engine subsystems, consult the following dedica
 | VFS, MPQ Loading, and Config Path Resolution | [docs/fs-loading-architecture.md](docs/fs-loading-architecture.md) |
 | Native Game Coordinates & Axis Conventions | [AXIS.md](AXIS.md) |
 | Runtime Config, Cvars, and Share Directories | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
-| Sound System & Entity Audio Architecture | [architecture/sound.md](architecture/sound.md) |
+| Sound System & Entity Audio Architecture | [docs/architecture/sound.md](docs/architecture/sound.md) |
 | Warcraft III Game Save/Load | [docs/games/warcraft-3/save-load.md](docs/games/warcraft-3/save-load.md) |
 | Fog of War Generation & Algorithms | [docs/architecture/fog-of-war-algorithms.md](docs/architecture/fog-of-war-algorithms.md) |
 | Shared Model Shader & Lighting Uniforms | [docs/architecture/model-shader.md](docs/architecture/model-shader.md) |

@@ -337,7 +337,7 @@ check-$(3): $$(call CHECK_DEPS,$(2))
 	@echo "[check $(3)] ok"
 $(call standalone_check,$(3),client server common sound $(6),$(APP_UNITY_FILTERS) ! -path common/world.c)
 endef
-APP_UNITY_FILTERS := ! -name 'stb_vorbis.c' ! -name 'sv_routing.c'
+APP_UNITY_FILTERS := ! -name 'sv_routing.c'
 
 # Arguments 2/5 are compile inputs; argument 8 contains runtime fixtures.
 # Phony fixture checks must never make an otherwise current binary stale.

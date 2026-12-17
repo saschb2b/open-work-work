@@ -1,6 +1,6 @@
 # Warcraft III — Unit Sound System
 
-See also: [Sound Architecture](../../architecture/sound.md).
+See [Sound Architecture](../../docs/architecture/sound.md).
 
 ## Sound Catalog Files
 
@@ -21,7 +21,7 @@ Warcraft III sound mappings are primarily driven by SLK tables shipped in `War3.
 One-shot sound paths accept mono PCM WAV and MP3 files. MP3 dialogue is decoded by the generic sound cache with vendored
 minimp3, then converted to the mixer's S16 / 44.1-kHz mono format; this works in builds without FFmpeg. Failed loads are
 cached for the active registration sequence to prevent repeated archive reads when a looping sound is unavailable.
-See [Sound Architecture](../../architecture/sound.md) for the client decode path.
+See [Sound Architecture](../../docs/architecture/sound.md) for the client decode path.
 
 ## SLK Column Layout
 

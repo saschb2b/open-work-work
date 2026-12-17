@@ -1,6 +1,8 @@
 build/
 build-win*/
 build-win*.log
+/mk.log
+/port/web/site/*.js.orig
 data/
 src/DerivedData/
 StormLib-master/

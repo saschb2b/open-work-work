@@ -446,8 +446,6 @@ void SV_LobbyBroadcastChatFrom(uint32_t sender_client, cstring_t sender, cstring
 handle_t MemAlloc(long size);
 void MemFree(handle_t mem);
 
-void Sys_MkDir(cstring_t directory);
-
 struct edict_s;
 uint32_t CM_BuildHeatmap(struct edict_s *goalentity);
 uint32_t CM_BuildHeatmapForRadius(struct edict_s *goalentity, float radius);

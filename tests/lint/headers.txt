@@ -30,7 +30,6 @@ games/warcraft-3/menu/controls/menu_control_map_list.h: does not compile on its 
 games/warcraft-3/menu/controls/menu_control_popup_menu.h: does not compile on its own
 games/warcraft-3/menu/controls/menu_control_slider.h: does not compile on its own
 games/warcraft-3/tests/online_gameplay.h: does not compile on its own
-games/warcraft-3/ui/ui_local.h: does not compile on its own
 renderer/r_blp.h: does not compile on its own
 renderer/r_profile.h: does not compile on its own
 renderer/r_render_scale.h: does not compile on its own

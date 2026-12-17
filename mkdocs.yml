@@ -91,7 +91,7 @@ nav:
     - Lobby Picks: architecture/lobby-picks.md
     - Runtime Modules and Cvars: architecture/runtime.md
     - UI System: architecture/ui-system.md
-    - Sound: https://github.com/saschb2b/open-work-work/blob/main/architecture/sound.md
+    - Sound: architecture/sound.md
     - Fog of War Algorithms: architecture/fog-of-war-algorithms.md
   - Build And Packaging:
     - Website and Downloads: website.md

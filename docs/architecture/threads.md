@@ -12,7 +12,7 @@ runs where, what threads share, how that state is protected and how to check a c
 | Server (`server-frame`, `common/main.c`) | `SV_FrameWorker`: reading client packets, one `G_RunFrame` tick when it is due, building and sending snapshots |
 | Replay output (`replay-write`, `common/replay_output.c`) | Writes compressed blocks and flushes completed keyframes for one [server recording](replays.md#lifecycle), including dedicated servers and fast-forward runs |
 | Audio (SDL) | the mixer callback, as before |
-| Sound loading (`sound-load`, `sound/s_sound.c`) | `S_LoadRegistered` at the end of a map's sound registration: up to seven threads beside the waiting main thread read and decode the named sounds, then end (`architecture/sound.md`) |
+| Sound loading (`sound-load`, `sound/s_sound.c`) | `S_LoadRegistered` at the end of a map's sound registration: up to seven threads beside the waiting main thread read and decode the named sounds, then end ([sound architecture](sound.md)) |
 
 `com_server_worker` (archived; default 1 on Linux, Windows and macOS, 0 in the browser, on Android and on iPad)
 switches the server thread on. With 0, or for a dedicated server, the loop is the old serial one: `SV_Frame`, then

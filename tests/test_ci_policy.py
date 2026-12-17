@@ -34,7 +34,7 @@ class Routing(unittest.TestCase):
 
     def test_build_paths_and_incomplete_lists_request_every_platform(self):
         full = {"code": "true", "full": "true"}
-        for path in ["Makefile", "games/warcraft-3/game.mk", "common/macos.c", "port/web/main.c",
+        for path in ["Makefile", "games/warcraft-3/game.mk", "common/macos.c", "common/sys_parent.c", "port/web/main.c",
                      "dist-scripts/windows/package.sh", ".github/workflows/ci.yml", "tools/ci/apt-packages.txt"]:
             with self.subTest(path=path):
                 self.assertEqual(self.scope("pull_request", "common/net.c\n" + path, 2), full)

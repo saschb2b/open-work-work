@@ -849,7 +849,7 @@ milliseconds. Requests before a start leave it at the beginning. The `GetAbility
 behavior for fades and overlapping voices on the same handle remain open under
 [#2017](https://github.com/saschb2b/open-work-work/issues/2017).
 See [ability effect sounds](../../docs/games/warcraft-3/ability-effect-sounds.md) and
-[playback controls](../../architecture/sound.md#playback-controls) for the measured behavior.
+[playback controls](../../docs/architecture/sound.md#playback-controls) for the measured behavior.
 
 Triggered transmissions reuse this sound path but remain presentation state,
 not cinematic-mode policy. `StartSound` preserves `GetLocalPlayer()` context so

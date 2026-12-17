@@ -77,7 +77,7 @@ if(BZ_ANDROID_GAME)
     target_link_libraries(realm_smoke PRIVATE realm_game realm_shared realm_jass)
     file(GLOB_RECURSE engine CONFIGURE_DEPENDS "${REALM_ROOT}/client/*.c" "${REALM_ROOT}/server/*.c"
         "${REALM_ROOT}/common/*.c" "${REALM_ROOT}/sound/*.c")
-    list(FILTER engine EXCLUDE REGEX "/(stb_vorbis|sv_routing)\\.c$")
+    list(FILTER engine EXCLUDE REGEX "/sv_routing\\.c$")
     realm_module(warcraft3 ${engine} "${REALM_ROOT}/games/warcraft-3/common/world_w3.c")
     target_compile_definitions(warcraft3 PRIVATE STB_FDF_IMPLEMENTATION STB_FDF_GLOBALS BZ_CLIENT_WORLD BZ_MUSIC_MP3)
     target_link_libraries(warcraft3 PRIVATE realm_game realm_menu realm_renderer realm_shared realm_sheet realm_jass SDL2::SDL2 z m log)
