@@ -1176,8 +1176,9 @@ static void unit_publish_target_order(edict_t *self, cstring_t order, edict_t *t
 }
 
 bool G_UnitHasActiveOrder(edict_t const *self) {
-    return self && self->currentmove && self->currentmove->proc != NULL &&
-           !move_is_terminal_hold(self);
+    return self && (G_UnitIsBuildingInside(self) ||
+           (self->currentmove && self->currentmove->proc != NULL &&
+            !move_is_terminal_hold(self)));
 }
 
 bool G_QueueUnitOrder(edict_t *self, cstring_t order, unitOrderTargetType_t target_type,
@@ -1417,7 +1418,8 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         return false;
     }
     if (!S_ManaFlareAllowsOrder(self, order) || S_SpellOrdersLocked(self)) return false;
-    if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self)) {
+    if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self) ||
+        (!queue && G_UnitIsBuildingInside(self))) {
         return false;
     }
     /* Rally is producer metadata rather than an interruptible unit behavior. */
@@ -1553,7 +1555,8 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
     vec2_t const *issued = group_goal ? group_goal : point;
     if (!self || !order || !point || !unit_order_name_valid(order)) return false;
     if (!S_ManaFlareAllowsOrder(self, order) || S_SpellOrdersLocked(self)) return false;
-    if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self)) return false;
+    if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self) ||
+        (!queue && G_UnitIsBuildingInside(self))) return false;
     /* Rally-point changes are metadata and apply immediately even when Shift is down. */
     if (!strcmp(order, "setrally") || (!strcmp(order, "smart") && G_UnitHasRally(self))) {
         bool accepted;

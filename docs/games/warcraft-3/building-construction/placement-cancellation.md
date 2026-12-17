@@ -29,3 +29,36 @@ of the worker's queue. The queued indicator is replaced by the active one in the
 or removed on failure. The [issued-point event](placement.md) fires once when that order starts.
 
 Clearing/replacing the unit order queue removes every delayed Build indicator owned by those queue entries. Leaving the worker's active pre-spawn Build move (Stop, Move, or another replacement order) also clears the worker-owned active `build_project` indicator. Direct unit removal tears down both classes of placeholder. No structure exists yet. The active order took the building's cost when it was given and gets all of it back here, not a construction refund ([paying for a building](build-cost-at-order.md)). Delayed queue entries were paid at their click and give that back too.
+
+## Measured in 1.29.2
+
+Measured in Warcraft III 1.29.2 on `(4)LostTemple.w3m` at 1024×768 fullscreen with XTest Shift-clicks (`#2768`):
+each worker started right beside site 1, reached site 1 and fired `EVENT_PLAYER_UNIT_CONSTRUCT_START` while `Shift_L`
+remained held, and received a second Shift-click ~3.4 s later.
+
+| Builder and structure | Worker selected after start | Shift placement after start | Second Shift-click outcome |
+|---|---|---|---|
+| 1 Human Peasant (`hpea`) → Farm (`hhou`) | Yes | Active | Queued Farm 2 immediately (`-80g/-20l`) |
+| 1 Orc Peon (`opeo`) → Burrow (`otrb`) | Yes (`Invulnerable`, normal command card on Shift release) | Active | Queued Burrow 2 while inside (`-160g/-40l`); started Burrow 2 on Burrow 1 finish without auto-harvest |
+| 2 Orc Peons (`opeo`) → Burrow (`otrb`) | Both selected | Active | Idle Peon 2 immediately started Burrow 2 |
+| 1 Night Elf Wisp (`ewsp`) → Moon Well (`emow`, non-Ancient) | Yes (`Invulnerable`) | Active | Queued Moon Well 2 while inside (`-180g/-40l`) |
+| 2 Night Elf Wisps (`ewsp`) → Moon Well (`emow`) | Both selected | Active | Idle Wisp 2 immediately started Moon Well 2 |
+| 1 or 2 Night Elf Wisps (`ewsp`) → Ancient of War (`eaom`, consuming Ancient) | Entering Wisp deselected (`0` / `1` remaining) | Exited | Second click ignored; no gold deducted |
+| 1 Undead Acolyte (`uaco`) → Ziggurat (`uzig`) | Yes | Active | Acolyte started Ziggurat 2 (`-150g/-50l`) |
+
+### Implementation contract
+
+- `G_UnitIsBuildingInside()` (`units/construction_finish.c`) identifies workers hidden inside non-consuming
+  construction (Orc, non-Ancient Night Elf, Naga) without pre-existing script hiding.
+- `G_UnitCanBeSelected()` and `G_IsEntitySelected()` (`player/g_commands.c`) keep those workers selected for a
+  controlling player so `G_UpdateClientSelections()` does not deselect them and tear down placement mode, while
+  consuming Ancients still deselect their Wisp and exit placement mode.
+- `G_UnitHasActiveOrder()` (`units/m_unit.c`), `build_selected_worker()` and `G_IssueUnitBuildOrder()`
+  (`skills/s_build.c`) treat inside-construction workers as actively busy so Shift-queued orders enqueue onto their
+  order FIFO and unqueued orders cannot yank them out.
+- `G_ResumeConstructionWorker()` and `G_ReleaseConstructionWorker()` drain queued orders before Orc auto-harvest,
+  and Undead summon-release only calls `worker->stand()` if the Acolyte is still working on that structure.
+- `G_RefreshCommandCardPreservingMode()` (`hud/command_card_refresh.c`) defers unrelated upgrade, training,
+  research and Hero-revival command-card refreshes via `commands_dirty` while build placement, target mode or a
+  submenu owns `client->menu`.
+- Covered by `games/warcraft-3/game/tests/t_shift_build_placement.c` (`wc3_shift_build.*`).
