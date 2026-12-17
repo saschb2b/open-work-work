@@ -1,0 +1,11 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-17,Gameplay,Multi-selected building upgrades and batch cancel across the focused subgroup,I2757,2757,2026-12-17,2026-12-17,2776,2026-12-17,2776
+2026-12-17,Gameplay,Multi-selected shop purchases and shortest-queue training or research dispatch,I2758,2758,2026-12-17,2026-12-17,2777,2026-12-17,2777
+2026-12-17,Gameplay,Flying and pathing-free builders crossing walled-in towers and Ghost pass-through,I2759,2759,2026-12-17,2026-12-17,2772,2026-12-17,2772
+2026-12-17,Interface,"Command-card hotkeys for custom map strings, Hero revival, Cancel and Q",I2761,2761,2026-12-17,2026-12-17,2793,2026-12-17,2793
+2026-12-17,Gameplay,Planned build previews and unfinished structures kept out of combat and auras,I2767,2767,2026-12-17,2026-12-17,2782,,
+2026-12-17,Interface,Shift-queued building placement preserved when Peons or non-Ancient Wisps enter construction,I2768,2768,2026-12-17,2026-12-17,2795,2026-12-17,2795
+2026-12-17,Interface,Single command-card icon for learned Spiked Carapace and aliased unit passives,I2773,2773,2026-12-17,2026-12-17,2783,,
+2026-12-17,Interface,"Hero Skills learn menu collision resolution, omitted art and sibling custom skills",I2774,2774,2026-12-17,2026-12-17,2788,2026-12-17,2788
+2026-12-17,Custom maps,Custom Stampede and wave spell plural target tokens and cast-rank preservation,I2778,2778,2026-12-17,2026-12-17,2801,2026-12-17,2801
+2026-12-17,Gameplay,"Scroll of Town Portal, Mass Teleport and teleport items ground/minimap snap and targeting",I2779,2779,2026-12-17,2026-12-17,2804,2026-12-17,2804

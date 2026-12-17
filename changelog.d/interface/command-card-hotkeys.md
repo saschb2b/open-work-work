@@ -1,1 +1,0 @@
-- **Command-card hotkeys work reliably on custom tower upgrades, shop units/items, abilities, upgrades, Cancel, and Hero revival.** Custom `TRIGSTR_` and single-character hotkeys, per-level hero spell hotkeys, Altar Revive and Tavern Awaken hotkeys, Escape on `CmdCancelBuild`, and the `Q` key (no longer shadowed by Quests) now dispatch as in Warcraft III 1.29.2.

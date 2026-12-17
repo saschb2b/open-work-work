@@ -48,6 +48,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.17.2](v0.17.2.md) covers multi-building upgrades and shops, custom hotkeys, Shift-queued builds, Hero skills and Scroll of Town Portal.
 - [Open Work Work 0.17.1](v0.17.1.md) fixes the Windows update that stopped at `4.jpg`.
 - [Open Work Work 0.17.0](v0.17.0.md) covers controller aiming, tower defense, Linux HDR and following editor changes.
 - [Open Work Work 0.16.0](v0.16.0.md) covers Hero inventories, shared building orders and tower defense.

@@ -1,1 +1,0 @@
-- **Learned passive skills no longer show duplicate command icons.** Learning Spiked Carapace or other passive abilities that share an underlying ability class (including custom map abilities) now shows a single icon at its authored command-card slot instead of duplicating sibling unit passive icons.
