@@ -126,7 +126,19 @@ Restore the ordinary card on the last point. Direct research outside the menu ne
 - skills disabled by `SetPlayerAbilityAvailable` are omitted, and the same
   availability check prevents `SelectHeroSkill` from learning them;
 - maxed skills are omitted from the learn menu;
-- Research UI fields, including the Research hotkey, are used for learn buttons.
+- Research UI fields (`Researchart`, `Researchbuttonpos`, `Researchtip`, `Researchubertip`, `Researchhotkey`), including `war3map.w3a` overrides, are used for learn buttons; `BlzSetAbilityIcon` and `BlzSetAbilityPosX/Y` affect only the ordinary card.
+
+### Measured in 1.29.2: custom learn submenu layout and sibling skills
+
+Measured 2026-12-17 with `tools/oww.py retail` on a custom `maptool -objects` map with six custom Paladins (`H000`–`H005`) and nineteen custom `w3a` abilities (`#2774`):
+
+- **Colliding `Researchbuttonpos` cells.** `SelectSkillButtons` resolves collisions in `heroAbilList` order with `G_ResolveCommandButtonCollisions` (`CommandCard_Place`), reserving Cancel's cell (`3,2`) first:
+  - Four skills all at `3,0` (Footman Frenzy's `H00F`: custom `AEsf`/`AEtq`/`AOvd` with `arlv=1` plus `ANst`) place at `3,0`, `0,1`, `1,1`, `2,1`.
+  - A clash at `1,0` before authored `2,0` and `3,0` runs in one pass (`1,0`, `2,0`, `3,0`, `0,1`), not two passes.
+  - Two skills authored on Cancel's cell `3,2` step back to `2,2` and `1,2`, while Cancel keeps `3,2`.
+- **Omitted `Researchart` and `Researchbuttonpos`.** Custom hero skills whose base omits `Researchart` (`Ablo`, `AIhb`, `ACac`) do **not** fall back to `Art`, yet remain visible and learnable with a solid green missing-icon square (darkened green when disabled). Omitted `Researchbuttonpos` defaults to `0,0` before collision resolution, so an earlier skill without `Researchbuttonpos` claims `0,0` and pushes a later explicit `0,0` skill to `1,0`. Abilities in `uhab` with `aher=0` also show and learn, and `.tga` icon paths resolve to `.blp`.
+- **Sibling custom skills sharing one base code.** Two custom `ANcl` (Channel) skills on one Hero (`A00G`, `A00H`) track their learned ranks independently: maxing `A00G` leaves `A00H` at level 0 and learnable in the submenu, and `SelectHeroSkill` rejects the base rawcode `'ANcl'` when only custom rawcodes are listed in `uhab`. `G_HeroSkillState`, `G_HeroSkillRequiredLevel`, `G_HeroLearnSkill`, and `G_HeroHasCandidateSkill` match the exact candidate rawcode rather than aliasing through `G_AbilityCode`.
+- **Unregistered bases.** `G_BuildCommandButtonState` accepts any `AbilityData` rawcode (not only entries in `abilitylist[]`) for JASS research tooltip overrides.
 
 The ordinary command card treats `abilList` and `heroAbilList` independently: a Hero may have ordinary abilities and a Select Skill button at the same time.
 
@@ -215,7 +227,8 @@ Focused in-engine tests live in `games/warcraft-3/game/tests/t_combat.c` and `ga
 - maximum-rank rejection;
 - ultimate-style first-rank level gates;
 - rejection of skills not present in `heroAbilList`;
-- quoted single-value and quoted multi-value list parsing used by Research tooltips.
+- quoted single-value and quoted multi-value list parsing used by Research tooltips;
+- colliding `Researchbuttonpos` cells, Cancel reservation, omitted `Researchart`/`Researchbuttonpos`, and sibling custom hero skills sharing a base ability (`games/warcraft-3/game/tests/t_hero_skill_submenu.c`, `wc3_hero_skill_submenu.*`).
 
 Run the relevant suite when validating locally:
 

@@ -270,6 +270,12 @@ static void UI_SetCommandButtonImage(uiFrame_t *frame, gameCommandButton_t const
         button->disabled || (button->stock_count && !button->number);
 
     frame->tex.index = 0;
+    if (!button->art[0]) {
+        /* Measured in 1.29.2: a learn button with omitted Researchart renders as a green missing-icon square
+         * rather than probing a nameless DIS path or drawing white (#2774). */
+        frame->color = MAKE(color32_t, 0, dimmed ? UI_DISABLED_ICON_SHADE : 255, 0, 255);
+        return;
+    }
     if (!dimmed) {
         frame->tex.index = GI_ImageIndex(&gi, button->art);
         if (!button->indicator && button->mana_dimmed)

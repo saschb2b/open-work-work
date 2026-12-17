@@ -22,8 +22,9 @@ authored one.
 `CommandCard_Place` (`games/warcraft-3/common/command_card.h`) is the rule, shared with the Options' Hotkeys page
 ([hotkey editor](hotkey-editor.md)); `G_ResolveCommandButtonCollisions` (`games/warcraft-3/game/hud/hud_unit.c`)
 applies it to every card: the unit
-card at each return of `G_GetCommandButtons`, and the build menu (`G_BuildMenuButtons`, `skills/s_build.c`), where
-Cancel's cell counts as taken first. It returns the count of buttons left, packed at the front in card order.
+card at each return of `G_GetCommandButtons`, the build menu (`G_BuildMenuButtons`, `skills/s_build.c`), and the
+Hero Skills learn submenu (`SelectSkillButtons`, `skills/s_selectskill.c`, [hero abilities](hero-abilities.md#skill-menu)),
+where Cancel's cell counts as taken first. It returns the count of buttons left, packed at the front in card order.
 
 ## Undead town halls
 
