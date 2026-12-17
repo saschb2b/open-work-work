@@ -21,7 +21,11 @@ Frame "DIALOG" "StandardDialogTemplate" {
     }
 }
 
-Frame "TEXT" "StandardLabelTextTemplate" { FrameFont "MasterFont", 0.015, "", }
+Frame "TEXT" "StandardLabelTextTemplate" {
+    FrameFont "MasterFont", 0.015, "",
+    FontColor 0.99 0.827 0.0705 1.0,
+    FontHighlightColor 1.0 1.0 1.0 1.0,
+}
 Frame "TEXT" "StandardTitleTextTemplate" { FrameFont "MasterFont", 0.02, "", }
 Frame "TEXT" "StandardValueTextTemplate" { FrameFont "MasterFont", 0.013, "", }
 

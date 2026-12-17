@@ -134,15 +134,12 @@ static void UI_MenuDifficulty_f(void);
 static void UI_MenuPlayMode_f(void);
 static void UI_MenuLANSelect_f(void);
 static void UI_MenuLANPick_f(void);
-static void UI_MenuSlotTeamMenu_f(void);
 static void UI_MenuSlotTeam_f(void);
-static void UI_MenuSlotColor_f(void);
 static void UI_MenuSlotType_f(void);
 static void UI_MenuSlotRace_f(void);
 static void UI_MenuSlotHandicap_f(void);
 static void UI_MenuSetupMap_f(void);
 static void UI_MenuSetupChat_f(void);
-static void UI_MenuSetupAdvanced_f(void);
 static void UI_MenuLANAdvanced_f(void);
 
 /* All menu entry points are ordinary console commands; clicks only enqueue text. */
@@ -218,15 +215,12 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_play", UI_MenuPlayMode_f },
     { "menu_lan_select", UI_MenuLANSelect_f },
     { "menu_lan_pick", UI_MenuLANPick_f },
-    { "menu_game_setup_slot_team_menu", UI_MenuSlotTeamMenu_f },
     { "menu_game_setup_slot_team", UI_MenuSlotTeam_f },
-    { "menu_game_setup_slot_color_next", UI_MenuSlotColor_f },
     { "menu_game_setup_slot_type", UI_MenuSlotType_f },
     { "menu_game_setup_slot_race", UI_MenuSlotRace_f },
     { "menu_game_setup_slot_handicap", UI_MenuSlotHandicap_f },
     { "menu_game_setup_map", UI_MenuSetupMap_f },
     { "menu_game_setup_chat", UI_MenuSetupChat_f },
-    { "menu_game_setup_advanced", UI_MenuSetupAdvanced_f },
     { "menu_advanced_check", AdvancedOptions_Check_f },
     { "menu_advanced_observers", AdvancedOptions_Observers_f },
     { "menu_advanced_visibility", AdvancedOptions_Visibility_f },
@@ -535,6 +529,7 @@ void UI_RegisterMenuCommands(void) {
     CustomCampaign_RegisterCommands();
     MapFilter_RegisterCommands();
     MainMenu_RegisterCommands();
+    GameSetup_RegisterCommands();
     ui_menu_commands_registered = true;
 }
 
@@ -884,13 +879,10 @@ static void UI_MenuOnlineSort_f(void) { UI_MenuIndex(OnlineBrowser_Sort); }
 static void UI_MenuOnlineSlots_f(void) { UI_MenuIndex(OnlineBrowser_SetSlots); }
 static void UI_MenuOnlineMaps_f(void) { UI_MenuIndex(OnlineBrowser_SetMaps); }
 static void UI_MenuLanLoadSelect_f(void) { UI_MenuIndex(LanLoad_Select); }
-static void UI_MenuSlotTeamMenu_f(void) { UI_MenuIndex(GameSetup_OpenTeamMenu); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuPair(GameSetup_SetSlotTeam); }
-static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
 static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }
-static void UI_MenuSetupAdvanced_f(void) { UI_MenuIndex(GameSetup_ShowAdvancedOptions); }
 static void UI_MenuLANAdvanced_f(void) { UI_MenuIndex(LAN_ShowAdvancedOptions); }
 static void UI_MenuCampaignHuman_f(void) { SinglePlayerMenu_LaunchCampaign("human"); }
 static void UI_MenuCampaignOrc_f(void) { SinglePlayerMenu_LaunchCampaign("orc"); }

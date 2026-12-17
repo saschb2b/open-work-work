@@ -53,3 +53,19 @@ TEST(server_lobby_observer_seats, a_player_watches_from_the_first_open_observer_
     T_EQ(svs.clients[1].lobby_slot, 0);
     T_ASSERT(!row->occupied && row->type == LOBBY_SLOT_OPEN && row->team == LOBBY_TEAM_OBSERVER);
 }
+
+/* Clicking Observers: again cycles open observer rows (measured 1.29.2, #2766), and returning to a force succeeds
+ * even if another playing slot happens to hold the observer row's colour (moving takes the force slot's colour). */
+TEST(server_lobby_observer_seats, an_observer_cycles_rows_and_returns_when_row_colour_is_held) {
+    slo_lobby();
+    T_ASSERT(SV_LobbySeat(1, LOBBY_TEAM_OBSERVER));
+    T_EQ(svs.clients[1].lobby_slot, 3);
+    T_ASSERT(SV_LobbySeat(1, LOBBY_TEAM_OBSERVER)); /* next open observer row */
+    T_EQ(svs.clients[1].lobby_slot, 4);
+    T_ASSERT(SV_LobbySeat(1, LOBBY_TEAM_OBSERVER)); /* wraps back to first open observer row */
+    T_EQ(svs.clients[1].lobby_slot, 3);
+    svs.lobby.slots[0].color = svs.lobby.slots[3].color; /* host holds the observer row's colour */
+    T_ASSERT(SV_LobbySeat(1, 0));
+    T_EQ(svs.clients[1].lobby_slot, 1);
+    T_ASSERT(!svs.lobby.slots[3].occupied && svs.lobby.slots[3].type == LOBBY_SLOT_OPEN);
+}

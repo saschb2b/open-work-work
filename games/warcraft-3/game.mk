@@ -606,6 +606,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_countdown.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_downloaded.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_fixed_cpu.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_force_header.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_handicap.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_host_options.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_join.c \

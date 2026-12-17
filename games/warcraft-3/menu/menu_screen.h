@@ -206,8 +206,10 @@ void GameSetup_SetSlotHandicap(uint32_t slot, uint32_t row);
 void GameSetup_SetSlotRace(uint32_t slot, uint32_t value);
 void GameSetup_OpenTeamMenu(uint32_t slot);
 void GameSetup_SetSlotTeam(uint32_t slot, uint32_t team);
+void GameSetup_SelectForce(uint32_t team);
 void GameSetup_CycleSlotColor(uint32_t slot);
 void GameSetup_ShowAdvancedOptions(uint32_t show);
+void GameSetup_RegisterCommands(void);
 
 // advanced_options.c: the Advanced Options pane of the custom game and LAN/Internet create screens
 bool AdvancedOptions_Load(void);
