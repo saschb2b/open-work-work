@@ -3,6 +3,7 @@
 #include "s_skills.h"
 #include "hud/command_card_refresh.h"
 #include "s_cargo_turn.h"
+#include "s_cargo_query.h"
 
 #define BZ_AMEL MAKEFOURCC('A','m','e','l')
 #define BZ_AMED MAKEFOURCC('A','m','e','d')
@@ -15,57 +16,16 @@ static bool cargo_board_target_valid(edict_t *unit, edict_t *transport);
 
 BZ_ABILITY_PROC(CAbilityCargoDrop);
 
-/* Cargo abilities are data-driven per holder. Do not cache one global
- * capacity: Acar/Abun/Aenc and custom aliases can coexist in one map. */
 static uint32_t cargo_actor_ability_alias(edict_t *ent, uint32_t base_code) {
-    char alias[5] = {0};
-
-    if (!ent) return 0;
-    if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
-        PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
-            uint32_t code = 0;
-            if (strlen(token) != 4 || !G_ActorHasSkill(ent, token)) continue;
-            memcpy(&code, token, 4);
-            if (G_AbilityCode(code) == base_code) return code;
-        }
-    }
-    FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
-        uint32_t const code = ent->unit_state->overrides.added[i];
-        if (!code) continue;
-        memcpy(alias, &code, 4);
-        if (G_ActorHasSkill(ent, alias) && G_AbilityCode(code) == base_code) return code;
-    }
-    return 0;
+    return S_CargoActorAbilityAlias(ent, base_code);
 }
 
 static uint32_t cargo_living_hold_alias(edict_t *transport) {
-    static uint32_t const bases[] = {
-        MAKEFOURCC('A','b','u','n'),
-        MAKEFOURCC('A','c','a','r'),
-        MAKEFOURCC('A','e','n','c'),
-    };
-
-    FOR_LOOP(i, sizeof(bases) / sizeof(bases[0])) {
-        uint32_t const alias = cargo_actor_ability_alias(transport, bases[i]);
-        if (alias) return alias;
-    }
-    return 0;
+    return S_CargoLivingHoldAlias(transport);
 }
 
 static uint32_t cargo_hold_alias(edict_t *transport) {
-    uint32_t alias = cargo_living_hold_alias(transport);
-    if (alias) return alias;
-    return cargo_actor_ability_alias(transport, BZ_AMTC);
-}
-
-uint32_t S_CargoCapacity(edict_t *transport) {
-    uint32_t const alias = cargo_hold_alias(transport);
-    float authored;
-
-    if (!alias) return 0;
-    authored = G_AbilityLevel(alias, 1)->data[0].number;
-    if (authored <= 0.0f) return 0;
-    return MIN((uint32_t)authored, (uint32_t)MAX_CARGO);
+    return S_CargoHoldAlias(transport);
 }
 
 static bool cargo_has_capacity(edict_t *transport, uint32_t needed) {
@@ -75,17 +35,9 @@ static bool cargo_has_capacity(edict_t *transport, uint32_t needed) {
     return capacity > 0 && count + needed <= capacity && count + needed <= MAX_CARGO;
 }
 
-bool S_CargoIsBurrow(edict_t *transport) {
-    return cargo_actor_ability_alias(transport, MAKEFOURCC('A','b','u','n')) != 0;
-}
-
 /* Cargo Hold is a passive capability row; load/drop commands own interaction. */
 BZ_ABILITY_PROC(CAbilityCargoHold) {
     return CAbilityPassive(ent, msg, call);
-}
-
-bool S_CargoIsCorpseHolder(edict_t *transport) {
-    return cargo_actor_ability_alias(transport, BZ_AMTC) != 0;
 }
 
 /* Identify Entangled Mines so their cargo count can drive the authored model animation. */

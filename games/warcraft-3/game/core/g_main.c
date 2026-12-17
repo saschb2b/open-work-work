@@ -33,6 +33,7 @@
 #include "g_minimap_markers.h"
 #include "world/effect_sight.h"
 #include "core/g_state_hash.h"
+#include "core/g_strings.h"
 #include "audio/script_playback.h"
 #include "script/texttag.h"
 #include "script/region_walk.h"
@@ -1324,6 +1325,7 @@ static void G_ShutdownGame(void) {
     G_ClearTerrainPathEdits();
     G_FreeModels();
     G_FreeAnimationNames();
+    G_ResetStringCaches();
     if (game.clients) FOR_LOOP(i, game.max_clients) {
         G_ClearPlayerAbilityAvailability(game.clients + i);
         G_ClearUnitShortcutVitals(game.clients + i);
@@ -2371,26 +2373,6 @@ void G_PublishMessage(edict_t *actor, GAMEMSGTYPE type, edict_t *target) {
     }
 }
 
-/* Loading metadata resolves WTS before the gameplay level exists; gameplay uses the same lookup. */
-cstring_t G_MapString(mapInfo_t const *info, cstring_t name) {
-    unsigned int string_id;
-    char trailing;
-
-    if (!name || strncmp(name, "TRIGSTR_", 8) ||
-        sscanf(name, "TRIGSTR_%u%c", &string_id, &trailing) != 1 ||
-        !info) {
-        return name;
-    }
-    FOR_EACH_LIST(mapTrigStr_t, trigstr, info->strings) {
-        if (trigstr->id == (uint32_t)string_id) {
-            return trigstr->text;
-        }
-    }
-    return name;
-}
-
-cstring_t G_LevelString(cstring_t name) { return G_MapString(level.mapinfo, name); }
-
 /* UnitProfile names may be map overrides, so resolve their TRIGSTR token from the active WTS table before presentation. */
 cstring_t G_UnitName(uint32_t id) {
     UnitProfile_t const *profile = G_UnitProfile(id);
@@ -2714,32 +2696,6 @@ static bool G_PrepareMap(cstring_t filename) {
     UI_WriteLoadingLayout(NULL, &info);
     CM_FreeMapInfo(&info);
     return true;
-}
-
-/* Look up or register a display name in the packed CS_GENERAL configstring pool.
- * Each configstring stores ENT_NAMES_PER_CS names of ENT_NAME_SLOT_SIZE bytes each.
- * Returns a 1-based packed index (0 = not found / pool full). */
-uint16_t G_NameConfigstring(cstring_t name) {
-    char buf[ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS];
-    if (!name || !*name) return 0;
-    for (uint32_t slot = 0; slot < CS_MAX_NAMES / ENT_NAMES_PER_CS; slot++) {
-        uint32_t idx = CS_GENERAL + slot;
-        cstring_t cs = gi.GetConfigstring(idx);
-        for (uint32_t sub = 0; sub < ENT_NAMES_PER_CS; sub++) {
-            cstring_t entry = cs ? cs + sub * ENT_NAME_SLOT_SIZE : NULL;
-            if (entry && !entity_name_slot_empty(entry)) {
-                if (entity_name_slot_equals(entry, name))
-                    return (uint16_t)(slot * ENT_NAMES_PER_CS + sub + 1);
-                continue;
-            }
-            entity_name_pool_prepare(buf, cs);
-            entity_name_slot_store(buf, sub, name);
-            gi.configstring(idx, buf);
-            return (uint16_t)(slot * ENT_NAMES_PER_CS + sub + 1);
-        }
-    }
-    fprintf(stderr, "G_NameConfigstring: pool full for \"%s\"\n", name);
-    return 0;
 }
 
 /* World-hover secondary values are recipient-filtered snapshot presentation.
