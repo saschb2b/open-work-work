@@ -103,10 +103,12 @@ static struct {
     launcherStart_t start;  /* most recent Play or Editor launch */
     bool keys;              /* the keyboard moved the focus: its ring shows (a controller shows it always) */
     bool idle, hidden;      /* the window lost the focus, or is minimised: frames slow down, or stop drawing */
-    SDL_Cursor *hand;       /* the pointer over a control, as a desktop app shows it */
-    float mx, my;           /* the pointer in FDF units, for the game's own cursor (CL_SkinCursor) */
+    SDL_Cursor *hand;       /* the pointer over a control when no hardware skin cursor is active */
+    SDL_Cursor *cursor;     /* most recently applied SDL cursor to avoid redundant SDL_SetCursor calls */
+    float mx, my;           /* the pointer in FDF units, for the fallback software cursor (CL_SkinCursor) */
     bool inside;            /* the pointer is over the window */
-    bool over;              /* the pointer is over a control: the hand is up */
+    uint32_t cursor_h;      /* reference window height for hardware cursor sizing (cached at window creation) */
+    clLauncherPace_t pace;  /* active-frame display-refresh pacer (cl_launcher_pad.c) */
     bool post_init;         /* game controller and audio init ran after frame 1 presented */
     float anim[NUM_LN];     /* smooth hover blend (0..1) per page control */
     float press[NUM_LN];    /* brief tactile press pulse (1..0) per page control */
@@ -120,7 +122,6 @@ static struct {
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
 
-#define LN_FRAME_MS 16     // milliseconds; a frame with the window in front, about 60 a second
 #define LN_IDLE_MS 100     // milliseconds; a frame while another window (the game it started) has the focus
 #define LN_BG_MS 250       // milliseconds; poll interval while paused behind a running child in Steam Deck Game Mode
 #define LN_HOVER_IN 9.5f   // per second; hover ramp-up speed (~105 ms to full glow)
@@ -542,7 +543,7 @@ static void CL_LauncherDraw(void) {
     if (CL_StatsVisible()) CL_StatsDraw(W);
     else if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
     CL_LauncherDrawBar(W); /* last: the title bar stays lit over a dialog's dimming */
-    CL_SkinCursor(ln.mx, ln.my, ln.inside); /* over everything */
+    CL_SkinCursor(ln.mx, ln.my, ln.inside, ln.idle); /* fallback when hardware OS cursor is unavailable */
 }
 
 /* ------------------------------------------------------------------------------------------------ input */
@@ -698,6 +699,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
         return;
     case SDL_WINDOWEVENT:
         re.WindowChanged(); /* a resized window: the renderer reads its new drawable at the next frame */
+        ln.pace.refresh_hz = 0; /* re-query monitor refresh rate after moves, display changes, or focus transitions */
         switch (event->window.event) {
         case SDL_WINDOWEVENT_FOCUS_LOST:
             ln.idle = true, ln.hover = ln.shover = ln.whover = -1, CL_SetupClearHover();
@@ -818,13 +820,15 @@ static float CL_LauncherScale(void) {
  * final readable size with no initial 640x480 resize flash. */
 static void CL_LauncherWindow(void) {
     size2_t area;
+    float const scale = CL_LauncherScale();
+    ln.cursor_h = (uint32_t)roundf(720.0f * scale);
     if (!CL_QueryDisplayBounds(&area)) {
         fprintf(stderr, "CL_Launcher: the screen's size is unknown (%s): the window keeps vid_mode's\n", SDL_GetError());
         CL_InitRenderer(VID_WINDOWED);
         return;
     }
-    float const scale = CL_LauncherScale();
     size2_t const size = CL_LauncherWindowSizeScaled(area, scale, CL_SetupGameMode());
+    ln.cursor_h = MAX(ln.cursor_h, size.height);
     if (scale > 1.01f) fprintf(stderr, "CL_Launcher: UI scale %.2g (%ux%u)\n", scale, size.width, size.height);
     CL_InitRendererSized(size.width, size.height, VID_WINDOWED);
 }
@@ -860,24 +864,29 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     fprintf(stderr, "CL_Launcher: %s\n", install ? install->path : "no Warcraft III folder yet");
 }
 
-/* The hand over an enabled control (page, settings, install chooser, folder browser, or window buttons), arrow elsewhere. */
+/* Hardware OS cursor from the game skin when available (zero latency at full monitor Hz), else system hand over
+ * enabled controls and default arrow elsewhere. */
 static void CL_LauncherCursor(void) {
-    bool const over = ln.whover >= 0 || (CL_StatsVisible() ? CL_StatsHover() :
-        (ln.page && (ln.hover == LN_NEWS ? CL_NewsHovering() : ln.hover >= 0 && CL_LauncherEnabled(ln.hover))) ||
-        (ln.settings && ln.shover >= 0) || CL_SetupHovering());
-    if (over == ln.over) return;
-    if (!ln.hand) ln.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
-    ln.over = over;
-    SDL_SetCursor(over && ln.hand ? ln.hand : SDL_GetDefaultCursor());
+    SDL_Cursor *want = CL_SkinHardwareCursor(ln.cursor_h);
+    if (!want) {
+        bool const over = ln.whover >= 0 || (CL_StatsVisible() ? CL_StatsHover() :
+            (ln.page && (ln.hover == LN_NEWS ? CL_NewsHovering() : ln.hover >= 0 && CL_LauncherEnabled(ln.hover))) ||
+            (ln.settings && ln.shover >= 0) || CL_SetupHovering());
+        if (over && !ln.hand) ln.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
+        want = over && ln.hand ? ln.hand : SDL_GetDefaultCursor();
+    }
+    if (want == ln.cursor && SDL_GetCursor() == want) return;
+    ln.cursor = want;
+    SDL_SetCursor(want);
 }
 
 static void CL_LauncherFrame(void) {
-    uint32_t const frame_start = SDL_GetTicks();
     SDL_Event event;
     wc3Data_t chosen;
     setupState_t state;
     bool was_chooser = ln.chooser, fail_ed = false;
     int fail_code = 0;
+    CL_LauncherPaceBegin(&ln.pace);
     while (SDL_PollEvent(&event)) CL_LauncherEvent(&event);
     if (!ln.idle && !ln.hidden) CL_LauncherStickStep(&ln.stick, SDL_GetTicks());
     CL_ReapProcesses(); /* a game or an editor it started that ended */
@@ -918,10 +927,7 @@ static void CL_LauncherFrame(void) {
         CL_UpdateStartPending();
         CL_StatsStartPending();
     }
-    /* Sleep only the remaining frame budget so vsynced windows run at native 60 fps instead of halving to 30 fps. */
-    uint32_t const target = skip_draw && !ln.hidden ? LN_BG_MS : (ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS);
-    uint32_t const spent = SDL_GetTicks() - frame_start;
-    if (spent < target) SDL_Delay(target - spent);
+    CL_LauncherPaceEnd(&ln.pace, skip_draw && !ln.hidden ? LN_BG_MS : (ln.idle || ln.hidden ? LN_IDLE_MS : 0));
 }
 
 /* The launcher's window closes: the install and the edition it shows are kept for the next start, written at once
@@ -930,6 +936,7 @@ static launchResult_t CL_LauncherEnd(void) {
     bool const moved = ln.install.roc && strcmp(Cvar_String("data", ""), ln.install.path);
     launcher_active = false;
     CL_StatisticsShutdown();
+    ln.cursor = NULL;
     if (ln.hand) SDL_SetCursor(SDL_GetDefaultCursor()), SDL_FreeCursor(ln.hand), ln.hand = NULL;
     CL_SetupClose();
     CL_SkinUnload();

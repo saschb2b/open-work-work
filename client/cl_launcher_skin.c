@@ -15,6 +15,11 @@
 #define SKIN_PATH_MAX 1024 // bytes; one asset value: a path, or a playlist of paths the theme lists with ';'
 #define SKIN_START_GAP 400 // milliseconds; the start sound waits this long, so it does not clip on the device's opening
 #define SKIN_SWITCH_MS 260 // milliseconds; edition switch accent blend and scene veil fade duration
+#define SKIN_CURSOR_REF_H 720u   // pixels; minimum reference window height for cursor capture at 1.0 UI scale
+#define SKIN_CURSOR_MAX_H 2880u  // pixels; upper clamp on cursor capture reference height (4x HiDPI)
+#define SKIN_CURSOR_RATIO 0.12f  // fraction of reference height; offscreen capture canvas headroom
+#define SKIN_CURSOR_MIN_DIM 96u  // pixels; minimum offscreen cursor capture side (room for margins and hotspot)
+#define SKIN_CURSOR_MAX_DIM 256u // pixels; maximum offscreen cursor capture side (covers up to 4x HiDPI)
 
 /* Where each of the painting's four tiles lies in the whole picture, in the order the skin lists them: top left, top
  * right, bottom left, bottom right, as the game cuts its loading screens. */
@@ -48,6 +53,10 @@ static struct {
     bool sound_pending;                /* defer S_Init/CL_MusicInit until after frame 1 presents */
     uint32_t start_at;                 /* SDL_GetTicks when the start sound is due; 0: played or none */
     bool music;                        /* the edition's music is playing */
+    SDL_Cursor *cursor;                /* hardware OS cursor captured from re.CaptureCursor for native-Hz motion */
+    uint32_t cursor_ref_h;             /* scaled reference height (SKIN_CURSOR_REF_H * scale) cursor was captured for */
+    bool cursor_tried;                 /* re.CaptureCursor was attempted for the current install and scale */
+    bool cursor_hidden;                /* true while the software-cursor fallback hid the OS pointer */
 } skin;
 
 /* An asset of the launcher for a specific edition (0 or 1), into out ("" when the skin names none). */
@@ -197,7 +206,24 @@ void CL_SkinEdition(bool tft) {
     if (skin.music) skin.music = false, CL_SkinMusicFollow(true); /* the other edition's music */
 }
 
+static void CL_SkinCursorShow(bool show) {
+    if (skin.cursor_hidden == !show) return;
+    skin.cursor_hidden = !show;
+    SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
+}
+
+static void CL_SkinCursorRelease(void) {
+    if (skin.cursor) {
+        if (SDL_GetCursor() == skin.cursor) SDL_SetCursor(SDL_GetDefaultCursor());
+        SDL_FreeCursor(skin.cursor);
+        skin.cursor = NULL;
+    }
+    skin.cursor_ref_h = 0, skin.cursor_tried = false;
+    CL_SkinCursorShow(true);
+}
+
 void CL_SkinUnload(void) {
+    CL_SkinCursorRelease();
     if (skin.music) CL_MusicStopMenu();
     if (skin.sound) CL_MusicShutdown(), S_Shutdown();
     Stb_IniCacheFree(&skin.theme);
@@ -289,11 +315,45 @@ bool CL_SkinArt(rect_t const *r) {
     return true;
 }
 
-/* The game's own menu cursor at x, y (FDF units), in place of the system's; the system's stays when the renderer has
- * none or the pointer is outside the window. */
-void CL_SkinCursor(float x, float y, bool inside) {
-    bool const drawn = skin.wc3 && inside &&
+/* Hardware OS cursor baked once from re.CaptureCursor so the pointer moves on the display hardware plane at native
+ * high refresh rates with zero frame latency, instead of redrawing through OpenGL every frame. Returns NULL when no
+ * install is mounted, r_cursor is 0, or the renderer/platform cannot create a color cursor. */
+SDL_Cursor *CL_SkinHardwareCursor(uint32_t ref_height) {
+    if (!skin.wc3 || !Cvar_Integer("r_cursor", 1)) {
+        CL_SkinCursorRelease();
+        return NULL;
+    }
+    uint32_t const ref_h = MAX(SKIN_CURSOR_REF_H, MIN(SKIN_CURSOR_MAX_H, ref_height));
+    if (skin.cursor_tried && skin.cursor_ref_h == ref_h) return skin.cursor;
+    CL_SkinCursorRelease();
+    skin.cursor_tried = true, skin.cursor_ref_h = ref_h;
+
+    uint32_t const raw = (uint32_t)roundf((float)ref_h * SKIN_CURSOR_RATIO);
+    uint32_t const dim = MIN(SKIN_CURSOR_MAX_DIM, MAX(SKIN_CURSOR_MIN_DIM, (raw + 15u) & ~15u));
+    uint8_t *const pixels = MemAlloc((long)((size_t)dim * dim * 4u));
+    if (!pixels) return NULL;
+    cursorImage_t img = { .ref_height = ref_h, .max_size = dim, .pixels = pixels };
+    if (re.CaptureCursor(&img) && img.width > 0 && img.height > 0) {
+        SDL_Surface *const surf = SDL_CreateRGBSurfaceWithFormatFrom(img.pixels, (int)img.width, (int)img.height, 32, (int)(img.width * 4u), SDL_PIXELFORMAT_RGBA32);
+        if (surf) {
+            skin.cursor = SDL_CreateColorCursor(surf, img.hot_x, img.hot_y);
+            SDL_FreeSurface(surf);
+        }
+    }
+    MemFree(pixels);
+    if (skin.cursor) CL_SkinCursorShow(true);
+    return skin.cursor;
+}
+
+/* Fallback software menu cursor when hardware cursor capture is unavailable; skipped when the hardware OS cursor is
+ * active, when r_cursor is 0, or while unfocused (idle 10 FPS) so the OS pointer never degrades to 10 FPS. */
+void CL_SkinCursor(float x, float y, bool inside, bool idle) {
+    if (skin.cursor || !skin.wc3 || !Cvar_Integer("r_cursor", 1)) {
+        CL_SkinCursorShow(true);
+        return;
+    }
+    bool const drawn = !idle && inside &&
                        re.DrawCursor(&(drawCursor_t){ .origin = { x, y }, .tint = { 255, 255, 255, 255 },
                                                       .time = SDL_GetTicks() });
-    SDL_ShowCursor(drawn ? SDL_DISABLE : SDL_ENABLE);
+    CL_SkinCursorShow(!drawn);
 }

@@ -73,6 +73,7 @@ static void LT_SetWindowSize(uint32_t w, uint32_t h, uint32_t flags) {
     lt.window = (size2_t){ w, h }, lt.window_flags = flags, lt.window_sets++;
 }
 static bool LT_DrawCursor(drawCursor_t const *cursor) { return (void)cursor, false; }
+static bool LT_CaptureCursor(cursorImage_t *out) { return (void)out, false; }
 static void LT_DrawSprite(drawSprite_t const *sprite) { (void)sprite; }
 static size2_t LT_GetTextureSize(texture_t const *texture) { return (void)texture, (size2_t){ 0, 0 }; }
 static void LT_SetWindowChrome(windowChrome_t const *chrome) {
@@ -249,6 +250,7 @@ void LT_Begin(ltStep_t step) {
                         .WindowChanged = LT_WindowChanged, .SetWindowSize = LT_SetWindowSize,
                         .SetWindowChrome = LT_SetWindowChrome, .SetWindowState = LT_SetWindowState,
                         .GetWindowState = LT_GetWindowState, .DrawCursor = LT_DrawCursor,
+                        .CaptureCursor = LT_CaptureCursor,
                         .DrawSprite = LT_DrawSprite, .GetTextureSize = LT_GetTextureSize,
                         .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
     lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = lt_waits = 0;

@@ -114,6 +114,8 @@ static void R_WebSyncCanvasSize(void) {
  * Every "back to the drawable" site must use R_BindDefaultFramebuffer. */
 static GLuint r_default_framebuffer;
 void R_BindDefaultFramebuffer(void) { R_Call(glBindFramebuffer, GL_FRAMEBUFFER, r_default_framebuffer); }
+GLuint R_DefaultFramebuffer(void) { return r_default_framebuffer; }
+void R_SetDefaultFramebuffer(GLuint fbo) { r_default_framebuffer = fbo; }
 
 #include "r_render_scale.h"
 #include "r_post.h"
@@ -1494,5 +1496,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .TeamColor = R_TeamColor,
         .DrawMinimapPing = R_DrawMinimapPing,
         .ForgetFile = R_ForgetFile,
+        .CaptureCursor = R_CaptureCursor,
     };
 }
