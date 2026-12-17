@@ -2903,7 +2903,8 @@ bool SCR_LayoutMouseEvent(layoutMouseEvent_t const *mouse_event) {
 
 /* Dispatch a command-button hotkey the same way a mouse click on that */
 bool SCR_LayoutKeyEvent(int key, uint32_t mods) {
-    int const upper = toupper(key);
+    if (key <= 0 || key >= 128) return false;
+    int const upper = toupper((unsigned char)key);
     int const modal_layer = SCR_LayoutModalLayer();
 
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) {
@@ -2915,14 +2916,17 @@ bool SCR_LayoutKeyEvent(int key, uint32_t mods) {
         for (uint32_t i = SCR_NumFrames(); i > 0; i--) {
             uiFrame_t const *frame = SCR_Frame(i - 1);
             if (!frame || !SCR_LayoutFrameHasClickCommand(frame)) continue;
-            bool const is_cancel = key == K_ESCAPE && !strcmp(frame->onclick, "button CmdCancel");
-            if (is_cancel || (frame->hotkey && toupper(frame->hotkey) == upper)) {
+            /* Match any Escape-bound button via frame->hotkey == K_ESCAPE (CmdCancelBuild, CmdCancel, etc.)
+             * unwrapped; keep the CmdCancel onclick fallback for frames without a hotkey byte. */
+            bool const is_escape = key == K_ESCAPE &&
+                (frame->hotkey == K_ESCAPE || !strcmp(frame->onclick, "button CmdCancel"));
+            if (is_escape || (frame->hotkey && toupper((unsigned char)frame->hotkey) == upper)) {
                 char command[CMDARG_LEN * 2];
                 SCR_LayoutFormatOnClickCommand(frame->onclick, command, sizeof(command));
                 SCR_LayoutApplyOrderModifiers(frame, command, sizeof(command), mods);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "%s%s",
-                          is_cancel || frame->flags.type != FT_COMMANDBUTTON ? "" : CL_QuickCastPrefix(key), command);
+                          is_escape || frame->flags.type != FT_COMMANDBUTTON ? "" : CL_QuickCastPrefix(key), command);
                 return true;
             }
         }
