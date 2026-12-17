@@ -14,6 +14,7 @@
  */
 #include "s_skills.h"
 #include "s_move_budget.h"
+#include "s_move_cells.h"
 #include "../core/g_footprint.h"
 #include "../script/region_walk.h"
 #include "../units/stock.h"
@@ -44,7 +45,6 @@
 #define MOVE_REGROUP_HOLD 100 // ms; one group refresh: a waiting walker's own step refreshes its group (unit_movedistance) before it reads the stand, so the wait ends on the first refresh that finds no laggard; 200 stood a tick too long, 54 units of gap short of 1.29.2's
 #define MOVE_REGROUP_STUCK 10 // ticks of 100 ms; not measured: a laggard blocked this long is not waited for, so a member that cannot get on does not hold the group for good
 #define MOVE_ARRIVE_TOLERANCE 4.0f
-#define MOVE_POINT_RANGE 16.0f // world units; first movement update inside this radius ends a point walk (move-end.j)
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define MOVE_ZERO_COLLISION_WALK 13.0f // world units; the radius a walking unit of collision 0 meets other walkers with: of 1.29.2's Shades of collision 0 walking head-on, one stood on lines up to 24 apart and neither on lines 28 apart, so a pair meets within 24 to 28 (#969)
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
@@ -136,6 +136,7 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_cell_walker(edict_t const *unit);
 static bool move_point_walk(edict_t *ent);
+static float move_update_travel(uint32_t phase, float dist, float step);
 static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle);
 static bool move_chase_hold(edict_t *self);
 static bool move_path_granted(edict_t *self);
@@ -515,7 +516,8 @@ bool M_UnitMoveDisabled(edict_t const *ent) {
  * an overtaken one stood 0.6 s (#969, unit-placement-cells.md). They walked through each other here, so Wintermaul's
  * waves never crowded in their lanes. */
 static float move_walker_radius(edict_t const *ent) {
-    return ent->collision > 0.0f ? ent->collision : unit_is_walking(ent) ? MOVE_ZERO_COLLISION_WALK : 0.0f;
+    return ent->collision > 0.0f ? ent->collision :
+        (unit_is_walking(ent) || S_AttackMoveWalking(ent)) ? MOVE_ZERO_COLLISION_WALK : 0.0f;
 }
 
 /* BoxEdicts predicate: solid units/buildings sharing this mover's collision
@@ -735,7 +737,7 @@ static bool move_is_valid_policy(edict_t *self, vec2_t const *cand,
          * cell) jumps clean over a smaller unit between ticks.  Mirrors WC3's
          * swept-circle collision. */
         float const seg_d = point_segment_distance(&self->s.origin2, cand, &b->s.origin2);
-        if (seg_d >= rr)
+        if (seg_d >= rr || (allow_egress && S_MoveSeparateColumns(self, b)))
             continue;  /* the swept path clears b */
         float const cur_d = Vector2_distance(&self->s.origin2, &b->s.origin2);
         if (cur_d < rr && seg_d >= cur_d - 0.5f)
@@ -781,7 +783,7 @@ bool M_MoveIsValid(edict_t *self, vec2_t const *pos) {
  * owns its own start and a row without turnRate still turns by the server tick. */
 static bool move_timed_point(edict_t *ent) {
     return ent->movement->leg_started && ent->unitinfo.TurnSpeed > 0 && move_is_active_order_walk(ent) &&
-        ent->goalentity && !ent->orders->wisp_egress_active && move_point_walk(ent);
+        ent->goalentity && !ent->orders->wisp_egress_active && !move_cell_walker(ent) && move_point_walk(ent);
 }
 
 /* A standing point walker starts on the global 30 ms grid. The first fraction starts
@@ -789,7 +791,8 @@ static bool move_timed_point(edict_t *ent) {
 static uint32_t move_step_phase(edict_t *ent) {
     uint32_t const elapsed = level.time - ent->movement->leg_started;
     if (elapsed <= FRAMETIME) return 0;
-    if (move_timed_point(ent))
+    if (move_timed_point(ent) || (ent->unitinfo.TurnSpeed > 0 && move_cell_walker(ent) &&
+        ent->goalentity && move_point_walk(ent)))
         return (level.time + MOVE_TURN_EPOCH - FRAMETIME) % MOVE_TURN_STEP;
     return (elapsed - FRAMETIME) % MOVE_TURN_STEP;
 }
@@ -797,7 +800,7 @@ static uint32_t move_step_phase(edict_t *ent) {
 static void unit_commit_step(edict_t *self, vec2_t const *cand) {
     if (self->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     vec2_t to = *cand;
-    if (level.vm && move_is_active_order_walk(self) && self->goalentity && G_EventRegistryHighWater()) {
+    if (level.vm && move_on_group_leg(self) && self->goalentity && G_EventRegistryHighWater()) {
         uint32_t const phase = move_step_phase(self);
         float const speed = unit_movedistance(self) / FRAMETIME;
         walkTiming_t const timing = { speed * (MOVE_TURN_STEP - phase), speed * MOVE_TURN_STEP };
@@ -941,7 +944,7 @@ static void unit_moveindirection_policy(edict_t *self, moveCollisionPolicy_t col
     float dist = unit_movedistance(self) * share;
     /* Walkers using the leg-relative arrival clock start with whole updates. */
     if (self->movement->leg_started == level.time && self->goalentity &&
-        !move_timed_point(self) && move_point_walk(self))
+        !move_timed_point(self) && !move_cell_walker(self) && move_point_walk(self))
         dist *= (FRAMETIME / MOVE_TURN_STEP * MOVE_TURN_STEP) / (float)FRAMETIME;
     if (dist <= 0.0f) {
         move_stand_without_translation(self);
@@ -953,8 +956,7 @@ static void unit_moveindirection_policy(edict_t *self, moveCollisionPolicy_t col
     vec2_t const origin = self->s.origin2;
     vec2_t const progress_goal = self->orders->wisp_egress_active && self->orders->wisp_egress_target_valid ?
         self->orders->wisp_egress_target : self->movement->displacement_active ? self->movement->displacement_target :
-        self->movement->path.valid && self->movement->local_route.valid ?
-            self->movement->path.waypoint :
+        self->movement->path.valid ? self->movement->path.waypoint :
         self->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED ?
             self->movement->flow_fallback_approach :
         self->goalentity ? self->goalentity->s.origin2 : self->s.origin2;
@@ -962,8 +964,12 @@ static void unit_moveindirection_policy(edict_t *self, moveCollisionPolicy_t col
      * Heading deflection remains legal, and the swept collision check still
      * chooses the accepted candidate. On the next tick the route cursor can
      * advance only after the committed position actually reached this turn. */
-    if (wisp_egress || self->movement->displacement_active ||
-        (self->movement->path.valid && self->movement->local_route.valid) ||
+    /* A direct column turns on the first update within point range, as at its final click. */
+    if (self->movement->flow_direct && self->movement->path.valid) {
+        float const left = Vector2_distance(&origin, &progress_goal);
+        if (left <= dist + MOVE_POINT_RANGE)
+            dist = MIN(dist, move_update_travel(level.time % MOVE_TURN_STEP, left, unit_movedistance(self)));
+    } else if (wisp_egress || self->movement->displacement_active || self->movement->path.valid ||
         self->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED)
         dist = MIN(dist, Vector2_distance(&origin, &progress_goal));
     if (dist <= 0.001f) {
@@ -1273,7 +1279,7 @@ static float unit_worker_desired_heading(edict_t *self, float goal_angle, float 
  * side for up to 1400 units, each standing in the other's straight step. Passing on the side away from each other
  * parts them, and the rule agrees for both. */
 static int move_crossing_side(edict_t const *self, edict_t const *b, float goal_angle) {
-    if (!b || !b->goalentity || !unit_is_walking(b))
+    if (!b || !b->goalentity || !(unit_is_walking(b) || S_AttackMoveWalking(b)))
         return 0;
     vec2_t const fwd = { cosf(goal_angle), sinf(goal_angle) };
     vec2_t const theirs = Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2);
@@ -1288,8 +1294,12 @@ static int move_crossing_side(edict_t const *self, edict_t const *b, float goal_
 static void move_ask_yield(edict_t const *self, edict_t *b) {
     /* A walker still waiting on its route cannot be overtaken yet.
      * A pass used to postpone its grant for another full stand (#1228). */
-    if (move_is_active_order_walk(b) && (b->movement->path_request || b->movement->nav_state == MOVE_NAV_WAITING))
+    if (move_on_group_leg(b) && (b->movement->path_request || b->movement->nav_state == MOVE_NAV_WAITING))
         return;
+    /* Formation attack moves already queue by rank. Stopping a neighbour in the same row
+     * as well made both files reverse while detouring around their standing front. */
+    if (S_AttackMoveWalking(b) && b->movement->group_move_id && self->movement &&
+        b->movement->group_move_id == self->movement->group_move_id) return;
     if (unit_current_speed(b) <= unit_current_speed(self) && level.time >= b->movement->yield_until + MOVE_YIELD_REST)
         b->movement->yield_until = level.time + MOVE_YIELD_TIME;
 }
@@ -1301,7 +1311,7 @@ static void move_ask_yield(edict_t const *self, edict_t *b) {
  * 3.7 s before 1.29.2's. A faster walker never stands for a slower one: the overtaken Peasant stepping back round
  * the Footman passing it did not stop the Footman. Returns the heading the stepping walker took. */
 static float move_step_round(edict_t const *self, edict_t *b, float angle) {
-    if (b && b->movement && b->s.player == self->s.player && move_is_active_order_walk(b))
+    if (b && b->movement && b->s.player == self->s.player && move_on_group_leg(b))
         move_ask_yield(self, b);
     return angle;
 }
@@ -1400,7 +1410,7 @@ static float move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
     uint32_t const count = gi.BoxEdicts(&box, trymove_colliders, MAX_MOVE_COLLIDERS, filter_blockers);
     FOR_LOOP(i, count) {
         edict_t *b = trymove_colliders[i];
-        if (b->s.player != self->s.player || !move_is_active_order_walk(b) || !b->goalentity || !move_cell_walker(b) ||
+        if (b->s.player != self->s.player || !move_on_group_leg(b) || !b->goalentity || !move_cell_walker(b) ||
             !b->movement)
             continue;
         vec2_t const off = Vector2_sub(&b->s.origin2, step);
@@ -1418,7 +1428,7 @@ static float move_yield_ahead(edict_t *self, vec2_t const *step, float angle) {
         /* #1608. Once a side hop entered the next row, walkers still in
          * the old row pulled it sideways again. Count the nearest lane
          * for level-speed steering, keeping swept contact at full width. */
-        if (fabsf(across) >= lane_width) continue;
+        if (fabsf(across) >= lane_width || S_MoveSeparateColumns(self, b)) continue;
         bool const level_speed = unit_current_speed(b) == unit_current_speed(self);
         if (level_speed && fabsf(across) >= CM_PathCellWorldSize() * 0.5f) continue;
         float const gap = level_speed ? ahead + unit_movedistance(self) : ahead;
@@ -1451,7 +1461,7 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     if (policy == MOVE_AVOID_RESOURCE_WORKER)
         return unit_worker_desired_heading(self, goal_angle, dist);
     if (move_is_valid_policy(self, &straight, collision_policy, true)) {
-        if (self->goalentity && collision_policy == MOVE_COLLIDE_UNITS && move_is_active_order_walk(self) &&
+        if (self->goalentity && collision_policy == MOVE_COLLIDE_UNITS && move_on_group_leg(self) &&
             move_cell_walker(self))
             return move_yield_ahead(self, &straight, goal_angle);
         return goal_angle;
@@ -1471,13 +1481,13 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     /* #1608, ally-boxed-side.j X. At a perpendicular crossing one walker holds its line for
      * 0.15 s. Closing the gap with a partial step would force the other to slide off its line. */
     if (b && b->movement && b->s.player == self->s.player && move_cell_walker(self) && move_cell_walker(b) &&
-        move_is_active_order_walk(self) && move_is_active_order_walk(b) && b->movement->yield_until <= level.time &&
+        move_on_group_leg(self) && move_on_group_leg(b) && b->movement->yield_until <= level.time &&
         Vector2_dot(&fwd, &ahead) > 0 && Vector2_dot(&ahead, &along) < 0 &&
         fabsf(Vector2_dot(&fwd, &along)) < EPSILON * Vector2_len(&along)) {
         self->movement->yield_until = level.time + 5 * MOVE_TURN_STEP;
         return goal_angle;
     }
-    if (b && move_cell_walker(self) && move_cell_walker(b) && move_is_active_order_walk(b) &&
+    if (b && move_cell_walker(self) && move_cell_walker(b) && move_on_group_leg(b) &&
         b->movement->blocked_frames < MOVE_CLOSE_UP_PINNED && unit_current_speed(b) >= unit_current_speed(self) &&
         Vector2_dot(&fwd, &along) > 0 && Vector2_dot(&fwd, &ahead) > 0 &&
         (self->movement->yield_until <= self->movement->leg_started ||
@@ -1489,7 +1499,8 @@ static float unit_desired_heading(edict_t *self, float goal_angle, float dist,
     if (policy == MOVE_AVOID_GENERIC && collision_policy == MOVE_COLLIDE_UNITS && move_wait_at_blocker(self, b))
         return self->facing;
     /* A walker standing aside for this one (move_step_round) is passed as a standing unit is, not waited behind. */
-    if (b && unit_is_walking(self) && unit_is_walking(b) && !(b->movement && b->movement->yield_until > level.time) &&
+    if (b && (unit_is_walking(self) || S_AttackMoveWalking(self)) &&
+        (unit_is_walking(b) || S_AttackMoveWalking(b)) && !(b->movement && b->movement->yield_until > level.time) &&
         unit_current_speed(self) > unit_current_speed(b)) {
         max_rings = MOVE_SLIDE_RINGS_YIELD;
     }
@@ -2085,7 +2096,7 @@ static bool move_departure_held(edict_t *self) {
     uint32_t const n = move_pile_neighbours(self);
     FOR_LOOP(i, n) {
         edict_t *b = trymove_colliders[i];
-        if (!move_is_active_order_walk(b) || !b->movement || !b->goalentity ||
+        if (!move_on_group_leg(b) || !b->movement || !b->goalentity ||
             b->movement->blocked_frames >= MOVE_CLOSE_UP_PINNED) continue;
         box2_t const held = G_FootprintBox(&b->s.origin2, b->collision);
         vec2_t const along = Vector2_sub(&b->goalentity->s.origin2, &b->s.origin2);
@@ -2158,6 +2169,12 @@ static bool move_round_rear(edict_t *ent) {
     return false;
 }
 
+static bool move_open_column(edict_t *ent, vec2_t const *goal, vec2_t *dir) {
+    return !ent->movement->local_route.valid && move_on_group_leg(ent) && ent->goalentity &&
+        ent->goalentity->route && !ent->movement->group_move_id && move_cell_walker(ent) &&
+        !unit_is_flying(ent) && S_MoveColumnDirection(ent, goal, dir);
+}
+
 static bool move_take_departure(edict_t *ent) {
     if (!ent->movement->path_request && ent->movement->nav_state != MOVE_NAV_SIDE_HOP) return false;
     move_serve_paths();
@@ -2168,6 +2185,11 @@ static bool move_take_departure(edict_t *ent) {
         float const distance = unit_movedistance(ent);
         if (distance <= 0) return false;
         ent->movement->flow_direct = true;
+        /* Choose the route from the requested row. A side hop out of a pile can
+         * itself cross the next row boundary before the first forward step. */
+        vec2_t dir;
+        if (ent->goalentity && !ent->movement->path.valid)
+            move_open_column(ent, &ent->goalentity->s.origin2, &dir);
         unit_apply_heading(ent, &hop, MOVE_AVOID_STATIC_ONLY);
         /* A turn outside PropWindow spends the tick without taking the hop.
          * Keep the request so the side is checked again before stepping. */
@@ -2198,7 +2220,7 @@ static bool move_take_departure(edict_t *ent) {
 static bool move_path_granted(edict_t *self) {
     move_serve_paths();
     if (!self->movement->path_request) return true;
-    if (!level.paths.left || (move_is_active_order_walk(self) && self->movement->yield_until > level.time)) return false;
+    if (!level.paths.left || (move_on_group_leg(self) && self->movement->yield_until > level.time)) return false;
     move_grant_path(self);
     return true;
 }
@@ -2393,12 +2415,15 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
      * field's adjusted endpoint; it continues toward the real target and the
      * attack range check decides when to engage. */
     if (CM_LineIsPathableForRadiusFlags(&self->s.origin2, goal, radius, blocked_flags)) {
-        move_local_route_clear(self);
         self->movement->flow_direct = true;
         self->movement->nav_state = MOVE_NAV_MOVING;
-        dir = to_goal;
+        if (!move_open_column(self, goal, &dir)) {
+            move_local_route_clear(self);
+            dir = to_goal;
+        }
     } else {
         wc3LocalRoute_t const *local = &self->movement->local_route;
+        if (!local->valid) self->movement->path.valid = false; /* a blocked column needs a new turn */
         uint32_t heatmap = M_RefreshHeatmapForMover(self, self->goalentity, radius);
         self->movement->flow_generation = heatmap;
         if (!heatmap) {
@@ -2446,7 +2471,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
         } else {
             /* #1430. Cell walkers keep their columns on long point orders.
              * Applying this to body routes lengthened the Lost Temple approaches. */
-            if (!move_is_active_order_walk(self) || !self->goalentity->route || !move_cell_walker(self) ||
+            if (!move_on_group_leg(self) || !self->goalentity->route || !move_cell_walker(self) ||
                 !CM_FlowStraightStep(heatmap, &self->s.origin2, &dir))
                 dir = get_flow_direction(heatmap, self->s.origin.x, self->s.origin.y);
             if (Vector2_len(&dir) <= 0.001f) {
@@ -3737,14 +3762,20 @@ static bool move_point_walk(edict_t *ent) {
     return (id == G_OrderId("move") || id == G_OrderId("smart") || id == G_OrderId("attack")) &&
         G_GetIssuedOrderPoint(ent, &point) && Vector2_distance(&point, &ent->goalentity->s.origin2) < EPSILON &&
         move_goal_is_waypoint(ent->goalentity) && !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) &&
-        !move_cell_walker(ent) && !unit_is_flying(ent);
+        !unit_is_flying(ent);
 }
 
 /* #1601, #2024. The last update of a walk can end short of the target cell centre. */
-static float move_point_travel(edict_t *ent, float dist, float step) {
-    uint32_t const phase = dist <= MOVE_POINT_RANGE ? 0 : move_step_phase(ent);
-    float const ms = MAX(0.0f, dist - MOVE_POINT_RANGE) * FRAMETIME / step;
+static float move_update_travel(uint32_t phase, float dist, float step) {
+    if (dist <= MOVE_POINT_RANGE) return 0;
+    float const ms = (dist - MOVE_POINT_RANGE) * FRAMETIME / step;
     return (ceilf((phase + ms) / MOVE_TURN_STEP) * MOVE_TURN_STEP - phase) * step / FRAMETIME;
+}
+
+/* Intermediate points use the forward step starting on this frame. The final arrival
+ * check accounts for the step since the previous frame. */
+static float move_point_travel(edict_t *ent, float dist, float step) {
+    return move_update_travel(move_step_phase(ent), dist, step);
 }
 
 static float move_item_share(edict_t *ent, float before);
@@ -3768,13 +3799,17 @@ bool S_MovePointArrival(edict_t *ent, float step) {
     vec2_t const dir = Vector2_sub(goal, &ent->s.origin2);
     float const dist = Vector2_len(&dir);
     if (step <= 0 || dist > step + MOVE_POINT_RANGE || !ent->movement ||
+        (move_cell_walker(ent) && ent->movement->leg_started == level.time) ||
         !move_point_walk(ent) || move_arrival_turn_pending(ent, goal) ||
         !move_should_arrive(ent, step + MOVE_POINT_RANGE) || !M_MoveIsValid(ent, goal))
         return false;
     float const travel = move_point_travel(ent, dist, step);
     if (travel > step) return false;
+    /* A cell walker also stops short on a free approach (td-wave.j). It can walk through
+     * an idle unit on the way, but the last update must leave it a free cell of its own. */
+    vec2_t const at = dist > 0 ? Vector2_mad(&ent->s.origin2, MIN(travel / dist, 1.0f), &dir) : ent->s.origin2;
+    if (move_cell_walker(ent) && !G_CanRepositionUnitAt(ent, &at)) return false;
     if (travel > 0 && dist > 0) {
-        vec2_t const at = Vector2_mad(&ent->s.origin2, MIN(travel / dist, 1.0f), &dir);
         if (!M_MoveIsValid(ent, &at)) return false;
         unit_commit_step(ent, &at);
     }
@@ -3796,48 +3831,34 @@ static void move_finish_arrival(edict_t *ent) {
  * free spot. It still yields on the way and turns back towards the click before standing. */
 static bool move_cell_arrival(edict_t *ent, float distance, float step) {
     vec2_t const *goal = &ent->goalentity->s.origin2, *at = &ent->s.origin2;
-    vec2_t spot, here;
+    vec2_t spot;
     if (distance > MOVE_CROWD_REACH || !move_goal_is_waypoint(ent->goalentity) || !move_cell_walker(ent))
         return false;
-    if (!CM_LineIsPathableForRadiusFlags(at, goal, 0, M_UnitStaticPathingFlags(ent)) ||
-        !G_FindUnitUnstuckPosition(ent, goal, &spot) || Vector2_distance(&spot, goal) < 0.01f)
-        return false;
-    /* A walker behind a deep crowd needs a free square in the same
-     * ring. Radial distance alone let the tail stand outside it. */
-    box2_t const click = G_FootprintBox(goal, 0), current = G_FootprintBox(at, 0);
-    vec2_t const center = Box2_center(&click);
-    vec2_t const slot = Vector2_sub(&spot, &center), offset = Vector2_sub(&current.min, &click.min);
-    float const radius = MAX(fabsf(slot.x), fabsf(slot.y));
-    float const ring = Vector2_distance(&spot, goal);
-    if (distance > ring + step) return false;
-    if (MAX(fabsf(offset.x), fabsf(offset.y)) == radius &&
-        (radius <= CM_PathCellWorldSize() || distance >= ring || Box2_containsPoint(&current, &spot)) &&
-        G_FindUnitUnstuckPosition(ent, at, &here)) {
-        /* Two arrivals can be in one cell. In the centred wave walker
-         * 13 stood in its first free neighbour, (48,144), beside 8.
-         * Do not jump a second ring or cross blocked terrain. */
-        vec2_t const mid = Box2_center(&current), delta = Vector2_sub(&here, &mid);
-        if ((Vector2_distance(at, &here) <= EPSILON ||
-             (radius > CM_PathCellWorldSize() && Vector2_distance(&here, goal) >= distance)) &&
-            MAX(fabsf(delta.x), fabsf(delta.y)) <= CM_PathCellWorldSize() &&
-            CM_LineIsPathableForRadiusFlags(at, &here, 0, M_UnitStaticPathingFlags(ent))) {
-            float const facing = atan2f(goal->y - here.y, goal->x - here.x);
-            unit_turn_toward(ent, facing, move_turn_count(0));
-            if (fabsf(angle_wrap(facing - ent->facing)) > EPSILON)
-                move_stand_without_translation(ent);
-            else {
-                if (Vector2_distance(at, &here) > EPSILON) unit_commit_step(ent, &here);
-                move_finish_arrival(ent);
-            }
-            return true;
+    moveCellGoal_t const action = S_MoveCellGoal(ent, step, &spot);
+    if (action == MOVE_CELL_NONE) return false;
+    if (action == MOVE_CELL_STOP) {
+        float const facing = atan2f(goal->y - spot.y, goal->x - spot.x);
+        unit_turn_toward(ent, facing, move_turn_count(0));
+        if (fabsf(angle_wrap(facing - ent->facing)) > EPSILON)
+            move_stand_without_translation(ent);
+        else {
+            if (Vector2_distance(at, &spot) > EPSILON) unit_commit_step(ent, &spot);
+            move_finish_arrival(ent);
         }
+        return true;
     }
     if (ent->movement->yield_until > level.time) {
         move_stand_without_translation(ent);
         return true;
     }
     unit_changeangle_towards_point(ent, &spot);
-    unit_moveindirection(ent);
+    /* A full step can skip over the free cell and make the next update turn back.
+     * The outside corner is only a steering point, so keep going past it. */
+    float const left = Vector2_distance(at, &spot);
+    if (action == MOVE_CELL_APPROACH && step > 0 && left > MOVE_POINT_RANGE && left < step + MOVE_POINT_RANGE)
+        move_step_share(ent, MIN(1.0f, move_point_travel(ent, left, step) / step));
+    else
+        unit_moveindirection(ent);
     return true;
 }
 
@@ -3854,6 +3875,14 @@ static float move_item_share(edict_t *ent, float before) {
 
 void S_MoveChaseStep(edict_t *self, float before) {
     move_step_share(self, move_idle_start(self) ? move_item_share(self, before) : 1.0f);
+}
+
+/* Attack-move shares the yield stand with plain Move so crossing and overtaken walkers hold their line (#2738). */
+bool S_MoveYieldStand(edict_t *self) {
+    if (!self || !self->movement || self->movement->yield_until <= level.time) return false;
+    if (self->movement->path_request) unit_facefrom(self, self->movement->leg_started);
+    move_stand_without_translation(self);
+    return true;
 }
 
 /* Resource approaches use the same first movement update as a point walk.
@@ -3940,6 +3969,9 @@ static void ai_move_walk(edict_t *ent) {
     }
 
     bool const item = S_SpellIsItemApproach(ent->goalentity);
+    bool const first = ent->movement->last_distance < 0 && level.time - ent->movement->leg_started <= FRAMETIME;
+    bool const at_turn = ent->movement->flow_direct && ent->movement->path.valid &&
+        Vector2_distance(&ent->s.origin2, &ent->movement->path.waypoint) <= MOVE_POINT_RANGE;
     bool const starting = move_timed_point(ent) &&
         !memcmp(&ent->movement->last_origin, &ent->s.origin2, sizeof(vec2_t));
     if (starting && !move_turn_count(ent->movement->leg_started)) return;
@@ -4021,12 +4053,8 @@ static void ai_move_walk(edict_t *ent) {
         blocked = move_count_blocked(ent, distance, move_distance, crowd);
         /* Another walker is stepping round this one (move_step_round): stand and keep the order. The stand counts as
          * a stalled step does, so one standing at the crowd on its goal settles there as a blocked one would. */
-        if (ent->movement->yield_until > level.time) {
-            if (ent->movement->path_request) unit_facefrom(ent, ent->movement->leg_started);
-            if (blocked && crowd)
-                move_finish_arrival(ent);
-            else
-                move_stand_without_translation(ent);
+        if (S_MoveYieldStand(ent)) {
+            if (blocked && crowd) move_finish_arrival(ent);
             return;
         }
 
@@ -4164,8 +4192,14 @@ static void ai_move_walk(edict_t *ent) {
         if (blocked)
             ent->movement->blocked_frames = 0;
         float const reach = S_SpellCorpseReach(ent);
-        float const share = reach > 0 ? move_reach_share(ent, reach) : item || starting ? move_item_share(ent, before) :
-                            departing ? move_turn_share(ent, before) : 1.0f;
+        float share = reach > 0 ? move_reach_share(ent, reach) : item || starting ? move_item_share(ent, before) :
+                      departing ? move_turn_share(ent, before) : 1.0f;
+        /* Starting a sector search takes until the next movement update. The td-wave.j
+         * walkers first moved at 1.02 and left the next sector turn at 3.51. */
+        if ((first || at_turn) && ent->movement->flow_direct && ent->movement->path.valid) {
+            uint32_t const at = first ? ent->movement->leg_started : level.time;
+            share = MIN(share, (FRAMETIME - (S_NextMoveUpdate(at) - at)) / (float)FRAMETIME);
+        }
         move_step_share(ent, share);
     }
 }

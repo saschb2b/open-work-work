@@ -678,6 +678,7 @@ bool S_AttackMoveWalking(edict_t const *unit);
 uint32_t S_NextMoveUpdate(uint32_t from);
 void S_FinishPointTurn(edict_t *unit);
 void S_MoveChaseStep(edict_t *unit, float before);
+bool S_MoveYieldStand(edict_t *unit);
 bool S_MoveToLoadRange(edict_t *unit, float reach);
 void S_MoveToPawnRange(edict_t *unit, float reach);
 void S_MoveToTreeEdge(edict_t *self, vec2_t const *edge);

@@ -2414,8 +2414,8 @@ TEST(wc3_combat, hero_strip_levels_reconciles_spent_skill_ranks) {
     free_slk_rows(rows);
 }
 
-/* Attack timing: after damage point, the next swing must wait for both the
- * remaining weapon cooldown and the authored backswing. */
+/* Without a continuing target, recovery retains both the remaining weapon cooldown
+ * and the authored backswing. Repeated attacks in reach are timed in t_attack_swing_rate.c. */
 TEST(wc3_combat, attack_recovery_respects_cooldown_and_backswing) {
     edict_t *u              = make_combat_unit(MAKEFOURCC('h','f','o','o'), 420.0f, 0.0f, 0.0f);
     u->unit_state->attack1.cooldown = 1.5f;
@@ -2431,8 +2431,7 @@ TEST(wc3_combat, attack_recovery_respects_cooldown_and_backswing) {
     attack_ranged_cooldown(u);
     T_FEQ(u->wait, 0.8f, 0.001f);   /* backswing wins */
 
-    /* If cooldown has elapsed by damage point but backswing remains, the
-     * attack still cannot begin its next swing before backswing completes. */
+    /* A spent weapon cooldown alone does not end recovery without a target. */
     u->unit_state->attack_cooldown_end_time = G_Time();
     u->unit_state->attack1.cooldown = 0.4f;
     u->unit_state->attack1.damagePoint = 0.5f;
@@ -2569,8 +2568,9 @@ TEST(wc3_combat, attack_animation_end_does_not_restart_expired_swing_cooldown) {
     attacker->currentmove->think(attacker);
     T_ASSERT(target->health.value < target->health.max_value);
 
-    /* Ability think observes the expired cooldown before the attack animation
-     * ends. Recovery must still recognize the move as an existing swing. */
+    /* The target has left reach, so this is recovery, not another swing on the same
+     * target. The animation end must preserve the expired deadline and remaining backswing. */
+    target->s.origin2.x = 500.0f;
     level.time = swing_cooldown_end + 100;
     attacker->currentmove->think(attacker);
     T_ASSERT((int32_t)(attacker->unit_state->attack_cooldown_end_time - G_Time()) <= 0);

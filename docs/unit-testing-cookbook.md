@@ -80,6 +80,7 @@ State that outlived a test and broke another, and where it is reset now:
 | State | Broke | Reset |
 |---|---|---|
 | The HUD frame write list (`hud.c`), NULL until a layout was written | `wc3_game.hud_disabled_button_*` crashed alone | `reset_test_state` |
+| The cached Messaging bindings after a dialog test cleared the templates | Run `wc3_chat_dialog.no_other_human_greys_send_to_player`, `wc3_dialog.displaying_choice_suppresses_pending_result_fallback`, then `wc3_chat_dialog.a_pick_sets_enter_target_and_refreshes_the_dialog`. The last test dereferenced a missing popup menu. | Clear `hud.chat` in `reset_test_state` so the first request binds it again. |
 | `currentplayer`, GetLocalPlayer's player | `GetLocalPlayer()` blocks ran for the wrong player | `reset_test_state` |
 | The pathing map, a 10x10 one from `wc3_pathfinding` | units outside it could not move | `reset_test_state` (no map, as at start) |
 | `g_models[]`, filenames cached at indices a `game_test_media.ModelIndex` stub handed out | a later model got another model's sequences | `reset_test_state` (`G_FreeModels`) |

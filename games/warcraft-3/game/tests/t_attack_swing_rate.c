@@ -7,7 +7,7 @@
  * agility: 0.994 s) whose Attack sequence lasts 1.167 s swung about every 1.2 s: in
  * tools/parity/probes/ai-cast-wind-walk-after.j his Footman lost life in each of 1.29.2's first six seconds and in five
  * of ours. Covered through the real thinkers (G_RunEntities): a 1.0 s cooldown under a 1.167 s animation, a hero's
- * agility shortening the cooldown, a backswing longer than the cooldown still holding the next swing, and an animation
+ * agility shortening the cooldown, a backswing cut short by the next swing, and an animation
  * shorter than the cooldown waiting in "stand ready" as before. A shot already enters recovery at release.
  *
  * Swings start on a 100 ms tick, the first at or after the weapon's deadline: 0.994 s apart in 1.29.2, 1.0 s here. A
@@ -142,15 +142,43 @@ TEST(wc3_attack_swing_rate, agility_shortens_the_swing_below_its_animation) {
     game.constants.agiAttackSpeedBonus = bonus, game.constants.combatConstantsLoaded = loaded;
 }
 
-/* A backswing past the cooldown still holds the next swing: the hit on the third tick (0.25 s) and 0.55 s after it,
- * the next swing on the ninth, where the cooldown is 0.5 s. */
-TEST(wc3_attack_swing_rate, the_backswing_still_holds_the_next_swing) {
+/* Measured in 1.29.2 (td-wave.j and the equivalent melee pair): backswing never delays the
+ * next swing on a continuing target. Melee cool=0.5, dmgpt=0.25, backSw=0.55 swung every 0.500 s;
+ * ranged cool=0.1, dmgpt=0.3, backSw=0.3 or 0.8 swung every 0.320 s; cool=0.4 swung every 0.400 s. */
+TEST(wc3_attack_swing_rate, backswing_does_not_delay_the_next_swing) {
     edict_t *target, *unit;
     uint32_t ends[SR_SWINGS + 1];
     sr_begin(SR_SWING);
     unit = sr_attacker(0.5f, 0.25f, 0.55f, &target);
     T_ASSERT(sr_time_swings(unit, ends));
-    sr_expect_gaps(ends, 900, 900);
+    sr_expect_gaps(ends, 500, 500);
+}
+
+/* A model without a finite sequence enters recovery at damage point. It has the same
+ * deadlines as a model still playing Attack, even if cooldown expires on the hit's tick. */
+TEST(wc3_attack_swing_rate, a_short_sequence_repeats_twenty_ms_after_its_hit) {
+    edict_t *target;
+    uint32_t ends[SR_SWINGS + 1];
+    sr_begin(0);
+    edict_t *unit = sr_attacker(0.1f, 0.5f, 0.8f, &target);
+    T_ASSERT(sr_time_swings(unit, ends));
+    sr_expect_gaps(ends, 520, 520);
+    T_ASSERT(target->health.value < SR_LIFE - (SR_SWINGS - 1) * SR_HIT);
+}
+
+TEST(wc3_attack_swing_rate, fast_tower_cooldown_below_damage_point_cuts_backswing) {
+    edict_t *target, *unit;
+    uint32_t ends[SR_SWINGS + 1];
+    sr_begin(SR_SWING);
+    unit = sr_unit(SR('h', 'c', 't', 'w'), 0, 0);
+    unit->aiflags |= AI_IMMOBILE;
+    target = sr_unit(SR('h', 'f', 'o', 'o'), 300.0f, SR_FOE);
+    unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_CHAOS, .weapon = WPN_MSPLASH, .damageBase = SR_HIT,
+        .numberOfDice = 1, .sidesPerDie = 1, .cooldown = 0.1f, .damagePoint = 0.3f, .backswingPoint = 0.8f,
+        .range = 800.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND, .projectile = { .speed = 700.0f });
+    order_attack(unit, target);
+    T_ASSERT(sr_time_swings(unit, ends));
+    sr_expect_gaps(ends, 320, 320);
 }
 
 /* An animation shorter than the cooldown: the unit stands ready after it and swings once per cooldown, as before. */

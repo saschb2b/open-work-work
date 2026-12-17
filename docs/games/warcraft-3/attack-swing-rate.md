@@ -8,9 +8,10 @@ it. The code is `ai_melee`, `attack_swing_again`, `attack_melee_cooldown` and `a
 
 ## The rule
 
-- **A swing starts at the first 100 ms tick at which its weapon cooldown (`cool1` over the attack-speed divisor) and
-  the previous swing's backswing (`backSw1` over the divisor, from its hit) have both run out**, and the unit faces
-  its target. The attack animation does not hold it: the rest of a longer animation is cut by the next swing.
+- **A unit facing the same target in reach repeats at its weapon deadline.** Divide cooldown and damage point by
+  attack speed. A positive damage point sets a lower bound of 20 ms after the hit. Zero-point weapons keep their
+  instant release. A repeat can interrupt backswing. Chasing or ending the order still waits for backswing.
+  The [tower probe](tower-defense.md#what-to-measure) measures the two cases separately.
 - **The swing counts from its deadline, not from its tick** ([#1702](https://github.com/saschb2b/open-work-work/issues/1702)):
   the next deadline and the damage point carry the part of the tick that had passed, so swings come one cooldown
   apart on average. See [the carried deadline](#the-carried-deadline).
@@ -129,8 +130,9 @@ so the Blademaster swung every 1.2 s and a second without a hit came every 6 s.
 ## Tests
 
 `games/warcraft-3/game/tests/t_attack_swing_rate.c`, through the real thinkers: a 1.0 s cooldown under a 1.167 s
-animation swings every 1.0 s and hits three times in 3 s; agility brings it to 0.994 s; a backswing past the cooldown
-still holds the next swing; an animation shorter than the cooldown stands ready between swings.
+animation swings every 1.0 s and hits three times in 3 s. Agility brings it to 0.994 s. A melee swing with a
+0.25 s damage point and 0.55 s backswing repeats at its 0.5 s cooldown. A shorter animation stands ready between
+swings. `attack_run_windup` also handles a hit and the next deadline falling within one server frame.
 
 The first swing can start on a different tick even when the time from swing to hit agrees.
 In `tools/parity/probes/unit-idle-acquire.j` (#2269) the two Sorceresses face Footmen 200 east.
@@ -165,7 +167,7 @@ that tick, so every cooldown that is not a multiple of 0.1 s rounded up: a Footm
 Headhunter 2.400.
 
 Now `attack_carry` (`skills/s_attack.c`) gives the swing a lag: the time since its cooldown ran out, when that was
-within this tick and after its backswing. It applies to an attacker that faced its target before this tick's turn
+within this tick. It applies to an attacker that faced its target before this tick's turn
 (`attack_turn_carry`, from `ai_melee_cooldown`, `ai_ranged_cooldown` and `attack_swing_again`), and to the swing the
 animation's end starts (`attack_melee_cooldown`, `attack_ranged_cooldown`). `attack_swing` then backdates the
 cooldown deadline and the hit time by it. A shot's rest of cooldown counts from its release time (`attack_hit_time`,
@@ -174,7 +176,7 @@ carried) instead of the release tick.
 What stays on the tick:
 - the swing itself, its `EVENT_PLAYER_UNIT_ATTACKED`, its animation and its hit's `EVENT_UNIT_DAMAGED`;
 - the lag never reaches a tick, and a swing held longer (a turn, an autocast) carries nothing;
-- a backswing that holds the next swing ends a backswing after its hit's tick and carries nothing (not measured).
+- backswing after a hit still gates a chase or order completion when the target leaves reach or dies.
 
 The same probe, native, mean gap over 40 s (`build`-local `cadence.py`; the native window ends on ticks, so 0.1 s over
 about 25 swings, 0.004, is noise):
@@ -301,9 +303,9 @@ a Footman at 0.5, 2.2 and 4.0 s. Only the Destroyer attacked the summon. Compare
 `devour swing` rows as well as life and the Priest's and Necromancer's current orders every 0.5 s.
 
 **An attacker plays its whole attack sequence after the hit or the shot, past `dmgpt` + `backSw`, until the
-sequence's own end; then it stands ready until the next swing.** What cuts it in 1.29.2: the next swing (cooldown and
-backswing both run out), a stop or any new order (at once), a chase of a target that left the weapon's range (after
-the backswing). The sequence plays at its own speed; whether an attack-speed bonus speeds it up is not measured.
+sequence's own end, then stands ready until the next swing.** In 1.29.2 the next swing at the weapon deadline,
+a stop or any new order can interrupt it immediately. A chase of a target that left the weapon's range waits for
+the backswing. The sequence plays at its own speed. The effect of an attack-speed bonus on the animation is unmeasured.
 
 Measured with `tools/parity/probes/attack-animation-tail.j` (December 2026): the probe spliced into Lost Temple
 (`oww_parity.prepare`), run with `tools/oww.py retail MAP --result attackanimtail.txt --fullscreen --size 800x600
@@ -321,8 +323,8 @@ Measured with `tools/parity/probes/attack-animation-tail.j` (December 2026): the
 Open Work Work's melee swing already ran to its sequence's end (the attack move's endfunc,
 `attack_melee_cooldown`). A shot entered its "stand ready" recovery at the release (`throw_missile`), so the Firelord's
 throw was cut right after the lava ball left. Now a shot stays in the attack move ("attack range") like a swing:
-`ai_ranged` holds the backswing, gives the autocast turn, and starts the next shot through `attack_swing_again` when
-cooldown and backswing have run out, cutting a sequence longer than the cooldown; the sequence's end
+`ai_ranged` gives the autocast turn and starts the next shot through `attack_swing_again` when the weapon is ready,
+cutting a sequence longer than the cooldown. The sequence's end
 (`attack_ranged_cooldown`) enters recovery. A model without a finite attack sequence still enters recovery at the
 release. Test: `games/warcraft-3/game/tests/t_attack_animation_tail.c`.
 
