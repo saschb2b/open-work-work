@@ -27,6 +27,7 @@
   tools/oww.py retail MAP --video F.mkv --audio F.wav  record its screen (ffmpeg) and its sound (PipeWire)
   tools/oww.py retail --cleanup                     stop what ended retail runs left behind
   tools/oww.py parity PROBE [--ensure|--record]     compare a probe by name or path with retail
+  tools/oww.py tower-bench [--ensure|--record]      compare engine combat rules on an isolated tower range
   tools/oww.py loop [PATTERN [PROBE]]               check, test, optionally replay. No arguments repeats the selection
   tools/oww.py loop 'wc3_current_order_idle.*' current-order  after parity current-order --ensure
   tools/oww.py queue [--claim AREA | --release]     coordinate parity and bug work across worktrees
@@ -869,11 +870,13 @@ def main() -> int:
     cast.add_argument("--lan", help="also accept viewers on this machine's private LAN IPv4 address")
     p = sub.add_parser("parity", help="compare a Probe_Start script with a local retail reference")
     p.add_argument("probe", type=Path, help="probe name (e.g. handicap) or path to a JASS file")
-    recording = p.add_mutually_exclusive_group()
-    recording.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
-    recording.add_argument("--ensure", action="store_true", help="measure twice only if the reference is absent")
-    p.add_argument("--timeout", type=float, default=120.0,
-                   help="seconds a retail run may take; raise it for a probe that writes its file later than ~115 s")
+    bench = sub.add_parser("tower-bench", help="measure tower damage, targeting and effects on a generated flat map")
+    bench.add_argument("--misc", type=Path, help="override gameplay constants with this local war3mapMisc.txt")
+    for parser in (p, bench):
+        recording = parser.add_mutually_exclusive_group()
+        recording.add_argument("--record", action="store_true", help="measure twice on retail before comparing")
+        recording.add_argument("--ensure", action="store_true", help="measure twice only if the reference is absent")
+        parser.add_argument("--timeout", type=float, default=120.0, help="seconds each retail run may take")
     loop = sub.add_parser("loop", help="repeat build check, a test pattern and optional native probe replay")
     loop.add_argument("pattern", nargs="?", help="test glob. Omit all arguments to repeat the previous selection")
     loop.add_argument("probe", nargs="?", type=Path, help="optional probe name or file. Requires a recorded reference")
@@ -1043,9 +1046,12 @@ def main() -> int:
         ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
         print(text)
         return 0 if ok else 1
-    if args.cmd in ("parity", "loop", "queue"):
+    if args.cmd in ("parity", "loop", "queue", "tower-bench"):
         import sqlite3
         try:
+            if args.cmd == "tower-bench":
+                import oww_tower_bench
+                return oww_tower_bench.run(args)
             if args.cmd != "queue":
                 import oww_parity
                 if args.cmd == "loop":

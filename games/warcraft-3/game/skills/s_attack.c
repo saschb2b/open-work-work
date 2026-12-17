@@ -377,10 +377,11 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     vec2_t aim;
 
     if (!ent || !desc || (!desc->target && !desc->fixed_target)) return;
+    if (desc->attack && !desc->fixed_target && S_OrbBlocksWeapon(ent, desc->attack->weapon)) return;
     rocket = G_Spawn();
     if (!rocket) return;
-    /* Afak supplies its own homing splash only on paid shots, even on a Destroyer with an msplash weapon. */
-    bool const msplash = desc->attack && desc->attack->weapon == WPN_MSPLASH &&
+    /* Orb of Fire replaces the weapon rings. Afak supplies its own homing splash only on paid shots. */
+    bool const msplash = desc->attack && desc->attack->weapon == WPN_MSPLASH && !S_FireOrb(ent).level &&
         !(desc->allow_destroyer_orb && S_ResolveAbilityAlias(ent, MAKEFOURCC('A','f','a','k')).level);
     UnitProfile_t const *profile = ent->data.UnitProfile;
     bool const fixed_splash = msplash && desc->target && profile && profile->id &&
@@ -796,7 +797,7 @@ bool G_AttackTypeDamageMultiplierIsDefault(uint32_t atk, uint32_t def) {
 
 /* Apply the Warsmash/WC3 damage formula: active attack×defense multiplier,
  * then numeric armor. Positive armor is 1/(1+K*A); negative armor uses the
- * Warcraft exponential curve 2-(1-K)^(-A). Result remains minimum 1 for the
+ * fixed Warcraft penalty curve. Result remains minimum 1 for the
  * existing Open Work Work physical-attack contract. */
 static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk);
 float G_AttackDamage(edict_t *attacker, edict_t *target, float base) {
@@ -808,13 +809,16 @@ float G_AttackDamageWithType(edict_t *attacker, edict_t *target, float base, uin
     return attack_damage_type(attacker, target, base, type);
 }
 
-/* Numeric armor's damage factor: positive armor 1/(1+K*A), negative armor 2-(1-K)^(-A), K = Misc.DefenseArmor. Hits
- * and the armor tooltip (hud_infopanel.c) share it. */
+/* Hits and the armor tooltip (hud_infopanel.c) share this factor. With DefenseArmor=0.10
+ * 1.29.2 took 71.43 at +4 but still 121.925 at -4. The penalty uses the stock curve
+ * truncated to five decimals, measured at every whole point from 0 through -20. */
 float S_ArmorDamageFactor(float armor) {
     float const k = game.constants.combatConstantsLoaded ? game.constants.defenseArmor : 0.06f;
+    if (armor >= 0.0f) return 1.0f / (1.0f + armor * k);
     /* Fix (#1669): negative armor counts in whole points toward zero and stops at NEGATIVE_ARMOR_CAP, as in 1.29.2
      * (combat-damage-table.j: -2.5 took 2 - 0.94^2, -30 as -20); the raw value took 2% more at -2.5, 13% at -30. */
-    return armor >= 0.0f ? 1.0f / (1.0f + armor * k) : 2.0f - powf(1.0f - k, MIN(truncf(-armor), NEGATIVE_ARMOR_CAP));
+    double const points = MIN(truncf(-armor), NEGATIVE_ARMOR_CAP);
+    return (float)(floor((2.0 - pow(0.94, points)) * 100000.0) / 100000.0);
 }
 
 static float attack_armor_factor(edict_t const *target) { return S_ArmorDamageFactor(G_UnitArmorValue(target)); }
@@ -1387,6 +1391,21 @@ static void attack_hit_reflect(edict_t *attacker, edict_t *target, float roll, f
         S_SpellDamage(attacker, target, barricades);
 }
 
+/* These weapons also exclude Poison and Feedback from the primary hit, even with no bystanders. */
+bool S_AttackHasArea(weaponType_t weapon) {
+    return weapon == WPN_MSPLASH || weapon == WPN_MBOUNCE || weapon == WPN_MLINE ||
+           weapon == WPN_ARTILLERY || weapon == WPN_ALINE;
+}
+
+/* The first direct Corruption hit already benefits from -5 armor. An effect's zero-damage
+ * trigger can remove either participant before the weapon event. */
+static bool attack_before_damage(edict_t *attacker, edict_t *target, abilityAliasRef_t frost) {
+    weaponType_t const weapon = attack_profile(attacker, target)->weapon;
+    if (weapon == WPN_MISSILE && frost.alias && !S_FrostBreathHit(attacker, target, frost)) return false;
+    if (S_AttackHasArea(weapon)) return weapon != WPN_MSPLASH || S_OrbOnHit(attacker, target);
+    return S_SlowPoisonOnHit(attacker, target) && S_OrbOnHit(attacker, target) && S_PoisonOnHit(attacker, target);
+}
+
 /* The hit after its misses were rolled: the splash resolver comes here for the aimed unit, whose roll it made.
  * Fix (#2217): 1.29.2 builds the hit from the raw roll: the percent bonuses on the roll, the flat bonuses added, then
  * critical strike, Hardened Skin, and last the attack type and armor (flat-bonus-armor.j, armor 10 = x0.625: Searing
@@ -1409,6 +1428,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     else
         damage *= 1.0f + status;
     float const reflected_roll = damage * hit->share;
+    weaponType_t const weapon = attack_profile(attacker, target)->weapon;
     abilityAliasRef_t breath = { 0 };
     damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
     /* Only one arrow modifier owns an empowered attack. A Black Arrow
@@ -1418,6 +1438,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
             ? S_SearingArrowDamage(attacker, damage) : damage;
         damage = after_searing + S_ColdArrowsBonus(attacker, target, &breath);
     }
+    if (!S_UnitInvulnerable(target) && !attack_before_damage(attacker, target, breath)) return;
     /* The bonus an ability adds to this attack (Wind Walk's backstab). */
     if (non_struct_enemy)
         damage += (float)S_UnitStatusAbilityEvent(attacker, A_ATTACK_DAMAGE_BONUS, NULL);
@@ -1429,10 +1450,15 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     /* A 40-point hit with Vampirism (+12) deals 32.5 at armor 10, not 37 (#2263). */
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;
+    float const mana = target->mana.value;
     damage = S_HumanAttackDamage(attacker, target, damage);
     if (damage <= 0.0f) return;
     /* Defend deflects a Piercing hit as it lands, once more after the missile's own roll (#1763). */
     if (S_DefendDeflectsHit(attacker, target, hit->atk, damage)) return;
+    /* Feedback burns mana before Defend, but only a landed normal or instant hit announces it.
+     * A blocked hit already has Defend's own zero event. */
+    if (target->mana.value < mana && (weapon == WPN_NORMAL || weapon == WPN_INSTANT) &&
+        !S_DisableEvent(target, attacker)) return;
     if (non_struct_enemy && !(attacker->aiflags & AI_ILLUSION) && !S_UnitPolymorphed(attacker)) {
         abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
         if (!bash.alias) bash = item_bash_ability(attacker);
@@ -1459,7 +1485,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     attack_lightning_effect(attacker, target);
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
-    if (breath.alias && !M_IsDead(target) && !S_FrostBreathHit(attacker, target, breath)) return;
+    if (weapon != WPN_MISSILE && breath.alias && !M_IsDead(target) && !S_FrostBreathHit(attacker, target, breath)) return;
     /* A swarm member has already flown on by impact. Credit only life lost to this hit, capped at lethal. */
     locustMember_t *member = G_GetLocustMember(attacker);
     if (member) member->damage_credit += MAX(0.0f, initial_health - MAX(0.0f, target->health.value));
@@ -1485,9 +1511,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     attack_hit_cleave(attacker, target, cleave_roll * critical, hit->atk);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
     S_MoonGlaiveAttack(attacker, target, damage);
-    S_SlowPoisonOnHit(attacker, target);
-    S_OrbOnHit(attacker, target);
-    S_PoisonOnHit(attacker, target);
+    S_OrbProc(attacker, target);
     {
         unitAttack_t const *profile = attack_profile(attacker, target);
         float const dealt_hp = MAX(0.0f, initial_health - target->health.value);
@@ -1505,6 +1529,8 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
 
 void S_ResolveAttackHitTyped(edict_t *attacker, edict_t *target, attackHit_t hit) {
     if (!attack_hit_valid(attacker, target)) return;
+    weaponType_t const weapon = attack_profile(attacker, target)->weapon;
+    if ((weapon == WPN_NORMAL || weapon == WPN_INSTANT) && S_OrbBlocksWeapon(attacker, weapon)) return;
     hit.share = attack_hit_share(attacker, target, false);
     if (hit.share > 0.0f) attack_hit_lands(attacker, target, &hit);
 }
@@ -1521,10 +1547,9 @@ void S_ResolveAttackHit(edict_t *attacker, edict_t *target, float damage) {
     S_ResolveAttackHitWithArrow(attacker, target, damage, 0, 0);
 }
 
-/* Target-compatible weapon data is shared by the damage roll and swarm
- * steering, including custom locust units with only Attack 2 enabled. */
-unitAttack_t const *S_LocustAttackWeapon(edict_t const *locust, edict_t const *target) {
-    return attack_profile(locust, target);
+/* Swarm steering and on-hit effects must use the same weapon slot as the damage roll. */
+unitAttack_t const *S_AttackWeapon(edict_t const *attacker, edict_t const *target) {
+    return attack_profile(attacker, target);
 }
 
 /* The swarm owns steering, so it has no monster attack move or goalentity to supply the weapon. */
@@ -1556,7 +1581,7 @@ void S_LocustAttackFire(edict_t *locust, edict_t *target, unitAttack_t const *at
  * own targs and a homing splash was enemies-only whatever its list said.
  * TODO: the attacker never takes its own splash, with or without `notself` in its list (the Cannon Tower's has it).
  * Whether retail lets a list without it hurt the attacker is not established. */
-static bool artillery_splash_target_allowed(edict_t *attacker, edict_t *target, uint32_t mask) {
+bool S_AttackAreaAllows(edict_t *attacker, edict_t *target, uint32_t mask) {
     bool own;
 
     if (!attacker || !target || !target->inuse || target == attacker || M_IsDead(target)) return false;
@@ -1641,7 +1666,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     if (share <= 0.0f) return;
     hit = MAKE(attackHit_t, .share = share, .atk = profile->attack_type, .arrow_code = arrow_code, .arrow_level = arrow_level);
 
-    FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, other == primary ? aimed : mask)) {
+    FILTER_EDICTS(other, S_AttackAreaAllows(attacker, other, other == primary ? aimed : mask)) {
         float const distance = splash_distance(other, impact, profile->fixed_splash, part);
         float factor, damage;
 
@@ -1696,7 +1721,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
             while (attacker->inuse) {
                 edict_t *next = NULL;
                 float best = 0.0f, damage;
-                FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, mask) &&
+                FILTER_EDICTS(other, S_AttackAreaAllows(attacker, other, mask) &&
                               other != primary && !G_IsDestructable(other)) {
                     float const ox = other->s.origin2.x - impact->x;
                     float const oy = other->s.origin2.y - impact->y;

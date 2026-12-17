@@ -110,6 +110,10 @@ def prepare(work, data, stock, probe, imports=()):
     script = invoke("parity-extract", [oww.MPQTOOL, "-mpq", stock, "cat", "war3map.j"], 60)
     source = work / "probe.j"
     source.write_text(splice(script, probe), encoding="utf-8", newline="\n")
+    return install(work, data, stock, source, imports)
+
+
+def install(work, data, stock, source, imports):
     target = work / ("probe" + stock.suffix)
     invoke("parity-map", [oww.MAPTOOL, "-script", stock, "-data", data / "War3.mpq",
                           "-data", data / "War3x.mpq", "-j", source, "-save", target], 120)
@@ -207,6 +211,32 @@ def report_path(probe):
     return oww.ROOT / "build" / "parity" / probe.stem / "comparison.json"
 
 
+def measure(work, data, target, result, args, ensure, validate=None):
+    """Share the two-sample retail cache between scripted probes and generated fixtures."""
+    key = identity(target, data)
+    store = (oww.main_checkout() or oww.ROOT) / "build" / "parity" / "references"
+    store.mkdir(exist_ok=True, parents=True)
+    fixture = store / f"{key}.json"
+
+    def sample():
+        path = work / result
+        ok, message = oww_retail.run(str(target), result=result, out=str(path), timeout=args.timeout)
+        if not ok:
+            raise ValueError(message)
+        observed = rows(path.read_text(encoding="utf-8"))
+        if validate:
+            validate(observed)
+        return observed
+
+    # A second worktree can finish recording while we wait. Recheck under the per-map lock.
+    writer = args.record or (ensure and not fixture.exists())
+    lock = oww_shared.locked(fixture.with_suffix(".lock"), "retail reference") if writer else nullcontext()
+    with lock:
+        record = writer and (args.record or not fixture.exists())
+        expected = reference(fixture, key, sample if record else None)
+    return key, fixture, record, expected, native(work, data, target, result)
+
+
 def run(args, ensure=False):
     # A failed run leaves no report. A stale report once hid a crashed game.
     report = report_path(args.probe)
@@ -236,25 +266,7 @@ def run(args, ensure=False):
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         work = Path(tmp)
         target = prepare(work, data, stock, probe, imports)
-        key = identity(target, data)
-        store = (oww.main_checkout() or oww.ROOT) / "build" / "parity" / "references"
-        store.mkdir(exist_ok=True, parents=True)
-        fixture = store / f"{key}.json"
-
-        def measure():
-            path = work / result
-            ok, message = oww_retail.run(str(target), result=result, out=str(path), timeout=args.timeout)
-            if not ok:
-                raise ValueError(message)
-            return rows(path.read_text(encoding="utf-8"))
-
-        # A second worktree can finish recording while we wait. Recheck under the per-map lock.
-        writer = args.record or (ensure and not fixture.exists())
-        lock = oww_shared.locked(fixture.with_suffix(".lock"), "retail reference") if writer else nullcontext()
-        with lock:
-            record = writer and (args.record or not fixture.exists())
-            expected = reference(fixture, key, measure if record else None)
-        actual = native(work, data, target, result)
+        key, fixture, record, expected, actual = measure(work, data, target, result, args, ensure)
     diff = changes(expected, actual)
     write(report, dict(key=key, stock=args.stock, reference=str(fixture), rows=actual, differences=diff))
     print("recorded" if record else "replay", summary(report, len(expected), len(actual), diff))

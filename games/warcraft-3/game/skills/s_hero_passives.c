@@ -1806,9 +1806,9 @@ float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *b
     heroabilitystatus_t *manual = NULL;
     cstring_t buff_list, buff;
 
-    if (!attacker || !target || !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_MISSILE &&
-         attacker->unit_state->attack1.weapon != WPN_MSPLASH)) return 0;
+    if (!attacker || !target || !attacker->unit_state) return 0;
+    weaponType_t const weapon = S_AttackWeapon(attacker, target)->weapon;
+    if (weapon != WPN_MISSILE && weapon != WPN_MSPLASH && weapon != WPN_ARTILLERY) return 0;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t *status = attacker->unit_state->statuses + i;
         uint32_t const source = status->source_ability ? status->source_ability : status->code;
@@ -1838,6 +1838,7 @@ float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *b
     }
     if (!code || !level) return 0;
     bool const passive_frost = G_AbilityCode(code) == ID_FROST_ATTACK || G_AbilityCode(code) == MAKEFOURCC('A','f','r','b');
+    if (weapon == WPN_ARTILLERY && !passive_frost) return 0;
     if (!passive_frost) {
         if (S_UnitIsSilenced(attacker) || !S_SpellAllowsTarget(code, attacker, target)) {
             if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
@@ -1849,29 +1850,30 @@ float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *b
         return 0;
     }
     if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
-    /* #1788: the first damage callback still sees no slow. Keep the paid
-     * ability and rank across that callback, including on refresh. */
-    if (code == MAKEFOURCC('A','f','r','b')) {
+    /* The weapon decides which side of the damage event owns passive frost. Keep its alias and rank. */
+    if (passive_frost) {
         *breath = MAKE(abilityAliasRef_t, .alias = code, .level = level);
         return S_SpellData(code, level, 1);
     }
     buff_list = S_SpellBuffId(code, level);
-    /* Afra/Afrb author only Bfro. Cold Arrows rows list their buffs by role:
+    /* Cold Arrows rows list their buffs by role:
      * non-stacking, stacking slow (Bcsd), stacking info. Stock 1.29.2 AHca and
      * ACcw author "BHca,Bcsd,Bcsi" and ANfa "BHca,Bcsd", so index 1 is the slow
      * Bcsd whose modifiers status_apply_authored_modifiers owns. */
-    buff = S_SpellBuffToken(buff_list, passive_frost ? 0 : 1);
-    if (!buff) buff = passive_frost ? "Bfro" : "Bcsd";
+    buff = S_SpellBuffToken(buff_list, 1);
+    if (!buff) buff = "Bcsd";
     S_SpellApplyTimedTargetStatus(target, code, level, buff,
         S_SpellResistantDuration(code, level, target));
     return S_SpellData(code, level, 1);
 }
 
 bool S_FrostBreathHit(edict_t *attacker, edict_t *target, abilityAliasRef_t breath) {
+    weaponType_t const weapon = S_AttackWeapon(attacker, target)->weapon;
+    if (weapon == WPN_MISSILE && !S_DisableEvent(target, attacker)) return false;
     cstring_t buff = S_SpellBuffToken(S_SpellBuffId(breath.alias, breath.level), 0);
     if (!S_SpellApplyTimedTargetStatus(target, breath.alias, breath.level, buff ? buff : "Bfro",
                                        S_SpellResistantDuration(breath.alias, breath.level, target))) return true;
-    return S_DisableEvent(target, attacker);
+    return weapon != WPN_MSPLASH || S_DisableEvent(target, attacker);
 }
 
 /* Authored AbilityFunc MissileArt normally supplies this value. Keep the

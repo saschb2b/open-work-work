@@ -8,12 +8,9 @@ use `CAbilityPoisonAttack` (passive, mirroring `CAbilitySlowPoison`).
 
 ## Slow Poison
 
-`Aspo` is a separate passive on-hit effect used by Dryads. A landed weapon
-projectile reaches `S_ResolveAttackHit()`, which applies the `Bspo` slow status
-through `S_SpellApplyTimedTargetStatus()`. That helper reads the status's
-authored `Buffart` and `Targetart`, so the target receives the status icon and
-attached poison effect as well as the authored movement and attack-speed
-reductions. ROC and TFT both define `Aspo` on the Dryad and the `Bspo` target
+Dryad Slow Poison (`Aspo`) shares the poison pulse. The owned alias supplies damage,
+duration and the movement and attack-speed reductions. The `Bspo` status owns the slow
+and its target art. ROC and TFT both define `Aspo` on the Dryad and the `Bspo` target
 art in `NightElfAbilityFunc.txt`.
 
 `Aven` is also the `code=` parent of the already-registered `ACvs`
@@ -26,6 +23,7 @@ way `Anhe`/`ACtc` repair `Anh1`/`ACt2`.
 | --- | --- | --- |
 | `Aven` | `Bpoi,Bpsd` | native passive, applies `Bpoi` only, `Dur`/`HeroDur` |
 | `Apoi` | `Bpoi,Bpsd` | native passive, `Dur`/`HeroDur` |
+| `Aspo` | `Bspo,Bssd` | slow and periodic damage, `Dur`/`HeroDur` |
 | `Apo2` | `BIpb,BIpd` | held orb item, `Dur`/`HeroDur` |
 
 Retail 1.29.2 reported only `Bpoi` at 6, 8, 10 and 14 seconds on a Footman
@@ -38,8 +36,14 @@ with their durations from `S_ResolveAttackHit`, checking native
 ownership and held poison-orb items (the same poison from both applies
 once).
 
+The [tower benchmark](tower-defense.md#tower-benchmark) found that a passive poison missile
+fires a zero-damage event before applying the poison and dealing weapon damage. Normal and
+instant weapons skip the zero event. All three start the pulse on the next update. Splash,
+bounce, artillery and line attacks skip poison even on the intended target. The held `Apo2`
+item keeps its one-second initial delay.
+
 The first authored poison buff token owns a deterministic one-second status
-pulse. The pulse reads `DataA` from the applying `Aven`/`Apoi`/`Apo2` row and
+pulse. The pulse reads `DataA` from the applying ability row and
 retains the applying source for damage attribution. Reapplication by that same
 source preserves the existing pulse deadline while refreshing the authored
 status lifetime; replacement by another source starts a fresh pulse phase. The
@@ -53,6 +57,9 @@ stacking between different attackers that apply the same poison buff remains a
 follow-up rather than being guessed here.
 
 ## Verification
+
+`wc3_tower_effects.*` checks the first pulse on direct hits, missile refresh, non-stock
+damage and slow, and the exclusion of area weapons.
 
 `wc3_spell.poison_dataa_ticks_through_entity_scheduler_and_preserves_same_source_phase`
 uses a deliberately non-stock `DataA=7`, applies poison through

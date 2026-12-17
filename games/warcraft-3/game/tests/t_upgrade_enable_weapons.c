@@ -162,8 +162,8 @@ TEST(wc3_upgrade_enable_weapons, flying_machine_bombs_let_flying_machines_attack
         T_ASSERT(S_UnitAttackSlotEnabled(gyro, 1));
         T_ASSERT(S_AttackCanTarget(gyro, foot));
         T_ASSERT(S_AttackCanTarget(gyro, farm));
-        T_ASSERT(S_LocustAttackWeapon(gyro, foot) == &gyro->unit_state->attack2);
-        T_ASSERT(S_LocustAttackWeapon(gyro, air) == &gyro->unit_state->attack1);
+        T_ASSERT(S_AttackWeapon(gyro, foot) == &gyro->unit_state->attack2);
+        T_ASSERT(S_AttackWeapon(gyro, air) == &gyro->unit_state->attack1);
         T_ASSERT(G_FindNearestEnemy(gyro, 500.0f) != NULL);
         /* The other player has not researched it. */
         T_ASSERT(!S_UnitAttackSlotEnabled(theirs, 1));
@@ -172,7 +172,7 @@ TEST(wc3_upgrade_enable_weapons, flying_machine_bombs_let_flying_machines_attack
         T_ASSERT(later != NULL);
         if (later) {
             T_ASSERT(S_AttackCanTarget(later, foot));
-            T_ASSERT(S_LocustAttackWeapon(later, foot) == &later->unit_state->attack2);
+            T_ASSERT(S_AttackWeapon(later, foot) == &later->unit_state->attack2);
         }
 
         /* SetPlayerTechResearched lowering the level takes the bombs away again. */
@@ -198,17 +198,17 @@ TEST(wc3_upgrade_enable_weapons, corrosive_breath_gives_chimaeras_the_siege_atta
     T_ASSERT(chim && foot && farm);
     if (chim && foot && farm) {
         T_ASSERT(!S_UnitAttackSlotEnabled(chim, 0));
-        T_ASSERT(S_LocustAttackWeapon(chim, farm) == &chim->unit_state->attack2);
-        T_EQ(S_LocustAttackWeapon(chim, farm)->type, ATK_MAGIC);
+        T_ASSERT(S_AttackWeapon(chim, farm) == &chim->unit_state->attack2);
+        T_EQ(S_AttackWeapon(chim, farm)->type, ATK_MAGIC);
 
         G_SetPlayerTechResearched(&game.clients[0], ID_RECB, 1);
         T_ASSERT(S_UnitAttackSlotEnabled(chim, 0));
         T_ASSERT(S_UnitAttackSlotEnabled(chim, 1));
         T_ASSERT(S_AttackCanTarget(chim, farm));
-        T_ASSERT(S_LocustAttackWeapon(chim, farm) == &chim->unit_state->attack1);
-        T_EQ(S_LocustAttackWeapon(chim, farm)->type, ATK_SIEGE);
-        T_FEQ(S_LocustAttackWeapon(chim, farm)->range, 850.0f, 0.001f);
-        T_ASSERT(S_LocustAttackWeapon(chim, foot) == &chim->unit_state->attack2);
+        T_ASSERT(S_AttackWeapon(chim, farm) == &chim->unit_state->attack1);
+        T_EQ(S_AttackWeapon(chim, farm)->type, ATK_SIEGE);
+        T_FEQ(S_AttackWeapon(chim, farm)->range, 850.0f, 0.001f);
+        T_ASSERT(S_AttackWeapon(chim, foot) == &chim->unit_state->attack2);
     }
     renw_end(&fix);
 }
@@ -226,12 +226,12 @@ TEST(wc3_upgrade_enable_weapons, the_researched_mask_replaces_the_units_own) {
     air = renw_unit(1, ID_HGRY, 600, 300);
     T_ASSERT(glaive && both && foot && air);
     if (glaive && both && foot && air) {
-        T_ASSERT(S_LocustAttackWeapon(glaive, foot) == &glaive->unit_state->attack1);
+        T_ASSERT(S_AttackWeapon(glaive, foot) == &glaive->unit_state->attack1);
         G_SetPlayerTechResearched(&game.clients[0], ID_REPB, 1);
         T_ASSERT(!S_UnitAttackSlotEnabled(glaive, 0));
         T_ASSERT(S_UnitAttackSlotEnabled(glaive, 1));
         T_ASSERT(S_AttackCanTarget(glaive, foot));
-        T_ASSERT(S_LocustAttackWeapon(glaive, foot) == &glaive->unit_state->attack2);
+        T_ASSERT(S_AttackWeapon(glaive, foot) == &glaive->unit_state->attack2);
 
         T_ASSERT(S_AttackCanTarget(both, air));
         G_SetPlayerTechResearched(&game.clients[0], ID_RNW1, 1);

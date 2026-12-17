@@ -25,9 +25,12 @@ loss factor on their own weapon profile.
   initializes the projectile art/trajectory, and `g_save.c` re-registers the
   art after loading. This avoids the pre-existing bug where `mbounce` weapons
   took the melee hit path and never displayed their initial missile.
-- `S_ResolveAttackHit` calls `S_MoonGlaiveAttack` only after ordinary primary
-  evasion/miss/damage checks. `Amgl`/`Amgr` ability ownership is mandatory.
-- `UnitWeapons` `utc1` (runtime `attack1.maxTargets`) determines the base
+- `S_ResolveAttackHit` calls `S_MoonGlaiveAttack` after primary evasion, miss and damage checks.
+  The [tower benchmark](tower-defense.md#tower-benchmark) chains 100, 50 and 25 damage with a
+  bare `mbounce` weapon. It uses the selected slot's maximum targets, full damage radius,
+  splash target list and loss. A count below two or a zero radius prevents a bounce.
+  Zero loss preserves the previous hit's damage.
+- With `Amgl` or `Amgr`, `UnitWeapons` `utc1` (or `utc2` for Attack 2) determines the base
   *total*, including the primary target. A zero value falls back to
   `AbilityData.DataA` if positive, then stock total 2. This is bounded to 8
   targets to avoid runaway custom configurations.
@@ -36,11 +39,11 @@ loss factor on their own weapon profile.
   to `Amgr`. It consults live tech state, so normal completion, JASS
   `SetPlayerTechResearched`/`AddPlayerTechResearched`, revocation, ownership
   changes and save/load work without storing extra per-unit state.
-- `UnitWeapons` `udl1` (runtime `attack1.damageLoss`) controls fractional
-  damage loss per bounce. Missing/zero data currently uses the standard
+- `UnitWeapons` `udl1` or `udl2` controls fractional
+  damage loss per bounce. With the passive, missing or zero loss uses the standard
   50% fallback. Ability `Area` overrides the stock 400-unit bounce radius
   when positive. Bounce candidates must be alive, enemies, visible for
-  targeting, not wards, compatible with the primary weapon's target mask,
+  targeting, outside the ward class, compatible with the splash mask (or primary mask if absent),
   and within range of the most recently hit unit. The chain selects the
   nearest eligible unvisited target.
 - Secondary hits use `T_Damage` with already-mitigated primary damage and
@@ -65,6 +68,7 @@ requirement that disables the Huntress's pre-research bounce.
 
 ## Validation
 
+- `wc3_tower_effects.bare_bounce_uses_weapon_count_radius_and_loss`
 - `wc3_spell.moon_glaive_bounces_attack_to_nearby_enemy`
 - `wc3_spell.moon_glaive_stock_zeros_bounce_inside_attack_range`
 - `wc3_spell.moon_glaive_research_grants_and_revokes_second_bounce`

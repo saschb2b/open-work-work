@@ -63,7 +63,6 @@ BZ_ABILITY_PROC(CAbilityDetonate) {
 
 #define ID_MOON_GLAIVE  MAKEFOURCC('A','m','g','l')
 #define ID_MOON_GLAIVER MAKEFOURCC('A','m','g','r')
-#define ID_SLOW_POISON  MAKEFOURCC('A','s','p','o')
 #define ID_BARKSKIN     MAKEFOURCC('A','b','a','r')
 #define BUFF_SLOW_POI   MAKEFOURCC('B','s','p','o')
 #define BUFF_BARKSKIN   MAKEFOURCC('B','b','a','r')
@@ -89,14 +88,23 @@ void S_MoonGlaiveAttack(edict_t *attacker, edict_t *primary, float damage) {
     float range, loss, bounce_damage;
     edict_t *visited[8], *current;
     uint32_t nvisited = 1;
+    uint32_t mask = 0;
     unitAttack_t const *profile;
 
     if (!attacker || !attacker->inuse || !attacker->unit_state || !primary || damage <= 0.0f) return;
     code = ID_MOON_GLAIVE;
     level = G_UnitAbilityLevel(attacker, code);
     if (!level) { code = ID_MOON_GLAIVER; level = G_UnitAbilityLevel(attacker, code); }
-    if (!level) return;
-    profile = &attacker->unit_state->attack1;
+    /* A bare mbounce weapon chained 100, 50, 25 without either passive in 1.29.2. The weapon
+     * owns its count, radius and loss, including zero loss. No stock defaults for a bare weapon. */
+    if (!level && attacker->unit_state->attack1.weapon != WPN_MBOUNCE &&
+        attacker->unit_state->attack2.weapon != WPN_MBOUNCE) return;
+    profile = S_AttackWeapon(attacker, primary);
+    if (!level && (profile->weapon != WPN_MBOUNCE || profile->maxTargets <= 1 || profile->areaFull <= 0)) return;
+    if (profile->weapon == WPN_MBOUNCE && attacker->data.UnitWeapons) {
+        UnitWeapons_t const *row = attacker->data.UnitWeapons;
+        mask = profile == &attacker->unit_state->attack2 ? row->attack2.areaTargets : row->attack1.areaTargets;
+    }
     /* DataA is only a fallback for custom ability/weapon combinations. The
      * weapon's authored utc1 takes precedence when it is populated. */
     total = profile->maxTargets;
@@ -108,9 +116,9 @@ void S_MoonGlaiveAttack(edict_t *attacker, edict_t *primary, float damage) {
     total = MIN(total, 8u);
     if (total <= 1) return;
 
-    range = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
+    range = level ? S_SpellNumber(code, ABILITY_NUMBER_AREA, level) : profile->areaFull;
     if (range <= 0.0f) range = 400.0f; /* Warcraft stock Moon Glaive bounce radius */
-    loss = profile->damageLoss > 0.0f ? profile->damageLoss : 0.5f;
+    loss = level && profile->damageLoss <= 0.0f ? 0.5f : profile->damageLoss;
     loss = MAX(0.0f, MIN(loss, 1.0f));
     bounce_damage = damage;
     visited[0] = current = primary;
@@ -131,7 +139,8 @@ void S_MoonGlaiveAttack(edict_t *attacker, edict_t *primary, float damage) {
             if (seen || distance > best_distance) continue;
             /* The secondary target must be legal for the primary weapon.
              * A zero mask is retained for legacy/custom attack fixtures. */
-            if (profile->targetsAllowed &&
+            if (mask && !S_AttackAreaAllows(attacker, other, mask)) continue;
+            if (!mask && profile->targetsAllowed &&
                 !(profile->targetsAllowed & G_TargetFlagForType(G_UnitTargetType(other)))) continue;
             best_distance = distance;
             next = other;
@@ -145,32 +154,18 @@ void S_MoonGlaiveAttack(edict_t *attacker, edict_t *primary, float damage) {
 
 /* ---- Slow Poison (Aspo): passive poison on hit --------------------------- */
 
-BZ_ABILITY_PROC(CAbilitySlowPoison) { return CAbilityPassive(ent, msg, call); }
+BZ_ABILITY_PROC(CAbilitySlowPoison) { return CAbilityPoisonAttack(ent, msg, call); }
 
-/* Called from S_ResolveAttackHit after a hit lands on an enemy.  Applies the
- * Bspo buff which the movement and attack-speed hooks read each frame. */
-void S_SlowPoisonOnHit(edict_t *attacker, edict_t *target) {
-    uint32_t level = G_UnitAbilityLevel(attacker, ID_SLOW_POISON);
-    heroabilitystatus_t *status;
-    if (!level || !target || !S_SpellAllowsTarget(ID_SLOW_POISON, attacker, target)) return;
-    /* DataA DPS / BuffID Bssd are leftover; this slice only applies Bspo slow. */
-    status = S_SpellApplyTimedStatusFromAbility(target, ID_SLOW_POISON, level, "Bspo",
-                                               S_SpellResistantDuration(ID_SLOW_POISON, level, target));
-    if (status) unit_status_enabletargetart(target, status, "origin");
+/* A map's Slow Poison alias supplies the percentages as well as the damage and duration. */
+static float slow_poison_reduction(edict_t const *unit, uint32_t field) {
+    heroabilitystatus_t const *status = unit ? unit_findstatus((edict_t *)unit, BUFF_SLOW_POI) : NULL;
+    if (!status || !G_UnitStatusLevel(unit, BUFF_SLOW_POI)) return 0.0f;
+    return S_SpellData(status->source_ability, status->level, field);
 }
 
 /* DataB/DataC are fractions (stock 0.5 / 0.25), same %>% convention as Bloodlust. */
-float S_SlowPoisonMoveReduction(edict_t const *unit) {
-    uint32_t level = G_UnitStatusLevel(unit, BUFF_SLOW_POI);
-    if (!level) return 0.0f;
-    return S_SpellData(ID_SLOW_POISON, level, 2);
-}
-
-float S_SlowPoisonAttackReduction(edict_t const *unit) {
-    uint32_t level = G_UnitStatusLevel(unit, BUFF_SLOW_POI);
-    if (!level) return 0.0f;
-    return S_SpellData(ID_SLOW_POISON, level, 3);
-}
+float S_SlowPoisonMoveReduction(edict_t const *unit) { return slow_poison_reduction(unit, 2); }
+float S_SlowPoisonAttackReduction(edict_t const *unit) { return slow_poison_reduction(unit, 3); }
 
 /* ---- Barkskin (Abar): modal autocast of a timed friendly armor buff ------- */
 

@@ -24,11 +24,17 @@ unit object data
 
 Melee resolves the target-facing stages at the damage point. Missile attacks roll damage and snapshot the selected attack type at launch, then apply that type against the target's current defense and armor at impact. Thus in-flight target defense/armor changes affect the hit while a target morph or later attacker order cannot replace the launched attack slot. Before that normal impact path, a basic missile may be consumed or retargeted by the Defend projectile reaction. Spell missiles provide their own `currentmove/endfunc` and do not enter this physical-attack/Defend-missile branch.
 
-`WPN_MBOUNCE` now shares the ordinary physical missile launch path. After
-a successful primary impact, the Night Elf Moon Glaive passive chains to
-additional targets with damage loss and an extra `Remg`-researched bounce.
-Secondary bounce damage currently resolves immediately at impact rather than
-travelling between targets; see [Moon Glaive](moon-glaive.md).
+`WPN_MBOUNCE` shares the ordinary physical missile launch path. Its weapon data alone can
+chain hits after a successful primary impact. [Moon Glaive](moon-glaive.md) also supports
+an extra researched bounce. Secondary hits currently resolve immediately at primary impact.
+
+The [tower benchmark](tower-defense.md#tower-benchmark) compares all eight weapon types with
+eleven attack effects in 1.29.2. A direct Corruption hit already takes the reduced armor.
+A splash missile shows the same buff without the armor reduction. Orb of Fire on a splash
+missile replaces the weapon rings with its own `Area` and `DataA`. For innate Fire, Frost,
+Venom and Corruption orbs on bounce or missile line weapons, retail registered five starts
+and no hits in six seconds on both Guard Tower and Archer copies. Innate Venom on normal
+and instant weapons did the same. A held Orb of Venom also supplies a separate `Apo2` ability.
 
 `WPN_ARTILLERY` shares the physical projectile launch path instead of falling through the melee resolver. The unit-level authored `minRange` is a real dead zone: a mobile attacker backs away until the target is outside it, while a holding/immobile attacker cannot fire. At the attack damage point an artillery unit target is converted to a fixed point, matching Warsmash's `CBehaviorAttack`: the missile flies to that snapshot even if the original unit moves afterward. The projectile snapshots its attack type, splash bands, factors, and matching `splashTargs` mask at launch, so later orders or target selection cannot change impact behavior. Impact then applies those values around the fixed point. If the original unit target is still inside the blast, it retains the ordinary primary-hit pipeline; secondary victims (and all victims of Attack Ground, which has no primary unit) receive physical splash damage without duplicating primary-only orb/lifesteal/cleave behavior. `CmdAttackGround` uses the same point-target projectile/splash path and is exposed only for the implemented `WPN_ARTILLERY` class. Attack Ground approach/retreat steps consult Move-owned `S_UnitCanTranslate` (immobile, Cyclone, Roots, Ensnare, Purge pause) every tick: a locked unit holds its firing point without translating or cancelling, and still fires in-range points.
 
@@ -624,14 +630,16 @@ multiplier = 1 / (1 + K*A)
 For `A < 0`, with `n = min(trunc(-A), 20)`:
 
 ```text
-multiplier = 2 - (1 - K)^n
+multiplier = floor((2 - 0.94^n) * 100000) / 100000
 ```
 
 1.29.2 counts negative armor in whole points toward zero and stops at 20 (#1669,
 `tools/parity/probes/combat-damage-table.j`, 100 Melee Normal damage from a script): -2.5 armor took 111.641 (`n` = 2),
 and -30 took 170.989, the same as -20. Positive armor keeps its fraction (0.5 armor: 97.088). `S_ArmorDamageFactor`
 (`s_attack.c`) is the one formula, for hits and for the armor tooltip's damage reduction. Test:
-`wc3_negative_armor.*`.
+`wc3_negative_armor.*`. Changing `DefenseArmor` to `0.10` changed the loss from a 100-point Chaos hit
+at +4 from 80.65 to 71.43. At −4 both settings yielded 121.92 in the event and 121.93 in life lost.
+The [tower benchmark](tower-defense.md#tower-benchmark) measures these separately.
 
 `G_AttackDamage()` applies:
 
@@ -746,10 +754,10 @@ How the engine reads them (`skills/s_attack.c`):
   rows, each with the victim's own armor and defense type. A victim the damage does nothing to (a spell-immune unit
   against the Gryphon Rider's Magic attack) is skipped and costs the projectile nothing.
 
-Not measured against retail, chosen as the simplest reading of the three labels: that the band starts at the
-target's centre and not at its far edge, that the loss compounds per victim (the same column does per Moon Glaive
-bounce) and is not one flat factor for every victim behind the first, that a victim taking no damage does not count,
-and that the direction is the launch-to-impact line and not the missile's last heading.
+The [tower benchmark](tower-defense.md#results-and-open-cases) shows where this model differs from
+1.29.2. With spill distance 320 and radius 48, a unit order skipped the target at +160 and hit the one
+at +256 for full damage. Follow-up samples showed gaps between successive hits along the line.
+The impact spacing, damage loss against multiple victims and behavior on turns still need measurement.
 
 `wc3_line_weapons.*` (`games/warcraft-3/game/tests/t_line_weapons.c`) spawns units from the stock-shaped `hgry` and
 `ebal` rows and from non-stock ones (another radius and loss, a spill distance of the row's own, a two-level `rasd`
@@ -934,7 +942,7 @@ The current implementation intentionally does not invent the larger Warsmash com
 - a miss roll for Attack Ground, which has no aimed unit ([Missed area attacks](#missed-area-attacks));
 - target damage-taken and final-damage listeners;
 - generic distinction between attack type and damage type / numeric-armor bypass for abilities (script damage has it; see above);
-- `MSPLASH` and `MBOUNCE` damage behavior; `ARTILLERY` has projectile/min-range/three-band splash, damage-point target snapshotting, and Attack Ground gameplay, and `MLINE`/`ALINE` their band behind the target ([Line weapons](#line-weapons)), whose geometry is not measured against retail;
+- Secondary bounce flight and mitigation, and the timing and geometry of [line weapons](#line-weapons).
 - both Attack 1 and Attack 2 target masks participate in ordinary unit target validation; the selected compatible profile drives the shared attack path. Full retail weapon-selection priorities and special weapon classes remain separate gaps;
 - separate Hero base-vs-bonus attributes for Warsmash-exact green primary-stat damage;
 - seeded combat RNG independent from unrelated `rand()` consumers;

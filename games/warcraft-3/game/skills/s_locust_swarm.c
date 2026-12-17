@@ -183,7 +183,7 @@ static edict_t *locust_find_target(edict_t *member, locustSwarm_t *swarm) {
             G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
             unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) ||
             !S_SpellAllowsAreaTarget(swarm->ability, caster, target) ||
-            !S_AttackCanTarget(member, target) || !S_LocustAttackWeapon(member, target)) continue;
+            !S_AttackCanTarget(member, target) || !S_AttackWeapon(member, target)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
         if (distance > swarm->area) continue;
         if (occupied) reservations = occupied[i];
@@ -297,7 +297,7 @@ void locust_member_think(edict_t *member) {
     if (state->state == LOCUST_SEEKING) {
         if (locust_steer(member, &state->roam) > LOCUST_ARRIVAL) return;
         target = locust_find_target(member, swarm);
-        if (!target || !S_AttackCanTarget(member, target) || !S_LocustAttackWeapon(member, target)) {
+        if (!target || !S_AttackCanTarget(member, target) || !S_AttackWeapon(member, target)) {
             locust_roam(state, swarm, caster);
             return;
         }
@@ -309,7 +309,7 @@ void locust_member_think(edict_t *member) {
 
     target = state->target;
     if (!locust_reference_valid(target, state->target_spawn_time)) return;
-    unitAttack_t const *weapon = S_LocustAttackWeapon(member, target);
+    unitAttack_t const *weapon = S_AttackWeapon(member, target);
     if (!weapon || !S_AttackCanTarget(member, target)) {
         locust_roam(state, swarm, caster);
         return;

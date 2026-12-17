@@ -34,4 +34,18 @@ TEST(wc3_negative_armor, counts_whole_points_toward_zero_and_stops_at_twenty) {
     T_FEQ(narm_lost(u, 0.5f), 97.088f, 0.01f);   /* positive armor keeps its fraction */
     game.constants.combatConstantsLoaded = loaded;
 }
+
+/* The same firing range with DefenseArmor=0.10 changed positive armor alone in 1.29.2. */
+TEST(wc3_negative_armor, the_map_factor_applies_only_to_positive_armor) {
+    bool const loaded = game.constants.combatConstantsLoaded;
+    float const factor = game.constants.defenseArmor;
+    game.constants.combatConstantsLoaded = true;
+    game.constants.defenseArmor = 0.1f;
+    T_FEQ(S_ArmorDamageFactor(4) * 100, 71.42857f, 0.0001f);
+    T_FEQ(S_ArmorDamageFactor(-4) * 100, 121.925f, 0.0001f);
+    T_FEQ(S_ArmorDamageFactor(-5) * 105, 132.94f, 0.01f);
+    T_FEQ(S_ArmorDamageFactor(-12) * 100, 152.407f, 0.0001f);
+    game.constants.defenseArmor = factor;
+    game.constants.combatConstantsLoaded = loaded;
+}
 #endif

@@ -4,10 +4,6 @@
  * Follows WarSmash pattern: CAbilityItemAttackBonus.onAdd/onRemove,
  * CAbilityItemDefenseBonus.onAdd/onRemove, etc. */
 
-static void apply_attack(edict_t *unit, float amount) {
-    G_ApplyTemporaryAttackDamageBonus(unit, amount);
-}
-
 static void apply_life(edict_t *unit, float amount) {
     G_ApplyTemporaryMaxHealthBonus(unit, amount);
 }
@@ -55,7 +51,16 @@ static bool S_ItemBonusMessage(abilityMsg_t msg) {
         return true; \
     }
 
-BZ_ITEM_BONUS_PROC(AbilityAttackBonus, apply_attack)
+/* An orb in the unit's own ability list receives A_UNIT_INIT, never a pickup. Missing that grant
+ * lost the bonus on every shot and took it away again when a trigger removed the ability. */
+BZ_ABILITY_PROC(CAbilityAttackBonus) {
+    if (msg != A_UNIT_INIT && !S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call);
+    if (!ent || !call || !call->item) return false;
+    float const amount = S_SpellData(call->item->code, 1, 1);
+    G_ApplyTemporaryAttackDamageBonus(ent, msg == A_ITEM_REMOVE || msg == A_DISABLE ? -amount : amount);
+    return true;
+}
+
 BZ_ITEM_BONUS_PROC(AbilityMaxLifeBonus, apply_life)
 BZ_ITEM_BONUS_PROC(AbilityMaxManaBonus, apply_mana)
 BZ_ITEM_BONUS_PROC(AbilityLifeRegenBonus, apply_life_regen)
@@ -163,8 +168,7 @@ BZ_ABILITY_PROC(CAbilityAttributeBonus) {
  * Bonus damage rides CAbilityAttackBonus pickup handling via DataA; this owns
  * the on-hit BuffID state next to S_SlowPoisonOnHit. ROC omits BuffID, so the
  * three buffed orbs fall back to their TFT tokens. AIfb/AIlb/AIpb author no
- * buff in either version. Buffs are state-only like Frost Nova's Bfro: no
- * movement/armor consumer reads Bfro/BIcb/Bfre yet. */
+ * buff in either version. Bfro and BIcb change movement and armor. */
 #define ID_ORB_FIRE MAKEFOURCC('A', 'I', 'f', 'b')
 #define ID_ORB_LIGHTNING_OLD MAKEFOURCC('A', 'I', 'l', 'b')
 #define ID_ORB_FROST MAKEFOURCC('A', 'I', 'o', 'b')
@@ -214,30 +218,56 @@ static cstring_t orb_buff(uint32_t code) {
     return NULL;
 }
 
-static void orb_apply(edict_t *attacker, edict_t *target, uint32_t orb, uint32_t *seen, uint32_t *count) {
-    cstring_t buff;
-    uint32_t level;
-    FOR_LOOP(i, *count)
-        if (seen[i] == orb) return;
-    buff = orb_buff(orb);
-    if (!buff) return;
-    level = MAX(1, G_UnitAbilityLevel(attacker, orb));
-    seen[(*count)++] = orb;
-    S_SpellApplyTimedTargetStatus(target, orb, level, buff, S_SpellHeroDuration(orb, level, target));
+static bool orb_apply(edict_t *attacker, edict_t *target, uint32_t orb) {
+    cstring_t const buff = orb_buff(orb);
+    if (!buff) return true;
+    uint32_t const level = MAX(1, G_UnitAbilityLevel(attacker, orb));
+    weaponType_t const weapon = S_AttackWeapon(attacker, target)->weapon;
+    if ((weapon == WPN_MISSILE || weapon == WPN_MSPLASH) && !S_DisableEvent(target, attacker)) return false;
+    heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, orb, level, buff, S_SpellHeroDuration(orb, level, target));
+    /* A splash hit shows Corruption and fires its zero event, but does not reduce armor.
+     * The direct hit owns the reduction for the lifetime of the status, including the first hit. */
+    if (status && G_AbilityCode(orb) == ID_ORB_CORRUPTION && weapon != WPN_MSPLASH) {
+        unit_status_setmodifier(status, 0, &MAKE(wc3_status_modifier_t,
+            .type = WC3_STATUS_MOD_ARMOR_FLAT, .family = status->code, .policy = WC3_STATUS_MOD_ADD,
+            .owner = WC3_STATUS_MOD_OWNER_AUTHORED, .value = -S_SpellData(orb, level, 2)));
+    }
+    return true;
 }
 
-static bool item_has_ability(edict_t const *unit, uint32_t ability) {
-    if (!unit || !G_InventoryCanUseItems((edict_t *)unit)) return false;
+static uint32_t item_ability_alias(edict_t const *unit, uint32_t ability) {
+    if (!unit || !G_InventoryCanUseItems((edict_t *)unit)) return 0;
     FOR_LOOP(slot, G_InventoryCapacity(unit)) {
         edict_t *item = G_InventoryItem((edict_t *)unit, slot);
         cstring_t abilities = item ? G_ItemAbilityList(item) : NULL;
         if (!abilities) continue;
         PARSE_LIST(abilities, name, parse_segment) {
             uint32_t code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
-            if (code == ability || (code && G_AbilityCode(code) == ability)) return true;
+            if (code == ability || (code && G_AbilityCode(code) == ability)) return code;
         }
     }
-    return false;
+    return 0;
+}
+
+abilityAliasRef_t S_FireOrb(edict_t *attacker) {
+    abilityAliasRef_t fire = S_ResolveAbilityAlias(attacker, ID_ORB_FIRE);
+    if (!fire.level) {
+        fire.alias = item_ability_alias(attacker, ID_ORB_FIRE);
+        if (fire.alias) fire.level = 1;
+    }
+    return fire;
+}
+
+/* 1.29.2 starts the swing and spends its cooldown, but these combinations never hit.
+ * The benchmark grants the orb ability directly. A carried item can supply other abilities too. */
+bool S_OrbBlocksWeapon(edict_t *attacker, weaponType_t weapon) {
+    if (weapon == WPN_NORMAL || weapon == WPN_INSTANT)
+        return S_ResolveAbilityAlias(attacker, ID_ORB_POISON).level != 0;
+    if (weapon != WPN_MBOUNCE && weapon != WPN_MLINE) return false;
+    return S_ResolveAbilityAlias(attacker, ID_ORB_POISON).level ||
+           S_ResolveAbilityAlias(attacker, ID_ORB_FIRE).level ||
+           S_ResolveAbilityAlias(attacker, ID_ORB_FROST).level ||
+           S_ResolveAbilityAlias(attacker, ID_ORB_CORRUPTION).level;
 }
 
 /* Retail AIsb/AIll/AIdf proc chances: DataB (units), DataC (heroes), DataD (summons). */
@@ -254,7 +284,7 @@ static void orb_lightning_on_hit(edict_t *attacker, edict_t *target) {
     abilityitem_t purge;
     spellTarget_t spell_target;
     if (!attacker || !target ||
-        !(G_UnitAbilityLevel(attacker, ID_ORB_LIGHTNING_TFT) || item_has_ability(attacker, ID_ORB_LIGHTNING_TFT)) ||
+        !(G_UnitAbilityLevel(attacker, ID_ORB_LIGHTNING_TFT) || item_ability_alias(attacker, ID_ORB_LIGHTNING_TFT)) ||
         (float)(G_Rand() % 100) >= orb_proc_chance(ID_ORB_LIGHTNING_TFT, target)) return;
     proc_id = G_AbilityLevel(ID_ORB_LIGHTNING_TFT, 1)->unitID;
     purge = S_AbilityItem(proc_id ? proc_id : ID_ORB_LIGHTNING_PROC);
@@ -272,7 +302,7 @@ static void orb_slow_on_hit(edict_t *attacker, edict_t *target) {
     spellTarget_t spell_target;
     abilityCall_t call;
     if (!attacker || !target ||
-        !(G_UnitAbilityLevel(attacker, ID_ORB_SLOW) || item_has_ability(attacker, ID_ORB_SLOW)) ||
+        !(G_UnitAbilityLevel(attacker, ID_ORB_SLOW) || item_ability_alias(attacker, ID_ORB_SLOW)) ||
         (float)(G_Rand() % 100) >= orb_proc_chance(ID_ORB_SLOW, target)) return;
     proc_id = G_AbilityLevel(ID_ORB_SLOW, 1)->unitID;
     slow = S_AbilityItem(proc_id ? proc_id : ID_ORB_SLOW_PROC);
@@ -283,21 +313,26 @@ static void orb_slow_on_hit(edict_t *attacker, edict_t *target) {
     (void)slow.ability->proc(attacker, A_EXECUTE, &call);
 }
 
-/* Called from S_ResolveAttackHit after a hit lands on an enemy. Checks native
- * orb ownership and held orb items; the same orb from both sources applies once. */
-void S_OrbOnHit(edict_t *attacker, edict_t *target) {
-    uint32_t seen[sizeof(orb_codes) / sizeof(orb_codes[0])];
-    uint32_t count = 0;
+/* Chance spells stay after the weapon damage, including on a missile that applies a buff first. */
+void S_OrbProc(edict_t *attacker, edict_t *target) {
     if (!attacker || !target || !S_SpellIsEnemy(attacker, target)) return;
     orb_slow_on_hit(attacker, target);
     orb_lightning_on_hit(attacker, target);
+}
+
+/* The same orb on the unit and a held item applies only once. */
+bool S_OrbOnHit(edict_t *attacker, edict_t *target) {
+    uint32_t seen[sizeof(orb_codes) / sizeof(orb_codes[0])] = {0};
+    if (!attacker || !target || !S_SpellIsEnemy(attacker, target)) return true;
     FOR_LOOP(o, sizeof(orb_codes) / sizeof(orb_codes[0])) {
         /* Owned map aliases carry their own BuffID and duration. */
         abilityAliasRef_t const ref = S_ResolveAbilityAlias(attacker, orb_codes[o]);
         uint32_t const code = ref.alias ? ref.alias : orb_codes[o];
-        if (G_UnitAbilityLevel(attacker, code)) orb_apply(attacker, target, code, seen, &count);
+        if (!G_UnitAbilityLevel(attacker, code)) continue;
+        seen[o] = code;
+        if (!orb_apply(attacker, target, code)) return false;
     }
-    if (!G_InventoryCanUseItems(attacker)) return;
+    if (!G_InventoryCanUseItems(attacker)) return true;
     FOR_LOOP(i, MAX_INVENTORY) {
         edict_t *item = G_InventoryItem(attacker, i);
         cstring_t abilities;
@@ -306,8 +341,12 @@ void S_OrbOnHit(edict_t *attacker, edict_t *target) {
         if (!abilities) continue;
         PARSE_LIST(abilities, name, parse_segment) {
             uint32_t code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
-            FOR_LOOP(o, sizeof(orb_codes) / sizeof(orb_codes[0]))
-                if (code && code == orb_codes[o]) orb_apply(attacker, target, code, seen, &count);
+            FOR_LOOP(o, sizeof(orb_codes) / sizeof(orb_codes[0])) {
+                if (code != orb_codes[o] || code == seen[o]) continue;
+                seen[o] = code;
+                if (!orb_apply(attacker, target, code)) return false;
+            }
         }
     }
+    return true;
 }

@@ -197,6 +197,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityTaunt) {
 #define ID_VENOM_SPEARS MAKEFOURCC('A', 'v', 'e', 'n')
 #define ID_POISON_ATTACK MAKEFOURCC('A', 'p', 'o', 'i')
 #define ID_POISON_ORB MAKEFOURCC('A', 'p', 'o', '2')
+#define ID_SLOW_POISON MAKEFOURCC('A', 's', 'p', 'o')
 
 #define POISON_TICK_MS 1000 // milliseconds; DataA is poison damage per second
 
@@ -230,6 +231,7 @@ static cstring_t poison_buffs(uint32_t code) {
         { ID_VENOM_SPEARS, "Bpoi,Bpsd" },
         { ID_POISON_ATTACK, "Bpoi,Bpsd" },
         { ID_POISON_ORB, "BIpb,BIpd" },
+        { ID_SLOW_POISON, "Bspo" },
     };
     cstring_t buffs = G_AbilityLevel(code, 1)->buffID;
     if (buffs && strlen(buffs) >= 4) return buffs;
@@ -238,17 +240,20 @@ static cstring_t poison_buffs(uint32_t code) {
     return NULL;
 }
 
-static void poison_apply(edict_t *attacker, edict_t *target, uint32_t code, uint32_t *seen, uint32_t *count) {
-    cstring_t buffs;
-    uint32_t level;
-    FOR_LOOP(i, *count)
-        if (seen[i] == code) return;
-    buffs = poison_buffs(code);
-    if (!buffs) return;
+/* A missile's zero event precedes the buff and its weapon damage. The first pulse follows on the
+ * next update (0.715 impact, 0.720 pulse in the firing range), then every second without restarting
+ * the phase on refresh. Normal and instant hits also start promptly, without the zero event. */
+static bool poison_apply(edict_t *attacker, edict_t *target, uint32_t code) {
+    cstring_t buffs = poison_buffs(code);
+    uint32_t const level = MAX(1, G_UnitAbilityLevel(attacker, code));
+    bool const slow = G_AbilityCode(code) == ID_SLOW_POISON;
+    weaponType_t const weapon = S_AttackWeapon(attacker, target)->weapon;
+    bool const prompt = G_AbilityCode(code) != ID_POISON_ORB &&
+                        (weapon == WPN_MISSILE || weapon == WPN_NORMAL || weapon == WPN_INSTANT);
+    if (!buffs) return true;
+    if (prompt && weapon == WPN_MISSILE && !S_DisableEvent(target, attacker)) return false;
     /* Stock Wind Rider poison reports only Bpoi, even with two attackers (#1756). */
     if (code == ID_VENOM_SPEARS && !strcmp(buffs, "Bpoi,Bpsd")) buffs = "Bpoi";
-    level = MAX(1, G_UnitAbilityLevel(attacker, code));
-    seen[(*count)++] = code;
     for (uint32_t buff_index = 0;; buff_index++) {
         cstring_t buff = S_SpellBuffToken(buffs, buff_index);
         heroabilitystatus_t *slot;
@@ -260,7 +265,9 @@ static void poison_apply(edict_t *attacker, edict_t *target, uint32_t code, uint
             if (slot && slot->data == code && slot->source == attacker &&
                 slot->source_spawn_time == attacker->spawn_time) next_tick = slot->next_tick;
         }
-        slot = S_SpellApplyTimedStatus(target, buff, level, S_SpellResistantDuration(code, level, target));
+        float const duration = S_SpellResistantDuration(code, level, target);
+        slot = slow && !buff_index ? S_SpellApplyTimedStatusFromAbility(target, code, level, buff, duration)
+                                   : S_SpellApplyTimedStatus(target, buff, level, duration);
         /* When a poison applies both tokens, only the first owns the pulse.
          * Same-source refresh keeps its existing pulse deadline; a new source
          * starts a fresh one-second phase. */
@@ -278,25 +285,34 @@ static void poison_apply(edict_t *attacker, edict_t *target, uint32_t code, uint
             slot->rank = level;
             slot->source = attacker;
             slot->source_spawn_time = attacker->spawn_time;
-            slot->next_tick = next_tick ? next_tick : G_Time() + POISON_TICK_MS;
+            slot->next_tick = next_tick ? next_tick : G_Time() + (prompt ? 1 : POISON_TICK_MS);
+            if (slow) unit_status_enabletargetart(target, slot, "origin");
         }
     }
+    return true;
+}
+
+bool S_SlowPoisonOnHit(edict_t *attacker, edict_t *target) {
+    abilityAliasRef_t const ref = S_ResolveAbilityAlias(attacker, ID_SLOW_POISON);
+    if (!ref.level || !target || !S_SpellAllowsTarget(ref.alias, attacker, target)) return true;
+    return poison_apply(attacker, target, ref.alias);
 }
 
 /* Called from S_ResolveAttackHit after a hit lands on an enemy. Checks native
  * poison ownership and held poison-orb items; the same poison from both applies once. */
-void S_PoisonOnHit(edict_t *attacker, edict_t *target) {
-    uint32_t seen[sizeof(poison_codes) / sizeof(poison_codes[0])];
-    uint32_t count = 0;
-    if (!attacker || !target || !S_SpellIsEnemy(attacker, target)) return;
+bool S_PoisonOnHit(edict_t *attacker, edict_t *target) {
+    uint32_t seen[sizeof(poison_codes) / sizeof(poison_codes[0])] = {0};
+    if (!attacker || !target || !S_SpellIsEnemy(attacker, target)) return true;
     /* Resolve the owned alias: a custom alias authors its own BuffID and
      * duration, which map triggers may test on the target. */
     FOR_LOOP(o, sizeof(poison_codes) / sizeof(poison_codes[0])) {
         abilityAliasRef_t const ref = S_ResolveAbilityAlias(attacker, poison_codes[o]);
         uint32_t const code = ref.alias ? ref.alias : poison_codes[o];
-        if (G_UnitAbilityLevel(attacker, code)) poison_apply(attacker, target, code, seen, &count);
+        if (!G_UnitAbilityLevel(attacker, code)) continue;
+        seen[o] = code;
+        if (!poison_apply(attacker, target, code)) return false;
     }
-    if (!G_InventoryCanUseItems(attacker)) return;
+    if (!G_InventoryCanUseItems(attacker)) return true;
     FOR_LOOP(i, MAX_INVENTORY) {
         edict_t *item = G_InventoryItem(attacker, i);
         cstring_t abilities;
@@ -305,8 +321,12 @@ void S_PoisonOnHit(edict_t *attacker, edict_t *target) {
         if (!abilities) continue;
         PARSE_LIST(abilities, name, parse_segment) {
             uint32_t code = strlen(name) == 4 ? FS_SLKKey(name) : 0;
-            FOR_LOOP(o, sizeof(poison_codes) / sizeof(poison_codes[0]))
-                if (code && code == poison_codes[o]) poison_apply(attacker, target, code, seen, &count);
+            FOR_LOOP(o, sizeof(poison_codes) / sizeof(poison_codes[0])) {
+                if (code != poison_codes[o] || code == seen[o]) continue;
+                seen[o] = code;
+                if (!poison_apply(attacker, target, code)) return false;
+            }
         }
     }
+    return true;
 }
