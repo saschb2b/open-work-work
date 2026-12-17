@@ -620,9 +620,10 @@ static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out);
 static void CL_OnlineWatchSelect(menuLanGame_t const *row) {
     memset(&cl_online_watch, 0, sizeof(cl_online_watch));
     if (!row || !row->observe || !row->game[0]) return;
-    snprintf(cl_online_watch.game, sizeof(cl_online_watch.game), "%s", row->game);
-    snprintf(cl_online_watch.host, sizeof(cl_online_watch.host), "%s", row->address);
-    snprintf(cl_online_watch.map, sizeof(cl_online_watch.map), "%s", row->mapname);
+    /* With EOS enabled GCC counts the rest of the row as possible %s output. Copy the strings directly. */
+    strlcpy(cl_online_watch.game, row->game, sizeof(cl_online_watch.game));
+    strlcpy(cl_online_watch.host, row->address, sizeof(cl_online_watch.host));
+    strlcpy(cl_online_watch.map, row->mapname, sizeof(cl_online_watch.map));
 }
 
 /* The joined room's host is reachable (Online_TakeConnection): connect, asking to watch when the room was listed for
@@ -2526,6 +2527,9 @@ TEST(client_session, internet_observe_row_connects_to_watch_its_game) {
     T_ASSERT(row.observe); T_STREQ(row.game, room.game); T_ASSERT(!row.rejoin);
     T_ASSERT(NET_StringToAdr(room.address, 0, &host));
     CL_OnlineWatchSelect(&row);
+    T_STREQ(cl_online_watch.game, room.game);
+    T_STREQ(cl_online_watch.host, room.address);
+    T_STREQ(cl_online_watch.map, room.mapname);
     CL_OnlineConnect(&host); /* this build has no EOS room, so no packet leaves; the request is what it would send */
     T_STREQ(Cvar_String("connect", ""), room.address);
     CL_RejoinUserinfo("Caster", info, sizeof(info));
