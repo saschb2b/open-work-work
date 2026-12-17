@@ -1012,21 +1012,26 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
     if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
         PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
             uint32_t code = 0;
-            if (strlen(token) == 4) { memcpy(&code, token, 4); DISPATCH_AUTHORED_ABILITY(code, true); }
+            if (strlen(token) == 4 && G_ActorHasSkill(ent, token)) {
+                memcpy(&code, token, 4);
+                DISPATCH_AUTHORED_ABILITY(S_EngineeringResolve(ent, code), false);
+            }
         }
     }
     if (msg == A_UNIT_REMOVE) {
         for (int32_t i = (int32_t)(ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0) - 1; i >= 0; i--)
-            if (ent->unit_state->overrides.added[i]) DISPATCH_AUTHORED_ABILITY(ent->unit_state->overrides.added[i], true);
+            if (ent->unit_state->overrides.added[i])
+                DISPATCH_AUTHORED_ABILITY(S_EngineeringResolve(ent, ent->unit_state->overrides.added[i]), false);
     } else {
         FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0))
-            if (ent->unit_state->overrides.added[i]) DISPATCH_AUTHORED_ABILITY(ent->unit_state->overrides.added[i], true);
+            if (ent->unit_state->overrides.added[i])
+                DISPATCH_AUTHORED_ABILITY(S_EngineeringResolve(ent, ent->unit_state->overrides.added[i]), false);
     }
     /* A learned rank is owned by its level. G_ActorHasSkill reads only the unit's list and the abilities a script
      * added, so a hero's learned abilities got none of these messages: Black Arrow never saw its target order. */
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
         if (ent->unit_state->ranks[i].level && ent->unit_state->ranks[i].code)
-            DISPATCH_AUTHORED_ABILITY(ent->unit_state->ranks[i].code, false);
+            DISPATCH_AUTHORED_ABILITY(S_EngineeringResolve(ent, ent->unit_state->ranks[i].code), false);
 #undef DISPATCH_AUTHORED_ABILITY
     return msg == A_LIFE_REGEN || msg == A_ARMOR_BONUS ? sum : handled;
 }
@@ -1265,16 +1270,22 @@ uint32_t S_UnitAbilityForOrder(edict_t *ent, cstring_t order, bool toggle) {
     uint32_t code = 0;
     if (!ent || !order) return 0;
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
-        if ((code = unit_order_ability_try(ent, order, ent->unit_state->ranks[i].code, toggle))) return code;
+        if (ent->unit_state->ranks[i].level &&
+            (code = unit_order_ability_try(ent, order, S_EngineeringResolve(ent, ent->unit_state->ranks[i].code), toggle)))
+            return code;
     if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
         PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
             uint32_t listed = 0;
-            if (strlen(token) == 4) memcpy(&listed, token, 4);
-            if ((code = unit_order_ability_try(ent, order, listed, toggle))) return code;
+            if (strlen(token) == 4 && G_ActorHasSkill(ent, token)) {
+                memcpy(&listed, token, 4);
+                if ((code = unit_order_ability_try(ent, order, S_EngineeringResolve(ent, listed), toggle))) return code;
+            }
         }
     }
     FOR_LOOP(i, ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)
-        if ((code = unit_order_ability_try(ent, order, ent->unit_state->overrides.added[i], toggle))) return code;
+        if (ent->unit_state->overrides.added[i] &&
+            (code = unit_order_ability_try(ent, order, S_EngineeringResolve(ent, ent->unit_state->overrides.added[i]), toggle)))
+            return code;
     return 0;
 }
 
@@ -1334,19 +1345,21 @@ bool S_UnitTargetAbilityOrder(edict_t *target, edict_t *issuer, cstring_t order)
     if (abilities) {
         PARSE_LIST(abilities, token, parse_segment) {
             uint32_t code = 0;
-            if (strlen(token) != 4) continue;
+            if (strlen(token) != 4 || !G_ActorHasSkill(target, token)) continue;
             memcpy(&code, token, 4);
-            if (unit_target_ability_try(target, issuer, order, code, seen, &seen_count, seen_capacity))
+            if (unit_target_ability_try(target, issuer, order, S_EngineeringResolve(target, code),
+                                        seen, &seen_count, seen_capacity))
                 return true;
         }
     }
     FOR_LOOP(i, (target->unit_state ? ARRAY_COUNT(target->unit_state->overrides.added) : 0)) {
-        uint32_t const code = target->unit_state->overrides.added[i];
+        uint32_t const code = S_EngineeringResolve(target, target->unit_state->overrides.added[i]);
         if (unit_target_ability_try(target, issuer, order, code, seen, &seen_count, seen_capacity))
             return true;
     }
     FOR_LOOP(i, target->unit_state ? MAX_HERO_ABILITIES : 0) {
-        uint32_t const code = target->unit_state->ranks[i].level ? target->unit_state->ranks[i].code : 0;
+        uint32_t const code = target->unit_state->ranks[i].level ?
+            S_EngineeringResolve(target, target->unit_state->ranks[i].code) : 0;
         if (unit_target_ability_try(target, issuer, order, code, seen, &seen_count, seen_capacity))
             return true;
     }
@@ -1444,13 +1457,15 @@ bool S_UnitAbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *c
         invoke.item = innate_items + i;
         if (S_AbilityMessage(ent, msg, &invoke)) return true;
     }
-#define DISPATCH_UNIT_ABILITY(code_) do { \
-        uint32_t const code = (code_); bool duplicate = false; \
+#define DISPATCH_UNIT_ABILITY(code_, check_skill_) do { \
+        uint32_t const raw = (code_); \
+        uint32_t const code = raw ? S_EngineeringResolve(ent, raw) : 0; \
+        bool duplicate = false; \
         FOR_LOOP(k, count) if (seen[k] == code) { duplicate = true; break; } \
         if (code && !duplicate && count < sizeof(seen) / sizeof(seen[0])) { \
-            seen[count++] = code; \
-            char name[5] = {0}; memcpy(name, &code, 4); \
-            if (G_ActorHasSkill(ent, name)) { \
+            char name[5] = {0}; memcpy(name, &raw, 4); \
+            if (!(check_skill_) || G_ActorHasSkill(ent, name)) { \
+                seen[count++] = code; \
                 abilityitem_t item = S_AbilityItem(code); \
                 if (item.ability) { \
                     abilityCall_t invoke = call ? *call : MAKE(abilityCall_t, 0); \
@@ -1463,14 +1478,14 @@ bool S_UnitAbilityMessage(edict_t *ent, abilityMsg_t msg, abilityCall_t const *c
     if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
         PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
             uint32_t token_code = 0;
-            if (strlen(token) == 4) { memcpy(&token_code, token, 4); DISPATCH_UNIT_ABILITY(token_code); }
+            if (strlen(token) == 4) { memcpy(&token_code, token, 4); DISPATCH_UNIT_ABILITY(token_code, true); }
         }
     }
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0))
-        if (ent->unit_state->overrides.added[i]) DISPATCH_UNIT_ABILITY(ent->unit_state->overrides.added[i]);
+        if (ent->unit_state->overrides.added[i]) DISPATCH_UNIT_ABILITY(ent->unit_state->overrides.added[i], true);
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
         if (ent->unit_state->ranks[i].level && ent->unit_state->ranks[i].code)
-            DISPATCH_UNIT_ABILITY(ent->unit_state->ranks[i].code);
+            DISPATCH_UNIT_ABILITY(ent->unit_state->ranks[i].code, false);
 #undef DISPATCH_UNIT_ABILITY
     return false;
 }

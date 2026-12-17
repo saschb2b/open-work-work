@@ -770,6 +770,7 @@ static uint32_t G_PassiveIndicatorButtonCode(uint32_t rawcode) {
 static bool G_UnitOwnsExactPassive(edict_t const *ent, uint32_t code) {
     char id[5] = { 0 };
     if (!ent || !code) return false;
+    if (S_EngineeringOwnedBase(ent, code)) return true;
     if (ent->class_id == MAKEFOURCC('N','r','o','b') && code == MAKEFOURCC('A','N','d','e'))
         return !G_ActorSkillRemoved(ent, code);
     memcpy(id, &code, 4);
@@ -846,22 +847,24 @@ static void G_AddPassiveEffectIndicators(edict_t *ent, gameCommandButton_t *butt
     if (a && a->abilList) {
         PARSE_LIST(a->abilList, abil, parse_segment) {
             uint32_t rawcode = 0;
-            if (strlen(abil) != 4) continue;
+            if (strlen(abil) != 4 || !G_ActorHasSkill(ent, abil)) continue;
             memcpy(&rawcode, abil, sizeof(rawcode));
+            rawcode = S_EngineeringResolve(ent, rawcode);
             if (G_IsPassiveEffectAbility(rawcode))
                 G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count,
                     rawcode, G_PassiveIndicatorButtonCode(rawcode));
         }
     }
     FOR_LOOP(i, ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0) {
-        uint32_t const code = ent->unit_state->overrides.added[i];
+        uint32_t const code = S_EngineeringResolve(ent, ent->unit_state->overrides.added[i]);
         if (G_IsPassiveEffectAbility(code))
             G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count,
                 code, G_PassiveIndicatorButtonCode(code));
     }
-    if (ent->class_id == MAKEFOURCC('N','r','o','b'))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count,
-            MAKEFOURCC('A','N','d','e'), MAKEFOURCC('A','N','d','e'));
+    if (ent->class_id == MAKEFOURCC('N','r','o','b')) {
+        uint32_t const demolish = S_EngineeringResolve(ent, MAKEFOURCC('A','N','d','e'));
+        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, demolish, demolish);
+    }
 }
 
 /* Unit morph commands are available only on their authored source form. Some
@@ -1150,7 +1153,12 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
                 G_RepairCommandTrace(ent, ability_code, "authored-list", resolved,
                                      resolved && S_AbilityHasCommand(resolved), false);
             }
-            if (G_IsImplementedAbility(ability_code) && G_ActorHasSkill(ent, ability_code)) {
+            if (G_ActorHasSkill(ent, ability_code)) {
+                uint32_t rawcode = 0;
+                memcpy(&rawcode, ability_code, 4);
+                rawcode = S_EngineeringResolve(ent, rawcode);
+                memcpy(ability_code, &rawcode, 4);
+                if (!G_IsImplementedAbility(ability_code)) continue;
                 /* Both stock Spirit Walker unit rows contain Acpf. Its
                  * corporeal form instead presents the reciprocal Aetf icon. */
                 if (ent->class_id == MAKEFOURCC('o','s','p','w') &&
@@ -1177,10 +1185,14 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     G_AddBurningOilIndicator(ent, buttons, max_buttons, &count);
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
         char abil[5] = {0};
-        uint32_t const code = ent->unit_state->overrides.added[i];
-        if (!code) continue;
+        uint32_t const raw = ent->unit_state->overrides.added[i];
+        uint32_t code;
+        if (!raw) continue;
+        memcpy(abil, &raw, 4);
+        if (!G_ActorHasSkill(ent, abil)) continue;
+        code = S_EngineeringResolve(ent, raw);
         memcpy(abil, &code, 4);
-        if (G_IsImplementedAbility(abil) && G_ActorHasSkill(ent, abil))
+        if (G_IsImplementedAbility(abil))
             G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, abil);
     }
     /* TFT uses AEvi for Illidan's Metamorphosis command and keeps that code
@@ -1222,15 +1234,16 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     G_AddPassiveEffectIndicators(ent, buttons, max_buttons, &count);
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
-        if (ha->level > 0 && G_IsUnitAbilityAvailable(ent, ha->code) &&
-            G_UnitAbilityResearchVisible(ent, ha->code) &&
-            !G_HasCommandRawcode(buttons, count, ha->code) &&
-            !G_HasCommandRawcode(buttons, count, G_PassiveIndicatorButtonCode(ha->code))) {
+        uint32_t const code = ha->level > 0 ? S_EngineeringResolve(ent, ha->code) : 0;
+        if (code && G_IsUnitAbilityAvailable(ent, code) &&
+            G_UnitAbilityResearchVisible(ent, code) &&
+            !G_HasCommandRawcode(buttons, count, code) &&
+            !G_HasCommandRawcode(buttons, count, G_PassiveIndicatorButtonCode(code))) {
             uint8_t const idx = count;
-            G_AddCommandButton(ent, buttons, max_buttons, &count, GetClassName(ha->code), false, ha->level);
+            G_AddCommandButton(ent, buttons, max_buttons, &count, GetClassName(code), false, ha->level);
             if (count > idx) {
-                if (!G_UnitAbilityResearchAvailable(ent, ha->code)) buttons[idx].disabled = 1;
-                G_SetCommandCooldown(&(commandCooldownParams_t){ .ent = ent, .code = ha->code, .level = ha->level, .button = &buttons[idx] });
+                if (!G_UnitAbilityResearchAvailable(ent, code)) buttons[idx].disabled = 1;
+                G_SetCommandCooldown(&(commandCooldownParams_t){ .ent = ent, .code = code, .level = ha->level, .button = &buttons[idx] });
             }
         }
     }

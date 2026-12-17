@@ -22,10 +22,11 @@ void S_AttributeBonusStats(edict_t const *unit, int32_t *agi, int32_t *intel, in
     if (unit && unit->unit_state) {
         FOR_LOOP(i, MAX_HERO_ABILITIES) {
             heroability_t const *ha = &unit->unit_state->ranks[i];
-            if (!ha->level || G_AbilityCode(ha->code) != MAKEFOURCC('A','a','m','k')) continue;
-            a += (int32_t)S_SpellData(ha->code, ha->level, 1);
-            n += (int32_t)S_SpellData(ha->code, ha->level, 2);
-            s += (int32_t)S_SpellData(ha->code, ha->level, 3);
+            uint32_t const code = ha->level ? S_EngineeringResolve(unit, ha->code) : 0;
+            if (!code || G_AbilityCode(code) != MAKEFOURCC('A','a','m','k')) continue;
+            a += (int32_t)S_SpellData(code, ha->level, 1);
+            n += (int32_t)S_SpellData(code, ha->level, 2);
+            s += (int32_t)S_SpellData(code, ha->level, 3);
         }
     }
     if (agi) *agi = a;

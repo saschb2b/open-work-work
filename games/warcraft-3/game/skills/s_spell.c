@@ -164,7 +164,7 @@ uint32_t S_SpellLevel(edict_t const *caster, uint32_t code) {
     }
     FOR_LOOP(i, caster->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = caster->unit_state->ranks + i;
-        if (ha->level && ha->code == code) {
+        if (ha->level && (ha->code == code || S_EngineeringResolve(caster, ha->code) == code)) {
             return ha->level;
         }
     }
@@ -247,12 +247,15 @@ static void S_SpellInvalidateCooldownUI(edict_t *caster) {
     if (player && player->client == client) G_RefreshInventoryLayer(player);
 }
 
-static uint32_t S_SpellCooldownCode(uint32_t code) {
-    return code ? G_AbilityCode(code) : 0;
+/* Anchor cooldowns to the unit's underlying ability slot so Engineering Upgrade swaps
+ * and reversions preserve active cooldowns across old/new rawcodes (measured in 1.29.2). */
+static uint32_t S_SpellCooldownCode(edict_t const *caster, uint32_t code) {
+    uint32_t const base = caster ? S_EngineeringOwnedBase(caster, code) : 0;
+    return base ? G_AbilityCode(base) : (code ? G_AbilityCode(code) : 0);
 }
 
 static abilityCooldown_t *S_SpellFindCooldown(edict_t *caster, uint32_t code) {
-    uint32_t const cooldown_code = S_SpellCooldownCode(code);
+    uint32_t const cooldown_code = S_SpellCooldownCode(caster, code);
 
     if (!caster || !cooldown_code) return NULL;
     FOR_LOOP(i, caster->unit_state ? MAX_UNIT_COOLDOWNS : 0) {
@@ -263,7 +266,7 @@ static abilityCooldown_t *S_SpellFindCooldown(edict_t *caster, uint32_t code) {
 }
 
 static abilityCooldown_t *S_SpellAllocCooldown(edict_t *caster, uint32_t code) {
-    uint32_t const cooldown_code = S_SpellCooldownCode(code);
+    uint32_t const cooldown_code = S_SpellCooldownCode(caster, code);
     uint32_t const now = G_Time();
     abilityCooldown_t *available = NULL;
 
@@ -330,7 +333,7 @@ void S_SpellStartCooldownDuration(edict_t *caster, uint32_t code, float duration
     cooldown = S_SpellAllocCooldown(caster, code);
     if (!cooldown) return;
     duration_ms = (uint32_t)ceilf(duration * 1000.0f);
-    cooldown->code = S_SpellCooldownCode(code);
+    cooldown->code = S_SpellCooldownCode(caster, code);
     cooldown->start_time = G_Time();
     cooldown->end_time = cooldown->start_time + MAX(duration_ms, 1u);
     S_SpellInvalidateCooldownUI(caster);
