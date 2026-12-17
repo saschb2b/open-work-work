@@ -1,6 +1,7 @@
 #include "s_skills.h"
 #include "s_channel_end.h"
 #include "s_hit_clock.h"
+#include "hud/command_card_refresh.h"
 #ifdef BZ_TESTS
 #include "test.h"
 #endif
@@ -908,7 +909,7 @@ void S_SpellHeal(edict_t *target, float amount) {
 void S_SpellCursorSplat(edict_t *clent, float radius) {
     int32_t image = 0;
 
-    if (!clent || !clent->client) {
+    if (!clent || !clent->client || G_ClientMenuUISuppressed(clent)) {
         return;
     }
     if (isfinite(radius) && radius > 0.0f) {
@@ -2358,7 +2359,7 @@ static bool spell_is_tiny_structure(ability_t const *spell) {
 
 static void spell_tiny_cursor_clear(edict_t *clent) {
     entityState_t empty = {0};
-    if (!clent || !clent->client) return;
+    if (!clent || !clent->client || G_ClientMenuUISuppressed(clent)) return;
     gi.Write(PF_BYTE, &(int32_t){svc_cursor});
     gi.Write(PF_ENTITY, &empty);
     gi.unicast(clent);
@@ -2372,6 +2373,7 @@ static bool spell_tiny_cursor_show(edict_t *clent, edict_t *caster, uint32_t cod
     building = S_TinyStructureUnitId(caster, code, MAX(1u, S_SpellLevel(caster, code)));
     owner = G_GetPlayerClientByNumber(caster->s.player);
     if (!building || !G_UnitIsBuilding(building) || !owner) return false;
+    if (G_ClientMenuUISuppressed(clent)) return true;
     FillUnitData(&cursor, building, "stand");
     cursor.player = caster->s.player;
     G_SetEntityTeamColor(&cursor, owner->ps.color);
@@ -3397,7 +3399,7 @@ void spell_cmd(edict_t *clent) {
          * and cooldown (unit_issueimmediateorder, #1381); the click flipped it with no cast before. */
         if (on && (spell->flags & AB_INSTANT) && !clent->client->menu.ability_item) {
             unit_issueimmediateorder(caster, S_ToggleOrder(code, true));
-            Get_Commands_f(clent);
+            G_RefreshCommandCardPreservingMode(clent);
             return;
         }
         spell_message(caster, A_EXECUTE, &item, &target);
@@ -3406,7 +3408,7 @@ void spell_cmd(edict_t *clent) {
          * click issues none, as spell_issue_order. */
         if (!clent->client->menu.ability_item && !!S_AbilityMessage(caster, A_TOGGLE_ON, &toggle_call) == on)
             S_SpellPublishOrder(caster, code, S_ToggleOrder(code, on), &target);
-        Get_Commands_f(clent);
+        G_RefreshCommandCardPreservingMode(clent);
         return;
     }
 

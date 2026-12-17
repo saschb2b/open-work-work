@@ -63,7 +63,8 @@ void ui_selectskill(gameClient_t *client) {
 }
 
 BZ_COMMAND_PROC(AbilitySelectSkill) {
-    UI_WRITE_LAYER(clent, ui_selectskill, LAYER_COMMANDBAR);
+    if (!clent || !clent->client) return;
     clent->client->menu.cmdbutton = S_SelectHeroSkill;
     clent->client->menu.refresh = AbilitySelectSkill_Command;
+    if (clent->client->connected) UI_WRITE_LAYER(clent, ui_selectskill, LAYER_COMMANDBAR);
 }

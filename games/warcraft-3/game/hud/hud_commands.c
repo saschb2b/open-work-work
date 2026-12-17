@@ -7,6 +7,7 @@
  */
 
 #include "hud_local.h"
+#include "hud/command_card_refresh.h"
 #include "common/ui_command_grid.h"
 
 #define UI_DISABLED_ICON_SHADE 96 // 0-255 colour multiply; about the brightness of retail DISBTN art; tints an enabled icon standing in for missing DIS art
@@ -502,7 +503,8 @@ void UI_AddCommandButton(cstring_t code) {
 }
 
 void UI_AddCancelButton(edict_t *ent) {
-    UI_SetCurrentClient(ent ? ent->client : NULL);
+    if (!ent || G_ClientMenuUISuppressed(ent)) return;
+    UI_SetCurrentClient(ent->client);
     UI_WriteStart(LAYER_COMMANDBAR);
     UI_AddCommandButton(STR_CmdCancel);
     UI_WriteEnd(ent);

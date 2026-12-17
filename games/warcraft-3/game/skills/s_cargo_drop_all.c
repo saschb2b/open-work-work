@@ -1,6 +1,7 @@
 /* Cargo abilities that let every occupant out at once: Drop Instant (Adri) and the Burrow's Stand Down (Astd). They
  * use only the cargo API in s_skills.h; the hold itself, loading and timed unloading are in s_cargo.c. */
 #include "s_skills.h"
+#include "hud/command_card_refresh.h"
 
 /* ---- Drop Instant (Adri): unload every occupant immediately ------------- */
 BZ_COMMAND_PROC(AbilityCargoDropInstant) {
@@ -10,7 +11,7 @@ BZ_COMMAND_PROC(AbilityCargoDropInstant) {
     /* Retire timed unloading before a new passenger can board this frame. */
     order_stop_cleanup(caster);
     cargo_drop_all(caster);
-    Get_Commands_f(clent);
+    G_RefreshCommandCardPreservingMode(clent);
 }
 
 /* ---- Stand Down (Astd): stop combat, then unload all Burrow occupants --- */
@@ -46,6 +47,6 @@ BZ_ABILITY_PROC(CAbilityStandDown) {
         S_CargoStandDown(caster);
         issued = true;
     }
-    if (issued) Get_Commands_f(clent);
+    if (issued) G_RefreshCommandCardPreservingMode(clent);
     return true;
 }

@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "hud/command_card_refresh.h"
 
 cstring_t const crypt_fiend_burrow_orders[] = { "burrow", "unburrow", NULL };
 
@@ -70,7 +71,7 @@ BZ_ABILITY_PROC(CAbilityCryptFiendBurrow) {
             if (unit->class_id != subgroup || !crypt_fiend_burrow_can_cast(unit)) continue;
             if (S_CastNoTargetSpell(unit, FIEND_BURROW_ABILITY)) executed = true;
         }
-        if (executed) Get_Commands_f(call->entity);
+        if (executed) G_RefreshCommandCardPreservingMode(call->entity);
         return executed;
     }
     case A_ORDER:

@@ -1,6 +1,7 @@
 #include <float.h>
 
 #include "s_skills.h"
+#include "hud/command_card_refresh.h"
 #include "s_cargo_turn.h"
 
 #define BZ_AMEL MAKEFOURCC('A','m','e','l')
@@ -918,7 +919,7 @@ BZ_ABILITY_PROC(CAbilityBattlestations) {
     if (msg != A_COMMAND) return false;
     edict_t *clent = call && call->entity ? call->entity : ent;
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, transport) issued |= battlestations_call(transport);
-    if (issued) Get_Commands_f(clent);
+    if (issued) G_RefreshCommandCardPreservingMode(clent);
     return true;
 }
 

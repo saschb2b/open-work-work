@@ -5,6 +5,7 @@
  * when zero buildings can upgrade, and cancels upgrading peers together on Cancel.
  */
 #include "player/upgrade_command.h"
+#include "hud/command_card_refresh.h"
 #include "units/building_upgrade.h"
 
 static void G_RefreshUpgradeCommandViewers(edict_t *clent, uint32_t owner_mask) {
@@ -13,7 +14,7 @@ static void G_RefreshUpgradeCommandViewers(edict_t *clent, uint32_t owner_mask) 
         G_InvalidateCommands(client);
         if (client->connected) {
             G_RefreshResourceBar(clent);
-            Get_Commands_f(clent);
+            G_RefreshCommandCardPreservingMode(clent);
             Get_Portrait_f(clent);
         }
         owner_mask &= ~(1u << client->ps.number);
@@ -58,7 +59,7 @@ void G_ExecuteUpgradeCommand(edict_t *clent, cstring_t classname) {
         return;
     }
     if (client->connected && error_reason[0]) G_ShowBuildCommandError(clent, error_state, error_reason);
-    Get_Commands_f(clent);
+    G_RefreshCommandCardPreservingMode(clent);
 }
 
 /* Cancel every actively upgrading building in the focused subgroup, matching retail 1.29.2 Escape/Cancel behavior

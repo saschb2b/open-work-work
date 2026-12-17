@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "hud/command_card_refresh.h"
 
 cstring_t const stone_form_orders[] = { "stoneform", "unstoneform", NULL };
 
@@ -66,7 +67,7 @@ BZ_ABILITY_PROC(CAbilityStoneForm) {
             if (unit->class_id != subgroup_class || !G_UnitAbilityLevel(unit, code)) continue;
             if (S_CastNoTargetSpell(unit, code)) executed = true;
         }
-        if (executed) Get_Commands_f(call->entity);
+        if (executed) G_RefreshCommandCardPreservingMode(call->entity);
         return executed;
     }
     case A_ORDER:

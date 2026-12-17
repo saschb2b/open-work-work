@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "hud/command_card_refresh.h"
 
 /* Acpf and Aetf are reversible no-target unit morphs, not target Banish.
  * The authored UnitAbilities for both endpoints contains Acpf. We keep the
@@ -42,7 +43,7 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
             if (unit->class_id != subgroup || !G_UnitAbilityLevel(unit, active_code)) continue;
             if (S_CastNoTargetSpell(unit, active_code)) any = true;
         }
-        if (any) Get_Commands_f(call->entity);
+        if (any) G_RefreshCommandCardPreservingMode(call->entity);
         return any;
     }
     case A_VALIDATE: {
