@@ -447,7 +447,7 @@ static void unit_spawn_base(edict_t *self) {
     if (G_UnitIsBuilding(self->class_id)) self->s.flags |= EF_BUILDING;
     if (S_UnitTypeIsGoldMine(self->class_id)) self->s.flags |= EF_RESOURCE_SOURCE;
     if (S_UnitTypeReturnsGold(self->class_id)) self->s.flags |= EF_RESOURCE_RETURN;
-    if (!d->moveTypeName || strcmp(d->moveTypeName, "float")) self->s.flags |= EF_GROUND_CONFORM;
+    if (!d->moveTypeName || strcasecmp(d->moveTypeName, "float")) self->s.flags |= EF_GROUND_CONFORM;
     W3_UnitModel(self->class_id, ui->modelFile, model_filename, sizeof(model_filename));
     self->s.model = G_RegisterModel(model_filename);
     G_ResetUnitAnimationProperties(self);
@@ -510,11 +510,12 @@ static void unit_spawn_base(edict_t *self) {
     /* Clearing umvt leaves the unit's speed intact. Apply the same movement lock as buildings without
      * giving a ward or other stationary unit a building's collision domain. */
     if ((self->runtime.flags & UNIT_BALANCE_BUILDING) || M_UnitMoveDisabled(self)) self->aiflags |= AI_IMMOBILE;
-    /* Cache the air/ground collision layer once. Flyers ('movetp' == "fly")
-     * never collide with ground units and vice-versa. */
+    /* Cache the air/ground collision layer once. 1.29.2 matches movetp/umvt
+     * case-insensitively ("Fly", "FLY"); exact strcmp left custom flyers
+     * without AI_FLYING and marked them immobile (issue #2759). */
     {
         cstring_t const movetp = d->moveTypeName;
-        if (movetp && !strcmp(movetp, "fly"))
+        if (movetp && !strcasecmp(movetp, "fly"))
             self->aiflags |= AI_FLYING;
     }
     /* Neutral creeps sleep until a hero enters acquisition range; non-neutral

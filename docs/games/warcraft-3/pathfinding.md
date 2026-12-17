@@ -745,6 +745,31 @@ Native save version 151 / browser version 11 records the bounded Patrol continua
 
 temporary chase timing is reset on load. No second task scheduler is added.
 
+## Walled-in builders and building footprints
+
+Measured in Warcraft III 1.29.2 (`tools/oww.py retail` on flat `maptool -newmap` probes with 8 touching 4x4 Scout Towers `hwtw` sealing a 128x128 centre, 4 corner-touching diamond towers, two 6x6 Ziggurats `uzig` with `ucol=120` leaving a 64-unit gap, a Farm `hhou` with `upat=""` and `ucol=72`, enemy/paused Flying Machines `hgyr` over build sites, and a 7-Priest wall; issue #2759):
+
+| Case | 1.29.2 | Before | After |
+|---|---|---|---|
+| `umvt="Fly"` and `umvt="FLY"` walled in by 8 `hwtw` | Flew out (`dx=369.6`, `fly=1`) | Immobile (`dx=0.0`, `fly=0`) | Flies out (`dx=384.0`, `fly=1`) |
+| `SetUnitPathing(u, false)` ordered `build` / `repair` across 8 `hwtw` | Built at `x+384`, repaired outside | Stuck inside ring (`dx=53.4` / `48.0`) | Builds at `x+384`, repairs outside |
+| Flying builder repairing a tower walled in by 8 `hwtw` | Flies over and repairs | Refused (`no_approach` on ground slot) | Flies over and repairs |
+| Footman (`ucol=31`) through 64u gap between two `uzig` (`ucol=120`) | Straight through (`dx=507.4`, `dy=8.1`) | Blocked by `ucol=120` (`dx=192.2`) | Straight through (`dx=502.4`, `dy=4.1`) |
+| Peasant across `hhou` with `upat=""` and `ucol=72` | Straight through (`dy=0.0`) | Detoured around circle (`dy=38.1`) | Straight through (`dy=0.0`) |
+| Ground build under enemy or paused `hgyr` | Placed (`ok=1`) | Refused (`ok=0`) | Placed (`ok=1`) |
+| Plain Peasant through 7 idle `Agho` Priests | Straight through (`dy=0.0`) | Detoured (`dy=94.7`) | Straight through (`dy=0.0`) |
+| `Aeth` / `Agho` Peasant through 7 plain Priests | Detoured (`dy=111.3`) | Detoured (`dy=99.1`) | Detoured (`dy=97.4`) |
+
+Negative controls confirmed blocked by buildings in 1.29.2 (matching the engine): `movetp="hover"` (`ewsp` and `hover` with `ucol=0`), `Aeth` and `Agho` (with `ucol=16` or `0`), `ucol=0` in both a solid 8-tower ring and a 4-tower corner-touching diamond, Wind Walk (`AOwk`), and the `Amrf` add/remove fly-height trick.
+
+Engine contracts updated:
+- All `moveTypeName` / `umvt` comparisons (`g_monster.c`, `s_move.c`, `s_campaign_abilities.c`, `s_human_abilities.c`, `s_spell.c`, `g_bot.c`) use `strcasecmp`, matching `api_unit.h`.
+- `unit_changeangle_policy()`, `unit_changeangle_for_radius_policy()`, `ai_build_walk()`, `repair_prepare_approach()`, and `unsummon_prepare_approach()` honour `UNIT_FLAG_NO_PATHING` directly, and flyers fall back to structure centres for Repair/Unsummon when ground-only footprint slots are sealed.
+- `filter_blockers()` skips `G_UnitIsStructure(ent)` (structures block movement strictly through their baked static pathing texture) and skips `UNIT_BALANCE_GHOST_INVISIBLE` alongside `UNIT_BALANCE_GHOST_VISIBLE`.
+- `G_LiveUnitBlocksBuild()` ignores `AI_FLYING` units, and `G_DisplaceBuildOccupants()` requires `M_UnitsShareCollisionDomain(building, ent)`.
+
+Regression tests live in `games/warcraft-3/game/tests/t_builder_wall_pathing.c` (`wc3_builder_wall_pathing.*`).
+
 ## Candidate dynamic spatial-link optimisation (PF-PERF-08)
 
 `server/sv_world.c` already maintains the spatial area tree incrementally

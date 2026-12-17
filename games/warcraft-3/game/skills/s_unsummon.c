@@ -33,6 +33,12 @@ static bool unsummon_prepare_approach(edict_t *worker, edict_t *building) {
         worker->collision + CM_PathCellWorldSize() * 1.41421356237f : 0.0f;
 
     if (!worker || !building) return false;
+    /* SetUnitPathing(u, false) ignores static footprints; go straight to the structure. */
+    if (G_UnitHasFlag(worker, UNIT_FLAG_NO_PATHING)) {
+        worker->goalentity = building;
+        move_reset_progress(worker);
+        return true;
+    }
     if (CM_FindApproachPointToFootprintForRadius(
             building, &worker->s.origin2, route_band, worker->collision, &approach) &&
         CM_DistanceToPathingFootprint(building, &approach) <= worker->collision) {
@@ -52,7 +58,8 @@ static bool unsummon_prepare_approach(edict_t *worker, edict_t *building) {
         move_reset_progress(worker);
         return worker->goalentity != NULL;
     }
-    if (!building->pathtex) {
+    /* Flyers approach a walled-in structure directly over ground footprints (issue #2759). */
+    if (!building->pathtex || (worker->aiflags & AI_FLYING)) {
         worker->goalentity = building;
         move_reset_progress(worker);
         return true;

@@ -418,7 +418,7 @@ static uint32_t polymorph_form_type(edict_t const *target, uint32_t level, uint3
     movetp = target->data.UnitData->moveTypeName;
     if (movetp) {
         FOR_LOOP(i, polymorph_move_types_count)
-            if (!strcmp(movetp, polymorph_move_types[i].name)) {
+            if (!strcasecmp(movetp, polymorph_move_types[i].name)) {
                 data_slot = polymorph_move_types[i].slot;
                 break;
             }

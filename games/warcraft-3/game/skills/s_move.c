@@ -440,8 +440,10 @@ static wc3MovementClass_t unit_movement_class(edict_t const *ent) {
     if (unit_is_flying(ent)) return WC3_MOVE_AIR;
     /* A map clearing umvt supplies "" (none), like the stock "_". Only an absent cell defaults to foot. */
     if (!movetp) return WC3_MOVE_GROUND;
+    /* 1.29.2 matches umvt/movetp case-insensitively ("Fly", "FLY"); exact strcmp
+     * misclassified capitalized custom values as WC3_MOVE_DISABLED (issue #2759). */
     FOR_LOOP(i, sizeof(movement_types) / sizeof(*movement_types))
-        if (!strcmp(movetp, movement_types[i].name)) return movement_types[i].movement_class;
+        if (!strcasecmp(movetp, movement_types[i].name)) return movement_types[i].movement_class;
     return WC3_MOVE_DISABLED;
 }
 
@@ -528,8 +530,15 @@ static bool filter_blockers(edict_t const *ent) {
     destructable_t const *dstr;
     if (ent == trymove_self || IS_HOLLOW(ent) || move_walker_radius(ent) <= 0.0f)
         return false;
-    /* Ghost (Visible) Aeth: 1.29.2's units walked straight through a ward and through a unit given it. */
-    if (ent->runtime.flags & UNIT_BALANCE_GHOST_VISIBLE)
+    /* Ghost (Agho) and Ghost (Visible) (Aeth) holders let other units walk straight
+     * through them in 1.29.2 while still colliding as movers themselves (issue #2759). */
+    if (ent->runtime.flags & (UNIT_BALANCE_GHOST_VISIBLE | UNIT_BALANCE_GHOST_INVISIBLE))
+        return false;
+    /* In 1.29.2 structures block movement strictly through their baked pathing texture,
+     * never their ucol circle: a Footman walks through a 64-unit gap between Ziggurats
+     * (ucol 120) and straight across a building whose pathTex was cleared (issue #2759).
+     * Counting structures here used to block those gaps before footprints were baked. */
+    if (G_UnitIsStructure(ent))
         return false;
     /* An alive walkable destructable is a ground surface, not a circle-shaped
      * obstacle. Its authored path texture remains responsible for deck edges.
@@ -2373,6 +2382,21 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
         self->orders->wisp_egress_active = false;
         self->orders->wisp_egress_target_valid = false;
     }
+    if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING)) {
+        /* SetUnitPathing(u, false) ignores static footprints on Patrol/Attack/Follow too. */
+        vec2_t const *target = look ? look : (self->goalentity ? &self->goalentity->s.origin2 : NULL);
+        if (!target) return;
+        vec2_t const direct = Vector2_sub(target, &self->s.origin2);
+        move_local_route_clear(self);
+        self->movement->flow_generation = 0;
+        self->movement->flow_goal_reached = false;
+        self->movement->flow_unreachable = false;
+        self->movement->flow_direct = true;
+        self->movement->route_resume_active = false;
+        unit_apply_heading(self, &direct, policy);
+        return;
+    }
+
     if (move_steer_egress(self))
         return;
     if (move_fallback_steer(self, policy))
@@ -2584,6 +2608,18 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
     self->movement->flow_unreachable = false;
     self->movement->flow_direct = false;
 
+    if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING)) {
+        /* SetUnitPathing(u, false) ignores static footprints on interaction walks
+         * (build, repair, unsummon) as well as Move, matching 1.29.2 (issue #2759). */
+        move_local_route_clear(self);
+        self->movement->flow_direct = true;
+        dir = to_goal;
+        self->movement->route_resume_active = false;
+        unit_apply_heading(self, &dir, policy);
+        move_route_resume_save(self, self->goalentity, radius, blocked_flags, &dir);
+        return;
+    }
+
     if (move_steer_egress(self))
         return;
     if (move_idle_detour_steer(self, &self->goalentity->s.origin2, radius, blocked_flags, policy))
@@ -2779,9 +2815,9 @@ static cstring_t M_UnitMoveTypeName(edict_t const *self) {
 
 static bool M_UnitUsesWaterSurface(edict_t const *self, cstring_t movetp) {
     if (!movetp) return false;
-    if (!strcmp(movetp, "fly") || !strcmp(movetp, "hover") || !strcmp(movetp, "float"))
+    if (!strcasecmp(movetp, "fly") || !strcasecmp(movetp, "hover") || !strcasecmp(movetp, "float"))
         return true;
-    if (!strcmp(movetp, "amph")) {
+    if (!strcasecmp(movetp, "amph")) {
         return CM_TerrainPointIsSwimmable(&self->s.origin2) &&
                !CM_TerrainPointIsWalkable(&self->s.origin2);
     }
@@ -2855,8 +2891,8 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
  * except float, matching Warsmash's "boats can't go on bridges" rule. */
 void M_CheckGround(edict_t *self) {
     cstring_t const movetp = M_UnitMoveTypeName(self);
-    bool const floating = movetp && !strcmp(movetp, "float");
-    bool const swimming = self && movetp && !strcmp(movetp, "amph") &&
+    bool const floating = movetp && !strcasecmp(movetp, "float");
+    bool const swimming = self && movetp && !strcasecmp(movetp, "amph") &&
         CM_TerrainPointIsSwimmable(&self->s.origin2) &&
         !CM_TerrainPointIsWalkable(&self->s.origin2);
     float height = CM_GetHeightAtPoint(self->s.origin.x, self->s.origin.y);
