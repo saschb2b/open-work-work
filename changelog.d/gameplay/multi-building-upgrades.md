@@ -1,0 +1,1 @@
+- **Upgrade all selected buildings at once.** Selecting multiple identical towers or structures and clicking an upgrade now starts upgrading every eligible building in the focused subgroup as resources and tech limits allow, matching retail 1.29.2 (#2757).

@@ -12,6 +12,7 @@
 #include "upkeep_notice.h"
 #include "hud_utils.h"
 #include "hud/command_card_refresh.h"
+#include "hud/hud_subgroup_commands.h"
 #include "replay_console.h"
 #include "../skills/s_skills.h"
 #include "../units/stock.h"
@@ -1797,7 +1798,7 @@ void Get_Commands_f(edict_t *ent) {
             count++;
         }
     } else {
-        count = G_GetCommandButtons(selected, buttons, 12);
+        count = G_GetSelectedCommandButtons(ent->client, selected, buttons, 12);
     }
     /* Resource-consuming buttons must agree with the authoritative advanced-
      * sharing check. Ordinary orders and hero skill points remain usable with

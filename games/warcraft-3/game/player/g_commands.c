@@ -13,6 +13,7 @@
 #include "jass/jass.h"
 #include "player/cinematic_skip.h"
 #include "player/player_state.h"
+#include "player/upgrade_command.h"
 
 typedef struct {
     edict_t *const *previous;
@@ -841,14 +842,7 @@ void CMD_CancelCommand(edict_t *ent) {
         /* In-place upgrades and spawned construction are both cancelled by
          * the selected structure itself. Keep them ahead of queue cancellation
          * so CmdCancelBuild cannot fall through to unrelated producer state. */
-        if (G_BuildingUpgradeActive(producer) && G_CancelBuildingUpgrade(producer)) {
-            if (ent->client->connected) {
-                G_RefreshResourceBar(ent);
-                Get_Portrait_f(ent);
-                Get_Commands_f(ent);
-            }
-            return;
-        }
+        if (G_CancelSelectedBuildingUpgrades(ent)) return;
         if (G_GetConstruction(producer) && G_CancelStructureConstruction(producer)) {
             if (ent->client->connected) {
                 G_RefreshResourceBar(ent);
@@ -1537,15 +1531,7 @@ CLIENTCOMMAND(Research) {
 }
 
 CLIENTCOMMAND(Upgrade) {
-    cstring_t classname = argc >= 2 ? argv[1] : NULL;
-    gameClient_t *client = clent ? clent->client : NULL;
-    edict_t *ent = client ? G_GetMainSelectedUnit(client) : NULL;
-    uint32_t unit_id = 0;
-
-    if (!G_UnitCanSpendResources(client, ent) || !classname || strlen(classname) != 4) return;
-    memcpy(&unit_id, classname, sizeof(unit_id));
-    G_StartBuildingUpgrade(ent, unit_id);
-    Get_Commands_f(clent);
+    G_ExecuteUpgradeCommand(clent, argc >= 2 ? argv[1] : NULL);
 }
 
 bool G_CheatsEnabled(void) {

@@ -77,3 +77,16 @@ The current implementation intentionally does not attempt a separate target-mode
 Exit search is bounded to 300 candidates. If no exit exists, the helper logs the failure and leaves that occupant in place; upgrade completion is not rolled back or retried. This remains a known limitation, not a guarantee that every crowded/enclosed upgrade clears its occupants.
 
 Point summons use a separate 300-candidate `G_FindUnitUnstuckPosition` search. `S_SummonAt` frees a rejected provisional entity before assigning its owner, activating food, applying timed life, or publishing summon events. `summons_near_building_find_distinct_legal_positions` also checks a fully blocked map returns NULL without increasing live entities or food used. Movement-disabled rows bypass the SetUnitPosition legality test; mobile-summon coverage does not establish ward/factory footprint placement.
+
+## Multi-selected upgrades
+
+Measured in 1.29.2 (input probes with Scout Towers `hwtw` -> Arcane Tower `hatw`, Town Halls `htow` -> Keep `hkee`, a custom `h000` copy of `hwtw` sharing `Upgrade=hatw`, and WAV audio capture; issue #2757):
+
+- **Focused subgroup only.** Clicking an upgrade button or pressing its hotkey upgrades every eligible building matching the focused unit's `class_id` in selection order, up to available gold, lumber, food and `TechMaxAllowed`. Other selected types stay idle even when they share the same `uupt` target (`hwtw` + `h000` with `hwtw` focused upgrades only `hwtw`).
+- **Busy peers skipped.** Already-upgrading, constructing, training/researching and unsummoning peers in the focused subgroup are skipped while idle peers upgrade.
+- **Silent partial affordability, single error on total failure.** Upgrading 3 of 5 selected towers (210 gold for 70-gold upgrades) or hitting `TechMaxAllowed` starts the affordable prefix and plays neither an error message nor a voice cue for the remainder. With 0 gold (0 started), 1.29.2 displays `"Not enough gold."` and plays the voice cue once.
+- **Mixed-state command card and batch Cancel.** When a focused subgroup mixes idle and upgrading or training buildings, the command card keeps upgrade buttons enabled while at least one spendable peer is idle and also exposes Cancel while any peer is upgrading or training. Once all peers in the subgroup are upgrading, only Cancel remains. Pressing Cancel / Escape cancels every upgrading peer in the focused subgroup together.
+
+`G_ExecuteUpgradeCommand` and `G_CancelSelectedBuildingUpgrades` (`games/warcraft-3/game/player/g_upgrade_command.c`) walk `G_GetOrderedSelectedUnits` through quiet helpers (`units/building_upgrade.h`) and refresh the resource bar, command card and portrait once per affected player. `G_GetSelectedCommandButtons` (`games/warcraft-3/game/hud/hud_subgroup_commands.c`) aggregates mixed-state cards for focused upgrade subgroups. Tests: `wc3_multi_building_upgrade.*` (`games/warcraft-3/game/tests/t_multi_building_upgrade.c`).
+
+Remaining visual parity note: in 1.29.2 an upgrading tower's multiselect icon and portrait switch to the target building while upgrading; Open Work Work keeps the source building's icon until completion.

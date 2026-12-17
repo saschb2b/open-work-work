@@ -2,6 +2,7 @@
 #include "skills/s_skills.h"
 #include "script/construction_events.h"
 #include "units/ability_requires.h"
+#include "units/building_upgrade.h"
 #include "units/construction_finish.h"
 #include "units/production_tick.h"
 #include "units/upgrade_effect.h"
@@ -1483,15 +1484,12 @@ void G_RefundBuilding(gameClient_t *client, uint32_t building_id) {
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, b->lumberCost));
 }
 
-static void G_RefreshBuildingUpgradeUI(edict_t *building) {
-    gameClient_t *client;
+void G_RefreshBuildingUpgradeUI(uint32_t player) {
+    gameClient_t *client = G_GetPlayerClientByNumber(player);
     edict_t *clent;
-
-    if (!building) return;
-    client = G_GetPlayerClientByNumber(building->s.player);
-    if (!client || client->ps.number != building->s.player) return;
+    if (!client || client->ps.number != player) return;
     G_InvalidateCommands(client);
-    clent = G_GetPlayerEntityByNumber(building->s.player);
+    clent = G_GetPlayerEntityByNumber(player);
     if (!clent || !client->connected) return;
     G_RefreshResourceBar(clent);
     Get_Commands_f(clent);
@@ -1527,26 +1525,25 @@ void G_ShowBuildCommandError(edict_t *clent, buildCommandState_t state, cstring_
         G_ShowCommandErrorText(clent, reason);
 }
 
-bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
-    gameClient_t *client;
-    edict_t *clent;
-    buildCommandState_t state;
-    UnitBalance_t const *target;
-    int32_t gold, lumber, food;
-    char reason[128];
-
+bool G_TryStartBuildingUpgrade(buildingUpgradeStartParams_t const *params) {
+    edict_t *building = params ? params->building : NULL;
+    uint32_t unit_id = params ? params->unit_id : 0;
     if (!building || !unit_id) return false;
-    client = G_GetPlayerClientByNumber(building->s.player);
+    gameClient_t *client = G_GetPlayerClientByNumber(building->s.player);
     if (!client || client->ps.number != building->s.player) return false;
-    clent = G_GetPlayerEntityByNumber(building->s.player);
-    state = G_GetBuildingUpgradeCommandState(&(buildingUpgradeCommandParams_t){
+    edict_t *clent = G_GetPlayerEntityByNumber(building->s.player);
+    char reason[128];
+    buildCommandState_t state = G_GetBuildingUpgradeCommandState(&(buildingUpgradeCommandParams_t){
         .client = client, .producer = building, .unit_id = unit_id, .reason = reason, .reason_size = sizeof(reason) });
+    if (params->state) *params->state = state;
+    if (params->reason && params->reason_size) strlcpy(params->reason, reason, params->reason_size);
     if (state != BUILD_COMMAND_AVAILABLE) {
-        if (clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
+        if (!params->quiet && clent && client->connected && reason[0]) G_ShowBuildCommandError(clent, state, reason);
         return false;
     }
 
-    target = G_UnitBalance(unit_id);
+    UnitBalance_t const *target = G_UnitBalance(unit_id);
+    int32_t gold, lumber, food;
     G_GetBuildingUpgradeCosts(&(buildingUpgradeCostParams_t){
         .building = building, .unit_id = unit_id, .gold = &gold, .lumber = &lumber, .food = &food });
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
@@ -1567,9 +1564,11 @@ bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
     G_UpdateBuildingUpgradeAnimation(building);
     G_PublishEvent(building, EVENT_PLAYER_UNIT_UPGRADE_START);
     G_PublishEvent(building, EVENT_UNIT_UPGRADE_START);
-    G_RefreshBuildingUpgradeUI(building);
+    if (!params->quiet) G_RefreshBuildingUpgradeUI(building->s.player);
     return true;
 }
+
+bool G_StartBuildingUpgrade(edict_t *b, uint32_t id) { return G_TryStartBuildingUpgrade(&(buildingUpgradeStartParams_t){ .building = b, .unit_id = id }); }
 
 /* A number from the [Misc] table (MiscGame.txt, then a map's war3mapMisc.txt over it). */
 static double G_MiscRate(cstring_t key, double stock) {
@@ -1588,14 +1587,11 @@ int32_t G_CancelRefund(cstring_t key, double stock, int32_t paid) {
 
 static int32_t G_UpgradeCancelRefund(int32_t paid) { return G_CancelRefund("UpgradeRefundRate", WC3_UPGRADE_REFUND_RATE, paid); }
 
-void G_StopBuildingUpgrade(edict_t *building, bool refund) {
+void G_StopBuildingUpgradeQuiet(edict_t *building, bool refund) {
     research_t *study = G_GetResearch(building);
-    gameClient_t *client;
-    uint32_t unit_id;
-
     if (!G_BuildingUpgradeActive(building)) return;
-    unit_id = study->upgrade;
-    client = G_GetPlayerClientByNumber(building->s.player);
+    uint32_t unit_id = study->upgrade;
+    gameClient_t *client = G_GetPlayerClientByNumber(building->s.player);
     if (client && client->ps.number == building->s.player) {
         if (refund) {
             /* The whole charge came back before, so starting an upgrade banked resources for free; retail keeps
@@ -1611,7 +1607,12 @@ void G_StopBuildingUpgrade(edict_t *building, bool refund) {
         building->aiflags &= ~AI_HOLD_FRAME;
         if (building->stand) building->stand(building);
     }
-    G_RefreshBuildingUpgradeUI(building);
+}
+
+void G_StopBuildingUpgrade(edict_t *building, bool refund) {
+    if (!G_BuildingUpgradeActive(building)) return;
+    G_StopBuildingUpgradeQuiet(building, refund);
+    G_RefreshBuildingUpgradeUI(building->s.player);
 }
 
 bool G_CancelBuildingUpgrade(edict_t *building) {
@@ -1650,7 +1651,7 @@ bool G_CompleteBuildingUpgrade(edict_t *building) {
         }
         G_SetUnitFoodUsed(building, building->data.UnitBalance ? MAX(0, building->data.UnitBalance->foodUsed) : 0);
         if (building->stand) building->stand(building);
-        G_RefreshBuildingUpgradeUI(building);
+        G_RefreshBuildingUpgradeUI(building->s.player);
         return false;
     }
     /* An upgrade can replace a small pathing footprint with a larger one
@@ -1663,7 +1664,7 @@ bool G_CompleteBuildingUpgrade(edict_t *building) {
     G_PublishEvent(building, EVENT_PLAYER_UNIT_UPGRADE_FINISH);
     G_PublishEvent(building, EVENT_UNIT_UPGRADE_FINISH);
     G_QueueOwnerUISound(building, "UpgradeComplete");
-    G_RefreshBuildingUpgradeUI(building);
+    G_RefreshBuildingUpgradeUI(building->s.player);
     return true;
 }
 
