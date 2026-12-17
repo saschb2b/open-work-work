@@ -232,14 +232,18 @@ Polymorph and a Shadow Hunter's Hex on a Footman given `Aeth` by `UnitAddAbility
 | own Footman, enemy Footman (no `Aeth`) | about 67 around it | refused |
 
 Polymorph and Hex took the units given `Aeth` and put `Bply`/`BOhx` on them, so Immune to Morph Effects (DataA, 1)
-does not shield from them. Not measured: what DataA does, a holder with DataB 0, and whether a holder walks through
-other units (the walker never had `Aeth`).
+does not shield from them. Measured in 1.29.2 for #2759: unit-vs-unit pass-through is strictly blocker-side for both
+`Aeth` and `Agho` — a plain Peasant walked straight through a wall of 7 `Aeth` or 7 `Agho` Priests (`dy=0.0`), while
+a Peasant carrying `Aeth` or `Agho` still detoured around 7 plain Priests (`dy=111.3`), and neither ability lets a
+unit walk through buildings. Not measured: what DataA does and a holder with DataB 0.
 
 The engine: `CAbilityGhostVisible` (`s_creep_abilities.c`) sets `UNIT_BALANCE_GHOST_VISIBLE` on its holder on
 `A_UNIT_INIT`/`A_ENABLE`/`A_LEVEL_CHANGED`, and `UNIT_BALANCE_NO_BUILD_BLOCK` when its DataB (Does Not Block
-Buildings) is not 0; `A_DISABLE`/`A_UNIT_REMOVE` clear both. `filter_blockers` (`s_move.c`) skips a holder, so no mover
-collides with it, and `G_LiveUnitBlocksBuild` (`g_building.c`) skips a unit with the second bit. The collision radius
-stays for combat, targeting and overlays. Tests: `games/warcraft-3/game/tests/t_ghost_visible.c`.
+Buildings) is not 0; `A_DISABLE`/`A_UNIT_REMOVE` clear both. `filter_blockers` (`s_move.c`) skips both
+`UNIT_BALANCE_GHOST_VISIBLE` and `UNIT_BALANCE_GHOST_INVISIBLE` holders, so no mover collides with them, and
+`G_LiveUnitBlocksBuild` (`g_building.c`) skips a unit with the second bit. The collision radius stays for combat,
+targeting and overlays. Tests: `games/warcraft-3/game/tests/t_ghost_visible.c` and
+`games/warcraft-3/game/tests/t_builder_wall_pathing.c`.
 
 ### `Abur` Burrow
 

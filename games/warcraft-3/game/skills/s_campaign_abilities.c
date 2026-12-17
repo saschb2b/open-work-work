@@ -333,7 +333,7 @@ static bool ensnare_is_flyer(edict_t const *unit) {
     if (!unit) return false;
     if (unit->aiflags & AI_FLYING) return true;
     movetp = unit->data.UnitData ? unit->data.UnitData->moveTypeName : NULL;
-    return movetp && !strcmp(movetp, "fly");
+    return movetp && !strcasecmp(movetp, "fly");
 }
 
 static heroabilitystatus_t *ensnare_status(edict_t *unit) {
@@ -429,7 +429,7 @@ float S_EnsnareMeleeRange(edict_t const *unit) {
 
 static bool ensnare_authored_flyer(edict_t const *unit) {
     cstring_t movetp = unit && unit->data.UnitData ? unit->data.UnitData->moveTypeName : NULL;
-    return movetp && !strcmp(movetp, "fly");
+    return movetp && !strcasecmp(movetp, "fly");
 }
 
 /* Restore authored flight after the last bind ends. Dispel/expiry mid-land

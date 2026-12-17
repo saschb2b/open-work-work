@@ -442,7 +442,7 @@ edict_t *G_BotGetMegaTarget(player_t *player) {
  * nearest the caller's primary town (or first live owned unit when no town exists). */
 static bool G_BotCreepFlyer(edict_t const *unit) {
     cstring_t move = unit && unit->data.UnitData ? unit->data.UnitData->moveTypeName : NULL;
-    return move && !strcmp(move, "fly");
+    return move && !strcasecmp(move, "fly");
 }
 
 static bool G_BotCreepCandidate(edict_t *unit) {

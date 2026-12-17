@@ -1764,8 +1764,9 @@ static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t co
         float x, y;
         /* Construction can later displace friendly mobile units; mode changes can require a strict clear footprint. */
         if (ent == builder || ent == build_on || ent->collision <= 0.0f) continue;
-        /* Aeth's Does Not Block Buildings: 1.29.2 placed a Farm over an own and an enemy Sentry Ward. */
-        if (ent->runtime.flags & UNIT_BALANCE_NO_BUILD_BLOCK) continue;
+        /* Aeth's Does Not Block Buildings and air-layer flyers never block ground placement
+         * in 1.29.2 (enemy and paused flyers over a site still allow construction, issue #2759). */
+        if ((ent->runtime.flags & UNIT_BALANCE_NO_BUILD_BLOCK) || (ent->aiflags & AI_FLYING)) continue;
         x = MAX(footprint->min.x, MIN(footprint->max.x, ent->s.origin2.x));
         y = MAX(footprint->min.y, MIN(footprint->max.y, ent->s.origin2.y));
         vec2_t nearest = { x, y };
@@ -1803,6 +1804,7 @@ bool G_DisplaceBuildOccupants(edict_t *builder, edict_t *building) {
     }
     FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && !(ent->svflags & SVF_DEADMONSTER) &&
                   G_BuildUnitCanDisplace(builder, ent) && ent != builder &&
+                  M_UnitsShareCollisionDomain(building, ent) &&
                   CM_DistanceToPathingFootprint(building, &ent->s.origin2) <
                       ent->collision + WC3_BUILD_DISPLACE_MARGIN_CELLS * CM_PathCellWorldSize()) {
 #ifdef WC3_DEBUG_BUILD

@@ -1429,7 +1429,7 @@ static bool spell_hero_morph(ability_t const *spell, uint32_t code) {
 
 static bool spell_type_flies(uint32_t type) {
     cstring_t const move = G_UnitData(type)->moveTypeName;
-    return move && !strcmp(move, "fly");
+    return move && !strcasecmp(move, "fly");
 }
 
 /* How long a unit morph takes, from the caster's present form to its other one: a landing (air to ground: stoneform,

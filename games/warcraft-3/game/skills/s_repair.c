@@ -509,6 +509,13 @@ static bool repair_prepare_approach(edict_t *ent) {
         return true;
     }
 
+    /* SetUnitPathing(u, false) ignores static footprints; go straight to the structure. */
+    if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING)) {
+        ent->goalentity = building;
+        move_reset_progress(ent);
+        return true;
+    }
+
     found = repair_find_interaction_slot(ent, building, interaction_range, &approach);
     if (found) {
         ent->goalentity = Waypoint_add(&approach);
@@ -516,9 +523,10 @@ static bool repair_prepare_approach(edict_t *ent) {
         return true;
     }
 
-    /* Models without an authored footprint retain the legacy centre/collision
-     * fallback, but still use collision-sized routing. */
-    if (!building->pathtex) {
+    /* Models without an authored footprint, and flyers whose target is walled in by
+     * ground-only footprints (where the ground slot search fails), approach the centre
+     * directly using their own pathing layer (issue #2759). */
+    if (!building->pathtex || (ent->aiflags & AI_FLYING)) {
         ent->goalentity = building;
         move_reset_progress(ent);
         return true;

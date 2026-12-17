@@ -107,8 +107,20 @@ static void ai_build_walk(edict_t *ent) {
         move_reset_progress(ent);
     }
 
-    direct_approach = CM_FindDirectApproachPointForRadius(
-        &ent->s.origin2, &goal->s.origin2, approach_range, ent->collision, &approach);
+    /* SetUnitPathing(u, false) builders walk straight across surrounding structures
+     * to reach the build site in 1.29.2 instead of failing on static pathing (issue #2759). */
+    if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING)) {
+        unit_changeangle_towards_point(ent, &goal->s.origin2);
+        unit_moveindirection(ent);
+        return;
+    }
+
+    /* CM_FindDirectApproachPointForRadius checks ground UNWALKABLE only; non-ground
+     * builders (flyers, naval, amphibious) route through unit_changeangle_for_radius
+     * which carries M_UnitStaticPathingFlags(ent). */
+    direct_approach = M_UnitStaticPathingFlags(ent) == CM_PATHING_UNWALKABLE &&
+        CM_FindDirectApproachPointForRadius(
+            &ent->s.origin2, &goal->s.origin2, approach_range, ent->collision, &approach);
     if (direct_approach)
         unit_changeangle_towards_point(ent, &approach);
     else
