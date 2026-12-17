@@ -3,6 +3,7 @@
 #include "s_train_refund.h"
 #include "units/production_tick.h"
 #include "units/point_order.h"
+#include "hud/command_card_refresh.h"
 
 #define WC3_RESEARCH_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ResearchRefundRate; used when the data has no key
 #define WC3_REVIVE_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ReviveRefundRate; used when the data has no key
@@ -479,7 +480,7 @@ static void RefreshReviveUI(edict_t *altar) {
     if (client) G_InvalidateCommands(client);
     if (clent) {
         G_RefreshResourceBar(clent);
-        Get_Commands_f(clent);
+        G_RefreshCommandCardPreservingMode(clent);
         Get_Portrait_f(clent);
     }
 }
@@ -914,7 +915,7 @@ bool G_QueueResearchEx(edict_t *producer, uint32_t upgrade_id, bool report_error
     unit_setmove(producer, &train_move_train);
     if (clent && client->connected) {
         G_RefreshResourceBar(clent);
-        Get_Commands_f(clent);
+        G_RefreshCommandCardPreservingMode(clent);
         Get_Portrait_f(clent);
     }
     return true;
@@ -949,7 +950,7 @@ bool SP_TrainUnitEx(edict_t *townhall, uint32_t class_id, bool report_errors) {
         G_SetUnitFlag(item, UNIT_FLAG_TRAINING_TOKEN, token);
         if (clent) {
             Get_Portrait_f(clent);
-            Get_Commands_f(clent);
+            G_RefreshCommandCardPreservingMode(clent);
         }
         return true;
     } else if (report_errors && clent && client->connected) {

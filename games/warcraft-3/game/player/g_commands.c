@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "units/construction_finish.h"
 #include "units/stock.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
@@ -415,6 +416,7 @@ bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
     return client && ent && ent->inuse && !M_IsDead(ent) &&
         !(ent->s.flags & EF_NOT_SELECTABLE) &&
         (!(ent->s.renderfx & RF_HIDDEN) ||
+         (G_UnitIsBuildingInside(ent) && G_UnitCanControl(client, ent)) ||
          (S_UnitUsesInvisibilityRenderFlag(ent) &&
           !S_UnitIsInvisibleToPlayer(ent, client->ps.number))) &&
         (ent->selected & G_ClientViewBit(client));
@@ -456,7 +458,11 @@ bool G_UnitCanBeSelected(gameClient_t *client, edict_t const *ent) {
         (ent->s.flags & EF_NOT_SELECTABLE)) {
         return false;
     }
+    /* Fix (#2768): Orc Peons and non-Ancient Night Elf Wisps stay selected while hidden inside
+     * construction in 1.29.2; deselecting them triggered G_SyncClientSelection -> Get_Commands_f
+     * and exited Shift build placement mode. Consuming Ancients still deselect their Wisp. */
     if ((ent->s.renderfx & RF_HIDDEN) &&
+        !(G_UnitIsBuildingInside(ent) && G_UnitCanControl(client, ent)) &&
         (!S_UnitUsesInvisibilityRenderFlag(ent) ||
          S_UnitIsInvisibleToPlayer(ent, client->ps.number))) {
         return false;

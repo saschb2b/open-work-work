@@ -66,3 +66,15 @@ void G_UpdateClientCommandCards(void) {
         }
     }
 }
+
+/* Refresh a client's command card immediately when idle, or defer via commands_dirty while
+ * build placement, target mode or a submenu owns client->menu (#2768). */
+void G_RefreshCommandCardPreservingMode(edict_t *clent) {
+    gameClient_t *client = clent ? clent->client : NULL;
+    if (!client) return;
+    if (client->menu.on_entity_selected || client->menu.on_location_selected || client->menu.refresh) {
+        G_InvalidateCommands(client);
+        return;
+    }
+    Get_Commands_f(clent);
+}
