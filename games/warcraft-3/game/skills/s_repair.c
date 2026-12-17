@@ -77,7 +77,7 @@ static bool repair_target_category_allowed(edict_t const *target, AbilityData_t 
     bool building;
 
     if (!target) return false;
-    building = G_UnitIsStructure(target);
+    building = G_UnitIsStructure(target) || G_GetConstruction(target) != NULL;
     targets = data ? data->level[0].targs : NULL;
 
     /* Preserve the legacy completed-building fallback for sparse ROC/custom
@@ -358,7 +358,6 @@ static bool repair_target_valid(edict_t *ent, edict_t *target, uint32_t code, bo
          * Repair. Do not let an allied worker become another player's primary
          * or additional builder through this completed-unit target expansion. */
         if (target->s.player != ent->s.player) return false;
-        if (!G_UnitIsStructure(target)) return false;
         /* Power Build is a Human construction rule. Orc, Undead, and Night
          * Elf structures progress autonomously and ordinary Repair must not
          * become an accidental second construction clock for them. */

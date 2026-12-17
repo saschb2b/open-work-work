@@ -83,13 +83,11 @@ static stbIniCache_t *commandFuncConfig;
 static stbIniCache_t *commandStringsConfig;
 static uint32_t abilityConfigTableCount = 0;
 
-static unitMeta_t const *G_FindMetaData(unitMeta_t const *metadatas, uint32_t id) {
+static unitMeta_t const *G_FindMetaDataForRow(unitMeta_t const *metadatas, uint32_t id, size_t row_offset) {
     for (unitMeta_t const *d = metadatas; d->id; d++) {
         uint32_t key;
         memcpy(&key, d->id, sizeof(uint32_t));
-        if (key == id) {
-            return d;
-        }
+        if (key == id && d->row_offset == row_offset) return d;
     }
     return NULL;
 }
@@ -1269,7 +1267,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("ulba",UnitBalance,lumberBountyBase,BZ_FIELD_U32),
     M("ulbs",UnitBalance,lumberBountySides,BZ_FIELD_U32),
     M("ucol",UnitBalance,collision,BZ_FIELD_FLOAT),
-    M("ucod",UnitData,collision,BZ_FIELD_FLOAT),
+    M("ucol",UnitData,collision,BZ_FIELD_FLOAT),
     M("udef",UnitBalance,baseArmor,BZ_FIELD_U32),
     M("udfc",UnitBalance,armor,BZ_FIELD_FLOAT),
     M("udty",UnitBalance,defenseType,BZ_FIELD_CSTR),
@@ -1281,6 +1279,9 @@ unitMeta_t const UnitsMetaData[] = {
     M("uhpm",UnitBalance,baseHealth,BZ_FIELD_FLOAT),
     M("uint",UnitBalance,intelligence,BZ_FIELD_U32),
     M("uinp",UnitBalance,intelligencePerLevel,BZ_FIELD_FLOAT),
+    /* Dual-table RoC/TFT fields list both owning rows so w3u overrides update
+     * both and cannot be shadowed by an un-updated sibling column (#2796). */
+    M("ubdg",UnitBalance,isBuilding,BZ_FIELD_BOOL),
     M("ubdg",UnitUI,isBuilding,BZ_FIELD_BOOL),
     M("ulev",UnitBalance,level,BZ_FIELD_U32),
     M("ulum",UnitBalance,lumberCost,BZ_FIELD_U32),
@@ -1290,8 +1291,10 @@ unitMeta_t const UnitsMetaData[] = {
     M("umas",UnitBalance,maxSpeed,BZ_FIELD_FLOAT),
     M("umis",UnitBalance,minSpeed,BZ_FIELD_FLOAT),
     M("unbr",UnitBalance,nbrandom,BZ_FIELD_U32),
+    M("unbr",UnitUI,nbrandom,BZ_FIELD_U32),
     M("usin",UnitBalance,nightSightRadius,BZ_FIELD_FLOAT),
     M("upap",UnitBalance,preventPlace,BZ_FIELD_CSTR),
+    M("upap",UnitUI,preventPlace,BZ_FIELD_CSTR),
     M("upra",UnitBalance,primaryAttribute,BZ_FIELD_CSTR),
     M("uhpr",UnitBalance,healthRegen,BZ_FIELD_FLOAT),
     M("umpr",UnitBalance,manaRegen,BZ_FIELD_FLOAT),
@@ -1302,6 +1305,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("urpp",UnitBalance,repulseParam,BZ_FIELD_FLOAT),
     M("urpr",UnitBalance,repulsePrio,BZ_FIELD_U32),
     M("upar",UnitBalance,requirePlace,BZ_FIELD_CSTR),
+    M("upar",UnitUI,requirePlace,BZ_FIELD_CSTR),
     M("usid",UnitBalance,sightRadius,BZ_FIELD_FLOAT),
     M("umvs",UnitBalance,speed,BZ_FIELD_FLOAT),
     M("usma",UnitBalance,stockMax,BZ_FIELD_U32),
@@ -1310,7 +1314,9 @@ unitMeta_t const UnitsMetaData[] = {
     M("ustr",UnitBalance,strength,BZ_FIELD_U32),
     M("ustp",UnitBalance,strengthPerLevel,BZ_FIELD_FLOAT),
     M("util",UnitBalance,tilesets,BZ_FIELD_CSTR),
+    M("util",UnitUI,tilesets,BZ_FIELD_CSTR),
     M("utyp",UnitBalance,type,BZ_FIELD_CSTR),
+    M("utyp",UnitData,unitClassification,BZ_FIELD_CSTR),
     M("upgr",UnitBalance,upgrades,BZ_FIELD_CSTR),
     M("uabr",UnitData,buffRadius,BZ_FIELD_FLOAT),
     M("uabt",UnitData,buffType,BZ_FIELD_CSTR),
@@ -1385,7 +1391,9 @@ unitMeta_t const UnitsMetaData[] = {
     M("ubs1",UnitWeapons,attack1.backswingPoint,BZ_FIELD_FLOAT),
     M("ubs2",UnitWeapons,attack2.backswingPoint,BZ_FIELD_FLOAT),
     M("ucbs",UnitWeapons,castBackSwing,BZ_FIELD_FLOAT),
+    M("ucbs",UnitData,castBackSwing,BZ_FIELD_FLOAT),
     M("ucpt",UnitWeapons,castPoint,BZ_FIELD_FLOAT),
+    M("ucpt",UnitData,castPoint,BZ_FIELD_FLOAT),
     M("ua1c",UnitWeapons,attack1.cooldown,BZ_FIELD_FLOAT),
     M("ua2c",UnitWeapons,attack2.cooldown,BZ_FIELD_FLOAT),
     M("udl1",UnitWeapons,attack1.damageLossFactor,BZ_FIELD_FLOAT),
@@ -1406,9 +1414,13 @@ unitMeta_t const UnitsMetaData[] = {
     M("uhd2",UnitWeapons,attack2.factorMedium,BZ_FIELD_FLOAT),
     M("uisz",UnitWeapons,impactSwimZ,BZ_FIELD_FLOAT),
     M("uimz",UnitWeapons,impactHeight,BZ_FIELD_FLOAT),
+    M("uimz",UnitData,impactHeight,BZ_FIELD_FLOAT),
     M("ulsz",UnitWeapons,launchSwimZ,BZ_FIELD_FLOAT),
+    M("ulpx",UnitWeapons,attackLaunchX,BZ_FIELD_FLOAT),
     M("ulpx",UnitData,launchOffsetX,BZ_FIELD_FLOAT),
+    M("ulpy",UnitWeapons,attackLaunchY,BZ_FIELD_FLOAT),
     M("ulpy",UnitData,launchOffsetY,BZ_FIELD_FLOAT),
+    M("ulpz",UnitWeapons,attackLaunchZ,BZ_FIELD_FLOAT),
     M("ulpz",UnitData,launchOffsetZ,BZ_FIELD_FLOAT),
     M("uamn",UnitWeapons,minimumAttackRange,BZ_FIELD_FLOAT),
     M("ua1q",UnitWeapons,attack1.areaSmall,BZ_FIELD_FLOAT),
@@ -1549,13 +1561,13 @@ bool UnitModificationString(unitModification_t const *mod) {
 /* Applies one object-data edit to the field the metadata table names, converting the file's stored type to the
  * field's. An edit that cannot be converted keeps the base value and is logged. */
 static void ApplyMapObjectTypedField(void *row, size_t row_offset, unitModification_t const *mod) {
-    unitMeta_t const *metadata = G_FindMetaData(UnitsMetaData, mod->modID);
+    unitMeta_t const *metadata = G_FindMetaDataForRow(UnitsMetaData, mod->modID, row_offset);
     bool const integral = mod->type == mod_int, byte = mod->type == mod_bool || mod->type == mod_char;
     bool applied = true;
     char text[12]; // the longest int32 in decimal, "-2147483648", and its terminator
     uint8_t *dest;
 
-    if (!metadata || metadata->row_offset != row_offset || !mod->data)
+    if (!metadata || !mod->data)
         return;
 
     dest = (uint8_t *)row + metadata->field_offset;
@@ -2224,17 +2236,35 @@ static uint32_t ResolveItemID(uint32_t id) {
     return id;
 }
 
-/* Resolve a Warcraft field code through the immutable typed row cached on the edict. */
+/* Resolve a Warcraft field code through the immutable typed row cached on the edict.
+ * Dual-table RoC/TFT codes list the TFT row before the RoC row; prefer the first populated value. */
+static bool UnitFieldPopulated(uint8_t const *value, bzFieldType_t type) {
+    if (type == BZ_FIELD_CSTR) { cstring_t s = *(cstring_t const *)value; return s && *s; }
+    if (type == BZ_FIELD_FLOAT) return *(float const *)value != 0.0f;
+    if (type == BZ_FIELD_BOOL) return *(bool const *)value;
+    return *(uint32_t const *)value != 0;
+}
+
 static uint8_t const *UnitFieldValue(edict_t *unit, uint32_t field_id, bzFieldType_t *type) {
-    unitMeta_t const *metadata = G_FindMetaData(UnitsMetaData, field_id);
-    if (!metadata) { warn_unregistered_field(field_id); return NULL; }
-    uint8_t const *row = *(uint8_t const *const *)((uint8_t const *)unit + metadata->row_offset);
-    if (!row) return NULL;
-    *type = metadata->type;
-    uint8_t const *value = row + metadata->field_offset;
-    /* A missing Death Time uses the field getters' usual missing-value result. */
-    if (field_id == MAKEFOURCC('u','d','t','m') && *(float const *)value == -INFINITY) return NULL;
-    return value;
+    uint8_t const *fallback = NULL;
+    bzFieldType_t fallback_type = 0;
+    bool registered = false;
+    for (unitMeta_t const *d = UnitsMetaData; d->id; d++) {
+        uint32_t key;
+        memcpy(&key, d->id, sizeof(uint32_t));
+        if (key != field_id) continue;
+        registered = true;
+        uint8_t const *row = *(uint8_t const *const *)((uint8_t const *)unit + d->row_offset);
+        if (!row) continue;
+        uint8_t const *value = row + d->field_offset;
+        /* A missing Death Time uses the field getters' usual missing-value result. */
+        if (field_id == MAKEFOURCC('u','d','t','m') && *(float const *)value == -INFINITY) return NULL;
+        if (!fallback) { fallback = value; fallback_type = d->type; }
+        if (UnitFieldPopulated(value, d->type)) { *type = d->type; return value; }
+    }
+    if (!registered) warn_unregistered_field(field_id);
+    if (fallback) *type = fallback_type;
+    return fallback;
 }
 
 cstring_t UnitMetaString(edict_t *unit, uint32_t field_id) {

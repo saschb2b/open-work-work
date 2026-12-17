@@ -1261,8 +1261,9 @@ buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker
     int32_t maximum;
 
     if (reason && reason_size) reason[0] = '\0';
+    /* Retail 1.29.2 lets a worker build any unit type listed in its Builds (ubui),
+     * including building-derived custom units with ubdg=0 (#2796). */
     if (!client || !G_WorkerCanBuild(worker, building_id)) return BUILD_COMMAND_ABSENT;
-    if (!G_UnitIsBuilding(building_id)) return BUILD_COMMAND_ABSENT;
     if (G_BuildAllEnabled()) return BUILD_COMMAND_AVAILABLE;
 
     maximum = G_GetPlayerTechMaxAllowed(client, building_id);
@@ -1827,7 +1828,7 @@ static buildPlacementResult_t G_EvaluateBuildPlacementPolicy(edict_t *builder, u
     box2_t footprint;
     vec2_t point;
 
-    if (!requested || !G_UnitIsBuilding(building_id)) {
+    if (!requested || (!G_UnitIsBuilding(building_id) && !G_WorkerCanBuild(builder, building_id))) {
 #ifdef WC3_DEBUG_MINING
         fprintf(stderr, "WC3_MINING placement result=%d reason=invalid-building building=%.4s\n",
                 PLACE_INVALID_BUILDING, (cstring_t)&building_id);
@@ -1999,7 +2000,9 @@ static bool G_StartConstruction(edict_t *builder, edict_t *building, constructio
                                 bool worker_inside) {
     edictStat_s *hp;
 
-    if (!building || !G_UnitIsStructure(building)) return false;
+    if (!building || (!G_UnitIsStructure(building) &&
+                      !((building->svflags & SVF_MONSTER) && builder && G_WorkerCanBuild(builder, building->class_id))))
+        return false;
     G_AddConstruction(building);
     hp = &building->health;
     G_GetConstruction(building)->paused = paused;
@@ -2383,8 +2386,7 @@ bool G_CancelStructureConstruction(edict_t *building) {
     gameClient_t *payer;
     int32_t gold, lumber;
 
-    if (!building || !building->inuse || !site ||
-        (building->svflags & SVF_DEADMONSTER) || !G_UnitIsStructure(building)) {
+    if (!building || !building->inuse || !site || (building->svflags & SVF_DEADMONSTER)) {
         return false;
     }
 #ifdef WC3_DEBUG_BUILD

@@ -71,7 +71,9 @@ static bool G_CreatedStructureFitsSnapped(void *ctx, vec2_t const *at) {
  * there, the first fitting spot of the unit free-spot walk (G_WalkFreeSpotRings) in 32-unit cells round it, each spot
  * snapped like the request. A structure that fits nowhere keeps the snapped centre and overlaps. */
 void G_PlaceCreatedStructure(uint32_t building_id, vec2_t *point) {
-    pathTex_t *pt = G_UnitIsBuilding(building_id) ? M_LoadPathTex(G_UnitData(building_id)->pathingTexture) : NULL;
+    /* Retail 1.29.2 snaps CreateUnit whenever the unit type has a pathing texture,
+     * even when w3u ubdg=0 clears its building flag (measured in #2796). */
+    pathTex_t *pt = M_LoadPathTex(G_UnitData(building_id)->pathingTexture);
     UnitBalance_t const *balance = G_UnitBalance(building_id);
     UnitUI_t const *ui = G_UnitUI(building_id);
     createPlace_t place = { pt, G_PlacementFlags(balance->preventPlace ? balance->preventPlace : ui->preventPlace),
