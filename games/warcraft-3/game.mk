@@ -189,10 +189,6 @@ UNITY_ONCE_DEFINES := -DSTB_FDF_IMPLEMENTATION -DSTB_FDF_GLOBALS
 UNITY_ONCE_HEADER := $(WC3_DIR)/common/stb_fdf.h
 # The executable includes no stb_fdf (its client draws what the modules author), so it builds with WC3_CFLAGS.
 WC3_GAME_CFLAGS := $(WC3_FDF_CFLAGS) $(WC3_SC2API_CFLAGS)
-WC3_COMMON_SRCS := $(shell find $(WC3_DIR)/common -name '*.c' 2>/dev/null | sort)
-# The menu also includes the game's shared headers (common/video_options.h's rows): without them a changed row left
-# libmenu stale while the in-game dialog, rebuilt from its own .c, showed the new one.
-MENU_HEADERS := $(shell find $(WC3_DIR)/menu $(WC3_DIR)/common -name '*.h' | sort) client/menu.h
 
 JASS_LIB     := $(LIB_DIR)/libjass$(LIB_EXT)
 SHEET_LIB    := $(LIB_DIR)/libsheet$(LIB_EXT)
@@ -206,7 +202,6 @@ EDITOR_PLAT_DIR := editor
 EDITOR_PLAT_SRCS := $(call CSRC,$(EDITOR_PLAT_DIR))
 WC3_EDITOR_DIR  := $(WC3_DIR)/editor
 EDITOR_SRCS     := $(EDITOR_PLAT_SRCS) $(call CSRC,$(WC3_EDITOR_DIR))
-EDITOR_DEPS     := $(EDITOR_SRCS) $(wildcard $(EDITOR_PLAT_DIR)/*.h) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
 WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
                    $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
                    $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \
@@ -442,32 +437,29 @@ update-render-golden: mdxtool imgdiff
 	@tools/parity/render_golden.sh --data "$(subst \,,$(WC3DATA))" --update
 
 # jass — standalone JASS interpreter (no renderer/game/SDL2 needed)
-$(JASS_BIN): tools/jass.c $(TOOL_DEPS) | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB)
+$(JASS_BIN): tools/jass.c | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB)
 	@echo "[jass-tool]"
-	@$(CC) $(WC3_CFLAGS) -DTOOL_COMMON_NO_MPQ -o $@ tools/jass.c \
+	@$(CC) $(WC3_CFLAGS) $(TOOL_DEPFLAGS) -DTOOL_COMMON_NO_MPQ -o $@ tools/jass.c \
 		$(RPATH) $(LDFLAGS) -lsheet -lshared -ljass -lm
 
 $(MPQ_TEST): $(WC3_TEST_DIR)/test_mpq_compat.c common/mpq.c common/mpq.h vendor/blast/blast.c vendor/blast/blast.h | $(BIN_DIR)
 	@echo "[mpq-compat-test]"
 	@$(CC) $(CFLAGS) -DMPQ_TEST_API -o $@ $(WC3_TEST_DIR)/test_mpq_compat.c common/mpq.c vendor/blast/blast.c -lm -lz
 
-# jass.h includes g_local.h: stale edict/client offsets break player-local ESC cleanup after contract changes.
-JASS_HEADERS := $(COMMON_HEADERS) $(CLIENT_HEADERS) $(shell find $(WC3_GAME_DIR) $(WC3_DIR)/common server shared -name '*.h')
-$(eval $(call unity_lib_schema,$(JASS_LIB),$(SHARED_LIB) $(JASS_HEADERS) $(shell find $(WC3_JASS_DIR) -name '*.c' -o -name '*.h'),jass,$(WC3_JASS_DIR),,$(WC3_CFLAGS),,-lshared -lm))
-$(eval $(call src_lib_schema,$(SHEET_LIB),$(WC3_SHEET_DIR)/parser.c $(WC3_SHEET_DIR)/sheet.c common/common.h,sheet,$(CFLAGS),$(WC3_SHEET_DIR)/parser.c $(WC3_SHEET_DIR)/sheet.c,))
-# Its own headers too: r_shader.h holds GLSL and r_local.h the shader state layouts, and an edit to either alone left
-# the library stale (built against the old shader text or struct layout).
-RENDERER_HEADERS := $(shell find renderer $(WC3_DIR)/renderer $(WC3_DIR)/common -name '*.h' | sort)
+# The compiler tracks transitive includes per object, including JASS edict offsets, the menu's video option
+# rows and the renderer's embedded shaders. Keep generated files explicit so parallel first builds see them.
+$(eval $(call unity_lib_schema,$(JASS_LIB),$(SHARED_LIB),jass,$(WC3_JASS_DIR),,$(WC3_CFLAGS),,-lshared -lm))
+$(eval $(call src_lib_schema,$(SHEET_LIB),,sheet,$(CFLAGS),$(WC3_SHEET_DIR)/parser.c $(WC3_SHEET_DIR)/sheet.c,))
 include renderer/hdr.mk
-$(eval $(call unity_lib_schema,$(RENDERER_LIB),$(RENDERER_BASE_DEPS) $(RENDERER_HEADERS) $(HDR_BINDINGS) $(SHEET_LIB) $(call CSRC,renderer $(WC3_DIR)/renderer),renderer,renderer $(WC3_DIR)/renderer,! -name r_hdr_wayland.c,$(WC3_CFLAGS) $(HDR_CFLAGS),common/mpq.c renderer/r_hdr_wayland.c,$(RENDERER_SHARED_LIBS) -lsheet $(HDR_LIBS)))
-# The shipped game module leaves game/tests/ out (every file there is #ifdef BZ_TESTS): an edited test then rebuilds
-# only libgame-wc3-test below, not this library and the executable that depends on it.
+$(eval $(call unity_lib_schema,$(RENDERER_LIB),$(SHARED_LIB) $(FONT_HEADER) $(HDR_BINDINGS) $(SHEET_LIB),renderer,renderer $(WC3_DIR)/renderer,! -name r_hdr_wayland.c,$(WC3_CFLAGS) $(HDR_CFLAGS),common/mpq.c renderer/r_hdr_wayland.c,$(RENDERER_SHARED_LIBS) -lsheet $(HDR_LIBS)))
+# Test-only helpers can be unguarded. Only libgame-wc3-test below includes game/tests/.
 WC3_NO_GAME_TESTS := ! -path '*/game/tests/*'
-$(eval $(call unity_lib_schema,$(GAME_LIB),$(WC3_SC2API_BUILD_CONFIG) $(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR),$(WC3_NO_GAME_TESTS)),game,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c' $(WC3_NO_GAME_TESTS),$(WC3_GAME_CFLAGS),common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
-$(eval $(call src_lib_schema,$(EDITOR_LIB),$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS) $(WC3_MAPDOC_SRCS) common/mpq.c,editor,$(WC3_CFLAGS),$(EDITOR_SRCS) $(WC3_MAPDOC_SRCS) common/mpq.c,-lsheet -lshared -ljass $(LIBS) -lm -lz))
-$(eval $(call unity_lib_schema,$(MENU_LIB),$(UI_BASE_DEPS) $(MENU_HEADERS) common/mpq.c common/mpq.h $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_DIR)/menu),menu,$(WC3_DIR)/menu $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_FDF_CFLAGS),common/mpq.c,-lshared -lsheet -lm -lz))
+GAME_DEPS := $(WC3_SC2API_BUILD_CONFIG) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB)
+$(eval $(call unity_lib_schema,$(GAME_LIB),$(GAME_DEPS),game,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c' $(WC3_NO_GAME_TESTS),$(WC3_GAME_CFLAGS),common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
+$(eval $(call src_lib_schema,$(EDITOR_LIB),$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB),editor,$(WC3_CFLAGS),$(EDITOR_SRCS) $(WC3_MAPDOC_SRCS) common/mpq.c,-lsheet -lshared -ljass $(LIBS) -lm -lz))
+$(eval $(call unity_lib_schema,$(MENU_LIB),$(SHARED_LIB),menu,$(WC3_DIR)/menu $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_FDF_CFLAGS),common/mpq.c,-lshared -lsheet -lm -lz))
 # The remote client loads collision data before any game imports exist; compile its format reader into the engine.
-$(eval $(call app_schema,$(BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(VERSION_BUILD_CONFIG) $(APP_RES) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS),openwarcraft3,$(WC3_CFLAGS) $(WC3_EOS_CFLAGS) $(VERSION_CFLAGS) -DBZ_CLIENT_WORLD,$(if $(APP_RES),-x none $(APP_RES)) -lsheet -lshared -ljass -lgame -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,,$(WC3_DIR)/common/world_w3.c))
+$(eval $(call app_schema,$(BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(VERSION_BUILD_CONFIG) $(APP_RES),openwarcraft3,$(WC3_CFLAGS) $(WC3_EOS_CFLAGS) $(VERSION_CFLAGS) -DBZ_CLIENT_WORLD,$(if $(APP_RES),-x none $(APP_RES)) -lsheet -lshared -ljass -lgame -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,,$(WC3_DIR)/common/world_w3.c))
 
 # ---------------------------------------------------------------------------
 # In-engine tests (see CONTRIBUTING.md)
@@ -485,8 +477,9 @@ WC3_TEST_BINARY   := $(BIN_DIR)/openwarcraft3-tests$(EXE_EXT)
 $(WC3_TEST_BINARY): tests/online_acceptance.h $(WC3_TEST_DIR)/online_gameplay.h
 $(WC3_TEST_BINARY): $(WC3_TEST_DIR)/online_rejoin.inc
 
-$(eval $(call unity_lib_schema,$(GAME_WC3_TEST_LIB),$(WC3_SC2API_BUILD_CONFIG) $(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR)),game-wc3-test,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS) -DBZ_TESTS,common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
-$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG) $(APP_SRCS) $(WC3_COMMON_SRCS) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_custom_campaign.c $(WC3_TEST_DIR)/test_map_launch_names.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c $(WC3_TEST_DIR)/test_replay_edge_scroll.c tests/test_home.c,openwarcraft3-tests,$(WC3_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_custom_campaign.c $(WC3_TEST_DIR)/test_map_launch_names.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c $(WC3_TEST_DIR)/test_replay_edge_scroll.c tests/test_home.c,$(WC3_DIR)/common/world_w3.c))
+$(eval $(call unity_lib_schema,$(GAME_WC3_TEST_LIB),$(GAME_DEPS),game-wc3-test,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS) -DBZ_TESTS,common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
+WC3_APP_TESTS := $(WC3_TEST_DIR)/test_coordinates.c $(WC3_TEST_DIR)/test_map_launch.c $(WC3_TEST_DIR)/test_map_launch_generated.c $(WC3_TEST_DIR)/test_map_launch_sound.c $(WC3_TEST_DIR)/test_map_launch_weather.c $(WC3_TEST_DIR)/test_map_launch_options.c $(WC3_TEST_DIR)/test_custom_campaign.c $(WC3_TEST_DIR)/test_map_launch_names.c $(WC3_TEST_DIR)/test_hud_multiboard.c $(WC3_TEST_DIR)/test_game_error.c $(WC3_TEST_DIR)/test_replay_edge_scroll.c tests/test_home.c
+$(eval $(call app_schema,$(WC3_TEST_BINARY),$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(GAME_WC3_TEST_LIB) $(RENDERER_LIB) $(MENU_LIB) $(WC3_EOS_RUNTIME) $(EOS_BUILD_CONFIG),openwarcraft3-tests,$(WC3_CFLAGS) $(WC3_EOS_CFLAGS) -DBZ_CLIENT_WORLD -DBZ_TESTS,-lsheet -lshared -ljass -lgame-wc3-test -lrenderer -lmenu $(LIBS) $(WC3_FFMPEG_LIBS) $(WC3_EOS_LIBS) -lz,$(WC3_APP_TESTS),$(WC3_DIR)/common/world_w3.c))
 
 openwarcraft3-tests: $(WC3_TEST_BINARY)
 
@@ -563,6 +556,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 
 .PHONY: test-jass-build
 test-jass-build: $(JASS_LIB)
+	@printf '%s\n' '#include "jass/jass.h"' '#ifdef g_local_h' '#error VM declarations depend on game internals' '#endif' | $(CC) $(WC3_CFLAGS) -Werror -fsyntax-only -x c -
 	+@sh tests/test_jass_build.sh $(JASS_LIB)
 
 # ---------------------------------------------------------------------------
@@ -679,7 +673,7 @@ $(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMP
 TEST_EDITOR_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_editor*.c))
 TEST_LAUNCHER_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_launcher*.c)) client/cl_launcher_statistics.c client/cl_statistics.c
 include $(WC3_DIR)/commands.mk
-$(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -I$(WC3_DIR) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c tests/test_sound_menu_ambient.c tests/test_sound_mix.c tests/test_sound_hidden.c $(wildcard tests/test_sound_loop*.c) client/cl_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
+$(eval $(call test_schema,test-sound,tests/resources/sound-test.mp3,$(CFLAGS) -I$(WC3_DIR) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c tests/test_sound_menu_ambient.c tests/test_sound_mix.c tests/test_sound_hidden.c $(wildcard tests/test_sound_loop*.c) client/cl_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c $(wildcard tests/test_music_*.c) sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))
 $(eval $(call test_schema,test-server-net,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_server_net$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_server_net.c $(WC3_TEST_DIR)/test_server_net_traffic.c $(WC3_TEST_DIR)/test_server_paused_frame.c $(WC3_TEST_DIR)/test_server_scenery_frame.c $(wildcard $(WC3_TEST_DIR)/test_server_sound_*.c) $(WC3_TEST_DIR)/test_server_unicast_quiet.c $(WC3_TEST_DIR)/test_server_lobby_countdown.c $(WC3_TEST_DIR)/test_server_lobby_join.c $(WC3_TEST_DIR)/test_server_lobby_picks.c $(WC3_TEST_DIR)/test_server_lobby_seats.c $(WC3_TEST_DIR)/test_server_lobby_seat_cycle.c $(WC3_TEST_DIR)/test_server_lobby_observer_seats.c $(WC3_TEST_DIR)/test_server_lan_count.c $(WC3_TEST_DIR)/test_server_lan_host.c $(WC3_TEST_DIR)/test_server_lan_options.c $(WC3_TEST_DIR)/test_server_observer_eos.c $(WC3_TEST_DIR)/test_server_observer_join.c $(WC3_TEST_DIR)/test_server_observer_delay.c $(WC3_TEST_DIR)/test_server_observer_delay_leaks.c $(WC3_TEST_DIR)/test_server_rejoin_eos.c $(wildcard $(WC3_TEST_DIR)/test_server_replay*.c) $(WC3_TEST_DIR)/test_server_save_transfer.c $(WC3_TEST_DIR)/test_server_signon_baselines.c $(WC3_TEST_DIR)/test_server_user_text.c $(wildcard $(WC3_TEST_DIR)/test_server_client_local*.c) $(wildcard $(WC3_TEST_DIR)/test_server_shared_seat*.c) $(WC3_TEST_DIR)/test_client_stubs.c client/cl_canvas.c client/cl_mapxfer.c server/sv_init.c server/sv_reconnect.c server/sv_lan.c server/sv_observe.c server/sv_delay.c server/sv_savexfer.c server/sv_lobby_load.c $(WC3_TEST_DIR)/test_server_lobby_load.c server/sv_main.c server/sv_lobby.c server/sv_lobby_countdown.c server/sv_lobby_picks.c server/sv_replay.c server/sv_send.c server/sv_ents.c server/sv_parse.c server/sv_user.c common/net.c common/msg.c common/online_packet.c common/replay.c common/replay_output.c common/replay_record.c client/cl_parse.c client/cl_replay_record.c client/cl_replay.c client/cl_replay_bar.c client/cl_layout.c client/cl_quick_cast.c client/cl_scrn.c client/cl_window.c client/cl_minimap.c client/cl_scene_fog.c client/cl_fps.c client/keys.c client/cl_control_groups.c,-lsheet -lshared -lm -lz -lSDL2 $(NET_LIBS),,test-assets))
@@ -690,8 +684,8 @@ $(eval $(call test_schema,test-ui-canvas,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CF
 $(eval $(call test_schema,test-renderer-fow,$(RENDERER_LIB) $(SHARED_LIB),$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_fow$(EXE_EXT),tests/test_runner.c tests/test_renderer_fow.c tests/test_renderer_fog_dark_mask.c tests/test_renderer_fog_boundary.c tests/test_renderer_boundary_models.c tests/test_renderer_minimap_bounds.c,-lrenderer -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-mdx-ui,$(SHARED_LIB) client/tr_public.h $(WC3_DIR)/renderer/mdx/r_mdx.h games/warcraft-3/renderer/mdx/r_mdx_render.c games/warcraft-3/renderer/r_weather.c games/warcraft-3/renderer/r_weather_cells.c games/warcraft-3/renderer/r_weather_cells.h tests/test_mdx_ui_weather_cells.inc tests/test_mdx_ui_weather_emitters.inc tests/test_mdx_ui_particle_priority.inc tests/test_mdx_ui_particle_draw_order.inc tests/test_mdx_ui_particle_plane_zero.inc tests/test_mdx_ui_particle_tail_uv.inc games/warcraft-3/common/weather.h renderer/r_particles.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable,$(BIN_DIR)/test_mdx_ui$(EXE_EXT),tests/test_runner.c tests/test_mdx_ui.c,-lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-view,$(SHARED_LIB) renderer/r_view.c renderer/r_trace.c renderer/r_local.h renderer/r_profile.c renderer/r_profile.h,$(TEST_CFLAGS),$(BIN_DIR)/test_renderer_view$(EXE_EXT),tests/test_runner.c tests/test_renderer_view.c tests/test_renderer_view_fog.c tests/test_renderer_view_fog_boundary.c tests/test_renderer_fill_scissor.c tests/test_renderer_spinner.c tests/test_renderer_scene_light.c tests/test_renderer_trace.c tests/test_renderer_profile.c renderer/r_trace.c,-lshared -lm $(LIBS),))
-$(eval $(call test_schema,test-renderer-frame,$(SHARED_LIB) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(wildcard renderer/*.h) renderer/r_main.c common/main.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_frame$(EXE_EXT),tests/test_runner.c tests/test_renderer_frame.c renderer/r_shader.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
-$(eval $(call test_schema,test-renderer-window,$(SHARED_LIB) $(CLIENT_HEADERS) $(wildcard renderer/*.h) renderer/r_main.c,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_window$(EXE_EXT),tests/test_runner.c tests/test_renderer_window.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
+$(eval $(call test_schema,test-renderer-frame,$(SHARED_LIB),$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_frame$(EXE_EXT),tests/test_runner.c tests/test_renderer_frame.c renderer/r_shader.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
+$(eval $(call test_schema,test-renderer-window,$(SHARED_LIB),$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_window$(EXE_EXT),tests/test_runner.c tests/test_renderer_window.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-font,$(SHARED_LIB) renderer/r_font.c renderer/r_local.h renderer/stb/stb_truetype.h,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_font$(EXE_EXT),tests/test_runner.c tests/test_renderer_font.c $(sort $(wildcard tests/test_renderer_font_*.c)),$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-menu,$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB),$(TEST_MENU_CFLAGS),$(BIN_DIR)/test_openwarcraft3_ui$(EXE_EXT),tests/test_runner.c tests/test_home.c $(TEST_UI_SRCS) $(WC3_DIR)/common/campaign_progress.c $(WC3_DIR)/common/hotkeys.c $(WC3_DIR)/common/w3_campaign.c $(WC3_DIR)/common/w3_codec.c common/mpq.c common/cmd.c common/common.c common/cvar.c common/msg.c common/net.c $(call CSRC,$(WC3_DIR)/menu),-lsheet -lshared -ljass -lm -lz $(NET_LIBS),,test-assets))
 

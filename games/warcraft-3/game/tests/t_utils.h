@@ -14,6 +14,14 @@
 #include "jass/jass.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
+edict_t *make_hero(uint32_t class_id, float hp, float mana, float x, float y);
+
+static inline uint32_t unit_team_color(edict_t const *unit) {
+    uint32_t const encoded = unit
+        ? (unit->s.effect_flags & EFX_TEAM_COLOR_MASK) >> EFX_TEAM_COLOR_SHIFT : 0;
+    return encoded ? encoded - 1u : 0;
+}
+
 void reset_entities(void);
 void reset_test_state(void);
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);
@@ -52,7 +60,7 @@ slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *data);
 void CM_SetupTestPathmap(uint32_t width, uint32_t height, uint8_t const *cells); /* server/sv_routing.c */
 void CM_SetupTestWorldBounds(box2_t const *bounds);                              /* common/world_w3.c */
-/* The world's file readers the map tests drive one by one (common/world.c, games/warcraft-3/common/world_w3.c). */
+/* The world's file readers the map tests drive one by one (games/warcraft-3/common/world_w3.c). */
 bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only);
 void CM_ReadInfo(handle_t archive);
 void CM_ReadUnits(handle_t archive);

@@ -15,8 +15,7 @@ them back, so a reader and its writer cannot disagree about a field.
 | `tools/maptool.c` | `maptool -roundtrip <map> [-mpq <archive>] [-save <out>] [-v]`; `tools/oww.py roundtrip` runs it over every map of your `.wc3data` install ([tools](https://github.com/saschb2b/open-work-work/blob/dev/tools/README.md#maptool)) |
 
 These are compiled into `libgame` and `libmenu` with the rest of `games/warcraft-3/common/`; `maptool` includes them
-directly. The game still reads maps with its own readers in `common/world.c`; moving those onto the codecs is not part
-of M0.
+directly. The game uses its own [runtime readers](../games/warcraft-3/file-formats/map.md#related-source-files).
 
 | File | Versions | Layout |
 |---|---|---|
@@ -43,7 +42,7 @@ tail and are written back; none of the 337 retail maps has one, except text afte
 **Layouts the file does not record.** A map saved by 1.32 or later has a skin rawcode after each placement's scale
 (`doo`, `war3mapUnits.doo`); 1.31 or later writes local pitch, yaw and roll for each camera (`w3c`). `W3_MapContext`
 takes the saving game's version from the `w3i` (format 28+); the codec reads with the layout it implies and, when that
-leaves bytes over or fails, keeps the other layout if it reads the file exactly. The same rule is in `common/world.c`
+leaves bytes over or fails, keeps the other layout if it reads the file exactly. The same rule is in `games/warcraft-3/common/world_placements.inc`
 (`CM_SKIN_GAME_VERSION`).
 
 **Saving.** `(listfile)` is written anew; `(attributes)` (CRCs and times of the old blocks) and `(signature)` no longer
@@ -65,6 +64,6 @@ and `War3xLocal.mpq` (`War3.mpq` holds none). 89 have `w3i` format 18 and 248 fo
 without level words (the TFT campaign) and version 2 with them.
 
 **Found on the way.** Retail `(4)Roundabout.w3x` gives its start locations and gold mines random flag 641 with no
-data after it. `CM_ReadUnit` in `common/world.c` rejected any flag but -1 to 2 and stopped, so the game placed only
+data after it. `CM_ReadUnit` in `games/warcraft-3/common/world_placements.inc` rejected any flag but -1 to 2 and stopped, so the game placed only
 the first 2 of that map's 144 units, while the codec read all of them. The game's reader now follows the codec's rule
 (any other flag carries nothing), tested on the codec fixture maps.

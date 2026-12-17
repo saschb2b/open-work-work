@@ -1,6 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
-#include "../g_local.h"
+#include "script/game_cache.h"
 
 /* A custom campaign's maps (Campaigns\X.w3n\Map.w3x, #575) carry their Heroes and stashes from one to the next through a
  * game cache, as the retail campaigns do, and the player starts each from the campaign screen, a new script scope: so

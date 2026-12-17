@@ -2,6 +2,7 @@
 #include "jvm.h"
 #include "jopcodes.h"
 #include "jparser.h"
+#include <stdlib.h>
 
 #define TOKENFUNC(NAME) void write_##NAME(writer_t *w, token_t const *t)
 #define TOKENEVAL(NAME) { #NAME, TT_##NAME, write_##NAME }

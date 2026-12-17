@@ -72,7 +72,8 @@ The implementation lives in:
 - `games/warcraft-3/game/api/api_misc.h` — JASS native adapters;
 - `games/warcraft-3/game/g_local.h` — bounded runtime representation.
 
-`ggamecache_t` is the JASS handle payload and aliases `gameCache_t`. Each cache is
+`ggamecache_t` is the JASS handle payload. It names the same struct as `gameCache_t` in
+`games/warcraft-3/game/script/game_cache.h`. Each cache is
 bounded to `MAX_GAMECACHE_ENTRIES`; exhaustion is reported to `stderr` rather
 than overwriting another key. Saved in-memory campaign snapshots are also
 bounded (`MAX_GAMECACHE_MEMORY_CACHES`) so map transitions do not create an
@@ -270,7 +271,7 @@ Refreshing already-created cache handles mid-map is not implemented.
 
 ## Verification
 
-`games/warcraft-3/game/tests/t_api.c` contains coverage for:
+`games/warcraft-3/game/tests/t_gamecache_api.c` exercises the following cases.
 
 - typed scalar store/get/have/flush behavior;
 - disabled mode keeping stores local to one handle while `SaveGameCache()`

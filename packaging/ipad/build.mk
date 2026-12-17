@@ -88,17 +88,17 @@ SDL_SYSTEM_LIBS := -framework AudioToolbox -framework AVFoundation \
 
 # Unity sources per framework. Partition mirrors games/warcraft-3/game.mk,
 # including its quirks: g_world.c textually includes world_w3.c (hence the
-# !world_w3.c exclude), the app unity drops stb_vorbis.c/sv_routing.c.
+# !world_w3.c exclude), the app unity drops sv_routing.c.
 SHARED_SRCS := $(shell find shared -name '*.c' | sort) vendor/blast/blast.c
 JASS_SRCS := $(shell find games/warcraft-3/jass -name '*.c' | sort)
 SHEET_SRCS := games/warcraft-3/sheet/parser.c games/warcraft-3/sheet/sheet.c
 RENDERER_SRCS := $(shell find renderer games/warcraft-3/renderer -name '*.c' | sort) common/mpq.c
-GAME_SRCS := $(shell find games/warcraft-3/game games/warcraft-3/common -name '*.c' ! -name 'world_w3.c' | sort) common/mpq.c
+GAME_SRCS := $(shell find games/warcraft-3/game games/warcraft-3/common -name '*.c' ! -path '*/game/tests/*' ! -name 'world_w3.c' | sort) common/mpq.c
 MENU_SRCS := $(shell find games/warcraft-3/menu games/warcraft-3/common -name '*.c' ! -name 'world_w3.c' | sort) common/mpq.c
 # NOTE: common/main.c stays in the app unity. SDL2main provides the platform
 # main() and calls our SDL_main (SDL_main.h renames our main); dropping
 # main.c would leave SDL_main undefined, exactly as on desktop.
-APP_SRCS := $(shell find client server common sound -name '*.c' ! -name 'stb_vorbis.c' ! -name 'sv_routing.c' | sort) \
+APP_SRCS := $(shell find client server common sound -name '*.c' ! -name 'sv_routing.c' | sort) \
 	games/warcraft-3/common/world_w3.c
 
 FRAMEWORKS := shared jass sheet renderer game menu

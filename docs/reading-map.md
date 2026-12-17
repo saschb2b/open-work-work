@@ -51,7 +51,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Options Gameplay and Sound pages, their cvars (scroll speeds, subtitles, unit responses), the retail rows removed | [docs/gameplay-and-sound-options.md](gameplay-and-sound-options.md) |
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
 | WC3 ground-shadow cutoffs, cliff receivers, transparent borders and framebuffer tests | [docs/games/warcraft-3/shadow-borders.md](games/warcraft-3/shadow-borders.md) |
-| Entity sound architecture | [architecture/sound.md](https://github.com/saschb2b/open-work-work/blob/dev/architecture/sound.md) |
+| Entity sound architecture | [docs/architecture/sound.md](architecture/sound.md) |
 | WC3 retail audio admission, Ghidra/r2 setup, recovered structures and parity gaps | [docs/games/warcraft-3/audio-retail-analysis.md](games/warcraft-3/audio-retail-analysis.md) |
 | WC3 background music, `Music.slk`/skin lookup, `svc_music`, optional FFmpeg streaming | [docs/games/warcraft-3/music.md](games/warcraft-3/music.md) |
 | WC3 Phoenix summon, Phoenix Fire, self-damage, Egg rebirth and verification | [docs/games/warcraft-3/phoenix.md](games/warcraft-3/phoenix.md) |

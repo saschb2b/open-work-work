@@ -19,7 +19,7 @@ Zero intermediate allocations. Zero pointer chasing during draw.
 
 ## Read-whole-file → archive-from-memory
 
-The WC3 map loading pattern (`CM_ReadMapInfo` in `common/world.c`): read the outer `.w3m`/`.w3x` file once into a buffer, then open that buffer as an MPQ archive via `SFileOpenArchiveFromMemory`. All subsequent reads decompress from that pointer. When done, close the archive handle, free the outer buffer once. No repeated file opens, no seeking.
+The WC3 map loading pattern (`CM_ReadMapInfo` in `games/warcraft-3/common/world_strings.inc`): read the outer `.w3m`/`.w3x` file once into a buffer, then open that buffer as an MPQ archive via `SFileOpenArchiveFromMemory`. All subsequent reads decompress from that pointer. When done, close the archive handle, free the outer buffer once. No repeated file opens, no seeking.
 
 **When to use:** any format that wraps a container (W3M/W3X, MPQ, ZIP, any archive-inside-a-file).
 

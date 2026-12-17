@@ -18,11 +18,11 @@ class TestBuild(unittest.TestCase):
         schemas = '\n'.join(re.findall(
             r'^define test_(?:fixture_)?schema\n.*?^endef', makefile, re.M | re.S))
         (self.root / 'fixtures/nested').mkdir(parents=True)
-        for name in ('fixtures/nested/input', 'source.c', 'server.h', 'nested.h', 'library', 'generator', 'recipe.mk'):
+        for name in ('fixtures/nested/input', 'source.c', 'server.h', 'unused.h', 'nested.h', 'library', 'generator', 'recipe.mk'):
             (self.root / name).write_text('input\n')
         (self.root / 'compiler.py').write_text('''import pathlib, sys
 if '-MM' in sys.argv:
-    print(sys.argv[sys.argv.index('-MT') + 1] + ': nested.h')
+    print(sys.argv[sys.argv.index('-MT') + 1] + ': nested.h server.h')
     sys.exit(0)
 with open('events', 'a') as f: f.write('compile\\n')
 out = pathlib.Path(sys.argv[sys.argv.index('-o') + 1])
@@ -34,7 +34,7 @@ out.chmod(0o755)
 CC := python3 compiler.py
 BIN_DIR := bin
 TEST_JUNIT_DIR := junit
-SERVER_HEADERS := server.h
+SERVER_HEADERS := server.h unused.h
 $(BIN_DIR) $(TEST_JUNIT_DIR):
 	@mkdir -p $@
 $(eval $(call test_fixture_schema,assets,archive,fixtures,generator,recipe.mk))
@@ -136,6 +136,14 @@ $(eval $(call test_schema,suite-other,library,,bin/other,source.c,,,assets))
         path.write_text(path.read_text() + '\n# Changed build recipe\n')
         self.make()
         self.assertEqual(self.events('compile'), 2)
+
+    def test_unrelated_server_header_leaves_standalone_binary_current(self):
+        self.make()
+        self.age_inputs()
+        (self.root / 'unused.h').touch()
+        self.make()
+        self.assertEqual(self.events('compile'), 1)
+        self.assertEqual(self.events('run'), 2)
 
     def test_compile_inputs_still_rebuild(self):
         self.make()

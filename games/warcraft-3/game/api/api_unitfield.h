@@ -1,6 +1,7 @@
 #ifndef api_unitfield_h
 #define api_unitfield_h
 
+#include "g_local.h"
 #include "jass/jass.h"
 #include "script/unit_state_death.h"
 #include "units/upgrade_progress.h"

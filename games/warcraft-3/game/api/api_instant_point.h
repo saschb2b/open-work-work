@@ -1,6 +1,7 @@
 #ifndef api_instant_point_h
 #define api_instant_point_h
 
+#include "g_local.h"
 #include "jass/jass.h"
 
 /* #2020: the instant widget is the carried item. An ordinary point order lacks that operand.

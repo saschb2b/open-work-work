@@ -1,5 +1,6 @@
 /* A native can push the same item independently in a pickup action and in the map script.
  * Index each such light handle once. Copies already share its jassref_t, including sleeping locals. */
+#include "game/g_local.h"
 #include "jstate.h"
 
 #define BZ_JASS_ITEM_BUCKETS 256

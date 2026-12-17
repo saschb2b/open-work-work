@@ -44,7 +44,10 @@ through them and reports any file that does not come back byte for byte.
 
 ## Map Info File (`war3map.w3i`)
 
-This is the first file read at world load time (`CM_ReadInfo` in `common/world.c`). It is a flat binary record with the following layout:
+The world reads this file first (`CM_ReadInfo` in `games/warcraft-3/common/world_info.inc`).
+Setup reads through teams. Full loading also validates the optional tables. Exercise both paths with
+`python3 tools/oww.py test wc3-engine 'wc3_w3i_v39.*'`, including a damaged random-item table.
+The file is a flat binary record with the following layout.
 
 ```
 DWORD  fileFormat          // map format version
@@ -154,7 +157,7 @@ After the doodads, a special-doodad section (a version word and `id, z, x, y` pe
 mana, dropped item sets, gold (mines), acquisition range, hero level and (subversion 11) attributes, inventory,
 abilities, and a random flag: 0 is followed by a level word, 1 by a group and position, 2 by its own table. Retail
 maps hold other values with nothing after them (`(4)Roundabout.w3x` gives its start locations and gold mines 641);
-a reader must skip them, not stop. The game's reader (`CM_ReadUnit` in `common/world.c`) and the map-file codec both
+a reader must skip them, not stop. The game's reader (`CM_ReadUnit` in `games/warcraft-3/common/world_placements.inc`) and the map-file codec both
 read any flag but 0, 1 and 2 as no random data and keep its value; `wc3_mapcodec.game_reader_places_units_*` checks
 it on the codec fixture maps, whose gold mine and start location carry 641.
 
@@ -194,7 +197,12 @@ fields yet. See
 
 | Source | Purpose |
 |--------|---------|
-| `common/world.c` | Map archive loading and info parsing |
+| `common/world.c` | Shared world state, map identity, checksum and handoff to the format reader |
+| `games/warcraft-3/common/world_w3.c` | Loads the format for both the remote client and the game's private world |
+| `games/warcraft-3/common/world_info.inc` | Map metadata, players, teams and optional tables |
+| `games/warcraft-3/common/world_placements.inc` | Doodads, units and terrain heights |
+| `games/warcraft-3/common/world_strings.inc` | Trigger strings, map previews and script selection |
+| `games/warcraft-3/common/world_objects.inc` | Campaign, map and skin object overrides |
 | `games/warcraft-3/common/w3_mapfiles.c` | Reader and writer of every map file (schema tables), used by `maptool -roundtrip` and the editor |
 | `games/warcraft-3/common/w3_mapdoc.c` | A map archive as a document of decoded files; saving it as a new archive |
 | `games/warcraft-3/renderer/w3m/r_war3map.c` | Terrain mesh construction |

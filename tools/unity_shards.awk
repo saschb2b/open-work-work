@@ -50,6 +50,9 @@ END {
         emit(dir "/once.c", head "#include \"" once "\"\n")
         objects = objects " " dir "/once.o"
     }
+    # Losing a whole shard or a separately compiled source leaves no newer object to trigger a relink.
+    # Only the linker depends on this list. Surviving objects keep their timestamps.
+    emit(dir "/inputs", objects " " extra "\n")
     if (flags != "") emit(dir "/flags", flags "\n")
     print objects
 }

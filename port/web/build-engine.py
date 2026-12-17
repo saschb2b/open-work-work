@@ -16,7 +16,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 def sources(*directories, exclude=()):
     result = []
     for directory in directories:
-        result.extend((ROOT / directory).rglob("*.c"))
+        base = ROOT / directory
+        result.extend(p for p in base.rglob("*.c") if "tests" not in p.relative_to(base).parts)
     return sorted(p for p in result if p.name not in exclude)
 
 
@@ -78,7 +79,7 @@ def main():
         # Compiled once: data/serialization helpers used by both game and menu.
         "wc3_common": sources(wc3 + "/common", exclude=("world_w3.c",)),
         "engine": sources("client", "server", "common", "sound",
-                          exclude=("stb_vorbis.c", "sv_routing.c")) +
+                          exclude=("sv_routing.c",)) +
                   [ROOT / wc3 / "common/world_w3.c", ROOT / "port/web/src/web_opfs.c",
                    ROOT / "port/web/src/web_loading.c", ROOT / "port/web/src/web_gamepad.c"],
     }

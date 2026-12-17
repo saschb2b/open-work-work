@@ -203,7 +203,7 @@ commits What/Pissed progress on client admission and switches portrait talking
 on client start/end receipts.
 
 See also [sound implementation](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md) and
-[entity sound architecture](https://github.com/saschb2b/open-work-work/blob/main/architecture/sound.md).
+[entity sound architecture](../../architecture/sound.md).
 
 ## Unattended broad-analysis continuation
 

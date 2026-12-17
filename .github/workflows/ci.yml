@@ -60,7 +60,7 @@ jobs:
           while IFS= read -r f; do
             case "$f" in
               Makefile|*.mk|.github/workflows/*|.github/actions/*|tools/ci/*|tools/build-*|tools/oww_release.py|\
-              dist-scripts/*|packaging/*|port/*|common/macos.c|*.m|*.mm|*.rc|*.nsi|recomplauncher.json)
+              dist-scripts/*|packaging/*|port/*|common/sys_*|common/macos*|*.m|*.mm|*.rc|*.nsi|recomplauncher.json)
                 code=true
                 full=true
                 break ;;

@@ -34,6 +34,22 @@ void test_sound_event(edict_t *ent, uint32_t request, uint32_t event) {
     G_ClientCommand(player, 4, args);
 }
 
+/* Start spell tests in a fresh world with a stationary caster and explicit resource pools. */
+edict_t *make_hero(uint32_t class_id, float hp, float mana, float x, float y) {
+	reset_entities();
+	setup_test_world();
+	edict_t *ent = alloc_test_unit(class_id, x, y);
+	ent->health.value = hp;
+	ent->health.max_value = hp;
+	ent->mana.value = mana;
+	ent->mana.max_value = mana;
+	ent->svflags |= SVF_MONSTER;
+	ent->stand = unit_stand;
+	ent->movetype = MOVETYPE_NONE;
+	unit_stand(ent);
+	return ent;
+}
+
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y) {
     static UnitWeapons_t const test_weapons = { .attacksEnabled = 3 };
     edict_t *ent = G_Spawn();

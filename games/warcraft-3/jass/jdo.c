@@ -4,6 +4,7 @@
  * lapi.c (stack API).  Internal struct definitions live in jstate.h.
  */
 
+#include "game/g_local.h"
 #include "jass.h"
 #include "jstate.h"
 #include "jvm.h"

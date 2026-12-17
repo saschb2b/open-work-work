@@ -59,10 +59,16 @@ the module links their objects. The editor and `libsheet`, whose sources are sep
 object per source.
 
 - **An edit recompiles one shard.** A source goes to the shard its path hashes to, so adding or removing a file
-  rewrites one shard file and leaves the others' time stamps alone; gcc's dependency files (`-MMD`) add the headers
-  each unit includes. A module's compiler flags are stamped in `build/obj/<module>/flags`, so changing them
-  (`WC3_DEBUG_AI=1`, `SC2API=1`) rebuilds that module's objects. An executable now only relinks when a library it
-  links changes.
+  rewrites one shard file and leaves the others' time stamps alone. The compiler records transitive includes
+  per object (`-MMD -MP`). Missing `.d` files force a rebuild of their own objects. Generated font and Wayland
+  inputs remain explicit for parallel first builds. In `build/obj/<module>/`, a change to `flags` recompiles
+  the module, while a change to `inputs` relinks it even if a source or a whole shard disappeared.
+- **Check an incremental build** with `python3 tools/oww.py build`, then
+  `python3 tools/oww.py build -W games/warcraft-3/editor/ed_orig.h build`. Blanket prerequisites rebuilt all
+  192 editor objects. Only `ed_doc.o` and `ed_orig.o` consume that header. `make test-test-build` checks
+  direct and transitive edits, a lost dependency file and a removed source in a private module. It also checks
+  the web, iPad and (with CMake installed) Android production source lists. Keep `game/tests/` out of each
+  runtime even when most files guard their code with `BZ_TESTS`. Android's smoke library selects its own test.
 - **Every source compiles on its own.** A shard holds an arbitrary subset of its module, so no file may lean on a
   prototype, type, macro or `static` that an earlier file of the unity build declared. What two files share goes into
   the owning header (`g_local.h`, `s_skills.h`, `hud_local.h`, `g_save.h`; the in-engine tests' fixtures into
@@ -193,9 +199,10 @@ The Warcraft III build defines its `WC3` game selector on every module and appli
 
 ## JASS Header Dependencies
 
-WC3's `libjass` directly includes game structs through `jass.h -> game/g_local.h`. Header changes must rebuild it even
-when no JASS source changes. `games/warcraft-3/game.mk:JASS_HEADERS` covers game/common/server/shared/client headers;
-`make test-jass-build` verifies the dependency using pretend-new header timestamps. A stale VM after the entity-state
+The VM header passes opaque game pointers. Only `jdo.c` and `jitem.c` need `game/g_local.h` to read game structs.
+Layout changes must rebuild those translation units even
+when no JASS source changes. The compiler records the actual game, common and server headers in the JASS shards'
+dependency files. `make test-jass-build` verifies the dependency using pretend-new timestamps. A stale VM after the entity-state
 trim caused ESC to move cutscene units but skip local-player camera/UI cleanup; see
 [WC3 cinematics](games/warcraft-3/cinematics.md#debugging) for the reproduction and regression tests.
 

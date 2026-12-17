@@ -1,7 +1,7 @@
 # Sound Architecture
 
-See also: [Warcraft III — Unit Sound System](../games/warcraft-3/sounds.md) and
-[Warcraft III — Music Playback](../docs/games/warcraft-3/music.md).
+See the [unit sound system](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/sounds.md)
+and [music playback](../games/warcraft-3/music.md).
 
 Based on Quake 2's sound system. Sound is a client-side subsystem with server-mediated triggering via configstrings and
 dedicated `svc_sound` packets.
@@ -28,7 +28,7 @@ When a Reforged-era map asks for a `.flac` path that is absent from 1.29.2 archi
 
 What the 2026-12 sweep found in practice: retail War3.mpq/War3x.mpq WAVs are all 16-bit PCM, mono or stereo; custom
 maps add 8-bit PCM and MP3-in-RIFF files (Castle Fight's `alarm4.wav`, Run Kitty Run's `intheend.mp3`). See
-[custom-map compatibility](../docs/games/warcraft-3/custom-map-compatibility.md#fixed).
+[custom-map compatibility](../games/warcraft-3/custom-map-compatibility.md#fixed).
 
 `s.known_sfx`, the path-keyed table, grows (doubling) instead of Quake 2's fixed 512 slots: Legion TD Mega registers
 about 970 sound configstrings and Bleach vs One Piece about 670. Growth moves the table, so code keeps an `sfx_t *`
@@ -117,7 +117,7 @@ source are non-positional and are still delivered by the server packet path.
    (`SV_ClientHearsSound`): one on an entity while that entity is in the client's snapshot (`game_export.CanSeeEntity`),
    one at a point while the client's player sees the point (`game_export.CanSeePoint`), and one with neither, a 2D
    sound, to every client. A full view (observer, replay) hears all. Every world sound used to reach every client, so
-   it carried what the fog hid ([fog leaks](../docs/architecture/fog-leaks.md), #2203).
+   it carried what the fog hid ([fog leaks](fog-leaks.md), #2203).
 4. **Client** (`cl_parse.c`) decodes the packet, resolves configstring path and entity-relative origin, then calls `S_PlaySoundPacket`.
 5. `S_PlaySoundPacket` loads and normalizes the WAV or MP3 from the MPQ, then mixes it with the packet's volume and attenuation.
 
@@ -148,7 +148,7 @@ The mixer buffers them without calling game or network code from its callback;
 request identity, authorization and interpretation. A zero request leaves other
 games and ordinary one-shots without feedback. STARTED means first mixed sample,
 not physical speaker latency; ENDED also covers preemption and explicit stop.
-See [WC3 arbitration](../games/warcraft-3/sounds.md#authored-admission-and-response-timing)
+See [WC3 arbitration](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/sounds.md#authored-admission-and-response-timing)
 for rules, evidence, tests and remaining gaps.
 
 ### Playback controls
@@ -209,7 +209,7 @@ WC3 acknowledgements and ready sounds use `CHAN_OWNER | CHAN_RELIABLE`. When gam
 Owner matching uses `client->edict->client->ps.number`, the game-published identity used by snapshots, rather than
 the server's lobby `playernum`. A spawned connection without a bound game client cannot receive owner-routed
 world-entity sounds. The packed entity/channel field is unsigned on decode; its high bit belongs to the entity
-number, not a sign. See the [unit-sound regression notes](../games/warcraft-3/sounds.md#unit-acknowledgement-and-completion-sounds).
+number, not a sign. See the [unit-sound regression notes](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/sounds.md#unit-acknowledgement-and-completion-sounds).
 
 ### Key Files
 

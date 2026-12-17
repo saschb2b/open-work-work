@@ -1520,7 +1520,7 @@ static Doodads_t const *FindMapDoodadOverride(uint32_t id) {
     return NULL;
 }
 
-/* A modification the map reader keeps as text (common/world.c CM_ReadObjectModification): a string or a list. */
+/* A modification the map reader keeps as text (world_objects.inc CM_ReadObjectModification): a string or a list. */
 bool UnitModificationString(unitModification_t const *mod) {
     switch (mod->type) {
     case mod_string:

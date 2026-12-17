@@ -6,6 +6,7 @@
 #ifdef BZ_TESTS
 
 #include "t_utils.h"
+#include "script/game_cache.h"
 
 #define GCINV_CACHE "OwwTestInventory.w3v" // the cache the scripts open; G_GameCachePath names its file after it
 

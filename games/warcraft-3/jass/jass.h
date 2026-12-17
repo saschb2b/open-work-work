@@ -1,9 +1,14 @@
 #ifndef jass_h
 #define jass_h
 
-#include "game/g_local.h"
 #include "game/api/api_macros.h"
 #include "jass_api.h"
+
+/* VM declarations pass game objects by address. Only execution and item tracking read their layouts. */
+KNOWN_AS(edict_s, edict_t);
+KNOWN_AS(gtrigger_s, trigger_t);
+KNOWN_AS(gameevent_s, gameEvent_t);
+KNOWN_AS(game_cache_s, ggamecache_t);
 
 #define API_ALLOC(TYPE, NAME) TYPE *NAME = jass_newhandle(j, sizeof(TYPE), #NAME);
 
@@ -44,8 +49,6 @@ typedef enum {
 } JASSTYPEID;
 
 /* JASSHOST and JASSMODE moved to jass_api.h — included above */
-
-typedef gameCache_t ggamecache_t;
 
 typedef struct {
     PATHSTR fileName;

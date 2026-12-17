@@ -2,7 +2,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 
-#define W3_SKIN_GAME 132  // major*100+minor; 1.32 added a skin rawcode to every placement (see common/world.c)
+#define W3_SKIN_GAME 132  // major*100+minor; 1.32 added a skin rawcode to every placement (see world_placements.inc)
 #define W3_LOCAL_GAME 131 // major*100+minor; 1.31 added local pitch, yaw and roll to cameras
 
 static bool OBJ_Value(mcIO_t *io, void *rec);
@@ -407,7 +407,7 @@ static uint32_t W3_ExtHint(w3MapCtx_t const *ctx, uint8_t const *data, uint32_t 
 }
 
 /* war3map.w3d of version 1 (the retail TFT campaign) has no level and data-pointer words; version 2 (maps saved by
- * later World Editors, e.g. the Scenario maps of the 1.29 install) has them, as common/world.c reads it. */
+ * later World Editors, e.g. the Scenario maps of the 1.29 install) has them, as world_placements.inc reads it. */
 static uint32_t W3_DoodadExtHint(w3MapCtx_t const *ctx, uint8_t const *data, uint32_t size) {
     uint32_t version = 0;
     (void)ctx;

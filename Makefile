@@ -205,12 +205,6 @@ TOOL_SRCS := $(shell find tools -maxdepth 1 -name '*.c' ! -name 'jass.c' | sort)
 TOOL_NAMES := $(patsubst tools/%.c,%,$(TOOL_SRCS))
 TOOL_BINS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXE_EXT),$(TOOL_NAMES)))
 TOOL_DEPS := $(shell find tools -maxdepth 1 -name '*.h' | sort) common/mpq.c common/mpq.h
-CLIENT_HEADERS := $(shell find client -name '*.h' | sort)
-COMMON_HEADERS := $(shell find common -name '*.h' | sort)
-# Included implementation fragments must invalidate unity-build dependents.
-COMMON_HEADERS += common/script_save_impl.inc common/script_scope_binding.inc common/script_scope_checkpoint.inc
-SERVER_HEADERS := $(shell find server -name '*.h' | sort)
-WORLD_CORE_SRCS := common/world.c server/sv_routing.c server/routing.h
 FONT_SRC := renderer/conchars.pcx
 FONT_HEADER := renderer/conchars_sysfont.h
 FONT_SYMBOL := conchars_sysfont_pcx
@@ -221,7 +215,6 @@ FONT_SYMBOL := conchars_sysfont_pcx
 # value as a comment character, which would truncate the sed expression.
 UNITY = find $1 -name '*.c' $2 | sort | awk '{printf "\043include \"%s\"\n", $$0}'
 CSRC = $(shell find $(1) -name '*.c' $(2) | sort)
-COMMON_SRCS      := $(filter-out common/main.c, $(call CSRC,common))
 COMMON_GAME_SRCS := common/mpq.c vendor/blast/blast.c
 
 # Each module also gets `check-<name>`: the same sources through the compiler's front end only (-fsyntax-only). It
@@ -230,8 +223,9 @@ COMMON_GAME_SRCS := common/mpq.c vendor/blast/blast.c
 # A check needs the module's generated headers but none of the libraries it links.
 CHECK_TARGETS :=
 CHECK_DEPS = $(filter-out %$(LIB_EXT) %.res %.o,$(1))
-# What a module's objects wait for: its headers and configuration stamps, not its sources or the libraries it links.
-OBJECT_DEPS = $(filter-out %.c %$(LIB_EXT) %.res %.o,$(1)) $(SERVER_HEADERS)
+# Only generated inputs and configuration stamps must be ready before the first compile.
+# Blanket header lists rebuilt unrelated modules. Each compiler invocation records its own includes below.
+OBJECT_DEPS = $(filter-out %.c %$(LIB_EXT) %.res %.o,$(1))
 
 # Parallel unity shards (docs/build-and-renderer-platforms.md#parallel-unity-shards). tools/unity_shards.awk splits
 # a unity module's sources into UNITY_SHARDS translation units under $(OBJ_DIR)/<module>/, which `make -j` compiles
@@ -247,18 +241,19 @@ UNITY_ONCE_HEADER ?=
 # Each object's dependency file, and __FILE__ without the "./" that finding a shard's #include through -I. adds.
 SHARD_CFLAGS := -MMD -MP -fmacro-prefix-map=./=
 
-# $(call unity_shards,NAME,DIRS,FIND-FILTERS,FLAGS,GROUP): write NAME's shard sources and flags stamp and answer the
-# objects. $(call flags_stamp,NAME,FLAGS) writes only the stamp, for a module of separate sources.
+# $(call unity_shards,NAME,DIRS,FIND-FILTERS,FLAGS,GROUP,EXTRA): write NAME's shards and stamps and return the
+# objects. $(call flags_stamp,NAME,FLAGS,SOURCES) writes the stamps for a module of separate sources.
 unity_shards = $(shell mkdir -p $(OBJ_DIR)/$(1) && find $(2) -name '*.c' $(3) | sort | awk -v dir=$(OBJ_DIR)/$(1) \
-	-v n=$(UNITY_SHARDS) -v group='$(5)' -v flags='$(4)' \
+	-v n=$(UNITY_SHARDS) -v group='$(5)' -v flags='$(4)' -v extra='$(6)' \
 	-v once='$(if $(and $(filter-out 1,$(UNITY_SHARDS)),$(filter $(UNITY_ONCE_DEFINES),$(4))),$(UNITY_ONCE_HEADER))' \
 	-f tools/unity_shards.awk)
-flags_stamp = $(shell mkdir -p $(OBJ_DIR)/$(1) && awk -v dir=$(OBJ_DIR)/$(1) -v n=0 -v flags='$(2)' -f tools/unity_shards.awk </dev/null)
+flags_stamp = $(shell mkdir -p $(OBJ_DIR)/$(1) && awk -v dir=$(OBJ_DIR)/$(1) -v n=0 -v flags='$(2)' -v extra='$(3)' -f tools/unity_shards.awk </dev/null)
 
 # $(call shard_objects,NAME,FLAGS,PREREQUISITES): the rules for the objects in NAME_OBJS. Shards, the group and the
 # extra sources (under x/) compile with FLAGS less the once-only defines, once.o with all of FLAGS; the dependency
 # files gcc writes beside them add the headers each unit really includes, and the flags stamp rebuilds them all when
 # the module's flags change.
+.PHONY: missing-deps
 define shard_objects
 $(1)_SHARD_FLAGS := $(if $(filter %/once.o,$($(1)_OBJS)),$(filter-out $(UNITY_ONCE_DEFINES),$(2)),$(2))
 $(if $(filter-out %/once.o $(OBJ_DIR)/$(1)/x/%,$($(1)_OBJS)),$(filter-out %/once.o $(OBJ_DIR)/$(1)/x/%,$($(1)_OBJS)): $(OBJ_DIR)/$(1)/%.o: $(OBJ_DIR)/$(1)/%.c $(3) $(OBJ_DIR)/$(1)/flags
@@ -268,7 +263,10 @@ $(if $(filter %/once.o,$($(1)_OBJS)),$(filter %/once.o,$($(1)_OBJS)): %.o: %.c $
 $(if $(filter $(OBJ_DIR)/$(1)/x/%,$($(1)_OBJS)),$(filter $(OBJ_DIR)/$(1)/x/%,$($(1)_OBJS)): $(OBJ_DIR)/$(1)/x/%.o: %.c $(3) $(OBJ_DIR)/$(1)/flags
 	@mkdir -p $$(@D)
 	@$$(CC) $$($(1)_SHARD_FLAGS) $$(SHARD_CFLAGS) -c -o $$@ $$<)
--include $(patsubst %.o,%.d,$($(1)_OBJS))
+# An object without its compiler dependency file cannot be trusted, even if its source is unchanged.
+$(1)_DEPS := $(wildcard $(patsubst %.o,%.d,$($(1)_OBJS)))
+$$(filter-out $$($(1)_DEPS:.d=.o),$($(1)_OBJS)): missing-deps
+-include $$($(1)_DEPS)
 endef
 
 # $(call standalone_check,NAME,DIRS,FIND-FILTERS): `make check-standalone` compiles each of NAME's sources alone,
@@ -284,13 +282,15 @@ CHECK_STANDALONE += $$($(1)_STANDALONE)
 $$($(1)_STANDALONE): $(OBJ_DIR)/standalone/$(1)/%.ok: %.c $(OBJ_DIR)/$(1)/flags | $$(CHECK_DEPS_$(1))
 	@mkdir -p $$(@D)
 	@$$(CC) $$($(1)_SHARD_FLAGS) -Werror -c -o /dev/null $$(SHARD_CFLAGS) -MT $$@ -MF $$(@:.ok=.d) $$< && touch $$@
--include $$($(1)_STANDALONE:.ok=.d))
+$(1)_CHECK_DEPS := $$(wildcard $$($(1)_STANDALONE:.ok=.d))
+$$(filter-out $$($(1)_CHECK_DEPS:.d=.ok),$$($(1)_STANDALONE)): missing-deps
+-include $$($(1)_CHECK_DEPS))
 endef
 
 define unity_lib_schema
-$(eval $(3)_OBJS := $(call unity_shards,$(3),$(4),$(5),$(6)) $(patsubst %.c,$(OBJ_DIR)/$(3)/x/%.o,$(7)))
+$(eval $(3)_OBJS := $(call unity_shards,$(3),$(4),$(5),$(6),,$(7)) $(patsubst %.c,$(OBJ_DIR)/$(3)/x/%.o,$(7)))
 $(call shard_objects,$(3),$(6),$(call OBJECT_DEPS,$(2)))
-$(1): $($(3)_OBJS) $(2) $$(SERVER_HEADERS) | $$(LIB_DIR)
+$(1): $($(3)_OBJS) $(2) $(OBJ_DIR)/$(3)/inputs | $$(LIB_DIR)
 	@echo "[$(3)]"
 	@$$(CC) $(6) $$(LIB_FLAGS) $$(INSTALL_NAME) $$(LIB_RPATH) -o $$@ $($(3)_OBJS) $$(LDFLAGS) $(8)
 
@@ -304,9 +304,9 @@ endef
 
 # Separate units already: each source compiles to its own object.
 define src_lib_schema
-$(eval $(3)_OBJS := $(patsubst %.c,$(OBJ_DIR)/$(3)/x/%.o,$(5))$(call flags_stamp,$(3),$(4)))
+$(eval $(3)_OBJS := $(patsubst %.c,$(OBJ_DIR)/$(3)/x/%.o,$(5))$(call flags_stamp,$(3),$(4),$(5)))
 $(call shard_objects,$(3),$(4),$(call OBJECT_DEPS,$(2)))
-$(1): $($(3)_OBJS) $(2) $$(SERVER_HEADERS) | $$(LIB_DIR)
+$(1): $($(3)_OBJS) $(2) $(OBJ_DIR)/$(3)/inputs | $$(LIB_DIR)
 	@echo "[$(3)]"
 	@$$(CC) $(4) $$(LIB_FLAGS) $$(INSTALL_NAME) $$(LIB_RPATH) -o $$@ $($(3)_OBJS) $$(LDFLAGS) $(6)
 
@@ -321,7 +321,7 @@ endef
 define app_schema
 $(eval $(3)_OBJS := $(call unity_shards,$(3),client server common sound $(6),$(APP_UNITY_FILTERS) ! -path common/world.c,$(4),common/world.c $(7)))
 $(call shard_objects,$(3),$(4),$(call OBJECT_DEPS,$(2)))
-$(1): $($(3)_OBJS) $(2) $$(SERVER_HEADERS) | $$(BIN_DIR) install-share
+$(1): $($(3)_OBJS) $(2) $(OBJ_DIR)/$(3)/inputs | $$(BIN_DIR) install-share
 	@echo "[$(3)]"
 	@$$(CC) $(4) -o $$@ $($(3)_OBJS) $$(RPATH) $$(LDFLAGS) $(5)
 
@@ -332,7 +332,7 @@ check-$(3): $$(call CHECK_DEPS,$(2))
 	@echo "[check $(3)] ok"
 $(call standalone_check,$(3),client server common sound $(6),$(APP_UNITY_FILTERS) ! -path common/world.c)
 endef
-APP_UNITY_FILTERS := ! -name 'stb_vorbis.c' ! -name 'sv_routing.c'
+APP_UNITY_FILTERS := ! -name 'sv_routing.c'
 
 # Arguments 2/5 are compile inputs; argument 8 contains runtime fixtures.
 # Phony fixture checks must never make an otherwise current binary stale.
@@ -341,7 +341,7 @@ define test_schema
 # Bootstrap dependency files for existing binaries once. Include only existing
 # .d files so unrelated make targets do not build every test's dependencies.
 .PHONY: $(4)-missing-deps
-$(4): $(2) $(5) $$(SERVER_HEADERS) Makefile $(wildcard games/*/game.mk) $(if $(wildcard $(4).d),,$(4)-missing-deps) | $$(BIN_DIR)
+$(4): $(2) $(5) Makefile $(wildcard games/*/game.mk) $(if $(wildcard $(4).d),,$(4)-missing-deps) | $$(BIN_DIR)
 	@$$(CC) $(3) -o $(4) $(5) $$(RPATH) $$(LDFLAGS) $(6)
 	@$$(CC) $(3) -MM -MP -MT $(4) $(5) > $(4).d.tmp && mv $(4).d.tmp $(4).d
 
@@ -387,14 +387,9 @@ diag: clean
 $(BIN_DIR) $(LIB_DIR):
 	@mkdir -p $@
 
-APP_SRCS          := $(filter-out server/sv_routing.c,$(shell find client server common sound -name '*.c'))
-RENDERER_BASE_DEPS  := $(wildcard vendor/gl_shader/*.[ch]) $(SHARED_LIB) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(COMMON_SRCS) $(FONT_HEADER)
 RENDERER_SHARED_LIBS := -lshared $(LIBS) -lz
-SERVER_GAME_SRCS  := server/sv_quest.c
-GAME_BASE_DEPS    := $(SHARED_LIB) $(COMMON_HEADERS) $(COMMON_SRCS) $(SERVER_GAME_SRCS)
-UI_BASE_DEPS      := $(SHARED_LIB) $(CLIENT_HEADERS) $(COMMON_HEADERS)
 
-$(eval $(call unity_lib_schema,$(SHARED_LIB),$(call CSRC,shared) vendor/blast/blast.c vendor/blast/blast.h,shared,shared,,$(CFLAGS),vendor/blast/blast.c,-lm))
+$(eval $(call unity_lib_schema,$(SHARED_LIB),,shared,shared,,$(CFLAGS),vendor/blast/blast.c,-lm))
 
 TESTS_DIR := build/tests
 TEST_JUNIT_DIR ?= $(TESTS_DIR)/junit
@@ -409,8 +404,21 @@ include games/warcraft-3/game.mk
 check-standalone: $(CHECK_STANDALONE)
 	@echo "[check-standalone] ok"
 
-$(BIN_DIR)/%$(EXE_EXT): tools/%.c $(TOOL_DEPS) $(CLIENT_HEADERS) $(COMMON_HEADERS) | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(RENDERER_LIB) $(GAME_LIB) $(MENU_LIB)
-	@$(CC) $(CFLAGS) -o $@ $< \
+# The generic rule and the interpreter compile one source each. Keep their depfiles outside packaged bin/.
+# Multi-source tools need separate dependencies because -MF would overwrite the preceding source's file.
+TOOL_DEP_DIR := $(dir $(BIN_DIR))obj/tools
+TOOL_TRACKED := $(filter-out img2sysfont isoextract wc3setup imgdiff blp2jpg,$(TOOL_NAMES)) jass
+TOOL_TRACKED_BINS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXE_EXT),$(TOOL_TRACKED)))
+TOOL_DEPFILES := $(wildcard $(addprefix $(TOOL_DEP_DIR)/,$(addsuffix $(EXE_EXT).d,$(TOOL_TRACKED))))
+TOOL_DEPFLAGS = -MMD -MP -MF $(TOOL_DEP_DIR)/$(@F).d -MT $@
+$(TOOL_DEP_DIR):
+	@mkdir -p $@
+$(TOOL_TRACKED_BINS): | $(TOOL_DEP_DIR)
+$(filter-out $(patsubst $(TOOL_DEP_DIR)/%.d,$(BIN_DIR)/%,$(TOOL_DEPFILES)),$(TOOL_TRACKED_BINS)): missing-deps
+-include $(TOOL_DEPFILES)
+
+$(BIN_DIR)/%$(EXE_EXT): tools/%.c | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(RENDERER_LIB) $(GAME_LIB) $(MENU_LIB)
+	@$(CC) $(CFLAGS) $(TOOL_DEPFLAGS) -o $@ $< \
 		$(RPATH) $(LDFLAGS) -lsheet -lshared -ljass -lrenderer -lgame -lmenu $(LIBS) -lm -lz
 
 $(BIN_DIR)/img2sysfont$(EXE_EXT): tools/img2sysfont.c | $(BIN_DIR)

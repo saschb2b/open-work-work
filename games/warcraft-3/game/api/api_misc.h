@@ -2,6 +2,7 @@
 #include "hud/transmission_subtitles.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "g_minimap_markers.h"
+#include "script/game_cache.h"
 #include "script/jass_ability_presentation.h"
 #include "script/pawn_item_events.h"
 #include "script/unit_state_death.h"

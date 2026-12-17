@@ -127,6 +127,29 @@ TEST(wc3_w3i_v39, reads_format_39_and_rejects_oversized_counts_safely) {
     }
 }
 
+/* Map selection stops after teams. Full loading must still reject a damaged optional table. */
+TEST(wc3_w3i_v39, setup_stops_before_invalid_random_items) {
+    cstring_t path = Test_TempPath("w3i-v39-short-items.mpq");
+    handle_t archive = NULL;
+    uint8_t buf[1024];
+    size_t len = w3i39_build_valid(buf);
+    buf[len - 4] = 1; /* one random item table, no bytes left for it */
+    T_ASSERT(SFileCreateArchive(path, 0, 16, &archive));
+    T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3i", buf, (uint32_t)len));
+    T_ASSERT(SFileCloseArchive(archive));
+    T_ASSERT(SFileOpenArchive(path, 0, 0, &archive));
+    mapInfo_t setup = { 0 }, full = { 0 };
+    T_ASSERT(CM_ReadInfoInto(archive, &setup, true));
+    T_EQ(setup.num_teams, 2u);
+    T_EQ(setup.num_upgradeAvailabilities, 0u);
+    T_ASSERT(!CM_ReadInfoInto(archive, &full, false));
+    T_EQ(full.num_upgradeAvailabilities, 1u);
+    T_EQ(full.num_randomItems, 0u);
+    CM_FreeMapInfo(&setup);
+    CM_FreeMapInfo(&full);
+    SFileCloseArchive(archive);
+}
+
 TEST(wc3_w3i_v39, reads_v13_unit_placements_for_format_39_maps) {
     cstring_t path = Test_TempPath("units-v13-f39.mpq");
     handle_t archive = NULL;

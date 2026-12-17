@@ -214,7 +214,7 @@ TEST(wc3_mapcodec, tft_codec_map_decodes_authored_fields) {
     W3Map_Free(&doc);
 }
 
-/* The game's own reader (common/world.c, in CM_LoadMap's order: map info, then war3mapUnits.doo) places every unit of
+/* The game's own reader (world_placements.inc, in CM_LoadMap's order: map info, then war3mapUnits.doo) places every unit of
  * the codec maps, the gold mine and start location whose random flag 641 carries no data included. The reader used to
  * reject that flag and stop, so retail (4)Roundabout.w3x got 2 of its 144 units and these maps 4 of their 6. */
 TEST(wc3_mapcodec, game_reader_places_units_after_random_flags_without_data) {

@@ -1,6 +1,7 @@
 #include "jvm.h"
 
 #include <float.h>
+#include <stdlib.h>
 
 /* Retail reciprocals of 10^digits wrapped to signed 32 bits. real-long-fraction.j measures
  * the high scales with a unit numerator and a 2^54 multiplier, up to the last nonzero scale. */

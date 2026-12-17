@@ -1,6 +1,6 @@
 #ifdef BZ_TESTS
 #include "test.h"
-#include "../g_local.h"
+#include "script/game_cache.h"
 
 /* Retail keeps Campaigns.w3v in the player's profile: The Founding of Durotar's Act One stores Rexxar's stash, the
  * player returns to the campaign menu and starts Act Two, which restores it. A menu start opens a new script scope,
