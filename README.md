@@ -52,6 +52,9 @@ The launcher also offers each new release when it is out and checks the download
 LAN game needs the same network protocol. You need OpenGL 3.1 on Linux/Windows, OpenGL 3.2 on macOS, or OpenGL ES 3.0
 on Linux handhelds.
 
+If the Windows launcher stopped at `cannot unpack share/warcraft-3/release/4.jpg`, press **F5** in the launcher.
+Once What's New shows 0.17.1 or later, choose **Update** or **Try Again**, then **Restart** when ready.
+
 ## Add custom maps
 
 - **Download them in the game.** Single Player > Custom Game (below Game Settings) and Local Area Network > Create

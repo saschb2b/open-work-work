@@ -26,6 +26,8 @@ walks an agent through the same steps.
      Linux, Windows and macOS packages once with the numbered version, warnings as errors and the configured
      online services. Windows and macOS run their platform tests on these builds. No second set of `dev`
      packages is needed.
+   - The publisher [checks the actual Windows ZIP](updates.md#testing) with the 0.16.0 and current updaters.
+     Both must extract identical files before the release can go live.
    - Only after those jobs succeed does the publisher prepare the manifest, checksums and notes, verify
      ancestry and atomically fast-forward `main` and create the annotated tag. It publishes the tested files.
      The Actions token does not start workflows from its own pushes, so the publisher explicitly dispatches

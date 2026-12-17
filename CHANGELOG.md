@@ -7,6 +7,15 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.17.1 (2026-12-17)
+
+Windows players can update straight from 0.16.0 to 0.17.1, including all the changes in 0.17.0.
+
+### Highlights
+
+- **Windows updates can get past 4.jpg.** If the launcher stopped while unpacking that picture, press F5 and
+  wait for 0.17.1 to appear in What's New. Choose Update or Try Again, then Restart when the download is ready.
+
 ## 0.17.0 (2026-12-17)
 
 Give orders without moving the cursor off your target, try the new tower defense combat fixes and tune HDR on Linux. Mapmakers can follow each edit as it happens.
