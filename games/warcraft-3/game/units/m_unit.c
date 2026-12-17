@@ -127,11 +127,10 @@ float G_UnitDissipatePresentationAlpha(edict_t const *self) {
 
 static void unit_set_decay_move(edict_t *self, umove_t *move) {
     unit_setmove(self, move);
-    /* A missing exact secondary sequence may fall back to another sequence in
-     * the same primary family. If the model has no usable family at all, keep
-     * the final Death frame while the authoritative timer continues. */
+    /* If the model has no usable Decay family, hide and hold its frame while
+     * the authoritative corpse timer runs (measured in 1.29.2, #2803/#2798). */
     if (self->animation) self->aiflags &= ~AI_HOLD_FRAME;
-    else self->aiflags |= AI_HOLD_FRAME;
+    else { self->aiflags |= AI_HOLD_FRAME; if (G_ModelHasAnimations(self->s.model)) self->s.renderfx |= RF_HIDDEN; }
 }
 
 static void unit_begin_bone_decay(edict_t *self) {
@@ -268,7 +267,7 @@ static void unit_install_stand_move(edict_t *self) {
 }
 
 void unit_stand_no_queue(edict_t *self) {
-    if (!self) return;
+    if (!self || (self->svflags & SVF_DEADMONSTER)) return;
     unit_prepare_stand(self);
     unit_install_stand_move(self);
 }
@@ -276,11 +275,13 @@ void unit_stand_no_queue(edict_t *self) {
 /* A channel's caster stands under the order it carries out (spell_begin_channel): the order stays current and no queued
  * order starts, as 1.29.2's GetUnitCurrentOrder read the channel's order to its end (#1361). */
 void unit_stand_channel(edict_t *self) {
+    if (!self || (self->svflags & SVF_DEADMONSTER)) return;
     unit_prepare_stand(self);
     unit_setmove(self, unit_affectingcombat(self) ? &unit_move_stand_ready : &unit_move_stand);
 }
 
 void unit_stand(edict_t *self) {
+    if (!self || (self->svflags & SVF_DEADMONSTER)) return;
     /* Reaching stand is the common completion edge for Move, direct Attack,
      * Repair, Harvest, and several cast behaviors. Retire transient state first,
      * then let a pending Shift order become authoritative before installing the
@@ -637,14 +638,13 @@ void unit_die(edict_t *self, edict_t *attacker) {
         *revival = (revival_t){ .component = revival->component };
     }
     unit_leavecombat(self);
+    G_UnitDeathClearActiveState(self);
     self->selected = 0;
     self->s.flags |= EF_NOT_SELECTABLE;
     self->aiflags &= ~AI_HOLD_FRAME;
-    /* Effect dummies (a spell model on a unit) have no Death clip: the retail unit vanishes. Here the
-     * last Stand frame froze for the whole corpse lifetime, leaving static lightning on the ground. */
-    bool const no_death_clip = !summon_explodes && !script_explodes && !G_UnitIsHero(self) &&
-        G_GetAnimation(self->s.model, "stand") && !G_GetAnimation(self->s.model, "death");
-    unit_setmove(self, (summon_explodes || script_explodes || phoenix_to_egg || no_death_clip) ? &unit_move_decay_remove : &unit_move_death);
+    /* Models without a Death clip hide on death while keeping authored corpse lifetime (1.29.2, #2803/#2798). */
+    bool const no_death_clip = !summon_explodes && !script_explodes && !phoenix_to_egg && G_UnitLacksDeathClip(self);
+    unit_setmove(self, (summon_explodes || script_explodes || phoenix_to_egg) ? &unit_move_decay_remove : &unit_move_death);
     /* Warsmash advances the render Death animation after KillUnit even when
      * the simulation unit is paused by a cinematic. Keep the explicit frame
      * override active until the death move reaches its decay transition. */
@@ -728,18 +728,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
 
     if (no_death_clip) {
         self->s.renderfx |= RF_HIDDEN;
-        self->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
-        self->wait = FRAMETIME / 1000.0f;
+        self->aiflags |= AI_HOLD_FRAME;
+        if (self->currentmove == &unit_move_death) unit_begin_decay(self);
     }
     if (summon_explodes || script_explodes) {
-        /* Keep ordinary death events/resources intact, but suppress the corpse
-         * and death animation. Script explosion renders unit SpecialArt; the
-         * summon path retains its separately authored magical effect. Heroes
-         * still pass through unit_decay_think's revivable lifecycle. */
         if (script_explodes) unit_spawn_script_explosion(self);
         else G_SpawnSummonMagicalEffect(self);
         self->s.renderfx |= RF_HIDDEN;
-        self->aiflags |= AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
+        self->aiflags |= AI_HOLD_FRAME | AI_CORPSE_UNRAISABLE | AI_CORPSE_NO_DECAY;
         self->wait = FRAMETIME / 1000.0f;
     }
     /* Rebuild from the final death state, including any hidden death effect. */

@@ -965,7 +965,7 @@ BZ_ABILITY_PROC(CAbilityTrain) {
     /* With another move active the work animation no longer ticks the queue. Count one
      * production step, respecting the same pause and stun gates as the ordinary thinker. */
     if (msg == A_UPDATE) {
-        if (!ent || !ent->build || !ent->currentmove || ent->currentmove == &train_move_train ||
+        if (!ent || M_IsDead(ent) || !ent->build || !ent->currentmove || ent->currentmove == &train_move_train ||
             !G_StructureHasTrainingQueue(ent) || G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) ||
             unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED)) return false;
         ai_train_build(ent);

@@ -72,14 +72,25 @@ static void disease_tick(edict_t *target, heroabilitystatus_t *slot) {
     }
 }
 
+static void disease_cloud_clear_abomination_art(edict_t *source) {
+    if (!source) return;
+    FILTER_EDICTS(existing, existing->inuse && existing->owner == source &&
+                  existing->summon_ability == ID_ABOMINATION_DISEASE_CLOUD && existing->goalentity == source)
+        G_FreeEdict(existing);
+}
+
 /* DataA is lifetime, DataB is DPS. Re-entry refreshes duration without adding an extra damage pulse. */
 BZ_ABILITY_PROC(CAbilityDiseaseCloud) {
     abilityAliasRef_t ability;
     abilityLevel_t const *row;
     cstring_t buff;
+    if (msg == A_DEATH) { disease_cloud_clear_abomination_art(ent); return true; }
     if (msg == A_STATUS_TICK && call && call->status.slot) { disease_tick(ent, call->status.slot); return true; }
     if (msg == A_STATUS_DEATH && call && call->status.slot) { unit_expirestatus(ent, call->status.slot); return true; }
-    if (msg != A_UPDATE || !S_AuraUnitActive(ent)) return CAbilityPassive(ent, msg, call);
+    if (msg != A_UPDATE || !S_AuraUnitActive(ent)) {
+        if (msg == A_UPDATE && ent && M_IsDead(ent)) disease_cloud_clear_abomination_art(ent);
+        return CAbilityPassive(ent, msg, call);
+    }
     ability = S_ResolveAbilityAlias(ent, ID_DISEASE_CLOUD);
     if (!ability.alias) return true;
     if (ability.alias == ID_ABOMINATION_DISEASE_CLOUD) {

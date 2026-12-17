@@ -1263,6 +1263,31 @@ static void spiked_barricades_sync_effect(edict_t *unit) {
 
 /* Aura presentation is an ability-owned periodic update, reached through the
  * shared ability dispatcher rather than the physics implementation. */
+void S_ClearDeadUnitPassiveEffects(edict_t *unit) {
+    if (!unit || unit->s.number >= MAX_ENTITIES) return;
+    uint32_t const n = unit->s.number;
+    FOR_LOOP(f, REGEN_FAMILY_COUNT) {
+        if (regen_overlays[n][f] && regen_overlays[n][f]->inuse && regen_overlays[n][f]->owner == unit)
+            G_DestroyEffect(regen_overlays[n][f]);
+        regen_overlays[n][f] = NULL;
+    }
+    edict_t **slots[] = {
+        &brilliance_overlays[n], &devotion_overlays[n], &unholy_overlays[n], &endurance_overlays[n],
+        &vampiric_overlays[n], &thorns_overlays[n], &trueshot_overlays[n], &brilliance_source_fx[n],
+        &devotion_source_fx[n], &unholy_source_fx[n], &endurance_source_fx[n], &vampiric_source_fx[n],
+        &thorns_source_fx[n], &trueshot_source_fx[n], &spiked_barricades_fx[n],
+    };
+    FOR_LOOP(i, sizeof(slots) / sizeof(*slots)) {
+        edict_t *fx = *slots[i];
+        if (fx && fx->inuse && fx->owner == unit && fx->goalentity == unit) G_DestroyEffect(fx);
+        *slots[i] = NULL;
+    }
+    devotion_recipient_buff[n] = unholy_recipient_buff[n] = brilliance_recipient_buff[n] =
+        endurance_recipient_buff[n] = vampiric_recipient_buff[n] = thorns_recipient_buff[n] =
+        trueshot_recipient_buff[n] = 0;
+    regen_visual_next_update[n] = 0;
+}
+
 void S_UpdateUnitPassiveEffects(edict_t *unit) {
     if (!unit || !unit->inuse || (unit->svflags & SVF_STATIC_SCENERY) || !unit->data.UnitBalance) return;
     S_UpdateRegenGrid(unit); /* each frame: the sources' 0.5 s checks fall on any frame */

@@ -525,7 +525,7 @@ static bool attack_mask_has_weapon(edict_t const *ent, uint32_t mask) {
 }
 
 static bool can_attack(edict_t const *ent) {
-    if (S_LavaSpawnIsSplitting(ent) || S_UnitIsFreezingBreathFrozen(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_ETHEREAL) ||
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_LavaSpawnIsSplitting(ent) || S_UnitIsFreezingBreathFrozen(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_ETHEREAL) ||
         S_UnitIsCycloned(ent) || S_UnitIsDisarmed(ent) || G_BuildingIsUnsummoning(ent) || G_GetConstruction(ent)) return false;
     if (!S_HumanCanAttack(ent) || !S_CargoAttacksEnabled(ent)) return false;
     if (!attack_mask_has_weapon(ent, attack_retaliation_mask(ent))) return false;
@@ -538,7 +538,7 @@ static bool can_attack(edict_t const *ent) {
 static bool attack_can_target_mask(edict_t const *attacker, edict_t const *target, uint32_t mask,
                                    bool ignore_ethereal_target) {
     uint32_t flag;
-    if (!attacker || S_UnitPolymorphed(attacker) || S_LavaSpawnIsSplitting(attacker) ||
+    if (!attacker || (attacker->svflags & SVF_DEADMONSTER) || S_UnitPolymorphed(attacker) || S_LavaSpawnIsSplitting(attacker) ||
         S_UnitIsFreezingBreathFrozen(attacker) || G_BuildingIsUnsummoning(attacker) || G_GetConstruction(attacker) ||
         !target || !target->inuse || attacker == target ||
         !attack_mask_has_weapon(attacker, mask) || S_UnitIsCycloned(target) ||
@@ -599,7 +599,7 @@ static edict_t *attackmove_ensure_waypoint(edict_t *ent) {
  * idle scan and drawing another reaction delay lost over half the shots on a packed lane.
  * Let stand hand off queued orders first, and keep the weapon deadline on the new target. */
 static void attack_tower_continue(edict_t *self) {
-    if (!G_UnitIsWorldActive(self) || G_IsDeferredFree(self) || G_UnitHasFlag(self, UNIT_FLAG_PAUSED) ||
+    if (!self || (self->svflags & SVF_DEADMONSTER) || !G_UnitIsWorldActive(self) || G_IsDeferredFree(self) || G_UnitHasFlag(self, UNIT_FLAG_PAUSED) ||
         unit_hasstatusstate(self, WC3_STATUS_STATE_STUNNED) || !self->currentmove ||
         self->currentmove->think != ai_stand || G_GetCurrentOrderId(self) ||
         G_UnitIsWorker(self) || !unit_has_attack(self) || G_BuildingUpgradeActive(self) || G_GetConstruction(self) ||
@@ -1807,17 +1807,20 @@ static float attack_backswing_remaining(edict_t const *ent) {
 static bool attack_holds_backswing(edict_t const *ent) { return attack_backswing_remaining(ent) > 0.0f; }
 
 static void damage_target(edict_t *ent) {
-    if (S_UnitIsDisarmed(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) return;
     S_AttackDamagePoint(ent, ent->goalentity); /* the victim's friends' autocast (Frost Armor, #1631) */
+    if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER) || !ent->goalentity) return;
     umove_t const *move = ent->currentmove;
     edict_t *target = ent->goalentity;
     attack_set_backswing_deadline(ent);
     uint32_t arrow_code = 0, arrow_level = 0;
     S_ArrowCastLaunch(ent);
+    if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER) || !target->inuse || M_IsDead(target)) return;
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
     S_ResolveAttackHitTyped(ent, target, MAKE(attackHit_t, .raw = attack_launch_damage(ent),
         .atk = ACTIVE_ATTACK(ent)->type, .arrow_code = arrow_code, .arrow_level = arrow_level));
+    if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER)) return;
     /* Count committed weapon swings, not issued orders or approach frames.
      * Damage (including the final Siege strike) has been resolved before the
      * club expires and changes the effective profile. */
@@ -1836,11 +1839,12 @@ static void damage_target(edict_t *ent) {
 }
 
 static void throw_missile(edict_t *ent) {
-    if (S_UnitIsDisarmed(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
     S_AttackDamagePoint(ent, ent->goalentity); /* the victim's friends' autocast (Frost Armor, #1631) */
+    if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER) || !ent->goalentity) return;
     edict_t *other = ent->goalentity;
     /* Roll at launch, but defer target armor/type mitigation until impact so
      * armor or defense changes while the projectile is in flight are honored. */
@@ -1854,6 +1858,7 @@ static void throw_missile(edict_t *ent) {
     cstring_t missile_art;
     float missile_speed = atk->projectile.speed;
     S_ArrowCastLaunch(ent);
+    if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER) || !other->inuse || M_IsDead(other)) return;
     S_BlackArrowPrepareAttack(ent, other, &arrow_code, &arrow_level);
     missile_art = arrow_code ? G_AbilityEffectArt(arrow_code, WC3_EFFECT_MISSILE, 0) :
                                S_SearingArrowsMissileArt(ent);
@@ -1917,7 +1922,7 @@ static void attack_run_windup(edict_t *ent, void (*hit)(edict_t *), void (*start
 }
 
 static void ai_melee(edict_t *ent) {
-    if (S_UnitIsDisarmed(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
@@ -1949,7 +1954,7 @@ static void ai_melee(edict_t *ent) {
 }
 
 static void ai_ranged(edict_t *ent) {
-    if (S_UnitIsDisarmed(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
@@ -2211,7 +2216,7 @@ static bool attack_cooldown_elapsed(edict_t *ent) {
 static void ai_melee_cooldown(edict_t *ent) {
     bool ready;
     int32_t lag;
-    if (S_UnitIsDisarmed(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
@@ -2235,7 +2240,7 @@ static void ai_melee_cooldown(edict_t *ent) {
 static void ai_ranged_cooldown(edict_t *ent) {
     bool ready;
     int32_t lag;
-    if (S_UnitIsDisarmed(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
@@ -2316,7 +2321,7 @@ static bool attack_reached_look(edict_t *ent) {
 
 static void ai_attack_walk(edict_t *ent) {
     bool cooldown_ready = false;
-    if (S_UnitIsDisarmed(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
@@ -2410,7 +2415,7 @@ static umove_t attack_move_ranged = { "attack range", ai_ranged, attack_ranged_c
 
 /* A ranged instant attack shares the melee move, but its damage point is visible between ticks (#2420). */
 bool S_InstantShotPending(edict_t *ent) {
-    if (ent->currentmove != &attack_move_melee || ent->wait <= 0 || !ent->goalentity || !ent->goalentity->inuse)
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || ent->currentmove != &attack_move_melee || ent->wait <= 0 || !ent->goalentity || !ent->goalentity->inuse)
         return false;
     unitAttack_t const *atk = ACTIVE_ATTACK(ent);
     return atk->weapon == WPN_INSTANT && !S_AttackProfileIsMelee(atk) &&
@@ -2418,7 +2423,7 @@ bool S_InstantShotPending(edict_t *ent) {
 }
 
 void S_ReleaseInstantShot(edict_t *ent) {
-    if (S_UnitIsDisarmed(ent) || attack_stop_if_target_invalid(ent) ||
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent) || attack_stop_if_target_invalid(ent) ||
         attack_target_out_of_swing_range(ent) || attack_target_too_close(ent)) return;
     ent->wait = 0;
     damage_target(ent);
@@ -2431,7 +2436,7 @@ void attack_walk(edict_t *self) {
 
 /* Set the attack target and start walking toward attack range. */
 static void order_attack_internal(edict_t *self, edict_t *target, attackOrigin_t origin) {
-    if (!self || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
+    if (!self || (self->svflags & SVF_DEADMONSTER) || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
         !(origin == ATTACK_RETALIATION ? attack_can_retaliate(self, target) : S_AttackCanTarget(self, target))) {
         return;
     }
@@ -2494,7 +2499,7 @@ static bool attack_one_shot_armed(edict_t const *self) {
  * one-shot order fired at 0.00 s and waits for nothing. The wait ends on a tick; the turn of that tick counts only
  * the updates after react_end (attack_turn), and ai_attack_walk keeps the swing itself from starting before it. */
 static void ai_attack_react(edict_t *ent) {
-    if (level.time < ent->orders->react_end) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || level.time < ent->orders->react_end) return;
     bool const idle = !ent->orders->attack_ordered;
     if (idle && ent->unitinfo.TurnSpeed > 0 && !move_turn_count(ent->orders->react_end)) return;
     attack_walk(ent);
@@ -2513,7 +2518,7 @@ static bool idle_shot_ready(edict_t *ent) {
 }
 
 bool S_IdleShotDeadline(edict_t *ent, uint64_t *remaining) {
-    if (!ent->currentmove || ent->currentmove->proc != CAbilityAttack || ent->orders->attack_ordered) return false;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || !ent->currentmove || ent->currentmove->proc != CAbilityAttack || ent->orders->attack_ordered) return false;
     uint32_t at;
     if (ent->currentmove == &attack_move_react) {
         at = S_NextMoveUpdate(ent->orders->react_end);
@@ -2536,7 +2541,7 @@ bool S_IdleShotDeadline(edict_t *ent, uint64_t *remaining) {
 }
 
 void S_StartIdleShot(edict_t *ent) {
-    if (S_UnitIsDisarmed(ent) || attack_stop_if_target_invalid(ent)) return;
+    if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent) || attack_stop_if_target_invalid(ent)) return;
     int32_t const lag = G_Time() - level.timer_at;
     attack_swing(ent, attack_ranged, lag);
     /* ai_ranged will debit one whole tick later this frame. Only lag has elapsed. */
@@ -2669,6 +2674,7 @@ static float attack_recovery_wait(edict_t *self) {
 }
 
 void attack_melee_cooldown(edict_t *self) {
+    if (!self || !self->inuse || (self->svflags & SVF_DEADMONSTER)) return;
     float divisor = attack_speed_divisor(self);
     /* A normal animated swing starts its cooldown at attack_melee(). The
      * animation end callback can run well after damage point, so retain that
@@ -2700,6 +2706,7 @@ static void attack_publish_attacked(edict_t *self) {
 }
 
 static void attack_start_swing(edict_t *self, umove_t *move) {
+    if (!self || !self->inuse || (self->svflags & SVF_DEADMONSTER)) return;
     float const divisor = attack_speed_divisor(self);
     float const dmgpt = ACTIVE_ATTACK(self)->damagePoint / divisor;
     uint32_t const hit_ms = (uint32_t)ceilf(MAX(0.0f, dmgpt) * 1000.0f);
@@ -2711,6 +2718,7 @@ static void attack_start_swing(edict_t *self, umove_t *move) {
         self->unit_state->attack_cooldown_end_time = G_Time() + hit_ms + ATTACK_POST_HIT_MIN_MS;
     attack_publish_attacked(self);
     S_ArrowCastSwing(self);
+    if (!self->inuse || (self->svflags & SVF_DEADMONSTER)) return;
     unit_setmove(self, move);
     /* #2309: a repeat shot can select the same sequence before it ends.
      * Its old frame would enter recovery before the new damage point. */
@@ -2729,6 +2737,7 @@ void attack_melee(edict_t *self) {
 }
 
 void attack_ranged_cooldown(edict_t *self) {
+    if (!self || !self->inuse || (self->svflags & SVF_DEADMONSTER)) return;
     float divisor = attack_speed_divisor(self);
     if (self->currentmove != &attack_move_ranged) {
         attack_set_cooldown(self, (ACTIVE_ATTACK(self)->cooldown - ACTIVE_ATTACK(self)->damagePoint) / divisor);
@@ -2919,6 +2928,7 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
 /* Attack-move: walk toward the goal, but each tick prefer engaging the
  * nearest enemy within acquisition range over continuing to walk. */
 static void ai_attackmove_walk(edict_t *ent) {
+    if (!ent || (ent->svflags & SVF_DEADMONSTER)) return;
     edict_t *wp = attackmove_ensure_waypoint(ent);
     if (!wp) {
         ent->orders->attackmove_waypoint = NULL;

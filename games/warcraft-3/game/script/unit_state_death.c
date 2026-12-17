@@ -1,6 +1,7 @@
 #include "g_local.h"
 #include "unit_state_death.h"
 #include "skills/s_skills.h"
+#include "units/death_timing.h"
 
 void G_RunJassUnitDeathEventsNow(edict_t *unit, uint32_t first_event) {
     /* A native's scripted unit death runs the player notification before the unit notification in 1.29.2.
@@ -24,4 +25,10 @@ void G_JassUnitStateDeath(edict_t *unit) {
     unit->die(unit, NULL);
     if ((unit->s.flags & EF_FOW_BLOCKER) && M_IsDead(unit)) G_FowMarkBlockersDirty();
     G_RunJassUnitDeathEventsNow(unit, start);
+}
+
+void G_JassSetUnitLife(edict_t *unit, float value) {
+    float const clamped = MIN(unit->health.max_value, value);
+    if (!M_IsDead(unit) && clamped <= UNIT_MIN_LIFE && unit->die) G_JassUnitStateDeath(unit);
+    else G_SetHealth(unit, clamped);
 }

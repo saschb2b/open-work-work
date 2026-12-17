@@ -6,6 +6,7 @@
 #include "script/jass_ability_presentation.h"
 #include "script/pawn_item_events.h"
 #include "script/unit_state_death.h"
+#include "units/death_timing.h"
 #include "units/stock.h"
 
 extern player_t *currentplayer;
@@ -1081,14 +1082,15 @@ uint32_t SetWidgetLife(jass_t *j) {
     edict_t *whichWidget = jass_checkhandle(j, 1, "widget");
     float newLife = jass_checknumber(j, 2);
     if (whichWidget) {
+        bool const is_unit = (whichWidget->s.flags & EF_UNIT) != 0;
+        float const death_life = is_unit ? UNIT_MIN_LIFE : 0.0f;
         bool const was_dead = M_IsDead(whichWidget);
-        bool const kills = whichWidget->health.value > 0.0f && !was_dead && newLife <= 0.0f && whichWidget->die;
-        bool const unit_death = kills && (whichWidget->s.flags & EF_UNIT);
+        bool const kills = !was_dead && newLife <= death_life && whichWidget->die;
         uint32_t const start = level.events.write;
-        G_SetHealth(whichWidget, newLife);
+        G_SetHealth(whichWidget, kills && is_unit ? 0.0f : newLife);
         if (kills) whichWidget->die(whichWidget, NULL);
         if ((whichWidget->s.flags & EF_FOW_BLOCKER) && was_dead != M_IsDead(whichWidget)) G_FowMarkBlockersDirty();
-        if (unit_death) G_RunJassUnitDeathEventsNow(whichWidget, start);
+        if (kills && is_unit) G_RunJassUnitDeathEventsNow(whichWidget, start);
     }
     return 0;
 }

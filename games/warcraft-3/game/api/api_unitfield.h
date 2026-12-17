@@ -112,7 +112,7 @@ static bool JassUnitRealField(edict_t *unit, uint32_t field, float *value, bool 
     float *slot = NULL;
     switch (field) {
         case MAKEFOURCC('u','h','p','c'):
-            if (set) G_SetHealth(unit, MIN(unit->health.max_value, *value));
+            if (set) G_JassSetUnitLife(unit, *value);
             else *value = unit->health.value;
             return true;
         case MAKEFOURCC('u','m','p','c'):

@@ -116,7 +116,7 @@ static void item_immolation_update(edict_t *unit, edict_t const *excluded, bool 
     heroabilitystatus_t *status = item_immolation_status(unit);
     cstring_t buff;
     if (!unit || !unit->unit_state) return;
-    if (!code) {
+    if (!code || M_IsDead(unit)) {
         if (status) unit_removestatus(unit, status, STATUS_REMOVE_SCRIPT);
         return;
     }
