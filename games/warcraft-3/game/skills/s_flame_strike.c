@@ -85,7 +85,7 @@ void flame_strike_tick(edict_t *ent) {
         /* A late frame must not push the last full pulse into the gap before the embers. */
         uint32_t const marker_end = (last_full ? ent->freetime : now) + step;
         cstring_t const buff = S_SpellBuffId(code, rank);
-#define BZ_FLAME_HITS(t) (S_SpellAllowsAreaTarget(code, ent->owner, t) && \
+#define BZ_FLAME_HITS(t) (S_SpellAllowsAreaTargetLevel(code, rank, ent->owner, t) && \
     S_SpellInArea(t, &ent->s.origin2, ent->collision))
         FILTER_EDICTS(target, BZ_FLAME_HITS(target))
             total += damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);

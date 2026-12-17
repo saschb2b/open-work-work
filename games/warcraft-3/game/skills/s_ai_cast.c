@@ -193,11 +193,9 @@ static bool ai_cast_target_valid(edict_t *caster, abilityitem_t const *item, uin
 }
 
 /* Does a target list name a side? Holy Light's and Death Coil's (`notself`) name none: they are for both. */
-static bool ai_targs_name_side(cstring_t targs) {
-    static cstring_t const sides[] = { "friend", "self", "player", "ally", "enemy", "neutral" };
-    FOR_LOOP(i, targs ? sizeof(sides) / sizeof(*sides) : 0)
-        if (S_SpellTargetHasToken(targs, sides[i], NULL)) return true;
-    return false;
+static bool ai_targs_name_side(uint32_t mask) {
+    return (mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_SELF) | BZ_TARG_BIT(TARG_PLAYERUNITS) |
+                    BZ_TARG_BIT(TARG_ALLIES) | BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_NEUTRAL))) != 0;
 }
 
 /* The hostile class of a side-less unit spell, or NULL. */
@@ -265,9 +263,12 @@ static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint3
     float best_dist = FLT_MAX;
 
     if (S_SpellTargetTypeForCode(item->ability, item->code) != SPELL_TARGET_UNIT || !targs) return false;
-    if (!(hostile && !ai_targs_name_side(targs)) && (!S_SpellTargetHasToken(targs, "enemy", NULL) ||
-        S_SpellTargetHasToken(targs, "friend", NULL) || S_SpellTargetHasToken(targs, "self", NULL) ||
-        S_SpellTargetHasToken(targs, "player", NULL) || S_SpellTargetHasToken(targs, "ally", NULL))) return false;
+    {
+        uint32_t const mask = S_SpellTargetMask(targs);
+        if (!(hostile && !ai_targs_name_side(mask)) && (!(mask & BZ_TARG_BIT(TARG_ENEMIES)) ||
+            (mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_SELF) | BZ_TARG_BIT(TARG_PLAYERUNITS) |
+                     BZ_TARG_BIT(TARG_ALLIES))))) return false;
+    }
     /* #1684. Stock ACsl implements AUsl. A neighbour enables Sleep, but searching other fights
      * here slept that neighbour instead of waiting for a hit. Hero Sleep keeps the ordinary search. */
     uint32_t const sleep = MAKEFOURCC('A','C','s','l');
@@ -441,7 +442,7 @@ static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t
              (caster->mana.value >= caster->mana.max_value && item->ability->proc != CAbilityDeathCoil))
         FILTER_EDICTS(target, need(target, item, level) && ai_cast_target_valid(caster, item, level, target, false))
             if (!best || ai_heal_first(caster, target, best)) best = target;
-    if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
+    if (!best && !ai_targs_name_side(S_SpellTargetMask(G_AbilityLevel(item->code, level)->targs)) &&
         ai_cast_target_valid(caster, item, level, goal, true)) best = goal;
     /* #580: short of the mana, the heal goes only on the friend an enemy hit, paid with an item (ai_cast_pay) */
     return best && (S_SpellCanPay(caster, item->code, level) || (best == hurt && ai_cast_pay(caster, item, level))) &&

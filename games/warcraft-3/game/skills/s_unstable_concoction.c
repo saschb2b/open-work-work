@@ -8,10 +8,14 @@ static bool unstable_concoction_splash_allows(uint32_t code, edict_t *caster, ed
 		return false;
 	targets = G_AbilityLevel(code, 1)->targs;
 	if (!targets) return true;
-	if (strstr(targets, "enemy") && S_SpellIsEnemy(caster, target)) return true;
-	if (strstr(targets, "neutral") && target->s.player < MAX_PLAYERS && level.mapinfo &&
-		level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)
-		return true;
+	{
+		uint32_t const mask = S_SpellTargetMask(targets);
+		if (mask & BZ_TARG_BIT(TARG_NONE)) return false;
+		if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(caster, target)) return true;
+		if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && target->s.player < MAX_PLAYERS && level.mapinfo &&
+			level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)
+			return true;
+	}
 	return false;
 }
 

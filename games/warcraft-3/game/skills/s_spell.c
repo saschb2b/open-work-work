@@ -541,6 +541,32 @@ bool S_SpellIsFriend(edict_t *caster, edict_t *target) {
     return G_PlayerTreatsPlayerAsAlly(caster->s.player, owner);
 }
 
+/* Parse a comma-separated WC3 target list (UI\UnitEditorData.txt [targetList]) into a bitmask of BZ_TARG_BIT(TARGTYPE).
+ * Handles stock SLK singulars ("enemy", "ally"), World Editor w3a plurals ("enemies", "allies"), and 4-letter alts
+ * ("enem", "alli", "grou", ...). Only an explicit "none" token sets BZ_TARG_BIT(TARG_NONE). */
+uint32_t S_SpellTargetMask(cstring_t targets) {
+    uint32_t mask = 0;
+    cstring_t cursor = targets;
+
+    while (cursor && *cursor) {
+        char token[32];
+        size_t len = 0;
+        while (*cursor == ',' || isspace((unsigned char)*cursor)) cursor++;
+        while (*cursor && *cursor != ',' && len + 1 < sizeof(token)) token[len++] = *cursor++;
+        while (len && isspace((unsigned char)token[len - 1])) len--;
+        token[len] = '\0';
+        if (len) {
+            TARGTYPE const type = G_GetTargetType(token);
+            if (type != TARG_NONE) mask |= BZ_TARG_BIT(type);
+            else if (!strcasecmp(token, "none")) mask |= BZ_TARG_BIT(TARG_NONE);
+        }
+        while (*cursor && *cursor != ',') cursor++;
+    }
+    return mask;
+}
+
+bool S_SpellTargetHasType(cstring_t targets, TARGTYPE type) { return (S_SpellTargetMask(targets) & BZ_TARG_BIT(type)) != 0; }
+
 bool S_SpellTargetHasToken(cstring_t targets, cstring_t full, cstring_t short_name) {
     char token[32];
     cstring_t cursor = targets;
@@ -598,7 +624,7 @@ bool S_TryBlockSpellShield(edict_t *caster, uint32_t code, edict_t *target) {
     row = G_AbilityLevel(code, S_SpellLevel(caster, code));
     /* Mixed masks (for example Death Coil and Siphon Mana) have hostile and
      * friendly branches. The target's actual relationship selects the branch. */
-    if (!row || !row->targs || !S_SpellTargetHasToken(row->targs, "enemy", NULL)) return false;
+    if (!row || !row->targs || !S_SpellTargetHasType(row->targs, TARG_ENEMIES)) return false;
     status = unit_findstatus(target, MAKEFOURCC('B', 'N', 's', 's'));
     if (!status) return false;
     unit_removestatus(target, status, STATUS_REMOVE_SCRIPT);
@@ -614,10 +640,10 @@ bool S_SpellShieldImpactDeferred(uint32_t code) {
                        ability->proc == CAbilityAcidBomb || ability->proc == CAbilityTransmute);
 }
 
-/* Whether a target list names a side other than `self`. */
-static bool spell_targets_side(cstring_t targets) {
-    return strstr(targets, "friend") || strstr(targets, "player") || strstr(targets, "ally") ||
-        strstr(targets, "enemy") || strstr(targets, "neutral");
+/* Whether a target mask names a side other than `self`. */
+static bool spell_targets_side_mask(uint32_t mask) {
+    return (mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_ALLIES) |
+                    BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_NEUTRAL))) != 0;
 }
 
 /* The authored targs mask without the unit-target visibility rule: area effects reach
@@ -678,35 +704,42 @@ static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *targe
 static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *target) {
     abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(caster, code));
     cstring_t const targs = row ? row->targs : NULL;
+    uint32_t const mask = targs ? S_SpellTargetMask(targs) : 0;
     if (!target || !targs) return NULL;
-    if (target == caster && !S_SpellTargetHasToken(targs, "self", NULL)) return "Notself";
-    if (target->targtype == TARG_WARD && !S_SpellTargetHasToken(targs, "ward", NULL)) return "Targetunit";
+    if (target == caster && !(mask & BZ_TARG_BIT(TARG_SELF))) return "Notself";
+    if (target->targtype == TARG_WARD && !(mask & BZ_TARG_BIT(TARG_WARD))) return "Targetunit";
     if (spell_immunity_blocks(code, caster, target)) return "Immunetomagic";
-    if (S_UnitInvulnerable(target) && !S_SpellTargetHasToken(targs, "invu", "invulnerable")) return "Notinvulnerable";
-    if (G_UnitIsStructure(target) && !strstr(targs, "structure")) return "Nostructure";
-    if (G_UnitTargetType(target) == TARG_AIR && !strstr(targs, "air") && strstr(targs, "ground")) return "Targetground";
-    if (G_UnitTargetType(target) != TARG_AIR && strstr(targs, "air") && !strstr(targs, "ground")) return "Targetair";
-    if (G_UnitIsHero(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") && !S_SpellTargetHasToken(targs, "hero", NULL))
+    if (S_UnitInvulnerable(target) && !(mask & BZ_TARG_BIT(TARG_INVULNERABLE))) return "Notinvulnerable";
+    if (G_UnitIsStructure(target) && !(mask & BZ_TARG_BIT(TARG_STRUCTURE))) return "Nostructure";
+    if (G_UnitTargetType(target) == TARG_AIR && !(mask & BZ_TARG_BIT(TARG_AIR)) && (mask & BZ_TARG_BIT(TARG_GROUND)))
+        return "Targetground";
+    if (G_UnitTargetType(target) != TARG_AIR && (mask & BZ_TARG_BIT(TARG_AIR)) && !(mask & BZ_TARG_BIT(TARG_GROUND)))
+        return "Targetair";
+    if (G_UnitIsHero(target) && (mask & BZ_TARG_BIT(TARG_NONHERO)) && !(mask & BZ_TARG_BIT(TARG_HERO)))
         return "Nohero";
-    if (S_UnitIsResistant(target) && S_SpellTargetHasToken(targs, "nonhero", "nonh") &&
-        !S_SpellTargetHasToken(targs, "hero", NULL)) return "Resistantskin";
-    if (!S_UnitIsResistant(target) && S_SpellTargetHasToken(targs, "hero", NULL) &&
-        !S_SpellTargetHasToken(targs, "nonhero", "nonh")) return "Targethero";
-    if (strstr(targs, "organic") && G_UnitIsMechanical(target)) return "Notmechanical";
-    if (caster && target->s.player == caster->s.player && !strstr(targs, "player") && !strstr(targs, "friend"))
+    if (S_UnitIsResistant(target) && (mask & BZ_TARG_BIT(TARG_NONHERO)) && !(mask & BZ_TARG_BIT(TARG_HERO)))
+        return "Resistantskin";
+    if (!S_UnitIsResistant(target) && (mask & BZ_TARG_BIT(TARG_HERO)) && !(mask & BZ_TARG_BIT(TARG_NONHERO)))
+        return "Targethero";
+    if ((mask & BZ_TARG_BIT(TARG_ORGANIC)) && G_UnitIsMechanical(target)) return "Notmechanical";
+    if (caster && target->s.player == caster->s.player && !(mask & (BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_FRIEND))))
         return "Notowned";
-    if (S_SpellIsEnemy(caster, target) && !strstr(targs, "enemy")) return "Notenemy";
+    if (S_SpellIsEnemy(caster, target) && !(mask & BZ_TARG_BIT(TARG_ENEMIES))) return "Notenemy";
     /* Neutral Passive is passive towards every player (G_InitPlayerAlliances) but is refused as neutral, not friendly. */
     if (spell_player_is_neutral(target->s.player))
-        return S_SpellIsEnemy(caster, target) || strstr(targs, "neutral") ? NULL : "Notneutral";
-    return caster && target->s.player != caster->s.player && S_SpellIsFriend(caster, target) && !strstr(targs, "friend") &&
-           !strstr(targs, "ally") ? "Notfriendly" : NULL;
+        return S_SpellIsEnemy(caster, target) || (mask & BZ_TARG_BIT(TARG_NEUTRAL)) ? NULL : "Notneutral";
+    return caster && target->s.player != caster->s.player && S_SpellIsFriend(caster, target) &&
+           !(mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES))) ? "Notfriendly" : NULL;
 }
 
-bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
-    uint32_t const options = spell_channel_options(code, S_SpellLevel(caster, code));
+/* Evaluate `code`'s authored targs at explicit `level` (for in-flight projectiles/waves whose caster rank may change
+ * or be removed after cast, #2778). S_SpellTargetMask parses World Editor plurals ("enemies", "allies") and 4-char
+ * alt tokens ("enem", "alli", "grou", ...) that substring checks for "enemy"/"ally" previously missed. */
+bool S_SpellAllowsAreaTargetLevel(uint32_t code, uint32_t level, edict_t *caster, edict_t *target) {
+    uint32_t const ability_level = level ? level : S_SpellLevel(caster, code);
+    uint32_t const options = spell_channel_options(code, ability_level);
     cstring_t targets;
-    uint32_t ability_level;
+    uint32_t mask;
     bool structure;
 
     if (!G_UnitIsWorldActive(target) || M_IsDead(target) || S_UnitIsCycloned(target)) {
@@ -717,71 +750,77 @@ bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
     if ((options & CHANNEL_PHYSICAL) && unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) return false;
     if (S_ImpaleIsAirborne(target) && !S_ImpaleAirborneVulnerable(target)) return false;
     if (spell_immunity_blocks(code, caster, target)) return false;
-    ability_level = S_SpellLevel(caster, code);
     targets = G_AbilityLevel(code, ability_level)->targs;
     if (!targets) return !S_UnitInvulnerable(target);
+    mask = S_SpellTargetMask(targets);
+    /* Retail 1.29.2 rejects every target when targs authors "none" (stampede-custom probe, #2778). */
+    if (mask & BZ_TARG_BIT(TARG_NONE)) return false;
     /* Explicit permanent invulnerability and independently timed Bvul/BHds
      * must be identical to the authored target-mask evaluator. "invu" allows
      * an otherwise matching spell to target an invulnerable unit; it does not
      * require the target to be invulnerable. */
-    if (S_UnitInvulnerable(target) && !S_SpellTargetHasToken(targets, "invu", "invulnerable"))
+    if (S_UnitInvulnerable(target) && !(mask & BZ_TARG_BIT(TARG_INVULNERABLE)))
         return false;
     structure = G_UnitIsStructure(target);
     {
-        bool const allows_hero = S_SpellTargetHasToken(targets, "hero", NULL);
-        bool const allows_nonhero = S_SpellTargetHasToken(targets, "nonhero", "nonh");
+        bool const allows_hero = (mask & BZ_TARG_BIT(TARG_HERO)) != 0;
+        bool const allows_nonhero = (mask & BZ_TARG_BIT(TARG_NONHERO)) != 0;
         if ((allows_hero || allows_nonhero) &&
             (S_UnitIsResistant(target) ? !allows_hero : !allows_nonhero)) return false;
     }
-    if (strstr(targets, "notself") && target == caster) return false;
+    if ((mask & BZ_TARG_BIT(TARG_NOTSELF)) && target == caster) return false;
     /* TARG_MECHANICAL / TARG_ORGANIC represent material categories in the
      * current unit model, not the opposite of ground movement. A ground-only
      * ability such as AIcf must not exclude a mechanical ground target merely
      * because its primary classification is mechanical. */
-    if ((strstr(targets, "air") || strstr(targets, "ground") || strstr(targets, "structure")) &&
-        !(strstr(targets, "air") && G_UnitTargetType(target) == TARG_AIR) &&
-        !(strstr(targets, "ground") && (G_UnitTargetType(target) == TARG_GROUND ||
-                                      G_UnitTargetType(target) == TARG_MECHANICAL ||
-                                      G_UnitTargetType(target) == TARG_ORGANIC)) &&
-        !(strstr(targets, "structure") && structure) &&
-        !(S_SpellTargetHasToken(targets, "ward", NULL) && target->targtype == TARG_WARD)) {
+    if ((mask & (BZ_TARG_BIT(TARG_AIR) | BZ_TARG_BIT(TARG_GROUND) | BZ_TARG_BIT(TARG_STRUCTURE))) &&
+        !((mask & BZ_TARG_BIT(TARG_AIR)) && G_UnitTargetType(target) == TARG_AIR) &&
+        !((mask & BZ_TARG_BIT(TARG_GROUND)) && (G_UnitTargetType(target) == TARG_GROUND ||
+                                                G_UnitTargetType(target) == TARG_MECHANICAL ||
+                                                G_UnitTargetType(target) == TARG_ORGANIC)) &&
+        !((mask & BZ_TARG_BIT(TARG_STRUCTURE)) && structure) &&
+        !((mask & BZ_TARG_BIT(TARG_WARD)) && target->targtype == TARG_WARD)) {
         return false;
     }
     /* organic/mechanical are targtype tokens, not air/ground; TFT Cyclone authors organic. */
-    if (strstr(targets, "organic") && G_UnitIsMechanical(target)) return false;
-    if (strstr(targets, "mechanical") && !G_UnitIsMechanical(target)) return false;
+    if ((mask & BZ_TARG_BIT(TARG_ORGANIC)) && G_UnitIsMechanical(target)) return false;
+    if ((mask & BZ_TARG_BIT(TARG_MECHANICAL)) && !G_UnitIsMechanical(target)) return false;
     /* `self` is a side of its own. It was read nowhere, so a list naming it and no other side (Frenzy's
      * `air,ground,self`) fell through to "no side named" and reached every unit instead of the caster alone. */
-    if (S_SpellTargetHasToken(targets, "self", NULL)) {
+    if (mask & BZ_TARG_BIT(TARG_SELF)) {
         if (target == caster) return true;
-        if (!spell_targets_side(targets)) return false;
+        if (!spell_targets_side_mask(mask)) return false;
     }
     /* Fix (#1259): Neutral Passive is passive towards every player, so it passed as a friend; 1.29.2 refused Healing
      * Wave on it as neutral ("Unable to target neutral units."). */
-    if (strstr(targets, "friend") && S_SpellIsFriend(caster, target) &&
+    if ((mask & BZ_TARG_BIT(TARG_FRIEND)) && S_SpellIsFriend(caster, target) &&
         !(target->s.player != caster->s.player && spell_player_is_neutral(target->s.player))) {
         return true;
     }
-    if (strstr(targets, "player") && caster && target->s.player == caster->s.player) {
+    if ((mask & BZ_TARG_BIT(TARG_PLAYERUNITS)) && caster && target->s.player == caster->s.player) {
         return true;
     }
-    if (strstr(targets, "ally") && caster && target->s.player != caster->s.player &&
+    if ((mask & BZ_TARG_BIT(TARG_ALLIES)) && caster && target->s.player != caster->s.player &&
         caster->s.player < MAX_PLAYERS && target->s.player < MAX_PLAYERS &&
         G_PlayerTreatsPlayerAsAlly(caster->s.player, target->s.player)) {
         return true;
     }
-    if (strstr(targets, "enemy") && S_SpellIsEnemy(caster, target)) {
+    if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(caster, target)) {
         return true;
     }
-    if (strstr(targets, "neutral") && spell_player_is_neutral(target->s.player)) {
+    if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && spell_player_is_neutral(target->s.player)) {
         return true;
     }
-    return !spell_targets_side(targets);
+    return !spell_targets_side_mask(mask);
+}
+
+bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
+    return S_SpellAllowsAreaTargetLevel(code, S_SpellLevel(caster, code), caster, target);
 }
 
 static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *target, bool stored) {
     cstring_t targets;
-    uint32_t ability_level;
+    uint32_t ability_level, mask;
     bool structure;
 
     if (!caster || (stored ? !G_UnitIsRaisableStoredCorpse(target) :
@@ -789,21 +828,25 @@ static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *
     ability_level = S_SpellLevel(caster, code);
     targets = G_AbilityLevel(code, ability_level)->targs;
     if (!targets) return true;
+    mask = S_SpellTargetMask(targets);
+    if (mask & BZ_TARG_BIT(TARG_NONE)) return false;
 
     structure = G_UnitIsStructure(target);
-    if ((strstr(targets, "air") || strstr(targets, "ground") || strstr(targets, "structure")) &&
-        !(strstr(targets, "air") && G_UnitTargetType(target) == TARG_AIR) &&
-        !(strstr(targets, "ground") && G_UnitTargetType(target) == TARG_GROUND) &&
-        !(strstr(targets, "structure") && structure)) return false;
-    if (strstr(targets, "organic") && G_UnitIsMechanical(target)) return false;
-    if (strstr(targets, "mechanical") && !G_UnitIsMechanical(target)) return false;
+    if ((mask & (BZ_TARG_BIT(TARG_AIR) | BZ_TARG_BIT(TARG_GROUND) | BZ_TARG_BIT(TARG_STRUCTURE))) &&
+        !((mask & BZ_TARG_BIT(TARG_AIR)) && G_UnitTargetType(target) == TARG_AIR) &&
+        !((mask & BZ_TARG_BIT(TARG_GROUND)) && G_UnitTargetType(target) == TARG_GROUND) &&
+        !((mask & BZ_TARG_BIT(TARG_STRUCTURE)) && structure)) return false;
+    if ((mask & BZ_TARG_BIT(TARG_ORGANIC)) && G_UnitIsMechanical(target)) return false;
+    if ((mask & BZ_TARG_BIT(TARG_MECHANICAL)) && !G_UnitIsMechanical(target)) return false;
 
-    if (strstr(targets, "player") && target->s.player == caster->s.player) return true;
-    if (strstr(targets, "friend") && S_SpellIsFriend(caster, target)) return true;
-    if (strstr(targets, "enemy") && S_SpellIsEnemy(caster, target)) return true;
-    if (strstr(targets, "neutral") && spell_player_is_neutral(target->s.player)) return true;
-    return !strstr(targets, "player") && !strstr(targets, "friend") &&
-        !strstr(targets, "enemy") && !strstr(targets, "neutral");
+    if ((mask & BZ_TARG_BIT(TARG_PLAYERUNITS)) && target->s.player == caster->s.player) return true;
+    if ((mask & BZ_TARG_BIT(TARG_FRIEND)) && S_SpellIsFriend(caster, target)) return true;
+    if ((mask & BZ_TARG_BIT(TARG_ALLIES)) && target->s.player != caster->s.player &&
+        caster->s.player < MAX_PLAYERS && target->s.player < MAX_PLAYERS &&
+        G_PlayerTreatsPlayerAsAlly(caster->s.player, target->s.player)) return true;
+    if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(caster, target)) return true;
+    if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && spell_player_is_neutral(target->s.player)) return true;
+    return !spell_targets_side_mask(mask);
 }
 
 bool S_SpellAllowsCorpseTarget(uint32_t code, edict_t *caster, edict_t *target) {
@@ -2714,8 +2757,10 @@ bool S_AutocastAcquire(autocastPick_t const *pick) {
     /* A list naming `self` allows the caster to autocast on itself when the
      * ability is self-only (Frenzy), sensed (Frost Armor), or friendly (Heal,
      * Inner Fire), matching retail 1.29.2 Priest self-autocast. */
-    self = targs && S_SpellTargetHasToken(targs, "self", NULL) &&
-           (pick->sense || pick->friendly || !spell_targets_side(targs));
+    {
+        uint32_t const mask = targs ? S_SpellTargetMask(targs) : 0;
+        self = (mask & BZ_TARG_BIT(TARG_SELF)) && (pick->sense || pick->friendly || !spell_targets_side_mask(mask));
+    }
     FILTER_EDICTS(target, (target != caster || self) && S_SpellIsAliveTarget(target)) {
         float distance, rank;
         if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))

@@ -3,6 +3,7 @@
 #include "script/construction_events.h"
 #include "units/ability_requires.h"
 #include "units/building_upgrade.h"
+#include "hud/command_card_refresh.h"
 #include "units/construction_finish.h"
 #include "units/production_tick.h"
 #include "units/upgrade_effect.h"
@@ -1417,7 +1418,9 @@ void G_RefreshBuildingUpgradeUI(uint32_t player) {
     clent = G_GetPlayerEntityByNumber(player);
     if (!clent || !client->connected) return;
     G_RefreshResourceBar(clent);
-    Get_Commands_f(clent);
+    /* Fix (#2768): an unrelated building upgrade refresh used to call Get_Commands_f unconditionally,
+     * cancelling active build placement or target mode; defer via commands_dirty while a mode is open. */
+    G_RefreshCommandCardPreservingMode(clent);
     Get_Portrait_f(clent);
 }
 
@@ -2171,7 +2174,11 @@ static void G_ReleaseConstructionWorker(edict_t *building, bool completed) {
         G_FreeEdict(worker);
         return;
     }
+    bool const still_working = released.worker_inside || worker->goalentity == building;
     G_RestoreConstructionWorker(worker, building, &released, true);
+    if (!still_working) return;
+    /* Fix (#2768): execute any Shift-queued order (such as a second Burrow) before Orc auto-harvest. */
+    if (G_UnitQueuedOrderCount(worker) && G_UnitStartNextQueuedOrder(worker)) return;
     /* Fix (#1705): 1.29.2 sent a Peon out of its finished Burrow to the nearest mine with the current order harvest,
      * 1162 away; it stood idle here. Peasants stay idle after a Farm (econ-build-return.j); one that cannot mine or
      * finds no mine stands as before. A Wisp out of its Moon Well and a Mur'gul Slave out of its Coral Bed stand idle

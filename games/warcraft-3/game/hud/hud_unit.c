@@ -4,6 +4,7 @@
 
 #include "hud_local.h"
 #include "hud_utils.h"
+#include "hud/hud_hotkey.h"
 #include "hud/command_card_refresh.h"
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
@@ -434,7 +435,8 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         art = unit->art && *unit->art ? unit->art : art;
         tip = ck_tip ? ck_tip : unit->tip && *unit->tip ? unit->tip : tip;
         ubertip = unit->uberTip && *unit->uberTip ? unit->uberTip : ubertip;
-        hotkey = ck_hotkey ? ck_hotkey : unit->hotkey && *unit->hotkey ? unit->hotkey : hotkey;
+        /* An explicit empty uhot="" override clears the stock hotkey in 1.29.2 (#2761); only fall back when unset (NULL). */
+        hotkey = ck_hotkey ? ck_hotkey : unit->hotkey ? unit->hotkey : hotkey;
         buttonpos = NULL, x = unit->buttonPos[0], y = unit->buttonPos[1];
         if (ck_x) sscanf(ck_x, "%u", &x);
         if (ck_y) sscanf(ck_y, "%*u,%u", &y);
@@ -490,8 +492,7 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         if ((!hint || !*hint) && strcmp(art_code, base_code)) hint = FindConfigValue(base_code, field);
         UI_AppendAutocastHint(button, G_CleanTooltipString(hint, text_level));
     }
-    hotkey = research ? G_StringForLevel(hotkey, level) : hotkey;
-    button->hotkey = hotkey && *hotkey ? *hotkey : '\0';
+    button->hotkey = G_ResolveCommandHotkey(hotkey, text_level, G_CommandIsCancel(code));
     button->x = x == UINT_MAX ? 255 : (uint8_t)MIN(x, 3);
     button->y = y == UINT_MAX ? 255 : (uint8_t)MIN(y, 2);
     button->research = research ? 1 : 0;
@@ -1030,6 +1031,11 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
     UI_CopyString(button->ubertip, sizeof(button->ubertip), G_CleanTooltipString(ubertip, 0));
     snprintf(command, sizeof(command), "%s:%u", awaken ? "awaken" : "revive", (unsigned)hero->s.number);
     UI_CopyString(button->command, sizeof(button->command), command);
+    /* Altar Revive and Tavern Awaken answer the Hero's own uhot/CustomKeys hotkey in 1.29.2 (#2761). */
+    cstring_t const ck_hotkey = G_CustomKeyUnitText(hero->class_id, STR_HOTKEY, MAKEFOURCC('u','h','o','t'));
+    cstring_t const prof_hotkey = hero->data.UnitProfile ? hero->data.UnitProfile->hotkey : NULL;
+    cstring_t const raw_hotkey = ck_hotkey ? ck_hotkey : prof_hotkey ? prof_hotkey : FindConfigValue(code, STR_HOTKEY);
+    button->hotkey = G_ResolveCommandHotkey(raw_hotkey, 1, false);
     button->x = slot % 4;
     button->y = slot / 4;
     button->active = 255;

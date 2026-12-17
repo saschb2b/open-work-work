@@ -40,11 +40,24 @@ bool G_HoldConstructionMove(edict_t *unit, vec2_t const *point, bool *accepted) 
     return false;
 }
 
+/* Orc Peons, non-Ancient Night Elf Wisps and Naga Mur'gul workers hide inside construction
+ * without being consumed; retail 1.29.2 keeps them selected for Shift-queued orders (#2768). */
+bool G_UnitIsBuildingInside(edict_t const *worker) {
+    construction_t const *site;
+    if (!worker || !worker->inuse || G_IsDeferredFree(worker) || !worker->build || !worker->build->inuse)
+        return false;
+    site = G_GetConstruction(worker->build);
+    return site && site->worker == worker && site->worker_spawn_time == worker->spawn_time &&
+           site->worker_inside && !site->consumes_worker && !site->restore_hidden;
+}
+
 /* The brief unnamed order is current for both listeners before an eligible Peon starts Harvest (#2340).
  * A callback can give another order or invalidate either lifetime during this handoff. */
 void G_ResumeConstructionWorker(constructionFinish_t const *finish, bool auto_gold) {
     edict_t *worker = finish->worker;
-    if (finish->move_held && G_UnitStartNextQueuedOrder(worker)) return;
+    /* Fix (#2768): a Shift-queued build/move queued while inside construction used to be ignored
+     * because only finish->move_held checked the queue before Orc auto-gold harvest. */
+    if (G_UnitQueuedOrderCount(worker) && G_UnitStartNextQueuedOrder(worker)) return;
     if (auto_gold && (G_ActorHasSkill(worker, "Aaha") || G_ActorHasSkill(worker, "Awha"))) {
         if (harvest_auto_start_gold(worker)) {
             G_PublishIssuedImmediateOrder(worker, ORDER_ID_NAMELESS, worker->s.player, "");

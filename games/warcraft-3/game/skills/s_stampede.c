@@ -18,10 +18,11 @@ static uint32_t stampede_random(uint32_t *seed) {
     return *seed = n;
 }
 
-static bool stampede_can_hit(edict_t *caster, uint32_t code, edict_t *target) {
+static bool stampede_can_hit(edict_t *caster, uint32_t code, uint32_t rank, edict_t *target) {
     if (!caster || !target || target == caster || !S_SpellIsAliveTarget(target)) return false;
+    /* Retail 1.29.2: Stampede never hits air units even when targs includes "air" or is empty (#2778). */
     if (G_UnitTargetType(target) == TARG_AIR) return false;
-    return S_SpellAllowsAreaTarget(code, caster, target);
+    return S_SpellAllowsAreaTargetLevel(code, rank, caster, target);
 }
 
 /* A destructable is not a unit and cannot be sent through the normal unit
@@ -30,7 +31,7 @@ static bool stampede_can_hit(edict_t *caster, uint32_t code, edict_t *target) {
 static bool stampede_can_hit_debris(uint32_t code, uint32_t rank, edict_t *target) {
     cstring_t targets = G_AbilityLevel(code, rank)->targs;
     return target && target->inuse && target->targtype == TARG_DEBRIS &&
-        targets && S_SpellTargetHasToken(targets, "debris", NULL) &&
+        targets && S_SpellTargetHasType(targets, TARG_DEBRIS) &&
         G_IsDestructable(target) && !G_GetDestructable(target)->dead;
 }
 
@@ -47,7 +48,7 @@ void stampede_blast_think(edict_t *beast) {
     G_SpawnAbilityEffectAtPoint(beast->class_id, WC3_EFFECT_SPECIAL, 0, &point, true);
     /* Fix (#1826): the blast takes a unit whose collision reaches into DataD (S_SpellInArea, #1751); 1.29.2's blasts
      * covered 11 to 13 of a row of Footmen 50 apart, the engine's centre test 9 to 11. */
-    FILTER_EDICTS(target, stampede_can_hit(caster, beast->class_id, target) &&
+    FILTER_EDICTS(target, stampede_can_hit(caster, beast->class_id, beast->resources, target) &&
                   S_SpellInArea(target, &point, beast->wait))
         /* Fix (#1826): a beast tramples spell-immune units, as 1.29.2 measured; S_SpellDamage refused them. */
         S_SpellDamageUltimate(target, caster, (int)beast->damage, false);
@@ -90,7 +91,7 @@ void stampede_beast_prethink(edict_t *beast) {
     if (length <= 0.001f) return;
     direction = Vector2_scale(&direction, 1.0f / length);
     length = MIN(length, beast->velocity * FRAMETIME);
-    FILTER_EDICTS(target, stampede_can_hit(caster, beast->class_id, target) ||
+    FILTER_EDICTS(target, stampede_can_hit(caster, beast->class_id, beast->resources, target) ||
                   stampede_can_hit_debris(beast->class_id, beast->resources, target)) {
         vec2_t offset = Vector2_sub(&target->s.origin2, &from);
         float along = MAX(0.0f, MIN(length, Vector2_dot(&offset, &direction)));
@@ -134,7 +135,7 @@ static void stampede_spawn_beast(edict_t *emitter, edict_t *caster) {
     vec2_t end = Vector2_mad(&start, 2.0f * area, &forward);
     edict_t *beast;
     channel_t *flight;
-    if (!art || !*art || area <= 0.0f) return;
+    if (area <= 0.0f) return;
     if (!(speed > 0.0f)) {
         if (G_AbilityCode(code) != code) {
             speed_text = S_SpellString(G_AbilityCode(code), "Missilespeed", 0);
@@ -145,8 +146,9 @@ static void stampede_spawn_beast(edict_t *emitter, edict_t *caster) {
     beast = S_SpellIdentityThinker(caster, code, NULL);
     if (!beast) return;
     beast->s.player = caster->s.player;
-    beast->s.model = G_RegisterModel(art);
-    if (!beast->s.model) { G_FreeEdict(beast); return; }
+    /* Fix (#2778): retail 1.29.2 still spawns invisible colliding beasts when Missileart is empty;
+     * skipping spawn on empty art suppressed all Stampede damage. */
+    beast->s.model = (art && *art) ? G_RegisterModel(art) : 0;
     beast->s.origin2 = start;
     beast->s.origin = (vec3_t){ start.x, start.y, CM_GetHeightAtPoint(start.x, start.y) };
     beast->facing = emitter->facing;

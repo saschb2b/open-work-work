@@ -223,7 +223,8 @@ cstring_t G_MapLevelList(mapText_t const *text, char **cache) {
     size_t at = 0;
     for (uint32_t lvl = 1; lvl <= MAX(1, text->levels); lvl++) {
         unitModification_t const *mod = G_MapObjectMod(text->record, text->mod[0], (int32_t)lvl);
-        if (mod && mod->type == mod_string) snprintf(item, sizeof(item), "%s", G_LevelString((cstring_t)mod->data));
+        if (mod && UnitModificationString(mod)) snprintf(item, sizeof(item), "%s", G_LevelString((cstring_t)mod->data));
+        else if (mod && mod->type == mod_char) item[0] = *(char const *)mod->data, item[1] = '\0';
         else MapListItem(text->base ? text->base : "", lvl, item, sizeof(item));
         cstring_t const quote = strchr(item, ',') ? "\"" : "";
         int const wrote = snprintf(list + at, sizeof(list) - at, "%s%s%s%s", at ? "," : "", quote, item, quote);
@@ -282,13 +283,13 @@ cstring_t G_MapUpgradeText(cstring_t category, cstring_t field) {
     if (!map_upgrade_count || !category || !field || strlen(category) != sizeof(id)) return NULL;
     memcpy(&id, category, sizeof(id));
     if (id == map_upgrade_asking || !(u = FindMapUpgrade(id))) return NULL;
-    if (!strcmp(field, upgrade_pos_key)) value = UpgradePos(u);
+    if (!strcasecmp(field, upgrade_pos_key)) value = UpgradePos(u);
     FOR_LOOP(t, value ? 0 : sizeof(upgrade_texts) / sizeof(*upgrade_texts)) {
         upgradeText_t const *text = &upgrade_texts[t];
         size_t const len = strlen(text->key);
         char *end;
-        if (text->list && !strcmp(field, text->key)) value = UpgradeList(u, t);
-        if (text->list || strncmp(field, text->key, len)) continue;
+        if (text->list && !strcasecmp(field, text->key)) value = UpgradeList(u, t);
+        if (text->list || strncasecmp(field, text->key, len)) continue;
         /* Requires is level 1's key, Requires1 level 2's: the number after the name is the level less one. */
         uint32_t const lvl = (uint32_t)strtoul(field + len, &end, 10) + 1;
         unitModification_t const *mod = *end ? NULL : G_MapObjectMod(u->record, text->mod, (int32_t)lvl);

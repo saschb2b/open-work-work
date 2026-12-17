@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/construction_finish.h"
 
 void build_walk(edict_t *ent);
 void build_build(edict_t *ent);
@@ -288,7 +289,8 @@ bool G_IssueUnitBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const 
                            bool queue, uint32_t issuer_player) {
     vec2_t snapped;
 
-    if (!building_id || !location || !build_can_receive_order(builder)) return false;
+    if (!building_id || !location || !build_can_receive_order(builder) ||
+        (!queue && G_UnitIsBuildingInside(builder))) return false;
     snapped = *location;
     G_SnapBuildingPoint(building_id, &snapped);
 
@@ -623,8 +625,13 @@ static edict_t *build_selected_worker(gameClient_t *client, uint32_t owner, vec2
     uint32_t fewest = 0;
     float nearest = 0;
     FOR_CONTROLLABLE_SELECTED_UNITS(client, worker) {
+        bool const inside = G_UnitIsBuildingInside(worker);
         if (worker->s.player != owner || !G_WorkerCanBuild(worker, client->menu.build_project) ||
-            !build_can_receive_order(worker) || G_UnitHasFlag(worker, UNIT_FLAG_PAUSED)) continue;
+            !build_can_receive_order(worker)) continue;
+        /* Fix (#2768): workers hidden inside non-consuming construction carry UNIT_FLAG_PAUSED
+         * while building, but 1.29.2 still accepts Shift-queued buildings on them. */
+        if (inside ? (!client->menu.order_queued || G_UnitHasFlag(worker, UNIT_FLAG_SCRIPT_PAUSED))
+                   : G_UnitHasFlag(worker, UNIT_FLAG_PAUSED)) continue;
         uint32_t jobs = G_UnitQueuedOrderCount(worker);
         if (client->menu.order_queued && jobs >= MAX_UNIT_ORDER_QUEUE) continue;
         if (G_UnitHasActiveOrder(worker)) jobs++;

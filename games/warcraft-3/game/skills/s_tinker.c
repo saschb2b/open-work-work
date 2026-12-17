@@ -230,10 +230,10 @@ static void tinker_spawn_rocket(edict_t *pulse, edict_t *caster, uint32_t code) 
     G_StartProjectilePresentation(rocket);
 }
 
-static bool tinker_rocket_target(edict_t *caster, edict_t *target, uint32_t code,
+static bool tinker_rocket_target(edict_t *caster, edict_t *target, uint32_t code, uint32_t level,
                                  vec2_t const *point, float radius) {
     return target && caster && S_SpellIsAliveTarget(target) &&
-        S_SpellAllowsAreaTarget(code, caster, target) &&
+        S_SpellAllowsAreaTargetLevel(code, level, caster, target) &&
         Vector2_distance(&target->s.origin2, point) <= radius + MAX(0.0f, target->collision);
 }
 
@@ -261,11 +261,11 @@ void tinker_rockets_think(edict_t *pulse) {
         uint32_t const end = (visual * (index + 1)) / pulses;
         for (uint32_t i = start; i < MIN(end, start + TINKER_ROCKET_MODELS_PER_PULSE); i++)
             tinker_spawn_rocket(pulse, caster, code);
-        FILTER_EDICTS(target, tinker_rocket_target(caster, target, code, &pulse->s.origin2, pulse->collision))
+        FILTER_EDICTS(target, tinker_rocket_target(caster, target, code, level, &pulse->s.origin2, pulse->collision))
             total += amount * (G_UnitIsStructure(target) ? building_factor : 1.0f);
         { float const scale = max_damage > 0.0f && total > max_damage ? max_damage / total : 1.0f;
           float budget = max_damage > 0.0f ? max_damage : FLT_MAX;
-          FILTER_EDICTS(target, tinker_rocket_target(caster, target, code, &pulse->s.origin2, pulse->collision)) {
+          FILTER_EDICTS(target, tinker_rocket_target(caster, target, code, level, &pulse->s.origin2, pulse->collision)) {
               /* Fix (#1991): every wave deals DataA itself, fractions included: 1.29.2 logged 11.25 / 18.75 / 27.50
                * on each unit and wave. The engine rounded each wave to whole points so the cast still summed right
                * (11, 12, 11, 11). */

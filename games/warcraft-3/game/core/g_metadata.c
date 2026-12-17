@@ -1567,6 +1567,8 @@ static void ApplyMapObjectTypedField(void *row, size_t row_offset, unitModificat
          * sound fades), and DestructableMetaData.slk btxi (texID), as int or bool, which the file stores as an
          * integer; the tables keep them as the text their txt and SLK files hold ("Revive=1"). Those edits used to
          * be dropped, so a map's Barracks marked as a revive building never offered Revive Hero. */
+        /* mod_char holds a single ASCII character (e.g. uhot), not a decimal integer (#2761). */
+        else if (mod->type == mod_char) *(cstring_t *)dest = G_InternAnimationName((char[2]){ *(char const *)mod->data, '\0' });
         else if (integral || byte) {
             snprintf(text, sizeof(text), "%d", integral ? *(int32_t const *)mod->data : *(uint8_t const *)mod->data);
             *(cstring_t *)dest = G_InternAnimationName(text);
@@ -2889,17 +2891,16 @@ static cstring_t MapItemModString(uint32_t id, uint32_t mod_id) {
     if (!info) return NULL;
     FOR_LOOP(depth, 16) {
         unitData_t const *found = NULL;
-        FOR_LOOP(i, info->num_userCreatedItems) {
+        FOR_LOOP(i, info->num_userCreatedItems)
             if (info->userCreatedItems[i].newUnitID == id) { found = info->userCreatedItems + i; break; }
-        }
-        if (!found) FOR_LOOP(i, info->num_originalItems) {
+        if (!found) FOR_LOOP(i, info->num_originalItems)
             if (info->originalItems[i].originalUnitID == id) { found = info->originalItems + i; break; }
-        }
         if (!found) return NULL;
         FOR_LOOP(m, found->numbeOfModifications) {
             unitModification_t const *mod = found->modifications + m;
-            if (mod->modID == mod_id && UnitModificationString(mod) && mod->data && *(cstring_t)mod->data)
-                return (cstring_t)mod->data;
+            if (mod->modID != mod_id || !mod->data) continue;
+            if (UnitModificationString(mod)) return G_LevelString((cstring_t)mod->data);
+            if (mod->type == mod_char) return G_InternAnimationName((char[2]){ *(char const *)mod->data, '\0' });
         }
         if (!found->newUnitID || found->originalUnitID == id) return NULL;
         id = found->originalUnitID;
@@ -2912,12 +2913,10 @@ bool G_MapItemHasInstantRestock(uint32_t id) {
     if (!info) return false;
     FOR_LOOP(depth, 16) {
         unitData_t const *found = NULL;
-        FOR_LOOP(i, info->num_userCreatedItems) {
+        FOR_LOOP(i, info->num_userCreatedItems)
             if (info->userCreatedItems[i].newUnitID == id) { found = info->userCreatedItems + i; break; }
-        }
-        if (!found) FOR_LOOP(i, info->num_originalItems) {
+        if (!found) FOR_LOOP(i, info->num_originalItems)
             if (info->originalItems[i].originalUnitID == id) { found = info->originalItems + i; break; }
-        }
         if (!found) return false;
         FOR_LOOP(m, found->numbeOfModifications) {
             unitModification_t const *mod = found->modifications + m;
@@ -2939,9 +2938,8 @@ cstring_t G_MapItemText(cstring_t category, cstring_t field) {
     uint32_t id;
     if (!category || !field || strlen(category) != 4 || !level.mapinfo) return NULL;
     memcpy(&id, category, 4);
-    FOR_LOOP(i, sizeof(fields) / sizeof(*fields)) {
-        if (!strcmp(fields[i].field, field)) return MapItemModString(id, fields[i].mod_id);
-    }
+    FOR_LOOP(i, sizeof(fields) / sizeof(*fields))
+        if (!strcasecmp(fields[i].field, field)) return MapItemModString(id, fields[i].mod_id);
     return NULL;
 }
 
