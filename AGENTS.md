@@ -10,8 +10,9 @@ Retail 1.29.2 sets behavior. Follow Quake 2 for architecture, Quake 3 where Q2 l
 2. Read matching [rules](#rules-by-path) once before editing. Search [the index](docs/reading-map.md)
    by topic and read only relevant sections. Batch independent searches. Start with filenames, symbols
    and small excerpts. Expand when evidence is missing.
-3. Reproduce in a new failing test before fixing. Verify the cause. Reuse existing code and fixtures.
-   Use the edit tool for changes. No sed, heredocs or scripts to patch files.
+3. Reproduce in a new failing test before fixing. Verify the cause and use the
+   [root-sweep skill](.claude/skills/root-sweep/SKILL.md) to uncover sibling gaps beneath a symptom.
+   Reuse existing code and fixtures. Use the edit tool for changes. No sed, heredocs or scripts to patch files.
 4. Add files picked up by wildcards or indexes (feature, test, doc, changelog). Add only necessary rows
    to shared tables, preserving order. Split oversized files/functions. Never pack lines or drop comments to fit.
 5. Record durable findings and the reproducer once in the subsystem doc. Index new docs in the reading
