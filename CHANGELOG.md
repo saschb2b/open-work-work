@@ -7,6 +7,29 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.17.2 (2026-12-17)
+
+Upgrade whole rows of towers and buy from every selected shop in one click, keep custom hotkeys and Shift-queued builds working, and teleport cleanly with Scroll of Town Portal.
+
+### Highlights
+
+- **Upgrade every selected tower at once.** Select a group of identical towers or structures and click an upgrade to start every eligible building in the subgroup as resources and limits allow. Cancel stops all of them together.
+- **See every custom Hero skill in the learn menu.** Custom Hero skills that share a grid slot, omit a learn icon or share a base ability like Channel now all appear in the Hero Skills menu instead of hiding behind another skill.
+
+### Interface, options and minimap
+
+- **Use custom hotkeys across towers, shops, abilities, Cancel and Hero revival.** Custom map hotkeys, per-level Hero spell hotkeys, Altar Revive and Tavern Awaken hotkeys, Escape on Cancel and the Q key now work as in Warcraft III 1.29.2.
+- **Learned passive skills show one icon on the command card.** Learning Spiked Carapace or another passive skill no longer adds duplicate icons for related unit passives.
+
+### Units, combat and sight
+
+- **Buy or train from every selected shop and production building in one click.** Select multiple Summoning Shrines, shops or Barracks in the same subgroup and click once to buy or queue at every eligible building, filling the shortest training queue first.
+- **Keep Shift-queued building placement active while workers build.** Peons and Wisps stay selected inside construction so Shift-clicking keeps placing buildings, and unrelated upgrades or finished training no longer cancel an active placement outline.
+- **Planned and unfinished towers stay out of combat.** Translucent build previews and buildings still under construction no longer attack passing enemies, retaliate, project auras or count toward tech requirements.
+- **Builders and flying units no longer get trapped by towers.** Flying and pathing-free builders cross surrounding towers to build and repair, ground buildings can be placed beneath flyers, structures block only their pathing footprint, and units walk through Ghost holders.
+- **Custom Stampede and wave spells hit enemies again.** Custom map wave spells read plural target rules, keep their cast rank while in flight, and still collide when missile art is hidden.
+- **Scroll of Town Portal, Mass Teleport and teleport items snap to ground and minimap clicks.** Click near a friendly structure or unit on the ground or minimap to teleport, including custom Town Halls; item charges are spent when the teleport finishes instead of when channeling begins, and Staff of Preservation, Staff of Sanctuary and Diamond of Summoning follow 1.29.2 targeting rules.
+
 ## 0.17.1 (2026-12-17)
 
 Windows players can update straight from 0.16.0 to 0.17.1, including all the changes in 0.17.0.
