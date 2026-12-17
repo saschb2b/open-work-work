@@ -199,6 +199,10 @@ void reset_test_state(void) {
     G_ResetHeroPassiveCaches();
     G_ResetClientViews(); /* a test's extra machine on a client would make the next test's client a shared seat */
     UI_ResetChatLines();
+    /* A dialog test can clear the FDF templates between two Messaging tests.
+     * Rebind on first use as UI_LoadHud does for a new map. A stale ChatDialog
+     * pointer skipped binding and left ChatPlayerPopup without a menu. */
+    memset(&hud.chat, 0, sizeof(hud.chat));
     UI_TestResetInfoPanelIconCache();
     /* The frame write list starts NULL and keeps the frames an earlier test wrote, stack frames included: a test that
      * built a frame without UI_WriteStart crashed when it ran alone and could match another test's dead pointer. */
