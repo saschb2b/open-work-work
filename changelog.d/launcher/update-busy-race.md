@@ -1,0 +1,1 @@
+- **Pressing F5 or Try Again right after an update check finishes no longer drops the request.** The updater now clears its busy state atomically with the new notes and status instead of after writing log lines.
