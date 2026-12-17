@@ -861,8 +861,8 @@ TEST(wc3_ability_lifecycle, staff_of_sanctuary_teleports_stuns_and_heals_until_f
         "C;Y2;X7;K\"BNsa\"\nC;Y2;X8;K1\nC;Y2;X9;K\"700\"\nE\n";
     static char const units_slk[] =
         "ID;PWXL;N;EBB;Y2;X3\n"
-        "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"buffType\"\nC;Y1;X3;K\"upgrade1\"\n"
-        "C;Y2;X1;K\"hall\"\nC;Y2;X2;K\"townhall\"\nC;Y2;X3;K\"\"\nE\n";
+        "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"type\"\nC;Y1;X3;K\"upgrade1\"\n"
+        "C;Y2;X1;K\"hall\"\nC;Y2;X2;K\"TownHall\"\nC;Y2;X3;K\"\"\nE\n";
     edict_t *caster = review_setup(), *target = review_unit(0, 100), *hall = review_unit(0, 1000);
     slkTestData_t *rows = parse_slk_string(sanctuary_slk), *old = G_SetSLKRows("AbilityData", rows);
     slkTestData_t *unit_rows = parse_slk_string(units_slk), *old_units = G_SetSLKRows("UnitData", unit_rows);
@@ -870,6 +870,7 @@ TEST(wc3_ability_lifecycle, staff_of_sanctuary_teleports_stuns_and_heals_until_f
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
     spellTarget_t spell_target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     hall->class_id = FS_SLKKey("hall"); hall->s.flags |= EF_BUILDING;
+    hall->data.UnitData = G_UnitData(hall->class_id); hall->data.UnitBalance = G_UnitBalance(hall->class_id);
     target->health.value = 500;
     call.target = &spell_target;
     T_ASSERT(S_AbilityMessage(caster, A_VALIDATE, &call));

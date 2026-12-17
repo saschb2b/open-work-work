@@ -726,18 +726,65 @@ static void mass_teleport_move_unit(edict_t *unit, uint32_t code, vec2_t const *
     S_SpellRelocateUnit(unit, code, &position);
 }
 
+#define MASS_TELEPORT_SNAP_RADIUS 1000.0f // world units; retail 1.29.2 point-to-target snap radius for AHmt/AImt/AItp
+
+/* Shared destination validation for AHmt, AImt, and AItp (direct clicks, point snapping, and
+ * channel ticks). Previously A_VALIDATE used S_SpellAllowsAreaTarget while mass_teleport_think
+ * used S_SpellAllowsTarget, and AItp hardcoded UnitData.buffType == "townhall" only on literal
+ * AItp instead of UNIT_TYPE_TOWNHALL + targs on any AItp alias (#2779). */
 static bool mass_teleport_destination_valid(uint32_t code, edict_t *caster, edict_t *target) {
-    UnitData_t const *data;
-    if (!caster || !target || !S_SpellIsAliveTarget(target)) return false;
-    if (code != MAKEFOURCC('A','I','t','p')) return true;
-    data = G_UnitData(target->class_id);
-    return G_UnitIsStructure(target) && data->buffType && !strcasecmp(data->buffType, "townhall") &&
-           S_SpellIsFriend(caster, target);
+    uint32_t const base = G_AbilityCode(code);
+    if (!caster || !target || target == caster || !S_SpellIsAliveTarget(target)) return false;
+    if (!S_SpellAllowsTarget(code, caster, target)) return false;
+    if (base == MAKEFOURCC('A','I','t','p'))
+        return S_UnitIsTownHall(target) && !G_GetConstruction(target) && S_SpellIsFriend(caster, target);
+    /* Retail 1.29.2: Mass Teleport / Staff of Teleportation never accepts flying destinations. */
+    if (G_UnitTargetType(target) == TARG_AIR) return false;
+#if BZ_COMPAT_WORKAROUNDS
+    /* RoC AHmt has no player/ally relationship tokens in targs, so retain
+     * its retail friendly-destination rule explicitly. */
+    if (base == MAKEFOURCC('A','H','m','t')) {
+        abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(caster, code));
+        if (row && row->targs &&
+            !(S_SpellTargetMask(row->targs) & (BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_ALLIES))) &&
+            !S_SpellIsFriend(caster, target)) return false;
+    }
+#endif
+    return true;
+}
+
+/* Snap a ground or minimap click to the nearest visible legal destination within 1000 units. */
+static edict_t *mass_teleport_snap_point(uint32_t code, edict_t *caster, vec2_t const *point) {
+    edict_t *best = NULL;
+    float best_dist = MASS_TELEPORT_SNAP_RADIUS;
+    if (!caster || !point) return NULL;
+    FILTER_EDICTS(cand, cand != caster && mass_teleport_destination_valid(code, caster, cand) &&
+                  S_SpellCasterSees(caster, cand)) {
+        float const dist = Vector2_distance(&cand->s.origin2, point);
+        if (dist > MASS_TELEPORT_SNAP_RADIUS) continue;
+        if (!best || dist < best_dist || (dist == best_dist && cand->s.number < best->s.number)) {
+            best = cand;
+            best_dist = dist;
+        }
+    }
+    return best;
+}
+
+/* Resolve either a clicked unit or a ground/minimap point to its authoritative destination unit. */
+static edict_t *mass_teleport_resolve_destination(uint32_t code, edict_t *caster, spellTarget_t const *st) {
+    if (!caster || !st) return NULL;
+    if (st->type == SPELL_TARGET_POINT) return mass_teleport_snap_point(code, caster, &st->point);
+    if (st->type != SPELL_TARGET_UNIT || !st->entity) return NULL;
+    /* Retail 1.29.2: AHmt/AImt ordered onto the caster snaps to the nearest other valid unit within 1000. */
+    if (st->entity == caster && G_AbilityCode(code) != MAKEFOURCC('A','I','t','p'))
+        return mass_teleport_snap_point(code, caster, &caster->s.origin2);
+    return mass_teleport_destination_valid(code, caster, st->entity) ? st->entity : NULL;
 }
 
 void mass_teleport_think(edict_t *thinker) {
     edict_t *caster = thinker ? thinker->owner : NULL;
     edict_t *target = S_SpellChannelTarget(thinker);
+    channel_t const *tc;
     uint32_t now = G_Time(), level, limit, count = 1;
     float area;
     bool cluster;
@@ -749,8 +796,7 @@ void mass_teleport_think(edict_t *thinker) {
         S_SpellEndChannel(thinker);
         return;
     }
-    if (!mass_teleport_destination_valid(thinker->class_id, caster, target) ||
-        !S_SpellAllowsTarget(thinker->class_id, caster, target)) {
+    if (!mass_teleport_destination_valid(thinker->class_id, caster, target)) {
         mass_teleport_cleanup(thinker);
         S_SpellEndChannel(thinker);
         return;
@@ -785,6 +831,14 @@ void mass_teleport_think(edict_t *thinker) {
         mass_teleport_move_unit(unit, thinker->class_id, &requested);
         count++;
     }
+    /* Retail 1.29.2: AItp and perishable AImt consume their item charge at completion, not channel start. */
+    tc = G_GetChannel(thinker);
+    if (tc && tc->source_item && tc->source_item->inuse &&
+        tc->source_item->spawn_time == tc->source_item_spawn_time) {
+        item_t const *rec = G_ItemState(tc->source_item);
+        if (rec && rec->carrier == caster && !rec->in_world)
+            G_CompleteItemUse(caster, tc->source_item);
+    }
     mass_teleport_cleanup(thinker);
     S_SpellEndChannel(thinker);
 }
@@ -795,23 +849,9 @@ void mass_teleport_think(edict_t *thinker) {
 BZ_ABILITY_PROC(CAbilityMassTeleport) {
     abilityitem_t const *spell = call ? call->item : NULL;
 
-    if (msg == A_VALIDATE) {
-        edict_t *target = call && call->target ? call->target->entity : NULL;
-        if (!target || !S_SpellIsAliveTarget(target) || target == ent ||
-            !S_SpellAllowsAreaTarget(spell ? spell->code : 0, ent, target) ||
-            !mass_teleport_destination_valid(spell ? spell->code : 0, ent, target)) return false;
-#if BZ_COMPAT_WORKAROUNDS
-        /* RoC AHmt has no player/ally relationship tokens in targs, so retain
-         * its retail friendly-destination rule explicitly. */
-        if (spell && spell->code == MAKEFOURCC('A','H','m','t')) {
-            abilityLevel_t const *row = G_AbilityLevel(spell->code, S_SpellLevel(ent, spell->code));
-            if (row && row->targs &&
-                !(S_SpellTargetMask(row->targs) & (BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_ALLIES))) &&
-                !S_SpellIsFriend(ent, target)) return false;
-        }
-#endif
-        return true;
-    }
+    if (msg == A_VALIDATE)
+        return spell && ent && call && call->target &&
+               mass_teleport_resolve_destination(spell->code, ent, call->target) != NULL;
     if (msg == A_CANCEL) {
         uint32_t code = spell ? spell->code : 0;
         FILTER_EDICTS(thinker, thinker->inuse && S_SpellChannelOwner(thinker) == ent &&
@@ -821,11 +861,14 @@ BZ_ABILITY_PROC(CAbilityMassTeleport) {
     }
     if (msg == A_EXECUTE) {
         spellTarget_t st = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
-        edict_t *target = st.entity, *thinker;
+        edict_t *target = spell ? mass_teleport_resolve_destination(spell->code, ent, &st) : NULL, *thinker;
         uint32_t level;
         float delay;
 
-        if (!spell || !target) return false;
+        if (!spell || !target) {
+            if (ent) S_SpellCancelChannel(ent);
+            return false;
+        }
         level = S_SpellLevel(ent, spell->code);
         bool const is_tp = G_AbilityCode(spell->code) == MAKEFOURCC('A','I','t','p');
         /* Retail AItp channels for Cast1 (5s) and grants invulnerability during the channel;
@@ -833,9 +876,15 @@ BZ_ABILITY_PROC(CAbilityMassTeleport) {
         delay = MAX(0.0f, is_tp ? G_AbilityLevel(spell->code, level)->cast : S_SpellData(spell->code, level, 2));
         thinker = S_SpellChannelTargetThinker(ent, spell->code, target);
         thinker->variation = level;
-        thinker->wait = G_UnitHasFlag(target, UNIT_FLAG_PAUSED) ? 1.0f : 0.0f;
+        /* Retail 1.29.2: AItp does not pause its destination Town Hall; AHmt/AImt holds its destination. */
+        thinker->wait = is_tp || G_UnitHasFlag(target, UNIT_FLAG_PAUSED) ? 1.0f : 0.0f;
         thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
         thinker->think = mass_teleport_think;
+        if (call && call->source_item) {
+            channel_t *tc = G_GetChannel(thinker);
+            tc->source_item = call->source_item;
+            tc->source_item_spawn_time = call->source_item_spawn_time;
+        }
         if (is_tp && delay > 0.0f) {
             unit_applystatus(ent, &(status_application_t){
                 .buff = "Bvul", .level = 1, .duration = delay + 0.5f,
@@ -846,11 +895,17 @@ BZ_ABILITY_PROC(CAbilityMassTeleport) {
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &ent->s.origin2);
         G_SpawnOwnedAbilityEffectAtPoint(thinker, spell->code, WC3_EFFECT_AREA_EFFECT, 0, &target->s.origin2);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, ent, NULL, true);
-        G_SetUnitFlag(target, UNIT_FLAG_PAUSED, true);
+        if (!is_tp) G_SetUnitFlag(target, UNIT_FLAG_PAUSED, true);
         mass_teleport_think(thinker);
         return true;
     }
     return CAbilitySimpleSpell(ent, msg, call);
+}
+
+static bool dark_summoning_unit_valid(uint32_t code, edict_t *caster, edict_t *unit, vec2_t const *center, float radius) {
+    return unit != caster && S_SpellIsAliveTarget(unit) && unit->s.player == caster->s.player &&
+           !G_UnitIsStructure(unit) && S_SpellAllowsAreaTarget(code, caster, unit) &&
+           Vector2_distance(center, &unit->s.origin2) <= radius;
 }
 
 /* Diamond of Summoning selects a point, then pulls up to the authored number
@@ -861,23 +916,20 @@ BZ_ABILITY_PROC(CAbilityDarkSummoning) {
     spellTarget_t target;
     if (msg != A_VALIDATE && msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
     target = call && call->target ? *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
-    if (msg == A_VALIDATE)
-        return spell && ent && target.type == SPELL_TARGET_POINT && ent->s.player < MAX_PLAYERS;
+    if (!spell || !ent || target.type != SPELL_TARGET_POINT || ent->s.player >= MAX_PLAYERS) return false;
+    uint32_t const code = spell->code, level = S_SpellLevel(ent, code);
+    float const radius = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
+    uint32_t const limit = (uint32_t)MAX(0, (int)S_SpellData(code, level, 1));
+    if (!(radius >= 0.0f) || !limit) return false;
+    if (msg == A_VALIDATE) {
+        /* Retail 1.29.2 refuses Dark Summoning on an empty area without starting cooldown. */
+        FILTER_EDICTS(unit, dark_summoning_unit_valid(code, ent, unit, &target.point, radius)) return true;
+        return false;
+    }
     if (msg == A_EXECUTE) {
-        uint32_t code, level, limit, moved = 0;
-        float radius;
-        vec2_t destination;
-        if (!spell || !ent || target.type != SPELL_TARGET_POINT || ent->s.player >= MAX_PLAYERS) return false;
-        code = spell->code;
-        level = S_SpellLevel(ent, code);
-        radius = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
-        limit = MAX(0, (int)S_SpellData(code, level, 1));
-        if (!(radius >= 0.0f) || !limit) return false;
-        destination = ent->s.origin2;
-        FILTER_EDICTS(unit, moved < limit && unit != ent && S_SpellIsAliveTarget(unit) &&
-                      unit->s.player == ent->s.player && !G_UnitIsStructure(unit) &&
-                      S_SpellAllowsAreaTarget(code, ent, unit) &&
-                      Vector2_distance(&target.point, &unit->s.origin2) <= radius) {
+        uint32_t moved = 0;
+        vec2_t const destination = ent->s.origin2;
+        FILTER_EDICTS(unit, moved < limit && dark_summoning_unit_valid(code, ent, unit, &target.point, radius)) {
             float const placement_radius = MAX(128.0f,
                 (unit->collision * 2.0f + 24.0f) * limit / (2.0f * (float)M_PI));
             float const angle = 2.0f * (float)M_PI * moved / limit;

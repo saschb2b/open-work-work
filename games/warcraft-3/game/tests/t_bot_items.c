@@ -45,11 +45,11 @@ static const char bi_ability_slk[] =
     "C;Y5;X1;K\"AItp\"\nC;Y5;X2;K\"AItp\"\nC;Y5;X3;K1\nC;Y5;X4;K\"structure,vuln,invu\"\nC;Y5;X6;K99999\n"
     "C;Y5;X7;K1100\nC;Y5;X8;K90\nC;Y5;X9;K1\nC;Y5;X13;K5\n"
     "C;Y6;X1;K\"AIsm\"\nC;Y6;X2;K\"AIsm\"\nC;Y6;X3;K1\nC;Y6;X4;K\"_\"\nC;Y6;X8;K0\nC;Y6;X9;K0\nC;Y6;X10;K1\nE\n";
-/* Town Portal accepts only a structure whose UnitData.buffType is townhall. */
+/* Town Portal accepts a completed UNIT_TYPE_TOWNHALL structure (UnitBalance/UnitData type "TownHall"). */
 static const char bi_units_slk[] =
     "ID;PWXL;N;EBB;Y2;X2\n"
-    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"buffType\"\n"
-    "C;Y2;X1;K\"htow\"\nC;Y2;X2;K\"townhall\"\nE\n";
+    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"type\"\n"
+    "C;Y2;X1;K\"htow\"\nC;Y2;X2;K\"TownHall\"\nE\n";
 
 static ItemData_t bi_heal = { .abilList = "AIh1", .cooldownID = "AIhe", .uses = 1, .usable = true, .perishable = true };
 static ItemData_t bi_mana = { .abilList = "AIm1", .cooldownID = "AIma", .uses = 1, .usable = true, .perishable = true };

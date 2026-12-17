@@ -112,8 +112,8 @@ TEST(wc3_items_orbs_tp_retail, corruption_armor_fire_splash_air_attack_and_hero_
 TEST(wc3_items_orbs_tp_retail, town_portal_channels_cast1_five_seconds_and_grants_invulnerability) {
     static char const unit_data_slk[] =
         "ID;PWXL;N;E\n"
-        "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"buffType\"\n"
-        "C;Y2;X1;K\"htow\"\nC;Y2;X2;K\"townhall\"\nE\n";
+        "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"type\"\n"
+        "C;Y2;X1;K\"htow\"\nC;Y2;X2;K\"TownHall\"\nE\n";
     slkTestData_t *ab_rows = parse_slk_string(orbs_tp_abilities_slk);
     slkTestData_t *ud_rows = parse_slk_string(unit_data_slk);
     slkTestData_t *old_ab = G_SetSLKRows("AbilityData", ab_rows);

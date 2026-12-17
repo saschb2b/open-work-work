@@ -862,9 +862,8 @@ static uint32_t item_random_tileset_critter(char tileset) {
     return selected;
 }
 
-static bool sanctuary_is_townhall(uint32_t unit_id) {
-    UnitData_t const *data = G_UnitData(unit_id);
-    return data->id == unit_id && data->buffType && !strcasecmp(data->buffType, "townhall");
+static bool sanctuary_id_is_townhall(uint32_t unit_id) {
+    return unit_id && G_UnitRowsHaveClassification(G_UnitBalance(unit_id), G_UnitData(unit_id), "townhall");
 }
 
 /* Town hall profile upgrade chains provide an authored tier order. Return the
@@ -875,23 +874,27 @@ static uint32_t sanctuary_townhall_upgrade_depth(uint32_t unit_id, uint32_t dept
     if (!unit_id || depth >= 8 || !(upgrades = G_UnitProfile(unit_id)->upgrade) || !*upgrades) return 0;
     PARSE_LIST(upgrades, token, parse_segment) {
         uint32_t next = FS_SLKKey(token);
-        if (sanctuary_is_townhall(next))
+        if (sanctuary_id_is_townhall(next))
             remaining = MAX(remaining, 1u + sanctuary_townhall_upgrade_depth(next, depth + 1));
     }
     return remaining;
 }
 
-static edict_t *sanctuary_highest_townhall(uint32_t player) {
+/* Retail 1.29.2: pick the owner's highest-tier completed UNIT_TYPE_TOWNHALL,
+ * breaking ties by nearest distance to the teleported unit (#2779). */
+static edict_t *sanctuary_highest_townhall(uint32_t player, vec2_t const *from) {
     edict_t *best = NULL;
     uint32_t best_depth = UINT32_MAX;
+    float best_dist = FLT_MAX;
     FILTER_EDICTS(hall, hall->s.player == player && S_SpellIsAliveTarget(hall) &&
-                  G_UnitIsStructure(hall) && sanctuary_is_townhall(hall->class_id) &&
-                  !G_GetConstruction(hall) && !G_UnitHasFlag(hall, UNIT_FLAG_TRAINING)) {
+                  S_UnitIsTownHall(hall) && !G_GetConstruction(hall) && !G_UnitHasFlag(hall, UNIT_FLAG_TRAINING)) {
         uint32_t const remaining = sanctuary_townhall_upgrade_depth(hall->class_id, 0);
+        float const dist = from ? Vector2_distance(&hall->s.origin2, from) : 0.0f;
         if (!best || remaining < best_depth ||
-            (remaining == best_depth && hall->s.number < best->s.number)) {
+            (remaining == best_depth && (dist < best_dist || (dist == best_dist && hall->s.number < best->s.number)))) {
             best = hall;
             best_depth = remaining;
+            best_dist = dist;
         }
     }
     return best;
@@ -913,7 +916,7 @@ BZ_ABILITY_PROC(CAbilityItemSanctuary) {
         FOR_LOOP(i, MAX_UNIT_STATUSES) {
             heroabilitystatus_t *status = ent->unit_state->statuses + i;
             if (!status->level || status->code != MAKEFOURCC('B','N','s','a') ||
-                status->source_ability != MAKEFOURCC('A','N','s','a')) continue;
+                G_AbilityCode(status->source_ability) != MAKEFOURCC('A','N','s','a')) continue;
             updated = true;
             while (unit_status_take_due_tick(status, SANCTUARY_TICK_MS, G_Time()))
                 sanctuary_heal_tick(ent, status);
@@ -940,14 +943,16 @@ BZ_ABILITY_PROC(CAbilityItemSanctuary) {
     }
     if (msg == A_VALIDATE) {
         edict_t *target = call && call->target ? call->target->entity : NULL;
-        return spell && ent && target && S_SpellIsAliveTarget(target) &&
-               S_SpellIsFriend(ent, target) && sanctuary_highest_townhall(ent->s.player) != NULL;
+        return spell && ent && target && target != ent && S_SpellIsAliveTarget(target) &&
+               S_SpellAllowsTarget(spell->code, ent, target) &&
+               sanctuary_highest_townhall(ent->s.player, &target->s.origin2) != NULL;
     }
     if (msg == A_EXECUTE) {
         edict_t *target = call && call->target ? call->target->entity : NULL;
-        edict_t *hall = ent ? sanctuary_highest_townhall(ent->s.player) : NULL;
+        edict_t *hall = ent && target ? sanctuary_highest_townhall(ent->s.player, &target->s.origin2) : NULL;
         vec2_t requested, position;
-        if (!spell || !target || !hall) return false;
+        if (!spell || !target || target == ent || !hall || !S_SpellAllowsTarget(spell->code, ent, target))
+            return false;
         cstring_t const buff = S_SpellBuffToken(S_SpellBuffId(spell->code, S_SpellLevel(ent, spell->code)), 0);
         float const duration = S_SpellDuration(spell->code, S_SpellLevel(ent, spell->code), false);
         if (!buff || !isfinite(duration) || duration < 0.0f) return false;
@@ -979,15 +984,16 @@ BZ_ABILITY_PROC(CAbilityItemPreservation) {
     abilityitem_t const *spell = call ? call->item : NULL;
     if (msg == A_VALIDATE) {
         edict_t *target = call && call->target ? call->target->entity : NULL;
-        return spell && ent && S_SpellIsAliveTarget(target) &&
-               S_SpellIsFriend(ent, target) && sanctuary_highest_townhall(ent->s.player) != NULL;
+        return spell && ent && target && target != ent && S_SpellIsAliveTarget(target) &&
+               S_SpellAllowsTarget(spell->code, ent, target) &&
+               sanctuary_highest_townhall(ent->s.player, &target->s.origin2) != NULL;
     }
     if (msg == A_EXECUTE) {
         edict_t *target = call && call->target ? call->target->entity : NULL;
-        edict_t *hall = ent ? sanctuary_highest_townhall(ent->s.player) : NULL;
+        edict_t *hall = ent && target ? sanctuary_highest_townhall(ent->s.player, &target->s.origin2) : NULL;
         vec2_t requested, position;
-        if (!spell || !target || !S_SpellIsAliveTarget(target) || !hall ||
-            !S_SpellIsFriend(ent, target)) return false;
+        if (!spell || !target || target == ent || !S_SpellIsAliveTarget(target) || !hall ||
+            !S_SpellAllowsTarget(spell->code, ent, target)) return false;
         requested = hall->s.origin2;
         if (!G_FindUnitUnstuckPosition(target, &requested, &position)) position = requested;
         S_SpellRelocateUnit(target, spell->code, &position);

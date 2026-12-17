@@ -193,6 +193,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Rain of Chaos](rain-of-chaos.md): point-target Inferno landings, DataA abilCode, not channeled.
 - [Inferno](inferno.md): point-target delayed blast + summon; DataB life, Dur stun, DataC delay.
 - [Dark Portal](dark-portal.md): Archimonde point-target demon exits; DataA unitList, DataB/C min/max, not Mass Teleport.
+- [Mass Teleport and Teleport Items](mass-teleport-channel-cleanup.md): `AItp`, `AHmt`, `AImt`, `ANpr`, `ANsa`, and `AUds` targeting, 1000-unit point/minimap snap, `UNIT_TYPE_TOWNHALL` checks, and charge/channel cleanup (measured in 1.29.2).
 - [Healing Spray](healing-spray.md): channeled point heal waves; DataA/DataF heal/waves, DataD max budget.
 - [Transmute](transmute.md): kill unit for `goldCost * DataA`; DataC max creep level.
 - [Fan of Knives](fan-of-knives.md): target-cap selection, enhanced-physical damage, authored cast/knife effects, and remaining retail questions.
