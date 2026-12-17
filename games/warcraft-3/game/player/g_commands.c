@@ -2602,8 +2602,7 @@ CLIENTCOMMAND(MenuOptionsGameplay) {
 }
 
 CLIENTCOMMAND(MenuOptionsVideo) {
-    (void)argc; (void)argv;
-    UI_ShowGameMenuOptionsVideo(clent);
+    UI_ShowGameMenuOptionsVideo(clent, argc == 2 && !strcmp(argv[1], "hdr"));
 }
 
 CLIENTCOMMAND(MenuOptionsGraphics) {

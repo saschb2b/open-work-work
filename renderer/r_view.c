@@ -1,5 +1,6 @@
 #include "r_local.h"
 #include "r_game.h"
+#include "r_post.h"
 #include "r_shader.h"
 #include <limits.h>
 
@@ -114,6 +115,7 @@ static void R_SetSceneLight(void) {
                       tr.viewDef.fow_height;
     mat4_t inv;
     tr.scene = (sceneLight_t){
+        .hdr = tr.hdr && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL),
         .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC,
         .water = water > WATER_CLASSIC && water < WATER_COUNT ? water : WATER_CLASSIC,
         .fogMask = R_FogMaskMode(tr.viewDef.rdflags),
@@ -270,5 +272,6 @@ void R_RenderFrame(viewDef_t const *viewDef) {
     R_RenderFrameNative(&view);
     R_ProfileStage(RP_SCALE);
     if (scaled) R_EndScaledView(&view);
+    if (tr.hdr && !(view.rdflags & RDF_NOWORLDMODEL)) R_HDRCaptureScene();
     R_ProfileStage(RP_UI);
 }

@@ -46,6 +46,10 @@ static optionsMenuItem_t const opt_toggle[] = {
     { "OFF", 0 },
     { "ON", 1 },
 };
+static optionsMenuItem_t const opt_hdr[] = {
+    { "OFF", 0 },
+    { "On (restart)", 1 },
+};
 static optionsMenuItem_t const opt_scale[] = {
     { "100%", 100 },
     { "90%", 90 },
@@ -110,6 +114,7 @@ static optionsRow_t const video_rows[] = {
 #endif
     OPT_ROW("Upscaling:", "r_upscale", opt_upscale, 0),
     OPT_ROW("FPS Display:", "scr_showfps", opt_fps_display, 0),
+    OPT_ROW("HDR:", "r_hdr", opt_hdr, 0),
 };
 /* Graphics: the image settings. */
 static optionsRow_t const graphics_rows[] = {

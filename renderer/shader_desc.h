@@ -23,6 +23,7 @@ typedef struct shaderLoad_s {
 
 
 void R_LoadShaderState(shaderLoad_t const *load);
+bool R_TryLoadShaderState(shaderLoad_t const *load);
 void R_DeleteShader(shaderProg_t *prog);
 void R_UploadShader(shaderProg_t *prog, void const *state);
 #define R_LoadShader(D, F, P) R_LoadShaderState(&(shaderLoad_t){ D, F, &(P)->prog, &(P)->state, sizeof((P)->state) })

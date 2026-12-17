@@ -228,6 +228,12 @@ window again for a change it accepts and leaves a refused one where the player p
 nothing and is dropped like a refused cvar binding. The in-game Game Speed slider is one
 ([Game speed](../gameplay-and-sound-options.md#game-speed)); `tests/test_net_window_command_slider.c` covers it.
 
+The [HDR calibration page](../video-and-graphics-options.md#hdr-calibration) sends ordinary text and control frames.
+`client/cl_hdr_window.inc` resolves `UI_WINDOW_HDR_PEAK` and `UI_WINDOW_HDR_SIGNAL` on a window with the bound peak slider.
+A `UI_WINDOW_HDR_INACTIVE` tooltip supplies alternate setup instructions on SDR. The renderer receives a preview
+for that frame only. Saved reads the original values from the same Options transaction
+that Cancel restores. The compositor state, test selection and brightness never travel to the server.
+
 ### Client-owned button actions
 
 Most authored window `onclick` strings are sent back to the game server. Besides the `local_cvar_*` actions above, four explicit

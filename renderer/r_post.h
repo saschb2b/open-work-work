@@ -41,6 +41,12 @@ static inline uint32_t R_PostPlan(postSettings_t set, size2_t size, size2_t nati
 bool R_PostWanted(void);
 bool R_PostComposite(postComposite_t const *in);
 void R_PostGamma(GLuint drawable, size2_t size);
+GLuint R_HDRBegin(GLuint drawable, float displayPeak);
+void R_HDRCaptureScene(void);
+int R_HDRPeak(void);
+void R_CalibrateHDR(hdrCalibration_t const *preview);
+void R_HDRScreenshot(void);
+GLuint R_HDREnd(void);
 void R_ShutdownPost(void);
 
 #endif

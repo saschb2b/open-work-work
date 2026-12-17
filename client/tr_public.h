@@ -20,6 +20,7 @@ KNOWN_AS(modelInfo_s, modelInfo_t);
 #define MAX_RENDER_SPLAT_RECTS 1024
 
 #include "tr_draw.h"
+#include "tr_hdr.h"
 #include "tr_text.h"
 #include "tr_view_blend.h"
 
@@ -208,6 +209,7 @@ typedef enum {
     VID_WINDOWED = 0,        /* a plain window of the size asked */
     VID_NATIVE = 1 << 0,     /* the desktop's own size; the size asked only when the desktop's cannot be read */
     VID_FULLSCREEN = 1 << 1, /* fullscreen: borderless at the desktop's size with VID_NATIVE, else that display mode */
+    VID_HDR = 1 << 2,        /* at creation only, request a colour-managed high-precision game window */
 } videoFlag_t;
 
 /* The window's state, as the editor (maximised on start) and the launcher's own window controls set it
@@ -259,6 +261,8 @@ typedef struct {
     /* The client canvas owns the scene (docs/architecture/ui-canvas.md); the renderer only projects it. */
     void (*SetUIScene)(rect_t const *scene);
     frameStats_t (*GetFrameStats)(void);
+    int (*HDRPeak)(void); /* active output in nits, zero for SDR */
+    void (*CalibrateHDR)(hdrCalibration_t const *preview);
     void (*SetWindowSize)(uint32_t width, uint32_t height, uint32_t flags); /* flags: videoFlag_t */
     /* Minimise, maximise (out of fullscreen first) or restore the window; a hidden window (vid_hidden) keeps its
      * size and state, so scripted shots stay the size they ask for. */

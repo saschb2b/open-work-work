@@ -7,6 +7,7 @@
 /* sceneLight_t's uniforms (r_local.h), for a program whose state has a `scene` member. */
 #define BZ_SCENE_UNIFORMS \
     UNIFORM_AT(scene.mode, lightMode, UT_INT, PRECISION_LOW), \
+    UNIFORM_AT(scene.hdr, hdrScene, UT_INT, PRECISION_LOW), \
     UNIFORM_AT(scene.fogMask, fogMask, UT_INT, PRECISION_LOW), \
     UNIFORM_AT(scene.eye, eye, UT_FLOAT_VEC3, PRECISION_HIGH), \
     UNIFORM_AT(scene.toSun, toSun, UT_FLOAT_VEC3, PRECISION_LOW), \

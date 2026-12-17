@@ -18,6 +18,8 @@ libjpeg-dev
 libsdl2-dev
 libswresample-dev
 libswscale-dev
+libwayland-bin
+libwayland-dev
 patchelf
 pkg-config
 python3

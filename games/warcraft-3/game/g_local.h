@@ -4635,7 +4635,7 @@ void UI_ShowMainMenu(edict_t *);
 void UI_RefreshMainMenu(edict_t *);
 void UI_ShowGameMenuOptions(edict_t *);
 void UI_ShowGameMenuOptionsGameplay(edict_t *);
-void UI_ShowGameMenuOptionsVideo(edict_t *);
+void UI_ShowGameMenuOptionsVideo(edict_t *, bool hdr);
 void UI_ShowGameMenuOptionsGraphics(edict_t *);
 void UI_ShowGameMenuOptionsInterface(edict_t *);
 void UI_ShowGameMenuOptionsSound(edict_t *);

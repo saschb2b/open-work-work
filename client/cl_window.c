@@ -120,7 +120,7 @@ static struct { cstring_t prefix; windowCvarKind_t kind; } const window_cvar_pre
 };
 
 /* Decode "<prefix><cvar>[ <stop>...]" from a control's action; a stop is "<value>" (the next row's) or
- * "<position>:<value>". The client knows no preference names, but it only binds cvars that their owning subsystem
+ * "<position>:<value>". The client only binds cvars that their owning subsystem
  * registered with CVAR_UI: a server cannot edit or create any other cvar. */
 static bool CL_WindowCvarBinding(uiFrame_t const *frame, windowCvar_t *out) {
     cstring_t const action = frame ? frame->onclick : NULL;
@@ -218,12 +218,19 @@ static void CL_WindowCvarRemember(cstring_t name) {
     cl_cvar_transaction.count++;
 }
 
+/* Keep the restart toggle available on SDR, but never let a blind edit change calibration. */
+static bool CL_WindowHDRInactive(cstring_t name) {
+    return !strncmp(name, "r_hdr_", 6) && (!re.HDRPeak || !re.HDRPeak());
+}
+
 /* Convert a normalized frame value to the cvar representation. */
 static void CL_WindowSetCvar(windowCvar_t const *binding, float value) {
     char text[32];
 
-    if (!binding) return;
+    if (!binding || CL_WindowHDRInactive(binding->name)) return;
     CL_WindowCvarRemember(binding->name);
+    if (!strcmp(binding->name, "r_hdr_peak") || !strcmp(binding->name, "r_hdr_white"))
+        Cvar_Set("r_hdr_compare", "0");
     if (binding->kind == WINDOW_CVAR_CHECKBOX) /* unchecked is position 0, checked 1: "<cvar> 1 0" inverts */
         snprintf(text, sizeof(text), "%g", (double)CL_WindowCvarValueAt(binding, value >= 0.5f ? 1.0f : 0.0f));
     else if (binding->kind == WINDOW_CVAR_POPUP)
@@ -233,6 +240,8 @@ static void CL_WindowSetCvar(windowCvar_t const *binding, float value) {
     Cvar_Set(binding->name, text);
 }
 
+#include "cl_hdr_window.inc"
+
 /* Reflect current cvar values in bound controls after parsing the transient window's wire layout. */
 static void CL_WindowApplyCvarBindings(void) {
     FOR_LOOP(i, SCR_NumFrames()) {
@@ -240,12 +249,13 @@ static void CL_WindowApplyCvarBindings(void) {
         windowCvar_t binding;
 
         if (!CL_WindowCvarBinding(frame, &binding)) continue;
+        if (CL_WindowHDRInactive(binding.name)) frame->flagsvalue |= UIFRAME_DISABLED;
         if (binding.kind == WINDOW_CVAR_CHECKBOX && binding.count)
             frame->value = CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f)) >= 0.5f ? 1.0f : 0.0f;
         else if (binding.kind == WINDOW_CVAR_CHECKBOX)
             frame->value = Cvar_Integer(binding.name, 0) != 0 ? 1.0f : 0.0f;
         else if (binding.kind == WINDOW_CVAR_SLIDER)
-            frame->value = MIN(1.0f, MAX(0.0f, CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f))));
+            frame->value = MIN(1.0f, MAX(0.0f, CL_WindowCvarPosOf(&binding, CL_WindowDisplayValue(binding.name, 0.0f))));
     }
 }
 
@@ -747,6 +757,8 @@ static void CL_WindowFinishCvarTransaction(bool cancel) {
             Cvar_Set(cl_cvar_transaction.saved[i].name, cl_cvar_transaction.saved[i].value);
     cl_cvar_transaction.active = false;
     cl_cvar_transaction.count = 0;
+    Cvar_Set("r_hdr_compare", "0");
+    Cvar_Set("r_hdr_calibrate", "0");
 }
 
 /* Apply the local transaction action, then forward only its authored server-command suffix. */
@@ -831,7 +843,7 @@ static void CL_WindowApplyPopups(clientWindow_t const *window) {
         if (!cvar || count >= MAX_WINDOW_POPUPS) continue;
         list = menu->buffer.data;
         rows = CL_WindowMenuRows(menu);
-        row = (int)roundf(CL_WindowCvarPosOf(&binding, Cvar_Value(binding.name, 0.0f)));
+        row = (int)roundf(CL_WindowCvarPosOf(&binding, CL_WindowDisplayValue(binding.name, 0.0f)));
         list->selectedIndex = (int16_t)MIN(MAX(row, 0), (int)rows - 1);
         title = CL_WindowPopupTitle(popup, menu);
         if (title) {
@@ -1354,6 +1366,7 @@ void CL_WindowDraw(void) {
         if (!CL_WindowShouldDraw(window, exclusive)) continue;
         rect_t root = CL_WindowRoot(window);
         CL_WindowPrepareState(window, &root);
+        CL_WindowHDR();
         if (!window->debug_draw_logged && CL_WindowDebugEnabled()) {
             fprintf(stderr,
                     "UI_WINDOW_DEBUG draw window=%08x frames=%u root=(%.4f,%.4f %.4fx%.4f)\n",

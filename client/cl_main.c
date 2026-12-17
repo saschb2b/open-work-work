@@ -1898,7 +1898,7 @@ void CL_Init(void) {
 
     Cmd_AddCommand("vid_apply", CL_VideoApply_f);
     (void)mode;
-    CL_InitRenderer(CL_VideoFlags()); /* the game's own display; the launcher is a process of its own */
+    CL_InitRenderer(CL_VideoFlags() | (Cvar_Integer("r_hdr", 0) ? VID_HDR : 0));
     CL_CanvasInit();
     
     S_Init();

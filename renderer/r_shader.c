@@ -754,10 +754,11 @@ int R_BuildShaderMain(char *buf, int size, bool vertex, glsl_dialect_t dialect) 
 }
 
 /* The reusable module returns failure; the engine retains its fatal built-in shader policy. */
-void R_LoadShaderState(shaderLoad_t const *load) {
+bool R_TryLoadShaderState(shaderLoad_t const *load) {
     gs_options_t options = R_ShaderOptions(load->defines);
-    if (!gs_load(load->prog, load->desc, load->state, load->state_size, &options)) Sys_Exit(EXIT_FAILURE);
+    return gs_load(load->prog, load->desc, load->state, load->state_size, &options);
 }
+void R_LoadShaderState(shaderLoad_t const *load) { if (!R_TryLoadShaderState(load)) Sys_Exit(EXIT_FAILURE); }
 void R_DeleteShader(shaderProg_t *prog) { gs_delete(prog); }
 static void R_EnsureBuiltinShader(shaderProg_t *prog);
 

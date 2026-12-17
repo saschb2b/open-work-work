@@ -142,6 +142,8 @@ static frameDef_t *EscBuildTab(EscMenuOptionsPanel_t *o, escPage_t const *page, 
     return tab;
 }
 
+#include "hud_menu_hdr.inc"
+
 /* Once per load of the Esc FDF (UI_LoadHudMenu): the Video rows, the copied pages and their tabs, and the read-only
  * rows hidden. The Gameplay and Sound pages are hud_menu.c's. */
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *o) {
@@ -150,12 +152,14 @@ void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *o) {
         fprintf(stderr, "WC3 menu: EscMenuOptionsPanel has no VideoPanel, VideoButton or SoundButton\n");
         return;
     }
+    frameDef_t *hdr = EscHDRPage(o);
     FOR_LOOP(i, sizeof(esc_text_rows) / sizeof(*esc_text_rows)) {
         UI_SetHidden(EscFind(o->VideoPanel, "", esc_text_rows[i], "Label"), true);
         UI_SetHidden(EscFind(o->VideoPanel, "", esc_text_rows[i], "Value"), true);
     }
     FOR_LOOP(i, sizeof(esc_pages) / sizeof(*esc_pages))
         if (!above || !EscBuildPage(o, &esc_pages[i]) || !(above = EscBuildTab(o, &esc_pages[i], above))) break;
+    if (hdr) EscHDRButton(o->NetworkButton);
     EscConfigureVideo(o);
 }
 

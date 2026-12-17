@@ -2644,11 +2644,13 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
         mi = saved;
         return;
     }
-    /* Video: FPS Limit in the first slot, FPS Display in the fifth, the remaining slots hidden. */
+    /* Video: the sixth slot requests HDR. The remaining slot stays hidden. */
     T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
     T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
     T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
-    T_ASSERT(!UI_FindFrame("LightsBackdrop")->hidden && UI_FindFrame("ShadowsBackdrop")->hidden);
+    T_ASSERT(!UI_FindFrame("LightsBackdrop")->hidden && !UI_FindFrame("ShadowsBackdrop")->hidden);
+    T_ASSERT(UI_FindFrame("OcclusionBackdrop")->hidden);
+    T_STREQ(UI_FindFrame("ShadowsPopupMenuMenu")->OnClick, "seta r_hdr %u");
     T_STREQ(UI_FindFrame("LightsLabel")->Text, "FPS Display:");
     frameDef_t *fps = UI_FindFrame("LightsPopupMenuMenu");
     T_STREQ(fps->OnClick, "seta scr_showfps %u");
