@@ -911,7 +911,7 @@ static void sanctuary_heal_tick(edict_t *target, heroabilitystatus_t *status) {
  * completed town hall, then owns BNsa's immobility and authored healing ticks. */
 BZ_ABILITY_PROC(CAbilityItemSanctuary) {
     abilityitem_t const *spell = call ? call->item : NULL;
-    if (msg == A_UPDATE && ent && ent->unit_state) {
+    if (msg == A_UPDATE && ent && !M_IsDead(ent) && ent->unit_state) {
         bool updated = false;
         FOR_LOOP(i, MAX_UNIT_STATUSES) {
             heroabilitystatus_t *status = ent->unit_state->statuses + i;

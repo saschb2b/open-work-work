@@ -395,6 +395,7 @@ void G_SetAmbientLoop(int index, bool play) {
 void G_SetMovementLoopSound(edict_t *unit, bool walking) {
     uint16_t loop = unit && unit->sound ? unit->sound->movement : 0;
     if (!loop) return;
+    if (unit->svflags & SVF_DEADMONSTER) walking = false;
     if (walking && !unit->s.sound) unit->s.sound = loop;
     else if (!walking && unit->s.sound == loop) unit->s.sound = 0;
 }

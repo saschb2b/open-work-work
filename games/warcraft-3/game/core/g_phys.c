@@ -16,6 +16,7 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
 #include "skills/s_hit_clock.h"
+#include "units/death_timing.h"
 #include "units/hero_regeneration.h"
 
 /* IS_HOLLOW is shared and lives in g_local.h. */
@@ -328,10 +329,15 @@ void G_RunEntity(edict_t *ent) {
     if (world_active) G_RunDestructableAnimation(ent);
     if (world_active && !S_ManaRegenDeferred(ent)) G_RunManaRegen(ent, FRAMETIME / 1000.0f);
     G_RunHealthRegen(ent);
-    /* Unholy Frenzy drains HP at DataB HP/sec regardless of current health. */
-    { float const drain = S_UnholyFrenzyLifeDrain(ent); if (drain > 0.0f && ent->health.value > 0) G_AddHealth(ent, -drain * (FRAMETIME / 1000.0f)); }
+    /* Unholy Frenzy drains HP at DataB HP/sec and kills cleanly at UNIT_MIN_LIFE (1.29.2, #2803). */
+    { float const drain = S_UnholyFrenzyLifeDrain(ent);
+      if (drain > 0.0f && !M_IsDead(ent)) {
+          float const next = ent->health.value - drain * (FRAMETIME / 1000.0f);
+          if (next <= UNIT_MIN_LIFE) { G_SetHealth(ent, 0.0f); if (ent->die) ent->die(ent, NULL); else unit_die(ent, NULL); }
+          else G_SetHealth(ent, next);
+      } }
     /* Soul Burn deals DataA lethal spell damage per second credited to its caster. */
-    if (world_active && ent->health.value > 0) S_SoulBurnTick(ent);
+    if (world_active && !M_IsDead(ent)) S_SoulBurnTick(ent);
     ent->s.stats[ENT_HEALTH] = compress_stat(&ent->health);
     ent->s.stats[ENT_MANA] = compress_stat(&ent->mana);
     if (ent->currentmove) {
@@ -346,7 +352,7 @@ void G_RunManaRegen(edict_t *ent, float seconds) {
     /* Mana regeneration (WC3 'umpr', mana/second), plus a hero's Intelligence
      * regen bonus (MiscGame IntRegenBonus = 0.05 mana/sec per Intelligence;
      * hero.intel is 0 for non-heroes). Living active units only. */
-    if (ent->health.value <= 0 || ent->mana.max_value <= 0) return;
+    if (M_IsDead(ent) || ent->mana.max_value <= 0) return;
     if (ent->mana.value > ent->mana.max_value) {
         /* Excess from Siphon Mana decays until the ordinary maximum, but the
          * active Siphon channel temporarily suspends that decay. */

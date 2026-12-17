@@ -1889,7 +1889,7 @@ static void G_FowPerfRecordUpdate(uint32_t viewers, double perf_update_start) {
 static void G_FowRememberBuildings(uint32_t viewers) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = &g_edicts[i];
-        if (!ent->inuse || (ent->svflags & SVF_NOCLIENT) || ent->s.player == PLAYER_NEUTRAL_PASSIVE ||
+        if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER) || (ent->svflags & SVF_NOCLIENT) || ent->s.player == PLAYER_NEUTRAL_PASSIVE ||
             !(ent->runtime.flags & UNIT_BALANCE_BUILDING)) continue;
         uint32_t pending = viewers & ~(ent->vision ? ent->vision->seen : 0u);
         while (pending) {
@@ -2146,7 +2146,7 @@ bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
     if (!world_item && G_UnitIsForcedVisibleToPlayer(ent, player)) return true;
     /* Scenery and Neutral Passive landmarks follow terrain, except doodads hidden in fog. Enemy buildings need prior
      * sight. */
-    bool const known = (ent->runtime.flags & UNIT_BALANCE_BUILDING) &&
+    bool const known = !(ent->svflags & SVF_DEADMONSTER) && (ent->runtime.flags & UNIT_BALANCE_BUILDING) &&
                        (ent->s.player == PLAYER_NEUTRAL_PASSIVE || (ent->vision && (ent->vision->seen & (1u << player))));
     bool const scenery = (ent->svflags & SVF_STATIC_SCENERY) && !G_FowDoodadHidesInFog(ent);
     /* An invisible entity is unseen; otherwise a Faerie Fire mark (unless hidden), seeing all units or its cell shows

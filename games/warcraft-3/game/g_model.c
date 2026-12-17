@@ -207,6 +207,8 @@ static g_cmodel_t *GetModel(uint32_t modelindex) {
     return entry->animations ? entry : NULL;
 }
 
+bool G_ModelHasAnimations(uint32_t modelindex) { return GetModel(modelindex) != NULL; }
+
 animation_t const *G_GetAnimation(uint32_t modelindex, cstring_t animname) {
     g_cmodel_t *model = GetModel(modelindex);
     if (!model)

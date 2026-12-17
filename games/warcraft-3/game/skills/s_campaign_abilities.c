@@ -386,7 +386,8 @@ static void ensnare_set_height(edict_t *unit, float height) {
 static void ensnare_update(edict_t *unit) {
     float frac, target;
     ensnare_t *snare = G_GetEnsnare(unit);
-    if (!snare || snare->phase == ENSNARE_HEIGHT_NONE || snare->adjust <= 0.0f) return;
+    if (!snare || M_IsDead(unit)) { if (snare && M_IsDead(unit)) G_FreeEnsnare(unit); return; }
+    if (snare->phase == ENSNARE_HEIGHT_NONE || snare->adjust <= 0.0f) return;
     frac = ((float)G_Time() - (float)snare->start) / (snare->adjust * 1000.0f);
     if (snare->phase == ENSNARE_HEIGHT_LAND) {
         if (frac >= 1.0f) {
@@ -437,7 +438,7 @@ static bool ensnare_authored_flyer(edict_t const *unit) {
  * immediately. Unrelated flight state is never touched. */
 static void ensnare_restore_flight(edict_t *unit) {
     ensnare_t *snare;
-    if (!unit || !ensnare_authored_flyer(unit) || (unit->aiflags & AI_FLYING)) return;
+    if (!unit || M_IsDead(unit) || !ensnare_authored_flyer(unit) || (unit->aiflags & AI_FLYING)) return;
     unit->aiflags |= AI_FLYING;
     unit->targtype = TARG_AIR;
     snare = G_GetEnsnare(unit);
@@ -470,6 +471,7 @@ static void ensnare_refresh(edict_t *unit) {
 static void ensnare_remove(edict_t *unit, heroabilitystatus_t const *expiring) {
     float adjust, target;
     if (!unit || !expiring) return;
+    if (M_IsDead(unit)) { G_FreeEnsnare(unit); return; }
     /* Web and Ensnare share one height transition: removing either cannot release the other. */
     FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *slot = unit->unit_state->statuses + i;

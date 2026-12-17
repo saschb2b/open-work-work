@@ -40,7 +40,9 @@ static crResult_t cr_fight(int foes, int creeps) {
         if (first_hit < 0 && cr_hit(captain)) first_hit = frame;
         if (captain->state != BOT_CAPTAIN_RETREATING) continue;
         result.after_hit = first_hit < 0 ? -2 : frame - first_hit;
-        result.walk_to = captain->units[0]->goalentity->s.origin2;
+        /* units[0] may already be dead when mid-fight losses trigger retreat; read a living member's home waypoint. */
+        FOR_EACH_ARRAY(edict_t *, member, captain->units)
+            if (!M_IsDead(*member) && (*member)->goalentity) { result.walk_to = (*member)->goalentity->s.origin2; break; }
         return result;
     }
     return result;

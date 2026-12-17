@@ -147,6 +147,13 @@ void M_MoveFrame(edict_t *self) {
         self->s.frame = anim->interval[0] ;
     } else if (next_frame >= anim->interval[1]) {
         SAFE_CALL(move->endfunc, self);
+        if (!self->inuse) return;
+        if ((self->svflags & SVF_DEADMONSTER) && self->currentmove == move) {
+            /* Dead units must never wrap their last/Death clip back to frame 0 (#2798). */
+            self->s.frame = anim->interval[1] > anim->interval[0] ? anim->interval[1] - 1 : anim->interval[0];
+            self->aiflags |= AI_HOLD_FRAME;
+            return;
+        }
         if (!(self->aiflags & AI_HOLD_FRAME)) {
             if (self->currentmove == move && self->animation == anim &&
                 !G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE) && G_AnimationHasPrimary(anim, "walk"))
@@ -177,7 +184,7 @@ void monster_think(edict_t *self) {
     }
     if (!self->currentmove)
         return;
-    if (G_UnitHasFlag(self, UNIT_FLAG_PAUSED) || unit_hasstatusstate(self, WC3_STATUS_STATE_STUNNED)) {
+    if (!(self->svflags & SVF_DEADMONSTER) && (G_UnitHasFlag(self, UNIT_FLAG_PAUSED) || unit_hasstatusstate(self, WC3_STATUS_STATE_STUNNED))) {
         if (G_UnitHasFlag(self, UNIT_FLAG_PAUSED) && G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE)) M_MoveFrame(self);
         if (self->inuse && G_UnitHasAuthoredDeath(self)) self->currentmove->think(self);
         return;

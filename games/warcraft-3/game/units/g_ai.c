@@ -329,7 +329,7 @@ edict_t *G_FindNearerEnemy(edict_t *self, float limit) {
 }
 
 void ai_stand(edict_t *self) {
-    if (!(self->svflags & SVF_MONSTER))
+    if (!self || (self->svflags & SVF_DEADMONSTER) || !(self->svflags & SVF_MONSTER))
         return;
     /* Upgrading structures keep their world entity but their ordinary
      * abilities/orders are construction-disabled in Warcraft/Warsmash. */
@@ -384,6 +384,7 @@ static bool creep_structure_walk(edict_t *self) {
  * ai_stand takes it at the staggered cadence; a cast's end takes it at once, as 1.29.2 acquired 2 to 10 ms after a
  * cast's order ended (spell_cast_end, #1247). */
 void G_UnitAcquire(edict_t *self) {
+    if (!self || (self->svflags & SVF_DEADMONSTER)) return;
     /* A_NO_ACQUIRE applies both to this unit as an acquisition candidate and
      * to its own voluntary acquisition. Explicit Hide must hold fire after the
      * stop order leaves the unit in its ordinary idle stand behavior.
