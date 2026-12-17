@@ -2349,7 +2349,7 @@ repeated loads, server heightmap reading was around 2.7 s, while renderer
 this optimization, not evidence of a measured speedup. The first load additionally
 parses the map on the client, while repeated same-map loads in this log do not.
 
-`common/world.c:CM_ReadHeightmap` and
+`games/warcraft-3/common/world_placements.inc:CM_ReadHeightmap` and
 `games/warcraft-3/renderer/w3m/r_war3map.c:FileReadWar3Map` use the shared
 `games/warcraft-3/common/war3map_vertices.h` W3E reader. The serialized vertex is **seven bytes**
 (two LE16 values and three packed bytes); `war3mapVertex_t` is an expanded

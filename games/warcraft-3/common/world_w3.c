@@ -2,10 +2,15 @@
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/build_grid.h"
 #include "games/warcraft-3/common/w3_camera_height.h"
+#include "war3map_vertices.h"
 #include "common/map_load_debug.h"
 #include "common/ui_constants.h"
 #include <float.h>
 #include <math.h>
+#include <ctype.h>
+#ifndef _WIN32
+#include <strings.h>
+#endif
 
 #ifdef BZ_CLIENT_WORLD
 #define CUSTOM_KEYS_HOME "CustomKeyBindings/CustomKeys.txt" // under <home>, as retail's Documents\Warcraft III\...
@@ -156,20 +161,16 @@ void Game_StartupDiagnostics(void) {
 
 #endif /* BZ_CLIENT_WORLD */
 
+/* Both world instances need these readers. Keep them in this translation unit so the remote client can
+ * load collision before game imports exist and the server uses its own allocator, file hooks and state. */
+#include "world_info.inc"
+#include "world_placements.inc"
+#include "world_strings.inc"
+#include "world_objects.inc"
+
 typedef void (*cmW3Read_t)(handle_t archive);
 
 void CM_ReadPathMap(handle_t archive);
-static void CM_ReadDoodads(handle_t archive);
-void CM_ReadUnitDoodads(handle_t archive);
-static void CM_ReadHeightmap(handle_t archive);
-void CM_ReadInfo(handle_t archive);
-void CM_ReadUnits(handle_t archive);
-void CM_ReadItems(handle_t archive);
-void CM_ReadAbilities(handle_t archive);
-void CM_ReadDestructables(handle_t archive);
-void CM_ReadDoodadOverrides(handle_t archive);
-void CM_ReadStrings(handle_t archive);
-void CM_ReadMapScript(handle_t archive);
 
 static handle_t cm_w3_map_archive;
 static handle_t cm_w3_map_data;

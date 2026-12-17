@@ -38,7 +38,7 @@ its quests (`CreateQuestBJ`) carry CRLF too.
 A `war3map.wts` string is every byte from the line after its `{` to the line break before the first line that starts
 with `}`, its own CRLF or LF line breaks and blank lines included, as 1.29.2 draws them: Sheep Tag 8.0's credits
 (`STRING 115`, eight CRLF lines) show as eight lines in retail. Two readers keep it so: the game's
-`CM_ParseStrings` (`common/world.c`) and the menu's `UI_ParseTrigStrings` (`games/warcraft-3/menu/menu_map_data.c`),
+`CM_ParseStrings` (`games/warcraft-3/common/world_strings.inc`) and the menu's `UI_ParseTrigStrings` (`games/warcraft-3/menu/menu_map_data.c`),
 which match the editor's exact `WTS_Read` (`games/warcraft-3/common/w3_mapfiles.c`). Both used to append the lines
 with nothing between them and skip blank lines, which ran a map's lines and paragraphs together. Tests:
 `wc3_trigstr_lines.*` (in-engine) and `menu_trigstr_lines.*` (`tools/oww.py test menu`).

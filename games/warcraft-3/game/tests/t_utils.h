@@ -60,7 +60,7 @@ slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *data);
 void CM_SetupTestPathmap(uint32_t width, uint32_t height, uint8_t const *cells); /* server/sv_routing.c */
 void CM_SetupTestWorldBounds(box2_t const *bounds);                              /* common/world_w3.c */
-/* The world's file readers the map tests drive one by one (common/world.c, games/warcraft-3/common/world_w3.c). */
+/* The world's file readers the map tests drive one by one (games/warcraft-3/common/world_w3.c). */
 bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only);
 void CM_ReadInfo(handle_t archive);
 void CM_ReadUnits(handle_t archive);
