@@ -125,6 +125,7 @@ extern struct server_static {
     lobbyState_t lobby;
     /* LAN rejoin (sv_lan.c); game is this game's id, 0 outside a game. */
     struct { uint64_t game; rejoinSlot_t players[MAX_PLAYERS]; } rejoin;
+    uint64_t lan_session;         /* unique 64-bit id of the active lobby/match for multi-interface browser dedup; 0 when dead */
     entityState_t *client_entities;
     bool initialized;
     uint32_t num_clients;
@@ -223,6 +224,7 @@ client_t *SV_FindClientByAddr(netadr_t const *from);
 void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg);
 void SV_LanInfoText(char *out, size_t size);
+uint64_t SV_RandomId(void);
 void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name);
 /* LAN map transfer (sv_lan.c). */
 void SV_MapTransferRequest(netadr_t const *from, uint32_t offset);

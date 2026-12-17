@@ -589,12 +589,18 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         fprintf(stderr, "SV_DirectConnect: Internet games admit lobby members before match start\n");
         return;
     }
-    if (sv.state == ss_lobby && svs.lobby.starting) { /* retail takes nobody in once Start is pressed */
+    if ((sv.state == ss_lobby && svs.lobby.starting) || sv.state == ss_loading) { /* retail takes nobody once Start is pressed */
         SV_RejoinRefuse(from, attempt, "The game is starting.");
         return;
     }
     if (SV_ObserveRequested(userinfo)) {
         SV_ObserveConnect(from, userinfo, attempt);
+        return;
+    }
+    /* A lobby that already entered gameplay accepts only rejoins and allowed observers above, never a plain connect
+     * from a stale LAN browser entry (which used to allocate an unseated client on player 0, #2780). */
+    if (sv.state == ss_game && svs.lobby.active && from->type != NA_LOOPBACK) {
+        SV_RejoinRefuse(from, attempt, "The game has already started.");
         return;
     }
     if (!(cl = SV_RemoteClient(from, userinfo, attempt))) {
@@ -606,6 +612,7 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
         fprintf(stderr, "SV_DirectConnect: no open lobby slot for %s\n", NET_AdrToString(from));
         memset(cl, 0, sizeof(*cl));
         SV_TrimClientSlots();
+        if (from->type != NA_LOOPBACK) SV_RejoinRefuse(from, attempt, "The game is full.");
         return;
     }
     SV_ReplyConnect(cl);
@@ -745,6 +752,7 @@ void SV_Map(cstring_t mapFilename) {
     }
     SV_ClearLobbyClients();
     SV_InitGame();
+    if (!had_lobby || !svs.lan_session) svs.lan_session = SV_RandomId();
     SV_RejoinReset(true); /* a new game id: tokens of an earlier game cannot claim a slot in this one */
     SAFE_DELETE(sv.loading.data, MemFree);
     SAFE_DELETE(sv.baselines, MemFree);
@@ -799,18 +807,23 @@ void SV_Map(cstring_t mapFilename) {
 }
 
 static bool SV_BeginLobby(cstring_t mapFilename, bool local_only) {
+    bool const internet = !local_only && Cvar_Integer("online_mode", 0) != 0;
     if (!mapFilename || !mapFilename[0]) return false;
     if (!local_only && sv.state == ss_lobby && !strcmp(sv.configstrings[CS_WORLD], mapFilename)) return true;
-    if (!local_only && !Cvar_Integer("online_mode", 0) && !SV_EnsureServerPort()) return false;
+    /* Disconnect remote lobby guests from any previous map before replacing the lobby, and close any leftover LAN
+     * UDP socket when switching to local-only or Internet mode (#2780). */
+    FOR_LOOP(i, svs.num_clients)
+        if (svs.clients[i].netchan.remote_address.type != NA_LOOPBACK) SV_DropClient(&svs.clients[i]);
+    if (local_only || internet) NET_ConfigSource(NS_SERVER, false);
+    else if (!SV_EnsureServerPort()) return false;
     if (!svs.initialized) {
         SV_InitGame();
-        if (!svs.initialized) return false;
+        if (!svs.initialized) {
+            if (!local_only && !internet) NET_ConfigSource(NS_SERVER, false);
+            return false;
+        }
     }
     if (local_only) {
-        FOR_LOOP(i, svs.num_clients) {
-            if (svs.clients[i].netchan.remote_address.type != NA_LOOPBACK) SV_DropClient(&svs.clients[i]);
-        }
-        NET_ConfigSource(NS_SERVER, false);
         NET_ClearLoopPackets(NS_CLIENT);
         NET_ClearLoopPackets(NS_SERVER);
     }
@@ -819,6 +832,7 @@ static bool SV_BeginLobby(cstring_t mapFilename, bool local_only) {
     SAFE_DELETE(sv.baselines, MemFree);
     SV_ClearLobbyClients();
     SV_RejoinReset(false);
+    svs.lan_session = SV_RandomId();
     memset(&sv, 0, sizeof(struct server));
     sv.state = ss_lobby;
     snprintf(sv.configstrings[CS_WORLD], sizeof(sv.configstrings[CS_WORLD]), "%s", mapFilename);
@@ -845,8 +859,11 @@ static void SV_StartLobby_f(void) {
         return;
     }
     bool const local_only = !strcmp(Cmd_Argv(0), "lobby_start_local");
+    /* Hosting a LAN lobby used to skip CL_UseLoopback(); after any prior remote session, cls.netchan.remote_address
+     * stayed NA_IP/NA_EOS, so the host dropped its own loopback lobby packets and CL_Disconnect_f skipped SV_Shutdown,
+     * leaving a zombie server running on the LAN port (#2780). */
+    if (!Cvar_Integer("dedicated", 0)) CL_UseLoopback();
     if (local_only) {
-        CL_UseLoopback();
         SV_StartLocalLobby(Cmd_ArgsFrom(1));
     } else if (SV_BeginLobby(Cmd_ArgsFrom(1), false) &&
                !strcmp(Cmd_Argv(0), "lobby_start") && Cmd_Exists("menu_host_lobby")) {
@@ -909,12 +926,16 @@ void SV_Shutdown(void) {
         Netchan_Transmit(NS_SERVER, &client->netchan);
     }
     if (Online_IsHost()) Online_Leave();
+    /* Release the UDP server port after telling guests goodbye so stale packets cannot queue while idle or leak into
+     * a later single-player/Internet session (#2780). */
+    NET_ConfigSource(NS_SERVER, false);
     SAFE_DELETE(sv.loading.data, MemFree);
     SAFE_DELETE(sv.baselines, MemFree);
     sv.state = ss_dead;
     SAFE_DELETE(svs.client_entities, MemFree);
     svs.num_clients = 0;
     memset(&svs.lobby, 0, sizeof(svs.lobby));
+    svs.lan_session = 0;
     SV_RejoinReset(false);
     svs.initialized = false;
     if (ge && ge->Shutdown) {

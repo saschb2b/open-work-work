@@ -72,6 +72,8 @@ static void SV_LanInfo(netadr_t const *from) {
         return;
     }
     if (sv.state == ss_lobby && svs.lobby.starting) return; /* a starting game leaves the LAN lists, as retail's */
+    /* Internet games admit only EOS peers (SV_DirectConnect), so never advertise them on LAN UDP (#2780). */
+    if (Cvar_Integer("online_mode", 0) && from->type == NA_IP) return;
     SV_LanInfoText(text, sizeof(text));
     Netchan_OutOfBandPrint(NS_SERVER, *from, "%s", text);
 }
@@ -83,6 +85,7 @@ void SV_LanInfoText(char *out, size_t size) {
     char host[sizeof(svs.clients[0].name)];
     char speed[16];
     char slots[16];
+    char session[28] = "";
     char rejoin[64] = "";
 
     if (svs.lobby.active) {
@@ -105,16 +108,18 @@ void SV_LanInfoText(char *out, size_t size) {
         snprintf(rejoin, sizeof(rejoin), "\\game\\%016llx\\away\\%u%s", (unsigned long long)svs.rejoin.game,
                  (unsigned)away, SV_ObserverNumber() < MAX_PLAYERS ? "\\observe\\1" : "");
     }
+    if (svs.lan_session) snprintf(session, sizeof(session), "\\session\\%016llx", (unsigned long long)svs.lan_session);
     SV_LanSanitizeValue(SV_LanHostName(), host, sizeof(host));
     /* "host" names the host player, after whom the browser's game module names the game (1.29.2's "Local Game
      * (hosty)"); "hostname" stays the game's own name, the map's, which the browser shows as the map pane's title.
      * "options" is the host's game options word as the lobby carries it (svc_lobby_setup); the server forwards it
      * unread, and the browser's game module tags the row from it (1.29.2's "(observers)"). A browser that knows no
-     * such key skips it, as it skips any. "open" counts the lobby's Open rows (SV_LanOpenRows). */
+     * such key skips it, as it skips any. "open" counts the lobby's Open rows (SV_LanOpenRows). "session" identifies
+     * this lobby/match instance across a multi-homed host's interfaces so the browser lists it once (#2780). */
     snprintf(out, size, "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s"
-             "\\options\\%u\\host\\%s\\open\\%u%s", hostname[0] ? hostname : "OpenWarcraft3", mapname,
+             "\\options\\%u\\host\\%s\\open\\%u%s%s", hostname[0] ? hostname : "OpenWarcraft3", mapname,
              (unsigned)SV_LanPlayerCount(), (unsigned)(ge ? ge->max_clients : MAX_CLIENTS), speed, slots,
-             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), host, (unsigned)SV_LanOpenRows(), rejoin);
+             (unsigned)(svs.lobby.active ? svs.lobby.options : 0), host, (unsigned)SV_LanOpenRows(), session, rejoin);
 }
 
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
@@ -353,9 +358,9 @@ static uint32_t SV_RejoinMinutes(void) {
     return minutes > 0 ? (uint32_t)minutes : 0;
 }
 
-/* Game ids and tokens only have to be unguessable between friends on a LAN, not cryptographically: the wall clock,
- * the process clock and an ASLR address seed splitmix64 (as xoshiro seeds itself). Zero means "none". */
-static uint64_t SV_RejoinRandom(void) {
+/* Session ids, game ids and tokens only have to be unguessable between friends on a LAN, not cryptographically:
+ * the wall clock, the process clock and an ASLR address seed splitmix64 (as xoshiro seeds itself). Zero means "none". */
+uint64_t SV_RandomId(void) {
     static uint64_t state;
     uint64_t z;
     if (!state) state = ((uint64_t)time(NULL) << 32) ^ (uint64_t)clock() ^ (uint64_t)(uintptr_t)&state;
@@ -372,7 +377,7 @@ void SV_RejoinReset(bool new_game) {
     FOR_LOOP(i, MAX_CLIENTS) SV_DelayStop(&svs.clients[i]); /* a delayed observer watches no other game */
     memset(&svs.rejoin, 0, sizeof(svs.rejoin));
     FOR_LOOP(i, MAX_PLAYERS) svs.rejoin.players[i].client = MAX_CLIENTS;
-    if (new_game) svs.rejoin.game = SV_RejoinRandom();
+    if (new_game) svs.rejoin.game = SV_RandomId();
 }
 
 bool SV_RejoinRequested(cstring_t userinfo) {
@@ -448,7 +453,7 @@ void SV_RejoinBegin(client_t *cl) {
         return;
     returned = slot->away;
     if (!slot->token) {
-        slot->token = SV_RejoinRandom();
+        slot->token = SV_RandomId();
         slot->lobby_slot = cl->lobby_slot;
         snprintf(slot->name, sizeof(slot->name), "%s", cl->name);
     }
