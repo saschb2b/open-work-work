@@ -1,4 +1,5 @@
 #include "common.h"
+#include "common/startup_cvars.h"
 #include "common/ui_constants.h"
 #include "sys_lock.h"
 
@@ -657,13 +658,7 @@ void Cvar_Init(void) {
     Cvar_GetD("fs_basepath", FS_BasePath(), 0, "read-only engine/share data directory");
     Cvar_GetD("fs_homepath", FS_HomePath(), 0, "writable per-user directory (empty if unavailable)");
     Cvar_GetD("data",             "",                  CVAR_ARCHIVE, "override game data directory path");
-    Cvar_GetD("fs_expansion",     "0",                 0,            "0=RoC data/skin, 1=TFT data/skin (expose expansion archives)");
-    Cvar_GetD("fs_expansion_archive_prefix", "",             0,            "optional archive basename prefix hidden while fs_expansion is 0");
-#ifdef SC2_DEFAULT_MAP
-    Cvar_GetD("map",              SC2_DEFAULT_MAP,     0,            "map file to load at startup");
-#else
-    Cvar_GetD("map",              "",                  0,            "map file to load at startup (e.g. Maps/HumanCampaign1.w3m)");
-#endif
+    Game_InitCvars();
     Cvar_GetD("connect",          "",                  0,            "server address to connect to at startup");
     Cvar_GetD("online_force_relay", "0",               0,            "force EOS relay transport; set before entering Internet games for the first time");
     Cvar_GetD("cl_debug_entities","0",                 0,            "log client-side entity sync events");
@@ -671,18 +666,10 @@ void Cvar_Init(void) {
     Cvar_GetD("r_debug_entities", "0",                 0,            "log renderer entity lifecycle events");
     Cvar_GetD("menu_module",        "menu",                CVAR_ARCHIVE, "UI shared library name");
     Cvar_GetD("g_module",         "game",              CVAR_ARCHIVE, "game logic shared library name");
-    Cvar_GetD("ui_game_setup_map","",                  0,            "map pre-selected in game setup UI");
-#ifdef WC3
-    Cvar_GetD("wc3_load_units_from_map_data", "0", 0,
-              "load preplaced units/items from war3mapUnits.doo instead of generated map-script creation");
-    Cvar_GetD("wc3_cheat_starting_resources", "0", 0,
-              "cheat: add 5000 gold and 5000 lumber to each human player's map-authored starting resources");
-#endif
     Cvar_GetD("camera_trace", "0", 0,
               "emit opt-in camera trace samples for game camera setup applications");
     Cvar_GetD("game_port",        PORT_SERVER_STRING,  CVAR_ARCHIVE, "UDP port the game server listens on");
     Cvar_GetD("name",             "Player",            CVAR_ARCHIVE, "player display name shown in lobbies");
-    Cvar_GetD("sv_hostname",      "OpenWarcraft3",     CVAR_ARCHIVE, "server name shown in lobby browser");
     Cvar_GetD("sv_cheats",        "0",                 0,            "enable cheat commands on this server");
     Cvar_GetD("sv_rate",          "0",                 0,            "UDP client link in bytes/second; snapshots due while it drains are skipped; 0=unlimited");
     Cvar_GetD("sv_rejoin_minutes", BZ_XSTR(BZ_REJOIN_MINUTES), CVAR_ARCHIVE, "minutes a LAN game holds a lost slot for a rejoin; 0=leave at once");
@@ -693,11 +680,6 @@ void Cvar_Init(void) {
     Cvar_GetD("com_cmdfile",      "",                  0,            "run this file's lines as console commands once, then delete it (scripted control)");
     Cvar_GetD("com_profile",      "0",                 0,            "log one-second client/server stage timings and gameplay FPS samples; 2 adds one [SV_TICK] line per server tick");
     Cvar_GetD("com_server_worker",BZ_SERVER_THREAD_DEFAULT, CVAR_ARCHIVE, "run the local server on its own thread while the client draws; 0=one thread");
-#ifdef WC3
-    Cvar_GetD("com_maxfps",       "64",                CVAR_ARCHIVE | CVAR_UI, "maximum client frame rate; 0=unlimited");
-#else
-    Cvar_GetD("com_maxfps",       "0",                 CVAR_ARCHIVE | CVAR_UI, "maximum client frame rate; 0=unlimited");
-#endif
     Cvar_GetD("com_fast_forward", "0",                 0,            "run one fixed server tick per main-loop frame");
     Cvar_GetD("scr_showfps",      "0",                 CVAR_ARCHIVE | CVAR_UI,
               "FPS display: 0=off, 1=simple, 2=medium, 3=full");

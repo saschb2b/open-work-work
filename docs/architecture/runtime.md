@@ -74,6 +74,11 @@ scroll off, which looked like a window that does not hold the pointer. `-data` a
 
 ### Load Order
 
+`Cvar_Init` calls `Game_InitCvars` from `games/warcraft-3/common/startup_cvars.h` before configuration files
+and command-line overrides. The game supplies its edition, map and lobby settings and the 64 FPS default here
+because the console needs them before the game library loads. Check precedence with
+`python3 tools/oww.py test commands 'commands.game_defaults*'`.
+
 Config files are split by ownership: read-only defaults ship with the game, writable user settings live in a per-user home directory. The paths are resolved at startup (`Sys_ResolveShareDirectory` / `Sys_ResolveHomeDirectory` in `common/main.c`):
 
 - `fs_basepath` — read-only base `share/` dir, anchored at the executable (`<exe>/share`, `<exe>/../share`, or CWD `share`). Engine-wide assets (`fonts/`) live at its top level.
