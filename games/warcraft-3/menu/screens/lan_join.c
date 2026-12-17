@@ -1117,18 +1117,19 @@ void LAN_ShowBrowser(void) {
     LAN_ShowMode(LAN_MODE_BROWSER);
 }
 
-/* A LAN guest whose lobby closed (its host left it, or can no longer be reached) is back on the game list with a box
- * that says so. Retail's strings have no text for it; the wording follows NETERROR_JOINGAMENOTFOUND's "the game
- * creator may have canceled the game". OK shows the list afresh (menu_multiplayer), without the box. */
+/* A LAN guest disconnected from a lobby (kicked by the host overwriting their slot, host canceled, or connection lost)
+ * returns to the game list with a modal notice. Clearing connect here also covers kicks during the lobby entry
+ * transition before GameSetup_Shutdown runs, so late lobby packets cannot pull the guest back in. */
 void LAN_ShowLobbyClosed(void) {
     uiDialogWar3Init_t const init = { .modal_name = "LanLobbyClosedModal", .template_name = "DialogWar3" };
     uiDialogWar3Config_t const config = {
-        .message = "The game creator has canceled the game, or the connection to it was lost.",
+        .message = "You were removed from the game, the game creator canceled it, or the connection was lost.",
         .icon = UI_DIALOG_WAR3_ICON_MESSAGE,
         .buttons = UI_DIALOG_WAR3_BUTTONS_OK,
         .ok_command = "menu_multiplayer",
     };
 
+    LAN_ClearConnectTarget();
     LAN_ShowBrowser();
     if (lan.ready && UI_DialogWar3Init(&lan_dialog, lan.root, &init)) UI_DialogWar3Show(&lan_dialog, &config);
 }

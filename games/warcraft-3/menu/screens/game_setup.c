@@ -282,6 +282,9 @@ bool GameSetup_IsLanLobby(void) {
 /* A LAN guest's lobby exits (Cancel, Escape) return to the game list; the host's lead where they always did. */
 bool GameSetup_IsLanGuest(void) { return GameSetup_IsLanLobby() && !GameSetup_IsHost(); }
 
+/* Any network lobby guest (LAN or Internet): used on disconnect so Internet guests return to the online browser. */
+bool GameSetup_IsLobbyGuest(void) { return setup.ready && !setup.skirmish && !GameSetup_IsHost(); }
+
 /* 1.29.2 names a LAN game after its host, GlobalStrings' GAMENAME ("Local Game (ahosty)" in its lobby, measured, issue
  * #730). The host is its own player; a guest reads the host from the lobby's client-0 row, the host's loopback client
  * (sv_init.c). Without a host to name (a dedicated server) the game keeps the map's name, as before. */
@@ -1631,7 +1634,9 @@ bool GameSetup_StartGame(void) {
 void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
     gameSetupSlotConfig_t *config = &setup.configs[slot < MAX_PLAYERS ? slot : 0];
 
-    if (!GameSetup_IsHost() || slot >= MAX_PLAYERS || !config->visible || row >= sizeof(slot_rows) / sizeof(*slot_rows)) {
+    /* Match GameSetup_UpdateSlotControlState: never overwrite the host's own slot, a locked countdown, or a save lobby. */
+    if (!GameSetup_IsHost() || setup.starting || setload.name[0] || slot >= MAX_PLAYERS || !config->visible ||
+        slot == setup.local_slot || row >= sizeof(slot_rows) / sizeof(*slot_rows)) {
         return;
     }
     if (GameSetup_FixedComputer(slot)) return;

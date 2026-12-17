@@ -585,10 +585,10 @@ On the host, `CL_Disconnect_f` (`client/cl_main.c`) then calls `SV_Shutdown`, wh
 `disconnect` in the lobby does not reset to the main menu; the menu that ran it picks the next screen. Release 0.2.0
 only changed screens, so the server kept running and stayed listed, the host's own list included.
 
-A guest whose host left gets `svc_disconnect`, or the client timeout (`CL_TIMEOUT_MSEC`, 10 s) when that one
-unreliable packet is lost, and `menu_disconnected`. From a LAN guest's lobby that opens the LAN list with a
-`DialogWar3` box (`LAN_ShowLobbyClosed`: "The game creator has canceled the game, or the connection to it was
-lost."); OK closes it. Anywhere else `menu_disconnected` still shows the main menu's disconnected box.
+A guest whose host left or removed it gets `svc_disconnect`, or the client timeout (`CL_TIMEOUT_MSEC`, 10 s) when
+that one unreliable packet is lost, and `menu_disconnected`. From a LAN guest's lobby that opens the LAN list with a
+`DialogWar3` box (`LAN_ShowLobbyClosed`: "You were removed from the game, the game creator canceled it, or the
+connection was lost."); OK closes it. Anywhere else `menu_disconnected` still shows the main menu's disconnected box.
 
 The Internet room (`online_mode` 1) keeps its own leave path (`CL_OnlineLeave`), and single-player Custom Game
 (`lobby_start_local`, loopback only) keeps its lobby when Escape returns to the single-player menu.

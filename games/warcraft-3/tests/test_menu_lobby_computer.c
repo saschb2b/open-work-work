@@ -42,7 +42,16 @@ TEST(menu_lobby_computer, fixed_user_slot_keeps_its_name_popup) {
     T_STREQ(UI_PopupTitleTextFrame(handicap)->Text, "Fixture 100%");
     Cmd_ExecuteString("menu_game_setup_slot_type 1 0");
     T_NOT_NULL(strstr(captured_command, "lobby_slot 1 1 1 0 "));
-    /* A race-selectable seat still offers the race to a computer, but only once occupied. */
+    /* A race-selectable seat still offers the race to a computer, but only once occupied (host moved to slot 1). */
+    lobbyState_t moved = { .active = true, .map_path = "Maps\\FixedSettings.w3m", .slot_count = 2, .teams = 1,
+        .local_slot = 1,
+        .slots = {
+            { .visible = true, .client = MAX_CLIENTS, .map_player = 0, .type = LOBBY_SLOT_OPEN,
+              .race = kPlayerRaceOrc, .handicap = 100, .name = "Open" },
+            { .visible = true, .occupied = true, .client = 0, .map_player = 1, .type = LOBBY_SLOT_HUMAN,
+              .race = kPlayerRaceNightElf, .color = 1, .handicap = 100, .name = "Player" },
+        } };
+    GameSetup_UpdateLobbySetup(&moved);
     row = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "RaceMenu");
     Cmd_ExecuteString("menu_game_setup_slot_type 0 1");
     T_ASSERT(row->disabled && UI_FindChildFrame(row, row->Popup.ArrowFrame)->hidden);

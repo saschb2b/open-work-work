@@ -195,6 +195,7 @@ void GameSetup_StartOk_f(void);
 frameDef_t const *GameSetup_StartBox(void);
 bool GameSetup_IsLanLobby(void);
 bool GameSetup_IsLanGuest(void);
+bool GameSetup_IsLobbyGuest(void);
 void GameSetup_MapSelectionChanged(void);
 void GameSetup_LoadMap(cstring_t map_path);
 void GameSetup_SetLoad(cstring_t name, saveLobby_t const *lobby);

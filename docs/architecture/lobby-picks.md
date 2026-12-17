@@ -219,3 +219,33 @@ player alone, and a saved game's lobby seats whom its save holds. `GameSetup_Sta
 the lobby draws the box as one of its roots (`GameSetup_StartBox`). Not measured: whether 1.29.2 refuses a map whose
 forces seat every player together (WarChasers and Azure Tower Defense each keep a computer force); here such a game
 starts. Tests: `menu_lobby_start.*` (`make test-menu`).
+
+## Kicking a displaced guest
+
+In retail 1.29.2 a host kicks a joined guest by changing the guest's occupied slot (player or observer row) to
+`Open`, `Closed`, or `Computer (Easy/Normal/Insane)` from its name popup; the guest is disconnected immediately and
+remaining players see the updated slot.
+
+Previously `SV_LobbySetSlot` (`server/sv_lobby.c`) only called `SV_LobbyClearClientAssignment(old.client)` when a
+human slot changed type, leaving the guest connected with `lobby_slot == MAX_PLAYERS` and stranded on a dead lobby
+screen (#2817). `SV_LobbySetSlot` now:
+
+- refuses overwriting or hiding the listen server's own local loopback host client (`SV_LobbyIsLocalClient`),
+  regardless of which slot the host occupies;
+- writes the new slot state (keeping `LOBBY_SLOT_COMPUTER`, `LOBBY_SLOT_OPEN`, or `LOBBY_SLOT_CLOSED` and any
+  observer team), clears the displaced guest's assignment, and drops the guest with `SV_DropClient` (sending
+  `svc_disconnect` over the existing wire protocol without changing `BZ_PROTOCOL_VERSION`) followed by
+  `SV_LobbyUpdateWaiting` so Start unblocks if the kicked guest was downloading the map;
+- leaves non-displacing updates (occupied `LOBBY_SLOT_HUMAN` edits, seat moves via `SV_LobbyMoveSeat`, unoccupied
+  slot edits, and countdown-locked calls) untouched.
+
+On the client, `CL_ParseServerMessage` handles `svc_disconnect` via `CL_Disconnect(..., true)` -> `menu_disconnected`.
+`UI_MenuDisconnected_f` (`games/warcraft-3/menu/menu_main.c`) routes kicked LAN guests to `lanJoinScreen` with
+`LAN_ShowLobbyClosed` (which clears `connect` even if kicked mid-transition and shows a removal/cancellation notice)
+and Internet guests (`GameSetup_IsLobbyGuest`) to `onlineBrowserScreen`. `GameSetup_SetSlotType`
+(`games/warcraft-3/menu/screens/game_setup.c`) mirrors `GameSetup_UpdateSlotControlState` by refusing changes on
+`setup.local_slot`, during the start countdown (`setup.starting`), or in a loaded-save lobby (`setload.name`).
+
+Tests: `server_lobby_kick.*` (`make test-server-net`),
+`client_drop.svc_disconnect_disconnects_client_and_stops_parsing` (`make test-core`), and `menu_lobby_kick.*`
+(`make test-menu`).

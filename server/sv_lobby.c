@@ -405,9 +405,17 @@ void SV_LobbySetOptions(uint32_t options) {
     svs.lobby.revision++;
 }
 
+/* Whether `clientnum` is the listen server's local loopback host client, whose slot cannot be overwritten or kicked. */
+static bool SV_LobbyIsLocalClient(uint32_t clientnum) {
+    return clientnum < svs.num_clients &&
+           svs.clients[clientnum].state >= cs_connected &&
+           svs.clients[clientnum].netchan.remote_address.type == NA_LOOPBACK;
+}
+
 void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
     lobbySlot_t old;
     lobbySlot_t *slot;
+    uint32_t kick_client = MAX_CLIENTS;
 
     if (!svs.lobby.active || !config || slotnum >= MAX_PLAYERS) {
         return;
@@ -422,6 +430,11 @@ void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
         fprintf(stderr, "SV_LobbySetSlot: slot %u is locked while the game starts\n", (unsigned)slotnum);
         return;
     }
+    if (svs.lobby.slots[slotnum].occupied && SV_LobbyIsLocalClient(svs.lobby.slots[slotnum].client) &&
+        (config->type != LOBBY_SLOT_HUMAN || !config->visible)) {
+        fprintf(stderr, "SV_LobbySetSlot: slot %u refused: cannot replace the host's own slot\n", (unsigned)slotnum);
+        return;
+    }
     if (slotnum >= svs.lobby.slot_count) {
         svs.lobby.slot_count = slotnum + 1;
     }
@@ -431,11 +444,13 @@ void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
     slot->client = old.client;
     slot->occupied = old.occupied;
     slot->picks = old.picks; /* only lobby_picks sets what the slot's player may change */
-    if (slot->type != LOBBY_SLOT_HUMAN || !old.occupied) {
+    if (slot->type != LOBBY_SLOT_HUMAN || !slot->visible || !old.occupied) {
         slot->occupied = false;
         slot->client = MAX_CLIENTS;
         if (old.occupied) {
-            SV_LobbyClearClientAssignment(old.client);
+            /* Previously only cleared cl->lobby_slot, leaving displaced guests connected and stranded in the lobby
+             * (#2817); drop remote guests after updating the slot so SV_LobbyRemoveClient keeps the new slot type. */
+            kick_client = old.client;
         }
     } else if (old.occupied && old.client < svs.num_clients) {
         client_t *cl = &svs.clients[old.client];
@@ -459,6 +474,18 @@ void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
                  slot->type == LOBBY_SLOT_HUMAN ? "Player" : "Open");
     }
     svs.lobby.revision++;
+    if (kick_client < svs.num_clients) {
+        client_t *kicked = &svs.clients[kick_client];
+
+        SV_LobbyClearClientAssignment(kick_client);
+        if (kicked->state == cs_connected || kicked->state == cs_spawned) {
+            fprintf(stderr, "SV_LobbySetSlot: kicking client %u (%s) from slot %u (%s)\n",
+                    (unsigned)kick_client, kicked->name[0] ? kicked->name : "Player",
+                    (unsigned)slotnum, SV_LobbySlotTypeName(slot->type));
+            SV_DropClient(kicked);
+        }
+        SV_LobbyUpdateWaiting();
+    }
 }
 
 /* The lobby's name for a map player, over the W3I's ("Player 1"); an empty name keeps the map's. */
