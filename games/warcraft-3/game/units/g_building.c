@@ -626,13 +626,14 @@ static void G_ApplyTechLevelToOwnedUnits(gameClient_t *client, uint32_t techid,
             else if (value < 0.0f) target_id = upgrade->effectCode[i];
         }
         if (source_id && target_id) {
-            FILTER_EDICTS(unit, unit->inuse && unit->s.player == player &&
+            FILTER_EDICTS(unit, unit->inuse && !(unit->svflags & SVF_OWNER_ONLY) && unit->s.player == player &&
                           unit->class_id == source_id && G_UnitUsesUpgrade(unit, techid)) {
                 G_TransformUnitType(unit, target_id);
             }
         }
     }
-    FILTER_EDICTS(unit, unit->inuse && unit->s.player == player && unit->data.UnitBalance) {
+    FILTER_EDICTS(unit, unit->inuse && !(unit->svflags & SVF_OWNER_ONLY) &&
+                  unit->s.player == player && unit->data.UnitBalance) {
         G_ApplyUpgradeLevelDelta(unit, upgrade, old_level, new_level);
         /* Enchanted Crows (#2244) unlocks the selected Faerie Fire before the next three-second scan.
          * Let the normal scheduler check it next frame, keeping the player's off selection intact. */
@@ -827,7 +828,7 @@ int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid) {
      * the same object and must not make a second unlock available. Illusions
      * never count toward techtree/hero-type limits; morphed hero forms count as
      * their base hero type. */
-    FILTER_EDICTS(ent, ent->inuse && !(ent->aiflags & AI_ILLUSION) &&
+    FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & SVF_OWNER_ONLY) && !(ent->aiflags & AI_ILLUSION) &&
                          (ent->class_id == techid || G_HeroCanonicalType(ent->class_id) == techid) &&
                          ent->s.player == player &&
                          (!(ent->svflags & SVF_DEADMONSTER) || G_UnitIsHero(ent))) {
@@ -930,7 +931,8 @@ static uint32_t G_PlayerHeroCount(gameClient_t *client) {
     uint32_t count = 0;
 
     if (!client) return 0;
-    FILTER_EDICTS(ent, ent->inuse && ent->data.UnitBalance && ent->s.player == client->ps.number &&
+    FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & SVF_OWNER_ONLY) && ent->data.UnitBalance &&
+                         ent->s.player == client->ps.number &&
                          !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_UnitIsHero(ent) && !(ent->aiflags & AI_ILLUSION)) count++;
     return count;
 }
@@ -1046,7 +1048,7 @@ int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid) {
     count = G_GetPlayerTechResearchedLevel(client, techid);
     player = client->ps.number;
     ntypes = G_RequirementTypes(techid, types); /* once, not once per unit the player owns */
-    FILTER_EDICTS(ent, ent->inuse && ent->s.player == player &&
+    FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & SVF_OWNER_ONLY) && ent->s.player == player &&
                          !(ent->svflags & SVF_DEADMONSTER) && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
                          G_TypeListed(types, ntypes, ent->class_id)) {
         count++;
@@ -1137,7 +1139,8 @@ static bool G_RequirementsListSatisfied(gameClient_t *client, uint32_t type_id, 
 static uint32_t G_PlayerTrainingHeroCount(gameClient_t *client) {
     uint32_t count = 0;
     if (!client) return 0;
-    FILTER_EDICTS(ent, ent->inuse && ent->data.UnitBalance && ent->s.player == client->ps.number &&
+    FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & SVF_OWNER_ONLY) && ent->data.UnitBalance &&
+                         ent->s.player == client->ps.number &&
                          G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_UnitIsHero(ent) &&
                          !(ent->aiflags & AI_ILLUSION)) count++;
     return count;

@@ -568,7 +568,7 @@ void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
                      * preventing duplicate publications. */
                     FOR_LOOP(i, globals.num_edicts) {
                         edict_t *target = globals.edicts + i;
-                        if (!target->inuse || target == ent)
+                        if (!target->inuse || target == ent || !(target->svflags & SVF_MONSTER))
                             continue;
                         float const old_dx = ent->old_origin.x - target->old_origin.x;
                         float const old_dy = ent->old_origin.y - target->old_origin.y;
@@ -581,6 +581,7 @@ void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
                         }
                     }
                 } else if (evt->subject) {
+                    if (!(ent->svflags & SVF_MONSTER)) break;
                     edict_t const *subject = evt->subject;
                     float const dx_before = subject->old_origin.x - ent->old_origin.x;
                     float const dy_before = subject->old_origin.y - ent->old_origin.y;

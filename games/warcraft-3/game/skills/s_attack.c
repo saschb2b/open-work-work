@@ -526,7 +526,7 @@ static bool attack_mask_has_weapon(edict_t const *ent, uint32_t mask) {
 
 static bool can_attack(edict_t const *ent) {
     if (S_LavaSpawnIsSplitting(ent) || S_UnitIsFreezingBreathFrozen(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_ETHEREAL) ||
-        S_UnitIsCycloned(ent) || S_UnitIsDisarmed(ent) || G_BuildingIsUnsummoning(ent)) return false;
+        S_UnitIsCycloned(ent) || S_UnitIsDisarmed(ent) || G_BuildingIsUnsummoning(ent) || G_GetConstruction(ent)) return false;
     if (!S_HumanCanAttack(ent) || !S_CargoAttacksEnabled(ent)) return false;
     if (!attack_mask_has_weapon(ent, attack_retaliation_mask(ent))) return false;
     return !ent->currentmove || ent->currentmove->proc != CAbilityAttack;
@@ -539,7 +539,7 @@ static bool attack_can_target_mask(edict_t const *attacker, edict_t const *targe
                                    bool ignore_ethereal_target) {
     uint32_t flag;
     if (!attacker || S_UnitPolymorphed(attacker) || S_LavaSpawnIsSplitting(attacker) ||
-        S_UnitIsFreezingBreathFrozen(attacker) || G_BuildingIsUnsummoning(attacker) ||
+        S_UnitIsFreezingBreathFrozen(attacker) || G_BuildingIsUnsummoning(attacker) || G_GetConstruction(attacker) ||
         !target || !target->inuse || attacker == target ||
         !attack_mask_has_weapon(attacker, mask) || S_UnitIsCycloned(target) ||
         (S_ImpaleIsAirborne(target) && !S_ImpaleAirborneVulnerable(target)) ||
@@ -602,7 +602,7 @@ static void attack_tower_continue(edict_t *self) {
     if (!G_UnitIsWorldActive(self) || G_IsDeferredFree(self) || G_UnitHasFlag(self, UNIT_FLAG_PAUSED) ||
         unit_hasstatusstate(self, WC3_STATUS_STATE_STUNNED) || !self->currentmove ||
         self->currentmove->think != ai_stand || G_GetCurrentOrderId(self) ||
-        G_UnitIsWorker(self) || !unit_has_attack(self) || G_BuildingUpgradeActive(self) ||
+        G_UnitIsWorker(self) || !unit_has_attack(self) || G_BuildingUpgradeActive(self) || G_GetConstruction(self) ||
         S_UnitAbilityEvent(self, A_NO_ACQUIRE) || S_UnitAbilityEvent(self, A_NO_SELF_ACQUIRE)) return;
     edict_t *next = G_FindNearestEnemy(self, G_AcquisitionRange(self));
     if (!next) return;

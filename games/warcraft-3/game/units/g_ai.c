@@ -333,7 +333,7 @@ void ai_stand(edict_t *self) {
         return;
     /* Upgrading structures keep their world entity but their ordinary
      * abilities/orders are construction-disabled in Warcraft/Warsmash. */
-    if (G_BuildingUpgradeActive(self))
+    if (G_BuildingUpgradeActive(self) || G_GetConstruction(self))
         return;
     if (G_UnitQueuedOrderCount(self) && G_UnitStartNextQueuedOrder(self))
         return;
@@ -388,7 +388,7 @@ void G_UnitAcquire(edict_t *self) {
      * to its own voluntary acquisition. Explicit Hide must hold fire after the
      * stop order leaves the unit in its ordinary idle stand behavior.
      * A_NO_SELF_ACQUIRE only to the latter (Wind Walk, #875). */
-    if (S_UnitAbilityEvent(self, A_NO_ACQUIRE) || S_UnitAbilityEvent(self, A_NO_SELF_ACQUIRE))
+    if (G_GetConstruction(self) || S_UnitAbilityEvent(self, A_NO_ACQUIRE) || S_UnitAbilityEvent(self, A_NO_SELF_ACQUIRE))
         return;
 
     /* Autocast gets the first acquisition opportunity. Its ability owns target

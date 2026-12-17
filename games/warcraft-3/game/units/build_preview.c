@@ -12,6 +12,9 @@
 edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t const *location) {
     edict_t *preview;
     animation_t const *stand;
+    UnitUI_t const *ui;
+    UnitData_t const *data;
+    PATHSTR model_filename;
 
     if (!builder || !location || !G_UnitIsBuilding(building_id)) return NULL;
     preview = G_Spawn();
@@ -27,22 +30,26 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
      * orientInterp turn the stationary indicator from zero while the builder walked. */
     preview->s.angle = preview->facing = -M_PI / 2;
     preview->s.player = builder->s.player;
-    SP_CallSpawn(preview);
+    /* Fix (#2767): SP_CallSpawn made the indicator a live SVF_MONSTER unit that thought, acquired
+     * enemies, attacked, emitted auras, blocked FOW, and entered unit queries. Bind only immutable
+     * visual data so the indicator stays a private, non-thinking presentation marker. */
+    G_BindEntityData(preview);
+    ui = preview->data.UnitUI;
+    data = preview->data.UnitData;
+    if (ui && ui->modelFile) {
+        W3_UnitModel(preview->class_id, ui->modelFile, model_filename, sizeof(model_filename));
+        preview->s.model = G_RegisterModel(model_filename);
+        preview->s.scale = ui->modelScale;
+        preview->s.radius = ui->selectionScale * SEL_SCALE / 2;
+    }
     preview->owner = builder; /* lets direct indicator removal detach accepted build intent */
-    /* Pending construction is private player feedback, unlike the real
-     * building that replaces it when construction starts. Keep the normal
-     * entity/model path, but never send this marker to allies or opponents. */
-    preview->svflags |= SVF_OWNER_ONLY;
-    preview->collision = 0.0f;
-    preview->s.collision = 0.0f;
-    preview->s.flags |= EF_NOT_SELECTABLE;
-    preview->s.renderfx |= RF_NO_UBERSPLAT;
-    /* SP_CallSpawn binds the normal building sight radius. A construction
-     * preview is only an order marker; it must not reveal terrain before the
-     * worker reaches the site and starts the real building. */
-    preview->s.flags &= ~EF_FOW_REVEALER;
-    preview->runtime.sight_radius.day = 0.0f;
-    preview->runtime.sight_radius.night = 0.0f;
+    preview->svflags = SVF_OWNER_ONLY;
+    preview->s.flags = EF_NOT_SELECTABLE |
+        (!data || !data->moveTypeName || strcmp(data->moveTypeName, "float") ? EF_GROUND_CONFORM : 0);
+    preview->s.renderfx = RF_NO_UBERSPLAT;
+    G_InitializeUnitTeamColor(preview);
+    G_ResetUnitAnimationProperties(preview);
+    M_CheckGround(preview);
     gi.LinkEntity(preview);
 
     /* Retail's Construction Site Indicator is the normal building model made
@@ -54,12 +61,16 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
     preview->aiflags |= AI_HOLD_FRAME;
     preview->vertex_color = MAKE(color32_t, 255, 255, 255, WC3_BUILD_SITE_INDICATOR_ALPHA);
     G_SetUnitFlag(preview, UNIT_FLAG_VERTEX_COLOR_SET, true);
+    if (data) preview->pathtex = M_LoadPathTex(data->pathingTexture);
     if (!G_DisplaceBuildOccupants(builder, preview)) {
 #ifdef WC3_DEBUG_BUILD
         fprintf(stderr, "WC3_BUILD preview-displace-incomplete worker=%ld preview=%ld id=%.4s\n",
                 (long)(builder - g_edicts), (long)(preview - g_edicts), (cstring_t)&building_id);
 #endif
     }
+    /* Release the temporary footprint right after displacement so the preview never leaks
+     * pathtex memory or blocks nearby unit exits and static pathing bakes. */
+    if (preview->pathtex) { gi.MemFree(preview->pathtex); preview->pathtex = NULL; }
 #ifdef WC3_DEBUG_BUILD
     fprintf(stderr, "WC3_BUILD preview-create worker=%ld preview=%ld id=%.4s point=(%.1f,%.1f)\n",
             (long)(builder - g_edicts), (long)(preview - g_edicts), (cstring_t)&building_id,
