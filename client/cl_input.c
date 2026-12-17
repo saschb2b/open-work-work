@@ -119,9 +119,13 @@ static struct { cstring_t name; int button; } const gamepad_button_names[] = { /
     {"lt", CL_GAMEPAD_LT}, {"rt", CL_GAMEPAD_RT},
 };
 #define CL_GAMEPAD_ROLE_COUNT (sizeof(gamepad_button_names) / sizeof(*gamepad_button_names))
-static char gamepad_bind_held[256][CL_GAMEPAD_BIND_LEN];
+static char gamepad_bind_held[MAX_KEYS][CL_GAMEPAD_BIND_LEN];
 
 static int CL_GamepadKeyForButton(int button) {
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (button >= SDL_CONTROLLER_BUTTON_PADDLE1 && button <= SDL_CONTROLLER_BUTTON_PADDLE4)
+        return K_JOY_PADDLE1 + button - SDL_CONTROLLER_BUTTON_PADDLE1;
+#endif
     FOR_LOOP(i, CL_GAMEPAD_ROLE_COUNT)
         if (gamepad_button_names[i].button == button) return K_JOY_A + (int)i;
     return -1;
@@ -159,7 +163,9 @@ keyCode_t CL_GamepadSlotKey(int slot, bool *sony) {
     if (!CL_GamepadLayer()) return 0;
     char command[32];
     snprintf(command, sizeof(command), "padslot %d", slot);
-    for (int key = K_JOY_A; key <= K_JOY_RT; key++) {
+    /* Prefer a face label when the grip duplicates it. A dedicated paddle shortcut gets its own prompt. */
+    FOR_LOOP(i, CL_GAMEPAD_ROLE_COUNT + 4) {
+        int const key = i < CL_GAMEPAD_ROLE_COUNT ? K_JOY_A + i : K_JOY_PADDLE1 + i - CL_GAMEPAD_ROLE_COUNT;
         if (strcasecmp(Key_GetBinding(key, KEY_MOD_CTRL), command)) continue;
         *sony = CL_GamepadSonyLabels();
         return key;
@@ -175,26 +181,32 @@ static void CL_GamepadSlot_f(void) {
 
 static void CL_GamepadRunBound(int key, bool down, uint32_t time) {
     char cmd[CL_GAMEPAD_BIND_LEN + 32];
-    cstring_t kb;
+    char *held = gamepad_bind_held[key];
     if (down) {
         cstring_t binding = CL_GamepadBinding((keyCode_t)key);
         if (!*binding) return;
-        strlcpy(gamepad_bind_held[key], binding, sizeof(gamepad_bind_held[key]));
-        kb = gamepad_bind_held[key];
-        if (*kb == '+') snprintf(cmd, sizeof(cmd), "%s %i %u", kb, key, time);
-        else strlcpy(cmd, kb, sizeof(cmd));
-    } else {
-        kb = gamepad_bind_held[key];
-        if (*kb != '+') { gamepad_bind_held[key][0] = '\0'; return; }
-        snprintf(cmd, sizeof(cmd), "-%s %i %u", kb + 1, key, time);
-        gamepad_bind_held[key][0] = '\0';
+        strlcpy(held, binding, CL_GAMEPAD_BIND_LEN);
     }
+    if (*held != '+') {
+        if (down) Cmd_ExecuteString(held);
+        else *held = '\0';
+        return;
+    }
+    /* A paddle mirroring a face button can take over a hold. Only the first press and last release count. */
+    for (int other = K_JOY_PADDLE1; other <= K_AUX32; other++) {
+        if (key == other || (!Key_IsPaddle(key) && !Key_IsPaddle(other))) continue;
+        if (strcasecmp(held, gamepad_bind_held[other])) continue;
+        if (!down) *held = '\0';
+        return;
+    }
+    snprintf(cmd, sizeof(cmd), "%c%s %i %u", down ? '+' : '-', held + 1, key, time);
+    if (!down) *held = '\0';
     Cmd_ExecuteString(cmd);
 }
 
 /* Run the bound command for a controller key, pairing each down with one up. */
 static void CL_GamepadKey(int key, bool down, uint32_t ts) {
-    if (key < 0 || key > 255) return;
+    if (key < 0 || key >= MAX_KEYS) return;
     if (down == (gamepad_bind_held[key][0] != '\0')) return;
     CL_GamepadRunBound(key, down, ts);
 }
@@ -205,7 +217,7 @@ static void CL_GamepadPress(int button, bool down, uint32_t ts) {
 
 /* Release held +commands when the pad disappears so they cannot stay stuck. */
 static void CL_GamepadReleaseBound(void) {
-    FOR_LOOP(i, 256)
+    FOR_LOOP(i, MAX_KEYS)
         if (gamepad_bind_held[i][0]) CL_GamepadRunBound((int)i, false, SDL_GetTicks());
 }
 
@@ -1154,7 +1166,7 @@ static void CL_GamepadCommand_f(void) {
 /* True when a mouse command was triggered by a controller key (JOY*, AUX*). */
 static bool CL_GamepadKeyCommand(int role, bool down) {
     int const key = Cmd_Argc() >= 2 ? atoi(Cmd_Argv(1)) : 0;
-    if (key < K_JOY_A || key > K_AUX32) return false;
+    if (!Key_IsPaddle(key) && (key < K_JOY_A || key > K_AUX32)) return false;
     CL_GamepadRole(role, down, CL_GamepadCommandTime());
     return true;
 }
@@ -5225,4 +5237,6 @@ TEST(client_input, gamepad_right_stick_scrolls_menu_at_virtual_cursor) {
     gamepad = old_pad; mouse = old_mouse; menu = old_menu; cls = old_cls;
 }
 #include "cl_gamepad_test.inc"
+#include "cl_gamepad_paddle_test.inc"
+#include "cl_gamepad_trackpads_test.inc"
 #endif

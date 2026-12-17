@@ -87,6 +87,8 @@ static void pad_test_run(void (*run)(void)) {
         T_EQ(SDL_JoystickDetachVirtual(idx), 0);
     }
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    /* A direct IN_SelectDown in a later test must not inherit the last controller key in Cmd_Argv(1). */
+    Cmd_ExecuteString("");
     SCR_ShowLocalNotification(NULL);
     SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
     SDL_SetModState(mods);

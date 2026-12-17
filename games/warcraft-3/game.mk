@@ -297,6 +297,7 @@ profile-map: $(BINARY) xctraceprof
 # Headless launcher, campaign catalog, and binding-generator checks.
 test-render-harness: fdfbindgen mpqtool
 	python3 tests/test_list_setup_mpq.py
+	python3 tests/test_steam_controller.py
 	python3 tests/test_check_wc3_ability_registry.py
 	python3 tests/test_parity_launcher.py
 	python3 tests/test_parity_maps.py

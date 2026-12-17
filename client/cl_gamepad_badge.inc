@@ -31,7 +31,8 @@ static void SCR_GamepadBadge(uiFrame_t const *frame, rect_t const *screen) {
     int const slot = UI_CommandSlot(frame);
     keyCode_t const key = slot ? CL_GamepadSlotKey(slot, &sony) : 0;
     if (!key) return;
-    cstring_t const label = pad_labels[key - K_JOY_A][sony];
+    static cstring_t const paddles[] = { "P1", "P2", "P3", "P4" };
+    cstring_t const label = Key_IsPaddle(key) ? paddles[key - K_JOY_PADDLE1] : pad_labels[key - K_JOY_A][sony];
     float const h = screen->h * 0.41f, w = h * MAX(1.0f, 0.52f * strlen(label) + 0.32f);
     rect_t box = { screen->x, screen->y + screen->h - h, w, h };
     re.DrawFill(&box, MAKE(color32_t, 178, 149, 91, 255));
@@ -43,7 +44,8 @@ static void SCR_GamepadBadge(uiFrame_t const *frame, rect_t const *screen) {
     }
     font_t const *font = SCR_LocalNotificationFont();
     if (!font) return;
-    color32_t const ink = !sony && key <= K_JOY_Y ? pad_face_colors[key - K_JOY_A] : COLOR32_WHITE;
+    bool const face = !sony && key >= K_JOY_A && key <= K_JOY_Y;
+    color32_t const ink = face ? pad_face_colors[key - K_JOY_A] : COLOR32_WHITE;
     drawText_t text = { .font = font, .text = label, .rect = box, .textWidth = box.w, .color = ink,
         .halign = FONT_JUSTIFYCENTER, .valign = FONT_JUSTIFYMIDDLE };
     re.DrawText(&text);
