@@ -576,7 +576,8 @@ static bool brilliance_item_concealed(edict_t const *unit) {
 /* Fog and detection are viewer state. The Brilliance exception applies only to its recipient. */
 static bool aura_unit_active(edict_t const *unit, bool allow_hidden) {
     return unit && unit->inuse && !M_IsDead(unit) &&
-           !(unit->svflags & SVF_STATIC_SCENERY) &&
+           !(unit->svflags & (SVF_STATIC_SCENERY | SVF_OWNER_ONLY)) &&
+           !G_GetConstruction(unit) &&
            (!(unit->s.renderfx & RF_HIDDEN) || allow_hidden) &&
            !(unit->aiflags & AI_ILLUSION) &&
            !S_UnitPolymorphed(unit) && !S_UnitIsCycloned(unit) &&
@@ -843,7 +844,7 @@ static void regen_aura_record_source(edict_t *source) {
     regenAuraSource_t *entry = regen_sources + regen_source_count;
     auraAbilityRef_t owned[AURA_OWNED_COUNT];
     bool has_combat_aura = false;
-    if (!source->data.UnitAbilities && !source->unit_state) return;
+    if ((!source->data.UnitAbilities && !source->unit_state) || (source->svflags & SVF_OWNER_ONLY)) return;
     aura_resolve_owned_abilities(source, owned);
     entry->source = source;
     entry->life_orc = owned[AURA_OWNED_LIFE_ORC];
@@ -913,7 +914,7 @@ static auraScanClass_t regen_aura_visit(edict_t *ent) {
     bool const effect = art == ID_BRILLIANCE || art == ID_DEVOTION_AURA || art == ID_UNHOLY_AURA ||
         art == ID_ENDURANCE_AURA || art == ID_VAMPIRIC_AURA || art == ID_THORNS_AURA || art == ID_TRUESHOT_AURA ||
         art == ID_REGEN_LIFE_ORC || art == ID_REGEN_LIFE_BLIGHT || art == ID_REGEN_MANA;
-    if (!ent->data.UnitAbilities && !ent->unit_state && !effect)
+    if ((!ent->data.UnitAbilities && !ent->unit_state && !effect) || (ent->svflags & SVF_OWNER_ONLY))
         return AURA_SCAN_NONE;
     regen_aura_record_source(ent);
     regen_aura_record_effect(ent);
