@@ -855,7 +855,8 @@ static uint32_t item_random_tileset_critter(char tileset) {
         cstring_t tilesets;
         if (!unit->id || !unit->valid || !unit->race || strcasecmp(unit->race, "critters")) continue;
         balance = G_UnitBalance(unit->id);
-        if (balance->id != unit->id || !(tilesets = balance->tilesets) || !*tilesets ||
+        tilesets = balance->tilesets && *balance->tilesets ? balance->tilesets : G_UnitUI(unit->id)->tilesets;
+        if (balance->id != unit->id || !tilesets || !*tilesets ||
             (!strchr(tilesets, tileset) && !strchr(tilesets, '*'))) continue;
         if ((uint32_t)G_Rand() % ++count == 0) selected = unit->id;
     }

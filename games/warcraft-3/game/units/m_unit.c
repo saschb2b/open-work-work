@@ -2086,7 +2086,7 @@ bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
     /* #1553: 1.29.2 fires the issued point event for ORDER_ID_PATROLLING, then refuses it: the native answers false
      * and the unit's order reads as before (0 for an idle Footman, patrol-order-id.j). The engine fired nothing. */
     if (id == ORDER_ID_PATROLLING) return unit_publish_point_events(self, id, point), false;
-    if (G_UnitIsBuilding(id)) return G_IssueBuildOrder(self, id, point);
+    if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssueBuildOrder(self, id, point);
     return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issueorder(self, G_OrderId2String(id), point);
 }
 

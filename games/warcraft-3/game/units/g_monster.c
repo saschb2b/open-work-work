@@ -617,12 +617,11 @@ static void unit_spawn_combat(edict_t *self) {
 void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
     unit_spawn_base(self);
     unit_spawn_combat(self);
-    if ((self->pathtex = M_LoadPathTex(self->data.UnitData->pathingTexture))) {
-        /* Buildings: collide by footprint (their collisionSize is ~0). */
-        if (self->runtime.flags & UNIT_BALANCE_BUILDING) {
-            self->collision = get_unit_collision(self->pathtex);
-        }
-    }
+    /* Only buildings own a footprint pathing texture; a building-derived unit
+     * with ubdg=0 keeps its base pathTex in UnitData but moves by collision. */
+    if ((self->runtime.flags & UNIT_BALANCE_BUILDING) &&
+        (self->pathtex = M_LoadPathTex(self->data.UnitData->pathingTexture)))
+        self->collision = get_unit_collision(self->pathtex);
     /* The client building-placement preview needs the gameplay collision radius,
      * not the selection-circle radius in s.radius, to paint live-unit blockers. */
     self->s.collision = self->collision;

@@ -128,6 +128,22 @@ are in the SLK; they land in `targetsAllowedText` and the override row gets the 
 `G_NormalizeArmorType`, while string-typed FourCC edits such as `udaa` (`defaultActiveAbility`) decode a 4-character rawcode
 or clear the field on empty/`"_"` (`wc3_w3u_udaa_uarm.*`).
 
+Thirteen unit fields moved between SLK tables from Reign of Chaos to The Frozen Throne: `ubdg` (`isbldg`), `upap`
+(`preventPlace`), `upar` (`requirePlace`), `util` (`tilesets`), and `unbr` (`nbrandom`) moved from `UnitUI` to `UnitBalance`;
+`ucol` (`collision`) and `utyp` (`type`) moved from `UnitData` to `UnitBalance`; and `ucpt` (`castpt`), `ucbs` (`castbsw`),
+`uimz` (`impactZ`), and `ulpx`/`ulpy`/`ulpz` (`launchX/Y/Z`) moved from `UnitData` to `UnitWeapons`. `UnitsMetaData` lists
+both owning rows for each of those codes (TFT first, RoC second), and `ApplyMapObjectTypedField` matches `(modID, row_offset)`
+so `war3map.w3u` edits (including clearing to `0`, `false`, or `""`) update both rows and can never be shadowed by an
+un-updated sibling column (`wc3_w3u_dual_table.*`). Measured in retail 1.29.2 (#2796): setting `ubdg=0` on a TFT building
+(`ugrv`, `hhou`) clears `UNIT_TYPE_STRUCTURE` for both `IsUnitIdType` and `IsUnitType`, lets the unit move when `umvs`/`umvt`
+allow it without baking a static footprint (`G_SpawnUnitForm` loads `pathtex` only for buildings), still snaps `CreateUnit` to
+the build grid whenever `pathTex` remains non-empty, and still allows construction when listed in a builder's `Builds` (`ubui`,
+firing `EVENT_PLAYER_UNIT_CONSTRUCT_START` with `IsUnitType(..., UNIT_TYPE_STRUCTURE) == false`). Setting `ulpy=300` on an
+Archer (`earc`, stock `launchY=62`) shortened 450-range missile impact time from 1285 ms to 960 ms in 1.29.2. Note: in 1.29.2 a
+unit-derived structure (`hfoo` with `ubdg=1` keeping `spd=270`, `movetp="foot"`) can still walk unless immobilized by `spd=0`,
+`movetp="_"`, or Root; Open Work Work currently still sets `AI_IMMOBILE` at spawn on `G_UnitIsBuilding` types for rooted
+Ancient compatibility.
+
 Ability object edits from `war3map.w3a` land in `MAPINFO.originalAbilities` / `userCreatedAbilities` (w3a modifications include
 the level + data-pointer ints that w3u omits). `G_SetMapAbilityOverrides` builds `AbilityData_t` rows. `G_AbilityData` checks
 these exact-ID rows before falling back to the base-SLK/custom-ID remap. Ability apply currently covers

@@ -16,7 +16,7 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
     UnitData_t const *data;
     PATHSTR model_filename;
 
-    if (!builder || !location || !G_UnitIsBuilding(building_id)) return NULL;
+    if (!builder || !location || (!G_UnitIsBuilding(building_id) && !G_WorkerCanBuild(builder, building_id))) return NULL;
     preview = G_Spawn();
     if (!preview) return NULL;
     preview->class_id = preview->s.class_id = building_id;
