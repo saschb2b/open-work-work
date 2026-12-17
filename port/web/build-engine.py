@@ -16,7 +16,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 def sources(*directories, exclude=()):
     result = []
     for directory in directories:
-        result.extend((ROOT / directory).rglob("*.c"))
+        base = ROOT / directory
+        result.extend(p for p in base.rglob("*.c") if "tests" not in p.relative_to(base).parts)
     return sorted(p for p in result if p.name not in exclude)
 
 

@@ -201,7 +201,7 @@ was inactive. Rebuilding JASS without changing its behavior restored the same sk
 `ShowInterface(true)` ran for player 1, both sides returned to state 0, FOV 50, distance 1650, gameplay quaternion
 approximately `(-0.292,0,0,0.956)`. This was a stale module ABI, not a missing snapshot field.
 
-`JASS_HEADERS` in `games/warcraft-3/game.mk` now tracks the shared/game header dependency closure. Do not widen the
+The [shards' compiler dependency files](../../build-and-renderer-platforms.md#parallel-unity-shards) track the shared/game headers. Do not widen the
 network structs or force the client UI to game mode to mask this failure.
 
 Regression checks:
@@ -215,7 +215,7 @@ make test
 The VM test sends the real cancel command through the event queue, uses a nonmatching connection/map slot, checks an
 unrelated player's cancel does nothing, and asserts gameplay UI flags, control, target, FOV, distance and quaternion.
 `net.cinematic_cleanup_restores_camera_and_ui_samples` separately checks serialization through `CL_ParseServerMessage`.
-The build test uses `make -n -W <header>`; removing `JASS_HEADERS` makes it fail on `common/shared.h`.
+The build test uses `make -n -W <header>` to verify that an edit to e.g. `common/shared.h` rebuilds the VM.
 
 For bounded campaign verification, create a config containing 150 `wait` lines, `cmd cancel`, 80 more `wait` lines,
 then `screenshot`. Launch once without `-tft` and once with it:

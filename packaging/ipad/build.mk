@@ -93,7 +93,7 @@ SHARED_SRCS := $(shell find shared -name '*.c' | sort) vendor/blast/blast.c
 JASS_SRCS := $(shell find games/warcraft-3/jass -name '*.c' | sort)
 SHEET_SRCS := games/warcraft-3/sheet/parser.c games/warcraft-3/sheet/sheet.c
 RENDERER_SRCS := $(shell find renderer games/warcraft-3/renderer -name '*.c' | sort) common/mpq.c
-GAME_SRCS := $(shell find games/warcraft-3/game games/warcraft-3/common -name '*.c' ! -name 'world_w3.c' | sort) common/mpq.c
+GAME_SRCS := $(shell find games/warcraft-3/game games/warcraft-3/common -name '*.c' ! -path '*/game/tests/*' ! -name 'world_w3.c' | sort) common/mpq.c
 MENU_SRCS := $(shell find games/warcraft-3/menu games/warcraft-3/common -name '*.c' ! -name 'world_w3.c' | sort) common/mpq.c
 # NOTE: common/main.c stays in the app unity. SDL2main provides the platform
 # main() and calls our SDL_main (SDL_main.h renames our main); dropping
