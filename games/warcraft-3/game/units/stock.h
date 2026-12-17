@@ -35,6 +35,20 @@ void G_ClearShopView(shopView_t *view);
 bool G_ShopArrowInView(uint32_t player, edict_t const *arrow);
 void G_BeginShopSelectUser(edict_t *player, edict_t *shop);
 
+/* Aggregated availability across multi-selected shops in the focused subgroup. */
+typedef struct {
+    bool has_patron;
+    int32_t max_stock;
+    uint32_t delay_start, delay_end;
+} shopSubgroupStock_t;
+
+bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, shopStockItem_t *out);
+bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors);
+bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, bool report_errors);
+uint32_t G_ShopSelectedSubgroup(gameClient_t *client, edict_t *main, edict_t **out, uint32_t max_out);
+shopSubgroupStock_t G_ShopSubgroupStock(gameClient_t *client, edict_t *shop, uint32_t id, bool item);
+bool G_ShopButtonCommand(edict_t *clent, edict_t *producer, cstring_t classname);
+
 #define SHOP_OPEN_DELAY 2000 // ms; 1.29.2's Goblin Merchant sold nothing until after 2 s from its creation, on Lost Temple and when made at 10 s (shop-restock.j, #1767); G_ShopPurchaseItem
 
 #endif
