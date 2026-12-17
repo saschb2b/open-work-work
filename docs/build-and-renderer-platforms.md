@@ -199,7 +199,8 @@ The Warcraft III build defines its `WC3` game selector on every module and appli
 
 ## JASS Header Dependencies
 
-WC3's `libjass` directly includes game structs through `jass.h -> game/g_local.h`. Header changes must rebuild it even
+The VM header passes opaque game pointers. Only `jdo.c` and `jitem.c` need `game/g_local.h` to read game structs.
+Layout changes must rebuild those translation units even
 when no JASS source changes. The compiler records the actual game, common and server headers in the JASS shards'
 dependency files. `make test-jass-build` verifies the dependency using pretend-new timestamps. A stale VM after the entity-state
 trim caused ESC to move cutscene units but skip local-player camera/UI cleanup; see

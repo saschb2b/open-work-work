@@ -11,6 +11,7 @@
  */
 #include "jass.h"
 #include "jparser.h"
+#include <stdlib.h>
 
 #define JASS_CHECK_SLACK 64 // symbols; the table's room beyond twice the declarations, so a probe ends soon
 

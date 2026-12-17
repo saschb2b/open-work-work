@@ -1,4 +1,4 @@
-#include "g_local.h"
+#include "game_cache.h"
 #include "common/w3_campaign.h"
 #include "units/inventory_size.h"
 

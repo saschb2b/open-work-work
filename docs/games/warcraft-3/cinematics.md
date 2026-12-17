@@ -191,7 +191,7 @@ test covers this event-owner/local-player split through a nested
 
 **ESC moves units but leaves both the cinematic camera and cinematic HUD active:**
 After the entity/player contract trim (#162), an incremental build could leave `libjass` compiled against the old
-`edict_t`/`GAMECLIENT` layout. `jass.h` includes `game/g_local.h`; `jass_eventplayer()` dereferences `unit->client->ps`,
+`edict_t`/`GAMECLIENT` layout. `jass_eventplayer()` in `jdo.c` dereferences `unit->client->ps`,
 but the original JASS make rule tracked only JASS sources and `libshared`, not game/common headers.
 The trigger's global actions still ran, while `GetLocalPlayer()` guards failed for camera/UI cleanup.
 

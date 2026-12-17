@@ -14,6 +14,14 @@
 #include "jass/jass.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
+edict_t *make_hero(uint32_t class_id, float hp, float mana, float x, float y);
+
+static inline uint32_t unit_team_color(edict_t const *unit) {
+    uint32_t const encoded = unit
+        ? (unit->s.effect_flags & EFX_TEAM_COLOR_MASK) >> EFX_TEAM_COLOR_SHIFT : 0;
+    return encoded ? encoded - 1u : 0;
+}
+
 void reset_entities(void);
 void reset_test_state(void);
 void setup_test_pathmap(uint32_t width, uint32_t height, uint8_t const *cells);

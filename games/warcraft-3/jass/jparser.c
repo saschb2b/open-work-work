@@ -2,6 +2,7 @@
 #include "jass.h"
 #include <ctype.h>
 #include <setjmp.h>
+#include <stdlib.h>
 
 #define ALLOC(type) jass_alloc(sizeof(type))
 #define FREE(val) SAFE_DELETE(val, jass_free)

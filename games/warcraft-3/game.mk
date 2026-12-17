@@ -556,6 +556,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 
 .PHONY: test-jass-build
 test-jass-build: $(JASS_LIB)
+	@printf '%s\n' '#include "jass/jass.h"' '#ifdef g_local_h' '#error VM declarations depend on game internals' '#endif' | $(CC) $(WC3_CFLAGS) -Werror -fsyntax-only -x c -
 	+@sh tests/test_jass_build.sh $(JASS_LIB)
 
 # ---------------------------------------------------------------------------
