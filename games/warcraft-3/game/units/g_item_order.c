@@ -9,6 +9,7 @@
  * target mode the client had. docs/games/warcraft-3/script-item-use.md.
  */
 #include "g_local.h"
+#include "hud/command_card_refresh.h"
 #include "skills/s_skills.h"
 #include "script_order.h"
 #include "jass/jass.h"
@@ -102,8 +103,12 @@ static bool G_UseItemSelected(edict_t *clent, edict_t *unit, edict_t *item, spel
     bool const taken = aim->type == SPELL_TARGET_UNIT ? S_SpellEntityTarget(clent, aim->entity) :
         aim->type == SPELL_TARGET_POINT && client->menu.on_location_selected &&
         client->menu.on_location_selected(clent, &aim->point);
-    /* an answered prompt may stay armed for a Shift chain; nobody is holding Shift here */
-    if (client->menu.on_entity_selected || client->menu.on_location_selected) G_CancelTargetMode(clent);
+    /* An answered prompt may stay armed for a Shift chain; clear synthetic callbacks without
+     * emitting svc_cursor or Get_Commands_f to the player's live HUD (#2789). */
+    if (client->menu.on_entity_selected || client->menu.on_location_selected) {
+        S_AbilityTargetModeExit(clent);
+        memset(&client->menu, 0, sizeof(client->menu));
+    }
     return taken;
 }
 
@@ -130,7 +135,12 @@ bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim) {
     FOR_LOOP(i, count) G_DeselectEntity(client, old[i]);
     G_SelectEntity(client, unit);
     /* TODO: a unit no player can select (Locust, hidden) cannot be the caster of this path; such a use is refused. */
+    /* Suppress HUD/cursor packets while borrowing the owner's command client so scripted item
+     * use never wipes an open Build/Hero Skills submenu or placement ghost (#2789). */
+    clientMenuUISuppress_t suppress;
+    G_PushClientMenuUISuppress(&suppress, clent);
     if (G_GetMainSelectedUnit(client) == unit) taken = G_UseItemSelected(clent, unit, item, aim, code);
+    G_PopClientMenuUISuppress(&suppress);
     G_DeselectEntity(client, unit);
     FOR_LOOP(i, count) G_SelectEntity(client, old[i]);
     if (main) G_FocusSelectedUnit(client, main);

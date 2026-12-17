@@ -3,6 +3,7 @@
  * subgroup (same class_id as the main selected shop), keeps the card button enabled with max(stock)
  * when any peer has a patron and stock, and suppresses partial-failure errors once any shop succeeds. */
 #include "units/stock.h"
+#include "hud/command_card_refresh.h"
 
 uint32_t G_ShopSelectedSubgroup(gameClient_t *client, edict_t *main, edict_t **out, uint32_t max_out) {
     edict_t *ordered[WC3_SELECTION_MAX];
@@ -98,7 +99,7 @@ bool G_ShopButtonCommand(edict_t *clent, edict_t *producer, cstring_t classname)
         } else {
             G_ShopPurchaseUnit(clent, eligible[0], merchandise_id);
         }
-        Get_Commands_f(clent);
+        G_RefreshCommandCardPreservingMode(clent);
         return true;
     }
 
@@ -116,6 +117,6 @@ bool G_ShopButtonCommand(edict_t *clent, edict_t *producer, cstring_t classname)
         else G_ShopPurchaseUnitEx(clent, report, merchandise_id, true);
     }
     if (is_item && bought) Get_Portrait_f(clent);
-    Get_Commands_f(clent);
+    G_RefreshCommandCardPreservingMode(clent);
     return true;
 }

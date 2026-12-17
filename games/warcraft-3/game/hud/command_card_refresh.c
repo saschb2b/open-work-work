@@ -68,13 +68,32 @@ void G_UpdateClientCommandCards(void) {
 }
 
 /* Refresh a client's command card immediately when idle, or defer via commands_dirty while
- * build placement, target mode or a submenu owns client->menu (#2768). */
+ * build placement, target mode or a submenu owns client->menu (#2768, #2789). */
 void G_RefreshCommandCardPreservingMode(edict_t *clent) {
     gameClient_t *client = clent ? clent->client : NULL;
     if (!client) return;
-    if (client->menu.on_entity_selected || client->menu.on_location_selected || client->menu.refresh) {
-        G_InvalidateCommands(client);
+    G_InvalidateCommands(client);
+    if (client->menu.on_entity_selected || client->menu.on_location_selected ||
+        client->menu.refresh || client->menu.cmdbutton)
         return;
-    }
     Get_Commands_f(clent);
+}
+
+static clientMenuUISuppress_t *menu_ui_suppress;
+
+void G_PushClientMenuUISuppress(clientMenuUISuppress_t *scope, edict_t const *clent) {
+    scope->clent = clent;
+    scope->outer = menu_ui_suppress;
+    menu_ui_suppress = scope;
+}
+
+void G_PopClientMenuUISuppress(clientMenuUISuppress_t const *scope) {
+    assert(menu_ui_suppress == scope);
+    menu_ui_suppress = scope->outer;
+}
+
+bool G_ClientMenuUISuppressed(edict_t const *clent) {
+    for (clientMenuUISuppress_t const *s = menu_ui_suppress; clent && s; s = s->outer)
+        if (s->clent == clent) return true;
+    return false;
 }

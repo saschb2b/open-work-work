@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "hud/command_card_refresh.h"
 #include "units/construction_finish.h"
 #include "units/stock.h"
 #include "g_minimap_markers.h"
@@ -1251,7 +1252,8 @@ CLIENTCOMMAND(Smart) {
             G_SendPointConfirmation(clent, &click_point, false);
         G_QueueOrderSound(G_GetMainControllableUnit(client));
         if (rallied) G_PlayUISoundForPlayer(clent, "RallyPointPlace");
-        Get_Commands_f(clent);
+        /* Preserve open Build/Hero Skills submenus on entity right-click, matching CMD_SmartPoint (#2789). */
+        G_RefreshCommandCardPreservingMode(clent);
     }
 }
 
@@ -1668,7 +1670,7 @@ CLIENTCOMMAND(Give) {
         G_CheatPrintf(clent, "WC3: unsupported give target '%s'", argv[1]);
         return;
     }
-    Get_Commands_f(clent);
+    G_RefreshCommandCardPreservingMode(clent);
     Get_Portrait_f(clent);
 }
 
@@ -2233,10 +2235,8 @@ CLIENTCOMMAND(Inventory) {
     /* HUD serialization is only valid after ClientBegin; disconnected slots retain authoritative state only. */
     if (client->connected) {
         Get_Portrait_f(clent);
-        /* Targeted inventory spells arm callbacks on the command client. A
-         * command-card rebuild clears those callbacks before the player can
-         * choose a point or unit target (for example, Flare Gun). */
-        if (!G_TargetModeActive(client)) Get_Commands_f(clent);
+        /* Preserve both targeted item prompts and open Build/Hero Skills submenus (#2789). */
+        G_RefreshCommandCardPreservingMode(clent);
     } else {
         G_InvalidateCommands(client);
     }

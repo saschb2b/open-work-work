@@ -163,11 +163,10 @@ static void G_ApplyItemStats(edict_t *unit, edict_t const *item, bool apply) {
         S_AbilityMessage(unit, apply ? A_ITEM_ADD : A_ITEM_REMOVE, &call);
     }
     S_AuraProviderOwnershipChanged(unit);
-    /* The info panel shows the new stats right away, not at the next selection. */
-    FOR_LOOP(i, game.max_clients) {
-        if (game.clients[i].connected && G_IsEntitySelected(game.clients + i, unit))
-            game.clients[i].selection_dirty = true;
-    }
+    /* Fix (#2789): setting selection_dirty ran G_SyncClientSelection -> Get_Commands_f and
+     * closed open Build/Hero Skills submenus and placement mode; invalidate panel and card instead. */
+    G_InvalidateUnitInfoPanel(unit);
+    G_InvalidateUnitCommands(unit);
 }
 
 void SP_SpawnItem(edict_t *self) {

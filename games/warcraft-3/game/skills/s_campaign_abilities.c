@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "hud/command_card_refresh.h"
 
 static void campaign_status_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
@@ -302,7 +303,7 @@ static intptr_t submerge_ability(edict_t *ent, abilityMsg_t msg, abilityCall_t c
             if (S_CastNoTargetSpell(unit, unit_code)) executed = true;
         }
         if (!executed && invalid_water) G_ShowCommandErrorKey(call->entity, "Cantsubmergethere", NULL);
-        if (executed) Get_Commands_f(call->entity);
+        if (executed) G_RefreshCommandCardPreservingMode(call->entity);
         return executed;
     }
     case A_ORDER:

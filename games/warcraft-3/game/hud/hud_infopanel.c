@@ -1755,7 +1755,7 @@ void Get_Commands_f(edict_t *ent) {
     gameCommandButton_t unit_buttons[12];
     uint8_t count;
 
-    if (!ent || !ent->client) return;
+    if (!ent || !ent->client || G_ClientMenuUISuppressed(ent)) return;
     G_UpdateShopPatronEffect(ent->client);
     G_UpdateRallyIndicator(ent->client);
     ent->client->commands_dirty = false;
