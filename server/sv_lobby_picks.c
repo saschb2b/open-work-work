@@ -60,9 +60,11 @@ static cstring_t SV_LobbyPickRefusal(uint32_t clientnum, uint32_t slotnum, lobby
         return "team";
     if (pick->color != slot->color && (!(slot->picks & LOBBY_PICK_COLOR) || pick->color >= MAP_WIDE_PLAYER_SLOTS))
         return "colour";
-    /* A player back from the observers plays its colour again, so it too must be one nobody else plays. */
-    if ((pick->color != slot->color || slot->team == LOBBY_TEAM_OBSERVER) && pick->team != LOBBY_TEAM_OBSERVER &&
-        SV_LobbyColorHeld(slotnum, pick->color))
+    /* A player back from the observers plays its colour again on a free map, so it must be one nobody else plays.
+     * Under custom forces (LOBBY_PICK_SEAT) SV_LobbyMoveSeat moves into a force slot instead of reusing the observer
+     * row's colour, so another slot holding that colour must not block returning from Observers. */
+    if ((pick->color != slot->color || (slot->team == LOBBY_TEAM_OBSERVER && !(slot->picks & LOBBY_PICK_SEAT))) &&
+        pick->team != LOBBY_TEAM_OBSERVER && SV_LobbyColorHeld(slotnum, pick->color))
         return "colour";
     if (pick->handicap != slot->handicap && !(slot->picks & LOBBY_PICK_HANDICAP))
         return "handicap";

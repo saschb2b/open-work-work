@@ -181,6 +181,32 @@ force (`lobby_seat 255`). A free map's
 observer row still offers nothing. Tests: `server_lobby_observer_seats.*` (`make test-server-net`) and
 `menu_lobby_start.a_forces_map_*` (`make test-menu`).
 
+### Clicking force and observer headers
+
+Measured in 1.29.2 (`tools/oww.py retail`, 2026-12-17, issue #2766) on `(10)ExtremeCandyWar2004`, `(4)WarChasers`
+(with and without Full Observers) and Single Player Custom Game (`(4)WarChasers`):
+
+- Hovering a force header (`The Horde`, `The Alliance`, `The Heroes`, `Dungeon Denizens`) or `Observers:` over its
+  text turns the gold label (`StandardLabelTextTemplate`) white (`FontHighlightColor 1.0 1.0 1.0 1.0`); empty space
+  to the right of the text does not highlight or accept clicks.
+- Clicking another force's header moves the player to that force's first open slot; clicking the player's own force
+  header cycles to the next open slot in that force (wrapping around, skipping occupied, computer and closed slots).
+- Under Full Observers, clicking `Observers:` moves the player to the first open observer row, clicking `Observers:`
+  again cycles open observer rows, and clicking a force header returns to that force's first open slot.
+- A full force (`Dungeon Denizens`, computer only) still highlights white on hover and refuses clicks silently. Start
+  countdown locks moves (`Game starting in 5 ...`), and Lock Teams and Fixed Player Settings do not prevent clicking
+  headers. Single-player Custom Game behaves the same way locally.
+
+Here `GameSetup_DrawHeader` sizes each `CreateGameForce%u` `FT_TEXT` frame to its measured text width (clamped clear
+of `TeamSetupScrollBar`), sets `menu_game_setup_force <team>` (`LOBBY_TEAM_OBSERVER` for the observer header) and
+enables it while the local player holds a `LOBBY_PICK_SEAT` pick not locked by countdown or a saved lobby.
+`UI_FrameText` draws hovered clickable `FT_TEXT` frames in `Font.HighlightColor`. Clicking calls
+`GameSetup_SelectForce` -> `GameSetup_SetSlotTeam`, sending `lobby_seat <team>` in network lobbies or moving
+`setup.local_slot` locally in single-player Custom Game (`GameSetup_MoveLocalSeat`). `SV_LobbyPickRefusal` skips the
+free-map observer-rejoin colour check for `LOBBY_PICK_SEAT` slots so returning from an observer row whose colour
+matches a playing slot still moves into the target force slot. Tests: `menu_lobby_force_header.*` (`make test-menu`),
+`server_lobby_seat_cycle.*` and `server_lobby_observer_seats.*` (`make test-server-net`).
+
 ## Start
 
 A LAN or Internet host's Start is refused with a box (red icon, OK) until the lobby can play, as 1.29.2's is

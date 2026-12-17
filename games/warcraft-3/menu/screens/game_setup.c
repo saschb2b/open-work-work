@@ -707,7 +707,7 @@ static void GameSetup_SlotName(mapPlayer_t const *player, gameSetupSlotConfig_t 
         return;
     }
     out[0] = '\0';
-    if (type == GAME_SETUP_SLOT_OPEN) {
+    if (type == GAME_SETUP_SLOT_OPEN && player) {
         GameSetup_ResolveMapString(player->playerName, out, out_size);
     }
     if (!out[0]) {
@@ -931,12 +931,36 @@ static bool GameSetup_PlaceLine(frameDef_t *frame, uint32_t line) {
     return shown;
 }
 
-/* A force's name over its slots, as the W3I names it, or "Observers:" over the observer rows (GameSetup_BuildLines;
- * TODO: "Referees:" under Referees is GlobalStrings' COLON_REFEREES, not measured). The original has no FDF for this
- * line; it is a label text (StandardLabelTextTemplate, as the screen's other captions) one slot row high. */
+/* Whether the local player may move to `team` (a force or LOBBY_TEAM_OBSERVER) by clicking its header. */
+static bool GameSetup_CanSelectForce(uint32_t team) {
+    if (setup.local_slot >= MAX_PLAYERS || !(GameSetup_SlotPicks(setup.local_slot) & LOBBY_PICK_SEAT) ||
+        !GameSetup_MayPick(setup.local_slot, LOBBY_PICK_TEAM))
+        return false;
+    return team == LOBBY_TEAM_OBSERVER ? GameSetup_ListsWatch(setup.local_slot) : team < GameSetup_TeamCount();
+}
+
+/* Measured width of a force header's text, clamped below the scrollbar so an interactive header matches retail
+ * 1.29.2's text-only hit box and never steals clicks from TeamSetupScrollBar. */
+static float GameSetup_HeaderWidth(frameDef_t const *text, float limit) {
+    refExport_t *renderer = mi.GetRenderer();
+    drawText_t dt = UI_FrameText(text, &MAKE(rect_t, 0, 0, limit, text->Height));
+
+    dt.textWidth = 0.0f, dt.flags = 0;
+    if (!renderer || !renderer->GetTextSize || !dt.font) return limit;
+    float const width = renderer->GetTextSize(&dt).x;
+    return width > 0.0f ? MIN(width, limit) : limit;
+}
+
+/* A force's name over its slots, as the W3I names it, or "Observers:"/"Referees:" over the observer rows
+ * (GameSetup_BuildLines). Previously a plain non-interactive FT_TEXT spanning the full row; in 1.29.2 hovering a
+ * header turns its text white (StandardLabelTextTemplate's FontHighlightColor) over the text width and clicking it
+ * moves the local player to the group's first open slot (or next open slot, wrapping, for the own group). */
 static void GameSetup_DrawHeader(uint32_t line) {
     uint32_t const force = setup.lines[line].index;
     frameDef_t const *template = UI_FindFrame("StandardLabelTextTemplate"), *row = setup.slots[0].frames.PlayerSlot;
+    frameDef_t const *bar = setup.team_setup.TeamSetupScrollBar;
+    float const limit = MAX(0.0f, row->Width - (bar ? bar->Width : 0.0f));
+    uint32_t const team = force < setup.map_info.num_teams ? force : LOBBY_TEAM_OBSERVER;
     frameDef_t *text = setup.headers[force];
     UINAME name;
 
@@ -950,7 +974,6 @@ static void GameSetup_DrawHeader(uint32_t line) {
         text->Font = template->Font;
         text->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
         text->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
-        UI_SetSize(text, row->Width, row->Height);
     }
     if (!GameSetup_PlaceLine(text, line))
         return;
@@ -959,6 +982,9 @@ static void GameSetup_DrawHeader(uint32_t line) {
     else
         snprintf(name, sizeof(name), "%s", UI_GetString(GameSetup_Options() & WC3_MAP_REFEREES ? "COLON_REFEREES" : "COLON_OBSERVERS"));
     UI_SetText(text, "%s", name);
+    UI_SetSize(text, GameSetup_HeaderWidth(text, limit), row->Height);
+    UI_SetOnClick(text, "menu_game_setup_force %u", (unsigned)team);
+    UI_SetEnabled(text, GameSetup_CanSelectForce(team));
 }
 
 static void GameSetup_DrawSlotConfig(uint32_t row_index) {
@@ -1695,6 +1721,31 @@ void GameSetup_OpenTeamMenu(uint32_t slot) {
     UI_TogglePopup(button);
 }
 
+/* Local seat move for single-player Custom Game (no server lobby runs until Start): mirrors SV_LobbyMoveSeat so
+ * clicking a force header or team popup moves to the first open slot of another force or next open slot of the own
+ * force, wrapping and skipping computers and closed slots. */
+static void GameSetup_MoveLocalSeat(uint32_t from, uint32_t team) {
+    gameSetupSlotConfig_t *own = &setup.configs[from];
+    uint32_t const start = team == own->team ? from + 1 : 0;
+
+    FOR_LOOP(step, MAX_PLAYERS) {
+        uint32_t const i = (start + step) % MAX_PLAYERS;
+        gameSetupSlotConfig_t *dst = &setup.configs[i];
+        if (!dst->visible || dst->type != GAME_SETUP_SLOT_OPEN || dst->team != team) continue;
+        own->type = GAME_SETUP_SLOT_OPEN;
+        own->difficulty = WC3_AI_DIFFICULTY_NORMAL;
+        GameSetup_SlotName(own->map_player < MAX_PLAYERS ? &setup.map_info.players[own->map_player] : NULL, own,
+                           own->name, sizeof(own->name));
+        if ((GameSetup_SlotPicks(i) & LOBBY_PICK_COLOR) && dst->team != LOBBY_TEAM_OBSERVER)
+            dst->color = GameSetup_FreeColor(i);
+        dst->type = GAME_SETUP_SLOT_HUMAN;
+        GameSetup_SlotName(NULL, dst, dst->name, sizeof(dst->name));
+        setup.local_slot = i;
+        GameSetup_DrawSlotConfigs();
+        return;
+    }
+}
+
 /* A team popup row: a team, or LOBBY_TEAM_OBSERVER. Under forces (LOBBY_PICK_SEAT) the team belongs to its slots, so
  * the player asks the server for a seat in it, the host as the client it is: 1.29.2 (#1204, host's popup on WarChasers
  * and Extreme Candy War 2004) gives another force's first open slot, and the own force's next open slot after the
@@ -1710,6 +1761,10 @@ void GameSetup_SetSlotTeam(uint32_t slot, uint32_t team) {
         return;
     }
     if (GameSetup_SlotPicks(slot) & LOBBY_PICK_SEAT) {
+        if (setup.skirmish) {
+            GameSetup_MoveLocalSeat(slot, team);
+            return;
+        }
         snprintf(command, sizeof(command), "lobby_seat %u\n", (unsigned)team);
         mi.ServerCommand(command);
         return;
@@ -1720,6 +1775,25 @@ void GameSetup_SetSlotTeam(uint32_t slot, uint32_t team) {
     if (setup.configs[slot].team == LOBBY_TEAM_OBSERVER && GameSetup_ColorHeld(slot, want.color))
         want.color = GameSetup_NextFreeColor(slot);
     GameSetup_Pick(slot, &want);
+}
+
+/* Force or Observers: header click (menu_game_setup_force <team>): moves the local player to an open slot in `team`. */
+void GameSetup_SelectForce(uint32_t team) {
+    if (setup.ready && UI_GetCurrentScreen() == &gameSetupScreen && GameSetup_CanSelectForce(team))
+        GameSetup_SetSlotTeam(setup.local_slot, team);
+}
+
+static void GameSetup_SlotTeamMenu_f(void) { UI_MenuIndex(GameSetup_OpenTeamMenu); }
+static void GameSetup_SelectForce_f(void) { UI_MenuIndex(GameSetup_SelectForce); }
+static void GameSetup_SlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
+static void GameSetup_Advanced_f(void) { UI_MenuIndex(GameSetup_ShowAdvancedOptions); }
+
+/* Screen-owned lobby commands, registered once per process by UI_RegisterMenuCommands. */
+void GameSetup_RegisterCommands(void) {
+    mi.Cmd_AddCommand("menu_game_setup_slot_team_menu", GameSetup_SlotTeamMenu_f);
+    mi.Cmd_AddCommand("menu_game_setup_force", GameSetup_SelectForce_f);
+    mi.Cmd_AddCommand("menu_game_setup_slot_color_next", GameSetup_SlotColor_f);
+    mi.Cmd_AddCommand("menu_game_setup_advanced", GameSetup_Advanced_f);
 }
 
 void GameSetup_CycleSlotColor(uint32_t slot) {

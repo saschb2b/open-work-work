@@ -147,6 +147,8 @@ static bool UI_FrameIsInteractive(frameDef_t const *frame) {
             return frame->MapListControl.State != NULL;
         case FT_FRAME: case FT_SIMPLEFRAME:
             return frame->OnClick[0] || frame->MapListControl.State != NULL;
+        case FT_TEXT: case FT_STRING:
+            return frame->OnClick[0] != '\0';
         default:
             return false;
     }
@@ -480,6 +482,12 @@ drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect) {
     font_t const *font = renderer->LoadFont(UI_FontFile(frame->Font.Name), UI_FontPixelSize(frame->Font.Size));
     color32_t color = frame->Font.Color;
 
+    /* A clickable text frame (lobby force headers, measured 1.29.2) highlights with FontHighlightColor on hover. */
+    if ((frame->Type == FT_TEXT || frame->Type == FT_STRING) && frame->OnClick[0] && !frame->disabled &&
+        (frame->ui_flags & UIFLAG_HOVERED) &&
+        (frame->Font.HighlightColor.a || frame->Font.HighlightColor.r ||
+         frame->Font.HighlightColor.g || frame->Font.HighlightColor.b))
+        color = frame->Font.HighlightColor;
     if (color.a == 0 && (color.r || color.g || color.b)) {
         color.a = 255;
     }
@@ -708,6 +716,10 @@ BZ_HOST_HIDDEN void UI_WireFrameTypeFunctions(frameDef_t *frame) {
                 frame->event_handler = UI_MapListEventHandler;
                 frame->draw = UI_DrawMapListControl;
             }
+            break;
+        case FT_TEXT: case FT_STRING:
+            /* Interactive only when UI_SetOnClick sets a command (UI_FrameIsInteractive). */
+            frame->event_handler = UI_ButtonEventHandler;
             break;
         default:
             break;

@@ -132,3 +132,35 @@ TEST(server_lobby_seat_cycle, lobby_seat_is_a_client_command) {
     SV_LobbySeatClient_f(&svs.clients[0], 1, argv); /* no team: refused */
     T_EQ(slc_seat(0), 1);
 }
+
+/* Three forces (e.g. 3-team custom map): host and guest switch across all three forces and cycle open slots. */
+TEST(server_lobby_seat_cycle, three_forces_host_and_guest_switch_and_cycle) {
+    memset(&sv, 0, sizeof(sv)); memset(&svs, 0, sizeof(svs));
+    sv.state = ss_lobby;
+    svs.lobby.active = true, svs.lobby.slot_count = 9, svs.lobby.teams = 3, svs.num_clients = 2;
+    FOR_LOOP(i, 9)
+        svs.lobby.slots[i] = (lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = i,
+            .type = LOBBY_SLOT_OPEN, .race = kPlayerRaceHuman, .team = i / 3, .color = i,
+            .difficulty = 1, .handicap = 100, .picks = SLC_PICKS };
+    FOR_LOOP(i, 2) {
+        uint32_t const slot = i ? 3 : 0;
+        client_t *cl = &svs.clients[i];
+        cl->state = cs_connected, cl->lobby_slot = slot, cl->playernum = slot;
+        snprintf(cl->name, sizeof(cl->name), "%s", i ? "Alice" : "Host");
+        svs.lobby.slots[slot].type = LOBBY_SLOT_HUMAN, svs.lobby.slots[slot].occupied = true;
+        svs.lobby.slots[slot].client = i;
+        snprintf(svs.lobby.slots[slot].name, sizeof(svs.lobby.slots[slot].name), "%s", cl->name);
+    }
+    T_ASSERT(SV_LobbySeat(1, 2)); /* guest switches from team 1 to team 2's first open slot */
+    T_EQ(slc_seat(1), 6);
+    T_ASSERT(SV_LobbySeat(1, 2)); /* guest cycles within team 2 */
+    T_EQ(slc_seat(1), 7);
+    T_ASSERT(SV_LobbySeat(1, 2));
+    T_EQ(slc_seat(1), 8);
+    T_ASSERT(SV_LobbySeat(1, 2)); /* wraps to team 2's first open slot */
+    T_EQ(slc_seat(1), 6);
+    T_ASSERT(SV_LobbySeat(1, 0)); /* guest switches to team 0, skipping host in slot 0 */
+    T_EQ(slc_seat(1), 1);
+    T_ASSERT(SV_LobbySeat(0, 0)); /* host cycles within team 0, skipping guest in slot 1 */
+    T_EQ(slc_seat(0), 2);
+}
