@@ -1,0 +1,33 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-17,Custom maps,Wintermaul Flare Tower attack starts by 35 seconds,P2752,,2026-12-17,2026-12-17,2752,2026-12-17,2752
+2026-12-17,Custom maps,Wintermaul splash damage distribution after a tower sale,P2752,,2026-12-17,2026-12-17,2752,,
+2026-12-17,Custom maps,Wintermaul Scouts passing the first turn by 25 seconds without towers,P2752,,2026-12-17,2026-12-17,2752,,
+2026-12-17,Custom maps,Legion TD repeat entries at the lane turn,P2752,,2026-12-17,2026-12-17,2752,,
+2026-12-17,Custom maps,GREEN TD cost and refund for a tower upgrade and sale,P2752,,,,,2026-12-17,2752
+2026-12-17,Custom maps,GREEN TD first Footman spawn time,P2752,,2026-12-17,,,,
+2026-12-17,Gameplay,Attack starts before and after revealing a hidden tower,P2752,,2026-12-17,2026-12-17,2752,2026-12-17,2752
+2026-12-17,Gameplay,Attack starts after hiding a tower with an explicit target,P2752,,,,,2026-12-17,2752
+2026-12-17,Gameplay,Attack starts over seven seconds with short cooldowns,P2752,,2026-12-17,2026-12-17,2752,,
+2026-12-17,Gameplay,Final positions of four walkers on separate lanes within 0.1 units,P2752,,2026-12-17,2026-12-17,2752,2026-12-17,2752
+2026-12-17,Gameplay,Moving units at 15 seconds in the live 35-unit gather,P2752,,2026-12-17,2026-12-17,2752,2026-12-17,2752
+2026-12-17,Gameplay,Final footprint of 35 units gathered around a point,P2752,,2026-12-17,2026-12-17,2752,,
+2026-12-17,Custom maps,Life and acquisition of tower copies after editing the original,P2752,,2026-12-17,2026-12-17,2752,2026-12-17,2752
+2026-12-17,Custom maps,Level and name of a copied Potion of Greater Healing,P2752,,2026-12-17,2026-12-17,2752,2026-12-17,2752
+2026-12-17,Gameplay,Missile attacks across the seven attack and defense types at zero armor,P2753,,,,,2026-12-17,2753
+2026-12-17,Map scripts,Life lost to 22 scripted damage types at four armor,P2753,,,,,2026-12-17,2753
+2026-12-17,Gameplay,"Ground, air and structure targeting with separate weapon slots",P2753,,,,,2026-12-17,2753
+2026-12-17,Gameplay,Magic immunity against magic piercing and chaos missiles,P2753,,,,,2026-12-17,2753
+2026-12-17,Gameplay,Artillery and artillery line damage on Attack Ground orders,P2753,,,,,2026-12-17,2753
+2026-12-17,Gameplay,Negative armor with a custom DefenseArmor factor,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Gameplay,Three-target bounce with no Moon Glaive passive,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Gameplay,Direct and splash Corruption damage on the first hit,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Gameplay,Orb of Fire replacing a missile's splash rings,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Gameplay,Innate orb attacks that start without landing a hit,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Gameplay,Mana left after an artillery hit with Feedback,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Gameplay,Poison damage and slow from a single missile,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Map scripts,First damage event for passive frost on a missile versus splash,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Map scripts,Counting poison and frost with both magic and physical filters,P2753,,2026-12-17,2026-12-17,2753,2026-12-17,2753
+2026-12-17,Gameplay,Missile line damage 160 units behind a unit target,P2753,,2026-12-17,,,,
+2026-12-17,Gameplay,Artillery line damage 256 units behind a unit target,P2753,,2026-12-17,,,,
+2026-12-17,Map scripts,Poison buff IDs after normal and instant attacks,P2753,,2026-12-17,,,,
+2026-12-17,Gameplay,Attack starts in four seconds at a 0.3 second cooldown,P2753,,2026-12-17,,,,

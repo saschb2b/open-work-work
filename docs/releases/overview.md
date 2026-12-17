@@ -48,6 +48,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.17.0](v0.17.0.md) covers controller aiming, tower defense, Linux HDR and following editor changes.
 - [Open Work Work 0.16.0](v0.16.0.md) covers Hero inventories, shared building orders and tower defense.
 - [Open Work Work 0.15.0](v0.15.0.md) covers ten-passenger ships, computer replays and shopping.
 - [Open Work Work 0.14.0](v0.14.0.md) covers the block Trigger Editor, group selection and the classic Hero display.
