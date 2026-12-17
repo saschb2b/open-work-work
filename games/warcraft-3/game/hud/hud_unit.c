@@ -639,8 +639,10 @@ static void G_AddPillageIndicator(edict_t *ent, gameCommandButton_t *buttons,
     gameClient_t *owner;
     uint8_t index;
 
+    /* Check exact unit skill ownership rather than G_UnitAbilityLevel so hero
+     * ranks aliasing Asal are emitted once by the hero-ranks loop. */
     if (!ent || !buttons || !count || *count >= max_buttons ||
-        !G_UnitAbilityLevel(ent, ability) || G_HasCommandRawcode(buttons, *count, ability)) return;
+        !G_ActorHasSkill(ent, "Asal") || G_HasCommandRawcode(buttons, *count, ability)) return;
     owner = G_GetPlayerClientByNumber(ent->s.player);
     if (!owner || G_GetPlayerTechResearchedLevel(owner, research) <= 0) return;
 
@@ -661,9 +663,10 @@ static void G_AddDiseaseCloudIndicator(edict_t *ent, gameCommandButton_t *button
     uint8_t index;
 
     if (!ent || !buttons || !count || *count >= max_buttons) return;
-    ability = G_UnitAbilityLevel(ent, meat_wagon_disease_cloud) ? meat_wagon_disease_cloud :
-              G_UnitAbilityLevel(ent, abomination_disease_cloud) ? abomination_disease_cloud : disease_cloud;
-    if (!G_UnitAbilityLevel(ent, ability) ||
+    ability = G_ActorHasSkill(ent, "Apts") ? meat_wagon_disease_cloud :
+              G_ActorHasSkill(ent, "Aap1") ? abomination_disease_cloud :
+              G_ActorHasSkill(ent, "Aapl") ? disease_cloud : 0;
+    if (!ability ||
         G_HasCommandRawcode(buttons, *count, ability) ||
         G_HasCommandRawcode(buttons, *count, disease_cloud) ||
         G_HasCommandRawcode(buttons, *count, abomination_disease_cloud)) return;
@@ -690,7 +693,7 @@ static void G_AddExhumeCorpsesIndicator(edict_t *ent, gameCommandButton_t *butto
     uint8_t index;
 
     if (!ent || !buttons || !count || *count >= max_buttons ||
-        !G_UnitAbilityLevel(ent, ability) ||
+        !G_ActorHasSkill(ent, "Aexh") ||
         !G_UnitAbilityResearchVisible(ent, ability) ||
         G_HasCommandRawcode(buttons, *count, ability)) return;
     memcpy(code, &ability, 4);
@@ -713,7 +716,7 @@ static void G_AddFreezingBreathIndicator(edict_t *ent, gameCommandButton_t *butt
     uint8_t index;
 
     if (!ent || !buttons || !count || *count >= max_buttons ||
-        !G_UnitAbilityLevel(ent, ability) || G_HasCommandRawcode(buttons, *count, ability)) return;
+        !G_ActorHasSkill(ent, "Afrz") || G_HasCommandRawcode(buttons, *count, ability)) return;
     if (!gi.CvarString || !atoi(gi.CvarString("fs_expansion", "0"))) return;
     owner = G_GetPlayerClientByNumber(ent->s.player);
     if (!owner || owner->ps.number != ent->s.player ||
@@ -737,7 +740,7 @@ static void G_AddBurningOilIndicator(edict_t *ent, gameCommandButton_t *buttons,
     uint8_t index;
 
     if (!ent || ent->class_id != MAKEFOURCC('o','c','a','t') || !buttons || !count ||
-        *count >= max_buttons || !G_UnitAbilityLevel(ent, ability) ||
+        *count >= max_buttons || !G_ActorHasSkill(ent, "Abof") ||
         !G_UnitAbilityResearchVisible(ent, ability) || G_HasCommandRawcode(buttons, *count, ability)) return;
     index = *count;
     G_AddCommandButton(ent, buttons, max_buttons, count, "Abof", false, 0);
@@ -749,16 +752,64 @@ static void G_AddBurningOilIndicator(edict_t *ent, gameCommandButton_t *buttons,
         G_AddResearchRequirementTooltip(&buttons[index], research, 1);
 }
 
+/* Adtg aliases Atru but has no authored button art in all datasets; show the
+ * Atru True Sight icon for Owl Scouts and other general detectors. */
+static uint32_t G_PassiveIndicatorButtonCode(uint32_t rawcode) {
+    return rawcode == MAKEFOURCC('A','d','t','g') ? MAKEFOURCC('A','t','r','u') : rawcode;
+}
+
+static bool G_UnitOwnsExactPassive(edict_t const *ent, uint32_t code) {
+    char id[5] = { 0 };
+    if (!ent || !code) return false;
+    if (ent->class_id == MAKEFOURCC('N','r','o','b') && code == MAKEFOURCC('A','N','d','e'))
+        return !G_ActorSkillRemoved(ent, code);
+    memcpy(id, &code, 4);
+    return G_ActorHasSkill(ent, id);
+}
+
+/* Passive families that render as non-interactive indicators when owned in a
+ * unit's abilList or UnitAddAbility overrides. Matches both stock aliases and
+ * custom w3a passives sharing those base codes, excluding item passives. */
+static bool G_IsPassiveEffectAbility(uint32_t rawcode) {
+    static uint32_t const families[] = {
+        MAKEFOURCC('A','f','b','k'), MAKEFOURCC('A','f','b','t'),
+        MAKEFOURCC('A','O','c','r'), MAKEFOURCC('A','C','c','t'),
+        MAKEFOURCC('A','w','a','r'), MAKEFOURCC('A','C','p','v'),
+        MAKEFOURCC('A','l','i','q'), MAKEFOURCC('A','s','p','o'),
+        MAKEFOURCC('A','s','t','h'), MAKEFOURCC('A','g','y','b'),
+        MAKEFOURCC('A','f','l','k'), MAKEFOURCC('A','f','s','h'), MAKEFOURCC('A','d','t','s'),
+        MAKEFOURCC('A','U','t','s'), MAKEFOURCC('A','N','t','h'), MAKEFOURCC('A','N','t','2'),
+        MAKEFOURCC('A','s','s','k'), MAKEFOURCC('A','n','s','k'),
+        MAKEFOURCC('A','r','s','k'), MAKEFOURCC('A','C','r','k'), MAKEFOURCC('A','C','s','k'),
+        MAKEFOURCC('A','g','y','v'),
+        MAKEFOURCC('A','t','r','u'), MAKEFOURCC('A','d','t','g'), MAKEFOURCC('A','N','t','r'),
+        MAKEFOURCC('A','m','i','m'), MAKEFOURCC('A','C','m','i'), MAKEFOURCC('A','C','m','2'), MAKEFOURCC('A','C','m','3'),
+        MAKEFOURCC('A','N','d','e'), MAKEFOURCC('A','N','d','1'), MAKEFOURCC('A','N','d','2'), MAKEFOURCC('A','N','d','3'),
+    };
+    AbilityData_t const *data = G_AbilityData(rawcode);
+    uint32_t const base = data && data->code ? data->code : rawcode;
+
+    if (!rawcode || (data && data->item)) return false;
+    if (rawcode == MAKEFOURCC('A','e','g','r') ||
+        (rawcode != MAKEFOURCC('A','I','d','d') && base == MAKEFOURCC('A','I','d','d'))) return true;
+    FOR_LOOP(i, sizeof(families) / sizeof(families[0]))
+        if (rawcode == families[i] || base == families[i]) return true;
+    return false;
+}
+
 static void G_AddPassiveEffectIndicator(edict_t *ent, gameCommandButton_t *buttons,
                                         uint8_t max_buttons, uint8_t *count,
                                         uint32_t owned_ability, uint32_t button_ability) {
-    char code[5] = {0};
+    char owned_code[5] = { 0 }, code[5] = { 0 };
     uint32_t research_id = 0;
     int32_t required_level = 0;
     uint8_t index;
 
     if (!ent || !buttons || !count || *count >= max_buttons ||
-        !G_UnitAbilityLevel(ent, owned_ability) || G_HasCommandRawcode(buttons, *count, button_ability)) return;
+        !G_UnitOwnsExactPassive(ent, owned_ability) || !G_IsUnitAbilityAvailable(ent, owned_ability) ||
+        G_HasCommandRawcode(buttons, *count, button_ability)) return;
+    memcpy(owned_code, &owned_ability, 4);
+    if (S_AbilityHasCommand(FindAbilityForCommand(owned_code))) return;
     memcpy(code, &button_ability, 4);
     index = *count;
     G_AddCommandButton(ent, buttons, max_buttons, count, code, false, 0);
@@ -768,82 +819,40 @@ static void G_AddPassiveEffectIndicator(edict_t *ent, gameCommandButton_t *butto
         if (G_UnitAbilityResearchRequirement(ent, owned_ability, &research_id, &required_level)) {
             buttons[index].indicator_dimmed = !G_UnitAbilityResearchAvailable(ent, owned_ability);
             if (buttons[index].indicator_dimmed)
-            G_AddResearchRequirementTooltip(&buttons[index], research_id, required_level);
+                G_AddResearchRequirementTooltip(&buttons[index], research_id, required_level);
         }
     }
 }
 
+/* Fix (#2773): previously this looped over hardcoded sibling tables and probed
+ * G_UnitAbilityLevel, which matches hero ranks by canonical ability code—so a
+ * hero learning AUts (or a custom w3a alias) matched both ANth and ANt2 and
+ * showed three icons. Walk only the unit's own abilList/added rawcodes so each
+ * passive emits once under its authored rawcode; learned hero ranks stay owned
+ * by the hero-ranks loop. */
 static void G_AddPassiveEffectIndicators(edict_t *ent, gameCommandButton_t *buttons,
                                          uint8_t max_buttons, uint8_t *count) {
-    static uint32_t const demolish = MAKEFOURCC('A','N','d','e');
-    /* The tower owns a separate Feedback profile with its own Buttonpos. */
-    static uint32_t const feedback[] = { MAKEFOURCC('A','f','b','k'), MAKEFOURCC('A','f','b','t') };
-    static uint32_t const critical_strike[] = {
-        MAKEFOURCC('A','C','c','t'), /* Critical Strike (creep) */
-        MAKEFOURCC('A','O','c','r')  /* Critical Strike */
-    };
-    static uint32_t const pulverize[] = { MAKEFOURCC('A','C','p','v') }; /* Pulverize (Sea Giant) */
-    static uint32_t const liquid_fire[] = { MAKEFOURCC('A','l','i','q') };
-    static uint32_t const slow_poison[] = { MAKEFOURCC('A','s','p','o') };
-    static uint32_t const human_research[] = {
-        MAKEFOURCC('A','s','t','h'), /* Storm Hammers */
-        MAKEFOURCC('A','g','y','b'), /* Flying Machine Bombs */
-        MAKEFOURCC('A','f','l','k'), /* Flak Cannons */
-        MAKEFOURCC('A','f','s','h'), /* Fragmentation Shards */
-        MAKEFOURCC('A','d','t','s')  /* Magic Sentry */
-    };
-    static uint32_t const spiked_shell[] = {
-        MAKEFOURCC('A','N','t','h'), /* Spiked Shell */
-        MAKEFOURCC('A','N','t','2')  /* Dragon Turtle Spiked Shell */
-    };
-    static uint32_t const hardened_skin[] = {
-        MAKEFOURCC('A','s','s','k'), /* Hardened Skin */
-        MAKEFOURCC('A','n','s','k')  /* Hardened Skin (Naga Turtle) */
-    };
-    static uint32_t const resistant_skin[] = {
-        MAKEFOURCC('A','r','s','k'), /* Resistant Skin */
-        MAKEFOURCC('A','C','r','k'), /* Resistant Skin (creep) */
-        MAKEFOURCC('A','C','s','k')  /* Resistant Skin (Naga Royal Guard) */
-    };
-    static uint32_t const true_sight[] = {
-        MAKEFOURCC('A','g','y','v'), /* Flying Machine True Sight */
-        MAKEFOURCC('A','t','r','u')  /* Shade True Sight */
-    };
-    static uint32_t const spell_immunity[] = {
-        MAKEFOURCC('A','m','i','m'), /* Spell Immunity */
-        MAKEFOURCC('A','C','m','i'), /* Creep Magic Immunity */
-        MAKEFOURCC('A','C','m','2'), /* Archimonde Magic Immunity */
-        MAKEFOURCC('A','C','m','3')  /* Dragon Magic Immunity */
-    };
-
-    FOR_LOOP(i, sizeof(feedback) / sizeof(feedback[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, feedback[i], feedback[i]);
-    FOR_LOOP(i, sizeof(critical_strike) / sizeof(critical_strike[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, critical_strike[i], critical_strike[i]);
-    FOR_LOOP(i, sizeof(pulverize) / sizeof(pulverize[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, pulverize[i], pulverize[i]);
-    FOR_LOOP(i, sizeof(liquid_fire) / sizeof(liquid_fire[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, liquid_fire[i], liquid_fire[i]);
-    FOR_LOOP(i, sizeof(slow_poison) / sizeof(slow_poison[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, slow_poison[i], slow_poison[i]);
-    FOR_LOOP(i, sizeof(human_research) / sizeof(*human_research))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, human_research[i], human_research[i]);
-    FOR_LOOP(i, sizeof(spiked_shell) / sizeof(spiked_shell[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, spiked_shell[i], spiked_shell[i]);
-    FOR_LOOP(i, sizeof(hardened_skin) / sizeof(hardened_skin[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, hardened_skin[i], hardened_skin[i]);
-    FOR_LOOP(i, sizeof(resistant_skin) / sizeof(resistant_skin[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, resistant_skin[i], resistant_skin[i]);
-    FOR_LOOP(i, sizeof(true_sight) / sizeof(true_sight[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, true_sight[i], true_sight[i]);
-    /* Adtg aliases Atru but has no authored button art of its own. Show the
-     * True Sight icon from Atru for Owl Scouts and other general detectors. */
-    G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count,
-        MAKEFOURCC('A','d','t','g'), MAKEFOURCC('A','t','r','u'));
-    FOR_LOOP(i, sizeof(spell_immunity) / sizeof(spell_immunity[0]))
-        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, spell_immunity[i], spell_immunity[i]);
-    G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, demolish, demolish);
-    G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count, FS_SLKKey("Aegr"), FS_SLKKey("Aegr"));
+    UnitAbilities_t const *a = ent ? ent->data.UnitAbilities : NULL;
+    if (!ent || !buttons || !count) return;
+    if (a && a->abilList) {
+        PARSE_LIST(a->abilList, abil, parse_segment) {
+            uint32_t rawcode = 0;
+            if (strlen(abil) != 4) continue;
+            memcpy(&rawcode, abil, sizeof(rawcode));
+            if (G_IsPassiveEffectAbility(rawcode))
+                G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count,
+                    rawcode, G_PassiveIndicatorButtonCode(rawcode));
+        }
+    }
+    FOR_LOOP(i, ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0) {
+        uint32_t const code = ent->unit_state->overrides.added[i];
+        if (G_IsPassiveEffectAbility(code))
+            G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count,
+                code, G_PassiveIndicatorButtonCode(code));
+    }
+    if (ent->class_id == MAKEFOURCC('N','r','o','b'))
+        G_AddPassiveEffectIndicator(ent, buttons, max_buttons, count,
+            MAKEFOURCC('A','N','d','e'), MAKEFOURCC('A','N','d','e'));
 }
 
 /* Unit morph commands are available only on their authored source form. Some
@@ -1201,7 +1210,8 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
         heroability_t const *ha = ent->unit_state->ranks + i;
         if (ha->level > 0 && G_IsUnitAbilityAvailable(ent, ha->code) &&
             G_UnitAbilityResearchVisible(ent, ha->code) &&
-            !G_HasCommandRawcode(buttons, count, ha->code)) {
+            !G_HasCommandRawcode(buttons, count, ha->code) &&
+            !G_HasCommandRawcode(buttons, count, G_PassiveIndicatorButtonCode(ha->code))) {
             uint8_t const idx = count;
             G_AddCommandButton(ent, buttons, max_buttons, &count, GetClassName(ha->code), false, ha->level);
             if (count > idx) {
