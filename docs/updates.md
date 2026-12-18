@@ -136,13 +136,17 @@ Notes** opens the GitHub release URL built from the validated tag by `UPD_NotesU
 | `tools/update_manifest.py` | update.json from the release's files, and its news from the release's notes (`tools/release_notes.py`) |
 
 1. **The look.** The launcher calls `CL_UpdateInitDeferred` to register cvars/commands and load bundled release notes
-   immediately, then calls `CL_UpdateStartPending` after frame 1 and controller/audio post-init so WinHTTP/TLS DLL
-   loads never contend with startup on the Windows loader lock (`CL_Init` calls `CL_UpdateInit` directly when the
-   launcher was skipped). The worker thread probes install writability (`CL_UpdateCheckInstall`) off the main thread,
-   reads update.json (cache, `OWW_UPDATE_FEED`, or GitHub over a single reused HTTP session across redirects with a
-   5-second connect and 10-second total limit enforced on both Linux and Windows), parses it with `UPD_ParseManifest`
-   and `UPD_ParseNews` and compares the release with `BZ_VERSION`. Every failure is one `update:` line on stderr and
-   one line in the launcher.
+   immediately, then staggers startup subsystems one per frame after frame 1 has presented and frame 2 has pumped
+   initial OS messages (controllers with `SDL_HINT_JOYSTICK_THREAD=1` on Windows and deduplicated opens, audio device
+   opening, `CL_UpdateStartPending`, and `CL_StatsStartPending` on separate frames) so WinHTTP/TLS DLL loads never
+   contend with startup on the Windows loader lock and the window stays responsive while `Checking...` is shown
+   (`CL_Init` calls `CL_UpdateInit` directly when the launcher was skipped). The worker thread probes install
+   writability (`CL_UpdateCheckInstall`) off the main thread, reads update.json (cache, `OWW_UPDATE_FEED`, or GitHub
+   over a single reused HTTP session across redirects with a 5-second connect and 10-second total limit enforced on
+   both Linux and Windows), parses it with `UPD_ParseManifest` and `UPD_ParseNews` and compares the release with
+   `BZ_VERSION`. Every failure is one `update:` line on stderr and one line in the launcher. On close,
+   `CL_UpdateCancel` signals the update thread before `CL_StatisticsShutdown` (which uses a 500 ms bounded wait on a
+   detached worker) and audio teardown so both network workers stop in parallel.
 2. **The download.** `update_install` streams the file to `<root>/.oww-update/<name>.part` (no total time limit;
    30 seconds without a byte stops it), checks its size and SHA-256 against update.json (`UPD_VerifyFile`), and
    unpacks it into `<root>/.oww-update/staged` (`UPD_Stage`), then writes `.oww-update/ready` with the version. The
@@ -203,7 +207,12 @@ takes three. Certificates are the system's. The request sends the User-Agent
 - **Linux:** libcurl, loaded at the first request as `libcurl.so.4` or `libcurl-gnutls.so.4`. The build needs no
   curl headers or library; SteamOS and the usual desktop distributions have it. Without it the game logs that and
   never looks.
-- **Windows:** WinHTTP (`-lwinhttp`), part of Windows.
+- **Windows:** Asynchronous WinHTTP (`-lwinhttp`, `WINHTTP_FLAG_ASYNC`) with per-user automatic proxy
+  (`WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY`, falling back to `WINHTTP_ACCESS_TYPE_DEFAULT_PROXY` on older Windows/Wine).
+  Each async phase (`WinHttpSendRequest`, `WinHttpReceiveResponse`, `WinHttpReadData`) polls `req->cancel` and the
+  shared `HTTP_WaitBudgetMs` hop/stall deadline every 25 ms and closes the request handle on cancel or timeout with a
+  reference-counted async context released on `WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING`, so closing the launcher or
+  clicking Restart while a check is in flight never stalls shutdown.
 
 ### The version
 
@@ -237,8 +246,12 @@ reader, unpacks the same ZIP with each and compares their output. The original 0
   the C test.
 - `make test-commands`: `launcher.update_row_follows_the_updater` checks every state's line and button;
   `launcher.whats_new_comes_from_update_json` reads a local feed through the real launcher, opens Release Notes and
-  looks again with Check Now. The `launcher.release_reader*` tests browse highlights and topics, page with
-  the keyboard and mouse, go back by controller and refresh the feed while reading.
+  looks again with Check Now; `launcher.frame_one_skips_blocking_post_init_and_staggers_startup`,
+  `launcher.statistics_shutdown_cancels_promptly_and_bounds_stuck_network`,
+  `launcher.http_wait_budget_enforces_cancel_poll_and_deadlines`, and
+  `launcher.manual_f5_ignores_key_repeat_and_refreshes_nonblocking` cover staggered startup, non-blocking F5 refresh,
+  async deadline budgets, and bounded shutdown. The `launcher.release_reader*` tests browse highlights and topics,
+  page with the keyboard and mouse, go back by controller and refresh the feed while reading.
 
 **End to end with a local feed.** `OWW_UPDATE_FEED=<folder>` reads `update.json` and the release file from a
 folder instead of GitHub (and lets a `com_frame_limit` run look). This plays a whole update without a release:

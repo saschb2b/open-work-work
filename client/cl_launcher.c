@@ -109,7 +109,7 @@ static struct {
     bool inside;            /* the pointer is over the window */
     uint32_t cursor_h;      /* reference window height for hardware cursor sizing (cached at window creation) */
     clLauncherPace_t pace;  /* active-frame display-refresh pacer (cl_launcher_pad.c) */
-    bool post_init;         /* game controller and audio init ran after frame 1 presented */
+    launcherPostInit_t post_init; /* staggered post-init stage after frame 1 presents */
     float anim[NUM_LN];     /* smooth hover blend (0..1) per page control */
     float press[NUM_LN];    /* brief tactile press pulse (1..0) per page control */
     float wanim[NUM_WC];    /* smooth hover blend (0..1) per title-bar window control */
@@ -605,6 +605,7 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDLK_TAB: CL_LauncherTab(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1); break;
         case SDLK_F5: {
             updateStatus_t st;
+            if (event->key.repeat) break;
             CL_UpdateStatus(&st);
             if (st.can_look && !st.looking) Cmd_ExecuteString("update_check");
             break;
@@ -724,7 +725,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
         ln.keys = true;
         break;
     case SDL_CONTROLLERDEVICEADDED:
-        if (SDL_GameControllerOpen(event->cdevice.which)) look.have_controller = true;
+        CL_LauncherOpenController(event->cdevice.which);
         return;
     case SDL_CONTROLLERAXISMOTION:
         CL_LauncherStickAxis(&ln.stick, &event->caxis);
@@ -913,20 +914,7 @@ static void CL_LauncherFrame(void) {
         if (CL_ScreenshotReady()) re.Screenshot();
         re.EndFrame();
     }
-    /* Run game-controller enumeration and audio device opening after frame 1 presents so they never delay first paint. */
-    if (!ln.post_init && !ln.done) {
-        ln.post_init = true;
-        SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
-        for (int i = 0; i < SDL_NumJoysticks(); i++)
-            if (SDL_IsGameController(i) && SDL_GameControllerOpen(i)) look.have_controller = true;
-        CL_SkinInitAudio();
-    } else if (ln.post_init && !ln.done) {
-        CL_SkinInitAudio(); /* a folder picked mid-session after frame 1 opens audio right away */
-        /* Start the deferred update check after controller/audio init so WinHTTP/TLS DLL loads never contend with
-         * startup on the Windows loader lock. */
-        CL_UpdateStartPending();
-        CL_StatsStartPending();
-    }
+    if (!ln.done) CL_LauncherPostInitStep(&ln.post_init);
     CL_LauncherPaceEnd(&ln.pace, skip_draw && !ln.hidden ? LN_BG_MS : (ln.idle || ln.hidden ? LN_IDLE_MS : 0));
 }
 
@@ -935,6 +923,7 @@ static void CL_LauncherFrame(void) {
 static launchResult_t CL_LauncherEnd(void) {
     bool const moved = ln.install.roc && strcmp(Cvar_String("data", ""), ln.install.path);
     launcher_active = false;
+    CL_UpdateCancel(); /* start cancelling any in-flight update check in parallel with statistics and audio teardown */
     CL_StatisticsShutdown();
     ln.cursor = NULL;
     if (ln.hand) SDL_SetCursor(SDL_GetDefaultCursor()), SDL_FreeCursor(ln.hand), ln.hand = NULL;

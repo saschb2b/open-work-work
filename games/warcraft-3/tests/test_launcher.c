@@ -141,7 +141,7 @@ static PATHSTR lt_sound_named, lt_music;
 static uint32_t lt_music_stops;
 static int32_t lt_music_volume = -1;
 void S_PlaySoundByName(cstring_t name) { lt.sound_plays++, snprintf(lt_sound_named, sizeof(lt_sound_named), "%s", name); }
-void CL_MusicInit(void) {}
+void CL_MusicInit(void) { if (!lt.audio_init_frame) lt.audio_init_frame = lt.frames; }
 void CL_MusicShutdown(void) {}
 void CL_MusicUpdate(void) {}
 void CL_MusicSetVolume(int32_t volume) { lt_music_volume = volume; }
@@ -257,7 +257,7 @@ void LT_Begin(ltStep_t step) {
     lt.timed_out = false, lt.step = step, lt.wait = NULL, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
     lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
     lt.running_game = lt.running_editor = 0, lt.fail_pending = lt.fail_editor = false, lt.fail_code = 0;
-    lt.sound_plays = 0, lt.display_scale = 1.0f;
+    lt.sound_plays = 0, lt.audio_init_frame = 0, lt.display_scale = 1.0f, lt.http_post_hook = NULL;
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");

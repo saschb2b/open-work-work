@@ -8,6 +8,7 @@ static bool restricted;
 
 /* The real worker calls this instead of reaching a server. Publish the result after copying the request. */
 bool HTTP_PostJSON(cstring_t url, httpRequest_t *req, char err[256]) {
+    if (lt.http_post_hook) return lt.http_post_hook(url, req, err);
     (void)err;
     snprintf(payload, sizeof(payload), "%s", req->json);
     snprintf(destination, sizeof(destination), "%s", url);

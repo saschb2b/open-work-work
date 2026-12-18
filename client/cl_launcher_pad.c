@@ -110,3 +110,56 @@ bool CL_LauncherStickAxis(clLauncherStick_t *stick, SDL_ControllerAxisEvent cons
     CL_LauncherStickStep(stick, axis->timestamp ? axis->timestamp : SDL_GetTicks());
     return true;
 }
+
+/* Open an attached controller only when not already open: SDL_InitSubSystem queues SDL_CONTROLLERDEVICEADDED for
+ * already-connected pads, so opening blindly in both post-init and the event handler double-opened every pad. */
+void CL_LauncherOpenController(int index) {
+    if (!SDL_IsGameController(index)) return;
+    SDL_JoystickID const id = SDL_JoystickGetDeviceInstanceID(index);
+    if (id >= 0 && SDL_GameControllerFromInstanceID(id)) {
+        look.have_controller = true;
+        return;
+    }
+    if (SDL_GameControllerOpen(index)) look.have_controller = true;
+}
+
+static void CL_LauncherInitControllers(void) {
+#ifdef _WIN32
+    /* On classic SDL2 on Windows, move joystick hotplug and raw-input polling onto SDL's background thread so HID
+     * enumeration does not stall the launcher's message loop (already default in sdl2-compat / SDL3). */
+    SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
+#endif
+    SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+    for (int i = 0; i < SDL_NumJoysticks(); i++) CL_LauncherOpenController(i);
+}
+
+/* Run one startup subsystem per frame after frame 1 presents and frame 2 pumps initial OS events, so the window
+ * stays responsive while "Checking..." is visible and Windows DLL loads never contend on the loader lock. */
+void CL_LauncherPostInitStep(launcherPostInit_t *stage) {
+    switch (*stage) {
+    case LN_POST_YIELD:
+        *stage = LN_POST_CONTROLLERS;
+        break;
+    case LN_POST_CONTROLLERS:
+        CL_LauncherInitControllers();
+        *stage = LN_POST_AUDIO;
+        break;
+    case LN_POST_AUDIO:
+        CL_SkinInitAudio();
+        *stage = LN_POST_UPDATE;
+        break;
+    case LN_POST_UPDATE:
+        CL_UpdateStartPending();
+        *stage = LN_POST_STATS;
+        break;
+    case LN_POST_STATS:
+        CL_StatsStartPending();
+        *stage = LN_POST_DONE;
+        break;
+    case LN_POST_DONE:
+        CL_SkinInitAudio(); /* a folder picked mid-session opens audio right away */
+        CL_UpdateStartPending();
+        CL_StatsStartPending();
+        break;
+    }
+}

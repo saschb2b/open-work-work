@@ -37,6 +37,7 @@ typedef struct {
 void CL_UpdateInit(void);
 void CL_UpdateInitDeferred(void);
 void CL_UpdateStartPending(void);
+void CL_UpdateCancel(void);
 void CL_UpdateShutdown(void);
 void CL_UpdateStatus(updateStatus_t *out);
 bool CL_UpdateNews(updNews_t *out, uint32_t *id);

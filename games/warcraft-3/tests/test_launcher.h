@@ -56,10 +56,12 @@ typedef struct {
     bool fail_editor;        /* CL_ProcessTakeFailure stand-in editor flag */
     int fail_code;           /* CL_ProcessTakeFailure stand-in exit code */
     uint32_t sound_plays;    /* S_PlaySoundByName calls (click sound) */
+    uint32_t audio_init_frame; /* frame on which CL_SkinInitAudio ran (0: not yet) */
     float display_scale;     /* CL_DisplayScale stand-in (0 -> 1.0) */
     ltStep_t step;
     bool (*wait)(void);      /* true while the step waits on a real thread (not the update check): frames then sleep
                               * 1 ms and do not count toward LT_MAX_FRAMES, as for the update check; LT_Begin: none */
+    bool (*http_post_hook)(cstring_t url, httpRequest_t *req, char err[256]); /* optional HTTP_PostJSON override */
     char url[256];           /* the last page Sys_OpenURL opened */
     char feed[MAX_PATHLEN];
 } ltState_t;

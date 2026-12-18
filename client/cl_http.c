@@ -26,6 +26,12 @@
 /* These SDK aliases would rename renderer/menu API members in the unity build. */
 #undef DrawText
 #undef PlaySound
+#ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
+#define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4 // Windows 8.1+ per-user automatic proxy flag
+#endif
+#define HTTP_WIN_READ_CHUNK 65536 // bytes; async WinHttpReadData buffer size
+#define HTTP_WIN_POLL_MS 25       // milliseconds; cancel and deadline cadence while waiting on async WinHTTP
+#define HTTP_WIN_CLOSE_WAIT_MS 50 // milliseconds; brief wait for HANDLE_CLOSING before letting callback free ctx
 #elif defined(UPD_PLATFORM) || (defined(__APPLE__) && !TARGET_OS_IPHONE && !TARGET_IPHONE_SIMULATOR)
 #define HTTP_CURL 1
 /* curl.h's numbers, unchanged since libcurl 7.32 (2013): the library is loaded, its header is not needed. */
@@ -176,63 +182,187 @@ static bool HTTP_Hop(CURL *h, cstring_t url, httpRequest_t *req, uint32_t rem_ms
 #endif
 
 #ifdef _WIN32
-/* One hop through a shared WinHTTP session, its redirects off; timeouts are clamped to the remaining total budget
- * (rem_ms) so redirect chains on slow networks still respect req->total_s. Reusing session keeps github.com's
- * TCP/TLS connection alive across the latest/download -> download/<tag> hops. */
+typedef enum {
+    HTTP_WIN_NONE,
+    HTTP_WIN_SEND_OK,
+    HTTP_WIN_HEADERS_OK,
+    HTTP_WIN_READ_OK,
+    HTTP_WIN_ERROR,
+} httpWinEvent_t;
+
+/* Per-hop async WinHTTP state shared between the HTTP worker thread and WinHTTP's callback thread. Reference-counted
+ * so closing a cancelled request never frees buf or post_body before WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING fires. */
+typedef struct {
+    HANDLE done;                       /* auto-reset event signaled when one async operation completes or errors */
+    HANDLE closed;                     /* manual-reset event signaled on WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING */
+    SDL_atomic_t refs;                 /* 2 while worker and armed callback both own ctx; freed when it hits 0 */
+    int event;                         /* httpWinEvent_t written before SetEvent(done) */
+    DWORD error;                       /* WINHTTP_ASYNC_RESULT.dwError on HTTP_WIN_ERROR */
+    DWORD read_bytes;                  /* bytes delivered on HTTP_WIN_READ_OK */
+    uint8_t buf[HTTP_WIN_READ_CHUNK];  /* async read target kept alive until HANDLE_CLOSING */
+    char *post_body;                   /* heap copy of req->json kept alive until HANDLE_CLOSING */
+} httpWinAsync_t;
+
+static void HTTP_WinRelease(httpWinAsync_t *ctx) {
+    if (!ctx || !SDL_AtomicDecRef(&ctx->refs)) return;
+    if (ctx->done) CloseHandle(ctx->done);
+    if (ctx->closed) CloseHandle(ctx->closed);
+    free(ctx->post_body);
+    free(ctx);
+}
+
+static void CALLBACK HTTP_WinCallback(HINTERNET handle, DWORD_PTR context, DWORD status, LPVOID info, DWORD info_len) {
+    httpWinAsync_t *ctx = (httpWinAsync_t *)context;
+    (void)handle;
+    if (!ctx) return;
+    switch (status) {
+    case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+        ctx->event = HTTP_WIN_SEND_OK;
+        SetEvent(ctx->done);
+        break;
+    case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+        ctx->event = HTTP_WIN_HEADERS_OK;
+        SetEvent(ctx->done);
+        break;
+    case WINHTTP_CALLBACK_STATUS_READ_COMPLETE:
+        ctx->event = HTTP_WIN_READ_OK;
+        ctx->read_bytes = info_len;
+        SetEvent(ctx->done);
+        break;
+    case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+        ctx->event = HTTP_WIN_ERROR;
+        ctx->error = info ? ((WINHTTP_ASYNC_RESULT const *)info)->dwError : ERROR_WINHTTP_OPERATION_CANCELLED;
+        SetEvent(ctx->done);
+        break;
+    case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING:
+        SetEvent(ctx->closed);
+        HTTP_WinRelease(ctx);
+        break;
+    default:
+        break;
+    }
+}
+
+/* Wait for one async WinHTTP phase while polling req->cancel and both hop/operation deadlines. Synchronous WinHTTP
+ * could not observe req->cancel during DNS, WPAD, connect, or receive, stalling shutdown up to UPD_SHUTDOWN_WAIT_MS. */
+static bool HTTP_WinWait(httpWinAsync_t *ctx, httpRequest_t const *req, uint32_t hop_start, uint32_t rem_ms,
+                         uint32_t op_ms, int want, string_t err, size_t errsz) {
+    uint32_t const op_start = SDL_GetTicks();
+    for (;;) {
+        bool timed_out = false;
+        if (req->cancel && SDL_AtomicGet(req->cancel)) return snprintf(err, errsz, "cancelled"), false;
+        uint32_t const now = SDL_GetTicks();
+        uint32_t const slice = HTTP_WaitBudgetMs(now - hop_start, rem_ms, now - op_start, op_ms, HTTP_WIN_POLL_MS, &timed_out);
+        if (timed_out) return snprintf(err, errsz, "request timed out"), false;
+        DWORD const rc = WaitForSingleObject(ctx->done, (DWORD)slice);
+        if (rc == WAIT_OBJECT_0) {
+            if (ctx->event == want) return true;
+            if (ctx->event == HTTP_WIN_ERROR)
+                return snprintf(err, errsz, "no connection to the server (error %lu)", (unsigned long)ctx->error), false;
+            return snprintf(err, errsz, "unexpected WinHTTP status"), false;
+        }
+        if (rc != WAIT_TIMEOUT)
+            return snprintf(err, errsz, "WinHTTP wait failed (error %lu)", (unsigned long)GetLastError()), false;
+    }
+}
+
+/* One hop through a shared async WinHTTP session, its redirects off; timeouts are clamped to the remaining total
+ * budget (rem_ms) so redirect chains on slow networks still respect req->total_s, and req->cancel aborts promptly
+ * by closing the request handle. */
 static bool HTTP_Hop(HINTERNET session, cstring_t url, httpRequest_t *req, uint32_t rem_ms, char *next, string_t err, size_t errsz, long *code) {
-    enum { HTTP_READ_CHUNK = 65536 };
-    /* the hop's own buffers: the update and map-browser threads may both be in a request */
+    /* the hop's own buffers: the update, statistics and map-browser threads may run at once */
     wchar_t *wide = malloc(sizeof(wchar_t) * UPD_URL_MAX * 2), *location = wide ? wide + UPD_URL_MAX : NULL;
-    uint8_t *buf = malloc(HTTP_READ_CHUNK);
+    httpWinAsync_t *ctx = calloc(1, sizeof(*ctx));
     wchar_t host[256], clen[32];
     URL_COMPONENTS parts = { .dwStructSize = sizeof(parts), .lpszHostName = host, .dwHostNameLength = 256,
                              .dwUrlPathLength = (DWORD)-1, .dwExtraInfoLength = (DWORD)-1 };
     HINTERNET connect = NULL, request = NULL;
     DWORD status = 0, size = sizeof(status), off = WINHTTP_DISABLE_REDIRECTS;
+    DWORD const len = req->json ? (DWORD)strlen(req->json) : 0;
+    LPCWSTR headers = req->json ? L"Content-Type: application/json\r\n" : WINHTTP_NO_ADDITIONAL_HEADERS;
     char length[32] = "";
     httpSink_t sink = { .req = req };
     uint32_t const hop_start = SDL_GetTicks();
     uint32_t conn_ms = req->connect_s * 1000u, stall_ms = req->stall_s * 1000u;
-    bool ok = false;
+    bool ok = false, callback_armed = false;
     *code = 0;
-    if (!wide || !buf) return free(wide), free(buf), snprintf(err, errsz, "out of memory"), false;
+    if (errsz) err[0] = '\0';
+    if (ctx) SDL_AtomicSet(&ctx->refs, 1);
+    if (!wide || !ctx || !(ctx->done = CreateEventW(NULL, FALSE, FALSE, NULL)) ||
+        !(ctx->closed = CreateEventW(NULL, TRUE, FALSE, NULL)) ||
+        (req->json && (!(ctx->post_body = malloc((size_t)len + 1)) || (memcpy(ctx->post_body, req->json, (size_t)len + 1), false))))
+        return HTTP_WinRelease(ctx), free(wide), snprintf(err, errsz, "out of memory"), false;
     if (!MultiByteToWideChar(CP_UTF8, 0, url, -1, wide, UPD_URL_MAX) || !WinHttpCrackUrl(wide, 0, 0, &parts))
-        return free(wide), free(buf), snprintf(err, errsz, "cannot read the address %.200s", url), false;
+        return HTTP_WinRelease(ctx), free(wide), snprintf(err, errsz, "cannot read the address %.200s", url), false;
     if (rem_ms) {
         if (!conn_ms || conn_ms > rem_ms) conn_ms = rem_ms;
         if (!stall_ms || stall_ms > rem_ms) stall_ms = rem_ms;
     }
-    WinHttpSetTimeouts(session, (int)conn_ms, (int)conn_ms, (int)stall_ms, (int)stall_ms);
     connect = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
     if (connect) request = WinHttpOpenRequest(connect, req->json ? L"POST" : L"GET", parts.lpszUrlPath, NULL,
                                               WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
-    DWORD const len = req->json ? (DWORD)strlen(req->json) : 0;
-    LPCWSTR headers = req->json ? L"Content-Type: application/json\r\n" : WINHTTP_NO_ADDITIONAL_HEADERS;
-    if (request && WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off)) &&
-        WinHttpSendRequest(request, headers, headers ? (DWORD)-1 : 0, (void *)req->json, len, len, 0) &&
-        WinHttpReceiveResponse(request, NULL) &&
-        WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
-        sink.code = *code = (long)status;
-        size = sizeof(wchar_t) * UPD_URL_MAX;
-        if (status >= 300 && status < 400 && WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, location, &size, WINHTTP_NO_HEADER_INDEX))
-            WideCharToMultiByte(CP_UTF8, 0, location, -1, next, UPD_URL_MAX, NULL, NULL);
-        size = sizeof(clen);
-        if (status == 200 && WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, clen, &size, WINHTTP_NO_HEADER_INDEX))
-            WideCharToMultiByte(CP_UTF8, 0, clen, -1, length, sizeof(length), NULL, NULL), req->total = strtoull(length, NULL, 10);
-        ok = true;
-        for (DWORD got = 0; ok && status == 200; ) {
-            if (req->cancel && SDL_AtomicGet(req->cancel)) { snprintf(err, errsz, "cancelled"); ok = false; break; }
-            if (rem_ms && SDL_GetTicks() - hop_start >= rem_ms) { snprintf(err, errsz, "request timed out"); ok = false; break; }
-            if (!WinHttpReadData(request, buf, HTTP_READ_CHUNK, &got)) { snprintf(err, errsz, "the download stopped (error %lu)", GetLastError()); ok = false; break; }
-            if (!got) break;
-            if (!HTTP_Write(&sink, buf, got)) { snprintf(err, errsz, "%s", sink.overflow ? "the answer is too large" : "cannot write the download"); ok = false; }
+    DWORD_PTR ctx_val = (DWORD_PTR)ctx;
+    if (request) {
+        WinHttpSetTimeouts(request, (int)conn_ms, (int)conn_ms, (int)stall_ms, (int)stall_ms);
+        if (WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off)) &&
+            WinHttpSetOption(request, WINHTTP_OPTION_CONTEXT_VALUE, &ctx_val, sizeof(ctx_val)) &&
+            WinHttpSetStatusCallback(request, HTTP_WinCallback,
+                                     WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES, 0) !=
+                WINHTTP_INVALID_STATUS_CALLBACK) {
+            SDL_AtomicIncRef(&ctx->refs); /* callback owns a reference until WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING */
+            callback_armed = true;
         }
-    } else {
-        snprintf(err, errsz, "no connection to the server (error %lu)", GetLastError());
     }
-    if (request) WinHttpCloseHandle(request);
+    if (!callback_armed) {
+        snprintf(err, errsz, "no connection to the server (error %lu)", (unsigned long)GetLastError());
+    } else if ((ResetEvent(ctx->done), ctx->event = HTTP_WIN_NONE,
+                !WinHttpSendRequest(request, headers, headers ? (DWORD)-1 : 0, ctx->post_body, len, len, ctx_val))) {
+        snprintf(err, errsz, "no connection to the server (error %lu)", (unsigned long)GetLastError());
+    } else if (HTTP_WinWait(ctx, req, hop_start, rem_ms, conn_ms, HTTP_WIN_SEND_OK, err, errsz)) {
+        ResetEvent(ctx->done), ctx->event = HTTP_WIN_NONE;
+        if (!WinHttpReceiveResponse(request, NULL)) {
+            snprintf(err, errsz, "no connection to the server (error %lu)", (unsigned long)GetLastError());
+        } else if (HTTP_WinWait(ctx, req, hop_start, rem_ms, stall_ms, HTTP_WIN_HEADERS_OK, err, errsz) &&
+                   WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                       WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
+            sink.code = *code = (long)status;
+            size = sizeof(wchar_t) * UPD_URL_MAX;
+            if (status >= 300 && status < 400 &&
+                WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, location, &size, WINHTTP_NO_HEADER_INDEX))
+                WideCharToMultiByte(CP_UTF8, 0, location, -1, next, UPD_URL_MAX, NULL, NULL);
+            size = sizeof(clen);
+            if (status == 200 &&
+                WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, clen, &size, WINHTTP_NO_HEADER_INDEX))
+                WideCharToMultiByte(CP_UTF8, 0, clen, -1, length, sizeof(length), NULL, NULL), req->total = strtoull(length, NULL, 10);
+            for (ok = true; ok && status == 200; ) {
+                if (req->cancel && SDL_AtomicGet(req->cancel)) { snprintf(err, errsz, "cancelled"); ok = false; break; }
+                ResetEvent(ctx->done), ctx->event = HTTP_WIN_NONE;
+                if (!WinHttpReadData(request, ctx->buf, HTTP_WIN_READ_CHUNK, NULL)) {
+                    snprintf(err, errsz, "the download stopped (error %lu)", (unsigned long)GetLastError());
+                    ok = false;
+                    break;
+                }
+                if (!HTTP_WinWait(ctx, req, hop_start, rem_ms, stall_ms, HTTP_WIN_READ_OK, err, errsz)) {
+                    ok = false;
+                    break;
+                }
+                if (!ctx->read_bytes) break;
+                if (!HTTP_Write(&sink, ctx->buf, ctx->read_bytes)) {
+                    snprintf(err, errsz, "%s", sink.overflow ? "the answer is too large" : "cannot write the download");
+                    ok = false;
+                }
+            }
+        } else if (!err[0]) {
+            snprintf(err, errsz, "no connection to the server (error %lu)", (unsigned long)GetLastError());
+        }
+    }
+    if (request) {
+        WinHttpCloseHandle(request);
+        if (callback_armed) WaitForSingleObject(ctx->closed, HTTP_WIN_CLOSE_WAIT_MS);
+    }
     if (connect) WinHttpCloseHandle(connect);
-    free(wide), free(buf);
+    HTTP_WinRelease(ctx);
+    free(wide);
     return ok;
 }
 #endif
@@ -284,8 +414,14 @@ static bool HTTP_Run(cstring_t url, httpRequest_t *req, string_t err, size_t err
 #else
     wchar_t agent[160];
     MultiByteToWideChar(CP_UTF8, 0, ua, -1, agent, 160);
-    HINTERNET sess = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!sess) return snprintf(err, errsz, "WinHTTP could not start a session (error %lu)", GetLastError()), false;
+    /* Prefer per-user automatic proxy in async mode so proxy resolution never blocks cancellation; fall back to
+     * DEFAULT_PROXY on older Windows/Wine builds that reject WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY. */
+    HINTERNET sess = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                                 WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
+    if (!sess)
+        sess = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+                           WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
+    if (!sess) return snprintf(err, errsz, "WinHTTP could not start a session (error %lu)", (unsigned long)GetLastError()), false;
 #endif
     strlcpy(at, url, sizeof(at));
     FOR_LOOP(hop, HTTP_MAX_HOPS) {

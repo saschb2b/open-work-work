@@ -278,12 +278,24 @@ typedef struct {
     int hz;
     bool vsync;
 } clLauncherPaceSample_t;
+/* Staggered startup steps after frame 1 presents: one step per frame so OS messages pump between stages and
+ * controller/audio/WinHTTP DLL loads never pile onto one frame or contend on the Windows loader lock. */
+typedef enum {
+    LN_POST_YIELD,       /* frame 1 just presented: pump OS events and draw frame 2 before any subsystem init */
+    LN_POST_CONTROLLERS, /* initialize SDL game-controller subsystem */
+    LN_POST_AUDIO,       /* open audio device and load UI sound tables */
+    LN_POST_UPDATE,      /* launch deferred update-check worker thread */
+    LN_POST_STATS,       /* launch deferred usage-statistics worker separately from update check */
+    LN_POST_DONE,        /* steady state: handle mid-session audio, update, or stats requests */
+} launcherPostInit_t;
 /* True when the launcher should skip 3D rendering: minimized, or unfocused behind a running child in Game Mode. */
 bool CL_LauncherShouldSkipDraw(bool hidden, bool idle, bool game_mode, bool child_running);
 int CL_LauncherClampHz(int hz);
 uint32_t CL_LauncherPaceDelayMs(clLauncherPace_t *pace, clLauncherPaceSample_t const *sample);
 void CL_LauncherPaceBegin(clLauncherPace_t *pace);
 void CL_LauncherPaceEnd(clLauncherPace_t *pace, uint32_t idle_target_ms);
+void CL_LauncherOpenController(int index);
+void CL_LauncherPostInitStep(launcherPostInit_t *stage);
 void CL_LauncherStickReset(clLauncherStick_t *stick);
 void CL_LauncherStickStep(clLauncherStick_t *stick, uint32_t now);
 bool CL_LauncherStickAxis(clLauncherStick_t *stick, SDL_ControllerAxisEvent const *axis);
