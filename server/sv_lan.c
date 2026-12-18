@@ -262,7 +262,8 @@ static void SV_MapTransferAnnounce(client_t const *client, cstring_t text) {
     char line[256];
     snprintf(line, sizeof(line), "%s %s", client->name[0] ? client->name : "A player", text);
     fprintf(stderr, "SV_MapTransfer: %s\n", line);
-    SV_LobbyBroadcastChatFrom(0, "Host", line);
+    /* Send as an unprefixed status notice so the lobby styles it as info rather than a player named "Host". */
+    SV_LobbyBroadcastChat(NULL, line);
 }
 
 /* "mapready <crc> <path>": the client holds the lobby map; it counts only when it is the host's map and copy. The
@@ -301,7 +302,7 @@ void SV_MapProgress_f(client_t *client, int argc, cstring_t *argv) {
     percent = (uint32_t)MIN(100, MAX(0, atoi(argv[1])));
     if (percent / 25 == client->map_percent / 25 && client->map_percent) return;
     client->map_percent = percent;
-    snprintf(text, sizeof(text), "is downloading the map: %u%%", (unsigned)percent);
+    snprintf(text, sizeof(text), "is downloading the map (%u%%)", (unsigned)percent);
     SV_MapTransferAnnounce(client, text);
 }
 

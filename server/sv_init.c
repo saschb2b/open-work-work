@@ -444,6 +444,8 @@ void SV_ClientConnect(void) {
         svs.clients[0].netchan.remote_address.type == NA_LOOPBACK) {
         netadr_t adr = { NA_LOOPBACK };
         svs.clients[0].lastframe = (uint32_t)-1;
+        /* Refresh the local host's name in case the player edited their profile/LAN name before hosting a new lobby. */
+        SV_UserinfoName(NULL, svs.clients[0].name, sizeof(svs.clients[0].name));
         SV_InitMulticast();
         SV_LobbyAssignClient(0, true);
         Netchan_OutOfBandPrint(NS_SERVER, adr, "client_connect %d", BZ_PROTOCOL_VERSION);

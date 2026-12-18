@@ -738,6 +738,10 @@ void UI_SetEditValue(frameDef_t *frame, cstring_t text) {
     UI_SetEditText(frame, text);
 }
 
+void UI_SetEditFocus(frameDef_t *frame) {
+    UI_FocusEdit(frame);
+}
+
 void UI_ClearEditFocus(void) {
     UI_FocusEdit(NULL);
 }

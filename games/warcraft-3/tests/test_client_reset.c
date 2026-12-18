@@ -19,6 +19,7 @@ void test_client_stubs_clear_cvars(void);
  * that test registered is released through the imports that made it; then the stubs restore a fresh process. */
 static void test_client_reset(void) {
     CL_WindowClear();
+    CL_ChatReset();
     CL_ClearMinimap();
     SCR_ClearLayoutResources();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);

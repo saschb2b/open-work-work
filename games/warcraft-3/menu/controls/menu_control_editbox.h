@@ -69,6 +69,12 @@ static void UI_SetEditText(frameDef_t const *frame, cstring_t text) {
         return;
     }
     UI_SetText(text_frame, "%s", text ? text : "");
+    /* Previously only UI_FocusEdit initialized active_ti.cursor/anchor, so clearing a focused editbox (lobby chat
+     * submit) left a stale caret past the new string end. Keep the live text-input cursor in sync. */
+    if (active_edit == frame) {
+        uint32_t const len = (uint32_t)strlen(UI_EditText(frame));
+        active_ti.cursor = active_ti.anchor = len;
+    }
 }
 
 static uint32_t UI_EditMaxChars(frameDef_t const *frame) {

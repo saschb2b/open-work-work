@@ -2775,6 +2775,17 @@ static void CL_ChatClose(bool send) {
     CL_SetSDLTextInput(CL_WindowTextInputActive());
 }
 
+/* Clears any open in-game chat input buffer on map transition or disconnect (#2781; previously CL_ClearState left
+ * chat_text and key_message active into a fresh match). */
+void CL_ChatReset(void) {
+    chat_text[0] = '\0';
+    chat_mode = 0;
+    if (cls.key_dest == key_message) {
+        cls.key_dest = key_game;
+        CL_SetSDLTextInput(CL_WindowTextInputActive());
+    }
+}
+
 static void CL_ChatTextInput(cstring_t text) {
     size_t used = strlen(chat_text);
     for (; text && *text && used + 1 < sizeof(chat_text); text++) {
@@ -3716,6 +3727,30 @@ TEST(client_input, message_mode_two_has_its_own_prompt_and_command) {
     cls.netchan.message = old_msg;
     cls.state = old_state; cls.key_dest = old_dest; cl.playerstate.client_ui_state = old_ui;
     input.focus = old_focus;
+}
+
+static void ci_noop_register_map(cstring_t name) { (void)name; }
+
+TEST(client_input, clear_state_resets_open_chat_buffer) {
+    int old_state = cls.state, old_dest = cls.key_dest;
+    void (*old_reg)(cstring_t) = re.RegisterMap;
+    re.RegisterMap = ci_noop_register_map;
+    cls.state = ca_active;
+    cls.key_dest = key_game;
+    CL_ChatOpen(1);
+    CL_ChatTextInput("stale draft");
+    T_ASSERT(CL_ChatActive());
+    T_STREQ(CL_ChatText(), "stale draft");
+    T_EQ(CL_ChatMode(), 1u);
+
+    CL_ClearState();
+
+    T_ASSERT(!CL_ChatActive());
+    T_STREQ(CL_ChatText(), "");
+    T_EQ(CL_ChatMode(), 0u);
+    re.RegisterMap = old_reg;
+    cls.state = old_state;
+    cls.key_dest = old_dest;
 }
 
 TEST(client_input, zoom_reset_returns_to_default_after_zooming_in) {

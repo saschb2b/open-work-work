@@ -204,7 +204,16 @@ lobby chat (issue #524). A screen adds a line with `UI_TextAreaAddText(frame, li
 - **Placement:** a scrollbar the FDF gives no points (`ChatScrollBar` has none) hangs down the area's right edge
   inside the inset, as the game HUD's `UI_PrepareScrollBar` does for in-game text areas.
 - **Colour:** a `TEXTAREA`'s base font colour is white (`UI_InitFrame`), what a line's `|R` returns to.
-- **Test:** `tools/oww.py test menu 'menu_lobby_chat.*'` (`games/warcraft-3/tests/test_menu_lobby_chat.c`).
+- **Clearing:** `UI_TextAreaClear(frame)` clears stored lines and resets the scrollbar range and position to zero.
+- **Lobby chat (measured in 1.29.2, issues #2781 and #2822):**
+  - *Focus lifecycle:* `GameChatroom.fdf` sets `TabFocusDefault` on `ChatEditBox`. Measured live in 1.29.2 (`(2)BootyBay.w3m`, 800x600 via `oww retail`): entering a LAN lobby focuses `ChatEditBox` automatically; pressing Enter sends the line, clears `ChatEditBox` (keeping the live caret synced), and retains focus so consecutive messages can be typed without re-clicking; pressing Enter on an empty box also retains focus; pressing Escape exits the lobby (cancelling `GameChatroom`). Single-player skirmish hides `ChatEditBox` and never focuses it.
+  - *Line formatting and colours:* verified in live 1.29.2 pixels and `Warcraft III.exe` (`CGameChatroom` `0x57be0c` own send, `0x5656fc` received chat, `0x579545`/`0x5795d5` join/leave) plus `UI\FrameDef\NetworkStrings.fdf`:
+    - Player chat (both own and remote): `|CFFFED312<speaker>:|R <message>` (`CHATCOLOR_TALK_USER` gold `RGB(254, 211, 18)` for speaker+colon, `|R` white `RGB(255, 255, 255)` for message body). Local host `lobby_say` resolves client 0's player name (`SV_LobbySayHost`).
+    - Join/leave notices: `NETMESSAGE_PLAYERJOINED` / `NETMESSAGE_PLAYERLEFT` (`|CFFAAAAAA%s has joined/left the game.`, tracked by client index so seat moves between forces do not emit spurious lines).
+    - Countdown lines: `TIMER_COUNTDOWN` (`|Cffff0000Game starting in |R%d|Cffff0000 ...`), preserved verbatim.
+    - Unprefixed system/status notices (e.g. map transfer): `CHATCOLOR_INFO_MESSAGE` (`|CFF80D8FF`). Every line appends `|r` to prevent colour bleed across lines.
+  - *Session reset:* `GameSetup_Init` and `GameSetup_Shutdown` clear `ChatTextArea`, `ChatEditBox`, and occupancy tracking so stale lobby history and drafts never carry into a fresh lobby. In-game transitions also clear `client->message_log`, `client->message`, `client->chat`, live `chat_lines`, `g_chat_text`/`g_chat_match` (`G_SpawnEntities`/`G_InitMapPlayer`), and the client's `key_message` input buffer (`CL_ChatReset` in `CL_ClearState`).
+- **Test:** `tools/oww.py test menu 'menu_lobby_chat.*'` (`games/warcraft-3/tests/test_menu_lobby_chat.c`), `tools/oww.py test server-net 'server_net.lobby_chat*'`, `tools/oww.py test wc3-engine 'wc3_chat_map_reset.*'`, and `client_input.clear_state_resets_open_chat_buffer`.
 
 ## In-Game HUD: Server-Authored Layout
 
