@@ -509,6 +509,7 @@ BZ_ABILITY_PROC(CAbilityInferno);
 BZ_ABILITY_PROC(CAbilityDarkPortal);
 BZ_ABILITY_PROC(CAbilityVolcano);
 BZ_ABILITY_PROC(CAbilityUnsummon);
+bool S_UnsummonInRange(edict_t *worker, edict_t *building, uint32_t code, uint32_t level);
 BZ_ABILITY_PROC(CAbilitySacrifice);
 uint32_t S_SacrificeAbilityCode(void);
 bool S_SacrificeSkipsFoodReservation(edict_t const *item);

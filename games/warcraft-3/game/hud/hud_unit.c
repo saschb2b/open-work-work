@@ -353,7 +353,8 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
      * dropped every custom tower and trainee from the card, and a map's new icon for a stock unit never showed. */
     if (!ability && !research && strlen(code) == 4 && G_UnitProfile(ability_code)->id == ability_code)
         unit = G_UnitProfile(ability_code);
-    item = MAKE(abilityitem_t, .code = ability_code, .ability = ability);
+    uint32_t const raw_code = strlen(code) == 4 ? FS_SLKKey(code) : 0;
+    item = MAKE(abilityitem_t, .code = raw_code ? raw_code : ability_code, .ability = ability);
     toggle_on = G_CommandButtonToggleOn(ent, &item, research, toggle_state);
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC's Human repair command is Ahrp, with Arep as its AbilityData code
@@ -368,7 +369,6 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
 #endif
     /* Include abilities present in AbilityData even when their base is unregistered in abilitylist[]
      * so JASS research tooltip overrides still reach custom hero skills (#2774). */
-    uint32_t const raw_code = strlen(code) == 4 ? FS_SLKKey(code) : 0;
     uint32_t const presentation_code = !unit && !upgrade_research && raw_code &&
         (ability || G_AbilityData(raw_code)->id == raw_code) ? raw_code : 0;
     cstring_t const art_override = presentation_code && !research ? G_AbilityTextOverride(presentation_code, 0, ABILITY_ICON) : NULL;
@@ -458,8 +458,10 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     /* Tip and Ubertip are per-level lists. Live commands are built with level
      * 0, which would print the whole list, so hero skills show their learned
      * rank, or the first entry until one is learned. */
-    if (!research && !text_level && ability_code && G_UnitIsHero(ent)) {
-        text_level = MAX(1u, G_UnitAbilityLevel(ent, ability_code));
+    /* Use the concrete rawcode so custom w3a mana costs and hero ranks do not fall back to the base ability (#2787). */
+    uint32_t const query_code = raw_code ? raw_code : ability_code;
+    if (!research && !text_level && query_code && G_UnitIsHero(ent)) {
+        text_level = MAX(1u, G_UnitAbilityLevel(ent, query_code));
     }
     cstring_t tip_override = NULL, ubertip_override = NULL;
     if (presentation_code) {
@@ -511,8 +513,8 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     } else if (!research && ability && ability->proc == CAbilityHoldPosition) {
         button->engaged = ent->orders->holding_position ? 1 : 0;
     }
-    if (ability_code) {
-        button->manacost = S_SpellUnitCost(ent, ability_code, text_level);
+    if (query_code) {
+        button->manacost = S_SpellUnitCost(ent, query_code, text_level);
         /* Low mana affects the icon. The input still reaches the spell's refusal path. */
         button->mana_dimmed = !research && !toggle_on && button->manacost > 0 && ent->mana.value < button->manacost;
     }
@@ -908,7 +910,8 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
     if (ent->class_id == MAKEFOURCC('h','m','i','l') &&
         (rawcode == MAKEFOURCC('A','h','a','r') || rawcode == MAKEFOURCC('A','h','r','p'))) return;
     /* Channel's DataC option bit 1 is "Visible"; maps hide dummy-cast channels. */
-    if (ability->proc == CAbilityChannel && !((int)S_SpellData(rawcode, 1, 3) & CHANNEL_VISIBLE)) return;
+    if (ability->proc == CAbilityChannel &&
+        !((int)S_SpellData(rawcode, S_SpellLevel(ent, rawcode), 3) & CHANNEL_VISIBLE)) return;
     if (!G_AbilityCommandMatchesMorphSource(ent, rawcode, ability)) return;
     if (!G_IsUnitAbilityAvailable(ent, rawcode)) {
         if (G_IsRepairDiagnosticRawcode(code)) G_RepairCommandTrace(ent, code, "filtered-unavailable", ability, false, false);

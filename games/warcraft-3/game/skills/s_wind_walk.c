@@ -56,8 +56,9 @@ static bool wind_walk_validate(edict_t *unit, abilityCall_t const *call) {
         FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0)
             if (!unit->unit_state->statuses[i].level) { has_slot = true; break; }
     }
+    /* Retail 1.29.2 (#2787): Dur=0 means permanent until broken (used by custom maps for instant Sell abilities). */
     level = S_SpellLevel(unit, call->item->code);
-    if (!has_slot || S_SpellDuration(call->item->code, level, true) <= 0.0f) return false;
+    if (!has_slot || S_SpellDuration(call->item->code, level, true) < 0.0f) return false;
     return CAbilitySimpleSpell(unit, A_VALIDATE, call) != 0;
 }
 

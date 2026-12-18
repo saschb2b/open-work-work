@@ -16,23 +16,33 @@ static void unsummon_add_status(edict_t *building) {
     unit_addstatus(building, "Buns", 1);
 }
 
-static bool unsummon_in_range(edict_t *worker, edict_t *building) {
-    float footprint;
-
-    if (!worker || !building) return false;
-    footprint = CM_DistanceToPathingFootprint(building, &worker->s.origin2);
-    if (footprint < FLT_MAX) return footprint <= worker->collision;
-    return Vector2_distance(&worker->s.origin2, &building->s.origin2) <=
-        worker->collision + building->collision;
+static bool unsummon_caster_immobile(edict_t const *caster) {
+    return !caster || caster->movetype == MOVETYPE_NONE || (caster->aiflags & AI_IMMOBILE) ||
+        (caster->data.UnitBalance && caster->data.UnitBalance->speed <= 0 && caster->unitinfo.MoveSpeed <= 0.0f);
 }
 
-static bool unsummon_prepare_approach(edict_t *worker, edict_t *building) {
-    vec2_t approach;
-    float footprint;
-    float const route_band = worker ?
-        worker->collision + CM_PathCellWorldSize() * 1.41421356237f : 0.0f;
+/* Retail 1.29.2 (#2787): Auns adds authored Rng1 to footprint contact (stock Rng1=0 stays melee;
+ * custom Rng1=600 casts at 600 past contact without walking in, and self-cast is always in range). */
+bool S_UnsummonInRange(edict_t *worker, edict_t *building, uint32_t code, uint32_t level) {
+    float range, footprint;
 
     if (!worker || !building) return false;
+    if (worker == building) return true;
+    range = code ? MAX(0.0f, S_SpellRange(code, level ? level : S_SpellLevel(worker, code))) : 0.0f;
+    footprint = CM_DistanceToPathingFootprint(building, &worker->s.origin2);
+    if (footprint < FLT_MAX) return footprint <= worker->collision + range;
+    return Vector2_distance(&worker->s.origin2, &building->s.origin2) <=
+        worker->collision + building->collision + range;
+}
+
+static bool unsummon_prepare_approach(edict_t *worker, edict_t *building, uint32_t code, uint32_t level) {
+    vec2_t approach;
+    float footprint;
+    float const range = code ? MAX(0.0f, S_SpellRange(code, level ? level : S_SpellLevel(worker, code))) : 0.0f;
+    float const reach = (worker ? worker->collision : 0.0f) + range;
+    float const route_band = reach + CM_PathCellWorldSize() * 1.41421356237f;
+
+    if (!worker || !building || unsummon_caster_immobile(worker)) return false;
     /* SetUnitPathing(u, false) ignores static footprints; go straight to the structure. */
     if (G_UnitHasFlag(worker, UNIT_FLAG_NO_PATHING)) {
         worker->goalentity = building;
@@ -41,7 +51,7 @@ static bool unsummon_prepare_approach(edict_t *worker, edict_t *building) {
     }
     if (CM_FindApproachPointToFootprintForRadius(
             building, &worker->s.origin2, route_band, worker->collision, &approach) &&
-        CM_DistanceToPathingFootprint(building, &approach) <= worker->collision) {
+        CM_DistanceToPathingFootprint(building, &approach) <= reach) {
         worker->goalentity = Waypoint_add(&approach);
         move_reset_progress(worker);
         return worker->goalentity != NULL;
@@ -52,8 +62,8 @@ static bool unsummon_prepare_approach(edict_t *worker, edict_t *building) {
      * the nearest legal ring; the exact footprint check keeps the route from
      * stopping at a merely nearby grid cell. */
     if (CM_FindInnerApproachPointToFootprintForRadius(
-            building, &worker->s.origin2, worker->collision, 0.0f, &approach) &&
-        (footprint = CM_DistanceToPathingFootprint(building, &approach)) <= worker->collision) {
+            building, &worker->s.origin2, reach, 0.0f, &approach) &&
+        (footprint = CM_DistanceToPathingFootprint(building, &approach)) <= reach) {
         worker->goalentity = Waypoint_add(&approach);
         move_reset_progress(worker);
         return worker->goalentity != NULL;
@@ -95,13 +105,22 @@ static void ai_unsummon_walk(edict_t *worker);
 static umove_t unsummon_move_walk = { "walk", ai_unsummon_walk, NULL, CAbilityUnsummon, .travel = true };
 static umove_t unsummon_move_channel = { "stand channel", ai_idle, NULL, CAbilityUnsummon };
 
-/* Owned living structure only; S_SpellAllowsTarget ignores structure/player tokens. */
+/* Owned living structure only; self-cast requires "self" in targs, and immobile casters require range (#2787). */
 static bool unsummon_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *building = st.entity;
-    (void)spell;
+    uint32_t const code = spell ? spell->code : MAKEFOURCC('A', 'u', 'n', 's');
+    uint32_t const level = caster ? S_SpellLevel(caster, code) : 1u;
+
     if (!caster || !building || !S_SpellIsAliveTarget(building) ||
         building->s.player != caster->s.player || !G_UnitIsStructure(building) ||
         G_UnitStatusLevel(building, ID_UNSUMMON_BUFF)) return false;
+    if (caster == building) {
+        abilityLevel_t const *row = G_AbilityLevel(code, level);
+        if (!row || !row->targs || !(S_SpellTargetMask(row->targs) & BZ_TARG_BIT(TARG_SELF)))
+            return false;
+    }
+    if (unsummon_caster_immobile(caster) && !S_UnsummonInRange(caster, building, code, level))
+        return false;
     /* Retail rejects incomplete structures before mana spend; the old path
      * treated every allied building as a valid Unsummon target. */
     if (G_GetConstruction(building)) {
@@ -209,12 +228,13 @@ static void ai_unsummon_walk(edict_t *worker) {
         if (worker && cast && cast->code) S_SpellCancelChannel(worker);
         return;
     }
-    in_range = unsummon_in_range(worker, building);
+    in_range = S_UnsummonInRange(worker, building, job->ability, job->level);
     distance = M_DistanceToGoal(worker);
     step = unit_movedistance(worker);
     footprint = CM_DistanceToPathingFootprint(building, &worker->s.origin2);
     ready = in_range || (footprint < FLT_MAX &&
-        footprint <= worker->collision + CM_PathCellWorldSize() * 1.41421356237f);
+        footprint <= worker->collision + MAX(0.0f, S_SpellRange(job->ability, job->level)) +
+            CM_PathCellWorldSize() * 1.41421356237f);
     if (ready) {
         /* An older persistent demolition may still belong to this worker; only
          * the thinker created by this approach order may start here. */
@@ -229,13 +249,13 @@ static void ai_unsummon_walk(edict_t *worker) {
         if (thinker) unsummon_start(worker, thinker);
         return;
     }
-    if (!worker->goalentity && !unsummon_prepare_approach(worker, building)) {
+    if (!worker->goalentity && !unsummon_prepare_approach(worker, building, job->ability, job->level)) {
         S_SpellCancelChannel(worker);
         return;
     }
     blocked = move_is_blocked(worker, distance, step);
     if (blocked || worker->movement->flow_unreachable ||
-        (worker->movement->flow_goal_reached && !unsummon_in_range(worker, building))) {
+        (worker->movement->flow_goal_reached && !S_UnsummonInRange(worker, building, job->ability, job->level))) {
         S_SpellCancelChannel(worker);
         return;
     }
@@ -264,9 +284,9 @@ static void unsummon_execute(edict_t *caster, spellTarget_t st, abilityitem_t co
     job->ability = approach->ability = spell->code;
     job->level = approach->level = level;
     job->approaching = approach->approaching = true;
-    if (unsummon_in_range(caster, st.entity)) {
+    if (S_UnsummonInRange(caster, st.entity, spell->code, level)) {
         unsummon_start(caster, thinker);
-    } else if (unsummon_prepare_approach(caster, st.entity)) {
+    } else if (unsummon_prepare_approach(caster, st.entity, spell->code, level)) {
         approach->starting = true;
         unit_setmove(caster, &unsummon_move_walk);
         approach->starting = false;
