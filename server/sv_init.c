@@ -393,7 +393,7 @@ client_t *SV_AllocClientSlot(uint32_t *clientnum) {
 /* Quake 2 SV_DropClient: tell the game a spawned player left, tell the peer (unless notify is false), then keep a
  * remote address as a zombie briefly so stale datagrams are rejected. Loopback has no stale datagrams, and a lingering
  * zombie would push the next local connect off slot 0, so that slot is released at once. */
-static void SV_DropClientNotify(client_t *cl, bool notify) {
+static void SV_DropClientNotify(client_t *cl, bool notify, bool leave) {
     uint32_t clientnum;
     if (!cl || cl < svs.clients || cl >= svs.clients + MAX_CLIENTS ||
         cl->state == cs_free || cl->state == cs_zombie)
@@ -403,7 +403,8 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
      * client, would have its player leave (a campaign's defeat) when the second machine quit. */
     if (cl->state == cs_spawned && cl->edict && !SV_SeatShared(cl)) ge->ClientDisconnect(cl->edict);
     else if (cl->state == cs_spawned) SV_ClientView(cl, CLIENT_VIEW_GONE); /* its camera and selection go with it */
-    SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
+    if (leave) SV_RejoinLeave(cl);
+    else SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
     SV_DelayStop(cl);
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
@@ -422,7 +423,24 @@ static void SV_DropClientNotify(client_t *cl, bool notify) {
 }
 
 void SV_DropClient(client_t *cl) {
-    SV_DropClientNotify(cl, true);
+    SV_DropClientNotify(cl, true, false);
+}
+
+/* Voluntary per-player exit for a remote client; never drops the local loopback host client. */
+void SV_LeaveClient(edict_t *ent) {
+    if (!ent) return;
+    if (sv.command_client && sv.command_client->state == cs_spawned && sv.command_client->edict == ent &&
+        sv.command_client->netchan.remote_address.type != NA_LOOPBACK) {
+        SV_DropClientNotify(sv.command_client, true, true);
+        return;
+    }
+    FOR_LOOP(i, svs.num_clients) {
+        client_t *cl = &svs.clients[i];
+        if (cl->state == cs_spawned && cl->edict == ent && cl->netchan.remote_address.type != NA_LOOPBACK) {
+            SV_DropClientNotify(cl, true, true);
+            return;
+        }
+    }
 }
 
 static void SV_ClearLobbyClients(void) {
@@ -532,10 +550,10 @@ static void SV_RejoinConnect(netadr_t const *from, cstring_t userinfo, uint32_t 
     /* The new game may listen on the old connection's very address and port: it must not get that connection's
      * svc_disconnect, which it would take for its own. */
     if ((old = svs.rejoin.players[player].client) < MAX_CLIENTS)
-        SV_DropClientNotify(&svs.clients[old], !NET_CompareAdr(&svs.clients[old].netchan.remote_address, from));
+        SV_DropClientNotify(&svs.clients[old], !NET_CompareAdr(&svs.clients[old].netchan.remote_address, from), false);
     /* The old connection's zombie at this address would shadow the new slot in SV_FindClientByAddr. */
     while ((cl = SV_FindClientByAddr(from))) {
-        SV_DropClientNotify(cl, false);
+        SV_DropClientNotify(cl, false, false);
         memset(cl, 0, sizeof(*cl));
     }
     SV_TrimClientSlots();

@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_window.h"
 #include "cl_replay.h"
 #include "common/replay_chooser.h"
 #include "menu_text_input.h"
@@ -1333,6 +1334,14 @@ static bool CL_WindowWithFlag(uint32_t flag) {
 /* A presentation window owns the entire gameplay surface until it is closed.
  * No WC3-specific window IDs or rendering policy belong in the generic client. */
 bool CL_WindowPresentationActive(void) { return CL_WindowWithFlag(UI_WINDOW_PRESENTATION); }
+
+/* True once a modal presentation window finished fading to black and forwarded its continue command. */
+bool CL_WindowBlackoutSent(void) {
+    FOR_EACH_LIST(clientWindow_t, window, cl_windows.first)
+        if ((window->flags & UI_WINDOW_PRESENTATION) && window->blackout && window->blackout_command_sent)
+            return true;
+    return false;
+}
 
 /* The game says which of its windows let the pointer leave the game window (client/cl_cursor.c). */
 bool CL_WindowFreesCursor(void) { return CL_WindowWithFlag(UI_WINDOW_FREE_CURSOR); }
