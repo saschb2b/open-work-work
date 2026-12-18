@@ -33,10 +33,10 @@ dialogs, edits and undo are the Object Editor's own code, and the per-level rows
   (637 with World Editor's ids, `B` and three characters), all on a field, in its type.
 - **The game** plays what the tab writes (`G_SetMapAbilityOverrides`, `games/warcraft-3/game/core/g_metadata.c`): a
   custom ability has its base's mechanics, `alev` levels, and at each level the map's Data fields (by data pointer),
-  mana cost, cooldown and the like; a level the map leaves alone is its base's, and the base is the map's own
-  changed standard ability when it changed one. A map's buffs are read there too (`war3map.w3h`, the custom buffs
-  with their base's fields). The ability's profile fields (name, tips, icons, hotkeys, button positions, art,
-  orders) are `G_MapAbilityText`'s (`games/warcraft-3/game/units/g_ability_map.c`), which `FindConfigValue` asks before the
+  mana cost, cooldown, buffs (`abuf`), effects (`aeff`), dependency flag (`achd`), race (`arac`), and the like; a level
+  or field the map leaves alone starts from its stock base (matching retail 1.29.2, `#2825`). A map's buffs and effects
+  (`war3map.w3h`, both `B...` and `X...`) are read by `units/g_buff_map.c`. The ability's profile fields (name, tips,
+  icons, hotkeys, button positions, art, orders) are `G_MapAbilityText`'s (`games/warcraft-3/game/units/g_ability_map.c`), which `FindConfigValue` asks before the
   profile files: a field the map sets is the map's (a `TRIGSTR_` through `war3map.wts`), a tip for each level makes
   the key's comma list with the base's element at a level the map leaves alone, `abpx`/`abpy` make `Buttonpos`
   "x,y", and any key of a custom ability the map leaves alone is its base's. Without it a custom ability had no icon

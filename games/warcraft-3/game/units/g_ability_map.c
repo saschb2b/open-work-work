@@ -85,6 +85,7 @@ static abilityText_t const ability_texts[] = {
  * Sorted by id: FindConfigValue asks for every object's texts. */
 typedef struct {
     uint32_t id, base;
+    bool custom;
     unitData_t const *record;
     char *texts[sizeof(ability_texts) / sizeof(*ability_texts)];
 } mapAbilityText_t;
@@ -119,7 +120,8 @@ void G_SetMapAbilityTexts(mapInfo_t const *info) {
     FOR_LOOP(i, n) {
         bool const custom = i >= info->num_originalAbilities;
         unitData_t const *r = custom ? &info->userCreatedAbilities[i - info->num_originalAbilities] : &info->originalAbilities[i];
-        map_ability_texts[i] = MAKE(mapAbilityText_t, .id = custom ? r->newUnitID : r->originalUnitID, .base = r->originalUnitID, .record = r);
+        map_ability_texts[i] = MAKE(mapAbilityText_t, .id = custom ? r->newUnitID : r->originalUnitID,
+                                    .base = r->originalUnitID, .custom = custom, .record = r);
     }
     map_ability_text_count = n;
     qsort(map_ability_texts, n, sizeof(*map_ability_texts), CompareMapAbilityText);
@@ -137,7 +139,10 @@ static cstring_t AbilityBaseText(mapAbilityText_t const *a, cstring_t key, cstri
         return NULL;
     }
     memcpy(code, &a->base, 4);
-    if (a->base == a->id) map_ability_asking = a->base;
+    /* Custom abilities inherit from a custom-to-custom parent if any, else the stock base (skipping
+     * originalAbilities edits on the base, matching retail 1.29.2, #2825). */
+    mapAbilityText_t const *parent = FindMapAbilityText(a->base);
+    if (a->base == a->id || !parent || !parent->custom) map_ability_asking = a->base;
     map_ability_depth++, value = find(code, key), map_ability_depth--;
     map_ability_asking = was;
     return value;

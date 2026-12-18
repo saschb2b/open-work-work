@@ -2791,7 +2791,7 @@ bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
 /* A destructable type's Name, for the hover and GetDestructableName: a WESTRING_ key resolves through
  * WorldEditStrings, whose cached values keep their authored quotes; a map's own name is kept. NULL without one. */
 cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
-    cstring_t name = ent->data.DestructableData ? ent->data.DestructableData->displayName : NULL;
+    cstring_t name = ent->data.DestructableData ? G_LevelString(ent->data.DestructableData->displayName) : NULL;
     if (name && !strncmp(name, "WESTRING_", 9)) {
         cstring_t resolved = FindConfigValue("WorldEditStrings", name);
         if (resolved) name = resolved;

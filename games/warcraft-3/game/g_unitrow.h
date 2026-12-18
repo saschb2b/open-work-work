@@ -377,7 +377,8 @@ typedef struct {
     cstring_t  file;                    /* MDX model path                     */
     cstring_t  abilList;
     cstring_t  itemClass;               /* TFT: item class; ROC: itemClass    */
-    int32_t    armor;
+    cstring_t  armorSoundType;          /* authored armor token: Wood/Metal/... */
+    int32_t    armor;                   /* normalized armor type index        */
     int32_t    goldcost, lumbercost;
     int32_t    HP;
     int32_t    level;
@@ -445,7 +446,7 @@ typedef struct {
     bool    useClickHelper;
     bool    showInMM;
     bool    useMMColor;
-    bool    fixedRot;
+    float   fixedRot;                /* degrees; -1 means unfixed rotation */
     bool    selectable;              /* TFT-only                           */
     int32_t    MMRed, MMGreen, MMBlue;
     int32_t    buildTime;               /* TFT-only                           */
@@ -505,6 +506,7 @@ uint32_t G_AbilityDataGeneration(void);
 AbilityData_t const *G_AbilityDataName(cstring_t name);
 abilityLevel_t const *G_AbilityLevel(uint32_t id, uint32_t level);
 AbilityBuffData_t const *G_AbilityBuffData(uint32_t id);
+AbilityBuffData_t const *G_StandardAbilityBuffData(uint32_t id);
 /* g_buff_side.c: the buff's side from the target lists of the abilities that apply it, 0 when they give none. */
 uint32_t G_BuffSide(uint32_t buff);
 uint32_t G_AbilityCode(uint32_t id);
@@ -514,6 +516,7 @@ cstring_t G_AbilityDataText(cstring_t name, cstring_t column);
 cstring_t G_UnitDataText(cstring_t name, cstring_t column);
 cstring_t G_ItemUpgradeDataText(cstring_t name, cstring_t column);
 Doodads_t const *G_Doodad(uint32_t id);
+Doodads_t const *G_StandardDoodad(uint32_t id);
 UberSplatData_t const *G_UberSplat(uint32_t id);
 WaterData_t const *G_WaterData(uint32_t id);
 UnitAckSounds_t const *G_UnitAckSound(cstring_t name);

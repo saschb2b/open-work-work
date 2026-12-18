@@ -1,6 +1,8 @@
 #include "g_local.h"
 #include "common/stb_slk.h"
 #include "g_unitrow.h"
+#include "units/g_buff_map.h"
+#include "world/g_doodad_map.h"
 
 cstring_t config_files[] = {
     /* Project overrides for presentation fields missing or conflicting in
@@ -516,9 +518,10 @@ static slkField_t const ability_schema[] = {
     AB_ID_LEVELS("DataA", 0), AB_ID_LEVELS("DataB", 1), AB_ID_LEVELS("DataC", 2),
     AB_ID_LEVELS("DataD", 3), AB_ID_LEVELS("DataE", 4), AB_ID_LEVELS("DataF", 5),
     AB_ID_LEVELS("DataG", 6), AB_ID_LEVELS("DataH", 7), AB_ID_LEVELS("DataI", 8),
-    /* String Data slots read by gameplay: Spell Book's spell list (Aspb DataA), Engineering Upgrade's
-     * rawcode replacement pairs (ANeg DataC..DataF), and Channel's Base Order ID (ANcl DataF). */
-    AB_TX_LEVELS("DataA", 0),
+    /* String Data slots read by gameplay: Spell Book's spell list (Aspb DataA), Hex/Pocket Factory
+     * unit lists/codes (DataB), Engineering Upgrade replacement pairs (ANeg DataC..DataF), and Channel's
+     * Base Order ID (ANcl DataF). */
+    AB_TX_LEVELS("DataA", 0), AB_TX_LEVELS("DataB", 1),
     AB_TX_LEVELS("DataC", 2), AB_TX_LEVELS("DataD", 3), AB_TX_LEVELS("DataE", 4),
     AB_TX_LEVELS("DataF", 5),
     AB_F_LEVELS("UnitID", unitID, STB_SLK_FOURCC),
@@ -565,7 +568,7 @@ static slkField_t const ability_buff_schema[] = {
     { NULL, 0, 0 }
 };
 
-#define DOOD_VERT(NAME, vertex_t, CHANNEL) { NAME, offsetof(Doodads_t, vert[vertex_t][CHANNEL]), STB_SLK_INT }
+#define DOOD_VERT(NAME, vertex_t, CHANNEL) { NAME, offsetof(Doodads_t, vert[vertex_t][CHANNEL]), STB_SLK_INT, NULL, "255" }
 static slkField_t const doodad_schema[] = {
     { "",                  offsetof(Doodads_t, id),                STB_SLK_FOURCC },
     { "category",          offsetof(Doodads_t, category),          STB_SLK_STR   },
@@ -695,6 +698,7 @@ static slkField_t const item_schema[] = {
     { "abilList",    offsetof(ItemData_t, abilList),    STB_SLK_STR   },
     { "class",       offsetof(ItemData_t, itemClass),   STB_SLK_STR   }, /* TFT */
     { "itemClass",   offsetof(ItemData_t, itemClass),   STB_SLK_STR   }, /* ROC alias */
+    { "armor",       offsetof(ItemData_t, armorSoundType), STB_SLK_STR },
     { "armor",       offsetof(ItemData_t, armor),       STB_SLK_INT   },
     { "goldcost",    offsetof(ItemData_t, goldcost),    STB_SLK_INT   },
     { "lumbercost",  offsetof(ItemData_t, lumbercost),  STB_SLK_INT   },
@@ -719,9 +723,9 @@ static slkField_t const item_schema[] = {
     { "ignoreCD",    offsetof(ItemData_t, ignoreCD),    STB_SLK_BOOL  }, /* TFT */
     { "cooldownID",  offsetof(ItemData_t, cooldownID),  STB_SLK_STR   }, /* TFT */
     { "oldLevel",    offsetof(ItemData_t, oldLevel),    STB_SLK_INT   }, /* TFT */
-    { "colorR",      offsetof(ItemData_t, colorR),      STB_SLK_INT   }, /* TFT */
-    { "colorG",      offsetof(ItemData_t, colorG),      STB_SLK_INT   }, /* TFT */
-    { "colorB",      offsetof(ItemData_t, colorB),      STB_SLK_INT   }, /* TFT */
+    { "colorR",      offsetof(ItemData_t, colorR),      STB_SLK_INT, NULL, "255" }, /* TFT */
+    { "colorG",      offsetof(ItemData_t, colorG),      STB_SLK_INT, NULL, "255" }, /* TFT */
+    { "colorB",      offsetof(ItemData_t, colorB),      STB_SLK_INT, NULL, "255" }, /* TFT */
     { "comment",     offsetof(ItemData_t, displayName), STB_SLK_STR   }, /* item display name */
     { NULL, 0, 0 }
 };
@@ -773,7 +777,7 @@ static slkField_t const dest_schema[] = {
     { "useClickHelper",   offsetof(DestructableData_t, useClickHelper),   STB_SLK_BOOL  },
     { "showInMM",         offsetof(DestructableData_t, showInMM),         STB_SLK_BOOL  },
     { "useMMColor",       offsetof(DestructableData_t, useMMColor),       STB_SLK_BOOL  },
-    { "fixedRot",         offsetof(DestructableData_t, fixedRot),         STB_SLK_BOOL  },
+    { "fixedRot",         offsetof(DestructableData_t, fixedRot),         STB_SLK_FLOAT },
     { "selectable",       offsetof(DestructableData_t, selectable),       STB_SLK_BOOL  }, /* TFT */
     { "MMRed",            offsetof(DestructableData_t, MMRed),            STB_SLK_INT   },
     { "MMGreen",          offsetof(DestructableData_t, MMGreen),          STB_SLK_INT   },
@@ -973,11 +977,6 @@ typedef struct {
 } mapDestructableDataOverride_t;
 
 typedef struct {
-    uint32_t id;
-    Doodads_t row;
-} mapDoodadOverride_t;
-
-typedef struct {
     uint32_t id, num_levels;
     AbilityData_t row;
     abilityLevel_t *extra_levels;
@@ -1000,8 +999,6 @@ static mapItemDataOverride_t *map_item_data_overrides;
 static uint32_t map_item_data_override_count;
 static mapDestructableDataOverride_t *map_destructable_data_overrides;
 static uint32_t map_destructable_data_override_count;
-static mapDoodadOverride_t *map_doodad_overrides;
-static uint32_t map_doodad_override_count;
 static mapAbilityOverride_t *map_ability_overrides;
 static uint32_t map_ability_override_count;
 static uint32_t ability_data_generation;
@@ -1111,6 +1108,9 @@ slkTestData_t *G_SetSLKRows(cstring_t slk, slkTestData_t *data) {
             if (!strcmp(store->name, "DestructableData"))
                 FOR_LOOP(i, g_DestructableDataCount)
                     g_DestructableData[i].armor = G_NormalizeArmorType(g_DestructableData[i].armorSoundType, g_DestructableData[i].armor);
+            if (!strcmp(store->name, "ItemData"))
+                FOR_LOOP(i, g_ItemDataCount)
+                    g_ItemData[i].armor = G_NormalizeArmorType(g_ItemData[i].armorSoundType, g_ItemData[i].armor);
             if (store->idx) FS_SLKBuildIndex(store->idx, *store->rows, *store->count, store->row_size);
             if (!strcmp(store->name, "AbilityData")) ability_data_generation++;
             data->rows = NULL; data->count = 0;
@@ -1142,7 +1142,7 @@ slkTestData_t *G_SetProfileRows(slkTestData_t *data) {
 
 unitMeta_t const UnitsMetaData[] = {
     M("iabi",ItemData,abilList,BZ_FIELD_CSTR),
-    M("iarm",ItemData,armor,BZ_FIELD_U32),
+    M("iarm",ItemData,armorSoundType,BZ_FIELD_CSTR),
     M("icla",ItemData,itemClass,BZ_FIELD_CSTR),
     M("iclb",ItemData,colorB,BZ_FIELD_U32),
     M("iclg",ItemData,colorG,BZ_FIELD_U32),
@@ -1173,10 +1173,15 @@ unitMeta_t const UnitsMetaData[] = {
     M("iuse",ItemData,uses,BZ_FIELD_U32),
     M("bcat",DestructableData,category,BZ_FIELD_CSTR),
     M("btil",DestructableData,tilesets,BZ_FIELD_CSTR),
+    M("btsp",DestructableData,tilesetSpecific,BZ_FIELD_BOOL),
     M("bnam",DestructableData,displayName,BZ_FIELD_CSTR),
+    M("bsuf",DestructableData,EditorSuffix,BZ_FIELD_CSTR),
     M("bfil",DestructableData,file,BZ_FIELD_CSTR),
+    M("blit",DestructableData,lightweight,BZ_FIELD_BOOL),
+    M("bflo",DestructableData,fatLOS,BZ_FIELD_BOOL),
     M("btxf",DestructableData,textureFile,BZ_FIELD_CSTR),
     M("btxi",DestructableData,texID,BZ_FIELD_CSTR),
+    M("buch",DestructableData,useClickHelper,BZ_FIELD_BOOL),
     M("bshd",DestructableData,shadow,BZ_FIELD_CSTR),
     M("bptx",DestructableData,pathingTexture,BZ_FIELD_CSTR),
     M("bptd",DestructableData,deathPathingTexture,BZ_FIELD_CSTR),
@@ -1188,17 +1193,36 @@ unitMeta_t const UnitsMetaData[] = {
     M("bsel",DestructableData,selSize,BZ_FIELD_FLOAT),
     M("bmis",DestructableData,minScale,BZ_FIELD_FLOAT),
     M("bmas",DestructableData,maxScale,BZ_FIELD_FLOAT),
+    M("bcpr",DestructableData,canPlaceRandScale,BZ_FIELD_BOOL),
     M("bmap",DestructableData,maxPitch,BZ_FIELD_FLOAT),
     M("bmar",DestructableData,maxRoll,BZ_FIELD_FLOAT),
     M("brad",DestructableData,radius,BZ_FIELD_FLOAT),
+    M("bfra",DestructableData,fogRadius,BZ_FIELD_FLOAT),
+    M("bfvi",DestructableData,fogVisible,BZ_FIELD_BOOL),
     M("boch",DestructableData,occluderHeight,BZ_FIELD_FLOAT),
     M("bflh",DestructableData,flyHeight,BZ_FIELD_FLOAT),
+    M("bfxr",DestructableData,fixedRot,BZ_FIELD_FLOAT),
+    M("bclh",DestructableData,cliffHeight,BZ_FIELD_FLOAT),
     M("bwal",DestructableData,walkable,BZ_FIELD_BOOL),
+    M("bcpd",DestructableData,canPlaceDead,BZ_FIELD_BOOL),
     M("bonw",DestructableData,onWater,BZ_FIELD_BOOL),
     M("bonc",DestructableData,onCliffs,BZ_FIELD_BOOL),
+    M("bsmm",DestructableData,showInMM,BZ_FIELD_BOOL),
+    M("bmmr",DestructableData,MMRed,BZ_FIELD_U32),
+    M("bmmg",DestructableData,MMGreen,BZ_FIELD_U32),
+    M("bmmb",DestructableData,MMBlue,BZ_FIELD_U32),
+    M("bumm",DestructableData,useMMColor,BZ_FIELD_BOOL),
+    M("bbut",DestructableData,buildTime,BZ_FIELD_U32),
+    M("bret",DestructableData,repairTime,BZ_FIELD_U32),
+    M("breg",DestructableData,goldRep,BZ_FIELD_U32),
+    M("brel",DestructableData,lumberRep,BZ_FIELD_U32),
+    M("busr",DestructableData,UserList,BZ_FIELD_CSTR),
     M("bvcr",DestructableData,colorR,BZ_FIELD_U32),
     M("bvcg",DestructableData,colorG,BZ_FIELD_U32),
     M("bvcb",DestructableData,colorB,BZ_FIELD_U32),
+    M("bgse",DestructableData,selectable,BZ_FIELD_BOOL),
+    M("bgsc",DestructableData,selcircsize,BZ_FIELD_FLOAT),
+    M("bgpm",DestructableData,portraitmodel,BZ_FIELD_CSTR),
     M("uani",UnitProfile,animProps,BZ_FIELD_CSTR),
     M("uico",UnitProfile,art,BZ_FIELD_CSTR),
     M("iico",UnitProfile,itemArt,BZ_FIELD_CSTR),
@@ -1528,12 +1552,6 @@ static DestructableData_t const *FindMapDestructableDataOverride(uint32_t id) {
     return NULL;
 }
 
-static Doodads_t const *FindMapDoodadOverride(uint32_t id) {
-    FOR_LOOP(i, map_doodad_override_count)
-        if (map_doodad_overrides[i].id == id) return &map_doodad_overrides[i].row;
-    return NULL;
-}
-
 /* A modification the map reader keeps as text (world_objects.inc CM_ReadObjectModification): a string or a list. */
 bool UnitModificationString(unitModification_t const *mod) {
     switch (mod->type) {
@@ -1750,21 +1768,25 @@ static void AddMapItemDataOverride(unitData_t const *item, uint32_t target_id) {
     override = map_item_data_overrides + map_item_data_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
+    else override->row.colorR = override->row.colorG = override->row.colorB = 255;
     override->id = target_id;
     override->row.id = target_id;
 
     FOR_LOOP(i, item->numbeOfModifications)
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.ItemData), item->modifications + i);
+    override->row.armor = G_NormalizeArmorType(override->row.armorSoundType, override->row.armor);
 }
 
 static void AddMapDestructableDataOverride(unitData_t const *object, uint32_t target_id, uint32_t base_id) {
-    DestructableData_t const *base = FindMapDestructableDataOverride(base_id);
+    /* Retail 1.29.2: custom destructables inherit from stock DestructableData, not edited originals (#2825). */
+    DestructableData_t const *base = FS_SLKLookup(&dest_idx, base_id);
     mapDestructableDataOverride_t *override;
 
-    if (!base) base = FS_SLKLookup(&dest_idx, base_id);
+    if (!base) base = FindMapDestructableDataOverride(base_id);
     override = map_destructable_data_overrides + map_destructable_data_override_count++;
     memset(&override->row, 0, sizeof(override->row));
     if (base) override->row = *base;
+    else override->row.colorR = override->row.colorG = override->row.colorB = 255;
     override->id = target_id;
     override->row.id = target_id;
 
@@ -1772,35 +1794,6 @@ static void AddMapDestructableDataOverride(unitData_t const *object, uint32_t ta
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.DestructableData), object->modifications + i);
 
     override->row.armor = G_NormalizeArmorType(override->row.armorSoundType, override->row.armor);
-}
-
-/* Map-local W3D records inherit an existing Doodads.slk row, then replace
- * authored fields.  In particular, Rexxar's forcewall types are custom IDs
- * whose dfil model path is absent from the stock Doodads.slk.  No campaign
- * rawcode or model path is hardcoded here. */
-static void AddMapDoodadOverride(unitData_t const *object, uint32_t target_id, uint32_t base_id) {
-    Doodads_t const *base = FindMapDoodadOverride(base_id);
-    mapDoodadOverride_t *override;
-
-    if (!base) base = FS_SLKLookup(&doodad_idx, base_id);
-    override = map_doodad_overrides + map_doodad_override_count++;
-    memset(&override->row, 0, sizeof(override->row));
-    if (base) override->row = *base;
-    override->id = target_id;
-    override->row.id = target_id;
-
-    FOR_LOOP(i, object->numbeOfModifications) {
-        unitModification_t const *mod = object->modifications + i;
-        /* dfil is a model stem/path; dvar controls numbered MDX variations.
-         * Do not apply unrelated variation-specific fields to every instance. */
-        if (mod->modID == MAKEFOURCC('d','f','i','l') &&
-            UnitModificationString(mod) && mod->data)
-            override->row.file = (cstring_t)mod->data;
-        else if (mod->modID == MAKEFOURCC('d','v','a','r') &&
-                 mod->type == mod_int && mod->data &&
-                 *(int32_t const *)mod->data > 0)
-            override->row.numVar = *(int32_t const *)mod->data;
-    }
 }
 
 static void AddMapUnitOverrides(unitData_t const *unit, uint32_t id) {
@@ -1813,42 +1806,23 @@ static void AddMapUnitOverrides(unitData_t const *unit, uint32_t id) {
 }
 
 void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
-    uint32_t unit_capacity, item_capacity, destructable_capacity, doodad_capacity;
+    uint32_t unit_capacity, item_capacity, destructable_capacity;
 
-    free(map_unit_balance_overrides);
-    map_unit_balance_overrides = NULL;
-    map_unit_balance_override_count = 0;
-    free(map_unit_profile_overrides);
-    map_unit_profile_overrides = NULL;
-    map_unit_profile_override_count = 0;
-    free(map_unit_ui_overrides);
-    map_unit_ui_overrides = NULL;
-    map_unit_ui_override_count = 0;
-    free(map_unit_abilities_overrides);
-    map_unit_abilities_overrides = NULL;
-    map_unit_abilities_override_count = 0;
-    free(map_unit_weapons_overrides);
-    map_unit_weapons_overrides = NULL;
-    map_unit_weapons_override_count = 0;
-    free(map_unit_data_overrides);
-    map_unit_data_overrides = NULL;
-    map_unit_data_override_count = 0;
-    free(map_item_data_overrides);
-    map_item_data_overrides = NULL;
-    map_item_data_override_count = 0;
-    free(map_destructable_data_overrides);
-    map_destructable_data_overrides = NULL;
-    map_destructable_data_override_count = 0;
-    free(map_doodad_overrides);
-    map_doodad_overrides = NULL;
-    map_doodad_override_count = 0;
+    free(map_unit_balance_overrides); map_unit_balance_overrides = NULL; map_unit_balance_override_count = 0;
+    free(map_unit_profile_overrides); map_unit_profile_overrides = NULL; map_unit_profile_override_count = 0;
+    free(map_unit_ui_overrides); map_unit_ui_overrides = NULL; map_unit_ui_override_count = 0;
+    free(map_unit_abilities_overrides); map_unit_abilities_overrides = NULL; map_unit_abilities_override_count = 0;
+    free(map_unit_weapons_overrides); map_unit_weapons_overrides = NULL; map_unit_weapons_override_count = 0;
+    free(map_unit_data_overrides); map_unit_data_overrides = NULL; map_unit_data_override_count = 0;
+    free(map_item_data_overrides); map_item_data_overrides = NULL; map_item_data_override_count = 0;
+    free(map_destructable_data_overrides); map_destructable_data_overrides = NULL; map_destructable_data_override_count = 0;
+    G_SetMapDoodadOverrides(mapinfo);
     if (!mapinfo) return;
 
     unit_capacity = mapinfo->num_originalUnits + mapinfo->num_userCreatedUnits;
     item_capacity = mapinfo->num_originalItems + mapinfo->num_userCreatedItems;
     destructable_capacity = mapinfo->num_originalDestructables + mapinfo->num_userCreatedDestructables;
-    doodad_capacity = mapinfo->num_originalDoodads + mapinfo->num_userCreatedDoodads;
-    if (!unit_capacity && !item_capacity && !destructable_capacity && !doodad_capacity) return;
+    if (!unit_capacity && !item_capacity && !destructable_capacity) return;
     if (unit_capacity) {
         map_unit_balance_overrides = calloc(unit_capacity, sizeof(*map_unit_balance_overrides));
         map_unit_profile_overrides = calloc(unit_capacity, sizeof(*map_unit_profile_overrides));
@@ -1857,18 +1831,14 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         map_unit_weapons_overrides = calloc(unit_capacity, sizeof(*map_unit_weapons_overrides));
         map_unit_data_overrides = calloc(unit_capacity, sizeof(*map_unit_data_overrides));
     }
-    if (item_capacity)
-        map_item_data_overrides = calloc(item_capacity, sizeof(*map_item_data_overrides));
+    if (item_capacity) map_item_data_overrides = calloc(item_capacity, sizeof(*map_item_data_overrides));
     if (destructable_capacity)
         map_destructable_data_overrides = calloc(destructable_capacity, sizeof(*map_destructable_data_overrides));
-    if (doodad_capacity)
-        map_doodad_overrides = calloc(doodad_capacity, sizeof(*map_doodad_overrides));
     if ((unit_capacity && (!map_unit_balance_overrides || !map_unit_profile_overrides ||
                            !map_unit_ui_overrides || !map_unit_abilities_overrides || !map_unit_weapons_overrides ||
                            !map_unit_data_overrides)) ||
         (item_capacity && !map_item_data_overrides) ||
-        (destructable_capacity && !map_destructable_data_overrides) ||
-        (doodad_capacity && !map_doodad_overrides)) {
+        (destructable_capacity && !map_destructable_data_overrides)) {
         free(map_unit_balance_overrides); map_unit_balance_overrides = NULL;
         free(map_unit_profile_overrides); map_unit_profile_overrides = NULL;
         free(map_unit_ui_overrides); map_unit_ui_overrides = NULL;
@@ -1877,7 +1847,6 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         free(map_unit_data_overrides); map_unit_data_overrides = NULL;
         free(map_item_data_overrides); map_item_data_overrides = NULL;
         free(map_destructable_data_overrides); map_destructable_data_overrides = NULL;
-        free(map_doodad_overrides); map_doodad_overrides = NULL;
         return;
     }
 
@@ -1896,14 +1865,6 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
     FOR_LOOP(i, mapinfo->num_userCreatedDestructables) {
         unitData_t const *object = mapinfo->userCreatedDestructables + i;
         AddMapDestructableDataOverride(object, object->newUnitID, object->originalUnitID);
-    }
-    FOR_LOOP(i, mapinfo->num_originalDoodads) {
-        unitData_t const *object = mapinfo->originalDoodads + i;
-        AddMapDoodadOverride(object, object->originalUnitID, object->originalUnitID);
-    }
-    FOR_LOOP(i, mapinfo->num_userCreatedDoodads) {
-        unitData_t const *object = mapinfo->userCreatedDoodads + i;
-        AddMapDoodadOverride(object, object->newUnitID, object->originalUnitID);
     }
 }
 
@@ -2026,51 +1987,88 @@ static uint32_t MapAbilityParentFromFields(unitData_t const *ability) {
     return parent;
 }
 
+static uint32_t AbilityCodeFromString(cstring_t s) {
+    return (!s || !*s || !strcmp(s, "_") || !strcmp(s, "-") || strlen(s) < 4) ? 0u : FS_SLKKey(s);
+}
+
+/* All 32 AbilityMetaData.slk UnitID field codes (1.29.2), kept as a fallback when AbilityMetaData.slk is absent
+ * (Reign of Chaos 1.0 archives and minimal test fixtures). */
+static bool IsAbilityUnitIdMod(uint32_t mod_id) {
+    static uint32_t const ids[] = {
+        MAKEFOURCC('H','w','e','1'), MAKEFOURCC('E','m','e','u'), MAKEFOURCC('U','i','n','4'),
+        MAKEFOURCC('O','s','f','1'), MAKEFOURCC('E','f','n','u'), MAKEFOURCC('A','p','l','u'),
+        MAKEFOURCC('B','t','l','1'), MAKEFOURCC('C','h','a','1'), MAKEFOURCC('e','n','t','1'),
+        MAKEFOURCC('G','y','d','u'), MAKEFOURCC('L','o','a','1'), MAKEFOURCC('R','a','i','u'),
+        MAKEFOURCC('S','t','a','u'), MAKEFOURCC('I','o','b','u'), MAKEFOURCC('I','b','l','1'),
+        MAKEFOURCC('N','d','c','2'), MAKEFOURCC('N','s','l','1'), MAKEFOURCC('C','h','l','1'),
+        MAKEFOURCC('U','l','s','u'), MAKEFOURCC('N','b','a','u'), MAKEFOURCC('N','t','o','u'),
+        MAKEFOURCC('E','s','v','u'), MAKEFOURCC('c','o','a','u'), MAKEFOURCC('e','x','h','u'),
+        MAKEFOURCC('h','w','d','u'), MAKEFOURCC('i','m','o','u'), MAKEFOURCC('i','p','m','u'),
+        MAKEFOURCC('I','g','l','u'), MAKEFOURCC('N','d','o','u'), MAKEFOURCC('N','s','y','u'),
+        MAKEFOURCC('N','f','y','u'), MAKEFOURCC('N','v','c','u'),
+    };
+    FOR_LOOP(i, sizeof(ids) / sizeof(*ids)) if (ids[i] == mod_id) return true;
+    return false;
+}
+
+static bool AbilityModBool(unitModification_t const *mod, bool *out) {
+    if (mod->type == mod_int) { *out = *(int32_t const *)mod->data != 0; return true; }
+    if (mod->type == mod_bool) { *out = *(uint8_t const *)mod->data != 0; return true; }
+    return false;
+}
+
 static void ApplyMapAbilityMod(mapAbilityOverride_t *override, unitModification_t const *mod) {
     abilityLevel_t *slot;
     float value;
 
     if (!override || !mod || !mod->data) return;
 
-    /* AbilityMetaData stores UnitID as a rawcode string on ability-specific
-     * field IDs (for example Hwe1). Apply it before the numeric/data-slot
-     * cases, and remember that the authored override owns this endpoint. */
+    /* AbilityMetaData stores UnitID as a rawcode string on ability-specific field IDs (e.g. Hwe1, Emeu). */
     abilityMetaData_t const *meta = FS_SLKLookup(&ability_meta_idx, mod->modID);
-    if (meta && meta->field && !strcmp(meta->field, "UnitID")) {
+    if ((meta && meta->field && !strcmp(meta->field, "UnitID")) || (!meta && IsAbilityUnitIdMod(mod->modID))) {
         if (UnitModificationString(mod) && (slot = MapAbilityOverrideLevel(override, mod->level))) {
-            slot->unitID = FS_SLKKey((cstring_t)mod->data);
+            slot->unitID = AbilityCodeFromString((cstring_t)mod->data);
             override->has_unit_id_override = true;
         }
         return;
     }
 
-    /* Named AbilityMetaData fields first — their dataPointer is often 0 and
-     * must not be mistaken for DataA. */
+    /* Named AbilityMetaData fields first — their dataPointer is 0 and must not be mistaken for DataA. */
     switch (mod->modID) {
     case MAKEFOURCC('a','l','e','v'):
-        if (mod->type == mod_int) override->row.levels = (int32_t)*(uint32_t const *)mod->data;
+        if (mod->type == mod_int) override->row.levels = *(int32_t const *)mod->data;
         return;
     case MAKEFOURCC('a','r','l','v'):
-        if (mod->type == mod_int) override->row.reqLevel = (int32_t)*(uint32_t const *)mod->data;
+        if (mod->type == mod_int) override->row.reqLevel = *(int32_t const *)mod->data;
         return;
     case MAKEFOURCC('a','l','s','k'):
-        if (mod->type == mod_int) override->row.levelSkip = (int32_t)*(uint32_t const *)mod->data;
+        if (mod->type == mod_int) override->row.levelSkip = *(int32_t const *)mod->data;
         return;
     case MAKEFOURCC('a','p','r','i'):
-        if (mod->type == mod_int) override->row.priority = (int32_t)*(uint32_t const *)mod->data;
+        if (mod->type == mod_int) override->row.priority = *(int32_t const *)mod->data;
         return;
-    case MAKEFOURCC('a','h','e','r'):
-        if (mod->type == mod_int) override->row.hero = *(uint32_t const *)mod->data != 0;
-        return;
-    case MAKEFOURCC('a','i','t','e'):
-        if (mod->type == mod_int) override->row.item = *(uint32_t const *)mod->data != 0;
+    case MAKEFOURCC('a','h','e','r'): AbilityModBool(mod, &override->row.hero); return;
+    case MAKEFOURCC('a','i','t','e'): AbilityModBool(mod, &override->row.item); return;
+    case MAKEFOURCC('a','c','h','d'): AbilityModBool(mod, &override->row.checkDep); return;
+    case MAKEFOURCC('a','r','a','c'):
+        if (UnitModificationString(mod)) override->row.race = (cstring_t)mod->data;
         return;
     case MAKEFOURCC('a','t','a','r'):
         if (UnitModificationString(mod) && (slot = MapAbilityOverrideLevel(override, mod->level)))
             slot->targs = (cstring_t)mod->data;
         return;
+    case MAKEFOURCC('a','b','u','f'):
+        if (UnitModificationString(mod) && (slot = MapAbilityOverrideLevel(override, mod->level)))
+            slot->buffID = (cstring_t)mod->data;
+        return;
+    case MAKEFOURCC('a','e','f','f'):
+        if (UnitModificationString(mod) && (slot = MapAbilityOverrideLevel(override, mod->level)))
+            slot->efctID = (cstring_t)mod->data;
+        return;
     case MAKEFOURCC('a','m','c','s'):
     case MAKEFOURCC('a','c','a','s'):
+    case MAKEFOURCC('R','p','b','6'):
+    case MAKEFOURCC('N','p','a','6'):
     case MAKEFOURCC('a','d','u','r'):
     case MAKEFOURCC('a','h','d','u'):
     case MAKEFOURCC('a','c','d','n'):
@@ -2078,8 +2076,10 @@ static void ApplyMapAbilityMod(mapAbilityOverride_t *override, unitModification_
     case MAKEFOURCC('a','r','a','n'):
         slot = MapAbilityOverrideLevel(override, mod->level);
         if (!slot) return;
-        value = (mod->type == mod_int) ? (float)*(uint32_t const *)mod->data : *(float const *)mod->data;
-        if (mod->modID == MAKEFOURCC('a','c','a','s')) slot->cast = value;
+        /* Cast signed int32_t (was uint32_t, wrapping negative edits to ~4.29e9, #2825). */
+        value = (mod->type == mod_int) ? (float)*(int32_t const *)mod->data : *(float const *)mod->data;
+        if (mod->modID == MAKEFOURCC('a','c','a','s') || mod->modID == MAKEFOURCC('R','p','b','6') ||
+            mod->modID == MAKEFOURCC('N','p','a','6')) slot->cast = value;
         else if (mod->modID == MAKEFOURCC('a','d','u','r')) slot->dur = value;
         else if (mod->modID == MAKEFOURCC('a','h','d','u')) slot->heroDur = value;
         else if (mod->modID == MAKEFOURCC('a','c','d','n')) slot->cool = value;
@@ -2097,21 +2097,27 @@ static void ApplyMapAbilityMod(mapAbilityOverride_t *override, unitModification_
           ptr = (uint32_t)meta->data;
       if (ptr >= 1 && ptr <= 9 && (slot = MapAbilityOverrideLevel(override, mod->level))) {
           if (mod->type == mod_int) {
-              slot->data[ptr - 1].number = (float)*(uint32_t const *)mod->data;
+              slot->data[ptr - 1].number = (float)*(int32_t const *)mod->data;
               slot->data[ptr - 1].id = *(uint32_t const *)mod->data;
+          } else if (mod->type == mod_bool) {
+              slot->data[ptr - 1].number = (float)*(uint8_t const *)mod->data;
+              slot->data[ptr - 1].id = *(uint8_t const *)mod->data;
           } else if (mod->type == mod_real || mod->type == mod_unreal) {
               slot->data[ptr - 1].number = *(float const *)mod->data;
           } else if (UnitModificationString(mod)) {
-              /* A string field (Channel's Base Order ID Ncl6, ANeg Neg3..6, Aspb spb1) lives as long as the map's object data. */
+              /* Update both .text (Ncl6, ANeg, Aspb, unitList) and .id (Eme1, Mil1/2, Rai3/4, Nsy2, ...). */
               slot->data[ptr - 1].text = (cstring_t)mod->data;
+              slot->data[ptr - 1].id = AbilityCodeFromString((cstring_t)mod->data);
           }
       }
     }
 }
 
 static void AddMapAbilityOverride(unitData_t const *ability, uint32_t target_id, uint32_t base_id) {
-    mapAbilityOverride_t const *base_override = FindMapAbilityOverride(base_id);
-    AbilityData_t const *base = base_override ? &base_override->row : FS_SLKLookup(&ability_idx, base_id);
+    /* Retail 1.29.2: custom abilities start from stock AbilityData, not edited originals (#2825). */
+    AbilityData_t const *stock = FS_SLKLookup(&ability_idx, base_id);
+    mapAbilityOverride_t const *base_override = stock ? NULL : FindMapAbilityOverride(base_id);
+    AbilityData_t const *base = stock ? stock : (base_override ? &base_override->row : NULL);
     mapAbilityOverride_t *override = map_ability_overrides + map_ability_override_count;
     uint32_t num_levels = MAX(4, base_override ? base_override->num_levels : (base ? MAX(0, base->levels) : 0));
     uint32_t max_mod_level = 0;
@@ -2121,8 +2127,9 @@ static void AddMapAbilityOverride(unitData_t const *ability, uint32_t target_id,
         uint32_t inferred = MapAbilityParentFromFields(ability);
         if (inferred) {
             base_id = inferred;
-            base_override = FindMapAbilityOverride(base_id);
-            base = base_override ? &base_override->row : FS_SLKLookup(&ability_idx, base_id);
+            stock = FS_SLKLookup(&ability_idx, base_id);
+            base_override = stock ? NULL : FindMapAbilityOverride(base_id);
+            base = stock ? stock : (base_override ? &base_override->row : NULL);
             num_levels = MAX(num_levels, base_override ? base_override->num_levels :
                              (base ? MAX(1, base->levels) : 0));
         }
@@ -2185,6 +2192,7 @@ void G_SetMapAbilityOverrides(mapInfo_t const *mapinfo) {
     FreeMapAbilityOverrides();
     ability_data_generation++;
     G_SetMapAbilityTexts(mapinfo);
+    G_SetMapBuffOverrides(mapinfo);
     if (!mapinfo) return;
 
     capacity = mapinfo->num_originalAbilities + mapinfo->num_userCreatedAbilities;
@@ -2481,6 +2489,11 @@ bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstr
         return true;
     }
     meta = FS_SLKLookup(&ability_meta_idx, field);
+    if (!meta && IsAbilityUnitIdMod(field)) {
+        row = G_AbilityLevel(id, level);
+        *value = row->unitID ? GetClassName(row->unitID) : "";
+        return true;
+    }
     if (!meta || !meta->field) return false;
     if (meta->slk && !strcmp(meta->slk, "Profile")) {
         *value = G_StringForLevel(FindConfigValue(GetClassName(id), meta->field), level);
@@ -2488,17 +2501,23 @@ bool G_AbilityStringLevelField(uint32_t id, uint32_t field, uint32_t level, cstr
     }
     row = G_AbilityLevel(id, level);
     if (!strcmp(meta->field, "Data") && meta->data >= 1 && meta->data <= 9) {
-        uint32_t const code = row->data[meta->data - 1].id;
-        *value = code ? GetClassName(code) : "";
+        abilityDataValue_t const *cell = &row->data[meta->data - 1];
+        *value = cell->text ? cell->text : (cell->id ? GetClassName(cell->id) : "");
         return true;
     }
-    if (!strcmp(meta->field, "UnitID")) {
-        *value = row->unitID ? GetClassName(row->unitID) : "";
-        return true;
-    }
+    if (!strcmp(meta->field, "UnitID")) { *value = row->unitID ? GetClassName(row->unitID) : ""; return true; }
+    if (!strcmp(meta->field, "BuffID")) { *value = row->buffID ? row->buffID : ""; return true; }
+    if (!strcmp(meta->field, "EfctID")) { *value = row->efctID ? row->efctID : ""; return true; }
+    if (!strcmp(meta->field, "targs")) { *value = row->targs ? row->targs : ""; return true; }
     return false;
 }
-AbilityBuffData_t const *G_AbilityBuffData(uint32_t id) { static AbilityBuffData_t zero; AbilityBuffData_t *row = FS_SLKLookup(&ability_buff_idx, id); return row ? row : &zero; }
+AbilityBuffData_t const *G_StandardAbilityBuffData(uint32_t id) { return FS_SLKLookup(&ability_buff_idx, id); }
+AbilityBuffData_t const *G_AbilityBuffData(uint32_t id) {
+    static AbilityBuffData_t zero;
+    AbilityBuffData_t const *row = G_MapBuffData(id);
+    if (!row) row = FS_SLKLookup(&ability_buff_idx, id);
+    return row ? row : &zero;
+}
 uint32_t G_AbilityCode(uint32_t id) { uint32_t code = G_AbilityData(id)->code; return code ? code : id; }
 uint32_t G_AbilityCodeName(cstring_t name) { return G_AbilityCode(FS_SLKKey(name)); }
 bool G_AbilityHasUnitIdOverride(uint32_t id) {
@@ -2543,9 +2562,10 @@ cstring_t G_ItemUpgradeDataText(cstring_t name, cstring_t column) {
     if (item->id) return SLK_RowText(item_schema, item, column);
     return upgrade->id ? SLK_RowText(upgrade_schema, upgrade, column) : NULL;
 }
+Doodads_t const *G_StandardDoodad(uint32_t id) { return FS_SLKLookup(&doodad_idx, id); }
 Doodads_t const *G_Doodad(uint32_t id) {
     static Doodads_t zero;
-    Doodads_t const *row = FindMapDoodadOverride(id);
+    Doodads_t const *row = G_MapDoodadData(id);
     if (!row) row = FS_SLKLookup(&doodad_idx, id);
     return row ? row : &zero;
 }
@@ -2853,6 +2873,8 @@ static void NormalizeArmorTypes(void) {
         g_UnitUI[i].armorType = G_NormalizeArmorType(g_UnitUI[i].armorSoundType, g_UnitUI[i].armorType);
     FOR_LOOP(i, g_DestructableDataCount)
         g_DestructableData[i].armor = G_NormalizeArmorType(g_DestructableData[i].armorSoundType, g_DestructableData[i].armor);
+    FOR_LOOP(i, g_ItemDataCount)
+        g_ItemData[i].armor = G_NormalizeArmorType(g_ItemData[i].armorSoundType, g_ItemData[i].armor);
 }
 
 /* A profile Name written as one quoted string (DotA v6.78c quotes every one: [Harf] Name="Omniknight") is read without
@@ -2924,70 +2946,15 @@ void ShutdownUnitData(void) {
     FOR_LOOP(i, abilityConfigTableCount) Stb_IniCacheFree(abilityConfigTables + i);
 }
 
-/* war3map.w3h custom buffs. Fields the map leaves unset come from the base
- * buff, as in the World Editor. */
-static unitData_t const *MapBuffRecord(uint32_t id, bool *custom) {
-    mapInfo_t const *info = level.mapinfo;
-    if (!info) return NULL;
-    FOR_LOOP(i, info->num_userCreatedBuffs)
-        if (info->userCreatedBuffs[i].newUnitID == id) { *custom = true; return info->userCreatedBuffs + i; }
-    FOR_LOOP(i, info->num_originalBuffs)
-        if (info->originalBuffs[i].originalUnitID == id) { *custom = false; return info->originalBuffs + i; }
-    return NULL;
-}
-
-static cstring_t MapBuffText(cstring_t category, cstring_t field, uint32_t *parent) {
-    static struct { cstring_t field; uint32_t mod_id; } const fields[] = {
-        { "Bufftip", MAKEFOURCC('f','t','i','p') }, { "Buffubertip", MAKEFOURCC('f','u','b','e') },
-        { "Buffart", MAKEFOURCC('f','a','r','t') }, { "TargetArt", MAKEFOURCC('f','t','a','t') },
-        { "Targetart", MAKEFOURCC('f','t','a','t') }, { "Targetattach", MAKEFOURCC('f','t','a','0') },
-        { "Targetattach1", MAKEFOURCC('f','t','a','1') }, { "Targetattach2", MAKEFOURCC('f','t','a','2') },
-        { "Targetattachcount", MAKEFOURCC('f','t','a','c') }, { "EffectArt", MAKEFOURCC('f','e','a','t') },
-        { "Effectart", MAKEFOURCC('f','e','a','t') }, { "SpecialArt", MAKEFOURCC('f','s','a','t') },
-        { "Specialart", MAKEFOURCC('f','s','a','t') }, { "Specialattach", MAKEFOURCC('f','s','p','t') },
-        { "Missileart", MAKEFOURCC('f','m','a','t') }, { "Effectsound", MAKEFOURCC('f','e','f','s') },
-        { "Effectsoundlooped", MAKEFOURCC('f','e','f','l') },
-    };
-    unitData_t const *record;
-    uint32_t id, mod_id = 0;
-    bool custom = false;
-    static char number[16];
-
-    *parent = 0;
-    if (!category || strlen(category) != 4 || category[0] != 'B' || !level.mapinfo) return NULL;
-    memcpy(&id, category, 4);
-    if (!(record = MapBuffRecord(id, &custom))) return NULL;
-    if (custom && record->originalUnitID != id) *parent = record->originalUnitID;
-    FOR_LOOP(i, sizeof(fields) / sizeof(*fields))
-        if (!strcmp(fields[i].field, field)) { mod_id = fields[i].mod_id; break; }
-    if (!mod_id) return NULL;
-    FOR_LOOP(m, record->numbeOfModifications) {
-        unitModification_t const *mod = record->modifications + m;
-        if (mod->modID != mod_id || !mod->data) continue;
-        if (UnitModificationString(mod)) return *(cstring_t)mod->data ? (cstring_t)mod->data : NULL;
-        if (mod->type == mod_int) {
-            snprintf(number, sizeof(number), "%d", *(int32_t const *)mod->data);
-            return number;
-        }
-    }
-    return NULL;
-}
-
 /* A profile text, layer by layer: the map's edit of the field, the player's CustomKeys.txt (keys, for the player
- * the HUD is written for: measured, a map's edit still wins), the profile files, a custom item's base. */
+ * the HUD is written for: measured, a map's edit still wins), then the profile files. */
 static cstring_t ConfigValueLayers(cstring_t category, cstring_t field, bool keys) {
     cstring_t value;
-    uint32_t buff_parent = 0;
 
     if ((value = G_MapItemText(category, field))) return value;
     if ((value = G_MapUpgradeText(category, field))) return value;
     if ((value = G_MapAbilityText(category, field))) return value;
-    if ((value = MapBuffText(category, field, &buff_parent))) return value;
-    if (buff_parent) {
-        char parent[5] = { 0 };
-        memcpy(parent, &buff_parent, 4);
-        if ((value = ConfigValueLayers(parent, field, keys))) return value;
-    }
+    if ((value = G_MapBuffText(category, field))) return value;
     if (keys && (value = G_CustomKeyText(category, field))) return value;
 
     if (!strncmp(category, "Cmd", 3)) {
@@ -3011,14 +2978,7 @@ static cstring_t ConfigValueLayers(cstring_t category, cstring_t field, bool key
             return value;
         }
     }
-    /* A map's custom item reads what its record leaves unset from its base item, as World Editor copies the base.
-     * This used to look for [I01W] in ItemFunc.txt and find nothing, so BattleShips' copies of the Goblin Night Scope
-     * and the Ankh showed white inventory buttons. Own buffer: the category is often GetClassName's static one. */
-    uint32_t id, base;
-    char parent[5] = { 0 };
-    if (strlen(category) != 4 || (memcpy(&id, category, 4), base = G_ItemBaseID(id)) == id) return NULL;
-    memcpy(parent, &base, 4);
-    return ConfigValueLayers(parent, field, keys);
+    return NULL;
 }
 
 cstring_t FindConfigValue(cstring_t category, cstring_t field) { return ConfigValueLayers(category, field, true); }
