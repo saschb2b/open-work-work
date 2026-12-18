@@ -36,6 +36,7 @@ static cstring_t const grabtree_orders[] = { "grabtree", NULL };
 static cstring_t const battlestations_orders[] = { "battlestations", NULL }; /* a script's order too (#1764) */
 static cstring_t const standdown_orders[] = { "standdown", NULL };
 static cstring_t const unloadall_orders[] = { "unloadall", NULL }; /* a point order (A_POINT_ORDER, #2178) */
+static cstring_t const unsummon_orders[] = { "unsummon", NULL };
 static cstring_t const entangle_orders[] = {
     "entangle", "entangleinstant", "autoentangle", "autoentangleinstant", NULL
 };
@@ -344,7 +345,7 @@ static ability_t abilitylist[] = {
     { "Acoi", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },  /* Couple Instant */
 
     /* Concrete AbilityData entries without a generated AbilityStrings entry. */
-    { "AAns", CAbilityPassive, AB_PASSIVE },  /* AAns */
+    { "AAns", CAbilityNeutralSpell, AB_COMMAND, SPELL_TARGET_NONE },  /* Charge Gold and Lumber */
     { "Atpi", CAbilityPassive, AB_PASSIVE },  /* Atpi */
     /* END GENERATED ABILITY STRINGS */
     /* BEGIN GENERATED TODO ABILITIES */
@@ -579,7 +580,7 @@ static ability_t abilitylist[] = {
     { "Abur", CAbilityCryptFiendBurrow, AB_SPELL, SPELL_TARGET_NONE, crypt_fiend_burrow_orders },  /* Crypt Fiend Burrow */
     { "Amtc", CAbilityCargoHold, AB_PASSIVE },  /* Cargo Hold */
     { "Atru", CAbilityTrueSight, AB_PASSIVE },  /* True Sight */
-    { "Auns", CAbilityUnsummon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Unsummon Building */
+    { "Auns", CAbilityUnsummon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT, unsummon_orders },  /* Unsummon Building */
     { "Agyd", CAbilityGraveyard, AB_PASSIVE | AB_UPDATE },  /* Create Corpse */
     { "Alam", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Acolyte) */
     { "Asac", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Sacrificial Pit) */
@@ -611,7 +612,7 @@ static ability_t abilitylist[] = {
     { "ANsu", CAbilitySubmergeMyrmidon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge (Myrmidon) */
     { "AOwd", CAbilitySerpentWard, AB_SPELL, SPELL_TARGET_POINT },  /* Shadow Hunter - Serpent Ward */
     { "Aimp", CAbilityPassive, AB_PASSIVE },  /* Impaling Bolt / Vorpal Blades (Repb) */
-    { "Ansp", CAbilityNeutralSpell, AB_PASSIVE },  /* Neutral Spies */
+    { "Ansp", CAbilityPassive, AB_PASSIVE },  /* Neutral Spies */
 
     /* Extra AbilityData aliases of registered parents; poll code= before mapping. */
     { "ACac", CAbilityCommandAura, AB_PASSIVE },  /* Aura - Command (Creep) */
@@ -1249,8 +1250,10 @@ static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t c
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const id = G_OrderId(order);
     uint32_t const flags = item.ability ? item.ability->flags : 0;
+    bool const neutral_spell = item.ability && item.ability->proc == CAbilityNeutralSpell;
     cstring_t own;
-    if (!id || !(flags & AB_SPELL) || (toggle ? !(flags & (AB_TOGGLE | AB_AUTOCAST)) : (flags & AB_TOGGLE)) ||
+    if (!id || (!(flags & AB_SPELL) && !(neutral_spell && !toggle)) ||
+        (toggle ? !(flags & (AB_TOGGLE | AB_AUTOCAST)) : (flags & AB_TOGGLE)) ||
         !G_UnitAbilityLevel(ent, code)) return 0;
     if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     own = S_AbilityOrder(ent, code);

@@ -9,6 +9,7 @@
 #include "hud_local.h"
 #include "hud/command_card_refresh.h"
 #include "common/ui_command_grid.h"
+#include "../skills/s_skills.h"
 
 #define UI_DISABLED_ICON_SHADE 96 // 0-255 colour multiply; about the brightness of retail DISBTN art; tints an enabled icon standing in for missing DIS art
 #define UI_LOW_MANA_RED_GREEN 64 // 0-255 colour multiply; retail quarters the icon's red and green and keeps blue
@@ -63,6 +64,12 @@ static void UI_FormatTooltipLevel(tooltipFormat_t const *f, string_t out, uint32
             gold_cost = (uint32_t)MAX(0, target->goldCost - source->goldCost);
             lumber_cost = (uint32_t)MAX(0, target->lumberCost - source->lumberCost);
             food_cost = (uint32_t)MAX(0, target->foodUsed - source->foodUsed);
+        } else if (G_AbilityCode(class_id) == MAKEFOURCC('A','A','n','s')) {
+            /* Charge Gold and Lumber (AAns) shows DataA gold and DataB lumber costs in retail 1.29.2 (#2787). */
+            uint32_t const abil_level = producer ? S_SpellLevel(producer, class_id) : 1u;
+            gold_cost = (uint32_t)MAX(0, (int32_t)S_SpellData(class_id, abil_level, 1));
+            lumber_cost = (uint32_t)MAX(0, (int32_t)S_SpellData(class_id, abil_level, 2));
+            food_cost = 0;
         }
     }
 

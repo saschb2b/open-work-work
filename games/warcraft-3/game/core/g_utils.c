@@ -104,6 +104,18 @@ void G_SetPlayerText(gameClient_t *client, PLAYERTEXT index, cstring_t text) {
 
 static void G_RetireSubjectEvents(edict_t const *ent);
 
+static void G_DeselectRemovedEntity(edict_t *ent) {
+    uint32_t const selected_mask = ent ? ent->selected : 0;
+    if (!selected_mask) return;
+    ent->selected = 0;
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = game.clients + i;
+        if (client->connected && client->ps.number < MAX_PLAYERS &&
+            (selected_mask & G_ClientSelectionMask(client)))
+            G_SyncClientSelection(client);
+    }
+}
+
 void G_FreeEdict(edict_t *ent) {
     cargo_t *hold = G_GetCargo(ent);
     mineOverlay_t *ovl = G_GetMineOverlay(ent);
@@ -115,6 +127,7 @@ void G_FreeEdict(edict_t *ent) {
      * queue walks never ended (Footmen Frenzy froze). */
     if (G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_CancelQueuedEntry(ent)) return;
     G_MinimapMarkersUnitRemoved(ent); /* a creep made and removed between frames still marks its camp (#1096) */
+    G_DeselectRemovedEntity(ent);
     static_footprint = ent->inuse && !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));
@@ -179,6 +192,7 @@ static void G_QueueDeferredFree(edict_t *ent, bool script_removal) {
         return;
     }
     G_MinimapMarkersUnitRemoved(ent); /* RemoveUnit takes the creep from its camp now, not at the free (#1096) */
+    G_DeselectRemovedEntity(ent);
     static_footprint = !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));
