@@ -21,10 +21,35 @@ static float phoenix_fire_missile_speed(uint32_t code) {
     return speed > 0.0f ? speed : 900.0f;
 }
 
+/* Resolve a unit's Phoenix Morphing (Aphx or custom w3a alias) normal and egg
+ * unit rawcodes from AbilityData DataA1 / UnitID1, falling back to stock
+ * hphx/hpxe only when a minimal fixture omits those fields on stock Aphx. */
+static bool phoenix_morph_types(edict_t const *ent, uint32_t *bird_out, uint32_t *egg_out) {
+    abilityAliasRef_t const ref = S_ResolveAbilityAlias((edict_t *)ent, PHOENIX_MORPH);
+    uint32_t bird, egg;
+    if (!ref.alias) return false;
+    bird = S_SpellDataId(ref.alias, ref.level, 1);
+    egg = S_SpellUnitId(ref.alias, ref.level);
+    if (ref.alias == PHOENIX_MORPH) {
+        if (!bird) bird = PHOENIX_UNIT;
+        if (!egg) egg = PHOENIX_EGG;
+    }
+    if (bird_out) *bird_out = bird;
+    if (egg_out) *egg_out = egg;
+    return bird != 0 || egg != 0;
+}
+
+static bool phoenix_egg_matches(edict_t const *egg, uint32_t unit_id) {
+    uint32_t bird = 0, egg_id = 0;
+    if (!egg || !egg->phoenix_hatch_ms) return false;
+    if (phoenix_morph_types(egg, &bird, &egg_id)) return bird == unit_id;
+    return unit_id == PHOENIX_UNIT && egg->class_id == PHOENIX_EGG;
+}
+
 /* The Blood Mage replaces an existing Phoenix with a normal unit, without
  * timed life, summon identity or summon-damage bonuses. Use the spell's UnitID
- * so custom maps can replace the summoned unit; only stock hphx/hpxe use the
- * special automatic rebirth contract. */
+ * and each unit's Aphx DataA1/UnitID1 so custom w3u/w3a Phoenix/Egg pairs
+ * follow the exact same rebirth and recast-replacement contract (1.29.2). */
 void S_SummonPhoenix(edict_t *caster, uint32_t code) {
     uint32_t unit_id;
     vec2_t loc;
@@ -39,11 +64,10 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code) {
     FILTER_EDICTS(old, old->inuse && !M_IsDead(old) && old->s.player == caster->s.player &&
                   old->owner == caster &&
                   old->phoenix_owner_spawn_time == caster->spawn_time &&
-                  (old->class_id == unit_id ||
-                   (unit_id == PHOENIX_UNIT && old->class_id == PHOENIX_EGG && old->phoenix_hatch_ms))) {
+                  (old->class_id == unit_id || phoenix_egg_matches(old, unit_id))) {
         /* Recast replacement is terminal; unlike combat death it must not
          * leave a second, independently hatching Phoenix Egg. */
-        if (old->class_id == PHOENIX_UNIT) old->aiflags |= AI_SCRIPT_EXPLODED;
+        if (old->class_id == unit_id) old->aiflags |= AI_SCRIPT_EXPLODED;
         if (old->die) old->die(old, caster);
         else unit_die(old, caster);
     }
@@ -62,11 +86,14 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code) {
 }
 
 BZ_ABILITY_PROC(CAbilityPhoenixMorphing) {
+    uint32_t bird_id = 0, egg_id = 0;
     if (!ent) return false;
-    if (msg == A_DEATH && ent->class_id == PHOENIX_UNIT &&
-        !(ent->aiflags & AI_SCRIPT_EXPLODED) &&
-        G_UnitAbilityLevel(ent, PHOENIX_MORPH)) {
-        edict_t *egg = SP_SpawnAtLocationNoBirth(PHOENIX_EGG, ent->s.player, &ent->s.origin2);
+    /* Fix (#2824): previously gated on literal hphx/hpxe/Aphx, breaking custom w3u/w3a
+     * Phoenix/Egg pairs. Retail 1.29.2 spawns Aphx's UnitID1 on death for any non-egg
+     * carrier and hatches the egg back into Aphx's DataA1. */
+    if (msg == A_DEATH && !(ent->aiflags & AI_SCRIPT_EXPLODED) &&
+        phoenix_morph_types(ent, &bird_id, &egg_id) && egg_id && ent->class_id != egg_id) {
+        edict_t *egg = SP_SpawnAtLocationNoBirth(egg_id, ent->s.player, &ent->s.origin2);
         if (!egg) return false;
         egg->owner = ent->owner;
         egg->phoenix_owner_spawn_time = ent->phoenix_owner_spawn_time;
@@ -80,9 +107,11 @@ BZ_ABILITY_PROC(CAbilityPhoenixMorphing) {
         ent->wait = FRAMETIME / 1000.0f;
         return true;
     }
-    if (msg == A_UPDATE && ent->class_id == PHOENIX_EGG && ent->phoenix_hatch_ms &&
-        !M_IsDead(ent) && (int32_t)(G_Time() - ent->phoenix_hatch_ms) >= 0) {
-        if (!G_TransformUnitType(ent, PHOENIX_UNIT)) return false;
+    if (msg == A_UPDATE && ent->phoenix_hatch_ms && !M_IsDead(ent) &&
+        (int32_t)(G_Time() - ent->phoenix_hatch_ms) >= 0) {
+        if (!phoenix_morph_types(ent, &bird_id, &egg_id) && ent->class_id == PHOENIX_EGG)
+            bird_id = PHOENIX_UNIT;
+        if (!bird_id || !G_TransformUnitType(ent, bird_id)) return false;
         ent->phoenix_hatch_ms = 0;
         ent->phoenix_fire_next_ms = 0;
         G_SetHealth(ent, ent->health.max_value);

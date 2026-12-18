@@ -169,43 +169,36 @@ offered no Revive Hero. An edit that still does not fit keeps the base value and
 comparing 1.29.2's `*MetaData.slk` with the field table and checked against the W3U files of four Line Tower Wars
 maps:
 
-- **Units (`war3map.w3u`).** Every field has a table entry, but some edits are dropped:
-  - The splash target lists `ua1p`/`ua2p` are text in the file and go to a number. The stock column `splashTargs1`
-    has the same problem: it is read as a number (0), so splash falls back to the attack's own targets.
-  - `udaa` (default active ability) is text and goes to a rawcode, and `uarm` (armor sound) is text and goes to a
-    number.
-  - The launch offsets `ulpx`/`ulpy`/`ulpz` go to UnitData's ROC columns, while TFT reads UnitWeapons' `launchX`
-    first, so on TFT the stock value wins.
-- **Items (`war3map.w3t`).** `iarm` (armor sound) is text and goes to a number. Texts go through `MapItemModString`.
-- **Destructables (`war3map.w3b`).** 24 of 52 fields have no entry: `bsuf`, `btsp`, `blit`, `bflo` (fatLOS),
-  `buch`, `bcpd`, `bclh` (cliff height), `bfxr` (fixed rotation), `bcpr`, `bfra`/`bfvi` (fog radius and
-  visibility), `bsmm`, `bmmr`/`bmmg`/`bmmb`, `bumm` (minimap colour), `bbut`/`bret`/`breg`/`brel` (build and repair
-  time, gold and lumber repair cost), `busr`, `bgse`/`bgsc` (selectable, selection circle) and `bgpm` (portrait
-  model). The tint `bvcr`/`bvcg`/`bvcb` (TFT's `colorR`/`colorG`/`colorB`, white where Reign of Chaos has no
-  column) applies at spawn through `G_InitializeAuthoredVertexColor` and reaches the client in the entity tints of
-  the game datagram (`wc3_destructable_tint.*`; Castle Fight v1.14b's red "Lava" lane walls).
-- **Doodads (`war3map.w3d`).** Only `dfil` (model) and `dvar` (variations) apply; the other 33 fields do not,
-  among them `dmas`/`dmis` (scale), `dvr1`/`dvg1`/`dvb1` (tint), `dptx` (pathing texture), `dwlk` (walkable) and
-  `dshd` (shadow).
-- **Abilities (`war3map.w3a`).** `alev`, `arlv`, `alsk`, `apri`, `atar`, `amcs`, `acas`, `adur`, `ahdu`, `acdn`,
-  `aare`, `aran`, the `UnitID` fields and numeric `DataA`-`DataI` apply. The 50 profile fields (AbilityMetaData's
-  `slk` Profile rows: names, tooltips, icons, art, missile and lightning art, attachment points, hotkeys, button
-  positions, requirements, orders, sounds) are read by `G_MapAbilityText` (`g_ability_map.c`), and a custom
-  ability's field the map leaves alone is its base's. Not applied: `abuf` (buffs), `aeff` (effects), `aher`,
-  `aite`, `arac`, `achd` and text `Data` fields (order strings, unit lists). A level the map adds with `alev`
-  (`G_SetMapAbilityOverrides`, `g_metadata.c`) takes the row's own AbilityData.slk column wherever the map sets no
-  value of its own: levels 1 to 4 their column, an empty one included, and level 5 and up the fourth column
-  (#1460). Footman Frenzy v5.0 AI raises the Firelord's Summon Lava Spawn (`ANlm`, three levels, a stock fourth
-  column of `Cool4` 35 and `Dur4` 60) to six and sets only Data B per level; 1.29.2's levels 4 to 6 had a 35 s
-  cooldown. Death Coil (creep) (`ACdc`, one level) raised to four cast its levels 2 to 4 with no mana, no cooldown
-  and no damage. Both measured on 1.29.2 (`ffl.j` on Footman Frenzy's own object data, `lvl.j`; not committed).
-  Tests `wc3_map_ability_levels.*`, `wc3_summon_from_attack.a_maps_added_levels_keep_the_cooldown`.
-- **Buffs (`war3map.w3h`).** `MapBuffText` reads the tooltips and the art, attachment and sound fields. Not read:
-  `flig` (lightning), `fmsp`/`fmac`/`fmho` (missile speed, arc, homing), `feff` (is effect), `frac`, `fspd`, and
-  the editor-only `fnam`/`fnsf`.
-- **Upgrades (`war3map.w3q`).** Read ([map upgrades](research-and-upgrades.md#map-upgrades-war3mapw3q)): levels,
-  costs, times, effects, class, race, and the per-level names, tooltips, icons, hotkeys and requirements. Not read:
-  `glob` (global).
+- **Units (`war3map.w3u`).** Every `UnitMetaData.slk` field has a table entry, including all 13 dual-table RoC/TFT
+  fields (`#2796`, `wc3_w3u_dual_table.*`), splash target lists (`ua1p`/`ua2p`), `udaa`, and `uarm`.
+- **Items (`war3map.w3t`).** All 40 `UnitMetaData.slk` (`useItem=1`) fields apply (`#2825`,
+  `wc3_object_overrides_audit.*`): all 30 `ItemData` fields including `iarm` (string armor sound normalized via
+  `G_NormalizeArmorType`) and RoC `colorR/G/B` 255 defaults, plus all 10 Profile fields (`iico`, `ubpx`/`ubpy`,
+  `ides`, `uhot`, `unam`, `ureq`, `urqa`, `utip`, `utub`) via `G_MapItemText` (`units/g_item_map.c`).
+- **Destructables (`war3map.w3b`).** All 52 `DestructableMetaData.slk` fields apply (`#2825`), including `fixedRot`
+  (`bfxr`) as a float in degrees, `bgse`/`bgsc`/`bgpm`, `bbut`/`bret`/`breg`/`brel`, minimap/fog/placement flags,
+  `TRIGSTR_` resolution in `G_DestructableName`, and tint `bvcr`/`bvcg`/`bvcb` (`wc3_destructable_tint.*`).
+- **Doodads (`war3map.w3d`).** All 35 `DoodadMetaData.slk` fields apply (`world/g_doodad_map.c`, `#2825`), including
+  all 32 scalar fields (`dfil`, `dvar`, `dptx`, `dwlk`, `dflt`, `dshf`, `danf`, `dfxr`, `ddes`, `dsnd`, `dshd`, ...)
+  and variation-indexed vertex tints `dvr1`/`dvg1`/`dvb1` (levels 1–10, and v1 simple layout).
+- **Abilities (`war3map.w3a`).** All `AbilityMetaData.slk` fields apply (`#2825`): `alev`, `arlv`, `alsk`, `apri`,
+  `aher`, `aite`, `achd`, `arac`, leveled `atar`, `amcs`, `acas`/`Rpb6`/`Npa6`, `adur`, `ahdu`, `acdn`, `aare`, `aran`,
+  `abuf`, `aeff`, all 32 `UnitID` codes (with a RoC fallback when `AbilityMetaData.slk` is absent), signed integer /
+  real / bool / string `DataA`–`DataI` (updating both `.text` and `.id`), and all 48 Profile fields via
+  `G_MapAbilityText` (`units/g_ability_map.c`). A level the map adds with `alev` (`G_SetMapAbilityOverrides`,
+  `g_metadata.c`) takes the row's own `AbilityData.slk` column wherever the map sets no value of its own: levels 1 to 4
+  their column, an empty one included, and level 5 and up the fourth column (`#1460`, `wc3_map_ability_levels.*`).
+- **Buffs and effects (`war3map.w3h`).** All 27 `AbilityBuffMetaData.slk` fields apply (`units/g_buff_map.c`, `#2825`)
+  for both buffs (`B...`) and effects (`X...`): `feff` and `frac` into `AbilityBuffData_t` rows (`G_AbilityBuffData`)
+  and all 25 Profile fields (`fnam`, `fnsf`, `ftip`, `fube`, `fart`, `ftat`, `fsat`, `feat`, `flig`, `fmat`, `fmsp`,
+  `fmac`, `fmho`, `ftac`, `fta0`–`fta5`, `feft`, `fspt`, `fefs`, `fefl`, `fspd`) with explicit empty clears and
+  `TRIGSTR_` resolution.
+- **Upgrades (`war3map.w3q`).** All 37 `UpgradeMetaData.slk` fields apply (`units/g_upgrade_map.c`,
+  [map upgrades](research-and-upgrades.md#map-upgrades-war3mapw3q)), including `glob`, `ginh` (`mod_int`/`mod_bool`),
+  effects, costs, times, class, race, button position, and per-level texts and requirements.
+- **Stock-base inheritance across all 7 formats.** Verified in retail 1.29.2 (`#2733`, `#2825`): a custom object starts
+  from its stock SLK/profile base rather than edits made to the original rawcode; only custom-from-custom chains
+  inherit from a map override.
 
 ## Open gaps
 

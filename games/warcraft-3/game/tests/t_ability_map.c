@@ -132,9 +132,9 @@ TEST(wc3_ability_map, custom_ability_casts_with_the_maps_levels_data_and_cost) {
     T_ASSERT(tm_cast(TM_NEW, 3, "A000", &healed, &paid));
     T_FEQ(healed, 630.0f, 0.01f);
     T_FEQ(paid, 63.0f, 0.01f);
-    /* The custom ability's base is the map's AHhb: its second level heals what the map gave the standard one. */
+    /* Retail 1.29.2 (#2825): the edited standard AHhb heals 123 at level 2, while custom A000 inherits stock 420. */
     T_ASSERT(tm_cast(TM_NEW, 2, "A000", &healed, &paid));
-    T_FEQ(healed, 123.0f, 0.01f);
+    T_FEQ(healed, 420.0f, 0.01f);
     T_ASSERT(tm_cast(TM_BASE, 2, "AHhb", &healed, &paid));
     T_FEQ(healed, 123.0f, 0.01f);
     T_FEQ(paid, 62.0f, 0.01f);
@@ -175,8 +175,8 @@ TEST(wc3_ability_map, custom_ability_shows_the_maps_icon_and_texts_over_its_base
     /* Each level's own tip, the base's at a level the map leaves alone; an element with a comma keeps its quotes. */
     T_STREQ(FindConfigValue("A01C", "Tip"), "Skeletons One,Quilbeast Two,Skeletons Three");
     T_STREQ(FindConfigValue("A01C", "Ubertip"), "\"Summons, once\",\"Raises two, quickly\",Thrice");
-    /* The row is the map's, the column its changed Summon Quilbeast's; the learn button's position the base's. */
-    T_STREQ(FindConfigValue("A01C", "Buttonpos"), "3,1");
+    /* The row is the map's, the column stock Summon Quilbeast's (0, not edited ANsq's 3; retail 1.29.2, #2825). */
+    T_STREQ(FindConfigValue("A01C", "Buttonpos"), "0,1");
     T_STREQ(FindConfigValue("A01C", "Researchbuttonpos"), "0,0");
     T_STREQ(FindConfigValue("ANsq", "Buttonpos"), "3,2");
     T_STREQ(FindConfigValue("ANsq", "Art"), "Quilbeast.blp");
@@ -184,7 +184,7 @@ TEST(wc3_ability_map, custom_ability_shows_the_maps_icon_and_texts_over_its_base
     T_STREQ(button.art, "Skeleton.blp");
     T_STREQ(button.tooltip, "Quilbeast Two"); /* its second level's */
     T_EQ(button.hotkey, 'S');
-    T_EQ(button.x, 3);
+    T_EQ(button.x, 0);
     T_EQ(button.y, 1);
     T_ASSERT(G_BuildCommandButton(hero, "A01C", true, 3, &button));
     T_STREQ(button.art, "LearnSkeleton.blp");

@@ -306,9 +306,16 @@ uint32_t GetLocalizedString(jass_t *j) {
         warned = true, fprintf(stderr, "GetLocalizedString: missing UI\\FrameDef\\GlobalStrings.fdf; keys stay raw\n");
     return jass_pushstring(j, UI_GetString(source));
 }
+/* Retail 1.29.2 resolves dialog button hotkeys from UI\MiscUI.txt [Hotkeys], e.g. GAMEOVER_QUIT_GAME='Q' -> 81. */
 uint32_t GetLocalizedHotkey(jass_t *j) {
-    //cstring_t source = jass_checkstring(j, 1);
-    return jass_pushinteger(j, 0);
+    cstring_t source = jass_checkstring(j, 1);
+    cstring_t value = source && *source ? Stb_IniCacheFind(&game.config.misc, "Hotkeys", source) : NULL;
+    if (!value) return jass_pushinteger(j, 0);
+    while (*value == ' ' || *value == '\t') value++;
+    if (value[0] == '\'' && value[1] && value[2] == '\'') return jass_pushinteger(j, (unsigned char)value[1]);
+    if (value[0] && (!value[1] || value[1] == ' ' || value[1] == '\t' || value[1] == '/'))
+        return jass_pushinteger(j, (unsigned char)value[0]);
+    return jass_pushinteger(j, atoi(value));
 }
 /* Map-configuration natives run from config() before main(). They must mutate a
  * per-level setup snapshot initialized from war3map.w3i; level.mapinfo is

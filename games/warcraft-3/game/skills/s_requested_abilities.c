@@ -1432,25 +1432,44 @@ static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
     return true;
 }
 
+/* Resolve normal (DataA1) and bear (UnitID1) forms from Abrf or a custom w3a copy (#2824). */
+static void bear_form_types(edict_t const *unit, uint32_t code, uint32_t *normal_out, uint32_t *bear_out) {
+    uint32_t const level = MAX(1u, S_SpellLevel(unit, code));
+    uint32_t normal = S_SpellDataId(code, level, 1);
+    uint32_t bear = S_SpellUnitId(code, level);
+    if (code == ID_BEAR_FORM_ABILITY) {
+        if (!normal) normal = ID_BEAR_FORM_NIGHT_ELF;
+        if (!bear) bear = ID_BEAR_FORM_BEAR;
+    }
+    if (normal_out) *normal_out = normal;
+    if (bear_out) *bear_out = bear;
+}
+
 /* The Druid of the Claw takes its other form at the end of the morph and stands in it. */
-static void bear_form_turn(edict_t *unit) {
-    if (G_TransformUnitType(unit, unit->class_id != ID_BEAR_FORM_BEAR ? ID_BEAR_FORM_BEAR : ID_BEAR_FORM_NIGHT_ELF))
+static void bear_form_turn(edict_t *unit, uint32_t code) {
+    uint32_t normal = 0, bear = 0;
+    bear_form_types(unit, code, &normal, &bear);
+    if (!normal || !bear) return;
+    if (G_TransformUnitType(unit, unit->class_id != bear ? bear : normal))
         unit_stand(unit);
 }
 
 static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool held);
 
 static void AbilityMetamorphosis_Execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    uint32_t const base = G_AbilityCode(spell->code);
     (void)st;
-    if (spell->code == ID_DESTROYER_FORM) {
+    if (base == ID_DESTROYER_FORM) {
         destroyer_form_execute(caster, spell->code);
         return;
     }
-    if (spell->code == ID_BEAR_FORM_ABILITY) {
+    if (base == ID_BEAR_FORM_ABILITY) {
         /* Both forms share one model with Morph (into the bear) and Morph Alternate (out of it). The Druid keeps its
          * type through the morph's hold (Dur 1.45 s, #1670); A_MORPH_END turns it, or now for a row without a Dur. */
-        bool const entering = caster->class_id != ID_BEAR_FORM_BEAR;
-        if (!S_SpellMorphMs(caster, spell->code)) bear_form_turn(caster);
+        uint32_t bear = 0;
+        bear_form_types(caster, spell->code, NULL, &bear);
+        bool const entering = caster->class_id != bear;
+        if (!S_SpellMorphMs(caster, spell->code)) bear_form_turn(caster, spell->code);
         unit_setmove(caster, entering ? &bear_form_morph : &bear_form_morph_alternate);
         return;
     }
@@ -1549,31 +1568,35 @@ static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool
 }
 
 BZ_ABILITY_PROC(CAbilityMetamorphosis) {
-    if (msg == A_VALIDATE && call && call->item && call->item->code == ID_DESTROYER_FORM) {
+    uint32_t const code = call && call->item ? call->item->code : 0;
+    uint32_t const base = code ? G_AbilityCode(code) : 0;
+    if (msg == A_VALIDATE && base == ID_DESTROYER_FORM) {
         uint32_t target;
         int32_t gold, lumber, food;
         return CAbilitySimpleSpell(ent, msg, call) &&
-            destroyer_form_cost(ent, call->item->code, &target, &gold, &lumber, &food);
+            destroyer_form_cost(ent, code, &target, &gold, &lumber, &food);
     }
-    if (msg == A_TOGGLE_ON && call && call->item && call->item->code == ID_BEAR_FORM_ABILITY)
-        return ent && ent->class_id == ID_BEAR_FORM_BEAR;
-    if (msg == A_VALIDATE && call && call->item &&
-        G_AbilityCode(call->item->code) == MAKEFOURCC('A','N','c','r')) {
+    if (msg == A_TOGGLE_ON && base == ID_BEAR_FORM_ABILITY) {
+        uint32_t bear = 0;
+        bear_form_types(ent, code, NULL, &bear);
+        return ent && bear && ent->class_id == bear;
+    }
+    if (msg == A_VALIDATE && base == MAKEFOURCC('A','N','c','r')) {
         if (unit_findstatus(ent, MAKEFOURCC('B','N','c','r'))) return false;
         return CAbilitySimpleSpell(ent, msg, call);
     }
-    if (msg == A_VALIDATE && call && call->item && metamorphosis_ability(call->item->code)) {
-        uint32_t level = S_SpellLevel(ent, call->item->code);
-        cstring_t buff = S_SpellBuffId(call->item->code, level);
+    if (msg == A_VALIDATE && code && metamorphosis_ability(code)) {
+        uint32_t level = S_SpellLevel(ent, code);
+        cstring_t buff = S_SpellBuffId(code, level);
         wc3_status_apply_check_t check;
         if (!buff || strlen(buff) < 4) buff = "BEme";
         check = unit_status_checkapplication(ent, &(status_application_t){ .buff = buff, .level = level });
         return CAbilitySimpleSpell(ent, msg, call) &&
                (check == WC3_STATUS_APPLY_REUSE || check == WC3_STATUS_APPLY_FREE_SLOT);
     }
-    if (msg == A_MORPH_END && call && call->item && call->item->code == ID_BEAR_FORM_ABILITY)
-        return bear_form_turn(ent), true;
-    if (msg == A_MORPH_END && call && call->item && call->item->code != ID_DESTROYER_FORM)
+    if (msg == A_MORPH_END && base == ID_BEAR_FORM_ABILITY)
+        return bear_form_turn(ent, code), true;
+    if (msg == A_MORPH_END && code && base != ID_DESTROYER_FORM)
         return metamorphosis_take(ent, call->item, true), true;
     if (msg == A_EXECUTE) {
         if (!call || !call->item) return false;

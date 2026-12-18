@@ -277,13 +277,14 @@ TEST(process_map_launch, objects_map_plays_its_custom_units) {
     T_STREQ(name, "Erste");
     T_ASSERT(G_TestUpgrade(MAKEFOURCC('R', 'h', 'm', 'e'), 2, &levels, &gold, &name) && levels == 3 && gold == 175);
     /* war3map.w3a: the custom ability A000 of Holy Light has the map's five levels and at the fifth the map's Data A
-     * and mana cost; its second level is AHhb's, which the map changed. */
+     * and mana cost; like 1.29.2 (#2825), its unedited second level inherits stock AHhb (0 in the fixture SLK), not
+     * the map's edit to original AHhb (123). */
     uint32_t const a000 = MAKEFOURCC('A', '0', '0', '0'), ahhb = MAKEFOURCC('A', 'H', 'h', 'b');
     float heal = 0, mana = 0;
     uint32_t code = 0;
     T_ASSERT(G_TestAbility(a000, 5, &levels, &heal, &mana, &code));
     T_ASSERT(levels == 5 && heal == 777 && mana == 20 && code == ahhb);
-    T_ASSERT(G_TestAbility(a000, 2, &levels, &heal, &mana, &code) && heal == 123);
+    T_ASSERT(G_TestAbility(a000, 2, &levels, &heal, &mana, &code) && heal == 0);
     T_ASSERT(G_TestAbility(ahhb, 2, &levels, &heal, &mana, &code) && heal == 123 && levels != 5);
 }
 

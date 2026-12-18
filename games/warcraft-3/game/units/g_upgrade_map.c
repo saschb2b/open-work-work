@@ -118,15 +118,18 @@ static bool ApplyUpgradeField(UpgradeData_t *row, mapInfo_t const *info, unitMod
         upgradeField_t const *f = &upgrade_fields[i];
         uint8_t *dest = (uint8_t *)row + f->offset;
         bool const number = mod->type == mod_int || mod->type == mod_real || mod->type == mod_unreal;
+        bool const boolean = mod->type == mod_int || mod->type == mod_bool;
         if (f->mod != mod->modID) continue;
-        if (!mod->data || (f->type == BZ_FIELD_CSTR || f->type == BZ_FIELD_FOURCC ? mod->type != mod_string
-                           : f->type == BZ_FIELD_FLOAT ? !number : mod->type != mod_int)) {
+        if (!mod->data || (f->type == BZ_FIELD_CSTR || f->type == BZ_FIELD_FOURCC ? !UnitModificationString(mod)
+                           : f->type == BZ_FIELD_FLOAT ? !number
+                           : f->type == BZ_FIELD_BOOL ? !boolean : mod->type != mod_int)) {
             fprintf(stderr, "G_SetMapUpgradeOverrides: %.4s's %.4s is stored as type %d, not its field's\n",
                     (char const *)&row->id, (char const *)&mod->modID, (int)mod->type);
             return true;
         }
         if (f->type == BZ_FIELD_U32) *(int32_t *)dest = *(int32_t const *)mod->data;
-        else if (f->type == BZ_FIELD_BOOL) *(bool *)dest = *(int32_t const *)mod->data != 0;
+        else if (f->type == BZ_FIELD_BOOL)
+            *(bool *)dest = (mod->type == mod_bool ? *(uint8_t const *)mod->data : *(int32_t const *)mod->data) != 0;
         else if (f->type == BZ_FIELD_FLOAT)
             *(float *)dest = mod->type == mod_int ? (float)*(int32_t const *)mod->data : *(float const *)mod->data;
         else if (f->type == BZ_FIELD_CSTR) *(cstring_t *)dest = G_MapString(info, (cstring_t)mod->data);
@@ -151,8 +154,9 @@ static bool UpgradeTextMod(uint32_t id) {
 /* One upgrade of the map: base's row with the record's numbers on it. A modification that is neither a number nor a
  * text the game reads is logged. */
 static void AddMapUpgrade(mapInfo_t const *info, unitData_t const *record, uint32_t id, uint32_t base_id) {
-    UpgradeData_t const *base = G_MapUpgradeData(base_id);
-    if (!base) base = G_StandardUpgradeData(base_id);
+    /* Retail 1.29.2: custom upgrades start from the stock UpgradeData row rather than an edited original (#2825). */
+    UpgradeData_t const *base = G_StandardUpgradeData(base_id);
+    if (!base) base = G_MapUpgradeData(base_id);
     if (!base) {
         fprintf(stderr, "G_SetMapUpgradeOverrides: no UpgradeData row %.4s for the map's %.4s\n",
                 (char const *)&base_id, (char const *)&id);
@@ -195,7 +199,8 @@ static cstring_t UpgradeBaseText(mapUpgrade_t const *u, cstring_t key) {
     char code[5] = { 0 };
     uint32_t const was = map_upgrade_asking;
     memcpy(code, &u->base, 4);
-    if (u->base == u->row.id) map_upgrade_asking = u->base;
+    /* Custom upgrades read stock profile text when based on a stock upgrade (skipping originalUpgrades edits). */
+    if (u->base == u->row.id || G_StandardUpgradeData(u->base)) map_upgrade_asking = u->base;
     cstring_t const value = G_DataConfigValue(code, key);
     map_upgrade_asking = was;
     return value;
@@ -258,7 +263,7 @@ void G_MapPosText(mapText_t const *text, char *out, size_t size) {
     if (text->base && sscanf(text->base, "%d,%d", &pos[0], &pos[1]) < 1)
         fprintf(stderr, "G_MapPosText: %.4s's base %s %s is not x,y\n", (char const *)&text->id, text->key, text->base);
     FOR_LOOP(i, 2) {
-        unitModification_t const *mod = G_MapObjectMod(text->record, text->mod[i], 0);
+        unitModification_t const *mod = G_MapObjectMod(text->record, text->mod[i], -1);
         if (mod && mod->type == mod_int) pos[i] = *(int32_t const *)mod->data;
     }
     snprintf(out, size, "%d,%d", (int)pos[0], (int)pos[1]);
@@ -293,10 +298,14 @@ cstring_t G_MapUpgradeText(cstring_t category, cstring_t field) {
         /* Requires is level 1's key, Requires1 level 2's: the number after the name is the level less one. */
         uint32_t const lvl = (uint32_t)strtoul(field + len, &end, 10) + 1;
         unitModification_t const *mod = *end ? NULL : G_MapObjectMod(u->record, text->mod, (int32_t)lvl);
-        if (mod && mod->type == mod_string) value = (cstring_t)mod->data;
+        if (mod && UnitModificationString(mod)) value = (cstring_t)mod->data;
     }
     if (value || u->base == id) return value;
     char parent[5] = { 0 };
+    uint32_t const was = map_upgrade_asking;
     memcpy(parent, &u->base, 4);
-    return FindConfigValue(parent, field);
+    if (G_StandardUpgradeData(u->base)) map_upgrade_asking = u->base;
+    value = FindConfigValue(parent, field);
+    map_upgrade_asking = was;
+    return value;
 }

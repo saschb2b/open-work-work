@@ -9,17 +9,64 @@
 #define SPIRIT_WALKER_CORPOREAL MAKEFOURCC('o','s','p','w')
 #define SPIRIT_WALKER_CORPOREAL_SPELL MAKEFOURCC('A','c','p','f')
 #define SPIRIT_WALKER_ETHEREAL_SPELL MAKEFOURCC('A','e','t','f')
+#define ANCESTRAL_UNIT_TYPE_TAUREN 20u // handle value; UNIT_TYPE_TAUREN (common.txt)
 
 /* Let the spell pipeline issue the right order before EFFECT. Handling A_ORDER
  * here would raise the issued event across an already dispatched EFFECT. */
 cstring_t const corporeal_form_orders[] = { "corporealform", "unetherealform", NULL };
 cstring_t const ethereal_form_orders[] = { "uncorporealform", "etherealform", NULL };
 
-static uint32_t spirit_walker_form_code(edict_t const *unit) {
-    if (!unit) return 0;
-    if (unit->class_id == SPIRIT_WALKER_ETHEREAL) return SPIRIT_WALKER_CORPOREAL_SPELL;
-    if (unit->class_id == SPIRIT_WALKER_CORPOREAL) return SPIRIT_WALKER_ETHEREAL_SPELL;
-    return 0;
+/* Resolve a Spirit Walker form pair from the ability's DataA1 (ethereal/normal)
+ * and UnitID1 (corporeal/alternate), supporting both stock Acpf/Aetf on ospm/ospw
+ * and custom w3u/w3a pairs (#2824). */
+static bool spirit_walker_form_info(edict_t const *unit, uint32_t hint, uint32_t *active_out,
+                                    uint32_t *target_out, bool *to_ethereal_out) {
+    uint32_t code = hint;
+    if (!unit) return false;
+    if (!code) {
+        abilityAliasRef_t ref = S_ResolveAbilityAlias((edict_t *)unit, SPIRIT_WALKER_CORPOREAL_SPELL);
+        if (!ref.alias) ref = S_ResolveAbilityAlias((edict_t *)unit, SPIRIT_WALKER_ETHEREAL_SPELL);
+        code = ref.alias;
+    }
+    if (!code) return false;
+    uint32_t const base = G_AbilityCode(code);
+    uint32_t normal = S_SpellDataId(code, 1, 1);
+    uint32_t alternate = S_SpellUnitId(code, 1);
+    if (!normal || !alternate) {
+        if (base == SPIRIT_WALKER_CORPOREAL_SPELL) {
+            normal = SPIRIT_WALKER_ETHEREAL;
+            alternate = SPIRIT_WALKER_CORPOREAL;
+        } else if (base == SPIRIT_WALKER_ETHEREAL_SPELL) {
+            normal = SPIRIT_WALKER_CORPOREAL;
+            alternate = SPIRIT_WALKER_ETHEREAL;
+        } else return false;
+    }
+    /* Stock ospm/ospw both author Acpf; the corporeal form uses reciprocal Aetf. */
+    if (code == SPIRIT_WALKER_CORPOREAL_SPELL && unit->class_id == SPIRIT_WALKER_CORPOREAL) {
+        if (active_out) *active_out = SPIRIT_WALKER_ETHEREAL_SPELL;
+        if (target_out) *target_out = SPIRIT_WALKER_ETHEREAL;
+        if (to_ethereal_out) *to_ethereal_out = true;
+        return true;
+    }
+    if (code == SPIRIT_WALKER_ETHEREAL_SPELL && unit->class_id == SPIRIT_WALKER_ETHEREAL) {
+        if (active_out) *active_out = SPIRIT_WALKER_CORPOREAL_SPELL;
+        if (target_out) *target_out = SPIRIT_WALKER_CORPOREAL;
+        if (to_ethereal_out) *to_ethereal_out = false;
+        return true;
+    }
+    if (unit->class_id == normal) {
+        if (active_out) *active_out = code;
+        if (target_out) *target_out = alternate;
+        if (to_ethereal_out) *to_ethereal_out = (base == SPIRIT_WALKER_ETHEREAL_SPELL);
+        return true;
+    }
+    if (unit->class_id == alternate) {
+        if (active_out) *active_out = code;
+        if (target_out) *target_out = normal;
+        if (to_ethereal_out) *to_ethereal_out = (base == SPIRIT_WALKER_CORPOREAL_SPELL);
+        return true;
+    }
+    return false;
 }
 
 static void spirit_walker_morph_finished(edict_t *unit) {
@@ -31,13 +78,16 @@ static umove_t spirit_walker_morph = {
 };
 
 BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
-    uint32_t const active_code = spirit_walker_form_code(ent);
+    uint32_t const hint = call && call->item ? call->item->code : 0;
+    uint32_t active_code = 0, target = 0;
+    bool to_ethereal = false;
+    bool const resolved = spirit_walker_form_info(ent, hint, &active_code, &target, &to_ethereal);
     switch (msg) {
     case A_COMMAND: {
         gameClient_t *client;
         uint32_t subgroup;
         bool any = false;
-        if (!ent || !call || !call->entity || !(client = call->entity->client) || !active_code) return false;
+        if (!ent || !call || !call->entity || !(client = call->entity->client) || !resolved) return false;
         subgroup = ent->class_id;
         FOR_CONTROLLABLE_SELECTED_UNITS(client, unit) {
             if (unit->class_id != subgroup || !G_UnitAbilityLevel(unit, active_code)) continue;
@@ -46,19 +96,13 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
         if (any) G_RefreshCommandCardPreservingMode(call->entity);
         return any;
     }
-    case A_VALIDATE: {
+    case A_VALIDATE:
         /* S_CastNoTargetSpell commits mana/cooldown before A_EXECUTE.
          * Missing custom-map endpoints must fail before that commit. */
-        uint32_t const target = active_code == SPIRIT_WALKER_CORPOREAL_SPELL ?
-            SPIRIT_WALKER_CORPOREAL : SPIRIT_WALKER_ETHEREAL;
-        return active_code && call && call->item && call->item->code == active_code &&
-               G_UnitUI(target)->modelFile != NULL;
-    }
+        return resolved && (!hint || hint == active_code) && G_UnitUI(target)->modelFile != NULL;
     case A_EXECUTE:
     case A_MORPH_END: {
-        uint32_t const target = active_code == SPIRIT_WALKER_CORPOREAL_SPELL ?
-            SPIRIT_WALKER_CORPOREAL : SPIRIT_WALKER_ETHEREAL;
-        if (!active_code || !call || !call->item || call->item->code != active_code) return false;
+        if (!resolved || (hint && hint != active_code)) return false;
         if (msg == A_EXECUTE && S_SpellMorphMs(ent, active_code)) {
             unit_setmove(ent, &spirit_walker_morph);
             return true;
@@ -67,14 +111,16 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
         /* The transform replaces the command button. Move Aetf's authored
          * cooldown onto the visible Acpf button in Ethereal form; returning
          * to Corporeal clears Acpf so the newly visible Aetf button is ready. */
-        if (active_code == SPIRIT_WALKER_ETHEREAL_SPELL) {
+        if (to_ethereal) {
             float const cooldown = S_SpellNumber(active_code, ABILITY_NUMBER_COOLDOWN,
                                                   MAX(1u, G_UnitAbilityLevel(ent, active_code)));
             S_SpellEndCooldown(ent, active_code);
-            if (cooldown > 0.0f)
-                S_SpellStartCooldownDuration(ent, SPIRIT_WALKER_CORPOREAL_SPELL,
-                                              cooldown);
-        } else if (active_code == SPIRIT_WALKER_CORPOREAL_SPELL) {
+            if (cooldown > 0.0f) {
+                uint32_t const other = active_code == SPIRIT_WALKER_ETHEREAL_SPELL
+                    ? SPIRIT_WALKER_CORPOREAL_SPELL : active_code;
+                S_SpellStartCooldownDuration(ent, other, cooldown);
+            }
+        } else {
             S_SpellEndCooldown(ent, active_code);
         }
         G_SpawnAbilityEffectTarget(active_code, WC3_EFFECT_CASTER, 0, ent, "chest", true);
@@ -95,12 +141,11 @@ BZ_ABILITY_PROC(CAbilitySpiritWalkerForm) {
 }
 
 
-/* A corpse Ancestral Spirit raises: an original Tauren or either Spirit Walker form, not a Hero, of the caster's
- * player; resurrection retains the corpse edict and hence its authored form. */
+/* A corpse Ancestral Spirit raises: an owned, raisable non-Hero unit with the Tauren classification
+ * (UnitBalance/UnitData `type` or UnitAddType/UnitRemoveType, measured in 1.29.2, #2824). */
 static bool ancestral_spirit_raises(edict_t const *caster, edict_t *target) {
     return G_UnitIsRaisableCorpse(target) && !G_UnitIsHero(target) && target->s.player == caster->s.player &&
-           (target->class_id == MAKEFOURCC('o','t','a','u') || target->class_id == MAKEFOURCC('o','s','p','m') ||
-            target->class_id == MAKEFOURCC('o','s','p','w'));
+           G_UnitHasClassification(target, ANCESTRAL_UNIT_TYPE_TAUREN);
 }
 
 /* Whether the player has the food the raised corpse takes back (none for a no-food unit). 1.29.2 refused a script's

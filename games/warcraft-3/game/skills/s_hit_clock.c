@@ -49,7 +49,7 @@ static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
 }
 
 static bool infernal_pulse(edict_t *ent, uint64_t *remaining) {
-    if (ent->summon_ability != MAKEFOURCC('A','U','i','n')) return false;
+    if (!ent->summon_ability || G_AbilityCode(ent->summon_ability) != MAKEFOURCC('A','U','i','n')) return false;
     heroabilitystatus_t *slot = unit_findstatus(ent, ID_IMMOLATION_STATUS);
     if (!slot || slot->source != ent || !slot->next_tick || G_Time() - slot->next_tick >= FRAMETIME) return false;
     *remaining = (G_Time() - slot->next_tick) * TIMER_TICKS_PER_MS;

@@ -14,6 +14,7 @@
 #include <zlib.h>
 
 #include "client.h"
+#include "cl_window.h"
 #include "cl_replay.h"
 #include "cl_statistics.h"
 #include "sound/s_local.h"
@@ -1559,7 +1560,8 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
                 CL_ParseUIWindow(msg);
                 break;
             case svc_disconnect:
-                CL_Disconnect("Server disconnected.", true);
+                /* A presentation blackout that already sent its continue command asked to leave cleanly. */
+                CL_Disconnect("Server disconnected.", !CL_WindowBlackoutSent());
                 msg->readcount = msg->cursize;
                 goto done;
             default:

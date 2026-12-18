@@ -67,6 +67,22 @@ void SV_RequestSession(sessionAction_t action, cstring_t arg) {
         SV_SaveNamed(arg, action == SESSION_SAVE_MULTIPLAYER);
 #endif
         return;
+    case SESSION_LEAVE_CLIENT: {
+        if (!arg || !*arg || strspn(arg, "0123456789") != strlen(arg)) return;
+        unsigned long const num = strtoul(arg, NULL, 10);
+        if (sv.command_client && sv.command_client->edict && sv.command_client->edict->s.number == num) {
+            SV_LeaveClient(sv.command_client->edict);
+            return;
+        }
+        FOR_LOOP(i, svs.num_clients) {
+            client_t *cl = &svs.clients[i];
+            if (cl->state == cs_spawned && cl->edict && cl->edict->s.number == num) {
+                SV_LeaveClient(cl->edict);
+                return;
+            }
+        }
+        return;
+    }
     case SESSION_LOAD:
         if (Cvar_Integer("dedicated", 0)) return;
         if (!arg || !*arg || strchr(arg, '/') || strchr(arg, '\\') ||

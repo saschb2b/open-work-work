@@ -118,10 +118,11 @@ static bool raven_form_data(edict_t *unit, uint32_t code, ravenForm_t *out) {
     if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
         PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment) {
             uint32_t id;
-            ability_t const *ab;
+            abilityitem_t item;
             if (strlen(token) != 4) continue;
             memcpy(&id, token, sizeof(id));
-            if ((ab = FindAbilityByClassname(token)) && ab->proc == CAbilityRavenForm &&
+            item = S_AbilityItem(id);
+            if (item.ability && item.ability->proc == CAbilityRavenForm &&
                 raven_form_from_code(unit, id, out))
                 return true;
         }
@@ -129,11 +130,8 @@ static bool raven_form_data(edict_t *unit, uint32_t code, ravenForm_t *out) {
     if (unit->unit_state) {
         FOR_LOOP(i, ARRAY_COUNT(unit->unit_state->overrides.added)) {
             uint32_t const id = unit->unit_state->overrides.added[i];
-            char text[5];
-            ability_t const *ab;
-            memcpy(text, &id, 4);
-            text[4] = '\0';
-            if ((ab = FindAbilityByClassname(text)) && ab->proc == CAbilityRavenForm &&
+            abilityitem_t const item = id ? S_AbilityItem(id) : (abilityitem_t){0};
+            if (item.ability && item.ability->proc == CAbilityRavenForm &&
                 raven_form_from_code(unit, id, out))
                 return true;
         }
@@ -187,6 +185,14 @@ static bool raven_form_turn(edict_t *unit, uint32_t code, bool raven_form) {
 static bool raven_is_on(edict_t *unit, uint32_t code) {
     ravenForm_t form;
     return raven_form_data(unit, code, &form) && unit->class_id == form.raven_type;
+}
+
+/* True when a unit just morphed from a Raven Form ability's normal form into
+ * its alternate flying form (e.g. edot -> edtm or a custom w3u Talon pair). */
+bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type) {
+    ravenForm_t form;
+    return unit && previous_type && raven_form_data(unit, 0, &form) &&
+           previous_type == form.base_type && unit->class_id == form.raven_type;
 }
 
 /* An order for the form the unit is in changes nothing and is taken; the other goes on to the shared cast, which

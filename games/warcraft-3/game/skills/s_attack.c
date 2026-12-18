@@ -168,21 +168,27 @@ static void artillery_spawn_meat_wagon_impact(edict_t *attacker, vec2_t const *i
 }
 
 static void artillery_spawn_meat_wagon_plague_cloud(edict_t *attacker, vec2_t const *impact) {
+    abilityAliasRef_t ref;
     gameClient_t *owner;
     edict_t *effect;
     UnitUI_t const *ward_ui;
-    if (!attacker || attacker->class_id != ID_MEAT_WAGON ||
-        !G_UnitAbilityLevel(attacker, ID_PLAGUE_TOSS)) return;
-    owner = G_GetPlayerClientByNumber(attacker->s.player);
-    if (!owner || G_GetPlayerTechResearchedLevel(owner, ID_DISEASE_CLOUD_RESEARCH) <= 0) return;
+    /* Fix (#2824): previously hardcoded ID_MEAT_WAGON, skipping custom w3u Meat Wagons with Apts. */
+    if (!attacker) return;
+    ref = S_ResolveAbilityAlias(attacker, ID_PLAGUE_TOSS);
+    if (!ref.alias || !G_UnitAbilityResearchAvailable(attacker, ref.alias)) return;
+    if (ref.alias == ID_PLAGUE_TOSS) {
+        owner = G_GetPlayerClientByNumber(attacker->s.player);
+        if (!owner || G_GetPlayerTechResearchedLevel(owner, ID_DISEASE_CLOUD_RESEARCH) <= 0) return;
+    }
     effect = G_SpawnModelEffect("Units\\Undead\\PlagueCloud\\PlagueCloud.mdl",
                                 impact, NULL, NULL, false);
     if (effect) {
-        ward_ui = G_UnitUI(MAKEFOURCC('u','p','l','g'));
+        uint32_t const ward_id = S_SpellUnitId(ref.alias, ref.level);
+        ward_ui = G_UnitUI(ward_id ? ward_id : MAKEFOURCC('u','p','l','g'));
         effect->s.scale = ward_ui->modelScale > 0.0f ? ward_ui->modelScale : 1.0f;
         effect->s.radius = ward_ui->selectionScale * SEL_SCALE / 2.0f;
         effect->spawn_time = G_Time() + MEAT_WAGON_PLAGUE_CLOUD_MS;
-        effect->summon_ability = ID_PLAGUE_TOSS;
+        effect->summon_ability = ref.alias;
     }
 }
 

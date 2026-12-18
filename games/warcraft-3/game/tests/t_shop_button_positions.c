@@ -217,7 +217,9 @@ TEST(wc3_shop_button_positions, w3t_item_buttonpos_overrides_apply_single_axis_a
     static UnitProfile_t sell_prof = { .sellItems = "I000,I001,I002,I003,I004,shea,dust,I005" };
     static UnitProfile_t make_prof = { .makeItems = "cnob,I004,prvt,I000,I001,I002,I003" };
     static cstring_t const sell_codes[] = { "I000", "I001", "I002", "I003", "I004", "shea", "dust", "I005" };
-    static uint8_t const sell_cells[] = { 11, 2, 5, 8, 0, 9, 7, 6 };
+    /* I005 (from stock dust 3,0, ubpx=2 -> 2,0) inherits stock y=0 (not edited dust's y=1; retail 1.29.2, #2825),
+     * colliding with I001 at cell 2 and shifting to the next free cell 3 (3,0), while edited dust takes cell 7 (3,1). */
+    static uint8_t const sell_cells[] = { 11, 2, 5, 8, 0, 9, 7, 3 };
     static cstring_t const make_codes[] = { "cnob", "I004", "prvt", "I000", "I001", "I002", "I003" };
     static uint8_t const make_cells[] = { 0, 1, 2, 11, 3, 5, 8 }; /* one-pass: cnob 0, I004 1, prvt 2, I001 3 */
     sbpFix_t f = sbp_install();

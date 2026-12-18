@@ -33,6 +33,7 @@
 #include "g_minimap_markers.h"
 #include "world/effect_sight.h"
 #include "core/g_state_hash.h"
+#include "session/g_player_quit.h"
 #include "core/g_strings.h"
 #include "audio/script_playback.h"
 #include "script/texttag.h"
@@ -122,16 +123,13 @@ static wc3ScoreTransition_t score_transition;
  * difficulty override. Neither a second JASS exit nor a late result-button
  * command may replace it, including after Continue has consumed the ticket
  * while the old world is waiting to be unloaded. */
-static bool G_ScoreTransitionOwnsExit(void) {
-    return score_transition.pending || score_transition.destination_submitted ||
-           score_transition.terminal;
+bool G_ScoreTransitionOwnsExit(void) {
+    return score_transition.pending || score_transition.destination_submitted || score_transition.terminal;
 }
 
-static void G_ResetScoreTransition(void) {
-    memset(&score_transition, 0, sizeof(score_transition));
-}
+static void G_ResetScoreTransition(void) { memset(&score_transition, 0, sizeof(score_transition)); G_PlayerQuitReset(); }
 
-static void G_CaptureScoreSnapshot(wc3ScoreSnapshot_t *snapshot) {
+void G_CaptureScoreSnapshot(wc3ScoreSnapshot_t *snapshot) {
     if (!snapshot) return;
     memset(snapshot, 0, sizeof(*snapshot));
     /* World simulation ticks, not time spent on the paused score modal.
@@ -209,62 +207,66 @@ bool G_ScoreTransitionTerminal(void) { return score_transition.terminal; }
 /* The score screen is up and Continue from this player would be accepted (G_ScoreTransitionContinue). */
 bool G_ScoreTransitionAwaiting(edict_t const *player) {
     uint32_t const slot = player && player->client ? (uint32_t)(player->client - game.clients) : MAX_CLIENTS;
-    return score_transition.pending && score_transition.shown && slot < MAX_CLIENTS && score_transition.awaiting[slot];
+    return (score_transition.pending && score_transition.shown && slot < MAX_CLIENTS && score_transition.awaiting[slot]) ||
+           G_PlayerQuitAwaiting(player);
+}
+
+static bool G_ActiveScoreViewer(edict_t *player, wc3ScoreSnapshot_t const **snapshot, wc3ScoreView_t **view,
+                                uint8_t **tab, uint8_t **scroll, uint32_t *slot_out) {
+    if (!player || !player->client) return false;
+    uint32_t const slot = (uint32_t)(player->client - game.clients);
+    if (slot >= MAX_CLIENTS) return false;
+    if (score_transition.pending && score_transition.shown && score_transition.awaiting[slot]) {
+        if (snapshot) *snapshot = &score_transition.frozen;
+        if (view) *view = &score_transition.view[slot];
+        if (tab) *tab = &score_transition.tab[slot];
+        if (scroll) *scroll = &score_transition.scroll[slot];
+        if (slot_out) *slot_out = slot;
+        return true;
+    }
+    if (!G_PlayerQuitViewer(player, snapshot, view, tab, scroll)) return false;
+    if (slot_out) *slot_out = slot;
+    return true;
 }
 
 void G_ScoreTransitionContinue(edict_t *player) {
-    uint32_t slot;
-    if (!score_transition.pending || !score_transition.shown || !player || !player->client) return;
-    slot = (uint32_t)(player->client - game.clients);
-    if (slot >= MAX_CLIENTS || !score_transition.awaiting[slot]) return;
-    G_CompleteScoreTransition();
+    uint32_t const slot = player && player->client ? (uint32_t)(player->client - game.clients) : MAX_CLIENTS;
+    if (score_transition.pending && score_transition.shown && slot < MAX_CLIENTS && score_transition.awaiting[slot])
+        G_CompleteScoreTransition();
+    else G_PlayerQuitContinue(player);
 }
 
 void G_ScoreTransitionSelectTab(edict_t *player, uint32_t tab) {
-    uint32_t slot;
-    if (!score_transition.pending || !score_transition.shown || !player ||
-        !player->client || tab >= 4) return;
-    slot = (uint32_t)(player->client - game.clients);
-    if (slot >= MAX_CLIENTS || !score_transition.awaiting[slot]) return;
-    score_transition.tab[slot] = (uint8_t)tab;
-    /* Retain the viewport position when changing tabs. */
-    UI_ShowScoreScreen(player, &score_transition.frozen, tab, score_transition.scroll[slot],
-                       &score_transition.view[slot]);
+    wc3ScoreSnapshot_t const *snap; wc3ScoreView_t *view; uint8_t *cur_tab, *scroll;
+    if (tab >= 4 || !G_ActiveScoreViewer(player, &snap, &view, &cur_tab, &scroll, NULL)) return;
+    *cur_tab = (uint8_t)tab;
+    UI_ShowScoreScreen(player, snap, tab, *scroll, view);
 }
 
-/* All score controls validate the same recipient ownership as Continue.
- * An untrusted client cannot change another player's view or navigation. */
+/* All score controls validate recipient ownership; an untrusted client cannot change another player's view. */
 wc3ScoreView_t *G_ScoreViewer(edict_t *player, uint32_t *slot) {
-    uint32_t index;
-    if (!score_transition.pending || !score_transition.shown ||
-        !player || !player->client) return NULL;
-    index = (uint32_t)(player->client - game.clients);
-    if (index >= MAX_CLIENTS || !score_transition.awaiting[index]) return NULL;
-    if (slot) *slot = index;
-    return &score_transition.view[index];
+    wc3ScoreView_t *view = NULL;
+    return G_ActiveScoreViewer(player, NULL, &view, NULL, NULL, slot) ? view : NULL;
 }
 
 void G_ScoreTransitionSort(edict_t *player, uint32_t column) {
-    uint32_t slot;
-    wc3ScoreView_t *view = G_ScoreViewer(player, &slot);
-    if (!view || column >= WC3_ScoreColumns(score_transition.tab[slot])) return;
-    WC3_ScoreSortColumn(view, score_transition.tab[slot], column);
-    score_transition.scroll[slot] = 0;
-    UI_ShowScoreScreen(player, &score_transition.frozen, score_transition.tab[slot], 0, view);
+    wc3ScoreSnapshot_t const *snap; wc3ScoreView_t *view; uint8_t *tab, *scroll;
+    if (!G_ActiveScoreViewer(player, &snap, &view, &tab, &scroll, NULL) || column >= WC3_ScoreColumns(*tab)) return;
+    WC3_ScoreSortColumn(view, *tab, column);
+    *scroll = 0;
+    UI_ShowScoreScreen(player, snap, *tab, 0, view);
 }
 
 void G_ScoreTransitionToggleTeams(edict_t *player) {
-    uint32_t slot;
-    wc3ScoreView_t *view = G_ScoreViewer(player, &slot);
-    if (!view) return;
+    wc3ScoreSnapshot_t const *snap; wc3ScoreView_t *view; uint8_t *tab, *scroll;
+    if (!G_ActiveScoreViewer(player, &snap, &view, &tab, &scroll, NULL)) return;
     view->teams = true;
-    score_transition.scroll[slot] = 0;
-    UI_ShowScoreScreen(player, &score_transition.frozen, score_transition.tab[slot], 0, view);
+    *scroll = 0;
+    UI_ShowScoreScreen(player, snap, *tab, 0, view);
 }
 
 void G_ScoreTransitionToggleAllyColors(edict_t *player) {
-    uint32_t slot;
-    wc3ScoreView_t *view = G_ScoreViewer(player, &slot);
+    wc3ScoreView_t *view = G_ScoreViewer(player, NULL);
     if (!view) return;
     view->ally_colors = !view->ally_colors;
     G_ScoreTransitionShow(player);
@@ -272,10 +274,9 @@ void G_ScoreTransitionToggleAllyColors(edict_t *player) {
 
 /* Write this viewer's score screen again as it stands: its page, scroll and view. */
 void G_ScoreTransitionShow(edict_t *player) {
-    uint32_t slot;
-    wc3ScoreView_t *view = G_ScoreViewer(player, &slot);
-    if (view)
-        UI_ShowScoreScreen(player, &score_transition.frozen, score_transition.tab[slot], score_transition.scroll[slot], view);
+    wc3ScoreSnapshot_t const *snap; wc3ScoreView_t *view; uint8_t *tab, *scroll;
+    if (G_ActiveScoreViewer(player, &snap, &view, &tab, &scroll, NULL))
+        UI_ShowScoreScreen(player, snap, *tab, *scroll, view);
 }
 
 /* The replay ends with the score screen just sent (gi.FinishReplay), so what follows is not in it and a replay's own
@@ -305,17 +306,12 @@ static void G_ClientStorageReady(edict_t *ent, gameStorageKind_t kind) {
 }
 
 void G_ScoreTransitionScroll(edict_t *player, float position) {
-    uint32_t slot, max_start;
-    if (!score_transition.pending || !score_transition.shown || !player ||
-        !player->client || !isfinite(position) || position < 0.0f || position > 1.0f) return;
-    slot = (uint32_t)(player->client - game.clients);
-    if (slot >= MAX_CLIENTS || !score_transition.awaiting[slot]) return;
-    max_start = score_transition.frozen.count > WC3_SCORE_VISIBLE_ROWS
-        ? score_transition.frozen.count - WC3_SCORE_VISIBLE_ROWS : 0;
-    score_transition.scroll[slot] = (uint8_t)(position >= 1.0f ? max_start :
-        MIN((uint32_t)lroundf(position * (float)max_start), max_start));
-    UI_ShowScoreScreen(player, &score_transition.frozen, score_transition.tab[slot],
-                       score_transition.scroll[slot], &score_transition.view[slot]);
+    wc3ScoreSnapshot_t const *snap; wc3ScoreView_t *view; uint8_t *tab, *scroll;
+    if (!isfinite(position) || position < 0.0f || position > 1.0f ||
+        !G_ActiveScoreViewer(player, &snap, &view, &tab, &scroll, NULL)) return;
+    uint32_t const max_start = snap->count > WC3_SCORE_VISIBLE_ROWS ? snap->count - WC3_SCORE_VISIBLE_ROWS : 0;
+    *scroll = (uint8_t)(position >= 1.0f ? max_start : MIN((uint32_t)lroundf(position * (float)max_start), max_start));
+    UI_ShowScoreScreen(player, snap, *tab, *scroll, view);
 }
 
 /* A single local viewer may finish the outgoing match without keeping its
@@ -349,7 +345,7 @@ void G_TestPresentScoreTransition(void) {
 
 void G_FlushScoreTransition(void) {
     bool presented = false;
-    if (!score_transition.pending) return;
+    if (!score_transition.pending) { G_FlushPlayerQuits(); return; }
     if (score_transition.shown) {
         /* If every recipient disconnects, no Continue can arrive. The
          * disconnect path releases the client's modal pause ownership. */
@@ -608,11 +604,8 @@ void G_FlushScriptSave(void) {
  * no handler/JASS C stack may be active when deferred handles or saves drain.
  * Do not run this for ordinary unpaused commands: those keep frame-end order. */
 void G_FlushPausedScoreTransition(void) {
-    /* Once shown, tab/sort/Continue commands do not re-finalize the world. */
-    if (score_transition.shown ||
-        (!score_transition.pending &&
-         !(script_save_request.pending && script_save_request.change_level &&
-           script_save_request.score_screen))) return;
+    if (!G_PlayerQuitPending() && (score_transition.shown || (!score_transition.pending &&
+         !(script_save_request.pending && script_save_request.change_level && script_save_request.score_screen)))) return;
 
     G_DrainPausedResultEvents();
     G_RunDeferredFrees();
@@ -2500,6 +2493,7 @@ static void G_ClientDisconnect(edict_t *edict) {
     if (preference) preference->valid = false;
     UI_SetClientModernHud(edict ? edict->client : NULL, false);
     G_SetClientConnected(edict, false);
+    G_PlayerQuitDisconnect(edict);
     if (score_transition.shown) {
         G_FlushScoreTransition();
     } else if (was_paused) {
@@ -2791,7 +2785,7 @@ bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
 /* A destructable type's Name, for the hover and GetDestructableName: a WESTRING_ key resolves through
  * WorldEditStrings, whose cached values keep their authored quotes; a map's own name is kept. NULL without one. */
 cstring_t G_DestructableName(edict_t const *ent, char *buf, size_t size) {
-    cstring_t name = ent->data.DestructableData ? ent->data.DestructableData->displayName : NULL;
+    cstring_t name = ent->data.DestructableData ? G_LevelString(ent->data.DestructableData->displayName) : NULL;
     if (name && !strncmp(name, "WESTRING_", 9)) {
         cstring_t resolved = FindConfigValue("WorldEditStrings", name);
         if (resolved) name = resolved;

@@ -160,10 +160,10 @@ TEST(wc3_upgrade_map, changed_standard_upgrade_plays_changed_and_its_custom_copy
     T_EQ(G_StandardUpgradeData(TQ_BASE)->goldBase, 130); /* the table itself is not written */
     T_STREQ(FindConfigValue("RQbs", "Tip"), "To Iron,To the map's Steel,To Steel"); /* level 3: the base's last */
     T_STREQ(FindConfigValue("RQbs", "Name"), "Iron,Steel,Mithril"); /* a text it leaves alone: the profile's */
-    /* A custom upgrade with no change of its own is its base as the map changed it. */
-    T_EQ(G_UpgradeGoldCost(TQ('R','0','0','1'), 1), 140);
+    /* A custom upgrade with no change of its own starts from stock RQbs, not the edited original (retail 1.29.2, #2825). */
+    T_EQ(G_UpgradeGoldCost(TQ('R','0','0','1'), 1), 130);
     T_EQ(G_UpgradeData(TQ('R','0','0','1'))->id, TQ('R','0','0','1'));
-    T_STREQ(FindConfigValue("R001", "Tip"), "To Iron,To the map's Steel,To Steel");
+    T_STREQ(FindConfigValue("R001", "Tip"), "To Iron,To Steel");
     T_STREQ(FindConfigValue("R001", "Name"), "Iron,Steel,Mithril");
 
     G_SetMapUpgradeOverrides(NULL);

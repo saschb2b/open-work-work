@@ -13,9 +13,15 @@
 
 static uint32_t map_item_asking; /* standard item whose own stock profile text is being read */
 
-static unitData_t const *FindMapItemRecord(mapInfo_t const *info, uint32_t id) {
+static unitData_t const *FindMapCustomItemRecord(mapInfo_t const *info, uint32_t id) {
     FOR_LOOP(i, info->num_userCreatedItems)
         if (info->userCreatedItems[i].newUnitID == id) return info->userCreatedItems + i;
+    return NULL;
+}
+
+static unitData_t const *FindMapItemRecord(mapInfo_t const *info, uint32_t id, bool custom_only) {
+    unitData_t const *custom = FindMapCustomItemRecord(info, id);
+    if (custom || custom_only) return custom;
     FOR_LOOP(i, info->num_originalItems)
         if (info->originalItems[i].originalUnitID == id) return info->originalItems + i;
     return NULL;
@@ -24,8 +30,10 @@ static unitData_t const *FindMapItemRecord(mapInfo_t const *info, uint32_t id) {
 static cstring_t MapItemModString(uint32_t id, uint32_t mod_id) {
     mapInfo_t const *info = level.mapinfo;
     if (!info) return NULL;
+    /* Retail 1.29.2: custom items inherit from custom-to-custom parents and then the stock base,
+     * never from edits on the original item row (depth > 0 checks userCreatedItems only). */
     FOR_LOOP(depth, ITEM_MAP_DEPTH) {
-        unitData_t const *found = FindMapItemRecord(info, id);
+        unitData_t const *found = FindMapItemRecord(info, id, depth > 0);
         if (!found) return NULL;
         FOR_LOOP(m, found->numbeOfModifications) {
             unitModification_t const *mod = found->modifications + m;
@@ -50,11 +58,13 @@ static cstring_t MapItemButtonPos(uint32_t id) {
     char base_code[5] = { 0 }, composed[ITEM_POS_MAX];
     uint32_t const was = map_item_asking;
 
-    if (!info || id == map_item_asking || !(record = FindMapItemRecord(info, id))) return NULL;
-    if (!G_MapObjectMod(record, mods[0], 0) && !G_MapObjectMod(record, mods[1], 0)) return NULL;
+    if (!info || id == map_item_asking || !(record = FindMapItemRecord(info, id, false))) return NULL;
+    if (!G_MapObjectMod(record, mods[0], -1) && !G_MapObjectMod(record, mods[1], -1)) return NULL;
 
-    memcpy(base_code, &record->originalUnitID, 4);
-    if (record->originalUnitID == id) map_item_asking = id;
+    uint32_t const base_id = record->originalUnitID;
+    memcpy(base_code, &base_id, 4);
+    /* Custom items compose single-axis overrides over a custom parent if any, else the stock base. */
+    if (!FindMapCustomItemRecord(info, base_id)) map_item_asking = base_id;
     mapText_t const text = {
         .record = record, .id = id, .mod = { mods[0], mods[1] },
         .key = STR_BUTTONPOS, .base = G_DataConfigValue(base_code, STR_BUTTONPOS),
@@ -69,7 +79,7 @@ bool G_MapItemHasInstantRestock(uint32_t id) {
     mapInfo_t const *info = level.mapinfo;
     if (!info) return false;
     FOR_LOOP(depth, ITEM_MAP_DEPTH) {
-        unitData_t const *found = FindMapItemRecord(info, id);
+        unitData_t const *found = FindMapItemRecord(info, id, depth > 0);
         if (!found) return false;
         FOR_LOOP(m, found->numbeOfModifications) {
             unitModification_t const *mod = found->modifications + m;
@@ -87,12 +97,27 @@ cstring_t G_MapItemText(cstring_t category, cstring_t field) {
         { "Art", MAKEFOURCC('i','i','c','o') }, { "Tip", MAKEFOURCC('u','t','i','p') },
         { "Ubertip", MAKEFOURCC('u','t','u','b') }, { "Description", MAKEFOURCC('i','d','e','s') },
         { "Name", MAKEFOURCC('u','n','a','m') }, { "Hotkey", MAKEFOURCC('u','h','o','t') },
+        { "Requires", MAKEFOURCC('u','r','e','q') }, { "Requiresamount", MAKEFOURCC('u','r','q','a') },
     };
     uint32_t id;
+    cstring_t value = NULL;
     if (!category || !field || strlen(category) != 4 || !level.mapinfo) return NULL;
     memcpy(&id, category, 4);
-    if (!strcasecmp(field, STR_BUTTONPOS)) return MapItemButtonPos(id);
-    FOR_LOOP(i, sizeof(fields) / sizeof(*fields))
-        if (!strcasecmp(fields[i].field, field)) return MapItemModString(id, fields[i].mod_id);
-    return NULL;
+    if (id == map_item_asking) return NULL;
+    if (!strcasecmp(field, STR_BUTTONPOS)) value = MapItemButtonPos(id);
+    else FOR_LOOP(i, sizeof(fields) / sizeof(*fields))
+        if (!strcasecmp(fields[i].field, field)) { value = MapItemModString(id, fields[i].mod_id); break; }
+    if (value) return value;
+    /* A custom item that leaves a profile key unset reads from its custom parent chain or stock base,
+     * skipping edits on the original item row (measured in retail 1.29.2, #2825). */
+    unitData_t const *custom = FindMapCustomItemRecord(level.mapinfo, id);
+    if (!custom || custom->originalUnitID == id) return NULL;
+    uint32_t const base = G_ItemBaseID(id), was = map_item_asking;
+    if (base == id) return NULL;
+    char parent[5] = { 0 };
+    memcpy(parent, &base, 4);
+    map_item_asking = base;
+    value = FindConfigValue(parent, field);
+    map_item_asking = was;
+    return value;
 }

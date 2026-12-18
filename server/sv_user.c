@@ -292,6 +292,8 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     /* Map restart can leave a stringcmd queued before playerinfo assigns the edict. */
     if (!client->edict) return;
     SV_ClientView(client, CLIENT_VIEW_ENTER); /* a select or an order acts in this machine's selection */
+    sv.command_client = client;
     ge->ClientCommand(client->edict, argc, argv);
+    sv.command_client = NULL;
     SV_ClientView(client, CLIENT_VIEW_EXIT);
 }

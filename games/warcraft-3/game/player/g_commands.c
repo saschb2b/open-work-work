@@ -17,6 +17,7 @@
 #include "player/cinematic_skip.h"
 #include "player/player_state.h"
 #include "player/upgrade_command.h"
+#include "session/g_player_quit.h"
 
 typedef struct {
     edict_t *const *previous;
@@ -2566,10 +2567,10 @@ CLIENTCOMMAND(ScoreScreenScroll) {
 }
 
 CLIENTCOMMAND(GameResultQuit) {
-    (void)clent; (void)argc; (void)argv;
+    (void)argc; (void)argv;
     BZ_WC3_SCORE_LOG("command gameresult_quit single_player=%u", (unsigned)G_IsSinglePlayer());
     if (G_IsSinglePlayer()) level.setup.difficulty = level.setup.default_difficulty;
-    G_RequestEndGame(true);
+    G_RequestPlayerQuit(clent, true);
 }
 
 /* F10 and the authored Menu button share this route. Submenu transitions
@@ -2621,8 +2622,8 @@ CLIENTCOMMAND(MenuRestart) {
 }
 
 CLIENTCOMMAND(MenuQuitGame) {
-    (void)clent; (void)argc; (void)argv;
-    G_RequestQuitGame();
+    (void)argc; (void)argv;
+    if (!G_IsSinglePlayer() && !gi.ClientIsLocal(clent)) G_RequestPlayerQuit(clent, false); else G_RequestQuitGame();
 }
 
 CLIENTCOMMAND(MenuConfirmExit) {

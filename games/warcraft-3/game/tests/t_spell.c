@@ -11860,7 +11860,7 @@ TEST(wc3_spell, ancestral_spirit_revives_nearest_owned_nonhero_tauren) {
 		"C;Y1;X4;K\"Cost1\"\nC;Y1;X5;K\"Cool1\"\nC;Y1;X6;K\"Rng1\"\nC;Y1;X7;K\"DataA1\"\nC;Y1;X8;K\"DataB1\"\n"
 		"C;Y2;X1;K\"Aast\"\nC;Y2;X2;K\"Aast\"\nC;Y2;X3;K\"ground,player,dead\"\n"
 		"C;Y2;X4;K\"250\"\nC;Y2;X5;K\"30\"\nC;Y2;X6;K\"350\"\nC;Y2;X7;K\"0.4\"\nC;Y2;X8;K\"0.25\"\nE\n";
-	static UnitBalance_t const tauren = { .foodUsed = 5 }, hero = { .strength = 1 };
+	static UnitBalance_t const tauren = { .foodUsed = 5, .type = "Tauren" }, grunt = { .foodUsed = 3 }, hero = { .strength = 1 };
 	UnitData_t corpse_data = { .deathType = 3 };
 	UnitAbilities_t abilities = { .abilList = "Aast" };
 	static char const effect_config[] =
@@ -11892,7 +11892,7 @@ TEST(wc3_spell, ancestral_spirit_revives_nearest_owned_nonhero_tauren) {
     ether_corpse->data.UnitBalance = solid_corpse->data.UnitBalance = &tauren;
 	living->s.player = 0; living->svflags |= SVF_MONSTER;
 	living->health.value = living->health.max_value = 400;
-	hero_corpse->data.UnitBalance = &hero; other_corpse->data.UnitBalance = &tauren;
+	hero_corpse->data.UnitBalance = &hero; other_corpse->data.UnitBalance = &grunt;
 	allied_corpse->data.UnitBalance = &tauren;
 	edict_t *corpses[] = { hero_corpse, other_corpse, allied_corpse, nearest, next, ether_corpse, solid_corpse, distant };
 	FOR_LOOP(i, sizeof(corpses) / sizeof(*corpses)) {

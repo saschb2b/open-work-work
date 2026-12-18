@@ -117,7 +117,7 @@ static void blizzard_spawn_shards(edict_t *ent) {
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC 1.0 keeps Blizzard's shard art and sounds under XHbz in
      * HumanAbilityFunc.txt, before AHbz gained the AbilityData EfctID field. */
-    if ((!effect_id || strlen(effect_id) < 4) && ent->class_id == MAKEFOURCC('A','H','b','z'))
+    if ((!effect_id || strlen(effect_id) < 4) && G_AbilityCode(ent->class_id) == MAKEFOURCC('A','H','b','z'))
         effect_code = MAKEFOURCC('X','H','b','z');
 #endif
 
@@ -736,7 +736,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityBlizzard) {
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC 1.0 AHbz authors its one-second wave interval in Dur and Cast=0.
      * Later data moved that interval to Cast and set Dur=0. */
-    if (spell->code == MAKEFOURCC('A','H','b','z') && wave_interval <= 0.0f) {
+    if (G_AbilityCode(spell->code) == MAKEFOURCC('A','H','b','z') && wave_interval <= 0.0f) {
         float const legacy_interval = S_SpellDuration(spell->code, level, false);
         if (legacy_interval > 0.0f) wave_interval = legacy_interval;
     }

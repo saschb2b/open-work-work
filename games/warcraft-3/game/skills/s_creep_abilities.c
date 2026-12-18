@@ -56,23 +56,28 @@ static void burning_oil_spawn_ground_effects(edict_t *fire, uint32_t effect_code
     }
 }
 
+static abilityAliasRef_t burning_oil_ability(edict_t const *attacker) {
+    abilityAliasRef_t const ref = S_ResolveAbilityAlias((edict_t *)attacker, ID_BURNING_OIL);
+    if (!ref.alias || !G_UnitAbilityResearchAvailable(attacker, ref.alias))
+        return (abilityAliasRef_t){ 0, 0 };
+    return ref;
+}
+
 bool S_BurningOilEnabled(edict_t const *attacker) {
-    gameClient_t *owner;
-    if (!attacker || attacker->class_id != MAKEFOURCC('o','c','a','t') ||
-        !G_UnitAbilityLevel((edict_t *)attacker, ID_BURNING_OIL) ||
-        !gi.CvarString || atoi(gi.CvarString("fs_expansion", "0")) == 0) return false;
-    owner = G_GetPlayerClientByNumber(attacker->s.player);
-    return owner && owner->ps.number == attacker->s.player &&
-        G_GetPlayerTechResearchedLevel(owner, ID_BURNING_OIL_RESEARCH) > 0;
+    /* Fix (#2824): previously hardcoded ocat and literal Abof/Robf, disabling Burning Oil on
+     * custom w3u Demolishers and custom w3a aliases. Research availability now governs both. */
+    return burning_oil_ability(attacker).alias != 0;
 }
 
 cstring_t S_BurningOilMissileArt(edict_t const *attacker) {
-    return S_BurningOilEnabled(attacker) ? G_AbilityEffectArt(ID_BURNING_OIL, WC3_EFFECT_MISSILE, 0) : NULL;
+    abilityAliasRef_t const ref = burning_oil_ability(attacker);
+    return ref.alias ? G_AbilityEffectArt(ref.alias, WC3_EFFECT_MISSILE, 0) : NULL;
 }
 
 static void burning_oil_ground_think(edict_t *fire) {
     edict_t *source;
     uint32_t const level = fire ? MAX(1u, fire->resources) : 1;
+    uint32_t const code = fire && fire->class_id ? fire->class_id : ID_BURNING_OIL;
     if (!fire || !fire->inuse || G_Time() >= fire->freetime) {
         if (fire && fire->inuse) {
             G_DestroyOwnedEffects(fire);
@@ -90,11 +95,13 @@ static void burning_oil_ground_think(edict_t *fire) {
     fire->wait = (float)(G_Time() + BURNING_OIL_TICK_MS);
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && target != source &&
                   G_UnitTargetType(target) == TARG_GROUND &&
-                  S_SpellAllowsAreaTarget(ID_BURNING_OIL, source, target) &&
+                  S_SpellAllowsAreaTarget(code, source, target) &&
                   Vector2_distance(&target->s.origin2, &fire->s.origin2) <=
                       fire->collision + MAX(0.0f, target->collision)) {
+        cstring_t buff = S_SpellBuffId(code, level);
         heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(
-            target, ID_BURNING_OIL, level, "Bbof", S_SpellDuration(ID_BURNING_OIL, level, false));
+            target, code, level, buff && strlen(buff) >= 4 ? buff : "Bbof",
+            S_SpellDuration(code, level, false));
         if (status) {
             status->source = source;
             status->source_spawn_time = source->spawn_time;
@@ -104,20 +111,20 @@ static void burning_oil_ground_think(edict_t *fire) {
 }
 
 void S_BurningOilImpact(edict_t *attacker, vec2_t const *impact) {
+    abilityAliasRef_t const ref = burning_oil_ability(attacker);
     edict_t *fire;
-    uint32_t level, effect_code;
+    uint32_t effect_code;
     float duration, radius;
-    if (!impact || !S_BurningOilEnabled(attacker)) return;
-    level = MAX(1u, G_UnitAbilityLevel(attacker, ID_BURNING_OIL));
-    duration = S_SpellDuration(ID_BURNING_OIL, level, false);
-    radius = S_SpellNumber(ID_BURNING_OIL, ABILITY_NUMBER_AREA, level);
+    if (!impact || !ref.alias) return;
+    duration = S_SpellDuration(ref.alias, ref.level, false);
+    radius = S_SpellNumber(ref.alias, ABILITY_NUMBER_AREA, ref.level);
     if (duration <= 0.0f || radius <= 0.0f) return;
     fire = G_Spawn();
     if (!fire) return;
     fire->owner = attacker;
     G_AddChannel(fire)->owner_spawn_time = attacker->spawn_time;
-    fire->class_id = ID_BURNING_OIL;
-    fire->resources = level;
+    fire->class_id = ref.alias;
+    fire->resources = ref.level;
     fire->s.origin2 = *impact;
     fire->s.origin.x = impact->x;
     fire->s.origin.y = impact->y;
@@ -125,8 +132,8 @@ void S_BurningOilImpact(edict_t *attacker, vec2_t const *impact) {
     fire->freetime = G_Time() + (uint32_t)(duration * 1000.0f);
     fire->wait = (float)G_Time();
     fire->think = burning_oil_ground_think;
-    effect_code = G_AbilityEffectCode(ID_BURNING_OIL, level);
-    if (!effect_code) effect_code = ID_BURNING_OIL;
+    effect_code = G_AbilityEffectCode(ref.alias, ref.level);
+    if (!effect_code) effect_code = ref.alias;
     /* Retail scatters multiple non-overlapping fire patches across the area.
      * Keep them owned by the gameplay area so expiry retires them together. */
     burning_oil_spawn_ground_effects(fire, effect_code, impact, radius);
@@ -137,9 +144,10 @@ void S_BurningOilImpact(edict_t *attacker, vec2_t const *impact) {
 
 static void burning_oil_status_tick(edict_t *target, heroabilitystatus_t *slot) {
     edict_t *source = S_SpellStatusSource(slot);
+    uint32_t const code = slot && slot->source_ability ? slot->source_ability : ID_BURNING_OIL;
     float damage;
     if (!target || !slot || !source) { if (target && slot) unit_expirestatus(target, slot); return; }
-    damage = MAX(0.0f, S_SpellData(ID_BURNING_OIL, slot->rank, 1));
+    damage = MAX(0.0f, S_SpellData(code, slot->rank, 1));
     while (unit_status_take_due_tick(slot, BURNING_OIL_TICK_MS, G_Time())) {
         if (damage > 0.0f) S_SpellDamage(target, source, (int)damage);
         if (M_IsDead(target)) break;
@@ -147,15 +155,19 @@ static void burning_oil_status_tick(edict_t *target, heroabilitystatus_t *slot) 
 }
 
 
-static bool unit_has_proc_ability(edict_t const *ent, abilityProc_t proc) {
+static bool unit_has_proc_ability(edict_t const *ent, abilityProc_t proc, bool require_research) {
     char name[5] = {0};
     if (!ent) return false;
     if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
         PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
+            uint32_t alias;
             abilityitem_t item;
             if (strlen(token) != 4 || !G_ActorHasSkill((edict_t *)ent, token)) continue;
-            item = S_AbilityItem(FS_SLKKey(token));
-            if (item.ability && item.ability->proc == proc) return true;
+            alias = FS_SLKKey(token);
+            item = S_AbilityItem(alias);
+            if (item.ability && item.ability->proc == proc &&
+                (!require_research || G_UnitAbilityResearchAvailable(ent, alias)))
+                return true;
         }
     }
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
@@ -163,19 +175,26 @@ static bool unit_has_proc_ability(edict_t const *ent, abilityProc_t proc) {
         abilityitem_t item;
         if (!alias) continue;
         memcpy(name, &alias, 4); item = S_AbilityItem(alias);
-        if (G_ActorHasSkill((edict_t *)ent, name) && item.ability && item.ability->proc == proc) return true;
+        if (G_ActorHasSkill((edict_t *)ent, name) && item.ability && item.ability->proc == proc &&
+            (!require_research || G_UnitAbilityResearchAvailable(ent, alias)))
+            return true;
     }
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
+        uint32_t alias = ent->unit_state->ranks[i].code;
         abilityitem_t item;
-        if (!ent->unit_state->ranks[i].code) continue;
-        item = S_AbilityItem(ent->unit_state->ranks[i].code);
-        if (item.ability && item.ability->proc == proc) return true;
+        if (!alias || !ent->unit_state->ranks[i].level) continue;
+        item = S_AbilityItem(alias);
+        if (item.ability && item.ability->proc == proc &&
+            (!require_research || G_UnitAbilityResearchAvailable(ent, alias)))
+            return true;
     }
     { uint32_t contained[32];
       uint32_t const n = S_SpellBookCollectContained(ent, contained, sizeof(contained) / sizeof(contained[0]));
       FOR_LOOP(i, n) {
           abilityitem_t const item = S_AbilityItem(contained[i]);
-          if (item.ability && item.ability->proc == proc) return true;
+          if (item.ability && item.ability->proc == proc &&
+              (!require_research || G_UnitAbilityResearchAvailable(ent, contained[i])))
+              return true;
       }
     }
     return false;
@@ -771,12 +790,9 @@ BZ_ABILITY_PROC(CAbilitySellUnit) { return CAbilityPassive(ent, msg, call); }
 
 bool S_UnitIsResistant(edict_t const *unit) {
     if (G_UnitIsHero(unit)) return true;
-    if (!unit_has_proc_ability(unit, CAbilityResistantSkin)) return false;
-    /* Mountain Giant's stock Resistant Skin passive is explicitly gated by
-     * Rers research; other authored resistant units remain immediately active. */
-    if (unit && unit->class_id == MAKEFOURCC('e','m','t','g') &&
-        !G_UnitAbilityResearchAvailable(unit, MAKEFOURCC('A','r','s','k'))) return false;
-    return true;
+    /* Fix (#2824): previously gated Rers research only on literal emtg/Arsk, letting custom w3u
+     * Mountain Giants bypass Rers. Check each owned Resistant Skin ability's research gate. */
+    return unit_has_proc_ability(unit, CAbilityResistantSkin, true);
 }
 
 BZ_ABILITY_PROC(CAbilitySlowAura) { return CAbilityPassive(ent, msg, call); }
@@ -784,35 +800,35 @@ BZ_ABILITY_PROC(CAbilityCommandAura) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityWarDrums) { return CAbilityPassive(ent, msg, call); }
 
 float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage) {
-    static uint32_t const codes[] = { ID_FEEDBACK, ID_FEEDBACK_TOWER };
-    uint32_t code = 0, level, slot;
-    size_t i;
+    abilityAliasRef_t ref;
+    uint32_t slot;
     if (!attacker || !target) return damage;
-    for (i = 0; i < sizeof(codes) / sizeof(*codes); i++)
-        if ((level = G_UnitAbilityLevel(attacker, codes[i]))) { code = codes[i]; break; }
-    if (!code || S_UnitSpellImmune(target) || target->mana.value <= 0.0f) return damage;
+    ref = S_ResolveAbilityAlias(attacker, ID_FEEDBACK);
+    if (!ref.alias) ref = S_ResolveAbilityAlias(attacker, ID_FEEDBACK_TOWER);
+    if (!ref.alias || !G_UnitAbilityResearchAvailable(attacker, ref.alias) ||
+        S_UnitSpellImmune(target) || target->mana.value <= 0.0f) return damage;
     /* A splash, bounce or line attack never burned the primary's mana in the firing range. */
     if (S_AttackHasArea(S_AttackWeapon(attacker, target)->weapon)) return damage;
     slot = G_UnitIsHero(target) ? 3 : 1;
-    { float drained = MIN(target->mana.value, S_SpellData(code, level, slot));
+    { float drained = MIN(target->mana.value, S_SpellData(ref.alias, ref.level, slot));
       target->mana.value -= drained;
-      return damage + drained * S_SpellData(code, level, slot + 1);
+      return damage + drained * S_SpellData(ref.alias, ref.level, slot + 1);
     }
 }
 
 float S_HardenedSkinDamage(edict_t *target, float damage) {
-    static uint32_t const codes[] = { ID_HARDENED_SKIN, ID_HARDENED_SKIN_NAGA };
-    uint32_t code = 0, level;
-    size_t i;
+    abilityAliasRef_t ref;
     /* Fix (#2088): a paused unit loses Hardened Skin. 1.29.2 (paused-defences.j): a Footman's 12-13 took 18-19.5
      * off a paused Mountain Giant with it researched, 1.5-4.5 off the unpaused one; ours reduced both. */
     if (!target || damage <= 0.0f || G_UnitHasFlag(target, UNIT_FLAG_PAUSED)) return damage;
-    for (i = 0; i < sizeof(codes) / sizeof(*codes); i++)
-        if ((level = G_UnitAbilityLevel(target, codes[i]))) { code = codes[i]; break; }
-    if (code && target->class_id == MAKEFOURCC('e','m','t','g') &&
-        !G_UnitAbilityResearchAvailable(target, code)) return damage;
-    if (!code || (float)(G_Rand() % 100) >= S_SpellData(code, level, 1)) return damage;
+    /* Fix (#2824): resolve any Hardened Skin alias (Assk, Ansk, custom w3a) and always honor its
+     * authored checkDep/Requires gate rather than gating only literal emtg (measured in 1.29.2). */
+    ref = S_ResolveAbilityAlias(target, ID_HARDENED_SKIN);
+    if (!ref.alias) ref = S_ResolveAbilityAlias(target, ID_HARDENED_SKIN_NAGA);
+    if (!ref.alias || !G_UnitAbilityResearchAvailable(target, ref.alias)) return damage;
+    if ((float)(G_Rand() % 100) >= S_SpellData(ref.alias, ref.level, 1)) return damage;
     /* Fix (#2186): the floor replaces only a hit the reduction eats whole. 1.29.2 (hardened-skin-floor.j, 12 off and
      * at least 3): 1 and 12 left 3, 12.5 left 0.5, 13 left 1, 14.9 left 2.9; ours floored with MAX (13 -> 3). */
-    return damage > S_SpellData(code, level, 3) ? damage - S_SpellData(code, level, 3) : S_SpellData(code, level, 2);
+    return damage > S_SpellData(ref.alias, ref.level, 3)
+        ? damage - S_SpellData(ref.alias, ref.level, 3) : S_SpellData(ref.alias, ref.level, 2);
 }

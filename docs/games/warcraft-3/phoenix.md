@@ -98,7 +98,12 @@ DataB 2. `HumanAbilityFunc.txt` supplies `Apxf`'s Phoenix mini-missile at speed
 War3.mpq and duplicated in the 1.29 War3x.mpq. The Phoenix unit's ability list
 contains `Aphx,ACmi,ACrk,Apxf`; the Egg contains `Aphx,ACrk,ACmi`. This
 feature is TFT-only: the inspected RoC 1.0 War3.mpq has no `AHpx`, `Aphx`, or
-`Apxf` rows. Maps that replace the stock Phoenix/Egg UnitIDs remain unverified.
+`Apxf` rows. Retail 1.29.2 measurements (#2824) confirmed that custom `w3u`/`w3a`
+Phoenix/Egg pairs (`AHpx` `UnitID1` + `Aphx` `DataA1`/`UnitID1`) follow the exact
+same death-to-egg, ten-second hatch, and recast-replacement lifecycle, and that
+any non-egg unit carrying `Aphx` spawns `Aphx`'s `UnitID1` on death. The engine
+resolves `Aphx` and custom `w3a` aliases from `AbilityData` `DataA1`/`UnitID1`
+instead of checking literal `hphx`/`hpxe` (`wc3_custom_unit_skills.custom_phoenix_morph_rebirth_and_recast`).
 The referenced models are present in War3x.mpq as `Phoenix_Missile_mini.mdx`,
 `BreathOfFireDamage.mdx`, and `PhoenixEgg.mdx` (the data's `.mdl` names resolve
 through the MDX model path).
