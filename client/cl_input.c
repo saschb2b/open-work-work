@@ -1682,7 +1682,7 @@ uint32_t CL_EntityOverlayMask(void) {
 }
 
 /* The order words (CL_OrderModifierWords) for the modifiers held now, for orders the mouse gives in the world. */
-static cstring_t CL_HeldOrderWords(void) {
+cstring_t CL_HeldOrderWords(void) {
     SDL_Keymod const m = SDL_GetModState();
     return CL_OrderModifierWords((m & KMOD_SHIFT ? KEY_MOD_SHIFT : 0) | (m & KMOD_CTRL ? KEY_MOD_CTRL : 0) |
                                  (m & KMOD_ALT ? KEY_MOD_ALT : 0));
@@ -2045,9 +2045,10 @@ static uint32_t CL_TouchFingerEvent(SDL_TouchFingerEvent const *finger, SDL_Even
     return 0;
 }
 
-static void CL_SendSmartPointCommand(float x, float y) {
+/* `from` is " minimap" for a click there, which the game may take as a look rather than an order. */
+static void CL_SendSmartPointCommand(float x, float y, cstring_t from) {
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-    SZ_Printf(&cls.netchan.message, "smartpoint %d %d%s", (int)x, (int)y, CL_HeldOrderWords());
+    SZ_Printf(&cls.netchan.message, "smartpoint %d %d%s%s", (int)x, (int)y, CL_HeldOrderWords(), from);
 }
 
 static void CL_SendSmartCommand(float x, float y) {
@@ -2063,7 +2064,7 @@ static void CL_SendSmartCommand(float x, float y) {
      * orders rather than blocked UI clicks. Resolve it before the generic
      * HUD guard and reuse the ordinary Smart point-order command. */
     if (re.TraceMinimap(x, y, &minimap_point)) {
-        CL_SendSmartPointCommand(minimap_point.x, minimap_point.y);
+        CL_SendSmartPointCommand(minimap_point.x, minimap_point.y, " minimap");
         return;
     }
     if (CL_MouseOverGameplayUI()) {
@@ -2080,7 +2081,7 @@ static void CL_SendSmartCommand(float x, float y) {
         else
             SZ_Printf(&cls.netchan.message, "smart %d%s", entnum, CL_HeldOrderWords());
     } else if ((have_point = re.TraceLocation(&cl.viewDef, x, y, &point))) {
-        CL_SendSmartPointCommand(point.x, point.y);
+        CL_SendSmartPointCommand(point.x, point.y, "");
     }
 }
 
@@ -4504,10 +4505,10 @@ TEST(client_input, minimap_sdl_click_drag_release_over_hud) {
     FOR_LOOP(j, 2) { cl.viewDef.camerastate[j].origin.x = 111; cl.viewDef.camerastate[j].origin.y = 222; }
     FOR_LOOP(i, 4) {
         static cstring_t const expect[4] = {
-            "smartpoint 300 400",
-            "smartpoint 300 400 queue",
-            "smartpoint 300 400 subgroup",
-            "smartpoint 300 400",
+            "smartpoint 300 400 minimap",
+            "smartpoint 300 400 queue minimap",
+            "smartpoint 300 400 subgroup minimap",
+            "smartpoint 300 400 minimap",
         };
         Cvar_Set("cl_subgroup_order", i == 2 ? "1" : "0");
         SDL_SetModState(i >= 2 ? KMOD_LCTRL : i ? KMOD_LSHIFT : KMOD_NONE);

@@ -149,6 +149,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
 | WC3 minimap extent: the playable area (w3i margins) under fog, contacts, camera box and clicks; the retail probe | [docs/games/warcraft-3/minimap-playable-area.md](games/warcraft-3/minimap-playable-area.md) |
+| WC3 minimap clicks: left and right button with nothing, an order, a building, an item or the signal waiting, measured | [docs/games/warcraft-3/minimap-clicks.md](games/warcraft-3/minimap-clicks.md) |
 | WC3 minimap buttons (Signal, Terrain, Ally Color Mode, Creep Display, Formation): skin art, tooltips, geometry, Alt-A | [docs/games/warcraft-3/minimap-buttons.md](games/warcraft-3/minimap-buttons.md) |
 | WC3 Quest journal, single-player Message Log, upper-button wiring, retained message history | [docs/games/warcraft-3/quest-and-message-log-ui.md](games/warcraft-3/quest-and-message-log-ui.md) |
 | Developer cheat commands, WC3 quest/trigger/objective/JASS/cinematic debugging and in-game console feedback | [docs/cheat-commands.md](cheat-commands.md) |

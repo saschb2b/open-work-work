@@ -143,14 +143,15 @@ void CL_LayoutDrawMinimap(uiFrame_t const *frame, rect_t const *screen) {
     if (!preview) CL_DrawMinimapPings();
 }
 
-/* Left-click (or click-drag) on the minimap recenters the camera there. */
+/* Left-click (or click-drag) on the minimap recenters the camera there, or gives a waiting command its point. The
+ * held modifiers go along, as with a click in the world: Shift queues the order. */
 bool CL_TryMinimapClick(float x, float y) {
     vec2_t world;
     /* TraceMinimap is mandatory; its result reports whether a minimap was hit. */
     if (!CL_GameplayInputReady() || !re.TraceMinimap(x, y, &world)) return false;
     if (cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_MINIMAP_POINT) {
         MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-        SZ_Printf(&cls.netchan.message, "point %d %d", (int)world.x, (int)world.y);
+        SZ_Printf(&cls.netchan.message, "point %d %d%s", (int)world.x, (int)world.y, CL_HeldOrderWords());
         return true;
     }
     minimap_drag_active = true;

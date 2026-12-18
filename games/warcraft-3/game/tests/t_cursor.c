@@ -37,10 +37,10 @@ TEST(wc3_cursor, race_map_skin_and_target_lifecycle) {
     client.menu.on_location_selected = CursorTestTarget;
     UI_UpdateCursorPresentation(&client);
     T_EQ(client.ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION], WC3_POINTER_TARGETING);
-    T_EQ(client.ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], CURSOR_INPUT_LOCATION_POINT);
+    T_EQ(client.ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], CURSOR_INPUT_LOCATION_POINT | CURSOR_INPUT_MINIMAP_POINT);
     client.menu.on_entity_selected = CursorTestEntity;
     UI_UpdateCursorPresentation(&client);
-    T_EQ(client.ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], 0);
+    T_EQ(client.ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], CURSOR_INPUT_MINIMAP_POINT);
     client.menu.on_entity_selected = NULL;
     memset(&client.menu, 0, sizeof(client.menu));
     UI_UpdateCursorPresentation(&client);
@@ -76,14 +76,22 @@ TEST(wc3_cursor, signal_preserves_underlying_target_and_uses_skin_color) {
     T_EQ(client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], CURSOR_INPUT_MINIMAP_POINT);
     T_STREQ(cursor_registered_path, "CustomColors\\Swatch02.blp");
     T_ASSERT(client->menu.on_location_selected == CursorTestTarget);
+    uint32_t const point_flags = CURSOR_INPUT_LOCATION_POINT | CURSOR_INPUT_MINIMAP_POINT;
     G_ClientCommand(ent, 1, cancel);
     T_EQ(client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION], WC3_POINTER_TARGETING);
-    T_EQ(client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], CURSOR_INPUT_LOCATION_POINT);
+    T_EQ(client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], point_flags);
     T_ASSERT(client->menu.on_location_selected == CursorTestTarget);
+    /* The right button on the minimap ends the signal only; the view stays, as in 1.29.2 (minimap-clicks.md). */
+    vec2_t const view = client->camera.state.position;
+    G_ClientCommand(ent, 1, signal);
+    G_ClientCommand(ent, 4, (cstring_t[]){ "smartpoint", "123", "456", "minimap" });
+    T_ASSERT(!client->cursor_signal);
+    T_ASSERT(client->menu.on_location_selected == CursorTestTarget);
+    T_FEQ(client->camera.state.position.x, view.x, 0.001f);
     G_ClientCommand(ent, 1, signal);
     G_ClientCommand(ent, 3, point);
     T_EQ(client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION], WC3_POINTER_TARGETING);
-    T_EQ(client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], CURSOR_INPUT_LOCATION_POINT);
+    T_EQ(client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS], point_flags);
     T_ASSERT(client->menu.on_location_selected == CursorTestTarget);
     T_ASSERT(Stb_IniCacheLoadBuffer(&game.config.misc,
         "[TeamColorFilter]\nColorIndexPlayer=4\n"));
