@@ -370,11 +370,18 @@ playback identifiers therefore live with the VM handle and are omitted from save
 [Creation labels](../../docs/games/warcraft-3/music.md#pitch-on-a-sound-created-from-a-label) with
 `RANDOMPITCH` and positive variance keep one rate per handle until reload.
 
-For warm ordinary broadcast one-shots, only the first start of a file in a simulation frame is admitted
-(#1963). A later start on that still-playing handle leaves the original voice and end time intact.
-An abrupt stop permits an immediate restart. A different handle of the same file can play 150 ms later,
-as heard in the staggered Error.wav recordings. Cold admission and the number of audible voices for
-four staggered handles remain open.
+For broadcast 2D scripted sounds (raw one-shots, `CreateSoundFromLabel`, and loops), only the first start of a
+canonical file path (case- and slash-insensitive) in a simulation frame is admitted (#1963, #1836). A later
+`StartSound` on that still-playing handle leaves the original voice and end time intact. An abrupt stop permits an
+immediate restart on the same handle; `KillSoundWhenDone` clears `GetSoundIsPlaying` immediately while letting an
+already-started voice finish audibly, keeps `GetSoundDuration`, blocks future restarts, and still counts the file as
+started for that frame (calling it before any `StartSound` invalidates the handle at once). A different handle of the
+same file can play in a later frame (150 ms later in the staggered Error.wav recordings). Measured in 1.29.2:
+starting `CreateSoundFromLabel("QuestNew")` and raw `Sound\Interface\QuestNew.wav` in the same frame admits only the
+label (`2/30` in `sound-natives.j` step 8); two `GoodJob` labels, two looping `Error.wav` handles, and mixed-case
+`GoodJob.wav` / `goodjob.wav` in the same frame each admit only the first (`1, 0`); and repeating `StartSound` on a
+live `QuestNew` label keeps its original end time. Cold admission and the number of audible voices for four staggered
+handles remain open.
 
 Run `python3 tools/oww.py parity tools/parity/probes/sound-active-restart.j --record` for the
 four-file control. At +1 s the short Error clip can restart, while Hint, Warning and GoodJob are still
@@ -393,7 +400,7 @@ The following remain separate follow-up work:
   `CreateMIDISound` day/night ambience play as entity loops: docs/gameplay-and-sound-options.md, "Ambient and
   movement sounds");
 - broader ability/buff `EffectSoundLooped` ownership beyond the existing owned area/channel-effect lifecycle (one-shot `EffectSound` is implemented and current owned effects clear their snapshot loop on destruction);
-- remaining JASS sound-handle controls such as `KillSoundWhenDone`, label pitch, channel, cone, and distance parameters;
+- remaining JASS sound-handle controls such as channel, cone, and distance parameters;
 - volume-group mixing and music/thematic-music natives;
 - MP3 decoding for campaign speech/music assets;
 - warning triggers for Haunted and Entangled mines and unmeasured custom mining conditions. Ordinary mine low and

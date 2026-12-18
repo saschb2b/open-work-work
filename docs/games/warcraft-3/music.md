@@ -262,12 +262,31 @@ sound on, after `StartSound` too, and `SetSoundDuration` changes nothing readabl
 `gsound_t.duration` and still times `TriggerWaitForSound`, and a sound whose file has no length answers it (not
 measured; 1.29.2 read 0 for a missing file that set nothing).
 
-`GetSoundIsPlaying(s)` is the game's own answer from the handle (`G_JassSoundIsPlaying`, `audio/g_sound.c`), not
-the mixer's: true from `StartSound` until that length has passed, for a looping sound until `StopSound`, never for a
-file without a length. `StopSound` clears `gsound_t.started`, so it reads false at once, as 1.29.2 does (#1836);
-a stopped sound's `TriggerWaitForSound` then waits as for one never started. Not modelled: 1.29.2 kept reading true
-about 0.3 s past the length (GoodJob.wav, 2548 ms, false at +2.85 s), and `GetSoundIsLoading` reads true for 50 to
-200 ms after the first `StartSound` of a file while 1.29.2 loads it; ours always answers false.
+`GetSoundIsPlaying(s)` is the game's own answer from the handle (`G_ScriptSoundIsPlaying` / `G_JassSoundIsPlaying`,
+`audio/script_playback.c` and `audio/g_sound.c`), not the mixer's: true from `StartSound` until that length has
+passed, for a looping sound until `StopSound`, never for a file without a length. `StopSound` clears
+`gsound_t.started`, so it reads false at once, as 1.29.2 does (#1836); a stopped sound's `TriggerWaitForSound` then
+waits as for one never started.
+
+`KillSoundWhenDone(s)` matches 1.29.2 (`G_KillScriptSoundWhenDone`, `audio/script_playback.c`): calling it before the
+handle has ever started invalidates the handle at once (`GetSoundDuration` becomes `0` and `StartSound` is ignored);
+calling it on a started handle (active, finished, or looping) leaves the audible mixer voice playing to completion
+while immediately clearing `GetSoundIsPlaying`, retaining `GetSoundDuration`, and refusing later `StartSound` calls.
+Measured in 1.29.2 with `oww retail --audio` on warm `GoodJob.wav` (2548 ms): the audio capture played ~2.5 s to
+completion while `GetSoundIsPlaying` flipped false immediately and `GetSoundDuration` remained `2548`. Calling
+`KillSoundWhenDone` before `StartSound` cleared `GetSoundDuration` to `0`, and starting a second handle of the same
+file in the same frame after `KillSoundWhenDone` was still refused (`0, 0`). `CreateMIDISound` read `playing=0`,
+`loading=0`, `duration=0` in 1.29.2 before and after `StartSound`. A missing file with `SetSoundDuration(s, 3000)`
+read `duration=3000` in 1.29.2 and never became `playing=1` (left as a known fallback because existing transport tests
+supply synthetic paths with `SetSoundDuration`).
+
+Not modelled: 1.29.2 kept reading true about 50–300 ms past the length (GoodJob.wav, 2548 ms, false at +2.60–2.85 s),
+and `GetSoundIsLoading` reads true for a variable 50 to 200 ms on the first `StartSound` of a cold file (or one poll
+on the first attempt of a missing path) while 1.29.2's local async loader reads it. Open Work Work preloads map sounds
+during registration and decodes mid-game sounds synchronously on the client, so the shared game module never enters an
+async loading state and `GetSoundIsLoading` answers false rather than synthesizing a fixed delay or driving shared JASS
+from a listener's mixer receipt. The two-listener retail `--lan` control requested in #1836 remains blocked where
+unprivileged user namespaces are disallowed.
 
 ### Pitch on a sound created from a label
 
