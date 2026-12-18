@@ -1,0 +1,21 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-17,Interface,Idle worker HUD button and F8 shared 1000 ms cycling window,I2762,2762,2026-12-17,2026-12-17,2828,2026-12-17,2828
+2026-12-17,Multiplayer,Double-clicking a LAN game or sibling glue list row activates and joins immediately,I2765,2765,2026-12-17,2026-12-18,2841,2026-12-18,2841
+2026-12-17,Multiplayer,Clicking custom-force and Observers lobby headers switches teams or cycles open slots,I2766,2766,2026-12-17,2026-12-17,2808,2026-12-17,2808
+2026-12-17,Gameplay,Custom and non-melee builders keep one Build button and construct autonomously,I2786,2786,2026-12-17,2026-12-18,2831,2026-12-18,2831
+2026-12-17,Gameplay,"Selling and deconstructing custom structures via Charge Gold and Lumber, instant abilities and Unsummon",I2787,2787,2026-12-17,2026-12-18,2838,2026-12-18,2838
+2026-12-17,Interface,Open Build and Hero Skills submenus preserved across background events and no-op selection updates,I2789,2789,2026-12-17,2026-12-17,2809,,
+2026-12-17,Custom maps,Dual-table RoC/TFT unit object edits including Is a Building = False (ubdg=0) and launch offsets,I2796,2796,2026-12-17,2026-12-17,2811,2026-12-17,2811
+2026-12-17,Gameplay,Dead units stop looping animations and sound effects on death and obey 1.29.2 decay timing,I2798,2798,2026-12-17,2026-12-17,2818,2026-12-17,2818
+2026-12-17,Rendering,"3D unit portrait fallback to Stand, tier animation properties, companion portraits and vertex tinting",I2800,2800,2026-12-17,2026-12-18,2840,2026-12-18,2840
+2026-12-17,Gameplay,Dead units and towers stop attacking and clear fog-of-war ghosts under the 0.405 life threshold,I2803,2803,2026-12-17,2026-12-17,2818,2026-12-17,2818
+2026-12-17,Gameplay,Generalized Engineering Upgrade (ANeg) DataC-F ability swaps across Hero skills and Spell Books,I2805,2805,2026-12-17,2026-12-17,2820,2026-12-17,2820
+2026-12-17,Interface,Selected shops refresh command buttons live as a patron Hero enters or leaves range,I2807,2807,2026-12-17,2026-12-18,2832,2026-12-18,2832
+2026-12-17,Interface,Unaffordable and restocking shop unit and Awaken buttons remain clickable with retail error notices,I2812,2812,2026-12-17,2026-12-18,2832,2026-12-18,2832
+2026-12-17,Gameplay,Flying and pathing-disabled builders fly straight over towers for Move and worker orders,I2814,2814,2026-12-17,2026-12-18,2843,2026-12-18,2843
+2026-12-17,Interface,One-pass shop sold-unit button ordering and single-axis w3t/w3u Buttonpos overrides,I2815,2815,2026-12-17,2026-12-18,2845,2026-12-18,2845
+2026-12-17,Gameplay,"Artillery 2D planar flight timing, launch stepping, sub-tick splash, windup buffer and tower retargeting",I2816,2816,2026-12-17,2026-12-18,2835,2026-12-18,2835
+2026-12-17,Multiplayer,Overwriting a joined guest lobby slot with Computer or Open kicks the guest immediately,I2817,2817,2026-12-17,2026-12-17,2821,,
+2026-12-17,Interface,LAN lobby chat retains focus on Enter and uses 1.29.2 speaker and status colors,I2822,2822,2026-12-17,2026-12-18,2833,2026-12-18,2833
+2026-12-17,Gameplay,"Spell Book (Aspb) interactive submenus, shared cooldowns, Base Order ID merging and hidden disabled passives",I2823,2823,2026-12-17,2026-12-18,2839,2026-12-18,2839
+2026-12-18,Gameplay,"Active item abilities placed on units, buildings and Spell Books display and cast with 1.29.2 order IDs",I2836,2836,2026-12-18,2026-12-18,2846,2026-12-18,2846
