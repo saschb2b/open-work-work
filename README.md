@@ -1,7 +1,7 @@
 # Open Work Work
 
 Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows, macOS
-(Apple Silicon), the Steam Deck and Android (ARM64), plays the campaigns, skirmish, custom maps, LAN and internet games
+(Apple Silicon), the Steam Deck, Android (ARM64) and PortMaster Linux handhelds, plays the campaigns, skirmish, custom maps, LAN and internet games
 from your own copy of the game, and stays fast with thousands of units on screen.
 
 [![CI](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml)
@@ -39,6 +39,9 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
      Security > Open Anyway** (or install via [RecompLauncher](docs/recomplauncher.md), which uses the `.zip`).
    - **Android (ARM64, Android 8+):** `Open-Work-Work-X.Y.Z-android-arm64.apk`. Install the APK on Android gaming
      handhelds, tablets or phones and select your 1.29.2 Warcraft III folder on first launch ([Android](docs/android.md)).
+   - **PortMaster (`aarch64` Linux handhelds):** `Open-Work-Work-X.Y.Z-portmaster-aarch64.zip`. Extract into your
+     PortMaster `ports/` folder, copy your 1.29.2 MPQs into `open-work-work/gamefiles/warcraft-3/` (or original ISOs
+     into `open-work-work/gamefiles/`), and launch from PortMaster ([PortMaster](docs/portmaster.md)).
 3. **Start it and press Play.** The launcher finds your Warcraft III folder by itself, also in Wine and Proton
    prefixes and on SD cards. If it does not, press **Change Folder** and pick it. Choose Reign of Chaos or The Frozen
    Throne, then **Play**.

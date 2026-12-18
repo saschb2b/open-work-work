@@ -32,7 +32,8 @@
 #define HTTP_WIN_READ_CHUNK 65536 // bytes; async WinHttpReadData buffer size
 #define HTTP_WIN_POLL_MS 25       // milliseconds; cancel and deadline cadence while waiting on async WinHTTP
 #define HTTP_WIN_CLOSE_WAIT_MS 50 // milliseconds; brief wait for HANDLE_CLOSING before letting callback free ctx
-#elif defined(UPD_PLATFORM) || (defined(__APPLE__) && !TARGET_OS_IPHONE && !TARGET_IPHONE_SIMULATOR)
+#elif defined(UPD_PLATFORM) || (defined(__linux__) && !defined(__ANDROID__)) || \
+    (defined(__APPLE__) && !TARGET_OS_IPHONE && !TARGET_IPHONE_SIMULATOR)
 #define HTTP_CURL 1
 /* curl.h's numbers, unchanged since libcurl 7.32 (2013): the library is loaded, its header is not needed. */
 typedef void CURL;
@@ -77,6 +78,7 @@ static struct {
 } curl;
 #endif
 
+#if defined(_WIN32) || defined(HTTP_CURL)
 /* Where a response's body goes and how far it is. */
 typedef struct {
     httpRequest_t *req;
@@ -102,6 +104,7 @@ static bool HTTP_Write(httpSink_t *sink, void const *data, size_t size) {
     if (req->progress) req->progress(sink->got, req->total, req->user);
     return true;
 }
+#endif
 
 #ifdef HTTP_CURL
 static bool HTTP_LoadCurlLocked(void) {

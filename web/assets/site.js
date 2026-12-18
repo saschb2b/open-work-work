@@ -10,7 +10,14 @@
 window.OWW = (() => {
   const REPO = 'saschb2b/open-work-work';
 
-  const PLATFORMS = { windows: 'Windows', macos: 'macOS', deck: 'Steam Deck', linux: 'Linux', android: 'Android' };
+  const PLATFORMS = {
+    windows: 'Windows',
+    macos: 'macOS',
+    deck: 'Steam Deck',
+    linux: 'Linux',
+    android: 'Android',
+    portmaster: 'PortMaster',
+  };
 
   function detectPlatform() {
     const ua = navigator.userAgent || '';

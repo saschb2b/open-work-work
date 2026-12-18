@@ -32,16 +32,12 @@ libswscale
 libswresample
 ```
 
-The PortMaster ARM64 image builds the FFmpeg source package from Ubuntu 22.04 with automatic and optional features
-disabled. It enables only AVI and MP3 demuxing, MPEG-4 Part 2 and MP3 decoding, the parsers those codecs need,
-software pixel conversion, and audio resampling. This covers classic DivX/BLZ0 campaign movies and their MP3 audio;
-Nox VQA3 and hardware video acceleration are outside this build. The generated libraries are bundled with the port and
-their runtime closure is checked during packaging.
-
-The Linux and Windows releases build the same kind of minimal, LGPL-only FFmpeg from the pinned upstream source
-(`dist-scripts/ffmpeg/build.sh`, [releasing](../../releasing.md#ffmpeg)), which adds the WAV demuxer and the WebP
-and MJPEG decoders of the map browser. `playmovie HumanEd` against 1.29.2 data decoded and drew with it on
-2026-12-07.
+The Linux, Windows, macOS, and PortMaster ARM64 releases all build the same minimal, LGPL-only FFmpeg from the pinned
+upstream source (`dist-scripts/ffmpeg/build.sh`, [releasing](../../releasing.md#ffmpeg)), with automatic and optional
+features disabled and only the AVI, MP3, and WAV demuxers plus MPEG-4 Part 2, MP3, PCM/ADPCM WAV, WebP, and MJPEG
+software decoders and parsers enabled. `playmovie HumanEd` against 1.29.2 data decoded and drew with it on 2026-12-07.
+In the PortMaster package, the cross-compiled SONAME libraries are bundled under `ffmpeg.aarch64/` and verified at
+runtime under `qemu-aarch64` ([PortMaster](../../portmaster.md)).
 
 `client/cl_movie.c` owns demux/decode, A/V scheduling, Escape-to-skip, archive extraction, and full-screen presentation.
 The renderer exposes a Quake-II-style `DrawCinematicFrame` operation. The client supplies decoded RGBA pixels and the destination rectangle; the renderer owns the persistent upload texture and draws it. Passing `NULL` releases that renderer-owned texture. The sound mixer exposes a generic 44.1-kHz stereo S16 stream slot, following the same ownership split as Quake-style cinematic audio. Movie and music streams are independent; see [music.md](music.md).

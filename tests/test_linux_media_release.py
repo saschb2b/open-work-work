@@ -110,19 +110,27 @@ class LinuxMediaReleaseTests(unittest.TestCase):
         linux = workflow.split("- name: Build (Linux)\n", 1)[1].split("- name:", 1)[0]
         self.assertIn("FFMPEG=1", linux)
 
-    def test_portmaster_build_uses_minimal_ubuntu_ffmpeg_source(self):
+    def test_portmaster_build_uses_unified_lgpl_ffmpeg(self):
         dockerfile = (ROOT / "dist-scripts/portmaster/Dockerfile").read_text()
-        self.assertIn("apt-get source ffmpeg", dockerfile)
-        self.assertIn("--disable-autodetect", dockerfile)
-        self.assertIn("--disable-everything", dockerfile)
-        self.assertIn("--enable-demuxer=avi,mp3", dockerfile)
-        self.assertIn("--enable-decoder=mpeg4,mp3,mp3float", dockerfile)
-        self.assertIn('"${PKG_DIR}/ffmpeg.aarch64"', dockerfile)
-        self.assertIn('"${FFMPEG_PREFIX}"/lib/libav*.so*', dockerfile)
-        self.assertIn('"${FFMPEG_PREFIX}"/lib/libsw*.so*', dockerfile)
-        self.assertNotIn('bundle_media.py', dockerfile)
+        self.assertNotIn("apt-get source ffmpeg", dockerfile)
+        self.assertNotIn("bundle_media.py", dockerfile)
         self.assertNotIn("libavformat-dev", dockerfile)
-        self.assertNotIn("--enable-vaapi", dockerfile)
+
+        build_sh = (ROOT / "dist-scripts/portmaster/build.sh").read_text()
+        self.assertIn("dist-scripts/ffmpeg/build.sh", build_sh)
+        self.assertIn("CROSS_PREFIX=aarch64-linux-gnu-", build_sh)
+
+        ffmpeg_sh = (ROOT / "dist-scripts/ffmpeg/build.sh").read_text()
+        self.assertIn("--disable-autodetect", ffmpeg_sh)
+        self.assertIn("--disable-everything", ffmpeg_sh)
+        self.assertIn("--enable-demuxer=avi,mp3,wav", ffmpeg_sh)
+        self.assertIn("--enable-decoder=mpeg4,mp3,mp3float", ffmpeg_sh)
+        self.assertNotIn("--enable-vaapi", ffmpeg_sh)
+
+        package_sh = (ROOT / "dist-scripts/portmaster/package.sh").read_text()
+        self.assertIn('"$pkg_dir/ffmpeg.aarch64"', package_sh)
+        self.assertIn("COPYING.LGPLv2.1", package_sh)
+        self.assertIn("SOURCE.txt", package_sh)
 
         launcher = (ROOT / "dist-scripts/portmaster/open-work-work.sh").read_text()
         self.assertIn('"$GAMEDIR/ffmpeg.${DEVICE_ARCH}:$LD_LIBRARY_PATH"', launcher)

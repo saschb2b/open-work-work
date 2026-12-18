@@ -718,7 +718,7 @@ int main(int argc, string_t argv[]) {
     cstring_t const flatpak_id = SDL_getenv("FLATPAK_ID");
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
 #endif
-    SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
+    SDL_SetHint("SDL_APP_NAME", "Open Work Work"); /* SDL_HINT_APP_NAME (2.0.18+); compiles on bullseye SDL 2.0.14 */
     /* Windows: the process declares itself per-monitor DPI aware (v2) when SDL's video starts, so the game, the
      * launcher and the editor draw at the screen's real pixels instead of Windows stretching a smaller frame at
      * 125-200% display scaling. SDL then keeps window sizes and mouse positions in scaled points and hands a larger

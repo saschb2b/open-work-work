@@ -849,7 +849,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     cstring_t const flatpak_id = SDL_getenv("FLATPAK_ID");
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", flatpak_id && *flatpak_id ? flatpak_id : "open-work-work", 0);
 #endif
-    SDL_SetHint(SDL_HINT_APP_NAME, "Open Work Work");
+    SDL_SetHint("SDL_APP_NAME", "Open Work Work"); /* SDL_HINT_APP_NAME (2.0.18+); compiles on bullseye SDL 2.0.14 */
     bool const hdr = (flags & VID_HDR) != 0;
 #if defined(BZ_HDR_WAYLAND) && defined(SDL_VIDEO_DRIVER_WAYLAND)
     /* SDL2 often prefers XWayland. Honour explicit driver choices and leave the launcher and editor alone. */

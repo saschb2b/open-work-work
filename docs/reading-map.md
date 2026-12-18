@@ -354,6 +354,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | macOS (Apple Silicon) build, pinned shared SDL2, LGPL FFmpeg, `.app`/`.dmg`/RecompLauncher `.zip` packaging, OpenGL 3.2 Core | [docs/macos-build.md](macos-build.md) |
 | iPad packaging without Xcode project, Makefile-driven SDL2/GLES3 build, bundle/sign/deploy, Documents data import | [packaging/ipad/README.md](https://github.com/saschb2b/open-work-work/blob/dev/packaging/ipad/README.md) |
 | Android SDK/emulator, GLES3 shader probe, full WC3 APK, MPQ importer and on-device startup tests | [docs/android.md](android.md) |
+| PortMaster (aarch64 Linux handhelds): Debian bullseye cross-compile image, LGPL FFmpeg, `GLIBC_2.30` floor, native gamepad launcher, and release verification | [docs/portmaster.md](portmaster.md) |
 | Shared model shader lighting and packed grass uniform contracts | [docs/architecture/model-shader.md](architecture/model-shader.md) |
 | Renderer backend: thin pipelines, root struct, GL state cache, MSAA/alpha-key, `r_stats` | [docs/renderer-backend.md](renderer-backend.md) |
 | Font fallback: Hangul and Han from MiscUI.txt `[ChatFonts]`, the per-run pick, shared font data | [docs/font-fallback.md](font-fallback.md) |

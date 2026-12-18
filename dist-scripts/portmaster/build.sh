@@ -1,76 +1,55 @@
 #!/usr/bin/env bash
+# Build and package Open Work Work for PortMaster (aarch64 Linux handhelds) inside Docker.
+#
+# Uses Debian bullseye's crossbuild-essential-arm64 toolchain (dist-scripts/portmaster/Dockerfile),
+# so x86_64 hosts compile at native speed without QEMU binfmt emulation, and binaries stay within
+# the GLIBC_2.30 floor required by ArkOS and newer PortMaster firmwares.
+#
+# Usage:
+#   bash dist-scripts/portmaster/build.sh [version] [out_dir]
 set -euo pipefail
-
-# May need this once on x86:
-# docker run --privileged --rm tonistiigi/binfmt --install arm64
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
-BUILD_DIR="${REPO_ROOT}/build"
+VERSION="${1:-dev}"
+OUT_DIR="${2:-${REPO_ROOT}/dist}"
+IMAGE_NAME="${PORTMASTER_IMAGE:-oww-portmaster}"
+ZIP_NAME="Open-Work-Work-${VERSION}-portmaster-aarch64.zip"
 
-IMAGE_NAME="open-work-work-portmaster"
-CONTAINER_NAME="open-work-work-portmaster-extract"
-ZIP_NAME="open-work-work.zip"
-BUNDLE_FFMPEG_LIBS="${BUNDLE_FFMPEG_LIBS:-1}"
+mkdir -p "${OUT_DIR}"
+OUT_DIR="$(cd -- "${OUT_DIR}" && pwd)"
 
-mkdir -p "${BUILD_DIR}"
+echo "Building PortMaster cross-compile image (${IMAGE_NAME})..."
+docker build -f "${SCRIPT_DIR}/Dockerfile" -t "${IMAGE_NAME}" "${SCRIPT_DIR}"
 
-# Linux x86_64 hosts need ARM64 emulation.
-if [ "$(uname -m)" != "aarch64" ]; then
-    if ! docker run --rm --platform linux/arm64 ubuntu:22.04 true >/dev/null 2>&1; then
-        echo "ARM64 Docker emulation is not installed."
-        echo
-        echo "Run once:"
-        echo "  docker run --privileged --rm tonistiigi/binfmt --install arm64"
-        exit 1
-    fi
-fi
+echo "Cross-compiling and packaging Open Work Work ${VERSION} for PortMaster (aarch64)..."
+docker run --rm \
+    -u "$(id -u):$(id -g)" \
+    -v "${REPO_ROOT}:/src:ro" \
+    -v "${OUT_DIR}:/out" \
+    -e "HOME=/tmp" \
+    -e "OWW_VERSION=${VERSION}" \
+    "${IMAGE_NAME}" \
+    bash -euxo pipefail -c '
+        work=$(mktemp -d)
+        trap "rm -rf \"$work\"" EXIT
+        cp -a /src/. "$work/"
+        cd "$work"
+        rm -rf build
+        CROSS_PREFIX=aarch64-linux-gnu- FFMPEG_ARCH=aarch64 bash dist-scripts/ffmpeg/build.sh
+        PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig" \
+            make -j"$(nproc)" \
+            CC=aarch64-linux-gnu-gcc HOST_CC=gcc \
+            BUILD=release GL_BACKEND=gles3 MSAA=0 FFMPEG=1 WERROR=1 \
+            OWW_VERSION="$OWW_VERSION" \
+            openwarcraft3 build/bin/isoextract build/bin/wc3setup
+        bash dist-scripts/portmaster/package.sh "$OWW_VERSION" /out
+    '
 
-command -v zip >/dev/null || {
-    echo "ERROR: zip is required."
-    exit 1
-}
-
-command -v unzip >/dev/null || {
-    echo "ERROR: unzip is required."
-    exit 1
-}
-
-echo "Building ARM64 PortMaster image..."
-
-docker buildx build \
-    --platform linux/arm64 \
-    --load \
-    --build-arg "BUNDLE_FFMPEG_LIBS=${BUNDLE_FFMPEG_LIBS}" \
-    -f "${SCRIPT_DIR}/Dockerfile" \
-    -t "${IMAGE_NAME}" \
-    "${REPO_ROOT}"
-
-docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-
-docker create \
-    --name "${CONTAINER_NAME}" \
-    "${IMAGE_NAME}" >/dev/null
-
-cleanup() {
-    docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-
-echo "Copying PortMaster zip..."
-
-rm -f "${BUILD_DIR}/${ZIP_NAME}"
-
-docker cp \
-    "${CONTAINER_NAME}:/src/release/${ZIP_NAME}" \
-    "${BUILD_DIR}/${ZIP_NAME}"
-
-if [ ! -s "${BUILD_DIR}/${ZIP_NAME}" ]; then
-    echo "ERROR: PortMaster zip was not created:"
-    echo "  ${BUILD_DIR}/${ZIP_NAME}"
+if [[ ! -s "${OUT_DIR}/${ZIP_NAME}" ]]; then
+    echo "ERROR: PortMaster zip was not created: ${OUT_DIR}/${ZIP_NAME}" >&2
     exit 1
 fi
 
 echo
-echo "Created:"
-echo "  ${BUILD_DIR}/${ZIP_NAME}"
+echo "Created: ${OUT_DIR}/${ZIP_NAME}"

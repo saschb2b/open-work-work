@@ -8,6 +8,7 @@ Writes:
   - share/open-work-work-icon.png            in-app launcher title-bar and SDL window icon (128 px)
   - packaging/android/res/mipmap-*           Android legacy & adaptive launcher icons (mdpi..xxxhdpi)
   - packaging/android/res/drawable-xhdpi/tv_banner.png  Android TV / handheld leanback banner (320x180)
+  - dist-scripts/portmaster/cover.png        PortMaster handheld cover artwork (512x512)
 
 Run by hand after updating the master artwork and commit the outputs; needs Pillow (pip install pillow).
 
@@ -24,6 +25,7 @@ ICO = ROOT / "dist-scripts/windows/open-work-work.ico"
 PNG = ROOT / "dist-scripts/linux/open-work-work.png"
 SHARE = ROOT / "share/open-work-work-icon.png"
 ANDROID_RES = ROOT / "packaging/android/res"
+PORTMASTER_COVER = ROOT / "dist-scripts/portmaster/cover.png"
 SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 ANDROID_DENSITIES = (
     ("mdpi", 48, 108),
@@ -87,6 +89,24 @@ def make_android_banner(src: Image.Image) -> Image.Image:
     return banner.convert("RGB")
 
 
+def make_portmaster_cover(src: Image.Image) -> Image.Image:
+    """Create 512x512 PortMaster cover artwork from the Open Work Work emblem."""
+    size = 512
+    cover = Image.new("RGBA", (size, size), (*ANDROID_BG_RGB, 255))
+    draw = ImageDraw.Draw(cover)
+    for y in range(size):
+        t = y / (size - 1)
+        r = int(round(11 + 14 * (1 - t)))
+        g = int(round(13 + 18 * (1 - t)))
+        b = int(round(17 + 28 * (1 - t)))
+        draw.line((0, y, size - 1, y), fill=(r, g, b, 255))
+    draw.rectangle((10, 10, size - 11, size - 11), outline=(216, 178, 108, 130), width=4)
+    emblem_size = 384
+    emblem = make_rounded(src, emblem_size)
+    cover.alpha_composite(emblem, ((size - emblem_size) // 2, (size - emblem_size) // 2))
+    return cover.convert("RGB")
+
+
 def write_android_resources(src: Image.Image) -> None:
     for density, legacy_px, fg_px in ANDROID_DENSITIES:
         folder = ANDROID_RES / f"mipmap-{density}"
@@ -130,9 +150,11 @@ def main():
     frames[-1].save(PNG, optimize=True)
     make_rounded(src, 128).save(SHARE, optimize=True)
     write_android_resources(src)
+    PORTMASTER_COVER.parent.mkdir(parents=True, exist_ok=True)
+    make_portmaster_cover(src).save(PORTMASTER_COVER, optimize=True)
     print(
-        f"wrote {ICO.relative_to(ROOT)}, {PNG.relative_to(ROOT)}, {SHARE.relative_to(ROOT)} "
-        f"and {ANDROID_RES.relative_to(ROOT)}"
+        f"wrote {ICO.relative_to(ROOT)}, {PNG.relative_to(ROOT)}, {SHARE.relative_to(ROOT)}, "
+        f"{ANDROID_RES.relative_to(ROOT)} and {PORTMASTER_COVER.relative_to(ROOT)}"
     )
 
 
