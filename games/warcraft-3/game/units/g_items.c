@@ -702,7 +702,10 @@ static void G_CompletePowerupUse(edict_t *unit, edict_t *item) {
     G_RetainConsumedItemForUseEvent(item);
 }
 
-bool G_PickupItem(edict_t *unit, edict_t *item) {
+/* Shop purchases reuse item pickup/powerup handling without queuing world ItemGet (PickUpItem.wav):
+ * retail 1.29.2 plays PickUpItem.wav on ground pickups only, while shop purchases play InterfaceClick
+ * on the UI click plus any powerup Effectsound (#2792). */
+bool G_PickupItemEx(edict_t *unit, edict_t *item, bool play_pickup_sound) {
     abilityitem_t powerup = S_ItemPowerup(unit, item);
     int32_t slot;
     bool added;
@@ -718,14 +721,14 @@ bool G_PickupItem(edict_t *unit, edict_t *item) {
         /* 1.29.2 plays the powerup ability's Effectsound (ReceiveGold, PowerupSound) at the pickup; it went
          * through the cast path only, which a powerup never takes, so pickups were silent (#756). */
         if (used) G_CastEffectSound(unit, powerup.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
-        G_QueueOwnerSoundAlias(unit, "ItemGet");
+        if (play_pickup_sound) G_QueueOwnerSoundAlias(unit, "ItemGet");
         G_CompletePowerupUse(unit, item);
         return true;
     }
     if (G_CanConsumePickupPowerup(unit, item) &&
         G_IsAbilitylessPowerup(item) && G_CanPickupItem(unit, item)) {
         G_InvalidateUnitInfoPanel(unit);
-        G_QueueOwnerSoundAlias(unit, "ItemGet");
+        if (play_pickup_sound) G_QueueOwnerSoundAlias(unit, "ItemGet");
         G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_PICKUP_ITEM, item);
         G_PublishEventWithSource(unit, EVENT_UNIT_PICKUP_ITEM, item);
         /* A quest powerup is consumed just once even without an ability.
@@ -736,13 +739,13 @@ bool G_PickupItem(edict_t *unit, edict_t *item) {
         return true;
     }
     slot = G_FindFreeInventorySlot(unit);
-    if (slot < 0) {
-        return false;
-    }
+    if (slot < 0) return false;
     added = G_AddItemToSlot(unit, item, (uint32_t)slot);
-    if (added) G_QueueOwnerSoundAlias(unit, "ItemGet");
+    if (added && play_pickup_sound) G_QueueOwnerSoundAlias(unit, "ItemGet");
     return added;
 }
+
+bool G_PickupItem(edict_t *unit, edict_t *item) { return G_PickupItemEx(unit, item, true); }
 
 static void G_StopPickupOrder(edict_t *unit) {
     unit->goalentity = NULL;

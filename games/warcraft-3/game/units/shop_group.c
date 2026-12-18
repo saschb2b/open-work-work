@@ -93,6 +93,9 @@ bool G_ShopButtonCommand(edict_t *clent, edict_t *producer, cstring_t classname)
         if (ok) eligible[eligible_count++] = s;
     }
     if (!eligible_count) return true;
+    /* Retail 1.29.2 plays one 2D InterfaceClick per shop command-card click/hotkey, even across
+     * multi-selected shops, and plays at most one Ready line per multi-shop hire click (#2792). */
+    G_PlayUISoundForPlayer(clent, "InterfaceClick");
     if (eligible_count == 1) {
         if (is_item) {
             if (G_ShopPurchaseItem(clent, eligible[0], merchandise_id)) Get_Portrait_f(clent);
@@ -107,14 +110,14 @@ bool G_ShopButtonCommand(edict_t *clent, edict_t *producer, cstring_t classname)
         edict_t *s = eligible[i];
         bool const had_stock = G_ShopReadyForResourceCheck(client, s, merchandise_id, is_item);
         bool const ok = is_item ? G_ShopPurchaseItemEx(clent, s, merchandise_id, false)
-                                : G_ShopPurchaseUnitEx(clent, s, merchandise_id, false);
+                                : G_ShopPurchaseUnitEx(clent, s, merchandise_id, bought == 0 ? SHOP_BUY_READY_SOUND : 0u);
         if (ok) bought++;
         else if (!best_fail && had_stock) best_fail = s;
     }
     if (!bought) {
         edict_t *report = best_fail ? best_fail : eligible[0];
         if (is_item) G_ShopPurchaseItemEx(clent, report, merchandise_id, true);
-        else G_ShopPurchaseUnitEx(clent, report, merchandise_id, true);
+        else G_ShopPurchaseUnitEx(clent, report, merchandise_id, SHOP_BUY_REPORT_ERRORS);
     }
     if (is_item && bought) Get_Portrait_f(clent);
     G_RefreshCommandCardPreservingMode(clent);

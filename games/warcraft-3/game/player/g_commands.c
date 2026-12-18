@@ -1023,14 +1023,12 @@ CLIENTCOMMAND(Select) {
             } else {
                 voice = NULL;
             }
-            if (G_UnitCanControl(client, voice)) {
+            if (G_UnitCanControl(client, voice))
                 G_QueueSelectionSound(voice, G_SelectionMembershipUnchanged(client, old_selection, old_count) ? false : true);
-            } else if (voice && voice->s.player != PLAYER_NEUTRAL_PASSIVE) {
-                /* Ordinary foreign units use interface feedback rather than
-                 * speaking their owner's selection acknowledgement. Neutral
-                 * Passive critter response rules remain a separate gap. */
+            else if (voice && voice->s.player == PLAYER_NEUTRAL_PASSIVE)
+                G_PlayNeutralBuildingSelectSound(clent, voice);
+            else if (voice)
                 G_PlayUISoundForPlayer(clent, "InterfaceClick");
-            }
             /* Publish JASS selection events from the final authoritative delta
              * instead of while the list is temporarily cleared/rebuilt, which
              * would emit false deselect/select pairs for unchanged members. */
@@ -1129,11 +1127,9 @@ CLIENTCOMMAND(Focus) {
         }
         G_FocusSelectedUnit(client, target);
 
-        if (G_UnitCanControl(client, target)) {
-            G_QueueSelectionSound(target, true);
-        } else if (target->s.player != PLAYER_NEUTRAL_PASSIVE) {
-            G_PlayUISoundForPlayer(clent, "InterfaceClick");
-        }
+        if (G_UnitCanControl(client, target)) G_QueueSelectionSound(target, true);
+        else if (target->s.player == PLAYER_NEUTRAL_PASSIVE) G_PlayNeutralBuildingSelectSound(clent, target);
+        else G_PlayUISoundForPlayer(clent, "InterfaceClick");
         G_PublishSelectionDelta(client, &(selectionDelta_t){ .previous = old_selection, .previous_count = old_count });
         G_SyncClientSelection(client);
         return;
@@ -1328,7 +1324,7 @@ CLIENTCOMMAND(Button) {
         return;
     }
     if (!strcmp(classname, SHOP_SELECT_USER_COMMAND)) {
-        G_BeginShopSelectUser(clent, producer);
+        if (G_BeginShopSelectUser(clent, producer)) G_PlayUISoundForPlayer(clent, "InterfaceClick");
         return;
     }
     /* A neutral shop remains neutral selection state; buying from it must not
@@ -1338,6 +1334,7 @@ CLIENTCOMMAND(Button) {
     /* Awaken is bought at a building that is not the player's, like its merchandise, so it is routed before the
      * control gate; the Tavern checks the Hero, the customer and the price itself. */
     if (!strncmp(classname, "awaken:", 7)) {
+        G_PlayUISoundForPlayer(clent, "InterfaceClick");
         if (G_AwakenHero(clent, producer, G_HeroReturnCommand(classname, NULL))) Get_Portrait_f(clent);
         Get_Commands_f(clent);
         return;
