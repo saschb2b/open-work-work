@@ -20,8 +20,6 @@ bool CL_PadCursorStick(padCursor_t *cursor, vec2_t stick, float dt);
 bool CL_PadCursorTouch(padCursor_t *cursor, SDL_ControllerTouchpadEvent const *event);
 #endif
 
-bool CL_MouseOverGameplayUI(void);
-bool CL_GameplayInputReady(void);
 bool CL_InputFocused(void);
 cstring_t CL_HeldOrderWords(void);
 void CL_UpdateCursorGrab(void);

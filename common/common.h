@@ -538,6 +538,8 @@ bool CL_GameCameraUsesWorldUp(void);
 float CL_GameLerpDegrees(float a, float b, float fraction);
 cstring_t CL_GameOrderQueueReleaseCommand(void);
 bool CL_GameBuildCursorBlocked(vec3_t const *origin);
+/* Whether the held structure, one built on another, goes on the structure `target`. */
+bool CL_GameCursorFitsOn(entityState_t const *target);
 void CL_GamePositionModel(entityState_t const *state, vec3_t *origin);
 /* Moves the build cursor's ghost to where the game will build a structure whose footprint is WIDTH x HEIGHT pathing
  * cells (0 x 0 for none), so the snap rule stays the game's. */

@@ -125,6 +125,12 @@ static void SCR_DrawCursor(void) {
         return;
     }
 
+    /* 1.29.2 shows the building alone while it is placed (docs/games/warcraft-3/cursor-rendering.md). */
+    if (CL_PlacementPointer(&(vec2_t){ 0 })) {
+        SCR_UpdateSystemCursor(true);
+        return;
+    }
+
     if (Cvar_Integer("r_cursor", 0) == 1) {
         drawCursor_t cursor = { .origin = SCR_ScreenToUI(x, y), .scroll = CL_MouseScroll(), .tint = SCR_CursorTint(), .time = CL_RealTime() };
         cursor.hover = cl.hover_entity && cl.hover_entity < MAX_CLIENT_ENTITIES &&

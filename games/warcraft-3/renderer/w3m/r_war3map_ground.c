@@ -1732,32 +1732,40 @@ static bool R_ClipTraceToHeightmap(line3_t const *line, float max_x, float max_y
     return true;
 }
 
-static bool R_TraceHeightmapTile(int x, int y, line3_t const *line, vec3_t *output) {
-    triangle3_t const tri1 = {
-        { x, y, R_GetHeightMapValue(x, y) },
-        { x+1, y, R_GetHeightMapValue(x+1, y) },
-        { x+1, y+1, R_GetHeightMapValue(x+1, y+1) },
-    };
-    triangle3_t const tri2 = {
-        { x+1, y+1, R_GetHeightMapValue(x+1, y+1) },
-        { x, y+1, R_GetHeightMapValue(x, y+1) },
-        { x, y, R_GetHeightMapValue(x, y) },
-    };
+#define TILE_EDGE_SLACK 1e-3f // tiles; far more than the rounding of a sight line, far less than a pathing cell
 
-    if (Line3_intersect_triangle(line, &tri1, output)) {
+/* Fix (#2769): with the camera on a tile edge the middle column of the screen looks along that edge, and a strict
+ * triangle test let rounding put the hit outside both tiles that share it. No ground was found there, so the building
+ * ghost flickered away and clicks were lost. Each half of the tile now takes a hit a little past its edges. */
+static bool R_TraceHeightmapTile(int x, int y, line3_t const *line, vec3_t *output) {
+    float const h00 = R_GetHeightMapValue(x, y), h10 = R_GetHeightMapValue(x + 1, y);
+    float const h01 = R_GetHeightMapValue(x, y + 1), h11 = R_GetHeightMapValue(x + 1, y + 1);
+    vec3_t const a = { line->a.x - x, line->a.y - y, line->a.z }, b = { line->b.x - x, line->b.y - y, line->b.z };
+    vec3_t const step = Vector3_sub(&b, &a);
+
+    /* The half below the diagonal from (0, 0) to (1, 1), then the one above it. */
+    FOR_LOOP(upper, 2) {
+        float const slope_x = upper ? h11 - h01 : h10 - h00, slope_y = upper ? h01 - h00 : h11 - h10;
+        float const above_a = a.z - h00 - slope_x * a.x - slope_y * a.y;
+        float const above_b = b.z - h00 - slope_x * b.x - slope_y * b.y;
+        if ((above_a > 0) == (above_b > 0)) continue;
+        vec3_t const at = Vector3_mad(&a, above_a / (above_a - above_b), &step);
+        float const low = upper ? at.x : at.y, high = upper ? at.y : at.x;
+        if (low < -TILE_EDGE_SLACK || high > 1.0f + TILE_EDGE_SLACK || low > high + TILE_EDGE_SLACK) continue;
+        *output = (vec3_t){ at.x + x, at.y + y, at.z };
         return true;
     }
-    return Line3_intersect_triangle(line, &tri2, output);
+    return false;
 }
 
-bool _W3M_TraceLocation(viewDef_t const *viewdef, float x, float y, vec3_t *output) {
-    if (!viewdef || !output || !tr.world) {
+/* Where a world line first meets the terrain. */
+bool _W3M_TraceLine(line3_t const *gline, vec3_t *output) {
+    if (!gline || !output || !tr.world) {
         return false;
     }
-    line3_t const gline = R_LineForScreenPoint(viewdef, x, y);
     line3_t line = {
-        .a = CM_PointIntoHeightmap(&gline.a),
-        .b = CM_PointIntoHeightmap(&gline.b),
+        .a = CM_PointIntoHeightmap(&gline->a),
+        .b = CM_PointIntoHeightmap(&gline->b),
     };
     int const tiles_x = (int)tr.world->width - 1;
     int const tiles_y = (int)tr.world->height - 1;

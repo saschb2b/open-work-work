@@ -7,6 +7,7 @@
 #include "../g_minimap_markers.h"
 #include "../hud/hud_local.h"
 #include "../skills/s_skills.h"
+#include "games/warcraft-3/common/cursor.h"
 
 void reset_entities(void);
 void setup_test_world(void);
@@ -83,6 +84,8 @@ TEST(wc3_minimap_targeting, placing_a_building_moves_the_view_with_both_buttons)
     edict_t *clent = mmt_setup();
     clent->client->menu.on_location_selected = build_menu_send_builder;
     T_ASSERT(!(mmt_flags(clent) & CURSOR_INPUT_MINIMAP_POINT));
+    /* Nor has it the target pointer: 1.29.2 shows the building alone, and over the HUD the hand (#2769). */
+    T_EQ(clent->client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION], WC3_POINTER_IDLE);
     T_ASSERT(mmt_looks(clent));
     T_ASSERT(clent->client->menu.on_location_selected == build_menu_send_builder);
 }

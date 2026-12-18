@@ -28,4 +28,40 @@ Drawing the grid with ground decals hid it completely. The client sets `viewDef_
 to the placement model's index. `R_DrawSplatRects` batches the white-texture rectangles at alpha 76/255
 over earlier solids with depth testing off. The depth buffer stays intact for the opaque preview model.
 
-Build-on-target structures (`UnitData.isBuildOn`) are intentionally excluded from the coloured grid for now. Their authoritative validity depends on finding an eligible `canBuildOn` parent, and that parent-eligibility state is not yet part of the client cursor contract. The ghost still uses authored dimensions for snapping; suppressing the grid is preferable to showing a misleading all-green plan.
+## The pointer and the ghost
+
+Measured in 1.29.2 with `tools/parity/probes/input-place.j` and its two scripts ([#2769](https://github.com/saschb2b/open-work-work/issues/2769)):
+
+| Pointer over | 1.29.2 while a building is placed |
+|---|---|
+| The world | The ghost and its squares, no pointer. No unit under it gets a ring, a name or a bar |
+| The command card, minimap or top bar | The normal hand, no ghost |
+| The HUD, right after a click on the build button or a Tiny Great Hall | The ghost waits where the pointer left the world, with no hand, until the pointer is back in the world |
+| The edge of the screen | The view scrolls, no arrow |
+
+The same holds for an Ancient's Root and a Tiny Great Hall (`S_TargetModePlacesBuilding`). The ghost is held still:
+shots up to 1.1 s apart were alike, so it spawns no particles and no ribbons. `CL_PlacementPointer` (`client/cl_input.c`)
+answers where the ghost stands in for the pointer.
+
+Squares over units of the builder's own player stay green, even a paused one's, though the order is then refused
+([#1512](https://github.com/saschb2b/open-work-work/issues/1512)). Squares over another player's units are red.
+Allied units are not measured. The squares cover units and mines as well as the ground: `R_DrawEntities` draws the
+waiting instanced batches before them.
+
+## Structures built on another
+
+A Haunted Gold Mine (`UnitData.isBuildOn`) goes on the Gold Mine under the pointer. Its ghost then stands on the mine
+with every square green. Anywhere else it follows the ground and every square is red, also beside the mine. What
+counts is the pointer's hit on the mine, not the distance: on a 20-pixel grid of 100 points, the ghost jumped to the
+mine at exactly the points where a hover marked it ([hit test](../selection-and-control.md#mouse-hover-ray-picking)).
+
+Such a cursor carries no pathing predicates, which tells the client to look for a parent (`CL_PlacementParentIn`). A
+click sends the parent's own position. The snapshot marks gold mines (`EF_RESOURCE_SOURCE`) but not `canBuildOn`
+itself. Only the Gold Mine has it in the stock data. Over another structure that a map gives `canBuildOn`, the squares
+are red and the click still works near its centre.
+
+## The middle column
+
+With the camera on a multiple of 128, the middle column of the screen looks along a terrain tile's edge. Rounding put
+the ground hit outside both tiles, so the ghost flickered away there and clicks were lost. `R_TraceHeightmapTile` now
+takes a hit up to a thousandth of a tile past an edge (`tests/test_renderer_ground_trace.c`).

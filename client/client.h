@@ -6,6 +6,7 @@
 #include "keys.h"
 #include "client/menu.h"
 #include "ui_layout.h"
+#include "cl_pointer.h"
 
 #define WINDOW_WIDTH 1024
 #define WINDOW_HEIGHT 768
@@ -121,6 +122,7 @@ struct client_state {
     } fow;
     terrainMask_t terrain_mask;
     entityState_t *cursorEntity;
+    worldPointer_t pointer;
     struct {
         uint32_t image;
         float radius;
@@ -351,9 +353,6 @@ bool CL_ScreenshotPending(void);
 
 // cl_input.c
 void CL_Input(void);
-vec2_t CL_MouseScroll(void);
-bool CL_GameplayInputReady(void);
-bool CL_MouseCaptured(void);
 void CL_InitInput(void);
 
 // cl_tent.c

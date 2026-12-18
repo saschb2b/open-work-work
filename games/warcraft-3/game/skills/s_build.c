@@ -371,9 +371,8 @@ void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
             ent->pathing_height = (uint16_t)MIN(pathtex->height, USHRT_MAX);
             gi.MemFree(pathtex);
         }
-        /* Build-on-target placement needs parent eligibility that the client does
-         * not yet receive. Suppress its coloured grid rather than showing a
-         * misleading all-green preview; snapping still uses the dimensions. */
+        /* A structure built on another sends no predicates: the client then asks
+         * which structure is under the pointer, not what the ground allows. */
         if (!data->isBuildOn) {
             uint8_t prevented = 0, required = 0;
             G_GetBuildPlacementPathingFlags(unit_id, &prevented, &required);

@@ -243,6 +243,8 @@ void R_DrawEntities(void) {
         /* Ground feedback used to disappear under solid models. Overlay those already
          * drawn, keeping depth intact for the opaque cursor model that follows. */
         if (overlay && i == overlay) {
+            /* Units wait in instanced batches until here; drawn after the overlay, they covered it (#2769). */
+            R_FinishEntities();
             R_Call(glDisable, GL_DEPTH_TEST);
             R_DrawSplatRects();
             R_Call(glEnable, GL_DEPTH_TEST);

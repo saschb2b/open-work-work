@@ -109,6 +109,8 @@ void CON_printf(cstring_t fmt, ...) {
     va_end(args);
 }
 bool CL_GameplayInputReady(void) { return cls.state == ca_active && cls.key_dest == key_game; }
+bool CL_MouseOverGameplayUI(void) { return false; }
+bool CL_PlacementPointer(vec2_t *at) { (void)at; return cl.cursorEntity != NULL; }
 cstring_t CL_HeldOrderWords(void) { return ""; } /* no key is held here; cl_input.c, which reads them, is not linked */
 vec2_t CL_MouseScroll(void) { return (vec2_t){0}; }
 bool CL_MovieKeyEvent(keyCode_t key, bool down) { (void)key; (void)down; return false; }

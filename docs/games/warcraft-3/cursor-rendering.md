@@ -517,6 +517,10 @@ it does not establish coverage of Target for that race.
 
 ## Race, targeting, and held-item integration
 
+While a building is placed there is no target pointer: the interaction stays idle, the client hides the pointer over
+the world, and the building stands in for it
+([measured](building-construction/placement-grid-preview.md#the-pointer-and-the-ghost)).
+
 `UI_UpdateCursorPresentation` resolves `Cursor` through `Theme_PlayerString`:
 map `[CustomSkin]` wins, followed by the recipient's race section and the stock
 `Default` section (including the existing edition-alias rules). `gi.ModelIndex`

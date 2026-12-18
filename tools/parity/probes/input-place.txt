@@ -1,0 +1,40 @@
+# The pointer while placing a building (input-place.j): 1024x768, one shot a case.
+wait 8
+console s1
+wait 2
+move 512 300; wait 1; shot idle
+key a; wait 0.5; shot attack-ground
+key Escape; wait 0.5
+key b; wait 0.5; key f; wait 1; shot farm-free
+move 250 250; wait 1; shot farm-on-hall
+move 395 440; wait 1; shot farm-on-own
+move 630 440; wait 1; shot farm-on-enemy
+move 760 250; wait 1; shot farm-on-mine
+move 340 515; wait 0.6; shot own-paused
+move 665 515; wait 0.6; shot enemy-paused
+move 500 515; wait 0.6; shot own-free
+move 585 515; wait 0.6; shot enemy-free
+move 880 680; wait 1; shot farm-on-card
+move 100 680; wait 1; shot farm-on-minimap
+move 1023 300; wait 0.3; shot farm-scroll
+move 512 300; wait 0.5
+key Escape; wait 0.5; key Escape; wait 0.5
+console s1
+wait 1
+key b; wait 0.5; key h; wait 1; shot hall-near-mine
+key Escape; wait 0.5; key Escape; wait 0.5
+console s2
+wait 2
+move 512 300; key b; wait 0.5; key g; wait 1; shot haunted-free
+move 760 250; wait 1; shot haunted-on-mine
+move 720 270; wait 1; shot haunted-near-mine
+move 250 250; wait 1; shot haunted-on-hall
+key Escape; wait 0.5; key Escape; wait 0.5
+console s3
+wait 2
+move 512 300; key r; wait 1; shot root-free
+move 250 250; wait 1; shot root-on-hall
+key Escape; wait 0.5
+console s4
+wait 2
+shot item-idle

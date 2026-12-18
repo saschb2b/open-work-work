@@ -141,8 +141,8 @@ static renderEntity_t const *MDLX_RemapTraceEntity(renderEntity_t const *ent, md
 /* Trace visible selectable GEOS triangles in their current bone-skinned pose (1.29.2 0x918850).
  * Old code tested un-animated bind pose and culled by geoset->default_bounds, which dropped
  * animated/hovering custom models and models with zero/stale per-geoset extents. */
-static bool MDLX_TraceModelMeshEx(renderEntity_t const *ent, mdxModel_t const *model,
-                                  mat4_t const *matmodel, line3_t const *line, vec3_t *intersection) {
+static bool MDLX_TraceModelMeshEx(renderEntity_t const *ent, mdxModel_t const *model, mat4_t const *matmodel,
+                                  line3_t const *line, bool buried, vec3_t *intersection) {
     mat4_t invmodel;
     Matrix4_inverse(matmodel, &invmodel);
     line3_t const linelocal = {
@@ -197,6 +197,9 @@ static bool MDLX_TraceModelMeshEx(renderEntity_t const *ent, mdxModel_t const *m
             vec3_t local_point;
             if (Line3_intersect_triangle(&linelocal, &tri, &local_point)) {
                 vec3_t const point = Matrix4_multiply_vector3(matmodel, &local_point);
+                /* Fix (#2769): a Gold Mine's rocks go on 100 units below the ground, so the bare ground in front of
+                 * it counted as the mine. 1.29.2 hits a mesh only where it stands out of the terrain. */
+                if (!buried && tr.world && point.z < R_GetHeightAtPoint(point.x, point.y) - 1.0f) continue;
                 float const distance = Vector3_distance(&line->a, &point);
                 if (distance < best_distance) { best_distance = distance; best_point = point; hit = true; }
             }
@@ -284,7 +287,7 @@ bool MDLX_TraceWalkableSurface(renderEntity_t const *ent, line3_t const *line, v
     mdxModel_t const *model = ent->model->mdx;
     ent = MDLX_RemapTraceEntity(ent, model, &remapped);
     R_GetEntityMatrix(ent, &matmodel);
-    return MDLX_TraceModelMeshEx(ent, model, &matmodel, line, intersection);
+    return MDLX_TraceModelMeshEx(ent, model, &matmodel, line, true, intersection);
 }
 
 /* Retail 1.29.2 (0x919840 / 0x60e0f0) tests both visible selectable GEOS triangles and
@@ -298,7 +301,7 @@ bool MDLX_TraceModel(renderEntity_t const *ent, line3_t const *line, vec3_t *int
     mdxModel_t const *model = ent->model->mdx;
     ent = MDLX_RemapTraceEntity(ent, model, &remapped);
     R_GetEntityMatrix(ent, &matmodel);
-    if (MDLX_TraceModelMeshEx(ent, model, &matmodel, line, intersection)) {
+    if (MDLX_TraceModelMeshEx(ent, model, &matmodel, line, false, intersection)) {
         if (tier) *tier = R_TRACE_HIT_MESH;
         return true;
     }
