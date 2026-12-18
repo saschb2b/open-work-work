@@ -1,5 +1,14 @@
 # Build Menu, Training And Technology Availability
 
+An unfinished site rejects training even through `IssueImmediateOrderById`. In Lego Wars Classic 42o
+the 15-second wave trigger orders every Green Army Base to train, including sites still in their
+20-second build period ([#2887](https://github.com/saschb2b/open-work-work/issues/2887)).
+The shared training check uses the construction component before charging or reserving a queue slot.
+Damage alone never disables training. On Lost Temple, two 1.29.2 runs rejected a Footman order
+12 seconds after ordering a Barracks and accepted the same order at a finished Barracks.
+Reproduce with `python3 tools/oww.py parity unfinished-production --ensure` and
+`wc3_building.scripted_training_waits_for_construction`.
+
 Part of [Building construction](../building-construction.md).
 
 ## Contract
