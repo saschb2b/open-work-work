@@ -304,9 +304,8 @@ static void UI_FinishActionTransition(void) {
 }
 
 /* The lobby screen is shown, or is still being entered. */
-static bool UI_InLobby(void) {
-    return ui_current_screen == &gameSetupScreen || ui_state.transition_screen == &gameSetupScreen;
-}
+static bool UI_InLobby(void) { return ui_current_screen == &gameSetupScreen || ui_state.transition_screen == &gameSetupScreen; }
+static void UI_LeaveLanLobby(void) { if (UI_InLobby() && GameSetup_IsLanLobby()) mi.Cmd_ExecuteText("disconnect\n"); }
 
 /* Every menu route uses the same handoff, including commands issued at startup.
  * A loaded destination may prepare resources, but cannot replace outgoing content. */
@@ -317,7 +316,7 @@ bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(voi
      * dropped; a guest's frees its slot. Start leaves (after the countdown) through the map command's menu shutdown
      * (M_Shutdown, UI_ClearScreen) and keeps the session for the game. The
      * host's Cancel and Escape used to only switch screens: the server ran on, listed, with nobody hosting it. */
-    if (screen != &gameSetupScreen && UI_InLobby() && GameSetup_IsLanLobby()) mi.Cmd_ExecuteText("disconnect\n");
+    if (screen != &gameSetupScreen) UI_LeaveLanLobby();
     /* Prepare inactive data before returning to lobby/map command callers. Only
      * installation grants draw ownership, so preparation cannot flash controls. */
     if (screen && screen != ui_current_screen && screen != ui_state.transition_screen && screen->init) screen->init();
@@ -337,9 +336,7 @@ void M_TransitionToAction(void (*action)(void)) {
     UI_CloseGluePanel(UI_FinishActionTransition);
 }
 
-uiScreen_t *UI_GetCurrentScreen(void) {
-    return ui_current_screen;
-}
+uiScreen_t *UI_GetCurrentScreen(void) { return ui_current_screen; }
 
 BZ_HOST_HIDDEN void M_ShowMainMenu(void) {
     /* Backing out to the main menu ends a join in progress; at startup there is no screen yet and a
@@ -352,25 +349,23 @@ BZ_HOST_HIDDEN void M_ShowMainMenu(void) {
     UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowMainPanel);
 }
 
-void M_ShowSinglePlayerMenu(void) {
-    UI_RequestScreen(&singlePlayerMenuScreen, SinglePlayerMenu_Glue(), SinglePlayerMenu_ShowMain);
-}
+void M_ShowSinglePlayerMenu(void) { UI_RequestScreen(&singlePlayerMenuScreen, SinglePlayerMenu_Glue(), SinglePlayerMenu_ShowMain); }
 
 void M_ShowOptionsMenu(void) { UI_MenuOptionsGameplay_f(); }
 void M_ShowCreditsMenu(void) { UI_SetScreen(&creditsMenuScreen); }
 
-void M_ShowLanCreateMenu(void) {
-    UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM, .tab = 1 }, LAN_ShowCreate);
-}
+void M_ShowLanCreateMenu(void) { UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM, .tab = 1 }, LAN_ShowCreate); }
 
 /* One screen holds the map list, the player slots and the map info, as in the original client. */
 void M_ShowSinglePlayerSkirmishMenu(void) {
     if (ui_state.transition_action) return; /* the request would be refused: leave the list state alone */
+    UI_LeaveLanLobby(); /* Skirmish reuses gameSetupScreen, so UI_RequestScreen would not disconnect a LAN lobby (#2780) */
     LAN_PrepareSkirmish();
     UI_RequestScreen(&gameSetupScreen, (glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 }, NULL);
 }
 
 void M_ShowOnlineBrowserMenu(void) {
+    UI_LeaveLanLobby(); /* before setting online_mode=1, which hides GameSetup_IsLanLobby() (#2780) */
     if (mi.Online_Leave) mi.Online_Leave();
     if (mi.Cvar_Set) mi.Cvar_Set("online_mode", "1");
     if (mi.Online_Begin) mi.Online_Begin();

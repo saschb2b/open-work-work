@@ -580,10 +580,22 @@ for any other screen, `UI_RequestScreen` (`games/warcraft-3/menu/menu_main.c`) r
 goes through it: the host's Cancel (`menu_startserver`, back to the LAN create screen) and Escape
 (`menu_multiplayer`, the LAN list), a guest's Cancel and Escape (`menu_lobby_leave`), and a typed `menu_main`.
 On the host, `CL_Disconnect_f` (`client/cl_main.c`) then calls `SV_Shutdown`, which sends each guest
-`svc_disconnect` and leaves the server dead: `SV_NeedsFrame` is false, so nothing reads the server socket and
-`SV_LanInfo` answers no `info` query. The game is gone from every LAN list the next time that list asks. A host's
-`disconnect` in the lobby does not reset to the main menu; the menu that ran it picks the next screen. Release 0.2.0
-only changed screens, so the server kept running and stayed listed, the host's own list included.
+`svc_disconnect`, closes the `NS_SERVER` UDP socket (`NET_ConfigSource(NS_SERVER, false)`), clears `svs.lan_session`
+and leaves the server dead: `SV_NeedsFrame` is false, so nothing reads the server socket, no stale datagrams queue on
+`game_port`, and `SV_LanInfo` answers no `info` query. Switching away from a LAN lobby to `menu_online` or
+`menu_single_player_skirmish` runs `disconnect` before mutating `online_mode` or reusing `gameSetupScreen`, and
+`LANJoin_Init` waits until `lanJoinScreen` is installed before probing so a leaving host's queued `disconnect` shuts
+its server down before the browser broadcasts. Every lobby host command (`lobby_start_local`, `lobby_prepare`,
+`lobby_start`) switches a non-dedicated client back to `NA_LOOPBACK` via `CL_UseLoopback()`, `CL_DisconnectInternal`
+clears `cls.netchan.remote_address`, `CL_Disconnect_f` checks `SV_IsActive()` directly, and connecting to a remote
+host shuts down any active local server (`#2780`: previously, hosting after any prior remote UDP/EOS session left
+`remote_address` non-loopback so `CL_Disconnect_f` skipped `SV_Shutdown` and left a zombie lobby answering on LAN).
+Once a lobby starts (`ss_loading`, or `ss_game` with `svs.lobby.active`), `SV_DirectConnect` refuses ordinary remote
+connects (non-rejoin, non-observe) with `client_reject`, and re-hosting on a different map drops previous remote
+lobby guests with `svc_disconnect`. Internet mode (`online_mode` 1) closes `NS_SERVER` and ignores LAN UDP `info`
+queries. A host's `disconnect` in the lobby does not reset to the main menu; the menu that ran it picks the next
+screen. Release 0.2.0 only changed screens, so the server kept running and stayed listed, the host's own list
+included.
 
 A guest whose host left or removed it gets `svc_disconnect`, or the client timeout (`CL_TIMEOUT_MSEC`, 10 s) when
 that one unreliable packet is lost, and `menu_disconnected`. From a LAN guest's lobby that opens the LAN list with a
@@ -618,21 +630,33 @@ The `info` reply (`SV_LanInfoText`, `server/sv_lan.c`) is `info\n` and a `\key\v
 `players`, `maxplayers`, `speed`, `slots`, `options` (the lobby's game options word, which only the game's browser
 reads for the [observers tag](../games/warcraft-3/observers.md) and options summary, 0 for a running game), `host` (the host player's
 name, the loopback client's, after whom the game's browser names the game; empty on a dedicated server), `open` (the
-lobby's Open rows, from which the game's browser counts the taken slots; 0 for a running game), and for a
-running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name and a missing one reads
-as 0, so a key is added without a protocol bump: an older client skips it and an older host's games read as 0.
+lobby's Open rows, from which the game's browser counts the taken slots; 0 for a running game), `session` (a unique
+16-hex-digit 64-bit id generated per lobby in `SV_BeginLobby` and retained into `ss_game` so multi-homed hosts
+deduplicate across interfaces and running-game replies on any interface evict the lobby row immediately, `#2780`),
+and for a running game `game` and `away` ([rejoin](#lan-rejoin-protocol-29)). `CL_AddLANServer` reads each key by name
+and a missing one reads as 0/empty, so keys are added without a protocol bump: an older client skips `session` and an
+older host's games deduplicate by `address` (or `game` when running). When multiple interfaces answer with the same
+`session` (or `game`), `CL_AddLANServer` keeps the primary address stable to avoid selection flapping, upgrades from
+link-local `169.254.*` to a routable address, and fails over to a surviving interface if the previous one missed a
+probe. Cached entries also clear on `game_port` change, on `CL_BeginLoadingMap`, and when unseen past
+`CL_LAN_STALE_MSEC` (8 s) while the browser was closed.
 
 Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
 
 Tests: `menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations`,
-`menu_fdf.only_a_lan_lobby_ends_its_session_when_left`, `menu_fdf.lan_guest_whose_lobby_closed_lands_on_the_game_list`
-and `menu_fdf.lan_browser_refreshes_periodically_keeps_selection_and_drops_cancelled_game` (`make test-menu`) drive the
-real buttons, keys, timers and commands; `client_session.lan_refresh_expires_silent_hosts_after_missed_probes`
-(`make test-wc3-engine`) checks consecutive missed-probe expiry and recovery;
-`process_client_session.host_lobby_leave_unlists_the_game` and
-`process_client_session.lan_expiry_drops_cancelled_host_from_open_list` (`make test-wc3-map-launch`) host a UDP lobby,
-list it with a real `info` query, run the host's `disconnect` and check that the server stops answering and leaves an
-open list on periodic refresh.
+`menu_fdf.only_a_lan_lobby_ends_its_session_when_left`, `menu_fdf.lan_guest_whose_lobby_closed_lands_on_the_game_list`,
+`menu_fdf.lan_browser_refreshes_periodically_keeps_selection_and_drops_cancelled_game` and `menu_lan_teardown.*`
+(`make test-menu`) drive the real buttons, keys, timers and commands; `server_lan_session.*` (`make test-server-net`)
+checks session IDs, socket teardown, `online_mode` filtering, map re-host guest disconnect and post-start admission
+rejection; `client_session.lan_refresh_expires_silent_hosts_after_missed_probes`,
+`client_session.lan_list_deduplicates_multi_interface_replies_by_session_and_game` and
+`client_session.lan_list_clears_stale_entries_on_port_change_map_load_and_elapsed_time` (`make test-wc3-engine`)
+check multi-interface deduplication, failover and stale-cache expiry;
+`process_client_session.host_lobby_leave_unlists_the_game`,
+`process_client_session.lan_expiry_drops_cancelled_host_from_open_list` and
+`process_client_session.hosting_after_remote_session_uses_loopback_and_shuts_down_on_leave`
+(`make test-wc3-map-launch`) host a UDP lobby, list it with a real `info` query, verify loopback switching after a
+remote session, and check that leaving shuts down the server and closes the UDP port.
 
 A slot is published as `lobby_slot <slot> <visible> <map_player> <type> <race> <team> <color> <difficulty>
 <handicap> <name>`. `difficulty` is the game's AI level (Warcraft III's `aidifficulty`: 0 Easy, 1 Normal, 2

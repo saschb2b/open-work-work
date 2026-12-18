@@ -828,7 +828,9 @@ static void LANJoin_Init(void) {
     }
     if (lan.mode == LAN_MODE_BROWSER) {
         lan.selected_game[0] = '\0';
-        LAN_RequestServerRefresh();
+        /* Probe only once this screen is installed: UI_RequestScreen runs init before a leaving host's queued
+         * "disconnect" shuts down its local server, which would otherwise answer our own probe (#2780). */
+        if (UI_GetCurrentScreen() == &lanJoinScreen) LAN_RequestServerRefresh();
         LAN_LoadGames();
     } else {
         LAN_LoadMaps();
