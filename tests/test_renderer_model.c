@@ -1837,6 +1837,11 @@ TEST(renderer_model, mdx_ribbon_second_emit_same_frame_does_not_advance) {
     tr.viewDef.time = 1050;
     T_EQ(MDLX_EmitRibbonVertices(&model, &entity, &matrix, &ribbon, verts, 64), 6);
     T_EQ(model.ribbon_states->trails[0].count, 2);
+    /* A held model trails nothing: the Haunted Gold Mine's spirits flew round the building ghost (#2769). */
+    entity.flags = RF_MDX_EMISSION_PAUSED;
+    tr.viewDef.time = 1100;
+    MDLX_EmitRibbonVertices(&model, &entity, &matrix, &ribbon, verts, 64);
+    T_EQ(model.ribbon_states->trails[0].count, 2);
     MDLX_ForgetRibbonModel(&model);
     if (model.ribbon_states) {
         test_free(model.ribbon_states->trails);

@@ -2193,8 +2193,12 @@ static void CL_UpdateHover(float x, float y) {
         cl.hover_entity = 0;
         return;
     }
-    if (!CL_MouseOverGameplayUIAt((int)x, (int)y))
-        trace_hit = re.TraceEntity(&cl.viewDef, x, y, &entnum);
+    if (!CL_MouseOverGameplayUIAt((int)x, (int)y)) {
+        cl.pointer.world = (vec2_t){ x, y };
+        cl.pointer.waits = false;
+        /* A held structure takes the pointer: 1.29.2 marks no unit under it, with neither ring, name nor colour. */
+        if (!cl.cursorEntity) trace_hit = re.TraceEntity(&cl.viewDef, x, y, &entnum);
+    }
     if (trace_hit && (!Cvar_Integer("cl_hover_health_only", 1) || CL_CanHoverableEntity(entnum)))
         cl.hover_entity = entnum;
     else
@@ -2423,6 +2427,16 @@ bool CL_MouseOverGameplayUI(void) {
 
 static bool CL_MouseOverGameplayUIAt(int x, int y) {
     return SCR_LayoutHitTest(x, y) || CL_WindowMouseOver(x, y);
+}
+
+/* Where on the screen the held structure stands in for the pointer. Over the HUD the pointer is back, but as in 1.29.2
+ * a structure taken with a click on its button waits where the pointer left the world until it returns there. */
+bool CL_PlacementPointer(vec2_t *at) {
+    if (!cl.cursorEntity || !CL_GameplayInputReady()) return false;
+    if (cl.pointer.waits) *at = cl.pointer.world;
+    else if (CL_MouseOverGameplayUI()) return false;
+    else *at = mouse.origin;
+    return true;
 }
 
 bool CL_GameplayInputReady(void) {
@@ -2963,7 +2977,7 @@ void IN_SelectUp(void) {
         bool const location_target =
             (cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_LOCATION_POINT) != 0;
         if (location_target) {
-            if (re.TraceLocation(&cl.viewDef, r.x, r.y, &point)) {
+            if (CL_PlacementPoint(r.x, r.y, &point)) {
                 CL_ResetSelectClickChain();
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
                 SZ_Printf(&cls.netchan.message, "point %d %d%s", (int)point.x, (int)point.y, CL_HeldOrderWords());
@@ -4123,6 +4137,16 @@ TEST(client_input, name_only_entity_survives_default_hover_filter) {
     CL_UpdateHover(101, 202);
     T_EQ(cl.hover_entity, 0);
     cl.ents[7].current.flags = EF_HOVER_HEALTH;
+    CL_UpdateHover(101, 202);
+    T_EQ(cl.hover_entity, 7);
+    /* A held structure takes the pointer, and the world remembers where it was (#2769). */
+    entityState_t held = { .model = 1 };
+    cl.cursorEntity = &held; cl.pointer.waits = true;
+    CL_UpdateHover(103, 204);
+    T_EQ(cl.hover_entity, 0);
+    T_FEQ(cl.pointer.world.x, 103, 0.001f);
+    T_ASSERT(!cl.pointer.waits);
+    cl.cursorEntity = NULL;
     CL_UpdateHover(101, 202);
     T_EQ(cl.hover_entity, 7);
     cl.ents[7].current.flags |= EF_NOT_SELECTABLE;

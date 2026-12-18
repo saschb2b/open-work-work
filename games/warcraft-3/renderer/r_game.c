@@ -22,7 +22,7 @@ bool _W3M_UpdateMapFilePart(cstring_t name, mapFilePart_t const *part);
 void _W3M_DrawWorld(void);
 void _W3M_DrawShadowCasters(void);
 void _W3M_DrawAlphaSurfaces(void);
-bool _W3M_TraceLocation(viewDef_t const *viewdef, float x, float y, vec3_t *output);
+bool _W3M_TraceLine(line3_t const *gline, vec3_t *output);
 
 /* MMP v0 is a fixed little-endian header followed by 16-byte icon records. */
 typedef struct { uint32_t kind, x, y; color32_t bgra; } mmpIcon_t;
@@ -1990,7 +1990,7 @@ bool R_TraceLocation(viewDef_t const *viewdef, float x, float y, vec3_t *point) 
 
     if (!viewdef || !point) return false;
     line3_t const line = R_LineForScreenPoint(viewdef, x, y);
-    if (_W3M_TraceLocation(viewdef, x, y, &best)) {
+    if (_W3M_TraceLine(&line, &best)) {
         best_dist = Vector3_distance(&line.a, &best);
         have_hit = true;
     }

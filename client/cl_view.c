@@ -444,6 +444,30 @@ static void V_ClearScene(void) {
     cl.viewDef.splat_before_entity = 0;
 }
 
+/* A cursor without pathing predicates is a structure built on another one (WC3's Haunted Gold Mine): the ground does
+ * not matter, only the structure under the pointer. */
+static bool CL_CursorNeedsParent(void) {
+    return cl.cursorEntity && !EntityPathingPreviewPrevented(cl.cursorEntity->pathing_preview) &&
+           !EntityPathingPreviewRequired(cl.cursorEntity->pathing_preview);
+}
+
+/* The structure under the pointer that the held one goes on, or NULL. 1.29.2 asks what the pointer is over, as a hover
+ * does, not how near the ground point is (docs/games/warcraft-3/building-construction/placement-grid-preview.md). */
+static entityState_t const *CL_PlacementParentIn(viewDef_t const *view, float x, float y) {
+    uint32_t number = 0;
+    if (!CL_CursorNeedsParent() || !re.TraceEntity(view, x, y, &number) || number >= MAX_CLIENT_ENTITIES) return NULL;
+    entityState_t const *const state = &cl.ents[number].current;
+    return CL_GameCursorFitsOn(state) ? state : NULL;
+}
+
+/* Where a click at (x, y) puts the held structure: on the structure it goes on, else on the ground there. */
+bool CL_PlacementPoint(float x, float y, vec3_t *point) {
+    entityState_t const *const parent = CL_PlacementParentIn(&cl.viewDef, x, y);
+    if (!parent) return re.TraceLocation(&cl.viewDef, x, y, point);
+    *point = parent->origin;
+    return true;
+}
+
 static bool CL_CircleOverlapsSplatRect(entityState_t const *state, renderSplatRect_t const *rect) {
     float const x = MAX(rect->mins.x, MIN(rect->maxs.x, state->origin.x));
     float const y = MAX(rect->mins.y, MIN(rect->maxs.y, state->origin.y));
@@ -452,7 +476,7 @@ static bool CL_CircleOverlapsSplatRect(entityState_t const *state, renderSplatRe
     return dx * dx + dy * dy < state->collision * state->collision;
 }
 
-static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
+static void CL_AddBuildingPlacementGrid(vec3_t const *origin, entityState_t const *parent) {
     uint32_t const width = cl.cursorEntity->pathing_width;
     uint32_t const height = cl.cursorEntity->pathing_height;
     uint32_t const preview = cl.cursorEntity->pathing_preview;
@@ -464,15 +488,11 @@ static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
     float const half_height = height * cell_size * 0.5f;
     uint32_t const first_rect = view_state.num_splat_rects;
     uint32_t const remaining = MAX_RENDER_SPLAT_RECTS - first_rect;
-    bool const mine_blocked = CL_GameBuildCursorBlocked(origin);
+    bool const needs_parent = CL_CursorNeedsParent();
+    bool const all_blocked = needs_parent ? !parent : CL_GameBuildCursorBlocked(origin);
     color32_t const red = {255, 0, 0, 76}, green = {0, 255, 0, 76};
 
-    /* Zero preview flags deliberately suppress build-on-target structures until
-     * the client receives enough parent-target data to colour them truthfully. */
-    if (!width || !height || (!prevented && !required) ||
-        height > remaining || width > remaining / height) {
-        return;
-    }
+    if (!width || !height || height > remaining || width > remaining / height) return;
 
     FOR_LOOP(x, width) {
         FOR_LOOP(y, height) {
@@ -492,12 +512,12 @@ static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
             blocked = !CM_GetPathingFlagsAt(&sample, &pathing);
             if (!blocked) CL_GameModifyBuildPathing(&sample, &pathing);
             blocked = blocked || CL_GameBuildPathingBlocked(&sample, pathing, prevented, required);
-            rect.color = blocked || mine_blocked ? red : green;
+            rect.color = all_blocked || (blocked && !needs_parent) ? red : green;
             view_state.splat_rects[view_state.num_splat_rects++] = rect;
         }
     }
 
-    if (mine_blocked) return;
+    if (all_blocked || needs_parent) return;
 
     /* Only visit cells in the overlap. Published footprints include corners the old circle
      * missed. Use half-open bounds so an abutting edge never paints the next cell. */
@@ -513,6 +533,9 @@ static void CL_AddBuildingPlacementGrid(vec3_t const *origin) {
         state = &cl.ents[number].current;
         bool const box = state->pathing_width && state->pathing_height;
         if ((!box && state->collision <= 0.0f) || (state->flags & EF_NOT_SELECTABLE)) continue;
+        /* Units of the builder's own player step aside: 1.29.2 keeps the squares under them green, a paused one's too,
+         * and turns those under another player's red (#2769). */
+        if (!box && !(state->flags & EF_BUILDING) && state->player == cl.cursorEntity->player) continue;
         float const rx = box ? state->pathing_width * cell_size * 0.5f : state->collision;
         float const ry = box ? state->pathing_height * cell_size * 0.5f : state->collision;
         float const dx = state->origin.x - origin->x + half_width;
@@ -542,14 +565,24 @@ static void CL_AddBuilding(void) {
     if (!cl.cursorEntity->model)  /* 0 = no model registered */
         return;
 
+    vec2_t at;
+    if (!CL_PlacementPointer(&at))
+        return;
+
     renderEntity_t ent;
     memset(&ent, 0, sizeof(renderEntity_t));
-    
-    if (!re.TraceLocation(&cl.viewDef, mouse.origin.x, mouse.origin.y, &ent.origin)) {
-        return;
-    }
+    /* This frame's entities are not in cl.viewDef yet. */
+    viewDef_t view = cl.viewDef;
+    view.entities = view_state.entities;
+    view.num_entities = view_state.num_entities;
+    entityState_t const *const parent = CL_PlacementParentIn(&view, at.x, at.y);
 
-    CL_GameSnapBuildCursor(&ent.origin, cl.cursorEntity->pathing_width, cl.cursorEntity->pathing_height);
+    if (parent) {
+        ent.origin = parent->origin;
+    } else {
+        if (!re.TraceLocation(&cl.viewDef, at.x, at.y, &ent.origin)) return;
+        CL_GameSnapBuildCursor(&ent.origin, cl.cursorEntity->pathing_width, cl.cursorEntity->pathing_height);
+    }
     ent.origin.z = CM_GetHeightAtPoint(ent.origin.x, ent.origin.y);
     ent.scale = cl.cursorEntity->scale;
     ent.angle = cl.cursorEntity->angle;
@@ -562,8 +595,10 @@ static void CL_AddBuilding(void) {
     ent.oldframe = cl.cursorEntity->frame;
     ent.model = cl.models[cl.cursorEntity->model];
     ent.tint = MAKE(color32_t, 255, 255, 255, 255);
+    /* 1.29.2 holds the ghost still: three shots over 1.1 s were alike. The Haunted Gold Mine's spirits flew here. */
+    ent.flags = RF_MDX_EMISSION_PAUSED | RF_MDX_ANIMATION_PAUSED;
 
-    CL_AddBuildingPlacementGrid(&ent.origin);
+    CL_AddBuildingPlacementGrid(&ent.origin, parent);
     cl.viewDef.splat_before_entity = view_state.num_entities;
     view_state.entities[view_state.num_entities++] = ent;
 }

@@ -5,6 +5,7 @@
 #include "renderer/r_local.h"
 #include "renderer/r_game.h"
 #include "games/warcraft-3/renderer/mdx/r_mdx.h"
+#include "games/warcraft-3/renderer/w3m/r_war3map.h"
 #include <stdlib.h>
 
 extern int MDLX_ReadCLID(sizeBuf_t *sb, mdxModel_t *model);
@@ -255,6 +256,31 @@ TEST(renderer_picking, animated_and_parented_clid_shapes_follow_node_transforms)
     T_EQ(tier, R_TRACE_HIT_VOLUME);
     T_FEQ(hit.y, 140.0f, 0.5f);
 
+    tr = saved_tr;
+}
+
+/* 1.29.2 hits a mesh only where it stands out of the terrain (#2769): the bare ground in front of a Gold Mine, whose
+ * rocks go on 100 units below it, is not the mine. tools/parity/probes/input-place.j, hovered on a 20-pixel grid. */
+TEST(renderer_picking, a_mesh_under_the_ground_is_not_hit) {
+    struct render_globals saved_tr = tr;
+    static war3mapVertex_t vertices[9 * 9];
+    war3map_t map = { .width = 9, .height = 9, .center = { -512, -512 }, .vertices = vertices };
+    pickBoxGeo_t rock;
+    mdxModel_t mdx = { 0 };
+    model_t model = { .modeltype = ID_MDLX, .mdx = &mdx };
+    renderEntity_t ent = { .number = 1, .model = &model, .scale = 1.0f };
+    vec3_t hit = { 0 };
+    traceHitTier_t tier = R_TRACE_HIT_NONE;
+
+    tr.world = &map;
+    ent.origin.z = R_GetHeightAtPoint(0, 0);
+    pick_make_box_geo(&rock, (vec3_t){ -50, -50, -100 }, (vec3_t){ 50, 50, 40 }, -1, false);
+    mdx.geosets = &rock.geo;
+    line3_t const front = { { 0, -200, ent.origin.z + 100 }, { 0, 200, ent.origin.z - 300 } }; /* enters 50 below */
+    line3_t const top = { { 0, -200, ent.origin.z + 200 }, { 0, 200, ent.origin.z - 200 } };  /* enters at the top */
+    T_ASSERT(!MDLX_TraceModel(&ent, &front, &hit, &tier));
+    T_ASSERT(MDLX_TraceModel(&ent, &top, &hit, &tier));
+    T_EQ(tier, R_TRACE_HIT_MESH);
     tr = saved_tr;
 }
 

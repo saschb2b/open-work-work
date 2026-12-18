@@ -753,11 +753,14 @@ void UI_UpdateCursorPresentation(gameClient_t *client) {
             client->ps.stats[UI_PLAYERSTAT_CURSOR_IMAGE] = GI_ImageIndex(&gi, icon.art);
         }
     } else if (client->menu.on_entity_selected || client->menu.on_location_selected) {
-        client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION] = WC3_POINTER_TARGETING;
+        bool const places = S_TargetModePlacesBuilding(client);
+        /* 1.29.2 has no target pointer while a building is placed: the building over the world, the hand over the
+         * HUD (#2769). */
+        if (!places) client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION] = WC3_POINTER_TARGETING;
         if (client->menu.on_location_selected && !client->menu.on_entity_selected)
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_LOCATION_POINT;
         /* Only spells and Rally took the minimap's left click: with Move, Attack or Patrol it moved the view (#2901). */
-        if (!S_TargetModePlacesBuilding(client))
+        if (!places)
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_MINIMAP_POINT;
     }
 }

@@ -750,12 +750,17 @@ void CL_ParseLayout(sizeBuf_t *msg) {
 
 void CL_ParseCursor(sizeBuf_t *msg) {
     uint32_t bits = 0;
+    bool const held = cl.cursorEntity != NULL;
     SAFE_DELETE(cl.cursorEntity, MemFree);
     cl.cursorEntity = MemAlloc(sizeof(entityState_t));
     MSG_ReadEntityBits(msg, &bits);
     MSG_ReadDeltaEntity(msg, cl.cursorEntity, 0, bits);
     if (cl.cursorEntity->model == 0) {
         SAFE_DELETE(cl.cursorEntity, MemFree);
+        cl.pointer.waits = false;
+    } else if (!held) {
+        cl.hover_entity = 0; /* the pointer may rest on a unit as a build key is pressed */
+        cl.pointer.waits = (cl.pointer.world.x || cl.pointer.world.y) && CL_MouseOverGameplayUI();
     }
 }
 

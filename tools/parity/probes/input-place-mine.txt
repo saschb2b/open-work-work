@@ -1,0 +1,44 @@
+# The rest of input-place.j's cases (1024x768): where the Haunted Gold Mine's squares turn green round a mine, whether
+# a held ghost moves (three shots of one place), and a Tiny Great Hall's ghost. Copy build/parity/input-place away first.
+wait 8
+console s2
+wait 2
+move 512 300; key b; wait 0.5; key g; wait 1; shot hold-a
+wait 0.4; shot hold-b
+wait 0.7; shot hold-c
+move 660 240; wait 0.4; shot x660
+move 680 240; wait 0.4; shot x680
+move 700 240; wait 0.4; shot x700
+move 720 240; wait 0.4; shot x720
+move 740 240; wait 0.4; shot x740
+move 760 240; wait 0.4; shot x760
+move 780 240; wait 0.4; shot x780
+move 800 240; wait 0.4; shot x800
+move 820 240; wait 0.4; shot x820
+move 840 240; wait 0.4; shot x840
+move 860 240; wait 0.4; shot x860
+move 880 240; wait 0.4; shot x880
+move 775 130; wait 0.4; shot y130
+move 775 150; wait 0.4; shot y150
+move 775 170; wait 0.4; shot y170
+move 775 190; wait 0.4; shot y190
+move 775 210; wait 0.4; shot y210
+move 775 230; wait 0.4; shot y230
+move 775 250; wait 0.4; shot y250
+move 775 270; wait 0.4; shot y270
+move 775 290; wait 0.4; shot y290
+move 775 310; wait 0.4; shot y310
+move 775 330; wait 0.4; shot y330
+move 775 350; wait 0.4; shot y350
+key Escape; wait 0.5; key Escape; wait 0.5
+console s1
+wait 1
+move 512 300; key b; wait 0.5; key a; wait 1; shot altar-a
+wait 0.6; shot altar-b
+key Escape; wait 0.5; key Escape; wait 0.5
+console s4
+wait 2
+click 674 642; wait 1; shot item-slot
+move 512 400; wait 1; shot item-free
+move 250 250; wait 1; shot item-on-hall
+move 880 680; wait 1; shot item-on-card

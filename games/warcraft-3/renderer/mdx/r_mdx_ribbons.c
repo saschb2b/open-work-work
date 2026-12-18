@@ -261,7 +261,7 @@ uint32_t MDLX_EmitRibbonVertices(mdxModel_t *model, renderEntity_t const *entity
     if (ribbon->keytracks.TextureSlot)
         MDLX_GetModelKeytrackValue(model, ribbon->keytracks.TextureSlot, frame, &slot);
     MDLX_RibbonWorldEdge(model, ribbon, model_matrix, heightAbove, heightBelow, &above, &below);
-    if (visibility < EPSILON) rate = 0.0f;
+    if (visibility < EPSILON || (entity->flags & RF_MDX_EMISSION_PAUSED)) rate = 0.0f;
     rgba = (color32_t){
         (uint8_t)MIN(255, MAX(0, color.x * 255.0f + 0.5f)),
         (uint8_t)MIN(255, MAX(0, color.y * 255.0f + 0.5f)),
