@@ -262,7 +262,9 @@ TEST(wc3_rally, setrally_and_smart_store_point_and_widget_targets) {
     T_FEQ(resolved_point.y, 224.0f, 0.01f);
 }
 
-TEST(wc3_rally, explicitly_setting_producer_target_is_distinct_from_default) {
+/* Measured in retail 1.29.2 (#2875, docs/games/warcraft-3/rally-points.md): targeting the producer
+ * itself resets rally to the default RALLY_TARGET_SELF (GetUnitRallyPoint=(0,0), no order on trained units). */
+TEST(wc3_rally, setting_producer_as_target_restores_default) {
     edict_t *producer;
     edict_t *produced;
     edict_t *target = NULL;
@@ -273,10 +275,10 @@ TEST(wc3_rally, explicitly_setting_producer_target_is_distinct_from_default) {
     producer->data.UnitProfile = &rally_train_profile;
     T_ASSERT(G_SetRallyPoint(producer, &MAKE(vec2_t, 64.0f, 64.0f)));
     T_ASSERT(G_SetRallyEntity(producer, producer));
-    T_EQ(G_ResolveRallyTarget(producer, NULL, &target), RALLY_TARGET_ENTITY);
+    T_EQ(G_ResolveRallyTarget(producer, NULL, &target), RALLY_TARGET_SELF);
     T_ASSERT(target == producer);
-    T_ASSERT(G_ApplyRallyOrder(producer, produced));
-    T_ASSERT(produced->orders->follow_target == producer);
+    T_ASSERT(!G_ApplyRallyOrder(producer, produced));
+    T_NULL(produced->orders->follow_target);
 }
 
 TEST(wc3_rally, dead_unit_target_resets_to_producer) {

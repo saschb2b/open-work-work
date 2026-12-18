@@ -43,9 +43,14 @@ bool G_SetRallyPoint(edict_t *producer, vec2_t const *point) {
 
 bool G_SetRallyEntity(edict_t *producer, edict_t *target) {
     if (!G_UnitHasRally(producer) || !target || !target->inuse) return false;
-    /* Preserve an explicit click on the producer as an entity rally. The
-     * zero-initialized SELF state means untouched default and must remain a
-     * no-order handoff; an explicit self target is a Smart instruction. */
+    /* Retail 1.29.2 (#2875): targeting the producer itself (via right-click, CmdRally or script)
+     * restores the default self-rally (GetUnitRallyPoint=(0,0), GetUnitRallyUnit=producer, no order
+     * on trained units) while still letting the caller publish the issued target-order event. */
+    if (target == producer) {
+        G_ResetRallyTarget(producer);
+        G_RefreshRallyIndicatorForProducer(producer);
+        return true;
+    }
     rally_t *rally = G_AddRally(producer);
     *rally = (rally_t){ .component = rally->component, .type = RALLY_TARGET_ENTITY, .entity = target,
                         .entity_spawn_time = target->spawn_time };
@@ -61,13 +66,23 @@ static bool rally_click_uses_point(edict_t const *unit, edict_t const *widget) {
            !G_PlayerTreatsPlayerAsAlly(unit->s.player, widget->s.player);
 }
 
-bool G_IssueSmartWidgetClick(edict_t *unit, edict_t *widget, bool queued, uint32_t player, bool *targeted) {
-    /* A click on a plain neutral mine or an enemy rallies at the widget's origin (#1975). */
-    if (G_UnitHasRally(unit) && rally_click_uses_point(unit, widget))
-        return G_IssueUnitPointOrder(unit, "smart", &widget->s.origin2, queued, player, 0.0f);
-    if (!G_IssueUnitTargetOrder(unit, "smart", widget, queued, player)) return false;
-    *targeted = true;
+static bool rally_issue_widget_click(edict_t *unit, cstring_t order, edict_t *widget,
+                                     bool queued, uint32_t player, bool *targeted) {
+    /* Retail 1.29.2 (#1975, #2875): clicking a plain neutral mine or enemy unit with right-click
+     * (smart 851971) or CmdRally (setrally 851980) publishes the target-order event with the widget
+     * while storing a fixed point rally at the widget's origin (GetUnitRallyUnit == NULL). */
+    if (G_UnitHasRally(unit) && rally_click_uses_point(unit, widget)) {
+        if (!G_IssueUnitTargetOrder(unit, order, widget, queued, player)) return false;
+        G_SetRallyPoint(unit, &widget->s.origin2);
+        return true;
+    }
+    if (!G_IssueUnitTargetOrder(unit, order, widget, queued, player)) return false;
+    if (targeted) *targeted = true;
     return true;
+}
+
+bool G_IssueSmartWidgetClick(edict_t *unit, edict_t *widget, bool queued, uint32_t player, bool *targeted) {
+    return rally_issue_widget_click(unit, "smart", widget, queued, player, targeted);
 }
 
 static bool G_RallyEntityIsValid(edict_t *producer) {
@@ -218,8 +233,12 @@ static bool rally_selecttarget(edict_t *clent, edict_t *target) {
     /* The click names an entity number, and any in-use one was taken, seen or not (#2200): a player rallies on what
      * its cursor may hover, as the signal ping does. Scripts' rallies (G_SetRallyEntity) are the map's own. */
     if (!G_FowPlayerCanHoverEntity(clent->client->ps.number, target)) return false;
+    /* Fix (#2875): route CmdRally target clicks through setrally (851980) order dispatch so
+     * EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER fires and Gold Mine/enemy point conversion applies. */
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, producer) {
-        if (G_SetRallyEntity(producer, target)) any = true;
+        if (rally_issue_widget_click(producer, "setrally", target, clent->client->menu.order_queued,
+                                     clent->client->ps.number, NULL))
+            any = true;
     }
     if (any) G_PlayUISoundForPlayer(clent, "RallyPointPlace");
     return any;
@@ -229,14 +248,22 @@ static bool rally_selectlocation(edict_t *clent, vec2_t const *point) {
     bool any = false;
 
     if (!clent || !clent->client || !point) return false;
+    /* Fix (#2875): route CmdRally point clicks through setrally (851980) order dispatch so
+     * EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER fires identically to retail 1.29.2. */
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, producer) {
-        if (G_SetRallyPoint(producer, point)) any = true;
+        if (G_IssueUnitPointOrder(producer, "setrally", point, clent->client->menu.order_queued,
+                                  clent->client->ps.number, 0.0f))
+            any = true;
     }
     if (any) {
         G_SendPointConfirmation(clent, point, false);
         G_PlayUISoundForPlayer(clent, "RallyPointPlace");
     }
     return any;
+}
+
+bool G_RallyTargetModeActive(gameClient_t const *client) {
+    return client && client->menu.on_location_selected == rally_selectlocation;
 }
 
 BZ_COMMAND_PROC(AbilityRally) {

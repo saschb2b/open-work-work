@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "hud_local.h"
+#include "skills/rally_click.h"
 #include "hud_utils.h"
 #include "skills/s_skills.h"
 
@@ -755,7 +756,7 @@ void UI_UpdateCursorPresentation(gameClient_t *client) {
         client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION] = WC3_POINTER_TARGETING;
         if (client->menu.on_location_selected && !client->menu.on_entity_selected)
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_LOCATION_POINT;
-        if (S_SpellAcceptsMinimapPoint(client))
+        if (S_SpellAcceptsMinimapPoint(client) || G_RallyTargetModeActive(client))
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_MINIMAP_POINT;
     }
 }

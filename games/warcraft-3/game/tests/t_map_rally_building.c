@@ -9,6 +9,7 @@
  * Barracks had no Rally: a right-click on the ground with it selected did nothing and the footmen stood still. */
 
 #include "../g_local.h"
+#include "../units/upgrade_progress.h"
 #include "t_utils.h"
 #include "shared/test.h"
 
@@ -32,11 +33,18 @@ static unitModification_t ffr_barracks_mods[] = {
     { .modID = MAKEFOURCC('u','r','e','v'), .type = mod_int, .data = &ffr_revive },
     { .modID = MAKEFOURCC('u','a','b','i'), .type = mod_string, .data = "Adts,ACnr,ACav" },
     { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "mechanical,townhall" },
+    { .modID = MAKEFOURCC('u','u','p','t'), .type = mod_string, .data = "hkee" },
+};
+static unitModification_t ffr_tier2_mods[] = {
+    { .modID = MAKEFOURCC('u','t','r','a'), .type = mod_string, .data = "" },
+    { .modID = MAKEFOURCC('u','r','e','v'), .type = mod_int, .data = &ffr_revive },
+    { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "mechanical,townhall" },
 };
 static unitData_t ffr_original[] = {
-    { .originalUnitID = FFR_BARRACKS, .numbeOfModifications = 4, .modifications = ffr_barracks_mods },
+    { .originalUnitID = FFR_BARRACKS, .numbeOfModifications = 5, .modifications = ffr_barracks_mods },
+    { .originalUnitID = MAKEFOURCC('h','k','e','e'), .numbeOfModifications = 3, .modifications = ffr_tier2_mods },
 };
-static mapInfo_t ffr_mapinfo = { .num_originalUnits = 1, .originalUnits = ffr_original };
+static mapInfo_t ffr_mapinfo = { .num_originalUnits = 2, .originalUnits = ffr_original };
 
 /* The map's placement of the Barracks and its "Units Move to Rally Point" trigger, with the Blizzard.j wrappers
  * (TriggerRegisterEnterRectSimple, GetUnitsOfPlayerMatching, IssuePointOrderLocBJ...) spelled out in natives. */
@@ -69,6 +77,9 @@ static char const ffr_script[] =
     "endfunction\n"
     "function SpawnFootman takes nothing returns nothing\n"
     "    set footman = CreateUnit(Player(0), 'hfoo', 0.0, -300.0, 270.0)\n"
+    "endfunction\n"
+    "function ScriptSetRally takes real x, real y returns nothing\n"
+    "    call IssuePointOrderById(barracks, 851980, x, y)\n"
     "endfunction\n"
     "function main takes nothing returns nothing\n"
     "    local trigger t = CreateTrigger()\n"
@@ -190,6 +201,59 @@ TEST(wc3_map_rally_building, untouched_rally_leaves_spawns_standing) {
     T_ASSERT(rally_unit == f.barracks);
     footman = ffr_spawn_footman();
     if (footman) T_EQ(G_GetIssuedOrderId(footman), 0);
+    ffr_restore(f);
+}
+
+/* Footmen Frenzy FFA v7.60 / 9.0 AI: while the Barracks is upgrading to Tier 2, right-clicking or issuing
+ * setrally (851980) still updates the rally point, newly spawned footmen march there, and the rally persists
+ * once the upgrade completes (#2875). */
+TEST(wc3_map_rally_building, upgrading_barracks_accepts_rally_and_persists_after_upgrade) {
+    ffrFix_t f = ffr_install();
+    edict_t *footman;
+    edict_t *rally_unit = NULL;
+    vec2_t point;
+
+    if (!f.barracks) {
+        ffr_restore(f);
+        return;
+    }
+    research_t *study = G_AddResearch(f.barracks);
+    *study = (research_t){ .component = study->component, .upgrade = MAKEFOURCC('h','k','e','e'),
+                           .duration = 30.0f, .started = G_Time() };
+    T_ASSERT(G_BuildingUpgradeActive(f.barracks));
+
+    G_SelectEntity(f.client, f.barracks);
+    G_ClientCommand(f.clent, 3, (cstring_t[]){ "smartpoint", "800", "0" });
+    T_EQ(G_ResolveRallyTarget(f.barracks, &point, &rally_unit), RALLY_TARGET_POINT);
+    T_FEQ(point.x, FFR_RALLY_X, 0.01f);
+    T_FEQ(point.y, FFR_RALLY_Y, 0.01f);
+    T_NULL(rally_unit);
+
+    footman = ffr_spawn_footman();
+    if (footman) {
+        T_EQ(G_GetIssuedOrderId(footman), FFR_ATTACK);
+        T_ASSERT(footman->s.origin2.x > 0.0f);
+    }
+
+    jass_pushfunction(level.vm, jass_functionbyname(level.vm, "ScriptSetRally"));
+    jass_pushnumber(level.vm, 600.0f);
+    jass_pushnumber(level.vm, 128.0f);
+    jass_call(level.vm, 2);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_EQ(G_ResolveRallyTarget(f.barracks, &point, &rally_unit), RALLY_TARGET_POINT);
+    T_FEQ(point.x, 600.0f, 0.01f);
+    T_FEQ(point.y, 128.0f, 0.01f);
+
+    T_ASSERT(G_CompleteBuildingUpgrade(f.barracks));
+    T_EQ(G_ResolveRallyTarget(f.barracks, &point, &rally_unit), RALLY_TARGET_POINT);
+    T_FEQ(point.x, 600.0f, 0.01f);
+    T_FEQ(point.y, 128.0f, 0.01f);
+    if (footman) G_FreeEdict(footman);
+    footman = ffr_spawn_footman();
+    if (footman) {
+        T_EQ(G_GetIssuedOrderId(footman), FFR_ATTACK);
+        T_ASSERT(footman->s.origin2.x > 0.0f);
+    }
     ffr_restore(f);
 }
 

@@ -1082,17 +1082,11 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
         return G_ResolveCommandButtonCollisions(buttons, count, 0);
     }
 
-    /* In-place structure upgrades expose only Cancel while the existing edict
-     * is in its Birth/progress state, matching the construction-style command
-     * lock without treating the building as newly constructed. */
-    if (G_BuildingUpgradeActive(ent)) {
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancelBuild, false, 0);
-        return G_ResolveCommandButtonCollisions(buttons, count, 0);
-    }
-
-    /* Construction has its own command-card state.  Returning no buttons for
-     * every birth move made spawned Human buildings impossible to cancel. */
-    if (G_GetConstruction(ent)) {
+    /* Retail 1.29.2 (#2875): upgrading and constructing rally-capable structures expose
+     * CmdRally (3,1) alongside CmdCancelBuild (3,2) instead of hiding Rally. */
+    if (G_BuildingUpgradeActive(ent) || G_GetConstruction(ent)) {
+        if (G_UnitHasRally(ent))
+            G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
         G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancelBuild, false, 0);
         return G_ResolveCommandButtonCollisions(buttons, count, 0);
     }
