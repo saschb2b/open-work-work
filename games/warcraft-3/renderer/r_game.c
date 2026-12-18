@@ -2775,17 +2775,19 @@ void R_RenderModel(renderEntity_t const *entity) {
     }
 }
 
-bool R_TraceModel(renderEntity_t const *entity, line3_t const *line, float *distance) {
+bool R_TraceModel(renderEntity_t const *entity, line3_t const *line, traceHit_t *hit) {
     vec3_t intersection;
+    traceHitTier_t tier = R_TRACE_HIT_NONE;
 
     if (!entity || !entity->model || entity->model->modeltype != ID_MDLX) {
         return false;
     }
-    if (!MDLX_TraceModel(entity, line, &intersection)) {
+    if (!MDLX_TraceModel(entity, line, &intersection, &tier)) {
         return false;
     }
-    if (distance) {
-        *distance = Vector3_distance(&line->a, &intersection);
+    if (hit) {
+        hit->distance = Vector3_distance(&line->a, &intersection);
+        hit->tier = tier;
     }
     return true;
 }

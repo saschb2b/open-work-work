@@ -89,7 +89,20 @@ void R_RenderModel(renderEntity_t const *entity);
 /* End of R_DrawEntities: draw what the game renderer deferred during the pass (WC3 batches units into
  * instanced draws). Runs before alpha surfaces, so deferred opaque models still sit under water. */
 void R_FinishEntities(void);
-bool R_TraceModel(renderEntity_t const *entity, line3_t const *line, float *distance);
+/* World-ray model hit priority; higher tiers beat lower tiers regardless of distance,
+ * so exact visible geometry wins over coarse collision volumes. */
+typedef enum {
+    R_TRACE_HIT_NONE = 0,
+    R_TRACE_HIT_VOLUME = 1,
+    R_TRACE_HIT_MESH = 2,
+} traceHitTier_t;
+
+typedef struct {
+    float distance;
+    traceHitTier_t tier;
+} traceHit_t;
+
+bool R_TraceModel(renderEntity_t const *entity, line3_t const *line, traceHit_t *hit);
 bool R_GetEntityBounds(renderEntity_t const *entity, box3_t *bounds);
 /* As above, but return the exact matrix used to select the model bounds.
  * A false result leaves matrix unspecified (the caller uses sphere fallback). */

@@ -49,22 +49,32 @@ bool R_TraceEntity(viewDef_t const *viewdef, float x, float y, uint32_t *number)
     if (!viewdef || !number) {
         return false;
     }
+    /* Sync tr.viewDef for pose/billboard evaluation during picking, then restore so input
+     * queries never mutate renderer state across views or tests. */
+    viewDef_t const saved_view = tr.viewDef;
+    tr.viewDef = *viewdef;
     line3_t const line = R_LineForScreenPoint(viewdef, x, y);
-    float best = FLT_MAX;
+    traceHitTier_t best_tier = R_TRACE_HIT_NONE;
+    float best_dist = FLT_MAX;
     uint32_t best_number = 0;
 
     FOR_LOOP(i, viewdef->num_entities) {
         renderEntity_t *ent = &viewdef->entities[i];
-        float distance;
+        traceHit_t hit = { 0 };
 
         if (!ent->number || !ent->model || (ent->flags & (RF_HIDDEN | RF_NOT_SELECTABLE))) {
             continue;
         }
-        if (R_TraceModel(ent, &line, &distance) && distance < best) {
-            best = distance;
+        /* Higher hit tiers (direct visible mesh) beat lower tiers (coarse collision volume);
+         * nearest distance breaks ties within the same tier. */
+        if (R_TraceModel(ent, &line, &hit) && hit.tier > R_TRACE_HIT_NONE &&
+            (hit.tier > best_tier || (hit.tier == best_tier && hit.distance < best_dist))) {
+            best_tier = hit.tier;
+            best_dist = hit.distance;
             best_number = ent->number;
         }
     }
+    tr.viewDef = saved_view;
     if (best_number) {
         *number = best_number;
         return true;

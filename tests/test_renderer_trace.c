@@ -4,9 +4,22 @@
 
 refImport_t ri;
 
+static struct {
+    uint32_t number;
+    traceHit_t hit;
+} test_trace_mocks[8];
+static uint32_t test_trace_mock_count;
+
 size2_t R_GetWindowSize(void) { return (size2_t){ 1024, 768 }; }
-bool R_TraceModel(renderEntity_t const *ent, line3_t const *line, float *distance) {
-    (void)ent; (void)line; (void)distance; return false;
+bool R_TraceModel(renderEntity_t const *ent, line3_t const *line, traceHit_t *hit) {
+    (void)line;
+    FOR_LOOP(i, test_trace_mock_count) {
+        if (test_trace_mocks[i].number == ent->number) {
+            if (hit) *hit = test_trace_mocks[i].hit;
+            return test_trace_mocks[i].hit.tier != R_TRACE_HIT_NONE;
+        }
+    }
+    return false;
 }
 
 TEST(renderer_view, box_candidates_prioritize_player_and_allied_units) {
@@ -79,4 +92,48 @@ TEST(renderer_view, wc3_viewport_ray_unprojects_offcenter_clicks_exactly) {
         T_FEQ(hit.y, world_points[i].y, 0.05f);
         T_FEQ(hit.z, world_points[i].z, 0.05f);
     }
+}
+
+/* Retail 1.29.2 ranks direct GEOS mesh hits above CLID-only volume hits regardless of
+ * distance, breaks ties within the same tier by nearest distance, skips hidden/unselectable
+ * entities, and leaves tr.viewDef unchanged after picking. */
+TEST(renderer_view, trace_entity_ranks_mesh_above_volume_and_restores_view) {
+    model_t model = { 0 };
+    renderEntity_t entities[4] = {
+        { .number = 10, .model = &model },
+        { .number = 20, .model = &model },
+        { .number = 30, .model = &model, .flags = RF_HIDDEN },
+        { .number = 40, .model = &model, .flags = RF_NOT_SELECTABLE },
+    };
+    viewDef_t view = { .entities = entities, .num_entities = 4, .viewport = { 0, 0, 1, 1 }, .time = 4200 };
+    viewDef_t prev_view = { .time = 999 };
+    uint32_t picked = 0;
+
+    Matrix4_identity(&view.viewProjectionMatrix);
+    tr.viewDef = prev_view;
+
+    /* Farther MESH hit (20) beats closer VOLUME hit (10); hidden (30) and unselectable (40) are ignored. */
+    test_trace_mocks[0] = (typeof(test_trace_mocks[0])){ 10, { .distance = 50.0f, .tier = R_TRACE_HIT_VOLUME } };
+    test_trace_mocks[1] = (typeof(test_trace_mocks[0])){ 20, { .distance = 400.0f, .tier = R_TRACE_HIT_MESH } };
+    test_trace_mocks[2] = (typeof(test_trace_mocks[0])){ 30, { .distance = 10.0f, .tier = R_TRACE_HIT_MESH } };
+    test_trace_mocks[3] = (typeof(test_trace_mocks[0])){ 40, { .distance = 5.0f, .tier = R_TRACE_HIT_MESH } };
+    test_trace_mock_count = 4;
+    T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(picked, 20u);
+    T_EQ(tr.viewDef.time, 999u);
+
+    /* Same tier (MESH vs MESH) picks nearest distance. */
+    test_trace_mocks[0].hit = (traceHit_t){ .distance = 120.0f, .tier = R_TRACE_HIT_MESH };
+    T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(picked, 10u);
+
+    /* Same tier (VOLUME vs VOLUME) picks nearest distance. */
+    test_trace_mocks[0].hit = (traceHit_t){ .distance = 300.0f, .tier = R_TRACE_HIT_VOLUME };
+    test_trace_mocks[1].hit = (traceHit_t){ .distance = 150.0f, .tier = R_TRACE_HIT_VOLUME };
+    T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(picked, 20u);
+
+    test_trace_mock_count = 0;
+    T_ASSERT(!R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(tr.viewDef.time, 999u);
 }

@@ -153,9 +153,9 @@ static int MDLX_CompareGeosetDrawOrder(void const *a, void const *b) {
     return 0;
 }
 
-static bool MDLX_IsGeosetVisible(mdxModel_t const *model,
-                                 mdxGeoset_t const *geoset,
-                                 uint32_t frame)
+bool MDLX_IsGeosetVisible(mdxModel_t const *model,
+                          mdxGeoset_t const *geoset,
+                          uint32_t frame)
 {
     if (geoset->geosetAnim) {
         vec4_t geosetColor = MDLX_EvaluateGeosetColor(model, geoset, frame);
@@ -481,137 +481,6 @@ uint32_t MDLX_RemapAnimation(mdxModel_t const *model, uint32_t frame, cstring_t 
         }
     }
     return frame;
-}
-
-static bool MDLX_TraceModelMesh(renderEntity_t const *ent, line3_t const *line, vec3_t *intersection) {
-    mat4_t invmodel, matmodel;
-    vec3_t best_point = { 0 };
-    float best_distance = FLT_MAX;
-    bool hit = false;
-    mdxModel_t const *model;
-
-    if (!ent || !line || !ent->model)
-        return false;
-    model = ent->model->mdx;
-    if (!model)
-        return false;
-
-    R_GetEntityMatrix(ent, &matmodel);
-    Matrix4_inverse(&matmodel, &invmodel);
-    line3_t linelocal = {
-        Matrix4_multiply_vector3(&invmodel, &line->a),
-        Matrix4_multiply_vector3(&invmodel, &line->b),
-    };
-
-    /* Warsmash's walkable-object height query calls
-     * intersectRayWithCollision(..., true, true), which means "only use the
-     * visible/selectable mesh" even when authored CollisionShapes exist.
-     * Keep that behavior separate from normal model picking, where WC3 uses
-     * CollisionShapes preferentially. */
-    FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
-        box3_t box;
-        vec3_t bounds_hit;
-
-        if ((geoset->selectable & 4) ||
-            !MDLX_IsGeosetVisible(model, geoset, ent->frame))
-            continue;
-
-        box = (box3_t) {
-            .min = *(vec3_t const *)&geoset->default_bounds.box.min,
-            .max = *(vec3_t const *)&geoset->default_bounds.box.max,
-        };
-        if (!Line3_intersect_box3(&linelocal, &box, &bounds_hit))
-            continue;
-
-        FOR_LOOP(i, geoset->num_triangles / 3) {
-            vec3_t local_point;
-            triangle3_t tri = {
-                .a = geoset->vertices[geoset->triangles[i*3+0]],
-                .b = geoset->vertices[geoset->triangles[i*3+1]],
-                .c = geoset->vertices[geoset->triangles[i*3+2]],
-            };
-            if (Line3_intersect_triangle(&linelocal, &tri, &local_point)) {
-                vec3_t const point = Matrix4_multiply_vector3(&matmodel, &local_point);
-                float const distance = Vector3_distance(&line->a, &point);
-                if (distance < best_distance) {
-                    best_distance = distance;
-                    best_point = point;
-                    hit = true;
-                }
-            }
-        }
-    }
-
-    if (hit && intersection)
-        *intersection = best_point;
-    return hit;
-}
-
-bool MDLX_TraceWalkableSurface(renderEntity_t const *ent, line3_t const *line, vec3_t *intersection) {
-    return MDLX_TraceModelMesh(ent, line, intersection);
-}
-
-bool MDLX_TraceModel(renderEntity_t const *ent, line3_t const *line, vec3_t *intersection) {
-    mat4_t invmodel, matmodel;
-    vec3_t best_point = { 0 };
-    float best_distance = FLT_MAX;
-    bool hit = false;
-    mdxModel_t const *model;
-
-    if (!ent || !line || !ent->model)
-        return false;
-    model = ent->model->mdx;
-    if (!model)
-        return false;
-
-    R_GetEntityMatrix(ent, &matmodel);
-    Matrix4_inverse(&matmodel, &invmodel);
-    line3_t linelocal = {
-        Matrix4_multiply_vector3(&invmodel, &line->a),
-        Matrix4_multiply_vector3(&invmodel, &line->b),
-    };
-
-    if (model->collisionShapes) {
-        FOR_EACH_LIST(mdxCollisionShape_t, collisionShape, model->collisionShapes) {
-            vec3_t point;
-            bool shape_hit = false;
-
-            if (collisionShape->type == SHAPETYPE_BOX) {
-                box3_t box = {
-                    .min = collisionShape->vertex[0],
-                    .max = collisionShape->vertex[1],
-                };
-                vec3_t local_point;
-                if (Line3_intersect_box3(&linelocal, &box, &local_point)) {
-                    point = Matrix4_multiply_vector3(&matmodel, &local_point);
-                    shape_hit = true;
-                }
-            } else if (collisionShape->type == SHAPETYPE_SPHERE) {
-                vec3_t center;
-                memcpy(&center, &collisionShape->vertex[0], sizeof(vec3_t));
-                sphere3_t sphere = {
-                    .center = Matrix4_multiply_vector3(&matmodel, &center),
-                    .radius = collisionShape->radius * ent->scale,
-                };
-                shape_hit = Line3_intersect_sphere3(line, &sphere, &point);
-            }
-
-            if (shape_hit) {
-                float const distance = Vector3_distance(&line->a, &point);
-                if (distance < best_distance) {
-                    best_distance = distance;
-                    best_point = point;
-                    hit = true;
-                }
-            }
-        }
-    } else {
-        return MDLX_TraceModelMesh(ent, line, intersection);
-    }
-
-    if (hit && intersection)
-        *intersection = best_point;
-    return hit;
 }
 
 /* The texture that replaceable texture slots resolve to for this entity, and the slot it replaces. */
