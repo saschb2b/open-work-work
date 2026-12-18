@@ -7,6 +7,7 @@
 #define BZ_STATS_URL "https://" BZ_STATS_HOST "/api/send"
 #define BZ_STATS_SITE "1d2ce6ba-b6ea-41ec-9252-61b364d9dc30"
 #define BZ_STATS_CAP 8 // events waiting for a slow connection, never saved to disk
+#define BZ_STATS_SHUTDOWN_WAIT_MS 500 // milliseconds; bounded wait at exit so a stuck network call never freezes shutdown
 
 static cstring_t const stats_names[] = {
     [STATS_LAUNCHER] = "launcher-open",
@@ -19,10 +20,10 @@ static cstring_t const stats_names[] = {
 };
 
 static struct {
-    SDL_Thread *thread;
     SDL_sem *ready;
     SDL_SpinLock lock;
-    SDL_atomic_t stop;
+    SDL_atomic_t stop, running;
+    bool started;
     statsEvent_t queue[BZ_STATS_CAP];
     unsigned head, count;
     PATHSTR path;
@@ -83,29 +84,41 @@ static void stats_send(statsEvent_t event) {
 static int SDLCALL stats_worker(void *unused) {
     (void)unused;
     while (!SDL_SemWait(stats.ready)) {
-        if (SDL_AtomicGet(&stats.stop)) return 0;
+        if (SDL_AtomicGet(&stats.stop)) break;
         SDL_AtomicLock(&stats.lock);
+        if (!stats.count) {
+            SDL_AtomicUnlock(&stats.lock);
+            continue;
+        }
         statsEvent_t const event = stats.queue[stats.head];
         stats.head = (stats.head + 1) % BZ_STATS_CAP;
         stats.count--;
         SDL_AtomicUnlock(&stats.lock);
         stats_send(event);
     }
-    fprintf(stderr, "Statistics: worker stopped (%s)\n", SDL_GetError());
-    return 1;
+    SDL_AtomicSet(&stats.running, 0);
+    return 0;
 }
 
 void CL_StatisticsEvent(statsEvent_t event) {
     if (CL_StatisticsChoice() != STATS_ON) return;
-    if (!stats.thread) {
+    if (!stats.started) {
         if (!stats_path(stats.path)) return;
+        SDL_AtomicSet(&stats.stop, 0);
         stats.ready = SDL_CreateSemaphore(0);
-        if (stats.ready) stats.thread = SDL_CreateThread(stats_worker, "statistics", NULL);
-        if (!stats.thread) {
+        SDL_Thread *thread = NULL;
+        if (stats.ready) {
+            SDL_AtomicSet(&stats.running, 1);
+            thread = SDL_CreateThread(stats_worker, "statistics", NULL);
+        }
+        if (!thread) {
             fprintf(stderr, "Statistics: cannot start worker (%s)\n", SDL_GetError());
-            if (stats.ready) SDL_DestroySemaphore(stats.ready);
+            SDL_AtomicSet(&stats.running, 0);
+            if (stats.ready) SDL_DestroySemaphore(stats.ready), stats.ready = NULL;
             return;
         }
+        SDL_DetachThread(thread);
+        stats.started = true;
     }
     SDL_AtomicLock(&stats.lock);
     if (stats.count == BZ_STATS_CAP) {
@@ -118,11 +131,15 @@ void CL_StatisticsEvent(statsEvent_t event) {
     SDL_SemPost(stats.ready);
 }
 
+/* Stop the detached worker with a bounded wait: previously SDL_WaitThread blocked shutdown for the entire duration of
+ * a stalled HTTP request. A worker still blocked in the OS keeps its state until process exit. */
 void CL_StatisticsShutdown(void) {
-    if (!stats.thread) return;
+    if (!stats.started) return;
     SDL_AtomicSet(&stats.stop, 1);
     SDL_SemPost(stats.ready);
-    SDL_WaitThread(stats.thread, NULL);
+    for (uint32_t waited = 0; SDL_AtomicGet(&stats.running) && waited < BZ_STATS_SHUTDOWN_WAIT_MS; waited += 5)
+        SDL_Delay(5);
+    if (SDL_AtomicGet(&stats.running)) return;
     SDL_DestroySemaphore(stats.ready);
     memset(&stats, 0, sizeof(stats));
 }

@@ -3083,6 +3083,7 @@ TEST(client_session, udp_connect_request_is_resent_until_answered) {
 /* Quitting (the window closed, Alt+F4, "quit") tells the server too, as Q2's CL_Quit_f does: a LAN guest that quit
  * from the host's lobby used to keep its slot until the host's lobby timeout. */
 void CL_Shutdown(void) {
+    CL_UpdateCancel();
     CL_StatisticsShutdown();
     CL_UpdateShutdown();
     CL_MapSiteShutdown();

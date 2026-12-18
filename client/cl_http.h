@@ -30,6 +30,23 @@ typedef struct {
 /* What every request says it is: the project and where to find it, so a site's operator can reach us. */
 #define HTTP_USER_AGENT "OpenWorkWork/" BZ_VERSION " (+https://github.com/" UPD_REPO ")"
 
+/* Next bounded poll slice (ms) for an async wait subject to an optional total hop budget (rem_ms) and per-operation
+ * timeout (op_ms), capped at poll_ms so cancellation is observed promptly. Sets *timed_out when either budget expires. */
+static inline uint32_t HTTP_WaitBudgetMs(uint32_t elapsed_ms, uint32_t rem_ms, uint32_t op_elapsed_ms,
+                                         uint32_t op_ms, uint32_t poll_ms, bool *timed_out) {
+    uint32_t left = poll_ms;
+    *timed_out = false;
+    if (rem_ms) {
+        if (elapsed_ms >= rem_ms) return *timed_out = true, 0u;
+        if (rem_ms - elapsed_ms < left) left = rem_ms - elapsed_ms;
+    }
+    if (op_ms) {
+        if (op_elapsed_ms >= op_ms) return *timed_out = true, 0u;
+        if (op_ms - op_elapsed_ms < left) left = op_ms - op_elapsed_ms;
+    }
+    return left;
+}
+
 bool HTTP_Available(void);
 bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz);
 bool HTTP_PostJSON(cstring_t url, httpRequest_t *req, char err[256]);

@@ -350,15 +350,20 @@ static void CL_UpdateCheck_f(void) {
 }
 
 static void CL_UpdateInstall_f(void) {
-    bool known;
+    bool known, checked;
     char why[sizeof(upd.why_not)];
-    CL_UpdateEnsureInstallChecked();
     SDL_LockMutex(upd.lock);
-    known = upd.known;
+    known = upd.known, checked = upd.install_checked;
     strlcpy(why, upd.why_not, sizeof(why));
     SDL_UnlockMutex(upd.lock);
-    if (!known) UPD_SAY("update: no newer release known (update_check looks)");
-    else if (why[0]) UPD_SAY("update: this copy cannot update itself: %s", why);
+    if (!known) { UPD_SAY("update: no newer release known (update_check looks)"); return; }
+    if (!checked) {
+        CL_UpdateEnsureInstallChecked();
+        SDL_LockMutex(upd.lock);
+        strlcpy(why, upd.why_not, sizeof(why));
+        SDL_UnlockMutex(upd.lock);
+    }
+    if (why[0]) UPD_SAY("update: this copy cannot update itself: %s", why);
     else if (!CL_UpdateStart(CL_UpdateInstallThread, "update-install", NULL)) UPD_SAY("update: busy");
     else {
         SDL_LockMutex(upd.lock);
@@ -475,10 +480,16 @@ void CL_UpdateStartPending(void) {
     if (start) CL_UpdateStart(CL_UpdateCheckThread, "update-check", NULL);
 }
 
-/* At exit: stop a running request (libcurl checks every second), waiting at most UPD_SHUTDOWN_WAIT_MS. */
-void CL_UpdateShutdown(void) {
+/* Signal any pending or running update request to stop immediately without waiting (CL_LauncherEnd, CL_Shutdown). */
+void CL_UpdateCancel(void) {
     if (upd.lock) SDL_LockMutex(upd.lock), upd.auto_pending = false, SDL_UnlockMutex(upd.lock);
     SDL_AtomicSet(&upd.cancel, 1);
+}
+
+/* At exit: stop a running request (async WinHTTP checks every 25 ms, libcurl every second), waiting at most
+ * UPD_SHUTDOWN_WAIT_MS. */
+void CL_UpdateShutdown(void) {
+    CL_UpdateCancel();
     for (uint32_t waited = 0; SDL_AtomicGet(&upd.busy) && waited < UPD_SHUTDOWN_WAIT_MS; waited += 10) SDL_Delay(10);
 }
 
