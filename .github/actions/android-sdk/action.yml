@@ -1,0 +1,24 @@
+name: Android SDK and SDL2
+description: Set up JDK 21, cached Android SDK (API 35, build-tools 35.0.1, NDK 28.2.13676358), and pinned SDL2-2.32.10.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: "21"
+    - name: Cache Android SDK
+      uses: actions/cache@v6
+      with:
+        path: build/android/sdk
+        key: android-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/android/setup_sdk.sh') }}
+    - name: Cache pinned SDL2 source
+      uses: actions/cache@v6
+      with:
+        path: build/android/SDL2-2.32.10
+        key: android-sdl2-2.32.10-5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
+    - name: Install Android SDK and SDL2
+      shell: bash
+      run: |
+        bash tools/android/setup_sdk.sh
+        echo "ANDROID_HOME=${{ github.workspace }}/build/android/sdk" >> "$GITHUB_ENV"

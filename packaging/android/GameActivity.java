@@ -1,9 +1,15 @@
 package io.github.saschb2b.openworkwork;
 
+import android.content.Intent;
+import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.WindowManager;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import android.content.Intent;
 import org.libsdl.app.SDLActivity;
 
 /** SDL owns the native thread and lifecycle; game logic remains in its own library. */
@@ -12,6 +18,50 @@ public class GameActivity extends SDLActivity {
         return new String[] { "SDL2", "realm_shared", "realm_sheet", "realm_jass", "realm_renderer",
             "realm_game", "realm_menu", "warcraft3" };
     }
+
+    @Override protected void onCreate(Bundle state) {
+        /* Deliver Android hardware/gesture Back as SDLK_AC_BACK (-> K_ESCAPE) instead of
+         * abruptly killing an active match; normal Exit Game still terminates cleanly. */
+        try {
+            Os.setenv("SDL_ANDROID_TRAP_BACK_BUTTON", "1", true);
+        } catch (ErrnoException ignored) {
+            /* Fall back to SDL's default Back handling if setenv fails. */
+        }
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    /** Translate Linux hid-nintendo D-pad scan codes (0x220..0x223) reported as KEYCODE_UNKNOWN
+     *  so SDL2's Android gamepad driver receives them on Joy-Con and similar controllers. */
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        int dpad = event.getKeyCode() == KeyEvent.KEYCODE_UNKNOWN ? dpadFromScanCode(event) : 0;
+        if (dpad != 0) {
+            event = new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(), dpad,
+                event.getRepeatCount(), event.getMetaState(), event.getDeviceId(), event.getScanCode(),
+                event.getFlags(), event.getSource());
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    static int dpadFromScanCode(KeyEvent event) {
+        int source = event.getSource();
+        if ((source & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
+            && (source & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return 0;
+        switch (event.getScanCode()) {
+        case 0x220: return KeyEvent.KEYCODE_DPAD_UP;
+        case 0x221: return KeyEvent.KEYCODE_DPAD_DOWN;
+        case 0x222: return KeyEvent.KEYCODE_DPAD_LEFT;
+        case 0x223: return KeyEvent.KEYCODE_DPAD_RIGHT;
+        default: return 0;
+        }
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        /* Isolated :game process: ensure stale native statics never survive an Activity finish. */
+        if (isFinishing()) System.exit(0);
+    }
+
     @Override protected String[] getLibraries() {
         if (!getIntent().getBooleanExtra("smoke", false)) return libraries();
         ArrayList<String> libs = new ArrayList<>(Arrays.asList(libraries()));

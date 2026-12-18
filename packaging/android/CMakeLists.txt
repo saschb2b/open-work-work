@@ -24,6 +24,8 @@ target_link_options(main PRIVATE -Wl,--gc-sections -Wl,--no-undefined)
 target_link_libraries(main PRIVATE SDL2::SDL2 GLESv3 log m)
 
 option(BZ_ANDROID_GAME "Build the Warcraft III runtime instead of the shader probe" OFF)
+option(BZ_ANDROID_SMOKE "Build test-only librealm_smoke.so for debug instrumentation APKs" ON)
+set(OWW_VERSION "dev" CACHE STRING "Open Work Work version string baked into BZ_VERSION")
 if(BZ_ANDROID_GAME)
     # ELF binding keeps game/menu private FDF registries and world globals independent,
     # just as the desktop DLLs and iPad frameworks do.
@@ -45,7 +47,7 @@ if(BZ_ANDROID_GAME)
         # Desktop release keeps assertions (including the JASS loop bound); CMake release adds NDEBUG.
         target_compile_options(${name} PRIVATE -Wall -Wmisleading-indentation -fno-common -UNDEBUG)
         target_link_options(${name} PRIVATE -Wl,-Bsymbolic -Wl,--no-undefined)
-        target_compile_definitions(${name} PRIVATE WC3 USE_FOGOFWAR BZ_GL_ES3 BZ_MSAA_SAMPLES=0 BZ_GAME="warcraft-3")
+        target_compile_definitions(${name} PRIVATE WC3 USE_FOGOFWAR BZ_GL_ES3 BZ_MSAA_SAMPLES=0 BZ_GAME="warcraft-3" BZ_VERSION="${OWW_VERSION}")
     endfunction()
     file(GLOB_RECURSE shared CONFIGURE_DEPENDS "${REALM_ROOT}/shared/*.c")
     list(REMOVE_ITEM shared "${REALM_ROOT}/shared/test.c")
@@ -69,19 +71,23 @@ if(BZ_ANDROID_GAME)
         target_link_libraries(realm_${mod} PRIVATE realm_shared realm_sheet SDL2::SDL2 z m)
     endforeach()
     target_link_libraries(realm_game PRIVATE realm_jass)
-    # The debug APK can exercise real native startup without retail data. Tests stay in an opt-in library.
-    add_library(realm_smoke SHARED "${REALM_ROOT}/games/warcraft-3/game/tests/t_smoke.c")
-    target_include_directories(realm_smoke PRIVATE "${REALM_ROOT}" "${REALM_ROOT}/shared" "${REALM_ROOT}/shared/types"
-        "${REALM_ROOT}/games/warcraft-3" "${REALM_ROOT}/games/warcraft-3/game")
-    target_compile_definitions(realm_smoke PRIVATE BZ_TESTS WC3)
-    target_link_libraries(realm_smoke PRIVATE realm_game realm_shared realm_jass)
+    if(BZ_ANDROID_SMOKE)
+        # The debug APK can exercise real native startup without retail data. Tests stay in an opt-in library.
+        add_library(realm_smoke SHARED "${REALM_ROOT}/games/warcraft-3/game/tests/t_smoke.c")
+        target_include_directories(realm_smoke PRIVATE "${REALM_ROOT}" "${REALM_ROOT}/shared" "${REALM_ROOT}/shared/types"
+            "${REALM_ROOT}/games/warcraft-3" "${REALM_ROOT}/games/warcraft-3/game")
+        target_compile_definitions(realm_smoke PRIVATE BZ_TESTS WC3)
+        target_link_libraries(realm_smoke PRIVATE realm_game realm_shared realm_jass)
+    endif()
     file(GLOB_RECURSE engine CONFIGURE_DEPENDS "${REALM_ROOT}/client/*.c" "${REALM_ROOT}/server/*.c"
         "${REALM_ROOT}/common/*.c" "${REALM_ROOT}/sound/*.c")
     list(FILTER engine EXCLUDE REGEX "/sv_routing\\.c$")
     realm_module(warcraft3 ${engine} "${REALM_ROOT}/games/warcraft-3/common/world_w3.c")
     target_compile_definitions(warcraft3 PRIVATE STB_FDF_IMPLEMENTATION STB_FDF_GLOBALS BZ_CLIENT_WORLD BZ_MUSIC_MP3)
     target_link_libraries(warcraft3 PRIVATE realm_game realm_menu realm_renderer realm_shared realm_sheet realm_jass SDL2::SDL2 z m log)
-    add_dependencies(warcraft3 realm_smoke)
+    if(BZ_ANDROID_SMOKE)
+        add_dependencies(warcraft3 realm_smoke)
+    endif()
     add_library(mpqcheck SHARED archive_check.c "${REALM_ROOT}/common/mpq.c" "${REALM_ROOT}/vendor/blast/blast.c")
     target_include_directories(mpqcheck PRIVATE "${REALM_ROOT}" "${REALM_ROOT}/shared" "${REALM_ROOT}/shared/types")
     target_link_libraries(mpqcheck PRIVATE z)

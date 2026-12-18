@@ -59,7 +59,7 @@ jobs:
           full=false
           while IFS= read -r f; do
             case "$f" in
-              Makefile|*.mk|.github/workflows/*|.github/actions/*|tools/ci/*|tools/build-*|tools/oww_release.py|\
+              Makefile|*.mk|.github/workflows/*|.github/actions/*|tools/ci/*|tools/android/*|tools/build-*|tools/oww_release.py|\
               dist-scripts/*|packaging/*|port/*|common/sys_*|common/macos*|*.m|*.mm|*.rc|*.nsi|recomplauncher.json)
                 code=true
                 full=true
@@ -399,6 +399,46 @@ jobs:
           name: junit-macos
           path: build/tests/junit/
           if-no-files-found: ignore
+
+  android:
+    name: release build (Android)
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && !inputs.release_checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/android-sdk
+      - name: Build and verify the Android APK
+        run: python3 tools/android/build_probe.py --game --release --allow-debug-sign --version dev --out dist
+      - name: Check APK manifest, libraries and alignment
+        run: |
+          apk="dist/Open-Work-Work-dev-android-arm64.apk"
+          test -s "$apk"
+          badging=$("$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging "$apk")
+          echo "$badging"
+          grep -q "package: name='io.github.saschb2b.openworkwork'" <<< "$badging"
+          grep -q "launchable-activity: name='io.github.saschb2b.openworkwork.LauncherActivity'" <<< "$badging"
+          if grep -q "application-debuggable" <<< "$badging"; then
+            echo "Release APK must not be debuggable" >&2
+            exit 1
+          fi
+          entries=$(unzip -l "$apk")
+          if grep -q 'librealm_smoke\.so' <<< "$entries"; then
+            echo "Release APK must not bundle librealm_smoke.so" >&2
+            exit 1
+          fi
+          grep -q 'lib/arm64-v8a/libwarcraft3\.so' <<< "$entries"
+          grep -q 'lib/arm64-v8a/libSDL2\.so' <<< "$entries"
+          grep -q 'lib/arm64-v8a/libmpqcheck\.so' <<< "$entries"
+      - name: Upload Android build
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwarcraft3-android-arm64
+          compression-level: 0
+          path: dist/Open-Work-Work-dev-android-arm64.apk
+          if-no-files-found: error
 
   release-ready:
     if: always() && inputs.release_checks
