@@ -57,7 +57,8 @@ TEST(renderer_boundary_models, a_model_64_outside_the_playable_edge_draws_black)
 TEST(renderer_boundary_models, model_program_takes_the_weight_in_its_object_fog) {
     /* Visible: black at weight 1; fogged and masked keep the fog's colours, as inside. */
     T_NOT_NULL(strstr(BZ_FOW_OBJECT_GLSL, "vec3 apply_fow_object(vec3 rgb, float fog, float edge)"));
-    T_NOT_NULL(strstr(BZ_FOW_OBJECT_GLSL, ": mix(explored, rgb * (1.0 - edge), f * 2.0 - 1.0);"));
+    T_NOT_NULL(strstr(BZ_FOW_OBJECT_GLSL, "vec3 lit = rgb * (1.0 - edge);"));
+    T_NOT_NULL(strstr(BZ_FOW_OBJECT_GLSL, ": mix(explored, lit, f * 2.0 - 1.0);"));
     T_NOT_NULL(strstr(sd_model.FragmentBody, "apply_fow_object(col.rgb, fog, v_texcoord2.z)"));
     /* The model program has no varying to spare (gl_shader's 8): the weight rides with the fog coordinate. */
     T_NOT_NULL(strstr(sd_model.VertexBody, "v_texcoord2 = vec3((u_textureMatrix * worldPos4).xy, where.z);"));
