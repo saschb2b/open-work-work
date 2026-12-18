@@ -160,6 +160,7 @@ extern struct server {
     bool defer_unicast;          /* coalesce PF_Unicast payloads into the frame/begin packet instead of flushing each */
     struct { edict_t *ent; int32_t view; } unicast_view; /* game_import.UnicastView: unicasts to ent reach its view's
                                                           * machine only; ent NULL while the game names none */
+    client_t *command_client;    /* client whose ClientCommand is running now; NULL outside SV_ExecuteUserCommand */
     uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
     uint32_t load_gone;          /* bit per player number: a loaded save's player nobody took, who leaves at the first
                                   * frame (sv_lobby_load.c) */
@@ -218,6 +219,7 @@ void SV_RestoreSeatGuests(savedLobbyClient_t const *saved, uint32_t count);
 void SV_InitGame(void);
 void SV_ReapZombieClients(void);
 void SV_DropClient(client_t *cl);
+void SV_LeaveClient(edict_t *ent);
 bool SV_BuildLoadingScreen(void);
 void SV_SendLoadingScreen(client_t *cl);
 client_t *SV_FindClientByAddr(netadr_t const *from);
@@ -255,6 +257,7 @@ void SV_RejoinRefuse(netadr_t const *from, uint32_t attempt, cstring_t reason);
 void SV_RejoinClaim(uint32_t player, uint32_t clientnum);
 void SV_RejoinBegin(client_t *cl);
 void SV_RejoinDrop(client_t *cl);
+void SV_RejoinLeave(client_t *cl);
 void SV_RejoinFrame(void);
 /* Joining a running game to watch it (sv_observe.c); the client_t a remote connect gets, and its reply (sv_init.c). */
 uint32_t SV_ObserverNumber(void);

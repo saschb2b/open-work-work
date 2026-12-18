@@ -513,6 +513,25 @@ void SV_RejoinDrop(client_t *cl) {
     ge->PlayerConnection(player, PLAYER_CONNECTION_LOST, minutes);
 }
 
+/* A remote player deliberately left (e.g. Quit Game): give up its slot immediately without holding it for rejoin. */
+void SV_RejoinLeave(client_t *cl) {
+    uint32_t const player = cl->playernum, clientnum = (uint32_t)(cl - svs.clients);
+    rejoinSlot_t *slot;
+    if (sv.state != ss_game || player >= MAX_PLAYERS || !SV_RejoinRemote(&cl->netchan.remote_address)) return;
+    if (SV_SeatShared(cl)) {
+        slot = &svs.rejoin.players[player];
+        if (slot->client == clientnum) slot->client = MAX_CLIENTS;
+        return;
+    }
+    slot = &svs.rejoin.players[player];
+    if (slot->gone) return;
+    slot->client = MAX_CLIENTS;
+    slot->away = false;
+    slot->gone = true;
+    Online_HoldPeer(&slot->address, false);
+    if (ge && ge->PlayerConnection) ge->PlayerConnection(player, PLAYER_CONNECTION_GONE, 0);
+}
+
 /* A slot nobody reclaimed within sv_rejoin_minutes is given up, and the map's own leave rules take over. */
 void SV_RejoinFrame(void) {
     uint32_t const hold = SV_RejoinMinutes() * 60000u;

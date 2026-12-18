@@ -1,0 +1,1 @@
+- **Quit Game now works on multiplayer defeat, victory, and custom script dialogs, including by hotkey.** Choosing a quit button opens only that player's score screen (or leaves directly when scores are off) so other players can keep playing, and pressing a dialog button's hotkey such as Q activates it.

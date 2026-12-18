@@ -237,23 +237,40 @@ A choice is one-shot per `DialogDisplay` call. Re-display is allowed and does no
 recreate the JASS handles. A new dialog shown to the same player replaces the
 previous active choice and clears its authoritative visible bit.
 
-**Quit buttons measured in 1.29.2.** On a single-player Lost Temple probe, a three-second timer called
+**Quit buttons and hotkeys measured in 1.29.2.** On a single-player Lost Temple probe, a three-second timer called
 `RemovePlayer(Player(0), PLAYER_GAME_RESULT_DEFEAT)` and `MeleeDefeatDialogBJ(Player(0), false)`.
 Clicking Quit Game opened Overview with Save Replay and OK. OK returned to the main menu for this direct map
 launch. A second probe displaying a single `DialogAddQuitButton(d, false, "Leave", 0)` went straight to the
 menu. Run each with `python3 tools/oww.py retail probe.w3m --fullscreen --size 800x600 --driver …` and click
-the only button at (402, 258).
+the only button at (402, 258). Two follow-up probes on flat TFT 1.29.2 maps (`800×600`, 2026-12-18) verified:
 
-Blizzard.j registers the melee quit button with an empty trigger. The game must act on the accepted click
-itself. `G_JassDialogClick` remembers both flags before paused callbacks can recycle the button slot, then
-calls `G_RequestEndGame` in single player. Tests live in `t_dialog_quit.c`.
+* `GetLocalizedHotkey` reads `UI\MiscUI.txt`'s `[Hotkeys]` section (`GAMEOVER_QUIT_GAME` = 81 `'Q'`,
+  `GAMEOVER_OK` = 79 `'O'`, `GAMEOVER_CONTINUE_GAME` = 67 `'C'`, `GAMEOVER_CONTINUE_OBSERVING` = 79 `'O'`,
+  `GAMEOVER_RESTART` = 82 `'R'`, `GAMEOVER_LOAD` = 76 `'L'`, `GAMEOVER_REDUCE_DIFFICULTY` = 68 `'D'`,
+  `GAMEOVER_QUIT_MISSION` = 81 `'Q'`; keys outside `[Hotkeys]` such as `GAMEOVER_DEFEAT_MSG`, `KEY_QUIT`,
+  or literal color-coded strings return 0).
+* Pressing a dialog button's hotkey activates it directly (`Q` on `DialogAddQuitButton(..., true, ...)`
+  opened Overview; `X` on `DialogAddQuitButton(..., false, ..., 'X')` returned directly to the main menu).
+* Two-machine `tools/oww.py retail --lan` measurement of LAN quit screens remains blocked where unprivileged
+  user namespaces (`unshare` writing `/proc/self/uid_map`) are denied by the kernel.
+
+Blizzard.j registers the melee quit buttons (`MeleeDefeatDialogBJ`, `MeleeVictoryDialogBJ`, `GameOverDialogBJ`)
+with empty triggers, so the game acts on accepted quit-button clicks itself. `G_JassDialogClick` saves both
+flags before paused callbacks can recycle the button slot, then calls `G_RequestPlayerQuit` (`session/g_player_quit.c`).
+In single player and when the local host is the only connected client remaining, `G_RequestPlayerQuit` delegates
+to `G_RequestEndGame`. In an active multiplayer match with other connected players, `doScoreScreen == true`
+presents a per-player frozen score screen only to the quitting player while others keep playing, finishes and
+offers the replay once every connected client has entered scores, and on OK drops only a remote guest via
+`gi.LeaveClient` (marking its rejoin slot gone and firing `PLAYER_CONNECTION_GONE`, with clean menu return on
+blackout disconnect) or ends the local host session; `doScoreScreen == false` skips scores and drops only the
+quitting guest (or returns the host to the menu). `UI_JassDialogShow` binds each button's `hotkey` to
+`Control.ShortcutKey` so the generic `svc_window` hotkey dispatcher activates dialog choices from the keyboard.
+Tests live in `t_dialog_quit.c` and `test_server_client_local_leave.c`.
 
 ## Deliberate remaining compatibility work
 
-* A LAN player's quit still needs a per-player exit (#1049). The existing score transition affects the entire
-  session, including opponents still playing.
-* Button hotkeys are stored, but the generic `svc_window` keyboard shortcut
-  routing is not implemented. Mouse input is supported.
+* Two-machine retail 1.29.2 LAN quit verification (leave notices, replay availability, and host-quit behavior
+  in a 3-player LAN match) remains to be measured on a host allowing unprivileged user namespaces.
 * UI emits at most 12 buttons in a window; omitted choices are reported to
   stderr. Unusually large custom-map dialogs need scrolling/pagination and
   retail scaling research.

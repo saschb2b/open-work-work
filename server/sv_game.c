@@ -288,6 +288,7 @@ void SV_InitGameProgs(void) {
     import.ClientIsLocal = PF_ClientIsLocal;
     import.FinishReplay = SV_ReplayFinish;
     import.SendStorage = SV_SendStorage;
+    import.LeaveClient = SV_LeaveClient;
 
     ge = GetGameAPI(&import);
     ge->Init();

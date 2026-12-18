@@ -2,6 +2,7 @@
  * svc_window frames and returns an opaque choice; ownership remains in game.dll. */
 #include "g_local.h"
 #include "hud/hud_local.h"
+#include "session/g_player_quit.h"
 #include "generated/script_dialog.h"
 #include "generated/script_dialog_button.h"
 
@@ -210,7 +211,7 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
     }
     DialogDebug("click dialog=%u button=%u player=%u label=\"%s\"", dialog_id, button_id, player, button->text);
     /* A paused callback can clear the dialog and reuse the button slot before we return. */
-    bool const quit = button->quit && G_IsSinglePlayer(), scores = button->score_screen;
+    bool const quit = button->quit, scores = button->score_screen;
     dialog->visible_players &= ~(1u << player); /* reject duplicate commands */
     G_SetClientModal(ent, WC3_MODAL_DIALOG, false);
     uint32_t published = 0;
@@ -237,9 +238,9 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
         G_RunEvents();
         jass_runevents(level.vm);
     }
-    /* MeleeDefeatDialogBJ registers no action, so publishing the click alone left the game running.
-     * TODO: #1049 needs a per-player LAN exit. EndGame would take every player to the scores. */
-    if (quit) G_RequestEndGame(scores);
+    /* MeleeDefeatDialogBJ, MeleeVictoryDialogBJ and GameOverDialogBJ register empty triggers on their quit buttons;
+     * single-player and last-client exits end the session, while an active multiplayer player exits only itself (#1049). */
+    if (quit) G_RequestPlayerQuit(ent, scores);
 }
 
 static void DialogStyleText(frameDef_t *frame) {
@@ -425,6 +426,9 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         if (!n && text->Font.HighlightColor.a) text->Font.Color = text->Font.HighlightColor;
         UI_SetTextPointer(text, entry->text); /* as written, like the title: Hero Line Wars' "EASY" stays in capitals */
         snprintf(button->Button.NormalText.frame, sizeof(button->Button.NormalText.frame), "%s", text->Name);
+        if (entry->hotkey >= 32 && entry->hotkey <= 126)
+            snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "%c", (char)entry->hotkey);
+        else button->Control.ShortcutKey[0] = '\0';
         UI_SetOnClick(button, UI_WINDOW_CLOSE_COMMAND_PREFIX "jassdialog %u %u", dialog->id, entry->id);
         DialogDebug("ui_button dialog=%u player=%u button=%u label=\"%s\" disabled=%u ui_flags=0x%08x onclick=\"%s\"",
             dialog->id, ent->client->ps.number, entry->id, entry->text, button->disabled,
