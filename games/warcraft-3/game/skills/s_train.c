@@ -1,6 +1,7 @@
 #include "s_skills.h"
 #include "skills/train_group.h"
 #include "s_train_refund.h"
+#include "units/building_upgrade.h"
 #include "units/production_tick.h"
 #include "units/point_order.h"
 #include "hud/command_card_refresh.h"
@@ -745,7 +746,7 @@ bool G_QueueHeroRevive(edict_t *altar, edict_t *hero) {
     uint32_t gold, lumber;
     heroCost_t cost;
 
-    if (!G_HeroCanBeRevivedAt(altar, hero) || G_ProductionQueueCount(altar) >= MAX_BUILD_QUEUE) return false;
+    if (!G_HeroCanBeRevivedAt(altar, hero) || G_ProducerOccupied(altar) || G_ProductionQueueCount(altar) >= MAX_BUILD_QUEUE) return false;
     client = G_GetPlayerClientByNumber(altar->s.player);
     if (!client || client->ps.number != altar->s.player ||
         !HeroReviveValues(hero, HERO_RETURN_REVIVE, &cost) || cost.seconds <= 0.0f) return false;

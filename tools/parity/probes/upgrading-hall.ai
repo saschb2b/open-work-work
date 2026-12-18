@@ -1,0 +1,23 @@
+// Imported by upgrading-hall.j. The player's name carries each native's answer to the map script.
+function ProbeBit takes boolean b returns string
+    if b then
+        return "1"
+    endif
+    return "0"
+endfunction
+
+function main takes nothing returns nothing
+    local string s = "hall"
+    set s = s + " keep=" + ProbeBit(SetProduce(1, 'hkee', -1))
+    set s = s + " counted=" + ProbeBit(GetUnitCount('hkee') == 1) + " done=" + ProbeBit(GetUnitCountDone('hkee') == 1)
+    set s = s + " research=" + ProbeBit(SetUpgrade('Rhpm'))
+    set s = s + " train=" + ProbeBit(SetProduce(1, 'hpea', -1))
+    set s = s + " peasants=" + ProbeBit(GetUnitCount('hpea') > 0)
+    call SetPlayerName(Player(GetAiPlayer()), s)
+    // The map finishes the Keep while this thread sleeps.
+    call Sleep(10)
+    set s = "keep done=" + ProbeBit(GetUnitCountDone('hkee') == 1)
+    set s = s + " research=" + ProbeBit(SetUpgrade('Rhpm'))
+    call SetPlayerName(Player(GetAiPlayer()), s)
+    call Sleep(1000)
+endfunction

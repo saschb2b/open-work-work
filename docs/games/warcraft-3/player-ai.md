@@ -545,7 +545,8 @@ classifier, or recent-damage timer.
 `BZ_COMPAT_GUESS`: retail documentation establishes the broad "any owned unit/building is being attacked" condition,
 but not whether the engine latches that state briefly after an attack order or damage event ends. Open Work Work currently
 uses the live attack-order state itself; keep that timing choice local to `G_BotTownThreatened` if direct retail capture
-later establishes a persistence window.
+later establishes a persistence window. A Footman Frenzy game says the condition is much too wide
+([#2908](https://github.com/saschb2b/open-work-work/issues/2908)).
 
 The query requires the attacker to be executing `CAbilityAttack`, to have a live owned monster/building as its current
 goal, and to be hostile under the ordinary WC3 alliance/targeting rules. Attack-move waypoints, friendly force-fire,

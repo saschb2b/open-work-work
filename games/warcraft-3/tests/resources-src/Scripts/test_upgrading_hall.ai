@@ -1,0 +1,16 @@
+function main takes nothing returns nothing
+    if not SetProduce(1, 'hkee', -1) then
+        call MissingAIAction()
+    endif
+    // The only hall is becoming a Keep: it counts as one already, and takes neither a research nor a trainee.
+    if GetUnitCount('hkee') != 1 or GetUnitCountDone('hkee') != 0 then
+        call MissingAIAction()
+    endif
+    if SetUpgrade('Rhme') then
+        call MissingAIAction()
+    endif
+    if SetProduce(1, 'hpea', -1) or GetUnitCount('hpea') != 0 then
+        call MissingAIAction()
+    endif
+    call Sleep(10)
+endfunction

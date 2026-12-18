@@ -67,8 +67,12 @@ Retail 1.29.2 on the Plunder Isle probe kit (`buildlogq`: stock `human.ai`, 5000
   did on each pass a Footman started (s1 15.8, 35.5, 58.7). With the Barracks **idle but the player out of food**
   (12 of 12) the answer was **true**: a Farm on every pass from 4.1 s, and the Footman only once the first Farm was
   finished. A missing price on an idle producer is no refusal.
-- Not measured: a Hero, a building or upgrade, a unit no producer can train yet (its building unfinished), an idle
-  producer short of gold or lumber. Those keep the accepted answer of [What the engine does](#what-the-engine-does).
+- A Peasant asked of a Town Hall that is upgrading to a Keep answers **false**, like a busy trainer (#2886,
+  [requests while a building is not ready](building-construction/structure-upgrades.md#requests-while-a-building-is-not-ready)).
+- A Cannon Tower asked for with no worker and no Scout Tower left to upgrade answered **false** on every later call
+  in Footman Frenzy ([the runs](footman-frenzy-ai-research.md)). The engine still answers true there.
+- Not measured: a Hero, a building some worker could build or a busy building could become, a unit whose trainer is
+  unfinished, an idle producer short of gold or lumber. Those keep the accepted answer of [What the engine does](#what-the-engine-does).
 
 Before this, the engine filled producer queues up to `MAX_BUILD_QUEUE` and answered true for every known unit: at
 0.1 s it queued seven Peasants and seven Footmen, `StartUnit` counted them all, and the build order ran several times
@@ -136,9 +140,9 @@ probe's 240 s are up (a shorter run writes nothing). Its s1 times start about 10
 - `SetProduce` (`games/warcraft-3/game/api/api_ai.h`) answers true when `qty > 0`, the id is a unit the data knows
   (`G_UnitBalance(id)->id`), and either `G_BotProduce` started all `qty` or `G_BotTrainBusy` is false. It answers
   false for an id that names no unit and for a quantity below one.
-- `G_BotTrainBusy` (`games/warcraft-3/game/ai/g_bot.c`) is the measured case: a trained unit (no building, no Hero)
-  that at least one finished producer of the town could train (`G_GetTrainCommandState` AVAILABLE or UNAFFORDABLE),
-  every one of them training or with a queue.
+- `G_BotTrainBusy` (`games/warcraft-3/game/ai/g_bot_trainer.c`) is the measured case: a trained unit (no building, no
+  Hero) that at least one finished producer of the town could train (`G_GetTrainCommandState` AVAILABLE or
+  UNAFFORDABLE), every one of them training, with a queue or upgrading in place.
 - `G_BotProduce` answers how many of `qty` started; the engine's own caller (`G_BotFillGuardPosts`) spends a guard
   post's replacement only on a unit that entered a queue. A trainee goes only into an **idle** producer of the town
   (no unit training, empty queue, train command AVAILABLE), the one nearest the town hall first, so a request

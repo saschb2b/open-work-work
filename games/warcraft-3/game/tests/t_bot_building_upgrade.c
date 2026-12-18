@@ -4,6 +4,7 @@
  * under Upgrade (Keep, Guard Tower): no worker's Builds names those, so they used to be refused all game. */
 
 #include "../g_local.h"
+#include "../units/upgrade_progress.h"
 #include "jass/jass.h"
 #include "shared/test.h"
 
@@ -165,6 +166,70 @@ TEST(wc3_bot_building_upgrade, refuses_unfinished_foreign_and_unaffordable_build
     T_ASSERT(G_BotProduce(player, 1, UPG_KEEP, -1));
     T_EQ(upg_target(hall), UPG_KEEP);
     T_EQ(player->stats[PLAYERSTATE_RESOURCE_GOLD], 0);
+    upg_restore(rows);
+}
+
+/* Footman Frenzy's clans count the hall they are upgrading into (GetUnitCount('h00M') == 1) and ask for its first
+ * research in the same pass (#2886). 1.29.2 takes no research and no trainee from an upgrading hall, whoever asks,
+ * and SetProduce answers false while it is the unit's only trainer (tools/parity/probes/upgrading-hall.j). */
+TEST(wc3_bot_building_upgrade, upgrading_hall_refuses_research_and_training_until_it_is_done) {
+    upgRows_t rows = upg_install();
+    player_t *player = &game.clients[UPG_PLAYER].ps;
+    edict_t *hall = upg_unit(UPG_HALL, 0, UPG_PLAYER);
+    UnitProfile_t profile = { .upgrade = "hkee", .trains = "hpea", .researches = "Rhme" };
+    uint32_t const forged = MAKEFOURCC('R','h','m','e');
+
+    hall->data.UnitProfile = &profile;
+    T_ASSERT(G_BotStart(player, "test_upgrading_hall.ai", BOT_MELEE));
+    G_BotRunFrame();
+    T_NOT_NULL(level.bots[UPG_PLAYER].vm);
+    if (level.bots[UPG_PLAYER].vm) T_ASSERT(!jass_rterror_pending(level.bots[UPG_PLAYER].vm));
+    T_EQ(upg_target(hall), UPG_KEEP);
+    T_ASSERT(!G_IssueImmediateOrderById(hall, forged));
+    T_ASSERT(!G_IssueImmediateOrderById(hall, UPG_PEASANT));
+    T_EQ(G_ProductionQueueCount(hall), 0);
+    T_EQ(G_GetPlayerTechInProgress(&game.clients[UPG_PLAYER], forged), 0);
+    T_EQ(player->stats[PLAYERSTATE_RESOURCE_GOLD], 5000 - 330); // only the Keep was paid for
+
+    T_ASSERT(G_CompleteBuildingUpgrade(hall));
+    hall->data.UnitProfile = &profile;
+    T_ASSERT(G_BotUpgrade(player, forged));
+    T_EQ(G_ProductionQueueCount(hall), 1);
+    G_BotStop(UPG_PLAYER);
+    upg_restore(rows);
+}
+
+/* An idle hall serves the request while the other one upgrades, and a busy answer needs every trainer busy. */
+TEST(wc3_bot_building_upgrade, idle_hall_serves_requests_while_another_upgrades) {
+    upgRows_t rows = upg_install();
+    player_t *player = &game.clients[UPG_PLAYER].ps;
+    edict_t *first = upg_unit(UPG_HALL, 0, UPG_PLAYER), *second = upg_unit(UPG_HALL, 4000, UPG_PLAYER);
+    UnitProfile_t profile = { .upgrade = "hkee", .trains = "hpea", .researches = "Rhme" };
+
+    first->data.UnitProfile = second->data.UnitProfile = &profile;
+    T_ASSERT(G_StartBuildingUpgrade(first, UPG_KEEP));
+    T_ASSERT(!G_BotTrainBusy(player, UPG_PEASANT, -1));
+    T_ASSERT(G_BotUpgrade(player, MAKEFOURCC('R','h','m','e')));
+    T_EQ(G_ProductionQueueCount(first), 0);
+    T_EQ(G_ProductionQueueCount(second), 1);
+    T_ASSERT(G_BotTrainBusy(player, UPG_PEASANT, -1));
+    upg_restore(rows);
+}
+
+/* 1.29.2 refuses a Lumber Mill's research while a Peasant still builds it; only training was refused before. */
+TEST(wc3_building, scripted_research_waits_for_construction) {
+    upgRows_t rows = upg_install();
+    edict_t *mill = upg_unit(UPG_WATCH, 0, UPG_PLAYER);
+    UnitProfile_t profile = { .researches = "Rhme" };
+    uint32_t const forged = MAKEFOURCC('R','h','m','e');
+
+    mill->data.UnitProfile = &profile;
+    G_AddConstruction(mill);
+    T_ASSERT(!G_IssueImmediateOrderById(mill, forged));
+    T_EQ(G_ProductionQueueCount(mill), 0);
+    G_FreeConstruction(mill);
+    T_ASSERT(G_IssueImmediateOrderById(mill, forged));
+    T_EQ(G_ProductionQueueCount(mill), 1);
     upg_restore(rows);
 }
 
