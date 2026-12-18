@@ -53,10 +53,16 @@ static void move_stand_face(edict_t const *ent, vec2_t const *point, uint32_t he
  * in all 16 scenes up to 25 times the straight distance, the bars the cap was fitted on included; the cap kept the
  * unit on the near face, or still at its start when it stood against that face. */
 bool M_MoveStandPoint(edict_t const *ent, vec2_t const *point, vec2_t *out) {
+    if (!ent || !point || !out) return false;
+    *out = *point;
+    /* Fix (#2814): SetUnitPathing(u, false) ignores static footprints and walkable regions;
+     * snapping clicked points out of tower footprints or onto the near side of a wall broke
+     * player right-clicks (S_MovePlayerGroupOrder) even when movement itself allowed crossing. */
+    if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING))
+        return true;
     uint8_t const flags = M_UnitStaticPathingFlags((edict_t *)ent);
     uint32_t const here = flags == CM_PATHING_UNWALKABLE ? CM_StaticRegionForRadius(&ent->s.origin2, ent->collision) : 0;
 
-    *out = *point;
     bool const open = CM_PointIsPathableForRadiusFlags(point, ent->collision, flags);
     if (open && (!here || CM_StaticRegionForRadius(point, ent->collision) == here))
         return true;

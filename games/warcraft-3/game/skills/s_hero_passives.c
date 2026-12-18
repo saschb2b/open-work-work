@@ -297,6 +297,17 @@ abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code) {
             return result;
         }
     }
+    { uint32_t contained[32];
+      uint32_t const n = S_SpellBookCollectContained(ent, contained, sizeof(contained) / sizeof(contained[0]));
+      FOR_LOOP(i, n) {
+          uint32_t const alias = S_EngineeringResolve(ent, contained[i]);
+          if (aura_alias_matches_base(alias, base_code)) {
+              result.alias = alias;
+              result.level = MAX(1u, G_UnitAbilityLevel(ent, alias));
+              return result;
+          }
+      }
+    }
     /* The Lion Horn is a source of Devotion Aura even though AIad's raw
      * parent is `aura`, not AHad. Only inspect inventory for this concrete
      * aura family; unrelated item abilities are not innate unit skills. */
@@ -460,6 +471,14 @@ static void aura_resolve_owned_abilities_uncached(edict_t *ent, auraAbilityRef_t
             uint32_t const mask = aura_owned_family_mask(alias);
             if (mask) aura_record_owned_alias(resolved, alias, hero->level, mask);
         }
+    }
+    { uint32_t contained[32];
+      uint32_t const n = S_SpellBookCollectContained(ent, contained, sizeof(contained) / sizeof(contained[0]));
+      FOR_LOOP(i, n) {
+          uint32_t const alias = S_EngineeringResolve(ent, contained[i]);
+          uint32_t const mask = aura_owned_family_mask(alias);
+          if (mask) aura_record_owned_alias(resolved, alias, MAX(1u, G_UnitAbilityLevel(ent, alias)), mask);
+      }
     }
 }
 

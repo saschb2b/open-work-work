@@ -171,6 +171,13 @@ static bool unit_has_proc_ability(edict_t const *ent, abilityProc_t proc) {
         item = S_AbilityItem(ent->unit_state->ranks[i].code);
         if (item.ability && item.ability->proc == proc) return true;
     }
+    { uint32_t contained[32];
+      uint32_t const n = S_SpellBookCollectContained(ent, contained, sizeof(contained) / sizeof(contained[0]));
+      FOR_LOOP(i, n) {
+          abilityitem_t const item = S_AbilityItem(contained[i]);
+          if (item.ability && item.ability->proc == proc) return true;
+      }
+    }
     return false;
 }
 
@@ -758,7 +765,6 @@ BZ_ABILITY_PROC(CAbilityMagicSentry) {
         return CAbilityPassive(ent, msg, call);
     }
 }
-BZ_ABILITY_PROC(CAbilityNeutralSpell) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilityDrunkenBrawler) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilitySellItem) { return CAbilityPassive(ent, msg, call); }
 BZ_ABILITY_PROC(CAbilitySellUnit) { return CAbilityPassive(ent, msg, call); }

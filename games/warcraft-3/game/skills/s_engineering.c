@@ -357,6 +357,9 @@ uint32_t S_EngineeringAbilityLevel(edict_t const *unit, uint32_t abilcode, bool 
         uint32_t const rank = eng_runtime_rank(unit, abilcode);
         return rank ? rank : 1u;
     }
+    { uint32_t const sb_level = S_SpellBookAbilityLevel(unit, abilcode);
+      if (sb_level) return sb_level;
+    }
     /* Preserve synthesized engine abilities (Attack, Bear Roar, Crypt Fiend Burrow, Spirit Walker Ethereal)
      * when not actively replaced. */
     if (abilcode == BZ_AATK || abilcode == MAKEFOURCC('A','r','o','a') ||

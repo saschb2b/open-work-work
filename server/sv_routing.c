@@ -1250,7 +1250,7 @@ typedef struct {
 
 static pathSearchGeom_t path_search_geom(float radius) {
     vec2_t const origin = CM_GetDenormalizedMapPosition(0.0f, 0.0f);
-    vec2_t const far = CM_GetDenormalizedMapPosition(1.0f, 1.0f);
+    vec2_t const far_corner = CM_GetDenormalizedMapPosition(1.0f, 1.0f);
     float cell_x, cell_y;
     pathmap_cell_world_dimensions(&cell_x, &cell_y);
     float const cell = (cell_x > 0.0f && cell_y > 0.0f) ? MIN(cell_x, cell_y) : MAX(cell_x, cell_y);
@@ -1258,7 +1258,7 @@ static pathSearchGeom_t path_search_geom(float radius) {
     float const diag = sqrtf(cell_x * cell_x + cell_y * cell_y);
     return (pathSearchGeom_t){
         .origin = origin,
-        .span = { far.x - origin.x, far.y - origin.y },
+        .span = { far_corner.x - origin.x, far_corner.y - origin.y },
         .samples_x = MAX(1, (int)ceilf(cell_x / step)),
         .samples_y = MAX(1, (int)ceilf(cell_y / step)),
         .samples_diag = MAX(1, (int)ceilf(diag / step)),

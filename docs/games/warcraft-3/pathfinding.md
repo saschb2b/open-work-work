@@ -771,7 +771,26 @@ Engine contracts updated:
 - `filter_blockers()` skips `G_UnitIsStructure(ent)` (structures block movement strictly through their baked static pathing texture) and skips `UNIT_BALANCE_GHOST_INVISIBLE` alongside `UNIT_BALANCE_GHOST_VISIBLE`.
 - `G_LiveUnitBlocksBuild()` ignores `AI_FLYING` units, and `G_DisplaceBuildOccupants()` requires `M_UnitsShareCollisionDomain(building, ent)`.
 
-Regression tests live in `games/warcraft-3/game/tests/t_builder_wall_pathing.c` (`wc3_builder_wall_pathing.*`).
+Follow-up measurements in Warcraft III 1.29.2 (`tools/oww.py retail` on flat `maptool -newmap` probes with 3-tower and 3-sided walls of `hwtw`, `4x4Unflyable.tga` `nofly` towers, under-construction towers, multi-unit `GroupPointOrder` onto a tower, runtime `UnitAddAbility(u, 'Aloc')`, and Crow Form morphs; issue #2814):
+
+| Case | 1.29.2 | Before | After |
+|---|---|---|---|
+| Flying builder (`umvt="fly"`, `ucol=16` / `0`) moving or building across completed / in-progress towers | Straight (`max_dy <= 0.04`) | Straight (`max_dy = 0.0`) | Straight (`max_dy = 0.0`) |
+| Flying builder repairing / unsummoning a tower behind 3 towers (other sides open) | Straight over west wall (`max_dy = 10.9` / `13.8`) | Detoured sideways to open ground slot (`max_dy = 47.4`) | Straight over west wall (`max_dy = 0.0`) |
+| `SetUnitPathing(u, false)` player right-click / Patrol onto tower or past sealed wall | Exact target kept (`GRP_NP == GRP_FLY`) | `M_MoveStandPoint` / `S_MovePlayerGroupOrder` / `patrol_selectlocation` snapped off footprint | Exact target and group slots kept (`max_dy = 0.0`) |
+| Runtime `UnitAddAbility(u, 'Aloc')` moving across a tower | Straight through (`max_dy = 0.03`) | Detoured around tower (`max_dy = 80.0`) | Straight through (`max_dy = 0.0`) |
+| Flying builder across `4x4Unflyable.tga` (`nofly` negative control) | Detours (`max_dy = 112.0`) | Detours (`max_dy = 80.0`) | Detours (`max_dy = 80.0`) |
+| `SetUnitPathing(u, false)` across `4x4Unflyable.tga` | Straight through (`max_dy = 0.03`) | Straight through (`max_dy = 0.0`) | Straight through (`max_dy = 0.0`) |
+| Enemy `SetUnitPathing(u, false)` on build site (negative control) | Refuses ground placement (`ok = 0`) | Refused (`ok = 0`) | Refused (`ok = 0`) |
+
+Follow-up engine contracts updated (#2814):
+- `M_MoveStandPoint()` (`s_move_stand.c`), `S_MovePlayerGroupOrder()` and `S_MoveScriptGroupOrder()` (`s_move.c`), and `patrol_selectlocation()` (`s_patrol.c`) preserve exact destinations and formation slots for `UNIT_FLAG_NO_PATHING` instead of snapping out of footprints or to the near side of a wall.
+- `repair_prepare_approach()` (`s_repair.c`), `unsummon_prepare_approach()` (`s_unsummon.c`), `militia_prepare_approach()` (`s_militia.c`), `cargo_prepare_board_approach()` (`s_cargo.c`), `gold_walk_to_footprint()` (`s_goldmine.c`), and `s_harvest_lumber.c` bypass ground-only footprint approach queries for `AI_FLYING` and `UNIT_FLAG_NO_PATHING` workers so they fly or walk straight over intervening towers.
+- `move_cell_walker()` (`s_move.c`) excludes `AI_FLYING` so zero-collision flyers never enter ground cell-walker arrival/column logic.
+- `G_ActorAddSkill()` (`s_harvest_lumber.c`) applies `G_ApplyUnitAbilityTraits()` and relinks when `Aloc` is added at runtime.
+- `raven_form_data()` (`s_raven.c`) checks the custom ability rawcode before falling back to stock `Amrf`/`Arav` so custom morph-to-flyer builder abilities resolve their authored endpoints.
+
+Regression tests live in `games/warcraft-3/game/tests/t_builder_wall_pathing.c` (`wc3_builder_wall_pathing.*`) and `games/warcraft-3/game/tests/t_flying_builder_direct.c` (`wc3_flying_builder_direct.*`).
 
 ## Candidate dynamic spatial-link optimisation (PF-PERF-08)
 

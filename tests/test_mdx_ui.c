@@ -706,6 +706,7 @@ TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
 }
 
 #include "tests/test_mdx_ui_stand.inc"
+#include "tests/test_mdx_ui_portrait.inc"
 #include "tests/test_mdx_ui_weather_blend.inc"
 #include "tests/test_mdx_ui_weather_cells.inc"
 #include "tests/test_mdx_ui_weather_emitters.inc"

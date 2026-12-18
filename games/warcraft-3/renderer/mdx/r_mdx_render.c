@@ -126,10 +126,145 @@ static uint32_t R_UISequenceFrame(mdxSequence_t const *seq, cstring_t anim, uint
     return seq->interval[0] + offset;
 }
 
+#define MDX_PORTRAIT_MAX_TAGS 16 // max non-numeric tokens parsed from a portrait sequence name or request
+#define MDX_PORTRAIT_TAG_LEN 32  // bytes per portrait sequence token including NUL
+
+typedef struct {
+    char primary[MDX_PORTRAIT_TAG_LEN];
+    char tags[MDX_PORTRAIT_MAX_TAGS][MDX_PORTRAIT_TAG_LEN];
+    uint32_t count;
+} mdxPortraitTags_t;
+
+static bool R_PortraitTagAllDigits(cstring_t s) {
+    if (!s || !*s) return false;
+    for (; *s; s++) if (!isdigit((unsigned char)*s)) return false;
+    return true;
+}
+
+static bool R_PortraitTagsHave(mdxPortraitTags_t const *set, cstring_t token) {
+    FOR_LOOP(i, set->count) if (!strcasecmp(set->tags[i], token)) return true;
+    return false;
+}
+
+/* Split an MDX sequence name or request into its primary family and secondary tags,
+ * ignoring punctuation and numeric variant suffixes (e.g. "Portrait - 1", "Stand -2"). */
+static void R_PortraitParseTags(cstring_t text, mdxPortraitTags_t *out) {
+    char words[MDX_PORTRAIT_MAX_TAGS + 1][MDX_PORTRAIT_TAG_LEN];
+    uint32_t nwords = 0, len = 0;
+    char tok[MDX_PORTRAIT_TAG_LEN];
+
+    memset(out, 0, sizeof(*out));
+    if (!text) return;
+    for (;;) {
+        unsigned char ch = (unsigned char)*text++;
+        if (isalnum(ch) || ch == '_') {
+            if (len + 1 < sizeof(tok)) tok[len++] = (char)tolower(ch);
+            continue;
+        }
+        if (len) {
+            tok[len] = '\0';
+            if (!R_PortraitTagAllDigits(tok) && nwords <= MDX_PORTRAIT_MAX_TAGS)
+                strlcpy(words[nwords++], tok, sizeof(words[0]));
+            len = 0;
+        }
+        if (!ch) break;
+    }
+    if (!nwords) return;
+    uint32_t start = 1;
+    if (nwords > 1 && !strcasecmp(words[0], "alternate")) {
+        strlcpy(out->primary, words[1], sizeof(out->primary));
+        strlcpy(out->tags[out->count++], "alternate", sizeof(out->tags[0]));
+        start = 2;
+    } else {
+        strlcpy(out->primary, words[0], sizeof(out->primary));
+    }
+    for (uint32_t i = start; i < nwords; i++) {
+        if (!R_PortraitTagsHave(out, words[i]) && out->count < MDX_PORTRAIT_MAX_TAGS)
+            strlcpy(out->tags[out->count++], words[i], sizeof(out->tags[0]));
+    }
+}
+
+/* Match sequences in one primary family ("portrait" or "stand") against required tags.
+ * Exact tag sets win; then sequences containing every requested tag with fewest extras;
+ * finally (when allow_fallback is true) best overlap or fewest-extra primary sequence. */
+static mdxSequence_t const *R_PortraitMatchFamily(mdxModel_t const *mdx, cstring_t primary,
+                                                  mdxPortraitTags_t const *req, bool allow_fallback) {
+    mdxSequence_t const *contains = NULL, *overlap = NULL, *fallback = NULL;
+    uint32_t contains_extras = UINT32_MAX, overlap_matches = 0, overlap_extras = UINT32_MAX;
+    uint32_t fallback_extras = UINT32_MAX;
+    bool const req_alt = R_PortraitTagsHave(req, "alternate") || R_PortraitTagsHave(req, "alternateex");
+    bool const req_upg = R_PortraitTagsHave(req, "upgrade");
+
+    FOR_LOOP(i, mdx->num_sequences) {
+        mdxPortraitTags_t seq;
+        uint32_t matches = 0, extras;
+        R_PortraitParseTags(mdx->sequences[i].name, &seq);
+        if (strcasecmp(seq.primary, primary)) continue;
+        FOR_LOOP(j, req->count) if (R_PortraitTagsHave(&seq, req->tags[j])) matches++;
+        extras = seq.count > matches ? seq.count - matches : 0;
+        if (matches == req->count) {
+            if (extras == 0) return &mdx->sequences[i];
+            if (!allow_fallback &&
+                ((!req_alt && (R_PortraitTagsHave(&seq, "alternate") || R_PortraitTagsHave(&seq, "alternateex"))) ||
+                 (!req_upg && R_PortraitTagsHave(&seq, "upgrade"))))
+                continue;
+            if (!contains || extras < contains_extras) {
+                contains = &mdx->sequences[i];
+                contains_extras = extras;
+            }
+        }
+        if (!allow_fallback) continue;
+        if (matches && (!overlap || matches > overlap_matches ||
+                        (matches == overlap_matches && extras < overlap_extras))) {
+            overlap = &mdx->sequences[i];
+            overlap_matches = matches;
+            overlap_extras = extras;
+        }
+        if (extras < fallback_extras) {
+            fallback = &mdx->sequences[i];
+            fallback_extras = extras;
+        }
+    }
+    if (contains) return contains;
+    if (R_PortraitTagsHave(req, "alternateex") && !R_PortraitTagsHave(req, "alternate")) {
+        mdxPortraitTags_t alt = *req;
+        FOR_LOOP(j, alt.count) if (!strcasecmp(alt.tags[j], "alternateex"))
+            strlcpy(alt.tags[j], "alternate", sizeof(alt.tags[0]));
+        mdxSequence_t const *matched = R_PortraitMatchFamily(mdx, primary, &alt, false);
+        if (matched) return matched;
+    }
+    return overlap ? overlap : fallback;
+}
+
+/* Portrait sequence resolution matching WC3 1.29.2: respect required animation tags
+ * (Upgrade First/Second/Third, Alternate), drop Talk before dropping form/upgrade tags,
+ * and fall back to Stand when an embedded-camera model has no Portrait sequence. */
+static mdxSequence_t const *R_SelectPortraitSequence(mdxModel_t const *mdx, cstring_t anim) {
+    mdxPortraitTags_t req, base;
+    mdxSequence_t const *seq;
+
+    R_PortraitParseTags(anim, &req);
+    bool const is_stand = !strcasecmp(req.primary, "stand");
+    if (strcasecmp(req.primary, "portrait") && !is_stand) return NULL;
+    if (R_PortraitTagsHave(&req, "talk")) {
+        seq = R_PortraitMatchFamily(mdx, "portrait", &req, false);
+        if (seq) return seq;
+    }
+    memset(&base, 0, sizeof(base));
+    FOR_LOOP(i, req.count) {
+        if (strcasecmp(req.tags[i], "talk"))
+            strlcpy(base.tags[base.count++], req.tags[i], sizeof(base.tags[0]));
+    }
+    seq = R_PortraitMatchFamily(mdx, "portrait", &base, true);
+    if (seq) return seq;
+    return R_PortraitMatchFamily(mdx, "stand", &base, true);
+}
+
 static mdxSequence_t const *R_SelectUISequence(mdxModel_t const *mdx, cstring_t anim) {
     mdxSequence_t const *seq = NULL;
     cstring_t sequence = anim;
     bool const fdf_sprite_coords = anim && anim[0] == '#' && anim[1] == '!';
+    char trimmed[sizeof(mdxObjectName_t) + 1];
 
     if (!mdx) {
         return NULL;
@@ -150,35 +285,15 @@ static mdxSequence_t const *R_SelectUISequence(mdxModel_t const *mdx, cstring_t 
     } else if (sequence && *sequence) {
         cstring_t ratio = strchr(sequence, '@');
         if (ratio) {
-            char sequence_name[sizeof(mdxObjectName_t) + 1];
-            size_t len = (size_t)(ratio - sequence);
-
-            if (len >= sizeof(sequence_name)) {
-                len = sizeof(sequence_name) - 1;
-            }
-            memcpy(sequence_name, sequence, len);
-            sequence_name[len] = '\0';
-            seq = MDLX_FindSequenceByName(mdx, sequence_name);
-        } else {
-            seq = MDLX_FindSequenceByName(mdx, sequence);
+            size_t len = MIN((size_t)(ratio - sequence), sizeof(trimmed) - 1);
+            memcpy(trimmed, sequence, len);
+            trimmed[len] = '\0';
+            sequence = trimmed;
         }
+        seq = MDLX_FindSequenceByName(mdx, sequence);
     }
-    if (!seq && mdx->cameras && anim &&
-        (!strcmp(anim, "Stand") || !strcmp(anim, "Portrait") || !strcmp(anim, "Portrait Talk"))) {
-        /* Portrait variants append an ordinal; Talk is a distinct animation tag.
-         * A portrait without a talk track can still display its authored idle. */
-        cstring_t requested = !strcmp(anim, "Stand") ? "Portrait" : anim;
-        for (int pass = 0; pass < 2 && !seq; pass++, requested = "Portrait") {
-            size_t len = strlen(requested);
-            FOR_LOOP(i, mdx->num_sequences) {
-                cstring_t name = mdx->sequences[i].name;
-                if (strncasecmp(name, requested, len)) continue;
-                cstring_t suffix = name + len;
-                if (*suffix && *suffix != ' ' && *suffix != '-') continue;
-                while (*suffix == ' ' || *suffix == '-' || (*suffix >= '0' && *suffix <= '9')) suffix++;
-                if (!*suffix) { seq = &mdx->sequences[i]; break; }
-            }
-        }
+    if (!seq && mdx->cameras && sequence && *sequence) {
+        seq = R_SelectPortraitSequence(mdx, sequence);
     }
 #ifdef WC3_DEBUG_GLUE
     if (!seq && anim && *anim && mdx->sequences && mdx->num_sequences > 0) {

@@ -1324,9 +1324,9 @@ static float move_step_round(edict_t const *self, edict_t *b, float angle) {
     return angle;
 }
 
-/* Ghost and Locust don't hold a cell. Keep those units out of both the column and arrival tests. */
+/* Ghost, Locust and flyers don't hold a ground cell. Keep them out of both column and arrival tests. */
 static bool move_cell_walker(edict_t const *unit) {
-    return !unit->collision && !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) &&
+    return !unit->collision && !unit_is_flying(unit) && !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) &&
            !(unit->runtime.flags & (UNIT_BALANCE_GHOST_INVISIBLE | UNIT_BALANCE_GHOST_VISIBLE)) &&
            !G_ActorHasSkill(unit, "Aloc");
 }
@@ -4325,6 +4325,10 @@ bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t or
 
         if (num_units == 1) {
             M_MoveStandPoint(ent, location, &target); /* #685: a lone unit resolves an unreachable click from itself */
+        } else if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING)) {
+            /* Fix (#2814): 1.29.2 keeps group formation slots over building footprints for
+             * SetUnitPathing(u, false), matching flyers instead of snapping slots off towers. */
+            target = preferred;
         } else if (!move_find_reserved_slot(location,
                                      &preferred,
                                      ent->collision,
@@ -4411,8 +4415,11 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
         vec2_t const preferred = move_formation_slot(&form, units, i);
         uint8_t const flags = M_UnitStaticPathingFlags(units[i]);
         vec2_t target = *point;
-        if (!move_find_reserved_slot(point, &preferred, units[i]->collision, flags, form.spacing, n, reserved, i, &target))
+        if (G_UnitHasFlag(units[i], UNIT_FLAG_NO_PATHING)) {
+            target = preferred;
+        } else if (!move_find_reserved_slot(point, &preferred, units[i]->collision, flags, form.spacing, n, reserved, i, &target)) {
             CM_ClosestPathablePointForRadiusFlags(point, units[i]->collision, flags, &target);
+        }
         reserved[i] = (moveSlot_t){ target, units[i]->collision };
         any |= G_IssueGroupPointOrder(units[i], name, &target, false, units[i]->s.player, speed, group_id, point);
     }

@@ -36,6 +36,7 @@ static cstring_t const grabtree_orders[] = { "grabtree", NULL };
 static cstring_t const battlestations_orders[] = { "battlestations", NULL }; /* a script's order too (#1764) */
 static cstring_t const standdown_orders[] = { "standdown", NULL };
 static cstring_t const unloadall_orders[] = { "unloadall", NULL }; /* a point order (A_POINT_ORDER, #2178) */
+static cstring_t const unsummon_orders[] = { "unsummon", NULL };
 static cstring_t const entangle_orders[] = {
     "entangle", "entangleinstant", "autoentangle", "autoentangleinstant", NULL
 };
@@ -344,7 +345,7 @@ static ability_t abilitylist[] = {
     { "Acoi", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },  /* Couple Instant */
 
     /* Concrete AbilityData entries without a generated AbilityStrings entry. */
-    { "AAns", CAbilityPassive, AB_PASSIVE },  /* AAns */
+    { "AAns", CAbilityNeutralSpell, AB_COMMAND, SPELL_TARGET_NONE },  /* Charge Gold and Lumber */
     { "Atpi", CAbilityPassive, AB_PASSIVE },  /* Atpi */
     /* END GENERATED ABILITY STRINGS */
     /* BEGIN GENERATED TODO ABILITIES */
@@ -419,7 +420,7 @@ static ability_t abilitylist[] = {
     { "Amec", CAbilityMechanicalCritter, AB_ITEM },  /* Mechanical Critter */
     // TODO: ANss a_bounce  /* Spell Shield */
     { "ANse", CAbilitySpellShieldAoe, AB_ITEM | AB_POWERUP }, /* Rune of Shielding */
-    // TODO: Aspb a_bounce  /* Spell Book */
+    { "Aspb", CAbilitySpellBook, AB_SPELL, SPELL_TARGET_NONE },  /* Spell Book */
     { "AIrd", CAbilityRaiseDead, AB_SPELL | AB_NO_SCRIPT_ORDER },  /* Raise Dead (Item) */
     { "ANsa", CAbilityItemSanctuary, AB_SPELL | AB_STATUS_EVENTS | AB_UPDATE, SPELL_TARGET_UNIT },  /* Staff of Sanctuary */
     { "APsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Rune of Speed */
@@ -579,7 +580,7 @@ static ability_t abilitylist[] = {
     { "Abur", CAbilityCryptFiendBurrow, AB_SPELL, SPELL_TARGET_NONE, crypt_fiend_burrow_orders },  /* Crypt Fiend Burrow */
     { "Amtc", CAbilityCargoHold, AB_PASSIVE },  /* Cargo Hold */
     { "Atru", CAbilityTrueSight, AB_PASSIVE },  /* True Sight */
-    { "Auns", CAbilityUnsummon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Unsummon Building */
+    { "Auns", CAbilityUnsummon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT, unsummon_orders },  /* Unsummon Building */
     { "Agyd", CAbilityGraveyard, AB_PASSIVE | AB_UPDATE },  /* Create Corpse */
     { "Alam", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Acolyte) */
     { "Asac", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Sacrificial Pit) */
@@ -611,7 +612,7 @@ static ability_t abilitylist[] = {
     { "ANsu", CAbilitySubmergeMyrmidon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge (Myrmidon) */
     { "AOwd", CAbilitySerpentWard, AB_SPELL, SPELL_TARGET_POINT },  /* Shadow Hunter - Serpent Ward */
     { "Aimp", CAbilityPassive, AB_PASSIVE },  /* Impaling Bolt / Vorpal Blades (Repb) */
-    { "Ansp", CAbilityNeutralSpell, AB_PASSIVE },  /* Neutral Spies */
+    { "Ansp", CAbilityPassive, AB_PASSIVE },  /* Neutral Spies */
 
     /* Extra AbilityData aliases of registered parents; poll code= before mapping. */
     { "ACac", CAbilityCommandAura, AB_PASSIVE },  /* Aura - Command (Creep) */
@@ -861,6 +862,10 @@ static bool update_may_have_ability(edict_t const *ent, uint32_t code) {
             }
         }
     }
+    { uint32_t contained[32];
+      uint32_t const n = S_SpellBookCollectContained(ent, contained, sizeof(contained) / sizeof(contained[0]));
+      FOR_LOOP(i, n) if (contained[i] == code || G_AbilityCode(contained[i]) == code) return true;
+    }
     return false;
 }
 
@@ -1032,6 +1037,11 @@ static intptr_t unit_dispatch_authored_abilities(edict_t *ent, abilityMsg_t msg,
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
         if (ent->unit_state->ranks[i].level && ent->unit_state->ranks[i].code)
             DISPATCH_AUTHORED_ABILITY(S_EngineeringResolve(ent, ent->unit_state->ranks[i].code), false);
+    if (msg != A_UNIT_INIT && msg != A_ISSUED_TARGET_ORDER) {
+        uint32_t contained[32];
+        uint32_t const n = S_SpellBookCollectContained(ent, contained, sizeof(contained) / sizeof(contained[0]));
+        FOR_LOOP(i, n) DISPATCH_AUTHORED_ABILITY(S_EngineeringResolve(ent, contained[i]), false);
+    }
 #undef DISPATCH_AUTHORED_ABILITY
     return msg == A_LIFE_REGEN || msg == A_ARMOR_BONUS ? sum : handled;
 }
@@ -1249,8 +1259,10 @@ static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t c
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const id = G_OrderId(order);
     uint32_t const flags = item.ability ? item.ability->flags : 0;
+    bool const neutral_spell = item.ability && item.ability->proc == CAbilityNeutralSpell;
     cstring_t own;
-    if (!id || !(flags & AB_SPELL) || (toggle ? !(flags & (AB_TOGGLE | AB_AUTOCAST)) : (flags & AB_TOGGLE)) ||
+    if (!id || (!(flags & AB_SPELL) && !(neutral_spell && !toggle)) ||
+        (toggle ? !(flags & (AB_TOGGLE | AB_AUTOCAST)) : (flags & AB_TOGGLE)) ||
         !G_UnitAbilityLevel(ent, code)) return 0;
     if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     own = S_AbilityOrder(ent, code);

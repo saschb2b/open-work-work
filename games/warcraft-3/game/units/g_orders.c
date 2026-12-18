@@ -204,7 +204,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "stoneform", 852206, 0 },
     { "unstoneform", 852207, 0 },
     { "unholyfrenzy", 852209, 0 },
-    { "unsummon", 852210, 0 },
+    { "unsummon", 852210, MAKEFOURCC('A','u','n','s') },
     { "web", 852211, 0 },
     { "webon", 852212, 0 },
     { "weboff", 852213, 0 },

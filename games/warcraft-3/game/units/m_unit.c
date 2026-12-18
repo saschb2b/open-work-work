@@ -2012,7 +2012,14 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     }
     {
         uint32_t const spell_code = unit_spell_code_for_order(self, order);
-        if (spell_code) return unit_immediate_spell_order(self, order, spell_code);
+        if (spell_code) {
+            abilityitem_t const item = S_AbilityItem(spell_code);
+            if (item.ability && item.ability->proc == CAbilityNeutralSpell) {
+                abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+                return S_AbilityMessage(self, A_ORDER, &call) != 0;
+            }
+            return unit_immediate_spell_order(self, order, spell_code);
+        }
     }
     switch (unit_toggle_order(self, order)) {
     case ABILITY_ORDER_ACCEPTED: return true;
@@ -3110,7 +3117,8 @@ uint32_t G_UnitAbilityLevel(edict_t const *ent, uint32_t abilcode) {
     if (ent->class_id == MAKEFOURCC('o','s','p','w') &&
         abilcode == MAKEFOURCC('A','e','t','f') && G_ActorHasSkill(ent, "Acpf")) return 1;
     memcpy(id, &abilcode, 4);
-    return G_ActorHasSkill(ent, id) ? 1 : 0;
+    if (G_ActorHasSkill(ent, id)) return 1;
+    return S_SpellBookAbilityLevel(ent, abilcode);
 }
 
 /* SetUnitAbilityLevel / IncUnitAbilityLevel: rank lives in heroabilities[].
@@ -3129,6 +3137,7 @@ uint32_t G_UnitSetAbilityLevel(edict_t *ent, uint32_t abilcode, int32_t level) {
     existing = G_FindRuntimeAbility(ent, slot_code);
     if (existing) {
         existing->level = (uint32_t)level;
+        if (S_IsSpellBook(slot_code)) S_SpellBookOnLevelChanged(ent, slot_code, existing->level);
         if (S_EngineeringIsContainerOrUpgrade(abilcode) || S_EngineeringIsContainerOrUpgrade(slot_code))
             S_EngineeringOnChanged(ent);
         S_AuraProviderOwnershipChanged(ent);
@@ -3136,12 +3145,14 @@ uint32_t G_UnitSetAbilityLevel(edict_t *ent, uint32_t abilcode, int32_t level) {
     }
     /* Unit owns the skill via abilList/added/Spell Book but has no heroabilities slot yet. */
     memcpy(id, &slot_code, 4);
-    if (!G_ActorHasSkill(ent, id) && !S_EngineeringOwnsContained(ent, slot_code)) return 0;
+    if (!G_ActorHasSkill(ent, id) && !S_EngineeringOwnsContained(ent, slot_code) &&
+        !S_SpellBookOwnsContained(ent, slot_code)) return 0;
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t *ha = ent->unit_state->ranks + i;
         if (ha->level == 0) {
             ha->code = slot_code;
             ha->level = (uint32_t)level;
+            if (S_IsSpellBook(slot_code)) S_SpellBookOnLevelChanged(ent, slot_code, ha->level);
             if (S_EngineeringIsContainerOrUpgrade(abilcode) || S_EngineeringIsContainerOrUpgrade(slot_code))
                 S_EngineeringOnChanged(ent);
             S_AuraProviderOwnershipChanged(ent);
@@ -3262,6 +3273,8 @@ bool G_HeroLearnSkill(edict_t *ent, uint32_t abilcode) {
     if (!G_HeroModifySkillPoints(ent, -1)) {
         return false;
     }
+    if (S_IsSpellBook(abilcode))
+        S_SpellBookOnLevelChanged(ent, slot, old_level + 1);
     if (S_EngineeringIsContainerOrUpgrade(abilcode))
         S_TinkerOnEngineeringLearned(ent, old_level);
     else if (G_AbilityCode(abilcode) == MAKEFOURCC('A','a','m','k'))

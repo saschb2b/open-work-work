@@ -84,6 +84,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Firelord Lava Spawn replication, Incinerate autocast, Volcano rock presentation | [docs/games/warcraft-3/firelord.md](games/warcraft-3/firelord.md) |
 | WC3 Goblin Alchemist Healing Spray bottles, Chemical Rage forms, Acid Bomb DOT and Transmute bounty/impact | [docs/games/warcraft-3/goblin-alchemist.md](games/warcraft-3/goblin-alchemist.md) |
 | WC3 Goblin Tinker Engineering (`ANeg`), Cluster Rockets (`ANcs`), Robo-Goblin (`ANrg`), Demolish (`ANde`) | [docs/games/warcraft-3/goblin-tinker.md](games/warcraft-3/goblin-tinker.md) |
+| WC3 Spell Book (`Aspb`): command-card submenu, shared cooldown (`DataB`), Base Order ID (`DataE`) merging, min/max selection, disabled passive containers, item books | [docs/games/warcraft-3/spell-book.md](games/warcraft-3/spell-book.md) |
 | WC3 Pillage research, primary-hit salvage, per-player fractional rewards and persistence | [docs/games/warcraft-3/pillage.md](games/warcraft-3/pillage.md) |
 | WC3 Night Elf Moon Glaive (`Remg`), mbounce weapon dispatch, damage-loss chain, research ownership, remaining FX gaps | [docs/games/warcraft-3/moon-glaive.md](games/warcraft-3/moon-glaive.md) |
 | WC3 Crypt Fiend Burrow (`Abur`/`Rubu`), `ucry`/`ucrm` transform and verification gaps | [docs/games/warcraft-3/crypt-fiend-burrow.md](games/warcraft-3/crypt-fiend-burrow.md) |
@@ -157,6 +158,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 gathering, immobile units, construction HUD, overhead bars | [docs/games/warcraft-3/economy-and-unit-presentation.md](games/warcraft-3/economy-and-unit-presentation.md) |
 | How long a chop and a gold or lumber trip take, measured against 1.29.2 | [docs/games/warcraft-3/harvest-timing.md](games/warcraft-3/harvest-timing.md) |
 | When a Haunted or Entangled Gold Mine pays an Acolyte's or a Wisp's gold, measured against 1.29.2 | [docs/games/warcraft-3/haunted-and-entangled-mine-income.md](games/warcraft-3/haunted-and-entangled-mine-income.md) |
+| WC3 3D unit portraits: `_Portrait.mdx` scope/case resolution, `CAMS` skip, `animProps` & `Stand` fallback, vertex tinting (1.29.2 measured) | [docs/games/warcraft-3/unit-portraits.md](games/warcraft-3/unit-portraits.md) |
 | WC3 hit points and mana under the portrait: invulnerable buildings, text too wide for the portrait | [docs/games/warcraft-3/portrait-hit-points.md](games/warcraft-3/portrait-hit-points.md) |
 | WC3 neutral shops, patrons, item/mercenary stock and purchase/pawn flow | [docs/games/warcraft-3/neutral-shops.md](games/warcraft-3/neutral-shops.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |

@@ -1509,6 +1509,10 @@ void SCR_LayoutDrawPortrait(uiFrame_t const *frame, rect_t const *screen) {
            ((uintptr_t)layout_current_layer << 10) | frame->number);
     entity.team = frame->stat;
     entity.flags = RF_NO_SHADOW | RF_NO_FOGOFWAR | RF_PORTRAIT_LIGHTING;
+    if (frame->color.a) {
+        entity.tint = frame->color;
+        entity.tint_valid = true;
+    }
     re.SetEntityAnimFrame(draw, anim, &entity);
 
     viewDef_t vd = {0};
