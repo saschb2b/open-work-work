@@ -1980,8 +1980,41 @@ void R_DrawAlphaSurfaces(void) {
     R_SolidVisibilityEnd();
 }
 
+/* Intersect both terrain heightmap and visible walkable surface meshes (bridges, elevators,
+ * walkable doodads), returning the closest hit along the camera ray (1.29.2, #2797).
+ * Previously only heightmap terrain was traced, offsetting angled clicks on elevated decks. */
 bool R_TraceLocation(viewDef_t const *viewdef, float x, float y, vec3_t *point) {
-    return _W3M_TraceLocation(viewdef, x, y, point);
+    vec3_t best = { 0 };
+    float best_dist = FLT_MAX;
+    bool have_hit = false;
+
+    if (!viewdef || !point) return false;
+    line3_t const line = R_LineForScreenPoint(viewdef, x, y);
+    if (_W3M_TraceLocation(viewdef, x, y, &best)) {
+        best_dist = Vector3_distance(&line.a, &best);
+        have_hit = true;
+    }
+    if (!(viewdef->rdflags & RDF_NOWORLDMODEL) && viewdef->entities && viewdef->num_entities > 0) {
+        viewDef_t const saved_view = tr.viewDef;
+        tr.viewDef = *viewdef;
+        FOR_LOOP(i, viewdef->num_entities) {
+            renderEntity_t const *ent = &viewdef->entities[i];
+            vec3_t hit;
+            if (!(ent->flags & RF_GROUND_SURFACE) || (ent->flags & RF_HIDDEN) || !ent->model)
+                continue;
+            if (!MDLX_TraceWalkableSurface(ent, &line, &hit)) continue;
+            float const dist = Vector3_distance(&line.a, &hit);
+            if (!have_hit || dist < best_dist) {
+                best = hit;
+                best_dist = dist;
+                have_hit = true;
+            }
+        }
+        tr.viewDef = saved_view;
+    }
+    if (!have_hit) return false;
+    *point = best;
+    return true;
 }
 
 float R_GetHeightAtPoint(float x, float y) {
@@ -2044,12 +2077,99 @@ static bool R_W3WalkableSurfaceHit(renderEntity_t const *surface, float x, float
  * explicit server-authored altitude offset (WC3 FlyHeight) and replace only the
  * coarse destructable-origin support height with the highest authored MDX hit. */
 
+#define W3_DECAL_GRID_STEPS 12 // cells per axis for bridge-conformed AoE decals (13x13 height samples, 144 quads)
+#define W3_DECAL_SURFACE_LIFT 4.0f // world units; clears curved bridge decks between samples while staying below standing units
+
+static uint32_t R_W3CollectGroundSurfaces(viewDef_t const *viewdef, uint32_t *indices, bool *overflow) {
+    uint32_t count = 0;
+    *overflow = false;
+    FOR_LOOP(i, viewdef->num_entities) {
+        if (!(viewdef->entities[i].flags & RF_GROUND_SURFACE)) continue;
+        if (count == W3_GROUND_SURFACE_INDEX_CAPACITY) { *overflow = true; break; }
+        indices[count++] = i;
+    }
+    return count;
+}
+
+static bool R_W3DecalHitsSurface(viewDef_t const *viewdef, renderDecal_t const *decal,
+                                 uint32_t const *indices, uint32_t surface_count, bool overflow) {
+    static float const offsets[3] = { 0.0f, -1.0f, 1.0f };
+    uint32_t const candidates = overflow ? viewdef->num_entities : surface_count;
+    FOR_LOOP(iy, 3) FOR_LOOP(ix, 3) {
+        float const sx = decal->origin.x + offsets[ix] * decal->radius;
+        float const sy = decal->origin.y + offsets[iy] * decal->radius;
+        FOR_LOOP(j, candidates) {
+            renderEntity_t const *surface = &viewdef->entities[overflow ? j : indices[j]];
+            float hit_z;
+            if (!(surface->flags & RF_GROUND_SURFACE)) continue;
+            if (R_W3WalkableSurfaceHit(surface, sx, sy, &hit_z)) return true;
+        }
+    }
+    return false;
+}
+
+void R_RenderSupportedDecal(renderDecal_t const *decal) {
+    uint32_t surface_indices[W3_GROUND_SURFACE_INDEX_CAPACITY];
+    bool overflow = false;
+    float grid_z[W3_DECAL_GRID_STEPS + 1][W3_DECAL_GRID_STEPS + 1];
+    vertex_t vertices[W3_DECAL_GRID_STEPS * W3_DECAL_GRID_STEPS * 6];
+    uint32_t vcount = 0;
+
+    if (!decal || !decal->texture || decal->radius <= 0.0f) return;
+    if (!(tr.viewDef.rdflags & RDF_NOFRUSTUMCULL)) {
+        box3_t const bounds = {
+            .min = { decal->origin.x - decal->radius, decal->origin.y - decal->radius, -4096.0f },
+            .max = { decal->origin.x + decal->radius, decal->origin.y + decal->radius, 4096.0f },
+        };
+        if (!Frustum_ContainsAABox(&tr.viewDef.frustum, &bounds)) return;
+    }
+    uint32_t const surface_count = R_W3CollectGroundSurfaces(&tr.viewDef, surface_indices, &overflow);
+    uint32_t const candidates = overflow ? tr.viewDef.num_entities : surface_count;
+    float const min_x = decal->origin.x - decal->radius, min_y = decal->origin.y - decal->radius;
+    float const span = decal->radius * 2.0f;
+
+    FOR_LOOP(iy, W3_DECAL_GRID_STEPS + 1) {
+        float const v = (float)iy / (float)W3_DECAL_GRID_STEPS;
+        float const gy = min_y + v * span;
+        FOR_LOOP(ix, W3_DECAL_GRID_STEPS + 1) {
+            float const u = (float)ix / (float)W3_DECAL_GRID_STEPS;
+            float const gx = min_x + u * span;
+            float z = R_W3TerrainHeightAtPoint(gx, gy);
+            FOR_LOOP(j, candidates) {
+                renderEntity_t const *surface = &tr.viewDef.entities[overflow ? j : surface_indices[j]];
+                float hit_z;
+                if (!(surface->flags & RF_GROUND_SURFACE)) continue;
+                if (R_W3WalkableSurfaceHit(surface, gx, gy, &hit_z) && hit_z > z) z = hit_z;
+            }
+            grid_z[iy][ix] = z + W3_DECAL_SURFACE_LIFT;
+        }
+    }
+    FOR_LOOP(iy, W3_DECAL_GRID_STEPS) {
+        float const v0 = (float)iy / (float)W3_DECAL_GRID_STEPS;
+        float const v1 = (float)(iy + 1) / (float)W3_DECAL_GRID_STEPS;
+        float const y0 = min_y + v0 * span, y1 = min_y + v1 * span;
+        FOR_LOOP(ix, W3_DECAL_GRID_STEPS) {
+            float const u0 = (float)ix / (float)W3_DECAL_GRID_STEPS;
+            float const u1 = (float)(ix + 1) / (float)W3_DECAL_GRID_STEPS;
+            float const x0 = min_x + u0 * span, x1 = min_x + u1 * span;
+            vertex_t const bl = { .position = { x0, y0, grid_z[iy][ix] }, .texcoord = { u0, 1.0f - v0 }, .normal = { 0, 0, 1 }, .color = decal->color };
+            vertex_t const br = { .position = { x1, y0, grid_z[iy][ix + 1] }, .texcoord = { u1, 1.0f - v0 }, .normal = { 0, 0, 1 }, .color = decal->color };
+            vertex_t const trv = { .position = { x1, y1, grid_z[iy + 1][ix + 1] }, .texcoord = { u1, 1.0f - v1 }, .normal = { 0, 0, 1 }, .color = decal->color };
+            vertex_t const tl = { .position = { x0, y1, grid_z[iy + 1][ix] }, .texcoord = { u0, 1.0f - v1 }, .normal = { 0, 0, 1 }, .color = decal->color };
+            vertices[vcount++] = bl; vertices[vcount++] = br; vertices[vcount++] = trv;
+            vertices[vcount++] = bl; vertices[vcount++] = trv; vertices[vcount++] = tl;
+        }
+    }
+    R_RenderSplatVertices(vertices, vcount, decal->texture, R_SPLAT_SHADER(&tr.shader_splat));
+}
+
 void R_ConformGroundSurfaces(viewDef_t *viewdef) {
     uint32_t surface_indices[W3_GROUND_SURFACE_INDEX_CAPACITY];
     uint32_t surface_count = 0;
     bool overflow = false;
 
     if (!viewdef || (viewdef->rdflags & RDF_NOWORLDMODEL)) return;
+    FOR_LOOP(i, viewdef->num_decals) viewdef->decals[i].supported = false;
 
     /* Build a per-call index, not a persistent cache: visibility, model and
      * animation state may all change between consecutive render frames. Clear
@@ -2066,6 +2186,12 @@ void R_ConformGroundSurfaces(viewDef_t *viewdef) {
         surface_indices[surface_count++] = i;
     }
     if (!surface_count && !overflow) return;
+
+    FOR_LOOP(i, viewdef->num_decals) {
+        renderDecal_t *decal = &viewdef->decals[i];
+        if (!decal->texture || decal->radius <= 0.0f) continue;
+        decal->supported = R_W3DecalHitsSurface(viewdef, decal, surface_indices, surface_count, overflow);
+    }
 
     FOR_LOOP(i, viewdef->num_entities) {
         renderEntity_t *ent = &viewdef->entities[i];
@@ -2806,7 +2932,7 @@ void R_UpdateEntityPresentation(renderEntity_t const *entity) {
 static bool R_W3InCursorArea(renderEntity_t const *entity) {
     float footprint;
     if (!entity || !entity->number || !entity->model ||
-        (entity->flags & RF_HIDDEN) ||
+        (entity->flags & (RF_HIDDEN | RF_GROUND_SURFACE)) ||
         (tr.viewDef.rdflags & RDF_NOWORLDMODEL) ||
         !isfinite(entity->radius) || entity->radius <= 0.0f ||
         tr.viewDef.cursor_area_radius <= 0.0f) return false;

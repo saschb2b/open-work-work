@@ -1606,6 +1606,29 @@ void R_DrawGroundLayerLit(maplayer_t const *layer, terrainLighting_t const *base
     if (run_count) R_DrawBufferRanges(layer->buffer, firsts, counts, run_count);
 }
 
+void R_RenderSplatVertices(vertex_t const *vertices, uint32_t count, texture_t const *texture, splat_shader_t *shader) {
+    mat4_t model_matrix;
+    if (!vertices || !count || !texture || !shader) return;
+
+    Matrix4_identity(&model_matrix);
+    R_BindTexture(texture, 0);
+    R_SetTextureWrap(texture, false, false); /* this pass uses 0..1 UVs, so clamp the border instead of tiling */
+
+    shader->state.viewProjection = tr.viewDef.viewProjectionMatrix;
+    shader->state.model = model_matrix;
+
+    R_Call(glEnable, GL_BLEND);
+    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    R_Call(glDepthMask, GL_FALSE);
+    R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
+    R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
+    R_Call(glBufferData, GL_ARRAY_BUFFER, (GLsizeiptr)(count * sizeof(vertex_t)), vertices, GL_STREAM_DRAW);
+    R_StatsDraw(GL_TRIANGLES, count, 1);
+    R_ApplyShader(shader);
+    R_Call(glDrawArrays, GL_TRIANGLES, 0, (GLsizei)count);
+    R_Call(glDepthMask, GL_TRUE);
+}
+
 void R_RenderFlatRectSplat(vec2_t const *mins,
                            vec2_t const *maxs,
                            float z,
@@ -1613,7 +1636,6 @@ void R_RenderFlatRectSplat(vec2_t const *mins,
                            splat_shader_t *shader,
                            color32_t color)
 {
-    mat4_t model_matrix;
     float const width = maxs->x - mins->x;
     float const height = maxs->y - mins->y;
     if (!texture || width <= 0 || height <= 0) {
@@ -1628,25 +1650,7 @@ void R_RenderFlatRectSplat(vec2_t const *mins,
         { .position = { maxs->x, maxs->y, z }, .texcoord = { 1, 0 }, .normal = { 0, 0, 1 }, .color = color },
         { .position = { mins->x, maxs->y, z }, .texcoord = { 0, 0 }, .normal = { 0, 0, 1 }, .color = color },
     };
-
-    Matrix4_identity(&model_matrix);
-
-    R_BindTexture(texture, 0);
-    R_SetTextureWrap(texture, false, false); /* this pass uses a 0..1 quad, so clamp the border instead of tiling */
-
-    shader->state.viewProjection = tr.viewDef.viewProjectionMatrix;
-    shader->state.model = model_matrix;
-
-    R_Call(glEnable, GL_BLEND);
-    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    R_Call(glDepthMask, GL_FALSE);
-    R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
-    R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
-    R_Call(glBufferData, GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STREAM_DRAW);
-    R_StatsDraw(GL_TRIANGLES, sizeof(vertices) / sizeof(vertices[0]), 1);
-    R_ApplyShader(shader);
-    R_Call(glDrawArrays, GL_TRIANGLES, 0, sizeof(vertices) / sizeof(vertices[0]));
-    R_Call(glDepthMask, GL_TRUE);
+    R_RenderSplatVertices(vertices, sizeof(vertices) / sizeof(vertices[0]), texture, shader);
 }
 
 void R_RenderSplat(vec2_t const *position,

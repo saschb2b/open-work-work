@@ -484,6 +484,7 @@ typedef struct {
 } rectSplatParams_t;
 void R_RenderRectSplat(vec2_t const *mins, vec2_t const *maxs, texture_t const *texture, splat_shader_t *shader, color32_t color);
 void R_RenderRectSplatUV(rectSplatParams_t const *params);
+void R_RenderSplatVertices(vertex_t const *vertices, uint32_t count, texture_t const *texture, splat_shader_t *shader);
 void R_RenderFlatRectSplat(vec2_t const *mins, vec2_t const *maxs, float z, texture_t const *texture, splat_shader_t *shader, color32_t color);
 /* Batched splat rendering: accumulate many ground decals (unit shadows) into one
  * vertex-buffer upload + draw per contiguous texture run (plus capacity flushes),

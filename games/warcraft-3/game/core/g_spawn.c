@@ -454,6 +454,7 @@ static void SP_SpawnDoodad(edict_t *edict) {
     edict->s.model = G_RegisterModel(buffer);
     edict->movetype = MOVETYPE_NONE;
     edict->svflags |= SVF_STATIC_SCENERY;
+    if (row && row->walkable) edict->s.flags |= EF_GROUND_SURFACE | EF_NOT_SELECTABLE;
     /* soundLoop (a waterfall, a cauldron) plays from the doodad on the ambient bus; the snapshot sends it with the
      * doodad, to the players who explored it. */
     loop = row && W3_AssetPath(row->soundLoop) ? row->soundLoop : NULL;

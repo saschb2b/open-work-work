@@ -897,17 +897,23 @@ static bool G_SelectionMembershipUnchanged(gameClient_t *client, edict_t *const 
 
 CLIENTCOMMAND(Select) {
     gameClient_t *client = clent->client;
+    vec2_t click_point = { 0 };
+    uint32_t entity_argc = argc;
+    bool const have_click_point = G_ParseSelectClickPoint(argc, argv, &click_point, &entity_argc);
     if (client->menu.on_entity_selected) {
         uint32_t number;
         bool const queued = client->menu.supports_order_queue &&
-                            G_CommandQueueRequested(argc, argv, 2);
+                            G_CommandQueueRequested(entity_argc, argv, 2);
         bool accepted;
         edict_t *target;
 
         /* Fix (#2208): a target command took any entity number, seen or not; it takes what the player was sent. */
-        if (argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !(target = G_ClickTarget(client, number))) return;
+        if (entity_argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !(target = G_ClickTarget(client, number))) return;
         client->menu.order_queued = queued;
         accepted = client->menu.on_entity_selected(clent, target);
+        /* Retail 1.29.2 (#2797): a rejected entity click on a walkable bridge falls back to the traced deck point. */
+        if (!accepted && have_click_point && G_DestructableIsWalkable(target) && client->menu.on_location_selected)
+            accepted = client->menu.on_location_selected(clent, &click_point);
         client->menu.order_queued = false;
         /* Warsmash keeps a target command armed while Shift is held so the
          * player can click several waypoints/targets without reopening it. */
@@ -995,7 +1001,7 @@ CLIENTCOMMAND(Select) {
             /* An inspection anchor is a single click even if its type has controllable units on screen. */
             if (!G_UnitCanControl(client, same_type_anchor)) max_candidates = 1;
         }
-        for (uint32_t i = 1; i < argc && ncand < max_candidates; i++) {
+        for (uint32_t i = 1; i < entity_argc && ncand < max_candidates; i++) {
             uint32_t number;
             if (!G_ParseEntityNumber(argv[i], &number)) continue;
             edict_t *e = &globals.edicts[number];
@@ -1059,7 +1065,7 @@ void G_SendPointConfirmation(edict_t *clent, vec2_t const *point, bool attack) {
     if (!clent || !clent->client || !point) return;
     gi.Write(PF_BYTE, &(int32_t){ svc_temp_entity });
     gi.Write(PF_BYTE, &(int32_t){ attack ? TE_ATTACK_CONFIRMATION : TE_MOVE_CONFIRMATION });
-    gi.Write(PF_POSITION, &(vec3_t){ point->x, point->y, 0 });
+    gi.Write(PF_POSITION, &(vec3_t){ point->x, point->y, M_GroundSupportHeight(point) });
     gi.unicast(clent);
 }
 
@@ -1212,11 +1218,16 @@ CLIENTCOMMAND(Smart) {
     pointOrderParams_t const walk = { .point = &click_point, .issuer_player = client->ps.number, .queue = queued };
     bool walked = false;
     FOR_CONTROLLABLE_SELECTED_UNITS(client, ent) {
-        /* A queued Smart target is otherwise accepted into the FIFO before
-         * its destructable semantics are evaluated, preventing the clicked
-         * walkable surface from falling back to the queued ground move. */
-        if (queued && have_click_point && G_DestructableIsWalkable(target) &&
-            !G_DestructableAcceptsSmartAttack(ent, target)) continue;
+        /* Walkable bridges are ground surfaces for player clicks: producers set a point rally
+         * at the clicked deck point, and mobile units only target a bridge if Smart can attack it. */
+        if (have_click_point && G_DestructableIsWalkable(target)) {
+            if (G_UnitHasRally(ent)) {
+                if (G_IssueUnitPointOrder(ent, "smart", &click_point, queued, client->ps.number, 0.0f))
+                    rallied = walked = issued = true;
+                continue;
+            }
+            if (queued && !G_DestructableAcceptsSmartAttack(ent, target)) continue;
+        }
         if (G_IssueSmartWidgetClick(ent, target, queued, client->ps.number, &targeted)) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = true;

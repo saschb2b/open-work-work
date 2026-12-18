@@ -4146,7 +4146,12 @@ static void test_ground_draw_ranges(buffer_t const *buffer, GLint const *firsts,
         test_ground_draw_range(buffer, &(drawRange_t){ .first = (uint32_t)firsts[i], .count = (uint32_t)counts[i] });
     }
 }
-line3_t R_LineForScreenPoint(viewDef_t const *view, float x, float y) { return (line3_t){0}; }
+line3_t test_renderer_screen_ray;
+bool test_renderer_screen_ray_active;
+line3_t R_LineForScreenPoint(viewDef_t const *view, float x, float y) {
+    (void)view; (void)x; (void)y;
+    return test_renderer_screen_ray_active ? test_renderer_screen_ray : (line3_t){0};
+}
 texture_t const *R_BlightTexture(void) { return texture_load_result; }
 w3TerrainArt_t const *R_TerrainArt(uint32_t id) { (void)id; return NULL; }
 void R_ShutdownFogOfWar(void) {}
@@ -4261,6 +4266,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
     return &gpu->buffer;
 }
 #define R_RenderRectSplatUV R_TestProductionRenderRectSplatUV
+#define R_RenderSplatVertices R_TestProductionRenderSplatVertices
 #define R_RenderFlatRectSplat R_TestProductionRenderFlatRectSplat
 #define R_RenderSplat R_TestProductionRenderSplat
 #define R_UpdateVertexArrayObject test_ground_update
@@ -4293,6 +4299,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #undef R_ApplyShader
 #define R_ApplyShader(P) R_UploadShader(&(P)->prog, &(P)->state)
 #undef R_RenderRectSplatUV
+#undef R_RenderSplatVertices
 #undef R_RenderFlatRectSplat
 #undef R_RenderSplat
 #define _W3M_ClearMap R_TestClearMap

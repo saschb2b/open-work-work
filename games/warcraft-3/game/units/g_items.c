@@ -202,6 +202,7 @@ void SP_SpawnItem(edict_t *self) {
         G_MiscVectorValue("ItemShadowSize", 1));
     self->movetype = MOVETYPE_NONE;
     self->targtype = TARG_ITEM;
+    self->s.flags |= EF_GROUND_CONFORM;
     rec = G_AddItem(self);
     rec->carrier = NULL;
     rec->inventory_slot = -1;

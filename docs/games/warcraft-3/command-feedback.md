@@ -18,6 +18,27 @@ ground position once for the selection. A worker that accepts the tree still get
 
 The generic temporary-event IDs append `TE_ATTACK_CONFIRMATION` after the pre-existing event values so existing missile/impact protocol numbers do not change.
 
+### Walkable bridges and elevated surfaces (measured in 1.29.2)
+
+Measured in Warcraft III 1.29.2 (`1024x768`, default camera centered on `(0, 0)`, distance `1650`, AoA `304°`, FoV `70°`) with an elevated curved stone bridge `YT16` (`CityBridgeLarge0`, walkable geoset 1 deck rising from `z = +182.2` to `+280.9` above `z = 0` terrain; `walkable = 1`, `selectable = 0`, `targType = bridge`):
+
+| Action (screen pixel) | Retail 1.29.2 result |
+|---|---|
+| Right-click on bridge crown `(512, 290)` | `POINT smart (851971)` at `(0.000, -139.778)` — camera-ray hit on the arched deck, green 3-arrow confirmation upright under cursor |
+| Right-click on south slope `(512, 384)` | `POINT smart (851971)` at `(0.000, -280.475)` — upright green confirmation at the sloped deck height |
+| `M` + click, `A` + click, `P` + click at `(512, 290)` | `POINT move (851986)` / `POINT attack (851983)` (red arrows) / `POINT patrol (851990)` at `(0.000, -139.778)`; Attack-Move falls through walkable bridges instead of targeting the bridge widget |
+| Blizzard AoE hover & click at `(512, 290)` | Blue AoE circle drapes over the arched bridge deck centered at `(0.000, -139.778)`; units inside tint green while the bridge surface does not |
+| Barracks `Y` + click on bridge at `(512, 384)` | `POINT setrally (851980)` at `(0.000, -280.475)` (`GetUnitRallyDestructable == null`), green arrows + rally flag standing on the deck |
+
+Implementation contract (`#2797`):
+
+- `R_TraceLocation` (`games/warcraft-3/renderer/r_game.c`) traces both terrain heightmap and visible `RF_GROUND_SURFACE` walkable MDX geometry (walkable destructables and `Doodads.slk` `walkable=1` doodads) and returns the closest hit along the camera ray.
+- `G_SendPointConfirmation` sends `M_GroundSupportHeight(point)` in the existing `PF_POSITION` `vec3_t`; `CL_BuildConfirmationEntity` preserves `MAX(terrain_z, mc->origin.z) + 8.0f` and `R_ConformGroundSurfaces` lifts it to exact arched deck geometry.
+- Single-click `select` on an `EF_GROUND_SURFACE` entity appends `at X Y` with the traced deck point so rejected target-mode clicks (`Attack`, `Rally`, `ItemDrag`) fall back to `on_location_selected` at the clicked deck coordinates; Barracks Smart clicks on walkable bridges also set point rallies instead of widget rallies, and point-rally flags and world items carry `EF_GROUND_CONFORM`.
+- `R_ConformGroundSurfaces` marks decals overlapping a walkable surface `supported`, deferring them to the post-entity overlay pass where `R_RenderSupportedDecal` drapes a 12×12 height-sampled grid over the curved deck; `R_W3InCursorArea` skips `RF_GROUND_SURFACE` entities.
+
+Coverage: `wc3_bridge_targeting.*`, `renderer_game.trace_location_prefers_closest_walkable_surface_over_terrain_behind_it`, `renderer_game.bridge_supported_decal_defers_and_conforms_above_bridge_deck`, `client_input.select_click_on_ground_surface_carries_traced_point`, `client_tent.confirmation_carries_walkable_ground_conform_contract`.
+
 ## Entity-target Smart confirmation
 
 Retail Warcraft III briefly flashes the selection-circle ring on the widget a successful Smart/right-click target order names: a unit, a building, a tree or another destructable, or an item. This is not `TargetPointConfirm`: Open Work Work reuses the existing `TE_ENTITY_INDICATOR` path already used by JASS `AddIndicator`, so the marker follows the target and owns no simulation state. A worker sent to a tree or a gold mine therefore blinks that tree or mine twice; nothing stays lit while it harvests.

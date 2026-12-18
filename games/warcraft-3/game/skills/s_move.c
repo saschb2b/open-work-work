@@ -2885,6 +2885,34 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
     return true;
 }
 
+/* Highest authoritative walkable destructable/elevator support height at `point`
+ * (`overlap` extends animated elevator support for unit collision footprints). */
+static float M_WalkableSurfaceHeight(vec2_t const *point, float overlap, float base) {
+    float const cell = CM_PathCellWorldSize();
+    float height = base;
+    for (edict_t *surface = level.ground_surfaces; surface; surface = surface->ground_next) {
+        pathTex_t const *pathtex = surface->pathtex;
+        pathTexTransform_t const transform = CM_GetPathTexTransform(surface);
+        destructable_t const *dstr = G_GetDestructable(surface);
+        if (!surface->inuse || dstr->dead || !dstr->placement_solid || !pathtex) continue;
+        bool const elevator = surface->class_id == MAKEFOURCC('D','T','r','x') ||
+            surface->class_id == MAKEFOURCC('D','T','r','f');
+        /* Only animated elevators extend support to the unit collision
+         * footprint; existing bridge entry semantics remain unchanged. */
+        float const pad = elevator ? MAX(0.0f, overlap) : 0.0f;
+        if (fabsf(point->x - surface->s.origin.x) > transform.width * cell * 0.5f + pad ||
+            fabsf(point->y - surface->s.origin.y) > transform.height * cell * 0.5f + pad) continue;
+        /* Blizzard.j synchronously changes the logical elevator level.
+         * Other walkable bridges retain their authored world-space Z. */
+        height = MAX(height, surface->s.origin.z + (elevator ? dstr->occluder_height : 0.0f));
+    }
+    return height;
+}
+
+float M_GroundSupportHeight(vec2_t const *point) {
+    return point ? M_WalkableSurfaceHeight(point, 0.0f, CM_GetHeightAtPoint(point->x, point->y)) : 0.0f;
+}
+
 /* Resolve the visual/support surface, then apply the unit's mutable fly height.
  * FOOT/HORSE stay terrain-based; FLY/HOVER/float and swimming AMPH units use
  * max(terrain, water).  Walkable destructables can raise every movement type
@@ -2896,7 +2924,6 @@ void M_CheckGround(edict_t *self) {
         CM_TerrainPointIsSwimmable(&self->s.origin2) &&
         !CM_TerrainPointIsWalkable(&self->s.origin2);
     float height = CM_GetHeightAtPoint(self->s.origin.x, self->s.origin.y);
-    float const cell = CM_PathCellWorldSize();
 
     /* Amphibious units use their authored Swim animation family on water for
      * both locomotion and idle. Keep this tag synchronized with the support
@@ -2906,26 +2933,8 @@ void M_CheckGround(edict_t *self) {
     if (M_UnitUsesWaterSurface(self, movetp))
         height = MAX(height, CM_GetWaterHeightAtPoint(self->s.origin.x, self->s.origin.y));
 
-    if (!floating) {
-        for (edict_t *surface = level.ground_surfaces; surface; surface = surface->ground_next) {
-            pathTex_t const *pathtex = surface->pathtex;
-            pathTexTransform_t const transform = CM_GetPathTexTransform(surface);
-            destructable_t const *dstr = G_GetDestructable(surface);
-            if (!surface->inuse || dstr->dead ||
-                !dstr->placement_solid || !pathtex) continue;
-            bool const elevator = surface->class_id == MAKEFOURCC('D','T','r','x') ||
-                surface->class_id == MAKEFOURCC('D','T','r','f');
-            /* Only animated elevators extend support to the unit collision
-             * footprint; existing bridge entry semantics remain unchanged. */
-            float const overlap = elevator ? MAX(0.0f, self->collision) : 0.0f;
-            if (fabsf(self->s.origin.x - surface->s.origin.x) > transform.width * cell * 0.5f + overlap ||
-                fabsf(self->s.origin.y - surface->s.origin.y) > transform.height * cell * 0.5f + overlap) continue;
-            /* Blizzard.j synchronously changes the logical elevator level.
-             * Other walkable bridges retain their authored world-space Z. */
-            height = MAX(height, surface->s.origin.z +
-                (elevator ? dstr->occluder_height : 0.0f));
-        }
-    }
+    if (!floating)
+        height = M_WalkableSurfaceHeight(&self->s.origin2, self->collision, height);
     /* Impale owns a separate temporary lift offset. In particular, do not
      * overwrite FlyHeight, which is already owned by flight/Ensnare/Cyclone. */
     self->s.ground_offset = self->unitinfo.FlyHeight + S_ImpaleLiftOffset(self);
