@@ -146,8 +146,13 @@ void SV_Physics_Toss(edict_t *ent) {
         target.z += G_UnitImpactZ(ent->goalentity->class_id);
     }
     dir = Vector3_sub(&target, &ent->s.origin);
-    bool const planar = S_IsTimedBolt(ent);
-    float const length = planar ? Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2) : Vector3_len(&dir);
+    /* Fixed-target artillery/aline/non-homing splash fly 2D map distance at Missilespeed in 1.29.2 (#2816):
+     * 3D distance added launchZ (160 on Cannon Tower) and made shots arrive 35-110 ms late behind runners. */
+    bool const planar_fixed = fixed_target && G_GetArtillery(ent);
+    bool const planar = planar_fixed || S_IsTimedBolt(ent);
+    float const length = planar_fixed ? hypotf(dir.x, dir.y)
+                       : planar ? Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2)
+                       : Vector3_len(&dir);
     if (length < distance || (planar && length == distance)) {
         if (ent->currentmove && ent->currentmove->endfunc) {
             ent->currentmove->endfunc(ent);
@@ -211,9 +216,9 @@ void G_LaunchMissile(edict_t *ent) { ent->spawn_time = G_Time(), SV_Physics_Toss
 static bool G_MissileLaunchedNow(edict_t const *ent) {
     if ((!ent->missile && !ent->spawn_time) || ent->spawn_time != G_Time()) return false;
     if (!(ent->aiflags & AI_PROJECTILE_FIXED_TARGET)) return true;
-    /* A non-homing splash shot takes the same first step at release as the other unit missiles. */
-    artillery_t const *profile = G_GetArtillery(ent);
-    return profile && profile->fixed_splash;
+    /* Fixed-target attack projectiles (artillery, aline, Attack Ground, non-homing splash)
+     * take their first step at release in fire_rocket, like homing attack missiles (#2816). */
+    return G_GetArtillery(ent) != NULL;
 }
 
 void SV_Physics_Link(edict_t *ent) {
