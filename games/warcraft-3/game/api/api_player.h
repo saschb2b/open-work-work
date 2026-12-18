@@ -662,11 +662,13 @@ uint32_t CreateFogModifierRect(jass_t *j) {
     uint32_t *whichState = jass_checkhandle(j, 2, "fogstate");
     box2_t const *where = jass_checkhandle(j, 3, "rect");
     bool useSharedVision = jass_checkboolean(j, 4);
+    bool afterUnits = jass_checkboolean(j, 5);
     /* A modifier for a null player used to fall back to player 0 and reveal for Red. */
     if (!forWhichPlayer) return jass_pushnullhandle(j, "fogmodifier");
     fogModifier_t *mod = G_NewFogModifier(j, forWhichPlayer, whichState, useSharedVision);
     if (mod && where) {
         mod->is_rect = true;
+        mod->after_units = afterUnits;
         mod->rect = *where;
         G_FowApplyModifierImmediately(mod);
     }
@@ -679,10 +681,12 @@ uint32_t CreateFogModifierRadius(jass_t *j) {
     float centerY = jass_checknumber(j, 4);
     float radius = jass_checknumber(j, 5);
     bool useSharedVision = jass_checkboolean(j, 6);
+    bool afterUnits = jass_checkboolean(j, 7);
     /* A modifier for a null player used to fall back to player 0 and reveal for Red. */
     if (!forWhichPlayer) return jass_pushnullhandle(j, "fogmodifier");
     fogModifier_t *mod = G_NewFogModifier(j, forWhichPlayer, whichState, useSharedVision);
     if (mod) {
+        mod->after_units = afterUnits;
         mod->center = MAKE(vec2_t, centerx, centerY);
         mod->radius = radius;
         G_FowApplyModifierImmediately(mod);
@@ -695,10 +699,12 @@ uint32_t CreateFogModifierRadiusLoc(jass_t *j) {
     vec2_t const *center = jass_checkhandle(j, 3, "location");
     float radius = jass_checknumber(j, 4);
     bool useSharedVision = jass_checkboolean(j, 5);
+    bool afterUnits = jass_checkboolean(j, 6);
     /* A modifier for a null player used to fall back to player 0 and reveal for Red. */
     if (!forWhichPlayer) return jass_pushnullhandle(j, "fogmodifier");
     fogModifier_t *mod = G_NewFogModifier(j, forWhichPlayer, whichState, useSharedVision);
     if (mod && center) {
+        mod->after_units = afterUnits;
         mod->center = *center;
         mod->radius = radius;
         G_FowApplyModifierImmediately(mod);

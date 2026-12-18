@@ -57,7 +57,8 @@ TEST(renderer_fow, shaders_include_three_state_fog_and_mask_toggle) {
 TEST(renderer_fow, minimap_fog_texture_honors_nofog_flag) {
     T_EQ(R_SelectMinimapFogTexture(0, 55, 7), 55u);
     T_EQ(R_SelectMinimapFogTexture(RDF_NOFOGMASK, 55, 7), 55u);
-    T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG, 55, 7), 7u);
+    /* FogEnable(false) alone still keeps never-explored ground masked on the minimap (1.29.2 measured, #2794). */
+    T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG, 55, 7), 55u);
     T_EQ(R_SelectMinimapFogTexture(RDF_NOFOG | RDF_NOFOGMASK, 55, 7), 7u);
     T_EQ(R_SelectMinimapFogTexture(RDF_NOMINIMAPFOG, 55, 7), 7u); /* iseedeadpeople after a script's fog (#761) */
     T_EQ(R_SelectMinimapFogTexture(0, 0, 7), 7u);

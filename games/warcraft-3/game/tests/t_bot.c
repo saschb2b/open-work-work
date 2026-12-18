@@ -2327,7 +2327,7 @@ TEST(wc3_bot, captain_targeting_selects_one_visible_group_objective) {
     G_InitUnitOrders(enemy_b);
     enemy_b->svflags |= SVF_MONSTER;
     T_ASSERT(G_BotAddAssault(player, 2, a->class_id));
-    player->rdflags |= RDF_NOFOG; /* isolate target-scoring from fog fixture */
+    player->rdflags |= RDF_NOFOG | RDF_NOFOGMASK; /* isolate target-scoring from fog fixture */
     G_BotCaptainVsUnits(player, enemy_player);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
     T_FEQ(captain->goal.x, enemy_a->s.origin2.x, 0.01f);

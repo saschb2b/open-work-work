@@ -3042,8 +3042,7 @@ typedef struct fogmodifier_s {
     box2_t rect;               /* used when is_rect */
     vec2_t center;          /* used when !is_rect */
     float radius;            /* used when !is_rect */
-    bool use_shared_vision;
-    bool started;
+    bool use_shared_vision, after_units, started;
 } fogModifier_t;
 
 

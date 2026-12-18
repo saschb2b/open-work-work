@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "common/game_options.h"
 
 #define FOW_INVALID_CELL 0xffffffffu // sentinel; returned when a world point has no initialized FOW grid
 #define FOW_PATHING_PIXEL_SIZE 32.0f // world units; size of one pathTex pixel
@@ -1558,13 +1559,11 @@ static void G_FowApplyModifierForPlayer(uint32_t player, fogModifier_t const *mo
     }
 }
 
-static void G_FowApplyModifiers(uint32_t viewers) {
+static void G_FowApplyModifiers(uint32_t viewers, bool after_units) {
     FOR_LOOP(i, g_num_fog_modifiers) {
         fogModifier_t const *mod = g_fog_modifiers[i];
-        if (!mod || !mod->started || !G_FowStateValid(mod->state) ||
-            mod->player >= MAX_PLAYERS) {
-            continue;
-        }
+        if (!mod || !mod->started || mod->after_units != after_units || !G_FowStateValid(mod->state) ||
+            mod->player >= MAX_PLAYERS) continue;
         FOR_LOOP(viewer, MAX_PLAYERS)
             if ((viewers & (1u << viewer)) &&
                 (viewer == mod->player || (mod->use_shared_vision && G_FowPlayersShareVision(viewer, mod->player))))
@@ -1969,6 +1968,9 @@ void G_FowUpdate(void) {
         test_phase_start = gi.MonotonicMilliseconds();
     }
 #endif
+    /* Retail 1.29.2 (fog-modifiers-sweep.j, #2794): afterUnits=false runs before unit sight so own units still
+     * illuminate FOGGED/MASKED modifiers (including CreateFogModifierRectBJ); afterUnits=true runs after sight. */
+    G_FowApplyModifiers(viewers, false);
     far_sight_overflow = G_FowScanSources(viewers, owner_viewers, shared_viewers, G_IsNight(), far_sights, &num_far_sights);
 #ifdef BZ_TESTS
     if (g_fow_test_perf_enabled) {
@@ -1983,7 +1985,7 @@ void G_FowUpdate(void) {
         test_phase_start = gi.MonotonicMilliseconds();
     }
 #endif
-    G_FowApplyModifiers(viewers);
+    G_FowApplyModifiers(viewers, true);
     FOR_LOOP(player, MAX_PLAYERS) {
         if (!saved_dirty[player]) continue;
         fowPlayerGrid_t *grid = &level.fow.players[player];
@@ -2000,28 +2002,25 @@ void G_FowUpdate(void) {
     if (g_fow_perf_enabled) G_FowPerfRecordUpdate(viewers, perf_update_start);
 }
 
-/* FogEnable(false) reveals the whole map for this player, ordinary units
-   included (matches WC3 cinematic behavior). Gameplay invisibility remains
-   detector-gated. RDF_NOFOG is the client-visual flag set by the FogEnable
-   native; honor it for server-side unit visibility too, otherwise units in the
-   (still-fogged) cinematic area are never networked and the scene renders
-   without its actors. */
-static bool G_FowPlayerFogDisabled(uint32_t player) {
-    gameClient_t *client = G_GetPlayerClientByNumber(player);
-    return client && (client->ps.rdflags & RDF_NOFOG);
+/* Retail 1.29.2 (fog-vis-combos.j, fog-blackmask-probe.j, #2794): FogEnable(false) alone clears fog on explored
+ * ground while never-explored ground and units there stay masked until FogMaskEnable(false) is also set. */
+static uint32_t G_FowPlayerRdflags(uint32_t player) {
+    gameClient_t const *client = G_GetPlayerClientByNumber(player);
+    return client ? client->ps.rdflags : 0;
 }
 
-/* Units are seen everywhere with fog off, and under iseedeadpeople though a script turned fog back on: 1.29.2's
- * IsUnitVisible answered true there while the ground stayed fogged (#623, docs/games/warcraft-3/chat-cheats.md). */
+/* Units are seen everywhere only when both fog and mask are off, or under iseedeadpeople (#623). */
 static bool G_FowPlayerSeesUnits(uint32_t player) {
-    gameClient_t *client = G_GetPlayerClientByNumber(player);
-    return client && ((client->ps.rdflags & RDF_NOFOG) || (client->chat_cheats & CHAT_CHEAT_SEE_ALL));
+    gameClient_t const *client = G_GetPlayerClientByNumber(player);
+    uint32_t const all_off = RDF_NOFOG | RDF_NOFOGMASK;
+    return client && ((client->ps.rdflags & all_off) == all_off || (client->chat_cheats & CHAT_CHEAT_SEE_ALL));
 }
 
-/* war3map.w3i flag 0x0010, World Editor's "Masked areas are partially visible": never-explored ground draws dimmed,
- * not black, and the minimap shows the map's mines, neutral buildings and creep camps on it (issue #513). Every melee
- * map sets it (WESTRING_NOTMELEE_NODARKMASK). */
-bool G_FowDarkMask(void) { return level.mapinfo && (level.mapinfo->flags & masked_area_are_partially_visible); }
+/* war3map.w3i flag 0x0010 ("Masked areas are partially visible", #513); MAP_FOG_HIDE_TERRAIN disables it (#2794). */
+bool G_FowDarkMask(void) {
+    return level.mapinfo && (level.mapinfo->flags & masked_area_are_partially_visible) &&
+           !(level.setup.map_flags & WC3_MAP_FOG_HIDE_TERRAIN);
+}
 
 /* Every view of the map is told each frame, so a load or a map change can never keep another map's mask. Under
  * iseedeadpeople 1.29.2's minimap draws no fog, also once a script's FogEnable(true) fogs the main view again
@@ -2069,8 +2068,10 @@ static bool G_FowPointCell(uint32_t player, vec2_t const *point, bool explored) 
  * remembered building after its last observed location becomes visible. */
 bool G_FowPointIsVisible(uint32_t player, vec2_t const *point) {
     if (!point || player >= MAX_PLAYERS) return false;
-    if (!G_FowReady() || G_FowPlayerFogDisabled(player)) return true;
-    return G_FowPointCell(player, point, false);
+    if (!G_FowReady()) return true;
+    uint32_t const flags = G_FowPlayerRdflags(player);
+    if ((flags & (RDF_NOFOG | RDF_NOFOGMASK)) == (RDF_NOFOG | RDF_NOFOGMASK)) return true;
+    return G_FowPointCell(player, point, (flags & RDF_NOFOG) != 0);
 }
 
 /* The one WC3_FOG_STATE_* a point has for a player, which IsVisibleToPlayer, IsFoggedToPlayer and IsMaskedToPlayer
@@ -2095,70 +2096,34 @@ uint32_t G_FowPointState(uint32_t player, vec2_t const *point) {
 /* Hover information is interactive gameplay state, so unlike explored
  * scenery it is exposed only while the entity is actively visible. */
 bool G_FowPlayerCanHoverEntity(uint32_t player, edict_t const *ent) {
-    uint32_t x, y, index;
-    fowPlayerGrid_t const *grid;
     bool const world_item = G_IsItem(ent);
-
-    if (!ent || player >= MAX_PLAYERS || !G_FowReady()) {
-        return true;
-    }
+    if (!ent || player >= MAX_PLAYERS || !G_FowReady()) return true;
     /* World items have no owner; map-created items often retain player zero
      * from edict initialization and must still obey their position in fog. */
-    if (!world_item && ent->s.player < MAX_PLAYERS && G_FowPlayersShareVision(player, ent->s.player)) {
-        return true;
-    }
+    if (!world_item && ent->s.player < MAX_PLAYERS && G_FowPlayersShareVision(player, ent->s.player)) return true;
     if (!world_item && G_UnitIsForcedVisibleToPlayer(ent, player)) return true;
-    if (S_UnitIsInvisibleToPlayer(ent, player)) {
-        return false;
-    }
+    if (S_UnitIsInvisibleToPlayer(ent, player)) return false;
     /* Sight of the afflicted unit is not area reveal or true sight. */
     if (!world_item && !S_UnitIsHiddenFromPlayer(ent, player) &&
         G_FowFaerieFireRevealsUnit(player, ent)) return true;
-    if (G_FowPlayerSeesUnits(player)) {
-        return true;
-    }
-    x = G_FowWorldToCellX(ent->s.origin.x);
-    y = G_FowWorldToCellY(ent->s.origin.y);
-    if (x == FOW_INVALID_CELL || y == FOW_INVALID_CELL) {
-        return false;
-    }
-    index = y * level.fow.width + x;
-    grid = &level.fow.players[player];
-#ifdef WC3_FOW_PACKED_MASK
-    if (g_fow_fast)
-        return G_FowPackedAt(grid->packed_visible, grid, x, y);
-#endif
-    return grid->visible && grid->visible[index] != 0;
+    if (G_FowPlayerSeesUnits(player)) return true;
+    return G_FowPointCell(player, &ent->s.origin2, (G_FowPlayerRdflags(player) & RDF_NOFOG) != 0);
 }
 
 bool G_FowPlayerCanSeeEntity(uint32_t player, edict_t const *ent) {
     /* The replay recorder's full view asks this for every edict as BZ_REPLAY_OBSERVER: answer it before the item
      * lookup (#1269). */
-    if (!ent || player >= MAX_PLAYERS || !G_FowReady()) {
-        return true;
-    }
+    if (!ent || player >= MAX_PLAYERS || !G_FowReady()) return true;
     bool const world_item = G_IsItem(ent);
-    /* Items are neutral world objects, not owned entities. Their edict's
-     * default player number must not make pickups visible through fog. */
-    if (!world_item && ent->s.player < MAX_PLAYERS && G_FowPlayersShareVision(player, ent->s.player)) {
-        return true;
-    }
+    if (!world_item && ent->s.player < MAX_PLAYERS && G_FowPlayersShareVision(player, ent->s.player)) return true;
     if (!world_item && G_UnitIsForcedVisibleToPlayer(ent, player)) return true;
-    /* Scenery and Neutral Passive landmarks follow terrain, except doodads hidden in fog. Enemy buildings need prior
-     * sight. */
     bool const known = !(ent->svflags & SVF_DEADMONSTER) && (ent->runtime.flags & UNIT_BALANCE_BUILDING) &&
                        (ent->s.player == PLAYER_NEUTRAL_PASSIVE || (ent->vision && (ent->vision->seen & (1u << player))));
     bool const scenery = (ent->svflags & SVF_STATIC_SCENERY) && !G_FowDoodadHidesInFog(ent);
-    /* An invisible entity is unseen; otherwise a Faerie Fire mark (unless hidden), seeing all units or its cell shows
-     * it. The questions go in the order that skips the costly ones (#1269): a seen cell needs only invisibility, a
-     * fogged one the mark and then whether it is hidden (which includes invisible). Every snapshot used to ask each
-     * edict for a mark and invisibility twice. Each question only reads, so the answer is the same. Doodads and
-     * destructables are never invisible or marked, so they ask neither: Divide and Conquer's 6,000 trees reading
-     * their components and empty unit states for each snapshot were most of the test. */
     bool const fixed = (ent->svflags & SVF_STATIC_SCENERY) != 0;
-    if (G_FowPlayerSeesUnits(player) || G_FowPointCell(player, &ent->s.origin2, scenery || known))
+    if (G_FowPlayerSeesUnits(player) ||
+        G_FowPointCell(player, &ent->s.origin2, scenery || known || (G_FowPlayerRdflags(player) & RDF_NOFOG) != 0))
         return fixed || !S_UnitIsInvisibleToPlayer(ent, player);
-    /* Sight of the afflicted unit is not area reveal or true sight. */
     return !world_item && !fixed && G_FowFaerieFireRevealsUnit(player, ent) && !S_UnitIsHiddenFromPlayer(ent, player);
 }
 

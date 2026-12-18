@@ -20,7 +20,6 @@ ubsan member access within misaligned address for type 'const struct uiListBox_t
 ubsan member access within misaligned address for type 'const struct uiMultiselect_t' in client/cl_scrn.c
 ubsan member access within misaligned address for type 'const struct uiNameTag_t' in client/cl_layout.c
 ubsan member access within misaligned address for type 'struct uiListBox_t' in client/cl_window.c
-ubsan null pointer passed as argument N in common/msg.c
 ubsan null pointer passed as argument N in games/warcraft-3/editor/ed_script.c
 ubsan null pointer passed as argument N in games/warcraft-3/renderer/mdx/r_mdx_buffer.c
 ubsan shift exponent N is too large for N-bit type 'int' in common/mpq.c

@@ -1243,16 +1243,22 @@ uint32_t IsUnitInvisible(jass_t *j) {
     if (!whichUnit || !whichPlayer) return jass_pushboolean(j, 0);
     return jass_pushboolean(j, S_UnitIsInvisibleToPlayer(whichUnit, PLAYER_NUM(whichPlayer)));
 }
-uint32_t IsUnitFogged(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichPlayer = jass_checkhandle(j, 2, "player");
-    return jass_pushboolean(j, 0);
+/* Retail 1.29.2 (fog-blackmask-probe.j, #2794): IsUnitFogged/IsUnitMasked answer true when a unit is not
+ * currently visible to the viewer and its terrain point is in the queried fog/mask state. Both were stubbed 0. */
+static uint32_t G_UnitFogStateIs(jass_t *j, uint32_t state) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    player_t *player = jass_checkhandle(j, 2, "player");
+    uint32_t viewer;
+    if (!unit || !unit->inuse || !player) return jass_pushboolean(j, 0);
+    viewer = PLAYER_NUM(player);
+    if (viewer >= PLAYER_NEUTRAL_AGGRESSIVE && viewer <= PLAYER_NEUTRAL_PASSIVE) return jass_pushboolean(j, 0);
+    if (!((unit->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(unit)) &&
+        !S_UnitIsHiddenFromPlayer(unit, viewer) && G_FowPlayerCanHoverEntity(viewer, unit))
+        return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, G_FowPointState(viewer, &unit->s.origin2) == state);
 }
-uint32_t IsUnitMasked(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichPlayer = jass_checkhandle(j, 2, "player");
-    return jass_pushboolean(j, 0);
-}
+uint32_t IsUnitFogged(jass_t *j) { return G_UnitFogStateIs(j, WC3_FOG_STATE_FOGGED); }
+uint32_t IsUnitMasked(jass_t *j) { return G_UnitFogStateIs(j, WC3_FOG_STATE_MASKED); }
 uint32_t IsUnitSelected(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");

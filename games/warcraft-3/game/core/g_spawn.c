@@ -984,13 +984,15 @@ TEST(wc3_doodad, special_height_samples_remain_inside_heightmap) {
 }
 #endif
 
-/* Warcraft executes config before main; this phase owns authored player colors, teams, and slots. */
+/* Warcraft executes config before main; this phase owns authored player colors, teams, and slots.
+ * Check the compiled VM via jass_hasfunction (literal strstr("function config") missed tabbed/spaced
+ * headers in obfuscated maps and skipped G_GameOptionsAfterConfig, #2794). */
 void G_RunMapConfig(void) {
-    if (level.scriptsConfigured || !level.vm || !level.mapinfo || !level.mapinfo->mapscript ||
-        !strstr(level.mapinfo->mapscript, "function config")) {
+    if (level.scriptsConfigured || !level.vm || !level.mapinfo) {
         return;
     }
-    jass_callbyname(level.vm, "config", false);
+    if (jass_hasfunction(level.vm, "config"))
+        jass_callbyname(level.vm, "config", false);
     if (!jass_rterror_pending(level.vm)) level.scriptsConfigured = true;
     /* config() controllers are the slot defaults offered to the lobby. A slot
      * the lobby resolved for this load keeps the lobby's choice, so a lobby

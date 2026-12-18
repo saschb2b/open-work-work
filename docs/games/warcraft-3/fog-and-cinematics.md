@@ -580,6 +580,44 @@ The probe's own `main` sets no camera bounds, so `bj_mapInitialPlayableArea` is 
 probe points by coordinates or `GetWorldBounds()`, not by the playable area. Test:
 `games/warcraft-3/game/tests/t_fog_state_natives.c`.
 
+## FogEnable, FogMaskEnable, afterUnits, and MAP_FOG_HIDE_TERRAIN (1.29.2 measured, #2794)
+
+Measured in 1.29.2 on a flat 64×64 TFT map (`maptool -newmap`) with `war3map.w3i` `0x0010` set and on a copy with
+`0x0010` cleared, keeping the left half explored (fogged) and the right half never-explored (masked) with enemy
+Footmen, enemy Barracks, a Neutral Hostile Ogre and Neutral Passive Goblin Laboratories:
+
+| Setting | Explored half (terrain, minimap, enemy units) | Never-explored half (terrain, minimap, enemy units) | `IsUnitVisible` / `IsUnitFogged` / `IsUnitMasked` (left / right) |
+| --- | --- | --- | --- |
+| `FogEnable(true)`, `FogMaskEnable(true)` | fogged; enemy unit hidden | masked (dark if `0x0010`, else black); enemy/creep hidden | `010` / `001` |
+| `FogEnable(true)`, `FogMaskEnable(false)` | fogged; enemy unit hidden | drawn as fogged; enemy/creep hidden | `010` / `010` |
+| `FogEnable(false)`, `FogMaskEnable(true)` | fully lit; enemy unit visible | **still masked** (dark or black) on 3D & minimap; enemy/creep hidden | `100` / `001` |
+| `FogEnable(false)`, `FogMaskEnable(false)` | fully lit; enemy unit visible | fully lit on 3D & minimap; enemy/creep visible | `100` / `100` |
+
+- **`FogEnable(false)` without `FogMaskEnable(false)`:** Retail clears fog only on explored ground. Never-explored
+  terrain, models, minimap cells, and enemy/neutral units stay masked. Open Work Work previously returned `TEX_WHITE`
+  from `R_GetFogOfWarTexture` / `R_SelectMinimapFogTexture` and exposed all units via `G_FowPlayerSeesUnits` on
+  `RDF_NOFOG` alone. `R_FogMaskMode` now distinguishes `R_FOG_MASK_BLACK_NOFOG` (3) and `R_FOG_MASK_DARK_NOFOG` (4),
+  skipping the fog texture only when both `RDF_NOFOG` and `RDF_NOFOGMASK` are set (`RDF_NOMINIMAPFOG` still clears
+  the minimap alone for `iseedeadpeople`), and `G_FowPointIsVisible` / `G_FowPlayerCanHoverEntity` /
+  `G_FowPlayerCanSeeEntity` read the explored plane when `RDF_NOFOG` is active without `RDF_NOFOGMASK`.
+- **`IsUnitFogged` and `IsUnitMasked`:** Implemented in `api_unit.h` (previously stubbed to `false`) to match the
+  non-visible unit's terrain fog state, while returning `false` for visible units and neutral viewers.
+- **Modifier `afterUnits` (`CreateFogModifierRect`/`Radius`/`RadiusLoc`):** Measured in 1.29.2 with a `FOGGED` or
+  `MASKED` modifier over Player 0's own Footman: `afterUnits = false` (which `CreateFogModifierRectBJ` and
+  `CreateFogModifierRadiusLocBJ` pass) applies before unit sight so own/allied units still illuminate the area, while
+  `afterUnits = true` applies after unit sight and suppresses unit sight. `G_FowUpdate` now runs `after_units == false`
+  modifiers before `G_FowScanSources` and `after_units == true` modifiers after `G_FowApplySpecialReveals`.
+- **`MAP_FOG_HIDE_TERRAIN` and `SetMapFlag` in `config()` vs. `main()`:** Measured in 1.29.2:
+  - `SetMapFlag(MAP_FOG_ALWAYS_VISIBLE, true)` in `config()` starts the map with `IsFogEnabled() == false` and
+    `IsFogMaskEnabled() == false`; calling `SetMapFlag` in `main()` or later does not change live fog.
+  - `SetMapFlag(MAP_FOG_HIDE_TERRAIN, true)` in `config()` (or Lobby Visibility: Hide Terrain) disables the `0x0010`
+    dark mask (`G_FowDarkMask()` returns `false`), hiding unexplored terrain, neutral buildings and minimap markers.
+  - `G_RunMapConfig` resolves `config` via `jass_hasfunction(level.vm, "config")` instead of literal
+    `strstr(..., "function config")` so tabbed/spaced headers in custom maps still run `config()` and
+    `G_GameOptionsAfterConfig()`.
+- Tests: `games/warcraft-3/game/tests/t_fog_visibility_parity.c`, `tests/test_renderer_fog_dark_mask.c`,
+  `tests/test_renderer_fow.c`.
+
 ## Known Gaps
 
 This change intentionally does not alter unrelated compatibility areas that need broader evidence:

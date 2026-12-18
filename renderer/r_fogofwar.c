@@ -488,22 +488,28 @@ static bool R_EnsureNetworkFogBuffers(size_t count) {
     return true;
 }
 
+/* Both FogEnable(false) and FogMaskEnable(false) are required to skip the fog texture entirely; FogEnable(false)
+ * alone still masks never-explored cells via R_FogMaskMode (1.29.2 measured, #2794). */
+static bool R_FogFullyDisabled(uint32_t rdflags) {
+    return (rdflags & (RDF_NOFOG | RDF_NOFOGMASK)) == (RDF_NOFOG | RDF_NOFOGMASK);
+}
+
 uint32_t R_GetFogOfWarTexture(void) {
     if (fow_resources.network &&
-        !(tr.viewDef.rdflags & (RDF_NOFOG | RDF_NOWORLDMODEL))) {
+        !(tr.viewDef.rdflags & RDF_NOWORLDMODEL) && !R_FogFullyDisabled(tr.viewDef.rdflags)) {
         return fow_resources.network->texid;
     }
     if (fow_resources.rt[FOW_RT_RESULT] &&
-        !(tr.viewDef.rdflags & (RDF_NOFOG | RDF_NOWORLDMODEL))) {
+        !(tr.viewDef.rdflags & RDF_NOWORLDMODEL) && !R_FogFullyDisabled(tr.viewDef.rdflags)) {
         return fow_resources.rt[FOW_RT_RESULT]->texture;
     }
     return tr.texture[TEX_WHITE]->texid;
 }
 
-/* Minimap fog respects RDF_NOFOG just like world fog (FogEnable(false) clears both in retail), and RDF_NOMINIMAPFOG
- * clears the minimap alone. */
+/* Minimap fog is bypassed only when both fog and mask are off or RDF_NOMINIMAPFOG (iseedeadpeople, #761) is set.
+ * FogEnable(false) alone still binds the fog texture so unexplored ground stays masked (#2794). */
 uint32_t R_SelectMinimapFogTexture(uint32_t rdflags, uint32_t active_tex, uint32_t white_tex) {
-    return !(rdflags & (RDF_NOFOG | RDF_NOMINIMAPFOG)) && active_tex ? active_tex : white_tex;
+    return !(rdflags & RDF_NOMINIMAPFOG) && !R_FogFullyDisabled(rdflags) && active_tex ? active_tex : white_tex;
 }
 
 uint32_t R_GetMinimapFogOfWarTexture(void) {

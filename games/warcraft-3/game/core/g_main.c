@@ -2653,7 +2653,7 @@ static void G_ClientBegin(edict_t *edict) {
     G_SendUnitShortcutVitals(edict, true);
 
     G_FowConnectPlayer(client->ps.number);
-    G_FowUpdate();
+    G_FowAuthorMask(); G_FowUpdate();
     G_FowSendFull(edict);
     G_BlightMarkClientFull(edict);
 
