@@ -1643,6 +1643,56 @@ static float splash_distance(edict_t *unit, vec2_t const *impact, bool fixed_spl
     return MAX(0.0f, Vector2_distance(&pos, impact) - MAX(fixed_splash ? 1.0f : 0.0f, unit->collision));
 }
 
+/* A line weapon (Impaling Bolt, Storm Hammers) has a separate band extending *behind* the original unit
+ * target, along the projectile's captured launch direction. Do not apply
+ * splash and penetration twice to the same victim. */
+static void resolve_spill_band(edict_t *attacker, edict_t *primary, vec2_t const *impact, float dealt,
+                               struct artillery_s const *profile, uint32_t mask, bool missile_splash) {
+    float const dx = impact->x - profile->line_origin.x;
+    float const dy = impact->y - profile->line_origin.y;
+    float const length = sqrtf(dx * dx + dy * dy);
+    if (length <= 0.001f) return;
+    float const nx = dx / length, ny = dy / length;
+    float const splash = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
+    float last = 0.0f;
+    uint32_t last_number = 0;
+    /* The victims take the damage in the order the projectile reaches them, each damageLoss less than
+     * the one before: every one took the full damage before. One pass per victim finds the next one
+     * along the line, so a death in between cannot leave a stale list.
+     * TODO: not measured against retail: that the band starts at the target's centre, that the loss
+     * compounds per victim (as the same column does per Moon Glaive bounce) and that a victim the damage
+     * does nothing to (spell immune against Magic) costs the projectile nothing. */
+    while (attacker->inuse) {
+        edict_t *next = NULL;
+        float best = 0.0f, damage;
+        FILTER_EDICTS(other, S_AttackAreaAllows(attacker, other, mask) &&
+                      other != primary && !G_IsDestructable(other)) {
+            float const ox = other->s.origin2.x - impact->x;
+            float const oy = other->s.origin2.y - impact->y;
+            float const along = ox * nx + oy * ny;
+            float const lateral = fabsf(ox * ny - oy * nx);
+            float const collision = MAX(0.0f, other->collision);
+            if (along <= 0.0f || along > profile->spill_distance + collision ||
+                lateral > profile->spill_radius + collision ||
+                Vector2_distance(&other->s.origin2, impact) - collision <= splash) continue;
+            if (along < last || (along == last && other->s.number <= last_number)) continue;
+            if (next && (along > best || (along == best && other->s.number > next->s.number))) continue;
+            next = other;
+            best = along;
+        }
+        if (!next || dealt * (1.0f - profile->damage_loss) < 1.0f) break;
+        last = best;
+        last_number = next->s.number;
+        damage = attack_damage_type(attacker, next, dealt * (1.0f - profile->damage_loss), profile->attack_type);
+        if (damage <= 0.0f) continue;
+        dealt *= 1.0f - profile->damage_loss;
+        uint32_t const serial = next->serial;
+        bool const armed = !missile_splash && G_ArmArtilleryBlast(next);
+        T_Damage(next, attacker, damage);
+        if (armed) G_DisarmArtilleryBlast(next, serial);
+    }
+}
+
 /* Both fixed and homing shots use the authored rings. Only the primary receives attack-hit listeners. */
 static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,
                                      struct artillery_s const *profile, bool missile_splash,
@@ -1692,6 +1742,8 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         else continue;
         if (factor <= 0.0f) continue;
         damage = MAX(1.0f, (float)raw_damage * factor);
+        uint32_t const serial = other->serial;
+        bool const armed = !missile_splash && G_ArmArtilleryBlast(other); /* the kill leaves no corpse (#2764) */
         if (other == primary) {
             primary_hit = true;
             if (attack_hit_valid(attacker, other)) hit.raw = damage, attack_hit_lands(attacker, other, &hit);
@@ -1699,6 +1751,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
             damage = attack_damage_type(attacker, other, damage, profile->attack_type) * share;
             attack_area_damage(other, attacker, damage);
         }
+        if (armed) G_DisarmArtilleryBlast(other, serial);
     }
     if (!missile_splash && attacker->inuse) fragmentation_shards(attacker, impact, profile->attack_type);
     if (missile_splash && !primary_hit && primary && primary->inuse && primary != attacker &&
@@ -1715,53 +1768,8 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         hit.raw = (float)raw_damage;
         attack_hit_lands(attacker, primary, &hit);
     }
-    /* A line weapon (Impaling Bolt, Storm Hammers) has a separate band extending *behind* the original unit
-     * target, along the projectile's captured launch direction. Do not apply
-     * splash and penetration twice to the same victim. */
-    if (profile->spill_distance > 0.0f && profile->spill_radius > 0.0f &&
-        primary && !G_IsDestructable(primary)) {
-        float const dx = impact->x - profile->line_origin.x;
-        float const dy = impact->y - profile->line_origin.y;
-        float const length = sqrtf(dx * dx + dy * dy);
-        if (length > 0.001f) {
-            float const nx = dx / length, ny = dy / length;
-            float const splash = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
-            float dealt = (float)raw_damage * share, last = 0.0f;
-            uint32_t last_number = 0;
-            /* The victims take the damage in the order the projectile reaches them, each damageLoss less than
-             * the one before: every one took the full damage before. One pass per victim finds the next one
-             * along the line, so a death in between cannot leave a stale list.
-             * TODO: not measured against retail: that the band starts at the target's centre, that the loss
-             * compounds per victim (as the same column does per Moon Glaive bounce) and that a victim the damage
-             * does nothing to (spell immune against Magic) costs the projectile nothing. */
-            while (attacker->inuse) {
-                edict_t *next = NULL;
-                float best = 0.0f, damage;
-                FILTER_EDICTS(other, S_AttackAreaAllows(attacker, other, mask) &&
-                              other != primary && !G_IsDestructable(other)) {
-                    float const ox = other->s.origin2.x - impact->x;
-                    float const oy = other->s.origin2.y - impact->y;
-                    float const along = ox * nx + oy * ny;
-                    float const lateral = fabsf(ox * ny - oy * nx);
-                    float const collision = MAX(0.0f, other->collision);
-                    if (along <= 0.0f || along > profile->spill_distance + collision ||
-                        lateral > profile->spill_radius + collision ||
-                        Vector2_distance(&other->s.origin2, impact) - collision <= splash) continue;
-                    if (along < last || (along == last && other->s.number <= last_number)) continue;
-                    if (next && (along > best || (along == best && other->s.number > next->s.number))) continue;
-                    next = other;
-                    best = along;
-                }
-                if (!next || dealt * (1.0f - profile->damage_loss) < 1.0f) break;
-                last = best;
-                last_number = next->s.number;
-                damage = attack_damage_type(attacker, next, dealt * (1.0f - profile->damage_loss), profile->attack_type);
-                if (damage <= 0.0f) continue;
-                dealt *= 1.0f - profile->damage_loss;
-                T_Damage(next, attacker, damage);
-            }
-        }
-    }
+    if (profile->spill_distance > 0.0f && profile->spill_radius > 0.0f && primary && !G_IsDestructable(primary))
+        resolve_spill_band(attacker, primary, impact, (float)raw_damage * share, profile, mask, missile_splash);
 }
 
 void S_ResolveArtilleryPointHit(edict_t *attacker, edict_t *primary, vec2_t const *impact, int raw_damage,

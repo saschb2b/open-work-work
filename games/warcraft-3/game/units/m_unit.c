@@ -438,7 +438,7 @@ int32_t G_CorpseUnitLevel(edict_t const *ent) {
 static void revive_corpse_state(edict_t *ent, float life_fraction, bool temporary_summon) {
     if (!ent) return;
     ent->svflags &= ~SVF_DEADMONSTER; ent->s.flags &= ~EF_NOT_SELECTABLE;
-    ent->aiflags &= ~AI_HOLD_FRAME; ent->s.renderfx &= ~RF_HIDDEN;
+    ent->aiflags &= ~AI_HOLD_FRAME; ent->s.renderfx &= ~(RF_HIDDEN | RF_NO_SHADOW);
     /* The death animation may be held independently of the corpse state. */
     G_SetUnitFlag(ent, UNIT_FLAG_ANIMATION_OVERRIDE, false);
     ent->combatentity = ent->goalentity = ent->orders->resource_goal = NULL;
@@ -596,8 +596,8 @@ void unit_die(edict_t *self, edict_t *attacker) {
     G_ClearActiveUnitOrder(self);
     selected_mask = self->selected;
     summon_explodes = (self->aiflags & AI_SUMMON_EXPLODES_ON_DEATH) != 0;
-    script_explodes = (self->aiflags & AI_SCRIPT_EXPLODED) != 0;
-    phoenix_to_egg = !script_explodes && self->class_id == MAKEFOURCC('h','p','h','x') &&
+    script_explodes = (self->aiflags & AI_SCRIPT_EXPLODED) && G_UnitBlowsUp(self);
+    phoenix_to_egg = !(self->aiflags & AI_SCRIPT_EXPLODED) && self->class_id == MAKEFOURCC('h','p','h','x') &&
                      G_UnitAbilityLevel(self, MAKEFOURCC('A','p','h','x')) != 0;
 
     S_AvatarExpire(self);
@@ -641,6 +641,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
     G_UnitDeathClearActiveState(self);
     self->selected = 0;
     self->s.flags |= EF_NOT_SELECTABLE;
+    self->s.renderfx |= RF_NO_SHADOW; /* 1.29.2 takes the shadow with the killing blow; a revival gives it back (#2764) */
     self->aiflags &= ~AI_HOLD_FRAME;
     /* Models without a Death clip hide on death while keeping authored corpse lifetime (1.29.2, #2803/#2798). */
     bool const no_death_clip = !summon_explodes && !script_explodes && !phoenix_to_egg && G_UnitLacksDeathClip(self);
@@ -4113,7 +4114,7 @@ bool G_ReviveHeroAs(edict_t *ent, float x, float y, heroReturn_t kind) {
     ent->combatentity = NULL;
     revival_t *revival = G_AddRevival(ent);
     *revival = (revival_t){ .component = revival->component };
-    ent->s.renderfx &= ~RF_HIDDEN;
+    ent->s.renderfx &= ~(RF_HIDDEN | RF_NO_SHADOW);
     G_SetHealth(ent, MIN(ent->health.max_value, MAX(1.0f, ent->health.max_value * lifeFactor)));
     mana = ent->mana.max_value * manaFactor;
     if (ent->data.UnitBalance) mana += ent->data.UnitBalance->initialMana * manaStart;

@@ -31,9 +31,9 @@ dealt. A valid cast consumes the Wisp even if no unit is hit.
 
 Sacrifice uses `AI_SCRIPT_EXPLODED` and `unit_die()` to release food,
 harvest assignments, selected-unit state and other standard unit lifecycle
-resources, suppressing the raisable corpse. The unit's `specialArt` is
-rendered by the existing death path, so the ability handler must not spawn
-another explosion. Spell-effect events are emitted before the death events
+resources. The Wisp's Death Type cannot be raised, so it plays its ordinary
+death as in 1.29.2 ([explosions](corpse-mechanics.md#explosions-and-shadows)).
+The ability handler must not spawn another explosion. Spell-effect events are emitted before the death events
 by the existing spell executor. Banish does not prohibit a magical cast.
 
 ## Blight dispelling

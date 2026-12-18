@@ -295,7 +295,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Possession Apos/ACps instant and Aps2 channel, caster consume, DataB amp | [docs/games/warcraft-3/possession.md](games/warcraft-3/possession.md) |
 | WC3 Unstable Concoction Auco air suicide blast, DataB/C/D splash, caster dies | [docs/games/warcraft-3/unstable-concoction.md](games/warcraft-3/unstable-concoction.md) |
 | WC3 Meat Wagon corpse cargo Amel/Amed/Amtc, Exhume Corpses Aexh, stored-corpse consumers | [docs/games/warcraft-3/exhume-corpses.md](games/warcraft-3/exhume-corpses.md) |
-| WC3 corpse decay/raisability/reservation, Graveyard Agyd, Cannibalize Acan, Raise Dead Arai/ACrd/AIrd | [docs/games/warcraft-3/corpse-mechanics.md](games/warcraft-3/corpse-mechanics.md) |
+| WC3 corpse decay/raisability/reservation, artillery and SetUnitExploded explosions, shadows of the dead, Graveyard Agyd, Cannibalize Acan, Raise Dead Arai/ACrd/AIrd | [docs/games/warcraft-3/corpse-mechanics.md](games/warcraft-3/corpse-mechanics.md) |
 | WC3 Unsummon Building Auns timed DataB demolition, progressive DataA refund, Buns immunity | [docs/games/warcraft-3/unsummon.md](games/warcraft-3/unsummon.md) |
 | WC3 Undead Sacrifice Asac/Alam Acolyte-to-Shade production lifecycle | [docs/games/warcraft-3/sacrifice.md](games/warcraft-3/sacrifice.md) |
 | WC3 Crypt Lord Carrion Beetles AUcb corpse consumption, permanent DataC summons, DataE cap, and autocast | [docs/games/warcraft-3/carrion-beetles.md](games/warcraft-3/carrion-beetles.md) |

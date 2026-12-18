@@ -596,6 +596,7 @@ void reincarnation_think(edict_t *thinker) {
             owner->s.origin.x = thinker->s.origin2.x;
             owner->s.origin.y = thinker->s.origin2.y;
             owner->s.origin.z = CM_GetHeightAtPoint(owner->s.origin.x, owner->s.origin.y);
+            owner->s.renderfx |= RF_NO_SHADOW; /* 1.29.2's reincarnated creep stays without its shadow; a Hero has it */
             gi.LinkEntity(owner);
             revived = !M_IsDead(owner);
         }
@@ -643,6 +644,12 @@ static uint32_t reincarnation_pick(edict_t const *unit, uint32_t *level, edict_t
     if (*level && S_SpellCooldownReady((edict_t *)unit, code)) return code;
     *level = 1;
     return (*item = reincarnation_item(unit, &code)) ? code : 0;
+}
+
+bool S_UnitWillReincarnate(edict_t const *unit) {
+    uint32_t level;
+    edict_t *item;
+    return reincarnation_pick(unit, &level, &item) != 0;
 }
 
 /* The Ankh's charge is used at death, so a perishable one leaves the inventory before the unit comes back. Returns
