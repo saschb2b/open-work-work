@@ -7,6 +7,48 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.18.0 (2026-12-18)
+
+Spell Books, building selling, custom Engineering Upgrade swaps, sharper 3D portraits, smoother mass battles, and a responsive Windows launcher.
+
+### Highlights
+
+- **Spell Books open interactive submenus and keep hidden passives active.** Clicking a unit or item Spell Book opens its spells packed into the command card with Cancel, merges books that share a base order, enforces shared cooldowns, supports multi-level and Hero-learnable books, and keeps contained item stats, auras, and combat passives active when a Spell Book is disabled ([Spell Book](docs/games/warcraft-3/spell-book.md)).
+- **Sell and deconstruct custom-map structures cleanly.** Buildings now support Charge Gold and Lumber buttons with gold and lumber tooltips, instant zero-duration sell abilities, authored range and self-cast Unsummon Building, and immediate placement footprint and portrait cleanup when a structure is removed.
+- **Cast active item abilities directly from units, buildings and Spell Books.** Active item abilities placed on units, buildings, or inside Spell Books (such as Scroll of Protection, healing, mana, speed, dispel, wards, and figurines) now appear on the command card with their Warcraft III 1.29.2 targeting, mana costs, cooldowns, and spell events, while pure powerups and passive item bonuses stay hidden.
+- **Custom Engineering Upgrade swaps Hero skills cleanly.** Stock and custom Engineering Upgrade abilities — learned by a Hero, added directly, or carried inside an enabled or disabled Spell Book — now apply their ability swaps across the Hero Skills menu, command card, orders, passive auras, cooldowns, and stat bonuses.
+- **See sharp 3D portraits for tiered buildings, morphed units and custom models.** Embedded-camera models without a Portrait animation fall back to Stand instead of Birth or Walk, tiered buildings and alternate forms show their upgraded models, map-imported portrait models resolve reliably, camera-less models stay cleanly blank, and unit vertex colour tints portraits as in 1.29.2 ([Unit Portraits](docs/games/warcraft-3/unit-portraits.md)).
+- **Shop buttons stay in map order, refresh live and keep unaffordable units clickable.** Sold units place in map list order instead of letting later creeps jump ahead of earlier ones, custom item position edits move shop buttons cleanly, moving a Hero into or out of range enables or disables buttons live without reselecting, and unaffordable or restocking sold units stay clickable so clicks report the retail error message ([command card layout](docs/games/warcraft-3/command-card-layout.md#a-shops-card)).
+- **Switch teams and cycle slots by clicking lobby headers.** Hovering a force or Observers header in custom-force lobbies highlights it white, and clicking moves into another group's first open slot or cycles through open slots in your current group across LAN, online, and single-player custom games.
+- **Lobby chat keeps focus, uses 1.29.2 colours and clears old history.** Entering a LAN lobby focuses the chat box right away and keeps focus after pressing Enter, player chat uses gold names with white text alongside grey join/leave and light-blue status notices, and starting or joining a fresh lobby or map clears previous chat history.
+- **Flying builders cross towers directly instead of detouring.** Flying and pathing-disabled builders now approach and cross tower walls straight for Repair, Unsummon, Move, and Patrol orders, runtime Locust pathing applies immediately, and custom Crow Form morphs resolve cleanly.
+
+### LAN, internet and replays
+
+- **Double-click a LAN game to join immediately.** Double-clicking a listed LAN game joins it right away, and the same double-click and keyboard activation now work in Single Player saved game, profile, custom campaign, and online map browser lists.
+- **Replacing a joined guest's lobby slot kicks them cleanly.** Changing an occupied player or observer slot to Computer, Open, or Closed disconnects the displaced guest immediately and returns them to the game browser with a notice.
+- **Hosted LAN games appear once in the browser and leave no zombie lobbies behind.** Multi-homed hosts deduplicate by session instead of listing once per network interface, stale browser entries clear on match load and port changes, and leaving a lobby shuts down the local server cleanly and refuses late non-rejoin connections after match start.
+
+### Interface, options and minimap
+
+- **Click the idle worker button or press F8 to cycle through all idle workers.** Repeating either input within one second advances through every eligible idle worker and wraps around; waiting a second or longer resets to the first idle worker, and holding Shift toggles each worker in the selection.
+- **Open Build and Hero Skills submenus stay open during background events.** Periodic spawns, no-op scripted selection updates, item stat changes, scripted item uses, instant inventory clicks, and entity right-clicks no longer reset an open submenu or active placement cursor back to the root card.
+
+### Units, combat and sight
+
+- **Cannon Towers and artillery hit incoming waves on 1.29.2 timing.** Artillery shots now travel by 2D map distance, step at launch, and evaluate splash at the sub-tick impact moment, while towers and siege units keep pending windups inside range buffer and retarget immediately when a target leaves range or enters minimum range.
+- **Custom and non-melee builders keep one Build button and construct properly.** Builders from neutral, creep, demon, naga, and critter races now construct worker-inside autonomously, explicit build abilities no longer duplicate Build buttons, and removing a builder's innate build ability hides it cleanly.
+- **Dead units and towers stop attacking, lingering and looping sounds.** Defeated units clear looping sounds, combat, and passive effects immediately, hide cleanly when their model has no Death or Decay animation while keeping 1.29.2 corpse decay timing, obey the 0.405 life death threshold, and no longer linger as fog-of-war building ghosts.
+- **Eliminated periodic unit-movement hitches in sustained mass melee battles.** Sped up crowded detour pathfinding, custom-map unit lookups, and night-time aura checks so large Footman Frenzy fights stay smooth without tick stalls.
+
+### Custom maps and scripts
+
+- **Building-derived custom units obey Is a Building = False and RoC/TFT object edits.** Custom units based on Frozen Throne buildings (such as Graveyard units in Lego Wars) move and behave as regular units when marked non-building, builders can still construct them when listed in Builds, and dual-table unit edits like projectile launch offsets apply in both editions.
+
+### Launcher and website
+
+- **Windows launcher stays responsive while checking for updates.** Startup staggers controller, audio, update, and statistics setup across frames, switches Windows update checks to asynchronous HTTP with immediate cancellation and automatic proxy support, bounds shutdown waits, and clears the updater busy state atomically so F5 or Try Again never drops a refresh.
+
 ## 0.17.2 (2026-12-17)
 
 Upgrade whole rows of towers and buy from every selected shop in one click, keep custom hotkeys and Shift-queued builds working, and teleport cleanly with Scroll of Town Portal.
