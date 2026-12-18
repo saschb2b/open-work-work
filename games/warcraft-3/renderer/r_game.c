@@ -618,6 +618,7 @@ static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t cons
         if (!model || !model->mdx) continue;
         child.model = model;
         child.effect_model = NULL;
+        child.instance_id = entity->instance_id ^ ((uintptr_t)(i + 1u) << 24);
         child.frame = R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->frame);
         child.oldframe = old_seq == cur_seq ? R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->oldframe)
                                             : child.frame;
@@ -1779,6 +1780,87 @@ static void R_W3GetViewEntityMatrix(renderEntity_t const *entity, mat4_t *matrix
     entry->matrix = *matrix;
 }
 
+#define WC3_SCENE_LIGHT_MAX_REACH 2048.0f // world units; caps frustum pad for off-screen omni lights reaching onscreen ground
+
+/* Evaluate a model's active omni lights without running its full skeleton: bind only the light nodes' parent
+ * chains and frustum-test each light by its attenuation reach so off-edge towers still light visible ground (#2799). */
+static void R_W3CollectModelOmniLights(renderEntity_t const *entity, mdxModel_t const *mdx, mat4_t const *transform) {
+    mdxNode_t const *nodes[BZ_MODEL_LIGHT_MAX];
+    uint32_t ncount = 0;
+    bool const cull = !(tr.viewDef.rdflags & RDF_NOFRUSTUMCULL);
+
+    FOR_EACH_LIST(mdxLight_t, light, mdx->lights) {
+        if (light->type != MODELLIGHTTYPE_OMNI) continue;
+        if (light->node.node_id < MDX_MAX_NODES && mdx->nodes[light->node.node_id] && ncount < BZ_MODEL_LIGHT_MAX)
+            nodes[ncount++] = mdx->nodes[light->node.node_id];
+    }
+    if (!ncount) return;
+    mdxAnimationTimeScope_t scope;
+    MDLX_PushEntityAnimationTime(entity, &scope);
+    mdxPose_t const pose = { .model = mdx, .transform = transform, .frame = entity->frame, .oldframe = entity->oldframe };
+    MDLX_BindNodeChains(&pose, nodes, ncount);
+    FOR_EACH_LIST(mdxLight_t, light, mdx->lights) {
+        rModelLight_t eval;
+        if (light->type != MODELLIGHTTYPE_OMNI) continue;
+        if (!MDLX_EvaluateLight(mdx, light, transform, entity->frame, true, &eval) || eval.intensity <= 0.0f) continue;
+        if (cull) {
+            float const reach = MIN(MAX(R_OmniLightReachRadius(&eval, MDLX_TERRAIN_LIGHT_SHARE), 128.0f),
+                                    WC3_SCENE_LIGHT_MAX_REACH);
+            sphere3_t const sphere = { .center = eval.pos, .radius = reach };
+            if (!Frustum_ContainsSphere(&tr.viewDef.frustum, &sphere)) continue;
+        }
+        MDLX_SceneLightsAdd(&eval, 1);
+    }
+    MDLX_PopEntityAnimationTime(&scope);
+}
+
+/* Pre-collect active omni lights for the current world view before terrain draws: eliminates the 1-frame lag
+ * and prevents ground glow from snapping off when a tower's mesh leaves the frustum while its light still reaches. */
+static void R_W3CollectSceneLights(void) {
+    MDLX_SceneLightsBeginView();
+    FOR_LOOP(i, tr.viewDef.num_entities) {
+        renderEntity_t const *ent = tr.viewDef.entities + i;
+        if ((ent->flags & (RF_HIDDEN | RF_PORTRAIT_LIGHTING)) || !ent->model || ent->model->modeltype != ID_MDLX)
+            continue;
+        mdxModel_t const *mdx = ent->model->mdx;
+        if (!mdx || (!mdx->lights && !mdx->has_render_attachments)) continue;
+        mat4_t transform;
+        R_W3GetViewEntityMatrix(ent, &transform);
+        if (mdx->lights) R_W3CollectModelOmniLights(ent, mdx, &transform);
+        if (mdx->has_render_attachments) {
+            mdxAttachmentPosition_t attachments[32];
+            uint32_t const count = MDLX_CollectRenderAttachmentPositionsWithPose(
+                mdx, &transform, ent->frame, ent->oldframe, attachments, 32, 0);
+            FOR_LOOP(a, count) {
+                if (!attachments[a].path[0]) continue;
+                model_t *child_model = R_W3AttachmentModel(attachments[a].path);
+                if (!child_model || !child_model->mdx || !child_model->mdx->lights) continue;
+                renderEntity_t child = *ent;
+                child.model = child_model;
+                child.frame = R_W3AttachmentFrame(mdx, child_model->mdx, ent->frame);
+                child.oldframe = R_W3AttachmentFrame(mdx, child_model->mdx, ent->oldframe);
+                R_W3CollectModelOmniLights(&child, child_model->mdx, &attachments[a].transform);
+            }
+        }
+    }
+}
+
+void R_SetSplatLighting(vec3_t const *origin, float radius) {
+    terrainLighting_t lighting;
+    if (!origin || !R_TerrainLightingFromEnviron(&tr.viewDef.terrainLight, &lighting)) return;
+    if (MDLX_SceneLightsCount() > 0) {
+        float const r = MAX(radius, 64.0f);
+        box3_t const box = {
+            .min = { origin->x - r, origin->y - r, origin->z - 128.0f },
+            .max = { origin->x + r, origin->y + r, origin->z + 128.0f },
+        };
+        lighting.count += (uint32_t)MDLX_SceneLightsForBox(
+            &box, MDLX_TERRAIN_LIGHT_SHARE, &lighting.lights[lighting.count],
+            BZ_TERRAIN_LIGHT_MAX - (int)lighting.count);
+    }
+    R_SetTerrainLighting(&tr.shader_default, &lighting);
+}
+
 void R_DrawWorld(void) {
     /* The view's first pass opens its pose, instance and matrix caches: the shadow pass when real-time shadows
      * draw one (its poses are reused by the colour pass), else the solid pass. Solid visibility is the camera's
@@ -1792,7 +1874,10 @@ void R_DrawWorld(void) {
         _W3M_DrawShadowCasters();
         return;
     }
-    if (tr.render_phase == RENDER_PHASE_SOLID) R_SolidVisibilityBegin();
+    if (tr.render_phase == RENDER_PHASE_SOLID) {
+        R_SolidVisibilityBegin();
+        if (!(tr.viewDef.rdflags & RDF_NOWORLDMODEL)) R_W3CollectSceneLights();
+    }
     _W3M_DrawWorld();
     /* HUD models and cursors render in their own no-world views. Keep the
      * terrain update above, but do not replay world decals or child effects
@@ -2804,6 +2889,9 @@ void R_RenderModel(renderEntity_t const *entity) {
 
             fire.origin = attachments[i].origin;
             fire.model = fire_model;
+            fire.number = entity->number;
+            fire.generation = entity->generation;
+            fire.instance_id = ((uintptr_t)(slot + 1) << 20) ^ entity->instance_id;
             fire.team = entity->team;
             fire.scale = entity->scale;
             fire.angle = entity->angle;

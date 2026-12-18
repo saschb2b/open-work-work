@@ -164,15 +164,17 @@ typedef struct modelLighting_s {
     uint32_t count;
 } modelLighting_t;
 
-
-
-
-
+/* Terrain lighting state: same schema as modelLighting_t with room for per-chunk omni lights. */
+typedef struct terrainLighting_s {
+    rModelLight_t lights[BZ_TERRAIN_LIGHT_MAX];
+    vec3_t ambient;
+    uint32_t count;
+} terrainLighting_t;
 
 /* Translate semantic fixed-pipeline-style state into the private shader mat4 schema. */
-static inline void R_PackModelLighting(mat4_t *out, modelLighting_t const *in) {
-    FOR_LOOP(i, in->count) {
-        rModelLight_t const *light = &in->lights[i];
+static inline void R_PackLights(mat4_t *out, rModelLight_t const *lights, vec3_t ambient_add, uint32_t count) {
+    FOR_LOOP(i, count) {
+        rModelLight_t const *light = &lights[i];
         out[i] = (mat4_t){ .v = {
             light->pos.x, light->pos.y, light->pos.z, (float)light->type,
             -light->dir.x, -light->dir.y, -light->dir.z, light->atten_start,
@@ -180,11 +182,16 @@ static inline void R_PackModelLighting(mat4_t *out, modelLighting_t const *in) {
             light->ambient.x, light->ambient.y, light->ambient.z, light->ambient_intensity,
         }};
     }
-    float ambient[3] = { in->ambient.x, in->ambient.y, in->ambient.z };
-    FOR_LOOP(i, 3) out[0].v[12 + i] = out[0].v[12 + i] * out[0].v[15] + ambient[i];
-    out[0].v[15] = 1.0f;
+    if (count > 0) {
+        float const ambient[3] = { ambient_add.x, ambient_add.y, ambient_add.z };
+        FOR_LOOP(i, 3) out[0].v[12 + i] = out[0].v[12 + i] * out[0].v[15] + ambient[i];
+        out[0].v[15] = 1.0f;
+    }
 }
 
+static inline void R_PackModelLighting(mat4_t *out, modelLighting_t const *in) {
+    R_PackLights(out, in->lights, in->ambient, in->count);
+}
 
 /* An omni light's share at `point`, as BZ_OMNI_ATTEN_GLSL lights it: what decides whether the light reaches a model. */
 static inline float R_OmniLightShare(rModelLight_t const *light, vec3_t const *point) {
@@ -193,6 +200,22 @@ static inline float R_OmniLightShare(rModelLight_t const *light, vec3_t const *p
     return MIN(1.0f, share / MAX(Vector3_lengthsq(&d), 1.0f));
 }
 
+/* Peak omni-light share anywhere inside an axis-aligned terrain chunk box. */
+static inline float R_OmniLightBoxShare(rModelLight_t const *light, box3_t const *box) {
+    vec3_t const closest = {
+        MIN(MAX(light->pos.x, box->min.x), box->max.x),
+        MIN(MAX(light->pos.y, box->min.y), box->max.y),
+        MIN(MAX(light->pos.z, box->min.z), box->max.z),
+    };
+    return R_OmniLightShare(light, &closest);
+}
+
+/* World-space reach radius at which an omni light's share falls to `min_share`. */
+static inline float R_OmniLightReachRadius(rModelLight_t const *light, float min_share) {
+    float const numer = (float)BZ_OMNI_GAIN * light->intensity * light->atten_start * light->atten_start;
+    if (numer <= 0.0f) return 0.0f;
+    return sqrtf(numer / MAX(min_share, 0.0001f));
+}
 
 static inline environLight_t R_EnvironLightFromModel(rModelLight_t const *in) {
     if (!in) return (environLight_t){0};
@@ -216,7 +239,21 @@ static inline bool R_LightingFromEnviron(environLight_t const *in, modelLighting
     return true;
 }
 
+static inline bool R_TerrainLightingFromEnviron(environLight_t const *in, terrainLighting_t *out) {
+    if (!out) return false;
+    *out = (terrainLighting_t){0};
+    if (!in || !in->valid) return false;
+    out->count = 1;
+    out->lights[0] = (rModelLight_t){
+        .dir = in->dir, .color = in->color, .ambient = in->ambient,
+        .intensity = in->intensity, .ambient_intensity = in->ambient_intensity,
+        .type = (RMODELLIGHTTYPE)in->type,
+    };
+    return true;
+}
+
 void R_SetDefaultLighting(defaultProg_t *shader, modelLighting_t const *lighting);
+void R_SetTerrainLighting(defaultProg_t *shader, terrainLighting_t const *lighting);
 void R_SetModelLighting(modelProg_t *shader, modelLighting_t const *lighting);
 
 #endif

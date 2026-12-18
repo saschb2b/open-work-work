@@ -260,7 +260,7 @@ const shader_desc_t sd_default = {
         UNIFORM(lightMatrix,    UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(normalMatrix,   UT_FLOAT_MAT3_TRANSPOSE, PRECISION_HIGH),
         UNIFORM(lightCount,     UT_INT,        PRECISION_LOW),
-        UNIFORM(lights,         UT_FLOAT_MAT4, PRECISION_HIGH, BZ_MODEL_LIGHT_MAX),
+        UNIFORM(lights,         UT_FLOAT_MAT4, PRECISION_HIGH, BZ_TERRAIN_LIGHT_MAX),
         UNIFORM(texture,        UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(shadowmap,      UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(fogOfWar,       UT_SAMPLER_2D, PRECISION_LOW),
@@ -315,7 +315,7 @@ const shader_desc_t sd_default = {
         "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadowlight = vec3(0.0);\n"
         "#endif\n"
-        "  for (int i = 0; i < 8; ++i) {\n"
+        "  for (int i = 0; i < " R_GLSL_INT(BZ_TERRAIN_LIGHT_MAX) "; ++i) {\n"
         "    if (i >= u_lightCount) break;\n"
         "    vec3 contribution = apply_environment_light(u_lights[i], n, worldPos);\n"
         "    result += contribution;\n"
@@ -349,7 +349,7 @@ const shader_desc_t sd_default = {
     .FragmentBody =
         BZ_ENHANCED_FOG_GLSL
         "#ifndef BZ_CLASSIC_ONLY\n"
-        BZ_ENHANCED_LIGHT_GLSL
+        BZ_ENHANCED_LIGHT_GLSL_MAX(BZ_TERRAIN_LIGHT_MAX)
         BZ_ENHANCED_WATER_GLSL
         BZ_SURFACES_GLSL
         /* The fixed light without an environment light: toward the shadow map's light, which the varying v_lightDir
@@ -509,7 +509,7 @@ const shader_desc_t sd_model = {
         "  v_worldPos = worldPos;\n"
         "  if (u_lightMode == LIGHTING_ENHANCED) return lighting;\n"
         "#endif\n"
-        "  for (int i = 0; i < 8; ++i) {\n"
+        "  for (int i = 0; i < " R_GLSL_INT(BZ_MODEL_LIGHT_MAX) "; ++i) {\n"
         "    if (i >= u_lightCount) break;\n"
         "    vec3 contribution = apply_light(u_lights[i], n, worldPos);\n"
         "    lighting += contribution;\n"
@@ -869,6 +869,21 @@ void R_SetDefaultLighting(defaultProg_t *shader, modelLighting_t const *lighting
         return;
     }
     R_PackModelLighting(shader->state.lights, lighting);
+    shader->state.lightCount = lighting->count;
+}
+
+void R_SetTerrainLighting(defaultProg_t *shader, terrainLighting_t const *lighting) {
+    if (!shader) return;
+    if (!lighting || lighting->count == 0) {
+        shader->state.lightCount = 0;
+        return;
+    }
+    if (lighting->count > BZ_TERRAIN_LIGHT_MAX) {
+        ri.error("R_SetTerrainLighting: light count must be 0..%u, got %u", BZ_TERRAIN_LIGHT_MAX,
+                 lighting->count);
+        return;
+    }
+    R_PackLights(shader->state.lights, lighting->lights, lighting->ambient, lighting->count);
     shader->state.lightCount = lighting->count;
 }
 

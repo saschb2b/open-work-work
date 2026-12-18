@@ -1,0 +1,1 @@
+- **Fixed tower flame particle jitter and terrain omni-light cutoffs.** Shared MDX particle and model emitters now keep independent per-instance spawn accumulators, wrap looping animation tracks forward, and follow authored head/tail UV flipbook phases, while terrain chunks and building splats collect up to 23 nearby omni lights per chunk without camera-panning cutoffs.
