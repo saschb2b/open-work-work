@@ -172,6 +172,17 @@ static void G_CameraCapTaken(camerasetup_t *cam) {
     cam->z_offset = MIN(G_CAMERA_ZOFFSET_MAX, MAX(-G_CAMERA_ZOFFSET_MAX, cam->z_offset));
 }
 
+/* Retail 1.29.2 reflects zero-duration SetCameraField / CameraSetupApply immediately in GetCameraField without
+ * waiting for the next client tick, while timed transitions still read their starting value until time advances (#2760). */
+static void G_SyncCameraStateImmediate(gameClient_t *gc, camerasetup_t const *target) {
+    gc->ps.distance = target->target_distance;
+    player_set_lens(&gc->ps, &(gameCamera_t){ .fov = target->fov, .znear = target->near_z, .zfar = target->far_z });
+    gc->ps.viewangles.x = target->viewangles.x;
+    gc->ps.viewangles.y = target->viewangles.y;
+    if (!gc->camera.rotate.active) gc->ps.viewangles.z = target->viewangles.z;
+    gc->ps.vieworigin.z = gc->camera.target_height + target->z_offset;
+}
+
 /* Start a scalar field transition from the current in-flight setup for the current JASS player. */
 static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, float duration) {
     gameClient_t *gc = G_CurrentCameraClient("G_SetCameraFieldForCurrentPlayer");
@@ -197,6 +208,7 @@ static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, flo
     gc->camera.state = target;
     gc->camera.start_time = now;
     gc->camera.end_time = now + (uint32_t)(MAX(0.0f, duration) * 1000.0f);
+    if (gc->camera.end_time == now) G_SyncCameraStateImmediate(gc, &gc->camera.state);
 }
 
 /* Recover the authored target offset from the terrain-composed runtime target height. */
@@ -756,6 +768,7 @@ static void G_ApplyCameraSetup(camerasetup_t *setup, bool apply_position,
     gc->camera.state.position = G_ClampCameraPosition(gc, &gc->camera.state.position);
     gc->camera.start_time = G_Time();
     gc->camera.end_time = gc->camera.start_time + duration_ms;
+    if (gc->camera.end_time == gc->camera.start_time) G_SyncCameraStateImmediate(gc, &gc->camera.state);
 }
 uint32_t CameraSetupApply(jass_t *j) {
     API_EACH_PLAYER(CameraSetupApply);

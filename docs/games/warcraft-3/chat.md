@@ -64,7 +64,7 @@ not seen; their units were ([team colours](team-colors.md#ally-color-mode-in-the
 | `chatto` authors the dialog again with `UI_WINDOW_REFRESH`, so a client without it open drops the window | `UI_WriteChatDialog(ent, true)` |
 | The line (tag from `CHAT_RECIPIENT_*`) goes to each connected recipient's message area only, written for that recipient: the name in the colour it sees the sender in | `G_ChatDeliver` |
 | That colour: the player colour, or with the viewer's Ally Color Mode in the world MiscData's `TeamColorFilter` index for itself, an ally (passive) or an enemy; an observer keeps player colours (not measured) | `G_PlayerColorName` in `g_pause.c`, `G_ViewedTeamColor` in `g_teamcolor.c` |
-| Chat triggers (`TriggerRegisterPlayerChatEvent`) fire for every target | `G_PlayerChat` |
+| Chat triggers (`TriggerRegisterPlayerChatEvent`) fire synchronously per registration for every target, with per-event `GetEventPlayerChatString*` context | `G_PlayerChat` in `player/g_chat.c`, `jass_callchattrigger_now` in `jass/jdo.c` |
 | The target is saved with the client (`gameClient_t.chat`, save version 193) | `g_save.c` |
 
 A lobby observer makes the game multiplayer (`G_IsSinglePlayer` counts it), as the host beside an observer chatted
@@ -102,7 +102,46 @@ For a second control, send `WWWW10` through `WWWW27` separated by spaces, then `
 first-row suffix at 1280×720 moved from 18 to 20 (retail 21). At 1024×768 it moved from 19 to 18
 (retail 19). The text widths still differ, so the geometry does not guarantee identical word breaks.
 
+## Map chat triggers (1.29.2 measured)
+
+Measured on retail 1.29.2 with synthetic TFT probe maps (`build/chat-probe.w3x` and `build/chat-probe2.w3x`, #2760)
+driving Enter → typed chat → Enter through XTest (`tools/oww.py retail --driver`):
+
+| Rule | Retail 1.29.2 |
+|---|---|
+| `""` or `null` with `exactMatchOnly = true` (World Editor's default) or `false` | Matches every chat line; `GetEventPlayerChatStringMatched()` returns `""` |
+| Non-empty pattern, `exactMatchOnly = true` | Case-insensitive whole-line match (`"-TIP OFF"` matches `"-tip off"`); leading, trailing, or doubled spaces do not match |
+| Non-empty pattern, `exactMatchOnly = false` | Case-insensitive substring anywhere in the line (`"hey -zoom 2200"` matches `"-zoom "`) |
+| `GetEventPlayerChatString()` / `GetEventPlayerChatStringMatched()` | Exact typed string (preserving case, spaces, `"` and `//`) and the registered pattern (`"-zoom "` for `"-ZOOM 3500"`) |
+| Multiple matching triggers or multiple matching events on one trigger | Run synchronously in registration order; each keeps its own `GetEventPlayerChatStringMatched()`; disabling a later trigger in an earlier action suppresses it |
+| `TriggerSleepAction` with intervening chat | The sleeping thread keeps its original `GetEventPlayerChatString()` and `GetEventPlayerChatStringMatched()` after resuming |
+| Outside a chat event (e.g. a timer callback) | Both getters return `null` |
+
+Root causes fixed in #2760:
+
+- `CL_ChatTextInput` (`client/cl_input.c`) previously dropped `"`, `SV_ExecuteUserCommand` (`server/sv_user.c`) ran
+  `say`/`say_all` through `ParserGetToken` (collapsing spaces, stripping `"`, and eating `//` comments), and
+  `G_ClientCommand` (`player/g_commands.c`) stripped trailing `"subgroup"` and `"formation"` words from chat lines.
+  `SV_ExecuteUserCommand` now passes raw `say`/`say_all` payloads directly (bounded to `TOKEN_LEN`), and
+  `G_ClientCommand` skips order-modifier stripping for chat commands.
+- `G_ChatMatches` (`player/g_chat.c`) rejected `""`/`null` when `exactMatchOnly` was `true`. It now matches empty
+  patterns regardless of `exactMatchOnly`.
+- `G_PlayerChat` previously queued actions (`jass_calltriggerevent`) while overwriting global `g_chat_text` /
+  `g_chat_match`, clobbering `GetEventPlayerChatStringMatched()` whenever a map also registered a catch-all `""` or
+  `"-"` trigger (breaking `-tip off` checks and `-zoom <value>` argument slicing) and clobbering concurrent players or
+  sleeping threads. `G_PlayerChat` now snapshots matching `(slot, generation)` registrations and dispatches each
+  synchronously via `jass_callchattrigger_now` with VM-interned per-context strings (`jassContext_t.chatString` /
+  `chatMatched`). Note: those transient context strings are not serialized into JASS snapshots, so a game saved while
+  a chat trigger is mid-`TriggerSleepAction` does not retain them after load.
+
 ## Tests
+
+- `wc3_chat_commands.*` in `game/tests/t_chat_commands.c`: empty/`null` exact matching, Tower Wars `-tip off` and
+  `-zoom` alongside catch-all triggers, duplicate events on one trigger, synchronous `DisableTrigger`, retention across
+  `TriggerSleepAction` and `null` outside chat, permuted non-slot-0 multiplayer cameras, immediate zero-duration vs.
+  timed `GetCameraField`, and preserving `"subgroup"`/`"formation"`.
+- `server_net.chat_stringcmd_preserves_spacing_quotes_and_slashes` in `games/warcraft-3/tests/test_server_net.c` and
+  `client_input.chat_input_preserves_quotes_and_spacing` in `client/cl_input.c`.
 
 - `wc3_chat_wrap.*` checks both right anchors. `client_layout.stretched_text_grows_at_its_resolved_width`
   checks the same row at two widths with a left inset.

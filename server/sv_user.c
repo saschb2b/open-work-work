@@ -256,15 +256,32 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     if (length >= sizeof(command)) return;
     memcpy(command, start, length);
     command[length] = '\0';
-    p.tok = p.token;
-    p.str = command;
-    for (cstring_t tok = ParserGetToken(&p); tok && argc < MAX_CMDARGS; tok = ParserGetToken(&p)) {
-        strlcpy(args[argc], tok, sizeof(args[argc]));
-        argv[argc] = args[argc];
-        argc++;
-    }
-    if (p.error || argc == 0) {
-        return;
+    /* Preserve raw say/say_all chat payloads verbatim: ParserGetToken stripped quotes, collapsed spaces, and ate
+     * "//" comments, mangling map chat commands and exact-match triggers (#2760). */
+    size_t raw_cmd = !strncmp(command, "say ", 4) ? 3 : !strncmp(command, "say_all ", 8) ? 7 : 0;
+    if (raw_cmd) {
+        size_t const tail_len = length - raw_cmd - 1;
+        if (tail_len >= sizeof(args[1])) return;
+        memcpy(args[0], command, raw_cmd);
+        args[0][raw_cmd] = '\0';
+        argv[0] = args[0];
+        argc = 1;
+        if (tail_len) {
+            memcpy(args[1], command + raw_cmd + 1, tail_len + 1);
+            argv[1] = args[1];
+            argc = 2;
+        }
+    } else {
+        p.tok = p.token;
+        p.str = command;
+        for (cstring_t tok = ParserGetToken(&p); tok && argc < MAX_CMDARGS; tok = ParserGetToken(&p)) {
+            strlcpy(args[argc], tok, sizeof(args[argc]));
+            argv[argc] = args[argc];
+            argc++;
+        }
+        if (p.error || argc == 0) {
+            return;
+        }
     }
     for (ucmd_t *u = ucmds; u->name; u++) {
         if (!strcmp(argv[0], u->name)) {

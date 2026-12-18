@@ -20,9 +20,11 @@ KNOWN_AS(jass_program, jassprogram_t);
 KNOWN_AS(jass_ref, jassref_t);
 KNOWN_AS(jass_item_ref, jassItemRef_t);
 KNOWN_AS(jass_missing, jassmissing_t);
+KNOWN_AS(jass_chatstr, jassChatStr_t);
 KNOWN_AS(jass_filterframe, jassfilterframe_t);
 
 struct jass_missing { jassmissing_t *next; char name[]; };
+struct jass_chatstr { jassChatStr_t *next; char text[]; };
 
 #define BZ_JASS_HASH_SIZE 4096 // buckets; keeps lookup chains near one entry; used for root globals/functions
 
@@ -198,6 +200,7 @@ struct jass_s {
     uint32_t wait_phase; /* turn offset from the game clock, modulo wait_step */
     /* Runtime error state — owned by root, written by jass_rterror(). */
     jassmissing_t *missing;
+    jassChatStr_t *chat_strings; /* root only: interned chat event strings, freed in jass_close (#2760) */
     bool rterror_pending;
     char rterror_message[512];
     cstring_t calling_native; /* native running now, for argument errors; NULL between calls, never saved */

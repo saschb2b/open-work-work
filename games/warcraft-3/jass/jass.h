@@ -96,6 +96,8 @@ struct jass_context {
     handle_t region;
     uint32_t timer_generation;
     uint8_t timer_pending;
+    cstring_t chatString;  /* VM-interned EVENT_PLAYER_CHAT text; non-owning, transient across saves (#2760) */
+    cstring_t chatMatched; /* VM-interned EVENT_PLAYER_CHAT matched pattern; non-owning, transient across saves */
     jassFunc_t const *func;
 };
 
@@ -148,6 +150,7 @@ void jass_free(handle_t ptr);
 jassContext_t const *jass_getcontext(jass_t *j);
 bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
 bool jass_calltriggerevent_now(jass_t *j, trigger_t *trigger, gameEvent_t const *event);
+bool jass_callchattrigger_now(jass_t *j, trigger_t *trigger, uint32_t player, cstring_t text, cstring_t matched);
 jass_t *jass_getroot(jass_t *j);
 bool jass_isrunning(jass_t *j);
 bool jass_context_references_entity(jass_t *j, edict_t const *ent);

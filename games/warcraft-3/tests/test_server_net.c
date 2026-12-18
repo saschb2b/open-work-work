@@ -697,6 +697,40 @@ TEST(server_net, chat_stringcmd_is_bounded_and_dispatched_once) {
     T_EQ(msg.readcount, msg.cursize);
 }
 
+/* Raw say and say_all payloads must preserve exact spacing, double slashes, and quotes instead of passing through
+ * ParserGetToken (#2760). */
+TEST(server_net, chat_stringcmd_preserves_spacing_quotes_and_slashes) {
+    uint8_t data[2048];
+    sizeBuf_t msg;
+    client_t *client;
+    static struct { cstring_t raw, cmd, expected; } const cases[] = {
+        { "say  -tip off", "say", " -tip off" },
+        { "say -tip  off", "say", "-tip  off" },
+        { "say -tip off ", "say", "-tip off " },
+        { "say a//b", "say", "a//b" },
+        { "say say \"hi\"", "say", "say \"hi\"" },
+        { "say_all -zoom  2500 // keep", "say_all", "-zoom  2500 // keep" },
+    };
+
+    reset_server_state(1);
+    client = &svs.clients[0];
+    client->state = cs_spawned;
+    client->edict = &test_edicts[0];
+    test_ge.ClientCommand = test_client_command;
+    SZ_Init(&msg, data, sizeof(data));
+    FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
+        test_command_calls = 0;
+        SZ_Clear(&msg); msg.readcount = 0;
+        MSG_WriteByte(&msg, clc_stringcmd);
+        MSG_WriteString(&msg, cases[i].raw);
+        SV_ParseClientMessage(&msg, client);
+        T_EQ(test_command_calls, 1);
+        T_EQ(test_command_argc, 2u);
+        T_STREQ(test_command_name, cases[i].cmd);
+        T_STREQ(test_command_arg, cases[i].expected);
+    }
+}
+
 static uint32_t test_resolved_player;
 static edict_t *test_resolve_client_entity(uint32_t playernum) {
     test_resolved_player = playernum;

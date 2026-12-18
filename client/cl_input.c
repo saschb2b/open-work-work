@@ -2789,8 +2789,8 @@ void CL_ChatReset(void) {
 static void CL_ChatTextInput(cstring_t text) {
     size_t used = strlen(chat_text);
     for (; text && *text && used + 1 < sizeof(chat_text); text++) {
-        /* The line travels as one unquoted command string. */
-        if (*text == '"' || *text == '\n' || *text == '\r') continue;
+        /* Keep printable quotes and spaces intact as retail does (#2760); only reject line breaks. */
+        if (*text == '\n' || *text == '\r') continue;
         chat_text[used++] = *text;
     }
     chat_text[used] = '\0';
@@ -3727,6 +3727,24 @@ TEST(client_input, message_mode_two_has_its_own_prompt_and_command) {
     cls.netchan.message = old_msg;
     cls.state = old_state; cls.key_dest = old_dest; cl.playerstate.client_ui_state = old_ui;
     input.focus = old_focus;
+}
+
+/* Retail chat allows double quotes, double spaces, and double slashes; only line breaks are rejected (#2760). */
+TEST(client_input, chat_input_preserves_quotes_and_spacing) {
+    int old_state = cls.state, old_dest = cls.key_dest;
+    sizeBuf_t old_msg = cls.netchan.message;
+    uint8_t data[128];
+
+    cls.state = ca_active; cls.key_dest = key_game;
+    SZ_Init(&cls.netchan.message, data, sizeof(data));
+    CL_ChatOpen(0);
+    CL_ChatTextInput("say \"hi\"  a//b\r\n");
+    T_STREQ(CL_ChatText(), "say \"hi\"  a//b");
+    CL_ChatKey(SDLK_RETURN);
+    T_EQ(data[0], clc_stringcmd);
+    T_STREQ((char const *)data + 1, "say say \"hi\"  a//b");
+    cls.netchan.message = old_msg;
+    cls.state = old_state; cls.key_dest = old_dest;
 }
 
 static void ci_noop_register_map(cstring_t name) { (void)name; }

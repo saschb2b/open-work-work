@@ -51,6 +51,8 @@ typedef struct {
     handle_t timer;
     handle_t region;
     bool timer_pending;
+    cstring_t chat_string;
+    cstring_t chat_matched;
 } jassTriggerContextParams_t;
 
 /* One code function the engine evaluates on its caller's state (jass_evaluatecode): a trigger condition, a unit or
@@ -758,6 +760,10 @@ jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
     if (!co_state->context.region) {
         co_state->context.region = jass_getcontext(j)->region;
     }
+    if (!co_state->context.chatString && !co_state->context.eventType) {
+        co_state->context.chatString = jass_getcontext(j)->chatString;
+        co_state->context.chatMatched = jass_getcontext(j)->chatMatched;
+    }
     co_state->root = root;
 
     jasscoroutine_t *co = JASSALLOC(jasscoroutine_t);
@@ -1459,6 +1465,7 @@ static bool jass_evaluatetriggercontext(jass_t *j, jassTriggerContextParams_t co
     ctx->eventIsAttack = params->is_attack ? 1 : 0;
     ctx->playerState = params->event_player ? params->event_player : jass_eventplayer(params->unit);
     ctx->localPlayerState = currentplayer, ctx->timer = currenttimer;
+    ctx->chatString = params->chat_string, ctx->chatMatched = params->chat_matched;
     if (params->region) ctx->region = params->region;
     bool passed = true;
     FOR_EACH_LIST(gTriggerCondition_t, cond, params->trigger->conditions) {
@@ -1598,6 +1605,8 @@ static void jass_executetriggercontext(jass_t *j, jassTriggerContextParams_t con
                                   .region = params->region,
                                   .timer_generation = params->timer ? ((gtimer_t const *)params->timer)->generation : 0,
                                   .timer_pending = params->timer_pending,
+                                  .chatString = params->chat_string,
+                                  .chatMatched = params->chat_matched,
                               ));
         jassVar_t *loop_index = find_global(j, "bj_forLoopAIndex");
         /* Keep queued and suspended actions on the loop index captured at dispatch. */
@@ -1689,6 +1698,34 @@ bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *eve
 
 bool jass_calltriggerevent_now(jass_t *j, trigger_t *trigger, gameEvent_t const *event) {
     return jass_calltriggerevent_ex(j, trigger, event, true);
+}
+
+/* Intern one chat event string on the VM root so every trigger context (including after TriggerSleepAction) retains
+ * its own GetEventPlayerChatString* values without sharing mutable globals (#2760). */
+static cstring_t jass_intern_chatstr(jass_t *j, cstring_t text) {
+    jass_t *root = jass_root(j);
+    size_t len;
+    jassChatStr_t *node;
+    if (!text) return NULL;
+    FOR_EACH_LIST(jassChatStr_t, it, root->chat_strings) {
+        if (!strcmp(it->text, text)) return it->text;
+    }
+    len = strlen(text);
+    node = jass_alloc((long)(sizeof(jassChatStr_t) + len + 1));
+    memcpy(node->text, text, len + 1);
+    node->next = root->chat_strings;
+    root->chat_strings = node;
+    return node->text;
+}
+
+bool jass_callchattrigger_now(jass_t *j, trigger_t *trigger, uint32_t player, cstring_t text, cstring_t matched) {
+    return jass_calltriggercontext_ex(j, &(jassTriggerContextParams_t){
+        .trigger = trigger,
+        .event_type = EVENT_PLAYER_CHAT,
+        .event_player = jass_getplayerbyindex(player),
+        .chat_string = jass_intern_chatstr(j, text ? text : ""),
+        .chat_matched = jass_intern_chatstr(j, matched ? matched : ""),
+    }, true);
 }
 
 /* A timer's expiry triggers run their actions now, at the expiry's own moment in the frame (G_RunTimers): 1.29.2's
@@ -3558,6 +3595,7 @@ void jass_close(jass_t *j) {
     SAFE_DELETE(root->handle_ids, jass_free);
     SAFE_DELETE(root->items, jass_free);
     DELETE_LIST(jassmissing_t, root->missing, jass_free);
+    DELETE_LIST(jassChatStr_t, root->chat_strings, jass_free);
     while (root->functions) {
         jassFunc_t *func = root->functions, *next = func->next;
         DELETE_LIST(jassarg_t, func->args, jass_free);

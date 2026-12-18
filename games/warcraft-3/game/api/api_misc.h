@@ -942,11 +942,15 @@ uint32_t GetEventPlayerState(jass_t *j) {
     return ctx->eventType == EVENT_PLAYER_STATE_LIMIT ? JassPushPlayerStateHandle(j, ctx->eventValue)
                                                       : jass_pushnullhandle(j, "playerstate");
 }
+/* Retail 1.29.2 retains each chat event's text and matched pattern per trigger context (even across
+ * TriggerSleepAction) and returns null outside a chat event (#2760). */
 uint32_t GetEventPlayerChatString(jass_t *j) {
-    return jass_pushstring(j, g_chat_text);
+    cstring_t text = jass_getcontext(j)->chatString;
+    return text ? jass_pushstring(j, text) : jass_pushnullhandle(j, "string");
 }
 uint32_t GetEventPlayerChatStringMatched(jass_t *j) {
-    return jass_pushstring(j, g_chat_match);
+    cstring_t matched = jass_getcontext(j)->chatMatched;
+    return matched ? jass_pushstring(j, matched) : jass_pushnullhandle(j, "string");
 }
 uint32_t GetEventUnitState(jass_t *j) {
     return jass_pushnullhandle(j, "unitstate");

@@ -3649,41 +3649,6 @@ static void CMD_JassDialogChoice(edict_t *ent, uint32_t argc, cstring_t argv[]) 
     G_JassDialogClick(ent, (uint32_t)dialog, (uint32_t)button);
 }
 
-char g_chat_text[256], g_chat_match[256];
-
-/* Retail chat matching ignores case; a non-exact pattern matches anywhere and "" matches every line. */
-static bool G_ChatMatches(event_t const *evt, cstring_t text) {
-    cstring_t const pattern = evt->variable ? evt->variable : "";
-    if (evt->state) return !strcasecmp(text, pattern);
-    if (!*pattern) return true;
-    size_t const length = strlen(pattern);
-    for (; *text; text++) {
-        if (!strncasecmp(text, pattern, length)) return true;
-    }
-    return false;
-}
-
-/* A chat line reaches its recipients (g_chat.c: Enter's target, or everyone) and drives the sender's
- * EVENT_PLAYER_CHAT triggers whoever it went to. */
-void G_PlayerChat(edict_t *ent, cstring_t text, bool all) {
-    uint32_t number;
-
-    if (!ent || !ent->client || !text || !*text) return;
-    /* A single-player game's cheat code is no chat: it reaches no one and no trigger (g_chat_cheats.c, issue #623). */
-    if (G_ChatCheat(ent, text) || UI_ChatGameTimer(ent, text)) return; /* "/time" is no chat either (#564) */
-    number = ent->client->ps.number;
-    G_ChatDeliver(ent, text, all);
-    strlcpy(g_chat_text, text, sizeof(g_chat_text));
-    FOR_LOOP(i, MAX_EVENTS) {
-        event_t *evt = level.events.handlers + i;
-        if (!evt->inuse || evt->type != EVENT_PLAYER_CHAT || !evt->trigger || !level.vm) continue;
-        if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != number) continue;
-        if (!G_ChatMatches(evt, text)) continue;
-        strlcpy(g_chat_match, evt->variable ? evt->variable : "", sizeof(g_chat_match));
-        jass_calltriggerevent(level.vm, evt->trigger, &(gameEvent_t){ .type = EVENT_PLAYER_CHAT, .player = number + 1 });
-    }
-}
-
 /* say (Enter, the client's messagemode) chats to the player's target, say_all (Shift+Enter, messagemode2) to everyone. */
 static void G_SayCommand(edict_t *ent, uint32_t argc, cstring_t argv[], bool all) {
     char text[256] = "";
@@ -3826,9 +3791,11 @@ static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[
  * (cl_formation_toggle). The handlers never see the words: they see the narrowed selection through
  * FOR_CONTROLLABLE_SELECTED_UNITS and the flipped formation through G_OrderKeepsFormation, for this one command. */
 void G_ClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    bool const narrow = argc > 1 && argv && argv[argc - 1] && !strcmp(argv[argc - 1], "subgroup");
+    /* Chat commands carry arbitrary player text; never strip trailing "subgroup" or "formation" words (#2760). */
+    bool const chat = argc > 0 && argv && argv[0] && (!strcmp(argv[0], "say") || !strcmp(argv[0], "say_all"));
+    bool const narrow = !chat && argc > 1 && argv && argv[argc - 1] && !strcmp(argv[argc - 1], "subgroup");
     uint32_t const rest = narrow ? argc - 1 : argc;
-    bool const flip = rest > 1 && argv[rest - 1] && !strcmp(argv[rest - 1], "formation");
+    bool const flip = !chat && rest > 1 && argv[rest - 1] && !strcmp(argv[rest - 1], "formation");
     edict_t *main = narrow && ent && ent->client ? G_GetMainSelectedUnit(ent->client) : NULL;
     orderSubgroup_t const outer = order_subgroup; /* a command a command runs keeps the outer one's narrowing */
     gameClient_t const *outer_flip = G_SetFormationFlip(flip && ent ? ent->client : NULL);
