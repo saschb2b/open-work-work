@@ -52,6 +52,32 @@ Completion generalizes `G_TransformUnitType()` from mobile->mobile morphs to sam
 
 This same data-driven path covers defensive structure upgrades such as Ziggurat -> Spirit Tower when the mounted Warcraft data exposes that `uupt` target and its prerequisites. The source building's Food Made contribution remains active during the upgrade; completion replaces it with the target unit's authored Food Made value. Ordinary attacks/idle acquisition are suppressed while `G_BuildingUpgradeActive()` is true, and the completed target receives its authored weapon/target-mask state through the normal unit transform/spawn path. Dynamic Ziggurat/Spirit Tower Blight growth is a separate unresolved terrain mechanic; see [Race Mechanics](../race-mechanics.md).
 
+## Requests while a building is not ready
+
+1.29.2 takes no training, research or revival at a producer that is under construction or upgrading in place,
+whoever asks (#2886). Measured with `upgrading-hall.j`, where each refused order has an accepted control:
+
+| Order | While building or upgrading | When finished |
+|---|---|---|
+| Backpack research, hall upgrading to a Keep | Refused | Accepted |
+| Peasant, hall upgrading to a Keep | Refused | Accepted (idle hall) |
+| Lumber Mill research, mill under construction | Refused | Accepted |
+| `revive` on a dead Paladin, Altar under construction | Refused | Accepted |
+| AI `SetUpgrade` and `SetProduce` for the same hall | Refused, both answer false | Research starts |
+
+The engine accepted every refused row except training at a construction site, because the command checks read only
+some of the three states. `G_ProducerOccupied` (`games/warcraft-3/game/units/building_upgrade.h`) now answers for
+construction, Unsummon and an in-place upgrade in the training, research and revival checks, so the command card,
+map scripts, the AI natives and the SC2 API agree. Tests: `wc3_bot_building_upgrade.upgrading_hall*`,
+`wc3_building.scripted_*`. Retail comparison:
+
+```sh
+python3 tools/oww.py parity upgrading-hall --ensure \
+    --import Scripts/upgrading-hall.ai=tools/parity/probes/upgrading-hall.ai
+```
+
+One of its 23 rows still differs: 1.29.2's `SetUpgrade` answered false for the research it started, ours answers true.
+
 ## Scripted progress and the completion cue
 
 `UnitSetUpgradeProgress` sets the percentage of an active in-place upgrade (#2030). In 1.29.2, setting a Keep

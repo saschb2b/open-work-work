@@ -1279,7 +1279,7 @@ buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *produc
 
     if (reason && reason_size) reason[0] = '\0';
     if (!client || !G_ProducerCanTrain(producer, unit_id)) return BUILD_COMMAND_ABSENT;
-    if (G_GetConstruction(producer) || G_BuildingIsUnsummoning(producer)) return BUILD_COMMAND_DISABLED;
+    if (G_ProducerOccupied(producer)) return BUILD_COMMAND_DISABLED;
     if (!G_BuildAllEnabled()) {
         maximum = G_GetPlayerTechMaxAllowed(client, unit_id);
         if (maximum >= 0 && G_GetPlayerTechCountValue(client, unit_id) >= maximum) {
@@ -1306,7 +1306,7 @@ buildCommandState_t G_GetResearchCommandState(gameClient_t *client, edict_t *pro
     if (reason && reason_size) reason[0] = '\0';
     if (next_level) *next_level = 0;
     if (!client || !G_ProducerCanResearch(producer, upgrade_id)) return BUILD_COMMAND_ABSENT;
-    if (G_BuildingIsUnsummoning(producer)) return BUILD_COMMAND_DISABLED;
+    if (G_ProducerOccupied(producer)) return BUILD_COMMAND_DISABLED;
     upgrade = G_UpgradeData(upgrade_id);
     if (!upgrade || upgrade->id != upgrade_id || upgrade->maxLevel <= 0) return BUILD_COMMAND_ABSENT;
 

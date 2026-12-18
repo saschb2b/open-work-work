@@ -3,6 +3,7 @@
 #include "ai/bot_save.h"
 #include "ai/bot_site.h"
 #include "ai/bot_tree.h"
+#include "ai/bot_trainer.h"
 #include "ai/bot_salve.h"
 #include "jass/jass.h"
 #include "skills/s_skills.h"
@@ -826,7 +827,6 @@ edict_t *G_BotMainHall(player_t *player) {
     return NULL;
 }
 
-static bool G_BotUnitAtTown(player_t *, edict_t *, int32_t);
 
 /* Whether the AI's unit counts see this unit as a class_id. A building upgrading in place is an unfinished unit of
  * its target type from the moment the upgrade starts, as in 1.29.2: common.ai's TownCountEx adds the unfinished
@@ -1119,7 +1119,7 @@ uint32_t G_BotGoldOwned(player_t *player) {
 
 /* A unit is at the town it stands nearest to, a town without a hall included: the barracks beside a lost hall
  * stays that town's, and the hall a worker builds there counts for it. */
-static bool G_BotUnitAtTown(player_t *player, edict_t *unit, int32_t town_id) {
+bool G_BotUnitAtTown(player_t *player, edict_t *unit, int32_t town_id) {
     bot_t *bot;
     int32_t nearest = -1;
     float best_dist = 0;
@@ -1262,30 +1262,6 @@ static botHeroRequest_t G_BotHeroRequest(player_t *player, uint32_t class_id, in
         return BOT_HERO_TRAIN;
     *reason = dead ? "no_altar_can_revive_hero" : "new_heroes_off";
     return BOT_HERO_REFUSED;
-}
-
-/* How a finished building of the player's town could train the unit, busy or not (BUILD_COMMAND_ABSENT for any
- * other edict): a SetProduce request goes to an AVAILABLE one, and the native's answer depends on whether every
- * one that is AVAILABLE or only lacks the price is busy. */
-static buildCommandState_t G_BotTrainer(player_t *player, edict_t *ent, uint32_t class_id, int32_t town_id) {
-    if (!G_BotUnitAlive(ent) || ent->s.player != PLAYER_NUM(player) || G_GetConstruction(ent) ||
-        !G_BotUnitAtTown(player, ent, town_id)) return BUILD_COMMAND_ABSENT;
-    return G_GetTrainCommandState(G_GetPlayerClientByNumber(ent->s.player), ent, class_id, NULL, 0);
-}
-static bool G_BotTrainerBusy(edict_t *ent) { return G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) || G_ProductionQueueCount(ent); }
-
-/* 1.29.2's SetProduce answers false for a unit whose every producer is training (buildlogq, #1606): common.ai's
- * OneBuildLoop then ends its pass, so each Farm waited for the Peasant before it to start, and the Blacksmith for
- * the fifth Footman of a Barracks that was training and out of food. Only that measured case: a building, a Hero, a
- * unit no producer can train, or an idle producer short of the price keep the accepted answer. */
-bool G_BotTrainBusy(player_t *player, uint32_t class_id, int32_t town_id) {
-    bool busy = false;
-    if (!player || G_UnitIsBuilding(class_id) || G_UnitTypeIsHero(class_id)) return false;
-    FILTER_EDICTS(ent, G_BotTrainer(player, ent, class_id, town_id) >= BUILD_COMMAND_UNAFFORDABLE) {
-        if (!G_BotTrainerBusy(ent)) return false;
-        busy = true;
-    }
-    return busy;
 }
 
 /* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment.
