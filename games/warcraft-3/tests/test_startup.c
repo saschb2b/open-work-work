@@ -65,8 +65,9 @@ TEST(video_modes, shipped_defaults_allow_explicit_override) {
 TEST(commands, game_defaults_preserve_saved_and_command_line_overrides) {
     cstring_t args[] = { "openwarcraft3", "+set", "com_maxfps", "120" };
     test_commands_setup();
+    Cvar_Set("map", ""); /* as Com_Init leaves it; another test's map, or none yet, depended on the order */
     Cvar_Init();
-    T_STREQ(Cvar_String("map", NULL), "");
+    T_STREQ(Cvar_String("map", NULL), ""); /* the defaults select no map */
     T_STREQ(Cvar_String("wc3_load_units_from_map_data", NULL), "0");
     T_STREQ(Cvar_String("wc3_cheat_starting_resources", NULL), "0");
     T_STREQ(Cvar_String("com_maxfps", NULL), "64");

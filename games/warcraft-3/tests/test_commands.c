@@ -641,6 +641,7 @@ TEST(commands, plus_cvars_apply_immediately) {
 
     T_STREQ(Cvar_String("game_port", NULL), "28010");
     T_STREQ(Cvar_String("scr_showfps", NULL), "0");
+    Cvar_Set("scr_showfps", "0"); /* the command line's value kept "1" to go back to, which a later test then read */
 }
 
 TEST(commands, obsolete_r_module_is_ignored) {
