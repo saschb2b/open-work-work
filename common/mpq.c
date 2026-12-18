@@ -20,6 +20,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include <zlib.h>
+#undef far /* Drop zlib's 16-bit zconf.h empty macro so unity modules can use 'far'. */
 #include "vendor/blast/blast.h"
 #ifdef __EMSCRIPTEN__
 #include "port/web/src/web_archive.h"
