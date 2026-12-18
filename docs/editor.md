@@ -131,7 +131,8 @@ settings, news), never Blizzard's app or its branding.
 | Quit | | Built |
 
 - **Starting without it.** `-play` (and any `+map`, `+menu_*`, `+load`, `-connect` or `-data` start, as before)
-  skips the launcher; **Start the game directly** in its settings does too, and `-launcher` brings it back.
+  skips the launcher; **Start the game directly** in its settings runs the game at once and keeps the launcher
+  [minimized beside it](first-run-setup.md#start-the-game-directly); `-launcher` shows it without a game.
   `-editor [map]` opens the editor directly, with the map when a game path follows (`-editor Maps\MyMap.w3x`); a copy
   without the module opens the launcher, which says this copy has no editor. The installer's Start menu gets "Open
   Work Work" (the launcher); an "Open Work Work Editor" entry (`-editor`) waits for version 1; a Steam Deck
@@ -310,7 +311,8 @@ at the same place conflict.
 Decided by the owner on 2026-12-02:
 
 1. **UI toolkit:** Nuklear, so the build stays C.
-2. **The launcher shows at every start**, with "start the game directly" in its settings and `-play` to skip it.
+2. **The launcher shows at every start**, with "start the game directly" in its settings (since #2893 it
+   then waits minimized) and `-play` to skip it.
 3. **Updates live in the launcher only:** the main menu's update box goes away when the launcher has it.
 4. **The editor ships as a preview** (changed by the owner on 2026-12-06; first decided as "ships from version 1"):
    `libeditor` goes into the Windows installer and zip, the Linux AppImage and archive and the Flatpak

@@ -24,6 +24,33 @@ size2_t CL_LauncherWindowSizeScaled(size2_t area, float scale, bool fill) {
 
 size2_t CL_LauncherWindowSize(size2_t area, bool fill) { return CL_LauncherWindowSizeScaled(area, 1.0f, fill); }
 
+static float CL_LauncherScale(void) {
+    float const set = (float)atof(Cvar_String("cl_launcher_scale", "0"));
+    float const raw = set > 0 ? set : CL_DisplayScale();
+    return MAX(1.0f, MIN(4.0f, raw));
+}
+
+/* The launcher's own window: a plain one (VID_WINDOWED), whatever the game's display is (borderless at the desktop's
+ * size by default), sized for the screen's free area and desktop UI scale before creation so SDL opens directly at the
+ * final readable size with no initial 640x480 resize flash. One that starts minimised is not shown before it is, except
+ * in Steam Deck Game Mode, which shows the newest window and has nothing to minimise to. Returns the height the mouse
+ * cursor is sized for. */
+uint32_t CL_LauncherWindow(bool minimised) {
+    uint32_t const flags = minimised && !CL_SetupGameMode() ? VID_HIDDEN : VID_WINDOWED;
+    size2_t area;
+    float const scale = CL_LauncherScale();
+    uint32_t const cursor_h = (uint32_t)roundf(LN_WINDOW_H * scale);
+    if (!CL_QueryDisplayBounds(&area)) {
+        fprintf(stderr, "CL_Launcher: the screen's size is unknown (%s): the window keeps vid_mode's\n", SDL_GetError());
+        CL_InitRenderer(flags);
+        return cursor_h;
+    }
+    size2_t const size = CL_LauncherWindowSizeScaled(area, scale, CL_SetupGameMode());
+    if (scale > 1.01f) fprintf(stderr, "CL_Launcher: UI scale %.2g (%ux%u)\n", scale, size.width, size.height);
+    CL_InitRendererSized(size.width, size.height, flags);
+    return MAX(cursor_h, size.height);
+}
+
 /* Start arguments that go straight into the game, past the launcher; a trailing '*' takes any argument it begins. */
 static cstring_t const launcher_direct[] = {
     "-play",

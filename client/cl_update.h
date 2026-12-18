@@ -42,7 +42,7 @@ void CL_UpdateShutdown(void);
 void CL_UpdateStatus(updateStatus_t *out);
 bool CL_UpdateNews(updNews_t *out, uint32_t *id);
 bool CL_UpdateReadBundledNews(cstring_t base, updNews_t *out);
-void CL_UpdateRestart(void);
+void CL_UpdateRestart(bool launcher); /* launcher: the new start shows it, whatever cl_launcher says (-launcher) */
 void CL_UpdateStartup(string_t *argv);
 void CL_UpdateRelaunchIfAsked(void);
 

@@ -17,8 +17,8 @@ What's New:
   play" when the network protocol differs). **Update** downloads this platform's file.
 - **The download.** Banner: "Downloading Open Work Work 0.6.0 — 42%", with an integrated progress bar. Play still works;
   the download goes on in the background.
-- **Ready.** Banner: "Open Work Work 0.6.0 is ready — restart to apply." **Restart** quits and starts the game again,
-  which puts the new version in place first. Play leaves it for the next start.
+- **Ready.** Banner: "Open Work Work 0.6.0 is ready — restart to apply." **Restart** quits and opens the launcher again
+  (`-launcher`, so **Start the game directly** runs no game then), which puts the new version in place first. Play leaves it for the next start.
 - **A failure** (offline during the download, a file that does not match the release, a file another running copy
   holds, a staged release that could not be moved in) shows "Update failed: …" in the banner, with **Try Again** where
   the release is known.
@@ -29,8 +29,9 @@ What's New:
   **Release Notes** opens its page.
 
 Mouse, keyboard and controller reach these buttons like the rest of the page, so Steam Deck Game Mode needs no
-keyboard. A start that goes past the launcher (`-play`, `+map`, `-data`, **Start the game directly**) still looks;
-`update_status` prints what it found, and the next start's launcher offers it.
+keyboard. With **Start the game directly** the launcher looks while it is minimized and comes up after the game, once
+for each release ([how](first-run-setup.md#start-the-game-directly)). A start that goes past the launcher (`-play`,
+`+map`, `-data`) still looks; `update_status` prints what it found, and the next start's launcher offers it.
 
 Offline, or when GitHub does not answer within 10 seconds, the footer reads `vX.Y.Z · Offline` with **Check**, the
 bundled changelog stays visible in What's New, and the log has one `update:` line.

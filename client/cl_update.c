@@ -71,6 +71,7 @@ typedef struct {
     PATHSTR root;
     PATHSTR appimage;
     bool restart;
+    bool launcher; /* that start shows the launcher, whatever cl_launcher says */
 } clUpdateLaunch_t;
 
 static clUpdate_t upd = { .why_not = "the updater has not started" };
@@ -374,11 +375,12 @@ static void CL_UpdateInstall_f(void) {
 }
 
 /* Start again at the next quit (Sys_Quit calls CL_UpdateRelaunchIfAsked): the new process puts the staged release in
- * place first. The launcher's Restart asks for it and quits by itself. */
-void CL_UpdateRestart(void) { upd_launch.restart = true; }
+ * place first. The launcher's Restart asks for it and quits by itself; with "Start the game directly" on it asks for
+ * the launcher again, since a second game beside one still running is not what Restart says. */
+void CL_UpdateRestart(bool launcher) { upd_launch.restart = true, upd_launch.launcher = launcher; }
 
 static void CL_UpdateRestart_f(void) {
-    CL_UpdateRestart();
+    CL_UpdateRestart(false);
     Cbuf_AddText("quit\n");
 }
 
@@ -509,18 +511,24 @@ static void CL_UpdateRelaunch(void) {
     fprintf(stderr, "update: starting %s\n", exe);
     fflush(NULL);
 #ifdef _WIN32
-    static wchar_t wide[MAX_PATHLEN];
+    static wchar_t wide[MAX_PATHLEN], line[32768]; /* CreateProcessW's longest command line */
     STARTUPINFOW si = { .cb = sizeof(si) };
     PROCESS_INFORMATION pi;
     if (MultiByteToWideChar(CP_UTF8, 0, exe, -1, wide, MAX_PATHLEN) &&
-        CreateProcessW(wide, GetCommandLineW(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        _snwprintf(line, sizeof(line) / sizeof(*line) - 1, L"%ls%ls", GetCommandLineW(),
+                   upd_launch.launcher ? L" -launcher" : L"") >= 0 &&
+        CreateProcessW(wide, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
         CloseHandle(pi.hThread), CloseHandle(pi.hProcess);
         Sys_Exit(0);
     }
     fprintf(stderr, "update: cannot start %s (error %lu)\n", exe, GetLastError());
 #else
+    static string_t argv[MAX_NUM_ARGVS + 2];
+    int argc = 0;
+    while (upd_launch.argv[argc] && argc < MAX_NUM_ARGVS) argv[argc] = upd_launch.argv[argc], argc++;
+    if (upd_launch.launcher) argv[argc++] = "-launcher";
     SDL_Quit();
-    execv(exe, upd_launch.argv);
+    execv(exe, argv);
     fprintf(stderr, "update: cannot start %s: %s\n", exe, strerror(errno));
 #endif
 #endif
