@@ -1164,18 +1164,18 @@ void _W3M_DrawWorld(void) {
     _W3M_SetSceneFog();
     bool const baked = _W3M_BeginBakedShadows();
 
-    {
-        /* The day/night light, then the omni lights of the models nearest the camera's target: 1.29.2 lights the
-         * ground with doodad lights (#1351). They are last view's, as the models pose after the ground. */
-        modelLighting_t lighting;
-        bool const env = R_LightingFromEnviron(&tr.viewDef.terrainLight, &lighting);
-        rModelLight_t *more = &lighting.lights[lighting.count];
-        int const room = BZ_MODEL_LIGHT_MAX - (int)lighting.count;
-        if (env)
-            lighting.count += MDLX_SceneLightsNear(&tr.viewDef.camerastate[0].origin, 0.0f, more, room);
-        MDLX_SceneLightsBegin();
-        R_SetDefaultLighting(&tr.shader_default, env ? &lighting : NULL);
+    /* Day/night environment light plus per-chunk omni lights from the current view's scene light list
+     * (R_W3CollectSceneLights in R_DrawWorld). Selecting up to 15 omni lights per 8x8-tile ground/cliff chunk
+     * matches 1.29.2's chunked terrain lighting without the old global 7-light cap or panning cutoffs (#2799). */
+    terrainLighting_t base_env;
+    bool const env = R_TerrainLightingFromEnviron(&tr.viewDef.terrainLight, &base_env);
+    terrainLighting_t view_lighting = base_env;
+    if (env && MDLX_SceneLightsCount() > 0) {
+        int const room = BZ_TERRAIN_LIGHT_MAX - (int)view_lighting.count;
+        view_lighting.count += (uint32_t)MDLX_SceneLightsNear(
+            &tr.viewDef.camerastate[0].origin, 0.0f, &view_lighting.lights[view_lighting.count], room);
     }
+    R_SetTerrainLighting(&tr.shader_default, env ? &view_lighting : NULL);
 
     bool const cull_ground_segments = R_CvarEnabled("r_ground_cull", "1");
     R_PrepareGroundVisibility(cull_ground_segments &&
@@ -1192,13 +1192,15 @@ void _W3M_DrawWorld(void) {
             R_Call(glDepthMask, GL_FALSE);
         }
         R_BindTexture(layer->texture, 0);
-        R_ApplyShader(&tr.shader_default);
-        if (cull_ground_segments)
-            R_DrawGroundLayer(layer);
-        else
+        if (cull_ground_segments || (env && MDLX_SceneLightsCount() > 0)) {
+            R_DrawGroundLayerLit(layer, env ? &base_env : NULL);
+        } else {
+            R_ApplyShader(&tr.shader_default);
             R_DrawBuffer(layer->buffer, layer->num_vertices);
+        }
     }
 
+    R_SetTerrainLighting(&tr.shader_default, env ? &view_lighting : NULL);
     R_UpdateBlightLayer();
     R_Call(glEnable, GL_BLEND);
     R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1206,9 +1208,18 @@ void _W3M_DrawWorld(void) {
     tr.shader_default.state.surface = SURFACE_PLAIN;
     R_Call(glDepthMask, GL_TRUE);
 
+    bool const cliff_omni = env && MDLX_SceneLightsCount() > 0;
     FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
+        if (cliff_omni) {
+            terrainLighting_t seg = base_env;
+            int const room = BZ_TERRAIN_LIGHT_MAX - (int)seg.count;
+            seg.count += (uint32_t)MDLX_SceneLightsForBox(&segment->bbox, MDLX_TERRAIN_LIGHT_SHARE,
+                                                          &seg.lights[seg.count], room);
+            R_SetTerrainLighting(&tr.shader_default, &seg);
+        }
         R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_CLIFF));
     }
+    if (cliff_omni) R_SetTerrainLighting(&tr.shader_default, &view_lighting);
     /* Splats, ubersplats and water share this program but lie on top of the shadowed terrain. */
     if (baked) tr.shader_default.state.shadowMode = BZ_SHADOW_NONE;
     R_W3DrawShoreWaves();

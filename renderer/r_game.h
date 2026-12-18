@@ -55,6 +55,9 @@ void R_SetupEnvironmentLighting(void);
  * viewdef->lerpfrac; the game's renderer knows the model's sequences. */
 void R_AdvanceFrameClocks(viewDef_t *viewdef);
 void R_ConformGroundSurfaces(viewDef_t *viewdef);
+/* Update tr.shader_default lighting for a ground splat (e.g. building ubersplat) at origin/radius. */
+void R_SetSplatLighting(vec3_t const *origin, float radius);
+
 void R_DrawWorld(void);
 /* Draw retained MDX event children belonging to an isolated entity-camera scene. */
 void R_DrawEntityCameraEventSpawns(model_t const *source_model, uintptr_t source_instance_id);

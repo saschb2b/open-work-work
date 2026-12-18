@@ -1506,6 +1506,7 @@ TEST(renderer_model, animated_mdx_light_colors_follow_warsmash_rgb_order) {
 #include "test_renderer_terrain_model_lights.inc"
 #include "test_renderer_model_scene_lights.inc"
 #include "test_renderer_world_light.inc"
+#include "test_renderer_tower_vfx_lights.inc"
 
 /* Retail UI PRE2 has fractional sizes, distinct pivots, and Both (2) head/tail emission. */
 TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {
@@ -3685,8 +3686,17 @@ TEST(renderer_shader, default_world_shader_accepts_environment_lights) {
     memset(shader_src, 0, sizeof(shader_src));
     test_shader_source(1, &sd_default, true, NULL);
     T_ASSERT(strstr(shader_src, "uniform int u_lightCount;") != NULL);
-    T_ASSERT(strstr(shader_src, "uniform mat4 u_lights[8];") != NULL);
+    T_ASSERT(strstr(shader_src, "uniform mat4 u_lights[" R_GLSL_INT(BZ_TERRAIN_LIGHT_MAX) "];") != NULL);
     T_ASSERT(strstr(shader_src, "environment_lighting") != NULL);
+    /* Model shader retains BZ_MODEL_LIGHT_MAX (8) alongside u_bones for GLES3/WebGL2 uniform budgets. */
+    memset(shader_src, 0, sizeof(shader_src));
+    test_shader_source(1, &sd_model, true, NULL);
+    T_ASSERT(strstr(shader_src, "uniform mat4 u_lights[" R_GLSL_INT(BZ_MODEL_LIGHT_MAX) "];") != NULL);
+    char es3_decls[8192] = { 0 };
+    T_ASSERT(R_BuildShaderDeclarations(es3_decls, sizeof(es3_decls), &sd_default, true, GLSL_DIALECT_ES3) > 0);
+    T_ASSERT(strstr(es3_decls, "uniform mat4 u_lights[" R_GLSL_INT(BZ_TERRAIN_LIGHT_MAX) "];") != NULL);
+    T_ASSERT(R_BuildShaderDeclarations(es3_decls, sizeof(es3_decls), &sd_default, false, GLSL_DIALECT_ES3) > 0);
+    T_ASSERT(strstr(es3_decls, "uniform mat4 u_lights[" R_GLSL_INT(BZ_TERRAIN_LIGHT_MAX) "];") != NULL);
 
     memset(shader_src, 0, sizeof(shader_src));
     test_shader_source(1, &sd_default, false, NULL);

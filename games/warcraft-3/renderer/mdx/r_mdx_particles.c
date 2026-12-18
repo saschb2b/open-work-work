@@ -1,13 +1,91 @@
 #include "r_mdx.h"
 #include "renderer/r_emit.h"
 
+#define MDX_EMITTER_ACCUM_SLOTS 2048u // slots; per-entity/emitter fractional accumulators (power of two)
+#define MDX_EMITTER_ACCUM_STALE_MS 5000u // ms; drop idle slot fractional carry after entity leaves view
+
 /* Context for the R_EmitParticles spawn callback — carries the evaluated tracks
    and emitter metadata needed to fill a cparticle_t on each spawn. */
 typedef struct {
     mdxModel_t const *model; mdxParticleEmitter_t const *emitter;
     mat4_t const *matrix; uint32_t team_id;
-    float speed, varia, lat, grav, life, length, width;
+    float speed, varia, lat, grav, life, length, width, scale;
 } mdx_pctx_t;
+
+/* Per-instance emission accumulator: models are shared across every tower/torch/unit of a type, so storing
+ * one accumulator on mdxParticleEmitter_t pooled fractional rate*dt across sibling instances (#2799). When
+ * N * rate * dt approached 1.0, one instance stole credit from siblings and emitted at N*rate while siblings
+ * starved or jittered. Open-addressed table keyed on (emitter, number, generation, instance_id) isolates each. */
+typedef struct {
+    void const *emitter;
+    uintptr_t instance_id;
+    uint32_t number, generation, time;
+    float accum;
+} mdxEmitterAccumSlot_t;
+static mdxEmitterAccumSlot_t emitter_accum_slots[MDX_EMITTER_ACCUM_SLOTS];
+
+void MDLX_ResetEmitterAccumulators(void) { memset(emitter_accum_slots, 0, sizeof(emitter_accum_slots)); }
+
+void MDLX_ForgetEmitterAccumulators(void const *emitter) {
+    if (!emitter) return;
+    FOR_LOOP(i, MDX_EMITTER_ACCUM_SLOTS)
+        if (emitter_accum_slots[i].emitter == emitter) emitter_accum_slots[i].emitter = NULL;
+}
+
+float *MDLX_EmitterAccum(void const *emitter, renderEntity_t const *entity, float *fallback) {
+    /* UI sprites already own cloned per-sprite emitter copies; zero-identity test entities keep fallback. */
+    if (!emitter || !entity || (tr.viewDef.rdflags & RDF_UI_SPRITE) ||
+        (!entity->number && !entity->generation && !entity->instance_id))
+        return fallback;
+    uintptr_t const hash = (uintptr_t)emitter ^ ((uintptr_t)entity->number * 2654435761u) ^
+                           ((uintptr_t)entity->generation * 2246822519u) ^ entity->instance_id;
+    uint32_t const now = tr.viewDef.time;
+    mdxEmitterAccumSlot_t *slot = NULL, *oldest = NULL;
+    uint32_t oldest_age = 0;
+
+    FOR_LOOP(i, MDX_EMITTER_ACCUM_SLOTS) {
+        mdxEmitterAccumSlot_t *cand = emitter_accum_slots + (((hash >> 4) + i) & (MDX_EMITTER_ACCUM_SLOTS - 1u));
+        uint32_t const age = now - cand->time;
+        if (!cand->emitter ||
+            (cand->emitter == emitter && cand->number == entity->number &&
+             cand->generation == entity->generation && cand->instance_id == entity->instance_id)) {
+            slot = cand;
+            break;
+        }
+        if (!oldest || age > oldest_age) { oldest = cand; oldest_age = age; }
+    }
+    if (!slot) slot = oldest;
+    bool const fresh = slot->emitter != emitter || slot->number != entity->number ||
+                       slot->generation != entity->generation || slot->instance_id != entity->instance_id ||
+                       (now && slot->time && (now < slot->time || now - slot->time > MDX_EMITTER_ACCUM_STALE_MS));
+    if (fresh) {
+        *slot = (mdxEmitterAccumSlot_t){
+            .emitter = emitter, .instance_id = entity->instance_id,
+            .number = entity->number, .generation = entity->generation, .time = now, .accum = 0.0f,
+        };
+    } else {
+        slot->time = now;
+    }
+    return &slot->accum;
+}
+
+/* Sequence-safe frame interpolation for PRE2/PREM tracks: LerpNumber(oldframe, frame, lerpfrac) swept
+ * backwards across looping sequence wraps and unrelated intervals between sequences (#2799). */
+float MDLX_InterpolatedFrame(mdxModel_t const *model, renderEntity_t const *entity) {
+    if (!entity || entity->oldframe == entity->frame) return entity ? (float)entity->frame : 0.0f;
+    mdxSequence_t const *seq1 = model ? R_FindSequenceAtTime(model, entity->frame) : NULL;
+    mdxSequence_t const *seq0 = model ? R_FindSequenceAtTime(model, entity->oldframe) : NULL;
+    if (seq1 && seq1 == seq0) {
+        if (entity->frame >= entity->oldframe)
+            return LerpNumber((float)entity->oldframe, (float)entity->frame, tr.viewDef.lerpfrac);
+        if (!(seq1->flags & 1) && seq1->interval[1] > seq1->interval[0]) {
+            uint32_t const start = seq1->interval[0], len = seq1->interval[1] - start;
+            uint32_t const step = (entity->frame + len - entity->oldframe) % len;
+            return (float)(start + (entity->oldframe - start + (uint32_t)((float)step * tr.viewDef.lerpfrac)) % len);
+        }
+    }
+    return (float)entity->frame;
+}
 
 static color32_t MDLX_GetEmitterColor(mdxParticleEmitter_t const *emitter, uint32_t seg) {
     color32_t const color = {
@@ -23,13 +101,34 @@ static color32_t MDLX_GetEmitterColor(mdxParticleEmitter_t const *emitter, uint3
     return R_W3LitColor(&tr.viewDef.entityLight, color);
 }
 
+/* Wire MDX two-phase flipbook ranges (LifeSpan/Decay or Tail/TailDecay) into the generic particle curve.
+ * Previously r_mdx_particles.c ignored all four UVAnim structs and swept 0..Rows*Cols-1 linearly (#2799). */
+static void mdx_apply_uv_phases(cparticle_t *p, mdxParticleAnimation_t const *life,
+                                mdxParticleAnimation_t const *decay, uint32_t total) {
+    bool const authored = life->start || life->end || life->repeat ||
+                          decay->start || decay->end || decay->repeat;
+    if (total <= 1u || !authored) {
+        p->use_uv_phases = false;
+        return;
+    }
+    p->use_uv_phases = true;
+    p->uv_life_start = (uint16_t)MIN(life->start, 0xffffu);
+    p->uv_life_end = (uint16_t)MIN(life->end, 0xffffu);
+    p->uv_life_repeat = (uint16_t)MIN(MAX(life->repeat, 1u), 0xffffu);
+    p->uv_decay_start = (uint16_t)MIN(decay->start, 0xffffu);
+    p->uv_decay_end = (uint16_t)MIN(decay->end, 0xffffu);
+    p->uv_decay_repeat = (uint16_t)MIN(MAX(decay->repeat, 1u), 0xffffu);
+}
+
 static void mdx_spawn_particle(void *raw) {
     mdx_pctx_t *ctx = (mdx_pctx_t *)raw;
     cparticle_t *p = R_SpawnParticle(); if (!p) return;
-    float r = (float)rand() / (float)RAND_MAX;
+    float const rx = (float)rand() / (float)RAND_MAX;
+    float const ry = (float)rand() / (float)RAND_MAX;
+    float const rv = (float)rand() / (float)RAND_MAX * 2.0f - 1.0f;
     vec3_t origin = {
-        (r - 0.5f) * ctx->length,
-        ((float)rand() / (float)RAND_MAX - 0.5f) * ctx->width,
+        (rx - 0.5f) * ctx->length,
+        (ry - 0.5f) * ctx->width,
         0.0f,
     };
     vec3_t pivot = { 0, 0, 0 };
@@ -40,36 +139,55 @@ static void mdx_spawn_particle(void *raw) {
     mat4_t orientation_matrix = *ctx->matrix;
     orientation_matrix.v[12] = orientation_matrix.v[13] = orientation_matrix.v[14] = 0.0f;
     vec3_t world_dir = Matrix4_multiply_vector3(&orientation_matrix, &dir);
+    float const scaled_sizes[3] = {
+        ctx->emitter->ParticleScaling[0] * ctx->scale,
+        ctx->emitter->ParticleScaling[1] * ctx->scale,
+        ctx->emitter->ParticleScaling[2] * ctx->scale,
+    };
+    uint32_t const cols = ctx->emitter->Columns ? ctx->emitter->Columns : 1u;
+    uint32_t const rows = ctx->emitter->Rows ? ctx->emitter->Rows : 1u;
+    uint32_t const total = cols * rows;
+
     p->org = Matrix4_multiply_vector3(ctx->matrix, &pivoted);
-    p->vel = Vector3_scale(&world_dir, ctx->speed + (r - 0.5f) * ctx->varia);
-    p->accel = (vec3_t){ 0, 0, -ctx->grav };
+    /* Variation is a fractional speed jitter (e.g. 0.02..0.39), not an additive velocity offset. */
+    p->vel = Vector3_scale(&world_dir, ctx->speed * (1.0f + rv * ctx->varia));
+    p->accel = (vec3_t){ 0, 0, -ctx->grav * ctx->scale };
     if (ctx->emitter->node.flags & MDLXNODE_XYQuad) {
         p->quad_right = Matrix4_multiply_vector3(&orientation_matrix, &(vec3_t){1, 0, 0});
         p->quad_up = Matrix4_multiply_vector3(&orientation_matrix, &(vec3_t){0, 1, 0});
     }
     p->lifespan = ctx->life; p->time = 0;
-    p->midtime = ctx->emitter->Time * 0xff;
+    p->midtime = (uint8_t)MIN(255.0f, MAX(0.0f, ctx->emitter->Time * 255.0f + 0.5f));
     p->texture = MDLX_GetTexture(ctx->model, ctx->team_id, ctx->emitter->TextureID, ctx->emitter->ReplaceableId, NULL, 0);
     p->blend_mode = MDLX_ParticleBlendMode(ctx->emitter->FilterMode);
     p->priority = ctx->emitter->PriorityPlane;
-    p->columns = ctx->emitter->Columns; p->rows = ctx->emitter->Rows;
+    p->columns = (uint8_t)MIN(ctx->emitter->Columns, 255u);
+    p->rows = (uint8_t)MIN(ctx->emitter->Rows, 255u);
     p->color[0] = MDLX_GetEmitterColor(ctx->emitter, 0);
     p->color[1] = MDLX_GetEmitterColor(ctx->emitter, 1);
     p->color[2] = MDLX_GetEmitterColor(ctx->emitter, 2);
-    R_EncodeParticleSize(p, ctx->emitter->ParticleScaling);
+    R_EncodeParticleSize(p, scaled_sizes);
+    mdx_apply_uv_phases(p, &ctx->emitter->LifeSpanUVAnim, &ctx->emitter->DecayUVAnim, total);
     if (ctx->emitter->FrameFlags == BZ_MDX_PARTICLE_BOTH) {
         cparticle_t *tail = R_SpawnParticle();
         if (tail) { cparticle_t *next = tail->next; *tail = *p; tail->next = next; p = tail; }
         else return;
     }
-    if (ctx->emitter->FrameFlags != BZ_MDX_PARTICLE_HEAD)
+    if (ctx->emitter->FrameFlags != BZ_MDX_PARTICLE_HEAD) {
         p->tail = Vector3_scale(&p->vel, ctx->emitter->TailLength);
+        mdx_apply_uv_phases(p, &ctx->emitter->TailUVAnim, &ctx->emitter->TailDecayUVAnim, total);
+    }
 }
 
-/* Frame-relative accumulator emission via R_EmitParticles — replaces the old
-   whole-second time-anchored loop.  Uses emitter->accumulator to track fractional
-   emission across frames. */
-static void MDLX_RenderHeadEmitter(mdxModel_t const *model,
+static float mdx_matrix_scale(mat4_t const *matrix) {
+    vec3_t const axis = { matrix->v[8], matrix->v[9], matrix->v[10] };
+    float const len = Vector3_len(&axis);
+    return len > EPSILON ? len : 1.0f;
+}
+
+/* Frame-relative per-instance accumulator emission via R_EmitParticles. */
+static void MDLX_RenderHeadEmitter(renderEntity_t const *entity,
+                                   mdxModel_t const *model,
                                    mdxParticleEmitter_t *emitter,
                                    mat4_t const *modelMatrix,
                                    float frame,
@@ -87,8 +205,9 @@ static void MDLX_RenderHeadEmitter(mdxModel_t const *model,
     mat4_t matrix;
     Matrix4_multiply(modelMatrix, &node_matrices[emitter->node.node_id], &matrix);
     mdx_pctx_t ctx = { model, emitter, &matrix, teamID,
-        Speed, Variation, Latitude, Gravity, emitter->LifeSpan, Length, Width };
-    R_EmitParticles(EmissionRate, &emitter->accumulator, tr.viewDef.deltaTime, mdx_spawn_particle, &ctx);
+        Speed, Variation, Latitude, Gravity, emitter->LifeSpan, Length, Width, mdx_matrix_scale(&matrix) };
+    float *accum = MDLX_EmitterAccum(emitter, entity, &emitter->accumulator);
+    R_EmitParticles(EmissionRate, accum, tr.viewDef.deltaTime, mdx_spawn_particle, &ctx);
 }
 
 /* Squirt emitters: EmissionRate is a particle COUNT fired once when its key is reached, not a rate
@@ -179,14 +298,14 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
         MDLX_OneShotEmitterFinished(entity, model)) {
         return;
     }
-    float const frame = LerpNumber(entity->oldframe, entity->frame, tr.viewDef.lerpfrac);
+    float const frame = MDLX_InterpolatedFrame(model, entity);
 
     if (model->emitters1) MDLX_EmitModelParticles(entity, model, model_matrix);
     FOR_EACH_LIST(mdxParticleEmitter_t, emitter, model->emitters) {
-        float visibility = 1.0f, rate = emitter->EmissionRate;
+        float visibility = 1.0f;
 
         if (emitter->keytracks.Visibility) {
-            MDLX_GetModelKeytrackValue(model, emitter->keytracks.Visibility, entity->frame, &visibility);
+            MDLX_GetModelKeytrackValue(model, emitter->keytracks.Visibility, (uint32_t)frame, &visibility);
             if (visibility < EPSILON)
                 continue;
         }
@@ -203,14 +322,12 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
                 GET_PARTICLE_ANIM_PARAM(model, emitter, Width);
                 GET_PARTICLE_ANIM_PARAM(model, emitter, Length);
                 mdx_pctx_t ctx = { model, emitter, &matrix, TEAM_INDEX(entity->team),
-                    Speed, Variation, Latitude, Gravity, emitter->LifeSpan, Length, Width };
+                    Speed, Variation, Latitude, Gravity, emitter->LifeSpan, Length, Width, mdx_matrix_scale(&matrix) };
                 for (uint32_t n = (uint32_t)MIN(count, 512.0f); n > 0; n--) mdx_spawn_particle(&ctx);
             }
             continue;
         }
-        if (emitter->keytracks.EmissionRate)
-            MDLX_GetModelKeytrackValue(model, emitter->keytracks.EmissionRate, frame, &rate);
         MDLX_EnsurePoseSampleRestored();
-        MDLX_RenderHeadEmitter(model, emitter, model_matrix, frame, TEAM_INDEX(entity->team));
+        MDLX_RenderHeadEmitter(entity, model, emitter, model_matrix, frame, TEAM_INDEX(entity->team));
     }
 }

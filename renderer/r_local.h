@@ -154,6 +154,7 @@ static inline void R_SwapRedBlue(uint8_t *pixels, uint32_t count, uint32_t strid
 
 #include "shader_desc.h"
 #define BZ_MODEL_LIGHT_MAX 8 // lights; shared model shader array capacity; bounds one lighting-state upload
+#define BZ_TERRAIN_LIGHT_MAX 24 // lights; terrain shader capacity (1 sun + 23 omni/chunk); fits GLES3 without u_bones
 
 /* Typed shader values are separate from the program-owned GL locations. */
 
@@ -254,7 +255,7 @@ typedef struct defaultState_s {
     mat4_t lightMatrix;
     mat3_t normalMatrix;
     int lightCount;
-    mat4_t lights[BZ_MODEL_LIGHT_MAX];
+    mat4_t lights[BZ_TERRAIN_LIGHT_MAX];
     int texture;
     int shadowmap;
     int fogOfWar;

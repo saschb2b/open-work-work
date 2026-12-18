@@ -365,9 +365,11 @@ uint32_t selCircles[NUM_SELECTION_CIRCLES] = { 100, 300, 100000 };
 static void R_DrawUberSplats(void) {
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *ent = tr.viewDef.entities + i;
-        if (R_ShouldRenderUberSplat(ent) && R_EntityInView(ent))
+        if (R_ShouldRenderUberSplat(ent) && R_EntityInView(ent)) {
+            R_SetSplatLighting(&ent->origin, ent->splatsize);
             R_RenderSplat((vec2_t const *)&ent->origin, ent->splatsize, ent->splat,
                           R_SPLAT_SHADER(&tr.shader_default), COLOR32_WHITE);
+        }
     }
 }
 

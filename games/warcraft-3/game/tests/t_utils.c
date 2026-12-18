@@ -10,6 +10,7 @@
 #include "../g_local.h"
 #include "script/jass_ability_presentation.h"
 #include "t_utils.h"
+#include "../skills/s_move_crowd.h"
 #include "../player/shortcuts.h"
 #include "../g_minimap_markers.h"
 #include "../hud/chat_lines.h"
@@ -95,6 +96,7 @@ void reset_entities(void) {
     uint32_t cap = globals.max_edicts;
     G_ResetDeferredFrees();
     G_ResetHeroPassiveCaches();
+    S_MoveCrowdReset();
     G_ResetSelectionSoundState();
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
@@ -199,6 +201,7 @@ void reset_test_state(void) {
      * slot an earlier test's aura recipient used read that aura's buff (wc3_aura_buff_level.*). A map does this reset
      * in G_SpawnEntities. */
     G_ResetHeroPassiveCaches();
+    S_MoveCrowdReset();
     G_ResetClientViews(); /* a test's extra machine on a client would make the next test's client a shared seat */
     UI_ResetChatLines();
     /* A dialog test can clear the FDF templates between two Messaging tests.

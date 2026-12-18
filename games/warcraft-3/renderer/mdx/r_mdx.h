@@ -586,10 +586,15 @@ bool MDLX_EvaluateLight(mdxModel_t const *model, mdxLight_t const *light,
                         mat4_t const *model_matrix, uint32_t frame, bool use_visibility,
                         rModelLight_t *output);
 bool MDLX_SampleFirstLight(model_t const *model, float ratio, rModelLight_t *output);
-#define MDLX_SCENE_LIGHTS_MAX 64 // lights; omni model lights one world view keeps for the next view's terrain
+#define MDLX_SCENE_LIGHTS_MAX 256 // lights; omni model lights kept for one world view's terrain and nearby models
 #define MDLX_MODEL_LIGHT_SHARE 0.02f // ratio; a scene light lighting a model by less (5 of 255) is left out of it
+#define MDLX_TERRAIN_LIGHT_SHARE 0.005f // ratio; omni share below ~1.3/255 on a terrain chunk is invisible and skipped
 void MDLX_SceneLightsBegin(void);
+void MDLX_SceneLightsBeginView(void);
+void MDLX_SceneLightsAdd(rModelLight_t const *lights, int count);
+int MDLX_SceneLightsCount(void);
 int MDLX_SceneLightsNear(vec3_t const *centre, float share, rModelLight_t *out, int max);
+int MDLX_SceneLightsForBox(box3_t const *box, float min_share, rModelLight_t *out, int max);
 bool MDLX_SceneLightsReach(mat4_t const *transform);
 color32_t R_W3LitColor(environLight_t const *light, color32_t color);
 mdxSequence_t const *MDLX_FindSequenceByName(mdxModel_t const *model, cstring_t name);
@@ -647,6 +652,10 @@ void MDLX_DrawSpriteTinted(model_t const *model, cstring_t anim, float x, float 
 
 texture_t const *MDLX_GetTexture(mdxModel_t const *, uint32_t, uint32_t, uint32_t, texture_t const *, uint32_t);
 void MDLX_RenderParticleEmitters(renderEntity_t const *, mdxModel_t const *, mat4_t const *);
+float MDLX_InterpolatedFrame(mdxModel_t const *model, renderEntity_t const *entity);
+float *MDLX_EmitterAccum(void const *emitter, renderEntity_t const *entity, float *fallback);
+void MDLX_ForgetEmitterAccumulators(void const *emitter);
+void MDLX_ResetEmitterAccumulators(void);
 void MDLX_ResetSquirtCache(void);
 /* PREM (ParticleEmitter1) model particles, r_mdx_prem.c: emitted from the solid pass beside PRE2, drawn with the
  * world's event children, cleared with them at map changes. */

@@ -128,8 +128,11 @@ cparticle_t *R_SpawnParticle(void) {
     p->tail = (vec3_t){0};
     p->quad_right = p->quad_up = (vec3_t){0};
     p->use_uv_curve = false;
+    p->use_uv_phases = false;
     p->priority = 0;
     p->uv_start = p->uv_mid = p->uv_end = 0;
+    p->uv_life_start = p->uv_life_end = p->uv_life_repeat = 0;
+    p->uv_decay_start = p->uv_decay_end = p->uv_decay_repeat = 0;
     p->size_value_scale = p->size_time_scale = 1.0f;
     return p;
 }
@@ -367,20 +370,21 @@ color32_t FX_LerpColor(color32_t a, color32_t b, float t) {
 }
 
 float FX_BlendFloat(uint8_t const *values, float k, float midtime) {
+    k = MIN(MAX(k, 0.0f), 1.0f);
     if (k > midtime) {
-        return R_ParticleLerp(values[1], values[2], (k - midtime) / (1.0f - midtime));
+        return R_ParticleLerp(values[1], values[2], (k - midtime) / MAX(1.0f - midtime, 0.0001f));
     } else {
-        return R_ParticleLerp(values[0], values[1], k / midtime);
+        return R_ParticleLerp(values[0], values[1], k / MAX(midtime, 0.0001f));
     }
 }
 
 color32_t FX_BlendColor(cparticle_t const *p) {
-    float k = p->time / p->lifespan;
+    float k = p->lifespan > 0.0f ? MIN(MAX(p->time / p->lifespan, 0.0f), 1.0f) : 0.0f;
     float t = (float)p->midtime / (float)0xff;
     if (k > t) {
-        return FX_LerpColor(p->color[1], p->color[2], (k - t) / (1 - t));
+        return FX_LerpColor(p->color[1], p->color[2], (k - t) / MAX(1.0f - t, 0.0001f));
     } else {
-        return FX_LerpColor(p->color[0], p->color[1], k / t);
+        return FX_LerpColor(p->color[0], p->color[1], k / MAX(t, 0.0001f));
     }
 }
 
@@ -482,15 +486,29 @@ static void R_FlushParticles(texture_t const *texture, mat4_t const *matrix, par
     if (cull_enabled) R_Call(glEnable, GL_CULL_FACE);
 }
 
-static color32_t FX_GetFrame(cparticle_t const *p) {
-    uint32_t columns = p->columns ? p->columns : 1;
-    uint32_t rows = p->rows ? p->rows : 1;
-    uint32_t total = columns * rows;
+/* Resolve one particle's atlas cell index from its optional two-phase curve (life/decay with repeat),
+ * three-point curve, or default linear sweep across rows * columns. */
+static uint32_t FX_ParticleFrameIndex(cparticle_t const *p) {
+    uint32_t const columns = p->columns ? p->columns : 1;
+    uint32_t const rows = p->rows ? p->rows : 1;
+    uint32_t const total = columns * rows;
     float k = (p->lifespan > 0.0f) ? (p->time / p->lifespan) : 0.0f;
     uint32_t frame;
 
     k = MIN(MAX(k, 0.0f), 1.0f);
-    if (p->use_uv_curve) {
+    if (p->use_uv_phases) {
+        float const mid = BYTE2FLOAT(p->midtime);
+        bool const decay = k > mid;
+        uint32_t const start = decay ? p->uv_decay_start : p->uv_life_start;
+        uint32_t const end = decay ? p->uv_decay_end : p->uv_life_end;
+        uint32_t const rep = MAX((uint32_t)(decay ? p->uv_decay_repeat : p->uv_life_repeat), 1u);
+        float const u = decay
+            ? ((1.0f - mid) > 0.0001f ? MIN(MAX((k - mid) / (1.0f - mid), 0.0f), 1.0f) : 1.0f)
+            : (mid > 0.0001f ? MIN(MAX(k / mid, 0.0f), 1.0f) : 1.0f);
+        uint32_t const span = end >= start ? (end - start + 1u) : (start - end + 1u);
+        uint32_t const step = u >= 1.0f ? (span - 1u) : ((uint32_t)(u * (float)(rep * span)) % span);
+        frame = end >= start ? (start + step) : (start - step);
+    } else if (p->use_uv_curve) {
         float mid = BYTE2FLOAT(p->midtime);
         float value;
         if (k > mid)
@@ -504,6 +522,13 @@ static color32_t FX_GetFrame(cparticle_t const *p) {
         frame = (uint32_t)(k * (float)total);
     }
     if (frame >= total) frame = total - 1;
+    return frame;
+}
+
+static color32_t FX_GetFrame(cparticle_t const *p) {
+    uint32_t columns = p->columns ? p->columns : 1;
+    uint32_t rows = p->rows ? p->rows : 1;
+    uint32_t frame = FX_ParticleFrameIndex(p);
     uint32_t u = frame % columns;
     uint32_t v = frame / columns;
     uint32_t usize = 256 / columns;
