@@ -137,7 +137,7 @@ static bool move_displacement_steer(edict_t *self, moveAvoidPolicy_t policy);
 static bool move_cell_walker(edict_t const *unit);
 static bool move_point_walk(edict_t *ent);
 static float move_update_travel(uint32_t phase, float dist, float step);
-static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle);
+static bool move_leg_queue(edict_t const *self, edict_t *b, float angle);
 static bool move_chase_hold(edict_t *self);
 static bool move_path_granted(edict_t *self);
 static bool move_goal_is_waypoint(edict_t const *goal);
@@ -1340,8 +1340,12 @@ static bool move_cell_walker(edict_t const *unit) {
  * 1.29.2's block of 12 Footmen ordered out from behind its own standing front filed out row by row, each Footman
  * standing until the one ahead had moved off (0.2 to 1.3 s), and reversed once in the first 2.5 s; Open Work Work's
  * all set off at once and swerved round the groupmate in front, left, then right, 10 times
- * (docs/games/warcraft-3/crowd-melee.md#the-march). */
-static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
+ * (docs/games/warcraft-3/crowd-melee.md#the-march).
+ * Fix (#2888): an attack-moving mate that has come to the crowd on its point walks no further. A parked one still
+ * counted as walking, and one stalled there does so for MOVE_SETTLE_FRAMES before it parks: the next arrival queued
+ * behind it until its own stall ran out, parked too, and a barracks' stream stood in a single file away from the
+ * fight. Go round it, as a Move does, and the stream packs round the point (crowd-stream.md). */
+static bool move_leg_queue(edict_t const *self, edict_t *b, float angle) {
     if (!b || !b->movement || !self->movement || b->s.player != self->s.player || !self->goalentity ||
         !b->goalentity || b->movement->blocked_frames >= MOVE_CLOSE_UP_PINNED ||
         unit_current_speed(b) < unit_current_speed(self))
@@ -1349,6 +1353,9 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
     vec2_t const fwd = { cosf(angle), sinf(angle) }, ahead = Vector2_sub(&b->s.origin2, &self->s.origin2);
     vec2_t const theirs = { cosf(b->movement->heading), sinf(b->movement->heading) };
     if (Vector2_dot(&fwd, &ahead) <= 0 || Vector2_dot(&fwd, &theirs) <= 0 || !G_UnitIsMoving(b))
+        return false;
+    if (S_AttackMoveWalking(b) && (S_MoveCrowdBodyIsParked(b) || (b->movement->blocked_frames &&
+        S_MoveCrowdTouchesSettled(b, &b->goalentity->s.origin2, unit_movedistance(b)))))
         return false;
     if (self->movement->group_move_id)
         return b->movement->group_move_id == self->movement->group_move_id && move_on_group_leg(self) &&

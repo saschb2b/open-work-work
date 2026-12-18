@@ -17,7 +17,7 @@ void S_MoveCrowdMarkSettled(edict_t const *ent, vec2_t const *goal);
 void S_MoveCrowdMarkParked(edict_t const *ent, vec2_t const *goal);
 bool S_MoveCrowdBodyIsParked(edict_t const *body);
 bool S_MoveCrowdBodyMatchesGoal(edict_t const *self, edict_t const *body, vec2_t const *goal);
-bool S_MoveCrowdTouchesSettled(edict_t *self, vec2_t const *goal, float step);
+bool S_MoveCrowdTouchesSettled(edict_t const *self, vec2_t const *goal, float step);
 bool S_MoveCrowdParkedDue(edict_t const *ent, vec2_t const *goal, bool *due);
 void S_MoveCrowdScheduleRecheck(edict_t const *ent);
 uint32_t S_MoveCrowdDetourRetryMs(edict_t const *self);

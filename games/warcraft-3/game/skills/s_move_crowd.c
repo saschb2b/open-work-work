@@ -130,7 +130,7 @@ static bool crowd_neighbor_filter(edict_t const *ent) {
 /* O(1) local neighbor check: true when self touches or hovers within one slide step of an inward
  * already-settled (or parked) ally for the same destination. The inward distance bound forms a
  * goal-rooted DAG so detached outer cycles cannot form. */
-bool S_MoveCrowdTouchesSettled(edict_t *self, vec2_t const *goal, float step) {
+bool S_MoveCrowdTouchesSettled(edict_t const *self, vec2_t const *goal, float step) {
     if (!self || !goal || self->collision <= 0.0f || G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         return false;
     /* Require tight contact before starting the settle stall counter so incoming units close gaps

@@ -145,6 +145,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Pathing Footprint Size Classes](pathing-footprint.md)
 - [Routes traced against 1.29.2](route-traces.md)
 - [Arriving at a crowd](move-crowd-arrival.md): how a point Move ends at the units already standing on its point.
+- [Reinforcement streams](crowd-stream.md): units sent one after another to a point pack round it, not in a single file.
 - [Where a move ends](move-end-point.md): a Move and an Attack order to a point end on one spot, and where.
 - [Walkers standing aside](move-yield.md): a walker stands 0.6 s while a faster one of its owner steps round it.
 - [Crowd melee](crowd-melee.md): how a blob of melee units behind its own fighting front waits, goes round, or turns
