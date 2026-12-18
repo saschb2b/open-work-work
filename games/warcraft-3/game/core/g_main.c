@@ -1819,6 +1819,7 @@ static void G_StartScripts(void) {
     g_running_main = false;
     G_ApplyInitialCameraPositions();
     G_StampInitialCreepCamps();
+    G_LeaveCreepGroupIds();
     G_TestMapStart(); /* after main(): a script's own FogEnable there would turn the test's reveal back */
 
     /* Optional offline capture for map-runtime research. The game module opens

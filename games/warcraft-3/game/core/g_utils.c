@@ -48,7 +48,9 @@ static bool G_CancelDeferredFree(edict_t *ent) {
             G_RecordHeroTrainingRemoval(ent);
             script_removal = true;
         }
-        deferred_frees[i] = deferred_frees[--deferred_free_count];
+        /* The others keep their order: the last one freed gives its group id to the next unit (#2035). */
+        deferred_free_count--;
+        memmove(deferred_frees + i, deferred_frees + i + 1, (deferred_free_count - i) * sizeof(*deferred_frees));
     }
     return script_removal;
 }
@@ -176,6 +178,7 @@ void G_FreeEdict(edict_t *ent) {
     gi.UnlinkEntity(ent);
     G_ClearProjectilePresentation(ent);
     G_PoolsReleaseEdict(ent);
+    G_ReleaseGroupId(ent);
     memset(ent, 0, sizeof(*ent));
     ent->freetime = level.time;
     ent->serial = serial; /* a handle pushed for the freed slot still records the ended lifetime, not 0 (no lifetime) */
@@ -215,10 +218,10 @@ void G_DeferFreeEdict(edict_t *ent) { G_QueueDeferredFree(ent, false); }
 
 void G_DeferScriptUnitRemoval(edict_t *ent) { G_QueueDeferredFree(ent, true); }
 
-/* Complete queued JASS removals after entity iteration and before the next snapshot. */
+/* Complete queued JASS removals after entity iteration and before the next snapshot, the first removed first. */
 void G_RunDeferredFrees(void) {
     while (deferred_free_count) {
-        deferred_free_t pending = deferred_frees[deferred_free_count - 1];
+        deferred_free_t pending = deferred_frees[0];
         /* Actions run after the normal event pass and can kill/remove more units.
          * Drain their death callbacks before freeing, then re-read the removal queue. */
         if (level.vm && pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time &&
@@ -229,7 +232,7 @@ void G_RunDeferredFrees(void) {
         }
         /* G_FreeEdict retires the matching queue entry. A replaced edict must remain untouched. */
         if (pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time) G_FreeEdict(pending.ent);
-        else deferred_free_count--;
+        else memmove(deferred_frees, deferred_frees + 1, --deferred_free_count * sizeof(*deferred_frees));
     }
 }
 

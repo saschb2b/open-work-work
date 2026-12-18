@@ -254,6 +254,9 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 295 (browser 155) adds `level.group_ids` and each unit's `group_id`, the
+[ids groups sort units by](group-member-order.md) (#2035).
+
 Version 294 (browser 154) adds `level.player_script_ids`, the [handle numbers](handle-numbers.md) players get when the
 script first uses them (#2897). JSVM snapshot version 19 names the owned types `unitpool`, `trackable` and
 `defeatcondition`.

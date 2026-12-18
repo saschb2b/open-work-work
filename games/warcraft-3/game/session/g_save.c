@@ -292,7 +292,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 152 identifies non-homing splash shots in flight (native 292). */
 /* Browser version 153 stores unified consecutive script_id across all agent handles and JSVM 18 (native 293). */
 /* Browser version 154 stores the handle number each player got on first use and JSVM 19 (native 294). */
-static uint32_t const save_version = 154;
+/* Browser version 155 saves the ids groups sort units by (native 295). */
+static uint32_t const save_version = 155;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -523,7 +524,8 @@ static uint32_t const save_version = 154;
 /* Version 292 preserves non-homing Missile Splash on the saved projectile. */
 /* Version 293 stores unified consecutive script_id across all agent handles and JSVM 18 (#1917). */
 /* Version 294 stores the handle number each player got on first use and JSVM 19 (#2897). */
-static uint32_t const save_version = 294;
+/* Version 295 saves the ids groups sort units by (#2035). */
+static uint32_t const save_version = 295;
 
 #endif
 
@@ -1030,6 +1032,9 @@ static field_t const level_fields[] = {
     F(level_locals, time, F_INT),
     F(level_locals, next_group_move_id, F_INT),
     F(level_locals, edict_serial, F_INT),
+    F(level_locals, group_ids.last, F_INT),
+    F(level_locals, group_ids.num_free, F_INT),
+    FC(level_locals, group_ids.free, F_INT, GROUP_IDS_FREE_MAX, NULL, group_ids.num_free),
     F(level_locals, stock.item_slots, F_INT),
     F(level_locals, stock.unit_slots, F_INT),
     F(level_locals, timeofday.elapsed, F_FLOAT),

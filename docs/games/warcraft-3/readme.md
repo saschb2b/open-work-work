@@ -224,6 +224,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Reforged-Era Maps](reforged-maps.md): w3i 33, 1.32 placement skins, object data v3, 24-slot player numbering, Reforged declarations and natives, and what 1.29.2 data cannot provide.
 - [Custom-Map Script and Object-Data Contracts](custom-map-script-contracts.md): Channel spells, script-added item bonuses, buff rawcodes in JASS, `war3map.w3h`, Misc hero constants
 - [Handle numbers](handle-numbers.md): where `GetHandleId`'s count starts, when players and placed trees get theirs and what each native takes, measured in 1.29.2
+- [Group member order](group-member-order.md): which unit `FirstOfGroup` gives, the ids a group sorts by and the order queries meet units in, measured in 1.29.2
 - [Leak Cleanup Idioms](leak-cleanup-idioms.md): DestroyGroup, RemoveLocation, DestroyTrigger in a run-once trigger, DestroyEffect, dummy casters, fading text tags and maps that never clean up, measured against 1.29.2
 - [Ability Coverage](architecture/ability-coverage.md)
 - [Flat C Ability System: Flags and Message Procedures](ability-system.md)
