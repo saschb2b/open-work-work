@@ -345,26 +345,31 @@ BZ_ABILITY_PROC(CAbilitySoulTrapped) {
     }
 }
 
-BZ_ITEM_PROC(AbilityItemHeal) {
-    edict_t *target = G_GetMainSelectedUnit(clent->client);
-    uint32_t code = S_SpellCurrentCode(clent, ID_ITEM_HEAL);
-    float amount = S_SpellData(code, 1, 1);
-
-    if (!S_SpellIsAliveTarget(target) || amount <= 0 || target->health.value >= target->health.max_value) {
+static bool item_heal_apply(edict_t *target, uint32_t code, uint32_t level) {
+    float const amount = S_SpellData(code, level, 1);
+    if (!S_SpellIsAliveTarget(target) || amount <= 0.0f || target->health.value >= target->health.max_value)
         return false;
-    }
     S_SpellHeal(target, amount);
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     return true;
 }
 
+BZ_ABILITY_PROC(CAbilityItemHeal) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_heal_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_VALIDATE && call && call->item)
+        return S_SpellIsAliveTarget(ent) && S_SpellData(call->item->code, S_SpellLevel(ent, call->item->code), 1) > 0.0f &&
+            ent->health.value < ent->health.max_value;
+    if (msg == A_EXECUTE && call && call->item)
+        return item_heal_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
 /* Potion of Restoration (AIre) directly restores its authored health and mana
- * to the selected unit. It is distinct from AIra's area powerup behavior. */
-BZ_ITEM_PROC(AbilityItemRestore) {
-    edict_t *target = G_GetMainSelectedUnit(clent->client);
-    uint32_t const code = S_SpellCurrentCode(clent, MAKEFOURCC('A','I','r','e'));
-    float const health = S_SpellData(code, 1, 1);
-    float const mana = S_SpellData(code, 1, 2);
+ * to the caster. It is distinct from AIra's area powerup behavior. */
+static bool item_restore_apply(edict_t *target, uint32_t code, uint32_t level) {
+    float const health = S_SpellData(code, level, 1);
+    float const mana = S_SpellData(code, level, 2);
     bool changed = false;
 
     if (!S_SpellIsAliveTarget(target) || health < 0.0f || mana < 0.0f ||
@@ -382,30 +387,45 @@ BZ_ITEM_PROC(AbilityItemRestore) {
     return changed;
 }
 
-BZ_ITEM_PROC(AbilityItemRetraining) {
-    edict_t *hero = clent && clent->client ? G_GetMainSelectedUnit(clent->client) : NULL;
-    return hero && G_HeroRetrainSkills(hero);
+BZ_ABILITY_PROC(CAbilityItemRestore) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_restore_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_VALIDATE && call && call->item)
+        return S_SpellIsAliveTarget(ent) &&
+            (ent->health.value < ent->health.max_value || ent->mana.value < ent->mana.max_value ||
+             S_SpellUnitCost(ent, call->item->code, S_SpellLevel(ent, call->item->code)) > 0.0f);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_restore_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
+static bool item_retraining_can(edict_t const *hero) {
+    if (!hero || !G_UnitIsHero(hero) || !hero->unit_state) return false;
+    FOR_LOOP(i, MAX_HERO_ABILITIES)
+        if (hero->unit_state->ranks[i].level > 0 && G_HeroHasCandidateSkill(hero, hero->unit_state->ranks[i].code))
+            return true;
+    return false;
+}
 
-static bool AbilityItemInvis_ItemUse(edict_t *clent) {
-    edict_t *target;
-    uint32_t code;
-    abilityLevel_t const *row;
-    cstring_t buff;
-    float duration;
+BZ_ABILITY_PROC(CAbilityItemRetraining) {
+    if (msg == A_ITEM_USE) {
+        edict_t *hero = item_use_caster(ent, call);
+        return hero && G_HeroRetrainSkills(hero);
+    }
+    if (msg == A_VALIDATE) return item_retraining_can(ent);
+    if (msg == A_EXECUTE) return ent && G_HeroRetrainSkills(ent);
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
+static bool item_invis_apply(edict_t *target, uint32_t code, uint32_t level) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
+    cstring_t const buff = row ? row->buffID : NULL;
+    float const duration = target ? S_SpellHeroDuration(code, level, target) : 0.0f;
     bool has_status_slot;
-
-    if (!clent || !clent->client) return false;
-    code = S_SpellCurrentCode(clent, MAKEFOURCC('A','I','v','i'));
-    row = G_AbilityLevel(code, 1);
-    buff = row ? row->buffID : NULL;
-    target = G_GetMainSelectedUnit(clent->client);
-    duration = S_SpellHeroDuration(code, 1, target);
-    has_status_slot = buff && strlen(buff) == 4 && unit_findstatus(target, *((uint32_t const *)buff));
 
     if (!S_SpellIsAliveTarget(target) || duration <= 0.0f || !buff || strlen(buff) != 4)
         return false;
+    has_status_slot = unit_findstatus(target, *((uint32_t const *)buff)) != NULL;
     if (!has_status_slot) {
         FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
             if (!target->unit_state->statuses[i].level) { has_status_slot = true; break; }
@@ -414,19 +434,18 @@ static bool AbilityItemInvis_ItemUse(edict_t *clent) {
 
     target->s.renderfx |= RF_HIDDEN;
     {
-        heroabilitystatus_t *status = S_SpellApplyTimedStatus(target, buff, 1, duration);
+        heroabilitystatus_t *status = S_SpellApplyTimedStatus(target, buff, level, duration);
         if (status) {
             status->data = code;
             /* The timed buff owns its persistent TargetArt; expiry, dispel and
              * refresh use the common status-effect lifecycle. */
             unit_status_enabletargetart(target, status, "origin");
+            return true;
         }
-        if (status) return true;
     }
     if (!S_UnitHasTemporaryInvisibility(target, NULL)) {
         fprintf(stderr, "WC3 invisibility item: authored status %.4s missing after use on unit %u\n",
-                buff,
-                target->s.number);
+                buff, target->s.number);
         target->s.renderfx &= ~RF_HIDDEN;
     }
     return false;
@@ -435,7 +454,9 @@ static bool AbilityItemInvis_ItemUse(edict_t *clent) {
 BZ_ABILITY_PROC(CAbilityItemInvis) {
     switch (msg) {
     case A_ITEM_USE:
-        return AbilityItemInvis_ItemUse(call && call->entity ? call->entity : ent);
+        return call && call->item && item_invis_apply(item_use_caster(ent, call), call->item->code, 1u);
+    case A_EXECUTE:
+        return call && call->item && item_invis_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
     case A_STATUS_REMOVE:
         if (ent && call && call->status.slot &&
             !S_UnitHasTemporaryInvisibility(ent, call->status.slot))
@@ -449,23 +470,26 @@ BZ_ABILITY_PROC(CAbilityItemInvis) {
 /* Potion of Invulnerability (AIvu). The Bvul timed status contributes the
  * invulnerable state without clearing any other invulnerability source when
  * the potion expires, gets dispelled, or is overwritten. */
-BZ_ABILITY_PROC(CAbilityItemInvul) {
-    edict_t *unit;
+static bool item_invul_apply(edict_t *unit, uint32_t code, uint32_t level) {
     cstring_t buff;
-    uint32_t code;
     float duration;
     heroabilitystatus_t *status;
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    unit = item_use_caster(ent, call);
     if (!S_SpellIsAliveTarget(unit)) return false;
-    code = call->item->code;
-    buff = S_SpellBuffId(code, 1);
-    duration = S_SpellHeroDuration(code, 1, unit);
+    buff = S_SpellBuffId(code, level);
+    duration = S_SpellHeroDuration(code, level, unit);
     if (!buff || strlen(buff) < 4 || duration <= 0.0f) return false;
-    status = S_SpellApplyTimedTargetStatus(unit, code, 1, buff, duration);
+    status = S_SpellApplyTimedTargetStatus(unit, code, level, buff, duration);
     if (!status) return false; /* Full status table must not consume the potion. */
     G_InvalidateUnitInfoPanel(unit);
     return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemInvul) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_invul_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_invul_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Vampiric Potion (AIpv) and custom unit/hero aliases (e.g. aite=0): DataA adds
@@ -506,17 +530,24 @@ BZ_ABILITY_PROC(CAbilityItemVampirism) {
     return CAbilitySimpleSpell(ent, msg, call);
 }
 
-BZ_ITEM_PROC(AbilityItemManaRestore) {
-    edict_t *target = G_GetMainSelectedUnit(clent->client);
-    uint32_t code = S_SpellCurrentCode(clent, ID_ITEM_MANA);
-    float amount = S_SpellData(code, 1, 1);
-
-    if (!target || amount <= 0 || target->mana.value >= target->mana.max_value) {
-        return false;
-    }
+static bool item_mana_restore_apply(edict_t *target, uint32_t code, uint32_t level) {
+    float const amount = S_SpellData(code, level, 1);
+    if (!target || amount <= 0.0f || target->mana.value >= target->mana.max_value) return false;
     target->mana.value = MIN(target->mana.max_value, target->mana.value + amount);
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemManaRestore) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_mana_restore_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_VALIDATE && call && call->item)
+        return S_SpellIsAliveTarget(ent) && S_SpellData(call->item->code, S_SpellLevel(ent, call->item->code), 1) > 0.0f &&
+            (ent->mana.value < ent->mana.max_value ||
+             S_SpellUnitCost(ent, call->item->code, S_SpellLevel(ent, call->item->code)) > 0.0f);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_mana_restore_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Sacrificial Skull (Ablp) adds authored loose Blight at a selected point. */
@@ -554,9 +585,13 @@ static cstring_t item_life_buff(uint32_t code, uint32_t level) {
 }
 
 static bool item_regeneration_ability(uint32_t code) {
-    return code == ITEM_REGEN_SCROLL || code == MAKEFOURCC('A','I','p','l') ||
+    return G_AbilityCode(code) == MAKEFOURCC('A','I','r','g') ||
+           code == ITEM_REGEN_SCROLL || code == MAKEFOURCC('A','I','p','l') ||
            code == MAKEFOURCC('A','I','r','l') || code == MAKEFOURCC('A','I','p','r') ||
            (code >= MAKEFOURCC('A','I','p','1') && code <= MAKEFOURCC('A','I','p','6'));
+}
+static bool item_regeneration_unit_target(uint32_t code) {
+    return code == ITEM_REGEN_SALVE || (S_SpellRange(code, 1) > 0.0f && S_SpellData(code, 1, 4) == 0.0f);
 }
 static bool item_replenishment_potion(uint32_t code) {
     return code >= MAKEFOURCC('A','I','p','1') && code <= MAKEFOURCC('A','I','p','4');
@@ -566,8 +601,9 @@ static bool item_delayed_potion(uint32_t code) {
     return code == MAKEFOURCC('A','I','p','r') || item_replenishment_potion(code);
 }
 static bool item_regeneration_self_only(uint32_t code) {
+    abilityLevel_t const *row = G_AbilityLevel(code, 1);
     return code == MAKEFOURCC('A','I','p','l') || code == MAKEFOURCC('A','I','p','r') ||
-           item_replenishment_potion(code);
+           item_replenishment_potion(code) || (row && row->area <= 0.0f);
 }
 static void item_regeneration_end(edict_t *target, heroabilitystatus_t *status) {
     if (!target || !status || !status->level) return;
@@ -585,33 +621,82 @@ static void item_regeneration_pulse(edict_t *target, uint32_t code, uint32_t lev
     }
 }
 
-BZ_ABILITY_PROC(CAbilityItemRegeneration) {
-    if ((msg == A_VALIDATE || msg == A_EXECUTE) && call && call->item && call->target &&
-        call->item->code == MAKEFOURCC('A','I','r','l')) {
-        edict_t *target = call->target->type == SPELL_TARGET_UNIT ? call->target->entity : NULL;
-        uint32_t const code = call->item->code;
-        uint32_t const rank = 1;
-        cstring_t const life = item_life_buff(code, rank);
-        cstring_t buff = life ? life : S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
-        abilityLevel_t const *row = G_AbilityLevel(code, rank);
-        float const duration = S_SpellHeroDuration(code, rank, target);
-        if (!buff) buff = "BIrg";
-        if (!target || !row || !(duration > 0.0f) ||
-            !S_SpellIsAliveTarget(target) || !S_SpellIsFriend(ent, target) ||
-            !S_SpellAllowsTarget(code, ent, target)) return false;
-        if (msg == A_VALIDATE) return target->health.value < target->health.max_value;
+static bool item_regeneration_unit_cast(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call) {
+    edict_t *target = call->target->type == SPELL_TARGET_UNIT ? call->target->entity : NULL;
+    uint32_t const code = call->item->code;
+    uint32_t const rank = MAX(1u, S_SpellLevel(ent, code));
+    cstring_t const life = item_life_buff(code, rank);
+    cstring_t buff = life ? life : S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
+    abilityLevel_t const *row = G_AbilityLevel(code, rank);
+    float const duration = S_SpellHeroDuration(code, rank, target);
+    if (!buff) buff = "BIrg";
+    if (!target || !row || !(duration > 0.0f) ||
+        !S_SpellIsAliveTarget(target) || !S_SpellIsFriend(ent, target) ||
+        !S_SpellAllowsTarget(code, ent, target)) return false;
+    if (msg == A_VALIDATE) return target->health.value < target->health.max_value;
+    heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, code, rank, buff, duration);
+    if (!status) return false;
+    status->data = code;
+    status->source_ability = code;
+    status->rank = rank;
+    status->source = target;
+    status->source_spawn_time = target->spawn_time;
+    status->next_tick = G_Time() + ITEM_REGEN_TICK_MS;
+    if (!life) item_regeneration_pulse(target, code, rank);
+    G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
+    return true;
+}
+
+static bool item_regeneration_area_cast(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call) {
+    bool const check = msg == A_VALIDATE;
+    edict_t *caster = msg == A_ITEM_USE ? item_use_caster(ent, call) : ent;
+    uint32_t const code = call->item->code;
+    uint32_t const rank = msg == A_ITEM_USE ? 1u : MAX(1u, S_SpellLevel(ent, code));
+    cstring_t const scroll_buff = code == ITEM_REGEN_SCROLL ? item_life_buff(code, rank) : NULL;
+    cstring_t buff = code == MAKEFOURCC('A','I','p','l') ? "BIrg" : S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
+    float const duration = caster ? S_SpellHeroDuration(code, rank, caster) : 0.0f;
+    abilityLevel_t const *row = G_AbilityLevel(code, rank);
+    /* AIrg children can omit BuffID in older/classic datasets. */
+    if (scroll_buff) buff = scroll_buff;
+    if (!buff) buff = "BIrg";
+    if (!caster || !(duration > 0.0f) || !row || !(row->area >= 0.0f)) return false;
+    if (check) {
+        bool const allow_full = S_SpellData(code, rank, 3) != 0.0f;
+        float const hp = S_SpellData(code, rank, 1), mp = S_SpellData(code, rank, 2);
+        /* Retail 1.29.2 refuses self-only mana/HP potions at full resource when DataC (Allow When Full) is 0. */
+        if (item_regeneration_self_only(code) && !allow_full && !call->source_item &&
+            code != MAKEFOURCC('A','I','p','r') &&
+            (hp <= 0.0f || caster->health.value >= caster->health.max_value) &&
+            (mp <= 0.0f || caster->mana.value >= caster->mana.max_value)) return false;
+        return true;
+    }
+    /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
+     * Area + 30 were taken, at + 40 not. Ours measured the centre. */
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
+                 S_SpellAllowsAreaTarget(code, caster, target) &&
+                 S_SpellIsFriend(caster, target) &&
+                 (item_regeneration_self_only(code) ? target == caster : S_SpellInArea(target, &caster->s.origin2, row->area))) {
+        heroabilitystatus_t const *previous = scroll_buff ? unit_findstatus(target, ITEM_REGEN_LIFE_BUFF) : NULL;
+        uint32_t const next_tick = previous && previous->source_ability == code &&
+            previous->timestamp > G_Time() ? previous->next_tick : 0;
         heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, code, rank, buff, duration);
-        if (!status) return false;
+        if (!status) continue;
         status->data = code;
         status->source_ability = code;
         status->rank = rank;
+        /* The regeneration outlives the consumed item and its carrier. */
         status->source = target;
         status->source_spawn_time = target->spawn_time;
-        status->next_tick = G_Time() + ITEM_REGEN_TICK_MS;
-        if (!life) item_regeneration_pulse(target, code, rank);
-        G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
-        return true;
+        status->next_tick = next_tick ? next_tick : G_Time() + ITEM_REGEN_TICK_MS;
+        if (!scroll_buff && !item_delayed_potion(code)) item_regeneration_pulse(target, code, rank);
     }
+    return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemRegeneration) {
+    if ((msg == A_VALIDATE || msg == A_EXECUTE) && call && call->item && call->target &&
+        item_regeneration_unit_target(call->item->code))
+        return item_regeneration_unit_cast(ent, msg, call);
     if (msg == A_STATUS_REMOVE && call && call->status.reason == STATUS_REMOVE_EXPIRE && call->status.slot) {
         heroabilitystatus_t *status = call->status.slot;
         bool const life = status->code == ITEM_REGEN_LIFE_BUFF && item_life_buff(status->source_ability, status->rank);
@@ -659,48 +744,9 @@ BZ_ABILITY_PROC(CAbilityItemRegeneration) {
             item_regeneration_pulse(ent, code, rank);
         return true;
     }
-    bool const check = msg == A_VALIDATE && call && call->item && call->item->code == MAKEFOURCC('A','I','p','r');
-    if ((!check && msg != A_ITEM_USE) || !call || !call->item) {
-        return call && call->item && call->item->code == MAKEFOURCC('A','I','r','l') ?
-            CAbilitySimpleSpell(ent, msg, call) : false;
-    }
-    edict_t *caster = item_use_caster(ent, call);
-    uint32_t const code = call->item->code;
-    uint32_t const rank = 1;
-    cstring_t const scroll_buff = code == ITEM_REGEN_SCROLL ? item_life_buff(code, rank) : NULL;
-    cstring_t buff = code == MAKEFOURCC('A','I','p','l') ? "BIrg" :
-        S_SpellBuffToken(S_SpellBuffId(code, rank), 0);
-    float const duration = caster ? S_SpellHeroDuration(code, rank, caster) : 0.0f;
-    abilityLevel_t const *row = G_AbilityLevel(code, rank);
-    /* AIrg children can omit BuffID in older/classic datasets. */
-    if (scroll_buff) buff = scroll_buff;
-    if (!buff) buff = "BIrg";
-    if (!caster || !(duration > 0.0f) || !row || !(row->area >= 0.0f)) return false;
-    if (check) return true;
-
-    /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
-     * Area + 30 were taken, at + 40 not. Ours measured the centre. */
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
-                 S_SpellAllowsAreaTarget(code, caster, target) &&
-                 S_SpellIsFriend(caster, target) &&
-                 (item_regeneration_self_only(code) ? target == caster : S_SpellInArea(target, &caster->s.origin2, row->area))) {
-        heroabilitystatus_t const *previous = scroll_buff ? unit_findstatus(target, ITEM_REGEN_LIFE_BUFF) : NULL;
-        uint32_t const next_tick = previous && previous->source_ability == code &&
-            previous->timestamp > G_Time() ? previous->next_tick : 0;
-        heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, code, rank, buff, duration);
-        if (!status) continue;
-        status->data = code;
-        status->source_ability = code;
-        status->rank = rank;
-        /* The regeneration outlives the consumed item and its carrier. */
-        status->source = target;
-        status->source_spawn_time = target->spawn_time;
-        status->next_tick = next_tick ? next_tick : G_Time() + ITEM_REGEN_TICK_MS;
-        if (!scroll_buff && !item_delayed_potion(code)) {
-            item_regeneration_pulse(target, code, rank);
-        }
-    }
-    return true;
+    if ((msg == A_VALIDATE || msg == A_ITEM_USE || msg == A_EXECUTE) && call && call->item)
+        return item_regeneration_area_cast(ent, msg, call);
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* World powerups target the collecting unit; ordinary carried item use keeps
@@ -802,18 +848,16 @@ BZ_ABILITY_PROC(CAbilityLevelMod) {
 /* Figurine items and Book of the Dead share AIfs. Most figurines author one
  * summoned unit in DataC; Book of the Dead authors two unit types in DataC/D
  * with their counts in DataA/B. */
-BZ_ITEM_PROC(AbilityFigurineSkeleton) {
-    edict_t *target = G_GetMainSelectedUnit(clent->client);
-    uint32_t code = S_SpellCurrentCode(clent, ID_ITEM_FIGURINE);
-    uint32_t first_unit = S_SpellDataId(code, 1, 3);
-    uint32_t second_unit = S_SpellDataId(code, 1, 4);
+static bool item_figurine_apply(edict_t *target, uint32_t code, uint32_t level) {
+    uint32_t first_unit = S_SpellDataId(code, level, 3);
+    uint32_t second_unit = S_SpellDataId(code, level, 4);
     uint32_t first_count, second_count, total_count, summoned = 0;
-    float const duration = S_SpellDuration(code, 1, false);
+    float const duration = S_SpellDuration(code, level, false);
 
     /* Later/custom figurine rows may use the dedicated UnitID field. */
-    if (!first_unit) first_unit = S_SpellUnitId(code, 1);
-    first_count = first_unit ? (uint32_t)MIN(32.0f, MAX(1.0f, S_SpellData(code, 1, 1))) : 0;
-    second_count = second_unit ? (uint32_t)MIN(32.0f, MAX(0.0f, S_SpellData(code, 1, 2))) : 0;
+    if (!first_unit) first_unit = S_SpellUnitId(code, level);
+    first_count = first_unit ? (uint32_t)MIN(32.0f, MAX(1.0f, S_SpellData(code, level, 1))) : 0;
+    second_count = second_unit ? (uint32_t)MIN(32.0f, MAX(0.0f, S_SpellData(code, level, 2))) : 0;
     total_count = first_count + second_count;
     if (!target || !total_count) return false;
 
@@ -834,6 +878,14 @@ BZ_ITEM_PROC(AbilityFigurineSkeleton) {
         summoned++;
     }
     return summoned != 0;
+}
+
+BZ_ABILITY_PROC(CAbilityFigurineSkeleton) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_figurine_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_figurine_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Item-use recipient: a client's selection, the acquiring unit, or the item carrier. */
@@ -1005,16 +1057,9 @@ BZ_ABILITY_PROC(CAbilityItemPreservation) {
 
 /* Dust of Appearance stamps nearby hostile/neutral units with the authored
  * Bdet status. The status carries the detecting player through its lifetime. */
-BZ_ABILITY_PROC(CAbilityItemDetectByBuff) {
-    edict_t *caster;
-    abilityitem_t const *spell;
-    uint32_t code, level;
+static bool item_detect_by_buff_apply(edict_t *caster, uint32_t code, uint32_t level) {
     float radius, duration;
-    if (msg != A_ITEM_USE || !call || !(spell = call->item)) return false;
-    caster = item_use_caster(ent, call);
     if (!caster || caster->s.player >= MAX_PLAYERS) return false;
-    code = spell->code;
-    level = 1;
     radius = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
     duration = S_SpellDuration(code, level, false);
     if (radius <= 0.0f || duration <= 0.0f) return false;
@@ -1028,6 +1073,14 @@ BZ_ABILITY_PROC(CAbilityItemDetectByBuff) {
     }
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
     return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemDetectByBuff) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_detect_by_buff_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_detect_by_buff_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Crystal Ball reveals a point and gives the viewer temporary detection over
@@ -1063,15 +1116,12 @@ BZ_SIMPLE_SPELL_PROC(AbilityItemDetectAoe) {
 }
 
 /* Mechanical Critter creates a player-owned scout chosen for this map's terrain. */
-BZ_ABILITY_PROC(CAbilityMechanicalCritter) {
-    edict_t *caster, *critter;
-    uint32_t code, unit_id;
+static bool item_mechanical_critter_apply(edict_t *caster, uint32_t code) {
+    uint32_t unit_id;
     vec2_t spawn;
     float facing = 0.0f;
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
+    edict_t *critter;
     if (!caster || !level.mapinfo) return false;
-    code = call->item->code;
     unit_id = item_random_tileset_critter(level.mapinfo->mainGroundType);
     if (!unit_id) {
         fprintf(stderr, "WC3 Mechanical Critter: no valid critter for tileset '%c'\n",
@@ -1087,13 +1137,21 @@ BZ_ABILITY_PROC(CAbilityMechanicalCritter) {
     return true;
 }
 
+BZ_ABILITY_PROC(CAbilityMechanicalCritter) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_mechanical_critter_apply(item_use_caster(ent, call), call->item->code);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_mechanical_critter_apply(ent, call->item->code);
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
 /* Item Temporary Speed Bonus / Scroll of Haste / Rune Speed AOE.
  * The authored ability supplies duration, area, target mask and BuffID; DataA is
  * the percentage bonus S_ItemSpeedBonus reads (the Scroll's 200% is what takes
  * a unit to the maximum).  Like Area Healing, a use with valid data succeeds
  * even when no unit qualifies. */
-static bool item_speed_apply(edict_t *caster, uint32_t code, bool area_effect) {
-    abilityLevel_t const *row = G_AbilityLevel(code, 1);
+static bool item_speed_apply(edict_t *caster, uint32_t code, uint32_t level, bool area_effect) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
     cstring_t buff = row ? row->buffID : NULL;
 
     if (!caster || !buff || strlen(buff) < 4) return false;
@@ -1101,8 +1159,8 @@ static bool item_speed_apply(edict_t *caster, uint32_t code, bool area_effect) {
      * Area + 30 were taken, at + 40 not. Ours measured the centre. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(code, caster, target) &&
                   (area_effect ? S_SpellInArea(target, &caster->s.origin2, row->area) : target == caster)) {
-        float const duration = S_SpellHeroDuration(code, 1, target);
-        heroabilitystatus_t *status = duration > 0.0f ? S_SpellApplyTimedTargetStatus(target, code, 1, buff, duration) : NULL;
+        float const duration = S_SpellHeroDuration(code, level, target);
+        heroabilitystatus_t *status = duration > 0.0f ? S_SpellApplyTimedTargetStatus(target, code, level, buff, duration) : NULL;
         if (status) {
             status->data = code;
             /* The one-shot ability TargetArt is separate from the buff's
@@ -1120,18 +1178,11 @@ static bool item_speed_apply(edict_t *caster, uint32_t code, bool area_effect) {
  * when activated by a world powerup without an inventory slot.  All recipients
  * use the authored ability target mask and heal independently.  Full-health
  * recipients do not prevent a rune from being consumed. */
-BZ_ABILITY_PROC(CAbilityItemHealAoe) {
-    edict_t *caster;
-    abilityLevel_t const *row;
+static bool item_heal_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
     float amount, area;
-    uint32_t code;
-
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
-    code = call->item->code;
-    row = G_AbilityLevel(code, 1);
     if (!caster || !row) return false;
-    amount = S_SpellData(code, 1, 1); /* DataA / Hit Points Gained */
+    amount = S_SpellData(code, level, 1); /* DataA / Hit Points Gained */
     area = row->area;
     if (!(amount > 0.0f) || !(area >= 0.0f)) return false;
 
@@ -1146,21 +1197,22 @@ BZ_ABILITY_PROC(CAbilityItemHealAoe) {
     return true;
 }
 
+BZ_ABILITY_PROC(CAbilityItemHealAoe) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_heal_aoe_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_heal_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
 /* TFT Mana Runes (AImr / APmr / APmg): restore the authored DataA
  * amount to each eligible friendly unit within the authored Area. Use the
  * actual picker as origin; full-mana groups still consume the powerup. */
-BZ_ABILITY_PROC(CAbilityItemManaAoe) {
-    edict_t *caster;
-    abilityLevel_t const *row;
-    uint32_t code;
+static bool item_mana_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
     float amount, area;
-
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
-    code = call->item->code;
-    row = G_AbilityLevel(code, 1);
     if (!caster || !row) return false;
-    amount = S_SpellData(code, 1, 1); /* DataA / Mana Gained */
+    amount = S_SpellData(code, level, 1); /* DataA / Mana Gained */
     area = row->area;
     if (!(amount > 0.0f) || !(area >= 0.0f)) return false;
 
@@ -1175,23 +1227,24 @@ BZ_ABILITY_PROC(CAbilityItemManaAoe) {
     return true;
 }
 
+BZ_ABILITY_PROC(CAbilityItemManaAoe) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_mana_aoe_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_mana_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
 /* Area Heal/Mana Regain (AIra, Rune of Restoration): DataA heals and
  * DataB restores mana. Both resources are independently capped per target;
  * use one authored target search so a target missing either resource qualifies.
  * A well-formed powerup is consumed even when no resource is missing. */
-BZ_ABILITY_PROC(CAbilityItemRestoreAoe) {
-    edict_t *caster;
-    abilityLevel_t const *row;
-    uint32_t code;
+static bool item_restore_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
     float health, mana;
-
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
-    code = call->item->code;
-    row = G_AbilityLevel(code, 1);
     if (!caster || !row || !(row->area >= 0.0f)) return false;
-    health = S_SpellData(code, 1, 1); /* DataA / Hit Points Gained */
-    mana = S_SpellData(code, 1, 2);   /* DataB / Mana Points Gained */
+    health = S_SpellData(code, level, 1); /* DataA / Hit Points Gained */
+    mana = S_SpellData(code, level, 2);   /* DataB / Mana Points Gained */
     if (!(health >= 0.0f) || !(mana >= 0.0f)) return false;
 
     /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
@@ -1213,23 +1266,33 @@ BZ_ABILITY_PROC(CAbilityItemRestoreAoe) {
     return true;
 }
 
+BZ_ABILITY_PROC(CAbilityItemRestoreAoe) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_restore_aoe_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_restore_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
+}
+
 /* Glyph of Omniscience (AIrv): temporary full-map visibility for the
  * collecting player's fog grid, not the global FogEnable cheat. */
-BZ_ABILITY_PROC(CAbilityItemRevealEntireMap) {
-    edict_t *caster;
-    uint32_t code;
+static bool item_reveal_map_apply(edict_t *caster, uint32_t code, uint32_t level) {
     float duration;
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
-    if (!caster || caster->s.player >= MAX_PLAYERS) return false;
-    code = call->item->code;
-    if (!G_AbilityLevel(code, 1)) return false;
-    duration = S_SpellDuration(code, 1, false);
+    if (!caster || caster->s.player >= MAX_PLAYERS || !G_AbilityLevel(code, level)) return false;
+    duration = S_SpellDuration(code, level, false);
     /* Stock AIrv reveals for five seconds. Preserve custom Dur overrides. */
     if (!(duration > 0.0f)) duration = 5.0f;
     G_FowRevealEntireMapTimed(caster->s.player, duration);
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, caster, NULL, true);
     return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemRevealEntireMap) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_reveal_map_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_reveal_map_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Glyph of Fortification / Ultravision (AIgf / AIgu): the glyph ability
@@ -1266,37 +1329,35 @@ BZ_ABILITY_PROC(CAbilityItemGlyphUpgrade) {
     return true;
 }
 
-/* Rune of Dispel Magic (AIdi): one-shot area dispel centred on the picker.
- * Use the same status removal and summon damage semantics as Priest Dispel,
- * including undispellable lifecycle effects. Successful power-up activation
- * does not require there to be a dispellable buff in range. */
-BZ_ABILITY_PROC(CAbilityItemDispelAoe) {
-    edict_t *caster;
-    uint32_t code;
-    abilityLevel_t const *row;
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
-    code = call->item->code;
-    row = G_AbilityLevel(code, 1);
-    if (!caster || !row || !(row->area >= 0.0f)) return false;
-    S_DispelMagicArea(caster, code, 1, &caster->s.origin2);
-    G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, caster, NULL, true);
+/* Area Dispel (AIdi / AIds / APdi): powerup/item use dispels around the caster;
+ * unit/building spell casts (retail 1.29.2 PORD 852271) dispel at the target point. */
+static bool item_dispel_aoe_apply(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *origin) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
+    if (!caster || !origin || !row || !(row->area >= 0.0f)) return false;
+    S_DispelMagicArea(caster, code, level, origin);
+    G_SpawnAbilityEffectAtPoint(code, WC3_EFFECT_EFFECT, 0, origin, true);
     return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemDispelAoe) {
+    if (msg == A_ITEM_USE && call && call->item) {
+        edict_t *caster = item_use_caster(ent, call);
+        if (!caster) return false;
+        return item_dispel_aoe_apply(caster, call->item->code, 1u, &caster->s.origin2);
+    }
+    if (msg == A_VALIDATE && call && call->item)
+        return call->target && call->target->type == SPELL_TARGET_POINT;
+    if (msg == A_EXECUTE && call && call->item && call->target && call->target->type == SPELL_TARGET_POINT)
+        return item_dispel_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code), &call->target->point);
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Rune of Shielding (ANse): a one-use, untimed BNss protection per eligible
  * ally. Stock zero Dur is intentional: only an incoming block or dispel
  * removes it. Re-pickup does not stack charges or create an expiry timer. */
-BZ_ABILITY_PROC(CAbilitySpellShieldAoe) {
-    edict_t *caster;
-    abilityLevel_t const *row;
-    cstring_t buff;
-    uint32_t code;
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
-    code = call->item->code;
-    row = G_AbilityLevel(code, 1);
-    buff = row ? row->buffID : NULL;
+static bool item_spell_shield_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
+    cstring_t buff = row ? row->buffID : NULL;
     if (!caster || !row || !buff || strlen(buff) < 4 || row->area < 0.0f) return false;
     /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
      * Area + 30 were taken, at + 40 not. Ours measured the centre. */
@@ -1305,7 +1366,7 @@ BZ_ABILITY_PROC(CAbilitySpellShieldAoe) {
         if (G_UnitStatusLevel(target, FS_SLKKey(buff))) continue;
         /* The shield charge is untimed. Its buff (BNss) owns persistent art,
          * which the shared status lifecycle removes when a spell consumes it. */
-        heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, code, 1, buff, 0.0f);
+        heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, code, level, buff, 0.0f);
         if (status) {
             unit_status_enabletargetart(target, status, "origin");
             /* Emit the authored activation art only when a new charge was
@@ -1315,6 +1376,14 @@ BZ_ABILITY_PROC(CAbilitySpellShieldAoe) {
         }
     }
     return true; /* Powerups consume even if all eligible allies already have shields. */
+}
+
+BZ_ABILITY_PROC(CAbilitySpellShieldAoe) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_spell_shield_aoe_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_spell_shield_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* TFT Resurrection Runes (APrl / APrr): DataA is the maximum number of
@@ -1334,19 +1403,26 @@ static bool item_resurrection_preferred(edict_t const *candidate, edict_t const 
            Vector2_distance(&current->s.origin2, &caster->s.origin2);
 }
 
-BZ_ABILITY_PROC(CAbilityItemResurrection) {
-    edict_t *caster;
-    abilityLevel_t const *row;
-    uint32_t code, count = 0, limit;
+static bool item_resurrection_has_corpse(edict_t *caster, uint32_t code, uint32_t level) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
+    if (!caster || !row || !(row->area >= 0.0f)) return false;
+    FILTER_EDICTS(target, G_UnitIsRaisableCorpse(target) && !G_UnitIsHero(target) &&
+                 !G_UnitIsStructure(target) && S_SpellIsFriend(caster, target) &&
+                 S_SpellInArea(target, &caster->s.origin2, row->area))
+        return true;
+    G_ShowCommandErrorKey(G_GetPlayerEntityByNumber(caster->s.player),
+                          "Cantfindfriendlycorpse", "There are no corpses of friendly units nearby.");
+    return false;
+}
+
+static bool item_resurrection_apply(edict_t *caster, uint32_t code, uint32_t level) {
+    abilityLevel_t const *row = G_AbilityLevel(code, level);
+    uint32_t count = 0, limit;
     bool raised_invulnerable;
 
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    caster = item_use_caster(ent, call);
-    code = call->item->code;
-    row = G_AbilityLevel(code, 1);
     if (!caster || !row || !(row->area >= 0.0f)) return false;
-    limit = (uint32_t)MAX(0.0f, S_SpellData(code, 1, 1)); /* DataA / Number of Corpses Raised */
-    raised_invulnerable = S_SpellData(code, 1, 2) != 0.0f; /* DataB / Raised Units Are Invulnerable */
+    limit = (uint32_t)MAX(0.0f, S_SpellData(code, level, 1)); /* DataA / Number of Corpses Raised */
+    raised_invulnerable = S_SpellData(code, level, 2) != 0.0f; /* DataB / Raised Units Are Invulnerable */
 
     while (count < limit) {
         edict_t *selected = NULL;
@@ -1371,6 +1447,16 @@ BZ_ABILITY_PROC(CAbilityItemResurrection) {
         count++;
     }
     return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemResurrection) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_resurrection_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_VALIDATE && call && call->item)
+        return item_resurrection_has_corpse(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    if (msg == A_EXECUTE && call && call->item)
+        return item_resurrection_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Chest of Gold / Gold Coins. DataA can grant or drain gold (negative
@@ -1423,13 +1509,19 @@ BZ_ABILITY_PROC(CAbilityItemLumber) {
 }
 
 BZ_ABILITY_PROC(CAbilityItemSpeed) {
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    return item_speed_apply(item_use_caster(ent, call), call->item->code, false);
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_speed_apply(item_use_caster(ent, call), call->item->code, 1u, false);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_speed_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code), false);
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 BZ_ABILITY_PROC(CAbilityItemSpeedAoe) {
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
-    return item_speed_apply(item_use_caster(ent, call), call->item->code, true);
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_speed_apply(item_use_caster(ent, call), call->item->code, 1u, true);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_speed_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code), true);
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* The status a speed item (AIsp, AIsa, APsa or a map's alias of them) left on the unit; data is the item's rawcode. */
@@ -1494,20 +1586,16 @@ abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item) {
 
 /* Scroll of Protection / item defense AOE (AIda). Warcraft data carries the
  * defense amount in DataA, radius in Area, duration in Dur/HeroDur and the
- * visible status rawcode in BuffID. Keep the item itself as a thin ability
- * carrier: the ability data decides the actual numbers. */
-BZ_ITEM_PROC(AbilityItemDefenseAoe) {
-    edict_t *caster = clent && clent->client ? G_GetMainSelectedUnit(clent->client) : NULL;
-    uint32_t code = S_SpellCurrentCode(clent, ID_ITEM_DEFENSE_AOE);
-    uint32_t level = 1;
-    float bonus = S_SpellData(code, level, 1);
-    float area = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
-    cstring_t buff = S_SpellBuffId(code, level);
+ * visible status rawcode in BuffID. Unit/building casts (e.g. Burbenog TD Mass
+ * Cancellation dummy buttons with DataA=0/Area=0) succeed even with no targets. */
+static bool item_defense_aoe_apply(edict_t *caster, uint32_t code, uint32_t level, bool require_hit) {
+    float const bonus = S_SpellData(code, level, 1);
+    float const area = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
+    cstring_t const buff = S_SpellBuffId(code, level);
     uint32_t affected = 0;
 
-    if (!caster || bonus <= 0.0f || area < 0.0f || !buff || strlen(buff) < 4) {
-        return false;
-    }
+    if (!caster) return false;
+    if (bonus <= 0.0f || area < 0.0f || !buff || strlen(buff) < 4) return !require_hit;
 
 #define ITEM_DEFENSE_AOE_TARGET(t) \
     ((t)->inuse && S_SpellIsAliveTarget(t) && S_SpellIsFriend(caster, (t)) && \
@@ -1515,31 +1603,42 @@ BZ_ITEM_PROC(AbilityItemDefenseAoe) {
      S_SpellInArea((t), &caster->s.origin2, area))
 
     FILTER_EDICTS(target, ITEM_DEFENSE_AOE_TARGET(target)) {
-        float duration = S_SpellHeroDuration(code, level, target);
+        float const duration = S_SpellHeroDuration(code, level, target);
         if (S_SpellApplyTimedTargetStatus(target, code, level, buff, duration))
             affected++;
     }
 #undef ITEM_DEFENSE_AOE_TARGET
 
-    return affected != 0;
+    return !require_hit || affected != 0;
+}
+
+BZ_ABILITY_PROC(CAbilityItemDefenseAoe) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_defense_aoe_apply(item_use_caster(ent, call), call->item->code, 1u, true);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_defense_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code), false);
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Warsmash itemSimple.json: AIct (itemchangetimeofday) reads DataA/DataB as
  * hour/minute and Dur as the false-time lifetime.  The false clock is a
  * simulation override, not a renderer-only tint, so all day/night consumers
  * see the same temporary time. */
-BZ_ITEM_PROC(AbilityItemChangeTOD) {
-    edict_t *caster = clent && clent->client ? G_GetMainSelectedUnit(clent->client) : NULL;
-    uint32_t code = S_SpellCurrentCode(clent, ID_ITEM_CHANGE_TIME);
-    int32_t hour = (int32_t)S_SpellData(code, 1, 1);
-    int32_t minute = (int32_t)S_SpellData(code, 1, 2);
-    float duration = S_SpellDuration(code, 1, false);
-
-    if (!caster) {
-        return false;
-    }
+static bool item_change_tod_apply(edict_t *caster, uint32_t code, uint32_t level) {
+    int32_t const hour = (int32_t)S_SpellData(code, level, 1);
+    int32_t const minute = (int32_t)S_SpellData(code, level, 2);
+    float const duration = S_SpellDuration(code, level, false);
+    if (!caster) return false;
     G_SetFalseTimeOfDay(hour, minute, duration);
     return true;
+}
+
+BZ_ABILITY_PROC(CAbilityItemChangeTOD) {
+    if (msg == A_ITEM_USE && call && call->item)
+        return item_change_tod_apply(item_use_caster(ent, call), call->item->code, 1u);
+    if (msg == A_EXECUTE && call && call->item)
+        return item_change_tod_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    return CAbilitySimpleSpell(ent, msg, call);
 }
 
 /* Stock Build Tiny abilities share the ordinary point-targeted item pipeline.

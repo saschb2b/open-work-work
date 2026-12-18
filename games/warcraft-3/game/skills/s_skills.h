@@ -1017,4 +1017,9 @@ bool S_SpellBookDispatchCommand(edict_t *clent, cstring_t classname, bool abilit
 bool S_SpellBookResumeFromTargetMode(edict_t *clent);
 void S_SpellBookAfterTargetCast(edict_t *clent);
 
+/* Retail 1.29.2 numeric order IDs for active item abilities without OrderId2String names (s_skills.c / s_spell.c). */
+uint32_t S_AbilityOrderId(edict_t *ent, uint32_t code);
+uint32_t S_UnitAbilityForOrderId(edict_t *ent, uint32_t id);
+bool S_IssueUnitSpellOrderById(edict_t *self, uint32_t id, vec2_t const *point, edict_t *target);
+
 #endif

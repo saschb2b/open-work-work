@@ -2075,6 +2075,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     /* The Cancel button's order has an id but no name in 1.29.2's table; a structure takes it as the button (#700,
      * #1677). */
     if (id == ORDER_ID_CANCEL) return G_IssueCancelOrder(self);
+    if (S_IssueUnitSpellOrderById(self, id, NULL, NULL)) return true;
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
         G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
@@ -2091,7 +2092,9 @@ bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
      * and the unit's order reads as before (0 for an idle Footman, patrol-order-id.j). The engine fired nothing. */
     if (id == ORDER_ID_PATROLLING) return unit_publish_point_events(self, id, point), false;
     if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssueBuildOrder(self, id, point);
-    return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issueorder(self, G_OrderId2String(id), point);
+    cstring_t const order = G_OrderId2String(id);
+    if (!order) return S_IssueUnitSpellOrderById(self, id, point, NULL);
+    return !unit_script_order_refused(self, order) && unit_issueorder(self, order, point);
 }
 
 /* Blizzard.j's IssueBuildOrderByIdLocBJ sends a Haunted Gold Mine as a target order on the gold mine it found: the
@@ -2100,7 +2103,9 @@ bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
     if (!self || G_UnitIsSleeping(self)) return false;
     if (id == BZ_WC3_UNIT_HAUNTED_GOLD_MINE && target && target->class_id == BZ_WC3_UNIT_GOLD_MINE)
         return G_IssueBuildOrder(self, id, &target->s.origin2);
-    return !unit_script_order_refused(self, G_OrderId2String(id)) && unit_issuetargetorder(self, G_OrderId2String(id), target);
+    cstring_t const order = G_OrderId2String(id);
+    if (!order) return S_IssueUnitSpellOrderById(self, id, NULL, target);
+    return !unit_script_order_refused(self, order) && unit_issuetargetorder(self, order, target);
 }
 
 /* Create a new runtime unit; explicit JASS creation must not reuse a nearby

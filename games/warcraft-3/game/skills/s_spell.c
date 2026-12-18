@@ -47,7 +47,7 @@ typedef enum { SPELL_REFUSED, SPELL_CUT, SPELL_TOOK } spellTake_t;
 typedef struct {
     edict_t *clent, *caster, *target, *item;
     vec2_t const *point;
-    uint32_t code, item_spawn;
+    uint32_t code, item_spawn, order_id;
     cstring_t order;
 } spellCast_t;
 
@@ -1066,6 +1066,11 @@ spellTargetType_t S_SpellTargetTypeForCode(ability_t const *spell, uint32_t code
         default: return SPELL_TARGET_NONE;
         }
     }
+    /* AIrg rows encode target mode in DataD (0 + Rng > 0 = unit-target Healing Salve; 1 = self/area). */
+    if (spell->proc == CAbilityItemRegeneration && code)
+        return code == MAKEFOURCC('A','I','r','l') ||
+            (S_SpellRange(code, 1) > 0.0f && S_SpellData(code, 1, 4) == 0.0f) ?
+            SPELL_TARGET_UNIT : SPELL_TARGET_NONE;
     return spell->target_type;
 }
 
@@ -1889,8 +1894,8 @@ static bool spell_cast_begin(spellCast_t const *c) {
      * Avatar, Wind Walk, Divine Shield, War Stomp: hero-morphs.j, instant-cast-order.j); the order natives published it
      * after the cast returned, behind the events an instant cast had already run (spell_effect_due). An order given
      * through the natives is the one issued, also for a computer's cast: a Gargoyle's `unstoneform`, not `stoneform`. */
-    if (c->order) {
-        uint32_t const id = G_OrderId(c->order);
+    if (c->order || c->order_id) {
+        uint32_t const id = c->order ? G_OrderId(c->order) : c->order_id;
         G_PublishIssuedImmediateOrder(c->caster, id, c->caster->s.player, c->order);
         if (spell->proc == CAbilityAncestralSpirit) {
             abilityitem_t item = { .code = c->code, .ability = spell };
@@ -2267,16 +2272,18 @@ static void spell_issue_order(edict_t *caster, uint32_t code, spellTarget_t cons
 /* The issued-order events of a command-card click on `code`, `order` at the target `st`: a cast's order, a toggle's
  * on or off order (S_ToggleOrder), an autocast's. */
 void S_SpellPublishOrder(edict_t *caster, uint32_t code, cstring_t order, spellTarget_t const *st) {
-    uint32_t const id = G_OrderId(order);
+    uint32_t const named_id = G_OrderId(order);
+    uint32_t const id = named_id ? named_id : S_AbilityOrderId(caster, code);
+    cstring_t const label = named_id ? order : NULL;
     if (!id) {
         /* Not every registered spell has an order the order table knows (fixtures without profile text included). */
         fprintf(stderr, "S_SpellPublishOrder: '%.4s' names no order (%s); its click issues none\n", (cstring_t)&code,
                 order ? order : "no Order");
         return;
     }
-    if (st->type == SPELL_TARGET_UNIT) G_PublishIssuedTargetOrder(caster, id, st->entity, caster->s.player, order);
-    else if (st->type == SPELL_TARGET_POINT) G_PublishIssuedPointOrder(caster, id, &st->point, caster->s.player, order);
-    else G_PublishIssuedImmediateOrder(caster, id, caster->s.player, order);
+    if (st->type == SPELL_TARGET_UNIT) G_PublishIssuedTargetOrder(caster, id, st->entity, caster->s.player, label);
+    else if (st->type == SPELL_TARGET_POINT) G_PublishIssuedPointOrder(caster, id, &st->point, caster->s.player, label);
+    else G_PublishIssuedImmediateOrder(caster, id, caster->s.player, label);
 }
 
 /* A toggle's A_ORDER: its on or off order (S_ToggleOrderState) turns it that way as its button does, by casting it
@@ -3338,6 +3345,39 @@ bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point
     if (range > 0.0f && Vector2_distance(&caster->s.origin2, point) > range)
         return spell_begin_target_approach(caster, code, NULL, point, NULL, 0);
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .point = point));
+}
+
+/* Dispatch an unnamed numeric order ID (e.g. AIda=852269, AIdi=852271) issued via
+ * IssueImmediateOrderById / IssuePointOrderById / IssueTargetOrderById (#2836). */
+bool S_IssueUnitSpellOrderById(edict_t *self, uint32_t id, vec2_t const *point, edict_t *target) {
+    uint32_t const code = S_UnitAbilityForOrderId(self, id);
+    ability_t const *spell;
+    spellTarget_t none = { .type = SPELL_TARGET_NONE };
+    if (!code || !self || M_IsDead(self) || S_UnitPolymorphed(self)) return false;
+    spell = S_SpellAbilityForCode(code);
+    if (!spell || !S_AbilityHasCommand(spell) || (spell->flags & AB_NO_SCRIPT_ORDER)) return false;
+    if (point) {
+        if (!S_IssuePointTargetSpell(self, code, point)) return false;
+        G_ClearUnitOrderQueue(self);
+        G_CreepGuardExplicitOrder(self);
+        G_PublishIssuedPointOrder(self, id, point, self->s.player, NULL);
+        return true;
+    }
+    if (target) {
+        if (!S_IssueUnitTargetSpell(self, code, target)) return false;
+        G_ClearUnitOrderQueue(self);
+        G_CreepGuardExplicitOrder(self);
+        G_PublishIssuedTargetOrder(self, id, target, self->s.player, NULL);
+        return true;
+    }
+    if (S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_NONE) return false;
+    uint32_t const level = S_SpellLevel(self, code);
+    abilityitem_t item = { .code = code, .ability = spell };
+    if (!spell_validate(NULL, self, code, level, NULL, 0.0f, NULL)) return false;
+    if (!spell_message(self, A_VALIDATE, &item, &none)) return false;
+    G_ClearUnitOrderQueue(self);
+    G_CreepGuardExplicitOrder(self);
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = self, .code = code, .order_id = id));
 }
 
 /* Channel's Targeting Image controls the circle independently of the legal clicks. Previously all
