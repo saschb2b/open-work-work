@@ -64,34 +64,48 @@ Control Magic commands stay in their own cells and become usable when their own 
 
 ## A shop's card
 
-A shop's `Sellitems`/`Makeitems` and `Sellunits` buttons take their own `Buttonpos` too, but each kind in its own
-order (`G_GetShopButtons`, `units/g_stock.c`):
+A shop's `Sellitems`/`Makeitems` and `Sellunits` buttons take their own `Buttonpos` in **one pass in list order**
+(`G_GetShopButtons`, `units/g_stock.c`), with omitted `Buttonpos` treated as `0,0`:
 
-- **Items**, in list order. An item whose data names no `Buttonpos` (ItemFunc.txt's `pinv`, `spro`, `bspd`) is at
-  0,0, not placed after the others.
-- **Units**, in two passes: first every unit whose cell no earlier unit in the list names, then the others in list
-  order. So a unit on a free cell keeps it even when a clashing unit comes before it.
-- A Tavern's dead Heroes (Awaken) come last, from the first free cell.
+- **Items** (`Sellitems` and `Makeitems`), in list order. An item whose data names no `Buttonpos` (`ItemFunc.txt`'s
+  `pinv`, `spro`, `bspd`) sits at `0,0`. Map `war3map.w3t` `ubpx`/`ubpy` edits (including single-axis and explicit `0`
+  overrides) compose over the base item's `Buttonpos` (`G_MapItemText`, `units/g_item_map.c`).
+- **Units** (`Sellunits`), in list order on both Mercenary Camps and Taverns, for Heroes and non-Heroes alike. A unit
+  whose data names no `Buttonpos` (`nrat`, `nmrl`, `nrog`, `nass`) sits at `0,0`. Map `war3map.w3u` `ubpx`/`ubpy`
+  edits apply per axis (`AddMapUnitProfileOverride`, `core/g_metadata.c`).
+- **Select Hero / Select Unit** (`Anei`) and a Tavern's dead Heroes (**Awaken**, `s_awaken.c`, placed from the first
+  free cell) resolve through `G_ResolveCommandButtonCollisions` alongside merchandise, so `Anei` shifts (for example
+  `3,2` to `2,2`) instead of disappearing when merchandise occupies `3,2`.
 
-The card rule above then moves each clashing button. The stock slots (`SetAllItemTypeSlots`,
-`SetAllUnitTypeSlots`, 11 after `InitBlizzard`) do not shorten the authored lists: they bound only the stock added
-at run time ([neutral shops](neutral-shops.md#jass-stock-overrides)).
+The card rule above (`CommandCard_Place`) then moves each clashing button in list order. The stock slots
+(`SetAllItemTypeSlots`, `SetAllUnitTypeSlots`, 11 after `InitBlizzard`) do not shorten the authored lists: they bound
+only the stock added at run time ([neutral shops](neutral-shops.md#jass-stock-overrides)).
 
-Measured 2026-12-14 with `tools/parity/probes/shop-button-positions.j` on Lost Temple. The probe makes three
-custom Taverns and a custom Goblin Merchant with `maptool -objects ... -new ntav -new ntav -new ngme -new ntav
--obj n000.useu=... -obj n003.useu=Hpal,Otch,Nalc` and selects each one. Cells count row by row from 0,0 (0 to 11):
+Measured 2026-12-14 (`tools/parity/probes/shop-button-positions.j` on Lost Temple) and 2026-12-18 (`#2815`, custom
+Mercenary Camps, Taverns, Goblin Merchants, Arcane Vaults, Barracks, Town Halls, Footmen, and Peasants via
+`maptool -objects` and `oww retail`). Cells count row by row from `0,0` (0 to 11):
 
-| Shop and list (`Buttonpos` cell) | 1.29.2 card |
+| Shop / producer and list (`Buttonpos` cell) | 1.29.2 card |
 |---|---|
 | Tavern, its 8 Heroes in reverse order (no clashes) | each at its cell |
-| Hpal 10, Hamg 8, Hmkg 9, Hblm 4, Obla 8, Ofar 9, Otch 10, Oshd 4, Udea 8, Ulic 10, Udre 9, Ucrl 4 | 10, 8, 9, 4, then 11, 7, 6, 5, 3, 2, 1, 0 |
-| Hpal 10, Otch 10, Nalc 11 | Hpal 10, Otch 9, Nalc 11 |
-| pinv -, spro -, shea 9, pnvl 10, stel 7, cnob 0, prvt 1, tret 8, dust 3, bspd -, stwp 6, phea 4 | 0, 1, 9, 10, 7, 2, 3, 8, 4, 5, 6, 11 |
-| the 12 Heroes and the 12 items again after `SetAllUnitTypeSlots(4)` and `SetAllItemTypeSlots(4)` | unchanged |
+| Tavern, 12 Heroes: Hpal 10, Hamg 8, Hmkg 9, Hblm 4, Obla 8, Ofar 9, Otch 10, Oshd 4, Udea 8, Ulic 10, Udre 9, Ucrl 4 | 10, 8, 9, 4, then 11, 7, 6, 5, 3, 2, 1, 0 |
+| Independent shop: Hpal 10, Otch 10, Nalc 11 (and reversed Otch 10, Hpal 10, Nalc 11) | 10, 11, 9 (one-pass: second takes 3,2, Nalc backs to 1,2) |
+| Mercenary Camp or Tavern: `nrat` -, `nmrl` -, `nrog` -, `nass` -, `nhar` 1, `nkog` 2 | 0, 1, 2, 3, 4, 5 (omitted creeps hold row 0; `nhar` stays at `0,1`) |
+| Mercenary Camp: `nhar` 1, `nrat` -, `nmrl` - | 1, 0, 2 (`nhar` keeps `1,0`, `nrat` takes `0,0`, `nmrl` takes `2,0`) |
+| Goblin Merchant: `pinv` -, `spro` -, `shea` 9, `pnvl` 10, `stel` 7, `cnob` 0, `prvt` 1, `tret` 8, `dust` 3, `bspd` -, `stwp` 6, `phea` 4 | 0, 1, 9, 10, 7, 2, 3, 8, 4, 5, 6, 11 |
+| Goblin Merchant `w3t` single-axis/zero: `shea`+`ubpx=3`, `pnvl`+`ubpy=0`, `pinv`+`1,1`, `spro`+`ubpy=2`, `stel`+`0,0`, `shea` | 11, 2, 5, 8, 0, 9; `Anei` shifts from 11 (`3,2`) to 10 (`2,2`) |
+| Arcane Vault `Makeitems`: `cnob` 0, `stel`+`0,0`, `prvt` 1 | 0, 1, 2 (one-pass) |
+| Mercenary Camp `w3u` single-axis/zero: `Ntin`+`ubpx=0`, `Nalc`+`ubpy=0`, `nhar`+`ubpx=0`, `Nbst`+`0,0`, `nrat`+`ubpx=2`, `nmrl`+`ubpy=1` | 8 (`0,2`), 3 (`3,0`), 0 (`0,0`), 1 (`1,0`), 2 (`2,0`), 4 (`0,1`) |
+| Barracks `Trains`: `nrat` -, `nmrl` -, `nhar` 1, `Hpal` 10, `Otch` 10, `Nalc` 11 (and `ngno` 0, `nfrl` 0, `nhar` 1, `nkog` 2) | 0, 1, 2, 10, 11, 9 (and 0, 1, 2, 3) — one-pass |
+| Town Hall `Upgrade`/`Researches` (`w3q`), Peasant `Builds`, Footman `uabi` (`w3a` single-axis `abpx`/`abpy`) | all one-pass; single-axis `gbpx`/`gbpy` and `abpx`/`abpy` keep the unedited stock coordinate |
+| The 12 Heroes and 12 items again after `SetAllUnitTypeSlots(4)` and `SetAllItemTypeSlots(4)` | unchanged |
 
-In one pass, Otch would have taken 3,2 and pushed Nalc to 1,2. Placing the units in two passes like the items
-would have put pinv at 2,0 and cnob at 0,0. Before this, both kinds filled the cells in list order and stopped
-at the slots, so Poke War's Tavern showed 11 of its 12 Pokemon, out of place.
+Note on the earlier 2026-12-14 `shop-button-positions.j` run: on a map with multiple neutral shops selling overlapping
+unit types, retail 1.29.2 iterates previously registered unit types in first-registered order across shops (so
+`shop[0]` registering `Nalc` before `shop[1]` registered `Hpal` and `Otch` caused `shop[3]` to place `Nalc` before
+`Hpal`/`Otch`, giving `10, 9, 11`). On an independent shop, `Sellunits` is strictly one-pass in list order, which also
+eliminates the Tower Wars Summoning Shrine bug (`#2815`) where `nhar` (`1,0`) jumped ahead of earlier creeps that omit
+`Buttonpos`.
 
 ## Naval transports
 
@@ -122,8 +136,9 @@ from `Units/UnitGlobalStrings.txt`. Run `tools/oww.py test wc3-engine 'wc3_ship_
 
 - The shop unit's own buttons are spread among themselves before they are added after the merchandise
   (`Get_Commands_f`, `hud_infopanel.c`), so a shop button and a unit button can still share a cell.
-- Whether a producer's `Trains` list goes in two passes like a shop's `Sellunits` (the Altar cases above put every
-  copy on one cell, which cannot tell them apart).
+- Cross-shop shared unit-type registration order (where retail 1.29.2 iterates unit types previously sold by an
+  earlier neutral shop before newly seen types) and duplicate `Buttonpos` lines inside one INI section (`[nogm]` in
+  `Units/NeutralUnitFunc.txt` lists `Buttonpos=3,0` before `Buttonpos=0,0`; retail places `nogm` at `3,0` on `nmer`).
 - The order in which 1.29.2 places the kinds of button (commands, abilities, Trains, research) is measured only as
   far as the cases above go; the card adds them in `G_GetCommandButtons` order.
 
