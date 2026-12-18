@@ -360,6 +360,7 @@ void PF_error(cstring_t fmt, ...) __attribute__((noreturn, format(printf, 1, 2))
 void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client);
 void SV_LobbyBroadcastChat(cstring_t sender, cstring_t text);
 void SV_LobbyBroadcastChatFrom(uint32_t sender_client, cstring_t sender, cstring_t text);
+void SV_LobbySayHost(cstring_t text);
 
 /* Unit UI data requests (Phase 8) */
 void SV_HandleUnitUIRequest(client_t *client, sizeBuf_t *msg);

@@ -957,6 +957,7 @@ bool S_SummonIsDispelImmune(edict_t const *unit) {
  * and a no-target Channel. Only a Channel did before; Thunder Clap named null (#1657). */
 static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellTarget_t const *st) {
     ability_t const *spell = S_SpellAbilityForCode(code);
+    if (!spell) spell = S_AbilityItem(code).ability;
     bool const self = (!st || st->type == SPELL_TARGET_NONE) && spell &&
         S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
     return MAKE(gameEventPointParams_t, .edict = caster, .value = (int32_t)code,
@@ -2000,9 +2001,11 @@ static void spell_cast_resolve_unit(edict_t *thinker, edict_t *target, bool appr
         spell_cast_drop(thinker);
         return;
     }
-    if (approach && !S_SpellTargetInRange(caster, target, range))
+    if (approach && !(spell->proc == CAbilityUnsummon && range > 0.0f ?
+            S_UnsummonInRange(caster, target, code, level) : S_SpellTargetInRange(caster, target, range)))
         return;
-    if (!spell_validate(NULL, caster, code, level, target, approach ? range : 0.0f, cast->source_item)) {
+    if (!spell_validate(NULL, caster, code, level, target,
+            approach && spell->proc != CAbilityUnsummon ? range : 0.0f, cast->source_item)) {
         unit_stand(caster);
         spell_cast_drop(thinker);
         return;
@@ -2344,7 +2347,8 @@ static bool spell_unit_target_selected(edict_t *clent, edict_t *target) {
         return false;
     }
 
-    if (!S_SpellTargetInRange(caster, target, range)) {
+    if (!(spell->proc == CAbilityUnsummon && range > 0.0f ?
+            S_UnsummonInRange(caster, target, code, level) : S_SpellTargetInRange(caster, target, range))) {
         if (!spell_begin_target_approach(caster, code, target, NULL, source_item, source_item_spawn_time)) {
             return false;
         }
@@ -3282,7 +3286,8 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
      * refuses an arrow there (tools/parity/probes/spell-fogged-target.j). */
     if (!S_SpellCasterSees(caster, unit)) return false;
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
-    if (!S_SpellTargetInRange(caster, unit, range))
+    if (!(spell->proc == CAbilityUnsummon && range > 0.0f ?
+            S_UnsummonInRange(caster, unit, code, level) : S_SpellTargetInRange(caster, unit, range)))
         return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
 }

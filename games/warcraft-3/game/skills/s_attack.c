@@ -450,7 +450,9 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     rocket->owner = ent;
     rocket->movetype = MOVETYPE_FLYMISSILE;
     G_StartProjectilePresentation(rocket);
-    if (!desc->fixed_target) G_LaunchMissile(rocket); /* may hit and free it: the launch frame's step (#1538) */
+    /* Fixed-target artillery/aline/Attack Ground shots used to skip the launch step and wait up to a full
+     * frame depending on edict slot order; 1.29.2 starts every attack missile's flight at release (#2816). */
+    G_LaunchMissile(rocket); /* may hit and free it: the launch frame's step (#1538) */
 //    rocket->clipmask = MASK_SHOT;
 //    rocket->solid = SOLID_BBOX;
 //    rocket->s.effects |= EF_ROCKET;
@@ -657,8 +659,10 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
     } else if (S_UnitAbilityEvent(attacker, A_AUTO_COMBAT_END)) {
         return;
     } else if (attacker->stand) {
+        /* Retail 1.29.2 towers continue on their cooldown cadence not only after a kill, but also when
+         * an auto-acquired target leaves max range or enters minRange (#2816). Script interrupts stay idle. */
         bool const tower = (attacker->aiflags & AI_IMMOBILE) && G_UnitIsStructure(attacker) &&
-            !attacker->orders->attack_ordered && target && target->inuse && M_IsDead(target);
+            !attacker->orders->attack_ordered && (!reason || strcmp(reason, "script_interrupt"));
         attacker->stand(attacker);
         if (tower) attack_tower_continue(attacker);
     }
@@ -1618,16 +1622,16 @@ static void fragmentation_shards(edict_t *attacker, vec2_t const *impact, uint32
 
 /* Use the walker's position when the shot crossed its aim, not the end of its 100 ms move.
  * A fresh spawn has no previous position. A teleport is not a walk through the blast. */
-static float splash_distance(edict_t *unit, vec2_t const *impact, bool fixed, float part) {
+static float splash_distance(edict_t *unit, vec2_t const *impact, bool fixed_splash, float part) {
     vec2_t pos = unit->s.origin2;
-    if (fixed && part < 1 && unit->movement && unit->movement->nav_state == MOVE_NAV_MOVING &&
+    if (part < 1 && unit->movement && unit->movement->nav_state == MOVE_NAV_MOVING &&
         unit->old_origin.x != FLT_MAX && !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) {
         float const step = Vector2_distance(&unit->old_origin, &pos);
         float const speed = MAX(game.constants.maxUnitSpeed, unit->data.UnitBalance->maxSpeed);
         if (step <= speed * FRAMETIME / 1000.0f) pos = Vector2_lerp(&unit->old_origin, &pos, part);
     }
     /* A zero-collision scout at six from the centre was still inside the five-unit ring. */
-    return MAX(0.0f, Vector2_distance(&pos, impact) - MAX(fixed ? 1.0f : 0.0f, unit->collision));
+    return MAX(0.0f, Vector2_distance(&pos, impact) - MAX(fixed_splash ? 1.0f : 0.0f, unit->collision));
 }
 
 /* Both fixed and homing shots use the authored rings. Only the primary receives attack-hit listeners. */
@@ -1666,8 +1670,11 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     if (share <= 0.0f) return;
     hit = MAKE(attackHit_t, .share = share, .atk = profile->attack_type, .arrow_code = arrow_code, .arrow_level = arrow_level);
 
+    /* Fixed-point blasts (artillery, aline, Attack Ground, non-homing splash) interpolate moving victims
+     * to the impact fraction; homing splash resolves around the target's end-of-tick position (#2816). */
+    float const impact_part = (!missile_splash || profile->fixed_splash) ? part : 1.0f;
     FILTER_EDICTS(other, S_AttackAreaAllows(attacker, other, other == primary ? aimed : mask)) {
-        float const distance = splash_distance(other, impact, profile->fixed_splash, part);
+        float const distance = splash_distance(other, impact, profile->fixed_splash, impact_part);
         float factor, damage;
 
         if (distance <= profile->area_full) factor = 1.0f;
@@ -1958,10 +1965,10 @@ static void ai_ranged(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
-    /* A Witch Doctor still fires at 750 if the target moved during windup (#2014). Cancelling at
-     * base range skipped the shot and its backswing, sending the caster after the fleeing Shade. */
-    bool const pending = ent->wait > 0.0f && !(ent->aiflags & AI_IMMOBILE) && ACTIVE_ATTACK(ent)->weapon == WPN_MISSILE;
-    if ((pending ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
+    /* A pending ranged windup survives target movement up to range + RngBuff for mobile units and
+     * immobile towers alike (Witch Doctor #2014; Cannon/Guard Tower and Mortar Team #2816), while
+     * still cancelling if the target enters minRange. */
+    if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
         attack_target_too_close(ent)) {
         if (ent->wait <= 0.0f && attack_holds_backswing(ent)) return; /* the shot is gone: stand out the backswing */
         ent->wait = 0.0f;
@@ -2114,8 +2121,11 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
      * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
+    /* Immobile towers cannot chase, so auto-acquisition must require base range even while cooling down;
+     * allowing RngBuff here re-acquired out-of-range targets only for ai_attack_walk to drop them (#2816). */
     if ((attacker->aiflags & AI_IMMOBILE) &&
-        (attack_target_out_of_range_for(attacker, target) || attack_target_too_close_for(attacker, target)))
+        (attack_target_out_of_range_for_mode(attacker, target, ATTACK_REACH_BASE) ||
+         attack_target_too_close_for(attacker, target)))
         return false;
     return true;
 }

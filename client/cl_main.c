@@ -96,6 +96,7 @@ void CL_ClearState(void) {
     CL_MusicReset();
     CL_ClearTEnts ();
     CL_WindowClear();
+    CL_ChatReset();
     CL_ClearMinimap();
 
     SAFE_DELETE(cl.loading.data, MemFree);

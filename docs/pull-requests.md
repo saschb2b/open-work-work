@@ -51,10 +51,15 @@ first `##` heading; 80–220 words target total (300-word hard cap); keep paragr
   and #42" closes #41 alone.
 - **One idea per row:** each picture row or bullet shows one change. Several changes get several rows, each with its
   short caption.
-- **Proof by change type:** visual/UI/gameplay changes get whole-frame Before | After (| Retail 1.29.2) shots on
-  `pr-media`; performance/memory work gets a measured Before | After | Delta table with the exact run command; backend
-  or tool changes get a compact Before/After behavior table or command snippet. Only trivial doc/chore PRs omit
-  `## Proof` (`--no-proof`).
+- **Proof by change type:** anything a player can see on screen (HUD/command cards, icons, tooltips, cursors,
+  menus/lobbies, unit visuals/animations/deaths, projectiles, VFX, Fog of War, terrain, lighting, editor views)
+  **must** include whole-frame Before | After (| Retail 1.29.2) shots or a GIF on `pr-media` — never substitute a
+  text-only Before/After table. Performance/memory work gets a measured `Metric | Before | After | Delta` table with
+  the exact run command. Text behavior tables or command snippets are only for genuinely non-visual backend,
+  networking, audio-only, or tooling changes. `check_pr_description.py` inspects `git diff origin/dev...HEAD` and
+  rejects text-only proof when UI, HUD, menu, renderer, or editor files changed (use `--nonvisual-reason "<why>"`
+  only for internal refactors or perf changes with identical output, and `--require-media` on visual gameplay PRs).
+  Only trivial doc/chore PRs omit `## Proof` (`--no-proof`).
 - **Changelog:** a change a player sees adds one new file, `changelog.d/<area>/<topic>.md`, holding its entry (a bold
   lead sentence, then a line or two; the folder's `README.md` has the format and the areas). Never edit `CHANGELOG.md`: a list every
   pull request appends to conflicts with every other open pull request, and a file of one's own never does.

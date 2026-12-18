@@ -850,7 +850,7 @@ static bool G_ProducerContains(cstring_t list, uint32_t type_id) {
 }
 
 bool G_WorkerCanBuild(edict_t *worker, uint32_t building_id) {
-    return worker && worker->data.UnitProfile &&
+    return worker && worker->data.UnitProfile && !G_ActorSkillRemoved(worker, MAKEFOURCC('A', 'N', 'b', 'u')) &&
         G_ProducerContains(worker->data.UnitProfile->builds, building_id);
 }
 
@@ -1659,7 +1659,8 @@ bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *o
     UnitData_t const *data = G_UnitData(building_id);
     if (out) *out = NULL;
     if (!data->isBuildOn) return true;
-    FILTER_EDICTS(ent, ent->inuse && G_UnitIsStructure(ent) && ent->data.UnitData->canBuildOn) {
+    FILTER_EDICTS(ent, ent->inuse && !G_IsDeferredFree(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_SCRIPT_HIDDEN) &&
+                  G_UnitIsStructure(ent) && ent->data.UnitData->canBuildOn) {
         /* Build-on targets may be off the placement lattice; accept the whole
          * snap cell so clicking a mine does not fail after the ghost moves. */
         if (fabsf(ent->s.origin2.x - point->x) <= WC3_BUILD_GRID &&
@@ -1693,7 +1694,10 @@ static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t co
     FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && !(ent->svflags & SVF_DEADMONSTER)) {
         float x, y;
         /* Construction can later displace friendly mobile units; mode changes can require a strict clear footprint. */
-        if (ent == builder || ent == build_on || ent->collision <= 0.0f) continue;
+        /* Units removed via RemoveUnit (deferred free) or hidden via ShowUnit(false) release placement space
+         * immediately on the same tick in 1.29.2 so sell/deconstruct triggers can rebuild (#2787). */
+        if (ent == builder || ent == build_on || ent->collision <= 0.0f ||
+            G_IsDeferredFree(ent) || G_UnitHasFlag(ent, UNIT_FLAG_SCRIPT_HIDDEN)) continue;
         /* Aeth's Does Not Block Buildings and air-layer flyers never block ground placement
          * in 1.29.2 (enemy and paused flyers over a site still allow construction, issue #2759). */
         if ((ent->runtime.flags & UNIT_BALANCE_NO_BUILD_BLOCK) || (ent->aiflags & AI_FLYING)) continue;
@@ -1710,7 +1714,8 @@ static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t co
 static bool G_BuildTooCloseToGoldMine(uint32_t building_id, vec2_t const *point) {
     if (!point || !S_UnitTypeReturnsGold(building_id)) return false;
 
-    FILTER_EDICTS(mine, mine->inuse && !M_IsDead(mine) && S_GoldMineIsMine(mine)) {
+    FILTER_EDICTS(mine, mine->inuse && !M_IsDead(mine) && !G_IsDeferredFree(mine) &&
+                  !G_UnitHasFlag(mine, UNIT_FLAG_SCRIPT_HIDDEN) && S_GoldMineIsMine(mine)) {
         if (Vector2_distance(point, &mine->s.origin2) < WC3_GOLD_MINE_MIN_DISTANCE)
             return true;
     }
@@ -1733,6 +1738,7 @@ bool G_DisplaceBuildOccupants(edict_t *builder, edict_t *building) {
         return false;
     }
     FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && !(ent->svflags & SVF_DEADMONSTER) &&
+                  !G_IsDeferredFree(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_SCRIPT_HIDDEN) &&
                   G_BuildUnitCanDisplace(builder, ent) && ent != builder &&
                   M_UnitsShareCollisionDomain(building, ent) &&
                   CM_DistanceToPathingFootprint(building, &ent->s.origin2) <
@@ -1789,6 +1795,7 @@ static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_uni
         edict_t *ent = g_edicts + i;
         if (ent == building || ent == excluded_unit || !ent->inuse ||
             !(ent->svflags & SVF_MONSTER) || (ent->svflags & SVF_DEADMONSTER) || M_IsDead(ent) ||
+            G_IsDeferredFree(ent) || G_UnitHasFlag(ent, UNIT_FLAG_SCRIPT_HIDDEN) ||
             /* Ground footprints do not overlap the independent air collision layer. */
             !M_UnitsShareCollisionDomain(building, ent) ||
             ent->movetype == MOVETYPE_NONE || ent->collision <= 0.0f ||

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,6 +21,27 @@ TOTAL_TARGET_WORDS = 220
 TOTAL_MAX_WORDS = 300
 PARA_MAX_WORDS = 60
 MAX_WHAT_CHANGED_BULLETS = 6
+
+VISUAL_DIR_PREFIXES = (
+    "renderer/",
+    "games/warcraft-3/renderer/",
+    "games/warcraft-3/game/hud/",
+    "games/warcraft-3/menu/",
+    "games/warcraft-3/editor/",
+    "editor/",
+)
+VISUAL_EXACT_PATHS = frozenset(
+    {
+        "client/cl_scrn.c",
+        "client/cl_view.c",
+        "client/cl_ents.c",
+        "client/cl_fx.c",
+        "client/cl_tent.c",
+        "client/cl_launcher.c",
+        "games/warcraft-3/game/units/build_preview.c",
+        "games/warcraft-3/game/units/g_stock.c",
+    }
+)
 
 FENCED_CODE = re.compile(r"```.*?```", re.DOTALL)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -70,11 +92,61 @@ def split_sections(text: str) -> tuple[str, dict[str, str]]:
     return preamble, sections
 
 
+def visual_changed_files(paths: list[str]) -> list[str]:
+    """Return repo-relative paths from `paths` that affect rendered UI, HUD, menus, or visuals."""
+    matched: list[str] = []
+    for raw in paths:
+        norm = raw.replace("\\", "/").lstrip("./")
+        if not norm:
+            continue
+        if norm.startswith(("tests/", "docs/")) or "/tests/" in norm:
+            continue
+        base = norm.rsplit("/", 1)[-1]
+        if base.startswith(("t_", "test_")) or base.endswith(("_test.c", "_test.h")):
+            continue
+        if norm in VISUAL_EXACT_PATHS or norm.startswith(VISUAL_DIR_PREFIXES):
+            matched.append(norm)
+    return matched
+
+
+def is_perf_table(proof_body: str) -> bool:
+    """Return True if `proof_body` contains a measured Metric / Before / After / Delta table."""
+    lines = proof_body.splitlines()
+    for i, line in enumerate(lines):
+        if i == 0 or not TABLE_SEP.match(line):
+            continue
+        header_cells = [c.strip().lower() for c in lines[i - 1].strip().strip("|").split("|")]
+        has_delta = any("delta" in c for c in header_cells)
+        has_baseline = any("before" in c or "after" in c or "metric" in c for c in header_cells)
+        if has_delta and has_baseline:
+            return True
+    return False
+
+
+def detect_git_changed_files(git_base: str) -> list[str]:
+    """Return files changed between `git_base` and HEAD, or [] outside a repo/branch."""
+    try:
+        proc = subprocess.run(
+            ["git", "diff", "--name-only", f"{git_base}...HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return []
+    if proc.returncode != 0:
+        return []
+    return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+
+
 def check_description(
     text: str,
     title: str | None = None,
     require_proof: bool = True,
     max_words: int = TOTAL_MAX_WORDS,
+    require_media: bool = False,
+    changed_files: list[str] | None = None,
+    nonvisual_reason: str | None = None,
 ) -> tuple[list[str], list[str], dict[str, int]]:
     """Return (errors, warnings, stats) for a PR description."""
     errors: list[str] = []
@@ -124,13 +196,45 @@ def check_description(
                 "pass `--no-proof` only for trivial doc/chore PRs)"
             )
         else:
-            has_table = bool(TABLE_SEP.search(proof_body))
-            has_image = bool(MD_IMAGE.search(proof_body))
-            has_code = bool(FENCED_CODE.search(proof_body))
+            proof_clean = HTML_COMMENT.sub("", proof_body)
+            has_table = bool(TABLE_SEP.search(proof_clean))
+            proof_images = [m.group(1).strip() for m in MD_IMAGE.finditer(proof_clean)]
+            has_image = bool(proof_images)
+            has_code = bool(FENCED_CODE.search(proof_clean))
             if not (has_table or has_image or has_code):
                 errors.append(
-                    "`## Proof` must contain concrete evidence: a Before/After table, `pr-media` image(s), or command output"
+                    "`## Proof` must contain concrete evidence: a Before/After screenshot table on `pr-media`, "
+                    "measured perf table, or command output"
                 )
+            else:
+                reason = (nonvisual_reason or "").strip()
+                visual_files = visual_changed_files(changed_files or [])
+                if (require_media or visual_files) and not has_image and not reason:
+                    if visual_files:
+                        shown = ", ".join(visual_files[:3])
+                        if len(visual_files) > 3:
+                            shown += f", +{len(visual_files) - 3} more"
+                        errors.append(
+                            f"`## Proof` must include Before/After screenshot(s) or a GIF on `pr-media` "
+                            f"(not a text table) because visual/UI files changed ({shown}); "
+                            "pass `--nonvisual-reason` only for genuinely non-visual changes"
+                        )
+                    else:
+                        errors.append(
+                            "`## Proof` must include Before/After screenshot(s) or a GIF on `pr-media` "
+                            "(not a text table)"
+                        )
+                elif has_table and not has_image and not is_perf_table(proof_clean) and not reason:
+                    warnings.append(
+                        "`## Proof` uses a text table without screenshots; if players can see this change on screen "
+                        "(HUD, menus, units, animations, projectiles, VFX), capture Before/After frames via "
+                        "`oww shot --base` and `oww media` instead (or pass `--nonvisual-reason` if genuinely non-visual)"
+                    )
+                if len(proof_images) == 1 and not proof_images[0].lower().endswith(".gif"):
+                    warnings.append(
+                        "`## Proof` has only one static screenshot; prefer a Before | After (| Retail 1.29.2) "
+                        "pair or a GIF for motion"
+                    )
 
     checked_body = sections.get("checked")
     if checked_body is None:
@@ -185,11 +289,51 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--title", help="Optional PR title to check (<= 80 chars)")
     ap.add_argument("--no-proof", action="store_true", help="Allow omitting `## Proof` (trivial docs/chore PRs only)")
     ap.add_argument("--max-words", type=int, default=TOTAL_MAX_WORDS, help=f"Hard prose word cap (default {TOTAL_MAX_WORDS})")
+    ap.add_argument(
+        "--require-media",
+        action="store_true",
+        help="Require `pr-media` screenshot(s) or a GIF in `## Proof` (do not accept a text table alone)",
+    )
+    ap.add_argument(
+        "--changed-files",
+        nargs="*",
+        default=None,
+        help="Explicit repo-relative changed files (overrides `git diff <git-base>...HEAD` visual-path detection)",
+    )
+    ap.add_argument(
+        "--git-base",
+        default="origin/dev",
+        help="Git base ref for automatic visual-path detection (default: origin/dev)",
+    )
+    ap.add_argument(
+        "--no-git",
+        action="store_true",
+        help="Skip automatic `git diff` visual-path detection",
+    )
+    ap.add_argument(
+        "--nonvisual-reason",
+        default=None,
+        help="Short reason why a PR touching visual/UI files or using a text table has no screenshots",
+    )
     args = ap.parse_args(argv)
+
+    changed_files: list[str]
+    if args.changed_files is not None:
+        changed_files = args.changed_files
+    elif args.no_git or args.no_proof:
+        changed_files = []
+    else:
+        changed_files = detect_git_changed_files(args.git_base)
 
     text = sys.stdin.read() if args.path == "-" else Path(args.path).read_text(encoding="utf-8")
     errors, warnings, stats = check_description(
-        text, title=args.title, require_proof=not args.no_proof, max_words=args.max_words
+        text,
+        title=args.title,
+        require_proof=not args.no_proof,
+        max_words=args.max_words,
+        require_media=args.require_media,
+        changed_files=changed_files,
+        nonvisual_reason=args.nonvisual_reason,
     )
 
     for w in warnings:

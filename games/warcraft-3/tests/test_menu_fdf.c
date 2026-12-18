@@ -6938,19 +6938,19 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         if (i == 2) T_EQ(team, 1);
         if (i == 3) T_EQ(color, 1);
     }
-    Cmd_ExecuteString("menu_game_setup_chat 1 \"hello  team\"");
+    Cmd_ExecuteString("menu_game_setup_chat 1 \"Host: hello  team\"");
     frameDef_t *chat = UI_FindFrame("ChatTextArea");
     T_NOT_NULL(chat);
-    T_ASSERT(strstr(chat->Text, "|cffffffffhello  team|r") != NULL);
+    T_ASSERT(strstr(chat->Text, "|CFFFED312Host:|R hello  team|r") != NULL);
     Cmd_ExecuteString("menu_game_setup_chat hello everyone");
-    T_ASSERT(strstr(chat->Text, "|cffffcc00hello everyone|r") != NULL);
+    T_ASSERT(strstr(chat->Text, "|CFF80D8FFhello everyone|r") != NULL);
     Cmd_ExecuteString("menu_game_setup_chat 0 \"123abc stays text\"");
     T_ASSERT(strstr(chat->Text, "123abc stays text") != NULL);
     /* A received line arrives as data: separators, quotes and UTF-8 are shown as typed. */
     menuExport_t chat_api = M_GetAPI(mi);
     T_NOT_NULL(chat_api.LobbyChat);
     chat_api.LobbyChat("Zażółć; \"gęślą\" // jaźń", false);
-    T_ASSERT(strstr(chat->Text, "|cffffcc00Zażółć; \"gęślą\" // jaźń|r") != NULL);
+    T_ASSERT(strstr(chat->Text, "|CFF80D8FFZażółć; \"gęślą\" // jaźń|r") != NULL);
     Cmd_ExecuteString("menu_game_setup_slot_type 1 3"); /* the closed slot 1 plays again: Start needs two players */
     captured_command[0] = 0;
     Cmd_ExecuteString("menu_game_setup_start");
@@ -6961,7 +6961,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_NULL(UI_GetCurrentScreen());
     chat_api.LobbyChat("Message received after leaving the lobby", false);
     T_NULL(UI_GetCurrentScreen());
-    T_ASSERT(strstr(chat->Text, "Message received after leaving the lobby") == NULL);
+    T_ASSERT(!chat->Text || strstr(chat->Text, "Message received after leaving the lobby") == NULL);
     /* Reuse the loaded lobby fixture to check the solo presentation contract. */
     Cmd_ExecuteString("menu_single_player_skirmish");
     test_glue_tick(1000);
@@ -6975,7 +6975,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
     T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
     chat_api.LobbyChat("Delayed multiplayer chat in solo setup", false);
-    T_ASSERT(strstr(chat->Text, "Delayed multiplayer chat in solo setup") == NULL);
+    T_ASSERT(!chat->Text || strstr(chat->Text, "Delayed multiplayer chat in solo setup") == NULL);
     /* Select real popup rows: a visible title change alone must not conceal a rejected command. */
     struct { cstring_t popup, menu; uint32_t value, expect; } const picks[] = {
         { "NameMenu", "NamePopupMenuMenu", 3, LOBBY_SLOT_COMPUTER },

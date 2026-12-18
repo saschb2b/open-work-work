@@ -148,9 +148,35 @@ and `Makeitems` plus supported `Sellunits` entries into the 12-slot command card
 and `ItemData`; unit art/text/cost formatting reuses the normal unit command-button path and `UnitBalance`.
 
 Finite item and unit stock uses the skin's `CommandButtonNumberOverlay` in the bottom-right of the icon, even when
-the count is zero. At an eligible Goblin Merchant, depleted items are gray and clicking one reports the stock
-refusal. In-stock items stay lit when the buyer lacks resources or has a full inventory, so the click can report
-the specific reason. Without an eligible patron the merchandise is disabled, but its stock numbers remain visible.
+the count is zero. At an eligible Goblin Merchant, Mercenary Camp, or Tavern, depleted finite-stock wares render grayed
+with a cooldown sweep while remaining clickable so clicks/hotkeys report `"Out of stock."`. In-stock items, sold units,
+and Tavern Awaken buttons stay lit and clickable when the buyer lacks gold, lumber, food, or inventory space, so the
+order handler reports the specific refusal and plays the race cue. Without an eligible patron, item, unit, and Awaken
+buttons disable with the localized `REQUIRESTOOLTIP` / `REQUIRESNEARPATRON` (`Requires: - Nearby Patron`) block and
+suppress the price line while keeping stock badges visible. Locked Tavern Heroes with unmet tier/Altar requirements or
+Hero limits remain disabled and inert.
+
+### Live patron refresh and unaffordable unit buttons (Measured in 1.29.2)
+
+Measured in Warcraft III 1.29.2 (`#2807`, `#2812`) with a 1024×768 fullscreen probe map carrying Mercenary Camps (`nmer`,
+`Ane2` with `DataC1=0`, `nftb` at `usst=0`, `nfsp` at `usst=120`), a Tavern (`ntav`, `Ane2,Avul,Aawa`, `Nalc` at `usst=0`
+with a dissipated dead Paladin), and a custom Goblin Merchant copy (`n000`, `Ane2,Avul,Apit` without Select Hero):
+
+- **Live command-card refresh without reselection (`#2807`).** Walking a Hero into or out of activation range while a
+  shop stays selected immediately enables or disables merchandise and Tavern Awaken buttons and switches tooltips between
+  `Requires: - Nearby Patron` and costs, even when the shop carries no `Select Hero`/`Select Unit` command (`Ane2`,
+  `DataC1=0`). Multi-selecting two Mercenary Camps and moving a Hero into range of only the non-main peer likewise
+  enables the command card immediately without reselecting. `G_UpdateShopPatronEffect` (`units/g_stock.c`) tracks
+  per-subgroup `item_patron_mask` and `unit_patron_mask` bits on `shopView_t` alongside `can_select_user` so entering,
+  leaving, dying/reviving, or changing owner immediately calls `G_InvalidateCommands`.
+- **Unaffordable and finite 0-stock sold units stay clickable (`#2812`).** At an eligible Mercenary Camp, `nftb` stays
+  lit and clickable with low gold (50), low lumber (0), or low food (5/0), displaying `"Not enough gold."`, `"Not enough
+  lumber."`, and `"Build more Farms to continue unit production."` on click. Restocking `nfsp` (0 of finite stock) renders
+  dimmed with a `0` badge and cooldown sweep yet stays clickable and displays `"Out of stock"`. Tavern Awaken (`Aawa`)
+  likewise stays lit and clickable at 0 gold/lumber (displaying `"Not enough gold."`) and disables with `Requires: - Nearby
+  Patron` when no patron is nearby. As a negative control, a tier/Altar-locked Tavern Hero (`Nalc`) remains dimmed and
+  ignores clicks. `G_GetShopUnitButtons` (`units/g_stock.c`) and `G_GetAwakenButtons` (`skills/s_awaken.c`) share
+  `G_ShopPatronRequirement` and leave resource/food/finite-stock refusals to `G_ShopPurchaseUnitEx` and `G_AwakenHero`.
 
 A shop button click is handled before the ordinary `G_UnitCanControl()` check. The authoritative path first verifies that the selected
 shop actually carries the raw object ID, then dispatches to item or unit purchase. Item purchase revalidates patron, stock, inventory
@@ -210,7 +236,8 @@ Measured in Warcraft III 1.29.2 (`#2758`) using probe maps with custom player-ow
 
 A shop that carries `Aawa` (the Tavern: `Ane2,Avul,Aawa`) also sells a dead Hero's instant return. `G_GetShopButtons`
 appends `G_GetAwakenButtons` after the item and unit merchandise: one `awaken:<entity>` button per dead Hero of the
-viewing player, greyed without a customer or without the price. The click is routed in `CLIENTCOMMAND(Button)` beside
+viewing player, disabled only without a nearby customer (localized `Nearby Patron`), while low gold/lumber/food stays
+lit and clickable so `G_AwakenHero` reports the refusal. The click is routed in `CLIENTCOMMAND(Button)` beside
 the merchandise, before the control gate, to `G_AwakenHero` (`skills/s_awaken.c`). It uses the unit shop's customer
 (`G_FindUnitShopPatron`), no stock, no food check and no hero token, and publishes the Hero's revive events instead of
 a sale event. Price, returning life and mana, and the choices retail's data leaves open are in
@@ -368,6 +395,8 @@ order from outside it (walk, sale on entering the reach, revalidation on the way
 carrier), and the drop, give and pickup reaches each reading its own Misc key.
 
 `games/warcraft-3/game/tests/t_multi_shop_commands.c` covers multi-selected `Sellunits` and `Makeitems`/`Sellitems` shops (focused subgroup scoping, partial stock/patron availability, `max(stock)` badge, partial vs. zero resource/inventory error handling, and non-main peer restock refresh).
+
+`games/warcraft-3/game/tests/t_shop_command_buttons.c` covers live patron-transition command-card refreshes (single and multi-selected shops without `Select Hero`/`Select Unit`, patron movement, death/revival, and ownership changes) plus clickable unaffordable/finite-0-stock unit-shop and Tavern Awaken buttons, localized `Nearby Patron` tooltips, and disabled tier-locked Tavern Heroes.
 
 `games/warcraft-3/game/tests/t_bot.c` also verifies that Hero item policy buys unlocked merchandise from `Makeitems` and skips a
 higher-priority item whose `Requires` gate is unsatisfied. `games/warcraft-3/game/tests/t_game.c` additionally round-trips both item and

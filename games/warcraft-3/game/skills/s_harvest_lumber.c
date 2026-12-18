@@ -505,6 +505,9 @@ static bool actor_has_skill(edict_t const *ent, uint32_t code) {
      * tools/parity/probes/remove-attack.j), though no abilList names it. The engine's units had none, so
      * UnitRemoveAbility(u, 'Aatk'), the custom maps' way to disarm a unit, answered false and changed nothing. */
     if (code == BZ_AATK) return ent->data.UnitWeapons && ent->data.UnitWeapons->attacksEnabled;
+    /* Fix (#2786): 1.29.2 grants the innate build ability from non-empty ubui (all six A?bu read 1) and ignores
+     * explicit A?bu on units without ubui; removing any A?bu removes all six via BZ_NEUTRAL_BUILD. */
+    if (S_IsBuildAbilityCode(code)) return !G_ActorSkillRemoved(ent, BZ_NEUTRAL_BUILD) && S_UnitHasAuthoredBuilds(ent);
     if (!ent->data.UnitAbilities) return false;
     abilities = ent->data.UnitAbilities->abilList;
     /* A token is a run of the list's own characters, so a list without the rawcode's four bytes has no token equal to
@@ -594,7 +597,7 @@ bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
     if (code == MAKEFOURCC('A','I','n','v') && actor_ability_alias(ent, code)) return false;
     /* 1.29.2 never gives Attack back: UnitAddAbility(u, 'Aatk') after its removal answered false and the unit stayed
      * unarmed (tools/parity/probes/remove-attack.j). */
-    if (code == BZ_AATK && G_ActorSkillRemoved(ent, code)) return false;
+    if ((code == BZ_AATK && G_ActorSkillRemoved(ent, code)) || S_IsBuildAbilityCode(code)) return false;
     G_InitUnitState(ent);
     index = skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), code);
     if (index >= 0) skill_remove(ent->unit_state->overrides.removed, &ARRAY_COUNT(ent->unit_state->overrides.removed), index);
@@ -633,6 +636,7 @@ bool G_ActorRemoveSkill(edict_t *ent, uint32_t code) {
         S_SpellForgetUnitCooldowns(ent, code);
         return true;
     }
+    if (S_IsBuildAbilityCode(code)) code = BZ_NEUTRAL_BUILD;
     G_InitUnitState(ent);
     index = skill_index(ent->unit_state->overrides.added, ARRAY_COUNT(ent->unit_state->overrides.added), code);
     if (index < 0 && ARRAY_COUNT(ent->unit_state->overrides.removed) >= MAX_ABILITIES) return false;

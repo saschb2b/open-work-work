@@ -2012,7 +2012,14 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     }
     {
         uint32_t const spell_code = unit_spell_code_for_order(self, order);
-        if (spell_code) return unit_immediate_spell_order(self, order, spell_code);
+        if (spell_code) {
+            abilityitem_t const item = S_AbilityItem(spell_code);
+            if (item.ability && item.ability->proc == CAbilityNeutralSpell) {
+                abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+                return S_AbilityMessage(self, A_ORDER, &call) != 0;
+            }
+            return unit_immediate_spell_order(self, order, spell_code);
+        }
     }
     switch (unit_toggle_order(self, order)) {
     case ABILITY_ORDER_ACCEPTED: return true;

@@ -6,23 +6,21 @@ void build_build(edict_t *ent);
 void repair_build_legacy(edict_t *ent, edict_t *building);
 bool repair_build_primary(edict_t *ent, edict_t *building);
 
-bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code) {
-    char alias[5] = { 0 };
-
-    if (!ent || !base_code) return false;
-    if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
-        PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
-            uint32_t code = 0;
-            if (strlen(token) != 4 || !G_ActorHasSkill(ent, token)) continue;
-            memcpy(&code, token, 4);
-            if (G_AbilityCode(code) == base_code) return true;
-        }
-    }
-    FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
-        uint32_t const code = ent->unit_state->overrides.added[i];
-        if (!code) continue;
-        memcpy(alias, &code, 4);
-        if (G_ActorHasSkill(ent, alias) && G_AbilityCode(code) == base_code) return true;
+/* True when unit's authored Builds (ubui) lists at least one 4-char rawcode (excluding stock Militia).
+ * Retail 1.29.2 attaches the innate build ability from ubui alone, ignoring whitespace-padded tokens (#2786). */
+bool S_UnitHasAuthoredBuilds(edict_t const *unit) {
+    UnitProfile_t const *profile;
+    if (!unit || unit->class_id == MAKEFOURCC('h', 'm', 'i', 'l')) return false;
+    profile = G_UnitProfile(unit->class_id);
+    if ((!profile || !profile->builds || !*profile->builds) && unit->data.UnitProfile)
+        profile = unit->data.UnitProfile;
+    if (!profile || !profile->builds || !*profile->builds) return false;
+    /* Retail rejects spaces inside ubui (builder-edge.w3x: " h000 " gave N=0, ord=0); walk raw comma tokens. */
+    for (cstring_t p = profile->builds; *p;) {
+        cstring_t comma = strchr(p, ',');
+        size_t len = comma ? (size_t)(comma - p) : strlen(p);
+        if (len == 4) return true;
+        p = comma ? comma + 1 : p + len;
     }
     return false;
 }
@@ -547,27 +545,16 @@ void build_build(edict_t *ent) {
 #endif
     }
     race = WC3_RaceFromString(ent->data.UnitData ? ent->data.UnitData->race : NULL);
-    /* AGbu is Warcraft's authored Naga build style. Honour it (including custom
-     * aliases that resolve to AGbu) before race fallback so custom-map workers
-     * keep the worker-inside Naga lifecycle without requiring race=naga. */
-    if (build_actor_has_base_ability(ent, BZ_NAGA_BUILD)) {
-        construction_started = G_StartNagaConstruction(ent, building);
-    } else if (race == RACE_HUMAN) {
-        /* The race, not the build ability, picks the style: an Orc Peon with
-         * AHbu still enters its site. A Human foundation rises only under
-         * Repair; repair_build_primary() leaves a builder without it idle and
-         * the site at its start life, as Warcraft III 1.29.2 does with uabi
-         * "AHbu" alone. This branch used to require Repair, so such a builder
-         * fell through to the legacy path below and built anyway. */
-        construction_started = G_StartHumanConstruction(ent, building);
-    } else {
-        switch (race) {
-        case RACE_ORC: construction_started = G_StartOrcConstruction(ent, building); break;
-        case RACE_UNDEAD: construction_started = G_StartUndeadConstruction(ent, building); break;
-        case RACE_NIGHTELF: construction_started = G_StartNightElfConstruction(ent, building); break;
-        case RACE_NAGA: construction_started = G_StartNagaConstruction(ent, building); break;
-        default: break;
-        }
+    /* Fix (#2786): retail 1.29.2 picks construction style solely from UnitData.race, never from uabi
+     * (human + AGbu still builds Human-style; creeps/other/commoner/demon/naga/critters all build
+     * worker-inside autonomously without consuming the worker even on Ancients). Previously AGbu
+     * overrode race and non-melee races fell through to repair_build_legacy with 0 HP and no site. */
+    switch (race) {
+    case RACE_HUMAN: construction_started = G_StartHumanConstruction(ent, building); break;
+    case RACE_ORC: construction_started = G_StartOrcConstruction(ent, building); break;
+    case RACE_UNDEAD: construction_started = G_StartUndeadConstruction(ent, building); break;
+    case RACE_NIGHTELF: construction_started = G_StartNightElfConstruction(ent, building); break;
+    default: construction_started = G_StartNagaConstruction(ent, building); break;
     }
     if (construction_started) {
         construction_t *building_site = G_GetConstruction(building); /* The strategy attached the record. */
@@ -797,6 +784,7 @@ uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_
     uint32_t taken = 0;
     uint8_t count = 0;
 
+    if (G_ActorSkillRemoved(ent, BZ_NEUTRAL_BUILD)) return 0;
     PARSE_LIST(G_UnitProfile(ent->class_id)->builds, build, parse_segment) {
         uint32_t building_id = 0;
         buildCommandState_t state;
@@ -823,7 +811,7 @@ void ui_builds(gameClient_t *client) {
     uint8_t count;
 
     if (!G_UnitCanSpendResources(client, ent) || !owner ||
-        owner->ps.number != ent->s.player || !G_UnitProfile(ent->class_id)->builds)
+        owner->ps.number != ent->s.player || !G_UnitHasBuildMenu(ent))
         return;
     count = G_BuildMenuButtons(owner, ent, buttons, COMMAND_CARD_CELLS);
     UI_SetGamepadBuildMenu(true);
