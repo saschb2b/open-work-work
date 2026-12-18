@@ -39,6 +39,7 @@ static bool flame_strike_launch_projectile(edict_t *caster, uint32_t code, vec2_
     missile->s.origin2 = (vec2_t){ origin.x, origin.y };
     missile->facing = atan2f(direction.y, direction.x);
     missile->s.model = attack->projectile.model;
+    missile->s.scale = G_UnitProjectileScale(caster);
     G_InheritUnitTeamColor(missile, caster);
     projectile = G_AddChannel(missile);
     projectile->owner_spawn_time = caster->spawn_time;

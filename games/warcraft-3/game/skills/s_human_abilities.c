@@ -1023,6 +1023,7 @@ static bool devour_magic_launch(edict_t *caster, uint32_t code, vec2_t const *po
     if (!missile) return false;
     missile->s.model = G_RegisterModel(art);
     if (!missile->s.model) { G_FreeEdict(missile); return false; }
+    missile->s.scale = G_UnitProjectileScale(caster);
     missile->class_id = code;
     missile->owner = caster;
     missile->s.player = caster->s.player;

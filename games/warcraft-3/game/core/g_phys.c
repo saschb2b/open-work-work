@@ -46,6 +46,62 @@ void SV_Physics_Step(edict_t *ent) {
     M_CheckGround(ent);
 }
 
+/* Transient client-snapshot trail for flying projectiles (#2763). Gameplay simulation runs
+ * G_LaunchMissile() immediately on the damage-point tick (#1538, #2816), advancing s.origin
+ * one step ahead before the first snapshot. Seeding the launch origin hidden on the spawn
+ * tick and publishing one-tick-behind positions thereafter lets the client interpolate every
+ * flight smoothly from the tower's launch point at display FPS without altering simulation
+ * timing, entityState_t wire layout, or save layout. */
+typedef struct {
+    uint32_t serial;        /* edict_t.serial; invalidates recycled slots and post-load edicts */
+    vec3_t prev_origin;     /* prior-tick world origin (launch point on spawn tick) */
+    uint32_t prev_frame;    /* prior-tick MDX animation frame while catching up to impact */
+    uint32_t seed_frame;    /* level.framenum of the spawn tick when hidden launch seed is sent */
+    bool seeded;            /* true while a modeled projectile owns this transient slot */
+    bool lagged;            /* true when the projectile stepped on seed_frame (one tick ahead) */
+    bool finishing;         /* true after gameplay impact while delivering final segment(s) */
+    uint8_t finish_steps;   /* remaining visual snapshots after impact (2: prev_origin, 1: target) */
+} projectileVisual_t;
+
+static projectileVisual_t projectile_visuals[MAX_ENTITIES];
+
+static projectileVisual_t *projectile_visual_slot(edict_t const *ent) {
+    if (!ent || !ent->serial || ent < g_edicts || ent >= g_edicts + MAX_ENTITIES) return NULL;
+    return &projectile_visuals[ent - g_edicts];
+}
+
+static projectileVisual_t *projectile_visual_active(edict_t const *ent) {
+    projectileVisual_t *vis = projectile_visual_slot(ent);
+    if (!vis || !vis->seeded || vis->serial != ent->serial) return NULL;
+    if ((ent->movetype != MOVETYPE_FLYMISSILE && !(ent->aiflags & AI_PROJECTILE_DEATH_PRESENTATION)) ||
+        level.framenum < vis->seed_frame) return NULL;
+    return vis;
+}
+
+/* UnitUI scaleBull ('uscb'): when enabled, attack and spell missiles launched by this unit inherit its
+ * live model scale (authored modelScale or runtime SetUnitScale). Measured in 1.29.2 for scaled towers,
+ * archers, and Storm Bolt (#2763). */
+float G_UnitProjectileScale(edict_t const *owner) {
+    if (!owner || !owner->data.UnitUI || !owner->data.UnitUI->scaleProjectiles) return 1.0f;
+    return isfinite(owner->s.scale) && owner->s.scale > 0.0f ? owner->s.scale : 1.0f;
+}
+
+void G_ClearProjectilePresentation(edict_t const *ent) {
+    projectileVisual_t *vis = projectile_visual_slot(ent);
+    if (vis && vis->serial == ent->serial) memset(vis, 0, sizeof(*vis));
+}
+
+void G_ResetProjectilePresentations(void) { memset(projectile_visuals, 0, sizeof(projectile_visuals)); }
+
+static void projectile_init_animation(edict_t *ent) {
+    animation_t const *anim;
+    if (!ent || !ent->s.model) return;
+    anim = G_GetAnimation(ent->s.model, "Birth");
+    if (!anim) anim = G_GetAnimation(ent->s.model, "Stand");
+    ent->animation = anim;
+    if (anim) ent->s.frame = anim->interval[0];
+}
+
 /* Missile entities use the same snapshot/model path as ordinary units, but
  * they do not run monster_think() and therefore never select/advance an MDX
  * sequence on their own. Start with authored Birth launch art when available,
@@ -53,17 +109,44 @@ void SV_Physics_Step(edict_t *ent) {
  * means the existing entity snapshot contract remains sufficient for every
  * client renderer. */
 void G_StartProjectilePresentation(edict_t *ent) {
-    animation_t const *anim;
+    projectileVisual_t *vis;
 
     if (!ent) return;
     ent->s.flags |= EF_NOT_SELECTABLE;
     ent->s.renderfx |= RF_NO_SHADOW;
     if (!ent->s.model) return;
 
-    anim = G_GetAnimation(ent->s.model, "Birth");
-    if (!anim) anim = G_GetAnimation(ent->s.model, "Stand");
-    ent->animation = anim;
-    if (anim) ent->s.frame = anim->interval[0];
+    projectile_init_animation(ent);
+    vis = projectile_visual_slot(ent);
+    if (vis) {
+        *vis = (projectileVisual_t){
+            .serial = ent->serial,
+            .prev_origin = ent->s.origin,
+            .prev_frame = ent->s.frame,
+            .seed_frame = level.framenum,
+            .seeded = true,
+        };
+    }
+}
+
+void G_CustomizeProjectileSnapshot(edict_t const *ent, entityState_t *state) {
+    projectileVisual_t const *vis = projectile_visual_active(ent);
+    if (!vis || !state) return;
+    if (level.framenum == vis->seed_frame) {
+        state->origin = vis->prev_origin;
+        state->origin2 = MAKE(vec2_t, vis->prev_origin.x, vis->prev_origin.y);
+        state->frame = vis->prev_frame;
+        state->renderfx |= RF_HIDDEN;
+        return;
+    }
+    if (!vis->lagged) return;
+    if (!vis->finishing || vis->finish_steps >= 2) {
+        state->origin = vis->prev_origin;
+        state->origin2 = MAKE(vec2_t, vis->prev_origin.x, vis->prev_origin.y);
+        state->frame = vis->prev_frame;
+    } else if (vis->finish_steps == 1) {
+        state->frame = vis->prev_frame;
+    }
 }
 
 /* Preserve an authored impact sequence after a projectile resolves. Some WC3
@@ -96,7 +179,7 @@ void G_AdvanceProjectilePresentation(edict_t *ent) {
      * from the already-networked model when a live missile has no cached
      * animation pointer. */
     if (!anim && ent->s.model) {
-        G_StartProjectilePresentation(ent);
+        projectile_init_animation(ent);
         anim = ent->animation;
     }
     if (!anim || anim->interval[1] <= anim->interval[0]) return;
@@ -121,6 +204,59 @@ void G_AdvanceProjectilePresentation(edict_t *ent) {
                    (anim->interval[1] - anim->interval[0]);
     }
     ent->s.frame = next;
+}
+
+/* Finish a basic-attack projectile after impact damage has resolved. Lagged flights
+ * that stepped on their spawn tick keep two visual snapshots (last mid-flight step, then
+ * target) before freeing or starting Death, so fast projectiles glide all the way into
+ * the target instead of vanishing a tick early (#2763). */
+static void projectile_finish_impact(edict_t *ent, vec3_t const *pre_origin, uint32_t pre_frame) {
+    bool const has_death = G_StartProjectileDeathPresentation(ent);
+    projectileVisual_t *vis = projectile_visual_active(ent);
+
+    if (vis && vis->lagged) {
+        if (level.framenum == vis->seed_frame) {
+            memset(vis, 0, sizeof(*vis));
+            if (!has_death) G_FreeEdict(ent);
+            return;
+        }
+        vis->prev_origin = *pre_origin;
+        vis->prev_frame = pre_frame;
+        vis->finishing = true;
+        vis->finish_steps = 2;
+        if (has_death) {
+            ent->freetime += (uint32_t)FRAMETIME * 2u;
+        } else {
+            ent->goalentity = NULL;
+            ent->movetype = MOVETYPE_NONE;
+            ent->currentmove = NULL;
+            ent->aiflags |= AI_PROJECTILE_DEATH_PRESENTATION;
+            ent->freetime = G_Time() + (uint32_t)FRAMETIME * 2u;
+        }
+        return;
+    }
+    if (!has_death) G_FreeEdict(ent);
+}
+
+/* Advance a projectile that already resolved gameplay impact: count down any pending
+ * visual-arrival snapshots before advancing its Death sequence or freeing. Returns true
+ * if the entity was freed. */
+static bool projectile_tick_death_presentation(edict_t *ent) {
+    projectileVisual_t *vis = projectile_visual_active(ent);
+    if (G_Time() >= ent->freetime) {
+        G_FreeEdict(ent);
+        return true;
+    }
+    if (vis && vis->finishing) {
+        if (vis->finish_steps > 0) vis->finish_steps--;
+        if (vis->finish_steps == 0) vis->finishing = false, vis->lagged = false;
+        return false;
+    }
+    if (ent->animation && ent->animation->interval[1] > ent->animation->interval[0]) {
+        ent->s.frame = MIN(ent->s.frame + (uint32_t)MAX(1.0f, FRAMETIME),
+                           ent->animation->interval[1] - 1);
+    }
+    return false;
 }
 
 /* Move a projectile (MOVETYPE_FLYMISSILE) one frame toward its target.
@@ -177,6 +313,8 @@ void SV_Physics_Toss(edict_t *ent) {
              * target defense/armor on impact, matching Warsmash and allowing
              * in-flight armor/defense changes to affect the hit. Spell
              * missiles install currentmove/endfunc and bypass this branch. */
+            vec3_t const pre_origin = ent->s.origin;
+            uint32_t const pre_frame = ent->s.frame;
             if (fixed_target || G_GetArtillery(ent)) {
                 vec2_t impact = fixed_target ? cast->origin : ent->goalentity->s.origin2;
                 edict_t *primary = ent->goalentity;
@@ -191,9 +329,15 @@ void SV_Physics_Toss(edict_t *ent) {
             }
             ent->s.origin = target;
             ent->s.origin2 = MAKE(vec2_t, target.x, target.y);
-            if (!G_StartProjectileDeathPresentation(ent)) G_FreeEdict(ent);
+            projectile_finish_impact(ent, &pre_origin, pre_frame);
         }
     } else {
+        projectileVisual_t *vis = projectile_visual_active(ent);
+        if (vis) {
+            vis->prev_origin = ent->s.origin;
+            vis->prev_frame = ent->s.frame;
+            if (level.framenum == vis->seed_frame) vis->lagged = true;
+        }
         /* Interpolate height over the same map distance the impact clock uses (#2337). */
         if (planar) distance *= Vector3_len(&dir) / length;
         Vector3_normalize(&dir);
@@ -286,16 +430,7 @@ static void G_RunHealthRegen(edict_t *ent) {
  * into the 8-bit stat fields that are sent to clients. */
 void G_RunEntity(edict_t *ent) {
     if (!ent->inuse) return; /* defensive: freed edicts carry no simulation state */
-    if (ent->aiflags & AI_PROJECTILE_DEATH_PRESENTATION) {
-        if (G_Time() >= ent->freetime) {
-            G_FreeEdict(ent);
-            return;
-        }
-        if (ent->animation && ent->animation->interval[1] > ent->animation->interval[0]) {
-            ent->s.frame = MIN(ent->s.frame + (uint32_t)MAX(1.0f, FRAMETIME),
-                               ent->animation->interval[1] - 1);
-        }
-    }
+    if ((ent->aiflags & AI_PROJECTILE_DEATH_PRESENTATION) && projectile_tick_death_presentation(ent)) return;
     /* Swallowed units retain their handle and HP but do not move, cast,
      * expire statuses or run ordinary world simulation.
      * Fix (#1753): they regenerate. A 1.29.2 Footman (uhpr 0.25) nets 4.75/s against Devour's 5, a Ghoul, regenerating

@@ -114,6 +114,7 @@ static void fan_of_knives_spawn_knife(edict_t *caster, cstring_t art,
     cast->owner_spawn_time = caster->spawn_time;
     effect->owner = caster;
     effect->s.player = caster->s.player;
+    effect->s.scale = G_UnitProjectileScale(caster);
     G_InheritUnitTeamColor(effect, caster);
     effect->facing = angle;
     effect->s.origin.z = caster->s.origin.z + 24.0f;

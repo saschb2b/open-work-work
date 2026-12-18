@@ -858,7 +858,19 @@ void V_RenderView(void) {
         return;
     }
 
-    rebuild = V_AdvanceSceneTime(&cl.viewDef, cl.time, &lastTime, Cvar_Integer("paused", 0));
+    /* Scale real elapsed time within the current snapshot tick onto game time [0, FRAMETIME] so Normal (125 ms)
+     * and Slow (167 ms) ticks never overshoot the next servertime and rewind viewDef.time, which wiped ribbon trails
+     * and underflowed particle ages on every server tick (#2763). */
+    float lerp = 0.0f;
+    uint32_t scene_time = cl.time;
+    if (cl.frame.valid) {
+        uint32_t const tick_msec = Com_ParseTickMsec(cl.configstrings[CS_TICK_MSEC]);
+        uint32_t const elapsed_frame = cl.time >= (uint32_t)cl.frame.servertime
+            ? cl.time - (uint32_t)cl.frame.servertime : 0u;
+        lerp = MIN(1.0f, (float)elapsed_frame / (float)tick_msec);
+        scene_time = (uint32_t)cl.frame.servertime + (uint32_t)(lerp * (float)FRAMETIME);
+    }
+    rebuild = V_AdvanceSceneTime(&cl.viewDef, scene_time, &lastTime, Cvar_Integer("paused", 0));
     /* A map that pauses before the first active frame (e.g. a startup dialog calling
      * PauseGameOn) reaches ca_active with no world viewDef built yet. Build the
      * initial scene once while keeping deltaTime at zero. */
@@ -868,8 +880,7 @@ void V_RenderView(void) {
     cl.viewDef.game_variant = cl.playerstate.stats[UI_PLAYERSTAT_GAME_VARIANT];
     if (rebuild) {
         world_view_built = true;
-        cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / (float)Com_ParseTickMsec(cl.configstrings[CS_TICK_MSEC]);
-        cl.viewDef.lerpfrac = MAX(0.0f, MIN(1.0f, cl.viewDef.lerpfrac));
+        cl.viewDef.lerpfrac = lerp;
         /* Project into the same band as the view blend. The rounded window fractions shifted the target up. */
         cl.viewDef.viewport = (rect_t){ 0, 1.0f - UI_VIEW_BLEND_BOTTOM / UI_BASE_HEIGHT, 1,
                                         (UI_VIEW_BLEND_BOTTOM - UI_VIEW_BLEND_TOP) / UI_BASE_HEIGHT };
@@ -905,8 +916,6 @@ void V_RenderView(void) {
     if (cl.selection.in_progress) {
         re.DrawSelectionRect(&cl.selection.rect, (color32_t){0,255,0,255});
     }
-    
-    lastTime = cl.time;
 }
 
 void V_AddEntity(renderEntity_t *ent) {
@@ -1355,4 +1364,5 @@ TEST(client_entities, a_frame_clock_entity_gets_its_two_samples_every_frame) {
     view_state.cached_generation = 0; /* the next real frame rebuilds */
     cl.models[1] = saved_model, cl.viewDef = saved_view, cl.cursorEntity = saved_cursor;
 }
+#include "cl_projectile_interp_test.inc"
 #endif

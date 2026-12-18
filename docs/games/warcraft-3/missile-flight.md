@@ -39,17 +39,41 @@ Priestess 19).
 ## In Open Work Work
 
 - `G_UnitLaunchOrigin` (`games/warcraft-3/game/units/g_monster.c`) stores the launch point in model space: `launchY` on +X
-  (ahead), `launchX` on -Y. `throw_missile` (`skills/s_attack.c`) carries it through `M_GetEntityMatrix`, the drawn
-  model's matrix (turn, scale) on purpose.
+  (ahead), `launchX` on -Y (right). `M_GetEntityMatrix` (`skills/s_attack.c`) translates to `entity->origin` and rotates
+  by `entity->angle` without scaling by `entity->scale`, matching 1.29.2's unscaled launch offsets.
+- `G_UnitProjectileScale` (`core/g_phys.c`) reads `UnitUI.scaleProjectiles` (`scaleBull` / `uscb`): when enabled,
+  attack projectiles (`fire_rocket`) and unit-launched spell missiles (`S_SpawnUnitTargetSpellMissile` and siblings)
+  inherit the caster's live `s.scale`; when disabled, they render at `1.0`.
 - `fire_rocket` ends with `G_LaunchMissile` (`g_phys.c`) for every attack projectile, including homing missiles,
   non-homing Missile Splash, `WPN_ARTILLERY`, `WPN_ALINE`, and Attack Ground. The first `SV_Physics_Toss` step runs
   at the damage point. That step hits a target within one frame's flight (`Missilespeed` x 0.1 s) at once, and
   otherwise moves it one frame. `G_RunEntity` skips the missile on that frame (`G_MissileLaunchedNow`), so it steps
   once a frame from then on. Flight is therefore whole frames, hit on the frame its remaining distance is under one step.
+- To keep visual flight smooth without changing simulation impact timing, `G_StartProjectilePresentation` and
+  `G_CustomizeProjectileSnapshot` (`core/g_phys.c`, invoked from `G_CustomizeEntity`) seed newly spawned modeled
+  projectiles at their launch point with `RF_HIDDEN` on the spawn tick and publish one-tick-behind positions (plus a
+  two-tick arrival glide on impact for lagged flights). The client therefore interpolates continuously from the launch
+  point all the way to the target instead of freezing one tick downrange on spawn. `V_RenderView` (`client/cl_view.c`)
+  scales elapsed real time within each tick onto `[0, FRAMETIME]` so Normal (`125 ms`) and Slow (`167 ms`) ticks never
+  rewind `viewDef.time` backwards or reset ribbon trails (`R_TrailAdvance`).
 - Fixed-target attack projectiles (`AI_PROJECTILE_FIXED_TARGET` with `artillery_t`: `WPN_ARTILLERY`, `WPN_ALINE`,
   Attack Ground, and non-homing `WPN_MSPLASH`) advance by 2D planar distance (`hypotf(dir.x, dir.y)`) and interpolate
   height over the same map distance, matching 1.29.2's `2D_distance / Missilespeed` flight independent of `launchZ`
   or `Missilearc`.
+
+## Launch offset transform and `scaleProjectiles` (measured in 1.29.2)
+
+Measured in retail 1.29.2 (December 2026, flat `maptool -newmap` numeric and 30 FPS video probes with custom `hgtw`,
+`hctw`, `earc`, and `Hmkg` objects; [#2763](https://github.com/saschabecker/open-work-work/issues/2763)):
+
+| Case | Unit / overrides | Result in 1.29.2 |
+| --- | --- | --- |
+| Cardinal `launchY=200` on tower | `hgtw` copy (`BuildingAngle` 270°, speed 400, target at 400) | S `0.505 s` (200 u), E/W `1.120 s` (447 u), N `1.505 s` (600 u) — rotates by `270°`, not target bearing |
+| Cardinal `launchX=+200` on tower | `hgtw` copy (`BuildingAngle` 270°, speed 400, target at 400) | W `0.505 s` (200 u), N/S `1.120 s` (447 u), E `1.505 s` (600 u) — `+launchX` is to the unit's right |
+| Scaled `launchY=100` on towers & archers | `usca` `2.0` vs `0.5`, `uscb` `1` vs `0`, dynamic `SetUnitScale` (`0.5`, `3.0`) | Identical `1.005 s` flight (`(500-100)/400`) in every case — `(launchX, launchY)` never scales with `s.scale` |
+| Scaled `launchZ=160` visual origin | `hctw` copies (`usca=2.0`, `0.4`, `SetUnitScale(2.0)`) | Cannonballs spawn at the same unscaled height (`z=160`) on 2.0x and 0.4x towers — `launchZ` never scales |
+| `scaleProjectiles` (`uscb`) on attacks | `hctw` & `earc` (`usca=2.0`, `0.4`, `SetUnitScale(2.0)`) | `uscb=1` scales projectiles to live `s.scale` (`2.0x`, `0.4x`, `2.0x`); `uscb=0` keeps `1.0x` |
+| `scaleProjectiles` (`uscb`) on spells | `Hmkg` (`usca=2.0`) casting Storm Bolt (`AHtb`) | `uscb=1` scales the Storm Bolt hammer to `2.0x`; `uscb=0` keeps `1.0x` |
 
 ## Artillery and Missile Splash aiming (measured in 1.29.2)
 
@@ -104,5 +128,7 @@ hundredths (damage points round up to a tick, see [how often a unit swings](atta
 The Archer at 150 is about 89 from its launch point against its 90 step, at the border, and here it takes one step.
 
 Tests: `games/warcraft-3/game/tests/t_missile_launch_point.c` (`tools/oww.py test wc3-engine
-'wc3_missile_launch_point*'`) and `games/warcraft-3/game/tests/t_artillery_flight.c` (`tools/oww.py test wc3-engine
-'wc3_artillery_flight*'`).
+'wc3_missile_launch_point*'`), `games/warcraft-3/game/tests/t_artillery_flight.c` (`tools/oww.py test wc3-engine
+'wc3_artillery_flight*'`), `games/warcraft-3/game/tests/t_projectile_presentation.c` (`tools/oww.py test wc3-engine
+'wc3_projectile_presentation*'`), and `client/cl_projectile_interp_test.inc` (`tools/oww.py test wc3-engine
+'client_entities.hidden_seed*'`, `'client_camera.normal_speed*'`).

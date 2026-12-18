@@ -173,6 +173,7 @@ void G_FreeEdict(edict_t *ent) {
     if (ent->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     S_GoldMineReleaseWorker(ent);
     gi.UnlinkEntity(ent);
+    G_ClearProjectilePresentation(ent);
     G_PoolsReleaseEdict(ent);
     memset(ent, 0, sizeof(*ent));
     ent->freetime = level.time;
