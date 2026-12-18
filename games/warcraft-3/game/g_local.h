@@ -28,6 +28,7 @@
 #include "jass/jlex.h"
 #include "world/g_day_night.h"
 #include "audio/volume_groups.h"
+#include "units/group_id.h"
 
 /* Investigative score/result traces only. Arguments are not evaluated unless
  * WC3_DEBUG_SCORE=1 enables this instrumentation for the game module. */
@@ -2723,6 +2724,7 @@ struct edict_s {
      * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
      * (jassref_t.serial) and stops naming the slot once it changed. */
     uint32_t serial, script_id; /* lifetime serial; public 0x100000+ GetHandleId for widgets (units/items/destructables) */
+    uint32_t group_id; /* what a group sorts units of one type by (units/group_id.h); 0 for a queued trainee */
     /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
      * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
      * creep made later walks at enemy structures (creep_structure_walk, #1181). */
@@ -3338,6 +3340,7 @@ struct level_locals {
     targetTint_t target_tints[MAX_PLAYERS][WC3_TARGET_TINTS]; /* transient Smart destructable tints, by player */
     uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
+    groupIds_t group_ids; /* saved */
     uint32_t edict_serial; /* last edict_t.serial given out; saved, so a reused slot never repeats a loaded handle's */
     uint32_t minimap_terrain_image; /* BlzChangeMinimapTerrainTex: image configstring index overriding war3mapMap */
     bot_t bots[MAX_PLAYERS];

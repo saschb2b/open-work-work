@@ -124,15 +124,7 @@ coroutine scheduler's frames and locals.
 
 ## Diagnosis notes
 
-On Lost Temple, interleaving a timer before each of twelve Footmen and reading pairs backwards
-gave consecutive timer and unit IDs starting at 1052144. At 0.5 seconds another twelve pairs
-started at 1052171. Both insertion directions visited tags 24 down to 15, then 13, 1–4, 14,
-5–12. Removing 4 and 17 and clearing their references preserved survivor order. At 1 second
-the next timer reused unit 17's ID and the next unit reused 4's, yet that unit visited between
-18 and 16. Neither insertion nor public ID order predicts group visits. Keep identity reuse
-([#1917](https://github.com/saschb2b/open-work-work/issues/1917)) separate from group ordering
-([#2035](https://github.com/saschb2b/open-work-work/issues/2035)).
-
+- Neither the order a script adds units in nor `GetHandleId` gives the order of a group. See [group member order](group-member-order.md).
 - When a map effect "does nothing", check the trigger condition first. Several bugs above were a false condition, not a missing effect: a buff rawcode read as an ability level, `GetTriggerUnit()` replaced by the filter unit, or a spell event without a point.
 - Map scripts often move a paused hero with `SetUnitX/Y` and `SetUnitFlyHeight` after adding and removing `Arav`. A hero flying toward the map centre means the spell event had no target point.
 

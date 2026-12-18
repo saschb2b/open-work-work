@@ -74,22 +74,9 @@ natives are registered at `0x0049CD20..0x0049CE30` as `push signature; push name
 - The filter is evaluated with each candidate as `GetFilterUnit()`; a null boolexpr accepts every candidate. It runs on
   the calling thread's own VM state, without a copy of the VM per candidate
   ([boolexpr filters](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/jass-native-coverage.md#boolexpr-filters)).
-- **Type and player filters visit the initial candidates newest first.** A unit keeps its creation rank after movement
-  and ownership transfer. The engine sorts by the edict lifetime serial so a newly reused slot takes its new rank.
-  An accepted unit enters the destination before the next callback. A unit a callback creates can enter the next
-  query. Automatic additions still insert in edict order, which preserves the measured uniform player and type
-  results and the mixed Footman type result. Explicit group operations still run during the callback.
-  The [Lost Temple controls](https://github.com/saschb2b/open-work-work/issues/2035) distinguish these results from
-  the unresolved general mixed membership order and area visitation.
-- **Explicit groups can visit identical unit types in either direction.** On Lost Temple, add four Footmen
-  tagged by creation rank in the order 3, 1, 4, 2. In 1.29.2, `FirstOfGroup` and `ForGroup` started at 1
-  and visited 1, 2, 3, 4 for units created at initialization. At 0.5 seconds the same group kept that order,
-  even after clearing and rebuilding it with those units. Four new Footmen created in that timer visited
-  4, 3, 2, 1, including after removing and readding 1. Separate runs at the same coordinates reproduced the
-  two directions by moving only the setup into the timer. The time of the query alone cannot explain this.
-  Neither a fixed creation sort nor reversing insertion matches both. The engine visits explicit members in
-  insertion order. Reproduce the five differences with
-  `python3 tools/oww.py parity tools/parity/probes/group-order-timing.j --record --timeout 60`.
+- **The order is 1.29.2's.** Owner and type queries meet the newest unit first, area queries go cell by cell, and a
+  group keeps one type in id order whatever a script adds first. See [group member order](group-member-order.md).
+  An accepted unit enters the destination before the next callback. A unit a callback creates waits for the next query.
 
 No stock script relied on appending: Blizzard.j enumerates into fresh groups or calls `GroupClear` before reusing
 one (`PauseAllUnitsBJ`, `GetUnitsOfTypeIdAll`). `wc3_group_enum.*` in `games/warcraft-3/game/tests/t_group_enum.c`

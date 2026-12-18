@@ -1239,6 +1239,7 @@ static edict_t *SP_SpawnAtLocationInternal(uint32_t class_id, uint32_t player, v
     ent->s.angle = ent->facing = -M_PI / 2;
     ent->s.player = player;
     SP_CallSpawn(ent);
+    if (ent->svflags & SVF_MONSTER) G_GiveGroupId(ent);
     /* SP_SpawnUnit fills collision and the server broad-phase bounds depend on
      * that value. Link only after the class-owned spawn initializer runs. */
     gi.LinkEntity(ent);

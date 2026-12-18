@@ -79,7 +79,8 @@ static char const gmr_script[] =
     "  call GroupAddUnit(kept, null)\n"
     "  call GroupAddUnit(kept, reused)\n"
     "  call BJassAssert(FirstOfGroup(kept) == null, \"adding a unit leaves the null head in place\")\n"
-    "  call check_members(kept, \"81,83,\")\n"
+    /* 1.29.2 gives the new unit the removed one's id, held handle or not, so it goes before the later Footman (#2035) */
+    "  call check_members(kept, \"83,81,\")\n"
     "  call BJassAssert(BlzGroupRemoveGroupFast(kept, copy) == 1, \"bulk remove skips the source hole\")\n"
     "  call BJassAssert(BlzGroupAddGroupFast(kept, copy) == 1, \"bulk add skips the source hole\")\n"
     "  call BJassAssert(BlzGroupGetSize(kept) == 3 and FirstOfGroup(kept) == null, \"bulk operations preserve the destination hole\")\n"
