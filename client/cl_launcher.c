@@ -7,7 +7,8 @@
  * skips its own re.Init), and draws with the install's own menu art through cl_setup.c's look. Mouse, keyboard and
  * game controller (Steam Deck Game Mode) all work. It names no game rule: updates and news come from the updater
  * (cl_update.c), the Editor button from the module's presence. -play, a +map, +menu_*, +load, -connect or -data
- * start, and the "Start the game directly" setting go past it.
+ * start go past it. With the "Start the game directly" setting it starts the game and stays minimized beside it
+ * (cl_launcher_minimized.c).
  */
 
 #include "client.h"
@@ -82,6 +83,7 @@ static struct {
     launcherStart_t start;  /* most recent Play or Editor launch */
     bool keys;              /* the keyboard moved the focus: its ring shows (a controller shows it always) */
     bool idle, hidden;      /* the window lost the focus, or is minimised: frames slow down, or stop drawing */
+    bool unopened;          /* this start ran the game by itself and the player has not opened the launcher since */
     SDL_Cursor *hand;       /* the pointer over a control when no hardware skin cursor is active */
     SDL_Cursor *cursor;     /* most recently applied SDL cursor to avoid redundant SDL_SetCursor calls */
     float mx, my;           /* the pointer in FDF units, for the fallback software cursor (CL_SkinCursor) */
@@ -168,7 +170,7 @@ static void CL_LauncherUpdateAction(void) {
     switch (view.action) {
     case LU_CHECK: Cmd_ExecuteString("update_check"); break;
     case LU_INSTALL: Cmd_ExecuteString("update_install"); break;
-    case LU_RESTART: CL_UpdateRestart(); CL_LauncherFinish(); break;
+    case LU_RESTART: CL_UpdateRestart(!Cvar_Integer("cl_launcher", 1)); CL_LauncherFinish(); break;
     case LU_RELEASES: Sys_OpenURL(UPD_RELEASES); break;
     case LU_NONE: break;
     }
@@ -224,18 +226,40 @@ static void CL_LauncherSettingValue(int row, string_t out, size_t size) {
 
 /* Play and Editor: this program again as a process of its own, past the launcher (-play, -editor), with the install
  * and the edition chosen here, in a window of its own; the launcher stays open, as a game launcher does. The choices
- * are written first, so the started program reads them from config.cfg. */
-static void CL_LauncherStart(bool editor) {
-    cstring_t const args[] = { editor ? "-editor" : "-play", "-data", ln.install.path, ln.tft ? "-tft" : "-roc" };
-    if (CL_StartRecent(ln.start, SDL_GetTicks(), LN_START_HOLD)) return; /* a double click starts one */
+ * are written first, so the started program reads them from config.cfg. argc and argv are words of this start the
+ * program gets as well. */
+static bool CL_LauncherStartWith(bool editor, int argc, cstring_t *argv) {
+    launcherCommand_t cmd = { { editor ? "-editor" : "-play", "-data", ln.install.path, ln.tft ? "-tft" : "-roc" }, 4 };
+    if (!CL_LauncherGameArgs(&cmd, argc, argv)) return false;
     Cvar_Set("data", ln.install.path);
     Cmd_ExecuteString("writeconfig"), ln.dirty = false;
+    if (!CL_StartSelf(cmd.args, cmd.count)) return false;
+    ln.start = (launcherStart_t){ .tick = SDL_GetTicks(), .valid = true, .editor = editor };
+    CL_StatisticsEvent(editor ? STATS_EDITOR : STATS_PLAY);
+    return true;
+}
+
+static void CL_LauncherStart(bool editor) {
+    if (CL_StartRecent(ln.start, SDL_GetTicks(), LN_START_HOLD)) return; /* a double click starts one */
     ln.notice[0] = '\0';
-    if (CL_StartSelf(args, sizeof(args) / sizeof(*args))) {
-        ln.start = (launcherStart_t){ .tick = SDL_GetTicks(), .valid = true, .editor = editor };
-        CL_StatisticsEvent(editor ? STATS_EDITOR : STATS_PLAY);
-    } else
+    if (!CL_LauncherStartWith(editor, 0, NULL))
         snprintf(ln.notice, sizeof(ln.notice), "%s did not start. The log says why.", editor ? "The editor" : "The game");
+}
+
+/* "Start the game directly": once the game this start ran has ended, a launcher nobody opened closes, or comes up when
+ * it has something to say (CL_LauncherAfterGame), for each release once. */
+static void CL_LauncherUnopened(void) {
+    updateStatus_t status;
+    if (!ln.unopened || ((CL_ProcessRunning(false) || CL_ProcessRunning(true)) && !ln.notice[0])) return;
+    CL_UpdateStatus(&status);
+    switch (ln.notice[0] ? LA_OPEN : CL_LauncherAfterGame(&status, Cvar_String("cl_launcher_told", ""))) {
+    case LA_WAIT: return;
+    case LA_CLOSE: CL_LauncherFinish(); return;
+    case LA_OPEN: break;
+    }
+    if (status.version[0]) Cvar_Set("cl_launcher_told", status.version), ln.dirty = true;
+    ln.unopened = false;
+    re.SetWindowState(WINDOW_NORMAL);
 }
 
 /* A start a moment ago, of the editor or of the game: Play and the status line say so for LN_START_SHOW. */
@@ -512,8 +536,8 @@ static void CL_LauncherDrawSettings(float W) {
     CL_SetupSettingsModal(&(launcherSettingsDraw_t){
         .w = W, .num_rows = LS_DONE, .names = launcher_setting_names, .values = values, .on = on,
         .anim = ln.sanim, .focus = ln.sfocus, .hover = ln.shover, .done_label = launcher_setting_names[LS_DONE],
-        .hint = "With Start the game directly on, the next start opens the main menu at once; -launcher shows this "
-                "page again. The game's display (window or borderless) is in its Options, Video.",
+        .hint = "With Start the game directly on, the next start opens the main menu at once and keeps this launcher "
+                "minimized beside it. The game's display (window or borderless) is in its Options, Video.",
         .dialog = &ln.sdialog, .rects = ln.srects,
     });
 }
@@ -717,9 +741,9 @@ void CL_LauncherEvent(SDL_Event const *event) {
             break;
         case SDL_WINDOWEVENT_FOCUS_GAINED: ln.idle = false; break;
         case SDL_WINDOWEVENT_MINIMIZED: ln.hidden = true; break;
-        case SDL_WINDOWEVENT_RESTORED:
+        case SDL_WINDOWEVENT_RESTORED: ln.hidden = ln.unopened = false; break;
         case SDL_WINDOWEVENT_SHOWN:
-        case SDL_WINDOWEVENT_EXPOSED: ln.hidden = false; break;
+        case SDL_WINDOWEVENT_EXPOSED: ln.hidden = re.GetWindowState() == WINDOW_MINIMIZED; break; /* X11 may send it late */
         default: break;
         }
         return;
@@ -728,7 +752,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
             CL_LauncherFinish();
             return;
         }
-        ln.keys = true;
+        ln.keys = true, ln.unopened = false;
         break;
     case SDL_CONTROLLERDEVICEADDED:
         CL_LauncherOpenController(event->cdevice.which);
@@ -744,7 +768,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
         ln.mx = event->motion.x * look.px, ln.my = event->motion.y * look.px, ln.inside = true;
         break;
     case SDL_MOUSEBUTTONDOWN: /* the window's own controls and title-bar double-click answer over any dialog */
-        ln.keys = false;
+        ln.keys = ln.unopened = false; /* Wayland reports no restored window, so its first click says it was opened */
         if (event->button.button == SDL_BUTTON_LEFT) {
             float const bx = event->button.x * look.px, by = event->button.y * look.px;
             switch (CL_LauncherHit(ln.wrects, NUM_WC, bx, by)) {
@@ -804,28 +828,9 @@ static void CL_LauncherButton_f(void) {
     fprintf(stderr, "launcher_button: a, b, x, y, start, up, down, left or right\n");
 }
 
-static float CL_LauncherScale(void) {
-    float const set = (float)atof(Cvar_String("cl_launcher_scale", "0"));
-    float const raw = set > 0 ? set : CL_DisplayScale();
-    return MAX(1.0f, MIN(4.0f, raw));
-}
-
-/* The launcher's own window: a plain one (VID_WINDOWED), whatever the game's display is (borderless at the desktop's
- * size by default), sized for the screen's free area and desktop UI scale before creation so SDL opens directly at the
- * final readable size with no initial 640x480 resize flash. */
-static void CL_LauncherWindow(void) {
-    size2_t area;
-    float const scale = CL_LauncherScale();
-    ln.cursor_h = (uint32_t)roundf(720.0f * scale);
-    if (!CL_QueryDisplayBounds(&area)) {
-        fprintf(stderr, "CL_Launcher: the screen's size is unknown (%s): the window keeps vid_mode's\n", SDL_GetError());
-        CL_InitRenderer(VID_WINDOWED);
-        return;
-    }
-    size2_t const size = CL_LauncherWindowSizeScaled(area, scale, CL_SetupGameMode());
-    ln.cursor_h = MAX(ln.cursor_h, size.height);
-    if (scale > 1.01f) fprintf(stderr, "CL_Launcher: UI scale %.2g (%ux%u)\n", scale, size.width, size.height);
-    CL_InitRendererSized(size.width, size.height, VID_WINDOWED);
+/* The edition of this start: its own -tft or -roc, else the one the launcher remembers. */
+static bool CL_LauncherWantsTFT(launcherArgs_t const *args) {
+    return Cvar_Integer(args->edition ? "fs_expansion" : "cl_launcher_expansion", args->edition ? 0 : 1) != 0;
 }
 
 /* The window, the renderer, the controllers and the updater's look come up; then the install in use, or the chooser
@@ -845,13 +850,12 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     CL_StatsOpen(true);
     ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
     CL_LauncherStickReset(&ln.stick);
-    CL_LauncherWindow();
+    ln.cursor_h = CL_LauncherWindow(ln.unopened);
     ln.app_icon = re.LoadTexture("open-work-work-icon.png");
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     CL_UpdateInitDeferred(); /* register cvars/notes now; start the network thread after frame 1 and post-init */
     if (install)
-        CL_LauncherApplyInstall(install, args->edition ? Cvar_Integer("fs_expansion", 0) != 0
-                                                       : Cvar_Integer("cl_launcher_expansion", 1) != 0);
+        CL_LauncherApplyInstall(install, CL_LauncherWantsTFT(args));
     if (!install || args->setup) CL_SetupOpen(problem, install != NULL), ln.chooser = true;
     if (args->editor && !ln.editor)
         snprintf(ln.notice, sizeof(ln.notice), "This copy has no editor: its module (libeditor) is not beside the "
@@ -890,6 +894,7 @@ static void CL_LauncherFrame(void) {
         snprintf(ln.notice, sizeof(ln.notice), "%s exited with an error (code %d). Check the log.",
                  fail_ed ? "The editor" : "Warcraft III", fail_code);
     }
+    CL_LauncherUnopened();
     Com_RunCommandFile();
     state = CL_SetupState(&chosen);
     ln.chooser = state == SETUP_OPEN;
@@ -938,7 +943,8 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
     bool usable;
 
     Cvar_GetD("cl_launcher", "1", CVAR_ARCHIVE, "the launcher at the start (docs/first-run-setup.md): 1=show, "
-                                                "0=start the game directly");
+                                                "0=start the game directly, the launcher minimized beside it");
+    Cvar_GetD("cl_launcher_told", "", CVAR_ARCHIVE, "the newest release a minimized launcher came up for after a game");
     Cvar_GetD("cl_launcher_expansion", "1", CVAR_ARCHIVE, "the launcher's edition: 1=The Frozen Throne when the "
                                                           "install has it, 0=Reign of Chaos");
     Cvar_GetD("cl_launcher_music", "1", CVAR_ARCHIVE, "the launcher's audio (music, startup greeting and clicks): "
@@ -958,14 +964,26 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
     memset(&ln, 0, sizeof(ln));
     ln.editor = CL_LauncherFindEditor();
     bool const editor = args.editor && ln.editor; /* -editor goes past it like -play, to the editor */
-    if (usable && (editor || (!args.launcher && !args.setup && !args.editor &&
-                              (args.direct || !Cvar_Integer("cl_launcher", 1))))) {
+    bool const past = usable && !args.launcher && !args.setup && !args.editor;
+    if (past && !args.direct && !Cvar_Integer("cl_launcher", 1)) {
+        /* Start the game directly: the game runs at once and this launcher waits minimized beside it. It used to go
+         * past the launcher, and nobody who did was ever told of a release (#2893). The game starts first, so the
+         * window costs it no time. Where it cannot (no second process), this process becomes the game, as below. */
+        ln.install = probe;
+        ln.tft = probe.tft && CL_LauncherWantsTFT(&args);
+        ln.unopened = ln.idle = CL_LauncherStartWith(false, argc, argv);
+    }
+    if (editor ? usable : past && !ln.unopened && (args.direct || !Cvar_Integer("cl_launcher", 1))) {
         /* Past the launcher without -tft/-roc or -data: the edition it remembers. -data starts keep Reign of Chaos. */
         if (!args.edition && !args.data)
             Cvar_Set("fs_expansion", probe.tft && Cvar_Integer("cl_launcher_expansion", 1) ? "1" : "0");
         return editor ? LAUNCH_EDITOR : LAUNCH_PLAY;
     }
     CL_LauncherBegin(usable ? &probe : NULL, problem, &args);
+    if (ln.unopened) { /* one frame gives the window its own title bar before it can be opened */
+        CL_LauncherFrame();
+        if (ln.unopened && !CL_SetupGameMode()) re.SetWindowState(WINDOW_MINIMIZED);
+    }
     while (!ln.done) CL_LauncherFrame();
     return CL_LauncherEnd();
 }

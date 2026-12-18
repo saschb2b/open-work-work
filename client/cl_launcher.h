@@ -9,6 +9,7 @@
 #include <SDL2/SDL.h>
 
 #include "client/client.h"
+#include "client/cl_process.h"
 #include "client/cl_update.h"
 #include "common/wc3data.h"
 
@@ -122,13 +123,27 @@ typedef struct {
 
 /* The start's command line as the launcher reads it (CL_LauncherArgs, cl_launcher_size.c). */
 typedef struct {
-    bool launcher; /* -launcher: show it even with "Start the game directly" on */
+    bool launcher; /* -launcher: show it and start nothing, even with "Start the game directly" on */
     bool setup;    /* -setup: show it with the install chooser open */
     bool edition;  /* -tft or -roc */
     bool data;     /* -data <folder> */
     bool editor;   /* -editor: the editor, when its module is here */
     bool direct;   /* an argument that starts the game directly (CL_LauncherDirectArg) */
 } launcherArgs_t;
+
+/* The words the launcher starts this program with again (CL_StartSelf), for Play, the editor and the direct start. */
+typedef struct {
+    cstring_t args[CL_MAX_ARGS];
+    uint32_t count;
+} launcherCommand_t;
+
+/* What a launcher that started the game by itself and was never opened does once the game ended (CL_LauncherAfterGame,
+ * cl_launcher_minimized.c). */
+typedef enum {
+    LA_WAIT,  /* a look for a release is under way: its answer decides */
+    LA_OPEN,  /* the window comes up: a release, a download or a failure to show */
+    LA_CLOSE, /* nothing to say: the launcher ends with the game */
+} launcherAfterGame_t;
 
 /* Glass action pill parameters for CL_SetupPillIcon (cl_launcher_draw.c). */
 typedef struct {
@@ -273,12 +288,15 @@ void CL_StatsInput(SDL_Event const *event);
 void CL_LauncherUpdateView(updateStatus_t const *status, launcherUpdateView_t *out);
 bool CL_LauncherDirectArg(cstring_t arg);
 void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out);
+bool CL_LauncherGameArgs(launcherCommand_t *cmd, int argc, cstring_t *argv);
+launcherAfterGame_t CL_LauncherAfterGame(updateStatus_t const *status, cstring_t told);
 /* The launcher's window for the screen's free area (less the taskbar), in screen pixels: a window beside the others,
  * not the screen. 16:9 at the page's own 720-pixel grid scaled by the desktop UI scale (1..4), or half the area's
  * height on an unscaled 4K screen, clamped to nine tenths of the area each way. fill (Steam Deck Game Mode): the whole
  * area, since gamescope scales the one window it shows to the screen. */
 size2_t CL_LauncherWindowSizeScaled(size2_t area, float scale, bool fill);
 size2_t CL_LauncherWindowSize(size2_t area, bool fill);
+uint32_t CL_LauncherWindow(bool minimised);
 /* Left analog stick repeat state for launcher/settings/chooser/browser navigation (cl_launcher_pad.c). */
 typedef struct {
     int16_t x, y;

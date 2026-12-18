@@ -14,7 +14,8 @@ onlineMap_t Online_MapVerdict(cstring_t path, bool read, uint32_t crc, uint32_t 
  * the menu's menuLanGame_t by client/cl_main.c. hostname is the game's name, which the host's server sets to the
  * map's title (svs.lobby.map_name). */
 typedef struct {
-    char address[64], hostname[80], mapname[80];
+    char address[64], hostname[80];
+    PATHSTR mapname;      /* whole: the map browser's category and map folders pass 80 characters (issue #2910) */
     char host[32];        /* the host player's name; "" for a host that predates the attribute */
     uint32_t players, maxPlayers, speed, slots, crc;
     uint32_t created;     /* Unix seconds the host's lobby was created; 0 for a host that predates the attribute */

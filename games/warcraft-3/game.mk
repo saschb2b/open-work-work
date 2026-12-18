@@ -623,6 +623,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_host_options.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_join.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_observers.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_online_status.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_picks.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_races.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_seats.c \
@@ -701,7 +702,7 @@ $(eval $(call test_schema,test-renderer-view,$(SHARED_LIB) renderer/r_view.c ren
 $(eval $(call test_schema,test-renderer-frame,$(SHARED_LIB),$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_frame$(EXE_EXT),tests/test_runner.c tests/test_renderer_frame.c renderer/r_shader.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-window,$(SHARED_LIB),$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_window$(EXE_EXT),tests/test_runner.c tests/test_renderer_window.c,$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
 $(eval $(call test_schema,test-renderer-font,$(SHARED_LIB) renderer/r_font.c renderer/r_local.h renderer/stb/stb_truetype.h,$(TEST_CFLAGS) -Wno-unused-function -Wno-unused-variable -ffunction-sections -fdata-sections,$(BIN_DIR)/test_renderer_font$(EXE_EXT),tests/test_runner.c tests/test_renderer_font.c $(sort $(wildcard tests/test_renderer_font_*.c)),$(TEST_GC_SECTIONS) -lshared -lm $(LIBS),))
-$(eval $(call test_schema,test-menu,$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB),$(TEST_MENU_CFLAGS),$(BIN_DIR)/test_openwarcraft3_ui$(EXE_EXT),tests/test_runner.c tests/test_home.c $(TEST_UI_SRCS) $(WC3_DIR)/common/campaign_progress.c $(WC3_DIR)/common/hotkeys.c $(WC3_DIR)/common/w3_campaign.c $(WC3_DIR)/common/w3_codec.c common/mpq.c common/cmd.c common/common.c common/cvar.c common/msg.c common/net.c common/net_interfaces.c $(call CSRC,$(WC3_DIR)/menu),-lsheet -lshared -ljass -lm -lz $(NET_LIBS),,test-assets))
+$(eval $(call test_schema,test-menu,$(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB),$(TEST_MENU_CFLAGS),$(BIN_DIR)/test_openwarcraft3_ui$(EXE_EXT),tests/test_runner.c tests/test_home.c $(TEST_UI_SRCS) $(WC3_DIR)/common/campaign_progress.c $(WC3_DIR)/common/hotkeys.c $(WC3_DIR)/common/w3_campaign.c $(WC3_DIR)/common/w3_codec.c common/mpq.c common/cmd.c common/common.c common/config_merge.c common/cvar.c common/msg.c common/net.c common/net_interfaces.c $(call CSRC,$(WC3_DIR)/menu),-lsheet -lshared -ljass -lm -lz $(NET_LIBS),,test-assets))
 
 test-mpq-compat: mpqtool $(MPQ_TEST)
 	@$(MPQ_TEST) -mpq=$(MPQ)

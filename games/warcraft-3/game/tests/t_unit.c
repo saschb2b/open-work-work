@@ -854,6 +854,9 @@ TEST(wc3_unit, phoenix_egg_uses_egg_model_without_overriding_custom_model) {
     gi = old; game_test_media = saved_media_overrides;
 }
 
+/* Only a raisable body explodes (t_artillery_blast.c). */
+static UnitData_t const blows_up = { .deathType = UNIT_DEATH_TYPE_RAISE };
+
 TEST(wc3_unit, scripted_explosion_selects_unit_special_art) {
     struct game_import old = gi;
     gameTestMedia_t const saved_media_overrides = game_test_media;
@@ -861,6 +864,7 @@ TEST(wc3_unit, scripted_explosion_selects_unit_special_art) {
     reset_test_entities();
     edict_t *unit = make_unit(80.0f, 130.0f);
     unit->data.UnitProfile = &profile;
+    unit->data.UnitData = &blows_up;
     game_test_media.ModelIndex = test_explode_special_model_index;
     exploded_special_art[0] = '\0';
     unit->aiflags |= AI_SCRIPT_EXPLODED;
@@ -874,6 +878,7 @@ TEST(wc3_unit, scripted_explosion_selects_unit_special_art) {
 TEST(wc3_unit, scripted_explosion_keeps_death_lifecycle_without_corpse) {
     reset_test_entities();
     edict_t *unit = make_unit(64.0f, 96.0f);
+    unit->data.UnitData = &blows_up;
     unit->aiflags |= AI_SCRIPT_EXPLODED;
     G_InitSounds(unit);
     unit->sound->death = 23;

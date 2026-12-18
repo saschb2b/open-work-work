@@ -76,6 +76,36 @@ starts when death presentation ends. A runtime `AI_CORPSE_UNRAISABLE` flag can d
 the unit's authored bits still select both decay phases. Saving during decay retains the active move and its
 remaining time.
 
+## Explosions and shadows
+
+1.29.2 blows up a unit that an artillery weapon kills: the body and its handle are gone within one 50 ms poll, the
+unit's Special Art plays and no corpse stays. Measured with `weapon-kill.j`, `artillery-blast.j` and
+`explode-and-revive.j` in `tools/parity/probes/`:
+
+| What kills or marks the unit | Result in 1.29.2 |
+|---|---|
+| `artillery` and `aline` weapons: Cannon Tower, Mortar Team, Demolisher, Meat Wagon, Glaive Thrower | blown up, the aimed unit and those beside it; Attack Ground too |
+| `msplash`, `mline`, missile and instant weapons | an ordinary corpse |
+| `UnitDamageTarget` with a Demolisher as the source | an ordinary corpse |
+| `SetUnitExploded` | the same explosion for any kill |
+
+Only a unit whose Death Type has the raise bit (1 and 3) blows up, with or without Special Art and whatever its
+classification. Death Type 0 and 2, and every Hero, die as usual even under `SetUnitExploded`: Demolisher, Farm, Siege
+Engine, Skeleton, Treant, Water Elemental, Wisp, Phoenix, Goblin Sapper. A Footman with Reincarnation came back from
+both. `G_UnitBlowsUp` (`units/death_timing.c`) holds the rule. `resolve_splash_point_hit` arms the explosion around
+each artillery hit and disarms a survivor, so nothing new is saved.
+
+A unit loses its shadow with the killing blow (`RF_NO_SHADOW` in `unit_die`), buildings and Heroes included.
+Resurrection, `ReviveHero` and a Hero's Reincarnation give it back. The Footman that Reincarnation brought back had
+none, and Open Work Work copies that.
+
+With the stock constants, `creep-death.j` reads the same lifetimes in both engines: Death Type 0 and 1 vanish when the
+death time ends (3.05 s for a Footman, 0.35 s at a death time of 0.3), types 2 and 3 stay as a corpse. A tower
+defense whose creeps vanish sets one of these, removes the dead unit, or kills with artillery.
+
+Not measured: a script-exploded Phoenix still leaves its egg in 1.29.2 and leaves none here, and what a second Phoenix
+cast does with the first bird.
+
 ## Cannibalize (`Acan`)
 
 Cannibalize is a no-target channel. It searches `DataB` for the nearest non-Hero corpse

@@ -65,7 +65,16 @@ TEST(wc3_portrait_invulnerable_health, invulnerable_units_keep_their_hit_points_
     T_EQ(pih_count, 1u);
     T_STREQ(pih_health, "420 / 420");
 
+    /* A unit that holds gold (Agld) shows them as well (info-panel-gold.j); they were hidden. The Gold Mine shows none
+     * as an invulnerable building. */
+    foot->resources = 5000;
+    foot->class_id = mine->class_id;
+    pih_show(foot);
+    T_EQ(pih_count, 1u);
+    T_STREQ(pih_health, "420 / 420");
     T_ASSERT(S_UnitTypeIsGoldMine(mine->class_id));
+    mine->s.flags |= EF_BUILDING;
+    G_SetUnitFlag(mine, UNIT_FLAG_INVULNERABLE, true);
     pih_show(mine);
     T_EQ(pih_count, 0u);
     reset_entities();

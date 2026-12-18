@@ -66,12 +66,12 @@ TEST(wc3_battleships_natives, get_ability_effect_reads_indexed_art_and_lightning
         "function main takes nothing returns nothing\n"
         "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_SPECIAL, 0) == \"Abilities\\\\Spells\\\\First.mdl\", \"special 0\")\n"
         "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_SPECIAL, 1) == \"Abilities\\\\Spells\\\\Second.mdl\", \"special 1\")\n"
-        "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_SPECIAL, 2) == \"\", \"special 2\")\n"
-        "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_SPECIAL, -1) == \"\", \"special -1\")\n"
-        "  call BJassAssert(GetAbilityEffect(\"A0ef\", EFFECT_TYPE_MISSILE, 0) == \"Abilities\\\\Weapons\\\\Bolt.mdl\", \"missile 0\")\n"
+        "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_SPECIAL, 2) == \"Abilities\\\\Spells\\\\Second.mdl\", \"special 2\")\n"
+        "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_SPECIAL, -1) == \"Abilities\\\\Spells\\\\Second.mdl\", \"special -1\")\n"
+        "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_MISSILE, 0) == \"Abilities\\\\Weapons\\\\Bolt.mdl\", \"missile 0\")\n"
         "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_LIGHTNING, 0) == \"CLPB\", \"lightning 0\")\n"
         "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_LIGHTNING, 1) == \"DRAM\", \"lightning 1\")\n"
-        "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_LIGHTNING, 2) == \"\", \"lightning 2\")\n"
+        "  call BJassAssert(GetAbilityEffectById('A0ef', EFFECT_TYPE_LIGHTNING, 2) == \"DRAM\", \"lightning 2\")\n"
         "endfunction\n"));
     G_TestPopAbilityConfig();
 }

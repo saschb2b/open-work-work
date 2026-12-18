@@ -33,12 +33,6 @@ static uint32_t JassPushEffect(jass_t *j, edict_t *effect) {
     return handle ? jass_pushlighthandle(j, handle, "effect") : jass_pushnullhandle(j, "effect");
 }
 
-static uint32_t JassAbilityStringId(cstring_t ability) {
-    uint32_t id = 0;
-    if (ability && strlen(ability) >= 4) memcpy(&id, ability, 4);
-    return id;
-}
-
 /* Both JASS point constructors start at GetLocationZ. Other art can use the ground under water. */
 static uint32_t JassPointEffect(jass_t *j, cstring_t model, vec2_t const *point) {
     edict_t *effect = point ? G_SpawnModelEffect(model, point, NULL, NULL, false) : NULL;
@@ -73,22 +67,11 @@ uint32_t DestroyEffect(jass_t *j) {
     G_DestroyScriptEffect(JassEffectHandle(j));
     return 0;
 }
-uint32_t AddSpellEffect(jass_t *j) {
-    cstring_t abilityString = jass_checkstring(j, 1);
-    wc3EffectType_t type;
-    vec2_t where = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-    uint32_t abilityId = JassAbilityStringId(abilityString);
-    if (!abilityId || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
-    return JassPushEffect(j, G_SpawnAbilityEffectAtPoint(abilityId, type, 0, &where, false));
-}
-uint32_t AddSpellEffectLoc(jass_t *j) {
-    cstring_t abilityString = jass_checkstring(j, 1);
-    wc3EffectType_t type;
-    vec2_t const *where = jass_checkhandle(j, 3, "location");
-    uint32_t abilityId = JassAbilityStringId(abilityString);
-    if (!abilityId || !where || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
-    return JassPushEffect(j, G_SpawnAbilityEffectAtPoint(abilityId, type, 0, where, false));
-}
+/* 1.29.2 finds no ability by a string: the getters answer null and the constructors make nothing for a rawcode, an
+ * order, a name or a sound label alike, 2,186 strings measured (#2017). A map that gets an effect uses the *ById forms.
+ * These used to read the string's first four bytes as a rawcode, and GetAbilitySound ended the calling thread. */
+static uint32_t JassNoAbilityEffect(jass_t *j) { return jass_pushnullhandle(j, "effect"); }
+static uint32_t JassNoAbilityString(jass_t *j) { return jass_pushnullhandle(j, "string"); }
 uint32_t AddSpellEffectById(jass_t *j) {
     uint32_t abilityId = (uint32_t)jass_checkinteger(j, 1);
     wc3EffectType_t type;
@@ -103,15 +86,6 @@ uint32_t AddSpellEffectByIdLoc(jass_t *j) {
     if (!abilityId || !where || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
     return JassPushEffect(j, G_SpawnAbilityEffectAtPoint(abilityId, type, 0, where, false));
 }
-uint32_t AddSpellEffectTarget(jass_t *j) {
-    cstring_t abilityString = jass_checkstring(j, 1);
-    wc3EffectType_t type;
-    edict_t *targetWidget = jass_checkhandle(j, 3, "widget");
-    cstring_t attachPoint = jass_checkstring(j, 4);
-    uint32_t abilityId = JassAbilityStringId(abilityString);
-    if (!abilityId || !targetWidget || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
-    return JassPushEffect(j, G_SpawnAbilityEffectTarget(abilityId, type, 0, targetWidget, attachPoint, false));
-}
 uint32_t AddSpellEffectTargetById(jass_t *j) {
     uint32_t abilityId = (uint32_t)jass_checkinteger(j, 1);
     wc3EffectType_t type;
@@ -120,20 +94,12 @@ uint32_t AddSpellEffectTargetById(jass_t *j) {
     if (!abilityId || !targetWidget || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
     return JassPushEffect(j, G_SpawnAbilityEffectTarget(abilityId, type, 0, targetWidget, attachPoint, false));
 }
-uint32_t GetAbilityEffect(jass_t *j) {
-    cstring_t abilityString = jass_checkstring(j, 1);
-    wc3EffectType_t type;
-    int32_t index = jass_checkinteger(j, 3);
-    uint32_t abilityId = JassAbilityStringId(abilityString);
-    if (!abilityId || !JassEffectType(j, 2, &type)) return jass_pushstring(j, "");
-    return jass_pushstring(j, G_AbilityEffectString(abilityId, type, index));
-}
 uint32_t GetAbilityEffectById(jass_t *j) {
     uint32_t abilityId = (uint32_t)jass_checkinteger(j, 1);
     wc3EffectType_t type;
-    int32_t index = jass_checkinteger(j, 3);
-    if (!abilityId || !JassEffectType(j, 2, &type)) return jass_pushstring(j, "");
-    return jass_pushstring(j, G_AbilityEffectString(abilityId, type, index));
+    uint32_t index = (uint32_t)jass_checkinteger(j, 3);
+    cstring_t art = abilityId && JassEffectType(j, 2, &type) ? G_AbilityEffectString(abilityId, type, index) : NULL;
+    return art ? jass_pushstring(j, art) : jass_pushnullhandle(j, "string");
 }
 /* Special-effect transforms update the effect edict. Effects attached to a widget keep following it. */
 static edict_t *JassCheckEffect(jass_t *j) { return G_EffectArt(JassEffectHandle(j)); }

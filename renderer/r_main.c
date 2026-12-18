@@ -597,8 +597,8 @@ static void R_ApplyWindowIcon(SDL_Window *win) {
 
 /* The game window, made once and again when an MSAA context is refused. Its title names the game in the taskbar,
  * Alt+Tab and window lists; it used to be empty. */
-static SDL_Window *R_CreateWindow(uint32_t width, uint32_t height) {
-    Uint32 const vis = R_VideoHidden() ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
+static SDL_Window *R_CreateWindow(uint32_t width, uint32_t height, uint32_t flags) {
+    Uint32 const vis = R_VideoHidden() || (flags & VID_HIDDEN) ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
     SDL_Window *win = SDL_CreateWindow("Open Work Work", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
     R_ApplyWindowIcon(win);
     return win;
@@ -900,7 +900,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     fprintf(stderr, "Video initialized.\n\n");
     
     fprintf(stderr, "Refresher initialization.\n");
-    window = R_CreateWindow(width, height);
+    window = R_CreateWindow(width, height, flags);
 #ifdef __EMSCRIPTEN__
     /* WasmFS OPFS uses a worker. SDL owns window/input but not GL creation:
      * use the canvas transferred to this worker, with no synchronous GL proxy
@@ -938,7 +938,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
         if (window) SDL_DestroyWindow(window);
         ten = false;
         R_WindowChannels(false);
-        window = R_CreateWindow(width, height);
+        window = R_CreateWindow(width, height, flags);
         context = window ? SDL_GL_CreateContext(window) : NULL;
     }
     if (!context && requested_msaa) {
@@ -946,7 +946,7 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
         if (window) SDL_DestroyWindow(window);
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
-        window = R_CreateWindow(width, height);
+        window = R_CreateWindow(width, height, flags);
         context = window ? SDL_GL_CreateContext(window) : NULL;
     }
     if (context && SDL_GL_MakeCurrent(window, context) == 0) {
@@ -1340,6 +1340,11 @@ static void R_SetWindowState(windowState_t state) {
     if (state == WINDOW_MAXIMIZED) SDL_MaximizeWindow(window);
     else if (state == WINDOW_MINIMIZED) SDL_MinimizeWindow(window);
     else SDL_RestoreWindow(window);
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) { /* made with VID_HIDDEN */
+        /* Windows minimised it above straight from hidden; X11 only minimises a window its manager has seen. */
+        SDL_ShowWindow(window);
+        if (state == WINDOW_MINIMIZED) SDL_MinimizeWindow(window);
+    }
     drawable_dirty = true;
 }
 

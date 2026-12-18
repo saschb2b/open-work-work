@@ -22,6 +22,13 @@
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
 #define DAMAGE_TOOLTIP_BODY_SIZE 1536 // bytes; fits the expanded damage/armor paragraphs and markup before serialization
 
+/* Places of the selected unit's status icons, from the panel's top left at 0.488. The rows sit where they were drawn
+ * from the panel's old 0.480 top. */
+#define STATUS_RIGHT 0.100f // the right column's x
+#define STATUS_ROW1_LEFT -0.03200f
+#define STATUS_ROW1_RIGHT -0.03125f
+#define STATUS_ROW2 -0.06250f
+
 /* One damage block of the selected-unit panel: the wrapper that places it, the FDF tree it sends and the frames it
  * fills. WriteSelectedUnitStatusFrames fills the first with the first attack shown and the second with the next. */
 typedef struct {
@@ -145,14 +152,14 @@ void UI_LoadHudInfoPanel(void) {
     UI_SetPoint(&hud.bottom, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.310f, -(UI_BASE_HEIGHT - 0.112f));
 
     if (hud.simple.SimpleInfoPanelUnitDetail) {
-        /* Offsets from the 0.488 top; the rows stay where they were drawn from the old 0.480 top. */
-        InitStatusWrapper(&hud.attack1, 0.000f, -0.03200f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.attack2, 0.100f, -0.03125f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.armor,   0.000f, -0.06250f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.rank,    0.100f, -0.06250f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.hero,    0.100f, -0.02900f, 0.100f, 0.062500f);
-        InitStatusWrapper(&hud.food,    0.100f, -0.03125f, 0.100f, 0.030125f);
-        InitStatusWrapper(&hud.gold,    0.100f, -0.03125f, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.attack1, 0.000f, STATUS_ROW1_LEFT, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.attack2, STATUS_RIGHT, STATUS_ROW1_RIGHT, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.hero,    STATUS_RIGHT, -0.02900f, 0.100f, 0.062500f);
+        /* WriteSelectedUnitStatusFrames moves these four for every unit. */
+        InitStatusWrapper(&hud.armor,   0.000f, STATUS_ROW2, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.rank,    STATUS_RIGHT, STATUS_ROW1_RIGHT, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.food,    STATUS_RIGHT, STATUS_ROW1_RIGHT, 0.100f, 0.030125f);
+        InitStatusWrapper(&hud.gold,    0.000f, STATUS_ROW1_LEFT, 0.100f, 0.030125f);
 
         /* Bind the runtime-controlled status bars to the retail FDF geometry.
          * The FDF owns their anchors; Warsmash supplies only width, textures,
@@ -1110,7 +1117,24 @@ static void SetUpgradeLevel(frameDef_t *frame, uint32_t upgrade, edict_t *ent) {
     UI_SetText(frame, "%ld", (long)G_GetPlayerTechResearchedLevel(owner, upgrade));
 }
 
-static void WriteCasterRankStatusFrame(edict_t *ent) {
+/* Puts a status icon's wrapper in the left column's row 0 or 1. */
+static void PlaceStatusLeft(frameDef_t *wrap, uint32_t row) {
+    UI_SetPoint(wrap, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail, FRAMEPOINT_TOPLEFT,
+                0.0f, row ? STATUS_ROW2 : STATUS_ROW1_LEFT);
+}
+
+/* Puts a status icon's wrapper in the right column: in its row (0 or 1), or in the other one when used, the mask of
+ * taken rows, has it already. False when both are taken: the icon is left out instead of drawn over another. */
+static bool PlaceStatusRight(frameDef_t *wrap, uint32_t row, uint32_t *used) {
+    if (*used & (1u << row)) row = !row;
+    if (*used & (1u << row)) return false;
+    *used |= 1u << row;
+    UI_SetPoint(wrap, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail, FRAMEPOINT_TOPLEFT,
+                STATUS_RIGHT, row ? STATUS_ROW2 : STATUS_ROW1_RIGHT);
+    return true;
+}
+
+static void WriteCasterRankStatusFrame(edict_t *ent, uint32_t row, uint32_t *used) {
     UnitProfile_t const *profile;
     gameClient_t *owner;
     uint32_t upgrade;
@@ -1123,7 +1147,7 @@ static void WriteCasterRankStatusFrame(edict_t *ent) {
     profile = ent->data.UnitProfile;
     if (!profile->casterUpgradeName || !*profile->casterUpgradeName) return;
     upgrade = G_GetUnitUpgradeForClass(ent, "caster");
-    if (!upgrade) return;
+    if (!upgrade || !PlaceStatusRight(&hud.rank, row, used)) return;
 
     owner = G_GetPlayerClientByNumber(ent->s.player);
     rank = owner ? (uint32_t)G_GetPlayerTechResearchedLevel(owner, upgrade) : 0;
@@ -1288,14 +1312,43 @@ static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) 
         UI_SetText(frame, "%lu", (unsigned long)total);
 }
 
-/* The selected unit's status icons: one damage block per attack InfoPanelAttacks lists (slots), in its order, so
- * a unit whose only attack is attack 2 (a Chimaera before Corrosive Breath, War Club) shows it in the first block;
- * then armor, caster rank, gold or food, Hero attributes and buffs. */
+/* A resource holder's gold. 1.29.2 always draws it top left. It shows gold and damage over each other there when the
+ * unit also attacks; here the gold then takes a free place on the right, so both can be read. */
+static void WriteGoldStatusFrame(edict_t const *ent, bool attacks, uint32_t *used) {
+    if (!attacks) PlaceStatusLeft(&hud.gold, 0);
+    else if (!PlaceStatusRight(&hud.gold, 0, used)) return;
+    UI_SetTexture(hud.simple.InfoPanelIconBackdrop_5, "InfoPanelIconGold", false);
+    UI_SetText(hud.simple.InfoPanelIconLevel_5, "%s", "");
+    UI_SetHidden(hud.simple.InfoPanelIconLevel_5, true);
+    UI_SetText(hud.simple.InfoPanelIconValue_5, "%u", (unsigned)ent->resources);
+    UI_WriteFrame(&hud.gold);
+    UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconGold, &hud.gold);
+}
+
+static void WriteFoodStatusFrame(edict_t const *ent, uint32_t row, uint32_t *used) {
+    if (!PlaceStatusRight(&hud.food, row, used)) return;
+    UI_SetTexture(hud.simple.InfoPanelIconBackdrop_4, "InfoPanelIconFood", false);
+    UI_SetText(hud.simple.InfoPanelIconLevel_4, "%s", "");
+    UI_SetHidden(hud.simple.InfoPanelIconLevel_4, true);
+    UI_SetText(hud.simple.InfoPanelIconValue_4, "%ld", (long)ent->data.UnitBalance->foodMade);
+    UI_WriteFrame(&hud.food);
+    UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconFood, &hud.food);
+}
+
+/* The selected unit's status icons, in the places 1.29.2 gives them (tools/parity/probes/info-panel-slot.j and
+ * info-panel-gold.j): one damage block per attack InfoPanelAttacks lists (slots), in its order, so a unit whose only
+ * attack is attack 2 (a Chimaera before Corrosive Breath, War Club) shows it in the first block; gold top left; armor
+ * below them, or top left without either; a building's food and a caster's rank beside a single attack, else beside
+ * the armor. A Hero's attributes fill the right column, so a Hero shows one attack and no food or gold. */
 static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *weapons,
                                           uint32_t const slots[2], uint32_t count, bool is_hero) {
     char value[64];
     uint32_t const weapon_upgrade = UnitWeaponUpgrade(ent);
     uint32_t const armor_upgrade = UnitArmorUpgrade(ent);
+    bool const gold = !is_hero && ent->resources > 0;
+    uint32_t const shown = is_hero ? MIN(count, 1u) : count;
+    uint32_t const armor_row = shown || gold ? 1 : 0, beside_row = shown == 1 ? 0 : armor_row;
+    uint32_t used = is_hero ? 3u : shown > 1 ? 1u : 0u; // rows of the right column that are taken
     infoPanelAttackBlock_t const blocks[2] = {
         { &hud.attack1, hud.simple.SimpleInfoPanelIconDamage, hud.simple.InfoPanelIconBackdrop,
           hud.simple.InfoPanelIconValue, hud.simple.InfoPanelIconLevel },
@@ -1305,16 +1358,12 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     if (!hud.simple.SimpleInfoPanelUnitDetail) return;
     RefreshSimpleInfoPanelStrings();
 
-    /* No attack: armor and rank move up into the attack row (offsets from the panel's 0.488 top). */
-    UI_SetPoint(&hud.armor, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.0f, count ? -0.0625f : hud.attack1.SetPoint.y);
-    UI_SetPoint(&hud.rank, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.100f, count ? -0.0625f : hud.attack1.SetPoint.y);
+    PlaceStatusLeft(&hud.armor, armor_row);
     hud.simple.InfoPanelIconBackdrop->Tip = hud.simple.InfoPanelIconBackdrop->Ubertip = NULL;
     if (hud.attack2_icon_backdrop)
         hud.attack2_icon_backdrop->Tip = hud.attack2_icon_backdrop->Ubertip = NULL;
 
-    FOR_LOOP(i, count) {
+    FOR_LOOP(i, shown) {
         unitAttack_t const *atk = slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
         cstring_t const type = slots[i] ? weapons->attack2.attackType : weapons->attack1.attackType;
         int32_t dmg[2];
@@ -1344,33 +1393,9 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     SetUpgradeLevel(hud.simple.InfoPanelIconLevel_2, armor_upgrade, ent);
     UI_WriteFrame(&hud.armor);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconArmor, &hud.armor);
-    WriteCasterRankStatusFrame(ent);
-
-    if (ent->resources > 0) {
-        cstring_t const gold_art = "InfoPanelIconGold";
-        if (!gold_art || !*gold_art) {
-            fprintf(stderr, "WriteSelectedUnitStatusFrames: missing war3skins InfoPanelIconGold\n");
-        } else {
-            UI_SetTexture(hud.simple.InfoPanelIconBackdrop_5, gold_art, false);
-        }
-        UI_SetText(hud.simple.InfoPanelIconLevel_5, "%s", "");
-        UI_SetHidden(hud.simple.InfoPanelIconLevel_5, true);
-        UI_SetText(hud.simple.InfoPanelIconValue_5, "%u", (unsigned)ent->resources);
-        UI_WriteFrame(&hud.gold);
-        UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconGold, &hud.gold);
-    } else if (ent->data.UnitBalance->foodMade > 0) {
-        cstring_t const food_art = "InfoPanelIconFood";
-        if (!food_art || !*food_art) {
-            fprintf(stderr, "WriteSelectedUnitStatusFrames: missing war3skins InfoPanelIconFood\n");
-        } else {
-            UI_SetTexture(hud.simple.InfoPanelIconBackdrop_4, food_art, false);
-        }
-        UI_SetText(hud.simple.InfoPanelIconLevel_4, "%s", "");
-        UI_SetHidden(hud.simple.InfoPanelIconLevel_4, true);
-        UI_SetText(hud.simple.InfoPanelIconValue_4, "%ld", (long)ent->data.UnitBalance->foodMade);
-        UI_WriteFrame(&hud.food);
-        UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconFood, &hud.food);
-    }
+    WriteCasterRankStatusFrame(ent, beside_row, &used);
+    if (ent->data.UnitBalance->foodMade > 0 && G_UnitIsStructure(ent)) WriteFoodStatusFrame(ent, beside_row, &used);
+    if (gold) WriteGoldStatusFrame(ent, shown > 0, &used);
 
     if (is_hero) {
         SetHeroPrimaryAttributeIcon(ent->data.UnitBalance->primaryAttribute);
@@ -1933,10 +1958,11 @@ static void WritePortraitStats(edict_t *ent) {
      * retail MPQ FDF, but uses the same final WC3-space geometry. */
     /* Move both baselines up by roughly two pixels while preserving their gap. */
     /* 1.29.2 shows an invulnerable unit's hit points (a Footman with Avul or SetUnitInvulnerable, Element TD's
-     * Builder) and none for a gold mine; they were hidden for every invulnerable unit. An invulnerable building shows
-     * none either (a Farm with Avul or SetUnitInvulnerable, the Circle of Power, a shop, the Fountain of Health), and
-     * a Farm without shows its own (#732, tools/parity/probes/portrait-hp.j). */
-    if (!S_UnitTypeIsGoldMine(ent->class_id) && !(G_UnitIsStructure(ent) && S_UnitInvulnerable(ent)))
+     * Builder); they were hidden for every invulnerable unit. An invulnerable building shows none (a Gold Mine, a
+     * Farm with Avul or SetUnitInvulnerable, the Circle of Power, a shop, the Fountain of Health), and a Farm without
+     * shows its own (#732, tools/parity/probes/portrait-hp.j), also when it or a Footman holds gold (Agld), which
+     * hid them too (info-panel-gold.j). */
+    if (!(G_UnitIsStructure(ent) && S_UnitInvulnerable(ent)))
         WritePortraitText(health, PortraitHealthColor(ent), 0.584f, UI_STAT_SELECTION_HEALTH_TEXT);
     WritePortraitText(mana, COLOR32_WHITE, 0.5985f, UI_STAT_SELECTION_MANA_TEXT);
 }
