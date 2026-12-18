@@ -484,3 +484,17 @@ A September 2026 trace of the Human02 victory sequence showed the cinematic trig
 - `SetSoundVolume`, `SetSoundPosition`, and `AttachSoundToUnit` now feed the existing one-shot sound packet. Campaign MP3 dialogue uses the generic one-shot decoder; stop/fade, volume groups, and thematic music remain separate audio gaps.
 
 The same trace reported authored `.mdl` effects and `.tga` cinefilter masks as missing at the diagnostic lookup layer. Do not special-case those names in cinematic code: the renderer already retries `.mdl` as `.mdx` and missing `.tga` textures as `.blp`. A diagnostic that probes only the authored name can therefore report a false missing asset even when render-time fallback succeeds.
+
+### Layers Visible During Cinematics
+
+Measured in retail 1.29.2 (#2771) at 1024x768 (`maptool -script` probes on `(2)BootyBay.w3m` testing `DisplayTimedTextToForce`, `DisplayTimedTextFromPlayer`, `SetCinematicScene`, `TimerDialogDisplay`, `LeaderboardDisplay`, and `MultiboardDisplay` before, during, and after `ShowInterface(false)`). Custom-map cutscenes such as Counter-Strike TD's victory cinematic enter `CinematicModeBJ(true, GetPlayersAll())` (`ShowInterface(false)`), snap each player's camera, and display ending credits via `DisplayTimedTextToForce` before calling `CustomVictoryBJ`:
+
+| Surface | Retail 1.29.2 under `ShowInterface(false)` |
+| --- | --- |
+| Gameplay console, command bar, portrait, info panel, inventory, hover, shortcuts | Hidden |
+| `CinematicPanel` (`LAYER_CINEMATIC`, letterbox and `SetCinematicScene`) | Visible |
+| Game and chat messages (`LAYER_MESSAGE`: `DisplayText*`, `DisplayTimedText*`, `DisplayTimedTextFromPlayer`) | Visible; pre-existing lines remain unless `ClearTextMessages()` is called, coexist with `SetCinematicScene`, and fade on real time while paused |
+| Timer dialogs (`WC3_LAYER_TIMERDIALOG`) and leaderboards (`WC3_LAYER_LEADERBOARD`) | Visible |
+| Multiboards and Team Resources (`WC3_LAYER_MULTIBOARD`) | Hidden until `ShowInterface(true)` |
+
+Open Work Work previously set `ps.uiflags = ~(1u << LAYER_CINEMATIC)` and returned early from `UI_WriteDialoguePresentation()` in `CLIENT_UI_CINEMATIC`, hiding and stalling `LAYER_MESSAGE`, timer dialogs, and leaderboards. `UI_ShowInterface()` now uses `WC3_CINEMATIC_HIDDEN_UIFLAGS` (`games/warcraft-3/game/hud/cinematic_layers.h`), `UI_WriteDialoguePresentation()` writes both `LAYER_CINEMATIC` and `LAYER_MESSAGE` during `CLIENT_UI_CINEMATIC`, and `MultiboardViewFor()` suppresses multiboards/Team Resources in cinematic mode while keeping `UI_MultiboardBottom()` at `0` so timer dialogs stay on `WC3_LAYER_TIMERDIALOG` and leaderboards re-anchor cleanly. Tests: `games/warcraft-3/game/tests/t_cinematic_ending_layers.c` (`wc3_cinematic_ending_layers.*`).

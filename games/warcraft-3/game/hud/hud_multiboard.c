@@ -293,6 +293,10 @@ static bool MultiboardViewFor(gameClient_t *client, multiboardView_t *view) {
     uint32_t const index = (uint32_t)(client - game.clients);
     multiboard_t *board = MultiboardBound() ? G_VisibleMultiboard(index) : NULL;
     uint32_t rows;
+    /* 1.29.2 hides multiboards (and Team Resources) under ShowInterface(false) while keeping timer dialogs and
+     * leaderboards visible (#2771); returning false also lets UI_MultiboardBottom return 0 so timer dialogs stay on
+     * WC3_LAYER_TIMERDIALOG and leaderboards re-anchor without a multiboard gap. */
+    if (client->ps.client_ui_state == CLIENT_UI_CINEMATIC) return false;
     /* A map board displayed under a timer dialog is not drawn until 1.29.2 lays it out (#485); Team Resources does
      * not show in its place. */
     if (board && !(board->laid_out_clients & (1u << index))) return false;
