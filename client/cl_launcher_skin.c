@@ -14,6 +14,10 @@
 
 #define SKIN_PATH_MAX 1024 // bytes; one asset value: a path, or a playlist of paths the theme lists with ';'
 #define SKIN_START_GAP 400 // milliseconds; the start sound waits this long, so it does not clip on the device's opening
+#define SKIN_MUSIC_FADE_MS 1200 // milliseconds; gentle fade-in when launcher music starts, resumes or switches edition
+#define SKIN_MUSIC_VOLUME_DEFAULT 0.14f // linear gain (~-17 dB); fallback ambient music share when cvar is unset
+#define SKIN_START_VOLUME_DEFAULT 0.2f  // linear gain (~-14 dB); fallback startup greeting share when cvar is unset
+#define SKIN_CLICK_VOLUME_DEFAULT 0.35f // linear gain; fallback subtle click share when cvar is unset
 #define SKIN_SWITCH_MS 260 // milliseconds; edition switch accent blend and scene veil fade duration
 #define SKIN_CURSOR_REF_H 720u   // pixels; minimum reference window height for cursor capture at 1.0 UI scale
 #define SKIN_CURSOR_MAX_H 2880u  // pixels; upper clamp on cursor capture reference height (4x HiDPI)
@@ -104,8 +108,34 @@ color32_t CL_SkinLiveAccent(void) {
 /* Fading veil strength (1 -> 0) right after an edition switch so the 3D scene crossfades softly. */
 float CL_SkinTransition(void) { return 1.0f - CL_SkinSwitchT(); }
 
+/* A clamped linear gain (0..1) from cl_launcher_skin_<name>; fallback when unset. */
+static float CL_SkinVolume(cstring_t name, float fallback) {
+    char value[64];
+    float const raw = *CL_SkinAsset(name, value, sizeof(value)) ? (float)atof(value) : fallback;
+    return MAX(0.0f, MIN(1.0f, raw));
+}
+
+/* Mirror the player's saved Sound options into the launcher's mixer so master, effects/interface volume, dynamics and
+ * mono carry over from config.cfg instead of leaving the mixer at S_MIX_DEFAULT (full scale). */
+static void CL_SkinApplyMix(void) {
+    float const sfx_vol = Cvar_Value("s_volume", 1.0f);
+    float const ui_vol = Cvar_Value("s_uivolume", 1.0f);
+    soundMix_t const mix = {
+        .master = Cvar_Value("s_mastervolume", 1.0f),
+        .bus = {
+            [S_BUS_EFFECTS] = sfx_vol,
+            [S_BUS_VOICE] = Cvar_Value("s_voicevolume", 1.0f),
+            [S_BUS_AMBIENT] = Cvar_Value("s_ambientvolume", 1.0f),
+            [S_BUS_INTERFACE] = ui_vol * sfx_vol,
+        },
+        .range = (soundRange_t)Cvar_Integer("s_dynamics", S_RANGE_WIDE),
+        .mono = Cvar_Integer("s_mono", 0) != 0,
+    };
+    S_SetMix(&mix);
+}
+
 /* The edition's music when the window has the focus and the player wants it (Settings, cl_launcher_music); behind the
- * game it started, or turned off, none. */
+ * game it started, or turned off, none. Starts and resumes with a smooth fade-in instead of jumping abruptly. */
 static void CL_SkinMusicFollow(bool focused) {
     char list[SKIN_PATH_MAX];
     bool const want = skin.sound && focused && Cvar_Integer("cl_launcher_music", 1);
@@ -119,10 +149,10 @@ static void CL_SkinMusicFollow(bool focused) {
         skin.music = false;
         return;
     }
-    /* behind the launcher, not at full blast: the skin's share of the player's own music volume, all of it unset */
-    float const share = *CL_SkinAsset("music_volume", list, sizeof(list)) ? (float)atof(list) : 1.0f;
-    CL_MusicSetVolume((int32_t)(127 * MAX(0.0f, MIN(1.0f, share))));
-    CL_MusicPlayMenu(CL_SkinAsset("music", list, sizeof(list)));
+    /* behind the launcher, not at full blast: the skin's quiet ambient share of the player's own music volume */
+    float const share = CL_SkinVolume("music_volume", SKIN_MUSIC_VOLUME_DEFAULT);
+    CL_MusicSetVolume((int32_t)(127 * share));
+    CL_MusicPlayMenuFade(CL_SkinAsset("music", list, sizeof(list)), SKIN_MUSIC_FADE_MS);
 }
 
 /* The menu art of an install: its archives are opened for the launcher only, with the sound device for its music,
@@ -173,6 +203,7 @@ void CL_SkinInitAudio(void) {
     skin.sound_pending = false;
     skin.sound = S_Init(); /* after the archives: the game's sound tables are in them */
     if (!skin.sound) fprintf(stderr, "launcher: no sound device; the launcher stays silent\n");
+    else CL_SkinApplyMix();
     CL_MusicInit();
 }
 
@@ -232,22 +263,30 @@ void CL_SkinUnload(void) {
     memset(&skin, 0, sizeof(skin));
 }
 
-/* Once a frame: the start sound when it is due (skipped if the window already lost focus), music following focus. */
+/* Once a frame: sync the player's mix, play the attenuated start greeting when due (skipped if unfocused or muted),
+ * and keep music following focus and cl_launcher_music. */
 void CL_SkinFrame(bool focused) {
     char path[SKIN_PATH_MAX];
+    if (skin.sound) CL_SkinApplyMix();
     if (skin.start_at && SDL_GetTicks() >= skin.start_at) {
         skin.start_at = 0;
-        if (focused && skin.sound) S_PlaySoundFile(CL_SkinAsset("start_sound", path, sizeof(path)));
+        if (focused && skin.sound && Cvar_Integer("cl_launcher_music", 1)) {
+            float const vol = CL_SkinVolume("start_volume", SKIN_START_VOLUME_DEFAULT);
+            if (vol > 0.0f && *CL_SkinAsset("start_sound", path, sizeof(path))) S_PlaySoundFileVolume(path, vol);
+        }
     }
     CL_SkinMusicFollow(focused);
     if (skin.sound) CL_MusicUpdate();
 }
 
-/* A press of a control: the game's own click. */
+/* A press of a control: the game's own click, attenuated to subtle ambient gain and silenced when launcher audio is
+ * muted (cl_launcher_music 0). */
 void CL_SkinClick(void) {
     char name[96];
+    if (!Cvar_Integer("cl_launcher_music", 1)) return;
     if (skin.sound_pending) CL_SkinInitAudio();
-    if (skin.sound && *CL_SkinAsset("click", name, sizeof(name))) S_PlaySoundByName(name);
+    float const vol = CL_SkinVolume("click_volume", SKIN_CLICK_VOLUME_DEFAULT);
+    if (skin.sound && vol > 0.0f && *CL_SkinAsset("click", name, sizeof(name))) S_PlaySoundByNameVolume(name, vol);
 }
 
 /* The page's colour, and over it the edition's animated main-menu scene, as menu_glue_scene.c draws it, when an

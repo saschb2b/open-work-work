@@ -773,7 +773,8 @@ void CL_MusicShutdown(void) {
     memset(&cl_music, 0, sizeof(cl_music));
 }
 
-void CL_MusicPlayMenu(cstring_t playlist) {
+/* Start menu/launcher music with an optional linear fade-in (milliseconds; 0 starts immediately at target volume). */
+void CL_MusicPlayMenuFade(cstring_t playlist, int32_t fade_ms) {
     clMusicPlaylist_t parsed;
 
     if (!playlist || !*playlist) { CL_MusicStopMenu(); return; }
@@ -786,8 +787,10 @@ void CL_MusicPlayMenu(cstring_t playlist) {
     }
     memset(&cl_music.thematic_restore, 0, sizeof(cl_music.thematic_restore));
     cl_music.map_pending = false;
-    CL_MusicStartPlaylist(playlist, false, 0, CL_MUSIC_SOURCE_MENU, 0, 0, 0, 0, false);
+    CL_MusicStartPlaylist(playlist, false, 0, CL_MUSIC_SOURCE_MENU, 0, MAX(0, fade_ms), 0, 0, false);
 }
+
+void CL_MusicPlayMenu(cstring_t playlist) { CL_MusicPlayMenuFade(playlist, 0); }
 
 void CL_MusicStopMenu(void) {
     if (cl_music.source != CL_MUSIC_SOURCE_MENU) return;

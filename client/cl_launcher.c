@@ -19,20 +19,10 @@
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
-    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NEWS, NUM_LN
+    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_MUTE, LN_NEWS, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
 typedef enum { LS_DIRECT, LS_MUSIC, LS_UPDATES, LS_STATS, LS_DONE, NUM_LS } launcherSetting_t;
-
-/* The start's command line as the launcher reads it. */
-typedef struct {
-    bool launcher; /* -launcher: show it even with "Start the game directly" on */
-    bool setup;    /* -setup: show it with the install chooser open */
-    bool edition;  /* -tft or -roc */
-    bool data;     /* -data <folder> */
-    bool editor;   /* -editor: the editor, when its module is here */
-    bool direct;   /* an argument that starts the game directly (launcher_direct) */
-} launcherArgs_t;
 
 /* Where the D-pad and arrow keys go from each control: up, down, left, right, as the page places them: the art
  * column's foot top to bottom (the editions, Play with its settings beside it, the updater's button), the pills and
@@ -45,7 +35,8 @@ static launcherItem_t const launcher_moves[NUM_LN][4] = {
     [LN_SETTINGS] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_NEWS },
     [LN_UPDATE] = { LN_PLAY, LN_UPDATE, LN_UPDATE, LN_NEWS },
     [LN_EDITOR] = { LN_EDITOR, LN_NEWS, LN_ROC, LN_CHANGE },
-    [LN_CHANGE] = { LN_CHANGE, LN_NEWS, LN_EDITOR, LN_CHANGE },
+    [LN_CHANGE] = { LN_CHANGE, LN_NEWS, LN_EDITOR, LN_MUTE },
+    [LN_MUTE] = { LN_MUTE, LN_NEWS, LN_CHANGE, LN_MUTE },
     [LN_NEWS] = { LN_CHANGE, LN_NEWS, LN_PLAY, LN_NEWS },
 };
 
@@ -56,25 +47,13 @@ static launcherItem_t const launcher_banner_moves[NUM_LN][4] = {
     [LN_SETTINGS] = { LN_TFT, LN_SETTINGS, LN_PLAY, LN_NEWS },
     [LN_UPDATE] = { LN_CHANGE, LN_NEWS, LN_TFT, LN_UPDATE },
     [LN_EDITOR] = { LN_EDITOR, LN_UPDATE, LN_ROC, LN_CHANGE },
-    [LN_CHANGE] = { LN_CHANGE, LN_UPDATE, LN_EDITOR, LN_CHANGE },
+    [LN_CHANGE] = { LN_CHANGE, LN_UPDATE, LN_EDITOR, LN_MUTE },
+    [LN_MUTE] = { LN_MUTE, LN_UPDATE, LN_CHANGE, LN_MUTE },
     [LN_NEWS] = { LN_UPDATE, LN_NEWS, LN_PLAY, LN_NEWS },
 };
 
 /* The window's own controls in the title bar, right to left: close, maximise (restore while maximised), minimise. */
 typedef enum { WC_CLOSE, WC_MAXIMIZE, WC_MINIMIZE, NUM_WC } windowControl_t;
-
-/* Start arguments that go straight into the game, past the launcher; a trailing '*' takes any argument it begins. */
-static cstring_t const launcher_direct[] = {
-    "-play",
-    "-data",
-    "-data=*",
-    "+map",
-    "+menu_*",
-    "+load",
-    "-connect",
-    "+connect",
-    "+test",
-};
 
 static cstring_t const launcher_setting_names[NUM_LS] = {
     "Start the game directly",
@@ -136,16 +115,6 @@ static bool launcher_active;   /* the launcher loop runs: its commands answer */
  * the editor wants the mouse and keyboard of Desktop Mode. */
 static bool CL_LauncherFindEditor(void) { return !CL_SetupGameMode() && CL_EditorPresent(); }
 
-bool CL_LauncherDirectArg(cstring_t arg) {
-    for (size_t i = 0; i < sizeof(launcher_direct) / sizeof(*launcher_direct); i++) {
-        cstring_t const d = launcher_direct[i];
-        size_t const n = strlen(d);
-        if (d[n - 1] == '*' ? !strncmp(arg, d, n - 1) : !strcmp(arg, d))
-            return true;
-    }
-    return false;
-}
-
 static void CL_LauncherFinish(void) {
     ln.done = true;
 }
@@ -205,11 +174,23 @@ static void CL_LauncherUpdateAction(void) {
     }
 }
 
+/* Toggle launcher audio (cl_launcher_music): stays silent when muting, plays a subtle confirmation click when unmuting. */
+static void CL_LauncherToggleAudio(void) {
+    bool const next = !Cvar_Integer("cl_launcher_music", 1);
+    Cvar_Set("cl_launcher_music", next ? "1" : "0");
+    ln.dirty = true;
+    if (next) CL_SkinClick();
+}
+
 /* One step of a settings row (dir -1 or 1); Done closes the dialog. The display (window, borderless, its size) is
  * the game's, in its own Options (Video, Display): the launcher has its own window and the editor its own. */
 static void CL_LauncherChangeSetting(int row, int dir) {
     static cstring_t const vars[LS_DONE] = { "cl_launcher", "cl_launcher_music", "cl_update_check" };
     (void)dir; /* on/off rows: either way flips them */
+    if (row == LS_MUSIC) {
+        CL_LauncherToggleAudio();
+        return;
+    }
     CL_SkinClick();
     if (row == LS_STATS) {
         CL_StatsOpen(false);
@@ -265,8 +246,12 @@ static bool CL_LauncherStarting(bool editor) {
 static void CL_LauncherActivate(int item) {
     if (!CL_LauncherEnabled(item)) return;
     if ((item == LN_ROC && !ln.tft) || (item == LN_TFT && ln.tft)) return;
-    CL_SkinClick();
     ln.press[item] = 1.0f;
+    if (item == LN_MUTE) {
+        CL_LauncherToggleAudio();
+        return;
+    }
+    CL_SkinClick();
     switch (item) {
     case LN_ROC: case LN_TFT: CL_LauncherEdition(item == LN_TFT); break;
     case LN_PLAY: CL_LauncherStart(false); break;
@@ -448,8 +433,19 @@ static float CL_LauncherPillIcon(int item, cstring_t label, float x, float y, ui
     });
 }
 
-/* The right stage over the live 3D scene: atmospheric vignette scrims, a sleek translucent top bar with Editor and
- * Change Folder pills, and the install status readout on the right. */
+/* 1-click mute/unmute icon pill beside Change Folder, delegated to CL_SetupMuteButton. */
+static float CL_LauncherDrawMute(float x, float y) {
+    uint32_t state = SB_ON;
+    if (ln.page && ln.focus == LN_MUTE && (ln.keys || look.have_controller)) state |= SB_FOCUS;
+    if (ln.page && ln.hover == LN_MUTE) state |= SB_HOVER;
+    return CL_SetupMuteButton(&(launcherMuteButton_t){
+        .x = x, .y = y, .state = state, .unmuted = Cvar_Integer("cl_launcher_music", 1) != 0,
+        .hover = ln.anim[LN_MUTE], .press = ln.press[LN_MUTE], .out_rect = &ln.rects[LN_MUTE],
+    });
+}
+
+/* The right stage over the live 3D scene: atmospheric vignette scrims, a sleek translucent top bar with Editor,
+ * Change Folder and Audio Mute pills, and the install status readout on the right. */
 static void CL_LauncherDrawPage(float W) {
     float const x = LN_ART_W + LN_M, y = LN_BAR_H + SETUP_PX(16), right = W - LN_M;
     bool const have = ln.install.roc;
@@ -461,7 +457,8 @@ static void CL_LauncherDrawPage(float W) {
         end = CL_LauncherPillIcon(LN_EDITOR, "Editor", x, y, ln.install.roc ? SB_ON : 0, true, LUI_ICON_EDITOR, false) +
               SETUP_PX(10);
     else ln.rects[LN_EDITOR] = (rect_t){ 0 };
-    end = CL_LauncherPillIcon(LN_CHANGE, "Change Folder", end, y, SB_ON, true, LUI_ICON_FOLDER, false) + SETUP_PX(24);
+    end = CL_LauncherPillIcon(LN_CHANGE, "Change Folder", end, y, SB_ON, true, LUI_ICON_FOLDER, false) + SETUP_PX(10);
+    end = CL_LauncherDrawMute(end, y) + SETUP_PX(24);
 
     if (have) WC3Data_Describe(&ln.install, line, sizeof(line));
     cstring_t const desc = have ? line : "No Warcraft III folder chosen";
@@ -539,6 +536,11 @@ static void CL_LauncherDraw(void) {
     CL_LauncherDrawGame(&status, &view);
     CL_LauncherDrawPage(W);
     CL_LauncherDrawNews(W, CL_LauncherDrawUpdateBanner(W, &status, &view), &status);
+    /* Draw the top-bar mute tooltip after the update banner and news card so it always stays on top of them. */
+    if (ln.page && (ln.hover == LN_MUTE || (ln.focus == LN_MUTE && (ln.keys || look.have_controller))))
+        CL_SetupTip(&ln.rects[LN_MUTE],
+                    Cvar_Integer("cl_launcher_music", 1) ? "Mute launcher audio (M)" : "Unmute launcher audio (M)",
+                    false);
     if (ln.modal_a > 0.01f) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 5, 7, 11, (uint8_t)(175 * ln.modal_a) });
     if (CL_StatsVisible()) CL_StatsDraw(W);
     else if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
@@ -610,6 +612,10 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
             if (st.can_look && !st.looking) Cmd_ExecuteString("update_check");
             break;
         }
+        case SDLK_m:
+            if (!event->key.repeat && !(event->key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)))
+                ln.press[LN_MUTE] = 1.0f, CL_LauncherToggleAudio();
+            break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: CL_LauncherActivate(ln.focus); break;
         case SDLK_PAGEUP: CL_NewsStep(-1); break;
         case SDLK_PAGEDOWN: CL_NewsStep(1); break;
@@ -798,18 +804,6 @@ static void CL_LauncherButton_f(void) {
     fprintf(stderr, "launcher_button: a, b, x, y, start, up, down, left or right\n");
 }
 
-static void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
-    *out = (launcherArgs_t){ 0 };
-    for (int i = 1; i < argc; i++) {
-        out->launcher |= !strcmp(argv[i], "-launcher");
-        out->setup |= !strcmp(argv[i], "-setup");
-        out->edition |= !strcmp(argv[i], "-tft") || !strcmp(argv[i], "-roc");
-        out->data |= !strcmp(argv[i], "-data") || !strncmp(argv[i], "-data=", 6);
-        out->editor |= !strcmp(argv[i], "-editor");
-        out->direct |= CL_LauncherDirectArg(argv[i]);
-    }
-}
-
 static float CL_LauncherScale(void) {
     float const set = (float)atof(Cvar_String("cl_launcher_scale", "0"));
     float const raw = set > 0 ? set : CL_DisplayScale();
@@ -947,7 +941,8 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
                                                 "0=start the game directly");
     Cvar_GetD("cl_launcher_expansion", "1", CVAR_ARCHIVE, "the launcher's edition: 1=The Frozen Throne when the "
                                                           "install has it, 0=Reign of Chaos");
-    Cvar_GetD("cl_launcher_music", "1", CVAR_ARCHIVE, "the launcher's music (the edition's main-menu theme): 1=on, 0=off");
+    Cvar_GetD("cl_launcher_music", "1", CVAR_ARCHIVE, "the launcher's audio (music, startup greeting and clicks): "
+                                                      "1=on, 0=muted");
     Cvar_GetD("cl_launcher_scale", "0", CVAR_ARCHIVE, "the launcher's UI scale (0=desktop scale, 1..4=override)");
     if (Cvar_Integer("dedicated", 0)) return LAUNCH_PLAY; /* a dedicated server never shows UI */
     CL_LauncherArgs(argc, argv, &args);

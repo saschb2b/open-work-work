@@ -680,6 +680,14 @@ TEST(sound, uisounds_slk_rows_become_named_kits_without_soundentries_dbc) {
     T_EQ(sound_test_reads, 2);
     S_PlaySoundByName("NoFiles");
     T_EQ(sound_test_reads, 2);
+    S_StopAllSounds();
+    S_PlaySoundByNameVolume("GlueScreenClick", 0.35f);
+    T_ASSERT(s.channels[0].active);
+    T_EQ(s.channels[0].bus, S_BUS_INTERFACE);
+    T_FEQ(s.channels[0].master_vol, (100.0f / 127.0f) * 0.35f, 0.001f);
+    S_StopAllSounds();
+    S_PlaySoundByNameVolume("GlueScreenClick", 0.0f);
+    T_ASSERT(!s.channels[0].active);
 
     S_StopAllSounds();
     FS_SLKFreeRows(sound_test_slk_schema, s.slk_rows, s.slk_row_count, sizeof(soundTestSlkRow_t));

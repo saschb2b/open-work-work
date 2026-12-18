@@ -8,6 +8,7 @@ void CL_MusicInit(void);
 void CL_MusicReset(void);
 void CL_MusicShutdown(void);
 void CL_MusicPlayMenu(cstring_t playlist);
+void CL_MusicPlayMenuFade(cstring_t playlist, int32_t fade_ms);
 void CL_MusicStopMenu(void);
 void CL_MusicUpdate(void);
 void CL_SoundFrame(void); /* cl_sound.c: the s_* cvars into the mixer, every frame */

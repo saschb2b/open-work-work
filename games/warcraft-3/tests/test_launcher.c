@@ -137,16 +137,27 @@ bool CL_ProcessTakeFailure(bool *editor, int *code) {
 /* The sound and music the launcher's skin plays (cl_launcher_skin.c): recorded. test_commands links no mixer; the
  * file player's stand-in is test_editor_sound.c's. */
 extern PATHSTR test_sound_played;
+extern float test_sound_volume;
 static PATHSTR lt_sound_named, lt_music;
 static uint32_t lt_music_stops;
 static int32_t lt_music_volume = -1;
-void S_PlaySoundByName(cstring_t name) { lt.sound_plays++, snprintf(lt_sound_named, sizeof(lt_sound_named), "%s", name); }
+void S_PlaySoundByNameVolume(cstring_t name, float scale) {
+    lt.sound_plays++, lt.sound_click_volume = scale;
+    snprintf(lt_sound_named, sizeof(lt_sound_named), "%s", name);
+}
+void S_PlaySoundByName(cstring_t name) { S_PlaySoundByNameVolume(name, 1.0f); }
+void S_SetMix(soundMix_t const *mix) { if (mix) lt.mix = *mix, lt.mix_sets++; }
 void CL_MusicInit(void) { if (!lt.audio_init_frame) lt.audio_init_frame = lt.frames; }
 void CL_MusicShutdown(void) {}
 void CL_MusicUpdate(void) {}
-void CL_MusicSetVolume(int32_t volume) { lt_music_volume = volume; }
-void CL_MusicPlayMenu(cstring_t playlist) { snprintf(lt_music, sizeof(lt_music), "%s", playlist); }
-void CL_MusicStopMenu(void) { lt_music_stops++, lt_music[0] = '\0'; }
+void CL_MusicSetVolume(int32_t volume) { lt_music_volume = lt.music_volume = volume; }
+void CL_MusicPlayMenuFade(cstring_t playlist, int32_t fade_ms) {
+    lt.music_fade_ms = fade_ms;
+    snprintf(lt_music, sizeof(lt_music), "%s", playlist);
+    snprintf(lt.music_playlist, sizeof(lt.music_playlist), "%s", playlist);
+}
+void CL_MusicPlayMenu(cstring_t playlist) { CL_MusicPlayMenuFade(playlist, 0); }
+void CL_MusicStopMenu(void) { lt_music_stops++, lt.music_stops++, lt_music[0] = lt.music_playlist[0] = '\0'; }
 /* client/cl_editor_lib.c's probe; the tests say whether the module is there, whatever the build tree holds. */
 bool CL_EditorPresent(void) { return lt.editor; }
 void CON_printf(cstring_t fmt, ...) { (void)fmt; }
@@ -257,7 +268,11 @@ void LT_Begin(ltStep_t step) {
     lt.timed_out = false, lt.step = step, lt.wait = NULL, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
     lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
     lt.running_game = lt.running_editor = 0, lt.fail_pending = lt.fail_editor = false, lt.fail_code = 0;
-    lt.sound_plays = 0, lt.audio_init_frame = 0, lt.display_scale = 1.0f, lt.http_post_hook = NULL;
+    lt.sound_plays = 0, lt.sound_file_volume = -1.0f, lt.sound_click_volume = -1.0f;
+    lt.music_volume = -1, lt.music_fade_ms = -1, lt.music_stops = 0, lt.music_playlist[0] = '\0';
+    lt.mix = (soundMix_t){ 0 }, lt.mix_sets = 0;
+    lt.audio_init_frame = 0, lt.display_scale = 1.0f, lt.http_post_hook = NULL;
+    test_sound_volume = -1.0f;
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");

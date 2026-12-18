@@ -91,6 +91,11 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
   opens the editor in this window once the data is mounted. Development builds and releases (as a preview) have the
   module; Steam Deck Game Mode never shows it. From the keyboard or D-pad it is right of Reign of Chaos; without it,
   right from Reign of Chaos goes on to Change Folder.
+- **Audio mute toggle**: a 36 px speaker pill right of Change Folder toggles launcher audio (`cl_launcher_music`,
+  shortcut `M`, synced with Settings > Music) in one click or with keyboard/gamepad focus. Unmuted shows a speaker
+  with curved sound waves; muted dims the speaker and replaces the waves with a red `X` and updates the hover/focus
+  tooltip ("Mute launcher audio (M)" / "Unmute launcher audio (M)"), so the state never relies on color or sound alone.
+  Muting goes silent immediately; unmuting plays a subtle click and gently fades the edition's music back in.
 - **The title bar** is the launcher's own: the window has no system frame (`re.SetWindowChrome`), the bar left of
   the controls moves the window (double-clicking it toggles maximise/restore), its edges resize it down to an 800 by
   450 minimum, and minimise, maximise (restore) and close sit at its right (`re.SetWindowState`), each named by a
@@ -106,7 +111,7 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 | Row | Storage | Values |
 |---|---|---|
 | Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
-| Music | `cl_launcher_music` | On (`1`): plays the edition's main-menu music while the launcher is focused |
+| Music | `cl_launcher_music` | On (`1`): enables launcher audio (quiet ambient music with 1.2 s fade-in while focused, attenuated startup greeting and subtle clicks); synced with the top-bar mute button |
 | Check for updates | `cl_update_check` | On (`1`): checks GitHub releases on startup (toggling On checks immediately) |
 | Usage statistics | `<home>/statistics` | Off until the player selects **Allow**. Opens the explanation again. |
 
@@ -157,7 +162,7 @@ default **Borderless** the launcher took the whole screen.
 Input: mouse (hover and click, the hand cursor over enabled controls only, a tooltip naming the square beside Play,
 clicking the dimmed backdrop outside Settings, the folder browser or the chooser when an install is chosen dismisses
 that dialog, and clicking disabled or already-selected controls stays silent); keyboard (arrows, `Tab` / `Shift+Tab`,
-Enter or Space, `F5` to check for updates or rescan in the chooser, `Ctrl+Q` / `Cmd+Q` to close; Escape backs out of
+Enter or Space, `M` to mute or unmute launcher audio, `F5` to check for updates or rescan in the chooser, `Ctrl+Q` / `Cmd+Q` to close; Escape backs out of
 a dialog and leaves the page as it is); controller (D-pad or Left Stick with repeat in `client/cl_launcher_pad.c`, A
 select, Start plays, X Change Folder, Y Settings, B quits; in Settings A changes and B closes). Leaving the window or losing focus clears stale hover highlights and
 tooltips immediately. The focus ring shows once a key or a controller moves the focus, not for the mouse, which a
@@ -233,13 +238,13 @@ launcher's own: the title bar says "Open Work Work".
 | Name | Warcraft III's | Used for |
 |---|---|---|
 | `logo` | `@MainMenuLogo`: `WarCraftIIILogo.mdl`, `WarCraftIIILogo_exp.mdl` | The animated logo at the column's head, a sprite (`re.DrawSprite`); the name in Friz without it |
-| `music`, `music_volume` | `@GlueMusic`: `Mainscreen.mp3`, `War3XMainScreen.mp3`; `0.4` | The menu music at 0.4 of the player's music volume, only while the launcher has the focus (behind the game it started it stops); Settings, Music turns it off (`cl_launcher_music`) |
+| `music`, `music_volume` | `@GlueMusic`: `Mainscreen.mp3`, `War3XMainScreen.mp3`; `0.14` | Quiet background ambience at 0.14 (~-17 dB) of the player's music volume with a 1.2 s fade-in (`CL_MusicPlayMenuFade`) on start, focus or edition switch; stops when unfocused, when Play starts the game, or when muted (`cl_launcher_music 0`) |
 | `font` | `@MasterFont`: Friz Quadrata | The logo's fallback, Play, headings, labels and pills; text stays Noto Sans |
 | `scene` | `MainMenu3D.mdx`, `MainMenu3D_exp.mdx` | The animated scene behind the art column |
 | `art`, `art_view` | The loading screens `Generic-Loading` (the world map) and the multiplayer Undead one (the Lich King), four tiles each | The band over the news; the view, "left top width" in fractions of the picture, picks its part |
 | `accent` | `168 112 32` (Lordaeron's gold), `36 110 176` (Northrend's ice) | Play, its settings, the chosen edition's bar, the column's edge and the band's trim |
-| `click` | `GlueScreenClick` (`UISounds.slk`) | Every press |
-| `start_sound` | `Units\Orc\Peon\PeonYes3.wav` | Played once, 0.4 s after the launcher opens: "Work, work." |
+| `click`, `click_volume` | `GlueScreenClick` (`UISounds.slk`); `0.35` | Subtle press feedback scaled by `S_PlaySoundByNameVolume` and the player's mixer (`s_mastervolume`, `s_uivolume`, `s_volume`); silenced when muted |
+| `start_sound`, `start_volume` | `Units\Orc\Peon\PeonYes3.wav`; `0.2` | Played once, 0.4 s after the launcher opens at 0.2 (~-14 dB) via `S_PlaySoundFileVolume`: "Work, work." Silenced when unfocused or muted (`cl_launcher_music 0`) |
 | `icon` | `GlueScreen-ROC-EditionButton-up.blp`, `GlueScreen-TFT-EditionButton-up.blp` | Framed 26 px edition crests in the left column's edition tiles |
 | `app_icon` | `open-work-work-icon.png` | Rounded 24 px Open Work Work crest beside "Open Work Work" in the title bar |
 
@@ -252,7 +257,9 @@ cursor support fall back to `re.DrawCursor` while focused. The archives are open
 `War3x.mpq` and `War3Patch.mpq` when present), the sound device with them (`S_Init`); `fs_expansion` follows the
 page's edition, because the file system hides `War3x.mpq` otherwise. Switching to a different Warcraft III folder
 mid-session unloads and remounts the new install's archives (without replaying the start greeting), and the start
-greeting is skipped if the window already lost focus before its 0.4 s delay elapses. When the launcher ends, the
+greeting is skipped if the window already lost focus or launcher audio is muted (`cl_launcher_music 0`) before its
+0.4 s delay elapses. The launcher also mirrors the player's saved Sound options (`s_mastervolume`, `s_volume`,
+`s_uivolume`, `s_dynamics`, `s_mono`) into the mixer (`CL_SkinApplyMix`) instead of running at full scale. When the launcher ends, the
 archives are closed again and `fs_expansion` is set as it was. Without an install the column is plain dark, the name
 written in Noto Sans, the accent blue, and nothing plays.
 

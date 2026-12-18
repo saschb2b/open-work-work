@@ -210,6 +210,39 @@ void CL_SetupIcon(launcherIcon_t icon, float cx, float cy, float size, color32_t
                           (color32_t){ color.r, color.g, color.b, (uint8_t)(color.a * 0.28f) });
         CL_SetupRoundFill(&(rect_t){ cx - h, cy - h, size, size }, h, color);
         break;
+    case LUI_ICON_AUDIO_ON:
+    case LUI_ICON_AUDIO_OFF: {
+        /* Speaker body + flared cone on the left, paired with curved sound waves (on) or a clear red X (off) so
+         * muted vs unmuted reads by both silhouette and contrast. */
+        float const bx = cx - h, bh = size * 0.34f, bw = size * 0.24f;
+        float const x0 = bx + bw * 0.85f, cw = size * 0.28f;
+        int const cols = MAX(5, (int)roundf(cw / MAX(look.px, SETUP_PX(0.8f))));
+        CL_SetupFill(bx, cy - bh * 0.5f, bw, bh, color);
+        for (int i = 0; i < cols; i++) {
+            float const f = (i + 0.5f) / cols, sh = bh + (size * 0.78f - bh) * f;
+            CL_SetupFill(x0 + cw * i / cols, cy - sh * 0.5f, cw / cols + look.px * 0.35f, sh, color);
+        }
+        if (icon == LUI_ICON_AUDIO_ON) {
+            float const ox = x0 + cw * 0.85f, r1 = size * 0.22f, r2 = size * 0.42f;
+            for (int i = 0; i < 7; i++) {
+                float const a = -0.82f + 1.64f * i / 6.0f;
+                CL_SetupFill(ox + cosf(a) * r1 - t * 0.5f, cy + sinf(a) * r1 - t * 0.5f, t, t, color);
+            }
+            for (int i = 0; i < 11; i++) {
+                float const a = -0.92f + 1.84f * i / 10.0f;
+                CL_SetupFill(ox + cosf(a) * r2 - t * 0.5f, cy + sinf(a) * r2 - t * 0.5f, t, t, color);
+            }
+        } else {
+            float const xc = cx + size * 0.28f, xs = size * 0.19f;
+            color32_t const slash = CL_SetupMix(SETUP_RED, SETUP_WHITE, 0.12f);
+            for (int i = 0; i < 9; i++) {
+                float const d = -xs + 2.0f * xs * i / 8.0f;
+                CL_SetupFill(xc + d - t * 0.55f, cy + d - t * 0.55f, t * 1.1f, t * 1.1f, slash);
+                CL_SetupFill(xc - d - t * 0.55f, cy + d - t * 0.55f, t * 1.1f, t * 1.1f, slash);
+            }
+        }
+        break;
+    }
     }
 }
 
@@ -472,6 +505,18 @@ float CL_SetupPillIcon(launcherPill_t const *pill) {
         CL_SetupIcon(pill->icon, icx, pill->y + h * 0.5f + pill->press * SETUP_PX(1), SETUP_PX(12), tc);
     }
     return pill->x + w;
+}
+
+/* 1-click mute/unmute icon pill beside Change Folder, matching the 36 px utility-bar pills; returns its right edge. */
+float CL_SetupMuteButton(launcherMuteButton_t const *mb) {
+    float const s = SETUP_PX(36);
+    *mb->out_rect = (rect_t){ mb->x, mb->y, s, s };
+    CL_SetupButtonEx(mb->out_rect, "", mb->state, mb->hover, mb->press);
+    color32_t const col = mb->unmuted ? CL_SetupMix((color32_t){ 220, 225, 234, 255 }, SETUP_WHITE, mb->hover)
+                                      : CL_SetupMix(SETUP_GREY, SETUP_WHITE, mb->hover * 0.55f);
+    CL_SetupIcon(mb->unmuted ? LUI_ICON_AUDIO_ON : LUI_ICON_AUDIO_OFF, mb->x + s * 0.5f,
+                 mb->y + s * 0.5f + mb->press * SETUP_PX(1), SETUP_PX(16), col);
+    return mb->x + s;
 }
 
 /* The Settings modal dialog: toggle rows with pill switches, explanatory note and accent Done button. */

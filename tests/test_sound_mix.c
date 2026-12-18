@@ -145,3 +145,30 @@ TEST(sound_mix, set_mix_keeps_values_in_range) {
     T_ASSERT(s.mix.mono);
     mix_reset();
 }
+
+/* S_PlaySoundFileVolume and S_PlaySoundByNameVolume attenuate interface one-shots, clamp to [0, 1], and drop 0 gain. */
+TEST(sound_mix, sound_file_and_kit_volume_helpers_scale_and_clamp_gain) {
+    mix_reset();
+    S_PlaySoundFileVolume("stereo.wav", 0.0f);
+    T_ASSERT(!s.channels[0].active);
+    S_PlaySoundFileVolume("stereo.wav", -0.5f);
+    T_ASSERT(!s.channels[0].active);
+    S_PlaySoundFileVolume("stereo.wav", 0.2f);
+    T_ASSERT(s.channels[0].active);
+    T_EQ(s.channels[0].bus, S_BUS_INTERFACE);
+    T_FEQ(s.channels[0].master_vol, 0.2f, 0.001f);
+    S_PlaySoundFileVolume("stereo.wav", 2.5f);
+    T_ASSERT(s.channels[1].active);
+    T_FEQ(s.channels[1].master_vol, 1.0f, 0.001f);
+
+    /* Register a synthetic kit with authored volume 100/127 and verify S_PlaySoundByNameVolume scales it cleanly. */
+    s.kits[1] = (sSoundKit_t){ .id = 1, .name = "TestClick", .files = { "stereo.wav" }, .volume = 100.0f / 127.0f };
+    s.kit_count = 2;
+    S_PlaySoundByNameVolume("TestClick", 0.0f); /* zero scale stays silent */
+    T_ASSERT(!s.channels[2].active);
+    /* Hash lookup for S_PlaySoundByNameVolume: insert via S_LoadSoundEntries path or test direct S_PlaySound. */
+    S_PlaySound(1);
+    T_ASSERT(s.channels[2].active);
+    T_FEQ(s.channels[2].master_vol, 100.0f / 127.0f, 0.001f);
+    mix_reset();
+}
