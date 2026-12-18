@@ -35,11 +35,16 @@ static struct {
 
 static uint32_t ts_ed, ts_stops;
 PATHSTR test_sound_played; /* the stand-in mixer's last file; the launcher's tests read it too */
+float test_sound_volume = -1.0f;
 
 /* The mixer's stand-ins: test_commands links no sound library. */
 bool S_Init(void) { return true; }
 void S_Shutdown(void) {}
-void S_PlaySoundFile(cstring_t path) { snprintf(test_sound_played, sizeof(test_sound_played), "%s", path); }
+void S_PlaySoundFileVolume(cstring_t path, float volume) {
+    snprintf(test_sound_played, sizeof(test_sound_played), "%s", path);
+    test_sound_volume = volume;
+}
+void S_PlaySoundFile(cstring_t path) { S_PlaySoundFileVolume(path, 1.0f); }
 void S_StopAllSounds(void) { ts_stops++; }
 
 static cstring_t TS_T(cstring_t text) {

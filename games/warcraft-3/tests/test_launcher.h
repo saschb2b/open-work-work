@@ -55,7 +55,15 @@ typedef struct {
     bool fail_pending;       /* CL_ProcessTakeFailure stand-in flag */
     bool fail_editor;        /* CL_ProcessTakeFailure stand-in editor flag */
     int fail_code;           /* CL_ProcessTakeFailure stand-in exit code */
-    uint32_t sound_plays;    /* S_PlaySoundByName calls (click sound) */
+    uint32_t sound_plays;    /* S_PlaySoundByName/Volume calls (click sound) */
+    float sound_file_volume; /* last volume passed to S_PlaySoundFileVolume */
+    float sound_click_volume; /* last scale passed to S_PlaySoundByNameVolume */
+    int32_t music_volume;    /* last volume passed to CL_MusicSetVolume (-1: none) */
+    int32_t music_fade_ms;   /* last fade_ms passed to CL_MusicPlayMenuFade (-1: none) */
+    uint32_t music_stops;    /* CL_MusicStopMenu calls */
+    PATHSTR music_playlist;  /* active playlist passed to CL_MusicPlayMenuFade */
+    soundMix_t mix;          /* last mix passed to S_SetMix */
+    uint32_t mix_sets;       /* S_SetMix calls */
     uint32_t audio_init_frame; /* frame on which CL_SkinInitAudio ran (0: not yet) */
     float display_scale;     /* CL_DisplayScale stand-in (0 -> 1.0) */
     ltStep_t step;

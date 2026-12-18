@@ -149,7 +149,9 @@ void S_LoadSoundEntries(void);
 void S_BeginRegistration(void);
 void S_EndRegistration(void);
 void S_RegisterSound(cstring_t path);
+void S_PlaySoundByNameVolume(cstring_t name, float scale);
 void S_PlaySoundFile(cstring_t path);
+void S_PlaySoundFileVolume(cstring_t path, float volume);
 void S_ForgetFile(cstring_t path);
 void S_PlaySoundAt(cstring_t path, vec2_t const *origin);
 void S_PlaySoundPacket(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume, float attenuation,

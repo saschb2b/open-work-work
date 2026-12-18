@@ -88,3 +88,33 @@ TEST(music_playback, stopping_during_fade_in_starts_at_the_current_gain) {
     T_ASSERT(!test_music_stream_paused);
     music_playback_cleanup();
 }
+
+/* Launcher menu music fades in smoothly from zero to its quiet ambient target on start and resume. */
+TEST(music_playback, menu_music_fade_in_ramps_smoothly_to_ambient_target) {
+    test_music_user_cvar = (cvar_t){ .name = "s_musicvolume", .value = 1.0f };
+    test_music_clock = 200;
+    CL_MusicInit();
+    CL_MusicSetVolume(17); /* ~0.14 of 127 */
+    CL_MusicPlayMenuFade("tests/resources/sound-test.mp3", 1200);
+    float const target = 17.0f / 127.0f;
+    T_FEQ(test_music_stream_volume, 0.0f, 0.001f);
+    test_music_clock += 600;
+    CL_MusicUpdate();
+    T_FEQ(test_music_stream_volume, target * 0.5f, 0.001f);
+    test_music_clock += 600;
+    CL_MusicUpdate();
+    T_FEQ(test_music_stream_volume, target, 0.001f);
+    /* Stopping and resuming restarts the fade-in ramp from zero instead of jumping abruptly. */
+    CL_MusicStopMenu();
+    test_music_clock += 100;
+    CL_MusicPlayMenuFade("tests/resources/sound-test.mp3", 1200);
+    T_FEQ(test_music_stream_volume, 0.0f, 0.001f);
+    test_music_clock += 600;
+    CL_MusicUpdate();
+    T_FEQ(test_music_stream_volume, target * 0.5f, 0.001f);
+    /* Plain CL_MusicPlayMenu starts at full target immediately (no fade). */
+    CL_MusicStopMenu();
+    CL_MusicPlayMenu("tests/resources/sound-test.mp3");
+    T_FEQ(test_music_stream_volume, target, 0.001f);
+    music_playback_cleanup();
+}

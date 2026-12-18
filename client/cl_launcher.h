@@ -45,6 +45,8 @@ typedef enum {
     LUI_ICON_FOLDER,
     LUI_ICON_LINK,
     LUI_ICON_PIP,
+    LUI_ICON_AUDIO_ON,
+    LUI_ICON_AUDIO_OFF,
 } launcherIcon_t;
 
 /* What the install chooser has to say to the launcher (CL_SetupState). */
@@ -108,6 +110,25 @@ typedef struct {
     uint32_t state;
     float hover, press;
 } launcherEditionTile_t;
+
+/* 1-click top-bar audio mute/unmute icon pill parameters for CL_SetupMuteButton (cl_launcher_draw.c). */
+typedef struct {
+    float x, y;
+    uint32_t state;
+    bool unmuted;
+    float hover, press;
+    rect_t *out_rect;
+} launcherMuteButton_t;
+
+/* The start's command line as the launcher reads it (CL_LauncherArgs, cl_launcher_size.c). */
+typedef struct {
+    bool launcher; /* -launcher: show it even with "Start the game directly" on */
+    bool setup;    /* -setup: show it with the install chooser open */
+    bool edition;  /* -tft or -roc */
+    bool data;     /* -data <folder> */
+    bool editor;   /* -editor: the editor, when its module is here */
+    bool direct;   /* an argument that starts the game directly (CL_LauncherDirectArg) */
+} launcherArgs_t;
 
 /* Glass action pill parameters for CL_SetupPillIcon (cl_launcher_draw.c). */
 typedef struct {
@@ -200,6 +221,7 @@ void CL_SetupTitleBar(launcherTitleBar_t const *tb);
 void CL_SetupSettingsModal(launcherSettingsDraw_t const *sd);
 void CL_SetupEditionTile(launcherEditionTile_t const *tile);
 float CL_SetupPillIcon(launcherPill_t const *pill);
+float CL_SetupMuteButton(launcherMuteButton_t const *mb);
 void CL_SetupStageScrim(float art_w, float bar_h, float header_h, float W);
 void CL_SetupCardArt(rect_t const *card, float art_h);
 /* cl_launcher_news.c: the right stage, including its local navigation and screenshot viewer. */
@@ -247,9 +269,10 @@ void CL_StatsStartPending(void);
 void CL_StatsDraw(float width);
 void CL_StatsInput(SDL_Event const *event);
 
-/* cl_launcher.c */
+/* cl_launcher.c / cl_launcher_size.c */
 void CL_LauncherUpdateView(updateStatus_t const *status, launcherUpdateView_t *out);
 bool CL_LauncherDirectArg(cstring_t arg);
+void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out);
 /* The launcher's window for the screen's free area (less the taskbar), in screen pixels: a window beside the others,
  * not the screen. 16:9 at the page's own 720-pixel grid scaled by the desktop UI scale (1..4), or half the area's
  * height on an unscaled 4K screen, clamped to nine tenths of the area each way. fill (Steam Deck Game Mode): the whole

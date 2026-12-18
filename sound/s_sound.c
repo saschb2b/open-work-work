@@ -183,7 +183,7 @@ static int S_WavSample(wavinfo_t const *w, uint8_t const *p) {
     union { uint32_t u; float f; } v;
 
     if (w->format != WAV_IEEE_FLOAT)
-        return w->bits == 8 ? (p[0] - 128) << 8 : (int16_t)S_LE16(p + w->bits / 8 - 2);
+        return w->bits == 8 ? ((int)p[0] - 128) * 256 : (int16_t)S_LE16(p + w->bits / 8 - 2);
     v.u = S_LE32(p);
     return v.f >= 1.0f ? 32767 : v.f > -1.0f ? (int)(v.f * 32767.0f) : -32767;
 }
@@ -1028,26 +1028,35 @@ static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, boo
  * Public API
  * ========================================================================= */
 
-void S_PlaySound(uint32_t kit_id) {
-    if (!s.initialized || kit_id == 0 || kit_id >= S_MAX_KITS) return;
+static float S_Unit(float value) { return MAX(0.0f, MIN(value, 1.0f)); }
+
+static void S_PlayKitScaled(uint32_t kit_id, float scale) {
+    float const gain = S_Unit(scale);
+    if (!s.initialized || kit_id == 0 || kit_id >= S_MAX_KITS || gain <= 0.0f) return;
     sSoundKit_t *k = &s.kits[kit_id];
     if (k->id != kit_id) return;
     k->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadKit(k), k->volume > 0.0f ? k->volume : 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE, NULL);
+    float const vol = (k->volume > 0.0f ? k->volume : 1.0f) * gain;
+    S_StartSound(S_LoadKit(k), vol, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE, NULL);
 }
 
-void S_PlaySoundByName(cstring_t name) {
+void S_PlaySound(uint32_t kit_id) { S_PlayKitScaled(kit_id, 1.0f); }
+
+/* Play a named UISounds.slk kit scaled by an explicit linear gain (0..1). */
+void S_PlaySoundByNameVolume(cstring_t name, float scale) {
     static char last_missing[64];
-    if (!s.initialized || !name || !*name) return;
+    if (!s.initialized || !name || !*name || S_Unit(scale) <= 0.0f) return;
     sHashNode_t *n = S_FindByName(name);
     if (n) {
-        S_PlaySound(n->kit_id);
+        S_PlayKitScaled(n->kit_id, scale);
     } else if (strcmp(last_missing, name)) {
         /* Name each unresolved sound once so missing kit data is visible without flooding stderr. */
         snprintf(last_missing, sizeof(last_missing), "%s", name);
         fprintf(stderr, "[sound] warning: no sound kit named '%s'\n", name);
     }
 }
+
+void S_PlaySoundByName(cstring_t name) { S_PlaySoundByNameVolume(name, 1.0f); }
 
 /* Preload a server-configstring sound so playback never blocks on archive I/O. */
 void S_RegisterSound(cstring_t path) {
@@ -1082,14 +1091,17 @@ void S_RegisterSound(cstring_t path) {
     if (!s.registering) S_LoadSfx(sfx);
 }
 
-/* Play a sound by raw MPQ-relative path — non-positional (voice, UI, JASS). */
-void S_PlaySoundFile(cstring_t path) {
-    if (!s.initialized || !path || !*path) return;
+/* Play a sound by raw MPQ-relative path at an explicit linear gain (0..1) — non-positional (voice, UI, JASS). */
+void S_PlaySoundFileVolume(cstring_t path, float volume) {
+    float const gain = S_Unit(volume);
+    if (!s.initialized || !path || !*path || gain <= 0.0f) return;
     sfx_t *sfx = S_FindSfx(path, true);
     if (!sfx) return;
     sfx->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadSfx(sfx), 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE, NULL);
+    S_StartSound(S_LoadSfx(sfx), gain, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE, NULL);
 }
+
+void S_PlaySoundFile(cstring_t path) { S_PlaySoundFileVolume(path, 1.0f); }
 
 /* A sound file has new bytes, or is gone (the map editor's import): its decoded sound, and a failure remembered for
  * it, are let go so the next play reads the file again. A channel playing the old sound ends first, under the mixer's
@@ -1334,8 +1346,6 @@ void S_MuteSounds(uint16_t flags) { s.muted_flags = flags; }
 static soundBus_t S_PolicyBus(uint16_t flags) {
     return flags & (SOUND_VOICE | SOUND_RESPONSE) ? S_BUS_VOICE : flags & SOUND_INTERFACE ? S_BUS_INTERFACE : S_BUS_EFFECTS;
 }
-
-static float S_Unit(float value) { return MAX(0.0f, MIN(value, 1.0f)); }
 
 void S_SetMix(soundMix_t const *mix) {
     soundMix_t next = { .master = S_Unit(mix->master), .mono = mix->mono,
