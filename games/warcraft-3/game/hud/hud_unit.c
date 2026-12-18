@@ -585,22 +585,12 @@ static bool G_AncientAbilityVisible(edict_t const *unit, ability_t const *abilit
     return S_AncientAbilityAvailable(unit, ability);
 }
 
+/* Retail 1.29.2 (#2786): CmdBuild stays visible whenever ubui has a valid target and build was not removed via
+ * UnitRemoveAbility, even when SetPlayerTechMaxAllowed caps every target to 0 (the submenu then opens empty). */
 bool G_UnitHasBuildMenu(edict_t const *unit) {
-    UnitProfile_t const *profile = unit ? G_UnitProfile(unit->class_id) : NULL;
     gameClient_t *client = unit ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
-
-    if (!profile || !profile->builds || !*profile->builds || !client ||
-        client->ps.number != unit->s.player) return false;
-    PARSE_LIST(profile->builds, build, parse_segment) {
-        uint32_t building_id = 0;
-        char reason[128];
-        if (strlen(build) != 4) continue;
-        memcpy(&building_id, build, sizeof(building_id));
-        buildCommandState_t const state = G_GetBuildCommandState(client, (edict_t *)unit,
-                                                                  building_id, reason, sizeof(reason));
-        if (state != BUILD_COMMAND_ABSENT && state != BUILD_COMMAND_HIDDEN) return true;
-    }
-    return false;
+    return client && client->ps.number == unit->s.player &&
+           !G_ActorSkillRemoved(unit, BZ_NEUTRAL_BUILD) && S_UnitHasAuthoredBuilds(unit);
 }
 
 static bool G_HasCommandRawcode(gameCommandButton_t const *buttons, uint8_t count, uint32_t code) {
@@ -900,8 +890,9 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
         G_RepairAbilityDataTrace(ent, code);
         G_RepairCommandTrace(ent, code, "consider", ability, S_AbilityHasCommand(ability), false);
     }
-    if (!S_AbilityHasCommand(ability) || !G_AncientAbilityVisible(ent, ability) ||
-        strlen(code) != 4 || *count >= max_buttons) {
+    /* Retail 1.29.2 emits CmdBuild solely from ubui; explicit A?bu (or w3a copies) in uabi never emit a button (#2786). */
+    if (!S_AbilityHasCommand(ability) || ability->proc == CAbilityBuild ||
+        !G_AncientAbilityVisible(ent, ability) || strlen(code) != 4 || *count >= max_buttons) {
         if (G_IsRepairDiagnosticRawcode(code))
             G_RepairCommandTrace(ent, code, "filtered-command-or-capability", ability,
                                  S_AbilityHasCommand(ability) && G_AncientAbilityVisible(ent, ability), false);

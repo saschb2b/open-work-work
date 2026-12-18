@@ -4093,7 +4093,9 @@ TEST(wc3_building, mobile_builders_keep_race_build_menu_button) {
     free_slk_rows(balance_rows);
 }
 
-TEST(wc3_building, build_menu_button_is_hidden_when_every_build_is_hidden) {
+/* Retail 1.29.2 (#2786, builder-cards.w3x panel 10): CmdBuild stays visible when SetPlayerTechMaxAllowed
+ * hides every entry in ubui; opening the submenu then yields zero buildable entries. */
+TEST(wc3_building, build_menu_button_stays_visible_when_every_build_is_hidden) {
     static char const profile_slk[] =
         "ID;PWXL;N;EBB;Y2;X2\n"
         "C;Y1;X1;K\"id\"\nC;Y1;X2;K\"Builds\"\n"
@@ -4102,7 +4104,7 @@ TEST(wc3_building, build_menu_button_is_hidden_when_every_build_is_hidden) {
     uint32_t const barracks = MAKEFOURCC('h','b','a','r');
     slkTestData_t *rows = parse_slk_string(profile_slk);
     slkTestData_t *old = G_SetProfileRows(rows);
-    gameCommandButton_t buttons[16];
+    gameCommandButton_t buttons[16], menu[12];
     uint32_t const button_capacity = sizeof(buttons) / sizeof(buttons[0]);
     edict_t *worker;
     uint8_t count;
@@ -4115,10 +4117,11 @@ TEST(wc3_building, build_menu_button_is_hidden_when_every_build_is_hidden) {
     G_SetPlayerTechMaxAllowed(client, barracks, 0);
 
     T_EQ(G_GetBuildCommandState(client, worker, barracks, NULL, 0), BUILD_COMMAND_HIDDEN);
-    T_ASSERT(!G_UnitHasBuildMenu(worker));
+    T_ASSERT(G_UnitHasBuildMenu(worker));
     count = G_GetCommandButtons(worker, buttons, button_capacity);
     FOR_LOOP(i, count) if (!strcmp(buttons[i].command, "CmdBuild")) found_build = true;
-    T_ASSERT(!found_build);
+    T_ASSERT(found_build);
+    T_EQ(G_BuildMenuButtons(client, worker, menu, 12), 0u);
 
     G_SetPlayerTechMaxAllowed(client, barracks, -1);
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
@@ -5976,6 +5979,7 @@ TEST(wc3_building, naga_build_dispatch_uses_worker_inside_construction) {
 
     setup_test_world();
     worker = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), -128.0f, -128.0f);
+    worker->stand = unit_stand;
     worker_data = *worker->data.UnitData;
     worker_data.race = STR_NAGA;
     worker->data.UnitData = &worker_data;
@@ -5995,28 +5999,23 @@ TEST(wc3_building, naga_build_dispatch_uses_worker_inside_construction) {
     T_ASSERT(G_GetConstruction(building)->worker_inside);
 }
 
-TEST(wc3_building, naga_build_custom_alias_resolves_to_agbu_semantics) {
+TEST(wc3_building, naga_build_custom_alias_resolves_to_agbu_code) {
     static const char ability_slk[] =
         "ID;PWXL;N;E\nB;X2;Y2;D0\n"
         "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\n"
         "C;X1;Y2;K\"A0NB\"\nC;X2;K\"AGbu\"\nE\n";
-    UnitAbilities_t abilities = { .abilList = "A0NB" };
     slkTestData_t *rows = parse_slk_string(ability_slk);
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
-    edict_t *worker;
-
-    setup_test_world();
-    worker = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 0, 0);
-    worker->data.UnitAbilities = &abilities;
 
     T_EQ(G_AbilityCode(MAKEFOURCC('A', '0', 'N', 'B')), BZ_NAGA_BUILD);
-    T_ASSERT(build_actor_has_base_ability(worker, BZ_NAGA_BUILD));
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }
 
-TEST(wc3_building, naga_build_ability_overrides_non_naga_race_dispatch) {
+/* Retail 1.29.2 (#2786, builder-mech.w3x human_AGbu): UnitData.race alone selects construction style,
+ * so a Human-race worker carrying AGbu still starts Human construction instead of Naga worker-inside. */
+TEST(wc3_building, human_race_with_naga_build_ability_keeps_human_dispatch) {
     gameClient_t *client = &game.clients[0];
     UnitData_t worker_data;
     UnitProfile_t profile = { .builds = "hbar" };
@@ -6027,6 +6026,7 @@ TEST(wc3_building, naga_build_ability_overrides_non_naga_race_dispatch) {
 
     setup_test_world();
     worker = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), -128.0f, -128.0f);
+    worker->stand = unit_stand;
     worker_data = *worker->data.UnitData;
     worker_data.race = STR_HUMAN;
     worker->data.UnitData = &worker_data;
@@ -6042,7 +6042,7 @@ TEST(wc3_building, naga_build_ability_overrides_non_naga_race_dispatch) {
     build_build(worker);
     FILTER_EDICTS(ent, ent->inuse && ent->s.class_id == barracks && ent != worker) building = ent;
     T_NOT_NULL(building);
-    T_EQ(G_GetConstruction(building)->type, CONSTRUCTION_NAGA);
+    T_EQ(G_GetConstruction(building)->type, CONSTRUCTION_HUMAN);
 }
 
 TEST(wc3_building, orc_build_dispatch_hides_peon_with_shared_repair_ability) {
@@ -6056,6 +6056,7 @@ TEST(wc3_building, orc_build_dispatch_hides_peon_with_shared_repair_ability) {
 
     setup_test_world();
     worker = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), -128.0f, -128.0f);
+    worker->stand = unit_stand;
     worker_data = *worker->data.UnitData;
     worker_data.race = STR_ORC;
     worker->data.UnitData = &worker_data;
@@ -6076,7 +6077,9 @@ TEST(wc3_building, orc_build_dispatch_hides_peon_with_shared_repair_ability) {
     T_ASSERT(worker->s.renderfx & RF_HIDDEN);
 }
 
-TEST(wc3_building, legacy_custom_worker_construction_progresses_from_zero_health) {
+/* Retail 1.29.2 (#2786, builder-mech.w3x): non-melee/unknown race builders use Neutral/Naga worker-inside
+ * construction starting at 10% max life (never 0 / dead) and advance autonomously over buildTime. */
+TEST(wc3_building, custom_race_worker_construction_starts_worker_inside_at_start_life) {
     gameClient_t *client = &game.clients[0];
     UnitData_t worker_data;
     UnitBalance_t building_balance;
@@ -6087,12 +6090,12 @@ TEST(wc3_building, legacy_custom_worker_construction_progresses_from_zero_health
 
     setup_test_world();
     worker = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), -128.0f, -128.0f);
+    worker->stand = unit_stand;
     worker_data = *worker->data.UnitData;
     worker_data.race = "custom";
     worker->data.UnitData = &worker_data;
     worker->data.UnitProfile = &profile;
     worker->s.player = client->ps.number;
-    worker->stand = unit_stand;
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = G_UnitBalance(barracks)->goldCost;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = G_UnitBalance(barracks)->lumberCost;
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
@@ -6102,21 +6105,22 @@ TEST(wc3_building, legacy_custom_worker_construction_progresses_from_zero_health
     build_build(worker);
     building = worker->build;
     T_NOT_NULL(building);
-    if (building) {
+    T_NOT_NULL(building ? G_GetConstruction(building) : NULL);
+    if (building && G_GetConstruction(building)) {
+        float const start_hp = building->health.value;
         building_balance = *building->data.UnitBalance;
-        building_balance.buildTime = 1000;
+        building_balance.buildTime = 10;
         building->data.UnitBalance = &building_balance;
+        T_EQ(G_GetConstruction(building)->type, CONSTRUCTION_NAGA);
+        T_ASSERT(G_GetConstruction(building)->worker_inside);
+        T_ASSERT((worker->s.renderfx & RF_HIDDEN) != 0);
+        T_ASSERT(building->build == building);
+        T_ASSERT(!M_IsDead(building));
+        T_FEQ(start_hp, building->health.max_value * 0.1f, 0.5f);
+        level.time += FRAMETIME;
+        G_RunEntities();
+        T_ASSERT(building->health.value > start_hp);
     }
-    T_ASSERT(building && building->build == building);
-    T_ASSERT(building && M_IsDead(building));
-    T_ASSERT(worker->currentmove && worker->currentmove->think);
-    T_ASSERT(building && building->data.UnitBalance && building->data.UnitBalance->buildTime > 0);
-    T_ASSERT(building && building->health.max_value > 0.0f);
-
-    if (worker->currentmove && worker->currentmove->think)
-        worker->currentmove->think(worker);
-    T_ASSERT(building && !M_IsDead(building));
-    T_ASSERT(building && building->health.value > 0.0f);
 }
 
 TEST(wc3_building, removing_orc_construction_releases_internal_worker) {

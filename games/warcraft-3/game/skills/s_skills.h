@@ -17,8 +17,14 @@ void impale_wave_think(edict_t *wave);
 void S_ChannelThink(edict_t *thinker);
 void M_GetEntityMatrix(entityState_t const *entity, mat4_t *matrix); /* s_attack.c */
 void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim); /* s_build.c: a build cursor's preview */
-bool build_actor_has_base_ability(edict_t *ent, uint32_t base_code); /* s_build.c */
-#define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; the Naga Build base (s_build.c)
+bool S_UnitHasAuthoredBuilds(edict_t const *unit); /* s_build.c: non-empty 4-char Builds (ubui) entry */
+#define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; Naga Build rawcode
+#define BZ_NEUTRAL_BUILD MAKEFOURCC('A', 'N', 'b', 'u') // ability id; Neutral Build / shared removed-build sentinel
+static inline bool S_IsBuildAbilityCode(uint32_t code) {
+    return code == MAKEFOURCC('A', 'H', 'b', 'u') || code == MAKEFOURCC('A', 'O', 'b', 'u') ||
+           code == MAKEFOURCC('A', 'U', 'b', 'u') || code == MAKEFOURCC('A', 'E', 'b', 'u') ||
+           code == BZ_NAGA_BUILD || code == BZ_NEUTRAL_BUILD;
+}
 #define BZ_AATK MAKEFOURCC('A','a','t','k') // ability id; Attack, held through weapsOn, removable by script (s_attack.c)
 void G_ActorRestoreAttack(edict_t *ent); /* s_harvest_lumber.c: a Hero morph's way to give back a removed Attack */
 #define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
