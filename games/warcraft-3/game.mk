@@ -225,7 +225,8 @@ ifeq ($(OS),Windows_NT)
 WINDRES ?= windres
 APP_RES := $(BIN_DIR)/openwarcraft3-res.o
 APP_RES_NUMS := $(shell printf '%s' '$(OWW_VERSION)' | sed -E 's/^([0-9]+)\.([0-9]+)\.([0-9]+).*/\1,\2,\3,0/;t;s/.*/0,0,0,0/')
-$(APP_RES): dist-scripts/windows/openwarcraft3.rc dist-scripts/windows/open-work-work.ico $(VERSION_BUILD_CONFIG) | $(BIN_DIR)
+$(APP_RES): dist-scripts/windows/openwarcraft3.rc dist-scripts/windows/open-work-work.ico \
+            dist-scripts/windows/openwarcraft3.manifest $(VERSION_BUILD_CONFIG) | $(BIN_DIR)
 	$(WINDRES) -I dist-scripts/windows -DBZ_VERSION_TOKEN=$(OWW_VERSION) -DBZ_VERSION_NUMS=$(APP_RES_NUMS) -O coff -i $< -o $@
 endif
 

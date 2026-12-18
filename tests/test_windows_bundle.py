@@ -14,6 +14,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "dist-scripts/windows/bundle_mingw_dlls.sh"
@@ -44,6 +45,20 @@ case "$2" in
     *) printf '%s\n' "$2" ;;
 esac
 """
+
+
+class WindowsPathTests(unittest.TestCase):
+    def test_launcher_uses_picker_encoding_for_archive_paths(self):
+        windows = ROOT / "dist-scripts/windows"
+        resource = (windows / "openwarcraft3.rc").read_text(encoding="utf-8")
+        # Process manifest resource 1, RT_MANIFEST (24). Without it, an ANSI
+        # lookup can interpret the picker's UTF-8 bytes for ö as two letters.
+        match = re.search(r'^1\s+24\s+"([^"]+)"', resource, re.MULTILINE)
+        self.assertIsNotNone(match, "Missing application manifest")
+        manifest = ET.parse(windows / match.group(1))
+        settings = "{urn:schemas-microsoft-com:asm.v3}"
+        codepage = "{http://schemas.microsoft.com/SMI/2019/WindowsSettings}activeCodePage"
+        self.assertEqual(manifest.findtext(f"{settings}application/{settings}windowsSettings/{codepage}"), "UTF-8")
 
 
 class WindowsBundleTests(unittest.TestCase):
