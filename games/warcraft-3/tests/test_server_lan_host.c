@@ -61,3 +61,22 @@ TEST(server_lan_host, a_backslash_in_the_name_cannot_start_a_key) {
     SV_LanInfoText(text, sizeof(text));
     T_ASSERT(slh_has(text, "\\host\\ho/sty"));
 }
+
+/* A map in a deep folder keeps its whole path, and the keys behind it stay in the reply (issue #2910). The path was cut
+ * at 79 characters, so a browser's row named no map. */
+TEST(server_lan_host, the_reply_carries_the_whole_map_path) {
+    char text[1024], pair[MAX_PATHLEN + 16];
+
+    slh_lobby();
+    slh_client(0, "hosty", true);
+    memset(svs.lobby.map_path, 'm', sizeof(svs.lobby.map_path) - 1);
+    memcpy(svs.lobby.map_path, "Maps/epicwar/", 13);
+    memcpy(svs.lobby.map_path + sizeof(svs.lobby.map_path) - 5, ".w3x", 4);
+    memset(svs.lobby.map_name, 'n', sizeof(svs.lobby.map_name) - 1);
+    svs.lan_session = 0x101;
+    SV_LanInfoText(text, sizeof(text));
+    snprintf(pair, sizeof(pair), "\\mapname\\%s", svs.lobby.map_path);
+    T_ASSERT(slh_has(text, pair));
+    T_ASSERT(slh_has(text, "\\host\\hosty"));
+    T_ASSERT(slh_has(text, "\\session\\0000000000000101"));
+}

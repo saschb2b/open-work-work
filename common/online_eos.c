@@ -21,7 +21,7 @@ typedef struct {
 
 /* A map's CRC as last read from disk, so a search does not read every listed map again (Online_MapState). */
 typedef struct {
-    char path[80];
+    PATHSTR path;
     uint32_t crc;
     bool present;
 } onlineMapCRC_t;
@@ -660,8 +660,10 @@ void Online_Host(cstring_t map, cstring_t name, uint32_t players, uint32_t slots
     if (!online.enabled || !online.ready ||
         (!online.hosting && (online.operation_pending || online.updating || online.update_retry)) || online.leave_pending) return;
     if (!map || strlen(map) >= sizeof(online.hosted.mapname) || !slots || slots > ONLINE_MAX_MEMBERS) {
-        snprintf(online.status, sizeof(online.status), "This map's room settings cannot be published.");
-        fprintf(stderr, "EOS invalid game metadata\n"); online.update_retry = 5000; return;
+        /* the server's path is a PATHSTR, which mapname holds whole, so a player can only meet the slot count */
+        snprintf(online.status, sizeof(online.status), "An Internet game needs 1 to %u open or human slots, not %u.",
+                 ONLINE_MAX_MEMBERS, slots);
+        fprintf(stderr, "EOS cannot list '%s' with %u slots\n", map ? map : "", slots); online.update_retry = 5000; return;
     }
     if (!online.hosting) {
         uint32_t crc;

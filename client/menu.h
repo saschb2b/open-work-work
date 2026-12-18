@@ -38,7 +38,7 @@ typedef enum {
 typedef struct {
     char address[64];
     char hostname[80];
-    char mapname[80];
+    PATHSTR mapname;
     uint32_t players;
     uint32_t maxPlayers;
     uint32_t speed;

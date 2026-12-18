@@ -60,3 +60,14 @@ TEST(online_game, remote_text_is_bounded_and_cannot_break_the_list) {
     T_ASSERT(Online_SetAttribute(&game, online_test_row("name"), "Tab\there\nand\rthere", 0));
     T_STREQ(game.hostname, "Tab here and there");
 }
+
+/* The map browser stores maps as Maps\epicwar\<category>\<map>\<file>, past 80 characters (issue #2910): a room takes
+ * every path the engine opens. The field was 80 bytes, so such a map's room was never published. */
+TEST(online_game, a_room_carries_the_longest_map_path_the_engine_opens) {
+    onlineGame_t game = {0};
+    PATHSTR path;
+    memset(path, 'm', sizeof(path) - 1); path[sizeof(path) - 1] = '\0';
+    memcpy(path, "Maps\\epicwar\\", 13), memcpy(path + sizeof(path) - 5, ".w3x", 4);
+    T_ASSERT(Online_SetAttribute(&game, online_test_row("map"), path, 0));
+    T_STREQ(game.mapname, path);
+}
