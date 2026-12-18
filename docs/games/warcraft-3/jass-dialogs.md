@@ -91,7 +91,7 @@ Quests and the Log share the dim and so the noon light. Test: `wc3_dialog_light.
 
 ## Layout
 
-`UI_JassDialogShow` (`games/warcraft-3/game/g_dialog.c`) clones the stock
+`UI_JassDialogShow` (`games/warcraft-3/game/script/g_dialog.c`) clones the stock
 `UI\FrameDef\UI\ScriptDialog.fdf` (identical in War3.mpq and War3x.mpq): a
 0.288 x 0.112 `DIALOG`, its backdrop, and `ScriptDialogText` (inherits
 `EscMenuTitleTextTemplate`, 0.015 font, `SetPoint TOP, "ScriptDialog", TOP, 0.0,
