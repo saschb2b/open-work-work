@@ -85,6 +85,7 @@ struct jass_function {
     token_t const *code;
     uint32_t (*nativefunc)(jass_t *j);
     uint32_t rawcode_mask, rawcode_order_mask; /* JASS_RAWCODE_* bits of the host table */
+    uint32_t script_id; /* public GetHandleId once wrapped by Condition/Filter/And/Or/Not */
     bool constant, native;
 };
 

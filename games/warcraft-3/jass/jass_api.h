@@ -193,6 +193,8 @@ handle_t jass_checkidentity(jass_t *j, int index, cstring_t type);
  * 1.29.2 does. NULL for any other handle. */
 int32_t const *jass_tovaluehandle(jass_t *j, int index);
 int32_t jass_gethandleid(jass_t *j, int index);
+/* The creation-order public ID captured on the handle ref, or 0 for non-identified handles. */
+uint32_t jass_handlestoredid(jass_t *j, int index);
 /* Mark a VM-owned, correctly typed handle unusable across all aliases. */
 void jass_invalidateownedhandle(jass_t *j, int index, cstring_t type);
 /* Shared by aliases of an owned handle; allocate on first use when size is nonzero. */
@@ -209,6 +211,9 @@ uint32_t  jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
  * hashtable entry does): once the object's storage holds another lifetime it names the removed object, like a
  * handle held in a variable since then. jass_pushlighthandle is this with the object's current serial. */
 uint32_t  jass_pushlifetimehandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial);
+/* Same as jass_pushlifetimehandle, preserving an explicit public script_id even after slot reuse. */
+uint32_t  jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, uint32_t script_id);
+uint32_t  jass_pushboolexpr(jass_t *j, struct jass_function const *func, cstring_t type);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 jasscoroutine_t *jass_startcoroutinebynameforplayer(jass_t *j, cstring_t name, struct playerState_s *player);
 bool   jass_callcoroutinebyname(jass_t *j, cstring_t name);

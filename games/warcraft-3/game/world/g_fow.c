@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "script/handle_ids.h"
 #include "skills/s_skills.h"
 #include "common/game_options.h"
 
@@ -1389,12 +1390,20 @@ fogModifier_t *G_FogModifierCreate(uint32_t player, uint32_t state, bool use_sha
                 .player = player,
                 .state = state,
                 .use_shared_vision = use_shared_vision,
+                .script_id = G_AllocJassObjectId(NULL),
             };
             return mod;
         }
     }
     fprintf(stderr, "G_FogModifierCreate: pool full (%u modifiers)\n", (unsigned)MAX_FOG_MODIFIERS);
     return NULL;
+}
+
+uint32_t G_FogModifierScriptId(handle_t value) {
+    uintptr_t const addr = (uintptr_t)value, base = (uintptr_t)g_fog_modifier_pool;
+    if (addr < base || addr - base >= sizeof(g_fog_modifier_pool) || (addr - base) % sizeof(fogModifier_t))
+        return 0;
+    return ((fogModifier_t const *)value)->script_id;
 }
 
 void G_FogModifierDestroy(fogModifier_t *mod) {

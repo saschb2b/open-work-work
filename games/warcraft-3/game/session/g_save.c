@@ -290,7 +290,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 150 saves detector contacts (native 290). */
 /* Browser version 151 retains individual channel damage deadlines (native 291). */
 /* Browser version 152 identifies non-homing splash shots in flight (native 292). */
-static uint32_t const save_version = 152;
+/* Browser version 153 stores unified consecutive script_id across all agent handles and JSVM 18 (native 293). */
+static uint32_t const save_version = 153;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -519,7 +520,8 @@ static uint32_t const save_version = 152;
 /* Version 290 retains contacts sampled by passive detectors. */
 /* Version 291 registers the per-recipient channel damage callback. */
 /* Version 292 preserves non-homing Missile Splash on the saved projectile. */
-static uint32_t const save_version = 292;
+/* Version 293 stores unified consecutive script_id across all agent handles and JSVM 18 (#1917). */
+static uint32_t const save_version = 293;
 
 #endif
 
@@ -702,6 +704,7 @@ static struct { cstring_t type; jassHandleDomain_t domain; } const jass_handle_d
 static field_t const jass_dialog_fields[] = {
     TF(jassDialog_t, inuse, F_INT),
     TF(jassDialog_t, id, F_INT),
+    TF(jassDialog_t, script_id, F_INT),
     TF(jassDialog_t, visible_players, F_INT),
     TF(jassDialog_t, message, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
@@ -710,6 +713,7 @@ static field_t const jass_dialog_fields[] = {
 static field_t const jass_dialog_button_fields[] = {
     TF(jassDialogButton_t, inuse, F_INT),
     TF(jassDialogButton_t, id, F_INT),
+    TF(jassDialogButton_t, script_id, F_INT),
     TF(jassDialogButton_t, dialog_id, F_INT),
     TF(jassDialogButton_t, hotkey, F_INT),
     TF(jassDialogButton_t, quit, F_INT),
@@ -722,6 +726,7 @@ static field_t const timer_dialog_fields[] = {
     F(gtimerdialog_s, timer, F_TIMER, 0, FIELD_NONE),
     F(gtimerdialog_s, inuse, F_INT),
     F(gtimerdialog_s, serial, F_INT),
+    F(gtimerdialog_s, script_id, F_INT),
     F(gtimerdialog_s, title_set, F_INT),
     F(gtimerdialog_s, title_color_set, F_INT),
     F(gtimerdialog_s, time_color_set, F_INT),
@@ -784,6 +789,7 @@ static field_t const save_event_fields[] = {
     F(gevent_s, limit_order, F_INT),
     F(gevent_s, inuse, F_INT),
     F(gevent_s, handle_generation, F_INT),
+    F(gevent_s, script_id, F_INT),
     F(gevent_s, generation_exhausted, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
@@ -801,7 +807,7 @@ static field_t const region_area_fields[] = {
 
 static field_t const region_fields[] = {
     F(gregion_s, inuse, F_INT),
-    F(gregion_s, generation, F_INT), F(gregion_s, exhausted, F_INT),
+    F(gregion_s, generation, F_INT), F(gregion_s, script_id, F_INT), F(gregion_s, exhausted, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -844,6 +850,7 @@ static field_t const trigger_fields[] = {
 static field_t const script_effect_fields[] = {
     TF(scriptEffect_t, entity, F_INT),
     TF(scriptEffect_t, serial, F_INT),
+    TF(scriptEffect_t, script_id, F_INT),
     TF(scriptEffect_t, creation, F_VECTOR),
     TF(scriptEffect_t, last, F_VECTOR),
     TF(scriptEffect_t, destroyed_at, F_INT),
@@ -882,6 +889,7 @@ static field_t const leaderboard_item_fields[] = {
 
 static field_t const leaderboard_fields[] = {
     F(gleaderboard_s, inuse, F_INT),
+    F(gleaderboard_s, script_id, F_INT),
     F(gleaderboard_s, displayed_clients, F_INT),
     F(gleaderboard_s, laid_out_clients, F_INT),
     F(gleaderboard_s, show_label, F_INT),
@@ -909,6 +917,7 @@ static field_t const multiboard_cell_fields[] = {
 static field_t const multiboard_fields[] = {
     F(gmultiboard_s, inuse, F_INT),
     F(gmultiboard_s, serial, F_INT),
+    F(gmultiboard_s, script_id, F_INT),
     F(gmultiboard_s, displayed_clients, F_INT),
     F(gmultiboard_s, laid_out_clients, F_INT),
     F(gmultiboard_s, minimized_clients, F_INT),
@@ -923,6 +932,7 @@ static field_t const multiboard_fields[] = {
 static field_t const multiboard_item_fields[] = {
     F(gmultiboarditem_s, inuse, F_INT),
     F(gmultiboarditem_s, refs, F_INT),
+    F(gmultiboarditem_s, script_id, F_INT),
     F(gmultiboarditem_s, board, F_INT),
     F(gmultiboarditem_s, row, F_INT),
     F(gmultiboarditem_s, col, F_INT),
@@ -956,11 +966,13 @@ static field_t const texttag_fields[] = {
 static field_t const hashtable_fields[] = {
     F(ghashtable_s, inuse, F_INT),
     F(ghashtable_s, retired, F_INT),
+    F(ghashtable_s, script_id, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
 static field_t const questitem_fields[] = {
     F(gquestitem_s, description, F_LSTRING),
+    F(gquestitem_s, script_id, F_INT),
     F(gquestitem_s, completed, F_INT),
     F(gquestitem_s, inuse, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
@@ -970,6 +982,7 @@ static field_t const quest_fields[] = {
     F(gquest_s, title, F_LSTRING),
     F(gquest_s, description, F_LSTRING),
     F(gquest_s, iconPath, F_LSTRING),
+    F(gquest_s, script_id, F_INT),
     F(gquest_s, discovered, F_INT),
     F(gquest_s, required, F_INT),
     F(gquest_s, completed, F_INT),
@@ -1052,6 +1065,8 @@ static field_t const level_fields[] = {
     F(level_locals, next_weather_id, F_INT),
     F(level_locals, weather_effects, F_STRUCT, MAX_WEATHER_EFFECTS, weather_fields),
     F(level_locals, next_lightning_id, F_INT),
+    F(level_locals, next_image_id, F_INT),
+    F(level_locals, next_ubersplat_id, F_INT),
     F(level_locals, lightning_effects, F_STRUCT, MAX_LIGHTNING_EFFECTS, lightning_fields),
     F(level_locals, quests, F_STRUCT, MAX_QUESTS, quest_fields),
     FC(level_locals, triggers, F_STRUCT, MAX_TRIGGERS, trigger_fields, num_triggers),
@@ -2758,6 +2773,7 @@ static bool ReadHashtableEntry(FILE *f, hashtableEntry_t *e) {
         }
         e->value.handle = G_LoadJassHandle(e->handle_type, (uint32_t)handle_id);
         e->serial = G_JassHandleSerial(e->value.handle, e->handle_type); /* the restored edict's lifetime, saved with it */
+        e->script_id = G_JassHostObjectId(e->value.handle, e->handle_type);
         return true;
     }
     default:
@@ -3335,6 +3351,49 @@ static void RebindEntityModels(edict_t *ent) {
         ent->unit_state->attack2.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[1].art);
 }
 
+static bool ValidateSavedObjectIds(void) {
+    if (level.last_jass_object_id && !G_JassObjectIdValid(level.last_jass_object_id)) {
+        fprintf(stderr, "WC3 LoadGame: invalid JASS object id cursor\n");
+        return false;
+    }
+    FOR_LOOP(i, level.num_timers) if (level.timers[i].script_id &&
+        (!level.timers[i].lifetime_serial || !G_JassObjectIdValid(level.timers[i].script_id))) {
+        fprintf(stderr, "WC3 LoadGame: invalid JASS timer identity at slot %u\n", (unsigned)i);
+        return false;
+    }
+    FOR_LOOP(i, level.num_triggers) if (level.triggers[i].script_id &&
+        (!level.triggers[i].lifetime_serial || !G_JassObjectIdValid(level.triggers[i].script_id))) {
+        fprintf(stderr, "WC3 LoadGame: invalid JASS trigger identity at slot %u\n", (unsigned)i);
+        return false;
+    }
+    FOR_LOOP(i, level.num_effects) if (level.effects[i].script_id && !G_JassObjectIdValid(level.effects[i].script_id))
+        return false;
+    FOR_LOOP(i, MAX_HASHTABLES) if (level.hashtables[i].inuse && level.hashtables[i].script_id &&
+        !G_JassObjectIdValid(level.hashtables[i].script_id)) return false;
+    FOR_LOOP(i, level.num_regions) if (level.regions[i].inuse && level.regions[i].script_id &&
+        !G_JassObjectIdValid(level.regions[i].script_id)) return false;
+    FOR_LOOP(i, MAX_EVENTS) if (level.events.handlers[i].inuse && level.events.handlers[i].script_id &&
+        !G_JassObjectIdValid(level.events.handlers[i].script_id)) return false;
+    FOR_LOOP(i, MAX_JASS_DIALOGS) if (level.dialogs[i].inuse && level.dialogs[i].script_id &&
+        !G_JassObjectIdValid(level.dialogs[i].script_id)) return false;
+    FOR_LOOP(i, MAX_JASS_DIALOG_BUTTONS) if (level.dialog_buttons[i].inuse && level.dialog_buttons[i].script_id &&
+        !G_JassObjectIdValid(level.dialog_buttons[i].script_id)) return false;
+    FOR_LOOP(i, MAX_MULTIBOARDS) if (level.multiboards[i].inuse && level.multiboards[i].script_id &&
+        !G_JassObjectIdValid(level.multiboards[i].script_id)) return false;
+    FOR_LOOP(i, MAX_MULTIBOARD_ITEMS) if (level.multiboard_items[i].inuse && level.multiboard_items[i].script_id &&
+        !G_JassObjectIdValid(level.multiboard_items[i].script_id)) return false;
+    FOR_LOOP(i, ARRAY_COUNT(level.leaderboards)) if (level.leaderboards[i]->inuse && level.leaderboards[i]->script_id &&
+        !G_JassObjectIdValid(level.leaderboards[i]->script_id)) return false;
+    FOR_LOOP(i, MAX_TIMERDIALOGS) if (level.timer_dialogs[i].inuse && level.timer_dialogs[i].script_id &&
+        !G_JassObjectIdValid(level.timer_dialogs[i].script_id)) return false;
+    FOR_LOOP(i, MAX_QUESTS) if (level.quests[i].inuse) {
+        if (level.quests[i].script_id && !G_JassObjectIdValid(level.quests[i].script_id)) return false;
+        FOR_LOOP(j, MAX_QUESTITEMS) if (level.quests[i].items[j].inuse && level.quests[i].items[j].script_id &&
+            !G_JassObjectIdValid(level.quests[i].items[j].script_id)) return false;
+    }
+    return true;
+}
+
 bool ReadGame(cstring_t filename) {
     FILE *f = fopen(filename, "rb");
     if (f) setvbuf(f, NULL, _IOFBF, SAVE_STREAM_BUFFER);
@@ -3400,19 +3459,7 @@ bool ReadGame(cstring_t filename) {
         fclose(f);
         return false;
     }
-    if (level.last_jass_object_id && !G_JassObjectIdValid(level.last_jass_object_id)) {
-        fprintf(stderr, "WC3 LoadGame: invalid JASS object id cursor\n"); fclose(f); return false;
-    }
-    FOR_LOOP(i, level.num_timers) if (level.timers[i].script_id &&
-        (!level.timers[i].lifetime_serial || !G_JassObjectIdValid(level.timers[i].script_id))) {
-        fprintf(stderr, "WC3 LoadGame: invalid JASS timer identity at slot %u\n", (unsigned)i);
-        fclose(f); return false;
-    }
-    FOR_LOOP(i, level.num_triggers) if (level.triggers[i].script_id &&
-        (!level.triggers[i].lifetime_serial || !G_JassObjectIdValid(level.triggers[i].script_id))) {
-        fprintf(stderr, "WC3 LoadGame: invalid JASS trigger identity at slot %u\n", (unsigned)i);
-        fclose(f); return false;
-    }
+    if (!ValidateSavedObjectIds()) { fclose(f); return false; }
     G_RebuildEventRegistryCache();
     /* A slot main() filled is live in the save, or the game retired it since (G_RetireEvent moves the generation on):
      * main()'s unit, trigger or timer went in play. Only region events were let through before, so any save past a
@@ -3483,6 +3530,10 @@ bool ReadGame(cstring_t filename) {
         if (!used) continue;
         if (!LoadBytes(f, &index, sizeof(index)) || index >= globals.max_edicts || !ReadEdict(f, g_edicts + index)) {
             fprintf(stderr, "WC3 LoadGame: failed at edict %d data\n", i); goto failed_entities;
+        }
+        if (g_edicts[index].script_id && !G_JassObjectIdValid(g_edicts[index].script_id)) {
+            fprintf(stderr, "WC3 LoadGame: invalid edict %u JASS identity %u\n", index, g_edicts[index].script_id);
+            goto failed_entities;
         }
     }
     if (!ReadPools(f)) { fprintf(stderr, "WC3 LoadGame: failed at lifecycle pools\n"); goto failed_entities; }

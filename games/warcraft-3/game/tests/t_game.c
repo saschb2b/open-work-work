@@ -7227,10 +7227,12 @@ TEST(wc3_save, removed_region_event_survives_map_registry_recreation) {
         "globals\n"
         "  trigger watchedTrigger = null\n"
         "  region watchedRegion = null\n"
+        "  integer removedRegionId = 0\n"
         "endglobals\n"
         "function main takes nothing returns nothing\n"
         "  set watchedTrigger = CreateTrigger()\n"
         "  set watchedRegion = CreateRegion()\n"
+        "  set removedRegionId = GetHandleId(watchedRegion)\n"
         "  call TriggerRegisterEnterRegion(watchedTrigger, watchedRegion, null)\n"
         "  call RemoveRegion(watchedRegion)\n"
         "endfunction\n"
@@ -7239,7 +7241,8 @@ TEST(wc3_save, removed_region_event_survives_map_registry_recreation) {
         "  call TriggerRegisterEnterRegion(watchedTrigger, watchedRegion, null)\n"
         "endfunction\n"
         "function verifyRemovedRegionRestored takes nothing returns nothing\n"
-        "  call BJassAssert(watchedRegion == null, \"removed region handle was restored\")\n"
+        "  call BJassAssert(watchedRegion != null and GetHandleId(watchedRegion) == removedRegionId, \"retired region keeps its id\")\n"
+        "  call BJassAssert(TriggerRegisterEnterRegion(watchedTrigger, watchedRegion, null) == null, \"retired region cannot register\")\n"
         "endfunction\n"));
     FOR_EACH_EVENT(evt) active_events++;
     T_EQ(active_events, 0);
@@ -8187,19 +8190,22 @@ TEST(wc3_save, rejects_script_identity_without_mutation) {
 }
 
 /* A unit removed before save has a stale edict pointer in its JASS global.
- * Save must succeed and the global must load back as null. */
+ * Save must succeed and the global must reload as a retired handle keeping its original ID (#1917). */
 TEST(wc3_save, stale_unit_handle_becomes_null_after_load) {
     cstring_t filename = Test_TempPath("wc3-stale-handle-save-test.bin");
     T_ASSERT(run_test_jass(
         "globals\n"
         "  unit killedUnit = null\n"
+        "  integer killedId = 0\n"
         "endglobals\n"
         "function main takes nothing returns nothing\n"
         "  set killedUnit = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
+        "  set killedId = GetHandleId(killedUnit)\n"
         "  call RemoveUnit(killedUnit)\n"
         "endfunction\n"
         "function verify takes nothing returns nothing\n"
-        "  call BJassAssert(killedUnit == null, \"stale handle should be null after load\")\n"
+        "  call BJassAssert(killedUnit != null and GetHandleId(killedUnit) == killedId, \"retired unit keeps its id after load\")\n"
+        "  call BJassAssert(GetUnitTypeId(killedUnit) == 0 and GetOwningPlayer(killedUnit) == null, \"retired unit stays dead\")\n"
         "endfunction\n"));
     T_ASSERT(WriteGame(filename));
     T_ASSERT(ReadGame(filename));

@@ -90,7 +90,10 @@ uint32_t SetUnitPositionLoc(jass_t *j) {
 }
 uint32_t GetUnitPositionLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return whichUnit ? jass_pushlighthandle(j, &whichUnit->s.origin2, "location") : jass_pushnullhandle(j, "location");
+    if (!whichUnit) return jass_pushnullhandle(j, "location");
+    API_ALLOC(vec2_t, location);
+    *location = whichUnit->s.origin2;
+    return 1;
 }
 uint32_t SetUnitMoveSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

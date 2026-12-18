@@ -88,7 +88,8 @@ uint32_t QuestCreateItem(jass_t *j) {
     if (!G_QuestValid(whichQuest)) return jass_pushnullhandle(j, "questitem");
     FOR_LOOP(i, MAX_QUESTITEMS) if (!whichQuest->items[i].inuse) {
         questItem_t *item = &whichQuest->items[i];
-        memset(item, 0, sizeof(*item)); item->inuse = true; whichQuest->num_items++;
+        memset(item, 0, sizeof(*item)); item->inuse = true; item->script_id = G_AllocJassObjectId(j);
+        whichQuest->num_items++;
         return jass_pushlighthandle(j, item, "questitem");
     }
     fprintf(stderr, "WC3: quest item slot limit %u reached\n", MAX_QUESTITEMS);

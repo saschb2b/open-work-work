@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "script/handle_ids.h"
 #include "skills/s_skills.h"
 #include "jass/jass.h"
 #include "units/inventory_size.h"
@@ -203,6 +204,7 @@ void SP_SpawnItem(edict_t *self) {
     self->movetype = MOVETYPE_NONE;
     self->targtype = TARG_ITEM;
     self->s.flags |= EF_GROUND_CONFORM;
+    if (!self->script_id) self->script_id = G_AllocJassObjectId(NULL);
     rec = G_AddItem(self);
     rec->carrier = NULL;
     rec->inventory_slot = -1;

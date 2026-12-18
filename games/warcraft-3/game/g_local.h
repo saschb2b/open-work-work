@@ -595,6 +595,7 @@ struct gregion_s {
     ARRAY(regionArea_t, areas);
     uint8_t inuse;
     uint32_t generation;
+    uint32_t script_id;
     uint8_t exhausted;
 };
 
@@ -1245,6 +1246,7 @@ typedef struct {
 typedef struct {
     bool inuse;
     uint32_t id; /* (generation << JASS_DIALOG_SLOT_BITS) | (slot + 1); kept after release to advance on reuse */
+    uint32_t script_id;
     uint32_t dialog_id;
     int32_t hotkey;
     bool quit;
@@ -1256,6 +1258,7 @@ typedef struct {
 typedef struct {
     bool inuse;
     uint32_t id; /* (generation << JASS_DIALOG_SLOT_BITS) | (slot + 1); kept after release to advance on reuse */
+    uint32_t script_id;
     uint32_t visible_players; /* client player numbers */
     char message[MAX_JASS_DIALOG_TEXT];
 } jassDialog_t;
@@ -1449,12 +1452,14 @@ typedef struct abilityLightningParams_s {
 typedef struct gtriggeraction_s {
     struct jass_function const *func;
     struct gtriggeraction_s *next;
+    uint32_t script_id;
 } gTriggerAction_t;
 
 /* Linked boolean condition callback owned by a trigger. */
 typedef struct gtriggercondition_s {
     struct jass_function const *expr;
     struct gtriggercondition_s *next;
+    uint32_t script_id;
 } gTriggerCondition_t;
 
 /* JASS trigger handle retaining action/condition chains and evaluation/execution counters. */
@@ -1486,7 +1491,7 @@ struct gtimerdialog_s {
     gtimer_t *timer;
     double real_time_end_ms; /* transient: zero uses the bound timer, negative hides digits */
     bool inuse;
-    uint32_t serial; /* level.board_serial at creation: the later of a board and a dialog draws on top */
+    uint32_t serial, script_id; /* level.board_serial at creation; public GetHandleId */
     bool title_set;
     bool title_color_set;
     bool time_color_set;
@@ -1510,7 +1515,7 @@ struct gleaderboarditem_s {
  * block so a JASS light handle never moves; id is its registry index (save id and PlayerSetLeaderboard target) and
  * stays with the block when DestroyLeaderboard frees it for reuse. */
 struct gleaderboard_s {
-    uint32_t id;
+    uint32_t id, script_id;
     bool inuse;
     uint32_t displayed_clients;
     uint32_t laid_out_clients; /* client slots it was laid out for; displayed but not laid out = not drawn (#485) */
@@ -1544,7 +1549,7 @@ struct gmultiboardcell_s {
  * G_FreeMultiboard and G_ClearMultiboardRegistry release it. */
 struct gmultiboard_s {
     bool inuse;
-    uint32_t serial; /* level.board_serial at creation: the later of a board and a dialog draws on top */
+    uint32_t serial, script_id; /* level.board_serial at creation; public GetHandleId */
     uint32_t displayed_clients;
     uint32_t laid_out_clients; /* client slots it was laid out for; displayed but not laid out = not drawn (#485) */
     uint32_t minimized_clients;
@@ -1557,7 +1562,7 @@ struct gmultiboard_s {
 /* Refcounted view into one multiboard cell; ReleaseItem frees the view, not the cell. */
 struct gmultiboarditem_s {
     bool inuse;
-    uint32_t refs;
+    uint32_t refs, script_id;
     int32_t board; /* registry index; -1 when the board was destroyed */
     int32_t row, col;
 };
@@ -1596,7 +1601,7 @@ typedef struct {
     /* HT_HANDLE only: G_JassHandleSerial of the value when it was saved (an edict's lifetime, 0 for other handles).
      * Load*Handle pushes it with the pointer, so a removed unit's entry names the removed unit, not its slot's next
      * occupant. Runtime only: the save writes such an entry as null and a load takes the restored edict's serial. */
-    uint32_t serial;
+    uint32_t serial, script_id; /* runtime-only lifetime serial and public GetHandleId captured at Save*Handle */
     union {
         int32_t integer;
         float real;
@@ -1610,6 +1615,7 @@ typedef struct {
 struct ghashtable_s {
     bool inuse;
     bool retired; /* whole flush leaves the registry handle reserved */
+    uint32_t script_id;
     uint32_t num_entries, capacity; /* capacity is runtime only; entries pointer is not in the level schema */
     hashtableEntry_t *entries;
 };
@@ -1617,6 +1623,7 @@ struct ghashtable_s {
 /* Script quest requirement text/completion state retained by its owning quest. */
 struct gquestitem_s {
     string_t description;
+    uint32_t script_id;
     bool completed;
     bool inuse;
 };
@@ -1627,7 +1634,7 @@ struct gquest_s {
     string_t description;
     string_t iconPath;
     questItem_t items[MAX_QUESTITEMS];
-    uint32_t num_items;
+    uint32_t num_items, script_id;
     bool discovered;
     bool required;
     bool completed;
@@ -2714,7 +2721,7 @@ struct edict_s {
     /* This slot's lifetime: G_InitEdict draws it from level.edict_serial, G_FreeEdict leaves it on the freed slot.
      * Unlike spawn_time (0 for every map-init unit and queue entry) it is unique, so a JASS handle records it
      * (jassref_t.serial) and stops naming the slot once it changed. */
-    uint32_t serial;
+    uint32_t serial, script_id; /* lifetime serial; public 0x100000+ GetHandleId for widgets (units/items/destructables) */
     /* 1 + the minimap tier of the creep camp this creep stood in when main() ended (G_StampInitialCreepCamps), 0 for
      * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
      * creep made later walks at enemy structures (creep_structure_walk, #1181). */
@@ -2932,7 +2939,7 @@ struct gevent_s {
     uint32_t since; /* level.events.write when registered: an event queued before it never reaches it (#937) */
     uint32_t limit_order; /* registration order for immediate player-state and variable limit callbacks */
     bool inuse;
-    uint32_t handle_generation;
+    uint32_t handle_generation, script_id;
     uint8_t generation_exhausted;
 };
 
@@ -3043,6 +3050,7 @@ typedef struct fogmodifier_s {
     vec2_t center;          /* used when !is_rect */
     float radius;            /* used when !is_rect */
     bool use_shared_vision, after_units, started;
+    uint32_t script_id;
 } fogModifier_t;
 
 
@@ -3282,7 +3290,7 @@ typedef struct {
 } playerSave_t;
 
 typedef struct {
-    uint32_t entity, serial; /* UINT32_MAX after DestroyEffect, serial stays with the handle */
+    uint32_t entity, serial, script_id; /* UINT32_MAX after DestroyEffect, serial/script_id stay with the handle */
     vec3_t creation, last;
     uint32_t destroyed_at;
     uint64_t timer_order; /* timers started later see expiry first on a tie */
@@ -3324,7 +3332,7 @@ struct level_locals {
     gweather_t weather_effects[MAX_WEATHER_EFFECTS];
     uint32_t next_weather_id;
     gLightning_t lightning_effects[MAX_LIGHTNING_EFFECTS];
-    uint32_t next_lightning_id;
+    uint32_t next_lightning_id, next_image_id, next_ubersplat_id;
     targetTint_t target_tints[MAX_PLAYERS][WC3_TARGET_TINTS]; /* transient Smart destructable tints, by player */
     uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */

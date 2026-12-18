@@ -537,6 +537,7 @@ uint32_t TriggerAddCondition(jass_t *j) {
     gTriggerCondition_t *condition = gi.MemAlloc(sizeof(gTriggerCondition_t));
     condition->expr = jass_checkhandle(j, 2, "boolexpr");
     condition->next = NULL;
+    condition->script_id = G_AllocJassObjectId(j);
     /* Evaluation follows the list in registration order. */
     PUSH_BACK(gTriggerCondition_t, condition, whichTrigger->conditions);
     if (QuestPeonStageDebugEnabled() && QuestPeonStageTrigger(whichTrigger)) {
@@ -583,6 +584,7 @@ uint32_t TriggerAddAction(jass_t *j) {
     gTriggerAction_t *action = gi.MemAlloc(sizeof(gTriggerAction_t));
     action->func = jass_checkcode(j, 2);
     action->next = NULL;
+    action->script_id = G_AllocJassObjectId(j);
     /* Dispatch starts each action in the order it was added. */
     PUSH_BACK(gTriggerAction_t, action, whichTrigger->actions);
     if (QuestPeonStageDebugEnabled() && QuestPeonStageTrigger(whichTrigger)) {

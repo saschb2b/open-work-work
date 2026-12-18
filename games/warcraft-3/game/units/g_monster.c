@@ -9,6 +9,7 @@
  * which advances the current animation frame and calls the active umove_t *think callback each game tick.
  */
 #include "g_local.h"
+#include "script/handle_ids.h"
 #include "units/acquisition.h"
 #include "units/death_timing.h"
 #include "units/unit_form.h"
@@ -657,6 +658,7 @@ void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
 }
 
 void SP_SpawnUnit(edict_t *self) {
+    if (!self->script_id) self->script_id = G_AllocJassObjectId(NULL);
     G_SpawnUnitForm(self, 0);
 }
 

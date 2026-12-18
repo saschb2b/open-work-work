@@ -60,17 +60,15 @@ handle ends its own way (`games/warcraft-3/jass/jdo.c`):
   (`core/g_utils.c`). It is not saved: a load rebuilds the groups and the script's handles together, so both start
   over at the same lifetime.
 
-Timers, groups, locations, triggers, forces and rects receive a public ID from a shared creation counter. A
-retired handle held in a script variable retains that ID without access to the old object or its replacement.
-On reload, the variable remains distinct from null and a fresh handle. An integer keyed by the old ID remains
-readable. A stored group handle whose lifetime ended still loads as null. These cases are covered by
-`wc3_jass_handle_ids.*`.
-
-The public sequence starts after the reserved player IDs, skips the legacy hashtable and event ranges, and
-ends before the region ID range. Pointer hashes for other families that fall in its range, the player
-range, or at zero are moved into the signed negative range. That fallback has no general uniqueness guarantee.
-Exact retail absolute IDs, text tags and other unmeasured handle families remain open in
-[#1917](https://github.com/saschb2b/open-work-work/issues/1917).
+All JASS agent handle families (units, items, destructables, timers, groups, locations, triggers, forces, rects,
+effects, dialogs, buttons, multiboards, multiboard items, leaderboards, quests, quest items, regions, fog
+modifiers, hashtables, gamecaches, sounds, camera setups, timer dialogs, item pools, boolexprs, trigger
+conditions/actions, and events) receive a public ID from one continuous monotonic `0x100000+` creation counter
+([#1917](https://github.com/saschb2b/open-work-work/issues/1917)). A retired handle held in a script variable
+retains that ID without access to the old object or its replacement, including across save/load. An integer
+keyed by the old ID remains readable, and a stale stored group or removed unit handle in a hashtable never
+aliases a later slot occupant. Non-agent graphical pools (`texttag` 99..0, `lightning`, `weathereffect`,
+`image`, `ubersplat`, `terraindeformation`) stay outside `0x100000+`. Covered by `wc3_jass_handle_ids.*`.
 
 ## Leaking costs
 
