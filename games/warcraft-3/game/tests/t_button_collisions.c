@@ -94,4 +94,21 @@ TEST(wc3_button_collisions, ordinary_unit_moves_a_colliding_ability_to_the_next_
     reset_entities(); setup_test_world();
 }
 
+TEST(wc3_button_collisions, trains_list_places_omitted_and_clashing_units_in_one_pass) {
+    /* Retail 1.29.2 (measured on custom Barracks): omitted Buttonpos defaults to 0,0 and clashing Trains
+     * entries resolve in one pass in list order (nrat 0, nmrl 1, nhar 2; Hpal 10, Otch 11, Nalc 9). */
+    gameCommandButton_t buttons[COMMAND_CARD_CELLS] = {
+        { .command = "rally", .x = 3, .y = 1 },
+        { .command = "nrat", .x = 0, .y = 0 },
+        { .command = "nmrl", .x = 0, .y = 0 },
+        { .command = "nhar", .x = 1, .y = 0 },
+        { .command = "Hpal", .x = 2, .y = 2 },
+        { .command = "Otch", .x = 2, .y = 2 },
+        { .command = "Nalc", .x = 3, .y = 2 },
+    };
+    uint8_t const cells[] = { 7, 0, 1, 2, 10, 11, 9 };
+    T_EQ(G_ResolveCommandButtonCollisions(buttons, 7, 0), 7);
+    BC_AssertCells(buttons, cells, 7);
+}
+
 #endif

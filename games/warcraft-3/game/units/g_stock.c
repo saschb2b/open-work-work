@@ -1243,23 +1243,23 @@ static bool G_BuildShopSelectUser(shopItemButtonsParams_t const *params, uint8_t
     edict_t *shop = params->shop;
     if (!G_ShopShowsMerchandise(params->client, shop) || !G_ShopHasSelectUser(shop) ||
         !G_BuildCommandButton(shop, "Anei", false, 0, button)) return false;
-    uint32_t const cell = G_CommandButtonCellBit(button);
-    if (!cell) return false;
-    FOR_LOOP(i, count) if (G_CommandButtonCellBit(&params->buttons[i]) == cell) return false;
+    if (!G_CommandButtonCellBit(button)) return false;
     strlcpy(button->command, SHOP_SELECT_USER_COMMAND, sizeof(button->command));
     if (!G_ShopUser(params->client, shop)) G_ShopPatronRequirement(button);
     return true;
 }
 
-/* The shop's card as 1.29.2 lays it out (command-card-layout.md#a-shops-card): the items in list order, one with no
- * Buttonpos at 0,0; then the sold units, first each one whose cell no earlier unit names, then the others in list
- * order; then a Tavern's dead Heroes. G_ResolveCommandButtonCollisions moves the clashing ones in that order. The
- * engine filled the cells in list order instead, so Poke War's Tavern showed its Pokemon out of place. */
+/* The shop's card as 1.29.2 lays it out (command-card-layout.md#a-shops-card): both sold items
+ * (Sellitems/Makeitems) and sold units (Sellunits) are placed in one pass in list order with omitted
+ * Buttonpos treated as 0,0, followed by Select Hero/Unit (Anei) and a Tavern's dead Heroes (Awaken)
+ * in the first free cells.
+ * Fix (#2815): Sellunits previously ran a two-pass reorder that gave later units with non-0,0 Buttonpos
+ * (such as Harpy Scout nhar at 1,0) priority over earlier colliding/omitted creeps, and Anei was dropped
+ * instead of shifting via CommandCard_Place when merchandise took (3,2). */
 uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
     gameCommandButton_t temp[12];
     shopItemButtonsParams_t sub;
     uint8_t count = 0, added;
-    uint32_t named = 0, first = 0;
 
     if (!params || !params->buttons || !params->max_buttons) return 0;
     memset(params->buttons, 0, sizeof(*params->buttons) * params->max_buttons);
@@ -1279,19 +1279,18 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
         sub.max_buttons = (uint8_t)MIN((uint32_t)(sizeof(temp) / sizeof(temp[0])), (uint32_t)(params->max_buttons - count));
         added = G_GetShopUnitButtons(&sub);
         FOR_LOOP(i, added) {
-            uint32_t const bit = G_CommandButtonCellBit(&temp[i]);
-            if (bit && !(named & bit)) named |= bit, first |= 1u << i;
+            params->buttons[count] = temp[i];
+            if (!G_CommandButtonCellBit(&temp[i])) params->buttons[count].x = params->buttons[count].y = 0;
+            count++;
         }
-        FOR_LOOP(pass, 2) FOR_LOOP(i, added) if ((first >> i & 1) != pass) params->buttons[count++] = temp[i];
     }
     /* A Tavern's dead Heroes follow its merchandise (Awaken, s_awaken.c); they were not on the card at all. */
     sub.buttons = params->buttons + count;
     sub.max_buttons = (uint8_t)(params->max_buttons - count);
     added = G_GetAwakenButtons(&sub);
     FOR_LOOP(i, added) params->buttons[count].x = params->buttons[count].y = UINT8_MAX, count++; /* first free cell */
-    count = G_ResolveCommandButtonCollisions(params->buttons, count, 0);
     if (count < params->max_buttons && G_BuildShopSelectUser(params, count)) ++count;
-    return count;
+    return G_ResolveCommandButtonCollisions(params->buttons, count, 0);
 }
 
 bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors) {

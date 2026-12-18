@@ -450,8 +450,9 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     if (presentation_code && !research) {
         int32_t const rx = G_AbilityPositionOverride(presentation_code, toggle_on ? ABILITY_ACTIVE_POS_X : ABILITY_POS_X);
         int32_t const ry = G_AbilityPositionOverride(presentation_code, toggle_on ? ABILITY_ACTIVE_POS_Y : ABILITY_POS_Y);
-        if (rx >= 0) x = (uint32_t)rx;
-        if (ry >= 0) y = (uint32_t)ry;
+        /* A single-axis JASS override on an ability omitting Buttonpos defaults the other axis to 0 rather than 255. */
+        if (rx >= 0) { x = (uint32_t)rx; if (y == UINT_MAX) y = 0; }
+        if (ry >= 0) { y = (uint32_t)ry; if (x == UINT_MAX) x = 0; }
     }
 
     UI_CopyString(button->art, sizeof(button->art), art_path);

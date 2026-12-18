@@ -2924,65 +2924,6 @@ void ShutdownUnitData(void) {
     FOR_LOOP(i, abilityConfigTableCount) Stb_IniCacheFree(abilityConfigTables + i);
 }
 
-/* Item icon, texts and name live in war3map.w3t. Only numeric fields reach the typed ItemData
- * override, so custom items showed their base item's texts or nothing at all. */
-static cstring_t MapItemModString(uint32_t id, uint32_t mod_id) {
-    mapInfo_t const *info = level.mapinfo;
-    if (!info) return NULL;
-    FOR_LOOP(depth, 16) {
-        unitData_t const *found = NULL;
-        FOR_LOOP(i, info->num_userCreatedItems)
-            if (info->userCreatedItems[i].newUnitID == id) { found = info->userCreatedItems + i; break; }
-        if (!found) FOR_LOOP(i, info->num_originalItems)
-            if (info->originalItems[i].originalUnitID == id) { found = info->originalItems + i; break; }
-        if (!found) return NULL;
-        FOR_LOOP(m, found->numbeOfModifications) {
-            unitModification_t const *mod = found->modifications + m;
-            if (mod->modID != mod_id || !mod->data) continue;
-            if (UnitModificationString(mod)) return G_LevelString((cstring_t)mod->data);
-            if (mod->type == mod_char) return G_InternAnimationName((char[2]){ *(char const *)mod->data, '\0' });
-        }
-        if (!found->newUnitID || found->originalUnitID == id) return NULL;
-        id = found->originalUnitID;
-    }
-    return NULL;
-}
-
-bool G_MapItemHasInstantRestock(uint32_t id) {
-    mapInfo_t const *info = level.mapinfo;
-    if (!info) return false;
-    FOR_LOOP(depth, 16) {
-        unitData_t const *found = NULL;
-        FOR_LOOP(i, info->num_userCreatedItems)
-            if (info->userCreatedItems[i].newUnitID == id) { found = info->userCreatedItems + i; break; }
-        if (!found) FOR_LOOP(i, info->num_originalItems)
-            if (info->originalItems[i].originalUnitID == id) { found = info->originalItems + i; break; }
-        if (!found) return false;
-        FOR_LOOP(m, found->numbeOfModifications) {
-            unitModification_t const *mod = found->modifications + m;
-            if (mod->modID == MAKEFOURCC('i','s','t','r') && mod->type == mod_int && mod->data)
-                return *(int32_t const *)mod->data == 0;
-        }
-        if (!found->newUnitID || found->originalUnitID == id) return false;
-        id = found->originalUnitID;
-    }
-    return false;
-}
-
-cstring_t G_MapItemText(cstring_t category, cstring_t field) {
-    static struct { cstring_t field; uint32_t mod_id; } const fields[] = {
-        { "Art", MAKEFOURCC('i','i','c','o') }, { "Tip", MAKEFOURCC('u','t','i','p') },
-        { "Ubertip", MAKEFOURCC('u','t','u','b') }, { "Description", MAKEFOURCC('i','d','e','s') },
-        { "Name", MAKEFOURCC('u','n','a','m') }, { "Hotkey", MAKEFOURCC('u','h','o','t') },
-    };
-    uint32_t id;
-    if (!category || !field || strlen(category) != 4 || !level.mapinfo) return NULL;
-    memcpy(&id, category, 4);
-    FOR_LOOP(i, sizeof(fields) / sizeof(*fields))
-        if (!strcasecmp(fields[i].field, field)) return MapItemModString(id, fields[i].mod_id);
-    return NULL;
-}
-
 /* war3map.w3h custom buffs. Fields the map leaves unset come from the base
  * buff, as in the World Editor. */
 static unitData_t const *MapBuffRecord(uint32_t id, bool *custom) {
