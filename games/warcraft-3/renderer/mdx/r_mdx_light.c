@@ -129,17 +129,63 @@ bool MDLX_SampleFirstLight(model_t const *model, float ratio, rModelLight_t *out
     }
 }
 
-/* The omni lights the models of one world view carried, read back by the next view's terrain: 1.29.2 lights the ground
- * with doodad lights (Sheep Tag's lightning bolts, #1351), and the terrain draws before the models pose. */
+/* Omni lights collected for the current world view (via R_W3CollectSceneLights before terrain draws, eliminating
+ * 1-frame lag and off-edge frustum cutoffs, #2799), or from the previous view when driven through MDLX_SceneLightsBegin
+ * alone (unit tests). Per-chunk terrain selection ranks lights by peak share on each chunk's AABB. */
+#define MDLX_LIGHT_DEDUP_DIST_SQ 0.0625f // world units^2 (0.25^2); merges pre-pass and entity-pass copies of one light
+
 static struct {
     rModelLight_t lights[MDLX_SCENE_LIGHTS_MAX];
     int count;
 } scene_lights[2];
 static int scene_cur;
+static bool scene_view_collected;
+
+static int MDLX_SceneLightsReadSlot(void) { return scene_view_collected ? scene_cur : (scene_cur ^ 1); }
 
 void MDLX_SceneLightsBegin(void) {
     scene_cur ^= 1;
     scene_lights[scene_cur].count = 0;
+    scene_view_collected = false;
+}
+
+void MDLX_SceneLightsBeginView(void) {
+    scene_cur ^= 1;
+    scene_lights[scene_cur].count = 0;
+    scene_view_collected = true;
+}
+
+int MDLX_SceneLightsCount(void) { return scene_lights[MDLX_SceneLightsReadSlot()].count; }
+
+/* Add omni lights into the active view buffer, deduplicating by position and evicting the light farthest
+ * from the camera target when the 256-slot buffer is full so nearby towers are never silently dropped (#2799). */
+void MDLX_SceneLightsAdd(rModelLight_t const *lights, int count) {
+    vec3_t const cam = tr.viewDef.camerastate[0].origin;
+    FOR_LOOP(i, count) {
+        int *kept = &scene_lights[scene_cur].count;
+        rModelLight_t *dst = scene_lights[scene_cur].lights;
+        bool duplicate = false;
+        if (lights[i].type != R_MODEL_LIGHT_OMNI || lights[i].intensity <= 0.0f) continue;
+        FOR_LOOP(k, *kept) {
+            vec3_t const d = Vector3_sub(&dst[k].pos, &lights[i].pos);
+            if (Vector3_lengthsq(&d) <= MDLX_LIGHT_DEDUP_DIST_SQ) { duplicate = true; break; }
+        }
+        if (duplicate) continue;
+        if (*kept < MDLX_SCENE_LIGHTS_MAX) {
+            dst[(*kept)++] = lights[i];
+            continue;
+        }
+        /* Buffer full: replace the entry farthest from the camera target if this light is closer. */
+        int far_idx = -1;
+        float far_d2 = Vector3_lengthsq(&(vec3_t){
+            lights[i].pos.x - cam.x, lights[i].pos.y - cam.y, lights[i].pos.z - cam.z });
+        FOR_LOOP(k, *kept) {
+            vec3_t const d = Vector3_sub(&dst[k].pos, &cam);
+            float const d2 = Vector3_lengthsq(&d);
+            if (d2 > far_d2) { far_d2 = d2; far_idx = k; }
+        }
+        if (far_idx >= 0) dst[far_idx] = lights[i];
+    }
 }
 
 /* Keep a world model's omni lights for the terrain; the shadow pass and no-world views (portraits) add none. A model
@@ -147,33 +193,57 @@ void MDLX_SceneLightsBegin(void) {
  * ground again, 2.4 times as bright as 1.29.2 on Sheep Tag. */
 static void MDLX_KeepSceneLights(rModelLight_t const *lights, int count) {
     if (tr.render_phase == RENDER_PHASE_LIGHTS || (tr.viewDef.rdflags & RDF_NOWORLDMODEL)) return;
-    FOR_LOOP(i, count) {
-        int *kept = &scene_lights[scene_cur].count, k = 0;
-        if (lights[i].type != R_MODEL_LIGHT_OMNI || lights[i].intensity <= 0) continue;
-        while (k < *kept && memcmp(&scene_lights[scene_cur].lights[k].pos, &lights[i].pos, sizeof(vec3_t))) k++;
-        if (k < *kept) continue;
-        if (*kept == MDLX_SCENE_LIGHTS_MAX) return;
-        scene_lights[scene_cur].lights[(*kept)++] = lights[i];
-    }
+    MDLX_SceneLightsAdd(lights, count);
 }
 
-/* Up to max of the last world view's model lights, nearest to centre first, into out; returns how many. A light lighting
+/* Up to max of the view's omni lights, nearest to centre first, into out; returns how many. A light lighting
  * centre by less than `share` (0 takes every one) is left out. */
 int MDLX_SceneLightsNear(vec3_t const *centre, float share, rModelLight_t *out, int max) {
-    int const prev = scene_cur ^ 1, n = scene_lights[prev].count;
+    int const slot = MDLX_SceneLightsReadSlot(), n = scene_lights[slot].count;
     float dist[MDLX_SCENE_LIGHTS_MAX];
     bool used[MDLX_SCENE_LIGHTS_MAX] = { 0 };
     int count = 0;
     FOR_LOOP(i, n) {
-        used[i] = R_OmniLightShare(&scene_lights[prev].lights[i], centre) < share;
-        dist[i] = Vector3_distance(&scene_lights[prev].lights[i].pos, centre);
+        used[i] = R_OmniLightShare(&scene_lights[slot].lights[i], centre) < share;
+        dist[i] = Vector3_distance(&scene_lights[slot].lights[i].pos, centre);
     }
     while (count < max) {
         int best = -1;
         FOR_LOOP(i, n) if (!used[i] && (best < 0 || dist[i] < dist[best])) best = i;
         if (best < 0) break;
         used[best] = true;
-        out[count++] = scene_lights[prev].lights[best];
+        out[count++] = scene_lights[slot].lights[best];
+    }
+    return count;
+}
+
+/* Up to max omni lights that illuminate `box` by at least `min_share`, strongest contribution to the box first
+ * (tie-breaking by distance to box center). Chunk-space selection prevents lights from snapping off when panning
+ * the camera or dropping center/outer towers in dense grids (#2799). */
+int MDLX_SceneLightsForBox(box3_t const *box, float min_share, rModelLight_t *out, int max) {
+    int const slot = MDLX_SceneLightsReadSlot(), n = scene_lights[slot].count;
+    vec3_t const centre = Box3_Center(box);
+    float shares[MDLX_SCENE_LIGHTS_MAX], dist[MDLX_SCENE_LIGHTS_MAX];
+    bool used[MDLX_SCENE_LIGHTS_MAX] = { 0 };
+    int count = 0;
+
+    if (!box || !out || max <= 0 || n <= 0) return 0;
+    FOR_LOOP(i, n) {
+        shares[i] = R_OmniLightBoxShare(&scene_lights[slot].lights[i], box);
+        used[i] = shares[i] < min_share;
+        dist[i] = Vector3_distance(&scene_lights[slot].lights[i].pos, &centre);
+    }
+    while (count < max) {
+        int best = -1;
+        FOR_LOOP(i, n) {
+            if (used[i]) continue;
+            if (best < 0 || shares[i] > shares[best] + EPSILON ||
+                (fabsf(shares[i] - shares[best]) <= EPSILON && dist[i] < dist[best]))
+                best = i;
+        }
+        if (best < 0) break;
+        used[best] = true;
+        out[count++] = scene_lights[slot].lights[best];
     }
     return count;
 }

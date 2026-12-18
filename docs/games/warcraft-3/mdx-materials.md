@@ -237,6 +237,28 @@ in a fixed-step 800×600 run fell below 20 on 25 of 270 frames before and none a
 crosses that box, so also check x=600..699 at the same height. Its largest frame-to-frame change
 fell from 39.61 to 0.04. A single Shade kept its trail without darkening the ground.
 
+## Particle emission timing and UV flipbooks (#2799)
+
+Multiple world instances of one MDX model (such as a grid of burning towers, `TorchHumanOmni`, or `brazierOmni`) share
+one parsed `mdxModel_t` and therefore one `mdxParticleEmitter_t` / `mdxModelParticleEmitter_t` struct. Storing the
+fractional spawn `accumulator` directly on the shared emitter pooled `N × rate × dt` across all `N` instances each
+frame: whenever `N × rate × dt ≈ 1`, one instance phase-locked to `N×` emission while siblings starved and burst-jumped
+across instances on small `dt` jitter.
+
+- `MDLX_EmitterAccum` (`games/warcraft-3/renderer/mdx/r_mdx_particles.c`, shared by `r_mdx_prem.c`) keeps per-instance
+  fractional emission accumulators in a 2048-slot table keyed by `(emitter, number, generation, instance_id)` with
+  distinct `instance_id` values for attachment children and building-fire overlays, stale-entry expiry, and cleanup on
+  `MDLX_Release`. `RDF_UI_SPRITE` keeps using the sprite's cloned emitter struct directly.
+- `MDLX_InterpolatedFrame` interpolates looping MDX sequences forward across the sequence wrap (`[interval[0],
+  interval[1])`) instead of linearly sweeping backwards through mid-sequence keys when `frame < oldframe`, keeping
+  `Visibility` and `KP2*` / `PREM` keytracks steady across loop boundaries.
+- `PRE2` emitters populate `cparticle_t`'s two-phase UV flipbook curves (`LifeSpanUVAnim` / `DecayUVAnim` on head
+  quads and `TailUVAnim` / `TailDecayUVAnim` on tail quads, with repeat counts and forward/reverse cell ranges) in
+  `FX_ParticleFrameIndex` (`renderer/r_particles.c`), apply fractional `Variation` speed jitter `speed * (1 ± varia)`,
+  and scale `ParticleScaling` and `Gravity` by the emitter's world matrix scale.
+
+Covered by `tests/test_renderer_tower_vfx_lights.inc`, `tests/test_renderer_prem.c`, and `tests/test_mdx_ui.c`.
+
 ## Verification
 
 `make test-mdx-geoset` runs the production material submission path with only GPU

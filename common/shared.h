@@ -1564,6 +1564,9 @@ typedef struct particle_s {
     uint16_t uv_mid;
     uint16_t uv_end;
     bool use_uv_curve;
+    uint16_t uv_life_start, uv_life_end, uv_life_repeat;   /* optional two-phase atlas curve (life [0..midtime], */
+    uint16_t uv_decay_start, uv_decay_end, uv_decay_repeat; /* decay [midtime..1]), disabled unless use_uv_phases */
+    bool use_uv_phases;
     int32_t priority;   /* authored draw order: a lower value draws first, under a higher one */
     float size_value_scale;
     float size_time_scale;

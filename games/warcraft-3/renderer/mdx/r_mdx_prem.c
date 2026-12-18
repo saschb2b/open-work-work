@@ -105,7 +105,7 @@ static void MDLX_SpawnModelParticle(void *raw) {
 
 /* Called from MDLX_RenderParticleEmitters in the solid pass, after its emission holds, with the entity's pose bound. */
 void MDLX_EmitModelParticles(renderEntity_t const *entity, mdxModel_t const *model, mat4_t const *model_matrix) {
-    float const frame = LerpNumber(entity->oldframe, entity->frame, tr.viewDef.lerpfrac);
+    float const frame = MDLX_InterpolatedFrame(model, entity);
 
     /* TODO: portraits, HUD models and entity-camera scenes do not draw world children, so they do not emit.
      * Particle models do not emit model particles of their own: no stock particle model has a PREM, and the cap
@@ -133,7 +133,8 @@ void MDLX_EmitModelParticles(renderEntity_t const *entity, mdxModel_t const *mod
         axis = (vec3_t){ matrix.v[8], matrix.v[9], matrix.v[10] };
         mdxModelParticleCtx_t ctx = { emitter, entity, &matrix, Matrix4_multiply_vector3(&matrix, &pivot),
             Speed, Latitude, Gravity, LifeSpan, Vector3_len(&axis) };
-        R_EmitParticles(EmissionRate, &emitter->accumulator, tr.viewDef.deltaTime, MDLX_SpawnModelParticle, &ctx);
+        float *accum = MDLX_EmitterAccum(emitter, entity, &emitter->accumulator);
+        R_EmitParticles(EmissionRate, accum, tr.viewDef.deltaTime, MDLX_SpawnModelParticle, &ctx);
     }
 }
 

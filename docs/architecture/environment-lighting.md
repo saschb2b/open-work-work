@@ -95,11 +95,31 @@ supplies the map's day/night pair at noon when available.
 
 1.29.2 also lights the ground with the omni lights of the models around it: Sheep Tag's five YOlb lightning bolts
 turn its night dirt orange (#1351). Removing the bolts from `war3map.doo` darkened retail's ground to ours, and hiding
-them with `SetDoodadAnimation(..., "hide", ...)` did not. `MDLX_SetLighting` keeps every world model's omni lights
-(no portraits, no shadow pass, intensity above 0, one entry per place, as a model sets its lights once per geoset and
-pass), and the next world view's terrain (`_W3M_DrawWorld`) takes the ones nearest the camera target into the slots
-after the day/night light (`MDLX_SceneLightsNear`). They are the last view's lights because the ground draws before the
-models pose.
+them with `SetDoodadAnimation(..., "hide", ...)` did not.
+
+In 1.29.2, terrain omni lighting is per 8×8-tile chunk (`1024×1024` world units), not a single global camera-center
+list (#2799). On a midnight `DNCLordaeron` map with fog disabled containing a 4×4 grid of 16 `TorchHumanOmni` at
+`x,y ∈ {-450, -150, 150, 450}` (`x` inside `[-512, +512]`) beside a 3×3 grid of 9 `ElvenGuardMagicTower` with
+`TorchHumanOmni` attached on `overhead` around `(-1600, 0)`, retail lit both the 9 towers on the left and the 3
+right-edge torches simultaneously when panning between them, while showing a chunk-edge seam at `x = +512` once more
+than 7 omni lights sat in one chunk (D3D8/GL2 8-light fixed-function hardware limit).
+
+Open Work Work previously held at most 64 lights collected only from the *previous* view's drawn models and uploaded
+one camera-nearest 7-light list for the entire terrain pass — so outer towers stayed dark, panning snapped lights off
+when the emitter crossed the frustum edge, and adjacent groups starved each other. Now:
+
+- `R_W3CollectSceneLights` (`games/warcraft-3/renderer/r_game.c`) pre-collects active omni lights from world entities
+  and render attachments before `_W3M_DrawWorld` draws terrain (`MDLX_SceneLightsBeginView`), using a reach-padded
+  frustum check (`R_OmniLightReachRadius`) so off-edge emitters still illuminate visible ground with zero 1-frame lag.
+- `MDLX_SceneLightsAdd` holds up to `MDLX_SCENE_LIGHTS_MAX` (256) deduplicated omni lights per view, evicting the
+  light farthest from the camera when full.
+- `sd_default` carries `BZ_TERRAIN_LIGHT_MAX` (24) packed light slots via `R_SetTerrainLighting` (1 sun + up to 23
+  omni lights per draw; ~120 vec4 uniforms with no `u_bones`, safely inside GLES3/WebGL2 minimums), while `sd_model`
+  retains `BZ_MODEL_LIGHT_MAX` (8) alongside `u_bones`.
+- `R_DrawGroundLayerLit` (`games/warcraft-3/renderer/w3m/r_war3map_ground.c`) and cliff rendering select the strongest
+  omni lights reaching each visible 8×8-tile chunk AABB (`MDLX_SceneLightsForBox`, threshold `MDLX_TERRAIN_LIGHT_SHARE`
+  = 0.005 via `R_OmniLightBoxShare`), keeping unlit chunks merged into single range draws. Building UberSplats sample
+  their local omni lights through the game-neutral `R_SetSplatLighting` hook (`renderer/r_ents.c`).
 
 Models take them too (#1421): 1.29.2 lights Sheep Tag's crates, fence and tower warm at night beside the bolts and
 torches, where ours stayed grey. After the day/night light and its own light nodes, `MDLX_SetLighting` gives a world

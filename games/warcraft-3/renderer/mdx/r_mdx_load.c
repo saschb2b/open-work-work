@@ -1139,6 +1139,8 @@ void MDLX_Release(mdxModel_t *model) {
     MDLX_ReleaseSprites(model);
     MDLX_ForgetRibbonModel(model); /* drop registry entry and entity-less orphans before their model dies */
     MDLX_ForgetTrsModel(model);
+    FOR_EACH_LIST(mdxParticleEmitter_t, emitter, model->emitters) MDLX_ForgetEmitterAccumulators(emitter);
+    FOR_EACH_LIST(mdxParticleEmitter1_t, emitter, model->emitters1) MDLX_ForgetEmitterAccumulators(emitter);
     SAFE_DELETE(model->ribbon_states, MDLX_ReleaseRibbonStates);
     SAFE_DELETE(model->ribbons, MDLX_ReleaseModelRibbon);
     SAFE_DELETE(model->emitters1, MDLX_ReleaseModelParticleEmitter1);

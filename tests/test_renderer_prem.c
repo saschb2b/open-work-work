@@ -114,3 +114,44 @@ TEST(renderer_prem, authored_mdl_paths_name_the_archive_mdx) {
     T_ASSERT(!MDLX_ModelParticlePath("Textures\\Star.tga", path, sizeof(path)));
     T_ASSERT(!MDLX_ModelParticlePath("", path, sizeof(path)));
 }
+
+/* #2799: two entities sharing one PREM model must keep independent emission accumulators so one entity
+ * cannot steal fractional credit from its sibling and fire at 2x rate while the sibling emits nothing. */
+TEST(renderer_prem, shared_prem_emitter_keeps_independent_accumulators_per_entity) {
+    static mdxSequence_t child_seq = { .name = "Stand - 1", .interval = { 0, 1067 } };
+    static mdxModel_t child_mdx = { .sequences = &child_seq, .num_sequences = 1 };
+    static model_t child = { .modeltype = ID_MDLX, .mdx = &child_mdx };
+    mdxModel_t *model = prem_load_model();
+    mat4_t m1, m2, out;
+    renderEntity_t e1 = { .number = 10, .generation = 1, .frame = 600, .oldframe = 600, .scale = 1 };
+    renderEntity_t e2 = { .number = 11, .generation = 1, .frame = 600, .oldframe = 600, .scale = 1 };
+    uint32_t from_e1 = 0, from_e2 = 0;
+
+    T_NOT_NULL(model);
+    T_NOT_NULL(model->emitters1);
+    model->emitters1->particle = &child; model->emitters1->resolved = true;
+    model->emitters1->EmissionRate = 5.0f; /* 0.5 per 100 ms frame: 2 siblings would phase-lock on a shared accum */
+    MDLX_ClearModelParticles();
+    Matrix4_identity(&node_matrices[0]);
+    Matrix4_identity(&m1); m1.v[12] = 100.0f;
+    Matrix4_identity(&m2); m2.v[12] = 500.0f;
+    tr.render_phase = RENDER_PHASE_SOLID; tr.viewDef.rdflags = 0; tr.particle_cut = 0;
+    tr.viewDef.lerpfrac = 1; tr.viewDef.deltaTime = 100; tr.viewDef.time = 1000;
+
+    FOR_LOOP(f, 6) {
+        tr.viewDef.time = 1000 + f * 100;
+        MDLX_RenderParticleEmitters(&e1, model, &m1);
+        MDLX_RenderParticleEmitters(&e2, model, &m2);
+    }
+    FOR_LOOP(s, 16) {
+        if (!MDLX_ModelParticleTransform(s, 1500, &out)) continue;
+        if (fabsf(out.v[12] - 100.0f) < 1.0f) from_e1++;
+        else if (fabsf(out.v[12] - 500.0f) < 1.0f) from_e2++;
+    }
+    T_EQ(from_e1, 3u);
+    T_EQ(from_e2, 3u);
+    MDLX_ClearModelParticles();
+    model->emitters1->particle = NULL;
+    MDLX_Release(model);
+    free(model);
+}

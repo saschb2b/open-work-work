@@ -2,6 +2,7 @@
 #define __r_war3map_h__
 
 #include "renderer/r_local.h"
+#include "renderer/r_shader.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/w3_camera_height.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
@@ -25,6 +26,7 @@ maplayer_t *R_BuildGroundLayerGlobal(war3map_t const *map, uint32_t layer);
 void R_UpdateGroundSegment(war3map_t const *map, uint32_t sx, uint32_t sy);
 void R_PrepareGroundVisibility(bool cull);
 void R_DrawGroundLayer(maplayer_t const *layer);
+void R_DrawGroundLayerLit(maplayer_t const *layer, terrainLighting_t const *base_env);
 maplayer_t *R_BuildMapSegmentCliffs(war3map_t const *map, uint32_t sx, uint32_t sy, uint32_t cliff);
 void R_BakeMapSegmentCliffsForWeld(war3map_t const *map, uint32_t sx, uint32_t sy, uint32_t cliff);
 maplayer_t *R_BuildMapSegmentWater(war3map_t const *map, uint32_t sx, uint32_t sy);

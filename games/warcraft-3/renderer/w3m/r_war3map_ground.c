@@ -1,4 +1,5 @@
 #include "r_war3map.h"
+#include "../mdx/r_mdx.h"
 #include "renderer/r_game.h"
 #include "renderer/r_shader.h"
 
@@ -1492,7 +1493,15 @@ void R_PrepareGroundVisibility(bool cull) {
 }
 
 void R_DrawGroundLayer(maplayer_t const *layer) {
+    R_DrawGroundLayerLit(layer, NULL);
+}
+
+/* Draw one ground texture layer, lighting each 8x8-tile segment with the omni lights reaching its AABB (#2799).
+ * When no omni lights are active (or on unlit segments), adjacent runs still batch in one R_DrawBufferRanges call. */
+void R_DrawGroundLayerLit(maplayer_t const *layer, terrainLighting_t const *base_env) {
     groundBatch_t const *batch = NULL;
+    bool const per_segment_lights = base_env && base_env->count > 0 && MDLX_SceneLightsCount() > 0 &&
+                                    g_groundSegmentBounds != NULL;
 
     if (!layer || !layer->buffer || !layer->num_vertices) return;
     FOR_LOOP(i, MAX_MAP_LAYERS) {
@@ -1502,7 +1511,8 @@ void R_DrawGroundLayer(maplayer_t const *layer) {
         }
     }
     if (!batch || !batch->first || !g_groundSegmentVisible ||
-        (tr.viewDef.rdflags & RDF_NOFRUSTUMCULL)) {
+        ((tr.viewDef.rdflags & RDF_NOFRUSTUMCULL) && !per_segment_lights)) {
+        R_ApplyShader(&tr.shader_default);
         R_DrawBuffer(layer->buffer, layer->num_vertices);
         return;
     }
@@ -1510,6 +1520,59 @@ void R_DrawGroundLayer(maplayer_t const *layer) {
     GLint firsts[256];
     GLsizei counts[256];
     GLsizei run_count = 0;
+    if (per_segment_lights) {
+        bool base_bound = false;
+        FOR_LOOP(y, batch->rows) FOR_LOOP(x, batch->columns) {
+            uint32_t const index = x + y * batch->columns;
+            uint32_t const first = batch->first[index], end = batch->first[index + 1];
+            if (end <= first || !g_groundSegmentVisible[index]) continue;
+            terrainLighting_t seg = *base_env;
+            int const room = BZ_TERRAIN_LIGHT_MAX - (int)seg.count;
+            int const added = room > 0
+                ? MDLX_SceneLightsForBox(&g_groundSegmentBounds[index], MDLX_TERRAIN_LIGHT_SHARE,
+                                         &seg.lights[seg.count], room)
+                : 0;
+            if (!added) {
+                firsts[run_count] = (GLint)first;
+                counts[run_count] = (GLsizei)(end - first);
+                if (++run_count == 256) {
+                    if (!base_bound) {
+                        R_SetTerrainLighting(&tr.shader_default, base_env);
+                        R_ApplyShader(&tr.shader_default);
+                        base_bound = true;
+                    }
+                    R_DrawBufferRanges(layer->buffer, firsts, counts, run_count);
+                    run_count = 0;
+                }
+                continue;
+            }
+            if (run_count) {
+                if (!base_bound) {
+                    R_SetTerrainLighting(&tr.shader_default, base_env);
+                    R_ApplyShader(&tr.shader_default);
+                }
+                R_DrawBufferRanges(layer->buffer, firsts, counts, run_count);
+                run_count = 0;
+            }
+            seg.count += (uint32_t)added;
+            R_SetTerrainLighting(&tr.shader_default, &seg);
+            R_ApplyShader(&tr.shader_default);
+            base_bound = false;
+            GLint const sf = (GLint)first;
+            GLsizei const sc = (GLsizei)(end - first);
+            R_DrawBufferRanges(layer->buffer, &sf, &sc, 1);
+        }
+        if (run_count) {
+            if (!base_bound) {
+                R_SetTerrainLighting(&tr.shader_default, base_env);
+                R_ApplyShader(&tr.shader_default);
+            }
+            R_DrawBufferRanges(layer->buffer, firsts, counts, run_count);
+        }
+        return;
+    }
+
+    R_ApplyShader(&tr.shader_default);
     FOR_LOOP(y, batch->rows) {
         uint32_t run_first = 0, run_end = 0;
         bool in_run = false;

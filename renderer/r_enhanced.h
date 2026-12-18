@@ -82,7 +82,7 @@
  *   none on grass, cloth or team colour. enh_relief: Mikkelsen's derivative bump from the texel's luma, read with a mip
  *   bias on models and cliffs. Atlas tiles use a shallower slope from the original sample to avoid adjacent cells.
  * Water is BZ_ENHANCED_WATER_GLSL. */
-#define BZ_ENHANCED_LIGHT_GLSL \
+#define BZ_ENHANCED_LIGHT_GLSL_MAX(max_lights) \
     BZ_ENHANCED_KNEE_GLSL \
     "const int ENH_LIGHT_OMNI = 0;\n" /* light[0].w of a point light (R_MODEL_LIGHT_OMNI) */ \
     "const int ENH_LIGHT_DIRECT = 1;\n" /* light[0].w of a directional light; any other is ambient */ \
@@ -120,7 +120,7 @@
     "vec3 enh_lighting(vec3 n, vec3 worldPos, float shadow) {\n" \
     "  float up = n.z * 0.5 + 0.5;\n" \
     "  vec3 sum = vec3(0.0);\n" \
-    "  for (int i = 0; i < 8; ++i) {\n" \
+    "  for (int i = 0; i < " R_GLSL_INT(max_lights) "; ++i) {\n" \
     "    if (i >= u_lightCount) break;\n" \
     "    mat4 light = u_lights[i];\n" \
     "    int type = int(light[0].w + 0.5);\n" \
@@ -201,6 +201,8 @@
     "  toSun = sun ? normalize(-u_lights[0][1].xyz) : vec3(0.0);\n" \
     "  sunColor = sun ? u_lights[0][2].rgb * u_lights[0][2].a : vec3(0.0);\n" \
     "}\n"
+
+#define BZ_ENHANCED_LIGHT_GLSL BZ_ENHANCED_LIGHT_GLSL_MAX(BZ_MODEL_LIGHT_MAX)
 
 /* Enhanced water, stylised to read at the RTS camera, after BZ_ENHANCED_LIGHT_GLSL. enh_water returns the display
  * colour and the blend alpha over the bed. albedo is texel * v_color * u_baseColor, texel the frame's own sample, mean

@@ -372,6 +372,37 @@ TEST(mdx_ui, particle_uv_default_still_advances_over_lifetime) {
     T_EQ(uv.r, 128); T_EQ(uv.g, 255); T_EQ(uv.b, 191); T_EQ(uv.a, 0);
 }
 
+TEST(mdx_ui, particle_uv_phases_follow_lifespan_decay_ranges_and_repeats) {
+    /* LargeBuildingFire0-shaped 8x8 subrange: 0..30 during [0, 0.35], 31..50 during (0.35, 1.0]. */
+    cparticle_t fire = {
+        .columns = 8, .rows = 8, .lifespan = 1.0f, .midtime = 90, /* 90/255 ~= 0.3529 */
+        .use_uv_phases = true,
+        .uv_life_start = 0, .uv_life_end = 30, .uv_life_repeat = 1,
+        .uv_decay_start = 31, .uv_decay_end = 50, .uv_decay_repeat = 1,
+    };
+    fire.time = 0.0f; T_EQ(FX_ParticleFrameIndex(&fire), 0u);
+    fire.time = BYTE2FLOAT(fire.midtime); T_EQ(FX_ParticleFrameIndex(&fire), 30u);
+    fire.time = 1.0f; T_EQ(FX_ParticleFrameIndex(&fire), 50u); /* never reaches cells 51..63 */
+
+    /* SmallBlastSpinningBoard01-shaped 2x2 repeat: 0..3 repeated 6x during [0, 0.7], then cell 0. */
+    cparticle_t spin = {
+        .columns = 2, .rows = 2, .lifespan = 1.0f, .midtime = 179,
+        .use_uv_phases = true,
+        .uv_life_start = 0, .uv_life_end = 3, .uv_life_repeat = 6,
+        .uv_decay_start = 0, .uv_decay_end = 0, .uv_decay_repeat = 1,
+    };
+    spin.time = 0.0f; T_EQ(FX_ParticleFrameIndex(&spin), 0u);
+    /* One full cycle of 4 frames spans 1/6 of midtime; 1/4 of a cycle enters cell 1. */
+    spin.time = BYTE2FLOAT(spin.midtime) * (1.2f / 24.0f); T_EQ(FX_ParticleFrameIndex(&spin), 1u);
+    spin.time = BYTE2FLOAT(spin.midtime) * (4.2f / 24.0f); T_EQ(FX_ParticleFrameIndex(&spin), 0u);
+    spin.time = 0.9f; T_EQ(FX_ParticleFrameIndex(&spin), 0u);
+
+    /* Boundary midtime=0 and midtime=255 must not produce NaN in blend curves. */
+    uint8_t const vals[3] = { 10, 100, 200 };
+    T_ASSERT(isfinite(FX_BlendFloat(vals, 0.0f, 0.0f)));
+    T_ASSERT(isfinite(FX_BlendFloat(vals, 1.0f, 1.0f)));
+}
+
 TEST(mdx_ui, particle_billboard_top_samples_top_texture_row) {
     particleVertex_t vertices[NUM_PARTICLE_VERTICES];
     vec3_t point = {0};
