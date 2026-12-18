@@ -17,7 +17,9 @@
 #include <windows.h>
 #else
 #include <dirent.h>
-#include <glob.h>
+#ifndef __ANDROID__
+#include <glob.h> /* Bionic added glob(3) in API 28; Android uses WARCRAFT_III_PATH and app storage */
+#endif
 #include <limits.h>
 #include <sys/stat.h>
 #endif
@@ -255,7 +257,7 @@ static void WC3Data_Consider(wc3DataList_t *list, cstring_t dir, cstring_t where
     list->out[list->count++] = probe;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
 /* Expand a shell pattern below $HOME (or an absolute pattern) and consider every match. */
 static void WC3Data_Glob(wc3DataList_t *list, cstring_t home, cstring_t pattern, cstring_t where) {
     char full[MAX_PATHLEN * 2];
@@ -280,7 +282,7 @@ uint32_t WC3Data_Find(wc3Data_t *out, uint32_t max) {
     cstring_t env = getenv("WARCRAFT_III_PATH");
 
     WC3Data_Consider(&list, env, "WARCRAFT_III_PATH");
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__ANDROID__)
     if ((env = getenv("WINEPREFIX")) && *env) {
         char pattern[MAX_PATHLEN];
         snprintf(pattern, sizeof(pattern), "%s/drive_c/Program Files*/Warcraft*", env);
@@ -328,7 +330,7 @@ uint32_t WC3Data_Find(wc3Data_t *out, uint32_t max) {
             }
         }
     }
-#else
+#elif !defined(__ANDROID__)
     {
         cstring_t home = getenv("HOME");
         static struct { cstring_t pattern, where; } const places[] = {
