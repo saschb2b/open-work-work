@@ -188,7 +188,15 @@ static uint32_t const orb_codes[] = {
  * strongest carried reduction once; duplicate item copies do not compound. */
 float S_ItemSpellDamageReduction(edict_t const *unit) {
     float reduction = 0.0f;
-    if (!unit || !G_InventoryCanUseItems(unit)) return 0.0f;
+    if (!unit) return 0.0f;
+    { abilityAliasRef_t const ref = S_ResolveAbilityAlias((edict_t *)unit, MAKEFOURCC('A','I','s','r'));
+      if (ref.alias && ref.level) {
+          float amount = S_SpellData(ref.alias, ref.level, 2);
+          if (amount > 1.0f) amount *= 0.01f;
+          reduction = MAX(reduction, MIN(1.0f, MAX(0.0f, amount)));
+      }
+    }
+    if (!G_InventoryCanUseItems(unit)) return reduction;
     FOR_LOOP(slot, G_InventoryCapacity(unit)) {
         edict_t *item = G_InventoryItem((edict_t *)unit, slot);
         cstring_t abilities = item ? G_ItemAbilityList(item) : NULL;

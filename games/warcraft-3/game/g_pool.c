@@ -244,6 +244,7 @@ void G_PoolsReset(void) {
     G_COMPONENTS(RESET_COMPONENT)
     G_DIRECT_POOLS(RESET_DIRECT)
     S_AuraScanReset(); /* every unit_state went: the next aura scan walks every edict (s_aura_scan.c) */
+    S_SpellBookReset();
 #undef RESET_COMPONENT
 #undef RESET_DIRECT
 }

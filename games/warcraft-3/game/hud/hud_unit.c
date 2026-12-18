@@ -625,8 +625,8 @@ static void G_ListRequirements(gameCommandButton_t *button, cstring_t lines) {
     UI_AppendTooltipRequirement(button, text, true);
 }
 
-static void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_t research,
-                                            int32_t required_level) {
+void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_t research,
+                                     int32_t required_level) {
     char code[5] = {0};
     char line[256];
     cstring_t name;

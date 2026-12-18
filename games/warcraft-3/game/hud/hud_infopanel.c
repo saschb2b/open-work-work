@@ -1772,6 +1772,7 @@ void Get_Commands_f(edict_t *ent) {
         gi.unicast(ent);
     }
     memset(&ent->client->menu, 0, sizeof(ent->client->menu));
+    S_SpellBookClearClient(ent);
     /* PauseUnit leaves the portrait and inventory selected but clears the command grid (#2401). */
     if (!selected || G_UnitHasFlag(selected, UNIT_FLAG_SCRIPT_PAUSED) ||
         (!G_UnitCanControl(ent->client, selected) && !G_ShopShowsMerchandise(ent->client, selected))) {

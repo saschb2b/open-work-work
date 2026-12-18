@@ -251,6 +251,7 @@ static void S_SpellInvalidateCooldownUI(edict_t *caster) {
 /* Anchor cooldowns to the unit's underlying ability slot so Engineering Upgrade swaps
  * and reversions preserve active cooldowns across old/new rawcodes (measured in 1.29.2). */
 static uint32_t S_SpellCooldownCode(edict_t const *caster, uint32_t code) {
+    if (S_IsSpellBook(code)) return code; /* distinct custom Spell Books track independent cooldowns */
     uint32_t const base = caster ? S_EngineeringOwnedBase(caster, code) : 0;
     return base ? G_AbilityCode(base) : (code ? G_AbilityCode(code) : 0);
 }
@@ -338,6 +339,7 @@ void S_SpellStartCooldownDuration(edict_t *caster, uint32_t code, float duration
     cooldown->start_time = G_Time();
     cooldown->end_time = cooldown->start_time + MAX(duration_ms, 1u);
     S_SpellInvalidateCooldownUI(caster);
+    S_SpellBookOnSpellCooldown(caster, code, duration);
 }
 
 void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level) {

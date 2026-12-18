@@ -84,6 +84,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Firelord Lava Spawn replication, Incinerate autocast, Volcano rock presentation | [docs/games/warcraft-3/firelord.md](games/warcraft-3/firelord.md) |
 | WC3 Goblin Alchemist Healing Spray bottles, Chemical Rage forms, Acid Bomb DOT and Transmute bounty/impact | [docs/games/warcraft-3/goblin-alchemist.md](games/warcraft-3/goblin-alchemist.md) |
 | WC3 Goblin Tinker Engineering (`ANeg`), Cluster Rockets (`ANcs`), Robo-Goblin (`ANrg`), Demolish (`ANde`) | [docs/games/warcraft-3/goblin-tinker.md](games/warcraft-3/goblin-tinker.md) |
+| WC3 Spell Book (`Aspb`): command-card submenu, shared cooldown (`DataB`), Base Order ID (`DataE`) merging, min/max selection, disabled passive containers, item books | [docs/games/warcraft-3/spell-book.md](games/warcraft-3/spell-book.md) |
 | WC3 Pillage research, primary-hit salvage, per-player fractional rewards and persistence | [docs/games/warcraft-3/pillage.md](games/warcraft-3/pillage.md) |
 | WC3 Night Elf Moon Glaive (`Remg`), mbounce weapon dispatch, damage-loss chain, research ownership, remaining FX gaps | [docs/games/warcraft-3/moon-glaive.md](games/warcraft-3/moon-glaive.md) |
 | WC3 Crypt Fiend Burrow (`Abur`/`Rubu`), `ucry`/`ucrm` transform and verification gaps | [docs/games/warcraft-3/crypt-fiend-burrow.md](games/warcraft-3/crypt-fiend-burrow.md) |
