@@ -12,6 +12,10 @@ TEST(renderer_fog_dark_mask, view_flags_choose_the_mask) {
     T_EQ(R_FogMaskMode(RDF_NOFOGMASK), R_FOG_MASK_FOGGED);
     /* FogMaskEnable(false) on a 0x10 map: the probe's never-explored ground matched fogged ground there too. */
     T_EQ(R_FogMaskMode(RDF_NOFOGMASK | RDF_DARKMASK), R_FOG_MASK_FOGGED);
+    /* FogEnable(false) with mask still on keeps black/dark mask on unexplored ground while lighting explored (#2794). */
+    T_EQ(R_FogMaskMode(RDF_NOFOG), R_FOG_MASK_BLACK_NOFOG);
+    T_EQ(R_FogMaskMode(RDF_NOFOG | RDF_DARKMASK), R_FOG_MASK_DARK_NOFOG);
+    T_EQ(R_FogMaskMode(RDF_NOFOG | RDF_NOFOGMASK), R_FOG_MASK_FOGGED);
 }
 
 TEST(renderer_fog_dark_mask, minimap_levels_are_the_probes) {
@@ -23,7 +27,7 @@ TEST(renderer_fog_dark_mask, minimap_levels_are_the_probes) {
 
 TEST(renderer_fog_dark_mask, world_shades_by_mask_mode) {
     /* Only the black mask hides models; the dark mask dims them and the fogged mode shades them as fogged. */
-    T_NOT_NULL(strstr(sd_model.FragmentBody, "if (fog <= 0.0 && u_fogMask == 1) discard;"));
-    T_NOT_NULL(strstr(BZ_FOW_TERRAIN_GLSL, "u_fogMask == 2 ? rgb * (25.0 / 255.0) : explored"));
-    T_NOT_NULL(strstr(BZ_FOW_OBJECT_GLSL, "u_fogMask == 2 ? rgb * (vec3(32.0, 32.0, 48.0) / 255.0) : explored"));
+    T_NOT_NULL(strstr(sd_model.FragmentBody, "if (fog <= 0.0 && (u_fogMask == 1 || u_fogMask == 3)) discard;"));
+    T_NOT_NULL(strstr(BZ_FOW_TERRAIN_GLSL, "(u_fogMask == 2 || u_fogMask == 4) ? rgb * (25.0 / 255.0) : explored"));
+    T_NOT_NULL(strstr(BZ_FOW_OBJECT_GLSL, "(u_fogMask == 2 || u_fogMask == 4) ? rgb * (vec3(32.0, 32.0, 48.0) / 255.0) : explored"));
 }

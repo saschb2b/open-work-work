@@ -64,9 +64,9 @@
     "#ifdef USE_FOGOFWAR\n" \
     "vec3 apply_fow_terrain(vec3 rgb, float fog, float edge) {\n" \
     "  float f = clamp(fog, 0.0, 1.0);\n" \
-    "  vec3 explored = mix(rgb, vec3(16.0, 16.0, 32.0) / 255.0, 170.0 / 255.0);\n" \
-    "  vec3 masked = u_fogMask == 1 ? vec3(0.0) : u_fogMask == 2 ? rgb * (25.0 / 255.0) : explored;\n" \
     "  vec3 lit = rgb * (1.0 - edge * 230.0 / 255.0);\n" \
+    "  vec3 explored = u_fogMask >= 3 ? lit : mix(rgb, vec3(16.0, 16.0, 32.0) / 255.0, 170.0 / 255.0);\n" \
+    "  vec3 masked = (u_fogMask == 1 || u_fogMask == 3) ? vec3(0.0) : (u_fogMask == 2 || u_fogMask == 4) ? rgb * (25.0 / 255.0) : explored;\n" \
     "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, lit, f * 2.0 - 1.0);\n" \
     "}\n" \
     "#endif\n"
@@ -78,9 +78,10 @@
     "#ifdef USE_FOGOFWAR\n" \
     "vec3 apply_fow_object(vec3 rgb, float fog, float edge) {\n" \
     "  float f = clamp(fog, 0.0, 1.0);\n" \
-    "  vec3 explored = rgb * (vec3(64.0, 64.0, 96.0) / 255.0);\n" \
-    "  vec3 masked = u_fogMask == 1 ? vec3(0.0) : u_fogMask == 2 ? rgb * (vec3(32.0, 32.0, 48.0) / 255.0) : explored;\n" \
-    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, rgb * (1.0 - edge), f * 2.0 - 1.0);\n" \
+    "  vec3 lit = rgb * (1.0 - edge);\n" \
+    "  vec3 explored = u_fogMask >= 3 ? lit : rgb * (vec3(64.0, 64.0, 96.0) / 255.0);\n" \
+    "  vec3 masked = (u_fogMask == 1 || u_fogMask == 3) ? vec3(0.0) : (u_fogMask == 2 || u_fogMask == 4) ? rgb * (vec3(32.0, 32.0, 48.0) / 255.0) : explored;\n" \
+    "  return f < 0.5 ? mix(masked, explored, f * 2.0) : mix(explored, lit, f * 2.0 - 1.0);\n" \
     "}\n" \
     "#endif\n"
 

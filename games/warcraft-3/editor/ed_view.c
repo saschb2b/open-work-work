@@ -103,7 +103,7 @@ static void Ed_BuildView(uint32_t msec) {
      * a game that publishes none; the terrain shader multiplies water by it, and the zero this view used to carry
      * drew every water tile with alpha 0, so the editor showed the sea floor where the minimap showed water. */
     ed.view = (viewDef_t){ .target = target, .viewport = { 0, 0, 1, 1 }, .scissor = { 0, 0, 1, 1 }, .time = ed.time,
-                           .deltaTime = msec, .rdflags = RDF_NOFOG, .terrain_mask = ed.doc.blight,
+                           .deltaTime = msec, .rdflags = RDF_NOFOG | RDF_NOFOGMASK, .terrain_mask = ed.doc.blight,
                            .waterBaseColor = { 1.0f, 1.0f, 1.0f, 1.0f } };
     Matrix4_perspective(&proj, ed.cam.fov, aspect, ED_CAM_NEAR, Ed_FarPlane());
     /* The terrain chooses nearby lights around the camera's origin, previously always the map centre. */

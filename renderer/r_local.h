@@ -184,17 +184,22 @@ typedef enum {
     SURFACE_ATLAS,
 } surfaceKind_t;
 
-/* How never-explored ground draws, as u_fogMask in the world, model, particle and minimap fog programs. The game
- * authors the choice through the view's rdflags (R_FogMaskMode); the values are the levels 1.29.2 draws (issue #513). */
+/* How fog and never-explored ground draw, as u_fogMask in the world, model, particle and minimap fog programs. The
+ * game authors the choice through the view's rdflags (R_FogMaskMode); levels measured in 1.29.2 (#513, #2794). */
 typedef enum {
-    R_FOG_MASK_FOGGED, /* FogMaskEnable(false): never-explored ground draws as fogged ground */
-    R_FOG_MASK_BLACK,  /* the black mask: never-explored ground and its models are not drawn */
-    R_FOG_MASK_DARK,   /* war3map.w3i flag 0x0010: never-explored ground and its models draw dimmed */
+    R_FOG_MASK_FOGGED,      /* FogMaskEnable(false), FogEnable(true): never-explored ground draws as fogged */
+    R_FOG_MASK_BLACK,       /* both on, black mask: never-explored ground and its models are not drawn */
+    R_FOG_MASK_DARK,        /* both on, w3i 0x0010 dark mask: never-explored ground and its models draw dimmed */
+    R_FOG_MASK_BLACK_NOFOG, /* FogEnable(false), FogMaskEnable(true), black mask: explored lit, unexplored black */
+    R_FOG_MASK_DARK_NOFOG,  /* FogEnable(false), FogMaskEnable(true), dark mask: explored lit, unexplored dimmed */
 } fogMaskMode_t;
 
-/* FogMaskEnable(false) outranks the map's dark mask: a 1.29.2 probe drew never-explored ground as fogged with both. */
+/* FogMaskEnable(false) outranks the map's dark mask (#513). FogEnable(false) alone clears fog on explored ground
+ * while keeping never-explored ground masked (1.29.2 probe fog-vis-combos.j / fog-blackmask-probe.j, #2794). */
 static inline int R_FogMaskMode(uint32_t rdflags) {
-    return (rdflags & RDF_NOFOGMASK) ? R_FOG_MASK_FOGGED : (rdflags & RDF_DARKMASK) ? R_FOG_MASK_DARK : R_FOG_MASK_BLACK;
+    if (rdflags & RDF_NOFOGMASK) return R_FOG_MASK_FOGGED;
+    if (rdflags & RDF_NOFOG) return (rdflags & RDF_DARKMASK) ? R_FOG_MASK_DARK_NOFOG : R_FOG_MASK_BLACK_NOFOG;
+    return (rdflags & RDF_DARKMASK) ? R_FOG_MASK_DARK : R_FOG_MASK_BLACK;
 }
 
 /* The fog shaders' u_fogParams, one uniform for every fog curve (BZ_SCENE_FOG_GLSL). */
