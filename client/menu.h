@@ -152,6 +152,7 @@ typedef struct {
     uint32_t (*LAN_NumServers)(void);
     bool (*LAN_Server)(uint32_t index, menuLanGame_t *out);
     void (*LAN_ConnectServer)(uint32_t index);
+    uint32_t (*LAN_Addresses)(string_t out, uint32_t size); /* NET_LocalAddresses (common/net.h) */
    
     /* Internet room service; the game menu chooses the flow. */
     bool (*Online_Begin)(void);

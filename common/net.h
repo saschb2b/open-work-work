@@ -201,6 +201,19 @@ void NET_Shutdown(void);
 bool NET_StringToAdr(cstring_t s, unsigned short default_port, netadr_t *adr);
 cstring_t NET_AdrToString(netadr_t const *adr);
 bool NET_CompareAdr(netadr_t const *a, netadr_t const *b);
+
+/* One of this computer's IPv4 networks (net_interfaces.c), both addresses in network byte order. */
+typedef struct {
+    uint32_t addr, broadcast;
+} netInterface_t;
+#define NET_MAX_INTERFACES 128 // networks; a PC with VPNs, virtual machines and containers passes the former 16
+void NET_WatchInterfaces(uint32_t msec);
+/* This computer's addresses where a LAN search finds its game, as "a, b"; "" without a network. Returns a serial that
+ * changes with the networks, 0 where the platform does not tell them. out may be NULL. */
+uint32_t NET_LocalAddresses(string_t out, uint32_t size);
+uint32_t NET_BroadcastTargets(uint32_t *out, uint32_t max);
+/* Tests stand in for the system's networks; NULL restores them. Either forgets what was read. */
+void NET_SetInterfaceHook(uint32_t (*hook)(netInterface_t *out, uint32_t max));
 /* Append one IPv4 broadcast address (network byte order) to a deduplicated list, skipping zero and loopback. */
 uint32_t NET_AddBroadcastAddr(uint32_t *out, uint32_t count, uint32_t max, uint32_t addr_be);
 

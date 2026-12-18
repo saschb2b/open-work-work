@@ -80,6 +80,7 @@ typedef struct lan_join_state_s {
     frameDef_t *game_speed_slider;
     frameDef_t *game_speed_value;
     uint32_t refresh_msec;      /* milliseconds until the next automatic LAN info query */
+    uint32_t network;           /* LAN_Addresses's serial at the last query: a changed network is searched at once */
     char selected_game[64];     /* address of the selected LAN game, kept across refreshes */
 } lan_join_state_t;
 
@@ -708,6 +709,7 @@ static void LAN_UpdateControls(void) {
 
 static void LAN_RequestServerRefresh(void) {
     lan.refresh_msec = LAN_REFRESH_MSEC;
+    if (mi.LAN_Addresses) lan.network = mi.LAN_Addresses(NULL, 0);
     if (mi.LAN_RefreshServers) mi.LAN_RefreshServers();
 }
 
@@ -861,7 +863,8 @@ static void LANJoin_Refresh(int msec) {
     if (lan.mode == LAN_MODE_BROWSER) {
         if (msec > 0) {
             lan.refresh_msec = lan.refresh_msec > (uint32_t)msec ? lan.refresh_msec - (uint32_t)msec : 0;
-            if (!lan.refresh_msec) LAN_RequestServerRefresh();
+            if (!lan.refresh_msec || (mi.LAN_Addresses && mi.LAN_Addresses(NULL, 0) != lan.network))
+                LAN_RequestServerRefresh();
         }
         LAN_LoadGames();
     } else {

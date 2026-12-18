@@ -1597,6 +1597,7 @@ static void GameSetup_Init(void) {
     if (setup.skirmish) AdvancedOptions_Bind(setup.skirmish_frames.AdvancedOptionsPaneContainer, false);
     setup.starting = false, setup.countdown = 0; /* a new lobby; its server says when it starts */
     GameSetup_ClearChat();
+    GameSetup_ResetNetwork();
     setup.focus_chat = !setup.skirmish;
     UI_SetEnabled(setup.cancel_button, true);
     GameSetup_ApplyLayout();
@@ -1625,6 +1626,7 @@ static void GameSetup_Refresh(int msec) {
     if (setup.skirmish) LAN_AnimateMapList(msec), MapFilter_Follow(setup.search_box);
     GameSetup_FollowScrollBar();
     GameSetup_UpdateStartButton();
+    if (GameSetup_IsLanLobby() && GameSetup_IsHost() && !setup.starting) GameSetup_FollowNetwork();
     if (!strcmp(mi.Cvar_String("online_mode", "0"), "1") && mi.Online_Status)
         GameSetup_SetTextIfPresent(setup.game_name, "%s", mi.Online_Status());
 }

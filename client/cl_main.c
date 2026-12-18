@@ -2060,6 +2060,7 @@ void CL_Init(void) {
         .LAN_NumServers = CL_LANNumServers,
         .LAN_Server = CL_LANServer,
         .LAN_ConnectServer = CL_LANConnectServer,
+        .LAN_Addresses = NET_LocalAddresses,
         .Online_Begin = Online_Begin,
         .Online_Status = Online_Status,
         .Online_Ready = Online_Ready,
@@ -3149,6 +3150,7 @@ void CL_FramePrepare(uint32_t msec) {
     if (cls.netchan.remote_address.type == NA_EOS && cls.state != ca_disconnected && !Online_InLobby())
         CL_RejoinOffer(), CL_Disconnect("The Internet room has closed.", true); /* the guest's P2P link to it is gone */
     CL_TakeServerSessionRequests();
+    NET_WatchInterfaces(msec);
     CL_MapTransferFrame();
     CL_ProcessSessionRequest();
     CL_Input();
