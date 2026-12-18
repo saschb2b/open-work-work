@@ -137,7 +137,9 @@ void CL_StatisticsShutdown(void) {
     if (!stats.started) return;
     SDL_AtomicSet(&stats.stop, 1);
     SDL_SemPost(stats.ready);
-    for (uint32_t waited = 0; SDL_AtomicGet(&stats.running) && waited < BZ_STATS_SHUTDOWN_WAIT_MS; waited += 5)
+    /* Bound by wall-clock ticks, not fixed delay counts: SDL_Delay(5) can overshoot 2-3x on loaded macOS runners. */
+    uint32_t const start = SDL_GetTicks();
+    while (SDL_AtomicGet(&stats.running) && (uint32_t)(SDL_GetTicks() - start) < BZ_STATS_SHUTDOWN_WAIT_MS)
         SDL_Delay(5);
     if (SDL_AtomicGet(&stats.running)) return;
     SDL_DestroySemaphore(stats.ready);
