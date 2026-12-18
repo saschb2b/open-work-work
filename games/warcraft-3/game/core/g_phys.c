@@ -499,9 +499,11 @@ void G_RunManaRegen(edict_t *ent, float seconds) {
          * active Siphon channel temporarily suspends that decay. */
         float const rate = S_ManaExcessDecayRate(ent);
         ent->mana.value = MAX(ent->mana.max_value, ent->mana.value - rate * seconds);
-    } else if ((ent->mana.value < ent->mana.max_value ||
-                (ent->data.UnitBalance && ent->data.UnitBalance->manaRegen < 0.0f)) &&
-               !S_UnitHasStatus(ent, MAKEFOURCC('B','E','i','m'))) {
+    /* Retail 1.29.2 (probe-hero-ticks.w3x / probe-hero-ticks2.w3x, #2791): neither Permanent Immolation
+     * (ANpi/Apig) nor active toggled Immolation (AEim) blocks mana regeneration; BEim previously froze
+     * all mana regeneration here. */
+    } else if (ent->mana.value < ent->mana.max_value ||
+               (ent->data.UnitBalance && ent->data.UnitBalance->manaRegen < 0.0f)) {
         /* "Normal" regeneration is what AIrm's DataA ("Mana Regeneration Bonus (as fraction of normal)") scales:
          * the unit's own umpr and its Intelligence term, not other bonuses or auras. */
         float const normal = G_UnitNaturalManaRegeneration(ent);

@@ -1072,7 +1072,7 @@ static int32_t G_NormalizeArmorType(cstring_t value, int32_t fallback);
 static void SyncBalancePreviews(UnitBalance_t *rows, uint32_t count) {
     FOR_LOOP(i, count) {
         UnitBalance_t *row = rows + i;
-        if (row->strength > 0 || row->agility > 0 || row->intelligence > 0 || row->baseHealth <= 0) continue;
+        if (G_UnitBalanceIsHero(row->id, row) || row->baseHealth <= 0) continue;
         row->maxHealth = row->baseHealth, row->maxMana = row->baseMana, row->armor = (float)row->baseArmor;
     }
 }

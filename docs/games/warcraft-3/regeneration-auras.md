@@ -192,6 +192,30 @@ with an authored pool of 300 used both 0.01 and 2 mana per second, including wit
 was set to 1 at 5 s, the 25 s values with `umpr` 2 and zero Intelligence were 1.000 with no authored pool and
 40.994 with the authored pool. Both Heroes had a live cap of 300.
 
+### Immolation, zero-attribute Heroes, and `AIrm` (measured in 1.29.2)
+
+Measured in retail 1.29.2 (`build/probe_hero_ticks.w3x` and `build/probe_hero_ticks2.w3x`, #2791,
+`wc3_hero_ticks.*`):
+
+- **Immolation does not pause mana regeneration.** Neither Permanent Immolation (`ANpi`/`Apig`) nor active
+  toggled Immolation (`AEim`, buff `BEim`) blocks natural mana regeneration or auras. Over 10 s from 0 mana,
+  a custom Archmage (`umpm=200`, `umpr=2.0`, `INT=19`) with `ANpi` reached 29.498 and a custom Infernal
+  (`ANpi`, `umpm=200`, `umpr=2.0`) reached 19.998. A Demon Hunter (`INT=16`) with `AEim` active (7/s drain)
+  and rank-3 Brilliance Aura (+2.25/s) fell from 150 to 138.150 in 3 s and 110.503 in 10 s (net −3.95/s =
+  +0.80 + 2.25 − 7.0); solo under `war3mapMisc.txt` `IntRegenBonus=0.20` (+3.20/s), `AEim` drained from 100
+  to 86.700 in 3.5 s and 62.003 in 10 s (net −3.80/s), and after draining 10 mana to 0 deactivated `BEim` and
+  regenerated to 23.760.
+- **Zero-attribute custom Heroes remain Heroes.** A custom `w3u` Hero with an uppercase rawcode (`H000`,
+  `ustr=0`, `uagi=0`, `uint=0`) obeys the same authored-pool rule (`umpm=200`, `umpr=2.0` -> 19.998 in 10 s;
+  `umpm=0`, `umpr=2.0` with `BlzSetUnitMaxMana(200)` -> 0.000), responds to `SetHeroInt` and
+  `war3mapMisc.txt` `IntRegenBonus` (`IntRegenBonus=0.20`, `SetHeroInt(10)` -> 39.997 in 10 s), and
+  regenerates regardless of `umvt=""` or `ubdg=1` (both 29.498).
+- **`AIrm` (Sobi Mask) stacks additively and does not clamp negative fractions.** On a stock Archmage
+  (`INT=19`, `umpm=0`, `umpr=0.01`, 9.499 in 10 s bare), one Sobi Mask (+50%) gave 14.299, two (+100%) gave
+  19.098, and a custom `AIrm` with `Imrp=-1.5` drained 100.000 to 95.100.
+- `BlzGetUnitRealField` and `BlzSetUnitRealField` expose `UNIT_RF_MANA_REGENERATION` (`umpr`) through the
+  unit's authored rate plus `mana_regen_bonus`, matching `uhpr`.
+
 ## Presentation
 
 Regeneration aura presentation follows the same independent-effect-edict path as other

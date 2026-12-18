@@ -810,10 +810,14 @@ uint32_t UnitDamagePoint(jass_t *j) {
     G_ScriptDamagePoint(&hit);
     return jass_pushboolean(j, 1);
 }
+/* Retail 1.29.2 (probe-hero-ticks2.w3x, #2790): UnitAddType and UnitRemoveType mutate only the nine
+ * classification words (G_UnitTypeWord: GIANT, SUMMONED, UNDEAD, MECHANICAL, PEON, SAPPER, TOWNHALL,
+ * ANCIENT, TAUREN) and return false without modifying non-classification types (HERO, STRUCTURE, STUNNED...). */
 uint32_t UnitAddType(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
-    if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
+    if (!whichUnit || !whichUnitType || *whichUnitType >= 32 || !G_UnitTypeWord(*whichUnitType))
+        return jass_pushboolean(j, 0);
     whichUnit->script_unit_types |= (1u << *whichUnitType);
     whichUnit->script_unit_types_removed &= ~(1u << *whichUnitType);
     return jass_pushboolean(j, 1);
@@ -821,7 +825,8 @@ uint32_t UnitAddType(jass_t *j) {
 uint32_t UnitRemoveType(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
-    if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
+    if (!whichUnit || !whichUnitType || *whichUnitType >= 32 || !G_UnitTypeWord(*whichUnitType))
+        return jass_pushboolean(j, 0);
     whichUnit->script_unit_types &= ~(1u << *whichUnitType);
     whichUnit->script_unit_types_removed |= 1u << *whichUnitType;
     return jass_pushboolean(j, 1);
@@ -1266,43 +1271,119 @@ uint32_t IsUnitSelected(jass_t *j) {
     /* Selected on any machine that plays the player (g_views.c). */
     return jass_pushboolean(j, !!(whichUnit->selected & G_PlayerSelectionMask(PLAYER_NUM(whichPlayer))));
 }
+/* Retail 1.29.2 (probe-hero-ticks.w3x, #2790): IsUnitRace compares the unit's UnitData race against the
+ * JASS race handle; this was stubbed false. */
 uint32_t IsUnitRace(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichRace = jass_checkhandle(j, 2, "race");
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    int32_t const *whichRace = jass_checkhandle(j, 2, "race");
+    if (!whichUnit || !whichUnit->data.UnitData || !whichRace) return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, WC3_JassRaceFromString(whichUnit->data.UnitData->race) == *whichRace);
 }
+
+/* Retail 1.29.2 (probe-hero-ticks.w3x / probe-hero-ticks2.w3x, #2790): UNIT_TYPE_GROUND holds for ground
+ * movement classes (foot, horse, hover) and is false for fly, amph, float and no-movement structures/units. */
+static bool api_unit_is_ground(edict_t const *u) {
+    cstring_t const move = u && u->data.UnitData ? u->data.UnitData->moveTypeName : NULL;
+    if (!u || (u->aiflags & AI_FLYING)) return false;
+    return move && (!strcasecmp(move, "foot") || !strcasecmp(move, "horse") || !strcasecmp(move, "hover"));
+}
+
+static bool api_weapon_matches_unit_type(weaponType_t weapon, uint32_t targs, uint32_t type) {
+    switch (type) {
+    case 5: return (targs & WC3_TARGET_FLAG_AIR) != 0; /* UNIT_TYPE_ATTACKS_FLYING */
+    case 6: return (targs & WC3_TARGET_FLAG_GROUND) != 0; /* UNIT_TYPE_ATTACKS_GROUND */
+    case 7: return weapon == WPN_NORMAL; /* UNIT_TYPE_MELEE_ATTACKER */
+    case 8: return weapon != WPN_NONE && weapon != WPN_NORMAL; /* UNIT_TYPE_RANGED_ATTACKER */
+    default: return false;
+    }
+}
+
+static bool api_unit_attack_matches_type(edict_t const *u, uint32_t type) {
+    uint32_t const mask = S_UnitWeaponsOn(u);
+    if (!u || !u->unit_state || !mask) return false;
+    if ((mask & 1u) && api_weapon_matches_unit_type(u->unit_state->attack1.weapon, u->unit_state->attack1.targetsAllowed, type))
+        return true;
+    if ((mask & 2u) && api_weapon_matches_unit_type(u->unit_state->attack2.weapon, u->unit_state->attack2.targetsAllowed, type))
+        return true;
+    return false;
+}
+
+static bool api_unit_id_attack_matches_type(UnitWeapons_t const *w, uint32_t type) {
+    extern cstring_t weapon_type[];
+    if (!w || !w->attacksEnabled) return false;
+    if ((w->attacksEnabled & 1u) &&
+        api_weapon_matches_unit_type((weaponType_t)FindEnumValue(w->attack1.weaponType, weapon_type),
+                                     (uint32_t)w->attack1.targetsAllowed, type))
+        return true;
+    if ((w->attacksEnabled & 2u) &&
+        api_weapon_matches_unit_type((weaponType_t)FindEnumValue(w->attack2.weaponType, weapon_type),
+                                     (uint32_t)w->attack2.targetsAllowed, type))
+        return true;
+    return false;
+}
+
+static bool api_unit_has_any_buff(edict_t const *u, uint32_t const *codes, uint32_t count) {
+    FOR_LOOP(i, count) if (S_UnitHasStatus(u, codes[i])) return true;
+    return false;
+}
+
+static bool api_unit_is_snared(edict_t const *u) {
+    static uint32_t const buffs[] = {
+        MAKEFOURCC('B','e','n','s'), MAKEFOURCC('B','e','n','a'), MAKEFOURCC('B','e','n','g'),
+        MAKEFOURCC('B','w','e','a'), MAKEFOURCC('B','w','e','b'),
+    };
+    return api_unit_has_any_buff(u, buffs, sizeof(buffs) / sizeof(*buffs));
+}
+
+static bool api_unit_is_poisoned(edict_t const *u) {
+    static uint32_t const buffs[] = {
+        MAKEFOURCC('B','s','p','o'), MAKEFOURCC('B','s','s','d'), MAKEFOURCC('B','p','o','i'),
+        MAKEFOURCC('B','p','s','d'), MAKEFOURCC('B','I','p','b'), MAKEFOURCC('B','I','p','d'),
+    };
+    return api_unit_has_any_buff(u, buffs, sizeof(buffs) / sizeof(*buffs));
+}
+
+/* Retail 1.29.2 (probe-hero-ticks.w3x / probe-hero-ticks2.w3x, #2790): evaluate every UNIT_TYPE_* from
+ * authoritative unit state, enabled weapons, and classification words. Previously weapon types (5..8) and
+ * status types (12, 13, 21, 24..26) returned false, UNDEAD checked UnitData.race instead of classification,
+ * and SUMMONED ignored utyp="summoned" and UnitRemoveType. */
 uint32_t IsUnitType(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
     if (!whichUnit || !whichUnitType) return jass_pushboolean(j, 0);
-    if (*whichUnitType == WC3_UNIT_TYPE_STRUCTURE)
-        return jass_pushboolean(j, G_UnitIsStructure(whichUnit));
-    if (*whichUnitType < 32 && (whichUnit->script_unit_types & (1u << *whichUnitType)))
-        return jass_pushboolean(j, 1);
-    if (*whichUnitType == WC3_UNIT_TYPE_GROUND)
-        return jass_pushboolean(j, !(whichUnit->aiflags & AI_FLYING));
-    if (*whichUnitType == 0) /* UNIT_TYPE_HERO */
-        return jass_pushboolean(j, G_UnitIsHero(whichUnit));
-    if (*whichUnitType == 1) /* UNIT_TYPE_DEAD */
-        return jass_pushboolean(j, M_IsDead(whichUnit));
-    if (*whichUnitType == WC3_UNIT_TYPE_POLYMORPHED)
-        return jass_pushboolean(j, S_UnitPolymorphed(whichUnit));
+    switch (*whichUnitType) {
+    case 0: return jass_pushboolean(j, G_UnitIsHero(whichUnit)); /* UNIT_TYPE_HERO */
+    case 1: return jass_pushboolean(j, M_IsDead(whichUnit)); /* UNIT_TYPE_DEAD */
+    case WC3_UNIT_TYPE_STRUCTURE: return jass_pushboolean(j, G_UnitIsStructure(whichUnit));
+    case 3: return jass_pushboolean(j, (whichUnit->aiflags & AI_FLYING) != 0); /* UNIT_TYPE_FLYING */
+    case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, api_unit_is_ground(whichUnit));
+    case 5: /* UNIT_TYPE_ATTACKS_FLYING */
+    case 6: /* UNIT_TYPE_ATTACKS_GROUND */
+    case 7: /* UNIT_TYPE_MELEE_ATTACKER */
+    case 8: /* UNIT_TYPE_RANGED_ATTACKER */
+        return jass_pushboolean(j, api_unit_attack_matches_type(whichUnit, *whichUnitType));
+    case WC3_UNIT_TYPE_SUMMONED:
+        if (whichUnit->script_unit_types_removed & (1u << WC3_UNIT_TYPE_SUMMONED)) return jass_pushboolean(j, 0);
+        return jass_pushboolean(j, whichUnit->summon_ability != 0 || G_UnitHasClassification(whichUnit, WC3_UNIT_TYPE_SUMMONED));
+    case 11: /* UNIT_TYPE_STUNNED: 1.29.2 answers false through Storm Bolt/War Stomp/Sleep and rejects UnitAddType (#1785, #2790). */
+        return jass_pushboolean(j, 0);
+    case 12: /* UNIT_TYPE_PLAGUED */
+        return jass_pushboolean(j, S_UnitHasStatus(whichUnit, MAKEFOURCC('B','a','p','l')));
+    case 13: /* UNIT_TYPE_SNARED */
+        return jass_pushboolean(j, api_unit_is_snared(whichUnit));
+    case 21: /* UNIT_TYPE_POISONED */
+        return jass_pushboolean(j, api_unit_is_poisoned(whichUnit));
+    case WC3_UNIT_TYPE_POLYMORPHED: return jass_pushboolean(j, S_UnitPolymorphed(whichUnit));
     /* Fix (#2156): Sleep's target reads SLEEPING too, as 1.29.2's did (sleep-spell.j); only night sleep did. */
-    if (*whichUnitType == 23) /* UNIT_TYPE_SLEEPING */
+    case 23: /* UNIT_TYPE_SLEEPING */
         return jass_pushboolean(j, G_UnitIsSleeping(whichUnit) || unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_SLEEPING));
-    /* Fix (#1785): UNIT_TYPE_STUNNED answered the engine's stun state; 1.29.2 answers false through Storm Bolt, War
-     * Stomp and Sleep (stun-bpse.j), so only UnitAddType sets it, through script_unit_types above. Scripts see a stun
-     * as the BPSE buff. */
-    if (*whichUnitType == 3) /* UNIT_TYPE_FLYING */
-        return jass_pushboolean(j, whichUnit->aiflags & AI_FLYING);
-    if (*whichUnitType == WC3_UNIT_TYPE_SUMMONED)
-        return jass_pushboolean(j, whichUnit->summon_ability != 0);
-    if (*whichUnitType == 14) /* UNIT_TYPE_UNDEAD */
-        return jass_pushboolean(j, whichUnit->data.UnitData &&
-            WC3_RaceFromString(whichUnit->data.UnitData->race) == RACE_UNDEAD);
-    /* Town hall, worker, sapper, ancient, giant, tauren, mechanical: the unit's classification words. This returned
-     * false for all of them, so filters such as Footmen Frenzy's "town halls of the owner" matched nothing. */
-    return jass_pushboolean(j, G_UnitHasClassification(whichUnit, *whichUnitType));
+    case 24: /* UNIT_TYPE_RESISTANT */ return jass_pushboolean(j, S_UnitIsResistant(whichUnit));
+    case 25: /* UNIT_TYPE_ETHEREAL */ return jass_pushboolean(j, unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_ETHEREAL));
+    case 26: /* UNIT_TYPE_MAGIC_IMMUNE */ return jass_pushboolean(j, S_UnitSpellImmune(whichUnit));
+    default:
+        /* Giant, undead, mechanical, peon, sapper, townhall, ancient, tauren: unit classification words. */
+        return jass_pushboolean(j, G_UnitHasClassification(whichUnit, *whichUnitType));
+    }
 }
 uint32_t IsUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1353,10 +1434,9 @@ uint32_t IsUnitLoaded(jass_t *j) {
 }
 /* A hero's rawcode starts with a capital letter, the rule World Editor follows when it numbers custom heroes (H000)
  * and units (h000). The id arrives in engine byte order, first letter in the low byte. */
-static bool unit_id_is_hero(uint32_t id) { return isupper((int)(id & 0xff)); }
-uint32_t IsHeroUnitId(jass_t *j) { return jass_pushboolean(j, unit_id_is_hero((uint32_t)jass_checkinteger(j, 1))); }
-/* The UNIT_TYPE_* a unit type's data answers: hero, structure, its movement, and the words of its classification
- * list. States of a live unit (dead, stunned, polymorphed...) are false for a type, as no unit is asked about. */
+uint32_t IsHeroUnitId(jass_t *j) { return jass_pushboolean(j, G_UnitIdIsHero((uint32_t)jass_checkinteger(j, 1))); }
+/* The UNIT_TYPE_* a unit type's data answers: hero, structure, its movement, enabled weapons, and the words of its
+ * classification list. States of a live unit (dead, stunned, polymorphed...) are false for a type. */
 uint32_t IsUnitIdType(jass_t *j) {
     uint32_t id = (uint32_t)jass_checkinteger(j, 1);
     uint32_t const *type = jass_checkhandle(j, 2, "unittype");
@@ -1364,10 +1444,15 @@ uint32_t IsUnitIdType(jass_t *j) {
     bool flying = data && data->moveTypeName && !strcasecmp(data->moveTypeName, "fly");
     if (!type) return jass_pushboolean(j, 0);
     switch (*type) {
-    case 0: return jass_pushboolean(j, unit_id_is_hero(id)); /* UNIT_TYPE_HERO */
+    case 0: return jass_pushboolean(j, G_UnitIdIsHero(id)); /* UNIT_TYPE_HERO */
     case WC3_UNIT_TYPE_STRUCTURE: return jass_pushboolean(j, G_UnitIsBuilding(id));
     case 3: return jass_pushboolean(j, flying); /* UNIT_TYPE_FLYING */
     case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, !flying);
+    case 5: /* UNIT_TYPE_ATTACKS_FLYING */
+    case 6: /* UNIT_TYPE_ATTACKS_GROUND */
+    case 7: /* UNIT_TYPE_MELEE_ATTACKER */
+    case 8: /* UNIT_TYPE_RANGED_ATTACKER */
+        return jass_pushboolean(j, api_unit_id_attack_matches_type(G_UnitWeapons(id), *type));
     }
     cstring_t const word = G_UnitTypeWord(*type);
     return jass_pushboolean(j, word && G_UnitRowsHaveClassification(G_UnitBalance(id), data, word));

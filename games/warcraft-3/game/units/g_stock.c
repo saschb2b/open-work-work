@@ -1257,7 +1257,7 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
          * handler owns resource/food/stock refusals (matching G_GetShopItemButtons). */
         if (!group.has_patron && !patron) {
             G_ShopPatronRequirement(button);
-        } else if (unit && (unit->strength > 0 || unit->agility > 0 || unit->intelligence > 0) &&
+        } else if (G_UnitBalanceIsHero(wares->units[i].id, unit) &&
                    !G_HeroRecruitmentAllowed(client, wares->units[i].id,
                                              requirement_reason, sizeof(requirement_reason))) {
             G_DisableShopButton(button, requirement_reason);
@@ -1442,7 +1442,7 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint3
     unit = G_UnitBalance(unit_id);
     ui = G_UnitUI(unit_id);
     if (!unit || unit->id != unit_id || !ui || !ui->modelFile || !*ui->modelFile) return false;
-    if ((unit->strength > 0 || unit->agility > 0 || unit->intelligence > 0)) {
+    if (G_UnitBalanceIsHero(unit_id, unit)) {
         char requirement_reason[128] = {0};
         if (!G_HeroRecruitmentAllowed(client, unit_id, requirement_reason, sizeof(requirement_reason))) {
             if (report_errors) G_ShowCommandErrorText(clent, requirement_reason);
@@ -1502,7 +1502,7 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint3
     G_RefreshResourceBar(clent);
     wares->units[stock_index].current--;
     G_StartUnitRestock(shop, (uint32_t)stock_index);
-    if (unit->strength <= 0 && unit->agility <= 0 && unit->intelligence <= 0)
+    if (!G_UnitBalanceIsHero(unit_id, unit))
         G_PlayerScoreMercenaryHired(client);
     G_InvalidateCommands(client);
     eventsolditem = NULL; /* Item-only callback context does not apply to unit sales. */

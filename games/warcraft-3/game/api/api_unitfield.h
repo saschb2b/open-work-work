@@ -127,6 +127,13 @@ static bool JassUnitRealField(edict_t *unit, uint32_t field, float *value, bool 
             else *value = authored + state->health_regen_bonus;
             return true;
         }
+        case MAKEFOURCC('u','m','p','r'): {
+            /* Mirror uhpr: expose and adjust per-unit mana regeneration via mana_regen_bonus (#2791). */
+            float const authored = unit->data.UnitBalance ? unit->data.UnitBalance->manaRegen : 0.0f;
+            if (set) state->mana_regen_bonus = *value - authored;
+            else *value = authored + state->mana_regen_bonus;
+            return true;
+        }
         case MAKEFOURCC('u','s','c','a'): slot = &unit->s.scale; break;
         case MAKEFOURCC('u','s','i','r'): slot = &unit->runtime.sight_radius.day; break;
         case MAKEFOURCC('u','m','v','r'): slot = &unit->unitinfo.TurnSpeed; break;
