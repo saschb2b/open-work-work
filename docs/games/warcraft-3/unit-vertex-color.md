@@ -8,7 +8,7 @@ The native clamps every component to `0..255`. Alpha `0` is a valid explicit val
 
 Current scope is intentionally narrow:
 
-- `SetUnitVertexColor` is implemented end-to-end.
+- `SetUnitVertexColor` is implemented end-to-end, including 3D unit portraits ([Unit Portraits](unit-portraits.md)).
 - `UnitUI.slk` `red`/`green`/`blue` values initialize the authored default tint;
   omitted columns resolve to white, while `SetUnitVertexColor` remains an explicit
   per-unit override across type rebinds.

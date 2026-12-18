@@ -1843,14 +1843,27 @@ void Get_Commands_f(edict_t *ent) {
 static void WritePortraitFrame(edict_t *ent) {
     uiFrame_t frame;
     char command[64];
+    char anim[WC3_ANIMATION_PROPERTIES_SIZE + 24];
+    cstring_t base;
+    color32_t tint;
 
     if (!ent || !ent->s.model) return;
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_PORTRAIT;
-    frame.color = COLOR32_WHITE;
-    frame.tex.index = ent->s.model;
+    /* Retail 1.29.2 tints portraits with authored UnitUI RGB and SetUnitVertexColor RGBA;
+     * alpha 0 hides the portrait while keeping the frame clickable for +portraitcamera. */
+    tint = G_UnitHasFlag(ent, UNIT_FLAG_VERTEX_COLOR_SET) ? ent->vertex_color : COLOR32_WHITE;
+    frame.color = tint;
+    frame.tex.index = tint.a ? ent->s.model : 0;
     frame.stat = G_GetUnitTeamColor(ent);
-    frame.text = G_UnitResponseTalking(ent) ? "Portrait Talk" : "Portrait";
+    base = G_UnitResponseTalking(ent) ? "Portrait Talk" : "Portrait";
+    if (ent->animation_props && *ent->animation_props) {
+        snprintf(anim, sizeof(anim), "%s %s", base, ent->animation_props);
+        for (char *p = anim; *p; p++) if (*p == ',') *p = ' ';
+        frame.text = anim;
+    } else {
+        frame.text = base;
+    }
     snprintf(command, sizeof(command), "+portraitcamera %u", (unsigned)ent->s.number);
     frame.onclick = command;
     UI_SetFrameRect(&frame, WC3_HUD_PORTRAIT_X, WC3_HUD_PORTRAIT_Y,

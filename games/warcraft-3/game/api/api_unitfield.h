@@ -60,6 +60,7 @@ static void JassSetUnitTint(edict_t *unit, uint32_t channel, int32_t value) {
     ((uint8_t *)&unit->vertex_color)[channel] = (uint8_t)BZ_CLAMP_U8(value);
     G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET, true);
     G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+    G_InvalidateUnitPortrait(unit);
 }
 
 /* Integer unit fields; get/set share one switch so each field names its storage once. */

@@ -36,6 +36,46 @@ static bool CL_SameResource(void const *handle, cstring_t olds, cstring_t name) 
     return handle && name && name[0] && olds && !strcmp(olds, name);
 }
 
+/* Derive the companion _Portrait path from a model filename's basename extension.
+ * Using strstr(".m") previously broke on uppercase .MDX and directories containing ".m". */
+static void CL_BuildPortraitModelPath(cstring_t name, string_t out, size_t out_size) {
+    cstring_t back, fwd, base, dot;
+    size_t base_len;
+
+    if (!out || !out_size) return;
+    out[0] = '\0';
+    if (!name || !*name) return;
+    back = strrchr(name, '\\');
+    fwd = strrchr(name, '/');
+    base = back && (!fwd || back > fwd) ? back + 1 : fwd ? fwd + 1 : name;
+    dot = strrchr(base, '.');
+    if (dot && (!strcasecmp(dot, ".mdx") || !strcasecmp(dot, ".mdl"))) {
+        base_len = MIN((size_t)(dot - name), out_size - 1);
+        memcpy(out, name, base_len);
+        out[base_len] = '\0';
+        snprintf(out + base_len, out_size - base_len, "_Portrait.mdx");
+    } else if (!dot) {
+        snprintf(out, out_size, "%s_Portrait.mdx", name);
+    }
+}
+
+/* Probe both the active map asset scope (for map-imported models before/without priority_archive)
+ * and the global archive search order. */
+static bool CL_ScopedFileExists(cstring_t path) {
+    cstring_t const scopes[2] = { cl.configstrings[CS_ASSET_SCOPE], cl.configstrings[CS_WORLD] };
+    if (!path || !*path) return false;
+    if (path[0] != '/' && path[0] != '\\' && !(path[0] && path[1] == ':')) {
+        FOR_LOOP(i, 2) {
+            PATHSTR scoped;
+            cstring_t const scope = scopes[i];
+            if (!scope || !*scope || (i == 1 && !strcmp(scope, scopes[0]))) continue;
+            int const n = snprintf(scoped, sizeof(scoped), "%s\\%s", scope, path);
+            if (n > 0 && (size_t)n < sizeof(scoped) && FS_FileExists(scoped)) return true;
+        }
+    }
+    return FS_FileExists(path);
+}
+
 /* Register the model and its companion portrait for one model configstring. */
 static void CL_RegisterModelConfigString(uint32_t index, bool replace, cstring_t olds) {
     uint32_t model = index - CS_MODELS;
@@ -59,14 +99,7 @@ static void CL_RegisterModelConfigString(uint32_t index, bool replace, cstring_t
     if (cl.portraits[model]) SAFE_DELETE(cl.portraits[model], re.ReleaseModel);
     if (!*name) return;
     PATHSTR portrait = { 0 };
-    cstring_t ext = strstr(name, ".m");
-    if (ext) {
-        size_t base_len = (size_t)(ext - name);
-        if (base_len >= sizeof(portrait)) base_len = sizeof(portrait) - 1;
-        memcpy(portrait, name, base_len);
-        portrait[base_len] = '\0';
-        snprintf(portrait + base_len, sizeof(portrait) - base_len, "_Portrait%s", ext);
-    }
+    CL_BuildPortraitModelPath(name, portrait, sizeof(portrait));
 #ifdef DEBUG_MAP_LOAD
     double phase_start = MAP_LOAD_NOW();
 #endif
@@ -81,7 +114,7 @@ static void CL_RegisterModelConfigString(uint32_t index, bool replace, cstring_t
         cl_model_load_debug.portrait_probes++;
         phase_start = MAP_LOAD_NOW();
 #endif
-        bool const portrait_exists = FS_FileExists(portrait);
+        bool const portrait_exists = CL_ScopedFileExists(portrait);
 #ifdef DEBUG_MAP_LOAD
         cl_model_load_debug.portrait_probe_ms += MAP_LOAD_NOW() - phase_start;
 #endif
@@ -90,6 +123,12 @@ static void CL_RegisterModelConfigString(uint32_t index, bool replace, cstring_t
             phase_start = MAP_LOAD_NOW();
 #endif
             cl.portraits[model] = re.LoadModel(portrait);
+            /* Drop an empty/corrupt placeholder so an embedded camera on cl.models[model] stays usable. */
+            if (cl.portraits[model] && re.GetModelInfo) {
+                modelInfo_t info;
+                if (!re.GetModelInfo(cl.portraits[model], &info))
+                    SAFE_DELETE(cl.portraits[model], re.ReleaseModel);
+            }
 #ifdef DEBUG_MAP_LOAD
             cl_model_load_debug.portrait_load_ms += MAP_LOAD_NOW() - phase_start;
             if (cl.portraits[model]) cl_model_load_debug.portrait_loads++;

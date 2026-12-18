@@ -418,6 +418,7 @@ uint32_t SetUnitVertexColor(jass_t *j) {
             BZ_CLAMP_U8(red), BZ_CLAMP_U8(green), BZ_CLAMP_U8(blue), BZ_CLAMP_U8(alpha));
         G_SetUnitFlag(whichUnit, UNIT_FLAG_VERTEX_COLOR_SET, true);
         G_SetUnitFlag(whichUnit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+        G_InvalidateUnitPortrait(whichUnit);
     }
     return 0;
 }
