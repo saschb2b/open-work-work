@@ -211,7 +211,8 @@ These migrations are deliberately presentation-only. They do not change damage/h
 - `AddSpellEffectTarget`
 - `AddSpellEffectTargetById`
 
-`AddSpecialEffect*` takes an explicit model path. `AddSpellEffect*` resolves the ability's presentation field.
+`AddSpecialEffect*` takes an explicit model path. `AddSpellEffect*` by rawcode resolves the ability's presentation
+field; the forms that take a string [make no effect](ability-effect-sounds.md#lookup), as in 1.29.2.
 Each JASS `effect` names a slot in `level.effects`. Its edict index and serial identify the art separately
 from the target unit. Destroying an effect leaves the target's `model2` alone.
 

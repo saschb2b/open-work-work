@@ -23,12 +23,6 @@ static void TutorialTextDebugContextMisc(jass_t *j, int32_t *trigger_ordinal, cs
         *caller = context && context->func ? jass_functionname(context->func) : NULL;
 }
 
-static uint32_t class_id(cstring_t str) {
-    if (!str || strnlen(str, 4) < 4) return 0;
-    return (uint8_t)str[0] | (uint32_t)(uint8_t)str[1] << 8 |
-           (uint32_t)(uint8_t)str[2] << 16 | (uint32_t)(uint8_t)str[3] << 24;
-}
-
 /* Converted enums are owned JASS handles; enum equality compares their uint32_t payload. */
 static uint32_t JassPushEnumHandle(jass_t *j, cstring_t type, int32_t value) {
     int32_t *handle = jass_newhandle(j, sizeof(*handle), type);
@@ -155,14 +149,16 @@ uint32_t OrderId2String(jass_t *j) {
     return name ? jass_pushstring(j, name) : jass_pushnullhandle(j, "string");
 }
 MATH_FUNC(UnitId, G_UnitIdByName, string, integer); /* "footman" -> 'hfoo', as GetPlayerTypedUnitCount reads it */
-MATH_FUNC(AbilityId, class_id, string, integer);
+/* 1.29.2 knows no ability by a string (JassNoAbilityString's note, #2017): a rawcode, a name and an order all give 0,
+ * and AbilityId2String gives null for every stock ability. Both used to convert the rawcode's letters. */
+uint32_t AbilityId(jass_t *j) { return jass_pushinteger(j, 0); }
+uint32_t AbilityId2String(jass_t *j) { return jass_pushnullhandle(j, "string"); }
 /* 'hfoo' -> "footman". An id without a name gives a string-typed null, as retail does: Blizzard.j's
  * UnitId2StringBJ checks for it, it is not "", and it concatenates as nothing. */
 uint32_t UnitId2String(jass_t *j) {
     cstring_t const name = G_UnitIdName((uint32_t)jass_checkinteger(j, 1));
     return name ? jass_pushstring(j, name) : jass_pushnullhandle(j, "string");
 }
-MATH_FUNC(AbilityId2String, GetClassName, integer, string);
 /* x as a float, truncated toward zero: every step of 1.29.2's S2R truncates. */
 static double G_TruncFloat(double x) {
     float const f = (float)x;

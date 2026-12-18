@@ -22,17 +22,18 @@ A map-authored label still came back when no sound table row had that name. Over
 field inherited. An explicit empty string came back empty, while an absent field or unknown rawcode returned null.
 The native shares the field lookup without registering a sound.
 
-The string overload `GetAbilitySound` still has no verified positive key (#2017). In 1.29.2,
-`GetAbilitySound(name, SOUND_TYPE_EFFECT)` returned null for `ANst`, `stampede`, `Stampede`,
-`neutralstampede` and `StampedeCast`. The same probe read `StampedeCast` with
-`GetAbilitySoundById('ANst', SOUND_TYPE_EFFECT)`.
+The string forms find no ability in 1.29.2 and neither do ours (#2017). `GetAbilitySound` and `GetAbilityEffect` answer
+null, `AddSpellEffect`, `AddSpellEffectLoc` and `AddSpellEffectTarget` make no effect (a null handle), and `AbilityId`
+answers 0. This held for the rawcodes `"ANst"`, `"AHhb"` and `"AHtb"`, the order `"holybolt"`, unknown text and `""`,
+while the rawcode forms read the same abilities in the same run. An earlier run gave `GetAbilitySound` 2,186 strings
+(AbilityData and AbilityBuffData aliases, codes and comments, ability orders) with the same result. `AbilityId2String`
+answers null for all 799 stock AbilityData aliases.
 
-On 1.29.2 TFT Echo Isles,
-`AbilityId2String` returned null for 799 stock AbilityData aliases. A second probe tried 2,186 distinct
-strings from AbilityData and AbilityBuffData aliases, codes and comments plus ability profile orders.
-Both sound types returned null and `AbilityId` returned zero throughout. The same run read `StampedeCast`
-and `BanishLoop` by ID. Taking the first four bytes of a string as a rawcode would incorrectly accept
-`"ANst"`. These negative controls do not establish that every string must fail.
+`GetAbilityEffectById` reads the last entry for an index outside the art list, negative ones included, and null where
+the ability has no such art: Flame Strike's special art gives `FlameStrike.mdl`, its third and last, for −2, −1, 2, 3
+and 999. The lightning list follows the same rule.
+
+Probe: `python3 tools/oww.py parity ability-art-natives`. Tests: `wc3_ability_art_natives.*`.
 
 To list the 1.29.2 sections that name a sound:
 

@@ -89,8 +89,8 @@ TEST(wc3_rawcode, string_conversions_use_big_endian_ids) {
         "  call BJassAssert(AbilityId(\"\") == 0, \"empty ability rawcode\")\n"
         "  call BJassAssert(UnitId2String(1751543663) == \"footman\", \"UnitId2String\")\n"
         "  call BJassAssert(UnitId(\"footman\") == 1751543663, \"UnitId\")\n"
-        "  call BJassAssert(AbilityId(\"A000\") == 1093677104, \"AbilityId\")\n"
-        "  call BJassAssert(AbilityId2String(1093677104) == \"A000\", \"AbilityId2String\")\n"
+        "  call BJassAssert(AbilityId(\"A000\") == 0, \"AbilityId\")\n"
+        "  call BJassAssert(AbilityId2String(1093677104) == null, \"AbilityId2String\")\n"
         "endfunction\n"
     ));
 }
