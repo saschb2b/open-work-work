@@ -658,6 +658,7 @@ static bool cargo_prepare_board_approach(edict_t *unit, edict_t *transport) {
 
     if (!unit || !transport) return false;
     if (cargo_is_entangled_mine(transport) && transport->pathtex &&
+        !G_UnitHasFlag(unit, UNIT_FLAG_NO_PATHING) && !(unit->aiflags & AI_FLYING) &&
         CM_FindApproachPointToFootprintForRadius(transport, &unit->s.origin2,
                                                  interaction_range, unit->collision, &approach)) {
         unit->goalentity = Waypoint_add(&approach);

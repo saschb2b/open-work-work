@@ -105,7 +105,9 @@ static bool patrol_selectlocation(edict_t *clent, vec2_t const *location) {
             continue;
         }
         vec2_t target = *location;
-        CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
+        /* Fix (#2814): SetUnitPathing(u, false) keeps exact Patrol clicks over building footprints. */
+        if (!G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING))
+            CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
         if (G_IssueUnitPointOrder(ent, "patrol", &target,
                                   clent->client->menu.order_queued,
                                   clent->client->ps.number, 0.0f))

@@ -198,8 +198,10 @@ static footprintLeg_t gold_walk_to_footprint(edict_t *worker, edict_t *target) {
     float const band = worker->collision + CM_PathCellWorldSize() * 1.41421356237f;
     vec2_t at;
 
-    if (!target->pathtex || !CM_FindInnerApproachPointToFootprintForRadius(target, &worker->s.origin2, band,
-                                                                         worker->collision, &at))
+    /* Flyers and SetUnitPathing(u, false) workers skip ground-only inner footprint slots (#2814). */
+    if (!target->pathtex || G_UnitHasFlag(worker, UNIT_FLAG_NO_PATHING) || (worker->aiflags & AI_FLYING) ||
+        !CM_FindInnerApproachPointToFootprintForRadius(target, &worker->s.origin2, band,
+                                                       worker->collision, &at))
         return FOOTPRINT_LEG_NONE;
     bool const side = gold_open_side(worker, &at);
     if (!side) gold_diagonal_cell(worker, target, &at);
