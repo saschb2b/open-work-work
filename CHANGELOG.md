@@ -7,6 +7,23 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.19.1 (2026-12-18)
+
+Set rally points while buildings upgrade, watch custom-map ending credits and timers during cinematics, and quit multiplayer games cleanly from defeat and victory dialogs. Custom map objects, skills and script handle IDs also match Warcraft III 1.29.2 more closely.
+
+### Highlights
+
+- **Set rally points while buildings upgrade.** Rally-capable buildings keep Set Rally Point alongside Cancel during upgrades and construction, accept right-clicks, minimap clicks and Rally-button clicks, and keep their rally across upgrade completion. Rallying onto units, trees, Gold Mines or enemies now fires target-order events, and rallying onto the building itself resets to default.
+- **See credits, timers and leaderboards during ending cinematics.** Custom-map cutscenes such as Counter-Strike TD's victory sequence now keep timed messages, timer dialogs and leaderboards on screen while hiding gameplay HUD chrome and multiboards, in both single-player and LAN games.
+- **Quit multiplayer games cleanly from end-game dialogs.** Choosing Quit Game on a defeat, victory or custom script dialog opens only your own score screen (or returns to the menu when scores are off) so other players can keep playing, and dialog button hotkeys such as Q now trigger their buttons.
+
+### Custom maps and scripts
+
+- **Custom items, abilities, upgrades, buffs, destructables and doodads apply all authored fields.** Maps that edit item armor or requirements, ability buffs, effects, dependency checks, negative stats or morph forms, custom buffs, destructables or doodad properties and tints now inherit cleanly from 1.29.2 stock data.
+- **Custom copies of stock units and abilities work like the originals.** Custom-map variants of Phoenix rebirth, Storm Earth and Fire, Resistant and Hardened Skin, Ancestral Spirit, Town Hall repair, Inferno, Blizzard, Necromancer upgrades, Druid of the Talon autocast, computer Priest Heal, Burrow, Bear Form, Spirit Walker Form, Robo-Goblin, Burning Oil and Plague Toss now follow their authored unit and ability data.
+- **Map scripts receive consecutive handle IDs across all agent types.** `GetHandleId` and pre-1.24 `H2I` now hand out sequential IDs from one unified `0x100000+` counter across units, items, destructables, effects, regions, hashtables, events, UI handles, sounds, game caches, camera setups, item pools and boolexprs, fixing array-indexed custom maps across slot reuse and saves.
+- **Scripted `KillSoundWhenDone` and same-frame sound deduplication match 1.29.2.** Calling `KillSoundWhenDone` on a started sound lets the audio finish while immediately ending `GetSoundIsPlaying` and preventing restarts, and same-frame deduplication and repeat refusal now cover label, looping and mixed-case sounds as well as raw one-shots.
+
 ## 0.19.0 (2026-12-18)
 
 Bring your Warcraft III data to a PortMaster handheld, move a large army through a crowded crossing and keep control of your Hero in Lego Wars. Back in the launcher, a single key quiets the Peon.

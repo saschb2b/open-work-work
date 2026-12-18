@@ -110,7 +110,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-13,Interface,Glyph steps in whole screen pixels,P1042,,2026-12-13,2026-12-13,1042,2026-12-13,1042
 2026-12-13,Interface,Descenders on the last message line,I1045,1045,2026-12-13,2026-12-13,1053,2026-12-13,1053
 2026-12-13,Multiplayer,Map details of a selected LAN game,I1046,1046,2026-12-13,2026-12-13,1135,2026-12-13,1135
-2026-12-13,Interface,Quit Game from the melee defeat dialog,I1049,1049,2026-12-13,,,,
+2026-12-13,Interface,Quit Game from the melee defeat dialog,I1049,1049,2026-12-13,2026-12-18,2872,2026-12-18,2872
 2026-12-13,Interface,Neutral building minimap icon,P1050,,2026-12-13,2026-12-13,1050,2026-12-13,1050
 2026-12-13,Multiplayer,Handicap of a Closed slot,I1052,1052,2026-12-13,2026-12-13,1059,2026-12-13,1059
 2026-12-13,Multiplayer,Last replay of a LAN guest,P1054,,2026-12-13,2026-12-13,1054,,

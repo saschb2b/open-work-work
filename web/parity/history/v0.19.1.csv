@@ -1,0 +1,6 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-17,Interface,Messages timer dialogs and leaderboards during ending cinematics,I2771,2771,2026-12-17,2026-12-18,2879,2026-12-18,2879
+2026-12-17,Custom maps,Custom w3u and w3a copies of stock hero and unit skills,I2824,2824,2026-12-17,2026-12-18,2876,2026-12-18,2876
+2026-12-17,Custom maps,Non-unit object-editor overrides and stock-base inheritance,I2825,2825,2026-12-17,2026-12-18,2874,2026-12-18,2874
+2026-12-18,Gameplay,Rally points during building upgrades and rally order events,I2875,2875,2026-12-18,2026-12-18,2880,2026-12-18,2880
+2026-12-18,Sound,KillSoundWhenDone lifecycle and same-frame 2D sound deduplication,P2881,,2026-12-18,2026-12-18,2881,2026-12-18,2881

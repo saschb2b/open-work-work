@@ -39,7 +39,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Map scripts,Object name and upgrade name lookup,I1913,1913,2026-12-14,2026-12-15,2371,,
 2026-12-14,Map scripts,Decimal literals and arithmetic near integer boundaries,I1914,1914,2026-12-14,2026-12-15,2514,,
 2026-12-14,Map scripts,Null string slices and joins,I1915,1915,2026-12-14,2026-12-15,2379,,
-2026-12-14,Map scripts,Handle identities after group retirement and reload,I1917,1917,2026-12-14,2026-12-15,2494,,
+2026-12-14,Map scripts,Handle identities after group retirement and reload,I1917,1917,2026-12-14,2026-12-18,2877,2026-12-18,2877
 2026-12-14,Map scripts,Writes after a whole-table flush,I1919,1919,2026-12-14,2026-12-15,2395,2026-12-15,2395
 2026-12-14,Map scripts,Typed loads of incompatible saved handles,I1920,1920,2026-12-14,2026-12-15,2390,,
 2026-12-14,Map scripts,Unassigned local variables during script execution,I1921,1921,2026-12-14,2026-12-15,2438,,
