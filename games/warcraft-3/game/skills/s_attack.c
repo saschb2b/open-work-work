@@ -15,6 +15,7 @@
  * is killed.
  */
 #include "s_skills.h"
+#include "s_move_crowd.h"
 #include "s_hit_clock.h"
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
@@ -2961,6 +2962,7 @@ static void ai_attackmove_walk(edict_t *ent) {
 
     if (!S_UnitCanTranslate(ent)) return;
     if (S_MovePointArrival(ent, move_distance)) {
+        if (!G_UnitQueuedOrderCount(ent)) S_MoveCrowdMarkSettled(ent, &wp->s.origin2);
         ent->orders->attackmove_waypoint = NULL;
         ent->stand(ent);
     } else if (move_should_arrive(ent, move_distance)) {
@@ -2974,11 +2976,33 @@ static void ai_attackmove_walk(edict_t *ent) {
             ent->s.origin2 = ent->goalentity->s.origin2;
             gi.LinkEntity(ent);
         }
+        if (!G_UnitQueuedOrderCount(ent)) S_MoveCrowdMarkSettled(ent, &wp->s.origin2);
         ent->orders->attackmove_waypoint = NULL;
         ent->stand(ent);
     } else {
-        move_is_blocked(ent, distance, move_distance); /* feed dynamic recovery */
-        if (S_MoveYieldStand(ent)) return;
+        if (S_MoveAttackMoveParkedHold(ent, distance, move_distance)) return;
+        bool const crowd = S_MoveAttackMoveAtCrowd(ent, distance, move_distance);
+        bool const blocked = S_MoveCountBlocked(ent, distance, move_distance, crowd);
+        if (S_MoveYieldStand(ent)) {
+            if (blocked && crowd) {
+                if (G_UnitQueuedOrderCount(ent)) {
+                    ent->orders->attackmove_waypoint = NULL;
+                    ent->stand(ent);
+                } else {
+                    S_MoveAttackMovePark(ent, &wp->s.origin2);
+                }
+            }
+            return;
+        }
+        if (blocked && crowd) {
+            if (G_UnitQueuedOrderCount(ent)) {
+                ent->orders->attackmove_waypoint = NULL;
+                ent->stand(ent);
+            } else {
+                S_MoveAttackMovePark(ent, &wp->s.origin2);
+            }
+            return;
+        }
         unit_changeangle(ent);
         if (ent->movement->flow_unreachable) return;
         if (!ent->movement->flow_direct && !ent->movement->path.valid && !ent->movement->flow_generation &&

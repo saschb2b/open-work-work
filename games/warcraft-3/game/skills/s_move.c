@@ -15,6 +15,7 @@
 #include "s_skills.h"
 #include "s_move_budget.h"
 #include "s_move_cells.h"
+#include "s_move_crowd.h"
 #include "s_move_idle.h"
 #include "../core/g_footprint.h"
 #include "../script/region_walk.h"
@@ -139,6 +140,7 @@ static float move_update_travel(uint32_t phase, float dist, float step);
 static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle);
 static bool move_chase_hold(edict_t *self);
 static bool move_path_granted(edict_t *self);
+static bool move_goal_is_waypoint(edict_t const *goal);
 static void move_local_route_clear(edict_t *self);
 static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float radius, uint8_t flags, moveAvoidPolicy_t policy);
 
@@ -1356,9 +1358,11 @@ static bool move_leg_queue(edict_t const *self, edict_t const *b, float angle) {
 }
 
 /* A paused unit can retain a chase move when its neighbour is hit. It cannot
- * advance or accumulate blocked frames, so nobody should queue behind it. */
+ * advance or accumulate blocked frames, so nobody should queue behind it.
+ * Parked Attack-Move outer-ring units also stand still at ease (#2829). */
 static bool move_body_travelling(edict_t const *body) {
-    return body->currentmove && body->currentmove->travel && !G_UnitHasFlag(body, UNIT_FLAG_PAUSED);
+    return body->currentmove && body->currentmove->travel &&
+        !G_UnitHasFlag(body, UNIT_FLAG_PAUSED) && !S_MoveCrowdBodyIsParked(body);
 }
 
 /* How a walker with a body waits at a unit in its way, before it slides round it (crowd-melee.md#the-clash). In
@@ -1381,8 +1385,13 @@ static bool move_wait_at_blocker(edict_t *self, edict_t const *b) {
                b->movement->blocked_frames < MOVE_CLOSE_UP_PINNED &&
                cosf(angle_wrap(b->movement->heading - m->heading)) > 0 && move_chase_hold(self);
     if (m->path_request) return !move_path_granted(self) && move_chase_hold(self);
-    /* The crowd standing on a walker's own point settles it instead (move_at_goal_crowd, #681). */
-    if (!move_chasing(self) && Vector2_distance(&self->s.origin2, &self->goalentity->s.origin2) <= MOVE_CROWD_REACH)
+    /* The crowd standing on a walker's own point settles it instead (move_at_goal_crowd, #681).
+     * Beyond MOVE_CROWD_REACH, hitting an ally already settled for the same destination also
+     * settles via O(1) propagation rather than queuing detour A* storms (#2829). */
+    if (!move_chasing(self) &&
+        (Vector2_distance(&self->s.origin2, &self->goalentity->s.origin2) <= MOVE_CROWD_REACH ||
+         (move_goal_is_waypoint(self->goalentity) &&
+          S_MoveCrowdBodyMatchesGoal(self, b, &self->goalentity->s.origin2))))
         return false;
     /* Fix (#1828): a walker's request starts the window too. Only a detour search started it, and a walker following
      * its detour route (move_idle_detour_steer steers it here before it searches again) asked every tick and stood:
@@ -2227,15 +2236,25 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     if ((policy != MOVE_AVOID_GENERIC && policy != MOVE_AVOID_RESOURCE_WORKER) ||
         G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         return false;
-    float const settle_distance = unit_movedistance(self) + radius + MOVE_SLOT_MARGIN;
+    float const step = unit_movedistance(self);
+    float const settle_distance = step + radius + MOVE_SLOT_MARGIN;
     bool const chase = move_chasing(self);
     bool const carrier = G_PawnItemOrderActive(self);
+    /* Outer-ring point walkers already touching a settled crowd for their own destination settle via
+     * O(1) propagation and local gap-packing instead of launching repeated 4096-node A* detours (#2829). */
+    if (!chase && !carrier && self->goalentity && move_goal_is_waypoint(self->goalentity) &&
+        S_MoveCrowdTouchesSettled(self, target, step)) {
+        if (route->valid && route->dynamic_detour) move_local_route_clear(self);
+        return false;
+    }
     /* A chaser's counter only runs within MOVE_CROWD_REACH of its target (move_chase_blocked), so it retries after
      * the settle window: 2.4 s of pacing before the first retry was most of what the measured crowd did. */
     uint32_t const stuck_threshold = chase || (self->movement->last_distance >= 0 &&
         self->movement->last_distance <= settle_distance) ? MOVE_SETTLE_FRAMES : MOVE_BLOCKED_FRAMES;
+    uint32_t const retry_ms = !chase && self->goalentity && move_goal_is_waypoint(self->goalentity)
+        ? S_MoveCrowdDetourRetryMs(self) : MOVE_DETOUR_RETRY_MS;
     bool const retry_due = !self->movement->dynamic_retry_valid ||
-        (uint32_t)(level.time - self->movement->dynamic_retry_time) >= MOVE_DETOUR_RETRY_MS;
+        (uint32_t)(level.time - self->movement->dynamic_retry_time) >= retry_ms;
     bool const stalled = self->movement->dynamic_retry_valid && self->movement->blocked_frames >= stuck_threshold;
 
     if (route->valid && route->dynamic_detour) {
@@ -2296,9 +2315,17 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
                                        .radius = radius, .blocked_flags = flags };
     cmRoutePath_t result;
     S_MoveIdleBuildIndex(&snapshot);
-    if (!CM_FindBoundedPathWithBlockers(&params, route->points,
-                                        WC3_LOCAL_ROUTE_CAPACITY, &result,
-                                        S_MoveIdleBlocked, &snapshot) || !result.count)
+#ifdef BZ_TESTS
+    S_MoveCrowdCountDetourSearch();
+#endif
+    bool const found_detour = CM_FindBoundedPathWithBlockers(&params, route->points,
+                                                             WC3_LOCAL_ROUTE_CAPACITY, &result,
+                                                             S_MoveIdleBlocked, &snapshot) && result.count;
+    if (!chase && self->goalentity && move_goal_is_waypoint(self->goalentity)) {
+        bool const near_settled = S_MoveCrowdTouchesSettled(self, target, step * 2.0f);
+        S_MoveCrowdNoteDetour(self, (!found_detour || result.status != CM_ROUTE_COMPLETE) && near_settled);
+    }
+    if (!found_detour)
         return chase && stalled && move_chase_hold(self);
     route->requested_goal = *target;
     route->navigation_goal = result.navigation_goal;
@@ -3197,6 +3224,7 @@ void G_BeginMovement(edict_t *ent) {
 
 void move_reset_progress(edict_t *self) {
     G_BeginMovement(self);
+    S_MoveCrowdClear(self);
     self->movement->last_origin = self->s.origin2;
     self->movement->last_distance = -1;
     move_local_route_clear(self);
@@ -3390,6 +3418,7 @@ static bool move_count_blocked(edict_t *ent, float distance, float move_distance
         if (improvement >= min_progress) {
             ent->movement->blocked_frames = 0;
             ent->movement->last_distance = distance;     /* advance the watermark */
+            S_MoveCrowdNoteProgress(ent);
         } else if (ent->movement->last_distance <= settle_distance || moved < min_moved || crowd) {
             ent->movement->blocked_frames++;             /* near goal, barely moving, or against the goal's crowd */
         } else {
@@ -3406,6 +3435,7 @@ static bool move_count_blocked(edict_t *ent, float distance, float move_distance
 }
 
 bool move_is_blocked(edict_t *ent, float distance, float move_distance) { return move_count_blocked(ent, distance, move_distance, false); }
+bool S_MoveCountBlocked(edict_t *ent, float distance, float move_distance, bool crowd) { return move_count_blocked(ent, distance, move_distance, crowd); }
 
 /* An attack chase's stall counter (docs/games/warcraft-3/crowd-melee.md). A Footman whose target stood behind its own
  * fighting front line paced along that line, 110 one way and 110 back every 0.5 s, for the whole fight: each tick it
@@ -3431,10 +3461,20 @@ bool move_is_settled_near_goal(edict_t *ent, float distance, float move_distance
     return blocked && ent->movement->last_distance <= settle_distance;
 }
 
-/* A standing body a mover may count as part of the crowd on its goal: alive, shown, not walking. */
-static bool move_crowd_body(edict_t const *body) {
-    return body->inuse && !(body->s.renderfx & RF_HIDDEN) && !M_IsDead((edict_t *)body) &&
-        ((body->svflags & SVF_MONSTER) || G_UnitIsStructure(body)) && !move_body_travelling(body);
+/* A standing body a mover may count as part of the crowd on its goal: alive, shown, not walking.
+ * For Attack-Move crowds, exclude actively fighting units and live enemies so back-line units keep
+ * pressing into combat instead of parking behind a fighting front line (#2829). */
+static bool move_crowd_body_ex(edict_t const *self, edict_t const *body, bool attack_move) {
+    if (!body->inuse || (body->s.renderfx & RF_HIDDEN) || M_IsDead((edict_t *)body) ||
+        !((body->svflags & SVF_MONSTER) || G_UnitIsStructure(body)) || move_body_travelling(body))
+        return false;
+    if (attack_move) {
+        if (body->currentmove && body->currentmove->proc == CAbilityAttack && !S_MoveCrowdBodyIsParked(body))
+            return false;
+        if (S_UnitWeaponsOn(self) && S_CargoAttacksEnabled(self) && S_SpellIsEnemy((edict_t *)self, (edict_t *)body))
+            return false;
+    }
+    return true;
 }
 
 /* Whether a body of radius `radius` at `at` touches `body`, within the slot margin Move settles by. */
@@ -3443,12 +3483,13 @@ static bool move_touches(vec2_t const *at, float radius, edict_t const *body) {
 }
 
 /* The standing bodies of the crowd query in `box` (filter_blockers for self), at most MOVE_LOCAL_IDLE_BLOCKERS. */
-static uint32_t move_crowd_query(edict_t *self, box2_t const *box, edict_t **crowd) {
+static uint32_t move_crowd_query_ex(edict_t *self, box2_t const *box, edict_t **crowd, bool attack_move) {
     uint32_t count = 0;
     trymove_self = self;
     uint32_t const found = gi.BoxEdicts(box, trymove_colliders, MAX_MOVE_COLLIDERS, filter_blockers);
     FOR_LOOP(i, found)
-        if (count < MOVE_LOCAL_IDLE_BLOCKERS && move_crowd_body(trymove_colliders[i])) crowd[count++] = trymove_colliders[i];
+        if (count < MOVE_LOCAL_IDLE_BLOCKERS && move_crowd_body_ex(self, trymove_colliders[i], attack_move))
+            crowd[count++] = trymove_colliders[i];
     return count;
 }
 
@@ -3457,7 +3498,7 @@ bool S_MoveTouchesOccupant(edict_t *self) {
     edict_t *bodies[MOVE_LOCAL_IDLE_BLOCKERS];
     vec2_t const *goal = &self->goalentity->s.origin2;
     if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) || M_DistanceToGoal(self) > MOVE_CROWD_REACH) return false;
-    uint32_t const n = move_crowd_query(self, &MAKE(box2_t, *goal, *goal), bodies);
+    uint32_t const n = move_crowd_query_ex(self, &MAKE(box2_t, *goal, *goal), bodies, false);
     FOR_LOOP(i, n)
         if (Vector2_distance(goal, &bodies[i]->s.origin2) <= bodies[i]->collision &&
             move_touches(&self->s.origin2, self->collision, bodies[i])) return true;
@@ -3466,13 +3507,10 @@ bool S_MoveTouchesOccupant(edict_t *self) {
 
 /* 1.29.2 ends a point move when the unit reaches the crowd already standing on the point: 12 Footmen ordered to one
  * point stop within 4 s of coming within 300 of it, in a cluster of mean radius 86, their orders done
- * (docs/games/warcraft-3/move-crowd-arrival.md). The crowd is the standing bodies that cover the goal, where this unit
- * cannot stand, and every standing body touching one of them. A unit is at the crowd when it touches it, or when the
- * closest it has come to the goal (its watermark) is within the crowd's outer edge and its own diameter: a unit the
- * crowd's own steering keeps circling a little off it. Move used to settle only within a step, a radius and a margin
- * of the goal, which a crowd never lets its outer units reach, so they walked round it until something else stopped
- * them. Units beyond MOVE_CROWD_REACH of the goal never ask. */
-static bool move_at_goal_crowd(edict_t *self, float distance) {
+ * (docs/games/warcraft-3/move-crowd-arrival.md). For large armies (64-500+ units, #2829), O(1) settled-neighbor
+ * propagation scales past the 64-body MOVE_LOCAL_IDLE_BLOCKERS BFS cap and 512u MOVE_CROWD_REACH ceiling while
+ * keeping the inner-core BFS untouched for exact 1-35 unit 1.29.2 parity and non-stamped goal bystanders. */
+static bool move_at_goal_crowd_ex(edict_t *self, float distance, float step, bool attack_move) {
     edict_t *crowd[MOVE_LOCAL_IDLE_BLOCKERS];
     bool member[MOVE_LOCAL_IDLE_BLOCKERS] = { false };
     uint32_t queue[MOVE_LOCAL_IDLE_BLOCKERS], head = 0, tail = 0, count;
@@ -3480,8 +3518,10 @@ static bool move_at_goal_crowd(edict_t *self, float distance) {
     float const near = self->collision + MOVE_SLOT_MARGIN, reach = distance + near;
     float edge = 0.0f;
 
+    if (S_MoveCrowdTouchesSettled(self, goal, step)) return true;
     if (distance > MOVE_CROWD_REACH) return false;
-    count = move_crowd_query(self, &MAKE(box2_t, { goal->x - reach, goal->y - reach }, { goal->x + reach, goal->y + reach }), crowd);
+    count = move_crowd_query_ex(self, &MAKE(box2_t, { goal->x - reach, goal->y - reach },
+                                                    { goal->x + reach, goal->y + reach }), crowd, attack_move);
     FOR_LOOP(i, count)
         if (move_touches(goal, self->collision, crowd[i]))
             member[i] = true, queue[tail++] = i;
@@ -3495,6 +3535,62 @@ static bool move_at_goal_crowd(edict_t *self, float distance) {
                 member[i] = true, queue[tail++] = i;
     }
     return tail && self->movement->last_distance <= edge + self->collision * 2.0f + MOVE_SLOT_MARGIN;
+}
+
+static bool move_at_goal_crowd(edict_t *self, float distance, float step) {
+    return move_at_goal_crowd_ex(self, distance, step, false);
+}
+
+bool S_MoveAttackMoveAtCrowd(edict_t *ent, float distance, float move_distance) {
+    if (!ent || !ent->movement || !ent->goalentity || G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) ||
+        !move_goal_is_waypoint(ent->goalentity) || ent->movement->last_distance < 0.0f)
+        return false;
+    if (distance <= ent->movement->last_distance - MAX(1.0f, move_distance * 0.05f))
+        return false;
+    return move_at_goal_crowd_ex(ent, distance, move_distance, true);
+}
+
+void S_MoveAttackMovePark(edict_t *ent, vec2_t const *goal) {
+    if (!ent || !ent->movement || !goal) return;
+    S_MoveCrowdMarkParked(ent, goal);
+    ent->movement->blocked_frames = 0;
+    ent->movement->path_request = 0;
+    move_local_route_clear(ent);
+    move_stand_without_translation(ent);
+}
+
+/* Parked Attack-Move outer units hold at ease with zero pathing/A* work and periodically probe for a
+ * full body-width forward opening (hysteresis band) so minor neighbor nudges never re-wake them (#2829). */
+bool S_MoveAttackMoveParkedHold(edict_t *ent, float distance, float move_distance) {
+    bool due = false;
+    if (!ent || !ent->movement || !ent->goalentity) return false;
+    vec2_t const *goal = &ent->goalentity->s.origin2;
+    if (!S_MoveCrowdParkedDue(ent, goal, &due)) return false;
+    if (!due) {
+        move_stand_without_translation(ent);
+        return true;
+    }
+    S_MoveCrowdScheduleRecheck(ent);
+    if (distance > 0.001f) {
+        vec2_t const dir = Vector2_sub(goal, &ent->s.origin2);
+        float const probe_dist = MIN(distance, MAX(move_distance, ent->collision * 2.0f));
+        vec2_t const probe = Vector2_mad(&ent->s.origin2, probe_dist / distance, &dir);
+        if (M_MoveIsValid(ent, &probe)) {
+            S_MoveCrowdClear(ent);
+            ent->movement->last_distance = distance;
+            ent->movement->blocked_frames = 0;
+            return false;
+        }
+    }
+    if (!S_MoveCrowdTouchesSettled(ent, goal, move_distance) &&
+        (distance > MOVE_CROWD_REACH || !move_at_goal_crowd_ex(ent, distance, move_distance, true))) {
+        S_MoveCrowdClear(ent);
+        ent->movement->last_distance = distance;
+        ent->movement->blocked_frames = 0;
+        return false;
+    }
+    move_stand_without_translation(ent);
+    return true;
 }
 
 /* Unit-target Move/Smart is a persistent follow order rather than a snapshot
@@ -3826,11 +3922,15 @@ bool S_MovePointArrival(edict_t *ent, float step) {
 }
 
 /* A Move that reached its goal, or the crowd on it: the ability may take the arrival over, a creep walking back to its
- * guard post is home, and stand starts any queued Shift order. */
+ * guard post is home, and stand starts any queued Shift order. Stamp the arrived point for O(1) crowd propagation. */
 static void move_finish_arrival(edict_t *ent) {
+    vec2_t const goal = ent->goalentity ? ent->goalentity->s.origin2 : ent->s.origin2;
+    bool const waypoint = ent->goalentity && move_goal_is_waypoint(ent->goalentity);
     if (S_UnitAbilityMoveArrive(ent)) return;
     if (ent->orders->guard_state == GUARD_RETURNING)
         ent->orders->guard_state = GUARD_IDLE, ent->goalentity = NULL;
+    else if (waypoint && !G_UnitQueuedOrderCount(ent))
+        S_MoveCrowdMarkSettled(ent, &goal);
     ent->stand(ent);
 }
 
@@ -4022,6 +4122,8 @@ static void ai_move_walk(edict_t *ent) {
             return;
         }
         if (S_UnitAbilityMoveArrive(ent)) return;
+        if (ent->goalentity && move_goal_is_waypoint(ent->goalentity) && !G_UnitQueuedOrderCount(ent))
+            S_MoveCrowdMarkSettled(ent, &ent->goalentity->s.origin2);
         ent->stand(ent);
         return;
     }
@@ -4058,7 +4160,7 @@ static void ai_move_walk(edict_t *ent) {
         /* Only a point order ends at the goal's crowd, and only a unit that gained no ground this frame asks. */
         bool const crowd = !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) && move_goal_is_waypoint(ent->goalentity) &&
             ent->movement->last_distance >= 0 && distance > ent->movement->last_distance - MAX(1.0f, move_distance * 0.05f) &&
-            move_at_goal_crowd(ent, distance);
+            move_at_goal_crowd(ent, distance, move_distance);
         blocked = move_count_blocked(ent, distance, move_distance, crowd);
         /* Another walker is stepping round this one (move_step_round): stand and keep the order. The stand counts as
          * a stalled step does, so one standing at the crowd on its goal settles there as a blocked one would. */
@@ -4165,6 +4267,8 @@ static void ai_move_walk(edict_t *ent) {
                 /* The point Move owns its legal adjusted raster endpoint. Its
                  * ability callback/queue, not the routing system, completes it. */
                 if (S_UnitAbilityMoveArrive(ent)) return;
+                if (ent->goalentity && move_goal_is_waypoint(ent->goalentity) && !G_UnitQueuedOrderCount(ent))
+                    S_MoveCrowdMarkSettled(ent, &ent->goalentity->s.origin2);
                 ent->stand(ent);
             }
             return;
