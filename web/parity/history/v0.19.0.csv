@@ -1,0 +1,9 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-17,Rendering,Launch offsets on scaled Guard Towers,I2763,2763,2026-12-17,2026-12-18,2861,2026-12-18,2861
+2026-12-17,Rendering,Source building and target tier animation during upgrades,I2784,2784,2026-12-17,2026-12-18,2863,2026-12-18,2863
+2026-12-17,Custom maps,Zero-attribute custom Heroes in scripted unit filters,I2790,2790,2026-12-17,2026-12-18,2871,2026-12-18,2871
+2026-12-17,Gameplay,Mana regeneration with Permanent Immolation,I2791,2791,2026-12-17,2026-12-18,2871,2026-12-18,2871
+2026-12-17,Interface,Rally flags and targeting circles on a curved stone bridge,I2797,2797,2026-12-17,2026-12-18,2866,2026-12-18,2866
+2026-12-17,Rendering,Torch animation and ground lighting while panning,I2799,2799,2026-12-17,2026-12-18,2865,,
+2026-12-17,Rendering,Damage fire during new construction and upgrades,I2802,2802,2026-12-17,2026-12-18,2863,2026-12-18,2863
+2026-12-17,Interface,Ordinary allied unit attacks without advanced shared control,I2810,2810,2026-12-17,2026-12-18,2869,2026-12-18,2869

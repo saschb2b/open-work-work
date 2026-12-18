@@ -48,6 +48,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.19.0](v0.19.0.md) adds PortMaster support and improves bridge targeting, custom Heroes, large armies and launcher audio.
 - [Open Work Work 0.18.0](v0.18.0.md) covers Spell Books, building selling, active item abilities, Engineering Upgrade swaps, 3D portraits, shop ordering, lobby headers and chat, flying builders and a responsive Windows launcher.
 - [Open Work Work 0.17.2](v0.17.2.md) covers multi-building upgrades and shops, custom hotkeys, Shift-queued builds, Hero skills and Scroll of Town Portal.
 - [Open Work Work 0.17.1](v0.17.1.md) fixes the Windows update that stopped at `4.jpg`.

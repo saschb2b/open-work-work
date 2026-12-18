@@ -7,6 +7,29 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.19.0 (2026-12-18)
+
+Bring your Warcraft III data to a PortMaster handheld, move a large army through a crowded crossing and keep control of your Hero in Lego Wars. Back in the launcher, a single key quiets the Peon.
+
+### Highlights
+
+- **Aim spells on the bridge deck.** The targeting circle follows the curve of a raised bridge. You can see which part of the crossing a spell will cover before you cast.
+- **Play on Linux handhelds with PortMaster.** Extract `Open-Work-Work-0.19.0-portmaster-aarch64.zip` into `ports/`, add your Warcraft III data and start the game from PortMaster. The package includes gamepad controls, music and movies.
+- **Keep custom Heroes under your control.** In Lego Wars, custom Heroes with zero starting attributes now pass Hero checks, so wave orders leave them alone. Heroes can regenerate mana even with Immolation or Permanent Immolation.
+- **Set rally points on raised crossings.** Click the deck to place a rally flag or issue an Attack-Move order. The confirmation arrow appears at the height you clicked.
+- **Watch towers fire from the right height.** Enlarged towers fire from their launch points. Fast missiles move smoothly from the first frame, and their trails stay continuous at Normal and Slow speeds.
+- **See each stage of a building upgrade.** The original building stays in view as its next tier takes shape. New construction no longer catches fire just because it starts with low life. Damaged buildings can still burn during an upgrade.
+- **Torchlight stays steady as you pan.** Nearby flames flicker independently, and pools of light on the ground stay visible as the camera moves past a row of torches.
+- **Mute the launcher with M.** Music fades in gently. The Peon still says “Work, work.” at a lower volume. Press M or click the speaker to toggle all launcher sound.
+
+### Units, combat and sight
+
+- **Large armies settle around move and rally points without circling endlessly. Units on Attack-Move still react to enemies.**
+
+### Interface, options and minimap
+
+- **Ordinary allied waves no longer trigger repeated attack alerts. Allied unit alerts require full shared control, and building alerts respect help settings.**
+
 ## 0.18.0 (2026-12-18)
 
 Spell Books, building selling, custom Engineering Upgrade swaps, sharper 3D portraits, signed Android ARM64 APKs, Fog of War and picking parity, smoother mass battles, and a responsive Windows launcher.
