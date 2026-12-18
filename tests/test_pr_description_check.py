@@ -137,6 +137,92 @@ class PrDescriptionCheckTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
+    def test_visual_changed_files_reject_text_table_without_screenshots(self):
+        text_table_pr = (
+            "Refresh selected shop command cards live when a patron enters range so players do not have to reselect.\n\n"
+            "## What changed\n\n"
+            "- **Live shop card refresh:** Update command buttons as soon as a nearby hero walks into range.\n\n"
+            "## Proof\n\n"
+            "| Scenario | Before | After |\n"
+            "| --- | --- | --- |\n"
+            "| Hero approaches selected shop | Buttons stay disabled | Buttons enable live |\n\n"
+            "## Checked\n\n"
+            "- [x] `make test-wc3-engine`: 100/100\n"
+            "- [x] `make lint`\n\n"
+            "**Network and saves:** unchanged.\n"
+        )
+        errors, _, _ = checker.check_description(
+            text_table_pr,
+            changed_files=["games/warcraft-3/game/hud/hud_unit.c", "games/warcraft-3/game/tests/t_shop.c"],
+        )
+        self.assertTrue(any("pr-media" in e and "hud_unit.c" in e for e in errors))
+
+        # Explicit nonvisual reason overrides the error for pure refactors/perf.
+        errors, warnings, _ = checker.check_description(
+            text_table_pr,
+            changed_files=["games/warcraft-3/game/hud/hud_unit.c"],
+            nonvisual_reason="Pure internal header split with identical rendered frames",
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+        # Visual PR with pinned pr-media images passes even when HUD/renderer files changed.
+        errors, warnings, _ = checker.check_description(
+            GOOD_VISUAL_PR,
+            changed_files=["games/warcraft-3/game/hud/hud_unit.c", "renderer/r_main.c"],
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+    def test_nonvisual_path_text_table_warns_while_perf_table_stays_clean(self):
+        behavior_table_pr = (
+            "Artillery towers now lead moving creeps instead of firing behind incoming waves.\n\n"
+            "## What changed\n\n"
+            "- **Intercept aiming:** Solve projectile intercept position for artillery weapons.\n\n"
+            "## Proof\n\n"
+            "| Weapon | Before | After |\n"
+            "| --- | --- | --- |\n"
+            "| Cannon Tower | Misses moving wave | Hits incoming wave |\n\n"
+            "## Checked\n\n"
+            "- [x] `make test-wc3-engine`: 100/100\n\n"
+            "**Network and saves:** unchanged.\n"
+        )
+        errors, warnings, _ = checker.check_description(
+            behavior_table_pr,
+            changed_files=["games/warcraft-3/game/skills/s_attack.c"],
+        )
+        self.assertEqual(errors, [])
+        self.assertTrue(any("text table without screenshots" in w for w in warnings))
+
+        # Test-only files under a visual directory do not trigger visual-file errors.
+        errors, _, _ = checker.check_description(
+            behavior_table_pr,
+            changed_files=["games/warcraft-3/menu/tests/test_lobby.c", "tests/test_pr_description_check.py"],
+        )
+        self.assertEqual(errors, [])
+
+        # Require-media flag rejects text tables even on nonvisual paths.
+        errors, _, _ = checker.check_description(behavior_table_pr, require_media=True)
+        self.assertTrue(any("pr-media" in e for e in errors))
+
+    def test_single_static_screenshot_warns_while_single_gif_passes(self):
+        one_jpg = GOOD_VISUAL_PR.replace(
+            f"| Before | After | Retail 1.29.2 |\n"
+            f"| --- | --- | --- |\n"
+            f"| ![before](https://raw.githubusercontent.com/saschb2b/open-work-work/{SHA}/pr-99/before.jpg)"
+            f" | ![after](https://raw.githubusercontent.com/saschb2b/open-work-work/{SHA}/pr-99/after.jpg)"
+            f" | ![retail](https://raw.githubusercontent.com/saschb2b/open-work-work/{SHA}/pr-99/retail.jpg) |",
+            f"![after](https://raw.githubusercontent.com/saschb2b/open-work-work/{SHA}/pr-99/after.jpg)",
+        )
+        errors, warnings, _ = checker.check_description(one_jpg, require_media=True)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("only one static screenshot" in w for w in warnings))
+
+        one_gif = one_jpg.replace("/after.jpg)", "/after.gif)")
+        errors, warnings, _ = checker.check_description(one_gif, require_media=True)
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
 
 if __name__ == "__main__":
     unittest.main()
