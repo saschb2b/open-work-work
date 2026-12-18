@@ -1,4 +1,7 @@
 #include "r_local.h"
+#include "r_async.h"
+#include "r_blp.h"
+#include "common/sys_lock.h"
 #include "stb/stb_image.h"
 #include <ctype.h>
 
@@ -170,6 +173,8 @@ typedef struct rImageCacheEntry_s {
 
 static rImageCacheEntry_t *r_image_cache;
 static rImageCacheEntry_t *r_image_hash[BZ_IMAGE_CACHE_BUCKETS];
+/* Leaf lock protecting r_image_hash/r_image_cache against worker-thread R_TextureIsCached probes. */
+static sysMutex_t r_image_cache_lock = SYS_MUTEX_INIT;
 
 /* Quake 2 registration-sequence lifetime: streaming callers bump the generation
    when their working set changes, every touched texture is re-stamped, and
@@ -205,6 +210,21 @@ static uint32_t R_TextureNameHash(cstring_t name) {
     return hash;
 }
 
+/* Read-only worker-safe check so background decoders skip textures already resident in r_image_cache. */
+bool R_TextureIsCached(cstring_t name) {
+    rImageCacheEntry_t *entry;
+    uint32_t hash;
+    bool hit = false;
+
+    if (!name || !*name) return false;
+    hash = R_TextureNameHash(name) % BZ_IMAGE_CACHE_BUCKETS;
+    Sys_MutexLock(&r_image_cache_lock);
+    for (entry = r_image_hash[hash]; entry; entry = entry->hash_next)
+        if (!strcasecmp(entry->name, name)) { hit = true; break; }
+    Sys_MutexUnlock(&r_image_cache_lock);
+    return hit;
+}
+
 texture_t *R_FindLoadedTexture(cstring_t name) {
     rImageCacheEntry_t *entry;
     uint32_t hash;
@@ -213,6 +233,18 @@ texture_t *R_FindLoadedTexture(cstring_t name) {
     hash = R_TextureNameHash(name) % BZ_IMAGE_CACHE_BUCKETS;
     for (entry = r_image_hash[hash]; entry; entry = entry->hash_next)
         if (!strcasecmp(entry->name, name)) { R_MarkEntryUse(entry); return entry->texture; }
+    return NULL;
+}
+
+/* Main-thread cache-only lookup across active asset scope candidates; no archive I/O or decode. */
+texture_t *R_FindCachedTexture(cstring_t textureFilename) {
+    assetCandidates_t candidates;
+    if (!textureFilename || !*textureFilename) return tr.texture[TEX_PLACEHOLDER];
+    R_AssetCandidates(textureFilename, &candidates);
+    FOR_LOOP(i, candidates.count) {
+        texture_t *tex = R_FindLoadedTexture(candidates.path[i]);
+        if (tex) return tex;
+    }
     return NULL;
 }
 
@@ -232,10 +264,12 @@ void R_CacheLoadedTexture(cstring_t name, texture_t *texture) {
     entry->generation = 0;
     for (known = r_image_cache; known; known = known->next)
         if (known->texture == texture) { entry->owns_texture = false; break; }
+    Sys_MutexLock(&r_image_cache_lock);
     entry->next = r_image_cache;
     entry->hash_next = r_image_hash[hash];
     r_image_cache = entry;
     r_image_hash[hash] = entry;
+    Sys_MutexUnlock(&r_image_cache_lock);
     R_MarkEntryUse(entry);
 }
 
@@ -256,10 +290,16 @@ void R_UpdateAnisotropy(void) {
 }
 
 void R_ShutdownTextureCache(void) {
-    rImageCacheEntry_t *entry;
+    rImageCacheEntry_t *entry, *list;
 
-    while ((entry = r_image_cache) != NULL) {
-        r_image_cache = entry->next;
+    Sys_MutexLock(&r_image_cache_lock);
+    list = r_image_cache;
+    r_image_cache = NULL;
+    memset(r_image_hash, 0, sizeof(r_image_hash));
+    Sys_MutexUnlock(&r_image_cache_lock);
+
+    while ((entry = list) != NULL) {
+        list = entry->next;
         if (entry->owns_texture) {
             R_DeleteGLTextures(1, &entry->texture->texid);
             ri.MemFree(entry->texture);
@@ -267,7 +307,6 @@ void R_ShutdownTextureCache(void) {
         ri.MemFree(entry->name);
         ri.MemFree(entry);
     }
-    memset(r_image_hash, 0, sizeof(r_image_hash));
     /* The cache owns every cached texture; g_textures only indexes them by texid, so it must not outlive the free. */
     memset(g_textures, 0, sizeof(g_textures));
     memset(r_tex_params, 0, sizeof(r_tex_params));
@@ -306,11 +345,12 @@ static void R_UnlinkTextureFromIndex(texture_t *texture) {
 static void R_FreeCacheEntry(rImageCacheEntry_t **link) {
     rImageCacheEntry_t *entry = *link;
     uint32_t hash = R_TextureNameHash(entry->name) % BZ_IMAGE_CACHE_BUCKETS;
+    Sys_MutexLock(&r_image_cache_lock);
     rImageCacheEntry_t **hp = &r_image_hash[hash];
-
     while (*hp && *hp != entry) hp = &(*hp)->hash_next;
     if (*hp) *hp = entry->hash_next;
     *link = entry->next;
+    Sys_MutexUnlock(&r_image_cache_lock);
     ri.MemFree(entry->name);
     ri.MemFree(entry);
 }
@@ -330,10 +370,13 @@ void R_ForgetTexture(cstring_t name) {
             R_FreeCacheEntry(pp);
             continue;
         }
+        Sys_MutexLock(&r_image_cache_lock);
         rImageCacheEntry_t **hp = &r_image_hash[R_TextureNameHash(entry->name) % BZ_IMAGE_CACHE_BUCKETS];
         while (*hp && *hp != entry) hp = &(*hp)->hash_next;
         if (*hp) *hp = entry->hash_next;
-        entry->name[0] = '\0', entry->hash_next = NULL, pp = &entry->next;
+        entry->name[0] = '\0', entry->hash_next = NULL;
+        Sys_MutexUnlock(&r_image_cache_lock);
+        pp = &entry->next;
     }
 }
 
@@ -367,19 +410,19 @@ void R_ReclaimStreamedTextures(uint32_t keep_recent) {
     if (freed) fprintf(stderr, "R_ReclaimStreamedTextures: freed %u stale streaming textures (gen %u)\n", freed, r_stream_generation);
 }
 
-int R_RegisterTextureFile(char const *textureFileName) {
-    texture_t *tex = (texture_t *)R_LoadTexture(textureFileName);
-    if (tex) {
-        /* The cache can return an existing node; the old unbraced macro call always reassigned the head. */
-        if (!R_FindTextureByID(tex->texid)) {
-            uint32_t bucket = R_TextureIdBucket(tex->texid);
-            tex->next = g_textures[bucket];
-            g_textures[bucket] = tex;
-        }
-        return tex->texid;
-    } else {
-        return -1;
+int R_RegisterTextureHandle(texture_t *tex) {
+    if (!tex) return -1;
+    /* The cache can return an existing node; the old unbraced macro call always reassigned the head. */
+    if (!R_FindTextureByID(tex->texid)) {
+        uint32_t bucket = R_TextureIdBucket(tex->texid);
+        tex->next = g_textures[bucket];
+        g_textures[bucket] = tex;
     }
+    return tex->texid;
+}
+
+int R_RegisterTextureFile(char const *textureFileName) {
+    return R_RegisterTextureHandle((texture_t *)R_LoadTexture(textureFileName));
 }
 
 struct texture const* R_FindTextureByID(uint32_t textureID) {
@@ -517,20 +560,71 @@ void R_SetMipChain(texture_t *texture, uint32_t levels) {
     R_ForgetTexParams(texture->texid);
 }
 
+/* Release any CPU-side decoded pixel or raw archive buffers owned by dec. Safe on any thread. */
+void R_FreeDecodedTexture(decodedTexture_t *dec) {
+    if (!dec) return;
+    FOR_LOOP(i, dec->mip_count) {
+        if (!dec->mips[i].pixels) continue;
+        if (dec->mips[i].stb_owned) stbi_image_free(dec->mips[i].pixels);
+        else ri.MemFree(dec->mips[i].pixels);
+        dec->mips[i].pixels = NULL;
+    }
+    dec->mip_count = 0;
+    if (dec->raw_data) {
+        ri.FS_FreeFile(dec->raw_data);
+        dec->raw_data = NULL;
+    }
+    dec->raw_size = 0;
+}
+
+/* Upload a worker-decoded texture on the main thread (GL context owner) and free its CPU buffers. */
+texture_t *R_UploadDecodedTexture(decodedTexture_t *dec) {
+    texture_t *texture = NULL;
+    if (!dec) return NULL;
+    if (dec->raw_data) {
+        if (dec->raw_magic == ID_BLP2) texture = R_LoadTextureBLP2(dec->raw_data, dec->raw_size);
+        else if (dec->raw_magic == ID_DDS) texture = R_LoadTextureDDS(dec->raw_data, dec->raw_size);
+        R_FreeDecodedTexture(dec);
+        return texture;
+    }
+    texture = R_AllocateTexture(dec->width, dec->height);
+    FOR_LOOP(i, dec->mip_count) {
+        decodedMip_t const *m = &dec->mips[i];
+        R_LoadTextureMipLevel(texture, &(texMip_t){ m->pixels, m->width, m->height, m->level, m->format });
+    }
+    if (dec->generate_mips && dec->width && dec->height) {
+        uint32_t levels = 1;
+        while (MAX(dec->width, dec->height) >> levels) levels++;
+        R_Call(glGenerateMipmap, GL_TEXTURE_2D);
+        R_SetMipChain(texture, levels);
+    }
+    R_FreeDecodedTexture(dec);
+    return texture;
+}
+
+/* Pure-CPU STB decode (PNG/TGA/JPG, zero GL calls); safe on worker threads. */
+bool R_DecodeTextureSTB(handle_t data, uint32_t filesize, decodedTexture_t *out) {
+    int width, height;
+    if (!data || !out || filesize > INT32_MAX) return false;
+    uint8_t *image = stbi_load_from_memory((stbi_uc const *)data, (int)filesize, &width, &height, NULL, STBI_rgb_alpha);
+    if (!image || width <= 0 || height <= 0) {
+        if (image) stbi_image_free(image);
+        return false;
+    }
+    out->width = (uint32_t)width, out->height = (uint32_t)height, out->mip_count = 1;
+    out->generate_mips = true;
+    /* STB already returns RGBA; the old BGRA copy made colors depend on the uploader's OS branch. */
+    out->mips[0] = (decodedMip_t){
+        .pixels = image, .width = (uint32_t)width, .height = (uint32_t)height,
+        .level = 0, .format = PIXEL_RGBA, .stb_owned = true,
+    };
+    return true;
+}
+
 /* JPEG, PNG and TGA images (launcher art, the app emblem, map imports) carry no mip chain, unlike BLP: GL builds one
    (glGenerateMipmap is core in GL 3 and GLES 3, every context here) so an image drawn below its size samples it. */
 texture_t *R_LoadTextureSTB(handle_t data, uint32_t filesize) {
-    int width, height;
-    if (!data || filesize > INT32_MAX) return NULL;
-    uint8_t *image = stbi_load_from_memory((stbi_uc const *)data, (int)filesize, &width, &height, NULL, STBI_rgb_alpha);
-    if (!image || width <= 0 || height <= 0) return NULL;
-    texture_t *texture = R_AllocateTexture((uint32_t)width, (uint32_t)height);
-    uint32_t levels = 1;
-    while ((uint32_t)MAX(width, height) >> levels) levels++;
-    /* STB already returns RGBA; the old BGRA copy made colors depend on the uploader's OS branch. */
-    R_LoadTextureMipLevel(texture, &(texMip_t){ image, (uint32_t)width, (uint32_t)height, 0, PIXEL_RGBA });
-    stbi_image_free(image);
-    R_Call(glGenerateMipmap, GL_TEXTURE_2D);
-    R_SetMipChain(texture, levels);
-    return texture;
+    decodedTexture_t dec = { 0 };
+    if (!R_DecodeTextureSTB(data, filesize, &dec)) return NULL;
+    return R_UploadDecodedTexture(&dec);
 }

@@ -629,8 +629,21 @@ bool MDLX_EventWorldTransform(mdxModel_t const *model, mdxEvent_t const *event,
                               renderEntity_t const *entity, mat4_t const *model_transform,
                               mat4_t *out);
 
+/* CPU-packed MDX geometry built on a worker thread and uploaded to GL on the main thread. */
+typedef struct {
+    vertex_t *vertices;
+    uint16_t *indices;
+    vec2_t *uvs;
+    uint32_t verts, elems, uvcount;
+} mdxGeometryPack_t;
+
+mdxModel_t *R_ParseModelMDLX_CPU(void *buffer, uint32_t size);
 mdxModel_t *R_LoadModelMDLX(void *buffer, uint32_t size);
+void MDLX_FreeParsedCPU(mdxModel_t *model);
 void MDLX_Release(mdxModel_t *model);
+void MDX_PackBuffersCPU(mdxModel_t *model, mdxGeometryPack_t *out);
+void MDX_UploadBuffersGPU(mdxModel_t *model, mdxGeometryPack_t *pack);
+void MDX_FreeGeometryPack(mdxGeometryPack_t *pack);
 void MDX_BuildBuffers(mdxModel_t *model);
 void MDX_ReleaseBuffers(mdxModel_t *model);
 void MDX_PackModelGeometry(mdxModel_t *model, vertex_t *vertices, uint16_t *indices);

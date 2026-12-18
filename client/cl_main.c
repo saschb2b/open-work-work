@@ -18,6 +18,7 @@
 #include <arpa/inet.h>
 #endif
 #include "client.h"
+#include "cl_configstrings.h"
 #include "cl_update.h"
 #include "cl_statistics.h"
 #include "cl_mapsite.h"
@@ -90,6 +91,7 @@ void CL_ClientCommand(cstring_t cmd) {
 }
 
 void CL_ClearState(void) {
+    CL_CancelAsyncAssets();
     CL_RecordStop(); /* a guest's recording of the game it leaves becomes LastReplay.owr */
     S_StopAllSounds();
     S_ClearSoundEvents();
@@ -3094,6 +3096,7 @@ void CL_Shutdown(void) {
     CL_CancelCinematicSession();
     CL_SuspendMenu();
     cl_menu_life = CL_MENU_UNLOADED;
+    CL_CancelAsyncAssets();
     FOR_LOOP(modelIndex, MAX_MODELS) {
         SAFE_DELETE(cl.models[modelIndex], re.ReleaseModel);
         SAFE_DELETE(cl.portraits[modelIndex], re.ReleaseModel);
@@ -3153,6 +3156,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_SendUserinfo(false);
     CL_MovieUpdate();
     CL_ReadPackets();
+    CL_PollAsyncAssets(2.0);
     CL_ReplayFrame(msec);
     CL_UpdateCursorGrab(); /* after the input poll and the server's windows of this frame */
     CL_ResendConnect();
@@ -3170,6 +3174,8 @@ void CL_FramePrepare(uint32_t msec) {
 }
 
 void CL_FrameRender(uint32_t msec) {
+    /* Drain pending async model/texture decodes before capturing a screenshot so frames never miss new assets. */
+    if (CL_ScreenshotPending()) CL_FlushAsyncAssets();
     SCR_UpdateScreen(msec);
 }
 

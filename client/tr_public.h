@@ -356,6 +356,17 @@ typedef struct {
     /* Render the game's default authored cursor offscreen into a cropped straight-alpha RGBA buffer for a hardware OS
      * cursor (SDL_CreateColorCursor). Last, so the members before it keep their offsets. */
     bool (*CaptureCursor)(cursorImage_t *out);
+    /* Fast cache-only lookups (no archive I/O or decode); FindCachedModel increments the model's reference count. */
+    model_t * (*FindCachedModel)(cstring_t filename);
+    texture_t * (*FindCachedTexture)(cstring_t filename);
+    /* Queue background file read + CPU decode; PollAsyncLoads uploads completed assets within budget_ms on the main
+     * thread and invokes on_done. FlushAsyncLoads drains all in-flight work; CancelAsyncLoads drops pending work and
+     * waits for active workers before map/archive teardown. Last, so the members before it keep their offsets. */
+    bool (*QueueModelLoad)(cstring_t filename, bool optional, void (*on_done)(model_t *model, void *ud), void *ud);
+    bool (*QueueTextureLoad)(cstring_t filename, void (*on_done)(texture_t *texture, void *ud), void *ud);
+    uint32_t (*PollAsyncLoads)(double budget_ms);
+    void (*FlushAsyncLoads)(void);
+    void (*CancelAsyncLoads)(void);
 } refExport_t;
 
 

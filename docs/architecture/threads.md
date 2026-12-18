@@ -13,6 +13,7 @@ runs where, what threads share, how that state is protected and how to check a c
 | Replay output (`replay-write`, `common/replay_output.c`) | Writes compressed blocks and flushes completed keyframes for one [server recording](replays.md#lifecycle), including dedicated servers and fast-forward runs |
 | Audio (SDL) | the mixer callback, as before |
 | Sound loading (`sound-load`, `sound/s_sound.c`) | `S_LoadRegistered` at the end of a map's sound registration: up to seven threads beside the waiting main thread read and decode the named sounds, then end ([sound architecture](sound.md)) |
+| Asset decoding (`asset-decode`, `renderer/r_async.c`) | Up to four background workers read MPQ/loose files, decode BLP1/STB/PCX textures, and parse/pack MDX geometry off the main thread; the main thread uploads completed payloads to GL within a 2 ms per-frame budget ([async asset loading](async-asset-loading.md)) |
 
 `com_server_worker` (archived; default 1 on Linux, Windows and macOS, 0 in the browser, on Android and on iPad)
 switches the server thread on. With 0, or for a dedicated server, the loop is the old serial one: `SV_Frame`, then
@@ -76,6 +77,7 @@ touches. A new periodic client read of server state must not exist: the server t
 | Control-group checkpoints of a save | saved on the server thread, written by the client | Queued (`Com_CommitLocalCheckpoint`), written at step 1 |
 | `Com_Error` in a server frame | raised on the server thread, handled by the main thread | The server thread's own abort frame (`com_abortframe` is per thread); the code and text go back with the call and `Com_ServerWorkerCollect` raises them again on the main thread ([errors](runtime.md#errors)) |
 | Sound listener | main thread sets it, the mixer reads it | `S_Lock` (ThreadSanitizer found the unlocked write; it predates the server thread) |
+| Resident texture cache (`renderer/r_texture.c`) | main thread inserts/evicts; `asset-decode` workers probe via `R_TextureIsCached` | Leaf lock `r_image_cache_lock`; `R_CancelAsyncLoads` drains active workers before map/scope changes or shutdown |
 
 Lock order: `sheet_pool_lock`, then `fs_lock`, then `cvar_lock` or an archive lock. `FS_ReadFileAll` picks its
 layers under `fs_lock` and runs the callbacks without it, so a callback may parse an SLK.

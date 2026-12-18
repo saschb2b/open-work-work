@@ -944,11 +944,12 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
     model->instanced = ok;
 }
 
-mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
+/* Pure-CPU MDLX parse and structural wiring (no GL calls, no texture registration); safe on worker threads. */
+mdxModel_t *R_ParseModelMDLX_CPU(void *data, uint32_t size) {
     mdxModel_t *model = ri.MemAlloc(sizeof(mdxModel_t));
     sizeBuf_t buffer = { .data = data, .cursize = size, .readcount = 4 };
     if (MSG_ReadBlock(&buffer, R_MDLX, model) != BLOCKREAD_OK) {
-        MDLX_Release(model);
+        MDLX_FreeParsedCPU(model);
         ri.MemFree(model);
         return NULL;
     }
@@ -961,8 +962,25 @@ mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
     FOR_EACH_LIST(mdxAttachment_t, attachment, model->attachments) MDLX_AddNode(model, &attachment->node);
     FOR_EACH_LIST(mdxLight_t, light, model->lights) MDLX_AddNode(model, &light->node);
     FOR_EACH_LIST(mdxEvent_t, event, model->events) MDLX_AddNode(model, &event->node);
+    FOR_EACH_LIST(mdxGeosetAnim_t, geosetAnim, model->geosetAnims) {
+        mdxGeoset_t *geoset = model->geosets;
+        for (uint32_t geosetID = geosetAnim->geosetId; geoset && geosetID > 0; geosetID--)
+            geoset = geoset->next;
+        if (geoset) geoset->geosetAnim = geosetAnim;
+    }
+    /* Rendering visits each geoset in multiple passes; keep its material
+     * pointer after parsing instead of walking the MTLS linked list per draw. */
+    FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets)
+        geoset->material = MDLX_MaterialAt(model, (uint32_t)geoset->materialID);
+    model->bounds = MDX_CalculateBounds(model);
+    return model;
+}
+
+mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
+    mdxModel_t *model = R_ParseModelMDLX_CPU(data, size);
+    if (!model) return NULL;
     FOR_LOOP(i, model->num_textures) {
-        mdxTexture_t *tex = model->textures+i;
+        mdxTexture_t *tex = model->textures + i;
         if (!tex->path[0]) {
             tex->texid = -1;
             continue;
@@ -972,25 +990,8 @@ mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
         tex->resolved = loaded;
         R_SetTextureWrap(loaded, tex->nWrapping & 0x1, tex->nWrapping & 0x2);
     }
-    FOR_EACH_LIST(mdxGeosetAnim_t, geosetAnim, model->geosetAnims) {
-        mdxGeoset_t *geoset = model->geosets;
-        for (uint32_t geosetID = geosetAnim->geosetId;
-             geoset && geosetID > 0;
-             geosetID--)
-        {
-            geoset = geoset->next;
-        }
-        if (geoset) {
-            geoset->geosetAnim = geosetAnim;
-        }
-    }
-    /* Rendering visits each geoset in multiple passes; keep its material
-     * pointer after parsing instead of walking the MTLS linked list per draw. */
-    FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets)
-        geoset->material = MDLX_MaterialAt(model, (uint32_t)geoset->materialID);
     MDX_BuildBuffers(model);
     MDLX_PrepareInstancing(model);
-    model->bounds = MDX_CalculateBounds(model);
     return model;
 }
 
@@ -1134,17 +1135,12 @@ void MDX_ReleaseBuffers(mdxModel_t *model) {
     memset(model->buffers, 0, sizeof(model->buffers));
 }
 
-void MDLX_Release(mdxModel_t *model) {
+/* Release only CPU-side parsed MDX structures without touching GL or main-thread registries. */
+void MDLX_FreeParsedCPU(mdxModel_t *model) {
     if (!model) return;
-    MDLX_ReleaseSprites(model);
-    MDLX_ForgetRibbonModel(model); /* drop registry entry and entity-less orphans before their model dies */
-    MDLX_ForgetTrsModel(model);
-    FOR_EACH_LIST(mdxParticleEmitter_t, emitter, model->emitters) MDLX_ForgetEmitterAccumulators(emitter);
-    FOR_EACH_LIST(mdxParticleEmitter1_t, emitter, model->emitters1) MDLX_ForgetEmitterAccumulators(emitter);
     SAFE_DELETE(model->ribbon_states, MDLX_ReleaseRibbonStates);
     SAFE_DELETE(model->ribbons, MDLX_ReleaseModelRibbon);
     SAFE_DELETE(model->emitters1, MDLX_ReleaseModelParticleEmitter1);
-    MDX_ReleaseBuffers(model);
     SAFE_DELETE(model->geosets, MDLX_ReleaseModelGeoset);
     SAFE_DELETE(model->materials, MDLX_ReleaseModelMaterial);
     SAFE_DELETE(model->textureAnims, MDLX_ReleaseModelTextureAnim);
@@ -1158,4 +1154,15 @@ void MDLX_Release(mdxModel_t *model) {
     SAFE_DELETE(model->sequences, ri.MemFree);
     SAFE_DELETE(model->globalSequences, ri.MemFree);
     SAFE_DELETE(model->pivots, ri.MemFree);
+}
+
+void MDLX_Release(mdxModel_t *model) {
+    if (!model) return;
+    MDLX_ReleaseSprites(model);
+    MDLX_ForgetRibbonModel(model); /* drop registry entry and entity-less orphans before their model dies */
+    MDLX_ForgetTrsModel(model);
+    FOR_EACH_LIST(mdxParticleEmitter_t, emitter, model->emitters) MDLX_ForgetEmitterAccumulators(emitter);
+    FOR_EACH_LIST(mdxParticleEmitter1_t, emitter, model->emitters1) MDLX_ForgetEmitterAccumulators(emitter);
+    MDX_ReleaseBuffers(model);
+    MDLX_FreeParsedCPU(model);
 }

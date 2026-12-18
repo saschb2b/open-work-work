@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "client.h"
+#include "cl_configstrings.h"
 #include "common/map_load_debug.h"
 #include "sound/s_local.h"
 
@@ -30,6 +31,111 @@ void CL_ReportModelLoadDebug(cstring_t phase, cstring_t map) {
                      cl_model_load_debug.portrait_probe_ms, cl_model_load_debug.portrait_load_ms);
 }
 #endif
+
+/* Per-slot monotonic tokens guard async callbacks against slot overwrites or CL_ClearState (#2308).
+ * Packed into uintptr_t (12-bit slot + 20-bit token) so callbacks never allocate heap memory. */
+#define CL_ASYNC_SLOT_MASK 0xFFFu // bits; holds MAX_IMAGES (2048) and MAX_MODELS (512)
+#define CL_ASYNC_TOKEN_MASK 0xFFFFFu // bits; 20-bit generation fits in 32-bit and 64-bit uintptr_t
+#define CL_ASYNC_SLOT_ORDER 0xFFEu // sentinel slot for CS_ORDER_MARKER
+#define CL_ASYNC_SLOT_MINIMAP 0xFFDu // sentinel slot for CS_MINIMAP
+
+static uint32_t cl_async_model_token[MAX_MODELS];
+static uint32_t cl_async_portrait_token[MAX_MODELS];
+static uint32_t cl_async_pic_token[MAX_IMAGES];
+static uint32_t cl_async_order_token, cl_async_minimap_token;
+static bool cl_async_model_pending[MAX_MODELS];
+static bool cl_async_pic_pending[MAX_IMAGES];
+
+static void *CL_AsyncPack(uint32_t slot, uint32_t token) {
+    return (void *)((((uintptr_t)(token & CL_ASYNC_TOKEN_MASK)) << 12) | (slot & CL_ASYNC_SLOT_MASK));
+}
+static uint32_t CL_AsyncSlot(void *ud) { return (uint32_t)((uintptr_t)ud & CL_ASYNC_SLOT_MASK); }
+static uint32_t CL_AsyncToken(void *ud) { return (uint32_t)(((uintptr_t)ud >> 12) & CL_ASYNC_TOKEN_MASK); }
+static uint32_t CL_NextAsyncToken(uint32_t *token) { return (*token = (*token + 1u) & CL_ASYNC_TOKEN_MASK); }
+static void CL_BumpEntitiesGen(void) { if (cl.entities_generation && ++cl.entities_generation == 0) cl.entities_generation = 1; }
+
+static void CL_OnAsyncModelDone(model_t *model, void *ud) {
+    uint32_t const slot = CL_AsyncSlot(ud), token = CL_AsyncToken(ud);
+    if (slot == CL_ASYNC_SLOT_ORDER) {
+        if (token != cl_async_order_token) { if (model) re.ReleaseModel(model); return; }
+        SAFE_DELETE(cl.moveConfirmation, re.ReleaseModel);
+        cl.moveConfirmation = model;
+        if (!model && *cl.configstrings[CS_ORDER_MARKER])
+            fprintf(stderr, "CL_RegisterOrderMarker: failed to load %s\n", cl.configstrings[CS_ORDER_MARKER]);
+        CL_BumpEntitiesGen();
+        return;
+    }
+    if (slot == CL_ASYNC_SLOT_MINIMAP) {
+        if (token != cl_async_minimap_token) { if (model) re.ReleaseModel(model); return; }
+        SAFE_DELETE(cl.minimap_model, re.ReleaseModel);
+        cl.minimap_model = model;
+        if (!model && *cl.configstrings[CS_MINIMAP])
+            fprintf(stderr, "CL_RegisterMinimapIndicator: failed to load %s\n", cl.configstrings[CS_MINIMAP]);
+        CL_BumpEntitiesGen();
+        return;
+    }
+    if (slot >= MAX_MODELS || token != cl_async_model_token[slot]) {
+        if (model) re.ReleaseModel(model);
+        return;
+    }
+    cl_async_model_pending[slot] = false;
+    SAFE_DELETE(cl.models[slot], re.ReleaseModel);
+    cl.models[slot] = model;
+    if (!model && *cl.configstrings[CS_MODELS + slot])
+        fprintf(stderr, "CL_RegisterModelConfigString: failed to load %s\n", cl.configstrings[CS_MODELS + slot]);
+    CL_BumpEntitiesGen();
+}
+
+static void CL_OnAsyncPortraitDone(model_t *model, void *ud) {
+    uint32_t const slot = CL_AsyncSlot(ud), token = CL_AsyncToken(ud);
+    if (slot >= MAX_MODELS || token != cl_async_portrait_token[slot]) {
+        if (model) re.ReleaseModel(model);
+        return;
+    }
+    /* Drop an empty/corrupt placeholder so an embedded camera on cl.models[slot] stays usable. */
+    if (model && re.GetModelInfo) {
+        modelInfo_t info;
+        if (!re.GetModelInfo(model, &info)) SAFE_DELETE(model, re.ReleaseModel);
+    }
+    SAFE_DELETE(cl.portraits[slot], re.ReleaseModel);
+    cl.portraits[slot] = model;
+    CL_BumpEntitiesGen();
+}
+
+static void CL_OnAsyncImageDone(texture_t *tex, void *ud) {
+    uint32_t const slot = CL_AsyncSlot(ud), token = CL_AsyncToken(ud);
+    if (slot >= MAX_IMAGES || token != cl_async_pic_token[slot]) {
+        if (tex) re.ReleaseTexture(tex);
+        return;
+    }
+    cl_async_pic_pending[slot] = false;
+    if (cl.pics[slot]) re.ReleaseTexture((texture_t *)cl.pics[slot]);
+    cl.pics[slot] = tex;
+    CL_BumpEntitiesGen();
+}
+
+uint32_t CL_PollAsyncAssets(double budget_ms) {
+    return re.PollAsyncLoads ? re.PollAsyncLoads(budget_ms) : 0;
+}
+
+void CL_FlushAsyncAssets(void) {
+    if (re.FlushAsyncLoads) re.FlushAsyncLoads();
+}
+
+void CL_CancelAsyncAssets(void) {
+    FOR_LOOP(i, MAX_MODELS) {
+        CL_NextAsyncToken(&cl_async_model_token[i]);
+        CL_NextAsyncToken(&cl_async_portrait_token[i]);
+        cl_async_model_pending[i] = false;
+    }
+    FOR_LOOP(i, MAX_IMAGES) {
+        CL_NextAsyncToken(&cl_async_pic_token[i]);
+        cl_async_pic_pending[i] = false;
+    }
+    CL_NextAsyncToken(&cl_async_order_token);
+    CL_NextAsyncToken(&cl_async_minimap_token);
+    if (re.CancelAsyncLoads) re.CancelAsyncLoads();
+}
 
 /* Avoid reloading a resource when the server resends the same configstring. */
 static bool CL_SameResource(void const *handle, cstring_t olds, cstring_t name) {
@@ -76,30 +182,94 @@ static bool CL_ScopedFileExists(cstring_t path) {
     return FS_FileExists(path);
 }
 
-/* Register the model and its companion portrait for one model configstring. */
+/* Register the companion _Portrait model (cache hit -> async optional -> sync fallback). */
+static void CL_RegisterPortraitModel(uint32_t model, cstring_t portrait, uint32_t token) {
+    if (!portrait[0]) return;
+    if (re.FindCachedModel) {
+        model_t *cached = re.FindCachedModel(portrait);
+        if (cached) {
+            if (re.GetModelInfo) {
+                modelInfo_t info;
+                if (!re.GetModelInfo(cached, &info)) SAFE_DELETE(cached, re.ReleaseModel);
+            }
+            cl.portraits[model] = cached;
+            return;
+        }
+    }
+    if (re.QueueModelLoad && re.QueueModelLoad(portrait, true, CL_OnAsyncPortraitDone, CL_AsyncPack(model, token)))
+        return;
+#ifdef DEBUG_MAP_LOAD
+    cl_model_load_debug.portrait_probes++;
+    double phase_start = MAP_LOAD_NOW();
+#endif
+    bool const portrait_exists = CL_ScopedFileExists(portrait);
+#ifdef DEBUG_MAP_LOAD
+    cl_model_load_debug.portrait_probe_ms += MAP_LOAD_NOW() - phase_start;
+#endif
+    if (!portrait_exists) return;
+#ifdef DEBUG_MAP_LOAD
+    phase_start = MAP_LOAD_NOW();
+#endif
+    cl.portraits[model] = re.LoadModel(portrait);
+    /* Drop an empty/corrupt placeholder so an embedded camera on cl.models[model] stays usable. */
+    if (cl.portraits[model] && re.GetModelInfo) {
+        modelInfo_t info;
+        if (!re.GetModelInfo(cl.portraits[model], &info))
+            SAFE_DELETE(cl.portraits[model], re.ReleaseModel);
+    }
+#ifdef DEBUG_MAP_LOAD
+    cl_model_load_debug.portrait_load_ms += MAP_LOAD_NOW() - phase_start;
+    if (cl.portraits[model]) cl_model_load_debug.portrait_loads++;
+#endif
+}
+
+/* Register the model and its companion portrait for one model configstring.
+ * Cache misses decode asynchronously on worker threads when available so mid-game first-sight
+ * models do not stall the main thread (#2308); CL_PrepRefresh flushes the batch at map load. */
 static void CL_RegisterModelConfigString(uint32_t index, bool replace, cstring_t olds) {
     uint32_t model = index - CS_MODELS;
     cstring_t name = cl.configstrings[index];
 #ifdef DEBUG_MAP_LOAD
     cl_model_load_debug.visits++;
 #endif
-    if (!replace && cl.models[model]) {
+    if (!replace && (cl.models[model] || cl_async_model_pending[model])) {
 #ifdef DEBUG_MAP_LOAD
         cl_model_load_debug.cached++;
 #endif
         return;
     }
-    if (replace && CL_SameResource(cl.models[model], olds, name)) {
+    if (replace && (CL_SameResource(cl.models[model], olds, name) ||
+        (cl_async_model_pending[model] && name && name[0] && olds && !strcmp(olds, name)))) {
 #ifdef DEBUG_MAP_LOAD
         cl_model_load_debug.cached++;
 #endif
         return;
     }
+    uint32_t const model_token = CL_NextAsyncToken(&cl_async_model_token[model]);
+    uint32_t const port_token = CL_NextAsyncToken(&cl_async_portrait_token[model]);
+    cl_async_model_pending[model] = false;
     if (cl.models[model]) SAFE_DELETE(cl.models[model], re.ReleaseModel);
     if (cl.portraits[model]) SAFE_DELETE(cl.portraits[model], re.ReleaseModel);
     if (!*name) return;
     PATHSTR portrait = { 0 };
     CL_BuildPortraitModelPath(name, portrait, sizeof(portrait));
+
+    if (re.FindCachedModel) {
+        model_t *cached = re.FindCachedModel(name);
+        if (cached) {
+            cl.models[model] = cached;
+#ifdef DEBUG_MAP_LOAD
+            cl_model_load_debug.cached++;
+#endif
+            CL_RegisterPortraitModel(model, portrait, port_token);
+            return;
+        }
+    }
+    if (re.QueueModelLoad && re.QueueModelLoad(name, false, CL_OnAsyncModelDone, CL_AsyncPack(model, model_token))) {
+        cl_async_model_pending[model] = true;
+        CL_RegisterPortraitModel(model, portrait, port_token);
+        return;
+    }
 #ifdef DEBUG_MAP_LOAD
     double phase_start = MAP_LOAD_NOW();
 #endif
@@ -109,45 +279,32 @@ static void CL_RegisterModelConfigString(uint32_t index, bool replace, cstring_t
     if (cl.models[model]) cl_model_load_debug.model_loads++;
 #endif
     if (!cl.models[model]) fprintf(stderr, "CL_RegisterModelConfigString: failed to load %s\n", name);
-    if (portrait[0]) {
-#ifdef DEBUG_MAP_LOAD
-        cl_model_load_debug.portrait_probes++;
-        phase_start = MAP_LOAD_NOW();
-#endif
-        bool const portrait_exists = CL_ScopedFileExists(portrait);
-#ifdef DEBUG_MAP_LOAD
-        cl_model_load_debug.portrait_probe_ms += MAP_LOAD_NOW() - phase_start;
-#endif
-        if (portrait_exists) {
-#ifdef DEBUG_MAP_LOAD
-            phase_start = MAP_LOAD_NOW();
-#endif
-            cl.portraits[model] = re.LoadModel(portrait);
-            /* Drop an empty/corrupt placeholder so an embedded camera on cl.models[model] stays usable. */
-            if (cl.portraits[model] && re.GetModelInfo) {
-                modelInfo_t info;
-                if (!re.GetModelInfo(cl.portraits[model], &info))
-                    SAFE_DELETE(cl.portraits[model], re.ReleaseModel);
-            }
-#ifdef DEBUG_MAP_LOAD
-            cl_model_load_debug.portrait_load_ms += MAP_LOAD_NOW() - phase_start;
-            if (cl.portraits[model]) cl_model_load_debug.portrait_loads++;
-#endif
-        }
-    }
+    CL_RegisterPortraitModel(model, portrait, port_token);
 }
 
 /* Register one image configstring during refresh preparation or a late update. */
 static void CL_RegisterImageConfigString(uint32_t index, bool replace, cstring_t olds) {
     uint32_t image = index - CS_IMAGES;
     cstring_t name = cl.configstrings[index];
-    if (!replace && cl.pics[image]) return;
-    if (replace && CL_SameResource(cl.pics[image], olds, name)) return;
+    if (!replace && (cl.pics[image] || cl_async_pic_pending[image])) return;
+    if (replace && (CL_SameResource(cl.pics[image], olds, name) ||
+        (cl_async_pic_pending[image] && name && name[0] && olds && !strcmp(olds, name)))) return;
+    uint32_t const token = CL_NextAsyncToken(&cl_async_pic_token[image]);
+    cl_async_pic_pending[image] = false;
     if (cl.pics[image]) {
         re.ReleaseTexture((texture_t *)cl.pics[image]);
         cl.pics[image] = NULL;
     }
-    if (*name) cl.pics[image] = re.LoadTexture(name);
+    if (!*name) return;
+    if (re.FindCachedTexture) {
+        texture_t *cached = re.FindCachedTexture(name);
+        if (cached) { cl.pics[image] = cached; return; }
+    }
+    if (re.QueueTextureLoad && re.QueueTextureLoad(name, CL_OnAsyncImageDone, CL_AsyncPack(image, token))) {
+        cl_async_pic_pending[image] = true;
+        return;
+    }
+    cl.pics[image] = re.LoadTexture(name);
 }
 
 /* Register one font configstring after parsing its optional path,size encoding. */
@@ -169,16 +326,24 @@ static void CL_RegisterFontConfigString(uint32_t index, bool replace, cstring_t 
 /* The server chooses point-order art; an empty slot explicitly disables that presentation. */
 static void CL_RegisterOrderMarker(void) {
     cstring_t name = cl.configstrings[CS_ORDER_MARKER];
+    uint32_t const token = CL_NextAsyncToken(&cl_async_order_token);
     SAFE_DELETE(cl.moveConfirmation, re.ReleaseModel);
     if (!*name) return;
+    if (re.FindCachedModel && (cl.moveConfirmation = re.FindCachedModel(name))) return;
+    if (re.QueueModelLoad && re.QueueModelLoad(name, false, CL_OnAsyncModelDone, CL_AsyncPack(CL_ASYNC_SLOT_ORDER, token)))
+        return;
     cl.moveConfirmation = re.LoadModel(name);
     if (!cl.moveConfirmation) fprintf(stderr, "CL_RegisterOrderMarker: failed to load %s\n", name);
 }
 
 static void CL_RegisterMinimapIndicator(void) {
     cstring_t name = cl.configstrings[CS_MINIMAP];
+    uint32_t const token = CL_NextAsyncToken(&cl_async_minimap_token);
     SAFE_DELETE(cl.minimap_model, re.ReleaseModel);
     if (!name[0]) return;
+    if (re.FindCachedModel && (cl.minimap_model = re.FindCachedModel(name))) return;
+    if (re.QueueModelLoad && re.QueueModelLoad(name, false, CL_OnAsyncModelDone, CL_AsyncPack(CL_ASYNC_SLOT_MINIMAP, token)))
+        return;
     cl.minimap_model = re.LoadModel(name);
     if (!cl.minimap_model) fprintf(stderr, "CL_RegisterMinimapIndicator: failed to load %s\n", name);
 }
@@ -222,6 +387,7 @@ void CL_PrepLoading(void) {
         registered_models++;
         CL_RegisterConfigString(CS_MODELS + i);
     }
+    CL_FlushAsyncAssets();
     MAP_LOAD_LOG("map=%s phase=client-preload-models count=%u ms=%.3f\n",
                      cl.configstrings[CS_WORLD], registered_models, MAP_LOAD_NOW() - stage_start);
 #ifdef DEBUG_MAP_LOAD
@@ -233,6 +399,7 @@ void CL_PrepLoading(void) {
         registered_images++;
         CL_RegisterConfigString(CS_IMAGES + i);
     }
+    CL_FlushAsyncAssets();
     MAP_LOAD_LOG("map=%s phase=client-preload-images count=%u ms=%.3f\n",
                      cl.configstrings[CS_WORLD], registered_images, MAP_LOAD_NOW() - stage_start);
     stage_start = MAP_LOAD_NOW();
@@ -250,3 +417,8 @@ void CL_PrepLoading(void) {
     (void)stage_start;
 #endif
 }
+
+#if defined(BZ_TESTS) && defined(BZ_CLIENT_WORLD)
+#include "shared/test.h"
+#include "cl_configstrings_async_test.inc"
+#endif
