@@ -437,7 +437,7 @@ static void inferno_blast(edict_t *caster, uint32_t code, uint32_t level, vec2_t
         if (!caster->inuse || caster->serial != source || G_IsDeferredFree(caster)) return;
         if (!target->inuse || target->serial != victim || G_IsDeferredFree(target) || M_IsDead(target)) continue;
         heroabilitystatus_t *stun = S_SpellApplyStun(target, S_SpellResistantDuration(code, level, target));
-        if (stun && code == ID_DREADLORD_INFERNO) stun->source_ability = code;
+        if (stun && G_AbilityCode(code) == ID_DREADLORD_INFERNO) stun->source_ability = code;
     }
 }
 
@@ -498,7 +498,9 @@ static void inferno_finish_summon(edict_t *summon, edict_t const *thinker) {
 void inferno_think(edict_t *ent) {
     uint32_t now = G_Time();
     if (ent->freetime && now < ent->freetime) return;
-    if (ent->class_id == ID_DREADLORD_INFERNO) {
+    /* Fix (#2824): check base code via G_AbilityCode so custom w3a copies of AUin
+     * also prepare their pending Infernal before the meteor delay (measured in 1.29.2). */
+    if (G_AbilityCode(ent->class_id) == ID_DREADLORD_INFERNO) {
         if (ent->owner && ent->owner->inuse && ent->owner->serial == ent->resources && !G_IsDeferredFree(ent->owner)) {
             /* #2453: damage triggers see the pending Infernal as the source.
              * Recheck its lifetime after triggers before revealing it. */
@@ -531,7 +533,7 @@ void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const 
     thinker->s.origin2 = *point; thinker->s.origin.x = point->x; thinker->s.origin.y = point->y;
     thinker->freetime = G_Time() + (uint32_t)(delay * 1000.0f);
     thinker->think = inferno_think;
-    if (code == ID_DREADLORD_INFERNO) inferno_prepare_summon(thinker, level);
+    if (G_AbilityCode(code) == ID_DREADLORD_INFERNO) inferno_prepare_summon(thinker, level);
 }
 
 /* Name=Inferno

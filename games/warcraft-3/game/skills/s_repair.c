@@ -238,8 +238,11 @@ void S_CancelRepair(edict_t *ent) {
 static void repair_stop_reason(edict_t *ent, cstring_t reason) {
     edict_t *building = ent ? ent->build : NULL;
     construction_t *site = G_GetConstruction(building);
+    /* Fix (#2824): previously hardcoded htow, skipping custom w3u Town Halls. Retail 1.29.2
+     * resumes gold harvesting after finishing any building that returns gold (Argl/Argd),
+     * even without the townhall classification, and stays idle for non-dropoff halls. */
     bool resume_harvest = building && ent && building->s.player == ent->s.player &&
-                          building->class_id == MAKEFOURCC('h','t','o','w') && reason &&
+                          S_UnitTypeReturnsGold(building->class_id) && reason &&
                           (!strcmp(reason, "construction_complete") || !strcmp(reason, "repair_complete") ||
                            (!strcmp(reason, "work_target_invalid") && !site &&
                             building->health.value >= building->health.max_value));

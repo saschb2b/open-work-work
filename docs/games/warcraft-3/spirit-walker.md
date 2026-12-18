@@ -39,11 +39,16 @@ ethereal combat checks. `ACsk` uses the existing Resistant Skin behavior.
 through research, while server-side command admission rejects unresearched
 casts. The rank HUD is provided by the assumed merged base patch.
 
-Ancestral Spirit revives the original edict for owned, raisable non-Hero
-`otau`, `ospm`, or `ospw` corpses. It restores `DataA` of max health and
-`DataB` of max mana; no eligible corpse means no cost/cooldown. The active TFT
-Disenchant is `Adcn` (100 mana, 650 range, 250 area, 250 summoned-unit damage),
-which uses shared dispel handling instead of the older `Adch` row.
+Ancestral Spirit revives the original edict for owned, raisable non-Hero corpses
+carrying the `Tauren` unit classification (`UNIT_TYPE_TAUREN` / `UnitBalance.type`
+or `UnitAddType`/`UnitRemoveType`, measured in retail 1.29.2 for #2824: a custom
+Footman with `utyp=Tauren` or `UnitAddType(UNIT_TYPE_TAUREN)` revives while an
+`otau` with `utyp` cleared is refused). Custom `w3u`/`w3a` Spirit Walker form pairs
+(`Acpf`/`Aetf` `DataA1`/`UnitID1`) resolve endpoints from `AbilityData`. It restores
+`DataA` of max health and `DataB` of max mana; no eligible corpse means no
+cost/cooldown. The active TFT Disenchant is `Adcn` (100 mana, 650 range, 250 area,
+250 summoned-unit damage), which uses shared dispel handling instead of the older
+`Adch` row (`wc3_custom_unit_skills.ancestral_spirit_uses_tauren_classification`).
 
 ## Verification and outstanding parity
 

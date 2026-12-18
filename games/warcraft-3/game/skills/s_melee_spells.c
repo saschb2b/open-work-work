@@ -36,8 +36,13 @@ static cstring_t melee_buff(abilityitem_t const *spell, uint32_t level) {
     return buff ? buff : melee_buff_fallback(spell->code);
 }
 
+/* True when the unit is currently transformed into its Abrf Bear Form (UnitID1). */
 static bool melee_unit_is_bear_form(edict_t const *unit) {
-    return unit && unit->class_id == MAKEFOURCC('e','d','c','m');
+    abilityAliasRef_t const ref = S_ResolveAbilityAlias((edict_t *)unit, MAKEFOURCC('A','b','r','f'));
+    uint32_t bear;
+    if (!ref.alias) return false;
+    bear = S_SpellUnitId(ref.alias, ref.level);
+    return unit->class_id == (bear ? bear : MAKEFOURCC('e','d','c','m'));
 }
 
 static void melee_status_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
@@ -255,8 +260,9 @@ BZ_SIMPLE_SPELL_PROC(AbilityRoar) {
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     cstring_t buff = melee_buff(spell, level);
     float duration = S_SpellDuration(spell->code, level, false);
-    if ((melee_unit_is_bear_form(caster) &&
-         !G_UnitAbilityResearchAvailable(caster, spell->code)) || !buff) return;
+    /* Fix (#2824): previously gated research only on literal edcm, bypassing Reeb on custom
+     * w3u Bear Forms; Ara2 authors Requires=Reeb while Aroa has none. */
+    if (!G_UnitAbilityResearchAvailable(caster, spell->code) || !buff) return;
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsFriend(caster, target) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
         heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, spell->code, level, buff, duration);

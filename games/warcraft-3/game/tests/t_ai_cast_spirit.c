@@ -26,7 +26,7 @@ TEST(wc3_ai_cast_spirit, bear_form_with_altered_collision) {
 static void asp_walk(float size, float gap, bool found) {
     static UnitData_t const dead = { .deathType = 3 };
     static UnitData_t const caster = { .castPoint = 0.68f };
-    static UnitBalance_t const stats = { .foodUsed = 5 };
+    static UnitBalance_t const stats = { .foodUsed = 5, .type = "Tauren" };
     acfWorld_t w = acf_begin();
     edict_t *u = acf_actor("ospw", &acf_walker, 0), *t = acf_actor("otau", NULL, gap);
     gameClient_t *owner = G_GetPlayerClientByNumber(ACF_CREEP);

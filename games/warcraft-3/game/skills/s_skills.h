@@ -105,6 +105,7 @@ BZ_ABILITY_PROC(CAbilityHarvestBase);
 BZ_ABILITY_PROC(CAbilityPower);
 BZ_ABILITY_PROC(CAbilityMove);
 BZ_ABILITY_PROC(CAbilityRavenForm);
+bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type);
 BZ_ABILITY_PROC(CAbilityAttack);
 BZ_ABILITY_PROC(CAbilityAttackGround);
 BZ_ABILITY_PROC(CAbilityBuild);

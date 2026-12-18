@@ -108,7 +108,7 @@ TEST(wc3_ai_cast_forms, human_controls_both_forms) {
  * publishes only an immediate order. Once it fits, the Walker revives that corpse with DataA of its life. */
 static void acf_ancestral(uint32_t player, bool fighting) {
     static UnitData_t const dead = { .deathType = 3 };
-    static UnitBalance_t const stats = { .foodUsed = 5 };
+    static UnitBalance_t const stats = { .foodUsed = 5, .type = "Tauren" };
     acfWorld_t w = acf_begin();
     edict_t *walker = acf_actor("ospw", &acf_walker, 0), *corpse = acf_actor("otau", NULL, 120);
     gameClient_t *owner = G_GetPlayerClientByNumber(player);

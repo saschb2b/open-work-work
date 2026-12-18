@@ -22,13 +22,11 @@ static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NU
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
 /* Abilities that start with autocast on for a computer player's unit whose UnitAbilities.slk `auto` cell is blank,
- * by AbilityData `code`, so the creep alias ACrd and a map's own aliases are covered (`auto=_` for the Necromancer
- * unec, uktn and the Moon Well emow, ncmw). A user's units start with both off (#1696, #1793). A seated
- * computer's stock Necromancer also starts with Raise Dead off (#1841). Carrion Beetles, Essence of Blight and Spirit
- * Touch are deliberately not here. */
+ * by AbilityData `code`. Human players start off (#1696, #1793). Retail 1.29.2 also starts Raise Dead (Arai/ACrd) off
+ * for every computer/neutral unit with a blank `auto` cell (#1841, #2824); units like Heretic (nhhr) author auto=Arai.
+ * Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here. */
 static uint32_t const autocast_on_codes[] = {
     MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
-    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
 };
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
@@ -913,8 +911,7 @@ void S_RunAbilityUpdates(edict_t *ent) {
         } else if (proc == CAbilityExhumeCorpses &&
                    !update_may_have_ability(ent, MAKEFOURCC('A','e','x','h'))) {
             continue;
-        } else if (proc == CAbilityPhoenixMorphing &&
-                   (!ent || ent->class_id != MAKEFOURCC('h','p','x','e') || !ent->phoenix_hatch_ms)) {
+        } else if (proc == CAbilityPhoenixMorphing && (!ent || !ent->phoenix_hatch_ms)) {
             continue;
         } else if (proc == CAbilityPhoenixFire &&
                    !update_may_have_ability(ent, MAKEFOURCC('A','p','x','f'))) {
@@ -1627,12 +1624,11 @@ static uint32_t G_UnitAutocastCode(edict_t *ent) {
     if (ent->aiflags & AI_AUTOCAST_ACTIVE) return ent->unit_state->autocast;
     if (!ent->unit_state) return 0;
     if (ent->s.player == PLAYER_NEUTRAL_AGGRESSIVE) return G_UnitAutoAbility(ent);
-    /* A computer Priest still used Heal after healoff (#2309). Only creeps got that turn before. */
-    if (ent->class_id != MAKEFOURCC('h','m','p','r')) return 0;
+    /* A computer Priest (and custom w3u/w3a copies) still used Heal after healoff (#2309, #2824). */
     gameClient_t const *owner = G_GetPlayerClientByNumber(ent->s.player);
     if (!owner || owner->jass.controller != 1) return 0; /* MAP_CONTROL_COMPUTER */
     uint32_t const code = G_UnitAutoAbility(ent);
-    return code == MAKEFOURCC('A','h','e','a') ? code : 0;
+    return code && G_AbilityCode(code) == MAKEFOURCC('A','h','e','a') ? code : 0;
 }
 
 void G_ApplyDefaultAutocast(edict_t *ent) {
@@ -1641,19 +1637,18 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
 
 void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
     uint32_t code = G_UnitAutoAbility(ent);
-    /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
-     * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
+    /* A unit has one autocast slot, so an `auto` the unit carries keeps it; otherwise the first
+     * fallback ability the game switches on for computer players takes it. */
     playerType_t const player_type = level.mapinfo && ent->s.player < MAX_PLAYERS
         ? level.mapinfo->players[ent->s.player].playerType : kPlayerTypeNone;
-    bool const computer_necromancer = player_type == kPlayerTypeComputer && ent->class_id == MAKEFOURCC('u','n','e','c');
     FOR_LOOP(i, code || player_type == kPlayerTypeHuman ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes)) {
-        if (computer_necromancer && autocast_on_codes[i] == MAKEFOURCC('A','r','a','i')) continue;
         if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
     }
     if (!code || !G_SetUnitAutocast(ent, code, true)) return;
-    /* Storm Crow takes its default silently on takeoff. Landing still issues faeriefireon (#1866). */
-    if (previous_type == MAKEFOURCC('e','d','o','t') && ent->class_id == MAKEFOURCC('e','d','t','m') &&
-        code == MAKEFOURCC('A','f','a','2')) return;
+    /* Storm Crow (and custom w3u/w3a Talon pairs) takes its Faerie Fire default silently on takeoff.
+     * Landing still issues faeriefireon (#1866, #2824). */
+    if ((G_AbilityCode(code) == MAKEFOURCC('A','f','a','e') || code == MAKEFOURCC('A','f','a','2')) &&
+        S_RavenIsTakeoff(ent, previous_type)) return;
     /* Fix (#938): the unit is made issuing its autocast's on order, which it does not carry out. 1.29.2's Shadow
      * Priests issued `creephealon`, a player's Priest `healon` and Sorceress `slowon` inside CreateUnit; the engine
      * issued nothing. A trigger registered later does not hear it (#937). */

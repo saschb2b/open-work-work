@@ -46,20 +46,59 @@ static void crypt_fiend_burrow_play_morph(edict_t *unit, bool burrowed) {
     }
 }
 
-/* The fiend takes its other type at the morph's end (A_MORPH_END, #1670), in place, standing in that form. */
-static bool crypt_fiend_burrow_turn(edict_t *unit) {
-    uint32_t const target = unit->class_id == FIEND_NORMAL ? FIEND_BURROWED : FIEND_NORMAL;
-    if (!G_TransformUnitType(unit, target)) return false;
-    (target == FIEND_BURROWED ? crypt_fiend_burrow_morph_end : crypt_fiend_unburrow_morph_end)(unit);
+/* Resolve normal (DataA1) and burrowed (UnitID1) forms from any Abur-based
+ * ability (Abur, Abu2, Abu3, Abu5, or custom w3a copy), falling back to stock
+ * ucry/ucrm only when a minimal fixture omits those fields on stock Abur (#2824). */
+static bool crypt_fiend_burrow_types(edict_t const *unit, uint32_t hint, uint32_t *code_out,
+                                     uint32_t *normal_out, uint32_t *burrowed_out) {
+    uint32_t code = hint, level = 1, normal, burrowed;
+    if (!unit) return false;
+    if (!code) {
+        abilityAliasRef_t const ref = S_ResolveAbilityAlias((edict_t *)unit, FIEND_BURROW_ABILITY);
+        code = ref.alias;
+        level = ref.level ? ref.level : 1u;
+    } else {
+        level = MAX(1u, S_SpellLevel(unit, code));
+    }
+    if (!code) return false;
+    normal = S_SpellDataId(code, level, 1);
+    burrowed = S_SpellUnitId(code, level);
+    if (code == FIEND_BURROW_ABILITY) {
+        if (!normal) normal = FIEND_NORMAL;
+        if (!burrowed) burrowed = FIEND_BURROWED;
+    }
+    if (!normal || !burrowed) return false;
+    if (code_out) *code_out = code;
+    if (normal_out) *normal_out = normal;
+    if (burrowed_out) *burrowed_out = burrowed;
     return true;
 }
 
-static bool crypt_fiend_burrow_can_cast(edict_t const *unit) {
-    return unit && (unit->class_id == FIEND_NORMAL || unit->class_id == FIEND_BURROWED) &&
-           G_UnitAbilityResearchAvailable(unit, FIEND_BURROW_ABILITY);
+/* The fiend takes its other type at the morph's end (A_MORPH_END, #1670), in place, standing in that form. */
+static bool crypt_fiend_burrow_turn(edict_t *unit, uint32_t hint) {
+    uint32_t normal, burrowed, target;
+    if (!crypt_fiend_burrow_types(unit, hint, NULL, &normal, &burrowed)) return false;
+    target = unit->class_id == normal ? burrowed : normal;
+    if (!G_TransformUnitType(unit, target)) return false;
+    (target == burrowed ? crypt_fiend_burrow_morph_end : crypt_fiend_unburrow_morph_end)(unit);
+    return true;
+}
+
+static bool crypt_fiend_burrow_can_cast(edict_t const *unit, uint32_t hint, uint32_t *code_out,
+                                        uint32_t *normal_out, uint32_t *burrowed_out) {
+    uint32_t code = 0, normal = 0, burrowed = 0;
+    if (!crypt_fiend_burrow_types(unit, hint, &code, &normal, &burrowed)) return false;
+    if (unit->class_id != normal && unit->class_id != burrowed) return false;
+    if (!G_UnitAbilityResearchAvailable(unit, code)) return false;
+    if (code_out) *code_out = code;
+    if (normal_out) *normal_out = normal;
+    if (burrowed_out) *burrowed_out = burrowed;
+    return true;
 }
 
 BZ_ABILITY_PROC(CAbilityCryptFiendBurrow) {
+    uint32_t const hint = call && call->item ? call->item->code : 0;
+    uint32_t code = 0, normal = 0, burrowed = 0;
     switch (msg) {
     case A_COMMAND: {
         gameClient_t *client;
@@ -68,43 +107,46 @@ BZ_ABILITY_PROC(CAbilityCryptFiendBurrow) {
         if (!ent || !call || !call->entity || !(client = call->entity->client)) return false;
         subgroup = ent->class_id;
         FOR_CONTROLLABLE_SELECTED_UNITS(client, unit) {
-            if (unit->class_id != subgroup || !crypt_fiend_burrow_can_cast(unit)) continue;
-            if (S_CastNoTargetSpell(unit, FIEND_BURROW_ABILITY)) executed = true;
+            uint32_t unit_code = 0;
+            if (unit->class_id != subgroup || !crypt_fiend_burrow_can_cast(unit, hint, &unit_code, NULL, NULL))
+                continue;
+            if (S_CastNoTargetSpell(unit, unit_code)) executed = true;
         }
         if (executed) G_RefreshCommandCardPreservingMode(call->entity);
         return executed;
     }
     case A_ORDER:
-        if (!call || !call->order || !crypt_fiend_burrow_can_cast(ent)) return false;
-        if (!strcmp(call->order, "burrow") && ent->class_id != FIEND_NORMAL) return false;
-        if (!strcmp(call->order, "unburrow") && ent->class_id != FIEND_BURROWED) return false;
+        if (!call || !call->order || !crypt_fiend_burrow_can_cast(ent, hint, &code, &normal, &burrowed))
+            return false;
+        if (!strcmp(call->order, "burrow") && ent->class_id != normal) return false;
+        if (!strcmp(call->order, "unburrow") && ent->class_id != burrowed) return false;
         if (strcmp(call->order, "burrow") && strcmp(call->order, "unburrow")) return false;
-        return S_CastNoTargetSpell(ent, FIEND_BURROW_ABILITY);
+        return S_CastNoTargetSpell(ent, code);
     case A_TOGGLE_ON:
-        return ent && ent->class_id == FIEND_BURROWED;
+        return crypt_fiend_burrow_types(ent, hint, NULL, &normal, &burrowed) && ent->class_id == burrowed;
     case A_VALIDATE:
-        return crypt_fiend_burrow_can_cast(ent);
+        return crypt_fiend_burrow_can_cast(ent, hint, NULL, NULL, NULL);
     case A_EXECUTE: {
-        bool const burrowed = ent && ent->class_id == FIEND_NORMAL;
-        if (!crypt_fiend_burrow_can_cast(ent)) return false;
+        bool entering;
+        if (!crypt_fiend_burrow_can_cast(ent, hint, &code, &normal, &burrowed)) return false;
+        entering = ent->class_id == normal;
         ent->goalentity = NULL;
         if (ent->orders) ent->orders->resource_goal = NULL;
         move_reset_progress(ent);
         /* The fiend keeps its type through the morph's hold (S_SpellMorphMs, #1670); a row without a Dur turns it now. */
-        if (!S_SpellMorphMs(ent, FIEND_BURROW_ABILITY) && !crypt_fiend_burrow_turn(ent)) return false;
-        crypt_fiend_burrow_play_morph(ent, burrowed);
+        if (!S_SpellMorphMs(ent, code) && !crypt_fiend_burrow_turn(ent, code)) return false;
+        crypt_fiend_burrow_play_morph(ent, entering);
         return true;
     }
     case A_MORPH_END:
-        return crypt_fiend_burrow_turn(ent);
+        return crypt_fiend_burrow_turn(ent, hint);
     /* Fix (#1685): the burrowed form is invisible to enemies from the moment it is that type, at the burrow's end and
      * when placed so. 1.29.2's Fiends turned invisible at 1.5 s and stayed so; neither form's data lists Permanent
      * Invisibility, and the engine's stayed visible. SP_SpawnUnit clears runtime.flags and sends A_UNIT_INIT on every
      * type rebind, so rising clears it. It shares Permanent Invisibility's flag; with no Apiv, a cast (unburrow) ends it
      * (S_PermanentInvisibilityReveal). */
     case A_UNIT_INIT: {
-        uint32_t const code = call && call->item ? call->item->code : 0;
-        if (!ent || !code || ent->class_id != S_SpellUnitId(code, MAX(1u, S_SpellLevel(ent, code)))) return false;
+        if (!ent || !hint || ent->class_id != S_SpellUnitId(hint, MAX(1u, S_SpellLevel(ent, hint)))) return false;
         ent->runtime.flags |= UNIT_BALANCE_PERMANENT_INVISIBLE;
         if (ent->vision) ent->vision->reveal_until = 0;
         return true;

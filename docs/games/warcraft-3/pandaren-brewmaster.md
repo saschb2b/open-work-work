@@ -59,11 +59,16 @@ remain shared; stacking with other critical passives requires retail comparison.
 
 ## Storm, Earth and Fire
 
-The `ANef`/`Acef` spell **does not have a UnitID**. Its Fire elemental ID is
-`DataA` (`npn1`, or `npn4` for campaign rank 2). The other forms are `npn2`
-Storm and `npn3` Earth. The ability now creates all three atomically, registering
-ordinary summon ownership/events/abilities. If spawning one fails, previously
-created elementals are retired and the hero is not hidden.
+The `ANef`/`Acef` spell **does not have a UnitID**. Its `DataA` (`Nef1`) field is a
+comma-separated `unitList` (`npn1,npn2,npn3` for stock `ANef` / `Acef` level 1,
+`npn4,npn5,npn6` for campaign `Acef` level 2, or arbitrary custom `w3u` lists such
+as `n001,n002,n003` or `n001,n002`). Retail 1.29.2 measurements (#2824) confirmed
+that custom `w3a` `ANef` abilities spawn every unit listed in `DataA` and reform the
+hero at the last surviving entry in reverse list order (`n003` -> `n002` -> `n001`,
+matching Earth -> Storm -> Fire for stock data). The ability creates all authored
+elementals atomically, registering ordinary summon ownership/events/abilities. If
+spawning one fails, previously created elementals are retired and the hero is not
+hidden (`wc3_custom_unit_skills.custom_brewmaster_split_uses_authored_unit_list`).
 
 A live controller maintains the original hero's entity/JASS identity and a
 `Dur` countdown (45 seconds normally, 60 seconds for campaign). While active

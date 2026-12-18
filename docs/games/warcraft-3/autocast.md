@@ -115,12 +115,14 @@ their 100 mana for 20 s beside a wounded Footman and a manaless Banshee, also wh
 cast within 1 s of `rechargeon`, which returned true (probe `moon-well-autocast.j`); the engine's cast at 2.5 s and
 refused the order. A unit whose owner's slot is `kPlayerTypeHuman` takes nothing from the fallback table.
 
-The stock Necromancer (`unec`) also starts with Raise Dead off for a seated computer (#1841). In 1.29.2 the
-unit issues no birth toggle and accepts `raisedeadon`. The control verified `MAP_CONTROL_COMPUTER` and
-`PLAYER_SLOT_STATE_PLAYING`. It produced zero computer casts through 15.5 s, including with `undead.ai` started
-and autocast explicitly on. That same enabled Necromancer raised two skeletons at 19.070 s after transfer to
-the user at 15.5 s. The engine's birth fallback skips Raise Dead for `unec` in a computer slot. Authored
-`auto` still takes precedence. The engine still schedules explicitly enabled computer autocasts in this scene.
+The stock Necromancer (`unec`) and custom `w3u` copies — as well as any computer or
+neutral unit carrying `Arai` or `ACrd` with a blank `auto` cell — start with Raise
+Dead off (#1841, #2824). In 1.29.2 all of `unec`, custom `unec`, and Footman copies
+with `Arai`/`ACrd` and blank `auto` issued no birth toggle and accepted `raisedeadon`
+(while `nhhr` authors `auto=Arai` explicitly). The birth fallback table now contains
+only `Ambt`; authored `auto` still takes precedence. Computer Priests and custom
+`w3u`/`w3a` Heal copies continue healing after `healoff` (#2309, #2824), and custom
+Druid of the Talon `Arav` takeoffs suppress `faeriefireon` just like `edot`/`edtm`.
 
 Replenish's profile names only `Order=recharge`, its cast. Its on and off orders are the order table's
 `rechargeon` and `rechargeoff`, bound to Ambt there (`g_orders.c`); `S_ToggleOrder` reads a class's own on and off

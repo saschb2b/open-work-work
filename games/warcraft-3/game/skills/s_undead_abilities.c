@@ -565,8 +565,8 @@ static uint32_t raise_dead_ability_level(edict_t *caster, abilityitem_t const *s
     gameClient_t *owner;
     AbilityData_t const *ability;
     uint32_t researched_rank;
-    if (!caster || spell->code != ability_code ||
-        caster->class_id != MAKEFOURCC('u','n','e','c') || !expansion ||
+    /* Fix (#2824): previously hardcoded unec; custom w3u Necromancers using Rusm also rank up (1.29.2). */
+    if (!caster || G_AbilityCode(spell->code) != ability_code || !expansion ||
         !G_UnitUsesUpgrade(caster, mastery)) return level;
     owner = G_GetPlayerClientByNumber(caster->s.player);
     if (!owner || owner->ps.number != caster->s.player) return level;
@@ -656,8 +656,7 @@ static void raise_dead_execute(edict_t *caster, spellTarget_t st, abilityitem_t 
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC 1.0 authors only Arai.DataA=2 and Dur1=40; its summon UnitID,
      * DataC and BuffID fields are absent. The stock result is two warriors. */
-    if (raise_dead_missing_rawcode(unit_a) && (spell->code == MAKEFOURCC('A','r','a','i') ||
-                                               spell->code == MAKEFOURCC('A','C','r','d'))) {
+    if (raise_dead_missing_rawcode(unit_a) && G_AbilityCode(spell->code) == MAKEFOURCC('A','r','a','i')) {
         unit_a = MAKEFOURCC('u','s','k','e');
         if (raise_dead_missing_buff(buff)) buff = "Brai";
     }

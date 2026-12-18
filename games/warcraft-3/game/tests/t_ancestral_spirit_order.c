@@ -32,7 +32,7 @@ static char const aso_abilities[] =
 static char const aso_profile[] = "[Aast]\nButtonpos=2,2\n";
 static UnitAbilities_t const aso_walker = { .abilList = "Aast" };
 static UnitData_t const aso_dead = { .deathType = 3 };
-static UnitBalance_t const aso_food = { .foodUsed = 5 };
+static UnitBalance_t const aso_food = { .foodUsed = 5, .type = "Tauren" };
 
 typedef struct { slkTestData_t *rows, *old; edict_t *walker, *tauren; int32_t tech, used; } asoFix_t;
 

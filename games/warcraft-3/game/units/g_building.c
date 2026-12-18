@@ -284,18 +284,15 @@ static bool G_UnitAbilityResearchState(edict_t const *unit, uint32_t ability_id,
     if (visible) *visible = true;
     if (research_id) *research_id = 0;
     if (required_level) *required_level = 0;
-    /* Skeletal Mastery is an rlev rank-up for the Necromancer's native Raise
-     * Dead ability, not an unlock. Keep the level-one command usable from
-     * the start in TFT; Rusm still raises it to level two when researched. */
-    if (unit && unit->class_id == MAKEFOURCC('u','n','e','c') &&
-        ability_id == MAKEFOURCC('A','r','a','i') &&
+    /* Skeletal Mastery is an rlev rank-up for Raise Dead, not an unlock. Keep the
+     * level-one command usable from the start in TFT; Rusm raises it to level two. */
+    if (unit && ability_id == MAKEFOURCC('A','r','a','i') &&
         gi.CvarString && atoi(gi.CvarString("fs_expansion", "0")) != 0 &&
         G_ActorHasSkill(unit, "Arai")) return true;
-    /* The Storm Crow morph (edtm) has its own Faerie Fire alias (Afa2),
-     * gated by the TFT Enchanted Crows/Mark of the Talon research (Reec).
-     * Keep that form-only command hidden in RoC. */
-    if (unit && unit->class_id == MAKEFOURCC('e','d','t','m') &&
-        ability_id == MAKEFOURCC('A','f','a','2')) {
+    /* Storm Crow's Faerie Fire alias (Afa2) is gated by TFT Mark of the Talon (Reec)
+     * on units using Reec or stock edtm; other synthetic/custom rows follow checkDep. */
+    if (unit && ability_id == MAKEFOURCC('A','f','a','2') &&
+        (unit->class_id == MAKEFOURCC('e','d','t','m') || G_UnitUsesUpgrade(unit, MAKEFOURCC('R','e','e','c')))) {
         bool const expansion = gi.CvarString && atoi(gi.CvarString("fs_expansion", "0")) != 0;
         gameClient_t *crow_owner;
         int32_t maximum;
@@ -336,12 +333,11 @@ static bool G_UnitAbilityResearchState(edict_t const *unit, uint32_t ability_id,
         return researchable && G_GetPlayerTechResearchedLevel(
             bear_owner, MAKEFOURCC('R','e','e','b')) >= 1;
     }
-    /* Crypt Fiend Burrow is a TFT-only command unlocked by Rubu. Abur is
-     * otherwise registered as a passive lifecycle ability, so keep this
-     * unit-specific research rule separate from generic spell requirements. */
-    if (unit && (unit->class_id == MAKEFOURCC('u','c','r','y') ||
-                 unit->class_id == MAKEFOURCC('u','c','r','m')) &&
-        ability_id == MAKEFOURCC('A','b','u','r')) {
+    /* Crypt Fiend Burrow (Abur) is a TFT-only command unlocked by Rubu on Fiends
+     * and custom w3u copies listing Rubu. */
+    if (unit && ability_id == MAKEFOURCC('A','b','u','r') &&
+        (unit->class_id == MAKEFOURCC('u','c','r','y') || unit->class_id == MAKEFOURCC('u','c','r','m') ||
+         G_UnitUsesUpgrade(unit, MAKEFOURCC('R','u','b','u')))) {
         bool const expansion = gi.CvarString && atoi(gi.CvarString("fs_expansion", "0")) != 0;
         gameClient_t *fiend_owner;
         int32_t maximum;
@@ -359,11 +355,11 @@ static bool G_UnitAbilityResearchState(edict_t const *unit, uint32_t ability_id,
         return researchable && G_GetPlayerTechResearchedLevel(
             fiend_owner, MAKEFOURCC('R','u','b','u')) >= 1;
     }
-    /* Stock TFT Spirit Walkers author both rank-locked spells on their unit
-     * lists. Rowt (Adept/Master) owns command admission even when a map's
-     * UnitBalance upgrades list does not contain the caster upgrade. */
+    /* Spirit Walker training (Rowt) owns Adcn/Adch/Aast admission on Spirit Walkers
+     * and custom w3u copies listing Rowt. */
     if (unit && (unit->class_id == MAKEFOURCC('o','s','p','m') ||
-                 unit->class_id == MAKEFOURCC('o','s','p','w')) &&
+                 unit->class_id == MAKEFOURCC('o','s','p','w') ||
+                 G_UnitUsesUpgrade(unit, MAKEFOURCC('R','o','w','t'))) &&
         (ability_id == MAKEFOURCC('A','d','c','n') ||
          ability_id == MAKEFOURCC('A','d','c','h') ||
          ability_id == MAKEFOURCC('A','a','s','t'))) {
@@ -398,10 +394,10 @@ static bool G_UnitAbilityResearchState(edict_t const *unit, uint32_t ability_id,
         return researchable && G_GetPlayerTechResearchedLevel(
             owner, MAKEFOURCC('R','u','e','x')) >= 1;
     }
-    /* Burning Oil is authored as a passive on the Demolisher, but TFT gates
-     * the projectile upgrade through Robf rather than AbilityData rlev. */
-    if (unit && unit->class_id == MAKEFOURCC('o','c','a','t') &&
-        ability_id == MAKEFOURCC('A','b','o','f')) {
+    /* Burning Oil (Abof) is gated in TFT through Robf on Demolishers and custom w3u
+     * copies listing Robf; other rows follow authored checkDep / Requires. */
+    if (unit && ability_id == MAKEFOURCC('A','b','o','f') &&
+        G_UnitUsesUpgrade(unit, MAKEFOURCC('R','o','b','f'))) {
         static uint32_t const research = MAKEFOURCC('R','o','b','f');
         bool const expansion = gi.CvarString && atoi(gi.CvarString("fs_expansion", "0")) != 0;
         gameClient_t *owner;
@@ -419,11 +415,12 @@ static bool G_UnitAbilityResearchState(edict_t const *unit, uint32_t ability_id,
         if (visible) *visible = researchable;
         return researchable && G_GetPlayerTechResearchedLevel(owner, research) >= 1;
     }
-    /* Mountain Giant passive effect indicators use the normal skin aliases,
-     * while their availability is owned by the unit-specific research rows. */
-    if (unit && unit->class_id == MAKEFOURCC('e', 'm', 't', 'g') &&
-        (ability_id == MAKEFOURCC('A', 's', 's', 'k') ||
-         ability_id == MAKEFOURCC('A', 'r', 's', 'k'))) {
+    /* Hardened/Resistant Skin stock aliases (Assk/Arsk) honor Rehs/Rers when
+     * the unit lists that upgrade, even in fixtures without profile Requires. */
+    if (unit && (ability_id == MAKEFOURCC('A', 's', 's', 'k') ||
+                 ability_id == MAKEFOURCC('A', 'r', 's', 'k')) &&
+        G_UnitUsesUpgrade(unit, ability_id == MAKEFOURCC('A', 's', 's', 'k') ?
+            MAKEFOURCC('R', 'e', 'h', 's') : MAKEFOURCC('R', 'e', 'r', 's'))) {
         uint32_t const upgrade_id = ability_id == MAKEFOURCC('A', 's', 's', 'k') ?
             MAKEFOURCC('R', 'e', 'h', 's') : MAKEFOURCC('R', 'e', 'r', 's');
         int32_t const required = 1;

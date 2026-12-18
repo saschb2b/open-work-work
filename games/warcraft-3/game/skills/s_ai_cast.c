@@ -538,7 +538,7 @@ static bool ai_cast_stone(edict_t *unit, abilityitem_t const *item, uint32_t lev
  * counting toward the next Druid's decision, leaving a caster in a close group. The order, not the type: a Druid
  * keeps its type through the morph's 1.45 s (#1670). */
 static bool ai_cast_bear(edict_t *unit, abilityitem_t const *item, uint32_t level) {
-    if (item->code != MAKEFOURCC('A','b','r','f') || unit->class_id != S_SpellDataId(item->code, level, 1))
+    if (G_AbilityCode(item->code) != MAKEFOURCC('A','b','r','f') || unit->class_id != S_SpellDataId(item->code, level, 1))
         return false;
     FILTER_EDICTS(mate, mate != unit && mate->class_id == unit->class_id && mate->s.player == unit->s.player &&
                   S_SpellIsAliveTarget(mate) && G_GetCurrentOrderId(mate) != G_OrderId("bearform") &&

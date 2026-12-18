@@ -52,7 +52,8 @@ void S_CollectFrameRegen(edict_t *ent) {
     if (ent->think == S_SpellTargetApproachThink) S_CollectMorphMana(ent);
     if (!ent->unit_state || ent->health.value >= ent->health.max_value || ent->health.value <= 0) return;
     heroabilitystatus_t const *stun = unit_findstatus(ent, MAKEFOURCC('B','s','t','u'));
-    if ((stun && stun->source_ability == MAKEFOURCC('A','U','i','n')) || S_RegenGridHasBuff(ent, MAKEFOURCC('B','o','a','r')))
+    if ((stun && stun->source_ability && G_AbilityCode(stun->source_ability) == MAKEFOURCC('A','U','i','n')) ||
+        S_RegenGridHasBuff(ent, MAKEFOURCC('B','o','a','r')))
         track_regen(ent, G_HealthRegenRate(ent));
 }
 
