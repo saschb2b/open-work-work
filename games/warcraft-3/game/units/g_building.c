@@ -1425,27 +1425,6 @@ void G_RefreshBuildingUpgradeUI(uint32_t player) {
     Get_Portrait_f(clent);
 }
 
-void G_UpdateBuildingUpgradeAnimation(edict_t *building) {
-    research_t *study = G_GetResearch(building);
-    animation_t const *anim;
-    float fraction;
-    uint32_t first, last, span, frame;
-
-    if (!G_BuildingUpgradeActive(building) || study->duration <= 0.0f) return;
-    anim = building->animation;
-    if (!G_AnimationHasPrimary(anim, "birth")) anim = G_GetUnitAnimation(building, "birth");
-    if (!anim || anim->interval[1] <= anim->interval[0]) return;
-    building->animation = anim;
-
-    fraction = MAX(0.0f, MIN(1.0f, study->progress / study->duration));
-    first = anim->interval[0];
-    last = anim->interval[1];
-    span = last - first;
-    frame = first + (uint32_t)((float)span * fraction);
-    if (frame >= last) frame = last - 1;
-    building->s.frame = frame;
-}
-
 void G_ShowBuildCommandError(edict_t *clent, buildCommandState_t state, cstring_t reason) {
     if (!clent || !reason || !reason[0]) return;
     if (state == BUILD_COMMAND_UNAFFORDABLE)
@@ -2038,6 +2017,8 @@ static bool G_StartConstruction(edict_t *builder, edict_t *building, constructio
         building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
     }
     G_SetHealth(building, MAX(1.0f, hp->max_value * WC3_BUILD_START_LIFE));
+    /* Clear any pre-existing damage fire even when the compressed health byte already matched start life (#2802). */
+    S_RefreshAbilityLevel(building, FindAbilityByClassname("Afih"));
     G_SetConstructionLoopSound(building, true);
 
     /* Only the translucent Construction Site Indicator is walk-through. The
@@ -2476,8 +2457,10 @@ void G_CompleteConstruction(edict_t *building) {
     building->aiflags &= ~AI_HOLD_FRAME;
     building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
     if (building->build == building) building->build = NULL;
-    /* Retail 1.29.2 preserves construction damage on completion instead of healing to full (#2785, probe-construct2.txt). */
+    /* Retail 1.29.2 preserves construction damage on completion instead of healing to full (#2785, probe-construct2.txt).
+     * Refresh building fire when damaged completion skips G_SetHealth so structures below 75% ignite once done (#2802). */
     if (!damaged) G_SetHealth(building, building->health.max_value);
+    else S_RefreshAbilityLevel(building, FindAbilityByClassname("Afih"));
 	/* A Birth construction site is walk-through in retail.  Its authored
 	 * footprint becomes a static route obstacle only when the building is
 	 * complete. */

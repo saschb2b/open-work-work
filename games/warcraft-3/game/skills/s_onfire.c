@@ -52,8 +52,9 @@ static onFireNames_t const *onfire_family(uint32_t race) {
 static uint32_t onfire_level(edict_t const *ent) {
     uint8_t health;
 
+    /* Suppress building damage fire throughout both component-tracked and legacy self-linked construction (#2802). */
     if (!ent->inuse || !G_UnitIsStructure(ent) || ent->health.value <= 0.0f ||
-        !ent->health.max_value || G_GetConstruction(ent)) return 0;
+        !ent->health.max_value || G_GetConstruction(ent) || ent->build == ent) return 0;
     health = compress_stat(&ent->health);
     if (health > 255 * 3 / 4) return 0;
     if (health > 255 / 2) return 1;
@@ -73,6 +74,7 @@ static void onfire_level_changed(edict_t *ent, uint32_t level) {
     onFireStage_t const *stage;
     PATHSTR path;
     uint32_t race;
+    int model;
 
     if (!level) {
         onfire_disabled(ent);
@@ -82,16 +84,19 @@ static void onfire_level_changed(edict_t *ent, uint32_t level) {
     race = onfire_race(data ? data->race : NULL);
     names = onfire_family(race);
     stage = onfire_stage + level - 1;
-    if ((ent->s.effect_flags & EFX_ATTACH_SLOTS) &&
-        (ent->s.effect_flags & EFX_SLOT_MASK) == stage->slots) return;
-    onfire_disabled(ent);
     snprintf(path, sizeof(path), "Environment\\%s\\%s%d.mdx", names->dir[stage->size],
              names->prefix[stage->size], stage->variant);
-    ent->s.effect = G_RegisterModel(path);
-    if (!ent->s.effect) {
+    model = G_RegisterModel(path);
+    /* Re-apply when a cross-race building transform changes the fire family even at the same slot tier. */
+    if ((ent->s.effect_flags & EFX_ATTACH_SLOTS) &&
+        (ent->s.effect_flags & EFX_SLOT_MASK) == stage->slots &&
+        (int)ent->s.effect == model) return;
+    onfire_disabled(ent);
+    if (!model) {
         fprintf(stderr, "onfire_level_changed: failed to register %s\n", path);
         return;
     }
+    ent->s.effect = model;
     ent->s.effect_flags = (ent->s.effect_flags & EFX_TEAM_COLOR_MASK) |
         EFX_MODEL | EFX_ATTACH_SLOTS | stage->slots;
 }

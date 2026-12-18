@@ -824,6 +824,9 @@ void repair_build_legacy(edict_t *ent, edict_t *building) {
      * order).  The building's own build clock still advances. */
     ent->build = building;
     ent->goalentity = building;
+    /* Mark self-linked legacy construction and clear any pre-existing damage fire before health ramps (#2802). */
+    building->build = building;
+    S_RefreshAbilityLevel(building, FindAbilityByClassname("Afih"));
     buildwork_t *work = G_AddBuildwork(ent);
     *work = (buildwork_t){ .component = work->component }; /* Legacy construction work has no concrete Repair rawcode. */
     unit_setmove(ent, &repair_legacy_move_work);

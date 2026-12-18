@@ -6,7 +6,15 @@ Building combat damage is presentation-only. The server remains authoritative fo
 
 The game module keeps the building's normal MDX model and selects the authored building-fire model and attachment slots. The renderer overlays that model at the building model's `Sprite ... Ref` attachment pivots. The fire does not create a game entity, change HP, affect pathing, or participate in combat.
 
-Construction is deliberately separate. Human construction begins at low HP, so the server keeps fire disabled while the unit carries a construction component (`G_GetConstruction(ent)`). Once construction completes, ordinary health thresholds apply.
+Construction is deliberately separate. Building damage fire is suppressed throughout construction, and ordinary health thresholds apply once construction finishes.
+
+## Construction and Upgrade Fire Rules
+
+Measured in retail Warcraft III 1.29.2 (visual step probes covering Human, Orc, Undead, Night Elf, and Naga construction, damaged construction, in-place upgrades, scripted `SetWidgetLife`, and scripted `SetUnitAnimation("birth")`; issue `#2802`):
+
+- **Construction suppresses damage fire unconditionally.** Undamaged structures rising from 10% start life and constructing structures damaged down to 15% HP (both active and paused Human construction) show no building-damage fire. `onfire_level` (`games/warcraft-3/game/skills/s_onfire.c`) suppresses fire for both component-tracked (`G_GetConstruction`) and legacy self-linked (`ent->build == ent`) construction, and `G_StartConstruction` / `repair_build_legacy` refresh `Afih` immediately so any pre-existing fire clears even if the compressed health byte already matched start life.
+- **Damaged completion activates fire.** When construction completes with combat damage below 75% HP (`G_CompleteConstruction`), `Afih` is refreshed immediately so damage flames ignite once construction ends.
+- **Upgrading and scripted-animation structures still burn when damaged.** In 1.29.2, a structure damaged below 75% HP before or during an in-place upgrade keeps or activates damage fire over its upgrade scaffolding, and a completed low-HP structure (`UnitDamageTarget` or `SetWidgetLife`) burns even if a script plays `"birth"` via `SetUnitAnimation`. On cross-race building transforms (`G_TransformUnitType`), `onfire_level_changed` compares the resolved fire model index so race-specific fire families switch even when the compressed health tier is unchanged. Tests: `wc3_building_stage.construction_suppresses_damage_fire_and_damaged_completion_enables_it`, `wc3_building_stage.upgrading_building_retains_fire_and_cross_race_upgrade_switches_fire_family`.
 
 ## Data Flow
 
