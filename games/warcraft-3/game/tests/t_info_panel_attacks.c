@@ -249,6 +249,31 @@ TEST(wc3_info_panel_attacks, research_turning_attack_1_off_leaves_one_block_of_a
     panel_end(&fix);
 }
 
+/* A custom Hero whose Strength, Agility and Intelligence are all 0 is a Hero by its uppercase id. 1.29.2 shows it the
+ * whole Hero panel: proper name, level bar and attributes of 0 (tools/parity/probes/info-panel-slot.j, issue #2870).
+ * It got the panel of an ordinary unit. The current Strength is set apart from 0, so its text is found. */
+TEST(wc3_info_panel_attacks, a_hero_without_attributes_keeps_the_hero_panel) {
+    panelFixture_t fix;
+    edict_t *hero;
+
+    panel_begin(&fix);
+    hud.simple.InfoPanelIconHeroStrengthValue = UI_Spawn(FT_TEXT, hud.simple.SimpleInfoPanelIconHero);
+    hero = panel_unit(ID_HGYR, 0);
+    T_ASSERT(hero != NULL);
+    if (hero) {
+        T_EQ(hero->data.UnitBalance->strength + hero->data.UnitBalance->agility +
+             hero->data.UnitBalance->intelligence, 0);
+        hero->unit_state->hero.str = 8822;
+        panel_send(hero);
+        T_ASSERT(!panel_was_written("8822"));
+        hero->class_id = MAKEFOURCC('H','g','y','r');
+        T_ASSERT(G_UnitIsHero(hero));
+        panel_send(hero);
+        T_ASSERT(panel_was_written("8822"));
+    }
+    panel_end(&fix);
+}
+
 /* Reinforced Defenses: the selected Burrow's armor block reads Heavy before it and Fortified after it, in the icon's
  * type and in its tooltip. */
 TEST(wc3_info_panel_attacks, reinforced_defenses_shows_the_burrow_fortified) {

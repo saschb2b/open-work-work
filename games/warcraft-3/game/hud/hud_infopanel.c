@@ -371,10 +371,11 @@ static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t
             hud.unit.IconValue1, hud.unit.IconValue2, hud.unit.IconValue3,
         };
 
+        /* The frames are NULL when InfoPanelUnitDetail.fdf did not load: UI_SetText skips them. */
         FOR_LOOP(a, 3) {
             bool const isprim = prim && !strcmp(prim, attrs[a].code);
             UI_SetText(icon_values[a], "%lu", (unsigned long)attrs[a].val);
-            icon_values[a]->Font.Color = isprim ? MAKE(color32_t, 120, 230, 120, 255) : COLOR32_WHITE;
+            if (icon_values[a]) icon_values[a]->Font.Color = isprim ? MAKE(color32_t, 120, 230, 120, 255) : COLOR32_WHITE;
         }
 
         uint32_t const need = G_HeroXPForLevel(level + 1);
@@ -384,7 +385,7 @@ static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t
                      (unsigned long)(ent->unit_state->hero.xp - (ent->unit_state->hero.xp < have ? ent->unit_state->hero.xp : have)),
                      (unsigned long)(need - have));
             UI_SetText(hud.unit.IconValue4, "%s", buffer);
-            hud.unit.IconValue4->Font.Color = MAKE(color32_t, 200, 200, 200, 255);
+            if (hud.unit.IconValue4) hud.unit.IconValue4->Font.Color = MAKE(color32_t, 200, 200, 200, 255);
         }
     }
 }
@@ -1542,7 +1543,7 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     UnitBalance_t const *balance = ent->data.UnitBalance;
     UnitWeapons_t const *weapons = ent->data.UnitWeapons;
     cstring_t name = G_HeroDisplayName(ent), unit_name = G_UnitDisplayName(ent);
-    bool const is_hero = balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0;
+    bool const is_hero = G_UnitIsHero(ent); // a custom Hero may have no attribute points at all (#2870)
     uint32_t level = is_hero && ent->unit_state->hero.level > 0 ? ent->unit_state->hero.level
                                                  : MAX(1, balance->level);
     uint32_t slots[2], count = InfoPanelAttacks(ent, slots);
