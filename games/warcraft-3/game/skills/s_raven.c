@@ -2,7 +2,7 @@
 
 static void raven_forward_end(edict_t *unit);
 static void raven_reverse_end(edict_t *unit);
-static bool raven_is_on(edict_t *unit);
+static bool raven_is_on(edict_t *unit, uint32_t code);
 
 static umove_t raven_morph = { "morph", NULL, raven_forward_end, CAbilityRavenForm };
 static umove_t raven_morph_alt = { "morph alternate", NULL, raven_reverse_end, CAbilityRavenForm };
@@ -22,8 +22,8 @@ static uint32_t const raven_codes[] = {
 /* Play the authored morph sequence: Morph into the crow after its rebind, Morph Alternate out of it, on the crow
  * through the landing's hold (#1670) or on the normal form after an immediate rebind. The sequences are untagged, so
  * a crow plays them with its form tag lifted and keeps the tag for whatever it does next. */
-static void raven_play_morph(edict_t *unit, bool raven_form) {
-    bool const crow = raven_is_on(unit);
+static void raven_play_morph(edict_t *unit, uint32_t code, bool raven_form) {
+    bool const crow = raven_is_on(unit, code);
     animation_t const *morph;
 
     if (crow) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
@@ -93,42 +93,60 @@ static void raven_update(edict_t *unit) {
 
 /* The landing's clip may end before the crow turns (its hold); it keeps standing as a crow until then. */
 static void raven_reverse_end(edict_t *unit) {
-    if (!raven_is_on(unit)) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
+    if (!raven_is_on(unit, 0)) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
     unit_stand(unit);
 }
 
-/* Preplaced campaign forms resolve through the same authored endpoints as learned abilities. */
-static bool raven_form_data(edict_t *unit, ravenForm_t *out) {
-    if (!unit || !out) return false;
-    FOR_LOOP(i, sizeof(raven_codes) / sizeof(raven_codes[0])) {
-        AbilityData_t const *ability = G_AbilityData(raven_codes[i]);
-        uint32_t const base_type = ability->level[0].data[0].id;
-        uint32_t const raven_type = ability->level[0].unitID;
-        ravenForm_t current;
+static bool raven_form_from_code(edict_t const *unit, uint32_t code, ravenForm_t *out) {
+    AbilityData_t const *ability = code ? G_AbilityData(code) : NULL;
+    uint32_t const base_type = ability ? ability->level[0].data[0].id : 0;
+    uint32_t const raven_type = ability ? ability->level[0].unitID : 0;
+    if (!ability || !ability->id || !base_type || !raven_type) return false;
+    if (unit->class_id != base_type && unit->class_id != raven_type) return false;
+    *out = (ravenForm_t){ .ability = ability, .base_type = base_type, .raven_type = raven_type };
+    return true;
+}
 
-        if (!ability->id || !base_type || !raven_type) continue;
-        current = (ravenForm_t){
-            .ability = ability,
-            .base_type = base_type,
-            .raven_type = raven_type,
-        };
-        /* Endpoint identity is authoritative for preplaced campaign forms,
-         * which may not expose the transform ability through the runtime skill
-         * list before the map issues unravenform. */
-        if (unit->class_id == base_type || unit->class_id == raven_type) {
-            *out = current;
-            return true;
+/* Preplaced campaign forms and custom war3map.w3a copies of Amrf/Arav resolve through the
+ * ability's authored endpoints. Fix (#2814): previously only stock Amrf/Arav were checked,
+ * rejecting custom Crow Form abilities that morph custom ground builders into flyers. */
+static bool raven_form_data(edict_t *unit, uint32_t code, ravenForm_t *out) {
+    if (!unit || !out) return false;
+    if (code && raven_form_from_code(unit, code, out)) return true;
+    FOR_LOOP(i, sizeof(raven_codes) / sizeof(raven_codes[0]))
+        if (raven_form_from_code(unit, raven_codes[i], out)) return true;
+    if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
+        PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment) {
+            uint32_t id;
+            ability_t const *ab;
+            if (strlen(token) != 4) continue;
+            memcpy(&id, token, sizeof(id));
+            if ((ab = FindAbilityByClassname(token)) && ab->proc == CAbilityRavenForm &&
+                raven_form_from_code(unit, id, out))
+                return true;
+        }
+    }
+    if (unit->unit_state) {
+        FOR_LOOP(i, ARRAY_COUNT(unit->unit_state->overrides.added)) {
+            uint32_t const id = unit->unit_state->overrides.added[i];
+            char text[5];
+            ability_t const *ab;
+            memcpy(text, &id, 4);
+            text[4] = '\0';
+            if ((ab = FindAbilityByClassname(text)) && ab->proc == CAbilityRavenForm &&
+                raven_form_from_code(unit, id, out))
+                return true;
         }
     }
     return false;
 }
 
 /* Rebind in place so script handles and selection survive both morph directions. */
-static bool raven_form_turn(edict_t *unit, bool raven_form) {
+static bool raven_form_turn(edict_t *unit, uint32_t code, bool raven_form) {
     ravenForm_t form = {0};
     uint32_t target_type;
 
-    if (!raven_form_data(unit, &form)) {
+    if (!raven_form_data(unit, code, &form)) {
         fprintf(stderr, "Raven Form: no transform endpoints for %.4s\n", (cstring_t)&unit->class_id);
         return false;
     }
@@ -166,22 +184,22 @@ static bool raven_form_turn(edict_t *unit, bool raven_form) {
     return true;
 }
 
-static bool raven_is_on(edict_t *unit) {
+static bool raven_is_on(edict_t *unit, uint32_t code) {
     ravenForm_t form;
-    return raven_form_data(unit, &form) && unit->class_id == form.raven_type;
+    return raven_form_data(unit, code, &form) && unit->class_id == form.raven_type;
 }
 
 /* An order for the form the unit is in changes nothing and is taken; the other goes on to the shared cast, which
  * turns the unit to the form it is not in. */
-static bool raven_order_done(edict_t *unit, cstring_t order) {
+static bool raven_order_done(edict_t *unit, uint32_t code, cstring_t order) {
     ravenForm_t form;
-    return raven_form_data(unit, &form) &&
+    return raven_form_data(unit, code, &form) &&
            unit->class_id == (!strcmp(order, raven_orders[0]) ? form.raven_type : form.base_type);
 }
 
-static void raven_command(edict_t *ent) {
+static void raven_command(edict_t *ent, uint32_t code) {
     FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, unit)
-        unit_issueimmediateorder(unit, raven_orders[raven_is_on(unit) ? 1 : 0]);
+        unit_issueimmediateorder(unit, raven_orders[raven_is_on(unit, code) ? 1 : 0]);
 }
 
 /* Fix (#1689, #1718, #1670): Storm Crow Form is a cast. Its orders took the immediate path, so 1.29.2's Cost1 (50
@@ -191,17 +209,17 @@ BZ_ABILITY_PROC(CAbilityRavenForm) {
     uint32_t const code = call && call->item ? call->item->code : 0;
     ravenForm_t form;
     switch (msg) {
-    case A_COMMAND: raven_command(call && call->entity ? call->entity : ent); return true;
-    case A_TOGGLE_ON: return raven_is_on(ent);
-    case A_ORDER: return call && call->order && raven_order_done(ent, call->order);
-    case A_VALIDATE: return code && raven_form_data(ent, &form) && G_UnitAbilityResearchAvailable(ent, code);
+    case A_COMMAND: raven_command(call && call->entity ? call->entity : ent, code); return true;
+    case A_TOGGLE_ON: return raven_is_on(ent, code);
+    case A_ORDER: return call && call->order && raven_order_done(ent, code, call->order);
+    case A_VALIDATE: return code && raven_form_data(ent, code, &form) && G_UnitAbilityResearchAvailable(ent, code);
     case A_EXECUTE: {
-        bool const into = code && !raven_is_on(ent);
-        if (!code || (!S_SpellMorphMs(ent, code) && !raven_form_turn(ent, into))) return false;
-        raven_play_morph(ent, into);
+        bool const into = code && !raven_is_on(ent, code);
+        if (!code || (!S_SpellMorphMs(ent, code) && !raven_form_turn(ent, code, into))) return false;
+        raven_play_morph(ent, code, into);
         return true;
     }
-    case A_MORPH_END: return code && raven_form_turn(ent, !raven_is_on(ent));
+    case A_MORPH_END: return code && raven_form_turn(ent, code, !raven_is_on(ent, code));
     case A_UPDATE: raven_update(ent); return true;
     default: return false;
     }

@@ -508,8 +508,10 @@ static bool repair_prepare_approach(edict_t *ent) {
         return true;
     }
 
-    /* SetUnitPathing(u, false) ignores static footprints; go straight to the structure. */
-    if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING)) {
+    /* Fix (#2814): flyers and SetUnitPathing(u, false) builders fly/walk straight toward
+     * the structure using their own pathing layer. Calling ground-only repair_find_interaction_slot
+     * first used to steer flying builders sideways around adjacent towers to an open ground edge. */
+    if (G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) || (ent->aiflags & AI_FLYING) || !building->pathtex) {
         ent->goalentity = building;
         move_reset_progress(ent);
         return true;
@@ -518,15 +520,6 @@ static bool repair_prepare_approach(edict_t *ent) {
     found = repair_find_interaction_slot(ent, building, interaction_range, &approach);
     if (found) {
         ent->goalentity = Waypoint_add(&approach);
-        move_reset_progress(ent);
-        return true;
-    }
-
-    /* Models without an authored footprint, and flyers whose target is walled in by
-     * ground-only footprints (where the ground slot search fails), approach the centre
-     * directly using their own pathing layer (issue #2759). */
-    if (!building->pathtex || (ent->aiflags & AI_FLYING)) {
-        ent->goalentity = building;
         move_reset_progress(ent);
         return true;
     }

@@ -310,7 +310,8 @@ static bool harvest_find_nearest_dropoff_approach(edict_t *ent, edict_t *dropoff
     float const route_band = ent ?
         ent->collision + CM_PathCellWorldSize() * 1.41421356237f : 0.0f;
 
-    if (!ent || !dropoff || !dropoff->pathtex || !out)
+    if (!ent || !dropoff || !dropoff->pathtex || !out ||
+        G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) || (ent->aiflags & AI_FLYING))
         return false;
     return CM_FindInnerApproachPointToFootprintForRadius(
         dropoff, &ent->s.origin2, route_band, ent->collision, out);
@@ -328,8 +329,11 @@ static bool tree_has_reachable_harvest_approach(edict_t *ent, edict_t *tree) {
     float const distance = Vector2_distance(&ent->s.origin2, &tree->s.origin2);
     float const range = harvest_lumber_tuning(ent).range;
 
-    if (distance <= range)
+    if (distance <= range || G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING))
         return true;
+    if (M_UnitStaticPathingFlags(ent) != CM_PATHING_UNWALKABLE)
+        return CM_LineIsPathableForRadiusFlags(&ent->s.origin2, &tree->s.origin2,
+                                               ent->collision, M_UnitStaticPathingFlags(ent));
     return CM_FindDirectApproachPointForRadius(&ent->s.origin2, &tree->s.origin2,
                                                range, ent->collision, &approach);
 }
@@ -606,6 +610,12 @@ bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
         if (!skill_add(ent->unit_state->overrides.added, &ARRAY_COUNT(ent->unit_state->overrides.added), code)) return false;
     }
     if (code == MAKEFOURCC('A', 'h', 'a', 'r')) G_InvalidateUnitShortcutsForUnit(ent);
+    /* Fix (#2814): runtime UnitAddAbility(u, 'Aloc') must apply Locust's UNIT_FLAG_NO_PATHING,
+     * zero collision, and invulnerability traits immediately, matching 1.29.2. */
+    if (code == MAKEFOURCC('A', 'l', 'o', 'c')) {
+        G_ApplyUnitAbilityTraits(ent);
+        gi.LinkEntity(ent);
+    }
     S_EnableAbility(ent, code);
     if (S_EngineeringIsContainerOrUpgrade(code)) S_EngineeringOnChanged(ent);
     S_AuraProviderOwnershipChanged(ent);
@@ -700,7 +710,9 @@ static void ai_walktree(edict_t *ent) {
         vec2_t approach;
         vec2_t const before = ent->s.origin2;
         if (harvest_near_side_approach(ent, ent->goalentity, range, &approach) ||
-            (CM_FindDirectApproachPointForRadius(&ent->s.origin2, &ent->goalentity->s.origin2,
+            (!G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) &&
+             M_UnitStaticPathingFlags(ent) == CM_PATHING_UNWALKABLE &&
+             CM_FindDirectApproachPointForRadius(&ent->s.origin2, &ent->goalentity->s.origin2,
                                                  range, ent->collision, &approach))) {
             unit_changeangle_towards_point_worker(ent, &approach);
         } else {

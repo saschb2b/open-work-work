@@ -43,8 +43,9 @@ static bool unsummon_prepare_approach(edict_t *worker, edict_t *building, uint32
     float const route_band = reach + CM_PathCellWorldSize() * 1.41421356237f;
 
     if (!worker || !building || unsummon_caster_immobile(worker)) return false;
-    /* SetUnitPathing(u, false) ignores static footprints; go straight to the structure. */
-    if (G_UnitHasFlag(worker, UNIT_FLAG_NO_PATHING)) {
+    /* Fix (#2814): flyers and SetUnitPathing(u, false) workers fly/walk straight toward
+     * the structure instead of picking ground-only approach slots on another side of a tower wall. */
+    if (G_UnitHasFlag(worker, UNIT_FLAG_NO_PATHING) || (worker->aiflags & AI_FLYING) || !building->pathtex) {
         worker->goalentity = building;
         move_reset_progress(worker);
         return true;
@@ -67,12 +68,6 @@ static bool unsummon_prepare_approach(edict_t *worker, edict_t *building, uint32
         worker->goalentity = Waypoint_add(&approach);
         move_reset_progress(worker);
         return worker->goalentity != NULL;
-    }
-    /* Flyers approach a walled-in structure directly over ground footprints (issue #2759). */
-    if (!building->pathtex || (worker->aiflags & AI_FLYING)) {
-        worker->goalentity = building;
-        move_reset_progress(worker);
-        return true;
     }
     return false;
 }

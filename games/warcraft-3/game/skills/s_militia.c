@@ -126,17 +126,19 @@ static bool militia_prepare_approach(edict_t *worker, edict_t *hall) {
     float range;
 
     if (!worker || !hall || !hall_ability) return false;
+    /* Fix (#2814): flyers and SetUnitPathing(u, false) workers fly/walk straight to the hall
+     * instead of detouring to ground-only footprint slots. */
+    if (G_UnitHasFlag(worker, UNIT_FLAG_NO_PATHING) || (worker->aiflags & AI_FLYING) || !hall->pathtex) {
+        worker->goalentity = hall;
+        move_reset_progress(worker);
+        return true;
+    }
     range = worker->collision + MAX(0.0f, S_SpellRange(hall_ability, 1));
     if (CM_FindApproachPointToFootprintForRadius(
             hall, &worker->s.origin2, range, worker->collision, &approach)) {
         worker->goalentity = Waypoint_add(&approach);
         move_reset_progress(worker);
         return worker->goalentity != NULL;
-    }
-    if (!hall->pathtex) {
-        worker->goalentity = hall;
-        move_reset_progress(worker);
-        return true;
     }
     return false;
 }
