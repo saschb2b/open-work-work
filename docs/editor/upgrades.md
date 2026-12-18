@@ -26,7 +26,7 @@ dialogs, edits and undo are the Object Editor's own code.
   effect and a class are strings (the empty string for none), `gbaN` and `gmoN` unreals, `grqc` a string, the costs
   and `glvl` integers. The word that ends a modification is 0 or the object's id; the codec keeps what it read. The
   editor writes these values, so a new custom upgrade's name is `gnam` at level 1.
-- **The game** plays what the tab writes (`games/warcraft-3/game/g_upgrade_map.c`):
+- **The game** plays what the tab writes (`games/warcraft-3/game/units/g_upgrade_map.c`):
   [map upgrades](../games/warcraft-3/research-and-upgrades.md#map-upgrades-war3mapw3q).
 
 ```bash

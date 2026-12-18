@@ -145,23 +145,34 @@ unit-derived structure (`hfoo` with `ubdg=1` keeping `spd=270`, `movetp="foot"`)
 Ancient compatibility.
 
 Ability object edits from `war3map.w3a` land in `MAPINFO.originalAbilities` / `userCreatedAbilities` (w3a modifications include
-the level + data-pointer ints that w3u omits). `G_SetMapAbilityOverrides` builds `AbilityData_t` rows. `G_AbilityData` checks
-these exact-ID rows before falling back to the base-SLK/custom-ID remap. Ability apply currently covers
-`alev`/`arlv`/`alsk`/`apri`, leveled `amcs`/`acas`/`adur`/`ahdu`/`acdn`/`aare`/`aran`/`atar`, and DataA–I via
-`dataPointer`+`level`. Full AbilityMetaData-driven field coverage remains follow-up work.
+the level + data-pointer ints that w3u omits). `G_SetMapAbilityOverrides` builds `AbilityData_t` rows, and `G_AbilityData` checks
+these exact-ID rows before falling back to the base SLK. Ability apply covers `alev`/`arlv`/`alsk`/`apri`/`aher`/`aite`/`achd`/`arac`,
+leveled `amcs`/`acas`/`Rpb6`/`Npa6`/`adur`/`ahdu`/`acdn`/`aare`/`aran`/`atar`/`abuf`/`aeff`, all 32 `UnitID` field codes (including a
+built-in fallback table when `AbilityMetaData.slk` is absent on RoC), and `DataA`–`DataI` via `dataPointer`+`level` (signed `int32_t`,
+`mod_bool`, real/unreal, and string values updating both `.text` and `.id` FourCC views, with `""`/`"_"`/`"-"` clearing `.id`/`unitID`
+to 0). `G_MapAbilityText` (`units/g_ability_map.c`) covers all 48 `AbilityMetaData.slk` Profile fields.
 
 The same map-load pass parses `war3map.w3t` into `MAPINFO.originalItems` / `userCreatedItems` and builds stable per-map `ItemData_t`
-rows. A custom item also starts from the sheet. In 1.29.2, editing a Potion of Greater Healing to level 9 and
-renaming it left its copy at level 3 with its original name. `G_ItemData(id)` sees map-authored item
-prices, models, stock maximum/replenish/start fields, and other registered `ItemData` modifications before falling back to the base
-SLK/custom-ID remap.
+rows (including `iarm` armor sound normalization through `G_NormalizeArmorType` and `255` default tint for RoC rows), `war3map.w3b`
+into `DestructableData_t` rows covering all 52 `DestructableMetaData.slk` fields (`fixedRot` as float degrees, `G_DestructableName`
+resolving `TRIGSTR_` `bnam`), `war3map.w3d` into `Doodads_t` rows (`world/g_doodad_map.c`) covering all 35 `DoodadMetaData.slk` fields
+including 1-based variation tints `dvr1`/`dvg1`/`dvb1`, `war3map.w3h` into `AbilityBuffData_t` rows and all 25 `AbilityBuffMetaData.slk`
+Profile fields (`units/g_buff_map.c`) for both buffs (`B...`) and effects (`X...`), and `war3map.w3q` into `UpgradeData_t` rows and
+profile texts (`units/g_upgrade_map.c`).
 
-An item's profile text (`Art`, `Tip`, `Ubertip`, `Description`, `Name`, `Hotkey`) comes from `FindConfigValue(id, field)`: first
-the map's own `iico`/`utip`/`utub`/`ides`/`unam`/`uhot` edits along the custom item's parent chain (`G_MapItemText`), then the
-ItemFunc/ItemStrings sections, and last, for a custom item those leave empty, the section of its stock base item
-(`G_ItemBaseID`), as World Editor copies the base. Inventory buttons, shop buttons and tooltips all read through it. BattleShips
-Allstars 2.90F (epicwar 944) sells I01W (from `tels`) and I03U (from `ankh`) with no `iico`; before the base step their inventory
-buttons were white (`G_BuildInventoryItem: missing Art item=I01W`). Test: `wc3_custom_item_fields.*`.
+Measured in retail 1.29.2 (`#2825`): across `w3u`, `w3t`, `w3a`, `w3q`, `w3h`, `w3b`, and `w3d`, a custom object starts from its
+**stock** SLK/profile base rather than edits made to the original rawcode (only custom-from-custom chains inherit from a map override).
+For example, editing `pghe` (`OrigHeal`, level 9), `AHhb` (`OrigLight`, 99 mana), `Rhme` (`OrigSword`, maxlevel 5), or `LTlt`
+(`OrigTree`, 1234 HP) leaves custom copies `I000`/`A005`/`R000`/`B000` at their stock base values. Explicit empty string overrides
+(`""` on `uhot`, `ureq`, `ftat`, `abuf`, `greq`) return `""` instead of falling back to the base. Tests: `wc3_object_overrides_audit.*`.
+
+An item's profile text (`Art`, `Tip`, `Ubertip`, `Description`, `Name`, `Hotkey`, `Requires`, `Requiresamount`, `Buttonpos`) comes
+from `FindConfigValue(id, field)`: first the map's own `iico`/`utip`/`utub`/`ides`/`unam`/`uhot`/`ureq`/`urqa`/`ubpx`/`ubpy` edits
+(`G_MapItemText`, `units/g_item_map.c`), then the ItemFunc/ItemStrings sections, with custom items inheriting unset keys from their
+custom parent chain or stock base (`G_ItemBaseID`) while skipping `originalItems` edits on the stock base. Inventory buttons, shop
+buttons, shop requirements, and tooltips all read through it. BattleShips Allstars 2.90F (epicwar 944) sells I01W (from `tels`) and
+I03U (from `ankh`) with no `iico`; before the base step their inventory buttons were white (`G_BuildInventoryItem: missing Art item=I01W`).
+Tests: `wc3_custom_item_fields.*`, `wc3_object_overrides_audit.*`.
 
 A map's text edits (`utip`, `utub`, `utpr`, item and ability tips) are stored as `TRIGSTR_n` references into
 `war3map.wts`. Every command-button tooltip passes through `G_CleanTooltipString` (`hud/hud_unit.c`), which picks the

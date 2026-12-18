@@ -610,7 +610,9 @@ TEST(wc3_slk, map_w3a_custom_rawcode_inherits_mechanics_and_authored_level) {
     T_FEQ(G_AbilityLevel(id, 5)->range, 800.0f, 0.001f);
     T_STREQ(G_AbilityLevel(id, 5)->targs, "air,ground,enemy");
     T_FEQ(G_AbilityLevel(id, 1)->data[0].number, 85.0f, 0.001f);
-    T_FEQ(G_AbilityLevel(id, 3)->data[0].number, parent_damage, 0.001f);
+    /* Original AOcl gets the map's level 3 edit (125); custom A00Y inherits stock AOcl DataA3 (100; retail 1.29.2, #2825). */
+    T_FEQ(G_AbilityLevel(parent, 3)->data[0].number, parent_damage, 0.001f);
+    T_FEQ(G_AbilityLevel(id, 3)->data[0].number, 100.0f, 0.001f);
     item = S_AbilityItem(id);
     T_ASSERT(item.ability && (item.ability->flags & AB_SPELL) && item.ability->proc == CAbilityChainLightning);
     caster = alloc_test_unit(MAKEFOURCC('h','p','r','i'), 0, 0);
@@ -2152,12 +2154,19 @@ TEST(wc3_slk, map_w3d_original_variations_and_custom_inheritance) {
     setup_test_world();
     old = G_SetSLKRows("Doodads", rows);
     G_SetMapUnitOverrides(&info);
-    T_EQ(G_Doodad(ent.class_id)->numVar, 3);
+    /* Original LOfl gets dvar=3; custom D001 starts from stock LOfl (numVar=1) per retail 1.29.2 (#2825). */
+    T_EQ(G_Doodad(MAKEFOURCC('L','O','f','l'))->numVar, 3);
+    T_EQ(G_Doodad(ent.class_id)->numVar, 1);
     game_test_media.ModelIndex = capture_spawn_model;
     gi.AccessAsset = doodad_model_probe_exists_access;
     doodad_model_probe_existing = "Doodads\\Original\\Original2.mdx";
+    {
+        edict_t orig_ent = { .class_id = MAKEFOURCC('L','O','f','l'), .variation = 2 };
+        SP_CallSpawn(&orig_ent);
+        T_STREQ(spawn_model, "Doodads\\Original\\Original2.mdx");
+    }
     SP_CallSpawn(&ent);
-    T_STREQ(spawn_model, "Doodads\\Original\\Original2.mdx");
+    T_STREQ(spawn_model, "Doodads\\Original\\Original.mdx");
 
     doodad_model_probe_existing = NULL;
     gi.AccessAsset = old_exists;
