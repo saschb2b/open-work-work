@@ -1,27 +1,33 @@
 {
-    "version": 2,
+    "version": 4,
     "name": "open-work-work.zip",
     "items": [
         "open-work-work.sh",
         "open-work-work"
     ],
-    "items_opt": null,
+    "items_opt": [],
     "attr": {
         "title": "Open Work Work",
         "desc": "Open Work Work is an open-source reimplementation of the Warcraft III engine in C. It plays Reign of Chaos and The Frozen Throne from your own game files.",
-        "inst": "",
+        "desc_md": null,
+        "inst": "Copy your Warcraft III 1.29.2 Legacy MPQ files (War3.mpq, War3Local.mpq, and optionally War3x.mpq and War3xLocal.mpq) into ports/open-work-work/gamefiles/warcraft-3/ (or original ISOs into ports/open-work-work/gamefiles/).",
+        "inst_md": "Copy your **Warcraft III 1.29.2 Legacy** MPQ files (`War3.mpq`, `War3Local.mpq`, and optionally `War3x.mpq` and `War3xLocal.mpq`) into `ports/open-work-work/gamefiles/warcraft-3/` (or original ISOs into `ports/open-work-work/gamefiles/`).",
         "genres": [
             "strategy"
         ],
         "porter": [
-            "sookyboo","Corepunch"
+            "sookyboo",
+            "Corepunch",
+            "Sascha Becker"
         ],
         "image": {},
         "rtr": false,
+        "exp": false,
         "runtime": [],
         "reqs": [],
         "arch": [
             "aarch64"
-        ]
+        ],
+        "min_glibc": ""
     }
 }

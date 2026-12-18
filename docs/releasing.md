@@ -23,7 +23,7 @@ walks an agent through the same steps.
      runs the site tests. If another change landed before the release merge, fold its entry into the
      notes and review it in a follow-up release PR.
    - The reusable CI workflow runs scripts, lint, docs, Linux tests, sanitizers and WebAssembly. Release builds
-     Linux, Windows, macOS and Android packages once with the numbered version, warnings as errors and the configured
+     Linux, Windows, macOS, Android and PortMaster packages once with the numbered version, warnings as errors and the configured
      online services. Windows and macOS run their platform tests on these builds. No second set of `dev`
      packages is needed.
    - The publisher [checks the actual Windows ZIP](updates.md#testing) with the 0.16.0 and current updaters.
@@ -91,6 +91,7 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | `Open-Work-Work-X.Y.Z-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
 | `Open-Work-Work-X.Y.Z-macos-arm64.dmg` | **macOS (Apple Silicon) download.** Drag-to-Applications disk image holding the ad-hoc signed `Open Work Work.app` bundle (bundled SDL2, LGPL FFmpeg, map editor preview and optional EOS; [macOS build](macos-build.md)) |
 | `Open-Work-Work-X.Y.Z-android-arm64.apk` | **Android ARM64 download** (attached when [Android signing](#android-signing) secrets are set). Signed, 16 KB page-aligned APK for Android 8+ gaming handhelds, tablets, and phones (SDL2, GLES3, MPQ importer, launcher icons, and leanback banner; [Android](android.md)) |
+| `Open-Work-Work-X.Y.Z-portmaster-aarch64.zip` | **PortMaster ARM64 download.** Ready-to-install archive for `aarch64` Linux handhelds (ArkOS, muOS, ROCKNIX, JELOS, Knulli): `open-work-work.sh`, GLES3 `openwarcraft3.aarch64`, engine modules, dereferenced LGPL FFmpeg libraries, ISO/MPQ importer tools, cover art, and notices ([PortMaster](portmaster.md)) |
 | `open-work-work-X.Y.Z-linux-x86_64.tar.gz` | `bin/`, `lib/` with [the release's FFmpeg](#ffmpeg), `share/`, and `licenses/` (the end-user license `EULA.txt`, FFmpeg's LGPL and source note); with [internet play](#internet-play) also the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
 | `open-work-work-X.Y.Z-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
 | `open-work-work-X.Y.Z-macos-arm64.zip` | `Open Work Work.app` and `recomplauncher.json` side by side at the top level, for [RecompLauncher](recomplauncher.md) and portable Apple Silicon installs |
@@ -148,9 +149,20 @@ built. On MSYS2 the install prefix is a `C:/...` path, which the native gcc read
 Raising the version means a new tarball and hash in `build.sh`; a format the game starts to play means its demuxer
 or decoder in the script's list. CI's `build and test (Linux)` job keeps the distribution's FFmpeg: it ships nothing.
 
-Only platforms CI really builds are released. The Flatpak (`dist-scripts/flathub/`), the PortMaster port
-(`dist-scripts/portmaster/`), and iPad have no CI job; see [Flatpak packaging](flatpak-steam-deck.md).
+Only platforms CI really builds are released. The Flatpak (`dist-scripts/flathub/`) and iPad have no CI job;
+see [Flatpak packaging](flatpak-steam-deck.md).
 Retail game assets must never be packaged.
+
+## PortMaster build
+
+The `portmaster` job runs `dist-scripts/portmaster/build.sh` inside the pinned `debian/eol:bullseye`
+cross-compilation container (`dist-scripts/portmaster/Dockerfile`, `crossbuild-essential-arm64`, glibc 2.31,
+SDL2 2.0.14). It builds the same pinned LGPL FFmpeg tarball (`dist-scripts/ffmpeg/build.sh` with
+`CROSS_PREFIX=aarch64-linux-gnu-`), compiles Open Work Work with `BUILD=release GL_BACKEND=gles3 MSAA=0
+FFMPEG=1 WERROR=1 OWW_VERSION=$VERSION`, packages `Open-Work-Work-X.Y.Z-portmaster-aarch64.zip` with no
+symlinks (for FAT32/exFAT SD card compatibility), and verifies archive layout, ELF `AArch64` headers,
+`GLIBC_2.30` ceiling, `NEEDED` library closure, `qemu-aarch64 -version`, and runtime LGPL FFmpeg licenses via
+`dist-scripts/portmaster/verify.py` ([PortMaster](portmaster.md)).
 
 ## Android signing
 
@@ -228,7 +240,7 @@ gh release download vX.Y.Z --repo saschb2b/open-work-work --dir DIR
 curl -sL https://github.com/saschb2b/open-work-work/releases/latest/download/update.json
 ```
 
-Check that all ten assets have nonzero sizes, that all listed checksums pass and that the latest `update.json`
+Check that all release assets have nonzero sizes, that all listed checksums pass and that the latest `update.json`
 names the new version. Check `./Open-Work-Work-X.Y.Z-x86_64.AppImage -version`, and start it once against your own data
 with a bounded `+com_frame_limit` run; install `Open-Work-Work-X.Y.Z-Setup.exe` on Windows and start it from the Start
 menu. A copy of the previous release started without

@@ -11,6 +11,7 @@ REQUIRED = {
     "scripts (shellcheck, actionlint)", "lint (make lint)", "docs (mkdocs --strict)",
     "build and test (Linux)", "browser (WebAssembly)", "release build (Linux)",
     "release build (Windows)", "release build (macOS)", "release build (Android)",
+    "release build (PortMaster)",
 }
 
 

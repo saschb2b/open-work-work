@@ -17,6 +17,7 @@ FILES = {
     "Open-Work-Work-0.9.0-x86_64.AppImage", "open-work-work-0.9.0-linux-x86_64.tar.gz",
     "Open-Work-Work-0.9.0-macos-arm64.dmg", "open-work-work-0.9.0-macos-arm64.zip",
     "Open-Work-Work-0.9.0-android-arm64.apk",
+    "Open-Work-Work-0.9.0-portmaster-aarch64.zip",
 }
 
 
@@ -136,7 +137,8 @@ class SiteTest(unittest.TestCase):
             self.assertEqual(url.split("/")[-1], names[0].replace("0.9.0", version))
         self.assertEqual(matches, FILES)
         self.assertEqual(primary, {
-            "windows": ".exe", "linux": ".AppImage", "deck": ".AppImage", "macos": ".dmg", "android": ".apk",
+            "windows": ".exe", "linux": ".AppImage", "deck": ".AppImage", "macos": ".dmg",
+            "android": ".apk", "portmaster": ".zip",
         })
         self.assertTrue(any(tag == "dialog" and attrs.get("id") == "thanks" for tag, attrs in page.tags))
         self.assertIn('href="https://buymeacoffee.com/saschb2b"', page.html.split('<dialog')[1])

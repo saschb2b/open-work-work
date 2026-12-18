@@ -180,7 +180,7 @@ class AndroidBuildTests(unittest.TestCase):
             self.assertIn(token, sdk_script)
 
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        android_job = release.split("\n  android:\n")[1].split("\n  publish:\n")[0]
+        android_job = release.split("\n  android:\n")[1].split("\n  portmaster:\n")[0]
         for token in (
             "ANDROID_KEYSTORE_BASE64",
             "ANDROID_KEYSTORE_PASSWORD",
@@ -194,11 +194,11 @@ class AndroidBuildTests(unittest.TestCase):
             self.assertIn(token, android_job)
 
         publish = release.split("\n  publish:\n")[1]
-        self.assertIn("pattern: \"@(linux|windows|macos|android)\"", publish)
+        self.assertIn("pattern: \"@(linux|windows|macos|android|portmaster)\"", publish)
         self.assertIn('if [ -f "Open-Work-Work-$v-android-arm64.apk" ]; then', publish)
 
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        ci_android = ci.split("\n  android:\n")[1].split("\n  release-ready:\n")[0]
+        ci_android = ci.split("\n  android:\n")[1].split("\n  portmaster:\n")[0]
         self.assertIn("Open-Work-Work-dev-android-arm64.apk", ci_android)
         self.assertIn("--allow-debug-sign", ci_android)
         self.assertIn("application-debuggable", ci_android)

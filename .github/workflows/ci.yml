@@ -440,6 +440,25 @@ jobs:
           path: dist/Open-Work-Work-dev-android-arm64.apk
           if-no-files-found: error
 
+  portmaster:
+    name: release build (PortMaster)
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && !inputs.release_checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build, package and verify the PortMaster aarch64 archive
+        run: bash dist-scripts/portmaster/build.sh dev dist
+      - name: Upload PortMaster build
+        uses: actions/upload-artifact@v7
+        with:
+          name: openwarcraft3-portmaster-aarch64
+          compression-level: 0
+          path: dist/Open-Work-Work-dev-portmaster-aarch64.zip
+          if-no-files-found: error
+
   release-ready:
     if: always() && inputs.release_checks
     needs: [changes, scripts, lint, docs, browser, test, sanitizers]

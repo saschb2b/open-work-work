@@ -47,7 +47,14 @@ rm -rf "$src/ffmpeg-$version" "$prefix"
 tar -xJf "$src/$tarball" -C "$src"
 
 configure_platform=()
-if [[ $(uname -s) == Darwin ]]; then
+if [[ -n ${CROSS_PREFIX:-} ]]; then
+    configure_platform=(
+        --enable-cross-compile
+        --cross-prefix="$CROSS_PREFIX"
+        --arch="${FFMPEG_ARCH:-aarch64}"
+        --target-os="${FFMPEG_TARGET_OS:-linux}"
+    )
+elif [[ $(uname -s) == Darwin ]]; then
     arch=${ARCH:-arm64}
     macos_min=${MACOS_MIN:-13.0}
     configure_platform=(

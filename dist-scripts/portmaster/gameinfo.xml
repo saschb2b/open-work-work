@@ -5,9 +5,9 @@
     <name>Open Work Work</name>
     <desc>Open Work Work is an open-source reimplementation of the Warcraft III engine in C. It plays Reign of Chaos and The Frozen Throne from your own game files.</desc>
     <releasedate>20260822T000000</releasedate>
-    <developer>Blizzard/Corepunch/Sookyboo</developer>
-    <publisher>Blizzard</publisher>
-    <genre>RPG</genre>
+    <developer>Open Work Work contributors</developer>
+    <publisher>Open Work Work</publisher>
+    <genre>Strategy</genre>
     <image>./open-work-work/cover.png</image>
   </game>
 </gameList>

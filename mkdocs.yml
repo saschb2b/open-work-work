@@ -130,6 +130,7 @@ nav:
     - RecompLauncher: recomplauncher.md
     - macOS Build and Packaging: macos-build.md
     - Flatpak And Steam Deck: flatpak-steam-deck.md
+    - PortMaster (Linux Handhelds): portmaster.md
   - Renderer Backend: renderer-backend.md
   - Font Fallback: font-fallback.md
   - Text Line Breaking: text-line-breaking.md

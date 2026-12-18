@@ -1,4 +1,5 @@
 CC      := gcc
+HOST_CC ?= $(CC)
 BIN_DIR := build/bin
 LIB_DIR := build/lib
 SHARE_INSTALL := build/share
@@ -422,7 +423,7 @@ $(BIN_DIR)/%$(EXE_EXT): tools/%.c | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET
 		$(RPATH) $(LDFLAGS) -lsheet -lshared -ljass -lrenderer -lgame -lmenu $(LIBS) -lm -lz
 
 $(BIN_DIR)/img2sysfont$(EXE_EXT): tools/img2sysfont.c | $(BIN_DIR)
-	@$(CC) $(CFLAGS) -o $@ tools/img2sysfont.c
+	@$(HOST_CC) -O2 -Wall -o $@ tools/img2sysfont.c
 
 $(BIN_DIR)/isoextract$(EXE_EXT): tools/isoextract.c | $(BIN_DIR)
 	@$(CC) $(CFLAGS) -o $@ tools/isoextract.c

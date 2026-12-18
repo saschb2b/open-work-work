@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Download Open Work Work · Windows, Linux, Steam Deck, macOS &amp; Android</title>
-  <meta name="description" content="Free downloads of Open Work Work, the open-source Warcraft III engine in C: Windows installer & portable zip, Linux & Steam Deck AppImage, macOS Apple Silicon DMG, and signed Android ARM64 APK. Bring your own Warcraft III archives.">
+  <title>Download Open Work Work · Windows, Linux, Steam Deck, macOS, Android &amp; PortMaster</title>
+  <meta name="description" content="Free downloads of Open Work Work, the open-source Warcraft III engine in C: Windows installer & portable zip, Linux & Steam Deck AppImage, macOS Apple Silicon DMG, signed Android ARM64 APK, and PortMaster aarch64 handheld zip. Bring your own Warcraft III archives.">
   <link rel="canonical" href="https://saschb2b.github.io/open-work-work/download/">
   <meta property="og:site_name" content="Open Work Work">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://saschb2b.github.io/open-work-work/download/">
   <meta property="og:title" content="Download Open Work Work">
-  <meta property="og:description" content="Free downloads for Windows, Linux, Steam Deck, macOS (Apple Silicon), and Android (ARM64). Offline-first, cross-OS LAN parties, and AI-collaborative map editing.">
+  <meta property="og:description" content="Free downloads for Windows, Linux, Steam Deck, macOS (Apple Silicon), Android (ARM64), and PortMaster (aarch64 handhelds). Offline-first, cross-OS LAN parties, and AI-collaborative map editing.">
   <meta property="og:image" content="https://saschb2b.github.io/open-work-work/images/launcher-tft.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0b0d11">
@@ -249,6 +249,35 @@
                 <li>Download <code>Open-Work-Work-*-android-arm64.apk</code> onto your Android device and open it (allow installs from your browser or file manager once when prompted).</li>
                 <li>Copy your Warcraft III 1.29.2 Legacy MPQ files (<code>War3.mpq</code>, <code>War3Local.mpq</code>, and optionally <code>War3x.mpq</code> and <code>War3xLocal.mpq</code>) to device storage or an SD card.</li>
                 <li>Start <b>Open Work Work</b>, choose <b>Import Warcraft III MPQs</b> (D-pad + A or touch), select your MPQs, then pick <b>Play Reign of Chaos</b> or <b>Play The Frozen Throne</b>.</li>
+              </ol>
+            </details>
+          </li>
+
+          <!-- PortMaster -->
+          <li class="os-row" data-os="portmaster">
+            <div class="os-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3.5"/><path d="M6.5 10v4M4.5 12h4"/><circle cx="16.5" cy="10.5" r="1" fill="currentColor"/><circle cx="18.5" cy="12.5" r="1" fill="currentColor"/><rect x="10.5" y="9" width="3" height="6" rx=".6"/></svg>
+            </div>
+            <div class="os-info">
+              <span class="os-name">PortMaster <span class="tag-badge">ARM64 · Linux Handhelds</span></span>
+              <span class="os-desc">Ready-to-install archive for aarch64 Linux handhelds (ArkOS, muOS, ROCKNIX, JELOS, Knulli) with GLES3, LGPL FFmpeg movies and music, and native gamepad controls.</span>
+              <span class="os-also">
+                <a href="../docs/portmaster/">PortMaster Handheld Guide</a>
+              </span>
+              <span class="os-meta">__LATEST_TAG__ · PortMaster ZIP</span>
+            </div>
+            <div class="os-action">
+              <a class="btn btn-primary primary-dl" data-download-trigger data-asset-pattern="^Open-Work-Work-.*-portmaster-aarch64\.zip$" href="https://github.com/saschb2b/open-work-work/releases/download/__LATEST_TAG__/Open-Work-Work-__VERSION__-portmaster-aarch64.zip">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.59l2.3-2.3a1 1 0 1 1 1.4 1.42l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.42l2.3 2.3V4a1 1 0 0 1 1-1zM5 19a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H6a1 1 0 0 1-1-1z"/></svg>
+                Download PortMaster ZIP
+              </a>
+            </div>
+            <details class="os-how">
+              <summary>How to install</summary>
+              <ol>
+                <li>Extract <code>Open-Work-Work-*-portmaster-aarch64.zip</code> into your PortMaster <code>ports/</code> folder so <code>open-work-work.sh</code> sits beside <code>open-work-work/</code> (or use PortMaster’s <b>Install from ZIP</b>).</li>
+                <li>Copy your Warcraft III 1.29.2 Legacy MPQ files (<code>War3.mpq</code>, <code>War3Local.mpq</code>, and optionally <code>War3x.mpq</code>, <code>War3xLocal.mpq</code>, and <code>Movies/</code>) into <code>ports/open-work-work/gamefiles/warcraft-3/</code> — or place original disc <code>.iso</code> files in <code>ports/open-work-work/gamefiles/</code> for first-launch native import.</li>
+                <li>Launch <b>Open Work Work</b> from PortMaster. Native SDL2 gamepad controls work out of the box; use your handheld’s PortMaster hotkey (e.g. <b>Select + Start</b>) to exit.</li>
               </ol>
             </details>
           </li>

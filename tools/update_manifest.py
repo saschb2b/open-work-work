@@ -218,7 +218,8 @@ def main(argv):
             if out.is_file() and out.read_text(encoding="utf-8") == text:
                 return
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(text, encoding="utf-8", newline="\n")
+            with out.open("w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
         else:
             print(text, end="")
         return

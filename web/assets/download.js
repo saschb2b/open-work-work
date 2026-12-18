@@ -14,6 +14,7 @@
     linux: 'Recommended for your Linux PC',
     deck: 'Recommended for your Steam Deck',
     android: 'Recommended for your Android device',
+    portmaster: 'Recommended for your PortMaster handheld',
   };
 
   const entryFor = (os) => Object.hasOwn(BEST_TITLES, os)
