@@ -57,7 +57,7 @@ sound plays from the open map, saved or not, as the game reads it ([imported ass
 - **A renamed variable is not renamed in triggers**: the map's trigger files stay raw until the Trigger Editor.
 - **TODO, not compared with World Editor:** the widths of the tree and the list (a splitter the user drags), the
   length's wording, the keys Enter and Delete.
-- **In the game**, `RegisterStackedSound` and `GetSoundIsPlaying` do nothing yet, so a region's ambient sound is
+- **In the game**, `RegisterStackedSound` does nothing yet, so a region's ambient sound is
   created with its position and length but is not heard on entering the region; a trigger's `StartSound` plays it.
 
 ## Code

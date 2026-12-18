@@ -191,7 +191,7 @@ uint32_t StartSound(jass_t *j) {
 
     if (!sound) return 0;
     if (sound->ambient) {
-        if (!sound->soundIndex) return 0;
+        if (!sound->soundIndex || G_ScriptSoundDisposed(j)) return 0;
         /* TODO: one ambient entity serves every player, so a GetLocalPlayer block's StartSound reaches them all;
          * Blizzard.j starts and stops ambience for everyone. A per-player loop needs a per-player entity. */
         if (currentplayer) fprintf(stderr, "WC3 sound: a player-local ambient sound plays for every player\n");
@@ -216,7 +216,8 @@ uint32_t StopSound(jass_t *j) {
     return 0;
 }
 uint32_t KillSoundWhenDone(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
+    gsound_t *sound = jass_checkhandle(j, 1, "sound");
+    if (sound) G_KillScriptSoundWhenDone(j, sound);
     return 0;
 }
 uint32_t SetMusicVolume(jass_t *j) {
@@ -303,10 +304,12 @@ uint32_t VolumeGroupReset(jass_t *j) {
 uint32_t GetSoundIsPlaying(jass_t *j) {
     return jass_pushboolean(j, G_ScriptSoundIsPlaying(j, jass_checkhandle(j, 1, "sound")));
 }
-/* TODO: 1.29.2 reads true for 50 to 200 ms after the first StartSound of a file while it loads it (#1836); the game
- * reads no sound file to play it, so it answers false. */
+/* 1.29.2 reads true for 50 to 200 ms on the first StartSound of a cold file while its local async loader reads it
+ * (#1836). Open Work Work preloads map sounds during registration and decodes mid-game sounds synchronously on the
+ * client, so the shared game module never enters an async loading state; neither a fixed delay nor a listener's mixer
+ * receipt drives shared JASS. */
 uint32_t GetSoundIsLoading(jass_t *j) {
-    //handle_t soundHandle = jass_checkhandle(j, 1, "sound");
+    (void)jass_checkhandle(j, 1, "sound");
     return jass_pushboolean(j, 0);
 }
 uint32_t RegisterStackedSound(jass_t *j) {

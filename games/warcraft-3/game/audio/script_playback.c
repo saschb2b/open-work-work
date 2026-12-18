@@ -4,7 +4,10 @@
 #include "audio/script_playback.h"
 #include "audio/sound_handle.h"
 
-enum { SCRIPT_SOUND_FADE_STEP_MS = 100 };
+enum {
+    SCRIPT_SOUND_FADE_STEP_MS = 100, // ms; 1.29.2 script fade volume step interval (#1961)
+    SCRIPT_FRAME_FILES = 64,         // distinct 2D script files deduplicated within one simulation frame
+};
 
 typedef struct {
     soundPlayback_t playback;
@@ -12,21 +15,57 @@ typedef struct {
     uint32_t updated;
     uint32_t stopping;
     bool fading;
+    bool disposed;
 } scriptPlayback_t;
 
 typedef struct {
-    uint32_t time;
+    PATHSTR path;
     uint32_t group;
 } scriptSoundFrame_t;
 
-static scriptSoundFrame_t file_starts[MAX_SOUNDS];
+static uint32_t frame_starts_time;
+static uint32_t frame_starts_count;
+static scriptSoundFrame_t frame_starts[SCRIPT_FRAME_FILES];
 static uint32_t pitch_seed;
 
 /* Registry rebuilds on load must not replay the original pitch sequence. */
 void G_SeedScriptPitch(uint32_t seed) { pitch_seed = seed; }
 
 void G_ResetScriptPlayback(void) {
-    memset(file_starts, 0, sizeof(file_starts));
+    frame_starts_time = 0;
+    frame_starts_count = 0;
+    memset(frame_starts, 0, sizeof(frame_starts));
+}
+
+/* Warcraft sound paths are case-insensitive and treat slash directions alike. */
+static bool G_SameSoundPath(cstring_t a, cstring_t b) {
+    for (; *a && *b; a++, b++) {
+        int const ca = *a == '/' ? '\\' : tolower((unsigned char)*a);
+        int const cb = *b == '/' ? '\\' : tolower((unsigned char)*b);
+        if (ca != cb) return false;
+    }
+    return *a == *b;
+}
+
+static scriptSoundFrame_t *G_FindFrameSound(cstring_t path) {
+    if (frame_starts_time != G_Time()) {
+        frame_starts_time = G_Time();
+        frame_starts_count = 0;
+        return NULL;
+    }
+    FOR_LOOP(i, frame_starts_count)
+        if (G_SameSoundPath(frame_starts[i].path, path)) return &frame_starts[i];
+    return NULL;
+}
+
+static void G_RecordFrameSound(cstring_t path, uint32_t group) {
+    if (!group || !path || !path[0]) return;
+    scriptSoundFrame_t *entry = G_FindFrameSound(path);
+    if (entry) { entry->group = group; return; }
+    if (frame_starts_count >= SCRIPT_FRAME_FILES) return;
+    entry = &frame_starts[frame_starts_count++];
+    strlcpy(entry->path, path, sizeof(entry->path));
+    entry->group = group;
 }
 
 static scriptPlayback_t *G_ScriptSoundState(jass_t *j, bool create) {
@@ -92,7 +131,7 @@ void G_SetScriptSoundPitch(jass_t *j, gsound_t *sound, float pitch) {
     edict_t *recipient = G_ScriptSoundRecipient();
     if (currentplayer && !recipient) return;
     scriptPlayback_t *state = G_ScriptSoundState(j, true);
-    if (!state || state->playback.rate == pitch) return;
+    if (!state || state->disposed || state->playback.rate == pitch) return;
     if (state->playback.group) {
         state->elapsed = G_ScriptSoundElapsed(state);
         state->updated = G_Time();
@@ -103,8 +142,14 @@ void G_SetScriptSoundPitch(jass_t *j, gsound_t *sound, float pitch) {
     state->playback.rate = pitch;
 }
 
+bool G_ScriptSoundDisposed(jass_t *j) {
+    scriptPlayback_t const *state = G_ScriptSoundState(j, false);
+    return state && state->disposed;
+}
+
 bool G_ScriptSoundIsPlaying(jass_t *j, gsound_t *sound) {
     scriptPlayback_t const *state = G_ScriptSoundState(j, false);
+    if (state && state->disposed) return false;
     if (!state || !state->playback.sequence) return G_JassSoundIsPlaying(sound);
     if (!sound || !sound->started) return false;
     int32_t const length = G_JassSoundLength(sound);
@@ -137,20 +182,22 @@ void G_StartScriptSound(jass_t *j, gsound_t *sound) {
     if (currentplayer && !recipient) return;
     if (!sound->fileName[0]) return;
     scriptPlayback_t *state = G_ScriptSoundState(j, true);
-    if (!state) return;
+    if (!state || state->disposed) return;
     float base_rate = 1.0f;
     if (!state->playback.sequence) sound->soundIndex = G_ResolveScriptSoundSource(sound, &base_rate);
     int const index = sound->soundIndex;
     if (index <= 0 || index >= MAX_SOUNDS) return;
     soundPolicy_t const *registered = G_SoundIndexPolicy(index);
-    /* Warm raw one-shots sent together admit their first start. The other measured playback paths keep their
-     * existing policies. An explicit stop permits that handle to restart in the same frame. */
-    scriptSoundFrame_t *frame = !recipient && !sound->looping && !sound->is3D && !registered ? &file_starts[index] : NULL;
-    if (frame && frame->group && frame->time == G_Time() &&
+    /* Same-frame deduplication used to skip labels and loops and key by soundIndex, letting label + raw copies
+     * of the same path stack (#1836). 1.29.2 admits only the first 2D start per canonical file per frame (raw,
+     * label, or loop), while an explicit stop still lets that same handle restart in the same frame. */
+    bool const shared_2d = !recipient && !sound->is3D;
+    scriptSoundFrame_t *frame = shared_2d ? G_FindFrameSound(sound->fileName) : NULL;
+    if (frame && frame->group &&
         (frame->group != state->playback.group || (sound->started && !state->fading))) return;
-    /* A later StartSound on the same live one-shot used to stack a voice and reset its clock. Retail
-     * ignores it, leaving the file available to another handle and allowing a restart after StopSound. */
-    if (frame && state->playback.sequence && sound->started && !state->fading && G_ScriptSoundIsPlaying(j, sound))
+    /* A later StartSound on the same live 2D handle (raw, label, or loop) used to stack a voice and reset its
+     * clock. Retail ignores it, leaving the file available to another handle and allowing a restart after StopSound. */
+    if (shared_2d && state->playback.sequence && sound->started && !state->fading && G_ScriptSoundIsPlaying(j, sound))
         return;
     if (state->playback.sequence == UINT32_MAX) {
         fprintf(stderr, "WC3 sound: exhausted start sequences for %s\n", sound->fileName);
@@ -178,7 +225,7 @@ void G_StartScriptSound(jass_t *j, gsound_t *sound) {
     GI_EmitSoundPlayback(&gi, start.positioned ? &start.origin : NULL, emitter,
                          CHAN_RELIABLE | (recipient ? CHAN_OWNER : 0), index, start.volume,
                          sound->is3D ? 1.0f : 0.0f, 0, registered ? &policy : NULL, &state->playback);
-    if (frame) *frame = (scriptSoundFrame_t){ G_Time(), state->playback.group };
+    if (shared_2d) G_RecordFrameSound(sound->fileName, state->playback.group);
     G_JassSoundMarkStarted(sound);
 }
 
@@ -211,7 +258,7 @@ void G_StopScriptSound(jass_t *j, gsound_t *sound, bool kill_when_done, bool fad
         gi.Write(PF_BYTE, &(int32_t){ count });
         FOR_LOOP(i, count) gi.Write(PF_BYTE, &(int32_t){ gains[i] });
         G_SendScriptSoundControl(recipient);
-        if (fade && !kill_when_done) {
+        if (fade && !kill_when_done && !state->disposed) {
             state->stopping = G_Time() + (count + 1) * SCRIPT_SOUND_FADE_STEP_MS;
             state->fading = true;
             return;
@@ -219,4 +266,26 @@ void G_StopScriptSound(jass_t *j, gsound_t *sound, bool kill_when_done, bool fad
     }
     sound->started = false;
     if (kill_when_done) jass_invalidateownedhandle(j, 1, "sound");
+}
+
+/* KillSoundWhenDone used to be a no-op (#1836). In 1.29.2 calling it before StartSound invalidates the handle at
+ * once (GetSoundDuration becomes 0); calling it on a started handle lets the mixer finish the voice audibly while
+ * immediately clearing GetSoundIsPlaying, preserving GetSoundDuration, and refusing later restarts. */
+void G_KillScriptSoundWhenDone(jass_t *j, gsound_t *sound) {
+    if (!sound) return;
+    if (sound->ambient) {
+        if (!sound->started) { jass_invalidateownedhandle(j, 1, "sound"); return; }
+        scriptPlayback_t *state = G_ScriptSoundState(j, true);
+        if (state) state->disposed = true;
+        sound->started = false;
+        return;
+    }
+    scriptPlayback_t *state = G_ScriptSoundState(j, false);
+    if (!state || !state->playback.sequence) {
+        jass_invalidateownedhandle(j, 1, "sound");
+        return;
+    }
+    state->disposed = true;
+    state->fading = false;
+    sound->started = false;
 }
