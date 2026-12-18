@@ -274,4 +274,97 @@ TEST(wc3_info_panel_attacks, reinforced_defenses_shows_the_burrow_fortified) {
     }
     panel_end(&fix);
 }
+
+/* The places of the icons beside and below the attacks (tools/parity/probes/info-panel-slot.j, info-panel-gold.j,
+ * issue #2894): which texts the panel writes and where the icon's wrapper sits, as column and row. */
+typedef struct {
+    cstring_t name;
+    uint32_t id;       // hgyr: one attack, hgy2: two, otrb: none
+    bool building;
+    uint32_t food, gold;
+    cstring_t armor_at, food_at, gold_at; // "left 1" ... "right 2"; NULL: not written
+} panelPlace_t;
+
+static cstring_t panel_place(frameDef_t const *wrap) {
+    static cstring_t const places[2][2] = { { "left 1", "left 2" }, { "right 1", "right 2" } };
+    return places[wrap->SetPoint.x > 0.05f][wrap->SetPoint.y < -0.05f];
+}
+
+/* Compares "unit: icon place", so a failure names the row. */
+static void panel_check_place(cstring_t unit, cstring_t icon, cstring_t text, frameDef_t const *wrap, cstring_t want) {
+    char got[96], expected[96];
+    bool const written = !text || panel_was_written(text);
+    snprintf(got, sizeof(got), "%s: %s %s", unit, icon, written ? panel_place(wrap) : "not shown");
+    snprintf(expected, sizeof(expected), "%s: %s %s", unit, icon, want ? want : "not shown");
+    T_STREQ(got, expected);
+}
+
+TEST(wc3_info_panel_attacks, food_gold_and_armor_never_share_a_place) {
+    static panelPlace_t const rows[] = {
+        { "two attacks and food", ID_HGY2, true, 4711, 0, "left 2", "right 2", NULL },
+        { "one attack and food", ID_HGYR, true, 4711, 0, "left 2", "right 1", NULL },
+        { "a Farm", ID_OTRB, true, 4711, 0, "left 1", "right 1", NULL },
+        { "a Farm with gold", ID_OTRB, true, 4711, 5000, "left 2", "right 2", "left 1" },
+        { "a Gold Mine", ID_OTRB, true, 0, 5000, "left 2", NULL, "left 1" },
+        { "a unit's food is not shown", ID_HGYR, false, 4711, 0, "left 2", NULL, NULL },
+        { "a unit with gold", ID_OTRB, false, 0, 5000, "left 2", NULL, "left 1" },
+        /* 1.29.2 draws this gold over the damage, top left. */
+        { "an attack and gold", ID_HGYR, true, 0, 5000, "left 2", NULL, "right 1" },
+        { "an attack, food and gold", ID_HGYR, true, 4711, 5000, "left 2", "right 1", "right 2" },
+        { "every place taken", ID_HGY2, true, 4711, 5000, "left 2", "right 2", NULL },
+    };
+    panelFixture_t fix;
+
+    panel_begin(&fix);
+    hud.simple.InfoPanelIconValue_4 = UI_Spawn(FT_TEXT, hud.simple.SimpleInfoPanelIconFood);
+    hud.simple.InfoPanelIconValue_5 = UI_Spawn(FT_TEXT, hud.simple.SimpleInfoPanelIconGold);
+    FOR_LOOP(i, sizeof(rows) / sizeof(rows[0])) {
+        edict_t *unit = panel_unit(rows[i].id, 0);
+        UnitBalance_t balance;
+        T_ASSERT(unit != NULL);
+        if (!unit) continue;
+        balance = *unit->data.UnitBalance;
+        balance.foodMade = rows[i].food;
+        unit->data.UnitBalance = &balance;
+        unit->resources = rows[i].gold;
+        if (rows[i].building) unit->s.flags |= EF_BUILDING;
+        else unit->s.flags &= ~EF_BUILDING;
+        panel_send(unit);
+        panel_check_place(rows[i].name, "armor", NULL, &hud.armor, rows[i].armor_at);
+        panel_check_place(rows[i].name, "food", "4711", &hud.food, rows[i].food_at);
+        panel_check_place(rows[i].name, "gold", "5000", &hud.gold, rows[i].gold_at);
+        G_FreeEdict(unit);
+    }
+    panel_end(&fix);
+}
+
+/* A Hero's attributes fill the right column: 1.29.2 shows its first attack alone and no food or gold. */
+TEST(wc3_info_panel_attacks, a_hero_shows_one_attack_beside_its_attributes) {
+    panelFixture_t fix;
+    UnitBalance_t balance;
+    edict_t *hero;
+
+    panel_begin(&fix);
+    hud.simple.InfoPanelIconValue_4 = UI_Spawn(FT_TEXT, hud.simple.SimpleInfoPanelIconFood);
+    hud.simple.InfoPanelIconValue_5 = UI_Spawn(FT_TEXT, hud.simple.SimpleInfoPanelIconGold);
+    hud.simple.InfoPanelIconHeroStrengthValue = UI_Spawn(FT_TEXT, hud.simple.SimpleInfoPanelIconHero);
+    hero = panel_unit(ID_HGY2, 0);
+    T_ASSERT(hero != NULL);
+    if (hero) {
+        balance = *hero->data.UnitBalance;
+        balance.strength = 22, balance.agility = 13, balance.intelligence = 17;
+        balance.foodMade = 4711;
+        hero->class_id = MAKEFOURCC('H','g','y','2');
+        hero->data.UnitBalance = &balance;
+        hero->unit_state->hero.str = 8822;
+        hero->resources = 5000;
+        panel_send(hero);
+        T_ASSERT(panel_was_written("22 - 26"));
+        T_ASSERT(panel_was_written("8822"));
+        T_ASSERT(!panel_was_written("33 - 42"));
+        T_ASSERT(!panel_was_written("4711"));
+        T_ASSERT(!panel_was_written("5000"));
+    }
+    panel_end(&fix);
+}
 #endif
