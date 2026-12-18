@@ -1,4 +1,4 @@
-/* test_server_client_local_leave.c — SV_LeaveClient (gi.LeaveClient, issue #1049): drops only the leaving remote
+/* test_server_client_local_leave.c — SESSION_LEAVE_CLIENT / SV_LeaveClient (issue #1049): drops only the leaving remote
  * client immediately without holding its slot for rejoin, fires PLAYER_CONNECTION_GONE (never LOST), ignores the
  * local loopback host, and on a shared seat drops only the remote guest without firing PLAYER_CONNECTION_GONE. */
 #include <string.h>
@@ -35,6 +35,7 @@ static void sllv_setup(void) {
     };
     ge = &sllv_ge;
     sv.state = ss_game;
+    FOR_LOOP(i, 4) sllv_edicts[i].s.number = i;
     svs.rejoin.game = 0x123456789abcdef0ULL;
     svs.num_clients = 3;
     /* Slot 0: local loopback host on player 0. */
@@ -58,14 +59,14 @@ static void sllv_setup(void) {
 
 TEST(server_leave_client, drops_only_leaving_guest_without_rejoin_hold_and_ignores_host) {
     sllv_setup();
-    /* Local loopback host is never dropped by SV_LeaveClient. */
-    SV_LeaveClient(&sllv_edicts[0]);
+    /* Local loopback host is never dropped by SESSION_LEAVE_CLIENT. */
+    SV_RequestSession(SESSION_LEAVE_CLIENT, "0");
     T_EQ(svs.clients[0].state, cs_spawned);
     T_EQ(sllv_disconnects, 0u);
     T_EQ(sllv_gone, 0u);
 
     /* Remote guest 1 leaves voluntarily: dropped immediately, marked gone (no LOST/rejoin hold), host & guest 2 stay. */
-    SV_LeaveClient(&sllv_edicts[1]);
+    SV_RequestSession(SESSION_LEAVE_CLIENT, "1");
     T_EQ(svs.clients[0].state, cs_spawned);
     T_EQ(svs.clients[1].state, cs_zombie);
     T_EQ(svs.clients[2].state, cs_spawned);
@@ -86,7 +87,7 @@ TEST(server_leave_client, shared_seat_guest_drops_only_remote_connection) {
     svs.clients[1].edict = &sllv_edicts[0];
     svs.rejoin.players[0] = (rejoinSlot_t){ .token = 99, .client = 1, .name = "CoopGuest" };
     sv.command_client = &svs.clients[1];
-    SV_LeaveClient(&sllv_edicts[0]);
+    SV_RequestSession(SESSION_LEAVE_CLIENT, "0");
     sv.command_client = NULL;
     T_EQ(svs.clients[0].state, cs_spawned);
     T_EQ(svs.clients[1].state, cs_zombie);

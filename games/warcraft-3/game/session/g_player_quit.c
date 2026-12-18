@@ -59,11 +59,18 @@ static void PlayerQuitMaybeOfferReplay(void) {
     }
 }
 
+static void PlayerQuitLeaveRemote(edict_t *ent) {
+    char arg[16];
+    if (!ent) return;
+    snprintf(arg, sizeof(arg), "%u", (unsigned)ent->s.number);
+    gi.RequestSession(SESSION_LEAVE_CLIENT, arg);
+}
+
 static void PlayerQuitFinish(uint32_t slot, edict_t *ent) {
     bool const local = player_quit[slot].local_host;
     PlayerQuitClear(slot);
     if (local) G_RequestEndGame(false);
-    else gi.LeaveClient(ent);
+    else PlayerQuitLeaveRemote(ent);
 }
 
 void G_RequestPlayerQuit(edict_t *ent, bool do_score_screen) {
@@ -83,7 +90,7 @@ void G_RequestPlayerQuit(edict_t *ent, bool do_score_screen) {
     if (!do_score_screen) {
         PlayerQuitClear(slot);
         if (local) G_RequestEndGame(false);
-        else gi.LeaveClient(ent);
+        else PlayerQuitLeaveRemote(ent);
         return;
     }
     if (player_quit[slot].pending || player_quit[slot].shown) return;

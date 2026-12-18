@@ -79,6 +79,12 @@ static char dq_hotkeys[8];
 static uint32_t dq_hotkey_count;
 
 static void dq_return(sessionAction_t action, cstring_t target) {
+    if (action == SESSION_LEAVE_CLIENT) {
+        unsigned long const num = target && *target ? strtoul(target, NULL, 10) : globals.max_edicts;
+        ++dq_leaves;
+        dq_left_ent = num < globals.max_edicts ? &g_edicts[num] : NULL;
+        return;
+    }
     T_EQ(action, SESSION_MENU);
     T_STREQ(target, "menu_game_ended");
     ++dq_returns;
@@ -90,7 +96,6 @@ static uint32_t dq_send_storage(gameStorageKind_t kind, cstring_t name, uint32_t
     ++dq_sends;
     return 1;
 }
-static void dq_leave_client(edict_t *ent) { ++dq_leaves; dq_left_ent = ent; }
 static void dq_write(pfWriteType_t type, void const *data) {
     int32_t const v = type == PF_BYTE || type == PF_LONG ? *(int32_t const *)data : -1;
     if (type == PF_UIWINDOWFRAME) {
@@ -114,7 +119,6 @@ static void dq_unicast(edict_t *ent) {
 TEST(wc3_dialog_quit, only_a_visible_single_player_quit_can_skip_scores) {
     __typeof__(gi.RequestSession) request = gi.RequestSession;
     __typeof__(gi.ClientIsLocal) local = gi.ClientIsLocal;
-    __typeof__(gi.LeaveClient) leave = gi.LeaveClient;
     mapInfo_t map = { 0 };
     setup_test_world();
     strlcpy(level.map_path, "Maps/Melee/Test.w3m", sizeof(level.map_path));
@@ -135,7 +139,6 @@ TEST(wc3_dialog_quit, only_a_visible_single_player_quit_can_skip_scores) {
     jassDialogButton_t *stay = G_JassDialogAddButton(d, "Exit", NULL);
     gi.RequestSession = dq_return;
     gi.ClientIsLocal = dq_host_only;
-    gi.LeaveClient = dq_leave_client;
     dq_returns = dq_leaves = 0;
     dq_left_ent = NULL;
     /* Guest clicking quit(doScoreScreen=false) drops only the guest and never ends the host's session. */
@@ -155,7 +158,6 @@ TEST(wc3_dialog_quit, only_a_visible_single_player_quit_can_skip_scores) {
     G_JassDialogClick(g_edicts, d->id, quit->id);
     gi.RequestSession = request;
     gi.ClientIsLocal = local;
-    gi.LeaveClient = leave;
     level.mapinfo = saved;
     T_ASSERT(!G_ScoreTransitionPending());
     T_EQ(dq_returns, 1);
@@ -168,7 +170,6 @@ TEST(wc3_dialog_quit, multiplayer_guest_quit_shows_only_guest_scores_and_keeps_h
     __typeof__(gi.ClientIsLocal) old_local = gi.ClientIsLocal;
     __typeof__(gi.FinishReplay) old_finish = gi.FinishReplay;
     __typeof__(gi.SendStorage) old_send = gi.SendStorage;
-    __typeof__(gi.LeaveClient) old_leave = gi.LeaveClient;
     __typeof__(gi.Write) old_write = gi.Write;
     __typeof__(gi.unicast) old_unicast = gi.unicast;
     mapInfo_t map = { 0 };
@@ -202,7 +203,6 @@ TEST(wc3_dialog_quit, multiplayer_guest_quit_shows_only_guest_scores_and_keeps_h
     gi.ClientIsLocal = dq_host_only;
     gi.FinishReplay = dq_finish_replay;
     gi.SendStorage = dq_send_storage;
-    gi.LeaveClient = dq_leave_client;
     gi.Write = dq_write;
     gi.unicast = dq_unicast;
     dq_returns = dq_finishes = dq_sends = dq_leaves = dq_win_state = 0;
@@ -248,7 +248,6 @@ TEST(wc3_dialog_quit, multiplayer_guest_quit_shows_only_guest_scores_and_keeps_h
     gi.ClientIsLocal = old_local;
     gi.FinishReplay = old_finish;
     gi.SendStorage = old_send;
-    gi.LeaveClient = old_leave;
     gi.Write = old_write;
     gi.unicast = old_unicast;
     level.mapinfo = saved;
@@ -261,7 +260,6 @@ TEST(wc3_dialog_quit, multiplayer_host_quit_opens_host_scores_and_both_quitting_
     __typeof__(gi.ClientIsLocal) old_local = gi.ClientIsLocal;
     __typeof__(gi.FinishReplay) old_finish = gi.FinishReplay;
     __typeof__(gi.SendStorage) old_send = gi.SendStorage;
-    __typeof__(gi.LeaveClient) old_leave = gi.LeaveClient;
     __typeof__(gi.Write) old_write = gi.Write;
     __typeof__(gi.unicast) old_unicast = gi.unicast;
     mapInfo_t map = { 0 };
@@ -281,7 +279,6 @@ TEST(wc3_dialog_quit, multiplayer_host_quit_opens_host_scores_and_both_quitting_
     gi.ClientIsLocal = dq_host_only;
     gi.FinishReplay = dq_finish_replay;
     gi.SendStorage = dq_send_storage;
-    gi.LeaveClient = dq_leave_client;
     gi.Write = dq_write;
     gi.unicast = dq_unicast;
     dq_returns = dq_finishes = dq_sends = dq_leaves = dq_win_state = 0;
@@ -337,7 +334,6 @@ TEST(wc3_dialog_quit, multiplayer_host_quit_opens_host_scores_and_both_quitting_
     gi.ClientIsLocal = old_local;
     gi.FinishReplay = old_finish;
     gi.SendStorage = old_send;
-    gi.LeaveClient = old_leave;
     gi.Write = old_write;
     gi.unicast = old_unicast;
     level.mapinfo = saved;
@@ -347,7 +343,6 @@ TEST(wc3_dialog_quit, multiplayer_host_quit_opens_host_scores_and_both_quitting_
 TEST(wc3_dialog_quit, multiplayer_guest_menu_and_result_quit_never_shutdown_host) {
     __typeof__(gi.RequestSession) old_session = gi.RequestSession;
     __typeof__(gi.ClientIsLocal) old_local = gi.ClientIsLocal;
-    __typeof__(gi.LeaveClient) old_leave = gi.LeaveClient;
     __typeof__(gi.Write) old_write = gi.Write;
     __typeof__(gi.unicast) old_unicast = gi.unicast;
     mapInfo_t map = { 0 };
@@ -365,7 +360,6 @@ TEST(wc3_dialog_quit, multiplayer_guest_menu_and_result_quit_never_shutdown_host
     }
     gi.RequestSession = dq_return;
     gi.ClientIsLocal = dq_host_only;
-    gi.LeaveClient = dq_leave_client;
     gi.Write = dq_write;
     gi.unicast = dq_unicast;
     dq_returns = dq_leaves = dq_win_state = 0;
@@ -391,7 +385,6 @@ TEST(wc3_dialog_quit, multiplayer_guest_menu_and_result_quit_never_shutdown_host
     dq_teardown_score_hud();
     gi.RequestSession = old_session;
     gi.ClientIsLocal = old_local;
-    gi.LeaveClient = old_leave;
     gi.Write = old_write;
     gi.unicast = old_unicast;
     level.mapinfo = saved;
@@ -461,7 +454,6 @@ TEST(wc3_dialog_quit, save_round_trip_preserves_quit_flags_and_hotkeys) {
 TEST(wc3_dialog_quit, multiplayer_missing_score_fdf_fails_open_per_player) {
     __typeof__(gi.RequestSession) old_session = gi.RequestSession;
     __typeof__(gi.ClientIsLocal) old_local = gi.ClientIsLocal;
-    __typeof__(gi.LeaveClient) old_leave = gi.LeaveClient;
     mapInfo_t map = { 0 };
     setup_test_world();
     dq_teardown_score_hud(); /* no ScoreScreenFrame */
@@ -477,7 +469,6 @@ TEST(wc3_dialog_quit, multiplayer_missing_score_fdf_fails_open_per_player) {
     }
     gi.RequestSession = dq_return;
     gi.ClientIsLocal = dq_host_only;
-    gi.LeaveClient = dq_leave_client;
     dq_returns = dq_leaves = 0;
     dq_left_ent = NULL;
 
@@ -499,7 +490,6 @@ TEST(wc3_dialog_quit, multiplayer_missing_score_fdf_fails_open_per_player) {
     G_TestResetScoreTransition();
     gi.RequestSession = old_session;
     gi.ClientIsLocal = old_local;
-    gi.LeaveClient = old_leave;
     level.mapinfo = saved;
 }
 

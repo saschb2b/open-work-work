@@ -134,8 +134,6 @@ struct game_import {
      * whatever the game sends after is not in it (docs/architecture/replays.md). True when this game's replay is
      * LastReplay.owr (GAME_STORAGE_REPLAY "LastReplay"), false when the game was not recorded. */
     bool (*FinishReplay)(void);
-    /* Drop a remote client that chose to leave (no rejoin hold, fires PLAYER_CONNECTION_GONE); no-op for loopback. */
-    void (*LeaveClient)(edict_t *ent);
 };
 
 #ifdef BZ_TESTS
