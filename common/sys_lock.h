@@ -15,6 +15,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+/* Drop 16-bit <minwindef.h> empty macros so later files in a Windows unity shard can name locals `near`/`far`. */
+#undef far
+#undef near
 /* CI's MinGW build of the tools (tools/tool_common.h includes mpq.c after common.h) saw windows.h without these two
  * declared, as if _WIN32_WINNT were below Vista; every Windows the game runs on has them. These are windows.h's own
  * prototypes, so declaring them again is harmless where it did declare them. */
