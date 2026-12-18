@@ -291,7 +291,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 151 retains individual channel damage deadlines (native 291). */
 /* Browser version 152 identifies non-homing splash shots in flight (native 292). */
 /* Browser version 153 stores unified consecutive script_id across all agent handles and JSVM 18 (native 293). */
-static uint32_t const save_version = 153;
+/* Browser version 154 stores the handle number each player got on first use and JSVM 19 (native 294). */
+static uint32_t const save_version = 154;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -521,7 +522,8 @@ static uint32_t const save_version = 153;
 /* Version 291 registers the per-recipient channel damage callback. */
 /* Version 292 preserves non-homing Missile Splash on the saved projectile. */
 /* Version 293 stores unified consecutive script_id across all agent handles and JSVM 18 (#1917). */
-static uint32_t const save_version = 293;
+/* Version 294 stores the handle number each player got on first use and JSVM 19 (#2897). */
+static uint32_t const save_version = 294;
 
 #endif
 
@@ -1072,6 +1074,7 @@ static field_t const level_fields[] = {
     FC(level_locals, triggers, F_STRUCT, MAX_TRIGGERS, trigger_fields, num_triggers),
     F(level_locals, last_timer_start_order, F_INT),
     F(level_locals, last_jass_object_id, F_INT),
+    F(level_locals, player_script_ids, F_INT),
     F(level_locals, num_effects, F_INT),
     FC(level_locals, effects, F_STRUCT, MAX_ENTITIES, script_effect_fields, num_effects),
     FC(level_locals, timers, F_STRUCT, MAX_TIMERS, timer_fields, num_timers),

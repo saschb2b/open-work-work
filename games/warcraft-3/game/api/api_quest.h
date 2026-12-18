@@ -113,8 +113,10 @@ uint32_t IsQuestItemCompleted(jass_t *j) {
     if (!G_QuestItemValid(whichQuestItem)) return jass_pushboolean(j, 0);
     return jass_pushboolean(j, whichQuestItem->completed);
 }
+/* TODO: the Quest dialog lists no defeat conditions. It is a handle so that it takes its number. */
 uint32_t CreateDefeatCondition(jass_t *j) {
-    return jass_pushnullhandle(j, "defeatcondition");
+    jass_newhandle(j, sizeof(uint32_t), "defeatcondition");
+    return 1;
 }
 uint32_t DestroyDefeatCondition(jass_t *j) {
     //handle_t whichCondition = jass_checkhandle(j, 1, "defeatcondition");

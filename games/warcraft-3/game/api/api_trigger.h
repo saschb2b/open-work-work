@@ -286,13 +286,21 @@ uint32_t TriggerRegisterDialogButtonEvent(jass_t *j) {
     event->button_id = button->id;
     return jass_pushlighthandle(j, event, "event");
 }
+/* TODO: these events never fire here. 1.29.2 still gives each registration an event handle and its number; ours gave
+ * null, so every handle made after one was off (#2897). */
+static uint32_t api_register_unsupported(jass_t *j) {
+    trigger_t *trigger = jass_checkhandle(j, 1, "trigger");
+    event_t *event = trigger ? G_MakeEvent(EVENT_UNSUPPORTED) : NULL;
+    if (!event) return jass_pushnullhandle(j, "event");
+    event->trigger = trigger;
+    return jass_pushlighthandle(j, event, "event");
+}
 uint32_t TriggerRegisterGameEvent(jass_t *j) {
     trigger_t *trigger = jass_checkhandle(j, 1, "trigger");
     uint32_t *game_event = jass_checkhandle(j, 2, "gameevent");
     event_t *registration;
-    if (!trigger || !game_event ||
-        (*game_event != EVENT_GAME_SAVE && *game_event != EVENT_GAME_LOADED))
-        return jass_pushnullhandle(j, "event");
+    if (!trigger || !game_event) return jass_pushnullhandle(j, "event");
+    if (*game_event != EVENT_GAME_SAVE && *game_event != EVENT_GAME_LOADED) return api_register_unsupported(j);
     registration = G_MakeEvent((EVENTTYPE)*game_event);
     if (!registration) return jass_pushnullhandle(j, "event");
     registration->trigger = trigger;
@@ -344,14 +352,12 @@ uint32_t TriggerRegisterLeaveRegion(jass_t *j) {
     return jass_pushlighthandle(j, G_EventHandle(evt), "event");
 }
 uint32_t TriggerRegisterTrackableHitEvent(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    //handle_t t = jass_checkhandle(j, 2, "trackable");
-    return jass_pushnullhandle(j, "event");
+    if (!jass_checkhandle(j, 2, "trackable")) return jass_pushnullhandle(j, "event");
+    return api_register_unsupported(j);
 }
 uint32_t TriggerRegisterTrackableTrackEvent(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    //handle_t t = jass_checkhandle(j, 2, "trackable");
-    return jass_pushnullhandle(j, "event");
+    if (!jass_checkhandle(j, 2, "trackable")) return jass_pushnullhandle(j, "event");
+    return api_register_unsupported(j);
 }
 uint32_t TriggerRegisterPlayerEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
@@ -393,10 +399,8 @@ uint32_t TriggerRegisterPlayerUnitEvent(jass_t *j) {
     return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterPlayerAllianceChange(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    //player_t *whichPlayer = jass_checkhandle(j, 2, "player");
-    //handle_t whichAlliance = jass_checkhandle(j, 3, "alliancetype");
-    return jass_pushnullhandle(j, "event");
+    if (!jass_checkhandle(j, 2, "player")) return jass_pushnullhandle(j, "event");
+    return api_register_unsupported(j);
 }
 /* "Player's Property becomes Operator Value" (TriggerStrings.txt): the trigger runs when the state enters the limit.
  * Tower defenses start each level on the creep player's food used becoming 0. The state at registration is the
@@ -509,11 +513,8 @@ uint32_t TriggerRegisterUnitEvent(jass_t *j) {
     return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterFilterUnitEvent(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    //handle_t whichUnit = jass_checkhandle(j, 2, "unit");
-    //handle_t whichEvent = jass_checkhandle(j, 3, "unitevent");
-    //handle_t filter = jass_checkhandle(j, 4, "boolexpr");
-    return jass_pushnullhandle(j, "event");
+    if (!jass_checkhandle(j, 2, "unit")) return jass_pushnullhandle(j, "event");
+    return api_register_unsupported(j);
 }
 uint32_t TriggerRegisterUnitInRange(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");

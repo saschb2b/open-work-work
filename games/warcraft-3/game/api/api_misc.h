@@ -1624,8 +1624,10 @@ uint32_t GetRandomReal(jass_t *j) {
     float t = (float)G_Rand() / (float)G_RAND_MAX;
     return jass_pushnumber(j, lowBound + t * fabsf(highBound - lowBound));
 }
+/* TODO: the pool stays empty and PlaceRandomUnit places nothing. It is a handle so that it takes its number. */
 uint32_t CreateUnitPool(jass_t *j) {
-    return jass_pushnullhandle(j, "unitpool");
+    jass_newhandle(j, sizeof(uint32_t), "unitpool");
+    return 1;
 }
 uint32_t DestroyUnitPool(jass_t *j) {
     //handle_t whichPool = jass_checkhandle(j, 1, "unitpool");
@@ -2094,12 +2096,10 @@ uint32_t DisplayLoadDialog(jass_t *j) {
     G_RequestLoadGameMenu();
     return 0;
 }
+/* TODO: nothing is drawn and nothing tracks the mouse. It is a handle so that it takes its number. */
 uint32_t CreateTrackable(jass_t *j) {
-    //cstring_t trackableModelPath = jass_checkstring(j, 1);
-    //float x = jass_checknumber(j, 2);
-    //float y = jass_checknumber(j, 3);
-    //float facing = jass_checknumber(j, 4);
-    return jass_pushnullhandle(j, "trackable");
+    jass_newhandle(j, sizeof(uint32_t), "trackable");
+    return 1;
 }
 uint32_t CreateTimerDialog(jass_t *j) {
     gtimer_t *timer = jass_checkhandle(j, 1, "timer");

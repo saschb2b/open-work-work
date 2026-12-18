@@ -2,6 +2,12 @@
 #include "script/effect_handle.h"
 #include "script/handle_serial.h"
 #include "jass/jass.h"
+#include "world/g_destructable.h"
+
+static bool slot_contains(void const *value, void const *base, size_t size, uint32_t count) {
+    uintptr_t const addr = (uintptr_t)value, start = (uintptr_t)base;
+    return addr >= start && addr - start < size * count && (addr - start) % size == 0;
+}
 
 bool G_JassObjectIdValid(uint32_t id) {
     return id >= JASS_OBJECT_ID_FIRST && id <= level.last_jass_object_id && id < REGION_HANDLE_ID_BASE;
@@ -21,20 +27,44 @@ uint32_t G_AllocJassObjectId(jass_t *j) {
     return next;
 }
 
+/* 1.29.2 makes a map's placements between config and main, in file order. The trees outside the playable area are no
+ * script objects and take no number. Ours numbered all of them before config, so every later handle was off.
+ * The map reader puts each placement in front of the last one, so the file's first is the last one spawned. */
+void G_NumberPlacedObjects(void) {
+    for (uint32_t i = globals.num_edicts; i-- > 0;) {
+        edict_t *ent = &globals.edicts[i];
+        if (ent->script_id != JASS_OBJECT_ID_PLACED) continue;
+        bool const object = ent->inuse && (G_IsDestructable(ent) ? !G_IsBoundaryDestructable(ent) :
+                                           (ent->s.flags & EF_UNIT) || G_IsItem(ent));
+        ent->script_id = object ? G_AllocJassObjectId(NULL) : 0;
+    }
+}
+
+/* For an object the engine made that no script has seen: it is numbered when a native first returns it. */
+void G_ReturnNewestJassObjectId(uint32_t *script_id) {
+    if (!*script_id || *script_id != level.last_jass_object_id) return;
+    level.last_jass_object_id = *script_id > JASS_OBJECT_ID_FIRST ? *script_id - 1 : 0;
+    *script_id = 0;
+}
+
+/* 1.29.2 numbers a player when the script first uses it, in one sequence with every other handle. */
+static uint32_t G_JassPlayerId(handle_t value) {
+    uint32_t const number = slot_contains(value, &game.clients[0].ps, sizeof(*game.clients), MAX_CLIENTS) ?
+        (uint32_t)(((uintptr_t)value - (uintptr_t)&game.clients[0].ps) / sizeof(*game.clients)) : MAX_CLIENTS;
+    if (number >= (uint32_t)game.max_clients || number >= MAX_CLIENTS) return 0;
+    if (!level.player_script_ids[number]) level.player_script_ids[number] = G_AllocJassObjectId(NULL);
+    return level.player_script_ids[number];
+}
+
 uint32_t G_NewJassOwnedId(jass_t *j, cstring_t type) {
     static cstring_t const owned[] = {
-        "location", "rect", "force", "sound", "camerasetup", "gamecache", "itempool",
-        "boolexpr", "conditionfunc", "filterfunc"
+        "location", "rect", "force", "sound", "camerasetup", "gamecache", "itempool", "unitpool", "trackable",
+        "defeatcondition", "boolexpr", "conditionfunc", "filterfunc"
     };
     if (!type) return 0;
     FOR_LOOP(i, sizeof(owned) / sizeof(*owned))
         if (!strcmp(type, owned[i])) return G_AllocJassObjectId(j);
     return 0;
-}
-
-static bool slot_contains(void const *value, void const *base, size_t size, uint32_t count) {
-    uintptr_t const addr = (uintptr_t)value, start = (uintptr_t)base;
-    return addr >= start && addr - start < size * count && (addr - start) % size == 0;
 }
 
 /* Retail numbers tags down from 99 instead of hashing their addresses. Keep this public pool
@@ -59,10 +89,15 @@ static trigger_t const *trigger_handle(handle_t value, cstring_t type) {
 
 uint32_t G_JassHostObjectId(handle_t value, cstring_t type) {
     if (!value) return 0;
-    if (G_HandleIsEdict(value, NULL)) return ((edict_t const *)value)->script_id;
+    if (G_HandleIsEdict(value, NULL)) {
+        edict_t *ent = value;
+        if (!ent->script_id && ent->inuse && (ent->s.flags & EF_UNIT)) ent->script_id = G_AllocJassObjectId(NULL);
+        return ent->script_id;
+    }
     if (G_EffectHandleIndex(value, NULL)) return ((scriptEffect_t const *)value)->script_id;
     if (G_HashtableIndex(value, NULL)) return ((hashtable_t const *)value)->script_id;
     if (!type) return 0;
+    if (!strcmp(type, "player")) return G_JassPlayerId(value);
     gtimer_t const *timer = timer_handle(value, type);
     if (timer) return timer->script_id;
     trigger_t const *trigger = trigger_handle(value, type);
@@ -119,8 +154,7 @@ int32_t G_JassHandleId(handle_t value) {
         uint32_t const sid = ((hashtable_t const *)value)->script_id;
         if (sid) return (int32_t)sid;
     }
-    FOR_LOOP(i, game.max_clients)
-        if (value == &game.clients[i].ps) return (int32_t)(HASHTABLE_HANDLE_ID_BASE + (uint32_t)i);
+    if ((id = G_JassPlayerId(value))) return (int32_t)id;
     if (G_RegionHandleParts(value, &slot, &generation)) {
         region_t const *r = G_RegionFromHandle(value);
         if (r && r->script_id) return (int32_t)r->script_id;

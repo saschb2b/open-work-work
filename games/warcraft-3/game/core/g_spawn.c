@@ -1115,6 +1115,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
         if (!ent) {
             break;
         }
+        ent->script_id = JASS_OBJECT_ID_PLACED;
         ent->class_id = doodad->doodID;
         ent->variation = doodad->variation;
         G_InitMapPlacementUnitState(ent, doodad);
@@ -1204,6 +1205,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     yield();
 
     G_RunMapConfig();
+    G_NumberPlacedObjects();
 
     UI_Init();
     CM_BakeStaticObstacles();

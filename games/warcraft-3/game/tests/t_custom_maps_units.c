@@ -108,12 +108,13 @@ TEST(wc3_custom_maps, is_unit_type_reads_the_unit_classification) {
     unitModification_t hall_mods[] = {
         { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "mechanical,townhall" },
         { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &building },
+        { .modID = MAKEFOURCC('u','r','e','v'), .type = mod_int, .data = &building }, /* gives the hall a rally */
     };
     unitModification_t giant_mods[] = {
         { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Giant,Sapper" },
     };
     unitData_t custom[] = {
-        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 2, .modifications = hall_mods },
+        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 3, .modifications = hall_mods },
         { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','2'), .numbeOfModifications = 1, .modifications = giant_mods },
     };
     mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };

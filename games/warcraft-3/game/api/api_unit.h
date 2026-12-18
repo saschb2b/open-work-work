@@ -1104,9 +1104,12 @@ uint32_t UnitUseItemTarget(jass_t *j) {
 }
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    vec2_t point;
+    /* Null without a rally point, as 1.29.2 answers; its coordinates still read 0. Ours made a location at (0, 0). */
+    rallyTargetType_t const type = G_ResolveRallyTarget(whichUnit, &point, NULL);
+    if (type == RALLY_TARGET_SELF || type == RALLY_TARGET_NONE) return jass_pushnullhandle(j, "location");
     API_ALLOC(vec2_t, location);
-    if (G_ResolveRallyTarget(whichUnit, location, NULL) == RALLY_TARGET_SELF)
-        *location = (vec2_t){ 0 };
+    *location = point;
     return 1;
 }
 uint32_t GetUnitRallyUnit(jass_t *j) {

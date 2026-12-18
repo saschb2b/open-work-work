@@ -46,7 +46,7 @@ plain mine or enemy unit too). [#1975](https://github.com/saschb2b/open-work-wor
 
 Rally is a control operation, not a consequence of selection. `SmartPoint` and the Rally point/entity target callbacks iterate `FOR_CONTROLLABLE_SELECTED_UNITS`, and `rally_command` validates the focused producer with `G_UnitCanControl`. Selecting an enemy or neutral producer for inspection must therefore never change its Rally target. See [selection-and-control.md](selection-and-control.md).
 
-Both the untouched default and an explicit rally onto the producer itself (right-click, Rally button, or scripted `setrally`/`smart`) use `RALLY_TARGET_SELF`: `GetUnitRallyPoint` returns `(0, 0)`, `GetUnitRallyUnit` returns the producer, the issued target-order event fires for explicit orders, and newly trained units stand idle without an order.
+Both the untouched default and an explicit rally onto the producer itself (right-click, Rally button, or scripted `setrally`/`smart`) use `RALLY_TARGET_SELF`: `GetUnitRallyPoint` returns null, `GetUnitRallyUnit` returns the producer, the issued target-order event fires for explicit orders, and newly trained units stand idle without an order.
 
 ## Measured in 1.29.2
 
@@ -60,7 +60,7 @@ Measured on Warcraft III 1.29.2 (TFT) on 2026-12-18 using two flat `maptool -new
 - **Stored target and JASS readback:**
   - Ally unit: `GetUnitRallyUnit == ally`, `GetUnitRallyPoint == ally position`, `GetUnitRallyDestructable == null`.
   - Tree: `GetUnitRallyDestructable == tree`, `GetUnitRallyPoint == tree position`, `GetUnitRallyUnit == null`.
-  - Self: restores default `RALLY_TARGET_SELF` (`GetUnitRallyPoint == (0, 0)`, `GetUnitRallyUnit == self`, no order issued to trained units).
+  - Self: restores default `RALLY_TARGET_SELF` (`GetUnitRallyPoint == null`, `GetUnitRallyUnit == self`, no order issued to trained units).
   - Enemy unit and plain neutral Gold Mine: `GetUnitRallyUnit == null`, `GetUnitRallyDestructable == null`, `GetUnitRallyPoint` stores a fixed world point (widget origin for right-click/script; clicked ground point under cursor for `Y` + left-click).
   - `GetUnitCurrentOrder(producer)` reads the issued order (`851971` or `851980`) inside the order trigger and `0` immediately afterwards for all point and target rally orders (`setrally` and `smart`), without disturbing active training or upgrades.
 - **Persistence:** both point and entity rally targets set before or during a building upgrade (`htow -> hkee`, custom `h000 -> h001`) or during construction (`hbar`) persist unchanged after upgrade or construction completion. ([#2875](https://github.com/saschb2b/open-work-work/issues/2875))
@@ -101,7 +101,7 @@ Destroyed destructable and consumed/removed item semantics are intentionally not
 
 The following declared natives are registered and read the same producer state:
 
-- `GetUnitRallyPoint` returns (0, 0) for the untouched self-rally. For an explicit ground or widget target it returns the resolved target's current X/Y, so widget rallies follow the widget.
+- `GetUnitRallyPoint` returns null for the untouched self-rally, an explicit rally onto the producer itself and a unit without a rally, as 1.29.2 does. `GetLocationX`/`Y` read 0 from it, and `IssuePointOrderLoc` with it returns false and orders nothing. Until 2026-12-18 ours made a location at (0, 0), which sent units to the map's centre. For an explicit ground or widget target it returns the resolved target's current X/Y, so widget rallies follow the widget.
 - `GetUnitRallyUnit` returns the widget only when it is a unit. The default self-rally of a producer therefore returns the producer.
 - `GetUnitRallyDestructable` returns the widget only when it is a destructable.
 

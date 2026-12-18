@@ -578,6 +578,7 @@ typedef enum {
     EVENT_PLAYER_UNIT_DAMAGING = 315,
 
     EVENT_UNIT_IN_RANGE = 92,
+    EVENT_UNSUPPORTED = 0x7fff, /* a registration whose event the engine never sends */
 } EVENTTYPE;
 
 /* struct uiFrameDef_s is defined in common/stb_fdf.h (shared with UI module) */
@@ -3303,6 +3304,7 @@ struct level_locals {
     uint32_t group_capacity;
     uint32_t first_free_group;
     uint32_t last_jass_object_id;
+    uint32_t player_script_ids[MAX_CLIENTS]; /* 0 until the script first uses the player (handle_ids.c) */
     trigger_t triggers[MAX_TRIGGERS];
     uint32_t num_triggers;
     scriptEffect_t effects[MAX_ENTITIES];
