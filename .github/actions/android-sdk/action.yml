@@ -20,5 +20,6 @@ runs:
     - name: Install Android SDK and SDL2
       shell: bash
       run: |
+        export ANDROID_HOME="${{ github.workspace }}/build/android/sdk"
         bash tools/android/setup_sdk.sh
-        echo "ANDROID_HOME=${{ github.workspace }}/build/android/sdk" >> "$GITHUB_ENV"
+        echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
