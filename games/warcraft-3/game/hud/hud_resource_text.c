@@ -44,9 +44,11 @@ static bool resource_text_style(uint32_t resource_state, bool bounty, miscText_t
             return true;
         case PLAYERSTATE_RESOURCE_LUMBER:
             *style = MAKE(miscText_t,
+                /* 1.29.2 has no default for the LumberBountyText* keys and no stock file sets them: a kill's lumber
+                 * shows no text unless the map's constants author one (#2903). It drew over the gold text. */
                 .name = bounty ? "LumberBounty" : "Lumber",
                 .fallback_color = MAKE(color32_t, 0, 200, 80, 255),
-                .fallback_lifetime = 2.0f,
+                .fallback_lifetime = bounty ? 0.0f : 2.0f,
                 .fallback_fade_start = 1.0f,
                 .fallback_height = 0.024f,
                 .fallback_velocity = { 0.0f, RESOURCE_TEXT_VELOCITY_Y });

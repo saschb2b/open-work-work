@@ -441,6 +441,7 @@ rejected by the versioned handshake.
 | File | Purpose |
 |------|---------|
 | `common/net.c` | `NET_SendPacket`, `NET_GetPacket`, loopback buffers, UDP socket, `Netchan_*` |
+| `common/net_interfaces.c` | This computer's IPv4 networks: LAN search targets, the network watch |
 | `common/net.h` | `netadr_t`, `netchan_t`, `NETSOURCE`, public API |
 | `common/main.c` | CLI parsing, `NET_Init`, mode selection |
 | `server/sv_init.c` | `SV_ClientConnect` (loopback slot), `SV_DirectConnect` (UDP slot) |
@@ -684,8 +685,8 @@ Single-player Start uses `lobby_start_local` before publishing slot settings and
 a fresh loopback lobby even if the previous LAN lobby used the same map. It drops remote clients and closes
 the server UDP socket. Ordinary LAN starts still reuse same-map lobbies and carry connected clients into the map.
 
-LAN broadcast discovery (`NA_BROADCAST` in `common/net.c`) enumerates active broadcast-capable IPv4 interfaces
-(`getifaddrs` on POSIX, `WSAIoctl(SIO_GET_INTERFACE_LIST)` on Windows) and sends `info` to every unique directed
+LAN broadcast discovery (`NET_BroadcastTargets` in `common/net_interfaces.c`) enumerates active broadcast-capable IPv4
+interfaces (`getifaddrs` on POSIX, `WSAIoctl(SIO_GET_INTERFACE_LIST)` on Windows) and sends `info` to every unique directed
 subnet broadcast address plus `255.255.255.255`, so multi-homed hosts (docked Steam Decks with Ethernet + Wi-Fi, VPNs,
 or Docker bridges) find each other even when the default route points elsewhere. It is covered by
 `net_broadcast.deduplicates_subnets_and_skips_loopback_and_zero` (`make test-core`) and end to end by
@@ -694,6 +695,36 @@ CI): it hosts a UDP lobby, calls the real `CL_LANRefreshServers` (`NA_BROADCAST`
 map, players, speed and slots. On a runner whose network refuses or drops `255.255.255.255` while unicast `127.0.0.1`
 reaches the same lobby, the test logs an explicit `SKIP` reason rather than failing or passing silently. Windows CI
 runs `make test-windows`, which does not build or run `test-wc3-map-launch`.
+
+### Network changes while the game runs
+
+Both UDP sockets bind `0.0.0.0`, so a network that appears later (a VPN switched on, Wi-Fi joined) needs no new socket:
+the host answers on it at once. The search was the part that could miss it (issue #2902). It kept at most 16 targets,
+so on a PC with more adapters (virtual machines, containers, several VPNs) the adapter added last was left out without
+a word, and `255.255.255.255` with it. On Windows the 16-entry buffer makes the whole `WSAIoctl` call fail, which
+leaves `255.255.255.255` alone, sent through one adapter. The list now holds `NET_MAX_INTERFACES` (128) networks, logs
+when that overflows and always keeps a place for `255.255.255.255`.
+
+`NET_WatchInterfaces` reads the networks once a second while a UDP socket is open. A change is logged ("NET: the
+network changed, this computer is now at ...") and raises the serial of `NET_LocalAddresses`, the menu's
+`LAN_Addresses`:
+
+- An open LAN list searches at once instead of at its next 2 s refresh (`LANJoin_Refresh`).
+- The host's lobby writes the addresses into its chat when it opens and again on each change, and says that a started
+  game leaves the list (`screens/game_setup_network.c`). 1.29.2 names no address. The chat is where 1.29.2 reports what
+  happens to a lobby, and the pane under the map is full once the Advanced Options are listed. Only the host sees the
+  lines; nothing is sent.
+
+Networks without broadcast (point-to-point tunnels such as WireGuard) are neither searched nor named, as no LAN search
+crosses them. Neither is an idle Linux bridge, nor a `169.254` address beside a real one. Android and the browser do not
+list their networks, so the lobby stays silent there. A connected guest whose own address changes still has to rejoin.
+
+Measured on Linux with two game processes in two containers on separate networks, the host's lobby open and the
+guest's LAN list open on a container with 20 dummy adapters. Connecting both to a third network (`docker network
+connect`) listed the game after 0.9 s; the build before the fix had not listed it after 15 s. Windows is compiled
+(MinGW) but not measured.
+
+Tests: `net_broadcast.*` (`make test-core`) and `menu_lan_network.*` (`make test-menu`).
 
 For a bounded two-terminal reproduction, write a host script and start the second terminal during its wait:
 

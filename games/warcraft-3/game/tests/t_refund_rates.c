@@ -261,4 +261,18 @@ TEST(wc3_refund_rates, map_caps_hold_revive_cost_and_time) {
     rr_restore(f);
 }
 
+/* A map script's revive order at an Altar still under construction: 1.29.2 refuses it, the finished Altar takes it. */
+TEST(wc3_building, scripted_revival_waits_for_construction) {
+    rrFix_t f = rr_install(rr_misc_stock);
+    edict_t *altar = rr_unit(RR_ALTAR, 0), *hero = rr_dead_hero(RR_HERO, 5);
+
+    G_AddConstruction(altar);
+    T_ASSERT(!G_QueueHeroRevive(altar, hero));
+    T_EQ(G_ProductionQueueCount(altar), 0);
+    T_EQ(rr_gold(&f), RR_START);
+    G_FreeConstruction(altar);
+    T_ASSERT(G_QueueHeroRevive(altar, hero));
+    rr_restore(f);
+}
+
 #endif

@@ -194,6 +194,8 @@ cstring_t GameSetup_StartRefusal(lobbyStartRow_t const *rows, uint32_t count, bo
 void GameSetup_RefuseStart(frameDef_t *root, cstring_t key);
 void GameSetup_StartOk_f(void);
 frameDef_t const *GameSetup_StartBox(void);
+void GameSetup_ResetNetwork(void);
+void GameSetup_FollowNetwork(void); /* tell a LAN host where the game can be found (game_setup_network.c) */
 bool GameSetup_IsLanLobby(void);
 bool GameSetup_IsLanGuest(void);
 bool GameSetup_IsLobbyGuest(void);

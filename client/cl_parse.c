@@ -14,6 +14,7 @@
 #include <zlib.h>
 
 #include "client.h"
+#include "cl_clock.h"
 #include "cl_window.h"
 #include "cl_replay.h"
 #include "cl_statistics.h"
@@ -593,9 +594,9 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
         cl.camera_prediction.scrolling = false;
     }
     if (!cl.camera_prediction.scrolling &&
-        cl.time - cl.camera_prediction.focus_ms > BZ_INPUT_MAX_MSEC)
+        CL_AgeAt(cl.time, cl.camera_prediction.focus_ms) > BZ_INPUT_MAX_MSEC)
         cl.camera_prediction.active = false;
-    if (cl.time - cl.camera_prediction.view_ms > BZ_INPUT_MAX_MSEC) cl.camera_prediction.view = false;
+    if (CL_AgeAt(cl.time, cl.camera_prediction.view_ms) > BZ_INPUT_MAX_MSEC) cl.camera_prediction.view = false;
     if (cl.camera_prediction.view) {
         if (!memcmp(&cl.playerstate.viewangles, &cl.camera_prediction.angles, sizeof(vec3_t)) &&
             cl.playerstate.distance == cl.camera_prediction.distance) {

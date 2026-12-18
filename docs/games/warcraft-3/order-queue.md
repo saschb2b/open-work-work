@@ -9,6 +9,7 @@ The current implementation deliberately covers the high-confidence Warsmash-comp
 - Shift + right-click point (`Smart`) queues movement for mobile units;
 - Shift + right-click on the minimap converts the minimap hit to world XY and submits the same queued `smartpoint` command without moving the camera;
 - Shift + right-click entity queues Smart target resolution, including attack, harvest, repair, item pickup, persistent follow for a passive allied unit, and fallback point movement for other accepted targets;
+- Shift + left-click on the minimap queues the waiting order's point ([minimap clicks](minimap-clicks.md));
 - Shift + Move queues point movement;
 - Shift + Attack queues either an entity attack or point attack-move;
 - Shift + construction keeps the same placement ghost armed, appends later building sites to the worker FIFO, and shows an owner-only Construction Site Indicator for every accepted queued site;

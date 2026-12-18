@@ -191,6 +191,18 @@ uint32_t G_SignalColorImage(gameClient_t *client) {
     return GI_ImageIndex(&gi, path);
 }
 
+/* The right button on the minimap while an order, a building or a dragged item waits for its place moves the view and
+ * keeps the mode, as in 1.29.2 (#2901). The command cancelled it, as it does in the world, so a player could not look
+ * round the map before choosing. The client marks a minimap click with the word "minimap". */
+static bool minimap_look(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    menu_t const *menu = &ent->client->menu;
+    bool minimap = false;
+    if (strcmp(argv[0], "smartpoint") || (!menu->on_entity_selected && !menu->on_location_selected)) return false;
+    for (uint32_t i = 3; i < argc; i++) minimap |= !strcmp(argv[i], "minimap");
+    if (minimap) G_ClientSetCameraPosition(ent, &MAKE(vec2_t, (float)atoi(argv[1]), (float)atoi(argv[2])));
+    return minimap;
+}
+
 /* Signal is an overlay, not a replacement target callback. Right click/Esc
  * pops it; a left click emits an ally ping and restores the underlying command. */
 bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
@@ -203,7 +215,7 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         client->cursor_signal = true;
         return true;
     }
-    if (!client->cursor_signal) return false;
+    if (!client->cursor_signal) return minimap_look(ent, argc, argv);
     if (!strcmp(argv[0], "cancel") || !strcmp(argv[0], "smart") || !strcmp(argv[0], "smartpoint")) {
         client->cursor_signal = false;
         return true;

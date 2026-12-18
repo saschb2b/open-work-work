@@ -626,6 +626,10 @@ static bool ancient_root_select_location(edict_t *clent, vec2_t const *point) {
     return true;
 }
 
+bool S_AncientRootPlacing(gameClient_t const *client) {
+    return client->menu.on_location_selected == ancient_root_select_location;
+}
+
 static void ancient_root_command(edict_t *clent) {
     edict_t *unit;
     if (!clent || !clent->client || !(unit = G_GetMainSelectedUnit(clent->client)) ||

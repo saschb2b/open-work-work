@@ -20,7 +20,9 @@ whose ordinary research command is currently available and calls the shared `G_Q
 path. That path remains authoritative for requirements, resource payment, per-player in-progress
 locking, queue limits, research time, events, cancellation/refund, and completion. A duplicate
 request therefore returns false while the same upgrade is already in progress instead of creating
-a second AI-only research state.
+a second AI-only research state. A hall that is still
+[upgrading in place](building-construction/structure-upgrades.md#requests-while-a-building-is-not-ready) takes no
+research either, although `GetUnitCount` already counts it as the next tier.
 
 `ShiftTownSpot` stores a persistent per-AI construction-search override. It does not move a Town
 Hall, worker, captain, camera, pathing state, or any other world entity. While the override is

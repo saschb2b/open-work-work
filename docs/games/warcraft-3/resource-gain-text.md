@@ -65,6 +65,16 @@ missing falls back to the stock `0,0.03`. Measured in 1.29.2 ([combat text veloc
 a bounty's gold text (`BountyTextVelocity=0,0.03,100`) rose 26 pixels a second in a 900-pixel viewport. Before issue
 #591 every label rose at Warsmash's hard-coded 60 window pixels a second.
 
+### A kill's payout measured in 1.29.2
+
+`tools/parity/probes/bounty-effect.j` on a flat map, recorded with `--video`, then the same map with custom `ubba` and
+`ulba` fields (#2903):
+
+- Gold, lumber or both: the coins (`UI\Feedback\GoldCredit\GoldCredit.mdl`) rise from the victim at once, one set a kill.
+- Gold shows "+N" right of the victim's position for 3 s, fading over the last one.
+- Lumber is credited but shows no text. The exe reads `LumberBountyText*` without a default and no stock file sets
+  them, so only a map's gameplay constants can bring the text up. The engine had a fallback that drew it over the gold.
+
 ## Client lifecycle
 
 `client/cl_tent.c` owns a bounded pool of transient floating labels. A label captures its world anchor at spawn; it is not attached to the worker afterward. Therefore a Peasant can immediately walk back to the mine while the number continues rising from the deposit location.
@@ -78,6 +88,11 @@ Every frame after the 3D world is rendered:
 4. Alpha remains at the authored value until fade start, then scales to zero over the remaining lifetime.
 5. A small black shadow is drawn, then the resolved coloured label.
 6. When lifetime expires, the pool slot is released.
+
+An event's age is `CL_AgeAt(cl.time, start)` (`client/cl_clock.h`), never a plain difference. `CL_ParseFrame` sets
+`cl.time` back to the server's time, so a text read before the frame in the same packet starts a few milliseconds in the
+future. The unsigned difference wrapped there and the text ended before its first frame, which hid most "+N" texts
+(#2903). Markers, indicators, client missiles, minimap pings and camera prediction use the same helper.
 
 Multiple gains are independent objects. Two workers depositing ten gold at the same time produce two `+10` labels rather than an aggregated `+20`.
 
@@ -100,7 +115,7 @@ This patch does **not** use floating text as a reason to redesign incomplete gam
 
 - Wisp harvesting uses persistent periodic direct income, attached TargetArt at the authored DataC height, and the authored looped harvest sound on the same effect lifecycle.
 - Unit-kill bounty is implemented independently from worker mining. The victim's owner's `PLAYERSTATE_GIVES_BOUNTY` enables authored UnitBalance gold/lumber dice payouts, credited to the killing unit's owner. The death lifecycle guard prevents a second reward; illusions, friendly kills, self-kills and unattributed deaths do not grant bounty.
-- Bounty labels use independent authored `BountyText*` / `LumberBountyText*` settings, anchor at the defeated unit, and are unicast only to the bounty recipient (never to advanced-control allies). The recipient is resolved before any `gi.Write`: computer players are never `connected`, so their bounty text is skipped entirely instead of being written into the shared multicast buffer, where an unsent payload would leak into the next message delivered to another client. A successful gold payout additionally spawns the GoldCredit model using an owner-only effect. Missing Warcraft models do not invalidate gameplay credits.
+- Bounty labels use independent authored `BountyText*` / `LumberBountyText*` settings, anchor at the defeated unit, and are unicast only to the bounty recipient (never to advanced-control allies). The recipient is resolved before any `gi.Write`: computer players are never `connected`, so their bounty text is skipped entirely instead of being written into the shared multicast buffer, where an unsent payload would leak into the next message delivered to another client. Any payout, gold or lumber, spawns the GoldCredit model once as an owner-only effect. Missing Warcraft models do not invalidate gameplay credits.
 - Bounty bypasses `G_ApplyResourceIncome()`: retail upkeep taxes only gold returned from mines, so `G_AwardKillBounty()` credits the rolled gold/lumber in full (like Bundle of Gold / Lumber pickups) and clamps only to the 16-bit resource cap. Transmute `DataD` interactions still require verification. Display is the actually credited, resource-capped amount. The normal `GoldText*`/`LumberText*` mining paths are unaffected.
 - JASS `texttag` natives publish keyed presentation updates through `TE_TEXT_TAG` (see [multiboard-and-texttag.md](multiboard-and-texttag.md)). `TE_FLOATING_TEXT` remains the one-shot resource-gain primitive.
 - The resource label does not modify harvesting orders, carry state, camera, fog, selection, or HUD resource accounting.

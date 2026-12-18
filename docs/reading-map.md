@@ -150,6 +150,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
 | WC3 minimap extent: the playable area (w3i margins) under fog, contacts, camera box and clicks; the retail probe | [docs/games/warcraft-3/minimap-playable-area.md](games/warcraft-3/minimap-playable-area.md) |
+| WC3 minimap clicks: left and right button with nothing, an order, a building, an item or the signal waiting, measured | [docs/games/warcraft-3/minimap-clicks.md](games/warcraft-3/minimap-clicks.md) |
 | WC3 minimap buttons (Signal, Terrain, Ally Color Mode, Creep Display, Formation): skin art, tooltips, geometry, Alt-A | [docs/games/warcraft-3/minimap-buttons.md](games/warcraft-3/minimap-buttons.md) |
 | WC3 Quest journal, single-player Message Log, upper-button wiring, retained message history | [docs/games/warcraft-3/quest-and-message-log-ui.md](games/warcraft-3/quest-and-message-log-ui.md) |
 | Developer cheat commands, WC3 quest/trigger/objective/JASS/cinematic debugging and in-game console feedback | [docs/cheat-commands.md](cheat-commands.md) |
@@ -316,6 +317,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 computer player gathering: `HarvestGold`/`HarvestWood` and town mines for Acolytes, Ghouls, Wisps, Haunted and Entangled mines | [docs/games/warcraft-3/player-ai-gathering.md](games/warcraft-3/player-ai-gathering.md) |
 | WC3 computer player expansion for all four races: `GetNextExpansion`, `GetExpansionPeon`, `SetExpansion`, towns founded by a Haunted Mine, the Night Elf entangle | [docs/games/warcraft-3/player-ai-expansion.md](games/warcraft-3/player-ai-expansion.md) |
 | What `SetProduce` answers and why Blizzard's build loop needs true for a request that only waits | [docs/games/warcraft-3/player-ai-setproduce.md](games/warcraft-3/player-ai-setproduce.md) |
+| Footman Frenzy's clan AI scripts: what each waits for before attack and armor research, measured in both engines | [docs/games/warcraft-3/footman-frenzy-ai-research.md](games/warcraft-3/footman-frenzy-ai-research.md) |
 | What `GetUnitGoldCost`/`GetUnitWoodCost` answer for a computer's free first Hero and its revivals, the evidence and a measured game | [docs/games/warcraft-3/player-ai-hero-cost.md](games/warcraft-3/player-ai-hero-cost.md) |
 | The `common.ai` natives campaign scripts reach beyond the melee set, how to list unregistered ones | [docs/games/warcraft-3/player-ai-campaign-natives.md](games/warcraft-3/player-ai-campaign-natives.md) |
 | Where 1.29.2 sends a computer's unit a script made: the walk to its town, `AImove`, order 851974, not done yet | [docs/games/warcraft-3/player-ai-unit-homing.md](games/warcraft-3/player-ai-unit-homing.md) |

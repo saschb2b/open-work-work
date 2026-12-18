@@ -1095,8 +1095,16 @@ static bool repair_selecttarget(edict_t *clent, edict_t *target) {
     return issued;
 }
 
+/* A click on the ground or the minimap: 1.29.2 answers with this line and keeps the cursor (minimap-clicks.md). */
+static bool repair_point_refused(edict_t *clent, vec2_t const *point) {
+    (void)point;
+    G_ShowCommandErrorKey(clent, "Targetrepair", "Must target a building or a mechanical unit.");
+    return false;
+}
+
 static void repair_command(edict_t *clent) {
     UI_AddCancelButton(clent);
+    clent->client->menu.on_location_selected = repair_point_refused;
     clent->client->menu.on_entity_selected = repair_selecttarget;
     clent->client->menu.supports_order_queue = true;
 }
