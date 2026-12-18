@@ -36,15 +36,34 @@ This handling occurs before immobile-unit and gold-mine-worker movement guards b
 
 Right-click point handling preserves the existing formation-aware SmartPoint path for normal units. A selection containing only rally-capable production structures stores the clicked point instead of trying to move the structures.
 
-For a right-click on a plain neutral Gold Mine or an enemy unit, a producer stores a fixed point at the widget's
-origin. In the Lost Temple replay, different cursor positions across either widget kept the same coordinates.
-Barracks and Town Hall both reported a null rally unit on the ordinary mine. The Town Hall's trained Peasant
-walked to the point without gathering. Explicit script `setrally` can still store the mine widget and start a
-miner on production. [#1975](https://github.com/saschb2b/open-work-work/issues/1975)
+For a right-click or Rally-button (`CmdRally` / `ARal`) click on a plain neutral Gold Mine or an enemy unit, a producer
+publishes the issued target-order event (`smart` 851971 or `setrally` 851980) with that widget and stores a fixed point
+rally at the widget's origin (`GetUnitRallyUnit` reads null). In the Lost Temple replay and the `#2875` 1.29.2 probe,
+Barracks and Town Hall both reported a null rally unit on the ordinary mine and enemy unit, and the trained unit walked
+to the point without gathering. Explicit script `setrally` can still store the mine widget in-engine so existing
+scripted-mining tests continue to start a miner on production (1.29.2 itself stores a point for scripted `setrally` on a
+plain mine or enemy unit too). [#1975](https://github.com/saschb2b/open-work-work/issues/1975)
 
 Rally is a control operation, not a consequence of selection. `SmartPoint` and the Rally point/entity target callbacks iterate `FOR_CONTROLLABLE_SELECTED_UNITS`, and `rally_command` validates the focused producer with `G_UnitCanControl`. Selecting an enemy or neutral producer for inspection must therefore never change its Rally target. See [selection-and-control.md](selection-and-control.md).
 
-An untouched producer uses `RALLY_TARGET_SELF`. Explicitly clicking the producer stores an entity target to preserve the Smart order selected by the player. Both states resolve to the producer for the marker and `GetUnitRallyUnit`.
+Both the untouched default and an explicit rally onto the producer itself (right-click, Rally button, or scripted `setrally`/`smart`) use `RALLY_TARGET_SELF`: `GetUnitRallyPoint` returns `(0, 0)`, `GetUnitRallyUnit` returns the producer, the issued target-order event fires for explicit orders, and newly trained units stand idle without an order.
+
+## Measured in 1.29.2
+
+Measured on Warcraft III 1.29.2 (TFT) on 2026-12-18 using two flat `maptool -newmap` probes (`rally-script-probe.w3x` for scripted orders and upgrade/construction completion; `rally-click-probe.w3x` at `800x600 --fullscreen` with XTest right-click and `Y` + left-click, plus command-card screenshots) across stock Barracks (`hbar`), custom Footmen Frenzy Barracks (`urev=1, utra=""`, `uabi="Adts,ACnr,ACav"`, upgrading to a custom tier-2 Barracks), upgrading Town Hall (`htow` -> `hkee`), constructing Barracks (`hbar`), and Blacksmith (`hbla`, negative control):
+
+- **Idle, upgrading, and constructing structures behave identically:** all three states expose `CmdRally` at `(3,1)` (above `CmdCancelBuild` at `(3,2)` while upgrading or constructing) and accept right-clicks, minimap clicks, Rally-button clicks, and scripted `setrally` / `smart` orders. Non-rally structures (`hbla`) show only `CmdCancelBuild` while upgrading/constructing and reject all rally orders with zero events.
+- **Exact issued order events:**
+  - Right-click on bare ground or minimap fires `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` with `smart` (`851971`).
+  - Rally button (`Y` / `CmdRally`) + left-click on bare ground or minimap fires `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` with `setrally` (`851980`). `UI_UpdateCursorPresentation` sets `CURSOR_INPUT_MINIMAP_POINT` while Rally target mode is active so minimap left-clicks issue `point` -> `setrally`.
+  - Right-click or Rally button on an ally unit, enemy unit, self, plain neutral Gold Mine (`ngol`), or tree (`LTlt`), as well as scripted `IssueTargetOrder("setrally" / "smart", widget)`, fires `EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER` (`851971` for `smart`, `851980` for `setrally`) with that widget as target.
+- **Stored target and JASS readback:**
+  - Ally unit: `GetUnitRallyUnit == ally`, `GetUnitRallyPoint == ally position`, `GetUnitRallyDestructable == null`.
+  - Tree: `GetUnitRallyDestructable == tree`, `GetUnitRallyPoint == tree position`, `GetUnitRallyUnit == null`.
+  - Self: restores default `RALLY_TARGET_SELF` (`GetUnitRallyPoint == (0, 0)`, `GetUnitRallyUnit == self`, no order issued to trained units).
+  - Enemy unit and plain neutral Gold Mine: `GetUnitRallyUnit == null`, `GetUnitRallyDestructable == null`, `GetUnitRallyPoint` stores a fixed world point (widget origin for right-click/script; clicked ground point under cursor for `Y` + left-click).
+  - `GetUnitCurrentOrder(producer)` reads the issued order (`851971` or `851980`) inside the order trigger and `0` immediately afterwards for all point and target rally orders (`setrally` and `smart`), without disturbing active training or upgrades.
+- **Persistence:** both point and entity rally targets set before or during a building upgrade (`htow -> hkee`, custom `h000 -> h001`) or during construction (`hbar`) persist unchanged after upgrade or construction completion. ([#2875](https://github.com/saschb2b/open-work-work/issues/2875))
 
 ## Production handoff
 
@@ -86,9 +105,9 @@ The following declared natives are registered and read the same producer state:
 - `GetUnitRallyUnit` returns the widget only when it is a unit. The default self-rally of a producer therefore returns the producer.
 - `GetUnitRallyDestructable` returns the widget only when it is a destructable.
 
-A Smart click on bare ground updates the rally target while `GetUnitCurrentOrder` reads zero, as measured for the
-Barracks in `tools/parity/probes/input-smart.j` stage 27 ([#1976](https://github.com/saschb2b/open-work-work/issues/1976)).
-The engine uses the issued Smart record for its point-order events. The zero result applies to script current-order reads.
+A rally order (`setrally` or `smart` on a rally-capable producer, point or target) updates the rally target while `GetUnitCurrentOrder` reads zero afterwards, as measured for the
+Barracks in `tools/parity/probes/input-smart.j` stage 27 ([#1976](https://github.com/saschb2b/open-work-work/issues/1976)) and the `#2875` probes.
+The engine uses the issued order record for its point/target-order events. The zero result applies to script current-order reads.
 
 There is no JASS rally-item getter in `common.txt`, although the runtime rally state may store an item widget.
 
@@ -121,14 +140,16 @@ Focused in-engine tests live in `games/warcraft-3/game/tests/t_rally.c` and cove
 - explicit entity-rally Smart handoff;
 - point and widget storage through `setrally`/Smart;
 - moving widget coordinates;
-- explicit producer target distinct from the untouched default;
+- self-rally resetting to default `RALLY_TARGET_SELF`;
 - dead-unit and freed-edict invalidation;
 - point Smart handoff;
 - reading the latest Rally target at training completion.
 
-`games/warcraft-3/game/tests/t_map_rally_building.c` drives Footmen Frenzy 9.0's case end to end: the map's
-`war3map.w3u` edits of `hbar` (no Trains, no `ARal`, `urev=1`), a right-click through the `smartpoint` command, the
-flag, and the map's enter-region trigger sending a spawned footman to the flag; an untouched rally leaves it standing.
+`games/warcraft-3/game/tests/t_rally_orders.c` covers the `#2875` 1.29.2 contract across idle, upgrading, and constructing buildings: `CmdRally` + `CmdCancelBuild` command-card visibility, issued point/target order events for right-click (`851971`), Rally button (`851980`), and script, enemy/Gold Mine point conversion with target-order events, self-rally reset, minimap `CURSOR_INPUT_MINIMAP_POINT` targeting, and persistence across upgrade and construction completion.
+
+`games/warcraft-3/game/tests/t_map_rally_building.c` drives Footmen Frenzy 9.0's and FFA v7.60's cases end to end: the map's
+`war3map.w3u` edits of `hbar` (no Trains, no `ARal`, `urev=1`), right-clicks and scripted `851980` rally updates while idle, while upgrading, and after upgrade completion, the
+flag, and the map's enter-region trigger sending spawned footmen to the flag; an untouched rally leaves them standing.
 
 Manual presentation validation should additionally check:
 

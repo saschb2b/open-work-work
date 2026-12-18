@@ -1027,8 +1027,8 @@ uint32_t G_ScriptCurrentOrderId(edict_t const *self) {
     /* A shop pawn or point drop uses the inventory move without publishing an issued order (#2248, #2020). */
     if (G_DropItemOrderActive(self)) return G_OrderId("dropitem");
     if (id && G_ProductionHasNoScriptOrder(self)) return 0;
-    /* A Smart ground rally changes the producer's target metadata and reads idle in 1.29.2 (#1976). */
-    if (id == G_OrderId("smart") && issued_order_point_valid[self->s.number] && G_UnitHasRally(self)) return 0;
+    /* A rally order (setrally, or Smart on a rally-capable producer) changes metadata and reads idle in 1.29.2 (#1976, #2875). */
+    if ((id == G_OrderId("setrally") || id == G_OrderId("smart")) && G_UnitHasRally(self)) return 0;
     /* A Wisp's boarding move ends in the hold, but Harvest remains current for JASS while it mines (#2195). */
     if (!id && self && (self->s.renderfx & RF_HIDDEN) && !M_IsDead(self) &&
         G_GetIssuedOrderId(self) == G_OrderId("harvest") &&
@@ -1411,20 +1411,21 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     return false;
 }
 
+static bool unit_is_rally_order(edict_t const *self, cstring_t order) { return !strcmp(order, "setrally") || (!strcmp(order, "smart") && G_UnitHasRally(self)); }
+
 static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *target,
                                     bool queue, uint32_t issuer_player) {
-    if (!self || !order || !target || !target->inuse || !unit_order_name_valid(order)) {
-        return false;
-    }
+    if (!self || !order || !target || !target->inuse || !unit_order_name_valid(order)) return false;
     if (!S_ManaFlareAllowsOrder(self, order) || S_SpellOrdersLocked(self)) return false;
-    if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self) ||
-        (!queue && G_UnitIsBuildingInside(self))) {
-        return false;
-    }
-    /* Rally is producer metadata rather than an interruptible unit behavior. */
-    if (!strcmp(order, "setrally") || (!strcmp(order, "smart") && G_UnitHasRally(self))) {
+    bool const rally = unit_is_rally_order(self, order);
+    /* Fix (#2875): upgrading structures still accept rally orders in 1.29.2, and target-rally fires target-order events. */
+    if (M_IsDead(self) || (!rally && G_BuildingUpgradeActive(self)) || !S_AncientCanReceiveOrder(self) ||
+        (!queue && G_UnitIsBuildingInside(self))) return false;
+    if (rally) {
         if (!queue) G_ClearUnitOrderQueue(self);
-        return G_SetRallyEntity(self, target);
+        bool const accepted = G_SetRallyEntity(self, target);
+        if (accepted) unit_publish_target_order(self, order, target, issuer_player);
+        return accepted;
     }
     /* So is a revival: an Altar's revive order queues the Hero as its button does (s_train.c). A script's
      * IssueTargetOrderById(altar, 852039, hero) was refused, which 1.29.2 accepts (issue #692). */
@@ -1554,10 +1555,11 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
     vec2_t const *issued = group_goal ? group_goal : point;
     if (!self || !order || !point || !unit_order_name_valid(order)) return false;
     if (!S_ManaFlareAllowsOrder(self, order) || S_SpellOrdersLocked(self)) return false;
-    if (M_IsDead(self) || G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self) ||
+    bool const rally = unit_is_rally_order(self, order);
+    if (M_IsDead(self) || (!rally && G_BuildingUpgradeActive(self)) || !S_AncientCanReceiveOrder(self) ||
         (!queue && G_UnitIsBuildingInside(self))) return false;
-    /* Rally-point changes are metadata and apply immediately even when Shift is down. */
-    if (!strcmp(order, "setrally") || (!strcmp(order, "smart") && G_UnitHasRally(self))) {
+    /* Rally-point changes are metadata and apply immediately even while upgrading or Shift is down (#2875). */
+    if (rally) {
         bool accepted;
         if (!queue) G_ClearUnitOrderQueue(self);
         accepted = G_SetRallyPoint(self, point);
@@ -1719,15 +1721,12 @@ void G_UnitIssueHeldOrder(edict_t *self, uint32_t waiting) {
 }
 
 bool unit_issuetargetorder(edict_t *self, cstring_t order, edict_t *target) {
-    if (G_BuildingUpgradeActive(self) || !S_AncientCanReceiveOrder(self)) return false;
-    return G_IssueUnitTargetOrder(self, order, target, false,
-                                  self ? self->s.player : 0);
+    if (!S_AncientCanReceiveOrder(self)) return false;
+    return G_IssueUnitTargetOrder(self, order, target, false, self ? self->s.player : 0);
 }
 
 bool unit_issueorder(edict_t *self, cstring_t order, vec2_t const *point) {
-    if (G_BuildingUpgradeActive(self)) return false;
-    return G_IssueUnitPointOrder(self, order, point, false,
-                                 self ? self->s.player : 0, 0.0f);
+    return G_IssueUnitPointOrder(self, order, point, false, self ? self->s.player : 0, 0.0f);
 }
 
 /* Rebind an existing edict to another WC3 unit type while retaining its
