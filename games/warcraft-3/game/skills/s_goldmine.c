@@ -1,6 +1,7 @@
 #include "s_skills.h"
 #include "../core/g_footprint.h"
 #include "audio/race_warning.h"
+#include "script/handle_ids.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 
 extern float HARVEST_GOLD_CAPACITY;
@@ -997,6 +998,7 @@ void S_MineOverlayBindPreplaced(void) {
          * missing map parent must not replay its birth animation. */
         best = SP_SpawnAtLocationNoBirth(MAKEFOURCC('n','g','o','l'), PLAYER_NEUTRAL_PASSIVE, &overlay->s.origin2);
         if (best) {
+            G_ReturnNewestJassObjectId(&best->script_id); /* 1.29.2's CreateBlightedGoldmine takes one number */
             best->resources = overlay->resources ? overlay->resources : S_GoldMineMaximumGold(best);
             S_MineOverlayBind(overlay, best);
 #ifdef WC3_DEBUG_MINING

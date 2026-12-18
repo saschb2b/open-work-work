@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 294 (browser 154) adds `level.player_script_ids`, the [handle numbers](handle-numbers.md) players get when the
+script first uses them (#2897). JSVM snapshot version 19 names the owned types `unitpool`, `trackable` and
+`defeatcondition`.
+
 Version 293 (browser 153) extends unified consecutive `0x100000+` `script_id` persistence to every remaining
 agent handle family (`edict_t` units/items/destructables, `scriptEffect_t`, `hashtable_t`, `region_t`, `event_t`,
 `jassDialog_t`, `jassDialogButton_t`, `multiboard_t`, `multiboardItem_t`, `leaderboard_t`, `quest_t`,

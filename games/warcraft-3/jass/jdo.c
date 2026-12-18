@@ -21,11 +21,12 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000 // iterations per loop without a scheduler break; bounds runaway map scripts
 #define BZ_JASS_OP_LIMIT 3000000u // first blocked operation per thread slice, measured by vm-batch.j
-#define BZ_JASS_SNAPSHOT_VERSION 18 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+#define BZ_JASS_SNAPSHOT_VERSION 19 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
                                     // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16), v15 contexts keep
                                     // eventAmount (fractional GetEventDamage, #1663), v16 marks unassigned locals (#1921),
                                     // v17 preserves public ids and retired handle identities (#1917),
-                                    // v18 extends unified consecutive public ids across all agent families (#1917)
+                                    // v18 extends unified consecutive public ids across all agent families (#1917),
+                                    // v19 numbers players, trackables, unit pools and defeat conditions (#2897)
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
@@ -3020,7 +3021,7 @@ static bool jass_snapshot_ownedhandle(cstring_t type) {
     static cstring_t const types[] = {
         "sound", "camerasetup", "rect", "location", "force", "gamecache", "region", "fogmodifier",
         "version", "itemtype", "attacktype", "damagetype", "weapontype", "soundtype", "pathingtype",
-        "mousebuttontype", "aidifficulty", "playerscore", "itempool"
+        "mousebuttontype", "aidifficulty", "playerscore", "itempool", "unitpool", "trackable", "defeatcondition"
     };
     FOR_LOOP(i, sizeof(types) / sizeof(*types)) if (!strcmp(type, types[i])) return true;
     return false;
@@ -3101,11 +3102,14 @@ static bool jass_snapshot_writehandle(jass_t *j, jassSnapshot_t *snapshot, jassV
 }
 
 static bool jass_snapshot_identified_ok(cstring_t kind, uint32_t encoding) {
-    static cstring_t const owned[] = { "location", "rect", "force", "sound", "camerasetup", "gamecache", "itempool" };
+    static cstring_t const owned[] = {
+        "location", "rect", "force", "sound", "camerasetup", "gamecache", "itempool", "unitpool", "trackable",
+        "defeatcondition"
+    };
     static cstring_t const host[] = {
         "group", "timer", "trigger", "unit", "item", "destructable", "widget", "effect", "dialog", "button",
         "multiboard", "multiboarditem", "leaderboard", "quest", "questitem", "region", "hashtable",
-        "timerdialog", "event", "fogmodifier", "triggercondition", "triggeraction"
+        "timerdialog", "event", "fogmodifier", "triggercondition", "triggeraction", "player"
     };
     if (jass_snapshot_functionhandle(kind))
         return encoding == JASS_SNAPSHOT_HANDLE_NULL || encoding == JASS_SNAPSHOT_HANDLE_FUNCTION;

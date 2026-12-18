@@ -121,6 +121,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 game module layout: domain folders, which source goes where, moving a source, hubs that grow no further | [docs/games/warcraft-3/game-module-layout.md](games/warcraft-3/game-module-layout.md) |
 | WC3 sparse edict state and components: lookup, allocation, release and persistence | [docs/games/warcraft-3/pooled-entity-state.md](games/warcraft-3/pooled-entity-state.md) |
 | WC3 game save/load format, Hero walk diagnostic, `F_CFUNCTION` C callbacks, and `field_t` synchronization | [docs/games/warcraft-3/save-load.md](games/warcraft-3/save-load.md) |
+| WC3 handle numbers (`GetHandleId`): the first number, players, placed trees, what each native takes, measured | [docs/games/warcraft-3/handle-numbers.md](games/warcraft-3/handle-numbers.md) |
 | WC3 `Preload`/`PreloadGenEnd` files in CustomMapData: the record, retail's text (1.29.2 measured), probe traces | [docs/games/warcraft-3/preload-files.md](games/warcraft-3/preload-files.md) |
 | WC3 HUD texture/font indices vs names across `SV_Map` / save-load | [docs/games/warcraft-3/hud-media.md](games/warcraft-3/hud-media.md) |
 | WC3 fog states, scripted reveals, fog modifiers, shared vision, cinematic separation | [docs/games/warcraft-3/fog-and-cinematics.md](games/warcraft-3/fog-and-cinematics.md) |

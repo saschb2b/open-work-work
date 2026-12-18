@@ -10368,7 +10368,7 @@ TEST(wc3_api, game_save_loaded_events_have_scoped_filename_context) {
         " call BJassAssert(TriggerRegisterGameEvent(saveTrigger, EVENT_GAME_SAVE) != null, \"save event unregistered\")\n"
         " call BJassAssert(TriggerRegisterGameEvent(loadTrigger, EVENT_GAME_LOADED) != null, \"load event unregistered\")\n"
         " call BJassAssert(TriggerRegisterGameEvent(disabledTrigger, EVENT_GAME_SAVE) != null, \"disabled event unregistered\")\n"
-        " call BJassAssert(TriggerRegisterGameEvent(saveTrigger, ConvertGameEvent(258)) == null, \"unsupported game event registered\")\n"
+        " call BJassAssert(TriggerRegisterGameEvent(saveTrigger, ConvertGameEvent(258)) != null, \"1.29.2 gives an event nobody sends a handle too (#2897)\")\n"
         " call TriggerAddAction(saveTrigger, function onSave)\n"
         " call TriggerAddAction(loadTrigger, function onLoad)\n"
         " call TriggerAddAction(disabledTrigger, function onDisabled)\n"

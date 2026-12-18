@@ -283,6 +283,7 @@ static char const handle_ids_all_families_jass[] =
     "function Act takes nothing returns nothing\n"
     "endfunction\n"
     "function main takes nothing returns nothing\n"
+    "  local player numbered = Player(0)\n"
     "  local timer t1 = CreateTimer()\n"
     "  local unit u1 = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
     "  local item it1 = CreateItem('spro', 64.0, 0.0)\n"
@@ -450,7 +451,7 @@ static char const handle_ids_all_families_jass[] =
     "  call BJassAssert(H2I(ef1) == id_ef1 and I2E(id_ef1) == ef1, \"H2I/I2E round-trips consecutive effect id\")\n"
     "  call BJassAssert(GetHandleId(null) == 0 and GetHandleId(RACE_HUMAN) == 1 and GetHandleId(PLAYER_COLOR_RED) == 0, \"null and enums\")\n"
     "  call BJassAssert(GetHandleId(ConvertAttackType(0)) == 0 and GetHandleId(ConvertDamageType(4)) == 4, \"combat enums\")\n"
-    "  call BJassAssert(GetHandleId(Player(0)) >= 0x100000 and GetHandleId(Player(1)) == GetHandleId(Player(0)) + 1, \"player ids\")\n"
+    "  call BJassAssert(GetHandleId(Player(0)) >= 0x100000 and GetHandleId(Player(0)) == GetHandleId(numbered) and GetHandleId(Player(1)) > id_ef1, \"player ids\")\n"
     "endfunction\n";
 
 /* All measured 1.29.2 agent families share one consecutive 0x100000+ sequence in creation order, while non-agent
