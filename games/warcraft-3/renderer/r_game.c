@@ -538,7 +538,7 @@ static model_t *R_W3AttachmentModel(cstring_t path) {
 
 static mdxSequence_t const *R_W3AttachmentSequence(mdxModel_t const *model, cstring_t name) {
     mdxSequence_t const *seq;
-    if (!model || !name) return NULL;
+    if (!model || !name || !*name) return NULL;
     seq = MDLX_FindSequenceByName(model, name);
     if (seq) return seq;
     FOR_LOOP(i, model->num_sequences)
@@ -546,23 +546,60 @@ static mdxSequence_t const *R_W3AttachmentSequence(mdxModel_t const *model, cstr
     return NULL;
 }
 
-/* Map the parent's authored Birth progress into a child Birth sequence with independent timing. */
-static uint32_t R_W3AttachmentFrame(mdxModel_t const *parent, mdxModel_t const *child, uint32_t frame) {
-    mdxSequence_t const *src = R_W3AttachmentSequence(parent, "Birth");
-    mdxSequence_t const *dst = R_W3AttachmentSequence(child, "Birth");
-    float ratio;
-    uint32_t span;
+static bool R_W3SequenceHasPrimary(cstring_t seq_name, cstring_t primary) {
+    size_t len;
+    unsigned char next;
+    if (!seq_name || !primary || !*primary) return false;
+    len = strlen(primary);
+    if (strncasecmp(seq_name, primary, len)) return false;
+    next = (unsigned char)seq_name[len];
+    return next == '\0' || !isalnum(next);
+}
 
-    if (!src || !dst) return frame;
-    span = MAX(1, src->interval[1] - src->interval[0]);
-    ratio = MAX(0.0f, MIN(1.0f, (float)(frame - src->interval[0]) / (float)span));
-    span = MAX(1, dst->interval[1] - dst->interval[0]);
-    return dst->interval[0] + MIN(span - 1, (uint32_t)(ratio * (float)span));
+static mdxSequence_t const *R_W3AttachmentChildSequence(mdxModel_t const *child, cstring_t parent_name) {
+    mdxSequence_t const *dst;
+    char primary[32];
+    size_t len = 0;
+
+    if (!child || !child->num_sequences) return NULL;
+    if ((dst = R_W3AttachmentSequence(child, parent_name))) return dst;
+    while (parent_name && parent_name[len] && isalnum((unsigned char)parent_name[len]) && len + 1 < sizeof(primary))
+        primary[len] = parent_name[len], len++;
+    primary[len] = '\0';
+    if (len) {
+        if ((dst = R_W3AttachmentSequence(child, primary))) return dst;
+        FOR_LOOP(i, child->num_sequences)
+            if (R_W3SequenceHasPrimary(child->sequences[i].name, primary)) return &child->sequences[i];
+    }
+    if ((dst = R_W3AttachmentSequence(child, "Stand"))) return dst;
+    return &child->sequences[0];
+}
+
+/* Map the parent's active sequence frame into the child attachment's matching sequence.
+ * Previously this only looked up literal "Birth", leaving Tree of Life's "Birth Alternate" (66667..126667)
+ * unmapped against NEBirth.mdx (0..60000) and Entangled Gold Mine's "Stand Work" out of bounds for
+ * EntangleWisp.mdx (33..700) (#2784). */
+static uint32_t R_W3AttachmentFrame(mdxModel_t const *parent, mdxModel_t const *child, uint32_t frame) {
+    mdxSequence_t const *src = parent ? R_FindSequenceAtTime(parent, frame) : NULL;
+    mdxSequence_t const *dst;
+    uint32_t src_span, dst_span;
+
+    if (!src || !child) return frame;
+    dst = R_W3AttachmentChildSequence(child, src->name);
+    if (!dst) return frame;
+    dst_span = MAX(1u, dst->interval[1] - dst->interval[0]);
+    if ((dst->flags & 1u) || R_W3SequenceHasPrimary(dst->name, "birth")) {
+        src_span = MAX(1u, src->interval[1] - src->interval[0]);
+        float const ratio = MAX(0.0f, MIN(1.0f, (float)(frame - src->interval[0]) / (float)src_span));
+        return dst->interval[0] + MIN(dst_span - 1u, (uint32_t)(ratio * (float)dst_span));
+    }
+    return dst->interval[0] + ((frame - src->interval[0]) % dst_span);
 }
 
 static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t const *transform,
                                        uint64_t parent_pose_generation) {
     mdxAttachmentPosition_t attachments[32];
+    mdxSequence_t const *cur_seq, *old_seq;
     uint32_t count;
 
     if (!entity || !entity->model || !entity->model->mdx || !transform) return;
@@ -570,6 +607,8 @@ static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t cons
                                              entity->frame, entity->oldframe, attachments,
                                              sizeof(attachments) / sizeof(*attachments),
                                              parent_pose_generation);
+    cur_seq = R_FindSequenceAtTime(entity->model->mdx, entity->frame);
+    old_seq = entity->oldframe == entity->frame ? cur_seq : R_FindSequenceAtTime(entity->model->mdx, entity->oldframe);
     FOR_LOOP(i, count) {
         renderEntity_t child = *entity;
         model_t *model;
@@ -580,7 +619,8 @@ static void R_W3RenderAttachmentModels(renderEntity_t const *entity, mat4_t cons
         child.model = model;
         child.effect_model = NULL;
         child.frame = R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->frame);
-        child.oldframe = R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->oldframe);
+        child.oldframe = old_seq == cur_seq ? R_W3AttachmentFrame(entity->model->mdx, model->mdx, entity->oldframe)
+                                            : child.frame;
         child.flags |= RF_NO_SHADOW | RF_NO_FOGOFWAR | RF_NO_UBERSPLAT;
         MDX_RenderModel(&child, model->mdx, &attachments[i].transform);
     }
