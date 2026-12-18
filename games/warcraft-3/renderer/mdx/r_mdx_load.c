@@ -363,12 +363,31 @@ void ReadHelper(sizeBuf_t *buffer, mdxHelper_t *helper) {
 void ReadCollisionShape(sizeBuf_t *buffer, mdxCollisionShape_t *cs) {
     ReadNode(buffer, &cs->node, buffer->cursize - buffer->readcount);
     MSG_ReadOverflow(buffer, &cs->type, sizeof(uint32_t));
-    MSG_ReadOverflow(buffer, &cs->vertex[0], sizeof(vec3_t));
-    if (cs->type != SHAPETYPE_SPHERE) {
-        MSG_ReadOverflow(buffer, &cs->vertex[1], sizeof(vec3_t));
-    }
-    if ((cs->type == SHAPETYPE_SPHERE) || (cs->type == SHAPETYPE_CYLINDER)) {
-        MSG_ReadOverflow(buffer, &cs->radius, sizeof(float));
+    /* Retail 1.29.2 ReadCLID (0x90c354) / ConvertCLID (0x914140):
+     * 0=Box (24B), 1=Cylinder (20B: base, height, radius), 2=Sphere (16B), 3=Plane (8B: width, height). */
+    switch (cs->type) {
+        case SHAPETYPE_BOX:
+            MSG_ReadOverflow(buffer, &cs->vertex[0], sizeof(vec3_t));
+            MSG_ReadOverflow(buffer, &cs->vertex[1], sizeof(vec3_t));
+            break;
+        case SHAPETYPE_CYLINDER: {
+            float height = 0.0f;
+            MSG_ReadOverflow(buffer, &cs->vertex[0], sizeof(vec3_t));
+            MSG_ReadOverflow(buffer, &height, sizeof(float));
+            MSG_ReadOverflow(buffer, &cs->radius, sizeof(float));
+            cs->vertex[1] = (vec3_t){ cs->vertex[0].x, cs->vertex[0].y, cs->vertex[0].z + height };
+            break;
+        }
+        case SHAPETYPE_SPHERE:
+            MSG_ReadOverflow(buffer, &cs->vertex[0], sizeof(vec3_t));
+            MSG_ReadOverflow(buffer, &cs->radius, sizeof(float));
+            break;
+        case SHAPETYPE_PLANE:
+            MSG_ReadOverflow(buffer, &cs->vertex[0].x, sizeof(float));
+            MSG_ReadOverflow(buffer, &cs->vertex[0].y, sizeof(float));
+            break;
+        default:
+            break;
     }
 }
 
@@ -818,6 +837,42 @@ mdxMaterial_t *MDLX_MaterialAt(mdxModel_t const *model, uint32_t id) {
 /* Load time: lay out each geoset's slice of an instance palette and decide whether the model can share
  * instanced draws at all. Light nodes make lighting per entity, ribbons need their pose in the alpha pass,
  * and texture animations and flipbooks make a layer's UVs or texture per entity. */
+/* Sum max translation amplitude and max scale across bone/helper nodes so ray picking's
+ * broadphase AABB never clips animated/hovering meshes whose MODL/SEQS extents are stale. */
+static void MDLX_BakePickMotion(mdxModel_t *model) {
+    model->pick_motion_pad = 0.0f;
+    model->pick_scale = 1.0f;
+    model->has_bone_rotation = false;
+    FOR_LOOP(i, model->num_nodes) {
+        mdxNode_t const *node = model->node_list[i];
+        if (node->rotation && node->rotation->keyframeCount > 0) model->has_bone_rotation = true;
+        if (node->translation && node->translation->datatype == TDATA_FLOAT3) {
+            uint32_t const stride = GetModelKeyFrameSize(node->translation->datatype, node->translation->linetype);
+            float max_mag = 0.0f;
+            FOR_LOOP(k, node->translation->keyframeCount) {
+                vec3_t v;
+                memcpy(&v, (char const *)node->translation->values + k * stride + sizeof(int), sizeof(v));
+                if (isfinite(v.x) && isfinite(v.y) && isfinite(v.z)) {
+                    float const mag = Vector3_len(&v);
+                    if (mag > max_mag) max_mag = mag;
+                }
+            }
+            model->pick_motion_pad += max_mag;
+        }
+        if (node->scale && node->scale->datatype == TDATA_FLOAT3) {
+            uint32_t const stride = GetModelKeyFrameSize(node->scale->datatype, node->scale->linetype);
+            FOR_LOOP(k, node->scale->keyframeCount) {
+                vec3_t v;
+                memcpy(&v, (char const *)node->scale->values + k * stride + sizeof(int), sizeof(v));
+                if (isfinite(v.x) && isfinite(v.y) && isfinite(v.z)) {
+                    float const s = MAX(fabsf(v.x), MAX(fabsf(v.y), fabsf(v.z)));
+                    if (s > model->pick_scale) model->pick_scale = s;
+                }
+            }
+        }
+    }
+}
+
 void MDLX_PrepareInstancing(mdxModel_t *model) {
     uint32_t ofs = 0, index = 0;
     bool ok = model->geosets && !model->lights && !model->ribbons;
@@ -881,6 +936,7 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
     if (model->textures) FOR_LOOP(i, model->num_textures) {
         if (model->textures[i].replaceableID == 11) { model->has_replaceable_11 = true; break; }
     }
+    MDLX_BakePickMotion(model);
     model->flags_baked = true;
     model->palette_size = ofs;
     model->instance_worst_texels = MDX_INSTANCE_MATRIX_TEXELS * (1 + ofs) +
@@ -1005,6 +1061,12 @@ void MDLX_ReleaseModelHelper(mdxHelper_t *helper) {
     SAFE_DELETE(helper, ri.MemFree);
 }
 
+static void MDLX_ReleaseModelCollisionShape(mdxCollisionShape_t *shape) {
+    MDLX_ReleaseModelNode(&shape->node);
+    SAFE_DELETE(shape->next, MDLX_ReleaseModelCollisionShape);
+    SAFE_DELETE(shape, ri.MemFree);
+}
+
 void MDLX_ReleaseModelLight(mdxLight_t *light) {
     MDLX_ReleaseModelNode(&light->node);
     SAFE_DELETE(light->next, MDLX_ReleaseModelLight);
@@ -1087,6 +1149,7 @@ void MDLX_Release(mdxModel_t *model) {
     SAFE_DELETE(model->bones, MDLX_ReleaseModelBone);
     SAFE_DELETE(model->geosetAnims, MDLX_ReleaseModelGeosetAnim);
     SAFE_DELETE(model->helpers, MDLX_ReleaseModelHelper);
+    SAFE_DELETE(model->collisionShapes, MDLX_ReleaseModelCollisionShape);
     SAFE_DELETE(model->lights, MDLX_ReleaseModelLight);
     SAFE_DELETE(model->events, MDLX_ReleaseModelEvent);
     SAFE_DELETE(model->textures, ri.MemFree);

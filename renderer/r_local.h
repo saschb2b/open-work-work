@@ -463,7 +463,6 @@ void R_SetTextureSampling(texture_t const *texture, bool wrapS, bool wrapT, bool
 void R_DrawEntity(renderEntity_t const *edict, bool shad);
 void R_DrawSupportedEntityOverlays(void);
 void R_DrawSplatRects(void);
-bool MDLX_TraceModel(renderEntity_t const *edict, line3_t const *line, vec3_t *intersection);
 void R_ReleaseVertexArrayObject(buffer_t *buffer);
 texture_t const *R_FindTextureByID(uint32_t textureID);
 void R_DrawSprite(drawSprite_t const *sprite);

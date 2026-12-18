@@ -2,6 +2,7 @@
 #define __r_mdx_h__
 
 #include "renderer/r_local.h"
+#include "renderer/r_game.h"
 #include "renderer/r_shader.h"
 #include "renderer/r_trail.h"
 
@@ -80,11 +81,12 @@ enum { BZ_MDX_VERTEX_BUFFER, BZ_MDX_INDEX_BUFFER, BZ_MDX_UV_BUFFER, BZ_MDX_BUFFE
 #define MDLXNODE_ViewDependent 0x80000000u // engine-private, set at load: billboarded, or under a billboarded node
 #define MDLXNODE_CachedTrs 0x40000000u // engine-private, set at load: animated TRS with no global-sequence track
 
+/* MDX CLID shape enum as read by retail 1.29.2 (0x90c354 / 0x914140). */
 typedef enum {
-    SHAPETYPE_BOX,
-    SHAPETYPE_PLANE,
-    SHAPETYPE_SPHERE,
-    SHAPETYPE_CYLINDER,
+    SHAPETYPE_BOX = 0,      /* vec3 min, vec3 max (24 B) */
+    SHAPETYPE_CYLINDER = 1, /* vec3 base, float height, float radius (20 B) */
+    SHAPETYPE_SPHERE = 2,   /* vec3 center, float radius (16 B) */
+    SHAPETYPE_PLANE = 3,    /* float width, float height (8 B); skipped by ray picking */
 } MODELCOLLISIONSHAPETYPE;
 
 typedef struct mdxBounds_s {
@@ -512,6 +514,9 @@ typedef struct mdxModel_s {
     bool has_render_attachments; /* at least one attachment carries a non-empty child-model path */
     bool has_global_events; /* at least one event tracks a global sequence */
     bool has_replaceable_11; /* at least one texture has replaceableID 11 (terrain-fitted cliff) */
+    float pick_motion_pad; /* model units; conservative sum of bone translation amplitudes for trace broadphase */
+    float pick_scale; /* max bone scale component >= 1.0f for trace broadphase */
+    bool has_bone_rotation; /* at least one bone/helper node animates rotation */
     bool has_alpha_material; /* at least one material contains a blended layer */
 } mdxModel_t;
 
@@ -630,7 +635,7 @@ void MDLX_Shutdown(void);
  * attachments are handled separately by R_RenderModel after this call. */
 bool MDLX_ModelHasAlphaWork(renderEntity_t const *entity, mdxModel_t const *model);
 void MDX_RenderModel(renderEntity_t const *entity, mdxModel_t const *model, mat4_t const *model_matrix);
-bool MDLX_TraceModel(renderEntity_t const *ent, line3_t const *line, vec3_t *intersection);
+bool MDLX_TraceModel(renderEntity_t const *ent, line3_t const *line, vec3_t *intersection, traceHitTier_t *tier);
 bool MDLX_TraceWalkableSurface(renderEntity_t const *ent, line3_t const *line, vec3_t *intersection);
 bool MDLX_ExtractCamera(mdxCameraView_t const *view);
 bool MDLX_SetEntityAnimationFrame(model_t const *model, cstring_t anim, renderEntity_t *entity);
@@ -699,6 +704,8 @@ static inline float MDLX_LayerColorFade(BLEND_MODE mode, float alpha) {
     return mode == BLEND_MODE_BLEND || mode == BLEND_MODE_ADDALPHA ? 1.0f : alpha;
 }
 vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);
+bool MDLX_IsGeosetVisible(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);
+uint32_t MDLX_RemapAnimation(mdxModel_t const *model, uint32_t frame, cstring_t str);
 float MDLX_EvaluateLayerAlpha(mdxModel_t const *model, mdxMaterial_t const *material,
                               mdxMaterialLayer_t const *layer, uint32_t frame);
 texture_t const *MDLX_EntitySkin(renderEntity_t const *entity, mdxModel_t const *model, uint32_t *slot);
