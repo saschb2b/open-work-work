@@ -381,11 +381,80 @@ jobs:
           make -j"$(sysctl -n hw.ncpu)" BUILD=release FFMPEG=1 WERROR=1
           OWW_VERSION="$VERSION" EOS="${EOS:-0}" EOS_CONFIG_FILE=data/eos/eos.cfg test-macos
 
+  android:
+    needs: candidate
+    env:
+      TAG: ${{ needs.candidate.outputs.tag }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ needs.candidate.outputs.sha }}
+      - name: Release tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$TAG is not a release tag vX.Y.Z" >&2; exit 1; }
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/android-sdk
+      # Always build and verify the APK in CI, but never attach an unsigned or debug-signed APK to a GitHub Release
+      # when ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD is not configured.
+      - name: Build and sign the Android APK
+        id: apk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            keystore="$RUNNER_TEMP/android-release.keystore"
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$keystore"
+            args=(--game --release --version "$VERSION" --out dist --keystore "$keystore" --keystore-pass env:ANDROID_KEYSTORE_PASSWORD)
+            if [ -n "$ANDROID_KEY_ALIAS" ]; then
+              args+=(--key-alias "$ANDROID_KEY_ALIAS")
+            fi
+            python3 tools/android/build_probe.py "${args[@]}"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=No Android release key::ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD is not set; skipping Android APK publication"
+            python3 tools/android/build_probe.py --game --release --allow-debug-sign --version "$VERSION" --out dist
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check APK manifest, libraries and alignment
+        run: |
+          apk="dist/Open-Work-Work-$VERSION-android-arm64.apk"
+          test -s "$apk"
+          badging=$("$ANDROID_HOME/build-tools/35.0.1/aapt2" dump badging "$apk")
+          echo "$badging"
+          grep -q "package: name='io.github.saschb2b.openworkwork'" <<< "$badging"
+          grep -q "versionName='$VERSION'" <<< "$badging"
+          grep -q "launchable-activity: name='io.github.saschb2b.openworkwork.LauncherActivity'" <<< "$badging"
+          if grep -q "application-debuggable" <<< "$badging"; then
+            echo "Release APK must not be debuggable" >&2
+            exit 1
+          fi
+          entries=$(unzip -l "$apk")
+          if grep -q 'librealm_smoke\.so' <<< "$entries"; then
+            echo "Release APK must not bundle librealm_smoke.so" >&2
+            exit 1
+          fi
+          grep -q 'lib/arm64-v8a/libwarcraft3\.so' <<< "$entries"
+          grep -q 'lib/arm64-v8a/libSDL2\.so' <<< "$entries"
+          grep -q 'lib/arm64-v8a/libmpqcheck\.so' <<< "$entries"
+      - uses: actions/upload-artifact@v7
+        if: steps.apk.outputs.signed == 'true'
+        with:
+          name: android
+          compression-level: 0
+          path: dist/Open-Work-Work-${{ env.VERSION }}-android-arm64.apk
+          if-no-files-found: error
+
   publish:
-    needs: [candidate, quality, linux, windows, macos]
+    needs: [candidate, quality, linux, windows, macos, android]
     if: >-
       !cancelled() && needs.candidate.result == 'success' &&
       needs.linux.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success' &&
+      needs.android.result == 'success' &&
       (github.event_name == 'push' || inputs.publish ||
        (github.event_name == 'pull_request' && needs.quality.result == 'success'))
     env:
@@ -404,7 +473,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-          pattern: "@(linux|windows|macos)"
+          pattern: "@(linux|windows|macos|android)"
       - name: Check the Windows ZIP with the installed and current updaters
         run: bash dist-scripts/windows/check_update.sh "dist/open-work-work-${TAG#v}-windows-x64.zip"
       - name: Update manifest
@@ -414,11 +483,18 @@ jobs:
         working-directory: dist
         run: |
           v=${TAG#v}
-          sha256sum "Open-Work-Work-$v-x86_64.AppImage" "Open-Work-Work-$v-Setup.exe" \
-            "Open-Work-Work-$v-macos-arm64.dmg" \
-            "open-work-work-$v-linux-x86_64.tar.gz" "open-work-work-$v-windows-x64.zip" \
-            "open-work-work-$v-macos-arm64.zip" ffmpeg-*-source.tar.xz \
-            update.json > SHA256SUMS.txt
+          files=(
+            "Open-Work-Work-$v-x86_64.AppImage"
+            "Open-Work-Work-$v-Setup.exe"
+            "Open-Work-Work-$v-macos-arm64.dmg"
+            "open-work-work-$v-linux-x86_64.tar.gz"
+            "open-work-work-$v-windows-x64.zip"
+            "open-work-work-$v-macos-arm64.zip"
+          )
+          if [ -f "Open-Work-Work-$v-android-arm64.apk" ]; then
+            files+=("Open-Work-Work-$v-android-arm64.apk")
+          fi
+          sha256sum "${files[@]}" ffmpeg-*-source.tar.xz update.json > SHA256SUMS.txt
       # The players' notes: docs/releases/TAG.md with its pictures at the tag, else the CHANGELOG's
       # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").
       - name: Release notes

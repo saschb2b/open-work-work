@@ -35,7 +35,8 @@ class Routing(unittest.TestCase):
     def test_build_paths_and_incomplete_lists_request_every_platform(self):
         full = {"code": "true", "full": "true"}
         for path in ["Makefile", "games/warcraft-3/game.mk", "common/macos.c", "common/sys_parent.c", "port/web/main.c",
-                     "dist-scripts/windows/package.sh", ".github/workflows/ci.yml", "tools/ci/apt-packages.txt"]:
+                     "dist-scripts/windows/package.sh", ".github/workflows/ci.yml", "tools/ci/apt-packages.txt",
+                     "tools/android/build_probe.py", "packaging/android/GameManifest.xml"]:
             with self.subTest(path=path):
                 self.assertEqual(self.scope("pull_request", "common/net.c\n" + path, 2), full)
         self.assertEqual(self.scope("pull_request", "docs/page.md", 3000), full)
@@ -48,7 +49,7 @@ class Routing(unittest.TestCase):
         self.assertIn("github.event.pull_request.number", CI.split("jobs:")[0])
         self.assertIn("github.event_name == 'push' && github.ref", CI.split("jobs:")[0])
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", CI)
-        for job in ("changes", "scripts", "lint", "docs", "test", "release-linux", "windows", "macos", "browser"):
+        for job in ("changes", "scripts", "lint", "docs", "test", "release-linux", "windows", "macos", "android", "browser"):
             section = CI.split(f"\n  {job}:\n")[1].split("    runs-on:")[0]
             if job == "test":
                 # Only a draft skips the job: a skipped job's name is never evaluated, so a skipped ready PR would
@@ -100,7 +101,7 @@ class ReleaseGate(unittest.TestCase):
         self.jobs = [{"name": name, "conclusion": "success"} for name in (
             "scripts (shellcheck, actionlint)", "lint (make lint)", "docs (mkdocs --strict)",
             "build and test (Linux)", "release build (Linux)", "release build (Windows)",
-            "browser (WebAssembly)", "release build (macOS)")]
+            "browser (WebAssembly)", "release build (macOS)", "release build (Android)")]
 
     def gh(self, *args):
         if args[:2] == ("run", "list"):
@@ -149,8 +150,8 @@ class ReleaseGate(unittest.TestCase):
         candidate = workflow.split("  candidate:\n")[1].split("  linux:\n")[0]
         self.assertIn("oww.py release-check", candidate)
         self.assertIn("if: github.event_name == 'push' || inputs.publish", candidate)
-        self.assertEqual(workflow.count("needs: candidate"), 3)
-        self.assertEqual(workflow.count("ref: ${{ needs.candidate.outputs.sha }}"), 4)
+        self.assertEqual(workflow.count("needs: candidate"), 4)
+        self.assertEqual(workflow.count("ref: ${{ needs.candidate.outputs.sha }}"), 5)
 
 
 if __name__ == "__main__":

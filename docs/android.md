@@ -2,12 +2,80 @@
 
 ## Scope
 
-The first target is Warcraft III on an arm64 Android tablet using SDL2 and GLES3.
+The target is Warcraft III on ARM64 Android gaming handhelds, tablets, and phones (Android 8 / API 26+) using SDL2 and GLES3.
 `make android-probe` builds a standalone production-shader diagnostic.
-`make android-warcraft3` builds the full Warcraft III runtime and a platform MPQ importer.
-Retail game data is supplied by the user and is never included in either APK.
+`make android-warcraft3` builds the full Warcraft III debug runtime and a platform MPQ importer.
+Signed release APKs (`Open-Work-Work-X.Y.Z-android-arm64.apk`) are built with `tools/android/build_probe.py --game --release`
+and published in GitHub Releases when signing secrets are configured.
+Retail game data is supplied by the user and is never included in any APK.
 See [iPad packaging](https://github.com/saschb2b/open-work-work/blob/main/packaging/ipad/README.md) for the existing mobile module/source split and
 [renderer platforms](build-and-renderer-platforms.md) for the GLES3 contract.
+
+## Handheld installation and controller use
+
+1. Download `Open-Work-Work-X.Y.Z-android-arm64.apk` from [GitHub Releases](https://github.com/saschb2b/open-work-work/releases/latest)
+   or the [download page](https://saschb2b.github.io/open-work-work/download/#android), open it on the device, and allow
+   installs from your browser or file manager once when prompted (or install over USB with `adb install -r`).
+2. Copy your Warcraft III 1.29.2 Legacy MPQ files (`War3.mpq`, `War3Local.mpq`, and optionally `War3x.mpq` and
+   `War3xLocal.mpq`) onto the device's storage or SD card.
+3. Open **Open Work Work** from the app drawer or an Android TV / handheld leanback launcher (the APK ships adaptive
+   launcher icons, a 320×180 leanback banner, `LEANBACK_LAUNCHER` metadata, optional `android.hardware.gamepad` support,
+   and `sensorLandscape` orientation).
+4. In `LauncherActivity`, use the **D-pad** to highlight **Import Warcraft III MPQs**, **Play Reign of Chaos**, or
+   **Play The Frozen Throne**, **A** to confirm, and **B** / **Back** to exit when idle.
+5. In `GameActivity`, SDL2 passes handheld, USB, and Bluetooth controllers directly to the engine's
+   [gamepad controls](games/warcraft-3/gamepad-controls.md). The activity keeps the screen awake (`FLAG_KEEP_SCREEN_ON`),
+   remaps Linux `hid-nintendo` D-pad scan codes (`0x220`–`0x223`) so Joy-Cons work under SDL2, and traps Android's
+   hardware/gesture Back button (`SDL_ANDROID_TRAP_BACK_BUTTON=1` → `SDLK_AC_BACK` → `K_ESCAPE`) so Back cancels orders
+   or backs out of menus instead of terminating a match.
+
+## Release APK builds and signing
+
+CI and Release install the pinned Linux SDK (`platforms;android-35`, `build-tools;35.0.1`, `ndk;28.2.13676358`) and
+`SDL2-2.32.10` (SHA-256 `5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165`) via
+`tools/android/setup_sdk.sh` (reused by `.github/actions/android-sdk/action.yml`).
+
+Build a signed release APK locally:
+
+```sh
+bash tools/android/setup_sdk.sh
+python3 tools/android/build_probe.py --game --release --version 0.18.0 \
+  --keystore /path/to/release.keystore \
+  --keystore-pass env:ANDROID_KEYSTORE_PASSWORD \
+  --key-alias openworkwork --out dist
+```
+
+Release mode (`--release`):
+
+- Patches the staged manifest to `android:debuggable="false"`, sets `android:versionName="X.Y.Z"` and monotonic
+  `android:versionCode` (`major * 10000 + minor * 100 + patch`), and strips `<instrumentation>` (`ImportTests`).
+- Bakes `OWW_VERSION` into `BZ_VERSION`, compiles and links the committed Open Work Work icons and leanback banner
+  under `packaging/android/res/` via `aapt2 compile` / `aapt2 link`, and omits `ImportTests.java` and `librealm_smoke.so`.
+- Writes `Open-Work-Work-X.Y.Z-android-arm64.apk` and checks both `apksigner verify --verbose` and `zipalign -c -P 16 4`.
+- Refuses to sign without `--keystore` and `--keystore-pass` unless `--allow-debug-sign` is passed explicitly for
+  non-release CI verification.
+
+Android requires every update to carry the same signing certificate (uninstalling removes app-private `files/data/`
+archives and `files/user/` saves). Generate the release keystore once outside the repository and store it in GitHub
+Actions secrets:
+
+```sh
+keytool -genkeypair -v -keystore oww-release.keystore -alias openworkwork \
+  -keyalg RSA -keysize 4096 -validity 36500
+base64 -w0 oww-release.keystore   # store as ANDROID_KEYSTORE_BASE64
+```
+
+| GitHub Actions secret | Required | Purpose |
+|---|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Yes, to publish APK | Base64-encoded release keystore (`.jks` / `.p12`) |
+| `ANDROID_KEYSTORE_PASSWORD` | Yes, to publish APK | Keystore password passed to `apksigner` via environment variable |
+| `ANDROID_KEY_ALIAS` | Optional | Key alias when the keystore holds multiple entries |
+
+If `ANDROID_KEYSTORE_BASE64` or `ANDROID_KEYSTORE_PASSWORD` is absent during a release run, `.github/workflows/release.yml`
+still builds and verifies the release-mode APK with an ephemeral debug key, emits a workflow warning, and skips
+uploading/attaching the APK so an unsigned or debug-signed build never reaches a public GitHub Release.
+Run `make test-android-build` (`tests/test_android_build.py`) to verify version codes, manifest patching, icon assets,
+and signing guards without an Android SDK.
 
 Keep SDK downloads, AVD images, logs, and screenshots under ignored `build/android/`.
 Run commands from the repository root. Set `JAVA_HOME` to an installed JDK supported by the SDK tools

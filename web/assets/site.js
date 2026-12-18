@@ -1,6 +1,6 @@
 /* Open Work Work — shared site behaviors:
  *  - Match the launcher screenshot and poster to the homepage scene
- *  - Visitor OS detection (Windows, macOS, Steam Deck, Linux)
+ *  - Visitor OS detection (Windows, macOS, Steam Deck, Linux, Android)
  *  - Mobile navigation toggle
  *  - Hero showcase switcher & screenshot lightbox
  *  - Live GitHub latest release tag hydration
@@ -10,13 +10,14 @@
 window.OWW = (() => {
   const REPO = 'saschb2b/open-work-work';
 
-  const PLATFORMS = { windows: 'Windows', macos: 'macOS', deck: 'Steam Deck', linux: 'Linux' };
+  const PLATFORMS = { windows: 'Windows', macos: 'macOS', deck: 'Steam Deck', linux: 'Linux', android: 'Android' };
 
   function detectPlatform() {
     const ua = navigator.userAgent || '';
     const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
     if (/steamos|steam deck/i.test(ua) || (/valve steam/i.test(ua) && /linux|x11/i.test(ua))) return 'deck';
-    if (/android|iphone|ipad|ipod|cros/i.test(ua) || (/mac/i.test(plat) && navigator.maxTouchPoints > 1)) return null;
+    if (/android/i.test(ua)) return 'android';
+    if (/iphone|ipad|ipod|cros/i.test(ua) || (/mac/i.test(plat) && navigator.maxTouchPoints > 1)) return null;
     if (/win/i.test(plat) || /windows/i.test(ua)) return 'windows';
     if (/mac/i.test(plat) || /mac os x/i.test(ua)) return 'macos';
     if (/linux|x11/i.test(plat) || /linux|x11/i.test(ua)) return 'linux';

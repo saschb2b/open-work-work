@@ -135,9 +135,10 @@ Warcraft III assets and game data, plus the repository's own checks.
   `make test-wc3-campaign-complete`.
 - `make_stress_map.py`: a Footmen Frenzy-style stress map from your own install, or with `--bench N` a fixed
   render scene of N units ([long spawn games](../docs/games/warcraft-3/long-spawn-games.md#measuring-it)).
-- `make_app_icon.py`: generates `dist-scripts/windows/open-work-work.ico`, `dist-scripts/linux/open-work-work.png`, and
-  `share/open-work-work-icon.png` from `docs/images/open-work-work-icon.png`
-  (Pillow; run by hand, the results are committed; [icon and program name](../docs/windows-build.md#icon-and-program-name)).
+- `make_app_icon.py`: generates `dist-scripts/windows/open-work-work.ico`, `dist-scripts/linux/open-work-work.png`,
+  `share/open-work-work-icon.png`, and `packaging/android/res/` launcher icons and leanback banner from
+  `docs/images/open-work-work-icon.png` (Pillow; run by hand, the results are committed;
+  [icon and program name](../docs/windows-build.md#icon-and-program-name), [Android](../docs/android.md)).
 - `ci/`: the Ubuntu package list CI installs and a Dockerfile with the same environment.
 
 See [AGENTS.md](../AGENTS.md#build-and-verify).
@@ -173,7 +174,7 @@ below this index.
 | `mkdocs_editor_nav.py` | The mkdocs hook that builds the editor section of the wiki |
 | `prepare_sc2api_proto.py` | Blizzard's s2client-proto schemas made buildable here |
 | `unity_shards.awk` | The Makefile's split of a unity module into parallel shards ([parallel unity shards](../docs/build-and-renderer-platforms.md#parallel-unity-shards)) |
-| `build-windows.ps1`, `ipad/`, `android/`, `docker-sandbox/` | Platform builds and the development sandbox ([Windows](../docs/windows-build.md), [iPad](../packaging/ipad/README.md), [Android](../docs/android.md), [sandbox](../docs/docker-sandbox-dependencies.md)) |
+| `build-windows.ps1`, `ipad/`, `android/`, `docker-sandbox/` | Platform builds and the development sandbox (`android/build_probe.py`, `android/setup_sdk.sh`, `make test-android-build`; [Windows](../docs/windows-build.md), [iPad](../packaging/ipad/README.md), [Android](../docs/android.md), [sandbox](../docs/docker-sandbox-dependencies.md)) |
 
 ## `ability_audit`
 

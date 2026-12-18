@@ -14,14 +14,14 @@ static bool move_row_slot(edict_t *ent, vec2_t *mid, vec2_t along, float radius)
     if (G_CanRepositionUnitAt(ent, mid)) return true;
     float const cell = CM_PathCellWorldSize();
     for (float distance = cell; distance <= radius; distance += cell) {
-        vec2_t const near = Vector2_mad(mid, distance / cell, &along);
-        vec2_t const far = Vector2_mad(mid, -distance / cell, &along);
-        if (G_CanRepositionUnitAt(ent, &near)) {
-            *mid = near;
+        vec2_t const near_pos = Vector2_mad(mid, distance / cell, &along);
+        vec2_t const far_pos = Vector2_mad(mid, -distance / cell, &along);
+        if (G_CanRepositionUnitAt(ent, &near_pos)) {
+            *mid = near_pos;
             return true;
         }
-        if (G_CanRepositionUnitAt(ent, &far)) {
-            *mid = far;
+        if (G_CanRepositionUnitAt(ent, &far_pos)) {
+            *mid = far_pos;
             return true;
         }
     }

@@ -2326,6 +2326,7 @@ static keyCode_t CL_SDLKeyToKeyCode(int sym) {
         { SDLK_KP_ENTER, K_ENTER },
         { SDLK_LALT, K_LALT }, { SDLK_RALT, K_RALT },
         { SDLK_PRINTSCREEN, K_PRINTSCREEN },
+        { SDLK_AC_BACK, K_ESCAPE },
     };
     if (sym >= SDLK_F1 && sym <= SDLK_F12)
         return (keyCode_t)(K_F1 + (sym - SDLK_F1));
@@ -3690,6 +3691,7 @@ TEST(client_input, unmapped_sdl_keys_do_not_alias_ascii_or_aux) {
     T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_1), 0);
     T_EQ(CL_SDLKeyToKeyCode(SDLK_LSHIFT), 0);
     T_EQ(CL_SDLKeyToKeyCode(0xE4), 0); /* German 'ä'; must not alias K_AUX8 */
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_AC_BACK), K_ESCAPE); /* Android hardware/gesture Back */
 }
 
 /* Shift+Enter opens the second editor (messagemode2): only the prompt the game authored for it (value 1) shows, and
