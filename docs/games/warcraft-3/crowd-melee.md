@@ -163,6 +163,8 @@ the first 2.5 s, where 1.29.2 made 1.
   walker's, no slower, and not blocked for `MOVE_CLOSE_UP_PINNED` (2 s). The mate's heading counts, not its goal: an
   outer Footman going round its block's standing front walks across the leg's line, the way the inner one behind it
   wants to go.
+- **Nobody queues behind a mate that has arrived:** one parked or stalled at the crowd on its point is walked round.
+  Queued behind it, a stream of reinforcements stood in a [single file](crowd-stream.md#the-single-file).
 
 ## The front
 

@@ -81,7 +81,8 @@ Per the owner `beyond-retail` design decision on [#2829](https://github.com/sasc
     `MOVE_CROWD_PARKED` hold (`S_MoveAttackMoveParkedHold`): they keep `attackmove_waypoint`, run autocast and
     acquisition scans every tick, skip detour A* and steering, and probe for a clear full-body-width forward lane once
     every `MOVE_CROWD_RECHECK_MS` (500 ms, staggered by entity number). If a Shift-queued order follows an `Attack-Move`,
-    settling at the crowded waypoint advances the queue cleanly.
+    settling at the crowded waypoint advances the queue cleanly. Later arrivals walk round a parked unit instead of
+    queueing behind it ([reinforcement streams](crowd-stream.md)).
 - **Detour A* suppression and backoff.** Point walkers contacting a settled ally for their own destination skip
   `move_wait_at_blocker` path requeues and `move_idle_detour_steer` A* entirely. Repeated stalled point-order detours
   near a settled crowd back off exponentially from `500 ms` to `MOVE_CROWD_DETOUR_MAX_MS` (`2000 ms`) with per-entity
