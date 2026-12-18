@@ -805,12 +805,13 @@ bool G_CancelTargetMode(edict_t *clent) {
     gi.Write(PF_ENTITY, &(entityState_t){0});
     gi.unicast(clent);
     memset(&client->menu, 0, sizeof(client->menu));
-    Get_Commands_f(clent);
+    if (!S_SpellBookResumeFromTargetMode(clent)) Get_Commands_f(clent);
     return true;
 }
 
 static void G_PrepareUnitShortcut(edict_t *clent) {
     if (!clent || !clent->client) return;
+    S_SpellBookClearClient(clent);
     G_CancelBuildPlacement(clent);
     G_CancelTargetMode(clent);
 }
@@ -910,14 +911,14 @@ CLIENTCOMMAND(Select) {
         client->menu.order_queued = false;
         /* Warsmash keeps a target command armed while Shift is held so the
          * player can click several waypoints/targets without reopening it. */
-        if (accepted && !queued) Get_Commands_f(clent);
+        if (accepted && !queued) S_SpellBookAfterTargetCast(clent);
     } else {
         if (S_SpellEntityTargetMode(clent)) {
             uint32_t number;
             if (argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !G_ClickTarget(client, number))
                 return;
             bool accepted = S_SpellEntityTarget(clent, &globals.edicts[number]);
-            if (accepted) Get_Commands_f(clent);
+            if (accepted) S_SpellBookAfterTargetCast(clent);
             return;
         }
         if (S_SpellPointTargetMode(clent)) {
@@ -927,7 +928,7 @@ CLIENTCOMMAND(Select) {
                 return;
             edict_t *target = &globals.edicts[number];
             bool accepted = S_SpellPointTargetEntity(clent, target);
-            if (accepted) Get_Commands_f(clent);
+            if (accepted) S_SpellBookAfterTargetCast(clent);
             return;
         }
 #ifdef WC3_DEBUG_MINING
@@ -1104,7 +1105,7 @@ CLIENTCOMMAND(Focus) {
     if (G_TargetModeActive(client)) {
         if (client->menu.on_entity_selected &&
             client->menu.on_entity_selected(clent, target)) {
-            Get_Commands_f(clent);
+            S_SpellBookAfterTargetCast(clent);
         }
         return;
     }
@@ -1159,7 +1160,7 @@ CLIENTCOMMAND(Point) {
         client->menu.order_queued = queued;
         accepted = client->menu.on_location_selected(clent, &loc);
         client->menu.order_queued = false;
-        if (accepted && !queued) Get_Commands_f(clent);
+        if (accepted && !queued) S_SpellBookAfterTargetCast(clent);
     }
 }
 
@@ -1355,6 +1356,7 @@ CLIENTCOMMAND(Button) {
         classname = ability_name;
         ability_off = true;
     }
+    if (S_SpellBookDispatchCommand(clent, classname, ability_off, queued)) return;
     ability = FindAbilityForCommand(classname);
     if (S_AbilityHasCommand(ability)) {
         client->menu.ability_item = NULL;

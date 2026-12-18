@@ -625,7 +625,17 @@ void G_ActorRestoreAttack(edict_t *ent) {
 
 bool G_ActorRemoveSkill(edict_t *ent, uint32_t code) {
     int32_t index;
-    if (!ent || !code || !actor_has_skill(ent, code)) return false;
+    if (!ent || !code) return false;
+    if (!actor_has_skill(ent, code)) {
+        if (!S_SpellBookOwnsContained(ent, code)) return false;
+        G_InitUnitState(ent);
+        if (ARRAY_COUNT(ent->unit_state->overrides.removed) >= MAX_ABILITIES ||
+            !skill_add(ent->unit_state->overrides.removed, &ARRAY_COUNT(ent->unit_state->overrides.removed), code))
+            return false;
+        S_SpellBookRemoveContained(ent, code);
+        S_SpellForgetUnitCooldowns(ent, code);
+        return true;
+    }
     if (S_IsBuildAbilityCode(code)) code = BZ_NEUTRAL_BUILD;
     G_InitUnitState(ent);
     index = skill_index(ent->unit_state->overrides.added, ARRAY_COUNT(ent->unit_state->overrides.added), code);

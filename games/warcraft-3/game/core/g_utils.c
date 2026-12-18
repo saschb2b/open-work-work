@@ -146,6 +146,7 @@ void G_FreeEdict(edict_t *ent) {
      * edict and its pooled state can be reused; a prior StoreUnit snapshot is
      * a value copy and remains independent of these live item handles. */
     G_ReleaseInventoryOnUnitRemoval(ent);
+    S_SpellBookFreeEdict(ent);
     /* Direct JASS RemoveUnit must release transient construction/upgrade state
      * before the edict is cleared. Forced removal does not grant a player
      * cancellation refund. */

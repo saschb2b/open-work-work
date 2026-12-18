@@ -997,4 +997,24 @@ bool S_UnitHasLifeDrainBuff(edict_t *unit, uint32_t buff);
 
 void possession_projectile_death_think(edict_t *missile);
 
+/* Spell Book (Aspb) container, passive ownership, shared cooldowns, and command-card submenu (s_spellbook.c). */
+BZ_ABILITY_PROC(CAbilitySpellBook);
+bool S_IsSpellBook(uint32_t code);
+cstring_t S_SpellBookOrder(edict_t const *unit, uint32_t book_code);
+uint32_t S_SpellBookCollectContained(edict_t const *unit, uint32_t *codes, uint32_t capacity);
+bool S_SpellBookOwnsContained(edict_t const *unit, uint32_t abilcode);
+uint32_t S_SpellBookAbilityLevel(edict_t const *unit, uint32_t abilcode);
+void S_SpellBookOnLevelChanged(edict_t *unit, uint32_t book_code, uint32_t new_level);
+bool S_SpellBookRemoveContained(edict_t *unit, uint32_t child_code);
+void S_SpellBookOnSpellCooldown(edict_t *caster, uint32_t spell_code, float duration);
+void S_SpellBookFreeEdict(edict_t const *unit);
+void S_SpellBookReset(void);
+void S_SpellBookClearClient(edict_t *clent);
+void S_SpellBookRefresh(edict_t *clent);
+void S_SpellBookButton(edict_t *clent, uint32_t code);
+bool S_SpellBookIsOpen(gameClient_t const *client);
+bool S_SpellBookDispatchCommand(edict_t *clent, cstring_t classname, bool ability_off, bool queued);
+bool S_SpellBookResumeFromTargetMode(edict_t *clent);
+void S_SpellBookAfterTargetCast(edict_t *clent);
+
 #endif

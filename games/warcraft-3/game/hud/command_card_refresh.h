@@ -18,5 +18,6 @@ void G_RefreshCommandCardPreservingMode(edict_t *clent);
 void G_PushClientMenuUISuppress(clientMenuUISuppress_t *scope, edict_t const *clent);
 void G_PopClientMenuUISuppress(clientMenuUISuppress_t const *scope);
 bool G_ClientMenuUISuppressed(edict_t const *clent);
+void G_AddResearchRequirementTooltip(gameCommandButton_t *button, uint32_t research, int32_t required_level);
 
 #endif
