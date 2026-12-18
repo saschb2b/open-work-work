@@ -243,8 +243,8 @@ TEST(wc3_tavern_awaken, dead_hero_is_bought_back_at_once_for_the_awaken_price) {
     awa_restore(f);
 }
 
-/* One gold or one lumber short: the button is greyed, the click is refused, nothing is charged, the hero stays dead.
- * A hero token pays for a new hero only, never for this. */
+/* One gold or one lumber short: the button stays clickable (1.29.2, #2812), the click is refused, nothing is charged,
+ * and the hero stays dead. A hero token pays for a new hero only, never for this. */
 TEST(wc3_tavern_awaken, refused_without_the_gold_or_the_lumber) {
     awaFix_t f = awa_install(awa_misc_stock, &awa_tavern_abilities);
     edict_t *hero = awa_dead_hero(AWA_HERO, 0, 5);
@@ -253,7 +253,7 @@ TEST(wc3_tavern_awaken, refused_without_the_gold_or_the_lumber) {
     f.client->ps.stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] = 1;
     f.client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 679;
     button = awa_button(&f, hero);
-    T_ASSERT(button && button->disabled);
+    T_ASSERT(button && !button->disabled);
     awa_click(&f, hero);
     T_ASSERT(M_IsDead(hero) && G_HeroAwaitsRevival(hero));
     T_EQ(awa_gold(&f), 679);
@@ -262,7 +262,7 @@ TEST(wc3_tavern_awaken, refused_without_the_gold_or_the_lumber) {
     f.client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 680;
     f.client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 159;
     button = awa_button(&f, hero);
-    T_ASSERT(button && button->disabled);
+    T_ASSERT(button && !button->disabled);
     awa_click(&f, hero);
     T_ASSERT(M_IsDead(hero));
     T_EQ(awa_gold(&f), 680);
