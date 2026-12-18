@@ -69,7 +69,7 @@ void G_SendOwnerMinimapAlert(edict_t *ent) {
 static uint32_t wc3_attack_alert_until[MAX_PLAYERS][4];
 
 /* An alert's kind, its index into wc3_attack_alert_until: town or not, own or an ally's, each with its own sound and
- * cooldown. BZ_COMPAT_GUESS: only own unit and town alerts were measured apart; an ally's are assumed apart too. */
+ * cooldown. Measured apart across all four kinds in 1.29.2 (alerts-and-minimap-pings.md#measured-in-1292, #750, #2810). */
 static uint32_t G_AttackAlertKind(bool allied, bool town) { return (allied ? 2 : 0) + town; }
 
 void G_ResetAttackAlerts(void) {
@@ -79,9 +79,9 @@ void G_ResetAttackAlerts(void) {
 static bool G_AttackAlertRecipientInRange(gameClient_t const *recipient, vec2_t const *position) {
     float range = game.constants.attackNotifyRange;
     if (!recipient || !position || range <= 0.0f) return false;
-    /* BZ_COMPAT_GUESS: retail exposes AttackNotifyRange but its exact camera metric is not
-     * documented. Camera-target world distance is the least invasive interpretation and
-     * is isolated here for straightforward replacement after retail capture. */
+    /* BZ_COMPAT_GUESS: 1.29.2 suppresses on-screen attacks (~700..1000 X / >850 Y at default zoom) independently of
+     * AttackNotifyRange=3000, while cross-kind alerts within 350 world units are also suppressed. Keep camera-target
+     * distance here until viewport-frustum suppression and AttackNotifyRange's exact boundary are wired. */
     return Vector2_distance(&recipient->camera.state.position, position) < range;
 }
 
@@ -101,47 +101,6 @@ static void G_AttackAlertCommitCooldown(gameClient_t const *recipient, uint32_t 
     wc3_attack_alert_until[recipient->ps.number][kind] = G_Time() + (uint32_t)(wait * 1000.0f);
 }
 
-/* Replace the one retail %s player-name token without treating map data as a C
- * printf format string. Unknown percent sequences remain literal. */
-static cstring_t G_AttackAlertFormatAdvisor(cstring_t source, cstring_t player_name) {
-    static char formatted[4][MAX_GAMECACHE_STRING];
-    static uint32_t cursor;
-    char *out = formatted[cursor++ & 3];
-    char *write = out;
-    size_t remaining = sizeof(formatted[0]);
-
-    if (!source || !source[0]) return NULL;
-    while (*source && remaining > 1) {
-        if (source[0] == '%' && source[1] == 's') {
-            cstring_t name = player_name ? player_name : "";
-            size_t count = MIN(strlen(name), remaining - 1);
-            memcpy(write, name, count);
-            write += count;
-            remaining -= count;
-            source += 2;
-            continue;
-        }
-        *write++ = *source++;
-        remaining--;
-    }
-    *write = '\0';
-    return out;
-}
-
-static void G_AttackAlertShowAllyUnitAdvisor(gameClient_t *recipient, gameClient_t const *owner) {
-    /* CommandStrings has a commented-out AdvisorStrings header, so the stock key is under Errors. */
-    cstring_t text = FindConfigValue("AdvisorStrings", "Allyunderattack");
-    if (!text || !text[0]) text = FindConfigValue("Errors", "Allyunderattack");
-    if (!text || !text[0]) return;
-    text = G_AttackAlertFormatAdvisor(G_LevelString(text), owner && owner->ps.name ? owner->ps.name : "");
-    if (!text) return;
-    edict_t *clent = G_GetPlayerEntityByNumber(recipient->ps.number);
-    if (!clent || !clent->client) return;
-
-    /* BZ_COMPAT_GUESS: a positive retail alert for an allied unit still needs a direct capture. */
-    UI_ShowTransientText(clent, NULL, text, UI_MessageDuration(text));
-}
-
 static void G_AttackAlertPlaySound(gameClient_t *recipient, bool allied, bool town) {
     edict_t *clent;
     cstring_t skin_key, alias;
@@ -154,46 +113,57 @@ static void G_AttackAlertPlaySound(gameClient_t *recipient, bool allied, bool to
     if (clent && alias && alias[0]) G_PlayUISoundForPlayer(clent, alias);
 }
 
+/* Measured in 1.29.2 (#2810): town classification follows authored building status (isbldg), excluding uprooted
+ * Night Elf Ancients, and ignores runtime UnitAddType/UnitRemoveType(UNIT_TYPE_STRUCTURE). */
+static bool G_AttackAlertIsTown(edict_t const *victim) {
+    return G_UnitIsBuilding(victim->class_id) && (!S_AncientHasRootAbility(victim) || S_AncientIsRooted(victim));
+}
+
+/* Measured in 1.29.2 (#2810): allied building alerts require owner->recipient ALLIANCE_HELP_REQUEST and
+ * recipient->owner ALLIANCE_HELP_RESPONSE (neither ALLIANCE_PASSIVE nor ALLIANCE_SHARED_VISION is required).
+ * Allied non-buildings (units, workers, Heroes, computer wave allies) stay silent unless owner->recipient also
+ * grants ALLIANCE_SHARED_ADVANCED_CONTROL. Previously every passive + help-request ally was alerted on unit hits,
+ * spamming Allyunderattack text and pings on custom Hero/TD/AoS maps. */
+static bool G_AttackAlertRecipientEligible(gameClient_t const *owner, gameClient_t const *recipient, bool town) {
+    if (!G_GetPlayerAlliance(&owner->ps, &recipient->ps, ALLIANCE_HELP_REQUEST) ||
+        !G_GetPlayerAlliance(&recipient->ps, &owner->ps, ALLIANCE_HELP_RESPONSE))
+        return false;
+    return town || G_GetPlayerAlliance(&owner->ps, &recipient->ps, ALLIANCE_SHARED_ADVANCED_CONTROL);
+}
+
 static void G_AttackAlertNotify(gameClient_t *recipient, edict_t *victim, bool allied, bool town) {
     color32_t const color = G_MinimapPingColor("PingAttackColor");
     uint32_t const kind = G_AttackAlertKind(allied, town);
     if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, &victim->s.origin2, kind)) return;
     G_AttackAlertPlaySound(recipient, allied, town);
-    /* Own unit, own town, and allied town: retail uses the sound and ping without advisor text (#2073). */
-    if (allied && !town) G_AttackAlertShowAllyUnitAdvisor(recipient, G_GetPlayerClientByNumber(victim->s.player));
+    /* None of the four attack alerts emits advisor text in 1.29.2 (#2073, #2810); previously allied units printed
+     * CommandStrings Allyunderattack ("%s is under attack."). */
     /* An alert opens with the converging wedges (MINIMAP_PING_ALERT, measured, #749); it opened as a plain ping. */
     uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_ALERT;
     G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, flags);
     G_AttackAlertCommitCooldown(recipient, kind);
 }
 
-/* BZ_COMPAT_GUESS: use the resolved normal-weapon hit as the alarm producer. Retail
- * clearly distinguishes attack alarms from arbitrary spell/script damage, but whether a
- * miss/evade should alarm at swing/launch time still needs direct capture. Keeping this
- * entry point out of T_Damage prevents DoT and scripted health damage from alerting. */
+/* BZ_COMPAT_GUESS: use the resolved normal-weapon hit as the alarm producer. Probe 2 (#2810) showed UnitDamageTarget
+ * also alerts in 1.29.2, while keeping this entry point out of T_Damage avoids DoT/spell spam until fully measured. */
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker) {
     gameClient_t *owner;
     bool town;
 
-    if (!victim || !attacker || G_UnitHasFlag(victim, UNIT_FLAG_IGNORE_ALARM) || victim->s.player >= MAX_PLAYERS ||
-        attacker->s.player >= MAX_PLAYERS || victim->s.player == attacker->s.player ||
-        !S_SpellIsEnemy(attacker, victim)) return;
+    if (!victim || !attacker || G_UnitHasFlag(victim, UNIT_FLAG_IGNORE_ALARM) ||
+        victim->s.player >= PLAYER_NEUTRAL_AGGRESSIVE || attacker->s.player >= MAX_PLAYERS ||
+        victim->s.player == attacker->s.player || !S_SpellIsEnemy(attacker, victim)) return;
     owner = G_GetPlayerClientByNumber(victim->s.player);
     if (!owner || owner->ps.number != victim->s.player) return;
 
-    /* BZ_COMPAT_GUESS: the stock skin distinguishes forces/town sounds, but the exact
-     * retail town classifier is not documented. Treat authored buildings as town alerts
-     * for now and keep the decision in one helper-sized expression for later correction. */
-    town = G_UnitIsBuilding(victim->class_id);
+    town = G_AttackAlertIsTown(victim);
     G_AttackAlertNotify(owner, victim, false, town);
 
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *recipient = game.clients + i;
-        if (recipient == owner || recipient->ps.number >= MAX_PLAYERS) continue;
-        /* ALLIANCE_HELP_REQUEST is directional in WC3: the attacked owner chooses
-         * whether this ally receives automatic help-request notifications. */
-        if (!G_GetPlayerAlliance(&owner->ps, &recipient->ps, ALLIANCE_PASSIVE) ||
-            !G_GetPlayerAlliance(&owner->ps, &recipient->ps, ALLIANCE_HELP_REQUEST)) continue;
+        if (recipient == owner || recipient->ps.number >= PLAYER_NEUTRAL_AGGRESSIVE ||
+            recipient->ps.number == attacker->s.player) continue;
+        if (!G_AttackAlertRecipientEligible(owner, recipient, town)) continue;
         G_AttackAlertNotify(recipient, victim, true, town);
     }
 }
