@@ -41,12 +41,40 @@ Priestess 19).
 - `G_UnitLaunchOrigin` (`games/warcraft-3/game/units/g_monster.c`) stores the launch point in model space: `launchY` on +X
   (ahead), `launchX` on -Y. `throw_missile` (`skills/s_attack.c`) carries it through `M_GetEntityMatrix`, the drawn
   model's matrix (turn, scale) on purpose.
-- `fire_rocket` ends with `G_LaunchMissile` (`g_phys.c`) for homing and non-homing Missile Splash shots. The first `SV_Physics_Toss` step runs
+- `fire_rocket` ends with `G_LaunchMissile` (`g_phys.c`) for every attack projectile, including homing missiles,
+  non-homing Missile Splash, `WPN_ARTILLERY`, `WPN_ALINE`, and Attack Ground. The first `SV_Physics_Toss` step runs
   at the damage point. That step hits a target within one frame's flight (`Missilespeed` x 0.1 s) at once, and
-  otherwise moves it one frame. `G_RunEntity` skips the missile on that frame (`spawn_time`), so it steps once a frame
-  from then on. Flight is therefore whole frames, hit on the frame its remaining distance is under one step.
-- Artillery and line weapons aimed at a point (`AI_PROJECTILE_FIXED_TARGET`) still take their first step in
-  `G_RunEntities`, on the launch frame or the next.
+  otherwise moves it one frame. `G_RunEntity` skips the missile on that frame (`G_MissileLaunchedNow`), so it steps
+  once a frame from then on. Flight is therefore whole frames, hit on the frame its remaining distance is under one step.
+- Fixed-target attack projectiles (`AI_PROJECTILE_FIXED_TARGET` with `artillery_t`: `WPN_ARTILLERY`, `WPN_ALINE`,
+  Attack Ground, and non-homing `WPN_MSPLASH`) advance by 2D planar distance (`hypotf(dir.x, dir.y)`) and interpolate
+  height over the same map distance, matching 1.29.2's `2D_distance / Missilespeed` flight independent of `launchZ`
+  or `Missilearc`.
+
+## Artillery and Missile Splash aiming (measured in 1.29.2)
+
+Measured in retail 1.29.2 (December 2026, flat `maptool -newmap` probes with `ReactionDelay=0`, paused 0-collision
+detectors placed after release via `SetUnitX`/`SetUnitY`, and runners at speed 270 and 350; [#2816](https://github.com/saschb2b/open-work-work/issues/2816)):
+
+| Weapon / unit | `MissileHoming` | Target motion | Aim point in 1.29.2 | Flight time |
+| --- | --- | --- | --- | --- |
+| `artillery` (`hctw`, `hmtm`, `ocat`, `umtw`) | 0 or 1 | Perp, approaching, receding | Exact release-time position (no lead; dodged target takes 0) | `2D_distance / Missilespeed` |
+| `aline` (`ebal`) | 0 or 1 | Perp | Exact release-time position (no lead; dodged target takes 0) | `2D_distance / Missilespeed` |
+| `msplash` (custom `hctw` copy) | 0 | Perp (speed 350 vs missile 700) | Quadratic intercept (`+253.5` u ahead; escaped primary takes `Qfact`) | `2D_intercept / Missilespeed` (`0.721 s`) |
+| `msplash` (`Edmm`, custom `hctw` copy) | 1 | Perp walking | Follows walking target directly (no lead; `0.900 s` pursuit) | Pursuit |
+
+- **2D planar flight on `hctw` (`launchZ = 160`, `Missilespeed = 700`):** stationary targets at 128, 250, and 500
+  landed in `0.186 s`, `0.360 s`, and `0.716 s` after release (exact `d2d / 700`: `0.183`, `0.357`, `0.714`; 3D
+  distances would be `0.293`, `0.424`, `0.750`). Setting `Missilearc` to `0.0` vs `0.7` did not change flight time.
+- **Why Open Work Work missed running enemies:** before #2816, fixed-target artillery used 3D distance, skipped
+  `G_LaunchMissile` (adding 0 or 100 ms depending on edict slot order), and skipped sub-tick `part` interpolation in
+  `splash_distance` — landing 150–250 ms late behind a running Footman (`dy = 300`, speed 270), turning a 1.29.2 hit
+  into a complete miss.
+- **Windup `RngBuff` and tower retargeting:** in 1.29.2, a pending ranged windup survives target movement up to
+  `range + RngBuff` on both towers (`hctw`, `hgtw`) and mobile artillery (`hmtm`), cancels past `range + RngBuff`, and
+  cancels if the target enters `minRange`. When an auto-acquired target leaves max range or enters `minRange`, a tower
+  retargets the next in-range enemy on its cooldown cadence (`+0.11 s` after cooldown end) rather than waiting for a
+  500 ms idle scan.
 
 For a non-homing Missile Splash attack, `splash_aim` stores the point reached on the first 5 ms
 flight step past the intercept. To measure it in [Wintermaul](tower-defense.md), put paused scouts
@@ -75,5 +103,6 @@ hundredths (damage points round up to a tick, see [how often a unit swings](atta
 
 The Archer at 150 is about 89 from its launch point against its 90 step, at the border, and here it takes one step.
 
-Test: `games/warcraft-3/game/tests/t_missile_launch_point.c` (`tools/oww.py test wc3-engine
-'wc3_missile_launch_point*'`).
+Tests: `games/warcraft-3/game/tests/t_missile_launch_point.c` (`tools/oww.py test wc3-engine
+'wc3_missile_launch_point*'`) and `games/warcraft-3/game/tests/t_artillery_flight.c` (`tools/oww.py test wc3-engine
+'wc3_artillery_flight*'`).
