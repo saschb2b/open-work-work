@@ -2,6 +2,7 @@
  * ui/screens/game_setup.c - LAN game lobby/player setup screen.
  */
 
+#include <ctype.h>
 #include <stdlib.h>
 
 #ifndef _WIN32
@@ -30,8 +31,8 @@
 #include "common/difficulty.h"
 #include "common/game_options.h"
 
-#define GAME_SETUP_CHAT_LINE 160 // bytes; one chat line with its colour codes, longer ones are cut; ChatTextArea's
-                                 // TextAreaMaxLines decides how many lines it keeps
+#define GAME_SETUP_CHAT_LINE 384 // bytes; one chat line with colour tags (64-byte speaker + 256-byte text + |c/|r);
+                                 // ChatTextArea's TextAreaMaxLines decides how many lines it keeps
 #define GAME_SETUP_COLORS MAP_WIDE_PLAYER_SLOTS // team colours; a slot steps through TeamColor00-23, one per player of a
                                                 // 1.29 map; the neutrals' 24-27 are not offered
 #define GAME_SETUP_WATCH_ROWS 12 // lobby rows; 1.29.2's LAN lobby under Full Observers or Referees has 12, the map's
@@ -120,6 +121,12 @@ typedef struct {
     frameDef_t *cancel_button;
     frameDef_t *team_container;
     bool applying_lobby;
+    bool focus_chat;       /* focus ChatEditBox on first draw after entering a network lobby (GameChatroom TabFocusDefault) */
+    bool have_lobby_state; /* false until the first svc_lobby_setup snapshot seeds seated[] without spurious join lines */
+    struct {
+        bool present;
+        UINAME name;
+    } seated[MAX_CLIENTS]; /* human clients present in the last svc_lobby_setup snapshot, keyed by client slot */
     bool starting;       /* the server's start countdown runs (svc_lobby_setup): the screen is locked */
     uint32_t countdown;  /* its last line, BZ_LOBBY_COUNTDOWN_FROM..1; 0 before the first */
     uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
@@ -175,6 +182,7 @@ static bool GameSetup_LoadScreen(void) {
         (setup.slots[0].frames.PlayerSlot && UI_FindFrame("CreateGamePlayerSlot0") != setup.slots[0].frames.PlayerSlot)) {
         memset(&setup, 0, sizeof(setup));
     }
+    ok = UI_EnsureFDF("UI\\FrameDef\\NetworkStrings.fdf") && ok;
     ok = GameChatroom_Load(&setup.frames) && ok;
     ok = AdvancedOptionsDisplay_Load(&setup.summary) && ok;
     ok = TeamSetup_Load(&setup.team_setup) && ok;
@@ -388,20 +396,86 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     GameSetup_UpdateArrow(row->frames.HandicapMenu, NULL, false);
 }
 
-/* One line into GameChatroom's TEXTAREA, which keeps its TextAreaMaxLines (128) and scrolls them (issue #524: a TEXT
- * child of 16 lines ran past the box's bottom, the newest behind the edit field). Each line carries its own |c; the
- * area's white is what a line's |R returns to, as in retail's lobby chat ("Game starting in |R5": a white number). */
-void GameSetup_AddChatMessage(cstring_t text, bool own) {
+/* Resolve a WC3 chat colour prefix from NetworkStrings.fdf, falling back only when a minimal fixture omits it. */
+static cstring_t GameSetup_ChatColor(cstring_t key, cstring_t fallback) {
+    cstring_t const value = UI_GetString(key);
+    return value && value[0] == '|' && (value[1] == 'c' || value[1] == 'C') ? value : fallback;
+}
+
+static bool GameSetup_HasLeadingColor(cstring_t text) {
+    if (!text || text[0] != '|' || (text[1] != 'c' && text[1] != 'C')) return false;
+    FOR_LOOP(i, 8) if (!isxdigit((unsigned char)text[2 + i])) return false;
+    return true;
+}
+
+/* Clears ChatTextArea history, any unsent ChatEditBox draft, and prior lobby occupancy tracking across sessions
+ * (#2781: frame trees survive across lobby visits, so stale chat lines persisted into the next lobby). */
+static void GameSetup_ClearChat(void) {
+    UI_TextAreaClear(setup.frames.ChatTextArea);
+    if (setup.frames.ChatEditBox) UI_SetEditValue(setup.frames.ChatEditBox, "");
+    setup.have_lobby_state = false;
+    memset(setup.seated, 0, sizeof(setup.seated));
+}
+
+/* Retail 1.29.2 CGameChatroom emits NETMESSAGE_PLAYERJOINED/LEFT (grey #AAAAAA) as players join or leave a lobby.
+ * Track occupancy by client index rather than slot row so moving seats between forces emits no spurious notice. */
+static void GameSetup_AnnounceLobbyOccupancy(lobbyState_t const *state) {
+    struct { bool present; UINAME name; } now[MAX_CLIENTS] = { 0 };
+    uint32_t const local_client = state->local_slot < state->slot_count ? state->slots[state->local_slot].client : MAX_CLIENTS;
     char line[GAME_SETUP_CHAT_LINE];
 
-    if (setup.skirmish || !text || !text[0] || !setup.frames.ChatTextArea) {
-        return;
+    FOR_LOOP(i, MIN(state->slot_count, (uint32_t)MAX_PLAYERS)) {
+        lobbySlot_t const *slot = &state->slots[i];
+        if (!slot->visible || !slot->occupied || slot->type != LOBBY_SLOT_HUMAN || slot->client >= MAX_CLIENTS)
+            continue;
+        now[slot->client].present = true;
+        GameSetup_CopyString(now[slot->client].name, sizeof(now[slot->client].name),
+                             slot->name[0] ? slot->name : UI_GetString("PLAYER"));
     }
-    snprintf(line, sizeof(line), "%s%s|r", own ? "|cffffffff" : "|cffffcc00", text);
-    for (char *p = line; *p; p++) {
-        if (*p == '\r' || *p == '\n') {
-            *p = ' ';
+    if (setup.have_lobby_state) {
+        cstring_t const joined = UI_GetString("NETMESSAGE_PLAYERJOINED");
+        cstring_t const left = UI_GetString("NETMESSAGE_PLAYERLEFT");
+        cstring_t const join_fmt = strstr(joined, "%s") ? joined : "|CFFAAAAAA%s has joined the game.";
+        cstring_t const leave_fmt = strstr(left, "%s") ? left : "|CFFAAAAAA%s has left the game.";
+
+        FOR_LOOP(c, MAX_CLIENTS) {
+            if (c == local_client) continue;
+            if (!setup.seated[c].present && now[c].present) {
+                snprintf(line, sizeof(line), join_fmt, now[c].name);
+                GameSetup_AddChatMessage(line, false);
+            } else if (setup.seated[c].present && !now[c].present) {
+                snprintf(line, sizeof(line), leave_fmt, setup.seated[c].name);
+                GameSetup_AddChatMessage(line, false);
+            }
         }
+    }
+    memcpy(setup.seated, now, sizeof(setup.seated));
+    setup.have_lobby_state = true;
+}
+
+/* One line into GameChatroom's TEXTAREA, matching retail 1.29.2 CGameChatroom colours (#2822):
+ * - player chat (both own and remote, "<speaker>: <message>"): gold speaker+colon (CHATCOLOR_TALK_USER, |CFFFED312)
+ *   followed by |R and white message body (ChatTextArea base colour);
+ * - pre-coloured lines (TIMER_COUNTDOWN, NETMESSAGE_PLAYERJOINED/LEFT): kept as authored;
+ * - unprefixed system/status notices (e.g. map transfer): CHATCOLOR_INFO_MESSAGE (|CFF80D8FF).
+ * Previously wrapped every line in own ? |cffffffff : |cffffcc00. Trailing |r prevents colour bleed across lines. */
+void GameSetup_AddChatMessage(cstring_t text, bool own) {
+    char clean[GAME_SETUP_CHAT_LINE], line[GAME_SETUP_CHAT_LINE + 32];
+    cstring_t colon;
+    (void)own;
+
+    if (setup.skirmish || !text || !text[0] || !setup.frames.ChatTextArea) return;
+    snprintf(clean, sizeof(clean), "%s", text);
+    for (char *p = clean; *p; p++)
+        if (*p == '\r' || *p == '\n') *p = ' ';
+    if (GameSetup_HasLeadingColor(clean)) {
+        snprintf(line, sizeof(line), "%s|r", clean);
+    } else if ((colon = strstr(clean, ": ")) && colon > clean && (size_t)(colon - clean) < sizeof(UINAME) &&
+               !memchr(clean, '|', (size_t)(colon - clean))) {
+        snprintf(line, sizeof(line), "%.10s%.*s:|R %s|r", GameSetup_ChatColor("CHATCOLOR_TALK_USER", "|CFFFED312"),
+                 (int)(colon - clean), clean, colon + 2);
+    } else {
+        snprintf(line, sizeof(line), "%.10s%s|r", GameSetup_ChatColor("CHATCOLOR_INFO_MESSAGE", "|CFF80D8FF"), clean);
     }
     UI_TextAreaAddText(setup.frames.ChatTextArea, line);
 }
@@ -669,8 +743,9 @@ static void GameSetup_SubmitChat(void) {
     } else if (mi.ServerCommand) {
         mi.ServerCommand(command);
     }
+    /* Retail 1.29.2 CGameChatroom clears ChatEditBox text on Enter but keeps focus so consecutive messages
+     * can be typed without re-clicking (#2822; previously called UI_ClearEditFocus here). */
     UI_SetEditValue(setup.frames.ChatEditBox, "");
-    UI_ClearEditFocus();
 }
 
 static void GameSetup_ResolveMapString(cstring_t raw, string_t out, uint32_t out_size) {
@@ -1521,6 +1596,8 @@ static void GameSetup_Init(void) {
     if (setup.skirmish || !GameSetup_IsHost()) GameSetup_SetLoad(NULL, NULL); /* only a LAN host loads a save */
     if (setup.skirmish) AdvancedOptions_Bind(setup.skirmish_frames.AdvancedOptionsPaneContainer, false);
     setup.starting = false, setup.countdown = 0; /* a new lobby; its server says when it starts */
+    GameSetup_ClearChat();
+    setup.focus_chat = !setup.skirmish;
     UI_SetEnabled(setup.cancel_button, true);
     GameSetup_ApplyLayout();
     UI_SetOnClick(setup.cancel_button, GameSetup_IsLanGuest() ? "menu_lobby_leave" : setup.skirmish ? "menu_game" : "menu_startserver");
@@ -1534,6 +1611,9 @@ static void GameSetup_Init(void) {
 }
 
 static void GameSetup_Shutdown(void) {
+    GameSetup_ClearChat();
+    if (UI_EditHasFocus(setup.frames.ChatEditBox)) UI_ClearEditFocus();
+    setup.focus_chat = false;
     GameSetup_SetLoad(NULL, NULL); /* the save is the server's once the lobby has it; the next lobby is a new game */
     /* A guest leaving the lobby must not stay a guest for late lobby packets. */
     if (setup.ready && !setup.skirmish && !GameSetup_IsHost() && mi.Cvar_Set) {
@@ -1558,6 +1638,13 @@ static void GameSetup_Draw(void) {
     }
     /* Hidden and absent roots are skipped, so the lobby draws GameChatroom alone, and Start's box over it. */
     UI_DrawFrames(roots, sizeof(roots) / sizeof(roots[0]));
+    /* Focus ChatEditBox once GameChatroom is live and laid out (GameChatroom.fdf TabFocusDefault, #2822):
+     * setting focus in GameSetup_Init ran before the screen transition installed GameChatroom, so the outgoing
+     * screen's UI_SanitizeInteractionState immediately cleared it. */
+    if (setup.focus_chat && !setup.skirmish && setup.frames.ChatEditBox && !setup.frames.ChatEditBox->hidden) {
+        setup.focus_chat = false;
+        UI_SetEditFocus(setup.frames.ChatEditBox);
+    }
 }
 
 static void GameSetup_KeyEvent(int key, bool down) {
@@ -1851,6 +1938,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
         GameSetup_CopyString(setup.configs[i].name, sizeof(setup.configs[i].name), slot->name);
     }
     GameSetup_ShowGameName();
+    GameSetup_AnnounceLobbyOccupancy(state);
     if (state->starting && state->countdown && state->countdown != setup.countdown)
         GameSetup_CountdownLine(state->countdown);
     setup.starting = state->starting, setup.countdown = state->countdown;

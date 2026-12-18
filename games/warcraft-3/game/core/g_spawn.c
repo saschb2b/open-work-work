@@ -13,6 +13,7 @@
 #include "skills/s_skills.h"
 #include "skills/s_hit_clock.h"
 #include "script/jass_ability_presentation.h"
+#include "hud/chat_lines.h"
 
 #define MAX_SPAWN_ITERATIONS 10
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
@@ -758,6 +759,14 @@ void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernu
     memset(clent->client->tech, 0, sizeof(clent->client->tech));
     /* Score totals belong to the outgoing match, never the next loaded map. */
     memset(&clent->client->score, 0, sizeof(clent->client->score));
+    /* Clear per-player chat history, active messages, chat target, and transient text/cinematic timers so a fresh
+     * map never inherits the previous match's F12 log or on-screen lines (#2781; game.clients persists across maps). */
+    memset(&clent->client->message, 0, sizeof(clent->client->message));
+    memset(&clent->client->message_log, 0, sizeof(clent->client->message_log));
+    memset(&clent->client->chat, 0, sizeof(clent->client->chat));
+    memset(clent->client->playerTextStorage, 0, sizeof(clent->client->playerTextStorage));
+    memset(clent->client->playerTextCursor, 0, sizeof(clent->client->playerTextCursor));
+    clent->client->cinematic_end_time = clent->client->cinematic_voice_end_time = 0;
     memset(ps, 0, sizeof(player_t));
     ps->number = playernum;
     ps->team = G_MapPlayerTeam(mapinfo, playernum);
@@ -1031,6 +1040,9 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ResetScriptPlayback();
     G_ResetSelectionSoundState();
     G_ResetClientViews(); /* a new map's machines get their views as the server names them */
+    /* Clear live chat stacks and JASS EVENT_PLAYER_CHAT strings across map loads (#2781). */
+    UI_ResetChatLines();
+    g_chat_text[0] = g_chat_match[0] = '\0';
     G_CommandErrorReset();
     G_PreloadReset();
     G_ResetHeroPassiveCaches();

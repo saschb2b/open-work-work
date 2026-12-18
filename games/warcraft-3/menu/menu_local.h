@@ -128,6 +128,7 @@ void UI_MapListScroll(frameDef_t const *frame, bool scroll_up);
 drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect);
 /* TEXTAREA control (menu_textarea.c) */
 void UI_TextAreaAddText(frameDef_t *frame, cstring_t line);
+void UI_TextAreaClear(frameDef_t *frame);
 void UI_TextAreaSetText(frameDef_t *frame, cstring_t text);
 void UI_TextAreaDraw(frameDef_t const *frame, rect_t const *rect);
 void UI_TextAreaEventHandler(frameDef_t *frame, menuMouseEvent_t event, float fdf_x, float fdf_y, int32_t param);
@@ -229,6 +230,7 @@ void UI_EditTextInput(cstring_t text);
 bool UI_EditHasFocus(frameDef_t const *frame);
 cstring_t UI_EditValue(frameDef_t const *frame);
 void UI_SetEditValue(frameDef_t *frame, cstring_t text);
+void UI_SetEditFocus(frameDef_t *frame);
 void UI_ClearEditFocus(void);
 
 uiScreen_t *UI_GetCurrentScreen(void);

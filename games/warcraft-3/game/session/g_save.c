@@ -3506,6 +3506,7 @@ bool ReadGame(cstring_t filename) {
     G_ResetSelectionSoundState();
     G_ResetClientViews(); /* a loaded game's machines get their views as the server names them */
     UI_ResetChatLines();
+    g_chat_text[0] = g_chat_match[0] = '\0';
     G_CommandErrorReset();
     G_TournamentReset();
     FOR_LOOP(i, game.max_clients) g_edicts[i].client = game.clients + i;

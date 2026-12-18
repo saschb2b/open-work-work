@@ -2054,6 +2054,27 @@ TEST(server_net, lobby_chat_broadcasts_to_connected_clients) {
         MSG_ReadString(&msg, text);
         T_STREQ(text, "Guest Player: guest ready");
     }
+
+    /* Local host lobby_say uses client 0's player name rather than hardcoded "Player". */
+    strlcpy(svs.clients[0].name, "Arthas", sizeof(svs.clients[0].name));
+    SV_LobbySayHost("host ready");
+    FOR_LOOP(i, svs.num_clients) {
+        T_ASSERT(NET_GetPacket(NS_CLIENT, &from, &msg));
+        T_EQ(MSG_ReadByte(&msg), svc_lobby_chat);
+        T_EQ(MSG_ReadByte(&msg), i == 0 ? 1 : 0);
+        MSG_ReadString(&msg, text);
+        T_STREQ(text, "Arthas: host ready");
+    }
+
+    /* System/status notices with no sender arrive unprefixed so UI styles them separately from player chat. */
+    SV_LobbyBroadcastChat(NULL, "Guest Player has the map.");
+    FOR_LOOP(i, svs.num_clients) {
+        T_ASSERT(NET_GetPacket(NS_CLIENT, &from, &msg));
+        T_EQ(MSG_ReadByte(&msg), svc_lobby_chat);
+        T_EQ(MSG_ReadByte(&msg), 0);
+        MSG_ReadString(&msg, text);
+        T_STREQ(text, "Guest Player has the map.");
+    }
 }
 
 /* Early and late clients receive the same loading resources, before any world-only configstrings. */

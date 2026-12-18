@@ -604,12 +604,17 @@ void SV_LobbyBroadcastChatFrom(uint32_t sender_client, cstring_t sender, cstring
     if (sv.state != ss_lobby || !text || !text[0]) {
         return;
     }
-    SV_LobbySanitizeText(sender && sender[0] ? sender : "Player", clean_sender, sizeof(clean_sender));
     SV_LobbySanitizeText(text, clean_text, sizeof(clean_text));
     if (!clean_text[0]) {
         return;
     }
-    snprintf(line, sizeof(line), "%s: %s", clean_sender[0] ? clean_sender : "Player", clean_text);
+    if (sender && sender[0]) {
+        SV_LobbySanitizeText(sender, clean_sender, sizeof(clean_sender));
+        snprintf(line, sizeof(line), "%s: %s", clean_sender[0] ? clean_sender : "Player", clean_text);
+    } else {
+        /* Unprefixed system/status notice (e.g. map transfer): keep server game-neutral without fake speaker name. */
+        snprintf(line, sizeof(line), "%s", clean_text);
+    }
     FOR_LOOP(i, svs.num_clients) {
         SV_LobbySendChat(&svs.clients[i], i, sender_client, line);
     }
@@ -619,9 +624,15 @@ void SV_LobbyBroadcastChat(cstring_t sender, cstring_t text) {
     SV_LobbyBroadcastChatFrom(MAX_CLIENTS, sender, text);
 }
 
+/* Host-side lobby_say: use client 0's player name (previously hardcoded "Player", diverging from the host's slot). */
+void SV_LobbySayHost(cstring_t text) {
+    cstring_t const sender = svs.num_clients && svs.clients[0].name[0] ? svs.clients[0].name : Cvar_String("name", "Player");
+    SV_LobbyBroadcastChatFrom(0, sender, text);
+}
+
 #ifndef TOOL_COMMON_NO_MPQ
 static void SV_LobbySay_f(void) {
-    SV_LobbyBroadcastChatFrom(0, "Player", Cmd_ArgsFrom(1));
+    SV_LobbySayHost(Cmd_ArgsFrom(1));
 }
 
 static void SV_LobbyConfig_f(void) {

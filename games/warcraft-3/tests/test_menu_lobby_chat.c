@@ -10,6 +10,7 @@
 
 void test_glue_setup(void);
 void test_glue_tick(uint32_t msec);
+extern char captured_command[8192];
 
 static refExport_t mlch_renderer, *mlch_base;
 static drawText_t mlch_drawn; /* the last DrawText of a text holding "Line " */
@@ -124,6 +125,188 @@ TEST(menu_lobby_chat, the_newest_line_stays_in_the_box_and_older_ones_scroll) {
     T_NOT_NULL(strstr(area->Text, "Line 140"));
     mlch_draw();
     T_ASSERT(mlch_line_shown(127));
+
+done:
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+TEST(menu_lobby_chat, entering_lobby_focuses_chat_and_enter_keeps_focus) {
+    menuImport_t saved = mi;
+    lobbyState_t state = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 1, .local_slot = 0,
+        .slots = { { .visible = true, .occupied = true, .client = 0, .type = LOBBY_SLOT_HUMAN, .handicap = 100,
+                     .name = "Tester" } } };
+    menuExport_t api;
+    frameDef_t *edit;
+
+    test_glue_setup();
+    Cmd_ExecuteString("menu_host_lobby");
+    api = M_GetAPI(mi);
+    api.UpdateLobbySetup(&state);
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    edit = UI_FindFrame("ChatEditBox");
+    T_NOT_NULL(edit);
+    if (!edit) goto done;
+
+    /* Retail 1.29.2 GameChatroom.fdf TabFocusDefault: ChatEditBox is focused on entry. */
+    T_ASSERT(UI_EditHasFocus(edit));
+
+    /* Typing and pressing Enter sends lobby_say, clears the draft, and keeps focus for consecutive lines. */
+    captured_command[0] = '\0';
+    api.TextInput("Hello initial");
+    T_STREQ(UI_EditValue(edit), "Hello initial");
+    api.KeyEvent(13, 0, true, M_Time());
+    T_ASSERT(strstr(captured_command, "lobby_say \"Hello initial\"") != NULL);
+    T_STREQ(UI_EditValue(edit), "");
+    T_ASSERT(UI_EditHasFocus(edit));
+
+    /* Consecutive line without re-clicking ChatEditBox. */
+    captured_command[0] = '\0';
+    api.TextInput("Second message");
+    api.KeyEvent(13, 0, true, M_Time());
+    T_ASSERT(strstr(captured_command, "lobby_say \"Second message\"") != NULL);
+    T_STREQ(UI_EditValue(edit), "");
+    T_ASSERT(UI_EditHasFocus(edit));
+
+    /* Pressing Enter on an empty box sends nothing and keeps focus. */
+    captured_command[0] = '\0';
+    api.KeyEvent(13, 0, true, M_Time());
+    T_STREQ(captured_command, "");
+    T_ASSERT(UI_EditHasFocus(edit));
+
+    /* Clicking outside ChatEditBox clears focus. */
+    api.MouseEvent(MENU_MOUSE_DOWN, 1, 1, 1, 0);
+    api.MouseEvent(MENU_MOUSE_UP, 1, 1, 1, 0);
+    T_ASSERT(!UI_EditHasFocus(edit));
+
+    /* Single-player skirmish hides ChatEditBox and must not focus it. */
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(!UI_EditHasFocus(edit));
+
+done:
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+TEST(menu_lobby_chat, chat_lines_match_retail_colors_and_join_leave_notices) {
+    menuImport_t saved = mi;
+    lobbyState_t state = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2, .local_slot = 0,
+        .slots = {
+            { .visible = true, .occupied = true, .client = 0, .map_player = 0, .type = LOBBY_SLOT_HUMAN,
+              .handicap = 100, .name = "Tester" },
+            { .visible = true, .occupied = false, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+              .handicap = 100, .name = "Open" },
+        } };
+    menuExport_t api;
+    frameDef_t *area;
+
+    test_glue_setup();
+    Cmd_ExecuteString("menu_host_lobby");
+    api = M_GetAPI(mi);
+    api.UpdateLobbySetup(&state);
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    area = UI_FindFrame("ChatTextArea");
+    T_NOT_NULL(area);
+    if (!area) goto done;
+
+    /* Retail 1.29.2 colors both own and remote player chat as "|CFFFED312<speaker>:|R <message>". */
+    api.LobbyChat("Tester: Hello initial", true);
+    api.LobbyChat("Guest: Ready to play", false);
+    T_NOT_NULL(strstr(area->Text, "|CFFFED312Tester:|R Hello initial|r"));
+    T_NOT_NULL(strstr(area->Text, "|CFFFED312Guest:|R Ready to play|r"));
+
+    /* Unprefixed status notices use CHATCOLOR_INFO_MESSAGE instead of player gold/white. */
+    api.LobbyChat("Guest has the map.", false);
+    T_NOT_NULL(strstr(area->Text, "|CFF80D8FFGuest has the map.|r"));
+
+    /* Pre-colored countdown lines keep their leading color code without an extra outer color wrapper. */
+    state.starting = true;
+    state.countdown = 5;
+    api.UpdateLobbySetup(&state);
+    T_NOT_NULL(strstr(area->Text, "\n|Cffff0000Fixture starting in |R5|Cffff0000 ...|r"));
+    state.starting = false;
+    state.countdown = 0;
+
+    /* A remote player joining, moving seats, and leaving emits retail grey NETMESSAGE_PLAYERJOINED / LEFT only on join/leave. */
+    state.slots[1].occupied = true;
+    state.slots[1].client = 1;
+    state.slots[1].type = LOBBY_SLOT_HUMAN;
+    snprintf(state.slots[1].name, sizeof(state.slots[1].name), "Guest");
+    api.UpdateLobbySetup(&state);
+    T_NOT_NULL(strstr(area->Text, "|CFFAAAAAAGuest has joined the game.|r"));
+
+    /* Moving the same client to another slot must not emit spurious leave/join notices. */
+    state.slot_count = 3;
+    state.slots[2] = state.slots[1];
+    state.slots[2].map_player = 2;
+    state.slots[1].occupied = false;
+    state.slots[1].client = MAX_CLIENTS;
+    state.slots[1].type = LOBBY_SLOT_OPEN;
+    snprintf(state.slots[1].name, sizeof(state.slots[1].name), "Open");
+    api.UpdateLobbySetup(&state);
+    T_NULL(strstr(area->Text, "Guest has left the game."));
+
+    /* Leaving emits NETMESSAGE_PLAYERLEFT. */
+    state.slots[2].occupied = false;
+    state.slots[2].client = MAX_CLIENTS;
+    state.slots[2].type = LOBBY_SLOT_OPEN;
+    snprintf(state.slots[2].name, sizeof(state.slots[2].name), "Open");
+    api.UpdateLobbySetup(&state);
+    T_NOT_NULL(strstr(area->Text, "|CFFAAAAAAGuest has left the game.|r"));
+
+done:
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+TEST(menu_lobby_chat, fresh_lobby_clears_prior_chat_history_and_draft) {
+    menuImport_t saved = mi;
+    lobbyState_t state = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 1, .local_slot = 0,
+        .slots = { { .visible = true, .occupied = true, .client = 0, .type = LOBBY_SLOT_HUMAN, .handicap = 100,
+                     .name = "Tester" } } };
+    menuExport_t api;
+    frameDef_t *area, *bar, *edit;
+
+    test_glue_setup();
+    Cmd_ExecuteString("menu_host_lobby");
+    api = M_GetAPI(mi);
+    api.UpdateLobbySetup(&state);
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    area = UI_FindFrame("ChatTextArea");
+    bar = UI_FindFrame("ChatScrollBar");
+    edit = UI_FindFrame("ChatEditBox");
+    T_NOT_NULL(area); T_NOT_NULL(bar); T_NOT_NULL(edit);
+    if (!area || !bar || !edit) goto done;
+
+    /* Fill chat history past one page and leave an unsent draft in ChatEditBox. */
+    for (uint32_t i = 0; i < 12; i++) api.LobbyChat("Tester: Stale history line", true);
+    UI_SetEditValue(edit, "unsent draft");
+    T_NOT_NULL(area->Text);
+    T_ASSERT(strstr(area->Text, "Stale history line") != NULL);
+    T_STREQ(UI_EditValue(edit), "unsent draft");
+
+    /* Leave the lobby and host a fresh one: both ChatTextArea and ChatEditBox must start empty. */
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_host_lobby");
+    api.UpdateLobbySetup(&state);
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    T_ASSERT(!area->Text || !area->Text[0]);
+    T_FEQ(bar->Slider.MaxValue, 0.0f, 0.001f);
+    T_FEQ(bar->Slider.InitialValue, 0.0f, 0.001f);
+    T_STREQ(UI_EditValue(edit), "");
+    T_ASSERT(UI_EditHasFocus(edit));
 
 done:
     Cmd_ExecuteString("menu_ingame");
