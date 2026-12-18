@@ -209,7 +209,8 @@ TEST(wc3_hero_token, tavern_hires_a_hero_for_the_token) {
     T_EQ(token_stat(&f, PLAYERSTATE_RESOURCE_FOOD_USED), TOKEN_FOOD);
 
     T_EQ(G_GetShopButtons(&params), 1);
-    T_ASSERT(buttons[0].disabled);
+    /* Once the token is spent, the unaffordable Hero stays clickable and purchase refuses with Nogold (1.29.2, #2812). */
+    T_ASSERT(!buttons[0].disabled);
     T_ASSERT(!G_ShopPurchaseUnit(f.clent, tavern, TOKEN_HERO));
     f.client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = TOKEN_GOLD;
     f.client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = TOKEN_LUMBER;

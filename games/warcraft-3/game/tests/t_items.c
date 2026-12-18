@@ -3330,7 +3330,9 @@ TEST(wc3_items, neutral_unit_shop_stock_delay_and_replenishment_are_shared) {
 
     T_EQ(G_GetShopButtons(&params), 1);
     T_EQ(G_GetStock(shop)->units[0].current, 0);
-    T_ASSERT(buttons[0].disabled);
+    /* Finite 0-stock unit buttons render grayed via stock_count && !number while staying clickable (1.29.2, #2812). */
+    T_ASSERT(!buttons[0].disabled && buttons[0].stock_count && buttons[0].number == 0u);
+    T_ASSERT(buttons[0].cooldown_end_time > buttons[0].cooldown_start_time);
     level.time += 3001; /* the fixture's 3 s stock start matures after its moment (#1767) */
     T_EQ(G_GetShopButtons(&params), 1);
     T_EQ(G_GetStock(shop)->units[0].current, 1);

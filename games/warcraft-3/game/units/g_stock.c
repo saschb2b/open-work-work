@@ -573,9 +573,27 @@ void G_UpdateShopPatronEffect(gameClient_t *client) {
         view->inventory_dirty = false;
         G_RefreshInventoryLayer(client_entity);
     }
+    uint32_t item_patron_mask = 0, unit_patron_mask = 0;
+    if (G_ShopShowsMerchandise(client, shop)) {
+        edict_t *shops[WC3_SELECTION_MAX];
+        uint32_t const count = G_ShopSelectedSubgroup(client, shop, shops, WC3_SELECTION_MAX);
+        FOR_LOOP(i, count) {
+            if (!G_ShopShowsMerchandise(client, shops[i])) continue;
+            if (G_FindShopPatron(client, shops[i])) item_patron_mask |= 1u << i;
+            if (G_FindUnitShopPatron(client, shops[i])) unit_patron_mask |= 1u << i;
+        }
+    }
+    /* Fix (#2807): previously only toggling can_select_user invalidated the command card, so shops
+     * without Select Hero/Select Unit (Ane2, DataC1=0) and multi-selected subgroup peers stayed stale
+     * when a patron entered/left range, died/revived, or changed ownership. Track per-subgroup item
+     * and unit patron masks so every selected shop refreshes live without reselection. */
     bool const can_select_user = patron && G_ShopHasSelectUser(shop);
-    if (can_select_user != view->can_select_user) {
+    if (can_select_user != view->can_select_user ||
+        item_patron_mask != view->item_patron_mask ||
+        unit_patron_mask != view->unit_patron_mask) {
         view->can_select_user = can_select_user;
+        view->item_patron_mask = item_patron_mask;
+        view->unit_patron_mask = unit_patron_mask;
         G_InvalidateCommands(client);
     }
     if (patron == shop || !G_ShopShowsPatronIndicator(shop)) patron = NULL;
@@ -963,14 +981,16 @@ void G_UpdateSelectedShopStock(gameClient_t *client) {
     FOR_LOOP(i, count)
         if (G_ShopShowsMerchandise(client, shops[i]) && G_ShopAdvanceRestock(shops[i], now)) changed = true;
     if (changed) G_InvalidateCommands(client);
-    bool const item_shop = G_IsItemShop(shop) && G_ShopShowsMerchandise(client, shop);
     /* Unit movement does not inherently dirty the shop command card. Keep
-     * the selected patron arrow current without a full per-frame search. */
+     * the selected patron arrow and subgroup patron masks current without a full per-frame search. */
     if (now >= client->shop_patron_refresh_ms) {
         uint32_t refresh_in = 150u;
-        /* Refresh the selected merchant on its first open frame, between patron polls. */
-        if (item_shop && shop->s.player == PLAYER_NEUTRAL_PASSIVE && G_ShopIsOpening(shop))
-            refresh_in = MIN(refresh_in, SHOP_OPEN_DELAY + 1u - (now - shop->spawn_time));
+        /* Refresh any selected neutral merchant on its first open frame, between patron polls. */
+        FOR_LOOP(i, count) {
+            if (G_IsItemShop(shops[i]) && G_ShopShowsMerchandise(client, shops[i]) &&
+                shops[i]->s.player == PLAYER_NEUTRAL_PASSIVE && G_ShopIsOpening(shops[i]))
+                refresh_in = MIN(refresh_in, SHOP_OPEN_DELAY + 1u - (now - shops[i]->spawn_time));
+        }
         client->shop_patron_refresh_ms = now + refresh_in;
         G_UpdateShopPatronEffect(client);
     }
@@ -1084,7 +1104,7 @@ void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
              "%s|cffffcc00%s|r", used ? "|n" : "", reason);
 }
 
-static void G_ShopPatronRequirement(gameCommandButton_t *button) {
+void G_ShopPatronRequirement(gameCommandButton_t *button) {
     char text[128];
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
     cstring_t heading = UI_GetString("REQUIRESTOOLTIP");
@@ -1189,14 +1209,20 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
             button->number = (uint32_t)MAX(0, group.max_stock);
         }
 
+        /* Fix (#2812): sold unit buttons previously called G_DisableShopButton for low gold/lumber/food
+         * and finite 0-stock, clearing onclick/hotkey and hiding retail refusal messages. Retail 1.29.2
+         * disables only missing patrons (localized Nearby Patron) and unmet Hero requirements; finite
+         * 0-stock renders grayed via stock_count && !number while staying clickable, and the purchase
+         * handler owns resource/food/stock refusals (matching G_GetShopItemButtons). */
         if (!group.has_patron && !patron) {
-            G_DisableShopButton(button, "No eligible purchaser is nearby.");
+            G_ShopPatronRequirement(button);
         } else if (unit && (unit->strength > 0 || unit->agility > 0 || unit->intelligence > 0) &&
                    !G_HeroRecruitmentAllowed(client, wares->units[i].id,
                                              requirement_reason, sizeof(requirement_reason))) {
             G_DisableShopButton(button, requirement_reason);
         } else if (group.max_stock <= 0) {
-            G_DisableShopButton(button, "Out of stock.");
+            /* A grayed unit with finite stock still takes clicks and reports the purchase refusal. */
+            if (!button->stock_count) G_DisableShopButton(button, "Out of stock.");
             if (group.delay_end > group.delay_start) {
                 now = G_Time();
                 button->cooldown_start_time = group.delay_start;
@@ -1206,14 +1232,6 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
                         (float)(group.delay_end - group.delay_start);
                 }
             }
-        } else if (unit && !G_HeroTokenPays(&client->ps, wares->units[i].id) &&
-                   client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, unit->goldCost)) {
-            G_DisableShopButton(button, "Not enough gold.");
-        } else if (unit && !G_HeroTokenPays(&client->ps, wares->units[i].id) &&
-                   client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < (uint32_t)MAX(0, unit->lumberCost)) {
-            G_DisableShopButton(button, "Not enough lumber.");
-        } else if (unit && !G_PlayerHasFoodFor(client, MAX(0, unit->foodUsed))) {
-            G_DisableShopButton(button, "Not enough food.");
         }
         count++;
     }

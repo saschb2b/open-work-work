@@ -8,6 +8,7 @@
  */
 
 #include "s_skills.h"
+#include "units/stock.h"
 
 #define AWAKEN_CODE MAKEFOURCC('A','a','w','a') // AbilityData.slk code; UnitAbilities.slk gives it to the Tavern (ntav)
 
@@ -24,8 +25,9 @@ bool G_HeroCanBeAwakenedAt(gameClient_t const *client, edict_t const *shop, edic
         G_HeroAwaitsRevival(hero) && !G_HeroIsReviving(hero);
 }
 
-/* The Tavern's part of the shop card: one button per Hero it can awaken, greyed with the reason while the player has
- * no customer at the building or lacks the price. Slots are assigned by G_GetShopButtons, after the merchandise. */
+/* The Tavern's part of the shop card: one button per Hero it can awaken, disabled only without a nearby
+ * customer; affordability and food refusals stay clickable and belong to G_AwakenHero (1.29.2, #2812).
+ * Slots are assigned by G_GetShopButtons, after the merchandise. */
 uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params) {
     gameClient_t *client = params->client;
     edict_t *patron;
@@ -40,14 +42,7 @@ uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params) {
         if (count >= params->max_buttons) break;
         if (!G_HeroAwakenCost(hero, &gold, &lumber)) continue;
         if (!G_BuildHeroReturnButton(hero, HERO_RETURN_AWAKEN, count, button)) continue;
-        if (!patron)
-            G_DisableShopButton(button, "No eligible purchaser is nearby.");
-        else if (client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < gold)
-            G_DisableShopButton(button, "Not enough gold.");
-        else if (client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < lumber)
-            G_DisableShopButton(button, "Not enough lumber.");
-        else if (!G_PlayerHasFoodFor(client, hero->data.UnitBalance->foodUsed))
-            G_DisableShopButton(button, "Not enough food.");
+        if (!patron) G_ShopPatronRequirement(button);
         count++;
     }
     return count;

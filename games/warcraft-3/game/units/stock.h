@@ -24,6 +24,7 @@ typedef struct {
     edict_t *shop, *patron, *arrow, *buyer;
     uint32_t shop_spawn, patron_spawn, arrow_spawn;
     uint32_t buyer_spawn;
+    uint32_t item_patron_mask, unit_patron_mask; /* focused subgroup bits with an eligible item/unit patron */
     bool patron_left, can_select_user, inventory_dirty;
 } shopView_t;
 
@@ -34,6 +35,7 @@ bool G_ViewOwnsShopArrow(edict_t const *arrow);
 void G_ClearShopView(shopView_t *view);
 bool G_ShopArrowInView(uint32_t player, edict_t const *arrow);
 void G_BeginShopSelectUser(edict_t *player, edict_t *shop);
+void G_ShopPatronRequirement(gameCommandButton_t *button);
 
 /* Aggregated availability across multi-selected shops in the focused subgroup. */
 typedef struct {
