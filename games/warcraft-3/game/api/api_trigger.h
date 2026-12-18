@@ -635,17 +635,20 @@ uint32_t TriggerSleepAction(jass_t *j) {
     uint32_t const start = timer_at ? timer_at : now;
     /* Use the timer's precision before comparing deadlines. The JASS literal 0.1 can parse as
      * 100.0000076 ms, putting a wait on the wrong side of an exact turn. */
-    double msec = (double)G_TimerTicks(MIN(timeout, (float)UINT32_MAX)) / TIMER_TICKS_PER_MS;
+    float const clamped = timeout > 0.0f ? MIN(timeout, (float)UINT32_MAX) : 0.0f;
+    double msec = (double)G_TimerTicks(clamped) / TIMER_TICKS_PER_MS;
     bool const resumed = jass_resuming(j);
     /* A timer can start a wait between turns. A resumed wait crosses its deadline, except for the
-     * pending dispatch that also accepts a dialog pause. A new zero wait always yields. */
+     * pending dispatch that also accepts a dialog pause. Non-resumed waits from frame events
+     * (timer_at == 0) previously fell through to integer truncation and woke a turn early on
+     * sub-millisecond or speed-scaled requests; always ceil them while keeping zero waits yielding. */
     if (skip) msec = MIN(msec, 1.0);
     else {
         uint32_t const active = jass_waitstep(j);
         uint32_t const step = active ? active : G_ScriptStep();
         msec *= (double)step / FRAMETIME;
         if (resumed && (!level.pause.dialog || msec > step)) msec = floor(msec) + 1.0;
-        else if (timer_at) msec = MAX(ceil(msec), timer_at == now ? 1.0 : 0.0);
+        else msec = MAX(ceil(msec), timer_at && timer_at == now ? 1.0 : 0.0);
     }
     uint32_t const delay = (uint32_t)MIN(msec, (double)(UINT32_MAX - start));
     if (QuestPeonStageDebugEnabled() && ctx && TutorialFlowDebugTrigger(ctx->trigger)) {
@@ -675,7 +678,7 @@ uint32_t TriggerWaitForSound(jass_t *j) {
         fprintf(stderr,
                 "WC3_TUTORIAL_FLOW sleep trigger=%ld native=TriggerWaitForSound sound_msec=%lu remaining_msec=%lu offset=%.3f wait_msec=%lu chain=\"%s\"\n",
                 (long)QuestPeonStageTriggerOrdinal(ctx->trigger),
-                (unsigned long)s->duration, (unsigned long)duration, offset, (unsigned long)wait_msec, chain);
+                (unsigned long)(s ? s->duration : 0), (unsigned long)duration, offset, (unsigned long)wait_msec, chain);
     }
     jass_sleep(j, wait_msec);
     return 0;

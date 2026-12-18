@@ -170,7 +170,31 @@ The original `jass-timers.j` sequence took about 0.2, 0.3 and 0.4 s for 0.05, 0.
 Run its sequence from a 0.5 s timer alongside nine peers, each repeating one delay after the same
 0, 0, 0.001, 0.010 and 0.020 s opening. The same three waits then took 0.1, 0.2 and 0.3 s in
 two retail runs, as here. Removing the 25 ms periodic timer kept those three results. Adding a fixed
-extra turn to fractional waits would break these controls. See [#1946](https://github.com/saschb2b/open-work-work/issues/1946).
+extra turn to fractional waits would break these controls.
+
+Static analysis of `Warcraft III.exe` 1.29.2 explains both the recurring turn cadence and the
+run-to-run variation ([#1946](https://github.com/saschb2b/open-work-work/issues/1946)):
+
+- `TriggerSleepAction` (`0x4ae850` → `0x8cd210`) records the float timeout and yields the JASS VM
+  (status `3`). `CTriggerAction` (`0x4fbdd0`) starts a `CAgentLongTimer` (`0x7fb820` → `0x7fb940`)
+  on the real-time timer heap (`[0x115e9ec + 0x48]`) with `max(d, 0.0001f)` (`0x10db050`), with no
+  fixed rounding or `+0.1 s` offset in `TriggerSleepAction` itself.
+- The real-time timer heap advances on asynchronous wall-clock render frames (`0x5ea690` →
+  `0x7f4820(&dt)`) whenever modal pause (`[CGameUI+0x298]`) is clear, so `PauseGame(true)` does not
+  stop it while F10 and modal dialogs do.
+- On expiry (`0x4f7ba5`), `CTriggerAction` sends net action `0x62` (`TriggerSleepComplete`,
+  `0x4d7a80` → `0x4d36a0` → `0x5ae190`), which resumes the thread on the next network turn
+  (nominally 100 real ms in single-player: 100/80/60 game ms on Fast/Normal/Slow, stepping in 25 ms
+  simulation sub-frames).
+- Because wall-clock render frames are uncoupled from game ticks, retail's game-time sleep duration
+  is non-deterministic and even non-monotonic: on Lost Temple with a 100 s reference clock (avoiding
+  the `1/128 s` = 7.8125 ms float32 quantization of `jass-timers.j`'s `100000.0` timer), sequential
+  waits of `0.020`, `0.025` and `0.030 s` measured `0.2000`, `0.1000` and `0.1000 s`, and `0.101`
+  and `0.125 s` measured `0.2250` and `0.2000 s`. Open Work Work models this deterministically as
+  `floor(msec) + 1` game ms on the script-turn clock for resumed/script-turn waits (giving
+  `floor(d / 0.1) + 1` turns, e.g. 11 turns for `1.0 s` = `1.10 / 0.88 / 0.66 s`) and `ceil(msec)`
+  for non-resumed waits from timers and queued frame events (`api_trigger.h`, fixing earlier integer
+  truncation on sub-millisecond and speed-scaled event waits).
 
 ### Sleep order measured in 1.29.2
 
@@ -179,10 +203,18 @@ launch two children with `ExecuteFunc`. Each child and then the caller sleeps tw
 reference timer after each wait. Use 0.05 s for the first three groups and 0.1 s for the rest. In two runs all
 24 wakes of the trio had one timestamp and the order child one, child two, caller. Elapsed times varied.
 
-The VM used to visit the oldest coroutine first. For 0.05 s the caller ran first, and for 0.1 s each child
-counted from the initial script phase and woke a frame early. `jass_resume` carries the resumed phase through
-the immediate call. `jass_runevents` checks the newly appended threads for the same deadline and dispatch
-and puts a waiting caller behind them. The saved list already preserves this order.
+A matching Lost Temple control replaced `ExecuteFunc` with two `TriggerExecute` calls and a synchronous
+`IssueImmediateOrder` (`EVENT_UNIT_ISSUED_ORDER`) from the resumed thread, sleeping `0.10 s` and `0.50 s`
+twice. In 1.29.2 all four threads woke together on the same turn (`+0.200 s` for `0.10 s`, `+0.600 s` for
+`0.50 s`) in sleep order `1, 2, 4, 3` on both wakes (`12431243`).
+
+The VM used to visit the oldest coroutine first, and later only carried the resumed phase through
+`ExecuteFunc` (`j == previous_coroutine->state`). For `TriggerExecute`, `TriggerExecuteWait` and
+synchronous events triggered by a resumed thread, the child started in the initial phase and woke a turn
+early (`+0.100 s` / `+0.500 s`) ahead of its caller. `jass_resume` now propagates `previous_coroutine->resuming`
+to every coroutine synchronously resumed by a resumed caller; timers and queued frame events enter with
+`previous_coroutine == NULL`. `jass_runevents` checks the newly appended threads for the same deadline and
+dispatch and puts a waiting caller behind them. The saved list already preserves this order.
 
 The [dialog control](https://github.com/saschb2b/open-work-work/issues/2275) separates wake order from the
 pause itself. Repeat the first dialog of `tools/parity/probes/dialog-pause-timing.j` at 0, 8.337, 16.375 and
@@ -236,9 +268,10 @@ advances only waits that existed before each elapsed turn. A newly started wait 
 with a distinct elapsed time for every expiry, a 0.0 s period, and a callback that pauses its own timer.
 `wc3_jass.paused_timer_drops_queued_expiration_action` in `t_game.c` covers a timer paused by another timer's
 callback earlier in the same frame.
-`wc3_jass_script_sleep_timing.*` checks expiry offsets, repeated whole-frame waits, and zero and negative script
-sleeps.
-`wc3_jass_sleep_order.*` checks two consecutive ties and an independent longer wait.
+`wc3_jass_script_sleep_timing.*` checks expiry offsets, repeated whole-frame waits, zero and negative script
+sleeps, `PolledWait`, and non-timer event wait rounding across Fast, Normal and Slow speeds.
+`wc3_jass_sleep_order.*` checks two consecutive ties, `TriggerExecute`, `TriggerExecuteWait`, synchronous
+events from resumed threads, and an independent longer wait.
 `wc3_jass_wake_clock.*` covers the speed sweep, in-flight speed changes, dispatch ties, explicit pause,
 menu ownership and restoring a sound wait alongside a script wait. `wc3_jass_dialog_clock.*` covers
 different ages, hold lengths, button order, a cancelled opening and two connected players.

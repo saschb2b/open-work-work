@@ -1296,10 +1296,11 @@ bool jass_resume(jass_t *j, jasscoroutine_t *co) {
     previous_unit = currentunit;
     previous_enumunit = currentenumunit;
 
-    /* ExecuteFunc runs on behalf of the calling script until the first wait. Starting that slice in
-     * the initial phase made an exact wait wake one frame before the resumed caller's identical wait.
-     * Timer and event dispatch enter through the root, independently of any suspended caller. */
-    co->resuming = co->yielded || (previous_coroutine && j == previous_coroutine->state && previous_coroutine->resuming);
+    /* ExecuteFunc, TriggerExecute, TriggerExecuteWait, and synchronous events triggered by a
+     * resumed thread all run on that same script turn. Restricting propagation to j == caller->state
+     * dropped the resumed phase for TriggerExecute and synchronous event actions, waking them one
+     * turn before their caller. Timers and queued frame events enter with previous_coroutine == NULL. */
+    co->resuming = co->yielded || (previous_coroutine && previous_coroutine->resuming);
     root->current_coroutine = co;
     if (restore_loop_index) {
         previous_loop_index = *(int32_t *)loop_index->value;
