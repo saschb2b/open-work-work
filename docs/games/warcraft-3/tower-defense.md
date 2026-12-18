@@ -195,7 +195,8 @@ Run `python3 tools/oww.py test wc3-engine 'wc3_tower*'`, then use the patterns
   combat move. `CAbilityTrain` advances the queue on `A_UPDATE` only when the work move is absent. A worker's
   build target, construction self-link and the next entry of a hidden trainee are separate uses of `build`.
 - **Script identity.** At training start and cancellation only the type is available. At finish the tower
-  is `GetTriggerUnit()` and the Peon is `GetTrainedUnit()`. The map explodes both and credits the tower's
+  is `GetTriggerUnit()` and the Peon is `GetTrainedUnit()`. The map explodes both (the
+  tower still [leaves its ruin](corpse-mechanics.md#explosions-and-shadows)) and credits the tower's
   point value to the Peon's owner. [Group queries](jass-groups.md#group-enumerations) skip queued units.
   A producer pending removal cannot complete another item on the way out.
 - **Missed corners.** A separate stress test recycles the whole waypoint pool while two runners share a

@@ -59,11 +59,12 @@ static void rp_remove(void) {
 /* Counter Strike TD's TRAIN_FINISH sale kills the producer first, then reads the trained unit again.
  * Both towers sell on the same tick, so KillUnit can run another sale inside the first one. */
 static void rp_sell(void) {
-    int32_t seconds = 1, points = 25;
+    int32_t seconds = 1, points = 25, raised = UNIT_DEATH_TYPE_RAISE | UNIT_DEATH_TYPE_DECAY;
     unitModification_t mods[] = {
         { .modID = MAKEFOURCC('u','b','l','d'), .type = mod_int, .data = &seconds },
         { .modID = MAKEFOURCC('u','a','b','i'), .type = mod_string, .data = "" },
         { .modID = MAKEFOURCC('u','b','u','i'), .type = mod_string, .data = "" },
+        { .modID = MAKEFOURCC('u','d','e','a'), .type = mod_int, .data = &raised }, /* the Peon's stock Death Type */
     };
     unitModification_t producer[] = {
         { .modID = MAKEFOURCC('u','t','r','a'), .type = mod_string, .data = "o008" },
@@ -71,7 +72,7 @@ static void rp_sell(void) {
     };
     unitData_t custom[] = {
         { .originalUnitID = FS_SLKKey("opeo"), .newUnitID = FS_SLKKey("o008"),
-          .numbeOfModifications = 3, .modifications = mods },
+          .numbeOfModifications = 4, .modifications = mods },
         { .originalUnitID = FS_SLKKey("otrb"), .newUnitID = FS_SLKKey("o016"),
           .numbeOfModifications = 2, .modifications = producer },
     };
@@ -139,7 +140,8 @@ static void rp_sell(void) {
     }
     T_ASSERT(!jass_rterror_pending(level.vm));
     FOR_LOOP(i, 2) {
-        T_ASSERT(M_IsDead(tower[i]) && (tower[i]->s.renderfx & RF_HIDDEN));
+        /* 1.29.2 lets an exploded building die as usual and leave its ruin (#2764). */
+        T_ASSERT(M_IsDead(tower[i]) && !(tower[i]->s.renderfx & RF_HIDDEN));
         T_ASSERT(M_IsDead(dummy[i]) && (dummy[i]->s.renderfx & RF_HIDDEN));
     }
     FOR_LOOP(i, 5) {
@@ -147,7 +149,8 @@ static void rp_sell(void) {
         globals.RunFrame();
     }
     FILTER_EDICTS(ent, ent->inuse) {
-        T_ASSERT(ent->class_id != FS_SLKKey("o016") && ent->class_id != FS_SLKKey("o008"));
+        T_ASSERT(ent->class_id != FS_SLKKey("o008"));
+        T_ASSERT(ent->class_id != FS_SLKKey("o016") || M_IsDead(ent));
     }
     T_EQ(player->stats[PLAYERSTATE_RESOURCE_GOLD], 150);
     T_EQ(creep->health.value, 500);

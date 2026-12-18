@@ -52,6 +52,27 @@ void G_UnitDeathClearActiveState(edict_t *unit) {
     S_ClearDeadUnitPassiveEffects(unit);
 }
 
+/* Whether an explosion (SetUnitExploded, an artillery kill) takes this unit's body. 1.29.2 blows up only a unit whose
+ * Death Type can be raised, with or without Special Art, never a Hero, and lets a unit with Reincarnation come back
+ * (tools/parity/probes/artillery-blast.j). Every other unit dies as usual. */
+bool G_UnitBlowsUp(edict_t const *unit) {
+    UnitData_t const *data = unit->data.UnitData ? unit->data.UnitData : G_UnitData(unit->class_id);
+    return data && (data->deathType & UNIT_DEATH_TYPE_RAISE) && !G_UnitIsHero(unit) && !S_UnitWillReincarnate(unit);
+}
+
+/* Around one artillery hit: the explosion belongs to the kill, so a victim that survives is as it was before. Answers
+ * whether the victim was armed, for the caller to disarm it. */
+bool G_ArmArtilleryBlast(edict_t *victim) {
+    if (!victim->unit_state || G_IsDestructable(victim) || (victim->aiflags & AI_SCRIPT_EXPLODED) ||
+        !G_UnitBlowsUp(victim)) return false;
+    victim->aiflags |= AI_SCRIPT_EXPLODED;
+    return true;
+}
+
+void G_DisarmArtilleryBlast(edict_t *victim, uint32_t serial) {
+    if (victim->inuse && victim->serial == serial && !M_IsDead(victim)) victim->aiflags &= ~AI_SCRIPT_EXPLODED;
+}
+
 void G_StartAuthoredUnitDeath(edict_t *unit) {
     UnitData_t const *data = unit->data.UnitData;
     if (!data || !data->id || !isfinite(data->death) || data->death < 0.0f ||

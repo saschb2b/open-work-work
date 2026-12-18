@@ -73,7 +73,8 @@ Not measured:
   (`UI_MessageDuration`).
 - Which alliance flag counts. Open Work Work asks for `ALLIANCE_PASSIVE` both ways; the probe set
   `bj_ALLIANCE_ALLIED`.
-- What an exploded Hero (`SetUnitExploded`) prints. Its death skips `unit_begin_decay`, so it prints nothing.
+- What an exploded Hero (`SetUnitExploded`) prints. 1.29.2 lets it die as any Hero
+  ([explosions](corpse-mechanics.md#explosions-and-shadows)), so Open Work Work prints the usual line.
 
 ## Commands
 
