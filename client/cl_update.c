@@ -490,7 +490,8 @@ void CL_UpdateCancel(void) {
  * UPD_SHUTDOWN_WAIT_MS. */
 void CL_UpdateShutdown(void) {
     CL_UpdateCancel();
-    for (uint32_t waited = 0; SDL_AtomicGet(&upd.busy) && waited < UPD_SHUTDOWN_WAIT_MS; waited += 10) SDL_Delay(10);
+    uint32_t const start = SDL_GetTicks();
+    while (SDL_AtomicGet(&upd.busy) && (uint32_t)(SDL_GetTicks() - start) < UPD_SHUTDOWN_WAIT_MS) SDL_Delay(10);
 }
 
 /* Start the install's executable again with the same arguments, replacing this process where the system can (on

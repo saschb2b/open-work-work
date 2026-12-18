@@ -699,7 +699,8 @@ void CL_MapSiteInit(void) {
 void CL_MapSiteShutdown(void) {
     SDL_AtomicSet(&ms.cancel, 1), SDL_AtomicSet(&ms.abort_get, 1);
     if (ms.lock) SDL_LockMutex(ms.lock), SDL_CondSignal(ms.wake), SDL_UnlockMutex(ms.lock);
-    for (uint32_t waited = 0; SDL_AtomicGet(&ms.running) && waited < MS_SHUTDOWN_WAIT_MS; waited += 10) SDL_Delay(10);
+    uint32_t const start = SDL_GetTicks();
+    while (SDL_AtomicGet(&ms.running) && (uint32_t)(SDL_GetTicks() - start) < MS_SHUTDOWN_WAIT_MS) SDL_Delay(10);
     if (SDL_AtomicGet(&ms.running)) return;
     FOR_LOOP(i, MS_CACHED) free(ms.cache[i].html);
     free(ms.rows), free(ms.index), SDL_DestroyCond(ms.wake), SDL_DestroyMutex(ms.lock);
