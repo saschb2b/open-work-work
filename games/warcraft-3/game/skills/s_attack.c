@@ -391,6 +391,7 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
     rocket->s.origin = desc->start;
     rocket->facing = atan2f(aim.y - desc->start.y, aim.x - desc->start.x);
     rocket->s.model = desc->model;
+    rocket->s.scale = G_UnitProjectileScale(ent);
     rocket->s.player = ent->s.player;
     G_InheritUnitTeamColor(rocket, ent);
     rocket->velocity = desc->speed / 1000.f;
@@ -502,13 +503,14 @@ static float attack_launch_damage(edict_t *unit) {
     return MAX(0.0f, damage);
 }
 
-/* The drawn model's matrix, on purpose: a missile leaves the model's launch point. A shot after a 90 or 180 degree
- * turn flew as long as the later ones, here and in 1.29.2 (#1538, tools/parity/probes/missile-flight-turn.j). */
+/* Launch-origin transform: translates to entity->origin and rotates by entity->angle (the shooter's facing;
+ * BuildingAngle 270 deg for stationary towers). Retail 1.29.2 does NOT scale (launchX, launchY, launchZ) by
+ * modelScale or SetUnitScale (#2763: scaled 2.0x and 0.5x towers/archers had identical launch offsets and
+ * launchZ heights; previously Matrix4_scale multiplied launch offsets by entity->scale). */
 void M_GetEntityMatrix(entityState_t const *entity, mat4_t *matrix) {
     Matrix4_identity(matrix);
     Matrix4_translate(matrix, &entity->origin);
     Matrix4_rotate(matrix, &(vec3_t){0, 0, entity->angle * 180 / M_PI}, ROTATE_XYZ);
-    Matrix4_scale(matrix, &(vec3_t){entity->scale, entity->scale, entity->scale});
 }
 
 static uint32_t attack_order_mask(edict_t const *ent) {

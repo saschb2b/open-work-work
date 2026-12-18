@@ -212,6 +212,7 @@ static void tinker_spawn_rocket(edict_t *pulse, edict_t *caster, uint32_t code) 
     rocket->s.player = caster->s.player;
     rocket->s.model = G_RegisterModel(art);
     if (!rocket->s.model) { G_FreeEdict(rocket); return; }
+    rocket->s.scale = G_UnitProjectileScale(caster);
     rocket->s.origin = caster->s.origin;
     rocket->s.origin2 = caster->s.origin2;
     rocket->facing = atan2f(destination.y - caster->s.origin2.y,

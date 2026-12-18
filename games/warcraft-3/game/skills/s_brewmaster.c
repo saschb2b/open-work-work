@@ -121,6 +121,7 @@ void S_BrewmasterDrunkenHaze(edict_t *caster, edict_t *target, uint32_t code) {
     missile->resources = rank;
     missile->s.player = caster->s.player;
     missile->s.model = G_RegisterModel(art);
+    missile->s.scale = G_UnitProjectileScale(caster);
     missile->s.origin = caster->s.origin;
     missile->s.origin2 = caster->s.origin2;
     missile->facing = atan2f(target->s.origin2.y - caster->s.origin2.y,

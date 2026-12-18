@@ -55,6 +55,7 @@ static void healing_spray_bottles(edict_t *thinker) {
         bottle->owner = caster;
         bottle->s.player = caster->s.player;
         bottle->s.model = G_RegisterModel(art);
+        bottle->s.scale = G_UnitProjectileScale(caster);
         bottle->s.origin = caster->s.origin;
         bottle->s.origin2 = caster->s.origin2;
         bottle->facing = atan2f(point.y - caster->s.origin2.y,

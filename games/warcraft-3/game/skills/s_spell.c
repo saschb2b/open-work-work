@@ -2865,6 +2865,7 @@ edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *
     missile->s.origin = caster->s.origin;
     missile->facing = caster->facing;
     missile->s.model = art ? G_RegisterModel(art) : 0;
+    missile->s.scale = G_UnitProjectileScale(caster);
     missile->s.player = caster->s.player;
     G_InheritUnitTeamColor(missile, caster);
     missile->goalentity = target;

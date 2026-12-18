@@ -2813,6 +2813,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     state->flags &= ~EF_SELECTION_CIRCLE_ON_WATER;
     G_CustomizeGhostDraw(player, ent, state);
     G_CustomizeEffectBoundary(ent, state);
+    G_CustomizeProjectileSnapshot(ent, state);
     if (G_UnitIsStructure(ent)) S_BuildFootprint(ent, state);
     /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
      * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */

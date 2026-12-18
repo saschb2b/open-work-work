@@ -16,6 +16,10 @@ void S_SpellEndAreaPresentation(edict_t *owner);
 void impale_wave_think(edict_t *wave);
 void S_ChannelThink(edict_t *thinker);
 void M_GetEntityMatrix(entityState_t const *entity, mat4_t *matrix); /* s_attack.c */
+float G_UnitProjectileScale(edict_t const *owner); /* g_phys.c: UnitUI scaleBull ('uscb') live scale */
+void G_CustomizeProjectileSnapshot(edict_t const *ent, entityState_t *state); /* g_phys.c: smooth launch/arrival trail */
+void G_ClearProjectilePresentation(edict_t const *ent); /* g_phys.c: release transient trail slot on free */
+void G_ResetProjectilePresentations(void); /* g_phys.c: clear transient trails on map/save/test reset */
 void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim); /* s_build.c: a build cursor's preview */
 bool S_UnitHasAuthoredBuilds(edict_t const *unit); /* s_build.c: non-empty 4-char Builds (ubui) entry */
 #define BZ_NAGA_BUILD MAKEFOURCC('A', 'G', 'b', 'u') // ability id; Naga Build rawcode
