@@ -9,6 +9,7 @@
  */
 
 #include "hud_local.h"
+#include "cinematic_layers.h"
 #include "hud_parts.h"
 #include "hud_utils.h"
 #include "chat_lines.h"
@@ -269,6 +270,9 @@ void UI_WriteDialoguePresentation(edict_t *ent) {
 
     if (client->ps.client_ui_state == CLIENT_UI_CINEMATIC) {
         UI_WriteCinematicLayer(ent);
+        /* 1.29.2 keeps DisplayText* / DisplayTimedText* and chat lines visible during ShowInterface(false)
+         * alongside CinematicPanel (#2771); returning early left LAYER_MESSAGE stale and hidden. */
+        WriteStoredMessageLayer(ent);
         return;
     }
     if (client->ps.client_ui_state != CLIENT_UI_GAME) return;
@@ -283,13 +287,20 @@ void UI_WriteDialoguePresentation(edict_t *ent) {
 }
 
 void UI_ShowInterface(edict_t *ent, bool flag, float duration) {
+    uint32_t slot, player_num;
     (void)duration;
     if (!ent || !ent->client) return;
     ent->client->ps.client_ui_state = flag ? CLIENT_UI_GAME : CLIENT_UI_CINEMATIC;
-    if (flag)
-        ent->client->ps.uiflags = 1 << LAYER_CINEMATIC;
-    else
-        ent->client->ps.uiflags = ~(1u << LAYER_CINEMATIC);
+    /* Previously hid every layer except LAYER_CINEMATIC; 1.29.2 keeps messages, timer dialogs and leaderboards
+     * visible under ShowInterface(false) while hiding gameplay HUD chrome and multiboards (#2771). */
+    ent->client->ps.uiflags = flag ? (1u << LAYER_CINEMATIC) : WC3_CINEMATIC_HIDDEN_UIFLAGS;
+    slot = (uint32_t)(ent->client - game.clients);
+    player_num = ent->client->ps.number;
+    if (slot < MAX_CLIENTS) {
+        level.multiboard_dirty_clients |= 1u << slot;
+        level.leaderboard_dirty_clients |= 1u << slot;
+    }
+    if (player_num < MAX_CLIENTS) level.timer_dialog_dirty_clients |= 1u << player_num;
     UI_InvalidateDialoguePresentation(ent);
 }
 

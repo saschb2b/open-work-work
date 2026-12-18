@@ -5,6 +5,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
+#include "../hud/cinematic_layers.h"
 #include "jass/jass.h"
 #include <string.h>
 
@@ -96,7 +97,7 @@ TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_playe
         gameClient_t const *gc = &game.clients[k];
         if (!G_PlayerInMap(k)) continue; /* the classic test map's players 12-23 have no machine */
         T_EQ(gc->ps.client_ui_state, CLIENT_UI_CINEMATIC);
-        T_EQ(gc->ps.uiflags, ~(1u << LAYER_CINEMATIC));
+        T_EQ(gc->ps.uiflags, WC3_CINEMATIC_HIDDEN_UIFLAGS);
         T_ASSERT(gc->no_control);
         T_ASSERT(gc->camera.pan.active);
         T_FEQ(gc->camera.pan.start.x, -1234.0f, 0.001f); T_FEQ(gc->camera.pan.start.y, 987.0f, 0.001f);
