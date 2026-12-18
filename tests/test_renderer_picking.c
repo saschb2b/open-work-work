@@ -64,19 +64,22 @@ typedef struct {
     vec3_t value;
 } pickVec3Key_t;
 
-typedef struct {
+typedef union {
     mdxKeyTrack_t header;
-    pickVec3Key_t keys[2];
+    uint8_t raw[offsetof(mdxKeyTrack_t, values) + sizeof(pickVec3Key_t) * 2];
 } pickVec3Track_t;
 
 static void pick_make_trans_track(pickVec3Track_t *t, vec3_t delta) {
+    pickVec3Key_t const keys[2] = {
+        { .time = 0, .value = delta },
+        { .time = 1000, .value = delta },
+    };
     memset(t, 0, sizeof(*t));
     t->header.keyframeCount = 2;
     t->header.datatype = TDATA_FLOAT3;
     t->header.linetype = TRACK_LINEAR;
     t->header.globalSeqId = UINT32_MAX;
-    t->keys[0] = (pickVec3Key_t){ .time = 0, .value = delta };
-    t->keys[1] = (pickVec3Key_t){ .time = 1000, .value = delta };
+    memcpy(t->raw + offsetof(mdxKeyTrack_t, values), keys, sizeof(keys));
 }
 
 static line3_t pick_ray_y(float x, float z) {
