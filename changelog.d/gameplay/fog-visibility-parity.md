@@ -1,2 +1,0 @@
-- **Fog of War visibility matches Warcraft III 1.29.2 across FogEnable, FogMaskEnable, fog modifiers, and Hide Terrain.**
-  `FogEnable(false)` without `FogMaskEnable(false)` now clears fog only on explored terrain, minimap, and units while keeping never-explored areas masked; `CreateFogModifier*` honors `afterUnits`; `IsUnitFogged`/`IsUnitMasked` report unit fog state; `MAP_FOG_HIDE_TERRAIN` disables the dark mask; and `config()` runs reliably regardless of script whitespace (`docs/games/warcraft-3/fog-and-cinematics.md`).

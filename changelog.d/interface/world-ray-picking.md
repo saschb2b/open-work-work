@@ -1,2 +1,0 @@
-- **Clicking animated custom models, upper building roofs, and overlapping units matches Warcraft III 1.29.2.**
-  World ray picking now tests both visible bone-skinned mesh triangles and animated or bone-parented collision shapes (including cylinder shapes), ranks direct mesh hits ahead of collision-only hits when models overlap, and no longer drops custom models whose per-geoset bounds are missing or stale.

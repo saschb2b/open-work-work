@@ -9,7 +9,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## 0.18.0 (2026-12-18)
 
-Spell Books, building selling, custom Engineering Upgrade swaps, sharper 3D portraits, smoother mass battles, and a responsive Windows launcher.
+Spell Books, building selling, custom Engineering Upgrade swaps, sharper 3D portraits, signed Android ARM64 APKs, Fog of War and picking parity, smoother mass battles, and a responsive Windows launcher.
 
 ### Highlights
 
@@ -31,11 +31,15 @@ Spell Books, building selling, custom Engineering Upgrade swaps, sharper 3D port
 
 ### Interface, options and minimap
 
+- **Custom unit icons now appear in building queues and transports.** Custom units, buildings, and Heroes from map object data (and custom icon edits on stock units) now show their authored icons in training, construction, upgrade, revival, and cargo panels instead of blank slots.
+- **Building construction progress bars stay in sync with completion and worker exit.** Construction progress now tracks the build timer across every race instead of hit points, pauses cleanly, stops premature HP regeneration during construction, and no longer resets to zero while a worker is still inside.
+- **Clicking animated custom models, upper building roofs, and overlapping units matches Warcraft III 1.29.2.** World ray picking now tests both visible bone-skinned mesh triangles and animated or bone-parented collision shapes (including cylinder shapes), ranks direct mesh hits ahead of collision-only hits when models overlap, and no longer drops custom models whose per-geoset bounds are missing or stale.
 - **Click the idle worker button or press F8 to cycle through all idle workers.** Repeating either input within one second advances through every eligible idle worker and wraps around; waiting a second or longer resets to the first idle worker, and holding Shift toggles each worker in the selection.
 - **Open Build and Hero Skills submenus stay open during background events.** Periodic spawns, no-op scripted selection updates, item stat changes, scripted item uses, instant inventory clicks, and entity right-clicks no longer reset an open submenu or active placement cursor back to the root card.
 
 ### Units, combat and sight
 
+- **Fog of War visibility matches Warcraft III 1.29.2 across fog, black mask, fog modifiers, and Hide Terrain.** Disabling Fog of War while keeping the black mask enabled now clears fog only on explored terrain, minimap, and units while keeping never-explored areas masked; fog modifiers respect unit visibility ordering; unit fog and mask queries match 1.29.2; Hide Terrain disables the dark mask; and map config runs reliably regardless of script whitespace ([Fog of War and cinematics](docs/games/warcraft-3/fog-and-cinematics.md)).
 - **Cannon Towers and artillery hit incoming waves on 1.29.2 timing.** Artillery shots now travel by 2D map distance, step at launch, and evaluate splash at the sub-tick impact moment, while towers and siege units keep pending windups inside range buffer and retarget immediately when a target leaves range or enters minimum range.
 - **Custom and non-melee builders keep one Build button and construct properly.** Builders from neutral, creep, demon, naga, and critter races now construct worker-inside autonomously, explicit build abilities no longer duplicate Build buttons, and removing a builder's innate build ability hides it cleanly.
 - **Dead units and towers stop attacking, lingering and looping sounds.** Defeated units clear looping sounds, combat, and passive effects immediately, hide cleanly when their model has no Death or Decay animation while keeping 1.29.2 corpse decay timing, obey the 0.405 life death threshold, and no longer linger as fog-of-war building ghosts.
@@ -43,10 +47,16 @@ Spell Books, building selling, custom Engineering Upgrade swaps, sharper 3D port
 
 ### Custom maps and scripts
 
+- **Map chat commands like `-tip off` and `-zoom` now work reliably in custom maps.** Chat triggers with empty exact-match patterns (World Editor's default) now fire on every message, multiple matching triggers keep their own chat string values across actions and waits, raw chat text preserves spaces, quotes, `//`, and trailing words, and zero-duration camera field updates read back immediately ([Chat](docs/games/warcraft-3/chat.md)).
 - **Building-derived custom units obey Is a Building = False and RoC/TFT object edits.** Custom units based on Frozen Throne buildings (such as Graveyard units in Lego Wars) move and behave as regular units when marked non-building, builders can still construct them when listed in Builds, and dual-table unit edits like projectile launch offsets apply in both editions.
+
+### Looks and sound
+
+- **Shop interactions now play retail Warcraft III 1.29.2 sound feedback.** Neutral shops speak their greeting when selected with a nearby patron (and click otherwise), shop button clicks play one interface click even across multi-selected shops without playing world-pickup sounds, hired mercenaries and Tavern Heroes (including awakened Heroes) play their ready voice line once for the buyer, and pawning an item plays the shop's 3D gold sound at the carrier.
 
 ### Launcher and website
 
+- **Signed Android ARM64 APKs now ship in GitHub Releases and on the download page.** Android gaming handhelds, tablets, and phones get Open Work Work launcher icons, leanback banner metadata, and D-pad/controller navigation in the MPQ importer and game ([Android](docs/android.md)).
 - **Windows launcher stays responsive while checking for updates.** Startup staggers controller, audio, update, and statistics setup across frames, switches Windows update checks to asynchronous HTTP with immediate cancellation and automatic proxy support, bounds shutdown waits, and clears the updater busy state atomically so F5 or Try Again never drops a refresh.
 
 ## 0.17.2 (2026-12-17)

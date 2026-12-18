@@ -1,10 +1,15 @@
 documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-18,Custom maps,"Map chat commands (-tip off, -zoom), empty exact-match chat triggers and immediate zero-duration camera updates",I2760,2760,2026-12-18,2026-12-18,2849,2026-12-18,2849
 2026-12-17,Interface,Idle worker HUD button and F8 shared 1000 ms cycling window,I2762,2762,2026-12-17,2026-12-17,2828,2026-12-17,2828
 2026-12-17,Multiplayer,Double-clicking a LAN game or sibling glue list row activates and joins immediately,I2765,2765,2026-12-17,2026-12-18,2841,2026-12-18,2841
 2026-12-17,Multiplayer,Clicking custom-force and Observers lobby headers switches teams or cycles open slots,I2766,2766,2026-12-17,2026-12-17,2808,2026-12-17,2808
+2026-12-18,Interface,"Custom unit icons across building training, construction, upgrade, revival, cargo and hero panels",I2770,2770,2026-12-18,2026-12-18,2857,2026-12-18,2857
+2026-12-18,Interface,"Timer-driven construction progress bars, paused state, zero construction HP regen and worker-exit sync",I2785,2785,2026-12-18,2026-12-18,2857,2026-12-18,2857
 2026-12-17,Gameplay,Custom and non-melee builders keep one Build button and construct autonomously,I2786,2786,2026-12-17,2026-12-18,2831,2026-12-18,2831
 2026-12-17,Gameplay,"Selling and deconstructing custom structures via Charge Gold and Lumber, instant abilities and Unsummon",I2787,2787,2026-12-17,2026-12-18,2838,2026-12-18,2838
 2026-12-17,Interface,Open Build and Hero Skills submenus preserved across background events and no-op selection updates,I2789,2789,2026-12-17,2026-12-17,2809,,
+2026-12-18,Sound,"Retail 1.29.2 shop sound feedback across neutral selection greetings, single InterfaceClick, Ready lines and 3D pawn gold",I2792,2792,2026-12-18,2026-12-18,2858,2026-12-18,2858
+2026-12-18,Gameplay,"Fog of War FogEnable vs FogMaskEnable separation, fog modifier afterUnits, Hide Terrain and config() visibility",I2794,2794,2026-12-18,2026-12-18,2850,2026-12-18,2850
 2026-12-17,Custom maps,Dual-table RoC/TFT unit object edits including Is a Building = False (ubdg=0) and launch offsets,I2796,2796,2026-12-17,2026-12-17,2811,2026-12-17,2811
 2026-12-17,Gameplay,Dead units stop looping animations and sound effects on death and obey 1.29.2 decay timing,I2798,2798,2026-12-17,2026-12-17,2818,2026-12-17,2818
 2026-12-17,Rendering,"3D unit portrait fallback to Stand, tier animation properties, companion portraits and vertex tinting",I2800,2800,2026-12-17,2026-12-18,2840,2026-12-18,2840
@@ -19,3 +24,4 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-17,Interface,LAN lobby chat retains focus on Enter and uses 1.29.2 speaker and status colors,I2822,2822,2026-12-17,2026-12-18,2833,2026-12-18,2833
 2026-12-17,Gameplay,"Spell Book (Aspb) interactive submenus, shared cooldowns, Base Order ID merging and hidden disabled passives",I2823,2823,2026-12-17,2026-12-18,2839,2026-12-18,2839
 2026-12-18,Gameplay,"Active item abilities placed on units, buildings and Spell Books display and cast with 1.29.2 order IDs",I2836,2836,2026-12-18,2026-12-18,2846,2026-12-18,2846
+2026-12-18,Rendering,"World ray picking across bone-skinned GEOS meshes, animated CLID collision cylinders and mesh-over-volume tie-breaking",I2842,2842,2026-12-18,2026-12-18,2852,2026-12-18,2852
