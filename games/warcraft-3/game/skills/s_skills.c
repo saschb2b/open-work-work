@@ -197,23 +197,24 @@ static ability_t abilitylist[] = {
     { "AIlm", CAbilityLevelMod, AB_ITEM | AB_POWERUP },  /* Item Level Gain */
     { "AIim", CAbilityStrengthMod, AB_ITEM | AB_POWERUP },  /* Item Intelligence Gain */
     { "AIxm", CAbilityStrengthMod, AB_ITEM | AB_POWERUP },  /* Item Int/Agi/Str gain */
-    { "AIhe", CAbilityItemHeal, AB_ITEM },  /* Item Healing */
-    { "AIvi", CAbilityItemInvis, AB_ITEM },  /* Item Temporary Invisibility */
-    { "AIma", CAbilityItemManaRestore, AB_ITEM },  /* Item Mana Regain */
+    { "AIhe", CAbilityItemHeal, AB_SPELL | AB_ITEM },  /* Item Healing */
+    { "AIvi", CAbilityItemInvis, AB_SPELL | AB_ITEM },  /* Item Temporary Invisibility */
+    { "AIma", CAbilityItemManaRestore, AB_SPELL | AB_ITEM },  /* Item Mana Regain */
+    { "AIrg", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Item Regeneration base (custom w3a copies) */
     { "AIrl", CAbilityItemRegeneration, AB_SPELL | AB_STATUS_EVENTS | AB_ENGINE_EVENTS, SPELL_TARGET_UNIT }, /* Healing Salve */
-    { "AIre", CAbilityItemRestore, AB_ITEM },  /* Potion of Restoration */
-    { "AIsl", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Scroll of Regeneration */
-    { "AIpl", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Lesser Clarity Potion */
-    { "AIpr", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Clarity Potion */
-    { "AIp1", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Minor Replenishment Potion */
-    { "AIp2", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Lesser Replenishment Potion */
-    { "AIp3", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Replenishment Potion */
-    { "AIp4", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Greater Replenishment Potion */
-    { "AIp5", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Lesser Scroll of Replenishment */
-    { "AIp6", CAbilityItemRegeneration, AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Greater Scroll of Replenishment */
-    { "AIda", CAbilityItemDefenseAoe, AB_ITEM },  /* Item Temporary Area Armor Bonus */
+    { "AIre", CAbilityItemRestore, AB_SPELL | AB_ITEM },  /* Potion of Restoration */
+    { "AIsl", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Scroll of Regeneration */
+    { "AIpl", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Lesser Clarity Potion */
+    { "AIpr", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Clarity Potion */
+    { "AIp1", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Minor Replenishment Potion */
+    { "AIp2", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Lesser Replenishment Potion */
+    { "AIp3", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Replenishment Potion */
+    { "AIp4", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Greater Replenishment Potion */
+    { "AIp5", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Lesser Scroll of Replenishment */
+    { "AIp6", CAbilityItemRegeneration, AB_SPELL | AB_ITEM | AB_STATUS_EVENTS | AB_ENGINE_EVENTS }, /* Greater Scroll of Replenishment */
+    { "AIda", CAbilityItemDefenseAoe, AB_SPELL | AB_ITEM },  /* Item Temporary Area Armor Bonus */
     { "AIco", CAbilityCharm, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Command */
-    { "AIfs", CAbilityFigurineSkeleton, AB_ITEM },  /* Item Figurine Summon */
+    { "AIfs", CAbilityFigurineSkeleton, AB_SPELL | AB_ITEM },  /* Item Figurine Summon */
     { "AImi", CAbilityMaxLifeMod, AB_ITEM | AB_POWERUP },  /* Item Permanent Life Gain */
     { "AIab", CAbilityAttributeBonus, 0 },  /* Item Hero Stat Bonus */
     { "AIml", CAbilityMaxLifeBonus, 0 },  /* Item Life Bonus */
@@ -223,7 +224,7 @@ static ability_t abilitylist[] = {
     { "AIva", CAbilityVampireBonus, 0 },  /* Item Life Steal (Mask of Death) */
     { "AIaa", CAbilityAttackMod, AB_ITEM | AB_POWERUP },  /* Item Permanent Damage Gain */
     { "AImm", CAbilityMaxManaBonus, 0 },  /* Item Mana Bonus */
-    { "AIct", CAbilityItemChangeTOD, AB_ITEM },  /* Change Time of Day */
+    { "AIct", CAbilityItemChangeTOD, AB_SPELL | AB_ITEM },  /* Change Time of Day */
 
     /* NeutralAbilityStrings.txt */
     { "ANab", CAbilityAcidBomb, AB_SPELL, SPELL_TARGET_UNIT },  /* Acid Bomb */
@@ -353,24 +354,24 @@ static ability_t abilitylist[] = {
     /* CampaignAbilityStrings.txt */
 
     /* ItemAbilityStrings.txt */
-    { "AIsp", CAbilityItemSpeed, AB_ITEM | AB_POWERUP },  /* Item Temporary Speed Bonus */
+    { "AIsp", CAbilityItemSpeed, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Item Temporary Speed Bonus */
     // TODO: AIdm a_bounce  /* Item Area tree/wall damage */
     // TODO: AIfl a_button  /* Item Capture The Flag */
     // TODO: AIfm a_button  /* Item Capture The Flag */
     // TODO: AIfn a_button  /* Item Capture The Flag */
     // TODO: AIfo a_button  /* Item Capture The Flag */
     // TODO: AIfe a_button  /* Item Capture The Flag */
-    { "AIha", CAbilityItemHealAoe, AB_ITEM | AB_POWERUP },  /* Item Area Healing / Healing Runes */
-    { "AIvu", CAbilityItemInvul, AB_ITEM },  /* Item Temporary Invulnerability */
-    { "AImr", CAbilityItemManaAoe, AB_ITEM | AB_POWERUP }, /* Item Area Mana Regain */
-    { "APmr", CAbilityItemManaAoe, AB_ITEM | AB_POWERUP }, /* Rune of Mana */
-    { "APmg", CAbilityItemManaAoe, AB_ITEM | AB_POWERUP }, /* Rune of Greater Mana */
+    { "AIha", CAbilityItemHealAoe, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Item Area Healing / Healing Runes */
+    { "AIvu", CAbilityItemInvul, AB_SPELL | AB_ITEM },  /* Item Temporary Invulnerability */
+    { "AImr", CAbilityItemManaAoe, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Item Area Mana Regain */
+    { "APmr", CAbilityItemManaAoe, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Rune of Mana */
+    { "APmg", CAbilityItemManaAoe, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Rune of Greater Mana */
     // TODO: AIre a_item_restore  /* Item Heal/Mana Regain */
-    { "AIra", CAbilityItemRestoreAoe, AB_ITEM | AB_POWERUP }, /* Item Area Heal/Mana Regain */
+    { "AIra", CAbilityItemRestoreAoe, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Item Area Heal/Mana Regain */
     { "AIta", CAbilityItemDetectAoe, AB_SPELL, SPELL_TARGET_POINT },  /* Crystal Ball */
     { "AIrm", CAbilityItemRegenMana, 0 },  /* Item Mana Regeneration / Sobi Mask */
     { "AIil", CAbilityItemIllusion, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Illusions / Wand of Illusion */
-    { "AIdi", CAbilityItemDispelAoe, AB_ITEM | AB_POWERUP },  /* Item Area Dispel / Rune of Dispel Magic */
+    { "AIdi", CAbilityItemDispelAoe, AB_SPELL | AB_ITEM | AB_POWERUP, SPELL_TARGET_POINT },  /* Item Area Dispel / Rune of Dispel Magic */
     { "AIfb", CAbilityAttackBonus, 0 },  /* Item Attack Fire Bonus (orb) */
     { "AIlb", CAbilityAttackBonus, 0 },  /* Item Attack Lightning Bonus (orb) */
     { "AIll", CAbilityAttackBonus, 0 },  /* Orb of Lightning attack bonus; hit proc is handled by S_OrbOnHit */
@@ -391,13 +392,13 @@ static ability_t abilitylist[] = {
     { "AIzb", CAbilityAttackBonus, 0 },  /* Item Freeze Damage Bonus (orb) */
     { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-Magic Shell Instant */
     // TODO: AIan a_simple_spell  /* Item Animate Dead */
-    { "AIrs", CAbilityItemResurrection, AB_ITEM }, /* Scroll of Resurrection */
-    { "APrl", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Lesser Resurrection */
-    { "APrr", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Greater Resurrection */
+    { "AIrs", CAbilityItemResurrection, AB_SPELL | AB_ITEM }, /* Scroll of Resurrection */
+    { "APrl", CAbilityItemResurrection, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Rune of Lesser Resurrection */
+    { "APrr", CAbilityItemResurrection, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Rune of Greater Resurrection */
     { "AIgo", CAbilityItemGold, AB_ITEM | AB_POWERUP },  /* Chest of Gold / Gold Coins */
     { "AIlu", CAbilityItemLumber, AB_ITEM | AB_POWERUP },  /* Bundle of Lumber */
     { "AIfa", CAbilityFlare, AB_SPELL, SPELL_TARGET_POINT },  /* Flare Gun */
-    { "AIrv", CAbilityItemRevealEntireMap, AB_ITEM | AB_POWERUP }, /* Glyph of Omniscience */
+    { "AIrv", CAbilityItemRevealEntireMap, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Glyph of Omniscience */
     { "AIwb", CAbilityWeb, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Spider Silk / Item Web */
     { "AImo", CAbilityMonsterLure, AB_SPELL, SPELL_TARGET_POINT },  /* Monster Lure */
     { "AIdc", CAbilityItemChainDispel, AB_SPELL, SPELL_TARGET_UNIT },  /* Wand of Neutralization */
@@ -415,17 +416,17 @@ static ability_t abilitylist[] = {
     { "AIbs", CAbilityTinyStructure, AB_SPELL, SPELL_TARGET_POINT }, /* Build Tiny Barracks */
     { "AIbh", CAbilityTinyStructure, AB_SPELL, SPELL_TARGET_POINT }, /* Build Tiny Altar of Kings */
     { "Ashs", CAbilityShadowSight, AB_SPELL, SPELL_TARGET_UNIT },  /* Wand of Shadowsight */
-    { "Aret", CAbilityItemRetraining, AB_ITEM },  /* Tome of Retraining */
+    { "Aret", CAbilityItemRetraining, AB_SPELL | AB_ITEM },  /* Tome of Retraining */
     { "ANpr", CAbilityItemPreservation, AB_SPELL, SPELL_TARGET_UNIT },  /* Staff of Preservation */
-    { "Amec", CAbilityMechanicalCritter, AB_ITEM },  /* Mechanical Critter */
+    { "Amec", CAbilityMechanicalCritter, AB_SPELL | AB_ITEM },  /* Mechanical Critter */
     // TODO: ANss a_bounce  /* Spell Shield */
-    { "ANse", CAbilitySpellShieldAoe, AB_ITEM | AB_POWERUP }, /* Rune of Shielding */
+    { "ANse", CAbilitySpellShieldAoe, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Rune of Shielding */
     { "Aspb", CAbilitySpellBook, AB_SPELL, SPELL_TARGET_NONE },  /* Spell Book */
     { "AIrd", CAbilityRaiseDead, AB_SPELL | AB_NO_SCRIPT_ORDER },  /* Raise Dead (Item) */
     { "ANsa", CAbilityItemSanctuary, AB_SPELL | AB_STATUS_EVENTS | AB_UPDATE, SPELL_TARGET_UNIT },  /* Staff of Sanctuary */
-    { "APsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Rune of Speed */
-    { "AIsa", CAbilityItemSpeedAoe, AB_ITEM | AB_POWERUP },  /* Scroll of Haste / Speed AOE */
-    { "AItb", CAbilityItemDetectByBuff, AB_ITEM },  /* Dust of Appearance */
+    { "APsa", CAbilityItemSpeedAoe, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Rune of Speed */
+    { "AIsa", CAbilityItemSpeedAoe, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Scroll of Haste / Speed AOE */
+    { "AItb", CAbilityItemDetectByBuff, AB_SPELL | AB_ITEM },  /* Dust of Appearance */
     // TODO: AIsb CAbilityItemHeal  /* Orb of Slow */
     { "ANbs", CAbilityBlackArrowPassive, AB_PASSIVE },  /* Orb of Darkness */
     { "AIrb", CAbilityItemRebirth, AB_ITEM | AB_POWERUP }, /* Rune of Rebirth */
@@ -545,7 +546,7 @@ static ability_t abilitylist[] = {
     { "Acpf", CAbilitySpiritWalkerForm, AB_SPELL, SPELL_TARGET_NONE, corporeal_form_orders },  /* Corporeal Form */
     { "Aetf", CAbilitySpiritWalkerForm, AB_SPELL, SPELL_TARGET_NONE, ethereal_form_orders },  /* Ethereal Form */
     { "Aspl", CAbilitySpiritLink, AB_SPELL, SPELL_TARGET_UNIT },  /* Spirit Link */
-    { "Aspp", CAbilityItemSpiritLink, AB_ITEM | AB_POWERUP }, /* Rune of Spirit Link (code=Aspl) */
+    { "Aspp", CAbilityItemSpiritLink, AB_SPELL | AB_ITEM | AB_POWERUP, SPELL_TARGET_UNIT }, /* Rune of Spirit Link (code=Aspl) */
     { "Aliq", CAbilityLiquidFire, AB_PASSIVE },  /* Liquid Fire */
     { "Auco", CAbilityUnstableConcoction, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Unstable Concoction */
     { "Acha", CAbilityChaos, AB_PASSIVE },  /* Chaos */
@@ -770,7 +771,7 @@ static ability_t abilitylist[] = {
     { "Sbsk", CAbilityPassive, AB_PASSIVE },  /* Berserker Upgrade */
     { "AIcy", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Item Cyclone */
     { "AIsw", CAbilityEvilEye, AB_SPELL, SPELL_TARGET_POINT },  /* Sentry Ward (item; code=Aeye) */
-    { "APwt", CAbilityItemWatcherWard, AB_ITEM | AB_POWERUP },  /* Rune of the Watcher (code=Aeye) */
+    { "APwt", CAbilityItemWatcherWard, AB_SPELL | AB_ITEM | AB_POWERUP, SPELL_TARGET_POINT },  /* Rune of the Watcher (code=Aeye) */
     { "AIxs", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-magic Shield */
     { "Amgr", CAbilityMoonGlaive, AB_PASSIVE | AB_INNATE },  /* Moon Glaive (Naisha) */
     { "Asds", CAbilitySelfDestruct, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Kaboom! */
@@ -1203,6 +1204,53 @@ cstring_t S_AbilityOrder(edict_t *ent, uint32_t code) {
     return item.ability->orders ? *item.ability->orders : NULL;
 }
 
+/* Retail 1.29.2 numeric order IDs for active item spells whose orders are unnamed
+ * (OrderId2String returns null) or omit a profile Order string in minimal datasets.
+ * Measured via oww retail on custom aite=0/aite=1 abilities (issue #2836). */
+uint32_t S_AbilityOrderId(edict_t *ent, uint32_t code) {
+    static struct { uint32_t base, id; } const item_orders[] = {
+        { MAKEFOURCC('A','I','f','s'), 852261u },
+        { MAKEFOURCC('A','I','d','a'), 852269u },
+        { MAKEFOURCC('A','I','d','i'), 852271u },
+        { MAKEFOURCC('A','I','h','e'), 852272u },
+        { MAKEFOURCC('A','I','h','a'), 852273u },
+        { MAKEFOURCC('A','I','m','a'), 852276u },
+        { MAKEFOURCC('A','I','m','r'), 852277u },
+        { MAKEFOURCC('A','I','r','e'), 852281u },
+        { MAKEFOURCC('A','I','r','a'), 852282u },
+        { MAKEFOURCC('A','I','s','p'), 852285u },
+        { MAKEFOURCC('A','I','s','a'), 852285u },
+        { MAKEFOURCC('A','I','v','i'), 852287u },
+        { MAKEFOURCC('A','I','v','u'), 852288u },
+        { MAKEFOURCC('A','r','e','t'), 852471u },
+        { MAKEFOURCC('A','m','e','c'), 852564u },
+        { MAKEFOURCC('A','N','s','e'), 852572u },
+        { MAKEFOURCC('A','I','r','g'), 852609u },
+        { MAKEFOURCC('A','I','s','l'), 852609u },
+        { MAKEFOURCC('A','I','p','l'), 852609u },
+        { MAKEFOURCC('A','I','p','r'), 852609u },
+        { MAKEFOURCC('A','I','p','1'), 852609u },
+        { MAKEFOURCC('A','I','p','2'), 852609u },
+        { MAKEFOURCC('A','I','p','3'), 852609u },
+        { MAKEFOURCC('A','I','p','4'), 852609u },
+        { MAKEFOURCC('A','I','p','5'), 852609u },
+        { MAKEFOURCC('A','I','p','6'), 852609u },
+        { MAKEFOURCC('A','I','r','v'), 852612u },
+        { MAKEFOURCC('A','I','c','t'), 852621u },
+        { MAKEFOURCC('A','I','p','v'), 852623u },
+        { MAKEFOURCC('A','I','t','b'), 852625u },
+        { MAKEFOURCC('A','I','r','s'), 852094u },
+        { MAKEFOURCC('A','P','w','t'), 852105u },
+        { MAKEFOURCC('A','s','p','p'), 852499u },
+    };
+    uint32_t const named = G_OrderId(S_AbilityOrder(ent, code));
+    uint32_t const base = G_AbilityCode(code);
+    if (named) return named;
+    FOR_LOOP(i, sizeof(item_orders) / sizeof(item_orders[0]))
+        if (item_orders[i].base == base || item_orders[i].base == code) return item_orders[i].id;
+    return 0;
+}
+
 /* The order that turns toggle or autocast `code` on (on) or off: the stock profile's Orderon and Orderoff, else its
  * Order and Unorder (Defend's "defend" and "undefend", Searing Arrows' "flamingarrows" and "unflamingarrows"); NULL
  * when neither the profile nor the class names one. Black Arrow's Order ("blackarrow") is its one-shot cast, its
@@ -1297,6 +1345,36 @@ uint32_t S_UnitAbilityForOrder(edict_t *ent, cstring_t order, bool toggle) {
     FOR_LOOP(i, ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)
         if (ent->unit_state->overrides.added[i] &&
             (code = unit_order_ability_try(ent, order, S_EngineeringResolve(ent, ent->unit_state->overrides.added[i]), toggle)))
+            return code;
+    return 0;
+}
+
+static uint32_t unit_order_id_ability_try(edict_t *ent, uint32_t id, uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    if (!id || !item.ability || !(item.ability->flags & AB_SPELL) || (item.ability->flags & AB_TOGGLE) ||
+        !G_UnitAbilityLevel(ent, code)) return 0;
+    return S_AbilityOrderId(ent, code) == id ? code : 0;
+}
+
+uint32_t S_UnitAbilityForOrderId(edict_t *ent, uint32_t id) {
+    uint32_t code = 0;
+    if (!ent || !id) return 0;
+    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
+        if (ent->unit_state->ranks[i].level &&
+            (code = unit_order_id_ability_try(ent, id, S_EngineeringResolve(ent, ent->unit_state->ranks[i].code))))
+            return code;
+    if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
+        PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
+            uint32_t listed = 0;
+            if (strlen(token) == 4 && G_ActorHasSkill(ent, token)) {
+                memcpy(&listed, token, 4);
+                if ((code = unit_order_id_ability_try(ent, id, S_EngineeringResolve(ent, listed)))) return code;
+            }
+        }
+    }
+    FOR_LOOP(i, ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)
+        if (ent->unit_state->overrides.added[i] &&
+            (code = unit_order_id_ability_try(ent, id, S_EngineeringResolve(ent, ent->unit_state->overrides.added[i]))))
             return code;
     return 0;
 }

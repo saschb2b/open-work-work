@@ -84,7 +84,8 @@ BZ_SIMPLE_SPELL_PROC(AbilitySpiritLink) { spirit_link_execute(caster, st, spell,
 BZ_ABILITY_PROC(CAbilityItemSpiritLink) {
     edict_t *picker;
     spellTarget_t target;
-    if (msg != A_ITEM_USE || !call || !call->item) return false;
+    if (msg != A_ITEM_USE) return CAbilitySpiritLink(ent, msg, call);
+    if (!call || !call->item) return false;
     picker = ent && ent->inuse && ent->targtype != TARG_ITEM ? ent : NULL;
     if (!picker) {
         item_t const *rec = G_ItemState(call->source_item);

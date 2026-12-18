@@ -740,14 +740,21 @@ BZ_WARD_SPELL_PROC(AbilityEvilEye) {
  * for player-relative true sight and save/load. */
 BZ_ABILITY_PROC(CAbilityItemWatcherWard) {
     uint32_t code = call && call->item ? call->item->code : 0;
-    uint32_t unit_id = code ? S_SpellUnitId(code, 1) : 0;
+    uint32_t level = code && msg != A_ITEM_USE ? S_SpellLevel(ent, code) : 1u;
+    uint32_t unit_id = code ? S_SpellUnitId(code, level) : 0;
+    vec2_t const *at;
     edict_t *ward;
-    if (msg != A_ITEM_USE || !ent || !unit_id) return false;
-    ward = S_SummonAbilityAt(ent, code, unit_id, &ent->s.origin2, 0.0f);
+    if (msg == A_VALIDATE)
+        return call && call->target && S_WardSpellValidate(ent, *call->target, call->item);
+    if (msg != A_ITEM_USE && msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
+    if (!ent || !unit_id) return false;
+    at = msg == A_EXECUTE && call && call->target && call->target->type == SPELL_TARGET_POINT ?
+        &call->target->point : &ent->s.origin2;
+    ward = S_SummonAbilityAt(ent, code, unit_id, at, 0.0f);
     if (!ward) return false;
     ward->s.renderfx |= RF_HIDDEN;
     ward->wait = S_SpellRange(ID_ADT1, 1);
-    G_SpawnAbilityEffectAtPoint(code, WC3_EFFECT_EFFECT, 0, &ent->s.origin2, true);
+    G_SpawnAbilityEffectAtPoint(code, WC3_EFFECT_EFFECT, 0, at, true);
     return true;
 }
 

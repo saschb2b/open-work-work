@@ -605,6 +605,9 @@ static void sb_write_submenu_button(edict_t *ent, uint32_t code, uint8_t slot,
     memcpy(raw_str, &code, 4);
     ability = FindAbilityForCommand(raw_str);
     active_cmd = S_AbilityHasCommand(ability);
+    /* Retail 1.29.2 leaves a blank cell for pure powerup/passive-stat item abilities (AIgo, AIde)
+     * inside a Spell Book rather than drawing a passive indicator (#2836). */
+    if (!active_cmd && (!ability || !(ability->flags & AB_PASSIVE))) return;
     level = MAX(1u, G_UnitAbilityLevel(ent, code));
     if (!G_UnitAbilityResearchVisible(ent, code)) return;
     if (!G_BuildCommandButton(ent, raw_str, false, level, &button)) return;
