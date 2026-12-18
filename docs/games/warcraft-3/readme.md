@@ -110,6 +110,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Harvest timing](harvest-timing.md)
 - [Haunted and Entangled Gold Mine income](haunted-and-entangled-mine-income.md): when an Acolyte's or a Wisp's gold
   comes in.
+- [Unit Portraits](unit-portraits.md): 3D portrait model lookup, missing-camera handling, `animProps`/`Stand` sequence selection and vertex tinting.
 - [Portrait Hit Points](portrait-hit-points.md): when the portrait's hit points and mana show.
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)

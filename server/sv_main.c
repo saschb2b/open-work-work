@@ -418,7 +418,7 @@ int SV_ModelIndex(cstring_t name) {
         if (len + 5 <= sizeof(model_filename)) {
             memcpy(model_filename + len, ".mdx", 5);
         }
-    } else if (!strcasecmp(ext, ".mdl")) {
+    } else if (!strcasecmp(ext, ".mdl") || !strcasecmp(ext, ".mdx")) {
         memcpy(ext, ".mdx", 5);
     }
     int modelindex = SV_FindIndex(model_filename, CS_MODELS, MAX_MODELS, true);

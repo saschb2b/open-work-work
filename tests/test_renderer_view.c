@@ -369,11 +369,13 @@ TEST(renderer_view, portrait_preserves_world_camera) {
         camera = i == 0;
         entities = scenes = 0;
         R_RenderFrame(&portrait);
-        T_EQ(entities, i < 2 ? 1 : 0);
+        T_EQ(entities, i == 0 ? 1 : 0);
         T_EQ(scenes, i < 2 ? 0 : 1);
-        T_EQ(drawn.rdflags, portrait.rdflags);
-        T_FEQ(drawn.viewport.w, portrait.viewport.w, 0.0001f);
-        T_EQ(drawn.time, portrait.time);
+        if (i != 1) {
+            T_EQ(drawn.rdflags, portrait.rdflags);
+            T_FEQ(drawn.viewport.w, portrait.viewport.w, 0.0001f);
+            T_EQ(drawn.time, portrait.time);
+        }
         T_EQ(memcmp(&tr.viewDef, &saved, sizeof(saved)), 0);
     }
 }
@@ -395,6 +397,30 @@ TEST(renderer_view, world_camera_advances) {
         T_EQ(tr.viewDef.rdflags, world.rdflags);
         T_EQ(memcmp(&tr.viewDef, &drawn, sizeof(drawn)), 0);
     }
+}
+
+/* Retail 1.29.2 draws nothing in a portrait when a model has neither _Portrait.mdx nor a CAMS chunk.
+ * Falling back to an identity projection splatted origin vertices across the portrait box. */
+TEST(renderer_view, entity_camera_without_camera_skips_drawing_and_restores_view) {
+    renderEntity_t entity = { 0 };
+    viewDef_t saved = tr.viewDef;
+    viewDef_t view = {
+        .time = 1234, .viewport = { 0.32f, 0.04f, 0.08f, 0.14f },
+        .rdflags = RDF_NOWORLDMODEL | RDF_NOFRUSTUMCULL | RDF_USE_ENTITY_CAMERA | RDF_ISOLATED_PARTICLES,
+        .entities = &entity, .num_entities = 1,
+    };
+    render_phase_t saved_phase = tr.render_phase;
+
+    camera = false;
+    entities = alpha_draws = particle_draws = 0;
+    tr.render_phase = RENDER_PHASE_ALPHA;
+    R_RenderFrame(&view);
+    T_EQ(entities, 0);
+    T_EQ(alpha_draws, 0);
+    T_EQ(particle_draws, 0);
+    T_EQ(tr.render_phase, RENDER_PHASE_ALPHA);
+    T_EQ(memcmp(&tr.viewDef, &saved, sizeof(saved)), 0);
+    tr.render_phase = saved_phase;
 }
 
 #include "test_renderer_view_particle_clock.inc"

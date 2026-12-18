@@ -636,6 +636,7 @@ void G_AddUnitAnimationProperties(edict_t *unit, cstring_t properties, bool add)
     char tags[WC3_ANIMATION_PROPERTIES_SIZE];
     AnimationTagSetWrite(&result, tags, sizeof(tags));
     unit->animation_props = G_InternAnimationName(tags);
+    G_InvalidateUnitPortrait(unit);
     request = unit->animation_request ? unit->animation_request : "";
     if (!request[0] && unit->currentmove && unit->currentmove->animation)
         request = unit->currentmove->animation;

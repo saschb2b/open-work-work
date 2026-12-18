@@ -1,0 +1,2 @@
+- **Fix blank and wrong-tier 3D unit portraits for buildings, morphed units and custom models.**
+  Embedded-camera models without a `Portrait` sequence now fall back to `Stand` instead of `Birth` or `Walk`, tiered buildings and alternate forms use their animation properties, map-imported and uppercase `.MDX` `_Portrait.mdx` files resolve reliably, models without any camera render cleanly blank, and unit vertex color tints portraits as in Warcraft III 1.29.2 ([Unit Portraits](docs/games/warcraft-3/unit-portraits.md)).

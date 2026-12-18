@@ -164,10 +164,12 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
         float aspect = (tr.viewDef.viewport.w * tr.drawableSize.width) > 0.0f
             ? (tr.viewDef.viewport.w * tr.drawableSize.width) / (tr.viewDef.viewport.h * tr.drawableSize.height)
             : 1.0f;
+        /* Retail 1.29.2 draws nothing in a portrait when the model has no CAMS chunk; an identity
+         * fallback used to splat origin vertices across the portrait box. */
         if (!R_ExtractEntityCamera(entity, aspect, &tr.viewDef)) {
-            Matrix4_identity(&tr.viewDef.viewProjectionMatrix);
-            Matrix4_identity(&tr.viewDef.textureMatrix);
-            Matrix4_identity(&tr.viewDef.lightMatrix);
+            tr.render_phase = saved_phase;
+            if (viewDef->rdflags & RDF_NOWORLDMODEL) tr.viewDef = saved;
+            return;
         }
         Frustum_Calculate(&tr.viewDef.viewProjectionMatrix, &tr.viewDef.frustum);
         R_SetSceneLight();
