@@ -133,6 +133,7 @@ typedef struct {
     uint32_t scroll;     /* first line shown at the top of TeamSetupContainer (GameSetup_Scroll, the scrollbar) */
     uint32_t teams;      /* a guest's: how many teams the host's lobby offers (svc_lobby_setup) */
     uint32_t options;    /* a guest's lobby options from svc_lobby_setup; the host reads its own (advanced_options.c) */
+    char online_status[GAME_SETUP_CHAT_LINE]; /* the Internet service's state last written into the chat */
     uint32_t watch_at;   /* the host's first observer row (GameSetup_PopulateSlots appends them after the map's, so
                           * never row 0), 0: none */
     gameSetupLine_t lines[MAX_PLAYERS * 2]; /* every slot, each force with a slot under its name */
@@ -415,6 +416,7 @@ static void GameSetup_ClearChat(void) {
     if (setup.frames.ChatEditBox) UI_SetEditValue(setup.frames.ChatEditBox, "");
     setup.have_lobby_state = false;
     memset(setup.seated, 0, sizeof(setup.seated));
+    setup.online_status[0] = '\0';
 }
 
 /* Retail 1.29.2 CGameChatroom emits NETMESSAGE_PLAYERJOINED/LEFT (grey #AAAAAA) as players join or leave a lobby.
@@ -478,6 +480,18 @@ void GameSetup_AddChatMessage(cstring_t text, bool own) {
         snprintf(line, sizeof(line), "%.10s%s|r", GameSetup_ChatColor("CHATCOLOR_INFO_MESSAGE", "|CFF80D8FF"), clean);
     }
     UI_TextAreaAddText(setup.frames.ChatTextArea, line);
+}
+
+/* The Internet service's state (hosting, how a guest reaches the host, an error) as a chat notice, once per change. It
+ * replaced the Game Name each frame, and a longer one ran over that row's label (issue #2910). The notice brings its
+ * colour, as an error such as "create game: ..." would otherwise read as a player's line. */
+static void GameSetup_ShowOnlineStatus(void) {
+    char line[GAME_SETUP_CHAT_LINE];
+    cstring_t const status = mi.Online_Status && !strcmp(mi.Cvar_String("online_mode", "0"), "1") ? mi.Online_Status() : NULL;
+    if (!status || !strcmp(status, setup.online_status)) return;
+    GameSetup_CopyString(setup.online_status, sizeof(setup.online_status), status);
+    snprintf(line, sizeof(line), "%.10s%s", GameSetup_ChatColor("CHATCOLOR_INFO_MESSAGE", "|CFF80D8FF"), status);
+    GameSetup_AddChatMessage(line, false);
 }
 
 /* PlayerSlot.fdf lays the row out (DownloadValue, then name, race, team, colour and handicap at their authored
@@ -1627,8 +1641,7 @@ static void GameSetup_Refresh(int msec) {
     GameSetup_FollowScrollBar();
     GameSetup_UpdateStartButton();
     if (GameSetup_IsLanLobby() && GameSetup_IsHost() && !setup.starting) GameSetup_FollowNetwork();
-    if (!strcmp(mi.Cvar_String("online_mode", "0"), "1") && mi.Online_Status)
-        GameSetup_SetTextIfPresent(setup.game_name, "%s", mi.Online_Status());
+    GameSetup_ShowOnlineStatus();
 }
 
 static void GameSetup_Draw(void) {

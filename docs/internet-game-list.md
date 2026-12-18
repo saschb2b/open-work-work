@@ -18,7 +18,7 @@ The main menu's Battle.net button (`menu_online`) opens a screen of its own for 
 | Details | The selected game's map preview, suggested players, size, tileset and description from the player's own copy of the map (the W3I, read once per selection), then Game Creator (the host), Game Speed, Players (`3 of 10, 7 open`), Created (`12 min ago`) and Your Map (Yes, Downloads on join, Another version, Cannot download). Without a copy the description says the map downloads on joining, or why it cannot. |
 | Join Game | On for a game with a free slot whose map is installed in the host's version or downloads on joining (`OnlineList_Joinable`, Online_Join's rule). Double click and Return join too. |
 | Refresh | A new search that also reads the listed maps from disk again (a map added while the screen was open). |
-| Status | The label above the list shows the service's state (signing in, searching, no games, an error) until games are listed, then `Games: 5 of 8`. The line under Internet Game Setup always shows the service's status. In the lobby, a guest's status line says how it reaches the host: `Connected to the host (direct connection).` or `(relayed connection)`. |
+| Status | The label above the list shows the service's state (signing in, searching, no games, an error) until games are listed, then `Games: 5 of 8`. The line under Internet Game Setup always shows the service's status. In the lobby each new status is a chat notice (`GameSetup_ShowOnlineStatus`): that the game is hosted, an error, or how a guest reaches the host, `Connected to the host (direct connection).` or `(relayed connection)`. It used to replace the Game Name and ran over that row's label (#2910). |
 
 After the service's rooms, the list shows the newest Internet game this player holds a rejoin token for, while its
 host answers that the game still runs, as `<game name> (in progress - rejoin)` with its players; Join on it rejoins
@@ -58,7 +58,7 @@ optional text without a value (`Online_UpdateHost`), a search reads every row (`
 | Key | Type | Required | Value |
 | --- | --- | --- | --- |
 | `name` | string | yes | The game's name: the host server's `svs.lobby.map_name`, the map's title |
-| `map` | string | yes | The map's path, under 80 bytes |
+| `map` | string | yes | The map's whole path, under `MAX_PATHLEN` (256) bytes. Copies up to 0.19.1 hold 79 characters: they refuse to host a longer one and leave such a room out of their list |
 | `crc` | int | yes | CRC-32 of the map file |
 | `speed` | int | yes | 0 slow, 1 normal, 2 fast |
 | `slots` | int | yes | Open and human slots |
@@ -93,6 +93,7 @@ checked" for LAN rows.
 | --- | --- |
 | `tools/oww.py test menu 'online_list.*'` | Search, filters, sort and ties, ages, row text, header |
 | `tools/oww.py test menu` | Also `menu_fdf.internet_list_filters_sorts_searches_and_joins_by_service_index`: the screen through its commands with fake `mi.Online_*` (run the whole suite: the menu tests need an earlier test's `M_Init`) |
+| `tools/oww.py test menu 'menu_lobby_online_status.*'` | The service's state in the lobby's chat, and the Game Name it leaves alone |
 | `tools/oww.py test core 'online_game.*'` | The attribute table, its required rows, types, bounds and sanitising |
 | `make EOS=1 EOS_SDK_ROOT=... test-eos-service` | `online_service.listed_maps_are_read_once_until_a_rescan` (the map-state cache) and the adapter's other offline tests |
 

@@ -623,6 +623,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_lobby_host_options.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_join.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_observers.c \
+	$(WC3_TEST_DIR)/test_menu_lobby_online_status.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_picks.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_races.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_seats.c \

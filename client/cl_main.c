@@ -622,13 +622,12 @@ static void CL_OnlineRejoinInfo(cstring_t info) {
     CL_InfoValue(info, "game", id, sizeof(id));
     memset(row, 0, sizeof(*row));
     cl_online_answered = true;
-    /* an Internet host's map path is under 80 bytes (Online_Host refuses longer ones); refuse rather than cut one */
-    if (strcmp(id, cl_online_rejoin.game) || strlen(map) >= sizeof(row->mapname)) return;
+    if (strcmp(id, cl_online_rejoin.game)) return;
     *row = (menuLanGame_t){ .rejoin = true, .map = FS_FileExists(map) ? MENU_GAME_MAP_SAME :
                             FS_UserMapPathValid(map) ? MENU_GAME_MAP_MISSING : MENU_GAME_MAP_UNSAFE };
     snprintf(row->address, sizeof(row->address), "%s", cl_online_rejoin.host);
     snprintf(row->game, sizeof(row->game), "%s", id);
-    memcpy(row->mapname, map, strlen(map) + 1); /* fits: checked above; snprintf here trips -Wformat-truncation */
+    strlcpy(row->mapname, map, sizeof(row->mapname)); /* both PATHSTR: never cut */
     CL_InfoValue(info, "hostname", row->hostname, sizeof(row->hostname));
     CL_InfoValue(info, "host", row->host, sizeof(row->host));
     CL_InfoValue(info, "players", value, sizeof(value));
@@ -2364,6 +2363,26 @@ TEST(client_session, lan_list_shows_a_running_game_that_takes_observers) {
     T_STREQ(cl_lan_servers[0].game, "00000000000000ee"); T_STREQ(cl_lan_servers[0].mapname, "Maps/Test.w3m");
     CL_TestLanInfo(&a, "info\n\\hostname\\Cast\\mapname\\Maps/Test.w3m\\game\\00000000000000ee\\away\\0");
     T_EQ(cl_num_lan_servers, 0); /* no seat left, or the host's game stopped taking observers */
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
+/* A LAN row keeps its map's whole path (issue #2910): cut at 79 characters it named no map. */
+TEST(client_session, lan_list_keeps_a_map_path_of_a_deep_folder) {
+    static cstring_t const path = "Maps/epicwar/Tower Defense/A Map With A Rather Long Name For A Folder/AMapWithARatherLongFileName-v1.28.w3x";
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28102) };
+    char info[220];
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    snprintf(info, sizeof(info), "info\n\\hostname\\Deep\\mapname\\%s\\host\\hosty", path);
+    CL_TestLanInfo(&a, info);
+    T_EQ(cl_num_lan_servers, 1);
+    T_STREQ(cl_lan_servers[0].mapname, path); T_STREQ(cl_lan_servers[0].host, "hosty");
     cls = old_cls; cl_num_lan_servers = old_count;
     memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
 }

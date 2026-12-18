@@ -60,7 +60,7 @@ static void SV_LanSanitizeValue(cstring_t in, string_t out, size_t out_size) {
 }
 
 static void SV_LanInfo(netadr_t const *from) {
-    char text[512];
+    char text[1024]; /* a whole map path and every key behind it; the browser reads as much (CL_ConnectionlessPacket) */
 
     if ((sv.state != ss_lobby && sv.state != ss_game) || !from) {
         if (from) {
@@ -80,7 +80,7 @@ static void SV_LanInfo(netadr_t const *from) {
 
 /* The LAN info reply ("info\n" and its \key\value pairs) for the lobby or the running game, which a browser lists. */
 void SV_LanInfoText(char *out, size_t size) {
-    char mapname[80];
+    PATHSTR mapname; /* whole: cut at 79 characters a map of a deep folder could not be found by its row (issue #2910) */
     char hostname[80];
     char host[sizeof(svs.clients[0].name)];
     char speed[16];
