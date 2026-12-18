@@ -1199,7 +1199,7 @@ TEST(wc3_game, own_attack_alert_leaves_the_message_overlay_and_log_empty) {
     gi.MinimapPing = saved_ping; gi.configstring = saved_configstring;
 }
 
-TEST(wc3_game, allied_attack_alert_formats_attacked_player_name) {
+TEST(wc3_game, allied_unit_attack_alert_leaves_message_overlay_empty_and_needs_advanced_control) {
     void (*saved_ping)(edict_t *, vec2_t const *, float, color32_t, uint32_t) = gi.MinimapPing;
     void (*saved_configstring)(uint32_t, cstring_t) = gi.configstring;
     edict_t *victim = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 100.0f, 100.0f);
@@ -1221,15 +1221,22 @@ TEST(wc3_game, allied_attack_alert_formats_attacked_player_name) {
     game.constants.attackNotifyDelay = 30.0f;
     G_SetPlayerAlliance(&owner->ps, &ally->ps, ALLIANCE_PASSIVE, true);
     G_SetPlayerAlliance(&owner->ps, &ally->ps, ALLIANCE_HELP_REQUEST, true);
+    G_SetPlayerAlliance(&ally->ps, &owner->ps, ALLIANCE_HELP_RESPONSE, true);
     memset(&ally->message, 0, sizeof(ally->message));
     memset(&ally->message_log, 0, sizeof(ally->message_log));
     level.time = 1000;
     alert_ping_count = 0;
     gi.MinimapPing = alert_test_minimap_ping; gi.configstring = alert_test_configstring;
 
+    /* Ordinary ally stays silent on non-building hits (#2810). */
     G_WC3_AttackAlert(victim, attacker);
+    T_EQ(alert_ping_count, 0);
+    T_ASSERT(!ally->message.lines[0].inuse);
 
-    T_STREQ(ally->message.lines[0].text, "Jaina is under attack.");
+    /* With SHARED_ADVANCED_CONTROL, ally receives the ping without any advisor text (#2810). */
+    G_SetPlayerAlliance(&owner->ps, &ally->ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
+    G_WC3_AttackAlert(victim, attacker);
+    T_ASSERT(!ally->message.lines[0].inuse);
     T_EQ(ally->message_log.count, 0);
     T_EQ(alert_ping_count, 1);
     T_EQ(alert_ping_target, &g_edicts[2]);
@@ -1240,7 +1247,7 @@ TEST(wc3_game, allied_attack_alert_formats_attacked_player_name) {
 TEST(wc3_game, attack_alert_suppresses_near_camera_and_honors_help_request) {
     void (*saved_ping)(edict_t *, vec2_t const *, float, color32_t, uint32_t) = gi.MinimapPing;
     void (*saved_configstring)(uint32_t, cstring_t) = gi.configstring;
-    edict_t *victim = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 100.0f, 100.0f);
+    edict_t *victim = alloc_test_unit(MAKEFOURCC('h','h','o','u'), 100.0f, 100.0f);
     edict_t *attacker = alloc_test_unit(MAKEFOURCC('o','g','r','u'), 200.0f, 100.0f);
 
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
@@ -1254,12 +1261,13 @@ TEST(wc3_game, attack_alert_suppresses_near_camera_and_honors_help_request) {
     game.constants.attackNotifyDelay = 30.0f;
     G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[2].ps, ALLIANCE_PASSIVE, true);
     G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[2].ps, ALLIANCE_HELP_REQUEST, true);
+    G_SetPlayerAlliance(&game.clients[2].ps, &game.clients[0].ps, ALLIANCE_HELP_RESPONSE, true);
     level.time = 1000;
     alert_ping_count = 0;
     gi.MinimapPing = alert_test_minimap_ping; gi.configstring = alert_test_configstring;
 
     G_WC3_AttackAlert(victim, attacker);
-    T_EQ(alert_ping_count, 1); /* owner is in range; distant help-request ally receives it */
+    T_EQ(alert_ping_count, 1); /* owner is in range; distant help-request/response ally receives town alert */
     T_EQ(alert_ping_target, &g_edicts[2]);
 
     gi.MinimapPing = saved_ping; gi.configstring = saved_configstring;

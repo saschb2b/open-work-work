@@ -37,26 +37,35 @@ A completion ping is `PingColor` (green) for 1.35 seconds, [measured](#measured-
 Automatic normal-weapon attack alerts are also produced by the WC3 game module. The resolved primary weapon-hit path calls `G_WC3_AttackAlert()` before applying the hit; direct spell, DoT, splash, and scripted `T_Damage()` callers do not automatically become attack alarms. A qualifying remote alert:
 
 - resolves `AttackNotifyDelay` and `AttackNotifyRange` from the active Misc data (`Units\MiscData.txt`: 30 and 1250), with the same stock fallbacks, and waits [1.25 times the delay, at most 18 seconds](#how-often-an-attack-alerts) before the next alert of its kind;
-- leaves the message area untouched for own unit, own town, and allied town alerts. In Lost Temple's
-  `input-alerts.j` stages 3–5, retail showed the chat lines alone. Native stage 4 carried the fading stage 3
-  line between the two chat entries. An isolated `KillUnit` produced no attack message. An isolated allied
-  Town Hall hit flashed and pulsed on the minimap without a message ([#2073](https://github.com/saschb2b/open-work-work/issues/2073));
-- uses the recipient's race/map skin `UnderAttackSound` or `TownAttackSound`;
-- uses `AllyUnderAttackSound` / `AllyTownUnderAttackSound` for passive allies for whom the attacked owner has `ALLIANCE_HELP_REQUEST`;
+- leaves the message area untouched for all four attack-alert kinds (own unit, own town, allied unit, and allied town).
+  In Lost Temple's `input-alerts.j` stages 3–5, retail showed the chat lines alone, an isolated `KillUnit` produced no
+  attack message, and an isolated allied Town Hall hit flashed and pulsed on the minimap without a message
+  ([#2073](https://github.com/saschabecker/open-work-work/issues/2073)). Direct positive allied-unit captures in 1.29.2
+  ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)) also played `AllyUnderAttackSound` and pulsed red
+  converging wedges on the minimap with no `Allyunderattack` text;
+- uses the recipient's race/map skin `UnderAttackSound` or `TownAttackSound` for the victim's owner;
+- classifies town alerts by authored building status (`G_UnitIsBuilding`) excluding uprooted Night Elf Ancients
+  (`!S_AncientHasRootAbility || S_AncientIsRooted`), ignoring runtime `UnitAddType`/`UnitRemoveType(UNIT_TYPE_STRUCTURE)`;
+- notifies allies with `AllyTownUnderAttackSound` on allied buildings whenever `owner -> recipient` carries
+  `ALLIANCE_HELP_REQUEST` and `recipient -> owner` carries `ALLIANCE_HELP_RESPONSE` (neither `ALLIANCE_PASSIVE` nor
+  `ALLIANCE_SHARED_VISION` is required, and both enemy players and Neutral Hostile trigger it);
+- notifies allies with `AllyUnderAttackSound` on allied non-buildings (units, workers, Heroes) **only** when
+  `owner -> recipient` also grants `ALLIANCE_SHARED_ADVANCED_CONTROL` alongside `ALLIANCE_HELP_REQUEST` /
+  `ALLIANCE_HELP_RESPONSE`. Ordinary allies (including computer wave/lane-creep players, Heroes, and `ALLIANCE_SHARED_CONTROL`
+  without advanced control) stay silent on non-building hits;
+- keeps four independent per-kind cooldowns (own unit, own town, ally unit, ally town);
 - emits a `PingAttackColor` (red) ping for 2.8 seconds ([measured](#measured-in-1292)) with `MINIMAP_PING_REMEMBER`, using the recipient's `MinimapIndicator` model, so only notifications which survive range/cooldown filtering enter the existing eight-entry Space history;
 - never changes the ordinary minimap contact, fog, selection, or camera position.
 
-The following compatibility choices are deliberately marked in code with `BZ_COMPAT_GUESS` because the available retail-facing data names the feature but does not fully specify the runtime rule:
+The following compatibility choices remain marked in code with `BZ_COMPAT_GUESS` because their full runtime rules still need follow-up work:
 
-1. `AttackNotifyRange` is currently interpreted as Euclidean world distance from the recipient's authoritative camera target position to the victim.
-2. Each kind of alert (own unit, own town, an ally's unit, an ally's town) waits apart; own unit and town alerts are
-   [measured](#how-often-an-attack-alerts) apart, an ally's are assumed so.
-3. An authored building (`G_UnitIsBuilding`) is classified as a town alert; other units use the forces alert.
+1. `AttackNotifyRange` is currently interpreted as Euclidean world distance from the recipient's authoritative camera target position to the victim. Retail 1.29.2 measurements ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)) showed on-screen suppression (~700..1000 X / >850 Y at default zoom) is independent of `AttackNotifyRange=3000`, while cross-kind alerts within ~350 world units are also suppressed (and allowed at 1000).
+2. Retired: all four alert kinds (own unit, own town, ally unit, ally town) are [measured](#ally-and-own-attack-alerts-in-1292) apart.
+3. Retired: town classification is [measured](#ally-and-own-attack-alerts-in-1292) as authored `isbldg` excluding uprooted Ancients, unaffected by runtime `UNIT_TYPE_STRUCTURE`.
 4. Retired: the attacked signal's colour is `[PingColor] PingAttackColor` and its lifetime is [measured](#measured-in-1292).
-5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. This intentionally excludes direct spell/DoT/script damage, but direct retail capture is still needed to decide whether a missed/evaded attack should alarm earlier at swing or projectile-launch time.
-6. Allied unit alerts still use the transient `Allyunderattack` text and substitute the attacked player's name.
-   The isolated allied Footman scene showed no retail alert in the measured window. A positive allied unit
-   alert is needed to verify that remaining path.
+5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. Probe 2 ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)) showed `UnitDamageTarget` (both `attack=true` and `attack=false`) also alerts in 1.29.2; keeping this entry point out of `T_Damage` avoids spell/DoT spam until the full damage-source filter is measured.
+6. Retired: positive allied-unit alerts in 1.29.2 [emit no advisor text](#ally-and-own-attack-alerts-in-1292), and `G_AttackAlertShowAllyUnitAdvisor` was removed.
+7. `UnitIgnoreAlarm(victim, true)` currently suppresses `G_WC3_AttackAlert` here, though retail 1.29.2 still fired attack alerts on both an own Footman and an allied Farm with `UnitIgnoreAlarmToggled == true` ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)); its exact AI/alarm consumer remains to be measured.
 
 These guesses are confined to the attack-alert call site and `g_minimap.c`; replacing any of them after direct retail capture must not require changes to generic damage or ordinary minimap contact rendering. The generic ping packet intentionally retains its stable position/lifetime/RGBA/flags layout; matching a unit, building, or Hero alert to its WC3 contact footprint would require an approved wire-format change. Hero-revive and building-morph completion alerts remain separate work.
 
@@ -220,10 +229,46 @@ Misc.AttackNotifyDelay=N` for each run. The gaps are between the frames where ea
 An alert waits 1.25 times the delay, at most 18 seconds, and comes with the first hit after that: one Grunt, a hit
 every 1.6 s, alerted every 19.0 to 19.3 s (12 swings). The wait counts from the last alert, so a unit hit without
 pause alerts again and again. A Farm attacked 5 s after the Footman alerted at once, and each kept its own rhythm:
-a unit alert and a town alert wait apart. An ally's alerts are not measured; they wait apart from the recipient's
-own here (`G_AttackAlertKind`). Why 1.25 and 18 is not known; the code holds them as
+a unit alert and a town alert wait apart. All four kinds (own unit, own town, ally unit, ally town) were subsequently
+[measured apart](#ally-and-own-attack-alerts-in-1292) (`G_AttackAlertKind`). Why 1.25 and 18 is not known; the code holds them as
 `WC3_ATTACK_NOTIFY_DELAY_SCALE` and `WC3_ATTACK_NOTIFY_WAIT_MAX` (`g_minimap.c`). Test:
 `games/warcraft-3/game/tests/t_attack_alert_repeat.c`.
+
+### Ally and own attack alerts in 1.29.2
+
+Measured 2026-12-18 across six probe maps (`tools/oww.py retail --fullscreen --size 800x600 --video ... --audio ...`,
+cross-correlating recorded audio against `Sound\Interface\Warning\Human\Knight{Unit,Town,Ally,AllyTown}Attack1.wav`
+and checking minimap red wedges and HUD message pixels; camera at `(-2200, -2200)`, combat at `(2200, 2200)` unless noted):
+
+| Case | 1.29.2 sound | Red minimap ping | Advisor text |
+|---|---|---|---|
+| Own Footman / Paladin vs enemy player or Neutral Hostile | `UnderAttackSound` | yes | none |
+| Own Farm / Town Hall vs enemy player | `TownAttackSound` | yes | none |
+| Ally Footman / Paladin / Peasant vs enemy player, enemy Hero, or Neutral Hostile (all ordinary ally flags including `PASSIVE`, `HELP_REQUEST`, `HELP_RESPONSE`, `SHARED_VISION`, `SHARED_XP`, `SHARED_SPELLS`, `SHARED_CONTROL`, near or far from ally Town Hall) | none | no | none |
+| Ally Footman / Paladin with `owner -> recipient` `ALLIANCE_HELP_REQUEST` + `ALLIANCE_SHARED_ADVANCED_CONTROL` and `recipient -> owner` `ALLIANCE_HELP_RESPONSE` (even without `PASSIVE`, `SHARED_VISION`, or `SHARED_CONTROL`) | `AllyUnderAttackSound` | yes | none |
+| Ally Footman with `ALLIANCE_SHARED_ADVANCED_CONTROL` but missing `HELP_REQUEST` or `HELP_RESPONSE` | none | no | none |
+| Ally Farm / Town Hall / Guard Tower / constructing Farm vs enemy player or Neutral Hostile, with `owner -> recipient` `ALLIANCE_HELP_REQUEST` and `recipient -> owner` `ALLIANCE_HELP_RESPONSE` (with or without `PASSIVE` or `SHARED_VISION`) | `AllyTownUnderAttackSound` | yes | none |
+| Ally Town Hall with only `HELP_REQUEST` or only `HELP_RESPONSE` | none | no | none |
+| Own / ally Footman after `UnitAddType(u, UNIT_TYPE_STRUCTURE)` | `UnderAttackSound` / none | yes / no | none |
+| Own / ally Farm after `UnitRemoveType(u, UNIT_TYPE_STRUCTURE)` | `TownAttackSound` / `AllyTownUnderAttackSound` | yes | none |
+| Ally uprooted Tree of Life (`etol` after `unroot`) | none | no | none |
+| Own Footman or Ally Farm with `UnitIgnoreAlarm(u, true)` (`UnitIgnoreAlarmToggled == true`) | `UnderAttackSound` / `AllyTownUnderAttackSound` | yes | none |
+| `UnitDamageTarget` on own Footman (`attack=true` and `attack=false`) | `UnderAttackSound` | yes | none |
+
+Additional range and cooldown observations from the same probes:
+
+- **Independent cooldowns:** With `AttackNotifyDelay=3.0` (cooldown ~3.75 s), own unit then own town (distance 1000 or 1400),
+  own town then ally town (distance 1000, 1400, or 4400), and ally unit then ally town (distance 4400) all alerted 1.4–1.7 s
+  apart without waiting on each other. Same-kind second alerts stayed suppressed even at distance 4400.
+- **Nearby cross-kind suppression:** When a second alert of a different kind landed 300–350 world units from a recent alert
+  (own town then ally town at 350; own unit then ally town at 300), it stayed silent during the active wait, whereas 1000 units
+  alerted immediately.
+- **Camera suppression vs `AttackNotifyRange`:** With camera at `(0, 0)` at 800×600 default zoom, attacks at `(0, 0)`,
+  `(400, 0)`, `(700, 0)`, `(0, 450)`, and `(0, 850)` stayed silent, while `(1000, 0)` alerted with stock `AttackNotifyRange=1250`
+  and `(1500, 0)` still alerted with `AttackNotifyRange=3000`.
+
+Tests: `games/warcraft-3/game/tests/t_ally_attack_alerts.c`, `games/warcraft-3/game/tests/t_attack_alert_text.c`, and
+`games/warcraft-3/game/tests/t_game.c`.
 
 ## Recent Alert History And Space
 

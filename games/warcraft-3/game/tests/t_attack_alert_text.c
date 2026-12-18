@@ -90,6 +90,7 @@ TEST(wc3_attack_alert_text, remote_unit_and_town_keep_existing_text_and_owner_al
     memset(&ally->message_log, 0, sizeof(ally->message_log));
     G_SetPlayerAlliance(&owner->ps, &ally->ps, ALLIANCE_PASSIVE, true);
     G_SetPlayerAlliance(&owner->ps, &ally->ps, ALLIANCE_HELP_REQUEST, true);
+    G_SetPlayerAlliance(&ally->ps, &owner->ps, ALLIANCE_HELP_RESPONSE, true);
     G_WC3_AttackAlert(hall, enemy);
     T_ASSERT(!ally->message.lines[0].inuse);
     T_EQ(ally->message_log.count, 0u);
