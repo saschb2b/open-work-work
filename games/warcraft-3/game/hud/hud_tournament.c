@@ -1,6 +1,7 @@
 /* Native observer controls. The unit shortcut layer belongs to the viewer,
  * separate from a custom map's leaderboard, multiboard and timer dialogs. */
 #include "hud_local.h"
+#include "hud_unit_art.h"
 #include "../g_tournament.h"
 
 /* A cell's bounds in the HUD canvas, with optional action, its key and text styling. */
@@ -151,8 +152,9 @@ static void tv_hero(edict_t *unit, float y) {
     char command[48], text[96];
     snprintf(command, sizeof(command), "tournament follow %u", (unsigned)(unit - g_edicts));
     uiFrame_t portrait = { .flags.type = FT_COMMANDBUTTON, .onclick = command, .tooltip = G_HeroDisplayName(unit) };
-    if (unit->data.UnitProfile && unit->data.UnitProfile->art) {
-        portrait.tex.index = GI_ImageIndex(&gi, unit->data.UnitProfile->art);
+    cstring_t const art = G_UnitArtPath(unit, unit->class_id);
+    if (art && *art) {
+        portrait.tex.index = GI_ImageIndex(&gi, art);
         UI_SetFrameRect(&portrait, 0.13f, y, 0.03f, 0.03f);
         UI_WriteProxyFrame(&portrait, NULL, 0);
     }
@@ -223,7 +225,8 @@ static int tv_compare_units(void const *a, void const *b) {
 
 static void tv_roster(edict_t *unit, uint32_t count, float y) {
     char text[160];
-    if (unit->data.UnitProfile) UI_WriteTextureFrame(0.13f, y, 0.029f, 0.029f, unit->data.UnitProfile->art);
+    cstring_t const art = G_UnitArtPath(unit, unit->class_id);
+    if (art && *art) UI_WriteTextureFrame(0.13f, y, 0.029f, 0.029f, art);
     snprintf(text, sizeof(text), "%u x %s", count, G_UnitName(unit->class_id));
     tv_label((tvCell_t){0.167f, y, 0.24f, 0.03f}, text, COLOR32_WHITE);
 }
