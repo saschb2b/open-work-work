@@ -214,6 +214,11 @@ static int SDLCALL CL_UpdateCheckThread(void *data) {
     bool const has_news = fetched && UPD_ParseNews(json, len, &news);
     bool const release = UPD_ParseVersion(BZ_VERSION, &have);
     bool const newer = ok && release && UPD_CompareVersions(m.version, have) > 0;
+    if (!ok) fprintf(stderr, "update: no answer from the release (%s)\n", err);
+    else if (newer) fprintf(stderr, "update: %s is out, this is %s\n", m.tag, BZ_VERSION);
+    else if (!release) fprintf(stderr, "update: %s is the newest release, this is a dev build\n", m.tag);
+    else fprintf(stderr, "update: %s is the newest release\n", BZ_VERSION);
+    if (fetched && !has_news) fprintf(stderr, "update: update.json's news cannot be read\n");
     SDL_LockMutex(upd.lock);
     /* A check for this same tag used to overwrite the installed notes with the headings-only feed.
      * Only the installed bundle owns picture slots, never an update.json for another release. */
@@ -230,13 +235,10 @@ static int SDLCALL CL_UpdateCheckThread(void *data) {
     } else if (asked && upd.state != UPDATE_FAILED) {
         CL_UpdateSet(UPDATE_NONE, NULL);
     }
-    SDL_UnlockMutex(upd.lock);
-    if (!ok) fprintf(stderr, "update: no answer from the release (%s)\n", err);
-    else if (newer) fprintf(stderr, "update: %s is out, this is %s\n", m.tag, BZ_VERSION);
-    else if (!release) fprintf(stderr, "update: %s is the newest release, this is a dev build\n", m.tag);
-    else fprintf(stderr, "update: %s is the newest release\n", BZ_VERSION);
-    if (fetched && !has_news) fprintf(stderr, "update: update.json's news cannot be read\n");
+    /* Clear busy under upd.lock alongside the published result so callers cannot observe updated news/state
+     * while st.looking is still true and drop an immediate F5 or Try Again request. */
     SDL_AtomicSet(&upd.busy, 0);
+    SDL_UnlockMutex(upd.lock);
     return 0;
 }
 
@@ -300,11 +302,11 @@ static int SDLCALL CL_UpdateInstallThread(void *data) {
         remove(file);
     }
     remove(part);
+    fprintf(stderr, ok ? "update: %s is ready, it starts with the next start\n" : "update: %s failed: %s\n", m.tag, err);
     SDL_LockMutex(upd.lock);
     CL_UpdateSet(ok ? UPDATE_READY : UPDATE_FAILED, ok ? NULL : err);
-    SDL_UnlockMutex(upd.lock);
-    fprintf(stderr, ok ? "update: %s is ready, it starts with the next start\n" : "update: %s failed: %s\n", m.tag, err);
     SDL_AtomicSet(&upd.busy, 0);
+    SDL_UnlockMutex(upd.lock);
     return 0;
 }
 

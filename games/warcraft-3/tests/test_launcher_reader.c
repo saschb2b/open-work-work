@@ -72,13 +72,17 @@ static void reader_refresh(void) {
     static updNews_t notes;
     uint32_t id = 0;
     switch (lt.stage) {
-    case 0:
+    case 0: {
+        updateStatus_t st;
         if (!LT_Find("New edition")) return;
+        CL_UpdateStatus(&st);
+        T_ASSERT(!st.looking);
         T_ASSERT(CL_UpdateNews(&notes, &id));
         T_ASSERT(!CL_UpdateNews(&notes, &id));
         T_EQ(notes.pictures, 0u);
         T_ASSERT(LT_Click("25 more changes"));
         break;
+    }
     case 1:
         T_ASSERT(LT_Find("Row 1") && !LT_Find("Row 25"));
         LT_Key(SDLK_PAGEUP);
