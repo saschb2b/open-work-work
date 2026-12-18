@@ -513,35 +513,24 @@ cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t
     return count ? out : NULL;
 }
 
-/* Exact indexed lookup for JASS GetAbilityEffect / GetAbilityEffectById: returns "" when
- * index is negative or beyond the comma-separated list, and includes LightningEffect ids. */
-cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, int32_t index) {
-    static char selected[4][MAX_PATHLEN];
+/* JASS GetAbilityEffectById: the entry at index, which also names lightning ids, or NULL where the ability has none.
+ * In 1.29.2 an index outside the list, negative ones included, reads the last entry (#2017). */
+cstring_t G_AbilityEffectString(uint32_t ability_id, wc3EffectType_t type, uint32_t index) {
+    static char selected[4][16]; /* a lightning id is four letters */
     static uint32_t cursor;
     char *out = selected[cursor++ & 3];
     cstring_t list;
     uint32_t count = 0;
 
-    out[0] = '\0';
-    if (!ability_id || index < 0) return "";
+    if (type != WC3_EFFECT_LIGHTNING) return G_AbilityEffectArt(ability_id, type, index);
     list = G_EffectConfigValue(ability_id, type);
-    if (!list || !*list) {
-        if (index == 0 && type != WC3_EFFECT_LIGHTNING) {
-            cstring_t fallback = G_AbilityEffectArt(ability_id, type, 0);
-            return fallback ? fallback : "";
-        }
-        return "";
+    if (!list) return NULL;
+    PARSE_LIST(list, id, parse_segment) {
+        if (!id[0] || !strcmp(id, "_") || !strcmp(id, "-")) continue;
+        strlcpy(out, id, sizeof(selected[0]));
+        if (count++ == index) break;
     }
-    PARSE_LIST(list, art, parse_segment) {
-        if (type == WC3_EFFECT_LIGHTNING ? (!art[0] || !strcmp(art, "_") || !strcmp(art, "-"))
-                                         : !W3_AssetPath(art))
-            continue;
-        if (count++ == (uint32_t)index) {
-            strlcpy(out, art, MAX_PATHLEN);
-            return out;
-        }
-    }
-    return "";
+    return count ? out : NULL;
 }
 
 cstring_t G_AbilityBuffArt(uint32_t buff_id) {
