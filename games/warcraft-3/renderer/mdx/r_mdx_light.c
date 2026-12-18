@@ -313,6 +313,15 @@ void MDLX_SetViewState(modelProg_t *shader) {
     }
 }
 
+/* A HUD portrait's light in 1.29.2, fitted to a white sphere's pixels within 0.004 (#2890). It is fixed in the model's
+ * space whatever camera the model has, is the same at noon and midnight, and a model's own lights add to it. */
+static rModelLight_t const portrait_light = {
+    .dir = { 0.616f, -0.484f, 0.622f }, // unit vector toward the light
+    .color = { 1.0f, 1.0f, 1.0f }, .intensity = 1.0f,
+    .ambient = { 0.33f, 0.33f, 0.33f }, .ambient_intensity = 1.0f, // the side facing away draws at 84 of 255
+    .type = R_MODEL_LIGHT_DIRECT,
+};
+
 /* The fixed lighting of a world without a day/night model, or a model-only view without authored lights. */
 static void MDLX_DefaultSun(modelLighting_t *lighting, bool portrait) {
     float const ambient = portrait ? 0.58f : 0.35f, direct = portrait ? 0.62f : 0.75f;
@@ -330,12 +339,15 @@ static void MDLX_DefaultSun(modelLighting_t *lighting, bool portrait) {
 void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) {
     modelLighting_t lighting;
     bool const portrait = draw && (draw->entity->flags & RF_PORTRAIT_LIGHTING);
+    bool const hud = portrait && (tr.viewDef.rdflags & RDF_PORTRAIT);
     environLight_t const *env = tr.viewDef.entityLight.valid ? &tr.viewDef.entityLight : &tr.viewDef.terrainLight;
 
     /* A local light adds to daylight. Choosing the sun after collecting lights let a single nearby torch
      * replace both sun and ambient in a world without DNC, turning the sides facing away from it black. */
     if (!R_LightingFromEnviron(portrait ? NULL : env, &lighting) && !portrait && !(tr.viewDef.rdflags & RDF_NOWORLDMODEL))
         MDLX_DefaultSun(&lighting, false);
+    /* A portrait took its model's own lights instead of this one, so Lego Wars' Magic Tower drew black around its flame. */
+    if (hud) lighting.lights[lighting.count++] = portrait_light;
     if (draw) {
         rModelLight_t *more = &lighting.lights[lighting.count];
         int const room = BZ_MODEL_LIGHT_MAX - (int)lighting.count;
@@ -344,6 +356,9 @@ void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) {
         lighting.count += portrait ? own : MDLX_AddSceneLights(draw->transform, more, own, room);
     }
     if (!lighting.count) MDLX_DefaultSun(&lighting, portrait);
-    else if (portrait) lighting.ambient = (vec3_t){ 0.22f, 0.22f, 0.22f };
+    else if (portrait && !hud) lighting.ambient = (vec3_t){ 0.22f, 0.22f, 0.22f };
     R_SetModelLighting(shader, &lighting);
+    /* Enhanced reads relief off the texture at the battlefield's scale. A head filling the view came out in grey blotches
+     * (#2889). The view's other uniforms are cached between draws, so the mode is set for every draw. */
+    shader->state.scene.mode = hud ? LIGHTING_CLASSIC : tr.scene.mode;
 }

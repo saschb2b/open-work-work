@@ -223,7 +223,7 @@ Open Work Work now follows that ownership contract:
 4. Terrain consumes `viewDef.terrainLight` through `R_SetDefaultLighting`. Non-portrait MDX entities prepend `viewDef.entityLight`
    before any model-local lights.
 5. Missing/unloaded DNC models or DNC models without a light leave `valid == 0`, so the previous fixed terrain/unit lighting remains.
-   Portraits deliberately retain the separate portrait-lighting path.
+   Portraits keep [a light of their own](unit-portraits.md#portrait-light), the same at every hour in 1.29.2.
 
 ### A script that sets no models
 

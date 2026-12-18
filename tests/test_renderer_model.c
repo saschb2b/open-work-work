@@ -1506,6 +1506,7 @@ TEST(renderer_model, animated_mdx_light_colors_follow_warsmash_rgb_order) {
 #include "test_renderer_terrain_model_lights.inc"
 #include "test_renderer_model_scene_lights.inc"
 #include "test_renderer_world_light.inc"
+#include "test_renderer_portrait_light.inc"
 #include "test_renderer_tower_vfx_lights.inc"
 
 /* Retail UI PRE2 has fractional sizes, distinct pivots, and Both (2) head/tail emission. */

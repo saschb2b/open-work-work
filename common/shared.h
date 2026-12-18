@@ -301,6 +301,9 @@ enum {
     /* Ground and models outside the map's playable area draw as in its inside: the game's script turned the boundary
      * tint off (Warcraft III: EnableWorldFogBoundary(false), as CinematicModeBJ does; issue #1676). */
     FLAG(RDF_NOFOGBOUNDARY, 11),
+    /* The view is the HUD's portrait of one entity (SCR_LayoutDrawPortrait, local to the client): the renderer lights
+     * it with the game's portrait light instead of the scene's. */
+    FLAG(RDF_PORTRAIT, 12),
 };
 
 #define MAX_COMMANDS 12
