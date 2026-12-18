@@ -108,6 +108,7 @@ void SinglePlayerMenu_ShowDifficulty(frameDef_t *select, uint32_t difficulty); /
 w3nInfo_t *UI_ReadCustomCampaign(cstring_t campaign, mapInfo_t *strings);
 void CustomCampaign_SelectIndex(uint32_t index);
 cstring_t CustomCampaign_Selected(void);
+bool CustomCampaign_Playable(void);
 void CustomCampaign_SetMissionDifficulty(void); /* what the selected campaign's missions play at, for the game */
 void CustomCampaign_RegisterCommands(void); /* its list's and difficulty pop-up's */
 bool CustomCampaign_Scene(w3nInfo_t const *info, string_t out, uint32_t size); /* its campaign screen's model */

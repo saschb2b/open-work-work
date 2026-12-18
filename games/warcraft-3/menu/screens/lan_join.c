@@ -731,6 +731,12 @@ static bool LAN_BuildBrowserFrames(void) {
                            &lan.game_list_box,
                            &lan.games,
                            LAN_VISIBLE_GAMES);
+    /* Double-clicking a listed LAN game joins it like JoinButton and Enter (1.29.2 CLocalMultiplayerJoin 0x559815,
+     * #2765); without ActivateCommand, UI_MapListSelectRow fell through to menu_lan_open because rows are TEXT. */
+    if (lan.game_list_box.MapListBox) {
+        snprintf(lan.game_list_box.MapListBox->MapListControl.ActivateCommand,
+                 sizeof(lan.game_list_box.MapListBox->MapListControl.ActivateCommand), "menu_lan_join");
+    }
     LAN_BindMapInfoPane(lan.join_frames.MapInfoPaneContainer, &lan.game_map_info_pane);
     UI_SetParent(lan.summary.AdvancedOptionsDisplay, lan.join_frames.AdvancedOptionsContainer);
     UI_SetAllPoints(lan.summary.AdvancedOptionsDisplay);
@@ -908,8 +914,12 @@ static void LANJoin_KeyEvent(int key, bool down) {
     }
 }
 
-/* Accept the selected map (double click or Return): the single-player screen starts the game. */
+/* Accept the selected map or game (double click or Return): browser joins, skirmish starts, create opens lobby. */
 void LAN_ActivateSelectedMap(void) {
+    if (lan.mode == LAN_MODE_BROWSER) {
+        LAN_JoinSelectedGame();
+        return;
+    }
     if (!LAN_SelectedMapPath()) {
         return;
     }

@@ -1233,6 +1233,7 @@ bool UI_MapListIsDoubleClick(uiMapListState_t const *state, uint32_t index, uint
     uiMapListItem_t const *item;
 
     if (!state || index >= state->count) {
+        last_click_valid = false;
         return false;
     }
     item = &state->items[index];
@@ -1271,16 +1272,19 @@ void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y) {
     /* A click on a column title sorts by it (the Internet game browser), with or without entries listed. */
     if (control->Header[0] && control->HeaderCommand[0] && fdf_y < content.y && fdf_y >= content.y - row_height) {
         char command[128];
+        UI_MapListIsDoubleClick(NULL, 0, 0);
         snprintf(command, sizeof(command), control->HeaderCommand, (unsigned)UI_MapListColumnAt(control, fdf_x, content.x, content.w));
         UI_QueueCommand(command);
         return;
     }
     if (visible_rows == 0 || state->count == 0) {
+        UI_MapListIsDoubleClick(NULL, 0, 0);
         return;
     }
     mapListScrollbar_t bar;
     if (UI_MapListScrollbar(control, rect, &bar) && fdf_x >= bar.track.x) {
         uint32_t const max_scroll = state->count - visible_rows;
+        UI_MapListIsDoubleClick(NULL, 0, 0);
 
         if (UI_PointInRect(fdf_x, fdf_y, &bar.up)) {
             state->scroll = state->scroll > 0 ? state->scroll - 1 : 0;
@@ -1294,23 +1298,30 @@ void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y) {
         return;
     }
     float row = (fdf_y - content.y) / row_height;
+    if (row < 0.0f || row >= (float)visible_rows) {
+        UI_MapListIsDoubleClick(NULL, 0, 0);
+        return;
+    }
     uint32_t index = (uint32_t)floorf(state->visualScroll + row);
-    if (row >= 0.0f && row < (float)visible_rows && index < state->count) {
+    if (index < state->count) {
         char command[128];
         uiMapListItem_t const *item = &state->items[index];
         bool const map_list = !control->SelectCommand[0] || !strncmp(control->SelectCommand, "menu_lan_select", 15);
+        /* Explicit ActivateCommand overrides the menu_lan_select map/folder default so lists sharing that select
+         * command (such as the LAN game browser) can double-click activate without calling UI_MapListIsDoubleClick
+         * twice on the first click (#2765). */
+        cstring_t const activate = control->ActivateCommand[0] ? control->ActivateCommand
+            : map_list ? (item->kind == UI_MAP_ITEM_MAP ? "menu_lan_activate" : "menu_lan_open") : NULL;
 
         snprintf(command, sizeof(command),
                  control->SelectCommand[0] ? control->SelectCommand : "menu_lan_select %u",
                  (unsigned)index);
         UI_QueueCommand(command);
-        /* A second click on the same row within half a second opens a folder (or goes up through "[..]")
-         * and accepts a map, as the original client does. */
-        if (map_list && UI_MapListIsDoubleClick(state, index, M_Time())) {
-            UI_QueueCommand(item->kind == UI_MAP_ITEM_MAP ? "menu_lan_activate" : "menu_lan_open");
-        } else if (control->ActivateCommand[0] && UI_MapListIsDoubleClick(state, index, M_Time())) {
-            UI_QueueCommand(control->ActivateCommand);
+        if (activate && UI_MapListIsDoubleClick(state, index, M_Time())) {
+            UI_QueueCommand(activate);
         }
+    } else {
+        UI_MapListIsDoubleClick(NULL, 0, 0);
     }
 }
 

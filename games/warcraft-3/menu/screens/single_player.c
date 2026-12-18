@@ -1250,9 +1250,12 @@ static void SinglePlayer_RefreshSaves(void) {
     uint32_t old_count = saved_games.count;
     char selected_name[sizeof(saved_games.items[0].path)] = { 0 };
 
+    uint32_t const generation = saved_games.generation + 1;
+
     if (old_count && saved_games.selected < old_count)
         snprintf(selected_name, sizeof(selected_name), "%s", saved_games.items[saved_games.selected].path);
     memset(&saved_games, 0, sizeof(saved_games));
+    saved_games.generation = generation;
     if (mi.ListSaves && mi.GetSaveMap) {
         mi.ListSaves(names, sizeof(names));
         for (cstring_t name = names; *name; name += strlen(name) + 1) {
@@ -1338,8 +1341,13 @@ static void SinglePlayer_CreateSavedGamePanel(void) {
         if (saved_game_delete) saved_game_delete = UI_FindChildFrame(saved_game_delete, "LoadSavedButton");
         if (saved_game_back) saved_game_back = UI_FindChildFrame(saved_game_back, "LoadSavedButton");
     }
-    if (saved_game_list) UI_BindMapList(saved_game_list, &saved_games, saved_game_title,
-                                      SINGLE_PLAYER_SAVE_ROWS, "menu_single_player_save_select %u");
+    if (saved_game_list) {
+        UI_BindMapList(saved_game_list, &saved_games, saved_game_title,
+                       SINGLE_PLAYER_SAVE_ROWS, "menu_single_player_save_select %u");
+        /* Match 1.29.2 LoadSavedGameScreen (0x558b4b): double-clicking a save loads it like OKButton. */
+        snprintf(saved_game_list->MapListControl.ActivateCommand,
+                 sizeof(saved_game_list->MapListControl.ActivateCommand), "menu_single_player_save_load");
+    }
     UI_DialogWar3Init(&saved_game_delete_dialog, single_player.SinglePlayerMenu,
         &(uiDialogWar3Init_t){ .modal_name = "SavedGameDeleteModal", .template_name = "DialogWar3" });
     UI_DialogWar3Hide(&saved_game_delete_dialog);
@@ -1359,6 +1367,9 @@ void SinglePlayerMenu_SelectSavedGame(uint32_t index) {
         current_view != SINGLE_PLAYER_VIEW_SAVED_GAMES || index >= saved_games.count ||
         UI_DialogWar3Visible(&saved_game_delete_dialog)) return;
     saved_games.selected = index;
+    if (index < saved_games.scroll) saved_games.scroll = index;
+    if (index >= saved_games.scroll + SINGLE_PLAYER_SAVE_ROWS) saved_games.scroll = index - SINGLE_PLAYER_SAVE_ROWS + 1;
+    saved_games.visualScroll = (float)saved_games.scroll;
     SinglePlayer_UpdateSaveButtons();
 }
 
@@ -1422,7 +1433,10 @@ static void SinglePlayer_LoadProfiles(void) {
     PATHSTR path = { 0 };
     FILE *file;
 
+    uint32_t const generation = profiles.generation + 1;
+
     memset(&profiles, 0, sizeof(profiles));
+    profiles.generation = generation;
     if (mi.UserPath) mi.UserPath(SINGLE_PLAYER_PROFILE_FILE, path, sizeof(path));
     if (path[0] && (file = fopen(path, "r"))) {
         while (fgets(line, sizeof(line), file)) {
@@ -1498,6 +1512,11 @@ static void SinglePlayer_CreateProfilePanel(void) {
     if (!profile_list) SinglePlayer_Warn("MapListBox did not load; the profile list is empty");
     UI_BindMapList(profile_list, &profiles, single_player.NewProfileEditBoxText, SINGLE_PLAYER_PROFILE_ROWS,
                    "menu_single_player_profile_select %u");
+    /* Match 1.29.2 CSinglePlayerMenu (0x55bdad): double-clicking a profile row activates it like SelectProfileButton. */
+    if (profile_list) {
+        snprintf(profile_list->MapListControl.ActivateCommand,
+                 sizeof(profile_list->MapListControl.ActivateCommand), "menu_single_player_profile_choose");
+    }
     UI_SetOnClick(single_player.AddProfileButton, "menu_single_player_profile_create");
     UI_SetOnClick(single_player.DeleteProfileButton, "menu_single_player_profile_delete_confirm");
     UI_SetOnClick(single_player.SelectProfileButton, "menu_single_player_profile_choose");
@@ -1529,6 +1548,9 @@ void SinglePlayerMenu_ToggleProfiles(void) {
 void SinglePlayerMenu_SelectProfile(uint32_t index) {
     if (!SinglePlayer_ProfileInput() || index >= profiles.count) return;
     profiles.selected = index;
+    if (index < profiles.scroll) profiles.scroll = index;
+    if (index >= profiles.scroll + SINGLE_PLAYER_PROFILE_ROWS) profiles.scroll = index - SINGLE_PLAYER_PROFILE_ROWS + 1;
+    profiles.visualScroll = (float)profiles.scroll;
     SinglePlayer_UpdateProfileButtons();
 }
 
@@ -1785,8 +1807,19 @@ static void SinglePlayerMenu_Draw(void) {
 }
 
 static void SinglePlayerMenu_KeyEvent(int key, bool down) {
-    (void)key;
-    (void)down;
+    if (!down || UI_DialogWar3Visible(&saved_game_delete_dialog)) return;
+    if (current_view == SINGLE_PLAYER_VIEW_SAVED_GAMES) {
+        if (key == 13) SinglePlayerMenu_LoadSelectedSave();
+        else if (key == 27) mi.Cmd_ExecuteText("menu_game\n");
+        else if (key == 140 && saved_games.selected > 0) SinglePlayerMenu_SelectSavedGame(saved_games.selected - 1);
+        else if (key == 141) SinglePlayerMenu_SelectSavedGame(saved_games.selected + 1);
+        return;
+    }
+    if (SinglePlayer_ProfileInput() && profile_open && !UI_EditHasFocus(single_player.NewProfileEditBox)) {
+        if (key == 13) SinglePlayerMenu_ChooseProfile();
+        else if (key == 140 && profiles.selected > 0) SinglePlayerMenu_SelectProfile(profiles.selected - 1);
+        else if (key == 141) SinglePlayerMenu_SelectProfile(profiles.selected + 1);
+    }
 }
 
 void SinglePlayerMenu_ShowMain(void) {

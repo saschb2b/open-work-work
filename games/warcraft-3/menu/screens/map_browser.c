@@ -192,8 +192,10 @@ static bool MapBrowser_Build(void) {
     }
     snprintf(root->Name, sizeof(root->Name), "MapBrowser");
     UI_SetAllPoints(root);
-    if ((root = MapBrowser_Child(mb.f.GameListContainer, mb.list_template.MapListBox, "MapListBox")) && MapListBox_Bind(&mb.list_box, root))
+    if ((root = MapBrowser_Child(mb.f.GameListContainer, mb.list_template.MapListBox, "MapListBox")) && MapListBox_Bind(&mb.list_box, root)) {
         UI_BindMapList(root, &mb.list, mb.f.GameListLabel, MB_VISIBLE_ROWS, "menu_mapsite_select %u");
+        snprintf(root->MapListControl.ActivateCommand, sizeof(root->MapListControl.ActivateCommand), "menu_mapsite_get");
+    }
     if ((root = MapBrowser_Child(mb.f.MapInfoPaneContainer, mb.pane_template.MapInfoPane, "MapInfoPane")) && MapInfoPane_Bind(&mb.pane, root))
         UI_LayoutMapInfoPane(root);
     FOR_LOOP(i, MB_INFO_ROWS) MapBrowser_AddInfoRow(i, i ? mb.label[i - 1] : mb.f.GameSpeedLabel);
@@ -255,23 +257,38 @@ static void MapBrowser_ShowRow(void) {
 }
 
 /* The client's rows into the list, keeping the selected map selected and the list where the player scrolled it:
- * a map's page arriving rebuilds the list too. */
+ * a map's page arriving rebuilds the list too, so only bump generation when a row's visible entry changed (otherwise
+ * background detail/preview responses break UI_MapListIsDoubleClick between clicks). */
 static void MapBrowser_FillList(void) {
-    uint32_t const keep = mb.row.id, generation = mb.list.generation + 1, scroll = mb.list.scroll;
+    uint32_t const keep = mb.row.id, scroll = mb.list.scroll;
     float const visual = mb.list.visualScroll;
-    uint32_t selected = 0;
-    bool kept = false;
+    uint32_t count = 0, selected = 0;
+    bool kept = false, changed = false;
     menuMapSiteRow_t r;
-    memset(&mb.list, 0, sizeof(mb.list));
-    mb.list.generation = generation;
     for (uint32_t i = 0; mi.MapSiteRow && i < UI_MAX_MAP_LIST_ITEMS && mi.MapSiteRow(i, &r); i++) {
-        uiMapListItem_t *item = &mb.list.items[mb.list.count++];
-        snprintf(item->name, sizeof(item->name), "%s%.110s%s", r.on_disk ? MB_ON_DISK : "", r.name, r.on_disk ? "|r" : "");
-        snprintf(item->path, sizeof(item->path), "%s", r.path);
-        item->players = MIN(r.players, 24);
-        item->kind = UI_MAP_ITEM_MAP;
-        if (keep && r.id == keep) selected = i, kept = true;
+        uiMapListItem_t *item = &mb.list.items[count];
+        char name[sizeof(item->name)];
+        uint32_t const players = MIN(r.players, 24);
+        snprintf(name, sizeof(name), "%s%.110s%s", r.on_disk ? MB_ON_DISK : "", r.name, r.on_disk ? "|r" : "");
+        if (count >= mb.list.count || strcmp(item->name, name) || strcmp(item->path, r.path) ||
+            item->players != players || item->kind != UI_MAP_ITEM_MAP) {
+            memset(item, 0, sizeof(*item));
+            snprintf(item->name, sizeof(item->name), "%s", name);
+            snprintf(item->path, sizeof(item->path), "%s", r.path);
+            item->players = players;
+            item->kind = UI_MAP_ITEM_MAP;
+            changed = true;
+        }
+        if (keep && r.id == keep) selected = count, kept = true;
+        count++;
     }
+    if (mb.list.count != count) {
+        if (mb.list.count > count)
+            memset(&mb.list.items[count], 0, sizeof(mb.list.items[0]) * (mb.list.count - count));
+        mb.list.count = count;
+        changed = true;
+    }
+    mb.list.generation += changed;
     mb.list.selected = selected;
     mb.list.scroll = kept && scroll < mb.list.count ? scroll : selected >= MB_VISIBLE_ROWS ? selected - MB_VISIBLE_ROWS + 1 : 0;
     mb.list.visualScroll = kept && scroll < mb.list.count ? visual : (float)mb.list.scroll;
