@@ -50,6 +50,7 @@ typedef struct {
     bool close_on_start;     /* the window closes after a start, so a test that plays ends there (LT_Begin: on) */
     bool timed_out;
     bool editor;             /* CL_EditorPresent's answer: a libeditor module is beside the program */
+    bool fail_start;         /* CL_StartSelf starts nothing, as on a platform without processes */
     uint32_t running_game;   /* CL_ProcessRunning(false) stand-in count */
     uint32_t running_editor; /* CL_ProcessRunning(true) stand-in count */
     bool fail_pending;       /* CL_ProcessTakeFailure stand-in flag */

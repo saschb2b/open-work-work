@@ -115,6 +115,7 @@ float CL_DisplayScale(void) { return lt.display_scale > 0.0f ? lt.display_scale 
  * as the player would; the launcher itself stays open (launcher.play_starts_the_game_and_stays_open). */
 bool CL_StartSelf(cstring_t const *args, uint32_t count) {
     size_t n = 0;
+    if (lt.fail_start) return false;
     lt.args[0] = '\0';
     for (uint32_t i = 0; i < count && n < sizeof(lt.args); i++)
         n += (size_t)snprintf(lt.args + n, sizeof(lt.args) - n, "%s%s", i ? " " : "", args[i]);
@@ -266,7 +267,7 @@ void LT_Begin(ltStep_t step) {
                         .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
     lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = lt_waits = 0;
     lt.timed_out = false, lt.step = step, lt.wait = NULL, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
-    lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = false;
+    lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true, lt.editor = lt.fail_start = false;
     lt.running_game = lt.running_editor = 0, lt.fail_pending = lt.fail_editor = false, lt.fail_code = 0;
     lt.sound_plays = 0, lt.sound_file_volume = -1.0f, lt.sound_click_volume = -1.0f;
     lt.music_volume = -1, lt.music_fade_ms = -1, lt.music_stops = 0, lt.music_playlist[0] = '\0';
@@ -295,7 +296,7 @@ cstring_t const lt_plain[] = { "openwarcraft3" };
 
 /* ------------------------------------------------------------------------------------------------ tests */
 
-/* -play, +map, +menu_*, -connect and -data start the game at once, as does "Start the game directly"; without -tft,
+/* -play, +map, +menu_*, -connect and -data start the game at once and alone; without -tft,
  * -roc or -data the edition is the one the launcher remembers. A dedicated server never shows it. */
 TEST(launcher, direct_starts_go_past_it) {
     PATHSTR dir;
@@ -326,11 +327,12 @@ TEST(launcher, direct_starts_go_past_it) {
     T_ASSERT(CL_LauncherDirectArg("-data=D:/Warcraft III"));
     T_ASSERT(!CL_LauncherDirectArg("-tft") && !CL_LauncherDirectArg("+set") && !CL_LauncherDirectArg("+menu"));
 
-    Cvar_Set("cl_launcher", "0"); /* Start the game directly */
+    Cvar_Set("cl_launcher", "0"); /* Start the game directly (test_launcher_minimized.c) changes none of them */
     Cvar_Set("cl_launcher_expansion", "0");
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(LT_Run(2, (cstring_t *)play), LAUNCH_PLAY);
     T_STREQ(Cvar_String("fs_expansion", ""), "0");
     T_EQ(lt.renderer_inits, 0u);
+    T_EQ(lt.starts, 0u);
 
     Cvar_Set("data", "");
     Cvar_Set("dedicated", "1");
@@ -583,6 +585,10 @@ static void LT_StepSettings(void) {
     }
 }
 
+static void LT_StepShown(void) {
+    if (lt.stage == 0 && LT_Find("Play")) LT_Pad(SDL_CONTROLLER_BUTTON_B), lt.stage++;
+}
+
 TEST(launcher, settings_apply_at_once_and_are_kept) {
     PATHSTR dir;
     char config[MAX_PATHLEN], text[8192] = "";
@@ -606,12 +612,19 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     T_ASSERT(strstr(text, "seta cl_update_check \"0\"") != NULL);
     T_ASSERT(strstr(text, "seta vid_fullscreen \"1\"") != NULL);
 
-    /* the next start goes straight into the game; -launcher shows the page again */
+    /* the next start runs the game at once; -launcher shows the page and starts nothing */
+    cstring_t const page[] = { "openwarcraft3", "-launcher" };
     LT_Begin(NULL);
     Cvar_Set("cl_launcher", "0");
     Cvar_Set("data", dir);
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
-    T_EQ(lt.renderer_inits, 0u);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.starts, 1u);
+    LT_Begin(LT_StepShown);
+    Cvar_Set("cl_launcher", "0");
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(2, (cstring_t *)page), LAUNCH_QUIT);
+    T_EQ(lt.starts, 0u);
+    T_EQ(lt.init_flags, (uint32_t)VID_WINDOWED);
     Cvar_Set("config", "");
     Cvar_Set("vid_native", "0");
     Cvar_Set("vid_fullscreen", "0");

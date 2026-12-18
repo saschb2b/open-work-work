@@ -20,8 +20,8 @@ the launcher stays open until its window is closed.
 | The remembered folder moved, lost its MPQs or is Reforged | The chooser, saying so ("Your Warcraft III files are no longer in …"), even on a direct start below |
 | `-play`, `+map …`, `+menu_<scene>`, `+load …`, `-connect`/`+connect`, `+test …` | Straight into the game, with the remembered edition unless `-tft`/`-roc` is given |
 | `-data <folder>` or `-data=<folder>` | Straight into the game; Reign of Chaos unless `-tft` is given, as before the launcher |
-| **Start the game directly** on (`cl_launcher 0`) | Straight into the game |
-| `-launcher` | The launcher, even with `cl_launcher 0` or a direct start |
+| Plain start with **Start the game directly** on (`cl_launcher 0`) | The game, with the launcher [minimized beside it](#start-the-game-directly) |
+| `-launcher` | The launcher, even with `cl_launcher 0` or a direct start; no game starts by itself |
 | `-setup` | The launcher with the chooser open, to choose another folder |
 | `-editor [map]` | Straight into the editor ([editor.md](editor.md)), with the map when one follows; without its module the launcher opens and says so |
 | Dedicated server (`+set dedicated 1`) | Never |
@@ -32,6 +32,27 @@ the launcher stays open until its window is closed.
 Editor start goes on in other processes. The direct-start arguments are the `launcher_direct` table in
 `cl_launcher.c`. On Windows an executable inside or next to a Warcraft III folder still finds it silently
 (`Sys_DiscoverWarcraftDataDirectory`) and remembers it, so the page shows it.
+
+## Start the game directly
+
+With this setting a plain start runs the game at once, as Play does, and keeps the launcher minimized in the taskbar.
+Until 0.19.1 the start went past the launcher, so a player who used it never heard of an update (#2893).
+
+- **The game starts first**, then the launcher makes its window hidden, draws one frame and minimizes
+  (`VID_HIDDEN` in `client/tr_public.h`, `R_SetWindowState`), so nothing covers the game. The start's other words
+  (`+set`, `-config`) go to the game (`CL_LauncherGameArgs`). Where no second process can start, this one becomes the
+  game, as before.
+- **It stays quiet** while the game runs: no music, no window that comes up.
+- **After the game** (`CL_LauncherAfterGame`) a launcher the player never opened closes too. It opens instead when
+  an update failed or is downloading, the game could not start or ended with an error, or a release is out that it has
+  not come up for yet. `cl_launcher_told` keeps that release's version, so each one interrupts once. A look still
+  under way is waited for.
+- **A launcher the player opened** (restored, or a key or click in it) is an ordinary one and stays until it is
+  closed.
+- **Steam Deck Game Mode** has no taskbar: the launcher is not minimized there and lies behind the game.
+
+The launcher and the game then run side by side and both write `config.cfg`. `Config_Merge` (`common/config_merge.c`)
+merges by line: a program writes the settings it changed itself and keeps what the other one wrote meanwhile.
 
 ## The page
 
@@ -110,7 +131,7 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 
 | Row | Storage | Values |
 |---|---|---|
-| Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
+| Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu at once and keeps the launcher [minimized beside it](#start-the-game-directly); `-launcher` shows the page without a game. The game's own display mode is in its Options, Video |
 | Music | `cl_launcher_music` | On (`1`): enables launcher audio (quiet ambient music with 1.2 s fade-in while focused, attenuated startup greeting and subtle clicks); synced with the top-bar mute button |
 | Check for updates | `cl_update_check` | On (`1`): checks GitHub releases on startup (toggling On checks immediately) |
 | Usage statistics | `<home>/statistics` | Off until the player selects **Allow**. Opens the explanation again. |
@@ -361,6 +382,9 @@ game's Borderless set; `launcher.window_size_suits_the_screen` checks the size r
 unscaled 4K one. The same suite covers the detector (`wc3data.*`: letter case,
 versions, Reforged, empty folders, damaged and incomplete archives, half-present The Frozen Throne); versions older
 than 1.29 are in `games/warcraft-3/tests/test_launcher_old_version.c`.
+
+`launcher.direct_start*` and `launcher.minimized*` cover the minimized launcher, `commands.config_*` the config both
+programs write.
 
 To see it, give each run its own user folder, so the player's real config isn't touched, and drive it through
 `com_cmdfile`:

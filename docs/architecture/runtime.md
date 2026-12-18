@@ -99,6 +99,11 @@ The load order in `Com_Init()` is:
 
 When neither a usable `$XDG_DATA_HOME` nor `$HOME` is available (portable/read-only deploy), `fs_homepath` is empty and steps 5–6 degrade to `<base>/<game>/config.cfg` and `<base>/<game>/autoexec.cfg`, so a `share/` tree copied beside the executable still works.
 
+The launcher and the game it started run side by side and share step 5's file. A write goes through `Config_Merge`
+(`common/config_merge.c`): each program keeps its own text as last read or written, writes the lines it changed itself
+and takes every other line as the file has it, so neither undoes the other's changes
+(`python3 tools/oww.py test commands 'commands.config_*'`).
+
 LAN rejoin tokens live in `<fs_homepath>/rejoin.txt`: one tab-separated line per game (game id, token, host, name,
 map), newest first, at most eight games ([LAN rejoin](network.md#lan-rejoin-protocol-29)).
 
@@ -292,7 +297,8 @@ launcher's in `CL_Launcher` ([the launcher](../first-run-setup.md)):
 | cvar | Default | Flags | Description |
 |------|---------|-------|-------------|
 | `cl_update_check` | `"1"` | CVAR_ARCHIVE | Look for a newer release at the start. A dev build looks only with `OWW_UPDATE_FEED=<folder>`, which reads releases from a local folder for tests, and then only for the news |
-| `cl_launcher` | `"1"` | CVAR_ARCHIVE | `1` shows the launcher at every start; `0` is its setting "Start the game directly" (`-launcher` shows it anyway) |
+| `cl_launcher` | `"1"` | CVAR_ARCHIVE | `1` shows the launcher at every start; `0` is its setting ["Start the game directly"](../first-run-setup.md#start-the-game-directly): the game starts at once and the launcher stays minimized beside it (`-launcher` shows it anyway) |
+| `cl_launcher_told` | `""` | CVAR_ARCHIVE | The newest release a minimized launcher came up for after a game, so it comes up once for each |
 | `cl_launcher_expansion` | `"1"` | CVAR_ARCHIVE | The launcher's edition: `1` The Frozen Throne when the install has it, `0` Reign of Chaos; sets `fs_expansion` for starts without `-tft`, `-roc` or `-data` |
 
 For Warcraft III gameplay data, `fs_expansion` supplies the `V0`/`V1` half of the map-selected sheet overlay. After W3I is parsed, `gameDataSet` (with the `melee_map` fallback) selects `Custom_V<edition>` or `Melee_V<edition>`; missing prefixed files fall back to the ordinary path in the already-filtered archive view. See [WC3 Data Model](../wc3-data-model.md#roctft-edition-and-w3i-game-data-sets).

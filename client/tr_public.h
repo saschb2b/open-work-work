@@ -223,6 +223,7 @@ typedef enum {
     VID_NATIVE = 1 << 0,     /* the desktop's own size; the size asked only when the desktop's cannot be read */
     VID_FULLSCREEN = 1 << 1, /* fullscreen: borderless at the desktop's size with VID_NATIVE, else that display mode */
     VID_HDR = 1 << 2,        /* at creation only, request a colour-managed high-precision game window */
+    VID_HIDDEN = 1 << 3,     /* at creation only, not shown until SetWindowState: a launcher that starts minimised */
 } videoFlag_t;
 
 /* The window's state, as the editor (maximised on start) and the launcher's own window controls set it
