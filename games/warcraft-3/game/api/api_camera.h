@@ -723,7 +723,11 @@ uint32_t CameraSetupSetDestPosition(jass_t *j) {
 }
 uint32_t CameraSetupGetDestPositionLoc(jass_t *j) {
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
-    return jass_pushlighthandle(j, &whichSetup->position, "location");
+    if (!whichSetup) return jass_pushnullhandle(j, "location");
+    /* 1.29.2 allocates a fresh consecutive location handle rather than aliasing setup storage (#1917). */
+    API_ALLOC(vec2_t, location);
+    *location = whichSetup->position;
+    return 1;
 }
 uint32_t CameraSetupGetDestPositionX(jass_t *j) {
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");

@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "script/handle_ids.h"
 
 static int32_t hashtable_index(hashtable_t const *table) {
     uintptr_t ptr = (uintptr_t)table, base = (uintptr_t)level.hashtables;
@@ -42,6 +43,7 @@ hashtable_t *G_AllocHashtable(void) {
         hashtable_t *table = &level.hashtables[i];
         memset(table, 0, sizeof(*table));
         table->inuse = true;
+        table->script_id = G_AllocJassObjectId(NULL);
         return table;
     }
     fprintf(stderr, "InitHashtable: hashtable registry is full (%u)\n", (unsigned)MAX_HASHTABLES);

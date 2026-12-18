@@ -1,5 +1,6 @@
 #include <limits.h>
 #include "g_local.h"
+#include "script/handle_ids.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #include "core/g_state_hash.h"
@@ -252,6 +253,7 @@ event_t *G_MakeEvent(EVENTTYPE type) {
         uintptr_t generation = evt->handle_generation;
         memset(evt, 0, sizeof(*evt)); evt->handle_generation = generation;
         evt->inuse = true; evt->type = type; evt->since = level.events.write;
+        evt->script_id = G_AllocJassObjectId(NULL);
         if (type == EVENT_PLAYER_STATE_LIMIT || type == EVENT_GAME_VARIABLE_LIMIT)
             evt->limit_order = ++level.events.last_limit_order;
         uint64_t *mask = G_EventTypeMask(type);
@@ -828,7 +830,7 @@ quest_t *G_MakeQuest(void) {
     memset(quest, 0, sizeof(*quest));
     /* CreateQuestBJ does not call QuestSetEnabled; Warcraft quests are usable
      * immediately unless a map explicitly disables them. */
-    quest->inuse = true; quest->enabled = true;
+    quest->inuse = true; quest->enabled = true; quest->script_id = G_AllocJassObjectId(NULL);
     return quest;
     }
     fprintf(stderr, "WC3: quest slot limit %u reached\n", MAX_QUESTS);

@@ -1,6 +1,7 @@
 /* Generic Warcraft III JASS choice dialogs.  The universal client only renders
  * svc_window frames and returns an opaque choice; ownership remains in game.dll. */
 #include "g_local.h"
+#include "script/handle_ids.h"
 #include "hud/hud_local.h"
 #include "generated/script_dialog.h"
 #include "generated/script_dialog_button.h"
@@ -102,6 +103,7 @@ jassDialogButton_t *G_JassDialogButton(handle_t value) {
 
 jassDialog_t *G_JassDialogCreate(void) {
     jassDialog_t *dialog = DialogAllocSlot(level.dialogs, sizeof(*level.dialogs), &level.dialog_count, MAX_JASS_DIALOGS, "dialog");
+    if (dialog) dialog->script_id = G_AllocJassObjectId(NULL);
     DialogDebug("create dialog=%u success=%u", dialog ? dialog->id : 0, dialog != NULL);
     return dialog;
 }
@@ -121,6 +123,7 @@ jassDialogButton_t *G_JassDialogAddButton(jassDialog_t *dialog, cstring_t label,
     if (!G_JassDialog(dialog)) return NULL;
     jassDialogButton_t *button = DialogAllocSlot(level.dialog_buttons, sizeof(*level.dialog_buttons), &level.dialog_button_count, MAX_JASS_DIALOG_BUTTONS, "button");
     if (!button) return NULL;
+    button->script_id = G_AllocJassObjectId(NULL);
     button->dialog_id = dialog->id;
     if (options) {
         button->hotkey = options->hotkey;

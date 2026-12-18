@@ -135,6 +135,8 @@ uint32_t jass_pushnull(jass_t *j);
 uint32_t jass_pushinteger(jass_t *j, int32_t value);
 uint32_t jass_pushhandle(jass_t *j, handle_t value, cstring_t type);
 uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type);
+uint32_t jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, uint32_t script_id);
+uint32_t jass_pushboolexpr(jass_t *j, jassFunc_t const *func, cstring_t type);
 uint32_t jass_pushnumber(jass_t *j, float value);
 uint32_t jass_pushboolean(jass_t *j, bool value);
 uint32_t jass_pushstring(jass_t *j, cstring_t value);

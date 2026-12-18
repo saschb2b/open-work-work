@@ -476,7 +476,7 @@ static bool memory_snapshot_read(void *context, void *data, uint32_t size) {
 }
 
 /* Versions 12–15 added per-player values, the return-bug table, 28 lanes and fractional event damage.
- * Versions 16–17 distinguish unassigned locals and keep public handle ids. Only the current format loads. */
+ * Versions 16–18 distinguish unassigned locals and keep unified public handle ids. Only the current format loads. */
 TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     static memorySnapshot_t m;
     uint32_t version;
@@ -490,9 +490,9 @@ TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     m.size = m.offset = 0;
     T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_write }));
     memcpy(&version, m.data + sizeof(uint32_t), sizeof(version));
-    T_EQ(version, 17);
+    T_EQ(version, 18);
     T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    for (version = 11; version < 17; version++) {
+    for (version = 11; version < 18; version++) {
         memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
         m.offset = 0;
         T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));

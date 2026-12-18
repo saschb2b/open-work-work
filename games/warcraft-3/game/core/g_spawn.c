@@ -465,6 +465,7 @@ static void SP_SpawnDoodad(edict_t *edict) {
 }
 
 static void SP_SpawnDestructable(edict_t *edict) {
+    if (!edict->script_id) edict->script_id = G_AllocJassObjectId(NULL);
     destructable_t *dstr;
     DestructableData_t const *row = edict->data.DestructableData;
     cstring_t path_tex = row->pathingTexture;

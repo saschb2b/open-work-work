@@ -254,6 +254,16 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 293 (browser 153) extends unified consecutive `0x100000+` `script_id` persistence to every remaining
+agent handle family (`edict_t` units/items/destructables, `scriptEffect_t`, `hashtable_t`, `region_t`, `event_t`,
+`jassDialog_t`, `jassDialogButton_t`, `multiboard_t`, `multiboardItem_t`, `leaderboard_t`, `quest_t`,
+`questItem_t`, `timerdialog_t`) plus `level.next_image_id` and `level.next_ubersplat_id`, and bumps JSVM
+snapshot version to 18 so `JASS_SNAPSHOT_HANDLE_IDENTIFIED` covers all host, VM-owned (`gamecache`, `sound`,
+`camerasetup`, `itempool`), and `boolexpr`/`conditionfunc`/`filterfunc` handles (#1917). Retired unit and
+region variables reload with their original public ID instead of null while remaining dead to natives.
+`wc3_jass_handle_ids.save_preserves_all_agent_handle_ids_and_continues_sequence`, `wc3_save.rejects_prior_save_versions`,
+and `wc3_custom_maps.jass_snapshot_before_per_player_values_is_rejected` verify round-trip and rejection.
+
 Version 292 (browser 152) stores `artillery_t.fixed_splash` on shots in flight. A non-homing
 Missile Splash shot shares the saved destination and target identity with artillery but retains
 its own damage rules if the target moves. `wc3_tower_splash.keeps_the_aim_point_across_a_save`

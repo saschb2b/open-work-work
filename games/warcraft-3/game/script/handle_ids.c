@@ -4,22 +4,31 @@
 #include "jass/jass.h"
 
 bool G_JassObjectIdValid(uint32_t id) {
-    return id >= JASS_OBJECT_ID_FIRST && id <= level.last_jass_object_id && id < REGION_HANDLE_ID_BASE &&
-        !(id >= JASS_HASHTABLE_ID_FIRST && id < JASS_HASHTABLE_ID_FIRST + MAX_HASHTABLES) &&
-        !(id >= JASS_EVENT_ID_FIRST && id < JASS_EVENT_ID_FIRST + MAX_EVENTS);
+    return id >= JASS_OBJECT_ID_FIRST && id <= level.last_jass_object_id && id < REGION_HANDLE_ID_BASE;
 }
 
 uint32_t G_UpcomingJassObjectId(jass_t *j) {
-    if (level.last_jass_object_id >= REGION_HANDLE_ID_BASE - 1) jass_rterror(j, "JASS object id range exhausted");
-    uint32_t next = level.last_jass_object_id ? level.last_jass_object_id + 1 : JASS_OBJECT_ID_FIRST;
-    if (next == JASS_HASHTABLE_ID_FIRST) next += MAX_HASHTABLES;
-    if (next == JASS_EVENT_ID_FIRST) next += MAX_EVENTS;
+    if (level.last_jass_object_id >= REGION_HANDLE_ID_BASE - 1) {
+        if (j) jass_rterror(j, "JASS object id range exhausted");
+        return 0;
+    }
+    return level.last_jass_object_id ? level.last_jass_object_id + 1 : JASS_OBJECT_ID_FIRST;
+}
+
+uint32_t G_AllocJassObjectId(jass_t *j) {
+    uint32_t const next = G_UpcomingJassObjectId(j);
+    if (next) level.last_jass_object_id = next;
     return next;
 }
 
 uint32_t G_NewJassOwnedId(jass_t *j, cstring_t type) {
-    if (!strcmp(type, "location") || !strcmp(type, "rect") || !strcmp(type, "force"))
-        return level.last_jass_object_id = G_UpcomingJassObjectId(j);
+    static cstring_t const owned[] = {
+        "location", "rect", "force", "sound", "camerasetup", "gamecache", "itempool",
+        "boolexpr", "conditionfunc", "filterfunc"
+    };
+    if (!type) return 0;
+    FOR_LOOP(i, sizeof(owned) / sizeof(*owned))
+        if (!strcmp(type, owned[i])) return G_AllocJassObjectId(j);
     return 0;
 }
 
@@ -49,11 +58,34 @@ static trigger_t const *trigger_handle(handle_t value, cstring_t type) {
 }
 
 uint32_t G_JassHostObjectId(handle_t value, cstring_t type) {
+    if (!value) return 0;
+    if (G_HandleIsEdict(value, NULL)) return ((edict_t const *)value)->script_id;
+    if (G_EffectHandleIndex(value, NULL)) return ((scriptEffect_t const *)value)->script_id;
+    if (G_HashtableIndex(value, NULL)) return ((hashtable_t const *)value)->script_id;
+    if (!type) return 0;
     gtimer_t const *timer = timer_handle(value, type);
-    trigger_t const *trigger = trigger_handle(value, type);
     if (timer) return timer->script_id;
+    trigger_t const *trigger = trigger_handle(value, type);
     if (trigger) return trigger->script_id;
-    if (type && !strcmp(type, "group") && G_JassGroupIndex(value, NULL)) return ((ggroup_t const *)value)->script_id;
+    if (!strcmp(type, "group") && G_JassGroupIndex(value, NULL)) return ((ggroup_t const *)value)->script_id;
+    if (!strcmp(type, "region")) { region_t const *r = G_RegionFromHandle(value); return r ? r->script_id : 0; }
+    if (!strcmp(type, "event")) { event_t const *e = G_EventFromHandle(value); return e ? e->script_id : 0; }
+    if (!strcmp(type, "dialog")) { jassDialog_t const *d = G_JassDialog(value); return d ? d->script_id : 0; }
+    if (!strcmp(type, "button")) { jassDialogButton_t const *b = G_JassDialogButton(value); return b ? b->script_id : 0; }
+    if (!strcmp(type, "multiboard") && slot_contains(value, level.multiboards, sizeof(multiboard_t), MAX_MULTIBOARDS))
+        return ((multiboard_t const *)value)->script_id;
+    if (!strcmp(type, "multiboarditem") &&
+        slot_contains(value, level.multiboard_items, sizeof(multiboardItem_t), MAX_MULTIBOARD_ITEMS))
+        return ((multiboardItem_t const *)value)->script_id;
+    if (!strcmp(type, "leaderboard") && G_LeaderboardIndex(value) >= 0) return ((leaderboard_t const *)value)->script_id;
+    if (!strcmp(type, "quest") && slot_contains(value, level.quests, sizeof(quest_t), MAX_QUESTS))
+        return ((quest_t const *)value)->script_id;
+    if (!strcmp(type, "questitem") && G_QuestItemValid(value)) return ((questItem_t const *)value)->script_id;
+    if (!strcmp(type, "timerdialog") && slot_contains(value, level.timer_dialogs, sizeof(timerdialog_t), MAX_TIMERDIALOGS))
+        return ((timerdialog_t const *)value)->script_id;
+    if (!strcmp(type, "fogmodifier")) return G_FogModifierScriptId(value);
+    if (!strcmp(type, "triggercondition")) return ((gTriggerCondition_t const *)value)->script_id;
+    if (!strcmp(type, "triggeraction")) return ((gTriggerAction_t const *)value)->script_id;
     return 0;
 }
 
@@ -75,16 +107,33 @@ uint32_t G_JassFallbackId(uint32_t hash) {
 int32_t G_JassHandleId(handle_t value) {
     uint32_t id, slot, generation;
     if (!value) return 0;
-    if (G_HandleIsEdict(value, &id)) return (int32_t)id;
-    if (G_EffectHandleIndex(value, &id)) return (int32_t)(MAX_ENTITIES + id);
-    if (G_HashtableIndex(value, &id)) return (int32_t)(JASS_HASHTABLE_ID_FIRST + id);
+    if (G_HandleIsEdict(value, &id)) {
+        uint32_t const sid = ((edict_t const *)value)->script_id;
+        return sid ? (int32_t)sid : (int32_t)id;
+    }
+    if (G_EffectHandleIndex(value, &id)) {
+        uint32_t const sid = ((scriptEffect_t const *)value)->script_id;
+        return sid ? (int32_t)sid : (int32_t)(MAX_ENTITIES + id);
+    }
+    if (G_HashtableIndex(value, &id)) {
+        uint32_t const sid = ((hashtable_t const *)value)->script_id;
+        if (sid) return (int32_t)sid;
+    }
     FOR_LOOP(i, game.max_clients)
         if (value == &game.clients[i].ps) return (int32_t)(HASHTABLE_HANDLE_ID_BASE + (uint32_t)i);
-    if (G_RegionHandleParts(value, &slot, &generation))
+    if (G_RegionHandleParts(value, &slot, &generation)) {
+        region_t const *r = G_RegionFromHandle(value);
+        if (r && r->script_id) return (int32_t)r->script_id;
         return (int32_t)(REGION_HANDLE_ID_BASE | (generation << (REGION_TOKEN_SLOT_BITS - 2)) | slot);
+    }
+    event_t const *ev = G_EventFromHandle(value);
+    if (ev && ev->script_id) return (int32_t)ev->script_id;
     if (G_EventHandleParts(value, &slot, &generation))
         return (int32_t)(REGION_EVENT_HANDLE_ID_BASE | (generation << (EVENT_TOKEN_SLOT_BITS - 2)) | slot);
-    if (G_SaveJassHandle("event", value, &id)) return (int32_t)(JASS_EVENT_ID_FIRST + id);
+    if (slot_contains(value, level.lightning_effects, sizeof(gLightning_t), MAX_LIGHTNING_EFFECTS))
+        return (int32_t)((gLightning_t const *)value)->state.handle;
+    if (slot_contains(value, level.weather_effects, sizeof(gweather_t), MAX_WEATHER_EFFECTS))
+        return (int32_t)((gweather_t const *)value)->handle_id;
     uintptr_t const ptr = (uintptr_t)value;
 #if UINTPTR_MAX > UINT32_MAX
     id = (uint32_t)((ptr >> 3) ^ (ptr >> 32));

@@ -719,17 +719,17 @@ uint32_t newthread(jass_t *j) {
     return 0;
 }
 uint32_t And(jass_t *j) {
-    return jass_pushlighthandle(j, (handle_t)jass_makeboolexpr('&', jass_checkhandle(j, 1, "boolexpr"), jass_checkhandle(j, 2, "boolexpr")), "boolexpr");
+    return jass_pushboolexpr(j, jass_makeboolexpr('&', jass_checkhandle(j, 1, "boolexpr"), jass_checkhandle(j, 2, "boolexpr")), "boolexpr");
 }
 uint32_t Or(jass_t *j) {
-    return jass_pushlighthandle(j, (handle_t)jass_makeboolexpr('|', jass_checkhandle(j, 1, "boolexpr"), jass_checkhandle(j, 2, "boolexpr")), "boolexpr");
+    return jass_pushboolexpr(j, jass_makeboolexpr('|', jass_checkhandle(j, 1, "boolexpr"), jass_checkhandle(j, 2, "boolexpr")), "boolexpr");
 }
 uint32_t Not(jass_t *j) {
-    return jass_pushlighthandle(j, (handle_t)jass_makeboolexpr('!', jass_checkhandle(j, 1, "boolexpr"), NULL), "boolexpr");
+    return jass_pushboolexpr(j, jass_makeboolexpr('!', jass_checkhandle(j, 1, "boolexpr"), NULL), "boolexpr");
 }
 uint32_t Condition(jass_t *j) {
     jassFunc_t const *func = jass_checkcode(j, 1);
-    return jass_pushlighthandle(j, (handle_t)func, "conditionfunc");
+    return jass_pushboolexpr(j, func, "conditionfunc");
 }
 uint32_t DestroyCondition(jass_t *j) {
     //handle_t c = jass_checkhandle(j, 1, "conditionfunc");
@@ -742,7 +742,7 @@ uint32_t Filter(jass_t *j) {
      * made every Filter()-based enum match everything (e.g. GetUnitsInRectOf-
      * Player returned all players' units, polluting victory/kill-count groups). */
     jassFunc_t const *func = jass_checkcode(j, 1);
-    return jass_pushlighthandle(j, (handle_t)func, "filterfunc");
+    return jass_pushboolexpr(j, func, "filterfunc");
 }
 uint32_t DestroyFilter(jass_t *j) {
     //handle_t f = jass_checkhandle(j, 1, "filterfunc");
@@ -2549,12 +2549,14 @@ uint32_t ConvertPlayerScore(jass_t *j) {
  * used by ability presentation.  The client therefore renders JASS and spell
  * lightning through one endpoint/data-row path. */
 typedef struct {
+    uint32_t pool_id; /* first: GetHandleId reads this non-agent graphical pool ID outside 0x100000+ */
     vec3_t pos, size, origin;
     float color[4];
     bool shown, render, render_always;
     char file[128];
 } jassImage_t;
 typedef struct {
+    uint32_t pool_id; /* first: GetHandleId reads this non-agent graphical pool ID outside 0x100000+ */
     vec2_t pos;
     float color[4];
     bool shown, render, render_always, finished;
@@ -2643,6 +2645,7 @@ uint32_t CreateImage(jass_t *j) {
     jassImage_t *img = jass_newhandle(j, sizeof(*img), "image");
     if (!img) return jass_pushnullhandle(j, "image");
     memset(img, 0, sizeof(*img));
+    img->pool_id = ++level.next_image_id ? level.next_image_id : (level.next_image_id = 1);
     img->size = MAKE(vec3_t, jass_checknumber(j, 2), jass_checknumber(j, 3), jass_checknumber(j, 4));
     img->pos = MAKE(vec3_t, jass_checknumber(j, 5), jass_checknumber(j, 6), jass_checknumber(j, 7));
     img->origin = MAKE(vec3_t, jass_checknumber(j, 8), jass_checknumber(j, 9), jass_checknumber(j, 10));
@@ -2678,6 +2681,7 @@ uint32_t CreateUbersplat(jass_t *j) {
     cstring_t name = jass_checkstring(j, 3);
     if (!u) return jass_pushnullhandle(j, "ubersplat");
     memset(u, 0, sizeof(*u));
+    u->pool_id = ++level.next_ubersplat_id ? level.next_ubersplat_id : (level.next_ubersplat_id = 1);
     u->pos = MAKE(vec2_t, jass_checknumber(j, 1), jass_checknumber(j, 2));
     u->color[0] = jass_checkinteger(j, 4) / 255.0f; u->color[1] = jass_checkinteger(j, 5) / 255.0f;
     u->color[2] = jass_checkinteger(j, 6) / 255.0f; u->color[3] = jass_checkinteger(j, 7) / 255.0f;

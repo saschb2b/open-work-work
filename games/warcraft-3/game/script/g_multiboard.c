@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "script/handle_ids.h"
 #include "common/ui_constants.h"
 #include "script/texttag.h"
 #include "script/multiboard.h"
@@ -73,6 +74,7 @@ multiboard_t *G_AllocMultiboard(void) {
         memset(board, 0, sizeof(*board));
         board->inuse = true;
         board->serial = ++level.board_serial;
+        board->script_id = G_AllocJassObjectId(NULL);
         return board;
     }
     return NULL;
@@ -202,6 +204,7 @@ multiboardItem_t *G_MultiboardGetItem(multiboard_t *board, int32_t row, int32_t 
         memset(item, 0, sizeof(*item));
         item->inuse = true;
         item->refs = 1;
+        item->script_id = G_AllocJassObjectId(NULL);
         item->board = board_id;
         item->row = row;
         item->col = col;

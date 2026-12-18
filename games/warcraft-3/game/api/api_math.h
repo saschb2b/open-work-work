@@ -110,6 +110,7 @@ uint32_t CreateRegion(jass_t *j) {
     region = &level.regions[i];
     G_FreeRegionAreas(region);
     region->inuse = true;
+    region->script_id = G_AllocJassObjectId(j);
     if (i >= level.num_regions) level.num_regions = i + 1;
     return jass_pushlighthandle(j, G_RegionHandle(i), "region");
 }

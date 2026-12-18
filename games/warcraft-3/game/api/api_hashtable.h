@@ -113,6 +113,10 @@ uint32_t GetHandleId(jass_t *j) {
     cstring_t type = jass_handletypename(j, 1);
     if (type && !strcmp(type, "texttag"))
         return jass_pushinteger(j, G_JassTextTagId(jass_checkidentity(j, 1, "handle")));
+    if (type && (!strcmp(type, "image") || !strcmp(type, "ubersplat") || !strcmp(type, "terraindeformation"))) {
+        uint32_t const *pool = jass_checkidentity(j, 1, "handle");
+        return jass_pushinteger(j, pool ? (int32_t)*pool : 0);
+    }
     return jass_pushinteger(j, jass_gethandleid(j, 1));
 }
 
@@ -165,6 +169,7 @@ static bool hashtable_save_handle(jass_t *j, int32_t parent, int32_t child, cstr
     if (actual) type = actual;
     e->value.handle = value;
     e->serial = G_JassHandleSerial(value, type); /* the raw pointer alone named whatever took a removed unit's slot */
+    e->script_id = jass_handlestoredid(j, 4); /* keep the original public ID even after slot reuse */
     snprintf(e->handle_type, sizeof(e->handle_type), "%s", type);
     return true;
 }
@@ -283,7 +288,7 @@ uint32_t Load##Name##Handle(jass_t *j) { \
     if (!value) return jass_pushnullhandle(j, Type); \
     cstring_t actual = hashtable_load_handle_type(e); \
     if (!jass_handletypeis(j, actual, Type)) return jass_pushnullhandle(j, Type); \
-    return jass_pushlifetimehandle(j, value, actual, e->serial); \
+    return jass_pushidentifiedhandle(j, value, actual, e->serial, e->script_id); \
 }
 
 HT_SAVE_HANDLE(Player, "player")

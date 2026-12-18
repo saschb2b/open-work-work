@@ -1,4 +1,5 @@
 #include "script/effect_handle.h"
+#include "script/handle_ids.h"
 
 bool G_EffectHandleIndex(handle_t value, uint32_t *id) {
     uintptr_t const offset = (uintptr_t)value - (uintptr_t)level.effects;
@@ -53,6 +54,9 @@ scriptEffect_t *G_NewEffectHandle(edict_t *art) {
     }
     if (i == level.num_effects) level.num_effects++;
     scriptEffect_t *slot = &level.effects[i];
-    *slot = (scriptEffect_t){ .entity = art - g_edicts, .serial = art->serial, .creation = art->s.origin };
+    *slot = (scriptEffect_t){
+        .entity = art - g_edicts, .serial = art->serial, .script_id = G_AllocJassObjectId(NULL),
+        .creation = art->s.origin
+    };
     return slot;
 }

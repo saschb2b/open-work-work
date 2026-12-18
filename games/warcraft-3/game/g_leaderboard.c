@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "script/handle_ids.h"
 
 /* Registry index of a live board; -1 for NULL, a destroyed board or a pointer the registry does not own. */
 int32_t G_LeaderboardIndex(leaderboard_t const *board) {
@@ -60,6 +61,7 @@ leaderboard_t *G_AllocLeaderboard(void) {
     id = board->id;
     memset(board, 0, sizeof(*board));
     board->id = id;
+    board->script_id = G_AllocJassObjectId(NULL);
     board->inuse = true;
     board->show_label = board->show_names = board->show_values = board->show_icons = true;
     board->size_by_item_count = -1;

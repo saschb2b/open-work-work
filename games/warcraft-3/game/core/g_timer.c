@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "script/handle_ids.h"
 #include "core/g_timer.h"
 #include "script/wait_clock.h"
 #include "skills/s_hit_clock.h"
@@ -76,6 +77,7 @@ timerdialog_t *G_AllocTimerDialog(gtimer_t *timer) {
         memset(dialog, 0, sizeof(*dialog));
         dialog->inuse = true;
         dialog->serial = ++level.board_serial;
+        dialog->script_id = G_AllocJassObjectId(NULL);
         dialog->timer = timer;
         WC3_TIMERDIALOG_LOG("create dialog=%ld timer=%p running=%d remaining=%llu\n",
                             (long)i, (void *)timer, timer ? timer->running : 0,
