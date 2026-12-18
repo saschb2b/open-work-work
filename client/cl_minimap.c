@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_clock.h"
 #include "cl_input_local.h"
 
 #define CL_MINIMAP_PING_COUNT 16 // markers; bounds simultaneous transient minimap attention effects
@@ -86,7 +87,7 @@ void CL_ParseMinimapPing(sizeBuf_t *msg) {
     FOR_LOOP(i, CL_MINIMAP_PING_COUNT) {
         uint32_t age;
         if (!minimap_pings[i].active) { slot = i; break; }
-        age = cl.time - minimap_pings[i].start_time;
+        age = CL_AgeAt(cl.time, minimap_pings[i].start_time);
         if (slot == CL_MINIMAP_PING_COUNT && age >= oldest_age) { oldest = i; oldest_age = age; }
     }
     if (slot == CL_MINIMAP_PING_COUNT) slot = oldest;
@@ -100,7 +101,7 @@ static void CL_DrawMinimapFallback(minimapPing_t const *ping, vec2_t point) {
     if (!canvas->window.width || !canvas->window.height) return;
     float const x = canvas->scene.w / canvas->window.width;
     float const y = canvas->scene.h / canvas->window.height;
-    float const pulse = 3.0f + (float)((cl.time - ping->start_time) % 500) / 250.0f;
+    float const pulse = 3.0f + (float)(CL_AgeAt(cl.time, ping->start_time) % 500) / 250.0f;
     rect_t marker = { point.x - pulse * x, point.y - y, 2 * pulse * x, 2 * y };
     re.DrawFill(&marker, ping->color);
     marker = (rect_t){ point.x - x, point.y - pulse * y, 2 * x, 2 * pulse * y };

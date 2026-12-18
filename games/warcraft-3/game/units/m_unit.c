@@ -507,28 +507,23 @@ void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
      * direct resource change like Bundle of Gold, so credit the rolled amount
      * in full and clamp it only to the resource cap (RESOURCE_MAX); it used to pass
      * through G_ApplyResourceIncome and lose up to 60% under High Upkeep. */
+    gold = MIN(gold, RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD]);
+    lumber = MIN(lumber, RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]);
     if (gold > 0) {
-        int32_t available = RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
-        int32_t credited = MIN(gold, available);
-        if (credited > 0) {
-            recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += credited;
-            G_BountyGainEvent(victim, killer_player, PLAYERSTATE_RESOURCE_GOLD, credited);
-            /* Presentation-only coin model, visible only to the beneficiary. */
-            edict_t *effect = G_SpawnModelEffect("UI\\Feedback\\GoldCredit\\GoldCredit.mdl",
-                                                  &victim->s.origin2, NULL, NULL, true);
-            if (effect) {
-                effect->s.player = killer_player;
-                effect->svflags |= SVF_OWNER_ONLY;
-            }
-        }
+        recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += gold;
+        G_BountyGainEvent(victim, killer_player, PLAYERSTATE_RESOURCE_GOLD, gold);
     }
     if (lumber > 0) {
-        int32_t available = RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
-        int32_t credited = MIN(lumber, available);
-        if (credited > 0) {
-            recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += credited;
-            G_BountyGainEvent(victim, killer_player, PLAYERSTATE_RESOURCE_LUMBER, credited);
-        }
+        recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += lumber;
+        G_BountyGainEvent(victim, killer_player, PLAYERSTATE_RESOURCE_LUMBER, lumber);
+    }
+    /* Presentation-only coin model, visible only to the beneficiary. 1.29.2 plays it once for any payout, a lumber
+     * one too (#2903, bounty-effect.j); only gold spawned it. */
+    edict_t *effect = gold <= 0 && lumber <= 0 ? NULL :
+        G_SpawnModelEffect("UI\\Feedback\\GoldCredit\\GoldCredit.mdl", &victim->s.origin2, NULL, NULL, true);
+    if (effect) {
+        effect->s.player = killer_player;
+        effect->svflags |= SVF_OWNER_ONLY;
     }
 }
 

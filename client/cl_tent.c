@@ -1,4 +1,5 @@
 #include "client.h"
+#include "cl_clock.h"
 
 #define MAX_MISSILES 64
 #define MAX_FLOATING_TEXTS 128     /* entries; fits 100 WC3 tags plus transient labels without dropping script text */
@@ -86,7 +87,7 @@ static void CL_BuildIndicatorLookup(void) {
         entityIndicator_t *indicator = &tents.indicators[i];
         uint32_t slot;
         if (!indicator->active) continue;
-        if (cl.time - indicator->starttime >= ENTITY_INDICATOR_LIFETIME) {
+        if (CL_AgeAt(cl.time, indicator->starttime) >= ENTITY_INDICATOR_LIFETIME) {
             indicator->active = false;
             continue;
         }
@@ -255,7 +256,7 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
                 else if (text->texttag_generation == generation) {
                     /* Integrate the previous velocity only up to this change. Applying the new speed to
                      * the whole age snapped a stopped label back to its anchor, then jumped on resume. */
-                    float seconds = (cl.time - text->updated) / 1000.0f;
+                    float seconds = CL_AgeAt(cl.time, text->updated) / 1000.0f;
                     offset.x = text->offset.x + text->velocity_x * seconds;
                     offset.y = text->offset.y + text->velocity_y * seconds;
                     starttime = text->starttime;
@@ -336,8 +337,8 @@ static renderEntity_t CL_BuildConfirmationEntity(moveConfirmation_t const *mc, m
     ent.ground_offset = 8.0f;
     ent.origin.z = MAX(terrain_z, mc->origin.z) + ent.ground_offset;
     ent.scale = 1;
-    ent.frame = cl.time - mc->timespamp;
-    ent.oldframe = cl.time - mc->timespamp;
+    ent.frame = CL_AgeAt(cl.time, mc->timespamp);
+    ent.oldframe = ent.frame;
     ent.model = model;
     ent.tint = mc->tint;
     ent.flags |= RF_GROUND_CONFORM | RF_NO_FOGOFWAR | RF_NO_SHADOW | RF_NO_LIGHTING;
@@ -353,10 +354,11 @@ static void CL_AddConfirmationObject(moveConfirmation_t const *mc) {
 
 void CL_AddMissile(missile_t const *missile) {
     vec3_t dir = { cos(missile->angle), sin(missile->angle), 0 };
-    float distance = (cl.time - missile->starttime) * missile->speed / 1000;
+    uint32_t const age = CL_AgeAt(cl.time, missile->starttime);
+    float distance = age * missile->speed / 1000;
     renderEntity_t ent;
     memset(&ent, 0, sizeof(ent));
-    float k = (float)(cl.time -  missile->starttime) / (float)(missile->killtime - missile->starttime);
+    float k = (float)age / (float)(missile->killtime - missile->starttime);
     ent.origin = Vector3_mad(&missile->origin, distance, &dir);
     ent.origin.z += sqrt(1.0 - fabs(k - 0.5) * 2.0) * 200;
     ent.scale = 1;
@@ -369,7 +371,7 @@ void CL_AddMissile(missile_t const *missile) {
 
 void CL_AddConfirmations(void) {
     FOR_LOOP(i, MAX_CONFIRMATION_OBJECTS) {
-        if (cl.time - cl_confs[i].timespamp > 1000)
+        if (CL_AgeAt(cl.time, cl_confs[i].timespamp) > 1000)
             continue;
         CL_AddConfirmationObject(cl_confs+i);
     }
@@ -428,7 +430,7 @@ void CL_DrawTEnts(void) {
         drawText_t draw;
 
         if (!text->active) continue;
-        age = cl.time - (text->is_texttag ? text->updated : text->starttime);
+        age = CL_AgeAt(cl.time, text->is_texttag ? text->updated : text->starttime);
         if (!text->permanent && text->lifetime && age >= text->lifetime) {
             text->active = false;
             continue;
@@ -873,6 +875,7 @@ TEST(client_tent, indicator_lookup_expires_across_time_wrap_and_clears_on_reset)
     indicator_lookup.valid = false;
     cl.time = saved_time;
 }
+#include "cl_tent_clock_test.inc"
 #endif
 
 bool CL_HasActiveIndicators(void) {
@@ -891,7 +894,7 @@ void CL_ApplyIndicator(renderEntity_t *ent) {
     while (indicator_lookup.slots[slot]) {
         indicator = &tents.indicators[indicator_lookup.slots[slot] - 1];
         if (indicator->entity == ent->number) {
-            uint32_t const age = cl.time - indicator->starttime;
+            uint32_t const age = CL_AgeAt(cl.time, indicator->starttime);
             if (age % ENTITY_INDICATOR_PERIOD < ENTITY_INDICATOR_ON_TIME)
                 ent->indicator = indicator->color;
             return;
