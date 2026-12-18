@@ -34,8 +34,10 @@ void G_InvalidateShopInventory(edict_t const *unit);
 bool G_ViewOwnsShopArrow(edict_t const *arrow);
 void G_ClearShopView(shopView_t *view);
 bool G_ShopArrowInView(uint32_t player, edict_t const *arrow);
-void G_BeginShopSelectUser(edict_t *player, edict_t *shop);
+bool G_BeginShopSelectUser(edict_t *player, edict_t *shop);
 void G_ShopPatronRequirement(gameCommandButton_t *button);
+bool G_PickupItemEx(edict_t *unit, edict_t *item, bool play_pickup_sound);
+void G_PlayNeutralBuildingSelectSound(edict_t *clent, edict_t *voice);
 
 /* Aggregated availability across multi-selected shops in the focused subgroup. */
 typedef struct {
@@ -44,9 +46,15 @@ typedef struct {
     uint32_t delay_start, delay_end;
 } shopSubgroupStock_t;
 
+/* Flags controlling optional side effects of G_ShopPurchaseUnitEx. */
+enum {
+    SHOP_BUY_REPORT_ERRORS = 1u << 0,
+    SHOP_BUY_READY_SOUND = 1u << 1,
+};
+
 bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, shopStockItem_t *out);
 bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors);
-bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, bool report_errors);
+bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint32_t flags);
 uint32_t G_ShopSelectedSubgroup(gameClient_t *client, edict_t *main, edict_t **out, uint32_t max_out);
 shopSubgroupStock_t G_ShopSubgroupStock(gameClient_t *client, edict_t *shop, uint32_t id, bool item);
 bool G_ShopButtonCommand(edict_t *clent, edict_t *producer, cstring_t classname);

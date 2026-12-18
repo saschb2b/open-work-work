@@ -517,13 +517,54 @@ static edict_t *G_ShopUser(gameClient_t *client, edict_t *shop) {
     return G_IsItemShop(shop) ? G_FindShopPatron(client, shop) : G_FindUnitShopPatron(client, shop);
 }
 
-void G_BeginShopSelectUser(edict_t *player, edict_t *shop) {
+/* Retail 1.29.2 (#2792): selecting a Neutral Passive shop (Aneu/Ane2/Sellitems/Sellunits) speaks its
+ * UnitAckSounds What greeting to the selecting player only while that player has an eligible patron in
+ * range, and plays InterfaceClick otherwise; non-customer Neutral Passive buildings (e.g. Gold Mine)
+ * speak their What line directly when authored, else InterfaceClick. */
+static bool G_ShopHasGreetingPatron(gameClient_t *client, edict_t *shop) {
+    if (G_IsItemShop(shop)) return G_FindShopPatron(client, shop) != NULL;
+    if (G_IsUnitShop(shop)) return G_FindUnitShopPatron(client, shop) != NULL;
+    if (!G_ShopServesCustomers(shop) || (shop->s.player == PLAYER_NEUTRAL_PASSIVE && G_ShopIsOpening(shop)))
+        return false;
+    FILTER_EDICTS(unit, unit->inuse && unit != shop && G_UnitCanControl(client, unit) &&
+                  G_ShopPatronEligible(shop, unit, false))
+        return true;
+    return false;
+}
+
+void G_PlayNeutralBuildingSelectSound(edict_t *clent, edict_t *voice) {
+    gameClient_t *client = clent ? clent->client : NULL;
+    bool const needs_patron = voice && (G_IsItemShop(voice) || G_IsUnitShop(voice) || G_ShopServesCustomers(voice));
+    int sound = 0;
+
+    if (!client || !client->connected || !voice || (!needs_patron && !G_UnitIsStructure(voice))) return;
+    if (needs_patron && !G_ShopHasGreetingPatron(client, voice)) {
+        G_PlayUISoundForPlayer(clent, "InterfaceClick");
+        return;
+    }
+    if (voice->sound && voice->sound->num_select) {
+        uint32_t const player = client->ps.number, count = voice->sound->num_select;
+        for (int tries = 0; tries < 11; tries++) {
+            sound = voice->sound->select[G_Rand() % count];
+            if (count == 1 || !G_SoundVariantIsLast(sound, player)) break;
+        }
+        if (sound) {
+            G_AcceptSoundVariant(sound, player);
+            G_PlaySound(NULL, clent, CHAN_VOICE | CHAN_OWNER | CHAN_RELIABLE, sound, G_SoundIndexVolume(sound), 0.0f, 0.0f);
+            return;
+        }
+    }
+    G_PlayUISoundForPlayer(clent, "InterfaceClick");
+}
+
+bool G_BeginShopSelectUser(edict_t *player, edict_t *shop) {
     gameClient_t *client = player->client;
-    if (!G_ShopHasSelectUser(shop) || !G_ShopUser(client, shop)) return;
+    if (!G_ShopHasSelectUser(shop) || !G_ShopUser(client, shop)) return false;
     UI_AddCancelButton(player);
     client->menu.on_entity_selected = G_ShopSelectTarget;
     client->menu.on_location_selected = G_ShopSelectGround;
     client->menu.supports_order_queue = false;
+    return true;
 }
 
 static edict_t *G_ViewShopArrow(shopView_t const *view) {
@@ -1349,7 +1390,7 @@ bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool 
     }
 
     item_ent = SP_SpawnAtLocation(item_id, client->ps.number, &shop->s.origin2);
-    if (!item_ent || !G_PickupItem(patron, item_ent)) {
+    if (!item_ent || !G_PickupItemEx(patron, item_ent, false)) {
         if (item_ent) G_RemoveItem(item_ent);
         return false;
     }
@@ -1372,9 +1413,10 @@ bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool 
 
 bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) { return G_ShopPurchaseItemEx(clent, shop, item_id, true); }
 
-bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, bool report_errors) {
+bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint32_t flags) {
     stock_t *wares;
     gameClient_t *client = clent ? clent->client : NULL;
+    bool const report_errors = (flags & SHOP_BUY_REPORT_ERRORS) != 0;
     edict_t *patron;
     edict_t *unit_ent;
     UnitBalance_t const *unit;
@@ -1450,6 +1492,9 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, bool 
     if (unit_ent->stand) unit_ent->stand(unit_ent);
     gi.LinkEntity(unit_ent);
     G_UnitEnteredWorld(unit_ent);
+    /* Retail 1.29.2 plays the hired mercenary/Tavern Hero's Ready voice line (owner-only);
+     * multi-selected shop clicks pass SHOP_BUY_READY_SOUND only for the first sale (#2792). */
+    if (flags & SHOP_BUY_READY_SOUND) G_QueueReadySound(unit_ent);
 
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
@@ -1472,7 +1517,9 @@ bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, bool 
     return true;
 }
 
-bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) { return G_ShopPurchaseUnitEx(clent, shop, unit_id, true); }
+bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
+    return G_ShopPurchaseUnitEx(clent, shop, unit_id, SHOP_BUY_REPORT_ERRORS | SHOP_BUY_READY_SOUND);
+}
 
 edict_t *eventsolditem = NULL;
 
@@ -1572,6 +1619,29 @@ bool G_ShopItemBeingPawned(edict_t const *item) {
     return false;
 }
 
+/* Resolve the shop's active Apit (or custom Apit-based) ability ID so both pawn validation and
+ * Apit's authored Effectsound (ReceiveGold) honor custom map overrides (#2792). */
+static uint32_t G_ShopPawnAbility(edict_t const *shop) {
+    uint32_t const apit = MAKEFOURCC('A','p','i','t');
+    if (!shop) return 0;
+    if (G_ActorHasSkill(shop, "Apit")) return apit;
+    if (shop->data.UnitAbilities && shop->data.UnitAbilities->abilList) {
+        PARSE_LIST(shop->data.UnitAbilities->abilList, token, parse_segment) {
+            uint32_t alias = 0;
+            if (strlen(token) != 4 || !G_ActorHasSkill(shop, token)) continue;
+            memcpy(&alias, token, sizeof(alias));
+            if (G_AbilityCode(alias) == apit) return alias;
+        }
+    }
+    if (shop->unit_state) {
+        FOR_LOOP(i, ARRAY_COUNT(shop->unit_state->overrides.added)) {
+            uint32_t const alias = shop->unit_state->overrides.added[i];
+            if (alias && G_AbilityCode(alias) == apit && !G_ActorSkillRemoved(shop, alias)) return alias;
+        }
+    }
+    return 0;
+}
+
 /* Everything a sale needs but the distance: shop authority, the Apit marker, ownership and a pawnable carried
  * item. The walk to the shop asks this every frame and G_ShopPawnItem once more on arrival. */
 bool G_ShopCanPawnItem(shopPawnItemParams_t const *params) {
@@ -1580,7 +1650,7 @@ bool G_ShopCanPawnItem(shopPawnItemParams_t const *params) {
     gameClient_t *client = params->clent ? params->clent->client : NULL;
 
     if (!G_UnitIsWorldActive(shop) || M_IsDead(shop) || G_IsDeferredFree(shop) ||
-        !G_CanUseItemShop(client, shop) || !G_ActorHasSkill(shop, "Apit") ||
+        !G_CanUseItemShop(client, shop) || !G_ShopPawnAbility(shop) ||
         !G_UnitIsWorldActive(carrier) || M_IsDead(carrier) || G_IsDeferredFree(carrier) ||
         carrier->s.player != client->ps.number || !rec ||
         G_IsDeferredFree(item) || rec->carrier != carrier || rec->in_world ||
@@ -1629,8 +1699,12 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
     /* A callback may hand the item off, consume it or remove a participant. Never sell the replacement edict. */
     if (carrier->serial != carrier_serial || item->serial != item_serial || shop->serial != shop_serial ||
         !G_ShopCanPawnItem(params)) return false;
+    uint32_t const apit = G_ShopPawnAbility(shop);
     shopPawnValue_t const pawn = G_ShopPawnValue(item);
     G_RemoveItem(item);
+    /* Retail 1.29.2 plays Apit's Effectsound (ReceiveGold) as a 3D world sound at the selling carrier's
+     * position even for 0-gold or lumber-only pawns, and never plays ItemDrop (#2792). */
+    if (apit) G_PlayAbilityEffectSound(apit, &carrier->s.origin2);
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, pawn.gold);
     G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, pawn.lumber);
     G_RefreshResourceBar(clent);

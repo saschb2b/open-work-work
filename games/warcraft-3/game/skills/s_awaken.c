@@ -83,6 +83,8 @@ bool G_AwakenHero(edict_t *clent, edict_t *shop, edict_t *hero) {
     hero->s.angle = hero->facing = angle;
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
+    /* Retail 1.29.2 plays the awakened Hero's Ready voice line (owner-only) alongside Awaken.mdx's SNDXAHRV (#2792). */
+    G_QueueReadySound(hero);
     art = G_AbilityEffectArt(AWAKEN_CODE, WC3_EFFECT_TARGET, 0);
     if (art && *art) G_SpawnModelEffect(art, &hero->s.origin2, NULL, NULL, true);
     /* A script that counts revivals in progress sees one begin and end; both run with the Hero already alive. */
