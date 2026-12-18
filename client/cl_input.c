@@ -2981,8 +2981,15 @@ void IN_SelectUp(void) {
             if (ctrl_same_type || double_click_same_type) {
                 CL_SendSameTypeSelection(entnum, queue);
             } else {
+                bool const surface = entnum < MAX_CLIENT_ENTITIES &&
+                    (cl.ents[entnum].current.flags & EF_GROUND_SURFACE) != 0 &&
+                    re.TraceLocation(&cl.viewDef, r.x, r.y, &point);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                SZ_Printf(&cls.netchan.message, queue ? "select %d queue" : "select %d", entnum);
+                if (surface)
+                    SZ_Printf(&cls.netchan.message, queue ? "select %d queue at %d %d" : "select %d at %d %d",
+                              entnum, (int)point.x, (int)point.y);
+                else
+                    SZ_Printf(&cls.netchan.message, queue ? "select %d queue" : "select %d", entnum);
 
                 /* The game resolves whether this click is command targeting or a
                  * selection change. Keep the local cache as a best-effort hint;
@@ -3910,6 +3917,44 @@ TEST(client_input, smart_entity_trace_precedes_ground_trace) {
     T_EQ(smart_trace_order, 1);
     re = saved; cls.netchan.message = old_msg; cls.state = old_state; cls.key_dest = old_dest;
     cl.playerstate.client_ui_state = old_ui; input.focus = old_focus;
+}
+
+TEST(client_input, select_click_on_ground_surface_carries_traced_point) {
+    uint8_t data[256];
+    refExport_t saved = re;
+    sizeBuf_t old_msg = cls.netchan.message;
+    __typeof__(cl.selection) old_sel = cl.selection;
+    __typeof__(input) old_input = input;
+    int old_state = cls.state, old_dest = cls.key_dest, old_ui = cl.playerstate.client_ui_state;
+    int old_flags = cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS];
+    uint32_t const old_ent_flags = cl.ents[42].current.flags;
+    float const old_limit = Cvar_Value("cl_selection_limit", 0);
+    SDL_Keymod old_mod = SDL_GetModState();
+    char command[128];
+
+    re.TraceEntity = CL_TestSmartEntity; re.TraceLocation = CL_TestSmartLocation;
+    re.GetWindowSize = CL_TestWindowSize;
+    Cvar_SetValue("cl_selection_limit", 12);
+    cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = 0;
+    cl.ents[42].current.flags |= EF_GROUND_SURFACE;
+    FOR_LOOP(i, 2) {
+        input = (__typeof__(input)){ .focus = true, .select = true };
+        SDL_SetModState(i ? KMOD_LSHIFT : KMOD_NONE);
+        SZ_Init(&cls.netchan.message, data, sizeof(data));
+        cl.selection.in_progress = true;
+        cl.selection.rect = MAKE(rect_t, 10, 20, 0, 0);
+        IN_SelectUp();
+        T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
+        MSG_ReadString(&cls.netchan.message, command);
+        T_STREQ(command, i ? "select 42 queue at 123 456" : "select 42 at 123 456");
+    }
+    cl.ents[42].current.flags = old_ent_flags;
+    Cvar_SetValue("cl_selection_limit", old_limit);
+    re = saved; cls.netchan.message = old_msg; cl.selection = old_sel; input = old_input;
+    cls.state = old_state; cls.key_dest = old_dest; cl.playerstate.client_ui_state = old_ui;
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = old_flags;
+    SDL_SetModState(old_mod);
 }
 
 /* A remote client owns its collision world; input tests cannot borrow a previous game-module fixture. */

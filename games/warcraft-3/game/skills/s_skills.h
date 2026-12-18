@@ -822,6 +822,7 @@ typedef enum {
 uint32_t S_SpellCurrentCode(edict_t *clent, uint32_t fallback);
 bool S_SpellPointTargetMode(edict_t *clent);
 bool S_SpellPointTargetEntity(edict_t *clent, edict_t *target);
+float M_GroundSupportHeight(vec2_t const *point);
 bool S_SpellEntityTargetMode(edict_t *clent);
 bool S_SpellTargetModeOpen(edict_t const *clent);
 bool S_SpellAcceptsMinimapPoint(gameClient_t const *client);

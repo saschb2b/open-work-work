@@ -326,21 +326,20 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
     }
 }
 
-/* Build the transient point marker payload; the renderer owns support-surface lookup for bridge geometry. */
+/* Build the transient point marker payload; preserve server-authored support Z and let the
+ * WC3 renderer conform to exact walkable bridge deck geometry while keeping the +8 offset. */
 static renderEntity_t CL_BuildConfirmationEntity(moveConfirmation_t const *mc, model_t *model) {
     renderEntity_t ent;
     memset(&ent, 0, sizeof(ent));
+    float const terrain_z = CM_GetHeightAtPoint(mc->origin.x, mc->origin.y);
     ent.origin = mc->origin;
     ent.ground_offset = 8.0f;
-    ent.origin.z = CM_GetHeightAtPoint(ent.origin.x, ent.origin.y) + ent.ground_offset;
+    ent.origin.z = MAX(terrain_z, mc->origin.z) + ent.ground_offset;
     ent.scale = 1;
     ent.frame = cl.time - mc->timespamp;
     ent.oldframe = cl.time - mc->timespamp;
     ent.model = model;
     ent.tint = mc->tint;
-    /* Confirmation art is a world-space ground marker. Let the WC3 renderer
-     * replace terrain Z with authored walkable-surface Z when the point lies
-     * on a live bridge, while preserving the existing +8 visual offset. */
     ent.flags |= RF_GROUND_CONFORM | RF_NO_FOGOFWAR | RF_NO_SHADOW | RF_NO_LIGHTING;
     return ent;
 }
@@ -498,6 +497,14 @@ TEST(client_tent, confirmation_carries_walkable_ground_conform_contract) {
     T_FEQ(ent.origin.y, confirmation.origin.y, 0.001f);
     T_EQ(ent.frame, 150);
     T_EQ(ent.oldframe, 150);
+
+    moveConfirmation_t const elevated = {
+        .origin = { 128.0f, 256.0f, 180.0f },
+        .timespamp = 100,
+        .tint = { 255, 0, 0, 255 },
+    };
+    ent = CL_BuildConfirmationEntity(&elevated, &model);
+    T_FEQ(ent.origin.z, 188.0f, 0.001f);
 
     cl.time = old_time;
 }

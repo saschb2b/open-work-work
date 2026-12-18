@@ -63,10 +63,14 @@ static vec2_t test_splat_origin, test_splat_mins, test_splat_maxs;
 static float test_splat_radius;
 static uint32_t test_flat_splat_count;
 static float test_flat_splat_z;
+static uint32_t test_splat_verts_draws, test_splat_verts_count;
+static float test_splat_verts_min_z, test_splat_verts_max_z;
 static color32_t test_splat_color;
 static vec2_t test_splat_uv_mins, test_splat_uv_maxs;
 static texture_t test_splat_texture;
 static float test_walkable_hit_z;
+static vec3_t test_walkable_hit_point;
+static bool test_walkable_hit_3d;
 static bool test_walkable_hit_from_origin;
 static bool test_walkable_accept_hits = true;
 static uint32_t test_walkable_trace_calls;
@@ -474,6 +478,19 @@ void R_RenderSplat(vec2_t const *position, float radius, texture_t const *textur
     test_splat_color = color;
 }
 
+void R_RenderSplatVertices(vertex_t const *vertices, uint32_t count, texture_t const *texture, splat_shader_t *shader) {
+    (void)texture; (void)shader;
+    test_splat_verts_draws++;
+    test_splat_verts_count = count;
+    if (vertices && count > 0) {
+        test_splat_verts_min_z = test_splat_verts_max_z = vertices[0].position.z;
+        FOR_LOOP(i, count) {
+            test_splat_verts_min_z = MIN(test_splat_verts_min_z, vertices[i].position.z);
+            test_splat_verts_max_z = MAX(test_splat_verts_max_z, vertices[i].position.z);
+        }
+    }
+}
+
 void R_RenderFlatRectSplat(vec2_t const *mins, vec2_t const *maxs, float z,
                            texture_t const *texture, splat_shader_t *shader, color32_t color) {
     (void)mins; (void)maxs; (void)texture; (void)shader; (void)color;
@@ -486,6 +503,10 @@ bool R_TestWalkableSurfaceTrace(renderEntity_t const *surface, line3_t const *li
     test_walkable_trace_calls++;
     if (!test_walkable_accept_hits || !surface || !(surface->flags & RF_GROUND_SURFACE) || !hit)
         return false;
+    if (test_walkable_hit_3d) {
+        *hit = test_walkable_hit_from_origin ? surface->origin : test_walkable_hit_point;
+        return true;
+    }
     hit->z = test_walkable_hit_from_origin ? surface->origin.z : test_walkable_hit_z;
     return true;
 }
@@ -2072,3 +2093,4 @@ TEST(renderer_rings, colours_come_from_selection_circle_data) {
 #include "test_renderer_minimap_cutoff.inc"
 #include "test_renderer_minimap_ping.inc" /* needs cursor_drawn above */
 #include "test_renderer_shadow_fade.inc"
+#include "test_renderer_bridge_picking.inc"

@@ -104,6 +104,7 @@ typedef struct {
     texture_t const *texture;
     color32_t color;
     float radius;
+    bool supported; /* set by R_ConformGroundSurfaces when an authored walkable surface overlaps this decal */
 } renderDecal_t;
 
 /* Terrain-conforming solid-colour rectangles. The renderer batches these with

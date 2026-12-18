@@ -338,7 +338,7 @@ void R_DrawDecals(void) {
         renderDecal_t const *decal = tr.viewDef.decals + i;
         box3_t bounds;
 
-        if (!decal->texture || decal->radius <= 0.0f) {
+        if (!decal->texture || decal->radius <= 0.0f || decal->supported) {
             continue;
         }
         if (!(tr.viewDef.rdflags & RDF_NOFRUSTUMCULL)) {
@@ -586,5 +586,10 @@ void R_DrawSupportedEntityOverlays(void) {
         R_RenderSelectedCircle(entity, (vec2_t const *)&entity->origin, true);
         R_RenderHoverHighlight(entity, true);
         R_RenderEntityIndicator(entity, (vec2_t const *)&entity->origin, true);
+    }
+    FOR_LOOP(i, tr.viewDef.num_decals) {
+        renderDecal_t const *decal = tr.viewDef.decals + i;
+        if (!decal->texture || decal->radius <= 0.0f || !decal->supported) continue;
+        R_RenderSupportedDecal(decal);
     }
 }

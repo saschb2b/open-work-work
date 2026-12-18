@@ -113,6 +113,8 @@ mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose);
 /* Authored source footprint before filtering margins; zero when no texture is supplied.
  * Return true when the game renderer handled the shadow, including custom fallbacks. */
 bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t const *footprint);
+/* Draw a ground decal conformed over authored walkable surfaces after entities and water draw. */
+void R_RenderSupportedDecal(renderDecal_t const *decal);
 /* Selection-circle radius for the shared entity path; the game renderer may tune it. */
 float R_SelectionRadius(renderEntity_t const *entity);
 float R_EntityHeight(renderEntity_t const *entity);
