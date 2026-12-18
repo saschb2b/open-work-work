@@ -22,6 +22,32 @@ TFT) established the retail 1.29.2 rules:
 | No `_Portrait.mdx` and no `CAMS` | Forgotten One Tentacle (`nfgt`), Tornado (`ntor`), doodad-model buildings (`DalaranRuinTower`, `City_Statue`, `WheelBarrel`) | Portrait well stays solid black; no fallback bounding-box camera is synthesized. |
 | Unit vertex color | `SetUnitVertexColor` `(255,0,0,255)`, `(255,0,0,128)`, `(255,0,0,0)`; authored `UnitUI` `uclr`/`uclg`/`uclb` `(0,255,0)` | Full RGBA tint applies to the 3D portrait; alpha `0` hides the portrait while keeping the box clickable. |
 
+## Portrait light
+
+Measured 2026-12-18 ([#2889](https://github.com/saschb2b/open-work-work/issues/2889),
+[#2890](https://github.com/saschb2b/open-work-work/issues/2890)) from the pixels of a white sphere seen by three cameras,
+with `tools/parity/probes/portrait-light.j` at 1024×768:
+
+| Question | 1.29.2 |
+| --- | --- |
+| The light | One directional light toward (0.616, -0.484, 0.622) at full strength, plus ambient 0.33. The fit leaves 0.004 of root mean square error. |
+| Does it follow the camera? | No. It is fixed in the model's space: the same sphere seen from +X, -Y and above fits one direction. |
+| Does it follow the hour? | No. 12:00 and 0:00 draw the same pixels. |
+| A model with a light of its own | Its light adds to the portrait's. Lego Wars' Magic Tower (an imported model with an omni light in its flame) shows its whole tower. |
+
+`RDF_PORTRAIT` marks the HUD portrait's view (`SCR_LayoutDrawPortrait`), and `MDLX_SetLighting` puts `portrait_light`
+before the model's own lights there. Before, a model's own light replaced the portrait's, so the Magic Tower was black
+around its flame, and every other portrait was lit from the front. Menu scenes and the editor's model view keep their
+previous light, which was not measured here.
+
+**Enhanced lighting** (`r_lighting 1`) does not reach HUD portraits. Its relief is read off the texture at the
+battlefield's scale, and a head filling the view came out in grey blotches two pixels wide.
+
+To repeat it, pack the probe onto a flat map with `maptool -script`, make `h000` to `h004` from `hwtw` with
+`maptool -objects` and give each an imported model with a `CAMS` camera, then run
+`STEP_SHOTS=shots STEP_READY=portrait-light-ready.txt STEP_SECONDS=3 STEP_COUNT=14 tools/oww.py retail` with
+`tools/parity/probes/step-shots-driver.py`, as for [portrait hit points](portrait-hit-points.md#how-it-was-measured).
+
 ## Implementation contracts
 
 - **Companion path and scope (`client/cl_configstrings.c`, `server/sv_main.c`):** `SV_ModelIndex` normalizes both
@@ -48,6 +74,7 @@ TFT) established the retail 1.29.2 rules:
 ## Verification
 
 - `tools/oww.py test mdx-ui 'mdx_ui.portrait_*'`
+- `tools/oww.py test renderer-model 'renderer_model.portrait_*'` (light, Enhanced)
 - `tools/oww.py test renderer-view 'renderer_view.*'`
 - `tools/oww.py test core 'client_portrait.*'`
 - `tools/oww.py test wc3-engine 'wc3_portrait_*'` (TFT and `--roc`)

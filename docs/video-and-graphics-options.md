@@ -215,8 +215,9 @@ shadow splats (`sd_shadow_splat`, `wc3_shadow_splat`) read it; UI and unshaded l
 - **What it looks like.** At the default camera: calmer grass, cool blue-grey shade, darker sides on trees, buildings
   and units, relief and sheen on rock and stone. Flat lit ground keeps Classic's brightness. The fog barely changes
   there, since it starts beyond most gameplay views and the sun glow needs a camera near the horizon.
-- **Portraits** use the same model path with their own lights; `enh_key` takes the sun from light 0, so a unit's
-  sheen follows its own environment light, not the terrain's.
+- **Portraits** in the HUD stay Classic, with [1.29.2's portrait light](games/warcraft-3/unit-portraits.md#portrait-light):
+  relief tuned for the battlefield drew grey blotches on a head filling the view. Menu scenes and the editor's model
+  view follow the setting; `enh_key` takes the sun from light 0, so a unit's sheen follows its own environment light.
 
 Tests: `tools/oww.py test renderer-view 'renderer_scene_light.*'` (eye, sun, mode, the programs carrying it) and
 `tools/oww.py test renderer-model 'renderer_shader.shadow_receiver_contract'`. Pictures: `tools/oww.py shot` of a map

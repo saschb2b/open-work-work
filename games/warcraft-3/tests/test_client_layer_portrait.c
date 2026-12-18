@@ -36,9 +36,11 @@ static bool clp_set_anim(model_t const *model, cstring_t anim, renderEntity_t *e
     return true;
 }
 
+static uint32_t clp_drawn_rdflags;
 static void clp_render_frame(viewDef_t const *view) {
     clp_render_count++;
     if (view && view->num_entities > 0) clp_drawn_entity = view->entities[0];
+    if (view) clp_drawn_rdflags = view->rdflags;
 }
 
 TEST(client_portrait, resolves_uppercase_and_dot_directory_and_map_scope_portraits) {
@@ -104,6 +106,7 @@ TEST(client_portrait, draw_portrait_forwards_frame_color_as_entity_tint) {
     memset(&clp_drawn_entity, 0, sizeof(clp_drawn_entity));
     SCR_LayoutDrawPortrait(&frame, &screen);
     T_EQ(clp_render_count, 1);
+    T_ASSERT(clp_drawn_rdflags & RDF_PORTRAIT); /* lit as a portrait, not as a menu scene (#2890) */
     T_ASSERT(clp_drawn_entity.tint_valid);
     T_EQ(clp_drawn_entity.tint.r, 255);
     T_EQ(clp_drawn_entity.tint.g, 40);
