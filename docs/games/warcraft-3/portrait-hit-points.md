@@ -21,10 +21,12 @@ establish that a later frame still had less than 32 life. Run `tools/oww.py test
 | A unit, invulnerable or not (a Footman with `Avul` or `SetUnitInvulnerable`, Element TD 3.0's Builder) | shown, `420 / 420` |
 | A building (a Farm, a Circle of Power without `Avul`) | shown, `500 / 500` |
 | An invulnerable building: a Farm with `Avul` or `SetUnitInvulnerable`, the Circle of Power, a Goblin Merchant, the Fountain of Health | none |
-| A gold mine | none |
+| A Gold Mine (an invulnerable building) | none |
+| A Farm or a Footman that holds gold (`Agld`) | shown |
 
 `SetUnitInvulnerable(u, true)` adds `Avul` in 1.29.2 (`GetUnitAbilityLevel(u, 'Avul')` reads 1), so the two are one
-case. The game leaves the health string out for a gold mine and for a structure that `S_UnitInvulnerable` reports.
+case. The game leaves the health string out for a structure that `S_UnitInvulnerable` reports. It did so for every type with
+`Agld` too, until `tools/parity/probes/info-panel-gold.j` showed the Farm's and the Footman's.
 Before issue #732 an invulnerable building showed its hit points, and DotA's Circle of Power its `150000 / 150000`.
 
 ## Text too wide for the portrait

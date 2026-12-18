@@ -454,8 +454,8 @@ that top: a 1.29.2 frame (Element TD, 1280x720) draws the name's cap top at `0.4
 `0.5183`. The frame was `0.120` high until the Battle Tanks pull request, which drew every name, class line, Hero XP bar
 and Training label `0.008` above retail (`t_info_panel_frame.c`). C also owns the runtime wrapper rectangles that the
 game repositions: attack 1 is `(0.000, -0.03200, 0.100, 0.030125)` relative to the unit-detail top-left, attack 2 is
-`(0.100, -0.03125, 0.100, 0.030125)`, armor is `(0.000, -0.06250, 0.100, 0.030125)` when an attack is
-shown (attack 1's row for attackless units), and the Hero attribute block is
+`(0.100, -0.03125, 0.100, 0.030125)`, the row below is at `-0.06250`
+([which icon goes where](#places-of-the-status-icons)), and the Hero attribute block is
 `(0.100, -0.02900, 0.100, 0.062500)`. Those rows sit about `0.002` lower than the measured retail icon; Warsmash's
 `-0.030125` would match it. The second damage block is a cloned FDF tree so its frame identity and
 anchors are independent. The legacy `InfoPanelUnitDetail.fdf` speed/range/damage/attribute fields are suppressed
@@ -491,6 +491,32 @@ An invulnerable unit's armor value is `UI\FrameDef\InfoPanelStrings.fdf`'s `INVU
 red (`|Cffff0000Unbesiegbar|R` in the German `War3xLocal.mpq`), through `UI_GetString`, so a map's
 `war3mapSkin.txt [FrameDef]` renames it too. The panel wrote an English "Invulnerable" in every language
 ([#1880](https://github.com/saschb2b/open-work-work/issues/1880), `wc3_invulnerable_label.*`).
+
+### Places of the status icons
+
+1.29.2, measured with `tools/parity/probes/info-panel-slot.j` and `info-panel-gold.j` on custom units
+([#2894](https://github.com/saschb2b/open-work-work/issues/2894)):
+
+| Icon | Place |
+|---|---|
+| First attack | top left |
+| Second attack | top right |
+| Gold (`Agld`, the Gold Mine) | top left |
+| Armor | bottom left below an attack or gold, else top left |
+| Food | top right beside exactly one attack, else on the right in the armor's row. Only a building (`isbldg`) shows its Food Produced |
+| Caster rank | as food: a Priest's is top right, with a second attack bottom right |
+| Hero attributes | the whole right column |
+
+So a tower with two attacks and food has the food bottom right, a Farm has it beside its armor, a Farm with gold has
+gold over armor and the food bottom right. A Hero shows its first attack and its armor, never a second attack, food or
+gold. `WriteSelectedUnitStatusFrames` (`hud/hud_infopanel.c`) used one fixed place for food, gold and the second attack,
+so two of them covered each other.
+
+One difference is kept: with an attack and gold 1.29.2 draws both texts over each other, top left. Here the gold takes
+the first free place on the right, and is left out when a second attack and food fill it. A building with a caster rank
+and food was not measured; the food then takes the other right place.
+`wc3_info_panel_attacks.food_gold_and_armor_never_share_a_place` and `a_hero_shows_one_attack_beside_its_attributes`
+check the table.
 
 ### Selected unit damage blocks
 
