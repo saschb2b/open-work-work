@@ -488,7 +488,7 @@ void M_ShowCustomCampaignMenu(void) { UI_RequestScreen(&customCampaignScreen, cu
 
 /* OK on the Custom Campaign screen: the selected campaign's missions on the campaign screen. */
 static void UI_MenuCustomCampaignPlay_f(void) {
-    if (!CustomCampaign_Selected()) return;
+    if (!CustomCampaign_Playable()) return;
     CustomCampaign_SetMissionDifficulty();
     SinglePlayerMenu_SetCustomCampaign(CustomCampaign_Selected());
     UI_RequestScreen(&singlePlayerMenuScreen, (glueDest_t){0}, SinglePlayerMenu_ShowCustomCampaign);

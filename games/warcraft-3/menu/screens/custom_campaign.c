@@ -15,6 +15,10 @@
  * on the campaign screen (single_player.c) before the scene the w3f names. docs/games/warcraft-3/file-docs/w3n.md. */
 
 #define CUSTOM_CAMPAIGN_ROWS 15 // rows; FileListFrame's 0.3 height / 0.019 per row, less the MapListBox insets
+#define CUSTOM_CAMPAIGN_KEY_ENTER 13 // client/keys.h K_ENTER
+#define CUSTOM_CAMPAIGN_KEY_ESCAPE 27 // client/keys.h K_ESCAPE
+#define CUSTOM_CAMPAIGN_KEY_UP 140 // client/keys.h K_UPARROW
+#define CUSTOM_CAMPAIGN_KEY_DOWN 141 // client/keys.h K_DOWNARROW
 #define CUSTOM_CAMPAIGN_LIST_BYTES 16384 // bytes; the NUL-separated names FS_GetFileList returns
 #define CUSTOM_CAMPAIGN_NAME_Y 0.0075f // UI units below the pane top: the name row's centre in 1.29.2 at 800x600
 #define CUSTOM_CAMPAIGN_ICON_GAP 0.0025f // UI units; the FDF's AuthIcon offset right of the name
@@ -26,6 +30,7 @@ static frameDef_t *cc_file_list;
 static uiMapListState_t cc_files;
 static uint32_t cc_difficulty; /* the pop-up's pick, Normal each time the screen opens */
 static bool cc_variable; /* the selected campaign's player picks its difficulty */
+static bool cc_playable; /* selected campaign has a valid w3f with at least one mission button */
 
 /* A campaign's war3campaign.w3f, its texts through war3campaign.wts into `strings` (the caller frees both with
  * W3N_FreeInfo and UI_FreeMapInfo); NULL, logged, when the file is no campaign. */
@@ -106,6 +111,9 @@ void CustomCampaign_SelectIndex(uint32_t index) {
 
     if (index >= cc_files.count) return;
     cc_files.selected = index;
+    if (index < cc_files.scroll) cc_files.scroll = index;
+    if (index >= cc_files.scroll + CUSTOM_CAMPAIGN_ROWS) cc_files.scroll = index - CUSTOM_CAMPAIGN_ROWS + 1;
+    cc_files.visualScroll = (float)cc_files.scroll;
     info = UI_ReadCustomCampaign(cc_files.items[index].path, &strings);
     cc_variable = variable = info && info->flags & W3N_VARIABLE_DIFFICULTY;
     UI_ResolveMapInfoString(&strings, info ? info->name : cc_files.items[index].name, text, sizeof(text));
@@ -120,13 +128,18 @@ void CustomCampaign_SelectIndex(uint32_t index) {
     UI_SetText(cc_frames.NumMissionsValue, "%u", info ? (unsigned)ARRAY_COUNT(info->buttons) : 0u);
     UI_ResolveMapInfoString(&strings, info ? info->description : "", text, sizeof(text));
     UI_SetText(cc_frames.MapDescValue, "%s", text);
-    UI_SetEnabled(cc_frames.OKButton, info && !IS_ARRAY_EMPTY(info->buttons));
+    cc_playable = info && !IS_ARRAY_EMPTY(info->buttons);
+    UI_SetEnabled(cc_frames.OKButton, cc_playable);
     W3N_FreeInfo(info);
     UI_FreeMapInfo(&strings);
 }
 
 cstring_t CustomCampaign_Selected(void) {
     return cc_files.selected < cc_files.count ? cc_files.items[cc_files.selected].path : NULL;
+}
+
+bool CustomCampaign_Playable(void) {
+    return cc_playable && CustomCampaign_Selected() != NULL;
 }
 
 static int CustomCampaign_Compare(void const *a, void const *b) {
@@ -137,9 +150,12 @@ static int CustomCampaign_Compare(void const *a, void const *b) {
  * without the header is left out there, logged here. A name comes back from the filesystem with or without its folder. */
 static void CustomCampaign_List(void) {
     char names[CUSTOM_CAMPAIGN_LIST_BYTES];
+    uint32_t const generation = cc_files.generation + 1;
     int count = mi.FS_GetFileList(W3N_CAMPAIGNS_DIR, ".w3n", names, sizeof(names));
 
     memset(&cc_files, 0, sizeof(cc_files));
+    cc_files.generation = generation;
+    cc_playable = false;
     for (cstring_t name = names; count-- > 0 && *name; name += strlen(name) + 1) {
         uiMapListItem_t *item = &cc_files.items[cc_files.count];
         if (cc_files.count == UI_MAX_MAP_LIST_ITEMS) {
@@ -158,7 +174,6 @@ static void CustomCampaign_List(void) {
         item->kind = UI_MAP_ITEM_FILE, cc_files.count++;
     }
     qsort(cc_files.items, cc_files.count, sizeof(cc_files.items[0]), CustomCampaign_Compare);
-    cc_files.generation++;
 }
 
 /* The MapListBox clone survives navigation (the FDF tree outlives the screen), so it is found again by name. */
@@ -211,12 +226,25 @@ void CustomCampaign_RegisterCommands(void) {
 static void CustomCampaign_Init(void) {
     CustomCampaign_List();
     UI_BindMapList(cc_file_list, &cc_files, NULL, CUSTOM_CAMPAIGN_ROWS, "menu_custom_campaign_select %u");
+    /* Match 1.29.2 CustomCampaignMenu (0x5582c4): double-clicking a campaign opens it like OKButton. */
+    if (cc_file_list) {
+        snprintf(cc_file_list->MapListControl.ActivateCommand,
+                 sizeof(cc_file_list->MapListControl.ActivateCommand), "menu_custom_campaign_play");
+    }
     cc_difficulty = WC3_CAMPAIGN_DIFFICULTY_NORMAL;
     SinglePlayerMenu_BindDifficulty(cc_frames.DifficultySelect, "menu_custom_campaign_difficulty %u", cc_difficulty);
     UI_SetOnClick(cc_frames.OKButton, "menu_custom_campaign_play");
     UI_SetOnClick(cc_frames.CancelButton, "menu_game");
     UI_SetEnabled(cc_frames.OKButton, false);
     CustomCampaign_SelectIndex(0);
+}
+
+static void CustomCampaign_KeyEvent(int key, bool down) {
+    if (!down || !cc_frames.CustomCampaignMenu) return;
+    if (key == CUSTOM_CAMPAIGN_KEY_ENTER && cc_playable) mi.Cmd_ExecuteText("menu_custom_campaign_play\n");
+    else if (key == CUSTOM_CAMPAIGN_KEY_ESCAPE) mi.Cmd_ExecuteText("menu_game\n");
+    else if (key == CUSTOM_CAMPAIGN_KEY_UP && cc_files.selected > 0) CustomCampaign_SelectIndex(cc_files.selected - 1);
+    else if (key == CUSTOM_CAMPAIGN_KEY_DOWN) CustomCampaign_SelectIndex(cc_files.selected + 1);
 }
 
 static void CustomCampaign_Draw(void) { UI_DrawFrame(cc_frames.CustomCampaignMenu); }
@@ -234,4 +262,5 @@ uiScreen_t customCampaignScreen = {
     .load = CustomCampaign_Load,
     .init = CustomCampaign_Init,
     .draw = CustomCampaign_Draw,
+    .key_event = CustomCampaign_KeyEvent,
 };
