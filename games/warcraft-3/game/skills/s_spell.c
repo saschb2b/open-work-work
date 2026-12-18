@@ -2516,10 +2516,12 @@ bool S_SpellTargetModeOpen(edict_t const *clent) {
                     menu->on_location_selected == spell_point_target_selected);
 }
 
-/* Retail 1.29.2: point and unit-or-point spells (except Tiny Structure building placement) accept minimap clicks. */
-bool S_SpellAcceptsMinimapPoint(gameClient_t const *client) {
-    if (!client || client->menu.on_location_selected != spell_point_target_selected) return false;
-    return !spell_is_tiny_structure(S_SpellAbilityForCode(client->menu.ability_code));
+/* Whether the open target mode places a building (a worker's, an Ancient's roots, Tiny Structure). 1.29.2's minimap
+ * moves the view then; in every other target mode its left click is the target (minimap-clicks.md). */
+bool S_TargetModePlacesBuilding(gameClient_t const *client) {
+    if (client->menu.on_location_selected == build_menu_send_builder || S_AncientRootPlacing(client)) return true;
+    return client->menu.on_location_selected == spell_point_target_selected &&
+           spell_is_tiny_structure(S_SpellAbilityForCode(client->menu.ability_code));
 }
 
 /* Retail 1.29.2 checks UNIT_TYPE_TOWNHALL classification (UnitBalance.type / ROC UnitData.type plus UnitAddType /

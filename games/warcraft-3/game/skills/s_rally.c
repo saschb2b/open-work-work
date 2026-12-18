@@ -262,10 +262,6 @@ static bool rally_selectlocation(edict_t *clent, vec2_t const *point) {
     return any;
 }
 
-bool G_RallyTargetModeActive(gameClient_t const *client) {
-    return client && client->menu.on_location_selected == rally_selectlocation;
-}
-
 BZ_COMMAND_PROC(AbilityRally) {
     edict_t *producer;
 

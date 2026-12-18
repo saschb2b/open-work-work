@@ -1526,6 +1526,14 @@ static bool harvest_is_toggle_on(edict_t *ent) {
     return ent && ((ent->harvest ? ent->harvest->lumber : 0) > 0 || (ent->harvest ? ent->harvest->gold : 0) > 0);
 }
 
+/* A click on the ground or the minimap: 1.29.2 answers with this line and keeps the cursor (minimap-clicks.md). The
+ * key is spelled so in CommandStrings.txt. */
+static bool harvest_point_refused(edict_t *clent, vec2_t const *point) {
+    (void)point;
+    G_ShowCommandErrorKey(clent, "Targgetresources", "Must target resources.");
+    return false;
+}
+
 void harvest_command(edict_t *ent) {
     edict_t *selected = G_GetMainSelectedUnit(ent->client);
 
@@ -1538,6 +1546,7 @@ void harvest_command(edict_t *ent) {
     }
 
     UI_AddCancelButton(ent);
+    ent->client->menu.on_location_selected = harvest_point_refused;
     ent->client->menu.on_entity_selected = harvest_menu_selecttarget;
 }
 
