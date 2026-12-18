@@ -231,7 +231,9 @@ TEST(wc3_api, jass_selection_masks_and_sync_are_deferred) {
 
 TEST(wc3_api, undead_race_and_unit_type_match_authored_unit_data) {
     edict_t *undead = NULL;
-    UnitData_t undead_data = { .id = MAKEFOURCC('u','g','h','o'), .race = "undead" };
+    /* Retail 1.29.2 (#2790, probe-hero-ticks.w3x): GetUnitRace/IsUnitRace read UnitData.race,
+     * while UNIT_TYPE_UNDEAD reads the "Undead" classification word (authored on ugho, absent on umtw). */
+    UnitData_t undead_data = { .id = MAKEFOURCC('u','g','h','o'), .race = "undead", .unitClassification = "Undead" };
 
     reset_entities();
     setup_test_world();
@@ -241,6 +243,7 @@ TEST(wc3_api, undead_race_and_unit_type_match_authored_unit_data) {
         "endglobals\n"
         "function verifyRace takes nothing returns nothing\n"
         "  if GetUnitRace(raceSubject) == ConvertRace(3) and\n"
+        "      IsUnitRace(raceSubject, ConvertRace(3)) and\n"
         "      IsUnitType(raceSubject, ConvertUnitType(14)) then\n"
         "    call SetWidgetLife(raceSubject, 333.0)\n"
         "  else\n"

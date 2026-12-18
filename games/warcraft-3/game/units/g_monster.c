@@ -545,10 +545,10 @@ static void unit_spawn_combat(edict_t *self) {
         int32_t const baseStr = b->strength;
         int32_t const baseAgi = b->agility;
         int32_t const baseInt = b->intelligence;
-        if (baseStr > 0 || baseAgi > 0 || baseInt > 0) {
-            self->unit_state->hero.str   = (uint32_t)baseStr;
-            self->unit_state->hero.agi   = (uint32_t)baseAgi;
-            self->unit_state->hero.intel = (uint32_t)baseInt;
+        if (G_UnitIsHero(self)) {
+            self->unit_state->hero.str   = (uint32_t)MAX(0, baseStr);
+            self->unit_state->hero.agi   = (uint32_t)MAX(0, baseAgi);
+            self->unit_state->hero.intel = (uint32_t)MAX(0, baseInt);
             /* war3mapUnits.doo stores Hero level but not unspent skill
              * points. Seed the level-derived point budget before the map
              * script applies its authored SelectHeroSkill calls. */
@@ -597,6 +597,8 @@ static void unit_spawn_combat(edict_t *self) {
     /* Heroes: fold the primary-attribute attack-damage bonus into runtime
      * attacks now that base attributes and both weapon slots are loaded. */
     G_RecomputeHeroStats(self);
+    /* Reset spawn mana against the recomputed Hero cap so custom w3u umpm/uint overrides do not scale initialMana by parent realM. */
+    if (G_UnitIsHero(self)) self->mana.value = MIN(self->mana.max_value, b->initialMana);
     /* Completed player upgrades are persistent techtree state, not producer
      * buffs. New units inherit the owner's current levels at spawn. */
     G_ApplyPlayerUpgradesToUnit(self);

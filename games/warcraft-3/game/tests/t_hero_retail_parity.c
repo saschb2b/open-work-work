@@ -149,11 +149,12 @@ TEST(wc3_hero_parity, str_regen_applies_to_night_elf_day_and_immolation_pauses_m
     T_ASSERT(dh->health.value > 300.0f);
     T_ASSERT(dh->mana.value > 100.0f);
 
-    /* Active Immolation (BEim) pauses mana regeneration. */
+    /* Retail 1.29.2 (#2791, probe-hero-ticks.w3x / probe-hero-ticks2.w3x): neither Permanent
+     * Immolation (ANpi) nor active Immolation (AEim / BEim) pauses mana regeneration. */
     float const mana_before = dh->mana.value;
     unit_addstatus(dh, "BEim", 1);
     FOR_LOOP(i, 10) G_RunEntity(dh);
-    T_FEQ(dh->mana.value, mana_before, 0.001f);
+    T_ASSERT(dh->mana.value > mana_before);
 }
 
 TEST(wc3_hero_parity, bladestorm_moves_freely_grants_caster_immunity_and_pierces_immune) {

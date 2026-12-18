@@ -939,10 +939,7 @@ static uint32_t G_PlayerHeroCount(gameClient_t *client) {
     return count;
 }
 
-bool G_UnitTypeIsHero(uint32_t type_id) {
-    UnitBalance_t const *balance = G_UnitBalance(type_id);
-    return balance && (balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0);
-}
+bool G_UnitTypeIsHero(uint32_t type_id) { return G_UnitBalanceIsHero(type_id, G_UnitBalance(type_id)); }
 
 /* Retail's "free hero" token (Blizzard.j gives each melee player bj_MELEE_STARTING_HERO_TOKENS = 1): while a player
  * holds one, a hero trained at an altar or hired at a Tavern is paid for with it instead of gold and lumber. The

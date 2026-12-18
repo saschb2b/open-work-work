@@ -540,4 +540,15 @@ float G_UnitAttack1LaunchZ(uint32_t id); /* TFT UnitWeapons.launchZ → ROC Unit
 float G_UnitImpactZ(uint32_t id); /* TFT UnitWeapons.impactZ → ROC UnitData.impactZ */
 bool G_UnitIsBuilding(uint32_t id); /* TFT UnitBalance.isbldg → ROC UnitUI.isbldg */
 
+/* Warcraft III identifies Hero unit types by an uppercase first rawcode byte ('Hamg', 'H000'),
+ * even when custom w3u edits zero STR/AGI/INT (#2790/#2791, 1.29.2 measured). Synthetic test rows
+ * with id == 0 and positive attributes still match through the attribute fallback. */
+static inline bool G_UnitIdIsHero(uint32_t id) {
+    uint32_t const c = id & 0xffu;
+    return c >= 'A' && c <= 'Z';
+}
+static inline bool G_UnitBalanceIsHero(uint32_t id, UnitBalance_t const *b) {
+    return b && ((b->id && G_UnitIdIsHero(id)) || b->strength > 0 || b->agility > 0 || b->intelligence > 0);
+}
+
 #endif /* g_unitrow_h */

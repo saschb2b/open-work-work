@@ -35,8 +35,8 @@ static cstring_t const sbp_script =
     "  call BJassAssert(GetUnitAbilityLevel(target, 'BPSE') == 0, \"BPSE after its removal\")\n"
     "endfunction\n"
     "function typed takes nothing returns nothing\n"
-    "  call UnitAddType(target, UNIT_TYPE_STUNNED)\n"
-    "  call BJassAssert(IsUnitType(target, UNIT_TYPE_STUNNED), \"UnitAddType STUNNED\")\n"
+    "  call BJassAssert(not UnitAddType(target, UNIT_TYPE_STUNNED), \"UnitAddType STUNNED rejected\")\n"
+    "  call BJassAssert(not IsUnitType(target, UNIT_TYPE_STUNNED), \"STUNNED stays false\")\n"
     "endfunction\n";
 
 static edict_t *sbp_begin(void) {
@@ -84,7 +84,8 @@ TEST(wc3_stun_bpse, a_sleeping_unit_is_not_unit_type_stunned) {
     sbp_call("asleep");
 }
 
-/* A script that gives the unit the type itself reads it back. */
+/* Retail 1.29.2 (#2790, probe-hero-ticks2.w3x): UnitAddType mutates only classification words;
+ * UNIT_TYPE_STUNNED is rejected (returns false) and IsUnitType stays false. */
 TEST(wc3_stun_bpse, unit_add_type_stunned_still_reads_stunned) {
     edict_t *unit = sbp_begin();
     if (!unit) return;

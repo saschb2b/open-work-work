@@ -3306,9 +3306,7 @@ void G_RecomputeHeroStats(edict_t *ent) {
     int32_t const baseStr = balance->strength;
     int32_t const baseAgi = balance->agility;
     int32_t const baseInt = balance->intelligence;
-    if (baseStr <= 0 && baseAgi <= 0 && baseInt <= 0) {
-        return;
-    }
+    if (!G_UnitIsHero(ent)) return;
     bool const loaded = game.constants.combatConstantsLoaded;
     float const hpPerStr = loaded ? game.constants.strHitPointBonus : 25.0f;
     float const manaPerInt = loaded ? game.constants.intManaBonus : 15.0f;
@@ -3473,9 +3471,7 @@ void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
     int32_t const baseStr = balance->strength;
     int32_t const baseAgi = balance->agility;
     int32_t const baseInt = balance->intelligence;
-    if (baseStr <= 0 && baseAgi <= 0 && baseInt <= 0) {
-        return; /* not a hero */
-    }
+    if (!G_UnitIsHero(ent)) return; /* not a hero */
     if (level < 1) level = 1;
     if (level > G_MaxHeroLevel()) level = G_MaxHeroLevel();
 
@@ -3512,7 +3508,7 @@ void G_HeroSetBaseAttribute(edict_t *ent, uint32_t attr_index, int32_t new_val, 
     G_InitUnitState(ent);
     balance = ent->data.UnitBalance;
     hero = &ent->unit_state->hero;
-    if (!balance || (balance->strength <= 0 && balance->agility <= 0 && balance->intelligence <= 0)) {
+    if (!G_UnitIsHero(ent)) {
         uint32_t *fields[3] = { &hero->str, &hero->agi, &hero->intel };
         *fields[attr_index] = (uint32_t)clamped;
         return;
@@ -3874,9 +3870,7 @@ static uint32_t G_KillXPForLevel(cstring_t tableKey, cstring_t formulaAKey,
 }
 
 bool G_UnitIsHero(edict_t const *ent) {
-    return ent && ent->data.UnitBalance &&
-        (ent->data.UnitBalance->strength > 0 || ent->data.UnitBalance->agility > 0 ||
-         ent->data.UnitBalance->intelligence > 0);
+    return ent && G_UnitBalanceIsHero(ent->class_id, ent->data.UnitBalance);
 }
 
 static cstring_t G_HeroKillXPRejectReason(edict_t const *hero, edict_t const *victim,
