@@ -442,6 +442,8 @@ texture_t *R_MakeSysFontTexture(void);
 texture_t *R_MakeSelectionCircleTexture(void);
 bool R_IsTexturePCX(handle_t data, uint32_t filesize);
 texture_t *R_LoadTexturePCX(handle_t data, uint32_t filesize);
+texture_t *R_LoadTextureBLP2(handle_t data, uint32_t filesize);
+texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize);
 #define BZ_GL_BGRA 0x80e1 // GL enum; shared desktop/EXT/APPLE token absent from core GLES headers; BGRA byte uploads
 typedef enum { PIXEL_RGBA, PIXEL_BGRA } PIXELFORMAT;
 typedef struct {

@@ -1,4 +1,5 @@
 #include "r_local.h"
+#include "r_async.h"
 #include "r_blp.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -140,39 +141,45 @@ static bool blp1_is_base_texture(cstring_t name) {
     return true;
 }
 
-texture_t *R_LoadTextureBLP1Named(handle_t data, uint32_t filesize, cstring_t texture_name) {
-    /* No mip outlives this call. Heap metadata and its copy of the shared JPEG header used to leak per texture. */
+/* Pure-CPU BLP1 decode (all mip levels, zero GL calls); safe on worker threads. */
+bool R_DecodeTextureBLP1(handle_t data, uint32_t filesize, cstring_t texture_name, decodedTexture_t *out) {
+    /* No mip outlives upload. Heap metadata and its copy of the shared JPEG header used to leak per texture. */
     struct tInternalBLPInfos info, *pBLPInfos = &info;
     bool const force_opaque_jpeg_alpha = blp1_is_base_texture(texture_name);
+    if (!data || !out || filesize < sizeof(struct tBLP1Header)) return false;
     memcpy(&pBLPInfos->header, data, sizeof(struct tBLP1Header));
     pBLPInfos->infos.nbMipLevels = 0;
     while (pBLPInfos->infos.nbMipLevels < 16 && pBLPInfos->header.offsets[pBLPInfos->infos.nbMipLevels])
-    {
         ++pBLPInfos->infos.nbMipLevels;
-    }
     if (pBLPInfos->header.type == 0) {
-        memcpy(&pBLPInfos->infos.jpeg.headerSize, data + sizeof(struct tBLP1Header), sizeof(uint32_t));
+        memcpy(&pBLPInfos->infos.jpeg.headerSize, (uint8_t const *)data + sizeof(struct tBLP1Header), sizeof(uint32_t));
         pBLPInfos->infos.jpeg.header = (uint8_t const *)data + sizeof(struct tBLP1Header) + sizeof(uint32_t);
     } else {
-        memcpy(&pBLPInfos->infos.palette, data + sizeof(struct tBLP1Header), sizeof(pBLPInfos->infos.palette));
+        memcpy(&pBLPInfos->infos.palette, (uint8_t const *)data + sizeof(struct tBLP1Header), sizeof(pBLPInfos->infos.palette));
     }
-
-    texture_t *pTexture = R_AllocateTexture(blp1_width(pBLPInfos, 0), blp1_height(pBLPInfos, 0));
-
+    out->width = blp1_width(pBLPInfos, 0);
+    out->height = blp1_height(pBLPInfos, 0);
+    out->mip_count = 0;
+    bool const jpeg = pBLPInfos->header.type == 0;
     FOR_LOOP(level, blp1_nbMipLevels(pBLPInfos)) {
         uint32_t const width = blp1_width(pBLPInfos, level);
         uint32_t const height = blp1_height(pBLPInfos, level);
         color32_t *pPixels = blp1_convert(data, filesize, pBLPInfos, level, force_opaque_jpeg_alpha);
-        if (pPixels) {
+        if (pPixels && out->mip_count < R_DECODED_MAX_MIPS) {
             /* stb already returns RGBA. Swapping it into a second BGRA image forced another swap on GLES. */
-            bool const jpeg = pBLPInfos->header.type == 0;
-            R_LoadTextureMipLevel(pTexture, &(texMip_t){ pPixels, width, height, level, jpeg ? PIXEL_RGBA : PIXEL_BGRA });
-            if (jpeg) stbi_image_free(pPixels);
-            else ri.MemFree(pPixels);
+            out->mips[out->mip_count++] = (decodedMip_t){
+                .pixels = pPixels, .width = width, .height = height, .level = level,
+                .format = jpeg ? PIXEL_RGBA : PIXEL_BGRA, .stb_owned = jpeg,
+            };
         }
     }
+    return true;
+}
 
-    return pTexture;
+texture_t *R_LoadTextureBLP1Named(handle_t data, uint32_t filesize, cstring_t texture_name) {
+    decodedTexture_t dec = { 0 };
+    if (!R_DecodeTextureBLP1(data, filesize, texture_name, &dec)) return NULL;
+    return R_UploadDecodedTexture(&dec);
 }
 
 texture_t *R_LoadTextureBLP1(handle_t data, uint32_t filesize) {

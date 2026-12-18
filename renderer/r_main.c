@@ -1,4 +1,5 @@
 #include "r_local.h"
+#include "r_async.h"
 #include "r_blp.h"
 #include "r_game.h"
 #include "r_hdr_display.h"
@@ -435,6 +436,7 @@ texture_t *R_LoadTexture(cstring_t textureFilename) {
  * one, the game layer's, the plain one) are let go, so the next load reads the new bytes. */
 void R_ForgetFile(cstring_t name) {
     assetCandidates_t candidates;
+    R_CancelAsyncLoads();
     R_AssetCandidates(name, &candidates);
     FOR_LOOP(i, candidates.count) R_ForgetModel(candidates.path[i]), R_ForgetTexture(candidates.path[i]);
 }
@@ -1053,6 +1055,7 @@ void R_ShutdownRenderer(void) {
         return;
     }
     renderer_shutdown = true;
+    R_ShutdownAsync();
     R_ProfileShutdown();
     R_ClearEntityCameraParticleScenes();
     R_ShutdownRenderScale();
@@ -1497,5 +1500,12 @@ refExport_t R_GetAPI(refImport_t imp) {
         .DrawMinimapPing = R_DrawMinimapPing,
         .ForgetFile = R_ForgetFile,
         .CaptureCursor = R_CaptureCursor,
+        .FindCachedModel = R_FindCachedModel,
+        .FindCachedTexture = R_FindCachedTexture,
+        .QueueModelLoad = R_QueueModelLoad,
+        .QueueTextureLoad = R_QueueTextureLoad,
+        .PollAsyncLoads = R_PollAsyncLoads,
+        .FlushAsyncLoads = R_FlushAsyncLoads,
+        .CancelAsyncLoads = R_CancelAsyncLoads,
     };
 }

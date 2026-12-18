@@ -148,8 +148,43 @@ void MDX_PackModelGeometry(mdxModel_t *model, vertex_t *vertices, uint16_t *indi
     }
 }
 
-/* Build compact model-owned GPU storage after all geoset blocks have been parsed. */
-void MDX_BuildBuffers(mdxModel_t *model) {
+/* Free any CPU buffers still owned by a packed geometry bundle. Safe on any thread. */
+void MDX_FreeGeometryPack(mdxGeometryPack_t *pack) {
+    if (!pack) return;
+    if (pack->vertices) ri.MemFree(pack->vertices);
+    if (pack->indices) ri.MemFree(pack->indices);
+    if (pack->uvs) ri.MemFree(pack->uvs);
+    memset(pack, 0, sizeof(*pack));
+}
+
+/* Pure-CPU geometry packing (vertices, indices, secondary UVs and geoset palettes). Zero GL calls. */
+void MDX_PackBuffersCPU(mdxModel_t *model, mdxGeometryPack_t *out) {
+    uint32_t verts = 0, elems = 0, uvcount = 0, uvbase = 0;
+    memset(out, 0, sizeof(*out));
+    if (!model || !model->geosets) return;
+    FOR_EACH_LIST(mdxGeoset_t, geo, model->geosets) {
+        verts += geo->num_vertices;
+        elems += geo->num_triangles;
+        uvcount += MAX(0, geo->num_texcoordChannels - 1) * geo->num_vertices;
+    }
+    out->verts = verts;
+    out->elems = elems;
+    out->uvcount = uvcount;
+    out->vertices = ri.MemAlloc(verts * sizeof(*out->vertices));
+    out->indices = ri.MemAlloc(elems * sizeof(*out->indices));
+    MDX_PackModelGeometry(model, out->vertices, out->indices);
+    if (uvcount) {
+        out->uvs = ri.MemAlloc(uvcount * sizeof(*out->uvs));
+        FOR_EACH_LIST(mdxGeoset_t, geo, model->geosets) {
+            uint32_t count = MAX(0, geo->num_texcoordChannels - 1) * geo->num_vertices;
+            if (count) memcpy(out->uvs + uvbase, geo->texcoord + geo->num_texcoord, count * sizeof(*out->uvs));
+            uvbase += count;
+        }
+    }
+}
+
+/* Upload CPU-packed geometry into model-owned GL buffers/VAOs on the main thread, then free CPU copies. */
+void MDX_UploadBuffersGPU(mdxModel_t *model, mdxGeometryPack_t *pack) {
     static const struct { GLuint attr; GLint size; GLenum type; GLboolean norm; size_t ofs; } attrs[] = {
         { attrib_position, 3, GL_FLOAT, GL_FALSE, offsetof(vertex_t, position) },
         { attrib_texcoord, 2, GL_FLOAT, GL_FALSE, offsetof(vertex_t, texcoord) },
@@ -158,32 +193,15 @@ void MDX_BuildBuffers(mdxModel_t *model) {
         { attrib_skin1, 4, GL_UNSIGNED_BYTE, GL_FALSE, offsetof(vertex_t, skin) },
         { attrib_boneWeight1, 4, GL_UNSIGNED_BYTE, GL_TRUE, offsetof(vertex_t, boneWeight) },
     };
-    uint32_t verts = 0, elems = 0, base = 0, uvcount = 0, uvbase = 0;
-    FOR_EACH_LIST(mdxGeoset_t, geo, model->geosets) {
-        verts += geo->num_vertices;
-        elems += geo->num_triangles;
-        uvcount += MAX(0, geo->num_texcoordChannels - 1) * geo->num_vertices;
-    }
-    if (!model->geosets) return;
-    vertex_t *vertices = ri.MemAlloc(verts * sizeof(*vertices));
-    uint16_t *indices = ri.MemAlloc(elems * sizeof(*indices));
-    MDX_PackModelGeometry(model, vertices, indices);
-    R_Call(glGenBuffers, uvcount ? BZ_MDX_BUFFER_COUNT : BZ_MDX_UV_BUFFER, model->buffers);
+    uint32_t base = 0, uvbase = 0;
+    if (!model || !model->geosets || !pack) return;
+    R_Call(glGenBuffers, pack->uvcount ? BZ_MDX_BUFFER_COUNT : BZ_MDX_UV_BUFFER, model->buffers);
     R_Call(glBindBuffer, GL_ARRAY_BUFFER, model->buffers[BZ_MDX_VERTEX_BUFFER]);
-    R_Call(glBufferData, GL_ARRAY_BUFFER, verts * sizeof(*vertices), vertices, GL_STATIC_DRAW);
-    if (uvcount) {
-        vec2_t *uvs = ri.MemAlloc(uvcount * sizeof(*uvs));
-        FOR_EACH_LIST(mdxGeoset_t, geo, model->geosets) {
-            uint32_t count = MAX(0, geo->num_texcoordChannels - 1) * geo->num_vertices;
-            if (count) memcpy(uvs + uvbase, geo->texcoord + geo->num_texcoord, count * sizeof(*uvs));
-            uvbase += count;
-        }
+    R_Call(glBufferData, GL_ARRAY_BUFFER, pack->verts * sizeof(*pack->vertices), pack->vertices, GL_STATIC_DRAW);
+    if (pack->uvcount && pack->uvs) {
         R_Call(glBindBuffer, GL_ARRAY_BUFFER, model->buffers[BZ_MDX_UV_BUFFER]);
-        R_Call(glBufferData, GL_ARRAY_BUFFER, uvcount * sizeof(*uvs), uvs, GL_STATIC_DRAW);
-        ri.MemFree(uvs);
+        R_Call(glBufferData, GL_ARRAY_BUFFER, pack->uvcount * sizeof(*pack->uvs), pack->uvs, GL_STATIC_DRAW);
     }
-    uvbase = 0;
-    base = 0;
     FOR_EACH_LIST(mdxGeoset_t, geo, model->geosets) {
         ARRAY_COUNT(geo->vaos) = MAX(1, geo->num_texcoordChannels);
         geo->vaos = ri.MemAlloc(ARRAY_COUNT(geo->vaos) * sizeof(*geo->vaos));
@@ -205,6 +223,14 @@ void MDX_BuildBuffers(mdxModel_t *model) {
         base += geo->num_vertices;
     }
     /* Upload once after binding a VAO: core GL owns the element-buffer binding in the VAO. */
-    R_Call(glBufferData, GL_ELEMENT_ARRAY_BUFFER, elems * sizeof(*indices), indices, GL_STATIC_DRAW);
-    ri.MemFree(indices); ri.MemFree(vertices);
+    R_Call(glBufferData, GL_ELEMENT_ARRAY_BUFFER, pack->elems * sizeof(*pack->indices), pack->indices, GL_STATIC_DRAW);
+    MDX_FreeGeometryPack(pack);
+}
+
+/* Build compact model-owned GPU storage after all geoset blocks have been parsed. */
+void MDX_BuildBuffers(mdxModel_t *model) {
+    mdxGeometryPack_t pack;
+    if (!model || !model->geosets) return;
+    MDX_PackBuffersCPU(model, &pack);
+    MDX_UploadBuffersGPU(model, &pack);
 }
