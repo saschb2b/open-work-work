@@ -3,6 +3,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_unit_art.h"
 #include "hud_utils.h"
 #include "hud/hud_hotkey.h"
 #include "hud/command_card_refresh.h"
@@ -276,18 +277,30 @@ static cstring_t G_RallyArtForPlayerRace(playerRace_t race) {
 }
 
 cstring_t G_UIArtPath(cstring_t art) {
-    if (!art || !*art) {
-        return art;
-    }
+    if (!art || !*art) return art;
+    art = G_LevelString(art);
+    if (!art || !*art) return art;
     /* CommonAbilityFunc authors Rally art as one comma-separated path for
      * all races. A few secondary HUD surfaces consume Art without building
      * a command button, so normalize that authored list here as well. */
     if (strchr(art, ',') && strstr(art, "BTNRallyPoint")) {
         playerRace_t const race = ui_current_client ? ui_current_client->ps.race : kPlayerRaceNone;
-        cstring_t const selected = G_RallyArtForPlayerRace(race);
-        art = selected;
+        art = G_RallyArtForPlayerRace(race);
     }
     return Theme_String(art, art);
+}
+
+/* Queue, cargo, multiselect, shortcut and revival icons used to fall back straight to FindConfigValue(code, "Art"),
+ * which misses custom war3map.w3u units and ignores map uico overrides on stock units (#2770). */
+cstring_t G_UnitArtPath(edict_t const *unit, uint32_t class_id) {
+    UnitProfile_t const *profile = unit && unit->data.UnitProfile ? unit->data.UnitProfile : NULL;
+    cstring_t art = profile && profile->art && *profile->art ? profile->art : NULL;
+    if (!art) {
+        profile = G_UnitProfile(class_id);
+        if (profile && profile->id == class_id && profile->art && *profile->art) art = profile->art;
+    }
+    if (!art) art = FindConfigValue(GetClassName(class_id), STR_ART);
+    return G_UIArtPath(art);
 }
 
 cstring_t G_CommandButtonValue(cstring_t normal, cstring_t alternate, bool toggle_on) {
@@ -1000,11 +1013,7 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
 
     if (!hero || !button) return false;
     code = GetClassName(hero->class_id);
-    /* A map's custom Hero (Footmen Frenzy's U005, a Crypt Lord) has no txt section of its own; its profile row holds
-     * the Art it copied from its base unit, which its train button reads too. Reading only the txt section built no
-     * revive button for it. */
-    art = hero->data.UnitProfile && hero->data.UnitProfile->art && *hero->data.UnitProfile->art ?
-        hero->data.UnitProfile->art : FindConfigValue(code, STR_ART);
+    art = G_UnitArtPath(hero, hero->class_id);
     tip = hero->data.UnitProfile ? hero->data.UnitProfile->reviveTip : NULL;
     if (awaken) tip = hero->data.UnitProfile ? hero->data.UnitProfile->awakenTip : NULL;
     /* The player's CustomKeys.txt (Revivetip, Awakentip) unless the map edits it (utpr, uawt). */
@@ -1018,7 +1027,7 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
     }
 
     memset(button, 0, sizeof(*button));
-    UI_CopyString(button->art, sizeof(button->art), G_UIArtPath(art));
+    UI_CopyString(button->art, sizeof(button->art), art);
     if (tip && *tip) {
         UI_CopyString(button->tooltip, sizeof(button->tooltip), G_CleanTooltipString(tip, 0));
     } else {
@@ -1393,15 +1402,39 @@ uint8_t G_GetInventory(edict_t *ent, gameInventoryItem_t *items, uint8_t max_ite
     return count;
 }
 
+/* Retail 1.29.2 drives the Constructing bar strictly from construction progress/duration for every race
+ * (probe-construct.txt: 100% HP or damage does not move the bar; HP regen is off during construction).
+ * Non-Human strategies used to report health/max_value, finishing 10% early or resetting to 0 (#2785). */
+static float G_ConstructionQueueProgress(edict_t const *build, construction_t const *site,
+                                         uint32_t *duration, uint16_t *flags) {
+    float const dur = site->duration_ms > 0.0f
+        ? site->duration_ms
+        : (build->data.UnitBalance ? (float)MAX(0, build->data.UnitBalance->buildTime) * 1000.0f : 0.0f);
+    float progress = dur > 0.0f ? MAX(0.0f, MIN(site->progress / dur, 1.0f)) : 1.0f;
+    bool paused = G_UnitHasFlag(build, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(build);
+    if (site->type == CONSTRUCTION_HUMAN) {
+        bool working = false;
+        FOR_LOOP(i, globals.num_edicts)
+            if (S_RepairWorkerAdvancingHumanConstruction(&g_edicts[i], build)) { working = true; break; }
+        paused = paused || !working;
+        *duration = (uint32_t)dur;
+    } else {
+        float const rate = MAX(1.0f, G_PlayerWorkRate(build->s.player));
+        paused = paused || site->paused;
+        *duration = dur > 0.0f ? MAX(1u, (uint32_t)(dur / rate)) : 0;
+    }
+    if (paused) *flags |= UI_BUILDQUEUE_ITEM_PAUSED;
+    return progress;
+}
+
 uint8_t G_GetBuildQueue(edict_t *ent, gameQueueItem_t *queue, uint8_t max_queue) {
     research_t *study = G_GetResearch(ent);
     uint8_t count = 0;
     uint32_t cursor = G_Time();
     bool food_blocked = false;
+    bool const producer_paused = ent && (G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(ent));
 
-    if (!ent || !queue || max_queue == 0) {
-        return 0;
-    }
+    if (!ent || !queue || max_queue == 0) return 0;
     memset(queue, 0, sizeof(*queue) * max_queue);
 
     /* A structure upgrade is not a producer child: the selected building owns
@@ -1410,24 +1443,21 @@ uint8_t G_GetBuildQueue(edict_t *ent, gameQueueItem_t *queue, uint8_t max_queue)
     if (G_BuildingUpgradeActive(ent)) {
         gameCommandButton_t button;
         uint32_t const duration = (uint32_t)(MAX(0.0f, study->duration) * 1000.0f);
-        float progress = study->duration > 0.0f
-            ? study->progress / study->duration : 1.0f;
-        uint32_t const elapsed = (uint32_t)((float)duration * MAX(0.0f, MIN(1.0f, progress)));
-
-        if (G_BuildCommandButton(ent, GetClassName(study->upgrade), false, 0, &button)) {
-            UI_CopyString(queue[0].art, sizeof(queue[0].art), button.art);
-        } else {
-            UI_CopyString(queue[0].art, sizeof(queue[0].art),
-                          G_UIArtPath(FindConfigValue(GetClassName(study->upgrade), STR_ART)));
-        }
+        float const progress = MAX(0.0f, MIN(1.0f, study->duration > 0.0f ? study->progress / study->duration : 1.0f));
+        uint32_t const elapsed = (uint32_t)((float)duration * progress);
+        UI_CopyString(queue[0].art, sizeof(queue[0].art),
+                      G_BuildCommandButton(ent, GetClassName(study->upgrade), false, 0, &button)
+                      ? button.art : G_UnitArtPath(NULL, study->upgrade));
         queue[0].starttime = elapsed <= cursor ? cursor - elapsed : cursor;
         queue[0].endtime = queue[0].starttime + duration;
+        queue[0].progress = progress;
+        if (producer_paused) queue[0].flags |= UI_BUILDQUEUE_ITEM_PAUSED;
         return 1;
     }
 
     for (edict_t *build = ent->build; build && count < max_queue;
          build = G_HeroIsReviving(build) ? G_GetRevival(build)->queue_next : build->build) {
-        uint32_t duration;
+        uint32_t duration = 0;
         float progress = 0;
         construction_t const *site = G_GetConstruction(build);
         research_t const *build_study = G_GetResearch(build);
@@ -1437,57 +1467,38 @@ uint8_t G_GetBuildQueue(edict_t *ent, gameQueueItem_t *queue, uint8_t max_queue)
         if (G_UnitIsResearching(build)) {
             gameCommandButton_t button;
             duration = (uint32_t)(MAX(0.0f, build_study->duration) * 1000.0f);
-            if (G_BuildCommandButton(ent, GetClassName(build_study->upgrade), true,
-                                     (uint32_t)build_study->level, &button)) {
+            if (G_BuildCommandButton(ent, GetClassName(build_study->upgrade), true, (uint32_t)build_study->level, &button))
                 UI_CopyString(queue[count].art, sizeof(queue[count].art), button.art);
-            }
-            if (count == 0 && build_study->duration > 0.0f) {
-                progress = build_study->progress / build_study->duration;
-                progress = MAX(0, MIN(progress, 1));
-            }
+            if (count == 0 && build_study->duration > 0.0f)
+                progress = MAX(0.0f, MIN(build_study->progress / build_study->duration, 1.0f));
+            if (count == 0 && producer_paused) queue[count].flags |= UI_BUILDQUEUE_ITEM_PAUSED;
         } else {
-            cstring_t build_name = GetClassName(build->class_id);
-            /* Tiny Structures author their own construction clock; the
-             * progress bar used to run on the unit's buildTime instead. */
-            duration = G_HeroIsReviving(build)
-                ? (uint32_t)(G_HeroReviveTime(build) * 1000.0f)
-                : (site && site->duration_ms > 0.0f)
-                ? (uint32_t)site->duration_ms
-                : (build->data.UnitBalance ? (uint32_t)MAX(0, build->data.UnitBalance->buildTime) * 1000 : 0);
-            if (count == 0) {
-                int32_t cost = build->data.UnitBalance ? MAX(0, build->data.UnitBalance->foodUsed) : 0;
-                if (G_HeroIsReviving(build) && duration > 0) {
-                    progress = revival->progress / ((float)duration / 1000.0f);
-                    progress = MAX(0, MIN(progress, 1));
-                } else if (site && site->type == CONSTRUCTION_HUMAN && duration > 0) {
-                    progress = site->progress / (float)duration;
-                    progress = MAX(0, MIN(progress, 1));
-                    bool working = false;
-                    FOR_LOOP(worker_index, globals.num_edicts) {
-                        if (S_RepairWorkerAdvancingHumanConstruction(&g_edicts[worker_index], build)) {
-                            working = true;
-                            break;
-                        }
-                    }
-                    if (!working) queue[count].flags |= UI_BUILDQUEUE_ITEM_PAUSED;
-                } else if (build->health.max_value > 0) {
-                    progress = build->health.value / build->health.max_value;
-                    progress = MAX(0, MIN(progress, 1));
+            if (site) {
+                progress = count == 0 ? G_ConstructionQueueProgress(build, site, &duration, &queue[count].flags) : 0.0f;
+                if (count > 0) duration = (uint32_t)(site->duration_ms > 0.0f ? site->duration_ms :
+                    (build->data.UnitBalance ? (float)MAX(0, build->data.UnitBalance->buildTime) * 1000.0f : 0.0f));
+            } else {
+                duration = G_HeroIsReviving(build) ? (uint32_t)(G_HeroReviveTime(build) * 1000.0f) :
+                    (build->data.UnitBalance ? (uint32_t)MAX(0, build->data.UnitBalance->buildTime) * 1000 : 0);
+                if (count == 0) {
+                    int32_t const cost = build->data.UnitBalance ? MAX(0, build->data.UnitBalance->foodUsed) : 0;
+                    if (G_HeroIsReviving(build) && duration > 0)
+                        progress = MAX(0.0f, MIN(revival->progress / ((float)duration / 1000.0f), 1.0f));
+                    else if (build->health.max_value > 0)
+                        progress = MAX(0.0f, MIN(build->health.value / build->health.max_value, 1.0f));
+                    food_blocked = G_UnitHasFlag(build, UNIT_FLAG_TRAINING) && cost > 0 && (!ledger || ledger->used == 0) && G_FoodLimitsEnabled();
+                    if (producer_paused && !food_blocked) queue[count].flags |= UI_BUILDQUEUE_ITEM_PAUSED;
                 }
-                food_blocked = G_UnitHasFlag(build, UNIT_FLAG_TRAINING) && cost > 0 && (!ledger || ledger->used == 0) && G_FoodLimitsEnabled();
             }
-            UI_CopyString(queue[count].art, sizeof(queue[count].art),
-                          G_UIArtPath(FindConfigValue(build_name, STR_ART)));
+            UI_CopyString(queue[count].art, sizeof(queue[count].art), G_UnitArtPath(build, build->class_id));
         }
 
         if (food_blocked) {
-            /* A food-stalled head has no meaningful predicted completion time.
-             * Zero times are an explicit wire sentinel: the client holds the
-             * progress bar at zero and still renders every waiting queue icon. */
+            /* Zero times are an explicit wire sentinel: the client holds the bar at 0 and still draws waiting slots. */
             queue[count].starttime = 0;
             queue[count].endtime = 0;
         } else if (duration > 0) {
-            uint32_t elapsed = (uint32_t)(duration * progress);
+            uint32_t const elapsed = (uint32_t)(duration * progress);
             queue[count].starttime = count == 0 && elapsed <= cursor ? cursor - elapsed : cursor;
             queue[count].endtime = queue[count].starttime + duration;
             cursor = queue[count].endtime;
@@ -1496,21 +1507,9 @@ uint8_t G_GetBuildQueue(edict_t *ent, gameQueueItem_t *queue, uint8_t max_queue)
             queue[count].endtime = cursor;
         }
         queue[count].progress = MAX(0.0f, MIN(progress, 1.0f));
-#ifdef WC3_DEBUG_BUILD
-        if (count == 0 && site && site->type == CONSTRUCTION_HUMAN) {
-            fprintf(stderr, "WC3_BUILD queue-progress producer=%ld building=%ld id=%.4s construction_paused=%u progress=%.1f health=%.1f/%.1f fraction=%.4f duration_ms=%u queue_start=%u queue_end=%u frame=%u\n",
-                    (long)(ent - g_edicts), (long)(build - g_edicts),
-                    (cstring_t)&build->class_id, site->paused,
-                    site->progress, build->health.value,
-                    build->health.max_value, progress, duration,
-                    queue[count].starttime, queue[count].endtime, build->s.frame);
-        }
-#endif
         count++;
         if ((G_HeroIsReviving(build) && revival->queue_next == build) ||
-            (!G_HeroIsReviving(build) && build->build == build)) {
-            break;
-        }
+            (!G_HeroIsReviving(build) && build->build == build)) break;
     }
     return count;
 }

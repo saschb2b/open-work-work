@@ -2282,12 +2282,15 @@ static float construction_duration(edict_t const *building, construction_t const
     return MAX(1.0f, site->duration_ms > 0 ? site->duration_ms : (float)building->data.UnitBalance->buildTime * 1000.0f);
 }
 
-/* UnitSetConstructionProgress: scripts move a construction to a share of its build time; a full one completes. */
+/* UnitSetConstructionProgress: retail 1.29.2 sets progress and life = min(max, start + frac * max) (#2785). */
 void G_SetConstructionProgress(edict_t *building, float fraction) {
     construction_t *site = G_GetConstruction(building);
     if (!site || !building->data.UnitBalance) return;
-    site->progress = MAX(0.0f, MIN(1.0f, fraction)) * construction_duration(building, site);
+    float const clamped = MAX(0.0f, MIN(1.0f, fraction)), max_hp = building->health.max_value;
+    site->progress = clamped * construction_duration(building, site);
+    if (max_hp > 0.0f) G_SetHealth(building, MIN(max_hp, MAX(1.0f, max_hp * WC3_BUILD_START_LIFE) + clamped * max_hp));
     G_UpdateConstructionAnimation(building);
+    G_InvalidateUnitInfoPanel(building);
     if (fraction >= 1.0f) G_CompleteConstruction(building);
 }
 
@@ -2467,12 +2470,14 @@ void G_CompleteConstruction(edict_t *building) {
             finish.hold_move = released.type == CONSTRUCTION_ORC;
         } else G_ReleaseConstructionWorker(building, true);
     }
+    bool const damaged = building_site && building_site->damage > 0.0f;
     G_SetConstructionLoopSound(building, false);
     G_FreeConstruction(building);
     building->aiflags &= ~AI_HOLD_FRAME;
     building->s.flags &= ~(EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED);
     if (building->build == building) building->build = NULL;
-    G_SetHealth(building, building->health.max_value);
+    /* Retail 1.29.2 preserves construction damage on completion instead of healing to full (#2785, probe-construct2.txt). */
+    if (!damaged) G_SetHealth(building, building->health.max_value);
 	/* A Birth construction site is walk-through in retail.  Its authored
 	 * footprint becomes a static route obstacle only when the building is
 	 * complete. */

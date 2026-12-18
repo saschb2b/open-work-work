@@ -83,4 +83,18 @@ uint32_t BlzSetUnitSkin(jass_t *j) {
     return 0;
 }
 
+/* BlzPauseUnitEx nests like a stun: each true needs its false. It shares UNIT_FLAG_PAUSED with PauseUnit but keeps
+ * its own count, so a script stun ending does not lift PauseUnit and the reverse. */
+uint32_t BlzPauseUnitEx(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    bool const flag = jass_checkboolean(j, 2);
+    if (!unit || !unit->unit_state || !(unit->s.flags & EF_UNIT)) return 0;
+    bool const was_paused = G_UnitHasFlag(unit, UNIT_FLAG_PAUSED);
+    if (flag) unit->unit_state->pause_count++;
+    else if (unit->unit_state->pause_count) unit->unit_state->pause_count--;
+    G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, unit->unit_state->pause_count || G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED));
+    if (G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) != was_paused) G_InvalidateUnitInfoPanel(unit);
+    return 0;
+}
+
 #endif

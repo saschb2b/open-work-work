@@ -2,6 +2,7 @@
  * hud_shortcuts.c -- Persistent Warcraft III Hero and idle-worker controls.
  */
 #include "hud_local.h"
+#include "hud_unit_art.h"
 #include "../g_tournament.h"
 
 /* One shortcut button, a Hero's or the idle-worker one (UI_WriteUnitShortcutLayer): `unit` dims a dead Hero and
@@ -196,7 +197,7 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         cstring_t name = G_HeroDisplayName(unit);
         shortcutButton_t const button = {
             .parent = shortcut_root, .x = x, .y = y, .size = 0.0375f, .unit = unit, .command = command,
-            .tooltip = tooltip, .art = unit->data.UnitProfile ? unit->data.UnitProfile->art : NULL,
+            .tooltip = tooltip, .art = G_UnitArtPath(unit, unit->class_id),
             .damage_alert = owned, .hero_shortcut = true, .gamepad_hud_shortcut = true,
         };
 

@@ -84,8 +84,10 @@ void G_PlayerScoreSnapshotHeroes(wc3ScorePlayerSnapshot_t *player) {
         entry->entity = hero->s.number;
         entry->rawcode = hero->class_id;
         entry->level = MAX(1u, hero->unit_state->hero.level);
-        art = hero->data.UnitProfile ? hero->data.UnitProfile->art : NULL;
-        if (art) strlcpy(entry->art, art, sizeof(entry->art));
+        art = hero->data.UnitProfile && hero->data.UnitProfile->art && *hero->data.UnitProfile->art
+            ? hero->data.UnitProfile->art : G_UnitProfile(hero->class_id)->art;
+        if (!art || !*art) art = FindConfigValue(GetClassName(hero->class_id), STR_ART);
+        if (art && *art) strlcpy(entry->art, G_LevelString(art), sizeof(entry->art));
     }
 }
 

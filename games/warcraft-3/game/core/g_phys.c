@@ -255,8 +255,9 @@ static bool G_UnitRegeneratesHP(edict_t const *ent) {
  * Fix (#1612): a unit in a training queue is skipped. Its life is its training progress (skills/s_train.c), so
  * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55. */
 float G_HealthRegenRate(edict_t *ent) {
+    /* Retail 1.29.2 also suppresses HP regeneration during building construction (#2785, probe-construct.txt). */
     if (ent->data.UnitBalance && ent->health.max_value > 0 && ent->health.value > 0 &&
-        !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
+        !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && !G_GetConstruction(ent) &&
         (ent->health.value < ent->health.max_value ||
          (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
         float const aura = S_RegenerationHealthAura(ent);

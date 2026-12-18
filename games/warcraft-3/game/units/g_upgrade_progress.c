@@ -11,6 +11,7 @@ bool G_SetBuildingUpgradeProgress(edict_t *building, uint32_t percent) {
     study->progress = study->duration * (MIN(percent, 100u) / 100.0f);
     study->started = G_Time();
     G_UpdateBuildingUpgradeAnimation(building);
+    G_InvalidateUnitInfoPanel(building);
     return false;
 }
 

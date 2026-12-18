@@ -341,17 +341,6 @@ uint32_t BlzSetUnitFacingEx(jass_t *j) {
     if (unit) unit->s.angle = unit->facing = DEG2RAD(jass_checknumber(j, 2));
     return 0;
 }
-/* BlzPauseUnitEx nests like a stun: each true needs its false. It shares UNIT_FLAG_PAUSED with PauseUnit but keeps
- * its own count, so a script stun ending does not lift PauseUnit and the reverse. */
-uint32_t BlzPauseUnitEx(jass_t *j) {
-    edict_t *unit = JassCheckUnit(j, 1);
-    bool const flag = jass_checkboolean(j, 2);
-    if (!unit) return 0;
-    if (flag) unit->unit_state->pause_count++;
-    else if (unit->unit_state->pause_count) unit->unit_state->pause_count--;
-    G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, unit->unit_state->pause_count || G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED));
-    return 0;
-}
 
 /* An ability handle names the rawcode a unit has; field reads go to that ability's level data. */
 uint32_t BlzGetUnitAbility(jass_t *j) {

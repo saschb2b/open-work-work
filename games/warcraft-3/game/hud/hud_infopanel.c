@@ -8,6 +8,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_unit_art.h"
 #include "hud_ship.h"
 #include "upkeep_notice.h"
 #include "hud_utils.h"
@@ -1586,19 +1587,11 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
                 if (occupant) {
                     uiFrame_t frame;
                     char command[64];
-                    cstring_t art = FindConfigValue(GetClassName(occupant->class_id), STR_ART);
+                    cstring_t art = G_UnitArtPath(occupant, occupant->class_id);
                     cstring_t tip = G_UnitDisplayName(occupant);
 
                     if (!art || !*art) {
                         fprintf(stderr, "UI_WC3: missing cargo art for unit %s\n", GetClassName(occupant->class_id));
-                        continue;
-                    }
-                    /* A direct path is already authoritative; Theme_String returns it unchanged when no skin key
-                     * applies. */
-                    art = G_UIArtPath(art);
-                    if (!art || !*art) {
-                        fprintf(stderr, "UI_WC3: unresolved cargo art key for unit %s\n",
-                                GetClassName(occupant->class_id));
                         continue;
                     }
 
@@ -1657,10 +1650,8 @@ void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer) 
     multi->numcolumns = compact ? 8 : 6;
     multi->numitems = count;
     FOR_LOOP(i, count) {
-        cstring_t art = ents[i]->data.UnitProfile ? ents[i]->data.UnitProfile->art : NULL;
-        if (!art || !*art) art = FindConfigValue(GetClassName(ents[i]->class_id), STR_ART);
         multi->items[i].entity = ents[i]->s.number;
-        multi->items[i].image = GI_ImageIndex(&gi, G_UIArtPath(art));
+        multi->items[i].image = GI_ImageIndex(&gi, G_UnitArtPath(ents[i], ents[i]->class_id));
         /* Warsmash highlights the whole selected subgroup: units group by
          * unit type, even though clicking one icon chooses a concrete focus. */
         if (focused && ents[i]->class_id == focused->class_id)

@@ -1299,22 +1299,46 @@ bool SCR_LayoutScrollTextAreaAt(handle_t layout, vec2_t const *point, int wheel_
     return false;
 }
 
+static bool SCR_ReadBuildQueueHeader(uiFrame_t const *frame, uiBuildQueue_t *out, uint32_t *count) {
+    if (!frame || !frame->buffer.data || frame->buffer.size < sizeof(*out)) return false;
+    memcpy(out, frame->buffer.data, sizeof(*out));
+    uint32_t const max_items = (frame->buffer.size - (uint32_t)sizeof(*out)) / (uint32_t)sizeof(uiBuildQueueItem_t);
+    *count = MIN((uint32_t)out->numitems, max_items);
+    return true;
+}
+
+static uiBuildQueueItem_t SCR_ReadBuildQueueItem(uiFrame_t const *frame, uint32_t index) {
+    uiBuildQueueItem_t item;
+    memcpy(&item, (uint8_t const *)frame->buffer.data + sizeof(uiBuildQueue_t) + index * sizeof(item), sizeof(item));
+    return item;
+}
+
 void SCR_LayoutDrawBuildQueue(uiFrame_t const *frame, rect_t const *scrn) {
     rect_t screen = *scrn;
     rect_t const uv = { 0, 0, 1, 1 };
-    uiBuildQueue_t const *queue = frame->buffer.data;
-    bool const food_blocked = queue->numitems && queue->items[0].starttime == 0 && queue->items[0].endtime == 0;
-    uint32_t active = food_blocked ? 0 : queue->numitems;
+    uiBuildQueue_t queue;
+    uint32_t numitems = 0;
+    if (!SCR_ReadBuildQueueHeader(frame, &queue, &numitems) || !numitems) return;
+    uiBuildQueueItem_t const head = SCR_ReadBuildQueueItem(frame, 0);
+    bool const food_blocked = head.starttime == 0 && head.endtime == 0;
+    uint32_t active = food_blocked ? 0 : numitems;
+    bool active_paused = false;
 
     if (!food_blocked) {
-        FOR_LOOP(i, queue->numitems) {
-            if (cl.time < queue->items[i].endtime) { active = i; break; }
+        FOR_LOOP(i, numitems) {
+            uiBuildQueueItem_t const item = SCR_ReadBuildQueueItem(frame, i);
+            if ((item.flags & UI_BUILDQUEUE_ITEM_PAUSED) || cl.time < item.endtime) {
+                active = i;
+                active_paused = (item.flags & UI_BUILDQUEUE_ITEM_PAUSED) != 0;
+                break;
+            }
         }
     }
-    for (uint32_t i = active + 1; i < queue->numitems; i++) {
-        if (food_blocked || cl.time < queue->items[i].endtime) {
-            re.DrawImage(cl.pics[queue->items[i].image], &screen, &uv, frame->color);
-            screen.x += queue->itemoffset;
+    for (uint32_t i = active + 1; i < numitems; i++) {
+        uiBuildQueueItem_t const item = SCR_ReadBuildQueueItem(frame, i);
+        if (food_blocked || active_paused || cl.time < item.endtime) {
+            re.DrawImage(cl.pics[item.image], &screen, &uv, frame->color);
+            screen.x += queue.itemoffset;
         }
     }
 }
@@ -1345,30 +1369,45 @@ static void SCR_LayoutDrawMessageQueue(uiFrame_t const *frame, rect_t const *scr
 }
 
 void SCR_LayoutUpdateBuildQueue(uiFrame_t const *frame, rect_t const *screen) {
-    uiBuildQueue_t const *queue = frame->buffer.data;
-    uiFrame_t *buildtimer = SCR_Frame(queue->buildtimer);
-    uiFrame_t *firstitem  = SCR_Frame(queue->firstitem);
+    uiBuildQueue_t queue;
+    uint32_t numitems = 0;
+    if (!SCR_ReadBuildQueueHeader(frame, &queue, &numitems)) return;
+    uiFrame_t *buildtimer = SCR_Frame(queue.buildtimer);
+    uiFrame_t *firstitem  = SCR_Frame(queue.firstitem);
 
-    if (queue->numitems && queue->items[0].starttime == 0 && queue->items[0].endtime == 0) {
-        if (buildtimer) buildtimer->value = 0;
-        if (firstitem) firstitem->tex.index = queue->items[0].image;
-        return;
+    if (numitems) {
+        uiBuildQueueItem_t const head = SCR_ReadBuildQueueItem(frame, 0);
+        if (head.starttime == 0 && head.endtime == 0) {
+            if (buildtimer) buildtimer->value = 0;
+            if (firstitem) firstitem->tex.index = head.image;
+            return;
+        }
     }
-    FOR_LOOP(i, queue->numitems) {
-        uiBuildQueueItem_t const *item = &queue->items[i];
-        if (item->flags & UI_BUILDQUEUE_ITEM_PAUSED) {
-            if (buildtimer) buildtimer->value = MAX(0, MIN(item->progress, 1));
-            if (firstitem) firstitem->tex.index = item->image;
+    bool updated = false;
+    FOR_LOOP(i, numitems) {
+        uiBuildQueueItem_t const item = SCR_ReadBuildQueueItem(frame, i);
+        if (item.flags & UI_BUILDQUEUE_ITEM_PAUSED) {
+            if (buildtimer) buildtimer->value = MAX(0, MIN(item.progress, 1));
+            if (firstitem) firstitem->tex.index = item.image;
+            updated = true;
             break;
         }
-        if (cl.time < item->endtime) {
-            float dur  = item->endtime - item->starttime;
-            float elap = cl.time > item->starttime ? (float)(cl.time - item->starttime) : 0;
+        if (cl.time < item.endtime) {
+            float dur  = item.endtime - item.starttime;
+            float elap = cl.time > item.starttime ? (float)(cl.time - item.starttime) : 0;
             float prog = MAX(0, MIN(dur > 0 ? elap / dur : 1, 1));
             if (buildtimer) buildtimer->value  = prog;
-            if (firstitem)  firstitem->tex.index = item->image;
+            if (firstitem)  firstitem->tex.index = item.image;
+            updated = true;
             break;
         }
+    }
+    /* When cl.time reaches or passes the final item's endtime before the server's completion layout
+     * arrives, hold the bar full on that item instead of leaving a freshly decoded bar at 0 (#2785). */
+    if (numitems && !updated) {
+        uiBuildQueueItem_t const last = SCR_ReadBuildQueueItem(frame, numitems - 1);
+        if (buildtimer) buildtimer->value = 1.0f;
+        if (firstitem) firstitem->tex.index = last.image;
     }
     (void)screen;
 }
