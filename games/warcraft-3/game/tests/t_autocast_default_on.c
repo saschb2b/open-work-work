@@ -22,11 +22,11 @@ void free_slk_rows(slkTestData_t *rows);
 #define DO_WELL_COST 0.25f // well mana per life point; Replenish's DataB here, not 1.29.2's 0.5
 
 /* UnitAbilities.slk rows as 1.29.2 has them for the Necromancer, the Moon Well, the Crypt Lord and the Heretic
- * (`auto=_` for the first three). `n0rd` is a map's creep that carries the creep alias and no `auto`; `n0np` a
- * map's caster whose `auto` names Heal beside Raise Dead; `hfoo` carries Raise Dead on the one class the fixture
- * archive has a model for, so that an illusion of it can spawn. */
+ * (`auto=_` for the first three). `n0rd` is a map's creep that carries ACrd with blank `auto` (starts off in 1.29.2);
+ * `n0mw` carries a custom Ambt alias with blank `auto`; `n0np` carries Heal as `auto` beside Raise Dead; `hfoo`
+ * carries Ambt on the one class the fixture archive has a model for, so that an illusion of it can spawn. */
 static char const do_units[] =
-    "ID;PWXL;N;E\nB;X4;Y8;D0\n"
+    "ID;PWXL;N;E\nB;X4;Y9;D0\n"
     "C;X1;Y1;K\"unitAbilID\"\nC;X2;K\"auto\"\nC;X3;K\"abilList\"\nC;X4;K\"heroAbilList\"\n"
     "C;X1;Y2;K\"unec\"\nC;X2;K\"_\"\nC;X3;K\"Acri,Arai,Auhf,Aiun\"\n"
     "C;X1;Y3;K\"emow\"\nC;X2;K\"_\"\nC;X3;K\"Abds,Ambt\"\n"
@@ -34,14 +34,15 @@ static char const do_units[] =
     "C;X1;Y5;K\"nhhr\"\nC;X2;K\"Arai\"\nC;X3;K\"ACrd,ACca\"\n"
     "C;X1;Y6;K\"n0rd\"\nC;X2;K\"_\"\nC;X3;K\"ACrd\"\n"
     "C;X1;Y7;K\"n0np\"\nC;X2;K\"Ahea\"\nC;X3;K\"Arai,Ahea\"\n"
-    "C;X1;Y8;K\"hfoo\"\nC;X2;K\"_\"\nC;X3;K\"Arai\"\n"
+    "C;X1;Y8;K\"hfoo\"\nC;X2;K\"_\"\nC;X3;K\"Ambt\"\n"
+    "C;X1;Y9;K\"n0mw\"\nC;X2;K\"_\"\nC;X3;K\"A0mb\"\n"
     "E\n";
 
-/* AbilityData.slk: Raise Dead, its creep alias and Replenish Mana and Life with 1.29.2's target lists, costs,
- * cooldowns and areas, except the two cells named above; Carrion Beetles, Heal and Item Illusions for the cases
- * that must not change. */
+/* AbilityData.slk: Raise Dead, its creep alias and Replenish Mana and Life (plus custom alias A0mb) with 1.29.2's
+ * target lists, costs, cooldowns and areas, except the two cells named above; Carrion Beetles, Heal and Item Illusions
+ * for the cases that must not change. */
 static char const do_abilities[] =
-    "ID;PWXL;N;E\nB;X16;Y7;D0\n"
+    "ID;PWXL;N;E\nB;X16;Y8;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Dur1\"\nC;X6;K\"Cool1\"\n"
     "C;X7;K\"Cost1\"\nC;X8;K\"Area1\"\nC;X9;K\"Rng1\"\nC;X10;K\"DataA1\"\nC;X11;K\"DataB1\"\nC;X12;K\"DataC1\"\n"
     "C;X13;K\"DataD1\"\nC;X14;K\"DataE1\"\nC;X15;K\"UnitID1\"\nC;X16;K\"BuffID1\"\n"
@@ -57,6 +58,8 @@ static char const do_abilities[] =
     "C;X6;K1\nC;X7;K5\nC;X9;K250\nC;X10;K25\nC;X16;K\"Bhea\"\n"
     "C;X1;Y7;K\"AIil\"\nC;X2;K\"AIil\"\nC;X3;K1\nC;X4;K\"ground,air,friend,self\"\nC;X5;K60\nC;X9;K500\nC;X10;K0\n"
     "C;X11;K2\nC;X16;K\"BIil\"\n"
+    "C;X1;Y8;K\"A0mb\"\nC;X2;K\"Ambt\"\nC;X3;K1\nC;X4;K\"air,ground,invu,vuln,friend,organic\"\nC;X5;K0\nC;X6;K0\n"
+    "C;X7;K0\nC;X8;K400\nC;X9;K99999\nC;X10;K2\nC;X11;K0.25\nC;X12;K10\nC;X13;K30\nC;X14;K1\n"
     "E\n";
 
 /* The two tables a test swaps in, and what they replaced. */
@@ -199,14 +202,15 @@ TEST(wc3_autocast_default_on, moon_well_replenishes_by_itself_until_switched_off
     do_restore(rows);
 }
 
-/* The creep alias is covered through its `code` (a map's creep with ACrd and no `auto`), the Heretic's `auto=Arai`
- * still resolves to the ACrd it carries, and where `auto` names another ability the unit carries, that one takes
- * the unit's single autocast slot. */
+/* Custom Ambt aliases start on via `code` with blank `auto`, blank-`auto` Raise Dead (ACrd) starts off (1.29.2),
+ * the Heretic's `auto=Arai` still resolves to the ACrd it carries, and where `auto` names another ability the unit
+ * carries, that one takes the unit's single autocast slot. */
 TEST(wc3_autocast_default_on, aliases_are_covered_and_auto_wins) {
     doRows_t rows = do_install();
     edict_t *creep = do_spawn(DO('n','0','r','d'), 0), *heretic = do_spawn(DO('n','h','h','r'), 200);
-    edict_t *healer = do_spawn(DO('n','0','n','p'), 400);
-    T_ASSERT(G_UnitAutocastIsOn(creep, DO('A','C','r','d')));
+    edict_t *healer = do_spawn(DO('n','0','n','p'), 400), *well = do_spawn(DO('n','0','m','w'), 600);
+    T_ASSERT(!G_UnitAutocastIsOn(creep, DO('A','C','r','d')));
+    T_ASSERT(G_UnitAutocastIsOn(well, DO('A','0','m','b')));
     T_ASSERT(G_UnitAutocastIsOn(heretic, DO('A','C','r','d')));
     T_EQ(healer->unit_state ? healer->unit_state->autocast : 0u, DO('A','h','e','a'));
     T_ASSERT(!G_UnitAutocastIsOn(healer, DO('A','r','a','i')));
@@ -243,10 +247,10 @@ static edict_t *do_illusion(edict_t *of) {
     return NULL;
 }
 
-/* MiscGame.txt `IllusionsGetAutocast=0` (stock): the copy of a unit whose Raise Dead is on by itself has no
+/* MiscGame.txt `IllusionsGetAutocast=0` (stock): the copy of a unit whose default autocast is on by itself has no
  * autocast; with the constant at 1 it has, as for a default from `auto`. */
 TEST(wc3_autocast_default_on, illusion_follows_illusions_get_autocast) {
-    uint32_t const arai = DO('A','r','a','i');
+    uint32_t const ambt = DO('A','m','b','t');
     stbIniCache_t const misc = game.config.misc;
     FOR_LOOP(allowed, 2) {
         doRows_t rows = do_install();
@@ -254,10 +258,10 @@ TEST(wc3_autocast_default_on, illusion_follows_illusions_get_autocast) {
         game.config.misc = (stbIniCache_t){0};
         T_ASSERT(Stb_IniCacheLoadBuffer(&game.config.misc, allowed ? DO_MISC("1") : DO_MISC("0")));
         unit = do_spawn(DO('h','f','o','o'), 0);
-        T_ASSERT(G_UnitAutocastIsOn(unit, arai));
+        T_ASSERT(G_UnitAutocastIsOn(unit, ambt));
         image = do_illusion(unit);
         T_NOT_NULL(image);
-        if (image) T_EQ(G_UnitAutocastIsOn(image, arai), allowed != 0);
+        if (image) T_EQ(G_UnitAutocastIsOn(image, ambt), allowed != 0);
         if (image) T_EQ((image->aiflags & AI_AUTOCAST_ACTIVE) != 0, allowed != 0);
         Stb_IniCacheFree(&game.config.misc);
         do_restore(rows);

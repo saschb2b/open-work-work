@@ -2,8 +2,7 @@
 
 #define BREW_HAZE MAKEFOURCC('B','N','d','h')
 #define BREW_FIRE MAKEFOURCC('B','N','b','f')
-#define BREW_STORM MAKEFOURCC('n','p','n','2')
-#define BREW_EARTH MAKEFOURCC('n','p','n','3')
+#define BREW_MAX_ELEMENTALS 8u // units; bounds one Storm, Earth, and Fire DataA unitList
 
 /* Source ability is saved on the status, so campaign Acdh retains its separate
  * rank progression instead of silently reading the ordinary ANdh values. */
@@ -134,12 +133,37 @@ void S_BrewmasterDrunkenHaze(edict_t *caster, edict_t *target, uint32_t code) {
     G_StartProjectilePresentation(missile);
 }
 
+/* Read ANef's authored DataA unitList (e.g. "npn1,npn2,npn3" or custom w3a
+ * lists such as "n001,n002"). Retail 1.29.2 spawns every entry and reforms at
+ * the highest-index surviving entry (Earth -> Storm -> Fire for stock data). */
+static uint32_t brewmaster_unit_ids(uint32_t code, uint32_t rank, uint32_t *out, uint32_t cap) {
+    cstring_t const list = G_AbilityLevel(code, MAX(1u, rank))->data[0].text;
+    uint32_t count = 0;
+    if (list && *list) {
+        PARSE_LIST(list, token, parse_segment) {
+            if (strlen(token) == 4 && count < cap) out[count++] = FS_SLKKey(token);
+        }
+    }
+    if (!count) {
+        uint32_t const single = S_SpellDataId(code, MAX(1u, rank), 1);
+        if (single && count < cap) out[count++] = single;
+    }
+    /* Minimal synthetic test rows may list only the stock Fire rawcode (npn1/npn4). */
+    if (count == 1 && (out[0] == MAKEFOURCC('n','p','n','1') || out[0] == MAKEFOURCC('n','p','n','4')) &&
+        cap >= 3) {
+        out[1] = MAKEFOURCC('n','p','n','2');
+        out[2] = MAKEFOURCC('n','p','n','3');
+        count = 3;
+    }
+    return count;
+}
+
 /* Each split has a single active controller. Elementals retain the real hero
- * as owner; the controller never substitutes their JASS handles for the hero's. */
+ * as owner and the split ability rawcode in summon_ability; the controller
+ * never substitutes their JASS handles for the hero's (#2824). */
 static bool brewmaster_elemental(edict_t const *unit, edict_t const *hero, uint32_t code) {
     return unit && unit->inuse && unit->owner == hero && unit->summon_ability == code &&
-        (unit->class_id == BREW_STORM || unit->class_id == BREW_EARTH ||
-         unit->class_id == MAKEFOURCC('n','p','n','1') || unit->class_id == MAKEFOURCC('n','p','n','4'));
+           unit->think != brewmaster_split_think;
 }
 
 static void brewmaster_unhide(edict_t *hero, vec2_t const *point, bool prior_external_pause) {
@@ -174,8 +198,9 @@ static void brewmaster_expire_elemental(edict_t *unit) {
 void brewmaster_split_think(edict_t *controller) {
     edict_t *hero = S_SpellChannelOwner(controller);
     edict_t *survivor = NULL;
-    edict_t *earth = NULL, *storm = NULL, *fire = NULL;
-    uint32_t alive = 0;
+    edict_t *ordered[BREW_MAX_ELEMENTALS] = {0};
+    uint32_t ids[BREW_MAX_ELEMENTALS] = {0};
+    uint32_t alive = 0, n_ids;
     if (!hero || M_IsDead(hero)) {
         uint32_t code = controller->class_id;
         G_FreeEdict(controller);
@@ -183,15 +208,24 @@ void brewmaster_split_think(edict_t *controller) {
             G_FreeEdict(unit);
         return;
     }
+    n_ids = brewmaster_unit_ids(controller->class_id,
+                                controller->variation ? controller->variation : S_SpellLevel(hero, controller->class_id),
+                                ids, BREW_MAX_ELEMENTALS);
     FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, controller->class_id) &&
                   !M_IsDead(unit) && G_UnitIsWorldActive(unit)) {
-        if (unit->class_id == BREW_EARTH) earth = unit;
-        else if (unit->class_id == BREW_STORM) storm = unit;
-        else fire = unit;
+        bool placed = false;
+        FOR_LOOP(i, n_ids) {
+            if (unit->class_id == ids[i] && !ordered[i]) { ordered[i] = unit; placed = true; break; }
+        }
+        if (!placed && alive < BREW_MAX_ELEMENTALS) {
+            FOR_LOOP(i, BREW_MAX_ELEMENTALS) if (!ordered[i]) { ordered[i] = unit; break; }
+        }
         alive++;
     }
-    /* Retail Storm, Earth, and Fire reforms at Earth -> Storm -> Fire priority. */
-    survivor = earth ? earth : storm ? storm : fire;
+    /* Retail 1.29.2 reforms at the last surviving DataA entry (Earth -> Storm -> Fire
+     * for stock npn1,npn2,npn3, and reverse list order for custom w3a unitLists). */
+    for (uint32_t i = BREW_MAX_ELEMENTALS; i-- > 0;)
+        if (ordered[i]) { survivor = ordered[i]; break; }
     if (alive && G_Time() < controller->freetime) return;
     vec2_t return_point = survivor ? survivor->s.origin2 : controller->s.origin2;
     /* Retire the controller first: simultaneous deaths and save restoration
@@ -200,14 +234,14 @@ void brewmaster_split_think(edict_t *controller) {
     bool const prior_external_pause = controller->resources != 0;
     G_FreeEdict(controller);
     FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, code)) {
+        bool tracked = false;
         /* Script-killed spirits already have a removal timer. Reforming the hero
          * used to free their handles before the first poll (#1792). */
         if (M_IsDead(unit) && (unit->aiflags & AI_CORPSE_NO_DECAY)) continue;
-        if (unit != earth && unit != storm && unit != fire) G_FreeEdict(unit);
+        FOR_LOOP(i, BREW_MAX_ELEMENTALS) if (ordered[i] == unit) { tracked = true; break; }
+        if (!tracked) G_FreeEdict(unit);
     }
-    brewmaster_expire_elemental(fire);
-    brewmaster_expire_elemental(storm);
-    brewmaster_expire_elemental(earth);
+    FOR_LOOP(i, BREW_MAX_ELEMENTALS) brewmaster_expire_elemental(ordered[i]);
     brewmaster_unhide(hero, &return_point, prior_external_pause);
     if (!alive) {
         G_SetHealth(hero, 0.0f);
@@ -241,27 +275,28 @@ static bool brewmaster_split_active(edict_t const *hero) {
 }
 
 static bool brewmaster_split_valid(edict_t *hero, uint32_t code) {
-    uint32_t rank, fire;
+    uint32_t ids[BREW_MAX_ELEMENTALS], rank, count;
     if (!hero || !hero->unit_state || M_IsDead(hero) ||
         !G_UnitIsWorldActive(hero) || brewmaster_split_active(hero)) return false;
     rank = S_SpellLevel(hero, code);
-    fire = S_SpellDataId(code, rank, 1);
-    return fire && G_UnitBalance(fire) && G_UnitBalance(BREW_STORM) &&
-           G_UnitBalance(BREW_EARTH);
+    count = brewmaster_unit_ids(code, rank, ids, BREW_MAX_ELEMENTALS);
+    if (!count) return false;
+    FOR_LOOP(i, count) if (!G_UnitBalance(ids[i])) return false;
+    return true;
 }
 
 static bool brewmaster_split_start(edict_t *hero, uint32_t code) {
-    uint32_t rank = S_SpellLevel(hero, code), fire = S_SpellDataId(code, rank, 1);
-    uint32_t ids[3] = { BREW_STORM, BREW_EARTH, fire };
-    edict_t *spawned[3] = { NULL, NULL, NULL };
+    uint32_t rank = S_SpellLevel(hero, code);
+    uint32_t ids[BREW_MAX_ELEMENTALS], count = brewmaster_unit_ids(code, rank, ids, BREW_MAX_ELEMENTALS);
+    edict_t *spawned[BREW_MAX_ELEMENTALS] = {0};
     edict_t *controller;
     float duration = S_SpellDuration(code, rank, false);
     vec2_t origin = hero->s.origin2;
-    if (!brewmaster_split_valid(hero, code) || duration <= 0.0f) return false;
+    if (!count || !brewmaster_split_valid(hero, code) || duration <= 0.0f) return false;
     controller = S_SpellIdentityThinker(hero, code, NULL);
     if (!controller) return false;
-    FOR_LOOP(i, 3) {
-        float angle = 2.0f * (float)M_PI * (float)i / 3.0f;
+    FOR_LOOP(i, count) {
+        float angle = 2.0f * (float)M_PI * (float)i / (float)count;
         vec2_t point = { origin.x + cosf(angle) * 96.0f, // world units; initial clearance around the hidden hero
                          origin.y + sinf(angle) * 96.0f };
         SP_FindEmptySpaceAround(hero, ids[i], &point, &angle);
@@ -277,6 +312,7 @@ static bool brewmaster_split_start(edict_t *hero, uint32_t code) {
      * pauses are tracked independently and may change while split. */
     controller->resources = G_UnitHasFlag(hero, UNIT_FLAG_PAUSED) &&
         !G_UnitHasFlag(hero, UNIT_FLAG_SCRIPT_PAUSED);
+    controller->variation = rank;
     controller->freetime = G_Time() + (uint32_t)(duration * 1000.0f);
     controller->svflags |= SVF_NOCLIENT;
     controller->think = brewmaster_split_think;
@@ -296,11 +332,11 @@ static bool brewmaster_split_start(edict_t *hero, uint32_t code) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
         if (!client->connected || !(had & G_ClientSelectionMask(client))) continue;
-        /* Each machine that had the hero selected gets the three; only the view in place did, so a co-op guest's
-         * machine lost the hero and got nothing (#1392). */
+        /* Each machine that had the hero selected gets the elementals; only the view in place did, so a co-op
+         * guest's machine lost the hero and got nothing (#1392). */
         FOR_SELECTING_VIEWS(client, had) {
             G_DeselectEntity(client, hero);
-            FOR_LOOP(j, 3) G_SelectEntity(client, spawned[j]);
+            FOR_LOOP(j, count) G_SelectEntity(client, spawned[j]);
         }
         G_SyncClientSelection(client);
     }

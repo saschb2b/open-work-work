@@ -60,25 +60,62 @@ float S_TinkerEngineeringDamageBonus(edict_t const *unit) {
     return S_EngineeringDamageBonus(unit);
 }
 
+/* Resolve Robo-Goblin (ANrg, ANg1..3, or custom w3a copy) normal/robot unit IDs
+ * from DataA1/UnitID1, falling back to stock Ntin/Nrob when minimal SLK test rows
+ * omit those cells (#2824). */
+static bool tinker_robo_info(edict_t const *unit, uint32_t hint, uint32_t *code_out,
+                             uint32_t *normal_out, uint32_t *robot_out) {
+    uint32_t code = hint, level = 1, normal = 0, robot = 0;
+    if (!unit) return false;
+    if (!code) {
+        abilityAliasRef_t const ref = S_ResolveAbilityAlias((edict_t *)unit, TINKER_ROBO_FORM);
+        code = ref.alias ? S_TinkerVariant(unit, ref.alias) : S_TinkerVariant(unit, TINKER_ROBO_FORM);
+        level = ref.level ? ref.level : 1u;
+    } else {
+        code = S_TinkerVariant(unit, code);
+        level = MAX(1u, S_SpellLevel(unit, code));
+    }
+    if (code && G_AbilityData(code)->id) {
+        normal = S_SpellDataId(code, level, 1);
+        robot = S_SpellUnitId(code, level);
+    }
+    if (!normal || !robot) {
+        if (!code || G_AbilityCode(code) == TINKER_ROBO_FORM) {
+            if (!normal) normal = TINKER_NORMAL;
+            if (!robot) robot = TINKER_ROBOT;
+        } else return false;
+    }
+    if (code_out) *code_out = code ? code : TINKER_ROBO_FORM;
+    if (normal_out) *normal_out = normal;
+    if (robot_out) *robot_out = robot;
+    return true;
+}
+
+static bool tinker_is_robot(edict_t const *unit, uint32_t hint, uint32_t *code_out) {
+    uint32_t code = 0, robot = 0;
+    if (!tinker_robo_info(unit, hint, &code, NULL, &robot) || unit->class_id != robot) return false;
+    if (code_out) *code_out = code;
+    return true;
+}
+
 static float tinker_form_stat(edict_t const *unit, uint32_t data) {
-    uint32_t const variant = S_TinkerVariant(unit, TINKER_ROBO_FORM);
-    return G_AbilityData(variant)->id ? S_SpellData(variant, 1, data) : 0.0f;
+    uint32_t code = 0;
+    if (!tinker_is_robot(unit, 0, &code)) return 0.0f;
+    return G_AbilityData(code)->id ? S_SpellData(code, MAX(1u, S_SpellLevel(unit, code)), data) : 0.0f;
 }
 
 float S_TinkerRoboArmor(edict_t const *unit) {
-    return unit && unit->class_id == TINKER_ROBOT && !M_IsDead(unit) ?
-        tinker_form_stat(unit, 6) : 0.0f;
+    return unit && !M_IsDead(unit) ? tinker_form_stat(unit, 6) : 0.0f;
 }
 
 int32_t S_TinkerRoboStrBonus(edict_t const *unit) {
-    return unit && unit->class_id == TINKER_ROBOT && !M_IsDead(unit) ?
-        (int32_t)tinker_form_stat(unit, 5) : 0;
+    return unit && !M_IsDead(unit) ? (int32_t)tinker_form_stat(unit, 5) : 0;
 }
 
-/* #2194: a killed Robo-Goblin keeps Nrob for the corpse, without the form's armor or Strength. The death
+/* #2194: a killed Robo-Goblin keeps its robot form for the corpse, without the form's armor or Strength. The death
  * callback already sees these changes. Keep any script adjustment to the total armor made during the form. */
 void S_TinkerOnDeath(edict_t *unit) {
-    if (unit->class_id != TINKER_ROBOT || !G_UnitIsHero(unit)) return;
+    if (!tinker_is_robot(unit, 0, NULL) || !G_UnitIsHero(unit)) return;
     float const armor = unit->unit_state->armor_value - tinker_form_stat(unit, 6);
     doodadHero_t *hero = &unit->unit_state->hero;
     hero->str = MAX(0, (int64_t)hero->str - (int32_t)tinker_form_stat(unit, 5));
@@ -86,10 +123,11 @@ void S_TinkerOnDeath(edict_t *unit) {
     unit->unit_state->armor_value = armor;
 }
 
-/* Revival changes the original handle back to Ntin before its life and mana are restored. No cast occurs. */
+/* Revival changes the original handle back to the normal form before its life and mana are restored. No cast occurs. */
 void S_TinkerBeforeRevive(edict_t *unit) {
-    if (unit->class_id != TINKER_ROBOT) return;
-    if (!G_TransformUnitType(unit, TINKER_NORMAL)) {
+    uint32_t normal = 0, robot = 0;
+    if (!tinker_robo_info(unit, 0, NULL, &normal, &robot) || unit->class_id != robot) return;
+    if (!G_TransformUnitType(unit, normal)) {
         fprintf(stderr, "WC3 Robo-Goblin: could not restore Tinker form on revival for unit %u\n", unit->s.number);
     }
 }
@@ -97,16 +135,20 @@ void S_TinkerBeforeRevive(edict_t *unit) {
 /* A repeated explicit order for the form the Tinker already has is refused. The command card chooses direction
  * from the current form, so casts from it do not need this explicit-order check. */
 bool S_TinkerCanOrder(edict_t const *unit, uint32_t code, cstring_t order) {
+    uint32_t normal = 0, robot = 0;
     int const direction = S_ToggleOrderState(code, order);
-    return (unit->class_id == TINKER_NORMAL && direction == 1) ||
-        (unit->class_id == TINKER_ROBOT && direction == 0);
+    if (!tinker_robo_info(unit, code, NULL, &normal, &robot)) return false;
+    return (unit->class_id == normal && direction == 1) ||
+        (unit->class_id == robot && direction == 0);
 }
 
 float S_TinkerDemolishMultiplier(edict_t const *attacker, edict_t const *target) {
+    abilityAliasRef_t ref;
     uint32_t code;
-    if (!attacker || !target || attacker->class_id != TINKER_ROBOT ||
+    if (!attacker || !target || !tinker_is_robot(attacker, 0, NULL) ||
         !G_UnitIsStructure(target) || S_SpellIsFriend((edict_t *)attacker, (edict_t *)target)) return 1.0f;
-    code = S_TinkerVariant(attacker, TINKER_DEMOLISH);
+    ref = S_ResolveAbilityAlias((edict_t *)attacker, TINKER_DEMOLISH);
+    code = ref.alias ? S_TinkerVariant(attacker, ref.alias) : S_TinkerVariant(attacker, TINKER_DEMOLISH);
     if (!G_UnitAbilityLevel(attacker, code) && !G_UnitAbilityLevel(attacker, TINKER_DEMOLISH)) return 1.0f;
     return MAX(1.0f, S_SpellData(code, 1, 2));
 }
@@ -121,7 +163,7 @@ void S_TinkerOnEngineeringLearned(edict_t *unit, uint32_t previous_rank) {
 
 static void tinker_robo_morph_finished(edict_t *unit) {
     if (!unit) return;
-    G_AddUnitAnimationProperties(unit, "alternate", unit->class_id == TINKER_ROBOT);
+    G_AddUnitAnimationProperties(unit, "alternate", tinker_is_robot(unit, 0, NULL));
     unit_stand(unit);
 }
 static umove_t tinker_robo_morph = {
@@ -131,9 +173,13 @@ static umove_t tinker_normal_morph = {
     "morph alternate", NULL, tinker_robo_morph_finished, CAbilityRoboGoblin
 };
 
-static bool tinker_robo_toggle(edict_t *ent) {
-    uint32_t const target = ent->class_id == TINKER_NORMAL ? TINKER_ROBOT : TINKER_NORMAL;
-    bool const entering = target == TINKER_ROBOT;
+static bool tinker_robo_toggle(edict_t *ent, uint32_t hint) {
+    uint32_t code = 0, normal = 0, robot = 0, target;
+    bool entering;
+    if (!tinker_robo_info(ent, hint, &code, &normal, &robot)) return false;
+    if (ent->class_id != normal && ent->class_id != robot) return false;
+    target = ent->class_id == normal ? robot : normal;
+    entering = target == robot;
     if (!G_TransformUnitType(ent, target)) return false;
     G_HeroApplyLevel(ent, ent->unit_state->hero.level);
     ent->goalentity = NULL;
@@ -151,25 +197,28 @@ static bool tinker_robo_toggle(edict_t *ent) {
           ent->s.frame = animation->interval[0];
       } else tinker_robo_morph_finished(ent);
     }
-    G_PlayAbilityEffectSound(TINKER_ROBO_FORM, &ent->s.origin2);
+    G_PlayAbilityEffectSound(code, &ent->s.origin2);
     return true;
 }
 
 BZ_ABILITY_PROC(CAbilityRoboGoblin) {
+    uint32_t const hint = call && call->item ? call->item->code : 0;
+    uint32_t normal = 0, robot = 0;
     switch (msg) {
     /* Fix (#2023): the way back is a cast like the way out, through the row's "unrobogoblin" (s_skills.c): 1.29.2's
      * Robo-Goblin took it from a script with CHANNEL, CAST and EFFECT, paid Cost1 (25) and turned at the end of the
      * Dur hold (hero-morphs.j). Here it turned back free and at once from the button and refused the script's order. */
-    case A_TOGGLE_ON: return ent && ent->class_id == TINKER_ROBOT;
+    case A_TOGGLE_ON: return tinker_is_robot(ent, hint, NULL);
     case A_VALIDATE:
-        return ent && (ent->class_id == TINKER_NORMAL || ent->class_id == TINKER_ROBOT) &&
-            G_UnitUI(ent->class_id == TINKER_NORMAL ? TINKER_ROBOT : TINKER_NORMAL)->modelFile != NULL;
+        return tinker_robo_info(ent, hint, NULL, &normal, &robot) &&
+            (ent->class_id == normal || ent->class_id == robot) &&
+            G_UnitUI(ent->class_id == normal ? robot : normal)->modelFile != NULL;
     /* Fix (#1830): the cast's form comes at the end of its hold, Dur 1.5 s after the effect, as 1.29.2's did
      * (hero-morphs.j: armor and life at 2.5 s for an order at 1 s); the engine turned the Tinker at the effect. */
     case A_EXECUTE:
-        return S_SpellMorphMs(ent, call && call->item ? call->item->code : TINKER_ROBO_FORM) || tinker_robo_toggle(ent);
+        return S_SpellMorphMs(ent, hint ? hint : TINKER_ROBO_FORM) || tinker_robo_toggle(ent, hint);
     case A_MORPH_END:
-        return tinker_robo_toggle(ent);
+        return tinker_robo_toggle(ent, hint);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
