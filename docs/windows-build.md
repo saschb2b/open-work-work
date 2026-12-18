@@ -210,6 +210,15 @@ that leaves no file, shortcut or entry.
 
 ## Icon and program name
 
+The folder picker returns UTF-8. On a Western ANSI code page, the two UTF-8 bytes for `ö` in a
+folder name reach `FindFirstFileA` as two characters. The launcher can then report a missing
+`War3.mpq` before opening the archive. The executable embeds a
+[UTF-8 process manifest](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page)
+for the launcher and game on Windows 10 version 1903 and later. Earlier Windows versions ignore this setting.
+Run `make test-windows-bundle` to check the resource declaration. To verify on Windows with a non-UTF-8
+system locale, select a valid Legacy folder under `C:\Spiele\Schön\`, restart, and launch TFT.
+Repeat with an ASCII path and with a missing archive ([#2885](https://github.com/saschb2b/open-work-work/issues/2885)).
+
 `dist-scripts/windows/openwarcraft3.rc` is compiled by `windres` (MinGW binutils) into
 `build/bin/openwarcraft3-res.o` and linked into `openwarcraft3.exe` (`APP_RES` in `games/warcraft-3/game.mk`; the
 link pipes C from stdin with `-x c`, so the object follows `-x none`). It holds:
