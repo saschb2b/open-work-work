@@ -164,6 +164,7 @@ _Static_assert(MSG_FIELD_COUNT(entityStateFields) <= 32, "entity-state delta mas
 _Static_assert(MSG_FIELD_COUNT(uiFrameFields) <= 32, "ui-frame delta mask is 32 bits");
 
 void MSG_Write(sizeBuf_t *buf, void const *value, uint32_t size) {
+    if (!size) return;
     if (buf->cursize + size > buf->maxsize) {
         fprintf(stderr,
                 "Write buffer overflow (msg): size=%u cursize=%u maxsize=%u\n",
@@ -236,6 +237,7 @@ float MSG_ReadAngle(sizeBuf_t *buf) {
 }
 
 int MSG_Read(sizeBuf_t *buf, handle_t value, uint32_t size) {
+    if (!size) return 0;
     if (buf->readcount + size > buf->cursize) {
         return 0;
     }

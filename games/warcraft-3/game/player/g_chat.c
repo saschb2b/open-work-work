@@ -12,6 +12,7 @@
 
 #include "g_local.h"
 #include "hud/chat_lines.h"
+#include "jass/jass.h"
 
 /* Each target's chatto word, the GlobalStrings tag before its lines and its chat box prompt ("To %s:" a player's). */
 static struct { cstring_t name, tag, prompt; } const chat_targets[CHAT_TO_COUNT] = {
@@ -158,4 +159,61 @@ void G_ChatToCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     client->chat.to = (uint8_t)to, client->chat.player = (uint8_t)player;
     UI_WriteMessageInputLayout(ent);
     UI_WriteChatDialog(ent, true);
+}
+
+char g_chat_text[256], g_chat_match[256];
+
+/* Retail 1.29.2 matches "" (and null) against every chat line even when exactMatchOnly is true (World Editor's
+ * default); non-empty patterns match case-insensitively as a full line or substring (#2760). */
+static bool G_ChatMatches(event_t const *evt, cstring_t text) {
+    cstring_t const pattern = evt->variable ? evt->variable : "";
+    if (!*pattern) return true;
+    if (evt->state) return !strcasecmp(text, pattern);
+    size_t const length = strlen(pattern);
+    for (; *text; text++) {
+        if (!strncasecmp(text, pattern, length)) return true;
+    }
+    return false;
+}
+
+typedef struct {
+    uint32_t slot, generation;
+} chatEventRef_t;
+
+/* A chat line reaches its recipients (Enter's target, or everyone) and drives the sender's EVENT_PLAYER_CHAT triggers
+ * synchronously in registration order. Snapshot matching slots first so a trigger that disables, destroys, or registers
+ * chat triggers during dispatch matches retail 1.29.2 (#2760). */
+void G_PlayerChat(edict_t *ent, cstring_t text, bool all) {
+    uint32_t number, high_water, count = 0;
+    chatEventRef_t local[32], *refs = local;
+
+    if (!ent || !ent->client || !text || !*text) return;
+    /* A single-player game's cheat code is no chat: it reaches no one and no trigger (g_chat_cheats.c, issue #623). */
+    if (G_ChatCheat(ent, text) || UI_ChatGameTimer(ent, text)) return; /* "/time" is no chat either (#564) */
+    number = ent->client->ps.number;
+    G_ChatDeliver(ent, text, all);
+    strlcpy(g_chat_text, text, sizeof(g_chat_text));
+    if (!level.vm) return;
+    high_water = G_EventRegistryHighWater();
+    FOR_LOOP(i, high_water) {
+        event_t const *evt = level.events.handlers + i;
+        if (!evt->inuse || evt->type != EVENT_PLAYER_CHAT || !evt->trigger) continue;
+        if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != number) continue;
+        if (!G_ChatMatches(evt, text)) continue;
+        if (count == sizeof(local) / sizeof(*local) && refs == local) {
+            refs = gi.MemAlloc(high_water * sizeof(*refs));
+            memcpy(refs, local, sizeof(local));
+        }
+        refs[count++] = MAKE(chatEventRef_t, i, evt->handle_generation);
+    }
+    FOR_LOOP(i, count) {
+        event_t *evt = level.events.handlers + refs[i].slot;
+        cstring_t pattern;
+        if (!evt->inuse || evt->handle_generation != refs[i].generation ||
+            evt->type != EVENT_PLAYER_CHAT || !evt->trigger || !level.vm) continue;
+        pattern = evt->variable ? evt->variable : "";
+        strlcpy(g_chat_match, pattern, sizeof(g_chat_match));
+        jass_callchattrigger_now(level.vm, evt->trigger, number, text, pattern);
+    }
+    if (refs != local) gi.MemFree(refs);
 }

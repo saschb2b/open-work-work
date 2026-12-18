@@ -77,6 +77,12 @@ Measured with `tools/parity/probes/camera-field-caps.j` (#1305). `GetCameraField
 `G_CameraCapTaken` in `games/warcraft-3/game/api/api_camera.h` applies them; `wc3_camera_field_caps` tests every
 row. Before, a map's 12000 distance drew a wider view and minimap outline than retail's.
 
+In retail 1.29.2 (`build/chat-probe2.w3x`, #2760), a zero-duration `SetCameraField(CAMERA_FIELD_TARGET_DISTANCE, 2800, 0)`
+reads back `2800.0` from `GetCameraField` immediately on the next JASS line, whereas a timed transition
+(`SetCameraField(..., 2500, 2.0)`) still reads back the starting value (`1650.0`) until time advances.
+`G_SyncCameraStateImmediate` in `api_camera.h` syncs zero-duration `SetCameraField` and `CameraSetupApply` writes onto
+`player_t` immediately while leaving timed transitions to `G_RunClients` (`wc3_chat_commands.camera_field_immediate_readback_matches_retail`).
+
 ## Startup coverage
 
 `wc3_api.client_begin_applies_local_camera_default_before_map_scripts` exercises the typed preference through the real
