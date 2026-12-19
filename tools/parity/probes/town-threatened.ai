@@ -1,0 +1,32 @@
+// Imported by town-threatened.j. The player's name carries TownThreatened's answer to the map script.
+globals
+    integer cfg = 0
+endglobals
+
+function Sample takes nothing returns nothing
+    loop
+        if TownThreatened() then
+            call SetPlayerName(Player(GetAiPlayer()), "T1")
+        else
+            call SetPlayerName(Player(GetAiPlayer()), "T0")
+        endif
+        call Sleep(0.01)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    call StartThread(function Sample)
+    loop
+        if CommandsWaiting() > 0 then
+            set cfg = GetLastCommand()
+            call PopLastCommand()
+            if cfg == 1 then
+                // InitAI's and StandardAI's order in common.ai
+                call StopGathering()
+                call SetMeleeAI()
+                call CreateCaptains()
+            endif
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

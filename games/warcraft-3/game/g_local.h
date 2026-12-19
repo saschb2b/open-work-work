@@ -3161,31 +3161,7 @@ typedef enum {
     BOT_DISABLE_PATHING = 1 << 17, /* AI policy only; never ignore collision in orders */
 } botFlag_t;
 
-/* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
- * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again; or
- * answering a hit taken on its walk home until that attacker is gone (G_BotHomeHit); or sent to an ally's attacked
- * building until its order there ends (ai/g_bot_defend.c). */
-typedef enum {
-    BOT_HOMING_OUT,
-    BOT_HOMING_GATHERED,
-    BOT_HOMING_HOME,
-    BOT_HOMING_FIGHT,
-    BOT_HOMING_STEP,
-    BOT_HOMING_DEFEND,
-} botHomingState_t;
-
-/* A computer's unit that came into play while its AI ran (G_BotSendHome), until RemoveGuardPosition, its death or
- * the AI's end. */
-typedef struct {
-    edict_t *unit;
-    uint32_t spawn_time; /* the unit's, so a reused edict is never taken for it */
-    uint32_t idle_order; /* the Hero's own cast to resume from, cleared by a different order */
-    botHomingState_t state;
-    edict_t *foe; /* BOT_HOMING_FIGHT: the attacker answered, NULL otherwise; held with foe_born as `unit` is */
-    uint32_t foe_born; /* the attacker's spawn_time, so a freed and reused edict is never taken for it */
-    vec2_t foe_at; /* where the attacker last stood, the point of the attack issued once it is gone */
-    vec2_t flee_point; /* BOT_HOMING_STEP: distinguish the fight's step from a replacement move */
-} botHoming_t;
+#include "ai/bot_state.h"
 
 /* Per-player AI script/runtime ownership with captains, towns, production and queued commands. */
 typedef struct {
@@ -3209,6 +3185,7 @@ typedef struct {
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
     ARRAY(botHoming_t, gatherers); /* workers the AI's own harvest passes sent to work, across ClearHarvestAI */
+    botThreat_t threat;
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;
@@ -3598,7 +3575,6 @@ void G_BotTraceWaits(uint32_t player);
 #define G_BOT_TRACE_WAITS(...) ((void)0)
 #endif
 bool G_BotUnitAlive(edict_t *);
-bool G_BotTownThreatened(player_t *);
 bool G_BotIsTowered(player_t *, edict_t *);
 edict_t *G_BotGetMegaTarget(player_t *);
 edict_t *G_BotGetEnemyExpansion(player_t *);

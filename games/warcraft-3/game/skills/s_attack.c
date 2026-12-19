@@ -21,6 +21,7 @@
 #include "../g_tournament.h"
 #include "../ai/bot_defend.h"
 #include "../ai/bot_hit.h"
+#include "../ai/bot_threat.h"
 #include "../core/g_event_order.h"
 #include "../units/death_timing.h"
 
@@ -1170,6 +1171,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
     float const damage = hit->damage;
     unit_entercombat(attacker, target);
     unit_entercombat(target, attacker);
+    G_BotTownHit(target, attacker); /* a lethal hit threatens the town too (#2908) */
 
     /* Notify the camp while the victim is still alive: killing blows must
      * alert surviving allies too. This is a single non-recursive fan-out. */
