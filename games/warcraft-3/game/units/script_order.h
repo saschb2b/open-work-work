@@ -6,6 +6,7 @@
 
 bool G_ScriptOrderActive(void);
 bool G_ScriptGroupTargetActive(void);
+void G_RecordPointOrder(edict_t *unit, uint32_t id, vec2_t const *point);
 void G_RecordNonpointOrder(edict_t *unit, uint32_t id, edict_t *target);
 bool G_BeginDrink(edict_t *unit, edict_t *item, uint32_t slot);
 bool G_ItemUseIsInstant(ability_t const *ability, uint32_t code);

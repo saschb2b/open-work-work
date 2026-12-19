@@ -1707,7 +1707,7 @@ bool G_TryUnitAutocast(edict_t *ent) {
  * AUTOCAST_SCAN_PERIOD from its creation, the first right after it, apart from the 500 ms acquisition slot: Priests
  * whose Footmen were wounded 0 to 1.75 s apart all healed at once, 3.52 s after creation (autocast-cadence*.j), and
  * attackless Sorceresses and Banshees ordered Slow and Curse at 6.03 s for enemies arriving 3.5 to 5.75 s after
- * creation, at 9.03 s for later ones (autocast-foe-cadence.j). An order moves the scan (unit_restart_autocast_scan). The
+ * creation, at 9.03 s for later ones (autocast-foe-cadence.j). An order moves the scan (unit_record_order). The
  * engine tried at every acquisition slot, 0.25 to 0.8 s after the need arose. */
 bool G_TryUnitIdleAutocast(edict_t *ent) {
     unitState_t *st = ent ? ent->unit_state : NULL;
