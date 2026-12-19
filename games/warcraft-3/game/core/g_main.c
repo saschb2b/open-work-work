@@ -2858,7 +2858,11 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
      * name should still appear when the pointer rests on a visible pickup. */
     item_t const *rec = G_ItemState(ent);
     if (rec) {
-        if (rec->in_world && !(state->renderfx & RF_HIDDEN) &&
+        if (G_ItemIsDead(ent)) {
+            state->flags |= EF_NOT_SELECTABLE; /* the ground and units behind it take the click */
+            if (ent->wait <= 0.0f) state->renderfx |= RF_HIDDEN; /* its Death is over, or its model has none */
+        }
+        if (rec->in_world && !G_ItemIsDead(ent) && !(state->renderfx & RF_HIDDEN) &&
             !(state->flags & EF_NOT_SELECTABLE) && G_FowPlayerCanHoverEntity(player, ent)) {
             state->name = G_NameConfigstring(G_ObjectName(ent->class_id));
             /* The client's shared world-hover gate requires a positive health

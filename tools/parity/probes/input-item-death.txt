@@ -1,0 +1,23 @@
+# Dying items and the Attack button on them (input-item-death.j), 1024x768.
+wait 4
+console s1; wait 1.5; shot s1-alive
+wait 0.7; shot s1-dead-0.2s
+wait 0.4; shot s1-dead-0.6s
+wait 0.6; shot s1-dead-1.2s
+wait 1; shot s1-dead-2.2s
+wait 3; shot s1-dead-5s
+wait 10; shot s1-dead-15s
+console s2; wait 2.3; shot s2-used-0.3s
+wait 0.7; shot s2-used-1s
+wait 2; shot s2-used-3s
+console s3; wait 2.5; move 512 300; wait 0.3; shot s3-idle
+move 378 366; wait 0.6; shot s3-hover
+key a; wait 0.3; shot s3-attack-hover
+click 378 366; wait 0.2; shot s3-attack-clicked
+wait 4; shot s3-attacking
+console s4; wait 5; move 378 366; wait 0.6; shot s4-hover-dead
+rclick 378 366; wait 1.5; shot s4-rclick-dead
+click 378 366; wait 1; shot s4-click-dead
+console s5; wait 2.5; click 378 366; wait 1; shot s5-select-chest
+wait 1
+shot end

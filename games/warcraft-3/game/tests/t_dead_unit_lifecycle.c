@@ -11,11 +11,6 @@
 #define DUL_MODL_SIZE 372 // bytes; on-disk MDX MODL payload
 #define DUL_FILE_MAX (4 + 12 + 8 + DUL_MODL_SIZE + 8 + 8 * DUL_SEQ_SIZE) // bytes; synthetic MDX buffer
 
-typedef struct {
-    cstring_t name;
-    uint32_t start, end;
-} dulSeq_t;
-
 static __typeof__(gi.AccessAsset) dul_prev_access;
 static uint8_t dul_file[DUL_FILE_MAX];
 static uint32_t dul_file_size;
@@ -37,7 +32,7 @@ static void dul_chunk(uint32_t tag, uint32_t size) {
     dul_file_size += 8;
 }
 
-static uint32_t dul_register_model(cstring_t unique_name, dulSeq_t const *seqs, uint32_t count) {
+uint32_t test_register_model(cstring_t unique_name, testSeq_t const *seqs, uint32_t count) {
     uint32_t const version = 800;
     memset(dul_file, 0, sizeof(dul_file));
     dul_file_size = 0;
@@ -316,11 +311,11 @@ TEST(wc3_dead_unit_lifecycle, widget_life_blz_hp_and_unholy_frenzy_kill_cleanly)
  * visually on death while keeping their authored corpse lifetime; models with
  * Death but no Decay play Death once (never looping) and hide on Decay. */
 TEST(wc3_dead_unit_lifecycle, missing_death_or_decay_clips_hide_and_never_loop) {
-    static dulSeq_t const seqs_no_death[] = {
+    static testSeq_t const seqs_no_death[] = {
         { "Birth", 100, 500 },
         { "Attack", 600, 900 },
     };
-    static dulSeq_t const seqs_no_decay[] = {
+    static testSeq_t const seqs_no_decay[] = {
         { "Stand", 100, 500 },
         { "Death", 600, 800 },
     };
@@ -330,8 +325,8 @@ TEST(wc3_dead_unit_lifecycle, missing_death_or_decay_clips_hide_and_never_loop) 
     game.constants.decayTime = 0.2f;
     game.constants.boneDecayTime = 0.2f;
 
-    uint32_t const mdl_no_death = dul_register_model("nodeath", seqs_no_death, 2);
-    uint32_t const mdl_no_decay = dul_register_model("nodecay", seqs_no_decay, 2);
+    uint32_t const mdl_no_death = test_register_model("nodeath", seqs_no_death, 2);
+    uint32_t const mdl_no_decay = test_register_model("nodecay", seqs_no_decay, 2);
     T_ASSERT(mdl_no_death != 0 && mdl_no_decay != 0);
 
     /* 1. Model with "Stand 1" + "Attack" and NO "Death": hides immediately on
