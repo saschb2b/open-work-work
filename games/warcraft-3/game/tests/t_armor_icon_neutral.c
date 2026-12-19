@@ -1,10 +1,9 @@
 #ifdef BZ_TESTS
 /* Which armor icon the info panel shows for a unit without an armor upgrade. war3skins.txt has two per armor type:
- * InfoPanelIconArmor<Type> (the upgradeable art) and InfoPanelIconArmor<Type>Neutral. 1.29.2 probe maps (a
- * war3mapSkin.txt [CustomSkin] giving each type's upgradeable key a distinct icon, units without armor upgrades):
- * Medium (Peasant) and Normal (Sheep) show the stock Neutral icon, while Hero (Peon), Divine (Acolyte) and None
- * (Wisp) show their upgradeable key, with no level box. Element TD 3.0's Divine Builder shows its map's purple
- * InfoPanelIconArmorDivine there; we showed the stock DivineNeutral art. See
+ * InfoPanelIconArmor<Type> (its art has the level box) and InfoPanelIconArmor<Type>Neutral. 1.29.2, with a map skin
+ * replacing one of the two or both (tools/parity/probes/armor-icon.j): Hero and Divine show the first, the other six
+ * the Neutral one. None showed the first here, so a Priest's icon had an empty level box (#2919). Element TD 3.0's
+ * Divine Builder shows its map's purple InfoPanelIconArmorDivine. See
  * docs/games/warcraft-3/economy-and-unit-presentation.md#armor-icon-of-units-without-an-armor-upgrade. */
 #include "test.h"
 #include "../g_local.h"
@@ -14,7 +13,7 @@ void setup_test_world(void);
 bool run_test_jass(cstring_t source);
 bool UI_TestInfoPanelArmorUpgradeArt(edict_t *ent);
 
-TEST(wc3_armor_icon_neutral, hero_divine_and_none_armor_use_the_upgradeable_icon) {
+TEST(wc3_armor_icon_neutral, hero_and_divine_armor_use_the_upgradeable_icon) {
     static cstring_t const types[] = { "small", "medium", "large", "fort", "normal", "hero", "divine", "none" };
     unitModification_t mods[8][2];
     unitData_t custom[8];
@@ -47,8 +46,7 @@ TEST(wc3_armor_icon_neutral, hero_divine_and_none_armor_use_the_upgradeable_icon
         if (!unit) continue;
         T_EQ(unit->unit_state->defense_type, (uint32_t)i);
         T_EQ(G_GetUnitUpgradeForClass(unit, "armor"), 0u);
-        /* Small through Normal: the Neutral icon; Hero, Divine and None: the upgradeable one. */
-        T_EQ(UI_TestInfoPanelArmorUpgradeArt(unit), i >= 5);
+        T_EQ(UI_TestInfoPanelArmorUpgradeArt(unit), !strcmp(types[i], "hero") || !strcmp(types[i], "divine"));
     }
     G_SetMapUnitOverrides(NULL);
     level.mapinfo = saved;
