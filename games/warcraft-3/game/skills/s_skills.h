@@ -273,6 +273,7 @@ BZ_ABILITY_PROC(CAbilityHarvestLumber);
 BZ_ABILITY_PROC(CAbilityRepairGeneric);
 BZ_ABILITY_PROC(CAbilityRoot);
 void S_AncientBeginMorph(edict_t *, bool rooted);
+bool S_AncientTurnsRooted(edict_t const *);
 BZ_ABILITY_PROC(CAbilityBlink);
 BZ_ABILITY_PROC(CAbilityFanOfKnives);
 BZ_ABILITY_PROC(CAbilityShadowStrike);

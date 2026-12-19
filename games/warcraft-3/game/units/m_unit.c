@@ -836,7 +836,7 @@ void G_EndCurrentOrder(edict_t *self) {
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
     if (!M_IsDead(self)) /* a walk cut short by death sends nobody home */
-        G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number]);
+        G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number], issued_order_target_valid[number]);
 }
 
 /* Stop and Hold Position are done once their issued order event has run (#1624): 1.29.2's GetUnitCurrentOrder read the
@@ -1862,7 +1862,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
     if (!self || !point || G_UnitIsSleeping(self)) return false;
     if (G_NamelessPointOrder(self, id, point)) return false;
-    if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssueBuildOrder(self, id, point);
+    if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssuePointBuildOrder(self, id, point);
     cstring_t const order = G_OrderId2String(id);
     if (!order) return S_IssueUnitSpellOrderById(self, id, point, NULL);
     return !unit_script_order_refused(self, order) && unit_issueorder(self, order, point);

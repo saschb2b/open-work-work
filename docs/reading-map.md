@@ -289,6 +289,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 carried items: which ask for a point or a unit and which go off at the click | [docs/games/warcraft-3/item-aims.md](games/warcraft-3/item-aims.md) |
 | WC3 script orders at a target: what `smart`, `move`, `attack`, `patrol`, `attackonce`, `attackground` take from a unit and from a group, slots nobody plays | [docs/games/warcraft-3/script-orders-at-targets.md](games/warcraft-3/script-orders-at-targets.md) |
 | WC3 script orders without a target (`IssueImmediateOrder(u, "move")` stops the unit), order ids without a name (851970, 851988, 852460), how far `autoharvestgold` looks | [docs/games/warcraft-3/bare-orders.md](games/warcraft-3/bare-orders.md) |
+| WC3 `IssueNeutralImmediateOrder`, `IssueNeutralPointOrder`, `IssueNeutralTargetOrder` on any unit, what a stranger's unit refuses; `IssuePointOrderById` with a building | [docs/games/warcraft-3/neutral-orders.md](games/warcraft-3/neutral-orders.md) |
 | WC3 script orders of a spell: `IssueTargetOrder` on a point spell, which form each spell takes, event order | [docs/games/warcraft-3/script-spell-aims.md](games/warcraft-3/script-spell-aims.md) |
 | WC3 two abilities on one order: which one is cast, two War Stomps at once, each ability's own cooldown | [docs/games/warcraft-3/shared-orders.md](games/warcraft-3/shared-orders.md) |
 | WC3 JASS `ChooseRandomItem`/`ChooseRandomItemEx`, ItemData `Level` versus `oldLevel` | [docs/games/warcraft-3/random-item-natives.md](games/warcraft-3/random-item-natives.md) |

@@ -165,49 +165,6 @@ static cstring_t PlayerName(player_t *player) {
     return player && player->name ? player->name : "";
 }
 uint32_t GetPlayerName(jass_t *j) { return jass_pushstring(j, PlayerName(jass_checkhandle(j, 1, "player"))); }
-/* forWhichPlayer buys unitToBuild (a unit or an item) from a neutral shop, through a customer of theirs in the
- * shop's range, as with the shop's button (G_ShopSell). The point and target forms stay unimplemented below. */
-static bool NeutralSale(jass_t *j, uint32_t id) {
-    player_t *player = jass_checkhandle(j, 1, "player");
-    edict_t *shop = jass_checkhandle(j, 2, "unit");
-    return player && shop && G_ShopSell(PLAYER_ENT(player), shop, id);
-}
-uint32_t IssueNeutralImmediateOrder(jass_t *j) {
-    return jass_pushboolean(j, NeutralSale(j, G_StringOrderId(jass_checkstring(j, 3))));
-}
-uint32_t IssueNeutralImmediateOrderById(jass_t *j) {
-    return jass_pushboolean(j, NeutralSale(j, (uint32_t)jass_checkinteger(j, 3)));
-}
-uint32_t IssueNeutralPointOrder(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //cstring_t unitToBuild = jass_checkstring(j, 3);
-    //float x = jass_checknumber(j, 4);
-    //float y = jass_checknumber(j, 5);
-    return jass_pushboolean(j, 0);
-}
-uint32_t IssueNeutralPointOrderById(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //int32_t unitId = jass_checkinteger(j, 3);
-    //float x = jass_checknumber(j, 4);
-    //float y = jass_checknumber(j, 5);
-    return jass_pushboolean(j, 0);
-}
-/* forWhichPlayer orders a neutral building at a target. A Tavern's awaken (852466) brings a dead Hero of theirs back
- * through a customer of theirs in range, as its button does (G_AwakenHero); 1.29.2 accepts it, and it was refused
- * (issue #692). TODO: no other neutral target order is implemented; each is refused. */
-static bool NeutralTargetOrder(jass_t *j, uint32_t id) {
-    player_t *player = jass_checkhandle(j, 1, "player");
-    edict_t *shop = jass_checkhandle(j, 2, "unit"), *target = jass_checkhandle(j, 4, "widget");
-    return player && id == G_StringOrderId("awaken") && G_AwakenHero(PLAYER_ENT(player), shop, target);
-}
-uint32_t IssueNeutralTargetOrder(jass_t *j) {
-    return jass_pushboolean(j, NeutralTargetOrder(j, G_StringOrderId(jass_checkstring(j, 3))));
-}
-uint32_t IssueNeutralTargetOrderById(jass_t *j) {
-    return jass_pushboolean(j, NeutralTargetOrder(j, (uint32_t)jass_checkinteger(j, 3)));
-}
 /* JASS numbers players in the map's own layout (G_MapSlotPlayer): a classic map's Player(12-15) are the neutrals, which
  * Player(24-27) also name, and a 1.29 map's 12-23 are players. A classic map's Player(16-23) are players 16-23, empty
  * slots that still own what CreateUnit makes for them. 1.29.2 answered so on a classic map; #899 measured the 1.29

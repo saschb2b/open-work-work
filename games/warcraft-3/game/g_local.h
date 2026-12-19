@@ -3604,7 +3604,7 @@ void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
 bool G_BotGatherer(edict_t *, edict_t *target);
-void G_BotOrderEnded(edict_t *, uint32_t order, bool point);
+void G_BotOrderEnded(edict_t *, uint32_t order, bool point, bool target);
 void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotHomeHit(edict_t *, edict_t *attacker);

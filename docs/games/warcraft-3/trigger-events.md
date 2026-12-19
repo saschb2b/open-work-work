@@ -220,7 +220,8 @@ refused, with no trigger, in both.
 ours, before:     call point / back point 1 / ... / trig footman 851986   (on the frame's pass)
 ```
 
-The neutral (`IssueNeutral*`), queued (`BlzQueue*`) and instant natives are not measured and still queue. Test:
+The neutral natives (`IssueNeutral*`) run it inside too (`neutral-orders.j`). The queued (`BlzQueue*`) and instant ones
+are not measured and still queue. Test:
 `wc3_issue_order_events_now.*`.
 
 A repeated order fires its trigger again, except a second attack on the unit the unit already attacks: 1.29.2

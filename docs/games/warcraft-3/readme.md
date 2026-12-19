@@ -188,6 +188,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [What A Carried Item Aims At](item-aims.md): which items ask for a point or a unit, and the runes that share their ability.
 - [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack, patrol, attackonce and attackground at a target, from a unit and from a group, and units of slots nobody plays.
 - [Orders Without A Target, And Orders Without A Name](bare-orders.md): who takes `move`, `attack`, `harvest` or `repair` without a target and stops, and the ids `OrderId2String` does not know.
+- [Orders To A Unit That Is Not The Player's](neutral-orders.md): `IssueNeutral*Order` on any unit, what a stranger's unit refuses, and the answer to a building as a point order.
 - [What A Script May Aim A Spell At](script-spell-aims.md): the order natives with a spell on a unit, at a point and without a target, and the events each raises.
 - [Two Abilities On One Order](shared-orders.md): which spell of a unit takes an order two of them answer, and the cooldown each keeps for itself.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.

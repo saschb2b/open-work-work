@@ -168,6 +168,22 @@ TEST(wc3_bare_orders, a_fight_ended_so_is_not_taken_up_again) {
     reset_entities();
 }
 
+/* A computer's unit ends an attack with 851974, but only one that had a target: 1.29.2's took "attack" alone and raised
+ * nothing after it (neutral-orders.j, row 123). Ours raised both. */
+TEST(wc3_bare_orders, a_computers_unit_ends_no_attack_it_had_not) {
+    bor_begin();
+    uint32_t const human = game.clients[0].jass.controller;
+    game.clients[0].jass.controller = 1; /* MAP_CONTROL_COMPUTER */
+    edict_t *unit = bor_unit(MAKEFOURCC('h','f','o','o'), NULL, 0, 0.0f);
+    bor_takes(unit, 851983);
+    T_STREQ(bor_point(unit, 851983, 900.0f), "true p851983 now 851983");
+    uint32_t const mark = level.events.write;
+    G_EndCurrentOrder(unit);
+    T_STREQ(bor_row(unit, true, mark), "true o851974 now 0");
+    game.clients[0].jass.controller = human;
+    reset_entities();
+}
+
 /* A worker has the build menus, harvest and repair. */
 TEST(wc3_bare_orders, a_worker_takes_its_work_without_a_place) {
     static UnitAbilities_t const abilities = { .abilList = "Ahar,Arep" };

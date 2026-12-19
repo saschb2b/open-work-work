@@ -183,9 +183,10 @@ static void G_BotAttackEnded(edict_t *unit) {
     G_BotGuardBack(unit);
 }
 
-/* G_EndCurrentOrder ended `order`, given on a point or not. */
-void G_BotOrderEnded(edict_t *unit, uint32_t order, bool point) {
-    if (order == G_OrderId("attack")) G_BotAttackEnded(unit);
+/* G_EndCurrentOrder ended `order`, given on a point, at a target or on neither. An attack without either only stops the
+ * unit (#3096): 1.29.2's raised no 851974 after it (neutral-orders.j), and ours did. */
+void G_BotOrderEnded(edict_t *unit, uint32_t order, bool point, bool target) {
+    if (order == G_OrderId("attack") && (point || target)) G_BotAttackEnded(unit);
     else if (point && order == G_OrderId("move")) G_BotMoveEnded(unit);
 }
 
