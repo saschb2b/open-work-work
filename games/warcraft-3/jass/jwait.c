@@ -110,12 +110,16 @@ static bool wait_overdue(jass_t const *j, uint32_t opened) {
 }
 
 /* Return whether this turn ran, including an idle turn. The next wait belongs behind any children
- * that yielded during this slice, even on a later tie. */
+ * that yielded during this slice, even on a later tie. Under PauseGame no game frame counts the runs, so
+ * an idle turn counts itself: a thread an event started would otherwise never get its first wake (#2994). */
 bool jass_runwaits(jass_t *j, uint32_t at, uint32_t paused, uint32_t opening) {
     if (opening && at >= opening && at - (opening - 1) < j->wait_step && !wait_overdue(j, opening - 1))
         return false;
     jasscoroutine_t *ready = wait_batch(j, at, paused, opening);
-    if (!ready) return true;
+    if (!ready) {
+        if (paused) j->runs++;
+        return true;
+    }
     jasscoroutine_t *last = wait_prepend(j, ready);
     while (true) {
         jasscoroutine_t *co = j->coroutines;

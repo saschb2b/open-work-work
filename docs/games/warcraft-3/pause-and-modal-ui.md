@@ -171,6 +171,12 @@ even while its reference timer stays frozen. A menu, a held choice, a LAN pause 
 also stops the [script clock](jass-timers.md#script-sleeps). Check ownership between turns because the
 first wake in a batch can change it. See `wc3_jass_wake_clock.*`.
 
+A first sleep also waits for one finished run (`wake_run`). Game frames count those runs (`jass_runevents`),
+and during a pause each turn counts itself, also one with nobody to wake. Before that, a thread started by a chat
+line or another player event between two frames could pause the game, sleep and never wake, so the game stayed
+paused for good (#2994). In 1.29.2 four sleeps of one second held the game for about 4.3 s, which fits four times
+11 turns, with the game clock standing still. Test: `wc3_pause_from_event.*`.
+
 1.29.2 times text messages out on real time whatever paused the game (#809). Measured
 2026-12-13: Footman Frenzy's victory dialog after `PauseGame(true)` (its opening lines gone at 35 s), a script
 dialog's pause (probe `dp.w3m`, #833) and the F10 menu (probe pz1: a 25 s `DisplayTimedTextToPlayer` line gone after
