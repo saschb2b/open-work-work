@@ -1,4 +1,5 @@
 #include "units/acquisition.h"
+#include "units/corpse_decay.h"
 #include "units/death_timing.h"
 #include "units/hero_level.h"
 #include "skills/s_skills.h"
@@ -1515,8 +1516,7 @@ uint32_t UnitShareVision(jass_t *j) {
     return 0;
 }
 uint32_t UnitSuspendDecay(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //bool suspend = jass_checkboolean(j, 2);
+    G_SuspendDecay(jass_checkhandle(j, 1, "unit"), jass_checkboolean(j, 2));
     return 0;
 }
 uint32_t UnitAddAbility(jass_t *j) {
@@ -1881,12 +1881,13 @@ uint32_t CreateUnitAtLocByName(jass_t *j) {
     return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 uint32_t CreateCorpse(jass_t *j) {
-    //handle_t whichPlayer = jass_checkhandle(j, 1, "player");
-    //int32_t unitid = jass_checkinteger(j, 2);
-    //float x = jass_checknumber(j, 3);
-    //float y = jass_checknumber(j, 4);
-    //float face = jass_checknumber(j, 5);
-    return jass_pushnullhandle(j, "unit");
+    player_t *player = jass_checkhandle(j, 1, "player");
+    uint32_t const type = (uint32_t)jass_checkinteger(j, 2);
+    vec2_t const at = MAKE(vec2_t, jass_checknumber(j, 3), jass_checknumber(j, 4));
+    edict_t *corpse = player ? G_CreateCorpse(PLAYER_NUM(player), type, &at, jass_checknumber(j, 5)) : NULL;
+    if (!corpse) return jass_pushnullhandle(j, "unit");
+    G_RunEventsNow(); /* 1.29.2 runs the decay triggers before the native returns (create-corpse.j) */
+    return jass_pushlighthandle(j, corpse, "unit");
 }
 uint32_t CreateBlightedGoldmine(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");

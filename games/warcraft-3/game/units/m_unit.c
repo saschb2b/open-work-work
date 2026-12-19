@@ -27,6 +27,7 @@ void unit_stand(edict_t *self);
 bool G_UnitIsHero(edict_t const *ent);
 
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
+#define WORLD_EDGE_CELL 32.0f // world units; one pathing cell, how far inside the upper world bound 1.29.2 puts a unit
 #define ORDER_ID_CANCEL 851976 // order id; 1.29.2's Cancel button (IssueImmediateOrderById(site, 851976), issue #700)
 /* Visits the occupied status slots of state (non-NULL) in index order, as a scan of all MAX_UNIT_STATUSES did: most
  * units carry no status, and their per-tick lookups (Soul Burn, armor, modifiers) were a tenth of the tick (#2144). */
@@ -1926,13 +1927,23 @@ bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
 
 /* Create a new runtime unit; explicit JASS creation must not reuse a nearby
  * entity because ReplaceUnitBJ destroys the returned replacement handle. */
-edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, float facing) {
+/* 1.29.2 makes a unit that is wanted outside the map at its edge: on the lower bound, or one pathing cell inside the
+ * upper one (create-corpse.j, #3074). Ours left it out there, where nothing walks or is seen. */
+static vec2_t unit_inside_world(vec2_t at) {
+    box2_t const world = CM_GetWorldBounds();
+    at.x = MAX(world.min.x, MIN(at.x, world.max.x - WORLD_EDGE_CELL));
+    at.y = MAX(world.min.y, MIN(at.y, world.max.y - WORLD_EDGE_CELL));
+    return at;
+}
+
+/* The spawn CreateUnit and CreateCorpse share: the unit at the free spot retail gives it, facing the asked way. */
+edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, float facing) {
     /* CreateUnit returns an immediately usable unit. SP_SpawnAtLocation's
      * presentation birth is for callers that own a spawn lifecycle; applying
      * it here left a stale birth wait behind the explicit stand transition. */
     /* A structure snaps to the build grid and moves off blocked ground before it spawns, so its own footprint is not
      * baked under the search; the asked point was kept exactly before #684. */
-    vec2_t at = *location;
+    vec2_t at = unit_inside_world(*location);
     G_PlaceCreatedStructure(unitid, &at);
     edict_t *unit = SP_SpawnAtLocationNoBirth(unitid, player, &at);
     if (!unit) {
@@ -1960,6 +1971,13 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); placed overlapping "
                 "as retail does, later ones on this map are not logged\n", unitid & 255, (unitid >> 8) & 255,
                 (unitid >> 16) & 255, (unitid >> 24) & 255, player, location->x, location->y);
+    unit->s.angle = unit->facing = facing * M_PI / 180;
+    return unit;
+}
+
+edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, float facing) {
+    edict_t *unit = unit_place(player, unitid, location, facing);
+    if (!unit) return NULL;
     /* SP_SpawnUnit captured the requested location before the unstuck search.
      * Guard the actual final spawn point, not an obstructed requested point. */
     if (unit->orders->creep_guard_enabled)
@@ -1968,7 +1986,6 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->stand(unit);
     }
     G_UnitSleepIfNight(unit);
-    unit->s.angle = unit->facing = facing * M_PI / 180;
     G_ActivateUnitFood(unit);
     G_PlayerScoreUnitTrained(unit); /* immediately entered play, not queued */
     G_BotUnitReady(unit);

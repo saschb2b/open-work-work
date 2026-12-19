@@ -9,6 +9,7 @@
 #include "g_local.h"
 #include "g_tournament.h"
 #include "player/shortcuts.h"
+#include "units/corpse_decay.h"
 
 #define WC3_HERO_FUNCTION_KEYS 7
 #define WC3_HERO_BUTTON_DOUBLE_CLICK_MS 500 // milliseconds; matches the existing Hero shortcut double-activation window
@@ -56,7 +57,7 @@ bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
         ent->data.UnitUI && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
         (!shortcut_hidden(ent) || M_IsDead(ent)) &&
         !ent->data.UnitUI->hideHeroBar && !(ent->aiflags & AI_ILLUSION) &&
-        G_UnitIsHero(ent);
+        G_UnitIsHero(ent) && !G_UnitIsHeroCorpse(ent);
 }
 
 bool G_UnitIsIdleWorker(edict_t const *ent) {
