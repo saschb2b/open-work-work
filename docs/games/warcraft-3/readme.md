@@ -114,6 +114,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Portrait Hit Points](portrait-hit-points.md): when the portrait's hit points and mana show.
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)
+- [Unit Model Versions](unit-model-versions.md): the `_V1` models of 19 unit types, `fileVerFlags` and `uver`.
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Ghost draw](ghost-draw.md): dissipating Heroes and ethereal units drawn as added light, as 1.29.2 does.
 - [Undead07 Shield Zones](undead07-shield-zones.md)

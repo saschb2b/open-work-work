@@ -28,7 +28,8 @@ typedef enum { W3_MODEL_DOODADS, W3_MODEL_DESTRUCTS, W3_MODEL_UNITS, W3_MODEL_IT
  * ItemData.slk's scale (0: the placement's); team and custom UnitUI.slk's teamColor and customTeamColor; tint its red,
  * green and blue or a destructable's colorR/G/B (255 each where absent). sel is the circle size: UnitUI.slk's scale,
  * ItemData.slk's and Doodads.slk's selSize, DestructableData.slk's selcircsize, with its radius in radius. helper is
- * useClickHelper of Doodads.slk, DestructableData.slk and UnitUI.slk: World Editor draws its click helper there. */
+ * useClickHelper of Doodads.slk, DestructableData.slk and UnitUI.slk: World Editor draws its click helper there.
+ * versions is UnitUI.slk's fileVerFlags, as w3UnitModel_t's. */
 typedef struct {
     uint32_t id;
     char *file, *dir, *skin, *shadow;
@@ -38,6 +39,7 @@ typedef struct {
     bool custom, helper;
     int32_t tint[3];
     float sel, radius;
+    uint32_t versions;
 } w3ModelRow_t;
 
 typedef struct {
@@ -54,6 +56,15 @@ typedef struct {
     uint32_t numVar, variation;
 } w3ObjectModel_t;
 
+/* A unit type's model before it is a path, for the game and the editor: its id and UnitUI.slk row's file (umdl), its
+ * fileVerFlags (uver: 1 << edition for each edition with a model of its own) and the edition played, fs_expansion's 0
+ * Reign of Chaos or 1 The Frozen Throne. */
+typedef struct {
+    uint32_t id;
+    cstring_t file;
+    uint32_t versions, edition;
+} w3UnitModel_t;
+
 /* A map's object data that can change a placement's model, by the table its records' base ids name: war3map.w3d
  * (doodads), w3b (destructables), w3u (units) and w3t (items); NULL where the map has none. */
 typedef struct { objFile_t const *files[W3_MODEL_TABLES]; } w3MapObjects_t;
@@ -67,13 +78,14 @@ void W3_FreeModelTables(w3ModelTables_t *t);
 /* The row of a placement's id: of war3map.doo (units false) or war3mapUnits.doo (units true); NULL when no table
  * lists it. *table says which. */
 w3ModelRow_t const *W3_ModelRow(w3ModelTables_t const *t, bool units, uint32_t id, w3ModelTable_t *table);
-/* As W3_ModelRow, through the map's object data first: a custom object (h000) takes its base's row, and a custom or
- * changed standard object whose model field (dfil, bfil, umdl, ifil) names a file sets *file to it (else NULL).
+/* As W3_ModelRow, through the map's object data first: a custom object (h000) takes its base's row, and *row is a copy
+ * of it (zero without one) with the file (dfil, bfil, umdl, ifil) and model versions (uver) the data gives a custom or
+ * changed standard object; its strings stay the table's and the data's.
  * TODO: the other fields object data can change (variations, scale, team colour, tint) stay the row's. */
 w3ModelRow_t const *W3_MapModelRow(w3ModelTables_t const *t, w3MapObjects_t const *objs, bool units, uint32_t id,
-                                   w3ModelTable_t *table, cstring_t *file);
-/* Whether an object data field is one W3_MapModelRow reads (dfil, bfil, umdl, ifil): a change of any other leaves
- * every placement's model as it is. */
+                                   w3ModelTable_t *table, w3ModelRow_t *row);
+/* Whether an object data field is one W3_MapModelRow reads (dfil, bfil, umdl, uver, ifil): a change of any other
+ * leaves every placement's model as it is. */
 bool W3_ModelMod(uint32_t field);
 /* A table's model file as a path: .mdx added where it has no extension. */
 void W3_ModelFile(cstring_t authored, string_t out, size_t size);
@@ -82,11 +94,14 @@ void W3_ModelFile(cstring_t authored, string_t out, size_t size);
  * data lacks falls back to the file without it, as the game spawns doodads; destructables take it without asking.
  * False when the row names no file or the path is too long (logged). */
 bool W3_ObjectModel(w3ObjectModel_t const *m, w3Exists_t exists, string_t out, size_t size);
-/* A unit's model from its UnitUI.slk file; 1.29.2's Phoenix Egg row names the Phoenix, its egg is PhoenixEgg.mdx. */
-void W3_UnitModel(uint32_t id, cstring_t file, string_t out, size_t size);
-/* A row's model for a placement's variation, by its table's rule above. False when the row names none. */
-bool W3_RowModel(w3ModelRow_t const *row, w3ModelTable_t table, uint32_t variation, w3Exists_t exists, string_t out,
-                 size_t size);
+/* A unit's model. Where versions has the edition's bit, NAME_V0.mdx or NAME_V1.mdx when the data holds it, as 1.29.2
+ * loads it for stock and custom types and for a map's imports alike (docs/games/warcraft-3/unit-model-versions.md);
+ * else the file itself. 1.29.2's Phoenix Egg row names the Phoenix, its egg is PhoenixEgg.mdx. */
+void W3_UnitModel(w3UnitModel_t const *m, w3Exists_t exists, string_t out, size_t size);
+/* A row's model for a placement's variation and the edition (w3UnitModel_t's), by its table's rule above. False when
+ * the row names none. */
+typedef struct { uint32_t variation, edition; w3Exists_t exists; } w3ModelPick_t;
+bool W3_RowModel(w3ModelRow_t const *row, w3ModelTable_t table, w3ModelPick_t const *pick, string_t out, size_t size);
 /* A row's selection circle radius in world units, as the game gives its entity one: a unit's scale times W3_SEL_SCALE
  * halved, an item's selSize; a destructable's selcircsize halved, else its radius, else W3_SEL_DEFAULT. TODO: the game
  * gives doodads none; their selSize is taken as a destructable's selcircsize, not compared with World Editor 1.29.2. */

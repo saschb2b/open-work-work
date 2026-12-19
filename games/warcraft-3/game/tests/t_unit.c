@@ -834,7 +834,8 @@ static int phoenix_spawn_model_index(cstring_t path) {
 TEST(wc3_unit, phoenix_egg_uses_egg_model_without_overriding_custom_model) {
     struct game_import old = gi;
     gameTestMedia_t const saved_media_overrides = game_test_media;
-    UnitUI_t ui = { .modelFile = "units\\human\\phoenix\\phoenix", .modelScale = 1.0f, .selectionScale = 1.0f };
+    UnitUI_t ui = { .id = MAKEFOURCC('h','p','x','e'), .modelFile = "units\\human\\phoenix\\phoenix",
+                    .modelScale = 1.0f, .selectionScale = 1.0f };
     edict_t *egg;
 
     reset_test_entities();
