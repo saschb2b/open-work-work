@@ -67,6 +67,7 @@ netField_t entityStateFields[] = {
     { NETF(entityState_t, event), NFT_BYTE },
     { NETF(entityState_t, sound), NFT_SHORT },
     { NETF(entityState_t, sound_damp), NFT_BYTE },
+    { NETF(entityState_t, look_at), NFT_LONG },
     { NULL }
 };
 

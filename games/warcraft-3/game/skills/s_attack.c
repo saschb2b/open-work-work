@@ -1830,6 +1830,17 @@ static float attack_backswing_remaining(edict_t const *ent) {
  * chase counted RngBuff as range, so the Golem stood out its 1.35 s cooldown and a fleeing Peasant got away. */
 static bool attack_holds_backswing(edict_t const *ent) { return attack_backswing_remaining(ent) > 0.0f; }
 
+/* Does an attacker whose hit is dealt stay on a target that left its reach? A mobile one for its backswing, then it
+ * chases. Fix (#2900): one that cannot move until its weapon is ready, where it let go at the backswing's end and its
+ * head swung back early: 1.29.2's Serpent Ward (cooldown 1.5) and Guard Tower (0.9) dropped the attack 1.6 and 1.0 s
+ * after its order (tools/parity/probes/no-move-units.j). A tower with another enemy in reach turns to that one at once,
+ * which keeps its measured cadence (#2816). */
+static bool attack_keeps_lost_target(edict_t *ent) {
+    if (attack_holds_backswing(ent)) return true;
+    if (!(ent->aiflags & AI_IMMOBILE) || !attack_is_cooling_down(ent)) return false;
+    return !G_UnitIsStructure(ent) || ent->orders->attack_ordered || !G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
+}
+
 static void damage_target(edict_t *ent) {
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent)) return;
     if (attack_stop_if_target_invalid(ent)) return;
@@ -1957,7 +1968,7 @@ static void ai_melee(edict_t *ent) {
      * still starts only within the base range, and the backswing after the hit keeps it. */
     if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
         attack_target_too_close(ent)) {
-        if (ent->wait <= 0.0f && attack_holds_backswing(ent)) return; /* the hit is dealt: stand out the backswing */
+        if (ent->wait <= 0.0f && attack_keeps_lost_target(ent)) return; /* the hit is dealt: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
         return;
@@ -1987,7 +1998,7 @@ static void ai_ranged(edict_t *ent) {
      * still cancelling if the target enters minRange. */
     if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
         attack_target_too_close(ent)) {
-        if (ent->wait <= 0.0f && attack_holds_backswing(ent)) return; /* the shot is gone: stand out the backswing */
+        if (ent->wait <= 0.0f && attack_keeps_lost_target(ent)) return; /* the shot is gone: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
         return;
@@ -2256,7 +2267,7 @@ static void ai_melee_cooldown(edict_t *ent) {
         if (ready && lag >= 0) attack_swing(ent, attack_melee, lag);
         return;
     }
-    if (attack_holds_backswing(ent)) return;
+    if (attack_keeps_lost_target(ent)) return;
     /* A look after backswing marks arrival from a chase. Retail waits here for cooldown before
      * taking a fresh look (#1867). Recovery from the swing itself still starts the chase (#1149). */
     if (!ready && S_AttackProfileIsMelee(ACTIVE_ATTACK(ent)) &&
@@ -2276,7 +2287,7 @@ static void ai_ranged_cooldown(edict_t *ent) {
     ready = attack_cooldown_elapsed(ent);
     lag = attack_turn_carry(ent); /* as ai_melee_cooldown: turn between shots, fire only when facing */
     if (attack_target_out_of_base_range(ent) || attack_target_too_close(ent)) {
-        if (!attack_holds_backswing(ent)) attack_walk(ent);
+        if (!attack_keeps_lost_target(ent)) attack_walk(ent);
     } else if (ready && lag >= 0)
         attack_swing(ent, attack_ranged, lag);
 }
@@ -2889,6 +2900,24 @@ static void ai_attack_ground_walk(edict_t *ent) {
 static umove_t attack_ground_move_walk = { "walk", ai_attack_ground_walk, NULL, CAbilityAttackGround, .travel = true };
 static umove_t attack_ground_move_cooldown = { "stand ready", ai_attack_ground_cooldown, NULL, CAbilityAttackGround };
 static umove_t attack_ground_move_ranged = { "attack range", ai_attack_ground_ranged, attack_ground_cooldown, CAbilityAttackGround };
+
+/* Name what a fixed attacker's head points at to one viewer (#2900, turret-heads.md). 1.29.2 (0xb19010, 0xb1fdd0) aims
+ * the model bone bone_turret from the attack's start to its end, between the shots too, and only for a unit without a
+ * working Move: one that can move turns its body instead. A target the viewer does not see stays out, or the head would
+ * give a hidden unit away. */
+void S_CustomizeAttackAim(uint32_t player, edict_t const *ent, entityState_t *state) {
+    umove_t const *move = ent->currentmove;
+    state->look_at = 0;
+    if (!(ent->aiflags & AI_IMMOBILE) || !move || (ent->svflags & SVF_DEADMONSTER)) return;
+    if (move == &attack_ground_move_ranged || move == &attack_ground_move_cooldown) {
+        state->look_at = LookAtPackPoint(&G_GetChannel(ent)->origin);
+        return;
+    }
+    if (move != &attack_move_melee && move != &attack_move_ranged &&
+        move != &attack_move_melee_cooldown && move != &attack_move_ranged_cooldown) return;
+    edict_t const *target = ent->goalentity;
+    if (target && target->inuse && G_FowPlayerCanSeeEntity(player, target)) state->look_at = target->s.number;
+}
 
 static void attack_ground_walk(edict_t *ent) {
     unit_setmove(ent, &attack_ground_move_walk);

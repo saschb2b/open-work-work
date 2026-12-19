@@ -574,12 +574,14 @@ void MDLX_PushEntityAnimationTime(renderEntity_t const *entity, mdxAnimationTime
     }
     entity_global_time = effective;
     entity_global_time_valid = true;
+    scope->previous_aim = MDLX_AimBegin(entity, now);
 }
 
 void MDLX_PopEntityAnimationTime(mdxAnimationTimeScope_t const *scope) {
     if (!scope) return;
     entity_global_time = scope->previous_time;
     entity_global_time_valid = scope->previous_valid;
+    MDLX_AimEnd(&scope->previous_aim);
 }
 
 /* During a world view many instances sample the same immutable MDX tracks.
@@ -1015,6 +1017,8 @@ mat4_t const *R_GetNodeGlobalMatrix(mdxModel_t const *model, mat4_t const *model
         } else {
             *global_matrix = *local_matrix;
         }
+        if (model->aim_node && node->node_id == model->aim_node->node_id)
+            MDLX_AimNode(model, model_matrix, node, global_matrix);
         if (node->flags & MDLXNODE_Billboarded) {
             mat4_t tmp1, tmp2;
             vec3_t pivot = { 0, 0, 0 };
@@ -1360,7 +1364,8 @@ mdxSampleBind_t MDLX_BindPoseSample(mdxPose_t const *pose, uint32_t *palette) {
     mdxPoseSample_t *sample = NULL, *empty = NULL;
     pose_samples.last = NULL;
     deferred_pose_sample.sample = NULL;
-    if (!view_pose_cache.active || !entity_global_time_valid || !tr.viewDef.time || model->num_nodes <= 0) {
+    if (!view_pose_cache.active || !entity_global_time_valid || !tr.viewDef.time || model->num_nodes <= 0 ||
+        MDLX_AimActive(model)) {
         MDLX_BindBoneMatrices(model, pose->transform, pose->frame, pose->oldframe);
         return MDLX_SAMPLE_BOUND;
     }

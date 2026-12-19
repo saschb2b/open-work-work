@@ -7589,3 +7589,4 @@ TEST(renderer_model, mdlx_release_ignores_null_model) {
 }
 
 #include "tests/test_renderer_fps_opts.inc"
+#include "tests/test_renderer_aim.inc"

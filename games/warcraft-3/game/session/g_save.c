@@ -293,7 +293,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 153 stores unified consecutive script_id across all agent handles and JSVM 18 (native 293). */
 /* Browser version 154 stores the handle number each player got on first use and JSVM 19 (native 294). */
 /* Browser version 155 saves the ids groups sort units by (native 295). */
-static uint32_t const save_version = 155;
+/* Browser version 156 grows the raw entity record by entityState_t.look_at (native 296). */
+static uint32_t const save_version = 156;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -525,7 +526,8 @@ static uint32_t const save_version = 155;
 /* Version 293 stores unified consecutive script_id across all agent handles and JSVM 18 (#1917). */
 /* Version 294 stores the handle number each player got on first use and JSVM 19 (#2897). */
 /* Version 295 saves the ids groups sort units by (#2035). */
-static uint32_t const save_version = 295;
+/* Version 296 grows the raw entity record by entityState_t.look_at (#2900). */
+static uint32_t const save_version = 296;
 
 #endif
 

@@ -253,6 +253,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Attack reaction delay: the random `ReactionDelay` wait before an Attack order acts, which orders wait, the probes | [docs/games/warcraft-3/attack-reaction-delay.md](games/warcraft-3/attack-reaction-delay.md) |
 | Fleeing a hit: a unit that cannot answer a hit takes an Attack order 300 straight away from the hitter; who runs, the probes | [docs/games/warcraft-3/flee-when-hit.md](games/warcraft-3/flee-when-hit.md) |
 | Unit facing: the gameplay facing (`edict_t.facing`) and the drawn one (`s.angle`, `GetUnitFacing`), the `orientInterp` curve and its exe addresses | [docs/games/warcraft-3/unit-facing.md](games/warcraft-3/unit-facing.md) |
+| Turret heads: which units turn the model bone `bone_turret` to their target, how fast, `entityState_t.look_at` and its exe addresses | [docs/games/warcraft-3/turret-heads.md](games/warcraft-3/turret-heads.md) |
 | Formation movement: the player's on/off preference (minimap button, Alt-F), Alt flipping one order, the Options toggle row | [docs/games/warcraft-3/formation-movement.md](games/warcraft-3/formation-movement.md) |
 | Formation ranks: where each UnitData formation rank of a mixed group stands (melee in front), columns, rank gap, centre, measured in 1.29.2 | [docs/games/warcraft-3/formation-ranks.md](games/warcraft-3/formation-ranks.md) |
 | How two groups crossing head-on pass each other: the side a blocked walker takes, measured against 1.29.2 | [docs/games/warcraft-3/group-crossing.md](games/warcraft-3/group-crossing.md) |

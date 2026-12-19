@@ -69,9 +69,10 @@ in `s_attack.c` tests it wherever a swing starts:
   damage point, if it is in range.
 - **Units that do not turn attack in any direction.** A structure
   (`AI_IMMOBILE`; a rooted Ancient unless Root's turning flag is set,
-  `unit_canface()`) and a row without `turnRate` in `UnitData.slk`. In 1.29.2
-  those rows are every structure and the wards (Serpent Wards, Sentry and
-  Healing Wards and the like); no mobile fighter lacks one.
+  `unit_canface()`) and a type without base speed, which has no Move ability in
+  1.29.2 ([turret heads](turret-heads.md)): every stock ward. Ours also lets a
+  row without `turnRate` attack at once. A map's Rifleman with speed and no turn
+  rate turned 3 degrees in 2 s in 1.29.2 and did not fire (#2939).
 - **Attack Ground** turns to its point the same way before the first shot.
 
 Spells turn the same way, to a tighter 11.7 degrees, before their cast point

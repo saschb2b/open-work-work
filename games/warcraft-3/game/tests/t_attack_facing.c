@@ -243,8 +243,8 @@ TEST(wc3_attack_facing, the_next_swing_waits_for_the_turn_too) {
     af_end(&fix);
 }
 
-/* A structure never turns (the fixture's Town Hall with a tower's weapon), and neither does a row without turnRate
- * such as a Serpent Ward: both attack at once. */
+/* A structure never turns (the fixture's Town Hall with a tower's weapon), and neither does a type without speed such
+ * as a Serpent Ward, whose spawn sets AI_IMMOBILE (tools/parity/probes/no-move-units.j): both attack at once. */
 TEST(wc3_attack_facing, a_tower_and_a_ward_attack_behind_them_at_once) {
     afFix_t fix;
     edict_t *tower, *ward;
@@ -260,8 +260,9 @@ TEST(wc3_attack_facing, a_tower_and_a_ward_attack_behind_them_at_once) {
     T_EQ(af_attack_tick(tower, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);
     T_FEQ(tower->facing, 0.0f, 0.001f);
     ward = af_attacker(&fix, AF('o','s','p','1'), 0.0f, 0.0f, true);
-    T_ASSERT(!(ward->aiflags & AI_IMMOBILE));
+    ward->aiflags |= AI_IMMOBILE;
     T_EQ(af_attack_tick(ward, af_unit(AF('h','f','o','o'), 0, AF_X - AF_FAR)), 1);
+    T_FEQ(ward->facing, 0.0f, 0.001f);
     af_end(&fix);
 }
 

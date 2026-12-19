@@ -845,7 +845,7 @@ static void MDLX_BakePickMotion(mdxModel_t *model) {
     model->has_bone_rotation = false;
     FOR_LOOP(i, model->num_nodes) {
         mdxNode_t const *node = model->node_list[i];
-        if (node->rotation && node->rotation->keyframeCount > 0) model->has_bone_rotation = true;
+        if ((node->rotation && node->rotation->keyframeCount > 0) || node == model->aim_node) model->has_bone_rotation = true;
         if (node->translation && node->translation->datatype == TDATA_FLOAT3) {
             uint32_t const stride = GetModelKeyFrameSize(node->translation->datatype, node->translation->linetype);
             float max_mag = 0.0f;
@@ -880,8 +880,10 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
     /* Billboarded nodes face the camera through each instance's own transform; so do their descendants. */
     model->num_view_nodes = 0;
     model->num_trs_nodes = 0;
+    model->aim_node = NULL;
     FOR_LOOP(i, model->num_nodes) {
         mdxNode_t *node = model->node_list[i];
+        if (!model->aim_node && !strncasecmp(node->name, MDX_AIM_BONE, sizeof(node->name))) model->aim_node = node;
         node->flags &= ~(MDLXNODE_ViewDependent | MDLXNODE_CachedTrs);
         mdxNode_t const *up = node;
         for (uint32_t steps = 0; up && steps < MDX_MAX_NODES; steps++) { /* bounded: a parent cycle ends it */
