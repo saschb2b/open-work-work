@@ -621,6 +621,7 @@ TEST(wc3_ancient_root, command_rejects_blocked_placement_and_keeps_cursor_active
     T_EQ(G_EvaluateRootPlacement(unit, &requested, &snapped), PLACE_OK);
     ancient_begin_root_placement(player, unit);
     blocker = alloc_test_unit(MAKEFOURCC('h','f','o','o'), snapped.x, snapped.y);
+    blocker->s.player = 1; /* one of its own walks off (wc3_root_order) */
     blocker->svflags |= SVF_MONSTER;
     blocker->movetype = MOVETYPE_STEP;
     blocker->collision = 16.0f;

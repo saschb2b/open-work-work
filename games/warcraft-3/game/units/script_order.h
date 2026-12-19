@@ -6,6 +6,7 @@
 
 bool G_ScriptOrderActive(void);
 bool G_ScriptGroupTargetActive(void);
+void G_RecordPointOrder(edict_t *unit, uint32_t id, vec2_t const *point);
 void G_RecordNonpointOrder(edict_t *unit, uint32_t id, edict_t *target);
 bool G_CutChannelForOrder(edict_t *unit); /* false: an ENDCAST trigger killed or removed the unit */
 bool G_OrderHoldsAcquire(edict_t const *unit); /* the order an instant cast, toggle or bare order ends (#1521) */

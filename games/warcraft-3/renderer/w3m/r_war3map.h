@@ -113,6 +113,7 @@ war3mapVertex_t const *GetWar3MapVertex(war3map_t const *terrain, uint32_t x, ui
 uint32_t GetTile(war3mapVertex_t const *mv, uint32_t ground);
 float GetWar3MapVertexHeight(war3mapVertex_t const *vert);
 float GetWar3MapVertexWaterLevel(war3mapVertex_t const *vert);
+bool R_W3WaterAtPoint(vec2_t const *point, float *surface);
 void GetTileVertices(uint32_t x, uint32_t y, war3map_t const *terrain, war3mapVertex_t *vertices);
 void SetTileUV(war3mapVertex_t const *mv, uint32_t tile, vertex_t *vertices, texture_t const *texture);
 uint32_t GetTileRamps(war3mapVertex_t const *vertices);

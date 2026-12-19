@@ -188,22 +188,21 @@ typedef struct {
     float start_r, start_g, start_b, start_a;
     float middle_r, middle_g, middle_b, middle_a;
     float end_r, end_g, end_b, end_a;
-    int water;
-    cstring_t sound;
+    cstring_t water, sound;
     texture_t const *texture;
-    bool texture_attempted, unsupported_warned, atlas_warned, zero_duration_warned;
+    bool texture_attempted, unsupported_warned, atlas_warned;
 } wc3SplatData_t;
 typedef struct {
     cstring_t name;
     cstring_t dir;
     cstring_t file;
-    cstring_t blend_mode, sound;
+    cstring_t blend_mode;
     float scale, birth_time, pause_time, decay_time;
     float start_r, start_g, start_b, start_a;
     float middle_r, middle_g, middle_b, middle_a;
     float end_r, end_g, end_b, end_a;
     texture_t const *texture;
-    bool texture_attempted, unsupported_warned, zero_duration_warned;
+    bool texture_attempted;
 } wc3UberSplatData_t;
 
 typedef struct {
@@ -272,7 +271,7 @@ static slkField_t const splat_data_schema[] = {
     { "EndG", offsetof(wc3SplatData_t, end_g), STB_SLK_FLOAT },
     { "EndB", offsetof(wc3SplatData_t, end_b), STB_SLK_FLOAT },
     { "EndA", offsetof(wc3SplatData_t, end_a), STB_SLK_FLOAT },
-    { "Water", offsetof(wc3SplatData_t, water), STB_SLK_INT },
+    { "Water", offsetof(wc3SplatData_t, water), STB_SLK_STR },
     { "Sound", offsetof(wc3SplatData_t, sound), STB_SLK_STR },
     { NULL, 0, 0 },
 };
@@ -298,7 +297,6 @@ static slkField_t const uber_splat_data_schema[] = {
     { "EndG", offsetof(wc3UberSplatData_t, end_g), STB_SLK_FLOAT },
     { "EndB", offsetof(wc3UberSplatData_t, end_b), STB_SLK_FLOAT },
     { "EndA", offsetof(wc3UberSplatData_t, end_a), STB_SLK_FLOAT },
-    { "Sound", offsetof(wc3UberSplatData_t, sound), STB_SLK_STR },
     { NULL, 0, 0 },
 };
 static wc3UberSplatData_t *uber_splat_rows; static uint32_t uber_splat_count;
@@ -355,7 +353,9 @@ typedef struct {
 } wc3EventSpawn_t;
 static wc3EventSpawn_t event_spawns[WC3_EVENT_SPAWN_MAX];
 static uint32_t event_spawn_serial;
-#define WC3_EVENT_SPLAT_MAX 128 // effects; bounds transient SPL/FPT/UBR decals without heap growth
+#define WC3_EVENT_SPLAT_MAX 900 // SPL, FPT and UBR splats at once, the oldest goes first; of 2400 made at once 1.29.2 kept 898 (input-splat-water.j, s18)
+#define WC3_SPLAT_LIFT 2.0f // world units a stain lies above its event node: 1.29.2 shows one whose node is 2 under the ground and hides one at 2.5
+#define WC3_SPLAT_RAISED 20.0f // world units; a stain higher above the ground is drawn after the models, of which one may carry it; stock nodes reach 18 in a footprint
 #define WC3_EVENT_MAX_DEPTH 4 // model levels; caps recursive SPN child-event graphs
 typedef enum { WC3_EVENT_SPLAT_SPLAT, WC3_EVENT_SPLAT_UBER } wc3EventSplatKind_t;
 typedef struct { float r, g, b, a; } wc3SplatColorValue_t;
@@ -365,15 +365,16 @@ typedef struct {
     wc3SplatData_t *splat_row;
     wc3UberSplatData_t *uber_row;
     vec2_t origin;
-    float angle; /* radians, of the picture of a SplatData row; an ubersplat is never turned */
+    float z, angle; /* of a SplatData row: its height and the radians its picture is turned by; an ubersplat has neither */
     uint32_t start_time, serial;
     bool active;
+    bool raised; /* on a bridge or in the air, see WC3_SPLAT_RAISED */
 } wc3EventSplat_t;
 static wc3EventSplat_t event_splats[WC3_EVENT_SPLAT_MAX];
 static uint32_t event_splat_serial;
 static void R_W3DrawEventSpawns(bool entity_camera, model_t const *source_model, uintptr_t source_instance_id);
 static bool event_splat_batch_active;
-static void R_W3DrawEventSplats(void);
+static void R_W3DrawEventSplats(bool raised);
 static bool R_W3RenderEventSplat(wc3EventSplat_t *splat);
 static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params);
 static bool R_W3EventWarningShouldLog(cstring_t kind, cstring_t name);
@@ -754,23 +755,12 @@ static bool R_W3SplatBlendKnown(wc3SplatData_t const *row) {
     return !row->blend_mode || !row->blend_mode[0] || !strcmp(row->blend_mode, "0") || R_W3SplatAdditive(row);
 }
 
-/* TODO: Repeat counts, water placement, and row sounds need verified retail contracts. Preserve them and warn once
- * instead of silently pretending the implemented atlas/lifetime subset is complete. */
+/* TODO: BlendMode 2 to 4 is not drawn yet, so such a row blends and warns once. */
 static void R_W3WarnUnsupportedSplatFields(wc3SplatData_t *row) {
-    if (!row || row->unsupported_warned) return;
-    if (!row->lifespan_repeat && !row->decay_repeat && !row->water &&
-        !R_W3SplatHasSound(row->sound) && R_W3SplatBlendKnown(row)) return;
+    if (!row || row->unsupported_warned || R_W3SplatBlendKnown(row)) return;
     row->unsupported_warned = true;
-    fprintf(stderr, "WC3 renderer: SplatData '%s' uses unsupported retained fields\n",
-            row->name ? row->name : "(unnamed)");
-}
-
-static void R_W3WarnZeroSplatLifetime(wc3SplatData_t *row) {
-    if (!row || row->zero_duration_warned || row->lifespan > 0.0f || row->decay_time > 0.0f) return;
-    row->zero_duration_warned = true;
-    if (R_W3EventWarningShouldLog("zero-splat-lifetime", row->name ? row->name : "(unnamed)"))
-        fprintf(stderr, "WC3 renderer: SplatData '%s' has zero lifetime; one-frame display is unverified\n",
-                row->name ? row->name : "(unnamed)");
+    fprintf(stderr, "WC3 renderer: SplatData '%s' has the unsupported BlendMode '%s'\n",
+            row->name ? row->name : "(unnamed)", row->blend_mode);
 }
 
 static void R_W3FreeUberSplatData(void) {
@@ -793,23 +783,6 @@ static texture_t const *R_W3UberSplatTexture(wc3UberSplatData_t *row) {
     return R_W3LoadSplatTexture(&MAKE(wc3SplatTextureParams_t,
         .family = "UberSplatData", .name = row->name, .dir = row->dir, .file = row->file,
         .texture = &row->texture, .attempted = &row->texture_attempted));
-}
-
-/* TODO: the optional Sound field needs a verified retail audio mapping. */
-static void R_W3WarnUnsupportedUberSplatFields(wc3UberSplatData_t *row) {
-    if (!row || row->unsupported_warned || !R_W3SplatHasSound(row->sound)) return;
-    row->unsupported_warned = true;
-    fprintf(stderr, "WC3 renderer: UberSplatData '%s' uses the unsupported field Sound\n",
-            row->name ? row->name : "(unnamed)");
-}
-
-static void R_W3WarnZeroUberSplatLifetime(wc3UberSplatData_t *row) {
-    if (!row || row->zero_duration_warned || row->birth_time > 0.0f ||
-        row->pause_time > 0.0f || row->decay_time > 0.0f) return;
-    row->zero_duration_warned = true;
-    if (R_W3EventWarningShouldLog("zero-uber-splat-lifetime", row->name ? row->name : "(unnamed)"))
-        fprintf(stderr, "WC3 renderer: UberSplatData '%s' has zero lifetime; one-frame display is unverified\n",
-                row->name ? row->name : "(unnamed)");
 }
 
 static void R_W3ClearEventSplats(void) {
@@ -1893,7 +1866,7 @@ void R_DrawWorld(void) {
      * terrain update above, but do not replay world decals or child effects
      * into those views; both belong to the actual scene's solid pass. */
     if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
-    R_W3DrawEventSplats();
+    R_W3DrawEventSplats(false);
     R_W3DrawEventSpawns(false, NULL, 0);
 }
 
@@ -1944,6 +1917,7 @@ static uint32_t test_wc3_alpha_model_skips;
 
 void R_DrawAlphaSurfaces(void) {
     if (!(tr.viewDef.rdflags & RDF_NOWORLDMODEL)) {
+        R_W3DrawEventSplats(true);
         _W3M_DrawAlphaSurfaces();
         R_LightningDraw();
         R_WeatherEmit();
@@ -2377,48 +2351,44 @@ static wc3EventFamily_t const *R_W3EventFamily(mdxEvent_t const *event) {
     return NULL;
 }
 
-/* Resolve one crossed SND key through AnimLookups/AnimSounds and play it at the event-node world position. */
-static void R_W3EmitSoundEvent(wc3EventParams_t const *params, uint32_t key) {
-    char id[sizeof(params->event->node.name) + 1];
-    cstring_t label;
-    wc3AnimSound_t const *row;
-    uint32_t count, pick;
+/* Play a name of AnimLookups, from an SND key or from the Sound of a splat's row, at a place; without one it is a sound of
+ * the interface. */
+static void R_W3PlayAnimSound(wc3EventParams_t const *params, cstring_t id, uint32_t key, vec3_t const *origin) {
+    cstring_t const label = R_W3AnimLookupLabel(id);
+    wc3AnimSound_t const *row = R_W3AnimSound(label ? label : id);
+    uint32_t count;
     char path[512];
-    vec3_t origin;
 
-    if (!params || !params->entity || !params->model || !params->event || !params->transform ||
-        !params->family ||
-        !MDLX_EventObjectId(params->event, params->family->prefix, id, sizeof(id))) return;
-    label = R_W3AnimLookupLabel(id);
-    row = R_W3AnimSound(label ? label : id);
     if (!row) {
         if (R_W3EventWarningShouldLog("missing-animation-sound", id))
-            fprintf(stderr, "WC3 renderer: MDX SND event '%s' has no AnimSounds row\n", id);
+            fprintf(stderr, "WC3 renderer: MDX %s event's sound '%s' has no AnimSounds row\n", params->family->prefix, id);
         return;
     }
     if (!(count = R_W3SoundVariantCount(row))) {
         if (R_W3EventWarningShouldLog("empty-animation-sound", id))
-            fprintf(stderr, "WC3 renderer: MDX SND event '%s' has no sound variants\n", id);
+            fprintf(stderr, "WC3 renderer: MDX %s event's sound '%s' has no variants\n", params->family->prefix, id);
         return;
     }
-    pick = R_W3PresentationPick(params->entity->number, key, tr.viewDef.time, count);
-    if (!R_W3SoundPath(row, pick, path, sizeof(path))) {
+    if (!R_W3SoundPath(row, R_W3PresentationPick(params->entity->number, key, tr.viewDef.time, count), path, sizeof(path))) {
         if (R_W3EventWarningShouldLog("invalid-animation-sound-path", id))
-            fprintf(stderr, "WC3 renderer: MDX SND event '%s' has an invalid AnimSounds path\n", id);
+            fprintf(stderr, "WC3 renderer: MDX %s event's sound '%s' has an invalid AnimSounds path\n", params->family->prefix, id);
         return;
     }
+    ri.PlaySoundAt(path, origin, MAX(0.0f, MIN(1.0f, row->volume / 127.0f)));
+}
+
+/* Resolve one crossed SND key through AnimLookups/AnimSounds and play it at the event-node world position. */
+static void R_W3EmitSoundEvent(wc3EventParams_t const *params, uint32_t key) {
+    char id[sizeof(params->event->node.name) + 1];
+    mat4_t event_transform;
+
+    if (!params || !params->entity || !params->model || !params->event || !params->transform ||
+        !params->family ||
+        !MDLX_EventObjectId(params->event, params->family->prefix, id, sizeof(id))) return;
     /* Glue panels and other UI sprites live in screen space, so their SND keys are interface sounds. */
-    if (params->ui_sprite) {
-        ri.PlaySoundAt(path, NULL, MAX(0.0f, MIN(1.0f, row->volume / 127.0f)));
-        return;
-    }
-    {
-        mat4_t event_transform;
-        if (!MDLX_EventWorldTransform(params->model, params->event, params->entity,
-                                      params->transform, &event_transform)) return;
-        origin = MAKE(vec3_t, event_transform.v[12], event_transform.v[13], event_transform.v[14]);
-    }
-    ri.PlaySoundAt(path, &origin, MAX(0.0f, MIN(1.0f, row->volume / 127.0f)));
+    if (params->ui_sprite) R_W3PlayAnimSound(params, id, key, NULL);
+    else if (MDLX_EventWorldTransform(params->model, params->event, params->entity, params->transform, &event_transform))
+        R_W3PlayAnimSound(params, id, key, &MAKE(vec3_t, event_transform.v[12], event_transform.v[13], event_transform.v[14]));
 }
 
 /* Reuse an inactive SPN slot, or the oldest transient when the bounded pool is full. */
@@ -2584,6 +2554,17 @@ static int R_W3SplatAtlasFrame(int start, int end, float progress) {
     return (int)(start <= end ? (int64_t)start + step : (int64_t)start - step);
 }
 
+/* The pictures of a phase run `repeat` times through it while its colour goes once: the water rows of blood go 60 times
+ * through theirs in 30 seconds. With 0 times 1.29.2 shows the decay's last picture all along (#3152). */
+static int R_W3SplatFrame(wc3SplatData_t const *row, bool decays, float progress) {
+    int const repeat = decays ? row->decay_repeat : row->lifespan_repeat;
+    float const at = progress * repeat;
+    if (repeat <= 0) return row->uv_decay_end;
+    progress = progress < 1 ? at - floorf(at) : 1;
+    return decays ? R_W3SplatAtlasFrame(row->uv_decay_start, row->uv_decay_end, progress)
+                  : R_W3SplatAtlasFrame(row->uv_lifespan_start, row->uv_lifespan_end, progress);
+}
+
 static bool R_W3SplatAtlasValid(wc3SplatData_t *row) {
     int64_t frame_count;
 
@@ -2620,8 +2601,22 @@ static float R_W3SplatAngle(wc3EventParams_t const *params) {
     return (worn ? 0 : atan2f(m->v[1], m->v[0])) - (float)M_PI / 2;
 }
 
-/* Snapshot an SPL/FPT event into a terrain-conforming, renderer-owned SplatData transient. */
-static void R_W3EmitSplatEvent(wc3EventParams_t const *params) {
+/* Fix (#3152): a stain always used its own row and lay on the ground. In 1.29.2 an event node below the surface of the
+ * water leaves the row that Water names instead, on the surface: splashes for footprints, pools for blood. Water that
+ * names no row leaves nothing. The art a script makes at a point stands on the surface, so its stains stay dry. */
+static wc3SplatData_t *R_W3SplatInWater(wc3SplatData_t *row, vec3_t *at) {
+    float surface;
+    if (!R_W3WaterAtPoint(&MAKE(vec2_t, at->x, at->y), &surface) || at->z >= surface) return row;
+    wc3SplatData_t *wet = row->water ? R_W3SplatData(row->water) : NULL;
+    if (!wet && R_W3EventWarningShouldLog("missing-splat-water-row", row->name))
+        fprintf(stderr, "WC3 renderer: SplatData '%s' names the missing row '%s' as its Water\n", row->name,
+                row->water ? row->water : "");
+    at->z = surface;
+    return wet;
+}
+
+/* Snapshot an SPL/FPT event into a level, renderer-owned SplatData transient at its node's height, and play its row's Sound. */
+static void R_W3EmitSplatEvent(wc3EventParams_t const *params, uint32_t key) {
     char id[sizeof(params->event->node.name) + 1];
     wc3SplatData_t *row;
     wc3EventSplat_t *splat;
@@ -2637,14 +2632,6 @@ static void R_W3EmitSplatEvent(wc3EventParams_t const *params) {
                     params->family->prefix, id);
         return;
     }
-    if (!R_W3SplatAtlasValid(row)) return;
-    if (row->scale <= 0.0f) {
-        if (R_W3EventWarningShouldLog("invalid-splat-scale", id))
-            fprintf(stderr, "WC3 renderer: SplatData '%s' has invalid scale %.3f\n", id, row->scale);
-        return;
-    }
-    R_W3WarnUnsupportedSplatFields(row);
-    if (!R_W3SplatTexture(row)) return;
     if (!MDLX_EventWorldTransform(params->model, params->event, params->entity,
                                   params->transform, &event_transform)) {
         if (R_W3EventWarningShouldLog("splat-transform", id))
@@ -2652,17 +2639,30 @@ static void R_W3EmitSplatEvent(wc3EventParams_t const *params) {
                     params->family->prefix, id);
         return;
     }
+    vec3_t at = { event_transform.v[12], event_transform.v[13], event_transform.v[14] };
+    if (!(row = R_W3SplatInWater(row, &at))) return;
+    if (R_W3SplatHasSound(row->sound)) R_W3PlayAnimSound(params, row->sound, key, &at);
+    if (!R_W3SplatAtlasValid(row)) return;
+    if (row->scale <= 0.0f) {
+        if (R_W3EventWarningShouldLog("invalid-splat-scale", row->name))
+            fprintf(stderr, "WC3 renderer: SplatData '%s' has invalid scale %.3f\n", row->name, row->scale);
+        return;
+    }
+    R_W3WarnUnsupportedSplatFields(row);
+    if (!R_W3SplatTexture(row)) return;
     splat = R_W3AllocEventSplat();
     *splat = (wc3EventSplat_t){
         .kind = WC3_EVENT_SPLAT_SPLAT,
         .splat_row = row,
-        .origin = MAKE(vec2_t, event_transform.v[12], event_transform.v[13]),
+        .origin = MAKE(vec2_t, at.x, at.y),
+        .z = at.z + WC3_SPLAT_LIFT,
         .angle = R_W3SplatAngle(params),
         .start_time = tr.viewDef.time,
         .serial = ++event_splat_serial,
         .active = true,
+        .raised = at.z > R_W3TerrainHeightAtPoint(at.x, at.y) + WC3_SPLAT_RAISED,
     };
-    R_W3RenderEventSplat(splat);
+    if (!splat->raised) R_W3RenderEventSplat(splat); /* its pass is over; the one of the raised ones comes */
 }
 
 /* Snapshot a UBR event into a renderer-owned UberSplatData lifetime transient. */
@@ -2686,7 +2686,6 @@ static void R_W3EmitUberSplatEvent(wc3EventParams_t const *params) {
             fprintf(stderr, "WC3 renderer: UberSplatData '%s' has invalid scale %.3f\n", id, row->scale);
         return;
     }
-    R_W3WarnUnsupportedUberSplatFields(row);
     if (!R_W3UberSplatTexture(row)) return;
     if (!MDLX_EventWorldTransform(params->model, params->event, params->entity,
                                   params->transform, &event_transform)) {
@@ -2706,7 +2705,8 @@ static void R_W3EmitUberSplatEvent(wc3EventParams_t const *params) {
     R_W3RenderEventSplat(splat);
 }
 
-/* Render one retained SPL/FPT/UBR transient from its authored timing and captured position. */
+/* Render one retained SPL/FPT/UBR transient from its authored timing and captured position. One without a Lifespan or a
+ * Decay, and an ubersplat without any time, stays in 1.29.2; here until the pool needs its slot (#3152). */
 static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
     uint32_t elapsed;
 
@@ -2723,11 +2723,10 @@ static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
         vec2_t mins, maxs;
 
         if (!row || !(texture = R_W3SplatTexture(row))) { splat->active = false; return false; }
-        R_W3WarnZeroSplatLifetime(row);
         life_ms = MAX(0.0f, row->lifespan) * 1000.0f;
         decay_ms = MAX(0.0f, row->decay_time) * 1000.0f;
         total_ms = life_ms + decay_ms;
-        if (total_ms > 0.0f && (float)elapsed >= total_ms) { splat->active = false; return false; }
+        if (life_ms > 0.0f && decay_ms > 0.0f && (float)elapsed >= total_ms) { splat->active = false; return false; }
 
         start_color = R_W3SplatColor(&MAKE(wc3SplatColorValue_t, .r = row->start_r, .g = row->start_g,
             .b = row->start_b, .a = row->start_a));
@@ -2738,21 +2737,20 @@ static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
         if (life_ms > 0.0f && (float)elapsed < life_ms) {
             phase_progress = (float)elapsed / life_ms;
             color = R_W3LerpSplatColor(start_color, middle_color, phase_progress);
-            frame = R_W3SplatAtlasFrame(row->uv_lifespan_start, row->uv_lifespan_end, phase_progress);
+            frame = R_W3SplatFrame(row, false, phase_progress);
         } else {
-            phase_progress = decay_ms > 0.0f ? ((float)elapsed - life_ms) / decay_ms : 1.0f;
+            phase_progress = life_ms > 0.0f && decay_ms > 0.0f ? ((float)elapsed - life_ms) / decay_ms : 0.0f;
             color = R_W3LerpSplatColor(middle_color, end_color, phase_progress);
-            frame = R_W3SplatAtlasFrame(row->uv_decay_start, row->uv_decay_end, phase_progress);
+            frame = R_W3SplatFrame(row, true, phase_progress);
         }
         uv = R_W3SplatAtlasUV(row, frame);
         mins = MAKE(vec2_t, splat->origin.x - row->scale, splat->origin.y - row->scale);
         maxs = MAKE(vec2_t, splat->origin.x + row->scale, splat->origin.y + row->scale);
         rectSplatParams_t params = { .mins = &mins, .maxs = &maxs, .uv_mins = &uv.mins,
             .uv_maxs = &uv.maxs, .texture = texture, .shader = R_SPLAT_SHADER(&tr.shader_default), .color = color,
-            .additive = R_W3SplatAdditive(row), .angle = splat->angle };
+            .additive = R_W3SplatAdditive(row), .level = true, .z = splat->z, .angle = splat->angle };
         if (event_splat_batch_active) R_AddRectSplatUV(&params);
         else R_RenderRectSplatUV(&params);
-        if (total_ms <= 0.0f) splat->active = false;
         return true;
     } else {
         wc3UberSplatData_t *row = splat->uber_row;
@@ -2761,7 +2759,6 @@ static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
         color32_t start_color, middle_color, end_color, color;
 
         if (!row || !(texture = R_W3UberSplatTexture(row))) { splat->active = false; return false; }
-        R_W3WarnZeroUberSplatLifetime(row);
         birth_ms = MAX(0.0f, row->birth_time) * 1000.0f;
         pause_ms = MAX(0.0f, row->pause_time) * 1000.0f;
         decay_ms = MAX(0.0f, row->decay_time) * 1000.0f;
@@ -2786,18 +2783,20 @@ static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
         } else {
             R_RenderSplat(&splat->origin, row->scale, texture, R_SPLAT_SHADER(&tr.shader_default), color);
         }
-        if (total_ms <= 0.0f) splat->active = false;
         return true;
     }
 }
 
-static void R_W3DrawEventSplats(void) {
-    if (tr.render_phase != RENDER_PHASE_SOLID || (tr.viewDef.rdflags & RDF_NOWORLDMODEL)) return;
+/* Stains on the ground lie under the shadows, so they come before the models. One on a bridge comes after them, because
+ * the bridge would cover it, and before the water. */
+static void R_W3DrawEventSplats(bool raised) {
+    if (tr.render_phase != (raised ? RENDER_PHASE_ALPHA : RENDER_PHASE_SOLID)) return;
+    if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
     /* This pass contains only splats: preserve slot order but merge adjacent
      * matching textures. Event emissions outside this pass stay immediate. */
     R_BeginSplatBatch(R_SPLAT_SHADER(&tr.shader_default));
     event_splat_batch_active = true;
-    FOR_LOOP(i, WC3_EVENT_SPLAT_MAX) R_W3RenderEventSplat(event_splats + i);
+    FOR_LOOP(i, WC3_EVENT_SPLAT_MAX) if (event_splats[i].raised == raised) R_W3RenderEventSplat(event_splats + i);
     event_splat_batch_active = false;
     R_EndSplatBatch();
 }
@@ -2880,7 +2879,7 @@ static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params) {
                 } else if (family->kind == WC3_EVENT_UBER_SPLAT) {
                     R_W3EmitUberSplatEvent(&event_params);
                 } else {
-                    R_W3EmitSplatEvent(&event_params);
+                    R_W3EmitSplatEvent(&event_params, key);
                 }
                 break;
             case WC3_EVENT_SPAWN:

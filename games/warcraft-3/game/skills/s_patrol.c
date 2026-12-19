@@ -1,8 +1,10 @@
 #include "s_skills.h"
+#include "units/script_order.h"
+#include "units/site_clear.h"
 
 /* Do not borrow a FIFO slot for an infinite Patrol. Remember one owner-
  * local continuation while accepted user commands execute at the leg boundary. */
-static void patrol_defer_after_queue(edict_t *ent) {
+void S_PatrolDefer(edict_t *ent) {
     unitOrders_t *orders = ent->orders;
     orders->patrol_resume_a = orders->patrol_a->s.origin2;
     orders->patrol_resume_b = orders->patrol_b->s.origin2;
@@ -34,6 +36,8 @@ bool G_ResumePatrolContinuation(edict_t *self) {
     orders->follow_target = NULL;
     orders->follow_target_spawn_time = 0;
     order_patrol_resume(self);
+    /* Fix (#3210): the patrol read as no order from here on. 1.29.2 reads 851991 again, without an issued event. */
+    G_RecordPointOrder(self, G_OrderId("patrol"), &b->s.origin2);
     return true;
 }
 
@@ -57,7 +61,7 @@ static void ai_patrol_walk(edict_t *ent) {
         ent->orders->patrol_target = ent->orders->patrol_target == ent->orders->patrol_a
             ? ent->orders->patrol_b : ent->orders->patrol_a;
         if (G_UnitQueuedOrderCount(ent)) {
-            patrol_defer_after_queue(ent);
+            S_PatrolDefer(ent);
             if (G_UnitStartNextQueuedOrder(ent)) return;
             ent->orders->patrol_resume_pending = false; /* invalid queued entries */
         }

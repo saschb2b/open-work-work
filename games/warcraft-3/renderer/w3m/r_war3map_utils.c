@@ -115,6 +115,18 @@ float GetWar3MapVertexWaterLevel(war3mapVertex_t const *vert) {
     return W3_WaterSurfaceHeight(vert->waterlevel, R_WaterStyle()->height);
 }
 
+/* The surface of the water at a point: the nearest corner's, where that one is wet and submerged, as for the art a script
+ * makes at a point (CM_W3LocationHeight). The dry half of a shore's cell has none (#3152). */
+bool R_W3WaterAtPoint(vec2_t const *point, float *surface) {
+    war3map_t const *map = tr.world;
+    if (!map || !map->vertices || !map->width || !map->height) return false;
+    float const x = (point->x - map->center.x) / TILE_SIZE + 0.5f, y = (point->y - map->center.y) / TILE_SIZE + 0.5f;
+    war3mapVertex_t const *corner = GetWar3MapVertex(map, (uint32_t)fminf(fmaxf(x, 0), map->width - 1),
+                                                     (uint32_t)fminf(fmaxf(y, 0), map->height - 1));
+    *surface = GetWar3MapVertexWaterLevel(corner);
+    return corner->water && *surface > GetWar3MapVertexHeight(corner);
+}
+
 void GetTileVertices(uint32_t x, uint32_t y, war3map_t const *war3Map, war3mapVertex_t *vertices) {
     vertices[0] = *GetWar3MapVertex(war3Map, x+1, y+1);
     vertices[1] = *GetWar3MapVertex(war3Map, x, y+1);

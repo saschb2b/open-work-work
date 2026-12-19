@@ -3723,6 +3723,7 @@ static void ai_follow_walk(edict_t *ent) {
         return;
     }
 
+    if (S_AttackFollowStrikes(ent, target)) return; /* a clicked attack on one that can be hit by now (#3082) */
     ent->goalentity = target;
     if (G_UnitIsStructure(target)) {
         follow_building(ent, target);

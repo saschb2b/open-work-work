@@ -1284,8 +1284,8 @@ CLIENTCOMMAND(Smart) {
          * names no widget and flashes nothing. Both are local to the issuing
          * player; the client's indicator event times the ring. */
         if (targeted) {
-            G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
-            G_AddTargetTint(target, client->ps.number);
+            S_FlashClickTarget(clent, target);
+            S_AttackClickError(clent, target, false);
         } else if (walked)
             G_SendPointConfirmation(clent, &click_point, false);
         G_QueueOrderSound(G_GetMainControllableUnit(client));

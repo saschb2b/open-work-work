@@ -886,9 +886,13 @@ edict_t *G_GetIssuedOrderTarget(edict_t const *self) {
     return target;
 }
 
-/* A published order restarts the unit's idle autocast scan a frame later: 1.29.2's Priest given healon at 1.00 s
- * ordered its Heal at about 1.14 s, off its 3 s scan (autocast-cadence.j, #1247). The scan ran on regardless before. */
-static void unit_restart_autocast_scan(edict_t *self) {
+/* A new order restarts the unit's idle autocast scan a frame later: 1.29.2's Priest given healon at 1.00 s ordered its
+ * Heal at about 1.14 s, off its 3 s scan (autocast-cadence.j, #1247). The scan ran on regardless before. */
+static void unit_record_order(edict_t *self, uint32_t order_id) {
+    issued_order_ids[self->s.number] = order_id;
+    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
+    issued_order_ended[self->s.number] = issued_order_point_valid[self->s.number] = issued_order_target_valid[self->s.number] = false;
+    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
     if (self->unit_state) self->unit_state->autocast_scan = level.time + FRAMETIME;
 }
 
@@ -902,17 +906,16 @@ void G_PublishPointOrderEvents(edict_t *self, uint32_t order_id, vec2_t const *p
     G_PublishEventWithPoint(&evt);
 }
 
+void G_RecordPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point) {
+    unit_record_order(self, order_id);
+    issued_order_points[self->s.number] = *point;
+    issued_order_point_valid[self->s.number] = true;
+}
+
 void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point,
                                uint32_t issuer_player, cstring_t debug_order) {
     if (!self || self->s.number >= MAX_ENTITIES || !point) return;
-    issued_order_ids[self->s.number] = order_id;
-    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
-    issued_order_ended[self->s.number] = false;
-    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
-    unit_restart_autocast_scan(self);
-    issued_order_target_valid[self->s.number] = false;
-    issued_order_points[self->s.number] = *point;
-    issued_order_point_valid[self->s.number] = true;
+    G_RecordPointOrder(self, order_id, point);
     if (WC3_TUTORIAL_DEBUG_ENABLED()) {
         fprintf(stderr,
                 "WC3_QUEST_ORDER publish event=POINT player=%u unit=%u id=%.4s order=\"%s\" order_id=%u point=(%.1f,%.1f)\n",
@@ -925,13 +928,7 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
 
 /* Store the actual order before either its queued or construction-scoped event sees it. */
 void G_RecordNonpointOrder(edict_t *self, uint32_t order_id, edict_t *target) {
-    issued_order_ids[self->s.number] = order_id;
-    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
-    issued_order_ended[self->s.number] = false;
-    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
-    unit_restart_autocast_scan(self);
-    issued_order_point_valid[self->s.number] = false;
-    issued_order_target_valid[self->s.number] = false;
+    unit_record_order(self, order_id);
     if (target && target->s.number < globals.num_edicts &&
         globals.edicts + target->s.number == target) {
         issued_order_target_numbers[self->s.number] = target->s.number;
@@ -1108,18 +1105,14 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
             if (S_UnitPolymorphed(self) || !G_DestructableAcceptsSmartAttack(self, target)) {
                 return false;
             }
-            return S_OrderAttack(self, target);
+            return S_OrderAttackOrFollow(self, target, true);
         }
         /* Target-owned Smart interactions run before relation-based attack/follow
          * fallback. The target ability owns validation and any persistent move. */
         if (S_UnitTargetAbilityOrder(target, self, order)) return true;
         if (S_SpellIsEnemy(self, target)) {
             if (S_UnitPolymorphed(self)) return false;
-            /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
-             * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
-            if ((!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
-                return order_follow(self, target), self->orders->follow_target == target;
-            return S_OrderAttack(self, target);
+            return S_OrderAttackOrFollow(self, target, true); /* one it cannot hit is followed (#1602, #3082) */
         }
         /* Fix (#3037): a script's group walks to nothing: it neither follows, boards nor repairs (script-group-orders.md). */
         if (G_ScriptGroupTargetActive()) return false;
@@ -1154,7 +1147,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (G_IsDestructable(target) && !G_DestructableCanBeAttackedBy(self, target)) {
             return false;
         }
-        return S_OrderAttack(self, target);
+        return S_OrderAttackOrFollow(self, target, false);
     }
     if (!strcmp(order, "militia") || !strcmp(order, "militiaoff")) {
         return S_MilitiaTargetOrder(self, order, target);

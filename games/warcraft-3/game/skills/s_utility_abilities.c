@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/site_clear.h"
 
 #define ID_CHARM MAKEFOURCC('A', 'N', 'c', 'h')
 #define ID_MOON_WELL MAKEFOURCC('A', 'm', 'b', 't')
@@ -609,13 +610,57 @@ static bool ancient_root_validate(edict_t *unit, vec2_t const *point, vec2_t *sn
     return unit && point && G_EvaluateRootPlacement(unit, point, snapped) == PLACE_OK;
 }
 
+/* Uprooted and free to take root: standing, walking, or on its way to another place. */
+static bool ancient_root_ready(edict_t const *unit) {
+    ancientRoot_t const *root = G_GetAncientRoot(unit);
+    return root && (root->mode == ANCIENT_UPROOTED || (root->mode == ANCIENT_ROOTING && root->approaching));
+}
+
+static void ancient_root_give_up(ancientRoot_t *root) {
+    root->mode = ANCIENT_UPROOTED;
+    root->approaching = false;
+    root->approach_goal = NULL;
+}
+
+static void ancient_root_blocked(edict_t const *unit) {
+    edict_t *player = G_GetPlayerEntityByNumber(unit->s.player);
+    if (player) G_ShowCommandErrorKey(player, "Cantroot", "Unable to root there.");
+}
+
+/* The point order "root": walks to the place on the grid and roots there (A_MOVE_ARRIVE). Fix (#3210): no script could
+ * root an Ancient, as only the player's click did this. 1.29.2 (input-root-order.j) raises the issued event for a place
+ * it cannot root on too, tells the owner and stops the Ancient; a rooted one refuses the order without an event. */
+static abilityOrderResult_t ancient_root_order(edict_t *unit, abilityCall_t const *call) {
+    ancientRoot_t *root = G_GetAncientRoot(unit);
+    vec2_t snapped;
+    if (strcmp(call->order, "root") || !ancient_root_ability(unit) || !ancient_root_ready(unit)) return ABILITY_ORDER_UNHANDLED;
+    if (!ancient_root_validate(unit, call->point, &snapped)) {
+        order_stop(unit);
+        G_PublishIssuedPointOrder(unit, G_OrderId(call->order), call->point, unit->s.player, call->order);
+        G_EndCurrentOrder(unit);
+        ancient_root_blocked(unit);
+        return ABILITY_ORDER_REJECTED;
+    }
+    root->destination = snapped;
+    root->mode = ANCIENT_ROOTING;
+    root->approaching = true;
+    order_move(unit, Waypoint_add(&snapped));
+    root->approach_goal = unit->goalentity;
+    root->approach_goal_spawn_time = unit->goalentity ? unit->goalentity->spawn_time : 0;
+    if (!unit->currentmove || unit->currentmove->proc != CAbilityMove || !unit->goalentity) {
+        ancient_root_give_up(root);
+        return ABILITY_ORDER_REJECTED;
+    }
+    G_ClearSite(unit, unit->class_id, &snapped);
+    return ABILITY_ORDER_ACCEPTED;
+}
+
+/* The click of the placement cursor gives the order at the place on the grid, as 1.29.2's event reads it. */
 static bool ancient_root_select_location(edict_t *clent, vec2_t const *point) {
     edict_t *unit;
-    ancientRoot_t *root;
     vec2_t snapped;
     if (!clent || !clent->client || !point || !(unit = G_GetMainSelectedUnit(clent->client)) ||
-        !G_UnitCanControl(clent->client, unit) || !ancient_root_ability(unit) ||
-        !(root = G_GetAncientRoot(unit)) || root->mode != ANCIENT_UPROOTED) {
+        !G_UnitCanControl(clent->client, unit) || !ancient_root_ability(unit) || !ancient_root_ready(unit)) {
         G_ShowCommandErrorKey(clent, "Cantrootunit", "Target is no longer rootable.");
         G_ClearRootPlacementCursor(clent);
         return false;
@@ -627,19 +672,7 @@ static bool ancient_root_select_location(edict_t *clent, vec2_t const *point) {
     G_ClearRootPlacementCursor(clent);
     clent->client->menu.on_location_selected = NULL;
     clent->client->menu.supports_order_queue = false;
-    root->destination = snapped;
-    root->mode = ANCIENT_ROOTING;
-    root->approaching = true;
-    order_move(unit, Waypoint_add(&snapped));
-    root->approach_goal = unit->goalentity;
-    root->approach_goal_spawn_time = unit->goalentity ? unit->goalentity->spawn_time : 0;
-    if (!unit->currentmove || unit->currentmove->proc != CAbilityMove || !unit->goalentity) {
-        root->mode = ANCIENT_UPROOTED;
-        root->approaching = false;
-        root->approach_goal = NULL;
-        return false;
-    }
-    return true;
+    return G_IssueUnitPointOrder(unit, "root", &snapped, false, clent->client->ps.number, 0.0f);
 }
 
 bool S_AncientRootPlacing(gameClient_t const *client) {
@@ -672,7 +705,7 @@ static void ancient_root_command(edict_t *clent) {
         S_AncientBeginMorph(unit, false);
         return;
     }
-    if (root->mode != ANCIENT_UPROOTED) return;
+    if (!ancient_root_ready(unit)) return;
     clent->client->menu.on_location_selected = ancient_root_select_location;
     G_ShowRootPlacementCursor(clent, unit);
 }
@@ -735,11 +768,8 @@ static void ancient_root_update(edict_t *unit) {
     if (root->mode == ANCIENT_ROOTING && root->approaching) {
         if (!unit->currentmove || unit->currentmove->proc != CAbilityMove ||
             unit->goalentity != root->approach_goal || !unit->goalentity ||
-            unit->goalentity->spawn_time != root->approach_goal_spawn_time) {
-            root->mode = ANCIENT_UPROOTED;
-            root->approaching = false;
-            root->approach_goal = NULL;
-        }
+            unit->goalentity->spawn_time != root->approach_goal_spawn_time)
+            ancient_root_give_up(root);
         return;
     }
     if (root->mode == ANCIENT_ROOTING || root->mode == ANCIENT_UPROOTING) {
@@ -772,6 +802,10 @@ BZ_ABILITY_PROC(CAbilityRoot) {
         return false;
     }
     switch (msg) {
+    case A_POINT_ORDER:
+        if (!ent || !call || !call->order || !call->point) return ABILITY_ORDER_UNHANDLED;
+        if (!root || root->mode == ANCIENT_ROOT_UNINITIALIZED) ancient_root_update(ent);
+        return ancient_root_order(ent, call);
     case A_COMMAND: ancient_root_command(call && call->entity ? call->entity : ent); return true;
     case A_UPDATE: ancient_root_update(ent); return true;
     case A_MOVE_LEAVE:
@@ -784,11 +818,8 @@ BZ_ABILITY_PROC(CAbilityRoot) {
             M_SetShadow(ent, root->mode == ANCIENT_ROOTED);
         }
         if (ent && root && root->mode == ANCIENT_ROOTING && root->approaching &&
-            call && call->next_move_proc != CAbilityMove) {
-            root->mode = ANCIENT_UPROOTED;
-            root->approaching = false;
-            root->approach_goal = NULL;
-        }
+            call && call->next_move_proc != CAbilityMove)
+            ancient_root_give_up(root);
         return false;
     case A_MOVE_ARRIVE:
         if (ent && root && root->mode == ANCIENT_ROOTING && root->approaching &&
@@ -796,16 +827,13 @@ BZ_ABILITY_PROC(CAbilityRoot) {
             ent->goalentity->spawn_time == root->approach_goal_spawn_time) {
             if (Vector2_distance(&ent->s.origin2, &root->destination) > 1.0f ||
                 !ancient_root_validate(ent, &root->destination, &root->destination)) {
-                root->mode = ANCIENT_UPROOTED;
-                root->approaching = false;
-                root->approach_goal = NULL;
-                {
-                    edict_t *player = G_GetPlayerEntityByNumber(ent->s.player);
-                    if (player) G_ShowCommandErrorKey(player, "Cantroot", "Unable to root there.");
-                }
+                ancient_root_give_up(root);
+                ancient_root_blocked(ent);
                 return false;
             }
             root->approach_goal = NULL;
+            ancient_root_restore_pathing(ent); /* the footprint its own units leave while it roots */
+            G_DisplaceBuildOccupants(ent, ent);
             S_AncientBeginMorph(ent, true);
             return true;
         }
