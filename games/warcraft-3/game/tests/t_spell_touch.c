@@ -14,9 +14,9 @@
 bool check_jass(cstring_t func);
 
 static char const spt_rows[] =
-    "ID;PWXL;N;E\nB;X11;Y21;D0\n"
+    "ID;PWXL;N;E\nB;X12;Y21;D0\n"
     "C;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Dur1\"\nC;X5;K\"HeroDur1\"\nC;X6;K\"Rng1\"\nC;X7;K\"Area1\"\n"
-    "C;X8;K\"DataA1\"\nC;X9;K\"DataB1\"\nC;X10;K\"BuffID1\"\nC;X11;K\"levels\"\n"
+    "C;X8;K\"DataA1\"\nC;X9;K\"DataB1\"\nC;X10;K\"BuffID1\"\nC;X11;K\"levels\"\nC;X12;K\"DataC1\"\n"
 #define SPT_ROW(Y, CODE, AREA, A, B, BUFF) \
     "C;Y" #Y ";X1;K\"" CODE "\"\nC;X2;K\"" CODE "\"\nC;X3;K\"ground,enemy,friend,neutral\"\nC;X4;K60\nC;X5;K60\nC;X6;K800\n" \
     "C;X7;K" #AREA "\nC;X8;K" #A "\nC;X9;K" #B "\nC;X10;K\"" BUFF "\"\nC;X11;K1\n"
@@ -31,7 +31,7 @@ static char const spt_rows[] =
     SPT_ROW(10, "AEer", 0, 5, 0, "BEer")
     SPT_ROW(11, "Aens", 0, 0, 0, "Bena,Beng")
     SPT_ROW(12, "ANdh", 200, 0, 0, "BNdh")
-    SPT_ROW(13, "ANfd", 0, 50, 0, "")
+    SPT_ROW(13, "ANfd", 0, 0, 1, "") "C;X12;K50\n" /* Finger of Death deals DataC */
     SPT_ROW(14, "AOcl", 0, 50, 1, "")
     SPT_ROW(15, "ANcl", 0, 0, 1, "")
     SPT_ROW(16, "ACfn", 200, 40, 30, "Bfro")
