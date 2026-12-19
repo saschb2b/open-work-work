@@ -120,7 +120,7 @@ TEST(wc3_cmd_status, roster_line_names_relation_kind_hidden_and_invulnerable) {
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "    local unit u = CreateUnit(Player(1), 'hfoo', 512, -64, 0)\n"
+        "    local unit u = CreateUnit(Player(1), 'hfoo', 448, -64, 0)\n"
         "    call CreateUnit(Player(0), 'hfoo', 0, 0, 0)\n"
         "    call ShowUnit(u, false)\n"
         "    call SetUnitInvulnerable(u, true)\n"
@@ -134,7 +134,7 @@ TEST(wc3_cmd_status, roster_line_names_relation_kind_hidden_and_invulnerable) {
     T_ASSERT(G_RosterLine(line, sizeof(line), 0, mine));
     T_ASSERT(strstr(line, " hfoo player=0 rel=own kind=unit x=0 y=0 hidden=0 inv=0") != NULL);
     T_ASSERT(G_RosterLine(line, sizeof(line), 0, theirs));
-    T_ASSERT(strstr(line, " hfoo player=1 rel=enemy kind=unit x=512 y=-64 hidden=1 inv=1") != NULL);
+    T_ASSERT(strstr(line, " hfoo player=1 rel=enemy kind=unit x=448 y=-64 hidden=1 inv=1") != NULL);
     T_ASSERT(!G_RosterLine(line, sizeof(line), 0, &g_edicts[0])); /* the player edict is no unit */
     st_cheats = true;
     st_command(2, roster);
