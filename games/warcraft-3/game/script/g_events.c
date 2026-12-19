@@ -389,57 +389,6 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
     }
 }
 
-void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
-    uint32_t const registry_high_water = G_EventRegistryHighWater();
-    for (uint32_t word = 0; word < (registry_high_water + 63) / 64; ++word) {
-      uint64_t touch_events = level.events.touch_trigger_mask[word];
-      while (touch_events) {
-        uint32_t const event_index = word * 64 + (uint32_t)__builtin_ctzll(touch_events);
-        event_t *evt = &level.events.handlers[event_index];
-        touch_events &= touch_events - 1;
-        /* A prior region filter may have retired this registration after the
-         * word was copied. Never dispatch an event from a stale mask bit. */
-        if (!evt->inuse) continue;
-        switch (evt->type) {
-            case EVENT_GAME_ENTER_REGION: {
-                handle_t event_handle, region_handle;
-                region_t *region;
-                uint32_t spawn_time;
-                if (!(ent->svflags & SVF_MONSTER)) break; /* Region enter events carry units, not items, destructables, or map entities. */
-                event_handle = G_EventHandle(evt);
-                region_handle = evt->region;
-                region = G_RegionFromHandle(evt->region);
-                spawn_time = ent->spawn_time;
-                if (region && G_RegionContains(region, &ent->s.origin2) &&
-                    !G_RegionContains(region, &ent->old_origin) && jass_evaluateeventfilter(level.vm, evt->filter, &MAKE(jassEventFilter_t, .unit = ent, .shares_thread = true)) &&
-                    ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
-                    G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
-                {
-                    G_QueueWalkEnter(walk, ent, evt);
-                }
-                break;
-            }
-            case EVENT_GAME_LEAVE_REGION: {
-                handle_t event_handle = G_EventHandle(evt), region_handle = evt->region;
-                region_t *region = G_RegionFromHandle(evt->region);
-                uint32_t spawn_time = ent->spawn_time;
-                if (!(ent->svflags & SVF_MONSTER)) break; /* Region leave events carry units, not items, destructables, or map entities. */
-                if (region && !G_RegionContains(region, &ent->s.origin2) &&
-                    G_RegionContains(region, &ent->old_origin) && jass_evaluateeventfilter(level.vm, evt->filter, &MAKE(jassEventFilter_t, .unit = ent, .shares_thread = true)) &&
-                    ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
-                    G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
-                {
-                    G_PublishEventResponse(ent, EVENT_GAME_LEAVE_REGION, evt);
-                }
-                break;
-            }
-            default: /* a unit in range: G_LookForUnitsInRange */
-                break;
-        }
-      }
-    }
-}
-
 /* Explicit JASS position changes happen before G_RunEntities samples old_origin.
  * Evaluate the crossing here, then make the teleported position the next baseline. */
 void G_UnitPositionChanged(edict_t *ent, vec2_t const *old_position) {
@@ -505,7 +454,6 @@ void G_RunEntities(void) {
         if (!ent->inuse) continue;
         G_RunEntity(ent);
     }
-    regionWalk_t walk = {0};
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
         if (!ent->inuse) continue;
@@ -514,9 +462,8 @@ void G_RunEntities(void) {
         if (!G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) G_UnitEnteredWorld(ent);
         if (!G_UnitIsWorldActive(ent)) continue;
         if (!memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t))) continue;
-        G_TouchTriggers(ent, &walk);
+        G_TouchRegions(ent, &ent->old_origin);
     }
-    G_FinishWalkEnters(&walk);
     G_LookForUnitsInRange();
 }
 
@@ -565,7 +512,7 @@ static void events_drain(uint32_t end) {
          * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
         gameEvent_t evt = *G_QueuedEvent(n);
         if (events_now && event_is_touch(evt.type) && events_hold(&evt)) continue;
-        if (G_ArrivalsLast(&evt)) continue;
+        if (G_RegionEventsLast(&evt)) continue;
         G_ExecuteEvent(&evt, n);
         *G_QueuedEvent(n) = evt;
         /* The unit-scoped event is published last of an order's two (G_PublishIssuedImmediateOrder). */

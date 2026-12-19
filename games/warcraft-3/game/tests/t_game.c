@@ -3892,14 +3892,14 @@ TEST(wc3_game, region_contains_empty_region_false) {
 }
 
 TEST(wc3_game, region_contains_point_inside) {
-    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } }, .order = 1 } };
     region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 50.0f, 50.0f };
     T_ASSERT(G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_point_outside) {
-    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } }, .order = 1 } };
     region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 200.0f, 200.0f };
     T_ASSERT(!G_RegionContains(&r, &p));
@@ -3908,8 +3908,8 @@ TEST(wc3_game, region_contains_point_outside) {
 TEST(wc3_game, region_contains_multirect_hits_second) {
     /* Two non-overlapping rects; the point is in the second one. */
     regionArea_t areas[] = {
-        { .box = { {   0.0f,   0.0f }, {  50.0f,  50.0f } } },
-        { .box = { { 200.0f, 200.0f }, { 300.0f, 300.0f } } },
+        { .box = { {   0.0f,   0.0f }, {  50.0f,  50.0f } }, .order = 1 },
+        { .box = { { 200.0f, 200.0f }, { 300.0f, 300.0f } }, .order = 2 },
     };
     region_t r = { .areas = areas, .areas_count = 2 };
     vec2_t p = { 250.0f, 250.0f };
@@ -3918,7 +3918,7 @@ TEST(wc3_game, region_contains_multirect_hits_second) {
 
 TEST(wc3_game, region_contains_max_boundary_exclusive) {
     /* Box2_containsPoint uses x < max.x (exclusive upper bound). */
-    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } }, .order = 1 } };
     region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 100.0f, 50.0f };   /* exactly at max.x */
     T_ASSERT(!G_RegionContains(&r, &p));

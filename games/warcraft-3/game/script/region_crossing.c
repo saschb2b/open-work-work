@@ -72,7 +72,6 @@ static bool walk_continues(walkPart_t const *part) {
 }
 
 static void walk_resume(walkBatch_t *batch) {
-    regionWalk_t walk = {0};
     walkPart_t *part = batch->head;
     *batch = (walkBatch_t){0};
     while (part) {
@@ -87,12 +86,11 @@ static void walk_resume(walkBatch_t *batch) {
             u->s.origin.y = u->s.origin2.y;
             M_CheckGround(u);
             gi.LinkEntity(u);
-            G_TouchTriggers(u, &walk);
+            G_TouchRegions(u, &u->old_origin);
         }
         gi.MemFree(part);
         part = next;
     }
-    G_FinishWalkEnters(&walk);
 }
 
 void G_RunEntityFrame(void) {

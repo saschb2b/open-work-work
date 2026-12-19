@@ -139,8 +139,8 @@ static char const erw_script[] =
     "  local region m = CreateRegion()\n"
     "  local region s = CreateRegion()\n"
     "  local trigger t = CreateTrigger()\n"
+    "  call RegionAddRect(s, Rect(150.0, -700.0, 700.0, 700.0))\n" /* the one added last comes first (#3071) */
     "  call RegionAddRect(m, Rect(-900.0, -900.0, 900.0, 900.0))\n"
-    "  call RegionAddRect(s, Rect(150.0, -700.0, 700.0, 700.0))\n"
     "  call erw_region(m, function erw_filter_map, function erw_enter_map)\n"
     "  call erw_region(s, function erw_filter_spot, function erw_enter_spot)\n"
     "  call TriggerRegisterLeaveRegion(t, s, null)\n"
