@@ -294,6 +294,7 @@ TEST(wc3_item_life, a_dead_item_offers_no_label_and_no_pickup) {
     seen = item->s;
     globals.CustomizeEntity(0, item, &seen);
     T_ASSERT(seen.name == 0 && seen.stats[ENT_HEALTH] == 0 && (seen.flags & EF_NOT_SELECTABLE));
+    T_ASSERT((seen.renderfx & RF_HIDDEN) && !(item->s.renderfx & RF_HIDDEN)); /* this model has no Death to show */
     T_NULL(G_ClickTarget(g_edicts[0].client, item->s.number));
     T_ASSERT(!G_CanPickupItem(hero, item));
     T_ASSERT(!G_IssueUnitTargetOrder(hero, "smart", item, false, 0));
@@ -314,6 +315,9 @@ TEST(wc3_item_life, a_dead_item_plays_its_death_once) {
     T_EQ(item->s.frame, 600u);
     T_EQ(tome->s.frame, 600u);
     T_ASSERT(item->s.renderfx & RF_NO_SHADOW);
+    entityState_t seen = item->s;
+    globals.CustomizeEntity(0, item, &seen);
+    T_ASSERT(!(seen.renderfx & RF_HIDDEN));
     edict_t *back = itl_item(300.0f);
     back->s.model = item->s.model;
     G_SetItemLife(back, 0.0f);

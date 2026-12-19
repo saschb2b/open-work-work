@@ -62,7 +62,7 @@ TEST(wc3_tome_charges, a_used_up_tome_keeps_its_charge) {
         "  set tc_tome = CreateItem('tstr', 64.0, 0.0)\n"
         "  call BJassAssert(GetItemCharges(tc_tome) == 1, \"a tome has one charge\")\n"
         "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_PICKUP_ITEM, null)\n"
-        "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_DROP_ITEM, null)\n"
+        "  call TriggerRegisterPlayerUnitEvent(t, Player(0), ConvertPlayerUnitEvent(48), null)\n"
         "  call TriggerRegisterPlayerUnitEvent(u, Player(0), EVENT_PLAYER_UNIT_USE_ITEM, null)\n"
         "  call TriggerAddAction(u, function TC_Use)\n"
         "  call TriggerAddAction(t, function TC_Event)\n"

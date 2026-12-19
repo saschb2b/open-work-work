@@ -175,6 +175,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
+- [Item Life, Death And Attacks On Items](item-life.md)
 - [Item keys](item-keys.md): the number pad uses the Hero's items, and no key plays while the script holds control, measured in 1.29.2
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.

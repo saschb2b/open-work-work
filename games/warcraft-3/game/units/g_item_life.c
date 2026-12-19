@@ -7,6 +7,7 @@
  * an attack type or armor. All measured in 1.29.2: docs/games/warcraft-3/item-life.md.
  */
 #include "../g_local.h"
+#include "skills/s_skills.h"
 #include "death_timing.h"
 
 #define ITEM_DEATH_PARTICLES 2.0f // s a dead item is kept past its Death; 1.29.2's puffs are gone 2.2 s after it
