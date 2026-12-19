@@ -34,6 +34,8 @@ void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) {
     (void)mode; T_ASSERT(draw_count < sizeof(drawn) / sizeof(*drawn));
     drawn_instances[draw_count] = instances; drawn[draw_count++] = count;
 }
+static float test_under[16]; /* the distance the particles were called for before each drawn layer */
+void R_DrawParticlesUnder(int32_t priority, float distance) { (void)priority; test_under[draw_count] = distance; }
 void MDLX_SetViewState(modelProg_t *shader) { (void)shader; }
 #define MDX_TEST_BOUNDARY_X -5000.0f // world x; the stub's playable edge lies west of every other test's units
 /* r_war3map_bounds.c's rule needs a map; the instancing test needs only one model outside and one in. */
@@ -168,6 +170,43 @@ TEST(mdx_geoset, portal_base_blends_before_additive_texture_at_same_priority) {
     MDLX_RenderGeosets(&entity, &model);
     T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
     mdlx.shader = NULL;
+}
+
+/* A portrait's layers of one plane (#2034): 1.29.2 draws them from the farthest extents' middle to the nearest, whatever
+ * their filter modes, a material's own layers in their order and the first of two as far last. */
+TEST(mdx_geoset, an_entity_camera_draws_a_planes_layers_far_to_near) {
+    float const middles[] = { 40, 0, -40 };
+    BLEND_MODE const modes[] = { BLEND_MODE_BLEND, BLEND_MODE_ADD, BLEND_MODE_ADDALPHA };
+    mdxMaterialLayer_t layers[3], pair[2]; mdxMaterial_t mats[3]; mdxGeoset_t geos[3];
+    mdxTexture_t texture = {0}; modelProg_t shader = {0}; uint32_t vao = 1; renderEntity_t entity = {0};
+    mdxModel_t model = { .materials = mats, .geosets = geos, .textures = &texture, .num_textures = 1 };
+    FOR_LOOP(i, 3) {
+        layers[i] = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 1, .transformId = UINT32_MAX };
+        mats[i] = (mdxMaterial_t){ .layers = &layers[i], .num_layers = 1, .next = i < 2 ? &mats[i + 1] : NULL };
+        geos[i] = (mdxGeoset_t){ .materialID = i, .num_triangles = i + 1, .num_texcoordChannels = 1, .vaos = &vao,
+            .vaos_count = 1, .next = i < 2 ? &geos[i + 1] : NULL,
+            .default_bounds.box = { { middles[i] - 5, -5, -5 }, { middles[i] + 5, 5, 5 } } };
+    }
+    Matrix4_identity(&shader.state.model);
+    tr.render_phase = RENDER_PHASE_ALPHA; tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
+    mdlx.shader = &shader; draw_count = 0;
+    MDLX_RenderGeosets(&entity, &model);
+    T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
+    T_FEQ(test_under[0], 140, 0.01f); T_FEQ(test_under[1], 100, 0.01f); T_FEQ(test_under[2], 60, 0.01f);
+    /* As far as each other: the first of the file lies on top. */
+    FOR_LOOP(i, 3) geos[i].default_bounds.box = (box3_t){ { -5, -5, -5 }, { 5, 5, 5 } };
+    draw_count = 0;
+    MDLX_RenderGeosets(&entity, &model);
+    T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
+    /* A material's Additive layer stays under the Blend layer that follows it, and the plane comes before the distance. */
+    pair[0] = layers[1]; pair[1] = layers[0]; mats[0].layers = pair; mats[0].num_layers = 2; mats[0].priority = -1;
+    test_blend[0] = 0; draw_count = 0; geos[1].next = NULL;
+    MDLX_RenderGeosets(&entity, &model);
+    T_EQ(draw_count, 3); T_EQ(drawn[0], 1); T_EQ(drawn[1], 1); T_EQ(drawn[2], 2);
+    geos[0].next = NULL;
+    MDLX_RenderGeosets(&entity, &model);
+    T_ASSERT(strstr(test_blend, "GL_ONE_MINUS_SRC_ALPHA"));
+    tr.viewDef.rdflags = 0; tr.scene.eye = (vec3_t){ 0 }; mdlx.shader = NULL;
 }
 
 /* One model, two geosets: a team-colour layer under an alpha-key texture, and a blended overlay. */

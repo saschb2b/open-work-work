@@ -669,10 +669,12 @@ void R_InitParticles(void);
 void R_ShutdownParticles(void);
 void R_OpenParticlePass(void);
 void R_DrawParticlesBehind(void);
+void R_DrawParticlesUnder(int32_t priority, float distance);
 void R_DrawParticles(void);
 cparticle_t *R_SpawnParticle(void);
 void R_DiscardParticle(cparticle_t *particle);
 uint32_t R_CountParticlesForEmitter(uint32_t emitter_id);
+void R_PlaceParticles(uint32_t emitter_id, float distance);
 void R_DrawBillboardSprite(texture_t const *texture, vec3_t const *origin, float size, color32_t color);
 typedef struct {
     texture_t const *texture;

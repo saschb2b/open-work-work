@@ -1571,6 +1571,9 @@ typedef struct particle_s {
     uint16_t uv_decay_start, uv_decay_end, uv_decay_repeat; /* decay [midtime..1]), disabled unless use_uv_phases */
     bool use_uv_phases;
     int32_t priority;   /* authored draw order: a lower value draws first, under a higher one */
+    float distance;     /* eye to emitter in an entity-camera view: one priority draws far to near; 0 elsewhere */
+    uint16_t rank;      /* the emitter's place in its model there: of two as far, the first draws last */
+    bool drawn;         /* the open particle pass has drawn it */
     float size_value_scale;
     float size_time_scale;
     float time;

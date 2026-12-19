@@ -1938,8 +1938,9 @@ void R_DrawAlphaSurfaces(void) {
         R_LightningDraw();
         R_WeatherEmit();
     }
-    /* Over water, under the blended model layers: emitters of a negative PriorityPlane (#940). */
-    R_DrawParticlesBehind();
+    /* Over water, under the blended model layers: emitters of PriorityPlane 0 and below (#940, #2218). An entity camera's
+     * view draws one model, whose layers each call for the particles that lie under them (#2034). */
+    if (!(tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA)) R_DrawParticlesBehind();
 
     /* MDX blended geosets must composite over water. Opaque geosets were
      * already rendered during the ordinary entity pass; RENDER_PHASE_ALPHA

@@ -70,12 +70,12 @@ int cl_numparticles = MAX_PARTICLES;
 static uint32_t particle_generation;
 
 /* Where one view's particle draws stand. A view that draws particles opens its alpha pass with R_OpenParticlePass;
- * R_DrawParticlesBehind may then draw the priorities of 0 and below under the models' blended layers, and
- * R_DrawParticles draws the positive ones over them and closes the pass (#940, #2218). */
+ * R_DrawParticlesBehind may then draw the priorities of 0 and below under the models' blended layers (#940, #2218), or
+ * R_DrawParticlesUnder those that lie under one layer (#2034). R_DrawParticles draws the rest and closes the pass. */
 typedef enum {
     PARTICLE_PASS_CLOSED, /* R_DrawParticles ages and draws every particle */
     PARTICLE_PASS_OPEN,   /* the view draws particles and has drawn none yet */
-    PARTICLE_PASS_BEHIND, /* aged, and priorities of 0 and below drawn: R_DrawParticles draws the rest */
+    PARTICLE_PASS_AGED,   /* aged, and some may be drawn: R_DrawParticles draws the rest */
 } particlePass_t;
 static particlePass_t particle_pass;
 /* Standalone billboards can run between models; retain their shadow and fog bindings on units 1 and 2. */
@@ -130,6 +130,9 @@ cparticle_t *R_SpawnParticle(void) {
     p->use_uv_curve = false;
     p->use_uv_phases = false;
     p->priority = 0;
+    p->distance = 0.0f;
+    p->rank = 0;
+    p->drawn = false;
     p->uv_start = p->uv_mid = p->uv_end = 0;
     p->uv_life_start = p->uv_life_end = p->uv_life_repeat = 0;
     p->uv_decay_start = p->uv_decay_end = p->uv_decay_repeat = 0;
@@ -158,6 +161,11 @@ uint32_t R_CountParticlesForEmitter(uint32_t emitter_id) {
             ++count;
     }
     return count;
+}
+
+/* An emitter's living particles follow its distance from the eye: 1.29.2 orders an emitter as a whole (#2034). */
+void R_PlaceParticles(uint32_t emitter_id, float distance) {
+    FOR_EACH_LIST(cparticle_t, p, active_particles) if (p->emitter_id == emitter_id) p->distance = distance;
 }
 
 #define SHADER_TYPE particleState_t
@@ -305,19 +313,26 @@ particleVertex_t *R_AddParticle(particleVertex_t *buffer,
     return R_AddParticleQuad(buffer, &quad, PARTICLE_UV_BILLBOARD);
 }
 
-/* Authored draw priority: a lower value draws first, under a higher one, as BloodElfBall's FireBack (-10) and
- * FireFront (100) name it. Fix (#940): the list was drawn in spawn order, so each frame's spawns landed over the
- * frames before whatever their priority. The list holds the reverse of the draw order (highest priority first, newest
- * first within one, as R_SpawnParticle links them) and R_DrawParticleRun walks it backwards. One scene holds few
- * distinct values: one stable pass each. */
-static cparticle_t *R_SortParticlesByPriority(cparticle_t *list) {
+/* Above zero when `a` draws after `b`: a higher authored priority, as BloodElfBall's FireBack (-10) and FireFront (100)
+ * name it, then a nearer emitter, then of two as far the first of the model (#2034). */
+static int R_CompareParticleOrder(cparticle_t const *a, cparticle_t const *b) {
+    if (a->priority != b->priority) return a->priority > b->priority ? 1 : -1;
+    if (a->distance != b->distance) return a->distance < b->distance ? 1 : -1;
+    return (int)b->rank - (int)a->rank;
+}
+
+/* Fix (#940): the list was drawn in spawn order, so each frame's spawns landed over the frames before whatever their
+ * priority. The list holds the reverse of the draw order (the last to draw first, and newest first within one key, as
+ * R_SpawnParticle links them) and R_DrawParticleRun walks it backwards. One scene holds few distinct keys: one stable
+ * pass each. */
+static cparticle_t *R_SortParticles(cparticle_t *list) {
     cparticle_t *out = NULL, **tail = &out;
     while (list) {
-        int32_t hi = list->priority;
-        FOR_EACH_LIST(cparticle_t const, p, list) hi = MAX(hi, p->priority);
+        cparticle_t const *last = list;
+        FOR_EACH_LIST(cparticle_t const, p, list) if (R_CompareParticleOrder(p, last) > 0) last = p;
         for (cparticle_t **link = &list; *link;) {
             cparticle_t *p = *link;
-            if (p->priority != hi) {
+            if (R_CompareParticleOrder(p, last)) {
                 link = &p->next;
                 continue;
             }
@@ -327,8 +342,9 @@ static cparticle_t *R_SortParticlesByPriority(cparticle_t *list) {
     return out;
 }
 
-/* Age the view's particles, free the expired ones and order the rest by priority. */
-static void R_AgeParticles(float seconds) {
+/* Age the view's particles unless its pass has done so, free the expired ones and put the rest in order. */
+static void R_AgeParticles(bool aged) {
+    float const seconds = aged ? 0.0f : tr.viewDef.deltaTime / 1000.f;
     cparticle_t *active = NULL;
     cparticle_t *tail = NULL;
     cparticle_t *next = NULL;
@@ -337,13 +353,14 @@ static void R_AgeParticles(float seconds) {
     for (cparticle_t *p = active_particles; p; p = next) {
         next = p->next;
         p->time += seconds;
+        p->drawn &= aged;
         if (p->time > p->lifespan) {
             p->next = free_particles;
             free_particles = p;
             continue;
         }
         p->next = NULL;
-        mixed |= active && p->priority != active->priority;
+        mixed |= active && R_CompareParticleOrder(p, active);
         if (!tail) {
             active = tail = p;
         } else {
@@ -351,10 +368,10 @@ static void R_AgeParticles(float seconds) {
             tail = p;
         }
     }
-    active_particles = mixed ? R_SortParticlesByPriority(active) : active;
+    active_particles = mixed ? R_SortParticles(active) : active;
 }
 
-void R_UpdateParticles(void) { R_AgeParticles(tr.viewDef.deltaTime / 1000.f); }
+void R_UpdateParticles(void) { R_AgeParticles(false); }
 
 static inline float R_ParticleLerp(float a, float b, float t) {
     return a * (1.0f - t) + b * t;
@@ -545,11 +562,12 @@ static color32_t FX_GetFrame(cparticle_t const *p) {
 static particleBatch_t particle_batches[MAX_PARTICLES];
 static cparticle_t const *particle_order[MAX_PARTICLES];
 
-/* Draw the aged list's particles of one side, behind (a negative priority) or not, or all of them: one upload.
+/* Draw the aged list's particles of a lower priority, or of this one and as far as `distance` or farther, that the pass
+ * has not drawn yet: one upload.
  * Fix (#1184): equal priorities drew newest first, so the oldest, faded puff of a smoke trail covered the fresh ones
  * and a Shade's trail read brighter than 1.29.2's; retail puts the newest on top (one puff every 0.5 s shows a
  * sawtooth of that period). The list is walked backwards: priority ascending, oldest first. */
-static void R_DrawParticleRun(bool all, bool behind) {
+static void R_DrawParticleRun(int32_t priority, float distance) {
     mat4_t matrix;
     particleVertex_t *pv = particles_resources.vertices;
     particlePerf_t stats = {0};
@@ -557,10 +575,10 @@ static void R_DrawParticleRun(bool all, bool behind) {
 
     Matrix4_identity(&matrix);
     particleBatch_t batch = {0};
-    /* Fix (#2218): plane 0 joins the behind run. 1.29.2 draws the Banshee's robe (Blend, plane 0) over its glow
-     * (plane 0); drawn after the robe, the glow lit the whole body lavender to white. */
-    FOR_EACH_LIST(cparticle_t const, p, active_particles) {
-        if (all || (p->priority <= 0) == behind) particle_order[num++] = p;
+    FOR_EACH_LIST(cparticle_t, p, active_particles) {
+        if (p->drawn || p->priority > priority || (p->priority == priority && p->distance < distance)) continue;
+        particle_order[num++] = p;
+        p->drawn = true;
     }
     while (num) {
         cparticle_t const *p = particle_order[--num];
@@ -634,24 +652,30 @@ static void R_DrawParticleRun(bool all, bool behind) {
 
 void R_OpenParticlePass(void) { particle_pass = PARTICLE_PASS_OPEN; }
 
-/* 1.29.2 draws an emitter of a negative PriorityPlane before its model's blended layers of plane 0: the Wisp's black
- * backdrop (-100) darkens the ground under its additive glow instead of covering it (#940). An emitter of plane 0
- * draws there too: the Banshee's robe covers its glow (#2218). The game's alpha pass
- * calls this between water and those layers; it ages the list, so R_DrawParticles then only draws the rest. */
-void R_DrawParticlesBehind(void) {
-    if (particle_pass != PARTICLE_PASS_OPEN || !active_particles) return;
-    R_UpdateParticles();
-    particle_pass = PARTICLE_PASS_BEHIND;
-    R_DrawParticleRun(false, true);
+/* Draw what an open pass has left of the particles that lie under a model's layer: those of a lower priority plane, and
+ * those of its plane whose emitter is as far from the eye as the layer or farther. 1.29.2 draws a portrait's plane that
+ * way, far to near and a layer after the particles as far as it (#2034). The first call ages the list. */
+void R_DrawParticlesUnder(int32_t priority, float distance) {
+    if (particle_pass == PARTICLE_PASS_CLOSED || !active_particles) return;
+    if (particle_pass == PARTICLE_PASS_OPEN) R_UpdateParticles();
+    particle_pass = PARTICLE_PASS_AGED;
+    R_DrawParticleRun(priority, distance);
 }
 
+/* 1.29.2 draws an emitter of a negative PriorityPlane before its model's blended layers of plane 0: the Wisp's black
+ * backdrop (-100) darkens the ground under its additive glow instead of covering it (#940).
+ * Fix (#2218): an emitter of plane 0 draws there too. 1.29.2 draws the Banshee's robe (Blend, plane 0) over its glow
+ * (plane 0); drawn after the robe, the glow lit the whole body lavender to white. The game's alpha pass of a world view
+ * calls this between water and those layers, once for every model, so its particles carry no distance. */
+void R_DrawParticlesBehind(void) { R_DrawParticlesUnder(0, 0.0f); }
+
 void R_DrawParticles(void) {
-    bool const aged = particle_pass == PARTICLE_PASS_BEHIND;
+    /* Particles spawned since an earlier draw of this pass are new: no time to add, only an order to keep. */
+    bool const aged = particle_pass == PARTICLE_PASS_AGED;
     particle_pass = PARTICLE_PASS_CLOSED;
     if (!active_particles) return;
-    /* Particles spawned since the behind draw are new: no time to add, only an order to keep. */
-    R_AgeParticles(aged ? 0.0f : tr.viewDef.deltaTime / 1000.f);
-    if (active_particles) R_DrawParticleRun(!aged, false);
+    R_AgeParticles(aged);
+    if (active_particles) R_DrawParticleRun(INT32_MAX, 0.0f);
 }
 
 /* Draw a single camera-facing (billboarded) sprite at a world position, reusing the particle

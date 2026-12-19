@@ -119,6 +119,7 @@ typedef struct mdxGeosetDrawOrder_s {
     mdxMaterial_t const *material;
     int priority;
     uint32_t layer, order;
+    float distance; /* eye to the middle of the geoset's extents in an entity-camera view, else 0 */
 } mdxGeosetDrawOrder_t;
 
 mdxMaterial_t *MDLX_GetMaterialAtIndex(mdxGeoset_t const *geoset, mdxModel_t const *model) {
@@ -151,6 +152,25 @@ static int MDLX_CompareGeosetDrawOrder(void const *a, void const *b) {
         return lhs->order < rhs->order ? -1 : 1;
     }
     return 0;
+}
+
+/* Fix (#2034): an entity camera's view (a portrait, a menu scene) draws the blended layers of one plane far to near, as
+ * 1.29.2 does (tools/parity/probes/portrait-layers.py): by the middle of each geoset's own extents, whatever the filter
+ * modes, the first of two as far last and a material's layers in their order. Filter mode and file order put the Wisp
+ * portrait's glow, its eyes and their orbiting dot, and its dust in the wrong order. */
+static int MDLX_CompareSceneDrawOrder(void const *a, void const *b) {
+    mdxGeosetDrawOrder_t const *lhs = a, *rhs = b;
+    if (lhs->priority != rhs->priority) return lhs->priority < rhs->priority ? -1 : 1;
+    if (lhs->distance != rhs->distance) return lhs->distance > rhs->distance ? -1 : 1;
+    if (lhs->geoset != rhs->geoset) return lhs->order > rhs->order ? -1 : 1;
+    return lhs->layer < rhs->layer ? -1 : lhs->layer > rhs->layer;
+}
+
+/* The bound model matrix places the extents; bones do not move them. */
+static float MDLX_GeosetDistance(mdxGeoset_t const *geoset) {
+    vec3_t const middle = Box3_Center(&geoset->default_bounds.box);
+    vec3_t const at = Matrix4_multiply_vector3(&mdlx.shader->state.model, &middle);
+    return Vector3_distance(&at, &tr.scene.eye);
 }
 
 bool MDLX_IsGeosetVisible(mdxModel_t const *model,
@@ -512,6 +532,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
     /* The shadow pass keeps its depth-only draw: 1.29.2 still shadows an additive unit. */
     bool const additive = (entity->flags & RF_ADDITIVE) && tr.render_phase != RENDER_PHASE_LIGHTS;
     bool const translucent_instance = tint.w < 1.0f - EPSILON || additive; /* both move opaque layers to alpha */
+    bool const scene = (tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA) != 0; /* one model: particles between its layers */
     uint32_t layerCount = 0;
     uint32_t drawCount = 0;
     mdxGeosetDrawOrder_t stackDrawOrder[MDLX_STACK_DRAW_ORDER];
@@ -564,18 +585,19 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
             if (!MDLX_IsBlendedLayer(&material->layers[layer])) continue;
             drawOrder[drawCount] = (mdxGeosetDrawOrder_t) {
                 .geoset = geoset, .material = material, .priority = material->priority,
-                .layer = layer, .order = drawCount,
+                .layer = layer, .order = drawCount, .distance = scene ? MDLX_GeosetDistance(geoset) : 0.0f,
             };
             drawCount++;
         }
     }
 
     if (drawCount > 1) {
-        qsort(drawOrder, drawCount, sizeof(*drawOrder), MDLX_CompareGeosetDrawOrder);
+        qsort(drawOrder, drawCount, sizeof(*drawOrder), scene ? MDLX_CompareSceneDrawOrder : MDLX_CompareGeosetDrawOrder);
     }
 
     FOR_LOOP(i, drawCount) {
         mdxGeoset_t const *geoset = drawOrder[i].geoset;
+        if (scene) R_DrawParticlesUnder(drawOrder[i].priority, drawOrder[i].distance);
         MDLX_RenderGeoset(model, geoset, drawOrder[i].material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, additive, drawOrder[i].layer);
     }
 

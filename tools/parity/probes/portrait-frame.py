@@ -31,17 +31,19 @@ def text(value: str, size: int) -> bytes:
     return value.encode().ljust(size, b"\0")
 
 
-def geoset(x: float, half: float, turn: float, material: int) -> bytes:
+def geoset(x: float, half: float, turn: float, material: int, middle: float = 0.0,
+           moving: float | None = None) -> bytes:
     c, s = half * math.cos(turn), half * math.sin(turn)
     corners = ((-c + s, -s - c), (c + s, s - c), (c - s, s + c), (-c - s, -s + c))
-    extent = struct.pack("<7f", 5000, -5000, -5000, -5000, 5000, 5000, 5000)
+    extent, sequence = (struct.pack("<7f", 5000, m - 5000, -5000, -5000, m + 5000, 5000, 5000)
+                        for m in (middle, middle if moving is None else moving))
     body = b"VRTX" + struct.pack("<I12f", 4, *(v for y, z in corners for v in (x, y, z)))
     body += b"NRMS" + struct.pack("<I12f", 4, *(1.0, 0.0, 0.0) * 4)
     body += b"PTYP" + struct.pack("<2I", 1, 4) + b"PCNT" + struct.pack("<2I", 1, 12)
     body += b"PVTX" + struct.pack("<I12H", 12, 0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0)
     body += b"GNDX" + struct.pack("<I4B", 4, 0, 0, 0, 0) + b"MTGC" + struct.pack("<2I", 1, 1)
     body += b"MATS" + struct.pack("<2I", 1, 0) + struct.pack("<3I", material, 0, 0) + extent
-    body += struct.pack("<I", 1) + extent
+    body += struct.pack("<I", 2) + sequence * 2
     body += b"UVAS" + struct.pack("<I", 1) + b"UVBS" + struct.pack("<I8f", 4, *(0.5,) * 8)
     return struct.pack("<I", len(body) + 4) + body
 

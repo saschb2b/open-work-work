@@ -5,7 +5,9 @@ Opaque/alpha-key layers draw in the solid pass; blended layers draw after world 
 in the alpha pass. Translucent instance tint retains the existing whole-instance
 alpha-pass behavior.
 
-Within an instance, translucent **layers**, rather than whole geosets, sort first
+A view through a model's own camera (a portrait, a menu scene) orders them by
+[distance](#portraits-and-menu-scenes-draw-a-plane-far-to-near), as 1.29.2 does. In a world view translucent
+**layers** of an instance, rather than whole geosets, sort first
 by material priority and then ascending MDX filter mode. Equal priority/filter keys
 keep authored geoset/layer order. Mixed materials must contribute separate sort
 entries: choosing one representative filter for a multilayer material is insufficient.
@@ -101,9 +103,8 @@ the core layers. Now:
   before the models' blended layers. It draws the planes of 0 and below ([plane 0](#plane-0-under-the-blended-layers)).
 - `R_DrawParticles` draws the positive planes afterwards and closes the pass. The list ages once per view.
 
-Not matched: retail sorts per model, against each layer's own material priority. Here every particle of plane 0 or
-below draws under every model's blended layers, and positive planes draw over them. `RIBB` ribbons keep their own
-pass.
+Not matched in a world view: every particle of plane 0 or below draws under every model's blended layers, and
+positive planes draw over them, whatever the layers' own planes. `RIBB` ribbons keep their own pass in every view.
 
 ### Plane 0 under the blended layers
 
@@ -130,6 +131,57 @@ The pictures come from `tools/parity/probes/wisp-shot.j` (two Wisps and a Footma
 with `maptool -script FLAT.w3x ... -j wisp-shot.j -save wisp-shot.w3x`. Ours: `tools/oww.py shot Maps/wisp-shot.w3x
 --home HOME` with the map in `HOME/warcraft-3/Maps`. Retail: `STEP_SHOTS=DIR STEP_READY=wisp-ready.txt STEP_COUNT=2
 tools/oww.py retail wisp-shot.w3x --result wisp-done.txt --driver "python3 tools/parity/probes/step-shots-driver.py"`.
+
+### Portraits and menu scenes draw a plane far to near
+
+Issue #2034. The Wisp's portrait (`Units\NightElf\Wisp\Wisp_portrait.mdx`) has its dust (`BlizParticle03`, Blend), its
+team glow (Additive, the eyes and the dot that orbits them) and two small layers on plane 0, and its face on plane 1.
+With plane 0's particles under every layer, the glow lay on the dust: pale, with eyes in the team's colour.
+
+`tools/parity/probes/portrait-layers.py` builds models of unshaded squares and still emitters on plane 0, seen by a
+portrait camera at x 100. It reads the draw order back from the colour where they overlap. 1.29.2:
+
+| Case | Drawn first to last |
+|---|---|
+| Blend layer, Blend or Additive particles 20 nearer | layer, particles |
+| Blend layer, Blend or Additive particles 20 farther | particles, layer |
+| Additive layer, Blend particles 20 nearer / 20 farther | layer, particles / particles, layer |
+| Layer and particles as far | particles, layer |
+| Two layers, one 1 or 40 nearer, any filter modes | the farther, the nearer |
+| Two layers or two emitters as far, any filter modes | the second of the file, the first |
+| Two layers of one material, any filter modes | in their order |
+
+So the plane comes first, then the distance from the eye, and the filter mode never counts. What the distance is
+taken to:
+
+- A layer's is the middle of its geoset's own extents. The extents per sequence and the bone's pivot do not count.
+- An emitter's is its pivot, for all its particles: spread 40 to either side of it, they stay on its side of a layer.
+- It is the distance, not the depth. An emitter 5 nearer along the view but 60 aside draws under the layer.
+
+Here `MDLX_CompareSceneDrawOrder` orders the layers of a view with `RDF_USE_ENTITY_CAMERA`. Before each layer
+`R_DrawParticlesUnder` draws the particles still left of a lower plane, or of this plane and as far or farther.
+`MDLX_OrderEmitter` keeps `cparticle_t.distance` of an emitter's living particles at where its pivot is now. All
+28 cases match except three layers as far as each other (second, third, first in 1.29.2; third, second, first here).
+
+Medians of four shots of `wisp-portrait.j` at 1024x768, inner area (282,653)–(364,718) and eye band
+(306,669)–(352,686):
+
+| | Red Wisp, R G B | Blue Wisp, R G B |
+|---|---|---|
+| Plane 0's particles under every layer | (85,153,165) / (144,205,200) | (33,164,193) / (60,222,230) |
+| Far to near | (50,139,151) / (75,188,182) | (34,143,167) / (63,190,192) |
+| Retail 1.29.2 | (50,131,145) / (74,179,178) | (29,131,163) / (56,175,194) |
+
+A world view keeps the older rules, because its particles draw in one run for all models. Whether 1.29.2 orders a
+world view's units the same way, and across units, is not measured.
+
+```sh
+python3 tools/parity/probes/portrait-frame.py build DIR
+python3 tools/parity/probes/portrait-layers.py build ties DIR    # or modes, keys, layers
+python3 tools/parity/probes/portrait-layers.py measure ties step-0[0-6].png
+```
+
+The map is the one of [portrait framing](unit-portraits.md#portrait-framing), with the textures `red` and `blue` too.
 
 ## Particle age order (#1184)
 

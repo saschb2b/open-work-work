@@ -761,5 +761,6 @@ TEST(mdx_ui, portrait_camera_fov_spans_the_diagonal_of_its_rectangle) {
 #include "tests/test_mdx_ui_weather_emitters.inc"
 #include "tests/test_mdx_ui_particle_priority.inc"
 #include "tests/test_mdx_ui_particle_draw_order.inc"
+#include "tests/test_mdx_ui_particle_depth.inc"
 #include "tests/test_mdx_ui_particle_plane_zero.inc"
 #include "tests/test_mdx_ui_particle_tail_uv.inc"
