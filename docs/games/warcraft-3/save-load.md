@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 300 (browser 160) saves where a Hero stands among the [Hero buttons](unit-shortcuts.md#hero-roster) once he
+changed hands or left an altar, and how many places a map reserved for own Heroes (#3046). Regressions:
+`wc3_hero_button_roster.a_given_hero_goes_to_the_end` and `.the_native_sets_the_reserved_places`.
+
 Version 299 (browser 159) saves a Meat Wagon's plague cloud as a [Plague Ward](disease-cloud.md), a unit with a timed
 life (#3024). It was an effect that counted its own ten seconds, and nothing ends such an effect of an older save any
 more. Regression: `wc3_save.disease_cloud_model_and_ward_round_trip`.

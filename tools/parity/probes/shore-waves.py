@@ -105,8 +105,8 @@ def run(*args: object) -> bytes:
     return done.stdout
 
 
-def pack(target: Path, script: Path, change: dict, extra: dict[str, bytes]) -> None:
-    """A new empty Lordaeron Summer map with this script, files of it passed through `change` and `extra` ones added.
+def pack(target: Path, script: Path | None, change: dict, extra: dict[str, bytes]) -> None:
+    """A new empty Lordaeron Summer map with this script (or the one of an untouched map), files of it passed through `change` and `extra` ones added.
 
     A .w3m is a Reign of Chaos map, anything else The Frozen Throne's."""
     data, tools = oww.data_dir(), oww.ROOT / "build" / "bin"
@@ -115,7 +115,8 @@ def pack(target: Path, script: Path, change: dict, extra: dict[str, bytes]) -> N
     with tempfile.TemporaryDirectory(dir=oww.ROOT / "build") as work:
         empty, body = Path(work) / f"empty{target.suffix}", Path(work) / "body.mpq"
         run(maptool, "-newmap", *stock, "-save", empty)
-        run(maptool, "-script", empty, *stock, "-j", script, "-save", empty)
+        how = ("-script", empty, *stock, "-j", script) if script else ("-jassgen", empty, *stock)
+        run(maptool, *how, "-save", empty)
         names = [n for n in run(mpqtool, "-mpq", empty, "cat", "(listfile)").decode().split() if n != "(listfile)"]
         files = {n: change.get(n, bytes)(run(mpqtool, "-mpq", empty, "cat", n)) for n in names} | extra
         args: list[object] = []

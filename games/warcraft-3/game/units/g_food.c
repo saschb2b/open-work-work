@@ -1,5 +1,6 @@
 #include "units/food.h"
 #include "hud/upkeep_notice.h"
+#include "player/shortcuts.h"
 
 static gameClient_t *G_FoodClient(uint32_t player) {
     gameClient_t *client = G_GetPlayerClientByNumber(player);
@@ -206,6 +207,7 @@ void G_SetUnitPlayer(edict_t *unit, uint32_t player) {
         unit->orders->creep_guard_phase == CREEP_GUARD_RETURNING)
         order_stop_cleanup(unit);
     unit->s.player = player;
+    G_HeroShortcutJoins(unit);
     /* Stat recomputation reads the current owner, so swap it before applying
      * the old/new tech deltas; triggers must see the re-based unit afterward. */
     G_RebasePlayerUpgradesOnUnit(unit, old_client, new_client);
