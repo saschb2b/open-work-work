@@ -32,7 +32,7 @@ TEST(wc3_spell_hits, save_between_expiry_events_and_before_burn) {
     T_NOT_NULL(elt_echo());
     edict_t *summon = alloc_test_unit(FS_SLKKey("hfoo"), 200, 0);
     summon->summon_ability = FS_SLKKey("AUin");
-    slot = S_SpellApplyTimedStatusFromAbility(summon, FS_SLKKey("ANpi"), 1, "BEim", 0);
+    slot = S_SpellApplyTimedStatusFromAbility(summon, FS_SLKKey("ANpi"), 1, "BNpi", 0);
     T_NOT_NULL(slot);
     if (!slot) return;
     S_DisableSource(slot, summon, FS_SLKKey("ANpi"));
@@ -48,7 +48,7 @@ TEST(wc3_spell_hits, save_between_expiry_events_and_before_burn) {
     T_EQ(echo->goalentity, foot);
     T_EQ(echo->freetime, 2020u);
     T_ASSERT(echo->think == impale_wave_think);
-    slot = unit_findstatus(summon, ID_IMMOLATION_STATUS);
+    slot = S_ImmolationStatus(summon, true);
     T_NOT_NULL(slot);
     if (slot) T_EQ(slot->next_tick, 2010u);
     /* A replacement incarnation cannot inherit either side of the callback. */

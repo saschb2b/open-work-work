@@ -324,45 +324,18 @@ uint32_t G_LoadShadowTexture(cstring_t shadow, bool allowDDSFallback) {
     return 0;
 }
 
-static void M_SetUnitShadow(edict_t *self) {
+/* A unit's or a building's shadow (UnitUI), or none: 1.29.2 draws no shadow for "_", an empty field, a name that is no
+ * file and a width or height of 0, and none under a building that names only a unit shadow, as the Forgotten One does
+ * (#3049). Ours took the standard Shadow at a guessed size for all of them, so a burrowed Crypt Fiend gave itself away. */
+void M_SetShadow(edict_t *self, bool building) {
     UnitUI_t const *ui = self->data.UnitUI;
-    cstring_t unit_shadow = ui->unitShadowTexture;
-    uint32_t shadow = G_LoadShadowTexture(unit_shadow, true);
-    if (!shadow) {
-        shadow = G_LoadShadowTexture("Shadow", true);
-    }
-    if (!shadow) {
-        return;
-    }
-
-    self->s.shadow = shadow;
-    float shadow_x = ui->shadowCenterX;
-    float shadow_y = ui->shadowCenterY;
-    float shadow_w = ui->shadowWidth;
-    float shadow_h = ui->shadowHeight;
-    if (shadow_w <= 0 || shadow_h <= 0) {
-        float size = MAX(72, ui->selectionScale * SEL_SCALE);
-        shadow_x = size * 0.5f;
-        shadow_y = size * 0.5f;
-        shadow_w = size;
-        shadow_h = size;
-    }
-    self->s.shadow_rect = ShadowPackRect(shadow_x, shadow_y, shadow_w, shadow_h);
-}
-
-static void M_SetBuildingShadow(edict_t *self) {
-    UnitUI_t const *ui = self->data.UnitUI;
-    cstring_t building_shadow = ui->buildingShadowTexture;
-    uint32_t shadow = G_LoadShadowTexture(building_shadow, false);
-    if (!shadow) {
-        if (W3_AssetPath(ui->unitShadowTexture)) {
-            M_SetUnitShadow(self);
-        }
-        return;
-    }
-
-    self->s.shadow = shadow;
-    self->s.shadow_rect = 0;
+    cstring_t const name = building ? ui->buildingShadowTexture : ui->unitShadowTexture;
+    bool const sized = building || (ui->shadowWidth > 0 && ui->shadowHeight > 0);
+    self->s.shadow = sized ? G_LoadShadowTexture(name, !building) : 0;
+    self->s.shadow_rect = !self->s.shadow || building ? 0
+        : ShadowPackRect(ui->shadowCenterX, ui->shadowCenterY, ui->shadowWidth, ui->shadowHeight);
+    if (sized && !self->s.shadow && W3_AssetPath(name))
+        fprintf(stderr, "unit %.4s: no shadow texture \"%s\", drawn without one\n", (char const *)&self->class_id, name);
 }
 
 int g_treeFallSounds[3]; uint8_t g_numTreeFallSounds;
@@ -482,11 +455,7 @@ static void unit_spawn_base(edict_t *self, uint32_t previous_type) {
     self->s.model = G_UnitModel(ui);
     G_ResetUnitAnimationProperties(self);
     self->s.splat = M_LoadUberSplat(uber_splat);
-    if (self->runtime.flags & UNIT_BALANCE_BUILDING) {
-        M_SetBuildingShadow(self);
-    } else {
-        M_SetUnitShadow(self);
-    }
+    M_SetShadow(self, self->runtime.flags & UNIT_BALANCE_BUILDING);
     self->s.scale = ui->modelScale;
     self->s.radius = ui->selectionScale * SEL_SCALE / 2;
     /* Unit-vs-unit separation uses the authentic collisionSize ('ucol') from

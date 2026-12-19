@@ -10,6 +10,12 @@ Numbered model sequences such as `Walk`, `Walk 2`, and tagged walk variants are 
 
 The stock Medivh model/data combination is unusual: the raven-form unit requests `alternateex`, while the shared model exposes `Alternate` sequences. Animation selection therefore falls back from a required `alternateex` tag to `alternate` only when no matching `AlternateEx` sequence exists. A genuine `AlternateEx` model remains distinct.
 
+## Units Created In A Second Form
+
+A map may create a burrowed, submerged or stone unit directly (#3213). Its unit data names no `animProps`, because the ability adds `Alternate` when it turns the unit. 1.29.2 (`tools/parity/probes/input-created-forms.j` on the map of `shadow-strength.py --plain`) gives these units the tag from birth: the four burrowed types lie under their mound, the three submerged Naga under their ripples, and the Gargoyle is a statue. Enemies do not see the burrowed and submerged ones. `unburrow` and `unstoneform` are taken, `unsubmerge` in deep water alone. Ours stood above the ground until the first order.
+
+The ability answers `A_UNIT_INIT`, which every spawn and type change sends, for the form that is its `UnitID`: `CAbilityCryptFiendBurrow`, `submerge_ability` and `CAbilityStoneForm`. Tests: `games/warcraft-3/game/tests/t_created_forms.c`.
+
 ## Scripted Idle Animation Variants
 
 `SetUnitAnimation` retains the requested sequence in `edict.animation_request`. For Orc07's Enchanted Gemstone Obelisk (`ngob`), the map script requests `stand second` before the gem is returned. The unit is already in the ordinary `ai_stand` move, so when that clip reaches its end, the stand completion callback normally installs the default `stand` animation and discards the script's choice. `unit_install_stand_move()` preserves `stand second` only for this unit while it remains idle; a later script request such as the post-gem `stand` replaces it normally. Other units continue to use the default stand transition.

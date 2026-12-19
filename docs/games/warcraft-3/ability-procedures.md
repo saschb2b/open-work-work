@@ -130,7 +130,7 @@ profile, own id first and then the AbilityData `code`, as `S_AbilityOrder` does:
 |---|---|---|---|
 | `Adef` Defend | `defend` | `undefend` | its status |
 | `Amdf` Magic Defense | `magicdefense` | `magicundefense` | its status (`CAbilitySimpleSpell`'s `A_TOGGLE_ON`) |
-| `AEim`, `ACim` Immolation | `immolation` | `unimmolation` | the `BEim` status |
+| `AEim`, `ACim` Immolation | `immolation` | `unimmolation` | its status, with the [buff its row names](ability-and-item-effects.md#the-fires-of-immolation) |
 | `AEpa` Poison Arrows | `poisonarrows` (`Orderon`) | `unpoisonarrows` | its autocast (Searing Arrows' procedure) |
 | `AHfa`, `ACsa` Searing Arrows | `flamingarrows` | `unflamingarrows` | its autocast |
 | `ANba`, `ACbk` Black Arrow | `blackarrowon` (`Orderon`) | `blackarrowoff` | its autocast |

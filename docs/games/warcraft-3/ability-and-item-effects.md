@@ -179,6 +179,27 @@ buff and unit, tagged with the buff in `status_effect_code`:
 `games/warcraft-3/game/tests/t_buff_target_art.c` covers it (fixture sections in the test archive's
 `Units/OrcAbilityFunc.txt`).
 
+### The fires of Immolation
+
+Each kind keeps the first buff of its row's `BuffID` on its holder, and that buff's art is the fire (#3156). Measured in
+1.29.2 with `GetUnitAbilityLevel` and pictures (`tools/parity/probes/input-immolation.j`):
+
+| Ability | Stock units | Buff | Fire on the holder | Burn on a unit it hits |
+|---|---|---|---|---|
+| `Apig` | Fire panda (`npn1`, `npn4`) | `Bpig` | `ImmolationRedTarget` at the chest | `ImmolationRedDamage`, chest |
+| `ANpi` | Infernal | `BNpi` | none, the model has its own | `ImmolationDamage`, head |
+| `AEim`, `ACim` | Demon Hunter, Illidan, Salamander | `BEim` | `ImmolationTarget` | `ImmolationDamage`, head |
+| `AIcf` | Cloak of Flames | `BIcf` | `ImmolationTarget` | `ImmolationDamage`, head |
+
+`immolation_buff` (`s_ability_stubs.c`) reads the row, so a map's own buff counts. ROC's table has no `BuffID` column,
+there the family's stock buff stands in. Every kind wore `BEim` before: the panda burned green, the Infernal in a fire
+it has not, and a script asking for `Bpig` or `BNpi` found nothing. A unit with a permanent and a lit Immolation shared
+one status for both; now each has its own, and only one of them burns a unit.
+
+Also measured there, and different here: a second source of any kind does not burn the same unit (#3202), the first burn
+comes with the lighting instead of a second later, and a permanent kind whose buff a script removes
+(`UnitRemoveBuffs`, `UnitRemoveAbility(u, 'BNpi')`) stays out.
+
 ## Production Callers
 
 The following existing abilities now use the common resolver rather than owning separate art-path lookup code:
@@ -186,7 +207,7 @@ The following existing abilities now use the common resolver rather than owning 
 - Holy Light: `WC3_EFFECT_TARGET` on the affected unit.
 - Blink: `WC3_EFFECT_SPECIAL` before relocation and `WC3_EFFECT_AREA_EFFECT` after relocation.
 - Immolation (`AEim`, `ACim`, `ANpi`, `Apig`) and Cloak of Flames (`AIcf`): `G_SpawnBuffSpecialArt` spawns the
-  buff's (`BEim`, `BIcf`) `Specialart` as a one-shot at its `Specialattach` on each unit a pulse damages; a unit the
+  `Specialart` of the [buff its row names](#the-fires-of-immolation) as a one-shot at its `Specialattach` on each unit a pulse damages; a unit the
   pulse does not hurt (spell immune, out of Area) shows none.
 - Devotion Aura and Unholy Aura: the ability `TargetArt` is one persistent `WC3_EFFECT_TARGET` on the owner (the ground pattern). The winning buff `TargetArt` is a second persistent `WC3_EFFECT_TARGET` on each recipient (the soft glow). ROC has no `BuffID` column, so recipients already show the ability art and the owner does not spawn a second copy. See [Aura Targets And Overlays](aura-targets-and-overlays.md).
 - regeneration auras (`Aoar`, `Aabr`, `Aarm`, including Fountain aliases): the
