@@ -54,4 +54,3 @@ nothing, nor does the other player's setting, another kind of setting or a playe
   ([#3002](https://github.com/saschb2b/open-work-work/issues/3002)).
 - At the event a Zeppelin still reads `load` as its order and a Burrow's Peon `smart` or `board`. Ours read none.
 - Devour swallows from further away in 1.29.2 ([#3176](https://github.com/saschb2b/open-work-work/issues/3176)).
-- Rescue events are measured and not raised yet ([#3175](https://github.com/saschb2b/open-work-work/issues/3175)).

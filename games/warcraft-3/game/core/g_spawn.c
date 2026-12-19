@@ -17,6 +17,7 @@
 #include "script/jass_ability_presentation.h"
 #include "hud/chat_lines.h"
 #include "player/player_name.h"
+#include "core/map_control.h"
 
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
 #define UNSTUCK_CELL 32.0f // world units; one pathing cell, the ring step of 1.29.2's free-spot search (0x8bf620)
@@ -683,13 +684,13 @@ static uint32_t G_ClientSlotMapPlayerNumber(mapInfo_t const *mapinfo, uint32_t s
 
 /* JASS mapcontrol values do not match W3I playerType values after computer. */
 static uint32_t G_MapControl(mapPlayer_t const *player) {
-    if (!player) return 5;
+    if (!player) return MAP_CONTROL_NONE;
     switch (player->playerType) {
-        case kPlayerTypeHuman: return 0;
-        case kPlayerTypeComputer: return 1;
-        case kPlayerTypeRescuable: return 2;
-        case kPlayerTypeNeutral: return 3;
-        default: return 5;
+        case kPlayerTypeHuman: return MAP_CONTROL_USER;
+        case kPlayerTypeComputer: return MAP_CONTROL_COMPUTER;
+        case kPlayerTypeRescuable: return MAP_CONTROL_RESCUABLE;
+        case kPlayerTypeNeutral: return MAP_CONTROL_NEUTRAL;
+        default: return MAP_CONTROL_NONE;
     }
 }
 
@@ -999,6 +1000,7 @@ void G_RunMapConfig(void) {
         G_InitPlacedState(client);
         if (player->directOpponent) G_PlayerSlotName(client, player, UI_GetString("COMPUTER_NORMAL"));
     }
+    G_ConfiguredSlotAlliances();
     G_GameOptionsAfterConfig();
 }
 

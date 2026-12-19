@@ -8,6 +8,7 @@
 #include "core/g_state_hash.h"
 #include "script/group_members.h"
 #include "units/hero_training_tier.h"
+#include "core/map_control.h"
 
 typedef struct {
     edict_t *ent;
@@ -875,6 +876,16 @@ void G_RemoveQuest(quest_t *quest) {
     if (quest && quest->inuse) DeleteQuest(quest);
 }
 
+/* Ordinary slots a map sets to Neutral or Rescuable are passive toward everybody and everybody toward them. Fix
+ * (#3175): a rescuable slot's units were enemies here, attacked before anyone could rescue them. The four reserved
+ * neutral slots have distinct Warcraft semantics; do not turn Neutral Aggressive/Victim/Extra into allies here. */
+static void alliance_slot_passive(uint32_t slot) {
+    FOR_LOOP(player, MAX_PLAYERS) {
+        level.alliances[slot][player] |= 1u << ALLIANCE_PASSIVE;
+        level.alliances[player][slot] |= 1u << ALLIANCE_PASSIVE;
+    }
+}
+
 void G_InitPlayerAlliances(mapInfo_t const *mapinfo) {
     uint32_t const passive = 1u << ALLIANCE_PASSIVE;
 
@@ -889,17 +900,18 @@ void G_InitPlayerAlliances(mapInfo_t const *mapinfo) {
         level.alliances[PLAYER_NEUTRAL_PASSIVE][player] |= passive;
     }
 
-    /* Ordinary W3I player slots controlled by MAP_CONTROL_NEUTRAL receive the
-     * same bilateral passive alliance defaults.  The four reserved neutral
-     * slots have distinct Warcraft semantics; only Neutral Passive is covered
-     * above, so do not turn Neutral Aggressive/Victim/Extra into allies here. */
     if (!mapinfo) return;
-    FOR_LOOP(neutral, PLAYER_NEUTRAL_AGGRESSIVE) {
-        if (mapinfo->players[neutral].playerType != kPlayerTypeNeutral) continue;
-        FOR_LOOP(player, MAX_PLAYERS) {
-            level.alliances[neutral][player] |= passive;
-            level.alliances[player][neutral] |= passive;
-        }
+    FOR_LOOP(slot, PLAYER_NEUTRAL_AGGRESSIVE)
+        if (mapinfo->players[slot].playerType == kPlayerTypeNeutral ||
+            mapinfo->players[slot].playerType == kPlayerTypeRescuable) alliance_slot_passive(slot);
+}
+
+/* config() may give a slot its controller too: 1.29.2's Player 9, rescuable by SetPlayerController alone, was as passive
+ * as a war3map.w3i one. Called once it has run. */
+void G_ConfiguredSlotAlliances(void) {
+    FOR_LOOP(slot, PLAYER_NEUTRAL_AGGRESSIVE) {
+        uint32_t const control = G_GetPlayerClientByNumber(slot)->jass.controller;
+        if (control == MAP_CONTROL_NEUTRAL || control == MAP_CONTROL_RESCUABLE) alliance_slot_passive(slot);
     }
 }
 

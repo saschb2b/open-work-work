@@ -522,14 +522,13 @@ uint32_t ResetUnitLookAt(jass_t *j) {
     return 0;
 }
 uint32_t SetUnitRescuable(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t byWhichPlayer = jass_checkhandle(j, 2, "player");
-    //bool flag = jass_checkboolean(j, 3);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    player_t *byWhichPlayer = jass_checkhandle(j, 2, "player");
+    if (byWhichPlayer) G_SetUnitRescuable(whichUnit, PLAYER_NUM(byWhichPlayer), jass_checkboolean(j, 3));
     return 0;
 }
 uint32_t SetUnitRescueRange(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //float range = jass_checknumber(j, 2);
+    G_SetUnitRescueRange(jass_checkhandle(j, 1, "unit"), jass_checknumber(j, 2));
     return 0;
 }
 uint32_t SetHeroStr(jass_t *j) {
@@ -691,6 +690,7 @@ uint32_t GetUnitAbilityLevel(jass_t *j) {
     if (whichUnit && whichUnit->unit_state && !G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) &&
         (api_unit_buff_active(whichUnit, (uint32_t)abilcode) || S_UnitHasAuraBuff(whichUnit, (uint32_t)abilcode)))
         return jass_pushinteger(j, 1);
+    if (whichUnit && (uint32_t)abilcode == ABILITY_RESCUABLE) return jass_pushinteger(j, G_GetRescue(whichUnit) != NULL);
     return jass_pushinteger(j, whichUnit ? (int32_t)G_UnitAbilityLevel(whichUnit, (uint32_t)abilcode) : 0);
 }
 uint32_t SetUnitAbilityLevel(jass_t *j) {

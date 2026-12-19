@@ -14,6 +14,8 @@ typedef enum {
 #define REGION_EVENT_NEW 1 // any value but 0, which a moved event has
 
 void G_LookForUnitsInRange(void);
+bool G_RangeFinds(edict_t const *ent);
+float G_RangeEdge(edict_t const *ent);
 bool G_RegionEventsLast(gameEvent_t *reached);
 void G_UnitCrossed(edict_t *ent, vec2_t const *old_position);
 typedef struct { float first, stride; } walkTiming_t;

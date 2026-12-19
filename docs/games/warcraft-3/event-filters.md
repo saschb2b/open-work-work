@@ -21,6 +21,7 @@ the casting one, the building that trains or upgrades. The exceptions (`filter_u
 | `ATTACKED` | asked with the attacker |
 | `SUMMON` | asked with the summoner |
 | `LOADED` | asked with the transport |
+| `RESCUED` | asked with the [rescuer](rescue.md) |
 | `TRAIN_FINISH` | asked with the trained unit |
 | `PAWN_ITEM` | asked with the shop |
 | `DEATH`, `CHANGE_OWNER`, `RESEARCH_*`, `HERO_*`, `DROP_ITEM`, `PICKUP_ITEM`, `USE_ITEM` | not asked, the trigger always runs |
@@ -32,6 +33,7 @@ the casting one, the building that trains or upgrades. The exceptions (`filter_u
 | `SUMMON` | asked with the summoned unit |
 | `PAWN_ITEM` | asked with the shop |
 | `TRAIN_FINISH` | asked with the trained unit |
+| `RESCUED` | asked with the [rescuer](rescue.md) |
 | `ISSUED_*ORDER`, `TRAIN_START`, `TRAIN_CANCEL` | not asked, the trigger always runs |
 | `DAMAGED`, `DEATH`, `DECAY`, `SELECTED`, `DESELECTED` | neither the filter nor the trigger ever runs |
 

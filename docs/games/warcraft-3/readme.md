@@ -132,6 +132,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Event filters and units in range](event-filters.md): which events ask the filter of their registration and with which unit, and when `TriggerRegisterUnitInRange` finds a unit
+- [Rescuable units](rescue.md): `SetUnitRescuable`, the rescue events, how near a rescuer has to come and what a rescuable player slot does
 - [Order of region events](region-event-order.md): which enter and leave filters and actions come first where regions overlap and when several units cross
 - [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
 - [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event

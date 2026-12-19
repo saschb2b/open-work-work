@@ -660,6 +660,7 @@ void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
 void SP_SpawnUnit(edict_t *self) {
     if (!self->script_id) self->script_id = G_AllocJassObjectId(NULL);
     G_SpawnUnitForm(self, 0);
+    G_RescueUnitMade(self);
 }
 
 /* "stop" and then the nameless order 851974, each ended at once: what 1.29.2's units issue as they take a guard

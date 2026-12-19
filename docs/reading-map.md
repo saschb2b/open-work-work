@@ -100,6 +100,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 AI next-upgrade cost queries and `ShiftTownSpot` construction placement state | [docs/games/warcraft-3/ai-upgrade-costs-and-town-spot.md](games/warcraft-3/ai-upgrade-costs-and-town-spot.md) |
 | WC3 event-trigger queueing, synchronous `TriggerExecute`, coroutine context | [docs/games/warcraft-3/trigger-events.md](games/warcraft-3/trigger-events.md) |
 | WC3 event filters (`TriggerRegisterPlayerUnitEvent`, `TriggerRegisterFilterUnitEvent`), `TriggerRegisterUnitInRange` | [docs/games/warcraft-3/event-filters.md](games/warcraft-3/event-filters.md) |
+| WC3 rescuable units: `SetUnitRescuable`, `SetUnitRescueRange`, `EVENT_PLAYER_UNIT_RESCUED`, `ALLIANCE_RESCUABLE`, rescuable slots | [docs/games/warcraft-3/rescue.md](games/warcraft-3/rescue.md) |
 | WC3 region enter and leave triggers, their order, overlapping regions | [docs/games/warcraft-3/region-event-order.md](games/warcraft-3/region-event-order.md) |
 | WC3 JASS `GetLocalPlayer()`, per-player values (lanes), local-player `if` chains, their snapshot encoding and limits | [docs/games/warcraft-3/jass-local-player.md](games/warcraft-3/jass-local-player.md) |
 | WC3 JASS choice dialogs, modal input, event context, remaining retail gaps | [docs/games/warcraft-3/jass-dialogs.md](games/warcraft-3/jass-dialogs.md) |

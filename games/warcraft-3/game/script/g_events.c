@@ -465,6 +465,7 @@ void G_RunEntities(void) {
         G_TouchRegions(ent, &ent->old_origin);
     }
     G_LookForUnitsInRange();
+    G_RunRescues();
 }
 
 /* A late-frame death must reach its actions before deferred removal clears the dying unit. */

@@ -809,7 +809,10 @@ uint32_t GetRevivingUnit(jass_t *j) {
 uint32_t GetAttacker(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
 }
-uint32_t GetRescuer(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(RESCUED, RESCUED))); }
+uint32_t GetRescuer(jass_t *j) {
+    bool const own = G_EventIn(j, UNIT_EVENTS(RESCUED, RESCUED));
+    return jass_pushlighthandle(j, own ? jass_getcontext(j)->source : NULL, "unit");
+}
 uint32_t GetDyingUnit(jass_t *j) { return JassPushEventUnit(j, G_IsDeathEvent(jass_getcontext(j)->eventType)); }
 uint32_t GetKillingUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");

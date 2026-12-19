@@ -13,7 +13,7 @@
 
 /* Whether a look can find the unit. The watched unit itself may be hidden or dead. A worker in a mine and a passenger
  * are hidden, and Locust keeps a unit out as it does from the group natives. */
-static bool range_finds(edict_t const *ent) {
+bool G_RangeFinds(edict_t const *ent) {
     return (ent->svflags & SVF_MONSTER) && !(ent->svflags & SVF_DEADMONSTER) && !G_IsDeferredFree((edict_t *)ent) &&
         !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && G_UnitIsWorldActive(ent) && !G_ActorHasSkill((edict_t *)ent, "Aloc") &&
         (!(ent->s.renderfx & RF_HIDDEN) || S_UnitUsesInvisibilityRenderFlag(ent));
@@ -21,8 +21,8 @@ static bool range_finds(edict_t const *ent) {
 
 /* The range reaches the edge of the unit that comes: a Peasant (collision 16) raised a range of 300 from 310 and not
  * from 320, a Town Hall (176) from 440 and not from 480. A building's edict has its pathing core there instead. */
-static float range_reach(event_t const *evt, edict_t const *ent) {
-    return evt->range + (G_UnitIsStructure(ent) ? G_UnitRowsCollision(ent->data.UnitBalance, ent->data.UnitData) : ent->collision);
+float G_RangeEdge(edict_t const *ent) {
+    return G_UnitIsStructure(ent) ? G_UnitRowsCollision(ent->data.UnitBalance, ent->data.UnitData) : ent->collision;
 }
 
 static bool range_moved(edict_t const *ent) {
@@ -43,7 +43,7 @@ static void range_look(event_t *evt, rangeUnits_t const *units) {
     evt->limit_seen = 1.0f;
     FOR_LOOP(i, all ? units->found_count : units->moved_count) {
         edict_t *ent = all ? units->found[i] : units->moved[i];
-        float const reach = range_reach(evt, ent);
+        float const reach = evt->range + G_RangeEdge(ent);
         if (ent == watched || Vector2_distance(&watched->s.origin2, &ent->s.origin2) > reach) continue;
         if (!first && ent->look.found && Vector2_distance(&watched->look.origin, &ent->look.origin) <= reach) continue;
         G_PublishEventResponse(ent, EVENT_UNIT_IN_RANGE, evt);
@@ -69,7 +69,7 @@ void G_LookForUnitsInRange(void) {
                 watched = true, units.found_count = units.moved_count = 0;
                 FOR_LOOP(i, globals.num_edicts) {
                     edict_t *ent = globals.edicts + i;
-                    if (!ent->inuse || !range_finds(ent)) continue;
+                    if (!ent->inuse || !G_RangeFinds(ent)) continue;
                     units.found[units.found_count++] = ent;
                     if (range_moved(ent)) units.moved[units.moved_count++] = ent;
                 }
@@ -81,6 +81,6 @@ void G_LookForUnitsInRange(void) {
     if (!watched) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts + i;
-        if (ent->inuse && (ent->svflags & SVF_MONSTER)) ent->look = MAKE(rangeLook_t, .origin = ent->s.origin2, .found = range_finds(ent));
+        if (ent->inuse && (ent->svflags & SVF_MONSTER)) ent->look = MAKE(rangeLook_t, .origin = ent->s.origin2, .found = G_RangeFinds(ent));
     }
 }

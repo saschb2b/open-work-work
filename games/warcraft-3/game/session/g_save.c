@@ -304,7 +304,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 162 saves how a lightning bolt fades and which end of it is a launch point (native 302). */
 /* Browser version 163 saves where the last look for units in range saw each unit (native 303). */
 /* Browser version 164 saves the order in which areas were added to regions (native 304). */
-static uint32_t const save_version = 164;
+/* Browser version 165 saves whom a unit may be rescued by and when it looks next (native 305). */
+static uint32_t const save_version = 165;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -545,7 +546,8 @@ static uint32_t const save_version = 164;
 /* Version 302 saves how a lightning bolt fades and which end of it is a launch point (#3165). */
 /* Version 303 saves where the last look for units in range saw each unit (#3072). */
 /* Version 304 saves the order in which areas were added to regions (#3071). */
-static uint32_t const save_version = 304;
+/* Version 305 saves whom a unit may be rescued by and when it looks next (#3175). */
+static uint32_t const save_version = 305;
 
 #endif
 
