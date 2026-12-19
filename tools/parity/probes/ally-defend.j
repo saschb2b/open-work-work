@@ -10,10 +10,13 @@
 // Player 2 Footman, "hit <victim> by <tag>" for the first hit on the Farm, the guard and each Footman and each
 // Footman's first hit on an attacker, "die <tag>".
 // Run one scene: set ad_pick, then tools/oww.py parity tools/parity/probes/ally-defend.j --record
+// With ad_ignore the Farm ignores the alarm (#2868, UnitIgnoreAlarm). ad_owner 1 gives the Farm to the computer.
 //
 // globals
 //         timer ad_clock = null
 //         integer ad_pick = 0
+//         boolean ad_ignore = false
+//         integer ad_owner = 0
 //         integer ad_scene = 0
 //         real ad_t0 = 0.0
 //         real ad_dx = 0.0
@@ -137,7 +140,7 @@ function Ad_Scene takes nothing returns nothing
     local integer i = 0
     local real d = I2R(ad_dist[ad_scene])
     set ad_t0 = TimerGetElapsed(ad_clock)
-    call Ad_Make(Player(0), 'hhou', "F", d, 300.0)
+    call UnitIgnoreAlarm(Ad_Make(Player(ad_owner), 'hhou', "F", d, 300.0), ad_ignore)
     call PauseUnit(Ad_Make(Player(0), 'hfoo', "G", d - 60.0, 130.0), true)
     loop
         exitwhen i >= 4
