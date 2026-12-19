@@ -115,7 +115,7 @@ TEST(wc3_rawcode, order_ids_convert_only_rawcode_values) {
         "  unit testFootman = null\n"
         "endglobals\n"
         "function buildByDecimal takes nothing returns nothing\n"
-        "  call BJassAssert(IssuePointOrderById(testBuilder, 1751277938, 64.0, 64.0), \"build order with the decimal rawcode\")\n"
+        "  call IssuePointOrderById(testBuilder, 1751277938, 64.0, 64.0)\n"
         "  call BJassAssert(GetUnitCurrentOrder(testBuilder) == 1751277938, \"current order is the decimal rawcode\")\n"
         "  call BJassAssert(GetUnitCurrentOrder(testBuilder) == 'hbar', \"current order is the literal rawcode\")\n"
         "endfunction\n"

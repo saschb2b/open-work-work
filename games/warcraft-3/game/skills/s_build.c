@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "units/construction_finish.h"
+#include "units/script_order.h"
 #include "units/unit_model.h"
 
 void build_walk(edict_t *ent);
@@ -277,6 +278,16 @@ bool G_IssueBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *loc
      * how campaign GUI triggers distinguish the structure that was placed. */
     G_PublishIssuedPointOrder(builder, building_id, &snapped, builder->s.player, "build");
     return true;
+}
+
+/* A building's rawcode as a point order. At a blocked site 1.29.2 raises the event of a building the worker has and the
+ * worker does nothing; IssueBuildOrderById there raises none (neutral-orders.j, #3097). Not measured: a building the
+ * player can't pay for, which raises it here too. */
+bool G_IssuePointBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location) {
+    bool const placed = G_IssueBuildOrder(builder, building_id, location);
+    if (!placed && !M_IsDead(builder) && G_WorkerCanBuild(builder, building_id))
+        G_PublishPointOrderEvents(builder, building_id, location);
+    return placed;
 }
 
 static bool build_can_receive_order(edict_t const *builder) {

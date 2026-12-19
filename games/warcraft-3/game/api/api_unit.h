@@ -8,6 +8,7 @@
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
 #include "script/unit_state_death.h"
+#include "api_order_result.h"
 
 extern player_t *currentplayer;
 
@@ -1619,26 +1620,6 @@ uint32_t BlzUnitCancelTimedLife(jass_t *j) {
     /* Retail expires the timer immediately, including while paused. The summoned type alone is insufficient. */
     if (S_SpellRemoveTimedLife(whichUnit)) return KillUnit(j);
     return 0;
-}
-/* 1.29.2 runs a script order's ISSUED_ORDER triggers before the Issue* or Group* native returns (#1274, probe
- * issue-order-events.j: each trigger logged between the script's line before the call and its line after). Queued
- * for the frame's pass, they ran after the script had gone on. Earlier queued events go first, as with KillUnit. */
-static uint32_t api_order_result(jass_t *j, bool accepted) {
-    G_RunEventsNow();
-    return jass_pushboolean(j, accepted);
-}
-/* Fix (#1532): 1.29.2's IssuePointOrder* answer false for smart at a point, though the unit takes it: the issued order
- * event fired, its current order was smart and it walked there (tools/parity/probes/order-returns.j). "move" there,
- * and smart at a unit or an item, answered true. Group point orders are not measured and keep their answer. */
-static uint32_t api_point_order_result(jass_t *j, uint32_t order, bool accepted) {
-    return api_order_result(j, accepted && order != G_OrderId("smart"));
-}
-
-static uint32_t api_script_point_order(jass_t *j, edict_t *unit, uint32_t order, vec2_t const *point) {
-    bool held_for_construction;
-    bool const accepted = G_ScriptPointOrder(unit, order, point, &held_for_construction);
-    if (held_for_construction) return jass_pushboolean(j, accepted);
-    return api_point_order_result(j, order, accepted);
 }
 /* The string-order natives resolve their string as retail does (the order table, then a unit type's UnitUI name:
  * "footman" trains, "barracks" builds) and issue that id exactly as their ById sibling; a string that is neither
