@@ -887,6 +887,7 @@ typedef struct entityState_s {
     uint16_t pathing_width;   /* authored cursor/building pathing texture width in 32-unit cells */
     uint16_t pathing_height;  /* authored cursor/building pathing texture height in 32-unit cells */
     uint32_t pathing_preview;  /* low16 ignore entity, bits16..23 prevented predicates, bits24..31 required predicates */
+    uint32_t look_at; /* what a part of the model points at: an entity's number or LookAtPackPoint; 0 = nothing */
     uint32_t splat;
     uint32_t shadow;
     uint32_t shadow_rect;
@@ -918,6 +919,20 @@ static inline uint8_t EntityPathingPreviewRequired(uint32_t preview) {
     return (uint8_t)((preview >> 24) & 0xffu);
 }
 
+/* entityState_t.look_at naming a place on the ground, which is no entity a client knows: x and y in 15 bits each. */
+#define LOOK_AT_POINT 0x80000000u // bit; the value holds a ground point, not an entity number (below 32768)
+#define LOOK_AT_STEP 2.0f // world units; per step of a packed coordinate, so 15 bits span the map format's +-32768
+
+static inline uint32_t LookAtPackPoint(vec2_t const *point) {
+    float const x = MAX(0.0f, MIN(32767.0f, (point->x + 32768.0f) / LOOK_AT_STEP));
+    float const y = MAX(0.0f, MIN(32767.0f, (point->y + 32768.0f) / LOOK_AT_STEP));
+    return LOOK_AT_POINT | (uint32_t)x << 15 | (uint32_t)y;
+}
+
+static inline vec2_t LookAtPoint(uint32_t look_at) {
+    return (vec2_t){ (float)(look_at >> 15 & 0x7fffu) * LOOK_AT_STEP - 32768.0f,
+                     (float)(look_at & 0x7fffu) * LOOK_AT_STEP - 32768.0f };
+}
 
 #define SHADOW_RECT_STEP 4.0f
 

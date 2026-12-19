@@ -813,7 +813,7 @@ Automatic acquisition adds one policy on top through `S_AttackCanAutoAcquire()`:
 - structures are ordinary candidates when their weapon target mask allows `structure`; there is no global AI exclusion for buildings;
 - `AI_IMMOBILE` attackers only auto-acquire targets already inside their effective Attack 1 range, because they cannot chase an acquisition-range target; building-target range uses the target pathing footprint when available, matching normal attack-range checks.
 
-This is important for defensive buildings whose acquisition range may exceed weapon range: an idle tower must not enter an attack behavior for a target it cannot approach. If an explicit or previously valid attack target is out of range while `AI_IMMOBILE`, `ai_attack_walk()` finishes that attack behavior instead of leaving the structure stuck in a non-moving walk state. This matches Warsmash's movement-disabled ranged behavior, which drops an out-of-range attack when no move behavior exists.
+This is important for defensive buildings whose acquisition range may exceed weapon range: an idle tower must not enter an attack behavior for a target it cannot approach. If an explicit or previously valid attack target is out of range while `AI_IMMOBILE`, `ai_attack_walk()` finishes that attack behavior instead of leaving the structure stuck in a non-moving walk state. A target that leaves the range after a shot is kept until the weapon is ready ([turret heads](turret-heads.md#what-1292-does)). This matches Warsmash's movement-disabled ranged behavior, which drops an out-of-range attack when no move behavior exists.
 
 A hit also calls the victim's idle neighbours of the same player within `[Misc] CallForHelp`, who then attack the
 attacker under the same acquisition checks: see

@@ -2810,6 +2810,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     G_CustomizeEffectBoundary(ent, state);
     G_CustomizeProjectileSnapshot(ent, state);
     if (G_UnitIsStructure(ent)) S_BuildFootprint(ent, state);
+    if (ent->svflags & SVF_MONSTER) S_CustomizeAttackAim(player, ent, state);
     /* The selection circle is the viewing machine's: the server builds each machine's snapshot in its own view
      * (g_views.c). The server marked the player's selection itself, the same on every machine of a shared seat. */
     if (player < MAX_PLAYERS && viewer->ps.number == player && (ent->selected & G_ClientViewBit(viewer)))

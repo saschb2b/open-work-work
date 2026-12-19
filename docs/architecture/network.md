@@ -180,6 +180,11 @@ edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge f
 multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
 letter whole.
 
+Protocol version 81 adds `entityState_t.look_at`: what a part of the model points at, as an entity number or a packed
+ground point (`LookAtPackPoint`), 0 for nothing. The game fills it per viewer and leaves a target the viewer cannot see
+out; the client resolves it to a place each drawn frame, and the game's renderer decides which part turns and how
+([turret heads](../games/warcraft-3/turret-heads.md)).
+
 Protocol version 68 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
 renderer advances it between two snapshots and reads a smaller newer sample in the same sequence as a loop, not a step
 back. The game sets it only while the animation runs ([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames));

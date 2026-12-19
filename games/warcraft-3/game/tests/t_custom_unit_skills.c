@@ -450,11 +450,12 @@ TEST(wc3_custom_unit_skills, custom_town_hall_repair_completion_resumes_harvest)
         "C;X1;Y3;K\"h005\"\nC;X2;K\"Abdl,Argl\"\n"
         "C;X1;Y4;K\"h006\"\nC;X2;K\"Abdl\"\nE\n";
     static char const ubal_slk[] =
-        "ID;PWXL;N;E\nB;X5;Y4;D0\n"
-        "C;X1;Y1;K\"unitBalanceID\"\nC;X2;K\"HP\"\nC;X3;K\"isbldg\"\nC;X4;K\"type\"\nC;X5;K\"bldtm\"\n"
+        "ID;PWXL;N;E\nB;X6;Y5;D0\n"
+        "C;X1;Y1;K\"unitBalanceID\"\nC;X2;K\"HP\"\nC;X3;K\"isbldg\"\nC;X4;K\"type\"\nC;X5;K\"bldtm\"\nC;X6;K\"spd\"\n"
         "C;X1;Y2;K\"h004\"\nC;X2;K100\nC;X3;K1\nC;X4;K\"TownHall,Mechanical\"\nC;X5;K1\n"
         "C;X1;Y3;K\"h005\"\nC;X2;K100\nC;X3;K1\nC;X4;K\"Mechanical\"\nC;X5;K1\n"
-        "C;X1;Y4;K\"h006\"\nC;X2;K100\nC;X3;K1\nC;X4;K\"TownHall,Mechanical\"\nC;X5;K1\nE\n";
+        "C;X1;Y4;K\"h006\"\nC;X2;K100\nC;X3;K1\nC;X4;K\"TownHall,Mechanical\"\nC;X5;K1\n"
+        "C;X1;Y5;K\"hpea\"\nC;X2;K220\nC;X3;K0\nC;X4;K\"Peon\"\nC;X5;K15\nC;X6;K190\nE\n";
 
     uint32_t const types[3] = { CUS('h','0','0','4'), CUS('h','0','0','5'), CUS('h','0','0','6') };
     bool const expect_harvest[3] = { true, true, false };

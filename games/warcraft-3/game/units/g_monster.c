@@ -517,6 +517,10 @@ static void unit_spawn_base(edict_t *self) {
     /* Clearing umvt leaves the unit's speed intact. Apply the same movement lock as buildings without
      * giving a ward or other stationary unit a building's collision domain. */
     if ((self->runtime.flags & UNIT_BALANCE_BUILDING) || M_UnitMoveDisabled(self)) self->aiflags |= AI_IMMOBILE;
+    /* Fix (#2900): a type without base speed (wards, the Forgotten One's tentacle, maps' dummies) has no Move ability
+     * in 1.29.2: it refuses moves and keeps its facing, whatever its turnRate (tools/parity/probes/no-move-units.j).
+     * Ours took the order and turned the whole ward to its target. */
+    if (b->speed <= 0.0f) self->aiflags |= AI_IMMOBILE;
     /* Cache the air/ground collision layer once. 1.29.2 matches movetp/umvt
      * case-insensitively ("Fly", "FLY"); exact strcmp left custom flyers
      * without AI_FLYING and marked them immobile (issue #2759). */

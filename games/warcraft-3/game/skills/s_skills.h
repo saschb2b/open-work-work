@@ -39,6 +39,7 @@ void G_ActorRestoreAttack(edict_t *ent); /* s_harvest_lumber.c: a Hero morph's w
 void attack_ranged(edict_t *ent);          /* s_attack.c */
 void S_RevealShot(edict_t const *attacker, edict_t const *target);
 void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
+void S_CustomizeAttackAim(uint32_t player, edict_t const *ent, entityState_t *state); /* s_attack.c: state->look_at */
 void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
 void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */
 void harvestgold_walkback(edict_t *ent);   /* s_goldmine.c */

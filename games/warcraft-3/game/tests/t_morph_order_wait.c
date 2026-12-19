@@ -33,11 +33,11 @@ static char const mow_unit_data[] =
     "C;Y4;X1;K\"edoc\"\nC;Y4;X2;K\"ground\"\nC;Y4;X3;K\"foot\"\n"
     "C;Y5;X1;K\"edcm\"\nC;Y5;X2;K\"ground\"\nC;Y5;X3;K\"foot\"\nE\n";
 static char const mow_unit_balance[] =
-    "ID;PWXL;N;EBB;Y5;X2\nC;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"realHP\"\n"
-    "C;Y2;X1;K\"Edem\"\nC;Y2;X2;K700\n"
-    "C;Y3;X1;K\"Edmm\"\nC;Y3;X2;K700\n"
-    "C;Y4;X1;K\"edoc\"\nC;Y4;X2;K700\n"
-    "C;Y5;X1;K\"edcm\"\nC;Y5;X2;K700\nE\n";
+    "ID;PWXL;N;EBB;Y5;X3\nC;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"realHP\"\nC;Y1;X3;K\"spd\"\n"
+    "C;Y2;X1;K\"Edem\"\nC;Y2;X2;K700\nC;Y2;X3;K320\n"
+    "C;Y3;X1;K\"Edmm\"\nC;Y3;X2;K700\nC;Y3;X3;K320\n"
+    "C;Y4;X1;K\"edoc\"\nC;Y4;X2;K700\nC;Y4;X3;K270\n"
+    "C;Y5;X1;K\"edcm\"\nC;Y5;X2;K700\nC;Y5;X3;K270\nE\n";
 static char const mow_profile[] = "[AEme]\nOrder=metamorphosis\n[Abrf]\nOrder=bearform\nUnorder=unbearform\n";
 static UnitAbilities_t const mow_bear = { .abilList = "Abrf" };
 static char const *const mow_tables[4] = { "AbilityData", "UnitUI", "UnitData", "UnitBalance" };
