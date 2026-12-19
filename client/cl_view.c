@@ -859,9 +859,21 @@ void CL_PrepRefresh(void) {
 #endif
 }
 
+/* The HUD's clock over one frame: `hud` is where it stood, `msec` the real time since. With the scene it moves as
+ * `time` does; while a pause holds the scene it goes on in real time, as 1.29.2 keeps the portrait, the minimap's
+ * signals and camps and the autocast border moving under a script dialog and the game menu (#2108). They all read the
+ * scene's clock and froze with it, so a signal stayed on the minimap for as long as the dialog was open. */
+static void V_AdvanceHudClock(viewDef_t *view, uint32_t hud, uint32_t msec, bool paused) {
+    view->hud_step = paused ? msec : 0;
+    if (paused) view->hud_ahead = hud + msec - view->time;
+}
+
 void V_RenderView(void) {
-    static uint32_t lastTime = 0;
+    static uint32_t lastTime = 0, last_real = 0;
+    uint32_t const real = CL_RealTime(), real_step = last_real ? real - last_real : 0;
+    bool const paused = Cvar_Integer("paused", 0);
     bool rebuild;
+    last_real = real;
     cl.viewDef.weather_effects = cl.weather_effects;
     cl.viewDef.num_weather_effects = cl.num_weather_effects;
     cl.viewDef.fow_width = cl.fow.width;
@@ -880,6 +892,7 @@ void V_RenderView(void) {
         cl.viewDef.scissor = (rect_t) { 0, 0, 1, 1 };
         cl.viewDef.time = cl.time;
         cl.viewDef.deltaTime = elapsed;
+        cl.viewDef.hud_ahead = cl.viewDef.hud_step = 0;
         cl.viewDef.rdflags = RDF_NOWORLDMODEL | RDF_NOFRUSTUMCULL | RDF_NOFOG;
         cl.viewDef.player = cl.playerstate.number;
         cl.viewDef.game_variant = cl.playerstate.stats[UI_PLAYERSTAT_GAME_VARIANT];
@@ -908,7 +921,9 @@ void V_RenderView(void) {
         lerp = MIN(1.0f, (float)elapsed_frame / (float)tick_msec);
         scene_time = (uint32_t)cl.frame.servertime + (uint32_t)(lerp * (float)FRAMETIME);
     }
-    rebuild = V_AdvanceSceneTime(&cl.viewDef, scene_time, &lastTime, Cvar_Integer("paused", 0));
+    uint32_t const hud = cl.viewDef.time + cl.viewDef.hud_ahead;
+    rebuild = V_AdvanceSceneTime(&cl.viewDef, scene_time, &lastTime, paused);
+    V_AdvanceHudClock(&cl.viewDef, hud, real_step, paused);
     /* A map that pauses before the first active frame (e.g. a startup dialog calling
      * PauseGameOn) reaches ca_active with no world viewDef built yet. Build the
      * initial scene once while keeping deltaTime at zero. */
@@ -1403,4 +1418,5 @@ TEST(client_entities, a_frame_clock_entity_gets_its_two_samples_every_frame) {
     cl.models[1] = saved_model, cl.viewDef = saved_view, cl.cursorEntity = saved_cursor;
 }
 #include "cl_projectile_interp_test.inc"
+#include "cl_hud_clock_test.inc"
 #endif

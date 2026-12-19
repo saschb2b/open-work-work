@@ -1,0 +1,11 @@
+# What goes on while the game stands still (input-pause-hud.j): play, the game menu, the script's dialog.
+wait 4; move 512 200
+shot play-0; wait 0.3; shot play-1; wait 0.3; shot play-2; wait 0.3; shot play-3
+key F10; wait 1
+shot menu-0; wait 0.3; shot menu-1; wait 0.3; shot menu-2; wait 0.3; shot menu-3; wait 3; shot menu-4
+key F10; wait 2
+shot back-0; wait 0.3; shot back-1
+console s1; wait 1.5
+shot dialog-0; wait 0.3; shot dialog-1; wait 0.3; shot dialog-2; wait 0.3; shot dialog-3; wait 3; shot dialog-4
+key g; wait 1
+shot after-0; wait 0.3; shot after-1

@@ -123,6 +123,10 @@ typedef struct {
     rect_t scissor;
     uint32_t time;
     uint32_t deltaTime;
+    /* The clock of the HUD's models (portrait, sprites, minimap markers), which a pause of the scene does not hold:
+     * `time` plus hud_ahead, stepping by deltaTime plus hud_step. Zero for a view that has no pauses. */
+    uint32_t hud_ahead; /* ms of pauses the HUD ran through so far */
+    uint32_t hud_step;  /* ms of them since the last frame */
     float lerpfrac;
     uint32_t num_entities;
     renderEntity_t *entities;
@@ -183,7 +187,7 @@ typedef struct {
     float x, y;
     texture_t const *skin; /* Optional model replacement texture. */
     uint32_t skin_slot;
-    uint32_t start_time; /* Animation epoch; zero keeps the shared scene clock. */
+    uint32_t start_time; /* Animation epoch on the HUD's clock (viewDef_t.hud_ahead); zero keeps it. */
     void const *id, *scope; /* Stable UI owner and layout identities; separate instances sharing one model. */
     color32_t tint; /* Multiplies the model's colour; zero alpha draws it untinted. */
 } drawSprite_t;

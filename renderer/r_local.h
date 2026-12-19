@@ -689,4 +689,7 @@ void R_DrawRibbon(ribbonDraw_t const *draw);
 
 extern struct render_globals tr;
 
+/* Now for what belongs to the HUD, which a pause does not hold (viewDef_t.hud_ahead). */
+static inline uint32_t R_HudTime(void) { return tr.viewDef.time + tr.viewDef.hud_ahead; }
+
 #endif

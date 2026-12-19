@@ -45,6 +45,9 @@ TEST(renderer_game, minimap_camp_discs_pulse_with_their_models_alpha) {
     T_EQ(rmcp_frame, 5000u);
     T_FEQ(rmcp_alpha_at(&camp, 3000), 128, 1); /* the loop: 3000 ms is 1000 ms into the second one */
     T_EQ(rmcp_frame, 5000u);
+    tr.viewDef.hud_ahead = 500; /* a paused scene: the camps pulse on (#2108) */
+    T_FEQ(rmcp_alpha_at(&camp, 3000), 191, 1);
+    T_EQ(rmcp_frame, 5500u);
     R_TestSetTextureLoadResult(NULL);
     tr = saved;
 }

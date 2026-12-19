@@ -58,6 +58,20 @@ TEST(net, minimap_ping_stays_while_the_renderer_draws_its_end) {
     CL_LayoutDrawMinimap(&frame, &rect);
     T_EQ(CL_MinimapPingCount(), 0);
 
+    /* #2108: cl.time stands in a pause. A marker that arrives in one, and one from before it, run out on the HUD's
+     * clock; both stayed until the pause ended. */
+    cl.time = 1000;
+    mpd_send(2.0f);
+    cl.viewDef.hud_ahead = 1000;
+    mpd_send(2.0f);
+    cl.viewDef.hud_ahead = 2000;
+    CL_LayoutDrawMinimap(&frame, &rect);
+    T_EQ(CL_MinimapPingCount(), 1);
+    cl.viewDef.hud_ahead = 3000;
+    CL_LayoutDrawMinimap(&frame, &rect);
+    T_EQ(CL_MinimapPingCount(), 0);
+    cl.viewDef.hud_ahead = 0;
+
     re.DrawMinimapPing = old_draw; re.WorldToMinimap = old_to_minimap; re.DrawMinimap = old_minimap;
     CL_ClearMinimap();
 }

@@ -121,17 +121,17 @@ TEST(wc3_chat_message_stack, active_transmission_keeps_its_message_and_chat) {
 
     UI_ShowText(ent, NULL, "Map text", 4);
     ent->client->ps.texts[PLAYERTEXT_DIALOGUE] = "Transmission";
+    UI_ShowTransmissionText(ent, 3);
     cms_say(ent, "Here");
     cms_capture(ent, UI_WriteDialoguePresentation);
     T_EQ(cms_written.count, 3);
-    T_STREQ(cms_written.text[0], "Transmission");
+    T_STREQ(cms_written.text[0], "\nTransmission");
     T_STREQ(cms_written.text[1], "Map text");
     T_ASSERT(strstr(cms_written.text[2], "CustomProfile|r: Here"));
-    ent->client->ps.texts[PLAYERTEXT_DIALOGUE] = NULL;
+    ent->client->ps.texts[PLAYERTEXT_DIALOGUE] = NULL; /* the scene's end leaves its line to fade (#2108) */
     cms_capture(ent, UI_WriteDialoguePresentation);
-    T_EQ(cms_written.count, 2);
-    T_STREQ(cms_written.text[0], "Map text");
-    T_ASSERT(strstr(cms_written.text[1], "CustomProfile|r: Here"));
+    T_EQ(cms_written.count, 3);
+    T_STREQ(cms_written.text[0], "\nTransmission");
 }
 
 TEST(wc3_chat_message_stack, load_restores_game_text_and_history_without_transient_chat) {

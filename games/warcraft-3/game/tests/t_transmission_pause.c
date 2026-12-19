@@ -92,8 +92,10 @@ TEST(wc3_transmission_pause, starting_under_a_dialog_keeps_text_chat_and_voice_v
     T_STREQ(txp_capture.text[1], "Map text");
     T_ASSERT(strstr(txp_capture.text[2], "|r: Chat"));
     T_STREQ(txp_capture.portrait, "Portrait Talk");
-    T_FEQ(client->message.position.x, 0.1f, 0.001f);
-    T_EQ(client->message.lines[0].end_time, 4520);
+    /* The subtitle is the newest game text: the box goes to its place and both age under the dialog. */
+    T_FEQ(client->message.position.x, 0.0f, 0.001f);
+    T_EQ(client->message.lines[0].end_time, 2020);
+    T_EQ(client->message.lines[1].end_time, 4520);
     T_EQ(client->message_log.count, 2);
 
     /* A pause delta that reaches voice expiry still leaves the portrait in its hang time. */
@@ -112,7 +114,9 @@ TEST(wc3_transmission_pause, starting_under_a_dialog_keeps_text_chat_and_voice_v
     level.time = 1519;
     G_RunClients();
     T_EQ(client->cinematic_end_time, 0);
-    T_STREQ(client->message.lines[0].text, "Map text");
+    T_ASSERT(strstr(client->message.lines[0].text, "A short scene")); /* from here it fades in place */
+    T_EQ(client->message.lines[0].end_time, 1519);
+    T_STREQ(client->message.lines[1].text, "Map text");
     T_EQ(client->message_log.count, 2);
     txp_end();
 }
@@ -130,8 +134,10 @@ TEST(wc3_transmission_pause, a_long_dialog_expires_an_existing_scene_before_dism
     T_EQ(client->cinematic_voice_end_time, 0);
     T_EQ(client->ps.cinematic_portrait, 0);
     T_STREQ(client->ps.texts[PLAYERTEXT_DIALOGUE], "");
-    T_EQ(txp_capture.count, 1);
-    T_STREQ(txp_capture.text[0], "Map text");
+    T_EQ(txp_capture.count, 2); /* the portrait is gone, the subtitle has begun its fade */
+    T_ASSERT(strstr(txp_capture.text[0], "Paladin:|r A short scene"));
+    T_ASSERT(client->message.lines[0].alpha && client->message.lines[0].alpha < 255);
+    T_STREQ(txp_capture.text[1], "Map text");
     T_ASSERT(level.modal_paused);
     txp_dismiss(ent);
     level.time += 100;
@@ -171,28 +177,30 @@ TEST(wc3_transmission_pause, clearing_and_replacing_a_full_game_text_stack_prese
     jass_callbyname(level.vm, "txp_speak", false);
     txp_reset_capture();
     UI_WriteDialoguePresentation(ent);
-    T_EQ(txp_capture.count, WC3_MESSAGE_LINES + 2);
+    T_EQ(txp_capture.count, WC3_MESSAGE_LINES + 1); /* the subtitle takes a place: the oldest text is gone */
     T_ASSERT(strstr(txp_capture.text[0], "Paladin:|r A short scene"));
     T_STREQ(txp_capture.text[1], "Map text 15");
-    T_STREQ(txp_capture.text[16], "Map text 0");
-    T_ASSERT(strstr(txp_capture.text[17], "|r: Chat"));
-    T_STREQ(client->message.lines[WC3_MESSAGE_LINES - 1].text, "Map text 0");
+    T_STREQ(txp_capture.text[15], "Map text 1");
+    T_ASSERT(strstr(txp_capture.text[16], "|r: Chat"));
+    T_STREQ(client->message.lines[WC3_MESSAGE_LINES - 1].text, "Map text 1");
 
     client->presentation_dirty = false;
     jass_callbyname(level.vm, "txp_clear", false);
     T_ASSERT(client->presentation_dirty);
     txp_reset_capture();
     G_RunClients();
-    T_EQ(txp_capture.count, 2);
-    T_ASSERT(strstr(txp_capture.text[0], "Paladin:|r A short scene"));
-    T_ASSERT(strstr(txp_capture.text[1], "|r: Chat"));
+    T_EQ(txp_capture.count, 1); /* the subtitle goes with the game texts, the scene and its portrait stay */
+    T_ASSERT(strstr(txp_capture.text[0], "|r: Chat"));
+    T_STREQ(client->ps.texts[PLAYERTEXT_DIALOGUE], "A short scene");
+    T_STREQ(txp_capture.portrait, "Portrait Talk");
     T_EQ(client->message_log.count, WC3_MESSAGE_LINES + 1);
 
     UI_ShowText(ent, NULL, "New map text", 10.0f);
     txp_reset_capture();
     G_RunClients();
-    T_EQ(txp_capture.count, 3);
-    T_STREQ(txp_capture.text[1], "New map text");
+    T_EQ(txp_capture.count, 2);
+    T_STREQ(txp_capture.text[0], "New map text");
+    T_STREQ(client->ps.texts[PLAYERTEXT_DIALOGUE], "A short scene");
     T_EQ(client->message_log.count, WC3_MESSAGE_LINES + 2);
     txp_end();
 }

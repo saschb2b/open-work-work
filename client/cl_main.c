@@ -56,6 +56,9 @@ static uint32_t cl_connect_started, cl_connect_retry;
 static uint32_t cl_connect_attempt;
 
 uint32_t CL_RealTime(void) { return cl_realtime; }
+#ifdef BZ_TESTS
+void CL_TestAdvanceRealTime(uint32_t msec) { cl_realtime += msec; }
+#endif
 
 static sessionRequest_t cl_pending_session;
 static sessionRequest_t cl_movie_deferred_action;
