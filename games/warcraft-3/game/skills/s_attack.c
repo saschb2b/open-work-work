@@ -596,6 +596,11 @@ bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target) {
     return attack_can_target_mask(attacker, target, attacker ? attack_order_mask(attacker) : 0, false);
 }
 
+/* The two orders that attack: "attack" until the target falls, and a script's "attackonce" (851985) until the first blow
+ * (attack_once_over). At a point both are an attack-move. */
+bool S_OrderIdAttacks(uint32_t order) { return order && (order == G_OrderId("attack") || order == G_OrderId("attackonce")); }
+bool S_OrderAttacks(cstring_t order) { return !strcmp(order, "attack") || !strcmp(order, "attackonce"); }
+
 /* Banish alone can turn an explicit physical attack into an attack-move (#1758).
  * A compatible magic slot keeps a unit order. Acquisition and retaliation still require a real hit.
  * So does a tree no enabled weapon lists, or one inside the minimum range (1.29.2, attack-tree-order.j, #3008), and
@@ -1884,6 +1889,25 @@ static float attack_backswing_remaining(edict_t const *ent) {
  * chase counted RngBuff as range, so the Golem stood out its 1.35 s cooldown and a fleeing Peasant got away. */
 static bool attack_holds_backswing(edict_t const *ent) { return attack_backswing_remaining(ent) > 0.0f; }
 
+/* Whether a script's "attackonce" has dealt its blow. A blow before the order (react_end) is another order's, and one
+ * whose windup broke off never set the backswing. */
+static bool attack_once_dealt(edict_t const *ent) {
+    uint32_t const hit = ent->unit_state->attack_hit_time, end = ent->unit_state->attack_backswing_end_time;
+    return G_GetCurrentOrderId(ent) == G_OrderId("attackonce") && G_GetIssuedOrderTarget(ent) == ent->goalentity &&
+        (int32_t)(hit - ent->orders->react_end) >= 0 && (int32_t)(end - hit) >= 0;
+}
+
+/* Fix (#3070): "attackonce" was refused. 1.29.2 deals one blow and ends the order with its backswing: 1.01 s after a
+ * Footman's swing began, 0.88 s after a Rifleman's, 1.01 s after an Archer's, whose arrow had yet to land
+ * (attack-once-times.j). The unit then stands, and takes on an enemy by itself as any idle one. */
+static bool attack_once_done(edict_t *ent) {
+    if (!attack_once_dealt(ent)) return false;
+    if (attack_holds_backswing(ent)) return true;
+    G_ClearActiveUnitOrder(ent);
+    attack_finish_after_combat(ent, ent->goalentity, "attack_once");
+    return true;
+}
+
 /* Does an attacker whose hit is dealt stay on a target that left its reach? A mobile one for its backswing, then it
  * chases. Fix (#2900): one that cannot move until its weapon is ready, where it let go at the backswing's end and its
  * head swung back early: 1.29.2's Serpent Ward (cooldown 1.5) and Guard Tower (0.9) dropped the attack 1.6 and 1.0 s
@@ -2005,7 +2029,8 @@ static void attack_run_windup(edict_t *ent, void (*hit)(edict_t *), void (*start
     edict_t const *target = ent->goalentity;
     if (ent->wait <= 0.0f) return;
     unit_runwait(ent, hit);
-    if (ent->currentmove != move || ent->goalentity != target || ent->wait > 0.0f || attack_is_cooling_down(ent)) return;
+    if (ent->currentmove != move || ent->goalentity != target || ent->wait > 0.0f || attack_is_cooling_down(ent) ||
+        attack_once_dealt(ent)) return;
     if (attack_stop_if_target_invalid(ent) || attack_target_out_of_base_range(ent) ||
         attack_target_too_close(ent) || G_TryUnitSwingAutocast(ent)) return;
     attack_swing_again(ent, start);
@@ -2016,6 +2041,7 @@ static void ai_melee(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    if (attack_once_done(ent)) return;
     /* Fix (#1149): a pending melee hit (wait > 0) lands while the target stays within range plus RngBuff1, as in
      * 1.29.2, where a target moved away after EVENT_UNIT_ATTACKED took the hit up to 380 with the stock buffer of 250
      * and not at 400, up to 240 with 100, up to 140 with 0 (centres apart, collisions 32 and 16, range 100). Here the
@@ -2048,6 +2074,7 @@ static void ai_ranged(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    if (attack_once_done(ent)) return;
     /* A pending ranged windup survives target movement up to range + RngBuff for mobile units and
      * immobile towers alike (Witch Doctor #2014; Cannon/Guard Tower and Mortar Team #2816), while
      * still cancelling if the target enters minRange. */
@@ -2336,6 +2363,7 @@ static void ai_melee_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    if (attack_once_done(ent)) return;
     /* Between two swings the attacker has its autocast turn, unless it attacks on an order (G_TryUnitSwingAutocast);
      * it used to get none until the target died. */
     if (G_TryUnitSwingAutocast(ent)) return;
@@ -2360,6 +2388,7 @@ static void ai_ranged_cooldown(edict_t *ent) {
     if (attack_stop_if_target_invalid(ent)) {
         return;
     }
+    if (attack_once_done(ent)) return;
     /* The same autocast turn between two shots as between two swings (ai_melee_cooldown). */
     if (G_TryUnitSwingAutocast(ent)) return;
     ready = attack_cooldown_elapsed(ent);
@@ -2720,8 +2749,8 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     /* Fix (#1560): react_end is also where the turn toward the target starts (attack_turn), so an arrow's or a zero
      * draw's order sets it to the order's moment. It stayed at an older order's, and the order's tick turned the
      * attacker on its updates before a script timer gave the order. */
-    if (self->goalentity == target && !G_IsDestructable(target))
-        attack_react(self, level.timer_at ? level.timer_at : level.time);
+    self->orders->react_end = level.timer_at ? level.timer_at : level.time;
+    if (self->goalentity == target && !G_IsDestructable(target)) attack_react(self, self->orders->react_end);
     return true;
 }
 
@@ -2809,7 +2838,7 @@ void attack_melee_cooldown(edict_t *self) {
     self->wait = attack_recovery_wait(self);
     /* If cooldown has elapsed, the next swing starts here, skipping ai_melee_cooldown.
      * Give autocasts their usual turn between hits. */
-    if (self->wait <= 0.0f && attack_faces_target(self) && !G_TryUnitSwingAutocast(self))
+    if (self->wait <= 0.0f && !attack_once_dealt(self) && attack_faces_target(self) && !G_TryUnitSwingAutocast(self))
         attack_swing(self, attack_melee, attack_carry(self)); /* at the animation's end: the deadline is carried */
 }
 
@@ -2867,7 +2896,7 @@ void attack_ranged_cooldown(edict_t *self) {
     }
     unit_setmove(self, &attack_move_ranged_cooldown);
     self->wait = attack_recovery_wait(self);
-    if (self->wait <= 0.0f && attack_faces_target(self)) /* else ai_ranged_cooldown turns first */
+    if (self->wait <= 0.0f && !attack_once_dealt(self) && attack_faces_target(self)) /* else ai_ranged_cooldown turns first */
         attack_swing(self, attack_ranged, attack_carry(self));
 }
 
@@ -2880,10 +2909,17 @@ void attack_ranged(edict_t *self) {
  * clicked point authoritative, walks a mobile siege unit into its normal
  * min/max range band, and snapshots that same point into each projectile at
  * the damage point. */
+static bool attack_ground_fires(edict_t const *ent) {
+    return ent->unit_state->attack1.weapon == WPN_ARTILLERY || ent->unit_state->attack1.weapon == WPN_ALINE;
+}
+
+/* Fix (#3070): only artillery fires at the ground, but a script's order was refused for every other unit. 1.29.2's
+ * Footman walks until the place is within his range and stays there under the order, without a blow (attack-once.j).
+ * The button gives it to artillery alone (attack_ground_selectlocation). A tower without artillery is not measured. */
 static bool attack_ground_valid(edict_t const *ent) {
     return ent && ent->inuse && !M_IsDead((edict_t *)ent) &&
            S_UnitAttackSlotEnabled(ent, 0) && ent->unit_state->attack1.type != ATK_NONE &&
-           (ent->unit_state->attack1.weapon == WPN_ARTILLERY || ent->unit_state->attack1.weapon == WPN_ALINE) && !S_UnitIsCycloned(ent) &&
+           (attack_ground_fires(ent) || !(ent->aiflags & AI_IMMOBILE)) && !S_UnitIsCycloned(ent) &&
            S_HumanCanAttack(ent) && S_CargoAttacksEnabled(ent);
 }
 
@@ -2949,6 +2985,7 @@ static void ai_attack_ground_cooldown(edict_t *ent) {
     if (S_UnitIsDisarmed(ent)) return;
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     if (attack_ground_out_of_range(ent) || attack_ground_too_close(ent)) attack_ground_walk(ent);
+    else if (!attack_ground_fires(ent)) attack_turn(ent); /* it stands there, facing the place */
     else if (ent->wait > 0.0f) unit_runwait(ent, attack_ground_ranged);
     else if ((lag = attack_turn(ent)) >= 0) attack_ground_ranged(ent), attack_backdate(ent, lag); /* the turn first */
 }
@@ -2966,7 +3003,7 @@ static void ai_attack_ground_walk(edict_t *ent) {
         if (ent->aiflags & AI_IMMOBILE) { attack_ground_stop(ent); return; }
         if (!S_UnitCanTranslate(ent)) return;
         attack_retreat_from_target(ent);
-    } else if ((lag = attack_turn(ent)) >= 0) {
+    } else if (attack_ground_fires(ent) && (lag = attack_turn(ent)) >= 0) {
         attack_ground_ranged(ent);
         attack_backdate(ent, lag);
     } else {

@@ -5,6 +5,8 @@
 #include "s_shadowmeld.h"
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
+bool S_OrderIdAttacks(uint32_t order);
+bool S_OrderAttacks(cstring_t order);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
 void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon);
 

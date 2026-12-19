@@ -1311,7 +1311,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     /* Fix (#3037): a move on a tree or crate walks to it under its target order, as 1.29.2's does; it was refused. */
     if (!strcmp(order, "move") && G_IsDestructable(target))
         return unit_issueorder_now(self, "move", &MAKE(pointOrderParams_t, .point = &target->s.origin2));
-    if (!strcmp(order, "attack")) {
+    if (S_OrderAttacks(order)) { /* #3070: "attackonce" was refused */
         if (S_UnitPolymorphed(self)) return false;
         if (G_IsDestructable(target) && !G_DestructableCanBeAttackedBy(self, target)) {
             return false;
@@ -1356,7 +1356,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     if (self->aiflags & AI_IMMOBILE) return false;
     bool const walk = !strcmp(order, "smart") || !strcmp(order, "move");
     if (walk && (!S_UnitCanTranslate(self) || !unit_cut_channel_order(self))) return false;
-    if (!strcmp(order, "attack") && S_UnitPolymorphed(self)) return false;
+    if (S_OrderAttacks(order) && S_UnitPolymorphed(self)) return false;
 
     target = *point;
     /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
@@ -1375,7 +1375,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
         self->movement->group_speed = group_speed;
         return true;
     }
-    if (!strcmp(order, "attack")) {
+    if (S_OrderAttacks(order)) {
         order_attackmove(self, waypoint);
         self->movement->group_speed = group_speed; /* #792: a group's attack-move keeps formation; it dropped the cap */
         return true;
@@ -1471,7 +1471,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
     if (!queue && G_GetIssuedOrderTarget(self) == target && unit_attack_order(self, G_OrderId(order), target) &&
         unit_attack_order(self, G_GetCurrentOrderId(self), target))
         return true;
-    if (queue && strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") && strcmp(order, "patrol") &&
+    if (queue && strcmp(order, "smart") && strcmp(order, "move") && !S_OrderAttacks(order) && strcmp(order, "patrol") &&
         strcmp(order, "repair") && strcmp(order, "harvest") && strcmp(order, "militia") && strcmp(order, "militiaoff")) {
         /* Only orders with an owning ability may enter the FIFO. Generic
          * queued replay can then dispatch their concrete target order. */
@@ -1500,7 +1500,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
  * walked to its enemy); S_OrderAttack refused it. So does an empty Cargo Hold's (Abun, #1719, abun-disarm.j), and a
  * unit at a tree its weapons do not list (#3008) or an item it cannot attack (#3025). */
 bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target, bool queue, uint32_t issuer_player) {
-    if (self && order && target && target->inuse && !strcmp(order, "attack") &&
+    if (self && order && target && target->inuse && S_OrderAttacks(order) &&
         ((target->svflags & SVF_MONSTER) || G_GetDestructable(target) || G_IsItem(target)) &&
         S_AttackOrderUsesPoint(self, target))
         return G_IssueUnitPointOrder(self, order, &target->s.origin2, queue, issuer_player, 0.0f);
@@ -1546,9 +1546,9 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
         /* A point order can be legally admitted while its physical execution
          * is deferred until after the current mine interval. */
         if ((strcmp(order, "move") && strcmp(order, "smart") &&
-             strcmp(order, "patrol") && strcmp(order, "attack")) ||
+             strcmp(order, "patrol") && !S_OrderAttacks(order)) ||
             !S_UnitCanTranslate(self) || (self->aiflags & AI_IMMOBILE) ||
-            (!strcmp(order, "attack") && S_UnitPolymorphed(self))) return false;
+            (S_OrderAttacks(order) && S_UnitPolymorphed(self))) return false;
         if (!unit_defer_goldmine_order(self, order, UNIT_ORDER_TARGET_POINT,
                                       point, NULL, queue, issuer_player, group_speed)) return false;
         unit_set_queued_group_move(self, group_move_id, group_goal);
@@ -1575,7 +1575,7 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
         }
     }
     if ((self->aiflags & AI_IMMOBILE) && strcmp(order, "attackground")) return false;
-    if (strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
+    if (strcmp(order, "smart") && strcmp(order, "move") && !S_OrderAttacks(order) &&
         strcmp(order, "patrol") &&
         strcmp(order, "attackground")) return false;
 
@@ -1612,7 +1612,7 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
             G_PublishIssuedPointOrder(self, id, issued, issuer_player, order);
             /* A repeated attack-move can reacquire immediately. As for target orders, swing only
              * after publishing the order and installing formation speed, since a swing releases movement. */
-            if (!strcmp(order, "attack")) S_AttackSwingNow(self);
+            if (S_OrderAttacks(order)) S_AttackSwingNow(self);
         }
         return accepted;
     }

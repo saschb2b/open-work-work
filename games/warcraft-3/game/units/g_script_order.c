@@ -35,7 +35,7 @@ bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool
 /* Whether a refused target order is tried at the target's place: Move, Attack and Patrol, whatever keeps them off the
  * target (an item, a dead unit, a flyer above a Footman), and a spell of the unit that takes a point. */
 static bool order_takes_point(edict_t *unit, uint32_t order) {
-    if (order == G_OrderId("move") || order == G_OrderId("attack") || order == G_OrderId("patrol")) return true;
+    if (order == G_OrderId("move") || S_OrderIdAttacks(order) || order == G_OrderId("patrol")) return true;
     cstring_t const name = G_OrderId2String(order);
     uint32_t const code = name ? G_UnitSpellForOrder(unit, name) : S_UnitAbilityForOrderId(unit, order);
     ability_t const *spell = code ? S_SpellAbilityForCode(code) : NULL;
@@ -48,7 +48,9 @@ static bool order_takes_point(edict_t *unit, uint32_t order) {
  * (group-target-order.j; input-order-owners.j has the clicks). */
 static bool order_goes_to_place(edict_t *unit, uint32_t order, edict_t *target) {
     if (order == G_OrderId("move")) return target == unit;
-    if (order == G_OrderId("attack")) return target == unit || S_UnitInvulnerable(target);
+    if (S_OrderIdAttacks(order)) return target == unit || S_UnitInvulnerable(target);
+    /* Fix (#3070): Attack Ground never takes the widget it is ordered at (1.29.2, attack-once.j); it was refused. */
+    if (order == G_OrderId("attackground")) return true;
     return order == G_OrderId("patrol") &&
         (target == unit || G_UnitIsStructure(target) || S_SpellIsEnemy(unit, target));
 }

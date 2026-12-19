@@ -3881,7 +3881,7 @@ static bool move_ensure_goal(edict_t *ent) {
 static bool move_point_walk(edict_t *ent) {
     vec2_t point;
     uint32_t const id = G_GetCurrentOrderId(ent);
-    return (id == G_OrderId("move") || id == G_OrderId("smart") || id == G_OrderId("attack")) &&
+    return (id == G_OrderId("move") || id == G_OrderId("smart") || S_OrderIdAttacks(id)) &&
         G_GetIssuedOrderPoint(ent, &point) && Vector2_distance(&point, &ent->goalentity->s.origin2) < EPSILON &&
         move_goal_is_waypoint(ent->goalentity) && !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) &&
         !unit_is_flying(ent);
@@ -4075,7 +4075,7 @@ static float move_reach_share(edict_t *ent, float reach) {
 /* The walk on to where an ordered attack lost its target (s_attack_lost.c) is a Move under the attack's order. Its
  * waypoint's collision is the distance at which the order is done, from whichever side the unit gets there. */
 static float move_lost_reach(edict_t const *ent) {
-    return G_GetCurrentOrderId(ent) == G_OrderId("attack") ? ent->goalentity->collision : 0;
+    return S_OrderIdAttacks(G_GetCurrentOrderId(ent)) ? ent->goalentity->collision : 0;
 }
 
 static void ai_move_walk(edict_t *ent) {
