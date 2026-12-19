@@ -86,14 +86,6 @@ static int R_DebugEntities(void) {
     return atoi(ri.CvarString ? ri.CvarString("r_debug_entities", "0") : "0");
 }
 
-static float R_EntityRingZ(renderEntity_t const *entity) {
-    box3_t bounds;
-
-    if (R_GetEntityBounds(entity, &bounds))
-        return entity->origin.z + bounds.min.z * entity->scale - 1.0f;
-    return entity->origin.z - 1.0f;
-}
-
 static bool R_EntityNeedsSupportedOverlay(renderEntity_t const *entity) {
     return !!(entity->flags & (RF_SELECTION_CIRCLE_ON_WATER | RF_GROUND_SURFACE_SUPPORT));
 }
@@ -484,85 +476,45 @@ static color32_t R_RingColor(renderEntity_t const *entity, int kind) {
     return tr.ring_color[kind][rel];
 }
 
-static void R_RenderSelectedCircle(renderEntity_t const *entity, vec2_t const *origin, bool supported_pass) {
-    if (entity->flags & RF_SELECTED) {
-        bool const supported_overlay = R_EntityNeedsSupportedOverlay(entity);
-        if (supported_overlay != supported_pass) return;
-        color32_t const color = R_RingColor(entity, RING_SELECTED);
-        float radius = R_SelectionRadius(entity);
-        FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
-            if ((radius * 2) > selCircles[i])
-                continue;
-            vec2_t mins = { origin->x - radius, origin->y - radius };
-            vec2_t maxs = { origin->x + radius, origin->y + radius };
-            /* Rings on water or walkable destructables are flat and deferred
-             * until after surfaces draw. Ordinary ground rings follow terrain. */
-            if (supported_overlay)
-                R_RenderFlatRectSplat(&mins, &maxs, R_EntitySupportRingZ(entity),
-                                      tr.texture[TEX_SELECTION_CIRCLE+i], R_SPLAT_SHADER(&tr.shader_splat), color);
-            else if (entity->ground_offset > 0.0f)
-                R_RenderFlatRectSplat(&mins, &maxs, R_EntityRingZ(entity),
-                                      tr.texture[TEX_SELECTION_CIRCLE+i], R_SPLAT_SHADER(&tr.shader_splat), color);
-            else
-                R_RenderSplat(origin, radius, tr.texture[TEX_SELECTION_CIRCLE+i],
-                              R_SPLAT_SHADER(&tr.shader_splat), color);
-            break;
-        }
-    }
+/* A flat ring, on water or a walkable destructable or in the air under a flyer, waits until surfaces have drawn, or
+ * they would cover it. */
+static bool R_EntityRingIsFlat(renderEntity_t const *entity) {
+    return R_EntityNeedsSupportedOverlay(entity) || R_EntityRingLift(entity) > 0;
 }
 
-static void R_RenderEntityIndicator(renderEntity_t const *entity, vec2_t const *origin, bool supported_pass) {
-    if (!entity->indicator.a) return;
-    bool const supported_overlay = R_EntityNeedsSupportedOverlay(entity);
-    if (supported_overlay != supported_pass) return;
-
-    float radius = R_SelectionRadius(entity);
+/* One ring under an entity, from the texture of its size; one that is not flat follows the terrain. */
+static void R_RenderEntityRing(renderEntity_t const *entity, color32_t color, bool supported_pass) {
+    bool const flat = R_EntityRingIsFlat(entity);
+    if (flat != supported_pass) return;
+    float const radius = R_SelectionRadius(entity);
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
         if ((radius * 2) > selCircles[i]) continue;
-        vec2_t mins = { entity->origin.x - radius, entity->origin.y - radius };
-        vec2_t maxs = { entity->origin.x + radius, entity->origin.y + radius };
-        if (supported_overlay)
-            R_RenderFlatRectSplat(&mins, &maxs, R_EntitySupportRingZ(entity),
-                                  tr.texture[TEX_SELECTION_CIRCLE+i], R_SPLAT_SHADER(&tr.shader_splat), entity->indicator);
-        else if (entity->ground_offset > 0.0f)
-            R_RenderFlatRectSplat(&mins, &maxs, R_EntityRingZ(entity),
-                                  tr.texture[TEX_SELECTION_CIRCLE+i], R_SPLAT_SHADER(&tr.shader_splat), entity->indicator);
-        else
-            R_RenderSplat(origin, radius, tr.texture[TEX_SELECTION_CIRCLE+i],
-                          R_SPLAT_SHADER(&tr.shader_splat), entity->indicator);
+        texture_t const *texture = tr.texture[TEX_SELECTION_CIRCLE+i];
+        if (flat) {
+            vec2_t const mins = { entity->origin.x - radius, entity->origin.y - radius };
+            vec2_t const maxs = { entity->origin.x + radius, entity->origin.y + radius };
+            R_RenderFlatRectSplat(&mins, &maxs, R_EntitySupportRingZ(entity) + R_EntityRingLift(entity), texture,
+                                  R_SPLAT_SHADER(&tr.shader_splat), color);
+        } else {
+            R_RenderSplat(&(vec2_t){ entity->origin.x, entity->origin.y }, radius, texture,
+                          R_SPLAT_SHADER(&tr.shader_splat), color);
+        }
         break;
     }
 }
 
-/* Subtle highlight circle for the entity under the mouse cursor. */
+static void R_RenderSelectedCircle(renderEntity_t const *entity, bool supported_pass) {
+    if (entity->flags & RF_SELECTED) R_RenderEntityRing(entity, R_RingColor(entity, RING_SELECTED), supported_pass);
+}
+
+static void R_RenderEntityIndicator(renderEntity_t const *entity, bool supported_pass) {
+    if (entity->indicator.a) R_RenderEntityRing(entity, entity->indicator, supported_pass);
+}
+
+/* Subtle highlight circle for the entity under the mouse cursor; a selected one shows its selection circle instead. */
 static void R_RenderHoverHighlight(renderEntity_t const *entity, bool supported_pass) {
-    if (entity->number != tr.viewDef.hover_entity || entity->number == 0) {
-        return;
-    }
-    if (entity->flags & RF_SELECTED) {
-        return; /* selection circle already visible, skip hover */
-    }
-    bool const supported_overlay = R_EntityNeedsSupportedOverlay(entity);
-    if (supported_overlay != supported_pass) return;
-    color32_t const color = R_RingColor(entity, RING_HOVER);
-    float radius = R_SelectionRadius(entity);
-    FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
-        if ((radius * 2) > selCircles[i])
-            continue;
-        vec2_t mins = { entity->origin.x - radius, entity->origin.y - radius };
-        vec2_t maxs = { entity->origin.x + radius, entity->origin.y + radius };
-        if (supported_overlay)
-            R_RenderFlatRectSplat(&mins, &maxs, R_EntitySupportRingZ(entity),
-                                  tr.texture[TEX_SELECTION_CIRCLE+i], R_SPLAT_SHADER(&tr.shader_splat), color);
-        else if (entity->ground_offset > 0.0f)
-            R_RenderFlatRectSplat(&mins, &maxs, R_EntityRingZ(entity),
-                                  tr.texture[TEX_SELECTION_CIRCLE+i], R_SPLAT_SHADER(&tr.shader_splat), color);
-        else
-            R_RenderSplat(&(vec2_t){ entity->origin.x, entity->origin.y },
-                          radius, tr.texture[TEX_SELECTION_CIRCLE+i],
-                          R_SPLAT_SHADER(&tr.shader_splat), color);
-        break;
-    }
+    if (entity->number != tr.viewDef.hover_entity || entity->number == 0 || (entity->flags & RF_SELECTED)) return;
+    R_RenderEntityRing(entity, R_RingColor(entity, RING_HOVER), supported_pass);
 }
 
 void R_DrawEntity(renderEntity_t const *entity, bool shad) {
@@ -577,19 +529,19 @@ void R_DrawEntity(renderEntity_t const *entity, bool shad) {
     }
 
     R_RenderModel(entity);
-    R_RenderSelectedCircle(entity, (vec2_t const *)&entity->origin, false);
+    R_RenderSelectedCircle(entity, false);
     R_RenderHoverHighlight(entity, false);
-    R_RenderEntityIndicator(entity, (vec2_t const *)&entity->origin, false);
+    R_RenderEntityIndicator(entity, false);
 }
 
 void R_DrawSupportedEntityOverlays(void) {
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *entity = tr.viewDef.entities + i;
-        if ((entity->flags & RF_HIDDEN) || !entity->model || !R_EntityNeedsSupportedOverlay(entity))
+        if ((entity->flags & RF_HIDDEN) || !entity->model || !R_EntityRingIsFlat(entity))
             continue;
-        R_RenderSelectedCircle(entity, (vec2_t const *)&entity->origin, true);
+        R_RenderSelectedCircle(entity, true);
         R_RenderHoverHighlight(entity, true);
-        R_RenderEntityIndicator(entity, (vec2_t const *)&entity->origin, true);
+        R_RenderEntityIndicator(entity, true);
     }
     FOR_LOOP(i, tr.viewDef.num_decals) {
         renderDecal_t const *decal = tr.viewDef.decals + i;

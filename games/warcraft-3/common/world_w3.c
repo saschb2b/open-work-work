@@ -2,6 +2,7 @@
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/build_grid.h"
 #include "games/warcraft-3/common/w3_camera_height.h"
+#include "games/warcraft-3/common/w3_flyer_height.h"
 #include "war3map_vertices.h"
 #include "common/map_load_debug.h"
 #include "common/ui_constants.h"
@@ -606,6 +607,9 @@ float CM_W3LocationHeight(vec2_t const *point) {
     }
     return CM_GetHeightAtPoint(point->x, point->y);
 }
+
+/* A flyer's height counts from 1.29.2's coarse ground over the hills near it (w3_flyer_height.h). */
+float CM_W3FlyerHeight(vec2_t const *point) { return W3_FlyerHeight(world.map, cm_w3_water_height, point); }
 
 uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point) {
     war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);

@@ -2793,6 +2793,9 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     if (G_IsDoodad(ent) && !ent->data.Doodads->animInFog && player < MAX_PLAYERS &&
         G_FowPointState(player, &ent->s.origin2) != WC3_FOG_STATE_VISIBLE)
         state->flags |= EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED;
+    /* The data gives a ring height to flyers alone; the ring of a hovering or a lifted ground unit stays on the ground
+     * (#3118). TODO: the snapshot says only that there is one, so a map's own height draws as the usual 230. */
+    if (ent->data.UnitUI && ent->data.UnitUI->selectionCircleHeight > 0) state->flags |= EF_RING_ALOFT;
     if (ent->data.UnitUI && ent->data.UnitUI->selectionCircleOnWater) {
         float const ground_z = CM_GetHeightAtPoint(state->origin.x, state->origin.y);
         float const water_z = CM_GetWaterHeightAtPoint(state->origin.x, state->origin.y);
