@@ -72,6 +72,14 @@ TEST(wc3_neutral_orders, what_a_strangers_unit_refuses) {
     reset_entities();
 }
 
+/* jass_callbyname only queues the function; jass_runevents runs it. A failed BJassAssert names itself. */
+static void nor_call(cstring_t function) {
+    jass_callbyname(level.vm, function, true);
+    jass_runevents(level.vm);
+    if (jass_rterror_pending(level.vm)) fprintf(stderr, "%s: %s\n", function, jass_rterror_message(level.vm));
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
 /* The natives' answers, the events with the unit's owner, and where the units go. */
 TEST(wc3_neutral_orders, the_natives_order_anybodys_unit) {
     static UnitProfile_t const worker = { .builds = "hbar" };
@@ -100,6 +108,8 @@ TEST(wc3_neutral_orders, the_natives_order_anybodys_unit) {
         "  call Row(IssueNeutralImmediateOrder(p, foot, \"stop\"), \"true 851972/0\")\n"
         "  call Row(IssueNeutralImmediateOrder(Player(0), foot, \"holdposition\"), \"true 851993/0\")\n"
         "  call Row(IssueNeutralPointOrderById(Player(0), foot, 851971, 300.0, 0.0), \"false 851971/0\")\n"
+        "  call Row(IssueNeutralImmediateOrderById(Player(0), foot, OrderId(\"holdposition\")), \"true 851993/0\")\n"
+        "  call Row(IssueNeutralPointOrderById(Player(0), foot, OrderId(\"move\"), 320.0, 0.0), \"true 851986/0\")\n"
         "  call Row(IssueNeutralPointOrderById(null, foot, 851986, 300.0, 0.0), \"false\")\n"
         "  call Row(IssueNeutralImmediateOrderById(p, null, 851972), \"false\")\n"
         "endfunction\n"
@@ -129,10 +139,8 @@ TEST(wc3_neutral_orders, the_natives_order_anybodys_unit) {
     ps->stats[PLAYERSTATE_RESOURCE_GOLD] = 2 * G_UnitBalance(barracks)->goldCost;
     ps->stats[PLAYERSTATE_RESOURCE_LUMBER] = 2 * G_UnitBalance(barracks)->lumberCost;
     ps->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
-    jass_callbyname(level.vm, "orders", true);
-    T_ASSERT(!jass_rterror_pending(level.vm));
-    jass_callbyname(level.vm, "builds", true);
-    T_ASSERT(!jass_rterror_pending(level.vm));
+    nor_call("orders");
+    nor_call("builds");
     reset_entities();
 }
 #endif

@@ -1,6 +1,7 @@
 //===========================================================================
 // PROBE (#3097): what IssuePointOrderById answers for a building beside IssueBuildOrderById, at a free and a blocked site
-// (ownbad, plainbad), for a building the Peasant has not (other, bownother) and for a Footman. Rows as in
+// (ownbad, plainbad), for a building the Peasant has not (other, bownother) and for a Footman. The string forms name the
+// building as UnitUI.slk does (name, nname; nameoth one the Peasant has not). Rows as in
 // neutral-orders.j: the form, the answer, the issued events, the current order in the call and 1.5 s later.
 // One run with both natives at the free site ended 1.29.2 in an access violation, so IssueBuildOrderById is left out there.
 // Run: tools/oww.py parity point-build-answer --ensure --timeout 160
@@ -68,6 +69,12 @@ function Pba_Give takes string form, string order returns boolean
         return IssueBuildOrderById(pba_unit, id, 320.0, 0.0)
     elseif form == "plainbad" then
         return IssuePointOrderById(pba_unit, id, 320.0, 0.0)
+    elseif form == "name" then
+        return IssuePointOrder(pba_unit, "farm", pba_x, pba_y)
+    elseif form == "nname" then
+        return IssueNeutralPointOrder(Player(0), pba_unit, "farm", pba_x, pba_y)
+    elseif form == "nameoth" then
+        return IssuePointOrder(pba_unit, "orcbarracks", pba_x, pba_y)
     elseif form == "other" then
         return IssuePointOrderById(pba_unit, 'obar', pba_x, pba_y)
     elseif form == "bownother" then
@@ -178,6 +185,9 @@ function Probe_Start takes nothing returns nothing
     endloop
     call TriggerAddAction(t, function Pba_Event)
     call Pba_More(0)
+    call Pba_Add(0, 'hpea', "name", "build")
+    call Pba_Add(0, 'hpea', "nname", "build")
+    call Pba_Add(0, 'hpea', "nameoth", "build")
     call Pba_Add(PLAYER_NEUTRAL_PASSIVE, 'ngme', "i", "stop")
     call Pba_Add(PLAYER_NEUTRAL_PASSIVE, 'ngme', "t", "smart")
     call Pba_Add(PLAYER_NEUTRAL_PASSIVE, 'ngme', "p", "move")

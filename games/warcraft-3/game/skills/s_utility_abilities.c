@@ -56,6 +56,19 @@ bool S_AncientIsRooted(edict_t const *unit) {
     return root->mode == ANCIENT_ROOTED;
 }
 
+static bool root_turns(uint32_t ability) {
+    abilityLevel_t const *level = G_AbilityLevel(ability, 1);
+    return level && level->data[2].number != 0.0f;
+}
+
+/* Whether a rooted Ancient may turn to its target ("Rooted Turning"). Its record comes with its first update; an
+ * attack ordered in the moment a script made the Ancient read the missing record and crashed (neutral-table.j). */
+bool S_AncientTurnsRooted(edict_t const *unit) {
+    ancientRoot_t const *root = G_GetAncientRoot(unit);
+    if (!S_AncientIsRooted(unit)) return false;
+    return root && root->mode != ANCIENT_ROOT_UNINITIALIZED ? root->rooted_turning : root_turns(ancient_root_ability(unit));
+}
+
 bool S_AncientHasRootAbility(edict_t const *unit) {
     ancientRoot_t const *root = G_GetAncientRoot(unit);
     return root && root_code(root->ability) ? true : ancient_root_ability(unit) != 0;
