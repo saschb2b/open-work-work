@@ -951,8 +951,12 @@ uint32_t BlzStartUnitAbilityCooldown(jass_t *j) {
     return 0;
 }
 
+/* 1.29.2 (enter-while-away.j): a Hero revived in another region than it fell in enters that one and leaves its own, the
+ * filter inside the call and the triggers after the script. Neither happened here: G_RunEntities saw no step. */
 static bool api_revive_hero(edict_t *hero, float x, float y) {
+    vec2_t const fell = hero ? hero->s.origin2 : (vec2_t){ 0 };
     if (!G_ReviveHero(hero, x, y)) return false;
+    G_UnitCrossed(hero, &fell);
     G_PublishEvent(hero, EVENT_PLAYER_HERO_REVIVE_FINISH);
     G_RunEventsNow();
     return true;

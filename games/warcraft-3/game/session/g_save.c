@@ -30,6 +30,7 @@
 #endif
 #ifdef BZ_TESTS
 #include "shared/test.h"
+#include "script/region_walk.h"
 void reset_entities(void);
 void setup_test_world(void);
 bool run_test_jass(cstring_t src);
@@ -5017,7 +5018,7 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     unit->unit_state->hero.xp = 123;
     unit->unit_state->hero.bonus_agi = 5;
     unit->reposition_pending = true;
-    unit->enter_world_pending = true;
+    unit->arrival = ARRIVAL_RANGE;
     unit->vision->forced[3] = 2;
     unit->vision->shared = 1u << 4;
     unit->vision->seen = 1u << 5;
@@ -5094,7 +5095,7 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     T_EQ(unit->unit_state->hero.xp, 123);
     T_EQ(unit->unit_state->hero.bonus_agi, 5);
     T_ASSERT(unit->reposition_pending);
-    T_ASSERT(unit->enter_world_pending);
+    T_EQ(unit->arrival, ARRIVAL_RANGE);
     T_EQ(unit->vision->forced[3], 2);
     T_EQ(unit->vision->shared, 1u << 4);
     T_EQ(unit->vision->seen, 1u << 5);

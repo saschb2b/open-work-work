@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "../script/region_walk.h"
 
 /* Stock Phoenix morphing uses unit objects, not a timed summon. In particular
  * neither Dispel Magic nor the generic summoned-unit limit may destroy hphx. */
@@ -95,6 +96,7 @@ BZ_ABILITY_PROC(CAbilityPhoenixMorphing) {
         phoenix_morph_types(ent, &bird_id, &egg_id) && egg_id && ent->class_id != egg_id) {
         edict_t *egg = SP_SpawnAtLocationNoBirth(egg_id, ent->s.player, &ent->s.origin2);
         if (!egg) return false;
+        egg->arrival = ARRIVAL_NONE; /* 1.29.2's egg enters no region (enter-ways.j) */
         egg->owner = ent->owner;
         egg->phoenix_owner_spawn_time = ent->phoenix_owner_spawn_time;
         egg->phoenix_hatch_ms = G_Time() + PHOENIX_HATCH_MS;

@@ -119,6 +119,9 @@ the unit's centre (the ring 30 to 50 px out stayed alike):
 | Ours, glow under the robe | -90, -32, +25 | -55, -4, +67 |
 | Retail 1.29.2 | -130, -54, +11 | -61, +18, +106 |
 
+That Banshee was 1.29.2's [Medium model](../../retail-measurement.md#medium-models-in-runs-before-2026-12-19). At High
+the robe covers the glow in the same way.
+
 Two other readings were ruled out on the same frames. Segment colours are RGB: read as BGR, the Phoenix's fire
 (1.0, 0.87, 0.0) would be cyan, and it is orange in both. Blend layers writing depth moved the cores only part of the way (Banshee -46, -11, +75; Ghost -21, +10, +86).
 The emitter is the only one visible in Stand (`KP2V` hides `BlizParticle03Walk` and `BlizParticle02death`).

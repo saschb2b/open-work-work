@@ -1,13 +1,8 @@
 #include "g_local.h"
 #include "region_walk.h"
 
-typedef struct {
-    gameEvent_t event;
-    uint32_t ordinal;
-} walkEnter_t;
-
 /* Use the touch mask's registration order, preserving filter visits within each registration. */
-static int walk_enter_compare(void const *a, void const *b) {
+int G_CompareEnters(void const *a, void const *b) {
     walkEnter_t const *left = a, *right = b;
     event_t const *l = left->event.responseTo, *r = right->event.responseTo;
     if (l != r) return l < r ? -1 : 1;
@@ -29,7 +24,7 @@ void G_FinishWalkEnters(regionWalk_t *walk) {
         gameEvent_t *event = G_QueuedEvent(first + i);
         if (event->responseTo) entries[live++] = (walkEnter_t){ .event = *event, .ordinal = i };
     }
-    qsort(entries, live, sizeof(*entries), walk_enter_compare);
+    qsort(entries, live, sizeof(*entries), G_CompareEnters);
     /* A later filter can retire a registration. Keep its cleared queue slots inert. */
     uint32_t next = 0;
     FOR_LOOP(i, count) {
