@@ -138,10 +138,9 @@ Which units take this path:
   (`MDLX_BindPoseSample`): a model without billboarded palette bones shares the palette outright, the others
   restore the sample and recompute only their billboarded bones.
 - Solid batches sort by model, geoset, layer and texture, the order one unit draws its layers, and draw at the end
-  of the entity pass (`R_FinishEntities`). Alpha batches sort by the model's layer order
-  (`MDLX_CompareGeosetDrawOrder`'s priority, filter mode, file order) and draw after the alpha entity loop. Between
-  different units, blended layers now draw layer by layer instead of unit by unit; scene order was never depth
-  order, so neither is more correct.
+  of the entity pass (`R_FinishEntities`). Alpha draws take their places in the view's one list, by priority plane and
+  then [far to near](../games/warcraft-3/mdx-materials.md#the-world-view). Neighbours in that list with the same model,
+  geoset, layer and texture still draw together, so a crowd whose blended layers interleave needs more draws.
 
 `make test-mdx-geoset` covers batching, records, alpha reuse and the fallbacks;
 `make test-renderer-model` covers the shader source, the load-time layout and the pose samples.

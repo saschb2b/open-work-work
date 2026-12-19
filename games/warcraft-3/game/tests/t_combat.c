@@ -3470,10 +3470,12 @@ TEST(wc3_combat, attack_ground_shows_artillery_splash_cursor_overlay) {
 /* Impaling Bolt / Vorpal Blades: the authoring upgrade is player tech,
  * while Aline always launches a ranged siege projectile. These tests use
  * synthetic UnitBalance and weapon fields, not the developer's MPQ. */
+/* Trees go by the target list of an attack that is on (#3008); the research turns on the second one, whose list has
+ * them (t_upgrade_enable_weapons.c plays that with the rows). */
 TEST(wc3_combat, impaling_bolt_research_unlocks_tree_attacks_and_reverts) {
     uint32_t const tech = MAKEFOURCC('R','e','p','b');
     UnitBalance_t balance = { .upgrades = "Repb" };
-    UnitWeapons_t weapons = { .attacksEnabled = 1 };
+    UnitWeapons_t weapons = { .attacksEnabled = 1 }, bolt = { .attacksEnabled = 2 };
     edict_t *ballista, *other, *tree;
 
     setup_test_world(); reset_entities();
@@ -3489,6 +3491,9 @@ TEST(wc3_combat, impaling_bolt_research_unlocks_tree_attacks_and_reverts) {
     ballista->data.UnitWeapons = &weapons;
     ballista->unit_state->attack1.type = ATK_SIEGE;
     ballista->unit_state->attack1.weapon = WPN_ALINE;
+    ballista->unit_state->attack2.type = ATK_SIEGE;
+    ballista->unit_state->attack2.weapon = WPN_ALINE;
+    ballista->unit_state->attack2.targetsAllowed = 64u; /* tree */
     other->unit_state->attack1.type = ATK_NORMAL;
     other->unit_state->attack1.weapon = WPN_NORMAL;
     other->data.UnitWeapons = &weapons;
@@ -3496,11 +3501,15 @@ TEST(wc3_combat, impaling_bolt_research_unlocks_tree_attacks_and_reverts) {
 
     T_EQ(G_ImpalingBoltResearchLevel(ballista), 0);
     T_ASSERT(!G_DestructableCanBeAttackedBy(ballista, tree));
+    T_ASSERT(!G_DestructableCanBeAttackedBy(other, tree));
+    other->unit_state->attack1.targetsAllowed |= 64u;
     T_ASSERT(G_DestructableCanBeAttackedBy(other, tree));
     G_SetPlayerTechResearched(&game.clients[0], tech, 1);
+    ballista->data.UnitWeapons = &bolt;
     T_EQ(G_ImpalingBoltResearchLevel(ballista), 1);
     T_ASSERT(G_DestructableCanBeAttackedBy(ballista, tree));
     G_SetPlayerTechResearched(&game.clients[0], tech, 0);
+    ballista->data.UnitWeapons = &weapons;
     T_ASSERT(!G_DestructableCanBeAttackedBy(ballista, tree));
 }
 

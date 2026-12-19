@@ -226,8 +226,15 @@ TEST(wc3_upgrade_enable_weapons, the_researched_mask_replaces_the_units_own) {
     air = renw_unit(1, ID_HGRY, 600, 300);
     T_ASSERT(glaive && both && foot && air);
     if (glaive && both && foot && air) {
+        edict_t *tree = G_Spawn();
+        tree->class_id = MAKEFOURCC('L','T','l','t'), tree->targtype = TARG_TREE;
+        G_AddDestructable(tree);
+        tree->health.value = tree->health.max_value = 50;
         T_ASSERT(S_AttackWeapon(glaive, foot) == &glaive->unit_state->attack1);
+        T_ASSERT(!S_AttackCanTarget(glaive, tree) && !S_AttackCanTarget(foot, tree)); /* #3008 */
         G_SetPlayerTechResearched(&game.clients[0], ID_REPB, 1);
+        T_ASSERT(S_AttackCanTarget(glaive, tree));
+        T_ASSERT(S_AttackWeapon(glaive, tree) == &glaive->unit_state->attack2);
         T_ASSERT(!S_UnitAttackSlotEnabled(glaive, 0));
         T_ASSERT(S_UnitAttackSlotEnabled(glaive, 1));
         T_ASSERT(S_AttackCanTarget(glaive, foot));

@@ -34,6 +34,19 @@ TEST(mdx_ui, wc3_weather_alpha_mode_blend_reaches_head_and_tail) {
     T_EQ(p->next->blend_mode, BLEND_MODE_ADD);
 }
 
+/* 1.29.2's snow falls over every blended layer, those of plane 1 too (#2942, world-layers.j): weather draws with what
+ * R_DrawParticles has left, after the models' layers and particles of every authored plane. Ours lay under them. */
+TEST(mdx_ui, wc3_weather_draws_over_every_models_particles) {
+    w3WeatherArt_t art = { .id = MAKEFOURCC('S','N','h','s'), .emissionRate = 1.0f, .lifespan = 1.0f,
+        .particles = 10, .head = true, .tail = true, .rows = 1, .columns = 1, .tailLength = 2.0f, .velocity = 10.0f };
+    cparticle_t *p = weather_test_run(&art, 1000, 1);
+    T_ASSERT(p && p->next);
+    FOR_LOOP(i, 2) T_ASSERT((i ? p->next : p)->priority > 100 && !(i ? p->next : p)->placed); /* FireFront's plane */
+    R_OpenParticlePass();
+    T_ASSERT(!R_ParticlesUnder(100, 0));
+    R_ClearParticles();
+}
+
 /* No shipped row has an alphaMode above 1 and none is traced: such a row keeps alphaMode 0's blend (reported once
  * when the row resolves) rather than a guess. */
 TEST(mdx_ui, wc3_weather_untraced_alpha_mode_keeps_mode_zero_blend) {
