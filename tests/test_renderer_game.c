@@ -622,12 +622,8 @@ TEST(renderer_game, water_supported_selection_ring_is_flat_at_water_surface) {
     tr.viewDef.entities = &entity;
     tr.viewDef.num_entities = 1;
 
-    /* The entity pass defers this overlay; the post-water pass emits it as a
-     * flat quad at its support water height, plus the one-unit depth bias. */
-    R_RenderSelectedCircle(&entity, false);
-    T_EQ(test_splat_count, 0);
-    T_EQ(test_flat_splat_count, 0);
-    R_DrawSupportedEntityOverlays();
+    /* A flat quad at its support water height, plus the one-unit depth bias. */
+    R_DrawEntityOverlays();
 
     T_EQ(test_splat_count, 0);
     T_EQ(test_flat_splat_count, 1);
@@ -637,16 +633,27 @@ TEST(renderer_game, water_supported_selection_ring_is_flat_at_water_surface) {
     tr.viewDef.num_entities = saved_num_entities;
 }
 
-TEST(renderer_game, ordinary_selected_ring_still_uses_terrain_conforming_path) {
+/* #3130: 1.29.2 shows the ring of a unit on the bed of a lake in full colour, so it comes after the water, not with the
+ * unit's model. */
+TEST(renderer_game, ordinary_selected_ring_follows_the_terrain_and_is_drawn_after_the_water) {
+    model_t model = { 0 };
     renderEntity_t entity = {
         .origin = { 64.0f, 96.0f, 128.0f },
         .flags = RF_SELECTED,
         .radius = 12.0f,
+        .model = &model,
     };
+    viewDef_t const saved = tr.viewDef;
 
     test_splat_count = 0;
     test_flat_splat_count = 0;
-    R_RenderSelectedCircle(&entity, false);
+    tr.viewDef.entities = &entity;
+    tr.viewDef.num_entities = 1;
+    R_DrawEntity(&entity, false);
+    T_EQ(test_splat_count, 0);
+    T_EQ(test_flat_splat_count, 0);
+    R_DrawEntityOverlays();
+    tr.viewDef = saved;
 
     T_EQ(test_splat_count, 1);
     T_EQ(test_flat_splat_count, 0);
@@ -667,11 +674,10 @@ TEST(renderer_game, ring_of_a_flyer_hangs_in_the_air_and_any_other_lies_on_the_g
         FOR_LOOP(ring, 3) {
             renderEntity_t drawn = unit;
             uint32_t const hover = tr.viewDef.hover_entity;
-            bool const late = cases[i].ring > 0; /* after the water, which covered it over a lake */
             test_splat_count = test_flat_splat_count = 0;
-            if (ring == 0) drawn.flags |= RF_SELECTED, R_RenderSelectedCircle(&drawn, late);
-            if (ring == 1) tr.viewDef.hover_entity = 7, R_RenderHoverHighlight(&drawn, late);
-            if (ring == 2) drawn.indicator = COLOR32_WHITE, R_RenderEntityIndicator(&drawn, late);
+            if (ring == 0) drawn.flags |= RF_SELECTED, R_RenderSelectedCircle(&drawn);
+            if (ring == 1) tr.viewDef.hover_entity = 7, R_RenderHoverHighlight(&drawn);
+            if (ring == 2) drawn.indicator = COLOR32_WHITE, R_RenderEntityIndicator(&drawn);
             tr.viewDef.hover_entity = hover;
             T_EQ(test_flat_splat_count, cases[i].ring > 0);
             T_EQ(test_splat_count, !cases[i].ring);
@@ -701,7 +707,7 @@ TEST(renderer_game, bridge_supported_selection_ring_uses_walkable_surface_height
     test_flat_splat_count = 0;
     tr.viewDef.entities = entities;
     tr.viewDef.num_entities = 2;
-    R_DrawSupportedEntityOverlays();
+    R_DrawEntityOverlays();
     T_EQ(test_splat_count, 0);
     T_EQ(test_flat_splat_count, 1);
     T_FEQ(test_flat_splat_z, 78.0f, 0.001f);
