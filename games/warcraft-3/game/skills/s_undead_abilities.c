@@ -763,7 +763,8 @@ static void possession_projectile_hit(edict_t *missile) {
     edict_t *target = S_SpellProjectileTarget(missile);
     abilityitem_t spell = S_AbilityItem(missile->class_id);
     if (caster && !M_IsDead(caster) && target &&
-        possession_validate(caster, (spellTarget_t){ .type = SPELL_TARGET_UNIT, .entity = target }, &spell))
+        possession_validate(caster, (spellTarget_t){ .type = SPELL_TARGET_UNIT, .entity = target }, &spell) &&
+        S_SpellTouch(target, caster))
         possession_takeover(caster, target);
     if (G_GetAnimation(missile->s.model, "Death")) {
         missile->goalentity = NULL;
@@ -785,7 +786,7 @@ static void possession_execute(edict_t *caster, spellTarget_t st, abilityitem_t 
                                             possession_missile_speed(spell->code),
                                             &possession_projectile_move);
     if (!missile) {
-        possession_takeover(caster, st.entity);
+        if (S_SpellTouch(st.entity, caster)) possession_takeover(caster, st.entity);
         return;
     }
     /* The authored missile has a short Birth sequence before its Stand travel

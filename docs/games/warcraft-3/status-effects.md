@@ -14,12 +14,13 @@ the art was destroyed, so `GetUnitAbilityLevel` could still see Bloodlust after
 `KillUnit` (#1717, `unit-mana-regen.j`). This also retires a Water Elemental's
 `BHwe` on death regardless of how its timed life ended. Learned ranks live separately.
 
-The stock Storm Bolt, Banish and Hex send a zero-damage event before application.
-Storm Bolt then deals damage with the stun already present. War Stomp deals damage
-before stunning and skips the initial zero. All four keep the caster and its spawn
-time on the status. Only natural expiry sends the closing zero, after slot cleanup
-so the callback reads no buff and can reapply it. The ability list lives in
-`skills/s_disable_events.c`. Run `wc3_disable_events.*` for #1788.
+Storm Bolt, Fire Bolt and the creeps' bolts deal their damage with the stun already present, after the
+[hit for nothing](#the-hit-for-nothing-before-a-spell) that opens every spell at a unit. War Stomp deals damage
+before stunning and skips the initial zero. What takes the unit out of the fight keeps the caster and its spawn
+time on the status and sends a closing zero at natural expiry alone, after slot cleanup so the callback reads no buff
+and can reapply it: the bolts, War Stomp, Banish, Hex, Sleep, Entangling Roots, Purge and, with two, Cyclone
+(`tools/parity/probes/buff-expiry.j`, twenty-five buffs at once on an empty map). The other buffs end silently. The
+ability lists live in `skills/s_disable_events.c`. Run `wc3_disable_events.*` (#1788) and `wc3_spell_touch.*` (#3103).
 
 Frost Wyrm Frost Breath (`Afrb`) sends its zero **after** each primary hit. In
 `tools/parity/probes/frost-breath-events.j` the first hit reads `Bfro` level 0 and
@@ -28,10 +29,8 @@ is the source of all six. Keep the ability and rank on the attack stack through
 damage resolution, then apply or refresh the slow before notifying the map.
 An existing `Bfro` alone does not qualify a later hit. Run `wc3_frost_breath_events.*`.
 
-Stock Slow (`Aslo`) uses the same opening notification in `human_status_execute`.
-The [Sorceress probe](attack-swing-rate.md) measures application only, so Slow does not
-join the expiry list. `wc3_slow_event.*` checks the source, zero amount, absent buff
-inside the callback and unchanged life after the interrupted shot.
+Slow's opening zero interrupts a shot that has yet to reach its damage point: `wc3_slow_event.*` checks the
+source, zero amount, absent buff inside the callback and unchanged life after that shot.
 
 The #1786 hero-effect probes read buffs every 0.2 seconds. With 0.03-second
 polls and a lookup inside the damage trigger, Blizzard's second token (`BHbz`)
@@ -46,6 +45,37 @@ outlasts a completed channel by 0.8 seconds. Leaving the area or interrupting
 the channel clears protection immediately. Bladestorm keeps its immunity
 internally while `GetUnitAbilityLevel` reads zero for `BOww`. Run
 `wc3_hero_rows.*` and the Human and Orc rounds of `tools/parity/probes/hero-effects-run.py`.
+
+## The hit for nothing before a spell
+
+Measured 2026-12-19 in 1.29.2 with `tools/parity/probes/buff-events.j` (105 casts by an enemy, an ally, a player who
+is only passive and the target's own player) and `tools/parity/probes/buff-splash.j`
+([#3103](https://github.com/saschb2b/open-work-work/issues/3103),
+[#3120](https://github.com/saschb2b/open-work-work/issues/3120)). A spell aimed at a unit whose owner shares no spells
+with the caster's begins with a hit of 0 damage by the caster, as `UnitDamageTarget` with 0 gives:
+
+- the owner gets the attack alert and the red ping,
+- `EVENT_UNIT_DAMAGED` reads 0 before the buff is on and before the spell's own damage, a Heal's before the life,
+- the unit, if the spell leaves it free, and its friends go for the caster.
+
+It comes as the spell takes effect, or as its missile lands. Only five spells raised the event here, and none of the
+others alerted anybody or was answered.
+
+| | 1.29.2 |
+|---|---|
+| Slow, Sleep, Hex, Curse, Cripple, Faerie Fire, Aerial Shackles, Entangling Roots, Cyclone, Banish, Soul Burn, Doom, Unholy Frenzy, Lightning Shield, Charm, Possession, Devour, Spell Steal, Mana Burn, Siphon Mana, Life Drain, Finger of Death, Transmute, Storm Bolt, Fire Bolt, Frost Nova, Forked Lightning, Death Coil, Holy Light at an undead unit, Phoenix Fire | one zero first |
+| Channel (`ANcl`) at a unit, the base of most maps' dummy spells | one zero |
+| Acid Bomb and Drunken Haze on each unit they reach, Shadow Strike, Ensnare | one zero first, another once the buff lies |
+| Purge and Anti-magic Shell at a foe | two zeros first |
+| Parasite, Web | two zeros first, a third once the buff lies |
+| Chain Lightning; Shockwave and Carrion Swarm ordered at a unit | none, their damage alone |
+| Howl of Terror, Silence, Taunt, Roar, Earthquake, Dispel Magic, Devour Magic, Thunder Clap: no unit is aimed at | none |
+| Any of them by an ally or the unit's own player | none, no alert |
+| By a player who is only passive, a Heal or an Inner Fire as much as a Purge | the zero, no alert |
+
+`S_SpellTouch` gives the hit, and `S_SpellCastTouch` calls it for each unit-target cast but those whose handler does so
+where the missile lands. A trigger on it can remove either unit or order the caster elsewhere; the spell then ends
+without its effect, and a channel with its order. Tests: `games/warcraft-3/game/tests/t_spell_touch.c`.
 
 ## Source identity and application
 

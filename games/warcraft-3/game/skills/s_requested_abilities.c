@@ -48,11 +48,9 @@ static void target_status_execute(edict_t *caster, spellTarget_t st, abilityitem
     uint32_t level = S_SpellLevel(caster, spell->code);
     cstring_t buff = spell_buff(spell, level);
     if (!st.entity || !buff) return;
-    bool const banish = spell->code == MAKEFOURCC('A','H','b','n');
-    if (banish && !S_DisableEvent(st.entity, caster)) return;
     heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(st.entity, spell->code, level, buff,
                                   S_SpellResistantDuration(spell->code, level, st.entity));
-    if (banish) S_DisableSource(status, caster, spell->code);
+    S_DisableSource(status, caster, spell->code);
 }
 
 /* Data cell `data` times `scale` to every enemy in the area: a per-second cell scaled to one tick. */
@@ -509,16 +507,10 @@ static void death_coil_projectile_hit(edict_t *missile) {
         if (G_UnitIsUndead(target) && S_SpellIsFriend(caster, target)) {
             S_SpellHeal(target, missile->damage);
             applied = true;
-        } else if (!G_UnitIsUndead(target) && !S_SharesSpells(caster, target) &&
-                   !S_UnitSpellImmune(target) && !S_UnitInvulnerable(target)) {
-            /* #1788: the damaging impact used to skip the zero callback before
-             * the hit. A trigger there can remove either unit or reuse its slot. */
-            uint32_t const source_serial = caster->serial, target_serial = target->serial;
-            jassDamageEvent_t event = { .target = target, .source = caster, .damage_type = 14u /* DAMAGE_TYPE_MAGIC */ };
-            (void)G_DispatchDamageEvent(&event, false, false);
-            if (caster->inuse && caster->serial == source_serial && !G_IsDeferredFree(caster) &&
-                target->serial == target_serial && !G_IsDeferredFree(target) && S_SpellIsAliveTarget(target))
-                applied = S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
+        } else if (!S_SharesSpells(caster, target) && !S_UnitSpellImmune(target) && !S_UnitInvulnerable(target)) {
+            /* An undead unit of a player who is only passive takes the zero and neither heal nor damage (#3103). */
+            applied = S_SpellTouch(target, caster) && !G_UnitIsUndead(target) &&
+                      S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
         }
         if (applied) G_SpawnAbilityEffectTarget(missile->class_id, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
     }

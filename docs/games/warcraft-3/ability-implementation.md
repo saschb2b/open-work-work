@@ -195,9 +195,10 @@ this helper to artillery/fixed-point attacks or add flags for unrelated missile
 policies.
 
 On hostile Death Coil impact, `combat-items-spells.j` recorded a zero-damage
-callback immediately before the damage (#1788). Dispatch it after checking
-immunity and before applying damage. Recheck both unit serials and deferred
-removal after callbacks because a trigger can remove either participant.
+callback immediately before the damage (#1788). `S_SpellTouch` raises it, as for
+[every spell at a unit](status-effects.md#the-hit-for-nothing-before-a-spell), after checking
+immunity and before applying damage, and rechecks both units after the callbacks
+because a trigger can remove either participant.
 `wc3_coil_events.*` covers the event source, ordering and target removal.
 
 For timed statuses that retain an applying entity, persist both `source` and

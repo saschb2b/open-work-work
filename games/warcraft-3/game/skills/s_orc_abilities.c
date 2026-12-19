@@ -269,6 +269,7 @@ static void purge_execute(edict_t *caster, spellTarget_t st, abilityitem_t const
         slot = S_SpellApplyTimedStatus(st.entity, buff, level, S_SpellResistantDuration(spell->code, level, st.entity));
         if (slot) {
             slot->data = spell->code;
+            S_DisableSource(slot, caster, spell->code);
             unit_status_enabletargetart(st.entity, slot, "origin");
         }
     }

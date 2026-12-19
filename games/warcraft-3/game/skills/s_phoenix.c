@@ -145,7 +145,8 @@ static void phoenix_fire_impact(edict_t *missile) {
         S_SpellIsEnemy(source, target) && S_SpellAllowsTarget(missile->class_id, source, target)) {
         uint32_t const level = MAX(1u, S_SpellLevel(source, missile->class_id));
         float const duration = S_SpellHeroDuration(missile->class_id, level, target);
-        if (S_SpellDamage(target, source, (int)missile->damage) && !M_IsDead(target) && duration > 0.0f) {
+        if (S_SpellTouch(target, source) && S_SpellDamage(target, source, (int)missile->damage) && !M_IsDead(target) &&
+            duration > 0.0f) {
             cstring_t buff = S_SpellBuffId(missile->class_id, level);
             status_application_t app;
             heroabilitystatus_t *slot;

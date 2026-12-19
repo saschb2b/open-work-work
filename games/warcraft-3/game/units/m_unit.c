@@ -2608,7 +2608,7 @@ static void unit_removestatus_core(edict_t *ent, heroabilitystatus_t *status,
         G_InvalidateUnitInfoPanel(ent);
     }
     /* A map callback must see the old slot gone and may apply a new one. */
-    if (source && S_SpellIsAliveTarget(ent)) S_DisableEvent(ent, source);
+    if (source && S_SpellIsAliveTarget(ent)) S_StatusClosingEvent(ent, source, origin);
 }
 
 void unit_removestatus(edict_t *ent, heroabilitystatus_t *status, status_remove_reason_t reason) {

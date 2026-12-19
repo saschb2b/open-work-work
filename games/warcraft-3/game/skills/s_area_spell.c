@@ -1020,7 +1020,6 @@ static bool frost_nova_current_unit(edict_t const *unit, uint32_t serial) {
  * Ubertip="Blasts nearby enemy units with frost, damaging and slowing them."
  */
 BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
-    bool const split_damage = spell->code == MAKEFOURCC('A', 'U', 'f', 'n');
     edict_t *primary = st.entity;
     uint32_t const caster_serial = caster->serial, primary_serial = primary->serial;
     uint32_t rank = S_SpellLevel(caster, spell->code);
@@ -1035,12 +1034,13 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
     /* The cast impact is a presentation event. Spell immunity or full damage
      * absorption must not suppress Frost Nova's visible burst. */
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_EFFECT, 0, primary, NULL, true);
-    /* Stock Nova notifies its primary target at zero before the area hit or slow is applied (#1788). */
-    if (split_damage && buff && strlen(buff) >= 4 && frost_nova_current_unit(primary, primary_serial) &&
+    /* Nova notifies its primary target at zero before the area hit or slow is applied (#1788), and hits it for the ring's
+     * and the aimed damage apart. The creeps' 'ACfn' and a map's own did neither here, while both do in 1.29.2 (#3103,
+     * buff-splash.j). */
+    if (frost_nova_current_unit(primary, primary_serial) &&
         S_SpellIsAliveTarget(primary) && !S_SharesSpells(caster, primary) &&
         S_SpellAllowsTarget(spell->code, caster, primary) && !S_UnitSpellImmune(primary) && !S_UnitInvulnerable(primary)) {
-        jassDamageEvent_t event = { .target = primary, .source = caster, .damage_type = 14u /* DAMAGE_TYPE_MAGIC */ };
-        (void)G_DispatchDamageEvent(&event, false, false);
+        (void)S_SpellTouch(primary, caster); /* a lost target still takes the ring with it */
         if (!frost_nova_current_unit(caster, caster_serial)) return;
     }
     /* The ring takes enemies alone, the aimed unit also a neutral one (alliance-spells.j). */
@@ -1048,21 +1048,18 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
                   S_SpellAllowsTarget(spell->code, caster, target) &&
                   S_SpellInArea(target, &center, radius)) {
         uint32_t const target_serial = target == primary ? primary_serial : target->serial;
-        float damage = S_SpellData(spell->code, rank, 1);
-        if (split_damage && !frost_nova_current_unit(target, target_serial)) continue;
-        if (target == primary) {
-            if (split_damage) primary_in_area = true;
-            else damage += S_SpellData(spell->code, rank, 2);
-        }
+        float const damage = S_SpellData(spell->code, rank, 1);
+        if (!frost_nova_current_unit(target, target_serial)) continue;
+        if (target == primary) primary_in_area = true;
         if (S_SpellDamage(target, caster, (int)damage) && !M_IsDead(target) &&
-            (!split_damage || frost_nova_current_unit(target, target_serial))) {
+            frost_nova_current_unit(target, target_serial)) {
             if (buff && strlen(buff) >= 4) {
                 heroabilitystatus_t *status = S_SpellApplyTimedStatus(
                     target, buff, rank, S_SpellResistantDuration(spell->code, rank, target));
                 if (status) unit_status_enabletargetart(target, status, "origin");
             }
         }
-        if (split_damage && !frost_nova_current_unit(caster, caster_serial)) return;
+        if (!frost_nova_current_unit(caster, caster_serial)) return;
     }
     /* Resolve the directed hit after the area pass. A script can cancel the area hit without cancelling this one. */
     if (primary_in_area && frost_nova_current_unit(primary, primary_serial) && S_SpellIsAliveTarget(primary) &&
