@@ -301,8 +301,7 @@ void CL_TestAdvanceRealTime(uint32_t msec); /* what CL_Frame does to CL_RealTime
 #endif
 /* World-hover targeting and UI_STAT_CONTEXT_* name/vital bindings share this
  * snapshot gate so a stale hover cannot keep a name after death or flag loss.
- * An entity may publish a name with neither bar flag, or neither but its overlay category: the game leaves it unlabelled,
- * and the pointer still rings it. */
+ * A unit may publish neither a name nor a bar: its overlay category keeps the pointer's ring on it. */
 uint32_t CL_EntityOverlayMask(void);
 bool CL_EntityOverlayAllHeld(void);
 void SCR_SetEntityOverlayContext(bool active);
