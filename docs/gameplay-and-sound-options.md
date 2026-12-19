@@ -321,7 +321,9 @@ order: Mono Audio and Sound in Background (copies of retail's Environmental Effe
 relabelled), Subtitles and Unit Responses. The page is taller than retail's dialog by the two added rows
 (`hud.options_sound_grow`).
 Retail's SoundPanel stacks "checkbox, label, slider below" rows, too tall for six sliders, so the page is a copy of
-VideoPanel: its four labels and three copies at Lights' pitch, the first in Gamma's place. Each control sits where the
+VideoPanel: its four labels and three copies at Lights' pitch, the first in Gamma's place. The copy is taken after the
+Video page added FPS Display and HDR below Occlusion, so `EscSoundClear` hides everything in it but the title and those
+labels, whatever it is called ([#3040](https://github.com/saschb2b/open-work-work/issues/3040)). Each control sits where the
 FDF puts a read-only value (`ResolutionValue`: right-aligned 0.216 from its label's left edge), so the column lines up
 whatever the labels say; labels stay short ("Master:") to clear it. A window resolves an anchor only to a shown frame
 written before it, so every control is copied after the label it hangs from, and the page replaces
