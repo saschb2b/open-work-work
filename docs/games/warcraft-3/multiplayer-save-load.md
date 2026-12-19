@@ -75,7 +75,7 @@ The game's state lives on the host's server, so the host writes every save, a gu
 
 A Lost Temple save at the game's start is about 39 MB here (retail's was 1.4 MB), so a copy takes about as long as a
 map that size; the game runs on meanwhile. Sizes, hitch and load times of later saves are in
-[host migration](../../architecture/host-migration.md#measurements).
+[host migration](../../architecture/host-migration.md#saves), with the size and time of compressed saves.
 
 Tests: `wc3_mp_save.*` (`games/warcraft-3/game/tests/t_mp_save.c`, the routing in
 `the_hosts_save_goes_to_every_machine_and_a_guests_to_its_own`), `server_save_transfer.*`
