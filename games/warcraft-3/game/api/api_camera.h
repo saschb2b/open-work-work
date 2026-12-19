@@ -183,6 +183,12 @@ static void G_SyncCameraStateImmediate(gameClient_t *gc, camerasetup_t const *ta
     gc->ps.vieworigin.z = gc->camera.target_height + target->z_offset;
 }
 
+/* Whether the camera's distance is the script's own, which the player's default must not replace when their client
+ * begins after main() (G_ApplyClientCameraPreference, #3006). */
+static void G_CameraDistanceScripted(gameClient_t const *gc, bool scripted) {
+    level.camera_preferences[gc->ps.number].scripted = scripted;
+}
+
 /* Start a scalar field transition from the current in-flight setup for the current JASS player. */
 static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, float duration) {
     gameClient_t *gc = G_CurrentCameraClient("G_SetCameraFieldForCurrentPlayer");
@@ -201,6 +207,7 @@ static void G_SetCameraFieldForCurrentPlayer(CAMERAFIELD field, float value, flo
     if (!G_SetCameraStateField(&target, field, value)) {
         return;
     }
+    if (field == CAMERA_FIELD_TARGET_DISTANCE) G_CameraDistanceScripted(gc, true);
     G_CameraCapTaken(&target);
     /* A rotation set under SetCameraRotateMode's turn no longer ends it: 1.29.2 keeps the turned view and only the
      * getter reads the new value (#414). */
@@ -528,6 +535,7 @@ uint32_t ResetToGameCamera(jass_t *j) {
         gameCamera_t cam;
         CL_GameDefaultCamera(&cam);
         cam.distance = G_ClientCameraDefaultDistance(gc);
+        G_CameraDistanceScripted(gc, false);
         gc->camera.state.viewangles = (vec3_t){ cam.pitch, 0, cam.yaw };
         gc->camera.state.fov = cam.fov;
         gc->camera.state.target_distance = cam.distance;
@@ -537,6 +545,8 @@ uint32_t ResetToGameCamera(jass_t *j) {
     }
     gc->camera.start_time = G_Time();
     gc->camera.end_time = gc->camera.start_time + (duration * 1000);
+    /* As after SetCameraField, the next line reads the new values (1650 in main-camera.j); ours read the old (#3006). */
+    if (gc->camera.end_time == gc->camera.start_time) G_SyncCameraStateImmediate(gc, &gc->camera.state);
     return 0;
 }
 uint32_t PanCameraTo(jass_t *j) {
@@ -760,6 +770,7 @@ static void G_ApplyCameraSetup(camerasetup_t *setup, bool apply_position,
         gc->camera.target_height = CM_GetCameraHeightAtPoint(setup->position.x, setup->position.y);
     }
     gc->camera.state = *setup;
+    G_CameraDistanceScripted(gc, true);
     if (!apply_position) {
         gc->camera.state.position = current.position;
     }

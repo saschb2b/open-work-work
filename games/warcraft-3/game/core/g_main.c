@@ -2576,18 +2576,17 @@ float G_ClientCameraDefaultDistance(gameClient_t const *client) {
     return policy.default_distance;
 }
 
-/* Apply only the player's interactive default before map scripts run. Scripted
- * camera fields remain free to author their own initial or cinematic state. */
+/* main() ran while the map loaded, before this: a distance it gave the camera stays, as in 1.29.2, where the player's
+ * default used to replace it, and a timed change it began keeps running, where this used to end it (#3006). */
 static void G_ApplyClientCameraPreference(gameClient_t *client) {
     clientCameraPreference_t *preference = G_CameraPreference(client);
     if (!preference || preference->initialized) return;
     preference->initialized = true;
-    if (!preference->valid) return;
+    if (!preference->valid || preference->scripted) return;
     float const default_distance = G_ClientCameraDefaultDistance(client);
     client->camera.state.target_distance = default_distance;
     client->camera.old_state.target_distance = default_distance;
     client->ps.distance = default_distance;
-    client->camera.start_time = client->camera.end_time = G_Time();
 }
 
 /* Called when a client finishes the connection handshake and is ready to play.
