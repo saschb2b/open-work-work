@@ -47,7 +47,9 @@ static void ses_begin(sesWorld_t *w, uint32_t code) {
         unit->stand(unit);
         *(i ? &w->foe : &w->caster) = unit;
     }
+    static UnitData_t const data = { .castPoint = 0.5f }; /* a cast point: a cast over at once ends its order inside the call (#3065) */
     w->foe->data.UnitBalance = &w->foe_bal;
+    w->caster->data.UnitData = &data;
     w->caster->unit_state->ranks[0] = MAKE(heroability_t, .code = code, .level = 1);
     w->caster->mana.value = w->caster->mana.max_value = 400;
 }

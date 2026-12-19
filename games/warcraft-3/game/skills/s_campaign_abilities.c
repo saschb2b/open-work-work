@@ -50,9 +50,19 @@ BZ_SIMPLE_SPELL_PROC(AbilityAvatarCampaign) {
     uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level);
     if (form) G_TransformUnitType(caster, form);
 }
+/* Fix (#3065): Dark Conversion took any unit of its list. Its DataA names the races it takes, "commoner" in the stock
+ * row: 1.29.2 takes a Villager of any owner and refuses a Footman, a Peasant, a Zombie and a Sheep
+ * (spell-order-targets.j). */
+static bool dark_conversion_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    if (!caster || !spell || !st.entity) return false;
+    cstring_t const races = G_AbilityLevel(spell->code, S_SpellLevel(caster, spell->code))->data[0].text;
+    cstring_t const race = st.entity->data.UnitData ? st.entity->data.UnitData->race : NULL;
+    return !races || !*races || (race && S_SpellTargetHasToken(races, race, NULL));
+}
+
 /* Dark Conversion consumes its victim only after publishing the spawned unit;
  * campaign JASS observes that summon and owns its final replacement/order. */
-BZ_SIMPLE_SPELL_PROC(AbilityDarkConversion) {
+static void dark_conversion_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code), unit = S_SpellUnitId(spell->code, level);
     edict_t *summon;
     cstring_t buff;
@@ -64,6 +74,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityDarkConversion) {
     if (buff) S_SpellApplyTimedStatus(summon, buff, level, S_SpellDuration(spell->code, level, false));
     G_FreeEdict(st.entity);
 }
+BZ_VALIDATED_SPELL_PROC(AbilityDarkConversion, dark_conversion_validate, dark_conversion_execute)
 BZ_SIMPLE_SPELL_PROC(AbilityShockwaveCampaign) { S_ShockwaveExecute(caster, st, spell); }
 BZ_SIMPLE_SPELL_PROC(AbilityWarStompCampaign) {
     uint32_t level = S_SpellLevel(caster, spell->code);

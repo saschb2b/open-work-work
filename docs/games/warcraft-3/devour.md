@@ -12,7 +12,7 @@ The requested alias is retained in the normal unit-target spell pipeline:
 
 | Field | Meaning |
 |---|---|
-| `DataA` (`Dev1`) | Maximum level of a neutral-aggressive creep that may be swallowed |
+| `DataA` (`Dev1`) | Maximum level of a unit that may be swallowed, whoever owns it, unless its race is human, orc, undead or nightelf: a level 6 Mountain Giant is taken, level 6 creeps, naga and demons are not (`devour-levels.j`, #3065) |
 | Caster's `Advc` `DataB` (`Dev2`) | HP per second drained from the swallowed victim (stock 5); see below |
 | `Rng` | Unit-target acquisition/cast range |
 | `Cost`, `Cool` | Shared mana/cooldown handling |
@@ -26,8 +26,8 @@ which every stock devourer carries (`okod`, `nckb`, `nadr`, `nahy`, `nbwm`,
 `tools/parity/probes/devour-digest.j` (#1753): a stock Kodo takes a Ghoul
 340, 330, 320 (5/s); `Adev` `Dev1` set to 2 refuses a level-3 Ogre but still
 drains 5/s; `Advc` `Dev2` set to 2 drains 2/s. `devour_drain` reads it once
-at the swallow into the thinker's `wait`; a caster without `Advc` holds its
-victim without hurting it and says so on stderr. Before the fix the drain
+at the swallow into the thinker's `wait`. A caster without `Advc` is refused
+(`spell-order-targets.j`, #3065). Before the fix the drain
 was read from `Adev`'s absent `DataB`, so a stock Kodo never hurt its meal.
 
 Unlike a normal magic spell, Devour is physical and does not trigger Spell

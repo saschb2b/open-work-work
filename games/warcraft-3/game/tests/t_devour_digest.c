@@ -81,9 +81,21 @@ TEST(wc3_devour_digest, drain_is_the_casters_devour_cargo_datab) {
     free_slk_rows(rows);
 }
 
-TEST(wc3_devour_digest, caster_without_devour_cargo_does_not_digest) {
+/* 1.29.2 refuses every "devour" of a Paladin given Adev alone (spell-order-targets.j, #3065); it swallowed and did not
+ * digest here. */
+TEST(wc3_devour_digest, caster_without_devour_cargo_swallows_nothing) {
     slkTestData_t *rows = parse_slk_string(ddg_slk), *old = G_SetSLKRows("AbilityData", rows);
-    T_FEQ(ddg_one_tick(&ddg_bare), 100.0f, 0.001f);
+    edict_t *victim, *thinker = ddg_swallow(&ddg_cargo, &victim), *caster = thinker ? thinker->owner : NULL;
+    abilityitem_t const item = S_AbilityItem(MAKEFOURCC('A','d','e','v'));
+    edict_t *next = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 60, 100);
+    spellTarget_t const target = { .type = SPELL_TARGET_UNIT, .entity = next };
+    T_NOT_NULL(caster);
+    next->targtype = TARG_GROUND, next->svflags |= SVF_MONSTER, next->s.player = 1;
+    next->health.max_value = next->health.value = 100;
+    S_DevourUnitExit(caster);
+    T_ASSERT(S_AbilityMessage(caster, A_VALIDATE, &MAKE(abilityCall_t, .item = &item, .target = &target)));
+    caster->data.UnitAbilities = &ddg_bare;
+    T_ASSERT(!S_AbilityMessage(caster, A_VALIDATE, &MAKE(abilityCall_t, .item = &item, .target = &target)));
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }

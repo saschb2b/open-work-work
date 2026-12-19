@@ -817,7 +817,7 @@ static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code
     return G_UnitAbilityLevel(unit, base_code) ? base_code : 0;
 }
 
-static uint32_t unit_spell_code_for_order(edict_t *unit, cstring_t order) {
+uint32_t G_UnitSpellForOrder(edict_t *unit, cstring_t order) {
     if (!unit || !order) return 0;
     if ((!strcmp(order, "burrow") || !strcmp(order, "unburrow")) &&
         (unit->class_id == MAKEFOURCC('u','c','r','y') || unit->class_id == MAKEFOURCC('u','c','r','m'))) {
@@ -1476,7 +1476,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         return accepted;
     }
     {
-        uint32_t const spell_code = unit_spell_code_for_order(self, order);
+        uint32_t const spell_code = G_UnitSpellForOrder(self, order);
         if (spell_code) {
             bool accepted;
             /* Shift-queued spell casts need a spell-aware queue entry with a
@@ -1484,12 +1484,11 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
              * silently enqueueing them as movement orders. */
             if (queue) return false;
             G_ClearUnitOrderQueue(self);
-            accepted = S_IssueUnitTargetSpell(self, spell_code, target);
+            accepted = S_IssueSpellOrder(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .unit = target, .order = order));
             if (accepted) {
                 G_CreepGuardExplicitOrder(self);
                 S_UnitAbilityOrderAccepted(self, order);
                 unit_set_active_order(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target, issuer_player, 0.0f);
-                unit_publish_target_order(self, order, target, issuer_player);
             }
             return accepted;
         }
@@ -1585,19 +1584,20 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
         return true;
     }
     {
-        uint32_t const spell_code = unit_spell_code_for_order(self, order);
+        uint32_t const spell_code = G_UnitSpellForOrder(self, order);
         abilityitem_t const owner = MAKE(abilityitem_t, .ability = spell_code || queue ? NULL : FindAbilityByOrder(order));
         intptr_t const owned = owner.ability ? S_AbilityMessage(self, A_POINT_ORDER, &MAKE(abilityCall_t, .item = &owner, .point = point, .order = order)) : ABILITY_ORDER_UNHANDLED; /* an ability's own point order, e.g. Drop's unloadall (#2178) */
         if (spell_code || owned != ABILITY_ORDER_UNHANDLED) {
             bool accepted;
             if (queue) return false;
             G_ClearUnitOrderQueue(self);
-            accepted = spell_code ? S_IssuePointTargetSpell(self, spell_code, point) : owned == ABILITY_ORDER_ACCEPTED;
+            accepted = spell_code ? S_IssueSpellOrder(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .point = point, .order = order)) :
+                owned == ABILITY_ORDER_ACCEPTED;
             if (accepted) {
                 G_CreepGuardExplicitOrder(self);
                 S_UnitAbilityOrderAccepted(self, order);
                 unit_set_active_order(self, order, UNIT_ORDER_TARGET_POINT, point, NULL, issuer_player, group_speed);
-                G_PublishIssuedPointOrder(self, unit_order_event_id(order), point, issuer_player, order);
+                if (!spell_code) G_PublishIssuedPointOrder(self, unit_order_event_id(order), point, issuer_player, order);
             }
             return accepted;
         }
@@ -1843,7 +1843,7 @@ static bool unit_order_holds_acquire(edict_t const *self) {
 }
 
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
- * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. An autocast spell's on or off
+ * way or leaves it so; the cast of G_UnitSpellForOrder would flip one already on. An autocast spell's on or off
  * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
  * as 1.29.2 takes them from a script, and is refused when the autocast already is so: "healon" on a Priest, whose
  * Heal is on from birth, returned false (autocast.md#script-orders). It is instant: the unit keeps its current order.
@@ -1875,16 +1875,16 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     return ABILITY_ORDER_ACCEPTED;
 }
 
-/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing and spends
- * nothing, but takes the order when the spell could be cast now (researched, off cooldown, paid for) and the unit
- * stops: a walking Sorceress given "slow" stood and GetUnitCurrentOrder read 0. A unit already on that order keeps
- * it, as a Priest healing by autocast given "heal" did (raise-dead.md#script-orders). The engine refused every such
- * order before issue #711, as it still refuses one the spell could not cast. */
+/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing, but takes
+ * the order when the spell could be cast now (researched, off cooldown, paid for): its issued event fires (#3065) and
+ * the unit stops, no order current. A unit already on that order keeps it, as a Priest healing by autocast given
+ * "heal" did (raise-dead.md#script-orders). The engine refused every such order before issue #711. */
 static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t order) {
     if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
         return false;
     if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
     G_ClearUnitOrderQueue(self);
+    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     order_stop(self);
     G_ClearActiveUnitOrder(self);
     G_EndCurrentOrder(self);
@@ -1999,7 +1999,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         uint32_t code = (ability->proc == CAbilityManaFlare ||
                          ability->proc == CAbilityReplenishLife ||
                          ability->proc == CAbilityReplenishMana) ?
-            unit_spell_code_for_order(self, order) : 0;
+            G_UnitSpellForOrder(self, order) : 0;
         abilityitem_t item = MAKE(abilityitem_t, .code = code, .ability = ability);
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .order = order);
         uint32_t const mark = level.events.write; /* where 1.29.2 fires the order's own event: before the ability acts */
@@ -2016,7 +2016,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         }
     }
     {
-        uint32_t const spell_code = unit_spell_code_for_order(self, order);
+        uint32_t const spell_code = G_UnitSpellForOrder(self, order);
         if (spell_code) {
             abilityitem_t const item = S_AbilityItem(spell_code);
             if (item.ability && item.ability->proc == CAbilityNeutralSpell) {
@@ -2059,7 +2059,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
  * it (raise-dead.md#script-orders). Only the cast order: an autocast's on and off orders are other orders. The three
  * ById entries below are the natives' and nobody else's; a script cast these as the button does before (#656). */
 static bool unit_script_order_refused(edict_t *self, cstring_t order) {
-    uint32_t const code = unit_spell_code_for_order(self, order);
+    uint32_t const code = G_UnitSpellForOrder(self, order);
     abilityitem_t const item = S_AbilityItem(code);
     cstring_t const own = item.ability && (item.ability->flags & AB_NO_SCRIPT_ORDER) ? S_AbilityOrder(self, code) : NULL;
     return own && G_OrderId(own) == G_OrderId(order);

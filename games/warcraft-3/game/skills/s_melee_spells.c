@@ -326,12 +326,15 @@ BZ_ABILITY_PROC(CAbilityFrenzy) {
         default: return CAbilitySimpleSpell(ent, msg, call);
         }
     }
+    /* Fix (#3065): Frenzy asked for a unit, though its list is `self`. 1.29.2 refuses "frenzy" at any unit, the caster
+     * too, and casts it without one (spell-order-targets.j). */
+    target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ent);
     switch (msg) {
     case A_VALIDATE: return bloodlust_validate(ent, target, call ? call->item : NULL);
     case A_EXECUTE: melee_status_execute(ent, target, call ? call->item : NULL); return true;
     case A_AUTOCAST_ON: return ent && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireUnit(ent, code, true, false, 900.0f);
+    case A_AUTOCAST_ACQUIRE: return !S_SpellTargetHasOwnBuff(ent, code) && S_CastNoTargetSpell(ent, code);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

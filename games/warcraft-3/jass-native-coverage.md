@@ -568,7 +568,8 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
 
 Still open:
 
-- `IssueInstantTargetOrder(ById)` are placeholders returning false.
+- `IssueInstantTargetOrder(ById)` are placeholders returning false. 1.29.2 also answers false to a spell's order or a
+  move with a unit for the item ([what a script may aim a spell at](../../docs/games/warcraft-3/script-spell-aims.md)).
 - The command card's own train, upgrade and research buttons (`g_commands.c`) and the AI's `SP_TrainUnit` calls
   publish no issued-order event; retail fires one with the produced rawcode. Only the JASS order natives do here.
 

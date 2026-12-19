@@ -62,13 +62,14 @@ order given once at 1 s with a Footman corpse at 150 to 300 and the caster's man
 | `animatedead` (Death Knight) | `IssueImmediateOrder` | true | cast |
 | `replenishlife`, `replenishmana` (Obsidian Statue) | `IssueImmediateOrder` | true | cast as a channel |
 | `heal`, `innerfire`, `autodispel` | `IssueImmediateOrder` (no target) | false | nothing (see below) |
-| `slow` | `IssueImmediateOrder` (no target) | true | nothing: no event, order stays 0 |
+| `slow` | `IssueImmediateOrder` (no target) | true | nothing: no spell event, order stays 0 |
 | `replenishlife` | `IssueTargetOrder` | false | nothing |
 
 The command card's button (`ForceUIKey`) and autocast raise the same corpses.
 
 **The engine.** The registry rows of Raise Dead (`Arai`, `ACrd`), Carrion Beetles (`AUcb`) and Cannibalize
-(`Acan`, `ACcn`) carry `AB_NO_SCRIPT_ORDER`. `unit_script_order_refused` (`m_unit.c`) refuses an order that
+(`Acan`, `ACcn`) carry `AB_NO_SCRIPT_ORDER`, as do the Acolyte's Sacrifice (`Alam`) and Spirit of Vengeance (`Avng`),
+which 1.29.2 refuses in every form (`tools/parity/probes/spell-order-targets.j`, #3065). `unit_script_order_refused` (`m_unit.c`) refuses an order that
 resolves to such a spell and is its cast order (`S_AbilityOrder`), so its autocast on and off orders stay other
 orders. It runs in `G_IssueImmediateOrderById`, `G_IssueTargetOrderById` and `G_IssuePointOrderById`, which only
 the order natives (and the group natives through them) call; the command card (`S_AbilityCommand`), autocast and the
@@ -97,12 +98,12 @@ unit-target or point-target spell `IssueImmediateOrder` with no target:
 | At 0 mana (`slow`) | false | nothing |
 
 So the false of `heal`, `innerfire` and `autodispel` in the first probe came from Heal's cooldown after an autocast
-and from research not done. Whether an order event fires was not measured.
+and from research not done. The issued-order event fires before the unit stops (`spell-order-forms.j`, #3065).
 
 `unit_issueimmediateorder` (`m_unit.c`) hands a spell whose target type is not `SPELL_TARGET_NONE` to
 `unit_targetless_spell_order`: `G_UnitAbilityResearchAvailable` and `S_SpellCanActivate` (alive, not stunned or
-silenced, off cooldown, paid for) decide the answer, and a taken order clears the queue and stops the unit as `stop`
-does, without its event, unless the unit's current order is that one. Before issue #711 every such order returned
+silenced, off cooldown, paid for) decide the answer. A taken order fires its event, clears the queue and stops the unit
+as `stop` does, without the event of `stop`, unless the unit's current order is that one. Before issue #711 every such order returned
 false. Test: `games/warcraft-3/game/tests/t_targetless_spell_order.c`.
 
 ## The engine

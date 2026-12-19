@@ -16,7 +16,8 @@ static char const mtn_slk[] =
     "C;X1;Y2;K\"AHmt\"\nC;X2;K\"AHmt\"\nC;X3;K\"ground,structure,vuln,invu,player,neutral,ally\"\n"
     "C;X4;K100\nC;X5;K5000\nC;X6;K12\nC;X7;K3\nE\n";
 
-/* The same Footman is a legal destination only after transfer to Neutral Hostile (#1710). */
+/* The same Footman is a legal destination only after transfer to Neutral Hostile (#1710), not to Neutral Passive
+ * (#3065). */
 TEST(wc3_mass_teleport, neutral_hostile_destination) {
     uint32_t code = FS_SLKKey("AHmt");
     reset_entities(); setup_test_world(); level.time = 1000;
@@ -34,6 +35,9 @@ TEST(wc3_mass_teleport, neutral_hostile_destination) {
     mage->stand = dest->stand = unit_stand;
     unit_stand(mage); unit_stand(dest);
     T_ASSERT(!S_CastUnitTargetSpell(mage, code, dest));
+    dest->s.player = PLAYER_NEUTRAL_PASSIVE; // spell-order-rest.j: refused, and no place to snap to
+    T_ASSERT(!S_CastUnitTargetSpell(mage, code, dest));
+    T_ASSERT(!S_CastPointTargetSpell(mage, code, &dest->s.origin2));
     dest->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
     T_ASSERT(S_CastUnitTargetSpell(mage, code, dest));
     T_FEQ(mage->mana.value, 100, .01f);

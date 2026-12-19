@@ -28,6 +28,7 @@ static char const dmp_profile[] = "[Advm]\nButtonpos=0,2\n";
 /* "devourmagic" at a point inside Rng1 is taken and becomes the Destroyer's order. */
 TEST(wc3_devour_magic_point_order, devourmagic_at_a_point_is_taken) {
     static UnitAbilities_t const skills = { .abilList = "Advm" };
+    static UnitData_t const data = { .castPoint = 0.5f }; /* a cast point: a cast over at once ends its order inside the call (#3065) */
     slkTestData_t *rows = parse_slk_string(dmp_abilities), *old = G_SetSLKRows("AbilityData", rows);
     vec2_t const point = { DMP_GAP, 0 };
     edict_t *caster;
@@ -38,6 +39,7 @@ TEST(wc3_devour_magic_point_order, devourmagic_at_a_point_is_taken) {
     caster->s.player = 0; caster->svflags |= SVF_MONSTER; caster->targtype = TARG_AIR;
     caster->stand = unit_stand; caster->think = monster_think; caster->movetype = MOVETYPE_STEP;
     caster->data.UnitAbilities = &skills;
+    caster->data.UnitData = &data;
     caster->mana.value = caster->mana.max_value = 500;
     gi.LinkEntity(caster); caster->stand(caster);
     T_EQ(G_OrderId("devourmagic"), 852536u);
