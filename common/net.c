@@ -544,11 +544,28 @@ sizeBuf_t *Netchan_Reliable(struct netchan *netchan) {
     return &netchan->reliable;
 }
 
+/* Move the message built so far to the end of the reliable stream: for what the peer waits for and nobody asks for
+ * twice (#2997: a join and a game's start were sent once, and one lost packet left the guest on the loading screen).
+ * A transport that loses nothing keeps it in the message. False, with the message left to go out once, when the
+ * stream has no room for it. */
+bool Netchan_MessageToReliable(struct netchan *netchan) {
+    sizeBuf_t *msg = &netchan->message, *reliable = Netchan_Reliable(netchan);
+    if (!Netchan_IsSequenced(netchan) || !msg->cursize) return true;
+    if (msg->overflowed || msg->cursize > reliable->maxsize - reliable->cursize) {
+        fprintf(stderr, "Netchan_MessageToReliable: no room for %u bytes to %s behind %u; they go out once\n",
+                (unsigned)msg->cursize, NET_AdrToString(&netchan->remote_address), (unsigned)reliable->cursize);
+        return false;
+    }
+    SZ_Write(reliable, msg->data, msg->cursize);
+    SZ_Clear(msg);
+    return true;
+}
+
 /* Start a new session on this channel; buffers and the remote address stay as they are. */
 void Netchan_Reset(struct netchan *netchan) {
     netchan->inflight_length = 0;
     netchan->outgoing_sequence = netchan->incoming_sequence = netchan->incoming_acknowledged = 0;
-    netchan->restart_sequence = 0;
+    netchan->restart_sequence = netchan->restart_incoming = 0, netchan->peer_behind = false;
     netchan->last_reliable_sequence = netchan->unreliable_sequence = netchan->dropped = 0;
     netchan->reliable_sequence = netchan->incoming_reliable_sequence = netchan->incoming_reliable_acknowledged = 0;
     netchan->ack_owed = false;
@@ -558,10 +575,12 @@ void Netchan_Reset(struct netchan *netchan) {
 
 /* As Netchan_Reset, by the side that restarts a channel its peer still uses: `sequence` is the last packet the old
  * session sent, and the new one counts on from there, so Netchan_Process knows an acknowledgement of the old session.
- * The peer restarts with an incoming sequence of 0 and takes any higher number. */
-void Netchan_Restart(struct netchan *netchan, uint32_t sequence) {
+ * The peer restarts with an incoming sequence of 0 and takes any higher number. `incoming` is the last packet heard
+ * from it: a restarted peer counts from 1 again, so a higher number comes from one that never heard of the restart. */
+void Netchan_Restart(struct netchan *netchan, uint32_t sequence, uint32_t incoming) {
     Netchan_Reset(netchan);
     netchan->outgoing_sequence = netchan->restart_sequence = sequence;
+    netchan->restart_incoming = incoming;
 }
 
 /* Stateless raw-deflate compression shared by sequenced UDP (NA_IP) and EOS P2P (NA_EOS) payloads.
@@ -790,6 +809,12 @@ bool Netchan_Process(struct netchan *netchan, sizeBuf_t *msg) {
     /* Fix (#3020): sent before the peer heard of the restart. While a restarted channel counted from 0, such a packet
      * passed once enough new ones had gone out, and the peer's own first packets were then dropped as duplicates. */
     if (acknowledge && acknowledge <= netchan->restart_sequence) return false;
+    /* Fix (#2997): the peer takes the restarted side's packets, whose numbers go on, but counts its own on from the old
+     * session: the notice of the restart was lost. This packet was accepted, and the peer waited for good. */
+    if (acknowledge && !netchan->incoming_sequence && netchan->restart_incoming && sequence > netchan->restart_incoming) {
+        netchan->peer_behind = true;
+        return false;
+    }
     if (fragment && !Netchan_Reassemble(netchan, msg, sequence)) return false; // more fragments to come
     if (compressed && !Netchan_DecompressPayload(msg)) return false;
     netchan->dropped = sequence - (netchan->incoming_sequence + 1);

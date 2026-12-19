@@ -110,9 +110,11 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
         SV_ClearOffer(i);
         sv_offers[i].progress = svs.realtime;
         sv_offers[i].to = client->netchan.remote_address, sv_offers[i].file = file, file->refs++;
-        MSG_WriteByte(&client->netchan.message, svc_save_offer);
-        MSG_WriteByte(&client->netchan.message, kind);
-        MSG_WriteString(&client->netchan.message, name);
+        /* Fix (#2997): it went out once, and a guest that lost it never asked for its save. */
+        sizeBuf_t *msg = Netchan_Reliable(&client->netchan);
+        MSG_WriteByte(msg, svc_save_offer);
+        MSG_WriteByte(msg, kind);
+        MSG_WriteString(msg, name);
         fprintf(stderr, "SV_SendStorage: offering %s (%u bytes) to %s\n", name, (unsigned)file->size, client->name);
         sent++;
     }

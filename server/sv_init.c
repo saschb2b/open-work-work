@@ -1,17 +1,10 @@
 #include "server.h"
 #include "common/online.h"
-#include <zlib.h>
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #include "client/client.h"
 #include "client/cl_control_groups.h"
 #endif
-
-static const struct { uint32_t base, count; } loading_pools[] = {
-    { CS_MODELS, MAX_MODELS },
-    { CS_IMAGES, MAX_IMAGES },
-    { CS_FONTS, MAX_FONTSTYLES },
-};
 
 static bool SV_EnsureServerPort(void) {
     NET_ConfigSource(NS_SERVER, true);
@@ -637,66 +630,6 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
     }
     SV_ReplyConnect(cl);
     SV_LobbyBroadcastSetup();
-}
-
-/* Retain the authored layout for late joiners without a configstring-slot budget or lossy text rewrite. */
-bool SV_BuildLoadingScreen(void) {
-    if (sv.multicast.overflowed || sv.multicast.cursize < 8 ||
-        sv.multicast.data[0] != svc_layout || sv.multicast.data[1] != LAYER_LOADING) {
-        fprintf(stderr, "SV_BuildLoadingScreen: missing loading layout\n");
-        return false;
-    }
-    SAFE_DELETE(sv.loading.data, MemFree);
-    uLongf size = compressBound(sv.multicast.cursize - 1);
-    SZ_Init(&sv.loading, MemAlloc(size), size);
-    int err = compress2(sv.loading.data, &size, sv.multicast.data + 1, sv.multicast.cursize - 1, Z_BEST_COMPRESSION);
-    if (err != Z_OK || size > MAX_MSGLEN) {
-        fprintf(stderr, "SV_BuildLoadingScreen: layout exceeds message limit or compression failed (%d)\n", err);
-        SAFE_DELETE(sv.loading.data, MemFree);
-        sv.loading.cursize = 0;
-        return false;
-    }
-    sv.loading.cursize = size;
-    /* Retain only resource boundaries; later clients use the same authoritative configstring table. */
-    FOR_LOOP(i, sizeof(loading_pools) / sizeof(*loading_pools)) {
-        sv.loading_end[i] = 1;
-        while (sv.loading_end[i] < loading_pools[i].count && *sv.configstrings[loading_pools[i].base + sv.loading_end[i]])
-            sv.loading_end[i]++;
-    }
-    SZ_Clear(&sv.multicast);
-    return true;
-}
-
-/* Dependencies precede the screen; explicit chunks keep each UDP signon packet within its MTU budget. */
-void SV_SendLoadingScreen(client_t *cl) {
-    if (!sv.loading.cursize) {
-        Com_Error(ERR_DROP, "Missing initial loading presentation");
-    }
-    if (cl->netchan.message.cursize) Netchan_Transmit(NS_SERVER, &cl->netchan);
-    SV_WriteConfigString(&cl->netchan.message, CS_WORLD);
-    SV_WriteConfigString(&cl->netchan.message, CS_ASSET_SCOPE);
-    SV_WriteConfigString(&cl->netchan.message, CS_MAXCLIENTS);
-    FOR_LOOP(i, sizeof(loading_pools) / sizeof(*loading_pools))
-        for (uint32_t j = 1; j < sv.loading_end[i]; j++) {
-            uint32_t index = loading_pools[i].base + j;
-            if (cl->netchan.message.cursize + SV_ConfigStringWireSize(index) > SV_SignonLimit(&cl->netchan))
-                Netchan_Transmit(NS_SERVER, &cl->netchan);
-            SV_WriteConfigString(&cl->netchan.message, index);
-        }
-    for (uint32_t pos = 0; pos < sv.loading.cursize;) {
-        /* The loopback reader requires packets strictly smaller than MAX_MSGLEN. */
-        uint32_t limit = MIN(SV_SignonLimit(&cl->netchan), MAX_MSGLEN - 1);
-        if (cl->netchan.message.cursize + BZ_LOADING_HEADER_SIZE >= limit)
-            Netchan_Transmit(NS_SERVER, &cl->netchan);
-        uint32_t size = MIN(sv.loading.cursize - pos, limit - cl->netchan.message.cursize - BZ_LOADING_HEADER_SIZE);
-        MSG_WriteByte(&cl->netchan.message, svc_loading_screen);
-        MSG_WriteLong(&cl->netchan.message, sv.loading.cursize);
-        MSG_WriteLong(&cl->netchan.message, pos);
-        MSG_WriteLong(&cl->netchan.message, size);
-        MSG_Write(&cl->netchan.message, sv.loading.data + pos, size);
-        pos += size;
-        Netchan_Transmit(NS_SERVER, &cl->netchan);
-    }
 }
 
 bool SV_ExecuteSessionTransition(sessionRequest_t const *request, void (*before_map)(cstring_t)) {

@@ -16,7 +16,7 @@ void SV_MinimapPing(edict_t *ent, vec2_t const *position, float duration, color3
     }
 
     FOR_SEAT_CLIENTS(client->edict, cl) { /* each connection of a shared seat sees its player's pings */
-        sizeBuf_t *msg = SV_ClientMessage(cl); /* a delayed observer's comes late (sv_delay.c) */
+        sizeBuf_t *msg = SV_ClientMessage(cl, 1 + 3 * sizeof(float) + 5); /* a delayed observer's comes late (sv_delay.c) */
         MSG_WriteByte(msg, svc_minimap_ping);
         MSG_WriteFloat(msg, position->x);
         MSG_WriteFloat(msg, position->y);

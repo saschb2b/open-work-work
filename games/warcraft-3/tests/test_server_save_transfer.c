@@ -154,7 +154,7 @@ void Test_ReplayGuestOffer(cstring_t name) {
 
 /* The guest reads what the host queued on its reliable stream: the offer, as the client's parser hands it on. */
 static void sx_offer_reaches_the_guest(void) {
-    sizeBuf_t *stream = &svs.clients[1].netchan.message;
+    sizeBuf_t *stream = Netchan_Reliable(&svs.clients[1].netchan);
     stream->readcount = 0;
     T_EQ(MSG_ReadByte(stream), svc_save_offer);
     test_client_stubs_set_fs_root(sx.guest);
@@ -199,8 +199,9 @@ TEST(server_save_transfer, the_hosts_save_reaches_the_guests_machine_whole) {
     /* "saveready" goes through the host's real command path, which forgets the offer: asked again, the host says it
      * has nothing for this guest (an empty piece), and the guest, done, takes nothing from it */
     test_client_stubs_set_fs_root(sx.host);
-    cls.netchan.message.readcount = 0;
-    SV_ParseClientMessage(&cls.netchan.message, &svs.clients[1]);
+    sizeBuf_t *sent = Netchan_Reliable(&cls.netchan);
+    sent->readcount = 0;
+    SV_ParseClientMessage(sent, &svs.clients[1]);
     SV_StorageTransferRequest(&sx.guest_adr, 0);
     T_EQ(sx.count, 1u);
     T_EQ(sx.size[sx.head], 4u + BZ_MAPXFER_HEADER);

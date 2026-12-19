@@ -41,6 +41,7 @@ menuExport_t menu;
 struct client_static cls;
 struct client_state cl;
 
+#define CL_RESTART_GUARD_MSEC 1000 // ms after a map change's restart; two of the host's repeats (BZ_RESTART_NOTICE_MSEC)
 #define CL_TIMEOUT_MSEC 10000 // ms; a host silent this long in the lobby or the game is gone (connect retries too)
 #define CL_LOADING_TIMEOUT_MSEC 120000 // ms; on the loading plaque: Q2's cl_timeout and the plaque's own guard (cl_scrn.c)
 #define CL_LOADING_PUMP_MSEC 16 // milliseconds; one 60 Hz platform pump; bounds checkpoint overhead during loading
@@ -54,6 +55,7 @@ static uint32_t cl_last_packet_time = 0;
 static uint32_t cl_realtime = 0;
 static uint32_t cl_connect_started, cl_connect_retry;
 static uint32_t cl_connect_attempt;
+static uint32_t cl_restart_guard; /* cl_realtime until which another notice of the same map change is ignored; 0 for none */
 
 uint32_t CL_RealTime(void) { return cl_realtime; }
 #ifdef BZ_TESTS
@@ -103,6 +105,7 @@ void CL_ClearState(void) {
     CL_WindowClear();
     CL_ChatReset();
     CL_ClearMinimap();
+    cl_restart_guard = 0;
 
     SAFE_DELETE(cl.loading.data, MemFree);
     SAFE_DELETE(cl.fow.visible, MemFree);
@@ -2163,6 +2166,11 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
     }
     if (attempt && (cls.state != ca_connecting || attempt != cl_connect_attempt ||
                     !NET_CompareAdr(from, &cls.netchan.remote_address))) return;
+    /* A map change's notice names no attempt. Only the host this guest plays on can send one, and it repeats it to a
+     * guest it takes for one that missed it (SV_AnnounceRestart): a copy that comes just after this guest has started
+     * again is that repeat, overtaken. */
+    if (!attempt && Netchan_IsSequenced(&cls.netchan) &&
+        (!NET_CompareAdr(from, &cls.netchan.remote_address) || cl_realtime < cl_restart_guard)) return;
 
     /* Q2 resets the client at the new connection boundary. The server sends
      * the complete configstring/baseline stream again, so old media indices
@@ -2172,6 +2180,7 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
     if (cls.state < ca_connected) {
         cls.state = ca_connected;
     }
+    cl_restart_guard = !attempt && Netchan_IsSequenced(&cls.netchan) ? cl_realtime + CL_RESTART_GUARD_MSEC : 0;
     CL_RejoinSignon(); /* "new", or for a rejoin without the map: the download first */
 }
 
@@ -2250,7 +2259,20 @@ TEST(client_session, connection_reply_restarts_sequenced_netchan) {
     MSG_WriteByte(&server.message, svc_nop);
     msg.cursize = Netchan_BuildPacket(&server, packet, sizeof(packet));
     T_ASSERT(Netchan_Process(&cls.netchan, &msg));
+    /* The host repeats the notice until it hears the new session (#2997): a copy that comes just after this restart, or
+     * one from another host, must not start the session again and lose the pages already here. */
+    uint32_t const sent = cls.netchan.outgoing_sequence;
+    netadr_t stranger = host;
+    stranger.port++;
+    CL_ConnectionlessPacket(&host, &oob);
+    T_EQ(cls.netchan.outgoing_sequence, sent);
+    cl_realtime += CL_RESTART_GUARD_MSEC;
+    CL_ConnectionlessPacket(&stranger, &oob);
+    T_EQ(cls.netchan.outgoing_sequence, sent);
+    CL_ConnectionlessPacket(&host, &oob); /* the next map change */
+    T_EQ(cls.netchan.outgoing_sequence, 0);
     cl_connect_attempt = old_attempt;
+    cl_restart_guard = 0;
     re.RegisterMap = old_register_map;
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
 }
@@ -2853,21 +2875,23 @@ TEST(client_session, rejoin_without_the_map_downloads_it_before_new) {
     cls.state = ca_connected;
     NET_ConfigSource(NS_CLIENT, true);
     CL_RejoinSelect(&entry);
+    sizeBuf_t *msg = Netchan_Reliable(&cls.netchan); /* over UDP "new" is resent until the host has it (#2997) */
+    SZ_Clear(msg);
     CL_RejoinSignon();
-    T_EQ(cls.netchan.message.cursize, 0); /* no "new" yet: the map comes first */
+    T_EQ(msg->cursize, 0); T_EQ(cls.netchan.message.cursize, 0); /* no "new" yet: the map comes first */
     CL_RejoinMapReady();
-    cls.netchan.message.readcount = 0;
-    T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
-    T_STREQ(MSG_ReadString2(&cls.netchan.message), "new");
-    SZ_Clear(&cls.netchan.message);
+    msg->readcount = 0;
+    T_EQ(MSG_ReadByte(msg), clc_stringcmd);
+    T_STREQ(MSG_ReadString2(msg), "new");
+    SZ_Clear(msg);
     CL_RejoinMapReady(); /* once */
-    T_EQ(cls.netchan.message.cursize, 0);
+    T_EQ(msg->cursize, 0);
     CL_MapTransferReset();
     CL_RejoinSelect(NULL);
     CL_RejoinSignon();
-    cls.netchan.message.readcount = 0;
-    T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
-    T_STREQ(MSG_ReadString2(&cls.netchan.message), "new");
+    msg->readcount = 0;
+    T_EQ(MSG_ReadByte(msg), clc_stringcmd);
+    T_STREQ(MSG_ReadString2(msg), "new");
     NET_ConfigSource(NS_CLIENT, false);
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
 }

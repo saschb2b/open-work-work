@@ -13,6 +13,7 @@
 #include "common/shared.h"
 #include "../../../common/net.h"
 #include "server/server.h"
+#include "test_server_guest.h"
 
 void test_client_stubs_clear_cvars(void);
 void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
@@ -74,6 +75,7 @@ static client_t *slp_join(slpGuest_t *g, cstring_t name) {
     fcntl(g->sock, F_SETFL, fcntl(g->sock, F_GETFL, 0) | O_NONBLOCK);
     g->adr = (netadr_t){ .type = NA_IP, .ip = { 127, 0, 0, 1 }, .port = addr.sin_port };
     g->chan.remote_address = g->adr;
+    test_guest_reader(&g->chan);
     snprintf(userinfo, sizeof(userinfo), "\\name\\%s", name);
     SV_DirectConnect(&g->adr, userinfo, 1);
     FOR_LOOP(i, svs.num_clients) {
@@ -101,6 +103,7 @@ static bool slp_read_slot(slpGuest_t *g, uint32_t slotnum, lobbySlot_t *out, uin
     char text[MAX_PATHLEN];
     bool found = false;
     int bytes;
+    test_guests_heard();
     SV_Frame(100);
     usleep(20000);
     while ((bytes = (int)recv(g->sock, buf, sizeof(buf), 0)) > 0) {
@@ -109,6 +112,7 @@ static bool slp_read_slot(slpGuest_t *g, uint32_t slotnum, lobbySlot_t *out, uin
         while (msg.readcount < msg.cursize) {
             int const op = MSG_ReadByte(&msg);
             if (op == svc_nop) continue;
+            if (op == svc_lobby_chat) { MSG_ReadByte(&msg); MSG_ReadStringN(&msg, text, sizeof(text)); continue; }
             if (op != svc_lobby_setup) break;
             MSG_ReadStringN(&msg, text, sizeof(text));
             MSG_ReadStringN(&msg, text, sizeof(text));
@@ -133,7 +137,6 @@ static bool slp_read_slot(slpGuest_t *g, uint32_t slotnum, lobbySlot_t *out, uin
                 MSG_ReadStringN(&msg, slot.name, sizeof(slot.name));
                 if (i == slotnum) *out = slot, found = true;
             }
-            break;
         }
     }
     return found;

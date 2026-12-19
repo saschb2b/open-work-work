@@ -13,6 +13,7 @@
 #include "common/shared.h"
 #include "../../../common/net.h"
 #include "server/server.h"
+#include "test_server_guest.h"
 
 void test_client_stubs_clear_cvars(void);
 void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
@@ -61,6 +62,7 @@ static bool slc_join(slcGuest_t *g, cstring_t name) {
     fcntl(g->sock, F_SETFL, fcntl(g->sock, F_GETFL, 0) | O_NONBLOCK);
     g->adr = (netadr_t){ .type = NA_IP, .ip = { 127, 0, 0, 1 }, .port = addr.sin_port };
     g->chan.remote_address = g->adr;
+    test_guest_reader(&g->chan);
     snprintf(userinfo, sizeof(userinfo), "\\name\\%s", name);
     SV_DirectConnect(&g->adr, userinfo, 1);
     FOR_LOOP(i, svs.num_clients) {
@@ -98,16 +100,23 @@ static uint32_t slc_read_steps(slcGuest_t *g, int *steps, uint32_t max, bool *re
         while (msg.readcount < msg.cursize) {
             int const op = MSG_ReadByte(&msg);
             if (op == svc_nop) continue;
+            if (op == svc_lobby_chat) { MSG_ReadByte(&msg); MSG_ReadStringN(&msg, text, sizeof(text)); continue; }
             if (op != svc_lobby_setup) break;
             MSG_ReadStringN(&msg, text, sizeof(text));
             MSG_ReadStringN(&msg, text, sizeof(text));
-            MSG_ReadByte(&msg); MSG_ReadLong(&msg); MSG_ReadByte(&msg); MSG_ReadByte(&msg); MSG_ReadLong(&msg);
+            MSG_ReadByte(&msg); MSG_ReadLong(&msg);
+            uint32_t const slots = (uint32_t)MSG_ReadByte(&msg);
+            MSG_ReadByte(&msg); MSG_ReadLong(&msg);
             bool const starting = MSG_ReadByte(&msg) != 0;
             int const countdown = MSG_ReadByte(&msg);
             int const step = !starting ? -2 : countdown ? countdown : -1;
             if (step != -2 && step != last && count < max) steps[count++] = step;
             last = step;
-            break; /* the slot table follows; the countdown is all these tests read */
+            MSG_ReadByte(&msg); /* the teams, then the slot table: the countdown is all these tests read */
+            FOR_LOOP(i, slots) {
+                FOR_LOOP(b, 11) MSG_ReadByte(&msg);
+                MSG_ReadStringN(&msg, text, sizeof(text));
+            }
         }
     }
     return count;
@@ -131,7 +140,7 @@ static bool slc_answers_info(slcGuest_t *g) {
 }
 
 static void slc_frames(uint32_t msec) {
-    for (uint32_t t = 0; t < msec; t += SLC_FRAME_MSEC) SV_Frame(SLC_FRAME_MSEC);
+    for (uint32_t t = 0; t < msec; t += SLC_FRAME_MSEC) test_guests_heard(), SV_Frame(SLC_FRAME_MSEC);
 }
 
 static void slc_slot(uint32_t slotnum, lobbySlotType_t type, playerRace_t race, uint32_t team, cstring_t name) {

@@ -83,6 +83,7 @@ nav:
     - Cursor Confinement: architecture/cursor-confinement.md
     - Server: architecture/server.md
     - Network: architecture/network.md
+    - Start-up over a Lossy Link: architecture/lossy-start.md
     - Internet Rejoin: architecture/internet-rejoin.md
     - Host Migration: architecture/host-migration.md
     - Internet Observers: architecture/internet-observers.md
