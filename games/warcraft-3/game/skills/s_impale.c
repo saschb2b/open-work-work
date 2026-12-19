@@ -161,7 +161,7 @@ static bool impale_hit(edict_t *wave, impaleWave_t const *state, edict_t *target
     cstring_t buff;
     heroabilitystatus_t *status;
     float stun_duration, air;
-    if (!S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
+    if (!S_SpellIsAliveTarget(target) || S_SharesSpells(caster, target) ||
         !S_SpellAllowsAreaTargetLevel(state->ability, state->level, caster, target) ||
         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
         unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) ||
@@ -287,7 +287,7 @@ static void impale_sweep_targets(edict_t *wave, impaleWave_t const *state, float
                 edict_t *target = &globals.edicts[i];
                 float along;
                 if (visited[i] || !S_SpellIsAliveTarget(target) ||
-                    !S_SpellIsEnemy(caster, target) ||
+                    S_SharesSpells(caster, target) ||
                     !S_SpellAllowsAreaTargetLevel(state->ability, state->level, caster, target) ||
                     G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
                     unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE)) continue;
@@ -317,7 +317,7 @@ static void impale_sweep_targets(edict_t *wave, impaleWave_t const *state, float
                 FOR_LOOP(i, count) {
                     edict_t *target = &globals.edicts[i];
                     float along;
-                    if (!S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
+                    if (!S_SpellIsAliveTarget(target) || S_SharesSpells(caster, target) ||
                         !S_SpellAllowsAreaTargetLevel(state->ability, state->level, caster, target) ||
                         G_UnitHasFlag(target, UNIT_FLAG_INVULNERABLE) ||
                         unit_hasstatusstate(target, WC3_STATUS_STATE_INVULNERABLE) ||

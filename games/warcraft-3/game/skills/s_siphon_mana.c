@@ -110,11 +110,12 @@ static bool siphon_mana_validate(edict_t *caster, spellTarget_t st, abilityitem_
     edict_t *target = st.entity;
     uint32_t rank = S_SpellLevel(caster, spell->code);
     if (!target || target == caster) return false;
-    if (S_SpellIsFriend(caster, target))
+    /* Fix (#2931): 1.29.2 drains whom the player does not share spells with (alliance-spells.j); ours gave to a unit
+     * its player was only passive to. */
+    if (S_SharesSpells(caster, target))
         return (S_SpellData(spell->code, rank, 4) > 0 && caster->health.value > 1 && target->health.value < target->health.max_value) ||
             (S_SpellData(spell->code, rank, 5) > 0 && caster->mana.value > 0 && target->mana.value < target->mana.max_value);
-    return S_SpellIsEnemy(caster, target) &&
-        (S_SpellData(spell->code, rank, 1) > 0 || (S_SpellData(spell->code, rank, 2) > 0 && target->mana.value > 0));
+    return (S_SpellData(spell->code, rank, 1) > 0 || (S_SpellData(spell->code, rank, 2) > 0 && target->mana.value > 0));
 }
 
 /* Recheck both edict incarnations and the cast serial before every pulse; cancelled drains cannot revive on recast. */
@@ -125,7 +126,7 @@ void siphon_mana_think(edict_t *ent) {
     if (!S_SpellChannelActive(ent) || !S_SpellIsAliveTarget(target) || !S_SpellAllowsTarget(code, caster, target) ||
         !S_SpellTargetInRange(caster, target, ent->collision)) { siphon_mana_end(ent); return; }
     if (now < ent->freetime) return;
-    if (S_SpellIsFriend(caster, target)) {
+    if (S_SharesSpells(caster, target)) {
         amount = MIN(MAX(0, caster->health.value - 1), S_SpellData(code, rank, 4) * ent->velocity);
         amount = MIN(amount, target->health.max_value - target->health.value);
         G_SetHealth(caster, caster->health.value - amount); S_SpellHeal(target, amount);

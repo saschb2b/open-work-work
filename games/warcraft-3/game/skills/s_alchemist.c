@@ -224,11 +224,6 @@ BZ_VALIDATED_SPELL_PROC(AbilityAcidBomb, acid_bomb_validate, acid_bomb_execute)
 
 /* ---- Transmute (ANtm): kill target, credit goldCost * DataA -------------- */
 
-static bool transmute_is_neutral(edict_t const *target) {
-    return target && target->s.player < MAX_PLAYERS && level.mapinfo &&
-        level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral;
-}
-
 static bool transmute_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *target = st.entity;
     uint32_t level = S_SpellLevel(caster, spell->code);
@@ -238,7 +233,7 @@ static bool transmute_validate(edict_t *caster, spellTarget_t st, abilityitem_t 
     if (!target || !target->data.UnitBalance) return false;
     bal = target->data.UnitBalance;
     if (S_UnitIsResistant(target) || target->summon_ability) return false;
-    if (!S_SpellIsEnemy(caster, target) && !transmute_is_neutral(target)) return false;
+    if (S_SharesSpells(caster, target)) return false;
     if (max_level && (uint32_t)bal->level > max_level) return false;
     return true;
 }

@@ -119,7 +119,7 @@ static bool charm_validate(edict_t *caster, spellTarget_t st, abilityitem_t cons
     uint32_t spell_level = S_SpellLevel(caster, spell->code);
     uint32_t max_level = (uint32_t)S_SpellData(spell->code, spell_level, 1);
 
-    if (!S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target) ||
+    if (!S_SpellIsAliveTarget(target) || S_SharesSpells(caster, target) ||
         S_UnitIsResistant(target) || !target->data.UnitBalance) return false;
     /* DataA is the maximum *creep* level, not a cap on enemy player units.
      * Honor the neutral player's type as well as the stock hostile/passive

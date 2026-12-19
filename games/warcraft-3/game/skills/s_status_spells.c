@@ -83,7 +83,7 @@ bool S_UnitIsSilenced(edict_t const *unit) {
 }
 
 static bool soul_burn_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    return st.entity && S_SpellIsAliveTarget(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
+    return st.entity && S_SpellIsAliveTarget(st.entity) && !S_SharesSpells(caster, st.entity) &&
         status_can_allocate(caster, st.entity, spell);
 }
 
