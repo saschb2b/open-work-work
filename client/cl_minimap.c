@@ -59,9 +59,11 @@ static void CL_RememberMinimapPosition(vec2_t const *position) {
     minimap_recent_cursor = 0;
 }
 
-/* Decode the fixed transient marker packet directly into client presentation state. */
+/* Decode the fixed transient marker packet directly into client presentation state. A marker lives on the HUD's clock:
+ * a pause holds the scene's, and with it a signal stayed until the pause ended (#2108). */
 void CL_ParseMinimapPing(sizeBuf_t *msg) {
-    minimapPing_t ping = { .active = true, .start_time = cl.time };
+    uint32_t const now = CL_HudTime();
+    minimapPing_t ping = { .active = true, .start_time = now };
     uint32_t slot = CL_MINIMAP_PING_COUNT, oldest = 0, oldest_age = 0;
     float duration;
 
@@ -83,11 +85,11 @@ void CL_ParseMinimapPing(sizeBuf_t *msg) {
         minimap_recent_count = minimap_recent_cursor = 0;
         return;
     }
-    ping.end_time = cl.time + (uint32_t)MAX(1.0f, duration * 1000.0f);
+    ping.end_time = now + (uint32_t)MAX(1.0f, duration * 1000.0f);
     FOR_LOOP(i, CL_MINIMAP_PING_COUNT) {
         uint32_t age;
         if (!minimap_pings[i].active) { slot = i; break; }
-        age = CL_AgeAt(cl.time, minimap_pings[i].start_time);
+        age = CL_AgeAt(now, minimap_pings[i].start_time);
         if (slot == CL_MINIMAP_PING_COUNT && age >= oldest_age) { oldest = i; oldest_age = age; }
     }
     if (slot == CL_MINIMAP_PING_COUNT) slot = oldest;
@@ -101,7 +103,7 @@ static void CL_DrawMinimapFallback(minimapPing_t const *ping, vec2_t point) {
     if (!canvas->window.width || !canvas->window.height) return;
     float const x = canvas->scene.w / canvas->window.width;
     float const y = canvas->scene.h / canvas->window.height;
-    float const pulse = 3.0f + (float)(CL_AgeAt(cl.time, ping->start_time) % 500) / 250.0f;
+    float const pulse = 3.0f + (float)(CL_AgeAt(CL_HudTime(), ping->start_time) % 500) / 250.0f;
     rect_t marker = { point.x - pulse * x, point.y - y, 2 * pulse * x, 2 * y };
     re.DrawFill(&marker, ping->color);
     marker = (rect_t){ point.x - x, point.y - pulse * y, 2 * x, 2 * pulse * y };
@@ -119,7 +121,7 @@ static void CL_DrawMinimapPings(void) {
         minimapPing_t *ping = &minimap_pings[i];
         vec2_t screen;
         if (!ping->active) continue;
-        bool const over = (int32_t)(cl.time - ping->end_time) >= 0;
+        bool const over = (int32_t)(CL_HudTime() - ping->end_time) >= 0;
         if (!re.WorldToMinimap(&ping->position, &screen)) { ping->active = !over; continue; }
         if (cl.minimap_model) {
             /* Tinted as 1.29.2 tints the plain-textured Minimap-Ping.mdl (issue #574); the game's renderer picks the

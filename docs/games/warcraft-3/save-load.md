@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 297 (browser 157) saves what [`TownThreatened`](ai-town-threatened.md) answers for: the attacker, how
+long the answer still holds, when `CreateCaptains` ran, and whether `SetMeleeAI` and `StopGathering` did. Regression:
+`wc3_town_threatened.survives_a_save`.
+
 Version 296 (browser 156) grows each raw entity record by `entityState_t.look_at`, the [target a tower's head points
 at](turret-heads.md) (#2900). Only a viewer's copy of the state ever holds a value, so the saved field is 0.
 

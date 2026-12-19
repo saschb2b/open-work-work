@@ -2,6 +2,7 @@
 #include "ai/bot_hit.h"
 #include "ai/bot_save.h"
 #include "ai/bot_site.h"
+#include "ai/bot_threat.h"
 #include "ai/bot_tree.h"
 #include "ai/bot_trainer.h"
 #include "ai/bot_salve.h"
@@ -324,24 +325,6 @@ bool G_BotUnitAlive(edict_t *unit) {
  * A channelling member keeps its channel and takes the next refresh. A retreat (a move order) still interrupts it. */
 static void G_BotAttackMove(edict_t *unit, edict_t *waypoint) {
     if (!S_SpellIsChanneling(unit)) order_attackmove(unit, waypoint);
-}
-
-/* common.ai uses TownThreatened as a global "is anything I own under attack?" gate
- * before launching or refreshing an offensive wave. Despite the native name, retail
- * documentation says any owned unit or building qualifies. BZ_COMPAT_GUESS: retail
- * does not expose the exact threatened-state latch lifetime, so use authoritative active
- * attack behavior instead of inventing a town radius or recent-damage timeout: a hostile
- * live attacker must currently be executing CAbilityAttack against a live owned unit. */
-bool G_BotTownThreatened(player_t *player) {
-    uint32_t owner;
-    if (!player || (owner = PLAYER_NUM(player)) >= MAX_PLAYERS) return false;
-    FILTER_EDICTS(attacker, G_BotUnitAlive(attacker) && attacker->currentmove &&
-        attacker->currentmove->proc == CAbilityAttack && G_BotUnitAlive(attacker->goalentity) &&
-        ((attacker->goalentity->svflags & SVF_MONSTER) || G_UnitIsStructure(attacker->goalentity)) &&
-        attacker->goalentity->s.player == owner &&
-        S_SpellIsEnemy(attacker, attacker->goalentity))
-        return true;
-    return false;
 }
 
 /* Retail-facing AI documentation says IsTowered(target) requires the target to be near a
@@ -704,7 +687,9 @@ edict_t *G_BotGetAllianceTarget(player_t *player) {
 
 /* Stop only active gather orders; carried resources remain available for an explicit return order. */
 void G_BotStopGathering(player_t *player) {
+    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (!player) return;
+    if (bot) bot->threat.leads = true;
     FILTER_EDICTS(unit, unit->inuse && unit->s.player == PLAYER_NUM(player) && unit->currentmove &&
         (unit->currentmove->proc == CAbilityHarvest || unit->currentmove->proc == CAbilityGoldMine ||
          unit->currentmove->proc == CAbilityWispHarvest)) {
@@ -1457,6 +1442,8 @@ void G_BotCreateCaptains(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     if (!bot) return;
     G_BotClearCaptains(bot);
+    if (!bot->threat.captains) bot->threat.beat = level.time;
+    bot->threat.captains = true;
     /* common.ai recreates the captains after startup, which erased the destination of every new unit. */
     if (bot->vm) G_BotTownHome(bot);
 }
@@ -3177,6 +3164,7 @@ void G_BotRunFrame(void) {
         if (!bot->vm) continue;
         if (bot->stop_requested) { G_BotStop(player); continue; }
         if (bot->paused) continue;
+        G_BotThreatTick(bot);
         G_BotApplyRepairPolicy(bot);
         G_BotUpdateGroupFlee(bot->player);
         if (!G_BotStep(player)) continue;

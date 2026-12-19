@@ -6268,6 +6268,7 @@ TEST(wc3_building, acolyte_builds_ziggurat_then_can_move_away) {
             ziggurat_balance = *ent->data.UnitBalance;
             ziggurat_balance.buildTime = 1;
             ent->data.UnitBalance = &ziggurat_balance;
+            ent->data.UnitData = &acolyte_data; /* race undead, as Unsummon asks of the building (#2837) */
             G_InitUnitOrders(ent);
             ent->svflags |= SVF_MONSTER;
             ent->health.max_value = 1000.0f;

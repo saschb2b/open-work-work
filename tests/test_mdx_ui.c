@@ -756,6 +756,7 @@ TEST(mdx_ui, portrait_camera_fov_spans_the_diagonal_of_its_rectangle) {
 
 #include "tests/test_mdx_ui_stand.inc"
 #include "tests/test_mdx_ui_portrait.inc"
+#include "tests/test_mdx_ui_pause_clock.inc"
 #include "tests/test_mdx_ui_weather_blend.inc"
 #include "tests/test_mdx_ui_weather_cells.inc"
 #include "tests/test_mdx_ui_weather_emitters.inc"

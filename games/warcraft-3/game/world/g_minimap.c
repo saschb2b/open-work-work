@@ -66,39 +66,64 @@ void G_SendOwnerMinimapAlert(edict_t *ent) {
 /* Automatic attack-alert policy is WC3 game logic, not a generic minimap feature. Each recipient waits for each kind
  * of alert apart (G_AttackAlertKind): a Farm attacked 5 s after a Footman alerted at once, and each repeated on its
  * own rhythm (measured, #750); every kind shared one wait. */
-static uint32_t wc3_attack_alert_until[MAX_PLAYERS][4];
+static struct {
+    uint32_t until; // ms of game time; the kind's next alert waits for it
+    uint32_t near_until; // ms of game time; until then nothing near `at` alerts, of any kind
+    vec2_t at; // world; the last victim of the kind
+} wc3_attack_alerts[MAX_PLAYERS][4];
 
-/* An alert's kind, its index into wc3_attack_alert_until: town or not, own or an ally's, each with its own sound and
+/* An alert's kind, its index into wc3_attack_alerts: town or not, own or an ally's, each with its own sound and
  * cooldown. Measured apart across all four kinds in 1.29.2 (alerts-and-minimap-pings.md#measured-in-1292, #750, #2810). */
 static uint32_t G_AttackAlertKind(bool allied, bool town) { return (allied ? 2 : 0) + town; }
 
 void G_ResetAttackAlerts(void) {
-    memset(wc3_attack_alert_until, 0, sizeof(wc3_attack_alert_until));
+    memset(wc3_attack_alerts, 0, sizeof(wc3_attack_alerts));
 }
 
-static bool G_AttackAlertRecipientInRange(gameClient_t const *recipient, vec2_t const *position) {
-    float range = game.constants.attackNotifyRange;
-    if (!recipient || !position || range <= 0.0f) return false;
-    /* BZ_COMPAT_GUESS: 1.29.2 suppresses on-screen attacks (~700..1000 X / >850 Y at default zoom) independently of
-     * AttackNotifyRange=3000, while cross-kind alerts within 350 world units are also suppressed. Keep camera-target
-     * distance here until viewport-frustum suppression and AttackNotifyRange's exact boundary are wired. */
-    return Vector2_distance(&recipient->camera.state.position, position) < range;
+/* Whether an attack on `victim` lies within `range` of `point`, counted to the unit's edge as 1.29.2 counts both of the
+ * distances below (alerts-and-minimap-pings.md#how-near-an-attack-stays-silent, #2867): its collision size in the data,
+ * not edict_t.collision, which for a building is its footprint's. A Peasant, a Footman, a Farm and an Ancient Protector
+ * 16, 31, 72 and 144 past the range were still silent, and 4 farther out they alerted. */
+static bool G_AttackAlertNear(edict_t const *victim, vec2_t const *point, float range) {
+    return Vector2_distance(&victim->s.origin2, point) - G_UnitCollision(victim->class_id) <= range;
 }
 
-static bool G_AttackAlertCanNotify(gameClient_t const *recipient, vec2_t const *position, uint32_t kind) {
-    uint32_t player, until;
-    if (!recipient || !recipient->connected || !position) return false;
+/* An attack within AttackNotifyRange of the point the view looks at stays silent, on the screen or not, and never
+ * farther out than this: 1.29.2 drew the same line with 1250 (stock) and 3000. Only the key counted here, so in a stock
+ * game attacks up to 1250 from the view gave no alert, and a map's 3000 silenced most of a small map. */
+#define WC3_ATTACK_NOTIFY_RANGE_MAX 1000.0f // world units from the camera's target to the unit's edge
+
+static bool G_AttackAlertRecipientInRange(gameClient_t const *recipient, edict_t const *victim) {
+    float const range = MIN(game.constants.attackNotifyRange, WC3_ATTACK_NOTIFY_RANGE_MAX);
+    return range > 0.0f && G_AttackAlertNear(victim, &recipient->camera.state.position, range);
+}
+
+/* For three seconds after an alert nothing near it alerts again, whatever its kind and whatever AttackNotifyRange and
+ * AttackNotifyDelay say (#2867): in 1.29.2 a Footman hit 1.5 s after a Farm was silent 628 away and alerted 634 away, a
+ * Farm after a Footman at 670 and 674, and one 250 away was silent at 2.95 s and alerted at 3.05. Each kind minded only
+ * its own wait, so one fight beside a building gave a unit and a town alert at once. */
+#define WC3_ATTACK_NOTIFY_NEAR_RANGE 600.0f // world units from the last alert to the next victim's edge
+#define WC3_ATTACK_NOTIFY_NEAR_TIME 3000    // ms from the last alert
+
+static bool G_AttackAlertCanNotify(gameClient_t const *recipient, edict_t const *victim, uint32_t kind) {
+    uint32_t player;
+    if (!recipient || !recipient->connected) return false;
     player = recipient->ps.number;
-    if (player >= MAX_PLAYERS || G_AttackAlertRecipientInRange(recipient, position)) return false;
-    until = wc3_attack_alert_until[player][kind];
-    return !until || G_Time() >= until;
+    if (player >= MAX_PLAYERS || G_Time() < wc3_attack_alerts[player][kind].until ||
+        G_AttackAlertRecipientInRange(recipient, victim)) return false;
+    FOR_LOOP(k, 4)
+        if (G_Time() < wc3_attack_alerts[player][k].near_until &&
+            G_AttackAlertNear(victim, &wc3_attack_alerts[player][k].at, WC3_ATTACK_NOTIFY_NEAR_RANGE)) return false;
+    return true;
 }
 
-static void G_AttackAlertCommitCooldown(gameClient_t const *recipient, uint32_t kind) {
+static void G_AttackAlertCommitCooldown(gameClient_t const *recipient, vec2_t const *position, uint32_t kind) {
     float wait;
     if (!recipient || recipient->ps.number >= MAX_PLAYERS) return;
     wait = MIN(MAX(0.0f, game.constants.attackNotifyDelay) * WC3_ATTACK_NOTIFY_DELAY_SCALE, WC3_ATTACK_NOTIFY_WAIT_MAX);
-    wc3_attack_alert_until[recipient->ps.number][kind] = G_Time() + (uint32_t)(wait * 1000.0f);
+    wc3_attack_alerts[recipient->ps.number][kind].until = G_Time() + (uint32_t)(wait * 1000.0f);
+    wc3_attack_alerts[recipient->ps.number][kind].near_until = G_Time() + WC3_ATTACK_NOTIFY_NEAR_TIME;
+    wc3_attack_alerts[recipient->ps.number][kind].at = *position;
 }
 
 static void G_AttackAlertPlaySound(gameClient_t *recipient, bool allied, bool town) {
@@ -134,24 +159,25 @@ static bool G_AttackAlertRecipientEligible(gameClient_t const *owner, gameClient
 static void G_AttackAlertNotify(gameClient_t *recipient, edict_t *victim, bool allied, bool town) {
     color32_t const color = G_MinimapPingColor("PingAttackColor");
     uint32_t const kind = G_AttackAlertKind(allied, town);
-    if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, &victim->s.origin2, kind)) return;
+    if (!recipient || !victim || !G_AttackAlertCanNotify(recipient, victim, kind)) return;
     G_AttackAlertPlaySound(recipient, allied, town);
     /* None of the four attack alerts emits advisor text in 1.29.2 (#2073, #2810); previously allied units printed
      * CommandStrings Allyunderattack ("%s is under attack."). */
     /* An alert opens with the converging wedges (MINIMAP_PING_ALERT, measured, #749); it opened as a plain ping. */
     uint32_t const flags = MINIMAP_PING_REMEMBER | MINIMAP_PING_ALERT;
     G_SendMinimapPing(recipient, &victim->s.origin2, WC3_ATTACK_PING_DURATION, color, flags);
-    G_AttackAlertCommitCooldown(recipient, kind);
+    G_AttackAlertCommitCooldown(recipient, &victim->s.origin2, kind);
 }
 
 /* BZ_COMPAT_GUESS: use the resolved normal-weapon hit as the alarm producer. Probe 2 (#2810) showed UnitDamageTarget
- * also alerts in 1.29.2, while keeping this entry point out of T_Damage avoids DoT/spell spam until fully measured. */
+ * also alerts in 1.29.2, while keeping this entry point out of T_Damage avoids DoT/spell spam until fully measured.
+ * UnitIgnoreAlarm has no say here (#2868): a Farm with the flag alerted its owner in 1.29.2 like one without it
+ * (tools/parity/probes/ignore-alarm-alert.j). The flag muted every alert about its unit. */
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker) {
     gameClient_t *owner;
     bool town;
 
-    if (!victim || !attacker || G_UnitHasFlag(victim, UNIT_FLAG_IGNORE_ALARM) ||
-        victim->s.player >= PLAYER_NEUTRAL_AGGRESSIVE || attacker->s.player >= MAX_PLAYERS ||
+    if (!victim || !attacker || victim->s.player >= PLAYER_NEUTRAL_AGGRESSIVE || attacker->s.player >= MAX_PLAYERS ||
         victim->s.player == attacker->s.player || !S_SpellIsEnemy(attacker, victim)) return;
     owner = G_GetPlayerClientByNumber(victim->s.player);
     if (!owner || owner->ps.number != victim->s.player) return;

@@ -1,0 +1,6 @@
+# The boards of input-board-created.j: each case 3.5, 4.5 and 7.2 s in (its first tick comes at 1 s). Retail's driver
+# takes about 0.35 s for a shot, which the waits leave out.
+wait 4.3; shot case-0-3; wait 0.65; shot case-0-4; wait 2.35; shot case-0-7
+wait 5.95; shot case-1-3; wait 0.65; shot case-1-4; wait 2.35; shot case-1-7
+wait 5.95; shot case-2-3; wait 0.65; shot case-2-4; wait 2.35; shot case-2-7
+wait 5.95; shot case-3-3; wait 0.65; shot case-3-4; wait 2.35; shot case-3-7

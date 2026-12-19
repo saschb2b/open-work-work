@@ -129,6 +129,13 @@ static bool bot_policy(botSave_t *io, bot_t *bot) {
     BOT_FIELD(bot->flee_policy_last_scan);
     BOT_FIELD(bot->defend_policy_last_scan);
     BOT_FIELD(bot->defend_player_active);
+    if (!bot_ref(io, &bot->threat.unit)) return false;
+    BOT_FIELD(bot->threat.born);
+    BOT_FIELD(bot->threat.beat);
+    BOT_FIELD(bot->threat.hold);
+    BOT_FIELD(bot->threat.captains);
+    BOT_FIELD(bot->threat.melee);
+    BOT_FIELD(bot->threat.leads);
     BOT_FIELD(bot->paused);
     BOT_FIELD(bot->stop_requested);
     BOT_FIELD(bot->restart_requested);

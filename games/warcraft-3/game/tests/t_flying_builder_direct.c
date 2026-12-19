@@ -226,6 +226,7 @@ TEST(wc3_flying_builder_direct, flying_repair_and_unsummon_fly_straight_over_tow
     fbd_place_west_wall(-128.0f, 0.0f);
     edict_t *target = fbd_place_tower(0.0f, 0.0f, false);
     target->data.UnitBalance = &rep_bal;
+    target->data.UnitData = &(UnitData_t){ .race = STR_UNDEAD }; /* Unsummon takes no other race (#2837) */
     CM_BakeStaticObstacles();
 
     edict_t *aco = fbd_make_worker(fbd_acolyte, -256.0f, 0.0f, 16.0f, true, &data, &uns_abils);

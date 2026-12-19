@@ -294,7 +294,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 154 stores the handle number each player got on first use and JSVM 19 (native 294). */
 /* Browser version 155 saves the ids groups sort units by (native 295). */
 /* Browser version 156 grows the raw entity record by entityState_t.look_at (native 296). */
-static uint32_t const save_version = 156;
+/* Browser version 157 saves what TownThreatened answers for (native 297). */
+static uint32_t const save_version = 157;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -527,7 +528,8 @@ static uint32_t const save_version = 156;
 /* Version 294 stores the handle number each player got on first use and JSVM 19 (#2897). */
 /* Version 295 saves the ids groups sort units by (#2035). */
 /* Version 296 grows the raw entity record by entityState_t.look_at (#2900). */
-static uint32_t const save_version = 296;
+/* Version 297 saves what TownThreatened answers for (#2908). */
+static uint32_t const save_version = 297;
 
 #endif
 

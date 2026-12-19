@@ -4,8 +4,8 @@
  *
  * SetCinematicScene is presentation state, not the UI-mode switch.  When the
  * normal interface is active a transmission temporarily owns the ordinary
- * portrait/message layers; when cinematic mode is active the same state is
- * rendered through CinematicPanel.
+ * portrait layer and its line is one more game text; when cinematic mode is
+ * active the same state is rendered through CinematicPanel.
  */
 
 #include "hud_local.h"
@@ -125,6 +125,17 @@ static bool HasTransmission(gameClient_t *client) {
            (ps->texts[PLAYERTEXT_DIALOGUE] && ps->texts[PLAYERTEXT_DIALOGUE][0]);
 }
 
+/* Take the running scene away: its speaker, line, portrait and both deadlines. A gameplay scene's subtitle is a game
+ * text and stays. The scene's own end, EndCinematicScene and a change of the interface come through here. */
+void UI_EndTransmission(gameClient_t *client) {
+    G_SetPlayerText(client, PLAYERTEXT_SPEAKER, "");
+    G_SetPlayerText(client, PLAYERTEXT_DIALOGUE, "");
+    client->ps.cinematic_portrait = 0;
+    client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
+    client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
+    client->cinematic_end_time = client->cinematic_voice_end_time = 0;
+}
+
 static bool TransmissionTalking(gameClient_t *client) {
     return client && client->cinematic_voice_end_time &&
            G_Time() < client->cinematic_voice_end_time;
@@ -143,34 +154,25 @@ static FRAMEDEF MessageFrame(FRAMEDEF const *box, FRAMEDEF const *newer, cstring
     return frame;
 }
 
-/* A gameplay subtitle is the newest displayed line without becoming part of the stored game-text stack. */
-static void WriteMessageLayer(edict_t *ent, cstring_t subtitle) {
-    FRAMEDEF box, frames[WC3_MESSAGE_LINES + 1];
+void WriteStoredMessageLayer(edict_t *ent) {
+    FRAMEDEF box, frames[WC3_MESSAGE_LINES];
 
     if (!ent || !ent->client || !hud.msg_text.Name[0]) return;
     playerMessage_t const *msg = &ent->client->message;
     UI_WriteStart(LAYER_MESSAGE);
-    if (subtitle || msg->lines[0].inuse) {
-        FRAMEDEF *next = frames;
+    if (msg->lines[0].inuse) {
         box = UI_MessageBox(&msg->position);
         UI_WriteFrame(&hud.msg_root);
         UI_WriteFrame(&box);
-        if (subtitle) {
-            *next = MessageFrame(&box, NULL, subtitle, 255);
-            UI_WriteFrame(next++);
-        }
         /* Newest first: each older message anchors to a frame already written. */
         for (uint32_t i = 0; i < WC3_MESSAGE_LINES && msg->lines[i].inuse; i++) {
-            *next = MessageFrame(&box, next == frames ? NULL : next - 1, msg->lines[i].text, msg->lines[i].alpha);
-            UI_WriteFrame(next++);
+            frames[i] = MessageFrame(&box, i ? frames + i - 1 : NULL, msg->lines[i].text, msg->lines[i].alpha);
+            UI_WriteFrame(frames + i);
         }
     }
-    UI_WriteChatLines(ent->client);
+    /* Typed chat waits for the interface in 1.29.2; we drew it over the letterbox (#2108). */
+    if (ent->client->ps.client_ui_state != CLIENT_UI_CINEMATIC) UI_WriteChatLines(ent->client);
     UI_WriteEnd(ent);
-}
-
-void WriteStoredMessageLayer(edict_t *ent) {
-    WriteMessageLayer(ent, NULL);
 }
 
 static void WriteGameplayTransmissionPortrait(edict_t *ent) {
@@ -196,7 +198,7 @@ static void WriteGameplayTransmissionPortrait(edict_t *ent) {
     UI_WriteEnd(ent);
 }
 
-/* Format the active transmission exactly as it appears in the gameplay message layer. */
+/* The active transmission's speaker and line as one game text. */
 static void format_gameplay_transmission_message(gameClient_t *client, string_t message, size_t size) {
     cstring_t speaker, dialogue;
 
@@ -217,30 +219,6 @@ static void format_gameplay_transmission_message(gameClient_t *client, string_t 
 
 void UI_ForceSubtitles(uint32_t player, bool force) {
     if (player < MAX_CLIENTS) hud.subtitles[player].forced = force;
-}
-
-/* Sample the viewer's choice once. A hidden subtitle still belongs in the Message Log. */
-void UI_RecordTransmissionMessage(edict_t *ent) {
-    char message[1200];
-
-    if (!ent || !ent->client) return;
-    uint32_t const player = ent->client->ps.number;
-    if (player < MAX_CLIENTS)
-        hud.subtitles[player].line_hidden = hud.subtitles[player].hidden && !hud.subtitles[player].forced;
-    format_gameplay_transmission_message(ent->client, message, sizeof(message));
-    if (*message) UI_MessageLogAppend(ent, UI_FormatMessageText(message));
-}
-
-static void WriteGameplayTransmissionMessage(edict_t *ent) {
-    char message[1200];
-
-    uint32_t const player = ent->client->ps.number;
-    if (player < MAX_CLIENTS && hud.subtitles[player].line_hidden) {
-        WriteStoredMessageLayer(ent);
-        return;
-    }
-    format_gameplay_transmission_message(ent->client, message, sizeof(message));
-    WriteMessageLayer(ent, *message ? UI_FormatMessageText(message) : NULL);
 }
 
 void UI_ClearLayer(edict_t *ent, uint32_t layer) {
@@ -271,7 +249,7 @@ void UI_WriteDialoguePresentation(edict_t *ent) {
 
     if (client->ps.client_ui_state == CLIENT_UI_CINEMATIC) {
         UI_WriteCinematicLayer(ent);
-        /* 1.29.2 keeps DisplayText* / DisplayTimedText* and chat lines visible during ShowInterface(false)
+        /* 1.29.2 keeps DisplayText* / DisplayTimedText* visible during ShowInterface(false)
          * alongside CinematicPanel (#2771); returning early left LAYER_MESSAGE stale and hidden. */
         WriteStoredMessageLayer(ent);
         return;
@@ -280,20 +258,23 @@ void UI_WriteDialoguePresentation(edict_t *ent) {
 
     if (HasTransmission(client)) {
         WriteGameplayTransmissionPortrait(ent);
-        WriteGameplayTransmissionMessage(ent);
     } else {
         UI_WriteSelectedPortraitLayer(ent);
-        WriteStoredMessageLayer(ent);
     }
+    WriteStoredMessageLayer(ent);
 }
 
 void UI_ShowInterface(edict_t *ent, bool flag, float duration) {
     uint32_t slot, player_num;
     (void)duration;
     if (!ent || !ent->client) return;
+    /* 1.29.2 ends the running scene when the interface goes or comes, and leaves it when it already was so (#2108).
+     * Ours went on in the other presentation, so a portrait outlived the cinematic it belonged to. */
+    if ((ent->client->ps.client_ui_state == CLIENT_UI_CINEMATIC) == flag) UI_EndTransmission(ent->client);
     ent->client->ps.client_ui_state = flag ? CLIENT_UI_GAME : CLIENT_UI_CINEMATIC;
-    /* Previously hid every layer except LAYER_CINEMATIC; 1.29.2 keeps messages, timer dialogs and leaderboards
-     * visible under ShowInterface(false) while hiding gameplay HUD chrome and multiboards (#2771). */
+    /* Previously hid every layer except LAYER_CINEMATIC; 1.29.2 keeps messages and timer dialogs visible under
+     * ShowInterface(false) while hiding gameplay HUD chrome and the boards (#2771). A repeated call hides a
+     * leaderboard the script has displayed since. */
     ent->client->ps.uiflags = flag ? (1u << LAYER_CINEMATIC) : WC3_CINEMATIC_HIDDEN_UIFLAGS;
     slot = (uint32_t)(ent->client - game.clients);
     player_num = ent->client->ps.number;
@@ -352,6 +333,22 @@ void UI_ShowTransientText(edict_t *ent, vec2_t const *pos, cstring_t text, float
     UI_ShowTextInternal(ent, pos, text, duration, false);
 }
 
+/* 1.29.2 gives a gameplay scene's subtitle to the game texts when the scene starts: under a blank line, for the
+ * scene's duration and their fade. From there later texts push it up, ClearTextMessages takes it and the scene's end
+ * leaves it (#2108). It used to be drawn from the running scene, always lowest, so it went at once with the scene and
+ * the older texts dropped a line. The viewer's choice counts at the start only; a hidden line still enters the Log. */
+void UI_ShowTransmissionText(edict_t *ent, float duration) {
+    char message[1200] = "\n";
+
+    if (!ent || !ent->client) return;
+    uint32_t const player = ent->client->ps.number;
+    format_gameplay_transmission_message(ent->client, message + 1, sizeof(message) - 1);
+    if (!message[1]) return;
+    UI_MessageLogAppend(ent, UI_FormatMessageText(message + 1));
+    if (player < MAX_CLIENTS && hud.subtitles[player].hidden && !hud.subtitles[player].forced) return;
+    UI_ShowTextInternal(ent, NULL, message, duration, false);
+}
+
 /* DisplayTextToPlayer's duration: StringLength(message) * 0.1 + 3.0 seconds of the resolved text. */
 float UI_MessageDuration(cstring_t text) {
     return (float)strlen(UI_LevelStringSafe(text)) * WC3_MESSAGE_SECONDS_PER_CHAR + WC3_MESSAGE_BASE_DURATION;
@@ -393,12 +390,7 @@ bool UI_UpdateTransmissionLifetime(gameClient_t *client, uint32_t paused_ms) {
     if (!TransmissionDeadlineExpired(&client->cinematic_end_time, now, paused_ms))
         return TransmissionDeadlineExpired(&client->cinematic_voice_end_time, now, paused_ms);
 
-    G_SetPlayerText(client, PLAYERTEXT_SPEAKER, "");
-    G_SetPlayerText(client, PLAYERTEXT_DIALOGUE, "");
-    client->ps.cinematic_portrait = 0;
-    client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
-    client->ps.stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
-    client->cinematic_voice_end_time = 0;
+    UI_EndTransmission(client);
     return true;
 }
 

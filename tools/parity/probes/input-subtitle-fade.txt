@@ -1,0 +1,31 @@
+# The subtitle of input-subtitle-fade.j: cases 1 to 10, a shot about every half second; the leaderboard dates each.
+wait 2
+console s1; wait 0.5
+shot c1-00; wait 0.2; shot c1-01; wait 0.2; shot c1-02; wait 0.2; shot c1-03; wait 0.2; shot c1-04; wait 0.2; shot c1-05; wait 0.2; shot c1-06; wait 0.2; shot c1-07; wait 0.2; shot c1-08; wait 0.2; shot c1-09; wait 0.2; shot c1-10; wait 0.2; shot c1-11
+shot c1-12; wait 0.2; shot c1-13; wait 0.2; shot c1-14; wait 0.2; shot c1-15; wait 0.2; shot c1-16; wait 0.2; shot c1-17; wait 0.2; shot c1-18; wait 0.2; shot c1-19; wait 0.2; shot c1-20; wait 0.2; shot c1-21; wait 0.2; shot c1-22; wait 0.2; shot c1-23
+console s2; wait 0.5
+shot c2-00; wait 0.2; shot c2-01; wait 0.2; shot c2-02; wait 0.2; shot c2-03; wait 0.2; shot c2-04; wait 0.2; shot c2-05; wait 0.2; shot c2-06; wait 0.2; shot c2-07; wait 0.2; shot c2-08; wait 0.2; shot c2-09; wait 0.2; shot c2-10; wait 0.2; shot c2-11
+shot c2-12; wait 0.2; shot c2-13; wait 0.2; shot c2-14; wait 0.2; shot c2-15; wait 0.2; shot c2-16; wait 0.2; shot c2-17; wait 0.2; shot c2-18; wait 0.2; shot c2-19; wait 0.2; shot c2-20; wait 0.2; shot c2-21; wait 0.2; shot c2-22; wait 0.2; shot c2-23
+console s3; wait 0.5
+shot c3-00; wait 0.2; shot c3-01; wait 0.2; shot c3-02; wait 0.2; shot c3-03; wait 0.2; shot c3-04; wait 0.2; shot c3-05; wait 0.2; shot c3-06; wait 0.2; shot c3-07; wait 0.2; shot c3-08; wait 0.2; shot c3-09; wait 0.2; shot c3-10; wait 0.2; shot c3-11
+shot c3-12; wait 0.2; shot c3-13; wait 0.2; shot c3-14; wait 0.2; shot c3-15; wait 0.2; shot c3-16; wait 0.2; shot c3-17; wait 0.2; shot c3-18; wait 0.2; shot c3-19; wait 0.2; shot c3-20; wait 0.2; shot c3-21; wait 0.2; shot c3-22; wait 0.2; shot c3-23
+console s4; wait 0.5
+shot c4-00; wait 0.2; shot c4-01; wait 0.2; shot c4-02; wait 0.2; shot c4-03; wait 0.2; shot c4-04; wait 0.2; shot c4-05; wait 0.2; shot c4-06; wait 0.2; shot c4-07; wait 0.2; shot c4-08; wait 0.2; shot c4-09; wait 0.2; shot c4-10; wait 0.2; shot c4-11
+shot c4-12; wait 0.2; shot c4-13; wait 0.2; shot c4-14; wait 0.2; shot c4-15; wait 0.2; shot c4-16; wait 0.2; shot c4-17; wait 0.2; shot c4-18; wait 0.2; shot c4-19; wait 0.2; shot c4-20; wait 0.2; shot c4-21; wait 0.2; shot c4-22; wait 0.2; shot c4-23
+console s5; wait 0.5
+shot c5-00; wait 0.2; shot c5-01; wait 0.2; shot c5-02; wait 0.2; shot c5-03; wait 0.2; shot c5-04; wait 0.2; shot c5-05; wait 0.2; shot c5-06; wait 0.2; shot c5-07; wait 0.2; shot c5-08; wait 0.2; shot c5-09; wait 0.2; shot c5-10; wait 0.2; shot c5-11
+shot c5-12; wait 0.2; shot c5-13; wait 0.2; shot c5-14; wait 0.2; shot c5-15; wait 0.2; shot c5-16; wait 0.2; shot c5-17; wait 0.2; shot c5-18; wait 0.2; shot c5-19; wait 0.2; shot c5-20; wait 0.2; shot c5-21; wait 0.2; shot c5-22; wait 0.2; shot c5-23
+console s6; wait 0.5
+shot c6-00; wait 0.2; shot c6-01; wait 0.2; shot c6-02; wait 0.2; shot c6-03; wait 0.2; shot c6-04; wait 0.2; shot c6-05; wait 0.2; shot c6-06; wait 0.2; shot c6-07; wait 0.2; shot c6-08; wait 0.2; shot c6-09; wait 0.2; shot c6-10; wait 0.2; shot c6-11
+shot c6-12; wait 0.2; shot c6-13; wait 0.2; shot c6-14; wait 0.2; shot c6-15; wait 0.2; shot c6-16; wait 0.2; shot c6-17; wait 0.2; shot c6-18; wait 0.2; shot c6-19; wait 0.2; shot c6-20; wait 0.2; shot c6-21; wait 0.2; shot c6-22; wait 0.2; shot c6-23
+console s7; wait 0.5
+shot c7-00; wait 0.2; shot c7-01; wait 0.2; shot c7-02; wait 0.2; shot c7-03; wait 0.2; shot c7-04; wait 0.2; shot c7-05; wait 0.2; shot c7-06; wait 0.2; shot c7-07; wait 0.2; shot c7-08; wait 0.2; shot c7-09; wait 0.2; shot c7-10; wait 0.2; shot c7-11
+shot c7-12; wait 0.2; shot c7-13; wait 0.2; shot c7-14; wait 0.2; shot c7-15; wait 0.2; shot c7-16; wait 0.2; shot c7-17; wait 0.2; shot c7-18; wait 0.2; shot c7-19; wait 0.2; shot c7-20; wait 0.2; shot c7-21; wait 0.2; shot c7-22; wait 0.2; shot c7-23
+console s8; wait 0.5
+shot c8-00; wait 0.2; shot c8-01; wait 0.2; shot c8-02; wait 0.2; shot c8-03; wait 0.2; shot c8-04; wait 0.2; shot c8-05; wait 0.2; shot c8-06; wait 0.2; shot c8-07; wait 0.2; shot c8-08; wait 0.2; shot c8-09; wait 0.2; shot c8-10; wait 0.2; shot c8-11
+shot c8-12; wait 0.2; shot c8-13; wait 0.2; shot c8-14; wait 0.2; shot c8-15; wait 0.2; shot c8-16; wait 0.2; shot c8-17; wait 0.2; shot c8-18; wait 0.2; shot c8-19; wait 0.2; shot c8-20; wait 0.2; shot c8-21; wait 0.2; shot c8-22; wait 0.2; shot c8-23
+key g; wait 1; shot c8-closed
+console s9; wait 2
+shot c9-00; wait 0.5; shot c9-01; wait 0.5; shot c9-02; wait 0.5; shot c9-03; wait 0.5; shot c9-04; wait 0.5; shot c9-05; wait 0.5; shot c9-06; wait 0.5; shot c9-07
+console s10; wait 2
+shot c10-00; wait 0.5; shot c10-01; wait 0.5; shot c10-02; wait 0.5; shot c10-03; wait 0.5; shot c10-04; wait 0.5; shot c10-05; wait 0.5; shot c10-06; wait 0.5; shot c10-07

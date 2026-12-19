@@ -650,6 +650,7 @@ void R_UpdateFogOfWarData(void);
 uint32_t R_GetFogOfWarTexture(void);
 uint32_t R_GetMinimapFogOfWarTexture(void);
 uint32_t R_SelectMinimapFogTexture(uint32_t rdflags, uint32_t active_tex, uint32_t white_tex);
+bool R_PointSeen(float x, float y);
 bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step);
 void R_FogBlurTent(uint8_t const *src, uint8_t *tmp, uint8_t *dst, uint32_t width, uint32_t height);
 
@@ -690,5 +691,8 @@ typedef struct {
 void R_DrawRibbon(ribbonDraw_t const *draw);
 
 extern struct render_globals tr;
+
+/* Now for what belongs to the HUD, which a pause does not hold (viewDef_t.hud_ahead). */
+static inline uint32_t R_HudTime(void) { return tr.viewDef.time + tr.viewDef.hud_ahead; }
 
 #endif

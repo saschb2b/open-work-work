@@ -361,6 +361,7 @@ TEST(wc3_building_sell, unsummon_honors_authored_range_immobile_caster_and_self_
     static UnitAbilities_t const ab_self = { .abilList = "A0U2" };
     static UnitAbilities_t const ab_stock = { .abilList = "Auns" };
     static UnitBalance_t const bal = { .maxHealth = 200, .isBuilding = true, .goldCost = 200, .lumberCost = 80 };
+    static UnitData_t const undead = { .race = STR_UNDEAD }; /* the only race Unsummon Building takes (#2837) */
     bsdFix_t f;
 
     bsd_begin(&f);
@@ -375,6 +376,7 @@ TEST(wc3_building_sell, unsummon_honors_authored_range_immobile_caster_and_self_
     worker->movetype = MOVETYPE_STEP; worker->think = monster_think; worker->stand = unit_stand;
     worker->data.UnitAbilities = &ab_rng;
     edict_t *target = bsd_building(0.0f, 0.0f, NULL, &bal);
+    target->data.UnitData = &undead;
     target->health.value = target->health.max_value = 200.0f;
 
     T_ASSERT(unit_issuetargetorder(worker, "unsummon", target));
@@ -391,6 +393,7 @@ TEST(wc3_building_sell, unsummon_honors_authored_range_immobile_caster_and_self_
     edict_t *caster_b = bsd_building(0.0f, 400.0f, &ab_rng, &bal);
     edict_t *near_b = bsd_building(400.0f, 400.0f, NULL, &bal);
     edict_t *far_b = bsd_building(1000.0f, 400.0f, NULL, &bal);
+    near_b->data.UnitData = far_b->data.UnitData = &undead;
     near_b->health.value = near_b->health.max_value = 200.0f;
     far_b->health.value = far_b->health.max_value = 200.0f;
     T_ASSERT(!unit_issuetargetorder(caster_b, "unsummon", far_b));
@@ -400,11 +403,13 @@ TEST(wc3_building_sell, unsummon_honors_authored_range_immobile_caster_and_self_
 
     /* Self-cast Auns: targs="structure,self" succeeds; stock targs="structure,player" rejects self. */
     edict_t *self_ok = bsd_building(0.0f, 800.0f, &ab_self, &bal);
+    self_ok->data.UnitData = &undead;
     self_ok->health.value = self_ok->health.max_value = 200.0f;
     T_ASSERT(unit_issuetargetorder(self_ok, "unsummon", self_ok));
     T_EQ(G_UnitStatusLevel(self_ok, BSD_BUNS), 1u);
 
     edict_t *self_no = bsd_building(400.0f, 800.0f, &ab_stock, &bal);
+    self_no->data.UnitData = &undead;
     self_no->health.value = self_no->health.max_value = 200.0f;
     T_ASSERT(!unit_issuetargetorder(self_no, "unsummon", self_no));
     T_EQ(G_UnitStatusLevel(self_no, BSD_BUNS), 0u);

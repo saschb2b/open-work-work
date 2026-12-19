@@ -160,7 +160,13 @@ BZ_ABILITY_PROC(CAbilitySacrifice) {
         sacrifice_queue_cancel(producer, item); return true;
     }
     switch (msg) {
-    case A_VALIDATE: return sacrifice_validate(ent, target, call ? call->item : NULL);
+    case A_VALIDATE:
+        /* 1.29.2 tells the player whose click this is (the call's entity) that the building is no pit (#2837); the
+         * Acolyte's Sacrifice refused it in silence. */
+        if (call && call->item && G_AbilityCode(call->item->code) == ID_SACRIFICE_ACOLYTE && target.entity &&
+            G_UnitIsStructure(target.entity) && !G_UnitAbilityLevel(target.entity, ID_SACRIFICE_PIT))
+            return G_ShowCommandErrorKey(call->entity, "Targetpit", NULL), false;
+        return sacrifice_validate(ent, target, call ? call->item : NULL);
     case A_EXECUTE: sacrifice_execute(ent, target, call ? call->item : NULL); return true;
     default: return CAbilitySimpleSpell(ent, msg, call);
     }

@@ -1081,7 +1081,7 @@ static bool repair_selecttarget(edict_t *clent, edict_t *target) {
     }
     if (site &&
         (handler != CAbilityRepair || !site->paused)) {
-        G_ShowCommandErrorKey(clent, "UnderConstruction", "That building is currently under construction.");
+        G_ShowCommandErrorKey(clent, "Underconstruction", "That building is currently under construction.");
         return false;
     }
 

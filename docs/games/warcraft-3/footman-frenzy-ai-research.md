@@ -41,8 +41,11 @@ eleven times in the peaceful run and no longer happens.
 
 Two differences remain:
 
-- `TownThreatened` was true for 67% of the fighting game here and 4.9% in 1.29.2. Threatened clans ask for towers
-  first and hold their attacks, which can delay the last tier
-  ([#2908](https://github.com/saschb2b/open-work-work/issues/2908)).
+- Clans fight at their bases far more often here. In ten minutes 2541 attacks fell on units within 960 of their own
+  building, against 92 in 1.29.2. [`TownThreatened`](ai-town-threatened.md) answers alike while that happens (90% of
+  those seconds, 98% in 1.29.2), so it is true for 23% of a 30-minute game here and 4.9% in 1.29.2. It was 67% before
+  [#2908](https://github.com/saschb2b/open-work-work/issues/2908). Threatened clans ask for towers first and hold their
+  attacks, which can delay the last tier. Why the fights move to the bases is open
+  ([#2951](https://github.com/saschb2b/open-work-work/issues/2951)).
 - A threatened clan that has lost a Cannon Tower ends its build pass there in 1.29.2
   ([#2905](https://github.com/saschb2b/open-work-work/issues/2905)).

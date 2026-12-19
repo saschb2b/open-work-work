@@ -1141,7 +1141,8 @@ TEST(wc3_game, attack_alert_is_remote_throttled_and_remembered) {
     gi.MinimapPing = saved_ping; gi.configstring = saved_configstring;
 }
 
-TEST(wc3_game, unit_ignore_alarm_suppresses_ping_without_changing_combat) {
+/* 1.29.2 alerts the owner of a unit that ignores the alarm all the same (#2868); the flag muted it here. */
+TEST(wc3_game, unit_ignore_alarm_leaves_the_owners_ping_and_combat_alone) {
     void (*saved_ping)(edict_t *, vec2_t const *, float, color32_t, uint32_t) = gi.MinimapPing;
     void (*saved_configstring)(uint32_t, cstring_t) = gi.configstring;
     edict_t *victim = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 2000.0f, 0.0f);
@@ -1159,12 +1160,13 @@ TEST(wc3_game, unit_ignore_alarm_suppresses_ping_without_changing_combat) {
     gi.configstring = alert_test_configstring;
     G_SetUnitFlag(victim, UNIT_FLAG_IGNORE_ALARM, true);
     G_WC3_AttackAlert(victim, attacker);
-    T_EQ(alert_ping_count, 0);
+    T_EQ(alert_ping_count, 1);
     T_ASSERT(!G_UnitHasFlag(victim, UNIT_FLAG_PAUSED));
     T_ASSERT(!G_UnitHasFlag(victim, UNIT_FLAG_INVULNERABLE));
     G_SetUnitFlag(victim, UNIT_FLAG_IGNORE_ALARM, false);
+    level.time += 3000; /* nothing near an alert repeats it sooner (#2867) */
     G_WC3_AttackAlert(victim, attacker);
-    T_EQ(alert_ping_count, 1);
+    T_EQ(alert_ping_count, 2);
     gi.MinimapPing = saved_ping;
     gi.configstring = saved_configstring;
 }

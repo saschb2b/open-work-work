@@ -306,8 +306,8 @@ It advances non-looping model sequences with embedded cameras and defers
 session transitions until playback completes or is skipped. Sequence start,
 exact music, native JASS blocking and MRF morph effects are not retail-exact;
 see [Campaign AI and model cinematics](../../docs/games/warcraft-3/campaign-ai-model-cinematic.md)
-for `BZ_COMPAT_GUESS` details. `UnitIgnoreAlarm` suppresses the attacked
-notification from flagged victims; `SetAmphibious`, `TeleportCaptain`, and
+for `BZ_COMPAT_GUESS` details. `UnitIgnoreAlarm` flags buildings only and silences
+no alert, as measured; `SetAmphibious`, `TeleportCaptain`, and
 associated captain operations are registered with documented approximations.
 
 `PlayCinematic` now queues `Movies\<name>.mpq` through `gi.QueueMovie`. When the script subsequently requests a map/menu

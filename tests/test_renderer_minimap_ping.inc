@@ -43,6 +43,12 @@ TEST(renderer_game, minimap_ping_fades_out_with_its_death_after_its_duration) {
     T_ASSERT(rmp_draw(&model, MINIMAP_PING_EXTRA_EFFECTS, 3100));
     T_STREQ(cursor_drawn.anim, "AllyPing Death");
     T_ASSERT(!rmp_draw(&model, MINIMAP_PING_EXTRA_EFFECTS, 3333));
+    /* A paused scene stands at 2000; the ping runs out on the HUD's clock all the same (#2108). */
+    tr.viewDef.hud_ahead = 1000;
+    T_ASSERT(rmp_draw(&model, 0, 2000));
+    T_STREQ(cursor_drawn.anim, "Death");
+    T_ASSERT(!rmp_draw(&model, 0, 2333));
+    tr.viewDef.hud_ahead = 0;
     /* A skin's model without a Death ends at the ping's duration, as every ping did. */
     mdx.num_sequences = 2;
     T_ASSERT(rmp_draw(&model, 0, 2999));

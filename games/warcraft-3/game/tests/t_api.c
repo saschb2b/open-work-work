@@ -5006,15 +5006,17 @@ TEST(wc3_api, gameplay_transmission_preserves_underlying_timed_message_state) {
         "    call SetCinematicScene(0, PLAYER_COLOR_RED, \"Footman\", \"Ready.\", 3.0, 2.0)\n"
         "  endif\n"
         "endfunction\n"));
-    T_EQ(gc->message.lines[0].end_time, 10100);
-    T_STREQ(gc->message.lines[0].text, "Objective updated");
+    /* The scene's line joined the game texts below it for the scene's duration (#2108). */
+    T_EQ(gc->message.lines[0].end_time, 3100);
+    T_EQ(gc->message.lines[1].end_time, 10100);
+    T_STREQ(gc->message.lines[1].text, "Objective updated");
     T_EQ(gc->cinematic_end_time, 3100);
 
     level.time = 3100;
     G_RunClients();
     T_EQ(gc->cinematic_end_time, 0);
-    T_EQ(gc->message.lines[0].end_time, 10100);
-    T_STREQ(gc->message.lines[0].text, "Objective updated");
+    T_EQ(gc->message.lines[1].end_time, 10100);
+    T_STREQ(gc->message.lines[1].text, "Objective updated");
 }
 
 static uint32_t ui_point_calls;
@@ -7253,7 +7255,8 @@ TEST(wc3_api, unit_flags_native_updates_preserve_other_bits) {
     G_RunEntity(unit); /* Build the timed-status index before pausing. */
     jass_callbyname(level.vm, "freeze", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_EQ(unit->unit_flags, UNIT_FLAG_IGNORE_ALARM | UNIT_FLAG_INVULNERABLE |
+    /* The Peasant takes every flag but the alarm's, which only buildings take (#2868). */
+    T_EQ(unit->unit_flags, UNIT_FLAG_INVULNERABLE |
          UNIT_FLAG_PAUSED | UNIT_FLAG_NO_PATHING | UNIT_FLAG_TIMED_LIFE_PAUSED |
          UNIT_FLAG_SCRIPT_PAUSED);
     heroabilitystatus_t *life = unit_findstatus(unit, MAKEFOURCC('B','T','L','F'));
@@ -7263,11 +7266,11 @@ TEST(wc3_api, unit_flags_native_updates_preserve_other_bits) {
     G_RunEntity(unit); /* A frame while paused clears its timed-slot bit. */
     jass_callbyname(level.vm, "resume", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_EQ(unit->unit_flags, UNIT_FLAG_IGNORE_ALARM | UNIT_FLAG_INVULNERABLE | UNIT_FLAG_TIMED_LIFE_PAUSED);
+    T_EQ(unit->unit_flags, UNIT_FLAG_INVULNERABLE | UNIT_FLAG_TIMED_LIFE_PAUSED);
     T_EQ(life->timestamp, 0);
     jass_callbyname(level.vm, "unfreeze", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_EQ(unit->unit_flags, UNIT_FLAG_IGNORE_ALARM | UNIT_FLAG_INVULNERABLE);
+    T_EQ(unit->unit_flags, UNIT_FLAG_INVULNERABLE);
     T_ASSERT(life->timestamp > G_Time()); T_EQ(life->data, 0);
     level.time = life->timestamp + 1;
     G_RunEntity(unit);

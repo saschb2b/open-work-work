@@ -360,8 +360,9 @@ bool MDLX_SetEntityAnimationFrame(model_t const *model, cstring_t anim, renderEn
     /* Use the viewDef time when available. UI callers (glue scene, portraits)
      * zero-initialise their viewDef and call SetEntityAnimFrame before
      * RenderFrame, so tr.viewDef.time is still 0. Fall back to the wall clock
-     * unless the animation string supplies an explicit @ratio. */
-    uint32_t anim_time = tr.viewDef.time;
+     * unless the animation string supplies an explicit @ratio. A portrait is the HUD's: it talks on while a pause
+     * holds the scene, where it froze with the world (#2108). */
+    uint32_t anim_time = entity->flags & RF_PORTRAIT_LIGHTING ? R_HudTime() : tr.viewDef.time;
     if (anim_time == 0) anim_time = SDL_GetTicks();
     entity->frame = R_UISequenceFrame(seq, anim, anim_time);
     entity->oldframe = entity->frame;
@@ -378,14 +379,15 @@ static void MDLX_FreeSprite(mdxSprite_t *state) {
     ri.MemFree(state);
 }
 
-/* Runtime particle state belongs to the UI instance, even when models and keytracks are shared. */
-static mdxSprite_t *MDLX_SpriteState(mdxModel_t *model, drawSprite_t const *sprite) {
+/* Runtime particle state belongs to the UI instance, even when models and keytracks are shared. `view` carries the
+ * HUD's clock the sprite is drawn on. */
+static mdxSprite_t *MDLX_SpriteState(mdxModel_t *model, drawSprite_t const *sprite, viewDef_t const *view) {
     void const *id = sprite->id ? sprite->id : model;
     mdxSprite_t *state = NULL, **link = &model->sprites;
     while (*link) {
         mdxSprite_t *item = *link;
         if (item->id == id && item->scope == sprite->scope) state = item;
-        else if (item->time + tr.viewDef.deltaTime < tr.viewDef.time) {
+        else if (item->time + view->deltaTime < view->time) {
             *link = item->next; MDLX_FreeSprite(item); continue;
         }
         link = &item->next;
@@ -400,11 +402,11 @@ static mdxSprite_t *MDLX_SpriteState(mdxModel_t *model, drawSprite_t const *spri
             (*link)->accumulator = 0; (*link)->next = NULL; link = &(*link)->next;
         }
     }
-    if (state->time + tr.viewDef.deltaTime < tr.viewDef.time) {
+    if (state->time + view->deltaTime < view->time) {
         R_ClearParticleScene(&state->particles);
         FOR_EACH_LIST(mdxParticleEmitter_t, emitter, state->emitters) emitter->accumulator = 0;
     }
-    state->time = tr.viewDef.time;
+    state->time = view->time;
     return state;
 }
 
@@ -443,7 +445,8 @@ void MDLX_DrawSpriteInstance(drawSprite_t const *sprite, color32_t tint) {
     entity.skin = sprite->skin;
     entity.skin_slot = sprite->skin_slot;
     entity.tint = tint.a ? tint : COLOR32_WHITE;
-    entity.frame = R_UISequenceFrame(seq, anim, tr.viewDef.time - sprite->start_time);
+    /* A sprite is the HUD's and plays on its clock, frames and particles alike (viewDef_t.hud_ahead). */
+    entity.frame = R_UISequenceFrame(seq, anim, R_HudTime() - sprite->start_time);
     entity.oldframe = entity.frame;
     entity.instance_id = (uintptr_t)(sprite->id ? sprite->id : model);
     viewdef.scissor = (rect_t) { 0, 0, 1, 1 };
@@ -462,11 +465,11 @@ void MDLX_DrawSpriteInstance(drawSprite_t const *sprite, color32_t tint) {
     Matrix4_scale(&viewdef.viewProjectionMatrix, &(vec3_t){1, 1, 0});
 
     saved_viewdef = tr.viewDef;
-    viewdef.time = saved_viewdef.time;
-    viewdef.deltaTime = saved_viewdef.deltaTime;
+    viewdef.time = R_HudTime();
+    viewdef.deltaTime = saved_viewdef.deltaTime + saved_viewdef.hud_step;
     viewdef.camerastate[0].eye = (vec3_t){0, 0, 100};
     particleScene_t empty = {0};
-    mdxSprite_t *state = mdx->emitters ? MDLX_SpriteState(mdx, sprite) : NULL;
+    mdxSprite_t *state = mdx->emitters ? MDLX_SpriteState(mdx, sprite, &viewdef) : NULL;
     particleScene_t *scene = state ? &state->particles : &empty;
     mdxParticleEmitter_t *emitters = mdx->emitters;
     cparticle_t *previous = R_BeginParticleScene(scene);

@@ -11,6 +11,9 @@ hit last, after a carried instant mana item has paid for it (`ai_cast_short`, `a
 1.29.2's computer Paladin did with a Scroll of Restoration or a mana potion
 ([player AI](player-ai.md#heroes-use-their-items)).
 
+An ability without a registry row belongs to no class and gets no turn. In the stock lists that is the Archer's Elune's
+Grace (`Aegr`, code `AIdd`), whose effect is read from its data alone. Its missing row crashed `ai_cast_short` (#2984).
+
 Why the engine decides: 1.29.2's scripts only teach and build. `Scripts\human.ai` and the other race scripts fill
 skill arrays (Storm Bolt at hero levels 1, 3 and 5), `Scripts\common.ai` and the four race scripts contain no cast
 and no item-use call, and creeps carry their spells and mana pools in `Units\UnitAbilities.slk` and
