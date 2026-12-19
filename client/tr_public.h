@@ -70,6 +70,7 @@ typedef struct {
     cstring_t name;                      /* server-authored world label (NULL = none) */
     uint32_t number;
     bool pointed; /* the pointer marks it (CL_EntityAllowsWorldHover): picked before scenery that stands in front */
+    bool hover_bar; /* the game lets the pointer show its life, so its label hangs over a bar */
     uint32_t attachment_entity; /* parent snapshot entity for a named attachment */
     cstring_t attachment_name;  /* packed server-authored attachment socket name */
     uint32_t generation; /* client-local entity incarnation; not serialized */

@@ -715,12 +715,12 @@ retail constructs `CUnitTip` and `CStatBar` directly, so `game.dll` mirrors that
 shipping a project-owned FDF. `UI_WriteHoverLayout` sends the frame tree once from `G_ClientBegin`. Archive data still owns the content:
 `War3Skins.txt` resolves
 `ToolTipBackground`, `ToolTipBorder`, `SimpleHpBarConsoleSmall`, and `SimpleManaBarConsoleSmall`, while `UnitUI.slk:scale` and
-`MiscData.txt:[SelectionCircle] ScaleFactor` determine the bar width. Keep those lookups authoritative instead of copying texture
+`MiscData.txt:[SelectionCircle] ScaleFactor` determine the bar width through `entityState_t.radius`. Keep those lookups authoritative instead of copying texture
 paths or per-unit dimensions into C.
 
 Destructables publish separate hover capabilities. Only attackable `TARG_DEBRIS` destructables receive a world-hover name. Other
-destructable target classes, including trees, walls, bridge ramps, and decorations, do not publish hover labels. Vulnerable,
-attackable `TARG_DEBRIS` destructables publish `EF_HOVER_HEALTH` when their TFT `DestructableData.slk` `selectable` field is true.
+destructable target classes, including trees, walls, bridge ramps, and decorations, do not publish hover labels, and neither does
+debris whose TFT `DestructableData.slk` `selectable` field is 0. With the name comes `EF_HOVER_HEALTH`, also for invulnerable ones.
 ROC omits that TFT-only field, so attackable debris uses the classic debris target contract there. This covers NightElfX03 `ATg3`
 and Prologue02 `LTg1`/`LTg2` gates without enumerating rawcode families. The TFT
 `Units\\DestructableData.slk` row for
@@ -744,31 +744,24 @@ after receipt, preserving ordinary fixed-offset C strings for renderer and UI co
 name in `MSG_WriteString` and leave later hover names empty.
 
 Cargo occupancy is part of the same native hover presentation. Classic Warcraft exposes this as `COccupUI`, a cargo
-`CStatBar`, rather than an MDX attachment or floating-text counter. Open Work Work packs the hovered holder's current cargo count and
-authored capacity into the otherwise spare fourth entity-stat byte and renders a generic `FT_SEGMENTED_STATUSBAR` as the bottom row
-of the hover stack. Capacity owns the slot count: every authored slot remains visible, occupied slots use the yellow/gold fill, and
-empty slots use the authored secondary dark art, so `0/N` cargo still displays `N` empty segments. Because the state comes from
+`CStatBar`, rather than an MDX attachment or floating-text counter. Open Work Work packs the holder's current cargo count and
+authored capacity into the otherwise spare fourth entity-stat byte, for the holder's owner and only while someone is inside, and
+renders generic `FT_SEGMENTED_STATUSBAR` frames below the bars. Because the state comes from
 `S_CargoCapacity()` plus the holder's shared cargo array, the same path covers `Acar` transports such as Goblin Zeppelins, Burrows,
 and Meat Wagon `Sch2`/`Amtc` corpse slots without client-side unit-type special cases. Stored corpses therefore increment/decrement
 the overlay through the same cargo transitions used by Exhume, Get Corpse, Drop All, corpse consumers, and holder destruction.
-Exact retail pixel spacing/texture treatment still needs visual verification; do not replace the segmented presentation with an MDX
-effect or numeric `3/8` label.
 
-The native world-hover frames form one compact bottom-up stack: segmented cargo, mana, health, then the name tag. A row whose live
-context capability is absent contributes zero layout height, so health falls directly above cargo when mana is absent, mana becomes
-the bottom bar when cargo capacity is absent, and the name tag follows the highest remaining bar. Zero mana does not remove the mana
-row when the entity still exposes `EF_HOVER_MANA`, and zero cargo does not remove a segmented row when capacity remains nonzero. The
-name tag is bottom-anchored to this stack and remains `UIFLAG_SIZE_TO_CONTENT`, so a Gold Mine's extra `Gold: N` line grows upward
-without creating a gap or pushing the bars downward.
+The bars, the name tag above them and the cargo below them hang on one point over the entity; sizes, colours and that point's
+height are in [height and size](hover-label.md#height-and-size). A row whose live context capability is absent contributes zero
+layout height, so health falls onto the point when mana is absent and the name tag follows the highest remaining bar. Zero mana
+does not remove the mana row when the entity still exposes its mana. The name tag is bottom-anchored to this stack and remains
+`UIFLAG_SIZE_TO_CONTENT`, so a Gold Mine's extra `Gold: N` line grows upward without pushing the bars downward. `CUnitTip.cpp`
+sizes it from rendered text with `0.008` horizontal and `0.006` vertical padding rather than forcing it to the bar width.
 
-Retail `PreSelect.cpp` makes the bar width `UnitUI scale * SelectionCircle ScaleFactor * 0.0005`, equivalent to the render
-entity's selection radius times `0.001`. `CStatBar.cpp` uses a `0.004` frame height and `0.001` inset, so the visible fill is half
-the old implementation's thickness. `CUnitTip.cpp` sizes the nameplate from rendered text with `0.008` horizontal and `0.006`
-vertical padding rather than forcing it to the bar width. Placement transforms the MDX model bounds and adds 30 world units of
-clearance. Selection-circle radius is not a height: using `radius * 2 + 48` placed large-footprint mines too high and tall heroes
-too low. The renderer therefore exposes its model-format overhead point to the generic client layout code without leaking MDX bounds
-or per-game widget construction into the client. The client rejects projected points outside the world scissor, so the widget cannot
-bleed into the command console.
+Selection-circle radius gives the bars their width, not their height: using `radius * 2 + 48` placed large-footprint mines too
+high and tall heroes too low. The renderer therefore exposes its model-format overhead point to the generic client layout code
+without leaking MDX bounds or per-game widget construction into the client. The client rejects projected points outside the world
+scissor, so the widget cannot bleed into the command console.
 
 The same hover entity drives the ground selection-preview splat in `renderer/r_ents.c`. `G_CustomizeEntity` derives the
 recipient-relative relationship by resolving the two hover-relevant WC3 neutral ownership classes before ordinary alliance state:
