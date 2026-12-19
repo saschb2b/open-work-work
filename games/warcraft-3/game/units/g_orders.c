@@ -27,7 +27,8 @@
  * "ancestralspirittarget" stays unbound: Aast's procedure takes it at a corpse itself (A_ISSUED_TARGET_ORDER), so
  * "ancestralspirit" at a unit stays refused, as in 1.29.2 (tools/parity/probes/ancestral-spirit-orders.j). Devour
  * Magic (Advm) is bound to "devourmagic": its profile names no Order, and 1.29.2 took a script's "devourmagic" at a
- * unit (#1741, unit-buff-timers-3.j). A name
+ * unit (#1741, unit-buff-timers-3.j). Kaboom! (Asds) is bound to its three: its profile names the cast alone, and
+ * 1.29.2 switched the autocast on for "selfdestructon" (#2915, kaboom-targets.j). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -66,9 +67,9 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "repairon", 852025, 0 },
     { "repairoff", 852026, 0 },
     { "revive", 852039, 0 },
-    { "selfdestruct", 852040, 0 },
-    { "selfdestructon", 852041, 0 },
-    { "selfdestructoff", 852042, 0 },
+    { "selfdestruct", 852040, MAKEFOURCC('A','s','d','s') },
+    { "selfdestructon", 852041, MAKEFOURCC('A','s','d','s') },
+    { "selfdestructoff", 852042, MAKEFOURCC('A','s','d','s') },
     { "board", 852043, 0 },
     { "forceboard", 852044, 0 },
     { "load", 852046, 0 },

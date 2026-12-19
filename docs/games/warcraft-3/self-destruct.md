@@ -18,17 +18,34 @@ Clockwerk FOURCC special cases in `unit_die`.
 `DataF=1`. Stock Goblin Sapper `Asds` leaves `DataF` empty/0 and does **not**
 explode when killed.
 
-Kaboom! is an autocast command-card spell (Hotkey B, Untip right-click
-autocast) on Sappers and Clockwerk Goblins. Its click command uses entity
-targeting without a spell-area overlay. The approach retains the selected entity
-and its incarnation, follows its current position, and revalidates its eligibility
-each tick. A dead, removed or reused target cancels the pending cast; Stop or a
-replacement order also cancels it. Since stock `Rng` is zero, the Goblin walks
-until it is within `DataA` (the full damage radius), then detonates at its own
-position. Intentional cast always deals DataA–E blast and kills the caster,
-independent of `DataF`. `Asds`, `Asdg`, `Asd2`, and `Asd3` are registered
-`AB_SPELL | AB_AUTOCAST` with `SPELL_TARGET_POINT`; the aliases keep their
-individual authored data while sharing this cast and death behavior.
+Kaboom! is an autocast command-card spell (hotkey B, right click for the autocast) on Sappers and Clockwerk Goblins.
+`Asds`, `Asdg`, `Asd2` and `Asd3` are registered `AB_SPELL | AB_AUTOCAST` with `SPELL_TARGET_POINT`. A cast always
+deals the DataA–E blast where the Goblin stands and kills it, whatever `DataF` says. The walk keeps the selected
+entity and its incarnation, follows it and checks it again each tick. Its death, removal or reuse, Stop or another
+order cancels the cast.
+
+## What 1.29.2 does
+
+Measured with `tools/parity/probes/kaboom-targets.j`, `kaboom-range.j` and `kaboom-look.j` (#2915).
+
+- **Targets.** The authored `targs` decide. Stock `Asds` names no side, so the Sapper goes off at an own, allied,
+  passive or enemy unit, a ward, a tree, crates and a gate. `Asdg` names `enemy,neutral`, so a Clockwerk Goblin refuses
+  an own unit, itself, a tree and a ward. A flyer is taken although no row names `air`, and is not hurt. An
+  invulnerable unit is refused. A corpse, an item and (for `Asds`) the caster itself stand for the ground there.
+- **Ground.** An order or a click at a point walks there and goes off.
+- **Reach.** The Sapper went off 94–117 from a unit's centre, 123 from a tree and crates, 100–150 from a Farm, 205–211
+  from a Town Hall, 11 from under a Gryphon and 8 from an ordered point. `S_SelfDestructReach` is the full radius plus
+  24, the two collision circles plus 16 for a wide building, or contact with the footprint. With a clear line it walks
+  straight at the building (`S_SpellStraightApproach`). The route to the blocked centre led to a corner.
+- **Autocast.** It walks to the nearest enemy on the ground within the acquisition range: a Grunt at 400 and a Town
+  Hall at 600 (its edge is nearer), not a Grunt at 600. An own, allied or passive unit and a flyer are left alone.
+- **Damage.** Normal damage of the attack type Spells: 250 took 235.5 from a Grunt (armor 1), 223 from a Footman
+  (armor 2), 211.5 from a Spell Breaker and 140 from a Paladin. Spell immunity does not stop it.
+- **Death clip.** A cast plays `Death Spell`, which holds the blast. A killed Sapper plays `Death`, which only bleeds
+  ([why it flashed](file-formats/mdx.md#squirt-keys-of-skipped-sequences)).
+
+Gaps: a script order the Goblin refuses returns false, 1.29.2 returns true and does nothing. The `neutral` token
+refuses a player allied by `ALLIANCE_PASSIVE` alone, whom 1.29.2 takes. Not measured: a point another unit stands on.
 
 ## Authoritative Fields
 
@@ -47,8 +64,7 @@ WorldEdit `AbilityMetaData` labels (`WESTRING_AEVAL_DDA*` / `SDS*`):
 | `Dur` / `HeroDur` | cast window | 0.1 | 0.1 | 0.1 | 0.1 |
 | `targs` | | ground,structure,debris,enemy,neutral | same | same | ground,structure,debris,tree,ward |
 
-Ubertips reference `DataB` as the listed damage. Damage is physical (`T_Damage`):
-armor applies; spell immunity does not block it. Buildings multiply by `DataE`. Destructables matching the authored `targs` classes (such as `debris` and `tree`) also take the full/partial blast through the destructable damage lifecycle; a `debris` blast also hits `wall` destructables, matching stock Kaboom's OrcX01_02 support columns. The building factor does not apply to destructables.
+Ubertips reference `DataB` as the listed damage. Buildings multiply by `DataE`. Destructables matching the authored `targs` classes (such as `debris` and `tree`) also take the full/partial blast through the destructable damage lifecycle; a `debris` blast also hits `wall` destructables, matching stock Kaboom's OrcX01_02 support columns. The building factor does not apply to destructables.
 
 ## Data Flow
 
@@ -56,7 +72,7 @@ armor applies; spell immunity does not block it. Buildings multiply by `DataE`. 
 UnitAbilities.abilList (Asdg / Asd2 / Asd3 / Asds)
   -> unit carries Self Destruct
 Click / autocast (Asds / Asdg / Asd2 / Asd3):
-  click Kaboom -> select entity -> follow its current position to DataA range
+  click Kaboom -> select entity or ground -> walk within S_SelfDestructReach
     -> point-target execute -> detonate at the Goblin's position
     -> CAbilitySelfDestruct(A_EXECUTE)
        self_destruct_explode(DataA–E)

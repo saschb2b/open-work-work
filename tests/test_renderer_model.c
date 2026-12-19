@@ -1568,6 +1568,7 @@ TEST(renderer_model, squirt_cache_keeps_collisions_loops_and_entity_incarnations
     uint8_t storage[sizeof(mdxKeyTrack_t) + sizeof(int) + sizeof(float)] = {0};
     mdxKeyTrack_t *track = (mdxKeyTrack_t *)storage;
     mdxParticleEmitter_t emitter = {0};
+    mdxModel_t model = {0};
     renderEntity_t first = { .number = 4, .generation = 1 };
     /* These entity numbers collide in the original 1,024-slot hash. */
     renderEntity_t second = { .number = 704, .generation = 1 };
@@ -1579,20 +1580,49 @@ TEST(renderer_model, squirt_cache_keeps_collisions_loops_and_entity_incarnations
     memcpy(track->values[0].data, &burst, sizeof(burst));
     emitter.keytracks.EmissionRate = track;
     MDLX_ResetSquirtCache(); tr.viewDef.time = 100;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 0), 0, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&second, &emitter, 0), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 0), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&second, &model, &emitter, 0), 0, 0.001f);
     tr.viewDef.time++;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&second, &emitter, 100), 2, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&second, &model, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 0, 0.001f);
     tr.viewDef.time += 2000;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 0, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 0), 0, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 0), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
     first.generation++;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
     MDLX_ResetSquirtCache();
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
+    MDLX_ResetSquirtCache(); tr.viewDef = saved;
+}
+
+/* #2915: a killed Goblin Sapper flashed with Kaboom!'s blast. Its frame goes from Stand (5667) to Death (36667), past
+ * the keys of "death spell" (16733), and every burst in between fired. Only the playing sequence's keys count. */
+TEST(renderer_model, squirt_keys_of_a_skipped_sequence_do_not_fire) {
+    uint8_t storage[sizeof(mdxKeyTrack_t) + 2 * (sizeof(int) + sizeof(float))] = {0};
+    mdxKeyTrack_t *track = (mdxKeyTrack_t *)storage;
+    mdxParticleEmitter_t emitter = {0};
+    mdxSequence_t sequences[] = {
+        { .name = "Stand", .interval = { 100, 200 } },
+        { .name = "Death Spell", .interval = { 300, 400 }, .flags = 1 },
+        { .name = "Death", .interval = { 500, 900 }, .flags = 1 },
+    };
+    mdxModel_t model = { .emitters = &emitter, .sequences = sequences, .num_sequences = 3 };
+    renderEntity_t unit = { .number = 4, .generation = 1 };
+    viewDef_t saved = tr.viewDef;
+    struct { int time; float value; } const keys[] = { { 310, 3.0f }, { 505, 5.0f } };
+
+    track->keyframeCount = 2; track->datatype = TDATA_FLOAT1;
+    memcpy(track->values, keys, sizeof(keys));
+    emitter.keytracks.EmissionRate = track;
+    MDLX_ResetSquirtCache(); tr.viewDef.time = 100;
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 150), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 510), 5, 0.001f); /* Death's own burst, not Death Spell's */
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 150), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 320), 3, 0.001f);
+    unit.generation++; /* a first sample soon after another sequence's key is no burst either */
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 501), 0, 0.001f);
     MDLX_ResetSquirtCache(); tr.viewDef = saved;
 }
 

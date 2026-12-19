@@ -4214,7 +4214,8 @@ static void ai_move_walk(edict_t *ent) {
         }
         if (hop) ent->movement->nav_state = MOVE_NAV_NONE;
         float const before = ent->facing;
-        unit_changeangle(ent);
+        vec2_t end;
+        unit_changeangle_policy(ent, MOVE_AVOID_GENERIC, S_SpellStraightApproach(ent, &end) ? &end : NULL);
 
         if (ent->movement->flow_unreachable &&
             ent->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED) {

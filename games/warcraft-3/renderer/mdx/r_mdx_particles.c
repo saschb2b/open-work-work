@@ -224,7 +224,13 @@ static mdxSquirtSlot_t squirt_slots[1024];
 
 void MDLX_ResetSquirtCache(void) { memset(squirt_slots, 0, sizeof(squirt_slots)); }
 
-static float MDLX_SquirtCount(renderEntity_t const *entity, mdxParticleEmitter_t const *emitter, float frame) {
+/* Whether a key's time lies in the sequence that plays at `frame`; outside every sequence nothing limits it. */
+static bool mdx_key_in_playing_sequence(mdxModel_t const *model, int time, float frame) {
+    mdxSequence_t const *seq = R_FindSequenceAtTime(model, (uint32_t)frame);
+    return !seq || (time >= (int)seq->interval[0] && time <= (int)seq->interval[1]);
+}
+
+static float MDLX_SquirtCount(renderEntity_t const *entity, mdxModel_t const *model, mdxParticleEmitter_t const *emitter, float frame) {
     mdxKeyTrack_t const *track = emitter->keytracks.EmissionRate;
     uintptr_t const hash = (uintptr_t)emitter ^ ((uintptr_t)entity->number * 2654435761u) ^ entity->instance_id;
     uint32_t const now = tr.viewDef.time;
@@ -265,14 +271,16 @@ static float MDLX_SquirtCount(renderEntity_t const *entity, mdxParticleEmitter_t
         if (fresh) crossed = frame >= t && frame - t < 250.0f; /* first sample of a new unit lags its key */
         else if (frame >= previous) crossed = t > previous && t <= frame;
         else crossed = t <= frame && frame - t < 200.0f; /* loop restart */
-        if (crossed) count += value;
+        /* Fix (#2915): a change of sequence jumps over the keys of the ones between, and each burst there fired: a
+         * killed Goblin Sapper, from Stand to Death, flashed with the blast of its "death spell". */
+        if (crossed && mdx_key_in_playing_sequence(model, k->time, frame)) count += value;
     }
     return count;
 }
 
 #ifdef BZ_TESTS
-float MDLX_TestSquirtCount(renderEntity_t const *entity, mdxParticleEmitter_t const *emitter, float frame) {
-    return MDLX_SquirtCount(entity, emitter, frame);
+float MDLX_TestSquirtCount(renderEntity_t const *entity, mdxModel_t const *model, mdxParticleEmitter_t const *emitter, float frame) {
+    return MDLX_SquirtCount(entity, model, emitter, frame);
 }
 #endif
 
@@ -310,7 +318,7 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
                 continue;
         }
         if (emitter->Squirt && emitter->keytracks.EmissionRate) {
-            float const count = MDLX_SquirtCount(entity, emitter, frame);
+            float const count = MDLX_SquirtCount(entity, model, emitter, frame);
             if (count > 0.0f && emitter->node.node_id < MDX_MAX_NODES) {
                 MDLX_EnsurePoseSampleRestored();
                 mat4_t matrix;

@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../skills/s_skills.h"
+#include "../units/script_order.h"
 
 #define BZ_ASDG MAKEFOURCC('A', 's', 'd', 'g') // rawcode; Clockwerk Self Destruct L1
 #define BZ_ASD2 MAKEFOURCC('A', 's', 'd', '2') // rawcode; Clockwerk Self Destruct L2
@@ -218,7 +219,7 @@ TEST(wc3_spell, self_destruct_asds_entity_target_walks_and_detonates_in_range) {
     G_ClientCommand(clent, 2, button);
     T_ASSERT(S_SpellEntityTargetMode(clent));
     T_NOT_NULL(client->menu.on_entity_selected);
-    T_NULL(client->menu.on_location_selected);
+    T_NOT_NULL(client->menu.on_location_selected); /* 1.29.2 takes a click on the ground too (kaboom-look.j) */
     snprintf(number, sizeof(number), "%u", (unsigned)column->s.number);
     G_ClientCommand(clent, 2, select);
 
@@ -357,7 +358,7 @@ TEST(wc3_spell, self_destruct_entity_target_tracks_motion) {
     self_destruct_run_frames(100);
     T_ASSERT(M_IsDead(fix.goblin));
     T_ASSERT(fix.near_enemy->health.value < 500);
-    T_ASSERT(Vector2_distance(&fix.goblin->s.origin2, &fix.near_enemy->s.origin2) <= 100);
+    T_ASSERT(Vector2_distance(&fix.goblin->s.origin2, &fix.near_enemy->s.origin2) <= 124);
     sd_done(fix);
 }
 
@@ -413,8 +414,164 @@ TEST(wc3_spell, self_destruct_entity_target_survives_save_load) {
         self_destruct_run_frames(100);
         T_ASSERT(M_IsDead(fix.goblin));
         T_ASSERT(fix.near_enemy->health.value < 500);
-        T_ASSERT(Vector2_distance(&fix.goblin->s.origin2, &fix.near_enemy->s.origin2) <= 100);
+        T_ASSERT(Vector2_distance(&fix.goblin->s.origin2, &fix.near_enemy->s.origin2) <= 124);
         remove(filename);
+        sd_done(fix);
+    }
+}
+
+/* A Sapper beside `near_enemy`, whose side, kind and place each case below sets; both can walk. */
+static sdFix_t self_destruct_aim_setup(uint32_t code) {
+    sdFix_t fix = sd_setup(code);
+    G_InitPlayerAlliances(level.mapinfo); /* the neutral players' */
+    edict_t *const all[] = { fix.goblin, fix.near_enemy, fix.far_enemy };
+    FOR_LOOP(i, 3) {
+        all[i]->think = monster_think;
+        all[i]->stand = unit_stand;
+        all[i]->movetype = MOVETYPE_STEP;
+        all[i]->collision = 16;
+        all[i]->die = unit_die;
+        unit_stand(all[i]);
+        gi.LinkEntity(all[i]);
+    }
+    fix.goblin->unitinfo.MoveSpeed = 270;
+    T_ASSERT(run_test_jass("function main takes nothing returns nothing\nendfunction\n"));
+    return fix;
+}
+
+/* #2915, tools/parity/probes/kaboom-targets.j: a script's Kaboom! order at a unit was always refused. 1.29.2 takes
+ * every side the list does not leave out, a flyer the list does not name too, and refuses an invulnerable unit. */
+TEST(wc3_spell, self_destruct_target_order_takes_what_the_list_allows) {
+    static struct { uint32_t code, player; uint32_t kind; bool invulnerable, takes; } const cases[] = {
+        { BZ_ASDS, 0, TARG_GROUND, false, true },  /* Asds names no side: an own unit too */
+        { BZ_ASDS, 1, TARG_GROUND, false, true },
+        { BZ_ASDS, 1, TARG_AIR, false, true },
+        { BZ_ASDS, 1, TARG_WARD, false, true },
+        { BZ_ASDS, 1, TARG_GROUND, true, false },
+        { BZ_ASDG, 0, TARG_GROUND, false, false }, /* Asdg names enemy and neutral */
+        { BZ_ASDG, PLAYER_NEUTRAL_PASSIVE, TARG_GROUND, false, true },
+        { BZ_ASDG, 1, TARG_GROUND, false, true },
+        { BZ_ASDG, 1, TARG_AIR, false, true },
+        { BZ_ASDG, 1, TARG_WARD, false, false },   /* and no ward */
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        sdFix_t fix = self_destruct_aim_setup(cases[i].code);
+        fix.near_enemy->s.player = cases[i].player;
+        fix.near_enemy->targtype = cases[i].kind;
+        G_SetUnitFlag(fix.near_enemy, UNIT_FLAG_INVULNERABLE, cases[i].invulnerable);
+        T_EQ(G_ScriptTargetOrder(fix.goblin, G_OrderId("selfdestruct"), fix.near_enemy), cases[i].takes);
+        self_destruct_run_frames(20);
+        T_EQ(M_IsDead(fix.goblin), cases[i].takes);
+        T_EQ(fix.near_enemy->health.value < 500, cases[i].takes && cases[i].kind != TARG_AIR);
+        sd_done(fix);
+    }
+}
+
+/* At itself, a corpse or an item the order is one at the ground there. */
+TEST(wc3_spell, self_destruct_target_order_at_itself_or_a_corpse_detonates_there) {
+    FOR_LOOP(i, 2) {
+        sdFix_t fix = self_destruct_aim_setup(BZ_ASDS);
+        fix.near_enemy->s.origin2 = MAKE(vec2_t, 200, 0);
+        if (i) unit_die(fix.near_enemy, NULL);
+        T_ASSERT(G_ScriptTargetOrder(fix.goblin, G_OrderId("selfdestruct"), i ? fix.near_enemy : fix.goblin));
+        self_destruct_run_frames(20);
+        T_ASSERT(M_IsDead(fix.goblin));
+        T_ASSERT(fabsf(fix.goblin->s.origin2.x - (i ? 200 : 0)) <= 16);
+        sd_done(fix);
+    }
+}
+
+/* tools/parity/probes/kaboom-range.j: the Sapper blew up where it stood when a script aimed it at the ground. */
+TEST(wc3_spell, self_destruct_point_order_walks_to_the_point) {
+    sdFix_t fix = self_destruct_aim_setup(BZ_ASDS);
+    vec2_t const point = { 300, 0 };
+    bool held = false;
+    fix.far_enemy->s.origin2 = MAKE(vec2_t, 300, 60);
+    gi.LinkEntity(fix.far_enemy);
+    T_ASSERT(G_ScriptPointOrder(fix.goblin, G_OrderId("selfdestruct"), &point, &held));
+    T_ASSERT(!M_IsDead(fix.goblin));
+    self_destruct_run_frames(30);
+    T_ASSERT(M_IsDead(fix.goblin));
+    T_ASSERT(fabsf(fix.goblin->s.origin2.x - 300) <= 16);
+    T_ASSERT(fix.far_enemy->health.value < 500);
+    sd_done(fix);
+}
+
+/* A building's centre lies further than the full radius from where the Sapper meets its wall. 1.29.2 blows a Town
+ * Hall (collision 176) up from 205 and gives it the whole hit. */
+TEST(wc3_spell, self_destruct_reaches_a_wide_building_at_its_edge) {
+    sdFix_t fix = self_destruct_aim_setup(BZ_ASDS);
+    edict_t *hall = fix.near_enemy;
+    hall->s.origin2 = MAKE(vec2_t, 500, 0);
+    hall->collision = 176;
+    hall->svflags |= SVF_MONSTER;
+    gi.LinkEntity(hall);
+    fix.far_enemy->s.origin2 = MAKE(vec2_t, 0, 900);
+    gi.LinkEntity(fix.far_enemy);
+    T_ASSERT(G_ScriptTargetOrder(fix.goblin, G_OrderId("selfdestruct"), hall));
+    self_destruct_run_frames(40);
+    T_ASSERT(M_IsDead(fix.goblin));
+    T_ASSERT(hall->s.origin2.x - fix.goblin->s.origin2.x > 160);
+    T_FEQ(hall->health.value, 325, 3.0f); /* the full 175, and some regeneration since */
+    sd_done(fix);
+}
+
+/* Armor took nothing off the blast. 1.29.2's 250 left a Grunt (armor 1) 464 of 700 and a Footman (armor 2) 197 of 420. */
+TEST(wc3_spell, self_destruct_blast_is_reduced_by_armor_and_reaches_spell_immune_units) {
+    sdFix_t fix = sd_setup(BZ_ASDS);
+    vec2_t const point = { 0, 0 };
+    status_application_t const immune = {
+        .buff = "Biyy", .level = 1, .duration = 10.0f, .state_mask = WC3_STATUS_STATE_MAGIC_IMMUNE
+    };
+    fix.near_enemy->unit_state->armor_value = 2;
+    fix.far_enemy->s.origin2 = MAKE(vec2_t, 0, 40);
+    T_NOT_NULL(unit_applystatus(fix.far_enemy, &immune));
+    T_ASSERT(S_UnitSpellImmune(fix.far_enemy));
+    T_ASSERT(S_CastPointTargetSpell(fix.goblin, BZ_ASDS, &point));
+    T_FEQ(fix.near_enemy->health.value, 500 - 175 / 1.12f, 0.01f);
+    T_FEQ(fix.far_enemy->health.value, 325, 0.01f);
+    sd_done(fix);
+}
+
+/* 1.29.2 switches the autocast by its orders, and then goes for enemies it can hit alone: an own, a neutral and a
+ * flying unit beside the Sapper were spared. It walks to one 400 away. The engine refused the orders and blew the
+ * Sapper up beside own units. */
+TEST(wc3_spell, self_destruct_autocast_orders_seek_ground_enemies) {
+    static struct { uint32_t player; uint32_t kind; float at; bool blast; } const cases[] = {
+        { 0, TARG_GROUND, 60, false },
+        { PLAYER_NEUTRAL_PASSIVE, TARG_GROUND, 60, false },
+        { 1, TARG_AIR, 60, false },
+        { 1, TARG_GROUND, 60, true },
+        { 1, TARG_GROUND, 400, true },
+        { 1, TARG_GROUND, 600, false },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        sdFix_t fix = self_destruct_aim_setup(BZ_ASDS);
+        fix.goblin->runtime.acquisition_range = 500;
+        fix.near_enemy->s.player = cases[i].player;
+        fix.near_enemy->targtype = cases[i].kind;
+        fix.near_enemy->s.origin2 = MAKE(vec2_t, cases[i].at, 0);
+        gi.LinkEntity(fix.near_enemy);
+        fix.far_enemy->s.player = fix.goblin->s.player;
+        T_ASSERT(G_ScriptImmediateOrder(fix.goblin, G_OrderId("selfdestructon")));
+        T_ASSERT(G_UnitAutocastIsOn(fix.goblin, BZ_ASDS));
+        self_destruct_run_frames(80);
+        T_EQ(M_IsDead(fix.goblin), cases[i].blast);
+        if (!cases[i].blast) T_ASSERT(G_ScriptImmediateOrder(fix.goblin, G_OrderId("selfdestructoff")));
+        if (!cases[i].blast) T_ASSERT(!G_UnitAutocastIsOn(fix.goblin, BZ_ASDS));
+        sd_done(fix);
+    }
+}
+
+/* Kaboom! plays the model's "death spell", which holds the blast; a killed Sapper plays its plain death. */
+TEST(wc3_spell, self_destruct_cast_plays_the_death_spell_clip) {
+    FOR_LOOP(i, 2) {
+        sdFix_t fix = sd_setup(BZ_ASDS);
+        vec2_t const point = { 0, 0 };
+        if (i) T_ASSERT(S_CastPointTargetSpell(fix.goblin, BZ_ASDS, &point));
+        else unit_die(fix.goblin, NULL);
+        T_ASSERT(M_IsDead(fix.goblin));
+        T_STREQ(fix.goblin->animation_request ? fix.goblin->animation_request : "", i ? "death spell" : "death");
         sd_done(fix);
     }
 }
