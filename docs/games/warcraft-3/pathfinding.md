@@ -594,9 +594,20 @@ requested point stays. The retail addresses and the walk are in
 
 The position natives keep each axis between the world minimum and the world maximum minus one 32-unit pathing
 cell. On Lost Temple, retail accepted `(-9984, -10496)` through `(10464, 9952)`. It kept a point one unit above
-the minimum and clamped a point one unit below the world maximum. Both natives also cancel a current Move order,
-even when repositioned to the same point. A region notification sees the canceled order. Raw `SetUnitX/Y` keep
-the supplied coordinates and the current walk.
+the minimum and clamped a point one unit below the world maximum. Raw `SetUnitX/Y` keep the supplied coordinates and
+the current order.
+
+Both natives give the unit a `stop` (851972) first, whatever it was doing
+([#3007](https://github.com/saschb2b/open-work-work/issues/3007)). In 1.29.2 the issued-order events ran inside the
+call with the unit still at its old place, and `GetUnitCurrentOrder` read 0 once it returned: for a unit that was
+idle, moved, walked by `smart`, attack-moved, patrolled, followed, attacked a Farm, held its position, harvested or
+channelled Blizzard, and for a hidden Footman, a Barracks and a Guard Tower. A paused and a dead unit got no `stop`. After a fight the unit went back to its new place, not to the old one. `SetUnitX/Y` left that place behind.
+Tests: `t_teleport_orders.c`. Probes: `teleport-orders.j`, `teleport-guard.j`.
+
+```sh
+python3 tools/oww.py test wc3-engine 'wc3_teleport_orders.*'
+python3 tools/oww.py parity teleport-orders
+```
 
 Open Work Work implements it in `G_FindUnitUnstuckPosition()` (`g_spawn.c`, tests in `t_createunit_ring.c`). Each
 candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live
