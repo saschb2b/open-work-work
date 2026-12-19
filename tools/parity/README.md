@@ -221,7 +221,9 @@ inspection.
   `input-sel`, `input-groups`, `input-queue`, `input-smart` (right-click and rally resolution), `input-cards` (one
   command card per unit type), `input-keys` (`input-keychange.py` lists the keys that did something in one engine only), `input-tips`,
   `input-hud`, `input-stats`, `input-alerts`, `input-cooldown`, `input-ground`, `input-menu-keys` (F9 to F12 in an open
-  window; with `input-menu-options.txt` the Options pages' ways back), `input-menu-grey` (the HUD under an open window).
+  window; with `input-menu-options.txt` the Options pages' ways back), `input-menu-grey` (the HUD under an open window),
+  `input-bone-limits` (models on more bones than one mesh can hold,
+  [mdx-materials.md](../../docs/games/warcraft-3/mdx-materials.md#light-on-scaled-and-bent-bones)).
   The input scenes run from Player 0's seat. Only that player writes the files because camera and selection
   observations can give each player a different row count. A shared JASS `exitwhen` would end the loop at the
   shortest count. In `input-local-rows`, check that both the live and final files show `HOST`, the timestamped

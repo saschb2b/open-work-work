@@ -12,13 +12,13 @@ typedef struct {
     mdxGeoset_t geos[4];
     mdxTexture_t texture;
     uint32_t vao;
-    int palette;
+    mdxPaletteEntry_t palette;
     mdxNode_t node;
     mdxModel_t model;
 } testLayerModel_t;
 
 static void test_layer_model(testLayerModel_t *t, uint32_t count, float const *middles, BLEND_MODE const *modes) {
-    *t = (testLayerModel_t){ .vao = 1 };
+    *t = (testLayerModel_t){ .vao = 1, .palette = { 0, 1 } };
     FOR_LOOP(i, count) {
         mdxMaterial_t *next = i + 1 < count ? &t->mats[i + 1] : NULL;
         t->layers[i] = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 1, .transformId = UINT32_MAX };
