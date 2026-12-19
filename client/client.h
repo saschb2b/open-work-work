@@ -301,7 +301,8 @@ void CL_TestAdvanceRealTime(uint32_t msec); /* what CL_Frame does to CL_RealTime
 #endif
 /* World-hover targeting and UI_STAT_CONTEXT_* name/vital bindings share this
  * snapshot gate so a stale hover cannot keep a name after death or flag loss.
- * Invulnerable units may publish a name with neither bar flag. */
+ * An entity may publish a name with neither bar flag, or neither but its overlay category: the game leaves it unlabelled,
+ * and the pointer still rings it. */
 uint32_t CL_EntityOverlayMask(void);
 bool CL_EntityOverlayAllHeld(void);
 void SCR_SetEntityOverlayContext(bool active);
@@ -310,7 +311,7 @@ static inline bool CL_EntityAllowsWorldHover(entityState_t const *state) {
     return state && state->model &&
            state->stats[ENT_HEALTH] > 0 &&
            !(state->flags & EF_NOT_SELECTABLE) &&
-           (state->name || (state->flags & (EF_HOVER_HEALTH | EF_HOVER_MANA)));
+           (state->name || (state->flags & (EF_HOVER_HEALTH | EF_HOVER_MANA | EF_OVERLAY_A | EF_OVERLAY_B | EF_OVERLAY_C)));
 }
 
 entityState_t const *SCR_LayoutContextEntity(void);

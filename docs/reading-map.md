@@ -161,6 +161,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Allies/F11 dialog, directional alliances, shared vision/control, draft/Accept semantics | [docs/games/warcraft-3/allies-menu.md](games/warcraft-3/allies-menu.md) |
 | WC3 Hero skill tree, skill points, rank requirements, learning UI, JASS progression | [docs/games/warcraft-3/hero-abilities.md](games/warcraft-3/hero-abilities.md) |
 | WC3 Arthas Paladin/Death Knight abilities, hero aura presentation, corpse revival/sacrifice contracts | [docs/games/warcraft-3/arthas-abilities.md](games/warcraft-3/arthas-abilities.md) |
+| WC3 label under the cursor: owner, Hero, level or gold for each viewer, the name pool | [docs/games/warcraft-3/hover-label.md](games/warcraft-3/hover-label.md) |
 | WC3 gathering, immobile units, construction HUD, overhead bars | [docs/games/warcraft-3/economy-and-unit-presentation.md](games/warcraft-3/economy-and-unit-presentation.md) |
 | How long a chop and a gold or lumber trip take, measured against 1.29.2 | [docs/games/warcraft-3/harvest-timing.md](games/warcraft-3/harvest-timing.md) |
 | When a Haunted or Entangled Gold Mine pays an Acolyte's or a Wisp's gold, measured against 1.29.2 | [docs/games/warcraft-3/haunted-and-entangled-mine-income.md](games/warcraft-3/haunted-and-entangled-mine-income.md) |

@@ -1,0 +1,338 @@
+/* The label over the thing under the cursor, as each viewer reads it (#3011). Measured in 1.29.2 with
+ * tools/parity/probes/input-hover-label.j: another player's unit carries its owner's name in the relation's colour and
+ * never its type, your own unit no label, and the unit's own name is for Heroes, mines, Neutral Hostile and the
+ * neutral buildings with a minimap icon. Ours named every unit by its type in white. */
+#ifdef BZ_TESTS
+#include "test.h"
+#include "t_utils.h"
+#include "../g_local.h"
+#include "../core/g_strings.h"
+#include "../player/player_name.h"
+#include "../script/jass_item_text.h"
+
+#define HOL_OWNER 1 // player slot owning the units under the cursor
+#define HOL_SHARED 2 // player slot the owner shares control with
+#define HOL_ALLY 3 // player slot allied with the owner, no shared control
+#define HOL_ENEMY 4 // player slot at war with the owner
+#define HOL_FOOTMAN MAKEFOURCC('h','f','o','o')
+#define HOL_PALADIN MAKEFOURCC('H','p','a','l')
+#define HOL_FARM MAKEFOURCC('h','h','o','u')
+#define HOL_CLAWS MAKEFOURCC('r','a','t','c')
+#define HOL_GREEN "|cff00ff00" // [SelectionCircle] ColorFriend, the fixture's stock value
+#define HOL_YELLOW "|cffffff00" // [SelectionCircle] ColorNeutral
+#define HOL_RED "|cffff0000" // [SelectionCircle] ColorEnemy
+#define HOL_LONG "The Kingdom of Stormwind and all its Allies" // 43 bytes: longer than one 32-byte slot of the name pool
+#define HOL_UMLAUT "K\xC3\xB6nigreich der Gr\xC3\xB6\xC3\x9F" "en \xC3\x9C" "berlegenheit" // UTF-8 past one slot
+
+static UnitUI_t const hol_icon = { .neutralBuildingMinimapIcon = true };
+static UnitUI_t const hol_plain = { .neutralBuildingMinimapIcon = false };
+
+static void hol_world(void) {
+    static cstring_t const names[] = { "Alpha", "Bravo", "Charlie", "Delta", "Echo" };
+    reset_entities();
+    setup_test_world();
+    FOR_LOOP(i, MAX_PLAYERS) game.clients[i].ps.number = i, game.clients[i].jass.name[0] = '\0';
+    FOR_LOOP(i, sizeof(names) / sizeof(names[0])) strlcpy(game.clients[i].jass.name, names[i], sizeof(game.clients[i].jass.name));
+    FOR_LOOP(i, 2) {
+        uint32_t const other = i ? HOL_ALLY : HOL_SHARED;
+        G_SetPlayerAlliance(&game.clients[HOL_OWNER].ps, &game.clients[other].ps, ALLIANCE_PASSIVE, true);
+        G_SetPlayerAlliance(&game.clients[other].ps, &game.clients[HOL_OWNER].ps, ALLIANCE_PASSIVE, true);
+    }
+    G_SetPlayerAlliance(&game.clients[HOL_OWNER].ps, &game.clients[HOL_SHARED].ps, ALLIANCE_SHARED_CONTROL, true);
+}
+
+static edict_t *hol_unit(uint32_t class_id, uint32_t player) {
+    edict_t *ent = alloc_test_unit(class_id, 0, 0);
+    ent->svflags |= SVF_MONSTER;
+    ent->s.flags |= EF_UNIT;
+    ent->s.model = 1;
+    ent->s.player = player;
+    ent->health.max_value = ent->health.value = 100.0f;
+    return ent;
+}
+
+static edict_t *hol_building(uint32_t class_id, uint32_t player, UnitUI_t const *ui) {
+    edict_t *ent = hol_unit(class_id, player);
+    ent->s.flags |= EF_BUILDING;
+    ent->data.UnitUI = ui;
+    return ent;
+}
+
+/* The label as the viewer's client shows it: the pool's string up to its separator, then the "Level" or "Gold:" line
+ * the client adds from hover_value. "" is no label. */
+static cstring_t hol_label(uint32_t viewer, edict_t const *ent) {
+    static char out[2][MAX_PATHLEN * 2];
+    static uint32_t turn;
+    char pool[MAX_PATHLEN] = { 0 };
+    string_t const text = out[turn++ % 2];
+    entityState_t state = ent->s;
+    globals.CustomizeEntity(viewer, ent, &state);
+    if (!state.name) return state.hover_value ? "a value without a name" : "";
+    cstring_t const cs = gi.GetConfigstring(CS_GENERAL + (state.name - 1u) / ENT_NAMES_PER_CS);
+    strlcpy(pool, cs ? cs : "", sizeof(pool));
+    entity_name_pool_decode(pool);
+    cstring_t const name = pool + (state.name - 1u) % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
+    if (state.hover_value & ENT_HOVER_LABELED_VALUE)
+        snprintf(text, sizeof(out[0]), "%s\nLevel %u", name, (unsigned)(state.hover_value & ~ENT_HOVER_LABELED_VALUE));
+    else if (state.hover_value) snprintf(text, sizeof(out[0]), "%s\nGold: %u", name, (unsigned)(state.hover_value - 1));
+    else strlcpy(text, name, sizeof(out[0]));
+    return text;
+}
+
+static bool hol_bar(uint32_t viewer, edict_t const *ent) {
+    entityState_t state = ent->s;
+    globals.CustomizeEntity(viewer, ent, &state);
+    return state.flags & EF_HOVER_HEALTH;
+}
+
+TEST(wc3_hover_label, each_viewer_reads_the_owner_and_not_the_type) {
+    hol_world();
+    edict_t const *foot = hol_unit(HOL_FOOTMAN, HOL_OWNER);
+    edict_t const *farm = hol_building(HOL_FARM, HOL_OWNER, &hol_plain);
+    edict_t const *shop = hol_building(HOL_FARM, HOL_OWNER, &hol_icon);
+    edict_t const *const units[] = { foot, farm, shop };
+    FOR_LOOP(i, sizeof(units) / sizeof(units[0])) {
+        T_STREQ(hol_label(HOL_OWNER, units[i]), "");
+        T_STREQ(hol_label(HOL_SHARED, units[i]), HOL_GREEN "Bravo|r");
+        T_STREQ(hol_label(HOL_ALLY, units[i]), HOL_YELLOW "Bravo|r");
+        T_STREQ(hol_label(HOL_ENEMY, units[i]), HOL_RED "Bravo|r");
+        T_ASSERT(hol_bar(HOL_OWNER, units[i]));
+    }
+}
+
+/* A Hero keeps its proper name and level under the owner's name; its own player reads only those two. */
+TEST(wc3_hover_label, a_hero_is_named_under_its_owner) {
+    hol_world();
+    edict_t *hero = hol_unit(HOL_PALADIN, HOL_OWNER);
+    hero->unit_state->proper_name = G_InternAnimationName("Aurrius");
+    hero->unit_state->hero.level = 3;
+    T_STREQ(hol_label(HOL_OWNER, hero), "Aurrius\nLevel 3");
+    T_STREQ(hol_label(HOL_SHARED, hero), HOL_GREEN "Bravo|r\nAurrius\nLevel 3");
+    T_STREQ(hol_label(HOL_ALLY, hero), HOL_YELLOW "Bravo|r\nAurrius\nLevel 3");
+    T_STREQ(hol_label(HOL_ENEMY, hero), HOL_RED "Bravo|r\nAurrius\nLevel 3");
+    hero->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
+    T_STREQ(hol_label(HOL_ENEMY, hero), "Aurrius\nLevel 3");
+    hero->s.player = PLAYER_NEUTRAL_PASSIVE;
+    T_STREQ(hol_label(HOL_ENEMY, hero), "Aurrius\nLevel 3");
+}
+
+/* A mine shows its name and gold to everybody, another player's under the owner's name. */
+TEST(wc3_hover_label, a_mine_shows_its_gold_to_everybody) {
+    char want[128];
+    hol_world();
+    edict_t *mine = hol_building(HOL_FARM, HOL_OWNER, &hol_plain);
+    cstring_t const name = G_UnitDisplayName(mine);
+    mine->s.flags |= EF_RESOURCE_SOURCE;
+    mine->resources = 12500;
+    G_SetUnitFlag(mine, UNIT_FLAG_INVULNERABLE, true);
+    snprintf(want, sizeof(want), "%s\nGold: 12500", name);
+    T_STREQ(hol_label(HOL_OWNER, mine), want);
+    snprintf(want, sizeof(want), HOL_RED "Bravo|r\n%s\nGold: 12500", name);
+    T_STREQ(hol_label(HOL_ENEMY, mine), want);
+    mine->s.player = PLAYER_NEUTRAL_PASSIVE;
+    mine->resources = 0;
+    snprintf(want, sizeof(want), "%s\nGold: 0", name);
+    T_STREQ(hol_label(HOL_ENEMY, mine), want);
+}
+
+/* A Haunted or Entangled Gold Mine on no mine, as CreateUnit places it, says "Gold: 0" rather than nothing. */
+TEST(wc3_hover_label, a_mine_building_without_a_mine_has_no_gold) {
+    static UnitAbilities_t const haunted = { .abilList = "Abgm" }, entangled = { .abilList = "Aegm,Aenc" };
+    char want[128];
+    hol_world();
+    edict_t *mine = hol_building(HOL_FARM, HOL_OWNER, &hol_plain);
+    FOR_LOOP(i, 2) {
+        mine->data.UnitAbilities = i ? &entangled : &haunted;
+        snprintf(want, sizeof(want), "%s\nGold: 0", G_UnitDisplayName(mine));
+        T_STREQ(hol_label(HOL_OWNER, mine), want);
+        snprintf(want, sizeof(want), HOL_YELLOW "Bravo|r\n%s\nGold: 0", G_UnitDisplayName(mine));
+        T_STREQ(hol_label(HOL_ALLY, mine), want);
+    }
+}
+
+/* An item on the ground carries the profile's Name in the install's language; it showed ItemData.slk's English comment
+ * ("potion of healing"). A script's BlzSetItemName counts, as in the inventory. */
+TEST(wc3_hover_label, an_item_shows_its_localized_name) {
+    slkTestData_t *rows = parse_slk_string(
+        "ID;PWXL;N;E\nB;X2;Y2;D0\n"
+        "C;X1;Y1;K\"itemID\"\nC;X2;K\"comment\"\n"
+        "C;X1;Y2;K\"ratc\"\nC;X2;K\"English test claws\"\nE\n");
+    slkTestData_t *old = G_SetSLKRows("ItemData", rows);
+    edict_t item = { .inuse = true, .class_id = HOL_CLAWS, .targtype = TARG_ITEM, .s = { .model = 1 } };
+    item_t rec = { .in_world = true };
+    hol_world();
+    G_AttachComponent(&item, &rec.component, COMPONENT_ITEM);
+    T_STREQ(hol_label(HOL_OWNER, &item), "English test claws");
+    T_ASSERT(G_TestPushAbilityConfig("[ratc]\nName=Klauen der Gr\xC3\xB6\xC3\x9F" "e +12\n"));
+    T_STREQ(hol_label(HOL_OWNER, &item), "Klauen der Gr\xC3\xB6\xC3\x9F" "e +12");
+    G_SetItemTextOverride(HOL_CLAWS, ITEM_TEXT_NAME, "Uthers Klauen");
+    T_STREQ(hol_label(HOL_OWNER, &item), "Uthers Klauen");
+    G_ClearItemTextOverrides();
+    G_TestPopAbilityConfig();
+    G_SetSLKRows("ItemData", old);
+    free_slk_rows(rows);
+}
+
+/* Creeps have no owner worth naming: their own name in white and the level, towers included, unless it is 0 (a ward, a
+ * farm). A hostile mine keeps its gold to itself. */
+TEST(wc3_hover_label, neutral_hostile_shows_name_and_level) {
+    static UnitBalance_t balance;
+    char want[128];
+    hol_world();
+    strlcpy(game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.name, "The Creeps", sizeof(game.clients[0].jass.name));
+    edict_t *creep = hol_unit(HOL_FOOTMAN, PLAYER_NEUTRAL_AGGRESSIVE);
+    balance = *creep->data.UnitBalance;
+    balance.level = 3;
+    creep->data.UnitBalance = &balance;
+    snprintf(want, sizeof(want), "%s\nLevel 3", G_UnitDisplayName(creep));
+    T_STREQ(hol_label(HOL_OWNER, creep), want);
+    edict_t *farm = hol_building(HOL_FARM, PLAYER_NEUTRAL_AGGRESSIVE, &hol_plain);
+    farm->data.UnitBalance = &balance;
+    snprintf(want, sizeof(want), "%s\nLevel 3", G_UnitDisplayName(farm));
+    T_STREQ(hol_label(HOL_OWNER, farm), want);
+    balance.level = 0;
+    T_STREQ(hol_label(HOL_OWNER, creep), G_UnitDisplayName(creep));
+    T_STREQ(hol_label(HOL_OWNER, farm), G_UnitDisplayName(farm));
+    farm->s.flags |= EF_RESOURCE_SOURCE;
+    farm->resources = 12500;
+    T_STREQ(hol_label(HOL_OWNER, farm), G_UnitDisplayName(farm));
+}
+
+/* Critters, villagers and town buildings stay unnamed, also when a script names their player; Neutral Passive's shops,
+ * fountains and other buildings with UnitUI.slk's nbmmIcon show what they are, a neutral victim's do not. */
+TEST(wc3_hover_label, neutral_passive_names_only_its_special_buildings) {
+    static uint32_t const players[] = { PLAYER_NEUTRAL_PASSIVE, PLAYER_NEUTRAL_VICTIM, PLAYER_NEUTRAL_EXTRA };
+    hol_world();
+    FOR_LOOP(i, sizeof(players) / sizeof(players[0])) {
+        strlcpy(game.clients[players[i]].jass.name, "The Village", sizeof(game.clients[0].jass.name));
+        T_STREQ(hol_label(HOL_OWNER, hol_unit(HOL_FOOTMAN, players[i])), "");
+        T_STREQ(hol_label(HOL_OWNER, hol_building(HOL_FARM, players[i], &hol_plain)), "");
+        edict_t const *shop = hol_building(HOL_FARM, players[i], &hol_icon);
+        T_STREQ(hol_label(HOL_OWNER, shop), i ? "" : G_UnitDisplayName(shop));
+    }
+}
+
+/* GetPlayerName says "Player 3" of a slot nobody plays, the label says nothing until a script names it. */
+TEST(wc3_hover_label, an_empty_slot_has_no_name_until_a_script_gives_one) {
+    mapPlayer_t slot = { .used = false };
+    gameClient_t *client = game.clients + HOL_ENEMY;
+    mapPlayer_t const *const saved = client->mapplayer;
+    hol_world();
+    edict_t const *foot = hol_unit(HOL_FOOTMAN, HOL_ENEMY);
+    edict_t *hero = hol_unit(HOL_PALADIN, HOL_ENEMY);
+    hero->unit_state->proper_name = G_InternAnimationName("Aurrius");
+    client->mapplayer = &slot;
+    G_PlayerSlotName(client, &slot, "Tony");
+    T_ASSERT(*client->jass.name && strcmp(client->jass.name, "Tony"));
+    T_STREQ(hol_label(HOL_OWNER, foot), "");
+    T_STREQ(hol_label(HOL_OWNER, hero), "Aurrius\nLevel 1");
+    strlcpy(client->jass.name, "Echo", sizeof(client->jass.name));
+    T_STREQ(hol_label(HOL_OWNER, foot), HOL_RED "Echo|r");
+    /* The map's own player, called by the same words: somebody plays it, so the name counts. */
+    slot.used = true, slot.playerType = kPlayerTypeHuman;
+    G_PlayerSlotName(client, NULL, NULL);
+    T_ASSERT(strstr(hol_label(HOL_OWNER, foot), client->jass.name) != NULL);
+    client->jass.name[0] = '\0';
+    T_STREQ(hol_label(HOL_OWNER, foot), "");
+    client->mapplayer = saved;
+}
+
+/* A rename, a changed alliance and a taken unit show in the next snapshot; a colour inside the name ends in the
+ * relation's colour again, where a bare |r would turn the rest white. */
+TEST(wc3_hover_label, the_label_follows_names_and_alliances) {
+    hol_world();
+    edict_t *foot = hol_unit(HOL_FOOTMAN, HOL_OWNER);
+    T_STREQ(hol_label(HOL_ENEMY, foot), HOL_RED "Bravo|r");
+    strlcpy(game.clients[HOL_OWNER].jass.name, "|cff00ffffCy|ran |Rname", sizeof(game.clients[0].jass.name));
+    T_STREQ(hol_label(HOL_ENEMY, foot), HOL_RED "|cff00ffffCy" HOL_RED "an " HOL_RED "name|r");
+    T_STREQ(hol_label(HOL_ALLY, foot), HOL_YELLOW "|cff00ffffCy" HOL_YELLOW "an " HOL_YELLOW "name|r");
+    strlcpy(game.clients[HOL_OWNER].jass.name, "Bravo", sizeof(game.clients[0].jass.name));
+    G_SetPlayerAlliance(&game.clients[HOL_ENEMY].ps, &game.clients[HOL_OWNER].ps, ALLIANCE_PASSIVE, true);
+    T_STREQ(hol_label(HOL_ENEMY, foot), HOL_YELLOW "Bravo|r");
+    foot->s.player = HOL_ENEMY;
+    T_STREQ(hol_label(HOL_ENEMY, foot), "");
+    T_STREQ(hol_label(HOL_OWNER, foot), HOL_RED "Echo|r");
+}
+
+/* Names longer than a pool slot arrive whole, in English and German; they were cut after 31 bytes, which could also
+ * split an umlaut. */
+TEST(wc3_hover_label, long_names_arrive_whole) {
+    hol_world();
+    edict_t *foot = hol_unit(HOL_FOOTMAN, HOL_OWNER), *hero = hol_unit(HOL_PALADIN, HOL_OWNER);
+    hero->unit_state->proper_name = G_InternAnimationName(HOL_UMLAUT);
+    strlcpy(game.clients[HOL_OWNER].jass.name, HOL_LONG, sizeof(game.clients[0].jass.name));
+    T_STREQ(hol_label(HOL_ENEMY, foot), HOL_RED HOL_LONG "|r");
+    T_STREQ(hol_label(HOL_ENEMY, hero), HOL_RED HOL_LONG "|r\n" HOL_UMLAUT "\nLevel 1");
+    strlcpy(game.clients[HOL_OWNER].jass.name, HOL_UMLAUT, sizeof(game.clients[0].jass.name));
+    T_STREQ(hol_label(HOL_ALLY, foot), HOL_YELLOW HOL_UMLAUT "|r");
+    T_STREQ(hol_label(HOL_OWNER, hero), HOL_UMLAUT "\nLevel 1");
+}
+
+/* 1.29.2 keeps the bar of a unit made invulnerable, by Avul or by script, and drops a building's. */
+TEST(wc3_hover_label, only_invulnerable_buildings_lose_the_bar) {
+    hol_world();
+    edict_t *foot = hol_unit(HOL_FOOTMAN, HOL_OWNER), *farm = hol_building(HOL_FARM, HOL_OWNER, &hol_plain);
+    FOR_LOOP(viewer, HOL_ENEMY + 1) T_ASSERT(hol_bar(viewer, foot) && hol_bar(viewer, farm));
+    G_SetUnitFlag(foot, UNIT_FLAG_INVULNERABLE, true);
+    G_SetUnitFlag(farm, UNIT_FLAG_INVULNERABLE, true);
+    FOR_LOOP(viewer, HOL_ENEMY + 1) T_ASSERT(hol_bar(viewer, foot) && !hol_bar(viewer, farm));
+}
+
+/* The pool behind the labels: 256 slots of 32 bytes, a longer text in consecutive slots of one configstring. */
+static cstring_t hol_pool_text(uint16_t packed) {
+    static char pool[MAX_PATHLEN];
+    if (!packed) return "";
+    strlcpy(pool, gi.GetConfigstring(CS_GENERAL + (packed - 1u) / ENT_NAMES_PER_CS), sizeof(pool));
+    entity_name_pool_decode(pool);
+    return pool + (packed - 1u) % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE;
+}
+
+static void hol_clear_pool(void) {
+    FOR_LOOP(i, CS_MAX_NAMES / ENT_NAMES_PER_CS) gi.configstring(CS_GENERAL + i, "");
+    G_ResetStringCaches();
+}
+
+TEST(wc3_hover_label, pool_texts_of_every_length_stay_apart) {
+    enum { FIRST = 25, LAST = 70 }; // bytes: below one slot, its edges at 31, 32 and 33, two slots and over
+    char text[LAST + 1];
+    uint16_t packed[LAST + 1];
+    hol_world();
+    hol_clear_pool();
+    for (uint32_t len = FIRST; len <= LAST; len++) {
+        memset(text, 'a' + len % 26, len), text[len] = '\0';
+        packed[len] = G_NameConfigstring(text);
+        T_ASSERT(packed[len] > 0);
+    }
+    for (uint32_t len = FIRST; len <= LAST; len++) {
+        memset(text, 'a' + len % 26, len), text[len] = '\0';
+        T_STREQ(hol_pool_text(packed[len]), text);
+        T_EQ(G_NameConfigstring(text), packed[len]);
+        G_ResetStringCaches();
+        T_EQ(G_NameConfigstring(text), packed[len]);
+    }
+    hol_clear_pool();
+}
+
+/* Texts past a whole configstring are cut between characters; a full pool gives no label instead of another's. */
+TEST(wc3_hover_label, pool_cuts_at_a_character_and_reports_a_full_table) {
+    char text[MAX_PATHLEN + 64];
+    uint32_t stored = 0;
+    hol_world();
+    hol_clear_pool();
+    FOR_LOOP(i, sizeof(text) / 2) memcpy(text + i * 2, "\xC3\xBC", 2);
+    text[sizeof(text) - 2] = '\0';
+    uint16_t const cut = G_NameConfigstring(text);
+    T_EQ(strlen(hol_pool_text(cut)), MAX_PATHLEN - 2);
+    T_EQ(G_NameConfigstring(text), cut);
+    FOR_LOOP(i, CS_MAX_NAMES) {
+        snprintf(text, sizeof(text), "Two slots for the label number %04u", (unsigned)i);
+        if (!G_NameConfigstring(text)) break;
+        stored++;
+    }
+    T_EQ(stored, (CS_MAX_NAMES - ENT_NAMES_PER_CS) / 2);
+    T_EQ(G_NameConfigstring("one more label that does not fit into the pool"), 0);
+    T_STREQ(hol_pool_text(G_NameConfigstring("Two slots for the label number 0000")), "Two slots for the label number 0000");
+    hol_clear_pool();
+}
+
+#endif

@@ -27,6 +27,7 @@
 #include "g_local.h"
 #include "core/g_camera_origin.h"
 #include "script/wait_clock.h"
+#include "hud/hover_label.h"
 #include "player/player_state.h"
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
@@ -2690,28 +2691,6 @@ static bool G_PrepareMap(cstring_t filename) {
     return true;
 }
 
-/* World-hover secondary values are recipient-filtered snapshot presentation.
- * Zero means absent on the wire, so present resource values are offset by one.
- * Ordinary Agld mines own the reservoir directly; racial mine overlays expose
- * the live reservoir of their still-bound hidden parent. */
-static uint32_t G_HoverResourceValue(edict_t const *ent) {
-    mineOverlay_t *ovl = G_GetMineOverlay(ent);
-    edict_t const *parent;
-    uint32_t value;
-
-    if (!ent) return 0;
-    /* A bound parent already proves this is an overlay. Unbound units use their own resources. */
-    if (ovl && (parent = ovl->parent)) {
-        if (!parent->inuse || parent->spawn_time != ovl->parent_spawn_time ||
-            M_IsDead(parent) || !(parent->s.flags & EF_RESOURCE_SOURCE)) return 0;
-        value = parent->resources;
-    } else {
-        if (!(ent->s.flags & EF_RESOURCE_SOURCE)) return 0;
-        value = ent->resources;
-    }
-    return value == UINT_MAX ? UINT_MAX : value + 1;
-}
-
 /* Choose exactly one automatic minimap contact for this recipient. The
  * renderer owns marker artwork; game state owns unit classification and the
  * object-editor suppression flags. The distinct uhhm/uhom fields are kept
@@ -2876,7 +2855,9 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
         }
         if (rec->in_world && !G_ItemIsDead(ent) && !(state->renderfx & RF_HIDDEN) &&
             !(state->flags & EF_NOT_SELECTABLE) && G_FowPlayerCanHoverEntity(player, ent)) {
-            state->name = G_NameConfigstring(G_ObjectName(ent->class_id));
+            /* The profile's Name, in the install's language, as the inventory reads it. G_ObjectName took ItemData.slk's
+             * English comment first: "potion of healing" for 1.29.2's "Potion of Healing" (#3011). */
+            state->name = G_NameConfigstring(G_ItemScriptText(ent->class_id, ITEM_TEXT_NAME));
             /* The client's shared world-hover gate requires a positive health
              * snapshot even for name-only entities. Items have no health bar,
              * so publish a minimal presence value and keep the neutral pickup
@@ -2934,17 +2915,10 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
             cargo_t const *hold = G_GetCargo(ent);
             state->stats[ENT_CARGO] = EntityCargoPack(hold ? hold->count : 0, cargo_capacity);
         }
-        /* The client has no MAPINFO WTS table; the old path published raw TRIGSTR_* tokens in CS_GENERAL. */
-        /* Name remains the hover gate for invulnerable units with no mana bar. */
-        state->name = G_NameConfigstring(G_UnitDisplayName(ent));
-        state->hover_value = G_HoverResourceValue(ent);
-        /* Retail names a Hero by its proper name with a "Level N" line, and
-         * the world hover shows only the health bar, never mana. */
-        if (G_UnitIsHero(ent) && ent->unit_state) {
-            state->name = G_NameConfigstring(G_HeroDisplayName(ent));
-            state->hover_value = ENT_HOVER_LABELED_VALUE | MAX(1u, ent->unit_state->hero.level);
-        }
-        if (!S_UnitInvulnerable(ent)) state->flags |= EF_HOVER_HEALTH;
+        UI_PublishHoverLabel(player, ent, state);
+        /* Retail's world hover shows only the health bar, never mana. An invulnerable building has none; an invulnerable
+         * unit keeps it, with Avul or by SetUnitInvulnerable (#3011): ours hid both. */
+        if (!S_UnitInvulnerable(ent) || !G_UnitIsStructure(ent)) state->flags |= EF_HOVER_HEALTH;
     }
 
 }

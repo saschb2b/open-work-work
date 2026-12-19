@@ -211,6 +211,35 @@ TEST(client_layout, context_name_appends_live_hover_value) {
     T_STREQ(SCR_GetStringValue(&frame), "Gold Mine\nGold: 0");
 }
 
+/* A label longer than one slot runs on through the next ones and takes its value line whole; the line's %.*s cut it after
+ * 31 bytes. */
+TEST(client_layout, context_name_spans_the_slots_of_one_configstring) {
+    uiFrame_t frame = { .stat = UI_STAT_CONTEXT_NAME, .text = "Gold:", .tooltip = "Stufe" };
+    cstring_t const label = "|cffff0000The Kingdom of Stormwind and all its Allies|r\nUther";
+    char pool[ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS], want[256];
+
+    test_client_stubs_init();
+    SCR_ClearLayer(NULL, LAYER_WORLD_HOVER);
+    cl.hover_entity = 7;
+    cl.ents[7].current = (entityState_t){ .model = 1, .name = ENT_NAMES_PER_CS + 3, .stats = { [ENT_HEALTH] = 255 } };
+    entity_name_pool_prepare(pool, NULL);
+    entity_name_slot_store(pool, 1, "Footman");
+    entity_name_slot_store(pool, 2, label);
+    entity_name_slot_store(pool, 2 + entity_name_slot_count(label), "Farm");
+    entity_name_pool_decode(pool);
+    memcpy(cl.configstrings[CS_GENERAL + 1], pool, sizeof(pool));
+    T_STREQ(SCR_GetStringValue(&frame), label);
+    cl.ents[7].current.hover_value = ENT_HOVER_LABELED_VALUE | 3;
+    snprintf(want, sizeof(want), "%s\nStufe 3", label);
+    T_STREQ(SCR_GetStringValue(&frame), want);
+    cl.ents[7].current.hover_value = 12501;
+    snprintf(want, sizeof(want), "%s\nGold: 12500", label);
+    T_STREQ(SCR_GetStringValue(&frame), want);
+    cl.ents[7].current.hover_value = 0;
+    cl.ents[7].current.name = (uint16_t)(ENT_NAMES_PER_CS + 3 + entity_name_slot_count(label));
+    T_STREQ(SCR_GetStringValue(&frame), "Farm");
+}
+
 TEST(client_layout, unknown_high_stat_binding_resolves_empty) {
     uiFrame_t frame = { .stat = UI_STAT_CONTEXT_NAME - 1 };
 
