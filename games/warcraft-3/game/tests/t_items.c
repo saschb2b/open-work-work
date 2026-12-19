@@ -5516,6 +5516,19 @@ TEST(wc3_items, rune_rebirth_requires_original_monster_identity) {
     G_GetItem(rune)->drop_id = MAKEFOURCC('Z','Z','Z','Z');
     T_ASSERT(!G_PickupItem(collector, rune));
     T_ASSERT(G_GetItem(rune)->in_world);
+
+    /* 1.29.2 raises the summon event for the monster that comes back (#3045, enter-ways.j, case "rune"). */
+    uint32_t const seen = level.events.write;
+    uint32_t summons = 0;
+    G_GetItem(rune)->drop_id = MAKEFOURCC('h','f','o','o');
+    (void)G_PickupItem(collector, rune);
+    for (uint32_t i = seen; i < level.events.write; i++) {
+        gameEvent_t const *event = G_QueuedEvent(i);
+        if (event->type != EVENT_PLAYER_UNIT_SUMMON) continue;
+        T_ASSERT(event->edict == collector && event->source && event->source->class_id == MAKEFOURCC('h','f','o','o'));
+        summons++;
+    }
+    T_EQ(summons, 1);
     G_SetSLKRows("AbilityData", old_rows);
     free_slk_rows(rows);
 }

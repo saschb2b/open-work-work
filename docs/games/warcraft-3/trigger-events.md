@@ -328,10 +328,12 @@ ours, before:             summon, f spot, enter spot
   start, or the return of `CreateUnit`, `RestoreUnit` and `CreateBlightedGoldmine`. `IsUnitIllusion` is already true.
 - The actions run after the other triggers of the moment, one registration after the other: eight skeletons of one
   figurine run one region's action eight times, then the next region's.
-- A Graveyard's corpse and `CreateCorpse`'s are alive in the filter and dead in the action.
+- A Graveyard's corpse, a Meat Wagon's and `CreateCorpse`'s are alive in the filter and dead in the action.
+- A dismounted Archer comes before its Hippogryph. A Rune of Rebirth's monster raises the summon event too.
 - A unit that only comes back raises nothing where it left: Animate Dead, Resurrection, Reincarnation, an Altar or
-  `ReviveHero`, unloading, `ShowUnit`, a worker out of a mine. Nor does a Phoenix's egg. On the other side of an edge it
-  enters or leaves, `ReviveHero` too.
+  `ReviveHero`, unloading, `ShowUnit`, a worker out of a mine. On the other side of an edge it enters or leaves.
+- A Phoenix's egg raises nothing either: the Phoenix itself turns into it, with no death event.
+- Not measured: a hired unit (the probe's order was refused) and Pair Up (the two never met). Ours enter when made.
 
 `SP_SpawnAtLocation` marks a new unit with `edict_t.arrival`. Whoever tells of it calls `G_UnitEnteredWorld` first
 (`G_PublishSummonEvents`, a quiet summon, a hire, a construction start). `G_RunEntities` does it for any other new unit
@@ -344,8 +346,8 @@ never saw one. Trained and hired units entered one frame late.
 
 1.29.2 also looks at intervals for units that came within a watched unit's range and takes a new one into account
 whatever made it. Here each new unit is checked once, on the entity pass after it entered (`G_InRangeEntered`). A
-summon used to count by its way from the map centre and `CreateUnit`'s never did. Units shown, revived or standing there
-before the registration count in 1.29.2 and not here yet.
+summon used to count by its way from the map centre and `CreateUnit`'s never did. Units shown there, or standing there
+before the registration, count in 1.29.2 and not here yet ([#3072](https://github.com/saschb2b/open-work-work/issues/3072)).
 
 Tests: `wc3_enter_region_ways.*`.
 

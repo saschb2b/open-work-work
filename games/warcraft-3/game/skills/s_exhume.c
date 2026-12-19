@@ -27,6 +27,7 @@ static void exhume_spawn(edict_t *wagon, uint32_t unit_id) {
 			(cstring_t)&unit_id, wagon->s.number);
 		return;
 	}
+	G_UnitEnteredWorld(corpse); /* 1.29.2's region filters still see it alive (enter-ways.j) */
 	corpse->owner = wagon;
 	corpse->health.value = 0;
 	corpse->svflags |= SVF_DEADMONSTER;

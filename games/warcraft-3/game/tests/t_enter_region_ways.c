@@ -318,7 +318,28 @@ TEST(wc3_enter_region_ways, a_phoenix_egg_enters_nothing) {
     free_slk_rows(rows);
 }
 
-/* A Hippogryph Rider or a Rune of Rebirth's monster: no event tells of it. */
+/* A dismount reports the Archer (DataA) before the Hippogryph (DataB), though the mount is placed first. */
+TEST(wc3_enter_region_ways, a_dismounted_archer_enters_before_its_mount) {
+    slkTestData_t *rows = parse_slk_string(
+        "ID;PWXL;N;EBB;Y2;X6\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"DataA1\"\n"
+        "C;Y1;X6;K\"DataB1\"\n"
+        "C;Y2;X1;K\"Adec\"\nC;Y2;X2;K\"Adec\"\nC;Y2;X3;K1\nC;Y2;X4;K\"_\"\nC;Y2;X5;K\"hfoo\"\nC;Y2;X6;K\"hpea\"\nE\n");
+    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
+    erw_begin("f map foot|f spot foot|f map|f spot|map foot|map|spot foot|spot|");
+    edict_t *rider = alloc_test_unit(ERW_FOOT, ERW_IN.x, ERW_IN.y);
+    rider->svflags |= SVF_MONSTER;
+    rider->stand = unit_stand;
+    rider->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','d','e','c'), .level = 1);
+    abilityitem_t item = S_AbilityItem(MAKEFOURCC('A','d','e','c'));
+    spellTarget_t const at = { .type = SPELL_TARGET_NONE };
+    T_ASSERT(S_AbilityMessage(rider, A_EXECUTE, &MAKE(abilityCall_t, .item = &item, .target = &at)));
+    erw_end();
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+}
+
+/* A unit no event tells of. */
 TEST(wc3_enter_region_ways, an_unannounced_unit_enters_in_the_frame_it_is_made) {
     erw_begin("f map foot|f spot foot|map foot|spot foot|");
     T_NOT_NULL(SP_SpawnAtLocationNoBirth(ERW_FOOT, 0, &ERW_IN));

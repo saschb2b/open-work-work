@@ -1,6 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../skills/s_skills.h"
+#include "jass/jass.h"
 
 #define BZ_AEXH MAKEFOURCC('A', 'e', 'x', 'h') // rawcode; Exhume Corpses (TFT Meat Wagon)
 #define BZ_EXH_AMEL MAKEFOURCC('A', 'm', 'e', 'l') // rawcode; corpse-load fixture, distinct from unity-build skill macros
@@ -10,6 +11,7 @@
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);
 void setup_test_world(void);
+bool run_test_jass(cstring_t src);
 slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
 
@@ -84,6 +86,41 @@ static edict_t *corpse_cargo_thinker(edict_t *wagon) {
     return NULL;
 }
 
+
+/* #3045: 1.29.2's region filter sees the dug-up unit alive, the action its corpse inside the wagon (enter-ways.j). */
+TEST(wc3_spell, exhume_corpse_enters_regions_alive_in_the_filter) {
+	exhFix_t fix;
+	exh_setup(&fix);
+	level.started = level.scriptsStarted = true;
+	T_ASSERT(run_test_jass(
+		"globals\n  real exh_filter = -1.0\n  real exh_action = -1.0\nendglobals\n"
+		"function exh_see takes nothing returns boolean\n"
+		"  set exh_filter = GetUnitState(GetFilterUnit(), UNIT_STATE_LIFE)\n"
+		"  return true\n"
+		"endfunction\n"
+		"function exh_enter takes nothing returns nothing\n"
+		"  set exh_action = GetUnitState(GetEnteringUnit(), UNIT_STATE_LIFE)\n"
+		"endfunction\n"
+		"function exh_verify takes nothing returns nothing\n"
+		"  call BJassAssert(exh_filter > 0.0, \"life in the filter \" + R2S(exh_filter))\n"
+		"  call BJassAssert(exh_action == 0.0, \"life in the action \" + R2S(exh_action))\n"
+		"endfunction\n"
+		"function main takes nothing returns nothing\n"
+		"  local region r = CreateRegion()\n"
+		"  local trigger t = CreateTrigger()\n"
+		"  call RegionAddRect(r, Rect(-900.0, -900.0, 900.0, 900.0))\n"
+		"  call TriggerRegisterEnterRegion(t, r, Filter(function exh_see))\n"
+		"  call TriggerAddAction(t, function exh_enter)\n"
+		"endfunction\n"));
+	S_RunAbilityUpdates(fix.wagon);
+	exh_tick(2000);
+	T_EQ(exh_corpse_count(fix.wagon), 1);
+	G_RunEvents();
+	jass_callbyname(level.vm, "exh_verify", false);
+	if (jass_rterror_pending(level.vm)) fprintf(stderr, "t_exhume: %s\n", jass_rterror_message(level.vm));
+	T_ASSERT(!jass_rterror_pending(level.vm));
+	exh_done(&fix);
+}
 
 TEST(wc3_spell, exhume_registers_passive_update_procedure) {
 	abilityitem_t item = S_AbilityItem(BZ_AEXH);

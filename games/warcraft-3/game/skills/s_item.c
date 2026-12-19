@@ -1563,6 +1563,7 @@ BZ_ABILITY_PROC(CAbilityItemRebirth) {
     reborn = SP_SpawnAtLocation(unit_id, picker->s.player, &rune->s.origin2);
     if (!reborn) return false;
     G_ActivateUnitFood(reborn);
+    G_PublishSummonEvents(picker, reborn); /* 1.29.2 tells of it as a summon (enter-ways.j, case "rune") */
     G_SpawnAbilityEffectTarget(call->item->code, WC3_EFFECT_TARGET, 0, reborn, NULL, true);
     return true;
 }
