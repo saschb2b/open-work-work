@@ -1303,7 +1303,7 @@ void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y) {
         return;
     }
     uint32_t index = (uint32_t)floorf(state->visualScroll + row);
-    if (index < state->count) {
+    if (index < state->count && state->items[index].kind != UI_MAP_ITEM_NOTE) {
         char command[128];
         uiMapListItem_t const *item = &state->items[index];
         bool const map_list = !control->SelectCommand[0] || !strncmp(control->SelectCommand, "menu_lan_select", 15);

@@ -180,6 +180,11 @@ edges, and a cut line (`UILABEL_CUT_AT_WRAP`) keeps the letter across the edge f
 multiboard cell ([multiboard cells](../games/warcraft-3/multiboard-and-texttag.md#hud)). A v68 client would drop that
 letter whole.
 
+Protocol version 81 adds `entityState_t.look_at`: what a part of the model points at, as an entity number or a packed
+ground point (`LookAtPackPoint`), 0 for nothing. The game fills it per viewer and leaves a target the viewer cannot see
+out; the client resolves it to a place each drawn frame, and the game's renderer decides which part turns and how
+([turret heads](../games/warcraft-3/turret-heads.md)).
+
 Protocol version 68 adds `EF_FRAME_CLOCK`: the entity's `frame` runs forward and loops within its sequence, so the
 renderer advances it between two snapshots and reads a smaller newer sample in the same sequence as a loop, not a step
 back. The game sets it only while the animation runs ([doodad animation](../games/warcraft-3/doodad-animation.md#render-rate-frames));
@@ -217,6 +222,12 @@ it overflowed). The rest of this section applies to `NA_IP`.
   numbers, so after a UDP lobby started the game each side dropped the other's packets as stale and startup deadlocked
   (`client_session.connection_reply_restarts_sequenced_netchan`, `server_net.udp_lobby_to_game_restarts_both_netchans`,
   `server_net.udp_same_port_reconnect_restarts_server_netchan`).
+  A restart also drops what the client had queued, so anything sent once per session is sent again. An EOS connect
+  carries no attempt number: one repeated before a slow relay brought the first answer restarts the session after the
+  lobby setup. The guest's `mapready` was lost with it and never repeated, and the host could not start ("does not have
+  the map yet"). `CL_MapTransferSession` forgets the confirmation, the setup that answers the new `new` confirms again,
+  and the host announces it once (`client_session.a_repeated_connection_reply_confirms_the_lobby_map_again`,
+  `server_net.eos_map_transfer_sends_the_map_one_p2p_packet_per_piece`).
 - **Two streams.** `netchan.message` is unreliable: snapshots, sounds, layouts are sent once. `netchan.reliable` is resent
   whenever a later packet is acknowledged without it. Live configstrings (`SV_QueuePendingConfigStrings`) use it, so a lost
   datagram can no longer lose a unit name or image; the client uses it for `nodelta`. One reliable batch is in flight at a

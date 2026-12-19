@@ -736,6 +736,24 @@ TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
     }
 }
 
+/* Fix (#2895): a unit portrait took the menus' 3/5 and was drawn up to 18% too large. Retail 1.29.2 spreads the
+ * authored angle over the diagonal of the portrait's own rectangle: the focal lengths of seven cameras (20 to 120
+ * degrees) in three rectangles fit height / diagonal to 0.2% (tools/parity/probes/portrait-frame.j). */
+TEST(mdx_ui, portrait_camera_fov_spans_the_diagonal_of_its_rectangle) {
+    struct { float w, h, focal; } const retail[] = { { 115, 109, 260.22f }, { 180, 171, 407.50f }, { 162, 154, 367.12f } };
+    float const fov = 34.4f * (float)M_PI / 180.0f;
+    uint32_t const saved = tr.viewDef.rdflags;
+    tr.viewDef.rdflags = RDF_PORTRAIT;
+    FOR_LOOP(i, sizeof(retail) / sizeof(*retail)) {
+        float const up = atanf(retail[i].h * 0.5f / retail[i].focal), side = atanf(retail[i].w * 0.5f / retail[i].focal);
+        T_FEQ(fabsf(mdx_camera_edge(fov, retail[i].w / retail[i].h, up, 0).y), 1.0f, 0.005f);
+        T_FEQ(fabsf(mdx_camera_edge(fov, retail[i].w / retail[i].h, 0, side).x), 1.0f, 0.005f);
+    }
+    /* A transmission's square portrait. */
+    T_FEQ(fabsf(mdx_camera_edge(fov, 1.0f, fov * 0.5f / sqrtf(2.0f), 0).y), 1.0f, 0.001f);
+    tr.viewDef.rdflags = saved;
+}
+
 #include "tests/test_mdx_ui_stand.inc"
 #include "tests/test_mdx_ui_portrait.inc"
 #include "tests/test_mdx_ui_weather_blend.inc"
@@ -743,5 +761,6 @@ TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
 #include "tests/test_mdx_ui_weather_emitters.inc"
 #include "tests/test_mdx_ui_particle_priority.inc"
 #include "tests/test_mdx_ui_particle_draw_order.inc"
+#include "tests/test_mdx_ui_particle_depth.inc"
 #include "tests/test_mdx_ui_particle_plane_zero.inc"
 #include "tests/test_mdx_ui_particle_tail_uv.inc"

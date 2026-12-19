@@ -141,6 +141,7 @@ void CL_ClearState(void) {
      * netchan (SV_Map rebuilds lobby slots, SV_DirectConnect a same-port reconnect); keeping the old sequence numbers
      * made each side drop the other's packets as stale and deadlocked the UDP lobby-to-game start. */
     Netchan_Reset(&cls.netchan);
+    CL_MapTransferSession();
 }
 
 /* Forward declarations for UI callbacks */
@@ -2247,6 +2248,38 @@ TEST(client_session, connection_reply_restarts_sequenced_netchan) {
     msg.cursize = Netchan_BuildPacket(&server, packet, sizeof(packet));
     T_ASSERT(Netchan_Process(&cls.netchan, &msg));
     cl_connect_attempt = old_attempt;
+    re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+/* An EOS connect carries no attempt, so one repeated before a slow relay brought the first answer gets a second
+ * client_connect, after the lobby setup. The new session confirms the lobby map again, and once only. */
+TEST(client_session, a_repeated_connection_reply_confirms_the_lobby_map_again) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    netadr_t host;
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestRegisterMap;
+    T_ASSERT(NET_StringToAdr("eos:0002aaaaaaaaaaaaaaaaaaaaaaaaaaaa", 0, &host));
+    cls.netchan.remote_address = host, cls.state = ca_connecting;
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    CL_RejoinSelect(NULL);
+    CL_MapTransferReset();
+    FOR_LOOP(i, 2) {
+        uint8_t bytes[128];
+        sizeBuf_t oob = { .data = bytes, .maxsize = sizeof(bytes) };
+        MSG_WriteLong(&oob, -1); MSG_WriteString(&oob, "client_connect " BZ_XSTR(BZ_PROTOCOL_VERSION));
+        CL_ConnectionlessPacket(&host, &oob);
+        FOR_LOOP(j, 2) CL_MapTransferLobby("Maps/Transport.w3m"); /* the setup "new" asks for, and a later broadcast */
+        cls.netchan.message.readcount = 0;
+        T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
+        T_STREQ(MSG_ReadString2(&cls.netchan.message), "new");
+        T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
+        T_ASSERT(!strncmp(MSG_ReadString2(&cls.netchan.message), "mapready ", 9));
+        T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
+    }
+    CL_MapTransferReset();
     re.RegisterMap = old_register_map;
     memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
 }

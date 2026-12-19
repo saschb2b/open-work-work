@@ -59,7 +59,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 background music, `Music.slk`/skin lookup, `svc_music`, optional FFmpeg streaming | [docs/games/warcraft-3/music.md](games/warcraft-3/music.md) |
 | WC3 Phoenix summon, Phoenix Fire, self-damage, Egg rebirth and verification | [docs/games/warcraft-3/phoenix.md](games/warcraft-3/phoenix.md) |
 | WC3 Naga Sea Witch Tornado summon, damage/slow/spin/wander and lifecycle | [docs/games/warcraft-3/tornado.md](games/warcraft-3/tornado.md) |
-| WC3 MDX material filter ordering, layered composition and HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
+| WC3 MDX material filter ordering, layered composition, draw order of a portrait's layers and particles, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
 | WC3 race-specific area targeting decal and transient green object preview | [docs/games/warcraft-3/area-targeting-preview.md](games/warcraft-3/area-targeting-preview.md) |
 | WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals, `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
 | WC3 custom doodad `.w3d` models, animation ownership and Rexxar Forcewall presentation | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
@@ -162,7 +162,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 gathering, immobile units, construction HUD, overhead bars | [docs/games/warcraft-3/economy-and-unit-presentation.md](games/warcraft-3/economy-and-unit-presentation.md) |
 | How long a chop and a gold or lumber trip take, measured against 1.29.2 | [docs/games/warcraft-3/harvest-timing.md](games/warcraft-3/harvest-timing.md) |
 | When a Haunted or Entangled Gold Mine pays an Acolyte's or a Wisp's gold, measured against 1.29.2 | [docs/games/warcraft-3/haunted-and-entangled-mine-income.md](games/warcraft-3/haunted-and-entangled-mine-income.md) |
-| WC3 3D unit portraits: `_Portrait.mdx` scope/case resolution, `CAMS` skip, `animProps` & `Stand` fallback, vertex tinting, portrait light (1.29.2 measured) | [docs/games/warcraft-3/unit-portraits.md](games/warcraft-3/unit-portraits.md) |
+| WC3 3D unit portraits: `_Portrait.mdx` scope/case resolution, `CAMS` skip, `animProps` & `Stand` fallback, vertex tinting, portrait light and framing (1.29.2 measured) | [docs/games/warcraft-3/unit-portraits.md](games/warcraft-3/unit-portraits.md) |
 | WC3 hit points and mana under the portrait: invulnerable buildings, text too wide for the portrait | [docs/games/warcraft-3/portrait-hit-points.md](games/warcraft-3/portrait-hit-points.md) |
 | WC3 neutral shops, patrons, item/mercenary stock and purchase/pawn flow | [docs/games/warcraft-3/neutral-shops.md](games/warcraft-3/neutral-shops.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
@@ -230,6 +230,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 player-wide ability availability, stock training gates, disable lifecycle, and persistence | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 food/supply ownership, training reservations, provider lifecycle, upkeep income | [docs/games/warcraft-3/food-and-upkeep.md](games/warcraft-3/food-and-upkeep.md) |
 | WC3 Hero death line ("... has fallen."): who reads it, when, its race variants (measured in 1.29.2) | [docs/games/warcraft-3/hero-death-message.md](games/warcraft-3/hero-death-message.md) |
+| WC3 "Select Target" line while a command waits for its target, and how errors replace it (measured in 1.29.2) | [docs/games/warcraft-3/select-target-hint.md](games/warcraft-3/select-target-hint.md) |
 | WC3 Hero death persistence, Altar revival lifecycle and the Tavern's instant revival (Awaken) | [docs/games/warcraft-3/hero-revival.md](games/warcraft-3/hero-revival.md) |
 | WC3 hero tokens: the free first hero of a melee game at an altar or Tavern, its cancel and tooltip | [docs/games/warcraft-3/hero-tokens.md](games/warcraft-3/hero-tokens.md) |
 | WC3 Rally producer state, Smart handoff, target lifetime, JASS getters | [docs/games/warcraft-3/rally-points.md](games/warcraft-3/rally-points.md) |
@@ -252,6 +253,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Attack reaction delay: the random `ReactionDelay` wait before an Attack order acts, which orders wait, the probes | [docs/games/warcraft-3/attack-reaction-delay.md](games/warcraft-3/attack-reaction-delay.md) |
 | Fleeing a hit: a unit that cannot answer a hit takes an Attack order 300 straight away from the hitter; who runs, the probes | [docs/games/warcraft-3/flee-when-hit.md](games/warcraft-3/flee-when-hit.md) |
 | Unit facing: the gameplay facing (`edict_t.facing`) and the drawn one (`s.angle`, `GetUnitFacing`), the `orientInterp` curve and its exe addresses | [docs/games/warcraft-3/unit-facing.md](games/warcraft-3/unit-facing.md) |
+| Turret heads: which units turn the model bone `bone_turret` to their target, how fast, `entityState_t.look_at` and its exe addresses | [docs/games/warcraft-3/turret-heads.md](games/warcraft-3/turret-heads.md) |
 | Formation movement: the player's on/off preference (minimap button, Alt-F), Alt flipping one order, the Options toggle row | [docs/games/warcraft-3/formation-movement.md](games/warcraft-3/formation-movement.md) |
 | Formation ranks: where each UnitData formation rank of a mixed group stands (melee in front), columns, rank gap, centre, measured in 1.29.2 | [docs/games/warcraft-3/formation-ranks.md](games/warcraft-3/formation-ranks.md) |
 | How two groups crossing head-on pass each other: the side a blocked walker takes, measured against 1.29.2 | [docs/games/warcraft-3/group-crossing.md](games/warcraft-3/group-crossing.md) |

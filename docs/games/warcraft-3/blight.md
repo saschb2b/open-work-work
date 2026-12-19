@@ -65,6 +65,11 @@ Measured in 1.29.2 with `tools/parity/probes/blight-grid.j` (packed as below; bo
 
 From n = 3 these are the integer midpoint circle (`d = 1 - n`), corner for corner. Blight Growth paints through
 `SetBlight`'s rule, so stock 64-unit steps reach a new ring of corners every second step, as `create-blight.j` shows.
+**Clearing leaves the north row** from n = 3 on: `SetBlight(..., false)` and a dispel take every row but the
+northernmost, so a hole ends 128 short of its circle to the north. n = 2 clears all of its rows
+(`blight-growth-death.j`'s grids for n 2, 3, 4 and 6; `G_BlightTopRow`,
+[#2726](https://github.com/saschb2b/open-work-work/issues/2726)).
+
 Not measured: `SetBlightRect` (it takes the corners inside the rectangle), map-authored Blight (read by the same rule),
 and Dispel Magic's radius (`G_DispelBlightRadius` takes `SetBlight`'s circle).
 
@@ -78,6 +83,26 @@ and Dispel Magic's radius (`G_DispelBlightRadius` takes `SetBlight`'s circle).
 - `Duration`: seconds between expansion steps.
 
 The unit stores the concrete alias, current radius, and next expansion deadline in its `blightGrowth_t` component (`G_GetBlightGrowth`, attached with `G_AddBlightGrowth(ent)`). The state is initialized on unit bind/ability add, cleared on ability removal/unit removal, and uses the restored simulation clock. Per-player `SetPlayerAbilityAvailable` suppression stops expansion without deleting existing Blight; when availability returns, an overdue step may happen immediately, matching Warsmash's disabled-tick behavior.
+
+### The steps of a frame
+
+A script sees every step up to its own moment, one due at that very moment included: `IsPointBlighted` in a timer
+0.16 s after a Ziggurat's creation reads its third step. `blight-growth-clock.j` looks, removes the Ziggurat and asks
+for another one after 12 delays, and all 132 rows match. Steps ran in the unit update behind the frame's timers until
+[#2726](https://github.com/saschb2b/open-work-work/issues/2726): at 0.5 s a removed Ziggurat had grown to 384 where
+1.29.2 had 448, and the one created in its place, which needs Blight, was moved to what it found ((-160,1696) instead
+of (-288,1824)). The steps now run between the frame's timers with the attacks' hits (`S_BlightFrameDeadline`,
+`skills/s_hit_clock.c`). A unit `RemoveUnit` took gets no further step in that frame. Pausing a unit does not stop its
+growth. The test is `games/warcraft-3/game/tests/t_blight_growth_clock.c`.
+
+### A dead source
+
+A structure that dies grows on to its Area, and a dead Farm or Town Hall dispels on, until it is removed. Ours stopped
+where it died, so an Undead base razed early left less Blight. A dead source no longer protects its Blight from a
+dispel. Measured with `blight-growth-death.j`: a Ziggurat and a Farm killed after 0.1 s, and a Farm made beside a
+full-grown Ziggurat that had just died. Its two rows at 0.8 s differ, where a step and a tick of a periodic timer fall
+together: the one-shot timers of `blight-growth-clock.j` see such a step. Not measured: a site killed before it is
+finished, which lays none here.
 
 The implementation intentionally does not erase Blight when the source dies or disappears. `Abli` paints world state; removal is an explicit Blight operation, not reference-counted aura teardown.
 
@@ -135,6 +160,8 @@ Each row walks `IsPointBlighted` along the four axes from a point and gives the 
   frame, then one more corner every 0.16 s.
 - **`create-dispel-grid.j`**: every 32-unit cell round Blight Dispel structures, `SetBlight(..., false)` and
   `SetBlightPoint(..., false)` ([Blight Dispel keeps a living source's Blight](#blight-dispel-keeps-a-living-sources-blight)).
+- **`blight-growth-clock.j`**, **`blight-growth-death.j`**: [the steps of a frame](#the-steps-of-a-frame) and
+  [a dead source](#a-dead-source), both with `python3 tools/oww.py parity NAME --ensure`.
 - **`blight-grid.j`**: the tiles `SetBlight` radii 0 to 1200 and `SetBlightPoint` blight, on and off a corner, at a corner on each side of world 0 ([What one corner covers](#what-one-corner-covers)). It has its own `main`, so it is packed with `maptool -script` as above, without a splice.
 
 ## Placement and regeneration

@@ -4348,5 +4348,20 @@ TEST(server_net, eos_map_transfer_sends_the_map_one_p2p_packet_per_piece) {
     SV_ParseClientMessage(&cls.netchan.message, joiner);
     T_STREQ(joiner->map_ready_path, XFER_MAP);
     T_ASSERT(SV_LobbyMapsReady());
+    /* A guest whose session restarted confirms the map it now has again: news to the lobby only when the first
+     * confirmation was lost with the old session. */
+    FOR_LOOP(heard, 2) {
+        if (!heard) joiner->map_ready_path[0] = '\0';
+        test_client_stubs_set_fs_root(xfer.joiner);
+        SZ_Clear(&cls.netchan.message);
+        CL_MapTransferSession();
+        CL_MapTransferLobby(XFER_MAP);
+        test_client_stubs_set_fs_root(xfer.host);
+        cls.netchan.message.readcount = 0;
+        xfer.other = 0;
+        SV_ParseClientMessage(&cls.netchan.message, joiner);
+        T_STREQ(joiner->map_ready_path, XFER_MAP);
+        T_EQ(xfer.other > 0, !heard);
+    }
     xfer_end();
 }

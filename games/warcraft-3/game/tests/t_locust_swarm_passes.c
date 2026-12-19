@@ -47,7 +47,7 @@ TEST(wc3_locust_swarm_passes, one_bite_a_pass_and_home_after_the_third) {
     abilityitem_t item = S_AbilityItem(MAKEFOURCC('A','U','l','s'));
     edict_t *caster, *foe, *locust;
     uint32_t bites = 0, heals = 0, bites_at_heal = 0, attacking_bites = 0;
-    float life, lord, first_heal = 0.0f, bitten = 0.0f, widest = 0.0f;
+    float life, lord, first_heal = 0.0f, widest = 0.0f;
     reset_entities(); setup_test_world(); level.time = 1000; memset(level.alliances, 0, sizeof(level.alliances));
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman; /* players 0 and 1 are enemies */
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
@@ -67,7 +67,7 @@ TEST(wc3_locust_swarm_passes, one_bite_a_pass_and_home_after_the_third) {
         if (!(locust = lsp_locust())) continue;
         widest = MAX(widest, Vector2_distance(&locust->s.origin2, &caster->s.origin2));
         if (foe->health.value < life - 0.5f) {
-            bites++, bitten += life - foe->health.value;
+            bites++;
             if (G_GetLocustMember(locust)->state == 2u) attacking_bites++; /* still on its target after the bite */
         }
         if (caster->health.value > lord + 0.5f && !heals++) first_heal = caster->health.value - lord, bites_at_heal = bites;

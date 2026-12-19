@@ -39,6 +39,7 @@ void G_ActorRestoreAttack(edict_t *ent); /* s_harvest_lumber.c: a Hero morph's w
 void attack_ranged(edict_t *ent);          /* s_attack.c */
 void S_RevealShot(edict_t const *attacker, edict_t const *target);
 void attack_ground_cooldown(edict_t *ent); /* s_attack.c */
+void S_CustomizeAttackAim(uint32_t player, edict_t const *ent, entityState_t *state); /* s_attack.c: state->look_at */
 void harvest_walkback(edict_t *ent);       /* s_harvest_lumber.c */
 void harvestgold_minegold(edict_t *ent);   /* s_goldmine.c */
 void harvestgold_walkback(edict_t *ent);   /* s_goldmine.c */
@@ -935,6 +936,8 @@ void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
+float S_SelfDestructReach(edict_t const *caster, edict_t const *target, float full);
+bool S_SelfDestructAimsAtGround(edict_t const *caster, edict_t const *target);
 bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range);
 bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area);
 bool S_SpellCasterSees(edict_t const *caster, edict_t const *unit);
@@ -986,6 +989,8 @@ void unit_stand_channel(edict_t *self); /* m_unit.c: the stand a channel holds i
 bool S_SpellIsCasting(edict_t const *unit);
 bool S_SpellIsItemApproach(edict_t *goal);
 float S_SpellCorpseReach(edict_t *caster);
+bool S_SpellApproachArrived(edict_t *caster, uint32_t code);
+bool S_SpellStraightApproach(edict_t *caster, vec2_t *end);
 bool S_SpellIsHeld(edict_t const *unit); /* a morph holds its order to the end of its Dur */
 void S_SpellCancelChannel(edict_t *caster);
 edict_t *S_SpellIdentityThinker(edict_t *owner, uint32_t code, edict_t *target);

@@ -1,5 +1,6 @@
 /* The EOS adapter's offline tests (test-eos-service), included by common/online_eos.c under BZ_TESTS: they
  * reach its file-static state, so they cannot live in a test file of their own. */
+#include <SDL2/SDL.h>
 #include "shared/test.h"
 #include "server/server.h"
 static bool online_test_sdk;
@@ -211,6 +212,34 @@ TEST(online_service, server_and_client_admit_only_their_lobby_peers) {
     T_NULL(Online_Peer(other, NS_SERVER)); /* departed member */
     online.lobby[0] = 0; T_NULL(Online_Peer(owner, NS_SERVER));
     memcpy(&online, saved, sizeof(online)); free(saved);
+}
+
+/* The live rejoin check kills a guest and starts it again. Both processes need one home, the SDK's Device ID in it
+ * included, or the second signs in as a stranger the host never admits; and a stranger is named at sign-in. */
+static bool Online_LiveHome(void);
+static bool Online_LiveSameGuest(bool returning);
+TEST(online_service, restarted_live_guest_keeps_its_home_and_identity) {
+    PATHSTR old_home, home, old_data;
+    cstring_t const data = SDL_getenv("XDG_DATA_HOME");
+    EOS_ProductUserId const user = online.user;
+    if (!Online_TestSDK()) return;
+    strlcpy(old_home, FS_HomePath(), sizeof(old_home));
+    strlcpy(old_data, data ? data : "", sizeof(old_data));
+    strlcpy(home, Test_TempPath("eos-guest"), sizeof(home));
+    T_EQ(Test_FreshDir(home), 0);
+    SDL_setenv("OWW_EOS_TEST_HOME", "", 1);
+    T_ASSERT(!Online_LiveHome()); /* no worker, no shared home */
+    SDL_setenv("OWW_EOS_TEST_HOME", home, 1);
+    T_ASSERT(Online_LiveHome());
+    T_STREQ(FS_HomePath(), home); T_STREQ(SDL_getenv("XDG_DATA_HOME"), home);
+    online.user = EOS_ProductUserId_FromString("0123456789abcdef0123456789abcde1");
+    T_ASSERT(!Online_LiveSameGuest(true)); /* nothing kept yet */
+    T_ASSERT(Online_LiveSameGuest(false)); T_ASSERT(Online_LiveSameGuest(true));
+    online.user = EOS_ProductUserId_FromString("0123456789abcdef0123456789abcde2");
+    T_ASSERT(!Online_LiveSameGuest(true));
+    online.user = user;
+    SDL_setenv("OWW_EOS_TEST_HOME", "", 1); SDL_setenv("XDG_DATA_HOME", old_data, 1);
+    FS_SetHomeDirectory(old_home);
 }
 
 /* Online_Join refuses a guest whose installed copy of the lobby map differs from the host's, and a map path the

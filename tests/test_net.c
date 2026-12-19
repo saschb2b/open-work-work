@@ -4331,6 +4331,35 @@ TEST(net, entity_delta_preserves_hover_value) {
     T_EQ(out.hover_value, 12501);
 }
 
+/* What a model part points at (#2900): an entity by number or a ground point to 2 units, gone again when it ends. It
+ * costs its four bytes when it changes, not while it stays. */
+TEST(net, entity_delta_carries_what_a_model_part_points_at) {
+    vec2_t const corner = { -30720.0f, 30719.0f };
+    uint32_t const targets[] = { 0, 32767, 32767, LookAtPackPoint(&corner), 0 };
+    entityState_t from = { .number = 9, .model = 1 }, seen = from;
+    uint32_t sizes[5];
+    FOR_LOOP(i, 5) {
+        uint8_t buf[256];
+        sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+        entityState_t const to = { .number = 9, .model = 1, .frame = 10 + i, .look_at = targets[i] };
+        uint32_t bits = 0;
+        MSG_WriteDeltaEntity(&sb, &from, &to, true);
+        sizes[i] = sb.cursize;
+        sb.readcount = 0;
+        int const number = MSG_ReadEntityBits(&sb, &bits);
+        MSG_ReadDeltaEntity(&sb, &seen, number, bits);
+        T_EQ(seen.look_at, targets[i]);
+        T_EQ(sb.readcount, sizes[i]);
+        from = to;
+    }
+    T_ASSERT(sizes[1] >= sizes[0] + 4);
+    T_EQ(sizes[2], sizes[0]);
+    vec2_t const named = LookAtPoint(targets[3]);
+    T_ASSERT(targets[3] & LOOK_AT_POINT);
+    T_FEQ(named.x, corner.x, 2.0f);
+    T_FEQ(named.y, corner.y, 2.0f);
+}
+
 TEST(net, entity_delta_preserves_destructable_presentation_image) {
     uint8_t buf[256];
     sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));

@@ -9,6 +9,7 @@ void G_StartAuthoredUnitDeath(edict_t *unit);
 bool G_UnitHasAuthoredDeath(edict_t const *unit);
 bool G_ModelHasAnimations(uint32_t modelindex);
 bool G_UnitLacksDeathClip(edict_t const *unit);
+void G_PlayDeathSpell(edict_t *unit);
 void G_UnitDeathClearActiveState(edict_t *unit);
 bool G_UnitBlowsUp(edict_t const *unit);
 bool G_ArmArtilleryBlast(edict_t *victim);

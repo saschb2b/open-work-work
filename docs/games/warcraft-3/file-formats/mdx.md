@@ -153,6 +153,14 @@ The shared particle renderer predates the MDX path and its `BLEND_MODE_ADD`/`BLE
 
 This matters directly for building-damage effects: their fire model can contain both emissive/additive flame particles and ordinary blended smoke. Treating every PRE2 emitter as additive causes grey smoke textures to brighten the framebuffer and appear pale or white.
 
+### Squirt keys of skipped sequences
+
+A squirt emitter's `EmissionRate` keys are bursts: each key fires its count once as the clip passes it. Only keys
+inside the playing sequence count. All sequences share one timeline, so a switch from `Stand` (5667–7000) to `Death`
+(36667–40000) jumps over every clip between. `GoblinSapper.mdx` keeps its blast in `Death Spell` (16667–19000), and
+the jump fired it, so a killed Sapper flashed where 1.29.2's only bleeds (#2915). `mdx_key_in_playing_sequence` in
+`r_mdx_particles.c` drops those keys. Test: `renderer_model.squirt_keys_of_a_skipped_sequence_do_not_fire`.
+
 ## Ribbon Emitters (`RIBB`)
 
 `RIBB` is not a geoset and not PRE2 tails. GhostWolf: *emitters that emit lines, which are all connected together to form a ribbon of quads* ([Hive MDX spec](https://www.hiveworkshop.com/threads/mdx-specifications.240487/)). Magos: the strip has length 0 until the node moves.

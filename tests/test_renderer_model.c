@@ -42,6 +42,12 @@ cparticle_t *R_SpawnParticle(void) {
     emitted[emit_count] = (cparticle_t){ .size_value_scale = 1, .size_time_scale = 1 };
     return &emitted[emit_count++];
 }
+static struct { uint32_t id; float distance; } placed[16];
+static uint32_t placed_count;
+void R_PlaceParticles(uint32_t emitter_id, float distance) {
+    T_ASSERT(placed_count < 16);
+    placed[placed_count].id = emitter_id, placed[placed_count++].distance = distance;
+}
 texture_t const *MDLX_GetTexture(mdxModel_t const *model, uint32_t team, uint32_t tex, uint32_t repl, texture_t const *over, uint32_t slot) {
     (void)model; (void)team; (void)tex; (void)repl; (void)over; (void)slot; return NULL;
 }
@@ -1532,6 +1538,42 @@ TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {
     tr.viewDef = saved;
 }
 
+/* In an entity camera's view 1.29.2 orders an emitter as a whole, by its pivot's distance from the eye (#2034). */
+TEST(renderer_model, mdx_emitters_of_an_entity_camera_carry_their_distance) {
+    mdxParticleEmitter_t emitters[2];
+    vec3_t pivots[2] = { {20, 0, 0}, {-20, 0, 0} };
+    mdxModel_t model = { .emitters = emitters, .pivots = pivots, .num_pivots = 2 };
+    renderEntity_t entity = { .frame = 833, .oldframe = 833 };
+    mat4_t matrix;
+    viewDef_t saved = tr.viewDef;
+    vec3_t const eye = tr.scene.eye;
+    FOR_LOOP(i, 2) {
+        emitters[i] = (mdxParticleEmitter_t){ .node.node_id = i, .LifeSpan = 1, .EmissionRate = 50, .Length = 80,
+            .Width = 80, .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1}, .Rows = 1, .Columns = 1,
+            .next = i ? NULL : &emitters[1] };
+        Matrix4_identity(&node_matrices[i]);
+    }
+    Matrix4_identity(&matrix);
+    tr.viewDef.deltaTime = 20; tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
+    emit_count = 0; placed_count = 0;
+    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+    T_EQ(emit_count, 2); T_EQ(placed_count, 2);
+    T_FEQ(emitted[0].distance, 80, 0.01f); T_FEQ(emitted[1].distance, 120, 0.01f); /* wherever in its 80 it starts */
+    T_EQ(emitted[0].rank, 0); T_EQ(emitted[1].rank, 1);
+    T_ASSERT(emitted[0].emitter_id && emitted[1].emitter_id && emitted[0].emitter_id != emitted[1].emitter_id);
+    /* Its bone brings the first one nearer: the living particles are told, under the same key. */
+    uint32_t const first = emitted[0].emitter_id;
+    node_matrices[0].v[12] = 30; emit_count = 0; placed_count = 0;
+    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+    T_EQ(placed[0].id, first); T_FEQ(placed[0].distance, 50, 0.01f);
+    /* A world view has one particle run under every model: no distance, no key. */
+    tr.viewDef.rdflags = 0; emit_count = 0; placed_count = 0;
+    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+    T_EQ(emit_count, 2); T_EQ(placed_count, 0); T_FEQ(emitted[0].distance, 0, 0.0001f); T_EQ(emitted[0].emitter_id, 0);
+    Matrix4_identity(&node_matrices[0]);
+    tr.viewDef = saved; tr.scene.eye = eye;
+}
+
 /* A gate's non-looping Open sequence must not indefinitely respawn PRE2
  * particles after it holds its final frame. Looping Stand effects still work. */
 TEST(renderer_model, mdx_one_shot_emitter_stops_only_after_final_frame_is_held) {
@@ -1568,6 +1610,7 @@ TEST(renderer_model, squirt_cache_keeps_collisions_loops_and_entity_incarnations
     uint8_t storage[sizeof(mdxKeyTrack_t) + sizeof(int) + sizeof(float)] = {0};
     mdxKeyTrack_t *track = (mdxKeyTrack_t *)storage;
     mdxParticleEmitter_t emitter = {0};
+    mdxModel_t model = {0};
     renderEntity_t first = { .number = 4, .generation = 1 };
     /* These entity numbers collide in the original 1,024-slot hash. */
     renderEntity_t second = { .number = 704, .generation = 1 };
@@ -1579,20 +1622,49 @@ TEST(renderer_model, squirt_cache_keeps_collisions_loops_and_entity_incarnations
     memcpy(track->values[0].data, &burst, sizeof(burst));
     emitter.keytracks.EmissionRate = track;
     MDLX_ResetSquirtCache(); tr.viewDef.time = 100;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 0), 0, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&second, &emitter, 0), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 0), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&second, &model, &emitter, 0), 0, 0.001f);
     tr.viewDef.time++;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&second, &emitter, 100), 2, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&second, &model, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 0, 0.001f);
     tr.viewDef.time += 2000;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 0, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 0), 0, 0.001f);
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 0), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
     first.generation++;
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
     MDLX_ResetSquirtCache();
-    T_FEQ(MDLX_TestSquirtCount(&first, &emitter, 100), 2, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&first, &model, &emitter, 100), 2, 0.001f);
+    MDLX_ResetSquirtCache(); tr.viewDef = saved;
+}
+
+/* #2915: a killed Goblin Sapper flashed with Kaboom!'s blast. Its frame goes from Stand (5667) to Death (36667), past
+ * the keys of "death spell" (16733), and every burst in between fired. Only the playing sequence's keys count. */
+TEST(renderer_model, squirt_keys_of_a_skipped_sequence_do_not_fire) {
+    uint8_t storage[sizeof(mdxKeyTrack_t) + 2 * (sizeof(int) + sizeof(float))] = {0};
+    mdxKeyTrack_t *track = (mdxKeyTrack_t *)storage;
+    mdxParticleEmitter_t emitter = {0};
+    mdxSequence_t sequences[] = {
+        { .name = "Stand", .interval = { 100, 200 } },
+        { .name = "Death Spell", .interval = { 300, 400 }, .flags = 1 },
+        { .name = "Death", .interval = { 500, 900 }, .flags = 1 },
+    };
+    mdxModel_t model = { .emitters = &emitter, .sequences = sequences, .num_sequences = 3 };
+    renderEntity_t unit = { .number = 4, .generation = 1 };
+    viewDef_t saved = tr.viewDef;
+    struct { int time; float value; } const keys[] = { { 310, 3.0f }, { 505, 5.0f } };
+
+    track->keyframeCount = 2; track->datatype = TDATA_FLOAT1;
+    memcpy(track->values, keys, sizeof(keys));
+    emitter.keytracks.EmissionRate = track;
+    MDLX_ResetSquirtCache(); tr.viewDef.time = 100;
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 150), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 510), 5, 0.001f); /* Death's own burst, not Death Spell's */
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 150), 0, 0.001f);
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 320), 3, 0.001f);
+    unit.generation++; /* a first sample soon after another sequence's key is no burst either */
+    T_FEQ(MDLX_TestSquirtCount(&unit, &model, &emitter, 501), 0, 0.001f);
     MDLX_ResetSquirtCache(); tr.viewDef = saved;
 }
 
@@ -7559,3 +7631,4 @@ TEST(renderer_model, mdlx_release_ignores_null_model) {
 }
 
 #include "tests/test_renderer_fps_opts.inc"
+#include "tests/test_renderer_aim.inc"

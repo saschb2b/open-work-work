@@ -790,6 +790,13 @@ TEST(renderer_game, unit_alpha_models_draw_after_the_water_alpha_pass) {
     T_ASSERT(test_instance_flush_order > test_unit_alpha_order);
     T_ASSERT(test_instance_end_order > test_instance_flush_order);
 
+    /* An entity camera's model calls for its particles layer by layer (#2034), so no run goes under all of them. */
+    uint32_t const saved_flags = tr.viewDef.rdflags;
+    tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA | RDF_NOWORLDMODEL; test_behind_particles_order = 0;
+    R_DrawAlphaSurfaces();
+    T_EQ(test_behind_particles_order, 0);
+    tr.viewDef.rdflags = saved_flags;
+
     tr.viewDef.entities = saved_entities;
     tr.viewDef.num_entities = saved_num_entities;
     tr.render_phase = saved_phase;

@@ -312,15 +312,36 @@ float LerpRotation(float a, float b, float t) {
     return aneg + (b - aneg) * t;
 }
 
+static vec3_t V_LerpOrigin(centity_t const *ent, float frac) {
+    vec3_t const *p0 = &ent->prev.origin, *p1 = &ent->current.origin;
+    if (p0->x == p1->x && p0->y == p1->y && p0->z == p1->z) return *p1;
+    return (vec3_t){ p0->x + (p1->x - p0->x) * frac, p0->y + (p1->y - p0->y) * frac, p0->z + (p1->z - p0->z) * frac };
+}
+
+/* Where entityState_t.look_at is this frame: the place the named entity is drawn at, so that what points at it follows
+ * smoothly between two snapshots, or the ground point itself. An entity the snapshot does not hold (its removal cleared
+ * the model) is no target. */
+static void V_ResolveLookAt(renderEntity_t *re, uint32_t look_at, float frac) {
+    re->look_at_target = look_at;
+    if (look_at & LOOK_AT_POINT) {
+        re->look_at = LookAtPoint(look_at);
+        return;
+    }
+    centity_t const *target = look_at && look_at < MAX_CLIENT_ENTITIES ? &cl.ents[look_at] : NULL;
+    if (!target || !target->current.model) {
+        re->look_at_target = 0;
+        return;
+    }
+    vec3_t const at = V_LerpOrigin(target, frac);
+    re->look_at = (vec2_t){ at.x, at.y };
+}
+
 /* Rebuild from both samples on cache hits too, so presentation offsets never accumulate or disappear. */
 static void V_PositionEntity(renderEntity_t *re, centity_t const *ent, float frac) {
-    vec3_t const *p0 = &ent->prev.origin, *p1 = &ent->current.origin;
-    if (p0->x == p1->x && p0->y == p1->y && p0->z == p1->z)
-        re->origin = *p1;
-    else
-        re->origin = (vec3_t){ p0->x + (p1->x - p0->x) * frac, p0->y + (p1->y - p0->y) * frac, p0->z + (p1->z - p0->z) * frac };
+    re->origin = V_LerpOrigin(ent, frac);
     re->ground_origin = (vec2_t){ re->origin.x, re->origin.y };
     CL_GamePositionModel(&ent->current, &re->origin);
+    if (ent->current.look_at) V_ResolveLookAt(re, ent->current.look_at, frac);
     re->angle = LerpRotation(ent->prev.angle, ent->current.angle, frac);
     float const s0 = ent->prev.scale, s1 = ent->current.scale;
     /* Entity scale defaults to one; an omitted replacement delta must not
@@ -422,7 +443,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
         /* model2 is a uint16_t and MAX_MODELS bounds the configstring lookup. */
         re2->model = cl.models[ent->current.model2];
         re2->skin = 0; re2->frame = 0; re2->oldframe = 0; re2->scale = 1;
-        re2->name = NULL; re2->number = 0; re2->health = 0;
+        re2->name = NULL; re2->number = 0; re2->health = 0; re2->look_at_target = 0;
         re2->indicator = (color32_t){ 0 };
         re2->flags &= ~RF_BUILDING;
         re2->flags |= RF_NO_SHADOW;
@@ -699,7 +720,7 @@ static void CL_AddEntities(void) {
             if (view_state.num_entities > slot_before && ((state->flags & EF_FRAME_CLOCK) ||
                 cent->prev.origin.x != state->origin.x || cent->prev.origin.y != state->origin.y ||
                 cent->prev.origin.z != state->origin.z || cent->prev.angle != state->angle ||
-                cent->prev.scale != state->scale)) {
+                cent->prev.scale != state->scale || state->look_at)) { /* a still tower aims at a moving target */
                 view_state.moving[view_state.num_moving++] = (viewMovingEntity_t){
                     .entity_index = (uint16_t)ent_idx,
                     .render_slot = (uint16_t)slot_before,
@@ -1094,6 +1115,58 @@ TEST(client_entities, effect_model_over_255_is_independent_of_model2_and_bounded
     cl.models[3] = saved_attachment;
     cl.models[387] = saved_effect;
     cl.viewDef = saved_view;
+}
+
+/* Tower 7 stands still and points at unit 8 (#2900). Its head follows the unit's drawn place in every frame between two
+ * snapshots, also on the frames that reuse the scene; a target outside the snapshot is no target; a ground point needs
+ * no unit. */
+TEST(client_entities, look_at_follows_the_target_between_snapshots) {
+    model_t model = { 0 };
+    viewDef_t const saved_view = cl.viewDef;
+    static renderEntity_t saved_entities[2];
+    centity_t const saved_tower = cl.ents[7], saved_foe = cl.ents[8];
+    model_t *saved_model = cl.models[1];
+    entityState_t *const saved_cursor = cl.cursorEntity;
+    uint32_t const saved_active[] = { cl.num_active, cl.active_entities[0], cl.active_entities[1] };
+    uint32_t const saved_generation = cl.entities_generation, saved_image = cl.cursor_splat.image;
+    vec2_t const spot = { -640.0f, 1282.0f };
+    int const saved_count = view_state.num_entities;
+    memcpy(saved_entities, view_state.entities, sizeof(saved_entities));
+    cl.models[1] = &model, cl.cursorEntity = NULL, cl.cursor_splat.image = 0;
+    cl.ents[7] = (centity_t){ .current = { .number = 7, .model = 1, .look_at = 8 }, .prev = { .number = 7, .model = 1 } };
+    cl.ents[8] = (centity_t){ .current = { .number = 8, .model = 1, .origin = { 300, 40, 0 } },
+                              .prev = { .number = 8, .model = 1, .origin = { 100, 80, 0 } } };
+    cl.active_entities[0] = 7, cl.active_entities[1] = 8, cl.num_active = 2;
+    cl.entities_generation = saved_generation + 1 ? saved_generation + 1 : 1;
+    FOR_LOOP(i, 5) {
+        float const frac = 0.25f * i;
+        cl.viewDef.lerpfrac = frac;
+        view_state.num_entities = 0;
+        CL_AddEntities();
+        T_EQ(view_state.entities[0].look_at_target, 8u);
+        T_FEQ(view_state.entities[0].look_at.x, 100.0f + 200.0f * frac, 0.001f);
+        T_FEQ(view_state.entities[0].look_at.y, 80.0f - 40.0f * frac, 0.001f);
+        T_EQ(view_state.entities[1].look_at_target, 0u);
+    }
+    cl.ents[8].current = cl.ents[8].prev = (entityState_t){ 0 }; /* removed from the snapshot, as CL_ClearEntity does */
+    cl.num_active = 1;
+    if (++cl.entities_generation == 0) cl.entities_generation = 1;
+    view_state.num_entities = 0;
+    CL_AddEntities();
+    T_EQ(view_state.entities[0].look_at_target, 0u);
+    cl.ents[7].current.look_at = LookAtPackPoint(&spot);
+    if (++cl.entities_generation == 0) cl.entities_generation = 1;
+    view_state.num_entities = 0;
+    CL_AddEntities();
+    T_EQ(view_state.entities[0].look_at_target, cl.ents[7].current.look_at);
+    T_FEQ(view_state.entities[0].look_at.x, spot.x, 0.001f);
+    T_FEQ(view_state.entities[0].look_at.y, spot.y, 0.001f);
+    cl.ents[7] = saved_tower, cl.ents[8] = saved_foe;
+    cl.models[1] = saved_model, cl.cursorEntity = saved_cursor, cl.cursor_splat.image = saved_image;
+    cl.num_active = saved_active[0], cl.active_entities[0] = saved_active[1], cl.active_entities[1] = saved_active[2];
+    cl.entities_generation = saved_generation, cl.viewDef = saved_view;
+    memcpy(view_state.entities, saved_entities, sizeof(saved_entities));
+    view_state.num_entities = saved_count, view_state.num_moving = 0, view_state.cached_generation = 0;
 }
 
 TEST(client_entities, omitted_scale_defaults_to_one_in_render_path) {

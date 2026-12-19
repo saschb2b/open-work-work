@@ -1094,8 +1094,8 @@ static void unit_turn_toward(edict_t *self, float target, uint32_t updates) {
      * 0x8b00c0 adds at most the mover's turn speed to its facing, once per update of the timer started at
      * 0x4ee0c0). A tick turns the updates that fall in it, so a turn ends on the update that completes it
      * (unit_turn_lag); it turned 100/30 of a turnRate every tick, which ended every turn on a tick boundary.
-     * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
-     * at all in retail was not read. */
+     * TODO: a map's type with speed and turnRate 0 keeps the half radian a tick it had; 1.29.2 turned one 3 degrees in
+     * 2 s (#2939). Types without speed (structures, wards) never turn (unit_canface). */
     turn = turn > 0.0f ? turn * updates : 0.5f;
 
     /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
@@ -4214,7 +4214,8 @@ static void ai_move_walk(edict_t *ent) {
         }
         if (hop) ent->movement->nav_state = MOVE_NAV_NONE;
         float const before = ent->facing;
-        unit_changeangle(ent);
+        vec2_t end;
+        unit_changeangle_policy(ent, MOVE_AVOID_GENERIC, S_SpellStraightApproach(ent, &end) ? &end : NULL);
 
         if (ent->movement->flow_unreachable &&
             ent->movement->flow_fallback_state == MOVE_FALLBACK_APPLIED) {

@@ -8,6 +8,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_portrait.h"
 #include "hud_unit_art.h"
 #include "hud_ship.h"
 #include "upkeep_notice.h"
@@ -436,18 +437,9 @@ static int InfoPanelIconTypeIndex(cstring_t prefix, cstring_t type, cstring_t *n
 
 static cstring_t InfoPanelThemeIcon(cstring_t prefix, cstring_t type, bool has_upgrade) {
     char key[96];
-    cstring_t texture;
 
     UI_InfoPanelIconSkinKey(prefix, type, has_upgrade, key, sizeof(key));
-    texture = Theme_String(key, NULL);
-    if ((!texture || !*texture) && !strcasecmp(prefix, "Damage") &&
-        !strcasecmp(type, "Spells")) {
-        /* Warsmash only aliases Spells to Magic when the authored Spells skin
-         * field is absent; a custom skin is allowed to provide Spells art. */
-        UI_InfoPanelIconSkinKey(prefix, "Magic", has_upgrade, key, sizeof(key));
-        texture = Theme_String(key, NULL);
-    }
-    return texture;
+    return Theme_String(key, NULL);
 }
 
 static cstring_t ResolveTypedInfoPanelIcon(cstring_t prefix, cstring_t type, bool has_upgrade) {
@@ -499,13 +491,16 @@ cstring_t UI_TestResolveTypedInfoPanelIcon(cstring_t prefix, cstring_t type, boo
  * its tooltip, which reads the unit, already said Fortified. Both read the unit's own defense type now. */
 static cstring_t InfoPanelArmorType(edict_t const *ent) { return defense_type[MIN(ent->unit_state->defense_type, 7u)]; }
 
-#define INFO_PANEL_ARMOR_HERO 5 // defense_type index of "hero"; it, "divine" and "none" have no Neutral armor art in use
+#define INFO_PANEL_ARMOR_HERO 5 // defense_type index of "hero"
+#define INFO_PANEL_ARMOR_DIVINE 6 // defense_type index of "divine"
 
-/* Whether the armor icon takes InfoPanelIconArmor<Type> rather than <Type>Neutral. 1.29.2 probe maps: a unit without an
- * armor upgrade shows the Neutral icon for Small through Normal but the upgradeable key for Hero, Divine and None (a
- * map's skinned InfoPanelIconArmorDivine shows on Element TD's Builder); the Neutral icon was used for every type. */
+/* Whether the armor icon takes InfoPanelIconArmor<Type> rather than <Type>Neutral. 1.29.2, with a map skin replacing
+ * either key or both (tools/parity/probes/armor-icon.j): a unit without an armor upgrade shows the upgradeable key for
+ * Hero and Divine (Element TD's Builder) and the Neutral icon for every other type. None counted as the first two
+ * here, so a Priest got the art with the empty level box (#2919). */
 static bool InfoPanelArmorUpgradeArt(edict_t const *ent, uint32_t upgrade) {
-    return upgrade || ent->unit_state->defense_type >= INFO_PANEL_ARMOR_HERO;
+    uint32_t const type = ent->unit_state->defense_type;
+    return upgrade || type == INFO_PANEL_ARMOR_HERO || type == INFO_PANEL_ARMOR_DIVINE;
 }
 
 #ifdef BZ_TESTS

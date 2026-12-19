@@ -169,6 +169,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Groups crossing](group-crossing.md): how two walkers meeting head-on pass each other.
 - [Unit facing](unit-facing.md): the gameplay facing that turns at `turnRate` and the drawn facing `GetUnitFacing`
   reports, which follows it by the `orientInterp` curve decoded from 1.29.2.
+- [Turret heads](turret-heads.md): towers, wards and rooted Ancients turn their head to what they attack.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
@@ -247,6 +248,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [JASS Timers](jass-timers.md)
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Death Message](hero-death-message.md)
+- [Select Target Hint](select-target-hint.md)
 - [Hero Revival](hero-revival.md)
 - [Hero Tokens](hero-tokens.md)
 - [Sounds](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md)
