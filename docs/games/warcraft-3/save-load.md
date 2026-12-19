@@ -733,7 +733,7 @@ Version 63 removes the redundant construction `active` flag: the record exists o
 
 Version 62 introduced serialization that writes the complete allocated record for every lifecycle pool, including scalar fields that have no fixup descriptor. Edict pool pointers are cleared from the raw edict record. The loader allocates fresh slots and fixes `F_EDICT` references after all entity records exist. It rejects duplicate owners, inactive owners, out-of-range indexes and invalid pool counts. Version 61's partial field streams and omitted pools cannot be loaded. See [pooled entity state](pooled-entity-state.md) for allocation and access rules.
 
-Version 59 adds Stop guard movement state to the entity record: `guard_position` and one `guard_state` enum (`NONE`, `IDLE`, `COMBAT`, or `RETURNING`). The exact-version guard rejects earlier saves because their entity records lack these fields.
+Version 59 adds guard movement state to the entity record: `guard_position` and one `guard_state` enum (`NONE`, `COMBAT` 2 or `RETURNING` 3; 1 was `IDLE`, a Stop's place, until [#3014](guard-position.md) and loads as no place). The exact-version guard rejects earlier saves because their entity records lack these fields.
 
 Version 41 persists region and region-event handle generations and exhaustion state. This keeps each recycled handle's `GetHandleId` unique during a session and stable across save/load. The exact-version guard rejects version 40 saves as well as earlier versions.
 

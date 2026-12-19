@@ -2303,7 +2303,7 @@ static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t 
 }
 
 /* Command-card casts bypass G_IssueUnit*Order, so report the accepted spell
- * order to innate owners such as Stop's guard point the same way. */
+ * order to innate owners such as Stop's guard position the same way. */
 static void spell_order_accepted(edict_t *caster, ability_t const *spell) {
     S_UnitAbilityOrderAccepted(caster, spell->orders && *spell->orders ? *spell->orders : spell->classname);
 }
@@ -2952,6 +2952,7 @@ void S_SpellCommitRelocation(edict_t *unit, vec2_t const *position) {
     if (unit->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(unit);
     G_UnitPositionChanged(unit, &old_position);
+    G_GuardRelocated(unit);
 }
 
 /* Standard relocation presentation used by Mass Teleport/Way Gate: SpecialArt

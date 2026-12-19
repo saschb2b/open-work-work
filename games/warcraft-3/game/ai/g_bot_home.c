@@ -74,15 +74,14 @@ bool G_BotGuardRemoved(edict_t const *unit) {
 }
 
 static bool G_BotDropHome(edict_t *unit);
-static bool G_BotSpawnGuard(edict_t *unit) {
+static bool G_BotUnscripted(edict_t *unit) {
     if (!G_BotUnitAlive(unit) || unit->s.player >= MAX_PLAYERS || level.bots[unit->s.player].vm ||
-        G_UnitIsWorker(unit) || G_UnitIsStructure(unit) || !unit->orders || unit->orders->creep_guard_enabled)
-        return false;
+        G_UnitIsStructure(unit) || !unit->orders || unit->orders->creep_guard_enabled) return false;
     gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
     return client && client->jass.controller == BOT_CONTROL_COMPUTER;
 }
 
-#define SLEEP_RETURN_RADIUS 81.0f // world units; sleep-return.j gives a Footman no order at 81, Attack at 82
+static bool G_BotSpawnGuard(edict_t *unit) { return !G_UnitIsWorker(unit) && G_BotUnscripted(unit); }
 
 /* #2198: a displaced guard fights its way back on waking. Retaliation alone missed the issued
  * point order. A newer order (including RemoveGuardPosition's Stop) supersedes the spawn guard. */
@@ -90,7 +89,7 @@ void G_BotWakeGuard(edict_t *unit) {
     if (!G_BotSpawnGuard(unit) || G_GetIssuedOrderId(unit) != ORDER_ID_NAMELESS ||
         G_UnitQueuedOrderCount(unit) || !S_UnitCanTranslate(unit)) return;
     vec2_t const start = unit->orders->creep_guard_origin;
-    if (Vector2_distance(&unit->s.origin2, &start) <= SLEEP_RETURN_RADIUS) return;
+    if (Vector2_distance(&unit->s.origin2, &start) <= GUARD_RETURN_RADIUS) return;
     /* Issue at expiry. Waiting for the next bot pass leaves an extra update without an order. */
     if (unit_issueorder(unit, "attack", &start))
         G_BotTrackHome(unit)->state = BOT_HOMING_GATHERED;
@@ -115,8 +114,10 @@ void G_BotReturnToSpawn(bot_t *bot) {
     uint32_t kept = 0;
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
-        if (unit->spawn_time != it->spawn_time || !G_BotSpawnGuard(unit) || &level.bots[unit->s.player] != bot) continue;
-        if (it->state == BOT_HOMING_STEP) {
+        bool const step = it->state == BOT_HOMING_STEP; /* a worker's run has no way back (#3001) */
+        if (unit->spawn_time != it->spawn_time || &level.bots[unit->s.player] != bot ||
+            !(step ? G_BotUnscripted(unit) : G_BotSpawnGuard(unit))) continue;
+        if (step) {
             if (!G_BotOwnStep(it)) continue;
         } else if (it->state == BOT_HOMING_OUT) {
             if (G_GetIssuedOrderId(unit) != ORDER_ID_NAMELESS ||
@@ -165,10 +166,10 @@ static void G_BotMoveEnded(edict_t *unit) {
 }
 
 /* #1737. 1.29.2's unit of a computer without a script attacks back to its post after any Attack order, on a target or
- * on a point, that ends more than SLEEP_RETURN_RADIUS from it. Ours stayed where the fight had taken it. */
+ * on a point, that ends more than GUARD_RETURN_RADIUS from it. Ours stayed where the fight had taken it. */
 void G_BotGuardBack(edict_t *unit) {
     if (!G_BotSpawnGuard(unit) || G_BotGuardRemoved(unit) ||
-        Vector2_distance(&unit->s.origin2, &unit->orders->creep_guard_origin) <= SLEEP_RETURN_RADIUS) return;
+        Vector2_distance(&unit->s.origin2, &unit->orders->creep_guard_origin) <= GUARD_RETURN_RADIUS) return;
     G_BotDropHome(unit);
     G_BotTrackHome(unit);
 }
@@ -254,7 +255,7 @@ static bool G_BotDropHome(edict_t *unit) {
 /* An unarmed computer guard moves away. Non-Heroes then attack back to their post. The ordinary
  * 300-unit attack-move stranded Shades outside True Sight. A replacement order cancels the step. */
 bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker) {
-    if (!G_BotSpawnGuard(unit) || S_UnitWeaponsOn(unit) ||
+    if (!G_BotUnscripted(unit) || (S_UnitWeaponsOn(unit) && !G_UnitIsWorker(unit)) ||
         !S_UnitAttackSlotEnabled(attacker, 0)) return false;
     unitAttack_t const *atk = &attacker->unit_state->attack1;
     if (atk->type == ATK_NONE || atk->range <= 0 ||

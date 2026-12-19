@@ -303,7 +303,7 @@ TEST(wc3_movement, ghoul_ahrl_smart_uses_lumber_only_harvest_data) {
     free_slk_rows(rows);
 }
 
-/* The lumber target click starts harvest directly; it must still retire a Stop guard point. */
+/* The lumber target click starts harvest directly; it must still retire a guard position. */
 TEST(wc3_movement, lumber_target_click_clears_stop_guard) {
     slkTestData_t *rows, *old_abilities;
     edict_t *clent = &g_edicts[0];
@@ -320,7 +320,8 @@ TEST(wc3_movement, lumber_target_click_clears_stop_guard) {
     tree = make_harvest_tree(96.0f, 0.0f, 100.0f);
     G_SelectEntity(client, worker);
     order_stop(worker);
-    T_ASSERT(worker->orders->guard_state == GUARD_IDLE);
+    S_UnitAbilityEvent(worker, A_AUTO_COMBAT_START);
+    T_ASSERT(worker->orders->guard_state == GUARD_COMBAT);
 
     call = MAKE(abilityCall_t, .entity = clent);
     T_ASSERT(CAbilityHarvestLumber(worker, A_COMMAND, &call));
@@ -592,7 +593,7 @@ static edict_t *add_gold_worker(float x, float y) {
     return worker;
 }
 
-TEST(wc3_movement, explicit_gold_harvest_retires_stop_guard_position) {
+TEST(wc3_movement, explicit_gold_harvest_retires_guard_position) {
     edict_t *worker, *mine;
     slkTestData_t *rows, *old_abilities;
 
@@ -602,6 +603,7 @@ TEST(wc3_movement, explicit_gold_harvest_retires_stop_guard_position) {
     setup_test_goldmine(mine, &test_goldmine_cap1, 100);
     worker->data.UnitAbilities = &harvest_abilities;
     order_stop(worker);
+    S_UnitAbilityEvent(worker, A_AUTO_COMBAT_START);
     T_ASSERT(worker->orders->guard_state != GUARD_NONE);
 
     old_abilities = install_goldmine_test_data(&rows);

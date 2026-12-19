@@ -319,6 +319,10 @@ static void jass_perplayerlimit(cstring_t name, cstring_t what) {
 
 #define JASS_CONCAT_MAX_BYTES 4096u // bytes; retain only this prefix of a string concatenation in 1.29.2
 
+/* 1.29.2's integers wrap at 32 bits (custom-map hashes count on it). The signed operators did it on the machines we
+ * ship for, but C leaves their overflow undefined, so they run unsigned. */
+#define JASS_WRAP(A, OP, B) ((int32_t)((uint32_t)(A) OP (uint32_t)(B)))
+
 uint32_t __add(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_string && jass_gettype(j, 2) == jasstype_string) {
         cstring_t a = jass_checknullablestring(j, 1);
@@ -341,14 +345,14 @@ uint32_t __add(jass_t *j) {
     }
 
     if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) {
-        return jass_pushinteger(j, jass_checkinteger(j, 1) + jass_checkinteger(j, 2));
+        return jass_pushinteger(j, JASS_WRAP(jass_checkinteger(j, 1), +, jass_checkinteger(j, 2)));
     }
     return jass_pushnumber(j, jass_real_add(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }
 
 uint32_t __unm(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_integer) {
-        return jass_pushinteger(j, -jass_checkinteger(j, 1));
+        return jass_pushinteger(j, JASS_WRAP(0, -, jass_checkinteger(j, 1)));
     } else {
         return jass_pushnumber(j, -jass_checknumber(j, 1));
     }
@@ -356,7 +360,7 @@ uint32_t __unm(jass_t *j) {
 
 uint32_t __sub(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) {
-        return jass_pushinteger(j, jass_checkinteger(j, 1) - jass_checkinteger(j, 2));
+        return jass_pushinteger(j, JASS_WRAP(jass_checkinteger(j, 1), -, jass_checkinteger(j, 2)));
     }
     return jass_pushnumber(j, jass_real_add(jass_checknumber(j, 1), -jass_checknumber(j, 2)));
 }
@@ -364,7 +368,7 @@ uint32_t __sub(jass_t *j) {
 /* Retail gives a zero factor a positive zero product. Host multiplication kept the sign visible to !=. */
 uint32_t __mul(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer)
-        return jass_pushinteger(j, jass_checkinteger(j, 1) * jass_checkinteger(j, 2));
+        return jass_pushinteger(j, JASS_WRAP(jass_checkinteger(j, 1), *, jass_checkinteger(j, 2)));
     return jass_pushnumber(j, jass_real_mul(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }
 
@@ -385,6 +389,17 @@ uint32_t __div(jass_t *j) {
         jass_rterror(j, "real division by zero");
     /* A zero numerator likewise yields positive zero even with a negative divisor. */
     return jass_pushnumber(j, jass_real_div(dividend, divisor));
+}
+
+/* The remainder with the dividend's sign, for integers alone: 1.29.2 does not compile a real beside %. A remainder by
+ * zero is 0 and the thread goes on, unlike a quotient by zero. The lowest integer % -1 closes 1.29.2, as / does; here
+ * only its thread ends. */
+uint32_t __mod(jass_t *j) {
+    if (jass_gettype(j, 1) != jasstype_integer || jass_gettype(j, 2) != jasstype_integer)
+        jass_rterror(j, "'%' takes two integers");
+    int32_t const dividend = jass_checkinteger(j, 1), divisor = jass_checkinteger(j, 2);
+    if (dividend == INT32_MIN && divisor == -1) jass_rterror(j, "integer division overflow");
+    return jass_pushinteger(j, divisor ? dividend % divisor : 0);
 }
 
 JASS_CMPOP(__le, <=);
@@ -504,6 +519,7 @@ jassModule_t jass_operators[] = {
     JASS_OPERATOR(__sub),
     JASS_OPERATOR(__mul),
     JASS_OPERATOR(__div),
+    JASS_OPERATOR(__mod),
     JASS_OPERATOR(__ne),
     JASS_OPERATOR(__eq),
     JASS_OPERATOR(__ge),

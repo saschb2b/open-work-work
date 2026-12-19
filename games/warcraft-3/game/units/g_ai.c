@@ -360,6 +360,7 @@ void ai_stand(edict_t *self) {
     if (!G_ShouldAcquireThisFrame(self))
         return;
     G_UnitAcquire(self);
+    G_GuardReturn(self); /* a fight that ended another way than in attack_finish_after_combat */
 }
 
 /* Fix (#1181): 1.29.2's Neutral Hostile units made after main() (camp_tier 0), with nobody to acquire, attack-moved at
@@ -469,7 +470,7 @@ void G_CreepGuardSetEnabled(edict_t *unit, bool enabled) {
     if (!enabled) {
         /* The return Move is owned by creep AI. Disabling that policy must
          * cancel its active order, but leave any explicitly issued Move and
-         * the independent Stop guard anchor alone. */
+         * a player unit's guard position alone. */
         bool const returning = unit->orders->creep_guard_phase == CREEP_GUARD_RETURNING;
         unit->orders->creep_guard_enabled = false;
         G_CreepGuardExplicitOrder(unit);
@@ -570,7 +571,7 @@ void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
 /* The players' call for help: Units\MiscGame.txt has CallForHelp ("Combat - Call For Help Range", 600 in 1.29.2)
  * beside the creeps' CreepCallForHelp. Fix: nothing read it, so a unit shot from beyond its neighbours' acquisition
  * range fought alone while they stood idle beside it. A hit by an enemy on a unit of a non-neutral player now gives
- * that player's idle units within the radius the attack their own idle scan would give them, Stop guard return
+ * that player's idle units within the radius the attack their own idle scan would give them, the way back
  * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order, a fight and a
  * gathering or building worker all have another move and are left alone. One fan-out per hit, never recursive.
  * Measured in 1.29.2 (docs/games/warcraft-3/guard-position.md): an ally's units answer too when the victim's owner

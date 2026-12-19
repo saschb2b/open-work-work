@@ -256,7 +256,7 @@ bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *l
     builder->orders->build_paid = G_ChargeBuilding(client, building_id);
     move_reset_progress(builder);
     unit_setmove(builder, &build_move_walk);
-    /* Every build entry (player, JASS, queued) retires a previous Stop guard point. */
+    /* Every build entry (player, JASS, queued) retires a previous guard position. */
     S_UnitAbilityOrderAccepted(builder, "build");
 #ifdef WC3_SC2API
     G_SetActiveUnitOrder(builder, &MAKE(unitOrder_t, .order = "build", .order_id = building_id,

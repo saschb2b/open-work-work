@@ -1,54 +1,60 @@
-# Warcraft III guard position and Stop return
+# Guard position: the way back after a fight
 
-## Implemented contract
+An idle unit that takes a fight on by itself goes back to where it stood once the fight is over. That holds for every
+player's units in 1.29.2, a user's and a computer's, whether they were stopped, moved, attack-moved or set there
+before ([#3014](https://github.com/saschb2b/open-work-work/issues/3014),
+[#3013](https://github.com/saschb2b/open-work-work/issues/3013)). Ours did so only after a Stop, and to the exact spot.
 
-1.29.2 does more: every unit of a player goes back after a fight it took on itself, stopped before or not, and stands
-48 short of its place (`teleport-guard.j`,
-[#3014](https://github.com/saschb2b/open-work-work/issues/3014)). Ours remembers a place on Stop only:
+## Measured in 1292
 
-Open Work Work distinguishes the player's Stop guard point from Hold Position.
+On (4)Lost Temple with paused enemies and a script that kills or removes them: `guard-place.j`, `guard-home.j`,
+`guard-home-far.j`, `guard-next-target.j` and `teleport-guard.j` in `tools/parity/probes/`.
 
-- Stop captures the unit's current world position as its guard position.
-- Ordinary idle acquisition after Stop is a temporary guard-combat detour. The unit may chase and fight normally.
-- When that automatic combat ends, and no explicit Shift-queued order is waiting, the unit returns to the remembered guard position through the ordinary point-Move path.
-- Arrival uses the existing Move completion/tolerance rules; guard return does not introduce another pathfinder or magic arrival radius.
-- After the return Move completes, the unit resumes ordinary stopped/idle behavior and can acquire again.
-- A newer explicit behavior order clears the old player Stop guard point, including Move, Attack, Smart, and Harvest. It therefore cannot reassert after the newer order later completes.
-- A queued player order outranks guard return. Combat completion advances the FIFO instead of starting the internal return.
-- A second Stop captures the unit's then-current position as the new guard point.
-- `SetUnitPosition` and `SetUnitPositionLoc` stop the unit too, and its guard point is the place it was set to
-  ([pathfinding](pathfinding.md)).
-- Hold Position is separate: it suppresses automatic translation and does not use a return-to-anchor journey.
+| Question | Footman (the Knight and the Abomination alike) |
+|---|---|
+| When | its target dies, is killed by it or is removed, on the way there or beside it; a swing's backswing ends first |
+| Where to | where it stood when the fight began. A `stop` before that changes nothing |
+| How far | it stands 48 short of that place (41 to 49 seen) |
+| From how near | 80 away it stayed, 88 away it went |
+| Order | none: no order event, `GetUnitCurrentOrder` reads 0 all the way |
+| The next fight | begins at the new spot, so two fights take it 97 from the first place |
+| An enemy in range on the way back | attacked; the first place stays, the unit ended 43 from it |
+| Another enemy in range as the target dies | attacked at once, after the [reaction delay](attack-reaction-delay.md): six Footmen on the way set off again 0.15 to 0.25 s later, none took a step towards home. The first place stays for both |
+| Moved by `SetUnitY` without a fight, up to 900 | stays there |
 
-Guard return is internal default AI behavior rather than a player FIFO entry. This keeps the priority order:
+Not settled: in one run of `teleport-guard.j` a Footman displaced by 500 got a `move` (851986) home 4.7 s after its
+fight. Displacements of 420 to 600 did not repeat it.
 
-```text
-current explicit order
-    > queued explicit orders
-    > automatic combat detour
-    > Stop guard return
-    > ordinary idle acquisition
-```
+## In the engine
 
-## State ownership
+`skills/s_stop.c` owns the place in the unit's orders: `guard_position` and `guard_state`.
 
-The authoritative state lives on the unit movement state:
+| `guard_state` | Meaning | Next |
+|---|---|---|
+| `GUARD_NONE` | no fight of its own | `A_AUTO_COMBAT_START` on a unit under `ai_stand` records where it stands |
+| `GUARD_COMBAT` | fighting | `A_AUTO_COMBAT_END`: the unit stands, `G_UnitAcquire` looks for the next enemy, `G_GuardReturn` starts the way back when there is none |
+| `GUARD_RETURNING` | walking back by an ordinary `order_move` without an order | a new fight goes back to `GUARD_COMBAT` with the same place; arriving or settling before a blocked end clears it |
 
-```text
-guard_position
-guard_position
-guard_state: NONE, IDLE, COMBAT, or RETURNING
-```
+- The walk's goal is a waypoint 48 short of the place (`GUARD_STOP_SHORT`). A way of 81 or less is not walked
+  (`GUARD_RETURN_RADIUS`, the limit a computer's unit has [after Sleep](player-ai-unit-homing.md#when-an-order-ends)).
+- `ai_move_walk` lets a returning unit scan for enemies at its usual phase (`G_GuardReturnScan`), and it answers a hit
+  like an idle one (`attack_at_job`). A Shift order starts at once, as the walk is no order (`G_UnitHasActiveOrder`).
+- A fight that ends without `attack_finish_after_combat`, by an autocast for one, is noticed at the next idle scan.
+  `BlzUnitInterruptAttack` leaves the unit standing until then, too.
+- Every accepted order clears the place, Stop, Hold Position and the stop of `SetUnitPosition` included. So do loading
+  into a transport and a teleport by a spell (`S_SpellCommitRelocation`). Nothing measured the last two: walking back
+  over the map would undo them.
+- A queued order, an attack-move, a patrol and a follow come before the way back.
 
-`guard_state` is `NONE` without an anchor, `IDLE` while a stopped unit may acquire normally, `COMBAT` during an automatic combat detour, and `RETURNING` while the internal return Move is active. Explicit Attack and persistent parent behaviors such as Patrol, Attack-Move, and Follow keep their existing completion/resume rules and do not use Stop guard return.
+Left out: a creep with its own [camp guard](neutral-creep-guard.md), units of the neutral players, a computer with a
+running AI script, whose captains gather their units (not measured), and immobile units. A computer's unit without a
+script [goes back from an ordered attack](attack-target-lost.md) with orders.
 
-The Move path changes `RETURNING` back to `IDLE` on arrival or its normal near-goal settle edge, then installs the ordinary stand state. While that Move is active, normal idle acquisition is not running.
+Saves hold both fields since version 59. 1 was `GUARD_IDLE`, the place of a Stop; a save that still has it loads as a
+unit without a place.
 
-## Explicit-order replacement
-
-The player Stop guard point is deliberately conservative: an explicit point/target replacement clears it instead of assuming every Move destination automatically becomes a new retail guard point. Pressing Stop at the desired location establishes a new point.
-
-This prevents an old Stop location from unexpectedly taking control after a later explicit Move or Attack completes.
+Tests: `t_idle_return.c`, `t_order_lifecycle.c`, `t_player_call_for_help.c`, `t_teleport_orders.c`, and the save round
+trips in `t_game.c`.
 
 ## Call for help between a player's units
 
@@ -69,14 +75,12 @@ every idle unit within `CallForHelp` of the victim that belongs to **the same pl
 help requests** (`call_for_help_answers`: `ALLIANCE_HELP_REQUEST` from the victim's owner to the ally and
 `ALLIANCE_HELP_RESPONSE` from the ally to the victim's owner, which `SetPlayerAllianceStateBJ`'s allied states and
 the melee alliances set) gets the attack its own idle scan (`ai_stand`) would give it: `A_AUTO_COMBAT_START`, then
-`order_attack`. A unit that stands under a Stop guard point
-therefore fights as a guard detour and walks back afterwards, exactly as after an ordinary acquisition; a unit
-without a Stop point stays where the fight ends, also as after an ordinary acquisition.
+`order_attack`. It walks back afterwards like after a fight it found itself.
 
 Who answers:
 
 - **Idle only**: the unit's current move thinks with `ai_stand`. Hold Position (its own stand move), a running or
-  Shift-queued order, a unit already attacking, a Stop guard return in progress and a worker that is gathering,
+  Shift-queued order, a unit already attacking, one on its way back and a worker that is gathering,
   returning resources or building all have another move and are never overridden.
 - **Able to attack by itself**: an enabled weapon (`unit_has_attack`, so the `renw` weapon mask and transports
   count), not `AI_IMMOBILE` (a tower acquires what is in its range by itself), not a worker (classified
@@ -128,7 +132,7 @@ leash constants. The integrated implementation is described in
 `RemoveGuardPosition`, and `RecycleGuardPosition` are implemented, but the
 computer-AI guard-post natives currently support the existing bot roster rather
 than full retail preplaced-guard replacement semantics. The Neutral Hostile
-leash remains independent of the player Stop anchor.
+leash remains independent of a player unit's place.
 
 ## Neutral Hostile camp assistance (Stage B)
 

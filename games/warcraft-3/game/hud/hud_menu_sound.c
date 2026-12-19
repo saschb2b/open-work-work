@@ -17,19 +17,25 @@
 
 #define ESC_SOUND_PANEL "SoundRowsPanel" // frame name; the copy of VideoPanel shown as the Sound page
 #define ESC_SOUND_ROWS (SOUND_VOLUME_COUNT + 1) // rows; the volume sliders and Audio Mode
+#define BZ_ESC_SOUND_FRAMES 128 // frames; the most UI_CloneFrameTree copies, so the whole page is listed
 
-/* VideoPanel's labels from the top, then the frames the page hides: Gamma, the popups and the read-only rows. */
+/* VideoPanel's labels from the top, which the first rows take. */
 static cstring_t const esc_sound_labels[] = { "ParticlesLabel", "LightsLabel", "ShadowsLabel", "OcclusionLabel" };
-static cstring_t const esc_sound_hidden[] = {
-    "GammaLabel", "GammaSlider", "GammaNotch", "GammaDarkLabel", "GammaBrightLabel", "EscOptionsParticlesMenu",
-    "EscOptionsLightsMenu", "EscOptionsShadowsMenu", "EscOptionsOcclusionMenu", "ResolutionLabel", "ResolutionValue",
-    "ModelDetailLabel", "ModelDetailValue", "AnimQualityLabel", "AnimQualityValue", "TextureQualityLabel",
-    "TextureQualityValue", "SpellFilterLabel", "SpellFilterValue",
-};
 
 #define ESC_SOUND_LABELS (sizeof(esc_sound_labels) / sizeof(*esc_sound_labels)) // rows VideoPanel has labels for
 
 static frameDef_t *EscSoundFind(frameDef_t *root, cstring_t name) { return root ? UI_FindChildFrame(root, name) : NULL; }
+
+/* Hide every row the copy of VideoPanel brought along but the title and the labels the page uses. UI_LoadHudMenu makes
+ * the page after the Video page has added rows of its own, so hiding retail's rows by name kept FPS Display and HDR
+ * over the title and the labels (issue #3040). */
+static void EscSoundClear(frameDef_t *panel) {
+    frameDef_t const *tree[BZ_ESC_SOUND_FRAMES];
+    uint32_t const count = UI_CollectFrameTree(panel, tree, BZ_ESC_SOUND_FRAMES);
+    FOR_LOOP(i, count) if (tree[i]->Parent == panel) UI_SetHidden((frameDef_t *)tree[i], true);
+    UI_SetHidden(EscSoundFind(panel, "VideoTitleText"), false);
+    FOR_LOOP(i, ESC_SOUND_LABELS) UI_SetHidden(EscSoundFind(panel, esc_sound_labels[i]), false);
+}
 
 /* A copy of `source` under the page, put in `slot`'s place with its anchors on `from` moved to `to`. */
 static frameDef_t *EscSoundCopy(frameDef_t *panel, frameDef_t const *source, frameDef_t const *slot,
@@ -81,7 +87,7 @@ void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *o) {
         return;
     }
     snprintf(panel->Name, sizeof(panel->Name), ESC_SOUND_PANEL);
-    FOR_LOOP(i, sizeof(esc_sound_hidden) / sizeof(*esc_sound_hidden)) UI_SetHidden(EscSoundFind(panel, esc_sound_hidden[i]), true);
+    EscSoundClear(panel);
     UI_SetText(EscSoundFind(panel, "VideoTitleText"), "Sound Options");
     value = EscSoundFind(panel, "ResolutionValue");
     if (!EscSoundLabels(panel, label) || !value) return;
