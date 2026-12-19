@@ -1,0 +1,12 @@
+# The script of input-splat-blend.j at 1024x768.
+wait 2; move 1000 400
+console s1; wait 1.5; shot s1
+console s2; wait 1.5; shot s2
+console s3; wait 3; shot s3
+console s4; wait 1.5; shot s4
+console s5; wait 0.3; shot s5a; wait 0.3; shot s5b; wait 0.4; shot s5c; wait 4
+console s6; wait 0.3; shot s6a; wait 0.3; shot s6b; wait 0.4; shot s6c
+console s7; wait 3; shot s7
+console s8; wait 2; shot s8
+console s9; wait 2.5; shot s9
+console s10; wait 2.5; shot s10

@@ -259,7 +259,7 @@ static slkField_t const splat_data_schema[] = {
     { "LifespanRepeat", offsetof(wc3SplatData_t, lifespan_repeat), STB_SLK_INT },
     { "UVDecayStart", offsetof(wc3SplatData_t, uv_decay_start), STB_SLK_INT },
     { "UVDecayEnd", offsetof(wc3SplatData_t, uv_decay_end), STB_SLK_INT },
-    { "UVDecayRepeat", offsetof(wc3SplatData_t, decay_repeat), STB_SLK_INT },
+    { "DecayRepeat", offsetof(wc3SplatData_t, decay_repeat), STB_SLK_INT },
     { "StartR", offsetof(wc3SplatData_t, start_r), STB_SLK_FLOAT },
     { "StartG", offsetof(wc3SplatData_t, start_g), STB_SLK_FLOAT },
     { "StartB", offsetof(wc3SplatData_t, start_b), STB_SLK_FLOAT },
@@ -365,6 +365,7 @@ typedef struct {
     wc3SplatData_t *splat_row;
     wc3UberSplatData_t *uber_row;
     vec2_t origin;
+    float angle; /* radians, of the picture of a SplatData row; an ubersplat is never turned */
     uint32_t start_time, serial;
     bool active;
 } wc3EventSplat_t;
@@ -745,16 +746,20 @@ static bool R_W3SplatHasSound(cstring_t sound) {
     return sound && sound[0] && strcasecmp(sound, "NULL") && strcmp(sound, "-") && strcmp(sound, "_");
 }
 
-/* TODO: Repeat counts, non-default blend modes, water placement, and row sounds
- * need verified retail contracts. Preserve them and warn once instead of silently
- * pretending the implemented atlas/lifetime subset is complete. */
-static void R_W3WarnUnsupportedSplatFields(wc3SplatData_t *row) {
-    bool unsupported_blend;
+/* BlendMode of SplatData: 0 covers the ground, 1 (demon blood) is added to it. No stock row has another value; 1.29.2
+ * knows 2 to 4 as well, see docs/games/warcraft-3/mdx-event-objects.md. Of UberSplatData it does not read the column. */
+static bool R_W3SplatAdditive(wc3SplatData_t const *row) { return row->blend_mode && !strcmp(row->blend_mode, "1"); }
 
+static bool R_W3SplatBlendKnown(wc3SplatData_t const *row) {
+    return !row->blend_mode || !row->blend_mode[0] || !strcmp(row->blend_mode, "0") || R_W3SplatAdditive(row);
+}
+
+/* TODO: Repeat counts, water placement, and row sounds need verified retail contracts. Preserve them and warn once
+ * instead of silently pretending the implemented atlas/lifetime subset is complete. */
+static void R_W3WarnUnsupportedSplatFields(wc3SplatData_t *row) {
     if (!row || row->unsupported_warned) return;
-    unsupported_blend = row->blend_mode && row->blend_mode[0] && strcmp(row->blend_mode, "0");
     if (!row->lifespan_repeat && !row->decay_repeat && !row->water &&
-        !R_W3SplatHasSound(row->sound) && !unsupported_blend) return;
+        !R_W3SplatHasSound(row->sound) && R_W3SplatBlendKnown(row)) return;
     row->unsupported_warned = true;
     fprintf(stderr, "WC3 renderer: SplatData '%s' uses unsupported retained fields\n",
             row->name ? row->name : "(unnamed)");
@@ -790,16 +795,11 @@ static texture_t const *R_W3UberSplatTexture(wc3UberSplatData_t *row) {
         .texture = &row->texture, .attempted = &row->texture_attempted));
 }
 
-/* TODO: UBR BlendMode values other than the existing alpha-blend path and the
- * optional Sound field need a verified retail renderer/audio mapping. */
+/* TODO: the optional Sound field needs a verified retail audio mapping. */
 static void R_W3WarnUnsupportedUberSplatFields(wc3UberSplatData_t *row) {
-    bool unsupported_blend;
-
-    if (!row || row->unsupported_warned) return;
-    unsupported_blend = row->blend_mode && row->blend_mode[0] && strcmp(row->blend_mode, "0");
-    if (!R_W3SplatHasSound(row->sound) && !unsupported_blend) return;
+    if (!row || row->unsupported_warned || !R_W3SplatHasSound(row->sound)) return;
     row->unsupported_warned = true;
-    fprintf(stderr, "WC3 renderer: UberSplatData '%s' uses unsupported BlendMode/Sound fields\n",
+    fprintf(stderr, "WC3 renderer: UberSplatData '%s' uses the unsupported field Sound\n",
             row->name ? row->name : "(unnamed)");
 }
 
@@ -2553,18 +2553,15 @@ static wc3EventSplat_t *R_W3AllocEventSplat(void) {
     return oldest;
 }
 
-static float R_W3SplatChannel(float value) {
-    if (!isfinite(value)) return 0.0f;
-    if (value <= 1.0f) value *= 255.0f;
-    return MAX(0.0f, MIN(255.0f, value));
+/* 1.29.2 keeps the low byte of the number: the alpha of 256 of UberSplatData HFS1, the first of Flame Strike's two marks,
+ * hides it, 300 is as faint as 44 and 1 is 1 of 255 (#3111). */
+static uint8_t R_W3SplatChannel(float value) {
+    return isfinite(value) && fabsf(value) < INT_MAX ? (uint8_t)((int)value & 0xff) : 0;
 }
 
 static color32_t R_W3SplatColor(wc3SplatColorValue_t const *value) {
-    return MAKE(color32_t,
-                (uint8_t)R_W3SplatChannel(value->r),
-                (uint8_t)R_W3SplatChannel(value->g),
-                (uint8_t)R_W3SplatChannel(value->b),
-                (uint8_t)R_W3SplatChannel(value->a));
+    return MAKE(color32_t, R_W3SplatChannel(value->r), R_W3SplatChannel(value->g),
+                R_W3SplatChannel(value->b), R_W3SplatChannel(value->a));
 }
 
 static color32_t R_W3LerpSplatColor(color32_t a, color32_t b, float t) {
@@ -2615,6 +2612,14 @@ static wc3SplatUV_t R_W3SplatAtlasUV(wc3SplatData_t const *row, int frame) {
         .maxs = MAKE(vec2_t, (column + 1) * inv_columns, (atlas_row + 1) * inv_rows));
 }
 
+/* The upper side of a SplatData picture points the way its model faces, so footprints follow the walker. An effect that
+ * hangs on a unit counts as facing east, whatever way the unit faces (#3111). */
+static float R_W3SplatAngle(wc3EventParams_t const *params) {
+    mat4_t const *m = params->transform;
+    bool const worn = params->entity->attachment_entity && params->entity->attachment_name && *params->entity->attachment_name;
+    return (worn ? 0 : atan2f(m->v[1], m->v[0])) - (float)M_PI / 2;
+}
+
 /* Snapshot an SPL/FPT event into a terrain-conforming, renderer-owned SplatData transient. */
 static void R_W3EmitSplatEvent(wc3EventParams_t const *params) {
     char id[sizeof(params->event->node.name) + 1];
@@ -2652,6 +2657,7 @@ static void R_W3EmitSplatEvent(wc3EventParams_t const *params) {
         .kind = WC3_EVENT_SPLAT_SPLAT,
         .splat_row = row,
         .origin = MAKE(vec2_t, event_transform.v[12], event_transform.v[13]),
+        .angle = R_W3SplatAngle(params),
         .start_time = tr.viewDef.time,
         .serial = ++event_splat_serial,
         .active = true,
@@ -2742,7 +2748,8 @@ static bool R_W3RenderEventSplat(wc3EventSplat_t *splat) {
         mins = MAKE(vec2_t, splat->origin.x - row->scale, splat->origin.y - row->scale);
         maxs = MAKE(vec2_t, splat->origin.x + row->scale, splat->origin.y + row->scale);
         rectSplatParams_t params = { .mins = &mins, .maxs = &maxs, .uv_mins = &uv.mins,
-            .uv_maxs = &uv.maxs, .texture = texture, .shader = R_SPLAT_SHADER(&tr.shader_default), .color = color };
+            .uv_maxs = &uv.maxs, .texture = texture, .shader = R_SPLAT_SHADER(&tr.shader_default), .color = color,
+            .additive = R_W3SplatAdditive(row), .angle = splat->angle };
         if (event_splat_batch_active) R_AddRectSplatUV(&params);
         else R_RenderRectSplatUV(&params);
         if (total_ms <= 0.0f) splat->active = false;
