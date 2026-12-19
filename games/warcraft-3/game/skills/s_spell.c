@@ -1361,6 +1361,18 @@ static bool spell_target_gone(uint32_t code, edict_t *caster, edict_t *target) {
     return !target->inuse || G_IsDeferredFree(target) || (M_IsDead(target) && !S_SpellAllowsTarget(code, caster, target));
 }
 
+/* The hit for nothing a spell at a unit begins with (S_SpellCastTouch). Its triggers can take either unit away or order
+ * the caster elsewhere, which cuts a channel: the spell then has no effect, and a channel over a lost target ends. */
+static bool spell_touch(spellUnitTargetParams_t const *params) {
+    edict_t *caster = params->caster;
+    bool const touched = S_SpellCastTouch(params->spell, params->target, caster);
+    if (!(params->spell->flags & AB_CHANNEL) || !caster->inuse || G_IsDeferredFree(caster)) return touched;
+    if (touched || !S_SpellIsChanneling(caster)) return S_SpellIsChanneling(caster);
+    S_SpellCancelChannel(caster);
+    unit_stand(caster);
+    return false;
+}
+
 /* Commit a validated unit-target spell at the point where its cast range is reached. A spell shield takes it before
  * its EFFECT, which then fires no event; the cast is still paid and committed. */
 static spellTake_t spell_execute_unit_target(spellUnitTargetParams_t const *params) {
@@ -1379,7 +1391,7 @@ static spellTake_t spell_execute_unit_target(spellUnitTargetParams_t const *para
     bool const landed = !blocked && !spell_target_gone(params->code, params->caster, params->target);
     if (landed && (params->spell->flags & AB_CHANNEL))
         spell_begin_channel(params->caster, params->code, &st);
-    bool const executed = !landed || S_AbilityMessage(params->caster, A_EXECUTE, &call);
+    bool const executed = !landed || !spell_touch(params) || S_AbilityMessage(params->caster, A_EXECUTE, &call);
     /* Mass Teleport / Town Portal consume their item charge on teleport completion, not channel start. */
     if (executed && params->source_item && params->spell->proc != CAbilityMassTeleport)
         G_CompleteItemUse(params->caster, params->source_item);

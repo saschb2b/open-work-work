@@ -165,6 +165,8 @@ static void acid_bomb_apply(edict_t *caster, uint32_t code, uint32_t rank,
     };
     (void)unit_status_setmodifier(status, 0, &armor);
     unit_status_enabletargetart(target, status, "chest");
+    uint32_t const instance = status->instance_id; /* a trigger on the zero can take the buff again */
+    if (!S_DisableEvent(target, caster)) return; /* 1.29.2 raises a second zero once the acid lies (#3103) */
     thinker = G_Spawn();
     if (!thinker) return; /* Status still expires and restores armor normally. */
     thinker->owner = caster;
@@ -174,7 +176,7 @@ static void acid_bomb_apply(edict_t *caster, uint32_t code, uint32_t rank,
     owners->owner_spawn_time = caster->spawn_time;
     owners->target_spawn_time = target->spawn_time;
     thinker->resources = FS_SLKKey(buff);
-    thinker->variation = status->instance_id;
+    thinker->variation = instance;
     thinker->velocity = MAX(0.0f, S_SpellData(code, rank, primary ? 4 : 5));
     thinker->freetime = G_Time();
     thinker->spawn_time = G_Time() + (uint32_t)(duration * 1000.0f);
@@ -198,7 +200,9 @@ static void acid_bomb_hit(edict_t *missile) {
                       (!primary || (G_UnitTargetType(unit) == TARG_AIR) == air) &&
                       Vector2_distance(&unit->s.origin2, &point) <= area &&
                       S_SpellAllowsAreaTargetLevel(missile->class_id, rank, caster, unit)) {
-            acid_bomb_apply(caster, missile->class_id, rank, unit, unit == primary);
+            uint32_t const serial = caster->serial;
+            if (S_SpellTouch(unit, caster)) acid_bomb_apply(caster, missile->class_id, rank, unit, unit == primary);
+            if (!caster->inuse || caster->serial != serial || G_IsDeferredFree(caster)) break; /* by a trigger on a hit */
         }
     }
     G_FreeEdict(missile);
@@ -279,7 +283,7 @@ static void transmute_missile_hit(edict_t *missile) {
     spellTarget_t const st = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     if (caster && target && S_SpellIsAliveTarget(target) &&
         transmute_validate(caster, st, &spell) &&
-        !S_TryBlockSpellShield(caster, missile->class_id, target))
+        !S_TryBlockSpellShield(caster, missile->class_id, target) && S_SpellTouch(target, caster))
         transmute_resolve(caster, target, missile->class_id, missile->resources);
     G_FreeEdict(missile);
 }
@@ -293,7 +297,7 @@ static void transmute_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
     cstring_t const art = G_AbilityEffectArt(spell->code, WC3_EFFECT_MISSILE, 0);
     edict_t *missile;
     if (!art || !*art) {
-        if (!S_TryBlockSpellShield(caster, spell->code, st.entity))
+        if (!S_TryBlockSpellShield(caster, spell->code, st.entity) && S_SpellTouch(st.entity, caster))
             transmute_resolve(caster, st.entity, spell->code, rank);
         return;
     }
