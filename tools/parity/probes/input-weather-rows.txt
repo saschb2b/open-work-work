@@ -1,0 +1,61 @@
+# The script of input-weather-rows.j at 1024x768.
+wait 1; move 1000 700
+console s1; wait 5; shot a01x; wait 0.5; shot a01y
+console s2; wait 5; shot a02x; wait 0.5; shot a02y
+console s3; wait 5; shot a03x; wait 0.5; shot a03y
+console s4; wait 5; shot a04x; wait 0.5; shot a04y
+console s5; wait 5; shot a05x; wait 0.5; shot a05y
+console s6; wait 5; shot a06x; wait 0.5; shot a06y
+console s7; wait 5; shot a07x; wait 0.5; shot a07y
+console s8; wait 5; shot a08x; wait 0.5; shot a08y
+console s9; wait 5; shot a09x; wait 0.5; shot a09y
+console s10; wait 5; shot a10x; wait 0.5; shot a10y
+console s11; wait 5; shot a11x; wait 0.5; shot a11y
+console s12; wait 5; shot a12x; wait 0.5; shot a12y
+console s13; wait 5; shot a13x; wait 0.5; shot a13y
+console s14; wait 5; shot a14x; wait 0.5; shot a14y
+console s15; wait 5; shot a15x; wait 0.5; shot a15y
+console s16; wait 5; shot a16x; wait 0.5; shot a16y
+console s17; wait 5; shot a17x; wait 0.5; shot a17y
+console s18; wait 5; shot a18x; wait 0.5; shot a18y
+console s19; wait 5; shot a19x; wait 0.5; shot a19y
+console s20; wait 7.5; shot a20x; wait 0.5; shot a20y
+console s21; wait 7.5; shot a21x; wait 0.5; shot a21y
+console s31; wait 5; shot b01x; wait 0.5; shot b01y
+console s32; wait 5; shot b02x; wait 0.5; shot b02y
+console s33; wait 5; shot b03x; wait 0.5; shot b03y
+console s34; wait 5; shot b04x; wait 0.5; shot b04y
+console s35; wait 5; shot b05x; wait 0.5; shot b05y
+console s36; wait 5; shot b06x; wait 0.5; shot b06y
+console s37; wait 5; shot b07x; wait 0.5; shot b07y
+console s38; wait 5; shot b08x; wait 0.5; shot b08y
+console s39; wait 5; shot b09x; wait 0.5; shot b09y
+console s40; wait 5; shot b10x; wait 0.5; shot b10y
+console s41; wait 5; shot b11x; wait 0.5; shot b11y
+console s42; wait 5; shot b12x; wait 0.5; shot b12y
+console s43; wait 5; shot b13x; wait 0.5; shot b13y
+console s44; wait 5; shot b14x; wait 0.5; shot b14y
+console s45; wait 5; shot b15x; wait 0.5; shot b15y
+console s46; wait 5; shot b16x; wait 0.5; shot b16y
+console s47; wait 5; shot b17x; wait 0.5; shot b17y
+console s48; wait 5; shot b18x; wait 0.5; shot b18y
+console s49; wait 5; shot b19x; wait 0.5; shot b19y
+console s50; wait 7.5; shot b20x; wait 0.5; shot b20y
+console s51; wait 7.5; shot b21x; wait 0.5; shot b21y
+console s61; wait 5; shot c01x; wait 0.5; shot c01y
+console s62; wait 5; shot c02x; wait 0.5; shot c02y
+console s63; wait 5; shot c03x; wait 0.5; shot c03y
+console s64; wait 5; shot c04x; wait 0.5; shot c04y
+console s71; wait 3.5; shot d01x; wait 0.5; shot d01y; wait 0.5; shot d01z
+console s72; wait 3.5; shot d02x; wait 0.5; shot d02y; wait 0.5; shot d02z
+console s73; wait 3.5; shot d03x; wait 0.5; shot d03y; wait 0.5; shot d03z
+console s74; wait 3.5; shot d04x; wait 0.5; shot d04y; wait 0.5; shot d04z
+console s75; wait 3.5; shot d05x; wait 0.5; shot d05y; wait 0.5; shot d05z
+console s76; wait 3.5; shot d06x; wait 0.5; shot d06y; wait 0.5; shot d06z
+console s77; wait 3.5; shot d07x; wait 0.5; shot d07y; wait 0.5; shot d07z
+console s78; wait 3.5; shot d08x; wait 0.5; shot d08y; wait 0.5; shot d08z
+console s79; wait 3.5; shot d09x; wait 0.5; shot d09y; wait 0.5; shot d09z
+console s80; wait 3.5; shot d10x; wait 0.5; shot d10y; wait 0.5; shot d10z
+console s81; wait 3.5; shot d11x; wait 0.5; shot d11y; wait 0.5; shot d11z
+console s82; wait 3.5; shot d12x; wait 0.5; shot d12y; wait 0.5; shot d12z
+console s83; wait 3.5; shot d13x; wait 0.5; shot d13y; wait 0.5; shot d13z

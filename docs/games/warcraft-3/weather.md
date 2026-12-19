@@ -131,12 +131,11 @@ reference count between frames. Only cells inside a camera-local world window
 and the camera frustum emit, so map-wide weather does not allocate particles
 across the entire map.
 
-Spawn height is the cell's emitter height plus the authored `height`.  `angx`/`angy` rotate
-the base vertical direction, `veloc` supplies signed speed, `var` applies the
-same symmetric per-particle speed variation used by WC3 ParticleEmitter2, and
-`lati` spreads each particle inside a cone around that authored direction.
-`accel` changes speed along the selected particle direction.  Weather uses
-renderer-local xorshift state rather than gameplay RNG.
+A cell's emitter is a plane as large as the cell. It stands over the cell's middle at its emitter height plus the
+authored `height`, and `angy` turns it about the y axis before `angx` turns it about the x axis. The other motion
+columns act on the particles that leave that plane upright ([measured](#size-and-motion-in-1292)): `veloc` is the
+signed speed, `var` a share of it to either side, `lati` the spread, `long` the turn of the plane it spreads in, and
+`accel` a pull straight down. Weather uses renderer-local xorshift state rather than gameplay RNG.
 
 The shared particle representation has an optional generic world-space `tail`
 vector.  A zero vector keeps the camera-facing billboard path.  A non-zero
@@ -161,6 +160,22 @@ untraced, keeps mode 0's blend and is reported once when the row resolves.
 
 Weather draws over every model and effect of the view, whatever their priority planes
 ([measured](mdx-materials.md#the-world-view) with snow); its particles have the plane `WEATHER_PRIORITY`.
+
+### Size and motion in 1.29.2
+
+Measured with `tools/parity/probes/weather-rows.py`, a map whose own `Weather.slk` holds the shipped rows and twelve
+rows with one column changed each, over black ground (issue #3163):
+
+| Column | 1.29.2 | Ours before |
+|---|---|---|
+| `scale` | Half the width: a row at 100 draws 200 units across. Along the path a tail is `veloc * taillen` long | The whole width, and never more than 15.9 |
+| `angx`, `angy` | The whole emitter tilts with the direction, `angy` first. A negative speed drifts to +y for a positive `angx` and to -x for a positive `angy` | Only the direction turned, `angx` first |
+| `var` | A share of the speed: 0.5 gives 0.5 to 1.5 times `veloc` | Half of it added to the speed in units |
+| `accel` | Pulls down, whatever the path | Along the path |
+| `lati`, `long` | Up to `lati` to both sides of the plane's upright, in a plane turned up to `long` about it. At `long` 0 the particles spread along x only; every shipped row has 180, a full cone | A full cone, `long` unread |
+
+The size of the rectangle changes nothing but [the cells it touches](weather-cells.md): dungeon fog, wind and snow over
+100 x 100 fill one 512-unit cell, as over the whole map they fill all of them.
 
 ## Retail Weather Alpha
 
@@ -490,16 +505,12 @@ change does not alter the datagram wire format, protocol version, or save state.
 The initial renderer intentionally does **not** guess behavior that was not
 confirmed strongly enough:
 
-- `long` is parsed but not yet used because its exact legacy emitter-extent
-  transform is not verified;
 - `AmbientSound` is parsed but weather ambient audio is not yet wired through
   `AmbienceSounds.slk`;
 - the camera-local window and a frustum test of each cell stand in for
   retail's untraced per-cell visibility flag;
   the exact retail camera footprint and weather-rectangle edge behavior are not
   claimed yet;
-- `angx`/`angy` currently use the conventional vertical-vector X/Y rotation;
-  exact retail sign/order quirks have not been claimed;
 - overlapping weather effects are independently composited; retail edge/fade
   quirks have not been claimed.
 
@@ -534,8 +545,18 @@ For visual verification, use a map with shipped heavy/light rain and test:
 
 The renderer-level `test-mdx-ui` suite directly exercises weather emission,
 alpha, tail geometry, and rejection of a row with neither primitive flag;
-`tests/test_mdx_ui_weather_blend.inc` holds the traced `alphaMode` blends and
+`tests/test_mdx_ui_weather_blend.inc` holds the traced `alphaMode` blends,
+`tests/test_mdx_ui_weather_size.inc` the [sizes and the motion](#size-and-motion-in-1292) and
 `tests/test_mdx_ui_weather_cells.inc` the [weather cells](weather-cells.md).
+
+`tools/parity/probes/weather-rows.py` builds the map of `input-weather-rows.j`, which shows every shipped row over a
+small, a middling and a map-sized rectangle and then the changed rows from straight above:
+
+```sh
+python3 tools/parity/probes/weather-rows.py build/weather
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-weather-rows.j \
+    tools/parity/probes/input-weather-rows.txt --stock "$PWD/build/weather/weather-rows.w3x" --side both
+```
 For a picture, `(2)EchoIsles.w3x` with `RAlr` replaced by `LRaa` in `main`
 shows the rays as light shafts that brighten the ground.
 
