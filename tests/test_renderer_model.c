@@ -42,6 +42,12 @@ cparticle_t *R_SpawnParticle(void) {
     emitted[emit_count] = (cparticle_t){ .size_value_scale = 1, .size_time_scale = 1 };
     return &emitted[emit_count++];
 }
+static struct { uint32_t id; float distance; } placed[16];
+static uint32_t placed_count;
+void R_PlaceParticles(uint32_t emitter_id, float distance) {
+    T_ASSERT(placed_count < 16);
+    placed[placed_count].id = emitter_id, placed[placed_count++].distance = distance;
+}
 texture_t const *MDLX_GetTexture(mdxModel_t const *model, uint32_t team, uint32_t tex, uint32_t repl, texture_t const *over, uint32_t slot) {
     (void)model; (void)team; (void)tex; (void)repl; (void)over; (void)slot; return NULL;
 }
@@ -1530,6 +1536,42 @@ TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {
     T_FEQ(emitted[1].tail.z, 0.006f, 0.00001f);
     T_EQ(emitted[0].priority, -100); T_EQ(emitted[1].priority, -100); /* head and tail draw under plane 0 (#940) */
     tr.viewDef = saved;
+}
+
+/* In an entity camera's view 1.29.2 orders an emitter as a whole, by its pivot's distance from the eye (#2034). */
+TEST(renderer_model, mdx_emitters_of_an_entity_camera_carry_their_distance) {
+    mdxParticleEmitter_t emitters[2];
+    vec3_t pivots[2] = { {20, 0, 0}, {-20, 0, 0} };
+    mdxModel_t model = { .emitters = emitters, .pivots = pivots, .num_pivots = 2 };
+    renderEntity_t entity = { .frame = 833, .oldframe = 833 };
+    mat4_t matrix;
+    viewDef_t saved = tr.viewDef;
+    vec3_t const eye = tr.scene.eye;
+    FOR_LOOP(i, 2) {
+        emitters[i] = (mdxParticleEmitter_t){ .node.node_id = i, .LifeSpan = 1, .EmissionRate = 50, .Length = 80,
+            .Width = 80, .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1}, .Rows = 1, .Columns = 1,
+            .next = i ? NULL : &emitters[1] };
+        Matrix4_identity(&node_matrices[i]);
+    }
+    Matrix4_identity(&matrix);
+    tr.viewDef.deltaTime = 20; tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
+    emit_count = 0; placed_count = 0;
+    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+    T_EQ(emit_count, 2); T_EQ(placed_count, 2);
+    T_FEQ(emitted[0].distance, 80, 0.01f); T_FEQ(emitted[1].distance, 120, 0.01f); /* wherever in its 80 it starts */
+    T_EQ(emitted[0].rank, 0); T_EQ(emitted[1].rank, 1);
+    T_ASSERT(emitted[0].emitter_id && emitted[1].emitter_id && emitted[0].emitter_id != emitted[1].emitter_id);
+    /* Its bone brings the first one nearer: the living particles are told, under the same key. */
+    uint32_t const first = emitted[0].emitter_id;
+    node_matrices[0].v[12] = 30; emit_count = 0; placed_count = 0;
+    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+    T_EQ(placed[0].id, first); T_FEQ(placed[0].distance, 50, 0.01f);
+    /* A world view has one particle run under every model: no distance, no key. */
+    tr.viewDef.rdflags = 0; emit_count = 0; placed_count = 0;
+    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+    T_EQ(emit_count, 2); T_EQ(placed_count, 0); T_FEQ(emitted[0].distance, 0, 0.0001f); T_EQ(emitted[0].emitter_id, 0);
+    Matrix4_identity(&node_matrices[0]);
+    tr.viewDef = saved; tr.scene.eye = eye;
 }
 
 /* A gate's non-looping Open sequence must not indefinitely respawn PRE2
