@@ -61,6 +61,9 @@ Priestess 19).
   height over the same map distance, matching 1.29.2's `2D_distance / Missilespeed` flight independent of `launchZ`
   or `Missilearc`.
 
+- A homing missile whose target [its player can no longer see](invisibility.md#the-fade-before-wind-walk-hides) as it
+  arrives shows its impact and does nothing.
+
 ## Launch offset transform and `scaleProjectiles` (measured in 1.29.2)
 
 Measured in retail 1.29.2 (December 2026, flat `maptool -newmap` numeric and 30 FPS video probes with custom `hgtw`,

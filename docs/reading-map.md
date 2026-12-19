@@ -133,7 +133,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 runtime water tint, `SetWaterBaseColor`, scene configstring and W3M water-layer shader multiply | [docs/games/warcraft-3/water-base-color.md](games/warcraft-3/water-base-color.md) |
 | WC3 simulation time of day, Dawn/Dusk data, JASS game state, sight/regen consumers | [docs/games/warcraft-3/time-of-day.md](games/warcraft-3/time-of-day.md) |
 | WC3 Night Elf Hide/Shadow Meld, ambush order, fade/reveal rules, detection integration | [docs/games/warcraft-3/shadowmeld.md](games/warcraft-3/shadowmeld.md) |
-| WC3 invisibility causes, detector integration, Wind Walk/Ghost/item invisibility, Ghost Visible/Burrow compatibility policy | [docs/games/warcraft-3/invisibility.md](games/warcraft-3/invisibility.md) |
+| WC3 invisibility causes, detector integration, Wind Walk/Ghost/item invisibility, Wind Walk's fade (1.29.2 measured), missiles at a target that hides, Ghost Visible/Burrow compatibility policy | [docs/games/warcraft-3/invisibility.md](games/warcraft-3/invisibility.md) |
 | WC3 natural neutral-creep sleep, `canSleep`, sleep natives, wake rules, and known camp gaps | [docs/games/warcraft-3/creep-sleep.md](games/warcraft-3/creep-sleep.md) |
 | WC3 Stop guard position, automatic-combat return, explicit-order priority, the call for help between a player's units (`[Misc] CallForHelp`), and broader creep/JASS guard follow-up | [docs/games/warcraft-3/guard-position.md](games/warcraft-3/guard-position.md) |
 | WC3 Neutral Hostile camp assistance, creep guard leash, scripted guard controls and persistence | [docs/games/warcraft-3/neutral-creep-guard.md](games/warcraft-3/neutral-creep-guard.md) |

@@ -8,7 +8,8 @@
  */
 #include "test.h"
 #include "../g_local.h"
-#include "../hud/hud_local.h"
+#include "../hud/hud_menu_options.h"
+#include "../hud/hud_window_state.h"
 
 void setup_test_world(void);
 
@@ -21,10 +22,18 @@ static __typeof__(gi.Write) mesc_old_write;
 static __typeof__(gi.unicast) mesc_old_unicast;
 static __typeof__(gi.VisitCatalog) mesc_old_catalog;
 static uint32_t mesc_state, mesc_flags, mesc_windows;
+static char mesc_f10[64]; /* what F10 runs in the window written last (UI_SetWindowKey) */
+static uint32_t mesc_f10_at; /* its place in the window's text, which follows the frames */
 
 /* The third long after svc_window's opcode is the window's flags (UI_WriteWindowStart). */
 static void mesc_write(pfWriteType_t type, void const *data) {
     int32_t const value = type == PF_BYTE || type == PF_LONG ? *(int32_t const *)data : 0;
+    uiFrame_t const *frame = type == PF_UIWINDOWFRAME ? data : NULL;
+    if (frame && frame->hotkey == HUD_KEY_F10) mesc_f10_at = (uint32_t)(uintptr_t)frame->onclick;
+    if (type == PF_DATA && mesc_f10_at) {
+        snprintf(mesc_f10, sizeof(mesc_f10), "%s", (cstring_t)((pfWriteData_t const *)data)->data + mesc_f10_at);
+        mesc_f10_at = 0;
+    }
     if (type == PF_BYTE && !mesc_state && value == svc_window) mesc_state = 1;
     else if (mesc_state == 1 && type == PF_BYTE) mesc_state = 2;
     else if (mesc_state >= 2 && mesc_state < 5 && type == PF_LONG && ++mesc_state == 5)
@@ -124,6 +133,65 @@ TEST(wc3_menu_escape_back, escape_on_a_page_goes_back_where_its_button_goes) {
     mesc_windows = 0;
     mesc_escape(player);
     T_EQ(mesc_windows, 0u);
+    mesc_end();
+}
+
+/* F10 in the open menu does what Escape does there (#2957, tools/parity/probes/input-menu-keys.txt): it closes the main
+ * panel and goes one page back everywhere else. Ours left the menu as it was. */
+TEST(wc3_menu_escape_back, f10_closes_the_menu_and_goes_back_on_a_page) {
+    edict_t *player = mesc_begin();
+    struct { cstring_t command, f10; } const pages[] = {
+        { "menu", UI_WINDOW_CLOSE_NOTIFY_ACTION }, { "menu_help", "menu" }, { "menu_tips", "menu" },
+        { "menu_endgame", "menu" }, { "menu_load_game", "menu" }, { "menu_confirm_exit", "menu_endgame" },
+        { "menu", UI_WINDOW_CLOSE_NOTIFY_ACTION },
+    };
+
+    FOR_LOOP(i, sizeof(pages) / sizeof(*pages)) {
+        mesc_f10[0] = '\0';
+        mesc_command(player, pages[i].command);
+        T_STREQ(mesc_f10, pages[i].f10);
+    }
+    /* A player who lost has no way back to the game, by this key either. */
+    player->client->jass.removed = true;
+    mesc_f10[0] = '\0';
+    mesc_command(player, "menu");
+    T_STREQ(mesc_f10, "");
+    player->client->jass.removed = false;
+    mesc_end();
+}
+
+/* OK, Cancel, Escape and F10 on Gameplay, Video and Sound go back to the Options list in 1.29.2 (input-menu-options.txt),
+ * which a second step leaves for the main panel; ours left every page for the main panel. The client keeps or restores
+ * the page's settings as its button ends the edit, so each page's button begins one: Options did, for the first page. */
+TEST(wc3_menu_escape_back, an_options_page_goes_back_to_the_options_list) {
+    EscMenuOptionsPanel_t const old_options = hud.options;
+    EscMenuOptionsPanel_t *o = &hud.options;
+    edict_t *player = mesc_begin();
+    frameDef_t **frames[] = {
+        &o->EscMenuOptionsPanel, &o->OptionsPanel, &o->BottomButtonPanel, &o->GameplayPanel, &o->VideoPanel, &o->SoundPanel,
+        &o->NetworkPanel, &o->GameplayButton, &o->VideoButton, &o->SoundButton, &o->NetworkButton,
+        &o->OptionsPreviousButton, &o->OptionsOKButton, &o->OptionsCancelButton,
+    };
+
+    memset(o, 0, sizeof(*o));
+    FOR_LOOP(i, sizeof(frames) / sizeof(*frames)) *frames[i] = UI_Spawn(FT_FRAME, hud.menu.EscMenuBackdrop);
+    UI_WireGameMenuOptions(o);
+    frameDef_t const *const pages[] = { o->GameplayButton, o->VideoButton, o->SoundButton };
+    size_t const begin = strlen(UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX);
+    T_STREQ(o->OptionsOKButton->OnClick, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "wc3_menu_options");
+    FOR_LOOP(i, sizeof(pages) / sizeof(*pages)) {
+        T_ASSERT(!strncmp(pages[i]->OnClick, UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX, begin));
+        mesc_command(player, pages[i]->OnClick + begin);
+        T_ASSERT(o->OptionsPanel->hidden && !o->BottomButtonPanel->hidden && (mesc_flags & UI_WINDOW_ESCAPE_BACK));
+        T_STREQ(mesc_f10, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "wc3_menu_options");
+        mesc_escape(player);
+        T_ASSERT(!o->OptionsPanel->hidden && o->BottomButtonPanel->hidden && hud.menu.MainPanel->hidden);
+        T_STREQ(mesc_f10, "menu");
+        mesc_escape(player);
+        T_ASSERT(!hud.menu.MainPanel->hidden);
+        T_STREQ(mesc_f10, UI_WINDOW_CLOSE_NOTIFY_ACTION);
+    }
+    hud.options = old_options;
     mesc_end();
 }
 

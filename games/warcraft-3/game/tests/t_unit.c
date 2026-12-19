@@ -9,6 +9,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
+#include "../core/g_footprint.h"
 #include "../game/skills/s_skills.h"
 
 
@@ -1137,7 +1138,6 @@ TEST(wc3_unit, target_move_on_unit_starts_persistent_follow) {
 
 TEST(wc3_unit, follow_stop_range_uses_misc_data_not_acquisition_range) {
     float const old_follow = game.constants.followRange;
-    float const old_structure = game.constants.structureFollowRange;
     edict_t *follower;
     edict_t *target;
 
@@ -1148,27 +1148,24 @@ TEST(wc3_unit, follow_stop_range_uses_misc_data_not_acquisition_range) {
     follower->collision = 32.0f;
     target->collision = 0.0f;
     game.constants.followRange = 300.0f;
-    game.constants.structureFollowRange = 100.0f;
 
     T_FEQ(G_AcquisitionRange(follower), 600.0f, 0.001f);
     /* FollowRange is a gap between the collision edges (#1595): 300 past the follower's 32. */
     T_FEQ(G_FollowStopRange(follower, target), 332.0f, 0.001f);
 
+    /* A building is reached where the circles touch, its authored collision instead of its footprint's (#3009). */
+    UnitBalance_t row = *target->data.UnitBalance;
+    row.collision = 72.0f;
+    target->data.UnitBalance = &row, target->collision = 64.0f;
     target->s.flags |= EF_BUILDING;
-    T_FEQ(G_FollowStopRange(follower, target), 100.0f, 0.001f);
-
-    /* Collision remains a hard lower bound so large widgets never overlap
-     * merely because Misc requests a smaller follow distance. */
-    target->collision = 96.0f;
-    T_FEQ(G_FollowStopRange(follower, target), 128.0f, 0.001f);
+    T_FEQ(G_FollowStopRange(follower, target), 104.0f, 0.001f);
+    target->data.UnitBalance = G_UnitBalance(target->class_id);
 
     game.constants.followRange = old_follow;
-    game.constants.structureFollowRange = old_structure;
 }
 
-TEST(wc3_unit, smart_follow_building_stops_at_pathing_footprint_range) {
+TEST(wc3_unit, smart_at_a_building_is_over_beside_its_footprint) {
     enum { W = 8, H = 8 };
-    float const old_structure = game.constants.structureFollowRange;
     size_t const pathtex_size = sizeof(pathTex_t) + W * H * sizeof(color32_t);
     pathTex_t *pathtex;
     edict_t *follower;
@@ -1176,7 +1173,8 @@ TEST(wc3_unit, smart_follow_building_stops_at_pathing_footprint_range) {
 
     reset_test_entities();
     setup_test_world();
-    follower = make_unit(200.0f, 0.0f);
+    follower = make_unit(-150.0f, 0.0f);
+    follower->collision = 31.0f;
     building = make_unit(0.0f, 0.0f);
     G_InitUnitOrders(follower);
     follower->svflags |= SVF_MONSTER;
@@ -1184,8 +1182,7 @@ TEST(wc3_unit, smart_follow_building_stops_at_pathing_footprint_range) {
     building->svflags |= SVF_MONSTER;
     follower->s.player = building->s.player = 0;
     building->s.flags |= EF_BUILDING;
-    building->collision = 160.0f;
-    game.constants.structureFollowRange = 100.0f;
+    building->collision = 128.0f;
 
     pathtex = gi.MemAlloc(pathtex_size);
     T_NOT_NULL(pathtex);
@@ -1195,18 +1192,14 @@ TEST(wc3_unit, smart_follow_building_stops_at_pathing_footprint_range) {
     FOR_LOOP(i, W * H) pathtex->map[i].b = 0xff;
     building->pathtex = pathtex;
 
-    /* The building centre is 200 units away, outside StructureFollowRange,
-     * while the authored 8x8 footprint edge is only about 72 units away.  A
-     * centre-distance follow therefore walks back toward the blocked producer;
-     * footprint-aware follow is already within the intended structure range. */
+    /* The follower's cells lie against the 8x8 footprint while the circles are still apart, as beside a Goblin
+     * Merchant. A follow by the distance alone walks on into the blocked building. */
     T_ASSERT(M_DistanceToGoal(follower) == 0.0f);
     T_ASSERT(unit_issuetargetorder(follower, "smart", building));
     T_ASSERT(follower->orders->follow_target == building);
     T_ASSERT(follower->goalentity == building);
     T_ASSERT(M_DistanceToGoal(follower) > G_FollowStopRange(follower, building));
-    T_FEQ(G_FollowStopRange(follower, building), 100.0f, 0.001f);
-    T_ASSERT(CM_DistanceToPathingFootprint(building, &follower->s.origin2) <
-             game.constants.structureFollowRange);
+    T_ASSERT(G_FootprintTouches(building, &follower->s.origin2, follower->collision));
 
     follower->animation = &(animation_t){ .name = "stand", .interval = { 0, 300 } };
     vec2_t const stood = follower->s.origin2;
@@ -1218,7 +1211,6 @@ TEST(wc3_unit, smart_follow_building_stops_at_pathing_footprint_range) {
 
     building->pathtex = NULL;
     gi.MemFree(pathtex);
-    game.constants.structureFollowRange = old_structure;
 }
 
 TEST(wc3_unit, queued_smart_on_passive_ally_revalidates_to_follow) {

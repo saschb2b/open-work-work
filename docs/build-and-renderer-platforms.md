@@ -236,6 +236,13 @@ buffer. Null-data storage allocation needs no conversion. See the distinct forma
 | 32-bit uncompressed DDS | RGBA or BGRA from DDS channel masks; same common upload policy |
 | Compressed / 24-bit DDS | Existing separate compressed / RGB/BGR upload paths |
 
+Custom maps ship pictures whose header does not fit the file, so the readers take every size from the file
+([#3039](https://github.com/saschb2b/open-work-work/issues/3039)). A cut off paletted or BLP2 mip keeps the pixels it has
+and reads zeros after them. A JPEG mip that ends early is decoded as far as it goes. One that starts behind the file, or is
+smaller than the header says, is left out. A picture without a whole header or palette, with a side over 16384
+pixels, or a cut off DDS becomes the placeholder. Each is named in the log. What 1.29.2 shows for them is not measured.
+Tests: `renderer_texture.*cut_off*` and `renderer_texture.blp1_jpeg_length*`, best run with `--asan`.
+
 The old uploader (Linux branch introduced in `572cfcc73`) interpreted all loaded BGRA image bytes as RGBA on Linux,
 but as BGRA elsewhere. M1 campaign logging captured BGRA upload bytes such as `(3,3,255,255)`. The OS conditional
 caused different colors from identical buffers. Merely changing its GL enum breaks RGBA-generated pixels; the source

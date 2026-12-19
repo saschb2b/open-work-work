@@ -45,7 +45,7 @@ struct tInternalBLPInfos {
     struct tBLP1Infos  infos;
 };
 
-color32_t *blp1_convert_jpeg(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t size);
+color32_t *blp1_convert_jpeg(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t size, uint32_t pixels);
 color32_t *blp1_convert_paletted_no_alpha(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t width, uint32_t height);
 color32_t *blp1_convert_paletted_separated_alpha(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t width, uint32_t height);
 color32_t *blp1_convert_paletted_alpha1(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t width, uint32_t height);
@@ -88,6 +88,14 @@ uint32_t blp1_nbMipLevels(struct tInternalBLPInfos* pBLPInfos) {
     return pBLPInfos->infos.nbMipLevels;
 }
 
+/* An owned copy of the `need` bytes a decoder reads, zeros where the mip or its file ends early. */
+uint8_t *R_CopyBlpMip(blpMip_t const *mip) {
+    uint8_t *copy = ri.MemAlloc(mip->need);
+    if (copy && mip->offset < mip->filesize)
+        memcpy(copy, (uint8_t const *)mip->file + mip->offset, MIN(MIN(mip->size, mip->need), mip->filesize - mip->offset));
+    return copy;
+}
+
 static color32_t *blp1_convert(handle_t buffer, uint32_t filesize, struct tInternalBLPInfos* pBLPInfos,
                                uint32_t mipLevel, bool force_opaque_jpeg_alpha) {
     // Check the mip level
@@ -98,11 +106,15 @@ static color32_t *blp1_convert(handle_t buffer, uint32_t filesize, struct tInter
     uint32_t height = blp1_height(pBLPInfos, mipLevel);
     color32_t *pDst = 0;
     uint32_t offset = pBLPInfos->header.offsets[mipLevel];
-    uint32_t size   = pBLPInfos->header.lengths[mipLevel];
-    uint8_t *pSrc = (uint8_t *)buffer + offset;
-    switch (blp1_format(pBLPInfos)) {
+    if (offset >= filesize) return NULL;
+    uint32_t size   = MIN(pBLPInfos->header.lengths[mipLevel], filesize - offset);
+    enum tBLPFormat const format = blp1_format(pBLPInfos);
+    uint32_t const need = format == BLP_FORMAT_JPEG ? size : R_BlpPaletteBytes(format, width * height);
+    uint8_t *cut = need > filesize - offset ? R_CopyBlpMip(&(blpMip_t){ buffer, filesize, offset, need, need }) : NULL;
+    uint8_t *pSrc = cut ? cut : (uint8_t *)buffer + offset;
+    switch (format) {
         case BLP_FORMAT_JPEG:
-            pDst = blp1_convert_jpeg(pSrc, &pBLPInfos->infos, size);
+            pDst = blp1_convert_jpeg(pSrc, &pBLPInfos->infos, size, width * height);
             /* Base.blp declares no alpha but stores zeros in the alpha band of lower mips. */
             if (pDst && force_opaque_jpeg_alpha && !pBLPInfos->header.alphaBits)
                 FOR_LOOP(p, width * height) pDst[p].a = 255;
@@ -123,6 +135,7 @@ static color32_t *blp1_convert(handle_t buffer, uint32_t filesize, struct tInter
             assert(0);
             break;
     }
+    if (cut) ri.MemFree(cut);
 
     return pDst;
 }
@@ -146,14 +159,27 @@ bool R_DecodeTextureBLP1(handle_t data, uint32_t filesize, cstring_t texture_nam
     /* No mip outlives upload. Heap metadata and its copy of the shared JPEG header used to leak per texture. */
     struct tInternalBLPInfos info, *pBLPInfos = &info;
     bool const force_opaque_jpeg_alpha = blp1_is_base_texture(texture_name);
+    cstring_t const name = texture_name ? texture_name : "a texture";
+    uint32_t shared = sizeof(uint32_t); // bytes after the header that every mip needs: the JPEG header's size, or a palette
     if (!data || !out || filesize < sizeof(struct tBLP1Header)) return false;
     memcpy(&pBLPInfos->header, data, sizeof(struct tBLP1Header));
+    if (pBLPInfos->header.type) shared = sizeof(pBLPInfos->infos.palette);
+    if (filesize - sizeof(struct tBLP1Header) < shared || pBLPInfos->header.width > BLP_MAX_SIDE ||
+        pBLPInfos->header.height > BLP_MAX_SIDE) {
+        fprintf(stderr, "R_DecodeTextureBLP1: %s: %ux%u pixels in %u bytes cannot be read\n", name,
+                pBLPInfos->header.width, pBLPInfos->header.height, filesize);
+        return false;
+    }
     pBLPInfos->infos.nbMipLevels = 0;
     while (pBLPInfos->infos.nbMipLevels < 16 && pBLPInfos->header.offsets[pBLPInfos->infos.nbMipLevels])
         ++pBLPInfos->infos.nbMipLevels;
     if (pBLPInfos->header.type == 0) {
         memcpy(&pBLPInfos->infos.jpeg.headerSize, (uint8_t const *)data + sizeof(struct tBLP1Header), sizeof(uint32_t));
         pBLPInfos->infos.jpeg.header = (uint8_t const *)data + sizeof(struct tBLP1Header) + sizeof(uint32_t);
+        if (pBLPInfos->infos.jpeg.headerSize > filesize - sizeof(struct tBLP1Header) - sizeof(uint32_t)) {
+            fprintf(stderr, "R_DecodeTextureBLP1: %s: its JPEG header ends behind the file\n", name);
+            return false;
+        }
     } else {
         memcpy(&pBLPInfos->infos.palette, (uint8_t const *)data + sizeof(struct tBLP1Header), sizeof(pBLPInfos->infos.palette));
     }
@@ -164,7 +190,11 @@ bool R_DecodeTextureBLP1(handle_t data, uint32_t filesize, cstring_t texture_nam
     FOR_LOOP(level, blp1_nbMipLevels(pBLPInfos)) {
         uint32_t const width = blp1_width(pBLPInfos, level);
         uint32_t const height = blp1_height(pBLPInfos, level);
+        uint32_t const length = jpeg ? pBLPInfos->header.lengths[level] : R_BlpPaletteBytes(blp1_format(pBLPInfos), width * height);
         color32_t *pPixels = blp1_convert(data, filesize, pBLPInfos, level, force_opaque_jpeg_alpha);
+        /* Levels narrower than a pixel are listed but never uploaded, so they say nothing about the file. */
+        if (width && height && (!pPixels || (uint64_t)pBLPInfos->header.offsets[level] + length > filesize))
+            fprintf(stderr, "R_DecodeTextureBLP1: %s: mip %u %s\n", name, level, pPixels ? "ends behind the file" : "has no picture");
         if (pPixels && out->mip_count < R_DECODED_MAX_MIPS) {
             /* stb already returns RGBA. Swapping it into a second BGRA image forced another swap on GLES. */
             out->mips[out->mip_count++] = (decodedMip_t){
@@ -186,7 +216,8 @@ texture_t *R_LoadTextureBLP1(handle_t data, uint32_t filesize) {
     return R_LoadTextureBLP1Named(data, filesize, NULL);
 }
 
-color32_t *blp1_convert_jpeg(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t dataSize) {
+/* `pixels` are what the header promises and the upload reads, so a smaller picture is none. */
+color32_t *blp1_convert_jpeg(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t dataSize, uint32_t pixels) {
     uint32_t const prefix = pInfos->jpeg.headerSize;
     uint8_t const *src = prefix ? pInfos->jpeg.header : pSrc;
     uint8_t *joined = NULL;
@@ -200,6 +231,10 @@ color32_t *blp1_convert_jpeg(uint8_t* pSrc, struct tBLP1Infos* pInfos, uint32_t 
     }
     uint8_t *image = stbi_load_from_memory(src, (int)(prefix + dataSize), &width, &height, NULL, STBI_rgb_alpha);
     if (joined) ri.MemFree(joined);
+    if (image && (uint64_t)width * height < pixels) {
+        stbi_image_free(image);
+        return NULL;
+    }
     return (color32_t *)image;
 }
 

@@ -1,0 +1,11 @@
+# Where OK, Cancel, Escape and F10 lead from each Options page of the Game Menu (issue #2957). Play it with the scene
+# input-menu-keys.j at 1024x768: Cancel has no hotkey and is clicked. Our Gameplay page is taller than 1.29.2's, so the
+# click that hits its Cancel in 1.29.2 misses ours.
+wait 4; move 512 200
+key F10; wait 1; key o; wait 1; key g; wait 1; shot gameplay; click 586 494; wait 1; shot gameplay-cancel; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key o; wait 1; key g; wait 1; key o; wait 1; shot gameplay-ok; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key o; wait 1; key g; wait 1; key Escape; wait 1; shot gameplay-escape; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key o; wait 1; key v; wait 1; click 586 494; wait 1; shot video-cancel; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key o; wait 1; key v; wait 1; key F10; wait 1; shot video-f10; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key o; wait 1; key s; wait 1; shot sound; key F10; wait 1; shot sound-f10; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+shot end

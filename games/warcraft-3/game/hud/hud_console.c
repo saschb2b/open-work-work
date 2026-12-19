@@ -10,6 +10,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "upkeep_notice.h"
 #include "hud_parts.h"
 
@@ -514,7 +515,7 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
             hud.upper.UpperButtonBarChatButton,
         };
         bool const single = G_IsSinglePlayer(), observer = client->ps.stats[PLAYERSTATE_OBSERVER];
-        bool const blocked = client->modal_flags & WC3_MODAL_DIALOG;
+        bool const blocked = UI_HudBlocked(client);
         /* 1.29.2 greys Quests while the log is empty and Allies when no other human plays (an empty OnClick
          * writes the FDF's DisabledText), both always for an observer (observers.md), and alone F12 opens the
          * message log, so it reads KEY_LOG, not KEY_CHAT. */

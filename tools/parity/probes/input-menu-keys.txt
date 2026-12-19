@@ -1,0 +1,18 @@
+# F9 to F12 while one of their windows is open (issue #2957). Each case ends with enough Escapes to close everything.
+wait 4; move 512 200
+shot play
+key F10; wait 1; shot menu; key F10; wait 1; shot menu-f10; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key o; wait 1; key F10; wait 1; shot options-f10; key F10; wait 1; shot options-f10-f10; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key o; wait 1; key g; wait 1; key F10; wait 1; shot gameplay-f10; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key s; wait 1; key F10; wait 1; shot save-f10; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key e; wait 1; key x; wait 1; shot exit; key F10; wait 1; shot exit-f10; key Escape; wait 0.7; key Escape; wait 0.7; key Escape; wait 0.7
+shot clear
+key F9; wait 1; shot quest; key F9; wait 1; shot quest-f9; key Escape; wait 0.7; key Escape; wait 0.7
+key F9; wait 1; key F10; wait 1; shot quest-f10; key Escape; wait 0.7; key Escape; wait 0.7
+key F9; wait 1; key F12; wait 1; shot quest-f12; key Escape; wait 0.7; key Escape; wait 0.7
+key F12; wait 1; shot log; key F12; wait 1; shot log-f12; key Escape; wait 0.7; key Escape; wait 0.7
+key F12; wait 1; key F10; wait 1; shot log-f10; key Escape; wait 0.7; key Escape; wait 0.7
+key F12; wait 1; key F9; wait 1; shot log-f9; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key F9; wait 1; shot menu-f9; key Escape; wait 0.7; key Escape; wait 0.7
+key F10; wait 1; key F12; wait 1; shot menu-f12; key Escape; wait 0.7; key Escape; wait 0.7
+shot end-clear

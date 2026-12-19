@@ -162,6 +162,49 @@ While a modal is active:
 Persistent `svc_layout` layers remain a separate HUD path. New transient gameplay dialogs should use `svc_window` rather than
 adding another modal layout layer.
 
+### What an open window changes
+
+Measured in 1.29.2 on 2026-12-19 (single player, Lost Temple, 1024×768,
+[#2957](https://github.com/saschb2b/open-work-work/issues/2957)). The key that opens a window also closes it. Every
+other window key does nothing there:
+
+| Open window | Its key | The other keys tried |
+|---|---|---|
+| Game Menu | F10: the main panel closes, a page goes [back](in-game-menu.md#escape) | F9, F12: nothing |
+| Quests | F9 closes it | F10, F12: nothing |
+| Message Log | F12 closes it | F9, F10: nothing |
+
+The window takes every key, so `bind F10 "cmd menu"` never runs while one is open and F10 did nothing here.
+`UI_SetWindowKey` (`hud/hud_window_state.c`) gives the window a frame of no size with that hotkey and the action of
+the window's own closing button. The client needs no rule for it. Such a frame takes no click, and the gamepad's
+stick skips it. Allies (F11) and the multiplayer Messaging dialog (F12) follow the same rule, but a multiplayer game
+was not measured.
+
+While a window or a script's dialog is open, 1.29.2 also greys the HUD under it, and lights it again as the last one
+closes:
+
+| Greys | Stays |
+|---|---|
+| the four upper buttons, which also lose their key names | the minimap and its buttons |
+| every command button, passives and cooling spells included | a button's number, autocast border and active outline |
+| the items | the empty slots, item charges |
+| the Hero icons and the idle worker icon | a Hero's unspent points, life and mana bars |
+
+`G_SetClientModal` calls `UI_HudBlockedChanged` as the viewer's first window opens and the last one closes. It
+sends those layers at once, since a paused game runs no tick that would. Their writers ask `UI_HudBlocked`, show the
+DIS icon and leave out the click. Only the upper buttons did this before, and only under a script's dialog. Allies
+and Messaging do not report themselves to the server (`UI_WINDOW_NO_PAUSE`), so the HUD stays lit under them. So
+does the Cancel button while the player picks a target. Neither was measured.
+
+Tests: `wc3_window_state.*`, `wc3_menu_escape_back.f10_*` and `client_window.its_own_key_*`. The scenes against 1.29.2:
+
+```sh
+cd tools/parity/probes
+python3 input-probe.py input-menu-keys.j input-menu-keys.txt --size 1024x768
+python3 input-probe.py input-menu-keys.j input-menu-options.txt --size 1024x768
+python3 input-probe.py input-menu-grey.j input-menu-grey.txt --size 1024x768
+```
+
 ## Time Semantics
 
 The server skips `ge->RunFrame()` and holds `sv.time` still during a pause. Game timers, spells and camera

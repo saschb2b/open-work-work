@@ -60,6 +60,17 @@ enum tBLPFormat blp2_format(struct tBLP2Header* pBLPInfos) {
     return (pBLPInfos->encoding << 16) | (pBLPInfos->alphaDepth << 8) | pBLPInfos->alphaEncoding;
 }
 
+/* Bytes the decoder of `format` reads for a mip. */
+static uint32_t blp2_bytes(enum tBLPFormat format, uint32_t width, uint32_t height) {
+    uint32_t const blocks = ((width + 3) / 4) * ((height + 3) / 4);
+    switch (format) {
+        case BLP_FORMAT_RAW_BGRA: return width * height * sizeof(color32_t);
+        case BLP_FORMAT_DXT1_NO_ALPHA: case BLP_FORMAT_DXT1_ALPHA_1: case BLP_FORMAT_DXT3_NO_ALPHA: return blocks * 8;
+        case BLP_FORMAT_DXT3_ALPHA_4: case BLP_FORMAT_DXT3_ALPHA_8: case BLP_FORMAT_DXT5_ALPHA_8: return blocks * 16;
+        default: return R_BlpPaletteBytes(format, width * height);
+    }
+}
+
 color32_t *blp2_convert(handle_t buffer, uint32_t filesize, struct tBLP2Header* pBLPInfos, uint32_t mipLevel) {
     // Check the mip level
     if (mipLevel >= pBLPInfos->nbMipLevels)
@@ -69,11 +80,8 @@ color32_t *blp2_convert(handle_t buffer, uint32_t filesize, struct tBLP2Header* 
     uint32_t width  = blp2_width(pBLPInfos, mipLevel);
     uint32_t height = blp2_height(pBLPInfos, mipLevel);
     color32_t *pDst = 0;
-    uint32_t offset = pBLPInfos->offsets[mipLevel];
-    uint32_t size   = pBLPInfos->lengths[mipLevel];
-    uint8_t *pSrc = ri.MemAlloc(size);
-
-    memcpy(pSrc, buffer + offset, size);
+    uint8_t *pSrc = R_CopyBlpMip(&(blpMip_t){ buffer, filesize, pBLPInfos->offsets[mipLevel], pBLPInfos->lengths[mipLevel],
+                                              blp2_bytes(blp2_format(pBLPInfos), width, height) });
 
     switch (blp2_format(pBLPInfos)) {
         case BLP_FORMAT_JPEG:
@@ -119,6 +127,11 @@ color32_t *blp2_convert(handle_t buffer, uint32_t filesize, struct tBLP2Header* 
 
 
 texture_t *R_LoadTextureBLP2(handle_t data, uint32_t filesize) {
+    struct tBLP2Header const *file = data;
+    if (filesize < sizeof(*file) || file->width > BLP_MAX_SIDE || file->height > BLP_MAX_SIDE) {
+        fprintf(stderr, "R_LoadTextureBLP2: a file of %u bytes is cut off or too large a picture\n", filesize);
+        return NULL;
+    }
     struct tBLP2Header* pBLPInfos = ri.MemAlloc(sizeof(struct tBLP2Header));
     uint8_t hasMipLevels;
     memcpy(pBLPInfos, data, sizeof(struct tBLP2Header));
@@ -127,8 +140,7 @@ texture_t *R_LoadTextureBLP2(handle_t data, uint32_t filesize) {
         pBLPInfos->nbMipLevels = 1;
     } else {
         pBLPInfos->nbMipLevels = 0;
-        while ((pBLPInfos->offsets[pBLPInfos->nbMipLevels] != 0) &&
-               (pBLPInfos->nbMipLevels < 16))
+        while (pBLPInfos->nbMipLevels < 16 && pBLPInfos->offsets[pBLPInfos->nbMipLevels] != 0)
         {
             ++pBLPInfos->nbMipLevels;
         }
