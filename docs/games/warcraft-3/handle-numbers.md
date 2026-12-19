@@ -43,7 +43,6 @@ has no rally point ([rally points](rally-points.md)).
 
 ## Still different
 
-- `CreateCorpse` takes one number. Ours returns null and takes none.
 - A location native called for the local player (`GetCameraTargetPositionLoc`) takes one number. Ours makes one
   location per player and takes 16.
 - 1.29.2 gives the number of a destroyed object whose variables are all null to a later object, last freed first. Ours

@@ -64,6 +64,8 @@ enum { BZ_MDX_VERTEX_BUFFER, BZ_MDX_INDEX_BUFFER, BZ_MDX_UV_BUFFER, BZ_MDX_BUFFE
 #define MDLXNODE_BillboardedLockX 16
 #define MDLXNODE_BillboardedLockY 32
 #define MDLXNODE_BillboardedLockZ 64
+#define MDLXNODE_BillboardedLocked (MDLXNODE_BillboardedLockX | MDLXNODE_BillboardedLockY | MDLXNODE_BillboardedLockZ)
+#define MDLXNODE_FacesCamera (MDLXNODE_Billboarded | MDLXNODE_BillboardedLocked)
 #define MDLXNODE_CameraAnchored 128
 #define MDLXNODE_Bone 256
 #define MDLXNODE_Light 512

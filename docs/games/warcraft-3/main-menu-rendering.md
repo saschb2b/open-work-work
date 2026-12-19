@@ -163,8 +163,8 @@ on root billboard nodes 1–5. Their quads lie in the model YZ plane. The previo
 introduced in May 2026. Under the authored campaign camera it turned those quads
 almost edge-on, rendering the sun as a narrow diagonal streak.
 
-Billboard orientation now comes from the active view-projection matrix: normalize
-its right/up rows, obtain the front normal from their cross product, then map
+Billboard orientation now comes from the active view-projection matrix: the front
+from its depth row ([why](mdx-billboards.md#the-cameras-direction)), then map
 MDX +X/+Y/+Z to front/right/up. Remove entity scale before quaternion extraction.
 The existing pivot-preserving parent rotation cancellation and authored local
 animation remain in place. This works for world, authored model and rolled cameras

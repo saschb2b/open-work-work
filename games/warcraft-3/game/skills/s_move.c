@@ -2365,6 +2365,58 @@ static bool move_idle_detour_steer(edict_t *self, vec2_t const *target, float ra
     return true;
 }
 
+/* No way leads to the goal's field: walk to `approach`, or with none given to the reachable point nearest the goal
+ * (move_fallback_steer). That point is a route end of this mover alone, never the goal, so the waypoint or entity and
+ * its shared field stay. */
+static void move_fallback_begin(edict_t *self, float radius, uint8_t flags, vec2_t const *approach) {
+    edict_t *goal = self->goalentity;
+    vec2_t closest;
+    if (move_fallback_throttled(self, &goal->s.origin2, radius)) return;
+    if (approach) closest = *approach;
+    bool const found = approach ||
+        CM_ClosestReachablePointForRadiusFlags(&self->s.origin2, &goal->s.origin2, radius, flags, &closest);
+    if (found) {
+        if (goal->route) goal->route->field = 0, goal->route->shared_goal = NULL;
+        move_reset_progress(self);
+        self->movement->flow_fallback_approach = closest;
+        self->movement->nav_state = MOVE_NAV_BLOCKED_RETRY;
+    }
+    self->movement->flow_fallback_target = goal->s.origin2;
+    self->movement->flow_fallback_radius = radius;
+    self->movement->flow_fallback_time = level.time;
+    self->movement->flow_fallback_goal = goal;
+    self->movement->flow_fallback_goal_spawn = goal->spawn_time;
+    self->movement->flow_fallback_revision = CM_GetPathRevision();
+    self->movement->flow_fallback_state = found ? MOVE_FALLBACK_APPLIED : MOVE_FALLBACK_RETRY;
+}
+
+/* Fix (#3139): a building's field is rooted at the free cell nearest its middle. Beside a Farm on (4)LostTemple rocks
+ * shut that cell in, so the field reached nobody outside: an attacker stood half way for good and a Move went round the
+ * rocks to the Farm's far side. 1.29.2's walkers go to the free cell beside the building nearest to themselves
+ * (chase-pocket.j, building-face.j); a mover that the field cannot reach now takes that cell. Region labels know
+ * walking only, so other movers keep the field. */
+static bool move_pocket_approach(edict_t *self, float radius, uint8_t flags, vec2_t *out) {
+    edict_t const *goal = self->goalentity;
+    if (!goal->pathtex || !G_UnitIsStructure(goal) || flags != CM_PATHING_UNWALKABLE) return false;
+    uint32_t const here = CM_StaticRegionForRadius(&self->s.origin2, radius);
+    return here && CM_StaticRegionForRadius(&goal->s.origin2, radius) != here &&
+        CM_FindInnerApproachPointToFootprintForRadius(goal, &self->s.origin2, radius + CM_PathCellWorldSize(), radius, out) &&
+        CM_StaticRegionForRadius(out, radius) == here;
+}
+
+/* Steers to that cell, and onto it once it is within a step: the order's own reach ends the walk there. */
+static bool move_pocket_steer(edict_t *self, float radius, uint8_t flags, moveAvoidPolicy_t policy) {
+    vec2_t at;
+    if (!move_pocket_approach(self, radius, flags, &at)) return false;
+    move_fallback_begin(self, radius, flags, &at);
+    if (move_fallback_steer(self, policy)) return true;
+    vec2_t const dir = Vector2_sub(&at, &self->s.origin2);
+    self->movement->flow_direct = true;
+    self->movement->nav_state = MOVE_NAV_MOVING;
+    unit_apply_heading(self, &dir, policy);
+    return true;
+}
+
 static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec2_t const *look) {
     if (!self) return;
     if (self->aiflags & AI_IMMOBILE) { unit_facegoal(self); return; }
@@ -2461,6 +2513,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
             dir = to_goal;
         }
     } else {
+        if (move_pocket_steer(self, radius, blocked_flags, policy)) return;
         wc3LocalRoute_t const *local = &self->movement->local_route;
         if (!local->valid) self->movement->path.valid = false; /* a blocked column needs a new turn */
         uint32_t heatmap = M_RefreshHeatmapForMover(self, self->goalentity, radius);
@@ -2520,37 +2573,8 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
                 /* Keep the authoritative waypoint/entity at its authored
                  * position. A disconnected component needs a temporary legal
                  * approach stored only in this mover's navigation state. */
-                if (radius > 0.0f && self->movement->flow_unreachable) {
-                    vec2_t const *from = &self->s.origin2, *target = &self->goalentity->s.origin2;
-                    vec2_t closest;
-                    if (move_fallback_throttled(self, target, radius))
-                        return;
-                    self->movement->flow_fallback_target = *target;
-                    self->movement->flow_fallback_radius = radius;
-                    self->movement->flow_fallback_time = level.time;
-                    self->movement->flow_fallback_goal = self->goalentity;
-                    self->movement->flow_fallback_goal_spawn = self->goalentity->spawn_time;
-                    self->movement->flow_fallback_revision = CM_GetPathRevision();
-                    self->movement->flow_fallback_state = MOVE_FALLBACK_RETRY;
-                    if (CM_ClosestReachablePointForRadiusFlags(from, target, radius, blocked_flags, &closest)) {
-                        if (self->goalentity->route) {
-                            self->goalentity->route->field = 0;
-                            self->goalentity->route->shared_goal = NULL;
-                        }
-                        move_reset_progress(self);
-                        self->movement->flow_fallback_target = *target;
-                        self->movement->flow_fallback_approach = closest;
-                        self->movement->flow_fallback_radius = radius;
-                        self->movement->flow_fallback_goal = self->goalentity;
-                        self->movement->flow_fallback_goal_spawn = self->goalentity->spawn_time;
-                        self->movement->flow_fallback_revision = CM_GetPathRevision();
-                        /* Never rewrite the point waypoint or the shared entity
-                         * target: closest is a temporary route endpoint only. */
-                        self->movement->flow_fallback_state = MOVE_FALLBACK_APPLIED;
-                        self->movement->nav_state = MOVE_NAV_BLOCKED_RETRY;
-                    }
-                    return;
-                }
+                if (radius > 0.0f && self->movement->flow_unreachable)
+                    move_fallback_begin(self, radius, blocked_flags, NULL);
                 return;
             }
         }
@@ -2637,12 +2661,14 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
 
     if (move_steer_egress(self))
         return;
+    bool const building = move_chasing(self) && G_UnitIsStructure(self->goalentity);
+    if (building && move_fallback_steer(self, policy))
+        return;
     if (move_idle_detour_steer(self, &self->goalentity->s.origin2, radius, blocked_flags, policy))
         return;
 
     /* A building blocks its own centre. If the open part of the line reaches attack range, steering to a
      * flow-field seed instead pulled an attacker off its approach and around to a corner (#1865). */
-    bool const building = move_chasing(self) && G_UnitIsStructure(self->goalentity);
     vec2_t last;
     if (CM_TracePathableLine(&self->s.origin2, &self->goalentity->s.origin2, radius, blocked_flags, building ? &last : NULL) ||
         (building && S_AttackCanReachFrom(self, &last))) {
@@ -2650,6 +2676,7 @@ static void unit_changeangle_for_radius_policy(edict_t *self, float radius,
         self->movement->flow_direct = true;
         dir = to_goal;
     } else {
+        if (building && move_pocket_steer(self, radius, blocked_flags, policy)) return;
         uint32_t heatmap = M_RefreshHeatmapForMover(self, self->goalentity, radius);
         self->movement->flow_generation = heatmap;
         if (!heatmap) {
