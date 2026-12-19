@@ -57,8 +57,10 @@ A follower also left its way for any enemy within its acquisition range. It now 
 (`ai_follow_walk`, `skills/s_move.c`). Whether 1.29.2's standing follower needs the hit to fight is not measured.
 Test: `wc3_hit_on_errand.*`.
 
-Still different in that probe: an idle Peasant runs from the hit under a Move order in 1.29.2, and the item rows
-([#3000](https://github.com/saschb2b/open-work-work/issues/3000)).
+Still different in that probe: an idle Peasant runs from the hit under a Move order in 1.29.2
+([#3001](https://github.com/saschb2b/open-work-work/issues/3001)), the item rows
+([#3000](https://github.com/saschb2b/open-work-work/issues/3000)) and the Zeppelin
+([#3002](https://github.com/saschb2b/open-work-work/issues/3002)).
 
 ## In the engine
 
