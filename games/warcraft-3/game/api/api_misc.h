@@ -1090,12 +1090,16 @@ uint32_t GetWidgetLife(jass_t *j) {
 uint32_t SetWidgetLife(jass_t *j) {
     edict_t *whichWidget = jass_checkhandle(j, 1, "widget");
     float newLife = jass_checknumber(j, 2);
-    if (whichWidget) {
+    if (G_IsItem(whichWidget)) {
+        G_SetItemLife(whichWidget, newLife);
+    } else if (whichWidget) {
         bool const is_unit = (whichWidget->s.flags & EF_UNIT) != 0;
         float const death_life = is_unit ? UNIT_MIN_LIFE : 0.0f;
         bool const was_dead = M_IsDead(whichWidget);
         bool const kills = !was_dead && newLife <= death_life && whichWidget->die;
         uint32_t const start = level.events.write;
+        /* 1.29.2 takes no more than the widget's most: 9999 read back 420 on a Footman and 50 on a tree (item-life.j). */
+        if (whichWidget->health.max_value > 0.0f) newLife = MIN(newLife, whichWidget->health.max_value);
         G_SetHealth(whichWidget, kills && is_unit ? 0.0f : newLife);
         if (kills) whichWidget->die(whichWidget, NULL);
         if ((whichWidget->s.flags & EF_FOW_BLOCKER) && was_dead != M_IsDead(whichWidget)) G_FowMarkBlockersDirty();

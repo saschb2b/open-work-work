@@ -9,6 +9,7 @@
 #include "common/shared.h"
 #include "../../../common/net.h"
 #include "server/server.h"
+#include "test_server_guest.h"
 
 void test_client_stubs_clear_cvars(void);
 
@@ -130,6 +131,7 @@ static client_t *sod_game(void) {
     cl->netchan.remote_address = (netadr_t){ .type = NA_LOOPBACK };
     SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
     sod_seen.rx.remote_address = from;
+    test_guest_reader(&sod_seen.rx);
     NET_SetPacketHook(sod_hook);
     SV_ObserveConnect(&from, "\\name\\Watcher\\game\\00000000000000d1\\observe\\1", 7);
     cl = SV_FindClientByAddr(&from);
@@ -145,6 +147,7 @@ static client_t *sod_game(void) {
 /* One server frame; the observer's client has been heard from, as a playing client is ten times a second. */
 static void sod_frame(client_t *cl) {
     cl->lastmessage = svs.realtime;
+    test_guest_packet(cl, NULL);
     SV_Frame(FRAMETIME);
 }
 
@@ -168,6 +171,8 @@ TEST(server_observer_delay, a_late_observer_sees_the_game_as_it_was_a_minute_ago
     FOR_LOOP(i, 20) {
         sod_players[SOD_OBSERVER].ps.vieworigin.y = (float)(100 + i);
         sod_frame(cl);
+        /* the first record holds the HUD of its begin, resent until it is in (#2997); later messages go once */
+        T_EQ(cl->netchan.inflight_length != 0, i == 0);
         T_EQ(sod_seen.time, sv.time - SOD_DELAY * 1000);
         T_EQ(sod_seen.framenum, sv.framenum - SOD_DELAY * 1000 / FRAMETIME);
         T_EQ((uint32_t)sod_seen.unit_x, sod_seen.framenum);

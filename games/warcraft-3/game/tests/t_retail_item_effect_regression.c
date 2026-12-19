@@ -294,7 +294,7 @@ TEST(retail_item_effect, pams_blocks_hostile_magic_until_15_seconds) {
      * G_UseItem's UI target-selection path is covered separately. */
     f.hero_abilities.abilList = "AInv,AIxs";
     re_equip(&f, "pams", 0);
-    T_ASSERT(S_CastUnitTargetSpell(f.hero, FS_SLKKey("AIxs"), f.hero));
+    T_ASSERT(S_CastNoTargetSpell(f.hero, FS_SLKKey("AIxs")));
     T_ASSERT(S_UnitSpellImmune(f.hero));
     T_ASSERT(!S_SpellDamage(f.hero, f.enemy, 40));
     T_FEQ(f.hero->health.value, 500, 0.001f);
@@ -2041,6 +2041,8 @@ TEST(retail_item_effect, ankh_brings_the_hero_back_once_with_authored_life_and_m
                  G_QueuedEvent(i)->type != EVENT_PLAYER_UNIT_DEATH));
     /* The ankh is used up at death and goes away. */
     T_NULL(G_InventoryItem(f.hero, 0));
+    G_RunEvents();
+    G_RunConsumedItemFrees();
     T_ASSERT(!G_IsItem(ankh));
     re_run_reincarnation(died + 6900);
     T_ASSERT(M_IsDead(f.hero));

@@ -237,7 +237,8 @@ it overflowed). The rest of this section applies to `NA_IP`.
   `server_net.eos_map_transfer_sends_the_map_one_p2p_packet_per_piece`).
 - **Two streams.** `netchan.message` is unreliable: snapshots, sounds, layouts are sent once. `netchan.reliable` is resent
   whenever a later packet is acknowledged without it. Live configstrings (`SV_QueuePendingConfigStrings`) use it, so a lost
-  datagram can no longer lose a unit name or image; the client uses it for `nodelta`. One reliable batch is in flight at a
+  datagram can no longer lose a unit name or image; the client uses it for `nodelta`, and a join and a game's start go
+  through it on both sides ([start-up over a lossy link](lossy-start.md)). One reliable batch is in flight at a
   time; a configstring that does not fit is retried next frame. The message is never dropped to make room: a reliable
   message that does not fit beside it waits, and `Netchan_Transmit` sends it in a second packet straight after. A message
   that overflowed (truncated) is dropped with a log, as Quake 2 does, and `netchan.unreliable_sequence` then does not name
@@ -477,8 +478,8 @@ rejected by the versioned handshake.
 
 ## LAN lobby and startup
 
-Waiting connections receive pending messages or `svc_nop` at a one-second interval, including the listen
-server's loopback client. `ss_lobby` runs transport without advancing the simulation. Keepalives continue
+Waiting connections receive pending messages or `svc_nop` every 200 ms (`BZ_KEEPALIVE_MSEC`; why not Quake 2's second is in
+[start-up over a lossy link](lossy-start.md#finding-out-about-a-loss)), including the listen server's loopback client. `ss_lobby` runs transport without advancing the simulation. Keepalives continue
 for `cs_connected` peers while other players are already running the map; leaving the lobby uses the normal
 disconnect/shutdown path ([leaving a LAN lobby](#leaving-a-lan-lobby)). The client's ordinary timeout remains enabled
 for a vanished host.
@@ -557,8 +558,9 @@ remove the instrumentation and rebuild afterward.
 
 Reference implementations: [Quake II server sending](https://github.com/id-Software/Quake-2/blob/master/server/sv_send.c)
 (`SV_SendClientMessages`) and [startup commands](https://github.com/id-Software/Quake-2/blob/master/server/sv_user.c)
-(`SV_Configstrings_f`, `SV_Baselines_f`). These lifecycle rules use this engine's existing messages. Startup pages
-travel in the unreliable message, so the sequenced netchan above does not resend a lost page.
+(`SV_Configstrings_f`, `SV_Baselines_f`). These lifecycle rules use this engine's existing messages. Over UDP the pages, the
+guest's requests for them, the lobby's setups and the HUD of a begin go on the reliable stream, so a lost packet costs a
+moment and not the start: [start-up over a lossy link](lossy-start.md).
 
 Regression coverage lives in `games/warcraft-3/tests/test_server_net.c` (idle loopback/UDP keepalives,
 loading-time versus runtime updates, complete paged UDP configstrings/baselines) and `tests/test_net.c`

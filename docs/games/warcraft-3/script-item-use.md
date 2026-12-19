@@ -119,7 +119,7 @@ Nothing is spent when:
 
 - the unit does not carry the item in a slot, or the item is not `usable` or names no usable ability
   (`G_ItemUseCode` is 0);
-- the aim does not fit the ability: an item ability (`AB_ITEM`, a potion) takes no target, a cast takes its row's
+- the aim does not fit the ability ([what each item aims at](item-aims.md)): a potion takes no target, a cast takes its row's
   target type (`S_SpellTargetTypeForCode`), and a unit-or-point cast takes either. `UnitUseItem` on a Healing Salve
   and `UnitUseItemTarget` on a potion are refused (the first still answers true, as in 1.29.2);
 - the ability refuses the use: its cooldown group is running, the target fails the row's `targs` or the cast's own

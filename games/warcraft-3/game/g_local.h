@@ -5393,6 +5393,7 @@ bool G_ReattachItemAtScripted(edict_t *unit, edict_t *item, uint32_t slot);
 void G_DropInventoryOnDeath(edict_t *unit);
 /* Forced RemoveUnit retires carried items without the death-drop rules. */
 void G_ReleaseInventoryOnUnitRemoval(edict_t *unit);
+bool G_RemoveInventoryNow(edict_t *unit);
 bool G_UnitHasInventory(edict_t *unit);
 uint32_t G_ItemCharges(edict_t const *item);
 void G_SetItemCharges(edict_t *item, uint32_t charges);
@@ -5419,6 +5420,15 @@ bool G_OrderGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipient);
 bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop);
 float G_ItemReach(itemReach_t which);
 void G_RemoveItem(edict_t *item);
+// g_item_life.c
+bool G_ItemIsDead(edict_t const *item); /* out of hit points; one without any in its row never is */
+bool G_ItemIsAttackable(edict_t const *item);
+void G_InitItemLife(edict_t *item);
+bool G_RunItemDeath(edict_t *item); /* one frame of a dead item's Death; false once it is over */
+void G_EndItemLife(edict_t *item, edict_t *carrier); /* queues its death, and the drop from the carrier's bag */
+void G_ScriptRemoveItem(edict_t *item);
+void G_SetItemLife(edict_t *item, float life);
+void G_DamageItem(edict_t *item, float damage);
 void G_UseItem(edict_t *unit, uint32_t slot);
 bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
 // g_item_order.c

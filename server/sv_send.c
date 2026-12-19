@@ -28,6 +28,21 @@ static void SV_DebugLayoutMessage(sizeBuf_t const *source) {
             (unsigned)textured, (unsigned)stats);
 }
 
+/* The HUD a client's begin authored, or a delayed observer's first record of it, goes out until it arrives (#2997): the
+ * game sends each part once, and a lost packet left a guest without its command card, minimap or resource bar. */
+void SV_StartBurst(client_t *cl) {
+    Netchan_MessageToReliable(&cl->netchan);
+    cl->start_burst = Netchan_IsSequenced(&cl->netchan);
+}
+
+/* Where the game's next message of `size` bytes to this client goes: behind its start burst while that is still on its
+ * way, for a resend of the burst would put the older HUD back over it, and from then on the unreliable message. */
+sizeBuf_t *SV_GameMessage(client_t *cl, uint32_t size) {
+    sizeBuf_t *reliable = Netchan_Reliable(&cl->netchan);
+    if (cl->start_burst && !cl->netchan.inflight_length && !reliable->cursize) cl->start_burst = false;
+    return cl->start_burst && size <= reliable->maxsize - reliable->cursize ? reliable : &cl->netchan.message;
+}
+
 void PF_Unicast(edict_t *ent) {
     if (Cvar_Integer("sv_debug_layout", 0)) SV_DebugLayoutMessage(&sv.multicast);
     if (!ent || SV_ReplayCapture(ent, sv.multicast.data, sv.multicast.cursize)) {
@@ -64,7 +79,7 @@ void PF_Unicast(edict_t *ent) {
             cl->netchan.message.cursize + sv.multicast.cursize > MAX_MSGLEN / 2)
             Netchan_Transmit(NS_SERVER, &cl->netchan);
         SV_ReplayKeep(cl, sv.multicast.data, sv.multicast.cursize);
-        SZ_Write(SV_ClientMessage(cl), sv.multicast.data, sv.multicast.cursize);
+        SZ_Write(SV_ClientMessage(cl, sv.multicast.cursize), sv.multicast.data, sv.multicast.cursize);
         if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &cl->netchan);
     }
     SZ_Clear(&sv.multicast);
@@ -112,7 +127,7 @@ void SV_Multicast(vec3_t const *origin, multicast_t to) {
         client_t *client = &svs.clients[i];
         /* num_clients spans reusable holes; disconnected slots must not retain later multicast payloads. */
         if (client->state != cs_connected && client->state != cs_spawned) continue;
-        SZ_Write(SV_ClientMessage(client), sv.multicast.data, sv.multicast.cursize);
+        SZ_Write(SV_ClientMessage(client, sv.multicast.cursize), sv.multicast.data, sv.multicast.cursize);
     }
     SZ_Clear(&sv.multicast);
 }
@@ -188,7 +203,7 @@ client_t *SV_ClientForEntityRecipient(edict_t *ent) {
  * publication still feeds other recipients and future packets. */
 static void SV_SendSoundToClient(client_t *client, uint32_t sound_index, bool immediate) {
     struct netchan *chan = &client->netchan;
-    sizeBuf_t *msg = SV_ClientMessage(client);
+    sizeBuf_t *msg = SV_ClientMessage(client, sv.multicast.cursize + 3 + MAX_PATHLEN); /* with its name at its longest */
     uint32_t const index = CS_SOUNDS + sound_index;
     if (sv.state == ss_game && sv.configstrings[index][0] &&
         (!sv.syncstrings[index] || (msg == &chan->message && Netchan_IsSequenced(chan) &&

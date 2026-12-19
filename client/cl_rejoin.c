@@ -168,6 +168,7 @@ void CL_RejoinUserinfo(cstring_t name, string_t out, uint32_t size) {
 static void CL_RejoinSendNew(void) {
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     MSG_WriteString(&cls.netchan.message, "new");
+    Netchan_MessageToReliable(&cls.netchan); /* the host waits for it and nobody asks twice (#2997) */
 }
 
 /* On the host's client_connect. A rejoin skips the lobby: the host is already in the game and answers "new" with the

@@ -799,32 +799,30 @@ static void force_of_nature_execute(edict_t *caster, spellTarget_t st, abilityit
 
 /* Name=Force of Nature
  * Ubertip="Converts trees in a target area into Treants."
+ * The creeps' version (ACfr) and a map's copy turn trees too, as in 1.29.2 (item-ability-units.j). Only the Hero's own
+ * code did here: theirs summoned Treants beside the caster, without a tree (found by the sweep of #2995).
  */
 BZ_ABILITY_PROC(CAbilityForceOfNature) {
     abilityitem_t const *spell = call ? call->item : NULL;
-    if (spell && spell->code == MAKEFOURCC('A','E','f','n')) {
-        spellTarget_t target = call && call->target ? *call->target :
-            MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
-        if (msg == A_SPELL_TARGET_MODE) {
-            if (call) ((abilityCall_t *)call)->spell_entity_target_mode = true;
-            return true;
-        }
-        /* spell_approach_range dispatches with a NULL caster and seeds the
-         * field from the authored Rng value. Do not pass that query through
-         * generic spell handling, which expects a live unit. */
-        if (msg == A_SPELL_APPROACH_RANGE) return true;
-        if (msg == A_VALIDATE) return force_of_nature_validate(ent, target, spell);
-        if (msg == A_EXECUTE) { force_of_nature_execute(ent, target, spell); return true; }
-        return CAbilitySimpleSpell(ent, msg, call);
-    }
-    if (msg == A_EXECUTE) {
-        spellTarget_t target = call && call->target ? *call->target :
-            MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
-        summon_execute(ent, target, spell);
+    /* Only a cast carries a target: the range query's number sits in the same field and was read as one, which ended
+     * the game. */
+    spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ? *call->target :
+        MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    if (msg == A_SPELL_TARGET_MODE) {
+        if (call) ((abilityCall_t *)call)->spell_entity_target_mode = true;
         return true;
     }
+    /* spell_approach_range dispatches with a NULL caster and seeds the
+     * field from the authored Rng value. Do not pass that query through
+     * generic spell handling, which expects a live unit. */
+    if (msg == A_SPELL_APPROACH_RANGE) return true;
+    if (msg == A_VALIDATE) return force_of_nature_validate(ent, target, spell);
+    if (msg == A_EXECUTE) { force_of_nature_execute(ent, target, spell); return true; }
     return CAbilitySimpleSpell(ent, msg, call);
 }
+
+/* Spawn Spiderlings and Spawn Spiders (Assp, Aspd) */
+BZ_SIMPLE_SPELL_PROC(AbilitySpawnSpiders) { summon_execute(caster, st, spell); }
 
 /* Name=Summon Bear
  * Ubertip="Summons Misha, a powerful bear, to attack your enemies."

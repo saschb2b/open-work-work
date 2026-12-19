@@ -65,6 +65,7 @@ nav:
         - Snapshot Cost: games/warcraft-3/snapshot-cost.md
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md
         - Using An Item From A Script: games/warcraft-3/script-item-use.md
+        - What A Carried Item Aims At: games/warcraft-3/item-aims.md
         - Random Item Natives: games/warcraft-3/random-item-natives.md
         - Breakable Destructables: games/warcraft-3/breakable-destructables.md
         - UI System: games/warcraft-3/architecture/ui.md
@@ -83,6 +84,7 @@ nav:
     - Cursor Confinement: architecture/cursor-confinement.md
     - Server: architecture/server.md
     - Network: architecture/network.md
+    - Start-up over a Lossy Link: architecture/lossy-start.md
     - Internet Rejoin: architecture/internet-rejoin.md
     - Host Migration: architecture/host-migration.md
     - Internet Observers: architecture/internet-observers.md

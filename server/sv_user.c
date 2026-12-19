@@ -21,6 +21,15 @@ static int SV_SignonStart(int argc, cstring_t *argv, uint32_t count) {
     return (int)start;
 }
 
+/* A page of the signon ends with what the client asks for next, and goes out until it arrives: a page or a request sent
+ * once and lost ended the exchange, and the guest stayed on the loading screen for good (#2997). */
+static void SV_SendSignonPage(client_t *cl, cstring_t next) {
+    MSG_WriteByte(&cl->netchan.message, svc_mirror);
+    MSG_WriteString(&cl->netchan.message, next);
+    Netchan_MessageToReliable(&cl->netchan);
+    Netchan_Transmit(NS_SERVER, &cl->netchan);
+}
+
 /* Q2-style request pacing bounds UDP packets and avoids flooding the receiver during registration. */
 void SV_Configstrings_f(client_t *cl, int argc, cstring_t *argv) {
     int start = SV_SignonStart(argc, argv, MAX_CONFIGSTRINGS);
@@ -36,9 +45,7 @@ void SV_Configstrings_f(client_t *cl, int argc, cstring_t *argv) {
     char next[32];
     if (start == MAX_CONFIGSTRINGS) strlcpy(next, "baselines", sizeof(next));
     else snprintf(next, sizeof(next), "configstrings %d", start);
-    MSG_WriteByte(&cl->netchan.message, svc_mirror);
-    MSG_WriteString(&cl->netchan.message, next);
-    Netchan_Transmit(NS_SERVER, &cl->netchan);
+    SV_SendSignonPage(cl, next);
 }
 
 #define BZ_BASELINE_MAX_BYTES 128 // bytes; worst-case svc_spawnbaseline (1) + header (6) + entityStateFields (<= 98); replaces 512 so signon pages pack densely
@@ -69,9 +76,7 @@ void SV_Baselines_f(client_t *cl, int argc, cstring_t *argv) {
     char next[32];
     if (start == ge->num_edicts) strlcpy(next, "precache", sizeof(next));
     else snprintf(next, sizeof(next), "baselines %d", start);
-    MSG_WriteByte(&cl->netchan.message, svc_mirror);
-    MSG_WriteString(&cl->netchan.message, next);
-    Netchan_Transmit(NS_SERVER, &cl->netchan);
+    SV_SendSignonPage(cl, next);
 }
 
 /* The lowest view number no other spawned connection of this player holds: the first machine to begin is view 0. */
@@ -113,7 +118,8 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     sv.defer_unicast = false;
     SV_RejoinBegin(cl);
     SV_PublishLoadingProgress();
-    if (cl->netchan.message.cursize) Netchan_Transmit(NS_SERVER, &cl->netchan);
+    SV_StartBurst(cl);
+    if (cl->netchan.message.cursize || cl->start_burst) Netchan_Transmit(NS_SERVER, &cl->netchan);
 }
 
 /* "loading <percent>": the client's map loading progress, shown on every player's loading screen. */
@@ -156,19 +162,26 @@ void SV_PlayerInfo_f(client_t *cl, int argc, cstring_t *argv) {
     cl->edict = SV_ClientEdict(cl);
 }
 
+/* "new [position]": the loading screen, then the configstrings. Over UDP it goes a page per request, as the rest of the
+ * signon does, and the client asks for the next one with the position it was given; a link that loses nothing gets it
+ * whole, without a round trip per page. */
 void SV_New_f(client_t *cl, int argc, cstring_t *argv) {
-    (void)argc;
-    (void)argv;
+    char next[32] = "configstrings";
+    uint32_t const end = SV_LoadingEnd();
+    int const start = SV_SignonStart(argc, argv, end);
 
     if (sv.state == ss_lobby) {
         SV_LobbyWriteSetup(cl);
         Netchan_Transmit(NS_SERVER, &cl->netchan);
         return;
     }
-    SV_SendLoadingScreen(cl);
-    MSG_WriteByte(&cl->netchan.message, svc_mirror);
-    MSG_WriteString(&cl->netchan.message, "configstrings");
-    Netchan_Transmit(NS_SERVER, &cl->netchan);
+    if (start < 0) return;
+    if (Netchan_IsSequenced(&cl->netchan)) {
+        uint32_t const at = SV_WriteLoadingPage(cl, (uint32_t)start);
+        if (at < end) snprintf(next, sizeof(next), "new %u", (unsigned)at);
+    } else
+        SV_SendLoadingScreen(cl);
+    SV_SendSignonPage(cl, next);
 }
 
 static uint32_t SV_ClientIndex(client_t *client) {

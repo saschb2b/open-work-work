@@ -388,7 +388,7 @@ static ability_t abilitylist[] = {
     { "AIad", CAbilityAuraDevotion, AB_PASSIVE },  /* Lion Horn item aura (code=aura) */
     { "AIcf", CAbilityItemImmolation, AB_PASSIVE | AB_UPDATE },  /* Held-item Immolation */
     { "AIzb", CAbilityAttackBonus, 0 },  /* Item Freeze Damage Bonus (orb) */
-    { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-Magic Shell Instant */
+    { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL | AB_INSTANT },  /* Item Anti-Magic Shell Instant */
     // TODO: AIan a_simple_spell  /* Item Animate Dead */
     { "AIrs", CAbilityItemResurrection, AB_SPELL | AB_ITEM }, /* Scroll of Resurrection */
     { "APrl", CAbilityItemResurrection, AB_SPELL | AB_ITEM | AB_POWERUP },  /* Rune of Lesser Resurrection */
@@ -418,7 +418,7 @@ static ability_t abilitylist[] = {
     { "ANpr", CAbilityItemPreservation, AB_SPELL, SPELL_TARGET_UNIT },  /* Staff of Preservation */
     { "Amec", CAbilityMechanicalCritter, AB_SPELL | AB_ITEM },  /* Mechanical Critter */
     // TODO: ANss a_bounce  /* Spell Shield */
-    { "ANse", CAbilitySpellShieldAoe, AB_SPELL | AB_ITEM | AB_POWERUP }, /* Rune of Shielding */
+    { "ANse", CAbilitySpellShieldAoe, AB_SPELL | AB_ITEM | AB_POWERUP, SPELL_TARGET_POINT }, /* Rune of Shielding */
     { "Aspb", CAbilitySpellBook, AB_SPELL, SPELL_TARGET_NONE },  /* Spell Book */
     { "AIrd", CAbilityRaiseDead, AB_SPELL | AB_NO_SCRIPT_ORDER },  /* Raise Dead (Item) */
     { "ANsa", CAbilityItemSanctuary, AB_SPELL | AB_STATUS_EVENTS | AB_UPDATE, SPELL_TARGET_UNIT },  /* Staff of Sanctuary */
@@ -490,8 +490,8 @@ static ability_t abilitylist[] = {
     { "ACdv", CAbilityDevour, AB_SPELL, SPELL_TARGET_UNIT },  /* Devour (creep) */
     { "ACsp", CAbilityCreepSleep, AB_PASSIVE | AB_INNATE },  /* Natural creep sleep */
     { "Asod", CAbilityRaiseDead, AB_SPELL },  /* Spawn Skeleton */
-    { "Assp", CAbilityForceOfNature, AB_SPELL },  /* Spawn Spiderlings */
-    { "Aspd", CAbilityForceOfNature, AB_SPELL },  /* Spawn Spiders */
+    { "Assp", CAbilitySpawnSpiders, AB_SPELL },  /* Spawn Spiderlings */
+    { "Aspd", CAbilitySpawnSpiders, AB_SPELL },  /* Spawn Spiders */
     { "AOac", CAbilityCommandAura, AB_PASSIVE },  /* Command Aura */
     { "ACad", CAbilityAnimateDead, AB_SPELL },  /* Animate Dead (creep) */
     { "ACrn", CAbilityReincarnation, AB_PASSIVE },  /* Reincarnation (creep) */
@@ -654,7 +654,7 @@ static ability_t abilitylist[] = {
     { "ACff", CAbilityFaerieFire, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Faerie Fire (creep) */
     { "ACfl", CAbilityForkedLightning, AB_SPELL, SPELL_TARGET_UNIT },  /* Forked Lightning (creep) */
     { "ACfn", CAbilityFrostNova, AB_SPELL, SPELL_TARGET_UNIT },  /* Frost Nova (creep) */
-    { "ACfr", CAbilityForceOfNature, AB_SPELL },  /* Force of Nature (creep) */
+    { "ACfr", CAbilityForceOfNature, AB_SPELL, SPELL_TARGET_POINT },  /* Force of Nature (creep) */
     { "ACfs", CAbilityFlameStrikeNeutral, AB_SPELL, SPELL_TARGET_POINT },  /* Flame Strike (Creep) */
     { "AChv", CAbilityHealingWave, AB_SPELL, SPELL_TARGET_UNIT },  /* Healing Wave (Creep) */
     { "AChw", CAbilityHealingWard, AB_SPELL, SPELL_TARGET_POINT },  /* Healing Ward (creep) */
@@ -770,7 +770,7 @@ static ability_t abilitylist[] = {
     { "AIcy", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Item Cyclone */
     { "AIsw", CAbilityEvilEye, AB_SPELL, SPELL_TARGET_POINT },  /* Sentry Ward (item; code=Aeye) */
     { "APwt", CAbilityItemWatcherWard, AB_SPELL | AB_ITEM | AB_POWERUP, SPELL_TARGET_POINT },  /* Rune of the Watcher (code=Aeye) */
-    { "AIxs", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-magic Shield */
+    { "AIxs", CAbilityAntiMagicShellInstant, AB_SPELL | AB_INSTANT },  /* Item Anti-magic Shield */
     { "Amgr", CAbilityMoonGlaive, AB_PASSIVE | AB_INNATE },  /* Moon Glaive (Naisha) */
     { "Asds", CAbilitySelfDestruct, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Kaboom! */
     { "Asdg", CAbilitySelfDestruct, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Kaboom! (Clockwerk Goblins) */
