@@ -38,7 +38,7 @@ void G_UnitEnteredWorldNow(edict_t *ent) {
             region_handle = evt->region;
             region = G_RegionFromHandle(evt->region);
             if (region && G_RegionContains(region, &ent->s.origin2) &&
-                jass_evaluateeventfilter(level.vm, evt->filter, ent, ent) &&
+                jass_evaluateeventfilter(level.vm, evt->filter, &MAKE(jassEventFilter_t, .unit = ent)) &&
                 ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
                 G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
             {

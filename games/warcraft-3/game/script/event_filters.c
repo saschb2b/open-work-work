@@ -20,13 +20,16 @@ static struct {
 } const filter_uses[] = {
     { EVENT_PLAYER_UNIT_ATTACKED, FILTER_OTHER_UNIT },
     { EVENT_PLAYER_UNIT_DEATH, FILTER_IGNORED },
+    { EVENT_PLAYER_UNIT_TRAIN_FINISH, FILTER_OTHER_UNIT },
     { EVENT_PLAYER_UNIT_RESEARCH_START, FILTER_IGNORED },
     { EVENT_PLAYER_UNIT_RESEARCH_CANCEL, FILTER_IGNORED },
+    { EVENT_PLAYER_UNIT_RESEARCH_FINISH, FILTER_IGNORED },
     { EVENT_PLAYER_HERO_LEVEL, FILTER_IGNORED },
     { EVENT_PLAYER_HERO_SKILL, FILTER_IGNORED },
     { EVENT_PLAYER_HERO_REVIVABLE, FILTER_IGNORED },
     { EVENT_PLAYER_HERO_REVIVE_START, FILTER_IGNORED },
     { EVENT_PLAYER_HERO_REVIVE_CANCEL, FILTER_IGNORED },
+    { EVENT_PLAYER_HERO_REVIVE_FINISH, FILTER_IGNORED },
     { EVENT_PLAYER_UNIT_DROP_ITEM, FILTER_IGNORED },
     { EVENT_PLAYER_UNIT_PICKUP_ITEM, FILTER_IGNORED },
     { EVENT_PLAYER_UNIT_USE_ITEM, FILTER_IGNORED },
@@ -43,6 +46,7 @@ static struct {
     { EVENT_UNIT_ATTACKED, FILTER_OTHER_UNIT },
     { EVENT_UNIT_TRAIN_START, FILTER_IGNORED },
     { EVENT_UNIT_TRAIN_CANCEL, FILTER_IGNORED },
+    { EVENT_UNIT_TRAIN_FINISH, FILTER_OTHER_UNIT },
     { EVENT_UNIT_ISSUED_ORDER, FILTER_IGNORED },
     { EVENT_UNIT_ISSUED_POINT_ORDER, FILTER_IGNORED },
     { EVENT_UNIT_ISSUED_TARGET_ORDER, FILTER_IGNORED },
@@ -63,7 +67,7 @@ bool G_EventFilterPasses(event_t const *registration, gameEvent_t const *evt) {
     if (!registration->filter) return true;
     filterUse_t const use = filter_use(evt->type);
     if (use == FILTER_IGNORED) return true;
-    return jass_evaluateeventfilter(level.vm, registration->filter,
-        use == FILTER_OTHER_UNIT ? evt->source : use == FILTER_SHOP ? evt->sold_unit : evt->edict,
-        evt->type == EVENT_UNIT_IN_RANGE ? evt->edict : NULL);
+    return jass_evaluateeventfilter(level.vm, registration->filter, &MAKE(jassEventFilter_t,
+        .unit = use == FILTER_OTHER_UNIT ? evt->source : use == FILTER_SHOP ? evt->sold_unit : evt->edict,
+        .trigger_unit = evt->type == EVENT_UNIT_IN_RANGE ? evt->edict : NULL));
 }

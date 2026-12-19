@@ -60,6 +60,13 @@ static char const evf_script[] =
     "  call evf_on(null, ConvertUnitEvent(e), Filter(function evf_pass), function evf_passed)\n"
     "  call evf_on(null, ConvertUnitEvent(e), Filter(function evf_refuse), function evf_refused)\n"
     "endfunction\n"
+    "function evf_region takes integer e returns nothing\n"
+    "  local region r = CreateRegion()\n"
+    "  local trigger t = CreateTrigger()\n"
+    "  call RegionAddRect(r, Rect(300.0, -100.0, 600.0, 100.0))\n"
+    "  call TriggerRegisterEnterRegion(t, r, Filter(function evf_pass))\n"
+    "  call TriggerAddAction(t, function evf_passed)\n"
+    "endfunction\n"
     "function evf_verify takes nothing returns nothing\n"
     "  call BJassAssert(evf_log == \"%s\", \"[\" + evf_log + \"] not [%s]\")\n"
     "endfunction\n"
@@ -70,6 +77,9 @@ static char const evf_script[] =
     "endfunction\n"
     "function evf_order takes nothing returns nothing\n"
     "  call IssueImmediateOrder(evf_a, \"holdposition\")\n"
+    "endfunction\n"
+    "function evf_enter takes nothing returns nothing\n"
+    "  call SetUnitPosition(evf_a, 450.0, 0.0)\n"
     "endfunction\n"
     "function evf_kill takes nothing returns nothing\n"
     "  call KillUnit(evf_a)\n"
@@ -91,6 +101,8 @@ static void evf_call(cstring_t function) {
 
 static void evf_order(edict_t *a, edict_t *b) { (void)a; (void)b; evf_call("evf_order"); }
 static void evf_kill(edict_t *a, edict_t *b) { (void)a; (void)b; evf_call("evf_kill"); }
+static void evf_enter(edict_t *a, edict_t *b) { (void)a; (void)b; evf_call("evf_enter"); }
+static void evf_train(edict_t *a, edict_t *b) { G_PublishEventWithSource(a, EVENT_PLAYER_UNIT_TRAIN_FINISH, b); }
 static void evf_summon(edict_t *a, edict_t *b) { G_PublishSummonEvents(a, b); }
 static void evf_attack(edict_t *a, edict_t *b) { G_PublishEventWithSource(a, EVENT_PLAYER_UNIT_ATTACKED, b); }
 static void evf_construct(edict_t *a, edict_t *b) { (void)b; G_RunConstructionFinishEvents(a); }
@@ -141,6 +153,13 @@ TEST(wc3_event_filters, a_units_order_does_not_ask_its_filter) {
 TEST(wc3_event_filters, an_attack_asks_with_the_attacker) {
     evf_run("player", EVENT_PLAYER_UNIT_ATTACKED, evf_attack, "fb Fa Pa nb ");
 }
+
+TEST(wc3_event_filters, a_training_asks_with_the_trainee) {
+    evf_run("player", EVENT_PLAYER_UNIT_TRAIN_FINISH, evf_train, "fb Fa Pa nb ");
+}
+
+/* evf_pass holds that GetTriggerUnit is null. It gave the unit, so a filter could not tell. */
+TEST(wc3_event_filters, a_region_filter_has_no_trigger_unit) { evf_run("region", 0, evf_enter, "fa Fa "); }
 
 TEST(wc3_event_filters, a_construction_asks_with_the_building) {
     evf_run("player", EVENT_PLAYER_UNIT_CONSTRUCT_FINISH, evf_construct, "fa Fa Pa na ");

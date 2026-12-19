@@ -1549,15 +1549,14 @@ bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
     return jass_evaluatecode(j, expr, &e) && e.value;
 }
 
-/* The filter of an event registration: isolated like a trigger condition so a failing filter on one registration never
- * aborts later registrations or a synchronous CreateUnit caller. GetTriggerUnit answers `trigger_unit` in it, which
- * 1.29.2 leaves null for player-unit and unit events (event-filters.md). */
-bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit, edict_t *trigger_unit) {
+/* The filter of an event registration. Isolated like a trigger condition, so a failing filter on one registration never
+ * aborts later registrations or a synchronous CreateUnit caller, unless it shares its caller's thread. */
+bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, jassEventFilter_t const *filter) {
     if (!expr) return true;
-    jassEvaluation_t e = { .context = j->context, .unit = unit, .type = jasstype_boolean };
-    e.context.filter_unit = unit;
-    if (!e.context.unit) e.context.unit = trigger_unit;
-    return jass_evaluatecode_event(j, expr, &e) && e.value;
+    jassEvaluation_t e = { .context = j->context, .unit = filter->unit, .type = jasstype_boolean };
+    e.context.filter_unit = filter->unit;
+    if (!e.context.unit) e.context.unit = filter->trigger_unit;
+    return (filter->shares_thread ? jass_evaluatecode(j, expr, &e) : jass_evaluatecode_event(j, expr, &e)) && e.value;
 }
 
 /* Force filters bind each candidate as GetFilterPlayer() over the caller's context. */

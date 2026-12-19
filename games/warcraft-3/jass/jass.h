@@ -165,7 +165,13 @@ bool jass_popboolean(jass_t *j);
 void jass_pop(jass_t *j, uint32_t count);
 bool jass_evaluatetrigger(jass_t *j, trigger_t *trigger, edict_t *unit);
 bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit);
-bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit, edict_t *trigger_unit);
+/* Who an event registration's filter sees. */
+typedef struct {
+    edict_t *unit;         /* GetFilterUnit */
+    edict_t *trigger_unit; /* GetTriggerUnit, null in 1.29.2 for every event but a unit in range (event-filters.md) */
+    bool shares_thread;    /* an error ends the caller's thread too: the filters a moved unit runs */
+} jassEventFilter_t;
+bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, jassEventFilter_t const *filter);
 bool jass_evaluateplayerexpr(jass_t *j, jassFunc_t const *expr, player_t *player);
 bool jass_evaluateplayerinteger(jass_t *j, jassFunc_t const *expr, player_t *player, int32_t *result);
 void jass_executetrigger(jass_t *j, trigger_t *trigger, edict_t *unit);

@@ -8,8 +8,8 @@ How 1.29.2 uses the `boolexpr` of an event registration, and when `TriggerRegist
 
 A filter runs when its event is handed to its trigger: after the triggers registered before it, right before that
 trigger's condition. `GetTriggerUnit` is null in it and `GetTriggerEventId` is 0, except that a range filter's trigger unit is the
-unit that came. A disabled trigger still asks its filter. The filters of enter and leave regions run earlier, see
-[trigger events](trigger-events.md#region-enter-of-a-new-unit).
+unit that came. A disabled trigger still asks its filter. The filters of enter and leave regions have no trigger unit
+either and run earlier, see [trigger events](trigger-events.md#region-enter-of-a-new-unit).
 
 `tools/parity/probes/event-filter-kinds.j` raises the events one after the other, each with a filter that refuses, and
 `event-filters.j` a few of them with filters that pass. Most events ask with their own unit: the ordered, the selected,
@@ -20,6 +20,7 @@ the casting one, the building that trains or upgrades. The exceptions (`filter_u
 | `ATTACKED` | asked with the attacker |
 | `SUMMON` | asked with the summoner |
 | `LOADED` | asked with the transport |
+| `TRAIN_FINISH` | asked with the trained unit |
 | `PAWN_ITEM` | asked with the shop |
 | `DEATH`, `CHANGE_OWNER`, `RESEARCH_*`, `HERO_*`, `DROP_ITEM`, `PICKUP_ITEM`, `USE_ITEM` | not asked, the trigger always runs |
 
@@ -29,7 +30,8 @@ the casting one, the building that trains or upgrades. The exceptions (`filter_u
 | `ATTACKED` | asked with the attacker |
 | `SUMMON` | asked with the summoned unit |
 | `PAWN_ITEM` | asked with the shop |
-| `ISSUED_*ORDER`, `TRAIN_*` | not asked, the trigger always runs |
+| `TRAIN_FINISH` | asked with the trained unit |
+| `ISSUED_*ORDER`, `TRAIN_START`, `TRAIN_CANCEL` | not asked, the trigger always runs |
 | `DAMAGED`, `DEATH`, `DECAY`, `SELECTED`, `DESELECTED` | neither the filter nor the trigger ever runs |
 
 Ours dropped the filter of a player-unit event, so its trigger ran for every unit of the player. It refused

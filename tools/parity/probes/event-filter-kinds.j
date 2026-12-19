@@ -1,5 +1,5 @@
 // PROBE (sweep of #3072): which player-unit events ask the filter of TriggerRegisterPlayerUnitEvent in 1.29.2. Every
-// event of Player 0 has two registrations, in this order:
+// event of Player 0 (and a sale of Neutral Passive's shops) has two registrations, in this order:
 //   ev       without a filter: the event's number, GetTriggerUnit and GetFilterUnit
 //   despite  with a filter that refuses everything: logged when its trigger ran all the same
 // "asked" is that filter, with GetFilterUnit. So an event that asks gives "ev" and "asked", one that does not gives "ev"
@@ -54,12 +54,12 @@ function Efk_Despite takes nothing returns nothing
     call Preload("PROBE despite " + I2S(GetHandleId(GetTriggerEventId())) + " " + Efk_Name(GetTriggerUnit()))
 endfunction
 
-function Efk_On takes integer e returns nothing
+function Efk_On takes integer p, integer e returns nothing
     local trigger t = CreateTrigger()
-    call TriggerRegisterPlayerUnitEvent(t, Player(0), ConvertPlayerUnitEvent(e), null)
+    call TriggerRegisterPlayerUnitEvent(t, Player(p), ConvertPlayerUnitEvent(e), null)
     call TriggerAddAction(t, function Efk_Ev)
     set t = CreateTrigger()
-    call TriggerRegisterPlayerUnitEvent(t, Player(0), ConvertPlayerUnitEvent(e), Filter(function Efk_Asked))
+    call TriggerRegisterPlayerUnitEvent(t, Player(p), ConvertPlayerUnitEvent(e), Filter(function Efk_Asked))
     call TriggerAddAction(t, function Efk_Despite)
     if e == 24 or e == 38 then
         set t = CreateTrigger()
@@ -219,10 +219,10 @@ function Efk_Do takes integer n returns real
         call UnitUseItem(efk_hero, efk_item)
         return 1.0
     elseif n == 19 then
-        set efk_b = Efk_Make(0, 'nmer', -300.0, -300.0)
+        set efk_b = Efk_Make(PLAYER_NEUTRAL_PASSIVE, 'nmer', -300.0, -300.0)
         call AddUnitToStock(efk_b, 'nfsp', 1, 1)
-        set efk_shop = Efk_Make(0, 'hvlt', 300.0, -100.0)
-        call AddItemToStock(efk_shop, 'rst1', 1, 1)
+        call Efk_OnUnit(efk_b, 289)
+        call Efk_OnUnit(efk_shop, 291)
         return 1.0
     elseif n == 20 then
         call Efk_Says("sells item", IssueNeutralImmediateOrderById(Player(0), efk_shop, 'rst1'))
@@ -282,15 +282,17 @@ function Probe_Start takes nothing returns nothing
     call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_LUMBER, 20000)
     loop
         exitwhen i > 51
-        call Efk_On(i)
+        call Efk_On(0, i)
         set i = i + 1
     endloop
     set i = 272
     loop
         exitwhen i > 280
-        call Efk_On(i)
+        call Efk_On(0, i)
         set i = i + 1
     endloop
+    call Efk_On(PLAYER_NEUTRAL_PASSIVE, 272)
+    call Efk_On(PLAYER_NEUTRAL_PASSIVE, 274)
     call TimerStart(efk_wait, 0.5, false, function Efk_Next)
     set g = null
     set r = null
