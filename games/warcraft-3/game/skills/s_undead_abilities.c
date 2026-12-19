@@ -103,11 +103,13 @@ float S_AntiMagicShellAbsorb(edict_t *target, float damage) {
     return damage;
 }
 
+/* What a Replenish restores: Essence of Blight life, Spirit Touch mana, Replenish itself both. */
+enum { REPLENISH_LIFE = 1 << 0, REPLENISH_MANA = 1 << 1 };
+
 /* All area support casts use the same authored targs policy as combat AoE.
  * FILTER_EDICTS walks stable entity indexes, so a six-recipient limit is
  * deterministic across peers and independent of pointer/hash iteration. */
-static bool undead_replenish_eligible(edict_t *caster, edict_t *target, uint32_t code,
-                                      bool health) {
+static bool undead_replenish_eligible(edict_t *caster, edict_t *target, uint32_t code, uint32_t parts) {
     if (!caster || !target || !S_SpellIsAliveTarget(target) ||
         !S_SpellIsFriend(caster, target) ||
         !S_SpellAllowsAreaTarget(code, caster, target)) return false;
@@ -118,8 +120,8 @@ static bool undead_replenish_eligible(edict_t *caster, edict_t *target, uint32_t
         cstring_t buff = S_SpellBuffId(code, S_SpellLevel(caster, code));
         if (buff && strlen(buff) >= 4 && unit_findstatus(target, FS_SLKKey(buff))) return false;
     }
-    return health ? target->health.value < target->health.max_value :
-        (target->mana.max_value > 0.0f && target->mana.value < target->mana.max_value);
+    return ((parts & REPLENISH_LIFE) && target->health.value < target->health.max_value) ||
+        ((parts & REPLENISH_MANA) && target->mana.max_value > 0.0f && target->mana.value < target->mana.max_value);
 }
 
 static float undead_replenish_radius(edict_t *caster, uint32_t code) {
@@ -128,77 +130,42 @@ static float undead_replenish_radius(edict_t *caster, uint32_t code) {
 }
 
 /* Area autocast should not spend mana on healthy, ineligible or immune allies. */
-static bool undead_area_autocast_acquire(edict_t *caster, uint32_t code, bool health) {
+static bool undead_area_autocast_acquire(edict_t *caster, uint32_t code, uint32_t parts) {
     float area;
     if (!caster) return false;
     area = undead_replenish_radius(caster, code);
-    FILTER_EDICTS(target, undead_replenish_eligible(caster, target, code, health) &&
+    FILTER_EDICTS(target, undead_replenish_eligible(caster, target, code, parts) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area)
         return S_CastNoTargetSpell(caster, code);
     return false;
 }
 
-/* ---- Replenish (Arpb) --------------------------------------------------------
- * Name=Replenish
- * Ubertip="Replenish the life and mana of a target friendly unit."
- * Untip="Right-click to activate auto-casting."
- * DataA = HP restored, DataB = mana restored. BuffID = Brpb.
- */
-static bool replenish_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    (void)spell;
-    return st.entity && S_SpellIsAliveTarget(st.entity) && S_SpellIsFriend(caster, st.entity) &&
-           !G_UnitIsHero(st.entity);
-}
-
-static void replenish_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-    uint32_t level = S_SpellLevel(caster, spell->code);
-    edict_t *target = st.entity;
-    cstring_t buff = S_SpellBuffId(spell->code, level);
-    if (!target) return;
-    S_SpellHeal(target, S_SpellData(spell->code, level, 1));
-    target->mana.value = MIN(target->mana.max_value, target->mana.value + S_SpellData(spell->code, level, 2));
-    if (buff) G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
-}
-
-BZ_ABILITY_PROC(CAbilityReplenish) {
-    spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ?
-        *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
-    uint32_t code = call && call->item ? call->item->code : 0;
-    switch (msg) {
-    case A_VALIDATE: return replenish_validate(ent, target, call ? call->item : NULL);
-    case A_EXECUTE: replenish_execute(ent, target, call ? call->item : NULL); return true;
-    case A_AUTOCAST_ON: return ent && ent->unit_state->autocast == code;
-    case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return S_AutocastAcquireUnit(ent, code, true, true, UNDEAD_AUTOCAST_RADIUS);
-    default: return CAbilitySimpleSpell(ent, msg, call);
-    }
-}
-
-/* ---- Obsidian Statue area restoration (Arpl / Arpm) ------------------------
+/* ---- Area restoration (Arpb, and the Obsidian Statue's Arpl / Arpm) --------
  * Spell data supplies the amount and targs mask, with a six-unit recipient
  * limit. The basic ability cost is committed by s_spell.c before A_EXECUTE.
  * Additional per-recipient charges and overlap protection are implemented
  * below rather than inventing a second cast/commit pipeline. */
 #define OBSIDIAN_REPLENISH_MAX_TARGETS 6u
 
-static void undead_replenish_execute(edict_t *caster, abilityitem_t const *spell, bool health) {
+static void undead_replenish_execute(edict_t *caster, abilityitem_t const *spell, uint32_t parts) {
     uint32_t level, recipients = 0;
-    float area, amount, cost;
+    float area, life, mana, cost;
     cstring_t buff;
     if (!caster || !spell) return;
     level = S_SpellLevel(caster, spell->code);
     area = undead_replenish_radius(caster, spell->code);
-    amount = S_SpellData(spell->code, level, health ? 1 : 2);
+    life = parts & REPLENISH_LIFE ? S_SpellData(spell->code, level, 1) : 0.0f;
+    mana = parts & REPLENISH_MANA ? S_SpellData(spell->code, level, 2) : 0.0f;
     cost = MAX(0.0f, S_SpellUnitCost(caster, spell->code, level));
     buff = S_SpellBuffId(spell->code, level);
-    if (amount <= 0.0f) return;
+    if (life <= 0.0f && mana <= 0.0f) return;
     /* Caster and overhead art are different authored fields. Spawn them once
      * per cast, not once per recipient. The transient effect owner handles
      * model Birth/Death presentation and cleanup. */
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, "origin", true);
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, caster, "overhead", true);
     G_PlayAbilityEffectSound(spell->code, &caster->s.origin2);
-    FILTER_EDICTS(target, undead_replenish_eligible(caster, target, spell->code, health) &&
+    FILTER_EDICTS(target, undead_replenish_eligible(caster, target, spell->code, parts) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
         float duration;
         if (recipients >= OBSIDIAN_REPLENISH_MAX_TARGETS) break;
@@ -210,20 +177,35 @@ static void undead_replenish_execute(edict_t *caster, abilityitem_t const *spell
             !S_SpellApplyTimedTargetStatus(target, spell->code, level, buff,
                                           duration > 0.0f ? duration : 1.0f)) continue;
         if (recipients > 0 && recipients < 5) caster->mana.value -= cost;
-        if (health) S_SpellHeal(target, amount);
-        else target->mana.value = MIN(target->mana.max_value, target->mana.value + amount);
+        S_SpellHeal(target, life);
+        if (mana > 0.0f) target->mana.value = MIN(target->mana.max_value, target->mana.value + mana);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
         recipients++;
+    }
+}
+
+/* Name=Replenish
+ * Untip="Right-click to activate auto-casting."
+ * DataA = life restored, DataB = mana restored, Area. Fix (#3065): it asked for a unit. 1.29.2 refuses "replenish" at
+ * any unit and casts it without one, CHANNEL inside the order (spell-order-targets.j). */
+BZ_ABILITY_PROC(CAbilityReplenish) {
+    uint32_t const code = call && call->item ? call->item->code : 0, both = REPLENISH_LIFE | REPLENISH_MANA;
+    switch (msg) {
+    case A_EXECUTE: undead_replenish_execute(ent, call ? call->item : NULL, both); return true;
+    case A_AUTOCAST_ON: return ent && ent->unit_state && ent->unit_state->autocast == code;
+    case A_AUTOCAST_SET: return true;
+    case A_AUTOCAST_ACQUIRE: return undead_area_autocast_acquire(ent, code, both);
+    default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
 
 BZ_ABILITY_PROC(CAbilityReplenishLife) {
     uint32_t code = call && call->item ? call->item->code : 0;
     switch (msg) {
-    case A_EXECUTE: undead_replenish_execute(ent, call ? call->item : NULL, true); return true;
+    case A_EXECUTE: undead_replenish_execute(ent, call ? call->item : NULL, REPLENISH_LIFE); return true;
     case A_AUTOCAST_ON: return ent && ent->unit_state && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return undead_area_autocast_acquire(ent, code, true);
+    case A_AUTOCAST_ACQUIRE: return undead_area_autocast_acquire(ent, code, REPLENISH_LIFE);
     case A_ORDER:
         if (!code || !call || !call->order) return false;
         if (!strcmp(call->order, "replenishlifeon")) return G_SetUnitAutocast(ent, code, true);
@@ -236,10 +218,10 @@ BZ_ABILITY_PROC(CAbilityReplenishLife) {
 BZ_ABILITY_PROC(CAbilityReplenishMana) {
     uint32_t code = call && call->item ? call->item->code : 0;
     switch (msg) {
-    case A_EXECUTE: undead_replenish_execute(ent, call ? call->item : NULL, false); return true;
+    case A_EXECUTE: undead_replenish_execute(ent, call ? call->item : NULL, REPLENISH_MANA); return true;
     case A_AUTOCAST_ON: return ent && ent->unit_state && ent->unit_state->autocast == code;
     case A_AUTOCAST_SET: return true;
-    case A_AUTOCAST_ACQUIRE: return undead_area_autocast_acquire(ent, code, false);
+    case A_AUTOCAST_ACQUIRE: return undead_area_autocast_acquire(ent, code, REPLENISH_MANA);
     case A_ORDER:
         if (!code || !call || !call->order) return false;
         if (!strcmp(call->order, "replenishmanaon")) return G_SetUnitAutocast(ent, code, true);

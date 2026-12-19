@@ -337,14 +337,19 @@ static void mana_burn_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
 
 BZ_VALIDATED_SPELL_PROC(AbilityManaBurn, mana_burn_validate, mana_burn_execute)
 
+#define UNIT_CLASS_UNDEAD 14u // common.j's UNIT_TYPE_UNDEAD, the units Dark Ritual takes; not every undead race unit is one
+
 /* Name=Dark Ritual
  * Ubertip="Sacrifices a friendly non-Hero unit, converting a percentage of its hit points into mana for the caster."
  * Dark Ritual converts the authored fraction of an allied non-hero's maximum
- * life into caster mana, then uses the normal damage/death path to sacrifice it. */
+ * life into caster mana, then uses the normal damage/death path to sacrifice it. Fix (#3065): it took any own or
+ * allied unit. 1.29.2 takes an own unit classified undead alone, Player 0's Footman, Meat Wagon and Destroyer refused,
+ * its Ghoul, Crypt Fiend, Zombie and orc skeleton taken (spell-order-targets.j, spell-order-forms.j). */
 static bool dark_ritual_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     (void)spell;
     return caster && st.entity && st.entity != caster && S_SpellIsAliveTarget(st.entity) &&
-           S_SpellIsFriend(caster, st.entity) && !G_UnitIsHero(st.entity) &&
+           caster->s.player == st.entity->s.player && !G_UnitIsHero(st.entity) &&
+           G_UnitHasClassification(st.entity, UNIT_CLASS_UNDEAD) &&
            !G_UnitIsStructure(st.entity) && caster->mana.value < caster->mana.max_value;
 }
 

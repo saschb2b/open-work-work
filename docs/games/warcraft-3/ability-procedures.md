@@ -87,7 +87,7 @@ for registry metadata. `AB_SPELL`, `AB_COMMAND`, `AB_ITEM`, `AB_UPDATE`, `AB_CHA
 
 ### Orders an ability authors
 
-An order string reaches a spell through `unit_spell_code_for_order` (`m_unit.c`): first `ability_t.orders`, then the
+An order string reaches a spell through `G_UnitSpellForOrder` (`m_unit.c`): first `ability_t.orders`, then the
 order table's ability column (`g_orders.c`), both naming stock abilities only, and each answering only with an ability
 the unit has. Last it asks `S_UnitAbilityForOrder` (`s_skills.c`), which walks the unit's learned hero abilities, its
 list and the abilities a script added, in that order, and takes the first spell whose order, `S_AbilityOrder`, has
@@ -113,7 +113,7 @@ Before step 2 existed only the order table's ability column named stock orders, 
 167 of the 360 registered spells an order it does not name (`berserk`, `slow`, `heal`, `innerfire`, `cloudoffog`,
 ...): those were refused by string and by id while their buttons cast them (issue #462). They resolve now, the 13
 toggles among them through their on and off orders. Names compare by id, so a name outside the order table answers nothing. Because the stock answers
-of `unit_spell_code_for_order` come first, a stock ability the unit has keeps its order when a Channel shares it.
+of `G_UnitSpellForOrder` come first, a stock ability the unit has keeps its order when a Channel shares it.
 
 The command card casts by the button's rawcode, and once the click is valid and before the cast it issues
 `S_AbilityOrder`'s order through the same publishers the order natives use (`spell_issue_order`, `s_spell.c`), so
@@ -200,7 +200,7 @@ and where the profile names nothing they stand in for it, in retail's numbering:
 of three, `S_ToggleOrder` the last two as on and off (Mana Flare's two rows give `manaflareon` and `manaflareoff` the
 same way), and `S_AbilityOrder` the first, as before.
 
-A table row with an ability is a spell order `unit_spell_code_for_order` (`m_unit.c`) casts, which would flip Cold
+A table row with an ability is a spell order `G_UnitSpellForOrder` (`m_unit.c`) casts, which would flip Cold
 Arrows whatever the order says. Its table walk skips a toggle whose registry row names no `orders`, so these orders
 reach their owner: `unit_toggle_order` sends `A_ORDER`, which `CAbilityColdArrows` answers with
 `S_SpellToggleOrder(..., true)` (the autocast, as the right-click), and the target order reaches

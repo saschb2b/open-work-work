@@ -439,19 +439,20 @@ static sdFix_t self_destruct_aim_setup(uint32_t code) {
     return fix;
 }
 
-/* #2915, tools/parity/probes/kaboom-targets.j: a script's Kaboom! order at a unit was always refused. 1.29.2 takes
- * every side the list does not leave out, a flyer the list does not name too, and refuses an invulnerable unit. */
+/* #2915, #3065, tools/parity/probes/kaboom-targets.j, spell-order-rest.j: a script's Kaboom! order at a unit was always
+ * refused. 1.29.2 walks to a unit of the list. Any other is an order at the ground there: a flyer, under which it goes
+ * off, and one on the ground, which stands in its way. */
 TEST(wc3_spell, self_destruct_target_order_takes_what_the_list_allows) {
-    static struct { uint32_t code, player; uint32_t kind; bool invulnerable, takes; } const cases[] = {
+    static struct { uint32_t code, player; uint32_t kind; bool invulnerable, listed; } const cases[] = {
         { BZ_ASDS, 0, TARG_GROUND, false, true },  /* Asds names no side: an own unit too */
         { BZ_ASDS, 1, TARG_GROUND, false, true },
-        { BZ_ASDS, 1, TARG_AIR, false, true },
+        { BZ_ASDS, 1, TARG_AIR, false, false },
         { BZ_ASDS, 1, TARG_WARD, false, true },
         { BZ_ASDS, 1, TARG_GROUND, true, false },
         { BZ_ASDG, 0, TARG_GROUND, false, false }, /* Asdg names enemy and neutral */
         { BZ_ASDG, PLAYER_NEUTRAL_PASSIVE, TARG_GROUND, false, true },
         { BZ_ASDG, 1, TARG_GROUND, false, true },
-        { BZ_ASDG, 1, TARG_AIR, false, true },
+        { BZ_ASDG, 1, TARG_AIR, false, false },
         { BZ_ASDG, 1, TARG_WARD, false, false },   /* and no ward */
     };
     FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
@@ -459,10 +460,11 @@ TEST(wc3_spell, self_destruct_target_order_takes_what_the_list_allows) {
         fix.near_enemy->s.player = cases[i].player;
         fix.near_enemy->targtype = cases[i].kind;
         G_SetUnitFlag(fix.near_enemy, UNIT_FLAG_INVULNERABLE, cases[i].invulnerable);
-        T_EQ(G_ScriptTargetOrder(fix.goblin, G_OrderId("selfdestruct"), fix.near_enemy), cases[i].takes);
+        T_ASSERT(G_ScriptTargetOrder(fix.goblin, G_OrderId("selfdestruct"), fix.near_enemy));
+        T_EQ(G_GetIssuedOrderTarget(fix.goblin) == fix.near_enemy, cases[i].listed);
         self_destruct_run_frames(20);
-        T_EQ(M_IsDead(fix.goblin), cases[i].takes);
-        T_EQ(fix.near_enemy->health.value < 500, cases[i].takes && cases[i].kind != TARG_AIR);
+        if (cases[i].listed || cases[i].kind == TARG_AIR) T_ASSERT(M_IsDead(fix.goblin));
+        T_EQ(fix.near_enemy->health.value < 500, cases[i].listed);
         sd_done(fix);
     }
 }

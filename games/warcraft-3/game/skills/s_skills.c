@@ -486,7 +486,7 @@ static ability_t abilitylist[] = {
     { "Anhe", CAbilityHeal, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Heal (creep) */
     { "ACtc", CAbilityThunderClap, AB_SPELL },  /* Slam */
     { "ACtb", CAbilityThunderBolt, AB_SPELL, SPELL_TARGET_UNIT },  /* Hurl Boulder */
-    { "Afzy", CAbilityFrenzy, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frenzy */
+    { "Afzy", CAbilityFrenzy, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_NONE },  /* Frenzy */
     { "ACdv", CAbilityDevour, AB_SPELL, SPELL_TARGET_UNIT },  /* Devour (creep) */
     { "ACsp", CAbilityCreepSleep, AB_PASSIVE | AB_INNATE },  /* Natural creep sleep */
     { "Asod", CAbilityRaiseDead, AB_SPELL },  /* Spawn Skeleton */
@@ -506,7 +506,7 @@ static ability_t abilitylist[] = {
     { "Asud", CAbilitySellUnit, AB_PASSIVE },  /* Sell Units */
 
     /* NightElfAbilityStrings.txt */
-    { "Avng", CAbilityVengeance, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Spirit of Vengeance */
+    { "Avng", CAbilityVengeance, AB_SPELL | AB_AUTOCAST | AB_NO_SCRIPT_ORDER, SPELL_TARGET_UNIT },  /* Spirit of Vengeance */
     { "Amfl", CAbilityManaFlare, AB_SPELL | AB_TOGGLE | AB_UPDATE | AB_STATUS_EVENTS, SPELL_TARGET_NONE, mana_flare_orders },  /* Mana Flare */
     { "Apsh", CAbilityPhaseShift, AB_SPELL | AB_AUTOCAST },  /* Phase Shift */
     { "Aetl", CAbilityEthereal, AB_PASSIVE },  /* Ethereal */
@@ -567,7 +567,7 @@ static ability_t abilitylist[] = {
     { "Aakb", CAbilityWarDrums, AB_PASSIVE },  /* War Drums */
 
     /* UndeadAbilityStrings.txt */
-    { "Arpb", CAbilityReplenish, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Replenish */
+    { "Arpb", CAbilityReplenish, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_NONE },  /* Replenish */
     { "Arpl", CAbilityReplenishLife, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_NONE, replenish_life_orders },  /* Essence of Blight */
     { "Arpm", CAbilityReplenishMana, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_NONE, replenish_mana_orders },  /* Spirit Touch */
     { "Aexh", CAbilityExhumeCorpses, AB_PASSIVE | AB_UPDATE },  /* Exhume Corpses */
@@ -581,7 +581,7 @@ static ability_t abilitylist[] = {
     { "Atru", CAbilityTrueSight, AB_PASSIVE },  /* True Sight */
     { "Auns", CAbilityUnsummon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT, unsummon_orders },  /* Unsummon Building */
     { "Agyd", CAbilityGraveyard, AB_PASSIVE | AB_UPDATE },  /* Create Corpse */
-    { "Alam", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Acolyte) */
+    { "Alam", CAbilitySacrifice, AB_SPELL | AB_NO_SCRIPT_ORDER, SPELL_TARGET_UNIT },  /* Sacrifice (Acolyte) */
     { "Asac", CAbilitySacrifice, AB_SPELL, SPELL_TARGET_UNIT },  /* Sacrifice (Sacrificial Pit) */
     { "Acan", CAbilityCannibalize, AB_SPELL | AB_CHANNEL | AB_NO_SCRIPT_ORDER },  /* Cannibalize */
     { "Aspa", CAbilitySpiderAttack, AB_PASSIVE },  /* Spider Attack */
