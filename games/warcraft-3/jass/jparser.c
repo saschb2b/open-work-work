@@ -77,31 +77,27 @@ static uint32_t parser_next_line(wordExtractor_t const *p) {
     return parser_line_at(p, at);
 }
 
-bool is_multiplicative_operator(cstring_t str) {
-    static cstring_t const grammar[] = { "*", "/" };
-    return token_in(str, grammar, sizeof(grammar) / sizeof(*grammar));
-}
+/* The binary operators by how tightly 1.29.2 binds them, from the loosest. A chain of one level groups from the left.
+ * Measured with tools/parity/probes/jass-grammar.py: `or` binds tighter than `and`, and <, >, <= and >= bind tighter
+ * than == and !=. */
+static struct { cstring_t token; uint8_t level; } const binary_operators[] = {
+    { "and", 1 }, { "or", 2 },
+    { "==", 3 }, { "!=", 3 },
+    { "<", 4 }, { ">", 4 }, { "<=", 4 }, { ">=", 4 },
+    { "+", 5 }, { "-", 5 },
+    { "*", 6 }, { "/", 6 }, { "%", 6 },
+};
 
-bool is_additive_operator(wordExtractor_t *p, cstring_t str) {
-    static cstring_t const grammar[] = { "+", "-" };
-    (void)p;
-    return token_in(str, grammar, sizeof(grammar) / sizeof(*grammar));
-}
-
-bool is_compare_operator(cstring_t str) {
-    static cstring_t const grammar[] = { ">", "<", "==", "!=", ">=", "<=" };
-    return token_in(str, grammar, sizeof(grammar) / sizeof(*grammar));
-}
-
-bool is_logic_operator(wordExtractor_t *p, cstring_t str) {
-    static cstring_t const grammar[] = { "and", "or" };
-    (void)p;
-    return token_in(str, grammar, sizeof(grammar) / sizeof(*grammar));
+/* A token's level in binary_operators, 0 for one that is no operator. */
+static uint8_t operator_level(cstring_t tok) {
+    FOR_LOOP(i, sizeof(binary_operators) / sizeof(*binary_operators))
+        if (!strcmp(tok, binary_operators[i].token)) return binary_operators[i].level;
+    return 0;
 }
 
 cstring_t jass_getoperator(cstring_t str) {
     static struct { cstring_t token, name; } const grammar[] = {
-        { "+", "__add" }, { "-", "__sub" }, { "*", "__mul" }, { "/", "__div" },
+        { "+", "__add" }, { "-", "__sub" }, { "*", "__mul" }, { "/", "__div" }, { "%", "__mod" },
         { "!=", "__ne" }, { "==", "__eq" }, { ">=", "__ge" }, { "<=", "__le" },
         { ">", "__gt" }, { "<", "__lt" }, { "and", "__and" }, { "or", "__or" },
         { "&&", "__and" }, { "||", "__or" }, { "<<", "__lsh" }, { ">>", "__rsh" },
@@ -293,6 +289,8 @@ wordExtractor_t(read_single_identifier) {
         left = alloc_token(TT_CALL);
         left->primary = strdup("__unm");
         left->args = read_single_identifier(p);
+    } else if (eat_token(p, "+")) {
+        left = read_single_identifier(p); /* 1.29.2 compiles a plus sign before a value, which changes nothing */
     } else if (eat_token(p, "not")) {
         left = alloc_token(TT_CALL);
         left->primary = strdup("__not");
@@ -326,50 +324,14 @@ wordExtractor_t(read_single_identifier) {
     return left;
 }
 
-wordExtractor_t(parse_multiplicative_expression) {
+/* One value and the operators of at least this level that follow it. The right operand takes the tighter ones first, so
+ * equal ones group from the left. Commas stay with parse_logical_expression, which owns the surrounding argument list. */
+static token_t *parse_binary_expression(wordExtractor_t *p, uint8_t least) {
     token_t *left = read_single_identifier(p);
-    while (is_multiplicative_operator(peek_token(p))) {
+    for (uint8_t level; (level = operator_level(peek_token(p))) >= least;) {
         token_t *oper = parse_operator_token(p);
-        token_t *right = read_single_identifier(p);
-        PUSH_BACK(token_t, left, oper->args);
-        PUSH_BACK(token_t, right, oper->args);
-        left = oper;
-    }
-    return left;
-}
-
-wordExtractor_t(parse_additive_expression) {
-    token_t *left = parse_multiplicative_expression(p);
-    while (is_additive_operator(p, peek_token(p))) {
-        token_t *oper = parse_operator_token(p);
-        token_t *right = parse_multiplicative_expression(p);
-        PUSH_BACK(token_t, left, oper->args);
-        PUSH_BACK(token_t, right, oper->args);
-        left = oper;
-    }
-    return left;
-}
-
-wordExtractor_t(parse_comparison_expression) {
-    token_t *left = parse_additive_expression(p);
-    if (is_compare_operator(peek_token(p))) {
-        token_t *oper = parse_operator_token(p);
-        token_t *right = parse_comparison_expression(p);
-        PUSH_BACK(token_t, left, oper->args);
-        PUSH_BACK(token_t, right, oper->args);
-        return oper;
-    }
-    return left;
-}
-
-/* `and` and `or` share a precedence in retail and group from the left. Parse one comparison at a time so commas
- * stay with parse_logical_expression, which owns the surrounding argument list. */
-wordExtractor_t(parse_logic_chain) {
-    token_t *left = parse_comparison_expression(p);
-    while (is_logic_operator(p, peek_token(p))) {
-        token_t *oper = parse_operator_token(p);
-        token_t *right = parse_comparison_expression(p);
-        oper->type = TT_LOGIC;
+        token_t *right = parse_binary_expression(p, level + 1);
+        if (level < 3) oper->type = TT_LOGIC; /* and, or: the right operand runs only if the left leaves it open */
         PUSH_BACK(token_t, left, oper->args);
         PUSH_BACK(token_t, right, oper->args);
         left = oper;
@@ -379,7 +341,7 @@ wordExtractor_t(parse_logic_chain) {
 
 /* An expression with the rest of its argument list and the `)` or `]` that closes it. */
 wordExtractor_t(parse_logical_expression) {
-    token_t *left = parse_logic_chain(p);
+    token_t *left = parse_binary_expression(p, 1);
     if (eat_token(p, ","))
         left->next = parse_logical_expression(p);
     else if (!eat_token(p, ")"))
