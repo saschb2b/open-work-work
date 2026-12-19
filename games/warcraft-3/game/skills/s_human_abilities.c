@@ -110,26 +110,34 @@ bool S_UnitSpellImmune(edict_t const *unit) {
     };
     if (!unit) return false;
     FOR_LOOP(i, sizeof(passive) / sizeof(*passive)) if (G_UnitAbilityLevel(unit, passive[i])) return true;
-    return unit_has_spell_immunity_item(unit) ||
+    return unit_has_spell_immunity_item(unit) || S_MagicDefenseOn(unit) ||
            unit_hasstatusstate(unit, WC3_STATUS_STATE_MAGIC_IMMUNE) || S_PossessionSpellImmune(unit);
 }
 
 /* Spell impacts recheck immunity because a missile may have launched before Avatar was cast.
- * Retail 1.29.2 applies DamageBonusSpells (0.70x vs DEF_HERO), item spell resistance (Runed Bracers),
- * Ethereal 1.66x, and Anti-Magic Shell absorption before T_Damage. */
-static float spell_damage_taken(edict_t *target, float damage) {
+ * Retail 1.29.2 applies Anti-Magic Shell absorption, the unit's own shares (S_DamageTaken), DamageBonusSpells
+ * (0.70x vs DEF_HERO) and Ethereal 1.66x before T_Damage. */
+static float spell_damage_taken(edict_t *target, edict_t *source, float damage) {
+    /* Fix (#3084): the shell takes the spell as it is, before anything reduces it: 1.29.2's 300 ate three 100-point
+     * Thunder Bolts on a Paladin and let the fourth's 70 through (grace-stack.j). It absorbed the 70s here, 4.3 bolts.
+     * A spell it takes whole still raises the damage event, with 0; ours raised none. */
+    float const left = S_AntiMagicShellAbsorb(target, damage);
+    if (damage > 0.0f && left <= 0.0f) {
+        if (source) (void)S_DisableEvent(target, source);
+        return 0.0f;
+    }
+    /* Then the unit's own shares, of which only the bracers' counted. */
+    damage = S_DamageTaken(target, ATK_SPELLS, left);
     /* Fix (#1663): each factor keeps the fraction (Thunder Clap's 65 on a Hero lands 45.5 in 1.29.2); a cast to int
      * after each one landed 45. */
     { uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
       damage *= G_AttackTypeDamageMultiplier(ATK_SPELLS, def); }
-    damage *= 1.0f - S_ItemSpellDamageReduction(target);
-    if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) damage *= 1.66f;
-    return S_AntiMagicShellAbsorb(target, damage);
+    return unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL) ? damage * 1.66f : damage;
 }
 
 float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage) {
     if (!target || S_UnitSpellImmune(target) || S_UnitInvulnerable(target)) return 0.0f;
-    if ((damage = spell_damage_taken(target, damage)) <= 0.0f) return 0.0f;
+    if ((damage = spell_damage_taken(target, caster, damage)) <= 0.0f) return 0.0f;
     T_Damage(target, caster, damage);
     return damage;
 }
@@ -143,7 +151,7 @@ bool S_SpellTickDamage(edict_t *target, edict_t *source, float damage, spellTick
         return false;
     }
     if (kind != TICK_ULTIMATE && S_UnitSpellImmune(target)) return false;
-    if ((damage = spell_damage_taken(target, damage)) <= 0.0f) return false;
+    if ((damage = spell_damage_taken(target, source, damage)) <= 0.0f) return false;
     T_DamageTick(target, source, damage, kind == TICK_ANSWERED);
     return true;
 }
@@ -156,7 +164,7 @@ bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
  * Pure mode also bypasses the armor table (Hero resistance), Runed Bracers, Ethereal, and AMS. */
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure) {
     if (!target || S_UnitInvulnerable(target)) return false;
-    if (!pure) damage = spell_damage_taken(target, damage);
+    if (!pure) damage = spell_damage_taken(target, caster, damage);
     if (damage <= 0.0f) return false;
     T_Damage(target, caster, damage); return true;
 }
@@ -1155,22 +1163,6 @@ float S_HumanArmorBonus(edict_t const *unit) {
     return bonus;
 }
 
-static float defend_damage_taken(edict_t *target, uint32_t attack_type, float damage) {
-    uint32_t const level = G_UnitStatusLevel(target, MAKEFOURCC('A','d','e','f'));
-    float factor = 1.0f;
-    if (!level || damage <= 0.0f) return damage;
-    if (attack_type == ATK_PIERCE)
-        factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 1);
-    else if (attack_type == ATK_MAGIC || attack_type == ATK_SPELLS)
-        factor = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 5);
-    return damage * MAX(0.0f, factor);
-}
-
-/* Defend's damage taken for a script's attack damage (G_ScriptDamageAmount), as for a weapon's hit. */
-float S_DefendDamageTaken(edict_t *target, uint32_t attack_type, float damage) {
-    return defend_damage_taken(target, attack_type, damage);
-}
-
 /* Defend rolls its DataF chance (0..100, unlike the usual 0..1 percentages) against a Piercing or Magic hit; FACTOR
  * gets the deflected damage taken, Data G for Piercing, Data H for Magic/Spells, where 1 or more never deflects. */
 static bool defend_deflects(edict_t const *target, uint32_t attack_type, float *factor) {
@@ -1223,8 +1215,8 @@ static bool defend_projectile_reaction(edict_t *projectile) {
     if (!defend_deflects(target, attack_type, &deflect_factor)) return false;
     uint32_t const defender_serial = target->serial;
     /* The returned arrow hits its target first: the damage event with 0 from the Archer (1.29.2, #1763). */
-    defend_deflected_hit(attacker, target, deflect_factor > 0.0f ? defend_damage_taken(target, attack_type,
-        G_AttackDamageWithType(attacker, target, (float)projectile->damage * deflect_factor, attack_type)) : 0.0f);
+    defend_deflected_hit(attacker, target, deflect_factor > 0.0f ?
+        G_AttackDamageWithType(attacker, target, (float)projectile->damage * deflect_factor, attack_type) : 0.0f);
     /* A trigger on the zero hit can remove either participant before the return. */
     if (!attacker->inuse || attacker->spawn_time != projectile->missile->owner_spawn_time ||
         !target->inuse || target->serial != defender_serial) {
@@ -1253,15 +1245,18 @@ static bool defend_projectile_reaction(edict_t *projectile) {
 float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage) {
     uint32_t level;
     /* Inner Fire is already included by the hit resolver's status ledger;
-     * multiplying it here again squared its authored attack bonus. */
-    damage = S_FeedbackDamage(attacker, target, damage);
+     * multiplying it here again squared its authored attack bonus. DAMAGE has the target's shares already (Defend, #3084),
+     * what Feedback adds gets them here. */
+    float const burned = S_FeedbackDamage(attacker, target, damage) - damage;
+    damage += S_DamageTaken(target, attacker->unit_state->attack1.type, burned);
     /* Defend Data B scales the defender's own attacks while the stance is
-     * active. Data A reduces non-deflected Piercing hits; Data E does the same
-     * for Magic/Spells. Projectile deflection itself happens in g_phys.c so a
-     * successful shot can keep travelling back to its source. */
+     * active. Data A and Data E, the defender's shares of Piercing and of
+     * Magic/Spells hits, are S_DamageTaken's. Projectile deflection itself
+     * happens in g_phys.c so a successful shot can keep travelling back to its
+     * source. */
     if ((level = G_UnitStatusLevel(attacker, MAKEFOURCC('A','d','e','f'))))
         damage *= MAX(0.0f, S_SpellData(MAKEFOURCC('A','d','e','f'), level, 2));
-    return defend_damage_taken(target, attacker->unit_state->attack1.type, damage);
+    return damage;
 }
 
 void S_HumanAttackSplash(edict_t *attacker, edict_t *target, float damage) {

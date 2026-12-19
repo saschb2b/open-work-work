@@ -867,6 +867,9 @@ static float attack_ethereal_bonus(uint32_t atk) {
 
 static float attack_damage_type(edict_t *attacker, edict_t *target, float base, uint32_t atk) {
     if (!attacker || !target || base <= 0.0f) return base;
+    /* The receiver's shares (Elune's Grace, Defend, the shields), also when Defend returns its own Piercing arrow
+     * (#1939). Fix (#3084): only Elune's Grace was here, so splash and bounces passed Defend by. */
+    base = S_DamageTaken(target, atk, base);
     uint32_t def = target->unit_state ? target->unit_state->defense_type : 0;
     float dmg = base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
     /* A hit that resolves anyway (splash, a missile launched before the immunity) is magical damage: it deals 0. */
@@ -876,15 +879,9 @@ static float attack_damage_type(edict_t *attacker, edict_t *target, float base, 
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
         dmg *= attack_ethereal_bonus(atk);
     }
-    /* Elune's Grace is on the receiver, including when Defend returns its own Piercing arrow (#1939). */
-    if (atk == ATK_PIERCE || atk == ATK_MAGIC) {
-        uint32_t const grace = MAKEFOURCC('A','e','g','r');
-        uint32_t const rank = G_UnitAbilityLevel(target, grace);
-        if (rank) dmg *= S_SpellData(grace, rank, atk == ATK_PIERCE ? 1 : 5);
-    }
     /* Fix (#1663): the result keeps its fraction, as 1.29.2's did (12 against 2 armor lands 10.7); it was cut to a
      * whole number. */
-    return MAX(1.0f, dmg * attack_armor_factor(target));
+    return MAX(MIN(base, 1.0f), dmg * attack_armor_factor(target));
 }
 
 /* The class G_ScriptDamageAmount picks by a script's attack and damage type. */
@@ -930,17 +927,21 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
      * or a spell's; none of them reached this path. 1.29.2 (unit-damage-abilities.j): the shell's 300 took three
      * 100-point magic hits whole and the fourth hit for 200 (Magic against Large), so it absorbs the amount before
      * the attack type; Hardened Skin took 12 off a 20-point attack and floored a 10-point one at 3, both before 4
-     * armor (6.5, 2.4); Defend halved a 100-point pierce attack (44.6 against 89.3). Only attacks were measured for
-     * the last two. */
+     * armor (6.5, 2.4); Defend halved a 100-point pierce attack (44.6 against 89.3). */
     if (magic && (amount = S_AntiMagicShellAbsorb(target, amount)) <= 0.0f) return 0.0f;
     /* Fix (#2186): the 1-point floor does not lift what Hardened Skin left: 1.29.2 (hardened-skin-floor.j) dealt 0.5
      * of a 12.5-point attack to a Mountain Giant with 12 off; ours lifted it to 1. */
-    if (dmg->attack) amount = S_HardenedSkinDamage(target, amount), least = MIN(least, amount);
+    /* Fix (#3084): it reduces an attack's DAMAGE_TYPE_NORMAL only and not its own player's (grace-stack.j); every attack
+     * lost the 12. */
+    if (dmg->attack && dmg->dtype == SCRIPT_DAMAGE_NORMAL && S_HardenedSkinMeets(target, dmg->source))
+        amount = S_HardenedSkinDamage(target, amount);
+    /* Fix (#3084): Elune's Grace, Defend and the shields reduce any damage of their attack types, not attacks only, and
+     * before the floor: 1.29.2 left 0.65 of a 1-point and 0.98 of a 1.5-point Piercing hit on an Archer. */
+    amount = S_DamageTaken(target, atk, amount), least = MIN(least, amount);
     /* TODO: retail reads the defense type as "normal" and skips armor for a unit in one flag state (0x2000000 set
      * without 0x80; seemingly a building under construction); which engine state that is has not been traced. */
     if (dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount *= attack_armor_factor(target);
     amount *= G_AttackTypeDamageMultiplier(atk, target->unit_state->defense_type);
-    if (dmg->attack) amount = S_DefendDamageTaken(target, atk, amount);
     /* Fix (#1761): an ethereal bonus of 0 leaves nothing, and the 1-point floor does not lift it. 1.29.2
      * (combat-ethereal.j) took 0.000 from a Banished enemy for every weapon attack type with DAMAGE_TYPE_MAGIC or FIRE,
      * which pass the ethereal gate, and 100 from a Banished own unit, which takes no bonus; ours floored them to 1. */
@@ -1579,7 +1580,8 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     float const critical = non_struct_enemy && target->targtype != TARG_WARD
         ? S_CriticalStrikeMultiplier(attacker, damage) : 1.0f;
     /* Fixed rolls (#2538): 99 doubled loses 12 once (186). Reducing first doubled the loss too (174). */
-    damage = S_HardenedSkinDamage(target, damage * critical);
+    damage *= critical;
+    if (S_HardenedSkinMeets(target, attacker)) damage = S_HardenedSkinDamage(target, damage);
     /* A 40-point hit with Vampirism (+12) deals 32.5 at armor 10, not 37 (#2263). */
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;

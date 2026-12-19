@@ -583,9 +583,9 @@ item-use path. Its `DataA` sets the maximum corpses revived and `Area` bounds
 the search around the selected Hero; it does not enter unit or point targeting.
 
 Held spell-reduction items using `AIsr` apply the authored `DataB` percentage
-to spell damage only. The highest carried reduction applies once; duplicate
-copies do not compound. Physical weapon damage continues through its ordinary
-damage path without this modifier. Runed Bracers (`brac`) author a 33% reduction;
+to damage of the Spells attack type, a script's `ATTACK_TYPE_NORMAL` included. The highest carried reduction
+applies once; duplicate copies do not compound. The Arcanite Shield (`arsh`, `AIdd`) reduces Piercing damage, and each
+one counts ([what a unit takes of a hit](attack-damage.md#what-a-unit-takes-of-a-hit)). Runed Bracers (`brac`) author a 33% reduction;
 `retail_item_effect.runed_bracers_reduce_spell_damage_from_authored_datab`
 checks the mitigation and its removal when dropped.
 

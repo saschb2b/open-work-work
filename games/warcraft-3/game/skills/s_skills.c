@@ -429,7 +429,7 @@ static ability_t abilitylist[] = {
     { "ANbs", CAbilityBlackArrowPassive, AB_PASSIVE },  /* Orb of Darkness */
     { "AIrb", CAbilityItemRebirth, AB_ITEM | AB_POWERUP }, /* Rune of Rebirth */
     { "AUds", CAbilityDarkSummoning, AB_SPELL, SPELL_TARGET_POINT },  /* Diamond of Summoning */
-    // TODO: AIdd CAbilityItemHeal  /* Defend */
+    // AIdd, Defend (item): nothing to cast or carry; S_DamageTaken reads it (s_damage_taken.c)
     // TODO: AIsh a_item_town_portal  /* Summon Headhunter */
 
     /* NeutralAbilityStrings.txt */

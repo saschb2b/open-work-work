@@ -796,6 +796,11 @@ float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage) {
     }
 }
 
+/* Fix (#3084): a hit by the unit's own player passes Hardened Skin by, an ally's does not (1.29.2, grace-stack.j). */
+bool S_HardenedSkinMeets(edict_t const *target, edict_t const *source) {
+    return !source || source->s.player != target->s.player;
+}
+
 float S_HardenedSkinDamage(edict_t *target, float damage) {
     abilityAliasRef_t ref;
     /* Fix (#2088): a paused unit loses Hardened Skin. 1.29.2 (paused-defences.j): a Footman's 12-13 took 18-19.5
