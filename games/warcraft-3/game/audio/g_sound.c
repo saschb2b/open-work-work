@@ -510,6 +510,7 @@ static cstring_t G_ArmorSoundSuffix(edict_t const *target) {
 
     if (!target) return NULL;
     if (G_IsDestructable(target)) armor = target->data.DestructableData->armor;
+    else if (G_IsItem(target)) armor = target->data.ItemData->armor;
     else if (target->data.UnitUI) armor = target->data.UnitUI->armorType;
     else return NULL;
     switch (armor) {

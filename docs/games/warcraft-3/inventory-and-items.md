@@ -11,7 +11,8 @@ open with `OwwSetUnitInventorySize` ([inventory size](inventory-size.md)).
 
 `RemoveUnit` defers edict destruction until the current simulation tick has
 finished. Immediately before `G_PoolsReleaseEdict`, the WC3 game module retires
-all items still carried by the unit via `G_ReleaseInventoryOnUnitRemoval`.
+all items still carried by the unit via `G_ReleaseInventoryOnUnitRemoval`. A script's `RemoveUnit` first reports the drop
+of each (`G_RemoveInventoryNow`, [item life](item-life.md#death)).
 The cleanup also finds script-detached items whose inventory slot was cleared
 but whose carrier pointer still names the unit. These items do **not** become
 world drops; the `inv2` drop-on-death rule is separate. Items already given to
@@ -69,7 +70,8 @@ ours frees the item once no event or trigger context holds it, and a removed ite
 
 For a carried item, the carrier's matching inventory slot must point back to
 the item. `G_AddItemToSlot`, `G_PickupItem`, `G_DropItemAt`, `G_DropItem`, and
-`G_RemoveItem` own the world/inventory relationship.
+`G_RemoveItem` own the world/inventory relationship. Hit points and what an item reports as it dies, is used up or is
+removed are in [Item Life](item-life.md).
 
 ## Blizzard.j Item Drop Helpers
 
@@ -227,7 +229,7 @@ event source and then applies charge/perishable semantics. Failed uses (for
 example, healing an already full-health unit) publish neither event and consume
 no charge. A successful charged-item use decrements a positive runtime charge
 count. Non-perishable items remain present at zero charges. A final perishable
-charge detaches the item from gameplay immediately but keeps its edict/handle
+charge ends the item's life, which reports its [death and drop](item-life.md#death) after the use, and detaches the item from gameplay immediately but keeps its edict/handle
 alive until queued use-item events and any sleeping JASS action carrying that
 event context have finished; this keeps `GetManipulatedItem()` valid while the
 trigger responds to the use. The retained item is then retired automatically.
