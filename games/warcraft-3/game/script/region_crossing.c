@@ -39,7 +39,7 @@ static bool walk_crosses(vec2_t const *from, vec2_t const *to) {
 }
 
 vec2_t G_WalkCrossing(edict_t *unit, vec2_t end, walkTiming_t timing) {
-    if (!collecting || timing.stride <= 0 || unit->old_origin.x == FLT_MAX) return end;
+    if (!collecting || timing.stride <= 0) return end;
     vec2_t const from = unit->s.origin2, delta = Vector2_sub(&end, &from);
     float const distance = Vector2_len(&delta);
     for (float d = timing.first; d < distance; d += timing.stride) {

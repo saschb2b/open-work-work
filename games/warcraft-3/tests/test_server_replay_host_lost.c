@@ -165,7 +165,7 @@ static uint32_t rhl_begin(uint32_t *size, uint32_t *crc) {
     SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
     test_client_stubs_set_fs_root(rhl.host);
     T_EQ(SV_SendStorage(GAME_STORAGE_REPLAY, "LastReplay", 0x2u), 1u);
-    sizeBuf_t *stream = &svs.clients[1].netchan.message;
+    sizeBuf_t *stream = Netchan_Reliable(&svs.clients[1].netchan);
     stream->readcount = 0;
     T_EQ(MSG_ReadByte(stream), svc_save_offer);
     test_client_stubs_set_fs_root(rhl.guest);

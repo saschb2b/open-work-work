@@ -762,5 +762,6 @@ edict_t *G_GameCacheRestoreUnit(gameCache_t const *cache, cstring_t mission, cst
             G_RemoveItem(item);
         }
     }
+    G_UnitEnteredWorld(unit); /* 1.29.2 evaluates the filters inside RestoreUnit; it entered no region here */
     return unit;
 }

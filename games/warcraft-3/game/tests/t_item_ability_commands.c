@@ -337,6 +337,7 @@ static edict_t *iac_spawn_bldg(uint32_t player, float x, float y, cstring_t abil
     e->health.value = e->health.max_value = 500.0f;
     e->mana.value = e->mana.max_value = 500.0f;
     e->collision = 64.0f;
+    e->stand = unit_stand;
     if (abil && strlen(abil) == 4) G_ActorAddSkill(e, FS_SLKKey(abil));
     return e;
 }
@@ -541,8 +542,13 @@ TEST(wc3_item_ability_commands, sibling_no_target_item_abilities_cast_via_button
     T_ASSERT(G_IssueImmediateOrderById(bldg, 852625));
     T_ASSERT(unit_findstatus(enemy, MAKEFOURCC('B','d','e','t')) != NULL);
 
+    /* ANse asks for a point: 1.29.2 takes the order without one and shields nobody (item-ability-units.j, #2995).
+     * This case expected the shields around the caster at once. */
+    uint32_t const shield = G_OrderId("spellshieldaoe");
     G_ActorAddSkill(bldg, IAC_ANSE0);
-    T_ASSERT(G_IssueImmediateOrderById(bldg, G_OrderId("spellshieldaoe")));
+    T_ASSERT(G_IssueImmediateOrderById(bldg, shield));
+    T_ASSERT(unit_findstatus(ally, MAKEFOURCC('B','N','s','s')) == NULL);
+    T_ASSERT(G_IssuePointOrderById(bldg, shield, &ally->s.origin2));
     T_ASSERT(unit_findstatus(ally, MAKEFOURCC('B','N','s','s')) != NULL);
 
     G_ActorAddSkill(bldg, IAC_AIPV0);

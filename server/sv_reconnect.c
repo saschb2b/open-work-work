@@ -7,7 +7,9 @@ void SV_SaveClient(savedLobbyClient_t *saved, uint32_t clientnum) {
     client_t const *cl = &svs.clients[clientnum];
     *saved = (savedLobbyClient_t){ .addr = cl->netchan.remote_address, .clientnum = clientnum,
         .playernum = cl->playernum, .lobby_slot = cl->lobby_slot, .connect_attempt = cl->connect_attempt,
-        .sequence = cl->netchan.outgoing_sequence };
+        .sequence = cl->netchan.outgoing_sequence,
+        /* a client not heard from since the last restart is still at the number of the session before */
+        .incoming = cl->netchan.incoming_sequence ? cl->netchan.incoming_sequence : cl->netchan.restart_incoming };
     snprintf(saved->userinfo, sizeof(saved->userinfo), "%s", cl->userinfo);
     snprintf(saved->name, sizeof(saved->name), "%s", cl->name);
 }
@@ -32,6 +34,19 @@ uint32_t SV_SaveLobbyClients(savedLobbyClient_t *saved, uint32_t max_saved) {
     return count;
 }
 
+/* Q2's reconnect at a map change, out of band and without an attempt number: the client starts its session again and
+ * asks for the game with "new". It goes once from SV_Map and again for every packet of a client that missed it
+ * (netchan.peer_behind), at most once a BZ_RESTART_NOTICE_MSEC: a lost notice left a guest on its lobby or loading
+ * screen for good (#2997). */
+void SV_AnnounceRestart(client_t *cl) {
+    cl->netchan.peer_behind = false;
+    if (cl->restart_notice && svs.realtime < cl->restart_notice) return;
+    if (cl->restart_notice)
+        fprintf(stderr, "SV_AnnounceRestart: %s missed the map change; telling it again\n", cl->name);
+    cl->restart_notice = svs.realtime + BZ_RESTART_NOTICE_MSEC;
+    Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "client_connect %d", BZ_PROTOCOL_VERSION);
+}
+
 /* A saved connection back in slot `cl`, asked to connect again: Q2's reconnect at a map change. The client answers
  * with "new" and is sent the loading screen and the next map's signon. */
 static void SV_RestoreClient(client_t *cl, savedLobbyClient_t const *saved) {
@@ -39,14 +54,14 @@ static void SV_RestoreClient(client_t *cl, savedLobbyClient_t const *saved) {
     cl->state = cs_connected;
     cl->lastframe = (uint32_t)-1;
     cl->netchan.remote_address = saved->addr;
-    Netchan_Restart(&cl->netchan, saved->sequence);
+    Netchan_Restart(&cl->netchan, saved->sequence, saved->incoming);
     cl->playernum = saved->playernum;
     cl->lobby_slot = saved->lobby_slot;
     cl->connect_attempt = saved->connect_attempt;
     snprintf(cl->userinfo, sizeof(cl->userinfo), "%s", saved->userinfo);
     snprintf(cl->name, sizeof(cl->name), "%s", saved->name);
     SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
-    Netchan_OutOfBandPrint(NS_SERVER, saved->addr, "client_connect %d", BZ_PROTOCOL_VERSION);
+    SV_AnnounceRestart(cl);
 }
 
 void SV_RestoreLobbyClients(savedLobbyClient_t const *saved, uint32_t count) {

@@ -187,6 +187,9 @@ static void CL_SendBegin(void) {
     CL_CanvasWriteHud();
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     MSG_WriteString(&cls.netchan.message, "begin");
+    /* As one reliable message, so what goes before begin stays before it. Sent once, a lost packet left the host waiting
+     * for this player and everyone on the loading screen (#2997). */
+    Netchan_MessageToReliable(&cls.netchan);
 }
 
 /* A server that holds the start until everyone has loaded sends no snapshot yet. Half a second without one after

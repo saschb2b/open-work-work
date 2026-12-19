@@ -1353,16 +1353,17 @@ BZ_ABILITY_PROC(CAbilityItemDispelAoe) {
 }
 
 /* Rune of Shielding (ANse): a one-use, untimed BNss protection per eligible
- * ally. Stock zero Dur is intentional: only an incoming block or dispel
+ * ally around the unit that takes the rune. A carried item with it asks for
+ * the area's point, as 1.29.2's does (item-aims.j, #2995). Stock zero Dur is intentional: only an incoming block or dispel
  * removes it. Re-pickup does not stack charges or create an expiry timer. */
-static bool item_spell_shield_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
+static bool item_spell_shield_aoe_apply(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *origin) {
     abilityLevel_t const *row = G_AbilityLevel(code, level);
     cstring_t buff = row ? row->buffID : NULL;
     if (!caster || !row || !buff || strlen(buff) < 4 || row->area < 0.0f) return false;
     /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
      * Area + 30 were taken, at + 40 not. Ours measured the centre. */
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsFriend(caster, target) &&
-                 S_SpellAllowsAreaTarget(code, caster, target) && S_SpellInArea(target, &caster->s.origin2, row->area)) {
+                 S_SpellAllowsAreaTarget(code, caster, target) && S_SpellInArea(target, origin, row->area)) {
         if (G_UnitStatusLevel(target, FS_SLKKey(buff))) continue;
         /* The shield charge is untimed. Its buff (BNss) owns persistent art,
          * which the shared status lifecycle removes when a spell consumes it. */
@@ -1379,10 +1380,12 @@ static bool item_spell_shield_aoe_apply(edict_t *caster, uint32_t code, uint32_t
 }
 
 BZ_ABILITY_PROC(CAbilitySpellShieldAoe) {
-    if (msg == A_ITEM_USE && call && call->item)
-        return item_spell_shield_aoe_apply(item_use_caster(ent, call), call->item->code, 1u);
-    if (msg == A_EXECUTE && call && call->item)
-        return item_spell_shield_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code));
+    if (msg == A_ITEM_USE && call && call->item) {
+        edict_t *caster = item_use_caster(ent, call);
+        return caster && item_spell_shield_aoe_apply(caster, call->item->code, 1u, &caster->s.origin2);
+    }
+    if (msg == A_EXECUTE && call && call->item && call->target && call->target->type == SPELL_TARGET_POINT)
+        return item_spell_shield_aoe_apply(ent, call->item->code, S_SpellLevel(ent, call->item->code), &call->target->point);
     return CAbilitySimpleSpell(ent, msg, call);
 }
 
@@ -1563,6 +1566,7 @@ BZ_ABILITY_PROC(CAbilityItemRebirth) {
     reborn = SP_SpawnAtLocation(unit_id, picker->s.player, &rune->s.origin2);
     if (!reborn) return false;
     G_ActivateUnitFood(reborn);
+    G_PublishSummonEvents(picker, reborn); /* 1.29.2 tells of it as a summon (enter-ways.j, case "rune") */
     G_SpawnAbilityEffectTarget(call->item->code, WC3_EFFECT_TARGET, 0, reborn, NULL, true);
     return true;
 }
@@ -1692,6 +1696,7 @@ BZ_ABILITY_PROC(CAbilityTinyStructure) {
         G_FreeEdict(building);
         return false;
     }
+    G_UnitEnteredWorld(building);
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_START);
     if (building->inuse && G_GetConstruction(building) &&
         S_SpellDuration(code, level, false) <= 0.0f)

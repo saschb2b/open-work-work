@@ -3,16 +3,19 @@
 
 #include <stdio.h>
 #include <time.h>
-#ifdef _WIN32
+#if defined(_WIN32) && defined(DEBUG_MAP_LOAD)
 /* Only the kernel32 timing API is needed. <windows.h> would pull in winuser.h,
  * whose SetRect declaration and GetClassName/DrawText macros rename or collide
  * with engine symbols in the unity translation units that include this header.
  * Keep minwindef's legacy far/near macros: mmsystem.h requires them when a
- * later file in the same unity includes <windows.h>. */
+ * later file in the same unity includes <windows.h>. Every build included
+ * these headers, so through g_world.c a local named far in a later file of its
+ * shard no longer compiled on Windows; only a map-load debug build times. */
 #include <windef.h>
 #include <winbase.h>
 #endif
 
+#ifdef DEBUG_MAP_LOAD
 /* Renderer and game modules are separately linked; diagnostics cannot call engine common symbols. */
 static inline double MapLoadMonotonicMilliseconds(void) {
 #ifdef _WIN32
@@ -27,7 +30,6 @@ static inline double MapLoadMonotonicMilliseconds(void) {
 #endif
 }
 
-#ifdef DEBUG_MAP_LOAD
 #define MAP_LOAD_LOG(...) fprintf(stderr, "MAP_LOAD " __VA_ARGS__)
 #define MAP_LOAD_NOW() MapLoadMonotonicMilliseconds()
 #define GAME_MAP_LOAD_NOW() \

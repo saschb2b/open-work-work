@@ -303,6 +303,8 @@ static void decouple_execute(edict_t *caster, spellTarget_t st, abilityitem_t co
 		if (second) G_FreeEdict(second);
 		return;
 	}
+	/* 1.29.2 reports the Archer to its regions before the mount (enter-ways.j). */
+	G_UnitEnteredWorld(first), G_UnitEnteredWorld(second);
 	G_FreeEdict(caster);
 }
 

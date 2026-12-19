@@ -333,6 +333,7 @@ static void build_publish_construct_start(edict_t *building) {
     float const start = building->health.value;
     uint32_t const spawn = building->spawn_time;
     G_SetHealth(building, building->health.max_value);
+    G_UnitEnteredWorld(building);
     G_PublishEvent(building, EVENT_PLAYER_UNIT_CONSTRUCT_START);
     G_RunEventsNow();
     if (building->inuse && building->spawn_time == spawn) G_SetHealth(building, start);

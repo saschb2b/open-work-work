@@ -157,11 +157,13 @@ typedef struct {
 #define NETCHAN_FRAGMENT_HEADER_SIZE 16 // bytes; the netchan header, then u32 offset and u32 size of the whole payload
 #define NETCHAN_FRAGMENT_SIZE (NETCHAN_DATAGRAM_SIZE - NETCHAN_FRAGMENT_HEADER_SIZE) // bytes of payload per fragment
 #define NETCHAN_MAX_FRAGMENTS (MAX_MSGLEN / NETCHAN_FRAGMENT_SIZE + 1) // fragments of the largest packet
-#define NETCHAN_RELIABLE_MAX (16 * 1024) // bytes; one reliable message in flight plus one being built
+#define NETCHAN_RELIABLE_MAX (144 * 1024) // bytes; one reliable message in flight plus one being built. A guest's begin
+                                          // holds its CustomKeys.txt (BZ_USER_TEXT_MAX, 128 KiB), the host's answer the
+                                          // whole HUD; 16 KiB fitted neither, so both went out once
 
 /* Quake 2 netchan. message is the unreliable stream (frames, sounds, layouts): sent once, never resent. reliable
- * is the reliable stream (live configstrings, a client's "nodelta"): resent until the peer acknowledges it. Only
- * NA_IP is sequenced; loopback and EOS (reliable-ordered) deliver every packet in order, so they carry no header and
+ * is the reliable stream (live configstrings, a client's "nodelta", and on NA_IP everything a start waits for,
+ * Netchan_MessageToReliable): resent until the peer acknowledges it. Only NA_IP is sequenced; loopback and EOS (reliable-ordered) deliver every packet in order, so they carry no header and
  * the reliable stream rides in front of the message, or in its own packet just before it when both do not fit.
  * A sequenced packet larger than NETCHAN_DATAGRAM_SIZE goes as fragments, as in Quake 3. The receiver gathers them in
  * `fragments` and passes the packet on only once every fragment is in, so a lost fragment loses that packet. */
@@ -175,6 +177,8 @@ struct netchan {
     uint32_t inflight_length;
     uint32_t outgoing_sequence, incoming_sequence, incoming_acknowledged;
     uint32_t restart_sequence;  // outgoing_sequence when Netchan_Restart took over the address; 0 for a new channel
+    uint32_t restart_incoming;  // the peer's last packet of the session before that restart; 0 for a new channel
+    bool peer_behind;           // a packet came from a peer that has not restarted: it missed the restart's notice
     uint32_t last_reliable_sequence;
     uint32_t unreliable_sequence; // the last packet that carried the unreliable message
     uint32_t dropped;           // packets lost between the last two accepted packets
@@ -238,9 +242,10 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
 uint32_t Net_DeflatePayload(uint8_t const *src, uint32_t length, uint8_t *dst, uint32_t capacity);
 int Net_InflatePayload(uint8_t const *src, uint32_t comp_len, uint8_t *dst, uint32_t capacity);
 sizeBuf_t *Netchan_Reliable(struct netchan *netchan);
+bool Netchan_MessageToReliable(struct netchan *netchan);
 bool Netchan_IsSequenced(struct netchan const *netchan);
 void Netchan_Reset(struct netchan *netchan);
-void Netchan_Restart(struct netchan *netchan, uint32_t sequence);
+void Netchan_Restart(struct netchan *netchan, uint32_t sequence, uint32_t incoming);
 bool Netchan_Process(struct netchan *netchan, sizeBuf_t *msg); // false: stale, duplicate or malformed; drop it
 void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t *data);
 

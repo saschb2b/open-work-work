@@ -1338,7 +1338,7 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
 
         if (!ability) continue;
         clent->client->menu.ability_code = FS_SLKKey(ability_name);
-        if (ability->flags & AB_ITEM) {
+        if (G_ItemUseIsInstant(ability, ability_item.code)) {
             uint32_t const cooldown_code = G_ItemCooldownCode(item, ability_item.code);
             if (cooldown_code && !S_SpellCooldownReady(unit, cooldown_code)) {
                 G_ShowCommandErrorKey(clent, "Cooldown", NULL);
@@ -1364,16 +1364,14 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
         }
 
         if (succeeded) {
-            if (ability->flags & AB_ITEM) {
-                /* #1552: a potion's drink is its slot's immediate order, done at once (1.29.2: 852008, then 0) */
-                if (!clarity) {
-                    G_PublishItemSlotOrder(unit, (int32_t)slot, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
-                    G_EndCurrentOrder(unit);
-                }
-                G_StartItemCooldown(unit, item, ability_item.code, 1);
-                /* An instant item use is no cast either: it plays its Effectsound here, as a pickup does (#756). */
-                G_CastEffectSound(unit, ability_item.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+            /* #1552: a potion's drink is its slot's immediate order, done at once (1.29.2: 852008, then 0) */
+            if (!clarity) {
+                G_PublishItemSlotOrder(unit, (int32_t)slot, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+                G_EndCurrentOrder(unit);
             }
+            G_StartItemCooldown(unit, item, ability_item.code, 1);
+            /* An instant item use is no cast either: it plays its Effectsound here, as a pickup does (#756). */
+            G_CastEffectSound(unit, ability_item.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
             G_CompleteItemUse(unit, item);
         }
         return succeeded;

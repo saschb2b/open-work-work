@@ -111,7 +111,8 @@ Warcraft III assets and game data, plus the repository's own checks.
     (`oww_input.py`, [input scripts](../docs/running-the-game.md#input-scripts)). `tests/test_oww_input.py`.
   - `retail MAP [--result NAME] [--driver CMD]`, `retail --cleanup`: retail 1.29.2 under Wine on an Xvfb and in a
     Wine prefix of its own, stopped on every way out (`oww_retail.py`,
-    [retail measurement](../docs/retail-measurement.md)). `tests/test_oww_retail.py`. `--clicks NAME` clicks what
+    [retail measurement](../docs/retail-measurement.md)), at High detail (`oww_retail_video.py`).
+    `tests/test_oww_retail.py`, `tests/test_oww_retail_video.py`. `--clicks NAME` clicks what
     the map asks for in its PreloadGenEnd file NAME (`oww_clicks.py`). `tests/test_oww_clicks.py`.
     `retail [MAP] --lan --driver CMD`: a host and a guest instance on one LAN, each in a network namespace of its own
     ([two instances](../docs/retail-measurement.md#two-instances-on-one-lan)). `--video FILE` and `--audio FILE`
