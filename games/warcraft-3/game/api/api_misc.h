@@ -1,4 +1,5 @@
 #include "core/g_timer.h"
+#include "hud/transmission_lifetime.h"
 #include "hud/transmission_subtitles.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "g_minimap_markers.h"
@@ -2203,7 +2204,7 @@ uint32_t SetCinematicScene(jass_t *j) {
     /* Only gameplay transmissions are tutorial prompts; cutscene dialogue
      * belongs to the cinematic presentation and must not enter F12 history. */
     if (gc && gc->ps.client_ui_state == CLIENT_UI_GAME)
-        UI_RecordTransmissionMessage(PLAYER_ENT(currentplayer));
+        UI_ShowTransmissionText(PLAYER_ENT(currentplayer), sceneDuration);
     currentplayer->cinematic_portrait = 0;
     currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
     /* The renderer currently owns 16 replaceable team-color textures.
@@ -2241,15 +2242,7 @@ uint32_t EndCinematicScene(jass_t *j) {
                 (long)trigger_ordinal, caller ? caller : "(native/root)", (int)PLAYER_NUM(currentplayer));
     }
     gameClient_t *gc = PLAYER_CLIENT(currentplayer);
-    G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, "");
-    G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, "");
-    currentplayer->cinematic_portrait = 0;
-    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
-    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
-    if (gc) {
-        gc->cinematic_end_time = 0;
-        gc->cinematic_voice_end_time = 0;
-    }
+    if (gc) UI_EndTransmission(gc);
     UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
     return 0;
 }

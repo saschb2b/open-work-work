@@ -51,10 +51,10 @@ CLIENT_UI_CINEMATIC
 ```
 
 A gameplay transmission does not set `CLIENT_UI_CINEMATIC`. When it expires,
-the HUD restores the selected-unit portrait and removes the subtitle from the next layout.
+the HUD restores the selected-unit portrait. [The subtitle](#the-subtitle-line) is a game text by then and fades.
 
-For gameplay, `UI_RecordTransmissionMessage` samples the player's `cl_subtitles` preference and
-`ForceCinematicSubtitles` override at scene start. The runtime HUD keeps the decision across layout refreshes.
+For gameplay, `UI_ShowTransmissionText` samples the player's `cl_subtitles` preference and
+`ForceCinematicSubtitles` override at scene start.
 Hiding the combined speaker and dialogue line leaves the portrait, game text, chat and message log intact.
 The option still defaults to on here. The override is local to the player's HUD and is not serialized.
 
@@ -147,8 +147,9 @@ open, whether the transmission started before or after the dialog. With subtitle
 subtitle appeared beside earlier game text and chat. The portrait returned to the selected unit during a long
 dialog hold and during an explicit `PauseGame(true)`. An early dismissal left the still-active scene visible.
 The default-subtitle run showed the portrait but no subtitle in either normal play or under the dialog. Its timer
-dialog held at `00:00:30` while the portrait and older text aged. The exact subtitle fade tail and the original
-Troll And Elves scene remain [open on #2108](https://github.com/saschb2b/open-work-work/issues/2108).
+dialog held at `00:00:30` while the portrait and older text aged. The scene of Troll And Elves 9.0 VN that started the
+issue does the same: the portrait talks under the choice dialog for its 3 s, then goes, and the map's minimap signal
+runs out, because [the HUD's models play on in a pause](pause-and-modal-ui.md#the-hud-clock-in-a-pause).
 
 `UI_UpdateTransmissionLifetime` uses the game clock on ordinary frames. In the two measured paused gameplay
 cases, `UI_AgeTextMessages` moves each live deadline back by the paused delta or expires it when that delta reaches
@@ -164,7 +165,7 @@ Cinematic-mode scenes and other pause sources keep their existing clock behavior
 gameplay transmission overlay only while the player is in gameplay UI mode, so
 narrator/tutorial prompts and `DisplayText*` hints share the retained F12
 history. Cutscene-mode dialogue and blank cinematic clear calls are not
-recorded. `ClearTextMessages` clears the ordinary game-text stack and leaves the transmission, chat, and history.
+recorded. `ClearTextMessages` clears the game-text stack, a subtitle with it, and leaves the scene, chat, and history.
 
 Command errors are deliberately different: established Warcraft failures are
 resolved from their `CommandStrings` key and written to the dedicated
@@ -173,8 +174,32 @@ recorded in Message Log history, and is replaced by the next command failure.
 Engine-specific failures without a confirmed Warcraft key use the same
 dedicated presentation through `G_ShowCommandErrorText`.
 
-`WriteMessageLayer` composes the active subtitle as the newest displayed line without modifying ordinary text,
-its positions or its lifetimes. The ordinary messages use their existing clipping area and chat uses its own area.
+### The subtitle line
+
+A gameplay scene's subtitle is one more game text in 1.29.2 (#2108, Booty Bay at 1024x768 with subtitles forced):
+
+| Moment | 1.29.2 |
+| --- | --- |
+| The scene starts | `Speaker: line` joins the stack as the newest text under a blank line; the text box goes to its default place |
+| A later game text, or a second scene | pushes the line up like any text; both scenes' lines show |
+| The scene's duration ends | the portrait goes; the line fades in place over the texts' 3 s, and nothing moves down |
+| `EndCinematicScene` | takes the portrait only |
+| `ClearTextMessages` | takes the line with the other texts; the portrait goes on |
+| `ShowInterface(false)` or `(true)` that changes the mode | ends the running scene; a game text stays, the letterbox's line goes |
+| `ShowInterface` with the mode already so | nothing |
+| A scene of cinematic mode | writes its line into the letterbox and gives no game text |
+| A choice dialog | the portrait and the line age under it |
+
+`UI_ShowTransmissionText` hands the line over when `SetCinematicScene` runs, and `UI_EndTransmission` takes the scene
+away. The line used to be composed from the running scene below the stack, so it vanished with the scene and the older
+texts dropped a line. Tests: `wc3_transmission_text.*`. Measure it again (`--side native` for ours):
+
+```sh
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-subtitle-fade.j tools/parity/probes/input-subtitle-fade.txt --side retail --size 1024x768
+```
+
+Not reproduced: after cinematic mode was left with no unit selected, 1.29.2 showed no portrait for the next scenes of
+the same run (cases 7 and 8 after 5 and 6).
 
 ## Direct Local-Player Text Calls
 
@@ -228,9 +253,6 @@ The following transmission limitations remain:
   does not change authoritative selection membership. Blizzard.j's `UnitAddIndicatorBJ` calls `AddIndicator`, so
   both native entry points share this path. Hidden/fogged widgets do not gain visibility merely from an indicator.
 - `SetCinematicScene` now applies player colors supported by the renderer to both gameplay and full-cinematic portraits. The wire frame carries the color through `uiFrame_t.stat`, and `SCR_LayoutDrawPortrait` assigns it to the portrait render entity. The renderer still has 16 replaceable team-color textures; extended common.j colors are deliberately normalized to color slot 0 instead of wrapping through the renderer mask.
-- Ordinary on-screen text uses one active-message slot rather than Warcraft's
-  full multi-message stack. Historical `DisplayText*` entries are retained
-  separately by the Message Log.
 - `StopSound` / dialogue-specific sound replacement remain unimplemented.
 
 These gaps do not justify coupling dialogue to camera, fog, simulation pause,

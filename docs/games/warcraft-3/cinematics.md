@@ -493,8 +493,17 @@ Measured in retail 1.29.2 (#2771) at 1024x768 (`maptool -script` probes on `(2)B
 | --- | --- |
 | Gameplay console, command bar, portrait, info panel, inventory, hover, shortcuts | Hidden |
 | `CinematicPanel` (`LAYER_CINEMATIC`, letterbox and `SetCinematicScene`) | Visible |
-| Game and chat messages (`LAYER_MESSAGE`: `DisplayText*`, `DisplayTimedText*`, `DisplayTimedTextFromPlayer`) | Visible; pre-existing lines remain unless `ClearTextMessages()` is called, coexist with `SetCinematicScene`, and fade on real time while paused |
-| Timer dialogs (`WC3_LAYER_TIMERDIALOG`) and leaderboards (`WC3_LAYER_LEADERBOARD`) | Visible |
+| Typed chat lines (`LAYER_MESSAGE`) | Hidden until `ShowInterface(true)`, and no new line can be typed |
+| Game messages (`LAYER_MESSAGE`: `DisplayText*`, `DisplayTimedText*`, `DisplayTimedTextFromPlayer`) | Visible; pre-existing lines remain unless `ClearTextMessages()` is called, coexist with `SetCinematicScene`, and fade on real time while paused |
+| Timer dialogs (`WC3_LAYER_TIMERDIALOG`) | Visible |
+| Leaderboards (`WC3_LAYER_LEADERBOARD`) | Each `ShowInterface(false)` hides the one that stands; `LeaderboardDisplay(board, true)` in cinematic mode shows it or a new one |
 | Multiboards and Team Resources (`WC3_LAYER_MULTIBOARD`) | Hidden until `ShowInterface(true)` |
+
+The chat and leaderboard rows are a later measurement (#2108); #2771 had taken both for visible. A change of the mode
+also [ends the running scene](triggered-dialogue.md#the-subtitle-line). Measure the rows again:
+
+```sh
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-cinematic-boards.j tools/parity/probes/input-cinematic-boards.txt --side retail --size 1024x768
+```
 
 Open Work Work previously set `ps.uiflags = ~(1u << LAYER_CINEMATIC)` and returned early from `UI_WriteDialoguePresentation()` in `CLIENT_UI_CINEMATIC`, hiding and stalling `LAYER_MESSAGE`, timer dialogs, and leaderboards. `UI_ShowInterface()` now uses `WC3_CINEMATIC_HIDDEN_UIFLAGS` (`games/warcraft-3/game/hud/cinematic_layers.h`), `UI_WriteDialoguePresentation()` writes both `LAYER_CINEMATIC` and `LAYER_MESSAGE` during `CLIENT_UI_CINEMATIC`, and `MultiboardViewFor()` suppresses multiboards/Team Resources in cinematic mode while keeping `UI_MultiboardBottom()` at `0` so timer dialogs stay on `WC3_LAYER_TIMERDIALOG` and leaderboards re-anchor cleanly. Tests: `games/warcraft-3/game/tests/t_cinematic_ending_layers.c` (`wc3_cinematic_ending_layers.*`).

@@ -73,6 +73,26 @@ Quake II rebuilds `cl.refdef` only when unpaused and submits the cached refdef w
 
 Paused world submission must set `viewDef.deltaTime = 0`. Otherwise an emitter held on an active animation frame repeatedly accumulates and drains particles in `R_EmitParticles`; Instruments then reports the main thread continuously in `MDLX_RenderHeadEmitter -> R_EmitParticles -> R_SpawnParticle`, and the application appears hung at full CPU. Keep the raw client clock current during pause so resume receives only the next real frame delta rather than the whole paused duration.
 
+### The HUD clock in a pause
+
+1.29.2 holds the world, its effects and the day clock in a pause and keeps the HUD's models moving, under the game menu
+and a choice dialog alike (#2108, Booty Bay at 1024x768): the portrait talks, the autocast border runs, the minimap's
+camps pulse and a signal on it plays out. They all read the scene's clock here, so they froze, and a signal stayed until
+the pause ended.
+
+`viewDef_t.hud_ahead` is the pause time the HUD ran through so far, and `hud_step` is this frame's. `V_RenderView` adds
+the real time of each paused frame, so the HUD's clock never jumps when a pause starts or ends. `CL_HudTime` stamps the
+minimap pings, and `R_HudTime` plays portraits, sprites, pings and the camps' pulse. Anything of the world stays on
+`viewDef.time` and `deltaTime`. Tests: `client_camera.a_pause_holds_the_scene_and_the_huds_clock_runs_on`,
+`mdx_ui.hud_models_play_on_while_the_scene_stands_still`. Measure it again:
+
+```sh
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-pause-hud.j tools/parity/probes/input-pause-hud.txt --side retail --size 1024x768
+```
+
+Only the host's program sets the `paused` cvar, so a LAN guest's HUD does not get this clock in a
+[multiplayer pause](#multiplayer-pause) (read from the code, not run).
+
 ## Warcraft Pause Sources
 
 `G_RefreshPauseState` in `games/warcraft-3/game/core/g_main.c` combines these sources.

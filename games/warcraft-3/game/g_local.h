@@ -4559,7 +4559,7 @@ void UI_ShowInterface(edict_t *, bool, float);
 void UI_ShowText(edict_t *, vec2_t const *, cstring_t, float);
 void UI_ShowTransientText(edict_t *, vec2_t const *, cstring_t, float);
 void UI_WriteCommandError(edict_t *, cstring_t);
-void UI_RecordTransmissionMessage(edict_t *);
+void UI_ShowTransmissionText(edict_t *, float);
 void UI_ClearTextMessages(edict_t *);
 bool UI_FadeTextMessages(gameClient_t *);
 bool UI_AgeTextMessages(gameClient_t *, uint32_t msec);

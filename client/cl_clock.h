@@ -8,4 +8,8 @@
  * plain unsigned difference wrapped there and ended the event on its first frame (#2903). Counts across the wrap. */
 static inline uint32_t CL_AgeAt(uint32_t now, uint32_t since) { return (int32_t)(now - since) > 0 ? now - since : 0; }
 
+/* Now on the HUD's clock, which a pause does not hold (viewDef_t.hud_ahead). What the HUD's models count their age
+ * from is stamped with it: the renderer draws them on the same clock. */
+static inline uint32_t CL_HudTime(void) { return cl.time + cl.viewDef.hud_ahead; }
+
 #endif

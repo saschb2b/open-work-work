@@ -100,6 +100,10 @@ void G_SetLeaderboardDisplayed(leaderboard_t *board, player_t *player, bool disp
     else { uint32_t count = MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS); mask = count ? (uint32_t)((1ull << count) - 1ull) : 0; }
     if (displayed) board->displayed_clients |= mask; else board->displayed_clients &= ~mask;
     level.leaderboard_dirty_clients |= mask;
+    /* ShowInterface(false) hides the board that stands; 1.29.2 shows one displayed after it over the letterbox. */
+    if (displayed) FOR_LOOP(i, MIN((uint32_t)game.max_clients, (uint32_t)MAX_CLIENTS))
+        if ((mask >> i & 1u) && game.clients[i].ps.client_ui_state == CLIENT_UI_CINEMATIC)
+            game.clients[i].ps.uiflags &= ~(1u << WC3_LAYER_LEADERBOARD);
 }
 
 bool G_IsLeaderboardDisplayed(leaderboard_t const *board, player_t const *player) {

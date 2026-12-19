@@ -5006,15 +5006,17 @@ TEST(wc3_api, gameplay_transmission_preserves_underlying_timed_message_state) {
         "    call SetCinematicScene(0, PLAYER_COLOR_RED, \"Footman\", \"Ready.\", 3.0, 2.0)\n"
         "  endif\n"
         "endfunction\n"));
-    T_EQ(gc->message.lines[0].end_time, 10100);
-    T_STREQ(gc->message.lines[0].text, "Objective updated");
+    /* The scene's line joined the game texts below it for the scene's duration (#2108). */
+    T_EQ(gc->message.lines[0].end_time, 3100);
+    T_EQ(gc->message.lines[1].end_time, 10100);
+    T_STREQ(gc->message.lines[1].text, "Objective updated");
     T_EQ(gc->cinematic_end_time, 3100);
 
     level.time = 3100;
     G_RunClients();
     T_EQ(gc->cinematic_end_time, 0);
-    T_EQ(gc->message.lines[0].end_time, 10100);
-    T_STREQ(gc->message.lines[0].text, "Objective updated");
+    T_EQ(gc->message.lines[1].end_time, 10100);
+    T_STREQ(gc->message.lines[1].text, "Objective updated");
 }
 
 static uint32_t ui_point_calls;

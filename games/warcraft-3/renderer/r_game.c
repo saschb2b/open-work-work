@@ -1385,14 +1385,15 @@ static float R_MinimapModelSize(model_t const *model) {
 }
 
 /* A camp disc pulses with its model: MiniMap-CreepLoc-*.mdx blends its one layer with a KMTA of 1, 0.5, 1 over the
- * 2 s Stand loop, and 1.29.2's camps dim and brighten together, so the loop runs on presentation time. We drew the disc
- * at full alpha, half again as bright as retail's on average (#1096). */
+ * 2 s Stand loop, and 1.29.2's camps dim and brighten together, so the loop runs on presentation time: the HUD's, as a
+ * pause does not hold the minimap (#2108). We drew the disc at full alpha, half again as bright as retail's on average
+ * (#1096). */
 static float R_MinimapModelAlpha(model_t const *model) {
     mdxModel_t const *mdx = model->mdx;
     if (!mdx->num_sequences || !mdx->materials || mdx->materials->num_layers < 1) return 1.0f;
     uint32_t const *in = mdx->sequences[0].interval, span = in[1] > in[0] ? in[1] - in[0] : 0;
     return MDLX_EvaluateLayerAlpha(mdx, mdx->materials, mdx->materials->layers,
-                                   in[0] + (span ? tr.viewDef.time % span : 0));
+                                   in[0] + (span ? R_HudTime() % span : 0));
 }
 
 /* Draw one automatic WC3 contact from recipient-authored snapshot metadata.
@@ -3259,10 +3260,11 @@ void R_DrawSprite(drawSprite_t const *sprite) {
 /* A ping plays its birth once from its start, then loops its stand from the birth's end, then plays its death once
  * from its end (wc3_minimap_ping_anims, as 1.29.2 plays Minimap-Ping.mdl, #749). Answers whether anything of the
  * ping was left to draw: false once its death has played, at once for a model without one. The client dropped every
- * ping at its duration, so the death never showed. */
+ * ping at its duration, so the death never showed. It ages on the HUD's clock: on the scene's a script dialog held a
+ * signal on the minimap until it closed (#2108). */
 bool R_DrawMinimapPing(drawMinimapPing_t const *ping) {
     wc3MinimapPingAnims_t const anims = wc3_minimap_ping_anims(ping->flags);
-    uint32_t const now = tr.viewDef.time;
+    uint32_t const now = R_HudTime();
     uint32_t length = 0, start;
     cstring_t anim;
     if ((int32_t)(now - ping->end_time) >= 0) {
@@ -3336,7 +3338,7 @@ bool R_DrawCursor(drawCursor_t const *cursor) {
     drawSprite_t sprite = { .model = model, .anim = anim, .x = cursor->origin.x, .y = cursor->origin.y,
         .skin = mode == WC3_CURSOR_HOLD_ITEM ? cursor->skin : NULL,
         .skin_slot = 21, /* Retail HoldItem replaces ID 21; other authored slots remain intact. */
-        .start_time = tr.viewDef.time - cursor_frame, .id = &cursor_model };
+        .start_time = R_HudTime() - cursor_frame, .id = &cursor_model };
     /* D3D9 places pixel centers on integer coordinates. GL's half-integer
      * centers require this physical-pixel offset for the retail hotspot. */
     rect_t const scene = R_UISceneRect();

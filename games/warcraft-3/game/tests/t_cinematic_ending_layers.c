@@ -3,11 +3,11 @@
  * t_cinematic_ending_layers.c — ShowInterface(false) / CinematicModeBJ layer visibility and message delivery
  * across single-player and multi-client/LAN matches (issue #2771, retail 1.29.2 measured).
  *
- * Retail 1.29.2 hides gameplay console chrome and multiboards under ShowInterface(false), while keeping
- * LAYER_CINEMATIC, LAYER_MESSAGE (DisplayText* / DisplayTimedText* / chat), timer dialogs and leaderboards visible
- * and live. Counter-Strike TD's ending cinematic (CinematicModeBJ + CameraSetupApplyForPlayer +
- * DisplayTimedTextToForce + TriggerSleepAction + CustomVictoryBJ) relies on LAYER_MESSAGE staying visible and
- * updated during CLIENT_UI_CINEMATIC.
+ * Retail 1.29.2 hides gameplay console chrome, multiboards and standing leaderboards under ShowInterface(false), while
+ * keeping LAYER_CINEMATIC, LAYER_MESSAGE (DisplayText* / DisplayTimedText*; typed chat waits, t_transmission_text.c)
+ * and timer dialogs visible and live. Counter-Strike TD's ending cinematic (CinematicModeBJ +
+ * CameraSetupApplyForPlayer + DisplayTimedTextToForce + TriggerSleepAction + CustomVictoryBJ) relies on
+ * LAYER_MESSAGE staying visible and updated during CLIENT_UI_CINEMATIC.
  */
 #include "test.h"
 #include "t_utils.h"
@@ -219,14 +219,14 @@ TEST(wc3_cinematic_ending_layers, ending_cinematic_reaches_host_and_guest_with_m
         gameClient_t const *gc = &game.clients[p];
         T_EQ(gc->ps.client_ui_state, CLIENT_UI_CINEMATIC);
         T_ASSERT(gc->no_control);
-        /* Gameplay HUD chrome and multiboards hidden; cinematic, messages, timers, leaderboards visible. */
+        /* Gameplay HUD chrome and the boards hidden; cinematic, messages and timers visible. */
         T_ASSERT((gc->ps.uiflags & (1u << LAYER_CONSOLE)) != 0u);
         T_ASSERT((gc->ps.uiflags & (1u << LAYER_COMMANDBAR)) != 0u);
         T_ASSERT((gc->ps.uiflags & (1u << WC3_LAYER_MULTIBOARD)) != 0u);
         T_EQ(gc->ps.uiflags & (1u << LAYER_CINEMATIC), 0u);
         T_EQ(gc->ps.uiflags & (1u << LAYER_MESSAGE), 0u);
         T_EQ(gc->ps.uiflags & (1u << WC3_LAYER_TIMERDIALOG), 0u);
-        T_EQ(gc->ps.uiflags & (1u << WC3_LAYER_LEADERBOARD), 0u);
+        T_ASSERT((gc->ps.uiflags & (1u << WC3_LAYER_LEADERBOARD)) != 0u);
         T_EQ(gc->ps.uiflags & (1u << LAYER_CLIENT_MESSAGE), 0u);
         T_FEQ(gc->camera.state.position.x, -17.0f, 0.5f);
         T_FEQ(gc->camera.state.position.y, 4.0f, 0.5f);
@@ -315,9 +315,10 @@ TEST(wc3_cinematic_ending_layers, cinematic_scene_coexists_with_messages_and_pau
     cel_clear_messages();
 }
 
-/* Retail 1.29.2 hides multiboards under ShowInterface(false) while keeping timer dialogs and leaderboards visible,
- * and restores the multiboard cleanly on ShowInterface(true). */
-TEST(wc3_cinematic_ending_layers, show_interface_hides_multiboard_but_keeps_timer_dialog_and_leaderboard) {
+/* Retail 1.29.2 hides multiboards and a leaderboard that stands under ShowInterface(false) while keeping timer dialogs
+ * visible, and restores both boards cleanly on ShowInterface(true). A leaderboard displayed in cinematic mode shows
+ * there (tools/parity/probes/input-cinematic-boards.j). */
+TEST(wc3_cinematic_ending_layers, show_interface_hides_the_boards_until_a_leaderboard_is_displayed_again) {
     gameClient_t *gc = &game.clients[0];
 
     setup_test_world();
@@ -364,6 +365,9 @@ TEST(wc3_cinematic_ending_layers, show_interface_hides_multiboard_but_keeps_time
         "    call ShowInterface(false, 0.0)\n"
         "  endif\n"
         "endfunction\n"
+        "function display_again takes nothing returns nothing\n"
+        "  call LeaderboardDisplay(lb, true)\n"
+        "endfunction\n"
         "function restore_ui takes nothing returns nothing\n"
         "  if GetLocalPlayer() == Player(0) then\n"
         "    call ShowInterface(true, 0.0)\n"
@@ -373,7 +377,9 @@ TEST(wc3_cinematic_ending_layers, show_interface_hides_multiboard_but_keeps_time
         "  call TimerStart(CreateTimer(), 0.2, false, function show_boards)\n"
         "  call TimerStart(CreateTimer(), 0.5, false, function show_timer)\n"
         "  call TimerStart(CreateTimer(), 1.0, false, function hide_ui)\n"
-        "  call TimerStart(CreateTimer(), 1.5, false, function restore_ui)\n"
+        "  call TimerStart(CreateTimer(), 1.3, false, function display_again)\n"
+        "  call TimerStart(CreateTimer(), 1.6, false, function hide_ui)\n"
+        "  call TimerStart(CreateTimer(), 1.9, false, function restore_ui)\n"
         "endfunction\n"));
 
     /* At 0.8 s, gameplay mode shows all three: multiboard, leaderboard and timer dialog. */
@@ -384,24 +390,34 @@ TEST(wc3_cinematic_ending_layers, show_interface_hides_multiboard_but_keeps_time
     T_ASSERT(cel_cap.clients[0].layer_frames[WC3_LAYER_TIMERDIALOG] > 0u ||
              cel_cap.clients[0].layer_frames[WC3_LAYER_MULTIBOARD] > 0u);
 
-    /* At 1.2 s, ShowInterface(false) hides the multiboard while keeping timer dialog and leaderboard visible. */
+    /* At 1.2 s, ShowInterface(false) hides both boards while keeping the timer dialog visible. */
     cel_clear_capture();
     cel_run_frames_until(1200);
     T_EQ(gc->ps.client_ui_state, CLIENT_UI_CINEMATIC);
     T_EQ(gc->ps.uiflags & (1u << WC3_LAYER_TIMERDIALOG), 0u);
-    T_EQ(gc->ps.uiflags & (1u << WC3_LAYER_LEADERBOARD), 0u);
+    T_ASSERT((gc->ps.uiflags & (1u << WC3_LAYER_LEADERBOARD)) != 0u);
     T_ASSERT((gc->ps.uiflags & (1u << WC3_LAYER_MULTIBOARD)) != 0u);
     T_FEQ(UI_MultiboardBottom(gc), 0.0f, 0.001f);
     T_ASSERT(cel_cap.clients[0].layer_writes[WC3_LAYER_MULTIBOARD] > 0u);
     T_EQ(cel_cap.clients[0].layer_frames[WC3_LAYER_MULTIBOARD], 0u);
-    T_ASSERT(cel_cap.clients[0].layer_writes[WC3_LAYER_LEADERBOARD] > 0u);
-    T_ASSERT(cel_cap.clients[0].layer_frames[WC3_LAYER_LEADERBOARD] > 0u);
     T_ASSERT(cel_cap.clients[0].layer_writes[WC3_LAYER_TIMERDIALOG] > 0u);
     T_ASSERT(cel_cap.clients[0].layer_frames[WC3_LAYER_TIMERDIALOG] > 0u);
 
-    /* At 1.8 s, ShowInterface(true) restores the multiboard cleanly. */
+    /* At 1.5 s the script has displayed the leaderboard again. */
     cel_clear_capture();
+    cel_run_frames_until(1500);
+    T_EQ(gc->ps.client_ui_state, CLIENT_UI_CINEMATIC);
+    T_EQ(gc->ps.uiflags & (1u << WC3_LAYER_LEADERBOARD), 0u);
+    T_ASSERT((gc->ps.uiflags & (1u << WC3_LAYER_MULTIBOARD)) != 0u);
+    T_ASSERT(cel_cap.clients[0].layer_frames[WC3_LAYER_LEADERBOARD] > 0u);
+
+    /* At 1.8 s, a second ShowInterface(false) has hidden it again. */
     cel_run_frames_until(1800);
+    T_ASSERT((gc->ps.uiflags & (1u << WC3_LAYER_LEADERBOARD)) != 0u);
+
+    /* At 2.1 s, ShowInterface(true) restores the multiboard cleanly. */
+    cel_clear_capture();
+    cel_run_frames_until(2100);
     T_EQ(gc->ps.client_ui_state, CLIENT_UI_GAME);
     T_EQ(gc->ps.uiflags, 1u << LAYER_CINEMATIC);
     T_ASSERT(UI_MultiboardBottom(gc) > 0.0f);

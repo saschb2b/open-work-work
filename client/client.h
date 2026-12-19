@@ -297,6 +297,7 @@ void CL_ParseMinimapPing(sizeBuf_t *msg);
 #ifdef BZ_TESTS
 uint32_t CL_MinimapPingCount(void);
 uint32_t CL_MinimapRecentCount(void);
+void CL_TestAdvanceRealTime(uint32_t msec); /* what CL_Frame does to CL_RealTime */
 #endif
 /* World-hover targeting and UI_STAT_CONTEXT_* name/vital bindings share this
  * snapshot gate so a stale hover cannot keep a name after death or flag loss.
