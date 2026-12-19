@@ -6606,9 +6606,10 @@ TEST(wc3_save, lightning_registry_round_trip) {
     target_unit->s.origin.z = target.z; target_unit->s.radius = 12.0f; target_unit->spawn_time = 202;
     effect = G_LightningAdd(&(lightningAddParams_t){
         .effect_id = MAKEFOURCC('C', 'L', 'S', 'B'), .source = &source, .target = &target,
-        .color = MAKE(color32_t, 10, 20, 30, 40), .duration_ms = 2000,
+        .color = MAKE(color32_t, 10, 20, 30, 40), .duration_ms = 2000, .fade_ms = 1500,
     });
     T_NOT_NULL(effect);
+    effect->launch = true;
     G_LightningAttach(effect, source_unit, target_unit);
     T_ASSERT(WriteGame(filename));
     memset(level.lightning_effects, 0, sizeof(level.lightning_effects));
@@ -6619,9 +6620,12 @@ TEST(wc3_save, lightning_registry_round_trip) {
     T_NOT_NULL(effect);
     T_EQ(level.next_lightning_id, 41);
     T_EQ(effect->state.handle, 41); T_EQ(effect->state.effect_id, MAKEFOURCC('C', 'L', 'S', 'B'));
-    T_FEQ(effect->state.source.z, 7.0f, 0.001f); T_FEQ(effect->state.target.y, 5.0f, 0.001f);
+    vec3_t const launch = G_UnitLaunchPoint(source_unit), impact = G_UnitImpactPoint(target_unit);
+    T_FEQ(effect->state.source.z, launch.z, 0.001f); T_FEQ(effect->state.target.z, impact.z, 0.001f);
+    T_FEQ(effect->state.target.y, 5.0f, 0.001f);
     T_EQ(effect->state.color.r, 10); T_EQ(effect->state.color.a, 40);
     T_EQ(effect->state.start_time, 500); T_EQ(effect->state.end_time, 2500);
+    T_EQ(effect->fade_ms, 1500u); T_ASSERT(effect->launch);
     T_EQ(effect->source_entity, g_edicts + (source_unit - g_edicts));
     T_EQ(effect->target_entity, g_edicts + (target_unit - g_edicts));
     T_EQ(effect->source_spawn_time, 101); T_EQ(effect->target_spawn_time, 202);

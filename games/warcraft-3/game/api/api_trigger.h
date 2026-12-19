@@ -400,8 +400,16 @@ uint32_t TriggerRegisterPlayerUnitEvent(jass_t *j) {
     return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterPlayerAllianceChange(jass_t *j) {
-    if (!jass_checkhandle(j, 2, "player")) return jass_pushnullhandle(j, "event");
-    return api_register_unsupported(j);
+    trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    player_t *whichPlayer = jass_checkhandle(j, 2, "player");
+    PLAYERALLIANCE *whichAlliance = jass_checkhandle(j, 3, "alliancetype");
+    event_t *evt;
+    if (!whichTrigger || !whichPlayer || !whichAlliance) return jass_pushnullhandle(j, "event");
+    if (!(evt = G_MakeEvent(EVENT_PLAYER_ALLIANCE_CHANGED))) return jass_pushnullhandle(j, "event");
+    G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
+    evt->trigger = whichTrigger;
+    evt->state = *whichAlliance;
+    return jass_pushlighthandle(j, evt, "event");
 }
 /* "Player's Property becomes Operator Value" (TriggerStrings.txt): the trigger runs when the state enters the limit.
  * Tower defenses start each level on the creep player's food used becoming 0. The state at registration is the

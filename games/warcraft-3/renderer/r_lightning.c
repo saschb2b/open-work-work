@@ -7,17 +7,15 @@ typedef struct {
     cstring_t dir;
     cstring_t file;
     float avg_seg_len;
-    float width;
+    float width; /* world units to each side of the bolt's line */
     uint32_t r, g, b, a;
     float noise_scale;
-    float texcoord_scale;
-    float duration;
-    uint32_t version;
+    float texcoord_scale; /* seconds in which the texture runs one bolt length on */
     texture_t const *texture;
 } w3lightningart_t;
 
-
-
+/* Not read: Duration, which changed no bolt of 1.29.2 (2 and 4 looked alike on every stock row), and version, 1 for the
+ * rows the expansion added (#3165). */
 static slkField_t const lightning_schema[] = {
     { "", offsetof(w3lightningart_t, id), STB_SLK_FOURCC },
     { "Dir", offsetof(w3lightningart_t, dir), STB_SLK_STR },
@@ -30,8 +28,6 @@ static slkField_t const lightning_schema[] = {
     { "A", offsetof(w3lightningart_t, a), STB_SLK_INT },
     { "NoiseScale", offsetof(w3lightningart_t, noise_scale), STB_SLK_FLOAT },
     { "TexCoordScale", offsetof(w3lightningart_t, texcoord_scale), STB_SLK_FLOAT },
-    { "Duration", offsetof(w3lightningart_t, duration), STB_SLK_FLOAT },
-    { "version", offsetof(w3lightningart_t, version), STB_SLK_INT },
     { NULL, 0, 0 },
 };
 
@@ -136,90 +132,67 @@ static uint8_t R_LightningMulByte(uint32_t authored, uint8_t tint) {
     return (uint8_t)((value + 127u) / 255u);
 }
 
-#define WC3_LIGHTNING_MAX_SEGMENTS 64 // points; bounds procedural crackle work for one lightning bolt
+#define WC3_LIGHTNING_MAX_SEGMENTS 512 // segments; a bolt of the drains' 50 units a segment right across the largest map
+#define WC3_LIGHTNING_BEND 0.22f // bolt lengths per NoiseScale; half the range of each of a bend's three throws (1.29.2)
 
-/* Produce a deterministic integer hash for stable crackle phase selection. */
+/* Produce a deterministic integer hash for a bolt's bends. */
 static uint32_t R_LightningHash(uint32_t value) {
     value ^= value >> 16; value *= 0x7feb352d; value ^= value >> 15;
     value *= 0x846ca68b; return value ^ (value >> 16);
 }
 
-/* Convert a hash to a symmetric unit interval for lateral and longitudinal offsets. */
-static float R_LightningHashSigned(uint32_t seed) {
-    uint32_t hash = R_LightningHash(seed);
-    return ((float)(hash & 0x00ffffffu) / 8388607.5f) - 1.0f;
+/* One throw in -1..1, and the next state for the one after it. */
+static float R_LightningThrow(uint32_t *state) {
+    *state += 0x9e3779b9u;
+    return (float)(R_LightningHash(*state) & 0x00ffffffu) / 8388607.5f - 1.0f;
 }
 
-/* Build the camera-independent polyline that the shared ribbon renderer expands. */
-static uint32_t R_LightningBuildPoints(w3lightningart_t const *art,
-                                    lightningEffect_t const *state,
-                                    vec3_t *points, uint32_t point_capacity) {
-    vec3_t delta, direction, reference, side;
-    float distance, average, noise_ratio, lateral_scale;
-    uint32_t segments, crackle_frame;
+/* Build the line a bolt follows this frame. Fix (#3165), measured with tools/parity/probes/input-lightning-bolts.j: a
+ * bolt of 1.29.2 has floor(length / AvgSegLen) + 2 segments of one length (110 units made 3 of 100, 700 made 9). It
+ * moves each joint between them by its own random amount on every axis, as far at the ends as in the middle: the sum of
+ * three throws of up to 0.22 * NoiseScale * length matches the spread (that of one, 0.22) and the limit (0.66) it
+ * showed. Every frame throws again, in a paused game too. Ours had one segment less, bent sideways by the width with a
+ * sine that flattened the ends, and kept a shape for 55 ms. */
+static uint32_t R_LightningBuildPoints(w3lightningart_t const *art, lightningEffect_t const *state, vec3_t *points,
+                                       uint32_t point_capacity) {
+    float const length = Vector3_distance(&state->source, &state->target);
+    float const bend = WC3_LIGHTNING_BEND * art->noise_scale * length;
+    uint32_t seed = R_LightningHash(state->handle) ^ R_LightningHash(R_HudTime());
+    uint32_t segments;
 
-    if (!art || !state || !points || point_capacity < 2) return 0;
-    delta = Vector3_sub(&state->target, &state->source);
-    distance = Vector3_len(&delta);
-    if (distance <= 0.001f) return 0;
-    direction = Vector3_scale(&delta, 1.0f / distance);
-    reference = fabsf(direction.z) < 0.9f ? (vec3_t){0, 0, 1} : (vec3_t){0, 1, 0};
-    side = Vector3_cross(&direction, &reference); Vector3_normalize(&side);
-    average = art->avg_seg_len > 0.0f ? art->avg_seg_len : distance;
-    segments = (uint32_t)ceilf(distance / average);
-    segments = MAX(1u, MIN(segments, MIN(point_capacity - 1, WC3_LIGHTNING_MAX_SEGMENTS)));
-    /* Stock Chain Lightning uses NoiseScale 0.05. Keep that authored value as
-     * the baseline and scale custom LightningData rows proportionally. */
-    noise_ratio = MAX(0.0f, art->noise_scale) / 0.05f;
-    lateral_scale = MAX(0.0f, art->width) * 1.05f * noise_ratio;
-    /* The browser reference and observed WC3 presentation crackle between
-     * discrete shapes instead of continuously waving like a rope. */
-    crackle_frame = tr.viewDef.time / 55u;
+    if (length <= 0.001f || point_capacity < 2) return 0;
+    segments = (art->avg_seg_len > 0.0f ? (uint32_t)MIN(length / art->avg_seg_len, WC3_LIGHTNING_MAX_SEGMENTS) : 0) + 2;
+    segments = MIN(segments, MIN(point_capacity - 1, WC3_LIGHTNING_MAX_SEGMENTS));
     FOR_LOOP(i, segments + 1) {
-        float fraction = (float)i / (float)segments;
-        points[i] = Vector3_lerp(&state->source, &state->target, fraction);
-        if (i && i < segments && lateral_scale > 0.0f) {
-            uint32_t seed = state->handle ^ state->effect_id ^ (i * 0x9e3779b9u) ^
-                (crackle_frame * 0x85ebca6bu);
-            float edge = sinf(3.14159265359f * fraction);
-            float lateral = R_LightningHashSigned(seed) * lateral_scale * edge;
-            float longitudinal = R_LightningHashSigned(seed ^ 0x68bc21ebu) * average * 0.12f;
-            points[i] = Vector3_mad(&points[i], lateral, &side);
-            points[i] = Vector3_mad(&points[i], longitudinal, &direction);
+        points[i] = Vector3_lerp(&state->source, &state->target, (float)i / (float)segments);
+        if (!i || i == segments) continue;
+        FOR_LOOP(k, 3) {
+            points[i].x += bend * R_LightningThrow(&seed);
+            points[i].y += bend * R_LightningThrow(&seed);
+            points[i].z += bend * R_LightningThrow(&seed);
         }
     }
     return segments + 1;
 }
 
-/* Fade finite bolts while leaving persistent JASS lightning fully opaque. */
-static float R_LightningOpacity(w3lightningart_t const *art,
-                                lightningEffect_t const *state) {
-    uint32_t lifetime, authored;
-    float elapsed, duration, fade_start;
-
-    if (!state->end_time) return 1.0f; /* JASS AddLightning handles live until DestroyLightning. */
-    if (tr.viewDef.time >= state->end_time) return 0.0f;
-    lifetime = state->end_time - state->start_time;
-    authored = art->duration > 0.0f ? (uint32_t)(art->duration * 1000.0f) : 0;
-    if (authored && authored < lifetime) lifetime = authored;
-    elapsed = tr.viewDef.time >= state->start_time ?
-        (float)(tr.viewDef.time - state->start_time) / 1000.0f : 0.0f;
-    duration = (float)lifetime / 1000.0f;
-    if (duration <= 0.0f || elapsed >= duration) return 0.0f;
-    fade_start = duration * 0.72f;
-    return elapsed <= fade_start ? 1.0f : 1.0f - (elapsed - fade_start) / (duration - fade_start);
+/* Where the texture starts on the bolt. TexCoordScale is the seconds in which it runs one bolt length on, measured on
+ * rows with a ruler for a texture: 0.5 twice a second, -0.8 (the drains) back towards the source, 0 (the leash) not at
+ * all. Ours ran it on at 3.2 * TexCoordScale and let the drains stand still (#3165). */
+static float R_LightningTexcoord(w3lightningart_t const *art, lightningEffect_t const *state) {
+    uint32_t const elapsed = tr.viewDef.time > state->start_time ? tr.viewDef.time - state->start_time : 0;
+    float const period = fabsf(art->texcoord_scale) * 1000.0f;
+    float const run = period >= 1.0f ? fmodf((float)elapsed, period) / period : 0.0f;
+    return art->texcoord_scale < 0.0f ? run : -run;
 }
 
-/* Draw the current endpoint snapshot through the shared ribbon particle pass. */
+/* Draw the current endpoint snapshot through the shared ribbon particle pass. The game module authors how a spell's
+ * bolt fades in state->color.a (G_LightningPresented). 1.29.2 lays one pass of the texture over the whole bolt, Width to
+ * each side of the line, and draws it over everything (#3165). */
 void R_LightningDraw(void) {
     FOR_LOOP(i, tr.viewDef.num_lightning_effects) {
         lightningEffect_t const *state = tr.viewDef.lightning_effects + i;
         w3lightningart_t *art = FS_SLKLookup(&lightning_index, state->effect_id);
         vec3_t points[WC3_LIGHTNING_MAX_SEGMENTS + 1];
-        color32_t color;
-        texture_t const *texture;
-        float opacity, average, texture_scale, elapsed;
-        uint32_t point_count;
         if (!art) {
             if (!R_LightningMissing(state->effect_id))
                 fprintf(stderr, "WC3 Lightning: no LightningData row for %08x\n", (unsigned)state->effect_id);
@@ -229,28 +202,17 @@ void R_LightningDraw(void) {
             R_LightningTexture(art);
             continue;
         }
-        texture = R_LightningTexture(art);
-        opacity = R_LightningOpacity(art, state);
-        if (opacity <= 0.0f) continue;
-        color = MAKE(color32_t,
-            R_LightningMulByte(art->r, state->color.r),
-            R_LightningMulByte(art->g, state->color.g),
-            R_LightningMulByte(art->b, state->color.b),
-            (uint8_t)(R_LightningMulByte(art->a, state->color.a) * opacity));
-        point_count = R_LightningBuildPoints(art, state, points, sizeof(points) / sizeof(points[0]));
-        if (point_count < 2) continue;
-        average = art->avg_seg_len > 0.0f ? art->avg_seg_len : 1.0f;
-        texture_scale = art->texcoord_scale > 0.0f ? art->texcoord_scale / average : 0.0f;
-        elapsed = state->start_time && tr.viewDef.time >= state->start_time ?
-            (float)(tr.viewDef.time - state->start_time) / 1000.0f : 0.0f;
+        if (state->end_time && tr.viewDef.time >= state->end_time) continue;
         R_DrawRibbon(&(ribbonDraw_t){
-            .texture = texture,
+            .texture = R_LightningTexture(art),
             .points = points,
-            .point_count = point_count,
-            .width = art->width,
-            .texcoord_scale = texture_scale,
-            .texcoord_phase = -elapsed * art->texcoord_scale * 3.2f,
-            .color = color,
+            .point_count = R_LightningBuildPoints(art, state, points, sizeof(points) / sizeof(*points)),
+            .half_width = art->width,
+            .texcoord = R_LightningTexcoord(art, state),
+            .color = {
+                R_LightningMulByte(art->r, state->color.r), R_LightningMulByte(art->g, state->color.g),
+                R_LightningMulByte(art->b, state->color.b), R_LightningMulByte(art->a, state->color.a),
+            },
             .blend_mode = BLEND_MODE_ADD,
             .depth_test = false,
         });

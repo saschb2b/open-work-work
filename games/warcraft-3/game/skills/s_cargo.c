@@ -98,6 +98,14 @@ void S_CargoInitUnit(edict_t *unit) {
         cargo_update_entangled_animation(unit, 0);
 }
 
+/* Fix (#3073): nothing raised the load events, so no script heard of a passenger. 1.29.2 raises them for the unit that
+ * is taken, for its owner and then for the unit itself, from every hold: transports, Burrows, Entangled Gold Mines, the
+ * corpses of a Meat Wagon or Exhume and Devour's stomach (load-events.j). The holder is GetTransportUnit. */
+void S_CargoPublishLoaded(edict_t *unit, edict_t *holder) {
+    G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_LOADED, holder);
+    G_PublishEventWithSource(unit, EVENT_UNIT_LOADED, holder);
+}
+
 static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     uint32_t old_count;
 
@@ -127,6 +135,7 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
      * portrait layer survive the info-panel update. */
     G_InvalidateUnitPortrait(transport);
     G_InvalidateCommands(G_GetPlayerClientByNumber(transport->s.player));
+    S_CargoPublishLoaded(unit, transport);
 }
 
 /* Fix (#2179): an unloadall's units come out on its point, a single unit's unload on the transport's spot. 1.29.2 put a
@@ -200,6 +209,23 @@ void cargo_drop_all(edict_t *transport) {
         cargo_drop_unit(transport, hold->count - 1);
 }
 
+/* The stop event of a unit its holder lets go, which is over at once: the script reads no current order after it. */
+void S_CargoPublishStop(edict_t *unit) {
+    G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
+    G_EndCurrentOrder(unit);
+}
+
+/* The holder died or was removed: each living passenger gets a stop event on its way out, as 1.29.2's did from a Zeppelin,
+ * a Burrow and an Entangled Gold Mine (passenger-stop.j). They got none here. */
+void S_CargoHolderGone(edict_t *transport) {
+    cargo_t const *hold = G_GetCargo(transport);
+    FOR_LOOP(i, hold ? hold->count : 0) {
+        edict_t *unit = hold->units[hold->count - 1 - i];
+        if (unit && !S_CorpseCargoIsStored(unit)) S_CargoPublishStop(unit);
+    }
+    cargo_drop_all(transport);
+}
+
 static uint32_t cargo_unload_interval_ms(edict_t *transport) {
     uint32_t const alias = cargo_hold_alias(transport);
     abilityLevel_t const *level = alias ? G_AbilityLevel(alias, 1) : NULL;
@@ -222,7 +248,7 @@ static void cargo_unload_all(edict_t *transport) {
     if (M_IsDead(transport) || G_Time() < transport->freetime) return;
     if (!hold || hold->count == 0) { unit_stand(transport); return; }
     unit = hold->units[0];
-    if (unit && !S_CorpseCargoIsStored(unit)) G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
+    if (unit && !S_CorpseCargoIsStored(unit)) S_CargoPublishStop(unit);
     S_CargoUnloadAt(transport, 0);
     transport->freetime = G_Time() + cargo_unload_interval_ms(transport);
 }
@@ -912,7 +938,7 @@ static void drop_unit_think(edict_t *transport) {
     edict_t *unit = transport->orders->resource_goal;
     int32_t const index = drop_hold_index(transport, unit);
     if (index >= 0) {
-        G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
+        S_CargoPublishStop(unit);
         S_CargoUnloadAt(transport, (uint32_t)index);
     }
     cargo_order_end(transport);

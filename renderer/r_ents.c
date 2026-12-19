@@ -476,16 +476,14 @@ static color32_t R_RingColor(renderEntity_t const *entity, int kind) {
     return tr.ring_color[kind][rel];
 }
 
-/* A flat ring, on water or a walkable destructable or in the air under a flyer, waits until surfaces have drawn, or
- * they would cover it. */
+/* A flat ring lies on water or a walkable destructable or hangs in the air under a flyer. */
 static bool R_EntityRingIsFlat(renderEntity_t const *entity) {
     return R_EntityNeedsSupportedOverlay(entity) || R_EntityRingLift(entity) > 0;
 }
 
 /* One ring under an entity, from the texture of its size; one that is not flat follows the terrain. */
-static void R_RenderEntityRing(renderEntity_t const *entity, color32_t color, bool supported_pass) {
+static void R_RenderEntityRing(renderEntity_t const *entity, color32_t color) {
     bool const flat = R_EntityRingIsFlat(entity);
-    if (flat != supported_pass) return;
     float const radius = R_SelectionRadius(entity);
     FOR_LOOP(i, NUM_SELECTION_CIRCLES) {
         if ((radius * 2) > selCircles[i]) continue;
@@ -503,25 +501,25 @@ static void R_RenderEntityRing(renderEntity_t const *entity, color32_t color, bo
     }
 }
 
-static void R_RenderSelectedCircle(renderEntity_t const *entity, bool supported_pass) {
-    if (entity->flags & RF_SELECTED) R_RenderEntityRing(entity, R_RingColor(entity, RING_SELECTED), supported_pass);
+static void R_RenderSelectedCircle(renderEntity_t const *entity) {
+    if (entity->flags & RF_SELECTED) R_RenderEntityRing(entity, R_RingColor(entity, RING_SELECTED));
 }
 
-static void R_RenderEntityIndicator(renderEntity_t const *entity, bool supported_pass) {
-    if (entity->indicator.a) R_RenderEntityRing(entity, entity->indicator, supported_pass);
+static void R_RenderEntityIndicator(renderEntity_t const *entity) {
+    if (entity->indicator.a) R_RenderEntityRing(entity, entity->indicator);
 }
 
 /* Subtle highlight circle for the entity under the mouse cursor; a selected one shows its selection circle instead. */
-static void R_RenderHoverHighlight(renderEntity_t const *entity, bool supported_pass) {
+static void R_RenderHoverHighlight(renderEntity_t const *entity) {
     if (entity->number != tr.viewDef.hover_entity || entity->number == 0 || (entity->flags & RF_SELECTED)) return;
-    R_RenderEntityRing(entity, R_RingColor(entity, RING_HOVER), supported_pass);
+    R_RenderEntityRing(entity, R_RingColor(entity, RING_HOVER));
 }
 
 void R_DrawEntity(renderEntity_t const *entity, bool shad) {
     if ((entity->flags & RF_HIDDEN) || !entity->model)
         return;
 
-    /* The depth pass draws casters only: no ubersplat, selection or indicator. */
+    /* The depth pass draws casters only. */
     if (tr.render_phase == RENDER_PHASE_LIGHTS) {
         if (shad && !(entity->flags & RF_NO_SHADOW))
             R_RenderModel(entity);
@@ -529,19 +527,18 @@ void R_DrawEntity(renderEntity_t const *entity, bool shad) {
     }
 
     R_RenderModel(entity);
-    R_RenderSelectedCircle(entity, false);
-    R_RenderHoverHighlight(entity, false);
-    R_RenderEntityIndicator(entity, false);
 }
 
-void R_DrawSupportedEntityOverlays(void) {
+/* Every ring under an entity and the decals on a raised surface, after the water and all blended model layers.
+ * Fix (#3130): a ring on the ground used to draw with its model, so water hid the ring of a unit on the bed and a blended
+ * layer tinted it. In 1.29.2 both show in their own colour, hidden by solid models alone. */
+void R_DrawEntityOverlays(void) {
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *entity = tr.viewDef.entities + i;
-        if ((entity->flags & RF_HIDDEN) || !entity->model || !R_EntityRingIsFlat(entity))
-            continue;
-        R_RenderSelectedCircle(entity, true);
-        R_RenderHoverHighlight(entity, true);
-        R_RenderEntityIndicator(entity, true);
+        if ((entity->flags & RF_HIDDEN) || !entity->model) continue;
+        R_RenderSelectedCircle(entity);
+        R_RenderHoverHighlight(entity);
+        R_RenderEntityIndicator(entity);
     }
     FOR_LOOP(i, tr.viewDef.num_decals) {
         renderDecal_t const *decal = tr.viewDef.decals + i;

@@ -2,6 +2,7 @@
 #include "s_hit_clock.h"
 
 #define ID_CHAIN_LIGHTNING_VISIT MAKEFOURCC('C', 'L', 'v', 's')
+#define CHAIN_LIGHTNING_BOLT_MS 1000 // ms a bolt lasts in 1.29.2 (#3165), fading from its first tick on; it was 2000
 #define CHAIN_LIGHTNING_JUMP_MS 250 // ms from EFFECT to first strike and between strikes in 1.29.2 (#1791)
 
 /* A null target asks whether any strike has landed. The main
@@ -63,18 +64,17 @@ static void chain_lightning_bolt(edict_t *thinker, edict_t *next) {
     if (thinker->goalentity && thinker->goalentity->inuse && thinker->goalentity->spawn_time == thinker->damage) {
         G_SpawnAbilityLightning(&(abilityLightningParams_t){
             .ability_id = thinker->class_id, .index = 1,
-            .source = thinker->goalentity, .target = next,
-            .duration_ms = CHAIN_LIGHTNING_BOLT_MS,
+            .source = thinker->goalentity, .target = next, .linked = true,
+            .duration_ms = CHAIN_LIGHTNING_BOLT_MS, .fade_ms = LIGHTNING_FADE_MS,
         });
     } else {
         vec3_t from = { thinker->s.origin2.x, thinker->s.origin2.y,
-            CM_GetHeightAtPoint(thinker->s.origin2.x, thinker->s.origin2.y) + next->s.radius * 0.5f };
-        vec3_t to = next->s.origin;
+            CM_GetHeightAtPoint(thinker->s.origin2.x, thinker->s.origin2.y) + G_UnitImpactZ(next->class_id) };
+        vec3_t to = G_UnitImpactPoint(next);
         uint32_t lightning = G_AbilityLightningId(thinker->class_id, 1);
-        to.z += next->s.radius * 0.5f;
         if (lightning) G_LightningAdd(&(lightningAddParams_t){
             .effect_id = lightning, .source = &from, .target = &to,
-            .color = COLOR32_WHITE, .duration_ms = CHAIN_LIGHTNING_BOLT_MS,
+            .color = COLOR32_WHITE, .duration_ms = CHAIN_LIGHTNING_BOLT_MS, .fade_ms = LIGHTNING_FADE_MS,
         });
     }
 }
@@ -125,7 +125,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityChainLightning) {
     G_PlayAbilityEffectSound(spell->code, &st.entity->s.origin2);
     G_SpawnAbilityLightning(&(abilityLightningParams_t){
         .ability_id = spell->code, .source = caster, .target = st.entity,
-        .duration_ms = CHAIN_LIGHTNING_BOLT_MS,
+        .duration_ms = CHAIN_LIGHTNING_BOLT_MS, .fade_ms = LIGHTNING_FADE_MS,
     });
 
     thinker = G_Spawn();

@@ -58,4 +58,4 @@ Ours only counted a step across the range and, once, a newly made unit.
 
 `G_LookForUnitsInRange` runs at the end of `G_RunEntities`, so ours looks every 0.1 s. Each unit remembers where the last
 look found it (`edict_t.look`), and a registration that it has had its first look (`event_t.limit_seen`). Both are in the
-[save](save-load.md) since version 302.
+[save](save-load.md) since version 303.

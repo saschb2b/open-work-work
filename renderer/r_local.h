@@ -470,7 +470,7 @@ void R_GetTextureBindingCacheStats(uint32_t *requests, uint32_t *skipped, uint32
 void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT);
 void R_SetTextureSampling(texture_t const *texture, bool wrapS, bool wrapT, bool mips);
 void R_DrawEntity(renderEntity_t const *edict, bool shad);
-void R_DrawSupportedEntityOverlays(void);
+void R_DrawEntityOverlays(void);
 void R_DrawSplatRects(void);
 void R_ReleaseVertexArrayObject(buffer_t *buffer);
 texture_t const *R_FindTextureByID(uint32_t textureID);
@@ -680,13 +680,14 @@ void R_DiscardParticle(cparticle_t *particle);
 uint32_t R_CountParticlesForEmitter(uint32_t emitter_id);
 void R_PlaceParticles(uint32_t emitter_id, vec3_t const *pivot);
 void R_DrawBillboardSprite(texture_t const *texture, vec3_t const *origin, float size, color32_t color);
+/* A textured strip along a line of points that turns to the eye at each of them (R_DrawRibbon). It starts and ends in a
+ * point, and its texture lies on it once. */
 typedef struct {
     texture_t const *texture;
     vec3_t const *points;
     uint32_t point_count;
-    float width;
-    float texcoord_scale;
-    float texcoord_phase;
+    float half_width; /* world units from the line to each edge */
+    float texcoord; /* U at the first point; one more at the last */
     color32_t color;
     BLEND_MODE blend_mode;
     bool depth_test;

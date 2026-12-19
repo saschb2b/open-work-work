@@ -637,6 +637,7 @@ void _W3M_ClearMap(void) {
 
     MDLX_ResetSquirtCache();
     R_ResetCliffSplatIndex();
+    R_ResetWaterSplats();
     R_FreeMapSegments();
     R_FreeMapLayers(&g_groundLayers);
     R_W3ClearTerrainDeformations();
@@ -1253,4 +1254,5 @@ void _W3M_DrawAlphaSurfaces(void) {
     if (drawing) {
         R_Call(glDepthMask, GL_TRUE);
     }
+    R_DrawSplatsOnWater();
 }
