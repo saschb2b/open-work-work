@@ -329,6 +329,25 @@ TEST(wc3_disease_cloud, infection_without_a_duration_stays_and_does_no_damage) {
     dcl_end(&f);
 }
 
+/* G_ShutdownGame frees the edicts and the next game of the same process gets others. What the first game remembers of
+ * its carriers' models must not point into them: here it crashes, and AddressSanitizer names the read. */
+TEST(wc3_disease_cloud, second_game_forgets_the_first_ones_models) {
+    edict_t *const kept = g_edicts, *games[2];
+    FOR_LOOP(i, 2) games[i] = gi.MemAlloc(sizeof(edict_t) * MAX_ENTITIES);
+    FOR_LOOP(i, 2) {
+        g_edicts = games[i];
+        dclFix_t f = dcl_begin("Aap3", "");
+        if (f.carrier) {
+            dcl_run(300);
+            T_EQ(dcl_art(f.carrier, NULL), 1);
+        }
+        dcl_end(&f);
+        g_edicts = kept;
+        reset_entities();
+        gi.MemFree(games[i]);
+    }
+}
+
 TEST(wc3_save, disease_cloud_model_and_ward_round_trip) {
     cstring_t file = Test_TempPath("disease-cloud.sav");
     dclFix_t f = dcl_begin("Aap3", "");

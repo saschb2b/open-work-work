@@ -4,9 +4,9 @@
 #define ID_DISEASE_CLOUD MAKEFOURCC('A','a','p','l')
 #define DISEASE_TICK_MS 1000 // milliseconds; DataB is damage per second; infection pulse interval
 
-/* Each unit's cloud model, so a carrier does not search the edicts for it every frame. Not saved: cloud_sync_art finds
- * a loaded game's model again. */
-static edict_t *cloud_fx[MAX_ENTITIES];
+/* The edict number of each unit's cloud model, so a carrier does not search the edicts for it every frame. A number and
+ * no pointer: the next game of the process has other edicts. Not saved: cloud_sync_art finds a loaded game's model. */
+static uint32_t cloud_fx[MAX_ENTITIES];
 
 /* Whether the ability itself works for its unit: allowed to the player and researched where the row asks for it
  * (checkDep and the profile's Requires). Fix (#3024): only Aap1's literal Rupc was asked, so a Plague Ward (Aap2)
@@ -32,7 +32,7 @@ static bool cloud_hidden(edict_t const *unit) {
 }
 
 static bool cloud_is_effect(edict_t const *fx, edict_t const *unit) {
-    return fx && fx->inuse && fx->owner == unit && fx->goalentity == unit && fx->damage == unit->spawn_time &&
+    return fx->inuse && fx->owner == unit && fx->goalentity == unit && fx->damage == unit->spawn_time &&
            fx->summon_ability && G_AbilityCode(fx->summon_ability) == ID_DISEASE_CLOUD;
 }
 
@@ -40,20 +40,21 @@ static bool cloud_is_effect(edict_t const *fx, edict_t const *unit) {
  * made, so a Murloc Plaguebearer and a Plague Treant (Aap3) stood without their green cloud. An illusion wears it too.
  * It goes at once: 1.29.2 shows no trace of it half a second after the death or the pause. */
 static void cloud_sync_art(edict_t *unit, uint32_t alias) {
-    edict_t **slot = cloud_fx + unit->s.number, *fx = cloud_is_effect(*slot, unit) ? *slot : NULL;
+    uint32_t *slot = cloud_fx + unit->s.number;
+    edict_t *fx = cloud_is_effect(g_edicts + *slot, unit) ? g_edicts + *slot : NULL;
     if (alias && (!cloud_owned(unit, alias) || cloud_stopped(unit) || cloud_hidden(unit))) alias = 0;
     if (fx && fx->summon_ability == alias) return;
     if (fx) G_FreeEdict(fx);
-    *slot = NULL;
+    *slot = 0;
     if (!alias || !G_AbilityEffectArt(alias, WC3_EFFECT_TARGET, 0)) return;
     FILTER_EDICTS(old, (old->unit_flags & UNIT_FLAG_SPECIAL_EFFECT) && cloud_is_effect(old, unit)) {
-        *slot = old;
+        *slot = old->s.number;
         return;
     }
     if (!(fx = G_SpawnAbilityEffectTarget(alias, WC3_EFFECT_TARGET, 0, unit, NULL, false))) return;
     fx->owner = unit;
     fx->summon_ability = alias;
-    *slot = fx;
+    *slot = fx->s.number;
 }
 
 /* The Plague Ward (UnitID) of a Meat Wagon's shot, for the ability's Dur and beside a unit in its way, or of a
