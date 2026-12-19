@@ -41,6 +41,8 @@
 
 #include "test.h"
 #include "test_renderer_effect_rotation.h"
+static bool test_splat_level;
+static float test_splat_z;
 
 extern void R_TestUseProductionModelLoader(bool enabled);
 extern cstring_t R_TestLastTextureLoad(void);
@@ -131,16 +133,6 @@ TEST(renderer_game, minimap_marker_batch_flushes_at_capacity_without_reordering)
           (float)R_MINIMAP_MARKER_BATCH_SIZE, 0.001f);
 }
 
-TEST(renderer_game, null_splat_sound_is_treated_as_an_empty_optional_field) {
-    wc3SplatData_t splat = { .name = "EmptySplat", .blend_mode = "0", .sound = "NULL" };
-    wc3UberSplatData_t uber = { .name = "EmptyUber", .blend_mode = "0", .sound = "NULL" };
-
-    R_W3WarnUnsupportedSplatFields(&splat);
-    R_W3WarnUnsupportedUberSplatFields(&uber);
-    T_ASSERT(!splat.unsupported_warned);
-    T_ASSERT(!uber.unsupported_warned);
-}
-
 /* BlendMode 1 of SplatData, demon blood, is added to the ground in 1.29.2; ours laid it over the ground like red blood
  * (#3111). Of UberSplatData 1.29.2 does not read the column: Thunder Clap's cracks have 1 and are dark. */
 TEST(renderer_game, demon_blood_is_added_to_the_ground_and_ubersplats_never_are) {
@@ -164,8 +156,8 @@ TEST(renderer_game, demon_blood_is_added_to_the_ground_and_ubersplats_never_are)
             T_ASSERT(!test_splat_additive);
         }
         event_splat_batch_active = false;
-        R_W3WarnUnsupportedSplatFields(&splat_row); R_W3WarnUnsupportedUberSplatFields(&uber_row);
-        T_ASSERT(!splat_row.unsupported_warned); T_ASSERT(!uber_row.unsupported_warned);
+        R_W3WarnUnsupportedSplatFields(&splat_row);
+        T_ASSERT(!splat_row.unsupported_warned);
     }
     wc3SplatData_t unknown = { .name = "Other", .blend_mode = "2" };
     R_W3WarnUnsupportedSplatFields(&unknown);
@@ -208,7 +200,7 @@ TEST(renderer_game, stains_and_footprints_turn_with_the_model_that_leaves_them) 
         wc3EventParams_t params = { .entity = &entity, .model = &mdx, .event = &event, .transform = &transform, .family = &stain };
         snprintf(event.node.name, sizeof(event.node.name), "SPLxFoot");
         test_splat_angle = 9;
-        R_W3EmitSplatEvent(&params);
+        R_W3EmitSplatEvent(&params, 1);
         T_FEQ(test_splat_angle, (worn ? 0 : yaws[i]) - (float)M_PI / 2, 0.0001f);
         snprintf(event.node.name, sizeof(event.node.name), "UBRxClap");
         params.family = &mark;
@@ -241,27 +233,6 @@ TEST(renderer_game, event_warning_cache_suppresses_duplicate_asset_diagnostics) 
     R_W3ClearEventWarnings();
 }
 
-TEST(renderer_game, zero_lifetime_event_splats_are_one_frame_and_marked_unverified) {
-    wc3SplatData_t splat_row = { .name = "ZeroSplat", .rows = 1, .columns = 1,
-                                 .scale = 8.0f, .texture = &test_splat_texture };
-    wc3UberSplatData_t uber_row = { .name = "ZeroUber", .scale = 8.0f,
-                                    .texture = &test_splat_texture };
-    wc3EventSplat_t splat = { .kind = WC3_EVENT_SPLAT_SPLAT, .splat_row = &splat_row, .active = true };
-    wc3EventSplat_t uber = { .kind = WC3_EVENT_SPLAT_UBER, .uber_row = &uber_row, .active = true };
-    uint32_t saved_time = tr.viewDef.time;
-
-    R_W3ClearEventWarnings(); test_splat_count = 0; tr.viewDef.time = 100;
-    T_ASSERT(R_W3RenderEventSplat(&splat));
-    T_ASSERT(!splat.active); T_ASSERT(splat_row.zero_duration_warned);
-    T_EQ(test_splat_count, 1);
-    T_ASSERT(!R_W3RenderEventSplat(&splat));
-    T_ASSERT(R_W3RenderEventSplat(&uber));
-    T_ASSERT(!uber.active); T_ASSERT(uber_row.zero_duration_warned);
-    T_EQ(test_splat_count, 2);
-    T_ASSERT(!R_W3RenderEventSplat(&uber));
-    R_W3ClearEventWarnings(); tr.viewDef.time = saved_time;
-}
-
 TEST(renderer_game, retained_splat_pass_batches_in_slot_order_without_changing_immediate_emission) {
     wc3SplatData_t row = { .name = "BatchSplat", .rows = 1, .columns = 1,
         .scale = 12.0f, .lifespan = 2.0f, .texture = &test_splat_texture };
@@ -278,7 +249,7 @@ TEST(renderer_game, retained_splat_pass_batches_in_slot_order_without_changing_i
     T_ASSERT(R_W3RenderEventSplat(&first));
     T_EQ(test_splat_count, 1); T_EQ(test_splat_batch_adds, 0);
     event_splats[0] = first; event_splats[1] = second;
-    R_W3DrawEventSplats();
+    R_W3DrawEventSplats(false);
     T_EQ(test_splat_count, 3);
     T_EQ(test_splat_batch_adds, 2);
     T_EQ(test_splat_batch_begins, 1); T_EQ(test_splat_batch_ends, 1);
@@ -293,7 +264,7 @@ TEST(renderer_game, retained_splat_pass_batches_in_slot_order_without_changing_i
  * the same effects and preserve their authored lifetime. */
 TEST(renderer_game, no_world_subviews_do_not_replay_event_splats) {
     wc3SplatData_t row = { .name = "SubviewSplat", .rows = 2, .columns = 1,
-        .scale = 10.0f, .lifespan = 2.0f, .texture = &test_splat_texture };
+        .scale = 10.0f, .lifespan = 1.0f, .decay_time = 1.0f, .texture = &test_splat_texture };
     viewDef_t saved_view = tr.viewDef;
     render_phase_t saved_phase = tr.render_phase;
 
@@ -305,25 +276,25 @@ TEST(renderer_game, no_world_subviews_do_not_replay_event_splats) {
     tr.render_phase = RENDER_PHASE_SOLID;
     tr.viewDef.time = 500;
     tr.viewDef.rdflags = RDF_NOWORLDMODEL | RDF_UI_SPRITE;
-    R_W3DrawEventSplats(); /* HUD or cursor MDX sprite */
+    R_W3DrawEventSplats(false); /* HUD or cursor MDX sprite */
     tr.viewDef.rdflags = RDF_NOWORLDMODEL;
-    R_W3DrawEventSplats(); /* Other no-world camera/view */
+    R_W3DrawEventSplats(false); /* Other no-world camera/view */
     T_EQ(test_splat_batch_begins, 0); T_EQ(test_splat_batch_ends, 0);
     T_EQ(test_splat_count, 0); T_EQ(test_splat_batch_adds, 0);
     T_ASSERT(event_splats[0].active);
 
     tr.viewDef.rdflags = 0;
-    R_W3DrawEventSplats(); /* Normal world pass at the same animation time */
+    R_W3DrawEventSplats(false); /* Normal world pass at the same animation time */
     T_EQ(test_splat_batch_begins, 1); T_EQ(test_splat_batch_ends, 1);
     T_EQ(test_splat_count, 1); T_EQ(test_splat_batch_adds, 1);
     T_ASSERT(event_splats[0].active);
 
     tr.render_phase = RENDER_PHASE_ALPHA;
-    R_W3DrawEventSplats();
+    R_W3DrawEventSplats(false);
     T_EQ(test_splat_count, 1); /* No duplicate splat draw in alpha. */
     tr.render_phase = RENDER_PHASE_SOLID;
     tr.viewDef.time = 2500;
-    R_W3DrawEventSplats();
+    R_W3DrawEventSplats(false);
     T_EQ(test_splat_count, 1); /* Its lifetime still expires in the world. */
     T_ASSERT(!event_splats[0].active);
 
@@ -551,6 +522,7 @@ void R_RenderRectSplatUV(rectSplatParams_t const *params) {
     test_splat_color = params->color;
     test_splat_additive = params->additive;
     test_splat_angle = params->angle;
+    test_splat_level = params->level; test_splat_z = params->z;
     test_splat_uv_mins = *params->uv_mins; test_splat_uv_maxs = *params->uv_maxs;
     test_splat_mins = *params->mins; test_splat_maxs = *params->maxs;
 }
@@ -1095,11 +1067,11 @@ TEST(renderer_model, production_spl_dispatch_uses_splat_atlas_and_event_transfor
     mdxModel_t mdx = { .events = &event, .sequences = &sequence, .num_sequences = 1,
                        .pivots = &pivot, .num_pivots = 1 };
     model_t model = { .modeltype = ID_MDLX, .mdx = &mdx };
-    renderEntity_t entity = { .origin = { 10.0f, 20.0f, 30.0f }, .model = &model, .number = 10 };
+    renderEntity_t entity = { .origin = { 10.0f, 20.0f, 0.0f }, .model = &model, .number = 10 };
     wc3SplatData_t row = {
         .name = "TestSplat", .rows = 2, .columns = 2, .scale = 32.0f, .lifespan = 1.0f, .decay_time = 1.0f,
         .uv_lifespan_start = 0, .uv_lifespan_end = 1, .uv_decay_start = 2, .uv_decay_end = 3,
-        .start_r = 255, .start_a = 255, .middle_g = 255, .middle_a = 255,
+        .lifespan_repeat = 1, .decay_repeat = 1, .start_r = 255, .start_a = 255, .middle_g = 255, .middle_a = 255,
         .end_b = 255, .end_a = 0.0f, .texture = &test_splat_texture,
     };
     wc3SplatData_t *saved_rows = splat_data_rows;
@@ -1123,14 +1095,14 @@ TEST(renderer_model, production_spl_dispatch_uses_splat_atlas_and_event_transfor
     T_FEQ(test_splat_uv_maxs.x, 0.5f, 0.001f); T_FEQ(test_splat_uv_maxs.y, 0.5f, 0.001f);
 
     test_splat_batch_begins = test_splat_batch_ends = test_splat_batch_adds = 0;
-    tr.viewDef.time = 1150; R_W3DrawEventSplats();
+    tr.viewDef.time = 1150; R_W3DrawEventSplats(false);
     T_EQ(test_splat_batch_begins, 1);
     T_EQ(test_splat_batch_ends, 1);
     T_EQ(test_splat_batch_adds, 1);
     T_EQ(test_splat_count, 2);
     T_FEQ(test_splat_uv_mins.x, 0.0f, 0.001f); T_FEQ(test_splat_uv_mins.y, 0.5f, 0.001f);
     T_EQ(test_splat_color.r, 0); T_EQ(test_splat_color.g, 255); T_EQ(test_splat_color.b, 0);
-    tr.viewDef.time = 2150; R_W3DrawEventSplats();
+    tr.viewDef.time = 2150; R_W3DrawEventSplats(false);
     T_EQ(test_splat_count, 2); T_ASSERT(!event_splats[0].active);
 
     R_W3ClearEventSplats();
@@ -1188,13 +1160,13 @@ TEST(renderer_model, production_ubr_dispatch_uses_data_lifetime_and_event_transf
     T_EQ(test_splat_color.r, 255); T_EQ(test_splat_color.g, 0); T_EQ(test_splat_color.b, 0);
 
     test_splat_batch_begins = test_splat_batch_ends = test_splat_batch_adds = 0;
-    tr.viewDef.time = 1650; R_W3DrawEventSplats();
+    tr.viewDef.time = 1650; R_W3DrawEventSplats(false);
     T_EQ(test_splat_batch_begins, 1);
     T_EQ(test_splat_batch_ends, 1);
     T_EQ(test_splat_batch_adds, 1);
     T_EQ(test_splat_count, 2);
     T_EQ(test_splat_color.r, 0); T_EQ(test_splat_color.g, 255); T_EQ(test_splat_color.b, 0);
-    tr.viewDef.time = 3150; R_W3DrawEventSplats();
+    tr.viewDef.time = 3150; R_W3DrawEventSplats(false);
     T_EQ(test_splat_count, 2);
     T_ASSERT(!event_splats[0].active);
 
@@ -1274,6 +1246,8 @@ TEST(renderer_model, production_snd_dispatch_uses_event_world_transform) {
     ri.PlaySoundAt = saved_play_sound; event_state[8] = saved_state;
     tr.viewDef.time = saved_time; tr.render_phase = saved_phase;
 }
+
+#include "test_renderer_stains.inc"
 
 static drawSprite_t cursor_drawn;
 static color32_t cursor_tint;

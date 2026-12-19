@@ -63,7 +63,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 MDX filter modes (alpha cut-offs, blends, layer alpha), material filter ordering, layered composition, draw order of blended layers, particles, ribbons and weather in the world and in portraits, flat (XY quad) particles, line emitters, light on scaled and bent bones, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
 | WC3 race-specific area targeting decal and transient green object preview | [docs/games/warcraft-3/area-targeting-preview.md](games/warcraft-3/area-targeting-preview.md) |
 | WC3 MDX bones that turn to the camera (billboards), wholly or about one axis: rules measured in 1.29.2, the camera's direction | [docs/games/warcraft-3/mdx-billboards.md](games/warcraft-3/mdx-billboards.md) |
-| WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals (blood, footprints; blending, direction), `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
+| WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals (blood, footprints; blending, direction, water row, height, sound, repeats), `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
 | WC3 custom doodad `.w3d` models, animation ownership and Rexxar Forcewall presentation | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
 | WC3 data model (SLK, unit stats, combat) | [docs/wc3-data-model.md](wc3-data-model.md) |
 | WC3 optional SC2API Raw agent transport, observations, actions and stepping | [docs/games/warcraft-3/sc2api-agent-interface.md](games/warcraft-3/sc2api-agent-interface.md) |
@@ -289,6 +289,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 script orders at a target: what `smart`, `move`, `attack`, `patrol`, `attackonce`, `attackground` take from a unit and from a group, slots nobody plays | [docs/games/warcraft-3/script-orders-at-targets.md](games/warcraft-3/script-orders-at-targets.md) |
 | WC3 script orders without a target (`IssueImmediateOrder(u, "move")` stops the unit), order ids without a name (851970, 851988, 852460), how far `autoharvestgold` looks | [docs/games/warcraft-3/bare-orders.md](games/warcraft-3/bare-orders.md) |
 | WC3 script orders of a spell: `IssueTargetOrder` on a point spell, which form each spell takes, event order | [docs/games/warcraft-3/script-spell-aims.md](games/warcraft-3/script-spell-aims.md) |
+| WC3 two abilities on one order: which one is cast, two War Stomps at once, each ability's own cooldown | [docs/games/warcraft-3/shared-orders.md](games/warcraft-3/shared-orders.md) |
 | WC3 JASS `ChooseRandomItem`/`ChooseRandomItemEx`, ItemData `Level` versus `oldLevel` | [docs/games/warcraft-3/random-item-natives.md](games/warcraft-3/random-item-natives.md) |
 | WC3 Rexxar stash `h003`, Orc Backpack inventory activation, six-slot evidence and campaign handoff | [docs/games/warcraft-3/rexxar-stash.md](games/warcraft-3/rexxar-stash.md) |
 | WC3 HumanX06 elevators: authored height state, wall blockers, and transition sequences | [docs/games/warcraft-3/elevators.md](games/warcraft-3/elevators.md) |

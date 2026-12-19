@@ -20,6 +20,13 @@ static bool click_follows_itself(edict_t *ent, cstring_t order, uint32_t player)
     return true;
 }
 
+/* The ring and the tint of the widget an accepted click names, for the player who clicked. */
+void S_FlashClickTarget(edict_t *clent, edict_t *target) {
+    gameClient_t *client = clent->client;
+    G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
+    G_AddTargetTint(target, client->ps.number);
+}
+
 bool S_FollowClick(edict_t *clent, edict_t *target, cstring_t order) {
     gameClient_t *client = clent->client;
     bool const queued = client->menu.order_queued;
@@ -34,9 +41,6 @@ bool S_FollowClick(edict_t *clent, edict_t *target, cstring_t order) {
         if (ent != target) issued |= G_IssueUnitTargetOrder(ent, order, target, queued, client->ps.number);
         else if (!queued) issued |= click_follows_itself(ent, order, client->ps.number);
     }
-    if (issued) {
-        G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
-        G_AddTargetTint(target, client->ps.number);
-    }
+    if (issued) S_FlashClickTarget(clent, target);
     return issued;
 }

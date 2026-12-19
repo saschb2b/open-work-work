@@ -1,0 +1,18 @@
+# The script of input-splat-time.j at 1024x768.
+wait 2; move 1000 400
+console s1
+wait 0.1; shot t00; wait 0.1; shot t01; wait 0.1; shot t02; wait 0.1; shot t03
+wait 0.1; shot t04; wait 0.1; shot t05; wait 0.1; shot t06; wait 0.1; shot t07
+wait 0.1; shot t08; wait 0.1; shot t09; wait 0.1; shot t10; wait 0.1; shot t11
+wait 0.1; shot t12; wait 0.1; shot t13; wait 0.1; shot t14; wait 0.1; shot t15
+wait 0.1; shot t16; wait 0.1; shot t17; wait 0.1; shot t18; wait 0.1; shot t19
+wait 0.1; shot t20; wait 0.1; shot t21; wait 0.1; shot t22; wait 0.1; shot t23
+wait 0.1; shot t24; wait 0.1; shot t25; wait 0.1; shot t26; wait 0.1; shot t27
+wait 0.1; shot t28; wait 0.1; shot t29; wait 0.1; shot t30; wait 0.1; shot t31
+wait 0.1; shot t32; wait 0.1; shot t33; wait 0.1; shot t34; wait 0.1; shot t35
+wait 0.1; shot t36; wait 0.1; shot t37; wait 0.1; shot t38; wait 0.1; shot t39
+wait 0.1; shot t40; wait 0.1; shot t41; wait 0.1; shot t42; wait 0.1; shot t43
+wait 0.1; shot t44; wait 0.1; shot t45; wait 0.1; shot t46; wait 0.1; shot t47
+wait 0.1; shot t48; wait 0.1; shot t49; wait 0.1; shot t50; wait 0.1; shot t51
+wait 0.1; shot t52; wait 0.1; shot t53; wait 0.1; shot t54; wait 0.1; shot t55
+wait 0.1; shot t56; wait 0.1; shot t57; wait 0.1; shot t58; wait 0.1; shot t59

@@ -2649,7 +2649,11 @@ TEST(wc3_combat, attack_minimum_range_uses_unit_collision_edges) {
 
     order_attack(attacker, target);
     attacker->currentmove->think(attacker);
-    T_STREQ(attacker->currentmove->animation, "walk");
+    T_ASSERT(attacker->goalentity == NULL); /* 110 between the edges: the attack is over (#3083) */
+    target->s.origin.x = target->s.origin2.x = 165.0f;
+    order_attack(attacker, target);
+    attacker->currentmove->think(attacker);
+    T_STREQ(attacker->currentmove->animation, "attack"); /* 125 */
 }
 
 TEST(wc3_combat, cooldown_survives_a_chase_that_stops_inside_weapon_range) {
@@ -3023,7 +3027,8 @@ TEST(wc3_combat, artillery_uses_ranged_attack_state) {
     T_STREQ(attacker->currentmove->animation, "attack range");
 }
 
-TEST(wc3_combat, artillery_minimum_range_makes_mobile_attacker_back_away) {
+/* It stepped back until it could fire. 1.29.2's Mortar Team drops the target and stands (dead-zone.j, #3083). */
+TEST(wc3_combat, artillery_minimum_range_ends_the_attack_where_it_stands) {
     UnitWeapons_t weapons = { .attacksEnabled = 3, .minimumAttackRange = 100.0f };
     setup_test_world();
     reset_entities();
@@ -3042,8 +3047,8 @@ TEST(wc3_combat, artillery_minimum_range_makes_mobile_attacker_back_away) {
     before = Vector2_distance(&attacker->s.origin2, &target->s.origin2);
     attacker->currentmove->think(attacker);
     after = Vector2_distance(&attacker->s.origin2, &target->s.origin2);
-    T_ASSERT(after > before);
-    T_STREQ(attacker->currentmove->animation, "walk");
+    T_FEQ(after, before, 0.001f);
+    T_ASSERT(attacker->goalentity == NULL);
 }
 
 TEST(wc3_combat, missile_splash_attack_order_selects_ranged_windup) {
@@ -4427,7 +4432,8 @@ TEST(wc3_combat, spell_cooldown_refreshes_inventory_only_for_connected_players) 
     free_slk_rows(rows);
 }
 
-TEST(wc3_combat, spell_cooldowns_do_not_consume_buff_slots_and_share_base_code) {
+/* The alias and its base shared one cooldown here; 1.29.2 keeps one for each ability (shared-orders.j, #3128). */
+TEST(wc3_combat, spell_cooldowns_do_not_consume_buff_slots_and_are_each_abilitys_own) {
     slkTestData_t *rows = parse_slk_string(slk_ability_helpers);
     slkTestData_t *old_abilities = G_SetSLKRows("AbilityData", rows);
     uint32_t const alias = MAKEFOURCC('A','h','r','p');
@@ -4441,11 +4447,13 @@ TEST(wc3_combat, spell_cooldowns_do_not_consume_buff_slots_and_share_base_code) 
     }
     S_SpellStartCooldownDuration(caster, alias, 3.0f);
     T_ASSERT(!S_SpellCooldownReady(caster, alias));
-    T_ASSERT(!S_SpellCooldownReady(caster, base));
-    T_FEQ(S_SpellCooldownRemaining(caster, base), 3.0f, 0.01f);
+    T_ASSERT(S_SpellCooldownReady(caster, base));
+    T_FEQ(S_SpellCooldownRemaining(caster, alias), 3.0f, 0.01f);
     FOR_LOOP(i, MAX_UNIT_STATUSES) T_EQ(caster->unit_state->statuses[i].level, 1);
 
     S_SpellEndCooldown(caster, base);
+    T_ASSERT(!S_SpellCooldownReady(caster, alias));
+    S_SpellEndCooldown(caster, alias);
     T_ASSERT(S_SpellCooldownReady(caster, alias));
 
     G_SetSLKRows("AbilityData", old_abilities);

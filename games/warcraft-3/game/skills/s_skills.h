@@ -5,6 +5,14 @@
 #include "s_shadowmeld.h"
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
+bool S_AttackTooClose(edict_t const *ent, edict_t const *target); /* s_attack.c: inside the minimum range */
+/* s_attack_misfit.c: a target no weapon of the unit hits, or one inside its minimum range */
+cstring_t S_AttackMisfitKey(edict_t const *ent, edict_t const *target);
+bool S_AttackClickActive(void);
+bool S_AttackClickError(edict_t *clent, edict_t *target, bool button);
+bool S_AttackClickUnits(edict_t *clent, edict_t *target);
+bool S_OrderAttackOrFollow(edict_t *ent, edict_t *target, bool smart);
+bool S_AttackFollowStrikes(edict_t *ent, edict_t *target);
 bool S_OrderIdAttacks(uint32_t order);
 bool S_OrderAttacks(cstring_t order);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
@@ -741,6 +749,7 @@ edict_t *S_MoveTouchedOccupant(edict_t *self);
 bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
 bool S_FollowClick(edict_t *clent, edict_t *target, cstring_t order); /* Move or Patrol clicked on a unit */
+void S_FlashClickTarget(edict_t *clent, edict_t *target);
 bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order);
 bool S_ReincarnationOnDeath(edict_t *unit);
 bool S_UnitWillReincarnate(edict_t const *unit); /* reads only; the same pick as S_ReincarnationOnDeath */
@@ -904,6 +913,7 @@ bool S_SpellSpendMana(edict_t *caster, uint32_t code, uint32_t level);
 bool S_SpellCanPay(edict_t *caster, uint32_t code, uint32_t level);
 bool S_CastNoTargetSpell(edict_t *caster, uint32_t code);
 bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order);
+bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order);
 bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
 bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
@@ -989,6 +999,14 @@ typedef struct {
     bool aimed;
 } spellOrder_t;
 bool S_IssueSpellOrder(spellOrder_t const *o);
+#define ORDER_SPELLS_MAX 40 // abilities on one order; every slot a unit has: 5 ranks, 16 added, the longest stock list 11
+/* A unit's spells that answer one order, in the order 1.29.2 asks them (s_order_spells.c); lives for one call. */
+typedef struct {
+    uint32_t codes[ORDER_SPELLS_MAX], count;
+} orderSpells_t;
+void S_UnitSpellsForOrder(edict_t *ent, cstring_t order, uint32_t code, orderSpells_t *out);
+void S_UnitSpellsForOrderId(edict_t *ent, uint32_t id, orderSpells_t *out);
+bool S_IssueOrderSpells(spellOrder_t const *o);
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);

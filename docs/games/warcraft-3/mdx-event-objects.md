@@ -151,16 +151,11 @@ be batched across intervening model draws. See
 [WC3 performance](performance.md) for the ARM64 profiling rationale.
 
 
-`SPL` and `FPT` event objects resolve `Splats\SplatData.slk` in renderer asset scope.  The row supplies `Dir`, `file`, `Rows`, `Columns`, `Scale`, `Lifespan`, `Decay`, the lifespan/decay UV frame ranges, Start/Middle/End RGBA values, and retained `BlendMode`, `Water`, and `Sound` metadata.  The event snapshots the animated event-node world position into the same bounded renderer-only transient pool used by UBR.
+`SPL` and `FPT` event objects resolve `Splats\SplatData.slk` in renderer asset scope. The event snapshots its animated node's world position into the same bounded renderer-only pool as `UBR`. The row is the event's own, or the one its `Water` names when the node is [under water](#stains-water-and-height). Its `Sound` plays at once at that place, through `AnimLookups` and `AnimSounds` like an `SND` key.
 
-The terrain splat renderer accepts an explicit UV rectangle, so a SplatData atlas cell remains terrain-conforming even when the splat crosses tile boundaries and the generated polygons are clipped.  Atlas cells are numbered left-to-right, top-to-bottom from zero.  During `Lifespan`, the consumer advances once from `UVLifespanStart` to `UVLifespanEnd` while interpolating Start -> Middle colour; during `Decay`, it advances once from `UVDecayStart` to `UVDecayEnd` while interpolating Middle -> End colour.
+The splat is a level square of twice `Scale`, 2 above the node. Atlas cells are numbered left-to-right, top-to-bottom from zero. During `Lifespan` the picture runs `LifespanRepeat` times from `UVLifespanStart` to `UVLifespanEnd` while the colour goes once from Start to Middle. During `Decay` it runs `DecayRepeat` times from `UVDecayStart` to `UVDecayEnd` while the colour goes once from Middle to End.
 
-`BlendMode`, the colours and the direction follow [1.29.2](#splats-in-1292). `LifespanRepeat` and `DecayRepeat` are parsed and retained but not yet applied: their exact retail repeat-count/wrap contract remains unverified. Likewise `Water` and `Sound` are preserved but not guessed into renderer/audio behavior. A used row with one of those unsupported non-default fields produces one bounded warning, so the partial presentation contract is not silent. This keeps the implemented subset deterministic and data-driven without approximating the remaining semantics.
-
-When both `Lifespan` and `Decay` are zero, the current approximation draws the
-splat on its event frame and retires it immediately. The retail lifetime meaning
-of this data shape is not established. Such rows produce one warning per row
-and map scope; the one-frame display must not be described as retail behavior.
+Stains on the ground are drawn before the models and under their shadows. One more than 20 above the ground (`WC3_SPLAT_RAISED`) is drawn after the models, because the bridge it lies on would cover it, and before the water.
 
 ## Splats in 1.29.2
 
@@ -183,29 +178,45 @@ Measured with `tools/parity/probes/splat-blend.py` and `input-splat-blend.j`, a 
   so only a map's own opaque texture shows it. Here the mark ends at `Scale`.
 - 1.29.2 sends no events of a model that the probe's Python code writes from nothing, so the probe renames the splat event
   of Thunder Clap's model. Why is not known.
-- `R_GenerateTurnedSplat` (`r_war3map_ground.c`) turns the ground's triangles into the picture's frame, clips them there and
-  turns the result back. Turned splats skip the geometry cache.
+
+### Stains, water and height
+
+Measured with `tools/parity/probes/splat-water.py`, which makes a lake with an even bed and hills, and `input-splat-water.j`
+(#3152). The frames come from `input-splat-time.j`, on a map whose sheet has one colour per picture.
+
+- A `SplatData` splat is flat. It does not follow the ground: on a slope the half under the hill is hidden, over a valley it
+  floats, and an effect 400 above the ground has its stain up there. Seen from above, a node 2 below the ground still shows
+  and one 2.5 below does not, from near and from afar, so the square lies 2 above its node. An ubersplat does follow the ground.
+- A node below the water's surface leaves the row of `Water`, on the surface. Water counts where the nearest corner of the
+  ground is wet and submerged, as for [art at a point](ability-and-item-effects.md). The switch was seen between a node
+  0.4 above the surface and one at it. Footprints become splashes there, blood a pool.
+- `AddSpecialEffect` at a point stands on the surface, so its stains keep their own row. So do those of a unit on a bridge or
+  on a ship, or one that flies.
+- A `Water` that names no row leaves nothing in the water. Of the stock rows only `FWR0` and `FWR1` do that.
+- `Sound` plays when the splat appears, from the row that is drawn: `AWBS` (`BigWaterStep`) and `AWST` (`WaterStep`) with the
+  water rows. The `Sound` of an ubersplat plays nothing.
+- A phase repeats its pictures, not its colours. With a repeat of 0 in both, the decay's last picture shows all along. The
+  water rows of blood have 60 repeats in 30 seconds.
+- Without a `Lifespan` or without a `Decay` a splat never ends. Neither does an ubersplat without any of its times. No stock
+  row is like that.
+- Of 2400 splats made at once, 898 stay, the younger ones. Ours keeps the youngest 900 (`WC3_EVENT_SPLAT_MAX`).
+
+Splats are drawn before the water, which tints them, so none is seen in water so deep that it is opaque.
 
 ## `UBR` data flow
 
 `UBR` events resolve `Splats\UberSplatData.slk` in renderer asset scope, so map
 archive overrides take the same precedence as `SPN`.  The row supplies `Dir`,
 `file`, `Scale`, `BirthTime`, `PauseTime`, `Decay`, and the Start/Middle/End RGBA
-values. `BlendMode` and `Sound` are also parsed and retained.  The event snapshots the animated event-node world position into a
+values. [1.29.2 reads neither `BlendMode` nor `Sound`](#splats-in-1292).  The event snapshots the animated event-node world position into a
 bounded renderer-only transient.  Birth interpolates Start -> Middle, Pause
 holds Middle, and Decay interpolates Middle -> End.  The renderer uses the same
 terrain-conforming splat primitive as existing entity UberSplats; no gameplay
 entity or save/network state is created.
 
 The generic splat primitive uses the engine's alpha-blended UberSplat path for
-every row, as [1.29.2 does](#splats-in-1292). The optional `Sound` field is not yet
-interpreted by this event consumer; the renderer emits one bounded warning for a
-used row with it until a verified retail audio contract is implemented.
-
-When `BirthTime`, `PauseTime`, and `Decay` are all zero, the current
-approximation draws the UberSplat on its event frame and retires it immediately.
-The retail lifetime meaning of this shape is unverified and is reported once
-per row and map scope.
+every row, as [1.29.2 does](#splats-in-1292). A row without any of its times
+[stays](#stains-water-and-height).
 
 ## Nested child events
 
@@ -281,21 +292,9 @@ Still not done:
   one registry reference until shutdown.
 - Not yet compared frame by frame with a retail 1.29.2 capture.
 
-### `SPL` / `FPT` SplatData fields
+### `BlendMode` 2 to 4 of `SplatData`
 
-`SPL` and `FPT` currently use atlas frames and Start/Middle/End colors for one
-life phase followed by one decay phase. `LifespanRepeat` and `DecayRepeat`
-are parsed but not applied; retail repeat-count and frame-wrap behavior remains
-unknown. `Water` and `Sound` are also parsed, but this event path does not
-implement their water-surface or audio behavior. Non-default values on a used
-row produce one bounded warning rather than being presented as supported.
-
-### `UBR` UberSplatData fields
-
-The event path applies `Scale`, `BirthTime`, `PauseTime`, `Decay`, and the
-Start/Middle/End colors through the renderer's existing alpha-blended terrain
-splat primitive. `Sound` is parsed but not interpreted by this consumer; a row
-with one produces one bounded warning, and its behavior remains unverified.
+No stock row has them. Such a row is blended and warns once.
 
 ### Event families and dispatch limits
 
@@ -329,6 +328,7 @@ Headless renderer tests cover:
 - `SPN` event-name row-key extraction and padding trim;
 - event-node pivot placement in the captured world transform;
 - `SPL` atlas-cell selection, event-node placement, and life/decay colour phases;
+- the water row, its height, `Sound`, the repeats and rows without a time (`tests/test_renderer_stains.inc`);
 - `FPT` row-key parsing through the shared SplatData path;
 - `UBR` event placement and birth/pause/decay lifetime;
 - nested renderer-child event dispatch uses the child transform and independent event state;

@@ -212,8 +212,9 @@ TEST(wc3_artillery_flight, artillery_and_aline_do_not_lead_and_can_be_dodged) {
 }
 
 /* 1.29.2 C1_hctw_buf, C2_hmtm_buf, R3_hgtw_buf, R4_hctw_ovr, C3_hmtm_min:
- * Any pending ranged windup survives target movement up to range + RngBuff,
- * cancels past range + RngBuff, and cancels if the target enters minRange. */
+ * Any pending ranged windup survives target movement up to range + RngBuff and cancels past it.
+ * It survives a target that enters minRange too: 1.29.2's Mortar Team fired in all seven such scenes of
+ * min-windup.j (#3083), where this test used to expect a cancelled shot. */
 static void artf_check_windup(weaponType_t weapon, bool immobile, float range, float min_range,
                               float move_to_x, bool should_fire) {
     artfSaved_t saved;
@@ -253,16 +254,16 @@ static void artf_check_windup(weaponType_t weapon, bool immobile, float range, f
     artf_end(&saved);
 }
 
-TEST(wc3_artillery_flight, windup_keeps_range_buffer_for_towers_and_artillery_but_cancels_on_min_range) {
+TEST(wc3_artillery_flight, windup_keeps_range_buffer_for_towers_and_artillery_and_ignores_min_range) {
     /* Immobile Cannon Tower (col 64 + target col 16 = 80): range 800 -> edge 820 <= 1050 fires, 1120 > 1050 cancels. */
     artf_check_windup(WPN_ARTILLERY, true, 800.0f, 0.0f, 900.0f, true);
     artf_check_windup(WPN_ARTILLERY, true, 800.0f, 0.0f, 1200.0f, false);
     /* Immobile Guard Tower (WPN_MISSILE, range 700): edge 720 <= 950 fires, 1020 > 950 cancels. */
     artf_check_windup(WPN_MISSILE, true, 700.0f, 0.0f, 800.0f, true);
     artf_check_windup(WPN_MISSILE, true, 700.0f, 0.0f, 1100.0f, false);
-    /* Mobile Mortar Team (col 32 + 16 = 48, range 1150, minRange 250): edge 1252 <= 1400 fires, edge 152 < 250 cancels. */
+    /* Mobile Mortar Team (col 32 + 16 = 48, range 1150, minRange 250): edge 1252 <= 1400 fires, edge 152 < 250 too. */
     artf_check_windup(WPN_ARTILLERY, false, 1150.0f, 250.0f, 1300.0f, true);
-    artf_check_windup(WPN_ARTILLERY, false, 1150.0f, 250.0f, 200.0f, false);
+    artf_check_windup(WPN_ARTILLERY, false, 1150.0f, 250.0f, 200.0f, true);
 }
 
 /* 1.29.2 T1_r0_out & T2_r0_min: when an auto-acquired target leaves max range or enters minRange,
