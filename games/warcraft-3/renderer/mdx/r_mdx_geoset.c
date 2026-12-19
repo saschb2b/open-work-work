@@ -202,6 +202,24 @@ mat3_t MDLX_LayerUVMatrix(mdxModel_t const *model, mdxMaterialLayer_t const *lay
     }
 }
 
+/* The mean of some nodes' bound matrices, as 1.29.2 moves a vertex by its whole matrix group; identity for no node. */
+void MDLX_MeanMatrix(mdxModel_t const *model, int const *nodes, uint32_t count, mat4_t *out) {
+    uint32_t valid = 0;
+    FOR_LOOP(i, count) {
+        if (nodes[i] < 0 || nodes[i] >= MDX_MAX_NODES || !model->nodes[nodes[i]]) continue;
+        if (!valid++) *out = node_matrices[nodes[i]];
+        else FOR_LOOP(k, 16) out->v[k] += node_matrices[nodes[i]].v[k];
+    }
+    if (!valid) Matrix4_identity(out);
+    if (valid > 1) FOR_LOOP(k, 16) out->v[k] /= (float)valid;
+}
+
+/* A geoset without a palette still reads one matrix, at skin index 0: identity. */
+void MDLX_PaletteMatrix(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t index, mat4_t *out) {
+    mdxPaletteEntry_t const *entry = index < (uint32_t)geoset->num_matrixPalette ? geoset->matrixPalette + index : NULL;
+    MDLX_MeanMatrix(model, entry ? MDX_PaletteNodes(geoset, entry) : NULL, entry ? entry->count : 0, out);
+}
+
 /* Copy the bound pose's matrices that a geoset's skin refers to and return how many (BZ_BONE_PALETTE_MAX at most). */
 uint32_t MDLX_GeosetPalette(mdxModel_t const *model, mdxGeoset_t const *geoset, mat4_t *bones) {
     /* Skin indices are geoset-local (0..num_matrixPalette-1), so only the
@@ -210,14 +228,7 @@ uint32_t MDLX_GeosetPalette(mdxModel_t const *model, mdxGeoset_t const *geoset, 
      * traffic for every draw. */
     uint32_t const count = MIN((uint32_t)geoset->num_matrixPalette, BZ_BONE_PALETTE_MAX);
 
-    FOR_LOOP(i, count) {
-        int node_id = geoset->matrixPalette[i];
-        if (node_id >= 0 && node_id < MDX_MAX_NODES && model->nodes[node_id]) {
-            bones[i] = node_matrices[node_id];
-        } else {
-            Matrix4_identity(&bones[i]);
-        }
-    }
+    FOR_LOOP(i, count) MDLX_PaletteMatrix(model, geoset, i, &bones[i]);
     return count;
 }
 

@@ -450,8 +450,19 @@ pink of their texture. Ours normalised every normal and drew them blue.
 result for each pixel and keeps only its direction.
 
 A mesh with a single group of several bones also moved with the first of them alone, because `mdx_pack_vertices` took it for
-a mesh without bones. In the stock data that is the Goblin Tinker and the Mage Tower. 1.29.2 averages all bones of a group;
-ours stops at four (#3144).
+a mesh without bones. In the stock data that is the Goblin Tinker and the Mage Tower.
+
+**More bones than a vertex has slots.** 1.29.2 moves a vertex by the mean of all bones of its group. Squares on 4, 5, 6, 7
+and 8 bones, one of them three times as large, measured 1.50, 1.40, 1.33, 1.29 and 1.25 times their size (#3144). Our vertex
+holds four (`MAX_SKIN_BONES`), and the rest were left out. 139 stock models have larger groups, with 2,169 of 977,800
+vertices: Knight, Centaur, Mammoth, Ancient Protector, most troll portraits. Such a group now takes one palette place, the
+mean of its nodes (`mdxPaletteEntry_t`, `MDLX_PaletteMatrix`), which picking uses too.
+
+**More matrices than a draw holds.** A draw takes 128 (`BZ_BONE_PALETTE_MAX`). Every matrix past them was the first one's.
+`MDX_SplitGeosets` cuts such a mesh into several in the file's order at load, each with its own palette, so no shader needs
+more room. Stock ones: `Tranquility.mdx` (144), `NightElfCampaign3D.mdx` (213), `NightElf_Exp.mdx` (213 and 144) and
+`Undead3D_Exp.mdx` (133). Tests: `tests/test_renderer_bone_groups.inc`. Scene: `tools/parity/probes/input-bone-limits.j` on
+the map of `shadow-strength.py --plain`.
 
 **Measured** at noon, midnight and 6 o'clock with squares of known colours on bones of known scales: every filter mode with
 normals in five directions, eight scales with one to 25 groups, pairs of turned and scaled bones, scaled parents and effects.

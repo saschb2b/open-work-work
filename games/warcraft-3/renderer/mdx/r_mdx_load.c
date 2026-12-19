@@ -909,8 +909,8 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
         ofs += MAX(1u, MIN((uint32_t)MAX(geoset->num_matrixPalette, 0), (uint32_t)BZ_BONE_PALETTE_MAX));
         mdxMaterial_t const *material = geoset->material ? geoset->material : MDLX_MaterialAt(model, (uint32_t)geoset->materialID);
         if (material) total_layers += (uint32_t)material->num_layers;
-        FOR_LOOP(i, MAX(geoset->num_matrixPalette, 0)) {
-            int const id = geoset->matrixPalette[i];
+        FOR_LOOP(i, MAX(geoset->num_matrixPalette, 0)) FOR_LOOP(n, geoset->matrixPalette[i].count) {
+            int const id = MDX_PaletteNodes(geoset, &geoset->matrixPalette[i])[n];
             if (id >= 0 && id < MDX_MAX_NODES && model->nodes[id] && (model->nodes[id]->flags & MDLXNODE_ViewDependent))
                 model->view_palette = true;
         }
@@ -974,6 +974,7 @@ mdxModel_t *R_ParseModelMDLX_CPU(void *data, uint32_t size) {
      * pointer after parsing instead of walking the MTLS linked list per draw. */
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets)
         geoset->material = MDLX_MaterialAt(model, (uint32_t)geoset->materialID);
+    MDX_SplitGeosets(model); /* geosets are found by their place in the file above, and nowhere after */
     model->bounds = MDX_CalculateBounds(model);
     return model;
 }

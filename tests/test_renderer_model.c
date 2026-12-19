@@ -2570,7 +2570,7 @@ typedef struct {
     mdxSequence_t seq;
     mdxNode_t root, board, arm, hand, other;
     vec3_t pivots[5];
-    int palette[2];
+    mdxPaletteEntry_t palette[2];
     mdxGeoset_t geoset;
     mdxModel_t model;
 } testSkeleton_t;
@@ -2603,8 +2603,8 @@ static void test_skeleton(testSkeleton_t *t, bool billboard_in_palette) {
         t->model.nodes[i] = t->model.node_list[i] = nodes[i];
         t->pivots[i] = (vec3_t){ (float)i, 2.0f * (float)i, 1.0f };
     }
-    t->palette[0] = 3;
-    t->palette[1] = billboard_in_palette ? 1 : 2;
+    t->palette[0] = (mdxPaletteEntry_t){ 3, 1 };
+    t->palette[1] = (mdxPaletteEntry_t){ billboard_in_palette ? 1 : 2, 1 };
     t->geoset = (mdxGeoset_t){ .matrixPalette = t->palette, .num_matrixPalette = 2 };
     t->model.num_nodes = 5;
     t->model.sequences = &t->seq; t->model.num_sequences = 1;
@@ -2739,7 +2739,7 @@ TEST(renderer_model, mdx_pose_samples_share_or_restore_billboards_per_instance) 
  * can share instanced draws. Billboards flag their subtree; a reprepare recomputes the flags. */
 TEST(renderer_model, mdx_instancing_layout_and_eligibility) {
     static testSkeleton_t t;
-    int big[200] = { 0 };
+    mdxPaletteEntry_t big[200] = { { 0 } };
     mdxGeoset_t empty = { 0 }, wide = { .matrixPalette = big, .num_matrixPalette = 200 };
     mdxMaterialLayer_t layer = { .transformId = UINT32_MAX, .textureId = 0 };
     mdxMaterial_t material = { .num_layers = 1, .layers = &layer };
@@ -3262,7 +3262,7 @@ TEST(renderer_model, mdx_geoset_with_one_group_shares_its_vertices_between_the_g
     T_EQ(geo.num_matrixPalette, 2);
     T_ASSERT(abs(vertex.boneWeight[0] - vertex.boneWeight[1]) <= 1);
     T_EQ(vertex.boneWeight[0] + vertex.boneWeight[1], 255);
-    T_EQ(geo.matrixPalette[vertex.skin[0]] + geo.matrixPalette[vertex.skin[1]], 13);
+    T_EQ(geo.matrixPalette[vertex.skin[0]].first + geo.matrixPalette[vertex.skin[1]].first, 13);
     ri.MemFree(geo.matrixPalette);
     /* No bones in the file: all weight on the one entry there is. */
     geo.matrices = NULL, geo.num_matrices = 0, geo.matrixGroupSizes = NULL, geo.num_matrixGroupSizes = 0;
@@ -3270,6 +3270,8 @@ TEST(renderer_model, mdx_geoset_with_one_group_shares_its_vertices_between_the_g
     T_EQ(vertex.boneWeight[0], 255);
     ri.MemFree(geo.matrixPalette);
 }
+
+#include "tests/test_renderer_bone_groups.inc"
 
 TEST(renderer_model, map_scope_precedes_base_model_and_clears_at_boundary) {
     model_t *first, *second;
