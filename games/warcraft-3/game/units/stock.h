@@ -52,6 +52,7 @@ enum {
     SHOP_BUY_READY_SOUND = 1u << 1,
 };
 
+bool G_ShopItemUnlocked(gameClient_t *buyer, edict_t const *shop, uint32_t item_id, string_t lines, uint32_t lines_size);
 bool G_ShopStockEntry(edict_t *shop, uint32_t id, bool item, shopStockItem_t *out);
 bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool report_errors);
 bool G_ShopPurchaseUnitEx(edict_t *clent, edict_t *shop, uint32_t unit_id, uint32_t flags);

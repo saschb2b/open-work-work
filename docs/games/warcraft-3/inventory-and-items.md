@@ -352,9 +352,11 @@ frame. The parsed INI tables and image registry are already persistent engine
 state, so no second item-UI cache is maintained.
 
 The runtime charge count is copied into `gameInventoryItem_t`. `WriteInventory`
-draws a bottom-right number overlay whenever `charges > 0`, including a
-single-charge item. A zero-charge non-perishable item therefore keeps its icon
-but has no number overlay. Successful synchronous use of a perishable item now
+draws it in the gold [count box](unit-shortcuts.md#count-box) whenever
+`charges > 0`, including a single-charge item, as 1.29.2 does (#2941). A
+zero-charge non-perishable item therefore keeps its icon but has no box. Items
+the viewer cannot use show the `DIS` icon; beside an open shop they also
+[say only their name](shop-looks.md#the-customers-items-beside-an-open-shop). Successful synchronous use of a perishable item now
 consumes its runtime charge and removes the item at zero. For active item
 abilities, the inventory payload also carries the same cooldown fraction and
 authoritative start/end timestamps used by command buttons; the inventory frame

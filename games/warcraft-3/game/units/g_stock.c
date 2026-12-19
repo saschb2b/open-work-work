@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "hud/command_card_refresh.h"
 #include "script/pawn_item_events.h"
 #include "skills/s_skills.h"
 #include "units/stock.h"
@@ -29,49 +30,14 @@ static cstring_t G_GetShopItemList(edict_t const *shop) {
     return items;
 }
 
-static unitRace_t G_ShopClientRace(gameClient_t const *client) {
-    if (!client) return RACE_UNKNOWN;
-    switch (client->ps.race) {
-    case kPlayerRaceHuman: return RACE_HUMAN;
-    case kPlayerRaceOrc: return RACE_ORC;
-    case kPlayerRaceUndead: return RACE_UNDEAD;
-    case kPlayerRaceNightElf: return RACE_NIGHTELF;
-    default: return RACE_UNKNOWN;
-    }
-}
-
-static cstring_t G_ShopRequirementName(gameClient_t const *client, uint32_t requirement_id,
-                                       cstring_t alternatives) {
-    char token[64];
-    cstring_t name;
-
-    unitRace_t const player_race = G_ShopClientRace(client);
-    if (alternatives && *alternatives && player_race != RACE_UNKNOWN) {
-        for (uint32_t i = 0; G_CsvToken(alternatives, i, token, sizeof(token)); i++) {
-            uint32_t alternative_id;
-            UnitData_t const *data;
-            UnitProfile_t const *profile;
-
-            if (strlen(token) != 4) continue;
-            memcpy(&alternative_id, token, sizeof(alternative_id));
-            data = G_UnitData(alternative_id);
-            if (WC3_RaceFromString(data ? data->race : NULL) != player_race) continue;
-            profile = G_UnitProfile(alternative_id);
-            name = profile && profile->name ? G_LevelString(profile->name) : NULL;
-            if ((!name || !*name) && GetClassName(alternative_id))
-                name = FindConfigValue(GetClassName(alternative_id), "Name");
-            return name && *name ? name : GetClassName(alternative_id);
-        }
-    }
-    name = FindConfigValue(GetClassName(requirement_id), "Name");
-    return name && *name ? name : GetClassName(requirement_id);
-}
-
-bool G_ShopItemRequirementsSatisfied(gameClient_t *client, uint32_t item_id,
-                                      string_t reason, uint32_t reason_size) {
+/* Whether the player owns every building an item's Requires names. `lines` gets "|n - <name>" for each one lacking, the
+ * command tooltip's list (G_ListRequirements). */
+bool G_ShopItemRequirementsSatisfied(gameClient_t *client, uint32_t item_id, string_t lines, uint32_t lines_size) {
     cstring_t requirements = FindConfigValue(GetClassName(item_id), "Requires");
     char requirement[64];
+    bool met = true;
 
+    if (lines && lines_size) lines[0] = '\0';
     if (!requirements || !*requirements || !strcmp(requirements, "_")) return true;
     for (uint32_t i = 0; G_CsvToken(requirements, i, requirement, sizeof(requirement)); i++) {
         uint32_t requirement_id;
@@ -81,7 +47,7 @@ bool G_ShopItemRequirementsSatisfied(gameClient_t *client, uint32_t item_id,
         if (strlen(requirement) != 4) {
             fprintf(stderr, "WC3 shop: invalid item Requires entry '%s' for item %.4s\n",
                     requirement, (cstring_t)&item_id);
-            if (reason && reason_size) snprintf(reason, reason_size, "Invalid item requirement data.");
+            if (lines && lines_size) snprintf(lines, lines_size, "|n - Invalid item requirement data.");
             return false;
         }
         memcpy(&requirement_id, requirement, sizeof(requirement_id));
@@ -94,7 +60,7 @@ bool G_ShopItemRequirementsSatisfied(gameClient_t *client, uint32_t item_id,
                 if (strlen(alternative) != 4) {
                     fprintf(stderr, "WC3 shop: invalid DependencyOr entry '%s' for requirement %.4s\n",
                             alternative, (cstring_t)&requirement_id);
-                    if (reason && reason_size) snprintf(reason, reason_size, "Invalid item requirement data.");
+                    if (lines && lines_size) snprintf(lines, lines_size, "|n - Invalid item requirement data.");
                     return false;
                 }
                 memcpy(&alternative_id, alternative, sizeof(alternative_id));
@@ -105,13 +71,12 @@ bool G_ShopItemRequirementsSatisfied(gameClient_t *client, uint32_t item_id,
             }
         }
         if (satisfied) continue;
-        if (reason && reason_size) {
-            cstring_t name = G_ShopRequirementName(client, requirement_id, alternatives);
-            snprintf(reason, reason_size, "Requires %s", name);
-        }
-        return false;
+        met = false;
+        if (!lines || !lines_size) return false;
+        size_t const used = strlen(lines);
+        snprintf(lines + used, lines_size - used, "|n - %s", G_RequirementDisplayName(requirement_id));
     }
-    return true;
+    return met;
 }
 
 static bool shop_warned_activation_fallback, shop_warned_interaction_missing;
@@ -243,12 +208,14 @@ static bool G_ShopHasSelectUser(edict_t const *shop) {
     return false;
 }
 
-static gameClient_t *G_ShopRequirementsOwner(gameClient_t *buyer, edict_t const *shop) {
-    if (shop && shop->s.player != PLAYER_NEUTRAL_PASSIVE) {
-        gameClient_t *owner = G_GetPlayerClientByNumber(shop->s.player);
-        if (owner) return owner;
-    }
-    return buyer;
+/* Whether the shop sells the item for its owner's buildings. A Neutral Passive shop asks for none: at 1.29.2's Goblin
+ * Merchant a player without a hall buys the Scroll of Town Portal (Requires=TWN2) and of Healing (Requires=unp2, the
+ * Black Citadel no Human can build; #2941). Both were locked there. `lines` as in G_ShopItemRequirementsSatisfied. */
+bool G_ShopItemUnlocked(gameClient_t *buyer, edict_t const *shop, uint32_t item_id, string_t lines, uint32_t lines_size) {
+    gameClient_t *owner;
+    if (shop->s.player == PLAYER_NEUTRAL_PASSIVE) return true;
+    owner = G_GetPlayerClientByNumber(shop->s.player);
+    return G_ShopItemRequirementsSatisfied(owner ? owner : buyer, item_id, lines, lines_size);
 }
 
 /* Fix (#1875): 1.29.2 lists an open shop's merchandise to whoever selects it, an enemy's and an empty slot's
@@ -1157,6 +1124,34 @@ void G_ShopPatronRequirement(gameCommandButton_t *button) {
     UI_AppendTooltipRequirement(button, text, true);
 }
 
+/* A ware at stock 0 shows the sweep of its restock. One whose stock is finite still takes the click, which answers
+ * "Out of stock."; the rest are disabled with that reason. */
+static void G_ShopRestockSweep(gameCommandButton_t *button, shopSubgroupStock_t const *group) {
+    uint32_t const now = G_Time();
+    if (!button->stock_count) G_DisableShopButton(button, "Out of stock.");
+    if (group->delay_end <= group->delay_start) return;
+    button->cooldown_start_time = group->delay_start;
+    button->cooldown_end_time = group->delay_end;
+    if (now < group->delay_end)
+        button->cooldown = (float)(group->delay_end - now) / (float)(group->delay_end - group->delay_start);
+}
+
+/* A ware the shop may sell. 1.29.2 tells "Coming soon" under the price of a sold-out one, with a Hero near or not, and
+ * asks for a nearby patron only when there is something to buy (#2941). The line shows with Enhanced Tooltips off too,
+ * as a requirement does (not measured). */
+static void G_ShopWareButton(gameCommandButton_t *button, shopSubgroupStock_t const *group, bool has_patron) {
+    char line[96];
+    if (group->max_stock > 0) {
+        if (!has_patron) G_ShopPatronRequirement(button);
+        return;
+    }
+    UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
+    snprintf(line, sizeof(line), "|cff808080%s|r", UI_GetString("COOLDOWNSTOCKTOOLTIP"));
+    if (button->stock_count) UI_AppendTooltipRequirement(button, line, true);
+    G_ShopRestockSweep(button, group);
+    if (!has_patron) button->disabled = 1;
+}
+
 /* Builds merchandise for each view. The order handler owns affordability and inventory refusals. */
 uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
     gameClient_t *client = params ? params->client : NULL;
@@ -1176,40 +1171,27 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
 
     FOR_LOOP(i, stock_count) {
         char code[5] = {0};
-        char requirement_reason[128] = {0};
+        char lacks[256];
         gameCommandButton_t *button;
         shopSubgroupStock_t group;
-        uint32_t now;
 
         if (count >= max_buttons) break;
         memcpy(code, &wares->items[i].id, 4);
         button = &buttons[count];
         if (!G_BuildCommandButton(shop, code, false, 0, button)) continue; /* at its Buttonpos: G_GetShopButtons */
         group = G_ShopSubgroupStock(client, shop, wares->items[i].id, true);
+        count++;
+        /* 1.29.2 gives a locked item its requirements in place of the price, and neither a count nor a sweep (#2941). */
+        if (!G_ShopItemUnlocked(client, shop, wares->items[i].id, lacks, sizeof(lacks))) {
+            button->disabled = 1;
+            G_ListRequirements(button, lacks);
+            continue;
+        }
         if (wares->items[i].maximum > 0) {
             button->stock_count = 1;
             button->number = (uint32_t)MAX(0, group.max_stock);
         }
-
-        if (!G_ShopItemRequirementsSatisfied(G_ShopRequirementsOwner(client, shop), wares->items[i].id,
-                                              requirement_reason, sizeof(requirement_reason))) {
-            G_DisableShopButton(button, requirement_reason);
-        } else if (!group.has_patron && !patron) {
-            G_ShopPatronRequirement(button);
-        } else if (group.max_stock <= 0) {
-            /* A grayed item with finite stock still takes clicks and reports the purchase refusal. */
-            if (!button->stock_count) G_DisableShopButton(button, "Out of stock.");
-            if (group.delay_end > group.delay_start) {
-                now = G_Time();
-                button->cooldown_start_time = group.delay_start;
-                button->cooldown_end_time = group.delay_end;
-                if (now < group.delay_end) {
-                    button->cooldown = (float)(group.delay_end - now) /
-                        (float)(group.delay_end - group.delay_start);
-                }
-            }
-        }
-        count++;
+        G_ShopWareButton(button, &group, group.has_patron || patron);
     }
     return count;
 }
@@ -1236,7 +1218,7 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
         gameCommandButton_t *button;
         UnitBalance_t const *unit;
         shopSubgroupStock_t group;
-        uint32_t now;
+        bool has_patron;
 
         if (count >= max_buttons) break;
         G_UpdateUnitStockEntry(shop, i);
@@ -1254,27 +1236,17 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
          * and finite 0-stock, clearing onclick/hotkey and hiding retail refusal messages. Retail 1.29.2
          * disables only missing patrons (localized Nearby Patron) and unmet Hero requirements; finite
          * 0-stock renders grayed via stock_count && !number while staying clickable, and the purchase
-         * handler owns resource/food/stock refusals (matching G_GetShopItemButtons). */
-        if (!group.has_patron && !patron) {
-            G_ShopPatronRequirement(button);
-        } else if (G_UnitBalanceIsHero(wares->units[i].id, unit) &&
-                   !G_HeroRecruitmentAllowed(client, wares->units[i].id,
-                                             requirement_reason, sizeof(requirement_reason))) {
-            G_DisableShopButton(button, requirement_reason);
-        } else if (group.max_stock <= 0) {
-            /* A grayed unit with finite stock still takes clicks and reports the purchase refusal. */
-            if (!button->stock_count) G_DisableShopButton(button, "Out of stock.");
-            if (group.delay_end > group.delay_start) {
-                now = G_Time();
-                button->cooldown_start_time = group.delay_start;
-                button->cooldown_end_time = group.delay_end;
-                if (now < group.delay_end) {
-                    button->cooldown = (float)(group.delay_end - now) /
-                        (float)(group.delay_end - group.delay_start);
-                }
-            }
-        }
+         * handler owns resource/food/stock refusals (matching G_GetShopItemButtons). A locked Tavern Hero lists its
+         * requirements in place of the price and, unlike a locked item, keeps its count and sweep (#2941). */
         count++;
+        has_patron = group.has_patron || patron;
+        if (has_patron && G_UnitBalanceIsHero(wares->units[i].id, unit) &&
+            !G_HeroRecruitmentAllowed(client, wares->units[i].id, requirement_reason, sizeof(requirement_reason))) {
+            if (group.max_stock <= 0) G_ShopRestockSweep(button, &group);
+            G_DisableCommandButton(button, client, requirement_reason);
+            continue;
+        }
+        G_ShopWareButton(button, &group, has_patron);
     }
     return count;
 }
@@ -1361,13 +1333,7 @@ bool G_ShopPurchaseItemEx(edict_t *clent, edict_t *shop, uint32_t item_id, bool 
     }
     item = G_ItemData(item_id);
     if (!item || !item->file) return false;
-    {
-        char reason[128] = {0};
-        if (!G_ShopItemRequirementsSatisfied(G_ShopRequirementsOwner(client, shop), item_id, reason, sizeof(reason))) {
-            if (report_errors) G_ShowCommandErrorText(clent, reason);
-            return false;
-        }
-    }
+    if (!G_ShopItemUnlocked(client, shop, item_id, NULL, 0)) return false; /* its button is disabled; 1.29.2 says nothing */
     if (wares->items[stock_index].current <= 0) {
         if (report_errors) G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;

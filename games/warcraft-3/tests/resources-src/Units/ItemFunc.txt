@@ -33,4 +33,5 @@ Art=TestUI\Textures\solid_white.blp
 Requires=bad
 
 [TWN2]
+Name=Fixture Second Hall
 DependencyOr=hkee,ostr,etoa,unp1

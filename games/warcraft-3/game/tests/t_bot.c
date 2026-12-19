@@ -760,7 +760,7 @@ TEST(wc3_bot, hero_item_policy_buys_makeitems_shop_merchandise) {
     hero->data.UnitBalance = &hero_balance;
     shop = alloc_test_unit(MAKEFOURCC('e','d','e','n'), 32, 0);
     shop->data.UnitAbilities = &shop_abilities;
-    shop->s.player = PLAYER_NEUTRAL_PASSIVE;
+    shop->s.player = 0; /* the bot's own Ancient, where phea waits for the hall it requires; a neutral shop sells it */
     shop->collision = 32;
     shop->spawn_time = G_Time();
     G_AddStock(shop);

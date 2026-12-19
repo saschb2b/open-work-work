@@ -81,7 +81,7 @@ static void building_capture_write(pfWriteType_t type, void const *value) {
     if (type == PF_UIFRAME) {
         uiFrame_t const *frame = value;
         if (frame->flags.type == FT_SPRITE) return; /* autocast overlay; do not overwrite command capture */
-        if (frame->flags.type == FT_STRING && frame->text && frame->buffer.size == sizeof(uiLabel_t)) {
+        if (frame->flags.type == FT_TEXT && frame->text && frame->buffer.size == sizeof(uiLabel_t)) {
             building_command_number_frame = *frame;
             building_command_number_label = *(uiLabel_t const *)frame->buffer.data;
             snprintf(building_command_number_text, sizeof(building_command_number_text), "%s", frame->text);
@@ -4824,10 +4824,15 @@ TEST(wc3_building, command_button_number_draws_bottom_right_overlay) {
 
     T_ASSERT(building_command_frame_seen);
     T_ASSERT(building_command_number_seen);
-    T_EQ(building_command_number_frame.flags.type, FT_STRING);
     T_STREQ(building_command_number_text, "1");
-    T_EQ(building_command_number_label.textalignx, FONT_JUSTIFYRIGHT);
-    T_EQ(building_command_number_label.textaligny, FONT_JUSTIFYBOTTOM);
+    /* Centred in a box flush with the button's bottom-right corner, as 1.29.2 draws a learn button's level (#2941). */
+    T_FEQ(building_command_number_frame.size.width, 0.016f, 0.0001f);
+    T_FEQ(building_command_number_frame.size.height, 0.016f, 0.0001f);
+    T_ASSERT(building_command_number_frame.points.x[FPP_MAX].used && building_command_number_frame.points.y[FPP_MAX].used);
+    T_EQ(building_command_number_frame.points.x[FPP_MAX].offset, 0);
+    T_EQ(building_command_number_frame.points.y[FPP_MAX].offset, 0);
+    T_EQ(building_command_number_label.textalignx, FONT_JUSTIFYCENTER);
+    T_EQ(building_command_number_label.textaligny, FONT_JUSTIFYMIDDLE);
 
     gi.Write = old_write;
     game_test_media.ImageIndex = old_image_index;

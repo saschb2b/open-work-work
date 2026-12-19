@@ -1,0 +1,23 @@
+# The script of input-shop-bag.j at 1024x768: slots 1 to 6 at 680/731 x 644/693/742, the shop in the middle.
+# Each block: start a stage, wait until the shop sells, right-click an item, click a target. Escape ends a cursor mode.
+wait 2
+# the control: the Hero selected, claws to the merchant
+console s1; wait 3; shot a1-hero; rclick 680 644; wait 0.5; move 560 420; wait 0.5; shot a2-held; click 512 310; wait 2; shot a3-sold; key escape; wait 0.5
+# the merchant selected: how it looks, tooltips of a passive and a usable item
+console s2; wait 3; shot b1-shop; move 680 644; wait 1.2; shot b2-tip-claws; move 731 644; wait 1.2; shot b3-tip-potion
+# claws: right click, then the merchant
+rclick 680 644; wait 0.5; move 560 420; wait 0.5; shot b4-held; click 512 310; wait 2; shot b5-after; key escape; wait 0.5
+# claws: right click, then the ground
+console s2; wait 3; rclick 680 644; wait 0.5; click 700 420; wait 2; shot c1-ground; key escape; wait 0.5
+# claws: right click, then the empty sixth slot
+console s2; wait 3; rclick 680 644; wait 0.5; click 731 742; wait 1; shot c2-slot; key escape; wait 0.5
+# left clicks: the claws, the potion, the wand
+console s2; wait 3; click 680 644; wait 1; shot d1-left-claws; click 731 644; wait 1; shot d2-left-potion
+click 731 693; wait 0.5; move 560 420; wait 0.5; shot d3-left-wand; click 700 420; wait 2; key escape; wait 0.5
+# the player's own vault
+console s3; wait 4; shot e1-vault; rclick 680 644; wait 0.5; click 512 310; wait 2; shot e2-after; key escape; wait 0.5
+click 731 644; wait 1; shot e3-left-potion
+# an ally's vault
+console s4; wait 4; shot f1-ally; rclick 680 644; wait 0.5; click 512 310; wait 2; shot f2-after; key escape; wait 0.5
+click 731 644; wait 1; shot f3-left-potion
+wait 1

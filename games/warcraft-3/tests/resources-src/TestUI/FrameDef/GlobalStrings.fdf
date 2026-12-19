@@ -76,5 +76,6 @@ StringList {
     CHEATENABLED "Fixture Cheat enabled!",
     CHEATDISABLED "Fixture Cheat disabled!",
     REQUIRESTOOLTIP "|Cffffff00Requires:",
+    COOLDOWNSTOCKTOOLTIP "Fixture soon",
     VARIABLE "Fixture Variable",
 }

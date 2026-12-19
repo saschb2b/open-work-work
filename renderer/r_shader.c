@@ -200,7 +200,8 @@ const shader_desc_t sd_commandbutton = {
         "  angle = angle < 0.0 ? angle + 1.0 : angle;\n"
         "  float elapsed = 1.0 - clamp(u_radialShade, 0.0, 1.0);\n"
         "  float shade = step(elapsed, angle) * step(0.000001, u_radialShade);\n"
-        "  col.rgb *= mix(1.0, 0.35, shade);\n"
+        /* 1.29.2 leaves 0.38 to 0.41 of eight sold-out wares' enabled icons (#2941); this was 0.35. */
+        "  col.rgb *= mix(1.0, 0.4, shade);\n"
         "  float crop = step(abs(v_texcoord.x - 0.5), 0.5) * step(abs(v_texcoord.y - 0.5), 0.5);\n"
         "  col.a *= crop;\n"
         "  return col;\n"

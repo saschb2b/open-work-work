@@ -7,6 +7,7 @@
 #include "ai/bot_salve.h"
 #include "jass/jass.h"
 #include "skills/s_skills.h"
+#include "units/stock.h"
 #include <stdarg.h>
 #include <math.h>
 
@@ -2875,7 +2876,7 @@ static bool G_BotBuyBestShopItem(player_t *player, edict_t *hero) {
             ItemData_t const *data = G_ItemData(item_id);
             float distance;
             if (wares->items[i].current <= 0 || !data || !data->file ||
-                !G_ShopItemRequirementsSatisfied(client, item_id, NULL, 0)) continue;
+                !G_ShopItemUnlocked(client, shop, item_id, NULL, 0)) continue;
             if (client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, data->goldcost) ||
                 client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < (uint32_t)MAX(0, data->lumbercost)) continue;
             distance = Vector2_distance(&hero->s.origin2, &shop->s.origin2);

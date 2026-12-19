@@ -1,0 +1,6 @@
+# Does a Goblin Merchant ask for the hall its wares name (scene input-shop-bag.j, stage 2)? The player has none. The
+# Scroll of Town Portal (Requires=TWN2) and of Healing (Requires=unp2) come into stock after 440 s; then buy both.
+wait 2
+console s2; wait 445; move 928 680; wait 1.2; shot a1-tip-portal; click 928 680; wait 1; move 873 733; wait 1.2; shot a2-tip-healing
+click 873 733; wait 1.5; move 400 300; wait 0.5; shot a3-bought
+wait 1

@@ -1,0 +1,14 @@
+# Looks at unit shops and at locked wares (scene input-shop-bag.j, stages 9 to 12) at 1024x768: the order in which sold
+# out, locked and "no Hero near" decide a button's icon, count and tooltip, and what a click on it does.
+# Cells: 817/873/928/984 x 627/680/733; a Tavern fills the two lower rows.
+wait 2
+console s9; wait 3; move 400 300; wait 0.5; shot a1-camp; move 817 627; wait 1.2; shot a2-tip0
+console s10; wait 3; move 400 300; wait 0.5; shot b1-tavern; move 817 680; wait 1.2; shot b2-tip0; move 873 680; wait 1.2; shot b3-tip1
+move 928 680; wait 1.2; shot b4-tip2; move 984 680; wait 1.2; shot b5-tip3
+console s11; wait 3; move 400 300; wait 0.5; shot c1-merchant; move 928 680; wait 1.2; shot c2-tip-portal; click 928 680; wait 1; shot c3-bought
+move 873 733; wait 1.2; shot c4-tip-healing; click 873 733; wait 1; shot c5-bought
+console s12; wait 4; move 400 300; wait 0.5; shot d1-vault; move 817 680; wait 1.2; shot d2-tip-sold; click 817 680; wait 1; shot d3-click-sold
+move 873 680; wait 0.5; click 873 680; wait 1; shot d4-click-locked
+# the Hero's learn page: does its level number sit in the box too
+console s1; wait 3; key o; wait 1; shot e1-learn
+wait 1
