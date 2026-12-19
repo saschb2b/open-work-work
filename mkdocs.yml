@@ -66,6 +66,7 @@ nav:
         - Snapshot Cost: games/warcraft-3/snapshot-cost.md
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md
         - Using An Item From A Script: games/warcraft-3/script-item-use.md
+        - Images And Ubersplats A Script Makes: games/warcraft-3/script-images.md
         - What A Carried Item Aims At: games/warcraft-3/item-aims.md
         - What A Script May Order A Unit At: games/warcraft-3/script-orders-at-targets.md
         - What A Script May Aim A Spell At: games/warcraft-3/script-spell-aims.md

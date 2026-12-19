@@ -293,6 +293,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
 - [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
+- [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them; not drawn here yet.
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.
