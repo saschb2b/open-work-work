@@ -138,7 +138,7 @@ void acid_bomb_think(edict_t *thinker) {
     if (now < thinker->freetime) return;
     /* Each hit retains its fraction before spell resistance (8.5 every second, not alternating 8 and 9). */
     thinker->freetime += 1000;
-    if (thinker->velocity > 0) S_SpellDamage(target, caster, thinker->velocity);
+    if (thinker->velocity > 0) S_SpellTickDamage(target, caster, thinker->velocity, TICK_ANSWERED);
 }
 
 static void acid_bomb_apply(edict_t *caster, uint32_t code, uint32_t rank,

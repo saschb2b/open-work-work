@@ -732,7 +732,7 @@ float G_DispatchDamageEvent(jassDamageEvent_t *ev, bool pre_mitigation, bool def
         damage_event_call(e, frame);
         if (!target->inuse || M_IsDead(target)) break;
     }
-    if (!pre_mitigation && !deflected && (frame->damage > 0.0f || ev->damage == 0.0f) &&
+    if (!pre_mitigation && !deflected && (frame->damage > 0.0f || ev->damage <= 0.0f) &&
         target->inuse && !M_IsDead(target))
         damage_event_target_handlers(frame);
     *ev = *frame;

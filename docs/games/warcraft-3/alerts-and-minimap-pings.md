@@ -34,7 +34,7 @@ The following high-confidence gameplay completions also call `G_SendOwnerMinimap
 
 A completion ping is `PingColor` (green) for 1.35 seconds, [measured](#measured-in-1292) for a finished building; training and research share the call and are not measured.
 
-Automatic normal-weapon attack alerts are also produced by the WC3 game module. The resolved primary weapon-hit path calls `G_WC3_AttackAlert()` before applying the hit; direct spell, DoT, splash, and scripted `T_Damage()` callers do not automatically become attack alarms. A qualifying remote alert:
+Attack alerts are also produced by the WC3 game module. Every hit on a unit passes `T_DamageInternal` (`s_attack.c`), which calls `G_WC3_AttackAlert()` before it applies the damage, whether a weapon, a splash, a spell or a script dealt it; only a buff's damage over time (`T_DamageTick`) is silent ([measured](#which-damage-alerts)). A qualifying remote alert:
 
 - resolves `AttackNotifyDelay` and `AttackNotifyRange` from the active Misc data (`Units\MiscData.txt`: 30 and 1250), with the same stock fallbacks, and waits [1.25 times the delay, at most 18 seconds](#how-often-an-attack-alerts) before the next alert of its kind;
 - leaves the message area untouched for all four attack-alert kinds (own unit, own town, allied unit, and allied town).
@@ -63,7 +63,7 @@ The following compatibility choices remain marked in code with `BZ_COMPAT_GUESS`
 2. Retired: all four alert kinds (own unit, own town, ally unit, ally town) are [measured](#ally-and-own-attack-alerts-in-1292) apart.
 3. Retired: town classification is [measured](#ally-and-own-attack-alerts-in-1292) as authored `isbldg` excluding uprooted Ancients, unaffected by runtime `UNIT_TYPE_STRUCTURE`.
 4. Retired: the attacked signal's colour is `[PingColor] PingAttackColor` and its lifetime is [measured](#measured-in-1292).
-5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. Probe 2 ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)) showed `UnitDamageTarget` (both `attack=true` and `attack=false`) also alerts in 1.29.2; keeping this entry point out of `T_Damage` avoids spell/DoT spam until the full damage-source filter is measured.
+5. Retired: which damage alerts is [measured](#which-damage-alerts).
 6. Retired: positive allied-unit alerts in 1.29.2 [emit no advisor text](#ally-and-own-attack-alerts-in-1292), and `G_AttackAlertShowAllyUnitAdvisor` was removed.
 7. Retired: `UnitIgnoreAlarm` silences no alert ([Unit alarms](campaign-ai-model-cinematic.md#unit-alarms)).
 
@@ -268,6 +268,44 @@ Additional range and cooldown observations from the same probes:
 Tests: `games/warcraft-3/game/tests/t_ally_attack_alerts.c`, `games/warcraft-3/game/tests/t_attack_alert_text.c`, and
 `games/warcraft-3/game/tests/t_game.c`.
 
+### Which damage alerts
+
+Measured 2026-12-19 in 1.29.2 at 800x600 (`tools/oww.py retail` with `tools/parity/probes/step-shots-driver.py`) on an
+empty map with `[Misc] AttackNotifyDelay=1`: one thing each 5 s happened to a unit of Player 0 far from the view, and a
+shot of the minimap showed the red ping or not (`alert-sources.j`, `alert-spells.j` and `alert-ticks.j`). Only weapon
+hits alerted here ([#2959](https://github.com/saschb2b/open-work-work/issues/2959)).
+
+| | 1.29.2 |
+|---|---|
+| `UnitDamageTarget` by an enemy or a creep: 5, 0 or -5, with or without the attack flag, of any type, lethal, at an invulnerable unit | alerts |
+| `UnitDamagePoint` | alerts |
+| A weapon's hit, the Mortar Team's splash, Thorns | alerts |
+| Storm Bolt, Chain Lightning, Frost Nova, Carrion Swarm, Thunder Clap, War Stomp, Cluster Rockets, Fan of Knives, Mana Burn | alerts |
+| Blizzard, Rain of Fire, Flame Strike and the ground it leaves burning, Death and Decay, Immolation, Life Drain | alerts, as long as it hurts |
+| The cast of Slow, Entangling Roots, Shadow Strike, Soul Burn, Acid Bomb, Parasite, Phoenix Fire, Doom, Hex, Banish, Faerie Fire, Purge, Curse, Cripple, Cyclone; Disease Cloud's first touch | alerts |
+| The damage over time of Entangling Roots, Shadow Strike, Soul Burn, Acid Bomb, Parasite, Disease Cloud, Phoenix Fire, Doom, Slow Poison and Envenomed Spears | silent |
+| The cast of Sleep and Silence | silent |
+| A magical hit on a spell-immune unit; damage by the unit's own player or by Neutral Passive | silent |
+
+Damage over time goes through `S_SpellTickDamage` (`s_human_abilities.c`) here. The binary has one flag for damage
+without an alert and one for damage without an alert or an answer (`CBuffLifeDoT`), and both occur: `tick-reaction.j` took the source 1,000 away after a spell landed, put the victim and a friend 250 from it back to idle
+and watched what the ticks alone set off.
+
+| Damage over time of | The victim | Its friend |
+|---|---|---|
+| Soul Burn, Parasite, Slow Poison | goes for the source | stays |
+| Entangling Roots | is held | stays |
+| Shadow Strike, Acid Bomb | goes | goes (`TICK_ANSWERED`) |
+| Disease Cloud | goes | goes; it has the buff itself |
+| Envenomed Spears, Phoenix Fire, from a flying source it cannot hit | stays | stays |
+| none, but one hit by `UnitDamageTarget` | goes | goes |
+
+The friend came for every one of them here, and a Footman fled from a flying source. Burning Oil, Liquid Fire, Breath of Fire and what Rain of Fire leaves on a unit are treated as
+the same class without a measurement of their own. Of the casts that only lay a buff, ours alerts for none yet
+([#3103](https://github.com/saschb2b/open-work-work/issues/3103)).
+
+Tests: `games/warcraft-3/game/tests/t_damage_alerts.c`.
+
 ## How near an attack stays silent
 
 Two distances silence an attack, both measured to the victim's edge: the distance to its centre less its collision size
@@ -349,10 +387,10 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 
 ## Known Gaps
 
-- whether spell, splash and damage-over-time hits alert;
+- spells that only lay a buff on an enemy, most of which alert at the cast in 1.29.2 ([below](#which-damage-alerts));
 - hero-revive and building-morph completion alert policy.
 
-Do not fill these gaps by guessing constants or emitting damage alerts every hit.
+Do not fill these gaps by guessing constants.
 
 ## Verification
 

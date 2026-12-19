@@ -7,7 +7,7 @@ and `UI/WorldEditStrings.txt` resolve the radius/damage field labels.
 
 | Ability | Fields and behavior |
 | --- | --- |
-| Disease Cloud `Aapl`, `Aap1`–`Aap4` | DataA infection lifetime (120 seconds), DataB DPS (1), Area acquisition radius. `Aap4` has zero damage. ROC omits BuffID; TFT uses `Bapl` (and cloud presentation `Bplg`). Infection remains after leaving the source. |
+| Disease Cloud `Aapl`, `Aap1`–`Aap4` | DataA infection lifetime (120 seconds), DataB DPS (1), Area acquisition radius, DataC the Plague Ward's lifetime. ROC omits BuffID; TFT uses `Bapl` (`Bplg` is the ward's timed life). Infection remains after leaving the source. See [Disease Cloud](disease-cloud.md). |
 | Pulverize `Awar`, `ACpv` | DataA percent chance, DataB damage, DataC full-damage radius, DataD half-damage radius. Area is zero. ROC/TFT `Awar` uses 25/60/250/350. |
 | Incinerate `ANic`, `ANia` | TFT only. DataA stacking bonus; DataB/C full explosion damage/radius; DataD/E outer damage/radius; DataF explosion delay. Area is zero. `BNic` lasts Dur. Any lethal source while marked triggers the explosion once. |
 | Web `Aweb`, `ACwb` | Air-only enemy spell. DataA landing/rising time, DataB starting height, DataC bound melee range; Dur/HeroDur lifetime. TFT BuffID is `Bwea,Bweb`; ROC omits it and uses the known WebAir token. Shares Ensnare's bind/height mechanism and restores flight after the last bind. |
@@ -39,13 +39,10 @@ or mark. New status pointers are `F_EDICT` fields, and the new thinkers are
 appended to `save_cfunctions[]`. The enlarged edict record rejects older saves
 through the existing save-header size check.
 
-This does not implement Plague Toss (`Apts`): it is a separate attack-triggered
-cloud producer, with zero Area/DataA/DataB and TFT UnitID `uplg`, not an aura row.
-Meat Wagon artillery impacts play a one-shot of the configured
-projectile model at the landing point. After `Rupc`, they also spawn the Plague Ward
-(`uplg`) emitter model there for 10 seconds. Its model scale and visible radius
-use the Plague Ward's UnitUI data. The visual emitter is separate from the
-120-second `Aap1` infection applied to units in range.
+Plague Toss (`Apts`) is a separate attack-triggered producer, with zero
+Area/DataA/DataB and UnitID `uplg`, not an aura row. Meat Wagon artillery impacts
+play a one-shot of the configured projectile model at the landing point. After
+`Rupc`, they also leave a [Plague Ward](disease-cloud.md) there for 10 seconds.
 Incinerate Arrow's separate mana/autocast policy and complete target-mask
 semantics remain outside these combat-lifecycle fixes.
 

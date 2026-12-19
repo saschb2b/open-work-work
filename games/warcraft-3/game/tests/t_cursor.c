@@ -4,6 +4,7 @@
 #include "games/warcraft-3/common/cursor.h"
 #include "games/warcraft-3/common/minimap.h"
 void setup_test_world(void);
+void harvest_command(edict_t *ent);
 
 static char cursor_registered_path[256];
 static int CursorTestModelIndex(cstring_t path) {
@@ -52,6 +53,22 @@ TEST(wc3_cursor, race_map_skin_and_target_lifecycle) {
     Stb_IniCacheFree(&game.config.theme);
     game.config.theme = theme; game.config.map_skin = skin; game_test_media.ModelIndex = model_index;
 }
+/* 1.29.2's Gather takes the tree clicked, not the unit behind it; Attack takes the unit (#3088). */
+TEST(wc3_cursor, gather_stops_at_the_tree) {
+    setup_test_world();
+    edict_t *ent = g_edicts;
+    uint32_t const *flags = &ent->client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS];
+    ent->client->menu.on_entity_selected = CursorTestEntity;
+    UI_UpdateCursorPresentation(ent->client);
+    T_ASSERT(!(*flags & CURSOR_INPUT_SCENERY));
+    harvest_command(ent);
+    UI_UpdateCursorPresentation(ent->client);
+    T_ASSERT(*flags & CURSOR_INPUT_SCENERY);
+    memset(&ent->client->menu, 0, sizeof(ent->client->menu));
+    UI_UpdateCursorPresentation(ent->client);
+    T_EQ(*flags, 0);
+}
+
 static int CursorTestImageIndex(cstring_t path) {
     snprintf(cursor_registered_path, sizeof(cursor_registered_path), "%s", path);
     return 83;

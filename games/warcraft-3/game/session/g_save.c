@@ -298,7 +298,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 156 grows the raw entity record by entityState_t.look_at (native 296). */
 /* Browser version 157 saves what TownThreatened answers for (native 297). */
 /* Browser version 158 saves the trip of each tree in a computer town's woodcutting list (native 298). */
-static uint32_t const save_version = 158;
+/* Browser version 159 saves a Meat Wagon's plague cloud as a Plague Ward (native 299). */
+static uint32_t const save_version = 159;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -533,7 +534,8 @@ static uint32_t const save_version = 158;
 /* Version 296 grows the raw entity record by entityState_t.look_at (#2900). */
 /* Version 297 saves what TownThreatened answers for (#2908). */
 /* Version 298 saves the trip of each tree in a computer town's woodcutting list (#2725). */
-static uint32_t const save_version = 298;
+/* Version 299 saves a Meat Wagon's plague cloud as a Plague Ward (#3024). */
+static uint32_t const save_version = 299;
 
 #endif
 

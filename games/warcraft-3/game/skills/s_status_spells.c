@@ -120,7 +120,7 @@ void S_SoulBurnTick(edict_t *unit) {
     if ((int32_t)(G_Time() - (uint32_t)slot->data) < 0) return;
     slot->data = (int32_t)(G_Time() + interval_ms);
     damage = rate * ((float)interval_ms / 1000.0f);
-    if (damage > 0.0f) S_SpellDamage(unit, S_SpellStatusSource(slot), damage);
+    if (damage > 0.0f) S_SpellTickDamage(unit, S_SpellStatusSource(slot), damage, TICK_PLAIN);
 }
 
 /* ---- Taunt (Atau/ANta) ------------------------------------------------------
@@ -213,7 +213,7 @@ static void poison_tick(edict_t *target, heroabilitystatus_t *slot) {
         /* Damage updates victim statuses too; advance before applying it so the
          * recursive update cannot repeat this pulse. */
         /* Deadline already advanced by the shared scheduler helper. */
-        if (damage > 0.0f) S_SpellDamage(target, source, (int)damage);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }

@@ -61,6 +61,7 @@ bool SCR_LayoutKeyEvent(int key, uint32_t mods);
 /* Quick Cast (cl_quick_cast.c): a command button hotkey's prefix with the cursor's target, and its key's release. */
 cstring_t CL_QuickCastPrefix(int key);
 void CL_QuickCastRelease(int key, uint32_t mods);
+bool CL_TraceClick(float x, float y, uint32_t *number); /* what a click there takes, the armed command heeded */
 cstring_t CL_OrderModifierWords(uint32_t mods);
 cstring_t CL_TooltipText(cstring_t text, bool details);
 cstring_t CL_OptionText(cstring_t text);

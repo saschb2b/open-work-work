@@ -120,18 +120,29 @@ bool S_UnitSpellImmune(edict_t const *unit) {
 /* Spell impacts recheck immunity because a missile may have launched before Avatar was cast.
  * Retail 1.29.2 applies DamageBonusSpells (0.70x vs DEF_HERO), item spell resistance (Runed Bracers),
  * Ethereal 1.66x, and Anti-Magic Shell absorption before T_Damage. */
-float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage) {
-    if (!target || S_UnitSpellImmune(target) || S_UnitInvulnerable(target)) return 0.0f;
+static float spell_damage_taken(edict_t *target, float damage) {
     /* Fix (#1663): each factor keeps the fraction (Thunder Clap's 65 on a Hero lands 45.5 in 1.29.2); a cast to int
      * after each one landed 45. */
     { uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
       damage *= G_AttackTypeDamageMultiplier(ATK_SPELLS, def); }
     damage *= 1.0f - S_ItemSpellDamageReduction(target);
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) damage *= 1.66f;
-    damage = S_AntiMagicShellAbsorb(target, damage);
-    if (damage <= 0.0f) return 0.0f;
+    return S_AntiMagicShellAbsorb(target, damage);
+}
+
+float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage) {
+    if (!target || S_UnitSpellImmune(target) || S_UnitInvulnerable(target)) return 0.0f;
+    if ((damage = spell_damage_taken(target, damage)) <= 0.0f) return 0.0f;
     T_Damage(target, caster, damage);
     return damage;
+}
+
+/* One tick of a buff's damage over time: spell damage that alerts nobody (T_DamageTick). */
+bool S_SpellTickDamage(edict_t *target, edict_t *source, float damage, spellTick_t kind) {
+    if (!target || S_UnitInvulnerable(target) || (kind != TICK_ULTIMATE && S_UnitSpellImmune(target))) return false;
+    if ((damage = spell_damage_taken(target, damage)) <= 0.0f) return false;
+    T_DamageTick(target, source, damage, kind == TICK_ANSWERED);
+    return true;
 }
 
 bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
@@ -142,13 +153,7 @@ bool S_SpellDamage(edict_t *target, edict_t *caster, float damage) {
  * Pure mode also bypasses the armor table (Hero resistance), Runed Bracers, Ethereal, and AMS. */
 bool S_SpellDamageUltimate(edict_t *target, edict_t *caster, float damage, bool pure) {
     if (!target || S_UnitInvulnerable(target)) return false;
-    if (!pure) {
-        uint32_t const def = target->unit_state ? target->unit_state->defense_type : 0;
-        damage *= G_AttackTypeDamageMultiplier(ATK_SPELLS, def);
-        damage *= 1.0f - S_ItemSpellDamageReduction(target);
-        if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) damage *= 1.66f;
-        damage = S_AntiMagicShellAbsorb(target, damage);
-    }
+    if (!pure) damage = spell_damage_taken(target, damage);
     if (damage <= 0.0f) return false;
     T_Damage(target, caster, damage); return true;
 }
