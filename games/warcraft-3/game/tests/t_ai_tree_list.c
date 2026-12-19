@@ -210,8 +210,29 @@ void test_tree_refill(vec2_t offset, bool delayed, uint32_t const *want) {
     atl_end();
 }
 
+/* A stand after startup, eight woodcutters, then the trees of run.dead gone and the ones from run.stand on standing. */
+void test_tree_refills(testRefill_t run, uint32_t const *first, uint32_t const *second) {
+    edict_t *extra[16], *tree;
+    T_ASSERT(run.count <= 8 + sizeof(extra) / sizeof(*extra));
+    atl_setup();
+    level.framenum += 1000 / FRAMETIME;
+    for (uint32_t i = 0; i < run.count; i++) {
+        if (i == run.stand) {
+            atl_workers(8);
+            atl_pass(extra, first, 8);
+            FOR_LOOP(j, run.stand) if (run.dead & (1u << j)) (j < 8 ? atl_trees[j] : extra[j - 8])->health.value = 0;
+        }
+        tree = atl_tree(run.spots[i][0], run.spots[i][1]);
+        *(i < 8 ? atl_trees + i : extra + i - 8) = tree;
+    }
+    atl_workers(8);
+    atl_pass(extra, second, 8);
+    atl_end();
+}
+
+/* 1.29.2 gave T6, T8, T7, N1, T2, N2, T3, T5 (#2725). */
 TEST(wc3_ai_tree_list, a_tree_left_out_remakes_the_list_at_the_same_slot) {
-    static uint32_t const second[] = {4, 7, 6, 8, 1, 9, 2, 5};
+    static uint32_t const second[] = {5, 7, 6, 8, 1, 9, 2, 4};
     test_tree_refill(MAKE(vec2_t, 0, 0), false, second);
 }
 #endif

@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 298 (browser 158) saves the trip of each tree in a computer town's
+[woodcutting list](player-ai-gathering.md) (#2725). A refill ranks the survivors by those trips.
+Regression: `wc3_bot_save.a_towns_wood_list_keeps_its_trips`.
+
 Version 297 (browser 157) saves what [`TownThreatened`](ai-town-threatened.md) answers for: the attacker, how
 long the answer still holds, when `CreateCaptains` ran, and whether `SetMeleeAI` and `StopGathering` did. Regression:
 `wc3_town_threatened.survives_a_save`.

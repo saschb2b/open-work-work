@@ -1,0 +1,8 @@
+// Imported by tree-refill.j. Every free worker goes to wood, once a second.
+function main takes nothing returns nothing
+    loop
+        call ClearHarvestAI()
+        call HarvestWood(0, 20)
+        call Sleep(1.0)
+    endloop
+endfunction

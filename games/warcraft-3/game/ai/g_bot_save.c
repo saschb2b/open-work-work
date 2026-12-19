@@ -91,12 +91,12 @@ static bool bot_lists(botSave_t *io, bot_t *bot) {
         if (!bot_ref(io, &town->hall)) return false;
         BOT_FIELD(town->origin);
         BOT_FIELD(town->spawn_time);
-        BOT_FIELD(town->ntrees);
         BOT_FIELD(town->nexttree);
-        if (town->ntrees > BOT_TOWN_TREES) return false;
-        FOR_LOOP(i, town->ntrees) {
-            if (!bot_ref(io, &town->trees[i])) return false;
-            BOT_FIELD(town->tree_spawn[i]);
+        if (town->nexttree >= BOT_TOWN_TREES) return false;
+        FOR_LOOP(i, BOT_TOWN_TREES) {
+            if (!bot_ref(io, &town->trees[i].tree)) return false;
+            BOT_FIELD(town->trees[i].spawn_time);
+            BOT_FIELD(town->trees[i].trip);
         }
     }
     BOT_ARRAY(bot->homing);
