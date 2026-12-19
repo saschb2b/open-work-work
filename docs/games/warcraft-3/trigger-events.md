@@ -346,10 +346,7 @@ ordinal would reach triggers registered after it.
 The old code took a summon's way from the map centre (`old_origin` 0, 0) as its step, so a region that held the centre
 never saw one. Trained and hired units entered one frame late.
 
-1.29.2 also looks at intervals for units that came within a watched unit's range and takes a new one into account
-whatever made it. Here each new unit is checked once, on the entity pass after it entered (`G_InRangeEntered`). A
-summon used to count by its way from the map centre and `CreateUnit`'s never did. Units shown there, or standing there
-before the registration, count in 1.29.2 and not here yet ([#3072](https://github.com/saschb2b/open-work-work/issues/3072)).
+A new unit also counts for a watched unit's range, whatever made it: see [units in range](event-filters.md#units-in-range).
 
 Tests: `wc3_enter_region_ways.*`.
 
@@ -450,8 +447,8 @@ The bridge also provides:
 - successful Hero skill learning via `GetLearningUnit()`, `GetLearnedSkill()`
   and `GetLearnedSkillLevel()`;
 - region enter/leave with `GetTriggeringRegion()` and entering/leaving unit;
-- `TriggerRegisterUnitInRange` with the watched unit as trigger unit and the
-  entering/other unit as filter source.
+- `TriggerRegisterUnitInRange`, whose trigger and filter unit is the one that came
+  ([units in range](event-filters.md#units-in-range)).
 
 **Tomes after pickup (#1759).** The nine tome and manual cases in
 `tools/parity/probes/item-effects.j` read one charge, no ownership and zero
@@ -469,8 +466,8 @@ Loading the existing host handles rebuilds the index. The item, charges and
 pending cleanup flag already travel in the game save. Zero-charge uses keep
 their original callback lifetime. Test with `python3 tools/oww.py test wc3-engine 'wc3_tome_charges.*'`.
 
-Authored boolexpr filters run with the event-specific filter unit before trigger
-conditions/actions are scheduled.
+A filter runs with its event's unit right before its trigger's condition. Which events ask it, and with which unit, is in
+[event filters](event-filters.md).
 
 ## Registration indexes and retirement during dispatch
 

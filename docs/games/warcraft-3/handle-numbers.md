@@ -36,8 +36,8 @@ Every constructor takes one number. These took none in ours and now take one eac
 - `CreateTrackable`, `TriggerRegisterTrackableHitEvent`, `TriggerRegisterTrackableTrackEvent`
 - `CreateDefeatCondition`, `CreateUnitPool`
 
-Of these only the alliance change event [fires](load-events.md#alliance-changes). The other events never do and the
-objects do nothing yet. Only their numbers are right.
+Of these the alliance change event [fires](load-events.md#alliance-changes) and the filtered unit events
+[do too](event-filters.md). The other events never do and the objects do nothing yet. Only their numbers are right.
 
 `CreateBlightedGoldmine` takes one number, not two. `GetUnitRallyPoint` returns null, and takes none, for a unit that
 has no rally point ([rally points](rally-points.md)).
