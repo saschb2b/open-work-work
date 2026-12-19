@@ -681,6 +681,7 @@ static bool spell_pierces_immunity(uint32_t code, ability_t const *ability, edic
         CAbilityDevour, CAbilityTaunt, CAbilityCleavingAttack, CAbilityDoom, CAbilityDeathAndDecay,
         CAbilityEarthquake, CAbilityLocustSwarm, CAbilityMassTeleport, CAbilityWhirlwind, CAbilityDreadLordInferno,
         CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage, CAbilityStampede,
+        CAbilitySelfDestruct, /* physical: 1.29.2's Kaboom! took 212 off a Spell Breaker (#2915) */
     };
     static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
     if (!ability) return false;
@@ -1952,7 +1953,8 @@ void S_SpellIssues(edict_t *unit) { spell_issuer = unit; }
 
 /* Use the same reach when accepting an aimed order and when checking each step of the walk (#2249). */
 static float spell_unit_reach(ability_t const *spell, edict_t *caster, edict_t *target, float range) {
-    if (spell->proc == CAbilityAncestralSpirit && range > 0)
+    if (spell->proc == CAbilitySelfDestruct) return S_SelfDestructReach(caster, target, range); /* NULL: a point */
+    if (target && spell->proc == CAbilityAncestralSpirit && range > 0)
         return range + MAX(0.0f, caster->collision) + MAX(0.0f, target->collision);
     return range;
 }
@@ -2120,6 +2122,7 @@ static void spell_cast_resolve(edict_t *thinker, bool approach) {
          * the destructable's centre to cast Grab Tree. */
         if (spell_is_tree_interaction(spell))
             range = spell_tree_target_range(code, level, caster);
+        else range = spell_unit_reach(spell, caster, entity_point_target ? target : NULL, range);
         float const distance = spell_is_tree_interaction(spell) ?
             spell_tree_distance(caster, target) :
             Vector2_distance(&caster->s.origin2, &target->s.origin2);
@@ -2203,6 +2206,40 @@ float S_SpellCorpseReach(edict_t *caster) {
             return spell_unit_reach(spell, caster, caster->goalentity, spell_cast_range(caster, t->class_id));
     }
     return 0;
+}
+
+/* The walk of a pending `code` ended on its goal: check its range before the stand ends the order. A point cast with
+ * nearly no range (Kaboom!) could step from out of range onto the point in one frame, and the cast was dropped. */
+bool S_SpellApproachArrived(edict_t *caster, uint32_t code) {
+    FILTER_EDICTS(t, t->inuse && t->owner == caster && t->class_id == code && t->think == S_SpellTargetApproachThink) {
+        channel_t const *cast = G_GetChannel(t);
+        if (!cast || cast->phase != CAST_APPROACH || caster->goalentity != spell_approach_move_goal(t)) continue;
+        S_SpellTargetApproachThink(t);
+        return !move_is_active_order_walk(caster);
+    }
+    return false;
+}
+
+#define SPELL_STRAIGHT_STOP 32.0f // world units, one pathing cell, short of the reach at which a straight walk ends
+
+/* #2915: the route to a building's or a tree's blocked centre bent the Sapper round to a corner, 345 from a Town Hall
+ * 1.29.2's met head on from 205. With a clear line to just before where Kaboom! goes off (a footprint can reach out a
+ * cell past that), it walks that line, towards `end`. */
+bool S_SpellStraightApproach(edict_t *caster, vec2_t *end) {
+    edict_t *goal = caster->goalentity;
+    if (!goal || !goal->pathtex) return false;
+    FILTER_EDICTS(t, t->inuse && t->owner == caster && t->think == S_SpellTargetApproachThink) {
+        ability_t const *spell = S_SpellAbilityForCode(t->class_id);
+        if (!spell || spell->proc != CAbilitySelfDestruct || S_SpellChannelTarget(t) != goal) continue;
+        vec2_t const from = Vector2_sub(&caster->s.origin2, &goal->s.origin2);
+        float const reach = spell_unit_reach(spell, caster, goal, spell_cast_range(caster, t->class_id));
+        float const stop = reach + SPELL_STRAIGHT_STOP;
+        if (Vector2_len(&from) <= stop) return false;
+        *end = Vector2_mad(&goal->s.origin2, stop / Vector2_len(&from), &from);
+        return CM_LineIsPathableForRadiusFlags(&caster->s.origin2, end, caster->collision,
+                                               M_UnitStaticPathingFlags(caster));
+    }
+    return false;
 }
 
 /* Start the ordinary walk order used to bring an out-of-range spell target into range. */
@@ -2451,6 +2488,7 @@ static bool spell_point_or_entity_target_selected(edict_t *clent, vec2_t const *
         return false;
     }
 
+    range = spell_unit_reach(spell, caster, target, range);
     /* War Club uses the edge of the large caster and the tree footprint. */
     if (target && spell_is_tree_interaction(spell))
         range += MAX(0.0f, caster->collision) + MAX(0.0f, target->collision);
@@ -3262,6 +3300,25 @@ void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level) {
     unit_addstatus(unit, GetClassName(code), level);
 }
 
+/* Fix (#2915): Kaboom!'s order at a unit, a tree or an item, as its click: it is a point spell whose cast keeps the
+ * target it walks to, and the order was refused for not being a unit spell. */
+static bool spell_issue_self_destruct(edict_t *caster, abilityitem_t const *item, edict_t *aim) {
+    uint32_t const level = S_SpellLevel(caster, item->code);
+    edict_t *target = S_SelfDestructAimsAtGround(caster, aim) ? NULL : aim;
+    vec2_t const at = aim->s.origin2;
+    spellTarget_t const st = target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target) :
+                                      MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = at);
+    spellPointValidateParams_t const val = { .caster = caster, .code = item->code, .level = level, .point = &at };
+    /* Aimed at itself it asks its list too: 1.29.2's Clockwerk Goblin (enemy, neutral) stayed, the Sapper went off. */
+    if (aim == caster && !S_SpellAllowsAreaTarget(item->code, caster, caster)) return false;
+    if (!spell_validate_point(&val) || (target && !G_IsDestructable(target) && !S_SpellCasterSees(caster, target)) ||
+        !spell_message(caster, A_VALIDATE, item, &st)) return false;
+    float const reach = spell_unit_reach(item->ability, caster, target, spell_cast_range(caster, item->code));
+    if (Vector2_distance(&caster->s.origin2, &at) > reach)
+        return spell_begin_target_approach(caster, item->code, target, target ? NULL : &at, NULL, 0);
+    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = item->code, .point = &at));
+}
+
 /* A unit-target order: validate, walk into range or cast. `aimed` takes a spell whose button names no target, for the
  * one order of its own that does name one (S_IssueAimedSpell). */
 static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *unit, bool aimed) {
@@ -3274,6 +3331,7 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
     spell = S_SpellAbilityForCode(code);
     abilityitem_t item = { .code = code, .ability = spell };
     if (!spell || !S_AbilityHasCommand(spell) || (spell->flags & AB_TOGGLE)) return false;
+    if (spell->proc == CAbilitySelfDestruct) return spell_issue_self_destruct(caster, &item, unit);
     level = S_SpellLevel(caster, code);
     if (spell_is_tree_interaction(spell)) {
         spellPointValidateParams_t val = MAKE(spellPointValidateParams_t,
@@ -3338,7 +3396,7 @@ bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point
                    S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT) ||
         !S_AbilityHasCommand(spell) || (spell->flags & AB_TOGGLE)) return false;
     level = S_SpellLevel(caster, code);
-    range = S_SpellRange(code, level);
+    range = spell_unit_reach(spell, caster, NULL, S_SpellRange(code, level));
     val = MAKE(spellPointValidateParams_t, .caster = caster, .code = code,
                .level = level, .point = point, .range = 0.0f);
     if (!spell_validate_point(&val)) return false;
@@ -3409,7 +3467,9 @@ static void spell_arm_point_command(edict_t *clent, edict_t *caster, abilityitem
     abilityCall_t target_mode = MAKE(abilityCall_t, .item = item);
     spell->proc(caster, A_SPELL_TARGET_MODE, &target_mode);
     if (target_mode.spell_entity_target_mode) {
-        clent->client->menu.on_location_selected = NULL;
+        /* Fix (#2915): Kaboom! refused a click on the ground. 1.29.2's Sapper walks there and goes off. The other
+         * entity cursors are for trees alone. */
+        clent->client->menu.on_location_selected = spell->proc == CAbilitySelfDestruct ? spell_point_target_selected : NULL;
         clent->client->menu.on_entity_selected = spell_ability_entity_target_selected;
     } else {
         if (!spell_is_tiny_structure(spell)) spell_cursor_area(clent, caster, item);

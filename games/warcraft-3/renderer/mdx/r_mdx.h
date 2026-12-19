@@ -678,7 +678,7 @@ void MDLX_ClearModelParticles(void);
 bool MDLX_ModelParticleTransform(uint32_t slot, uint32_t now, mat4_t *out);
 bool MDLX_ModelParticlePath(cstring_t authored, char *out, uint32_t size);
 #ifdef BZ_TESTS
-float MDLX_TestSquirtCount(renderEntity_t const *, mdxParticleEmitter_t const *, float);
+float MDLX_TestSquirtCount(renderEntity_t const *, mdxModel_t const *, mdxParticleEmitter_t const *, float);
 #endif
 void MDLX_RenderRibbonEmitters(renderEntity_t const *, mdxModel_t const *, mat4_t const *);
 void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nverts,

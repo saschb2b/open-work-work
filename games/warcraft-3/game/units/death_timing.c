@@ -52,6 +52,15 @@ void G_UnitDeathClearActiveState(edict_t *unit) {
     S_ClearDeadUnitPassiveEffects(unit);
 }
 
+/* A unit whose own ability blew it up (a Land Mine, Kaboom!) shows its model's "death spell", which holds the blast;
+ * unit_die played the plain death that a kill plays. A model without that clip keeps its death. */
+void G_PlayDeathSpell(edict_t *unit) {
+    if (!unit->inuse || !M_IsDead(unit)) return;
+    G_SetUnitAnimation(unit, "death spell");
+    G_SetUnitFlag(unit, UNIT_FLAG_ANIMATION_OVERRIDE, true);
+    if (unit->animation) unit->s.frame = unit->animation->interval[0];
+}
+
 /* Whether an explosion (SetUnitExploded, an artillery kill) takes this unit's body. 1.29.2 blows up only a unit whose
  * Death Type can be raised, with or without Special Art, never a Hero, and lets a unit with Reincarnation come back
  * (tools/parity/probes/artillery-blast.j). Every other unit dies as usual. */

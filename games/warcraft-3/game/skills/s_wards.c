@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/death_timing.h"
 
 #define ID_STASIS_BUFF "Bsta"
 #define ID_ADT1 MAKEFOURCC('A', 'd', 't', '1') // Detect (Sentry Ward); Rng is true-sight radius
@@ -204,11 +205,7 @@ void land_mine_think(edict_t *thinker) {
 	 * the Amin proximity-trigger path replaces the visual sequence afterward.
 	 * If a custom model has no tagged Death Spell sequence, the normal animation
 	 * selector falls back within the Death family. */
-	if (mine->inuse && M_IsDead(mine)) {
-		G_SetUnitAnimation(mine, "death spell");
-		G_SetUnitFlag(mine, UNIT_FLAG_ANIMATION_OVERRIDE, true);
-		if (mine->animation) mine->s.frame = mine->animation->interval[0];
-	}
+	G_PlayDeathSpell(mine);
 }
 
 static bool land_mine_initialize(edict_t *mine, uint32_t code) {
