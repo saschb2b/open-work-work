@@ -7,6 +7,8 @@ float HARVEST_RANGE;
 float HARVEST_COOLDOWN;
 float HARVEST_SEARCH_RANGE;
 
+#define HARVEST_AUTO_RANGE 2000.0f // world units; 1.29.2 found a mine or tree 1960 off and none at 2088 (harvest-reach.j)
+
 typedef struct harvestLumberTuning_s {
     float tree_damage;
     float lumber_capacity;
@@ -267,6 +269,17 @@ static edict_t *find_another_tree(edict_t *ent) {
     return ent ? find_another_tree_near(ent, &ent->s.origin2) : NULL;
 }
 
+/* Does autoharvestgold or autoharvestlumber find `target`? 1.29.2 looks 2000 around the worker, centre to centre, and
+ * takes only what the worker's player sees now: a mine or tree in the fog or unexplored was not found, whatever the
+ * worker and its ability's own range (tools/parity/probes/harvest-reach.j). Fix (#3096): the engine sent the worker
+ * to the nearest mine or tree of the whole map. */
+bool S_HarvestAutoFinds(edict_t const *worker, edict_t const *target) {
+    if (Vector2_distance(&worker->s.origin2, &target->s.origin2) > HARVEST_AUTO_RANGE) return false;
+    /* A tree has no owner; its player number 0 would pass for the first player's own. */
+    return target->targtype == TARG_TREE ? G_FowPointState(worker->s.player, &target->s.origin2) == WC3_FOG_STATE_VISIBLE :
+        G_FowPlayerCanHoverEntity(worker->s.player, target);
+}
+
 /* Automatic harvest orders have no explicit target.  Retail resolves them
  * from the worker's current position, then continues through the ordinary
  * targeted Harvest state machine.  Keep target discovery here so JASS/order
@@ -293,7 +306,7 @@ static edict_t *harvest_find_nearest_resource(edict_t *worker, returnResource_t 
         }
 
         dist = Vector2_distance(&worker->s.origin2, &target->s.origin2);
-        if (!best || dist < best_dist) {
+        if ((!best || dist < best_dist) && S_HarvestAutoFinds(worker, target)) {
             best = target;
             best_dist = dist;
         }
@@ -536,7 +549,7 @@ bool G_ActorHasSkill(edict_t const *ent, cstring_t id) {
     return actor_has_skill(ent, code);
 }
 
-static edict_t *wisp_find_nearest_tree(edict_t *worker, edict_t const *origin);
+static edict_t *wisp_find_nearest_tree(edict_t *worker, bool ordered);
 
 /* Resolve the ordinary mine before an automatic order commits to it. */
 edict_t *S_HarvestFindOrdinaryGoldTarget(edict_t *worker) {
@@ -565,7 +578,7 @@ static bool harvest_auto_start(edict_t *self, returnResource_t resource) {
      * worker chop-and-return loop backed by Ahrl/Ahar. */
     if (self && resource == RETURN_RESOURCE_LUMBER && G_ActorHasSkill(self, "Awha")) {
         if (!S_WispHarvestCanLumber(self)) return false;
-        target = wisp_find_nearest_tree(self, self);
+        target = wisp_find_nearest_tree(self, true);
         if (!target) return false;
         wisp_harvest_start(self, target);
         return true;
@@ -1187,13 +1200,15 @@ static bool wisp_tree_owned(edict_t const * tree, edict_t const * except) {
     return false;
 }
 
-static edict_t * wisp_find_nearest_tree(edict_t * worker, edict_t const * origin) {
+/* The nearest tree no other Wisp works on: `ordered` for autoharvestlumber, which looks as far as any worker's does,
+ * else within the ability's own range when the tree it worked on is gone. */
+static edict_t *wisp_find_nearest_tree(edict_t *worker, bool ordered) {
     wispHarvestTuning_t const tuning = wisp_harvest_tuning(worker);
     uint64_t owned_trees[(MAX_ENTITIES + 63u) / 64u] = {0};
     edict_t * best = NULL;
-    float best_distance = tuning.search_range;
+    float best_distance = ordered ? HARVEST_AUTO_RANGE : tuning.search_range;
 
-    if (!worker || !origin || !S_WispHarvestCanLumber(worker)) return NULL;
+    if (!worker || !S_WispHarvestCanLumber(worker)) return NULL;
     /* Build the active-tree ownership set once. Calling wisp_tree_owned from
      * the candidate loop rescanned every edict for every tree, making this
      * target acquisition O(trees * edicts) on large campaign maps. */
@@ -1215,8 +1230,8 @@ static edict_t * wisp_find_nearest_tree(edict_t * worker, edict_t const * origin
         float distance;
         if (!tree->inuse || tree->targtype != TARG_TREE || M_IsDead(tree) ||
             (owned_trees[i >> 6] & (UINT64_C(1) << (i & 63u)))) continue;
-        distance = Vector2_distance(&origin->s.origin2, &tree->s.origin2);
-        if (distance < best_distance) {
+        distance = Vector2_distance(&worker->s.origin2, &tree->s.origin2);
+        if (distance < best_distance && (!ordered || S_HarvestAutoFinds(worker, tree))) {
             best = tree;
             best_distance = distance;
         }
@@ -1225,7 +1240,7 @@ static edict_t * wisp_find_nearest_tree(edict_t * worker, edict_t const * origin
 }
 
 static void wisp_harvest_retarget_or_stop(edict_t * ent) {
-    edict_t * next = wisp_find_nearest_tree(ent, ent);
+    edict_t * next = wisp_find_nearest_tree(ent, false);
     if (next) {
         wisp_harvest_start(ent, next);
     } else {

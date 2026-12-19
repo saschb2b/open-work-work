@@ -84,16 +84,27 @@ TEST(wc3_cancel_order, cancel_on_an_upgrading_town_hall_cancels_the_upgrade) {
     cop_end(rows, old);
 }
 
+/* 1.29.2's idle Lumber Mill raises the issued order 851976 too, and its Farm refuses it (order-bare.j, #3096). */
 TEST(wc3_cancel_order, cancel_on_an_idle_building_is_taken_and_changes_nothing) {
+    static UnitProfile_t const profile = { .researches = "Rhlh" }, farm = { 0 };
     slkTestData_t *rows, *old;
     gameClient_t *client = cop_begin(&rows, &old);
     edict_t *mill = alloc_test_unit(MAKEFOURCC('h','l','u','m'), 0, 0);
 
+    int32_t value = 0;
+
+    mill->data.UnitProfile = &profile;
     mill->s.player = client->ps.number;
     mill->s.flags |= EF_BUILDING;
     mill->runtime.flags |= UNIT_BALANCE_BUILDING;
     T_ASSERT(G_IssueImmediateOrderById(mill, COP_CANCEL));
-    T_EQ(level.events.write, 0);
+    T_EQ(cop_events(EVENT_PLAYER_UNIT_ISSUED_ORDER, &value), 1);
+    T_EQ(value, COP_CANCEL);
+    T_EQ(G_GetCurrentOrderId(mill), 0);
+    T_EQ(level.events.write, 2);
+    mill->data.UnitProfile = &farm;
+    T_ASSERT(!G_IssueImmediateOrderById(mill, COP_CANCEL));
+    T_EQ(level.events.write, 2);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 1000);
     cop_end(rows, old);
 }

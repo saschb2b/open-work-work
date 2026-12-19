@@ -209,8 +209,8 @@ both times (`build/probe/savebuild.py`, run saveord2). Before, a loaded game rea
 for a moving one from the `PauseUnit(u, true)` call on, and still in the call that unpaused them. At the next
 0.05 s tick it read 0 and the move (851986) again: the move went on. The `GetUnitCurrentOrder` native returns
 `ORDER_ID_PAUSED` while `UNIT_FLAG_SCRIPT_PAUSED` is set and in the frame `unitState_t.unpaused` names. The game's own
-reads (`G_GetCurrentOrderId`) see the real order. Not measured: what a stunned unit reads, or one paused by an ability
-rather than `PauseUnit`. Test: `wc3_pause_current_order.*`.
+reads (`G_GetCurrentOrderId`) see the real order. A stunned unit reads 851973 too (`tools/parity/probes/held-orders.j`).
+Not measured: what one paused by an ability rather than `PauseUnit` reads. Test: `wc3_pause_current_order.*`.
 
 **A point patrol reads 851991** ([#1553](https://github.com/saschb2b/open-work-work/issues/1553),
 `tools/parity/probes/patrol-order-id.j`, `patrol-unit-walk.j`). In 1.29.2, sampled every 10 ms for 6 s:

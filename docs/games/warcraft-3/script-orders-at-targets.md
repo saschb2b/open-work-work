@@ -57,7 +57,7 @@ A group is no different. Afterwards the unit is free, so it may attack the same 
 | an enemy, own or passive unit, a building | the target order, one blow |
 | an [item](item-life.md), a tree for a Mortar Team | the target order, one shot |
 | an invulnerable or dead unit, a flyer or a tree for a Footman | the point order `attackonce` at its place |
-| anything for a unit without a weapon (a Sheep), where `attack` is a point order | refused |
+| anything for a unit without a weapon (a Sheep), where `attack` is a point order; a point too (`order-table.j`) | refused |
 | anything for a Guard Tower, in range too | refused |
 
 `IssuePointOrder` with it is an attack-move.
