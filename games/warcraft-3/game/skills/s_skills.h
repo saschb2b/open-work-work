@@ -904,6 +904,7 @@ bool S_SpellSpendMana(edict_t *caster, uint32_t code, uint32_t level);
 bool S_SpellCanPay(edict_t *caster, uint32_t code, uint32_t level);
 bool S_CastNoTargetSpell(edict_t *caster, uint32_t code);
 bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order);
+bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order);
 bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
 bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
@@ -989,6 +990,14 @@ typedef struct {
     bool aimed;
 } spellOrder_t;
 bool S_IssueSpellOrder(spellOrder_t const *o);
+#define ORDER_SPELLS_MAX 40 // abilities on one order; every slot a unit has: 5 ranks, 16 added, the longest stock list 11
+/* A unit's spells that answer one order, in the order 1.29.2 asks them (s_order_spells.c); lives for one call. */
+typedef struct {
+    uint32_t codes[ORDER_SPELLS_MAX], count;
+} orderSpells_t;
+void S_UnitSpellsForOrder(edict_t *ent, cstring_t order, uint32_t code, orderSpells_t *out);
+void S_UnitSpellsForOrderId(edict_t *ent, uint32_t id, orderSpells_t *out);
+bool S_IssueOrderSpells(spellOrder_t const *o);
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
