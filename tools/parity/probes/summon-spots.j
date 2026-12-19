@@ -123,10 +123,15 @@ function SS_Around takes integer how, real x, real y, real face returns nothing
     endif
 endfunction
 
+// To the whole unit: 1.29.2 cuts a position to a quarter of one, so 200 reads 199.8 there.
+function SS_Whole takes real v returns string
+    return I2S(R2I(v + 10000.5) - 10000)
+endfunction
+
 function SS_Tell takes nothing returns nothing
     local unit u = GetEnumUnit()
     if not IsUnitInGroup(u, ss_old) then
-        set ss_row = ss_row + " " + UnitId2String(GetUnitTypeId(u)) + ":" + R2SW(GetUnitX(u) - ss_rx, 1, 1) + "," + R2SW(GetUnitY(u) - ss_ry, 1, 1) + "," + R2SW(GetUnitFacing(u), 1, 0)
+        set ss_row = ss_row + " " + SubString(UnitId2String(GetUnitTypeId(u)), 0, 12) + ":" + SS_Whole(GetUnitX(u) - ss_rx) + "," + SS_Whole(GetUnitY(u) - ss_ry) + "," + SS_Whole(GetUnitFacing(u))
     endif
     set u = null
 endfunction
@@ -138,7 +143,7 @@ function SS_Report takes nothing returns nothing
     call ForGroup(g, function SS_Tell)
     call DestroyGroup(g)
     if ss_ref != null then
-        set ss_row = ss_row + " beside " + R2SW(ss_rx - ss_x, 1, 1) + "," + R2SW(ss_ry - ss_y, 1, 1)
+        set ss_row = ss_row + " beside " + SS_Whole(ss_rx - ss_x) + "," + SS_Whole(ss_ry - ss_y)
     endif
     call Preload(ss_row)
     call DestroyTimer(GetExpiredTimer())

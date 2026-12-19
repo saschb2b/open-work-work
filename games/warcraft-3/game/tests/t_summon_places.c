@@ -24,7 +24,7 @@
 /* Stock-shaped rows with the fixture's units: a Peasant (collision 16) stands in for the summons.
  * A0WE and A0OW are map copies with an Area and, for the Scout, a unit of their own. */
 static char const smp_abilities[] =
-    "ID;PWXL;N;E\nB;X12;Y16;D0\n"
+    "ID;PWXL;N;E\nB;X12;Y17;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Dur1\"\nC;X6;K\"DataA1\"\n"
     "C;X7;K\"DataB1\"\nC;X8;K\"DataC1\"\nC;X9;K\"DataD1\"\nC;X10;K\"UnitID1\"\nC;X11;K\"Area1\"\nC;X12;K\"DataF1\"\n"
     "C;X1;Y2;K\"AIil\"\nC;X2;K\"AIil\"\nC;X3;K1\nC;X4;K\"ground,air,friend,self\"\nC;X5;K60\nC;X6;K0\nC;X7;K2\nC;X11;K200\n"
@@ -41,7 +41,8 @@ static char const smp_abilities[] =
     "C;X1;Y13;K\"ANdp\"\nC;X2;K\"ANdp\"\nC;X3;K1\nC;X5;K1\nC;X6;K\"hpea\"\nC;X7;K1\nC;X8;K1\n"
     "C;X1;Y14;K\"ANlm\"\nC;X2;K\"ANlm\"\nC;X3;K1\nC;X5;K60\nC;X6;K1\nC;X7;K0\nC;X8;K1\nC;X9;K0\nC;X10;K\"hpea\"\nC;X11;K200\nC;X12;K1\n"
     "C;X1;Y15;K\"ANin\"\nC;X2;K\"ANin\"\nC;X3;K1\nC;X5;K2\nC;X6;K0\nC;X7;K60\nC;X8;K0\nC;X10;K\"hpea\"\nC;X11;K250\n"
-    "C;X1;Y16;K\"AUin\"\nC;X2;K\"AUin\"\nC;X3;K1\nC;X5;K2\nC;X6;K0\nC;X7;K60\nC;X8;K0.1\nC;X10;K\"hpea\"\nC;X11;K250\nE\n";
+    "C;X1;Y16;K\"AUin\"\nC;X2;K\"AUin\"\nC;X3;K1\nC;X5;K2\nC;X6;K0\nC;X7;K60\nC;X8;K0.1\nC;X10;K\"hpea\"\nC;X11;K250\n"
+    "C;X1;Y17;K\"AEfn\"\nC;X2;K\"AEfn\"\nC;X3;K1\nC;X5;K60\nC;X6;K2\nC;X10;K\"hpea\"\nC;X11;K150\nE\n";
 
 static uint8_t smp_open[SMP_CELLS * SMP_CELLS], smp_wood[SMP_CELLS * SMP_CELLS];
 
@@ -223,6 +224,30 @@ TEST(wc3_summon_places, a_portal_lets_its_troops_out_at_its_point) {
     uint32_t const count = smp_cast(w.caster, SMP('A','N','d','p'), at, made);
     T_EQ(count, 1);
     if (count) smp_stands(made[0], 0, 300, SMP_NORTH);
+    smp_end(&w);
+}
+
+static void smp_tree(float x, float y) {
+    edict_t *tree = G_Spawn();
+    tree->class_id = tree->s.class_id = SMP('B','0','0','X');
+    tree->s.origin = MAKE(vec3_t, x, y, 0), tree->s.origin2 = MAKE(vec2_t, x, y), tree->s.scale = 1.0f;
+    tree->targtype = TARG_TREE;
+    tree->health.value = tree->health.max_value = 200.0f;
+    G_AddDestructable(tree);
+    G_GetDestructable(tree)->item_table = (uint32_t)-1; // no drops
+}
+
+/* Force of Nature's Treants stand at the point of the cast and the free spots round it, facing south (the probe's
+ * treants). Each stood where its tree had been. */
+TEST(wc3_summon_places, the_treants_stand_at_the_point_and_not_at_their_trees) {
+    smpWorld_t w = smp_begin(SMP_NORTH);
+    edict_t *made[SMP_MOST];
+    spellTarget_t const at = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = { 300, 0 });
+    uint32_t count;
+    smp_tree(256, 0), smp_tree(384, 0);
+    count = smp_cast(w.caster, SMP('A','E','f','n'), at, made);
+    T_EQ(count, 2);
+    if (count == 2) smp_stands(made[0], 300, 0, -SMP_NORTH), smp_stands(made[1], 272, -48, -SMP_NORTH);
     smp_end(&w);
 }
 

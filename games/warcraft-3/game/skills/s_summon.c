@@ -759,33 +759,14 @@ static void force_of_nature_execute(edict_t *caster, spellTarget_t st, abilityit
     }
     point = st.type == SPELL_TARGET_POINT ? st.point : st.entity->s.origin2;
     FOR_LOOP(i, count) {
-        edict_t *tree = force_of_nature_nearest_tree(&point, area);
-        vec2_t spawn;
-        edict_t *summon;
-        if (!tree) {
-            break;
-        }
-        spawn = tree->s.origin2;
-        /* Each consumed tree contributes one Treant. Killing it first clears
-         * its baked footprint so the summon can be placed on that spot. */
-        if (!G_KillDestructable(tree, caster)) {
-            continue;
-        }
-
-        summon = S_SummonAbilityAt(caster, spell->code, unit_id, &spawn, duration);
-        if (!summon) {
-            continue;
-        }
-        {
-            vec2_t clear;
-            if (G_FindUnitUnstuckPosition(summon, &spawn, &clear)) {
-                summon->s.origin2 = clear;
-                summon->s.origin.x = clear.x;
-                summon->s.origin.y = clear.y;
-                summon->s.origin.z = CM_GetHeightAtPoint(clear.x, clear.y);
-                gi.LinkEntity(summon);
-            }
-        }
+        edict_t *tree = force_of_nature_nearest_tree(&point, area), *summon;
+        if (!tree) break;
+        /* Each consumed tree contributes one Treant and leaves its footprint free for it.
+         * Fix (#3110): a Treant stood where its tree had been. 1.29.2 puts them all at the point of the cast, the later
+         * ones on the free spots round it (summon-spots.j, treants). */
+        if (!G_KillDestructable(tree, caster)) continue;
+        summon = S_SummonAbilityAt(caster, spell->code, unit_id, &point, duration);
+        if (!summon) continue;
         if (!summon_magical_death(spell->code))
             G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, summon, NULL, true);
     }

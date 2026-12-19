@@ -13,7 +13,7 @@ searched rings sized by the unit's selection circle. Trees near the unit pushed 
 | Storm, Earth, And Fire | `Area` (128) from the hero: the first of DataA 90° to the left, each next one 120° clockwise | The hero's | `brewmaster_split_start` |
 | Split Lava Spawn | `Area` ahead of its parent | The parent's | `lava_spawn_split_think` |
 | Dark Portal, Inferno (`ANin`, `AUin`) | The point of the cast | The caster's | `dark_portal_spawn`, `inferno_impact` |
-| Serpent Ward, Force of Nature, Pocket Factory | The point of the cast, or the tree | 270° | `S_SummonAbilityAt` |
+| Serpent Ward, Force of Nature, Pocket Factory | The point of the cast. Treants do not stand where their trees were | 270° | `S_SummonAbilityAt` |
 
 - **A taken spot.** The unit goes through the [free-spot search of `CreateUnit`](unit-placement-cells.md)
   (`S_PlaceSummon`): 32-unit rings round the point, each from its south-west corner. Units, buildings and trees block.
@@ -35,7 +35,6 @@ searched rings sized by the unit's selection circle. Trees near the unit pushed 
 
 - Illusions cast one after the other on the same unit fill the spots in another order than ours (`TODO` in
   `G_FindUnitSpotBeside`).
-- The order in which Force of Nature takes its trees.
 
 Tests: `games/warcraft-3/game/tests/t_summon_places.c`. Related: [illusions](illusions.md),
 [where a trained or sold unit leaves](unit-exit-spot.md).
