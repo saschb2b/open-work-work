@@ -7203,6 +7203,7 @@ TEST(wc3_movement, occupied_burrow_exposes_attack_stop_and_stand_down_only_with_
     burrow->data.UnitAbilities = &burrow_abilities;
     burrow->data.UnitWeapons = &burrow_weapons;
     burrow->data.UnitBalance = &burrow_balance;
+    burrow->unit_state->attack1.type = ATK_PIERCE;
 
     count = G_GetCommandButtons(burrow, buttons, (uint8_t)(sizeof(buttons) / sizeof(buttons[0])));
     attack = stop = stand_down = false;

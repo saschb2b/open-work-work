@@ -266,7 +266,7 @@ static slkField_t const data_schema[] = {
     { "moveFloor",          offsetof(UnitData_t, moveFloor),        STB_SLK_FLOAT },
     { "moveHeight",         offsetof(UnitData_t, moveHeight),       STB_SLK_FLOAT },
     { "movetp",             offsetof(UnitData_t, moveTypeName),     STB_SLK_STR   },
-    { "turnRate",           offsetof(UnitData_t, turnRate),         STB_SLK_FLOAT },
+    { "turnRate",           offsetof(UnitData_t, turnRate),         STB_SLK_FLOAT, .default_value = "-1" }, /* no cell: turns at once (unit_turn_rate) */
     { "nameCount",          offsetof(UnitData_t, nameCount),        STB_SLK_INT   },
     { "orientInterp",       offsetof(UnitData_t, orientationInterpolation), STB_SLK_INT   },
     { "pathTex",            offsetof(UnitData_t, pathingTexture),   STB_SLK_STR   },
@@ -883,11 +883,11 @@ static uint32_t ParseWeaponTargetMask(cstring_t text, bool splash) {
         while (*p && *p != ',') p++;
         if (*p == ',') p++;
     }
-    /* A list that authors targets ("enemies", "enemies,vulnerable") but names no type admits every unit type, as the
-     * spell target rule does (Warsmash canBeTargetedBy). Legion TD's King and creeps author exactly that; reading it
-     * as "attacks nothing" left leaked creeps standing at the King. An empty list ("_") or "none" attacks nothing. */
-    return sides | (authored && !mask ? WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE |
-                                        WC3_TARGET_FLAG_WARD : mask);
+    /* A weapon's list that names no type, "" and "_" or Legion TD's "enemies", hits ground, air and structures in 1.29.2,
+     * no ward (empty-weapon-fields.j, #2939); "" and "_" hit nothing here. "none" names one. An empty splash list falls
+     * back to targsN. TODO: a splash list of sides alone still reaches wards, which is not measured. */
+    return sides | (mask || !text || (splash && !authored) ? mask : WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR |
+                                        WC3_TARGET_FLAG_STRUCTURE | (splash ? WC3_TARGET_FLAG_WARD : 0));
 }
 
 static void NormalizeWeaponTargetMasks(UnitWeapons_t *rows, uint32_t count) {

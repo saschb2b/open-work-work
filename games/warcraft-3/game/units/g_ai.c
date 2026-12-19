@@ -200,7 +200,7 @@ bool G_ShouldAcquireThisFrame(edict_t const *self) {
  * with a longer authored range can use allied sight, so do not cap that range at its own sight. */
 float G_DefaultAcquisitionRange(edict_t const *self) {
     UnitWeapons_t const *w = self ? self->data.UnitWeapons : NULL;
-    if (!w) return 0;
+    if (!w || (w->attack1.damageDice <= 0 && w->attack2.damageDice <= 0)) return 0; /* unarmed (S_UnitWeaponsOn) */
     if (w->acquisitionRange <= 0 && w->attacksEnabled && self->data.UnitBalance)
         return self->data.UnitBalance->sightRadius;
     return w->acquisitionRange;

@@ -1576,15 +1576,15 @@ bool S_SpellIsHeld(edict_t const *unit) {
 bool S_SpellIsCasting(edict_t const *unit) { return spell_cast_holds(unit) || S_SpellIsHeld(unit); }
 
 /* Whether the caster faces `at`, its cast's target, closely enough to start its cast point. A cast at nothing (NULL)
- * or at itself, an instant spell's, a structure's and a unit's without turnRate face anything (attack_faces_target).
+ * or at itself, an instant spell's, a structure's and a unit's without turn speed face anything (attack_faces_target).
  * Fix (#1563): an item's use turns too. 1.29.2's Paladin fired a Flare Gun at a point 90 degrees off 0.11 s after
  * UnitUseItemPoint (item-use-order.j); every item's cast faced anything here and fired inside the call. */
 static bool spell_cast_faces(edict_t const *caster, uint32_t code, vec2_t const *at) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     vec2_t dir;
 
-    if (!at || (spell && (spell->flags & AB_INSTANT)) || !unit_canface(caster) || !caster->data.UnitData ||
-        caster->data.UnitData->turnRate <= 0.0f) return true;
+    if (!at || (spell && (spell->flags & AB_INSTANT)) || !unit_canface(caster) || caster->unitinfo.TurnSpeed <= 0.0f)
+        return true;
     dir = Vector2_sub(at, &caster->s.origin2);
     return Vector2_len(&dir) <= 0.001f || cosf(atan2f(dir.y, dir.x) - caster->facing) >= cosf(SPELL_CAST_FACING);
 }

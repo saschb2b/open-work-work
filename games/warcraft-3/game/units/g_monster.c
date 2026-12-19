@@ -67,6 +67,24 @@ uint32_t FindEnumValue(cstring_t value, cstring_t values[]) {
     return 0;
 }
 
+/* Retail's lookups of a word it does not know, "" among them (tools/parity/probes/empty-weapon-fields.j, #2939): the
+ * attack type reads as spells, the armor type as normal and the weapon type as none. Ours read the first as no weapon
+ * and the second as small. A row without the cell (NULL; retail's sheets always have it) keeps the table's first. */
+static attackType_t unit_attack_type(UnitWeapon_t const *w) {
+    attackType_t const type = FindEnumValue(w->attackType, attack_type);
+    return w->damageDice <= 0 ? ATK_NONE : type != ATK_NONE || !w->attackType ? type : ATK_SPELLS;
+}
+
+uint32_t G_UnitDefenseType(UnitBalance_t const *b) {
+    uint32_t const type = FindEnumValue(b->defenseType, defense_type);
+    return type || !b->defenseType || !strcmp(b->defenseType, *defense_type) ? type : FindEnumValue("normal", defense_type);
+}
+
+/* The turn speed a unit is made with. 1.29.2's setter keeps at least 0.001 radians an update, so a type with turnRate
+ * 0 hardly turns (0x8009d0, empty-unit-fields.j, #2939). It turned half a radian a tick here. A row without the cell,
+ * which no retail sheet has, turns at once (0). */
+static float unit_turn_rate(UnitData_t const *d) { return d->turnRate < 0.0f ? 0.0f : MAX(d->turnRate, UNIT_TURN_MIN); }
+
 static float get_unit_collision(pathTex_t const *pathtex) {
     int size = 0;
     for (int x = 0; x < pathtex->width; x++) {
@@ -443,7 +461,7 @@ void G_ApplyUnitAbilityTraits(edict_t *ent) {
 static vec3_t G_UnitLaunchOrigin(uint32_t id) { return MAKE(vec3_t, G_UnitAttack1LaunchY(id), -G_UnitAttack1LaunchX(id), G_UnitAttack1LaunchZ(id)); }
 
 /* Initialize the model, movement, vitals and sight for the current form. */
-static void unit_spawn_base(edict_t *self) {
+static void unit_spawn_base(edict_t *self, uint32_t previous_type) {
     G_InitUnitOrders(self);
     G_InitUnitState(self);
     UnitBalance_t const *b = self->data.UnitBalance;
@@ -497,11 +515,11 @@ static void unit_spawn_base(edict_t *self) {
     self->unitinfo.PropWindow = DEG2RAD(d->propWin);
     /* Retail creation hands turnRate unscaled to the turn speed SetUnitTurnSpeed writes (Warcraft III.exe 0xb89d93);
      * it was never set, and the turning code read the row instead, so the native changed nothing. */
-    self->unitinfo.TurnSpeed = d->turnRate;
+    self->unitinfo.TurnSpeed = unit_turn_rate(d);
     /* Warcraft object data owns model altitude.  Keep the mutable current
      * height separate from terrain support so SetUnitFlyHeight can change it
      * without losing the unit type's authored moveHeight/default. */
-    self->unitinfo.FlyHeight = d->moveHeight;
+    self->unitinfo.FlyHeight = G_UnitFlyHeight(d);
     self->runtime.sight_radius.day = b->sightRadius;
     self->runtime.sight_radius.night = b->nightSightRadius;
     self->runtime.acquisition_range = G_DefaultAcquisitionRange(self);
@@ -514,9 +532,11 @@ static void unit_spawn_base(edict_t *self) {
     }
     self->svflags |= SVF_MONSTER;
     G_CreepGuardInit(self);
-    /* Clearing umvt leaves the unit's speed intact. Apply the same movement lock as buildings without
-     * giving a ward or other stationary unit a building's collision domain. */
-    if ((self->runtime.flags & UNIT_BALANCE_BUILDING) || M_UnitMoveDisabled(self)) self->aiflags |= AI_IMMOBILE;
+    if (self->runtime.flags & UNIT_BALANCE_BUILDING) self->aiflags |= AI_IMMOBILE;
+    /* Fix (#2939): a map's type with speed and an empty movement type walks, straight through terrain, buildings and
+     * units, as 1.29.2's did (tools/parity/probes/no-movement-type.j). It was locked like a building. */
+    S_MoveFreeWalker(self, previous_type);
+    G_ActorRestoreSkill(self, BZ_AMOV); /* a morph's: 1.29.2's Bear Form moved again (remove-move-morph.j, #2939) */
     /* Fix (#2900): a type without base speed (wards, the Forgotten One's tentacle, maps' dummies) has no Move ability
      * in 1.29.2: it refuses moves and keeps its facing, whatever its turnRate (tools/parity/probes/no-move-units.j).
      * Ours took the order and turned the whole ward to its target. */
@@ -539,7 +559,7 @@ static void unit_spawn_base(edict_t *self) {
 static void unit_spawn_combat(edict_t *self) {
     UnitBalance_t const *b = self->data.UnitBalance;
     UnitWeapons_t const *w = self->data.UnitWeapons;
-    self->unit_state->defense_type = FindEnumValue(b->defenseType, defense_type);
+    self->unit_state->defense_type = G_UnitDefenseType(b);
     self->unit_state->armor_value = b->armor;
     /* Heroes carry their base primary attributes.  realHP/realM/realdef already
      * bake in the level-1 attribute bonus, so we just record the base values;
@@ -560,7 +580,7 @@ static void unit_spawn_combat(edict_t *self) {
             G_HeroInitializeProgression(self);
         }
     }
-    self->unit_state->attack1.type = FindEnumValue(w->attack1.attackType, attack_type);
+    self->unit_state->attack1.type = unit_attack_type(&w->attack1);
     self->unit_state->attack1.weapon = FindEnumValue(w->attack1.weaponType, weapon_type);
     self->unit_state->attack1.damageBase = w->attack1.damageBase;
     self->unit_state->attack1.numberOfDice = w->attack1.damageDice;
@@ -581,7 +601,7 @@ static void unit_spawn_combat(edict_t *self) {
 
     /* Keep Attack 2 runtime state parallel with Attack 1 so target selection
      * can activate the authored secondary weapon profile. */
-    self->unit_state->attack2.type = FindEnumValue(w->attack2.attackType, attack_type);
+    self->unit_state->attack2.type = unit_attack_type(&w->attack2);
     self->unit_state->attack2.weapon = FindEnumValue(w->attack2.weaponType, weapon_type);
     self->unit_state->attack2.damageBase = w->attack2.damageBase;
     self->unit_state->attack2.numberOfDice = w->attack2.damageDice;
@@ -628,7 +648,7 @@ static void unit_spawn_combat(edict_t *self) {
 }
 
 void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
-    unit_spawn_base(self);
+    unit_spawn_base(self, previous_type);
     unit_spawn_combat(self);
     /* Only buildings own a footprint pathing texture; a building-derived unit
      * with ubdg=0 keeps its base pathTex in UnitData but moves by collision. */

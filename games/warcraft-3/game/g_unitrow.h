@@ -159,6 +159,10 @@ typedef struct {
     cstring_t  unitClassification;      /* ROC: unit type string; TFT: UnitBalance */
 } UnitData_t;
 
+/* The height a type flies at: its own, no lower than its least one. 1.29.2 made a Footman with umvf 50 and umvh 0 at
+ * 50 (empty-weapon-fields.j, #2939). */
+static inline float G_UnitFlyHeight(UnitData_t const *d) { return d->moveHeight > d->moveFloor ? d->moveHeight : d->moveFloor; }
+
 /* =========================================================================
  * UnitUI.slk
  * =========================================================================*/

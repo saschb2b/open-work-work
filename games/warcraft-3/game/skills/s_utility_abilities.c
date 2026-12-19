@@ -564,7 +564,7 @@ static void ancient_root_commit(edict_t *unit, bool rooted) {
         root->mode = ANCIENT_ROOTED;
     } else {
         S_ReleaseEntangledMineForTree(unit);
-        unit->aiflags &= ~AI_IMMOBILE;
+        S_MoveUnlock(unit);
         unit->runtime.flags &= ~UNIT_BALANCE_BUILDING;
         unit->s.flags &= ~EF_BUILDING;
         unit->movetype = MOVETYPE_STEP;
@@ -639,7 +639,7 @@ static void ancient_root_command(edict_t *clent) {
         root = G_AddAncientRoot(unit);
         root->ability = ancient_root_ability(unit);
         root->unit_type = unit->class_id;
-        root->rooted_defense_type = FindEnumValue(unit->data.UnitBalance->defenseType, defense_type);
+        root->rooted_defense_type = G_UnitDefenseType(unit->data.UnitBalance);
         root->mobile_collision = G_UnitCollision(unit->class_id);
         root->has_mobile_collision = root->mobile_collision > 0.0f;
         root->rooted_collision = unit->collision;
@@ -672,7 +672,7 @@ static void ancient_root_update(edict_t *unit) {
         root = G_AddAncientRoot(unit);
         root->ability = alias;
         root->unit_type = unit->class_id;
-        root->rooted_defense_type = FindEnumValue(unit->data.UnitBalance->defenseType, defense_type);
+        root->rooted_defense_type = G_UnitDefenseType(unit->data.UnitBalance);
         root->mobile_collision = G_UnitCollision(unit->class_id);
         root->has_mobile_collision = root->mobile_collision > 0.0f;
         root->rooted_collision = unit->collision;
@@ -682,7 +682,7 @@ static void ancient_root_update(edict_t *unit) {
     }
     if (root->unit_type != unit->class_id) {
         root->unit_type = unit->class_id;
-        root->rooted_defense_type = FindEnumValue(unit->data.UnitBalance->defenseType, defense_type);
+        root->rooted_defense_type = G_UnitDefenseType(unit->data.UnitBalance);
         root->mobile_collision = G_UnitCollision(unit->class_id);
         root->has_mobile_collision = root->mobile_collision > 0.0f;
         root->rooted_collision = unit->collision;
@@ -703,7 +703,7 @@ static void ancient_root_update(edict_t *unit) {
             unit->unit_state->defense_type = root->rooted_defense_type;
             if (root->has_rooted_collision) unit->collision = root->rooted_collision;
         } else {
-            unit->aiflags &= ~AI_IMMOBILE;
+            S_MoveUnlock(unit);
             unit->runtime.flags &= ~UNIT_BALANCE_BUILDING;
             unit->s.flags &= ~EF_BUILDING;
             unit->movetype = MOVETYPE_STEP;

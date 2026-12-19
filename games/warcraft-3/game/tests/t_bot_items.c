@@ -100,6 +100,7 @@ static edict_t *bi_hero(float x, uint32_t player) {
     edict_t *hero = bi_unit(BI_HERO, x, player);
     hero->data.UnitAbilities = &abilities;
     hero->data.UnitBalance = &balance;
+    hero->facing = M_PI; /* west, where the halls stand: a portal's cast turns first */
     hero->mana.value = hero->mana.max_value = BI_POOL;
     unit_stand(hero);
     return hero;

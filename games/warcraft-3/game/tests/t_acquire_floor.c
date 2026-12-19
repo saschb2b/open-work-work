@@ -10,9 +10,9 @@
 
 /* The fixture's UnitWeapons has no acquire cell: a non-stock 450 for the Footman, weapons on. */
 static char const aqf_weapons[] =
-    "ID;PWXL;N;EBB;Y2;X3\n"
-    "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\n"
-    "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K450\nC;Y2;X3;K1\nE\n";
+    "ID;PWXL;N;EBB;Y2;X4\n"
+    "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\nC;Y1;X4;K\"dice1\"\n"
+    "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K450\nC;Y2;X3;K1\nC;Y2;X4;K1\nE\n";
 
 TEST(wc3_acquire_floor, a_range_of_50_or_less_is_refused) {
     slkTestData_t *rows = parse_slk_string(aqf_weapons), *old = G_SetSLKRows("UnitWeapons", rows);

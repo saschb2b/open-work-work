@@ -1377,7 +1377,7 @@ static float destroyer_morph_progress(edict_t const *unit) {
 static void destroyer_morph_end(edict_t *unit) {
     if (!unit) return;
     G_AddUnitAnimationProperties(unit, "alternate", true);
-    unit->unitinfo.FlyHeight = unit->data.UnitData ? unit->data.UnitData->moveHeight : 0.0f;
+    unit->unitinfo.FlyHeight = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
     unit_stand(unit);
 }
 
@@ -1386,7 +1386,7 @@ static void destroyer_morph_think(edict_t *unit) {
     float const rise = MAX(0.0f, MIN(1.0f,
         (progress - DESTROYER_MORPH_GROUND_PROGRESS) /
         (1.0f - DESTROYER_MORPH_GROUND_PROGRESS)));
-    float const height = unit->data.UnitData ? unit->data.UnitData->moveHeight : 0.0f;
+    float const height = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
     if (progress >= DESTROYER_MORPH_GROUND_PROGRESS) {
         /* Adding an animation tag re-resolves the current request. Preserve
          * the Morph clip and frame so the geoset transition does not restart
@@ -1418,7 +1418,7 @@ static void destroyer_form_play_morph(edict_t *unit) {
     morph = unit->animation;
     if (!morph) {
         G_AddUnitAnimationProperties(unit, "alternate", true);
-        unit->unitinfo.FlyHeight = unit->data.UnitData ? unit->data.UnitData->moveHeight : 0.0f;
+        unit->unitinfo.FlyHeight = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
         unit_stand(unit);
         return;
     }

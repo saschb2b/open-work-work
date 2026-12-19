@@ -104,13 +104,18 @@ TEST(wc3_hero_ticks, weapon_and_ground_unit_type_predicates_match_retail) {
     float range = 400.0f;
     unitModification_t melee_mods[] = {
         { .modID = MAKEFOURCC('u','a','e','n'), .type = mod_int, .data = &weaps_one },
+        { .modID = MAKEFOURCC('u','a','1','t'), .type = mod_string, .data = "normal" },
         { .modID = MAKEFOURCC('u','a','1','w'), .type = mod_weaponType, .data = "normal" },
         { .modID = MAKEFOURCC('u','a','1','g'), .type = mod_targetType, .data = "ground" },
+        { .modID = MAKEFOURCC('u','a','1','d'), .type = mod_int, .data = &dice },
     };
     unitModification_t dual_mods[] = {
         { .modID = MAKEFOURCC('u','a','e','n'), .type = mod_int, .data = &weaps_both },
+        { .modID = MAKEFOURCC('u','a','1','t'), .type = mod_string, .data = "normal" },
         { .modID = MAKEFOURCC('u','a','1','w'), .type = mod_weaponType, .data = "normal" },
         { .modID = MAKEFOURCC('u','a','1','g'), .type = mod_targetType, .data = "ground" },
+        { .modID = MAKEFOURCC('u','a','1','d'), .type = mod_int, .data = &dice },
+        { .modID = MAKEFOURCC('u','a','2','t'), .type = mod_string, .data = "pierce" },
         { .modID = MAKEFOURCC('u','a','2','w'), .type = mod_weaponType, .data = "missile" },
         { .modID = MAKEFOURCC('u','a','2','g'), .type = mod_targetType, .data = "air" },
         { .modID = MAKEFOURCC('u','a','2','b'), .type = mod_int, .data = &dmg },
@@ -120,8 +125,10 @@ TEST(wc3_hero_ticks, weapon_and_ground_unit_type_predicates_match_retail) {
     };
     unitModification_t ranged_mods[] = {
         { .modID = MAKEFOURCC('u','a','e','n'), .type = mod_int, .data = &weaps_one },
+        { .modID = MAKEFOURCC('u','a','1','t'), .type = mod_string, .data = "pierce" },
         { .modID = MAKEFOURCC('u','a','1','w'), .type = mod_weaponType, .data = "missile" },
         { .modID = MAKEFOURCC('u','a','1','g'), .type = mod_targetType, .data = "ground,air" },
+        { .modID = MAKEFOURCC('u','a','1','d'), .type = mod_int, .data = &dice },
     };
     unitModification_t unarmed_bldg_mods[] = {
         { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &bldg },

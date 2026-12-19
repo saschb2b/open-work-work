@@ -1272,6 +1272,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         return S_OrderRepair(self, target, 0);
     }
     if (!strcmp(order, "smart")) {
+        if (target == self) return false; /* 1.29.2 refuses it, though not a move at itself (remove-move-morph.j) */
         if (G_IsItem(target)) {
             return G_OrderPickupItem(self, target);
         }

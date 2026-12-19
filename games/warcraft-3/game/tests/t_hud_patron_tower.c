@@ -14,6 +14,7 @@ TEST(wc3_hud_matched, idle_arcane_tower) {
     unit->s.flags |= EF_BUILDING;
     unit->data.UnitBalance = &stationary;
     unit->data.UnitWeapons = &armed;
+    unit->unit_state->attack1.type = ATK_PIERCE;
     unit->data.UnitAbilities = &skills;
     unit_stand(unit);
     gameCommandButton_t buttons[12];

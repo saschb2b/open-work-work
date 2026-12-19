@@ -29,8 +29,10 @@ static inline bool S_IsBuildAbilityCode(uint32_t code) {
            code == MAKEFOURCC('A', 'U', 'b', 'u') || code == MAKEFOURCC('A', 'E', 'b', 'u') ||
            code == BZ_NAGA_BUILD || code == BZ_NEUTRAL_BUILD;
 }
+#define BZ_AMOV MAKEFOURCC('A','m','o','v') // ability id; Move, held through the type's speed, removable by script (s_move_ability.c)
 #define BZ_AATK MAKEFOURCC('A','a','t','k') // ability id; Attack, held through weapsOn, removable by script (s_attack.c)
-void G_ActorRestoreAttack(edict_t *ent); /* s_harvest_lumber.c: a Hero morph's way to give back a removed Attack */
+void G_ActorRestoreSkill(edict_t *ent, uint32_t code); /* s_harvest_lumber.c: a morph gives back a removed Attack or Move */
+#include "s_move_ability.h"
 #define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
 /* Cluster Rockets' channelled waves, which Healing Spray (its derived class) shares: 1.29.2 (build/retail/hspray*.j,
  * crock*.j) lands wave k at EFFECT + FIRST + k * DataB and ends the channel at the last wave + DataB + TAIL. */

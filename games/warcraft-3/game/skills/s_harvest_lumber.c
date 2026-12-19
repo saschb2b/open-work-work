@@ -508,7 +508,9 @@ static bool actor_has_skill(edict_t const *ent, uint32_t code) {
     /* Fix: 1.29.2 gives Attack to every unit whose type enables a weapon (an armed Footman reads Aatk at level 1,
      * tools/parity/probes/remove-attack.j), though no abilList names it. The engine's units had none, so
      * UnitRemoveAbility(u, 'Aatk'), the custom maps' way to disarm a unit, answered false and changed nothing. */
-    if (code == BZ_AATK) return ent->data.UnitWeapons && ent->data.UnitWeapons->attacksEnabled;
+    if (code == BZ_AATK) return S_UnitHasWeapon(ent);
+    /* Fix (#2939): Move belongs to every type with a base speed, a rooted Ancient's too (remove-move.j); it read 0. */
+    if (code == BZ_AMOV) return ent->data.UnitBalance && ent->data.UnitBalance->speed > 0;
     /* Fix (#2786): 1.29.2 grants the innate build ability from non-empty ubui (all six A?bu read 1) and ignores
      * explicit A?bu on units without ubui; removing any A?bu removes all six via BZ_NEUTRAL_BUILD. */
     if (S_IsBuildAbilityCode(code)) return !G_ActorSkillRemoved(ent, BZ_NEUTRAL_BUILD) && S_UnitHasAuthoredBuilds(ent);
@@ -602,6 +604,8 @@ bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
     /* 1.29.2 never gives Attack back: UnitAddAbility(u, 'Aatk') after its removal answered false and the unit stayed
      * unarmed (tools/parity/probes/remove-attack.j). */
     if ((code == BZ_AATK && G_ActorSkillRemoved(ent, code)) || S_IsBuildAbilityCode(code)) return false;
+    /* Nor Move, whether removed or never there, as a tower's and a ward's (remove-move.j). */
+    if (code == BZ_AMOV) return false;
     G_InitUnitState(ent);
     index = skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), code);
     if (index >= 0) skill_remove(ent->unit_state->overrides.removed, &ARRAY_COUNT(ent->unit_state->overrides.removed), index);
@@ -624,12 +628,12 @@ bool G_ActorAddSkill(edict_t *ent, uint32_t code) {
 }
 
 /* A Hero morph gives back the Attack a script removed, though UnitAddAbility does not: 1.29.2's Demon Hunter without
- * Aatk attacked in its demon form and after it (tools/parity/probes/hero-morphs.j, #1830). */
-void G_ActorRestoreAttack(edict_t *ent) {
-    int32_t const index = skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), BZ_AATK);
+ * Aatk attacked in its demon form and after it (tools/parity/probes/hero-morphs.j, #1830). Any morph gives back Move. */
+void G_ActorRestoreSkill(edict_t *ent, uint32_t code) {
+    int32_t const index = skill_index(ent->unit_state->overrides.removed, ARRAY_COUNT(ent->unit_state->overrides.removed), code);
     if (index < 0) return;
     skill_remove(ent->unit_state->overrides.removed, &ARRAY_COUNT(ent->unit_state->overrides.removed), index);
-    S_EnableAbility(ent, BZ_AATK);
+    S_EnableAbility(ent, code);
     { gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player); if (client) G_InvalidateCommands(client); }
 }
 

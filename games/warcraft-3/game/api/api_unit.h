@@ -117,7 +117,8 @@ uint32_t SetUnitFlyHeight(jass_t *j) {
     float const newHeight = jass_checknumber(j, 2);
     (void)jass_checknumber(j, 3); /* Warsmash currently ignores rate too. */
     if (whichUnit) {
-        whichUnit->unitinfo.FlyHeight = newHeight;
+        /* Fix (#2939): no lower than the type's moveFloor: 1.29.2's Gryphon set to 0 or 50 read 90 (its umvf). */
+        whichUnit->unitinfo.FlyHeight = MAX(newHeight, whichUnit->data.UnitData->moveFloor);
         M_CheckGround(whichUnit);
         if (whichUnit->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
         gi.LinkEntity(whichUnit);
@@ -149,7 +150,7 @@ uint32_t BlzGetUnitZ(jass_t *j) {
 uint32_t SetUnitTurnSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float const speed = fmodf((float)jass_checknumber(j, 2), 2.0f * (float)M_PI);
-    if (whichUnit) whichUnit->unitinfo.TurnSpeed = MAX(speed, 0.001f);
+    if (whichUnit) whichUnit->unitinfo.TurnSpeed = MAX(speed, UNIT_TURN_MIN);
     return 0;
 }
 uint32_t GetUnitTurnSpeed(jass_t *j) {
@@ -195,9 +196,9 @@ uint32_t GetUnitFacing(jass_t *j) {
     if (!whichUnit) {
         return jass_pushnumber(j, 0);
     }
-    float facingAngle = whichUnit->s.angle;
-    jass_pushnumber(j, RAD2DEG(facingAngle));
-    return 1;
+    /* 0 to 360: a unit facing south reads 270 in 1.29.2 (remove-move.j); it read -90. */
+    float const angle = fmodf(RAD2DEG(whichUnit->s.angle), 360.0f);
+    return jass_pushnumber(j, angle < 0.0f ? angle + 360.0f : angle);
 }
 
 uint32_t SetUnitFacing(jass_t *j) {
@@ -349,7 +350,7 @@ uint32_t GetUnitDefaultAcquireRange(jass_t *j) {
 uint32_t GetUnitDefaultTurnSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     /* The type's turnRate (Warcraft III.exe 0x497570), whatever SetUnitTurnSpeed stored; it returned the stored value. */
-    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitData ? whichUnit->data.UnitData->turnRate : 0);
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitData ? MAX(0.0f, whichUnit->data.UnitData->turnRate) : 0);
 }
 uint32_t GetUnitDefaultPropWindow(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -994,7 +995,7 @@ uint32_t IsUnitPaused(jass_t *j) {
 uint32_t SetUnitPathing(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     bool flag = jass_checkboolean(j, 2);
-    if (whichUnit) G_SetUnitFlag(whichUnit, UNIT_FLAG_NO_PATHING, !flag);
+    if (whichUnit) G_SetUnitFlag(whichUnit, UNIT_FLAG_NO_PATHING, !flag || S_UnitWalksFreely(whichUnit));
     return 0;
 }
 uint32_t GetUnitPointValue(jass_t *j) {
@@ -1325,11 +1326,11 @@ static bool api_unit_attack_matches_type(edict_t const *u, uint32_t type) {
 static bool api_unit_id_attack_matches_type(UnitWeapons_t const *w, uint32_t type) {
     extern cstring_t weapon_type[];
     if (!w || !w->attacksEnabled) return false;
-    if ((w->attacksEnabled & 1u) &&
+    if ((w->attacksEnabled & 1u) && w->attack1.damageDice > 0 &&
         api_weapon_matches_unit_type((weaponType_t)FindEnumValue(w->attack1.weaponType, weapon_type),
                                      (uint32_t)w->attack1.targetsAllowed, type))
         return true;
-    if ((w->attacksEnabled & 2u) &&
+    if ((w->attacksEnabled & 2u) && w->attack2.damageDice > 0 &&
         api_weapon_matches_unit_type((weaponType_t)FindEnumValue(w->attack2.weaponType, weapon_type),
                                      (uint32_t)w->attack2.targetsAllowed, type))
         return true;

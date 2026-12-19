@@ -2371,7 +2371,7 @@ void G_PublishMessage(edict_t *actor, GAMEMSGTYPE type, edict_t *target) {
 /* UnitProfile names may be map overrides, so resolve their TRIGSTR token from the active WTS table before presentation. */
 cstring_t G_UnitName(uint32_t id) {
     UnitProfile_t const *profile = G_UnitProfile(id);
-    cstring_t name = profile->name && *profile->name ? profile->name : GetClassName(id);
+    cstring_t name = profile->name ? profile->name : GetClassName(id); /* an emptied unam stays empty (1.29.2, #2939) */
     return G_LevelString(name);
 }
 
