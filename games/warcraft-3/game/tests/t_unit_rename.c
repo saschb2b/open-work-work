@@ -118,7 +118,8 @@ TEST(wc3_unit_rename, script_names_read_back_per_unit) {
 }
 
 /* What a player sees: the boss's info panel title, the Hero's title over its "Level N <type>" line, and both world
- * hover names. A rename of a selected unit dirties that player's cached panel so the next frame resends it. */
+ * hover names (the boss is Neutral Hostile's: another player's unit shows its owner's name, #3011). A rename of a
+ * selected unit dirties that player's cached panel so the next frame resends it. */
 TEST(wc3_unit_rename, info_panel_and_hover_show_script_names) {
     static UnitWeapons_t const weapons = { .attacksEnabled = 3 };
     InfoPanelUnitDetail_t const old_unit = hud.unit;
@@ -138,14 +139,14 @@ TEST(wc3_unit_rename, info_panel_and_hover_show_script_names) {
         "endglobals\n"
         "function main takes nothing returns nothing\n"
         "  local unit hero = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), 'Hpal', 128.0, 0.0, 270.0)\n"
-        "  set boss = CreateUnit(Player(11), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "  set boss = CreateUnit(Player(PLAYER_NEUTRAL_AGGRESSIVE), 'hfoo', 0.0, 0.0, 0.0)\n"
         "  call BlzSetUnitName(boss, \"" RENAME_BOSS "\")\n"
         "  call BlzSetHeroProperName(hero, \"Max Held\")\n"
         "endfunction\n"
         "function rename_boss takes nothing returns nothing\n"
         "  call BlzSetUnitName(boss, \"Herr Wolke\")\n"
         "endfunction\n"));
-    boss = rename_unit(11, MAKEFOURCC('h','f','o','o'), 0);
+    boss = rename_unit(PLAYER_NEUTRAL_AGGRESSIVE, MAKEFOURCC('h','f','o','o'), 0);
     hero = rename_unit(PLAYER_NEUTRAL_PASSIVE, MAKEFOURCC('H','p','a','l'), 0);
     T_NOT_NULL(boss); T_NOT_NULL(hero);
     if (!boss || !hero) return;

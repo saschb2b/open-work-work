@@ -689,8 +689,10 @@ parallel width/stride.
 
 WC3 world hover is presentation-only and remains separate from selection. `client/cl_input.c` ray-picks the world on mouse motion,
 then uses `CL_EntityAllowsWorldHover` under the default `cl_hover_health_only=1` filter. A model, positive snapshot health, and
-selectability are required, together with a name or `EF_HOVER_HEALTH`/`EF_HOVER_MANA`. Names are an independent capability:
-world items and invulnerable units without mana publish names without bar flags. Do not add a second bar-only filter in input.
+selectability are required, together with a name, `EF_HOVER_HEALTH`/`EF_HOVER_MANA` or an overlay category. Names are an
+independent capability: world items and gold mines publish names without bar flags, your own units bars without names, and your
+own invulnerable building neither. Do not add a second bar-only filter in input. What the label says is in
+[hover label](hover-label.md).
 `G_CustomizeEntity` authors the bar bits per client for living, selectable and actively visible units/buildings.
 This stricter visibility check intentionally differs
 from `G_FowPlayerCanSeeEntity`: explored buildings may remain networked while shrouded, but must not expose current HP through hover.
@@ -728,7 +730,7 @@ radius. When `selcircsize` is absent or zero, the selection-circle radius falls 
 if both values are zero.
 
 The displayed name comes from the race/campaign `Units\\*UnitStrings.txt` `Name` field (`unam`), merged into `UnitProfile_t.name`;
-for example, `Units\\NeutralUnitStrings.txt` defines `[nvil] Name=Villager`. `G_CustomizeEntity` interns that text into `CS_GENERAL`
+for example, `Units\\NeutralUnitStrings.txt` defines `[nvil] Name=Villager`. `UI_PublishHoverLabel` interns the label into `CS_GENERAL`
 and sends its 1-based pool index through `entityState_t.name`; the generic `UI_STAT_CONTEXT_NAME` binding resolves that index while
 drawing `LAYER_WORLD_HOVER`. Runtime-created units/buildings may allocate a new pooled name only after a client is already spawned.
 `PF_Confignstring()` therefore delegates to the server-owned `SV_SetConfigString()`, which clears `sv.syncstrings[index]` whenever
@@ -736,8 +738,8 @@ game code changes a configstring and lets `SV_SendClientMessages()` reliably flu
 sync bit set produces the specific regression where pre-existing hover names work but a newly constructed building has an empty hover
 label. Health and mana use the
 corresponding context bindings over the snapshot's compressed stat bytes. A configstring is NUL-terminated on the wire, so its eight
-fixed-width name records use ASCII Unit Separator (`0x1f`) as padding and retain a single final NUL. Each record holds up to 31
-characters. `CL_ParseConfigString` converts the separators back to NULs
+fixed-width name records use ASCII Unit Separator (`0x1f`) as padding and retain a single final NUL. A record holds up to 31
+bytes; a longer text runs on through the next records of the same configstring. `CL_ParseConfigString` converts the separators back to NULs
 after receipt, preserving ordinary fixed-offset C strings for renderer and UI consumers. Embedded NUL records truncate at the first
 name in `MSG_WriteString` and leave later hover names empty.
 

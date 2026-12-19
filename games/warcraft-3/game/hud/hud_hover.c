@@ -121,7 +121,7 @@ void UI_WriteHoverLayout(edict_t *ent) {
             .TileBackground = true),
         .text = MAKE(uiLabel_t,
             .font = GI_FontIndex(&gi, Theme_String("MasterFont", "Fonts\\FRIZQT__.TTF"), HUD_FONT_SIZE),
-            .textalignx = FONT_JUSTIFYCENTER,
+            .textalignx = FONT_JUSTIFYLEFT, /* 1.29.2 starts an owner, a Hero's name and its level at one edge */
             .textaligny = FONT_JUSTIFYMIDDLE),
         .padding_x = 0.008f,
         .padding_y = 0.006f);

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 
 #include "../g_local.h"
+#include "../hud/hover_label.h"
 #include "../skills/s_shadowmeld.h"
 #include "g_strings.h"
 
@@ -30,7 +31,7 @@ static struct {
     uint32_t mask;
 } map_string_cache;
 
-/* Packed 1-based CS_GENERAL indices keyed by FNV-1a of the first ENT_NAME_SLOT_SIZE - 1 bytes.
+/* Packed 1-based CS_GENERAL indices keyed by FNV-1a of the text.
  * Every hit verifies against gi.GetConfigstring so map reloads or test resets never read stale indices. */
 static uint16_t name_cs_cache[NAME_CACHE_SIZE];
 
@@ -44,7 +45,7 @@ static inline uint32_t hash_u32(uint32_t x) {
 
 static uint32_t hash_entity_name(cstring_t name) {
     uint32_t h = 2166136261u;
-    for (size_t i = 0; i < ENT_NAME_SLOT_SIZE - 1 && name[i]; i++)
+    for (size_t i = 0; name[i]; i++)
         h = (h ^ (uint8_t)name[i]) * 16777619u;
     return h;
 }
@@ -54,6 +55,7 @@ void G_ResetStringCaches(void) {
     memset(&map_string_cache, 0, sizeof(map_string_cache));
     memset(name_cs_cache, 0, sizeof(name_cs_cache));
     S_ResetShadowMeldCache();
+    UI_ResetHoverLabels();
 }
 
 static bool map_string_cache_matches(mapInfo_t const *info) {
@@ -153,12 +155,29 @@ static void name_cs_cache_store(uint32_t hash, cstring_t name, uint16_t packed) 
     name_cs_cache[hash & NAME_CACHE_MASK] = packed;
 }
 
-/* Look up or register a display name in the packed CS_GENERAL configstring pool.
- * Each configstring stores ENT_NAMES_PER_CS names of ENT_NAME_SLOT_SIZE bytes each.
+/* The first free run of count slots in one pool string, ENT_NAMES_PER_CS if there is none. */
+static uint32_t name_cs_free_run(cstring_t cs, uint32_t count) {
+    uint32_t run = 0;
+    FOR_LOOP(sub, ENT_NAMES_PER_CS) {
+        run = !cs || !*cs || entity_name_slot_free(cs, sub) ? run + 1 : 0;
+        if (run == count) return sub + 1 - count;
+    }
+    return ENT_NAMES_PER_CS;
+}
+
+/* Look up or register a display name or hover label in the packed CS_GENERAL configstring pool.
+ * Each configstring stores ENT_NAMES_PER_CS slots of ENT_NAME_SLOT_SIZE bytes; a longer text takes consecutive slots of
+ * one string. It was cut after 31 bytes, wherever an UTF-8 character ended.
  * Returns a 1-based packed index (0 = not found / pool full). */
 uint16_t G_NameConfigstring(cstring_t name) {
-    char buf[ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS];
+    char buf[ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS], whole[ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS];
     if (!name || !*name) return 0;
+    if (strlen(name) >= sizeof(whole)) {
+        size_t end = sizeof(whole) - 1;
+        while (end && ((uint8_t)name[end] & 0xc0) == 0x80) end--; /* back to the start of a UTF-8 character */
+        memcpy(whole, name, end), whole[end] = '\0';
+        name = whole;
+    }
     uint32_t const hash = hash_entity_name(name);
     uint32_t pos = hash & NAME_CACHE_MASK;
     FOR_LOOP(probe, NAME_CACHE_SIZE) {
@@ -167,27 +186,30 @@ uint16_t G_NameConfigstring(cstring_t name) {
         if (name_cs_slot_matches(cur, name)) return cur;
         pos = (pos + 1u) & NAME_CACHE_MASK;
     }
-    for (uint32_t slot = 0; slot < CS_MAX_NAMES / ENT_NAMES_PER_CS; slot++) {
-        uint32_t idx = CS_GENERAL + slot;
-        cstring_t cs = gi.GetConfigstring(idx);
-        for (uint32_t sub = 0; sub < ENT_NAMES_PER_CS; sub++) {
-            cstring_t entry = cs ? cs + sub * ENT_NAME_SLOT_SIZE : NULL;
-            if (entry && !entity_name_slot_empty(entry)) {
-                if (entity_name_slot_equals(entry, name)) {
-                    uint16_t const packed = (uint16_t)(slot * ENT_NAMES_PER_CS + sub + 1u);
-                    name_cs_cache_store(hash, name, packed);
-                    return packed;
-                }
-                continue;
-            }
-            entity_name_pool_prepare(buf, cs);
-            entity_name_slot_store(buf, sub, name);
-            gi.configstring(idx, buf);
+    uint32_t const count = entity_name_slot_count(name);
+    uint32_t free_at = CS_MAX_NAMES;
+    FOR_LOOP(slot, CS_MAX_NAMES / ENT_NAMES_PER_CS) {
+        cstring_t const cs = gi.GetConfigstring(CS_GENERAL + slot);
+        if (free_at == CS_MAX_NAMES) {
+            uint32_t const sub = name_cs_free_run(cs, count);
+            if (sub < ENT_NAMES_PER_CS) free_at = slot * ENT_NAMES_PER_CS + sub;
+        }
+        if (!cs || !*cs) continue;
+        FOR_LOOP(sub, ENT_NAMES_PER_CS) {
+            cstring_t const entry = cs + sub * ENT_NAME_SLOT_SIZE;
+            if (entity_name_slot_empty(entry) || !entity_name_slot_equals(entry, name)) continue;
             uint16_t const packed = (uint16_t)(slot * ENT_NAMES_PER_CS + sub + 1u);
             name_cs_cache_store(hash, name, packed);
             return packed;
         }
     }
-    fprintf(stderr, "G_NameConfigstring: pool full for \"%s\"\n", name);
-    return 0;
+    if (free_at == CS_MAX_NAMES) {
+        fprintf(stderr, "G_NameConfigstring: pool full for \"%s\"\n", name);
+        return 0;
+    }
+    entity_name_pool_prepare(buf, gi.GetConfigstring(CS_GENERAL + free_at / ENT_NAMES_PER_CS));
+    entity_name_slot_store(buf, free_at % ENT_NAMES_PER_CS, name);
+    gi.configstring(CS_GENERAL + free_at / ENT_NAMES_PER_CS, buf);
+    name_cs_cache_store(hash, name, (uint16_t)(free_at + 1u));
+    return (uint16_t)(free_at + 1u);
 }

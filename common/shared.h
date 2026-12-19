@@ -817,7 +817,8 @@ typedef enum {
 } entity_event_t;
 
 /* Packing layout for entityState_t.name.
- * CS_MAX_NAMES names total, ENT_NAMES_PER_CS per CS_GENERAL slot, ENT_NAME_SLOT_SIZE bytes each.
+ * CS_MAX_NAMES names total, ENT_NAMES_PER_CS per CS_GENERAL slot, ENT_NAME_SLOT_SIZE bytes each. A longer text runs on
+ * through the next slots of the same configstring and is read from its first slot to the first separator.
  * Wire slots use ASCII Unit Separator padding because configstrings cannot carry embedded NULs. The client restores separators
  * to NULs after receipt. Decode: i = name-1; slot = i/ENT_NAMES_PER_CS; sub = i%ENT_NAMES_PER_CS. */
 #define CS_MAX_NAMES        256
@@ -830,10 +831,19 @@ typedef enum {
 
 static inline bool entity_name_slot_empty(cstring_t slot) { return !*slot || (uint8_t)*slot == ENT_NAME_SEPARATOR; }
 
+/* Slots a text takes, its separator included: 31 bytes fit one slot, 32 need a second for the separator. */
+static inline uint32_t entity_name_slot_count(cstring_t name) { return (uint32_t)(strlen(name) / ENT_NAME_SLOT_SIZE + 1); }
+
+/* A slot no text uses. A text that fills its slot to the last byte has its separator in the next one, which looks empty
+ * by its own first byte but is taken. */
+static inline bool entity_name_slot_free(cstring_t pool, uint32_t sub) {
+    cstring_t const slot = pool + sub * ENT_NAME_SLOT_SIZE;
+    return entity_name_slot_empty(slot) && (!sub || entity_name_slot_empty(slot - 1));
+}
+
 static inline bool entity_name_slot_equals(cstring_t slot, cstring_t name) {
-    size_t slot_len = 0, name_len = MIN(strlen(name), ENT_NAME_SLOT_SIZE - 1);
-    while (slot_len < ENT_NAME_SLOT_SIZE - 1 && slot[slot_len] && (uint8_t)slot[slot_len] != ENT_NAME_SEPARATOR) slot_len++;
-    return slot_len == name_len && !memcmp(slot, name, name_len);
+    size_t const len = strlen(name);
+    return !strncmp(slot, name, len) && entity_name_slot_empty(slot + len);
 }
 
 static inline void entity_name_pool_prepare(string_t pool, cstring_t current) {
@@ -843,10 +853,11 @@ static inline void entity_name_pool_prepare(string_t pool, cstring_t current) {
         memcpy(pool, current, strnlen(current, ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS - 1));
 }
 
+/* Writes the text and its separator; the caller has checked that its slots are free and inside the pool. */
 static inline void entity_name_slot_store(string_t pool, uint32_t sub, cstring_t name) {
     string_t slot = pool + sub * ENT_NAME_SLOT_SIZE;
-    size_t len = MIN(strlen(name), ENT_NAME_SLOT_SIZE - 1);
-    memset(slot, ENT_NAME_SEPARATOR, ENT_NAME_SLOT_SIZE);
+    size_t const room = (ENT_NAMES_PER_CS - sub) * ENT_NAME_SLOT_SIZE - 1, len = MIN(strlen(name), room);
+    memset(slot, ENT_NAME_SEPARATOR, MIN(entity_name_slot_count(name) * ENT_NAME_SLOT_SIZE, room));
     memcpy(slot, name, len);
     pool[ENT_NAME_SLOT_SIZE * ENT_NAMES_PER_CS - 1] = '\0';
 }

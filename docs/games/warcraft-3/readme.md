@@ -107,6 +107,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Warcraft III Data Version History](data-version-history.md): selected units and ability changes added after the 1.07 TFT baseline.
 - [Terrain Deformation](terrain-deformation.md)
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)
+- [The Label Over A Unit Under The Cursor](hover-label.md): who reads an owner, a name, a level or nothing.
 - [Harvest timing](harvest-timing.md)
 - [Haunted and Entangled Gold Mine income](haunted-and-entangled-mine-income.md): when an Acolyte's or a Wisp's gold
   comes in.

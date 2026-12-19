@@ -5987,7 +5987,7 @@ TEST(wc3_api, customize_entity_publishes_gold_mine_hover_value) {
     entityState_t state = { .number = 7, .model = 11 };
     edict_t ent = {
         .svflags = SVF_MONSTER,
-        .s = { .player = 3, .flags = EF_RESOURCE_SOURCE },
+        .s = { .player = 3, .flags = EF_RESOURCE_SOURCE | EF_BUILDING },
         .resources = 12500,
         .unit_flags = UNIT_FLAG_INVULNERABLE,
     };
@@ -6030,10 +6030,11 @@ TEST(wc3_api, customize_entity_publishes_overlay_parent_gold) {
     T_EQ(state.hover_value, 4501);
 }
 
-/* Retail world hover shows the health bar only, never a mana bar. */
+/* Retail world hover shows the health bar only, never a mana bar, and none on an invulnerable building. An invulnerable
+ * unit keeps its bar (wc3_hover_label.only_invulnerable_buildings_lose_the_bar). */
 TEST(wc3_api, customize_entity_hides_invulnerable_health_and_never_shows_mana) {
     entityState_t state = { .number = 7, .model = 11 };
-    edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = 3 } };
+    edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = 3, .flags = EF_BUILDING } };
     ent.health.value = 100.0f;
     ent.mana.max_value = 80.0f;
     G_SetUnitFlag(&ent, UNIT_FLAG_INVULNERABLE, true);

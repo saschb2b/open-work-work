@@ -66,6 +66,7 @@ nav:
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md
         - Using An Item From A Script: games/warcraft-3/script-item-use.md
         - What A Carried Item Aims At: games/warcraft-3/item-aims.md
+        - The Label Over A Unit Under The Cursor: games/warcraft-3/hover-label.md
         - Random Item Natives: games/warcraft-3/random-item-natives.md
         - Breakable Destructables: games/warcraft-3/breakable-destructables.md
         - UI System: games/warcraft-3/architecture/ui.md

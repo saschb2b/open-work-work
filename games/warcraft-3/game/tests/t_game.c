@@ -1003,7 +1003,7 @@ static void hover_test_write(pfWriteType_t type, void const *value) {
             *frame->text && strcmp(frame->text, "COLON_GOLD");
         if (frame->flags.type == FT_NAMETAG && frame->buffer.size == sizeof(uiNameTag_t)) {
             uiNameTag_t const *tag = frame->buffer.data;
-            hover_name_centered = frame->points.x[FPP_MID].used;
+            hover_name_centered = frame->points.x[FPP_MID].used && tag->text.textalignx == FONT_JUSTIFYLEFT;
             hover_name_short = tag->padding_y == 0.006f;
             hover_name_chained = frame->points.y[FPP_MAX].used &&
                 frame->points.y[FPP_MAX].targetPos == FPP_MIN &&
