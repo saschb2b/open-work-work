@@ -1,0 +1,11 @@
+# The script of input-no-shadow.j at 1024x768: unit types without a shadow.
+wait 2; move 512 60
+console s1; wait 2.5; shot s01
+console s2; wait 2.5; shot s02
+console s3; wait 2.5; shot s03
+console s4; wait 2.5; shot s04
+console s5; wait 2.5; shot s05
+console s6; wait 2.5; shot s06
+console s7; wait 6; shot s07
+console s8; wait 0.4; shot s08a; wait 0.5; shot s08b; wait 0.5; shot s08c; wait 0.5; shot s08d; wait 0.5; shot s08e; wait 1; shot s08f
+wait 2; console s9; wait 0.4; shot s09a; wait 0.5; shot s09b; wait 0.5; shot s09c; wait 0.5; shot s09d; wait 0.5; shot s09e; wait 1; shot s09f
