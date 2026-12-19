@@ -3,7 +3,8 @@
  * t_spell_refusal.c - a click a unit-target spell refuses shows 1.29.2's CommandStrings [Errors] line and keeps the
  * targeting cursor (issue #1211). Measured in 1.29.2 by clicking each target with the spell's hotkey armed
  * (docs/games/warcraft-3/spell-target-refusals.md). The ability rows carry the stock targs of Storm Bolt, Entangling
- * Roots, Holy Light, Death Coil and Healing Wave under the test's own rawcodes.
+ * Roots, Holy Light, Death Coil, Healing Wave, Unsummon Building and Sacrifice under the test's own
+ * rawcodes.
  */
 #include "test.h"
 #include "t_utils.h"
@@ -18,7 +19,7 @@ void free_slk_rows(slkTestData_t *rows);
 #define SREF(a, b, c, d) MAKEFOURCC(a, b, c, d)
 
 static char const sref_abilities[] =
-    "ID;PWXL;N;E\nB;X5;Y9;D0\n"
+    "ID;PWXL;N;E\nB;X5;Y11;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\n"
     "C;X1;Y2;K\"A1SB\"\nC;X2;K\"AHtb\"\nC;X3;K1\nC;X4;K\"air,ground,debris,enemy,neutral,organic\"\nC;X5;K600\n"
     "C;X1;Y3;K\"A1ER\"\nC;X2;K\"AEer\"\nC;X3;K1\nC;X4;K\"ground,enemy,neutral,organic\"\nC;X5;K800\n"
@@ -27,7 +28,9 @@ static char const sref_abilities[] =
     "C;X1;Y6;K\"A1HW\"\nC;X2;K\"AOhw\"\nC;X3;K1\nC;X4;K\"air,ground,friend,self,vuln,invu,organic\"\nC;X5;K700\n"
     "C;X1;Y7;K\"ACmi\"\nC;X2;K\"ACmi\"\nC;X3;K1\nC;X4;K\"_\"\n"
     "C;X1;Y8;K\"A1CH\"\nC;X2;K\"ANch\"\nC;X3;K1\nC;X4;K\"air,ground,nonhero,enemy,neutral,organic\"\nC;X5;K700\n"
-    "C;X1;Y9;K\"A1WB\"\nC;X2;K\"Aweb\"\nC;X3;K1\nC;X4;K\"air,enemy,neutral\"\nC;X5;K500\nE\n";
+    "C;X1;Y9;K\"A1WB\"\nC;X2;K\"Aweb\"\nC;X3;K1\nC;X4;K\"air,enemy,neutral\"\nC;X5;K500\n"
+    "C;X1;Y10;K\"A1UN\"\nC;X2;K\"Auns\"\nC;X3;K1\nC;X4;K\"structure,player\"\nC;X5;K0\n"
+    "C;X1;Y11;K\"A1LM\"\nC;X2;K\"Alam\"\nC;X3;K1\nC;X4;K\"structure,player\"\nC;X5;K0\nE\n";
 
 static char sref_text[256]; /* the last command error line written to the player */
 static bool sref_armed;     /* the layer byte of the command error was the last header byte */
@@ -217,6 +220,49 @@ TEST(wc3_spell_refusal, air_only_web_and_the_undead_lines) {
     ghoul = sref_unit(0, TARG_GROUND);
     ghoul->script_unit_types |= 1u << 14;
     T_STREQ(sref_click(&w, "A1DC", ghoul), "Already at full health.");
+    sref_end(&w);
+}
+
+/* #2837, measured with unsummon-race.j: Unsummon Building takes a building of race undead only, whatever the caster's
+ * race, and each other click has its own line. It took every owned building and refused the rest in silence. */
+static UnitData_t const sref_undead_data = { .race = STR_UNDEAD }, sref_human_data = { .race = STR_HUMAN };
+
+static edict_t *sref_building(uint32_t owner, UnitData_t const *data) {
+    edict_t *building = sref_unit(owner, TARG_STRUCTURE);
+    building->data.UnitData = data, building->collision = 64.0f;
+    return building;
+}
+
+TEST(wc3_spell_refusal, unsummon_names_each_refused_target) {
+    srefWorld_t w = sref_begin(SREF('A','1','U','N'));
+    edict_t *farm = sref_building(0, &sref_human_data), *busy = sref_building(0, &sref_undead_data);
+    edict_t *unfinished = sref_building(0, &sref_undead_data);
+    w.hero->data.UnitData = &sref_human_data, w.hero->movetype = MOVETYPE_STEP, w.hero->unitinfo.MoveSpeed = 270.0f;
+    T_STREQ(sref_click(&w, "A1UN", farm), "Must target an Undead building.");
+    farm->script_unit_types |= 1u << 14; /* UnitAddType(UNIT_TYPE_UNDEAD) does not change the race */
+    T_STREQ(sref_click(&w, "A1UN", farm), "Must target an Undead building.");
+    T_STREQ(sref_click(&w, "A1UN", sref_unit(0, TARG_GROUND)), "Must target a building.");
+    T_STREQ(sref_click(&w, "A1UN", w.hero), "Must target a building.");
+    T_STREQ(sref_click(&w, "A1UN", NULL), "Must target a building.");
+    T_STREQ(sref_click(&w, "A1UN", sref_building(1, &sref_undead_data)), "Unable to target enemy units.");
+    unit_addstatus(busy, "Buns", 1);
+    T_STREQ(sref_click(&w, "A1UN", busy), "Target is being unsummoned.");
+    T_ASSERT(G_StartUndeadConstruction(sref_unit(0, TARG_GROUND), unfinished)); /* another worker's site */
+    T_STREQ(sref_click(&w, "A1UN", unfinished), "That building is currently under construction.");
+    G_StopConstruction(unfinished);
+    T_STREQ(sref_click(&w, "A1UN", sref_building(0, &sref_undead_data)), "");
+    T_ASSERT(w.player->client->menu.on_entity_selected == NULL); /* taken: the cursor is gone */
+    sref_end(&w);
+}
+
+/* The Acolyte's Sacrifice, the other building-only spell of the same card: a building that is no Sacrificial Pit and the
+ * ground ask for the pit, a unit asks for a building (#2837). The unit and the building were refused in silence, and the
+ * ground asked for a unit. */
+TEST(wc3_spell_refusal, sacrifice_asks_for_the_pit) {
+    srefWorld_t w = sref_begin(SREF('A','1','L','M'));
+    T_STREQ(sref_click(&w, "A1LM", sref_building(0, &sref_undead_data)), "Must target a Sacrificial Pit.");
+    T_STREQ(sref_click(&w, "A1LM", sref_unit(0, TARG_GROUND)), "Must target a building.");
+    T_STREQ(sref_click(&w, "A1LM", NULL), "Must target a Sacrificial Pit.");
     sref_end(&w);
 }
 

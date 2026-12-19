@@ -1,6 +1,6 @@
 [Errors]
 Nofood=Build more Farms to continue unit production.,Build more Burrows to continue unit production.,Summon more Ziggurats to continue unit production.,Create more Moon Wells to continue unit production.
-UnderConstruction=That building is currently under construction.
+Underconstruction=That building is currently under construction.
 Cantfindcorpse=There are no usable corpses nearby.
 Targetblightedmine=Must target a Haunted Gold Mine.
 Targetgoldmine=Must target a Gold Mine.
@@ -44,6 +44,10 @@ Notneutral=Unable to target neutral units.
 Targetair=Must target an air unit.
 Targethero=Must target a Hero.
 Resistantskin=This unit has Resistant Skin.
+Targetstructure=Must target a building.
+Targetpit=Must target a Sacrificial Pit.
+Undeadbuilding=Must target an Undead building.
+Notunsummoned=Target is being unsummoned.
 TestTrigstr=TRIGSTR_0
 Herodeath=%s the %s (level %d) has fallen.,%s the %s (level %d) has been slain.,%s the %s (level %d) has been killed.,%s the %s (level %d) has fallen.
 [Acan]

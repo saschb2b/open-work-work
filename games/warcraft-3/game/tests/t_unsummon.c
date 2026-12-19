@@ -25,6 +25,8 @@ void free_slk_rows(slkTestData_t *rows);
     "C;Y2;X5;K\"15\"\nC;Y2;X6;K\"0\"\nC;Y2;X7;K\"0\"\n" \
     "C;Y2;X8;K\"0.25\"\nC;Y2;X9;K\"80\"\nE\n"
 
+static UnitData_t const uns_undead = { .race = STR_UNDEAD }; /* the race Unsummon takes (#2837) */
+
 typedef struct {
     slkTestData_t *rows, *old;
     edict_t *caster, *building, *enemy_bldg, *unit;
@@ -51,6 +53,7 @@ static void uns_setup(unsFix_t *fix) {
     fix->enemy_bldg->svflags |= SVF_MONSTER; fix->unit->svflags |= SVF_MONSTER;
     fix->caster->targtype = fix->unit->targtype = TARG_GROUND;
     fix->building->targtype = fix->enemy_bldg->targtype = TARG_STRUCTURE;
+    fix->building->data.UnitData = fix->enemy_bldg->data.UnitData = &uns_undead;
     fix->building->data.UnitBalance = &fix->bldg_bal;
     fix->enemy_bldg->data.UnitBalance = &fix->bldg_bal;
     fix->unit->data.UnitBalance = &fix->unit_bal;
@@ -373,6 +376,28 @@ TEST(wc3_spell, unsummon_rejects_invalid_targets_without_mana_spend) {
     uns_done(&fix);
 }
 
+/* #2837: 1.29.2 took a custom Farm of race undead and refused a custom Ziggurat of race human, for an Acolyte, a
+ * Peasant, a Peon and an Ogre Warrior alike: the building's own race decides. Any owned building was taken. */
+TEST(wc3_spell, unsummon_takes_buildings_of_race_undead_only) {
+    static cstring_t const others[] = { STR_HUMAN, STR_ORC, STR_NIGHTELF, STR_NAGA, STR_DEMON, STR_CREEPS, STR_OTHER, NULL };
+    unsFix_t fix;
+    UnitData_t race = { .race = NULL }, caster = { .race = NULL };
+
+    uns_setup(&fix);
+    fix.building->data.UnitData = &race;
+    fix.caster->data.UnitData = &caster;
+    FOR_LOOP(i, sizeof(others) / sizeof(*others)) {
+        race.race = caster.race = others[i];
+        T_ASSERT(!unit_issuetargetorder(fix.caster, "unsummon", fix.building));
+        T_EQ(G_UnitStatusLevel(fix.building, BZ_BUNS), 0);
+        T_FEQ(fix.caster->mana.value, 100, 0.001f);
+    }
+    race.race = STR_UNDEAD, caster.race = STR_HUMAN;
+    T_ASSERT(unit_issuetargetorder(fix.caster, "unsummon", fix.building));
+    T_EQ(G_UnitStatusLevel(fix.building, BZ_BUNS), 1);
+    uns_done(&fix);
+}
+
 TEST(wc3_spell, unsummon_reports_under_construction_from_command_strings) {
     unsFix_t fix;
     float mana;
@@ -384,7 +409,7 @@ TEST(wc3_spell, unsummon_reports_under_construction_from_command_strings) {
     mana = fix.caster->mana.value;
     T_ASSERT(!S_CastUnitTargetSpell(fix.caster, BZ_AUNS, fix.building));
     T_FEQ(fix.caster->mana.value, mana, 0.001f);
-    T_STREQ(G_ResolveCommandErrorText(fix.client, "UnderConstruction"),
+    T_STREQ(G_ResolveCommandErrorText(fix.client, "Underconstruction"),
             "That building is currently under construction.");
     T_STREQ(fix.client->message.lines[0].text, "");
     G_StopConstruction(fix.building);
