@@ -1,4 +1,36 @@
 /* Included by online_gameplay.h in the opt-in EOS test executable. */
+
+/* One home for the guest worker's two processes: test_home.c deliberately gives unrelated processes different ones.
+ * The Linux SDK keeps its Device ID under XDG_DATA_HOME, which test_home.c points at a folder of the process too. Only
+ * the engine's home used to be shared, so the restarted guest had its token but signed in as a new Product User ID,
+ * and the host refused its P2P request. Runs before Online_Begin, which is when the SDK reads the variable. */
+static bool Online_LiveHome(void) {
+    cstring_t home = getenv("OWW_EOS_TEST_HOME");
+    if (!home || !*home || SDL_setenv("XDG_DATA_HOME", home, 1)) return false;
+    FS_SetHomeDirectory(home);
+    return !strcmp(home, FS_HomePath());
+}
+
+/* The host admits only the Product User ID it holds, so a restarted guest that signed in as someone else can never
+ * rejoin: name both here instead of waiting for the 180-second deadline. */
+static bool Online_LiveSameGuest(bool returning) {
+    char id[EOS_PRODUCTUSERID_MAX_LENGTH + 1], kept[sizeof(id)] = "";
+    int32_t size = sizeof(id);
+    PATHSTR path;
+    if (!Online_Result("read guest identity", EOS_ProductUserId_ToString(online.user, id, &size))) return false;
+    FS_UserPath("eos-guest.txt", path, sizeof(path));
+    FILE *file = fopen(path, returning ? "r" : "w");
+    if (!file) {
+        fprintf(stderr, "EOS rejoin: cannot open %s\n", path);
+        return false;
+    }
+    bool const done = returning ? fgets(kept, sizeof(kept), file) != NULL : fputs(id, file) >= 0;
+    if (fclose(file) || !done) return false;
+    if (!returning || !strcmp(id, kept)) return true;
+    fprintf(stderr, "EOS rejoin: the restarted guest signed in as %s, but the host holds %s\n", id, kept);
+    return false;
+}
+
 static bool Online_LiveRejoin(void) {
     extern menuImport_t mi; /* the browser's actual client callbacks, filled by M_GetAPI */
     clRejoin_t saved;

@@ -134,6 +134,8 @@ static bool Online_LiveRun(cstring_t role, cstring_t room, cstring_t map) {
     EOS_P2P_GetRelayControlOptions control = { .ApiVersion = EOS_P2P_GETRELAYCONTROL_API_LATEST };
     if (!Online_Result("read relay policy", EOS_P2P_GetRelayControl(online.p2p, &control, &policy)) ||
         policy != (relay ? EOS_RC_ForceRelays : EOS_RC_AllowRelays)) return false;
+    if ((!strcmp(role, "game-drop-guest") || !strcmp(role, "game-return-guest")) &&
+        !Online_LiveSameGuest(!strcmp(role, "game-return-guest"))) return false;
     if (!strncmp(role, "game-", 5)) return Online_LiveGameRun(role, room);
 
     if (host) {
@@ -213,14 +215,9 @@ void Online_Acceptance_f(void) {
                 "game-survivor|game-crash-guest|game-rejoin-host|game-drop-guest|game-return-guest|local> <unique-room-name>\n");
         exit(1);
     }
-    if (!strcmp(role, "game-drop-guest") || !strcmp(role, "game-return-guest")) {
-        /* test_home.c deliberately gives unrelated processes different homes. */
-        cstring_t home = getenv("OWW_EOS_TEST_HOME");
-        FS_SetHomeDirectory(home);
-        if (!home || !*home || strcmp(home, FS_HomePath())) {
-            fprintf(stderr, "EOS rejoin needs the guest worker's private home\n");
-            exit(1);
-        }
+    if ((!strcmp(role, "game-drop-guest") || !strcmp(role, "game-return-guest")) && !Online_LiveHome()) {
+        fprintf(stderr, "EOS rejoin needs the guest worker's private home\n");
+        exit(1);
     }
     snprintf(map, sizeof(map), "%s", map_path);
     if (SDL_InitSubSystem(SDL_INIT_TIMER) != 0 || !SDL_AddTimer(ONLINE_LIVE_TIMEOUT, Online_LiveWatchdog, NULL)) {

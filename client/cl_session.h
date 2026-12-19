@@ -21,6 +21,7 @@ bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg);
 void CL_ParseSaveOffer(sizeBuf_t *msg, bool fetch);
 bool CL_ReceivedReplay(void);
 void CL_MapTransferReset(void);
+void CL_MapTransferSession(void);
 
 /* Loading screen (cl_view.c): the status text shows its alternate string (the frame's tooltip) while this client
  * waits, either for a key press (cl_loading_wait) or, in a multiplayer game, for the others to finish loading. */

@@ -492,7 +492,9 @@ code/fixture behavior, not the live acceptance rows below.
 
 This fork's `.github/workflows/ci.yml` has no EOS job (2026-12-07); this
 section records upstream OpenRealm's, which the same Actions configuration
-would serve. Upstream's `CI` workflow added an EOS job on main/tag pushes and same-repository PRs.
+would serve. This fork ran the two guest-recovery scenarios and the EOS-enabled
+full suite by hand on 2026-12-19 ([results](internet-rejoin.md#live-guest-recovery)).
+Upstream's `CI` workflow added an EOS job on main/tag pushes and same-repository PRs.
 It fetches the same pinned private SDK and restricted player secrets as release
 builds, then runs `make EOS=1 TEST_JOBS=4 test` in the published Linux CI image.
 Fork PRs retain the SDK-free jobs; they cannot access these secrets. This job
