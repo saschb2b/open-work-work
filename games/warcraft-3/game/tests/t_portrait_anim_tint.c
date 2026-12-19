@@ -17,11 +17,13 @@ static char pat_onclick[64];
 static color32_t pat_color;
 static uint32_t pat_model;
 static uint32_t pat_frames;
+static uiFrame_t pat_frame;
 
 static void pat_write(pfWriteType_t type, void const *data) {
     uiFrame_t const *frame = data;
     if (type != PF_UIFRAME || !frame || frame->flags.type != FT_PORTRAIT) return;
     pat_frames++;
+    pat_frame = *frame;
     pat_model = frame->tex.index;
     pat_color = frame->color;
     strlcpy(pat_anim, frame->text ? frame->text : "", sizeof(pat_anim));
@@ -69,6 +71,12 @@ TEST(wc3_portrait_anim_tint, portrait_carries_animation_properties_and_vertex_co
     T_EQ(pat_model, 77u);
     T_STREQ(pat_anim, "Portrait");
     T_EQ(pat_color.r, 255); T_EQ(pat_color.g, 255); T_EQ(pat_color.b, 255); T_EQ(pat_color.a, 255);
+
+    /* The rectangle 1.29.2 draws at 1024x768, 1600x1200 and 1920x1080, seen with empty console art (#2895). */
+    T_EQ(pat_frame.points.x[FPP_MIN].offset, (int16_t)(0.207f * UI_FRAMEPOINT_SCALE));
+    T_EQ(pat_frame.points.y[FPP_MIN].offset, (int16_t)(-0.484f * UI_FRAMEPOINT_SCALE));
+    T_FEQ(pat_frame.size.width, 0.090f, 0.0001f);
+    T_FEQ(pat_frame.size.height, 0.0855f, 0.0001f);
 
     /* Tiered building animProps ("upgrade,first") travels in portrait animation text. */
     unit->animation_props = G_InternAnimationName("upgrade,first");

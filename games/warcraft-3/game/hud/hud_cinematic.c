@@ -9,6 +9,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_portrait.h"
 #include "cinematic_layers.h"
 #include "hud_parts.h"
 #include "hud_utils.h"
