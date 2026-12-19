@@ -59,9 +59,9 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 background music, `Music.slk`/skin lookup, `svc_music`, optional FFmpeg streaming | [docs/games/warcraft-3/music.md](games/warcraft-3/music.md) |
 | WC3 Phoenix summon, Phoenix Fire, self-damage, Egg rebirth and verification | [docs/games/warcraft-3/phoenix.md](games/warcraft-3/phoenix.md) |
 | WC3 Naga Sea Witch Tornado summon, damage/slow/spin/wander and lifecycle | [docs/games/warcraft-3/tornado.md](games/warcraft-3/tornado.md) |
-| WC3 MDX material filter ordering, layered composition, draw order of blended layers, particles, ribbons and weather in the world and in portraits, flat (XY quad) particles, line emitters, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
+| WC3 MDX material filter ordering, layered composition, draw order of blended layers, particles, ribbons and weather in the world and in portraits, flat (XY quad) particles, line emitters, light on scaled and bent bones, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
 | WC3 race-specific area targeting decal and transient green object preview | [docs/games/warcraft-3/area-targeting-preview.md](games/warcraft-3/area-targeting-preview.md) |
-| WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals, `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
+| WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals (blood, footprints; blending, direction), `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
 | WC3 custom doodad `.w3d` models, animation ownership and Rexxar Forcewall presentation | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
 | WC3 data model (SLK, unit stats, combat) | [docs/wc3-data-model.md](wc3-data-model.md) |
 | WC3 optional SC2API Raw agent transport, observations, actions and stepping | [docs/games/warcraft-3/sc2api-agent-interface.md](games/warcraft-3/sc2api-agent-interface.md) |
@@ -74,6 +74,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Mass Teleport, Scroll of Town Portal (`AItp`), Staff of Teleportation (`AImt`), Preservation/Sanctuary (`ANpr`/`ANsa`), and Dark Summoning (`AUds`): ground/minimap 1000-unit snap, `UNIT_TYPE_TOWNHALL`, charge timing, measured in 1.29.2 | [docs/games/warcraft-3/mass-teleport-channel-cleanup.md](games/warcraft-3/mass-teleport-channel-cleanup.md) |
 | WC3 Shockwave travelling wave measured in 1.29.2: hit timing, reach, lateral width, the cap split per tick | [docs/games/warcraft-3/shockwave.md](games/warcraft-3/shockwave.md) |
 | WC3 Raise Dead corpse search radius measured in 1.29.2: edge to edge by the caster type's acquire | [docs/games/warcraft-3/raise-dead.md](games/warcraft-3/raise-dead.md) |
+| WC3 corpses a script makes: CreateCorpse, UnitSuspendDecay, CreatePermanentCorpseLocBJ, the decay event, a Hero's corpse, a Graveyard's corpses | [docs/games/warcraft-3/script-corpses.md](games/warcraft-3/script-corpses.md) |
 | WC3 Carrion Swarm / Crushing Wave finite sweep, optional missile art, damage-cap order, persistence and tests | [docs/games/warcraft-3/carrion-wave.md](games/warcraft-3/carrion-wave.md) |
 | WC3 Pit Lord Howl/Cleave art, Rain of Fire waves/burns and Doom persistent damage/death summon | [docs/games/warcraft-3/pit-lord.md](games/warcraft-3/pit-lord.md) |
 | WC3 Wisp Detonate point cast, area dispel/mana/summons, Blight protection and remaining parity gaps | [docs/games/warcraft-3/detonate.md](games/warcraft-3/detonate.md) |
@@ -277,7 +278,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 custom maps' inventories past six slots: `OwwSetUnitInventorySize`, melee refusal, the 3-column HUD grid, saves | [docs/games/warcraft-3/inventory-size.md](games/warcraft-3/inventory-size.md) |
 | WC3 JASS `UnitUseItem*` natives, scripted and computer-player item use | [docs/games/warcraft-3/script-item-use.md](games/warcraft-3/script-item-use.md) |
 | WC3 carried items: which ask for a point or a unit and which go off at the click | [docs/games/warcraft-3/item-aims.md](games/warcraft-3/item-aims.md) |
-| WC3 script orders at a target: what `smart`, `move`, `attack`, `patrol` take from a unit and from a group, slots nobody plays | [docs/games/warcraft-3/script-orders-at-targets.md](games/warcraft-3/script-orders-at-targets.md) |
+| WC3 script orders at a target: what `smart`, `move`, `attack`, `patrol`, `attackonce`, `attackground` take from a unit and from a group, slots nobody plays | [docs/games/warcraft-3/script-orders-at-targets.md](games/warcraft-3/script-orders-at-targets.md) |
 | WC3 script orders of a spell: `IssueTargetOrder` on a point spell, which form each spell takes, event order | [docs/games/warcraft-3/script-spell-aims.md](games/warcraft-3/script-spell-aims.md) |
 | WC3 JASS `ChooseRandomItem`/`ChooseRandomItemEx`, ItemData `Level` versus `oldLevel` | [docs/games/warcraft-3/random-item-natives.md](games/warcraft-3/random-item-natives.md) |
 | WC3 Rexxar stash `h003`, Orc Backpack inventory activation, six-slot evidence and campaign handoff | [docs/games/warcraft-3/rexxar-stash.md](games/warcraft-3/rexxar-stash.md) |

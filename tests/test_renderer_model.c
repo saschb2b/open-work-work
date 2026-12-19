@@ -3236,6 +3236,34 @@ TEST(renderer_model, mdx_geometry_packs_two_geosets_into_model_ranges) {
     ri.MemFree(first.matrixPalette); ri.MemFree(second.matrixPalette);
 }
 
+/* A geoset whose vertices all hang on one group of bones still averages them, as the Goblin Tinker's and the Mage
+ * Tower's do: the group's first bone took the whole weight, as if the geoset had no bones at all (#3105). */
+TEST(renderer_model, mdx_geoset_with_one_group_shares_its_vertices_between_the_groups_bones) {
+    vec3_t pos = { 1, 2, 3 }, normal = { 0, 0, 1 };
+    vec2_t uv = { 0 };
+    short index = 0;
+    char group = 0;
+    int bones[] = { 4, 9 }, size = 2;
+    mdxGeoset_t geo = { .vertices = &pos, .normals = &normal, .texcoord = &uv, .triangles = &index, .num_vertices = 1,
+        .num_normals = 1, .num_texcoord = 1, .num_triangles = 1, .vertexGroups = &group, .num_vertexGroups = 1,
+        .matrices = bones, .num_matrices = 2, .matrixGroupSizes = &size, .num_matrixGroupSizes = 1 };
+    mdxModel_t model = { .geosets = &geo };
+    vertex_t vertex;
+    uint16_t packed;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    MDX_PackModelGeometry(&model, &vertex, &packed);
+    T_EQ(geo.num_matrixPalette, 2);
+    T_ASSERT(abs(vertex.boneWeight[0] - vertex.boneWeight[1]) <= 1);
+    T_EQ(vertex.boneWeight[0] + vertex.boneWeight[1], 255);
+    T_EQ(geo.matrixPalette[vertex.skin[0]] + geo.matrixPalette[vertex.skin[1]], 13);
+    ri.MemFree(geo.matrixPalette);
+    /* No bones in the file: all weight on the one entry there is. */
+    geo.matrices = NULL, geo.num_matrices = 0, geo.matrixGroupSizes = NULL, geo.num_matrixGroupSizes = 0;
+    MDX_PackModelGeometry(&model, &vertex, &packed);
+    T_EQ(vertex.boneWeight[0], 255);
+    ri.MemFree(geo.matrixPalette);
+}
+
 TEST(renderer_model, map_scope_precedes_base_model_and_clears_at_boundary) {
     model_t *first, *second;
 
@@ -3747,7 +3775,7 @@ TEST(renderer_bones, model_shader_preserves_high_palette_indices) {
     T_ASSERT(sd_model.Uniforms[0].counted);
     T_NULL(strstr(shader_src, "BZ_BONE_COUNT"));
     /* Slot 83 must stay 83: the old clamp redirected it to 63 with a 64-matrix palette. */
-    T_NOT_NULL(strstr(shader_src, "int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);"));
+    T_NOT_NULL(strstr(shader_src, "bone += u_bones[int(a_skin1[i]) + int(u_firstBoneLookupIndex)] * a_boneWeight1[i];"));
     T_NULL(strstr(shader_src, "#define BZ_USE_INSTANCING"));
 }
 
@@ -3761,9 +3789,9 @@ TEST(renderer_bones, instanced_shader_reads_palettes_from_the_instance_texture) 
     T_NOT_NULL(strstr(shader_src, "texelFetch(u_instances, ivec2(index & 1023, index >> 10), 0)"));
     T_NOT_NULL(strstr(shader_src, "int record = u_instanceBase + gl_InstanceID * 2;"));
     T_NOT_NULL(strstr(shader_src, "int palette = int(where.y) + int(u_firstBoneLookupIndex) * 3;"));
-    T_NOT_NULL(strstr(shader_src, "mat4 bone = instance_matrix(palette + int(a_skin1[i]) * 3);"));
+    T_NOT_NULL(strstr(shader_src, "bone += instance_matrix(palette + int(a_skin1[i]) * 3) * a_boneWeight1[i];"));
     /* The single-draw palette stays in the same source for the other variant. */
-    T_NOT_NULL(strstr(shader_src, "int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);"));
+    T_NOT_NULL(strstr(shader_src, "bone += u_bones[int(a_skin1[i]) + int(u_firstBoneLookupIndex)] * a_boneWeight1[i];"));
     T_NULL(strstr(shader_src, "a_instance"));
     T_EQ(BZ_INSTANCE_ROW_TEXELS, 1 << BZ_INSTANCE_ROW_SHIFT);
     T_EQ(BZ_INSTANCE_ROW_MASK, BZ_INSTANCE_ROW_TEXELS - 1);
@@ -4366,10 +4394,12 @@ static void test_splat_polygon_offset(GLfloat factor, GLfloat units) {
 typedef struct {
     texture_t const *texture;
     uint32_t count;
+    GLenum blend_to; /* glBlendFunc's second argument: what the ground keeps */
     vertex_t vertices[SPLAT_TEST_VERTEX_CAPTURE];
 } splatTestDraw_t;
 static struct {
     uint32_t uploads, draws, binds, shader_sets, depth_restores;
+    GLenum blend_to;
     texture_t const *texture;
     splatTestDraw_t results[SPLAT_TEST_DRAW_MAX];
 } splat_submit;
@@ -4387,7 +4417,7 @@ static void test_splat_apply_shader(void *shader) {
 }
 static void test_splat_bind_buffer(GLenum target, GLuint handle) { (void)target; (void)handle; }
 static void test_splat_bind_vao(GLuint handle) { (void)handle; }
-static void test_splat_blend_func(GLenum src, GLenum dst) { (void)src; (void)dst; }
+static void test_splat_blend_func(GLenum src, GLenum dst) { T_EQ(src, GL_SRC_ALPHA); splat_submit.blend_to = dst; }
 static void test_splat_depth_mask(GLboolean enabled) {
     if (enabled) splat_submit.depth_restores++;
 }
@@ -4400,6 +4430,7 @@ static void test_splat_buffer_data(GLenum target, GLsizeiptr size, void const *d
     splatTestDraw_t *draw = &splat_submit.results[splat_submit.draws];
     draw->count = count;
     draw->texture = splat_submit.texture;
+    draw->blend_to = splat_submit.blend_to;
     if (count <= SPLAT_TEST_VERTEX_CAPTURE)
         memcpy(draw->vertices, data, size);
     splat_submit.uploads++;
@@ -5321,12 +5352,14 @@ TEST(renderer_terrain, consecutive_splats_batch_without_changing_atlas_color_or_
     R_AddRectSplatUV(&rect); /* texture change must flush prior draw */
     rect.texture = &texture1; rect.shader = &shader2;
     R_AddRectSplatUV(&rect); /* shader change must flush prior draw */
+    rect.additive = true;
+    R_AddRectSplatUV(&rect); /* so must a glow (#3111) */
     R_EndSplatBatch();
 
-    T_EQ(splat_submit.draws, 3);
-    T_EQ(splat_submit.uploads, 3);
-    T_EQ(splat_submit.shader_sets, 3);
-    T_EQ(splat_submit.binds, 3);
+    T_EQ(splat_submit.draws, 4);
+    T_EQ(splat_submit.uploads, 4);
+    T_EQ(splat_submit.shader_sets, 4);
+    T_EQ(splat_submit.binds, 4);
     T_EQ(splat_submit.depth_restores, 1);
     T_EQ(splat_submit.results[0].count, vertices_per_splat * 2);
     T_EQ(splat_submit.results[1].count, vertices_per_splat);
@@ -5334,6 +5367,7 @@ TEST(renderer_terrain, consecutive_splats_batch_without_changing_atlas_color_or_
     T_ASSERT(splat_submit.results[0].texture == &texture1);
     T_ASSERT(splat_submit.results[1].texture == &texture2);
     T_ASSERT(splat_submit.results[2].texture == &texture1);
+    FOR_LOOP(i, 4) T_EQ(splat_submit.results[i].blend_to, i == 3 ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
     FOR_LOOP(i, vertices_per_splat) {
         vertex_t const *plain = &splat_submit.results[0].vertices[i];
         vertex_t const *animated = &splat_submit.results[0].vertices[vertices_per_splat + i];
@@ -5902,6 +5936,75 @@ TEST(renderer_terrain, splat_rect_stops_at_partial_tile_edge) {
         }
     }
     ground_current_vertex = NULL;
+}
+
+/* Footprints and stains lie the way their model faces (#3111). The turned square keeps its size and its picture, follows the
+ * ground and stays whole over several tiles and at the edge of the map. */
+TEST(renderer_terrain, a_turned_splat_keeps_its_square_and_its_picture) {
+    war3mapVertex_t verts[16] = {0};
+    war3map_t map = { .width = 4, .height = 4, .vertices = verts };
+    war3map_t const *old_world = tr.world;
+    vec2_t const uv_mins = { 0.25f, 0.5f }, uv_maxs = { 0.5f, 0.75f };
+    struct { vec2_t middle; float radius; float share; } const squares[] = {
+        { { 60, 70 }, 20, 1 }, { { 128, 128 }, 50, 1 }, { { 190, 200 }, 100, 1 }, { { 0, 192 }, 60, 0.5f },
+    };
+    float const angles[] = { 0.5f, (float)M_PI / 2, -2, (float)M_PI };
+    FOR_LOOP(i, 16) verts[i].accurate_height = 8192 + 40 * (i % 4) + 100 * (i / 4);
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    tr.world = &map;
+    FOR_LOOP(q, 4) FOR_LOOP(n, 4) {
+        float const r = squares[q].radius, c = cosf(angles[n]), s = sinf(angles[n]);
+        vec2_t const at = squares[q].middle, mins = { at.x - r, at.y - r }, maxs = { at.x + r, at.y + r };
+        float area = 0;
+        ground_current_vertex = ground_vertex_buffer;
+        R_GenerateSplatTiles(&MAKE(rectSplatParams_t, .mins = &mins, .maxs = &maxs, .uv_mins = &uv_mins, .uv_maxs = &uv_maxs,
+            .color = COLOR32_WHITE, .angle = angles[n]));
+        T_ASSERT(ground_current_vertex > ground_vertex_buffer);
+        for (vertex_t *v = ground_vertex_buffer; v < ground_current_vertex; v++) {
+            float const dx = v->position.x - at.x, dy = v->position.y - at.y;
+            float const right = dx * c + dy * s, up = dy * c - dx * s; /* in the picture, before it was turned */
+            T_ASSERT(fabsf(right) <= r + 0.01f); T_ASSERT(fabsf(up) <= r + 0.01f);
+            T_FEQ(v->texcoord.x, 0.25f + 0.25f * (right / r + 1) / 2, 0.0005f);
+            T_FEQ(v->texcoord.y, 0.5f + 0.25f * (1 - up / r) / 2, 0.0005f);
+            T_FEQ(v->position.z, R_GetVertexPosition(&map, 0, 0, true).z + v->position.x / TILE_SIZE * 10 + v->position.y / TILE_SIZE * 25, 0.01f);
+        }
+        for (vertex_t *v = ground_vertex_buffer; v < ground_current_vertex; v += 3)
+            area += ((v[1].position.x - v[0].position.x) * (v[2].position.y - v[0].position.y) -
+                     (v[2].position.x - v[0].position.x) * (v[1].position.y - v[0].position.y)) / 2;
+        /* A square whose middle lies on the edge of the map loses half. */
+        T_FEQ(area / (4 * r * r), squares[q].share, 0.001f);
+    }
+    R_InvalidateSplatGeometryCache(); ground_current_vertex = NULL;
+    tr.world = old_world;
+}
+
+/* Cells of a cliff have no ground of their own: a turned splat lies on the cliff's triangles, each part once. */
+TEST(renderer_terrain, a_turned_splat_lies_on_cliffs) {
+    war3mapVertex_t verts[9] = {0};
+    war3map_t map = { .width = 3, .height = 3, .vertices = verts };
+    war3map_t const *old_world = tr.world;
+    mapsegment_t *old_segments = g_mapSegments;
+    vec3_t cliff[6] = { { 0, 0, 50 }, { 256, 0, 50 }, { 256, 256, 50 }, { 0, 0, 50 }, { 256, 256, 50 }, { 0, 256, 50 } };
+    maplayer_t layer = { .type = MAPLAYERTYPE_CLIFF, .splat_vertices = cliff, .splat_bounds = { { 0, 0, 50 }, { 256, 256, 50 } } };
+    mapsegment_t segment = { .layers = &layer };
+    vec2_t const mins = { 78, 78 }, maxs = { 178, 178 }, uv0 = { 0, 0 }, uv1 = { 1, 1 };
+    float area = 0;
+    ARRAY_COUNT(layer.splat_vertices) = 6;
+    FOR_LOOP(i, 9) verts[i] = (war3mapVertex_t){ .accurate_height = 8192, .level = i % 3 == 1 ? 3 : 2 };
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    tr.world = &map; g_mapSegments = &segment;
+    R_InvalidateSplatGeometryCache(); R_ResetCliffSplatIndex();
+    FOR_LOOP(i, 4) T_ASSERT(!R_TileAcceptsSplat(&map, i % 2, i / 2));
+    ground_current_vertex = ground_vertex_buffer;
+    R_GenerateSplatTiles(&MAKE(rectSplatParams_t, .mins = &mins, .maxs = &maxs, .uv_mins = &uv0, .uv_maxs = &uv1,
+        .color = COLOR32_WHITE, .angle = 0.7f));
+    for (vertex_t *v = ground_vertex_buffer; v < ground_current_vertex; v++) T_FEQ(v->position.z, 50, 0.001f);
+    for (vertex_t *v = ground_vertex_buffer; v < ground_current_vertex; v += 3)
+        area += ((v[1].position.x - v[0].position.x) * (v[2].position.y - v[0].position.y) -
+                 (v[2].position.x - v[0].position.x) * (v[1].position.y - v[0].position.y)) / 2;
+    T_FEQ(area, 100 * 100, 1);
+    R_ResetCliffSplatIndex(); ground_current_vertex = NULL;
+    tr.world = old_world; g_mapSegments = old_segments;
 }
 
 TEST(renderer_terrain, clipped_splat_follows_both_terrain_triangles) {

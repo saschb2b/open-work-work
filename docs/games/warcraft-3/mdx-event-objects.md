@@ -143,8 +143,8 @@ See [Land Mines](land-mines.md) for the gameplay chain.
 
 Retained SPL/FPT/UBR splats in the same world pass are submitted in original
 slot order through the renderer's contiguous splat batch. Only consecutive
-texture/shader-compatible triangles merge into one GPU upload/draw; atlas UV
-frames and per-effect tint remain independent, and any texture/shader change
+texture/shader/blend-compatible triangles merge into one GPU upload/draw; atlas UV
+frames and per-effect tint remain independent, and any texture, shader or blend change
 flushes first. A lazily loaded splat texture flushes the queued draw before GL
 resource registration. Immediate event emission is unchanged; splats cannot
 be batched across intervening model draws. See
@@ -155,12 +155,36 @@ be batched across intervening model draws. See
 
 The terrain splat renderer accepts an explicit UV rectangle, so a SplatData atlas cell remains terrain-conforming even when the splat crosses tile boundaries and the generated polygons are clipped.  Atlas cells are numbered left-to-right, top-to-bottom from zero.  During `Lifespan`, the consumer advances once from `UVLifespanStart` to `UVLifespanEnd` while interpolating Start -> Middle colour; during `Decay`, it advances once from `UVDecayStart` to `UVDecayEnd` while interpolating Middle -> End colour.
 
-`LifespanRepeat` and `UVDecayRepeat` are parsed and retained but not yet applied: their exact retail repeat-count/wrap contract remains unverified. Likewise `BlendMode`, `Water`, and `Sound` are preserved but not guessed into renderer/audio behavior. A used row with one of those unsupported non-default fields produces one bounded warning, so the partial presentation contract is not silent. This keeps the implemented subset deterministic and data-driven without approximating the remaining semantics.
+`BlendMode`, the colours and the direction follow [1.29.2](#splats-in-1292). `LifespanRepeat` and `DecayRepeat` are parsed and retained but not yet applied: their exact retail repeat-count/wrap contract remains unverified. Likewise `Water` and `Sound` are preserved but not guessed into renderer/audio behavior. A used row with one of those unsupported non-default fields produces one bounded warning, so the partial presentation contract is not silent. This keeps the implemented subset deterministic and data-driven without approximating the remaining semantics.
 
 When both `Lifespan` and `Decay` are zero, the current approximation draws the
 splat on its event frame and retires it immediately. The retail lifetime meaning
 of this data shape is not established. Such rows produce one warning per row
 and map scope; the one-frame display must not be described as retail behavior.
+
+## Splats in 1.29.2
+
+Measured with `tools/parity/probes/splat-blend.py` and `input-splat-blend.j`, a map with rows of its own in both tables
+(#3111). The stains agree within 4 of 255 at noon and at midnight.
+
+| | `SplatData` (`SPL`, `FPT`) | `UberSplatData` (`UBR`) |
+|---|---|---|
+| `BlendMode` 0 | blended over the ground | blended over the ground |
+| `BlendMode` 1 | added to the ground: all demon blood (`DBL0` to `DBS3`, `WDL0` to `WDS1`) | not read; Thunder Clap, Flame Strike and the Demon Gate have 1 and cover the ground |
+| `BlendMode` 2, 3, 4 | multiplied, multiplied twice as bright, cut out where alpha is low. No stock row has them; here they warn once and blend | not read |
+| Direction | the picture's upper side points the way the model faces, so footprints follow the walker | never turned |
+| Colours | the low byte of the number: 256 is 0, 300 is 44, 1 is 1 of 255 | the same. `HFS1`, the first of Flame Strike's two marks, has an alpha of 256 at its height and is never seen |
+
+- The stain of an effect on a unit lies as if the effect faced east. Here that holds for art in a named socket; art on the
+  `origin` does not tell the client whose it is, and its stains turn with the unit.
+- `BlzSetSpecialEffectYaw` squashes an effect's stain by the cosine of the angle, so from 90 to 270 degrees none is seen.
+  This is not copied: the stain stays as it is without the native.
+- An ubersplat covers whole ground cells with the edge of its texture stretched out. Stock textures are clear at the edge,
+  so only a map's own opaque texture shows it. Here the mark ends at `Scale`.
+- 1.29.2 sends no events of a model that the probe's Python code writes from nothing, so the probe renames the splat event
+  of Thunder Clap's model. Why is not known.
+- `R_GenerateTurnedSplat` (`r_war3map_ground.c`) turns the ground's triangles into the picture's frame, clips them there and
+  turns the result back. Turned splats skip the geometry cache.
 
 ## `UBR` data flow
 
@@ -173,11 +197,10 @@ holds Middle, and Decay interpolates Middle -> End.  The renderer uses the same
 terrain-conforming splat primitive as existing entity UberSplats; no gameplay
 entity or save/network state is created.
 
-The current generic splat primitive uses the engine's existing alpha-blended
-UberSplat path. `UberSplatData.BlendMode` values beyond the default blend path
-and the optional `Sound` field are not yet interpreted by this event consumer;
-the renderer emits one bounded warning for a used row with those retained fields
-until a verified retail blend/audio contract is implemented.
+The generic splat primitive uses the engine's alpha-blended UberSplat path for
+every row, as [1.29.2 does](#splats-in-1292). The optional `Sound` field is not yet
+interpreted by this event consumer; the renderer emits one bounded warning for a
+used row with it until a verified retail audio contract is implemented.
 
 When `BirthTime`, `PauseTime`, and `Decay` are all zero, the current
 approximation draws the UberSplat on its event frame and retires it immediately.
@@ -261,20 +284,18 @@ Still not done:
 ### `SPL` / `FPT` SplatData fields
 
 `SPL` and `FPT` currently use atlas frames and Start/Middle/End colors for one
-life phase followed by one decay phase. `LifespanRepeat` and `UVDecayRepeat`
+life phase followed by one decay phase. `LifespanRepeat` and `DecayRepeat`
 are parsed but not applied; retail repeat-count and frame-wrap behavior remains
-unknown. `BlendMode`, `Water`, and `Sound` are also parsed, but this event path
-does not implement their blend, water-surface, or audio behavior. Non-default
-values on a used row produce one bounded warning rather than being presented as
-supported.
+unknown. `Water` and `Sound` are also parsed, but this event path does not
+implement their water-surface or audio behavior. Non-default values on a used
+row produce one bounded warning rather than being presented as supported.
 
 ### `UBR` UberSplatData fields
 
 The event path applies `Scale`, `BirthTime`, `PauseTime`, `Decay`, and the
 Start/Middle/End colors through the renderer's existing alpha-blended terrain
-splat primitive. `BlendMode` and `Sound` are parsed but not interpreted by this
-consumer. Non-default values produce one bounded warning. Other retail blend
-modes and the row's optional sound behavior remain unverified.
+splat primitive. `Sound` is parsed but not interpreted by this consumer; a row
+with one produces one bounded warning, and its behavior remains unverified.
 
 ### Event families and dispatch limits
 

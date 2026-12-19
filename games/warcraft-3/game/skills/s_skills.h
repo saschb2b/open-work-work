@@ -5,6 +5,8 @@
 #include "s_shadowmeld.h"
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
+bool S_OrderIdAttacks(uint32_t order);
+bool S_OrderAttacks(cstring_t order);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
 void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon);
 void T_DamageTick(edict_t *target, edict_t *source, float damage, bool answered); /* S_SpellTickDamage's, past the spell's own factors */
@@ -644,6 +646,7 @@ void S_BrewmasterBreathHit(edict_t *caster, edict_t *victim, carrionWave_t const
 void S_BrewmasterDrunkenHaze(edict_t *caster, edict_t *target, uint32_t code);
 void brewmaster_burn_think(edict_t *burn);
 void brewmaster_split_think(edict_t *controller);
+uint32_t S_BrewmasterElementals(edict_t *hero, edict_t **out, uint32_t cap); /* his living ones, in list order */
 void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lands its image or the Blademaster */
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
@@ -722,7 +725,7 @@ void S_MoveToTreeEdge(edict_t *self, vec2_t const *edge);
 void S_MoveWorkerStep(edict_t *self, float before, bool ignore_units);
 bool S_MoveWorkerArrival(edict_t *ent, vec2_t const *goal, float before);
 bool S_MoveWorkerCrossing(edict_t *self, vec2_t const *goal);
-bool S_MoveTouchesOccupant(edict_t *self);
+edict_t *S_MoveTouchedOccupant(edict_t *self);
 bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
 bool S_FollowClick(edict_t *clent, edict_t *target, cstring_t order); /* Move or Patrol clicked on a unit */

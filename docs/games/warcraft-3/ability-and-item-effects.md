@@ -118,11 +118,40 @@ readback after destruction.
 
 `G_EffectSetAttachment` turns every attachment string but `origin` into a socket name (`hand,left` becomes
 `Hand Left`) and sends it with `EF_NAMED_ATTACHMENT`, the parent's entity number in `hover_value` and the name in
-`s.name`. The renderer (`R_W3ResolveAttachmentMatrix` in `r_game.c`) places the effect at the parent model's first
+`s.name`. The renderer (`R_W3ResolveAttachmentMatrix` in `r_game.c`) puts the effect on the parent model's first
 visible attachment whose name starts with it, case-insensitively, so `Overhead` finds Footman's `OverHead Ref`.
 `overhead` also keeps its old height in the effect's own origin (the unit's radius x 2.5), which the renderer uses
 when the parent model has no such attachment or is not in the scene. Covered by `t_effect_overhead_attach.c` and
 `renderer_game.overhead_art_sits_at_the_parents_overhead_ref`.
+
+### Size and place on a unit
+
+Measured in 1.29.2 for [#3109](https://github.com/saschb2b/open-work-work/issues/3109) with
+`tools/parity/probes/input-effect-scale.j` (pictures of both engines, stages s1 to s11):
+
+- **The art is as large as its unit.** Aura rings, buff art and `AddSpecialEffectTarget` at every socket take the
+  unit's live scale: an Ogre Lord's `modelScale` 1.7, `SetUnitScale` (which replaces that value, and whose first number
+  counts for all three axes), or Avatar's growth, also when the unit changes size after the art. Ours kept 1.
+- **`BlzSetSpecialEffectScale` does nothing to art on a unit**, at once or later. It works on art on the ground.
+- **The art stands where the unit is drawn.** A Footman's model stands half a cell south-west of its point
+  ([even footprints](pathing-footprint.md#model-and-selection-circle)); ours left origin art on the point.
+- **A socket's bone turns the art.** A treasure chest on a Footman's hand or head leans with it; ours stood upright.
+
+`G_PoseAttachedEffect` (`units/effect_attach.c`) writes the unit's scale and `WC3_PositionModel`'s shift into the
+snapshot of linked art, and into the art itself when `G_DestroyEffect` takes it off. `R_W3ResolveAttachmentMatrix`
+uses the socket's whole matrix, without the parent's scale, which the art's own snapshot already has. No field of the
+snapshot or the save is new. Tests: `t_effect_unit_scale.c`, `renderer_game.socket_art_turns_and_scales_with_the_parents_bone`.
+
+Still different, with what 1.29.2 does:
+
+- Art whose `DestroyEffect` plays a Death sequence goes on walking with its unit, and takes its later scale.
+  Ours stays behind.
+- Art on `origin` sits at the model's `Origin Ref`, which is 64 below a Gryphon Rider's origin, 73 below a Zeppelin's
+  and up to 45 above a building's. Ours sits at the unit's own origin.
+- A script's socket name ends at its first comma and its words count in any order: `hand,left` is `hand`, the first
+  hand in the file (a Footman's right), `left hand` is the left one. A name the model lacks, like `weapon` or `nosuch`
+  on a Farm, takes the model's first socket (`Overhead Ref`). The data's `Targetattach=hand,left` does mean the left.
+- `AddSpecialEffectTarget` on an item shows nothing, at `origin` and `overhead`.
 
 ### Buff target art
 
@@ -166,10 +195,14 @@ The following existing abilities now use the common resolver rather than owning 
 - Natural Neutral Hostile creep sleep: persistent hidden `ACsp` `WC3_EFFECT_TARGET`
   attached at `overhead`; wake/behavior replacement destroys the effect through
   the same independent-effect lifecycle.  See [Neutral Creep Sleep](creep-sleep.md).
-- Haunted Gold Mine (`Abgm`): one persistent `WC3_EFFECT_EFFECT` is placed at
-  each authored Acolyte mining-ring slot using the slot's radial facing. The
-  effect edicts are owned by the mine and destroyed through the normal effect
-  death lifecycle when the Haunted Mine dies or is removed.
+- Haunted Gold Mine (`Abgm`): one persistent `WC3_EFFECT_EFFECT`, a rune circle, for
+  each mining-ring slot, DataD from the mine's own origin and facing it. The ability
+  owns them, whether or not a Gold Mine lies below
+  ([#3087](https://github.com/saschb2b/open-work-work/issues/3087), measured in 1.29.2
+  with `tools/parity/probes/input-mine-circles.j`): they go with `RemoveUnit` and
+  `UnitRemoveAbility`, and a Farm given `Abgm` gets them. A killed mine keeps them for
+  its `UnitData.death` (3 s), until the ruin starts to decay. A hidden mine keeps them,
+  and a mine moved or scaled by a script leaves them as they lie.
 - Wisp Harvest (`Awha`): persistent `WC3_EFFECT_TARGET` follows the reserved
   tree and uses `DataC` as its vertical attachment offset. The same effect
   carries authored `EffectSoundLooped`, so retask/removal destroys the model
@@ -377,7 +410,7 @@ The model has `SEQS` Birth (167–1200), Stand (1233–10274), Death (62300–63
 | `UBRgTHND` | `UBR`, frame 7979 | Stand | `(-109.460, -57.197, 12.750)` | `UberSplatData` `THND` |
 | `UBRcTHND` | `UBR`, frame 9787 | Stand | `(125.551, -125.525, 12.750)` | `UberSplatData` `THND` |
 
-There are no `SPN`, `SPL`, or `FPT` events, so the stock chain has no nested child model and does not use `Splats\\SplatData.slk`. `UberSplatData.slk` row `THND` resolves to `ReplaceableTextures\\Splats\\ThunderClapUbersplat.blp`: `Scale=280`, `BirthTime=0.2`, `PauseTime=2`, `Decay=2`; Start/Middle/End RGB are all 255 and alpha is 0/255/0. `BlendMode=1`; the renderer currently uses its alpha-blended splat primitive, retains this value, and issues one bounded unsupported-field warning. The exact retail meaning of mode 1 has not been established, so full blend parity is not claimed. `Sound="NULL"` is the table's empty sentinel and does not name a sound. The generic warning now treats `NULL`, `-`, and `_` as empty optional sound values.
+There are no `SPN`, `SPL`, or `FPT` events, so the stock chain has no nested child model and does not use `Splats\\SplatData.slk`. `UberSplatData.slk` row `THND` resolves to `ReplaceableTextures\\Splats\\ThunderClapUbersplat.blp`: `Scale=280`, `BirthTime=0.2`, `PauseTime=2`, `Decay=2`; Start/Middle/End RGB are all 255 and alpha is 0/255/0. `BlendMode=1`, which 1.29.2 does not read in this table: the cracks are blended like any mark ([splats in 1.29.2](mdx-event-objects.md#splats-in-1292)). `Sound="NULL"` is the table's empty sentinel and does not name a sound. The generic warning now treats `NULL`, `-`, and `_` as empty optional sound values.
 
 The renderer already handles the stock model's `PRE2`, `SND`, and `UBR` shapes generically. It resolves event rows in renderer asset scope, so map archive overrides keep their normal priority. The game-side area presentation follows the selected `AbilityData.EfctID` when direct ability fields do not provide art or sound: direct ability values keep precedence, then the effect object's `AreaEffectArt`/`EffectArt` and one-shot/looped sound fields are considered. This makes the `XOeq` model and loop sound data-driven; the model's `SNDXAEQK` supplies the one-shot rock sound. The model presentation uses the existing effect-entity path; the separate provisional terrain pulses are described below.
 
@@ -411,7 +444,7 @@ The following are deliberately outside this implementation slice:
 - attachment points beyond the first case-insensitive prefix match (`g_effects.c`);
 - playback of `EffectSound` and `EffectSoundLooped` is covered in [Ability Effect Sounds](ability-effect-sounds.md);
 - Ghost (`Agho`) uses the player-aware invisibility path (`s_wards.c`); Ghost (Visible) (`Aeth`) is still a no-op; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;
-- Earthquake `Oeq4`/`Final Area` semantics, the retail meaning of `UberSplatData.BlendMode=1`, `BOea`'s contribution, and overlapping-Earthquake stacking remain unverified;
+- Earthquake `Oeq4`/`Final Area` semantics, `BOea`'s contribution, and overlapping-Earthquake stacking remain unverified;
 - automatic `powerup` acquisition/use outside the implemented Speed (`AIsp`/`AIsa`/`APsa`), Gold (`AIgo`), Lumber (`AIlu`), Area Healing (`AIha`), and Area Mana (`AImr`/`APmr`/`APmg`) families;
 - spell cast-point/backswing timing changes;
 - a fully generalized missile-art/arc object separate from existing projectile simulation.

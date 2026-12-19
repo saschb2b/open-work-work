@@ -1,0 +1,12 @@
+# The script of input-hero-soul.j at 1024x768. The Hero buttons stand at x 29, from y 58 down, 64 apart.
+wait 2
+move 900 400
+console s1; wait 1.5; shot a1
+console s2; wait 0.5; shot a2a; wait 1.5; shot a2
+click 29 122; wait 0.8
+key F2; wait 0.8
+click 29 186; wait 0.8
+click 29 122; wait 0.15; click 29 122; wait 0.8
+move 900 400
+console s3; wait 2; shot a3
+console s4; wait 2; shot a4

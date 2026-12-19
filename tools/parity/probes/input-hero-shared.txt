@@ -1,0 +1,37 @@
+# The script of input-hero-shared.j at 1024x768. The Hero buttons stand at x 29, from y 58 down, 64 apart.
+wait 2
+move 900 400
+console s1; wait 1.5; shot d1
+key F3; wait 0.7; key F4; wait 0.7; key F5; wait 0.7; key F6; wait 0.7; key F1; wait 0.7
+click 29 250; wait 0.8; move 900 400
+console s2; wait 1.2; shot d2
+console s3; wait 1.2; shot d3
+console s4; wait 1.2; shot d4
+console s5; wait 1.2; shot d5
+console s6; wait 1.2; shot d6
+console s7; wait 1.2; shot d7
+console s8; wait 1.2; shot d8
+console s9; wait 1.2; shot d9
+key F2; wait 0.8
+click 29 58; wait 0.8; move 900 400; wait 0.6
+click 29 58; wait 0.15; click 29 58; wait 0.8; move 900 400
+console s10; wait 1.2; shot d10
+console s30; wait 2.5; shot e1
+console s33; wait 0.3
+key F1; wait 0.8
+click 29 122; wait 0.15; click 29 122; wait 0.5; shot e1click; move 900 400
+key F1; wait 0.8; key F2; wait 0.8
+console s31; wait 1.0; shot e2
+key F1; wait 0.8; key F2; wait 0.8
+console s32; wait 1.5; shot e3
+console s20; wait 1.2; shot f1
+console s21; wait 1.2; shot f2
+console s22; wait 1.2; shot f3
+console s23; wait 1.2; shot f4
+console s24; wait 1.2; shot f5
+console s25; wait 1.2; shot f6
+console s26; wait 1.2; shot f7
+console s27; wait 1.2; shot f8
+console s28; wait 1.2; shot f9
+console s40; wait 1.2; shot g1
+key F1; wait 0.9; key F2; wait 0.9; key F3; wait 0.9; key F4; wait 0.9; key F5; wait 0.9; key F6; wait 0.9; key F7; wait 0.9; shot g2

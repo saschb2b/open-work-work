@@ -411,6 +411,7 @@ void MDLX_InstanceDraw(uint32_t first, uint32_t record, uint32_t count) {
         return;
     shader->state.uvMatrix = MDLX_LayerUVMatrix(draw->model, layer, 0); /* no texture animation */
     shader->state.firstBoneLookupIndex = (float)draw->geoset->palette_ofs;
+    shader->state.manyGroups = draw->geoset->num_matrixGroupSizes > 1;
     shader->state.instanceBase = (int)(start + record * MDX_INSTANCE_RECORD_TEXELS);
     R_ActiveTexture(GL_TEXTURE0 + MDX_INSTANCE_TEXTURE_UNIT); /* particles between two batches use the unit too */
     R_BindGLTexture(GL_TEXTURE_2D, inst.textures[inst.current]);

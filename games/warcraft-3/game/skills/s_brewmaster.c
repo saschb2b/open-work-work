@@ -195,22 +195,14 @@ static void brewmaster_expire_elemental(edict_t *unit) {
     S_KeepSummonCorpse(unit);
 }
 
-void brewmaster_split_think(edict_t *controller) {
-    edict_t *hero = S_SpellChannelOwner(controller);
-    edict_t *survivor = NULL;
-    edict_t *ordered[BREW_MAX_ELEMENTALS] = {0};
-    uint32_t ids[BREW_MAX_ELEMENTALS] = {0};
-    uint32_t alive = 0, n_ids;
-    if (!hero || M_IsDead(hero)) {
-        uint32_t code = controller->class_id;
-        G_FreeEdict(controller);
-        if (hero) FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, code))
-            G_FreeEdict(unit);
-        return;
-    }
-    n_ids = brewmaster_unit_ids(controller->class_id,
-                                controller->variation ? controller->variation : S_SpellLevel(hero, controller->class_id),
-                                ids, BREW_MAX_ELEMENTALS);
+/* The split's living elementals, each at its type's place in the ability's DataA list; one whose type the list no
+ * longer names takes the first free place. Returns how many live; `ordered` has BREW_MAX_ELEMENTALS empty places. */
+static uint32_t brewmaster_living(edict_t const *controller, edict_t *hero, edict_t **ordered) {
+    uint32_t ids[BREW_MAX_ELEMENTALS] = {0}, alive = 0;
+    uint32_t const n_ids = brewmaster_unit_ids(controller->class_id,
+                                               controller->variation ? controller->variation
+                                                                     : S_SpellLevel(hero, controller->class_id),
+                                               ids, BREW_MAX_ELEMENTALS);
     FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, controller->class_id) &&
                   !M_IsDead(unit) && G_UnitIsWorldActive(unit)) {
         bool placed = false;
@@ -222,6 +214,35 @@ void brewmaster_split_think(edict_t *controller) {
         }
         alive++;
     }
+    return alive;
+}
+
+/* Whom the button of a Brewmaster split by Storm, Earth, and Fire selects (player/g_shortcuts.c, #3047). */
+uint32_t S_BrewmasterElementals(edict_t *hero, edict_t **out, uint32_t cap) {
+    edict_t *ordered[BREW_MAX_ELEMENTALS] = {0};
+    uint32_t count = 0;
+    if (!hero || !(hero->aiflags & AI_SOUL_TRAPPED)) return 0;
+    FILTER_EDICTS(controller, controller->think == brewmaster_split_think &&
+                  S_SpellChannelOwner(controller) == hero) {
+        brewmaster_living(controller, hero, ordered);
+        break;
+    }
+    FOR_LOOP(i, BREW_MAX_ELEMENTALS) if (ordered[i] && count < cap) out[count++] = ordered[i];
+    return count;
+}
+
+void brewmaster_split_think(edict_t *controller) {
+    edict_t *hero = S_SpellChannelOwner(controller);
+    edict_t *survivor = NULL;
+    edict_t *ordered[BREW_MAX_ELEMENTALS] = {0};
+    if (!hero || M_IsDead(hero)) {
+        uint32_t code = controller->class_id;
+        G_FreeEdict(controller);
+        if (hero) FILTER_EDICTS(unit, brewmaster_elemental(unit, hero, code))
+            G_FreeEdict(unit);
+        return;
+    }
+    uint32_t const alive = brewmaster_living(controller, hero, ordered);
     /* Retail 1.29.2 reforms at the last surviving DataA entry (Earth -> Storm -> Fire
      * for stock npn1,npn2,npn3, and reverse list order for custom w3a unitLists). */
     for (uint32_t i = BREW_MAX_ELEMENTALS; i-- > 0;)

@@ -31,6 +31,8 @@ Probes on Lost Temple, two runs each, with the decay times of `create-corpse-mis
   Farm lasts `StructureDecayTime`.
 - A Hero's corpse lasts `BoneDecayTime` and is removed. It does not dissipate and no Altar offers it. `ReviveHero` brings
   it back at level 1 with full life.
+- A Hero's corpse is drawn standing, with its Stand clips in a loop, and has no Hero button. A killed Hero is hidden once
+  he has dissipated and keeps his button.
 - Raise Dead and Resurrection take it at once.
 - A point outside the map moves to the world's edge: onto the lower bound, or 32 inside the upper one. `CreateUnit` does
   the same.
@@ -54,15 +56,21 @@ Demolisher, a Farm, a Hero and a corpse of Exhume Corpses raise none.
 ### A Graveyard's corpses
 
 A Graveyard's and a Meat Wagon's corpses belong to Neutral Passive. The Graveyard lays its first one when it is finished
-and the next every 15 s, up to five, on a ring of 250 from its centre: at 90 degrees, then each 72 further clockwise.
-They do not decay while it stands. When it falls they all begin as flesh, with the decay event. Ours belong to the
-building's player and decay from the start ([#3156](https://github.com/saschb2b/open-work-work/issues/3156)).
+and the next every 15 s, up to five, on a ring of 250 from its centre: at 90 degrees, then each 72 further clockwise (the
+fourth and fifth of the probe found their spot taken and lie beside it). They do not decay while it stands. When it falls
+they all begin as flesh, with the decay event. Ours belong to the building's player, decay from the start and come 15 s
+late ([#3076](https://github.com/saschb2b/open-work-work/issues/3076)).
 
 ## The engine
 
 `units/corpse_decay.c` owns every phase of a corpse. `G_CreateCorpse` places the unit with `unit_place`, the spawn it
 shares with `CreateUnit`, and `G_LayCorpse` turns it into a corpse; a Graveyard and Exhume Corpses use `G_LayCorpse`
 too. `AI_CORPSE_SUSPENDED` in `edict_t.aiflags` holds a phase's clock like a consumer's reservation does, and each new
-decay clears it. It is in the [save](save-load.md) since version 300.
+decay clears it. `unit_move_hero_corpse` is the bones' time of a Hero's corpse: it plays the Stand clips where a model without
+a Decay clip is otherwise hidden. Both are in the [save](save-load.md) since version 301.
+
+Still different: a corpse laid on a Farm's centre moves to (80, -80) from it here and to (-48, -80) in 1.29.2, the free-spot
+search `CreateUnit` uses too. The bones have a dark red fringe here
+([#3167](https://github.com/saschb2b/open-work-work/issues/3167)).
 
 Tests: `wc3_create_corpse.*`, `wc3_suspend_decay.*`, `wc3_decay_event.*`.

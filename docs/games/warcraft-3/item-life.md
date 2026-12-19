@@ -70,7 +70,7 @@ walks to it, follows it when it is moved, and hits until it is dead.
 Pointing at an item with the Attack button shows the yellow cursor of a neutral target and the item's name.
 
 Not measured: bounces, Feedback and other on-hit effects on an item, a tome bought in a shop (ours shows no puff), and
-why a Guard Tower dropped the order on one item 400 away that ours shoots (`item-attack.j` kind 13). 1.29.2 also takes
-`attackonce` (851985), one hit and done, which ours refuses for units and items alike.
+why a Guard Tower dropped the order on one item 400 away that ours shoots (`item-attack.j` kind 13). A script's
+`attackonce` hits it once ([orders at a target](script-orders-at-targets.md#attackonce-one-blow-and-the-order-is-over)).
 
 Tests: `wc3_item_life.*`, `wc3_tome_charges.*`.

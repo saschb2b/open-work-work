@@ -183,7 +183,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [What A Carried Item Aims At](item-aims.md): which items ask for a point or a unit, and the runes that share their ability.
-- [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack and patrol at a target, from a unit and from a group, and units of slots nobody plays.
+- [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack, patrol, attackonce and attackground at a target, from a unit and from a group, and units of slots nobody plays.
 - [What A Script May Aim A Spell At](script-spell-aims.md): the order natives with a spell on a unit, at a point and without a target, and the events each raises.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
@@ -288,6 +288,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [The hold after an instant cast](instant-cast-acquire-hold.md): an instant cast or a toggle stops the unit acquiring until its next ordinary order.
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
+- [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.

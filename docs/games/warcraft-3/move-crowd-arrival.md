@@ -9,10 +9,11 @@ beyond the 1.29.2 crowd limits (issue [#2829](https://github.com/saschb2b/open-w
 `games/warcraft-3/game/tests/t_move_large_crowd.c`.
 
 An unarmed Attack on a unit becomes Attack Move to its position (#1625). After each step
-`S_MoveTouchesOccupant` checks for contact with a standing body covering the point, using the same collision
+`S_MoveTouchedOccupant` checks for contact with a standing body covering the point, using the same collision
 layer and slot margin as Move. Contact clears the waypoint immediately. Waiting for the crowd's eight stalled
 ticks lets the walker circle the occupant. In `disarm-orders.j` both engines now show order 0 after 0.75 s,
-though the approach angles differ. Armed units keep their normal acquisition and chase. See `t_attackmove_occupied.c` and
+though the approach angles differ. An armed unit at an invulnerable one stops the same way (`attack-once.j`, #3070).
+Other armed units keep their normal acquisition and chase. See `t_attackmove_occupied.c` and
 [approaching a stationary Hero](crowd-melee.md#approaching-a-stationary-hero).
 
 ## What 1.29.2 does

@@ -19,6 +19,14 @@ static inline bool WC3_EvenGroundFootprint(entityState_t const *state) {
     return !(CM_FootprintCellsForSize(state->collision, WC3_BUILD_CELL) & 1);
 }
 
+/* Where the model of a unit in this snapshot stands: on the footprint's centre, continuously, including between cell
+ * centres (#2516). The client places the unit with it and the game the art the unit wears (#3109). */
+static inline void WC3_PositionModel(entityState_t const *state, vec3_t *origin) {
+    if (!WC3_EvenGroundFootprint(state)) return;
+    origin->x -= WC3_BUILD_CELL * 0.5f;
+    origin->y -= WC3_BUILD_CELL * 0.5f;
+}
+
 /* One axis of a centre with a path texture TEXELS wide: truncated toward zero to the grid, then half a step further
  * from zero when the footprint is an odd number of grid steps wide, which keeps the corners on the grid. A Farm (4
  * texels) asked for at -1016 stands at -960, a Ziggurat (6) at -992; 0 counts as positive (a Ziggurat at 0 stands at

@@ -295,6 +295,7 @@ typedef struct modelState_s {
     mat4_t textureMatrix;
     int lightCount;
     float firstBoneLookupIndex;
+    bool manyGroups; /* the mesh hangs on several matrix groups: its bones turn and scale the normals as they are */
     mat4_t lights[BZ_MODEL_LIGHT_MAX];
     mat4_t model;
     mat3_t normalMatrix;
@@ -483,6 +484,8 @@ typedef struct {
     texture_t const *texture;
     splat_shader_t *shader;
     color32_t color;
+    bool additive; /* a glow: adds to the ground instead of covering it */
+    float angle; /* radians the rectangle is turned by about its middle, counterclockwise; 0 is the plain, cached path */
 } rectSplatParams_t;
 void R_RenderRectSplat(vec2_t const *mins, vec2_t const *maxs, texture_t const *texture, splat_shader_t *shader, color32_t color);
 void R_RenderRectSplatUV(rectSplatParams_t const *params);

@@ -936,6 +936,8 @@ void G_DestroyEffect(edict_t *effect) {
     }
     effect->prethink = NULL;
     effect->s.sound = 0;
+    /* Its Death plays where and as large as the unit wore it; without the unit the next snapshot cannot tell (#3109). */
+    G_PoseAttachedEffect(effect, &effect->s);
     effect->goalentity = NULL;
     effect->movetype = MOVETYPE_NONE;
     effect->wait = 0.0f;

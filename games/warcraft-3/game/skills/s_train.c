@@ -4,6 +4,7 @@
 #include "units/building_upgrade.h"
 #include "units/production_tick.h"
 #include "units/point_order.h"
+#include "player/shortcuts.h"
 #include "hud/command_card_refresh.h"
 
 #define WC3_RESEARCH_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ResearchRefundRate; used when the data has no key
@@ -517,6 +518,7 @@ static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
      * activates Food Made; it must not charge Food Used a second time. */
     G_SetUnitFoodMade(unit, unit->data.UnitBalance->foodMade);
     unit->stand(unit);
+    G_HeroShortcutJoins(unit);
     G_InvalidateUnitShortcutsForUnit(unit);
     /* 1.29.2 makes the unit here, so it enters its regions before the train-finish event. It entered them on the next
      * step. Not by the mark: a trainee queued in an older save has none. */
