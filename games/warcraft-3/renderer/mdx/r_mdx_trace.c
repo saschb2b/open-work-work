@@ -217,7 +217,7 @@ static bool MDLX_LineFinite(line3_t const *l) {
 static bool MDLX_NodeNeedsEval(mdxModel_t const *model, mdxNode_t const *node) {
     if (!node || node->node_id >= MDX_MAX_NODES || model->nodes[node->node_id] != node) return false;
     return node->parent_id != -1 || node->translation || node->rotation || node->scale ||
-           (node->flags & MDLXNODE_Billboarded);
+           (node->flags & MDLXNODE_FacesCamera);
 }
 
 /* Trace CLID collision shapes in their current animated node pose (1.29.2 0x918520). */
