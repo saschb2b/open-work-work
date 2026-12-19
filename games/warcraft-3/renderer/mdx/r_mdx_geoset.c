@@ -353,6 +353,7 @@ void MDLX_DrawLayer(mdxLayerDraw_t const *draw) {
     shader->state.layerAlpha = draw->alpha;
     shader->state.geosetColor = draw->color;
     shader->state.uvMatrix = draw->uv;
+    shader->state.manyGroups = geoset->num_matrixGroupSizes > 1;
     R_BindTexture(draw->texture, 0);
     R_Call(glBindVertexArray, draw->vao);
     /* The geoset VAO already binds the model-owned index buffer. */

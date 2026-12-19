@@ -441,6 +441,7 @@ const shader_desc_t sd_model = {
         UNIFORM(textureMatrix,             UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(lightCount,                UT_INT,        PRECISION_LOW),
         UNIFORM(firstBoneLookupIndex,      UT_FLOAT,      PRECISION_LOW),
+        UNIFORM(manyGroups,                UT_BOOL,       PRECISION_LOW),
         UNIFORM(lights,                    UT_FLOAT_MAT4, PRECISION_HIGH, BZ_MODEL_LIGHT_MAX),
         UNIFORM(model,                     UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(normalMatrix,       UT_FLOAT_MAT3_TRANSPOSE, PRECISION_HIGH),
@@ -500,13 +501,27 @@ const shader_desc_t sd_model = {
         "  float atten = " BZ_OMNI_ATTEN_GLSL("dot(delta, delta)") ";\n"
         "  return clamp(light[2].rgb * atten * max(dot(n, l), 0.0), vec3(0.0), vec3(1.0)) + ambient * atten;\n"
         "}\n"
+        /* A vertex's normal after its bones (the weighted average of their matrices), not normalised: 1.29.2 lights with
+         * its length (#3105, docs/games/warcraft-3/mdx-materials.md). A mesh of several matrix groups takes the matrix
+         * itself, so a bone at half its size halves the light of the sun and a bent joint is darker. A mesh of one group
+         * takes the inverse transpose, so that bone doubles it. */
+        "vec3 bone_normal(mat3 bone, vec3 n) {\n"
+        "  if (u_manyGroups) return bone * n;\n"
+        "  mat3 cofactor = mat3(cross(bone[1], bone[2]), cross(bone[2], bone[0]), cross(bone[0], bone[1]));\n"
+        "  float det = dot(bone[0], cofactor[0]);\n"
+        "  return cofactor * n / (abs(det) > 1.0e-9 ? det : 1.0e-9);\n"
+        "}\n"
+        /* Into the world: the entity's own turn and scale give the direction alone. */
+        "vec3 world_normal(mat3 entity, vec3 n) {\n"
+        "  float size = length(n);\n"
+        "  return size > 0.0 ? normalize(entity * n) * size : vec3(0.0);\n"
+        "}\n"
         /* Classic lights each vertex; Enhanced passes the normal and position on and lights each pixel. */
-        "vec3 vertex_lighting(vec3 normal, vec3 worldPos) {\n"
-        "  vec3 n = normalize(normal);\n"
+        "vec3 vertex_lighting(vec3 n, vec3 worldPos) {\n"
         "  vec3 lighting = vec3(0.0);\n"
         "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadowlight = vec3(0.0);\n"
-        "  v_normal = n;\n"
+        "  v_normal = n == vec3(0.0) ? n : normalize(n);\n"
         "  v_worldPos = worldPos;\n"
         "  if (u_lightMode == LIGHTING_ENHANCED) return lighting;\n"
         "#endif\n"
@@ -534,9 +549,7 @@ const shader_desc_t sd_model = {
         "#endif\n"
         "vec4 vert() {\n"
         "  vec4 pos4 = vec4(a_position, 1.0);\n"
-        "  vec4 norm4 = vec4(a_normal, 0.0);\n"
-        "  vec4 position = vec4(0.0);\n"
-        "  vec4 normal = vec4(0.0);\n"
+        "  mat4 bone = mat4(0.0);\n"
         /* A draw record is two texels: colour multiplier, then the texel indices of the instance's model matrix
          * and of its bone palette (shared by instances of one pose) and its boundary weight (u_boundary's value);
          * u_firstBoneLookupIndex is the geoset's first palette entry. */
@@ -547,18 +560,14 @@ const shader_desc_t sd_model = {
         "  int base = int(where.x);\n"
         "  int palette = int(where.y) + int(u_firstBoneLookupIndex) * 3;\n"
         "  if (a_boneWeight1.x >= 0.999) {\n"
-        "    mat4 bone = instance_matrix(palette + int(a_skin1.x) * 3);\n"
-        "    position = bone * pos4;\n"
-        "    normal = bone * norm4;\n"
+        "    bone = instance_matrix(palette + int(a_skin1.x) * 3);\n"
         "  } else {\n"
         "    for (int i = 0; i < 4; ++i) {\n"
         "      if (a_boneWeight1[i] <= 0.0) continue;\n"
-        "      mat4 bone = instance_matrix(palette + int(a_skin1[i]) * 3);\n"
-        "      position += bone * pos4 * a_boneWeight1[i];\n"
-        "      normal += bone * norm4 * a_boneWeight1[i];\n"
+        "      bone += instance_matrix(palette + int(a_skin1[i]) * 3) * a_boneWeight1[i];\n"
         "    }\n"
         "  }\n"
-        "  position.w = 1.0;\n"
+        "  vec4 position = vec4((bone * pos4).xyz, 1.0);\n"
         "  mat4 model = instance_matrix(base);\n"
         /* The cofactor matrix is det(M) * inverse(M)^T: after normalize, the same normal as u_normalMatrix. */
         "  mat3 basis = mat3(model);\n"
@@ -567,31 +576,26 @@ const shader_desc_t sd_model = {
         "  v_color = a_color * tint;\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = vec3((u_textureMatrix * worldPos4).xy, where.z);\n"
-        "  v_lighting = vertex_lighting(normalize(normalMatrix * normal.xyz), worldPos4.xyz);\n"
+        "  v_lighting = vertex_lighting(world_normal(normalMatrix, bone_normal(mat3(bone), a_normal)), worldPos4.xyz);\n"
         "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadow = u_lightMatrix * worldPos4;\n"
         "#endif\n"
         "  return u_viewProjection * worldPos4;\n"
         "#else\n"
         "  if (a_boneWeight1.x >= 0.999) {\n"
-        "    int boneIdx = int(a_skin1.x) + int(u_firstBoneLookupIndex);\n"
-        "    position = u_bones[boneIdx] * pos4;\n"
-        "    normal = u_bones[boneIdx] * norm4;\n"
+        "    bone = u_bones[int(a_skin1.x) + int(u_firstBoneLookupIndex)];\n"
         "  } else {\n"
         "    for (int i = 0; i < 4; ++i) {\n"
         "      if (a_boneWeight1[i] <= 0.0) continue;\n"
-        "      int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);\n"
-        "      position += u_bones[boneIdx] * pos4 * a_boneWeight1[i];\n"
-        "      normal += u_bones[boneIdx] * norm4 * a_boneWeight1[i];\n"
+        "      bone += u_bones[int(a_skin1[i]) + int(u_firstBoneLookupIndex)] * a_boneWeight1[i];\n"
         "    }\n"
         "  }\n"
-        "  position.w = 1.0;\n"
+        "  vec4 position = vec4((bone * pos4).xyz, 1.0);\n"
         "  vec4 worldPos4 = u_model * position;\n"
         "  v_color = a_color;\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = vec3((u_textureMatrix * worldPos4).xy, u_boundary);\n"
-        "  vec3 worldNormal = normalize(u_normalMatrix * normal.xyz);\n"
-        "  v_lighting = vertex_lighting(worldNormal, worldPos4.xyz);\n"
+        "  v_lighting = vertex_lighting(world_normal(u_normalMatrix, bone_normal(mat3(bone), a_normal)), worldPos4.xyz);\n"
         "#ifndef BZ_CLASSIC_ONLY\n"
         "  v_shadow = u_lightMatrix * worldPos4;\n"
         "#endif\n"

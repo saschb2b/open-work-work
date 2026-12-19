@@ -120,6 +120,9 @@ A batch sets `u_instanceBase` to its first record and `u_firstBoneLookupIndex` t
 `u_layerAlpha` stay one. The vertex shader rebuilds the normal matrix as the model matrix's cofactor matrix,
 which after normalisation equals `u_normalMatrix`. Everything after the vertex shader is the single-draw path.
 
+The entity's matrix only turns a normal; the bones also change its length, and the classic light uses that length
+([light on scaled and bent bones](../games/warcraft-3/mdx-materials.md#light-on-scaled-and-bent-bones)).
+
 This is the one place the palette has a second representation. A per-unit palette in uniforms would need one
 draw per unit; GL 3.1 and GLES 3.0 share no texture buffers, and a 16 KB uniform block holds one large
 palette. The texture needs `texelFetch` and `gl_InstanceID`, so `GLSL=120` builds draw every model the single way.
