@@ -16,7 +16,7 @@
 
 /* Stock-shaped rows: the targs, range and data 1.29.2's AbilityData has for them, without cost or cooldown. */
 static char const ssa_abilities[] =
-    "ID;PWXL;N;E\nB;X10;Y18;D0\n"
+    "ID;PWXL;N;E\nB;X10;Y19;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Area1\"\n"
     "C;X7;K\"DataA1\"\nC;X8;K\"BuffID1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataD1\"\n"
     "C;X1;Y2;K\"AHfs\"\nC;X2;K\"AHfs\"\nC;X3;K1\nC;X4;K\"ground,enemy,neutral,friend,structure,self,tree,debris\"\n"
@@ -43,13 +43,15 @@ static char const ssa_abilities[] =
     "C;X8;K\"BNss\"\n"
     "C;X1;Y17;K\"AEbl\"\nC;X2;K\"AEbl\"\nC;X3;K1\nC;X4;K\"_\"\nC;X5;K99999\nC;X7;K1050\n"
     "C;X1;Y18;K\"Asdg\"\nC;X2;K\"Asds\"\nC;X3;K1\nC;X4;K\"ground,structure,debris,enemy,neutral\"\nC;X5;K0\nC;X7;K100\n"
+    "C;X1;Y19;K\"AUcs\"\nC;X2;K\"AUcs\"\nC;X3;K1\nC;X4;K\"ground,air\"\nC;X5;K500\nC;X6;K100\nC;X7;K75\n"
     "E\n";
 static char const ssa_profile[] =
     "[AHfs]\nOrder=flamestrike\n[AOsh]\nOrder=shockwave\n[AHhb]\nOrder=holybolt\n[ANdc]\nOrder=darkconversion\n"
     "[AUdr]\nOrder=darkritual\n[Adev]\nOrder=devour\n[Afzy]\nOrder=frenzy\nOrderOn=frenzyon\n"
     "[Arpb]\nOrder=replenish\nOrderon=replenishon\n[Alam]\nOrder=sacrifice\n"
     "[Avng]\nOrder=Vengeance\nOrderon=Vengeanceon\n[ACbf]\nOrder=breathoffire\n[ANdo]\nOrder=doom\n"
-    "[ACls]\nOrder=lightningshield\n[AEbl]\nOrder=blink\n[Asdg]\nOrder=selfdestruct\n";
+    "[ACls]\nOrder=lightningshield\n[AEbl]\nOrder=blink\n[Asdg]\nOrder=selfdestruct\n"
+    "[AUcs]\nOrder=carrionswarm\n";
 
 static UnitData_t const ssa_human = { .race = "human", .castPoint = 0.4f, .castBackSwing = 0.5f };
 static UnitData_t const ssa_quick = { .race = "human" }, ssa_commoner = { .race = "commoner" };
@@ -285,6 +287,7 @@ TEST(wc3_script_spell_aims, the_side_is_the_lists) {
     T_EQ(ssa_case("ANdo", "doom", SSA_FOE, NULL), 't');
     T_EQ(ssa_case("ANdo", "doom", 0, NULL), 't');
     T_EQ(ssa_self_case("ANdo", "doom"), '-');
+    T_EQ(ssa_self_case("AUcs", "carrionswarm"), 't');
     T_EQ(ssa_case("ACls", "lightningshield", 0, NULL), 't');
     T_EQ(ssa_self_case("ACls", "lightningshield"), '-');
 }

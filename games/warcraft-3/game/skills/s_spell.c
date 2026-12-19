@@ -3386,8 +3386,8 @@ static bool spell_issue_unit_target(spellOrder_t const *o) {
     }
     spellTargetType_t const type = S_SpellTargetTypeForCode(spell, code);
     if (!o->aimed && type != SPELL_TARGET_UNIT && type != SPELL_TARGET_UNIT_OR_POINT) return false;
-    /* The caster itself is a place to such a spell: Mass Teleport on itself is a point order (mass-teleport-aims.j). */
-    if (type == SPELL_TARGET_UNIT_OR_POINT && unit == caster) return false;
+    /* Mass Teleport on its caster is a point order there (mass-teleport-aims.j), Shockwave a target order. */
+    if (unit == caster && spell->proc == CAbilityMassTeleport) return false;
     range = spell_unit_reach(spell, caster, unit, S_SpellRange(code, level));
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;
