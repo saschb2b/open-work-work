@@ -505,12 +505,11 @@ static void death_coil_projectile_hit(edict_t *missile) {
     if (caster && caster->inuse && S_SpellIsAliveTarget(target) &&
         !S_TryBlockSpellShield(caster, missile->class_id, target)) {
         if (G_UnitIsUndead(target) && S_SpellIsFriend(caster, target)) {
-            S_SpellHeal(target, missile->damage);
-            applied = true;
-        } else if (!S_SharesSpells(caster, target) && !S_UnitSpellImmune(target) && !S_UnitInvulnerable(target)) {
-            /* An undead unit of a player who is only passive takes the zero and neither heal nor damage (#3103). */
-            applied = S_SpellTouch(target, caster) && !G_UnitIsUndead(target) &&
-                      S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
+            /* An undead unit of a player who is only passive gets the zero before its life (#3103, buff-events.j). */
+            if (S_SpellTouch(target, caster)) S_SpellHeal(target, missile->damage), applied = true;
+        } else if (!G_UnitIsUndead(target) && !S_SharesSpells(caster, target) && !S_UnitSpellImmune(target) &&
+                   !S_UnitInvulnerable(target)) {
+            applied = S_SpellTouch(target, caster) && S_SpellDamage(target, caster, (int)(missile->damage * 0.5f));
         }
         if (applied) G_SpawnAbilityEffectTarget(missile->class_id, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
     }

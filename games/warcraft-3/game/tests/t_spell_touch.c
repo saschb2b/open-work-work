@@ -214,6 +214,23 @@ TEST(wc3_spell_touch, only_a_player_without_shared_spells_is_touched) {
     }
 }
 
+/* Death Coil heals an undead unit of a player who is only passive, after the zero; an ally's without one. */
+TEST(wc3_spell_touch, a_death_coil_at_a_passive_players_undead_raises_the_zero_before_the_life) {
+    FOR_LOOP(ally, 2) {
+        sptFix_t fix;
+        if (spt_begin(&fix, ally ? SPT_ALLY : SPT_PASSIVE, "")) {
+            static UnitData_t undead;
+            undead = *fix.victim->data.UnitData, undead.race = "undead";
+            fix.victim->data.UnitData = &undead;
+            fix.victim->health.value = 200;
+            spt_cast(&fix, "ACdc");
+            T_ASSERT(check_jass(ally ? "Silent" : "Zero"));
+            T_FEQ(fix.victim->health.value, 300.0f, 0.01f);
+        }
+        spt_end(&fix);
+    }
+}
+
 /* What takes the unit out of the fight closes with a zero as it runs out, the creeps' forms too (buff-expiry.j). Only
  * the stock Storm Bolt, War Stomp, Banish and Hex did. */
 TEST(wc3_spell_touch, a_disable_that_runs_out_raises_a_closing_zero) {
