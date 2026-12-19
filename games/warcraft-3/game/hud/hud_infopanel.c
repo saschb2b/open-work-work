@@ -12,6 +12,8 @@
 #include "hud_portrait.h"
 #include "hud_unit_art.h"
 #include "hud_ship.h"
+#include "hud_widget.h"
+#include "player/widget_selection.h"
 #include "upkeep_notice.h"
 #include "hud_utils.h"
 #include "hud/command_card_refresh.h"
@@ -1750,6 +1752,9 @@ void UI_SendInfoPanel(edict_t *ent, edict_t * *selected, uint32_t count) {
         UI_WriteTooltipFrame();
     } else if (count > 1) {
         UI_WriteMultiselect(selected, count, ent->client);
+    } else {
+        edict_t const *widget = G_SelectedWidget(ent->client);
+        if (widget) HUD_WriteWidgetInfo(widget);
     }
     UI_WriteEnd(ent);
     UI_SetCurrentClient(previous_ui_client);
@@ -1973,6 +1978,9 @@ void UI_WriteSelectedPortraitLayer(edict_t *ent) {
     if (focused) {
         WritePortraitFrame(ent, focused);
         WritePortraitStats(focused);
+    } else {
+        edict_t const *widget = G_SelectedWidget(ent->client);
+        if (widget) HUD_WriteWidgetPortrait(widget);
     }
     UI_WriteEnd(ent);
 }

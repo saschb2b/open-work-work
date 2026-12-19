@@ -10,6 +10,7 @@
 #include "g_tournament.h"
 #include "player/smart_tree.h"
 #include "player/click_target.h"
+#include "player/widget_selection.h"
 #include "skills/rally_click.h"
 #include "skills/s_skills.h"
 #include "skills/train_group.h"
@@ -398,6 +399,7 @@ void G_SelectEntity(gameClient_t *client, edict_t *ent) {
      * order of selection (measured, #743); unit handles are edict numbers. So a unit of the focused unit's type with
      * a lower number takes the focus; the first selected kept it. A click in the multiselect panel still picks one
      * exact unit (G_FocusSelectedUnit) until the selection grows. */
+    if (!had_selection) G_DropSelectedWidget(client);
     focus = G_SelectionFocusSlot(client);
     if (!had_selection || (focus && *focus > ent->s.number && *focus < globals.num_edicts &&
                            globals.edicts[*focus].class_id == ent->class_id))
@@ -415,13 +417,12 @@ void G_DeselectEntity(gameClient_t *client, edict_t *ent) {
 
 bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
     TEST_SELECTION_CHECK();
-    return client && ent && ent->inuse && !M_IsDead(ent) &&
-        !(ent->s.flags & EF_NOT_SELECTABLE) &&
+    return client && ent && ent->inuse && (ent->selected & G_ClientViewBit(client)) && !M_IsDead(ent) &&
+        !(ent->s.flags & EF_NOT_SELECTABLE) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
         (!(ent->s.renderfx & RF_HIDDEN) ||
          (G_UnitIsBuildingInside(ent) && G_UnitCanControl(client, ent)) ||
          (S_UnitUsesInvisibilityRenderFlag(ent) &&
-          !S_UnitIsInvisibleToPlayer(ent, client->ps.number))) &&
-        (ent->selected & G_ClientViewBit(client));
+          !S_UnitIsInvisibleToPlayer(ent, client->ps.number)));
 }
 
 selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent) {
@@ -536,13 +537,21 @@ void G_UpdateClientSelections(void) {
          * clear stale selection bits after visibility/selectability changes. */
         uint32_t count = 0;
         uint32_t const limit = G_SelectionLimit();
+        edict_t *widget = NULL;
         FILTER_EDICTS(ent, ent->selected & bit) {
-            if (!G_UnitCanBeSelected(client, ent)) {
+            if (G_IsItem(ent) || G_IsDestructable(ent)) {
+                widget = ent; /* a view has one at most */
+            } else if (!G_UnitCanBeSelected(client, ent)) {
                 G_DeselectEntity(client, ent);
                 changed = true;
             } else {
                 count++;
             }
+        }
+        /* An item goes when it is picked up or dies, a barrel when it breaks, and both when a script selects a unit. */
+        if (widget && (count || !G_WidgetCanBeSelected(client, widget))) {
+            G_DeselectEntity(client, widget);
+            changed = true;
         }
         /* A lowered cap trims by Warcraft selection priority, not by edict
          * index, so the Hero survives a 24 -> 12 switch ahead of its escort. */
@@ -987,7 +996,7 @@ CLIENTCOMMAND(Select) {
         /* The client's marquee ends in "box" (a control-group recall does not); G_SelectRules narrows structures. */
         bool const box = G_CommandHasToken(argc, argv, 2, "box");
         edict_t *same_type_anchor = NULL;
-        edict_t *voice = NULL;
+        edict_t *voice = NULL, *widget = NULL;
         edict_t *old_selection[WC3_SELECTION_MAX] = { 0 };
         edict_t *cand[MAX_SELECTED_ENTITIES], *next[WC3_SELECTION_MAX];
         uint32_t old_count = 0, ncand = 0, nnext;
@@ -1001,7 +1010,8 @@ CLIENTCOMMAND(Select) {
             uint32_t anchor_number;
             if (!G_ParseEntityNumber(argv[1], &anchor_number)) return;
             same_type_anchor = &globals.edicts[anchor_number];
-            if (!G_UnitCanBeSelected(client, same_type_anchor)) return;
+            if (!G_UnitCanBeSelected(client, same_type_anchor) && !G_WidgetCanBeSelected(client, same_type_anchor))
+                return;
             /* An inspection anchor is a single click even if its type has controllable units on screen. */
             if (!G_UnitCanControl(client, same_type_anchor)) max_candidates = 1;
         }
@@ -1012,6 +1022,15 @@ CLIENTCOMMAND(Select) {
             if (same_type && (e->class_id != same_type_anchor->class_id || e->s.player != same_type_anchor->s.player))
                 continue;
             if (G_UnitCanBeSelected(client, e)) cand[ncand++] = e;
+            else if (!widget && G_WidgetCanBeSelected(client, e)) widget = e;
+        }
+        /* Fix (#3068): a click on an item or a barrel selected nothing. Any unit in the box comes before them. */
+        if (!ncand && widget && widget != G_SelectedWidget(client)) {
+            FOR_SELECTED_UNITS(client, ent) G_DeselectEntity(client, ent);
+            G_SelectWidget(client, widget);
+            G_PublishSelectionDelta(client, &(selectionDelta_t){
+                .previous = old_selection, .previous_count = old_count });
+            G_SyncClientSelection(client);
         }
         /* A click or box that hit nothing selectable leaves the selection alone. Otherwise retail's rules decide
          * the new membership: before, a box over units the player does not control selected all of them. */

@@ -28,6 +28,7 @@
 #include "core/g_camera_origin.h"
 #include "script/wait_clock.h"
 #include "player/player_state.h"
+#include "player/widget_selection.h"
 #include "g_tournament.h"
 #include "common/w3_campaign.h"
 #include "g_minimap_markers.h"
@@ -2874,8 +2875,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
             state->flags |= EF_NOT_SELECTABLE; /* the ground and units behind it take the click */
             if (ent->wait <= 0.0f) state->renderfx |= RF_HIDDEN; /* its Death is over, or its model has none */
         }
-        if (rec->in_world && !G_ItemIsDead(ent) && !(state->renderfx & RF_HIDDEN) &&
-            !(state->flags & EF_NOT_SELECTABLE) && G_FowPlayerCanHoverEntity(player, ent)) {
+        if (G_WidgetTakesPointer(player, ent, state)) {
             state->name = G_NameConfigstring(G_ObjectName(ent->class_id));
             /* The client's shared world-hover gate requires a positive health
              * snapshot even for name-only entities. Items have no health bar,
@@ -2886,23 +2886,13 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
         }
         return;
     }
-    /* Destructables are scenery, not units. Retail world-hover names are
-     * limited to debris targets such as gates; walls, bridges, and decorations
-     * do not publish a hover name, even when they carry health. */
     if (G_IsDestructable(ent)) {
-        if (G_DestructableIsAttackable(ent) && ent->targtype == TARG_DEBRIS &&
-            !(state->flags & EF_NOT_SELECTABLE) &&
-            !(state->renderfx & RF_HIDDEN) && G_FowPlayerCanHoverEntity(player, ent)) {
+        if (G_WidgetTakesPointer(player, ent, state)) {
             char localized[MAX_PATHLEN];
             state->name = G_NameConfigstring(G_LevelString(G_DestructableName(ent, localized, sizeof(localized))));
             state->stats[ENT_HEALTH] = compress_stat(&ent->health);
             state->flags |= EF_NEUTRAL;
-            /* TFT authors breakable selectability explicitly. ROC predates
-             * that column, where the debris target contract is the available
-             * gate after normal destructable attackability checks. */
-            if (!G_UnitHasFlag(ent, UNIT_FLAG_INVULNERABLE) &&
-                (ent->data.DestructableData->selectable ||
-                 atoi(gi.CvarString ? gi.CvarString("fs_expansion", "0") : "0") == 0))
+            if (!G_UnitHasFlag(ent, UNIT_FLAG_INVULNERABLE) && G_DestructableRowSelectable(ent->data.DestructableData))
                 state->flags |= EF_HOVER_HEALTH;
         }
         return;

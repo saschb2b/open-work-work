@@ -27,8 +27,9 @@ the stand sequence, `re.RenderFrame` with the view's entities), so a placement l
   and `uver` the versions.
 - **Scale, radius and colour.** A doodad or destructable at `war3map.doo`'s x scale; a unit at `UnitUI.slk`'s
   `modelScale`, an item at `ItemData.slk`'s `scale`. The selection circle, which the selected placement shows, is the
-  game's: a unit's `scale` times 72 halved, an item's `selSize`, a destructable's `selcircsize` halved, else its
-  `radius`, else 50 (`W3_SEL_DEFAULT`, also for a doodad). A destructable's `texFile` (`_`: none) replaces its
+  game's: a unit's `scale` times 72 halved, an item's 72 halved whatever its `selSize`
+  ([measured](../games/warcraft-3/widget-selection.md)), a destructable's `selcircsize` halved, else its `radius`,
+  else 50 (`W3_SEL_DEFAULT`, also for a doodad). A destructable's `texFile` (`_`: none) replaces its
   model's replaceable texture. A unit's team colour is the placement's colour when its row has `customTeamColor`, else
   the row's `teamColor` when set, else its owner's; its owner is `war3mapUnits.doo`'s slot, a neutral one counted from
   `W3_NeutralSlot`'s 12 or 24 ([units and items](units-and-items.md)). `red`, `green` and `blue` tint it. Doodads are neutral passive's.

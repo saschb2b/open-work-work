@@ -127,6 +127,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Chat cheat codes](chat-cheats.md): the codes a single-player game takes in chat, measured in 1.29.2
 - [Arrow key events](arrow-key-events.md): `EVENT_PLAYER_ARROW_*` for each press and release, measured in 1.29.2
 - [Click And Box Selection Rules](selection-rules.md)
+- [Selecting Items And Destructables](widget-selection.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
