@@ -30,11 +30,43 @@ All paused defenders took 30 in both engines. The Crypt Lord's second hit finds 
 (−3190, −3668) in retail. The next steps diverge. Retail's last nine hits find it stationary
 at (−4426, −1084), while ours keeps moving. The paused controls give no reason to change cooldown.
 
+## A job comes first
+
+A unit hit on its way to an ordered job, or at work on it, neither fights back nor runs (#2982). In 1.29.2 a Footman of
+the enemy hit each unit once for 5 from 150 behind and stood there
+(`python3 tools/oww.py parity hit-on-errand --ensure`). For 3 s after the hit:
+
+| What the unit was doing | 1.29.2 |
+| --- | --- |
+| Walking to a building site, a repair, a tree, a Gold Mine, home with gold | walks on, same order |
+| Walking to a transport or a Burrow, to an item, to drop, give or sell one, to a unit it follows | walks on |
+| Walking into range of a spell, an attack or an attack-ground | walks on |
+| Chopping (Peasant, Peon, Ghoul, Wisp), repairing, building | works on |
+| Patrol, attack-move | turns and strikes the attacker, keeps its order |
+| Standing beside the unit it follows | strikes the attacker, keeps its order |
+| Idle Footman | strikes the attacker |
+
+A computer's and a player's units did the same. Workers of every race and unarmed units (a Wisp on its way to a site, a
+Zeppelin fetching a Footman) were among them.
+
+`attack_at_job` (`skills/s_attack.c`) decides it by the unit's current move: any ordered walk, and the work states of
+gathering, repair, building, unsummoning, manning a Burrow and attack-ground. The last three are not measured while the
+unit stands. Only a plain Move counted before, so a Peasant hit once on its way gave up its Farm.
+
+A follower also left its way for any enemy within its acquisition range. It now looks for one only beside its leader
+(`ai_follow_walk`, `skills/s_move.c`). Whether 1.29.2's standing follower needs the hit to fight is not measured.
+Test: `wc3_hit_on_errand.*`.
+
+Still different in that probe: an idle Peasant runs from the hit under a Move order in 1.29.2
+([#3001](https://github.com/saschb2b/open-work-work/issues/3001)), the item rows
+([#3000](https://github.com/saschb2b/open-work-work/issues/3000)) and the Zeppelin
+([#3002](https://github.com/saschb2b/open-work-work/issues/3002)).
+
 ## In the engine
 
 `T_Damage` (`skills/s_attack.c`) answers every hit that the target survives. The target runs when all of these hold:
 
-- it is idle: not walking under an order (`unit_is_walking`), not a creep walking home;
+- it is idle: no [job](#a-job-comes-first), not a creep walking home;
 - the attacker is an enemy (`S_SpellIsEnemy`);
 - no weapon of the target can hit back (`attack_can_retaliate`);
 - it is not attacking already.
