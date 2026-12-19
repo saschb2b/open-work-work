@@ -159,6 +159,9 @@ both that Open Work Work does not currently reproduce. See
 reproducible probe. No shipped row has another `alphaMode`; such a value is
 untraced, keeps mode 0's blend and is reported once when the row resolves.
 
+Weather draws over every model and effect of the view, whatever their priority planes
+([measured](mdx-materials.md#the-world-view) with snow); its particles have the plane `WEATHER_PRIORITY`.
+
 ## Retail Weather Alpha
 
 | `alphaMode` | Retail blend (traced) | Shipped rows | Open Work Work |

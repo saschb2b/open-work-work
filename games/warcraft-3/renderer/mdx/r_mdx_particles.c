@@ -6,10 +6,10 @@
 #define MDX_EMITTER_ACCUM_STALE_MS 5000u // ms; drop idle slot fractional carry after entity leaves view
 #define MDX_XY_QUAD_LEAST_WAY 1e-4f // fraction of the flight along the quad's plane; above a node matrix's rounding
 
-/* Where an entity camera's view draws an emitter's particles among the layers of their plane; zero in other views. */
+/* Where a view draws an emitter's particles among the layers of their plane; zero where nothing sorts them. */
 typedef struct {
     uint32_t owner; /* the emitter of one instance: cparticle_t.emitter_id */
-    float distance; /* world units from the eye to the emitter's pivot */
+    vec3_t pivot;   /* in the world */
     uint16_t rank;  /* its place in the model's list */
 } mdxEmitterOrder_t;
 
@@ -148,6 +148,15 @@ static bool mdx_xy_quad_axes(mat4_t const *orientation, vec3_t const *velocity, 
     return true;
 }
 
+/* Which way a particle leaves, in its node's space: around the node's z as far as the latitude (radians) allows. A line
+ * emitter fans out in the node's y-z plane alone, as 1.29.2 does (tools/parity/probes/emitter-spread.py).
+ * Fix (#2942): the flag was ignored, so the Water Elemental's spray was a ball instead of a flat ring on the ground. */
+static vec3_t mdx_particle_direction(uint32_t flags, float latitude) {
+    if (!(flags & MDLXNODE_LineEmitter)) return FX_GenerateRandomDirection(latitude);
+    float const angle = ((float)rand() / (float)RAND_MAX * 2.0f - 1.0f) * latitude;
+    return (vec3_t){ 0.0f, sinf(angle), cosf(angle) };
+}
+
 static void mdx_spawn_particle(void *raw) {
     mdx_pctx_t *ctx = (mdx_pctx_t *)raw;
     uint32_t const shape = ctx->emitter->FrameFlags, flags = ctx->emitter->node.flags;
@@ -163,7 +172,7 @@ static void mdx_spawn_particle(void *raw) {
     if (ctx->emitter->node.node_id < (uint32_t)ctx->model->num_pivots)
         pivot = ctx->model->pivots[ctx->emitter->node.node_id];
     vec3_t pivoted = Vector3_add(&origin, &pivot);
-    vec3_t dir = FX_GenerateRandomDirection(ctx->lat * (float)M_PI / 180.0f);
+    vec3_t dir = mdx_particle_direction(flags, ctx->lat * (float)M_PI / 180.0f);
     mat4_t orientation_matrix = *ctx->matrix;
     orientation_matrix.v[12] = orientation_matrix.v[13] = orientation_matrix.v[14] = 0.0f;
     /* Variation is a fractional speed jitter (e.g. 0.02..0.39), not an additive velocity offset. */
@@ -194,7 +203,8 @@ static void mdx_spawn_particle(void *raw) {
     p->blend_mode = MDLX_ParticleBlendMode(ctx->emitter->FilterMode);
     p->priority = ctx->emitter->PriorityPlane;
     p->emitter_id = ctx->order.owner;
-    p->distance = ctx->order.distance;
+    p->placed = ctx->order.owner != 0;
+    p->pivot = ctx->order.pivot;
     p->rank = ctx->order.rank;
     p->columns = (uint8_t)MIN(ctx->emitter->Columns, 255u);
     p->rows = (uint8_t)MIN(ctx->emitter->Rows, 255u);
@@ -222,21 +232,18 @@ static float mdx_matrix_scale(mat4_t const *matrix) {
 }
 
 /* 1.29.2 sorts an emitter as a whole, by its pivot's distance from the eye: particles spread 40 to either side of it stay
- * on one side of a layer (#2034). So the living ones follow where their emitter is now. */
+ * on one side of a layer, in portraits (#2034) and in the world (#2942). So the living ones follow where their model is
+ * now. A UI sprite has no eye, and its emitters keep the file's order. */
 static mdxEmitterOrder_t MDLX_OrderEmitter(renderEntity_t const *entity, mdxModel_t const *model,
                                            mdxParticleEmitter_t const *emitter, mat4_t const *model_matrix,
                                            uint16_t rank) {
-    uint32_t const node = emitter->node.node_id;
-    if (!(tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA) || node >= MDX_MAX_NODES) return (mdxEmitterOrder_t){0};
-    MDLX_EnsurePoseSampleRestored();
-    vec3_t const pivot = node < (uint32_t)model->num_pivots ? model->pivots[node] : (vec3_t){ 0 };
-    vec3_t const posed = Matrix4_multiply_vector3(&node_matrices[node], &pivot);
-    vec3_t const at = Matrix4_multiply_vector3(model_matrix, &posed);
+    if (tr.viewDef.rdflags & (RDF_UI_SPRITE | RDF_NOPARTICLES)) return (mdxEmitterOrder_t){0};
+    vec3_t const pivot = MDLX_OrderPivot(model, emitter->node.node_id);
     uintptr_t const hash = (uintptr_t)emitter ^ ((uintptr_t)entity->number * 2654435761u) ^
                            ((uintptr_t)entity->generation * 2246822519u) ^ entity->instance_id;
     mdxEmitterOrder_t const order = { .owner = (uint32_t)(hash >> 4) | 1u, /* never 0, which is no owner */
-                                      .distance = Vector3_distance(&at, &tr.scene.eye), .rank = rank };
-    R_PlaceParticles(order.owner, order.distance);
+                                      .pivot = Matrix4_multiply_vector3(model_matrix, &pivot), .rank = rank };
+    R_PlaceParticles(order.owner, &order.pivot);
     return order;
 }
 

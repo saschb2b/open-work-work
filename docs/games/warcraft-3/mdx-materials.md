@@ -1,17 +1,12 @@
 # MDX material composition
 
 `games/warcraft-3/renderer/mdx/r_mdx_geoset.c` owns MDX material submission.
-Opaque/alpha-key layers draw in the solid pass; blended layers draw after world water
-in the alpha pass. Translucent instance tint retains the existing whole-instance
-alpha-pass behavior.
+A material draws in one pass, and its first layer decides which: opaque or alpha key in the solid pass, blended after
+world water in the alpha pass. A model below full alpha draws wholly in the alpha pass.
 
-A view through a model's own camera (a portrait, a menu scene) orders them by
-[distance](#portraits-and-menu-scenes-draw-a-plane-far-to-near), as 1.29.2 does. In a world view translucent
-**layers** of an instance, rather than whole geosets, sort first
-by material priority and then ascending MDX filter mode. Equal priority/filter keys
-keep authored geoset/layer order. Mixed materials must contribute separate sort
-entries: choosing one representative filter for a multilayer material is insufficient.
-The comparator uses relational comparisons rather than subtracting signed priorities.
+The alpha pass of a view has one list for all its models (`r_mdx_scene.c`). Their blended materials, ribbons and
+particles draw by priority plane, then [far to near](#the-world-view), as in 1.29.2. The filter mode never counts.
+Only `RDF_UI_SPRITE` views (interface models without a camera of their own) still sort a plane by filter mode.
 
 ## HumanX03Secret portal (#643)
 
@@ -31,10 +26,10 @@ Geoset 7 has static alpha 1 and static RGB `(0.482353, 0.317647, 0.560784)`.
 Its texture is an opaque white JPEG BLP1. This flat base is intentional artwork;
 drawing it last covers the earlier textured additive planes and cylinder, producing
 the reported purple disk. Missing texture animation is not the explanation.
-The old comparator sorted priority then file order only. Ordering filter 2 before
-filters 3 and 4 restores the authored overlay composition without modifying assets,
-colors, alpha or blend factors. Local Warsmash `SetupGroups.java` independently uses
-priority then filter ordering (with an additional authored-height tie-break).
+The old comparator sorted priority then file order only. Filter 2 before
+filters 3 and 4 restored the authored overlay composition without modifying assets,
+colors, alpha or blend factors. In a world view that order now only decides between
+geosets [as far as each other](#the-world-view).
 
 ## Layer alpha (#959)
 
@@ -99,16 +94,17 @@ the core layers. Now:
 
 - `cparticle_t.priority` carries the emitter's plane; `R_AgeParticles` keeps the list ordered by it, stably.
 - A view that draws particles opens its pass (`R_OpenParticlePass`, `renderer/r_main.c` and `renderer/r_view.c`).
-- The game's alpha pass (`R_DrawAlphaSurfaces`) calls `R_DrawParticlesBehind` after water, lightning and weather and
-  before the models' blended layers. It draws the planes of 0 and below ([plane 0](#plane-0-under-the-blended-layers)).
-- `R_DrawParticles` draws the positive planes afterwards and closes the pass. The list ages once per view.
-
-Not matched in a world view: every particle of plane 0 or below draws under every model's blended layers, and
-positive planes draw over them, whatever the layers' own planes. `RIBB` ribbons keep their own pass in every view.
+- The draw list of the alpha pass calls `R_DrawParticlesUnder` before each of its entries. That draws the particles
+  still left of a lower plane, or of this plane and as far or farther.
+- `R_DrawParticles` draws the rest afterwards and closes the pass. The list ages once per view.
 
 ### Plane 0 under the blended layers
 
-Issue #2218. The Banshee (`units\undead\Banshee\Banshee.mdx`, and the creep Ghost's `BansheeGhost.mdx`) glows from
+Issue #2218, fixed then by drawing all of plane 0 under every layer. The distance decides it now: in the file the glow's
+pivot lies 45 under the ground, farther from the camera than the robe's middle. The stand lifts it past the robe, but
+[the animation does not count](#the-animation-does-not-move-a-part-in-the-order).
+
+The Banshee (`units\undead\Banshee\Banshee.mdx`, and the creep Ghost's `BansheeGhost.mdx`) glows from
 `BlizParticle03Stand`: Additive, `Textures\Dust5A.blp`, plane 0, 30 a second for 0.7 s at speed 80 in every direction
 (latitude 180), colours (0.61, 0.44, 0.87) to (0.33, 0.17, 0.73), alpha 185/255/0. Its robe is two Blend layers at
 alpha 0.66, also plane 0. In 1.29.2 the robe covers the glow: a pink haze shows round the body and dimly through the
@@ -158,10 +154,9 @@ taken to:
 - An emitter's is its pivot, for all its particles: spread 40 to either side of it, they stay on its side of a layer.
 - It is the distance, not the depth. An emitter 5 nearer along the view but 60 aside draws under the layer.
 
-Here `MDLX_CompareSceneDrawOrder` orders the layers of a view with `RDF_USE_ENTITY_CAMERA`. Before each layer
-`R_DrawParticlesUnder` draws the particles still left of a lower plane, or of this plane and as far or farther.
-`MDLX_OrderEmitter` keeps `cparticle_t.distance` of an emitter's living particles at where its pivot is now. All
-28 cases match except three layers as far as each other (second, third, first in 1.29.2; third, second, first here).
+`MDLX_CompareSceneEntries` orders the layers, and `MDLX_OrderEmitter` keeps `cparticle_t.pivot` of an emitter's living
+particles at where its model has its pivot now. All 28 cases match except three layers as far as each other (second,
+third, first in 1.29.2; third, second, first here).
 
 Medians of four shots of `wisp-portrait.j` at 1024x768, inner area (282,653)–(364,718) and eye band
 (306,669)–(352,686):
@@ -175,10 +170,7 @@ Medians of four shots of `wisp-portrait.j` at 1024x768, inner area (282,653)–(
 **A faded portrait sorts its solid layers too** ([#2943](https://github.com/saschb2b/open-work-work/issues/2943)).
 Below full alpha, or drawn additive, every layer takes its place by distance. 1.29.2
 shows an invisible Shade's backdrop and smoke through its head. Here the solid layers were drawn first and hid both. `portrait-fade.j` has both cases, the Shade and a white square before a green wall: 125, 190, 125 in 1.29.2,
-128, 193, 129 here. A world view's faded solids keep [their own order](invisibility.md#how-translucent-the-owner-sees-it).
-
-A world view keeps the older rules, because its particles draw in one run for all models. Whether 1.29.2 orders a
-world view's units the same way, and across units, is not measured.
+128, 193, 129 here.
 
 ```sh
 python3 tools/parity/probes/portrait-frame.py build DIR
@@ -187,6 +179,74 @@ python3 tools/parity/probes/portrait-layers.py measure ties step-0[0-6].png
 ```
 
 The map is the one of [portrait framing](unit-portraits.md#portrait-framing), with the textures `red` and `blue` too.
+
+### The world view
+
+Issue [#2942](https://github.com/saschb2b/open-work-work/issues/2942). `tools/parity/probes/world-layers.py` lays the
+portrait's cases flat above black ground, seen from above, and adds places with two models, faded units, ribbons and
+blended layers on a solid base. 1.29.2 has one order for the whole view:
+
+- **All models share it.** One model's particles draw between two layers of another when their distances say so.
+- The plane comes first, then far to near, and the filter mode never counts. Planes are signed: -1 draws before 0,
+  however near it is. The distances are the portrait's: the middle of a geoset's own extents, an emitter's pivot.
+- **Faded solid layers** take their place by distance too.
+- **The first layer decides for its material.** A blended layer on a solid or alpha-key base draws with the base, in the
+  solid pass, so every particle lies over it. 702 of the 3246 stock models have one, 525 of the 741 unit models: the
+  team colour and gloss of most skins.
+- **A ribbon** sorts by its emitter's distance on plane 0, also among other models. Its material's plane does not count.
+- **Weather** (`SNhs`, `SNOW` in the script) draws over everything, a layer of plane 1 included.
+- Parts exactly as far as each other (places 6, 12, 17, 19 and 28) change their order from run to run. There ours draws
+  a model's Blend bases before its additive overlays, then keeps the file's order.
+
+Open Work Work drew model after model in the order of the entities, with all particles of plane 0 and below under them
+and the rest over them. 25 of the first 50 places differed. Now all 60 match except the ties.
+
+How it works:
+
+- `R_DrawAlphaSurfaces` walks the models. Each adds its layers, instanced draws and ribbons to the list in
+  `r_mdx_scene.c`, with the shader state and the bones they need. `MDLX_SceneFlush` sorts the list and draws it.
+- `R_PlaceParticles` tells the particles of an emitter where its pivot is in this view. `renderer/r_particles.c` groups
+  them by emitter, uploads them once and draws them in runs between the list's entries. A particle whose emitter is
+  gone keeps the pivot it had.
+- Weather draws on the plane `WEATHER_PRIORITY`, above all others.
+
+Not measured: where the trail of a model that is gone sorts. Ours takes the distance of the strip's middle.
+
+```sh
+python3 tools/parity/probes/world-layers.py build build/parity/world-layers.w3x
+python3 tools/oww.py shot "Maps/world-layers.w3x" --home HOME --frame 900 --size 1024x768
+python3 tools/parity/probes/world-layers.py measure SHOT
+```
+
+`world-overlap.j` shows the rule on Banshees, Shades, Wisps and Water Elementals, for a picture. A probe texture needs
+all its smaller mip levels: 1.29.2 draws nothing of a minified one without them.
+
+The cost, paired release builds at 1280x720 without a frame limit, medians of the least disturbed quarter:
+
+| Scene | Frames a second before, after |
+|---|---|
+| Night Elf mission 7 | 532, 508 |
+| 600 units | 733, 662 |
+| Lost Temple | 1072, 970 |
+| 2,000 units of Footman Frenzy | 239, 236 |
+| 200 see-through units on the screen | 401, 392 |
+
+That is 0.04 to 0.15 ms a frame, and in the last scene up to 0.4 ms.
+
+#### The animation does not move a part in the order
+
+`tools/parity/probes/world-pivots.py` puts red particles or a ribbon 50 nearer to 50 farther than a green square. Then
+a track lifts one of them by -40 to 40: the emitter's node, the bone it hangs from, the square's bone or the ribbon's
+node. In 1.29.2 none of the lifts counts. A part lies where its file and its model's matrix put it, in all 222 places
+of the four maps that show both. So a part that the animation carries past another keeps its turn.
+
+Ours took the emitter's posed pivot (`MDLX_OrderPivot` has the file's now), so a Banshee's glow covered her robe in
+part of the stand.
+
+```sh
+python3 tools/parity/probes/world-pivots.py build own build/parity/world-pivots.w3x    # or parent, square, ribbon
+python3 tools/parity/probes/world-pivots.py measure own SHOT
+```
 
 ## Particle age order (#1184)
 
@@ -296,6 +356,23 @@ no farther than 1500. With its OpenGL renderer 1.29.2 loses the flat squares, ev
 One difference is open: the tails that fly level at latitude 0 (cases 11, 12 and 16) show no streak there but do here.
 Tests: `renderer_model.mdx_xy_quad_lies_flat_with_its_top_along_the_flight`,
 `mdx_xy_quad_without_a_way_along_the_ground_is_not_drawn`, `mdx_xy_quad_in_model_space_lies_in_its_nodes_plane`.
+
+## Line emitters
+
+A `PRE2` node with flag `0x20000` (line emitter) throws its particles out in one plane only: the node's own y and z.
+The angle from its z axis is even between minus and plus the latitude. Without the flag they fill a cone. 271 emitters
+of 158 of the 3246 stock models have the flag, such as the spray round a Water Elemental's feet: its node is tipped by
+90 degrees, so the spray runs out flat over the ground. Open Work Work read the flag and did not use it, so that spray
+was a ball.
+
+`tools/parity/probes/emitter-spread.py` shows it with 18 emitters of small dots, over rotation, latitude, area and the
+flag. All 18 match now. The rule is `mdx_particle_direction` in `r_mdx_particles.c`, the test
+`renderer_model.mdx_line_emitter_fans_out_in_its_nodes_plane`.
+
+```sh
+python3 tools/parity/probes/emitter-spread.py build build/parity/emitter-spread.w3x
+python3 tools/parity/probes/emitter-spread.py measure SHOT...    # ten or so; a still shot has few dots
+```
 
 ## World ribbon lifetime (#1161)
 

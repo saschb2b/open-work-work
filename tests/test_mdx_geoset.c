@@ -24,24 +24,52 @@ static void TestRCall(cstring_t name, cstring_t args) {
 #define R_Call(func, ...) TestRCall(#func, #__VA_ARGS__)
 #include "games/warcraft-3/renderer/mdx/r_mdx_geoset.c"
 #include "games/warcraft-3/renderer/mdx/r_mdx_instance.c"
+#include "games/warcraft-3/renderer/mdx/r_mdx_scene.c"
 
 texture_t const *R_FindTextureByID(uint32_t id) { (void)id; return NULL; }
 void R_BindTexture(texture_t const *tex, uint32_t unit) { (void)tex; (void)unit; }
 void R_SetAlphaKeyState(bool enabled) { (void)enabled; }
 texture_t const *R_W3CliffReplacementAt(float x, float y) { (void)x; (void)y; return NULL; }
-void R_UploadShader(shaderProg_t *prog, void const *state) { (void)prog; (void)state; }
+/* Where the model and its first bone of the last single draw stood, by its place in `drawn`. */
+static struct { float model, bone; } test_at[17];
+void R_UploadShader(shaderProg_t *prog, void const *state) {
+    modelState_t const *model = state;
+    if (mdlx.shader && prog == &mdlx.shader->prog && draw_count < sizeof(test_at) / sizeof(*test_at))
+        test_at[draw_count].model = model->model.v[12], test_at[draw_count].bone = model->bones[0].v[12];
+}
 void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) {
     (void)mode; T_ASSERT(draw_count < sizeof(drawn) / sizeof(*drawn));
     drawn_instances[draw_count] = instances; drawn[draw_count++] = count;
 }
 static float test_under[16]; /* the distance the particles were called for before each drawn layer */
-void R_DrawParticlesUnder(int32_t priority, float distance) { (void)priority; test_under[draw_count] = distance; }
+/* Emitters of plane 0 far to near, as renderer/r_particles.c orders them; each draws as TEST_PARTICLES plus its place. */
+#define TEST_PARTICLES 1000u // a drawn count no test geoset has
+static float test_emitters[4];
+static uint32_t test_num_emitters, test_next_emitter;
+bool R_ParticlesUnder(int32_t priority, float distance) {
+    if (draw_count < sizeof(test_under) / sizeof(*test_under)) test_under[draw_count] = distance;
+    return test_next_emitter < test_num_emitters && priority >= 0 &&
+           (priority > 0 || test_emitters[test_next_emitter] >= distance);
+}
+void R_DrawParticlesUnder(int32_t priority, float distance) {
+    while (R_ParticlesUnder(priority, distance)) drawn[draw_count++] = TEST_PARTICLES + test_next_emitter++;
+}
+uint32_t R_GetFogOfWarTexture(void) { return 0; }
+int MDLX_ShadowMode(void) { return 0; }
 void MDLX_SetViewState(modelProg_t *shader) { (void)shader; }
 #define MDX_TEST_BOUNDARY_X -5000.0f // world x; the stub's playable edge lies west of every other test's units
 /* r_war3map_bounds.c's rule needs a map; the instancing test needs only one model outside and one in. */
 float R_W3BoundaryObject(renderEntity_t const *entity) { return entity->origin.x <= MDX_TEST_BOUNDARY_X ? 1.0f : 0.0f; }
 void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) { (void)shader; T_NULL(draw); }
 bool MDLX_SceneLightsReach(mat4_t const *transform) { (void)transform; return false; }
+#define TEST_TRAIL_VERTS 12u // a strip of two quads; no test geoset has four triangles beside one
+/* The trails themselves live in r_mdx_ribbons.c (tested in test-renderer-model). */
+uint32_t MDLX_EmitRibbonVertices(mdxModel_t *model, renderEntity_t const *entity, mat4_t const *model_matrix,
+                                 mdxRibbonEmitter_t *ribbon, vertex_t *out, uint32_t max) {
+    (void)model; (void)entity; (void)model_matrix; (void)ribbon; (void)out; T_ASSERT(max >= TEST_TRAIL_VERTS);
+    return TEST_TRAIL_VERTS;
+}
+mdxMaterial_t *MDLX_MaterialAt(mdxModel_t const *model, uint32_t id) { (void)id; return model->materials; }
 void R_ActiveTexture(GLenum unit) { (void)unit; }
 void R_DeleteGLTextures(GLsizei count, GLuint const *textures) { (void)count; (void)textures; }
 void R_BindGLTexture(GLenum target, GLuint texture) { (void)target; (void)texture; }
@@ -91,6 +119,23 @@ void MDLX_GetAnimatedColorTrackValue(mdxModel_t const *model, mdxKeyTrack_t cons
 }
 void MDLX_GetGeosetAnimationStaticColor(mdxGeosetAnim_t const *anim, vec3_t *out) { *out = anim->staticColor; }
 
+/* A model's turn in the alpha pass adds its layers to the scene; the pass's end draws them. */
+static void test_alpha_add(renderEntity_t const *entity, mdxModel_t const *model) {
+    ri.MemAlloc = test_mem_alloc; ri.MemFree = test_mem_free;
+    tr.render_phase = RENDER_PHASE_ALPHA;
+    MDLX_SceneNextModel(false);
+    MDLX_RenderGeosets(entity, model);
+}
+static void test_alpha_flush(void) {
+    draw_count = test_next_emitter = 0;
+    MDLX_SceneFlush();
+    MDLX_SceneShutdown();
+}
+static void test_alpha_draw(renderEntity_t const *entity, mdxModel_t const *model) {
+    test_alpha_add(entity, model);
+    test_alpha_flush();
+}
+
 TEST(mdx_geoset, alpha_work_classifies_opaque_tinted_blended_and_ribbons) {
     mdxMaterialLayer_t layers[2] = { { .blendMode = BLEND_MODE_NONE },
                                     { .blendMode = BLEND_MODE_ALPHAKEY } };
@@ -122,8 +167,11 @@ TEST(mdx_geoset, alpha_work_classifies_opaque_tinted_blended_and_ribbons) {
     T_ASSERT(MDLX_ModelHasAlphaWork(&entity, &model));
     second.layers[0].blendMode = BLEND_MODE_NONE;
     T_ASSERT(!MDLX_ModelHasAlphaWork(&entity, &model));
-    first.layers[1].blendMode = BLEND_MODE_BLEND;
+    first.layers[1].blendMode = BLEND_MODE_BLEND; /* over a solid layer: the solid pass draws both (#2942) */
+    T_ASSERT(!MDLX_ModelHasAlphaWork(&entity, &model));
+    first.layers[0].blendMode = BLEND_MODE_BLEND;
     T_ASSERT(MDLX_ModelHasAlphaWork(&entity, &model));
+    first.layers[0].blendMode = BLEND_MODE_NONE;
     first.layers[1].blendMode = BLEND_MODE_ALPHAKEY;
 
     model.ribbons = &ribbon;
@@ -143,32 +191,25 @@ TEST(mdx_geoset, portal_base_blends_before_additive_texture_at_same_priority) {
     FOR_LOOP(i, 3) {
         layers[i] = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 1, .transformId = UINT32_MAX };
         mats[i] = (mdxMaterial_t){ .layers = &layers[i], .num_layers = 1, .next = i < 2 ? &mats[i+1] : NULL };
-        geos[i] = (mdxGeoset_t){ .materialID = i, .num_triangles = i+1, .num_texcoordChannels = 1,
+        geos[i] = (mdxGeoset_t){ .materialID = i, .index = i, .num_triangles = i+1, .num_texcoordChannels = 1,
             .vaos = &vao, .vaos_count = 1, .next = i < 2 ? &geos[i+1] : NULL };
     }
-    tr.render_phase = RENDER_PHASE_ALPHA; mdlx.shader = &shader; draw_count = 0; depth_mask_calls = 0;
-    MDLX_RenderGeosets(&entity, &model);
+    Matrix4_identity(&shader.state.model);
+    mdlx.shader = &shader; depth_mask_calls = 0;
+    test_alpha_draw(&entity, &model);
     T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
-    T_EQ(depth_mask_calls, 7); /* Six layer-state calls plus one model-level reset. */
+    T_EQ(depth_mask_calls, 7); /* Six layer-state calls plus one reset after the pass. */
 
     /* Authored priority still dominates filter order. Equal filters keep file order. */
-    mats[0].priority = -1; layers[1].blendMode = BLEND_MODE_BLEND; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
+    mats[0].priority = -1; layers[1].blendMode = BLEND_MODE_BLEND;
+    test_alpha_draw(&entity, &model);
     T_EQ(draw_count, 3); T_EQ(drawn[0], 1); T_EQ(drawn[1], 2); T_EQ(drawn[2], 3);
-    /* Sort individual layers of mixed materials, rather than using one material filter. */
+    /* A material's layers keep together in their own order (#2942); the filter of the first places them. */
     mdxMaterialLayer_t mixed[2] = { layers[0], layers[2] };
     mats[0].priority = 0; mats[0].layers = mixed; mats[0].num_layers = 2;
-    layers[1].blendMode = BLEND_MODE_ADD; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
-    T_EQ(draw_count, 4); T_EQ(drawn[0], 1); T_EQ(drawn[1], 3); T_EQ(drawn[2], 2); T_EQ(drawn[3], 1);
-
-    /* Opaque layers retain their solid-pass ownership when a material also has an overlay. */
-    mixed[1].blendMode = BLEND_MODE_NONE; tr.render_phase = RENDER_PHASE_SOLID; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
-    T_EQ(draw_count, 1); T_EQ(drawn[0], 1);
-    tr.render_phase = RENDER_PHASE_ALPHA; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
-    T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
+    layers[1].blendMode = BLEND_MODE_ADD;
+    test_alpha_draw(&entity, &model);
+    T_EQ(draw_count, 4); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1); T_EQ(drawn[3], 1);
     mdlx.shader = NULL;
 }
 
@@ -183,36 +224,35 @@ TEST(mdx_geoset, an_entity_camera_draws_a_planes_layers_far_to_near) {
     FOR_LOOP(i, 3) {
         layers[i] = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 1, .transformId = UINT32_MAX };
         mats[i] = (mdxMaterial_t){ .layers = &layers[i], .num_layers = 1, .next = i < 2 ? &mats[i + 1] : NULL };
-        geos[i] = (mdxGeoset_t){ .materialID = i, .num_triangles = i + 1, .num_texcoordChannels = 1, .vaos = &vao,
-            .vaos_count = 1, .next = i < 2 ? &geos[i + 1] : NULL,
+        geos[i] = (mdxGeoset_t){ .materialID = i, .index = i, .num_triangles = i + 1, .num_texcoordChannels = 1,
+            .vaos = &vao, .vaos_count = 1, .next = i < 2 ? &geos[i + 1] : NULL,
             .default_bounds.box = { { middles[i] - 5, -5, -5 }, { middles[i] + 5, 5, 5 } } };
     }
     Matrix4_identity(&shader.state.model);
-    tr.render_phase = RENDER_PHASE_ALPHA; tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
-    mdlx.shader = &shader; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
+    tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
+    mdlx.shader = &shader;
+    test_alpha_draw(&entity, &model);
     T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
     T_FEQ(test_under[0], 140, 0.01f); T_FEQ(test_under[1], 100, 0.01f); T_FEQ(test_under[2], 60, 0.01f);
     /* As far as each other: the first of the file lies on top. */
     FOR_LOOP(i, 3) geos[i].default_bounds.box = (box3_t){ { -5, -5, -5 }, { 5, 5, 5 } };
-    draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
+    test_alpha_draw(&entity, &model);
     T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
     /* A material's Additive layer stays under the Blend layer that follows it, and the plane comes before the distance. */
     pair[0] = layers[1]; pair[1] = layers[0]; mats[0].layers = pair; mats[0].num_layers = 2; mats[0].priority = -1;
-    test_blend[0] = 0; draw_count = 0; geos[1].next = NULL;
-    MDLX_RenderGeosets(&entity, &model);
+    test_blend[0] = 0; geos[1].next = NULL;
+    test_alpha_draw(&entity, &model);
     T_EQ(draw_count, 3); T_EQ(drawn[0], 1); T_EQ(drawn[1], 1); T_EQ(drawn[2], 2);
     geos[0].next = NULL;
-    MDLX_RenderGeosets(&entity, &model);
+    test_alpha_draw(&entity, &model);
     T_ASSERT(strstr(test_blend, "GL_ONE_MINUS_SRC_ALPHA"));
     tr.viewDef.rdflags = 0; tr.scene.eye = (vec3_t){ 0 }; mdlx.shader = NULL;
 }
 
 /* A faded portrait (#2943): 1.29.2 showed the green wall through the white square before it, though the square is first
  * in the file and both are solid (portrait-fade.j), and the backdrop and smoke through an invisible Shade's head. We
- * drew the solids first in file order, so the head hid both. A world view keeps that order (#2335). */
-TEST(mdx_geoset, an_entity_camera_draws_a_faded_models_solids_far_to_near) {
+ * drew the solids first in file order, so the head hid both. A world view sorts them the same way (#2942). */
+TEST(mdx_geoset, a_faded_models_solids_draw_far_to_near) {
     float const middles[] = { 40, -40, 0 };
     BLEND_MODE const modes[] = { BLEND_MODE_NONE, BLEND_MODE_ALPHAKEY, BLEND_MODE_BLEND };
     mdxMaterialLayer_t layers[3]; mdxMaterial_t mats[3]; mdxGeoset_t geos[3];
@@ -222,22 +262,21 @@ TEST(mdx_geoset, an_entity_camera_draws_a_faded_models_solids_far_to_near) {
     FOR_LOOP(i, 3) {
         layers[i] = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 1, .transformId = UINT32_MAX };
         mats[i] = (mdxMaterial_t){ .layers = &layers[i], .num_layers = 1, .next = i < 2 ? &mats[i + 1] : NULL };
-        geos[i] = (mdxGeoset_t){ .materialID = i, .num_triangles = i + 1, .num_texcoordChannels = 1, .vaos = &vao,
-            .vaos_count = 1, .next = i < 2 ? &geos[i + 1] : NULL,
+        geos[i] = (mdxGeoset_t){ .materialID = i, .index = i, .num_triangles = i + 1, .num_texcoordChannels = 1,
+            .vaos = &vao, .vaos_count = 1, .next = i < 2 ? &geos[i + 1] : NULL,
             .default_bounds.box = { { middles[i] - 5, -5, -5 }, { middles[i] + 5, 5, 5 } } };
     }
     Matrix4_identity(&shader.state.model);
-    tr.render_phase = RENDER_PHASE_ALPHA; tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
-    mdlx.shader = &shader; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
-    T_EQ(draw_count, 3); T_EQ(drawn[0], 2); T_EQ(drawn[1], 3); T_EQ(drawn[2], 1);
-    T_FEQ(test_under[0], 140, 0.01f); T_FEQ(test_under[1], 100, 0.01f); T_FEQ(test_under[2], 60, 0.01f);
-    tr.viewDef.rdflags = 0; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
-    T_EQ(draw_count, 3); T_EQ(drawn[0], 1); T_EQ(drawn[1], 2); T_EQ(drawn[2], 3);
-    /* An opaque portrait's solids stay with the solid pass. */
-    tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; entity.tint.a = 255; draw_count = 0;
-    MDLX_RenderGeosets(&entity, &model);
+    tr.scene.eye = (vec3_t){ 100, 0, 0 }; mdlx.shader = &shader;
+    FOR_LOOP(i, 2) {
+        tr.viewDef.rdflags = i ? RDF_USE_ENTITY_CAMERA : 0;
+        test_alpha_draw(&entity, &model);
+        T_EQ(draw_count, 3); T_EQ(drawn[0], 2); T_EQ(drawn[1], 3); T_EQ(drawn[2], 1);
+        T_FEQ(test_under[0], 140, 0.01f); T_FEQ(test_under[1], 100, 0.01f); T_FEQ(test_under[2], 60, 0.01f);
+    }
+    /* An opaque model's solids stay with the solid pass. */
+    entity.tint.a = 255;
+    test_alpha_draw(&entity, &model);
     T_EQ(draw_count, 1); T_EQ(drawn[0], 3);
     tr.viewDef.rdflags = 0; tr.scene.eye = (vec3_t){ 0 }; mdlx.shader = NULL;
 }
@@ -330,8 +369,8 @@ TEST(mdx_instance, crowd_draws_one_batch_per_layer_and_texture) {
     FOR_LOOP(i, 3) T_ASSERT(test_crowd_submit(&entities[i], &t.model));
     T_EQ(test_pose_binds, 1u);
     T_EQ(MDLX_InstanceStats().reused, 3u);
-    draw_count = instanced_draw_calls = 0;
-    MDLX_InstanceFlush();
+    instanced_draw_calls = 0;
+    test_alpha_flush();
     T_EQ(instanced_draw_calls, 1u);
     T_EQ(drawn[0], 33u); T_EQ(drawn_instances[0], 3u);
     MDLX_InstanceEnd();
@@ -417,3 +456,4 @@ TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
 #include "test_mdx_layer_cull.inc"
 #include "test_mdx_additive.inc"
 #include "test_mdx_instance_boundary.inc"
+#include "test_mdx_scene_order.inc"
