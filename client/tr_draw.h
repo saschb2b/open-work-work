@@ -52,9 +52,10 @@ typedef struct drawImage_s {
 typedef struct drawBackdrop_s {
     rect_t screen;
     struct { texture_t const *texture; color32_t color; } bg, edge;
-    float backgroundSize; /* Nominal square tile span including insets; zero uses texture dimensions. */
-    struct { int16_t flags; float size; } corner;
+    float backgroundSize; /* side of one square background tile, counted over the whole frame; 0 takes corner.size */
+    struct { int16_t flags; float size; } corner; /* size: also the length of one repeat of the border */
     struct { float right, top, bottom, left; } insets;
+    float span; /* the width whose repeats are counted, border and background; 0 for screen.w */
     uint8_t flags;
 } drawBackdrop_t;
 
