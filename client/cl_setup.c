@@ -90,20 +90,25 @@ bool CL_SetupLayout(size2_t window) {
         cstring_t const face = CL_SkinFont(); /* the game's own (Friz Quadrata) for the display type, else Noto Sans */
         look.big = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(40), h);
         look.title = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(20), h);
-        look.heading = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(15), h);
-        look.body = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(14), h);
-        look.small = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(13), h);
-        look.label = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(12), h);
+        /* At 720 pixels all four are 16: the least size CL_SetupFont makes. They were named 15, 14, 13 and 12, so a
+         * taller window's text was up to a quarter smaller for its page than the 720 one the page is laid out for. */
+        look.heading = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(16), h);
+        look.body = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(16), h);
+        look.small = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(15), h);
+        look.label = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(14), h);
     }
     CL_SceneFDF();
     return true;
 }
 
+/* Every launcher text, measured or drawn, steps with its font's own spacing. This is an app's interface in Noto Sans,
+ * not a game text: the renderer's default, 1.29.2's ink-box steps, drops the side bearings, so "ll", "il" and "ni" ran
+ * together and "f a" stood apart (#2958). */
 static drawText_t CL_SetupDrawText(setupText_t const *t) {
     float const k = look.k, so = t->shadow ? 1.5f * look.px * k : 0;
     return (drawText_t){ .font = t->font, .text = t->text, .rect = { t->x * k, t->y * k, t->w * k, 1.0f },
                          .color = t->color, .textWidth = t->w * k, .halign = t->align, .valign = FONT_JUSTIFYTOP,
-                         .flags = t->wrap ? DRAW_WORD_WRAP : 0, .shadowOffset = { 0, so },
+                         .flags = DRAW_OWN_SPACING | (t->wrap ? DRAW_WORD_WRAP : 0), .shadowOffset = { 0, so },
                          .shadowColor = t->shadow ? (color32_t){ 0, 0, 0, 175 } : (color32_t){ 0 } };
 }
 
@@ -131,10 +136,17 @@ float CL_SetupMeasure(font_t const *font, cstring_t text, float w) {
     return height;
 }
 
-/* The width of one line of text, without drawing it: the pills fit their labels. */
+/* The width of one line of text, without drawing it: the pills fit their labels. Measured in the scene it draws in,
+ * as a paragraph's height is: in the shapes' scene a text has another size on the screen, so each frame baked its
+ * glyph pages twice, once to measure and once to draw. */
 float CL_SetupWidth(font_t const *font, cstring_t text) {
-    drawText_t const draw = { .font = font, .text = text, .textWidth = 1e6f, .rect = { 0, 0, 1e6f, 1 } };
-    return font && text ? re.GetTextSize(&draw).x / look.k : 0;
+    drawText_t const draw = CL_SetupDrawText(&(setupText_t){ .font = font, .text = text });
+    float width;
+    if (!font || !text) return 0;
+    CL_SceneText();
+    width = re.GetTextSize(&draw).x / look.k;
+    CL_SceneFDF();
+    return width;
 }
 
 /* Vertical offset from a line's top y to its visual glyph midline, matching baked ascent across window scales. */
@@ -147,11 +159,10 @@ cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out,
     size_t length = strlen(text), cut = 0;
     if (!font || length >= out_size) return text;
     for (;;) {
-        drawText_t measure = { .font = font, .text = out, .textWidth = 1e6f, .rect = { 0, 0, 1e6f, 1 } };
         size_t const keep = length - cut, head = keep / 2, tail = keep - head;
         if (cut) snprintf(out, out_size, "%.*s...%s", (int)head, text, text + length - tail);
         else snprintf(out, out_size, "%s", text);
-        if (re.GetTextSize(&measure).x <= w * look.k || keep < 8) return out;
+        if (CL_SetupWidth(font, out) <= w || keep < 8) return out;
         cut += 2;
     }
 }

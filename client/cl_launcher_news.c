@@ -5,6 +5,8 @@
 #define NR_PAD SETUP_PX(24) // FDF units; space around the reader and between its two columns
 #define NR_BTN SETUP_PX(36) // FDF units; same height as the launcher's other actions
 #define NR_GAP SETUP_PX(12) // FDF units; breathing room between successive rows of wrapped text
+#define NR_SIDE_MIN 36 // hundredths of the reader; the narrowest picture column, 305 pixels at 1280x720: its HUD reads
+#define NR_SIDE_STEP 4 // hundredths of the reader; how far a picture column narrows at a time to leave its text a line more
 
 /* Keyboard order follows the two columns, then the reader's footer. The left column holds a picture, links to
  * upcoming highlights or the topic index. Hidden controls have empty hit boxes. */
@@ -260,21 +262,32 @@ static void nr_upcoming(rect_t r) {
     }
 }
 
+/* The width of the column beside a highlight's text, from `most` hundredths of r's down to NR_SIDE_MIN: the widest that
+ * leaves the whole text room `height` high, 0 when none does. A text one line too long for the widest column used to
+ * lose its picture altogether. */
+static float nr_side_width(rect_t const *r, cstring_t title, cstring_t body, int most, float height) {
+    for (int share = most; share >= NR_SIDE_MIN; share -= NR_SIDE_STEP) {
+        float const pw = MIN(r->w * share / 100, r->h * 16 / 9), tw = r->w - pw - NR_PAD;
+        if (tw < SETUP_PX(290)) continue;
+        if (CL_SetupMeasure(look.title, title, tw) + CL_SetupMeasure(look.body, body, tw) <= height) return pw;
+    }
+    return 0;
+}
+
 /* A selected highlight gets its full explanation. At smaller widths prefer an unbroken paragraph over a thumbnail. */
 static void nr_feature(rect_t r) {
     char label[48];
     uint32_t const i = nr.slide, count = nr.notes.num_entries;
     cstring_t const title = nr.notes.entries[i], body = nr.notes.details[i];
     bool const picture = nr.notes.pictures & (1u << i);
-    float const pw = MIN(r.w * (picture ? 0.52f : 0.4f), r.h * 16 / 9), tw = r.w - pw - NR_PAD;
-    float const reserve = count > 1 ? NR_BTN + NR_GAP : 0;
-    float const text_h = CL_SetupMeasure(look.title, title, tw) + CL_SetupMeasure(look.body, body, tw);
-    if ((picture || count > 1) && tw >= SETUP_PX(290) && text_h + SETUP_PX(44) + reserve <= r.h) {
+    float const reserve = count > 1 ? NR_BTN + NR_GAP : 0, room = r.h - SETUP_PX(44) - reserve;
+    float const pw = picture || count > 1 ? nr_side_width(&r, title, body, picture ? 52 : 40, room) : 0;
+    if (pw > 0) {
         rect_t const side = { r.x, r.y, pw, r.h };
         if (picture) nr.buttons[NR_PICTURE] = nr_picture(side);
         else nr_upcoming(side);
         r.x += pw + NR_PAD;
-        r.w = tw;
+        r.w -= pw + NR_PAD;
     }
     snprintf(label, sizeof(label), "HIGHLIGHT  %02u / %02u", i + 1, count);
     color32_t const tint = CL_SetupMix(CL_SkinLiveAccent(), SETUP_WHITE, 0.58f);
