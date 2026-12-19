@@ -761,18 +761,15 @@ uint32_t UnitInventorySize(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushinteger(j, whichUnit ? (int32_t)G_InventoryCapacity(whichUnit) : 0);
 }
+/* Fix (#3000): the player's own drop order, with no issued-order event: 1.29.2's carrier walks to the point, reading
+ * 852001 (dropitem), and lets go from DropItemRange. An undroppable item and a paused or a dead carrier answer false
+ * (drop-item-point.j). Ours put the item at the point at once, from any distance. */
 uint32_t UnitDropItemPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *whichItem = jass_checkhandle(j, 2, "item");
-    item_t *rec = G_ItemState(whichItem);
-    float x = jass_checknumber(j, 3);
-    float y = jass_checknumber(j, 4);
-    int32_t slot;
-    if (!whichUnit || !rec || rec->carrier != whichUnit)
-        return jass_pushboolean(j, 0);
-    slot = rec->inventory_slot;
-    if (slot < 0) return jass_pushboolean(j, 0);
-    return jass_pushboolean(j, G_DropItemAtScripted(whichUnit, (uint32_t)slot, &MAKE(vec2_t, x, y)));
+    vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    return jass_pushboolean(j, whichUnit && !M_IsDead(whichUnit) && !G_UnitHasFlag(whichUnit, UNIT_FLAG_PAUSED) &&
+                            G_IsItem(whichItem) && G_OrderDropItemAt(whichUnit, whichItem, &point));
 }
 uint32_t UnitDropItemSlot(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");

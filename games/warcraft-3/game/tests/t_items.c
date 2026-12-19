@@ -4961,7 +4961,8 @@ cleanup_soul_approach_save:
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-TEST(wc3_items, set_item_droppable_blocks_manual_drop_but_not_scripted_move) {
+/* 1.29.2's UnitDropItemPoint answers false for an undroppable item and leaves it in hand (#3000, drop-item-point.j). */
+TEST(wc3_items, set_item_droppable_blocks_manual_and_scripted_drops) {
     edict_t *carrier = NULL;
     edict_t *item = NULL;
 
@@ -4972,7 +4973,7 @@ TEST(wc3_items, set_item_droppable_blocks_manual_drop_but_not_scripted_move) {
         "  item gem = null\n"
         "endglobals\n"
         "function scripted_drop takes nothing returns nothing\n"
-        "  call UnitDropItemPoint(carrier, gem, 128.0, 64.0)\n"
+        "  call BJassAssert(not UnitDropItemPoint(carrier, gem, 128.0, 64.0), \"refused\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  set carrier = CreateUnit(Player(0), 'Hpal', 64.0, 64.0, 0.0)\n"
@@ -4997,8 +4998,8 @@ TEST(wc3_items, set_item_droppable_blocks_manual_drop_but_not_scripted_move) {
     jass_callbyname(level.vm, "scripted_drop", true);
     jass_runevents(level.vm);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_NULL(G_GetItem(item)->carrier);
-    T_ASSERT(G_GetItem(item)->in_world);
+    T_ASSERT(G_GetItem(item)->carrier == carrier);
+    T_ASSERT(!G_GetItem(item)->in_world);
 }
 
 TEST(wc3_items, orc08_scripted_soul_slot_swap_keeps_item_bound_to_carrier) {
