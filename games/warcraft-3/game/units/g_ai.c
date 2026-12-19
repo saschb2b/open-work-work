@@ -1,6 +1,7 @@
 #include <float.h>
 #include "g_local.h"
 #include "units/acquisition.h"
+#include "units/script_clip.h"
 #include "skills/s_skills.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 
@@ -30,6 +31,7 @@ void unit_setmove(edict_t *self, umove_t *move) {
     G_InitUnitState(self);
     bool was_idle = G_UnitIsIdleWorker(self);
     bool const was_standing = self->currentmove && self->currentmove->think == ai_stand;
+    bool const keeps_clip = G_KeepsScriptClip(self, move);
 
     if (self->currentmove != move) move_cancel_displacement(self);
     G_SetUnitFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE, false);
@@ -81,7 +83,10 @@ void unit_setmove(edict_t *self, umove_t *move) {
     if (move->travel) G_BeginMovement(self);
     else G_FreeMovement(self);
     self->currentmove = move;
-    G_SetUnitAnimation(self, move->animation);
+    if (!keeps_clip) {
+        self->queued_animation = "";
+        G_SetUnitAnimation(self, move->animation);
+    }
     if (self->animation) {
         // skip
     } else if (strstr(move->animation, "run")) {

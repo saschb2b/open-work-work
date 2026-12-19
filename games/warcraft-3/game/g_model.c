@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "units/script_clip.h"
 #include <ctype.h>
 #include <stdlib.h>
 #ifdef BZ_TESTS
@@ -209,6 +210,11 @@ static g_cmodel_t *GetModel(uint32_t modelindex) {
 
 bool G_ModelHasAnimations(uint32_t modelindex) { return GetModel(modelindex) != NULL; }
 
+animation_t const *G_ModelAnimation(uint32_t modelindex, uint32_t index) {
+    g_cmodel_t const *model = GetModel(modelindex);
+    return model && index < model->num_animations ? model->animations + index : NULL;
+}
+
 animation_t const *G_GetAnimation(uint32_t modelindex, cstring_t animname) {
     g_cmodel_t *model = GetModel(modelindex);
     if (!model)
@@ -316,46 +322,12 @@ static bool AnimationTagSetContainsAll(animationTagSet_t const *candidate,
     return AnimationTagSetMatchCount(required, candidate) == required->count;
 }
 
-static void AnimationTagSetReplace(animationTagSet_t const *source, cstring_t from, cstring_t to,
-                                   animationTagSet_t *dest) {
-    memset(dest, 0, sizeof(*dest));
-    FOR_LOOP(i, source->count) {
-        AnimationTagSetAdd(dest, !strcasecmp(source->value[i], from) ? to : source->value[i]);
-    }
-}
-
-static animation_t const *AnimationFindContainingSet(animation_t const *animations, uint32_t count, cstring_t primary,
-                                               animationTagSet_t const *required) {
-    animation_t const *contains = NULL;
-    uint32_t contains_extras = UINT32_MAX;
-
-    FOR_LOOP(i, count) {
-        animationTagSet_t sequence_tags = {0};
-        char sequence_primary[WC3_ANIMATION_TAG_SIZE];
-        uint32_t matches, extras;
-
-        AnimationParseRequest(animations[i].name, sequence_primary, &sequence_tags);
-        if (strcasecmp(primary, sequence_primary)) continue;
-        matches = AnimationTagSetMatchCount(required, &sequence_tags);
-        extras = sequence_tags.count > matches ? sequence_tags.count - matches : 0;
-        if (!AnimationTagSetContainsAll(&sequence_tags, required)) continue;
-        if (extras == 0) return animations + i;
-        if (!contains || extras < contains_extras) {
-            contains = animations + i;
-            contains_extras = extras;
-        }
-    }
-    return contains;
-}
-
 /* Select by Warcraft's primary animation family plus Required Animation Names.
  * Sequence number suffixes are intentionally ignored. Exact secondary-tag sets
  * win; if a model has no exact set, prefer a sequence containing all requested
- * tags with the fewest extras, then the best-overlap sequence. Warcraft's stock
- * object data also uses `alternateex` for some alternate-form units whose models
- * only expose `Alternate` sequences (notably Medivh raven form). Preserve a real
- * AlternateEx sequence when present, but retry Alternate before dropping to an
- * unrelated/untagged fallback. */
+ * tags with the fewest extras, then the best-overlap sequence. `alternateex`, which
+ * stock data gives most second forms, is a name of its own: without such a clip
+ * 1.29.2 shows the untagged one (#3221). The form's ability adds `alternate`. */
 animation_t const *G_SelectAnimationForProperties(animation_t const *animations, uint32_t count,
                                             cstring_t animname, cstring_t properties) {
     animationTagSet_t required = {0};
@@ -424,16 +396,6 @@ animation_t const *G_SelectAnimationForProperties(animation_t const *animations,
     if (property_match) return property_match;
     if (contains) return contains;
 
-    if (AnimationTagSetContains(&required, "alternateex") &&
-        !AnimationTagSetContains(&required, "alternate")) {
-        animationTagSet_t alternate_fallback = {0};
-        animation_t const *alternate;
-
-        AnimationTagSetReplace(&required, "alternateex", "alternate", &alternate_fallback);
-        alternate = AnimationFindContainingSet(animations, count, primary, &alternate_fallback);
-        if (alternate) return alternate;
-    }
-
     if (overlap) return overlap;
     /* Warsmash/Warcraft fall back within the requested primary family when a
      * model lacks the requested secondary tag (for example a model with only
@@ -481,11 +443,27 @@ animation_t const *G_SelectAnimationVariantForProperties(animation_t const *anim
 }
 
 /* Select an authored animation variant while preserving the ordinary selector's fallback. */
-animation_t const *G_GetAnimationVariant(uint32_t modelindex, cstring_t animname, bool randomize) {
+animation_t const *G_GetAnimationVariant(uint32_t modelindex, cstring_t animname, cstring_t properties, bool randomize) {
     g_cmodel_t *model = GetModel(modelindex);
     if (!model) return NULL;
     return G_SelectAnimationVariantForProperties(model->animations, model->num_animations,
-                                                  animname, NULL, randomize);
+                                                  animname, properties, randomize);
+}
+
+/* The clip of a script's request (units/script_clip.c). Where no clip has both its words and the type's `authored` names,
+ * the words win: "stand upgrade third" shows a Guard Tower ("upgrade,first") as an Arcane one (#3206). */
+animation_t const *G_ScriptAnimation(uint32_t modelindex, cstring_t animname, cstring_t authored, bool randomize) {
+    animation_t const *both = G_GetAnimationVariant(modelindex, animname, authored, randomize), *literal;
+    animationTagSet_t words = {0}, tags = {0};
+    char primary[WC3_ANIMATION_TAG_SIZE];
+    if (!both) return NULL;
+    AnimationParseRequest(animname, primary, &words);
+    AnimationParseWords(both->name, &tags);
+    if (AnimationTagSetContainsAll(&tags, &words)) return both;
+    literal = G_GetAnimationVariant(modelindex, animname, NULL, randomize);
+    memset(&tags, 0, sizeof(tags));
+    AnimationParseWords(literal->name, &tags);
+    return AnimationTagSetContainsAll(&tags, &words) ? literal : both;
 }
 
 static animation_t const *AnimationVariantForProperties(g_cmodel_t *model, cstring_t animname, cstring_t properties) {
@@ -561,6 +539,7 @@ void G_SetUnitAnimation(edict_t *unit, cstring_t animname) {
     animationTagSet_t request_tags = {0};
 
     if (!unit || !animname) return;
+    G_SetUnitFlag(unit, UNIT_FLAG_SCRIPT_CLIP, false);
     request = unit->animation_request = G_InternAnimationName(animname);
     AnimationParseRequest(request, primary, &request_tags);
     unit->animation = !strcasecmp(primary, "walk") ?
@@ -637,6 +616,8 @@ void G_AddUnitAnimationProperties(edict_t *unit, cstring_t properties, bool add)
     AnimationTagSetWrite(&result, tags, sizeof(tags));
     unit->animation_props = G_InternAnimationName(tags);
     G_InvalidateUnitPortrait(unit);
+    /* 1.29.2 ends a clip from a script here and shows the unit's own state with its new tags (#3206). */
+    if (G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_CLIP)) unit->animation_request = "";
     request = unit->animation_request ? unit->animation_request : "";
     if (!request[0] && unit->currentmove && unit->currentmove->animation)
         request = unit->currentmove->animation;

@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 305 (browser 165) saves that a unit shows [a script's clip](unit-animation-properties.md#clips-from-a-script)
+(`UNIT_FLAG_SCRIPT_CLIP`) and the clips queued behind it (`edict_t.queued_animation`, one name to a line) (#3206).
+Regression: `wc3_script_clip.a_save_keeps_the_clip_and_its_queue`.
+
 Version 304 (browser 164) saves the order in which a script added areas to its regions (`regionArea_t.order`, in place of
 `clear`), which decides [whose triggers come first](region-event-order.md) where regions overlap (#3071). Regression:
 `wc3_region_overlap.the_order_survives_a_save`.

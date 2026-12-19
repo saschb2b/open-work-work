@@ -459,43 +459,31 @@ uint32_t UnitSetUsesAltIcon(jass_t *j) {
     return 0;
 }
 uint32_t QueueUnitAnimation(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //cstring_t whichAnimation = jass_checkstring(j, 2);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) G_ScriptQueueClip(whichUnit, jass_checkstring(j, 2));
     return 0;
 }
 uint32_t SetUnitAnimation(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t whichAnimation = jass_checkstring(j, 2);
-    if (whichUnit) G_SetUnitAnimation(whichUnit, whichAnimation);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), false);
     return 0;
 }
 uint32_t SetUnitAnimationByIndex(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //int32_t whichAnimation = jass_checkinteger(j, 2);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) G_ScriptSetClipIndex(whichUnit, jass_checkinteger(j, 2));
     return 0;
 }
 uint32_t SetUnitAnimationWithRarity(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t whichAnimation = jass_checkstring(j, 2);
     uint32_t *rarity = jass_checkhandle(j, 3, "raritycontrol");
-    animation_t const *animation;
-
-    if (whichUnit && whichAnimation) {
-        animation = G_GetAnimationVariant(whichUnit->s.model, whichAnimation, rarity && *rarity == 1);
-        G_SetUnitAnimation(whichUnit, whichAnimation);
-        if (animation) {
-            whichUnit->animation = animation;
-            whichUnit->s.frame = animation->interval[0];
-            G_SetUnitFlag(whichUnit, UNIT_FLAG_ANIMATION_OVERRIDE, true);
-        }
-    }
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1);
     return 0;
 }
 uint32_t AddUnitAnimationProperties(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     cstring_t animProperties = jass_checkstring(j, 2);
     bool add = jass_checkboolean(j, 3);
-    if (whichUnit) G_AddUnitAnimationProperties(whichUnit, animProperties, add);
+    if (whichUnit) G_ScriptAddAnimationProperties(whichUnit, animProperties, add);
     return 0;
 }
 

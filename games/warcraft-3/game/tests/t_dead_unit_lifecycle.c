@@ -9,7 +9,8 @@
 
 #define DUL_SEQ_SIZE 132 // bytes; on-disk MDX SEQS record
 #define DUL_MODL_SIZE 372 // bytes; on-disk MDX MODL payload
-#define DUL_FILE_MAX (4 + 12 + 8 + DUL_MODL_SIZE + 8 + 8 * DUL_SEQ_SIZE) // bytes; synthetic MDX buffer
+#define DUL_SEQ_MAX 12 // clips; the most a test gives one model
+#define DUL_FILE_MAX (4 + 12 + 8 + DUL_MODL_SIZE + 8 + DUL_SEQ_MAX * DUL_SEQ_SIZE) // bytes; synthetic MDX buffer
 
 static __typeof__(gi.AccessAsset) dul_prev_access;
 static uint8_t dul_file[DUL_FILE_MAX];
@@ -34,6 +35,7 @@ static void dul_chunk(uint32_t tag, uint32_t size) {
 
 uint32_t test_register_model(cstring_t unique_name, testSeq_t const *seqs, uint32_t count) {
     uint32_t const version = 800;
+    assert(count <= DUL_SEQ_MAX);
     memset(dul_file, 0, sizeof(dul_file));
     dul_file_size = 0;
     memcpy(dul_file, "MDLX", 4);
@@ -48,6 +50,7 @@ uint32_t test_register_model(cstring_t unique_name, testSeq_t const *seqs, uint3
         uint32_t const interval[2] = { seqs[i].start, seqs[i].end };
         snprintf((char *)dul_file + dul_file_size, 80, "%s", seqs[i].name);
         memcpy(dul_file + dul_file_size + 80, interval, sizeof(interval));
+        dul_file[dul_file_size + 92] = seqs[i].once; /* behind the interval and the move speed */
         dul_file_size += DUL_SEQ_SIZE;
     }
     snprintf(dul_model_path, sizeof(dul_model_path), "Units\\Test\\dul_%s.mdx", unique_name);

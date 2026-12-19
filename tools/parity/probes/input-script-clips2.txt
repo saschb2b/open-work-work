@@ -1,0 +1,5 @@
+# The script of input-script-clips2.j at 1024x768: each stage 0.4 and 1.6 seconds after its calls, the last one 5 seconds.
+wait 2
+console s1; wait 0.4; shot s01; wait 1.2; shot s02
+console s2; wait 0.4; shot s03; wait 1.2; shot s04
+console s3; wait 5; shot s05

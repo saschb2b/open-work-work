@@ -3,6 +3,7 @@
 #include "script/handle_ids.h"
 #include "script/handle_serial.h"
 #include "script/region_walk.h"
+#include "units/script_clip.h"
 
 #include "api_ai.h"
 #include "api_test.h"

@@ -2,25 +2,55 @@
 
 ## Required Animation Names
 
-Warcraft unit profile data may provide `animProps` (`uani`, Required Animation Names). Open Work Work copies that authored value into the per-unit `animation_props` set when `SP_SpawnUnit()` initializes a unit. `SetUnitAnimation` retains the logical animation request separately in `animation_request`; animation lookup then combines the request tags with the unit's active Required Animation Names.
+Warcraft unit profile data may provide `animProps` (`uani`, Required Animation Names). Open Work Work copies that authored value into the per-unit `animation_props` set when `SP_SpawnUnit()` initializes a unit. The engine keeps the logical animation request separately in `animation_request`; animation lookup then combines the request tags with the unit's active Required Animation Names. [Clips from a script](#clips-from-a-script) follow another rule.
 
 `AddUnitAnimationProperties` mutates the active per-unit tag set and immediately reselects the retained logical animation family. This state is inline edict data, so ordinary WC3 save/load persists it with the unit record.
 
 Numbered model sequences such as `Walk`, `Walk 2`, and tagged walk variants are one logical family. Movement keeps the selected variant while that sequence is active, then selects a same-syncpoint variant when the cycle completes. Changing the logical animation or required properties still performs a fresh selection; movement ticks must not restart a numbered walk every frame.
 
-The stock Medivh model/data combination is unusual: the raven-form unit requests `alternateex`, while the shared model exposes `Alternate` sequences. Animation selection therefore falls back from a required `alternateex` tag to `alternate` only when no matching `AlternateEx` sequence exists. A genuine `AlternateEx` model remains distinct.
+Stock data gives most second forms `alternateex` (`edcm`, `edtm`, `nmdm`, `Edmm`, `Eilm`, `Eevm`), while their models only have
+`Alternate` clips. 1.29.2 takes the two for different names (#3221, `tools/parity/probes/input-script-clips3.j`): an `Edmm` or `Eilm`
+that `CreateUnit` made shows the elf, and only Metamorphosis, which adds `alternate`, shows the demon. A created bear and crow
+have `alternate` from their ability, as below. Ours took `Alternate` clips for `alternateex` and showed a demon.
 
 ## Units Created In A Second Form
 
 A map may create a burrowed, submerged or stone unit directly (#3213). Its unit data names no `animProps`, because the ability adds `Alternate` when it turns the unit. 1.29.2 (`tools/parity/probes/input-created-forms.j` on the map of `shadow-strength.py --plain`) gives these units the tag from birth: the four burrowed types lie under their mound, the three submerged Naga under their ripples, and the Gargoyle is a statue. Enemies do not see the burrowed and submerged ones. `unburrow` and `unstoneform` are taken, `unsubmerge` in deep water alone. Ours stood above the ground until the first order.
 
-The ability answers `A_UNIT_INIT`, which every spawn and type change sends, for the form that is its `UnitID`: `CAbilityCryptFiendBurrow`, `submerge_ability` and `CAbilityStoneForm`. Tests: `games/warcraft-3/game/tests/t_created_forms.c`.
+The ability answers `A_UNIT_INIT`, which every spawn and type change sends, for the form that is its `UnitID`: `CAbilityCryptFiendBurrow`, `submerge_ability`, `CAbilityStoneForm`, `CAbilityRavenForm` and, for Bear Form, `CAbilityMetamorphosis`. Tests: `games/warcraft-3/game/tests/t_created_forms.c`.
 
-## Scripted Idle Animation Variants
+## Clips From A Script
 
-`SetUnitAnimation` retains the requested sequence in `edict.animation_request`. For Orc07's Enchanted Gemstone Obelisk (`ngob`), the map script requests `stand second` before the gem is returned. The unit is already in the ordinary `ai_stand` move, so when that clip reaches its end, the stand completion callback normally installs the default `stand` animation and discards the script's choice. `unit_install_stand_move()` preserves `stand second` only for this unit while it remains idle; a later script request such as the post-gem `stand` replaces it normally. Other units continue to use the default stand transition.
+`units/script_clip.c` plays what a map's script gives its units, as 1.29.2 does (#3206). Measured with
+`tools/parity/probes/input-script-clips.j` and `input-script-clips2.j` to `input-script-clips6.j` on the map of
+`shadow-strength.py --plain`:
 
-The regression `wc3_unit.orc07_obelisk_keeps_scripted_second_stand_through_idle_cycle` advances the real `M_MoveFrame()` path through the end callback and checks both the obelisk's looping sequence and an ordinary unit's default transition. This avoids relying on a visual map replay to detect the callback replacing the requested sequence.
+- **Choice.** `SetUnitAnimation`, `SetUnitAnimationWithRarity` and queued clips take the script's words and the `animProps`
+  the unit's type is authored with. Tags added since do not count. "stand" shows a rooted Ancient on its legs, a burrowed
+  Crypt Fiend above the ground, a Peasant without its lumber. A Keep and a Guard Tower keep their look, whose tags are
+  authored, even after a script took them off.
+  Where no clip has both, the words win: "stand upgrade third" shows a Guard Tower as an Arcane Tower.
+- **No change.** An empty name, a name the model has no clip for, and an index outside the model do nothing. So does
+  "walk" for a unit that could walk, standing or not. A burrowed Crypt Fiend has no speed and takes it.
+- **By index.** `SetUnitAnimationByIndex` plays that clip of the model as it is, a walk in place too.
+- **How long.** A looping clip goes on. A one-shot one (attack, death, spell) holds its last frame. Both stay through
+  stop, hold position, a pause and hiding. `ResetUnitAnimation` is "stand", so it keeps the untagged look.
+- **Queue.** `QueueUnitAnimation` starts a clip when the one before it ends. Several names play in turn.
+- **Tags.** `AddUnitAnimationProperties` ends the clip at once and shows the unit's own state with its tags, also when no tag
+  changed. Spaces part the tags. "upgrade,first" names none and changes nothing.
+- **Busy units.** A walking unit does not take a clip. A fighting one shows it until its next swing. A building site
+  shows it in place of its unfinished self. A corpse shows it until its next stage of decay.
+- **Paused and stunned units** go on moving in place. One stopped on its way stands, and takes a clip like any other
+  standing unit. It walks on afterwards.
+
+Ours added every tag, put the unit's stand back at the clip's end, did nothing for a queued clip and for an index, and
+froze paused and stunned units. `UNIT_FLAG_SCRIPT_CLIP` marks a unit that shows a script's clip. `animation_request` holds the
+script's name ("#10" for an index) and `queued_animation` the names behind it, one to a line. All three are saved. The
+Enchanted Gemstone Obelisk of the Horde campaign ("stand second" until its gem is back) had a rule of its own for this,
+which is gone. Tests: `games/warcraft-3/game/tests/t_script_clip.c`.
+
+Not done: 1.29.2 draws a looping clip's numbered variants ("Stand - 2") by their `rarity`, for idle units as well. Ours
+repeats the first.
 
 ## Raven Form Orders
 
@@ -35,7 +65,7 @@ Preplaced alternate-form campaign units are valid transformation endpoints: the 
 
 Both orders are casts on the shared path (#1689, #1718, #1670). 1.29.2 took Storm Crow Form's `Cost1` (50) each way, refused a Druid whose owner lacked `Redt`, turned the Druid at once on `ravenform` (a takeoff), and turned it back 1.6 s after `unravenform` (a landing: `DataD` 1 + `Dur` 0.6, read at 1.7 s), as [spell cast phases](spell-cast-phases.md#when-a-unit-morph-changes-type) describes. Before, the orders took an immediate path that paid nothing, checked no research and turned at once both ways. `A_ORDER` takes an order for the form the unit is already in as done and leaves the other to the cast. `A_VALIDATE` checks the endpoints and `G_UnitAbilityResearchAvailable`. `A_EXECUTE` turns at once for the takeoff and only plays Morph Alternate for the landing, and `A_MORPH_END` turns the crow back at the hold's end. Two rows share the orders, so `unit_order_ability_try` (`s_skills.c`) also matches the orders a registry row names: "unravenform" otherwise found Medivh's `Amrf` row first. The old path's `G_ClearUnitOrderQueue` is gone, because queued orders wait for the hold (#1474). Tests: `games/warcraft-3/game/tests/t_raven_form_cast.c` and `wc3_unit.*raven*`.
 
-The type rebind happens at the takeoff's effect, and for the landing at the hold's end. Presentation runs the shared model's authored morph sequence as an active `umove_t`. Human-to-raven temporarily removes alternate-form animation properties to select the untagged `Morph` clip, restores the raven `alternateex` requirement while that clip is active, and enters the raven stand family when it completes. Raven-to-human plays `Morph Alternate` on the crow through the landing's hold, with the crow's tag lifted the same way, and the turn at the hold's end enters the ordinary stand family. The morph move explicitly starts at the selected sequence's first frame, including for cinematic units that may otherwise be paused.
+The type rebind happens at the takeoff's effect, and for the landing at the hold's end. Presentation runs the shared model's authored morph sequence as an active `umove_t`. Human-to-raven temporarily removes the form's `alternate` tag to select the untagged `Morph` clip, restores it while that clip is active, and enters the raven stand family when it completes. Raven-to-human plays `Morph Alternate` on the crow through the landing's hold, with the crow's tag lifted the same way, and the turn at the hold's end enters the ordinary stand family. The morph move explicitly starts at the selected sequence's first frame, including for cinematic units that may otherwise be paused.
 
 `M_MoveFrame()` restarts the animation that is active *after* an end callback returns. This matters for morph completion: an end callback can replace `Morph Alternate` with `Stand`, and resetting the frame to the completed morph's start would make the newly rebound human model sample an unrelated frame for one tick, producing a visible blank between forms.
 
