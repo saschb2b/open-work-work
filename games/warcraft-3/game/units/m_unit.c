@@ -87,13 +87,6 @@ static void unit_prepare_stand(edict_t *self) {
 /* Let a persistent ability claim the stand transition before the generic idle move is installed. */
 static void unit_install_stand_move(edict_t *self) {
     if (S_UnitAbilityEvent(self, A_UNIT_STAND)) return;
-    /* Orc07 sets the Enchanted Gemstone Obelisk to the looping Stand Second
-     * clip while it is already idle. Let that scripted variant survive the
-     * idle clip's completion callback; later orders still replace this move. */
-    if (self->class_id == MAKEFOURCC('n', 'g', 'o', 'b') && self->currentmove &&
-        self->currentmove->think == ai_stand && self->animation_request &&
-        !strcasecmp(self->animation_request, "stand second"))
-        return;
     /* The stand loop of a channelling caster keeps the channel's order current (unit_stand_channel); the channel's own
      * end stands the caster again with the channel gone (S_SpellEndChannel). A caster that stands inside a morph's hold
      * (its Morph animation ran out) keeps the morph's order too, as 1.29.2 kept it to the end of Dur (#1382); the hold's

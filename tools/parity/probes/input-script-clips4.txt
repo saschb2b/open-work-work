@@ -1,0 +1,4 @@
+# The script of input-script-clips4.j at 1024x768: 0.2, 0.5, 1, 2.2 and 5 seconds after the calls of stage 2.
+wait 2
+console s1; wait 1; shot s00
+console s2; wait 0.2; shot s01; wait 0.3; shot s02; wait 0.5; shot s03; wait 1.2; shot s04; wait 2.8; shot s05

@@ -21,19 +21,19 @@ static uint32_t const raven_codes[] = {
 
 /* Play the authored morph sequence: Morph into the crow after its rebind, Morph Alternate out of it, on the crow
  * through the landing's hold (#1670) or on the normal form after an immediate rebind. The sequences are untagged, so
- * a crow plays them with its form tag lifted and keeps the tag for whatever it does next. */
+ * a crow plays them with its form tag (A_UNIT_INIT) lifted and keeps the tag for whatever it does next. */
 static void raven_play_morph(edict_t *unit, uint32_t code, bool raven_form) {
     bool const crow = raven_is_on(unit, code);
     animation_t const *morph;
 
-    if (crow) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
+    if (crow) G_AddUnitAnimationProperties(unit, "alternate", false);
     /* Keep the morph as the active move, rather than only replacing the
      * animation pointer; the ordinary stand move can otherwise reassert its
      * animation while the geoset alpha track is revealing the new form. */
     unit_setmove(unit, raven_form ? &raven_morph : &raven_morph_alt);
     morph = unit->animation;
     if (crow) {
-        G_AddUnitAnimationProperties(unit, "alternateex", true);
+        G_AddUnitAnimationProperties(unit, "alternate", true);
         /* Keep the untagged Morph selected after restoring the form tag;
          * later cinematic orders must immediately use crow animations. */
         unit->animation = morph;
@@ -64,8 +64,7 @@ static void raven_begin_rise(edict_t *unit) {
 }
 
 static void raven_forward_end(edict_t *unit) {
-    /* nmdm requires alternateex; alternate would select Medivh's base stand sequence. */
-    G_AddUnitAnimationProperties(unit, "alternateex", true);
+    G_AddUnitAnimationProperties(unit, "alternate", true);
     raven_begin_rise(unit);
     unit_stand(unit);
 }
@@ -93,7 +92,7 @@ static void raven_update(edict_t *unit) {
 
 /* The landing's clip may end before the crow turns (its hold); it keeps standing as a crow until then. */
 static void raven_reverse_end(edict_t *unit) {
-    if (!raven_is_on(unit, 0)) G_AddUnitAnimationProperties(unit, "alternate,alternateex", false);
+    if (!raven_is_on(unit, 0)) G_AddUnitAnimationProperties(unit, "alternate", false);
     unit_stand(unit);
 }
 
@@ -227,6 +226,10 @@ BZ_ABILITY_PROC(CAbilityRavenForm) {
     }
     case A_MORPH_END: return code && raven_form_turn(ent, code, !raven_is_on(ent, code));
     case A_UPDATE: raven_update(ent); return true;
+    /* The crow's own tag, from birth (#3221): its model has no clip for the `alternateex` its type asks for. */
+    case A_UNIT_INIT:
+        if (raven_is_on(ent, code)) G_AddUnitAnimationProperties(ent, "alternate", true);
+        return true;
     default: return false;
     }
 }

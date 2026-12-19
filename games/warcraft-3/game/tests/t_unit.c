@@ -87,37 +87,6 @@ TEST(wc3_unit, animation_names_are_shared_owned_and_not_truncated) {
     T_STREQ(G_InternAnimationName(NULL), "");
 }
 
-TEST(wc3_unit, orc07_obelisk_keeps_scripted_second_stand_through_idle_cycle) {
-    animation_t stand_second = { .name = "Stand Second", .interval = { 1000, 1100 }, .flags = 0 };
-    edict_t *obelisk, *ordinary;
-
-    setup_test_world();
-    obelisk = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 0, 0);
-    obelisk->class_id = MAKEFOURCC('n', 'g', 'o', 'b');
-    unit_stand(obelisk);
-    obelisk->animation = &stand_second;
-    obelisk->animation_request = G_InternAnimationName("stand second");
-    obelisk->s.frame = 1099;
-
-    M_MoveFrame(obelisk);
-
-    T_ASSERT(obelisk->animation == &stand_second);
-    T_STREQ(obelisk->animation_request, "stand second");
-    T_ASSERT(obelisk->currentmove && obelisk->currentmove->think == ai_stand);
-    T_EQ(obelisk->s.frame, 1000);
-
-    ordinary = alloc_test_unit(MAKEFOURCC('h', 'p', 'e', 'a'), 64, 0);
-    unit_stand(ordinary);
-    ordinary->animation = &stand_second;
-    ordinary->animation_request = G_InternAnimationName("stand second");
-    ordinary->s.frame = 1099;
-
-    M_MoveFrame(ordinary);
-
-    T_STREQ(ordinary->animation_request, "stand");
-    T_ASSERT(ordinary->currentmove && ordinary->currentmove->think == ai_stand);
-}
-
 /* Elder Siege Defense places 16,149 doodads and destructables, each a static-scenery entity, before its script
  * creates a single unit. With room for 16,000 entities no unit spawned, and the game showed only black: the player
  * owned nothing that sees. */
@@ -2047,7 +2016,7 @@ TEST(wc3_unit, ravenform_immediate_orders_transform_between_ability_data_types) 
     T_EQ(ent->class_id, MAKEFOURCC('h','f','o','o'));
     T_FEQ(ent->health.max_value, ent->data.UnitBalance->maxHealth + 123.0f, 0.001f);
     T_FEQ(ent->mana.max_value, ent->data.UnitBalance->maxMana + 77.0f, 0.001f);
-    T_STREQ(ent->animation_props, "alternateex");
+    T_STREQ(ent->animation_props, "alternateex,alternate"); /* authored, and the crow's own (#3221) */
     T_ASSERT(!G_UnitHasFlag(ent, UNIT_FLAG_VERTEX_COLOR_SET));
     T_EQ(ent->vertex_color.r, 255); T_EQ(ent->vertex_color.g, 255);
     T_EQ(ent->vertex_color.b, 255); T_EQ(ent->vertex_color.a, 255);
@@ -2549,7 +2518,8 @@ TEST(wc3_unit, unravenform_accepts_preplaced_alternate_form) {
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
     ent = raven_test_unit(MAKEFOURCC('h','f','o','o'));
     G_ResetUnitAnimationProperties(ent);
-    T_STREQ(ent->animation_props, "alternateex");
+    S_UnitAbilityEvent(ent, A_UNIT_INIT); /* sent by every spawn: one a script creates is a crow from birth (#3221) */
+    T_STREQ(ent->animation_props, "alternateex,alternate");
 
     T_ASSERT(unit_issueimmediateorder(ent, "unravenform"));
     T_EQ(ent->class_id, MAKEFOURCC('h','p','e','a'));

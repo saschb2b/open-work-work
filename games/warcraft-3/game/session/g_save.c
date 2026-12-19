@@ -9,6 +9,7 @@
 #include "script/effect_handle.h"
 #include "script/jass_item_text.h"
 #include "units/hero_names.h"
+#include "units/script_clip.h"
 #include "units/unit_model.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
@@ -305,7 +306,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 163 saves where the last look for units in range saw each unit (native 303). */
 /* Browser version 164 saves the order in which areas were added to regions (native 304). */
 /* Browser version 165 keeps a cooldown under the ability's own code, not its base's (native 305). */
-static uint32_t const save_version = 165;
+/* Browser version 166 saves that a unit shows a script's clip, and the clips queued behind it (native 306). */
+static uint32_t const save_version = 166;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -547,7 +549,8 @@ static uint32_t const save_version = 165;
 /* Version 303 saves where the last look for units in range saw each unit (#3072). */
 /* Version 304 saves the order in which areas were added to regions (#3071). */
 /* Version 305 keeps a cooldown under the ability's own code, not its base's (#3128). */
-static uint32_t const save_version = 305;
+/* Version 306 saves that a unit shows a script's clip, and the clips queued behind it (#3206). */
+static uint32_t const save_version = 306;
 
 #endif
 
@@ -3123,7 +3126,7 @@ static bool ReadEdict(FILE *f, edict_t *ent) {
         /* animation is a process-owned model pointer and is deliberately not serialized.
          * Re-resolve it from the persisted logical request plus per-unit animation tags. */
         if (ent->animation_request && *ent->animation_request)
-            ent->animation = G_GetUnitAnimation(ent, ent->animation_request);
+            ent->animation = G_SavedUnitClip(ent);
     }
     return true;
 }

@@ -56,7 +56,7 @@ bool G_DoodadSetAnimation(edict_t *ent, cstring_t anim_name, bool random_animati
         return true;
     }
 
-    anim = G_GetAnimationVariant(ent->s.model, anim_name, random_animation);
+    anim = G_GetAnimationVariant(ent->s.model, anim_name, NULL, random_animation);
     if (!anim) return false;
 
     /* Persist the resolved sequence name so an animRandom choice survives save/load. */
