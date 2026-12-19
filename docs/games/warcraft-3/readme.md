@@ -114,6 +114,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Portrait Hit Points](portrait-hit-points.md): when the portrait's hit points and mana show.
 - [Call to Arms And Militia](call-to-arms-and-militia.md)
 - [Timed Status Presentation](timed-status-presentation.md)
+- [Unit Model Versions](unit-model-versions.md): the `_V1` models of 19 unit types, `fileVerFlags` and `uver`.
 - [Unit Vertex Color](unit-vertex-color.md)
 - [Ghost draw](ghost-draw.md): dissipating Heroes and ethereal units drawn as added light, as 1.29.2 does.
 - [Undead07 Shield Zones](undead07-shield-zones.md)
@@ -154,6 +155,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
+- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home
 - [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
   pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
@@ -248,6 +250,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [JASS Timers](jass-timers.md)
+- [The steps of the game clock](tick-clock.md): on which side of a script's look a production ends
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Death Message](hero-death-message.md)
 - [Select Target Hint](select-target-hint.md)

@@ -6,7 +6,8 @@
 void SV_SaveClient(savedLobbyClient_t *saved, uint32_t clientnum) {
     client_t const *cl = &svs.clients[clientnum];
     *saved = (savedLobbyClient_t){ .addr = cl->netchan.remote_address, .clientnum = clientnum,
-        .playernum = cl->playernum, .lobby_slot = cl->lobby_slot, .connect_attempt = cl->connect_attempt };
+        .playernum = cl->playernum, .lobby_slot = cl->lobby_slot, .connect_attempt = cl->connect_attempt,
+        .sequence = cl->netchan.outgoing_sequence };
     snprintf(saved->userinfo, sizeof(saved->userinfo), "%s", cl->userinfo);
     snprintf(saved->name, sizeof(saved->name), "%s", cl->name);
 }
@@ -38,6 +39,7 @@ static void SV_RestoreClient(client_t *cl, savedLobbyClient_t const *saved) {
     cl->state = cs_connected;
     cl->lastframe = (uint32_t)-1;
     cl->netchan.remote_address = saved->addr;
+    Netchan_Restart(&cl->netchan, saved->sequence);
     cl->playernum = saved->playernum;
     cl->lobby_slot = saved->lobby_slot;
     cl->connect_attempt = saved->connect_attempt;

@@ -53,7 +53,7 @@ typedef struct {
 } testRefill_t;
 void test_tree_refills(testRefill_t run, uint32_t const *first, uint32_t const *second);
 void test_tree_orders(float const spots[8][2], uint32_t const *want, uint32_t count);
-void test_train_passes(cstring_t script, uint32_t interval_ms);
+void test_train_passes(cstring_t script, uint32_t begin, uint32_t second, uint32_t third);
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 bool run_test_jass_reforged(cstring_t src);

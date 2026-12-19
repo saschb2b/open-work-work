@@ -223,6 +223,8 @@ TEST(editor, redraws_the_shadows_after_each_edit) {
     Cvar_Set("fs_expansion", "0");
 }
 
+static bool tmo_versions(cstring_t path) { return strstr(path, "Wall_V") == NULL && strstr(path, "_V") != NULL; }
+
 /* The data-only rules the game and the editor share. */
 TEST(editor, model_rules_follow_the_game) {
     PATHSTR out;
@@ -231,10 +233,25 @@ TEST(editor, model_rules_follow_the_game) {
     T_STREQ(out, "Doodads\\Test\\Wall\\Wall1.mdx"); /* dir\file\file, the variation at most numVar - 1 */
     T_ASSERT(W3_ObjectModel(&full, NULL, out, sizeof(out)));
     T_STREQ(out, "Doodads\\Test\\Wall.mdx");
-    W3_UnitModel(MAKEFOURCC('h', 'p', 'x', 'e'), "Units\\Human\\Phoenix\\Phoenix", out, sizeof(out));
+    w3UnitModel_t unit = { MAKEFOURCC('h', 'p', 'x', 'e'), "Units\\Human\\Phoenix\\Phoenix", 0, 1 };
+    W3_UnitModel(&unit, NULL, out, sizeof(out));
     T_STREQ(out, "Units\\Human\\Phoenix\\PhoenixEgg.mdx");
-    W3_UnitModel(MAKEFOURCC('h', 'p', 'x', 'e'), "Units\\Test\\Egg.mdl", out, sizeof(out));
+    unit.file = "Units\\Test\\Egg.mdl";
+    W3_UnitModel(&unit, NULL, out, sizeof(out));
     T_STREQ(out, "Units\\Test\\Egg.mdl");
+    /* 1.29.2: the edition's own model where the type's versions and the data have one, else the file itself */
+    w3UnitModel_t own = { MAKEFOURCC('h', 'm', 'p', 'r'), "Units\\Test\\Priest.mdl", 2, 1 };
+    W3_UnitModel(&own, tmo_versions, out, sizeof(out));
+    T_STREQ(out, "Units\\Test\\Priest_V1.mdx");
+    own.edition = 0;
+    W3_UnitModel(&own, tmo_versions, out, sizeof(out));
+    T_STREQ(out, "Units\\Test\\Priest.mdl");
+    own.versions = 1;
+    W3_UnitModel(&own, tmo_versions, out, sizeof(out));
+    T_STREQ(out, "Units\\Test\\Priest_V0.mdx");
+    own = (w3UnitModel_t){ own.id, "Units\\Test\\Wall", 3, 1 };
+    W3_UnitModel(&own, tmo_versions, out, sizeof(out));
+    T_STREQ(out, "Units\\Test\\Wall.mdx");
     T_EQ(W3_UnitColor(-1, true, 5, 3), 5u);  /* the placement's, where customTeamColor allows */
     T_EQ(W3_UnitColor(-1, true, -1, 3), 3u); /* none placed: the owner's */
     T_EQ(W3_UnitColor(6, false, 5, 3), 6u);  /* the type's own */
@@ -253,7 +270,7 @@ TEST(editor, model_rules_follow_the_game) {
 }
 
 /* A map's object data: a custom unit takes its base's row and the model its umdl names; a changed standard unit
- * without one keeps its row's; an id neither the data nor a table knows has none. An item of war3mapUnits.doo (iXpm) is
+ * without one keeps its row's; its uver says which editions have a model of their own; an id neither the data nor a table knows has none. An item of war3mapUnits.doo (iXpm) is
  * found in ItemData.slk after UnitUI.slk, with its scale, selection size and file (Reign of Chaos's fixture). */
 TEST(editor, custom_objects_take_their_base_model) {
     TE_Begin(NULL);
@@ -262,9 +279,10 @@ TEST(editor, custom_objects_take_their_base_model) {
     w3ModelTables_t t = { .path = Ed_PathTables() };
     T_ASSERT(W3_LoadModelTables(&t));
     objMod_t mods[] = { { .id = MAKEFOURCC('u', 'm', 'd', 'l'), .type = OBJ_STRING, .value.s = "Units\\Test\\Footman" },
-                        { .id = MAKEFOURCC('u', 'h', 'p', 'm'), .type = OBJ_INT, .value.i = 500 } };
+                        { .id = MAKEFOURCC('u', 'h', 'p', 'm'), .type = OBJ_INT, .value.i = 500 },
+                        { .id = MAKEFOURCC('u', 'v', 'e', 'r'), .type = OBJ_INT, .value.i = 2 } };
     objSet_t set = { 0 }, empty = { 0 };
-    set.mods = mods, ARRAY_COUNT(set.mods) = 2;
+    set.mods = mods, ARRAY_COUNT(set.mods) = 3;
     objRecord_t custom = { .base = MAKEFOURCC('H', 'p', 'a', 'l'), .id = MAKEFOURCC('H', '0', '0', '0') };
     objRecord_t changed = { .base = MAKEFOURCC('h', 'f', 'o', 'o') };
     custom.sets = &set, ARRAY_COUNT(custom.sets) = 1, changed.sets = &empty, ARRAY_COUNT(changed.sets) = 1;
@@ -272,22 +290,25 @@ TEST(editor, custom_objects_take_their_base_model) {
     w3u.custom = &custom, ARRAY_COUNT(w3u.custom) = 1, w3u.original = &changed, ARRAY_COUNT(w3u.original) = 1;
     w3MapObjects_t const objs = { { [W3_MODEL_UNITS] = &w3u } };
     w3ModelTable_t table = W3_MODEL_TABLES;
-    cstring_t file;
-    w3ModelRow_t const *row = W3_MapModelRow(&t, &objs, true, custom.id, &table, &file);
-    T_ASSERT(row && row->id == custom.base && table == W3_MODEL_UNITS);
-    T_STREQ(file, "Units\\Test\\Footman");
-    row = W3_MapModelRow(&t, &objs, true, changed.base, &table, &file);
-    T_ASSERT(row && row->id == changed.base && !file);
-    T_NULL(W3_MapModelRow(&t, &objs, true, MAKEFOURCC('H', '0', '0', '1'), &table, &file));
-    T_ASSERT(W3_MapModelRow(&t, &objs, false, MAKEFOURCC('X', 'B', 'r', 'g'), &table, &file) &&
-             table == W3_MODEL_DESTRUCTS);
+    w3ModelRow_t own;
     char out[MAX_PATHLEN];
-    row = W3_MapModelRow(&t, &objs, true, MAKEFOURCC('i', 'X', 'p', 'm'), &table, &file);
-    T_ASSERT(row && table == W3_MODEL_ITEMS && !file);
+    w3ModelRow_t const *row = W3_MapModelRow(&t, &objs, true, custom.id, &table, &own);
+    T_ASSERT(row && row->id == custom.base && table == W3_MODEL_UNITS);
+    T_STREQ(own.file, "Units\\Test\\Footman");
+    T_ASSERT(W3_RowModel(&own, table, &MAKE(w3ModelPick_t, 0, 1, tmo_versions), out, sizeof(out)));
+    T_STREQ(out, "Units\\Test\\Footman_V1.mdx"); /* uver: the map's own model has one for The Frozen Throne */
+    row = W3_MapModelRow(&t, &objs, true, changed.base, &table, &own);
+    T_ASSERT(row && row->id == changed.base && own.file == row->file && own.versions == row->versions);
+    T_NULL(W3_MapModelRow(&t, &objs, true, MAKEFOURCC('H', '0', '0', '1'), &table, &own));
+    T_NULL(own.file);
+    T_ASSERT(W3_MapModelRow(&t, &objs, false, MAKEFOURCC('X', 'B', 'r', 'g'), &table, &own) &&
+             table == W3_MODEL_DESTRUCTS);
+    row = W3_MapModelRow(&t, &objs, true, MAKEFOURCC('i', 'X', 'p', 'm'), &table, &own);
+    T_ASSERT(row && table == W3_MODEL_ITEMS && own.file == row->file);
     if (row) {
         T_FEQ(row->scale, 1.75f, TM_EPSILON);
         T_FEQ(W3_SelectionRadius(table, row->sel, row->radius), 40, TM_EPSILON);
-        T_ASSERT(W3_RowModel(row, table, 0, NULL, out, sizeof(out)));
+        T_ASSERT(W3_RowModel(row, table, &MAKE(w3ModelPick_t, 0, 1), out, sizeof(out)));
         T_STREQ(out, "Objects\\Test\\Crown.mdx");
     }
     W3_FreeModelTables(&t);

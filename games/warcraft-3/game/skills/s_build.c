@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "units/construction_finish.h"
+#include "units/unit_model.h"
 
 void build_walk(edict_t *ent);
 void build_build(edict_t *ent);
@@ -350,15 +351,11 @@ void S_BuildFootprint(edict_t const *building, entityState_t *state) {
 }
 
 void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
-    PATHSTR buffer = { 0 };
     UnitUI_t const *ui = G_UnitUI(unit_id);
-    cstring_t model_filename = ui->modelFile;
-    if (!model_filename)
-        return;
-    W3_ModelFile(model_filename, buffer, sizeof(buffer));
+    if (!ui->modelFile) return;
     memset(ent, 0, sizeof(entityState_t));
     ent->class_id = unit_id;
-    ent->model = G_RegisterModel(buffer);
+    ent->model = G_UnitModel(ui);
     ent->scale = ui->modelScale;
     ent->angle = -M_PI / 2;
     if (S_UnitTypeIsGoldMine(unit_id)) ent->flags |= EF_RESOURCE_SOURCE;

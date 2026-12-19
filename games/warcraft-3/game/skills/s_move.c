@@ -4078,6 +4078,12 @@ static float move_reach_share(edict_t *ent, float reach) {
     return move_limit_reach(ent, reach, updates * MOVE_TURN_STEP / FRAMETIME);
 }
 
+/* The walk on to where an ordered attack lost its target (s_attack_lost.c) is a Move under the attack's order. Its
+ * waypoint's collision is the distance at which the order is done, from whichever side the unit gets there. */
+static float move_lost_reach(edict_t const *ent) {
+    return G_GetCurrentOrderId(ent) == G_OrderId("attack") ? ent->goalentity->collision : 0;
+}
+
 static void ai_move_walk(edict_t *ent) {
     /* RemoveUnit retires the handle after the frame. Its last pass
      * must not stop a walker just created in the same lane (#1608). */
@@ -4091,11 +4097,16 @@ static void ai_move_walk(edict_t *ent) {
     float distance = M_DistanceToGoal(ent);
     float move_distance = unit_movedistance(ent);
     float const settle_distance = move_distance + ent->collision + MOVE_SLOT_MARGIN;
+    float const lost = move_lost_reach(ent);
     bool blocked;
 
     if (S_UnitIsCycloned(ent) || G_UnitStatusLevel(ent, MAKEFOURCC('B', 'E', 'e', 'r'))
         || S_PurgeIsImmobilized(ent)) {
         move_route_wait_diag(ent, false, MOVE_DIAG_NONE);
+        ent->stand(ent);
+        return;
+    }
+    if (lost > 0 && distance <= lost) {
         ent->stand(ent);
         return;
     }
@@ -4337,7 +4348,7 @@ static void ai_move_walk(edict_t *ent) {
             uint32_t const at = first ? ent->movement->leg_started : level.time;
             share = MIN(share, (FRAMETIME - (S_NextMoveUpdate(at) - at)) / (float)FRAMETIME);
         }
-        move_step_share(ent, share);
+        move_step_share(ent, lost > 0 ? move_limit_reach(ent, lost, share) : share);
     }
 }
 

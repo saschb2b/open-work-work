@@ -6,8 +6,9 @@ static void atp_write(pfWriteType_t type, void const *data) { (void)type; (void)
 static void atp_unicast(edict_t *ent) { (void)ent; }
 
 /* The fixture Footman takes 60 seconds. Give its copy the measured 20 and let the normal
- * frame loop run both the Barracks and the production script. Check the queue every frame. */
-void test_train_passes(cstring_t script, uint32_t interval_ms) {
+ * frame loop run both the Barracks and the production script from `begin` (ms) on. Check the queue every frame:
+ * three Footmen, begun at begin, second and third. */
+void test_train_passes(cstring_t script, uint32_t begin, uint32_t second, uint32_t third) {
     static UnitProfile_t const profile = { .trains = "h0FP" };
     int32_t seconds = 20;
     unitModification_t mod = { .modID = MAKEFOURCC('u','b','l','d'), .type = mod_int, .data = &seconds };
@@ -34,11 +35,13 @@ void test_train_passes(cstring_t script, uint32_t interval_ms) {
     level.started = level.scriptsStarted = true;
     gi.Write = atp_write;
     gi.unicast = atp_unicast;
+    level.time = begin;
     T_ASSERT(G_BotStart(player, script, BOT_MELEE));
-    for (uint32_t ms = 0; ms <= 44000; ms += FRAMETIME) {
-        level.time += FRAMETIME;
+    for (uint32_t ms = begin; ms < third + 20000; ms += FRAMETIME) {
+        uint32_t const from = ms >= third ? third : ms >= second ? second : begin;
+        level.time = ms;
         globals.RunFrame();
-        T_EQ(G_ProductionQueueCount(bar), ms % interval_ms < 20000 ? 1u : 0u);
+        T_EQ(G_ProductionQueueCount(bar), ms < from + 20000 ? 1u : 0u);
     }
     G_BotStop(2);
     gi.Write = write;
@@ -47,8 +50,16 @@ void test_train_passes(cstring_t script, uint32_t interval_ms) {
     reset_entities();
 }
 
-/* #1606. The next two-second pass starts another Footman. */
+/* #1606. 1.29.2 finishes these 2.7, 0.1 and 3.0 ms after the pass they were due on, so the next two-second pass starts
+ * another Footman. */
 TEST(wc3_ai_train_pass, a_twenty_second_footman_leaves_a_pass_before_the_next_start) {
-    test_train_passes("test_ai_train_pass.ai", 22000);
+    test_train_passes("test_ai_train_pass.ai", 0, 22000, 44000);
+}
+
+/* #2342. The Footman begun at 110 s was done 1.3 ms before the pass at 130 s, which started the next one at once. That
+ * one ended 2.1 ms after its pass. Ours always finished after the pass and waited two seconds every time. */
+TEST(wc3_ai_train_pass, a_footman_done_just_before_the_pass_is_replaced_on_it) {
+    test_train_passes("test_ai_train_pass.ai", 110000, 130000, 152000);
+    test_train_passes("test_ai_train_pass.ai", 260000, 280000, 300000);
 }
 #endif

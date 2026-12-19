@@ -195,6 +195,8 @@ inspection.
   [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shore-waves-measured);
   `portrait-fade.py`, `portrait-fade.j`: the tint of invisible, melded, banished and other faded units and portraits,
   [unit-vertex-color.md](../../docs/games/warcraft-3/unit-vertex-color.md#faded-units-and-their-portraits);
+  `model-versions.py`, `model-versions.j`: which model file each edition loads for unit types with versions,
+  [unit-model-versions.md](../../docs/games/warcraft-3/unit-model-versions.md#measured-in-1292);
   `xy-quads.py`, `xy-quads.j`: which way a flat particle is turned,
   [mdx-materials.md](../../docs/games/warcraft-3/mdx-materials.md#flat-particles);
   `hero-effects-*.j`: every melee and Tavern Hero ability at each level in four areas at once, with the spell events,

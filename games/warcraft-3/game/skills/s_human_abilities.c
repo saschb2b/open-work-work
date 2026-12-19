@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/unit_model.h"
 
 #define HUMAN_AUTOCAST_RADIUS 900.0f // world units; fallback acquisition radius when the spell range is zero
 #define BZ_AVATAR_BUFF MAKEFOURCC('B', 'H', 'a', 'v') // rawcode; timed Avatar buff that owns immunity and bonuses
@@ -503,7 +504,6 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
     cstring_t buff;
     UnitUI_t const *ui;
     UnitBalance_t const *balance;
-    PATHSTR model_filename;
     polymorph_t *morph;
     int model;
     float duration;
@@ -534,11 +534,10 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
         fprintf(stderr, "WC3 Polymorph: morph form %08x has no model data\n", form_type);
         return;
     }
-    W3_ModelFile(ui->modelFile, model_filename, sizeof(model_filename));
-    model = G_RegisterModel(model_filename);
+    model = G_UnitModel(ui);
     if (!model) {
         fprintf(stderr, "WC3 Polymorph: failed to register model '%s' for form %08x\n",
-                model_filename, form_type);
+                ui->modelFile, form_type);
         return;
     }
 

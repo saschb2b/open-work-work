@@ -222,6 +222,13 @@ it overflowed). The rest of this section applies to `NA_IP`.
   numbers, so after a UDP lobby started the game each side dropped the other's packets as stale and startup deadlocked
   (`client_session.connection_reply_restarts_sequenced_netchan`, `server_net.udp_lobby_to_game_restarts_both_netchans`,
   `server_net.udp_same_port_reconnect_restarts_server_netchan`).
+  At a map change the host counts on from the old session's last packet (`Netchan_Restart`), and the client takes any
+  higher number. So `Netchan_Process` knows an acknowledgement of the old session, which may still lie in the host's
+  socket after the map has loaded. Counting from 0 let such a packet pass once the host had sent as many new packets
+  as the guest had got in the lobby. The guest's `new` was then dropped as a duplicate, and the last guest to join hung
+  on the loading screen in 2 of 25 quick starts
+  ([#3020](https://github.com/saschb2b/open-work-work/issues/3020),
+  `server_net.lobby_packet_read_after_the_start_does_not_strand_a_guest`).
   A restart also drops what the client had queued, so anything sent once per session is sent again. An EOS connect
   carries no attempt number: one repeated before a slow relay brought the first answer restarts the session after the
   lobby setup. The guest's `mapready` was lost with it and never repeated, and the host could not start ("does not have

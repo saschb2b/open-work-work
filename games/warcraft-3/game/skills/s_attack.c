@@ -17,10 +17,12 @@
 #include "s_skills.h"
 #include "s_move_crowd.h"
 #include "s_hit_clock.h"
+#include "attack_lost.h"
 #include "../core/g_footprint.h"
 #include "../g_tournament.h"
 #include "../ai/bot_defend.h"
 #include "../ai/bot_hit.h"
+#include "../ai/bot_spawn_guard.h"
 #include "../ai/bot_threat.h"
 #include "../core/g_event_order.h"
 #include "../units/death_timing.h"
@@ -689,7 +691,8 @@ static bool attack_computer_order_ended(edict_t *attacker, edict_t const *target
         G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return false;
     gameClient_t const *client = G_GetPlayerClientByNumber(attacker->s.player);
     /* MAP_CONTROL_COMPUTER */
-    return client && client->ps.number == attacker->s.player && client->jass.controller == 1;
+    return client && client->ps.number == attacker->s.player && client->jass.controller == 1 &&
+        !G_BotGuardRemoved(attacker);
 }
 
 static bool attack_complete_computer_order(edict_t *attacker, edict_t const *target) {
@@ -700,6 +703,7 @@ static bool attack_complete_computer_order(edict_t *attacker, edict_t const *tar
     if (!attacker->inuse || attacker->serial != serial || M_IsDead(attacker) || G_IsDeferredFree(attacker) ||
         attacker->goalentity != target || G_GetCurrentOrderId(attacker) != ORDER_ID_NAMELESS) return false;
     G_EndCurrentOrder(attacker);
+    G_BotGuardBack(attacker);
     return true;
 }
 
@@ -709,7 +713,7 @@ void S_AttackScriptDeath(edict_t *target, uint32_t death) {
     uint32_t const from = level.events.write;
     FILTER_EDICTS(unit, unit->inuse && unit->goalentity == target && unit->currentmove &&
                   unit->currentmove->proc == CAbilityAttack && !M_IsDead(unit) && !G_IsDeferredFree(unit)) {
-        if (!attack_holds_backswing(unit) && attack_computer_order_ended(unit, target))
+        if (!attack_holds_backswing(unit) && !S_AttackWalksOn(unit, target) && attack_computer_order_ended(unit, target))
             G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     }
     G_RaiseQueuedEvents(death, from);
@@ -721,6 +725,7 @@ void S_AttackCompletionRan(edict_t *unit) {
         !M_IsDead(unit->goalentity) || attack_holds_backswing(unit) || M_IsDead(unit) || G_IsDeferredFree(unit) ||
         G_GetCurrentOrderId(unit) != ORDER_ID_NAMELESS) return;
     G_EndCurrentOrder(unit);
+    G_BotGuardBack(unit);
     attack_finish_after_combat(unit, unit->goalentity, "target_killed");
 }
 
@@ -741,6 +746,7 @@ static bool attack_stop_if_target_invalid(edict_t *attacker) {
      * as in 1.29.2 (fightkill, fightkill2: the order stayed `attack` 0.5 s after the hit, even with the target
      * removed). It ended at once, so units moved on, acquired and walked home 0.5 s early. */
     if (attacker && attack_holds_backswing(attacker)) return true;
+    if (attacker && target && M_IsDead((edict_t *)target) && S_AttackWalkOn(attacker, target)) return true;
     if (attacker && attack_complete_computer_order(attacker, target))
         attack_finish_after_combat(attacker, target, "target_invalid");
     return true;
@@ -2137,6 +2143,10 @@ static bool attack_target_out_of_range_at(edict_t const *ent, edict_t const *tar
 
 static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t const *target, attackReach_t reach) {
     return !ent || attack_target_out_of_range_at(ent, target, reach, &ent->s.origin2);
+}
+
+float S_AttackReachGap(edict_t const *ent, edict_t const *target) {
+    return attack_target_distance(ent, target, &ent->s.origin2) - attack_profile(ent, target)->range;
 }
 
 /* Steering needs the same unbuffered range as the first swing, evaluated at the end of the open line. */
