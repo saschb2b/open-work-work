@@ -1751,6 +1751,8 @@ static void test_xy_quad(mdxParticleEmitter_t const *base, vec3_t side, vec3_t f
     tr.viewDef = saved;
 }
 
+#include "tests/test_mdx_emitter_fog.inc"
+
 static void test_axis(vec3_t got, float x, float y, float z) {
     T_FEQ(got.x, x, 0.001f); T_FEQ(got.y, y, 0.001f); T_FEQ(got.z, z, 0.001f);
 }
@@ -4395,11 +4397,13 @@ typedef struct {
     texture_t const *texture;
     uint32_t count;
     GLenum blend_to; /* glBlendFunc's second argument: what the ground keeps */
+    bool fogged;     /* the ground's program drew it in the distance fog */
     vertex_t vertices[SPLAT_TEST_VERTEX_CAPTURE];
 } splatTestDraw_t;
 static struct {
     uint32_t uploads, draws, binds, shader_sets, depth_restores;
     GLenum blend_to;
+    bool fogged;
     texture_t const *texture;
     splatTestDraw_t results[SPLAT_TEST_DRAW_MAX];
 } splat_submit;
@@ -4414,6 +4418,7 @@ static void test_splat_wrap_texture(texture_t const *texture, bool s, bool t) {
 static void test_splat_apply_shader(void *shader) {
     (void)shader;
     splat_submit.shader_sets++;
+    splat_submit.fogged = tr.shader_default.state.fogEnable;
 }
 static void test_splat_bind_buffer(GLenum target, GLuint handle) { (void)target; (void)handle; }
 static void test_splat_bind_vao(GLuint handle) { (void)handle; }
@@ -4431,6 +4436,7 @@ static void test_splat_buffer_data(GLenum target, GLsizeiptr size, void const *d
     draw->count = count;
     draw->texture = splat_submit.texture;
     draw->blend_to = splat_submit.blend_to;
+    draw->fogged = splat_submit.fogged;
     if (count <= SPLAT_TEST_VERTEX_CAPTURE)
         memcpy(draw->vertices, data, size);
     splat_submit.uploads++;
@@ -5344,6 +5350,8 @@ TEST(renderer_terrain, consecutive_splats_batch_without_changing_atlas_color_or_
     memcpy(reference, ground_vertex_buffer, vertices_per_splat * sizeof(vertex_t));
     R_InvalidateSplatGeometryCache();
     memset(&splat_submit, 0, sizeof(splat_submit));
+    bool const old_fog = tr.shader_default.state.fogEnable;
+    tr.shader_default.state.fogEnable = true;
     R_BeginSplatBatch(&shader1);
     R_AddRectSplatUV(&rect);
     rect.uv_mins = &atlas0; rect.uv_maxs = &atlas1; rect.color = blue;
@@ -5368,6 +5376,9 @@ TEST(renderer_terrain, consecutive_splats_batch_without_changing_atlas_color_or_
     T_ASSERT(splat_submit.results[1].texture == &texture2);
     T_ASSERT(splat_submit.results[2].texture == &texture1);
     FOR_LOOP(i, 4) T_EQ(splat_submit.results[i].blend_to, i == 3 ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    FOR_LOOP(i, 4) T_EQ(splat_submit.results[i].fogged, i != 3); /* a glow stays as it is in the distance fog (#3131) */
+    T_ASSERT(tr.shader_default.state.fogEnable);
+    tr.shader_default.state.fogEnable = old_fog;
     FOR_LOOP(i, vertices_per_splat) {
         vertex_t const *plain = &splat_submit.results[0].vertices[i];
         vertex_t const *animated = &splat_submit.results[0].vertices[vertices_per_splat + i];

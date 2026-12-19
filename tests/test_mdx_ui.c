@@ -19,6 +19,7 @@ static struct {
     GLuint texture, textures[16];
     GLenum src, dst, sources[16], dests[16];
     GLboolean depth, depths[16];
+    bool fogs[16]; /* the program's fogEnable */
     uint32_t first[16], count[16];
     GLenum unit;
     GLuint bound[8], texsets[16][4];
@@ -142,6 +143,7 @@ static void test_particle_draw(GLenum mode, GLint first, GLsizei count) {
     pcap.textures[pcap.draws] = pcap.texture;
     FOR_LOOP(i, 4) pcap.texsets[pcap.draws][i] = pcap.bound[i ? i + 2 : 0];
     pcap.sources[pcap.draws] = pcap.src; pcap.dests[pcap.draws] = pcap.dst;
+    pcap.fogs[pcap.draws] = particles_resources.shader.state.fogEnable;
     pcap.depths[pcap.draws++] = pcap.depth;
     pcap.drawn = realloc(pcap.drawn, (pcap.verts + count) * sizeof(particleVertex_t));
     memcpy(pcap.drawn + pcap.verts * sizeof(particleVertex_t),
@@ -774,3 +776,4 @@ TEST(mdx_ui, portrait_camera_fov_spans_the_diagonal_of_its_rectangle) {
 #include "tests/test_mdx_ui_particle_depth.inc"
 #include "tests/test_mdx_ui_particle_plane_zero.inc"
 #include "tests/test_mdx_ui_particle_tail_uv.inc"
+#include "tests/test_mdx_ui_particle_fog.inc"

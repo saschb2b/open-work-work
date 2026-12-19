@@ -1,71 +1,40 @@
 #include "g_local.h"
 #include "common/stb_slk.h"
 
-/* Read one value from a versioned comma-separated MiscData field. */
-static bool G_EnvironmentFogListValue(cstring_t value, uint32_t index, float *out) {
-    char *stop = NULL;
-    float parsed = 0.0f;
+/* The fog a map starts in and ResetTerrainFog goes back to: UI\MiscData.txt's [TerrainZFog], black from 3000 to 5000
+ * from the camera. Fix (#3131): this read [DefaultZFog], which 1.29.2 shows on no map. It leaves war3map.w3i's fog
+ * fields unread as well, with and without their flag; World Editor writes them into the script as SetTerrainFogEx. */
+static bool G_EnvironmentFogDefault(wc3EnvironmentFogState_t *fog) {
+    static cstring_t const section = "TerrainZFog";
+    static struct { cstring_t key; uint32_t count; } const rows[] = {
+        { "Style", 1 },
+        { "Start", 1 },
+        { "End", 1 },
+        { "Density", 1 },
+        { "Color", 4 }, /* alpha, red, green, blue as 0..255 */
+    };
+    float value[sizeof(rows) / sizeof(*rows)][4];
 
-    if (!value || !out) return false;
-    FOR_LOOP(i, index + 1) {
-        while (*value == ' ' || *value == '\t') value++;
-        if (!*value) return false;
-        parsed = strtof(value, &stop);
-        if (!stop || stop == value) return false;
-        value = stop;
-        while (*value == ' ' || *value == '\t') value++;
-        if (i == index) {
-            *out = parsed;
-            return true;
-        }
-        if (*value != ',') return false;
-        value++;
-    }
-    return false;
-}
-
-/* [DefaultZFog] is a singleton (index 0); [MenuZFog] is versioned. Try the expansion cell, retry the RoC cell. */
-static bool G_EnvironmentFogVersionedValue(cstring_t value, uint32_t index, uint32_t fallback, float *out) {
-    if (G_EnvironmentFogListValue(value, index, out)) return true;
-    return index != fallback && G_EnvironmentFogListValue(value, fallback, out);
-}
-
-bool G_EnvironmentFogDefault(wc3EnvironmentFogState_t *fog) {
-    if (!fog) return false;
     *fog = (wc3EnvironmentFogState_t){ .style = WC3_ENV_FOG_NONE };
-    uint32_t const version = atoi(gi.CvarString("fs_expansion", "0")) != 0 ? 1u : 0u;
-    cstring_t style_value = Stb_IniCacheFind(&game.config.misc, "DefaultZFog", "Style");
-    cstring_t start_value = Stb_IniCacheFind(&game.config.misc, "DefaultZFog", "Start");
-    cstring_t end_value = Stb_IniCacheFind(&game.config.misc, "DefaultZFog", "End");
-    cstring_t density_value = Stb_IniCacheFind(&game.config.misc, "DefaultZFog", "Density");
-    cstring_t color_value = Stb_IniCacheFind(&game.config.misc, "DefaultZFog", "Color");
-    float style = -1.0f;
-    float alpha = 255.0f, red = 0.0f, green = 0.0f, blue = 0.0f;
-
-    if (!G_EnvironmentFogVersionedValue(style_value, version, 0, &style)) {
-        fprintf(stderr, "WC3: DefaultZFog.Style is missing version %u\n", (unsigned)version);
+    FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
+        cstring_t const text = Stb_IniCacheFind(&game.config.misc, section, rows[i].key);
+        int const found = text ? sscanf(text, "%f , %f , %f , %f", value[i], value[i] + 1, value[i] + 2, value[i] + 3) : 0;
+        if (found >= (int)rows[i].count) continue;
+        fprintf(stderr, "WC3: %s.%s \"%s\" needs %u numbers; the map starts without terrain fog\n", section, rows[i].key,
+                text ? text : "", (unsigned)rows[i].count);
         return false;
     }
-
-    /* FogSettings.parse() maps the authored -1/0/1/2 style through +1 to
-     * NONE/LINEAR/EXP/EXP2.  Invalid values are disabled. */
-    if (style < -1.0f || style > 2.0f) {
-        fprintf(stderr, "WC3: DefaultZFog.Style %.3f is invalid\n", style);
+    if (value[0][0] < -1.0f || value[0][0] > 2.0f) {
+        fprintf(stderr, "WC3: %s.Style %g is invalid; the map starts without terrain fog\n", section, value[0][0]);
         return false;
     }
-    if (!G_EnvironmentFogVersionedValue(start_value, version, 0, &fog->start) ||
-        !G_EnvironmentFogVersionedValue(end_value, version, 0, &fog->end) ||
-        !G_EnvironmentFogVersionedValue(density_value, version, 0, &fog->density) ||
-        !G_EnvironmentFogVersionedValue(color_value, version * 4u + 0u, 0u, &alpha) ||
-        !G_EnvironmentFogVersionedValue(color_value, version * 4u + 1u, 1u, &red) ||
-        !G_EnvironmentFogVersionedValue(color_value, version * 4u + 2u, 2u, &green) ||
-        !G_EnvironmentFogVersionedValue(color_value, version * 4u + 3u, 3u, &blue)) {
-        fprintf(stderr, "WC3: DefaultZFog is incomplete for version %u\n", (unsigned)version);
-        return false;
-    }
-    fog->style = (int32_t)style + 1;
-    (void)alpha; /* viewDef currently carries RGB only. */
-    fog->color = (vec3_t){ red / 255.0f, green / 255.0f, blue / 255.0f };
+    *fog = (wc3EnvironmentFogState_t){
+        .style = (int32_t)value[0][0] + 1, /* -1, 0, 1, 2 are none, linear and the two exponential curves */
+        .start = value[1][0],
+        .end = value[2][0],
+        .density = value[3][0],
+        .color = { value[4][1] / 255.0f, value[4][2] / 255.0f, value[4][3] / 255.0f },
+    };
     return true;
 }
 
@@ -82,10 +51,10 @@ void G_EnvironmentFogPublish(void) {
     gi.configstring(CS_SCENE_FOG, value);
 }
 
-/* Load the map's reset target while starting the active scene unfogged. */
+/* A map starts in its reset target. Fix (#3131): the scene started clear, so far ground never faded to black. */
 void G_EnvironmentFogInitMap(void) {
     level.environment_fog.defaults_valid = G_EnvironmentFogDefault(&level.environment_fog.defaults);
-    level.environment_fog.active = (wc3EnvironmentFogState_t){ .style = WC3_ENV_FOG_NONE };
+    level.environment_fog.active = level.environment_fog.defaults;
     G_EnvironmentFogPublish();
 }
 
@@ -104,10 +73,10 @@ void G_EnvironmentFogSet(wc3EnvironmentFogParams_t const *params) {
     G_EnvironmentFogPublish();
 }
 
-/* Restore the map-authored DefaultZFog state when the authoritative row exists. */
+/* Restore the fog the map started in, when its row was readable. */
 void G_EnvironmentFogReset(void) {
     if (!level.environment_fog.defaults_valid) {
-        fprintf(stderr, "WC3: ResetTerrainFog ignored because DefaultZFog is unavailable\n");
+        fprintf(stderr, "WC3: ResetTerrainFog ignored because TerrainZFog is unavailable\n");
         return;
     }
     level.environment_fog.active = level.environment_fog.defaults;
