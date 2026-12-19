@@ -3102,8 +3102,12 @@ bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t c
     box3_t bounds = { .min = {mins.x, mins.y, entity->origin.z - 32},
         .max = {maxs.x, maxs.y, entity->origin.z + 32} };
     if (!(tr.viewDef.rdflags & RDF_NOFRUSTUMCULL) && !Frustum_ContainsAABox(&tr.viewDef.frustum, &bounds)) return true;
-    R_AddRectSplatUV(&(rectSplatParams_t){ .mins = &mins, .maxs = &maxs, .uv_mins = &uv0, .uv_maxs = &uv1,
-        .texture = texture, .shader = R_W3ShadowShader(texture), .color = R_ShadowColor(entity) });
+    rectSplatParams_t const shadow = { .mins = &mins, .maxs = &maxs, .uv_mins = &uv0, .uv_maxs = &uv1,
+        .texture = texture, .shader = R_W3ShadowShader(texture), .color = R_ShadowColor(entity) };
+    R_AddRectSplatUV(&shadow);
+    /* TODO: UnitUI shadowOnWater 0 keeps a custom unit's shadow off the surface; every stock unit has 1 and the
+     * snapshot does not carry it. */
+    R_LaySplatOnWater(&shadow);
     return true;
 }
 
