@@ -31,6 +31,7 @@ static void dbn_call(cstring_t function) {
 TEST(wc3_devotion_buff_natives, counts_removes_and_reapplies_the_virtual_buff) {
     reset_entities();
     setup_test_world();
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-4096, -4096}, .max = {4096, 4096})); /* room for the far unit */
     slkTestData_t *rows = parse_slk_string(dbn_rows);
     slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
     T_ASSERT(run_test_jass(

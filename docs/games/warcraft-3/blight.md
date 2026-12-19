@@ -139,6 +139,31 @@ covers the living source, the source removed in the same frame, and the source t
 `t_blight_remove_tiles.c` replays `create-dispel-grid.j`'s removal scenes row for row and the tiles a living source
 keeps.
 
+## The ground under Blight turns to dirt
+
+1.29.2 changes the terrain tile where Blight comes, for good. Open Work Work does not yet
+([#3092](https://github.com/saschb2b/open-work-work/issues/3092)): cleared Blight shows the old ground again. Measured with
+`tools/parity/probes/blight-terrain-type.j` and `blight-ground.j`:
+
+- **When.** In the frame of `SetBlight` `GetTerrainType` still reads the old tile, 0.02 s later the new one. Clearing the
+  Blight, by script or by Blight Dispel, changes nothing back.
+- **Which tile.** The map's ground tile with the lowest `blightPri` in `TerrainArt\Terrain.slk`. The variance stays.
+
+| Map | Ground of the sites | Under Blight |
+|---|---|---|
+| Lost Temple | `Ldrt`, `Ldrg`, `Lgrs` and others | `Ldro` |
+| Drywater Gulch | `Bgrr`, `Bdsd`, `Bdrg`, `Bdrh`, `Bdsr`, `Bdrr`, `Bdrt` | `Bdrh` |
+| Plains Of Snow | `Nsnw`, `Ngrs`, `Nice` | `Ndrd` |
+| Forestwalk | `Adrt`, `Arck`, `Avin`, `Agrs`, `Alvd`, `Adrg`, `Agrd`, `Adrd` | `Adrt` |
+
+- **Where.** Each corner that becomes blighted, and each of the 24 corners within two steps of it with a chance of one in
+  ten (423 of 4176 corners round 174 single ones). The scattered corners are not blighted. A corner already blighted does
+  not roll again, one that was clear for a second does.
+
+Not measured: Blight drawn in the World Editor, and corners beside cliffs.
+
+The client knows only which corners are blighted now, so it cannot draw the dirt of earlier Blight without more state.
+
 ## Measured in 1.29.2
 
 Probes in `tools/parity/probes/`, each packed into a flat map and run in retail ([measuring retail](../../retail-measurement.md)):
@@ -160,6 +185,8 @@ Each row walks `IsPointBlighted` along the four axes from a point and gives the 
   frame, then one more corner every 0.16 s.
 - **`create-dispel-grid.j`**: every 32-unit cell round Blight Dispel structures, `SetBlight(..., false)` and
   `SetBlightPoint(..., false)` ([Blight Dispel keeps a living source's Blight](#blight-dispel-keeps-a-living-sources-blight)).
+- **`blight-terrain-type.j`**, **`blight-ground.j`**: [the ground under Blight](#the-ground-under-blight-turns-to-dirt),
+  with `python3 tools/oww.py parity NAME --record`. Ours answers with the old tiles.
 - **`blight-growth-clock.j`**, **`blight-growth-death.j`**: [the steps of a frame](#the-steps-of-a-frame) and
   [a dead source](#a-dead-source), both with `python3 tools/oww.py parity NAME --ensure`.
 - **`blight-grid.j`**: the tiles `SetBlight` radii 0 to 1200 and `SetBlightPoint` blight, on and off a corner, at a corner on each side of world 0 ([What one corner covers](#what-one-corner-covers)). It has its own `main`, so it is packed with `maptool -script` as above, without a splice.
@@ -183,7 +210,7 @@ The target model renders Blight as terrain texture selection rather than as a sq
 - `CL_ParseFrame()` assembles chunks into a persistent generic client `terrainMask_t` and exposes it through `viewDef_t.terrain_mask` with one assignment; incoming bits are compared against existing cells and bump generation only on change; WC3 contributes its Blight interpretation through `CL_GameModifyBuildPathing()`;
 - the WC3 terrain renderer recomputes all 128-unit corners and active flags from the full synchronized 32-unit plane on generation change, counts emitted tiles and allocates exactly six vertices each, builds a dedicated Blight terrain layer with the normal terrain shader, and draws it after normal ground layers but before cliffs; solid tiles use the atlas's opaque variation and partial tiles use its authored alpha edge masks via `SetTileUV()`. Authored W3E Blight remains visible without falling back to normal ground;
 - the placement preview lets WC3 overlay the synchronized Blight bit on each footprint sample before applying required/prevented flags; the server remains authoritative when the order arrives;
-- destructables carry a persistent one-way Blight presentation state, initialized from their footprint, updated by added Blight, and set by successful Undead lumber hits. The server presents it through the existing image delta and generic vertex-colour snapshot channels, using the authored texture stem plus `Blight` when available;
+- destructables carry a persistent one-way Blight presentation state, initialized from their footprint, updated by added Blight, and set by successful Undead lumber hits. The server presents it as a vertex colour on the authored texture (`G_BlightMarkDestructable`). A texture name made from the stem plus `Blight` is not used: it named files that do not exist, such as `Cliff1Blight` ([#3142](https://github.com/saschb2b/open-work-work/issues/3142) asks what 1.29.2 shows);
 - remaining: retail verification of the buildable-ground raster edge cases where Warsmash consults ground-texture metadata rather than only WPM pathing.
 
 ## Verification

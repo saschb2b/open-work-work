@@ -1,0 +1,7 @@
+# A map's corpses (input-corpses.j), 1024x768.
+wait 3
+console s1; wait 2; shot corpses-1s
+wait 11; shot corpses-12s
+wait 18; shot corpses-30s
+wait 1
+shot end

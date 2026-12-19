@@ -9601,7 +9601,7 @@ TEST(wc3_spell, control_magic_costs_current_health_and_transfers_summon) {
 	summon->combatentity = enemy_summoner;
 	second_summon->summon_ability = MAKEFOURCC('A','s','u','m');
 	second_summon->owner = enemy_summoner;
-	second_summon->health.value = 100.0f;
+	second_summon->health.value = second_summon->health.max_value = 100.0f;
 
 	T_FEQ(S_SpellData(code, 1, 2), 0.45f, 0.001f);
 	T_FEQ(S_SpellRange(code, 1), 70.0f, 0.001f);
@@ -9673,7 +9673,7 @@ TEST(wc3_spell, control_magic_can_target_enemy_wards) {
 	caster->targtype = TARG_GROUND; ward->targtype = TARG_WARD;
 	caster->mana.value = caster->mana.max_value = 100.0f;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = code, .level = 1);
-	ward->health.value = 100.0f;
+	ward->health.value = ward->health.max_value = 100.0f;
 	ward->owner = summoner;
 	ward->summon_ability = MAKEFOURCC('A','s','u','m');
 	T_ASSERT(S_SpellAllowsTarget(code, caster, ward));

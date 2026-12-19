@@ -948,8 +948,11 @@ heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t cod
 heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
 heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration);
 bool S_DisableEvent(edict_t *target, edict_t *caster);
+bool S_SpellTouch(edict_t *target, edict_t *caster);
+bool S_SpellCastTouch(ability_t const *spell, edict_t *target, edict_t *caster);
 void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t ability);
 edict_t *S_StatusExpirySource(heroabilitystatus_t const *status);
+void S_StatusClosingEvent(edict_t *ent, edict_t *source, uint32_t ability);
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage);
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 /* A spell order at `unit` or at `point` (S_IssueSpellOrder): the caster's spell `code`, and the order its issued event

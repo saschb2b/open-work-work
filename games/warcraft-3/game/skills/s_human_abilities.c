@@ -56,9 +56,6 @@ static heroabilitystatus_t *human_status_execute(edict_t *caster, spellTarget_t 
     uint32_t level = S_SpellLevel(caster, spell->code);
     cstring_t buff = human_buff(spell, level);
     if (!st.entity || !buff) return NULL;
-    /* #2269: Slow's first damage event is a zero before Bslo, even when it
-     * interrupts a shot. The callback can remove the caster or target. */
-    if (spell->code == MAKEFOURCC('A','s','l','o') && !S_DisableEvent(st.entity, caster)) return NULL;
     float duration = spell->ability && spell->ability->proc == CAbilitySlow
         ? S_SpellResistantDuration(spell->code, level, st.entity)
         : S_SpellHeroDuration(spell->code, level, st.entity);
@@ -548,8 +545,6 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
 
     duration = is_hex ? S_SpellResistantDuration(spell->code, level, st.entity)
                       : S_SpellDuration(spell->code, level, false);
-    bool const notify = spell->code == MAKEFOURCC('A','O','h','x');
-    if (notify && !S_DisableEvent(st.entity, caster)) return;
     heroabilitystatus_t *status = S_SpellApplyTimedStatus(st.entity, buff, level, duration);
     if (!status) {
         fprintf(stderr, "WC3 Polymorph: failed to apply buff %08x to target %08x\n",
@@ -557,7 +552,7 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
         return;
     }
 
-    if (notify) S_DisableSource(status, caster, spell->code);
+    if (is_hex) S_DisableSource(status, caster, spell->code);
     morph = G_GetPolymorph(st.entity);
     if (!morph) { /* The first application owns the inverse; refreshes keep that snapshot. */
         morph = G_AddPolymorph(st.entity);

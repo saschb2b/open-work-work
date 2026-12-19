@@ -13,9 +13,14 @@ static void hc_pair(edict_t **source, edict_t **target) {
         "  timer clock = null\n"
         "  real at = 0.0\n"
         "  integer hits = 0\n"
+        "  integer zeros = 0\n"
         "  unit victim = null\n"
         "endglobals\n"
         "function hit takes nothing returns nothing\n"
+        "  if GetEventDamage() == 0.0 then\n" /* the hit for nothing a bolt lands with (#3103) */
+        "    set zeros = zeros + 1\n"
+        "    return\n"
+        "  endif\n"
         "  set hits = hits + 1\n"
         "  set at = TimerGetElapsed(clock)\n"
         "endfunction\n"
@@ -42,7 +47,7 @@ static void hc_pair(edict_t **source, edict_t **target) {
         "  call BJassAssert(hits == 1 and R2I(at * 1000.0 + 0.5) == 170, \"instant shot at \" + R2S(at))\n"
         "endfunction\n"
         "function checkBolt takes nothing returns nothing\n"
-        "  call BJassAssert(hits == 1 and R2I(at * 1000.0 + 0.5) == 150, \"bolt at \" + R2S(at))\n"
+        "  call BJassAssert(hits == 1 and zeros == 1 and R2I(at * 1000.0 + 0.5) == 150, \"bolt at \" + R2S(at))\n"
         "endfunction\n"));
     FILTER_EDICTS(u, u->inuse && u->class_id == MAKEFOURCC('h','f','o','o')) *target = u;
     T_NOT_NULL(*target);

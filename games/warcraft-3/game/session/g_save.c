@@ -300,8 +300,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 158 saves the trip of each tree in a computer town's woodcutting list (native 298). */
 /* Browser version 159 saves a Meat Wagon's plague cloud as a Plague Ward (native 299). */
 /* Browser version 160 saves each Hero's place among the buttons and the places kept for own Heroes (native 300). */
-/* Browser version 161 saves where the last look for units in range saw each unit (native 301). */
-static uint32_t const save_version = 161;
+/* Browser version 161 saves a corpse a script suspended and a laid Hero's corpse (native 301). */
+/* Browser version 162 saves where the last look for units in range saw each unit (native 302). */
+static uint32_t const save_version = 162;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -538,8 +539,9 @@ static uint32_t const save_version = 161;
 /* Version 298 saves the trip of each tree in a computer town's woodcutting list (#2725). */
 /* Version 299 saves a Meat Wagon's plague cloud as a Plague Ward (#3024). */
 /* Version 300 saves each Hero's place among the buttons and the places kept for own Heroes (#3046). */
-/* Version 301 saves where the last look for units in range saw each unit (#3072). */
-static uint32_t const save_version = 301;
+/* Version 301 saves a corpse a script suspended and a laid Hero's corpse (#3074). */
+/* Version 302 saves where the last look for units in range saw each unit (#3072). */
+static uint32_t const save_version = 302;
 
 #endif
 

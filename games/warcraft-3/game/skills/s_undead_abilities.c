@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/corpse_decay.h"
 
 #define BZ_UPGRADE_RAISE_DEAD_LIFE MAKEFOURCC('r','r','a','i')
 #define RAISE_DEAD_SUMMON_LIMIT 25u
@@ -273,12 +274,7 @@ static void graveyard_spawn_corpse(edict_t *graveyard, uint32_t unit_id, float r
     point.y += sinf(angle) * MAX(0.0f, radius);
     corpse = SP_SpawnAtLocationNoBirth(unit_id, graveyard->s.player, &point);
     if (!corpse) return;
-    G_UnitEnteredWorld(corpse); /* 1.29.2's region filters still see it alive (enter-in-range.j) */
-    corpse->health.value = 0.0f;
-    corpse->svflags |= SVF_DEADMONSTER;
-    corpse->s.flags |= EF_NOT_SELECTABLE;
-    corpse->aiflags |= AI_HOLD_FRAME;
-    unit_begin_decay(corpse);
+    G_LayCorpse(corpse, false);
 }
 
 void graveyard_think(edict_t *thinker) {
@@ -763,7 +759,8 @@ static void possession_projectile_hit(edict_t *missile) {
     edict_t *target = S_SpellProjectileTarget(missile);
     abilityitem_t spell = S_AbilityItem(missile->class_id);
     if (caster && !M_IsDead(caster) && target &&
-        possession_validate(caster, (spellTarget_t){ .type = SPELL_TARGET_UNIT, .entity = target }, &spell))
+        possession_validate(caster, (spellTarget_t){ .type = SPELL_TARGET_UNIT, .entity = target }, &spell) &&
+        S_SpellTouch(target, caster))
         possession_takeover(caster, target);
     if (G_GetAnimation(missile->s.model, "Death")) {
         missile->goalentity = NULL;
@@ -785,7 +782,7 @@ static void possession_execute(edict_t *caster, spellTarget_t st, abilityitem_t 
                                             possession_missile_speed(spell->code),
                                             &possession_projectile_move);
     if (!missile) {
-        possession_takeover(caster, st.entity);
+        if (S_SpellTouch(st.entity, caster)) possession_takeover(caster, st.entity);
         return;
     }
     /* The authored missile has a short Birth sequence before its Stand travel

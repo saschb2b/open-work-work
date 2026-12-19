@@ -262,7 +262,7 @@ static void shadow_strike_tick(edict_t *victim, heroabilitystatus_t *slot) {
     }
 }
 
-static void shadow_strike_apply(edict_t *caster, edict_t *victim, uint32_t code) {
+static bool shadow_strike_apply(edict_t *caster, edict_t *victim, uint32_t code) {
     uint32_t const rank = S_SpellLevel(caster, code);
     cstring_t buff = S_SpellBuffId(code, rank);
     heroabilitystatus_t *slot;
@@ -270,7 +270,7 @@ static void shadow_strike_apply(edict_t *caster, edict_t *victim, uint32_t code)
     if (!buff) buff = "BEsh"; /* stock Shadow Strike poison marker */
     slot = S_SpellApplyTimedTargetStatus(victim, code, rank, buff,
                                         S_SpellResistantDuration(code, rank, victim));
-    if (!slot) return;
+    if (!slot) return false;
     slot->source_ability = code;
     slot->data = code;
     slot->rank = rank;
@@ -283,6 +283,7 @@ static void shadow_strike_apply(edict_t *caster, edict_t *victim, uint32_t code)
         .policy = WC3_STATUS_MOD_ADD,
         .value = -MAX(0.0f, S_SpellData(code, rank, 2)));
     unit_status_setmodifier(slot, 0, &slow);
+    return true;
 }
 
 static void shadow_strike_projectile_hit(edict_t *missile) {
@@ -291,11 +292,12 @@ static void shadow_strike_projectile_hit(edict_t *missile) {
 
     if (caster && S_SpellIsAliveTarget(target) &&
         S_SpellAllowsTarget(missile->class_id, caster, target) &&
-        !S_TryBlockSpellShield(caster, missile->class_id, target)) {
+        !S_TryBlockSpellShield(caster, missile->class_id, target) && S_SpellTouch(target, caster)) {
         float const before = target->health.value;
         if (S_SpellDamage(target, caster, missile->damage))
             shadow_strike_emit_text(target, (int)(before - target->health.value + 0.5f), true);
-        if (!M_IsDead(target)) shadow_strike_apply(caster, target, missile->class_id);
+        /* 1.29.2 raises a second zero once the poison lies, as for each unit of Acid Bomb and Drunken Haze. */
+        if (!M_IsDead(target) && shadow_strike_apply(caster, target, missile->class_id)) S_DisableEvent(target, caster);
     }
     G_FreeEdict(missile);
 }
@@ -325,9 +327,10 @@ BZ_ABILITY_PROC(CAbilityShadowStrike) {
         else {
             edict_t *target = call->target->entity;
             float const before = target->health.value;
+            if (!S_SpellTouch(target, ent)) return true;
             if (S_SpellDamage(target, ent, (int)MAX(1.0f, S_SpellData(call->item->code, level, 5))))
                 shadow_strike_emit_text(target, (int)(before - target->health.value + 0.5f), true);
-            if (!M_IsDead(target)) shadow_strike_apply(ent, target, call->item->code);
+            if (!M_IsDead(target) && shadow_strike_apply(ent, target, call->item->code)) S_DisableEvent(target, ent);
         }
         return true;
     }

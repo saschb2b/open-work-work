@@ -11,6 +11,7 @@
 #include "player/player_state.h"
 #include "player/shortcuts.h"
 #include "skills/s_skills.h"
+#include "units/corpse_decay.h"
 
 #define WC3_HERO_BUTTON_DOUBLE_CLICK_MS 500 // milliseconds; matches the existing Hero shortcut double-activation window
 #define WC3_IDLE_WORKER_CYCLE_MS 1000 // milliseconds; retail 1.29.2 cycles F8/HUD clicks within 1.0 s and resets at >= 1.0 s
@@ -61,7 +62,7 @@ bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
         (ent->s.player == client->ps.number || G_CanViewTeamResources(client->ps.number, ent->s.player)) &&
         ent->data.UnitBalance && ent->data.UnitUI && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
         !ent->data.UnitUI->hideHeroBar && !(ent->aiflags & AI_ILLUSION) &&
-        G_UnitIsHero(ent);
+        G_UnitIsHero(ent) && !G_UnitIsHeroCorpse(ent);
 }
 
 bool G_UnitIsIdleWorker(edict_t const *ent) {

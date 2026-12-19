@@ -2765,6 +2765,11 @@ TEST(renderer_model, mdx_instancing_layout_and_eligibility) {
     MDLX_PrepareInstancing(&t.model);
     T_ASSERT(t.hand.flags & MDLXNODE_ViewDependent);
     T_EQ(t.model.num_view_nodes, 3u);
+    /* So does an arm that turns about one axis only. */
+    t.arm.flags = MDLXNODE_BillboardedLockZ; t.hand.flags = 0;
+    MDLX_PrepareInstancing(&t.model);
+    T_ASSERT(t.hand.flags & MDLXNODE_ViewDependent);
+    T_EQ(t.model.num_view_nodes, 3u);
     t.arm.flags = 0; t.board.flags = 0;
     MDLX_PrepareInstancing(&t.model);
     T_EQ(t.model.num_view_nodes, 0u);
@@ -7649,6 +7654,8 @@ TEST(renderer_model, mdx_billboard_faces_actual_camera_and_preserves_pivot) {
     }
     tr.viewDef = saved;
 }
+
+#include "test_mdx_locked_billboards.inc"
 
 enum { mdx_perf_bench_nodes = 48, mdx_perf_bench_keys = 64,
        mdx_perf_bench_views = 48, mdx_perf_bench_binds_per_view = 64 };
