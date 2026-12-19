@@ -89,9 +89,10 @@ for registry metadata. `AB_SPELL`, `AB_COMMAND`, `AB_ITEM`, `AB_UPDATE`, `AB_CHA
 
 An order string reaches a spell through `G_UnitSpellForOrder` (`m_unit.c`): first `ability_t.orders`, then the
 order table's ability column (`g_orders.c`), both naming stock abilities only, and each answering only with an ability
-the unit has. Last it asks `S_UnitAbilityForOrder` (`s_skills.c`), which walks the unit's learned hero abilities, its
-list and the abilities a script added, in that order, and takes the first spell whose order, `S_AbilityOrder`, has
-the same id as the one asked for. Toggles (`AB_TOGGLE`) are skipped there: a cast would flip a toggle that is
+the unit has. Last it asks `S_UnitAbilityForOrder` (`s_order_spells.c`), which walks the abilities a script added, the
+unit's learned hero abilities and its list, and takes the first spell whose order, `S_AbilityOrder`, has the same id as
+the one asked for. A unit with several such spells offers them the order one after the other
+([two abilities on one order](shared-orders.md)). Toggles (`AB_TOGGLE`) are skipped there: a cast would flip a toggle that is
 already on. They answer in a walk of their own ([Toggle orders](#toggle-orders)).
 
 `S_AbilityOrder(unit, code)` is the one answer to "which order does this ability answer", in this order:

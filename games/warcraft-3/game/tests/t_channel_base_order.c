@@ -172,12 +172,16 @@ TEST(wc3_spell, channel_base_order_names_target_and_point_orders) {
     T_ASSERT(G_IssuePointOrderById(caster, CB_BLIZZARD_ID, &spot));
     T_ASSERT(cb_effect(caster, CB_POINT, from, NULL));
 
-    /* A hero with Blizzard as well casts Blizzard: the stock table's answer comes first, as it did. */
-    caster = cb_hero(CB_BLIZZARD, 1), from = level.events.write;
-    caster->unit_state->ranks[1] = MAKE(heroability_t, .code = CB_POINT, .level = 1);
-    T_ASSERT(unit_issueorder(caster, "blizzard", &spot));
-    T_ASSERT(cb_effect(caster, CB_BLIZZARD, from, NULL));
-    T_ASSERT(!cb_effect(caster, CB_POINT, from, NULL));
+    /* A hero with Blizzard as well casts the one learned last, whichever is the stock spell (#3128,
+     * shared-orders-list.j: AHtb and ANsb on "thunderbolt"). This expected Blizzard for either sequence before. */
+    uint32_t const learned[][2] = { { CB_BLIZZARD, CB_POINT }, { CB_POINT, CB_BLIZZARD } };
+    FOR_LOOP(i, sizeof(learned) / sizeof(*learned)) {
+        caster = cb_hero(learned[i][0], 1), from = level.events.write;
+        caster->unit_state->ranks[1] = MAKE(heroability_t, .code = learned[i][1], .level = 1);
+        T_ASSERT(unit_issueorder(caster, "blizzard", &spot));
+        T_ASSERT(cb_effect(caster, learned[i][1], from, NULL));
+        T_ASSERT(!cb_effect(caster, learned[i][0], from, NULL));
+    }
     cb_end(&w);
 }
 

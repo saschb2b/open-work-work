@@ -64,7 +64,7 @@ None of the 97 maps shipped with 1.29.2 calls a rescue native.
 
 ## Saves
 
-The mark, its range and the moment of the next look are in the save (`rescue_t`) since version 305.
+The mark, its range and the moment of the next look are in the save (`rescue_t`) since version 306.
 
 ## Not matched yet
 

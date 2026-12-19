@@ -157,6 +157,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |
 | WC3 lightning bolts: `LightningData.slk`, shape, texture run, ends, life and fade of every spell's bolt, Lightning Attack, `AddLightning` | [docs/games/warcraft-3/lightning.md](games/warcraft-3/lightning.md) |
+| WC3 images and ubersplats a script makes: `CreateImage`, `CreateUbersplat`, types and layers, above water, constant height, fog, life | [docs/games/warcraft-3/script-images.md](games/warcraft-3/script-images.md) |
 | WC3 weather emitters: retail's 512-unit cells, categories, rate split, the traced addresses | [docs/games/warcraft-3/weather-cells.md](games/warcraft-3/weather-cells.md) |
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
@@ -290,6 +291,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 script orders at a target: what `smart`, `move`, `attack`, `patrol`, `attackonce`, `attackground` take from a unit and from a group, slots nobody plays | [docs/games/warcraft-3/script-orders-at-targets.md](games/warcraft-3/script-orders-at-targets.md) |
 | WC3 script orders without a target (`IssueImmediateOrder(u, "move")` stops the unit), order ids without a name (851970, 851988, 852460), how far `autoharvestgold` looks | [docs/games/warcraft-3/bare-orders.md](games/warcraft-3/bare-orders.md) |
 | WC3 script orders of a spell: `IssueTargetOrder` on a point spell, which form each spell takes, event order | [docs/games/warcraft-3/script-spell-aims.md](games/warcraft-3/script-spell-aims.md) |
+| WC3 two abilities on one order: which one is cast, two War Stomps at once, each ability's own cooldown | [docs/games/warcraft-3/shared-orders.md](games/warcraft-3/shared-orders.md) |
 | WC3 JASS `ChooseRandomItem`/`ChooseRandomItemEx`, ItemData `Level` versus `oldLevel` | [docs/games/warcraft-3/random-item-natives.md](games/warcraft-3/random-item-natives.md) |
 | WC3 Rexxar stash `h003`, Orc Backpack inventory activation, six-slot evidence and campaign handoff | [docs/games/warcraft-3/rexxar-stash.md](games/warcraft-3/rexxar-stash.md) |
 | WC3 HumanX06 elevators: authored height state, wall blockers, and transition sequences | [docs/games/warcraft-3/elevators.md](games/warcraft-3/elevators.md) |

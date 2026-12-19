@@ -190,6 +190,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack, patrol, attackonce and attackground at a target, from a unit and from a group, and units of slots nobody plays.
 - [Orders Without A Target, And Orders Without A Name](bare-orders.md): who takes `move`, `attack`, `harvest` or `repair` without a target and stops, and the ids `OrderId2String` does not know.
 - [What A Script May Aim A Spell At](script-spell-aims.md): the order natives with a spell on a unit, at a point and without a target, and the events each raises.
+- [Two Abilities On One Order](shared-orders.md): which spell of a unit takes an order two of them answer, and the cooldown each keeps for itself.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.
@@ -295,6 +296,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Shockwave](shockwave.md): the travelling wave as measured in 1.29.2, its reach on each tick and how the cap splits.
 - [Raise Dead's corpse search](raise-dead.md): how far Raise Dead looks for its corpse, measured in 1.29.2.
 - [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
+- [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them; not drawn here yet.
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.
