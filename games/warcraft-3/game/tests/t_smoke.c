@@ -15,14 +15,14 @@ TEST(wc3_smoke, compress_stat_roundtrip) {
 }
 
 TEST(wc3_smoke, region_contains_center) {
-    regionArea_t area = { .box = {{0.0f, 0.0f}, {10.0f, 10.0f}} };
+    regionArea_t area = { .box = {{0.0f, 0.0f}, {10.0f, 10.0f}}, .order = 1 };
     region_t r = { .areas = &area, .areas_count = 1 };
     vec2_t p = {5.0f, 5.0f};
     T_ASSERT(G_RegionContains(&r, &p));
 }
 
 TEST(wc3_smoke, region_rejects_outside) {
-    regionArea_t area = { .box = {{0.0f, 0.0f}, {10.0f, 10.0f}} };
+    regionArea_t area = { .box = {{0.0f, 0.0f}, {10.0f, 10.0f}}, .order = 1 };
     region_t r = { .areas = &area, .areas_count = 1 };
     vec2_t p = {15.0f, 15.0f};
     T_ASSERT(!G_RegionContains(&r, &p));

@@ -3,12 +3,6 @@
 
 #include "g_local.h"
 
-typedef struct {
-    uint32_t first, end;
-    handle_t region;
-    bool unordered;
-} regionWalk_t;
-
 /* What a newly made unit still owes the event triggers (edict_t.arrival, saved with it). One that was in play already,
  * raised or revived, owes nothing. */
 typedef enum {
@@ -16,21 +10,15 @@ typedef enum {
     ARRIVAL_ENTER /* just made: the filters of the regions it stands in have not run */
 } unitArrival_t;
 
-/* A queued enter event with its place in the queue, for sorting by registration. */
-typedef struct {
-    gameEvent_t event;
-    uint32_t ordinal;
-} walkEnter_t;
+/* gameEvent_t.value of a region event until events_drain has moved it behind the other queued events. */
+#define REGION_EVENT_NEW 1 // any value but 0, which a moved event has
 
-int G_CompareEnters(void const *a, void const *b);
 void G_LookForUnitsInRange(void);
-bool G_ArrivalsLast(gameEvent_t *reached);
+bool G_RegionEventsLast(gameEvent_t *reached);
 void G_UnitCrossed(edict_t *ent, vec2_t const *old_position);
-void G_QueueWalkEnter(regionWalk_t *walk, edict_t *unit, event_t *registration);
-void G_FinishWalkEnters(regionWalk_t *walk);
 typedef struct { float first, stride; } walkTiming_t;
 void G_RunEntityFrame(void);
-void G_TouchTriggers(edict_t *ent, regionWalk_t *walk);
+void G_TouchRegions(edict_t *ent, vec2_t const *from);
 vec2_t G_WalkCrossing(edict_t *unit, vec2_t end, walkTiming_t timing);
 
 #endif

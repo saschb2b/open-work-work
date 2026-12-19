@@ -257,14 +257,11 @@ and still answer whether the order was taken. Test: `wc3_smart_point_order_resul
 Run `python3 tools/oww.py parity tools/parity/probes/region-walk-order.j --record --timeout 45`.
 Two parallel Footmen enter one region with registrations A and B. Lowercase letters mark filters and
 uppercase letters mark actions. Two 1.29.2 runs gave `a2b2a1b1 A2A1B2B1`. Each registration handled
-both walkers in filter visit order before the next registration ran. The engine changed from
-`a1b1a2b2 A1B1A2B2` to `a1b1a2b2 A1A2B1B2`.
+both walkers in filter visit order before the next registration ran. Ours gives `a1b1a2b2 A1A2B1B2`.
+[Order of region events](region-event-order.md) has the rule for all region events.
 
-`G_RunEntities` keeps filters synchronous and groups consecutive enter responses for the same region by
-registration before dispatch. A different region or an intervening event ends the run. The queue stays
-live so a filter retiring a registration can still clear its responses. Explicit position changes and
-`CreateUnit` take their own paths. Test `wc3_region_walk.simultaneous_enter_actions` also separates the
-walkers by five frames to check that actions do not wait for another crossing.
+Test `wc3_region_walk.simultaneous_enter_actions` also separates the walkers by five frames to check
+that actions do not wait for another crossing.
 
 For [#2015](https://github.com/saschb2b/open-work-work/issues/2015), Move and the walking part of Attack Move check the accepted segment
 at 30 ms intervals on the same leg phase as point arrival. At a subscribed crossing it links the walker
@@ -327,7 +324,7 @@ ours, before:             summon, f spot, enter spot
 - The filters (`f`) run when the unit is made, before the event that tells of it: summon, train finish, construction
   start, or the return of `CreateUnit`, `RestoreUnit` and `CreateBlightedGoldmine`. `IsUnitIllusion` is already true.
 - The actions run after the other triggers of the moment, one registration after the other: eight skeletons of one
-  figurine run one region's action eight times, then the next region's.
+  figurine run one region's action eight times, then the next region's ([order](region-event-order.md)).
 - A Graveyard's corpse, a Meat Wagon's and `CreateCorpse`'s are alive in the filter and dead in the action.
 - A dismounted Archer comes before its Hippogryph. A Rune of Rebirth's monster raises the summon event too.
 - A unit that only comes back raises nothing where it left: Animate Dead, Resurrection, Reincarnation, an Altar or
@@ -339,9 +336,9 @@ ours, before:             summon, f spot, enter spot
 
 `SP_SpawnAtLocation` marks a new unit with `edict_t.arrival`. Whoever tells of it calls `G_UnitEnteredWorld` first
 (`G_PublishSummonEvents`, a quiet summon, a hire, a construction start). `G_RunEntities` does it for any other new unit
-in the frame it was made. A trainee is made when it is queued here and waits for `ShowTrainedUnit`. `G_ArrivalsLast`
-moves new units' enter events behind the events already queued and leaves their slots inert, because an event at a lower
-ordinal would reach triggers registered after it.
+in the frame it was made. A trainee is made when it is queued here and waits for `ShowTrainedUnit`. `G_RegionEventsLast`
+moves region events behind the events already queued and leaves their slots inert, because an event at a lower ordinal
+would reach triggers registered after it.
 
 The old code took a summon's way from the map centre (`old_origin` 0, 0) as its step, so a region that held the centre
 never saw one. Trained and hired units entered one frame late.
@@ -476,13 +473,13 @@ The authoritative registry remains `level.events.handlers[MAX_EVENTS]`.
 `level.events`: `registry_high_water`, `touch_trigger_mask` (region enter/leave
 and unit-in-range), and `game_state_event_mask` (game-state-limit handlers).
 Normal event dispatch iterates live registrations in slot order. The touch pass
-(`G_TouchTriggers`) scans its mask in ascending slot order, preserving filter
-and event ordering without checking every unused slot on unit movement.
+(`G_TouchRegions`) scans its mask for the registrations a step crosses, without
+checking every unused slot on unit movement, and then
+[sorts them](region-event-order.md).
 
 An authored JASS region filter can call `DestroyTrigger` and retire a later
-registration while the touch pass is executing. Because the pass has already
-copied the current 64-bit word, clearing the registry's mask is not enough:
-dispatch must also recheck `event->inuse` for each selected bit. Otherwise a
+registration while the touch pass is executing. The pass has already listed it,
+so it checks each registration's handle again before its filter. Otherwise a
 destroyed registration can run a stale filter. Tests
 `wc3_api.region_filter_retirement_skips_later_snapshot_bit` and
 `wc3_api.event_registry_indexes_reuse_slots_and_rebuild_from_live_handlers`

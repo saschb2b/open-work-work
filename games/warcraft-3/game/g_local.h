@@ -586,11 +586,11 @@ typedef enum {
 
 /* struct uiFrameDef_s is defined in common/stb_fdf.h (shared with UI module) */
 
-/* One rectangle or cell a script added to (clear = 0) or cleared from (clear = 1) a region. Owned by the region's
- * area list (g_utils.c); later areas decide where they overlap, so a cleared rectangle can be added back. */
+/* One rectangle or cell a script added to a region or cleared from it. Owned by the region's area list (g_utils.c);
+ * later areas decide where they overlap, so a cleared rectangle can be added back. */
 typedef struct {
     box2_t box;
-    uint32_t clear;
+    uint32_t order; /* counts the areas added to any region: where regions overlap the highest comes first; 0 clears */
 } regionArea_t;
 
 /* A JASS region: its areas in the order the script made them. The list is heap-owned and grows without a limit, as
@@ -3829,6 +3829,7 @@ void G_ClearJassGroupRegistry(void);
 void G_ClearJassFrames(void);
 void G_ClearRegionRegistry(void);
 void G_RegionAddArea(region_t *region, box2_t const *box, bool clear);
+void G_RegionRestoreArea(region_t *region, regionArea_t const *area);
 void G_FreeRegionAreas(region_t *region);
 region_t *G_RegionFromHandle(handle_t);
 handle_t G_RegionHandle(uint32_t);
@@ -4991,6 +4992,7 @@ void G_CheckPlayerStateEvents(void);
 bool G_LimitMatches(uint32_t, float, float);
 quest_t *G_MakeQuest(void);
 bool G_RegionContains(region_t const *, vec2_t const *);
+uint32_t G_RegionOrderAt(region_t const *, vec2_t const *);
 void G_RemoveQuest(quest_t *);
 void G_InitPlayerAlliances(mapInfo_t const *);
 void G_SetPlayerAlliance(player_t const *, player_t const *, PLAYERALLIANCE, bool);
