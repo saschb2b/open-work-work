@@ -28,7 +28,8 @@ TEST(wc3_no_movement_type, empty_map_edit_stacks_and_leaves_the_cell_free) {
     T_STREQ(fixed->data.UnitData->moveTypeName, "");
     T_ASSERT(fixed->data.UnitBalance->speed > 0);
     T_ASSERT(!G_UnitIsStructure(fixed));
-    T_ASSERT(!S_UnitCanTranslate(fixed));
+    T_ASSERT(S_UnitCanTranslate(fixed)); /* it walks, through everything (no-movement-type.j, #2939) */
+    T_ASSERT(G_UnitHasFlag(fixed, UNIT_FLAG_NO_PATHING));
     FOR_LOOP(i, 9) {
         edict_t *next = unit_create(0, rows[0].originalUnitID, &at, 0);
         T_FEQ(next->s.origin2.x, at.x, 0.001f);
@@ -40,7 +41,7 @@ TEST(wc3_no_movement_type, empty_map_edit_stacks_and_leaves_the_cell_free) {
     T_ASSERT(S_UnitCanTranslate(worker));
     T_ASSERT(!M_UnitsShareCollisionDomain(fixed, worker));
     T_EQ(M_UnitDynamicPathingFlags(fixed, M_UnitStaticPathingFlags(worker)), 0);
-    T_ASSERT(!G_IssuePointOrderById(fixed, G_OrderId("move"), &dest));
+    T_ASSERT(G_IssuePointOrderById(fixed, G_OrderId("move"), &dest));
     T_ASSERT(G_IssuePointOrderById(worker, G_OrderId("move"), &dest));
     /* A building with the stock sentinel still blocks ground units. */
     edict_t *barracks = unit_create(0, rows[2].originalUnitID, &dest, 0);

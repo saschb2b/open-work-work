@@ -13,6 +13,7 @@ TEST(wc3_bot_items_combat, healthy_staff_carrier_returns_to_defend_a_guard) {
     T_ASSERT(!G_BotReadingPortal(hero));
     guard->s.origin2.x = -1076;
     gi.LinkEntity(guard);
+    hero->facing = M_PI; /* toward the Hall: an item's cast turns first */
     S_ResolveAttackHit(foe, guard, 1);
     T_ASSERT(G_BotReadingPortal(hero));
     T_ASSERT(ic_run(32));

@@ -5617,6 +5617,7 @@ TEST(wc3_spell, tft_1_07_howl_of_terror_falls_back_to_bnht) {
     caster->svflags |= SVF_MONSTER; enemy->svflags |= SVF_MONSTER;
     caster->targtype = enemy->targtype = TARG_GROUND;
     enemy->health.value = enemy->health.max_value = 500;
+    enemy->unit_state->attack1.type = ATK_NORMAL; /* Howl takes armed units only */
     ((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
@@ -5678,6 +5679,8 @@ TEST(wc3_spell, pit_lord_howl_target_art_tracks_status_refresh_and_expiry) {
     ally->health.value = ally->health.max_value = 500;
     air->health.value = air->health.max_value = 500;
     outside->health.value = outside->health.max_value = 500;
+    enemy->unit_state->attack1.type = ally->unit_state->attack1.type = ATK_NORMAL; /* Howl takes armed units only */
+    air->unit_state->attack1.type = outside->unit_state->attack1.type = ATK_NORMAL;
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','N','h','t'), .level = 1);
     howl = S_AbilityItem(MAKEFOURCC('A','N','h','t'));
     T_ASSERT(G_RegisterModel("TestUI\\Models\\anim_pulse.mdx") > 0);

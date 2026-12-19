@@ -16,18 +16,18 @@ bool run_test_jass(cstring_t source);
 /* Legion TD's King authors targs1 "enemies" and its creeps "enemies,vulnerable": no ground, air or structure. A
  * target list that names no type admits every unit type (the rule spells already follow), so leaked creeps and the
  * King fight. The engine read such a list as "attacks nothing": creeps stood at the King for good and the level never
- * ended. A list that is empty ("_") or says "none" still attacks nothing. */
+ * ended. A list that says "none" still attacks nothing. */
 TEST(wc3_custom_maps, weapon_targets_without_a_type_attack_every_unit_type) {
     static char const weapons[] =
-        "ID;PWXL;N;EBB;Y4;X7\n"
+        "ID;PWXL;N;EBB;Y4;X8\n"
         "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"atkType1\"\n"
-        "C;Y1;X5;K\"weapTp1\"\nC;Y1;X6;K\"rangeN1\"\nC;Y1;X7;K\"acquire\"\n"
+        "C;Y1;X5;K\"weapTp1\"\nC;Y1;X6;K\"rangeN1\"\nC;Y1;X7;K\"acquire\"\nC;Y1;X8;K\"dice1\"\n"
         "C;Y2;X1;K\"hbar\"\nC;Y2;X2;K1\nC;Y2;X3;K\"enemies\"\nC;Y2;X4;K\"hero\"\nC;Y2;X5;K\"missile\"\n"
-        "C;Y2;X6;K715\nC;Y2;X7;K750\n"
+        "C;Y2;X6;K715\nC;Y2;X7;K750\nC;Y2;X8;K1\n"
         "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K1\nC;Y3;X3;K\"enemies,vulnerable\"\nC;Y3;X4;K\"pierce\"\nC;Y3;X5;K\"normal\"\n"
-        "C;Y3;X6;K90\nC;Y3;X7;K600\n"
+        "C;Y3;X6;K90\nC;Y3;X7;K600\nC;Y3;X8;K1\n"
         "C;Y4;X1;K\"hpea\"\nC;Y4;X2;K1\nC;Y4;X3;K\"none\"\nC;Y4;X4;K\"normal\"\nC;Y4;X5;K\"normal\"\n"
-        "C;Y4;X6;K90\nC;Y4;X7;K600\nE\n";
+        "C;Y4;X6;K90\nC;Y4;X7;K600\nC;Y4;X8;K1\nE\n";
     static char const data[] =
         "ID;PWXL;N;EBB;Y4;X3\n"
         "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"

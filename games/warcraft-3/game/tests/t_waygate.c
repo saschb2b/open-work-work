@@ -44,6 +44,7 @@ static wayFix_t waygate_setup(float unit_x, float unit_y) {
     fix.unit->svflags |= SVF_MONSTER;
     fix.gate->targtype = TARG_STRUCTURE;
     fix.unit->targtype = TARG_GROUND;
+    fix.unit->unit_state->attack1.type = ATK_NORMAL;
     fix.unit->stand = unit_stand;
     fix.unit->die = unit_die;
     fix.unit->think = monster_think;

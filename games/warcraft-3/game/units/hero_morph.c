@@ -51,5 +51,5 @@ void G_HeroMorphTake(edict_t *unit, heroMorph_t const *in) {
     S_AuraProviderOwnershipChanged(unit);
     G_HeroApplyLevel(unit, hero->level); /* derives the attributes, the form's own strength (Robo-Goblin) and stats */
     G_ApplyPermanentArmorBonus(unit, in->armor - hero_morph_armor(unit));
-    G_ActorRestoreAttack(unit);
+    G_ActorRestoreSkill(unit, BZ_AATK);
 }

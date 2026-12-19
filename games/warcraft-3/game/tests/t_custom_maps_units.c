@@ -205,18 +205,19 @@ static void weapon_override_units(edict_t **tower, edict_t **creep, edict_t **en
 
 TEST(wc3_custom_maps, map_weapon_edits_give_and_take_attacks) {
     static char const weapons[] =
-        "ID;PWXL;N;EBB;Y3;X9\n"
+        "ID;PWXL;N;EBB;Y3;X10\n"
         "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"atkType1\"\n"
         "C;Y1;X5;K\"weapTp1\"\nC;Y1;X6;K\"dmgplus1\"\nC;Y1;X7;K\"rangeN1\"\nC;Y1;X8;K\"cool1\"\nC;Y1;X9;K\"acquire\"\n"
+        "C;Y1;X10;K\"dice1\"\n"
         "C;Y2;X1;K\"hhou\"\nC;Y2;X2;K0\nC;Y2;X3;K\"_\"\nC;Y2;X4;K\"normal\"\nC;Y2;X5;K\"_\"\n"
         "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K1\nC;Y3;X3;K\"ground,structure,debris,item,ward\"\nC;Y3;X4;K\"normal\"\n"
-        "C;Y3;X5;K\"normal\"\nC;Y3;X6;K11\nC;Y3;X7;K90\nC;Y3;X8;K1.35\nC;Y3;X9;K500\nE\n";
+        "C;Y3;X5;K\"normal\"\nC;Y3;X6;K11\nC;Y3;X7;K90\nC;Y3;X8;K1.35\nC;Y3;X9;K500\nC;Y3;X10;K1\nE\n";
     static char const data[] =
         "ID;PWXL;N;EBB;Y3;X3\n"
         "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"
         "C;Y2;X1;K\"hhou\"\nC;Y2;X2;K\"structure\"\nC;Y2;X3;K\"_\"\n"
         "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K\"ground\"\nC;Y3;X3;K\"foot\"\nE\n";
-    int32_t const on = 1, off = 0, damage = 23, range = 600;
+    int32_t const on = 1, off = 0, damage = 23, dice = 1, range = 600;
     float const cooldown = 0.9f, acquire = 700.0f;
     unitModification_t tower_mods[] = {
         { .modID = MAKEFOURCC('u','a','e','n'), .type = mod_int, .data = (void *)&on },
@@ -224,13 +225,14 @@ TEST(wc3_custom_maps, map_weapon_edits_give_and_take_attacks) {
         { .modID = MAKEFOURCC('u','a','1','t'), .type = mod_string, .data = "pierce" },
         { .modID = MAKEFOURCC('u','a','1','w'), .type = mod_string, .data = "instant" },
         { .modID = MAKEFOURCC('u','a','1','b'), .type = mod_int, .data = (void *)&damage },
+        { .modID = MAKEFOURCC('u','a','1','d'), .type = mod_int, .data = (void *)&dice },
         { .modID = MAKEFOURCC('u','a','1','r'), .type = mod_int, .data = (void *)&range },
         { .modID = MAKEFOURCC('u','a','1','c'), .type = mod_real, .data = (void *)&cooldown },
         { .modID = MAKEFOURCC('u','a','c','q'), .type = mod_real, .data = (void *)&acquire },
     };
     unitModification_t creep_mods[] = { { .modID = MAKEFOURCC('u','a','e','n'), .type = mod_int, .data = (void *)&off } };
     unitData_t custom[] = {
-        { .originalUnitID = MAKEFOURCC('h','h','o','u'), .newUnitID = MAKEFOURCC('h','0','0','3'), .numbeOfModifications = 8, .modifications = tower_mods },
+        { .originalUnitID = MAKEFOURCC('h','h','o','u'), .newUnitID = MAKEFOURCC('h','0','0','3'), .numbeOfModifications = sizeof(tower_mods) / sizeof(*tower_mods), .modifications = tower_mods },
         { .originalUnitID = MAKEFOURCC('h','f','o','o'), .newUnitID = MAKEFOURCC('h','0','0','4'), .numbeOfModifications = 1, .modifications = creep_mods },
     };
     mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };

@@ -33,7 +33,8 @@ BZ_ABILITY_PROC(CAbilityHoldPosition) {
 }
 
 static bool hold_position_state(edict_t *unit, bool preserve_queue) {
-    if (!unit || M_IsDead(unit) || S_GoldMineWorkerIsInside(unit))
+    /* Fix (#2939): 1.29.2's towers, wards, rooted Ancients and units without Move refuse it (remove-move-morph.j). */
+    if (!unit || M_IsDead(unit) || S_GoldMineWorkerIsInside(unit) || (unit->aiflags & AI_IMMOBILE))
         return false;
     /* Hold is an authoritative replacement order just like Stop. Interrupt an
      * active channel before installing the persistent no-chase state. */
@@ -53,7 +54,7 @@ static bool hold_position_state(edict_t *unit, bool preserve_queue) {
 }
 
 bool S_HoldPosition(edict_t *unit) {
-    if (!unit) return false;
+    if (!unit || (unit->aiflags & AI_IMMOBILE)) return false;
     G_ClearUnitOrderQueue(unit);
     return hold_position_state(unit, false);
 }

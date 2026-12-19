@@ -24,14 +24,14 @@ slkTestData_t *G_SetProfileRows(slkTestData_t *data);
  * 120, as high as the launch, so the flight is flat. The fixture's UnitUI has no modelScale, and the launch point
  * scales with the model (M_GetEntityMatrix), so the script gives the shooter scale 1. */
 static char const mlp_weapons[] =
-    "ID;PWXL;N;EBB;Y3;X15\n"
+    "ID;PWXL;N;EBB;Y3;X16\n"
     "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"atkType1\"\n"
     "C;Y1;X5;K\"weapTp1\"\nC;Y1;X6;K\"dmgplus1\"\nC;Y1;X7;K\"rangeN1\"\nC;Y1;X8;K\"cool1\"\nC;Y1;X9;K\"acquire\"\n"
     "C;Y1;X10;K\"dmgpt1\"\nC;Y1;X11;K\"backSw1\"\nC;Y1;X12;K\"launchX\"\nC;Y1;X13;K\"launchY\"\nC;Y1;X14;K\"launchZ\"\n"
-    "C;Y1;X15;K\"impactZ\"\n"
+    "C;Y1;X15;K\"impactZ\"\nC;Y1;X16;K\"dice1\"\n"
     "C;Y2;X1;K\"hgry\"\nC;Y2;X2;K1\nC;Y2;X3;K\"ground,structure,debris,item,ward\"\nC;Y2;X4;K\"normal\"\n"
     "C;Y2;X5;K\"missile\"\nC;Y2;X6;K1\nC;Y2;X7;K600\nC;Y2;X8;K5.0\nC;Y2;X9;K600\nC;Y2;X10;K0.5\nC;Y2;X11;K0.5\n"
-    "C;Y2;X12;K-12\nC;Y2;X13;K100\nC;Y2;X14;K120\nC;Y2;X15;K120\n"
+    "C;Y2;X12;K-12\nC;Y2;X13;K100\nC;Y2;X14;K120\nC;Y2;X15;K120\nC;Y2;X16;K1\n"
     "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K0\nC;Y3;X3;K\"_\"\nC;Y3;X4;K\"normal\"\nC;Y3;X5;K\"_\"\nC;Y3;X15;K120\nE\n";
 static char const mlp_data[] =
     "ID;PWXL;N;EBB;Y3;X3\n"

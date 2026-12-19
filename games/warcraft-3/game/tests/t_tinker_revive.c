@@ -23,8 +23,9 @@ static char const trv_balance[] =
     "C;Y2;X1;K\"Ntin\"\nC;Y2;X2;K700\nC;Y2;X3;K500\nC;Y2;X4;K20\nC;Y2;X5;K7\n"
     "C;Y3;X1;K\"Nrob\"\nC;Y3;X2;K700\nC;Y3;X3;K500\nC;Y3;X4;K20\nC;Y3;X5;K7\nE\n";
 static char const trv_weapons[] =
-    "ID;PWXL;N;E\nC;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\n"
-    "C;Y2;X1;K\"Ntin\"\nC;Y2;X2;K1\nC;Y3;X1;K\"Nrob\"\nC;Y3;X2;K1\nE\n";
+    "ID;PWXL;N;E\nC;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"dice1\"\nC;Y1;X4;K\"atkType1\"\n"
+    "C;Y2;X1;K\"Ntin\"\nC;Y2;X2;K1\nC;Y2;X3;K1\nC;Y2;X4;K\"hero\"\n"
+    "C;Y3;X1;K\"Nrob\"\nC;Y3;X2;K1\nC;Y3;X3;K1\nC;Y3;X4;K\"hero\"\nE\n";
 
 static void trv_finish_hold(void) {
     FOR_LOOP(i, 17) {
@@ -45,8 +46,9 @@ static edict_t *trv_create(float x) {
     G_HeroApplyLevel(hero, 1);
     hero->health.value = hero->health.max_value;
     hero->mana.value = hero->mana.max_value;
+    hero->unit_state->attack1.type = ATK_HERO;
     hero->unit_state->ranks[0] = MAKE(heroability_t, .code = TRV_ROBO_GOBLIN, .level = 1);
-    G_ActorRestoreAttack(hero);
+    G_ActorRestoreSkill(hero, BZ_AATK);
     unit_stand(hero);
     return hero;
 }

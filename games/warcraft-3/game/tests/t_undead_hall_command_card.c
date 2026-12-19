@@ -55,6 +55,7 @@ TEST(wc3_undead_hall_command_card, keeps_backpack_in_its_slot_and_leaves_weapons
         building->s.flags |= EF_BUILDING;
         building->data.UnitBalance = &stationary;
         building->data.UnitWeapons = has_weapon ? &armed : &unarmed;
+        building->unit_state->attack1.type = has_weapon ? ATK_PIERCE : ATK_NONE;
         uhc_check(building, guard_tower, !guard_tower);
         T_EQ(S_UnitAttackSlotEnabled(building, 0), has_weapon);
     }
