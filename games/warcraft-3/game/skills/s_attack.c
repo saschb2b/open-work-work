@@ -1023,8 +1023,24 @@ typedef enum { HIT_PENDING, HIT_DEFENDED, HIT_FLED } hitResponse_t;
 static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response);
 static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 
+/* Whether the unit walks to an ordered job or works at one. 1.29.2 answered no hit then: not on the way to a building
+ * site, a repair, a tree, a mine, home with its load, a transport, an item or a unit to follow, nor chopping, repairing
+ * or building (hit-on-errand.j, #2982). Only a plain Move counted here, so a worker hit once gave up its building. A
+ * patrol and an attack-move answer, and so does a unit that stands beside the one it follows. */
+static bool attack_at_job(edict_t const *unit) {
+    static abilityProc_t const work[] = {
+        CAbilityHarvest, CAbilityWispHarvest, CAbilityGoldMine, CAbilityAcolyteHarvest, CAbilityRepair,
+        CAbilityRepairGeneric, CAbilityBuild, CAbilityUnsummon, CAbilityBattlestations, CAbilityAttackGround,
+    };
+    umove_t const *move = unit->currentmove;
+    if (!move || move->proc == CAbilityAttack || move->proc == CAbilityPatrol) return false;
+    if (move->proc == CAbilityMove) return unit_is_walking(unit);
+    FOR_LOOP(i, sizeof(work) / sizeof(*work)) if (move->proc == work[i]) return true;
+    return move->travel;
+}
+
 static bool attack_idle_on_hit(edict_t const *unit) {
-    return !unit_is_walking(unit) && unit->orders->creep_guard_phase != CREEP_GUARD_RETURNING;
+    return !attack_at_job(unit) && unit->orders->creep_guard_phase != CREEP_GUARD_RETURNING;
 }
 
 static bool attack_flee_on_hit(edict_t *unit, edict_t *source) {
