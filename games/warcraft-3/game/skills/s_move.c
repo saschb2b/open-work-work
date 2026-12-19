@@ -3622,24 +3622,10 @@ bool S_MoveAttackMoveParkedHold(edict_t *ent, float distance, float move_distanc
  * point move. Keep the target entity authoritative so a moving ally can be
  * tracked and the retained goal can be resumed after opportunistic combat. */
 static bool follow_target_is_valid(edict_t const *self, edict_t const *target) {
-    uint32_t owner;
-
-    if (!self || !target || !target->inuse || !(target->svflags & SVF_MONSTER) || M_IsDead((edict_t *)target)) {
-        return false;
-    }
-    if (self->s.player >= MAX_PLAYERS || target->s.player >= MAX_PLAYERS) {
-        return false;
-    }
-    owner = target->s.player;
-    if (owner == self->s.player) {
-        return true;
-    }
-    if (owner < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
-        level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
-        return false;
-    }
-    /* #1626: Move follows even a hostile unit. Smart chooses attack or follow at dispatch. */
-    return true;
+    /* #1626: Move follows even a hostile unit. Smart chooses attack or follow at dispatch.
+     * Fix (#3041): the units of a slot nobody plays are followed like any other (1.29.2, unlisted-owner.j). */
+    return self && target && target->inuse && (target->svflags & SVF_MONSTER) && !M_IsDead((edict_t *)target) &&
+        self->s.player < MAX_PLAYERS && target->s.player < MAX_PLAYERS;
 }
 
 static bool follow_can_auto_attack(edict_t const *self) {

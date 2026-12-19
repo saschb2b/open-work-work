@@ -540,6 +540,7 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
 | `IssuePointOrderById(Loc)`, `GroupPointOrderById(Loc)` | A building rawcode is a build order; other ids are orders |
 | `IssueInstantPointOrder`, `IssueInstantPointOrderById` | `dropitem` (852001) uses the carried item widget and the destination point. See [inventory orders](../../docs/games/warcraft-3/inventory-size.md). |
 | `IssueTargetOrderById`, `GroupTargetOrderById` | `'ugol'` on a gold mine is the Acolyte's build order; other ids are orders |
+| `IssueTargetOrder`, `GroupTargetOrder` and their `ById` | `move`, `attack` and `patrol` at a target the unit cannot take are point orders at its place; a group's `smart` moves only the units with work at the target. See [script orders at a target](../../docs/games/warcraft-3/script-orders-at-targets.md). |
 
 - **Two lookups.** `OrderId` (`0x004A3BE0`) calls only the order table (`0x00477030`) and turns a miss into 0;
   `OrderId2String` (`0x004A3BA0`) calls only its reverse (`0x00477070`) and returns null. The string-order natives
