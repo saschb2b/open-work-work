@@ -10,6 +10,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 
 /* Load ChatDialog.fdf once per map (UI_LoadHud zeroes hud); a missing frame leaves the dialog unbound. */
 static bool ChatEnsureLoaded(void) {

@@ -7,6 +7,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "hud/command_card_refresh.h"
 #include "common/ui_command_grid.h"
 #include "../skills/s_skills.h"

@@ -9,7 +9,7 @@
  * FDF's anchors (UI_TakePlace).
  * The client sets each cvar (local_cvar_popup / local_cvar_slider, docs/architecture/client-windows.md).
  */
-#include "hud_local.h"
+#include "hud_menu_options.h"
 #include "common/video_options.h"
 
 #define ESC_ROWS 7 // popup rows on a page; VideoPanel's four and three copies below them, as many as the main menu's

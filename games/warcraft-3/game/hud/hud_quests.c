@@ -7,6 +7,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "hud_parts.h"
 #include "hud_utils.h"
 

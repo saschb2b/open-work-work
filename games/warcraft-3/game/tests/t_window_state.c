@@ -7,6 +7,7 @@
  */
 #include "t_utils.h"
 #include "../hud/hud_local.h"
+#include "../hud/hud_window_state.h"
 
 static char wst_images[32][96]; /* registered art; a frame's tex.index is the place, from 1 */
 static char wst_layer[MAX_LAYOUT_LAYERS][1024]; /* a layer's button art and commands, in the order written */

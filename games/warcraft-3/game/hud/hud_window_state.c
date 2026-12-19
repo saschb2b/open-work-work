@@ -3,6 +3,7 @@
  * docs/games/warcraft-3/pause-and-modal-ui.md#what-an-open-window-changes).
  */
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "command_card_refresh.h"
 
 #define WINDOW_KEY_NAME "WindowKey" // the key frame's name; one per window template, found again by it

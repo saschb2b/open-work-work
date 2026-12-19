@@ -6,6 +6,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 
 void UI_LoadHudLog(void) {
     if (hud.log.LogDialog) return;

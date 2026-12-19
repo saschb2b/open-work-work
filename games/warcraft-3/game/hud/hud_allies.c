@@ -1,5 +1,6 @@
 /* hud_allies.c — Server-authored Warcraft III Alliance dialog. */
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "../generated/alliance_dialog.h"
 #include "../generated/alliance_slot.h"
 

@@ -10,6 +10,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "upkeep_notice.h"
 #include "hud_parts.h"
 

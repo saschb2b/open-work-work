@@ -1,7 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../g_local.h"
-#include "../hud/hud_local.h"
+#include "../hud/hud_menu_options.h"
 
 void setup_test_world(void);
 bool opt_video_load(EscMenuOptionsPanel_t *o);

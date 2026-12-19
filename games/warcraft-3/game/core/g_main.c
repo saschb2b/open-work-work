@@ -56,6 +56,7 @@
 #include "hud/hud_ship.h"
 #include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
+#include "hud/hud_window_state.h"
 #include "hud/replay_console.h"
 #include "hud/score_screen_table.h"
 #include "units/effect_draw.h"

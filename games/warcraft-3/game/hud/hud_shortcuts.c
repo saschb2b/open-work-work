@@ -2,6 +2,7 @@
  * hud_shortcuts.c -- Persistent Warcraft III Hero and idle-worker controls.
  */
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "hud_unit_art.h"
 #include "../g_tournament.h"
 

@@ -8,7 +8,8 @@
  */
 #include "test.h"
 #include "../g_local.h"
-#include "../hud/hud_local.h"
+#include "../hud/hud_menu_options.h"
+#include "../hud/hud_window_state.h"
 
 void setup_test_world(void);
 
