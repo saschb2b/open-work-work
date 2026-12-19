@@ -84,6 +84,7 @@ nav:
     - Server: architecture/server.md
     - Network: architecture/network.md
     - Internet Rejoin: architecture/internet-rejoin.md
+    - Host Migration: architecture/host-migration.md
     - Internet Observers: architecture/internet-observers.md
     - Rejoin Button: architecture/rejoin-button.md
     - Replays: architecture/replays.md
