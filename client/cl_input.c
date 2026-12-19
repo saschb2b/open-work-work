@@ -3021,11 +3021,11 @@ void IN_SelectUp(void) {
             if (ctrl_same_type || double_click_same_type) {
                 CL_SendSameTypeSelection(entnum, queue);
             } else {
-                bool const surface = entnum < MAX_CLIENT_ENTITIES &&
-                    (cl.ents[entnum].current.flags & EF_GROUND_SURFACE) != 0 &&
-                    re.TraceLocation(&cl.viewDef, r.x, r.y, &point);
+                /* The ground under the cursor goes along: the game decides whether a command takes the entity or
+                 * the ground behind it (a bridge's deck, Move on a tree). */
+                bool const ground = re.TraceLocation(&cl.viewDef, r.x, r.y, &point);
                 MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-                if (surface)
+                if (ground)
                     SZ_Printf(&cls.netchan.message, queue ? "select %d queue at %d %d" : "select %d at %d %d",
                               entnum, (int)point.x, (int)point.y);
                 else
@@ -3499,7 +3499,7 @@ TEST(client_input, same_type_selection_click_paths_use_visible_matching_candidat
     char command[128];
 
     re.TraceEntity = CL_TestSelectEntity; re.EntitiesInRect = CL_TestEntitiesInRect;
-    re.GetWindowSize = CL_TestWindowSize;
+    re.GetWindowSize = CL_TestWindowSize; re.TraceLocation = CL_TestSmartLocation;
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
     input = (__typeof__(input)){ .focus = true };
     Cvar_Set("cl_selection_limit", "64"); Cvar_Set("cl_same_type_select", "1");
@@ -3514,7 +3514,7 @@ TEST(client_input, same_type_selection_click_paths_use_visible_matching_candidat
     cl.selection.rect = (rect_t){ .x = 200, .y = 200, .w = 0, .h = 0 };
     SZ_Init(&cls.netchan.message, data, sizeof(data)); IN_SelectUp();
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
-    MSG_ReadString(&cls.netchan.message, command); T_STREQ(command, "select 7");
+    MSG_ReadString(&cls.netchan.message, command); T_STREQ(command, "select 7 at 123 456");
 
     /* A second click inside the 500 ms window expands to same-type units. */
     cl.time = 1200; input.select = true; cl.selection.in_progress = true;
@@ -5305,6 +5305,7 @@ TEST(client_input, hybrid_mouse_and_touch_preserve_press_owner) {
     cls.state = ca_active; cls.key_dest = key_game; cl.playerstate.client_ui_state = CLIENT_UI_GAME;
     re.GetWindowSize = CL_TestWindowSize; re.TraceMinimap = CL_TestNoMinimap;
     re.TraceEntity = CL_TestSelectEntity; re.EntitiesInRect = CL_TestNoEntitiesInRect;
+    re.TraceLocation = CL_TestNoLocation;
     SZ_Init(&cls.netchan.message, data, sizeof(data));
     FOR_LOOP(i, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(i);
     e = (SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT, .x = 200, .y = 210 } };

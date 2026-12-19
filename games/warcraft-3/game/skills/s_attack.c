@@ -2963,7 +2963,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {
 
 bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
     bool destructable = G_DestructableIsAttackable(target);
-    bool issued = false;
+    bool issued = false, others = false;
 
     /* Explicit Attack may force-fire on friendly units and buildings.  Smart
      * right-click attack selection remains enemy-only. */
@@ -2973,12 +2973,15 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
     }
     FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, e) {
         if (e == target) continue;
+        others = true;
         if (G_IssueUnitTargetOrder(e, "attack", target,
                                    ent->client->menu.order_queued,
                                    ent->client->ps.number)) {
             issued = true;
         }
     }
+    /* 1.29.2 attack-moves to the click when the unit clicked is the only one ordered (#3004). */
+    if (!others) ent->client->menu.ground_click = true;
     if (issued) G_QueueAttackOrderSound(G_GetMainControllableUnit(ent->client));
     return issued;
 }

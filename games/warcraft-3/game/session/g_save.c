@@ -1416,6 +1416,7 @@ static field_t const client_menu_fields[] = {
     TF(clientMenu_s, refresh, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, supports_order_queue, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, order_queued, F_IGNORE, 0, FIELD_RUNTIME),
+    TF(clientMenu_s, ground_click, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, order_queue_chained, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, ability_item, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, ability_item_spawn_time, F_IGNORE, 0, FIELD_RUNTIME),

@@ -53,7 +53,7 @@ a unit. A ground order gets [green arrows](command-feedback.md#point-confirmatio
 
 The shared bind layer must still dispatch the ordinary mouse-button command while Shift is held. Explicit modified mouse binds take priority (for example `ALT+MOUSE1 +pan`); when no modified mouse bind exists, `SHIFT+MOUSE1`/`SHIFT+MOUSE2` inherit the plain `MOUSE1`/`MOUSE2` bind. This lets `+select`/`+smart` run and inspect the live Shift state without weakening exact modifier semantics for keyboard hotkeys such as control groups. Minimap Smart routing follows the same rule and is documented in [shared input](../../architecture/shared-input.md#minimap-and-context-click-routing).
 
-`select` and `point` are also used to finish command-card targeting. `menu_t.supports_order_queue` gates the modifier on the server, so only an explicitly queue-capable targeting mode treats Shift as order queuing. Move, Attack, Repair, and construction placement set that flag. Other target modes ignore `queue`, preserving their existing lifecycle until their reservation/cost semantics are implemented deliberately.
+`select` and `point` are also used to finish command-card targeting. `menu_t.supports_order_queue` gates the modifier on the server, so only an explicitly queue-capable targeting mode treats Shift as order queuing. Move, Attack, Patrol, Repair, and construction placement set that flag. Other target modes ignore `queue`, preserving their existing lifecycle until their reservation/cost semantics are implemented deliberately.
 
 For a successful queue-capable target click, `Get_Commands_f()` is not called while Shift remains part
 of that click. This leaves the targeting callback armed so the player can add several targets/points
@@ -226,7 +226,8 @@ maps a current `patrol` with a point to `ORDER_ID_PATROLLING`. The game's own re
 with `G_OrderId("patrol")`. `G_IssuePointOrderById` publishes 851991's two point events and returns false. A patrol
 at a unit is a follow of it, as `move` on a unit is (`unit_issuetargetorder_now`). At a paused Footman 400 away, both
 walked 40 and stood 359 from it. At a walking one, both trailed it and stood about 400 from it once it stopped. Not
-measured: a patrol at an enemy or at a structure, and what a player's patrol click on a unit does. Test:
+measured: a script's patrol at an enemy or at a structure. A player's patrol click on one is a point patrol
+([issued orders](issued-target-order-events.md#the-move-and-patrol-buttons-on-a-unit)). Test:
 `wc3_patrol_order_id.*`.
 
 ### Where a follow stops
@@ -264,7 +265,14 @@ route and then the closest-reachable approach (`flow_fallback_approach`) lead it
 Before, it stood at 481: `ai_follow_walk` called `move_reset_progress` on every tick its unit played stand, which
 since 7b47f3303 (the walk no longer set its animation there) is every tick it waits for a route. Each reset dropped
 the route and the approach of the tick before. A follow walk now restarts only without a movement record, as after
-it stood on its line. Not measured: `StructureFollowRange` (100, a structure's footprint distance, unchanged).
+it stood on its line.
+
+A follow of a building is over on arrival: in 1.29.2 (`tools/parity/probes/follow-building.j`, #3004) the order of a
+Footman given `move` or `smart` at an own Farm, an own Barracks, an enemy Farm and a Goblin Merchant read 0 as soon as
+it stood, while one given `move` at a Footman kept it. `ai_follow_walk` now ends it there (`wc3_rally`, `wc3_unit`,
+`wc3_player_move_orders.a_move_at_a_building_*`). Open: 1.29.2's stood about 40 closer (121 from a Farm's centre and
+168 from a Barracks') than `StructureFollowRange` (100) from the footprint gives (162, 206).
+
 An enemy follows the same distance rule (#1626). In two 1.29.2 runs of `follow-enemy.j`, an armed Footman
 given Move and one without Aatk given Smart both stopped 163 from a Footman initially 268 away, 358 on
 the long approaches (673 and 700), and 357 after the near target walked away. The engine stops at 165,
@@ -359,7 +367,8 @@ The existing save/load limitation still applies: arbitrary active `umove_t` beha
 The following are intentionally not guessed in this patch:
 
 - **Queued waypoint models.** Warsmash derives waypoint indicators from the current queued order plus pending orders. Open Work Work has no server-to-client order-queue presentation channel yet.
-- **Patrol Shift extension.** Current Open Work Work Patrol owns two waypoints and cycles forever. Warsmash can append patrol points to an active patrol behavior; implementing that requires changing the patrol state representation rather than pretending it is a normal Move FIFO.
+- **Patrol Shift extension.** A Patrol given behind Shift waits for the order running, as in 1.29.2
+  (`input-order-targets.txt` stage 31, #3004), but a Patrol running owns two waypoints and cycles forever. Warsmash can append patrol points to an active patrol behavior; implementing that requires changing the patrol state representation rather than pretending it is a normal Move FIFO.
 - **Explicit spell queuing.** Spell mana/cooldown/target validation and cast lifecycle must define when cost/reservations happen before queueing is enabled.
 - **General queued construction reservations.** Shift placement is implemented, but queued sites are paid at the click, as in 1.29.2 ([paying for a building](building-construction/build-cost-at-order.md)), but do not reserve pathing footprints before their turn; they are revalidated when execution begins.
 - **Generic cancellation callbacks.** Warsmash abilities have `onCancelFromQueue()`; Open Work Work's supported queued families currently need no reservation cleanup.

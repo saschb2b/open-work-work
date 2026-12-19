@@ -1208,10 +1208,12 @@ TEST(wc3_unit, smart_follow_building_stops_at_pathing_footprint_range) {
              game.constants.structureFollowRange);
 
     follower->animation = &(animation_t){ .name = "stand", .interval = { 0, 300 } };
+    vec2_t const stood = follower->s.origin2;
     follower->currentmove->think(follower);
 
-    T_ASSERT(follower->orders->follow_target == building);
-    T_ASSERT(G_AnimationHasPrimary(follower->animation, "stand"));
+    T_NULL(follower->orders->follow_target); /* it has arrived: 1.29.2's order is over (follow-building.j, #3004) */
+    T_ASSERT(!G_UnitHasActiveOrder(follower));
+    T_ASSERT(Vector2_distance(&follower->s.origin2, &stood) < EPSILON);
 
     building->pathtex = NULL;
     gi.MemFree(pathtex);

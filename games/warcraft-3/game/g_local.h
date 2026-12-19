@@ -240,6 +240,7 @@ typedef struct {
     uint32_t ability_item_spawn_time;
     bool supports_order_queue; /* active target mode accepts Shift chaining */
     bool order_queued;         /* transient modifier for the current target callback */
+    bool ground_click;         /* on_entity_selected refused this entity: the click is one on the ground under it */
     bool order_queue_chained;  /* successful Shift target keeps this mode armed until Shift release */
     bool ability_off;          /* command-card separate-off variant selected for this dispatch */
     edict_t *dragged_item;      /* transient inventory item carried by the cursor for a drop order */
@@ -5314,6 +5315,7 @@ void cannibalize_think(edict_t *);
 void possession_two_think(edict_t *);
 void lsh_think(edict_t *);
 bool move_selectlocation(edict_t *, vec2_t const *);
+bool S_MoveSmartClick(edict_t *clent, vec2_t const *location); /* a right click on the ground */
 bool move_should_arrive(edict_t *, float);
 uint32_t move_goal_generation(edict_t const *);
 float move_settle_distance(edict_t *);
