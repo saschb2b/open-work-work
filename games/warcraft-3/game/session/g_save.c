@@ -302,7 +302,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 160 saves each Hero's place among the buttons and the places kept for own Heroes (native 300). */
 /* Browser version 161 saves a corpse a script suspended and a laid Hero's corpse (native 301). */
 /* Browser version 162 saves how a lightning bolt fades and which end of it is a launch point (native 302). */
-static uint32_t const save_version = 162;
+/* Browser version 163 saves where the last look for units in range saw each unit (native 303). */
+static uint32_t const save_version = 163;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -541,7 +542,8 @@ static uint32_t const save_version = 162;
 /* Version 300 saves each Hero's place among the buttons and the places kept for own Heroes (#3046). */
 /* Version 301 saves a corpse a script suspended and a laid Hero's corpse (#3074). */
 /* Version 302 saves how a lightning bolt fades and which end of it is a launch point (#3165). */
-static uint32_t const save_version = 302;
+/* Version 303 saves where the last look for units in range saw each unit (#3072). */
+static uint32_t const save_version = 303;
 
 #endif
 
@@ -5029,7 +5031,8 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     unit->unit_state->hero.xp = 123;
     unit->unit_state->hero.bonus_agi = 5;
     unit->reposition_pending = true;
-    unit->arrival = ARRIVAL_RANGE;
+    unit->arrival = ARRIVAL_ENTER;
+    unit->look = MAKE(rangeLook_t, .origin = { 40, 50 }, .found = true);
     unit->vision->forced[3] = 2;
     unit->vision->shared = 1u << 4;
     unit->vision->seen = 1u << 5;
@@ -5106,7 +5109,8 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     T_EQ(unit->unit_state->hero.xp, 123);
     T_EQ(unit->unit_state->hero.bonus_agi, 5);
     T_ASSERT(unit->reposition_pending);
-    T_EQ(unit->arrival, ARRIVAL_RANGE);
+    T_EQ(unit->arrival, ARRIVAL_ENTER);
+    T_ASSERT(unit->look.found && unit->look.origin.x == 40 && unit->look.origin.y == 50);
     T_EQ(unit->vision->forced[3], 2);
     T_EQ(unit->vision->shared, 1u << 4);
     T_EQ(unit->vision->seen, 1u << 5);

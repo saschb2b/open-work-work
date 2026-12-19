@@ -76,6 +76,8 @@ TEST(wc3_custom_maps, every_carried_phoenix_fire_item_fires_on_its_own_cooldown)
         G_GetItem(cannons[i])->in_world = true;
         G_GetItem(cannons[i])->inventory_slot = -1;
         T_ASSERT(G_AddItemToSlot(ship, cannons[i], i));
+        /* the clocks have run up: a cannon's first beat comes a cooldown after it came aboard (#3113) */
+        FOR_LOOP(j, 2) G_GetItem(cannons[i])->phoenix_fire_next_ms[j] = 1000;
     }
 
     level.time = 1000; G_RunEntities();
