@@ -70,6 +70,7 @@ static edict_t *hbr_hero(uint32_t player) {
     hero->data.UnitProfile = &hbr_profile;
     hero->svflags |= SVF_MONSTER, hero->s.player = player;
     hero->unit_state->hero.skillpoints = 1;
+    hero->spawn_time = G_Time();
     return hbr_heroes[hbr_count++] = hero;
 }
 
@@ -272,7 +273,7 @@ TEST(wc3_hero_button_roster, a_trained_hero_joins_when_he_comes_out) {
     T_NOT_NULL(trained);
     T_ASSERT(altar->currentmove && altar->currentmove->think);
     if (!trained || !altar->currentmove || !altar->currentmove->think) return;
-    hbr_hero(0);
+    level.time += 1000, hbr_hero(0);
     client->cheat_instant_build = true;
     altar->currentmove->think(altar);
     client->cheat_instant_build = false;
