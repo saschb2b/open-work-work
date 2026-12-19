@@ -1,7 +1,6 @@
 /*
  * online_list.c — the Internet game browser's search, filters, sort and row text (online_list.h).
  */
-#include <ctype.h>
 #include <string.h>
 #ifndef _WIN32
 #include <strings.h>
@@ -17,31 +16,21 @@
 /* The column titles, in onlineSort_t's order. */
 static cstring_t const online_list_columns[ONLINE_SORT_COUNT] = { "Players", "Game", "Host", "Age" };
 
-/* Whether needle occurs in text, ignoring ASCII case: strcasestr is not on every platform the game builds on. */
-static bool OnlineList_Contains(cstring_t text, cstring_t needle) {
-    size_t const len = strlen(needle);
-    for (; *text; text++) {
-        size_t i = 0;
-        while (i < len && text[i] && tolower((unsigned char)text[i]) == tolower((unsigned char)needle[i])) i++;
-        if (i == len) return true;
-    }
-    return len == 0;
+/* How close the game is to the player's search, by the matcher of the maps on disk (map_search.c). The words are
+ * matched one by one (all must be found), each against the game's name, its map's file name and its host, so "dota
+ * ffa" finds "DotA Allstars (FFA)" and so does "dotta ffa". The map's folders are left out: every melee map would
+ * match "frozen" or "throne". */
+mapMatch_t OnlineList_Match(onlineListView_t const *view, menuLanGame_t const *game) {
+    cstring_t const slash = strrchr(game->mapname, '\\'), file = slash ? slash + 1 : game->mapname;
+    mapSearchText_t const text = { .part = { [MSF_NAME] = game->hostname, [MSF_PATH] = file, [MSF_AUTHOR] = game->host } };
+    return MapSearch_Text(view->query, &text).match;
 }
 
-/* Whether the game passes the player's search and filters. The search words are matched one by one (all must
- * occur), each against the game's name, its map's file name and its host, so "dota ffa" finds "DotA Allstars
- * (FFA)". The map's folders are left out: every melee map would match "frozen" or "throne". */
+/* Whether the game passes the player's filters and its search. */
 bool OnlineList_Matches(onlineListView_t const *view, menuLanGame_t const *game) {
-    cstring_t const slash = strrchr(game->mapname, '\\'), file = slash ? slash + 1 : game->mapname;
-    char words[sizeof(view->query)];
     if (view->open_only && game->slots && game->players >= game->slots) return false;
     if (view->have_map && game->map != MENU_GAME_MAP_SAME && game->map != MENU_GAME_MAP_UNKNOWN) return false;
-    snprintf(words, sizeof(words), "%s", view->query);
-    for (char *word = strtok(words, " "); word; word = strtok(NULL, " "))
-        if (!OnlineList_Contains(game->hostname, word) && !OnlineList_Contains(file, word) &&
-            !OnlineList_Contains(game->host, word))
-            return false;
-    return true;
+    return OnlineList_Match(view, game) > MAP_MATCH_PART;
 }
 
 /* a before b in the view's order: the chosen column, then the newest room, then the address so equal rows keep a
@@ -61,14 +50,19 @@ static int OnlineList_Compare(onlineListView_t const *view, menuLanGame_t const 
     return order ? order : strcmp(a->address, b->address);
 }
 
-/* The indices of the games that pass the view, in its order; returns how many. An insertion sort: at most
- * ONLINE_LIST_MAX rows, and qsort has no way to carry the view to its comparison. */
+/* The indices of the games that pass the view; returns how many. The closest matches come first, and the view's
+ * order holds among equally close ones. An insertion sort: at most ONLINE_LIST_MAX rows, and qsort has no way to
+ * carry the view to its comparison. */
 uint32_t OnlineList_Order(onlineListView_t const *view, menuLanGame_t const *games, uint32_t count, uint32_t *order) {
+    mapMatch_t match[ONLINE_LIST_MAX];
     uint32_t shown = 0;
-    FOR_LOOP(i, count) {
+    FOR_LOOP(i, MIN(count, ONLINE_LIST_MAX)) {
         uint32_t at = shown;
         if (!OnlineList_Matches(view, &games[i])) continue;
-        while (at > 0 && OnlineList_Compare(view, &games[i], &games[order[at - 1]]) < 0) order[at] = order[at - 1], at--;
+        match[i] = OnlineList_Match(view, &games[i]);
+        while (at > 0 && (match[i] == match[order[at - 1]] ? OnlineList_Compare(view, &games[i], &games[order[at - 1]]) < 0
+                                                           : match[i] > match[order[at - 1]]))
+            order[at] = order[at - 1], at--;
         order[at] = i;
         shown++;
     }

@@ -6,6 +6,10 @@
  * Every request names the project in its User-Agent, waits at least MS_GAP_MS after the one before, and is only
  * ever one the player asked for: nothing is fetched ahead or in bulk. Pages are kept for MS_CACHE_S.
  *
+ * The site finds whole words only, every one of them (docs/map-browser.md#a-misspelled-name-on-the-site). So a
+ * search may name corrected words (-near) and fewer ones (-part), and a search that finds little is followed by one
+ * for those: at most two more requests.
+ *
  * A download is stored below the user folder as Maps\epicwar\<map name>\<file> (common/mapsite.c names them) and
  * recorded in Maps\epicwar\index.txt with its SHA-256. A map whose site id is in the index is not downloaded again;
  * a download whose content is already on disk, in any Maps folder under any name, is dropped for the file that is
@@ -40,6 +44,7 @@
 #define MS_PAGE_S 20 // seconds for a whole page, so a hanging site frees the browser
 #define MS_STALL_S 30 // seconds without a byte before a download gives up
 #define MS_ROWS_MAX 200 // rows; ten search pages, then the player narrows the search
+#define MS_FEW 5 // maps; a search that finds fewer also asks for its corrected words (-near)
 #define MS_CACHED 8 // pages kept for MS_CACHE_S
 #define MS_SCAN_DEPTH 8 // folder levels below Maps the duplicate check looks into; a link loop ends there
 #define MS_SHUTDOWN_WAIT_MS 2000 // milliseconds the game waits at exit for a request to stop
@@ -54,6 +59,10 @@ typedef struct {
     PATHSTR preview;           /* the preview's path for the renderer once it is in the cache, else empty */
     bool no_preview;           /* the site has none, or it could not be fetched or decoded: not asked for again */
 } clMapSiteRow_t;
+
+/* What one mapsite_search may ask the site, in this order: the words as typed, corrected ones when fewer than MS_FEW
+ * maps have those, and fewer words when there is still no map. One without words is not asked, but for the typed. */
+enum { MS_ASK_TYPED, MS_ASK_NEAR, MS_ASK_PART, MS_ASK_COUNT };
 
 /* A page kept for MS_CACHE_S: the worker thread's alone. */
 typedef struct {
@@ -71,7 +80,9 @@ typedef struct {
     SDL_atomic_t abort_get, too_big; /* stop the running download (the game ends, or it passed BZ_MAPXFER_MAX_SIZE) */
     bool started, available, loading;
     uint32_t serial;
-    mapSiteQuery_t query;
+    mapSiteQuery_t ask[MS_ASK_COUNT]; /* the search: the same sort and players, each with its own words */
+    uint32_t asked;            /* the ask whose pages page and pages count and mapsite_more continues */
+    uint32_t typed;            /* rows the typed words found; those after them are another ask's */
     uint32_t search;           /* bumped by each new search: a page of an older one is dropped */
     uint32_t want_page;        /* the search page to load, 0 for none */
     uint32_t want_detail, detail_at; /* the selected id and when it was selected */
@@ -234,36 +245,78 @@ static bool CL_MapSitePreviewPath(uint32_t id, string_t out) {
     return true;
 }
 
-/* The worker's search page: page 1 replaces the rows, later pages add to them. */
-static void CL_MapSiteRunSearch(mapSiteQuery_t const *query, uint32_t page, uint32_t search) {
+/* The feed folder's file for a search page: search-<words>-<page>.html, the words in lower case with a '-' for
+ * anything else between them; search-<page>.html for the site's list without words. */
+static void CL_MapSiteFeedName(cstring_t words, uint32_t page, string_t out, size_t size) {
+    size_t n = (size_t)snprintf(out, size, "search-");
+    for (unsigned char const *p = (unsigned char const *)words; *p && n + 16 < size; p++)
+        if (isalnum(*p)) out[n++] = (char)tolower(*p);
+        else if (out[n - 1] != '-') out[n++] = '-';
+    snprintf(out + n, size - n, "%s%u.html", out[n - 1] == '-' ? "" : "-", page);
+}
+
+/* Under lock: a page's maps below the rows. A map that is listed already is not listed twice: two searches can both
+ * find it, and an upload moves the site's list along between two pages. */
+static void CL_MapSiteAddRows(mapSitePage_t const *got) {
+    FOR_LOOP(i, got->count) {
+        uint32_t at = 0;
+        while (at < ms.count && ms.rows[at].map.id != got->rows[i].id) at++;
+        if (at < ms.count || at >= MS_ROWS_MAX) continue;
+        clMapSiteRow_t *r = &ms.rows[ms.count++];
+        *r = (clMapSiteRow_t){ .map = got->rows[i] };
+        r->on_disk = CL_MapSiteOnDisk(r->map.id, r->path);
+        CL_MapSitePreviewPath(r->map.id, r->preview);
+    }
+}
+
+/* The worker's search page: one request, its maps added to the rows. False when the site did not answer, which the
+ * status then says, or when the player has started another search. */
+static bool CL_MapSiteRunPage(mapSiteQuery_t const *query, uint32_t asked, uint32_t page, uint32_t search) {
     char url[MS_URL_MAX], err[160] = "", feedname[96];
     mapSitePage_t *got = calloc(1, sizeof(*got));
     size_t len = 0;
     char const *html;
     MS_SearchUrl(query, page, url, sizeof(url));
-    snprintf(feedname, sizeof(feedname), "search-%u.html", page);
+    CL_MapSiteFeedName(query->text, page, feedname, sizeof(feedname));
     bool const ok = got && (html = CL_MapSitePage(url, feedname, &len, err, sizeof(err))) &&
                     (MS_ParseSearch(html, len, got) || (snprintf(err, sizeof(err), "the answer was no map list"), false));
     SDL_LockMutex(ms.lock);
-    ms.loading = false;
-    if (search == ms.search) {
-        if (!ok) CL_MapSiteSay("epicwar.com did not answer: %s", err);
-        else if (!got->count && page == 1) ms.count = ms.page = ms.pages = 0, CL_MapSiteSay("No maps found");
-        else {
-            if (page == 1) ms.count = 0;
-            FOR_LOOP(i, got->count)
-                if (ms.count < MS_ROWS_MAX) {
-                    clMapSiteRow_t *r = &ms.rows[ms.count++];
-                    *r = (clMapSiteRow_t){ .map = got->rows[i] };
-                    r->on_disk = CL_MapSiteOnDisk(r->map.id, r->path);
-                    CL_MapSitePreviewPath(r->map.id, r->preview);
-                }
-            ms.page = page, ms.pages = MAX(got->pages, page);
-            CL_MapSiteSay("%u maps, page %u of %u", ms.count, ms.page, ms.pages);
-        }
+    bool const current = search == ms.search;
+    if (current && !ok) CL_MapSiteSay("epicwar.com did not answer: %s", err);
+    else if (current && (got->count || page > 1)) {
+        CL_MapSiteAddRows(got);
+        ms.asked = asked, ms.page = page, ms.pages = MAX(got->pages, page);
+        if (asked == MS_ASK_TYPED) ms.typed = ms.count;
     }
     SDL_UnlockMutex(ms.lock);
     free(got);
+    return ok && current;
+}
+
+/* Under lock: how many maps are listed, and for which words when these are not the typed ones. */
+static void CL_MapSiteSayRows(void) {
+    char with[96] = "";
+    cstring_t const s = ms.count == 1 ? "" : "s";
+    if (ms.asked != MS_ASK_TYPED && ms.typed) snprintf(with, sizeof(with), ", %u with \"%s\"", ms.count - ms.typed, ms.ask[ms.asked].text);
+    else if (ms.asked != MS_ASK_TYPED) snprintf(with, sizeof(with), " with \"%s\"", ms.ask[ms.asked].text);
+    if (ms.count) CL_MapSiteSay("%u map%s%s, page %u of %u", ms.count, s, with, ms.page, ms.pages);
+    else CL_MapSiteSay("No maps found");
+}
+
+/* The worker's search: a page of one ask, and after a first page that found little the next asks' first pages. */
+static void CL_MapSiteRunSearch(mapSiteQuery_t const ask[MS_ASK_COUNT], uint32_t asked, uint32_t page, uint32_t search) {
+    bool ok = CL_MapSiteRunPage(&ask[asked], asked, page, search);
+    for (uint32_t next = MS_ASK_NEAR; ok && page == 1 && next < MS_ASK_COUNT; next++) {
+        SDL_LockMutex(ms.lock);
+        bool const more = search == ms.search && ask[next].text[0] && ms.count < (next == MS_ASK_NEAR ? MS_FEW : 1);
+        if (more) CL_MapSiteSay("Searching epicwar.com for \"%s\"", ask[next].text);
+        SDL_UnlockMutex(ms.lock);
+        if (more) ok = CL_MapSiteRunPage(&ask[next], next, 1, search);
+    }
+    SDL_LockMutex(ms.lock);
+    ms.loading = false;
+    if (ok && search == ms.search) CL_MapSiteSayRows();
+    SDL_UnlockMutex(ms.lock);
 }
 
 /* The worker's map page for one id: its details and a fresh download link, into every row of that id. */
@@ -526,7 +579,8 @@ static int SDLCALL CL_MapSiteThread(void *data) {
     SDL_LockMutex(ms.lock);
     while (!SDL_AtomicGet(&ms.cancel)) {
         uint32_t const now = SDL_GetTicks(), get = ms.want_get, page = ms.want_page, search = ms.search, id = ms.want_detail;
-        mapSiteQuery_t const query = ms.query;
+        uint32_t const asked = page > 1 ? ms.asked : MS_ASK_TYPED;
+        mapSiteQuery_t ask[MS_ASK_COUNT];
         mapSiteMap_t m = { .id = id };
         char err[160];
         if (!get && !page && (!id || now - ms.detail_at < MS_DETAIL_WAIT_MS)) {
@@ -536,11 +590,12 @@ static int SDLCALL CL_MapSiteThread(void *data) {
         if (get) ms.want_get = 0;
         else if (page) ms.want_page = 0, ms.loading = true;
         else ms.want_detail = 0;
+        memcpy(ask, ms.ask, sizeof(ask));
         FOR_LOOP(i, ms.count)
             if (ms.rows[i].map.id == id) m = ms.rows[i].map;
         SDL_UnlockMutex(ms.lock);
         if (get) CL_MapSiteRunGet(get);
-        else if (page) CL_MapSiteRunSearch(&query, page, search);
+        else if (page) CL_MapSiteRunSearch(ask, asked, page, search);
         else if (!m.detailed && !CL_MapSiteRunDetail(id, &m, err, sizeof(err))) fprintf(stderr, "mapsite: map %u: %s\n", id, err);
         else CL_MapSiteRunPreview(id, m.image);
         SDL_LockMutex(ms.lock);
@@ -573,26 +628,38 @@ static bool CL_MapSiteStart(void) {
     return true;
 }
 
-/* mapsite_search [-sort newest|downloads|rating] [-players N] [words]: the site's maps in that order, with at
- * least N player slots, whose name has the words. */
+/* mapsite_search [-sort newest|downloads|rating] [-players N] [-near a+b] [-part a+b] [words]: the site's maps in
+ * that order, with at least N player slots, whose name has the words; with few of those also the maps that have
+ * -near's words, and with none at all -part's. */
 static void CL_MapSiteSearch_f(void) {
     static cstring_t const sorts[MS_SORT_COUNT] = { "newest", "downloads", "rating" };
-    mapSiteQuery_t q = { 0 };
+    static cstring_t const others[MS_ASK_COUNT] = { [MS_ASK_NEAR] = "-near", [MS_ASK_PART] = "-part" };
+    mapSiteQuery_t q = { 0 }, ask[MS_ASK_COUNT] = { 0 };
     int i = 1;
     if (!CL_MapSiteStart()) {
         MS_SAY("mapsite: %s", ms.status);
         return;
     }
-    /* only the two options are options: a map name may start with '-' ("-=Hero Siege=-") */
-    for (; i + 1 < Cmd_Argc() && (!strcmp(Cmd_Argv(i), "-sort") || !strcmp(Cmd_Argv(i), "-players")); i += 2)
-        if (!strcmp(Cmd_Argv(i), "-players")) q.players = (uint32_t)MIN(atoi(Cmd_Argv(i + 1)) > 0 ? atoi(Cmd_Argv(i + 1)) : 0, 24);
+    /* only these four are options: a map name may start with '-' ("-=Hero Siege=-") */
+    for (; i + 1 < Cmd_Argc(); i += 2) {
+        cstring_t const option = Cmd_Argv(i), value = Cmd_Argv(i + 1);
+        uint32_t other = MS_ASK_NEAR;
+        while (other < MS_ASK_COUNT && strcmp(option, others[other])) other++;
+        if (other < MS_ASK_COUNT) {
+            snprintf(ask[other].text, sizeof(ask[other].text), "%s", value);
+            for (char *p = ask[other].text; *p; p++)
+                if (*p == '+') *p = ' ';
+        } else if (!strcmp(option, "-players")) q.players = (uint32_t)MIN(atoi(value) > 0 ? atoi(value) : 0, 24);
+        else if (strcmp(option, "-sort")) break;
         else FOR_LOOP(s, MS_SORT_COUNT)
-            if (!strcmp(Cmd_Argv(i), "-sort") && !strcmp(Cmd_Argv(i + 1), sorts[s])) q.sort = (mapSiteSort_t)s;
-    snprintf(q.text, sizeof(q.text), "%s", i < Cmd_Argc() ? Cmd_ArgsFrom(i) : "");
+            if (!strcmp(value, sorts[s])) q.sort = (mapSiteSort_t)s;
+    }
+    snprintf(ask[MS_ASK_TYPED].text, sizeof(ask[MS_ASK_TYPED].text), "%s", i < Cmd_Argc() ? Cmd_ArgsFrom(i) : "");
+    FOR_LOOP(n, MS_ASK_COUNT) ask[n].sort = q.sort, ask[n].players = q.players;
     SDL_LockMutex(ms.lock);
-    ms.query = q;
-    ms.search++, ms.want_page = 1, ms.want_detail = 0, ms.count = ms.page = ms.pages = 0;
-    CL_MapSiteSay(q.text[0] ? "Searching epicwar.com for \"%s\"" : "Loading epicwar.com's maps", q.text);
+    memcpy(ms.ask, ask, sizeof(ms.ask));
+    ms.search++, ms.want_page = 1, ms.want_detail = 0, ms.count = ms.page = ms.pages = ms.asked = ms.typed = 0;
+    CL_MapSiteSay(ask->text[0] ? "Searching epicwar.com for \"%s\"" : "Loading epicwar.com's maps", ask->text);
     SDL_CondSignal(ms.wake);
     SDL_UnlockMutex(ms.lock);
 }
@@ -601,7 +668,7 @@ static void CL_MapSiteSearch_f(void) {
 static void CL_MapSiteMore_f(void) {
     if (!CL_MapSiteStart()) return;
     SDL_LockMutex(ms.lock);
-    if (ms.page && ms.page < ms.pages && ms.count < MS_ROWS_MAX && !ms.want_page)
+    if (ms.page && ms.page < ms.pages && ms.count < MS_ROWS_MAX && !ms.want_page && !ms.loading)
         ms.want_page = ms.page + 1, CL_MapSiteSay("Loading page %u of %u", ms.page + 1, ms.pages);
     SDL_CondSignal(ms.wake);
     SDL_UnlockMutex(ms.lock);
@@ -637,8 +704,8 @@ static void CL_MapSiteGet_f(void) {
 /* mapsite_status: the state and the rows, for scripts and the console. */
 static void CL_MapSiteStatus_f(void) {
     SDL_LockMutex(ms.lock);
-    MS_SAY("mapsite: \"%s\" sort %u players %u, %u rows, page %u of %u, %s", ms.query.text, ms.query.sort,
-           ms.query.players, ms.count, ms.page, ms.pages, ms.status);
+    MS_SAY("mapsite: \"%s\" sort %u players %u, %u rows, page %u of %u, %s", ms.ask->text, ms.ask->sort, ms.ask->players,
+           ms.count, ms.page, ms.pages, ms.status);
     FOR_LOOP(i, ms.count)
         MS_SAY("mapsite: %u. [%u] %s by %s, %u players, %s%s%s", (unsigned)i, ms.rows[i].map.id, ms.rows[i].map.name,
                ms.rows[i].map.author, ms.rows[i].map.players, ms.rows[i].map.size,
@@ -653,7 +720,7 @@ void CL_MapSiteStatus(menuMapSite_t *out) {
     *out = (menuMapSite_t){ .serial = ms.serial, .count = ms.count, .page = ms.page, .pages = ms.pages,
                             .available = !ms.started || ms.available, .busy = ms.want_page != 0 || ms.loading,
                             .getting = ms.getting, .percent = ms.percent, .stored = ms.stored };
-    snprintf(out->query, sizeof(out->query), "%s", ms.query.text);
+    snprintf(out->query, sizeof(out->query), "%s", ms.ask[MS_ASK_TYPED].text);
     snprintf(out->status, sizeof(out->status), "%s", ms.status);
     SDL_UnlockMutex(ms.lock);
 }

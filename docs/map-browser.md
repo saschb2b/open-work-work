@@ -11,7 +11,8 @@ single-player custom game. It opens a screen laid out like Warcraft III's own LA
 (`LocalMultiplayerJoin.fdf`, cloned so the LAN screen keeps its frames):
 
 - **Map Name**: words of the map's name. **Search** (or Return in the box) asks the site. The screen opens with the
-  site's newest maps.
+  site's newest maps. A misspelled name is found too ([below](#a-misspelled-name-on-the-site)), and the list shows how
+  close each map is ([how a search matches](#how-a-search-matches)).
 - **Sort** and **Players** popups beside **Maps:** (the options screen's popup art): *Newest First*, *Most
   Downloaded* or *Best Rated*; *Any Players* or at least 2, 4, 6, 8, 10 or 12 player slots. A change searches again.
 - **Maps:** 20 maps a page; **More Maps** adds the next page below (up to 200 rows). A map already on disk is
@@ -95,6 +96,63 @@ What this does not catch: a copy on disk that differs by even one byte (a re-sav
 different map, and a map the player got elsewhere is only recognised after its download, since the site publishes
 no checksums.
 
+## How a search matches
+
+One matcher (`games/warcraft-3/menu/map_search.c`) serves the three lists with a search box: the maps on disk, Online
+Maps and the [Internet game list](internet-game-list.md).
+
+- **Words.** Each word of the search is looked for in each part of a map, in any order and any case. Colour codes are
+  dropped. Names written together are split at case and digits (`ElementTD-v5` reads as *element td v 5*).
+- **Where.** In the name, path, author (a game's host) and the site's category a word may sit inside a word or across
+  words (`losttemple` finds *Lost Temple*, `frenz` finds *Frenzy*). In the description, suggested players, tileset and
+  size it must start a word (`anchor` finds *anchored*, while `td` does not find *light dims*).
+- **Typos.** A word of 4 to 7 letters may be one edit off, 8 or more two, in the first four parts only (a description
+  has too many words for that): `tempel`, `hreo`, `footman frenzy`. Edits are inserts, deletes, substitutions and
+  swaps of neighbours (`MapSearch_Distance`, optimal string alignment).
+
+The results come in groups, the closest first, and the chosen sort orders each group:
+
+| Group | Its maps | Its note |
+| --- | --- | --- |
+| `MAP_MATCH_NAME` | have every word in their name | none |
+| `MAP_MATCH_TEXT` | have every word, some in another part | `Found in other details:` (games: `Found by host or map file:`) |
+| `MAP_MATCH_FUZZY` | have every word, some with a typo | `Close matches:` |
+| `MAP_MATCH_PART` | lack a word; Online Maps only, where the site listed them | `With some of the words:` |
+| `MAP_MATCH_NONE` | show none of the words; Online Maps only | `Other results:` |
+
+- **Notes** are grey rows (`UI_MAP_ITEM_NOTE`, `MapSearch_Note`). The selection passes over them (`UI_MapListStep`), a
+  click on one does nothing, and it ends a double click. When no name has the words, the first note says so:
+  `No map named "hreo". Closest matches:` (a search past 18 bytes is cut there).
+- **Marks.** The letters that matched are gold, white on the selected row (`MapSearch_Mark`, `uiMapListItem_t.marks`).
+- **The reason.** A grey word at the row's right names the part that has a word the name lacks: *author*, *category*,
+  *description* (`MapSearch_Reason`). Nothing is said by colour alone.
+
+## A misspelled name on the site
+
+epicwar.com lists a map only when its name has every word of the search, whole, in any order (measured 2026-12-19:
+*battle tanks* and *tanks battle* list the same maps; *battle tan* and *batle tnaks* list none). Part of a word or a
+typo finds nothing there, so the matcher had nothing to rank. The game asks again with other words:
+
+1. `map_words.c` looks each typed word up among known names and takes the closest known word: the same, then one it
+   starts (`foot`, *footmen*), then one or two typos away as above; of equally close words, the one in most names. A
+   word nothing known is near is left out, and so is a version, since the site needs every word.
+2. Known names are a short built-in list of map kinds and well-known maps (`mb_known_names` in `map_browser.c`), the
+   maps on disk, and the last 256 maps the site listed since the game started.
+3. The screen hands the result over with the search: `mapsite_search ... -near battle+tanks -part tanks batle tnaks`.
+   `-near` is the corrected search, `-part` the one word of it that the fewest known names have.
+4. `client/cl_mapsite.c` asks for the typed words. Only when fewer than 5 maps have them (`MS_FEW`) does it ask for
+   `-near`, and only when there is still no map for `-part`: at most two more requests, each at least a second after
+   the one before. A search spelled right with enough results costs one request, as before.
+5. New maps go below the rows, a map both searches found once. The list puts all of them in the groups above, by what
+   was typed. **More Maps** continues the last search that found something.
+
+The line under **epicwar.com** names the words: `6 maps with "battle tanks", page 1 of 2`, or
+`6 maps, 4 with "footmen", page 1 of 1` when the typed words found two.
+
+The list is grouped by name, file name, author and category only. A description arrives with the map's own page, one
+selected map at a time, and its row would move under the pointer. More Maps can add to a group above the part of the
+list the player looks at; the map on top of the view stays there.
+
 ## How the site is reached
 
 **epicwar.com** serves plain pages to any client. Its `robots.txt` allows search and map pages and disallows `/api/`,
@@ -102,7 +160,8 @@ no checksums.
 client, not a crawler; the owner decided on 2026-12-02 to use the site this way:
 
 - Every request is one the player asked for: opening the browser, a search, **More Maps**, a selection that rested
-  for 0.4 s (its page and its preview), a download. Nothing is fetched ahead, in bulk or in the background.
+  for 0.4 s (its page and its preview), a download. A search that finds fewer than five maps is followed by at most two
+  for corrected words ([above](#a-misspelled-name-on-the-site)). Nothing is fetched ahead, in bulk or in the background.
 - At least one second between two requests, one at a time.
 - The User-Agent names the project: `OpenWorkWork/<version> (+https://github.com/saschb2b/open-work-work)`.
 - Search and map pages are kept for 10 minutes; previews are kept on disk.
@@ -140,20 +199,12 @@ its left column; its list keeps the original order.
 - **Typing searches every folder.** The list shows the matching maps of all folders at once, without folder rows,
   each with its folder in grey at the row's right (three *Lost Temple*s are told apart by it); emptying the box opens the selected map's folder. Return leaves the box, Escape empties it
   (a second Escape leaves it), Up and Down move the list's selection while typing.
-- **What is searched:** the map's name (colour codes dropped), its path without `Maps\` and the extension (so the
-  epicwar category and map folders count), author, suggested players, tileset, size (`128x128`) and description.
-- **How words match.** Every word of the search must be found, in any order, any case. In the name, path and
-  author it may sit inside a word or across words (`losttemple` finds *Lost Temple*, `frenz` finds *Frenzy*); in
-  the description, suggested players, tileset and size it must start a word (`anchor` finds *anchored*, while `td`
-  does not find *light dims*). Names written together are split at case and
-  digits (`ElementTD-v5` reads as *element td v 5*).
-- **Typos.** A word of 4 to 7 letters may be one edit off, 8 or more two, in the name, path and author only (a
-  description has too many words for that): `tempel`, `hreo`, `footman frenzy`. Edits are inserts, deletes,
-  substitutions and swaps of neighbours (`MapSearch_Distance`, optimal string alignment).
-- **Order.** Maps found by their name come first, then maps found in their other fields, then maps found only
-  with a typo; the Sort popup orders each group. *By Players* is the list's original order (fewest slots first,
-  then the name byte by byte); *Newest First* uses the file's time. The Players popup leaves out maps with fewer
-  slots.
+- **What is searched:** the map's name, its path without `Maps\` and the extension (so the epicwar category and map
+  folders count), author, suggested players, tileset, size (`128x128`) and description. Every word must be found
+  ([how a search matches](#how-a-search-matches)). The reason stands before the folder: *author - epicwar\RPG*.
+- **Order.** The Sort popup orders each group of matches. *By Players* is the list's original order (fewest slots
+  first, then the name byte by byte); *Newest First* uses the file's time. The Players popup leaves out maps with
+  fewer slots.
 
 ### The catalog
 
@@ -188,7 +239,7 @@ To add maps you already have on disk without hunting for the user data folder:
 
 | Command | Does |
 | --- | --- |
-| `mapsite_search [-sort newest\|downloads\|rating] [-players N] [words]` | A new search; page 1 replaces the rows |
+| `mapsite_search [-sort newest\|downloads\|rating] [-players N] [-near a+b] [-part a+b] [words]` | A new search; page 1 replaces the rows. `-near` and `-part` are the words to ask for when few or no maps have the typed ones |
 | `mapsite_more` | The next page, added below |
 | `mapsite_select <row>` | Reads the row's page and preview once the selection rests |
 | `mapsite_get <row>` | Downloads the row's map, unless it is on disk |
@@ -212,7 +263,9 @@ current map list's folder, and `menu_maps_refresh` rescans local maps.
 | [client/cl_http.c](https://github.com/saschb2b/open-work-work/blob/dev/client/cl_http.c) | HTTPS GET shared with the [updater](updates.md); each request names its allowed hosts |
 | [games/warcraft-3/menu/screens/map_browser.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/screens/map_browser.c) | The glue screen and the Online Maps button |
 | [games/warcraft-3/menu/menu_map_catalog.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/menu_map_catalog.c) | The local map catalog: the scan, reading map headers, `cache/maplist.txt` |
-| [games/warcraft-3/menu/map_search.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/map_search.c) | Matching a search against a map, typos, the order of the results |
+| [games/warcraft-3/menu/map_search.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/map_search.c) | Matching a search against a map or game, typos, notes, marks and reasons, the order of the maps on disk |
+| [games/warcraft-3/menu/map_words.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/map_words.c) | The corrected and the fewer words for the site |
+| [games/warcraft-3/menu/menu_map_list.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/menu_map_list.c) | Rows and selection the screens with a map list share: past the notes, only changed rows |
 | [games/warcraft-3/menu/screens/map_filter.c](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/menu/screens/map_filter.c) | The search box and the Sort and Players popups, shared popup helpers |
 
 ## Testing
@@ -223,8 +276,14 @@ current map list's folder, and `menu_maps_refresh` rescans local maps.
   `mapsite.browser_downloads_a_map_larger_than_128_mib` runs `client/cl_mapsite.c` itself, its commands and thread,
   against a feed folder in the test's temporary folder: the recorded pages, rewritten to state 130 MB and 3 GB, and
   a 130 MB map. It downloads the first into the user folder's `Maps\epicwar` and refuses the second.
-- **Offline end to end.** `OWW_MAPSITE_FEED=<folder>` answers from files instead of the site: `search-<page>.html`,
-  `map-<id>.html`, `map-<id>.webp` and the map files under the names the pages give. A map copied from the feed
+  `mapsite.a_search_that_finds_little_asks_for_other_words` covers which requests follow a search, the rows each adds
+  and the status line.
+- `tools/oww.py test menu 'menu_map_browser_search*'`: the commands a misspelled search sends, the groups, notes, marks
+  and reasons as drawn, a click on a note, More Maps in a scrolled list, and `MapWords_*`.
+- **Offline end to end.** `OWW_MAPSITE_FEED=<folder>` answers from files instead of the site: `search-<page>.html` for
+  the list without words, `search-<words>-<page>.html` for a search (`search-battle-tanks-1.html`: lower case, a `-`
+  for anything that is no letter or digit), `map-<id>.html`, `map-<id>.webp` and the map files under the names the
+  pages give. A search without a file says the site did not answer. A map copied from the feed
   reports its percent and stops at the size bound like a download from the site. With `OPENREALM_UI_TEST=1`
   and `OWW_UI_TEST=1`, `com_cmdfile` drives the screen: `menu_map_browser`, `click PlayerNameEditBox`, `type lost
   temple`, `click LoadButton`, `menu_mapsite_select 2`, `click JoinButton` (Download, then Use Map). `type <text>`
@@ -238,8 +297,8 @@ current map list's folder, and `menu_maps_refresh` rescans local maps.
   preview: the screen's own commands go through `Cbuf_AddText` and so run after the rest of the script, so select
   with both `cmd menu_mapsite_select N` (the screen) and `cmd mapsite_select N` (the fetch, at once). `ed_wheel` does
   not scroll glue lists in a scripted run; the menu test covers the wheel.
-- `make test-menu` (`tools/oww.py test menu 'menu_map_search*'`): matching and typos, the order of the tiers and
-  sorts, cache lines with escapes and malformed lines, the catalog reading each map once until its time changes or
+- `make test-menu` (`tools/oww.py test menu 'menu_map_search*'`): matching and typos, reasons, marks and notes, the
+  order of the groups and sorts, cache lines with escapes and malformed lines, the catalog reading each map once until its time changes or
   it comes back after deletion, and the LAN and custom game lists through their commands and search boxes.
 - **Live.** The same commands without the feed reach the site; keep such runs to a few requests.
 

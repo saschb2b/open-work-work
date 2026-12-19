@@ -610,6 +610,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_list_activation.c \
 	$(WC3_TEST_DIR)/test_menu_lan_teardown.c \
 	$(WC3_TEST_DIR)/test_menu_map_browser_info.c \
+	$(WC3_TEST_DIR)/test_menu_map_browser_search.c \
 	$(WC3_TEST_DIR)/test_menu_lan_load.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_after_game.c \
 	$(WC3_TEST_DIR)/test_menu_lobby_arrows.c \
