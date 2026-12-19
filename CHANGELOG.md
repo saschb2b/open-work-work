@@ -7,6 +7,127 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.20.0 (2026-12-19)
+
+Towers turn to their targets, cannons leave no corpses, and what stands behind a tree or lies on the ground can be clicked. LAN games stay findable when a VPN comes up, a misspelled map name still finds the map, and custom maps get their orders, clicks and events as in Warcraft III 1.29.2. Everyone in a LAN or Internet game needs this version, and saved games from older versions no longer load.
+
+### Highlights
+
+- **Towers turn their head to what they attack.** Cannon Towers, Serpent Wards, Ancient Protectors and other fixed attackers follow their target, as in Warcraft III, and turn back when the attack ends. Wards no longer turn as a whole, take move orders or stay on a target that left their range.
+- **Click an item on the ground to read what it does.** The panel shows its portrait, name and description, and a ring marks it, as in Warcraft III. Barrels and gates can be selected too. A drag box still takes your units first.
+- **Trees no longer block your clicks.** A unit or an item behind a tree can be pointed at, selected, attacked and picked up through the leaves, as in Warcraft III. With Gather chosen, the click still takes the tree.
+- **Cannons blow their victims apart.** A unit killed by a Cannon Tower, Mortar Team, Demolisher, Meat Wagon or Glaive Thrower bursts and leaves no corpse, as in Warcraft III. Machines, buildings and Heroes still die as usual, and a dead unit no longer leaves its shadow on the ground.
+- **A LAN game stays findable when a VPN is switched on while the game runs.** The LAN list now searches every network of the computer, also on a PC with many virtual adapters, and searches again as soon as the network changes. The host's lobby names the addresses where players find the game and says when they change.
+- **A misspelled map name finds the map.** Online Maps and the Internet game list now find "batle tnaks" as Battle Tanks, as the maps on your disk already did. Grey lines say when no name matched and where close matches begin, the letters that matched are highlighted, and a map found by its author, category or description says so.
+- **Reinforcements gather round a battle instead of standing in a long line beside it.** Units sent one after another to the same point with Attack now walk round those already waiting there, so far more of them see the next enemy and join in.
+- **The minimap works while you choose a target.** Right-click it to look around before you place a Teleport or any other order. Move, Attack and Patrol now take a left-click on the minimap as their target, and Shift queues them.
+- **Priest, Sorceress, Lich and 16 more units show their Frozen Throne models.** The expansion gave them new models and portraits, and the game still showed the Reign of Chaos ones on the map, in portraits and in cutscenes. Custom maps that set a model's versions in the Object Editor get the right one too.
+- **Waves roll onto the shore as in Warcraft III.** The foam stood upright in thin streaks and left gaps along the shore. It now lies on the water as one band that comes in toward the land, and the white bursts are as rare as in the original. Flame Strike's rings, naga wakes and many other effects on the ground lie flat now too.
+- **"Start the game directly" keeps the launcher minimized beside the game.** The game still starts at once, and updates are no longer missed: when a new release is out, the launcher comes up once after the game. Otherwise it closes with the game, unless you opened it. Settings changed in the launcher and in the game no longer overwrite each other.
+
+### LAN, internet and replays
+
+- **Guests no longer hang on the loading screen.** A single packet lost on Wi-Fi could leave a guest there for good, with the host waiting too, or in the game without its command card and minimap. The last guest to join could hang as well when the host started at once. Both sides now send what the start needs until it arrives.
+- **Maps in deep folders can be hosted on the Internet.** A map whose path had 80 characters or more, as many maps from Online Maps have, only showed "This map's room settings cannot be published." The LAN list now finds such maps too. The lobby writes the connection's state into the chat instead of over the game's name.
+- **Internet games with a slowly connecting friend start again.** When a friend could only reach the host over a relay and took more than a second to connect, the lobby could wait for their map forever, even though they had it, and the game never started.
+
+### Interface, options and minimap
+
+- **The label under the cursor says whose unit it is.** An enemy's or ally's unit shows its player's name, red for an enemy, yellow for an ally and green for one who shares control, as in Warcraft III. Your own units need no label. Label and bars stand where 1.29.2 puts them, and life and mana bars are as wide as the unit is big. Spikes, wharfs and other scenery that can't be selected show no name any more.
+- **The Hero buttons follow the original's places and rules.** There are seven at most, your own Heroes first and allied ones from the fourth place on, and only an ally who shares full control gets his Heroes there. A Hero who is hidden, invisible, on board a transport or split into elementals keeps his button. A dead Hero shows a plain grey icon that takes no click.
+- **Attack alerts come for every attack, where Warcraft III's do.** Spells, splash and a custom map's own damage now give the attack sound and the red ping on the minimap. Poison and other damage over time stay silent. You hear of an attack as soon as it is out of reach of your view, about 1,000 away instead of 1,250, and one fight beside a building no longer gives a unit and a town alert at once.
+- **While you place a building, the building itself is the pointer.** As in Warcraft III there is no crosshair, and no unit under it gets a name or a ring. It no longer flickers away in the middle of the screen, your own units no longer turn its squares red, and the Haunted Gold Mine jumps onto the mine under the pointer.
+- **F10 closes the Game Menu again.** As in Warcraft III, the key that opens a window closes it: F9 the Quests, F10 the menu, F12 the Log. On a page of the menu F10 goes one step back, and leaving an Options page brings you to the Options list. While a window is open the command card, your items and the Hero icons turn gray.
+- **The number pad uses your Hero's items, as in Warcraft III.** 7 8, 4 5 and 1 2 stand for the six slots, with NumLock on. Without NumLock the pad scrolls the camera. The keys are ordinary binds (`KP_7`) and can be changed in `config.cfg`.
+- **"Select Target" shows while a command waits for its target.** As in Warcraft III, the line above the portrait says so after Attack, a spell, Repair, Rally or an item, until you click or press Escape. Escape ends a minimap signal first and leaves the command waiting.
+- **Kills show their "+N" gold text again.** The text often ended before its first frame, so only the coins rose. Other short marks, such as a target's flash and the move arrows, no longer skip their first frames either. A kill that pays lumber shows the coins, and its text no longer covers the gold text.
+- **Cutscenes hide typed chat and the leaderboard and take no hotkeys.** Hotkeys, F1, control groups and item keys could select and order units while a map's cutscene ran. Escape still skips it.
+- **Speech and portraits carry on while a dialog stops the game.** As in Warcraft III, the portrait, the minimap and autocast borders keep moving under a map's choice dialog and the game menu. A speaker's line moves up when new text comes and fades after the scene instead of vanishing at once.
+- **Cutscene bars and stone borders look like Warcraft III's.** The map no longer shows through the bars above and below a cutscene, the top bar has its full row of stones under the gold line again, and the stones of dialogs and the Game Menu are no longer stretched.
+- **Shops look like Warcraft III's.** A sold-out ware is dimmed by its restock shade alone and says "Coming soon", and your Hero's items beside an open shop use the gray icons and show just their name. Item charges, skill points and shop stock all sit in the same gold box.
+- **A locked shop item lists every building it needs.** Neutral shops no longer ask for a hall: the Goblin Merchant sells you the Scroll of Town Portal and the Scroll of Healing as soon as they are in stock.
+- **The unit panel no longer draws two things in one place.** A tower with two attacks and food shows the food below its second attack, a Gold Mine shows its gold above its armor, and a Hero's attributes are no longer covered. A unit that holds gold shows its hit points again, and the armor icon of a Priest has no empty level box.
+- **Custom Heroes and custom damage icons show in the unit panel.** A Hero with no attribute points gets the Hero panel with its own name, level bar and attributes, and the icons a map sets for normal and spell attacks are used.
+- **Long and translated names are whole.** Player and unit names over 31 letters were cut off, and items on the ground showed their English working title in every language.
+- **The game no longer announces the death of a neutral Hero.** "... has fallen." comes for your own Heroes and your allies' Heroes, as in Warcraft III. A map that allies a neutral player with you still gets the line.
+- **The Sound page in a game shows only sound settings again.** Two rows of the Video page, FPS Display and HDR, were drawn over its title and its Ambience and Interface rows.
+
+### Computer players and creeps
+
+- **Computer players no longer act besieged while their army fights in the field.** A hit on their army counts as a threat to their town only near their buildings, and only for a few seconds, so they build fewer panic towers and attack more often.
+- **Computer players train and build on the same second as Warcraft III 1.29.2.** A Footman, Hero or research that ends as the computer looks at its buildings was often counted as still in progress, and the next one began two seconds late. A computer that asks for a tower, Hero or upgrade it cannot get now waits for it instead of going on down its list.
+- **Computer players keep their order of trees as a forest is cut down.** When new or farther trees replace felled ones, woodcutters go to them in the same order as in Warcraft III 1.29.2. A base with fewer than eight trees around it also sends workers to trees that appear later.
+
+### Units, combat and sight
+
+- **A worker that is hit on its way goes on with its job.** One arrow made a Peasant turn around, fight and give up its building. Units now walk on to a building site, a repair, a tree, a mine, an item, a transport or the unit they follow, and keep working when hit there, as in 1.29.2.
+- **An idle worker runs away when something hits it.** It used to turn around and fight a Footman. Peasants, Peons, Acolytes and Wisps now step away as in Warcraft III 1.29.2, and only fight back against another worker.
+- **Idle units go back to where they stood after a fight.** A unit that attacks by itself returns to its place once its target is gone and no other enemy is near, as in Warcraft III 1.29.2. Before, only units you had stopped did. The next enemy in range is also attacked without a pause.
+- **Items have hit points, and units can attack them.** Order an attack on an item on the ground and your units destroy it, as in the original game. Tomes, runes and coins leave their puff when taken or destroyed.
+- **Move and Patrol follow a unit you click.** After pressing Move or Patrol, a click on a unit sent yours to the ground behind it. They now follow it, and a Patrol given with Shift waits its turn.
+- **Units sent to a building walk right up to it.** They stopped about 40 units short, and walked round to another side of a large building such as a Goblin Merchant, where the original game's go straight to it.
+- **A unit whose target dies before it gets there walks on to the body, as in Warcraft III 1.29.2.** It stopped on the spot before. Units of a computer player without its own script then return to where they stood.
+- **Fighters no longer chop trees down.** Ordered to attack a tree, a Footman or an Archer now attack-moves to it, as in the original game. Peasants, Ghouls and siege engines still cut trees, at the original speed.
+- **Attack Ground fires at the weapon's own pace.** A Mortar Team shelled the ground more slowly than it hits units, and clicking the button again and again let siege units fire faster than they can.
+- **Towers refuse an attack order on a target out of reach** instead of taking it and never firing.
+- **Buildings train and research only once they are finished.** Computer players and map scripts could start research in a castle that was still upgrading, or troops in an unfinished building, as the waves of Lego Wars did. Unfinished Altars no longer revive Heroes either.
+- **Auras help the units Warcraft III's help.** Aura of Blight heals hurt undead off the blight only, War Drums and Command Aura no longer reach wards, towers and unarmed units, and an aura's range counts to the edge of the unit. The status bar shows War Drums, Command Aura and Slow Aura.
+- **Goblin Sappers use Kaboom! as in the original game.** It now takes your own units and a click on the ground, goes off at the wall of a building, and its blast is reduced by armor. The autocast walks to enemies it notices and leaves your own units alone.
+- **Wind Walk fades before it hides.** The Blademaster can be seen, aimed at and hit for the first 0.6 seconds, as in the original game. Once he is hidden, a Storm Bolt or an arrow still in the air does nothing.
+- **The Wand of Negation and the Staff of Negation ask where to dispel.** They went off around the Hero at the click and spent a charge. Now you pick the spot, as in the original game, and Escape costs nothing. The Hero drinks the Anti-magic Potion at once instead of asking for a unit.
+- **The Sasquatch's Force of Nature needs trees.** The spell asks for a place with trees and turns them into Treants, as in the original game. It summoned Treants out of nothing.
+- **Unsummon Building takes Undead buildings only.** An Acolyte could take down any building you own, for example a captured Farm. A click on anything else names the reason, such as "Must target an Undead building." Sacrifice and a refused Repair also say what they need, in the game's language.
+- **Blight spreads as far as it does in Warcraft III, also from a building that is destroyed.** An Undead building that falls early keeps spreading its Blight to the full range, and a Farm or Town Hall keeps clearing it.
+
+### Custom maps and scripts
+
+- **Maps hear where a player sends units.** A map's triggers were never told of a right click on the ground, a click on the minimap, the Move button or the Gather button. They now get the order and the clicked point as in the original game, so maps that react to such clicks work.
+- **Scripted attacks and spells land where a map aims them.** "Attack once" deals one blow, Attack Ground fires at the place of a unit, building or item, and Flame Strike or any other spell that takes a point can be aimed at a unit. Frenzy and Replenish need no target, Dark Conversion takes villagers only, and Devour leaves creeps above level 5 alone.
+- **Scripted orders send units where 1.29.2 does.** Move, Attack and Patrol at an item, a dead unit or an enemy they cannot hit go to its place, and a group told to right-click a building it has no use for stands still. A Zeppelin sent to your unit picks it up, and units of player slots nobody plays are real enemies and allies.
+- **Maps that check their own object numbers start properly.** Object numbers now begin and count as in 1.29.2. Random Farm TD compares one at the start and faded to black for good when it was different.
+- **Conditions that mix `and` with `or` decide as in Warcraft III.** `a and b or c` without parentheses reads `a and (b or c)`, so hand-written map triggers no longer fire when their first condition is false. Map scripts can also use the remainder operator `%`.
+- **Map triggers notice every new unit that appears in a region.** "A unit enters region" now also fires for summoned units, illusions, buildings, units restored from a game cache and corpses a Graveyard makes. A Hero that a script revives in another region enters that one, and "a unit comes within range" now counts units created there.
+- **A map that pauses the game from a chat line or another player event goes on again.** When such a trigger paused the game, waited and then unpaused, the wait never ended and the game stayed frozen for good. Escape can end such a pause, and clicks and hotkeys during it no longer play once it is over.
+- **Scripts pick units from a group in Warcraft III's order.** A map that takes the first unit of a group, or walks through it, now gets the same units first as in 1.29.2. Heroes come first and units of one type stay together.
+- **Custom units with emptied fields behave as in the original game.** A unit type without a movement type now walks through whatever stands in its way instead of refusing to move. One without a turn rate hardly turns. Types without an attack type, target list, weapon type, damage dice, range or missile speed fight, miss or stay unarmed as they should.
+- **Maps can take a unit's ability to move.** Removing Move with a trigger now stops the unit for good while it still hits what stands beside it. A transformation gives Move back.
+- **Maps can read an item's life and hear it die.** `GetWidgetLife`, `SetWidgetLife`, `UnitDamageTarget` and `TriggerRegisterDeathEvent` now work on items, and the triggers of a scripted pickup, use or drop run at once, as in the original game.
+- **A script's hit for 0 damage counts as a hit.** Maps that deal 0 damage to provoke a unit, to wake it or to run their own damage code from the event now work: the event runs, and the unit and its friends go for the attacker.
+- **A player who is only passive to you is neutral to spells, not an ally.** Where a map sets passive without shared spells, Storm Bolt, Hex and other hostile spells now take that player's units, and healing that helps friends alone passes them by, as in the original.
+- **Teleported units stay where a map puts them.** Units on an attack-move, a patrol or a right click walked back to their old goal after a map moved them. They now stop, as in the original game, and the map's triggers hear it.
+- **Heroes walk to where a map has them drop an item.** The item used to appear at the spot at once, from any distance. The Hero now goes there first, as in the original game, and keeps an item that may not be dropped.
+- **A map starts with the camera distance its script chooses.** A map that sets the camera's distance while it starts, as many custom maps do in their initialization trigger, began at the player's own default distance instead.
+- **`TriggerSleepAction` waits last as long as in 1.29.2.** Actions started with `TriggerExecute` or from an order or death event woke up to a tenth of a second early or late.
+- **`GetAbilitySound` no longer stops a map's script.** It and the other ability functions that take a text (`GetAbilityEffect`, `AddSpellEffect`) now find nothing, as in 1.29.2. `GetAbilityEffectById` gives the last picture of the list for an index past its end.
+
+### Looks and sound
+
+- **Campaign characters are heard again in cutscenes full of ambient sound.** Where many waterfalls, fires and other looping sounds were close by, they took every voice of the sound mixer, and spoken lines, unit replies and combat hits played silently. A loop now makes room for them.
+- **Unit portraits are framed, lit and tinted as in Warcraft III.** Heads filled the frame up to 18% too large, and custom models with a light of their own, such as Lego Wars' Magic Tower, turned black. An invisible unit's portrait is half see-through, a banished unit's is green and a Wisp's is blue-green again.
+- **Smoke, glows and ghosts overlap as in Warcraft III.** Whatever is nearer now covers what is farther, also between different units: smoke in front of a Banshee hides it instead of glowing behind it. Snow and rain fall in front of every effect, and the spray round a Water Elemental's feet spreads flat over the ground.
+- **Every aura shows its art.** War Drums, Command Aura, Slow Aura and the Obsidian Statue's Aura of Blight mark their carrier and the units they help, as the hero auras do. A Hero holding an aura item, like the Legion Doom-Horn, wears the aura's ring.
+- **Auras and effects grow with their unit.** Aura rings, buffs and effects a map puts on a unit are as large as the unit, so a scaled boss or a Hero in Avatar wears art of its size. Effects in a hand lean with it, and those at a unit's feet stand right under it.
+- **Healing and mana runes and scrolls show their effect on every unit they reach.** Units at full life or full mana showed nothing. As in Warcraft III, only a mana item leaves out units that have no mana.
+- **Magic effects shine in their real colors at night.** The stars of the Scroll of Restoration are pink with white cores again instead of a dull blue, and other glows on growing or shrinking parts are as bright as in Warcraft III. Elbows, knees and other bent joints take the light as they do there.
+- **Murloc Plaguebearers and Plague Treants walk in their green disease cloud.** They infected without showing it. When a carrier dies, the cloud stays behind for ten seconds and goes on infecting, as a Meat Wagon's plague cloud now does.
+- **Footprints follow the unit that leaves them, and demon blood glows yellow-green.** Every print pointed north and the blood of Murlocs, spiders and demons was dark green. Blood stains also lie the way the body faces, and Flame Strike leaves one mark instead of two, as in 1.29.2.
+- **Far ground fades to black, as in 1.29.2.** Cinematics and maps that zoom out far showed the whole map up to a hard edge. Smoke, blood, weather and selection rings now fade with the ground instead of standing out of it, and `ResetTerrainFog` restores the fog the map started in.
+- **Flying units keep their height over hills as in 1.29.2.** They rise before they reach a slope and cross valleys high, where they used to follow every dip right above the ground. The ring under a flyer shows over water too, and the ring of a Banshee, a Shade or a ground unit that a map lifted lies on the ground.
+- **Coloured and see-through units look right.** A unit that a map tinted is now half visible while invisible and green while Banished, instead of nearly gone, and solid again in its colour afterwards. Burrowed Crypt Fiends are solid for their owner.
+- **New kinds of units no longer make the game stutter when they first appear.** Maps that bring in new models in the middle of a game, such as DotA, now load them in the background.
+- **The Goblin Tinker and the Mage Tower no longer lose parts of their joints.** Pieces that hang between two bones now follow both.
+- **A Haunted Gold Mine made by a script takes its rune circles along.** They stayed on the ground for good once the mine was removed or destroyed. A destroyed mine now keeps them until its ruin decays, and they lie evenly around the mine.
+
+### Launcher and website
+
+- **The launcher's text is easy to read again.** Letters no longer run together or stand apart, text is larger in windows taller than 720 pixels, and a highlight's picture in What's New stays beside a longer text.
+- **Windows recognizes game folders with accents in their names.** On Windows 10 version 1903 and later, selecting a folder containing letters such as ö keeps the same spelling when the launcher looks for Warcraft III files.
+
+### Fixes
+
+- **Games with a Night Elf computer player no longer crash when its Archers fight.** The game looked up the rules of the Archer's Elune's Grace as if it were a spell and stopped.
+- **Maps with a damaged texture no longer risk a crash while loading.** The game read past the end of a picture that is shorter than it claims, as one in Fight of Characters is. It now shows the part that is there.
+
 ## 0.19.1 (2026-12-18)
 
 Set rally points while buildings upgrade, watch custom-map ending credits and timers during cinematics, and quit multiplayer games cleanly from defeat and victory dialogs. Custom map objects, skills and script handle IDs also match Warcraft III 1.29.2 more closely.

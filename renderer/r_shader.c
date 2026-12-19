@@ -87,6 +87,10 @@ const shader_desc_t sd_splat = {
         UNIFORM(viewProjection, UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(model,          UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(texture,        UT_SAMPLER_2D, PRECISION_LOW),
+        UNIFORM(fogEnable,      UT_BOOL,       PRECISION_LOW),
+        UNIFORM(fogColor,       UT_FLOAT_VEC3, PRECISION_LOW),
+        UNIFORM(fogParams,      UT_FLOAT_VEC4, PRECISION_HIGH),
+        BZ_SCENE_UNIFORMS,
     },
     .Attributes = {
         ATTRIB(position, attrib_position, UT_FLOAT_VEC3),
@@ -96,20 +100,26 @@ const shader_desc_t sd_splat = {
     .Shared = {
         SHARED(texcoord, UT_FLOAT_VEC2),
         SHARED(color,    UT_COLOR),
+        SHARED(worldPos, UT_FLOAT_VEC3),
     },
     .VertexBody =
         "vec4 vert() {\n"
+        "  vec4 pos = u_model * vec4(a_position, 1.0);\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_color = a_color;\n"
-        "  return u_viewProjection * u_model * vec4(a_position, 1.0);\n"
+        "  v_worldPos = pos.xyz;\n"
+        "  return u_viewProjection * pos;\n"
         "}\n",
     .FragmentBody =
+        BZ_ENHANCED_FOG_GLSL
         "float crop_edges(vec2 tc) {\n"
         "  return step(abs(tc.x - 0.5), 0.5) * step(abs(tc.y - 0.5), 0.5);\n"
         "}\n"
         "vec4 frag() {\n"
         "  vec4 col = texture(u_texture, v_texcoord) * v_color;\n"
         "  col.a *= crop_edges(v_texcoord);\n"
+        /* Fix (#3131): a selection ring stayed green in fog that had swallowed its unit; 1.29.2 fades both. */
+        BZ_SCENE_FOG_GLSL
         "  return col;\n"
         "}\n",
 };

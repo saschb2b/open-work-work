@@ -383,6 +383,7 @@ static bool R_WeatherSpawn(weatherEmitter_t const *effect, box2_t const *area, f
      * on black (LRaa's rays of light, the FD dungeon fogs) showed their background as dark streaks (issue #420).
      * TODO: an alphaMode no shipped row has is untraced; it keeps mode 0's blend, which R_WeatherResolve reports. */
     p->blend_mode = art->alphaMode < sizeof(weather_blends) / sizeof(*weather_blends) ? weather_blends[art->alphaMode] : BLEND_MODE_BLEND;
+    p->fogged = art->useFog; /* additive rows too, as 1.29.2 draws them in black fog (#3131) */
     /* Fix (#2942): weather took a model emitter's plane 0 and went under every blended layer; 1.29.2's snow falls over
      * them all, those of plane 1 too. */
     p->priority = WEATHER_PRIORITY;

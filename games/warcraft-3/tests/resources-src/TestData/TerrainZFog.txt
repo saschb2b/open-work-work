@@ -1,0 +1,13 @@
+[DefaultZFog]
+Style=0
+Start=20000
+End=50000
+Density=0
+Color=0,0,0,0
+
+[TerrainZFog]
+Style=0
+Start=3000
+End=5000
+Density=0.5
+Color=255,51,0,102
