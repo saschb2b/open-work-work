@@ -994,15 +994,16 @@ static void attack_survived_hit(edict_t *target, edict_t *attacker, float damage
     G_BotTeleportHit(target, attacker, life_before_hit);
 }
 
-/* The Attack order 1.29.2 gives a hit unit that does not retaliate: to the point ATTACK_HELD_HIT_BACK straight away
- * from its attacker (a held unit, attack_answer_hit; one that cannot fight back, S_AttackFleeHit). An attacker on the
- * unit's own spot leaves no direction: it attack-moves where it stands (not measured). True when the order is taken. */
-bool S_AttackHitBack(edict_t *target, edict_t const *attacker) {
+/* The order 1.29.2 gives a hit unit that does not retaliate: to the point ATTACK_HELD_HIT_BACK straight away from its
+ * attacker, "attack" (a held unit, attack_answer_hit; one that cannot fight back, S_AttackFleeHit) or a worker's
+ * "move". An attacker on the unit's own spot leaves no direction: the point is where it stands (not measured). True
+ * when the order is taken. */
+bool S_AttackHitBack(edict_t *target, edict_t const *attacker, cstring_t order) {
     vec2_t const away = Vector2_sub(&target->s.origin2, &attacker->s.origin2);
     float const len = Vector2_len(&away);
     vec2_t const point = len > 0.0f ? Vector2_mad(&target->s.origin2, ATTACK_HELD_HIT_BACK / len, &away)
                                     : target->s.origin2;
-    return unit_issueorder(target, "attack", &point);
+    return unit_issueorder(target, order, &point);
 }
 
 /* A unit that can fight back answers a hit: retaliation, or an issued "attack" while an instant cast holds it. TURN is
@@ -1015,7 +1016,7 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
      * west, south, east and south (tsc9.j). It took on the enemy beside it on the way. Retaliation issues nothing. An
      * attacker on the unit's own spot leaves no direction: it attack-moves where it stands (not measured). */
     if (held && target->orders->acquire_held) {
-        S_AttackHitBack(target, attacker);
+        S_AttackHitBack(target, attacker, "attack");
         return;
     }
     S_UnitAbilityEvent(target, A_AUTO_COMBAT_START);
@@ -1052,7 +1053,7 @@ static bool attack_idle_on_hit(edict_t const *unit) {
 }
 
 static bool attack_flee_on_hit(edict_t *unit, edict_t *source) {
-    return S_SpellIsEnemy(unit, source) && !attack_can_retaliate(unit, source) &&
+    return S_SpellIsEnemy(unit, source) && (S_WorkerYields(unit, source) || !attack_can_retaliate(unit, source)) &&
         (!unit->currentmove || unit->currentmove->proc != CAbilityAttack) && S_AttackFleeHit(unit, source);
 }
 
@@ -1144,7 +1145,7 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         /* #1651: drinking Invulnerability blocks this hit too. The damage event still fires with zero. */
         if (S_UnitInvulnerable(target)) damage = 0.0f;
     }
-    /* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim flees before
+    /* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim or a worker flees before
      * the damage callback. Dispatch the orders together, then recheck both units after triggers. */
     hitResponse_t response = HIT_PENDING;
     if (primary_attack && attacker && !damage_is_lethal(target, damage)) {
@@ -1152,8 +1153,8 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         if (G_UnitIsStructure(target)) {
             G_BotAllyHit(target, attacker);
             response = HIT_DEFENDED;
-        } else if (damage > 0 && !S_UnitWeaponsOn(target) && attack_idle_on_hit(target) &&
-                   attack_flee_on_hit(target, attacker)) {
+        } else if (damage > 0 && (!S_UnitWeaponsOn(target) || S_WorkerYields(target, attacker)) &&
+                   attack_idle_on_hit(target) && attack_flee_on_hit(target, attacker)) {
             response = HIT_FLED;
         }
         if (level.events.write != from) {
@@ -1226,7 +1227,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
     /* Fix (#1580): a unit with no weapon that can reach its attacker, not already fighting, runs from it
      * (S_AttackFleeHit); it stood and took the hits. */
     if (idle && attack_flee_on_hit(target, attacker)) return;
-    if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker)) {
+    if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker) && !S_WorkerYields(target, attacker)) {
         attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
         target->pain(target);

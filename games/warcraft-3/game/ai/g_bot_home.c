@@ -74,13 +74,14 @@ bool G_BotGuardRemoved(edict_t const *unit) {
 }
 
 static bool G_BotDropHome(edict_t *unit);
-static bool G_BotSpawnGuard(edict_t *unit) {
+static bool G_BotUnscripted(edict_t *unit) {
     if (!G_BotUnitAlive(unit) || unit->s.player >= MAX_PLAYERS || level.bots[unit->s.player].vm ||
-        G_UnitIsWorker(unit) || G_UnitIsStructure(unit) || !unit->orders || unit->orders->creep_guard_enabled)
-        return false;
+        G_UnitIsStructure(unit) || !unit->orders || unit->orders->creep_guard_enabled) return false;
     gameClient_t const *client = G_GetPlayerClientByNumber(unit->s.player);
     return client && client->jass.controller == BOT_CONTROL_COMPUTER;
 }
+
+static bool G_BotSpawnGuard(edict_t *unit) { return !G_UnitIsWorker(unit) && G_BotUnscripted(unit); }
 
 #define SLEEP_RETURN_RADIUS 81.0f // world units; sleep-return.j gives a Footman no order at 81, Attack at 82
 
@@ -115,8 +116,10 @@ void G_BotReturnToSpawn(bot_t *bot) {
     uint32_t kept = 0;
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
         edict_t *unit = it->unit;
-        if (unit->spawn_time != it->spawn_time || !G_BotSpawnGuard(unit) || &level.bots[unit->s.player] != bot) continue;
-        if (it->state == BOT_HOMING_STEP) {
+        bool const step = it->state == BOT_HOMING_STEP; /* a worker's run has no way back (#3001) */
+        if (unit->spawn_time != it->spawn_time || &level.bots[unit->s.player] != bot ||
+            !(step ? G_BotUnscripted(unit) : G_BotSpawnGuard(unit))) continue;
+        if (step) {
             if (!G_BotOwnStep(it)) continue;
         } else if (it->state == BOT_HOMING_OUT) {
             if (G_GetIssuedOrderId(unit) != ORDER_ID_NAMELESS ||
@@ -254,7 +257,7 @@ static bool G_BotDropHome(edict_t *unit) {
 /* An unarmed computer guard moves away. Non-Heroes then attack back to their post. The ordinary
  * 300-unit attack-move stranded Shades outside True Sight. A replacement order cancels the step. */
 bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker) {
-    if (!G_BotSpawnGuard(unit) || S_UnitWeaponsOn(unit) ||
+    if (!G_BotUnscripted(unit) || (S_UnitWeaponsOn(unit) && !G_UnitIsWorker(unit)) ||
         !S_UnitAttackSlotEnabled(attacker, 0)) return false;
     unitAttack_t const *atk = &attacker->unit_state->attack1;
     if (atk->type == ATK_NONE || atk->range <= 0 ||
