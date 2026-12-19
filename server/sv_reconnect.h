@@ -1,6 +1,8 @@
-/* sv_reconnect.h — the connections a map change keeps (server/sv_reconnect.c). Included by server.h. */
+/* sv_reconnect.h — the connections a map change keeps (server/sv_reconnect.c). Included by server.h after client_t. */
 #ifndef sv_reconnect_h
 #define sv_reconnect_h
+
+#include "server.h" /* client_t, for a file that includes this one first */
 
 /* A connection SV_Map keeps across its reset of svs.clients. */
 typedef struct {
