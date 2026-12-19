@@ -267,6 +267,31 @@ replay isolated an origin difference by comparing [fixed and unfixed doodads at 
 Some submerged streaks still reach farther down in retail even when the origins are matched. The placement
 probe did not retest the original map.
 
+## Flat particles
+
+A `PRE2` head whose node has flag `0x100000` (XY quad) does not face the camera. 124 of the 3246 stock models have such
+emitters: shore foam, Flame Strike's rings, Crushing Wave, the wakes of naga, Cloud of Fog. Measured for #2945:
+
+- **The square lies flat on the world's ground plane**, not mirrored, with its texture's top edge toward where the
+  particle flies, seen from above. It is turned particle by particle, so latitude fans the squares out, and a negative
+  speed turns them round. Neither the node's roll nor its pitch tilts them.
+- **A particle that goes nowhere across the ground has no square.** At speed 0, or straight up with latitude 0, 1.29.2
+  draws nothing. One degree of latitude is enough to draw it at full size.
+- **A tail ignores the flag** and stays the streak described above.
+- **In model space** (flag `0x80000`) the same holds in the node's own plane: an upright node gives a flat square, a
+  tipped one a tipped square.
+
+Open Work Work spread the square along the node's own x and y axes. That is right only for an upright node. Emitters
+tipped by 90 degrees to blow along the ground, such as the shore's and Flame Strike's, drew their squares on edge.
+`mdx_xy_quad_axes` holds the rule now.
+
+The probe is `tools/parity/probes/xy-quads.py`: 24 emitters whose texture is an arrow, each on a Footman. Film it from
+no farther than 1500. With its OpenGL renderer 1.29.2 loses the flat squares, even 20 above the ground, from about
+2000 away. The shore's foam over water stays, so this looks like that renderer's depth offset, and we do not copy it.
+One difference is open: the tails that fly level at latitude 0 (cases 11, 12 and 16) show no streak there but do here.
+Tests: `renderer_model.mdx_xy_quad_lies_flat_with_its_top_along_the_flight`,
+`mdx_xy_quad_without_a_way_along_the_ground_is_not_drawn`, `mdx_xy_quad_in_model_space_lies_in_its_nodes_plane`.
+
 ## World ribbon lifetime (#1161)
 
 A ribbon gets its current timestamp when its owner draws in the alpha pass. Checking for missing

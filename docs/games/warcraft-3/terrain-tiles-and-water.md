@@ -94,11 +94,13 @@ Renderer code: `r_war3map_water.c`, `R_WaterCornerColor` in `r_war3map_utils.c`,
   is more than 25/128 tiles below the surface (`WavesDepth` in `Game.dll`; value and rotations follow Warsmash's
   `WaveBuilder`). One deep corner places the inside-corner model, three the outside-corner model, and two adjacent ones
   the straight model; diagonal pairs place nothing.
-- **Shore models are emitters.** `Shoreline0.mdx` has no geosets, only a `PRE2`, so `R_W3DrawShoreWaves` must submit in
-  the solid pass: `MDLX_RenderParticleEmitters` does not enqueue in the alpha pass. Its visibility track is 0 for all of
-  `Stand 2` and 1 only for 15367-15600 inside `Stand 3`, so playing sequence 0 alone shows nothing; instances cycle every
-  sequence, offset per tile. `ShorelineWave` and `ShorelineTide` models also ship in `War3.mpq`, but `Water.slk` does not
-  reference them and nothing here draws them.
+- **Shore models are emitters.** They have no geosets, only `PRE2`s, so `R_W3DrawShoreWaves` must submit in the solid
+  pass: `MDLX_RenderParticleEmitters` does not enqueue in the alpha pass. Each pours flat squares of foam toward the
+  land ([flat particles](mdx-materials.md#flat-particles)). `Shoreline0.mdx`, the straight one, has a second emitter for
+  a white burst, visible only for 15367-15600 inside its `Stand 3`. `ShorelineWave` and `ShorelineTide` models also ship
+  in `War3.mpq`, but `Water.slk` does not reference them and nothing here draws them.
+- **Every tile is an instance of its own**, with its own emission, stand and start
+  ([measured](#shore-waves-measured)).
 
 Capture a shore without a cutscene (`cinematic stop` leaves Human03 frozen, so `camera move` never applies):
 
@@ -112,7 +114,41 @@ The LostTemple cliff shore, explored and then fogged: once `G_ClientBegin` is lo
 
 Tests: `renderer_terrain.water_tiles_continue_through_the_map_edge_margin`, `water_fades_to_nothing_only_at_dry_corners`,
 `cliff_tint_measures_depth_from_the_water_slk_surface_like_ground_tiles`, `shore_wave_model_and_rotation_follow_deep_corners`,
-`map_info_flags_are_read_past_the_authored_strings`, `shore_waves_cycle_stands_so_the_emitter_pulse_is_reached`, `shore_waves_follow_map_flags_and_draw_only_in_the_solid_pass`.
+`map_info_flags_are_read_past_the_authored_strings`, `shore_waves_follow_map_flags_and_draw_only_in_the_solid_pass`,
+`shore_wave_stands_are_drawn_by_rarity`, `shore_waves_run_one_by_one_and_start_anew_when_they_come_into_view`,
+`renderer_fow.a_point_is_seen_by_its_cell`.
+
+### Shore waves measured
+
+The owner found the waves rough where water meets land (#2945). 1.29.2's are not: one unbroken band of foam rolls in
+along the whole shore, its crest toward the land. Ours showed thin upright streaks in clumps, bare shore between them
+and a white burst on every tile every 6 s. Four differences, filmed in both games on the same map:
+
+| | 1.29.2 | Ours before |
+|---|---|---|
+| A foam square | lies flat, crest toward the land | stood on edge, in its emitter's own plane |
+| Emission | each tile pours its own 0.8 squares a second | all tiles shared one count, so a few poured for all |
+| The white burst | 57 in about 510 stands, at random | every second stand |
+| In the fog of war | no new foam (`shoreInFog` is 0 in every stock row); foam on its way runs out | foam goes on |
+
+- **Coming into view.** Emission and stand start afresh when a tile comes into view and when the fog lifts: the first
+  foam follows 1.25 s later, on all of those tiles at once.
+- **Stands.** When a stand ends, the next is drawn at random, each tile for itself. A step of `rarity` halves the
+  chance: "Stand 3" beside "Stand 2" (rarity 0) came once in nine times at its stock rarity 3 and once in three at
+  rarity 1. At rarity 6 it did not come in 1280 tile-seconds, where halving expects 8, so it may be rarer still.
+- **Depth.** A corner 26 below the surface makes a wave and one 24 below does not, which fits the threshold of 25.
+- **Placement.** The four straight shores, the bays and the headlands match on beaches and on cliff shores.
+
+To repeat it, build the map with `tools/parity/probes/shore-waves.py` (`--marks` paints foam green and bursts magenta to
+count them, `--rarity R` changes the burst's stand), then film retail and shoot ours:
+
+```bash
+python3 tools/parity/probes/shore-waves.py build/parity/shore-waves.w3x
+python3 tools/oww.py retail "$PWD/build/parity/shore-waves.w3x" --result shore-waves.txt --timeout 200 --video build/shore.mkv
+python3 tools/oww.py shot "Maps/shore-waves.w3x" --home "$PWD/build/home" --do "wait 10; shot a; wait 4; shot b"
+```
+
+`shot` finds the map in `build/home/warcraft-3/Maps/`.
 
 ## Special terrain doodad geometry (#630)
 
@@ -220,7 +256,8 @@ build/bin/mpqtool -mpq "data/Warcraft III/Frozen Throne/War3x.mpq" cat TerrainAr
 ## Known gaps
 
 - W3I `waterColor` (TFT custom water tint) is parsed into `mapInfo_t` but not applied.
-- `Water.slk` `alphaMode`, `lighting` and shoreline (`shore*`) columns are not used.
+- `Water.slk` `alphaMode`, `lighting` and the shoreline variation counts (`shoreSVar`, `shoreOCVar`, `shoreICVar`) are
+  not used.
 
 ## Tests
 

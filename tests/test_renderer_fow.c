@@ -64,6 +64,32 @@ TEST(renderer_fow, minimap_fog_texture_honors_nofog_flag) {
     T_EQ(R_SelectMinimapFogTexture(0, 0, 7), 7u);
 }
 
+/* What stops the shore waves in the fog of war (#2945): the cell the server sent, not the faded texture. */
+TEST(renderer_fow, a_point_is_seen_by_its_cell) {
+    viewDef_t const saved = tr.viewDef;
+    war3map_t map = { .width = 3, .height = 2, .center = { -128, 2000 } };
+    war3map_t const *saved_world = tr.world;
+    uint8_t const cells[8] = { 255, 128, 0, 255, 128, 255, 255, 0 };
+
+    tr.world = &map;
+    memset(&tr.viewDef, 0, sizeof(tr.viewDef));
+    T_ASSERT(R_PointSeen(-100, 2010)); /* no fog data: a view without fog of war */
+    tr.viewDef.fow_data = cells; tr.viewDef.fow_width = 4; tr.viewDef.fow_height = 2;
+    T_ASSERT(R_PointSeen(-128, 2000));
+    T_ASSERT(R_PointSeen(-64.5f, 2063.5f));
+    T_ASSERT(!R_PointSeen(-64, 2000));
+    T_ASSERT(!R_PointSeen(0, 2000));
+    T_ASSERT(!R_PointSeen(-128, 2064));
+    T_ASSERT(R_PointSeen(-64, 2064));
+    T_ASSERT(!R_PointSeen(127.5f, 2127.5f));
+    T_ASSERT(!R_PointSeen(-129, 2000)); /* off the map */
+    T_ASSERT(!R_PointSeen(-128, 2128));
+    tr.viewDef.rdflags = RDF_NOFOG;
+    T_ASSERT(R_PointSeen(0, 2000));
+    tr.viewDef = saved;
+    tr.world = saved_world;
+}
+
 TEST(renderer_fow, classic_only_shader_guards_preserve_classic_uniforms) {
     T_ASSERT(strstr(sd_default.FragmentBody, "BZ_CLASSIC_ONLY") != NULL);
     T_ASSERT(strstr(sd_default.VertexBody, "BZ_CLASSIC_ONLY") != NULL);

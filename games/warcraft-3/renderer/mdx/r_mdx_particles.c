@@ -2,7 +2,9 @@
 #include "renderer/r_emit.h"
 
 #define MDX_EMITTER_ACCUM_SLOTS 2048u // slots; per-entity/emitter fractional accumulators (power of two)
+#define MDX_EMITTER_ACCUM_PROBES 64u // slots from an emitter's hash it may take; the one idle longest gives way
 #define MDX_EMITTER_ACCUM_STALE_MS 5000u // ms; drop idle slot fractional carry after entity leaves view
+#define MDX_XY_QUAD_LEAST_WAY 1e-4f // fraction of the flight along the quad's plane; above a node matrix's rounding
 
 /* Where an entity camera's view draws an emitter's particles among the layers of their plane; zero in other views. */
 typedef struct {
@@ -51,7 +53,9 @@ float *MDLX_EmitterAccum(void const *emitter, renderEntity_t const *entity, floa
     mdxEmitterAccumSlot_t *slot = NULL, *oldest = NULL;
     uint32_t oldest_age = 0;
 
-    FOR_LOOP(i, MDX_EMITTER_ACCUM_SLOTS) {
+    /* Past emitters keep their slots, so the table fills up as units die and shore waves scroll by. The search stops
+     * after a few slots: it read all 2048 for each emitter once none was free. */
+    FOR_LOOP(i, MDX_EMITTER_ACCUM_PROBES) {
         mdxEmitterAccumSlot_t *cand = emitter_accum_slots + (((hash >> 4) + i) & (MDX_EMITTER_ACCUM_SLOTS - 1u));
         uint32_t const age = now - cand->time;
         if (!cand->emitter ||
@@ -128,9 +132,25 @@ static void mdx_apply_uv_phases(cparticle_t *p, mdxParticleAnimation_t const *li
     p->uv_decay_repeat = (uint16_t)MIN(MAX(decay->repeat, 1u), 0xffffu);
 }
 
+/* The plane of one XY quad head, as 1.29.2 lays it (tools/parity/probes/xy-quads.py): flat on the world's ground plane,
+ * its texture's top edge along the way the particle flies; an emitter in model space does the same in its node's plane.
+ * False when the particle has no way along that plane, where 1.29.2 draws no head. Both axes (right, up) get length 1,
+ * since the particle's size already carries the instance's scale.
+ * Fix (#2945): the quad took the node's own x and y axes, so emitters tipped to blow along the ground stood on edge. */
+static bool mdx_xy_quad_axes(mat4_t const *orientation, vec3_t const *velocity, bool model_space, vec3_t axes[2]) {
+    vec3_t const fly = model_space ? *velocity : Matrix4_multiply_vector3(orientation, velocity);
+    vec3_t const up = { fly.x, fly.y, 0.0f }, right = { fly.y, -fly.x, 0.0f };
+    if (Vector3_len(&up) <= MDX_XY_QUAD_LEAST_WAY * Vector3_len(&fly)) return false;
+    axes[0] = model_space ? Matrix4_multiply_vector3(orientation, &right) : right;
+    axes[1] = model_space ? Matrix4_multiply_vector3(orientation, &up) : up;
+    Vector3_normalize(&axes[0]);
+    Vector3_normalize(&axes[1]);
+    return true;
+}
+
 static void mdx_spawn_particle(void *raw) {
     mdx_pctx_t *ctx = (mdx_pctx_t *)raw;
-    cparticle_t *p = R_SpawnParticle(); if (!p) return;
+    uint32_t const shape = ctx->emitter->FrameFlags, flags = ctx->emitter->node.flags;
     float const rx = (float)rand() / (float)RAND_MAX;
     float const ry = (float)rand() / (float)RAND_MAX;
     float const rv = (float)rand() / (float)RAND_MAX * 2.0f - 1.0f;
@@ -146,7 +166,14 @@ static void mdx_spawn_particle(void *raw) {
     vec3_t dir = FX_GenerateRandomDirection(ctx->lat * (float)M_PI / 180.0f);
     mat4_t orientation_matrix = *ctx->matrix;
     orientation_matrix.v[12] = orientation_matrix.v[13] = orientation_matrix.v[14] = 0.0f;
-    vec3_t world_dir = Matrix4_multiply_vector3(&orientation_matrix, &dir);
+    /* Variation is a fractional speed jitter (e.g. 0.02..0.39), not an additive velocity offset. */
+    float const speed = ctx->speed * (1.0f + rv * ctx->varia);
+    vec3_t const velocity = Vector3_scale(&dir, speed);
+    vec3_t axes[2] = {0}; /* an XY quad's right and up; zero draws a billboard */
+    bool const head = shape != BZ_MDX_PARTICLE_TAIL && (!(flags & MDLXNODE_XYQuad) ||
+        mdx_xy_quad_axes(&orientation_matrix, &velocity, flags & MDLXNODE_ModelSpace, axes));
+    if (!head && shape == BZ_MDX_PARTICLE_HEAD) return;
+    cparticle_t *p = R_SpawnParticle(); if (!p) return;
     float const scaled_sizes[3] = {
         ctx->emitter->ParticleScaling[0] * ctx->scale,
         ctx->emitter->ParticleScaling[1] * ctx->scale,
@@ -157,13 +184,10 @@ static void mdx_spawn_particle(void *raw) {
     uint32_t const total = cols * rows;
 
     p->org = Matrix4_multiply_vector3(ctx->matrix, &pivoted);
-    /* Variation is a fractional speed jitter (e.g. 0.02..0.39), not an additive velocity offset. */
-    p->vel = Vector3_scale(&world_dir, ctx->speed * (1.0f + rv * ctx->varia));
+    p->vel = Matrix4_multiply_vector3(&orientation_matrix, &velocity);
     p->accel = (vec3_t){ 0, 0, -ctx->grav * ctx->scale };
-    if (ctx->emitter->node.flags & MDLXNODE_XYQuad) {
-        p->quad_right = Matrix4_multiply_vector3(&orientation_matrix, &(vec3_t){1, 0, 0});
-        p->quad_up = Matrix4_multiply_vector3(&orientation_matrix, &(vec3_t){0, 1, 0});
-    }
+    p->quad_right = axes[0];
+    p->quad_up = axes[1];
     p->lifespan = ctx->life; p->time = 0;
     p->midtime = (uint8_t)MIN(255.0f, MAX(0.0f, ctx->emitter->Time * 255.0f + 0.5f));
     p->texture = MDLX_GetTexture(ctx->model, ctx->team_id, ctx->emitter->TextureID, ctx->emitter->ReplaceableId, NULL, 0);
@@ -179,13 +203,14 @@ static void mdx_spawn_particle(void *raw) {
     p->color[2] = MDLX_GetEmitterColor(ctx->emitter, 2);
     R_EncodeParticleSize(p, scaled_sizes);
     mdx_apply_uv_phases(p, &ctx->emitter->LifeSpanUVAnim, &ctx->emitter->DecayUVAnim, total);
-    if (ctx->emitter->FrameFlags == BZ_MDX_PARTICLE_BOTH) {
+    if (shape == BZ_MDX_PARTICLE_BOTH && head) {
         cparticle_t *tail = R_SpawnParticle();
         if (tail) { cparticle_t *next = tail->next; *tail = *p; tail->next = next; p = tail; }
         else return;
     }
-    if (ctx->emitter->FrameFlags != BZ_MDX_PARTICLE_HEAD) {
+    if (shape != BZ_MDX_PARTICLE_HEAD) {
         p->tail = Vector3_scale(&p->vel, ctx->emitter->TailLength);
+        p->quad_right = p->quad_up = (vec3_t){0}; /* a tail is a streak whatever the XY quad flag says */
         mdx_apply_uv_phases(p, &ctx->emitter->TailUVAnim, &ctx->emitter->TailDecayUVAnim, total);
     }
 }
