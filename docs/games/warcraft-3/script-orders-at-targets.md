@@ -88,7 +88,7 @@ A shot at the ground uses the weapon's cooldown as a shot at a unit does
 | a Mortar Team (cooldown 3.5 s) on `attackground` | a hit every 3.50 s |
 | its `attack`, then `attackground` after the hit | the next hit 3.50 s after that one |
 | its `attackground`, then `attack` after the hit | the next swing 3.5 s after the shot began |
-| a Meat Wagon's (cooldown 4 s) `attack`, then `attackground` after the hit | the next hit 4.00 s after that one |
+| the same from a Meat Wagon (cooldown 4 s), a Demolisher (4.5 s) and a Glaive Thrower (3.5 s) | 4.00, 4.50 and 3.50 s |
 | either order, then `attackground` before the shot is out | the shot starts anew with the new order |
 
 Ours kept a wait of its own for the ground, which a new order cleared: the Mortar Team hit every 4.50 s, and 2.50 s after
