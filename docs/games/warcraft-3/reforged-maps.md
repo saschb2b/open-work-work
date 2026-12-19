@@ -116,8 +116,8 @@ of a map slot's controller. See `wc3_player_teams.*`.
   runs trigger conditions synchronously (`G_UnitEnteredWorldNow`, `jass_calltriggerevent_now`), each engine filter and trigger
   condition runs in its own error boundary (`jass_evaluatecode_event`, `jass_evaluateeventfilter`). A runtime error in
   one trigger ends only that trigger evaluation instead of skipping later `EnterRegion` triggers (such as Footmen
-  Frenzy's `FFPollers__OnEnter` Hero XP registry) or unwinding `CreateUnit`'s caller. Trained units exiting a producer
-  also call `G_UnitEnteredWorld` (`s_train.c`). Test: `wc3_event_isolation_xp.*`.
+  Frenzy's `FFPollers__OnEnter` Hero XP registry) or unwinding `CreateUnit`'s caller. [Every other new
+  unit](trigger-events.md#region-enter-of-a-new-unit) goes the same way. Test: `wc3_event_isolation_xp.*`.
 - **Argument errors** name the native and the innermost script function:
   `invalid native argument: expected jasstype_integer (Player in Bad)`; `?` for the native means the VM checked the
   value itself, for example an array index.

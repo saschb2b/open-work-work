@@ -2756,7 +2756,7 @@ struct edict_s {
     uint32_t unit_color;   // WC3_UNIT_COLOR_OVERRIDE_FLAG | playercolor; zero uses owner color
     int32_t user_data;     /* SetUnitUserData script scratch; no gameplay consumer reads it yet */
     bool reposition_pending; /* a script moved it; re-check pathing after the script ends */
-    bool enter_world_pending; /* just created: the next step reports it as entering its regions */
+    uint8_t arrival; /* unitArrival_t: what a new unit's region and range triggers still owe (script/region_arrival.c) */
     vec2_t old_origin; /* prior event sample: region/proximity events also track teleports, independent of travel */
     component_t *components; /* optional records owned by this edict */
     movement_t *movement; /* non-null while a travel operation owns routing scratch */

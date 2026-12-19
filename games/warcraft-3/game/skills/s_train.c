@@ -518,8 +518,9 @@ static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
     G_SetUnitFoodMade(unit, unit->data.UnitBalance->foodMade);
     unit->stand(unit);
     G_InvalidateUnitShortcutsForUnit(unit);
-    /* Trained units enter the world here (leaving the hidden queue), so region-enter triggers see them as in retail. */
-    G_UnitEnteredWorld(unit);
+    /* 1.29.2 makes the unit here, so it enters its regions before the train-finish event. It entered them on the next
+     * step. Not by the mark: a trainee queued in an older save has none. */
+    G_UnitEnteredWorldNow(unit);
     return true;
 }
 
