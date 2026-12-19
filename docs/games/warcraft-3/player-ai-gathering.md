@@ -164,13 +164,36 @@ flat map replace all trees and eight workers between passes. Compare by pass, ke
 in place for a whole number of native frames. All 316 layouts agreed, including overlapping stands,
 arcs on all four sides, cutoff ties and two sets of random positions on the 64 grid.
 
-**Partial refill (#2725).** The original Plunder Isle refill resumes at slot six and gives T5, T8, T7, N1,
-T2, N2, T6, T3 on both engines. A separate control moves the hall to (0,0), kills T4 and T1 at 0.5 s
-and adds N1 at (-512,0) and N2 at (640,0). At 1 s retail gives T6, T8, T7, N1, T2, N2, T3, T5.
-Starting a fresh search on the surviving stand gives a different order. In 21 independent eight-tree
-layouts with two replacements, filling dead slots in enumeration order and retaining survivors'
-original scores before sorting reproduced all 21 retail lists. The engine rebuilds the scores on
-refill. The town save record keeps the tree identities, spawn times and cursor only.
+**Refill (#2725).** Every pass first fills the slots that hold no living tree. Measured on the flat map, the hall at
+(0,0): a random stand with eight new Peasants, then some trees gone, others new and eight more Peasants a second
+later. 1.29.2's rule:
+
+- The list always has eight slots. One that never held a tree has the trip 0, so it sorts first. A stand of four
+  therefore takes slots five to eight, and new trees join it although none is gone.
+- A listed tree keeps the trip measured when it joined. Trees outside the list, left out earlier or new, come in
+  enumeration order. Each takes the first slot without a living tree. With none left it displaces the first farthest.
+- Then the whole list is sorted again, a slot left over by the trip of the tree it held. The turn goes on at the same
+  slot number. When nothing joined, nothing moves.
+
+| Stands | Trees first, gone, new | Both passes agree |
+|---|---|---|
+| 60 | 8, 1 to 4, 0 to 3 | all 54 with a newcomer, 4 of 6 without (6 of 60 with the fresh ranking) |
+| 60 | 18, 3 to 12, 0 to 3 | all |
+| 60 | 5, 3 to 5, 0 to 3 | all 54 with a newcomer, none of 6 without |
+| 60 | 4, 0 to 3, 1 to 3 | all |
+
+Every stand starts where the turn of the one before ended, so a pass that counts differently shifts all later rows.
+The rows that differ are stands where nothing can join, see below. `tree-refill.j` in `tools/parity/probes/` repeats
+twelve stands on Plunder Isle.
+
+The original Plunder Isle refill (`treectlrefill`) resumes at slot six and gives T5, T8, T7, N1, T2, N2, T6, T3. With
+the hall at (0,0) 1.29.2 gives T6, T8, T7, N1, T2, N2, T3, T5. The town's save record keeps each slot's tree, spawn
+time and trip, and the turn.
+
+**Nothing can join.** In 66 stands with gone trees and no other within range, 1.29.2 still sent workers to some of the
+gone ones. In slot order it skips the first gone tree and each one with a living tree behind it. Gone trees at the end
+of the list keep their turn: of 8 2 6 1 7 4 (3) (5) with 3 and 5 gone, 5 got a worker. Ours skips them all
+([#2998](https://github.com/saschb2b/open-work-work/issues/2998)). It takes two trees gone within one second to see it.
 
 Three more runs (`treectlring`, `treectlring8a`, `treectlring8b` in `build/probe/run.py`) placed trees exactly 640
 from the hall, where a min-heap built by insertion never swaps:
@@ -227,7 +250,7 @@ Tests: `t_bot_newest_worker.c`. A computer's build order goes to its newest free
 ## Tests And Checks
 
 - `python3 tools/oww.py test wc3-engine 'wc3_ai_tree*'` covers the radius, ties, map placement order,
-  startup and delayed passes, the cursor, dead slots and the Plunder Isle refill.
+  startup and delayed passes, the cursor, dead slots and refills (`t_ai_tree_refill.c`, rows of 1.29.2).
 
 - `python3 tools/oww.py test wc3-engine 'wc3_bot_harvest_races.*'` (`t_bot_harvest_races.c`): a Necropolis with a
   Haunted Mine, three Acolytes and Ghouls, a Tree of Life with an Entangled Mine and five Wisps, the natives through

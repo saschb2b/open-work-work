@@ -20,6 +20,45 @@ The issued point retained for the callback is the authoritative point accepted b
 
 Rally-point changes are also point orders when a point rally target is accepted. They remain immediate producer metadata rather than movement FIFO work, but their issued-point event is still authored at acceptance time.
 
+### A player's walk
+
+A player's own walk is a point order like any other ([#3004](https://github.com/saschb2b/open-work-work/issues/3004)).
+1.29.2, played by `tools/parity/probes/input-order-events.j` with `input-order-events.txt` (both the unit's and the
+player's event fire each time):
+
+| Input | Order | Point |
+|---|---|---|
+| Right click on the ground or the minimap, one unit or a group | `smart` | the click, the same for every unit of the group |
+| Right click into trees, on foot or flying | `smart` | the click, not where the unit ends up standing |
+| The same right click again | `smart` | a second event |
+| Right click behind Shift, into trees too | `smart` | fires when the leg starts |
+| Move button, then a click | `move` | the click |
+| Attack or Patrol button, then a click | `attack`, `patrol` | the click; a Patrol waits behind Shift too |
+
+`GetUnitCurrentOrder` reads the order inside the event and until the unit arrives. A patrol reads 851990 inside its
+event and 851991 after it. `S_MoveSmartClick` (right click) and `move_selectlocation` (Move button) both go through
+`S_MovePlayerGroupOrder`, which gives every unit its slot and issues it with `unit_issue_point_order`. Before, a walk
+that did not wait behind Shift was started there directly: no event, a current order of 0, and a Demon Hunter clicked
+away during Metamorphosis left at once instead of after it ([order queue](order-queue.md)).
+
+### The Move and Patrol buttons on a unit
+
+The same scene with `input-order-targets.txt`:
+
+| Clicked | Move | Patrol |
+|---|---|---|
+| A friendly unit | target `move`, follows it | target `patrol`, follows it |
+| An enemy unit | target `move`, follows it | point `patrol` at the click |
+| A building, own or enemy | target `move`, over on arrival | point `patrol` at the click |
+| A tree, an item | point `move` at the click | point `patrol` at the click |
+| The unit itself, alone | point `move` at the click | point `patrol` at the click |
+| One of the selected group | target `move` for all; that one stays where it is | not measured, as Move |
+
+`S_FollowClick` (`skills/s_follow_click.c`) decides. What it does not follow sets `menu_t.ground_click`, and `select`
+falls back to the point the client sends along with every clicked entity (`select N [queue] at X Y`). Attack clicked on
+the only unit ordered does the same. Both buttons had no target at all before: the units walked to the ground behind
+the one they were to follow. Tests: `wc3_player_move_orders.*`, `wc3_morph_order_wait.a_right_click_*`.
+
 ## Building placement
 
 A successful construction placement is a point order even though it does not pass through ordinary Move/Attack point-order dispatch. Immediate shared callers use `G_IssueBuildOrder()`. Player Shift-placement uses `G_IssueUnitBuildOrder()`, which either starts the build immediately or appends it to the worker FIFO. An order that starts at once publishes the issued-point event when the snapped construction destination is accepted. A Shift-queued one publishes it when the entry starts (`CAbilityBuild` at `A_QUEUE_ORDER_START`), as 1.29.2 does.

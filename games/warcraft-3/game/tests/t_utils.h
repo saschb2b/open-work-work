@@ -46,6 +46,12 @@ typedef struct {
 void test_wood_passes(testWood_t layout, vec2_t shift, uint32_t const *want);
 void test_placed_trees(float const spots[12][2], uint32_t const *want);
 void test_tree_refill(vec2_t offset, bool delayed, uint32_t const *want);
+/* A stand whose trees `dead` (bit per spot) are gone by the second wood pass, the spots from `stand` on new then. */
+typedef struct {
+    float const (*spots)[2];
+    uint32_t stand, count, dead;
+} testRefill_t;
+void test_tree_refills(testRefill_t run, uint32_t const *first, uint32_t const *second);
 void test_tree_orders(float const spots[8][2], uint32_t const *want, uint32_t count);
 void test_train_passes(cstring_t script, uint32_t interval_ms);
 bool run_test_jass(cstring_t src);

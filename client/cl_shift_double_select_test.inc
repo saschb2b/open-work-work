@@ -48,6 +48,7 @@ TEST(client_input, shift_double_click_uses_second_click_modifier_and_viewport) {
     input = (__typeof__(input)){ .focus = true };
     cl.viewDef.viewport = (rect_t){ .x = 0.1f, .y = 0.2f, .w = 0.5f, .h = 0.6f };
     re.TraceEntity = CL_TestSelectEntity;
+    re.TraceLocation = CL_TestNoLocation;
     re.EntitiesInRect = CL_TestEntitiesInRect;
     re.GetWindowSize = CL_TestWindowSize;
     Cvar_Set("cl_selection_limit", "64");

@@ -14,7 +14,7 @@ Current scope is intentionally narrow:
   per-unit override across type rebinds.
 - `SetWaterBaseColor` is implemented separately through the scene water-color contract; see [Water Base Color](water-base-color.md).
 - JASS `texttag` / `SetTextTagColor` store registry state and publish generic keyed texttag presentation updates ([multiboard-and-texttag.md](multiboard-and-texttag.md)).
-- Gameplay visibility/detection remains independent from vertex alpha. Shadow Meld and active gameplay invisibility reuse the same per-client tint transport for owner/shared-vision presentation; the recipient tint multiplies authored alpha by a documented approximate fade/ghost opacity.
+- Gameplay visibility/detection remains independent from vertex alpha. Shadow Meld and active gameplay invisibility reuse the same per-client tint transport for owner/shared-vision presentation; the recipient tint multiplies authored alpha by the [measured fade](#faded-units-and-their-portraits).
 
 ## Data Flow
 
@@ -52,7 +52,45 @@ When a full tint section is received, active client entities are first returned 
 
 ## Opaque MDX Layers
 
-The Warcraft III MDX renderer already supports fading models whose authored layers are normally `None` or `AlphaKey`. When the instance alpha is below `1.0`, those layers use standard source-alpha blending and disable depth writes for the translucent pass. `SetUnitVertexColor`, Shadow Meld, and gameplay invisibility presentation reuse that existing path; none introduces a second fade renderer. Shadow Meld eases the friendly alpha multiplier from `1.0` to `0.35` over its 1.5-second gameplay fade using smoothstep (`t*t*(3-2*t)`). Other active invisibility uses the [measured multiplier of 0.5](invisibility.md#how-translucent-the-owner-sees-it). Shadow Meld's curve and end alpha are presentation approximations, not recovered retail constants.
+The Warcraft III MDX renderer already supports fading models whose authored layers are normally `None` or `AlphaKey`. When the instance alpha is below `1.0`, those layers use standard source-alpha blending and disable depth writes for the translucent pass. `SetUnitVertexColor`, Shadow Meld, and gameplay invisibility presentation reuse that existing path; none introduces a second fade renderer.
+
+## Faded units and their portraits
+
+Measured 2026-12-19 in 1.29.2 ([#2943](https://github.com/saschb2b/open-work-work/issues/2943)) with
+`tools/parity/probes/portrait-fade.j`. Its units are plain white squares on black ground, and their portraits a white
+square before a green wall, so a colour on screen is the tint. **The portrait always had the body's colour**, whatever
+made it:
+
+| State | What its owner sees, R G B of 255 | Opacity |
+|---|---|---|
+| `SetUnitVertexColor` alpha 128 | 126, 126, 126 | half |
+| Permanent Invisibility (`Apiv`, also an ally's), Ghost (`Agho`), Invisibility, Wind Walk, Shadow Meld | 126, 126, 126 | half |
+| Banish, the ethereal Spirit Walker | 94, 189, 62 over a wall of 126 | half, tint 0.75, 1, 0.5, [added](ghost-draw.md) |
+| Permanent Invisibility and Banish at once | as Banish alone | half, not a quarter |
+| An illusion of one's own | 19, 95, 254 | whole |
+| Phase Shift | nothing, body and portrait | none |
+
+The fades run evenly from whole to half:
+
+| State | Time |
+|---|---|
+| Permanent Invisibility | its transition (`Dur1`, 2 s), and invisible at the end of it; back at once when the ability goes |
+| Wind Walk | 0.6 s (`DataA`), and invisible only at the end of it |
+| Invisibility (the spell) | at once |
+| Shadow Meld | 1.5 s after a walk at night, 2.5 s as night falls, 2.5 s back at dawn |
+
+`G_UnitTint` (`world/unit_tint.c`) holds these rules for both the datagram's tints and the portrait
+([how the portrait follows](unit-portraits.md#implementation-contracts)). Two differences are left. A state's tint
+replaces the script's colour in 1.29.2 (alpha 64 and then `Apiv` gave half, 128, 128, 255, 200 and then Banish gave
+Banish's plain tint), and ours multiplies them. Our Wind Walk is at half from its first moment.
+
+To repeat it (the second line films 1.29.2, the third shoots ours):
+
+```sh
+python3 tools/parity/probes/portrait-fade.py build/parity/portrait-fade.w3x
+python3 tools/oww.py retail "$PWD/build/parity/portrait-fade.w3x" --result portrait-fade.txt --timeout 200 --video build/fade.mkv
+python3 tools/oww.py shot "Maps/portrait-fade.w3x" --home "$PWD/build/home" --do "wait 4; shot a; wait 4; shot b"
+```
 
 ## Persistence
 
@@ -63,7 +101,8 @@ The Warcraft III MDX renderer already supports fading models whose authored laye
 Automated coverage is provided without retail assets:
 
 - `wc3_api.set_unit_vertex_color_publishes_clamped_rgba` checks JASS argument consumption, clamping, alpha zero, and WC3 datagram publication;
-- `wc3_save.field_vertex_tint_round_trip` checks persistence.
+- `wc3_save.field_vertex_tint_round_trip` checks persistence;
+- `wc3_tint_fades.*`, `wc3_shadowmeld.*` and `wc3_portrait_anim_tint.*` check the states' tints, fades and portraits.
 
 Manual map check:
 

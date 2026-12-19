@@ -47,7 +47,6 @@
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
-#define BOT_TOWN_TREES 8 // trees; 1.29.2's woodcutting list of a computer town held 8 in every probe (#1226); bounds botTown_t.trees
 #define MAX_JASS_DIALOG_TEXT 512 // bytes; bounds retained dialog messages; used by save and UI serialization
 #define MAX_JASS_DIALOG_BUTTON_TEXT 192 // bytes; bounds retained choice labels; used by save and UI serialization
 #define MAX_JASS_DIALOG_UI_BUTTONS 12 // buttons; stock template has no scrolling container; excess choices are logged
@@ -241,6 +240,7 @@ typedef struct {
     uint32_t ability_item_spawn_time;
     bool supports_order_queue; /* active target mode accepts Shift chaining */
     bool order_queued;         /* transient modifier for the current target callback */
+    bool ground_click;         /* on_entity_selected refused this entity: the click is one on the ground under it */
     bool order_queue_chained;  /* successful Shift target keeps this mode armed until Shift release */
     bool ability_off;          /* command-card separate-off variant selected for this dispatch */
     edict_t *dragged_item;      /* transient inventory item carried by the cursor for a drop order */
@@ -3125,20 +3125,6 @@ typedef struct {
     bool build_accepted;
 } botExpansion_t;
 
-/* One AI town of a player (bot_t.towns; g_bot.c and the town natives of api_ai.h). Its index is the town id of
- * common.ai and never changes. A town is the place a hall stood on first and outlives that hall: the site keeps its
- * mine, its units and its build centre, so the script can ask for a hall there again after loading. */
-typedef struct {
-    vec2_t origin; /* the hall's position, as last seen standing */
-    edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
-    uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
-    /* The woodcutting list (G_BotNextTree): filled at the town's first wood pass and kept, its woodcutters sent to
-     * its slots in turn. tree_spawn holds each tree's spawn_time, so a freed and reused edict is not taken for it. */
-    edict_t *trees[BOT_TOWN_TREES];
-    uint32_t tree_spawn[BOT_TOWN_TREES];
-    uint32_t ntrees, nexttree; /* slots in use; the slot the next woodcutter goes to */
-} botTown_t;
-
 /* AI policy switches queried by acquisition, economy and captain decisions. */
 typedef enum {
     BOT_TARGET_HEROES    = 1 << 0,
@@ -3601,7 +3587,6 @@ vec2_t G_BotExpansionPosition(player_t *);
 uint32_t G_BotMinesOwned(player_t *);
 uint32_t G_BotGoldOwned(player_t *);
 uint32_t G_BotProduce(player_t *, int32_t, uint32_t, int32_t);
-bool G_BotTrainBusy(player_t *, uint32_t, int32_t);
 bool G_BotUpgrade(player_t *, uint32_t);
 void G_BotStopGathering(player_t *);
 void G_BotClearHarvest(player_t *);
@@ -3783,7 +3768,8 @@ void G_PlayerColorNameAs(gameClient_t const *client, gameClient_t const *viewer,
 bool G_PauseReferee(gameClient_t const *client);
 bool G_RejoinPause(gameClient_t const *client, playerConnection_t state);
 bool G_PauseAllowed(gameClient_t const *client);
-bool G_PauseRefuses(edict_t const *ent, cstring_t command);
+bool G_PauseRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]);
+bool G_ControlRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]);
 void G_PauseGame(edict_t *ent);
 void G_ResumeGame(edict_t *ent);
 void G_PauseFlushMessages(void);
@@ -5329,6 +5315,7 @@ void cannibalize_think(edict_t *);
 void possession_two_think(edict_t *);
 void lsh_think(edict_t *);
 bool move_selectlocation(edict_t *, vec2_t const *);
+bool S_MoveSmartClick(edict_t *clent, vec2_t const *location); /* a right click on the ground */
 bool move_should_arrive(edict_t *, float);
 uint32_t move_goal_generation(edict_t const *);
 float move_settle_distance(edict_t *);

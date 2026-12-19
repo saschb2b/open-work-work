@@ -45,6 +45,8 @@ KEYS = {"escape": ("Escape", "Escape"), "return": ("Return", "Return"), "enter":
         "end": ("End", "End"), "pageup": ("PageUp", "Prior"), "pagedown": ("PageDown", "Next"),
         "up": ("Up", "Up"), "down": ("Down", "Down"), "left": ("Left", "Left"), "right": ("Right", "Right"),
         **{f"f{n}": (f"F{n}", f"F{n}") for n in range(1, 13)},
+        # The number pad. Its digits need NumLock, which starts off on both: `key numlock` first.
+        **{f"kp{n}": (f"Keypad {n}", f"KP_{n}") for n in range(10)}, "numlock": ("Numlock", "Num_Lock"),
         **{c: (c, c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"}}
 MODS = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L"}
 # verb -> (arguments, engines, help). Arguments: int ints, wait one time, key one combination, name one shot name,

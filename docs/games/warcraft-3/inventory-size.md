@@ -73,7 +73,7 @@ draws and hit-tests there.
   (`CargoBackdrop`) as its socket, so empty slots read as slots.
 - The panel is game-authored layout (`svc_layout` frames); the client draws whatever rects it is sent. The wire format
   and `BZ_PROTOCOL_VERSION` are unchanged.
-- Slots 7 to 12 have no hotkey: retail binds the six numpad keys to slots 1 to 6.
+- Slots 7 to 12 have no key. The number pad uses slots 1 to 6 ([item keys](item-keys.md)).
 
 ## Saves and game caches
 

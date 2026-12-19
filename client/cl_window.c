@@ -1691,7 +1691,7 @@ bool CL_WindowKeyEvent(int key, uint32_t mods) {
             /* Printable keys belong to the focused edit control, not to
              * button hotkeys (for example Save/Load's A, S and D). SDL's
              * subsequent TEXTINPUT event inserts the actual character. */
-            if (key >= 32 && key <= 126) return true;
+            if ((key >= 32 && key <= 126) || (key >= K_KP_0 && key <= K_KP_9)) return true;
         }
     }
     /* Quake II pops the active menu on Escape. Dismiss locally first, then
@@ -1889,5 +1889,21 @@ TEST(client_windows, escape_back_asks_the_game_and_keeps_the_window) {
     T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
     T_ASSERT(!CL_WindowById(7u));
     cl_windows.first = old_first, cl_windows.last = old_last, cl_windows.focus = old_focus;
+}
+
+/* A 7 typed on the number pad goes into the box, as its SDL_TEXTINPUT does; it must not also use an item (#2961). */
+TEST(client_windows, an_edit_box_keeps_the_number_pads_digits) {
+    clientWindow_t *old_first = cl_windows.first, *old_last = cl_windows.last, *old_focus = cl_windows.focus;
+    clientWindow_t *old_edit = cl_windows.edit_window;
+    uint32_t const old_frame = cl_windows.edit_frame;
+    clientWindow_t box = { .id = 8u, .num_edit_values = 1, .edit_values = { { .frame = 3 } } };
+
+    cl_windows.first = cl_windows.last = cl_windows.focus = &box;
+    cl_windows.edit_window = &box, cl_windows.edit_frame = 3;
+    T_ASSERT(CL_WindowKeyEvent('7', 0));
+    T_ASSERT(CL_WindowKeyEvent(K_KP_7, 0));
+    T_ASSERT(!CL_WindowKeyEvent(K_F8, 0));
+    cl_windows.first = old_first, cl_windows.last = old_last, cl_windows.focus = old_focus;
+    cl_windows.edit_window = old_edit, cl_windows.edit_frame = old_frame;
 }
 #endif

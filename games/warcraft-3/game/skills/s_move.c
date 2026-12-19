@@ -19,6 +19,7 @@
 #include "s_move_idle.h"
 #include "../core/g_footprint.h"
 #include "../script/region_walk.h"
+#include "../units/point_order.h"
 #include "../units/stock.h"
 
 /* With move-time collision (block-and-slide), "blocked" now means the unit
@@ -3702,15 +3703,6 @@ static void ai_follow_walk(edict_t *ent) {
     }
 
     ent->goalentity = target;
-    if (follow_can_auto_attack(ent) && G_ShouldAcquireThisFrame(ent)) {
-        edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
-        /* follow-enemy.j: an armed Footman keeps Move on its enemy even inside acquisition range. */
-        if (enemy && enemy != target) {
-            order_attack(ent, enemy);
-            return;
-        }
-    }
-
     /* Fix (#1571): a follow of a unit walks to where the unit stood at its last look, not to where it is. Looks come
      * every FOLLOW_LOOK_MSEC from the order and take the unit's place only when it stands
      * in another FOLLOW_SQUARE than at the last one. The follower trailed every frame at its line, 362 from a walking
@@ -3730,7 +3722,22 @@ static void ai_follow_walk(edict_t *ent) {
     standing = G_AnimationHasPrimary(ent->animation, "stand");
     if (distance <= follow_range) {
         G_FreeMovement(ent);
+        if (G_UnitIsStructure(target)) {
+            /* A building goes nowhere: 1.29.2's order to it is over on arrival (input-order-targets.txt, #3004). */
+            ent->orders->follow_target = NULL;
+            ent->orders->follow_target_spawn_time = 0;
+            ent->goalentity = NULL;
+            unit_stand(ent);
+            return;
+        }
         if (!standing) unit_setanimation(ent, "stand");
+        /* Fix (#2982): only beside its leader. 1.29.2's Footman on its way to one walked past the enemy that hit it
+         * from 150 behind; standing there it struck back (hit-on-errand.j). It left its way for any enemy in range. */
+        if (follow_can_auto_attack(ent) && G_ShouldAcquireThisFrame(ent)) {
+            edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
+            /* follow-enemy.j: an armed Footman keeps Move on its enemy even inside acquisition range. */
+            if (enemy && enemy != target) order_attack(ent, enemy);
+        }
         return;
     }
 
@@ -4404,17 +4411,20 @@ void order_move(edict_t *self, edict_t *target) {
     unit_setanimation(self, "stand");
 }
 
-/* A player's group move or attack-move ("move" or "attack") to a point: every selected unit that can walk gets its
- * slot round the point, and the group walks in formation while the player's preference says so. 1.29.2 treats both
+/* A player's group move or attack-move ("smart", "move" or "attack") to a point: every selected unit that can walk gets
+ * its slot round the point, and the group walks in formation while the player's preference says so. 1.29.2 treats both
  * orders alike (#792): an attack-moving group walked at its slowest member's speed and ended in the move's slots. A
- * move's walk shares one route field to the point; the attack-move goes through the ordinary point order. */
+ * group's move shares one route field to the point.
+ * Fix (#3004): a move that did not wait behind Shift walked the unit here and skipped the point order, so it raised no
+ * issued-order event, GetUnitCurrentOrder read 0 on the way and a transforming unit set off at once. 1.29.2 issues
+ * every player's walk as an order with the click as its point (input-order-events.j). */
 bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order) {
     edict_t *units[MAX_SELECTED_ENTITIES];
     moveSlot_t reserved[MAX_SELECTED_ENTITIES];
     vec2_t center;
     bool issued = false;
     uint32_t num_units = move_collect_selected(clent->client, units, MAX_SELECTED_ENTITIES, &center);
-    bool const direct = !clent->client->menu.order_queued && !strcmp(order, "move");
+    bool const queued = clent->client->menu.order_queued;
     edict_t *route_waypoint;
 
     if (num_units == 0) {
@@ -4437,7 +4447,7 @@ bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t or
         group_id = ++level.next_group_move_id;
         if (!group_id) group_id = ++level.next_group_move_id;
     }
-    route_waypoint = direct ? Waypoint_add(location) : NULL;
+    route_waypoint = num_units > 1 && !queued && strcmp(order, "attack") ? Waypoint_add(location) : NULL;
 
     FOR_LOOP(i, num_units) {
         edict_t *ent = units[i];
@@ -4463,39 +4473,27 @@ bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t or
             CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
         }
         reserved[i] = (moveSlot_t){ target, ent->collision };
-        if (!direct) {
-            /* Queued units may reach this leg at different times, so retain the
-             * resolved per-unit slot and speed in the unit's own FIFO. */
-            if (G_IssueGroupPointOrder(ent, order, &target, clent->client->menu.order_queued,
-                                       clent->client->ps.number, group_speed,
-                                       group_id, location)) {
-                issued = true;
-            }
-        } else {
-            edict_t *waypoint = Waypoint_add(&target);
-            waypoint->route->shared_goal = route_waypoint;
-            G_ClearUnitOrderQueue(ent);
-            ent->orders->holding_position = false;
-            order_move(ent, waypoint);
-            G_CreepGuardExplicitOrder(ent);
-            ent->movement->group_speed = group_speed;  /* after order_move, which resets it */
-            ent->movement->group_move_id = group_id;
-            ent->movement->group_goal = *location;
-            ent->movement->group_speed_checked = false;
-            S_UnitAbilityOrderAccepted(ent, "move");
-            issued = true;
-        }
+        /* Queued units may reach this leg at different times, so retain the
+         * resolved per-unit slot and speed in the unit's own FIFO. */
+        issued |= unit_issue_point_order(ent, order, &MAKE(pointOrderParams_t, .point = &target, .queue = queued,
+            .issuer_player = clent->client->ps.number, .group_speed = group_speed, .group_move_id = group_id,
+            .group_goal = location, .shared_route = route_waypoint));
     }
     return issued;
 }
 
-/* Handle a right-click move command from the client: the group's move, and a move-confirmation effect back to the
- * commanding client (svc_temp_entity / TE_MOVE_CONFIRMATION). */
-bool move_selectlocation(edict_t *clent, vec2_t const *location) {
-    bool const issued = S_MovePlayerGroupOrder(clent, location, "move");
+/* A player's walk to a point: the group's move, and a move-confirmation effect back to the commanding client
+ * (svc_temp_entity / TE_MOVE_CONFIRMATION). */
+static bool move_player_walk(edict_t *clent, vec2_t const *location, cstring_t order) {
+    bool const issued = S_MovePlayerGroupOrder(clent, location, order);
     if (issued) G_SendPointConfirmation(clent, location, false);
     return issued;
 }
+
+/* The Move button's click issues "move", a right click on the ground or the minimap "smart", as 1.29.2's do (#3004). */
+bool move_selectlocation(edict_t *clent, vec2_t const *location) { return move_player_walk(clent, location, "move"); }
+
+bool S_MoveSmartClick(edict_t *clent, vec2_t const *location) { return move_player_walk(clent, location, "smart"); }
 
 /* GroupPointOrder's move and attack (1.29.2 measured on a flat map, docs/games/warcraft-3/group-order-spread.md, #682):
  * the group stands in move_setup_formation's grid, walks at its slowest member's speed, and every unit's issued point,
@@ -4547,8 +4545,11 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
     return any;
 }
 
+static bool move_selecttarget(edict_t *clent, edict_t *target) { return S_FollowClick(clent, target, "move"); }
+
 BZ_COMMAND_PROC(AbilityMove) {
     UI_AddCancelButton(clent);
+    clent->client->menu.on_entity_selected = move_selecttarget;
     clent->client->menu.on_location_selected = move_selectlocation;
     clent->client->menu.supports_order_queue = true;
 }

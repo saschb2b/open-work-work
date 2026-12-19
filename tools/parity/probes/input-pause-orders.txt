@@ -1,0 +1,8 @@
+# The script of input-pause-orders.j at 1024x768. Each stage pauses about 1.1 s after its line, for about 4.4 s.
+wait 2; key numlock
+console s1; wait 8
+console s2; wait 2.5; rclick 300 250; wait 0.5; key h; wait 0.5; shot a-paused; wait 3.5; rclick 300 250; wait 1.5
+console s3; wait 2.5; key f1; wait 0.5; drag 350 200 700 500; wait 0.5; shot b-paused; wait 3.5; key f1; wait 1.5
+console s4; wait 2.5; key kp7; wait 0.5; shot c-paused; wait 4; key kp7; wait 1.5
+console s5; wait 2.5; key escape; wait 0.5; shot d-paused; wait 4; key escape; wait 1.5
+wait 1

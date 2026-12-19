@@ -841,7 +841,7 @@ CLIENTCOMMAND(IdleWorker) {
 
 void CMD_CancelCommand(edict_t *ent) {
     edict_t *producer;
-    if (ent && ent->client && ent->client->ps.client_ui_state == CLIENT_UI_CINEMATIC) {
+    if (ent && ent->client && (ent->client->no_control || ent->client->ps.client_ui_state == CLIENT_UI_CINEMATIC)) {
         /* Escape skips the cinematic before it can cancel unrelated gameplay work. On a co-op seat only the host's
          * does: a guest's skipped the scene the host was watching (#2137). */
         if (!G_CinematicSkipRefused(ent)) G_PublishEndCinematicForHumans(ent, false);
@@ -911,9 +911,12 @@ CLIENTCOMMAND(Select) {
         /* Fix (#2208): a target command took any entity number, seen or not; it takes what the player was sent. */
         if (entity_argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !(target = G_ClickTarget(client, number))) return;
         client->menu.order_queued = queued;
+        client->menu.ground_click = false;
         accepted = client->menu.on_entity_selected(clent, target);
-        /* Retail 1.29.2 (#2797): a rejected entity click on a walkable bridge falls back to the traced deck point. */
-        if (!accepted && have_click_point && G_DestructableIsWalkable(target) && client->menu.on_location_selected)
+        /* Retail 1.29.2 (#2797): a rejected entity click on a walkable bridge falls back to the traced deck point, and
+         * one on what the command takes for ground (Move on a tree, #3004) to the ground under the cursor. */
+        if (!accepted && have_click_point && client->menu.on_location_selected &&
+            (client->menu.ground_click || G_DestructableIsWalkable(target)))
             accepted = client->menu.on_location_selected(clent, &click_point);
         client->menu.order_queued = false;
         /* Warsmash keeps a target command armed while Shift is held so the
@@ -1229,6 +1232,13 @@ CLIENTCOMMAND(Smart) {
             }
             if (queued && !G_DestructableAcceptsSmartAttack(ent, target)) continue;
         }
+        /* Behind Shift nothing asks the order's target yet, so a tree waited as one for a unit that gathers no wood and
+         * was dropped when its turn came: 1.29.2 walks to the click then too (#3004). */
+        if (queued && target->targtype == TARG_TREE && !S_HarvestGathers(ent, RETURN_RESOURCE_LUMBER) &&
+            G_SmartTreeWalk(ent, target, &walk)) {
+            walked = issued = true;
+            continue;
+        }
         if (G_IssueSmartWidgetClick(ent, target, queued, client->ps.number, &targeted)) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = true;
@@ -1243,7 +1253,7 @@ CLIENTCOMMAND(Smart) {
     if (!issued && have_click_point && G_DestructableIsWalkable(target)) {
         bool const old_queued = client->menu.order_queued;
         client->menu.order_queued = queued;
-        issued = move_selectlocation(clent, &click_point);
+        issued = S_MoveSmartClick(clent, &click_point);
         client->menu.order_queued = old_queued;
     }
     if (issued) {
@@ -1303,7 +1313,7 @@ CLIENTCOMMAND(SmartPoint) {
     if (non_rally) {
         bool const old_queued = client->menu.order_queued;
         client->menu.order_queued = queued;
-        if (move_selectlocation(clent, &loc)) issued = true;
+        if (S_MoveSmartClick(clent, &loc)) issued = true;
         client->menu.order_queued = old_queued;
     }
     if (rally || issued) {
@@ -2227,7 +2237,10 @@ CLIENTCOMMAND(Inventory) {
         return;
     }
 
-    ent = G_GetInventoryInteractionUnit(client);
+    /* Beside a selected shop the customer's items are only shown (UI_SendInventoryLayer). The number pad's keys send
+     * this command themselves, and in 1.29.2 they used nothing there either (#2961). */
+    ent = G_GetMainSelectedUnit(client);
+    if (G_CanUseItemShop(client, ent)) return;
     slot = atoi(argv[1]);
     if (!G_UnitCanControl(client, ent) || !G_InventoryCanUseItems(ent) ||
         slot < 0 || (uint32_t)slot >= G_InventoryCapacity(ent)) {
@@ -3823,8 +3836,9 @@ static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[
     if (G_ScoreTransitionTerminal() &&
         (!argc || !argv || !argv[0] ||
          (strncmp(argv[0], "scorescreen_", strlen("scorescreen_")) && strcmp(argv[0], "status")))) return;
-    /* A multiplayer pause takes no order and no selection, as 1.29.2's took no click into the world (g_pause.c). */
-    if (argc && argv && G_PauseRefuses(ent, argv[0])) return;
+    /* A pause takes no order and no selection, as 1.29.2's took no click into the world (g_pause.c). */
+    if (G_PauseRefuses(ent, argc, argv)) return;
+    if (G_ControlRefuses(ent, argc, argv)) return;
     /* Victory/defeat buttons can execute synchronous Blizzard.j after the
      * server has already paused, with no further G_RunFrame to flush scores.
      * Remember the entry state: the authored callback may unpause itself. */

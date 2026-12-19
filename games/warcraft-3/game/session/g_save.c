@@ -295,7 +295,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 155 saves the ids groups sort units by (native 295). */
 /* Browser version 156 grows the raw entity record by entityState_t.look_at (native 296). */
 /* Browser version 157 saves what TownThreatened answers for (native 297). */
-static uint32_t const save_version = 157;
+/* Browser version 158 saves the trip of each tree in a computer town's woodcutting list (native 298). */
+static uint32_t const save_version = 158;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -529,7 +530,8 @@ static uint32_t const save_version = 157;
 /* Version 295 saves the ids groups sort units by (#2035). */
 /* Version 296 grows the raw entity record by entityState_t.look_at (#2900). */
 /* Version 297 saves what TownThreatened answers for (#2908). */
-static uint32_t const save_version = 297;
+/* Version 298 saves the trip of each tree in a computer town's woodcutting list (#2725). */
+static uint32_t const save_version = 298;
 
 #endif
 
@@ -1414,6 +1416,7 @@ static field_t const client_menu_fields[] = {
     TF(clientMenu_s, refresh, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, supports_order_queue, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, order_queued, F_IGNORE, 0, FIELD_RUNTIME),
+    TF(clientMenu_s, ground_click, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, order_queue_chained, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, ability_item, F_IGNORE, 0, FIELD_RUNTIME),
     TF(clientMenu_s, ability_item_spawn_time, F_IGNORE, 0, FIELD_RUNTIME),

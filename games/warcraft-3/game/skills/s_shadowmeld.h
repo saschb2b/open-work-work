@@ -17,7 +17,7 @@ struct shadowMeld_s {
 };
 
 bool S_ShadowMeldActive(edict_t const *unit);
-float S_ShadowMeldPresentationAlpha(edict_t const *unit);
+float S_ShadowMeldProgress(edict_t const *unit); /* 0 plain to 1 melded, for the owner's fade (world/unit_tint.c) */
 void S_ShadowMeldBreak(edict_t *unit);
 void S_ResetShadowMeldCache(void);
 

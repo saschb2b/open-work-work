@@ -68,7 +68,9 @@ window bottom, instead of wall art. Repeating the retail side tiles (and, for cl
   watched through a computer's perspective, which has no HUD ([replays](replays.md#computer-players), #1344), see
   the entire world. It keyed on `LAYER_BACKGROUND` until then, a layer WC3 never writes, so the computer's
   perspective drew black boxes where the console would be. At 4:3 the root is the whole scene and the frame looks as
-  it always did. Tests: `test core 'client_canvas_mask*'`.
+  it always did. While `LAYER_CINEMATIC` is shown the bands span the whole window, in the modern HUD too, because the
+  [cinematic bars](../games/warcraft-3/cinematics.md#cinematic-bars) are see-through and reach both sides.
+  Tests: `test core 'client_canvas_mask*'` and `'client_cinematic_bars.*'`.
 - **The view blend covers the world beside the bars.** A dialog's dim, a cine filter and a fade draw over the whole
   scene, so no corner beside the console or the upper bar stays lit
   ([cine filter](../games/warcraft-3/cine-filter.md#beside-the-bars)).

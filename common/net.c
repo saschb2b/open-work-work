@@ -551,11 +551,20 @@ sizeBuf_t *Netchan_Reliable(struct netchan *netchan) {
 void Netchan_Reset(struct netchan *netchan) {
     netchan->inflight_length = 0;
     netchan->outgoing_sequence = netchan->incoming_sequence = netchan->incoming_acknowledged = 0;
+    netchan->restart_sequence = 0;
     netchan->last_reliable_sequence = netchan->unreliable_sequence = netchan->dropped = 0;
     netchan->reliable_sequence = netchan->incoming_reliable_sequence = netchan->incoming_reliable_acknowledged = 0;
     netchan->ack_owed = false;
     netchan->fragments.sequence = 0; // the new session's sequences start again at 1
     if (netchan->reliable.data) SZ_Clear(&netchan->reliable);
+}
+
+/* As Netchan_Reset, by the side that restarts a channel its peer still uses: `sequence` is the last packet the old
+ * session sent, and the new one counts on from there, so Netchan_Process knows an acknowledgement of the old session.
+ * The peer restarts with an incoming sequence of 0 and takes any higher number. */
+void Netchan_Restart(struct netchan *netchan, uint32_t sequence) {
+    Netchan_Reset(netchan);
+    netchan->outgoing_sequence = netchan->restart_sequence = sequence;
 }
 
 /* Stateless raw-deflate compression shared by sequenced UDP (NA_IP) and EOS P2P (NA_EOS) payloads.
@@ -785,6 +794,9 @@ bool Netchan_Process(struct netchan *netchan, sizeBuf_t *msg) {
                 sequence <= netchan->incoming_sequence ? " DROP old" : acknowledge > netchan->outgoing_sequence ? " DROP ack" : "");
     if (sequence <= netchan->incoming_sequence) return false; // duplicate, or overtaken by a newer packet
     if (acknowledge > netchan->outgoing_sequence) return false; // acknowledges a packet we never sent
+    /* Fix (#3020): sent before the peer heard of the restart. While a restarted channel counted from 0, such a packet
+     * passed once enough new ones had gone out, and the peer's own first packets were then dropped as duplicates. */
+    if (acknowledge && acknowledge <= netchan->restart_sequence) return false;
     if (fragment && !Netchan_Reassemble(netchan, msg, sequence)) return false; // more fragments to come
     if (compressed && !Netchan_DecompressPayload(msg)) return false;
     netchan->dropped = sequence - (netchan->incoming_sequence + 1);

@@ -53,7 +53,7 @@ TEST(wc3_rejoin_pause, waits_for_the_last_guest_to_return_or_expire) {
     rejoin_lost(1);
     T_ASSERT(rejoin_paused);
     T_ASSERT(strstr(game.clients[0].message.lines[0].text, "Resume Game"));
-    T_ASSERT(G_PauseRefuses(G_GetPlayerEntityByNumber(0), "select"));
+    T_ASSERT(G_PauseRefuses(G_GetPlayerEntityByNumber(0), 1, (cstring_t[]){ "select" }));
     T_EQ(level.pause.used[1], 0);
     rejoin_lost(2);
     rejoin_return(1);

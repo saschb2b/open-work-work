@@ -87,7 +87,11 @@ static void mow_morph_then(uint32_t unit_id, uint32_t code, cstring_t order, flo
     T_ASSERT(unit_issueimmediateorder(unit, order));
     mow_run(MOW_WAIT);
     from = level.events.write;
-    T_ASSERT(unit_issueorder(unit, next, &at)); /* taken */
+    if (strcmp(next, "smart")) T_ASSERT(unit_issueorder(unit, next, &at)); /* taken */
+    else {
+        G_SelectEntity(g_edicts[0].client, unit); /* the player's right click on the ground */
+        T_ASSERT(S_MoveSmartClick(&g_edicts[0], &at));
+    }
     T_EQ(mow_count(unit, from, EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER), 0u);
     T_EQ(G_GetCurrentOrderId(unit), G_OrderId(order));
     mow_run(frames - MOW_WAIT - 1);
@@ -114,6 +118,11 @@ TEST(wc3_morph_order_wait, a_move_during_metamorphosis_waits_for_its_end) {
 
 TEST(wc3_morph_order_wait, a_move_during_bear_form_waits_for_its_end) {
     mow_morph_then(MAKEFOURCC('e','d','o','c'), MAKEFOURCC('A','b','r','f'), "bearform", 1.45f, "move");
+}
+
+/* The player's click walked the unit off at once (#3004). */
+TEST(wc3_morph_order_wait, a_right_click_during_metamorphosis_waits_for_its_end) {
+    mow_morph_then(MAKEFOURCC('E','d','e','m'), MAKEFOURCC('A','E','m','e'), "metamorphosis", 1.5f, "smart");
 }
 
 TEST(wc3_morph_order_wait, a_patrol_during_metamorphosis_waits_for_its_end) {

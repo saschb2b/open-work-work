@@ -2,10 +2,6 @@
 
 #define ID_ASHM MAKEFOURCC('A', 's', 'h', 'm')
 #define ID_AHID MAKEFOURCC('A', 'h', 'i', 'd')
-/* Presentation approximation: friendly/shared-vision viewers retain a ghosted
- * model at 35% opacity. Retail's exact final alpha and interpolation curve have
- * not been recovered; keep these presentation constants isolated from gameplay. */
-#define WC3_SHADOWMELD_FRIENDLY_ALPHA 0.35f
 
 static uint32_t shadowmeld_duration_ms(edict_t const *unit, uint32_t field);
 static bool shadowmeld_eligible(edict_t const *unit);
@@ -100,25 +96,22 @@ bool S_ShadowMeldActive(edict_t const *unit) {
     return unit->inuse && meld->active && shadowmeld_any_ability_available(unit);
 }
 
-/* Presentation-only opacity for a viewer that is allowed to perceive the unit.
- * Smoothstep gives a gentle ease-in/ease-out fade instead of a visibly linear
- * alpha ramp. Keep the final alpha if the fade completes before the night
- * counter fills; hostile/detector visibility belongs to the shared query. */
-float S_ShadowMeldPresentationAlpha(edict_t const *unit) {
-    float t, eased;
-    uint32_t elapsed, fade_ms;
+/* How far its owner sees the unit faded, 0 to 1; hostile and detector visibility belongs to the shared query. In
+ * 1.29.2 both the stationary fade and the night counter run evenly and the one that is behind shows: 1.5 s after a
+ * walk at night, 2.5 s as night falls, and 2.5 s back to plain once day comes to a unit that stays (#2943). It was a
+ * smoothstep of the stationary fade alone. */
+float S_ShadowMeldProgress(edict_t const *unit) {
     shadowMeld_t const *meld = G_GetShadowMeld(unit);
+    float still = 1.0f;
 
-    if (!meld || !unit->inuse || !shadowmeld_any_ability_available(unit)) return 1.0f;
-    if (meld->active || (meld->faded && G_IsNight())) return WC3_SHADOWMELD_FRIENDLY_ALPHA;
-    if (!meld->fading) return 1.0f;
-
-    fade_ms = shadowmeld_duration_ms(unit, 1);
-    if (!fade_ms) return 1.0f;
-    elapsed = G_Time() - meld->fade_start;
-    t = MIN(1.0f, MAX(0.0f, (float)elapsed / (float)fade_ms));
-    eased = t * t * (3.0f - 2.0f * t);
-    return 1.0f - (1.0f - WC3_SHADOWMELD_FRIENDLY_ALPHA) * eased;
+    if (!meld || !unit->inuse || !(meld->faded || meld->fading) || !shadowmeld_any_ability_available(unit)) return 0.0f;
+    if (!meld->faded) {
+        uint32_t const fade_ms = shadowmeld_duration_ms(unit, 1);
+        if (!fade_ms) return 0.0f;
+        still = MIN(1.0f, (float)(G_Time() - meld->fade_start) / (float)fade_ms);
+    }
+    uint32_t const night_ms = shadowmeld_duration_ms(unit, 2);
+    return night_ms ? MIN(still, (float)meld->night_ms / (float)night_ms) : still;
 }
 
 static void shadowmeld_set_hide_order(edict_t *unit, bool active) {

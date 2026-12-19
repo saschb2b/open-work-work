@@ -533,6 +533,10 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
     bool const additive = (entity->flags & RF_ADDITIVE) && tr.render_phase != RENDER_PHASE_LIGHTS;
     bool const translucent_instance = tint.w < 1.0f - EPSILON || additive; /* both move opaque layers to alpha */
     bool const scene = (tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA) != 0; /* one model: particles between its layers */
+    /* Fix (#2943): 1.29.2 orders a faded portrait's solid layers with the blended ones and the particles, so an
+     * invisible Shade's head lets its backdrop and smoke through (portrait-fade.j). Drawn first, it hid them. A world
+     * view draws its faded solids first and in file order there too (#2335). */
+    bool const sort_solids = scene && translucent_instance && tr.render_phase == RENDER_PHASE_ALPHA;
     uint32_t layerCount = 0;
     uint32_t drawCount = 0;
     mdxGeosetDrawOrder_t stackDrawOrder[MDLX_STACK_DRAW_ORDER];
@@ -545,7 +549,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
         }
         material = MDLX_GetMaterialAtIndex(geoset, model);
         if (material) layerCount += material->num_layers;
-        if (MDLX_RenderPhaseIncludesPass(tr.render_phase, false, translucent_instance) &&
+        if (!sort_solids && MDLX_RenderPhaseIncludesPass(tr.render_phase, false, translucent_instance) &&
             MDLX_MaterialHasPass(material, false)) {
             MDLX_RenderGeoset(model, geoset, material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, false, additive, -1);
         }
@@ -578,11 +582,11 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
             continue;
         }
         material = MDLX_GetMaterialAtIndex(geoset, model);
-        if (!MDLX_MaterialHasPass(material, true)) {
+        if (!material || (!sort_solids && !MDLX_MaterialHasPass(material, true))) {
             continue;
         }
         FOR_LOOP(layer, material->num_layers) {
-            if (!MDLX_IsBlendedLayer(&material->layers[layer])) continue;
+            if (!sort_solids && !MDLX_IsBlendedLayer(&material->layers[layer])) continue;
             drawOrder[drawCount] = (mdxGeosetDrawOrder_t) {
                 .geoset = geoset, .material = material, .priority = material->priority,
                 .layer = layer, .order = drawCount, .distance = scene ? MDLX_GeosetDistance(geoset) : 0.0f,
@@ -597,8 +601,9 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
 
     FOR_LOOP(i, drawCount) {
         mdxGeoset_t const *geoset = drawOrder[i].geoset;
+        bool const blended = MDLX_IsBlendedLayer(&drawOrder[i].material->layers[drawOrder[i].layer]);
         if (scene) R_DrawParticlesUnder(drawOrder[i].priority, drawOrder[i].distance);
-        MDLX_RenderGeoset(model, geoset, drawOrder[i].material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, true, additive, drawOrder[i].layer);
+        MDLX_RenderGeoset(model, geoset, drawOrder[i].material, TEAM_INDEX(entity->team), skin, skin_slot, forceUnshaded, entity->frame, &tint, blended, additive, drawOrder[i].layer);
     }
 
     if (drawOrder != stackDrawOrder) {

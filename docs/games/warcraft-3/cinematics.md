@@ -117,6 +117,11 @@ Cinematic filter state is transient and is not persisted.
 - The map registers a trigger via `TriggerRegisterPlayerEventEndCinematic(trigger, player)`. When the event fires, the trigger sets a skip flag (e.g. `udg_IntroSkipped = true`) and calls cleanup: `CinematicModeBJ(false, ...)`, `SetUserControlForceOn(...)`, `ResetToGameCameraForPlayer(...)`.
 - The main cinematic coroutine checks the skip flag after each `TriggerSleepAction` and returns early.
 
+### Keys during a cutscene
+
+No key plays while the interface is hidden or control is off: no order, selection, item or camera jump, as in 1.29.2
+([item keys](item-keys.md#while-the-script-holds-control)).
+
 ### Skip Cutscene Cvar
 
 The `skip_cutscene` cvar provides an engine-level fast-forward. When set to `1`:
@@ -463,6 +468,38 @@ During each bounded run, drag a world selection marquee downward through the com
 The ordinary gameplay HUD remains authored inside the centered `0.8 x 0.6` 4:3 safe area. Cinematic letterbox **chrome** is different: `CinematicTopBorder` and `CinematicBottomBorder` must cover the complete widened UI canvas while the portrait, speaker text, and dialogue retain their original safe-area coordinates. The server marks only those two backdrops with `UIFLAG_EXTEND_WIDESCREEN_X`; `SCR_LayoutRect()` then replaces the marked frame's horizontal rect with `x=0` and `w=SCR_UICanvasWidth()` after normal FDF anchor resolution. At 4:3 this is still exactly `0.8`, so the behavior is a no-op.
 
 A 2880x1620 trace demonstrated the failure mode: canvas width was `1.06667`, HUD root was `x=0.13333,w=0.8`, and both cinematic borders resolved to `x=0.13333,w=0.8` with valid `human-options-menu-background.blp` and `human-cinematic-border.blp` textures. Therefore missing left/right cinematic fill is a geometry-policy issue, not missing art. Do not widen `CinematicPanel` itself: doing so would move safe-area portrait/dialogue anchors.
+
+### Cinematic bars
+
+Measured in 1.29.2 at 1024x768 and 1280x720, and read from `Warcraft III.exe`
+([#2978](https://github.com/saschb2b/open-work-work/issues/2978)). Our bars looked light and the top one thin:
+
+- **The bars stand on black.** The world is drawn from 0.02 to 0.47 of the 0.6 canvas, as beside a console. With clear
+  textures imported for the bars, 1.29.2 shows black above y 26 and below y 602 at 1024x768. The background texture has
+  alpha 191, so ours, which drew the world behind it, came out lighter. `SCR_DrawWorldMask` now keeps both bands black
+  across the whole window while `LAYER_CINEMATIC` is shown; they used to go with the console.
+- **Both bars are wider than the window.** `CinematicPanel`'s constructor (0x6304f0) sets a byte on the two borders that
+  makes the builder stretch them to the window's sides and then past them by `BackdropCornerSize`, so no corner shows.
+  `SCR_LayoutDrawBackdrop` does it for every backdrop with `UIFLAG_EXTEND_WIDESCREEN_X`.
+- **Their stones count from the HUD root's left side** (`drawBackdrop_t.span`): (0.4 × (a + 1) + c) / c − 2 of them, with c
+  the corner size and a the window's aspect over 4:3. That gives 53.9 px a stone at 1024x768 and 57.3 px at 1280x720;
+  1.29.2 measured 53.95 and 57.35.
+
+The border and background rules they share with every backdrop are in
+[Backdrop repeats](../../ui-authoring.md#backdrop-repeats).
+
+To repeat it, pack `tools/parity/probes/cinematic-bars.j` onto a flat map (`maptool -script FLAT.w3x ... -j
+cinematic-bars.j -save cinematic-bars.w3x`) and shoot both games:
+
+```sh
+STEP_SHOTS=build/cine STEP_READY=cinematic-bars-ready.txt STEP_SECONDS=6 STEP_COUNT=4 \
+  python3 tools/oww.py retail cinematic-bars.w3x --fullscreen --size 1024x768 --result cinematic-bars.txt \
+  --driver "python3 tools/parity/probes/step-shots-driver.py"
+python3 tools/oww.py shot Maps/cinematic-bars.w3x --home HOME --size 1024x768 \
+  --do "wait 5; shot bars; wait 6; shot scene; wait 6; shot boards; wait 6; shot dialog"
+```
+
+Tests: `test core 'client_cinematic_bars.*'`.
 
 ### Actor Presentation
 

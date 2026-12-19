@@ -2,9 +2,57 @@
 
 `SetProduce(qty, id, town)` is the one native Blizzard's build loop makes units and buildings with. Its boolean
 decides whether the loop goes on to the next entry of the build order, so what "true" means matters more than it
-looks. Here it means: the request names a unit and stands. It does not mean that anything started. The one
-measured exception: a unit whose every producer is already training answers false unless all of it started
-([Measured: one unit at a time](#measured-one-unit-at-a-time)).
+looks. In 1.29.2 and here it is true when **the whole request started**, and for a unit or Hero also while it **waits**:
+a finished producer of it stands idle, or a dead Hero of it is not being revived yet. Everything else is false, and
+`SetUpgrade` is [always false](#measured-every-answer).
+
+## Measured: every answer
+
+1.29.2 and this engine, three asks per case, one after another (#2905). The map script sends the request with
+`CommandAI`, the AI script answers through its player's name. All rows of both probes match:
+
+```sh
+I=Scripts/produce-answers.ai=tools/parity/probes/produce-answers.ai
+python3 tools/oww.py parity produce-answers --ensure --timeout 400 --import $I
+python3 tools/oww.py parity produce-buildings --ensure --timeout 400 --import $I
+```
+
+| Request | Answers | Why |
+|---|---|---|
+| Footman, idle Barracks | true, false, false | started, then the Barracks trains |
+| Footman, idle Barracks, no gold | true ×3 | waits |
+| Knight, idle Barracks without a Keep | true ×3 | waits, though a requirement is missing |
+| Footman, one of two Barracks trains | true, false, false | the idle one took it |
+| Two Footmen, one Barracks | false ×3 | one started, none idle for the other |
+| Footman, Barracks training, unfinished or missing | false ×3 | nothing to wait for |
+| Peasant, hall upgrading to a Keep | false ×3 | a busy producer |
+| Hero, idle Altar | true, false, false | as any unit |
+| Hero, Altar training another, unfinished or missing | false ×3 | as any unit |
+| Hero who lives already, idle Altar | true ×3 | waits, though the type limit forbids it |
+| Dead Hero, Altar idle or training another | true, false, false | his revival started, then runs |
+| Dead Hero, no Altar or no gold | true ×3 | waits |
+| Hero after `SetNewHeroes(false)` | true, false, false | trained all the same, melee and campaign AI |
+| Farm, one Peasant, idle, mining or building | true, false, false | ordered, then he is away |
+| Farm, two or three idle Peasants | true, true, false | the first stood at his site after 2 s |
+| Farm, Barracks and Altar at once, five idle Peasants | true, false, false | one order at a time |
+| Two Farms, three idle Peasants | false ×3 | never both at once; the first two asks order one each |
+| Farm, a Peasant on a move order, or none | false ×3 | nobody is sent |
+| Arcane Sanctum without its requirement | false ×3 | a building never waits |
+| Keep, idle hall | true, false, false | the upgrade started |
+| Keep, hall training, or no gold | false ×3 | a building never waits |
+| Castle without an Altar, tower upgrade without a tower | false ×3 | a building never waits |
+| Unknown id, quantity zero | false | |
+| `SetUpgrade`, also when the research starts | false ×3 | |
+
+- **One building order at a time.** While the AI's worker walks to his site no other is sent, whatever the building.
+  The next order goes out once the construction has begun, with the same sites in both engines. A worker whose build
+  order came from a map script instead was taken off it in 1.29.2 and counts as the AI's own here.
+- **The creep camp.** Player 1's start on Lost Temple has creeps in reach of its Peasants. The probes remove them. A
+  Peasant hit on its way gives up the building here, unlike in 1.29.2, so the same site was ordered again
+  ([#2982](https://github.com/saschb2b/open-work-work/issues/2982)).
+- **Still different.** With no gold 1.29.2 sends the worker of a Farm anyway and answers true, here nobody goes and the
+  answer is false ([#2983](https://github.com/saschb2b/open-work-work/issues/2983)). `StartUnit` asks only for what it
+  can pay, so the stock build loop never reaches this.
 
 ## Evidence (1.29.2)
 
@@ -28,11 +76,9 @@ prints once per archive).
 - `common.ai`, `OneBuildLoop` (line 1343): `if not StartUnit(qty,id,build_town[index]) then return`. A false ends
   the pass; the next one starts two seconds later from the first entry. `BuildAttackers` (campaign scripts' attack
   waves) leaves its loop the same way.
-- So Blizzard has two meanings apart: **false is "stop here and save up"**, and it is `StartUnit` that says it, from
-  the prices. A request that is affordable but cannot start now (no free producer, no builder, a requirement still
-  being built) is reserved in the running totals and the loop goes on with what is left. The reservation is what
-  keeps a later entry from spending the money of an earlier one; it only works if the native does not also end the
-  pass.
+- The comment promises more than the native does: a request that cannot start now ends the pass too, unless an idle
+  producer or a dead Hero makes it wait ([every answer](#measured-every-answer)). Reading the comment alone, the
+  engine answered true for nearly every unit it knew until #2905.
 - `StartUnit` never looks at food, a producer or a requirement, and no script tests for them before asking. The
   build orders rely on that: `human.ai` has `SetBuildUnit( 1, hero_id )` ahead of the Peasants, Footmen and Farms
   of the opening while the Altar is still being built, and `SetBuildUnit( 1, KEEP )` among requests for Peasants
@@ -40,10 +86,9 @@ prints once per archive).
 - The other callers ignore the result: `u05x02.ai`, `u05x03.ai` (`call SetProduce(count,GUARD_TOWER,-1)`),
   `u05x07.ai`, `u05x11.ai` (`ZIGGURAT_2`), `h05xD.ai` (`call SetProduce(1,unitid,-1)`), `ConvertNeeds` and
   `CampaignBasicsA` (through `StartUnit`). `demo.ai` carries the same comment above its own two-argument call.
-- What the retail native answers for a request it can never serve is not visible in any script: every shipped
-  request names a real unit. `o05_darkgreen.ai` asks for `HIPPO_RIDER`, which no building trains, ahead of
-  `CHIMAERA` in one wave (`CampaignAttackerEx( 2,2,2, HIPPO_RIDER )`, then `CHIMAERA`); with a false for it the
-  Chimaeras would wait until every rider had been merged from an Archer and a Hippogryph.
+- `o05_darkgreen.ai` asks for `HIPPO_RIDER`, which no building trains, ahead of `CHIMAERA` in one wave
+  (`CampaignAttackerEx( 2,2,2, HIPPO_RIDER )`, then `CHIMAERA`). No producer means false, so the Chimaeras wait until
+  every rider has been merged from an Archer and a Hippogryph.
 
 ## Measured: one unit at a time
 
@@ -70,9 +115,7 @@ Retail 1.29.2 on the Plunder Isle probe kit (`buildlogq`: stock `human.ai`, 5000
 - A Peasant asked of a Town Hall that is upgrading to a Keep answers **false**, like a busy trainer (#2886,
   [requests while a building is not ready](building-construction/structure-upgrades.md#requests-while-a-building-is-not-ready)).
 - A Cannon Tower asked for with no worker and no Scout Tower left to upgrade answered **false** on every later call
-  in Footman Frenzy ([the runs](footman-frenzy-ai-research.md)). The engine still answers true there.
-- Not measured: a Hero, a building some worker could build or a busy building could become, a unit whose trainer is
-  unfinished, an idle producer short of gold or lumber. Those keep the accepted answer of [What the engine does](#what-the-engine-does).
+  in Footman Frenzy ([the runs](footman-frenzy-ai-research.md)).
 
 Before this, the engine filled producer queues up to `MAX_BUILD_QUEUE` and answered true for every known unit: at
 0.1 s it queued seven Peasants and seven Footmen, `StartUnit` counted them all, and the build order ran several times
@@ -137,38 +180,39 @@ probe's 240 s are up (a shorter run writes nothing). Its s1 times start about 10
 
 ## What the engine does
 
-- `SetProduce` (`games/warcraft-3/game/api/api_ai.h`) answers true when `qty > 0`, the id is a unit the data knows
-  (`G_UnitBalance(id)->id`), and either `G_BotProduce` started all `qty` or `G_BotTrainBusy` is false. It answers
-  false for an id that names no unit and for a quantity below one.
-- `G_BotTrainBusy` (`games/warcraft-3/game/ai/g_bot_trainer.c`) is the measured case: a trained unit (no building, no
-  Hero) that at least one finished producer of the town could train (`G_GetTrainCommandState` AVAILABLE or
-  UNAFFORDABLE), every one of them training, with a queue or upgrading in place.
+- `SetProduce` (`games/warcraft-3/game/api/api_ai.h`) answers true when `qty > 0` and either `G_BotProduce` started all
+  `qty` or `G_BotRequestWaits` is true. `SetUpgrade` starts the research (`G_BotUpgrade`) and answers false.
+- `G_BotRequestWaits` (`games/warcraft-3/game/ai/g_bot_trainer.c`): never for a building. For a type the player owns a
+  dead Hero of, while he is not being revived. Otherwise while one finished producer of the town that trains the type
+  has nothing in training and is not upgrading, whatever its train command lacks.
+- `G_BotBuilder` (`g_bot.c`) passes over a worker on a move order, as 1.29.2 does.
 - `G_BotProduce` answers how many of `qty` started; the engine's own caller (`G_BotFillGuardPosts`) spends a guard
   post's replacement only on a unit that entered a queue. A trainee goes only into an **idle** producer of the town
   (no unit training, empty queue, train command AVAILABLE), the one nearest the town hall first, so a request
   starts at most one unit per producer. It also stops at a refused train command, no worker or build site, another
-  worker's footprint still pending, a dead Hero no Altar can take, a new Hero while `SetNewHeroes` is off.
-- An accepted request creates nothing the script can count. `GetUnitCount`, `GetUnitCountDone` and
+  worker's footprint still pending, a dead Hero no Altar can take.
+- A waiting request creates nothing the script can count. `GetUnitCount`, `GetUnitCountDone` and
   `GetTownUnitCount` see queued trainees, constructions and builders' `build_project` orders only, so `StartUnit`
   asks again on the next pass until something really started.
-- Before, the native answered `made > 0`. Every entry behind the first one that could not start at that instant was
-  skipped for the pass: the second building of a pass (placement is one footprint at a time), everything behind a
-  Hero whose Altar was unfinished or busy, everything behind a Keep whose hall was training, everything behind a
-  unit whose producer's queue was full.
+- The native first answered `made > 0`, then true for every known unit, since #1606 with the busy producer as the one
+  exception. #2905 measured the rest: a pass does end at the second building of a pass, at a Hero whose Altar is
+  unfinished or busy and at a Keep whose hall is training, and it goes on behind an idle producer without food.
+- The stock `human.ai` on Lost Temple started the same things at the same seconds before and after #2905: a busy
+  producer or a price ended its passes already. Scripts that ask for towers or Heroes they cannot get feel it, such as
+  Footman Frenzy's threatened clans.
 
 ## Tests And Checks
 
 - `python3 tools/oww.py test wc3-engine 'wc3_ai_setproduce.*'` (`games/warcraft-3/game/tests/t_ai_setproduce.c`,
-  scripts `Scripts/test_set_produce_waiting.ai` and `test_set_produce_builders.ai`): a Paladin asked for while the
-  Altar is under construction is accepted, counts as nothing and the Peasant behind it is queued; an unknown id and
-  a quantity of zero are refused; a Farm asked for behind a pending Altar is accepted and orders no second worker.
+  scripts `Scripts/test_set_produce_waiting.ai`, `test_set_produce_builders.ai` and `test_set_produce_answers.ai`, which
+  asks one native per waiting AI command and fails on the wrong answer): the rows above for units, Heroes and
+  buildings, the worker on a move order, and what each request costs.
 - `python3 tools/oww.py test wc3-engine 'wc3_bot_train_idle.*'` (`games/warcraft-3/game/tests/t_bot_train_idle.c`,
   script `Scripts/test_set_produce_busy.ai`): one unit per idle producer; two Footmen asked of one Barracks start
   one and answer false, a second ask answers false; a training Barracks out of food is still busy, an idle one out
-  of food is not.
-- The scripts of the building-upgrade and hero-revival tests assert the same for a busy hall, a tower already
-  upgrading, a Hero already in the revive queue and a new Hero with `SetNewHeroes(false)`: accepted, and the counts
-  do not move.
+  of food waits.
+- The scripts of the building-upgrade and hero-revival tests assert the rest: false for a busy hall, a tower already
+  upgrading and a Hero already in the revive queue, true for a new Hero with `SetNewHeroes(false)`, who is trained.
 - A whole game: `human.ai` on `Maps/(2)PlunderIsle.w3m` against an idle human player, fast-forwarded, with `players`
   and `units` at fixed ticks ([scripted play](../../diagnostic-tools.md#scripted-play); the `+exec` file is the one
   of [gathering](player-ai-gathering.md#tests-and-checks) with the map and a Human computer in slot 1). A trace

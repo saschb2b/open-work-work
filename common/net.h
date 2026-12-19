@@ -174,6 +174,7 @@ struct netchan {
     uint8_t inflight_buf[NETCHAN_RELIABLE_MAX];
     uint32_t inflight_length;
     uint32_t outgoing_sequence, incoming_sequence, incoming_acknowledged;
+    uint32_t restart_sequence;  // outgoing_sequence when Netchan_Restart took over the address; 0 for a new channel
     uint32_t last_reliable_sequence;
     uint32_t unreliable_sequence; // the last packet that carried the unreliable message
     uint32_t dropped;           // packets lost between the last two accepted packets
@@ -239,6 +240,7 @@ int Net_InflatePayload(uint8_t const *src, uint32_t comp_len, uint8_t *dst, uint
 sizeBuf_t *Netchan_Reliable(struct netchan *netchan);
 bool Netchan_IsSequenced(struct netchan const *netchan);
 void Netchan_Reset(struct netchan *netchan);
+void Netchan_Restart(struct netchan *netchan, uint32_t sequence);
 bool Netchan_Process(struct netchan *netchan, sizeBuf_t *msg); // false: stale, duplicate or malformed; drop it
 void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t *data);
 
