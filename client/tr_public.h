@@ -69,6 +69,7 @@ typedef struct {
     texture_t const *splat;
     cstring_t name;                      /* server-authored world label (NULL = none) */
     uint32_t number;
+    bool pointed; /* the pointer marks it (CL_EntityAllowsWorldHover): picked before scenery that stands in front */
     uint32_t attachment_entity; /* parent snapshot entity for a named attachment */
     cstring_t attachment_name;  /* packed server-authored attachment socket name */
     uint32_t generation; /* client-local entity incarnation; not serialized */
@@ -170,6 +171,7 @@ typedef struct {
     vec3_t fogColor;
     /* Generic runtime tint consumed by renderers that draw water surfaces. */
     vec4_t waterBaseColor;
+    bool trace_scenery; /* TraceEntity takes the nearest entity of all, not what the pointer marks first */
     rect_t minimapWorld; /* world units, zero for the map's own projection */
     viewBlend_t blend;  /* optional overlay over the world, below 2D UI (tr_view_blend.h) */
 } viewDef_t;

@@ -1177,7 +1177,10 @@ static bool item_speed_apply(edict_t *caster, uint32_t code, uint32_t level, boo
  * Item Area Healing (AIha): use the acquiring unit as the AoE origin, including
  * when activated by a world powerup without an inventory slot.  All recipients
  * use the authored ability target mask and heal independently.  Full-health
- * recipients do not prevent a rune from being consumed. */
+ * recipients do not prevent a rune from being consumed.
+ *
+ * Fix (#3069): the effect plays on every unit the item takes, at full life too, as in 1.29.2 (input-rune-full.j); ours
+ * played it only on units it healed. */
 static bool item_heal_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
     abilityLevel_t const *row = G_AbilityLevel(code, level);
     float amount, area;
@@ -1190,7 +1193,6 @@ static bool item_heal_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) 
                  S_SpellAllowsAreaTarget(code, caster, target) &&
                  S_SpellIsFriend(caster, target) &&
                  S_SpellInArea(target, &caster->s.origin2, area)) {
-        if (target->health.value >= target->health.max_value) continue;
         S_SpellHeal(target, amount);
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     }
@@ -1207,7 +1209,8 @@ BZ_ABILITY_PROC(CAbilityItemHealAoe) {
 
 /* TFT Mana Runes (AImr / APmr / APmg): restore the authored DataA
  * amount to each eligible friendly unit within the authored Area. Use the
- * actual picker as origin; full-mana groups still consume the powerup. */
+ * actual picker as origin; full-mana groups still consume the powerup.
+ * Fix (#3069): a unit at full mana shows the effect too, one that has no mana at all does not (input-rune-full.j). */
 static bool item_mana_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
     abilityLevel_t const *row = G_AbilityLevel(code, level);
     float amount, area;
@@ -1220,7 +1223,7 @@ static bool item_mana_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) 
                  S_SpellAllowsAreaTarget(code, caster, target) &&
                  S_SpellIsFriend(caster, target) &&
                  S_SpellInArea(target, &caster->s.origin2, area)) {
-        if (target->mana.value >= target->mana.max_value) continue;
+        if (!(target->mana.max_value > 0.0f)) continue;
         target->mana.value = MIN(target->mana.max_value, target->mana.value + amount);
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     }
@@ -1238,7 +1241,8 @@ BZ_ABILITY_PROC(CAbilityItemManaAoe) {
 /* Area Heal/Mana Regain (AIra, Rune of Restoration): DataA heals and
  * DataB restores mana. Both resources are independently capped per target;
  * use one authored target search so a target missing either resource qualifies.
- * A well-formed powerup is consumed even when no resource is missing. */
+ * A well-formed powerup is consumed even when no resource is missing.
+ * Fix (#3069): the effect plays on every unit it takes, with mana or not, whole or not (input-rune-full.j). */
 static bool item_restore_aoe_apply(edict_t *caster, uint32_t code, uint32_t level) {
     abilityLevel_t const *row = G_AbilityLevel(code, level);
     float health, mana;
@@ -1252,16 +1256,9 @@ static bool item_restore_aoe_apply(edict_t *caster, uint32_t code, uint32_t leve
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) &&
                  S_SpellAllowsAreaTarget(code, caster, target) &&
                  S_SpellIsFriend(caster, target) && S_SpellInArea(target, &caster->s.origin2, row->area)) {
-        bool changed = false;
-        if (health > 0.0f && target->health.value < target->health.max_value) {
-            S_SpellHeal(target, health);
-            changed = true;
-        }
-        if (mana > 0.0f && target->mana.value < target->mana.max_value) {
-            target->mana.value = MIN(target->mana.max_value, target->mana.value + mana);
-            changed = true;
-        }
-        if (changed) G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
+        S_SpellHeal(target, health);
+        target->mana.value = MIN(target->mana.max_value, target->mana.value + mana);
+        G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     }
     return true;
 }
