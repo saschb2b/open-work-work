@@ -55,8 +55,9 @@ static void pot_begin(potFix_t *fix, uint32_t owner, uint32_t alliances) {
     fix->caster->stand = unit_stand; fix->caster->think = monster_think; fix->caster->movetype = MOVETYPE_STEP;
     fix->caster->data.UnitAbilities = &pot_caster;
     fix->caster->mana.value = fix->caster->mana.max_value = 500;
-    uint32_t const codes[] = { POT_BOLT, POT_SLOW, POT_FIRE, POT_WAVE, POT_HOLY, POT_CLAP };
-    FOR_LOOP(i, 6) fix->caster->unit_state->ranks[i] = MAKE(heroability_t, .code = codes[i], .level = 1);
+    /* A Hero has five ranks; Thunder Clap comes from the unit's abilList alone. */
+    uint32_t const codes[MAX_HERO_ABILITIES] = { POT_BOLT, POT_SLOW, POT_FIRE, POT_WAVE, POT_HOLY };
+    FOR_LOOP(i, MAX_HERO_ABILITIES) fix->caster->unit_state->ranks[i] = MAKE(heroability_t, .code = codes[i], .level = 1);
     gi.LinkEntity(fix->caster); fix->caster->stand(fix->caster);
     fix->target = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 200, 0);
     fix->target->s.player = owner; fix->target->svflags |= SVF_MONSTER;
