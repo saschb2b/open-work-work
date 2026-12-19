@@ -3113,10 +3113,20 @@ float R_EntityHeight(renderEntity_t const *entity) {
     seq = R_FindSequenceAtTime(mdx, entity->frame);
     return (seq ? seq->bounds.box.max.z : mdx->info.bounds.box.max.z) * entity->scale;
 }
+
+/* The point that the label and the bars under the cursor hang on. 1.29.2 takes it a little above a unit's model, but at
+ * one height over every item (a chest, a rune and a tome alike) and at one over every breakable object, whatever its
+ * model or scale (docs/games/warcraft-3/hover-label.md#height-and-size). Of the two only the breakable object has a
+ * life bar. All in world units above the thing's origin. */
+#define UNIT_LABEL_CLEARANCE 16.0f // added to the top of the model
+#define ITEM_LABEL_HEIGHT 100.0f
+#define BREAKABLE_LABEL_HEIGHT 200.0f
 bool R_EntityOverheadPosition(renderEntity_t const *entity, vec3_t *out) {
     if (!entity || !out) return false;
-    /* Match Warsmash: the status stack is centered on the transformed model-bounds maximum. */
-    *out = entity->origin; out->z += R_EntityHeight(entity);
+    *out = entity->origin;
+    if (!entity->pointed) out->z += R_EntityHeight(entity); /* a caller that wants the model, such as the editor */
+    else if (entity->flags & RF_UNIT) out->z += R_EntityHeight(entity) + UNIT_LABEL_CLEARANCE;
+    else out->z += entity->hover_bar ? BREAKABLE_LABEL_HEIGHT : ITEM_LABEL_HEIGHT;
     return true;
 }
 

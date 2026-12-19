@@ -1,0 +1,54 @@
+# The script of input-label-height.j at 1024x768: the cursor rests on the thing; over units also the bars of Alt.
+wait 2
+move 900 300; console s1; wait 1; move 512 320; wait 0.6; shot s01; move 900 500; hold alt; wait 0.5; shot s01a; release alt; wait 0.1
+move 900 300; console s2; wait 1; move 512 320; wait 0.6; shot s02; move 900 500; hold alt; wait 0.5; shot s02a; release alt; wait 0.1
+move 900 300; console s3; wait 1; move 512 320; wait 0.6; shot s03; move 900 500; hold alt; wait 0.5; shot s03a; release alt; wait 0.1
+move 900 300; console s4; wait 1; move 512 210; wait 0.6; shot s04; move 900 500; hold alt; wait 0.5; shot s04a; release alt; wait 0.1
+move 900 300; console s5; wait 1; move 512 320; wait 0.6; shot s05; move 900 500; hold alt; wait 0.5; shot s05a; release alt; wait 0.1
+move 900 300; console s6; wait 1; move 512 320; wait 0.6; shot s06; move 900 500; hold alt; wait 0.5; shot s06a; release alt; wait 0.1
+move 900 300; console s7; wait 1; move 512 320; wait 0.6; shot s07; move 900 500; hold alt; wait 0.5; shot s07a; release alt; wait 0.1
+move 900 300; console s8; wait 1; move 512 320; wait 0.6; shot s08; move 900 500; hold alt; wait 0.5; shot s08a; release alt; wait 0.1
+move 900 300; console s9; wait 1; move 512 320; wait 0.6; shot s09; move 900 500; hold alt; wait 0.5; shot s09a; release alt; wait 0.1
+move 900 300; console s10; wait 1; move 512 320; wait 0.6; shot s10; move 900 500; hold alt; wait 0.5; shot s10a; release alt; wait 0.1
+move 900 300; console s11; wait 1; move 512 320; wait 0.6; shot s11; move 900 500; hold alt; wait 0.5; shot s11a; release alt; wait 0.1
+move 900 300; console s12; wait 1; move 512 320; wait 0.6; shot s12; move 900 500; hold alt; wait 0.5; shot s12a; release alt; wait 0.1
+move 900 300; console s13; wait 1; move 512 320; wait 0.6; shot s13; move 900 500; hold alt; wait 0.5; shot s13a; release alt; wait 0.1
+move 900 300; console s14; wait 1; move 512 320; wait 0.6; shot s14; move 900 500; hold alt; wait 0.5; shot s14a; release alt; wait 0.1
+move 900 300; console s15; wait 1; move 512 320; wait 0.6; shot s15; move 900 500; hold alt; wait 0.5; shot s15a; release alt; wait 0.1
+move 900 300; console s16; wait 1; move 512 320; wait 0.6; shot s16; move 900 500; hold alt; wait 0.5; shot s16a; release alt; wait 0.1
+move 900 300; console s17; wait 1; move 512 320; wait 0.6; shot s17; move 900 500; hold alt; wait 0.5; shot s17a; release alt; wait 0.1
+move 900 300; console s18; wait 1; move 512 320; wait 0.6; shot s18; move 900 500; hold alt; wait 0.5; shot s18a; release alt; wait 0.1
+move 900 300; console s19; wait 1; move 512 320; wait 0.6; shot s19; move 900 500; hold alt; wait 0.5; shot s19a; release alt; wait 0.1
+move 900 300; console s20; wait 1; move 512 320; wait 0.6; shot s20; move 900 500; hold alt; wait 0.5; shot s20a; release alt; wait 0.1
+move 900 300; console s21; wait 1; move 512 320; wait 0.6; shot s21; move 900 500; hold alt; wait 0.5; shot s21a; release alt; wait 0.1
+move 900 300; console s22; wait 1; move 512 320; wait 0.6; shot s22; move 900 500; hold alt; wait 0.5; shot s22a; release alt; wait 0.1
+move 900 300; console s23; wait 1; move 512 320; wait 0.6; shot s23; move 900 500; hold alt; wait 0.5; shot s23a; release alt; wait 0.1
+move 900 300; console s24; wait 1; move 512 320; wait 0.6; shot s24; move 900 500; hold alt; wait 0.5; shot s24a; release alt; wait 0.1
+move 900 300; console s25; wait 1; move 512 320; wait 0.6; shot s25; move 900 500; hold alt; wait 0.5; shot s25a; release alt; wait 0.1
+move 900 300; console s26; wait 1; move 512 320; wait 0.6; shot s26; move 900 500; hold alt; wait 0.5; shot s26a; release alt; wait 0.1
+move 900 300; console s27; wait 1; move 512 320; wait 0.6; shot s27; move 900 500; hold alt; wait 0.5; shot s27a; release alt; wait 0.1
+move 900 300; console s28; wait 1; move 512 320; wait 0.6; shot s28; move 900 500; hold alt; wait 0.5; shot s28a; release alt; wait 0.1
+move 900 300; console s29; wait 1; move 512 320; wait 0.6; shot s29; move 900 500; hold alt; wait 0.5; shot s29a; release alt; wait 0.1
+move 900 300; console s30; wait 1; move 512 320; wait 0.6; shot s30; move 900 500; hold alt; wait 0.5; shot s30a; release alt; wait 0.1
+move 900 300; console s31; wait 1; move 512 320; wait 0.6; shot s31
+move 900 300; console s32; wait 1; move 512 320; wait 0.6; shot s32
+move 900 300; console s33; wait 1; move 512 320; wait 0.6; shot s33
+move 900 300; console s34; wait 1; move 512 320; wait 0.6; shot s34
+move 900 300; console s35; wait 1; move 512 320; wait 0.6; shot s35
+move 900 300; console s36; wait 1; move 512 320; wait 0.6; shot s36
+move 900 300; console s37; wait 1; move 512 320; wait 0.6; shot s37
+move 900 300; console s38; wait 1; move 512 320; wait 0.6; shot s38
+move 900 300; console s39; wait 1; move 512 320; wait 0.6; shot s39
+move 900 300; console s40; wait 1; move 512 320; wait 0.6; shot s40
+move 900 300; console s41; wait 1; move 512 320; wait 0.6; shot s41
+move 900 300; console s42; wait 1; move 512 320; wait 0.6; shot s42
+move 900 300; console s43; wait 1; move 512 320; wait 0.6; shot s43
+move 900 300; console s44; wait 1; move 512 320; wait 0.6; shot s44
+move 900 300; console s45; wait 1; move 512 320; wait 0.6; shot s45
+move 900 300; console s46; wait 1; move 512 320; wait 0.6; shot s46
+move 900 300; console s47; wait 1; move 512 320; wait 0.6; shot s47
+move 900 300; console s48; wait 1; move 512 320; wait 0.6; shot s48
+move 900 300; console s49; wait 1; move 512 320; wait 0.6; shot s49
+move 900 300; console s50; wait 1; move 512 320; wait 0.6; shot s50
+move 900 300; console s51; wait 1; move 512 320; wait 0.6; shot s51
+move 900 300; console s52; wait 1; move 512 320; wait 0.6; shot s52

@@ -554,6 +554,13 @@ void SCR_LayoutPlaceFrame(uiFrame_t const *frame, rect_t const *rect) {
     runtimes[frame->number].calculated = true;
 }
 
+/* A row of the hover layer is as wide as the thing under the cursor is big: `value` gives the width for one world unit of
+ * its selection radius. Elsewhere `value` on a plain frame means something else, such as a content box's padding. */
+static float SCR_HoverRowWidth(uiFrame_t const *frame) {
+    entityState_t const *ent = SCR_LayoutEntityContextActive() ? SCR_LayoutContextEntity() : NULL;
+    return ent ? frame->value * ent->radius : 0.0f;
+}
+
 rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
     bool const assigned_width = frame->size.width > 0;
     bool const assigned_height = frame->size.height > 0;
@@ -581,6 +588,7 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
             if ((frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT) &&
                 frame->buffer.data && frame->buffer.size >= sizeof(uiNameTag_t))
                 elemsize = SCR_MeasureSizeToContent(frame, avl_space);
+            else elemsize.x = SCR_HoverRowWidth(frame);
             break;
         case FT_STRING:
         case FT_TEXT: {

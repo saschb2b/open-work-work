@@ -2097,3 +2097,4 @@ TEST(renderer_rings, colours_come_from_selection_circle_data) {
 #include "test_renderer_shadow_fade.inc"
 #include "test_renderer_attachment_frame.inc"
 #include "test_renderer_bridge_picking.inc"
+#include "test_renderer_overhead.inc"

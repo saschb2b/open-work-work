@@ -865,7 +865,9 @@ static int32_t api_unit_count_buffs(jass_t *j) {
     int32_t count = 0;
     if (!unit) return 0;
     if ((positive || !negative) && api_unit_buff_filter_aura(aura, magic, physical, autoDispel))
-        count = S_CountAuraBuffs(unit);
+        count = S_CountAuraBuffs(unit, true);
+    if ((negative || !positive) && api_unit_buff_filter_aura(aura, magic, physical, autoDispel))
+        count += S_CountAuraBuffs(unit, false);
     FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *status = unit->unit_state->statuses + i;
         if (!status->level || (status->timestamp && status->timestamp <= G_Time())) continue;
@@ -1548,7 +1550,8 @@ uint32_t UnitRemoveBuffs(jass_t *j) {
     bool removePositive = jass_checkboolean(j, 2);
     bool removeNegative = jass_checkboolean(j, 3);
     unit_removebuffs(whichUnit, removePositive, removeNegative, true, true, false, false, false);
-    if (removePositive) S_RemoveAuraBuffs(whichUnit);
+    if (removePositive) S_RemoveAuraBuffs(whichUnit, true);
+    if (removeNegative) S_RemoveAuraBuffs(whichUnit, false);
     return 0;
 }
 uint32_t UnitRemoveBuffsEx(jass_t *j) {
@@ -1563,7 +1566,8 @@ uint32_t UnitRemoveBuffsEx(jass_t *j) {
     bool const untypedAura = api_unit_buff_filter_aura(aura, magic, physical, autoDispel);
     unit_removebuffs(whichUnit, removePositive, removeNegative, magic || untypedAura, physical || untypedAura,
                      timedLife, aura, autoDispel);
-    if (removePositive && untypedAura) S_RemoveAuraBuffs(whichUnit);
+    if (removePositive && untypedAura) S_RemoveAuraBuffs(whichUnit, true);
+    if (removeNegative && untypedAura) S_RemoveAuraBuffs(whichUnit, false);
     return 0;
 }
 uint32_t UnitAddSleep(jass_t *j) {

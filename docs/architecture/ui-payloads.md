@@ -242,8 +242,11 @@ outside the world scissor.
 Context-bound hover geometry also resolves locally. Frames bound to `UI_STAT_CONTEXT_NAME`, `UI_STAT_CONTEXT_HEALTH`, or
 `UI_STAT_CONTEXT_MANA` collapse to zero layout size when that snapshot capability is absent; a present mana capability remains laid
 out even at zero current mana. `FT_SEGMENTED_STATUSBAR` uses its packed entity stat capacity as presence: zero capacity collapses the
-frame, while nonzero capacity remains laid out even when the current count is zero. Its primary texture is the filled-slot art and
-`tex.index2` is optional empty-slot art. Relative anchors can therefore describe a compact static stack without resending layout data
+frame, while nonzero capacity remains laid out even when the current count is zero. Its primary texture is the filled-slot art in
+`color`, and `tex.index2` is optional empty-slot art in the colour of `tex.coord` (RGBA; all zero is white, but the game's proxy
+writer fills in texture coordinates when bytes 1 and 3 are zero, so set it). `value` is the gap between slots. A plain `FT_FRAME`
+of this layer without an authored width is `value` times the entity's selection radius wide, so one static layout gives every
+entity bars of its own size. Relative anchors can therefore describe a compact static stack without resending layout data
 as the hovered entity changes.
 
 `SCR_LayoutContextFrameVisible` owns both collapse and draw suppression, but entity-context interpretation is a

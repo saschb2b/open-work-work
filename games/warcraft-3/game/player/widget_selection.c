@@ -16,17 +16,19 @@ static bool is_widget(edict_t const *ent) {
 }
 
 /* TFT authors a destructable's selectability. ROC predates the column: there the debris target type decides alone. */
-bool G_DestructableRowSelectable(DestructableData_t const *row) {
+static bool row_selectable(DestructableData_t const *row) {
     return row->selectable || atoi(gi.CvarString ? gi.CvarString("fs_expansion", "0") : "0") == 0;
 }
 
 /* Whether the pointer finds the item or destructable: its name shows then. Destructables are scenery except for debris
- * such as gates and barrels; trees, walls, bridges and decorations show no name, even when they have hit points. */
+ * with a selectable row, such as gates and barrels; trees, walls, bridges, spikes and decorations show no name, even when
+ * they have hit points. */
 bool G_WidgetTakesPointer(uint32_t player, edict_t const *ent, entityState_t const *state) {
     item_t const *item = G_ItemState(ent);
     if (item) {
         if (!item->in_world || G_ItemIsDead(ent)) return false;
-    } else if (!G_IsDestructable(ent) || !G_DestructableIsAttackable(ent) || ent->targtype != TARG_DEBRIS) {
+    } else if (!G_IsDestructable(ent) || !G_DestructableIsAttackable(ent) || ent->targtype != TARG_DEBRIS ||
+               !row_selectable(ent->data.DestructableData)) {
         return false;
     }
     return !(state->renderfx & RF_HIDDEN) && !(state->flags & EF_NOT_SELECTABLE) &&
@@ -35,7 +37,6 @@ bool G_WidgetTakesPointer(uint32_t player, edict_t const *ent, entityState_t con
 
 bool G_WidgetCanBeSelected(gameClient_t const *client, edict_t const *ent) {
     if (!client || !ent || !ent->inuse || !is_widget(ent)) return false;
-    if (!G_IsItem(ent) && !G_DestructableRowSelectable(ent->data.DestructableData)) return false;
     return G_WidgetTakesPointer(client->ps.number, ent, &ent->s);
 }
 
