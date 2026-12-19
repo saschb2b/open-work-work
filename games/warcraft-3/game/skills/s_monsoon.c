@@ -13,7 +13,7 @@ void monsoon_think(edict_t *ent) {
     }
     while (ent->freetime <= G_Time()) {
         ent->freetime += step;
-        FILTER_EDICTS(target, S_SpellAllowsTarget(code, ent->owner, target) &&
+        FILTER_EDICTS(target, S_SpellAreaReaches(target) && S_SpellAllowsTarget(code, ent->owner, target) &&
                       Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
             float damage = S_SpellData(code, rank, 1);
             if (G_UnitIsStructure(target))
