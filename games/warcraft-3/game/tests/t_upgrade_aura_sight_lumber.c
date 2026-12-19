@@ -99,6 +99,7 @@ static edict_t *uas_unit(uint32_t player, uint32_t id, float x, float y, UnitBal
     unit->s.player = player;
     unit->targtype = TARG_GROUND;
     unit->data.UnitBalance = balance;
+    unit->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 90.0f);
     return unit;
 }
 

@@ -7,15 +7,15 @@ cstring_t Test_TempPath(cstring_t name);
 
 /* #2265, fixed weapon roll 41. The two positive terms together round to 18, separately to 11 + 7. */
 static char const ap_rows[] =
-    "ID;PWXL;N;EBB;Y9;X7\n"
+    "ID;PWXL;N;EBB;Y9;X8\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\nC;Y1;X4;K\"Area1\"\n"
-    "C;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"DataC1\"\nC;Y1;X7;K\"levels\"\n"
+    "C;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"DataC1\"\nC;Y1;X7;K\"levels\"\nC;Y1;X8;K\"DataB1\"\n"
     "C;Y2;X1;K\"AEar\"\nC;Y2;X2;K\"AEar\"\nC;Y2;X3;K\"ground,self,friend,vuln,invu\"\n"
-    "C;Y2;X4;K900\nC;Y2;X5;K0.26\nC;Y2;X7;K1\n"
+    "C;Y2;X4;K900\nC;Y2;X5;K0.26\nC;Y2;X6;K1\nC;Y2;X7;K1\n"
     "C;Y3;X1;K\"ACac\"\nC;Y3;X2;K\"ACac\"\nC;Y3;X3;K\"ground,self,friend,vuln,invu\"\n"
-    "C;Y3;X4;K900\nC;Y3;X5;K0.10\nC;Y3;X7;K1\n"
+    "C;Y3;X4;K900\nC;Y3;X5;K0.10\nC;Y3;X6;K1\nC;Y3;X7;K1\nC;Y3;X8;K1\n"
     "C;Y4;X1;K\"Aakb\"\nC;Y4;X2;K\"Aakb\"\nC;Y4;X3;K\"ground,self,friend,vuln,invu\"\n"
-    "C;Y4;X4;K900\nC;Y4;X5;K0.10\nC;Y4;X7;K1\n"
+    "C;Y4;X4;K900\nC;Y4;X5;K0.10\nC;Y4;X6;K1\nC;Y4;X7;K1\nC;Y4;X8;K1\n"
     "C;Y5;X1;K\"Aroa\"\nC;Y5;X2;K\"Aroa\"\nC;Y5;X5;K0.25\nC;Y5;X7;K1\n"
     "C;Y6;X1;K\"Ar16\"\nC;Y6;X2;K\"Aroa\"\nC;Y6;X5;K0.16\nC;Y6;X7;K1\n"
     "C;Y7;X1;K\"ANso\"\nC;Y7;X2;K\"ANso\"\nC;Y7;X6;K0.50\nC;Y7;X7;K1\n"
