@@ -6007,6 +6007,30 @@ TEST(renderer_terrain, a_turned_splat_lies_on_cliffs) {
     tr.world = old_world; g_mapSegments = old_segments;
 }
 
+/* A slanted triangle's box reaches cells the triangle itself does not. Blood there read in front of an empty polygon and
+ * crashed on Lost Temple's cliffs. */
+TEST(renderer_terrain, a_turned_splat_skips_a_cliff_triangle_beside_its_cell) {
+    war3mapVertex_t verts[9] = {0};
+    war3map_t map = { .width = 3, .height = 3, .vertices = verts };
+    war3map_t const *old_world = tr.world;
+    mapsegment_t *old_segments = g_mapSegments;
+    vec3_t cliff[3] = { { 0, 0, 50 }, { 256, 0, 50 }, { 256, 236, 50 } };
+    maplayer_t layer = { .type = MAPLAYERTYPE_CLIFF, .splat_vertices = cliff, .splat_bounds = { { 0, 0, 50 }, { 256, 236, 50 } } };
+    mapsegment_t segment = { .layers = &layer };
+    vec2_t const mins = { 20, 150 }, maxs = { 60, 190 }, uv0 = { 0, 0 }, uv1 = { 1, 1 };
+    ARRAY_COUNT(layer.splat_vertices) = 3;
+    FOR_LOOP(i, 9) verts[i] = (war3mapVertex_t){ .accurate_height = 8192, .level = i % 3 == 1 ? 3 : 2 };
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    tr.world = &map; g_mapSegments = &segment;
+    R_InvalidateSplatGeometryCache(); R_ResetCliffSplatIndex();
+    ground_current_vertex = ground_vertex_buffer;
+    R_GenerateSplatTiles(&MAKE(rectSplatParams_t, .mins = &mins, .maxs = &maxs, .uv_mins = &uv0, .uv_maxs = &uv1,
+        .color = COLOR32_WHITE, .angle = 0.7f));
+    T_EQ(ground_current_vertex - ground_vertex_buffer, 0);
+    R_ResetCliffSplatIndex(); ground_current_vertex = NULL;
+    tr.world = old_world; g_mapSegments = old_segments;
+}
+
 TEST(renderer_terrain, clipped_splat_follows_both_terrain_triangles) {
     war3mapVertex_t verts[4] = {0};
     war3map_t map = { .width = 2, .height = 2, .vertices = verts };
