@@ -1,0 +1,12 @@
+# What the healing and mana runes and scrolls play on whom (input-rune-full.j), 1024x768.
+wait 4
+console s1; wait 1.1; shot s1-a; wait 0.15; shot s1-b; wait 0.15; shot s1-c; wait 0.2; shot s1-d; wait 2
+console s2; wait 1.1; shot s2-a; wait 0.15; shot s2-b; wait 0.15; shot s2-c; wait 0.2; shot s2-d; wait 2
+console s3; wait 1.1; shot s3-a; wait 0.15; shot s3-b; wait 0.15; shot s3-c; wait 0.2; shot s3-d; wait 2
+console s4; wait 1.1; shot s4-a; wait 0.15; shot s4-b; wait 0.15; shot s4-c; wait 0.2; shot s4-d; wait 2
+console s5; wait 1.1; shot s5-a; wait 0.15; shot s5-b; wait 0.15; shot s5-c; wait 0.2; shot s5-d; wait 2
+console s6; wait 1.1; shot s6-a; wait 0.15; shot s6-b; wait 0.15; shot s6-c; wait 0.2; shot s6-d; wait 2
+console s7; wait 1.1; shot s7-a; wait 0.15; shot s7-b; wait 0.15; shot s7-c; wait 0.2; shot s7-d; wait 2
+console s8; wait 1.1; shot s8-a; wait 0.15; shot s8-b; wait 0.15; shot s8-c; wait 0.2; shot s8-d; wait 2
+console s9; wait 1.1; shot s9-a; wait 0.15; shot s9-b; wait 0.15; shot s9-c; wait 0.2; shot s9-d; wait 2
+shot end
