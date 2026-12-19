@@ -530,6 +530,8 @@ static bool ancient_root_restore_pathing(edict_t *unit) {
     return unit->pathtex != NULL;
 }
 
+/* 1.29.2 gives an Ancient the shadow of its next form when the morph starts (input-no-shadow.j s8, s9); ours kept the
+ * building's, which then walked along with it (#3049). */
 void S_AncientBeginMorph(edict_t *unit, bool rooted) {
     ancientRoot_t *root = G_GetAncientRoot(unit);
     float duration;
@@ -541,6 +543,7 @@ void S_AncientBeginMorph(edict_t *unit, bool rooted) {
     root->transition_end_time = G_Time() + (uint32_t)(duration * 1000.0f);
     root->mode = rooted ? ANCIENT_ROOTING : ANCIENT_UPROOTING;
     unit->wait = duration;
+    M_SetShadow(unit, rooted);
     unit_setmove(unit, rooted ? &ancient_root_morph : &ancient_uproot_morph);
     if (unit->animation) unit->s.frame = unit->animation->interval[0];
 }
@@ -765,6 +768,7 @@ BZ_ABILITY_PROC(CAbilityRoot) {
             root->mode = root->mode == ANCIENT_ROOTING ?
                 ANCIENT_UPROOTED : ANCIENT_ROOTED;
             root->transition_end_time = 0;
+            M_SetShadow(ent, root->mode == ANCIENT_ROOTED);
         }
         if (ent && root && root->mode == ANCIENT_ROOTING && root->approaching &&
             call && call->next_move_proc != CAbilityMove) {

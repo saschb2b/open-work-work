@@ -40,6 +40,24 @@ not the mark. All 22 buildings and 14 destructables filmed fit (trees, gates, wa
 The Egg Sack's row names `ShadowCrates.tga`, which 1.29.2 finds as the `.blp`.
 A building moved by 32 units moves its shadow by one cell, by less than that at times not at all.
 
+**Who has no shadow** (#3049; scene `input-no-shadow.j` on the map of `tools/parity/probes/no-shadow.py`, all from
+straight above with vertex alpha 0):
+
+- The 18 stock types whose `unitShadow` and `buildingShadow` are both `_`: Wisp, burrowed and submerged units, Circles of
+  Power, Tornado, Disease Cloud and others. The Wisp and the Fiend's mound were filmed without one. Kil'jaeden's fire hid
+  the ground under his.
+- Any unit whose `unitShadow` is empty, `_` or a name that is no file, or whose `shadowW` or `shadowH` is 0.
+  `Shadow.blp` counts as `Shadow`.
+- A building whose `buildingShadow` is empty, `_` or no file, also when it names a `unitShadow`: the Forgotten One
+  (`nfgo`). One that names both has the building's alone.
+- An Ancient names both for its two forms. The round one replaces the building's within 0.4 s of `unroot`, and the
+  building's comes back as the rooting starts. `S_AncientBeginMorph` does the same.
+- A Crypt Fiend loses its shadow with the burrow.
+
+`M_SetShadow` (`g_monster.c`) picks it. Before, every one of these got the standard `Shadow`, at a guessed size where the
+row had none, and an uprooted Ancient walked with its building shadow. 1.29.2 also leaves some cells of the uprooted
+Ancient's old shadow dark; ours clears them all. Tests: `t_unit_shadow.c`.
+
 ## Ours
 
 | Part | Where |

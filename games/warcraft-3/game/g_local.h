@@ -4165,6 +4165,7 @@ uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params);
 bool G_AwakenHero(edict_t *clent, edict_t *shop, edict_t *hero);
 uint8_t compress_stat(edictStat_t const *);
 uint32_t G_LoadShadowTexture(cstring_t, bool);
+void M_SetShadow(edict_t *, bool building);
 
 // g_pathing.c
 pathTex_t *LoadTGA(uint8_t const*, size_t);
