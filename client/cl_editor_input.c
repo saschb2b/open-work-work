@@ -236,6 +236,7 @@ static bool CL_EdInCombo(cstring_t cmd, cstring_t combo, SDL_Keysym *key, uint16
 }
 
 static void CL_EdInKey(SDL_Keysym k, bool down) {
+    if (down && k.sym == SDLK_NUMLOCKCLEAR) cl_edin.mods ^= KMOD_NUM; /* off at the start, as on a fresh X server */
     k.mod = cl_edin.mods;
     SDL_Event const e = { .key = { .type = down ? SDL_KEYDOWN : SDL_KEYUP, .state = down ? SDL_PRESSED : SDL_RELEASED,
                                    .keysym = k } };

@@ -1,0 +1,18 @@
+# The script of input-no-control.j at 1024x768: the same keys in every stage, about 0.6 s apart.
+wait 2; key numlock
+console s1; wait 1; key ctrl+1; wait 2.6; shot s1-off
+key h; wait 0.6; key f1; wait 0.6; key kp7; wait 0.6; key 1; wait 0.6; key f8; wait 0.6
+key f1; wait 0.6; key tab; wait 0.4; key left; wait 0.6; key space; wait 0.6; rclick 420 300; wait 0.6; shot s1-end
+wait 4
+console s2; wait 1; key ctrl+1; wait 2.6; shot s2-off
+key h; wait 0.6; key f1; wait 0.6; key kp7; wait 0.6; key 1; wait 0.6; key f8; wait 0.6
+key f1; wait 0.6; key tab; wait 0.4; key left; wait 0.6; key space; wait 0.6; rclick 420 300; wait 0.6; shot s2-end
+wait 4
+console s3; wait 1; key ctrl+1; wait 2.6; shot s3-off
+key h; wait 0.6; key f1; wait 0.6; key kp7; wait 0.6; key 1; wait 0.6; key f8; wait 0.6
+key f1; wait 0.6; key tab; wait 0.4; key left; wait 0.6; key space; wait 0.6; rclick 420 300; wait 0.6; shot s3-end
+wait 4
+console s4; wait 1; key ctrl+1; wait 2.6; shot s4-off
+key h; wait 0.6; key f1; wait 0.6; key kp7; wait 0.6; key 1; wait 0.6; key f8; wait 0.6
+key f1; wait 0.6; key tab; wait 0.4; key left; wait 0.6; key space; wait 0.6; rclick 420 300; wait 0.6; shot s4-end
+wait 4

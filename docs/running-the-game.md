@@ -52,7 +52,7 @@ Statements are split by `;` or line breaks; `#` starts a comment to the end of i
 | `click X Y`, `rclick X Y`, `dclick X Y` | Left, right (an order) or double click | yes |
 | `move X Y` | The pointer there, no click | yes |
 | `drag X1 Y1 X2 Y2` | Left button held from one point to the other: a box select | yes |
-| `key K` | `Escape`, `Return`, `Tab`, `Space`, `F1`..`F12`, arrows, `PageUp`, a letter or digit, with `ctrl+`, `shift+`, `alt+` | yes |
+| `key K` | `Escape`, `Return`, `Tab`, `Space`, `F1`..`F12`, arrows, `PageUp`, a letter or digit, `kp0`..`kp9` (the number pad; `key numlock` first), with `ctrl+`, `shift+`, `alt+` | yes |
 | `type TEXT` | Text into the focused field (a profile name, a chat line already open) | yes |
 | `console TEXT` | A chat line as a player types it: cheats such as `greedisgood 500`, `iseedeadpeople` | yes |
 | `shot NAME` | The frame as `NAME.jpg` (ours, beside the log in `build/shots/<time>/`) or `NAME.png` (retail, `build/retail/shots/<time>/`) | yes |

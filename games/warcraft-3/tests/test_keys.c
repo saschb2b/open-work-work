@@ -55,6 +55,20 @@ TEST(keys, parse_plain_and_named_keys) {
     T_EQ(mods, 0u);
 }
 
+/* The number pad's digits are keys beside the plain ones (#2961); config.cfg keeps a bind under the name it reads. */
+TEST(keys, number_pad_digits_have_names) {
+    char want[8], name[64];
+    FOR_LOOP(i, 10) {
+        keyCode_t key = 0;
+        uint32_t mods = 0;
+        snprintf(want, sizeof(want), "KP_%u", (unsigned)i);
+        T_ASSERT(Key_ParseName(want, &key, &mods));
+        T_EQ(key, K_KP_0 + i);
+        Key_FormatName((keyCode_t)(K_KP_0 + i), 0, name, sizeof(name));
+        T_STREQ(name, want);
+    }
+}
+
 TEST(keys, parse_modifier_combos) {
     keyCode_t key;
     uint32_t mods;

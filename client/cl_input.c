@@ -2337,9 +2337,38 @@ static keyCode_t CL_SDLKeyToKeyCode(int sym) {
         return (keyCode_t)(K_F1 + (sym - SDLK_F1));
     FOR_LOOP(i, sizeof(extra) / sizeof(*extra))
         if (extra[i].sym == sym) return extra[i].key;
-    /* Unmapped SDLK_SCANCODE_MASK keys (CapsLock, NumLock, Numpad, Shift) and non-ASCII codes
+    /* Unmapped SDLK_SCANCODE_MASK keys (CapsLock, NumLock, Shift, the pad's signs) and non-ASCII codes
      * must not truncate into ASCII letters/digits or K_F1..K_AUX32 (#2761). */
     return sym > 0 && sym < 128 ? (keyCode_t)sym : 0;
+}
+
+static uint32_t CL_BindMods(SDL_Keymod m) {
+    uint32_t mods = 0;
+    if (m & KMOD_CTRL) mods |= KEY_MOD_CTRL;
+    if (m & KMOD_ALT) mods |= KEY_MOD_ALT;
+    if (m & KMOD_SHIFT) mods |= KEY_MOD_SHIFT;
+    return mods;
+}
+
+/* A key event's key and modifiers. SDL names a number pad key by its place (SDLK_KP_7), whatever NumLock says. With
+ * NumLock the digits are keys of their own, never the plain digits that recall groups (#2761). Without it, or with
+ * Shift, which Windows spends on the change, they are the arrow keys around the pad, as 1.29.2 reads them (#2961). */
+static keyCode_t CL_EventKey(SDL_KeyboardEvent const *event, uint32_t *mods) {
+    static keyCode_t const arrows[10] = { 0, K_END, K_DOWNARROW, K_PAGEDOWN, K_LEFTARROW, 0, K_RIGHTARROW, K_HOME,
+                                          K_UPARROW, K_PAGEUP };
+    static keyCode_t held[10]; /* what each pad key went down as: Shift or NumLock may change before it comes up */
+    int const sym = event->keysym.sym, digit = sym == SDLK_KP_0 ? 0 : sym - SDLK_KP_1 + 1;
+#ifdef __APPLE__
+    bool const numlock = true; /* its keyboards have no NumLock: the pad always has digits */
+#else
+    bool const numlock = event->keysym.mod & KMOD_NUM;
+#endif
+    *mods = CL_BindMods(event->keysym.mod);
+    if (digit < 0 || digit > 9) return CL_SDLKeyToKeyCode(sym);
+    bool const arrow = !numlock || (*mods & KEY_MOD_SHIFT);
+    if (arrow && numlock) *mods &= ~KEY_MOD_SHIFT;
+    if (event->type == SDL_KEYDOWN && !event->repeat) held[digit] = arrow ? arrows[digit] : K_KP_0 + digit;
+    return held[digit];
 }
 
 static void CL_InputKeyEvent(keyCode_t key, uint32_t mods, bool down, uint32_t time) {
@@ -2350,12 +2379,10 @@ static void CL_InputKeyEvent(keyCode_t key, uint32_t mods, bool down, uint32_t t
     Key_Event(key, mods, down, time);
 }
 
-static uint32_t CL_BindMods(SDL_Keymod m) {
-    uint32_t mods = 0;
-    if (m & KMOD_CTRL) mods |= KEY_MOD_CTRL;
-    if (m & KMOD_ALT) mods |= KEY_MOD_ALT;
-    if (m & KMOD_SHIFT) mods |= KEY_MOD_SHIFT;
-    return mods;
+static void CL_InputKeyboard(SDL_KeyboardEvent const *event) {
+    uint32_t mods;
+    keyCode_t const key = CL_EventKey(event, &mods);
+    CL_InputKeyEvent(key, mods, event->type == SDL_KEYDOWN, event->timestamp);
 }
 
 static void CL_ChatOpen(uint32_t mode);
@@ -2511,12 +2538,8 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
         if (movie_input) {
             switch (event.type) {
                 case SDL_KEYDOWN:
-                    CL_InputKeyEvent(CL_SDLKeyToKeyCode(event.key.keysym.sym),
-                                     CL_BindMods(event.key.keysym.mod), true, event.key.timestamp);
-                    break;
                 case SDL_KEYUP:
-                    CL_InputKeyEvent(CL_SDLKeyToKeyCode(event.key.keysym.sym),
-                                     CL_BindMods(event.key.keysym.mod), false, event.key.timestamp);
+                    CL_InputKeyboard(&event.key);
                     break;
                 case SDL_MOUSEMOTION:
                     mouse.origin.x = event.motion.x;
@@ -2635,15 +2658,17 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                     /* Only the focused transient editor receives repeated key-downs.
                      * SDL_TEXTINPUT already repeats printable characters; gameplay
                      * binds and control-group double-taps must not repeat. */
-                    if (CL_WindowTextInputActive())
-                        CL_WindowEditRepeat(CL_SDLKeyToKeyCode(event.key.keysym.sym),
-                                            CL_BindMods(event.key.keysym.mod));
+                    if (CL_WindowTextInputActive()) {
+                        uint32_t mods;
+                        keyCode_t const key = CL_EventKey(&event.key, &mods);
+                        CL_WindowEditRepeat(key, mods);
+                    }
                     break;
                 }
                 if (cls.key_dest == key_game && CL_MinimapKeyEvent(event.key.keysym.sym, event.key.repeat != 0)) {
                     break;
                 }
-                CL_InputKeyEvent(CL_SDLKeyToKeyCode(event.key.keysym.sym), CL_BindMods(event.key.keysym.mod), true, event.key.timestamp);
+                CL_InputKeyboard(&event.key);
                 break;
             case SDL_KEYUP:
                 CL_SendOrderQueueReleaseOnShiftUp(event.key.keysym.sym, event.key.keysym.mod);
@@ -2651,7 +2676,7 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
                     CON_KeyEvent(event.key.keysym.sym, false);
                     break;
                 }
-                CL_InputKeyEvent(CL_SDLKeyToKeyCode(event.key.keysym.sym), CL_BindMods(event.key.keysym.mod), false, event.key.timestamp);
+                CL_InputKeyboard(&event.key);
                 break;
             case SDL_MOUSEBUTTONDOWN:
                 mouse.origin.x = event.button.x;
@@ -3704,13 +3729,80 @@ TEST(client_input, f12_opens_the_log_and_print_screen_takes_the_screenshot) {
     T_ASSERT(print);
 }
 
-/* Unmapped SDL scancode-masked keys (CapsLock, NumLock, Numpad, Shift) and non-ASCII
+#define CL_TEST_KEY(event, key, held) ((SDL_KeyboardEvent){ .type = (event), .keysym = { .sym = (key), .mod = (held) } })
+
+/* 1.29.2 uses a Hero's items with the number pad: 7 8, 4 5 and 1 2 stand as the six slots do (#2961). The digits have
+ * key codes of their own, so they never recall a control group as the plain digits do (#2761). */
+TEST(client_input, number_pad_digits_are_keys_of_their_own) {
+    static int const pad[] = { SDLK_KP_0, SDLK_KP_1, SDLK_KP_2, SDLK_KP_3, SDLK_KP_4,
+                               SDLK_KP_5, SDLK_KP_6, SDLK_KP_7, SDLK_KP_8, SDLK_KP_9 };
+    FOR_LOOP(i, 10) {
+        uint32_t mods = 0;
+        T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYDOWN, pad[i], KMOD_NUM), &mods), K_KP_0 + i);
+        T_EQ(mods, 0);
+        T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYDOWN, pad[i], KMOD_NUM | KMOD_LCTRL), &mods), K_KP_0 + i);
+        T_EQ(mods, KEY_MOD_CTRL);
+        T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYDOWN, '0' + (int)i, 0), &mods), '0' + i);
+    }
+}
+
+/* With NumLock off, or Shift held, the pad is the arrow keys around it: in 1.29.2 4 scrolled the camera left then and
+ * used no item. Shift is spent on that, so the plain key's binding answers. */
+TEST(client_input, number_pad_without_numlock_or_with_shift_is_the_arrow_keys) {
+    static struct { int sym; uint32_t key; } const pad[] = {
+        { SDLK_KP_0, 0 }, { SDLK_KP_1, K_END }, { SDLK_KP_2, K_DOWNARROW }, { SDLK_KP_3, K_PAGEDOWN },
+        { SDLK_KP_4, K_LEFTARROW }, { SDLK_KP_5, 0 }, { SDLK_KP_6, K_RIGHTARROW }, { SDLK_KP_7, K_HOME },
+        { SDLK_KP_8, K_UPARROW }, { SDLK_KP_9, K_PAGEUP },
+    };
+    FOR_LOOP(i, sizeof(pad) / sizeof(*pad)) {
+        uint32_t mods = 0;
+#ifndef __APPLE__ /* no NumLock there: the pad always has digits */
+        T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYDOWN, pad[i].sym, 0), &mods), pad[i].key);
+        T_EQ(mods, 0);
+#endif
+        T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYDOWN, pad[i].sym, KMOD_NUM | KMOD_LSHIFT), &mods), pad[i].key);
+        T_EQ(mods, 0);
+    }
+}
+
+/* Shift let go before the pad's 4: the key that started the scroll has to be the one that ends it. */
+TEST(client_input, number_pad_key_comes_up_as_it_went_down) {
+    uint32_t mods = 0;
+    T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYDOWN, SDLK_KP_4, KMOD_NUM | KMOD_LSHIFT), &mods), K_LEFTARROW);
+    T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYUP, SDLK_KP_4, KMOD_NUM), &mods), K_LEFTARROW);
+    T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYDOWN, SDLK_KP_4, KMOD_NUM), &mods), K_KP_4);
+    T_EQ(CL_EventKey(&CL_TEST_KEY(SDL_KEYUP, SDLK_KP_4, KMOD_NUM | KMOD_LSHIFT), &mods), K_KP_4);
+}
+
+/* The shipped keys, with the layout measured in 1.29.2 (docs/games/warcraft-3/inventory-size.md). Ctrl and Alt use
+ * nothing there. */
+TEST(client_input, number_pad_uses_the_six_item_slots) {
+    static cstring_t const keys[] = { "KP_7", "KP_8", "KP_4", "KP_5", "KP_1", "KP_2" };
+    char path[MAX_PATHLEN], line[256], want[64];
+    uint32_t found = 0, binds = 0;
+    FILE *cfg;
+    snprintf(path, sizeof(path), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME);
+    cfg = fopen(path, "r");
+    T_NOT_NULL(cfg);
+    while (cfg && fgets(line, sizeof(line), cfg)) {
+        binds += strstr(line, "KP_") != NULL && !strncmp(line, "bind ", 5);
+        FOR_LOOP(i, 6) {
+            snprintf(want, sizeof(want), "bind %s \"cmd inventory %u\"\n", keys[i], (unsigned)i);
+            if (!strcmp(line, want)) found |= 1u << i;
+        }
+    }
+    if (cfg) fclose(cfg);
+    T_EQ(found, 0x3F);
+    T_EQ(binds, 6);
+}
+
+/* Unmapped SDL scancode-masked keys (CapsLock, NumLock, the pad's other keys, Shift) and non-ASCII
  * Latin-1 keys (German umlauts) must return 0 rather than truncating into ASCII/K_AUX. */
 TEST(client_input, unmapped_sdl_keys_do_not_alias_ascii_or_aux) {
     T_EQ(CL_SDLKeyToKeyCode(SDLK_CAPSLOCK), 0);
     T_EQ(CL_SDLKeyToKeyCode(SDLK_NUMLOCKCLEAR), 0);
-    T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_0), 0);
-    T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_1), 0);
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_PERIOD), 0);
+    T_EQ(CL_SDLKeyToKeyCode(SDLK_KP_PLUS), 0);
     T_EQ(CL_SDLKeyToKeyCode(SDLK_LSHIFT), 0);
     T_EQ(CL_SDLKeyToKeyCode(0xE4), 0); /* German 'ä'; must not alias K_AUX8 */
     T_EQ(CL_SDLKeyToKeyCode(SDLK_AC_BACK), K_ESCAPE); /* Android hardware/gesture Back */
