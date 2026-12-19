@@ -61,6 +61,12 @@ training and one waits (4/12). Order 851976 at 24 seconds drops the waiting unit
 Repeat at 26 seconds to cancel the active one (4865 gold, 2/12). Compare by game clock or completion
 event because map loading and playback speed change the wall time of those frames.
 
+With every other unit of the map removed, `python3 tools/oww.py parity quiet-queue` gives the same 28 rows in both games
+(#1916). Three Footmen are ordered in one Barracks and eight in a second, in one frame. Ten are paid at once and the
+eighth is refused, for a Barracks holds seven. Waiting Footmen hold no food: it is 4/12 while the first pair trains, 8/12
+with the second and 12/12 with the third. Then the second Barracks' fourth Footman waits at 12/12, its gold still paid.
+Neither Barracks loses life. The damaged one in the issue's picture came from the camp beside it (#2979).
+
 The existing training queue stores hidden queued units as linked edicts through `edict.build`. Food reservation uses those same entities; no parallel queue structure is required.
 
 Only the active head may reserve food. The reservation is attempted immediately when an empty queue receives its first item, and immediately when completion/cancellation promotes a waiting item to the head; the per-frame retry remains authoritative while a head is food-blocked:
