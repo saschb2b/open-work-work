@@ -319,6 +319,10 @@ static void jass_perplayerlimit(cstring_t name, cstring_t what) {
 
 #define JASS_CONCAT_MAX_BYTES 4096u // bytes; retain only this prefix of a string concatenation in 1.29.2
 
+/* 1.29.2's integers wrap at 32 bits (custom-map hashes count on it). The signed operators did it on the machines we
+ * ship for, but C leaves their overflow undefined, so they run unsigned. */
+#define JASS_WRAP(A, OP, B) ((int32_t)((uint32_t)(A) OP (uint32_t)(B)))
+
 uint32_t __add(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_string && jass_gettype(j, 2) == jasstype_string) {
         cstring_t a = jass_checknullablestring(j, 1);
@@ -341,14 +345,14 @@ uint32_t __add(jass_t *j) {
     }
 
     if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) {
-        return jass_pushinteger(j, jass_checkinteger(j, 1) + jass_checkinteger(j, 2));
+        return jass_pushinteger(j, JASS_WRAP(jass_checkinteger(j, 1), +, jass_checkinteger(j, 2)));
     }
     return jass_pushnumber(j, jass_real_add(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }
 
 uint32_t __unm(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_integer) {
-        return jass_pushinteger(j, -jass_checkinteger(j, 1));
+        return jass_pushinteger(j, JASS_WRAP(0, -, jass_checkinteger(j, 1)));
     } else {
         return jass_pushnumber(j, -jass_checknumber(j, 1));
     }
@@ -356,7 +360,7 @@ uint32_t __unm(jass_t *j) {
 
 uint32_t __sub(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer) {
-        return jass_pushinteger(j, jass_checkinteger(j, 1) - jass_checkinteger(j, 2));
+        return jass_pushinteger(j, JASS_WRAP(jass_checkinteger(j, 1), -, jass_checkinteger(j, 2)));
     }
     return jass_pushnumber(j, jass_real_add(jass_checknumber(j, 1), -jass_checknumber(j, 2)));
 }
@@ -364,7 +368,7 @@ uint32_t __sub(jass_t *j) {
 /* Retail gives a zero factor a positive zero product. Host multiplication kept the sign visible to !=. */
 uint32_t __mul(jass_t *j) {
     if (jass_gettype(j, 1) == jasstype_integer && jass_gettype(j, 2) == jasstype_integer)
-        return jass_pushinteger(j, jass_checkinteger(j, 1) * jass_checkinteger(j, 2));
+        return jass_pushinteger(j, JASS_WRAP(jass_checkinteger(j, 1), *, jass_checkinteger(j, 2)));
     return jass_pushnumber(j, jass_real_mul(jass_checknumber(j, 1), jass_checknumber(j, 2)));
 }
 
