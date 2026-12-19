@@ -366,12 +366,17 @@ static cstring_t lightning_shield_buff(abilityitem_t const *spell, uint32_t leve
     return NULL;
 }
 
+/* Fix (#3065): `friend` in the list let the caster shield itself. 1.29.2 refuses that to a unit's own spell without a
+ * `self` in the list, which the stock rows (ground,friend,enemy,neutral) lack (spell-order-targets.j). The Wand of
+ * Lightning Shield's row is an item's and takes its Hero: a computer's did, 9 s into a fight (player-ai.md). */
 static bool lightning_shield_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level;
     cstring_t buff;
     wc3_status_apply_check_t check;
     if (!caster || !spell || !st.entity || !S_SpellIsAliveTarget(st.entity)) return false;
     level = S_SpellLevel(caster, spell->code);
+    if (st.entity == caster && !G_AbilityData(spell->code)->item &&
+        !S_SpellTargetHasToken(G_AbilityLevel(spell->code, level)->targs, "self", NULL)) return false;
     buff = lightning_shield_buff(spell, level);
     if (!buff || strlen(buff) < 4) return false;
     check = unit_status_checkapplication(st.entity, &(status_application_t){

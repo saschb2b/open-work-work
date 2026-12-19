@@ -43,9 +43,10 @@ typedef enum { SPELL_REFUSED, SPELL_CUT, SPELL_TOOK } spellTake_t;
 
 /* An accepted cast the order paths hand to spell_cast_begin and spell_begin_target_approach: who casts what at a
  * unit or tree `target`, at a `point` or at nothing, from which inventory `item`; `clent` only for an item's cursor;
- * `order`, a script's no-target order that spell_cast_begin issues (S_CastOrderedNoTargetSpell), or NULL. */
+ * `order` or `order_id`, a script's order that spell_cast_begin issues (S_CastOrderedNoTargetSpell,
+ * S_IssueSpellOrder), or none; `aim`, the widget that order names when the cast goes off at a point beside it. */
 typedef struct {
-    edict_t *clent, *caster, *target, *item;
+    edict_t *clent, *caster, *target, *item, *aim;
     vec2_t const *point;
     uint32_t code, item_spawn, order_id;
     cstring_t order;
@@ -515,8 +516,8 @@ bool S_SpellIsEnemy(edict_t *caster, edict_t *target) {
         return false;
     }
     /* Fix (#2220): an empty slot's units were nobody's enemy here, so Possession and Storm Bolt at player 2's Footman
-     * were refused. 1.29.2 takes both and IsUnitEnemy says enemy (tools/parity/probes/possession-order.j). Acquisition
-     * keeps its own rule in m_unit.c, which this does not change. */
+     * were refused. 1.29.2 takes both and IsUnitEnemy says enemy (tools/parity/probes/possession-order.j). So is
+     * the target of a Smart, which walked to such a unit (#3041, unlisted-owner.j). */
     return !G_PlayerTreatsPlayerAsAlly(caster->s.player, owner);
 }
 
@@ -530,10 +531,8 @@ bool S_SpellIsFriend(edict_t *caster, edict_t *target) {
     if (caster->s.player == owner) {
         return true;
     }
-    if (owner < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
-        level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
-        return false;
-    }
+    /* Fix (#3041): an allied slot nobody plays is a friend too. A Move at its unit was refused and a Smart ended after
+     * one walk, where 1.29.2 follows it (tools/parity/probes/unlisted-owner.j). */
     return G_PlayerTreatsPlayerAsAlly(caster->s.player, owner);
 }
 
@@ -1677,8 +1676,10 @@ static void spell_cast_after(edict_t *thinker, edict_t *caster) {
         return;
     }
     if (!caster->inuse || M_IsDead(caster) || caster->currentmove != &spell_cast_move) {
-        /* TODO: measure 1.29.2 here; the effect ran, so the cast counts as run out, with no backswing. */
-        if (caster->inuse) spell_publish_end(caster, thinker->class_id, NULL);
+        /* Fix (#3065): an effect that kills its caster cuts the cast, ENDCAST alone: 1.29.2's Kaboom! fired no FINISH
+         * (spell-order-rest.j). TODO: measure an effect that only moves a living caster on; it counts as run out. */
+        spellTarget_t const st = spell_cast_target(thinker);
+        if (caster->inuse) spell_publish_end(caster, thinker->class_id, M_IsDead(caster) ? &st : NULL);
         G_FreeEdict(thinker);
         return;
     }
@@ -1789,6 +1790,15 @@ static spellTarget_t spell_cast_aim(spellCast_t const *c) {
         MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
 }
 
+/* The issued event of an order the cast carries out, at the widget it names, at its point or at nothing. */
+static void spell_publish_issued(spellCast_t const *c) {
+    uint32_t const id = c->order ? G_OrderId(c->order) : c->order_id, player = c->caster->s.player;
+    edict_t *const unit = c->aim ? c->aim : c->point ? NULL : c->target;
+    if (unit) G_PublishIssuedTargetOrder(c->caster, id, unit, player, c->order);
+    else if (c->point) G_PublishIssuedPointOrder(c->caster, id, c->point, player, c->order);
+    else G_PublishIssuedImmediateOrder(c->caster, id, player, c->order);
+}
+
 /* A cast with nothing to wait for (an item's use, Divine Shield's kind, a caster facing its target with no cast point
  * or backswing) takes effect inside its order, which replaces the caster's order as any cast does (1.29.2 stopped a
  * walking Paladin), unless it interrupts one (S_SpellInterrupt) or begins a channel. True when it took. */
@@ -1826,7 +1836,7 @@ static bool spell_cast_now(spellCast_t const *c) {
     if (caster->inuse && take == SPELL_TOOK && !c->item && spell_cools_after_end(spell))
         spell_end_before_cooldown(caster, c->code, level);
     else if (caster->inuse && (!(spell->flags & AB_CHANNEL) || take == SPELL_CUT))
-        spell_publish_end(caster, c->code, take == SPELL_TOOK ? NULL : &st);
+        spell_publish_end(caster, c->code, take == SPELL_TOOK && !M_IsDead(caster) ? NULL : &st);
     return take != SPELL_REFUSED;
 }
 
@@ -1871,13 +1881,14 @@ static bool spell_cast_begin(spellCast_t const *c) {
      * 1.29.2 fired the issued-order trigger first, then CHANNEL, CAST and EFFECT inside IssueImmediateOrder (Robo-Goblin,
      * Avatar, Wind Walk, Divine Shield, War Stomp: hero-morphs.j, instant-cast-order.j); the order natives published it
      * after the cast returned, behind the events an instant cast had already run (spell_effect_due). An order given
-     * through the natives is the one issued, also for a computer's cast: a Gargoyle's `unstoneform`, not `stoneform`. */
+     * through the natives is the one issued, also for a computer's cast: a Gargoyle's `unstoneform`, not `stoneform`.
+     * Fix (#3065): so are a target and a point order; 1.29.2 fired theirs ahead of CHANNEL too (spell-order-forms.j). */
     if (c->order || c->order_id) {
-        uint32_t const id = c->order ? G_OrderId(c->order) : c->order_id;
-        G_PublishIssuedImmediateOrder(c->caster, id, c->caster->s.player, c->order);
-        if (spell->proc == CAbilityAncestralSpirit) {
+        spell_publish_issued(c);
+        if (spell->proc == CAbilityAncestralSpirit && !c->target) {
             abilityitem_t item = { .code = c->code, .ability = spell };
             edict_t *corpse = S_AncestralSpiritTarget(c->caster, &item, false);
+            uint32_t const id = c->order ? G_OrderId(c->order) : c->order_id;
             if (corpse) G_PublishIssuedTargetOrder(c->caster, id, corpse, c->caster->s.player, c->order);
         }
     } else if (spell_issuer == c->caster) {
@@ -3285,28 +3296,37 @@ void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level) {
     unit_addstatus(unit, GetClassName(code), level);
 }
 
-/* Fix (#2915): Kaboom!'s order at a unit, a tree or an item, as its click: it is a point spell whose cast keeps the
- * target it walks to, and the order was refused for not being a unit spell. */
-static bool spell_issue_self_destruct(edict_t *caster, abilityitem_t const *item, edict_t *aim) {
-    uint32_t const level = S_SpellLevel(caster, item->code);
-    edict_t *target = S_SelfDestructAimsAtGround(caster, aim) ? NULL : aim;
-    vec2_t const at = aim->s.origin2;
-    spellTarget_t const st = target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target) :
-                                      MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = at);
-    spellPointValidateParams_t const val = { .caster = caster, .code = item->code, .level = level, .point = &at };
-    /* Aimed at itself it asks its list too: 1.29.2's Clockwerk Goblin (enemy, neutral) stayed, the Sapper went off. */
-    if (aim == caster && !S_SpellAllowsAreaTarget(item->code, caster, caster)) return false;
-    if (!spell_validate_point(&val) || (target && !G_IsDestructable(target) && !S_SpellCasterSees(caster, target)) ||
-        !spell_message(caster, A_VALIDATE, item, &st)) return false;
-    float const reach = spell_unit_reach(item->ability, caster, target, spell_cast_range(caster, item->code));
-    if (Vector2_distance(&caster->s.origin2, &at) > reach)
-        return spell_begin_target_approach(caster, item->code, target, target ? NULL : &at, NULL, 0);
-    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = item->code, .point = &at));
+/* An accepted order out of its spell's reach walks there first: its issued event comes as the walk starts. */
+static bool spell_issue_approach(spellCast_t const *c) {
+    if (!spell_begin_target_approach(c->caster, c->code, c->target, c->point, NULL, 0)) return false;
+    if (c->order || c->order_id) spell_publish_issued(c);
+    return true;
 }
 
-/* A unit-target order: validate, walk into range or cast. `aimed` takes a spell whose button names no target, for the
- * one order of its own that does name one (S_IssueAimedSpell). */
-static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *unit, bool aimed) {
+/* Fix (#2915): Kaboom!'s order at a unit or a tree of its list, as its click: it is a point spell whose cast keeps the
+ * target it walks to, and the order was refused for not being a unit spell. */
+static bool spell_issue_self_destruct(spellOrder_t const *o, abilityitem_t const *item) {
+    edict_t *const caster = o->caster, *const target = o->unit;
+    uint32_t const level = S_SpellLevel(caster, item->code);
+    vec2_t const at = target->s.origin2;
+    spellPointValidateParams_t const val = { .caster = caster, .code = item->code, .level = level, .point = &at };
+    if (!S_SelfDestructLists(item->code, caster, target) || !spell_validate_point(&val) ||
+        (!G_IsDestructable(target) && !S_SpellCasterSees(caster, target))) return false;
+    float const reach = spell_unit_reach(item->ability, caster, target, spell_cast_range(caster, item->code));
+    spellCast_t cast = { .caster = caster, .code = item->code, .order = o->order, .order_id = o->id };
+    if (Vector2_distance(&caster->s.origin2, &at) > reach) {
+        cast.target = target;
+        return spell_issue_approach(&cast);
+    }
+    cast.point = &at, cast.aim = target;
+    return spell_cast_begin(&cast);
+}
+
+/* A unit-target order: validate, walk into range or cast. */
+static bool spell_issue_unit_target(spellOrder_t const *o) {
+    edict_t *const caster = o->caster, *const unit = o->unit;
+    uint32_t const code = o->code;
+    spellCast_t const cast = { .caster = caster, .code = code, .target = unit, .order = o->order, .order_id = o->id };
     uint32_t level;
     float range;
     ability_t const *spell;
@@ -3316,7 +3336,7 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
     spell = S_SpellAbilityForCode(code);
     abilityitem_t item = { .code = code, .ability = spell };
     if (!spell || !S_AbilityHasCommand(spell) || (spell->flags & AB_TOGGLE)) return false;
-    if (spell->proc == CAbilitySelfDestruct) return spell_issue_self_destruct(caster, &item, unit);
+    if (spell->proc == CAbilitySelfDestruct) return spell_issue_self_destruct(o, &item);
     level = S_SpellLevel(caster, code);
     if (spell_is_tree_interaction(spell)) {
         spellPointValidateParams_t val = MAKE(spellPointValidateParams_t,
@@ -3325,13 +3345,13 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
         bool const valid = spell->proc == CAbilityEatTree ?
             spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) : spell_validate_point(&val);
         if (!valid || !spell_message(caster, A_VALIDATE, &item, &target)) return false;
-        if (Vector2_distance(&caster->s.origin2, &unit->s.origin2) > cast_range)
-            return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
-        return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
+        if (Vector2_distance(&caster->s.origin2, &unit->s.origin2) > cast_range) return spell_issue_approach(&cast);
+        return spell_cast_begin(&cast);
     }
-    if (!aimed && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
-        S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)
-        return false;
+    spellTargetType_t const type = S_SpellTargetTypeForCode(spell, code);
+    if (!o->aimed && type != SPELL_TARGET_UNIT && type != SPELL_TARGET_UNIT_OR_POINT) return false;
+    /* Mass Teleport on its caster is a point order there (mass-teleport-aims.j), Shockwave a target order. */
+    if (unit == caster && spell->proc == CAbilityMassTeleport) return false;
     range = spell_unit_reach(spell, caster, unit, S_SpellRange(code, level));
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;
@@ -3341,8 +3361,8 @@ static bool spell_issue_unit_target(edict_t *caster, uint32_t code, edict_t *uni
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
     if (!(spell->proc == CAbilityUnsummon && range > 0.0f ?
             S_UnsummonInRange(caster, unit, code, level) : S_SpellTargetInRange(caster, unit, range)))
-        return spell_begin_target_approach(caster, code, unit, NULL, NULL, 0);
-    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .target = unit));
+        return spell_issue_approach(&cast);
+    return spell_cast_begin(&cast);
 }
 
 /* Does the caster's player see the unit, as a spell aimed at it or one picking its targets asks (#1446, #2213)?
@@ -3355,17 +3375,22 @@ bool S_SpellCasterSees(edict_t const *caster, edict_t const *unit) {
 }
 
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *unit) {
-    return spell_issue_unit_target(caster, code, unit, false);
+    return spell_issue_unit_target(&MAKE(spellOrder_t, .caster = caster, .code = code, .unit = unit));
 }
 
 /* The target order of a spell whose button takes no target, called by its procedure once it knows the order is that
  * one (Ancestral Spirit's "ancestralspirittarget" at a corpse, #1765), so the spell's own order stays refused at a
  * unit (S_IssueUnitTargetSpell). Validation, the walk into range and the cast are a unit-target spell's. */
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit) {
-    return spell_issue_unit_target(caster, code, unit, true);
+    return spell_issue_unit_target(&MAKE(spellOrder_t, .caster = caster, .code = code, .unit = unit, .aimed = true));
 }
 
-bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point) {
+/* A point-target order: validate, walk into range or cast. */
+static bool spell_issue_point_target(spellOrder_t const *o) {
+    edict_t *const caster = o->caster;
+    vec2_t const *const point = o->point;
+    uint32_t const code = o->code;
+    spellCast_t const cast = { .caster = caster, .code = code, .point = point, .order = o->order, .order_id = o->id };
     uint32_t level;
     float range;
     ability_t const *spell;
@@ -3388,10 +3413,18 @@ bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point
     target = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = *point);
     if (!spell_message(caster, A_VALIDATE, &item, &target)) return false;
 
-    if (range > 0.0f && Vector2_distance(&caster->s.origin2, point) > range)
-        return spell_begin_target_approach(caster, code, NULL, point, NULL, 0);
-    return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .point = point));
+    if (range > 0.0f && Vector2_distance(&caster->s.origin2, point) > range) return spell_issue_approach(&cast);
+    return spell_cast_begin(&cast);
 }
+
+bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point) {
+    return spell_issue_point_target(&MAKE(spellOrder_t, .caster = caster, .code = code, .point = point));
+}
+
+/* The order natives' cast. Fix (#3065): the order is issued as the cast begins or the caster starts to walk to it. The
+ * natives published it once this returned, so GetIssuedOrderId and an order trigger came after CHANNEL and CAST, and
+ * a cast with nothing to wait for left its order current for good. */
+bool S_IssueSpellOrder(spellOrder_t const *o) { return o->point ? spell_issue_point_target(o) : spell_issue_unit_target(o); }
 
 /* Dispatch an unnamed numeric order ID (e.g. AIda=852269, AIdi=852271) issued via
  * IssueImmediateOrderById / IssuePointOrderById / IssueTargetOrderById (#2836). */
@@ -3402,18 +3435,11 @@ bool S_IssueUnitSpellOrderById(edict_t *self, uint32_t id, vec2_t const *point, 
     if (!code || !self || M_IsDead(self) || S_UnitPolymorphed(self)) return false;
     spell = S_SpellAbilityForCode(code);
     if (!spell || !S_AbilityHasCommand(spell) || (spell->flags & AB_NO_SCRIPT_ORDER)) return false;
-    if (point) {
-        if (!S_IssuePointTargetSpell(self, code, point)) return false;
+    if (point || target) {
+        if (!S_IssueSpellOrder(&MAKE(spellOrder_t, .caster = self, .code = code, .unit = target, .point = point, .id = id)))
+            return false;
         G_ClearUnitOrderQueue(self);
         G_CreepGuardExplicitOrder(self);
-        G_PublishIssuedPointOrder(self, id, point, self->s.player, NULL);
-        return true;
-    }
-    if (target) {
-        if (!S_IssueUnitTargetSpell(self, code, target)) return false;
-        G_ClearUnitOrderQueue(self);
-        G_CreepGuardExplicitOrder(self);
-        G_PublishIssuedTargetOrder(self, id, target, self->s.player, NULL);
         return true;
     }
     if (S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_NONE) return false;

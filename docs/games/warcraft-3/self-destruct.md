@@ -32,6 +32,8 @@ Measured with `tools/parity/probes/kaboom-targets.j`, `kaboom-range.j` and `kabo
   passive or enemy unit, a ward, a tree, crates and a gate. `Asdg` names `enemy,neutral`, so a Clockwerk Goblin refuses
   an own unit, itself, a tree and a ward. A flyer is taken although no row names `air`, and is not hurt. An
   invulnerable unit is refused. A corpse, an item and (for `Asds`) the caster itself stand for the ground there.
+  That is the click. A script's order on what the list refuses, a flyer included, goes to the ground under it
+  ([what a script may aim a spell at](script-spell-aims.md#spells-with-a-rule-of-their-own)).
 - **Ground.** An order or a click at a point walks there and goes off.
 - **Reach.** The Sapper went off 94–117 from a unit's centre, 123 from a tree and crates, 100–150 from a Farm, 205–211
   from a Town Hall, 11 from under a Gryphon and 8 from an ordered point. `S_SelfDestructReach` is the full radius plus
@@ -44,8 +46,8 @@ Measured with `tools/parity/probes/kaboom-targets.j`, `kaboom-range.j` and `kabo
 - **Death clip.** A cast plays `Death Spell`, which holds the blast. A killed Sapper plays `Death`, which only bleeds
   ([why it flashed](file-formats/mdx.md#squirt-keys-of-skipped-sequences)).
 
-Gaps: a script order the Goblin refuses returns false, 1.29.2 returns true and does nothing. The `neutral` token
-refuses a player allied by `ALLIANCE_PASSIVE` alone, whom 1.29.2 takes. Not measured: a point another unit stands on.
+Gaps: the `neutral` token refuses a player allied by `ALLIANCE_PASSIVE` alone, whom 1.29.2 takes. At a point another
+unit stands on, 1.29.2's Goblin walks round it and gives up within 2.2 s, alive. Here it keeps the order.
 
 ## Authoritative Fields
 

@@ -749,6 +749,10 @@ static bool mass_teleport_destination_valid(uint32_t code, edict_t *caster, edic
         return S_UnitIsTownHall(target) && !G_GetConstruction(target) && S_SharesSpells(caster, target);
     /* Retail 1.29.2: Mass Teleport / Staff of Teleportation never accepts flying destinations. */
     if (G_UnitTargetType(target) == TARG_AIR) return false;
+    /* Nor a creep, a critter, a shop or a gold mine, though the list names `neutral`: alone, a neutral Footman is refused
+     * at a click, at a point and by order (mass-teleport-aims.j). #1710 read the opposite from a scene with an own unit
+     * near the creep, which was the destination. Ours sent the army to a creep or a mine near the click. */
+    if (target->s.player >= PLAYER_NEUTRAL_AGGRESSIVE) return false;
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC AHmt has no player/ally relationship tokens in targs, so retain
      * its retail friendly-destination rule explicitly. */
@@ -1871,6 +1875,8 @@ static cstring_t doom_first_buff(uint32_t code, uint32_t rank) {
     return id && strlen(id) >= 4 ? S_SpellBuffToken(id, 0) : "BNdo";
 }
 
+/* Fix (#3065): Doom asked for an enemy whatever its list says. The stock list names no side, and 1.29.2 dooms an own
+ * and a Neutral Passive Footman (spell-order-targets.j). */
 static bool doom_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     edict_t *target = st.entity;
     UnitBalance_t const *balance;
@@ -1878,8 +1884,7 @@ static bool doom_validate(edict_t *caster, spellTarget_t st, abilityitem_t const
     float max_creep;
     cstring_t buff;
     if (!caster || !spell || !target || target == caster ||
-        !S_SpellIsAliveTarget(target) ||
-        !S_SpellAllowsTarget(spell->code, caster, target) ||
+        !S_SpellIsAliveTarget(target) || !S_SpellAllowsTarget(spell->code, caster, target) ||
         S_UnitIsResistant(target) || G_UnitIsStructure(target) ||
         G_UnitIsMechanical(target) || target->summon_ability ||
         (target->aiflags & AI_ILLUSION)) return false;

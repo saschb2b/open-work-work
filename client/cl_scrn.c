@@ -847,8 +847,12 @@ void SCR_LayoutDrawSegmentedStatusbar(uiFrame_t const *frame, rect_t const *scre
     count = MIN(count, capacity);
 
     /* Segmented status bars use the primary art for filled slots and optional
-     * secondary art for empty slots. Capacity owns the slot geometry even when
-     * the current count is zero. */
+     * secondary art for empty slots, in the colour that tex.coord holds (RGBA;
+     * all zero is white). Capacity owns the slot geometry even when the current
+     * count is zero. */
+    uint8_t const *tint = frame->tex.coord;
+    color32_t const empty = tint[0] | tint[1] | tint[2] | tint[3]
+        ? MAKE(color32_t, tint[0], tint[1], tint[2], tint[3]) : COLOR32_WHITE;
     gap = MAX(0.0f, frame->value);
     width = (screen->w - gap * (float)(capacity - 1)) / (float)capacity;
     if (width <= 0.0f) return;
@@ -860,7 +864,7 @@ void SCR_LayoutDrawSegmentedStatusbar(uiFrame_t const *frame, rect_t const *scre
         if (!image) continue;
         segment.x += (float)i * (width + gap);
         segment.w = width;
-        re.DrawImage(cl.pics[image], &segment, &uv, occupied ? frame->color : COLOR32_WHITE);
+        re.DrawImage(cl.pics[image], &segment, &uv, occupied ? frame->color : empty);
     }
 }
 

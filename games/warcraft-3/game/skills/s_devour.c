@@ -107,8 +107,33 @@ void devour_think(edict_t *thinker) {
     unit_die(victim, caster);
 }
 
+/* The caster's Devour Cargo, or a map's alias of it; 0 without one. */
+static uint32_t devour_cargo(edict_t const *caster) {
+    uint32_t code = 0;
+    if (caster->data.UnitAbilities && caster->data.UnitAbilities->abilList) {
+        PARSE_LIST(caster->data.UnitAbilities->abilList, token, parse_segment) {
+            code = 0;
+            if (strlen(token) == 4) memcpy(&code, token, 4);
+            if (code && G_AbilityCode(code) == ID_DEVOUR_CARGO) return code;
+        }
+    }
+    FOR_LOOP(i, caster->unit_state ? ARRAY_COUNT(caster->unit_state->overrides.added) : 0)
+        if ((code = caster->unit_state->overrides.added[i]) && G_AbilityCode(code) == ID_DEVOUR_CARGO) return code;
+    return 0;
+}
+
+/* Whether Dev1, the "max creep level", counts for the unit: one of none of the four playable races, whoever owns it. */
+static bool devour_level_counts(edict_t const *victim) {
+    unitRace_t const race = WC3_RaceFromString(victim->data.UnitData ? victim->data.UnitData->race : NULL);
+    return race != RACE_HUMAN && race != RACE_ORC && race != RACE_UNDEAD && race != RACE_NIGHTELF;
+}
+
+/* Fix (#3065): Dev1 counted for Neutral Hostile's units alone, and a caster without Devour Cargo swallowed a unit it had
+ * no room for. 1.29.2 refuses level 6 creeps, naga and demons of any owner and takes a level 6 Mountain Giant of any
+ * owner (devour-levels.j), and refuses every order of a Paladin given Devour alone (spell-order-targets.j). Its side
+ * is the list's, `enemy,neutral`: a Neutral Passive Footman was refused and is swallowed there (spell-order-rest.j). */
 static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
-    float max_creep;
+    float max_level;
     uint32_t level;
     if (!caster || !victim || caster == victim || !S_SpellIsAliveTarget(caster) ||
         !S_SpellIsAliveTarget(victim) || G_UnitIsHero(victim) ||
@@ -118,32 +143,20 @@ static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
         (victim->s.renderfx & RF_HIDDEN) ||
         (victim->aiflags & (AI_DEVOURED | AI_SOUL_TRAPPED)) ||
         G_UnitHasFlag(victim, UNIT_FLAG_PAUSED) || S_CargoTransportForUnit(victim) ||
-        S_DevourHasVictim(caster) || (caster->aiflags & AI_DEVOURING) ||
-        S_SharesSpells(caster, victim) ||
+        S_DevourHasVictim(caster) || (caster->aiflags & AI_DEVOURING) || !devour_cargo(caster) ||
         G_UnitAbilityLevel(victim, ID_DEVOUR) || G_UnitAbilityLevel(victim, ID_CREEP_DEVOUR) ||
         !S_SpellAllowsTarget(code, caster, victim)) return false;
     level = S_SpellLevel(caster, code);
-    max_creep = S_SpellData(code, level, 1); /* Dev1: maximum neutral creep level */
-    if (victim->s.player == PLAYER_NEUTRAL_AGGRESSIVE && max_creep > 0.0f &&
-        (!victim->data.UnitBalance || victim->data.UnitBalance->level > max_creep)) return false;
-    return true;
+    max_level = S_SpellData(code, level, 1); /* Dev1 */
+    return max_level <= 0.0f || !devour_level_counts(victim) || (victim->data.UnitBalance && victim->data.UnitBalance->level <= max_level);
 }
 
 /* Fix (#1753): 1.29.2 digests by the caster's Devour Cargo (Advc, or an alias of it) DataB, not by Devour's own row,
  * which authors only Dev1: Advc Dev2 set to 2 drained a Ghoul 2/s, Adev Dev1 set to 2 left it at 5 (devour-digest.j).
  * This read Adev's absent DataB, so a stock Kodo never hurt what it swallowed. Every stock devourer carries Advc. */
 static float devour_drain(edict_t const *caster) {
-    uint32_t code = 0;
-    if (caster->data.UnitAbilities && caster->data.UnitAbilities->abilList) {
-        PARSE_LIST(caster->data.UnitAbilities->abilList, token, parse_segment) {
-            code = 0;
-            if (strlen(token) == 4) memcpy(&code, token, 4);
-            if (code && G_AbilityCode(code) == ID_DEVOUR_CARGO) return S_SpellData(code, S_SpellLevel(caster, code), 2);
-        }
-    }
-    FOR_LOOP(i, caster->unit_state ? ARRAY_COUNT(caster->unit_state->overrides.added) : 0)
-        if ((code = caster->unit_state->overrides.added[i]) && G_AbilityCode(code) == ID_DEVOUR_CARGO)
-            return S_SpellData(code, S_SpellLevel(caster, code), 2);
+    uint32_t const code = devour_cargo(caster);
+    if (code) return S_SpellData(code, S_SpellLevel(caster, code), 2);
     fprintf(stderr, "Devour: %s has no Devour Cargo (Advc); its victim is not digested\n", GetClassName(caster->class_id));
     return 0.0f;
 }

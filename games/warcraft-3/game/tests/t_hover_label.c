@@ -278,6 +278,67 @@ TEST(wc3_hover_label, only_invulnerable_buildings_lose_the_bar) {
     FOR_LOOP(viewer, HOL_ENEMY + 1) T_ASSERT(hol_bar(viewer, foot) && !hol_bar(viewer, farm));
 }
 
+/* A breakable object keeps its bar when a script makes it invulnerable (#3089), unlike a building. */
+TEST(wc3_hover_label, an_invulnerable_gate_keeps_its_bar) {
+    static DestructableData_t const row = { .file = "Gate.mdx", .displayName = "Gate", .selectable = true };
+    destructable_t component = { 0 };
+    edict_t gate = { .inuse = true, .svflags = SVF_STATIC_SCENERY, .targtype = TARG_DEBRIS, .s.model = 1,
+        .class_id = MAKEFOURCC('L','T','g','1'), .data.DestructableData = &row,
+        .health = { .value = 500, .max_value = 500 } };
+    hol_world();
+    G_AttachComponent(&gate, &component.component, COMPONENT_DESTRUCTABLE);
+    T_ASSERT(hol_bar(HOL_OWNER, &gate));
+    T_STREQ(hol_label(HOL_OWNER, &gate), "Gate");
+    G_SetUnitFlag(&gate, UNIT_FLAG_INVULNERABLE, true);
+    T_ASSERT(hol_bar(HOL_OWNER, &gate));
+    T_STREQ(hol_label(HOL_OWNER, &gate), "Gate");
+}
+
+/* Debris whose row is not selectable (a Cityscape building, spikes, a wharf) is scenery under the cursor in TFT: no
+ * name, no bar and no ring (input-label-view.j, s37 and s38). Ours named it. */
+static cstring_t hol_expansion(cstring_t name, cstring_t fallback) {
+    return name && !strcmp(name, "fs_expansion") ? "1" : fallback;
+}
+
+TEST(wc3_hover_label, unselectable_debris_is_scenery) {
+    static DestructableData_t const row = { .file = "Wharf.mdx", .displayName = "Wharf" };
+    cstring_t (*cvar)(cstring_t, cstring_t) = gi.CvarString;
+    destructable_t component = { 0 };
+    edict_t wharf = { .inuse = true, .svflags = SVF_STATIC_SCENERY, .targtype = TARG_DEBRIS, .s.model = 1,
+        .class_id = MAKEFOURCC('A','T','w','f'), .data.DestructableData = &row,
+        .health = { .value = 500, .max_value = 500 } };
+    hol_world();
+    G_AttachComponent(&wharf, &component.component, COMPONENT_DESTRUCTABLE);
+    gi.CvarString = hol_expansion;
+    T_STREQ(hol_label(HOL_OWNER, &wharf), "");
+    T_ASSERT(!hol_bar(HOL_OWNER, &wharf));
+    gi.CvarString = cvar;
+}
+
+/* The places of a transport show to its owner alone, and only while someone is inside (input-label-view.j, s20 to s25). */
+TEST(wc3_hover_label, cargo_shows_to_the_owner_of_a_loaded_holder) {
+    static UnitAbilities_t const abilities = { .abilList = "Abun" };
+    slkTestData_t *rows = parse_slk_string(
+        "ID;PWXL;N;E\nC;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"DataA1\"\n"
+        "C;Y2;X1;K\"Abun\"\nC;X2;K\"Abun\"\nC;X3;K1\nC;X4;K4\nE\n");
+    slkTestData_t *old = G_SetSLKRows("AbilityData", rows);
+    cargo_t cargo = { .count = 0 };
+    hol_world();
+    edict_t *burrow = hol_building(MAKEFOURCC('o','t','r','b'), HOL_OWNER, &hol_plain);
+    burrow->data.UnitAbilities = &abilities;
+    G_AttachComponent(burrow, &cargo.component, COMPONENT_CARGO);
+    FOR_LOOP(count, 3) {
+        cargo.count = count;
+        FOR_LOOP(viewer, HOL_ENEMY + 1) {
+            entityState_t state = burrow->s;
+            globals.CustomizeEntity(viewer, burrow, &state);
+            T_EQ(state.stats[ENT_CARGO], count && viewer == HOL_OWNER ? EntityCargoPack(count, 4) : 0);
+        }
+    }
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+}
+
 /* The pool behind the labels: 256 slots of 32 bytes, a longer text in consecutive slots of one configstring. */
 static cstring_t hol_pool_text(uint16_t packed) {
     static char pool[MAX_PATHLEN];

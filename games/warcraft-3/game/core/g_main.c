@@ -55,7 +55,6 @@
 #include "jass/jass.h"
 #include "hud/chat_lines.h"
 #include "hud/hud_portrait.h"
-#include "hud/hud_ship.h"
 #include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
 #include "hud/hud_window_state.h"
@@ -2860,9 +2859,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
             char localized[MAX_PATHLEN];
             state->name = G_NameConfigstring(G_LevelString(G_DestructableName(ent, localized, sizeof(localized))));
             state->stats[ENT_HEALTH] = compress_stat(&ent->health);
-            state->flags |= EF_NEUTRAL;
-            if (!G_UnitHasFlag(ent, UNIT_FLAG_INVULNERABLE) && G_DestructableRowSelectable(ent->data.DestructableData))
-                state->flags |= EF_HOVER_HEALTH;
+            state->flags |= EF_NEUTRAL | EF_HOVER_HEALTH; /* also when a script made it invulnerable, as 1.29.2 */
         }
         return;
     }
@@ -2887,11 +2884,11 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
         if (ent->mana.max_value > 0.0f) state->flags |= EF_OVERLAY_MANA;
     }
     if (hoverable) {
-        uint32_t const cargo_capacity = S_CargoCapacity((edict_t *)ent);
-        /* A visible enemy ship shows life but no occupancy, even under the pointer (#2212). */
-        if (cargo_capacity > 0 && (player == ent->s.player || !HUD_IsTransportShip(ent))) {
-            cargo_t const *hold = G_GetCargo(ent);
-            state->stats[ENT_CARGO] = EntityCargoPack(hold ? hold->count : 0, cargo_capacity);
+        cargo_t const *hold = G_GetCargo(ent);
+        /* Who is inside is the owner's alone (#2212), and an empty holder shows no places, even under the pointer. */
+        if (hold && hold->count > 0 && player == ent->s.player) {
+            uint32_t const cargo_capacity = S_CargoCapacity((edict_t *)ent);
+            if (cargo_capacity > 0) state->stats[ENT_CARGO] = EntityCargoPack(hold->count, cargo_capacity);
         }
         UI_PublishHoverLabel(player, ent, state);
         /* Retail's world hover shows only the health bar, never mana. An invulnerable building has none; an invulnerable

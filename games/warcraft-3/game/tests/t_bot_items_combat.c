@@ -38,10 +38,10 @@ enum {
  * Teleportation's AImt is an alias of Mass Teleport (AHmt) with a 3 s delay; the Anti-magic Potion's AIxs one of
  * Aami. */
 static const char ic_ability_slk[] =
-    "ID;PWXL;N;E\nB;X14;Y13;D0\n"
+    "ID;PWXL;N;E\nB;X15;Y13;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cool1\"\nC;X5;K\"Rng1\"\nC;X6;K\"Area1\"\n"
     "C;X7;K\"DataA1\"\nC;X8;K\"DataB1\"\nC;X9;K\"DataC1\"\nC;X10;K\"DataD1\"\nC;X11;K\"DataE1\"\nC;X12;K\"Dur1\"\n"
-    "C;X13;K\"HeroDur1\"\nC;X14;K\"BuffID1\"\n"
+    "C;X13;K\"HeroDur1\"\nC;X14;K\"BuffID1\"\nC;X15;K\"item\"\n"
     "C;X1;Y2;K\"AInv\"\nC;X2;K\"AInv\"\nC;X3;K\"_\"\nC;X7;K6\nC;X8;K0\nC;X9;K1\nC;X10;K1\nC;X11;K1\n"
     "C;X1;Y3;K\"AIrr\"\nC;X2;K\"Aroa\"\nC;X3;K\"air,ground,friend,self\"\nC;X4;K0\nC;X6;K500\nC;X7;K0.3\n"
     "C;X12;K45\nC;X13;K45\nC;X14;K\"Broa\"\n"
@@ -59,7 +59,7 @@ static const char ic_ability_slk[] =
     "C;X1;Y11;K\"AIsa\"\nC;X2;K\"AIsa\"\nC;X3;K\"air,ground,friend,self,vuln,invu\"\nC;X4;K60\nC;X6;K600\nC;X7;K2\n"
     "C;X12;K10\nC;X13;K10\nC;X14;K\"Bspe\"\n"
     "C;X1;Y12;K\"AIls\"\nC;X2;K\"Alsh\"\nC;X3;K\"ground,friend,enemy,neutral\"\nC;X4;K10\nC;X5;K600\nC;X6;K160\n"
-    "C;X7;K20\nC;X12;K20\nC;X13;K20\nC;X14;K\"Blsh,Blsa\"\n"
+    "C;X7;K20\nC;X12;K20\nC;X13;K20\nC;X14;K\"Blsh,Blsa\"\nC;X15;K1\n"
     "E\n";
 /* The primary hall the Staff of Teleportation aims at. */
 static const char ic_units_slk[] =

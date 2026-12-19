@@ -36,6 +36,7 @@ typedef struct { slkTestData_t *rows, *old; edict_t *hero; vec2_t point; } dioWo
 
 /* A Dreadlord of player 0 with Inferno learned and full mana, under the retail profile; the point is in range. */
 static dioWorld_t dio_begin(void) {
+    static UnitData_t const data = { .castPoint = 0.5f }; /* a cast point: a cast over at once ends its order inside the call (#3065) */
     dioWorld_t w = { parse_slk_string(dio_abilities) };
     w.old = G_SetSLKRows("AbilityData", w.rows);
     reset_entities(); setup_test_world(); level.time = 1000;
@@ -46,6 +47,7 @@ static dioWorld_t dio_begin(void) {
     w.hero->health.value = w.hero->health.max_value = 1000;
     w.hero->mana.value = w.hero->mana.max_value = 1000;
     w.hero->stand = unit_stand; w.hero->think = monster_think; w.hero->collision = 16.0f;
+    w.hero->data.UnitData = &data;
     w.hero->unit_state->ranks[0] = MAKE(heroability_t, .code = DIO_AUIN, .level = 1);
     gi.LinkEntity(w.hero);
     w.hero->stand(w.hero);

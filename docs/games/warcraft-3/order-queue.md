@@ -225,8 +225,9 @@ rather than `PauseUnit`. Test: `wc3_pause_current_order.*`.
 maps a current `patrol` with a point to `ORDER_ID_PATROLLING`. The game's own reads keep 851990, since they compare
 with `G_OrderId("patrol")`. `G_IssuePointOrderById` publishes 851991's two point events and returns false. A patrol
 at a unit is a follow of it, as `move` on a unit is (`unit_issuetargetorder_now`). At a paused Footman 400 away, both
-walked 40 and stood 359 from it. At a walking one, both trailed it and stood about 400 from it once it stopped. Not
-measured: a script's patrol at an enemy or at a structure. A player's patrol click on one is a point patrol
+walked 40 and stood 359 from it. At a walking one, both trailed it and stood about 400 from it once it stopped. A
+patrol at an enemy or at a structure is a point patrol, from a script
+([targets](script-orders-at-targets.md)) and by a player's click
 ([issued orders](issued-target-order-events.md#the-move-and-patrol-buttons-on-a-unit)). Test:
 `wc3_patrol_order_id.*`.
 
@@ -292,8 +293,8 @@ Both stop on a movement update, up to 8 units past the line for a Footman. At a 
 the last cell (211 from a Barracks on the diagonal), ours stops in that cell (219). 1.29.2 also aims 16 east and north
 of the centre, the middle of a pathing cell, which ours does not. Of twelve Footmen given `move` at one Farm,
 those without room beside it end their order standing behind the others, within 5 to 8 s in both
-(`follow-building-crowd.j`). Open: `GroupTargetOrder(g, "smart", building)` answers false in 1.29.2 and moves nobody,
-ours walks. `follow_building` (`skills/s_move.c`) shares the
+(`follow-building-crowd.j`). `GroupTargetOrder(g, "smart", building)` moves nobody
+([what a script may order a unit at](script-orders-at-targets.md)). `follow_building` (`skills/s_move.c`) shares the
 walk of a sale (`S_MoveToPawnRange`, #2259). Test: `wc3_follow_building.*`.
 
 An enemy follows the same distance rule (#1626). In two 1.29.2 runs of `follow-enemy.j`, an armed Footman

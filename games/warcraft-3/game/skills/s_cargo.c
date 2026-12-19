@@ -598,6 +598,11 @@ BZ_ABILITY_PROC(CAbilityCargoLoad) {
     case A_ISSUED_TARGET_ORDER:
         if (corpse_load || !call || !call->order) return ABILITY_ORDER_UNHANDLED;
         /* Entangled Mines have Load but no separate Drop ability. */
+        /* Fix (#3037): a Zeppelin's Smart at a unit it can carry loads it, the order staying smart until then
+         * (1.29.2); it only flew there. A transport that stands keeps its own Smart. */
+        if (!strcmp(call->order, "smart") && !(ent->aiflags & AI_IMMOBILE) && S_UnitCanTranslate(ent) &&
+            cargo_board_target_valid(call->entity, ent))
+            return cargo_order_load(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
         if (G_OrderId(call->order) != G_OrderId("load"))
             return cargo_is_entangled_mine(ent) ? CAbilityCargoDrop(ent, msg, call) : ABILITY_ORDER_UNHANDLED;
         return cargo_order_load(ent, call->entity) ? ABILITY_ORDER_ACCEPTED : ABILITY_ORDER_REJECTED;
