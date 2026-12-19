@@ -706,8 +706,8 @@ tries an upgrade before it looks for a worker.
 
 ### Hero Revival And New Heroes
 
-A computer player revives a dead Hero through the same `SetProduce` that trained it; `SetNewHeroes(false)` leaves
-revival as the only thing a Hero request does.
+A computer player revives a dead Hero through the same `SetProduce` that trained it. `SetNewHeroes(false)` changes
+neither.
 
 - **Evidence (1.29.2).** `common.ai` declares no revive native (the word does not occur in the file). The melee
   scripts ask for a Hero only with `SetBuildUnit( 1, hero_id )` (`human.ai`, `orc.ai`, `undead.ai`, `elf.ai`), which
@@ -716,15 +716,14 @@ revival as the only thing a Hero request does.
   the Hero died that request can only mean its revival. `n03_purple.ai` says so: its `rebuild_town` has the comment
   `// revive Tichondrius as first priority` above `if GetUnitCountDone(UNDEAD_ALTAR)>0 then call SetBuildUnit( 1,
   TICHONDRIUS )`, and no Altar trains `Utic` (`Units\UndeadUnitFunc.txt`, `[uaod] Trains=Udea,Ulic,Udre,Ucrl`,
-  `Revive=1`). What the retail engine does inside the native is not visible; that it revives is read from these
-  scripts.
+  `Revive=1`). Measured: the Altar revives him on the first ask after he has dissipated
+  ([every answer](player-ai-setproduce.md#measured-every-answer)).
 - **`SetNewHeroes`.** Its only caller is `CampaignAI` (`call SetNewHeroes(false)`); `StandardAI` never calls it and
-  every melee script trains Heroes, so the state is on until a script turns it off. Every campaign script in use
-  that asks for a Hero has that Hero placed by its map for that player and asks for an Altar first: `h05_green.ai`
-  and `h05_purple.ai` (`SetBuildUnit( 1, LICH )`, started for players 6 and 3 of `Maps\Campaign\Human05.w3m`, each
-  with a placed `Ulic`), `n03_purple.ai` (player 3 of `NightElf03.w3m`, a placed `Utic`). So with new Heroes off a
-  request trains no Hero the player does not own, and still revives one it does. `orc03blue.ai`, `orc03teal.ai` and
-  `orc03warsong.ai` are not evidence: no map starts them and they call `CampaignAI` with one argument.
+  every melee script trains Heroes. After `SetNewHeroes(false)` 1.29.2 trained a Paladin the player never had, on the
+  first `SetProduce`, in a melee and in a campaign AI (`produce-answers.j`, #2905), so `BOT_NEW_HEROES` is stored and
+  read by nothing. What the setting does is unknown. The engine refused such a Hero before, read from the campaign
+  scripts: each one that asks for a Hero has him placed by its map (`h05_green.ai` and `h05_purple.ai` a `Ulic`,
+  `n03_purple.ai` a `Utic`), so those ask only for a revival either way.
 - **What the engine does.** The non-building branch of `G_BotProduce` (`games/warcraft-3/game/ai/g_bot.c`) asks
   `G_BotHeroRequest` before it looks for a producer (`BOT_HERO_TRAIN`, `BOT_HERO_REVIVED` or `BOT_HERO_REFUSED`).
   `G_BotDeadHero` looks for a dead Hero of the requested type owned by the player. If there is one, the request is
@@ -733,8 +732,7 @@ revival as the only thing a Hero request does.
   dissipated and is in no queue, the revival price, and the queue's free slot, and charges. A hero token pays for no
   revival. While no Altar takes it (none built, corpse still dissipating, price missing, queue full) nothing is
   queued and nothing is trained instead, with or without the type limit; the native still answers true, so the
-  build order goes on behind the Hero ([What SetProduce Answers](player-ai-setproduce.md)). With no dead Hero of the type, a Hero type is
-  trained only while `BOT_NEW_HEROES` is set; `G_BotStart` sets it.
+  build order goes on behind the Hero ([What SetProduce Answers](player-ai-setproduce.md)).
 - **No Tavern awakening (measured, #579).** A computer awakens no Hero at a Tavern, in 1.29.2 or here. The probe
   `tools/parity/probes/ai-tavern-awaken.j` on `(2)PlunderIsle.w3m`, player 2 a Human computer: when its first Hero
   is trained the probe removes its Altar and forbids another (`SetPlayerTechMaxAllowed(..., 'halt', 0)`), gives it
@@ -1163,8 +1161,9 @@ Rivercross proved the following runtime contracts:
   `TownWithMine`, `TownHasMine`, `TownHasHall`, `GetMinesOwned`, and `GetGoldOwned` expose those authoritative facts.
 - `SetProduce` uses `SP_TrainUnit`, `G_IssueBuildOrder` and, for an id a building upgrades into,
   `G_StartBuildingUpgrade` ([Buildings That Upgrade In Place](#buildings-that-upgrade-in-place)). Its result is
-  "the request stands", not "something started" ([What SetProduce Answers](player-ai-setproduce.md)). Non-done counts include accepted `build_project` orders and
-  queued/constructing entities so `common.ai` does not duplicate requests; done counts exclude training and construction.
+  "all of it started, or it waits for an idle producer" ([What SetProduce Answers](player-ai-setproduce.md)).
+  Non-done counts include accepted `build_project` orders and queued/constructing entities so `common.ai` does not
+  duplicate requests; done counts exclude training and construction.
 - A `ClearHarvestAI` pass must reserve active matching harvesters before assigning idle workers. Restarting a worker's
   `a_goldmine` move while it is hidden inside the mine resets its mining timer and stalls income. Pending builders,
   active Human construction workers, and hidden training entities are not eligible harvest candidates.

@@ -1,0 +1,29 @@
+// Asks one native per waiting command and is wrong when the answer is not the expected one. The command is the
+// request, +1 when its answer must be true: 10 SetProduce of one, 20 SetProduce of two, 30 SetUpgrade. Data is the id.
+function Ask takes integer cmd, integer id returns boolean
+    if cmd >= 30 then
+        return SetUpgrade(id)
+    elseif cmd >= 20 then
+        return SetProduce(2, id, -1)
+    endif
+    return SetProduce(1, id, -1)
+endfunction
+
+function Wanted takes integer cmd returns boolean
+    return cmd == 11 or cmd == 21 or cmd == 31
+endfunction
+
+function main takes nothing returns nothing
+    local integer cmd
+    loop
+        loop
+            exitwhen CommandsWaiting() == 0
+            set cmd = GetLastCommand()
+            if Ask(cmd, GetLastData()) != Wanted(cmd) then
+                call MissingAIAction()
+            endif
+            call PopLastCommand()
+        endloop
+        call Sleep(0.1)
+    endloop
+endfunction

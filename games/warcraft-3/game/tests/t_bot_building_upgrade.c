@@ -4,6 +4,7 @@
  * under Upgrade (Keep, Guard Tower): no worker's Builds names those, so they used to be refused all game. */
 
 #include "../g_local.h"
+#include "../ai/bot_trainer.h"
 #include "../units/upgrade_progress.h"
 #include "jass/jass.h"
 #include "shared/test.h"
@@ -199,7 +200,7 @@ TEST(wc3_bot_building_upgrade, upgrading_hall_refuses_research_and_training_unti
     upg_restore(rows);
 }
 
-/* An idle hall serves the request while the other one upgrades, and a busy answer needs every trainer busy. */
+/* An idle hall serves the request while the other one upgrades, and it waits while one trainer is idle. */
 TEST(wc3_bot_building_upgrade, idle_hall_serves_requests_while_another_upgrades) {
     upgRows_t rows = upg_install();
     player_t *player = &game.clients[UPG_PLAYER].ps;
@@ -208,11 +209,11 @@ TEST(wc3_bot_building_upgrade, idle_hall_serves_requests_while_another_upgrades)
 
     first->data.UnitProfile = second->data.UnitProfile = &profile;
     T_ASSERT(G_StartBuildingUpgrade(first, UPG_KEEP));
-    T_ASSERT(!G_BotTrainBusy(player, UPG_PEASANT, -1));
+    T_ASSERT(G_BotRequestWaits(player, UPG_PEASANT, -1));
     T_ASSERT(G_BotUpgrade(player, MAKEFOURCC('R','h','m','e')));
     T_EQ(G_ProductionQueueCount(first), 0);
     T_EQ(G_ProductionQueueCount(second), 1);
-    T_ASSERT(G_BotTrainBusy(player, UPG_PEASANT, -1));
+    T_ASSERT(!G_BotRequestWaits(player, UPG_PEASANT, -1));
     upg_restore(rows);
 }
 

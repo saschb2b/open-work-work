@@ -1,6 +1,7 @@
 #ifndef api_ai_h
 #define api_ai_h
 
+#include "../ai/bot_trainer.h"
 #include "../skills/s_skills.h"
 
 /* Blizzard AI traces use %d substitution, but the script string must never become a C format string. */
@@ -266,26 +267,19 @@ uint32_t SetProduce(jass_t *j) {
     if (made)
         G_BOT_TRACE(player ? PLAYER_NUM(player) : MAX_PLAYERS, j, "production_requested",
                    "qty=%d unit=%.4s town=%d accepted=1", qty, (cstring_t)&class_id, town);
-    /* Fix: the answer was "something started now", so a Hero waiting for its Altar, a full queue or a pending
-     * footprint ended the pass of common.ai's OneBuildLoop ("if not StartUnit(...) then return") and every later
-     * entry was skipped. StartUnit's own comment on this call: "it may not be able to right now but that doesn't
-     * stop us from trying other units after this". Its false is "pause build orders"; only a request that names
-     * no unit gets it here. What exists stays the business of GetUnitCount, which no accepted request changes.
-     * Fix (#1606): 1.29.2 also answers false when fewer than qty started because every producer of the unit is
-     * training (buildlogq), which is what paces its build order: human.ai's second Farm, behind "9 Peasants" asked
-     * with two missing, waited until the ninth had started. */
-    return jass_pushboolean(j, player && qty > 0 && G_UnitBalance(class_id)->id &&
-        (made >= (uint32_t)qty || !G_BotTrainBusy(player, class_id, town)));
+    /* False ends the pass of common.ai's OneBuildLoop, which is what paces 1.29.2's build order: human.ai's second
+     * Farm, behind "9 Peasants" asked with two missing, waited until the ninth had started (#1606). */
+    return jass_pushboolean(j, qty > 0 && (made >= (uint32_t)qty || G_BotRequestWaits(player, class_id, town)));
 }
 
 uint32_t SetUpgrade(jass_t *j) {
     player_t *player = jass_getcontext(j)->playerState;
     uint32_t upgrade = (uint32_t)jass_checkinteger(j, 1);
-    bool accepted = G_BotUpgrade(player, upgrade);
-    if (accepted)
+    if (G_BotUpgrade(player, upgrade))
         G_BOT_TRACE(player ? PLAYER_NUM(player) : MAX_PLAYERS, j, "upgrade_requested",
                    "upgrade=%.4s accepted=1", (cstring_t)&upgrade);
-    return jass_pushboolean(j, accepted);
+    /* Fix (#2905): the answer was whether the research started. 1.29.2 answers false every time, also when it did. */
+    return jass_pushboolean(j, false);
 }
 
 /* What the AI's player would pay for a new unit: its table price, but nothing for a Hero while the player holds a hero

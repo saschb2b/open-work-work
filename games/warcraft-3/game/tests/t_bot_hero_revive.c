@@ -1,11 +1,11 @@
 #ifdef BZ_TESTS
 
 /* 1.29.2's AI scripts have no revive native. common.ai's build loop asks SetProduce for a hero the player owns dead
- * (n03_purple.ai: "revive Tichondrius as first priority", a hero no altar trains), and CampaignAI's
- * SetNewHeroes(false) keeps such a request from training one the player never had. The engine only tried to train:
+ * (n03_purple.ai: "revive Tichondrius as first priority", a hero no altar trains). The engine only tried to train:
  * the type limit refused it in a melee game, and without the limit a second, level 1 copy was trained. */
 
 #include "../g_local.h"
+#include "../ai/bot_trainer.h"
 #include "t_utils.h"
 #include "jass/jass.h"
 #include "shared/test.h"
@@ -211,28 +211,45 @@ TEST(wc3_bot_hero_revive, revives_as_many_dead_heroes_as_asked) {
     rev_restore(f);
 }
 
-/* CampaignAI's SetNewHeroes(false): a hero the player never had is not trained, a dead one is still revived. A melee
- * script never calls the native and trains its heroes, so new heroes are on until a script turns them off. */
-TEST(wc3_bot_hero_revive, new_heroes_off_trains_none_and_still_revives) {
+/* CampaignAI's SetNewHeroes(false) keeps no Hero from training: 1.29.2's SetProduce trained a Paladin the player never
+ * had after it, in a melee and in a campaign AI (tools/parity/probes/produce-answers.j, #2905). Ours refused him. */
+TEST(wc3_bot_hero_revive, new_heroes_off_trains_a_new_hero_all_the_same) {
     revFix_t f = rev_install();
     edict_t *altar = rev_unit(REV_ALTAR, 0), *hero;
 
-    T_ASSERT(rev_script(&f, "test_hero_revive_idle.ai", BOT_MELEE));
-    T_ASSERT(level.bots[REV_PLAYER].flags & BOT_NEW_HEROES);
     T_ASSERT(rev_script(&f, "test_hero_revive_campaign.ai", BOT_CAMPAIGN));
     T_ASSERT(!(level.bots[REV_PLAYER].flags & BOT_NEW_HEROES));
-    T_NULL(altar->build);
-    T_EQ(rev_count(REV_HERO), 0);
-    hero = rev_dead_hero(128);
-    T_ASSERT(G_BotProduce(f.player, 1, REV_HERO, -1));
-    T_ASSERT(altar->build == hero);
-    G_CancelHeroRevive(altar, hero);
-    G_FreeEdict(hero);
-
-    level.bots[REV_PLAYER].flags |= BOT_NEW_HEROES;
-    T_ASSERT(G_BotProduce(f.player, 1, REV_HERO, -1));
     T_NOT_NULL(altar->build);
     if (altar->build) T_ASSERT(G_UnitHasFlag(altar->build, UNIT_FLAG_TRAINING) && altar->build->class_id == REV_HERO);
+    G_FreeEdict(altar);
+    altar = rev_unit(REV_ALTAR, 512);
+    hero = rev_dead_hero(128);
+    T_ASSERT(G_BotProduce(f.player, 1, REV_HERO, -1)); /* a dead one is revived, as with new heroes on */
+    T_ASSERT(altar->build == hero);
+    rev_restore(f);
+}
+
+/* A dead Hero keeps the request waiting with no Altar at all, while his body dissolves and while the price is missing;
+ * once an Altar revives him nothing waits. */
+TEST(wc3_bot_hero_revive, a_dead_hero_waits_until_he_is_being_revived) {
+    revFix_t f = rev_install();
+    edict_t *fresh = rev_unit(REV_HERO, 256);
+
+    T_ASSERT(rev_script(&f, "test_hero_revive_idle.ai", BOT_MELEE));
+    T_ASSERT(!G_BotRequestWaits(f.player, REV_HERO, -1));
+    unit_die(fresh, NULL);
+    T_ASSERT(!G_HeroAwaitsRevival(fresh));
+    T_ASSERT(G_BotRequestWaits(f.player, REV_HERO, -1));
+    G_FreeEdict(fresh);
+    rev_dead_hero(128);
+    T_ASSERT(G_BotRequestWaits(f.player, REV_HERO, -1));
+    rev_unit(REV_ALTAR, 0);
+    f.player->stats[PLAYERSTATE_RESOURCE_GOLD] = REV_GOLD_COST - 1;
+    T_EQ(G_BotProduce(f.player, 1, REV_HERO, -1), 0);
+    T_ASSERT(G_BotRequestWaits(f.player, REV_HERO, -1));
+    f.player->stats[PLAYERSTATE_RESOURCE_GOLD] = REV_GOLD_COST;
+    T_EQ(G_BotProduce(f.player, 1, REV_HERO, -1), 1);
+    T_ASSERT(!G_BotRequestWaits(f.player, REV_HERO, -1));
     rev_restore(f);
 }
 
