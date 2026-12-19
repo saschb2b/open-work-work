@@ -90,6 +90,8 @@ TEST(wc3_devour, escape_cancel_clears_tree_target_mode) {
     G_ClientCommand(client_ent, 2, (cstring_t[]){ "button", "Aeat" });
     T_EQ(client_ent->client->menu.ability_code, MAKEFOURCC('A','e','a','t'));
     T_NOT_NULL(client_ent->client->menu.on_entity_selected);
+    UI_UpdateCursorPresentation(client_ent->client); /* the click stops at a tree with a unit behind it (#3088) */
+    T_ASSERT(client_ent->client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_SCENERY);
 
     /* Exercise the actual Cancel command-card dispatch used by Escape. */
     G_ClientCommand(client_ent, 2, (cstring_t[]){ "button", "CmdCancel" });

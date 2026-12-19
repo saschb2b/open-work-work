@@ -37,6 +37,7 @@ It stops being selected when the item dies or is picked up, or when the barrel b
   `edict_t.selected`, as a unit's is, so the ring needs nothing new on the wire or in a save. `G_IsEntitySelected`
   leaves items and destructables out: no code that walks the selected units (orders, groups, the command card, what a
   script reads) meets one.
+- A tree in front does not shield an item ([Through a tree](selection-and-control.md#through-a-tree)).
 - `G_WidgetTakesPointer` says what the pointer finds at all: an item in the world that is not dead, or a living
   destructable of the `debris` target type, in sight. `G_CustomizeEntity` uses it for the name under the pointer.
   `G_WidgetCanBeSelected` adds the `selectable` column, which ROC's table does not have.

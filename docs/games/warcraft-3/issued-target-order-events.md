@@ -90,6 +90,15 @@ replaces the Hero's goal before the callbacks run. `GetOrderTargetItem()` checks
 the same source and item check as `GetManipulatedItem()`. A pickup also carries an item in the source but has
 no order target. Run `tools/oww.py test wc3-engine 'wc3_order_target_item.*'` to exercise both scopes and pickup.
 
+### The Gather button
+
+A click with Gather armed issues `harvest` (852018) at the tree or the mine, for a Peasant, a Ghoul, an Acolyte and a
+Wisp alike ([#3100](https://github.com/saschb2b/open-work-work/issues/3100); `input-behind-tree.j`, s17 to s19,
+measured with a Peasant). Behind Shift it waits its turn like any other order. `gather_click`
+(`skills/s_harvest_lumber.c`) gives it through `G_IssueUnitTargetOrder`. Before, each button started its own walk: a
+map's triggers heard nothing and `GetUnitCurrentOrder` did not read it. A click on a unit answers "Must target
+resources." and keeps Gather armed, where ours closed it. Tests: `wc3_gather_click.*`.
+
 ## Command-card spell clicks
 
 A spell clicked on the command card issues the spell's order as the order natives do: once the click is valid (the
@@ -141,6 +150,8 @@ publishes nothing. Test: `tools/oww.py test wc3-engine 'wc3_instant_cast_order_e
 
 ## Known limitations
 
+- A right click on an item by a unit without an inventory raises `smart` with the item in 1.29.2 and leaves the unit
+  where it is; ours raises nothing ([#3101](https://github.com/saschb2b/open-work-work/issues/3101)).
 - An item's use, a click on its slot or a script's `UnitUseItem*`, issues the slot's order (`useslot1`..6, 852008
   and on) as a point, target or immediate order, as in 1.29.2 ([the slot order](script-item-use.md#the-slot-order)).
 

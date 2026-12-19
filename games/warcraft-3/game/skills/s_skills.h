@@ -813,6 +813,7 @@ void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amo
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
 edict_t *S_HarvestFindOrdinaryGoldTarget(edict_t *worker);
 bool S_HarvestGather(edict_t *worker, edict_t *target);
+bool S_GatherTargetMode(gameClient_t const *client); /* Gather is armed and takes trees; not an Acolyte's */
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
 uint32_t S_GoldMinesFor(uint32_t player, edict_t **mines);
 bool S_EntangleGoldMine(edict_t *caster, edict_t *mine);

@@ -416,6 +416,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     re->tint = ent->tint_valid ? ent->tint : COLOR32_WHITE;
     re->fade_shadow = ef & EF_FADE_SHADOW;
     re->number = ent->current.number;
+    re->pointed = CL_EntityAllowsWorldHover(&ent->current);
     re->hover_value = ent->current.hover_value;
     if ((ef & EF_NAMED_ATTACHMENT) && ent->current.hover_value && ent->current.name) {
         uint32_t i = ent->current.name - 1;
