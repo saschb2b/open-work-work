@@ -362,18 +362,29 @@ wordExtractor_t(parse_comparison_expression) {
     return left;
 }
 
-/* `and` and `or` share a precedence in retail and group from the left. Parse one comparison at a time so commas
- * stay with parse_logical_expression, which owns the surrounding argument list. */
-wordExtractor_t(parse_logic_chain) {
+static token_t *logic_operation(wordExtractor_t *p, token_t *left, token_t *(*operand)(wordExtractor_t *)) {
+    token_t *oper = parse_operator_token(p);
+    token_t *right = operand(p);
+    oper->type = TT_LOGIC;
+    PUSH_BACK(token_t, left, oper->args);
+    PUSH_BACK(token_t, right, oper->args);
+    return oper;
+}
+
+/* One comparison at a time, so commas stay with parse_logical_expression, which owns the surrounding argument list. */
+wordExtractor_t(parse_or_chain) {
     token_t *left = parse_comparison_expression(p);
-    while (is_logic_operator(p, peek_token(p))) {
-        token_t *oper = parse_operator_token(p);
-        token_t *right = parse_comparison_expression(p);
-        oper->type = TT_LOGIC;
-        PUSH_BACK(token_t, left, oper->args);
-        PUSH_BACK(token_t, right, oper->args);
-        left = oper;
-    }
+    static cstring_t const grammar[] = { "or" };
+    while (token_in(peek_token(p), grammar, 1)) left = logic_operation(p, left, parse_comparison_expression);
+    return left;
+}
+
+/* `or` binds tighter than `and` in 1.29.2, the other way round than in most languages, and each groups from the left
+ * (tools/parity/probes/jass-precedence.j). Fix (#3036): both shared one precedence here, so `a and b or c` was
+ * `(a and b) or c`, true whenever c was, where 1.29.2 asks `a and (b or c)`. */
+wordExtractor_t(parse_logic_chain) {
+    token_t *left = parse_or_chain(p);
+    while (is_logic_operator(p, peek_token(p))) left = logic_operation(p, left, parse_or_chain);
     return left;
 }
 
