@@ -983,8 +983,12 @@ static void spell_publish(gameEventPointParams_t params, EVENTTYPE type) {
     G_PublishEventWithPoint(&params);
 }
 
-/* A cast begins, when its caster faces its target and its cast point starts: SPELL_CHANNEL, then SPELL_CAST. */
+/* A cast begins, when its caster faces its target and its cast point starts: SPELL_CHANNEL, then SPELL_CAST. Fix
+ * (#2990): that ends the caster's Wind Walk. 1.29.2's Mirror Image took BOwk 0.02 s after its order, 0.28 s before its
+ * effect (wind-walk-fade.j); it ended with the effect here, so he stayed hidden through the cast point. */
 static void spell_publish_begin(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+    abilityitem_t const item = S_AbilityItem(code);
+    S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &MAKE(abilityCall_t, .item = &item));
     spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
     spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CAST);
 }

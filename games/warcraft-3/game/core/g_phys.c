@@ -259,6 +259,19 @@ static bool projectile_tick_death_presentation(edict_t *ent) {
     return false;
 }
 
+/* Fix (#2990): a homing missile that reaches a target its player no longer sees does nothing. 1.29.2's Storm Bolts and
+ * arrows in flight as Wind Walk or Ghost hid their target flew on to it and took no life (wind-walk-fade.j); they used
+ * to hit. True when that ended the missile. */
+bool G_MissileTargetHidden(edict_t *missile) {
+    edict_t const *at = missile->goalentity;
+    vec3_t const from = missile->s.origin;
+    if (!S_UnitIsInvisibleToPlayer(at, missile->s.player)) return false;
+    missile->s.origin = at->s.origin, missile->s.origin2 = at->s.origin2;
+    missile->s.origin.z += G_UnitImpactZ(at->class_id);
+    projectile_finish_impact(missile, &from, missile->s.frame);
+    return true;
+}
+
 /* Move a projectile (MOVETYPE_FLYMISSILE) one frame toward its target.
  * If the distance remaining is less than the per-frame travel distance the
  * projectile hits, deals damage via T_Damage(), and is freed. */
@@ -290,6 +303,7 @@ void SV_Physics_Toss(edict_t *ent) {
                        : planar ? Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2)
                        : Vector3_len(&dir);
     if (length < distance || (planar && length == distance)) {
+        if (!fixed_target && G_MissileTargetHidden(ent)) return;
         if (ent->currentmove && ent->currentmove->endfunc) {
             ent->currentmove->endfunc(ent);
         } else {

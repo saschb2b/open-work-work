@@ -311,7 +311,11 @@ static edict_t *ai_find_enemy(edict_t *self, float radius, float limit, bool (*s
     return best;
 }
 
-edict_t *G_FindNearestEnemy(edict_t *self, float radius) { return ai_find_enemy(self, radius, FLT_MAX, NULL); }
+/* Fix (#2990): nobody for a unit that acquires no enemy itself. A Blademaster attack-moving under Wind Walk turned on the
+ * enemies on his way and broke it; 1.29.2's walked past a Footman to the order's end (wind-walk-fade.j). */
+edict_t *G_FindNearestEnemy(edict_t *self, float radius) {
+    return S_UnitAbilityEvent(self, A_NO_SELF_ACQUIRE) ? NULL : ai_find_enemy(self, radius, FLT_MAX, NULL);
+}
 
 /* Not the chase's own target, and not one whose way is shut by standing bodies. */
 static bool ai_enemy_shut(edict_t *self, edict_t *ent) { return ent == self->goalentity || M_ChaseCrowded(self, ent); }

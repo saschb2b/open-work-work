@@ -17,6 +17,7 @@ void S_StartIdleShot(edict_t *ent);
 bool S_CastFrameDeadline(edict_t *ent, uint64_t *remaining);
 bool S_BoardFrameDeadline(edict_t *unit, uint64_t *remaining);
 bool S_IsTimedBolt(edict_t const *ent);
+bool G_MissileTargetHidden(edict_t *missile); // core/g_phys.c; both a bolt's clock and its flight ask
 bool S_InstantShotPending(edict_t *ent);
 void S_ReleaseInstantShot(edict_t *ent);
 float G_HealthRegenRate(edict_t *ent);
