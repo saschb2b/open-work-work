@@ -31,6 +31,8 @@ static keyname_t const key_names[] = {
     { "PGUP", K_PAGEUP }, { "PGDN", K_PAGEDOWN },
     { "LALT", K_LALT }, { "RALT", K_RALT },
     { "PRINTSCREEN", K_PRINTSCREEN },
+    { "KP_0", K_KP_0 }, { "KP_1", K_KP_1 }, { "KP_2", K_KP_2 }, { "KP_3", K_KP_3 }, { "KP_4", K_KP_4 },
+    { "KP_5", K_KP_5 }, { "KP_6", K_KP_6 }, { "KP_7", K_KP_7 }, { "KP_8", K_KP_8 }, { "KP_9", K_KP_9 },
     { "MOUSE1", K_MOUSE1 },
     { "MOUSE2", K_MOUSE2 },
     { "MOUSE3", K_MOUSE3 },
