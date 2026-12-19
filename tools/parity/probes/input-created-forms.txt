@@ -1,0 +1,5 @@
+# The script of input-created-forms.j at 1024x768: units created in an ability's second form.
+wait 2; move 1000 400
+console s2; wait 2.5; shot s02
+console s1; wait 2.5; shot s01
+console s3; wait 4; shot s03
