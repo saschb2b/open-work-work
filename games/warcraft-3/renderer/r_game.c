@@ -3130,6 +3130,17 @@ bool R_EntityOverheadPosition(renderEntity_t const *entity, vec3_t *out) {
     return true;
 }
 
+/* 1.29.2 hangs a flyer's ring at unitUI.slk's selZ above the surface the flyer itself stands over, brings it down with a
+ * flyer lowered below its own height (moveHeight) and leaves it behind when a script lifts the flyer higher (#3118).
+ * TODO: the snapshot carries neither number. 57 of the 58 flyers with a ring have selZ 230 (nws1 170), and 36 of them
+ * moveHeight 240, so a lowered Flying Machine (280) keeps its ring 40 too high. */
+#define FLYER_RING_HEIGHT 230.0f // world units; selZ
+#define FLYER_RING_GAP 10.0f // world units; a Gryphon Rider's moveHeight less its selZ
+float R_EntityRingLift(renderEntity_t const *entity) {
+    if (!(entity->flags & RF_RING_ALOFT)) return 0.0f;
+    return MAX(0.0f, MIN(FLYER_RING_HEIGHT, entity->ground_offset - FLYER_RING_GAP));
+}
+
 bool R_EntityAttachmentPosition(renderEntity_t const *entity, cstring_t prefix, vec3_t *out) {
     mat4_t transform;
     mdxAttachmentPosition_t attachment;

@@ -140,7 +140,7 @@ static bool repair_target_relation_allowed(edict_t *ent, edict_t *target, Abilit
      * out until the rest of Repair's relation-mask surface is needed. */
     if (repair_list_has_token(targets, "friend", "frie") ||
         repair_list_has_token(targets, "allies", "alli")) {
-        return S_SpellIsFriend(ent, target);
+        return S_SharesSpells(ent, target);
     }
     return false;
 }

@@ -486,7 +486,9 @@ static bool death_coil_validate(edict_t *caster, spellTarget_t st, abilityitem_t
         return st.entity->health.value < st.entity->health.max_value;
     /* targs' "invu" admits an invulnerable undead ally; 1.29.2 refused the enemy coil on an invulnerable unit
      * (spell-immunity.md), which was taken before issue #725. */
-    return !G_UnitIsUndead(st.entity) && S_SpellIsEnemy(caster, st.entity) && !S_UnitInvulnerable(st.entity);
+    /* Fix (#2931): a living unit the player is only passive to, or Neutral Passive's, is hurt, an undead one healed
+     * (alliance-spells.j); ours refused the living. */
+    return !G_UnitIsUndead(st.entity) && !S_SharesSpells(caster, st.entity) && !S_UnitInvulnerable(st.entity);
 }
 
 static float death_coil_missile_speed(uint32_t code) {
@@ -507,7 +509,7 @@ static void death_coil_projectile_hit(edict_t *missile) {
         if (G_UnitIsUndead(target) && S_SpellIsFriend(caster, target)) {
             S_SpellHeal(target, missile->damage);
             applied = true;
-        } else if (!G_UnitIsUndead(target) && S_SpellIsEnemy(caster, target) &&
+        } else if (!G_UnitIsUndead(target) && !S_SharesSpells(caster, target) &&
                    !S_UnitSpellImmune(target) && !S_UnitInvulnerable(target)) {
             /* #1788: the damaging impact used to skip the zero callback before
              * the hit. A trigger there can remove either unit or reuse its slot. */
@@ -744,7 +746,7 @@ static bool mass_teleport_destination_valid(uint32_t code, edict_t *caster, edic
     if (!caster || !target || target == caster || !S_SpellIsAliveTarget(target)) return false;
     if (!S_SpellAllowsTarget(code, caster, target)) return false;
     if (base == MAKEFOURCC('A','I','t','p'))
-        return S_UnitIsTownHall(target) && !G_GetConstruction(target) && S_SpellIsFriend(caster, target);
+        return S_UnitIsTownHall(target) && !G_GetConstruction(target) && S_SharesSpells(caster, target);
     /* Retail 1.29.2: Mass Teleport / Staff of Teleportation never accepts flying destinations. */
     if (G_UnitTargetType(target) == TARG_AIR) return false;
     /* Nor a creep, a critter, a shop or a gold mine, though the list names `neutral`: alone, a neutral Footman is refused
@@ -1118,7 +1120,7 @@ BZ_SIMPLE_SPELL_PROC(AbilitySilence) {
     /* The ability's EffectArt is a one-shot ground burst; the buff's TargetArt
      * is persistent overhead art and belongs to the timed BNsi status. */
     G_SpawnAbilityEffectAtPoint(spell->code, WC3_EFFECT_EFFECT, 0, &st.point, true);
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && !S_SharesSpells(caster, target) &&
                   S_SpellAllowsAreaTarget(spell->code, caster, target) &&
                   Vector2_distance(&target->s.origin2, &st.point) <= area && silence_has_eligible_spell(target)) {
         heroabilitystatus_t *status = buff ? S_SpellApplyTimedStatusFromAbility(
@@ -1662,7 +1664,7 @@ BZ_ABILITY_PROC(CAbilityFingerOfDeath) {
     if (msg == A_VALIDATE)
         return call && call->target && call->target->entity &&
             S_SpellIsAliveTarget(call->target->entity) &&
-            S_SpellIsEnemy(ent, call->target->entity);
+            !S_SharesSpells(ent, call->target->entity);
     if (msg == A_EXECUTE && call && call->item && call->target && call->target->entity) {
         uint32_t level = S_SpellLevel(ent, call->item->code);
         S_SpellDamage(call->target->entity, ent, (int)S_SpellData(call->item->code, level, 1));
@@ -1703,7 +1705,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityForkedLightning) {
 
     /* Retail Forked Lightning always strikes the primary selected target, then
      * fills remaining forks from the closest eligible units in the cone. */
-    if (S_SpellIsAliveTarget(st.entity) && S_SpellIsEnemy(caster, st.entity) &&
+    if (S_SpellIsAliveTarget(st.entity) && !S_SharesSpells(caster, st.entity) &&
         S_SpellAllowsTarget(spell->code, caster, st.entity)) {
         targets[count] = st.entity;
         distances[count] = 0.0f;
@@ -1785,7 +1787,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFarSight) {
 static bool resurrection_target(edict_t *caster, edict_t *target, abilityitem_t const *spell) {
     float radius = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, S_SpellLevel(caster, spell->code));
     return G_UnitIsRaisableCorpse(target) && !G_UnitIsHero(target) &&
-        !G_UnitIsStructure(target) && S_SpellIsFriend(caster, target) &&
+        !G_UnitIsStructure(target) && S_SpellAllowsSide(spell->code, caster, target) &&
         Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius;
 }
 
@@ -1844,7 +1846,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityHowlOfTerror) {
     if ((!buff || strlen(buff) < 4) && G_AbilityCode(spell->code) == MAKEFOURCC('A','N','h','t'))
         buff = "BNht";
 #endif
-    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
+    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && !S_SharesSpells(caster, target) &&
                   S_SpellAllowsAreaTarget(spell->code, caster, target) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= radius && S_UnitWeaponsOn(target)) {
         /* BNht owns the persistent HowlTarget model, not ANht's one-shot
@@ -2151,7 +2153,7 @@ void voodoo_think(edict_t *ent) {
     if (!buff) return;
     FILTER_EDICTS(target, target->inuse && target->unit_state) {
         bool const eligible = target != caster && S_SpellIsAliveTarget(target) &&
-                              S_SpellIsFriend(caster, target) && !G_UnitIsStructure(target) &&
+                              S_SpellAllowsSide(ent->class_id, caster, target) && !G_UnitIsStructure(target) &&
                               Vector2_distance(&target->s.origin2, &caster->s.origin2) <= ent->collision;
         heroabilitystatus_t *existing = unit_findstatus(target, MAKEFOURCC('B','O','v','d'));
         if (eligible) {

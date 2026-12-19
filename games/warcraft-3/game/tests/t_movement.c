@@ -4156,7 +4156,7 @@ static void set_uniform_test_water_height(float height) {
     CM_W3SetWaterHeight(-0.75f);
     encoded = (uint16_t)(0x2000 + (height + 0.75f * TILE_SIZE) * 4.0f);
     uint32_t const count = world.map->width * world.map->height;
-    FOR_LOOP(i, count) vertices[i].waterlevel = encoded;
+    FOR_LOOP(i, count) vertices[i].waterlevel = encoded, vertices[i].water = 1;
 }
 
 TEST(wc3_movement, snapshot_marks_authored_water_selection_circle_only_on_water_support) {

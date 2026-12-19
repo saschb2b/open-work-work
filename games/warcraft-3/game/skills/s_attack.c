@@ -1703,18 +1703,17 @@ void S_LocustAttackFire(edict_t *locust, edict_t *target, unitAttack_t const *at
  * TODO: the attacker never takes its own splash, with or without `notself` in its list (the Cannon Tower's has it).
  * Whether retail lets a list without it hurt the attacker is not established. */
 bool S_AttackAreaAllows(edict_t *attacker, edict_t *target, uint32_t mask) {
-    bool own;
+    uint32_t sides;
 
     if (!attacker || !target || !target->inuse || target == attacker || M_IsDead(target)) return false;
     if (!(mask & G_TargetFlagForType(G_UnitTargetType(target)))) return false;
     if (!(mask & WC3_SPLASH_FLAG_SIDES) || G_IsDestructable(target)) return true;
-    own = target->s.player == attacker->s.player;
-    return ((mask & WC3_SPLASH_FLAG_ENEMY) && S_SpellIsEnemy(attacker, target)) ||
-           ((mask & WC3_SPLASH_FLAG_FRIEND) && S_SpellIsFriend(attacker, target)) ||
-           ((mask & WC3_SPLASH_FLAG_ALLIES) && !own && S_SpellIsFriend(attacker, target)) ||
-           ((mask & WC3_SPLASH_FLAG_PLAYER) && own) ||
-           ((mask & WC3_SPLASH_FLAG_NEUTRAL) && target->s.player < MAX_PLAYERS && level.mapinfo &&
-            level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral);
+    sides = S_TargetSides(attacker, target);
+    return ((mask & WC3_SPLASH_FLAG_ENEMY) && (sides & BZ_TARG_BIT(TARG_ENEMIES))) ||
+           ((mask & WC3_SPLASH_FLAG_FRIEND) && (sides & BZ_TARG_BIT(TARG_FRIEND))) ||
+           ((mask & WC3_SPLASH_FLAG_ALLIES) && (sides & BZ_TARG_BIT(TARG_ALLIES))) ||
+           ((mask & WC3_SPLASH_FLAG_PLAYER) && (sides & BZ_TARG_BIT(TARG_PLAYERUNITS))) ||
+           ((mask & WC3_SPLASH_FLAG_NEUTRAL) && (sides & BZ_TARG_BIT(TARG_NEUTRAL)));
 }
 
 /* #2169: a separate hit after the shell, including beyond its splash. The stock
