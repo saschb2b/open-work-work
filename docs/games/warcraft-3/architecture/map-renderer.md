@@ -32,7 +32,7 @@ particles behind transparent MDX geosets.
    - Map dimensions in vertices: `map->width` × `map->height`.
    - World-space centre offset `map->center` (loaded directly from the file).
    - Flat vertex array `map->vertices` — `map->width × map->height` entries, each `MAP_VERTEX_SIZE` bytes.
-4. `R_FileReadShadowMap` reads `war3map.shd` and uploads it as black with alpha = byte/2 to `tr.texture[TEX_TERRAIN_SHADOW]`.
+4. `R_FileReadShadowMap` reads `war3map.shd` into the [ground's shadow grid](../ground-shadows.md), `tr.texture[TEX_TERRAIN_SHADOW]`.
 5. `R_LoadMapSegments` partitions the vertex grid into segments. Cliff triangles remain in a map-wide CPU bake until `R_FinishCliffs` welds seams and uploads the per-segment/material ranges. Ground layers are built afterward.
 
 ## Segment System
@@ -371,12 +371,11 @@ Water color and opacity are computed per vertex from the Water.slk shallow/deep 
 
 **Baked terrain shadows (Classic).** `war3map.shd` is the World Editor's bake of doodad and cliff shadows, one byte per
 32-unit texel ((`width`-1)×4 × (`height`-1)×4, row 0 at the south edge like every other map grid; 0 = lit, 255 =
-shadow). `_W3M_DrawWorld` binds it to unit 1 and sets `u_shadowMode = BZ_SHADOW_BAKED` for the ground and cliff layers
-only, and the terrain shader darkens by its alpha (half the byte, the same 50% as unit shadow textures) at the
-fog-of-war texture coordinates. Splats, ubersplats and water draw after it with the mode reset. Until this change the
-map was loaded but drawn only from the `USE_SHADOWMAPS` depth pass, where a depth-only target hid it, so default builds
-never showed it. Clipping it into splat geometry over the visible ground cost 0.35 ms a frame in a wide view; the
-shader read costs nothing measurable.
+shadow). It shares one grid with the shadows of buildings and destructables ([the ground's shadow grid](../ground-shadows.md)).
+`R_ShadeGround` binds it to unit 1 and sets `u_shadowMode = BZ_SHADOW_BAKED` for the ground, the cliffs and the buildings'
+ground textures, and the terrain shader covers them with the shadow's colour at the fog-of-war texture coordinates.
+Other splats and water draw with the mode reset. Clipping the grid into splat geometry over the visible ground cost
+0.35 ms a frame in a wide view; the shader read costs nothing measurable.
 
 **Real-time depth pass.** `R_RenderShadowMap` (`renderer/r_shadow.c`) draws into `RT_DEPTHMAP` (2048², 24-bit) with
 `tr.viewDef.lightMatrix` replaced by a light box fitted to the visible ground. `R_DrawWorld` draws the cliff layers
@@ -535,6 +534,7 @@ and cliff choices before the next map is registered; texture storage remains own
 | `games/warcraft-3/renderer/w3m/r_war3map_ground.c` | Ground and ramp tile geometry, splat rendering, height/normal queries |
 | `games/warcraft-3/renderer/w3m/r_war3map_cliffs.c` | Cliff model loading, vertex baking, height snapping |
 | `games/warcraft-3/renderer/w3m/r_war3map_water.c` | Water tile geometry and opacity |
+| `games/warcraft-3/renderer/w3m/r_war3map_shade.c` | The ground's shadow grid: baked cells and building shadows |
 | `games/warcraft-3/renderer/w3m/r_war3map_utils.c` | Shared helpers: `GetTile`, `SetTileUV`, `R_WaterTileCorners`, vertex accessors |
 | `renderer/r_fogofwar.c` | Fog-of-war render targets and ray-cast sight shader |
 | `renderer/r_main.c` | `R_SetupGL`, `R_RenderView`, `R_RenderFrame` |

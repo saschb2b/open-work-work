@@ -463,6 +463,34 @@ void R_SetTextureSampling(texture_t const *texture, bool wrapS, bool wrapT, bool
     r_tex_params[slot].flags = want;
 }
 
+/* New pixels, four bytes each from red to alpha, for a part of a texture's first level. */
+void R_UpdateTextureRect(texture_t const *texture, uint32_t x, uint32_t y, texMip_t const *part) {
+    R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
+    R_Call(glTexSubImage2D, GL_TEXTURE_2D, 0, (GLint)x, (GLint)y, (GLsizei)part->width, (GLsizei)part->height,
+           GL_RGBA, GL_UNSIGNED_BYTE, part->pixels);
+}
+
+/* A texture's first level as it was decoded, whatever its file format, for pictures a game reads as data. It waits for
+ * the GPU, so a caller keeps what it needs. */
+bool R_ReadTexture(texture_t const *texture, color32_t *pixels) {
+    GLint bound = 0;
+    GLuint buffer = 0;
+    R_Call(glGetIntegerv, GL_FRAMEBUFFER_BINDING, &bound);
+    R_Call(glGenFramebuffers, 1, &buffer);
+    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, buffer);
+    R_Call(glFramebufferTexture2D, GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture->texid, 0);
+    bool const complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (complete) {
+        R_Call(glReadPixels, 0, 0, (GLsizei)texture->width, (GLsizei)texture->height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    } else {
+        fprintf(stderr, "R_ReadTexture: this driver cannot read texture %u (%ux%u) back\n", texture->texid,
+                texture->width, texture->height);
+    }
+    R_Call(glBindFramebuffer, GL_FRAMEBUFFER, (GLuint)bound);
+    R_Call(glDeleteFramebuffers, 1, &buffer);
+    return complete;
+}
+
 /* Models and terrain set only the wrap and always sample a texture's mips, restoring them after an atlas draw. */
 void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT) { R_SetTextureSampling(texture, wrapS, wrapT, true); }
 

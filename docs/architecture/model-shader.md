@@ -205,19 +205,20 @@ ground texture (its ubersplat, `R_DrawUberSplats`), then every Classic shadow te
 batched shadows ahead of the entity loop while each ubersplat still drew with its own model, after the shadows: every
 ubersplat covered the part of its building's shadow that lay on it, and every unit shadow on it. A Town Hall's shadow
 then started outside its stone ring, a gold mine showed none and sat in a bright ring, and workers at the mine had
-none. Test: `renderer_shadow.classic_shadows_lie_on_building_ground_textures`. `war3map.shd` is applied in the terrain
-shader, so it still lies under ubersplats (`_W3M_DrawWorld` ends `BAKED` before splats). Whether retail darkens
-ubersplats by it is not established.
+none. Test: `renderer_shadow.classic_shadows_lie_on_building_ground_textures`. `war3map.shd` and the shadows of
+buildings and destructables are one grid that the terrain shader reads, for the ground, the cliffs and the ubersplats
+alike, as 1.29.2 does ([the ground's shadow grid](../games/warcraft-3/ground-shadows.md)).
 
 **Where each shadow lands** (checked against map data and shots, December 2026):
 
 - `war3map.shd` has `(w-1)*4 × (h-1)*4` bytes for a `war3map.w3e` of `w × h` corners: one byte per 32 world units
-  from the `.w3e` origin, rows south first, alpha = byte / 2. Drawn over the placed doodads of `war3map.doo` (173
+  from the `.w3e` origin, rows south first. Drawn over the placed doodads of `war3map.doo` (173
   maps), every baked streak starts at its doodad and runs north-east, and the cliff bands hug the cliffs. Doodads
   are baked; trees (`LTlt` and the other `BuildingShadowSmall` destructables) are not: they draw their texture at
   run time.
 - A shadow texture's image row 0 is north. Without a UnitUI rectangle, `R_DrawEntityShadow` puts the origin 0.3 of
-  the width from the west edge and 0.7 of the height from the north edge, at 32 world units per texel. With one,
+  the width from the west edge and 0.7 of the height from the north edge, at 32 world units per texel, if the picture
+  has no red mark; a stock building's hangs by that mark in the ground's grid. With one,
   `shadowX`/`shadowY` place the south-west corner relative to the origin. The textures are drawn for the same
   north-east sun as the baked map.
 - Real-time: `rModelLight_t.dir` points toward the light, `R_PackModelLighting` stores `-dir`, and the shaders light
@@ -244,7 +245,7 @@ and unchanged), and the renderer picks per frame. GLSL gates the work on one uni
 | `NONE` | portraits, UI sprites, entity cameras, Off/Classic models | ignores unit 1 |
 | `RECEIVE` | the colour pass of a world view after its depth pass (`tr.shadow_ready`) | `light -= v_shadowlight * (1 - shadow_visibility(...))`: only the first directional light's direct part is removed, ambient and other lights stay |
 | `CAST` | the depth pass (`RENDER_PHASE_LIGHTS`) | keeps only the alpha-key cutout (a discard, also under MSAA: a single-sample depth map has no coverage to convert) and returns |
-| `BAKED` | Classic terrain: ground and cliffs only (`_W3M_BeginBakedShadows`) | `col.rgb *= 1 - texture(u_shadowmap, v_texcoord2).a`, the baked map read at the fog-of-war coordinates |
+| `BAKED` | Classic terrain: ground, cliffs and building ground textures (`R_ShadeGround`) | `mix(col.rgb, u_shadeColor.rgb * light, u_shadeColor.a * ground_shade())`, the grid read at the fog-of-war coordinates |
 
 Unit 1 is the shadow sampler of both programs. `R_SetupGL` binds the depth map there for receivers and a white texture
 otherwise; the depth pass never has its own attachment bound. `tr.shadow_ready` is cleared at the start and end of

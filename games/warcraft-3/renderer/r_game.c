@@ -3092,7 +3092,7 @@ mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose) {
 bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t const *footprint) {
     texture_t const *texture = entity->shadow;
     (void)origin;
-    if (!texture || !tr.world) return true;
+    if (!texture || !tr.world || R_ShadeTakes(entity)) return true;
     vec2_t uv0 = {-0.5f / texture->width, -0.5f / texture->height};
     vec2_t uv1 = {1 - uv0.x, 1 - uv0.y};
     /* Sample the original rectangle unchanged and add only the half-texel

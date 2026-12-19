@@ -11,11 +11,11 @@ Each byte controls one **1/16-tile** cell (tiles are subdivided 4×4):
 | Value | Meaning |
 |-------|---------|
 | `0x00` | No shadow |
-| `0xFF` | Shadow |
+| `0xFF` | Shadow; 1.29.2 draws any other byte but 0 the same |
 
 Rows run south to north like the other map grids (row 0 is the bottom edge). The World Editor bakes doodad and cliff
 shadows into it for the sun of `UI\MiscData.txt` `[Light] Direction` (in 1.29.2 they fall north-east). The game draws
-it at half opacity in Classic shadows only; see [map renderer](../architecture/map-renderer.md#shadows). How the bake
+it in Classic shadows only; see [the ground's shadow grid](../ground-shadows.md). How the bake
 works (cliff models, doodads whose `Doodads.slk` `shadow` is 1, no destructables) and how close the editor's comes to
 the 1.29.2 maps is in the [editor's notes](../../../editor/shadows.md).
 
