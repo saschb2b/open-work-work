@@ -470,7 +470,7 @@ void R_GetTextureBindingCacheStats(uint32_t *requests, uint32_t *skipped, uint32
 void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT);
 void R_SetTextureSampling(texture_t const *texture, bool wrapS, bool wrapT, bool mips);
 void R_DrawEntity(renderEntity_t const *edict, bool shad);
-void R_DrawSupportedEntityOverlays(void);
+void R_DrawEntityOverlays(void);
 void R_DrawSplatRects(void);
 void R_ReleaseVertexArrayObject(buffer_t *buffer);
 texture_t const *R_FindTextureByID(uint32_t textureID);

@@ -193,6 +193,8 @@ inspection.
   `routes.j`: routes, group spread and tight corners on Lost Temple and Echo Isles, in both engines;
   `shore-waves.py`, `shore-waves.j`: lakes with every kind of shore, to film the waves,
   [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shore-waves-measured);
+  `water-depths.py`, `input-water-depths.j`, `input-water-cliffs.j`: the ground, shadows and rings under ten depths of
+  water, [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shadows-and-rings-on-water);
   `portrait-fade.py`, `portrait-fade.j`: the tint of invisible, melded, banished and other faded units and portraits,
   [unit-vertex-color.md](../../docs/games/warcraft-3/unit-vertex-color.md#faded-units-and-their-portraits);
   `model-versions.py`, `model-versions.j`: which model file each edition loads for unit types with versions,
