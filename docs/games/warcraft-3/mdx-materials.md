@@ -288,6 +288,7 @@ tipped by 90 degrees to blow along the ground, such as the shore's and Flame Str
 The probe is `tools/parity/probes/xy-quads.py`: 24 emitters whose texture is an arrow, each on a Footman. Film it from
 no farther than 1500. With its OpenGL renderer 1.29.2 loses the flat squares, even 20 above the ground, from about
 2000 away. The shore's foam over water stays, so this looks like that renderer's depth offset, and we do not copy it.
+One difference is open: the tails that fly level at latitude 0 (cases 11, 12 and 16) show no streak there but do here.
 Tests: `renderer_model.mdx_xy_quad_lies_flat_with_its_top_along_the_flight`,
 `mdx_xy_quad_without_a_way_along_the_ground_is_not_drawn`, `mdx_xy_quad_in_model_space_lies_in_its_nodes_plane`.
 
