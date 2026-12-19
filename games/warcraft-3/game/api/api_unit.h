@@ -1629,9 +1629,10 @@ static uint32_t api_order_result(jass_t *j, bool accepted) {
 }
 /* Fix (#1532): 1.29.2's IssuePointOrder* answer false for smart at a point, though the unit takes it: the issued order
  * event fired, its current order was smart and it walked there (tools/parity/probes/order-returns.j). "move" there,
- * and smart at a unit or an item, answered true. Group point orders are not measured and keep their answer. */
+ * and smart at a unit or an item, answered true. So does an uprooted Ancient's "root", which it takes as well (#3210,
+ * input-root-order.j). Group point orders are not measured and keep their answer. */
 static uint32_t api_point_order_result(jass_t *j, uint32_t order, bool accepted) {
-    return api_order_result(j, accepted && order != G_OrderId("smart"));
+    return api_order_result(j, accepted && order != G_OrderId("smart") && order != G_OrderId("root"));
 }
 
 static uint32_t api_script_point_order(jass_t *j, edict_t *unit, uint32_t order, vec2_t const *point) {

@@ -98,10 +98,10 @@ detectors placed after release via `SetUnitX`/`SetUnitY`, and runners at speed 2
   `splash_distance` — landing 150–250 ms late behind a running Footman (`dy = 300`, speed 270), turning a 1.29.2 hit
   into a complete miss.
 - **Windup `RngBuff` and tower retargeting:** in 1.29.2, a pending ranged windup survives target movement up to
-  `range + RngBuff` on both towers (`hctw`, `hgtw`) and mobile artillery (`hmtm`), cancels past `range + RngBuff`, and
-  cancels if the target enters `minRange`. When an auto-acquired target leaves max range or enters `minRange`, a tower
-  retargets the next in-range enemy on its cooldown cadence (`+0.11 s` after cooldown end) rather than waiting for a
-  500 ms idle scan.
+  `range + RngBuff` on both towers (`hctw`, `hgtw`) and mobile artillery (`hmtm`), and cancels past `range + RngBuff`. A
+  target that enters `minRange` is shot at all the same (`min-windup.j`, #3083; this page said the shot is cancelled).
+  When an auto-acquired target leaves max range or enters `minRange`, a tower retargets the next in-range enemy on
+  its cooldown cadence (`+0.11 s` after cooldown end) rather than waiting for a 500 ms idle scan.
 
 For a non-homing Missile Splash attack, `splash_aim` stores the point reached on the first 5 ms
 flight step past the intercept. To measure it in [Wintermaul](tower-defense.md), put paused scouts

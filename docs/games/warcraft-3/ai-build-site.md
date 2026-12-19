@@ -128,7 +128,7 @@ of its own, logging the Peasant's order every 0.25 s:
 
 So the search passes over a site another player's unit stands on, and the next Farm went to (-704,64), the next grid
 point after (-576,64) once no Farm stood there. It does not pass over a site the computer's own unit stands on. A
-build order shoves its own units that can move off the footprint when it is given, and is refused over one that is
+build order [sends its own units off the footprint](building-construction/site-clearing.md) when it is given, and is refused over one that is
 paused; the computer then asks for the same site again and builds nothing while the unit stays. fbBpark's
 `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` fired for each refused AI order, foP's refused order fired none. fbA's sites
 had only the computer's own Peasants near them, which can move.
