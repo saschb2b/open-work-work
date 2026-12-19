@@ -21,7 +21,7 @@ void G_UnitEnteredWorldNow(edict_t *ent) {
     uint32_t registry_high_water, spawn_time;
     if (!ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) return;
     ent->old_origin = ent->s.origin2;
-    ent->arrival = ARRIVAL_RANGE;
+    ent->arrival = ARRIVAL_NONE;
     if (!level.vm) return;
     registry_high_water = G_EventRegistryHighWater();
     spawn_time = ent->spawn_time;
@@ -63,25 +63,6 @@ void G_UnitCrossed(edict_t *ent, vec2_t const *old_position) {
     ent->old_origin = *old_position;
     G_TouchTriggers(ent, NULL);
     ent->old_origin = ent->s.origin2;
-}
-
-/* The start of an entity pass: a unit that entered since the last one gets its range check in this one. */
-unitArrival_t G_NextArrival(unitArrival_t arrival) {
-    return arrival == ARRIVAL_RANGE ? ARRIVAL_RANGE_CHECK : arrival == ARRIVAL_RANGE_CHECK ? ARRIVAL_NONE : arrival;
-}
-
-static bool range_in_sight(edict_t const *ent) {
-    return !(ent->svflags & SVF_DEADMONSTER) && !(ent->s.renderfx & RF_HIDDEN);
-}
-
-/* Whether this pass brought two units within `range` of each other, by a move or because one of them is new. 1.29.2
- * looks at intervals and takes whoever stands there for the first time, a unit made inside the range included
- * (enter-in-range.j). CreateUnit's never counted here; a summon counted by its way from the map centre. */
-bool G_InRangeEntered(edict_t const *a, edict_t const *b, float range) {
-    if (Vector2_distance(&a->s.origin2, &b->s.origin2) > range) return false;
-    if (a->arrival == ARRIVAL_RANGE_CHECK || b->arrival == ARRIVAL_RANGE_CHECK)
-        return range_in_sight(a) && range_in_sight(b);
-    return Vector2_distance(&a->old_origin, &b->old_origin) > range;
 }
 
 static bool enter_is_arrival(gameEvent_t const *evt) {

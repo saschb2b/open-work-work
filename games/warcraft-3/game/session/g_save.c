@@ -300,7 +300,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 158 saves the trip of each tree in a computer town's woodcutting list (native 298). */
 /* Browser version 159 saves a Meat Wagon's plague cloud as a Plague Ward (native 299). */
 /* Browser version 160 saves each Hero's place among the buttons and the places kept for own Heroes (native 300). */
-static uint32_t const save_version = 160;
+/* Browser version 161 saves where the last look for units in range saw each unit (native 301). */
+static uint32_t const save_version = 161;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -537,7 +538,8 @@ static uint32_t const save_version = 160;
 /* Version 298 saves the trip of each tree in a computer town's woodcutting list (#2725). */
 /* Version 299 saves a Meat Wagon's plague cloud as a Plague Ward (#3024). */
 /* Version 300 saves each Hero's place among the buttons and the places kept for own Heroes (#3046). */
-static uint32_t const save_version = 300;
+/* Version 301 saves where the last look for units in range saw each unit (#3072). */
+static uint32_t const save_version = 301;
 
 #endif
 
@@ -5023,7 +5025,8 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     unit->unit_state->hero.xp = 123;
     unit->unit_state->hero.bonus_agi = 5;
     unit->reposition_pending = true;
-    unit->arrival = ARRIVAL_RANGE;
+    unit->arrival = ARRIVAL_ENTER;
+    unit->look = MAKE(rangeLook_t, .origin = { 40, 50 }, .found = true);
     unit->vision->forced[3] = 2;
     unit->vision->shared = 1u << 4;
     unit->vision->seen = 1u << 5;
@@ -5100,7 +5103,8 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     T_EQ(unit->unit_state->hero.xp, 123);
     T_EQ(unit->unit_state->hero.bonus_agi, 5);
     T_ASSERT(unit->reposition_pending);
-    T_EQ(unit->arrival, ARRIVAL_RANGE);
+    T_EQ(unit->arrival, ARRIVAL_ENTER);
+    T_ASSERT(unit->look.found && unit->look.origin.x == 40 && unit->look.origin.y == 50);
     T_EQ(unit->vision->forced[3], 2);
     T_EQ(unit->vision->shared, 1u << 4);
     T_EQ(unit->vision->seen, 1u << 5);

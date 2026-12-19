@@ -1554,8 +1554,7 @@ bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
 bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
     if (!expr) return true;
     jassEvaluation_t e = { .context = j->context, .unit = unit, .type = jasstype_boolean };
-    e.context.filter_unit = unit;
-    if (!e.context.unit) e.context.unit = unit;
+    e.context.filter_unit = unit; /* 1.29.2 gives an event's filter no trigger unit (event-filters.j) */
     return jass_evaluatecode_event(j, expr, &e) && e.value;
 }
 

@@ -2,6 +2,7 @@
 #include "g_local.h"
 #include "jass/jass.h"
 #include "pawn_item_events.h"
+#include "event_filters.h"
 #include "region_walk.h"
 #include "wait_clock.h"
 #include "player/player_state.h"
@@ -271,9 +272,7 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
                 }
                 break;
             case EVENT_UNIT_IN_RANGE:
-                if (evt->responseTo == e) {
-                    event_call(e->trigger, evt);
-                }
+                if (evt->responseTo == e && G_EventFilterPasses(e, evt)) event_call(e->trigger, evt);
                 break;
             case EVENT_GAME_TRACKABLE_HIT:
                 break;
@@ -357,7 +356,8 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
                                 direct, owner_match, direct || owner_match,
                                 e->trigger ? (int)e->trigger->disabled : -1);
                     }
-                    if (direct || owner_match) {
+                    /* Fix (#3072): player-unit filters were dropped, so a trigger ran for every unit of the player. */
+                    if ((direct || owner_match) && G_EventFilterPasses(e, evt)) {
                         bool queued = event_call(e->trigger, evt);
                         if (misha_summon_event)
                             fprintf(stderr, "WC3_MISHA summon-handler-result event=%u trigger=%ld queued=%u enabled=%u\n",
@@ -433,31 +433,7 @@ void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
                 }
                 break;
             }
-            case EVENT_UNIT_IN_RANGE:
-                if (!G_EventSubjectIsCurrent(evt)) break;
-                if (evt->range < 0.0f) break;
-                if (ent == evt->subject) {
-                    /* A unit-in-range event is symmetric for movement: the
-                     * registered subject may approach a target.  The
-                     * subject-side pass owns pairs where both units moved,
-                     * preventing duplicate publications. */
-                    FOR_LOOP(i, globals.num_edicts) {
-                        edict_t *target = globals.edicts + i;
-                        if (!target->inuse || target == ent || !(target->svflags & SVF_MONSTER))
-                            continue;
-                        if (G_InRangeEntered(ent, target, evt->range)) G_PublishEventResponse(target, evt->type, evt);
-                    }
-                } else if (evt->subject) {
-                    if (!(ent->svflags & SVF_MONSTER)) break;
-                    edict_t const *subject = evt->subject;
-                    /* The subject's own pass has the pair when the subject moved or is new itself. */
-                    if (subject->arrival != ARRIVAL_RANGE_CHECK &&
-                        memcmp(&subject->old_origin, &subject->s.origin2, sizeof(vec2_t)) == 0 &&
-                        G_InRangeEntered(subject, ent, evt->range))
-                        G_PublishEventResponse(ent, evt->type, evt);
-                }
-                break;
-            default:
+            default: /* a unit in range: G_LookForUnitsInRange */
                 break;
         }
       }
@@ -507,7 +483,6 @@ void G_RunEntities(void) {
         if (!ent->inuse) continue; /* freed edicts are memset and never re-sent; skip the per-frame clear */
         if (ent->reposition_pending) G_SettleRepositionedUnit(ent);
         ent->old_origin = ent->s.origin2;
-        ent->arrival = G_NextArrival(ent->arrival);
         if (ent->sound && ent->sound->pending) {
             G_PlaySound(NULL, ent, CHAN_VOICE | CHAN_OWNER | CHAN_RELIABLE, ent->sound->pending,
                      G_SoundIndexVolume(ent->sound->pending), 0.0f, 0.0f);
@@ -538,11 +513,11 @@ void G_RunEntities(void) {
          * trainee is made when it is queued here, and waits for ShowTrainedUnit. */
         if (!G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) G_UnitEnteredWorld(ent);
         if (!G_UnitIsWorldActive(ent)) continue;
-        if (ent->arrival != ARRIVAL_RANGE_CHECK && !memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t)))
-            continue;
+        if (!memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t))) continue;
         G_TouchTriggers(ent, &walk);
     }
     G_FinishWalkEnters(&walk);
+    G_LookForUnitsInRange();
 }
 
 /* A late-frame death must reach its actions before deferred removal clears the dying unit. */
@@ -679,7 +654,7 @@ static void damage_event_call(event_t const *registration, jassDamageEvent_t con
         .amount = frame->damage,
         .is_attack = frame->is_attack,
     };
-    event_call(registration->trigger, &event);
+    if (G_EventFilterPasses(registration, &event)) event_call(registration->trigger, &event);
 }
 
 /* A callback can retire a subscription or add one while it runs. The current hit only reaches its captured
