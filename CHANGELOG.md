@@ -7,6 +7,67 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.21.0 (2026-12-19)
+
+Lightning strikes as it should, wading units splash, and arrows, flags and light columns turn to the camera. Map makers get units to rescue, corpses, animations and events that work as in Warcraft III 1.29.2, and many spells hit, burn and heal at the original's pace. Saved games from older versions no longer load.
+
+### Highlights
+
+- **Lightning looks as it does in Warcraft III.** Bolts are twice as wide, jagged along their whole length and flicker every frame, and each spell's bolt fades and ends when the original's does. A unit with Lightning Attack, such as the Thunder Lizard, strikes with its bolt and shoots no missile. Spirit Link, Siphon Mana and Mana Flare draw theirs, and Finger of Death deals its full damage.
+- **Wading units splash, and blood spreads in the water.** Footprints and blood lay on the bed of a river as on dry land. Now they turn into splashes and pools on the surface with their sounds, and a unit on a bridge leaves them on the bridge. Up to 900 stay at once, not 128.
+- **Arrows, light columns, flags and thorns turn to the camera.** Many flat parts of models kept lying in one direction and were thin or invisible from some sides: the light of healing effects, Tranquility and Flame Strike, the feathers of arrows, rally flags, lily pads. They now turn about their own axis.
+- **Shadows and selection rings look right in and near water.** Ships, flyers and wading units cast their shadow on the surface, the ring of a unit in the water shows through it, and the dark patches on dry ground beside some lakes and rivers are gone. Building shadows lie where they belong, and shadows are as dark as in Warcraft III.
+- **Summons appear where Warcraft III puts them.** Wolves, elementals, figurine creatures and a Lava Spawn's copy stand ahead of their caster and look the same way, the three Pandaren split round their Brewmaster, and Dark Portal troops and Treants step out at the spot you click. Force of Nature fells every tree in its area. Trees near a unit no longer send a Wand of Illusion's copy far away.
+- **The Fire panda burns orange again.** Every kind of Immolation wore the Demon Hunter's green fire. Each now shows its own, and the Infernal only the flames of its model.
+- **Custom maps can have units to rescue.** Walk up to a prisoner that a map marked as rescuable and its rescue trigger runs, so it can join you. Until now such units stayed where they were. Units of a player slot set to "Rescuable" no longer fight you, and you don't fight them.
+- **Custom maps can lay corpses.** A corpse made by a script (`CreateCorpse`, "Create a permanent corpse") now lies there, decays or stays, and can be raised. "A unit decays" triggers fire, and a unit a map creates outside the map appears at its edge.
+- **Units play the animations a custom map gives them.** Clips queued with `QueueUnitAnimation` and clips given by index play at last, an attack or a death stays in its last pose, and "stand" shows a unit without the lumber it carries or a rooted Ancient on its legs. Every chosen clip used to end after one turn.
+
+### Units, combat and sight
+
+- **A hostile spell that only lays a buff now alerts you and is answered.** Slow, Curse, Hex, Cyclone, Purge and about twenty more ping the minimap, and the unit and its friends go for the caster, as in 1.29.2.
+- **Attacking something a unit cannot hit now says why.** A right click on a Gryphon Rider with Footmen shows "Unable to target air units." and they walk up to it. Map scripts that order such an attack get an attack-move to its place.
+- **A Mortar Team no longer backs away from a target that is too close.** Artillery drops such a target, stands still and shoots the next one it can reach, as in 1.29.2. A shot it has already begun is fired.
+- **Units reach a building whose nearest ground is shut in by rocks.** A Footman sent to attack a Farm on Lost Temple stopped half way and stood there. He now walks up on his own side and strikes, as in 1.29.2.
+- **Your units step off a building site as soon as you place the building.** They stood there until the worker arrived and were pushed aside. Busy ones go back to what they were doing.
+- **A Phoenix no longer shoots the same unit twice a second.** Phoenix Fire leaves a unit that already burns alone until the burn is over, as in 1.29.2. A lone Footman now takes about 40 damage in ten seconds, where it took nearly 400.
+- **Tranquility heals steadily from its first moment to its last.** It gave a whole second's life at once, so a short channel healed too much. It also heals spell-immune friends such as Faerie Dragons now, and friends whose edge reaches into its area, as in 1.29.2.
+- **Elune's Grace protects Archers from spells and from damage a map's triggers deal.** It only reduced weapon hits. Now a Storm Bolt takes 80 of an Archer instead of 100, as in 1.29.2. The same goes for Defend and Runed Bracers.
+- **The Arcanite Shield reduces Piercing damage.** It only gave armor. Magic Defense now makes a unit immune to spells.
+- **An Anti-magic Shell absorbs 300 points of the spell itself.** On a Hero it used to last longer than in 1.29.2.
+- **Unholy Frenzy hurts once a second and counts as its caster's damage.** Maps see each hit and who dealt it, and a unit it kills is the caster's kill. A Hero takes less from it, as from other spells.
+- **A paused unit no longer burns, bleeds or runs out of time.** While a map holds a unit still, its buffs keep the time they have left, and poison, burns, Doom and Unholy Frenzy wait until it may move again. Immolation, Blizzard and other repeated area damage hit it once at most. Area spells pass over units a map has hidden.
+- **A unit with two spells on one order casts the one that can.** When the first is on cooldown, too expensive or refuses the target, the order goes to the next, as in 1.29.2. An order without a target, such as War Stomp's, casts both.
+- **Spells made from the same base ability no longer share a cooldown.** In custom maps, casting one Channel spell no longer locks the others.
+
+### Custom maps and scripts
+
+- **"A unit comes within range" sees everyone who is there.** The trigger now also runs for units that stood there already, were made there, shown, unloaded or revived, and it asks its filter. A custom map's auras and quest givers that missed units notice them.
+- **Unit event filters count.** A trigger on a player's units ran for every unit, whatever the filter said. Now the filter decides, as in the original. `GetFilterUnit` is empty outside a filter.
+- **Overlapping regions answer in the original order.** Where regions overlap, the trigger of the region that was added last runs first, and one trigger handles all units of the moment before the next one starts. Custom maps that pass units from region to region count on it.
+- **Scripts hear when a unit is loaded and when an alliance changes.** Triggers on "is loaded into a transport" now run for Zeppelins, Burrows, entangled mines, Meat Wagons and a Kodo's Devour, with the transport and the passenger filled in. Those on "changes alliance settings" run as soon as the setting changes.
+- **Maps get the damage event of 0 that opens every hostile spell at a unit.** 1.29.2 raises it before the buff or the damage, also for a map's own Channel spells and for a Heal on a neutral player's unit. Here only five spells did.
+- **Units a map creates burrowed, under water or as a statue start that way.** They stood above the ground until someone gave them an order, and everyone could see the Naga. Naga also dive and surface as quickly as in Warcraft III. Metamorphosis types placed by a script show the elf, where a black demon stood before.
+- **Gates, walls and bridges a map builds by trigger stand the right way round.** They keep their own direction whatever the trigger asks, as in Warcraft III, so a gate closes its gap.
+- **Maps can tell an Ancient where to root.** A trigger's Root order was refused, so the Ancients of some maps stayed uprooted, and no trigger noticed a player's own Root.
+- **A script's `move`, `attack`, `harvest` or `repair` without a target stops the unit, as in 1.29.2.** The order was refused and the unit went on with what it did. Its order event fires too, so triggers that wait for it run.
+- **Orders by number that have no name now work**: 851970 (attack), 851988 (follow), 851973, 851987 and the rest of the order table. Cancelling a unit, research or upgrade raises its order event.
+- **`IssueNeutralImmediateOrder`, `IssueNeutralPointOrder` and `IssueNeutralTargetOrder` order any unit, as in 1.29.2.** They only bought from shops and woke Heroes at a Tavern.
+- **A script's `autoharvestgold` and `autoharvestlumber` look 2000 around the worker, for what its player sees.** A worker with no mine or tree near stands still instead of crossing the map.
+- **A script's `replenishlifeoff` no longer casts Replenish Life**, and a Wisp answers `renewon` instead of `repairon`. A building ordered with `IssuePointOrderById` answers false, and the worker still goes and builds it.
+
+### Looks and sound
+
+- **Dungeon fog, wind and rays of light look as large as in 1.29.2.** Weather particles were drawn at half their width and never wider than 16 units, so the dungeon fogs and the winds hardly showed, and rain and snow were thin. Weather that blows sideways now also starts from a tilted layer.
+- **Grass, ropes, vines and smoke have the outlines of 1.29.2.** Cut-out textures kept too many of their half-transparent texels and looked thicker, and dark smoke ended in hard squares. Glowing layers and ribbons shine by their own transparency.
+- **Tranquility and some menu screens draw every part in its place.** Leaves, figures and joints that stuck together or stood still move as in Warcraft III, and knees and elbows of the Knight, the Centaurs and others bend more softly.
+- **Paused and stunned units go on moving in place.** They used to freeze in the pose they had, as in cutscenes that pause everybody.
+- **Units that have no shadow in Warcraft III no longer cast one.** A burrowed Crypt Fiend, a Wisp, a Circle of Power and others lie on clean ground, and an Ancient that uproots takes the round shadow of a walking unit with it.
+
+### Fixes
+
+- **Ordering an Ancient to attack in the moment a script creates it no longer crashes the game.**
+
 ## 0.20.0 (2026-12-19)
 
 Towers turn to their targets, cannons leave no corpses, and what stands behind a tree or lies on the ground can be clicked. LAN games stay findable when a VPN comes up, a misspelled map name still finds the map, and custom maps get their orders, clicks and events as in Warcraft III 1.29.2. Everyone in a LAN or Internet game needs this version, and saved games from older versions no longer load.
