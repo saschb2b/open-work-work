@@ -56,6 +56,24 @@ TEST(wc3_attackmove_occupied, unarmed_walker_stops_beside_enemy) {
     reset_entities();
 }
 
+/* attack-once.j, case 10: an armed Footman sent by "attackonce" to an invulnerable one 300 away stands 50 short of it with
+ * no order left. "attack" is the same point order. He used to park there with the order still running. */
+TEST(wc3_attackmove_occupied, armed_walker_stops_beside_an_invulnerable_enemy) {
+    edict_t *foe, *a = occupied_pair(MAKEFOURCC('h','f','o','o'), 300, &foe);
+    vec2_t const goal = {300, 0};
+    a->unit_state->weaps_on = WC3_WEAPS_ON_SET | 1u;
+    a->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .damageBase = 11,
+        .numberOfDice = 1, .sidesPerDie = 2, .damagePoint = 0.5f, .cooldown = 1.35f, .range = 90,
+        .targetsAllowed = WC3_TARGET_FLAG_GROUND);
+    G_SetUnitFlag(foe, UNIT_FLAG_INVULNERABLE, true);
+    T_ASSERT(unit_issueorder(a, "attack", &goal));
+    FOR_LOOP(i, 55) occupied_tick(); /* the probe's 5.8 s, less the order's own start */
+    T_EQ(G_GetCurrentOrderId(a), 0u);
+    T_FEQ(foe->health.value, foe->health.max_value, 0.001f);
+    T_ASSERT(Vector2_distance(&a->s.origin2, &goal) <= 100);
+    reset_entities();
+}
+
 /* The Paladin's 0.433 s damage point fits between half-second orders, but not between 0.3 s orders. */
 static void occupied_repeat(unsigned every, bool hit) {
     edict_t *foe, *a = occupied_pair(MAKEFOURCC('H','p','a','l'), 500, &foe);

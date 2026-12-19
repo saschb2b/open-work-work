@@ -1,8 +1,9 @@
 # What A Script May Order A Unit At
 
-`IssueTargetOrder`, `GroupTargetOrder` and their `ById` forms with `smart`, `move`, `attack` and `patrol`
-([#3037](https://github.com/saschb2b/open-work-work/issues/3037),
-[#3041](https://github.com/saschb2b/open-work-work/issues/3041)). Measured in 1.29.2 with
+`IssueTargetOrder`, `GroupTargetOrder` and their `ById` forms with `smart`, `move`, `attack`, `patrol`, `attackonce` and
+`attackground` ([#3037](https://github.com/saschb2b/open-work-work/issues/3037),
+[#3041](https://github.com/saschb2b/open-work-work/issues/3041),
+[#3070](https://github.com/saschb2b/open-work-work/issues/3070)). Measured in 1.29.2 with
 `tools/parity/probes/group-target-order.j` (answer, issued events, current order and who walked, for units and groups at
 every kind of target), `unlisted-owner.j` (units of slots nobody plays) and `input-order-owners.j` (the player's clicks).
 Spell orders: [What A Script May Aim A Spell At](script-spell-aims.md).
@@ -45,6 +46,54 @@ on `patrol`, and took an invulnerable unit as the target of an `attack`.
 
 `stop` and `holdposition` with a target are refused.
 
+## Attackonce: one blow and the order is over
+
+A script's `attackonce` (851985) has no button. 1.29.2 (`attack-once.j`) raises the target order, reads 851985 as the
+current order, deals one blow and goes back to 0. Ordered twice in a row it raises two events and still deals one blow.
+A group is no different. Afterwards the unit is free, so it may attack the same enemy again by itself.
+
+| Target | 1.29.2 |
+| --- | --- |
+| an enemy, own or passive unit, a building | the target order, one blow |
+| an [item](item-life.md), a tree for a Mortar Team | the target order, one shot |
+| an invulnerable or dead unit, a flyer or a tree for a Footman | the point order `attackonce` at its place |
+| anything for a unit without a weapon (a Sheep), where `attack` is a point order | refused |
+| anything for a Guard Tower, in range too | refused |
+
+`IssuePointOrder` with it is an attack-move.
+
+The order ends with the blow's backswing, not with the blow, and a miss ends it the same way. An Archer's is over before
+her arrow lands. Twelve units of each kind, in 0.01 s from the start of the swing (`attack-once-times.j`):
+
+| Attacker | Blow | Order over |
+| --- | --- | --- |
+| Footman at a Footman or a Farm | 50 | 101 |
+| Peasant | 43 | 101 |
+| Rifleman | 17 | 87 |
+| Archer | 120 | 100 |
+| Mortar Team | 164 to 169 | 211 |
+| Footman, the blow evaded | none | 100 |
+
+## Attackground: always the place
+
+`attackground` (851984) by script never takes the widget it is ordered at: 1.29.2 raises the point order at its place,
+whatever it is. Artillery fires there until it gets another order. A Footman takes the order too, walks until the place is
+within his range and stands there without a blow, with 851984 as his current order. Only artillery has the button.
+
+A shot at the ground uses the weapon's cooldown as a shot at a unit does
+([#3107](https://github.com/saschb2b/open-work-work/issues/3107), `attack-once-times.j`):
+
+| Orders | 1.29.2 |
+| --- | --- |
+| a Mortar Team (cooldown 3.5 s) on `attackground` | a hit every 3.50 s |
+| its `attack`, then `attackground` after the hit | the next hit 3.50 s after that one |
+| its `attackground`, then `attack` after the hit | the next swing 3.5 s after the shot began |
+| a Meat Wagon's (cooldown 4 s) `attack`, then `attackground` after the hit | the next hit 4.00 s after that one |
+| either order, then `attackground` before the shot is out | the shot starts anew with the new order |
+
+Ours kept a wait of its own for the ground, which a new order cleared: the Mortar Team hit every 4.50 s, and 2.50 s after
+a hit on a unit.
+
 ## Units of a slot nobody plays
 
 A script can give units to any player number. Those of an empty slot (3 on Lost Temple) and of slots the map does not
@@ -68,7 +117,7 @@ The other clicks: [Move and Patrol](issued-target-order-events.md#the-move-and-p
 ## In the code
 
 `G_ScriptTargetOrder` (`units/g_script_order.c`) sends the order to the place when `order_goes_to_place` says so or when
-the target order is refused. `G_ScriptGroupTargetOrder` marks a group's order, and `unit_issuetargetorder_now`
+the target order is refused. `attack_once_done` (`skills/s_attack.c`) ends an `attackonce`. `G_ScriptGroupTargetOrder` marks a group's order, and `unit_issuetargetorder_now`
 (`units/m_unit.c`) then stops before boarding, repairing and following. Who is an enemy or a friend is
 `S_SpellIsEnemy` and `S_SpellIsFriend` (`skills/s_spell.c`), which ask the alliances only.
 
@@ -76,7 +125,11 @@ the target order is refused. `G_ScriptGroupTargetOrder` marks a group's order, a
 python3 tools/oww.py test wc3-engine 'wc3_group_smart_orders.*'
 python3 tools/oww.py parity group-target-order
 python3 tools/oww.py parity unlisted-owner
+python3 tools/oww.py test wc3-engine 'wc3_attack_once.*'
+python3 tools/oww.py test wc3-engine 'wc3_attack_ground_cooldown.*'
+python3 tools/oww.py parity attack-once
+python3 tools/oww.py parity attack-once-times
 ```
 
 Not measured: a Peasant with gold or lumber in a group's `smart` at a Town Hall (here it returns the load), and a group
-without weapons at an enemy (here it follows).
+without weapons at an enemy (here it follows), and `attackground` by a tower without artillery (here refused).

@@ -74,6 +74,8 @@ bool G_ScriptTargetOrder(edict_t *unit, uint32_t order, edict_t *target) {
     /* Fix (#3037): 1.29.2 refuses a script's Smart at an invulnerable enemy, ours followed it. A right click follows. */
     if (aimed && order == G_OrderId("smart") && (target->svflags & SVF_MONSTER) && S_UnitInvulnerable(target) &&
         S_SpellIsEnemy(unit, target)) return false;
+    /* #3070: a Sheep, without a weapon, refuses "attackonce", where its "attack" walks to the place (attack-once.j). */
+    if (aimed && order == G_OrderId("attackonce") && !S_UnitWeaponsOn(unit)) return false;
     script_order_depth++;
     bool const place = aimed && order_goes_to_place(unit, order, target);
     bool accepted = !place && G_IssueTargetOrderById(unit, order, target);

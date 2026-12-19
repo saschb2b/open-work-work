@@ -3518,16 +3518,16 @@ static uint32_t move_crowd_query_ex(edict_t *self, box2_t const *box, edict_t **
     return count;
 }
 
-/* A walker has reached the body covering its point. A bystander along the route does not count. */
-bool S_MoveTouchesOccupant(edict_t *self) {
+/* The body covering a walker's point, once the walker has reached it. A bystander along the route does not count. */
+edict_t *S_MoveTouchedOccupant(edict_t *self) {
     edict_t *bodies[MOVE_LOCAL_IDLE_BLOCKERS];
     vec2_t const *goal = &self->goalentity->s.origin2;
-    if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) || M_DistanceToGoal(self) > MOVE_CROWD_REACH) return false;
+    if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) || M_DistanceToGoal(self) > MOVE_CROWD_REACH) return NULL;
     uint32_t const n = move_crowd_query_ex(self, &MAKE(box2_t, *goal, *goal), bodies, false);
     FOR_LOOP(i, n)
         if (Vector2_distance(goal, &bodies[i]->s.origin2) <= bodies[i]->collision &&
-            move_touches(&self->s.origin2, self->collision, bodies[i])) return true;
-    return false;
+            move_touches(&self->s.origin2, self->collision, bodies[i])) return bodies[i];
+    return NULL;
 }
 
 /* 1.29.2 ends a point move when the unit reaches the crowd already standing on the point: 12 Footmen ordered to one

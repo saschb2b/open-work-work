@@ -1,9 +1,14 @@
 //===========================================================================
-// PROBE (#3070): when an "attackonce" (851985) is over. One round every 6 s: twelve attackers of Player 0, each `gap` west
-// of its own paused enemy, get the order in the same call. Times are in 0.01 s from each attacker's first swing (the
+// PROBE (#3070, #3107): when an "attackonce" (851985) is over, and how long "attackground" (851984) waits for the weapon.
+// One round every 12 s: twelve attackers of Player 0, each `gap` west of its own paused enemy, get the order in the same
+// call. Times are in 0.01 s from each attacker's first swing (the
 // target's ATTACKED event). A row holds how many swung, how many hurt their target before the order ended and after it,
 // and the least and the greatest time from the swing to the first blow and to the end of the order (polled every 0.01 s).
-// "first" is the first attacker's course: a swing, h blow, e the order's end. "evades": Demon Hunters with Evasion 3.
+// "first" is the first attacker's course: a swing, h blow, e the order's end. "evades": Demon Hunters with Evasion 3, who
+// hold their place unpaused, as a paused one evades nothing.
+// At a paused Farm: "ground" gives "attackground" instead and counts from the order, "reground" gives it again 0.3 s
+// after the first. "again" is an attack, then "attackground" 0.5 s after the last unit's first blow; "early" gives it
+// 0.3 s after the last unit's first swing, "back" is "attackground", then an attack 0.5 s after the last first blow.
 //
 // globals
 //     string array at_who
@@ -20,6 +25,8 @@
 //     timer at_clock = null
 //     trigger at_hurt = null
 //     group at_old = null
+//     integer at_again = 0
+//     string at_next = ""
 // endglobals
 //===========================================================================
 function AT_Add takes string who, string kind, real gap returns nothing
@@ -39,6 +46,25 @@ function AT_Log takes integer i, string s returns nothing
     endif
 endfunction
 
+function AT_Again takes nothing returns nothing
+    local integer i = 0
+    call DestroyTimer(GetExpiredTimer())
+    loop
+        exitwhen i > 11
+        call IssueTargetOrder(at_unit[i], at_next, at_foe[i])
+        set i = i + 1
+    endloop
+    call AT_Log(0, "o")
+endfunction
+
+// The twelfth unit to get here starts the wait for the second order.
+function AT_Count takes real wait returns nothing
+    set at_again = at_again + 1
+    if at_again == 12 then
+        call TimerStart(CreateTimer(), wait, false, function AT_Again)
+    endif
+endfunction
+
 function AT_Attacked takes nothing returns nothing
     local integer i = 0
     loop
@@ -46,6 +72,9 @@ function AT_Attacked takes nothing returns nothing
         if at_unit[i] != null and GetAttacker() == at_unit[i] then
             if at_swing[i] < 0 then
                 set at_swing[i] = AT_Now()
+                if at_kind[at_at] == "early" then
+                    call AT_Count(0.3)
+                endif
             endif
             call AT_Log(i, "a")
         endif
@@ -60,6 +89,9 @@ function AT_Hurt takes nothing returns nothing
         if at_unit[i] != null and GetEventDamageSource() == at_unit[i] and GetEventDamage() > 0.0 then
             if at_blow[i] < 0 then
                 set at_blow[i] = AT_Now()
+                if at_kind[at_at] == "again" or at_kind[at_at] == "back" then
+                    call AT_Count(0.5)
+                endif
             endif
             call AT_Log(i, "h")
         endif
@@ -122,6 +154,8 @@ function AT_Next takes nothing returns nothing
     local integer i = 0
     local real x
     local real y
+    local boolean siege
+    local string order = "attackonce"
     if at_at >= 0 then
         call AT_Close()
     endif
@@ -141,6 +175,17 @@ function AT_Next takes nothing returns nothing
     endif
     call TimerStart(at_clock, 60.0, false, null)
     set at_log = ""
+    set at_again = 0
+    set at_next = "attackground"
+    if at_kind[at_at] == "ground" or at_kind[at_at] == "reground" or at_kind[at_at] == "back" then
+        set order = "attackground"
+    elseif at_kind[at_at] == "again" or at_kind[at_at] == "early" then
+        set order = "attack"
+    endif
+    set siege = order != "attackonce"
+    if at_kind[at_at] == "back" then
+        set at_next = "attack"
+    endif
     set i = 0
     loop
         exitwhen i > 11
@@ -155,10 +200,16 @@ function AT_Next takes nothing returns nothing
             call SelectHeroSkill(at_foe[i], 'AEev')
             call SelectHeroSkill(at_foe[i], 'AEev')
             call SelectHeroSkill(at_foe[i], 'AEev')
+            call SetUnitAcquireRange(at_foe[i], 0.0)
+            call IssueImmediateOrder(at_foe[i], "holdposition")
+        elseif siege then
+            set at_foe[i] = CreateUnit(Player(1), 'hhou', x + at_gap[at_at], y, 180.0)
         else
             set at_foe[i] = CreateUnit(Player(1), UnitId(at_kind[at_at]), x + at_gap[at_at], y, 180.0)
         endif
-        call PauseUnit(at_foe[i], true)
+        if at_kind[at_at] != "evades" then
+            call PauseUnit(at_foe[i], true)
+        endif
         call TriggerRegisterUnitEvent(at_hurt, at_foe[i], EVENT_UNIT_DAMAGED)
         set at_unit[i] = CreateUnit(Player(0), UnitId(at_who[at_at]), x, y, 0.0)
         call SetUnitAcquireRange(at_unit[i], 0.0)
@@ -167,9 +218,15 @@ function AT_Next takes nothing returns nothing
     set i = 0
     loop
         exitwhen i > 11
-        call IssueTargetOrder(at_unit[i], "attackonce", at_foe[i])
+        if order == "attackground" then
+            set at_swing[i] = AT_Now()
+        endif
+        call IssueTargetOrder(at_unit[i], order, at_foe[i])
         set i = i + 1
     endloop
+    if at_kind[at_at] == "reground" then
+        call TimerStart(CreateTimer(), 0.3, false, function AT_Again)
+    endif
 endfunction
 
 function Probe_Start takes nothing returns nothing
@@ -194,6 +251,14 @@ function Probe_Start takes nothing returns nothing
     call AT_Add("mortarteam", "footman", 600.0)
     call AT_Add("footman", "evades", 90.0)
     call AT_Add("rifleman", "evades", 400.0)
+    call AT_Add("mortarteam", "ground", 600.0)
+    call AT_Add("mortarteam", "again", 600.0)
+    call AT_Add("mortarteam", "reground", 600.0)
+    call AT_Add("mortarteam", "early", 600.0)
+    call AT_Add("mortarteam", "back", 600.0)
+    call AT_Add("meatwagon", "again", 600.0)
+    call AT_Add("demolisher", "again", 600.0)
+    call AT_Add("glaivethrower", "again", 600.0)
     call TimerStart(CreateTimer(), 0.01, true, function AT_Poll)
-    call TimerStart(CreateTimer(), 6.0, true, function AT_Next)
+    call TimerStart(CreateTimer(), 12.0, true, function AT_Next)
 endfunction

@@ -183,7 +183,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [What A Carried Item Aims At](item-aims.md): which items ask for a point or a unit, and the runes that share their ability.
-- [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack and patrol at a target, from a unit and from a group, and units of slots nobody plays.
+- [What A Script May Order A Unit At](script-orders-at-targets.md): smart, move, attack, patrol, attackonce and attackground at a target, from a unit and from a group, and units of slots nobody plays.
 - [What A Script May Aim A Spell At](script-spell-aims.md): the order natives with a spell on a unit, at a point and without a target, and the events each raises.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
