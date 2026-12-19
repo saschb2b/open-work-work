@@ -622,7 +622,7 @@ static bool G_HasCommandRawcode(gameCommandButton_t const *buttons, uint8_t coun
 /* The "Requires:" list under a button's name, in place of its cost line, with Enhanced Tooltips on and off: 1.29.2
  * lists a Knight's three buildings and a Priest's Dispel Magic's training so, with no gold or mana line (issue #779).
  * `lines` holds "|n - <name>" for each requirement; the heading opens the yellow they share. */
-static void G_ListRequirements(gameCommandButton_t *button, cstring_t lines) {
+void G_ListRequirements(gameCommandButton_t *button, cstring_t lines) {
     char text[sizeof(button->ubertip)];
 
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");

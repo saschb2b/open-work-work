@@ -199,7 +199,7 @@ static void capture_inventory_refresh_write(pfWriteType_t type, void const *valu
     if (type == PF_UIFRAME && value) {
         inventory_panel_frame = *(uiFrame_t const *)value;
         inventory_panel_frame_seen = true;
-        if (inventory_panel_frame.flags.type == FT_STRING && inventory_panel_frame.text &&
+        if (inventory_panel_frame.flags.type == FT_TEXT && inventory_panel_frame.text &&
             !strcmp(inventory_panel_frame.text, "3"))
             inventory_panel_charge_three_seen = true;
         if ((inventory_panel_frame.flagsvalue & UIFLAG_RADIAL_SHADE) &&
@@ -2403,7 +2403,7 @@ TEST(wc3_items, ancient_of_wonders_merchandise_uses_town_hall_tiers_in_ui_and_pu
     T_ASSERT(!buttons[0].disabled);
     T_ASSERT(!buttons[1].disabled);
     T_ASSERT(buttons[2].disabled);
-    T_ASSERT(strstr(buttons[2].ubertip, "Requires Tree of Ages") != NULL);
+    T_NOT_NULL(strstr(buttons[2].ubertip, "|n - Fixture Second Hall|r")); /* the alias's name, as 1.29.2 lists it (#2941) */
     T_ASSERT(!G_ShopPurchaseItem(player, shop, MAKEFOURCC('p','h','e','a')));
     T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('m','o','o','n')));
     T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('p','l','c','l')));
@@ -2470,9 +2470,9 @@ TEST(wc3_items, malformed_item_requirement_fails_closed_for_ui_and_purchase) {
     shop = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
     shop->data.UnitProfile = &profile;
     shop->data.UnitAbilities = &abilities;
-    shop->s.player = PLAYER_NEUTRAL_PASSIVE;
+    shop->s.player = 0; /* a neutral shop reads no Requires (#2941) */
     shop->collision = 32.0f;
-    shop->spawn_time = G_Time();
+    shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1;
     G_AddStock(shop);
     T_NOT_NULL(G_GetStock(shop));
     G_GetStock(shop)->item_slots = 11;

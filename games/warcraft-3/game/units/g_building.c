@@ -996,40 +996,9 @@ static bool G_PlayerRequirementSatisfied(gameClient_t *client, uint32_t requirem
     return false;
 }
 
-static unitRace_t G_RequirementPlayerRace(gameClient_t const *client) {
-    if (!client) return RACE_UNKNOWN;
-    switch (client->ps.race) {
-        case kPlayerRaceHuman: return RACE_HUMAN;
-        case kPlayerRaceOrc: return RACE_ORC;
-        case kPlayerRaceUndead: return RACE_UNDEAD;
-        case kPlayerRaceNightElf: return RACE_NIGHTELF;
-        default: return RACE_UNKNOWN;
-    }
-}
-
-static cstring_t G_RequirementDisplayName(gameClient_t const *client, uint32_t requirement_id) {
-    cstring_t alternatives = FindConfigValue(GetClassName(requirement_id), "DependencyOr");
-    unitRace_t const race = G_RequirementPlayerRace(client);
-    char token[64];
-
-    if (alternatives && race != RACE_UNKNOWN) {
-        for (uint32_t i = 0; G_CsvToken(alternatives, i, token, sizeof(token)); i++) {
-            uint32_t alternative_id;
-            UnitData_t const *data;
-            UnitProfile_t const *profile;
-            cstring_t name;
-
-            if (strlen(token) != 4) continue;
-            memcpy(&alternative_id, token, sizeof(alternative_id));
-            data = G_UnitData(alternative_id);
-            if (WC3_RaceFromString(data ? data->race : NULL) != race) continue;
-            profile = G_UnitProfile(alternative_id);
-            name = profile ? G_LevelString(profile->name) : NULL;
-            if (!name || !*name) name = FindConfigValue(GetClassName(alternative_id), "Name");
-            return name && *name ? name : GetClassName(alternative_id);
-        }
-    }
-
+/* An alias keeps its own name: 1.29.2 tells a Human player "Keep or Stronghold or Tree of Ages or Halls of the Dead"
+ * (TWN2) at the Arcane Vault and "An Altar" (TALT) at the Tavern (#2941). It was narrowed to the player's race. */
+cstring_t G_RequirementDisplayName(uint32_t requirement_id) {
     UnitProfile_t const *profile = G_UnitProfile(requirement_id);
     cstring_t name = profile ? G_LevelString(profile->name) : NULL;
     if (!name || !*name) name = FindConfigValue(GetClassName(requirement_id), "Name");
@@ -1072,8 +1041,8 @@ static int32_t G_UpgradeRequirementAmount(uint32_t upgrade_id, int32_t level_val
 /* Note one requirement the player lacks: as an order's error only the first ("Requires Castle", "Requires Altar of
  * Kings x2"), as a command tooltip's list each on a line of its own, in the Requires field's order, as 1.29.2 lists a
  * Knight's " - Lumber Mill", " - Castle", " - Blacksmith" (issue #779). True when the walk goes on to the next one. */
-static bool G_NoteRequirement(requirementNote_t const *note, gameClient_t *client, uint32_t rawcode, int32_t required) {
-    cstring_t const name = G_RequirementDisplayName(client, rawcode);
+static bool G_NoteRequirement(requirementNote_t const *note, uint32_t rawcode, int32_t required) {
+    cstring_t const name = G_RequirementDisplayName(rawcode);
     size_t const len = note && note->list ? strlen(note->out) : 0;
     char count[16] = "";
 
@@ -1100,7 +1069,7 @@ static bool G_UpgradeRequirementsSatisfied(gameClient_t *client, uint32_t upgrad
         required = G_UpgradeRequirementAmount(upgrade_id, level_value, i);
         if (G_PlayerRequirementCount(client, rawcode) >= required) continue;
         met = false;
-        if (!G_NoteRequirement(note, client, rawcode, required)) return false;
+        if (!G_NoteRequirement(note, rawcode, required)) return false;
     }
     return met;
 }
@@ -1125,7 +1094,7 @@ static bool G_RequirementsListSatisfied(gameClient_t *client, uint32_t type_id, 
              * one matching race building satisfies its ordinary single-count requirement. */
             if (required == 1 && G_PlayerRequirementSatisfied(client, rawcode)) continue;
             met = false;
-            if (!G_NoteRequirement(note, client, rawcode, required)) return false;
+            if (!G_NoteRequirement(note, rawcode, required)) return false;
         }
     }
     return met;

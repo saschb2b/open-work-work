@@ -154,7 +154,7 @@ TEST(wc3_shop_stock_badges, frames_positive_and_zero_item_and_unit_stock_without
     ssb_check_number(&buttons[1], "0", true);
 
     gameCommandButton_t const skill = { .command = STR_CmdSelectSkill, .number = 3 };
-    ssb_check_number(&skill, "3", false);
+    ssb_check_number(&skill, "3", true); /* Hero Skills' points sit in the same box in 1.29.2 (#2941) */
 
     UI_SetCurrentClient(old_viewer);
     gi.Write = old_write;

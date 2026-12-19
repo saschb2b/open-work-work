@@ -19,7 +19,6 @@
 #include "../skills/s_skills.h"
 #include "../units/stock.h"
 
-#define INVENTORY_CHARGE_FONT_SIZE 10
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
 #define DAMAGE_TOOLTIP_BODY_SIZE 1536 // bytes; fits the expanded damage/armor paragraphs and markup before serialization
 
@@ -1982,21 +1981,6 @@ void UI_WriteSelectedPortraitLayer(edict_t *ent) {
     UI_WriteEnd(ent);
 }
 
-static void WriteInventoryCharge(float x, float y, float w, float h, uint32_t charges) {
-    uiFrame_t frame;
-    uiLabel_t label;
-    char text[16];
-
-    if (!charges) return;
-    memset(&frame, 0, sizeof(frame)); memset(&label, 0, sizeof(label));
-    snprintf(text, sizeof(text), "%u", (unsigned)charges);
-    frame.flags.type = FT_STRING; frame.text = text; frame.color = COLOR32_WHITE;
-    label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", INVENTORY_CHARGE_FONT_SIZE);
-    label.textalignx = FONT_JUSTIFYRIGHT; label.textaligny = FONT_JUSTIFYBOTTOM;
-    UI_SetFrameRect(&frame, x + 0.001f, y + 0.001f, w - 0.002f, h - 0.002f);
-    UI_WriteProxyFrame(&frame, &label, sizeof(label));
-}
-
 /* WC3's classic inventory cover has no usable ROC FDF definition, so construct
  * the native frame directly. Its art is the recipient's race skin (the caller makes it ui_current_client), as the
  * console tiles are: the bare war3skins key was sent before and reached the client unresolved, which drew the
@@ -2079,6 +2063,9 @@ static void FormatInventoryTooltip(gameInventoryItem_t const *icon, edict_t cons
     UI_FormatTooltip("", tip, icon->ubertip, 0, out, size);
 }
 
+/* Items the viewer cannot use, a selected shop's customer's or another player's, show the DIS icon and take no click, as
+ * in 1.29.2 (#2941, owner decision 2026-12-19: no using or selling from an open shop, though nothing would break).
+ * They were the enabled icon at half brightness. A shop's customer's items also say nothing but their name. */
 static void WriteInventory(edict_t *player, edict_t *ent, bool shop_mode, bool can_control) {
     bool const disabled = shop_mode || !can_control;
     gameInventoryItem_t items[MAX_INVENTORY];
@@ -2099,8 +2086,9 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool shop_mode, bool c
         char tooltip[1024];
         memset(&frame, 0, sizeof(frame));
         frame.flags.type = FT_COMMANDBUTTON;
-        frame.color = disabled ? MAKE(color32_t, 128, 128, 128, 255) : COLOR32_WHITE;
-        frame.tex.index = GI_ImageIndex(&gi, items[i].art);
+        frame.color = COLOR32_WHITE;
+        if (disabled) UI_SetDisabledIcon(&frame, items[i].art);
+        else frame.tex.index = GI_ImageIndex(&gi, items[i].art);
         frame.value = items[i].cooldown;
         state.radialStartTime = items[i].cooldown_start_time;
         state.radialEndTime = items[i].cooldown_end_time;
@@ -2108,7 +2096,8 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool shop_mode, bool c
         if (disabled) frame.flagsvalue |= UIFRAME_DISABLED;
         /* 1.29.2 omits the price and sell instruction when inspecting another player's items. */
         edict_t const *sale_item = can_control ? G_InventoryItem(ent, items[i].slot) : NULL;
-        FormatInventoryTooltip(&items[i], sale_item, tooltip, sizeof(tooltip));
+        if (shop_mode) UI_FormatTooltip("", items[i].tooltip, NULL, 0, tooltip, sizeof(tooltip));
+        else FormatInventoryTooltip(&items[i], sale_item, tooltip, sizeof(tooltip));
         frame.tooltip = tooltip;
         if (!disabled) {
             snprintf(onclick, sizeof(onclick), "inventory %u", (unsigned)items[i].slot);
@@ -2121,7 +2110,7 @@ static void WriteInventory(edict_t *player, edict_t *ent, bool shop_mode, bool c
         frame.text = disabled ? NULL : onrightclick;
         UI_SetFrameRect(&frame, r.x, r.y, r.size, r.size);
         UI_WriteProxyFrame(&frame, &state, sizeof(state));
-        WriteInventoryCharge(r.x, r.y, r.size, r.size, items[i].charges);
+        if (items[i].charges) UI_WriteCountBox(frame.number, items[i].charges);
     }
     if (count) UI_WriteTooltipFrame();
 }

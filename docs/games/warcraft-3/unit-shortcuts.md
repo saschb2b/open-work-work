@@ -172,6 +172,12 @@ captions). Until #652 the box was a plain texture, painted under the icon, and o
 flags with `|=` after the initializer: `flagsvalue` shares its low bits with `flags.type`, so `.flagsvalue = ...` in a
 designated initializer clears the frame type and the frame draws nothing.
 
+Command buttons and inventory items use the same box through `UI_WriteCountBox` (`hud_commands.c`): a shop's stock, an
+item's charges, Hero Skills' unspent points and a learn button's level. 1.29.2 draws it there with gold lines 14 x 13
+pixels apart at 1024x768, which makes the 32-texel art `0.016` square, flush with the icon's bottom-right corner, its
+digit centred and grey at 0 (#2941, [how a ware looks](shop-looks.md#how-a-ware-looks)). Charges and levels used to
+be bare digits and the stock box was `0.0135`.
+
 Measured in 1.29.2: a probe map gave player 1 a level 3 Paladin that had learned three skills (0 points) and a level
 4 Archmage that had learned one (3 points), read with `GetHeroLevel` and `GetHeroSkillPoints`. The Archmage's button
 shows "3" in the box, the Paladin's no box: the count is the unspent skill points, as `hero.skillpoints` is here.

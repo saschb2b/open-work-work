@@ -65,7 +65,7 @@ enabled artwork.
 **A map without the DIS art.** Custom maps often give a unit a model texture or an imported icon as its icon and ship
 no `DIS` version (Battle Tanks' tanks use `Vulture.blp`, `SiegeTank.blp`, `Wraith.blp`, `GoliathFire2.blp`). When
 `Game_FileExists` does not find the derived path, the button sends the enabled art multiplied by
-`UI_DISABLED_ICON_SHADE` (96 of 255) and logs `UI_CommandButtonImage: no <path>; dimming the enabled icon` once per
+`UI_DISABLED_ICON_SHADE` (96 of 255) and logs `UI_SetDisabledIcon: no <path>; dimming the enabled icon` once per
 path. Before, the client failed to load the path and drew its magenta missing-texture checkerboard. 1.29.2 draws its
 own missing texture there; 1.32 generates every disabled icon from the enabled one, which this follows for the
 missing case only. The `wc3_building.disabled_command_button*` tests cover texture selection, basename-only art,

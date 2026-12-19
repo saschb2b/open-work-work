@@ -147,14 +147,16 @@ and `Makeitems` plus supported `Sellunits` entries into the 12-slot command card
 ([a shop's card](command-card-layout.md#a-shops-card)). Item art/text/cost formatting continues to use ItemFunc/ItemStrings
 and `ItemData`; unit art/text/cost formatting reuses the normal unit command-button path and `UnitBalance`.
 
-Finite item and unit stock uses the skin's `CommandButtonNumberOverlay` in the bottom-right of the icon, even when
-the count is zero. At an eligible Goblin Merchant, Mercenary Camp, or Tavern, depleted finite-stock wares render grayed
-with a cooldown sweep while remaining clickable so clicks/hotkeys report `"Out of stock."`. In-stock items, sold units,
-and Tavern Awaken buttons stay lit and clickable when the buyer lacks gold, lumber, food, or inventory space, so the
-order handler reports the specific refusal and plays the race cue. Without an eligible patron, item, unit, and Awaken
-buttons disable with the localized `REQUIRESTOOLTIP` / `REQUIRESNEARPATRON` (`Requires: - Nearby Patron`) block and
-suppress the price line while keeping stock badges visible. Locked Tavern Heroes with unmet tier/Altar requirements or
-Hero limits remain disabled and inert.
+Finite item and unit stock shows its count in the [count box](unit-shortcuts.md#count-box), even when it is zero. At an
+eligible Goblin Merchant, Mercenary Camp, or Tavern, depleted finite-stock wares sit under their restock sweep while
+remaining clickable so clicks/hotkeys report `"Out of stock."`. In-stock items, sold units, and Tavern Awaken buttons
+stay lit and clickable when the buyer lacks gold, lumber, food, or inventory space, so the order handler reports the
+specific refusal and plays the race cue. Without an eligible patron, item, unit, and Awaken buttons disable with the
+localized `REQUIRESTOOLTIP` / `REQUIRESNEARPATRON` (`Requires: - Nearby Patron`) block and suppress the price line while
+keeping stock badges visible. Locked items and Tavern Heroes remain disabled and inert.
+
+[How an open shop looks](shop-looks.md) has the measured icon, count, sweep and tooltip of each state. It also says why
+the customer's items beside an open shop are there to look at only.
 
 ### Live patron refresh and unaffordable unit buttons (Measured in 1.29.2)
 
@@ -171,8 +173,8 @@ with a dissipated dead Paladin), and a custom Goblin Merchant copy (`n000`, `Ane
   leaving, dying/reviving, or changing owner immediately calls `G_InvalidateCommands`.
 - **Unaffordable and finite 0-stock sold units stay clickable (`#2812`).** At an eligible Mercenary Camp, `nftb` stays
   lit and clickable with low gold (50), low lumber (0), or low food (5/0), displaying `"Not enough gold."`, `"Not enough
-  lumber."`, and `"Build more Farms to continue unit production."` on click. Restocking `nfsp` (0 of finite stock) renders
-  dimmed with a `0` badge and cooldown sweep yet stays clickable and displays `"Out of stock"`. Tavern Awaken (`Aawa`)
+  lumber."`, and `"Build more Farms to continue unit production."` on click. Restocking `nfsp` (0 of finite stock) shows
+  its enabled icon under the restock sweep with a `0` badge, stays clickable and displays `"Out of stock"`. Tavern Awaken (`Aawa`)
   likewise stays lit and clickable at 0 gold/lumber (displaying `"Not enough gold."`) and disables with `Requires: - Nearby
   Patron` when no patron is nearby. As a negative control, a tier/Altar-locked Tavern Hero (`Nalc`) remains dimmed and
   ignores clicks. `G_GetShopUnitButtons` (`units/g_stock.c`) and `G_GetAwakenButtons` (`skills/s_awaken.c`) share
@@ -182,7 +184,7 @@ A shop button click is handled before the ordinary `G_UnitCanControl()` check. T
 shop actually carries the raw object ID, then dispatches to item or unit purchase. Item purchase revalidates patron, stock, inventory
 space (not needed for powerups), gold and lumber. Unit purchase revalidates patron, stock, gold, lumber and food before spawning anything.
 
-Merchandise uses the unit profile's `Sellitems` and `Makeitems` lists, including bot shopping. Each item's `ItemFunc.txt` `Requires` list is checked when building its button, when selecting bot purchases, and again at purchase. A requirement category with `DependencyOr` is satisfied when any listed unit type is present; for example, retail `phea` requires `TWN2`, whose `ItemFunc.txt` `DependencyOr` lists `hkee`, `ostr`, `etoa`, and `unp1`. Moonstone and Lesser Clarity Potion have no such requirement and remain available without a Tree of Ages. Malformed requirement entries are logged and fail closed. These checks are independent from `stockStart`/`stockRegen`: unlocking a tier does not recreate or reset the shop's stock state.
+Merchandise uses the unit profile's `Sellitems` and `Makeitems` lists, including bot shopping. Outside Neutral Passive shops, each item's `ItemFunc.txt` `Requires` list is checked against the shop's owner when building its button, when selecting bot purchases, and again at purchase. A requirement category with `DependencyOr` is satisfied when any listed unit type is present; for example, retail `phea` requires `TWN2`, whose `ItemFunc.txt` `DependencyOr` lists `hkee`, `ostr`, `etoa`, and `unp1`. Moonstone and Lesser Clarity Potion have no such requirement and remain available without a Tree of Ages. Malformed requirement entries are logged and fail closed. These checks are independent from `stockStart`/`stockRegen`: unlocking a tier does not recreate or reset the shop's stock state.
 
 Map-created item stock IDs inherit command-button art lookup from the item ID they were based on. The button command retains the map-created ID so JASS sale triggers can still distinguish the offered choice.
 

@@ -200,37 +200,30 @@ void UI_AppendAutocastHint(gameCommandButton_t *button, cstring_t hint) {
     }
 }
 
-static void UI_WriteCommandButtonNumber(uint32_t parent, float w, float h, gameCommandButton_t const *button) {
-    uiFrame_t frame = { .flags.type = FT_STRING, .parent = parent, .color = COLOR32_WHITE };
-    uiLabel_t label = { .textalignx = FONT_JUSTIFYRIGHT, .textaligny = FONT_JUSTIFYBOTTOM };
+/* Retail 1.29.2 draws every count on an icon alike (#2941): stock left in a shop, an item's charges, the Hero's unspent
+ * skill points and a learn button's level sit in the skin's gold box, 20.4 pixels at 1024x768, flush with the button's
+ * bottom-right corner, the digit centred and grey at 0. Charges and levels were bare digits, the box was 17 pixels. */
+void UI_WriteCountBox(uint32_t parent, uint32_t count) {
+    uiFrame_t frame = { .flags.type = FT_TEXT, .parent = parent, .color = COLOR32_WHITE };
+    uiLabel_t label = { .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
+    cstring_t const art = Theme_PlayerString(ui_current_client, "CommandButtonNumberOverlay", NULL);
     char text[16];
 
-    if ((!button->number && !button->stock_count) || !parent) {
-        return;
+    if (!parent) return;
+    if (!count) frame.color = MAKE(color32_t, 128, 128, 128, 255);
+    frame.size.width = frame.size.height = 0.016f; /* the art's gold lines, 22 x 20 of its 32 texels, are 14 x 13 pixels */
+    UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, 0, false);
+    UI_SetFramePoint(&frame.points.y[FPP_MAX], FPP_MAX, UI_PARENT, 0, true);
+    if (art && *art) {
+        uiFrame_t box = frame;
+        box.flags.type = FT_TEXTURE;
+        box.flags.alphaMode = BLEND_MODE_BLEND;
+        box.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
+        box.tex.index = GI_ImageIndex(&gi, art);
+        UI_WriteProxyFrame(&box, NULL, 0);
     }
-    if (button->stock_count) {
-        uiFrame_t badge;
-        cstring_t art = Theme_PlayerString(ui_current_client, "CommandButtonNumberOverlay", NULL);
-        if (!button->number) frame.color = MAKE(color32_t, 128, 128, 128, 255);
-        frame.size.width = frame.size.height = 0.0135f;
-        UI_SetFramePoint(&frame.points.x[FPP_MAX], FPP_MAX, UI_PARENT, 0, false);
-        UI_SetFramePoint(&frame.points.y[FPP_MAX], FPP_MAX, UI_PARENT, 0, true);
-        badge = frame;
-        badge.flags.type = FT_TEXTURE;
-        badge.flags.alphaMode = BLEND_MODE_BLEND;
-        badge.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
-        badge.tex.index = art && *art ? GI_ImageIndex(&gi, art) : 0;
-        if (badge.tex.index) UI_WriteProxyFrame(&badge, NULL, 0);
-        frame.flags.type = FT_TEXT;
-        frame.flagsvalue |= UIFLAG_TEXT_OVERLAY;
-        label = (uiLabel_t){ .textalignx = FONT_JUSTIFYCENTER, .textaligny = FONT_JUSTIFYMIDDLE };
-    } else {
-        frame.size.width = w - 0.002f;
-        frame.size.height = h - 0.002f;
-        UI_SetFramePoint(&frame.points.x[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, false);
-        UI_SetFramePoint(&frame.points.y[FPP_MIN], FPP_MIN, UI_PARENT, 0.001f, true);
-    }
-    snprintf(text, sizeof(text), "%u", (unsigned)button->number);
+    frame.flagsvalue |= UIFLAG_TEXT_OVERLAY;
+    snprintf(text, sizeof(text), "%u", (unsigned)count);
     frame.text = text;
     label.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
@@ -263,7 +256,7 @@ static void UI_WarnMissingDisabledArt(cstring_t path) {
     static PATHSTR warned[16]; // the last missing paths logged; a card holds 12 buttons
     static uint32_t next;
     FOR_LOOP(i, sizeof(warned) / sizeof(warned[0])) if (!strcmp(warned[i], path)) return;
-    fprintf(stderr, "UI_CommandButtonImage: no %s; dimming the enabled icon\n", path);
+    fprintf(stderr, "UI_SetDisabledIcon: no %s; dimming the enabled icon\n", path);
     snprintf(warned[next++ % (sizeof(warned) / sizeof(warned[0]))], sizeof(PATHSTR), "%s", path);
 }
 
@@ -271,11 +264,35 @@ static void UI_WarnMissingDisabledArt(cstring_t path) {
  * icon that is a model texture, Battle Tanks' Vulture.blp), the disabled button named a missing file and drew the
  * missing-texture checkerboard; 1.29.2 draws its own missing texture there. The enabled icon is darkened instead, as
  * 1.32 does for every icon. */
-static void UI_SetCommandButtonImage(uiFrame_t *frame, gameCommandButton_t const *button) {
-    cstring_t prefix, base;
+void UI_SetDisabledIcon(uiFrame_t *frame, cstring_t art) {
+    cstring_t const prefix = Theme_PlayerString(ui_current_client, "CommandButtonDisabledArtPath", NULL);
+    cstring_t const base = strrchr(art, '\\');
     PATHSTR path;
-    bool const dimmed = button->indicator ? button->indicator_dimmed :
-        button->disabled || (button->stock_count && !button->number);
+
+    if (!prefix || !*prefix) {
+        fprintf(stderr, "UI_SetDisabledIcon: missing CommandButtonDisabledArtPath for %s\n", art);
+        return;
+    }
+    if (snprintf(path, sizeof(path), "%sDIS%s", prefix, base ? base + 1 : art) >= sizeof(path)) {
+        fprintf(stderr, "UI_SetDisabledIcon: disabled art path too long: %sDIS%s\n", prefix, base ? base + 1 : art);
+        return;
+    }
+    if (Game_FileExists(path)) {
+        frame->tex.index = GI_ImageIndex(&gi, path);
+        return;
+    }
+    UI_WarnMissingDisabledArt(path);
+    frame->tex.index = GI_ImageIndex(&gi, art);
+    frame->color = MAKE(color32_t, UI_DISABLED_ICON_SHADE, UI_DISABLED_ICON_SHADE, UI_DISABLED_ICON_SHADE, 255);
+}
+
+static void UI_SetCommandButtonImage(uiFrame_t *frame, gameCommandButton_t const *button) {
+    /* A sold-out ware takes clicks and is dimmed by its restock shade alone (#2941): 1.29.2 draws the enabled icon at 0.4
+     * under it, and the DIS icon under it at 0.35 left ours nearly black. TODO: a ware at stock 0 that never restocks
+     * has no shade; its look in 1.29.2 is not measured, so it keeps the DIS icon. */
+    bool const sold_out = button->stock_count && !button->number;
+    bool const restocking = button->cooldown_end_time != button->cooldown_start_time;
+    bool const dimmed = button->indicator ? button->indicator_dimmed : button->disabled || (sold_out && !restocking);
 
     frame->tex.index = 0;
     if (!button->art[0]) {
@@ -284,29 +301,13 @@ static void UI_SetCommandButtonImage(uiFrame_t *frame, gameCommandButton_t const
         frame->color = MAKE(color32_t, 0, dimmed ? UI_DISABLED_ICON_SHADE : 255, 0, 255);
         return;
     }
-    if (!dimmed) {
-        frame->tex.index = GI_ImageIndex(&gi, button->art);
-        if (!button->indicator && button->mana_dimmed)
-            frame->color = MAKE(color32_t, UI_LOW_MANA_RED_GREEN, UI_LOW_MANA_RED_GREEN, 255, 255);
+    if (dimmed) {
+        UI_SetDisabledIcon(frame, button->art);
         return;
     }
-    prefix = Theme_PlayerString(ui_current_client, "CommandButtonDisabledArtPath", NULL);
-    if (!prefix || !*prefix) {
-        fprintf(stderr, "UI_CommandButtonImage: missing CommandButtonDisabledArtPath for %s\n", button->art);
-        return;
-    }
-    base = strrchr(button->art, '\\');
-    if (snprintf(path, sizeof(path), "%sDIS%s", prefix, base ? base + 1 : button->art) >= sizeof(path)) {
-        fprintf(stderr, "UI_CommandButtonImage: disabled art path too long: %sDIS%s\n", prefix, base ? base + 1 : button->art);
-        return;
-    }
-    if (Game_FileExists(path)) {
-        frame->tex.index = GI_ImageIndex(&gi, path);
-        return;
-    }
-    UI_WarnMissingDisabledArt(path);
     frame->tex.index = GI_ImageIndex(&gi, button->art);
-    frame->color = MAKE(color32_t, UI_DISABLED_ICON_SHADE, UI_DISABLED_ICON_SHADE, UI_DISABLED_ICON_SHADE, 255);
+    if (!button->indicator && button->mana_dimmed)
+        frame->color = MAKE(color32_t, UI_LOW_MANA_RED_GREEN, UI_LOW_MANA_RED_GREEN, 255, 255);
 }
 
 static bool ui_gamepad_build_menu;
@@ -371,7 +372,7 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     UI_SetCommandButtonPosition(&frame, pos.x, pos.y, 0.039f, 0.039f);
     UI_WriteProxyFrame(&frame, &state, sizeof(state));
     UI_WriteAutocastIndicator(button, frame.number);
-    UI_WriteCommandButtonNumber(frame.number, 0.039f, 0.039f, button);
+    if (button->number || button->stock_count) UI_WriteCountBox(frame.number, button->number);
 }
 
 void UI_WriteCommandButton(cstring_t code, bool research, uint32_t level) {
