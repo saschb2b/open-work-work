@@ -7,6 +7,7 @@
  * visible. */
 
 #include "t_utils.h"
+#include "world/unit_tint.h"
 
 #define BIV_START 1000u // milliseconds; level.time when every test orders
 #define BIV_FRAMES 20u // frames; 2.0 s, past the 1.45 s burrow
@@ -107,6 +108,32 @@ TEST(wc3_burrow_invisible, fiend_placed_burrowed_is_invisible) {
     bivFix_t fix;
     edict_t *fiend = biv_begin(&fix, MAKEFOURCC('u','c','r','m'));
     T_ASSERT(S_UnitIsInvisibleToPlayer(fiend, BIV_ENEMY));
+    biv_end(&fix);
+}
+
+/* Its owner sees a burrowed Fiend whole, in its type's own colour; every other invisibility is half (tint-morph.j,
+ * #2989). A script that colours it there gives the RGB alone, and that stays as the Fiend rises. */
+TEST(wc3_burrow_invisible, its_owner_sees_a_burrowed_fiend_whole) {
+    bivFix_t fix;
+    edict_t *fiend = biv_begin(&fix, MAKEFOURCC('u','c','r','y')), *view = &g_edicts[0];
+    color32_t color;
+    view->client = &game.clients[0];
+    fiend->vertex_color = MAKE(color32_t, 200, 100, 50, 64);
+    G_SetUnitFlag(fiend, UNIT_FLAG_VERTEX_COLOR_SET | UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+    T_ASSERT(unit_issueimmediateorder(fiend, "burrow"));
+    biv_run(BIV_FRAMES);
+    T_EQ(fiend->class_id, MAKEFOURCC('u','c','r','m'));
+    T_ASSERT(!G_UnitHasFlag(fiend, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET));
+    T_ASSERT(!G_UnitTint(view, fiend, &color) || color.a == 255);
+    fiend->vertex_color = MAKE(color32_t, 200, 100, 50, 64);
+    G_SetUnitFlag(fiend, UNIT_FLAG_VERTEX_COLOR_SET | UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+    T_ASSERT(G_UnitTint(view, fiend, &color));
+    T_EQ(color.r, 200); T_EQ(color.g, 100); T_EQ(color.b, 50); T_EQ(color.a, 255);
+    T_ASSERT(unit_issueimmediateorder(fiend, "unburrow"));
+    biv_run(BIV_FRAMES);
+    T_EQ(fiend->class_id, MAKEFOURCC('u','c','r','y'));
+    T_ASSERT(G_UnitTint(view, fiend, &color));
+    T_EQ(color.r, 200); T_EQ(color.g, 100); T_EQ(color.b, 50); T_EQ(color.a, 255);
     biv_end(&fix);
 }
 
