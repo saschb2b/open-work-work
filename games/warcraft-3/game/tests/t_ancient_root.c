@@ -289,6 +289,7 @@ TEST(wc3_ancient_root, protector_uses_authored_rooted_attack_mask) {
     unit->unit_state->attack2.type = ATK_NORMAL;
     unit->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND;
     unit->unit_state->attack2.targetsAllowed = WC3_TARGET_FLAG_GROUND;
+    unit->unit_state->attack2.range = 700.0f; /* a rooted one is refused what it cannot reach (#3025) */
     target = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 96.0f, 64.0f);
     target->s.player = 1;
     target->svflags |= SVF_MONSTER;

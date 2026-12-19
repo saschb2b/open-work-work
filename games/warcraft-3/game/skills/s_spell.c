@@ -758,7 +758,7 @@ bool S_SpellAllowsAreaTargetLevel(uint32_t code, uint32_t level, edict_t *caster
     uint32_t mask;
     bool structure;
 
-    if (!G_UnitIsWorldActive(target) || M_IsDead(target) || S_UnitIsCycloned(target)) {
+    if (!G_UnitIsWorldActive(target) || target->targtype == TARG_ITEM || M_IsDead(target) || S_UnitIsCycloned(target)) {
         return false;
     }
     /* A Channel with Physical Spell cannot target an ethereal unit; one with Universal Spell targets a spell-immune
