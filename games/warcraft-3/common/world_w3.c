@@ -227,12 +227,7 @@ bool CM_GetPathingFlagsAt(vec2_t const *pos, uint8_t *flags) {
 
 cstring_t CL_GameOrderQueueReleaseCommand(void) { return "orderqueuerelease"; }
 
-/* Follow the footprint centre continuously, including between cell centres (#2516). */
-void CL_GamePositionModel(entityState_t const *state, vec3_t *origin) {
-    if (!WC3_EvenGroundFootprint(state)) return;
-    origin->x -= WC3_BUILD_CELL * 0.5f;
-    origin->y -= WC3_BUILD_CELL * 0.5f;
-}
+void CL_GamePositionModel(entityState_t const *state, vec3_t *origin) { WC3_PositionModel(state, origin); }
 
 #include "world_build_cursor.inc"
 

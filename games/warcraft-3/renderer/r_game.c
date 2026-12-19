@@ -1737,12 +1737,13 @@ static bool R_W3ResolveAttachmentMatrix(renderEntity_t const *entity, mat4_t *ma
         sizeof(attachments) / sizeof(attachments[0]), 0);
     MDLX_PopEntityAnimationTime(&scope);
     if (!count) return false;
-    {
-        renderEntity_t attached = *entity;
-        attached.origin = attachments[0].origin;
-        attached.angle = parent->angle;
-        R_GetEntityMatrix(&attached, matrix);
-    }
+    /* Fix (#3109): the art took the parent's heading alone and stood upright in a raised hand. 1.29.2 turns and
+     * scales it with the socket's bone. The entity's own scale already is the parent's (G_PoseAttachedEffect), so
+     * the parent's leaves the socket's axes first. */
+    float const scale = parent->scale > 0.0f ? entity->scale / parent->scale : 1.0f;
+    *matrix = attachments[0].transform;
+    FOR_LOOP(i, 3) *(vec3_t *)matrix->m[i] = Vector3_scale((vec3_t *)matrix->m[i], scale);
+    *(vec3_t *)matrix->m[3] = attachments[0].origin;
     return true;
 }
 

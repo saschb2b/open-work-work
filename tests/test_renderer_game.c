@@ -287,7 +287,11 @@ TEST(renderer_game, reused_entity_generation_seeds_mdx_event_clock) {
     R_W3ClearEventSplats();
 }
 
+static handle_t test_renderer_alloc(long size) { return calloc(1, (size_t)size); }
+static void test_renderer_free(handle_t ptr) { free(ptr); }
+
 TEST(renderer_game, entity_camera_event_state_invalidates_when_model_has_no_events) {
+    refImport_t const saved_ri = ri;
     uint32_t key = 100;
     mdxEvent_t event = { .num_keys = 1, .globalSeqId = (uint32_t)-1, .keys = &key };
     mdxModel_t mdx_with_events = { .events = &event };
@@ -299,6 +303,7 @@ TEST(renderer_game, entity_camera_event_state_invalidates_when_model_has_no_even
     uint32_t saved_rdflags = tr.viewDef.rdflags;
     render_phase_t saved_phase = tr.render_phase;
 
+    ri.MemAlloc = test_renderer_alloc; ri.MemFree = test_renderer_free; /* the suite run alone has no importer yet */
     R_W3ClearCameraEventStates();
     tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA;
     tr.render_phase = RENDER_PHASE_SOLID;
@@ -319,10 +324,8 @@ TEST(renderer_game, entity_camera_event_state_invalidates_when_model_has_no_even
     R_W3ClearCameraEventStates();
     tr.viewDef.rdflags = saved_rdflags;
     tr.render_phase = saved_phase;
+    ri = saved_ri;
 }
-
-static handle_t test_renderer_alloc(long size) { return calloc(1, (size_t)size); }
-static void test_renderer_free(handle_t ptr) { free(ptr); }
 
 /* Removing a middle entry compacts the table; its old tail must not seed a new camera. */
 TEST(renderer_game, reused_camera_event_slot_starts_with_fresh_clock) {
@@ -2052,6 +2055,8 @@ TEST(renderer_game, overhead_art_sits_at_the_parents_overhead_ref) {
     T_FEQ(matrix.v[14], 90.0f, 0.001f);
     tr = saved;
 }
+
+#include "test_renderer_socket_pose.h"
 
 /* The engine's entity pass ends with the game's deferred draws (WC3: instanced unit batches). */
 TEST(renderer_game, entity_pass_finishes_with_deferred_game_draws) {
