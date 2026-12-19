@@ -42,6 +42,7 @@ import sys
 import time
 
 import oww
+import oww_retail_video
 
 RETAIL = oww.ROOT / "build" / "retail"  # prefix, results and run records; build/ is per checkout, so per session
 RUNS = RETAIL / "runs"
@@ -129,6 +130,20 @@ def start_xvfb(size: str) -> tuple[subprocess.Popen, str]:
         oww.stop_child(xvfb)
         raise SystemExit(f"Xvfb gave no display number within {XVFB_READY_S}s")
     return xvfb, f":{number}"
+
+
+def new_shots() -> Path:
+    """A shots folder of this run's own. Two runs that started in the same second shared one, and the pictures of
+    one overwrote the other's."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for n in range(1000):
+        shots = RETAIL / "shots" / (stamp + f"-{n}" * (n > 0))
+        try:
+            shots.mkdir(parents=True)
+            return shots
+        except FileExistsError:
+            continue
+    raise OSError(f"no free shots folder for {stamp} in {RETAIL}")
 
 
 def wine_env(prefix: Path, display: str) -> dict[str, str]:
@@ -456,7 +471,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             return False, f"retail: another run uses the prefix {p}; wait for it or pass --prefix"
     wineserver, logs = find_wineserver(wine), [oww.LOGS / "retail.log", oww.LOGS / "retail-guest.log"][:len(pfxs)]
     logs[0].parent.mkdir(parents=True, exist_ok=True)
-    holders, xvfbs, envs, records, games = [], [], [], [], []
+    holders, xvfbs, envs, records, games, notes = [], [], [], [], [], []
     recorders: list[Recorder] = []
     drv = clicker = None
     started = time.monotonic()
@@ -470,6 +485,8 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             if not (p / "drive_c").exists():
                 oww.run_owned([str(wine), "wineboot", "-i"], timeout=PREFIX_INIT_S, env=envs[n])
                 oww.run_owned([wineserver, "-w"], timeout=PREFIX_INIT_S, env=envs[n])
+            detail = oww_retail_video.prepare(p, size)
+            notes += [f"retail: {detail}"] if detail else []
             if lan and game_map:
                 place_map(p, game_map)
         for old in result_files(pfx, result) if result else []:
@@ -490,8 +507,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
                                    stderr=subprocess.STDOUT))
         drv = owned(["/bin/sh", "-c", driver], env=envs[0], stdin=subprocess.DEVNULL) if driver else None
         if script:  # stands for the driver: the run ends when it does
-            shots = RETAIL / "shots" / time.strftime("%Y%m%d-%H%M%S")
-            drv = oww_input.RetailScript(steps, envs[0]["DISPLAY"], size, shots)
+            drv = oww_input.RetailScript(steps, envs[0]["DISPLAY"], size, new_shots())
         if clicks:  # the clicks the map asks for (tools/oww_clicks.py)
             import oww_clicks
             for old in result_files(pfx, clicks):
@@ -521,7 +537,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             record.unlink(missing_ok=True)
         for lock in locks:
             lock.close()
-    head = [f"retail: stopped what {len(left)} ended runs left"] if left else []
+    head = ([f"retail: stopped what {len(left)} ended runs left"] if left else []) + notes
     if script and drv:
         head += [f"retail: shot {p}" for p in drv.shots] + ([f"retail: FAILED {drv.error}"] if drv.error else [])
     log = " and ".join(map(str, logs))

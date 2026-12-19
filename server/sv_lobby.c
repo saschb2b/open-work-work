@@ -194,6 +194,7 @@ static void SV_LobbySendChat(client_t *client, uint32_t clientnum, uint32_t send
     MSG_WriteByte(&payload, clientnum == sender_client ? 1 : 0);
     MSG_WriteString(&payload, text);
     SV_WritePayload(&client->netchan.message, svc_lobby_chat, &payload);
+    Netchan_MessageToReliable(&client->netchan);
     Netchan_Transmit(NS_SERVER, &client->netchan);
 }
 
@@ -362,6 +363,9 @@ void SV_LobbyWriteSetup(client_t *cl) {
         MSG_WriteString(&payload, slot->name);
     }
     SV_WritePayload(&cl->netchan.message, svc_lobby_setup, &payload);
+    /* Fix (#2997): the setup is sent only when the lobby changes. A guest that missed the one naming its map never
+     * confirmed it, and the host could not start. */
+    Netchan_MessageToReliable(&cl->netchan);
 }
 
 void SV_LobbyBroadcastSetup(void) {

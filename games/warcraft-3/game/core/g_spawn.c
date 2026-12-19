@@ -9,6 +9,7 @@
 #include "jass/jass.h"
 #include "script/handle_ids.h"
 #include "script/jass_item_text.h"
+#include "script/region_walk.h"
 #include "units/hero_names.h"
 #include "skills/s_skills.h"
 #include "skills/s_hit_clock.h"
@@ -1225,7 +1226,10 @@ static edict_t *SP_SpawnAtLocationInternal(uint32_t class_id, uint32_t player, v
     ent->s.angle = ent->facing = -M_PI / 2;
     ent->s.player = player;
     SP_CallSpawn(ent);
-    if (ent->svflags & SVF_MONSTER) G_GiveGroupId(ent);
+    if (ent->svflags & SVF_MONSTER) {
+        G_GiveGroupId(ent);
+        if (level.started) ent->arrival = ARRIVAL_ENTER;
+    }
     /* SP_SpawnUnit fills collision and the server broad-phase bounds depend on
      * that value. Link only after the class-owned spawn initializer runs. */
     gi.LinkEntity(ent);

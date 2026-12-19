@@ -15,6 +15,7 @@
 #include "../../../client/client.h"
 #include "server/server.h"
 #include "common/server_api.h"
+#include "test_server_guest.h"
 
 void test_client_stubs_init(void);
 void test_client_stubs_clear_cvars(void);
@@ -810,6 +811,7 @@ static int recv_netchan(int sock, uint8_t *buf, size_t size) {
     int const bytes = (int)recv(sock, buf, size, 0);
     if (bytes < NETCHAN_HEADER_SIZE) return bytes;
     Netchan_Reset(&chan);
+    test_guest_reader(&chan);
     sizeBuf_t msg = { .data = buf, .maxsize = (uint32_t)size, .cursize = (uint32_t)bytes };
     if (!Netchan_Process(&chan, &msg)) return -1;
     uint32_t const payload = msg.cursize - NETCHAN_HEADER_SIZE;
@@ -2540,9 +2542,7 @@ TEST(server_net, udp_signon_pages_preserve_complete_configstrings_and_baselines)
     ge->num_edicts = 200;
     while (strcmp(next, "precache")) {
         T_ASSERT(pages++ < 300);
-        SZ_Clear(&msg); msg.readcount = 0;
-        MSG_WriteString(&msg, next);
-        SV_ExecuteUserCommand(&msg, &svs.clients[0]);
+        test_guest_packet(&svs.clients[0], next); /* the request acknowledges the page before */
         int size = recv_netchan(sock, buf, sizeof(buf));
         T_ASSERT(size > 0 && size <= BZ_SIGNON_SIZE);
         if (size <= 0 || size > BZ_SIGNON_SIZE) break;
@@ -4323,8 +4323,9 @@ TEST(server_net, lan_map_transfer_sends_a_map_larger_than_128_mib) {
     T_ASSERT(access(part, F_OK) != 0);
     /* the joiner's progress and "mapready" go through the host's real command path, which takes this copy */
     test_client_stubs_set_fs_root(xfer.host);
-    cls.netchan.message.readcount = 0;
-    SV_ParseClientMessage(&cls.netchan.message, joiner);
+    sizeBuf_t *sent = Netchan_Reliable(&cls.netchan); /* resent until the host has it (#2997) */
+    sent->readcount = 0;
+    SV_ParseClientMessage(sent, joiner);
     T_STREQ(joiner->map_ready_path, XFER_MAP);
     T_EQ(joiner->map_percent, 100);
     xfer_end();

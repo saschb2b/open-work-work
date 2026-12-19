@@ -141,7 +141,9 @@ static bool SV_ProcessDedicatedSession(void) {
     return true;
 }
 
-#define BZ_KEEPALIVE_MSEC 1000 // milliseconds; Quake 2's interval; keeps clients alive while waiting to spawn
+#define BZ_KEEPALIVE_MSEC 200 // milliseconds; keeps clients alive while waiting to spawn. Quake 2's is 1000, but a lost
+                              // packet is only known to be lost from the answer to a later one, and in a lobby or on
+                              // the loading screen nothing else is sent: one loss then cost 2 s, now 0.4 s (#2997)
 
 bool SV_IsActive(void) {
     return svs.initialized && (sv.state == ss_lobby || sv.state == ss_game);
@@ -318,8 +320,10 @@ static void SV_SendClientMessages(void) {
         if (client->state == cs_spawned && sv.state == ss_game && !sv.loading_hold) {
             SV_SendClientDatagram(client);
         } else if (client->state == cs_connected || client->state == cs_spawned) {
-            /* Q2 sends pending messages or a one-second keepalive while a client has no gameplay frames. */
-            if (client->netchan.message.cursize || Netchan_Reliable(&client->netchan)->cursize || svs.realtime >= sv.keepalive) {
+            /* Q2 sends pending messages or a keepalive while a client has no gameplay frames. */
+            /* Reliable data behind a batch still unacknowledged waits: it used to send a svc_nop every server frame. */
+            bool const ready = Netchan_Reliable(&client->netchan)->cursize && !client->netchan.inflight_length;
+            if (client->netchan.message.cursize || ready || svs.realtime >= sv.keepalive) {
                 if (!client->netchan.message.cursize) MSG_WriteByte(&client->netchan.message, svc_nop);
                 Netchan_Transmit(NS_SERVER, &client->netchan);
             }
@@ -341,7 +345,10 @@ static void SV_ProcessPacket(netadr_t *from, sizeBuf_t *net_message, int r) {
     client_t *client = SV_FindClientByAddr(from);
     if (client && client->state != cs_zombie && client->state != cs_free) {
         if (Netchan_IsSequenced(&client->netchan)) {
-            if (!Netchan_Process(&client->netchan, net_message)) return;
+            if (!Netchan_Process(&client->netchan, net_message)) {
+                if (client->netchan.peer_behind) SV_AnnounceRestart(client);
+                return;
+            }
             SV_AcknowledgeFrames(client);
         }
         client->lastmessage = svs.realtime;

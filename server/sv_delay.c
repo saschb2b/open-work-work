@@ -47,6 +47,7 @@ typedef struct {
     client_t *view;                       /* builds the observer's snapshots of the world as it is now */
     player_t last;                        /* the live player state the newest record encodes */
     svDelayRecord_t *head, *tail;         /* oldest, newest */
+    bool begun;                           /* the first record has come out */
     player_t ps;                          /* the delayed player state; its texts are this line's own copies */
     char *retired[UPDATE_BACKUP + 2];     /* texts it replaced, which frames the client may delta against still name */
     uint32_t retire;                      /* next retired[] slot */
@@ -76,10 +77,11 @@ static svDelay_t *SV_DelayOf(client_t const *cl) {
 
 bool SV_Delayed(client_t const *cl) { return SV_DelayOf(cl) != NULL; }
 
-/* Where the game's messages to this client go: the delay line of a delayed observer, else its netchan. */
-sizeBuf_t *SV_ClientMessage(client_t *cl) {
+/* Where the game's next message of `size` bytes to this client goes: the delay line of a delayed observer, else its
+ * netchan. */
+sizeBuf_t *SV_ClientMessage(client_t *cl, uint32_t size) {
     svDelay_t *d = SV_DelayOf(cl);
-    return d ? &d->stream : &cl->netchan.message;
+    return d ? &d->stream : SV_GameMessage(cl, size);
 }
 
 /* Where a configstring set during the game goes for this client: its delay line's, or NULL for its reliable stream. */
@@ -249,7 +251,8 @@ static void SV_DelayRelease(client_t *cl, svDelay_t *d, bool snapshot) {
         fprintf(stderr, "SV_Delay: %s's reliable stream has no room for %u bytes of configstrings\n", cl->name,
                 (unsigned)rec->strings);
     SZ_Write(reliable, rec->data, rec->strings);
-    SZ_Write(&cl->netchan.message, stream, rec->stream);
+    SZ_Write(SV_GameMessage(cl, rec->stream), stream, rec->stream);
+    if (!d->begun) d->begun = true, SV_StartBurst(cl); /* the first record holds the HUD of its begin */
     SV_DelayReadState(d, &msg);
     SV_DelayReadEntities(d, &msg, rec->full);
     if (snapshot) {
