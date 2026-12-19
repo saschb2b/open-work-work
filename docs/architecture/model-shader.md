@@ -113,11 +113,11 @@ It reads every unit's model matrix and bone palette from `u_instances`, an RGBA3
 |---|---|---|
 | instance | 3 | model matrix as three rows of an affine 3x4 matrix |
 | palette | 3 per matrix | every geoset's bone palette in geoset order; `mdxGeoset_t.palette_ofs` is a geoset's first entry |
-| record | 2 | colour multiplier (geoset colour × instance tint × layer alpha, the colour's share of it per blend mode: `MDLX_LayerColorFade`), then the instance's and palette's first texels |
+| record | 2 | colour multiplier (geoset colour × instance tint, the layer alpha in the alpha alone: [filter modes](../games/warcraft-3/mdx-materials.md#filter-modes-and-alpha)), then the instance's and palette's first texels |
 
 A batch sets `u_instanceBase` to its first record and `u_firstBoneLookupIndex` to the geoset's palette offset;
-`gl_InstanceID` selects the record. The record colour multiplies `v_color`, so `u_geosetColor` and
-`u_layerAlpha` stay one. The vertex shader rebuilds the normal matrix as the model matrix's cofactor matrix,
+`gl_InstanceID` selects the record. The record colour multiplies `v_color`, so `u_geosetColor`
+stays one. The vertex shader rebuilds the normal matrix as the model matrix's cofactor matrix,
 which after normalisation equals `u_normalMatrix`. Everything after the vertex shader is the single-draw path.
 
 The entity's matrix only turns a normal; the bones also change its length, and the classic light uses that length

@@ -76,7 +76,6 @@ static void setup_triangle(void) {
     Matrix4_identity(&model.state.lightMatrix);
     model.state.normalMatrix = (mat3_t){ .v = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } };
     model.state.uvMatrix = model.state.normalMatrix;
-    model.state.layerAlpha = 1;
     model.state.geosetColor = (vec4_t){ 0.2f, 0.72f, 0.92f, 1 };
     model.state.unshaded = true;
     glGenVertexArrays(1, &vao);

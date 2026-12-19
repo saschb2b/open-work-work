@@ -31,21 +31,41 @@ filters 3 and 4 restored the authored overlay composition without modifying asse
 colors, alpha or blend factors. In a world view that order now only decides between
 geosets [as far as each other](#the-world-view).
 
-## Layer alpha (#959)
+## Filter modes and alpha
 
-A layer's alpha (static alpha times `KMTA`, times the material's) reaches the frame once. Blend (2) and Add Alpha
-(4) weigh the colour by the source alpha in the blend (`GL_SRC_ALPHA`, `MDLX_SetLayerBlend`), so only the fragment's
-alpha carries the layer alpha there; Additive (3, `GL_ONE, GL_ONE`) and the other modes have no source alpha in their
-blend, so the colour carries it. `MDLX_LayerColorFade` gives the colour's share; the single draw puts the rest into
-`u_geosetColor.w`, the instanced draw into the record's colour alpha.
+Measured in 1.29.2 with `tools/parity/probes/alpha-cuts.py` (#3162): particles, geoset layers and ribbons whose texture
+is a ramp of alpha. The rule is the same for all three. `A` is the texture's alpha times the vertex's, the layer's, the
+geoset's and, for a faded effect or unit, its own.
 
-Both paths used to fade colour and alpha alike, squaring the layer alpha of Blend and Add Alpha layers.
-`buildings\other\CircleOfPower\CircleOfPower.mdx` shows it: geoset 3 is an Add Alpha layer on
-`Textures\AuraRune8.blp` (white rune lines, alpha following them) whose `KMTA` runs on global sequence 2 (5000 ms),
-Bezier from 0.45 down to 0.13 and back. 1.29.2 shows the rune star plainly at every phase (probe cop1, `ncop` and
-`ncp2` on qm1's dirt, 800x600, eight shots 0.7 s apart); ours added 0.13 squared of it and showed a faint haze in six
-of eight shots. Pillow's BLP reader decodes this texture's JPEG as raw inverted CMYK unless converted to RGB: read it
-through `renderer/r_blp1.c`'s decode, which matches retail, before blaming the texture.
+| Filter mode | Drawn where | Result |
+|---|---|---|
+| None | everywhere | the colour, whatever the layer's or geoset's alpha. At 0 the layer is left out |
+| Transparent, a particle's AlphaKey | `A` is at least 192 of 255 | `colour * A + ground * (1 - A)`: what is kept is still blended |
+| Blend | `A` is at least 4 of 255 | `colour * A + ground * (1 - A)` |
+| Additive, AddAlpha | `A` is at least 4 of 255 | `ground + colour * A`, the two are one |
+| Modulate | `A` is at least 4 of 255 | `ground * colour`, `A` only cuts |
+| Modulate2x | `A` is at least 4 of 255 | `ground * colour * 2`, `A` only cuts |
+
+A model that a script or a spell fades draws its None and Transparent layers as Blend, with the same cut at 4.
+
+`R_AlphaCutoff` gives a mode's cut-off, `MDLX_SetLayerBlend` and `R_DrawParticleBatch` its blend. A layer's alpha goes
+only into the alpha, in the single draw (`u_geosetColor.w`) and in the instanced one (the record's). With MSAA alpha key
+turns into sample coverage instead and its kept texels are solid.
+
+Ours cut alpha key at 128 and drew the rest solid, cut no other mode, added Additive layers without their alpha and faded
+the colour of None and modulating layers. 33 of the 590 textures of stock Transparent layers have more than 5% of their
+kept texels between 128 and 192, mostly grass, ropes, bones and vines, which looked thicker than they are.
+
+Until #959 Blend and AddAlpha squared the layer alpha. `buildings\other\CircleOfPower\CircleOfPower.mdx` shows it:
+geoset 3 is an AddAlpha layer on `Textures\AuraRune8.blp` (white rune lines, alpha following them) whose `KMTA` runs on
+global sequence 2 (5000 ms), Bezier from 0.45 down to 0.13 and back. 1.29.2 shows the rune star plainly at every phase
+(probe cop1, `ncop` and `ncp2` on qm1's dirt, 800x600, eight shots 0.7 s apart); ours added 0.13 squared of it and showed
+a faint haze in six of eight shots. Pillow hands the bands of a JPEG BLP over inverted: subtract them from 255 before
+blaming a texture.
+
+Two more things came out of the ribbon column. A ribbon took the texture matrix of the layer drawn before it, so its
+picture slid along it, and one of more than 48 live edges was cut short. The longest stock ones, the Naga birth's, have
+120.
 
 ## Particle lighting (#1162)
 
@@ -469,6 +489,15 @@ Tests: `renderer_shadow_pixels.bones_scale_the_light_on_a_model` (pixels of the 
 `renderer_model.mdx_geoset_with_one_group_shares_its_vertices_between_the_groups_bones`.
 
 ## Verification
+
+`renderer_shadow_pixels.layers_draw_the_alpha_their_mode_takes` and `particles_draw_*` draw every filter mode on a real
+driver and compare with the values of 1.29.2. To see both games side by side:
+
+```sh
+python3 tools/parity/probes/alpha-cuts.py build build/cuts
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-alpha-cuts.j \
+    tools/parity/probes/input-alpha-cuts.txt --stock "$PWD/build/cuts/alpha-cuts.w3x" --side both
+```
 
 `make test-mdx-geoset` runs the production material submission path with only GPU
 calls captured. `mdx_geoset.portal_base_blends_before_additive_texture_at_same_priority`

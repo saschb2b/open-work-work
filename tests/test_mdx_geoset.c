@@ -358,10 +358,11 @@ TEST(mdx_instance, crowd_draws_one_batch_per_layer_and_texture) {
     T_EQ(draw_count, 3u);
     T_EQ(drawn[0], 30u); T_EQ(drawn_instances[0] + drawn_instances[1], 3u); /* team-colour layer, two teams */
     T_EQ(drawn_instances[2], 3u); /* alpha-key layer */
-    /* Records follow the batches. The alpha-key layer's colour carries its 0.5 layer alpha. */
+    /* Records follow the batches. The alpha-key layer's alpha carries its 0.5 layer alpha. */
     vec4_t const *records = inst.texels + inst.count - 6 * MDX_INSTANCE_RECORD_TEXELS;
     T_FEQ(records[0].w, 1.0f, 0.0001f);
-    T_FEQ(records[3 * MDX_INSTANCE_RECORD_TEXELS].x, 0.5f, 0.0001f);
+    T_FEQ(records[3 * MDX_INSTANCE_RECORD_TEXELS].x, 1.0f, 0.0001f);
+    T_FEQ(records[3 * MDX_INSTANCE_RECORD_TEXELS].w, 0.5f, 0.0001f);
     T_FEQ(records[1].y, records[3].y, 0.0001f); /* shared palette texel */
     T_ASSERT(records[1].x != records[3].x); /* own matrices */
 

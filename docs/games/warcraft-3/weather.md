@@ -152,9 +152,9 @@ the existing full-lifetime atlas animation unless they opt into that curve.
 Open Work Work multiplies weather texture and particle color and blends by the
 row's `alphaMode`, as retail traces show it: `0` is ordinary source-alpha
 blending (`BLEND_MODE_BLEND`), `1` is alpha-weighted additive (`BLEND_MODE_ADD`,
-`GL_SRC_ALPHA, GL_ONE`). Retail also applies a `4/255` alpha-test cutoff to
-both that Open Work Work does not currently reproduce. See
-[Retail Weather Alpha](#retail-weather-alpha) for the evidence, parity gap, and
+`GL_SRC_ALPHA, GL_ONE`). Both leave out texels under an alpha of `4/255`, as
+[every blended mode](mdx-materials.md#filter-modes-and-alpha) does. See
+[Retail Weather Alpha](#retail-weather-alpha) for the evidence and the
 reproducible probe. No shipped row has another `alphaMode`; such a value is
 untraced, keeps mode 0's blend and is reported once when the row resolves.
 
@@ -230,13 +230,11 @@ correlation with `RLhr` (`alphaMode=0`), but the draw probe does not recover a
 texture filename and dimensions plus vertex alpha are not unique identifiers.
 Treat the GL state as observed on the rain-matching batch, not as a definitive
 asset-to-draw link. Open Work Work's weather path multiplies texture and vertex
-color and uses the same source-alpha blend factors for mode 0, but it does not
-apply the observed `4/255` alpha test. In the implementation,
+color and uses the same source-alpha blend factors for mode 0. In the implementation,
 [`R_WeatherSpawn`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/renderer/r_weather.c)
 selects the blend from `weather_blends[alphaMode]`; the shared
 [particle shader](https://github.com/saschb2b/open-work-work/blob/main/renderer/r_particles.c)
-discards only for its separate alpha-key mode. The missing `4/255` cutoff is a
-confirmed parity gap for both modes.
+applies the observed `4/255` alpha test (`R_AlphaCutoff`, #3162).
 
 ### alphaMode 1 additive
 

@@ -285,7 +285,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
         }
         FOR_LOOP(layerID, material->num_layers) {
             mdxMaterialLayer_t const *layer = &material->layers[layerID];
-            float alpha, fade;
+            float alpha;
             /* A layer blended over a solid one casts nothing (MDLX_SetLayerBlend). */
             if (tr.render_phase == RENDER_PHASE_LIGHTS && MDLX_IsBlendedLayer(layer)) continue;
             if (layer->alpha || material->alpha) {
@@ -294,15 +294,13 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
                 alpha = isfinite(layer->staticAlpha) ? MIN(MAX(layer->staticAlpha, 0.0f), 1.0f) : 1.0f;
             }
             if (alpha < EPSILON) continue;
-            fade = MDLX_LayerColorFade(layer->blendMode, alpha);
             mdxTexture_t const *modeltex = &model->textures[layer->textureId];
             if (!MDLX_InstanceQueue(&MAKE(mdxInstanceDraw_t, .model = model, .geoset = geoset,
                     .material = material, .layer = layerID, .base = base, .palette = palette, .seq = inst.seq++,
                     .unshaded = force_unshaded || (layer->flags & MODEL_GEO_UNSHADED), .boundary = boundary,
                     .texture = MDLX_GetTexture(model, TEAM_INDEX(entity->team), layer->textureId,
                                                modeltex->replaceableID, skin, skin_slot),
-                    .color = { geoset_color.x * fade, geoset_color.y * fade, geoset_color.z * fade,
-                               geoset_color.w * alpha })))
+                    .color = { geoset_color.x, geoset_color.y, geoset_color.z, geoset_color.w * alpha })))
                 return true; /* allocation failure is logged; the entity's remaining layers are lost */
             if (solid) continue;
             mdxScenePlace_t const place = MDLX_LayerPlace(geoset, material, layerID, draw->transform);
@@ -391,7 +389,6 @@ void MDLX_InstanceUploadRecords(void) {
     MDLX_SetViewState(shader);
     MDLX_SetLighting(shader, NULL);
     shader->state.geosetColor = (vec4_t){ 1.0f, 1.0f, 1.0f, 1.0f };
-    shader->state.layerAlpha = 1.0f;
 }
 
 /* Draw `count` uploaded records of one batch, the first of them the `record`th of the pass. */
