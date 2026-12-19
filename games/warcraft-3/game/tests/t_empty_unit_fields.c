@@ -159,7 +159,8 @@ TEST(wc3_empty_unit_fields, a_unit_without_move_stands_and_hits) {
     T_ASSERT(!unit_issueorder(u, "patrol", &MAKE(vec2_t, 0, 800)) && !unit_issuetargetorder(u, "move", fix.enemy));
     euf_run(300);
     T_FEQ(u->s.origin2.y, y, 0.01f);
-    fix.enemy->s.origin2 = MAKE(vec2_t, 90, y), gi.LinkEntity(fix.enemy);
+    /* well inside the 90 range: the walk leaves the unit a rounding error off x 0, which put 90 out of reach in CI */
+    fix.enemy->s.origin2 = MAKE(vec2_t, 70, y), gi.LinkEntity(fix.enemy);
     float const faced = u->facing;
     T_ASSERT(euf_attack(&fix));
     euf_run(1000);
