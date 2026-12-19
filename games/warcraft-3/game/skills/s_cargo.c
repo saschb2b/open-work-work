@@ -110,6 +110,7 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     G_ClearUnitOrderQueue(unit);
     unit->goalentity = NULL;
     unit->orders->resource_goal = NULL;
+    G_ClearUnitGuardPosition(unit); /* it would walk back from where it is let out */
     unit_stand(unit);
     unit->s.renderfx |= RF_HIDDEN;
     G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, true);

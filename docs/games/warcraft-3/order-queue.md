@@ -109,7 +109,7 @@ The implementation treats a `umove_t` whose `ability` pointer is non-null as act
 
 Rally changes remain producer metadata, not unit behavior. Smart/set-rally changes are therefore applied immediately; they are not inserted into the movement/combat FIFO.
 
-Stop guard return sits below the explicit FIFO. If a stopped unit temporarily auto-acquires an enemy, combat completion starts the next queued player order first; only an empty queue permits the internal return Move to the remembered Stop point. The return itself is not inserted into the FIFO. A newer explicit point/target order clears the old player Stop guard point so it cannot reassert after that order later completes.
+The [way back after a fight](guard-position.md) sits below the explicit FIFO. When an idle unit's own fight ends, the next queued player order starts first; only an empty queue lets it walk back to where it stood. That walk is no order and is not inserted into the FIFO, so a Shift order given during it starts at once. Any order takes the place away.
 
 ### Queued orders fire their event when they start
 

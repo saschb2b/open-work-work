@@ -6467,10 +6467,9 @@ TEST(wc3_save, live_guard_return_move_resumes_after_round_trip) {
     unit->stand = unit_stand;
     unit->die = unit_die;
     unit_stand(unit);
-    order_stop(unit);
-    T_ASSERT(unit->orders->guard_state != GUARD_NONE);
 
     S_UnitAbilityEvent(unit, A_AUTO_COMBAT_START);
+    T_ASSERT(unit->orders->guard_state != GUARD_NONE);
     unit->s.origin2.x = unit->s.origin.x = 400;
     gi.LinkEntity(unit);
     T_ASSERT(S_UnitAbilityEvent(unit, A_AUTO_COMBAT_END));
@@ -6484,15 +6483,15 @@ TEST(wc3_save, live_guard_return_move_resumes_after_round_trip) {
     T_ASSERT(unit->currentmove->proc == CAbilityMove);
     T_NOT_NULL(unit->goalentity);
     if (unit->goalentity) {
-        T_FEQ(unit->goalentity->s.origin2.x, 200, 0.001f);
+        T_FEQ(unit->goalentity->s.origin2.x, 248, 0.001f);
         T_FEQ(unit->goalentity->s.origin2.y, 0, 0.001f);
+        unit->s.origin2 = unit->goalentity->s.origin2;
     }
-    unit->s.origin2 = unit->orders->guard_position;
     unit->s.origin.x = unit->s.origin2.x;
     unit->s.origin.y = unit->s.origin2.y;
     gi.LinkEntity(unit);
     unit->currentmove->think(unit);
-    T_ASSERT(unit->orders->guard_state == GUARD_IDLE);
+    T_ASSERT(unit->orders->guard_state == GUARD_NONE);
     T_ASSERT(unit->currentmove->think == ai_stand);
     remove(filename);
 }
