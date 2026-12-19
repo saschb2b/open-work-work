@@ -15,15 +15,15 @@ TEST(mdx_geoset, additive_entity_adds_every_layer_weighted_once) {
     mdxGeoset_t geoset;
     mdxModel_t model = { .materials = &material, .geosets = &geoset, .textures = &texture, .num_textures = 1 };
 
-    mdlx.shader = &shader;
+    mdlx.shader = &shader; tr.render_phase = RENDER_PHASE_SOLID; /* the alpha pass draws the same layers, later */
     FOR_LOOP(i, sizeof(modes) / sizeof(*modes)) {
         layer = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 1.0f, .transformId = UINT32_MAX };
         material = (mdxMaterial_t){ .layers = &layer, .num_layers = 1 };
         geoset = (mdxGeoset_t){ .material = &material, .num_triangles = 3, .num_texcoordChannels = 1, .vaos = &vao,
                                 .vaos_count = 1 };
         draw_count = 0, test_blend[0] = 0, test_depth_write = true;
-        MDLX_RenderGeoset(&model, &geoset, &material, 0, NULL, 0, false, 0, &(vec4_t){ 1, 1, 1, 0.5f },
-                          MDLX_IsBlendedLayer(&layer), true, -1);
+        MDLX_RenderGeoset(&(mdxGeosetDraw_t){ .model = &model, .geoset = &geoset, .material = &material,
+                                              .tint = { 1, 1, 1, 0.5f }, .additive = true });
         T_EQ(draw_count, 1u);
         T_STREQ(test_blend, "GL_SRC_ALPHA, GL_ONE");
         T_ASSERT(!test_depth_write);
@@ -32,7 +32,8 @@ TEST(mdx_geoset, additive_entity_adds_every_layer_weighted_once) {
     }
     layer = (mdxMaterialLayer_t){ .blendMode = BLEND_MODE_MODULATE, .staticAlpha = 1.0f, .transformId = UINT32_MAX };
     draw_count = 0;
-    MDLX_RenderGeoset(&model, &geoset, &material, 0, NULL, 0, false, 0, &(vec4_t){ 1, 1, 1, 1 }, true, true, -1);
+    MDLX_RenderGeoset(&(mdxGeosetDraw_t){ .model = &model, .geoset = &geoset, .material = &material,
+                                          .tint = { 1, 1, 1, 1 }, .additive = true });
     T_EQ(draw_count, 0u);
     mdlx.shader = NULL;
 }

@@ -13,7 +13,9 @@ void R_ProfileParticles(particlePerf_t const *stats) { particle_perf = *stats; }
 static struct {
     uint32_t uploads, draws, verts;
     GLsizeiptr bytes;
-    uint8_t *buffer, *drawn;
+    struct { uint8_t *data; GLsizeiptr bytes; } buffers[2]; /* by VAO: the pass's, the standalone sprites' */
+    GLuint vao;
+    uint8_t *drawn;
     GLuint texture, textures[16];
     GLenum src, dst, sources[16], dests[16];
     GLboolean depth, depths[16];
@@ -26,7 +28,8 @@ static struct {
     uint32_t texbinds, cullgets, cullon, culloff;
     bool culling;
 } pcap;
-static buffer_t particle_buffer;
+static buffer_t particle_buffers[2] = {{ .vao = 0 }, { .vao = 1 }};
+static void test_particle_vao(GLuint vao) { pcap.vao = vao; }
 static texture_t particle_textures[2] = {{ .texid = 41 }, { .texid = 42 }};
 static void test_particle_upload(GLenum target, GLsizeiptr bytes, void const *data, GLenum usage);
 static void test_particle_draw(GLenum mode, GLint first, GLsizei count);
@@ -62,7 +65,7 @@ static handle_t calloc_test(long size) { return calloc(1, size); }
     if (!strcmp(#func, "glBufferData") || !strcmp(#func, "glDrawArrays") || \
         !strcmp(#func, "glBindTexture") || !strcmp(#func, "glBlendFunc") || !strcmp(#func, "glDepthMask") || \
         !strcmp(#func, "glActiveTexture") || !strcmp(#func, "glVertexAttribPointer") || \
-        !strcmp(#func, "glEnable") || !strcmp(#func, "glDisable")) \
+        !strcmp(#func, "glBindVertexArray") || !strcmp(#func, "glEnable") || !strcmp(#func, "glDisable")) \
         func(__VA_ARGS__); \
 } while (0)
 #define glBufferData test_particle_upload
@@ -73,6 +76,7 @@ static handle_t calloc_test(long size) { return calloc(1, size); }
 #define glIsEnabled test_particle_enabled
 #define glActiveTexture test_particle_active
 #define glVertexAttribPointer test_particle_attrib
+#define glBindVertexArray test_particle_vao
 #define glEnable test_particle_enable
 #define glDisable test_particle_disable
 #include "renderer/r_particles.c"
@@ -84,6 +88,7 @@ static handle_t calloc_test(long size) { return calloc(1, size); }
 #undef glIsEnabled
 #undef glActiveTexture
 #undef glVertexAttribPointer
+#undef glBindVertexArray
 #undef glEnable
 #undef glDisable
 #undef R_Call
@@ -121,15 +126,16 @@ void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *tr
 static void test_particle_upload(GLenum target, GLsizeiptr bytes, void const *data, GLenum usage) {
     T_EQ(target, GL_ARRAY_BUFFER); T_EQ(usage, GL_DYNAMIC_DRAW);
     T_ASSERT(bytes >= 0 && bytes <= sizeof(particles_resources.vertices));
-    pcap.uploads++; pcap.bytes = bytes;
-    pcap.buffer = realloc(pcap.buffer, MAX(bytes, 1));
-    memcpy(pcap.buffer, data, bytes);
+    T_ASSERT(pcap.vao < 2);
+    pcap.uploads++; pcap.bytes = pcap.buffers[pcap.vao].bytes = bytes;
+    pcap.buffers[pcap.vao].data = realloc(pcap.buffers[pcap.vao].data, MAX(bytes, 1));
+    memcpy(pcap.buffers[pcap.vao].data, data, bytes);
 }
 
 static void test_particle_draw(GLenum mode, GLint first, GLsizei count) {
     T_EQ(mode, GL_TRIANGLES); T_ASSERT(first >= 0 && count > 0);
     T_ASSERT(!pcap.culling);
-    T_ASSERT((first + count) * sizeof(particleVertex_t) <= pcap.bytes);
+    T_ASSERT((first + count) * sizeof(particleVertex_t) <= pcap.buffers[pcap.vao].bytes);
     T_ASSERT(pcap.draws < 16);
     if (pcap.draws >= 16 || first < 0 || count <= 0) return;
     pcap.first[pcap.draws] = first; pcap.count[pcap.draws] = count;
@@ -138,13 +144,16 @@ static void test_particle_draw(GLenum mode, GLint first, GLsizei count) {
     pcap.sources[pcap.draws] = pcap.src; pcap.dests[pcap.draws] = pcap.dst;
     pcap.depths[pcap.draws++] = pcap.depth;
     pcap.drawn = realloc(pcap.drawn, (pcap.verts + count) * sizeof(particleVertex_t));
-    memcpy(pcap.drawn + pcap.verts * sizeof(particleVertex_t), pcap.buffer + first * sizeof(particleVertex_t), count * sizeof(particleVertex_t));
+    memcpy(pcap.drawn + pcap.verts * sizeof(particleVertex_t),
+           pcap.buffers[pcap.vao].data + first * sizeof(particleVertex_t), count * sizeof(particleVertex_t));
     pcap.verts += count;
 }
 
 static void test_particles_reset(void) {
-    free(pcap.buffer); free(pcap.drawn); memset(&pcap, 0, sizeof(pcap));
-    particles_resources.particles = &particle_buffer;
+    FOR_LOOP(i, 2) free(pcap.buffers[i].data);
+    free(pcap.drawn); memset(&pcap, 0, sizeof(pcap));
+    particles_resources.particles = &particle_buffers[0];
+    particles_resources.sprites = &particle_buffers[1];
     particles_resources.texture = particle_textures;
     ri.CvarString = NULL; tr.viewDef = (viewDef_t){0};
     R_ClearParticles();

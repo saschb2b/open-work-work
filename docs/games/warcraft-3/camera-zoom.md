@@ -19,9 +19,9 @@ Warcraft III W3I format 32 adds default/max zoom override values and format 33 a
 `CL_GameCameraZoomPolicy()` resolves the effective player-controlled range.  Player preferences are read from archived `wc3_camera_default_distance` and `wc3_camera_max_distance` cvars.  Enabled W3I force values replace the corresponding preference and the resulting policy is normalized so `minimum <= default <= maximum`.
 
 After map media is ready, the shared client sends those two local preferences as a typed input before `begin`. The
-server accepts that preference during signon, stores it on the WC3 player client, and applies the effective default in
-`G_ClientBegin` before starting map scripts. This initializes the first camera sample with the selected default.
-W3I forced values still take precedence, and scripts that set camera fields after startup retain control. The generic
+server accepts that preference during signon, stores it for the WC3 player, and applies the effective default in
+`G_ClientBegin`. This initializes the first camera sample with the selected default, unless
+[the map's `main` chose a distance](#a-distance-set-in-main). W3I forced values still take precedence. The generic
 client has no WC3 cvar names; the game supplies preferences through `CL_GameCameraPreferences()`.
 
 `CL_GameDefaultCamera()` supplies the built-in camera fallback. Server-side `ResetToGameCamera` resolves the connected player's `wc3_camera_default_distance` and `wc3_camera_max_distance` preferences through the same W3I policy, so a map-forced default still takes precedence. This makes cinematic exits such as Human02's intro reset to the player's configured gameplay zoom.
@@ -82,6 +82,28 @@ reads back `2800.0` from `GetCameraField` immediately on the next JASS line, whe
 (`SetCameraField(..., 2500, 2.0)`) still reads back the starting value (`1650.0`) until time advances.
 `G_SyncCameraStateImmediate` in `api_camera.h` syncs zero-duration `SetCameraField` and `CameraSetupApply` writes onto
 `player_t` immediately while leaving timed transitions to `G_RunClients` (`wc3_chat_commands.camera_field_immediate_readback_matches_retail`).
+
+### A distance set in main
+
+`main` runs while the map loads (`G_StartScripts` in `G_LoadMap`), before any player begins. `G_ClientBegin` wrote the
+player's default distance over the one `main` had set, so such a map started at 1650
+([#3006](https://github.com/saschb2b/open-work-work/issues/3006)). Measured in 1.29.2 with
+`tools/parity/probes/main-camera.j`, `GetCameraField` read every half second from `main` on:
+
+| `main` calls | 1.29.2 reads |
+|---|---|
+| `SetCameraField` distance 1000, 0 s | 1000 from `main` on |
+| `CameraSetupApply` of distance 1200, angle of attack 320 | 1200 and 320 from `main` on |
+| `SetCameraField` distance 1000, 6 s | 1650 in `main`, 1532 after 1 s, 1205 after 4 s, 1000 from 6 s on |
+| The first one, then `ResetToGameCamera(0)` | 1650 from `main` on |
+| `SetCameraField` angle of attack 340, 6 s | distance 1650; attack 304 in `main`, 310.5 after 1 s, 328.7 after 4 s, 340 from 6 s on |
+
+`ResetToGameCamera(0)` reads back at once too, as `SetCameraField` does; ours used to read the old values until the
+next frame. `level.camera_preferences[player].scripted` remembers a distance the script gave that player's camera
+(`G_CameraDistanceScripted` in `api_camera.h`); `ResetToGameCamera` gives it back to the player's default. The flag
+matters only until the player begins, so a save does not hold it: a loaded game keeps its camera
+(`wc3_save.post_load_signon_preserves_saved_camera`). `wc3_camera_main_distance.*` runs `main` for a host and a guest
+and lets both begin after it.
 
 ## Startup coverage
 

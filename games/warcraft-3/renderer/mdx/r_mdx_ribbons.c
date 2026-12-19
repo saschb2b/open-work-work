@@ -161,9 +161,10 @@ static void MDLX_DrawDetachedRibbon(mdxDetachedRibbon_t *orphan) {
     MDLX_FadeRibbonVertices(orphan_verts, nverts, &orphan->trail, orphan->lifespan);
     material = MDLX_MaterialAt(orphan->model, orphan->materialId);
     if (nverts && material && mdlx.shader) {
-        /* There may be no live model to replace the preceding portrait's view matrix (#1161). */
-        MDLX_SetViewState(mdlx.shader);
-        MDLX_DrawRibbonVerts(orphan->model, orphan_verts, nverts, material, orphan->team);
+        /* Its emitter is gone, so the middle of the strip places it among the layers: not measured in 1.29.2. */
+        float const distance = Vector3_distance(&orphan_verts[nverts / 2].position, &tr.scene.eye);
+        MDLX_SceneAddRibbon(&MAKE(mdxSceneRibbon_t, .model = orphan->model, .material = material, .verts = orphan_verts,
+                                  .nverts = nverts, .team = orphan->team), distance, false);
     }
 #endif
 }

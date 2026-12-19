@@ -274,7 +274,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
         mdxMaterial_t const *material = MDLX_GetMaterialAtIndex(geoset, model);
         vec4_t geoset_color;
-        if (!MDLX_MaterialHasPass(material, !solid)) continue;
+        if (!material || MDLX_IsBlendedMaterial(material) == solid) continue;
         if (geoset->geosetAnim) {
             geoset_color = MDLX_EvaluateGeosetColor(model, geoset, entity->frame);
             if (geoset_color.w < EPSILON) continue; /* MDLX_IsGeosetVisible */
@@ -286,7 +286,8 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
         FOR_LOOP(layerID, material->num_layers) {
             mdxMaterialLayer_t const *layer = &material->layers[layerID];
             float alpha, fade;
-            if (MDLX_IsBlendedLayer(layer) != !solid) continue;
+            /* A layer blended over a solid one casts nothing (MDLX_SetLayerBlend). */
+            if (tr.render_phase == RENDER_PHASE_LIGHTS && MDLX_IsBlendedLayer(layer)) continue;
             if (layer->alpha || material->alpha) {
                 alpha = MDLX_EvaluateLayerAlpha(model, material, layer, entity->frame);
             } else {
@@ -303,24 +304,19 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
                     .color = { geoset_color.x * fade, geoset_color.y * fade, geoset_color.z * fade,
                                geoset_color.w * alpha })))
                 return true; /* allocation failure is logged; the entity's remaining layers are lost */
+            if (solid) continue;
+            mdxScenePlace_t const place = MDLX_LayerPlace(geoset, material, layerID, draw->transform);
+            MDLX_SceneAddInstance(inst.ndraws - 1, &place);
         }
     }
     return true;
 }
 
-/* Batch order. Solid: geoset, then layer, the order one entity draws them (team-colour layer under its
- * texture). Alpha: MDLX_CompareGeosetDrawOrder's priority, filter mode, file order. Then texture, so a
- * batch is one key run, and submission order inside a batch. */
+/* Batch order of the solid and shadow passes: geoset, then layer, the order one entity draws them (team-colour layer
+ * under its texture), then texture, so a batch is one key run, and submission order inside a batch. */
 static int MDLX_CompareInstanceDraws(void const *a, void const *b) {
     mdxInstanceDraw_t const *lhs = a, *rhs = b;
     if (lhs->model != rhs->model) return (uintptr_t)lhs->model < (uintptr_t)rhs->model ? -1 : 1;
-    if (inst.phase == RENDER_PHASE_ALPHA) {
-        BLEND_MODE const left = lhs->material->layers[lhs->layer].blendMode;
-        BLEND_MODE const right = rhs->material->layers[rhs->layer].blendMode;
-        if (lhs->material->priority != rhs->material->priority)
-            return lhs->material->priority < rhs->material->priority ? -1 : 1;
-        if (left != right) return left < right ? -1 : 1;
-    }
     if (lhs->geoset->index != rhs->geoset->index) return lhs->geoset->index < rhs->geoset->index ? -1 : 1;
     if (lhs->layer != rhs->layer) return lhs->layer < rhs->layer ? -1 : 1;
     if (lhs->texture != rhs->texture) return (uintptr_t)lhs->texture < (uintptr_t)rhs->texture ? -1 : 1;
@@ -378,12 +374,68 @@ static int MDLX_CompareBatches(void const *a, void const *b) {
     return MDLX_CompareInstanceDraws(&inst.draws[lhs->head], &inst.draws[rhs->head]);
 }
 
-/* Draw everything queued, one instanced draw per batch, then leave GL as a single model draw would.
+/* Write a queued draw's record. Draws that follow each other and share a batch go out together. */
+void MDLX_InstanceRecord(uint32_t draw) {
+    mdxInstanceDraw_t const *d = &inst.draws[draw];
+    inst.texels[inst.count++] = d->color;
+    inst.texels[inst.count++] = (vec4_t){ (float)d->base, (float)d->palette, d->boundary, 0.0f };
+}
+
+/* Once a pass has written the records of all its queued draws. */
+void MDLX_InstanceUploadRecords(void) {
+    modelProg_t *shader;
+    if (!inst.ndraws) return;
+    inst.reserved = 0;
+    MDLX_InstanceUpload(); /* leaves inst.textures[inst.current] bound on MDX_INSTANCE_TEXTURE_UNIT */
+    shader = R_ModelShaderInstanced();
+    MDLX_SetViewState(shader);
+    MDLX_SetLighting(shader, NULL);
+    shader->state.geosetColor = (vec4_t){ 1.0f, 1.0f, 1.0f, 1.0f };
+    shader->state.layerAlpha = 1.0f;
+}
+
+/* Draw `count` uploaded records of one batch, the first of them the `record`th of the pass. */
+void MDLX_InstanceDraw(uint32_t first, uint32_t record, uint32_t count) {
+    mdxInstanceDraw_t const *draw = &inst.draws[first];
+    mdxMaterialLayer_t const *layer = &draw->material->layers[draw->layer];
+    modelProg_t *shader = R_ModelShaderInstanced();
+    uint32_t const vao = MDX_GeosetArray(draw->geoset, layer->coordId);
+    uint32_t const start = inst.count - inst.ndraws * MDX_INSTANCE_RECORD_TEXELS;
+    if (!vao) {
+        fprintf(stderr, "MDX model '%s': layer references unavailable UV channel %d\n", draw->model->info.name,
+                layer->coordId);
+        return;
+    }
+    if (!MDLX_ApplyLayerState(&MAKE(mdxLayerState_t, .shader = shader, .model = draw->model, .layer = layer,
+            .layerID = draw->layer, .unshaded = draw->unshaded)))
+        return;
+    shader->state.uvMatrix = MDLX_LayerUVMatrix(draw->model, layer, 0); /* no texture animation */
+    shader->state.firstBoneLookupIndex = (float)draw->geoset->palette_ofs;
+    shader->state.instanceBase = (int)(start + record * MDX_INSTANCE_RECORD_TEXELS);
+    R_ActiveTexture(GL_TEXTURE0 + MDX_INSTANCE_TEXTURE_UNIT); /* particles between two batches use the unit too */
+    R_BindGLTexture(GL_TEXTURE_2D, inst.textures[inst.current]);
+    R_ActiveTexture(GL_TEXTURE0);
+    R_BindTexture(draw->texture, 0);
+    R_Call(glBindVertexArray, vao);
+    R_StatsDraw(GL_TRIANGLES, draw->geoset->num_triangles, count);
+    R_ApplyShader(shader);
+    R_Call(glDrawElementsInstanced, GL_TRIANGLES, draw->geoset->num_triangles, GL_UNSIGNED_SHORT,
+           (void *)(uintptr_t)draw->geoset->indexofs, (GLsizei)count);
+    inst.stats.batches++;
+}
+
+bool MDLX_InstanceSameBatch(uint32_t a, uint32_t b) { return MDLX_SameBatch(&inst.draws[a], &inst.draws[b]); }
+
+/* The queued draws are drawn. */
+void MDLX_InstanceDrop(void) {
+    if (inst.ndraws) MDLX_ResetGeosetState(R_ModelShaderInstanced(), false);
+    inst.ndraws = 0;
+}
+
+/* Draw the solids queued, one instanced draw per batch, then leave GL as a single model draw would.
  * Group into distinct batches in O(N) via a hash table so qsort orders ~tens of batches instead of
  * thousands of draw records; falls back to full qsort if distinct batches exceed the table. */
 void MDLX_InstanceFlush(void) {
-    modelProg_t *shader;
-    uint32_t start;
     if (!inst.ndraws) return;
 
     mdxInstanceBatch_t batches[MDX_BATCH_HASH_SLOTS / 2];
@@ -415,86 +467,24 @@ void MDLX_InstanceFlush(void) {
         if (!grouped || probes == MDX_BATCH_HASH_SLOTS) { grouped = false; break; }
     }
 
-    start = inst.count;
     if (grouped) {
+        uint32_t record = 0;
         if (nbatches > 1) qsort(batches, nbatches, sizeof(*batches), MDLX_CompareBatches);
+        FOR_LOOP(bi, nbatches)
+            for (uint32_t d = batches[bi].head; d != UINT32_MAX; d = inst.draw_next[d]) MDLX_InstanceRecord(d);
+        MDLX_InstanceUploadRecords();
         FOR_LOOP(bi, nbatches) {
-            for (uint32_t d = batches[bi].head; d != UINT32_MAX; d = inst.draw_next[d]) {
-                inst.texels[inst.count++] = inst.draws[d].color;
-                inst.texels[inst.count++] = (vec4_t){ (float)inst.draws[d].base, (float)inst.draws[d].palette, inst.draws[d].boundary, 0.0f };
-            }
+            MDLX_InstanceDraw(batches[bi].head, record, batches[bi].count);
+            record += batches[bi].count;
         }
     } else {
         if (inst.ndraws > 1) qsort(inst.draws, inst.ndraws, sizeof(*inst.draws), MDLX_CompareInstanceDraws);
-        FOR_LOOP(i, inst.ndraws) {
-            inst.texels[inst.count++] = inst.draws[i].color;
-            inst.texels[inst.count++] = (vec4_t){ (float)inst.draws[i].base, (float)inst.draws[i].palette, inst.draws[i].boundary, 0.0f };
-        }
-    }
-    inst.reserved = 0;
-    MDLX_InstanceUpload(); /* leaves inst.textures[inst.current] bound on MDX_INSTANCE_TEXTURE_UNIT */
-
-    shader = R_ModelShaderInstanced();
-    MDLX_SetViewState(shader);
-    MDLX_SetLighting(shader, NULL);
-    shader->state.geosetColor = (vec4_t){ 1.0f, 1.0f, 1.0f, 1.0f };
-    shader->state.layerAlpha = 1.0f;
-    if (grouped) {
-        uint32_t offset = 0;
-        FOR_LOOP(bi, nbatches) {
-            uint32_t const count = batches[bi].count;
-            mdxInstanceDraw_t const *draw = &inst.draws[batches[bi].head];
-            mdxMaterialLayer_t const *layer = &draw->material->layers[draw->layer];
-            uint32_t vao = MDX_GeosetArray(draw->geoset, layer->coordId);
-            if (!vao) {
-                fprintf(stderr, "MDX model '%s': layer references unavailable UV channel %d\n",
-                        draw->model->info.name, layer->coordId);
-                offset += count;
-                continue;
-            }
-            if (!MDLX_ApplyLayerState(&MAKE(mdxLayerState_t, .shader = shader, .model = draw->model, .layer = layer,
-                    .layerID = draw->layer, .unshaded = draw->unshaded))) {
-                offset += count;
-                continue;
-            }
-            shader->state.uvMatrix = MDLX_LayerUVMatrix(draw->model, layer, 0); /* no texture animation */
-            shader->state.firstBoneLookupIndex = (float)draw->geoset->palette_ofs;
-            shader->state.instanceBase = (int)(start + offset * MDX_INSTANCE_RECORD_TEXELS);
-            R_BindTexture(draw->texture, 0);
-            R_Call(glBindVertexArray, vao);
-            R_StatsDraw(GL_TRIANGLES, draw->geoset->num_triangles, count);
-            R_ApplyShader(shader);
-            R_Call(glDrawElementsInstanced, GL_TRIANGLES, draw->geoset->num_triangles, GL_UNSIGNED_SHORT,
-                   (void *)(uintptr_t)draw->geoset->indexofs, (GLsizei)count);
-            inst.stats.batches++;
-            offset += count;
-        }
-    } else {
+        FOR_LOOP(i, inst.ndraws) MDLX_InstanceRecord(i);
+        MDLX_InstanceUploadRecords();
         for (uint32_t i = 0, next; i < inst.ndraws; i = next) {
-            mdxInstanceDraw_t const *draw = &inst.draws[i];
-            mdxMaterialLayer_t const *layer = &draw->material->layers[draw->layer];
-            uint32_t vao = MDX_GeosetArray(draw->geoset, layer->coordId);
-            for (next = i + 1; next < inst.ndraws && MDLX_SameBatch(draw, &inst.draws[next]); next++) {}
-            if (!vao) {
-                fprintf(stderr, "MDX model '%s': layer references unavailable UV channel %d\n",
-                        draw->model->info.name, layer->coordId);
-                continue;
-            }
-            if (!MDLX_ApplyLayerState(&MAKE(mdxLayerState_t, .shader = shader, .model = draw->model, .layer = layer,
-                    .layerID = draw->layer, .unshaded = draw->unshaded)))
-                continue;
-            shader->state.uvMatrix = MDLX_LayerUVMatrix(draw->model, layer, 0); /* no texture animation */
-            shader->state.firstBoneLookupIndex = (float)draw->geoset->palette_ofs;
-            shader->state.instanceBase = (int)(start + i * MDX_INSTANCE_RECORD_TEXELS);
-            R_BindTexture(draw->texture, 0);
-            R_Call(glBindVertexArray, vao);
-            R_StatsDraw(GL_TRIANGLES, draw->geoset->num_triangles, next - i);
-            R_ApplyShader(shader);
-            R_Call(glDrawElementsInstanced, GL_TRIANGLES, draw->geoset->num_triangles, GL_UNSIGNED_SHORT,
-                   (void *)(uintptr_t)draw->geoset->indexofs, (GLsizei)(next - i));
-            inst.stats.batches++;
+            for (next = i + 1; next < inst.ndraws && MDLX_InstanceSameBatch(i, next); next++) {}
+            MDLX_InstanceDraw(i, i, next - i);
         }
     }
-    MDLX_ResetGeosetState(shader, false);
-    inst.ndraws = 0;
+    MDLX_InstanceDrop();
 }

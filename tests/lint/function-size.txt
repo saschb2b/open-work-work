@@ -13,8 +13,8 @@ client/cl_window.c: CL_WindowMouseEventWithMods() over 120 lines
 common/main.c: main() over 120 lines
 common/mpq.c: FinalizeCreatedArchive() over 120 lines
 dist-scripts/flathub/open-work-work-flatpak-helper.c: pick_data_directory() over 120 lines
-games/warcraft-3/game/core/g_spawn.c: G_SpawnEntities() over 120 lines
 games/warcraft-3/game/core/g_main.c: G_CustomizeEntity() over 120 lines
+games/warcraft-3/game/core/g_spawn.c: G_SpawnEntities() over 120 lines
 games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_GetCommandButtons() over 120 lines
@@ -45,7 +45,6 @@ games/warcraft-3/game/units/m_unit.c: G_GrantKillXP() over 120 lines
 games/warcraft-3/game/units/m_unit.c: unit_die() over 120 lines
 games/warcraft-3/jass/jdo.c: jass_resumecoroutine() over 120 lines
 games/warcraft-3/renderer/mdx/r_mdx_anim.c: MDLX_GetModelKeytrackValueResolved() over 120 lines
-games/warcraft-3/renderer/mdx/r_mdx_geoset.c: MDX_RenderModel() over 120 lines
 games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) over 120 lines
 games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, main_menu_quit_dialog_commands_quit) over 120 lines
 games/warcraft-3/tests/test_menu_fdf.c: test_single_player_campaign_profile() over 120 lines

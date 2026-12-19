@@ -1525,10 +1525,11 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
 
 /* Fix (#1602): a unit without a weapon takes an attack on a unit as an attack-move to where that unit stands, with the
  * issued point event (1.29.2, disarm-orders.j: a Footman without Aatk answered true, raised point order 851983 and
- * walked to its enemy); S_OrderAttack refused it. So does an empty Cargo Hold's (Abun, #1719, abun-disarm.j). */
+ * walked to its enemy); S_OrderAttack refused it. So does an empty Cargo Hold's (Abun, #1719, abun-disarm.j), and a
+ * unit at a tree its weapons do not list (#3008). */
 bool G_IssueUnitTargetOrder(edict_t *self, cstring_t order, edict_t *target, bool queue, uint32_t issuer_player) {
     if (self && order && target && target->inuse && !strcmp(order, "attack") &&
-        (target->svflags & SVF_MONSTER) && S_AttackOrderUsesPoint(self, target))
+        ((target->svflags & SVF_MONSTER) || G_GetDestructable(target)) && S_AttackOrderUsesPoint(self, target))
         return G_IssueUnitPointOrder(self, order, &target->s.origin2, queue, issuer_player, 0.0f);
     return unit_issue_target_order(self, order, target, queue, issuer_player);
 }

@@ -459,7 +459,7 @@ typedef struct mdxGeoset_s {
     int num_texcoordChannels;    
     ARRAY(uint32_t, vaos); /* One binding per authored UV channel, sharing positions, skinning and indices. */
     uint32_t indexofs; // bytes into the model-owned index buffer; indices remain geoset-local
-    uint32_t index; /* file order; instanced alpha draws sort by it like MDLX_CompareGeosetDrawOrder */
+    uint32_t index; /* file order; instanced solid draws and the alpha pass's ties sort by it (MDLX_LayerPlace) */
     uint32_t palette_ofs; /* first entry of this geoset's bones in an instance's palette (MDLX_PrepareInstancing) */
     struct mdxGeoset_s *next;
 } mdxGeoset_t;
@@ -527,7 +527,7 @@ typedef struct mdxModel_s {
     float pick_motion_pad; /* model units; conservative sum of bone translation amplitudes for trace broadphase */
     float pick_scale; /* max bone scale component >= 1.0f for trace broadphase */
     bool has_bone_rotation; /* at least one bone/helper node animates rotation */
-    bool has_alpha_material; /* at least one material contains a blended layer */
+    bool has_alpha_material; /* at least one material draws in the alpha pass (MDLX_IsBlendedMaterial) */
 } mdxModel_t;
 
 /* Model camera inputs and output matrices travel together through cinematic extraction. */
@@ -725,6 +725,26 @@ typedef struct mdxEntityDraw_s {
     mdxModel_t const *model;
     mat4_t const *transform;
 } mdxEntityDraw_t;
+/* One geoset layer with everything its tracks say this frame, ready to draw now or later in the pass: the alpha pass
+ * sorts its layers first. The model's own state (matrix, bones, lights) is the shader's, or mdxSceneModel_t's. */
+typedef struct mdxLayerDraw_s {
+    mdxLayerState_t state;
+    mdxGeoset_t const *geoset;
+    texture_t const *texture;
+    vec4_t color; /* u_geosetColor */
+    float alpha; /* u_layerAlpha */
+    mat3_t uv;
+    uint32_t vao;
+} mdxLayerDraw_t;
+void MDLX_DrawLayer(mdxLayerDraw_t const *draw);
+uint32_t MDLX_GeosetPalette(mdxModel_t const *model, mdxGeoset_t const *geoset, mat4_t *bones);
+void MDLX_UseView(modelProg_t *shader);
+/* Where an emitter or a ribbon counts in the draw order: its pivot in the file, as a geoset counts by the extents in the
+ * file. 1.29.2 places both with the model's matrix alone: neither the node's own tracks nor its parent's move them in the
+ * order (world-layers.py, #2942). We took the posed pivot, so a Banshee's glow rose past her robe and covered it. */
+static inline vec3_t MDLX_OrderPivot(mdxModel_t const *model, uint32_t node) {
+    return node < (uint32_t)model->num_pivots ? model->pivots[node] : (vec3_t){ 0 };
+}
 bool MDLX_ApplyLayerState(mdxLayerState_t const *state);
 void MDLX_ResetGeosetState(modelProg_t *shader, bool forceUnshaded);
 int MDLX_ShadowMode(void);
@@ -732,8 +752,13 @@ void MDLX_SetViewState(modelProg_t *shader);
 void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw);
 mat3_t MDLX_LayerUVMatrix(mdxModel_t const *model, mdxMaterialLayer_t const *layer, uint32_t frame);
 mdxMaterial_t *MDLX_GetMaterialAtIndex(mdxGeoset_t const *geoset, mdxModel_t const *model);
-bool MDLX_MaterialHasPass(mdxMaterial_t const *material, bool blendedPass);
 bool MDLX_IsBlendedLayer(mdxMaterialLayer_t const *layer);
+/* Whether a material's layers belong to the alpha pass. Its first layer decides for all of them, as in 1.29.2 (#2942,
+ * world-layers.py): most units' skin is a texture blended over a solid team colour, and it draws with the solids. We
+ * left that texture for the alpha pass, so water and smoke before a unit went under its skin. */
+static inline bool MDLX_IsBlendedMaterial(mdxMaterial_t const *material) {
+    return material && material->num_layers > 0 && material->layers[0].blendMode >= BLEND_MODE_BLEND;
+}
 /* The share of a layer's alpha its colour takes. Blend and Add Alpha weigh the colour by the source alpha in the
  * blend itself (GL_SRC_ALPHA, MDLX_SetLayerBlend), so their colour keeps 1 and only the alpha fades; fading both
  * squared the layer alpha, and Circle of Power's Add Alpha rune star at KMTA 0.13 added 0.13 squared of its colour
@@ -751,9 +776,9 @@ texture_t const *MDLX_EntitySkin(renderEntity_t const *entity, mdxModel_t const 
 /* Crowd rendering (r_mdx_instance.c). Every visible scene entity of an eligible model gets its pose
  * evaluated once per view, in the solid pass, and its model matrix and bone palette written to a float
  * texture. Geoset layers of all such entities then draw as one glDrawElementsInstanced per (model, geoset,
- * layer, texture): the solid pass at the end of the entity pass, blended layers at the end of the alpha
- * pass, which reads the poses the solid pass stored instead of evaluating them again. See
- * docs/architecture/model-shader.md#instanced-models. */
+ * layer, texture) at the end of the entity pass. The alpha pass reads the poses the solid pass stored instead of
+ * evaluating them again and draws its layers in the scene's order (r_mdx_scene.c), neighbours of one batch together.
+ * See docs/architecture/model-shader.md#instanced-models. */
 #define MDX_INSTANCE_MATRIX_TEXELS 3 // texels; an affine 3x4 matrix as three RGBA32F rows
 #define MDX_INSTANCE_RECORD_TEXELS 2 // texels; one draw record: colour multiplier, then its instance and palette texels
 
@@ -773,6 +798,37 @@ void MDLX_InstanceFlush(void);
 void MDLX_InstanceEnd(void);
 void MDLX_InstanceShutdown(void);
 mdxInstanceStats_t MDLX_InstanceStats(void);
+/* The alpha pass's queued draws, which the scene draws by their index in the order it records them. */
+void MDLX_InstanceRecord(uint32_t draw);
+void MDLX_InstanceUploadRecords(void);
+bool MDLX_InstanceSameBatch(uint32_t a, uint32_t b);
+void MDLX_InstanceDraw(uint32_t draw, uint32_t record, uint32_t count);
+void MDLX_InstanceDrop(void);
 uint32_t MDLX_SceneIndex(renderEntity_t const *entity);
+
+/* The alpha pass's draw list (r_mdx_scene.c). 1.29.2 draws the blended layers, the faded solids, the ribbons and the
+ * particles of every model in a view as one list: plane after plane, far to near (#2942, #2034). Models add their layers
+ * while the pass walks the entities; MDLX_SceneFlush sorts and draws them with the particles in between. */
+typedef struct mdxScenePlace_s {
+    int32_t priority; /* the material's priority plane, lower behind */
+    float distance; /* world units from the eye; MDLX_SceneDistance */
+    uint32_t rank; /* among the layers of one model that are as far: the lowest draws first */
+} mdxScenePlace_t;
+/* A trail's strip; the vertices are copied. */
+typedef struct mdxSceneRibbon_s {
+    mdxModel_t const *model;
+    mdxMaterial_t const *material;
+    vertex_t *verts;
+    uint32_t nverts, team;
+} mdxSceneRibbon_t;
+void MDLX_SceneNextModel(bool no_fogofwar);
+float MDLX_SceneDistance(mat4_t const *matrix, vec3_t const *point);
+mdxScenePlace_t MDLX_LayerPlace(mdxGeoset_t const *geoset, mdxMaterial_t const *material, uint32_t layer,
+                                mat4_t const *matrix);
+void MDLX_SceneAddLayer(mdxLayerDraw_t const *draw, mdxScenePlace_t const *place);
+void MDLX_SceneAddInstance(uint32_t draw, mdxScenePlace_t const *place);
+void MDLX_SceneAddRibbon(mdxSceneRibbon_t const *ribbon, float distance, bool owned);
+void MDLX_SceneFlush(void);
+void MDLX_SceneShutdown(void);
 
 #endif

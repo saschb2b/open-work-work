@@ -195,8 +195,15 @@ inspection.
   [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shore-waves-measured);
   `portrait-fade.py`, `portrait-fade.j`: the tint of invisible, melded, banished and other faded units and portraits,
   [unit-vertex-color.md](../../docs/games/warcraft-3/unit-vertex-color.md#faded-units-and-their-portraits);
+  `model-versions.py`, `model-versions.j`: which model file each edition loads for unit types with versions,
+  [unit-model-versions.md](../../docs/games/warcraft-3/unit-model-versions.md#measured-in-1292);
   `xy-quads.py`, `xy-quads.j`: which way a flat particle is turned,
   [mdx-materials.md](../../docs/games/warcraft-3/mdx-materials.md#flat-particles);
+  `world-layers.py`, `world-layers.j`: in which order the world draws blended layers, particles, ribbons and weather,
+  with `world-pivots.py` for animated parts and `world-overlap.j` for a picture of units,
+  [mdx-materials.md](../../docs/games/warcraft-3/mdx-materials.md#the-world-view);
+  `emitter-spread.py`, `emitter-spread.j`: where an emitter sends its particles,
+  [mdx-materials.md](../../docs/games/warcraft-3/mdx-materials.md#line-emitters);
   `hero-effects-*.j`: every melee and Tavern Hero ability at each level in four areas at once, with the spell events,
   damage, heals, buffs, stuns and summons of each unit, written by `hero-effects-gen.py` and `hero-effects-geo.py`,
   run on both engines by `hero-effects-run.py` and compared by `hero-effects-cmp.py`).

@@ -9,6 +9,7 @@
 #include "script/effect_handle.h"
 #include "script/jass_item_text.h"
 #include "units/hero_names.h"
+#include "units/unit_model.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
 #include "script/jass_ability_presentation.h"
@@ -3341,19 +3342,14 @@ done:
  * persisted index from the entity's stable object-data model paths. Runs after the pools
  * are back so a live polymorph keeps its morph form and restores its own model on expiry. */
 static void RebindEntityModels(edict_t *ent) {
-    PATHSTR model_filename;
     if (!(ent->s.flags & EF_UNIT)) {
         if (ent->data.ItemData->file) ent->s.model = G_RegisterModel(ent->data.ItemData->file);
         return;
     }
     if (ent->data.UnitUI->modelFile) {
-        W3_ModelFile(ent->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
         polymorph_t *morph = G_GetPolymorph(ent);
-        if (morph) {
-            morph->original_model = G_RegisterModel(model_filename);
-            W3_ModelFile(G_UnitUI(morph->form_type)->modelFile, model_filename, sizeof(model_filename));
-        }
-        ent->s.model = G_RegisterModel(model_filename);
+        ent->s.model = G_UnitModel(ent->data.UnitUI);
+        if (morph) morph->original_model = ent->s.model, ent->s.model = G_UnitModel(G_UnitUI(morph->form_type));
     }
     if (!ent->unit_state) return;
     if (ent->unit_state->attack1.weapon == WPN_MISSILE || ent->unit_state->attack1.weapon == WPN_ARTILLERY ||

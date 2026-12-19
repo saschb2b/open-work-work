@@ -28,7 +28,8 @@ below the slowest frame around the same edits was 25 ms on Twisted Meadows and 3
 `Ed_ObjChanged` (`ed_object.c`) takes the field whose value was set or reset:
 
 - **The viewport's models** only when the field is one `W3_MapModelRow` reads: `W3_ModelMod` (`w3_models.c`) says so
-  for `dfil`, `bfil`, `umdl` and `ifil`, the model file of each table.
+  for `dfil`, `bfil`, `umdl` and `ifil`, the model file of each table, and `uver`, a unit's
+  [model versions](../games/warcraft-3/unit-model-versions.md).
 - **The tree's rows** only when the field is the kind's name field or its `EditorSuffix`; they hold nothing else of
   an object's values.
 - **The Unit palette's custom objects** always: a name or an icon can have changed and it is the cheap part.

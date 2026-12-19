@@ -21,14 +21,15 @@ TEST(mdx_geoset, layer_alpha_weighs_the_colour_once) {
     mdxGeoset_t geoset;
     mdxModel_t model = { .materials = &material, .geosets = &geoset, .textures = &texture, .num_textures = 1 };
 
-    mdlx.shader = &shader;
+    mdlx.shader = &shader; tr.render_phase = RENDER_PHASE_SOLID; /* the alpha pass draws the same layers, later */
     FOR_LOOP(i, sizeof(modes) / sizeof(*modes)) {
         layer = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 0.13f, .transformId = UINT32_MAX };
         material = (mdxMaterial_t){ .layers = &layer, .num_layers = 1 };
         geoset = (mdxGeoset_t){ .material = &material, .num_triangles = 3, .num_texcoordChannels = 1, .vaos = &vao,
                                 .vaos_count = 1 };
         draw_count = 0;
-        MDLX_RenderGeoset(&model, &geoset, &material, 0, NULL, 0, false, 0, &(vec4_t){ 1, 1, 1, 1 }, true, false, -1);
+        MDLX_RenderGeoset(&(mdxGeosetDraw_t){ .model = &model, .geoset = &geoset, .material = &material,
+                                              .tint = { 1, 1, 1, 1 } });
         T_EQ(draw_count, 1u);
         T_FEQ(test_layer_weight(modes[i], shader.state.geosetColor, shader.state.layerAlpha), 0.13f, 0.0001f);
     }
@@ -53,7 +54,7 @@ TEST(mdx_instance, layer_alpha_weighs_the_colour_once) {
         tr.render_phase = RENDER_PHASE_ALPHA;
         T_ASSERT(test_crowd_submit(&entity, &t.model));
         T_EQ(MDLX_InstanceStats().records, 1u);
-        MDLX_InstanceFlush();
+        test_alpha_flush();
         T_FEQ(test_layer_weight(modes[i], inst.texels[inst.count - MDX_INSTANCE_RECORD_TEXELS], 1.0f), 0.13f, 0.0001f);
         MDLX_InstanceEnd();
         MDLX_InstanceShutdown();

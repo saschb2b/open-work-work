@@ -9,6 +9,7 @@
 #include "script/unit_state_death.h"
 #include "units/death_timing.h"
 #include "units/stock.h"
+#include "units/unit_model.h"
 
 extern player_t *currentplayer;
 
@@ -2213,15 +2214,10 @@ uint32_t SetCinematicScene(jass_t *j) {
     currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] =
         color && *color < MAX_PLAYERS ? *color : 0;
     if (portraitUnitId) {
-        cstring_t model = G_UnitUI((uint32_t)portraitUnitId)->modelFile;
-        if (model && *model) {
-            PATHSTR mf;
-            W3_ModelFile(model, mf, sizeof(mf));
-            int const model_index = G_RegisterModel(mf);
-            if (model_index > 0 && model_index < MAX_MODELS) {
-                currentplayer->cinematic_portrait = 1;
-                currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = (uint16_t)model_index;
-            }
+        int const model_index = G_UnitModel(G_UnitUI((uint32_t)portraitUnitId));
+        if (model_index > 0 && model_index < MAX_MODELS) {
+            currentplayer->cinematic_portrait = 1;
+            currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = (uint16_t)model_index;
         }
     }
     if (gc) {

@@ -264,10 +264,6 @@ static bool attack_type_immune(uint32_t atk, edict_t const *target) {
 static unitAttack_t const *attack_profile(edict_t const *attacker, edict_t const *target) {
     uint32_t flag = target ? G_TargetFlagForType(G_UnitTargetType(target)) : 0;
     uint32_t retaliation = S_AncientIsRooted(attacker) ? S_AncientRetaliationAttackMask(attacker) : 0;
-    if (attacker && target && G_GetDestructable(target) && target->targtype == TARG_TREE) {
-        if (attacker->unit_state->attack1.type != ATK_NONE && S_UnitAttackSlotEnabled(attacker, 0)) return &attacker->unit_state->attack1;
-        if (attacker->unit_state->attack2.type != ATK_NONE && S_UnitAttackSlotEnabled(attacker, 1)) return &attacker->unit_state->attack2;
-    }
     /* Target eligibility and active weapon selection must agree for Ethereal
      * victims, including dual-weapon units and rooted Ancient retaliation. */
     if (attacker && target && flag && unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) {
@@ -549,6 +545,8 @@ static bool can_attack(edict_t const *ent) {
 /* Weapon target masks are authoritative for ordinary unit targets as well as
  * destructables.  UnitData.targetType supplies the target category while
  * UnitWeapons.targs1/ua1g supplies the attacker's allowed categories. */
+static bool attack_target_too_close_for(edict_t const *ent, edict_t const *target);
+
 static bool attack_can_target_mask(edict_t const *attacker, edict_t const *target, uint32_t mask,
                                    bool ignore_ethereal_target) {
     uint32_t flag;
@@ -581,8 +579,12 @@ bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target) {
 }
 
 /* Banish alone can turn an explicit physical attack into an attack-move (#1758).
- * A compatible magic slot keeps a unit order. Acquisition and retaliation still require a real hit. */
+ * A compatible magic slot keeps a unit order. Acquisition and retaliation still require a real hit.
+ * So does a tree no enabled weapon lists, or one inside the minimum range (1.29.2, attack-tree-order.j, #3008). */
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target) {
+    if (G_GetDestructable(target))
+        return target->targtype == TARG_TREE && G_DestructableIsAttackable(target) &&
+            (!S_AttackCanTarget(attacker, target) || attack_target_too_close_for(attacker, target));
     if (!S_UnitWeaponsOn(attacker) || !S_CargoAttacksEnabled(attacker)) return true;
     return G_UnitStatusLevel(target, MAKEFOURCC('B','H','b','n')) && !S_AttackCanTarget(attacker, target) &&
         attack_can_target_mask(attacker, target, attack_order_mask(attacker), true);
@@ -2069,9 +2071,13 @@ static float attack_target_distance(edict_t const *ent, edict_t const *target, v
     return circle;
 }
 
+/* Fix (#3008): a tree's trunk does not count: 1.29.2's Mortar Team (250, collision 32) took one 276 from its middle as
+ * too close and fired at one 284 away (attack-tree-group.j), where the footprint kept ours off up to 346. */
 static bool attack_target_too_close_for(edict_t const *ent, edict_t const *target) {
     float const minimum = attack_minimum_range(ent);
     if (!ent || !target || minimum <= 0.0f) return false;
+    if (target->targtype == TARG_TREE)
+        return Vector2_distance(&target->s.origin2, &ent->s.origin2) - MAX(0.0f, ent->collision) < minimum;
     return attack_target_distance(ent, target, &ent->s.origin2) < minimum;
 }
 
@@ -2989,7 +2995,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {
 
 bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
     bool destructable = G_DestructableIsAttackable(target);
-    bool issued = false, others = false;
+    bool issued = false, aims = false;
 
     /* Explicit Attack may force-fire on friendly units and buildings.  Smart
      * right-click attack selection remains enemy-only. */
@@ -2997,17 +3003,22 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
         (!S_SpellIsEnemy(ent, target) && !S_SpellIsFriend(ent, target)))) {
         return false;
     }
+    FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, e)
+        aims |= e != target && !(destructable && S_AttackOrderUsesPoint(e, target));
+    /* 1.29.2 attack-moves to the click when the unit clicked is the only one ordered (#3004) and when none ordered can
+     * attack the tree clicked (#3008). */
+    if (!aims) {
+        ent->client->menu.ground_click = true;
+        return false;
+    }
     FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, e) {
         if (e == target) continue;
-        others = true;
         if (G_IssueUnitTargetOrder(e, "attack", target,
                                    ent->client->menu.order_queued,
                                    ent->client->ps.number)) {
             issued = true;
         }
     }
-    /* 1.29.2 attack-moves to the click when the unit clicked is the only one ordered (#3004). */
-    if (!others) ent->client->menu.ground_click = true;
     if (issued) G_QueueAttackOrderSound(G_GetMainControllableUnit(ent->client));
     return issued;
 }

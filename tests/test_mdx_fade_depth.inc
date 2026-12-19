@@ -45,9 +45,9 @@ TEST(mdx_geoset, fully_faded_solid_emits_no_triangles) {
     mdxGeoset_t geo = { .material = &material, .num_triangles = 3, .num_texcoordChannels = 1,
                         .vaos = &vao, .vaos_count = 1 };
     mdxModel_t model = { .materials = &material, .geosets = &geo, .textures = &texture, .num_textures = 1 };
+    renderEntity_t const entity = { .tint = { 255, 255, 255, 0 }, .tint_valid = true };
     mdlx.shader = &shader;
-    draw_count = 0;
-    MDLX_RenderGeoset(&model, &geo, &material, 0, NULL, 0, false, 0, &(vec4_t){ 1, 1, 1, 0 }, false, false, -1);
+    test_alpha_draw(&entity, &model);
     T_EQ(draw_count, 0u);
     mdlx.shader = NULL;
     tr.render_phase = saved;

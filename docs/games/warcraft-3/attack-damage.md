@@ -875,13 +875,37 @@ attacking unit's `targs1` target list. Warcraft stores `UnitWeapons.slk`
 
 Smart/right-click turns ordinary `debris` into an implicit attack, which keeps
 breakable crates convenient. Trees keep worker harvesting precedence and do
-not Smart-attack, but the explicit Attack command may attack a live tree even
-when the standard weapon target list omits `tree` (as retail UnitWeapons data
-commonly does). Wall/bridge/decoration classes still require explicit Attack
+not Smart-attack. Tree/wall/bridge/decoration classes require explicit Attack
 and the corresponding weapon target bit. This prevents right-click from
 attacking every selectable destructable merely because it has life.
 
-Relevant coverage is in `games/warcraft-3/game/tests/t_destructable.c`.
+A tree goes by the list as well ([#3008](https://github.com/saschb2b/open-work-work/issues/3008)). In 1.29.2 an
+`attack` order at one, from a script or the Attack button, did this (`attack-tree-order.j`, `input-order-targets.txt`):
+
+| Unit | 1.29.2 |
+| --- | --- |
+| Footman, Archer, Glaive Thrower without Impaling Bolt (no enabled weapon lists `tree`) | attack-move: the point event with the tree's place, or the click; the tree keeps its life |
+| Mortar Team up to 276 from the tree's middle, inside its minimum range | attack-move, the same |
+| Mortar Team from 284 on, Catapult 600 away (`targs1` lists `tree`) | attack the tree |
+| Peasant, Ghoul, Glaive Thrower with Impaling Bolt (`targs2` lists it) | attack the tree with their second weapon |
+
+Every armed unit chopped trees here before, with its first weapon: a Ghoul felled one of 50 life within 6 s that the
+second weapon of 1.29.2's had brought to 42. `S_AttackOrderUsesPoint` (`s_attack.c`) decides between the two orders.
+The minimum range (250) runs from the attacker's collision edge (32) to the middle of the tree, not to its trunk's
+footprint (`attack-tree-group.j`). Other destructables are unmeasured and keep the footprint.
+
+A script's group order decides for each unit by itself. The Attack button does not: with a Footman and a Mortar Team
+selected, 1.29.2 gives both the target order, and the Footman then stands there with the order `attack` for good, also
+after the tree has fallen (`input-order-targets.txt`, stage 41). That is left out on purpose: here he attack-moves to
+the tree while the others cut it. With nobody who can attack the tree, everyone attack-moves to the click in both.
+
+Relevant coverage is in `games/warcraft-3/game/tests/t_destructable.c` and `t_attack_tree_order.c`.
+
+```sh
+python3 tools/oww.py test wc3-engine 'wc3_attack_tree_order.*'
+python3 tools/oww.py parity attack-tree-order
+python3 tools/oww.py parity attack-tree-group
+```
 
 ## Script damage (`UnitDamageTarget`, `UnitDamagePoint`)
 
