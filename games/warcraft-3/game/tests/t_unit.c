@@ -1470,7 +1470,8 @@ static bool unit_datagram_tint(edict_t *client_ent, uint32_t entity_number, colo
     return false;
 }
 
-TEST(wc3_unit, hero_dissipate_alpha_tracks_timer_without_mutating_vertex_color) {
+/* 1.29.2 keeps a script's alpha while the Hero falls and dissolves him from whole (tint-order.j, #2989). */
+TEST(wc3_unit, hero_dissipate_alpha_tracks_timer_from_whole) {
     edict_t *hero, *clent;
     color32_t color;
 
@@ -1498,8 +1499,8 @@ TEST(wc3_unit, hero_dissipate_alpha_tracks_timer_without_mutating_vertex_color) 
     T_FEQ(G_UnitDissipatePresentationAlpha(hero), 0.5f, 0.001f);
     T_ASSERT(unit_datagram_tint(clent, hero->s.number, &color));
     T_EQ(color.r, 210); T_EQ(color.g, 180); T_EQ(color.b, 150);
-    T_EQ(color.a, 100);
-    T_EQ(hero->vertex_color.a, 200);
+    T_ASSERT(color.a >= 127 && color.a <= 128); /* uint8 quantization of the fade */
+    T_EQ(hero->vertex_color.a, 255);
 
     FOR_LOOP(i, 5) {
         level.time += FRAMETIME;
@@ -1508,7 +1509,7 @@ TEST(wc3_unit, hero_dissipate_alpha_tracks_timer_without_mutating_vertex_color) 
     T_FEQ(G_UnitDissipatePresentationAlpha(hero), 0.0f, 0.001f);
     T_ASSERT(unit_datagram_tint(clent, hero->s.number, &color));
     T_EQ(color.a, 0);
-    T_EQ(hero->vertex_color.a, 200);
+    T_EQ(hero->vertex_color.a, 255); /* a revived Hero is whole */
     T_ASSERT(G_GetRevival(hero)->awaiting);
     T_ASSERT(hero->s.renderfx & RF_HIDDEN);
 }

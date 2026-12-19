@@ -74,6 +74,13 @@ static bool crypt_fiend_burrow_types(edict_t const *unit, uint32_t hint, uint32_
     return true;
 }
 
+/* Its flag is Permanent Invisibility's, which answers most units at once; only the types tell the two apart. */
+bool S_UnitIsBurrowed(edict_t const *unit) {
+    uint32_t burrowed;
+    return unit && (unit->runtime.flags & UNIT_BALANCE_PERMANENT_INVISIBLE) &&
+        crypt_fiend_burrow_types(unit, 0, NULL, NULL, &burrowed) && unit->class_id == burrowed;
+}
+
 /* The fiend takes its other type at the morph's end (A_MORPH_END, #1670), in place, standing in that form. */
 static bool crypt_fiend_burrow_turn(edict_t *unit, uint32_t hint) {
     uint32_t normal, burrowed, target;

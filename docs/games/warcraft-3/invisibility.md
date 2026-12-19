@@ -93,7 +93,7 @@ in that callback trace cannot establish that the ward died.
 ### How translucent the owner sees it
 
 `G_UnitTint` in `world/unit_tint.c` multiplies the authored alpha by 0.5 for every player who sees the unit: the
-owner, allies sharing vision and an enemy who detects it. A byte of 255 becomes 128 and 201 becomes 101, with the original vertex colour left in unit state.
+owner, allies sharing vision and an enemy who detects it. The alpha is 128 whatever a script set, and [the script's alpha ends there](unit-vertex-color.md#script-colours-and-states). A burrowed Crypt Fiend is drawn whole.
 The portrait has the same tint, and Shadow Meld and Banish end at the same half
 ([measured](unit-vertex-color.md#faded-units-and-their-portraits), with how long each fade takes).
 1.29.2 showed a Shade's player an enemy Footman with `Apiv` at half as well (`tint-order.j`, #2989); until #2990 a

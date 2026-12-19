@@ -1,9 +1,10 @@
 #ifdef BZ_TESTS
-/* The body of a friendly invisible unit matches a 128/255 vertex-alpha control in 1.29.2 (#2335). */
+/* The body of a friendly invisible unit matches a 128/255 vertex-alpha control in 1.29.2 (#2335), also when a script
+ * gave it another alpha (tint-order.j, #2989: 64 and 0 both show at half). */
 #include "test.h"
 #include "t_utils.h"
 
-TEST(wc3_invisible_owner_alpha, permanent_invisibility_halves_the_authored_tint) {
+TEST(wc3_invisible_owner_alpha, permanent_invisibility_is_half_whatever_the_script_set) {
     uint8_t bytes[128];
     uint16_t header, count, number;
     color32_t tint;
@@ -26,7 +27,7 @@ TEST(wc3_invisible_owner_alpha, permanent_invisibility_halves_the_authored_tint)
     G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET, true);
     unit->vertex_color = MAKE(color32_t, 210, 180, 150, 255);
     uint8_t const authored_alphas[] = { 255, 201 };
-    uint8_t const owner_alphas[] = { 128, 101 };
+    uint8_t const owner_alphas[] = { 128, 128 };
     FOR_LOOP(i, sizeof(authored_alphas)) {
         unit->vertex_color.a = authored_alphas[i];
         uint32_t size = G_WriteClientDatagram(view, bytes, sizeof(bytes));
