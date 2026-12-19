@@ -1648,7 +1648,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
  * an order to end, or a hold already that the order's publish would clear. 1.29.2's idle Demon Hunters, and one in a
  * fight it had taken on itself, acquired as before after Immolation (tsc8.j, tsc9.j); unimmolation kept a hold
  * (tsc4.j). */
-static bool unit_order_holds_acquire(edict_t const *self) {
+bool G_OrderHoldsAcquire(edict_t const *self) {
     return G_GetCurrentOrderId(self) || (self->orders && self->orders->acquire_held);
 }
 
@@ -1662,7 +1662,7 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
     abilityitem_t const item = S_AbilityItem(toggle);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
-    bool const on = S_ToggleOrderState(toggle, order) == 1, hold = unit_order_holds_acquire(self);
+    bool const on = S_ToggleOrderState(toggle, order) == 1, hold = G_OrderHoldsAcquire(self);
     if (!toggle) return ABILITY_ORDER_UNHANDLED;
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
         !S_AutocastOrder(self, toggle, on)) return ABILITY_ORDER_REJECTED; /* "innerfireon" unresearched too (#3096) */
@@ -1687,7 +1687,7 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
 
 /* An immediate order naming one of the unit's spells: a targetless cast, or one that picks its own target. */
 static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t spell_code) {
-    bool accepted, hold = unit_order_holds_acquire(self);
+    bool accepted, hold = G_OrderHoldsAcquire(self);
     if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf")) {
         fprintf(stderr,
                 "WC3_MISHA order unit=%u id=%.4s player=%u order=%s ability=%.4s mana=%.1f/%.1f\n",
@@ -1830,7 +1830,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     if (!strcmp(order, "autoharvestgold") ? harvest_auto_start_gold(self) :
         !strcmp(order, "autoharvestlumber") && harvest_auto_start_lumber(self)) {
         G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-        unit_publish_target_order(self, "harvest", self->goalentity, self->s.player);
+        unit_publish_target_order(self, "harvest", S_HarvestAutoGoal(self), self->s.player);
         return true;
     }
     return false;

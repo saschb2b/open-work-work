@@ -121,9 +121,11 @@ static bool unit_shut(edict_t *self) {
 }
 
 /* The order is over as it begins: its event reads it, then the unit stands with no current order. An upgrading
- * building takes one too and upgrades on (851973, order-bare.j). */
-static bool bare_order_stand(edict_t *self) {
+ * building takes one too and upgrades on (851973, order-bare.j). `hold`, G_OrderHoldsAcquire before the event: a unit
+ * that had an order attacks nobody by itself from then on, as after an instant cast (#1521). */
+static bool bare_order_stand(edict_t *self, bool hold) {
     if (!G_BuildingUpgradeActive(self)) order_stop(self);
+    if (hold) G_InitUnitOrders(self), self->orders->acquire_held = true;
     G_ClearActiveUnitOrder(self);
     G_EndCurrentOrder(self);
     return true;
@@ -133,9 +135,10 @@ static bool bare_order_stand(edict_t *self) {
  * once and then 852052 (order-bare.j). The other autocasts' orders have names (S_ToggleOrder). */
 static bool unit_corpse_switch(edict_t *self, uint32_t id) {
     uint32_t const code = S_ResolveAbilityAlias(self, MAKEFOURCC('A','m','e','l')).alias;
+    bool const hold = G_OrderHoldsAcquire(self);
     if (!code || !S_AutocastOrder(self, code, id == ORDER_ID_CORPSES_ON)) return false;
     G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
-    return bare_order_stand(self);
+    return bare_order_stand(self, hold);
 }
 
 bool G_TakeBareOrder(edict_t *self, uint32_t id) {
@@ -143,10 +146,11 @@ bool G_TakeBareOrder(edict_t *self, uint32_t id) {
     if (id == ORDER_ID_CORPSES_ON || id == ORDER_ID_CORPSES_OFF) return unit_corpse_switch(self, id);
     FOR_LOOP(i, sizeof(bare_orders) / sizeof(bare_orders[0])) {
         if (bare_orders[i].id != id || !bare_order_owned(self, bare_orders + i)) continue;
+        bool const hold = G_OrderHoldsAcquire(self);
         if (!G_CutChannelForOrder(self)) return false;
         G_ClearUnitOrderQueue(self);
         G_PublishIssuedImmediateOrder(self, id, self->s.player, G_OrderId2String(id));
-        return bare_order_stand(self);
+        return bare_order_stand(self, hold);
     }
     return false;
 }
@@ -161,9 +165,10 @@ bool G_TakeBareSpellOrder(edict_t *self, uint32_t code, cstring_t order) {
     if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
         return false;
     if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
+    bool const hold = G_OrderHoldsAcquire(self);
     G_ClearUnitOrderQueue(self);
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-    return bare_order_stand(self);
+    return bare_order_stand(self, hold);
 }
 
 static bool unit_takes_unload(edict_t *self) {
@@ -182,10 +187,11 @@ bareOrderResult_t G_NamelessTargetOrder(edict_t *self, uint32_t id, edict_t *tar
     if (!stands && id != ORDER_ID_AI_ATTACK && id != ORDER_ID_AI_MOVE) return BARE_ORDER_OTHER;
     if (!self || !target || target == self || !target->inuse || !(target->svflags & SVF_MONSTER) || M_IsDead(target) || unit_shut(self) ||
         (!unload && (self->aiflags & AI_IMMOBILE)) || !G_CutChannelForOrder(self)) return BARE_ORDER_REFUSED;
+    bool const hold = G_OrderHoldsAcquire(self);
     G_ClearUnitOrderQueue(self);
     if (stands) {
         G_PublishIssuedTargetOrder(self, id, target, self->s.player, G_OrderId2String(id));
-        bare_order_stand(self);
+        bare_order_stand(self, hold);
         return BARE_ORDER_TAKEN;
     }
     bool const attack = id == ORDER_ID_AI_ATTACK && S_SpellIsEnemy(self, target) && S_OrderAttack(self, target);

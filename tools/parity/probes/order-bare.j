@@ -498,6 +498,50 @@ function Obr_Do takes integer i returns boolean
         call Obr_None(851978)
         call Obr_Again(851980)
         call Obr_Again(851986)
+    elseif i == 71 then
+        call Obr_Log("case fights, then 851973")
+        call Obr_Foe(-900.0)
+        call Obr_Make('hfoo')
+        call IssueTargetOrder(obr_unit, "attack", obr_foe)
+        set obr_log = ""
+        call Obr_None(851973)
+    elseif i == 72 then
+        call Obr_Log("case fights, then 851983")
+        call Obr_Foe(-900.0)
+        call Obr_Make('hfoo')
+        call IssueTargetOrder(obr_unit, "attack", obr_foe)
+        set obr_log = ""
+        call Obr_None(851983)
+    elseif i == 73 then
+        call Obr_Log("case fights, then 852460 own")
+        call Obr_Foe(-900.0)
+        call Obr_Make('hfoo')
+        set obr_own = CreateUnit(Player(0), 'hfoo', -1300.0, 0.0, 0.0)
+        call PauseUnit(obr_own, true)
+        call IssueTargetOrder(obr_unit, "attack", obr_foe)
+        set obr_log = ""
+        call Obr_Target(852460, obr_own)
+    elseif i == 74 then
+        call Obr_Log("case a Priest fights, then heal")
+        call Obr_Foe(-900.0)
+        call Obr_Make('hmpr')
+        call IssueImmediateOrder(obr_unit, "healoff")
+        call IssueTargetOrder(obr_unit, "attack", obr_foe)
+        set obr_log = ""
+        call Obr_None(852063)
+    elseif i == 75 then
+        call Obr_Log("case a Sorceress fights, then slow")
+        call Obr_Foe(-900.0)
+        call Obr_Make('hsor')
+        call IssueImmediateOrder(obr_unit, "slowoff")
+        call IssueTargetOrder(obr_unit, "attack", obr_foe)
+        set obr_log = ""
+        call Obr_None(852075)
+    elseif i == 76 then
+        call Obr_Log("case idle beside a foe, 851986")
+        call Obr_Foe(-900.0)
+        call Obr_Make('hfoo')
+        call Obr_None(851986)
     else
         return false
     endif

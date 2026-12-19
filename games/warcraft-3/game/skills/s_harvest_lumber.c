@@ -602,6 +602,13 @@ static bool harvest_auto_start(edict_t *self, returnResource_t resource) {
     return false;
 }
 
+/* The mine or tree an automatic harvest just began with, for its "harvest" order's target. Fix (#3096): a Wisp on its
+ * way into an Entangled Mine walks to a point beside it, and the event named that point: no target for a script. */
+edict_t *S_HarvestAutoGoal(edict_t const *worker) {
+    edict_t *mine = S_GoldMineOfWorker(worker);
+    return mine ? mine : worker->goalentity;
+}
+
 bool harvest_auto_start_gold(edict_t *self) {
     return harvest_auto_start(self, RETURN_RESOURCE_GOLD);
 }

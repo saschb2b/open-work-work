@@ -150,6 +150,24 @@ TEST(wc3_bare_orders, a_paused_or_dead_unit_refuses_them) {
     reset_entities();
 }
 
+/* Ordered to attack and then stopped so, a Footman stands beside its enemy (order-bare.j: no blow in 3 s); one that had
+ * no order fights on by itself. */
+TEST(wc3_bare_orders, a_fight_ended_so_is_not_taken_up_again) {
+    static UnitAbilities_t const none = { .abilList = "_" };
+    FOR_LOOP(ordered, 2) {
+        bor_begin();
+        edict_t *unit = bor_unit(MAKEFOURCC('h','f','o','o'), &none, 0, 0.0f);
+        edict_t *foe = bor_unit(MAKEFOURCC('h','f','o','o'), &none, 1, 90.0f);
+        unit->runtime.acquisition_range = 500.0f;
+        G_SetUnitFlag(foe, UNIT_FLAG_PAUSED, true);
+        if (ordered) T_ASSERT(G_IssueTargetOrderById(unit, 851983, foe));
+        bor_takes(unit, BOR_MOVE);
+        bor_run(60);
+        T_ASSERT(ordered ? foe->health.value == 400.0f : foe->health.value < 400.0f);
+    }
+    reset_entities();
+}
+
 /* A worker has the build menus, harvest and repair. */
 TEST(wc3_bare_orders, a_worker_takes_its_work_without_a_place) {
     static UnitAbilities_t const abilities = { .abilList = "Ahar,Arep" };

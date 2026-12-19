@@ -29,6 +29,9 @@ no event, and it goes on. Ours refused all of them, so a map's `IssueImmediateOr
 | a Tree of Life | `entangle` (852147), `entangleinstant` (852148), beside a Gold Mine too. Nothing is entangled |
 | an Archer | 852607 |
 
+A unit that had an order attacks nobody by itself afterwards, as [after an instant cast](instant-cast-acquire-hold.md): a
+Footman told to attack and then given `move`, without a target, stood beside its enemy. Ours took the fight up again.
+
 A Farm refuses all but 851973. An upgrading Town Hall takes the orders of a building and upgrades on. A paused or dead unit
 refuses them all. A target spell without a target is [the same](raise-dead.md#script-orders).
 
@@ -76,10 +79,13 @@ python3 tools/oww.py parity order-bare
 
 ## Still different
 
+- A stunned unit takes an order for after the stun in 1.29.2, and a paused one refuses all but `stop`
+  ([#3218](https://github.com/saschb2b/open-work-work/issues/3218), `held-orders.j`).
 - A Mortar Team's and Meat Wagon's `smart`, `attack` and `attackonce` at an enemy that stands too close
   ([#3082](https://github.com/saschb2b/open-work-work/issues/3082)).
 - A rooted Tree of Life takes 851970, `smart` and `attackground` at an enemy in 1.29.2 and does nothing with them. It
   refuses them here.
-- An empty Meat Wagon reads 852054 on after `unloadallcorpses`, here 0.
+- An empty Meat Wagon reads 852054 on after `unloadallcorpses`, here 0
+  ([#3215](https://github.com/saschb2b/open-work-work/issues/3215)).
 - An Acolyte finds no Haunted Mine a script made on open ground
   ([#3214](https://github.com/saschb2b/open-work-work/issues/3214)).
