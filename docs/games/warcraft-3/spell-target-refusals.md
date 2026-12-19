@@ -125,7 +125,8 @@ What 1.29.2's spells then do with a unit of a player only passive to, the same f
 only the map's neutral slots for neutral: Storm Bolt was refused and Healing Wave taken. The Allies dialog's Ally box
 switches the five ally flags together, so an ally made there stays one.
 
-Not measured at a player only passive to: Purge's slow, who gets a stolen buff, a dispel's damage to summons, and
+Starfall's waves fall at random, so one run of the probe need not show it on every owner. Not measured at a player only
+passive to: Purge's slow, who gets a stolen buff, a dispel's damage to summons, and
 Spell Shield. Tests: `python3 tools/oww.py test wc3-engine 'wc3_passive_only_targets.*'`.
 
 ## How the game does it

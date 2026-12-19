@@ -1,10 +1,10 @@
 /* s_target_side.c: the side words of a target list: enemy, friend, ally, player and neutral (#2931).
- * Measured in 1.29.2 by tools/parity/probes/alliance-words.j and alliance-spells.j (spell-target-refusals.md): the flags
- * the caster's player gives the owner decide, the owner's own do not count. Without ALLIANCE_PASSIVE the owner is an
- * enemy. With it and ALLIANCE_SHARED_SPELLS it is a friend, as every ally of a melee game or of Blizzard.j's allied
- * states is. With ALLIANCE_PASSIVE alone it is neutral, whatever else is shared, and so is Neutral Passive, whom every
- * player is only passive to. Ours read ALLIANCE_PASSIVE alone as friend and the map's neutral slots as neutral.
- * IsUnitAlly, IsUnitEnemy, attack orders and acquisition ask ALLIANCE_PASSIVE alone: S_SpellIsEnemy, S_SpellIsFriend. */
+ * Measured in 1.29.2 by tools/parity/probes/alliance-words.j and alliance-spells.j (spell-target-refusals.md). The
+ * flags the caster's player gives the owner decide, the owner's own do not count. Without ALLIANCE_PASSIVE the owner
+ * is an enemy. With it and ALLIANCE_SHARED_SPELLS it is a friend, as every ally of a melee game or of Blizzard.j's
+ * allied states is. With ALLIANCE_PASSIVE alone it is neutral, whatever else is shared, and so is Neutral Passive, whom
+ * every player is only passive to. Ours read ALLIANCE_PASSIVE alone as friend and the map's neutral slots as neutral.
+ * IsUnitAlly, IsUnitEnemy, attack orders and acquisition ask ALLIANCE_PASSIVE alone (S_SpellIsEnemy, S_SpellIsFriend). */
 #include "s_skills.h"
 
 #define SIDE_WORDS (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_ALLIES) | \
@@ -45,8 +45,10 @@ bool S_SharesSpells(edict_t const *caster, edict_t const *target) {
 }
 
 /* Whom a hostile area effect hurts: every enemy, and a neutral unit where the list names `neutral` or no side.
- * 1.29.2's Immolation, Impale, Drunken Haze, Thunder Clap and War Stomp hit a unit its player was only passive to;
- * Carrion Swarm, Shockwave, Breath of Fire, Frost Nova's ring and Chain Lightning's jumps did not and ask S_SpellIsEnemy. */
+ * 1.29.2's Immolation, Impale, Drunken Haze, Thunder Clap and War Stomp hit a unit its player was only passive to.
+ * Carrion Swarm, Shockwave, Breath of Fire, Frost Nova's ring and Chain Lightning's jumps did not: they ask
+ * S_SpellIsEnemy. */
 bool S_SpellHurtsSide(uint32_t code, edict_t *caster, edict_t *target) {
-    return S_SpellIsEnemy(caster, target) || (!S_SharesSpells(caster, target) && S_SpellAllowsSide(code, caster, target));
+    if (S_SpellIsEnemy(caster, target)) return true;
+    return !S_SharesSpells(caster, target) && S_SpellAllowsSide(code, caster, target);
 }

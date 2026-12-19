@@ -1044,7 +1044,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
         if (!frost_nova_current_unit(caster, caster_serial)) return;
     }
     /* The ring takes enemies alone, the aimed unit also a neutral one (alliance-spells.j). */
-    FILTER_EDICTS(target, (target == primary || S_SpellIsEnemy(caster, target)) && S_SpellAllowsTarget(spell->code, caster, target) &&
+    FILTER_EDICTS(target, (target == primary || S_SpellIsEnemy(caster, target)) &&
+                  S_SpellAllowsTarget(spell->code, caster, target) &&
                   S_SpellInArea(target, &center, radius)) {
         uint32_t const target_serial = target == primary ? primary_serial : target->serial;
         float damage = S_SpellData(spell->code, rank, 1);
