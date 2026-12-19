@@ -32,10 +32,11 @@ Movement-disabled units keep the requested point. A map that clears `umvt` write
 cell (`NULL` in a partial row) defaults to ground movement. `unit_movement_class` in `skills/s_move.c`
 used to treat both cases as foot movement ([probe batches K and M](unit-placement-cells.md#measured-in-1292)).
 
-`SP_SpawnUnit` sets `AI_IMMOBILE` even if the map kept a positive speed. `G_CanRepositionUnitAt` uses
-`M_UnitMoveDisabled` for `CreateUnit`, `SetUnitPosition` and `SetUnitPositionLoc`. A disabled unit has no
-collision domain unless it is a structure. `unit_collision_domains` checks `EF_BUILDING` first so a
-building still blocks ground and sea units alongside its static footprint.
+A type that kept its speed walks straight through everything ([empty unit fields](empty-unit-fields.md)), where it
+was locked in place until #2939. `G_CanRepositionUnitAt` uses `M_UnitMoveDisabled` for `CreateUnit`,
+`SetUnitPosition` and `SetUnitPositionLoc`. A disabled unit has no collision domain unless it is a structure.
+`unit_collision_domains` checks `EF_BUILDING` first so a building still blocks ground and sea units alongside its
+static footprint.
 
 Structures keep the requested point too. A rooted Ancient (Tree of Life, Ancient of War, ...) authors `foot` for its
 uprooted walk, so it is no movement-disabled row, but while rooted it carries `EF_BUILDING`

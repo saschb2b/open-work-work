@@ -31,8 +31,9 @@ static char const hms_unit_balance[] =
     "C;X1;Y3;K\"Edmm\"\nC;X2;K100\nC;X3;K0\nC;X4;K26\nC;X5;K20\nC;X6;K16\nC;X7;K2.4\nC;X8;K1.5\nC;X9;K2.1\nC;X10;K\"AGI\"\n"
     "E\n";
 static char const hms_unit_weapons[] =
-    "ID;PWXL;N;EBB;Y3;X2\nC;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\n"
-    "C;Y2;X1;K\"Edem\"\nC;Y2;X2;K1\nC;Y3;X1;K\"Edmm\"\nC;Y3;X2;K1\nE\n";
+    "ID;PWXL;N;EBB;Y3;X4\nC;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"dice1\"\nC;Y1;X4;K\"atkType1\"\n"
+    "C;Y2;X1;K\"Edem\"\nC;Y2;X2;K1\nC;Y2;X3;K1\nC;Y2;X4;K\"hero\"\n"
+    "C;Y3;X1;K\"Edmm\"\nC;Y3;X2;K1\nC;Y3;X3;K1\nC;Y3;X4;K\"hero\"\nE\n";
 static char const hms_profile[] = "[AEme]\nOrder=metamorphosis\n";
 #define HMS_TABLES 4 // the SLK tables the morph reads
 static char const *const hms_tables[HMS_TABLES] = { "AbilityData", "UnitUI", "UnitBalance", "UnitWeapons" };
@@ -56,6 +57,7 @@ static edict_t *hms_begin(hmsFix_t *fix) {
     T_ASSERT(G_TestPushAbilityConfig(hms_profile));
     hero = alloc_test_unit(MAKEFOURCC('E','d','e','m'), 0, 0);
     hero->s.player = 0;
+    G_BindEntityData(hero); /* the rows above, not alloc_test_unit's weaponless one */
     SP_SpawnUnit(hero);
     hero->spawn_time = G_Time(); hero->svflags |= SVF_MONSTER; hero->targtype = TARG_GROUND;
     hero->stand = unit_stand; hero->die = unit_die; unit_stand(hero);

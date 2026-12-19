@@ -20,13 +20,11 @@ The game log is `build/logs/retail.log`.
   `UI\war3skins.txt` names the minimap's models, and a UI model's GEOS vertices are its size in UI units
   ([camp discs](games/warcraft-3/minimap-markers.md#camp-discs-take-their-models-size)). Measure a shot only for what
   the engine computes. Three minimap colours were measured pixel by pixel before they were found in `MiscData.txt`.
-- **A new prefix draws 195 stock models at Medium detail.** They are in `War3_med.mpq` and `War3x_med.mpq`, archives
-  inside `War3.mpq` and `War3x.mpq`, under the same names as the High ones that we load. Among them are the Footman, the
-  Banshee and the Water Elemental, whose Medium legs are solid and whose High legs are see-through. So compare a stock
-  model with a copy of its file under another name in the probe map: that copy is always the High one. 1.29.2 takes the
-  setting from the prefix's `user.reg`, section `Software\\Blizzard Entertainment\\Warcraft III\\Video`,
-  `"modeldetail"=dword:00000002`. That value alone is ignored. The whole section as the game writes it works
-  ([#3027](https://github.com/saschb2b/open-work-work/issues/3027): the runner should write it).
+- **The command plays at High detail** ([#3027](https://github.com/saschb2b/open-work-work/issues/3027)). It gives a
+  prefix the registry section of 1.29.2's Video page before the game starts (`tools/oww_retail_video.py`). Without it
+  1.29.2 draws [195 stock models at Medium detail](#medium-models-in-runs-before-2026-12-19). A prefix that has the
+  section keeps its values, so a run can measure another detail: set `modeldetail` in its `user.reg`. The command says
+  so whenever the models are not the High ones.
 - **Never start Wine or Xvfb by hand** for a retail run: no `xvfb-run`, no `wine "Warcraft III.exe"` in a script of
   your own. On 2026-12-13 such scripts opened a Wine desktop on the owner's screen (Wine on `DISPLAY=:0`) and left
   thirteen Xvfb servers running for hours after the scripts that started them had gone.
@@ -53,6 +51,31 @@ The game log is `build/logs/retail.log`.
   left, 3 right, screen pixels; `tools/oww_clicks.py`). A probe sets up a scene, asks for the click, and logs what the
   player's order did: [a selection's move](games/warcraft-3/group-order-spread.md) is measured this way.
 - Arguments after `--` go to the game, for example `-- -nativefullscr`.
+
+## Medium models in runs before 2026-12-19
+
+Until #3027 every new prefix drew these 195 models from `War3_med.mpq` and `War3x_med.mpq`, archives inside `War3.mpq`
+and `War3x.mpq`. They have the names of the High ones that we load: the Footman, Archer, Grunt, Peasant, Peon, most
+Heroes and many creeps. All other settings were High already. If a value is missing from a section that exists, 1.29.2
+takes Medium for it, so the command writes the whole section.
+
+| What was read from a run | Can a Medium model have changed it? |
+|---|---|
+| Hits, damage, orders, events, positions | No. `combat-attacks.j` logs the same hits at Medium and High for its 21 attacker types. |
+| Sequence times | Rifleman Spell 1.433 s, High 1.267. Water Elemental Birth 0.9 s, High 1.067. Grunt Stand Ready 1 s, High 0.966. Flying Machine Attack Two and Death are longer at Medium. All others that both files have are equal. |
+| Art on attachment points | On the Headhunter (chest 101 and head 127 units off in the file), Tuskarr Spearman (weapon, 99), Wyvern Rider, Goblin Zeppelin, Flying Machine, Militia, Archmage and Tauren Chieftain (14 to 30). Witch Doctor, War Eagle, Priest and Gryphon Rider name some points otherwise. The rest are within 11 units. |
+| Clicks | Little: the mesh is coarser, the Blademaster has a box more and the Murgul Slave no collision shape at Medium. |
+| A model's look in a picture | Yes: fewer triangles, other layers and emitters. The Water Elemental's legs are solid at Medium and see-through at High. |
+
+Checked again at High on 2026-12-19:
+
+- The drawing order of see-through models (`world-overlap.j`, #2942) is the same. Its rule was measured on generated
+  models (`world-layers.py`).
+- The Banshee's glow stays under her robe (#2218). The colours of 1.29.2's Banshee in
+  [MDX materials](games/warcraft-3/mdx-materials.md#plane-0-under-the-blended-layers) are the Medium model's.
+
+The rules for opacity, tint, portraits and particles stand on generated models or on the same unit before and after a
+change. A retail picture of one of these units in an older pull request can show the Medium model.
 
 ## What stops what
 

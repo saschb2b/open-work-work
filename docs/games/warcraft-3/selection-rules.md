@@ -3,7 +3,8 @@
 What a click, a Shift-click and a drag box select, as Warcraft III 1.29.2 decides it. The client sends the units it
 hit; `G_SelectRules` in `games/warcraft-3/game/units/g_select_rules.c` decides the new selection the way retail does.
 The relationship, control and visibility tests it uses are in [Unit Selection And Control](selection-and-control.md);
-the 12/24 limit is in [Selection Limit](selection-limit.md).
+the 12/24 limit is in [Selection Limit](selection-limit.md), and items and barrels are in
+[Selecting Items And Destructables](widget-selection.md).
 
 ## The rules
 

@@ -1,0 +1,73 @@
+# The script of input-hover-label.j at 1024x768: the cursor rests on the thing, free and then with Move armed.
+wait 2
+move 900 300; console s1; wait 1; move 512 300; wait 0.6; shot s01; key m; wait 0.4; shot s01m; key Escape; wait 0.2
+move 900 300; console s2; wait 1; move 512 300; wait 0.6; shot s02; key m; wait 0.4; shot s02m; key Escape; wait 0.2
+move 900 300; console s3; wait 1; move 512 300; wait 0.6; shot s03; key m; wait 0.4; shot s03m; key Escape; wait 0.2
+move 900 300; console s4; wait 1; move 512 300; wait 0.6; shot s04; key m; wait 0.4; shot s04m; key Escape; wait 0.2
+move 900 300; console s5; wait 1; move 512 300; wait 0.6; shot s05; key m; wait 0.4; shot s05m; key Escape; wait 0.2
+move 900 300; console s6; wait 1; move 512 300; wait 0.6; shot s06; key m; wait 0.4; shot s06m; key Escape; wait 0.2
+move 900 300; console s7; wait 1; move 512 300; wait 0.6; shot s07; key m; wait 0.4; shot s07m; key Escape; wait 0.2
+move 900 300; console s8; wait 1; move 512 300; wait 0.6; shot s08; key m; wait 0.4; shot s08m; key Escape; wait 0.2
+move 900 300; console s9; wait 1; move 512 300; wait 0.6; shot s09; key m; wait 0.4; shot s09m; key Escape; wait 0.2
+move 900 300; console s10; wait 1; move 512 300; wait 0.6; shot s10; key m; wait 0.4; shot s10m; key Escape; wait 0.2
+move 900 300; console s11; wait 1; move 512 300; wait 0.6; shot s11; key m; wait 0.4; shot s11m; key Escape; wait 0.2
+move 900 300; console s12; wait 1; move 512 300; wait 0.6; shot s12; key m; wait 0.4; shot s12m; key Escape; wait 0.2
+move 900 300; console s13; wait 1; move 512 300; wait 0.6; shot s13; key m; wait 0.4; shot s13m; key Escape; wait 0.2
+move 900 300; console s14; wait 1; move 512 300; wait 0.6; shot s14; key m; wait 0.4; shot s14m; key Escape; wait 0.2
+move 900 300; console s15; wait 1; move 512 300; wait 0.6; shot s15; key m; wait 0.4; shot s15m; key Escape; wait 0.2
+move 900 300; console s16; wait 1; move 512 300; wait 0.6; shot s16; key m; wait 0.4; shot s16m; key Escape; wait 0.2
+move 900 300; console s17; wait 1; move 512 300; wait 0.6; shot s17; key m; wait 0.4; shot s17m; key Escape; wait 0.2
+move 900 300; console s18; wait 1; move 512 300; wait 0.6; shot s18; key m; wait 0.4; shot s18m; key Escape; wait 0.2
+move 900 300; console s19; wait 1; move 512 300; wait 0.6; shot s19; key m; wait 0.4; shot s19m; key Escape; wait 0.2
+move 900 300; console s20; wait 1; move 512 300; wait 0.6; shot s20; key m; wait 0.4; shot s20m; key Escape; wait 0.2
+move 900 300; console s21; wait 1; move 512 300; wait 0.6; shot s21; key m; wait 0.4; shot s21m; key Escape; wait 0.2
+move 900 300; console s22; wait 1; move 512 300; wait 0.6; shot s22; key m; wait 0.4; shot s22m; key Escape; wait 0.2
+move 900 300; console s23; wait 1; move 512 300; wait 0.6; shot s23; key m; wait 0.4; shot s23m; key Escape; wait 0.2
+move 900 300; console s24; wait 1; move 512 300; wait 0.6; shot s24; key m; wait 0.4; shot s24m; key Escape; wait 0.2
+move 900 300; console s25; wait 1; move 512 300; wait 0.6; shot s25; key m; wait 0.4; shot s25m; key Escape; wait 0.2
+move 900 300; console s26; wait 1; move 512 300; wait 0.6; shot s26; key m; wait 0.4; shot s26m; key Escape; wait 0.2
+move 900 300; console s27; wait 1; move 512 300; wait 0.6; shot s27; key m; wait 0.4; shot s27m; key Escape; wait 0.2
+move 900 300; console s28; wait 1; move 512 300; wait 0.6; shot s28; key m; wait 0.4; shot s28m; key Escape; wait 0.2
+move 900 300; console s29; wait 1; move 512 300; wait 0.6; shot s29; key m; wait 0.4; shot s29m; key Escape; wait 0.2
+move 900 300; console s30; wait 1; move 512 300; wait 0.6; shot s30; key m; wait 0.4; shot s30m; key Escape; wait 0.2
+move 900 300; console s31; wait 1; move 512 300; wait 0.6; shot s31; key m; wait 0.4; shot s31m; key Escape; wait 0.2
+move 900 300; console s32; wait 1; move 512 300; wait 0.6; shot s32; key m; wait 0.4; shot s32m; key Escape; wait 0.2
+move 900 300; console s33; wait 1; move 512 300; wait 0.6; shot s33; key m; wait 0.4; shot s33m; key Escape; wait 0.2
+move 900 300; console s34; wait 1; move 512 300; wait 0.6; shot s34; key m; wait 0.4; shot s34m; key Escape; wait 0.2
+move 900 300; console s35; wait 1; move 512 300; wait 0.6; shot s35; key m; wait 0.4; shot s35m; key Escape; wait 0.2
+move 900 300; console s36; wait 1; move 512 300; wait 0.6; shot s36; key m; wait 0.4; shot s36m; key Escape; wait 0.2
+move 900 300; console s37; wait 1; move 512 300; wait 0.6; shot s37; key m; wait 0.4; shot s37m; key Escape; wait 0.2
+move 900 300; console s38; wait 1; move 512 300; wait 0.6; shot s38; key m; wait 0.4; shot s38m; key Escape; wait 0.2
+move 900 300; console s39; wait 1; move 512 300; wait 0.6; shot s39; key m; wait 0.4; shot s39m; key Escape; wait 0.2
+move 900 300; console s40; wait 1; move 512 300; wait 0.6; shot s40; key m; wait 0.4; shot s40m; key Escape; wait 0.2
+move 900 300; console s41; wait 1; move 512 300; wait 0.6; shot s41; key m; wait 0.4; shot s41m; key Escape; wait 0.2
+move 900 300; console s42; wait 1; move 512 300; wait 0.6; shot s42; key m; wait 0.4; shot s42m; key Escape; wait 0.2
+move 900 300; console s43; wait 1; move 512 300; wait 0.6; shot s43; key m; wait 0.4; shot s43m; key Escape; wait 0.2
+move 900 300; console s44; wait 1; move 512 300; wait 0.6; shot s44; key m; wait 0.4; shot s44m; key Escape; wait 0.2
+move 900 300; console s45; wait 1; move 512 300; wait 0.6; shot s45; key m; wait 0.4; shot s45m; key Escape; wait 0.2
+move 900 300; console s46; wait 1; move 512 300; wait 0.6; shot s46; key m; wait 0.4; shot s46m; key Escape; wait 0.2
+move 900 300; console s47; wait 1; move 512 300; wait 0.6; shot s47; key m; wait 0.4; shot s47m; key Escape; wait 0.2
+move 900 300; console s48; wait 1; move 512 300; wait 0.6; shot s48; key m; wait 0.4; shot s48m; key Escape; wait 0.2
+move 900 300; console s49; wait 1; move 512 300; wait 0.6; shot s49; key m; wait 0.4; shot s49m; key Escape; wait 0.2
+move 900 300; console s50; wait 1; move 512 300; wait 0.6; shot s50; key m; wait 0.4; shot s50m; key Escape; wait 0.2
+move 900 300; console s51; wait 1; move 512 300; wait 0.6; shot s51; key m; wait 0.4; shot s51m; key Escape; wait 0.2
+move 900 300; console s52; wait 1; move 512 300; wait 0.6; shot s52; key m; wait 0.4; shot s52m; key Escape; wait 0.2
+move 900 300; console s53; wait 1; move 512 300; wait 0.6; shot s53; key m; wait 0.4; shot s53m; key Escape; wait 0.2
+move 900 300; console s54; wait 1; move 512 300; wait 0.6; shot s54; key m; wait 0.4; shot s54m; key Escape; wait 0.2
+move 900 300; console s55; wait 1; move 512 300; wait 0.6; shot s55; key m; wait 0.4; shot s55m; key Escape; wait 0.2
+move 900 300; console s56; wait 1; move 512 300; wait 0.6; shot s56; key m; wait 0.4; shot s56m; key Escape; wait 0.2
+move 900 300; console s57; wait 1; move 512 300; wait 0.6; shot s57; key m; wait 0.4; shot s57m; key Escape; wait 0.2
+move 900 300; console s58; wait 1; move 512 300; wait 0.6; shot s58; key m; wait 0.4; shot s58m; key Escape; wait 0.2
+move 900 300; console s59; wait 1; move 512 300; wait 0.6; shot s59; key m; wait 0.4; shot s59m; key Escape; wait 0.2
+move 900 300; console s60; wait 1; move 512 300; wait 0.6; shot s60
+move 900 300; console s61; wait 1; move 512 300; wait 0.6; shot s61
+move 900 300; console s62; wait 1; move 512 300; wait 0.6; shot s62
+move 900 500; wait 0.3; hold alt; wait 0.5; shot s62a; release alt
+move 900 300; console s63; wait 1; move 512 300; wait 0.6; shot s63
+move 900 300; console s64; wait 1; move 512 300; wait 0.6; shot s64
+move 900 300; console s65; wait 1; move 512 300; wait 0.6; shot s65
+move 900 300; console s66; wait 1; move 512 300; wait 0.6; shot s66
+move 900 300; console s67; wait 1; move 512 300; wait 0.6; shot s67
+move 900 300; console s68; wait 1; move 512 300; wait 0.6; shot s68
+move 900 300; console s69; wait 1; move 512 300; wait 0.6; shot s69
+move 900 300; console s70; wait 1; move 512 300; wait 0.6; shot s70

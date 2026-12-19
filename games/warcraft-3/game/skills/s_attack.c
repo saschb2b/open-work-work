@@ -236,7 +236,15 @@ uint32_t S_UnitWeaponsOn(edict_t const *attacker) {
         enabled = 2u;
     /* Stable Ancient forms use their authored AbilityData masks. */
     if (S_AncientHasRootAbility(attacker)) enabled = S_AncientAttackMask(attacker);
-    return enabled;
+    /* Fix (#2939): a slot without damage dice is no weapon (unit_attack_type): 1.29.2's Footman with ua1d 0 read Aatk
+     * 0 and acquisition range 0 and took an attack order as an attack-move (empty-unit-fields.j). It attacked here. */
+    return enabled & ((attacker->unit_state->attack1.type != ATK_NONE ? 1u : 0u) |
+                      (attacker->unit_state->attack2.type != ATK_NONE ? 2u : 0u));
+}
+
+/* Whether 1.29.2 gives the unit Attack: any slot with damage dice, also one weapsOn (uaen) leaves off. */
+bool S_UnitHasWeapon(edict_t const *ent) {
+    return ent->unit_state && (ent->unit_state->attack1.type != ATK_NONE || ent->unit_state->attack2.type != ATK_NONE);
 }
 
 /* Whether combat may use an attack slot now: the unit's weapsOn, less Cloud, an Ancient's Root/Unroot transition,
@@ -309,6 +317,12 @@ static UnitWeapon_t const *attack_weapon_row(edict_t const *ent, unitAttack_t co
     return atk == &ent->unit_state->attack2 ? &ent->data.UnitWeapons->attack2 : &ent->data.UnitWeapons->attack1;
 }
 
+/* A weapon whose type a map emptied. 1.29.2's swung, raised EVENT_UNIT_ATTACKED and never hit, from a Footman, a
+ * Rifleman and an Archer alike (empty-weapon-fields.j, #2939); it hit here. A row without the cell still hits. */
+static bool attack_weapon_dud(edict_t const *ent, unitAttack_t const *atk) {
+    return atk->weapon == WPN_NONE && ent->data.UnitWeapons && attack_weapon_row(ent, atk)->weaponType;
+}
+
 /* How far a line weapon (aline, mline) carries its damage on behind the unit it hit: the row's spillDistN plus the
  * owner's researched rasd, "Attack Spill Distance". The effect was not read at all: the Gryphon Rider's and the
  * Glaive Thrower's rows are 0 and Storm Hammers (Rhhb) and Impaling Bolt (Repb) are the whole 200, so neither ever
@@ -345,6 +359,7 @@ static vec2_t splash_intercept(edict_t *unit, vec3_t start, float speed) {
     return closing > 0 ? Vector2_mad(&pos, dist2 / closing, &velocity) : pos;
 }
 
+#define MISSILE_AT_ONCE 1000.0f // world units per ms; crosses any map in its launch step, for a weapon of missile speed 0 (#2939)
 #define SPLASH_STEP_MS 5 // ms; non-homing splash lands on the first flight step past its aim in 1.29.2
 
 /* At speed 1800, ranges 396 through 404 centred on 405, then 405 through 407 on 414. */
@@ -454,6 +469,9 @@ void fire_rocket(edict_t *ent, rocketDesc_t const *desc) {
         if (art && *art) rocket->s.model = G_RegisterModel(art);
         if (isfinite(speed) && speed > 0.0f) rocket->velocity = speed / 1000.0f;
     }
+    /* Fix (#2939): a weapon whose missile speed is 0 hits at its damage point, however far (empty-weapon-fields.j). Its
+     * missile never moved here. A speed of 1 does crawl in 1.29.2 too. */
+    if (rocket->velocity <= 0.0f) rocket->velocity = MISSILE_AT_ONCE;
     rocket->owner = ent;
     rocket->movetype = MOVETYPE_FLYMISSILE;
     G_StartProjectilePresentation(rocket);
@@ -1666,11 +1684,11 @@ static void fragmentation_shards(edict_t *attacker, vec2_t const *impact, uint32
 }
 
 /* Use the walker's position when the shot crossed its aim, not the end of its 100 ms move.
- * A fresh spawn has no previous position. A teleport is not a walk through the blast. */
+ * A teleport is not a walk through the blast. */
 static float splash_distance(edict_t *unit, vec2_t const *impact, bool fixed_splash, float part) {
     vec2_t pos = unit->s.origin2;
     if (part < 1 && unit->movement && unit->movement->nav_state == MOVE_NAV_MOVING &&
-        unit->old_origin.x != FLT_MAX && !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) {
+        !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) {
         float const step = Vector2_distance(&unit->old_origin, &pos);
         float const speed = MAX(game.constants.maxUnitSpeed, unit->data.UnitBalance->maxSpeed);
         if (step <= speed * FRAMETIME / 1000.0f) pos = Vector2_lerp(&unit->old_origin, &pos, part);
@@ -1889,8 +1907,9 @@ static void damage_target(edict_t *ent) {
     S_ArrowCastLaunch(ent);
     if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER) || !target->inuse || M_IsDead(target)) return;
     S_BlackArrowPrepareAttack(ent, target, &arrow_code, &arrow_level);
-    S_ResolveAttackHitTyped(ent, target, MAKE(attackHit_t, .raw = attack_launch_damage(ent),
-        .atk = ACTIVE_ATTACK(ent)->type, .arrow_code = arrow_code, .arrow_level = arrow_level));
+    if (!attack_weapon_dud(ent, ACTIVE_ATTACK(ent)))
+        S_ResolveAttackHitTyped(ent, target, MAKE(attackHit_t, .raw = attack_launch_damage(ent),
+            .atk = ACTIVE_ATTACK(ent)->type, .arrow_code = arrow_code, .arrow_level = arrow_level));
     if (!ent->inuse || (ent->svflags & SVF_DEADMONSTER)) return;
     /* Count committed weapon swings, not issued orders or approach frames.
      * Damage (including the final Siege strike) has been resolved before the
@@ -2133,6 +2152,9 @@ static void attack_set_cooldown(edict_t *ent, float seconds) {
  * chase hysteresis), or that plus RngBuff always (a melee swing whose hit is still pending, #1149). */
 typedef enum { ATTACK_REACH_BASE, ATTACK_REACH_COOLDOWN, ATTACK_REACH_SWING } attackReach_t;
 
+#define ATTACK_REACH_MIN 32.0f // world units, one pathing cell; the least reach between collision edges 1.29.2 showed (attack-range-0.j)
+static bool attack_pressed_on(edict_t const *ent, edict_t const *target, float gap, vec2_t const *at);
+
 /* Centralize attack-range geometry so buffered cooldown range and true firing
  * range share the same footprint/minimum-range-independent distance contract. */
 static bool attack_target_out_of_range_at(edict_t const *ent, edict_t const *target, attackReach_t reach, vec2_t const *at) {
@@ -2148,11 +2170,23 @@ static bool attack_target_out_of_range_at(edict_t const *ent, edict_t const *tar
     range = ensnare_range > 0.0f ? ensnare_range : MAX(attack->range, S_ArrowCastRange(ent));
     if (ensnare_range <= 0.0f && (reach == ATTACK_REACH_SWING || (reach == ATTACK_REACH_COOLDOWN && attack_is_cooling_down(ent))))
         range += MAX(0.0f, attack->rangeBuffer);
-    return attack_target_distance(ent, target, at) > range;
+    float const gap = attack_target_distance(ent, target, at);
+    return gap > range && !(range < ATTACK_REACH_MIN * 2.0f && attack_pressed_on(ent, target, gap, at));
 }
 
 static bool attack_target_out_of_range_for_mode(edict_t const *ent, edict_t const *target, attackReach_t reach) {
     return !ent || attack_target_out_of_range_at(ent, target, reach, &ent->s.origin2);
+}
+
+/* Fix (#2939): however short its range, a weapon reaches a target 32 from its collision edge, and one whose square of
+ * pathing cells its own touches. 1.29.2's Footman of range 0 to 30 hit another from 91 between centres (collision 31
+ * each), a Rifleman (32) from 107 and 113, a Peasant from 80, a Footman a tower from 131 (attack-range-0.j). One of
+ * range 0 walked round its target here and never hit. */
+static bool attack_pressed_on(edict_t const *ent, edict_t const *target, float gap, vec2_t const *at) {
+    if (gap <= ATTACK_REACH_MIN) return true;
+    if (gap > ATTACK_REACH_MIN * 2.0f || (target->svflags & SVF_MONSTER) == 0 || G_UnitIsStructure(target)) return false;
+    box2_t const own = G_FootprintBox(at, ent->collision), held = G_FootprintBox(&target->s.origin2, target->collision);
+    return own.min.x <= held.max.x && held.min.x <= own.max.x && own.min.y <= held.max.y && held.min.y <= own.max.y;
 }
 
 float S_AttackReachGap(edict_t const *ent, edict_t const *target) {
@@ -2216,7 +2250,7 @@ bool S_AttackTargetOutOfRange(edict_t *ent) { return attack_target_out_of_range(
 /* How far (radians) the attacker turns before it faces its target; 0 for one that never turns. */
 static float attack_target_off(edict_t const *ent) {
     edict_t const *target = ent->goalentity;
-    if (!target || !unit_canface(ent) || ent->data.UnitData->turnRate <= 0.0f) return 0.0f;
+    if (!target || !unit_canface(ent) || ent->unitinfo.TurnSpeed <= 0.0f) return 0.0f;
     vec2_t const dir = Vector2_sub(&target->s.origin2, &ent->s.origin2);
     return Vector2_len(&dir) <= 0.001f ? 0.0f : acosf(cosf(atan2f(dir.y, dir.x) - ent->facing));
 }

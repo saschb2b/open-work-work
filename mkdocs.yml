@@ -59,6 +59,7 @@ nav:
         - Economy And Unit Presentation: games/warcraft-3/economy-and-unit-presentation.md
         - Unit Selection And Control: games/warcraft-3/selection-and-control.md
         - Click And Box Selection Rules: games/warcraft-3/selection-rules.md
+        - Selecting Items And Destructables: games/warcraft-3/widget-selection.md
         - Pathfinding And Harvest Reachability: games/warcraft-3/pathfinding.md
         - Long Spawn Games: games/warcraft-3/long-spawn-games.md
         - Server Tick Budget: games/warcraft-3/server-tick.md
@@ -67,6 +68,7 @@ nav:
         - Using An Item From A Script: games/warcraft-3/script-item-use.md
         - What A Carried Item Aims At: games/warcraft-3/item-aims.md
         - What A Script May Aim A Spell At: games/warcraft-3/script-spell-aims.md
+        - The Label Over A Unit Under The Cursor: games/warcraft-3/hover-label.md
         - Random Item Natives: games/warcraft-3/random-item-natives.md
         - Breakable Destructables: games/warcraft-3/breakable-destructables.md
         - UI System: games/warcraft-3/architecture/ui.md

@@ -17,13 +17,13 @@ void free_slk_rows(slkTestData_t *rows);
 
 /* The Footman acquires within 500; the Peasant has no weapon. */
 static char const asf_weapons[] =
-    "ID;PWXL;N;EBB;Y3;X10\n"
+    "ID;PWXL;N;EBB;Y3;X11\n"
     "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"atkType1\"\n"
     "C;Y1;X5;K\"weapTp1\"\nC;Y1;X6;K\"dmgplus1\"\nC;Y1;X7;K\"rangeN1\"\nC;Y1;X8;K\"cool1\"\nC;Y1;X9;K\"acquire\"\n"
-    "C;Y1;X10;K\"dmgpt1\"\n"
+    "C;Y1;X10;K\"dmgpt1\"\nC;Y1;X11;K\"dice1\"\n"
     "C;Y2;X1;K\"hpea\"\nC;Y2;X2;K0\nC;Y2;X3;K\"_\"\nC;Y2;X4;K\"normal\"\nC;Y2;X5;K\"_\"\n"
     "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K1\nC;Y3;X3;K\"ground,structure,debris,item,ward\"\nC;Y3;X4;K\"normal\"\n"
-    "C;Y3;X5;K\"normal\"\nC;Y3;X6;K1\nC;Y3;X7;K90\nC;Y3;X8;K1.0\nC;Y3;X9;K500\nC;Y3;X10;K0.3\nE\n";
+    "C;Y3;X5;K\"normal\"\nC;Y3;X6;K1\nC;Y3;X7;K90\nC;Y3;X8;K1.0\nC;Y3;X9;K500\nC;Y3;X10;K0.3\nC;Y3;X11;K1\nE\n";
 static char const asf_data[] =
     "ID;PWXL;N;EBB;Y3;X3\n"
     "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"

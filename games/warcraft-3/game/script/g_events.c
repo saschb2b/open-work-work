@@ -437,8 +437,6 @@ void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
                 if (!G_EventSubjectIsCurrent(evt)) break;
                 if (evt->range < 0.0f) break;
                 if (ent == evt->subject) {
-                    float const range_sq = evt->range * evt->range;
-
                     /* A unit-in-range event is symmetric for movement: the
                      * registered subject may approach a target.  The
                      * subject-side pass owns pairs where both units moved,
@@ -447,28 +445,15 @@ void G_TouchTriggers(edict_t *ent, regionWalk_t *walk) {
                         edict_t *target = globals.edicts + i;
                         if (!target->inuse || target == ent || !(target->svflags & SVF_MONSTER))
                             continue;
-                        float const old_dx = ent->old_origin.x - target->old_origin.x;
-                        float const old_dy = ent->old_origin.y - target->old_origin.y;
-                        float const new_dx = ent->s.origin2.x - target->s.origin2.x;
-                        float const new_dy = ent->s.origin2.y - target->s.origin2.y;
-                        float const old_distance_sq = old_dx * old_dx + old_dy * old_dy;
-                        float const new_distance_sq = new_dx * new_dx + new_dy * new_dy;
-                        if (old_distance_sq > range_sq && new_distance_sq <= range_sq) {
-                            G_PublishEventResponse(target, evt->type, evt);
-                        }
+                        if (G_InRangeEntered(ent, target, evt->range)) G_PublishEventResponse(target, evt->type, evt);
                     }
                 } else if (evt->subject) {
                     if (!(ent->svflags & SVF_MONSTER)) break;
                     edict_t const *subject = evt->subject;
-                    float const dx_before = subject->old_origin.x - ent->old_origin.x;
-                    float const dy_before = subject->old_origin.y - ent->old_origin.y;
-                    float const dx_after = subject->s.origin2.x - ent->s.origin2.x;
-                    float const dy_after = subject->s.origin2.y - ent->s.origin2.y;
-                    float const range_sq = evt->range * evt->range;
-                    float const before_sq = dx_before * dx_before + dy_before * dy_before;
-                    float const after_sq = dx_after * dx_after + dy_after * dy_after;
-                    if (memcmp(&subject->old_origin, &subject->s.origin2, sizeof(vec2_t)) == 0 &&
-                        before_sq > range_sq && after_sq <= range_sq)
+                    /* The subject's own pass has the pair when the subject moved or is new itself. */
+                    if (subject->arrival != ARRIVAL_RANGE_CHECK &&
+                        memcmp(&subject->old_origin, &subject->s.origin2, sizeof(vec2_t)) == 0 &&
+                        G_InRangeEntered(subject, ent, evt->range))
                         G_PublishEventResponse(ent, evt->type, evt);
                 }
                 break;
@@ -491,9 +476,7 @@ void G_UnitPositionChanged(edict_t *ent, vec2_t const *old_position) {
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f))))
         CM_BakeStaticObstacles();
-    ent->old_origin = *old_position;
-    G_TouchTriggers(ent, NULL);
-    ent->old_origin = ent->s.origin2;
+    G_UnitCrossed(ent, old_position);
     if (ent->inuse) ent->reposition_pending = true;
 }
 
@@ -518,61 +501,13 @@ static void G_SettleRepositionedUnit(edict_t *ent) {
     gi.LinkEntity(ent);
 }
 
-/* A new unit counts as entering the regions it appears in, so map-wide "unit enters playable area"
- * triggers see units created during play. old_origin starts at the map centre, which hid
- * the crossing. Evaluated on the next simulation step, after the sale events are queued. */
-void G_UnitEnteredWorld(edict_t *ent) {
-    if (ent && ent->inuse) ent->enter_world_pending = true;
-}
-
-/* Retail CreateUnit evaluates matching EVENT_GAME_ENTER_REGION filters before returning so UnitIndexer-style
- * scripts set GetUnitUserData(u) immediately, and queues the triggers that pass. Setting old_origin here
- * prevents G_RunEntities from replaying the crossing. */
-void G_UnitEnteredWorldNow(edict_t *ent) {
-    uint32_t registry_high_water, spawn_time;
-    if (!ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) return;
-    ent->old_origin = ent->s.origin2;
-    ent->enter_world_pending = false;
-    if (!level.vm) return;
-    registry_high_water = G_EventRegistryHighWater();
-    spawn_time = ent->spawn_time;
-    for (uint32_t word = 0; word < (registry_high_water + 63) / 64; ++word) {
-        uint64_t touch_events = level.events.touch_trigger_mask[word];
-        while (touch_events) {
-            uint32_t const event_index = word * 64 + (uint32_t)__builtin_ctzll(touch_events);
-            event_t *evt = &level.events.handlers[event_index];
-            handle_t event_handle, region_handle;
-            region_t *region;
-            touch_events &= touch_events - 1;
-            if (!evt->inuse || evt->type != EVENT_GAME_ENTER_REGION) continue;
-            event_handle = G_EventHandle(evt);
-            region_handle = evt->region;
-            region = G_RegionFromHandle(evt->region);
-            if (region && G_RegionContains(region, &ent->s.origin2) &&
-                jass_evaluateeventfilter(level.vm, evt->filter, ent) &&
-                ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
-                G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
-            {
-                /* Only the filter runs inside CreateUnit; 1.29.2 runs the trigger's condition and actions on the
-                 * event pass after the script (#1275, probe create-unit-enter.j). They ran here before. */
-                G_PublishEventResponse(ent, EVENT_GAME_ENTER_REGION, evt);
-            }
-            if (!ent->inuse || ent->spawn_time != spawn_time || G_IsDeferredFree(ent)) return;
-        }
-    }
-}
-
 void G_RunEntities(void) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
         if (!ent->inuse) continue; /* freed edicts are memset and never re-sent; skip the per-frame clear */
         if (ent->reposition_pending) G_SettleRepositionedUnit(ent);
-        if (ent->enter_world_pending) {
-            ent->enter_world_pending = false;
-            ent->old_origin = (vec2_t){ FLT_MAX, FLT_MAX };
-        } else {
-            ent->old_origin = ent->s.origin2;
-        }
+        ent->old_origin = ent->s.origin2;
+        ent->arrival = G_NextArrival(ent->arrival);
         if (ent->sound && ent->sound->pending) {
             G_PlaySound(NULL, ent, CHAN_VOICE | CHAN_OWNER | CHAN_RELIABLE, ent->sound->pending,
                      G_SoundIndexVolume(ent->sound->pending), 0.0f, 0.0f);
@@ -599,8 +534,11 @@ void G_RunEntities(void) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts+i;
         if (!ent->inuse) continue;
+        /* A new unit nobody told of (a Hippogryph Rider, a Rune of Rebirth's) enters in the frame it was made. A
+         * trainee is made when it is queued here, and waits for ShowTrainedUnit. */
+        if (!G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) G_UnitEnteredWorld(ent);
         if (!G_UnitIsWorldActive(ent)) continue;
-        if (!memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t)))
+        if (ent->arrival != ARRIVAL_RANGE_CHECK && !memcmp(&ent->old_origin, &ent->s.origin2, sizeof(vec2_t)))
             continue;
         G_TouchTriggers(ent, &walk);
     }
@@ -618,17 +556,23 @@ bool G_HasPendingDeathEvent(edict_t const *ent) {
 }
 
 static bool events_running;
-/* Region-enter events a G_RunEventsNow pass held back, queued again when it ends: 1.29.2 ran a CreateUnit unit's enter
- * condition and actions after the script (#1275) while the same unit's order triggers ran inside CreateUnit (#1256). */
+/* Region events a G_RunEventsNow pass held back, queued again when it ends: 1.29.2 ran a CreateUnit unit's enter
+ * condition and actions after the script (#1275) while the same unit's order triggers ran inside CreateUnit (#1256). A
+ * leave waits too: ReviveHero outside the region the Hero fell in ran it after the script (enter-while-away.j). So does
+ * a unit in range: it ran on the next look, also for a Hero ReviveHero put there (enter-in-range.j). */
 static gameEvent_t *events_held;
 static uint32_t events_held_count, events_held_max;
+
+static bool event_is_touch(EVENTTYPE type) {
+    return type == EVENT_GAME_ENTER_REGION || type == EVENT_GAME_LEAVE_REGION || type == EVENT_UNIT_IN_RANGE;
+}
 
 static bool events_hold(gameEvent_t const *evt) {
     if (events_held_count == events_held_max) {
         uint32_t const max = events_held_max ? events_held_max * 2 : 16;
         gameEvent_t *grown = realloc(events_held, max * sizeof(*grown));
         if (!grown) {
-            fprintf(stderr, "G_RunEventsNow: out of memory holding a region-enter event; its trigger runs now\n");
+            fprintf(stderr, "G_RunEventsNow: out of memory holding a region event; its trigger runs now\n");
             return false;
         }
         events_held = grown, events_held_max = max;
@@ -645,7 +589,8 @@ static void events_drain(uint32_t end) {
         /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
          * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
         gameEvent_t evt = *G_QueuedEvent(n);
-        if (events_now && evt.type == EVENT_GAME_ENTER_REGION && events_hold(&evt)) continue;
+        if (events_now && event_is_touch(evt.type) && events_hold(&evt)) continue;
+        if (G_ArrivalsLast(&evt)) continue;
         G_ExecuteEvent(&evt, n);
         *G_QueuedEvent(n) = evt;
         /* The unit-scoped event is published last of an order's two (G_PublishIssuedImmediateOrder). */

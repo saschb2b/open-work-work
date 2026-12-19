@@ -361,7 +361,7 @@ static heroabilitystatus_t *ensnare_status(edict_t *unit) {
 }
 
 static float ensnare_authored_height(edict_t const *unit) {
-    return unit && unit->data.UnitData ? unit->data.UnitData->moveHeight : 0.0f;
+    return unit && unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
 }
 
 /* Apply DataA/B land: zero DataA snaps; otherwise start at DataB (else current/authored). */
@@ -456,12 +456,12 @@ static void ensnare_restore_flight(edict_t *unit) {
     unit->targtype = TARG_AIR;
     snare = G_GetEnsnare(unit);
     if (snare && snare->phase == ENSNARE_HEIGHT_LAND && snare->adjust > 0.0f) {
-        snare->height = unit->data.UnitData->moveHeight;
+        snare->height = G_UnitFlyHeight(unit->data.UnitData);
         snare->start = G_Time();
         snare->phase = ENSNARE_HEIGHT_RISE;
         unit->unitinfo.FlyHeight = 0.0f;
     } else if ((!snare || snare->phase != ENSNARE_HEIGHT_RISE) && unit->unitinfo.FlyHeight <= 0.0f) {
-        unit->unitinfo.FlyHeight = unit->data.UnitData->moveHeight;
+        unit->unitinfo.FlyHeight = G_UnitFlyHeight(unit->data.UnitData);
     }
     M_CheckGround(unit);
 }

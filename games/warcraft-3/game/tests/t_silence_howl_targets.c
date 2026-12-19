@@ -24,6 +24,7 @@ static edict_t *sht_unit(uint32_t type, uint32_t player, float x) {
     unit->s.player = player;
     unit->svflags |= SVF_MONSTER;
     unit->targtype = TARG_GROUND;
+    unit->unit_state->attack1.type = ATK_NORMAL;
     return unit;
 }
 
@@ -84,6 +85,7 @@ TEST(wc3_silence_howl_targets, howl_requires_an_enabled_attack) {
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = SHT_HOWL, .level = 1);
     T_ASSERT(G_ActorRemoveSkill(disarmed, MAKEFOURCC('A', 'a', 't', 'k')));
     sheep->data.UnitWeapons = &no_weapons;
+    sheep->unit_state->attack1.type = ATK_NONE;
     T_ASSERT(unit_addstatus(disarmed, "Bkee", 1));
     T_ASSERT(S_CastNoTargetSpell(caster, SHT_HOWL));
     T_ASSERT(unit_findstatus(footman, howl_buff));

@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include "r_local.h"
 #include "r_game.h"
 
@@ -82,7 +83,20 @@ bool R_TraceEntity(viewDef_t const *viewdef, float x, float y, uint32_t *number)
     return false;
 }
 
+typedef struct {
+    float distance;
+    uint32_t number;
+} rectProp_t;
+
+static int R_CompareRectProps(void const *a, void const *b) {
+    rectProp_t const *left = a, *right = b;
+    if (left->distance != right->distance) return left->distance < right->distance ? -1 : 1;
+    return left->number < right->number ? -1 : left->number > right->number;
+}
+
 uint32_t R_EntitiesInRect(viewDef_t const *viewdef, rect_t const *rect, uint32_t max, uint32_t *array) {
+    static rectProp_t props[MAX_GAME_ENTITIES];
+    uint32_t nprops = 0;
     if (!viewdef || !rect || !array || max == 0) {
         return 0;
     }
@@ -95,12 +109,14 @@ uint32_t R_EntitiesInRect(viewDef_t const *viewdef, rect_t const *rect, uint32_t
         .w = MAX(a.x, b.x) - MIN(a.x, b.x),
         .h = MAX(a.y, b.y) - MIN(a.y, b.y),
     };
+    size2_t const window = R_GetWindowSize();
+    vec2_t const middle = { screen.x + screen.w * 0.5f, screen.y + screen.h * 0.5f };
     uint32_t count = 0;
     /* The result is a bounded candidate list, not an authoritative selection.
      * Order player units, allied units, other units, then props so scenery or
      * hostile/neutral units cannot crowd the player's force out before the
-     * server filters candidates. Props remain available for structures-only
-     * selection. */
+     * server filters candidates. Props come nearest to the middle of the box
+     * first, as a game may select one of them alone. */
     FOR_LOOP(pass, 4) {
         FOR_LOOP(i, viewdef->num_entities) {
             renderEntity_t const *ent = &viewdef->entities[i];
@@ -112,11 +128,17 @@ uint32_t R_EntitiesInRect(viewDef_t const *viewdef, rect_t const *rect, uint32_t
                 continue;
             }
             vec3_t const org = Matrix4_multiply_vector3(&viewdef->viewProjectionMatrix, &ent->origin);
-            if (Rect_contains(&screen, (vec2_t *)&org)) {
-                array[count++] = ent->number;
-                if (count >= max) return count;
+            if (!Rect_contains(&screen, (vec2_t *)&org)) continue;
+            if (pass == 3) {
+                float const dx = (org.x - middle.x) * window.width, dy = (org.y - middle.y) * window.height;
+                if (nprops < MAX_GAME_ENTITIES) props[nprops++] = (rectProp_t){ dx * dx + dy * dy, ent->number };
+                continue;
             }
+            array[count++] = ent->number;
+            if (count >= max) return count;
         }
     }
+    qsort(props, nprops, sizeof(*props), R_CompareRectProps);
+    for (uint32_t i = 0; i < nprops && count < max; i++) array[count++] = props[i].number;
     return count;
 }

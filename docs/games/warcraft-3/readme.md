@@ -107,6 +107,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Warcraft III Data Version History](data-version-history.md): selected units and ability changes added after the 1.07 TFT baseline.
 - [Terrain Deformation](terrain-deformation.md)
 - [Economy And Unit Presentation](economy-and-unit-presentation.md)
+- [The Label Over A Unit Under The Cursor](hover-label.md): who reads an owner, a name, a level or nothing.
 - [Harvest timing](harvest-timing.md)
 - [Haunted and Entangled Gold Mine income](haunted-and-entangled-mine-income.md): when an Acolyte's or a Wisp's gold
   comes in.
@@ -127,6 +128,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Chat cheat codes](chat-cheats.md): the codes a single-player game takes in chat, measured in 1.29.2
 - [Arrow key events](arrow-key-events.md): `EVENT_PLAYER_ARROW_*` for each press and release, measured in 1.29.2
 - [Click And Box Selection Rules](selection-rules.md)
+- [Selecting Items And Destructables](widget-selection.md)
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
@@ -172,6 +174,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Unit facing](unit-facing.md): the gameplay facing that turns at `turnRate` and the drawn facing `GetUnitFacing`
   reports, which follows it by the `orientInterp` curve decoded from 1.29.2.
 - [Turret heads](turret-heads.md): towers, wards and rooted Ancients turn their head to what they attack.
+- [Unit types with an empty or zero field](empty-unit-fields.md): what 1.29.2 makes of them, and Move as an ability.
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)

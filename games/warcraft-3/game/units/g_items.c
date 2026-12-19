@@ -5,6 +5,7 @@
 #include "units/inventory_size.h"
 #include "units/script_order.h"
 #include "units/stock.h"
+#include "common/w3_models.h"
 #include "core/g_footprint.h"
 
 /* Keep the native itemtype mapping in one table shared by GetItemType and the
@@ -194,7 +195,7 @@ void SP_SpawnItem(edict_t *self) {
     if (scale > 0) {
         self->s.scale = scale;
     }
-    self->s.radius = self->data.ItemData->selectionSize;
+    self->s.radius = W3_SelectionRadius(W3_MODEL_ITEMS, self->data.ItemData->selectionSize, 0.0f);
     self->s.shadow = G_LoadShadowTexture(Stb_IniCacheFind(&game.config.misc, "Misc", "ItemShadowFile"), false);
     self->s.shadow_rect = ShadowPackRect(
         G_MiscVectorValue("ItemShadowOffset", 0),

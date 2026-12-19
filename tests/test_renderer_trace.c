@@ -44,6 +44,28 @@ TEST(renderer_view, box_candidates_prioritize_player_and_allied_units) {
     FOR_LOOP(i, 4) T_EQ(selected[20 + i], 101 + i);
 }
 
+/* A game may take one prop of a box alone; 1.29.2 takes the one nearest to the box's middle (#3068). Every unit still
+ * comes before them, and the nearest props are the ones a short list keeps. */
+TEST(renderer_view, box_props_come_nearest_to_the_middle_first) {
+    static float const at[] = { -0.75f, 0.5f, 0.125f, -0.25f };
+    model_t model = { 0 };
+    renderEntity_t entities[5] = { 0 };
+    uint32_t selected[5] = { 0 };
+    viewDef_t view = { .entities = entities, .num_entities = 5, .viewport = { 0, 0, 1, 1 }, .player = 7 };
+    rect_t rect = { .x = 0, .y = 0, .w = 1024, .h = 768 };
+
+    Matrix4_identity(&view.viewProjectionMatrix);
+    FOR_LOOP(i, 4) entities[i] = (renderEntity_t){ .number = i + 1, .model = &model, .origin = { at[i], 0, 0 } };
+    entities[4] = (renderEntity_t){ .number = 9, .model = &model, .flags = RF_UNIT, .origin = { 0.9f, 0, 0 } };
+    T_EQ(R_EntitiesInRect(&view, &rect, 5, selected), 5);
+    T_ASSERT(selected[0] == 9 && selected[1] == 3 && selected[2] == 4 && selected[3] == 2 && selected[4] == 1);
+    T_EQ(R_EntitiesInRect(&view, &rect, 2, selected), 2);
+    T_ASSERT(selected[0] == 9 && selected[1] == 3);
+    rect = (rect_t){ .x = 0, .y = 0, .w = 600, .h = 768 }; /* the middle moves left, and two fall outside */
+    T_EQ(R_EntitiesInRect(&view, &rect, 5, selected), 3);
+    T_ASSERT(selected[0] == 4 && selected[1] == 1 && selected[2] == 3);
+}
+
 /* Exact snapshot terrain can change while the rendered target stays above a narrow depression. */
 TEST(renderer_view, pan_plane_uses_rendered_target) {
     viewDef_t view = { .viewport = { 0, 0.22f, 1, 0.76f }, .target = { 0, 0, 10 } };

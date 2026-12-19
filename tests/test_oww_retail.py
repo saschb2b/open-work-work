@@ -36,12 +36,14 @@ while True: time.sleep(1)
 # wine: `wineboot -i` makes the prefix; the game notes its DISPLAY, starts a detached desktop process that only
 # wineserver -k ends, writes the result FAKE_RESULT names (if any) and runs until it is killed.
 FAKE_WINE = """
-import os, subprocess, sys, time
+import os, shutil, subprocess, sys, time
 prefix = os.environ["WINEPREFIX"]
 if sys.argv[1] == "wineboot":
     for user in ("steamuser", "Public"):
         os.makedirs(os.path.join(prefix, "drive_c", "users", user, "Documents"), exist_ok=True)
+    open(os.path.join(prefix, "user.reg"), "w").write("WINE REGISTRY Version 2\\n\\n[Environment] 1\\n\\n")
     sys.exit(0)
+shutil.copy(os.path.join(prefix, "user.reg"), os.path.join(prefix, "reg-at-start"))
 open(os.path.join(prefix, "display"), "w").write(os.environ["DISPLAY"] + " " + os.environ.get("WAYLAND_DISPLAY", "-"))
 open(os.path.join(prefix, "pulse"), "w").write(os.environ.get("PULSE_SINK", "-"))
 open(os.path.join(prefix, "argv"), "w").write(" ".join(sys.argv[1:]))
@@ -234,6 +236,30 @@ class RetailRunTest(unittest.TestCase):
         self.assertEqual((oww_retail.RETAIL / "probe.txt").read_text(encoding="utf-8"), "PR measured 42")
         self.assertEqual(desktops and len(desktops), 1, "the fake game did not start its desktop process")
         self.assert_nothing_left(desktops)
+
+    def test_game_starts_with_high_models_at_the_size_of_the_screen(self):
+        os.environ["FAKE_RESULT"] = "probe.txt"
+        ok, text = oww_retail.run(str(self.map), result="probe.txt", timeout=30, prefix=str(self.prefix), size="1280x720")
+        self.assertTrue(ok, text)
+        reg = (self.prefix / "reg-at-start").read_text(encoding="utf-8")
+        for row in ('"modeldetail"=dword:00000002', '"reswidth"=dword:00000500', '"resheight"=dword:000002d0'):
+            self.assertIn(row, reg)
+        self.assertNotIn("detail", text)
+
+    def test_a_run_that_measures_medium_models_keeps_them_and_says_so(self):
+        os.environ["FAKE_RESULT"] = "probe.txt"
+        oww_retail.run(str(self.map), result="probe.txt", timeout=30, prefix=str(self.prefix))
+        reg = self.prefix / "user.reg"
+        reg.write_text(reg.read_text(encoding="utf-8").replace('"modeldetail"=dword:00000002', '"modeldetail"=dword:00000001'),
+                       encoding="utf-8")
+        ok, text = oww_retail.run(str(self.map), result="probe.txt", timeout=30, prefix=str(self.prefix))
+        self.assertTrue(ok, text)
+        self.assertIn("at Medium detail", text)
+
+    def test_runs_of_one_second_keep_their_shots_apart(self):
+        first, second = oww_retail.new_shots(), oww_retail.new_shots()
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.is_dir() and second.is_dir())
 
     def test_game_runs_on_its_own_display_never_wayland(self):
         oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
