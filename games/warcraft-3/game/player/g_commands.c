@@ -911,9 +911,12 @@ CLIENTCOMMAND(Select) {
         /* Fix (#2208): a target command took any entity number, seen or not; it takes what the player was sent. */
         if (entity_argc < 2 || !G_ParseEntityNumber(argv[1], &number) || !(target = G_ClickTarget(client, number))) return;
         client->menu.order_queued = queued;
+        client->menu.ground_click = false;
         accepted = client->menu.on_entity_selected(clent, target);
-        /* Retail 1.29.2 (#2797): a rejected entity click on a walkable bridge falls back to the traced deck point. */
-        if (!accepted && have_click_point && G_DestructableIsWalkable(target) && client->menu.on_location_selected)
+        /* Retail 1.29.2 (#2797): a rejected entity click on a walkable bridge falls back to the traced deck point, and
+         * one on what the command takes for ground (Move on a tree, #3004) to the ground under the cursor. */
+        if (!accepted && have_click_point && client->menu.on_location_selected &&
+            (client->menu.ground_click || G_DestructableIsWalkable(target)))
             accepted = client->menu.on_location_selected(clent, &click_point);
         client->menu.order_queued = false;
         /* Warsmash keeps a target command armed while Shift is held so the
@@ -1229,6 +1232,13 @@ CLIENTCOMMAND(Smart) {
             }
             if (queued && !G_DestructableAcceptsSmartAttack(ent, target)) continue;
         }
+        /* Behind Shift nothing asks the order's target yet, so a tree waited as one for a unit that gathers no wood and
+         * was dropped when its turn came: 1.29.2 walks to the click then too (#3004). */
+        if (queued && target->targtype == TARG_TREE && !S_HarvestGathers(ent, RETURN_RESOURCE_LUMBER) &&
+            G_SmartTreeWalk(ent, target, &walk)) {
+            walked = issued = true;
+            continue;
+        }
         if (G_IssueSmartWidgetClick(ent, target, queued, client->ps.number, &targeted)) {
             if (G_UnitHasRally(ent)) rallied = true;
             issued = true;
@@ -1243,7 +1253,7 @@ CLIENTCOMMAND(Smart) {
     if (!issued && have_click_point && G_DestructableIsWalkable(target)) {
         bool const old_queued = client->menu.order_queued;
         client->menu.order_queued = queued;
-        issued = move_selectlocation(clent, &click_point);
+        issued = S_MoveSmartClick(clent, &click_point);
         client->menu.order_queued = old_queued;
     }
     if (issued) {
@@ -1303,7 +1313,7 @@ CLIENTCOMMAND(SmartPoint) {
     if (non_rally) {
         bool const old_queued = client->menu.order_queued;
         client->menu.order_queued = queued;
-        if (move_selectlocation(clent, &loc)) issued = true;
+        if (S_MoveSmartClick(clent, &loc)) issued = true;
         client->menu.order_queued = old_queued;
     }
     if (rally || issued) {

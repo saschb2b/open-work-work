@@ -97,6 +97,9 @@ void order_patrol(edict_t *self, edict_t *b) {
     order_patrol_resume(self);
 }
 
+static bool patrol_selecttarget(edict_t *clent, edict_t *target) { return S_FollowClick(clent, target, "patrol"); }
+
+/* The issued point is the click, also where nobody can stand (1.29.2, #3004); each unit finds its own spot by it. */
 static bool patrol_selectlocation(edict_t *clent, vec2_t const *location) {
     bool any = false;
 
@@ -104,11 +107,7 @@ static bool patrol_selectlocation(edict_t *clent, vec2_t const *location) {
         if ((ent->aiflags & AI_IMMOBILE) || ent->data.UnitBalance->speed <= 0) {
             continue;
         }
-        vec2_t target = *location;
-        /* Fix (#2814): SetUnitPathing(u, false) keeps exact Patrol clicks over building footprints. */
-        if (!G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING))
-            CM_ClosestPathablePointForRadiusFlags(location, ent->collision, M_UnitStaticPathingFlags(ent), &target);
-        if (G_IssueUnitPointOrder(ent, "patrol", &target,
+        if (G_IssueUnitPointOrder(ent, "patrol", location,
                                   clent->client->menu.order_queued,
                                   clent->client->ps.number, 0.0f))
             any = true;
@@ -119,5 +118,7 @@ static bool patrol_selectlocation(edict_t *clent, vec2_t const *location) {
 
 BZ_COMMAND_PROC(AbilityPatrol) {
     UI_AddCancelButton(clent);
+    clent->client->menu.on_entity_selected = patrol_selecttarget;
     clent->client->menu.on_location_selected = patrol_selectlocation;
+    clent->client->menu.supports_order_queue = true; /* Shift keeps it behind the order running (1.29.2, #3004) */
 }

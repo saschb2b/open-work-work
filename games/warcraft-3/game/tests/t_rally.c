@@ -224,8 +224,9 @@ TEST(wc3_rally, explicit_smart_order_stops_at_building_footprint) {
     T_ASSERT(trained->goalentity == producer);
     trained->animation = &(animation_t){ .name = "stand", .interval = { 0, 300 } };
     trained->currentmove->think(trained);
-    T_ASSERT(trained->orders->follow_target == producer);
-    T_ASSERT(G_AnimationHasPrimary(trained->animation, "stand"));
+    T_NULL(trained->orders->follow_target); /* it has arrived: 1.29.2's order is over (follow-building.j, #3004) */
+    T_ASSERT(!G_UnitHasActiveOrder(trained));
+    T_ASSERT(Vector2_distance(&trained->s.origin2, &exit) < EPSILON);
 
     producer->pathtex = NULL;
     gi.MemFree(pathtex);

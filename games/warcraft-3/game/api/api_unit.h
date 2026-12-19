@@ -749,7 +749,13 @@ uint32_t GetUnitCurrentOrder(jass_t *j) {
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
     if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
-    return jass_pushinteger(j, whichUnit ? (int32_t)G_ScriptCurrentOrderId(whichUnit) : 0);
+    /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
+     * (input-order-events.j, stage 7, #3004). */
+    jassContext_t const *event = jass_getcontext(j);
+    uint32_t const order = whichUnit ? G_ScriptCurrentOrderId(whichUnit) : 0;
+    bool const issuing = event->unit == whichUnit && (event->eventType == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER ||
+                                                      event->eventType == EVENT_UNIT_ISSUED_POINT_ORDER);
+    return jass_pushinteger(j, (int32_t)(issuing && order == ORDER_ID_PATROLLING ? (uint32_t)event->eventValue : order));
 }
 uint32_t UnitInventorySize(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

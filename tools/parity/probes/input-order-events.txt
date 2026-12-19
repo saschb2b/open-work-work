@@ -1,0 +1,23 @@
+# The script of input-order-events.j at 1024x768: clicks on open ground beside the units, then the trees and the minimap.
+wait 2
+console s1; wait 1.2; rclick 300 250; wait 2.5
+console s2; wait 1.2; key m; wait 0.3; click 300 250; wait 2.5
+console s3; wait 1.2; rclick 300 250; wait 2.5
+console s4; wait 1.2; rclick 420 260; wait 0.3; hold shift; rclick 340 340; wait 0.3; rclick 300 250; release shift; wait 3
+console s5; wait 1.2; rclick 108 738; wait 2.5
+console s6; wait 1.2; key a; wait 0.3; click 300 250; wait 2.5
+console s7; wait 1.2; key p; wait 0.3; click 300 250; wait 2.5
+console s8; wait 1.2; rclick 40 470; wait 2.5
+console s9; wait 1.2; rclick 300 250; wait 0.5; rclick 300 250; wait 2
+console s10; wait 1.2; key s; wait 0.5; key h; wait 1.5
+console s11; wait 1.2; rclick 40 470; wait 2.5
+console s12; wait 1.2; rclick 595 285; wait 2.5
+console s13; wait 1.2; key m; wait 0.3; click 602 300; wait 2.5
+console s14; wait 1.2; key p; wait 0.3; click 602 300; wait 2.5
+console s15; wait 1.2; key a; wait 0.3; click 602 300; wait 2.5
+console s16; wait 1.2; rclick 602 300; wait 2.5
+console s17; wait 1.2; rclick 300 250; wait 2.5
+console s18; wait 1.2; rclick 420 260; wait 0.3; hold shift; rclick 300 250; release shift; wait 3
+console s19; wait 1.2; key m; wait 0.3; click 602 300; wait 2.5
+wait 1
+shot end
