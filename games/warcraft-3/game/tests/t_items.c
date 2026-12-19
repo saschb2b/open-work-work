@@ -3461,7 +3461,11 @@ TEST(wc3_items, perishable_success_consumes_charge_and_removes_at_zero) {
     T_ASSERT(item->inuse);
     T_EQ(G_GetItem(item)->charges, 1);
 
+    /* Its death's triggers read it before it goes (#2988). */
     G_ConsumeItemCharge(item);
+    T_ASSERT(item->inuse && G_ItemIsDead(item) && G_GetItem(item)->pending_use_removal);
+    G_RunEvents();
+    G_RunConsumedItemFrees();
     T_ASSERT(!item->inuse);
 }
 

@@ -211,6 +211,7 @@ void SP_SpawnItem(edict_t *self) {
     rec->in_world = true;
     rec->drop_id = 0;
     rec->charges = (uint32_t)MAX(0, (int32_t)(G_ItemData(self->class_id) ? G_ItemData(self->class_id)->uses : 0));
+    G_InitItemLife(self);
 }
 
 /* Reject other entity kinds before traversing optional state; callers can reuse the validated record. */
@@ -421,6 +422,8 @@ void G_SetItemCharges(edict_t *item, uint32_t charges) {
     if (rec->carrier) G_RefreshInventoryUI(rec->carrier);
 }
 
+static void G_RetainConsumedItemForUseEvent(edict_t *item);
+
 void G_ConsumeItemCharge(edict_t *item) {
     item_t *rec = G_ItemState(item);
     if (!rec || !item->data.ItemData || rec->charges == 0) return;
@@ -431,7 +434,8 @@ void G_ConsumeItemCharge(edict_t *item) {
      * copy immediately before final perishable removal. */
     if (rec->charges == 1 && item->data.ItemData->perishable) {
         rec->charges = 0;
-        G_RemoveItem(item);
+        G_EndItemLife(item, rec->carrier);
+        G_RetainConsumedItemForUseEvent(item);
         return;
     }
     G_SetItemCharges(item, rec->charges - 1);
@@ -466,9 +470,7 @@ static void G_RetainConsumedItemForUseEvent(edict_t *item) {
     rec->carrier = NULL;
     rec->inventory_slot = -1;
     rec->in_world = false;
-    rec->pending_use_removal = true;
-    item->s.renderfx |= RF_HIDDEN;
-    item->svflags |= SVF_NOCLIENT;
+    rec->pending_use_removal = true; /* out of a bag it is hidden already; off the ground its Death still shows */
     level.pending_consumed_item_cleanup = true;
 }
 
@@ -482,14 +484,6 @@ void G_CompleteItemUse(edict_t *unit, edict_t *item) {
     G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_USE_ITEM, item);
     G_PublishEventWithSource(unit, EVENT_UNIT_USE_ITEM, item);
 
-    /* A one-charge perishable has to leave gameplay immediately, but its JASS
-     * handle remains observable as GetManipulatedItem() until the queued event
-     * and any sleeping response action have released that event context. */
-    if (item->data.ItemData && rec->charges == 1 && item->data.ItemData->perishable) {
-        rec->charges = 0;
-        G_RetainConsumedItemForUseEvent(item);
-        return;
-    }
     G_ConsumeItemCharge(item);
 }
 
@@ -497,8 +491,8 @@ static bool G_ConsumedItemHasQueuedEvent(edict_t const *item) {
     if (!item) return false;
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
         gameEvent_t const *evt = G_QueuedEvent(i);
-        if (evt->source == item &&
-            (!evt->source_spawn_tracked || evt->source_spawn_time == item->spawn_time))
+        if (evt->edict == item || (evt->source == item &&
+            (!evt->source_spawn_tracked || evt->source_spawn_time == item->spawn_time)))
             return true;
     }
     return false;
@@ -511,7 +505,12 @@ void G_RunConsumedItemFrees(void) {
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *item = globals.edicts + i;
         item_t *rec = item->inuse && item->targtype == TARG_ITEM ? G_GetItem(item) : NULL;
-        if (!rec || !rec->pending_use_removal) continue;
+        if (!rec) continue;
+        if (G_RunItemDeath(item)) {
+            level.pending_consumed_item_cleanup = true;
+            continue;
+        }
+        if (!rec->pending_use_removal) continue;
         /* Auto-use leaves the authored charges readable through retained JASS values.
          * Final-charge inventory uses still finalize as soon as the event contexts drain. */
         if (G_ConsumedItemHasQueuedEvent(item) ||
@@ -559,7 +558,7 @@ static bool G_CanConsumePickupPowerup(edict_t *unit, edict_t *item) {
     return G_IsItem(item) && G_ItemTypeUsedOnAcquire(unit, item->class_id, item->data.ItemData);
 }
 
-bool G_CanPickupItem(edict_t *unit, edict_t *item) {
+static bool G_ItemCanBeHeld(edict_t *unit, edict_t *item) {
     item_t *rec = G_ItemState(item);
     if (!G_UnitIsWorldActive(unit) || G_IsDeferredFree(unit) || M_IsDead(unit) ||
         !rec || G_IsDeferredFree(item) ||
@@ -569,6 +568,10 @@ bool G_CanPickupItem(edict_t *unit, edict_t *item) {
     return rec->in_world && !rec->carrier && rec->inventory_slot == -1 &&
            !(item->s.renderfx & RF_HIDDEN) && !(item->svflags & SVF_NOCLIENT);
 }
+
+/* Only a script puts a dead item into a bag: 1.29.2 refuses the order (item-use-death.j) and takes UnitAddItem
+ * (item-life.j). */
+bool G_CanPickupItem(edict_t *unit, edict_t *item) { return !G_ItemIsDead(item) && G_ItemCanBeHeld(unit, item); }
 
 /* Genuine pickup and transfer make a slot newest. An empty slot may still have its old place in the order. */
 static void G_RecordInventoryPickup(inventory_t *inventory, uint32_t slot) {
@@ -582,7 +585,7 @@ static void G_RecordInventoryPickup(inventory_t *inventory, uint32_t slot) {
 
 bool G_AddItemToSlotInternal(edict_t *unit, edict_t *item, uint32_t slot, bool publish_event) {
     item_t *rec = G_GetItem(item);
-    if (slot >= G_InventoryCapacity(unit) || !G_CanPickupItem(unit, item) || G_InventoryItem(unit, slot)) {
+    if (slot >= G_InventoryCapacity(unit) || !G_ItemCanBeHeld(unit, item) || G_InventoryItem(unit, slot)) {
         return false;
     }
 
@@ -691,18 +694,28 @@ static bool G_IsAbilitylessPowerup(edict_t const *item) {
     return G_IsItem(item) && G_IsAbilitylessPowerupType(item->class_id, item->data.ItemData);
 }
 
-static void G_CompletePowerupUse(edict_t *unit, edict_t *item) {
+/* Fix (#2988): 1.29.2 reports a power-up's pickup, its death and its drop, and no use (item-death.j), and one off the
+ * ground plays its model's Death where it lay. Ours reported a use instead and took the item away at once. One bought
+ * never lies there: `seen` is false. */
+static void G_EndPowerup(edict_t *unit, edict_t *item, bool seen) {
+    if (!seen) {
+        item->s.renderfx |= RF_HIDDEN;
+        item->svflags |= SVF_NOCLIENT;
+    }
+    G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_PICKUP_ITEM, item);
+    G_PublishEventWithSource(unit, EVENT_UNIT_PICKUP_ITEM, item);
+    G_EndItemLife(item, unit);
+    G_RetainConsumedItemForUseEvent(item);
+}
+
+static void G_CompletePowerupUse(edict_t *unit, edict_t *item, bool seen) {
     /* Power-up effects can change Hero attributes without changing an
      * inventory slot or a charge count. Dirty the status panel after a rune
      * or tome pickup independently of the inventory refresh. */
     G_InvalidateUnitInfoPanel(unit);
-    G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_PICKUP_ITEM, item);
-    G_PublishEventWithSource(unit, EVENT_UNIT_PICKUP_ITEM, item);
-    G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_USE_ITEM, item);
-    G_PublishEventWithSource(unit, EVENT_UNIT_USE_ITEM, item);
     /* The used-up power-up keeps its authored charge: 1.29.2 reads GetItemCharges 1 for every tome after the pickup.
-     * Ours set it to 0 here, so pickup and use triggers read 0 (#1759). */
-    G_RetainConsumedItemForUseEvent(item);
+     * Ours set it to 0 here, so pickup triggers read 0 (#1759). */
+    G_EndPowerup(unit, item, seen);
 }
 
 /* Shop purchases reuse item pickup/powerup handling without queuing world ItemGet (PickUpItem.wav):
@@ -725,20 +738,17 @@ bool G_PickupItemEx(edict_t *unit, edict_t *item, bool play_pickup_sound) {
          * through the cast path only, which a powerup never takes, so pickups were silent (#756). */
         if (used) G_CastEffectSound(unit, powerup.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
         if (play_pickup_sound) G_QueueOwnerSoundAlias(unit, "ItemGet");
-        G_CompletePowerupUse(unit, item);
+        G_CompletePowerupUse(unit, item, play_pickup_sound);
         return true;
     }
     if (G_CanConsumePickupPowerup(unit, item) &&
         G_IsAbilitylessPowerup(item) && G_CanPickupItem(unit, item)) {
         G_InvalidateUnitInfoPanel(unit);
         if (play_pickup_sound) G_QueueOwnerSoundAlias(unit, "ItemGet");
-        G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_PICKUP_ITEM, item);
-        G_PublishEventWithSource(unit, EVENT_UNIT_PICKUP_ITEM, item);
         /* A quest powerup is consumed just once even without an ability.
-         * Retain its live handle for pickup-trigger callbacks, but do not
-         * fabricate a use-item event for an ability-less pickup. */
+         * Retain its live handle for pickup-trigger callbacks. */
         G_GetItem(item)->charges = 0;
-        G_RetainConsumedItemForUseEvent(item);
+        G_EndPowerup(unit, item, play_pickup_sound);
         return true;
     }
     slot = G_FindFreeInventorySlot(unit);
@@ -1232,6 +1242,28 @@ void G_RemoveItem(edict_t *item) {
     rec->inventory_slot = -1;
     rec->in_world = false;
     G_FreeEdict(item);
+}
+
+/* RemoveUnit's carrier reports the drop of every item it goes with, and none of their deaths, when it is taken at the
+ * frame's end (1.29.2, item-death.j). False once the bag is empty. */
+bool G_RemoveInventoryNow(edict_t *unit) {
+    bool held = false;
+    FOR_LOOP(slot, MAX_INVENTORY) {
+        edict_t *item = G_InventoryItem(unit, slot);
+        item_t const *rec = G_ItemState(item);
+        if (!rec || rec->carrier != unit) continue;
+        G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_DROP_ITEM, item);
+        G_PublishEventWithSource(unit, EVENT_UNIT_DROP_ITEM, item);
+        held = true;
+    }
+    if (!held) return false;
+    G_RunEventsNow();
+    FOR_LOOP(slot, MAX_INVENTORY) {
+        edict_t *item = G_InventoryItem(unit, slot);
+        item_t const *rec = G_ItemState(item);
+        if (rec && rec->carrier == unit) G_RemoveItem(item);
+    }
+    return true;
 }
 
 /* RemoveUnit is not a death drop: inventory objects carried by the retired

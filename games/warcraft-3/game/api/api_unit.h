@@ -793,6 +793,11 @@ uint32_t UnitDamageTarget(jass_t *j) {
     uint32_t const *atk = jass_checkhandle(j, 6, "attacktype"), *dtype = jass_checkhandle(j, 7, "damagetype");
     uint32_t const *wtype = jass_checkhandle(j, 8, "weapontype");
     if (!whichUnit || !target || amount <= 0.0f || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
+    if (G_IsItem(target)) { /* the whole amount, whatever its types, and true for a dead or an invulnerable one too */
+        G_DamageItem(target, amount);
+        G_RunEventsNow();
+        return jass_pushboolean(j, 1);
+    }
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
     scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
                                  .dtype = dtype ? *dtype : 0, .attack = attack };
@@ -1001,15 +1006,21 @@ uint32_t GetUnitPointValue(jass_t *j) {
 uint32_t GetUnitPointValueByType(jass_t *j) {
     return jass_pushinteger(j, G_UnitData((uint32_t)jass_checkinteger(j, 1))->points);
 }
+/* 1.29.2 runs the triggers of a script's pickup, use or drop before the native returns (item-death.j, item-life.j);
+ * ours ran them at the frame's end, after the script had gone on. */
+static uint32_t api_item_done(jass_t *j, bool done) {
+    G_RunEventsNow();
+    return jass_pushboolean(j, done);
+}
 uint32_t UnitAddItem(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *whichItem = jass_checkhandle(j, 2, "item");
     if (!whichUnit || !whichItem) return jass_pushboolean(j, false);
-    if (G_ItemAbilityScriptedReattach(whichUnit, whichItem)) return jass_pushboolean(j, true);
+    if (G_ItemAbilityScriptedReattach(whichUnit, whichItem)) return api_item_done(j, true);
     item_t const *rec = G_ItemState(whichItem);
     if (rec && !rec->in_world)
-        return jass_pushboolean(j, G_TransferCarriedItem(whichUnit, whichItem));
-    return jass_pushboolean(j, G_PickupItem(whichUnit, whichItem));
+        return api_item_done(j, G_TransferCarriedItem(whichUnit, whichItem));
+    return api_item_done(j, G_PickupItem(whichUnit, whichItem));
 }
 uint32_t UnitAddItemById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1017,6 +1028,7 @@ uint32_t UnitAddItemById(jass_t *j) {
     if (!whichUnit) return jass_pushnullhandle(j, "item");
     edict_t *item = SP_SpawnAtLocation(itemId, whichUnit->s.player, &whichUnit->s.origin2);
     if (item && G_PickupItem(whichUnit, item)) {
+        G_RunEventsNow();
         return jass_pushlighthandle(j, item, "item");
     } else {
         if (item) G_RemoveItem(item);
@@ -1032,11 +1044,17 @@ uint32_t UnitAddItemToSlotById(jass_t *j) {
     }
     edict_t *item = SP_SpawnAtLocation(itemId, whichUnit->s.player, &whichUnit->s.origin2);
     if (item && G_AddItemToSlot(whichUnit, item, (uint32_t)itemSlot)) {
-        return jass_pushboolean(j, true);
+        return api_item_done(j, true);
     } else {
         if (item) G_RemoveItem(item);
         return jass_pushboolean(j, false);
     }
+}
+/* 1.29.2 reports a script's drop too (item-life.j); ours said nothing. */
+static void api_item_dropped(edict_t *unit, edict_t *item) {
+    G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_DROP_ITEM, item);
+    G_PublishEventWithSource(unit, EVENT_UNIT_DROP_ITEM, item);
+    G_RunEventsNow();
 }
 uint32_t UnitRemoveItem(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1046,8 +1064,8 @@ uint32_t UnitRemoveItem(jass_t *j) {
     }
     FOR_LOOP(i, MAX_INVENTORY) {
         if (G_InventoryItem(whichUnit, i) == whichItem) {
-            if (!G_ItemAbilityScriptedRemove(whichUnit, whichItem))
-                G_DropItemAtScripted(whichUnit, i, &whichUnit->s.origin2);
+            if (!G_ItemAbilityScriptedRemove(whichUnit, whichItem) &&
+                G_DropItemAtScripted(whichUnit, i, &whichUnit->s.origin2)) api_item_dropped(whichUnit, whichItem);
             break;
         }
     }
@@ -1061,9 +1079,10 @@ uint32_t UnitRemoveItemFromSlot(jass_t *j) {
     }
     edict_t *item = G_InventoryItem(whichUnit, itemSlot);
     if (!item) return jass_pushnullhandle(j, "item");
-    if (!G_ItemAbilityScriptedRemove(whichUnit, item) &&
-        !G_DropItemAtScripted(whichUnit, (uint32_t)itemSlot, &whichUnit->s.origin2)) {
-        return jass_pushnullhandle(j, "item");
+    if (!G_ItemAbilityScriptedRemove(whichUnit, item)) {
+        if (!G_DropItemAtScripted(whichUnit, (uint32_t)itemSlot, &whichUnit->s.origin2))
+            return jass_pushnullhandle(j, "item");
+        api_item_dropped(whichUnit, item);
     }
     return jass_pushlighthandle(j, item, "item");
 }
@@ -1091,7 +1110,7 @@ uint32_t UnitItemInSlot(jass_t *j) {
  * stubs that returned false, so Monolith's computer ally never used its shard. */
 uint32_t UnitUseItem(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
-    return jass_pushboolean(j, G_ScriptUseItem(whichUnit, whichItem));
+    return api_item_done(j, G_ScriptUseItem(whichUnit, whichItem));
 }
 uint32_t UnitUseItemPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");

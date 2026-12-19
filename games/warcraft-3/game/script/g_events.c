@@ -321,10 +321,13 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
     edict_t *subject = evt->edict;
     bool misha_summon_event = false;
     bool result_event = evt->type == EVENT_PLAYER_VICTORY || evt->type == EVENT_PLAYER_DEFEAT;
-    /* KillUnit followed by RemoveUnit still owes death notifications while the corpse exists. */
+    /* KillUnit followed by RemoveUnit still owes death notifications while the corpse exists, and a removed carrier's
+     * drops come as it is taken (G_RemoveInventoryNow). */
+    bool const outlives = G_IsDeathEvent(evt->type) || evt->type == EVENT_UNIT_DROP_ITEM ||
+        evt->type == EVENT_PLAYER_UNIT_DROP_ITEM;
     if (evt->edict_spawn_tracked &&
         (!subject || !subject->inuse || subject->spawn_time != evt->edict_spawn_time ||
-         (!G_IsDeathEvent(evt->type) && G_IsDeferredFree(subject))))
+         (!outlives && G_IsDeferredFree(subject))))
         return;
     if (evt->source_spawn_tracked &&
         (!evt->source || !evt->source->inuse || evt->source->spawn_time != evt->source_spawn_time || G_IsDeferredFree(evt->source))) {

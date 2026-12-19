@@ -563,7 +563,7 @@ static bool attack_can_target_mask(edict_t const *attacker, edict_t const *targe
              (attacker->unit_state->attack2.targetsAllowed & G_TargetFlagForType(G_UnitTargetType(target))))))) return false;
     if (S_UnitIsHiddenFromPlayer(target, attacker->s.player)) return false;
     if (G_GetDestructable(target)) return G_DestructableCanBeAttackedBy(attacker, target);
-    if (M_IsDead((edict_t *)target)) return false;
+    if (G_IsItem(target) ? !G_ItemIsAttackable(target) : M_IsDead((edict_t *)target)) return false;
     flag = G_TargetFlagForType(G_UnitTargetType(target));
     /* A slot whose Magic attack the target's spell immunity stops does not make the target legal. */
     return flag && (((mask & 1u) && attacker->unit_state->attack1.type != ATK_NONE && (attacker->unit_state->attack1.targetsAllowed & flag) &&
@@ -580,8 +580,10 @@ bool S_AttackCanTarget(edict_t const *attacker, edict_t const *target) {
 
 /* Banish alone can turn an explicit physical attack into an attack-move (#1758).
  * A compatible magic slot keeps a unit order. Acquisition and retaliation still require a real hit.
- * So does a tree no enabled weapon lists, or one inside the minimum range (1.29.2, attack-tree-order.j, #3008). */
+ * So does a tree no enabled weapon lists, or one inside the minimum range (1.29.2, attack-tree-order.j, #3008), and
+ * an item the unit cannot hit for any reason, a dead or invulnerable one too (item-attack.j, #3025). */
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target) {
+    if (G_IsItem(target)) return !S_AttackCanTarget(attacker, target) || attack_target_too_close_for(attacker, target);
     if (G_GetDestructable(target))
         return target->targtype == TARG_TREE && G_DestructableIsAttackable(target) &&
             (!S_AttackCanTarget(attacker, target) || attack_target_too_close_for(attacker, target));
@@ -685,7 +687,7 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
 /* A computer's direct Attack finishes with 851974 after its backswing (#1737). Let the immediate order be current
  * in its callbacks, and keep a replacement order they issue. The home path publishes its own point-order sequence. */
 static bool attack_computer_order_ended(edict_t *attacker, edict_t const *target) {
-    if (!target || !target->inuse || !(target->s.flags & EF_UNIT) || !M_IsDead(target) ||
+    if (!target || !target->inuse || !((target->s.flags & EF_UNIT) || G_IsItem(target)) || !M_IsDead(target) ||
         attacker->unit_state->attack_target_spawn_time != target->spawn_time ||
         !attacker->orders->attack_ordered || G_GetIssuedOrderTarget(attacker) != target ||
         G_GetCurrentOrderId(attacker) != G_OrderId("attack")) return false;
@@ -1468,6 +1470,12 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     else
         damage *= 1.0f + status;
     float const reflected_roll = damage * hit->share;
+    /* An item takes the roll whole and answers no on-hit effect (1.29.2, item-attack.j, #3025). */
+    if (G_IsItem(target)) {
+        G_PlayCombatImpactSound(attacker, target);
+        G_DamageItem(target, reflected_roll);
+        return;
+    }
     weaponType_t const weapon = attack_profile(attacker, target)->weapon;
     abilityAliasRef_t breath = { 0 };
     damage = S_BlackArrowDamageForShot(hit->arrow_code, hit->arrow_level, damage);
@@ -2662,6 +2670,8 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
     if (!self || M_IsDead(self) || S_UnitIsCycloned(self) || S_GoldMineWorkerIsInside(self) ||
         !S_AttackCanTarget(self, target))
         return false;
+    /* Fix (#3025): 1.29.2's Guard Tower refused a unit and an item 900 away; ours took both and fired at neither. */
+    if ((self->aiflags & AI_IMMOBILE) && attack_target_out_of_range_for_mode(self, target, ATTACK_REACH_BASE)) return false;
     S_SpellCancelChannel(self);
     self->orders->attackmove_waypoint = NULL;
     self->orders->patrol_a = self->orders->patrol_b = self->orders->patrol_target = NULL;
@@ -2995,19 +3005,19 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {
 }
 
 bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
-    bool destructable = G_DestructableIsAttackable(target);
+    bool const scenery = G_DestructableIsAttackable(target) || G_IsItem(target);
     bool issued = false, aims = false;
 
     /* Explicit Attack may force-fire on friendly units and buildings.  Smart
      * right-click attack selection remains enemy-only. */
-    if (!destructable && (!S_SpellIsAliveTarget(target) ||
+    if (!scenery && (!S_SpellIsAliveTarget(target) ||
         (!S_SpellIsEnemy(ent, target) && !S_SpellIsFriend(ent, target)))) {
         return false;
     }
     FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, e)
-        aims |= e != target && !(destructable && S_AttackOrderUsesPoint(e, target));
+        aims |= e != target && !(scenery && S_AttackOrderUsesPoint(e, target));
     /* 1.29.2 attack-moves to the click when the unit clicked is the only one ordered (#3004) and when none ordered can
-     * attack the tree clicked (#3008). */
+     * attack the tree or the item clicked (#3008, #3025). */
     if (!aims) {
         ent->client->menu.ground_click = true;
         return false;
