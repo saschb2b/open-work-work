@@ -3767,7 +3767,7 @@ void G_PlayerColorNameAs(gameClient_t const *client, gameClient_t const *viewer,
 bool G_PauseReferee(gameClient_t const *client);
 bool G_RejoinPause(gameClient_t const *client, playerConnection_t state);
 bool G_PauseAllowed(gameClient_t const *client);
-bool G_PauseRefuses(edict_t const *ent, cstring_t command);
+bool G_PauseRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]);
 bool G_ControlRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]);
 void G_PauseGame(edict_t *ent);
 void G_ResumeGame(edict_t *ent);
