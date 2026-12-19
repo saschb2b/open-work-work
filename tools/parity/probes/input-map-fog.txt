@@ -1,0 +1,8 @@
+# The script of input-map-fog.j at 1024x768.
+wait 1; move 1000 700
+console s1; wait 1; shot s1
+console s2; wait 1; shot s2
+console s3; wait 1; shot s3
+console s4; wait 1; shot s4
+console s5; wait 1; shot s5
+console s6; wait 1; shot s6

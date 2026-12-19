@@ -3317,37 +3317,46 @@ TEST(wc3_environment_fog, reset_without_default_is_noop) {
     gi.configstring = old_configstring;
 }
 
-static cstring_t fog_roc_cvar(cstring_t name, cstring_t fallback) { return !strcmp(name, "fs_expansion") ? "0" : fallback; }
-static cstring_t fog_tft_cvar(cstring_t name, cstring_t fallback) { return !strcmp(name, "fs_expansion") ? "1" : fallback; }
-
-static void check_singleton_default_zfog(wc3EnvironmentFogState_t const *fog) {
+static void check_terrain_zfog(wc3EnvironmentFogState_t const *fog) {
     T_EQ(fog->style, WC3_ENV_FOG_LINEAR); /* authored 0 maps through +1 */
-    T_FEQ(fog->start, 20000.0f, 0.001f);
-    T_FEQ(fog->end, 50000.0f, 0.001f);
-    T_FEQ(fog->density, 0.0f, 0.001f);
-    T_FEQ(fog->color.x, 0.0f, 0.001f);
+    T_FEQ(fog->start, 3000.0f, 0.001f);
+    T_FEQ(fog->end, 5000.0f, 0.001f);
+    T_FEQ(fog->density, 0.5f, 0.001f);
+    T_FEQ(fog->color.x, 0.2f, 0.001f);
     T_FEQ(fog->color.y, 0.0f, 0.001f);
-    T_FEQ(fog->color.z, 0.0f, 0.001f);
+    T_FEQ(fog->color.z, 0.4f, 0.001f);
 }
 
-/* Retail [DefaultZFog] is a singleton; TFT index 1 never parses, so index 0 is the per-field fallback. */
-TEST(wc3_environment_fog, singleton_default_zfog_parses_under_both_editions) {
-    stbIniCache_t saved = game.config.misc, custom = { 0 };
-    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
-    wc3EnvironmentFogState_t fog;
+/* Regression (#3131): every map starts in UI\MiscData.txt's [TerrainZFog] and ResetTerrainFog goes back to it; the
+ * map's own war3map.w3i fog stays unread. Ours started clear and reset to [DefaultZFog], which no map shows. */
+TEST(wc3_environment_fog, a_map_starts_in_the_terrain_fog_row) {
+    stbIniCache_t const saved = game.config.misc;
+    void (*old_configstring)(uint32_t, cstring_t) = gi.configstring;
+    mapInfo_t const *old_info = level.mapinfo;
+    mapInfo_t info = { .fileFormat = 25, .flags = 0x2000, .fogStyle = 1, .fogStartZ = 500.0f, .fogEndZ = 4000.0f,
+                       .fogColor = { 255, 0, 0, 255 } };
 
-    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\DefaultZFog.txt"));
-    game.config.misc = custom;
-    gi.CvarString = fog_roc_cvar;
-    T_ASSERT(G_EnvironmentFogDefault(&fog));
-    check_singleton_default_zfog(&fog);
-    gi.CvarString = fog_tft_cvar;
-    T_ASSERT(G_EnvironmentFogDefault(&fog));
-    check_singleton_default_zfog(&fog);
+    memset(&game.config.misc, 0, sizeof(game.config.misc));
+    T_ASSERT(Stb_IniCacheLoad(&game.config.misc, "TestData\\TerrainZFog.txt"));
+    level.mapinfo = &info;
+    scene_fog_configstring_calls = 0;
+    gi.configstring = capture_scene_fog_configstring;
+    G_EnvironmentFogInitMap();
+    check_terrain_zfog(&level.environment_fog.active);
+    T_EQ(scene_fog_configstring_calls, 1);
+    T_STREQ(scene_fog_configstring_value, "1 3000 5000 0.5 0.200000003 0 0.400000006");
 
-    gi.CvarString = old_cvar;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call SetTerrainFogEx(2, 1.0, 2.0, 3.0, 0.4, 0.5, 0.6)\n"
+        "  call ResetTerrainFog()\n"
+        "endfunction\n"));
+    check_terrain_zfog(&level.environment_fog.active);
+
+    level.mapinfo = old_info;
+    gi.configstring = old_configstring;
+    Stb_IniCacheFree(&game.config.misc);
     game.config.misc = saved;
-    Stb_IniCacheFree(&custom);
 }
 
 TEST(wc3_environment_fog, invalid_extended_style_disables_scene_fog) {
