@@ -75,7 +75,8 @@ together when only the collision changes. The offset persists away from the cell
 Both positions give the same spans. The bottom is y 336 for even footprints and 328–329 for odd
 ones. Count pixels near the unit with G > 100 and G more than 42 above R and B.
 
-`CL_GamePositionModel` centres the render copy on the footprint. Its extra cell to the west and south
+`CL_GamePositionModel` (`WC3_PositionModel` in `common/build_grid.h`, which the game also uses for [art on the
+unit](ability-and-item-effects.md#size-and-place-on-a-unit)) centres the render copy on the footprint. Its extra cell to the west and south
 puts the centre half a cell in each direction from the interpolated position, without snapping it.
 `V_PositionEntity` applies this once per sample, including cached moving frames. Buildings, units above
 ground and water-supported rings keep their original positions. The snapshot still drives orders and
