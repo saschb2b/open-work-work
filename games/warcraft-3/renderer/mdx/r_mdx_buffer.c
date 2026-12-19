@@ -82,7 +82,7 @@ static void mdx_pack_vertices(mdxGeoset_t *geoset, vertex_t *vertices) {
                 matrixGroupSize = MAX_SKIN_BONES;
             }
             if (matrixGroupSize > geoset->num_matrices) {
-                matrixGroupSize = geoset->num_matrices;
+                matrixGroupSize = MAX(1, geoset->num_matrices); /* a group without bones keeps its one entry */
             }
             leftoversize = matrixGroupSize;
         }
@@ -92,15 +92,11 @@ static void mdx_pack_vertices(mdxGeoset_t *geoset, vertex_t *vertices) {
         uint8_t rawSkin[MAX_SKIN_BONES] = {0};
         uint8_t rawWeight[MAX_SKIN_BONES] = {0};
         memcpy(rawSkin, matrixGroup, MAX_SKIN_BONES);
-        if (matrixGroupCount == 1 && matrixGroup[0] == 0) {
-            rawWeight[0] = 255;
-        } else {
-            FOR_LOOP(matrixIndex, matrixGroupSize) {
-                uint8_t value = (float)leftover / (float)leftoversize;
-                rawWeight[matrixIndex] = value;
-                leftover = MAX(0, leftover - value);
-                leftoversize = MAX(1, leftoversize - 1);
-            }
+        FOR_LOOP(matrixIndex, matrixGroupSize) {
+            uint8_t value = (float)leftover / (float)leftoversize;
+            rawWeight[matrixIndex] = value;
+            leftover = MAX(0, leftover - value);
+            leftoversize = MAX(1, leftoversize - 1);
         }
         /* Insertion-sort top 4 (weight desc) into the 4-slot skin/boneWeight. */
         memset(vertices[vertex].skin, 0, 4);

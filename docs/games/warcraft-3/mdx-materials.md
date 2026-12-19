@@ -421,6 +421,53 @@ across instances on small `dt` jitter.
 
 Covered by `tests/test_renderer_tower_vfx_lights.inc`, `tests/test_renderer_prem.c`, and `tests/test_mdx_ui.c`.
 
+## Light on scaled and bent bones
+
+1.29.2 lights a shaded vertex with a normal it does not normalise (#3105). A vertex hangs on the bones of its matrix
+group; their matrices are averaged to M. What happens to the normal n depends on how many matrix groups the mesh (geoset)
+has:
+
+| Mesh | Normal | A bone at half its size | A bone at four times its size |
+|---|---|---|---|
+| one matrix group | inverse transpose of M, times n | 2 × the sunlight | 1/4 |
+| two or more | M times n | 1/2 | 4 × |
+
+- Only the sunlight scales. The ambient part stays, and the sum ends at 1 as always.
+- The scale counts along the normal: (1, 1, 4) quarters or quadruples the light of an upward normal, (4, 4, 1) leaves it.
+- Parent bones count, and so does the length of the normal in the file.
+- The model's own scale does not: `BlzSetSpecialEffectScale` with 0.5 and 4 left the colour as it was.
+- Two bones turned by 60 degrees to both sides halve M: a mesh of several groups gets half the sunlight there, one of one
+  group twice as much. So bent joints of units are darker than their limbs.
+- Two bones of scales 1 and 4: 2.5 times the sunlight with several groups, 0.4 times with one.
+- Billboarded bones (0x8) follow the same rule. Filter modes make no difference: shaded Additive layers are lit too.
+
+5,382 of the 8,738 stock meshes have one group. The Restoration effect (`AIreTarget.mdx`) shows the difference: its stars
+hang on 25 bones that grow to 33 times their size, so the night's blue light reaches full white and the stars keep the
+pink of their texture. Ours normalised every normal and drew them blue.
+
+`bone_normal` and `world_normal` in `sd_model` (`renderer/r_shader.c`) do this for single and instanced draws.
+`u_manyGroups` says which rule a mesh takes (`MDLX_DrawLayer`, `MDLX_InstanceDraw`). Enhanced lighting normalises the
+result for each pixel and keeps only its direction.
+
+A mesh with a single group of several bones also moved with the first of them alone, because `mdx_pack_vertices` took it for
+a mesh without bones. In the stock data that is the Goblin Tinker and the Mage Tower. 1.29.2 averages all bones of a group;
+ours stops at four (#3144).
+
+**Measured** at noon, midnight and 6 o'clock with squares of known colours on bones of known scales: every filter mode with
+normals in five directions, eight scales with one to 25 groups, pairs of turned and scaled bones, scaled parents and effects.
+All squares agree within 7 of 255 after the gamma of 1.29.2 (it shows 136 for 128). One cell of stage s8 (row 3, column 9)
+stays unread: 1.29.2 draws a stray square over it.
+
+```sh
+python3 tools/parity/probes/layer-light.py build/layer-light     # writes layer-light.w3x
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-layer-light.j \
+  tools/parity/probes/input-layer-light.txt --stock "$PWD/build/layer-light/layer-light.w3x" --size 1024x768 --side both
+```
+
+Tests: `renderer_shadow_pixels.bones_scale_the_light_on_a_model` (pixels of the real shader),
+`mdx_geoset.the_shader_learns_whether_a_mesh_has_several_matrix_groups` and
+`renderer_model.mdx_geoset_with_one_group_shares_its_vertices_between_the_groups_bones`.
+
 ## Verification
 
 `make test-mdx-geoset` runs the production material submission path with only GPU

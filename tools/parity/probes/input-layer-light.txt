@@ -1,0 +1,10 @@
+# The script of input-layer-light.j at 1024x768.
+wait 2; move 1000 400
+console s1; wait 2; shot s01
+console s2; wait 2; shot s02
+console s3; wait 2; shot s03
+console s4; wait 2; shot s04
+console s5; wait 2; shot s05
+console s6; wait 2; shot s06
+console s7; wait 2; shot s07
+console s8; wait 2; shot s08
