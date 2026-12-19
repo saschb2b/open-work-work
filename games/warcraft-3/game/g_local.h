@@ -586,11 +586,11 @@ typedef enum {
 
 /* struct uiFrameDef_s is defined in common/stb_fdf.h (shared with UI module) */
 
-/* One rectangle or cell a script added to (clear = 0) or cleared from (clear = 1) a region. Owned by the region's
- * area list (g_utils.c); later areas decide where they overlap, so a cleared rectangle can be added back. */
+/* One rectangle or cell a script added to a region or cleared from it. Owned by the region's area list (g_utils.c);
+ * later areas decide where they overlap, so a cleared rectangle can be added back. */
 typedef struct {
     box2_t box;
-    uint32_t clear;
+    uint32_t order; /* counts the areas added to any region: where regions overlap the highest comes first; 0 clears */
 } regionArea_t;
 
 /* A JASS region: its areas in the order the script made them. The list is heap-owned and grows without a limit, as
@@ -2534,6 +2534,8 @@ typedef struct {
     float radius;
 } routeCache_t;
 
+typedef struct { vec2_t origin; bool found; } rangeLook_t; /* what the last look for units in range made of a unit */
+
 /* Awan scheduling and private waypoint ownership; persists between autonomous trips, released on disable/death. */
 typedef struct {
     uint32_t next_time, random_state, goal_generation;
@@ -2731,8 +2733,9 @@ struct edict_s {
     uint32_t unit_color;   // WC3_UNIT_COLOR_OVERRIDE_FLAG | playercolor; zero uses owner color
     int32_t user_data;     /* SetUnitUserData script scratch; no gameplay consumer reads it yet */
     bool reposition_pending; /* a script moved it; re-check pathing after the script ends */
-    uint8_t arrival; /* unitArrival_t: what a new unit's region and range triggers still owe (script/region_arrival.c) */
-    vec2_t old_origin; /* prior event sample: region/proximity events also track teleports, independent of travel */
+    uint8_t arrival; /* unitArrival_t: what a new unit's region triggers still owe (script/region_arrival.c) */
+    rangeLook_t look; /* where the last look for units in range saw it (script/unit_range.c) */
+    vec2_t old_origin; /* prior event sample: region events also track teleports, independent of travel */
     component_t *components; /* optional records owned by this edict */
     movement_t *movement; /* non-null while a travel operation owns routing scratch */
     unitOrders_t *orders; /* retained command intent, independent of active travel */
@@ -2910,7 +2913,7 @@ struct gevent_s {
     uint32_t state;
     uint32_t limitop;
     float limitval;
-    float limit_seen; /* player-state events: baseline in the same units as the stored stat */
+    float limit_seen; /* player-state events: baseline in the same units as the stored stat; unit in range: 1 after its first look */
     cstring_t variable;
     uint32_t since; /* level.events.write when registered: an event queued before it never reaches it (#937) */
     uint32_t limit_order; /* registration order for immediate player-state and variable limit callbacks */
@@ -3826,6 +3829,7 @@ void G_ClearJassGroupRegistry(void);
 void G_ClearJassFrames(void);
 void G_ClearRegionRegistry(void);
 void G_RegionAddArea(region_t *region, box2_t const *box, bool clear);
+void G_RegionRestoreArea(region_t *region, regionArea_t const *area);
 void G_FreeRegionAreas(region_t *region);
 region_t *G_RegionFromHandle(handle_t);
 handle_t G_RegionHandle(uint32_t);
@@ -4170,7 +4174,6 @@ void G_ClearTerrainPathEdits(void);
 pathTex_t *M_LoadPathTex(cstring_t filename);
 
 // g_move.c
-bool SV_CloseEnough(edict_t *, edict_t const *, float);
 
 // g_phys.c
 void G_RunEntity(edict_t *);
@@ -4515,7 +4518,6 @@ float UI_MessageDuration(cstring_t);
 void UI_InvalidateDialoguePresentation(edict_t *);
 void UI_WriteDialoguePresentation(edict_t *);
 cstring_t GetBuildCommand(unitRace_t);
-void UI_RenderRoute(edict_t *, cstring_t);
 void UI_ShowMainMenu(edict_t *);
 void UI_RefreshMainMenu(edict_t *);
 void UI_ShowGameMenuOptions(edict_t *);
@@ -4545,7 +4547,6 @@ void UI_ClearCreateGameSlots(void);
 void UI_AddCreateGameSlot(uint32_t, cstring_t, cstring_t, cstring_t, uint32_t);
 
 // p_fdf.c
-void UI_PrintClasses(void);
 void UI_ClearTemplates(void);
 void UI_ResetHud(void);
 void UI_LoadHud(void);
@@ -4991,6 +4992,7 @@ void G_CheckPlayerStateEvents(void);
 bool G_LimitMatches(uint32_t, float, float);
 quest_t *G_MakeQuest(void);
 bool G_RegionContains(region_t const *, vec2_t const *);
+uint32_t G_RegionOrderAt(region_t const *, vec2_t const *);
 void G_RemoveQuest(quest_t *);
 void G_InitPlayerAlliances(mapInfo_t const *);
 void G_SetPlayerAlliance(player_t const *, player_t const *, PLAYERALLIANCE, bool);

@@ -11,12 +11,29 @@ Phoenix/Egg stats, armour type, flight, passive skill lists, and spell immunity
 come from the map's unit tables and the shared simulation.
 
 Phoenix Fire `Apxf` automatically sends a projectile to a hostile unit in its
-Area. Default reference behaviour: one target every 0.5 seconds, 20 initial
-damage, then 2 damage per second, for 10 seconds or 7 seconds against Heroes.
-See <https://warcraft.wiki.gg/wiki/Phoenix_(Warcraft_III)> and
-<https://liquipedia.net/warcraft/Phoenix>. The ability data's `Area`, `Cool`,
-`DataA`, `DataB`, `Dur`, `HeroDur`, `BuffID`, `targs`, and `MissileArt` remain
-authoritative for altered maps; no retail damage numbers are in C.
+Area. The ability data's `Area`, `Cool`, `DataA`, `DataB`, `Dur`, `BuffID`, `targs`
+and `MissileArt` are authoritative for altered maps; no retail damage numbers are in C.
+
+### Whom it shoots, and the burn
+
+Measured 2026-12-19 in 1.29.2 with `tools/parity/probes/phoenix-fire.j`
+([#3113](https://github.com/saschb2b/open-work-work/issues/3113)), four waves of five scenes, run with `--import
+war3map.w3a=FILE` where FILE holds the five forms its header lists:
+
+- A Phoenix leaves a unit that burns alone, whoever lit it, and shoots it again once the burn is over. A lone Footman
+  took 20 and ten ticks of 2 each 10.5 s; here it took 20 every 0.5 s. A missile already in the air still lands.
+- The clock beats once per `Cool`, with a target or without, from one `Cool` after the ability came. The first shot of a
+  cannon with 1 s left 1 s after the carrier appeared, and a burn that ended between two beats was followed by the next.
+- The burn's first tick falls with the hit, then one each second, so `Dur` 10 gives ten.
+- A unit has one burn, also from carriers with different aliases and with another buff in `BuffID`. A hit whose burn
+  would last as long as what is left, or longer, takes it over: the ticks are its damage and its source, at the old
+  beat. After a shorter one the old burn goes on as it was.
+- A Paladin burned for `Dur` (10 s), not for `HeroDur` (7 s).
+- Naval maps give their cannons `Dur` 0.01: that burn is over before the next beat, so each cannon keeps its rhythm. One
+  that shares a target with a real fire waits for the fire's burn like any other.
+- Dispelling the burn frees the unit for the next beat. A paused unit keeps its burn without ticks (#3114).
+
+The slot is found by its ability's class, `phoenix_fire_burning`. Tests: `games/warcraft-3/game/tests/t_phoenix_fire.c`.
 
 ## Current ownership
 
@@ -40,8 +57,8 @@ authoritative for altered maps; no retail damage numbers are in C.
   `hpxe`, despite the separate `PhoenixEgg.mdx` asset. Unit spawn corrects this
   path only for stock `hpxe` rows; map/custom Egg model overrides are retained.
 - `skills/s_phoenix.c`: `Apxf` uses the common homing spell missile, owns its
-  cooldown per instance, reads target flags and visibility policy, and applies
-  independent per-source timed burns via the shared status scheduler. Refresh
+  clock per instance, reads target flags and visibility policy, and applies
+  the target's one timed burn via the shared status scheduler. Taking it over
   does not restart the next one-second tick. Expiry and target death remove the
   burn; if the Phoenix disappears before its burn expires, ticks continue with
   an unattributed source rather than claiming a recycled edict.
@@ -83,8 +100,8 @@ end-to-end behaviours still need coverage:
    the second Blood Mage's Phoenix remains alive, recasting during egg
    incubation retires only the correct egg, and the replacement is controllable.
 4. Place multiple eligible targets plus friendly, immune, out-of-range and
-   Hero targets near the Phoenix. Check selection ordering, HeroDur, buff
-   refresh, multiple sources, and a destroyed source. Repeat using ROC-style
+   Hero targets near the Phoenix. Check selection ordering and a destroyed
+   source. Repeat using ROC-style
    Data11/Data12 columns.
 5. Save and load with an egg incubating and a Fire missile/burn active. Ensure
    only one hatch happens, no repeated instant damage, and timers resume.

@@ -139,8 +139,8 @@ static char const erw_script[] =
     "  local region m = CreateRegion()\n"
     "  local region s = CreateRegion()\n"
     "  local trigger t = CreateTrigger()\n"
+    "  call RegionAddRect(s, Rect(150.0, -700.0, 700.0, 700.0))\n" /* the one added last comes first (#3071) */
     "  call RegionAddRect(m, Rect(-900.0, -900.0, 900.0, 900.0))\n"
-    "  call RegionAddRect(s, Rect(150.0, -700.0, 700.0, 700.0))\n"
     "  call erw_region(m, function erw_filter_map, function erw_enter_map)\n"
     "  call erw_region(s, function erw_filter_spot, function erw_enter_spot)\n"
     "  call TriggerRegisterLeaveRegion(t, s, null)\n"
@@ -364,11 +364,12 @@ TEST(wc3_enter_region_ways, a_raised_unit_enters_nothing) {
  * (enter-in-range.j). */
 static void erw_in_range(cstring_t create, cstring_t want) {
     erw_begin(want);
+    edict_t *caster = create ? NULL : erw_caster(); /* stands there before the summon: it comes within range itself */
     erw_call("erw_watch");
     FOR_LOOP(i, 3) globals.RunFrame();
     erw_call("erw_clear");
     if (create) erw_call(create);
-    else T_NOT_NULL(S_SummonQuietAt(erw_caster(), ERW_FOOT, &ERW_IN, 30.0f));
+    else T_NOT_NULL(S_SummonQuietAt(caster, ERW_FOOT, &ERW_IN, 30.0f));
     FOR_LOOP(i, 3) globals.RunFrame();
     erw_end();
 }

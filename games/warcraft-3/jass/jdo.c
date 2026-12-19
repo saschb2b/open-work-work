@@ -1508,16 +1508,15 @@ typedef struct {
     jassFunc_t const *a, *b;
 } jassBoolExpr_t;
 
-bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit);
-
+/* The operands see what the composite sees. They got the filter unit as trigger unit where the composite had none. */
 static uint32_t jass_boolexpr_native(jass_t *j) {
     jassBoolExpr_t const *expr = jass_stackvalue(j, 0)->value;
-    edict_t *unit = jass_getcontext(j)->filter_unit ? jass_getcontext(j)->filter_unit : jass_getcontext(j)->unit;
+    jassEventFilter_t const same = { .unit = jass_getcontext(j)->filter_unit, .shares_thread = true };
     bool result;
     switch (expr->op) {
-        case '&': result = jass_evaluateboolexpr(j, expr->a, unit) && jass_evaluateboolexpr(j, expr->b, unit); break;
-        case '|': result = jass_evaluateboolexpr(j, expr->a, unit) || jass_evaluateboolexpr(j, expr->b, unit); break;
-        default: result = !jass_evaluateboolexpr(j, expr->a, unit); break;
+        case '&': result = jass_evaluateeventfilter(j, expr->a, &same) && jass_evaluateeventfilter(j, expr->b, &same); break;
+        case '|': result = jass_evaluateeventfilter(j, expr->a, &same) || jass_evaluateeventfilter(j, expr->b, &same); break;
+        default: result = !jass_evaluateeventfilter(j, expr->a, &same); break;
     }
     return jass_pushboolean(j, result);
 }
@@ -1549,14 +1548,14 @@ bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
     return jass_evaluatecode(j, expr, &e) && e.value;
 }
 
-/* Engine region-enter/leave event filter: isolated like a trigger condition so a failing filter on one
- * registration never aborts later registrations or a synchronous CreateUnit caller. */
-bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
+/* The filter of an event registration. Isolated like a trigger condition, so a failing filter on one registration never
+ * aborts later registrations or a synchronous CreateUnit caller, unless it shares its caller's thread. */
+bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, jassEventFilter_t const *filter) {
     if (!expr) return true;
-    jassEvaluation_t e = { .context = j->context, .unit = unit, .type = jasstype_boolean };
-    e.context.filter_unit = unit;
-    if (!e.context.unit) e.context.unit = unit;
-    return jass_evaluatecode_event(j, expr, &e) && e.value;
+    jassEvaluation_t e = { .context = j->context, .unit = filter->unit, .type = jasstype_boolean };
+    e.context.filter_unit = filter->unit;
+    if (!e.context.unit) e.context.unit = filter->trigger_unit;
+    return (filter->shares_thread ? jass_evaluatecode(j, expr, &e) : jass_evaluatecode_event(j, expr, &e)) && e.value;
 }
 
 /* Force filters bind each candidate as GetFilterPlayer() over the caller's context. */

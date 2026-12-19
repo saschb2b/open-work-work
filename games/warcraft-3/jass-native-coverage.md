@@ -935,7 +935,8 @@ The engine runs a script's code functions one call at a time through four evalua
 
 | Evaluator | Runs | Binds |
 |---|---|---|
-| `jass_evaluateboolexpr` | a `Condition()`/`Filter()` for one candidate unit: once per unit in every `GroupEnumUnits*` native (`group_enum`, `api_group.h`), in `EnumItemsInRect`, and for each unit a region enter or leave event's filter is asked about (`G_TouchTriggers`, on the root state) | the candidate as `context.filter_unit`, and as `context.unit` when there is none, so `GetTriggerUnit()` outside a trigger is the candidate |
+| `jass_evaluateboolexpr` | a `Condition()`/`Filter()` for one candidate unit: once per unit in every `GroupEnumUnits*` native (`group_enum`, `api_group.h`) and in `EnumItemsInRect` | the candidate as `context.filter_unit`, and as `context.unit` when there is none, so `GetTriggerUnit()` outside a trigger is the candidate |
+| `jass_evaluateeventfilter` | the filter of an event registration ([event filters](../../docs/games/warcraft-3/event-filters.md)), for a moved unit's regions on the root state (`G_TouchRegions`), and the operands of `And`, `Or` and `Not` | the unit it is asked with as `context.filter_unit`; `context.unit` for a unit in range alone |
 | `jass_evaluatetriggercontext` | a trigger's conditions in order until one fails: for each event the trigger receives (`G_RunEvents`, timers, chat, on the root state) and `TriggerEvaluate` | the event's trigger, unit, player, value and point |
 | `jass_evaluateplayerexpr` | a force filter for each player `ForceEnumPlayers`, `ForceEnumPlayersCounted`, `ForceEnumAllies` and `ForceEnumEnemies` ask about | the candidate as `context.playerState` (`GetFilterPlayer()`) |
 | `jass_evaluateplayerinteger` | a computer player's hero-level callback (`G_Bot*`, on the AI's root state) | the AI's player as `context.playerState` |

@@ -254,6 +254,14 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 304 (browser 164) saves the order in which a script added areas to its regions (`regionArea_t.order`, in place of
+`clear`), which decides [whose triggers come first](region-event-order.md) where regions overlap (#3071). Regression:
+`wc3_region_overlap.the_order_survives_a_save`.
+
+Version 303 (browser 163) saves where the last look for [units in range](event-filters.md#units-in-range) found each unit
+(`edict_t.look`), so that a load raises no event for those who stood there already (#3072). `edict_t.arrival` lost its two
+range states.
+
 Version 302 (browser 162) saves two fields of each lightning bolt (#3165, [lightning bolts](lightning.md)): `fade_ms`,
 in which its brightness falls to nothing, and `launch`, that its source end is the caster's launch point. Regression:
 `wc3_save.lightning_registry_round_trip`.
