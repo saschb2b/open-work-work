@@ -44,12 +44,14 @@ typedef enum { SPELL_REFUSED, SPELL_CUT, SPELL_TOOK } spellTake_t;
 /* An accepted cast the order paths hand to spell_cast_begin and spell_begin_target_approach: who casts what at a
  * unit or tree `target`, at a `point` or at nothing, from which inventory `item`; `clent` only for an item's cursor;
  * `order` or `order_id`, a script's order that spell_cast_begin issues (S_CastOrderedNoTargetSpell,
- * S_IssueSpellOrder), or none; `aim`, the widget that order names when the cast goes off at a point beside it. */
+ * S_IssueSpellOrder), or none; `aim`, the widget that order names when the cast goes off at a point beside it; `joins`
+ * the cast another spell of the same order has begun (spell_cast_join). */
 typedef struct {
     edict_t *clent, *caster, *target, *item, *aim;
     vec2_t const *point;
     uint32_t code, item_spawn, order_id;
     cstring_t order;
+    bool joins;
 } spellCast_t;
 
 /* The caster's moves while a cast thinker holds it: turning to its target, then its cast pose through the cast point
@@ -250,11 +252,13 @@ static void S_SpellInvalidateCooldownUI(edict_t *caster) {
 }
 
 /* Anchor cooldowns to the unit's underlying ability slot so Engineering Upgrade swaps
- * and reversions preserve active cooldowns across old/new rawcodes (measured in 1.29.2). */
+ * and reversions preserve active cooldowns across old/new rawcodes (measured in 1.29.2).
+ * Fix (#3128): every ability has a cooldown of its own. They were kept by the base ability (AbilityData `code`), so two
+ * spells a map made from one, two Channels or the two creep Slows, shut each other off. 1.29.2 cast Aslo 2.5 s after
+ * ACsw, whose cooldown is 8 s, and two War Stomps at once (shared-orders.j, shared-orders-list.j). */
 static uint32_t S_SpellCooldownCode(edict_t const *caster, uint32_t code) {
-    if (S_IsSpellBook(code)) return code; /* distinct custom Spell Books track independent cooldowns */
-    uint32_t const base = caster ? S_EngineeringOwnedBase(caster, code) : 0;
-    return base ? G_AbilityCode(base) : (code ? G_AbilityCode(code) : 0);
+    uint32_t const owned = caster ? S_EngineeringOwnedBase(caster, code) : 0;
+    return owned ? owned : code;
 }
 
 static abilityCooldown_t *S_SpellFindCooldown(edict_t *caster, uint32_t code) {
@@ -1555,6 +1559,16 @@ static uint32_t spell_cast_ms(edict_t const *caster, uint32_t code, edict_t cons
     return (uint32_t)(MAX(0.0f, sec) * 1000.0f + 0.5f);
 }
 
+/* Whether another spell of the same order is still in its cast point or backswing beside `thinker` (spell_cast_join):
+ * the caster keeps its cast pose until the last of them ends. */
+static bool spell_cast_joined(edict_t const *caster, edict_t const *thinker) {
+    FILTER_EDICTS(t, t != thinker && t->inuse && t->owner == caster && t->think == S_SpellTargetApproachThink) {
+        castPhase_t const phase = G_GetChannel(t)->phase;
+        if (phase == CAST_POINT || phase == CAST_BACKSWING) return true;
+    }
+    return false;
+}
+
 static bool spell_cast_holds(edict_t const *caster) {
     return caster->currentmove == &spell_turn_move || caster->currentmove == &spell_cast_move;
 }
@@ -1624,6 +1638,7 @@ static void spell_cast_end(edict_t *thinker, edict_t *caster) {
      * trigger that gave the caster another order, killed or removed it, owns it from there. */
     G_RunEventsNow();
     if (!caster->inuse || M_IsDead(caster) || G_IsDeferredFree(caster) || G_GetCurrentOrderId(caster) != order) return;
+    if (spell_cast_joined(caster, thinker)) return;
     /* Fix (#1247): an ordered Heal repeats. Its caster, still under Heal's own order as the cooldown is ready (the
      * backswing held to it, spell_cast_after), heals the target again while it is short of life, and ends the order
      * once it is full, dead or gone. 1.29.2's Priest healed every 1.51 s; the engine healed once. An autocast Heal,
@@ -1808,6 +1823,7 @@ static edict_t *spell_cast_thinker(spellCast_t const *c) {
         cast->resume_goal = caster->goalentity;
         cast->resume_goal_spawn_time = caster->goalentity ? caster->goalentity->spawn_time : 0;
     }
+    if (c->joins) return thinker;
     /* A unit target pointer alone cannot distinguish two casts aimed at that same unit. */
     spell_cancel_target_approaches(caster, thinker);
     S_SpellCancelChannel(caster);
@@ -1998,7 +2014,11 @@ static void spell_cast_resolve_none(edict_t *thinker, edict_t *caster) {
     if (!caster || !spell || !spell_item_source_valid(caster, cast->source_item, cast->source_item_spawn_time) ||
         !spell_validate(NULL, caster, item.code, level, NULL, 0.0f, cast->source_item) ||
         !spell_message(caster, A_VALIDATE, &item, &st)) {
-        spell_cast_drop(thinker);
+        /* Fix (#3128): a cast whose mana went to another one by its cast point fires FINISH and ENDCAST there, as the
+         * second of two War Stomps did in 1.29.2 (shared-orders-list.j); ours fired ENDCAST alone. */
+        if (caster && spell && !cast->source_item && !S_SpellCanPay(caster, item.code, level))
+            spell_publish_end(caster, item.code, NULL), G_FreeEdict(thinker);
+        else spell_cast_drop(thinker);
         return;
     }
     bool const late = !cast->source_item && spell_cools_after_end(spell);
@@ -2207,7 +2227,8 @@ void S_SpellTargetApproachThink(edict_t *thinker) {
     spell_cast_resolve(thinker, false);
     spell_effect_cast = outer;
     /* A cast whose effect could not happen any more freed its thinker: its caster leaves the cast pose. */
-    if (!thinker->inuse && caster->inuse && !M_IsDead(caster) && spell_cast_holds(caster)) unit_stand(caster);
+    if (!thinker->inuse && caster->inuse && !M_IsDead(caster) && spell_cast_holds(caster) && !spell_cast_joined(caster, thinker))
+        unit_stand(caster);
 }
 
 /* Point casts walk to their own thinker. Only an item use gets the measured item walk timing. */
@@ -2729,6 +2750,66 @@ bool S_CastOrderedNoTargetSpell(edict_t *caster, uint32_t code, cstring_t order)
                 S_SpellUnitCost(caster, code, level), (unsigned)S_SpellCooldownReady(caster, code));
 
     return spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code, .order = order));
+}
+
+/* Whether `code` is a spell the unit casts at nothing, and whether it can cast it now. */
+static bool spell_casts_at_nothing(uint32_t code) {
+    ability_t const *spell = S_SpellAbilityForCode(code);
+    return spell && S_AbilityHasCommand(spell) && S_SpellTargetTypeForCode(spell, code) == SPELL_TARGET_NONE;
+}
+
+static bool spell_ready_at_nothing(edict_t *caster, uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    return G_UnitAbilityLevel(caster, code) && !S_UnitPolymorphed(caster) &&
+        spell_validate(NULL, caster, code, S_SpellLevel(caster, code), NULL, 0, NULL) &&
+        spell_message(caster, A_VALIDATE, &item, &none);
+}
+
+/* A further spell of an order that has begun one: a thinker of its own pays, takes effect and ends it, while the caster
+ * stays in the pose of the first. After an instant spell nothing is held and it is a cast like any other.
+ * TODO: a channel or a morph takes the whole caster, so it does not join; two of those on one order are not measured. */
+static void spell_cast_join(edict_t *caster, uint32_t code) {
+    spellCast_t const cast = { .caster = caster, .code = code, .joins = true };
+    edict_t *thinker;
+    if (!spell_cast_holds(caster)) {
+        spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = code));
+        return;
+    }
+    if ((S_SpellAbilityForCode(code)->flags & AB_CHANNEL) || S_SpellMorphMs(caster, code)) {
+        fprintf(stderr, "Shared order: '%.4s' takes the whole caster and is not cast beside another spell\n", (cstring_t)&code);
+        return;
+    }
+    if (!(thinker = spell_cast_thinker(&cast))) return;
+    G_GetChannel(thinker)->phase = CAST_TURN, G_GetChannel(thinker)->phase_end = G_Time();
+    if (spell_cast_think(thinker, caster, false)) S_SpellTargetApproachThink(thinker);
+}
+
+/* An order without a target. Fix (#3128): it went to one spell. 1.29.2 casts every spell on the order that it can, the
+ * one the unit got first before the others, each at the order, with its own cast point, mana, cooldown and events; the
+ * order is issued once. One that cannot be cast then fires CHANNEL, FINISH and ENDCAST as long as another can be
+ * (tools/parity/probes/shared-orders-list.j; measured for a cooldown). */
+bool S_CastOrderSpells(edict_t *caster, uint32_t code, cstring_t order) {
+    spellTarget_t const none = { .type = SPELL_TARGET_NONE };
+    bool ready[ORDER_SPELLS_MAX] = { false }, any = false, begun = false;
+    uint32_t count = 0;
+    orderSpells_t all;
+
+    S_UnitSpellsForOrder(caster, order, code, &all);
+    FOR_LOOP(i, all.count) if (spell_casts_at_nothing(all.codes[i])) all.codes[count++] = all.codes[i];
+    if (count < 2) return S_CastOrderedNoTargetSpell(caster, code, order);
+    if (S_SpellOrdersLocked(caster)) return false;
+    FOR_LOOP(i, count) any |= ready[i] = spell_ready_at_nothing(caster, all.codes[i]);
+    if (!any) return false;
+    G_PublishIssuedImmediateOrder(caster, G_OrderId(order), caster->s.player, order);
+    for (uint32_t i = count; i-- > 0 && caster->inuse && !M_IsDead(caster);) {
+        if (!ready[i]) {
+            spell_publish(spell_event(caster, all.codes[i], &none), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+            spell_publish_end(caster, all.codes[i], NULL);
+        } else if (begun) spell_cast_join(caster, all.codes[i]);
+        else begun = spell_cast_begin(&MAKE(spellCast_t, .caster = caster, .code = all.codes[i]));
+    }
+    return true;
 }
 
 bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point) {
@@ -3459,8 +3540,7 @@ bool S_IssueSpellOrder(spellOrder_t const *o) { return o->point ? spell_issue_po
 
 /* Dispatch an unnamed numeric order ID (e.g. AIda=852269, AIdi=852271) issued via
  * IssueImmediateOrderById / IssuePointOrderById / IssueTargetOrderById (#2836). */
-bool S_IssueUnitSpellOrderById(edict_t *self, uint32_t id, vec2_t const *point, edict_t *target) {
-    uint32_t const code = S_UnitAbilityForOrderId(self, id);
+static bool spell_issue_by_id(edict_t *self, uint32_t id, uint32_t code, vec2_t const *point, edict_t *target) {
     ability_t const *spell;
     spellTarget_t none = { .type = SPELL_TARGET_NONE };
     if (!code || !self || M_IsDead(self) || S_UnitPolymorphed(self)) return false;
@@ -3481,6 +3561,18 @@ bool S_IssueUnitSpellOrderById(edict_t *self, uint32_t id, vec2_t const *point, 
     G_ClearUnitOrderQueue(self);
     G_CreepGuardExplicitOrder(self);
     return spell_cast_begin(&MAKE(spellCast_t, .caster = self, .code = code, .order_id = id));
+}
+
+/* #3128: the unit's next spell of that id takes what the first refuses, as with a named order (S_IssueOrderSpells). */
+bool S_IssueUnitSpellOrderById(edict_t *self, uint32_t id, vec2_t const *point, edict_t *target) {
+    uint32_t const mark = level.events.write;
+    orderSpells_t all;
+    S_UnitSpellsForOrderId(self, id, &all);
+    FOR_LOOP(i, all.count) {
+        if (spell_issue_by_id(self, id, all.codes[i], point, target)) return true;
+        if (level.events.write != mark) return false;
+    }
+    return false;
 }
 
 /* Channel's Targeting Image controls the circle independently of the legal clicks. Previously all

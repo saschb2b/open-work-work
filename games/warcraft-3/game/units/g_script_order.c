@@ -49,10 +49,16 @@ bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool
 static bool order_takes_point(edict_t *unit, uint32_t order) {
     if (order == G_OrderId("move") || S_OrderIdAttacks(order) || order == G_OrderId("patrol")) return true;
     cstring_t const name = G_OrderId2String(order);
-    uint32_t const code = name ? G_UnitSpellForOrder(unit, name) : S_UnitAbilityForOrderId(unit, order);
-    ability_t const *spell = code ? S_SpellAbilityForCode(code) : NULL;
-    spellTargetType_t const type = spell ? S_SpellTargetTypeForCode(spell, code) : SPELL_TARGET_NONE;
-    return type == SPELL_TARGET_POINT || type == SPELL_TARGET_UNIT_OR_POINT;
+    uint32_t const code = name ? G_UnitSpellForOrder(unit, name) : 0;
+    orderSpells_t all = { 0 };
+    if (code) S_UnitSpellsForOrder(unit, name, code, &all);
+    else if (!name) S_UnitSpellsForOrderId(unit, order, &all);
+    FOR_LOOP(i, all.count) {
+        ability_t const *spell = S_SpellAbilityForCode(all.codes[i]);
+        spellTargetType_t const type = spell ? S_SpellTargetTypeForCode(spell, all.codes[i]) : SPELL_TARGET_NONE;
+        if (type == SPELL_TARGET_POINT || type == SPELL_TARGET_UNIT_OR_POINT) return true;
+    }
+    return false;
 }
 
 /* Fix (#3037): the targets a click may take but a script's order does not, which are a point order at their place in

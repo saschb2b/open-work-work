@@ -1287,7 +1287,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
              * silently enqueueing them as movement orders. */
             if (queue) return false;
             G_ClearUnitOrderQueue(self);
-            accepted = S_IssueSpellOrder(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .unit = target, .order = order));
+            accepted = S_IssueOrderSpells(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .unit = target, .order = order));
             if (accepted) {
                 G_CreepGuardExplicitOrder(self);
                 S_UnitAbilityOrderAccepted(self, order);
@@ -1394,7 +1394,7 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
             bool accepted;
             if (queue) return false;
             G_ClearUnitOrderQueue(self);
-            accepted = spell_code ? S_IssueSpellOrder(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .point = point, .order = order)) :
+            accepted = spell_code ? S_IssueOrderSpells(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .point = point, .order = order)) :
                 owned == ABILITY_ORDER_ACCEPTED;
             if (accepted) {
                 G_CreepGuardExplicitOrder(self);
@@ -1690,7 +1690,7 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
     }
     if (S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
         return G_TakeBareSpellOrder(self, spell_code, order);
-    accepted = S_CastOrderedNoTargetSpell(self, spell_code, order); /* issues the order as the cast starts (#2184) */
+    accepted = S_CastOrderSpells(self, spell_code, order); /* issues the order as the cast starts (#2184) */
     if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
         fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
                 (unsigned)self->s.number, (cstring_t)&spell_code,

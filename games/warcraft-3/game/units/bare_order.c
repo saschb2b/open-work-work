@@ -155,15 +155,22 @@ bool G_TakeBareOrder(edict_t *self, uint32_t id) {
     return false;
 }
 
+static bool bare_spell_ready(edict_t *self, uint32_t code) {
+    /* A rooted Ancient has no Eat Tree: 1.29.2's Tree of Life refused "eattree" (order-table.j), ours took it. */
+    if (G_AbilityCode(code) == MAKEFOURCC('A','e','a','t') && S_AncientIsRooted(self)) return false;
+    return G_UnitAbilityResearchAvailable(self, code) && S_SpellCanActivate(self, code, S_SpellLevel(self, code), false);
+}
+
 /* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing, but takes
  * the order when the spell could be cast now (researched, off cooldown, paid for): its issued event fires (#3065) and
  * the unit stops, no order current. A unit already on that order keeps it, as a Priest healing by autocast given
  * "heal" did (raise-dead.md#script-orders). The engine refused every such order before issue #711. */
 bool G_TakeBareSpellOrder(edict_t *self, uint32_t code, cstring_t order) {
-    /* A rooted Ancient has no Eat Tree: 1.29.2's Tree of Life refused "eattree" (order-table.j), ours took it. */
-    if (G_AbilityCode(code) == MAKEFOURCC('A','e','a','t') && S_AncientIsRooted(self)) return false;
-    if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
-        return false;
+    orderSpells_t all;
+    bool ready = false;
+    S_UnitSpellsForOrder(self, order, code, &all); /* any of them will do (#3128) */
+    FOR_LOOP(i, all.count) ready |= bare_spell_ready(self, all.codes[i]);
+    if (!ready) return false;
     if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
     bool const hold = G_OrderHoldsAcquire(self);
     G_ClearUnitOrderQueue(self);
