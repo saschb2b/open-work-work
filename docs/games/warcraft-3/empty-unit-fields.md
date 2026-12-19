@@ -8,6 +8,7 @@ one changed field per type. Each reference was recorded twice with the same resu
 python3 tools/parity/probes/empty-unit-fields.py                                             # 57 types, every field
 python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/empty-weapon-fields.j   # weapons and armor types
 python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/no-movement-type.j
+python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/no-movement-wall.j
 python3 tools/parity/probes/empty-unit-fields.py tools/parity/probes/attack-range-0.j
 python3 tools/oww.py parity remove-move
 python3 tools/oww.py parity remove-move-morph
@@ -20,13 +21,13 @@ The runner makes the types a probe's `XX_Type` lines name with `maptool` and han
 | Field | 1.29.2 | Was here |
 |---|---|---|
 | Turn rate 0 (`umvr`) | Turns 0.001 rad per 0.03 s, the floor of the setter (`0x8009d0`). It takes a move or an attack order and hardly moves | Half a radian a tick |
-| Movement type none (`umvt`), speed above 0 | Walks at its speed, straight through terrain of every kind, buildings and units, which walk through it too | Refused every move |
-| Damage dice 0 (`ua1d`) | No weapon: no `Aatk`, acquisition range 0, no "attacks ground" or "melee" unit type. An attack order walks to the target's place | Attacked |
+| Movement type none (`umvt`), speed above 0 | Walks at its speed. Terrain of every kind, trees, buildings and units do not hold it, nor it them ([its way](#the-way-without-pathing)) | Refused every move |
+| Damage dice 0 (`ua1d`) | No weapon: no `Aatk`, `GetUnitAcquireRange` 0 (the default keeps `uacq`), no "attacks ground" or "melee" unit type. An attack order walks to the target's place | Attacked |
 | Attacks enabled none (`uaen`) | No weapon either, but `Aatk` still reads 1 | `Aatk` read 0 |
 | Attack type (`ua1t`) | Spells: 70 % on Hero armor, 5 % on Divine, 100 % on the rest | Never attacked |
 | Armor type (`udty`) | Normal: 100 % from every attack type | Small |
 | Weapon type (`ua1w`) | Swings, `EVENT_UNIT_ATTACKED` fires, nothing is ever hit, melee, instant and missile alike | Hit |
-| Targets allowed (`ua1g`) | Ground, air and structures. No ward and no unit without a target type | Attacked nothing |
+| Targets allowed (`ua1g`) | Ground, air and structures. No ward and no unit without a target type. `IsUnitType` says it attacks neither ground nor flying | Attacked nothing |
 | Range 0 (`ua1r`) | Hits a target beside it ([below](#the-least-range)) | Circled its target |
 | Missile speed 0 (`ua1z`) | Hits at the damage point, at any distance. Speed 1 crawls | The missile never moved |
 | Least height (`umvf`) | `GetUnitFlyHeight` is the larger of `umvh` and `umvf`, and `SetUnitFlyHeight` goes no lower. `GetUnitDefaultFlyHeight` stays `umvh` | Ignored |
@@ -52,6 +53,21 @@ A weapon of range 0 to 30 hits from the same distance. Two rules fit all 24 meas
   Peasant, two Peasants (16) at 80
 
 `attack_pressed_on` (`games/warcraft-3/game/skills/s_attack.c`) asks both for a range below 64, where either can matter.
+
+## The way without pathing
+
+A unit without a movement type and one after `SetUnitPathing(u, false)` take the same way. Nothing stops either, and in
+1.29.2 both still plan a way around what is large or far off (`tools/parity/probes/no-pathing-route.j`, one run):
+
+| Between the unit and its goal | Goal 320 away | Goal 1300 away |
+|---|---|---|
+| Nothing | | 4 off the straight line |
+| A closed ring or a wall of 5 trees, 290 long | Straight through | 153 off |
+| 1 tree, 3 towers | | 51, 176 off |
+| A wall of 8 trees, 960 long | 401 off | 406 off |
+| 29 unwalkable or unflyable cells, 7 towers | | 550, 459, 431 off |
+
+Ours walks straight in every case. The rule behind the choice is open (#3081).
 
 ## Move is an ability
 

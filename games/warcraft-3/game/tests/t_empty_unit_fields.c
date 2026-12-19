@@ -8,7 +8,6 @@
  */
 #include "t_utils.h"
 #include "guard_terrain.h"
-#include "../units/acquisition.h"
 
 #define EUF_TYPE MAKEFOURCC('h','0','0','0')
 #define EUF_FOOT MAKEFOURCC('h','f','o','o')
@@ -86,6 +85,10 @@ static float euf_text(uint32_t field, cstring_t text, float gap, uint32_t msec) 
     euf_end(&fix);
     return lost;
 }
+
+/* The natives' answers about a new unit of the custom type. */
+#define EUF_ASK(checks) run_test_jass("function main takes nothing returns nothing\n" \
+    "  local unit u = CreateUnit(Player(0), 'h000', 900.0, 0.0, 0.0)\n" checks "endfunction\n")
 
 /* umvr 0 turns at the setter's floor of 0.001 radians an update: the order stands, nothing comes of it. */
 TEST(wc3_empty_unit_fields, turn_rate_0_hardly_turns) {
@@ -191,7 +194,9 @@ TEST(wc3_empty_unit_fields, no_dice_is_no_weapon) {
     euf_begin(&fix, &edit, 1, 300.0f);
     T_EQ(G_UnitAbilityLevel(fix.unit, BZ_AATK), 0u);
     T_EQ(S_UnitWeaponsOn(fix.unit), 0u);
-    T_EQ(G_DefaultAcquisitionRange(fix.unit), 0.0f);
+    T_ASSERT(EUF_ASK("  call BJassAssert(GetUnitAcquireRange(u) == 0.0, \"no range\")\n"
+                     "  call BJassAssert(GetUnitDefaultAcquireRange(u) == 500.0, \"the type keeps its range\")\n"
+                     "  call BJassAssert(not IsUnitType(u, UNIT_TYPE_ATTACKS_GROUND), \"attacks nothing\")\n"));
     T_ASSERT(euf_attack(&fix));
     T_ASSERT(G_GetIssuedOrderPoint(fix.unit, &point) && fabsf(point.x - 300.0f) < 1.0f);
     euf_run(2000);
@@ -208,6 +213,7 @@ TEST(wc3_empty_unit_fields, a_weapon_turned_off_leaves_attack) {
     euf_begin(&fix, &edit, 1, 90.0f);
     T_EQ(G_UnitAbilityLevel(fix.unit, BZ_AATK), 1u);
     T_EQ(S_UnitWeaponsOn(fix.unit), 0u);
+    T_ASSERT(EUF_ASK("  call BJassAssert(GetUnitAcquireRange(u) == 500.0, \"its range\")\n"));
     euf_end(&fix);
 }
 
@@ -235,6 +241,9 @@ TEST(wc3_empty_unit_fields, no_weapon_type_never_hits_and_no_targets_hits) {
     T_ASSERT(euf_text(MAKEFOURCC('u','a','1','g'), "", 90.0f, 1000) > 0.0f);
     euf_begin(&fix, &edit, 1, 90.0f);
     T_EQ(fix.unit->unit_state->attack1.targetsAllowed, WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE);
+    T_ASSERT(EUF_ASK("  call BJassAssert(not IsUnitType(u, UNIT_TYPE_ATTACKS_GROUND), \"the list names no ground\")\n"
+                     "  call BJassAssert(not IsUnitType(u, UNIT_TYPE_ATTACKS_FLYING), \"nor air\")\n"
+                     "  call BJassAssert(IsUnitType(u, UNIT_TYPE_MELEE_ATTACKER), \"a melee attacker\")\n"));
     euf_end(&fix);
 }
 

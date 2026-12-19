@@ -168,11 +168,13 @@ uint32_t SetUnitAcquireRange(jass_t *j) {
     return 0;
 }
 /* An unarmed structure reads 0, as 1.29.2 answers for a Scout Tower and a Farm (tools/parity/probes/combat-upgrades.j);
- * ours read their authored 800 or the half-sight fallback, 450 (#1806). The scan keeps its range: such a structure
- * acquires nothing anyway. Unarmed units that are not structures were not measured and read as before. */
+ * ours read their authored 800 or the half-sight fallback, 450 (#1806). So does a unit without damage dice, while one
+ * whose weapons are only off keeps its range (empty-unit-fields.j, #2939). The scan keeps its range: such a unit
+ * acquires nothing anyway. */
 uint32_t GetUnitAcquireRange(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    bool const unarmed = whichUnit && G_UnitIsStructure(whichUnit) && !S_UnitWeaponsOn(whichUnit);
+    bool const unarmed = whichUnit && (!S_UnitHasWeapon(whichUnit) ||
+                                       (G_UnitIsStructure(whichUnit) && !S_UnitWeaponsOn(whichUnit)));
     return jass_pushnumber(j, whichUnit && !unarmed ? whichUnit->runtime.acquisition_range : 0);
 }
 
@@ -194,8 +196,9 @@ uint32_t GetUnitFacing(jass_t *j) {
         return jass_pushnumber(j, 0);
     }
     /* 0 to 360: a unit facing south reads 270 in 1.29.2 (remove-move.j); it read -90. */
-    float const angle = fmodf(RAD2DEG(whichUnit->s.angle), 360.0f);
-    return jass_pushnumber(j, angle < 0.0f ? angle + 360.0f : angle);
+    float angle = fmodf(RAD2DEG(whichUnit->s.angle), 360.0f);
+    if (angle < 0.0f) angle += 360.0f;
+    return jass_pushnumber(j, angle < 360.0f ? angle : 0.0f); /* a hair below 0 rounds up to 360 */
 }
 
 uint32_t SetUnitFacing(jass_t *j) {
@@ -1300,10 +1303,18 @@ static bool api_unit_is_ground(edict_t const *u) {
     return move && (!strcasecmp(move, "foot") || !strcasecmp(move, "horse") || !strcasecmp(move, "hover"));
 }
 
-static bool api_weapon_matches_unit_type(weaponType_t weapon, uint32_t targs, uint32_t type) {
+/* Whether the weapon's target list names the type. One that names none hits ground and air units, yet 1.29.2's Footman
+ * with an empty list was neither type (empty-unit-fields.j, #2939). A row built in code has no list. */
+static bool api_weapon_lists(UnitWeapon_t const *row, uint32_t targs, uint32_t flag, cstring_t word) {
+    if (!row || !row->targetsAllowedText) return (targs & flag) != 0;
+    PARSE_LIST(row->targetsAllowedText, name, parse_segment) if (!strcasecmp(name, word)) return true;
+    return false;
+}
+
+static bool api_weapon_matches_unit_type(UnitWeapon_t const *row, weaponType_t weapon, uint32_t targs, uint32_t type) {
     switch (type) {
-    case 5: return (targs & WC3_TARGET_FLAG_AIR) != 0; /* UNIT_TYPE_ATTACKS_FLYING */
-    case 6: return (targs & WC3_TARGET_FLAG_GROUND) != 0; /* UNIT_TYPE_ATTACKS_GROUND */
+    case 5: return api_weapon_lists(row, targs, WC3_TARGET_FLAG_AIR, "air"); /* UNIT_TYPE_ATTACKS_FLYING */
+    case 6: return api_weapon_lists(row, targs, WC3_TARGET_FLAG_GROUND, "ground"); /* UNIT_TYPE_ATTACKS_GROUND */
     case 7: return weapon == WPN_NORMAL; /* UNIT_TYPE_MELEE_ATTACKER */
     case 8: return weapon != WPN_NONE && weapon != WPN_NORMAL; /* UNIT_TYPE_RANGED_ATTACKER */
     default: return false;
@@ -1313,10 +1324,10 @@ static bool api_weapon_matches_unit_type(weaponType_t weapon, uint32_t targs, ui
 static bool api_unit_attack_matches_type(edict_t const *u, uint32_t type) {
     uint32_t const mask = S_UnitWeaponsOn(u);
     if (!u || !u->unit_state || !mask) return false;
-    if ((mask & 1u) && api_weapon_matches_unit_type(u->unit_state->attack1.weapon, u->unit_state->attack1.targetsAllowed, type))
-        return true;
-    if ((mask & 2u) && api_weapon_matches_unit_type(u->unit_state->attack2.weapon, u->unit_state->attack2.targetsAllowed, type))
-        return true;
+    UnitWeapons_t const *w = u->data.UnitWeapons;
+    unitAttack_t const *one = &u->unit_state->attack1, *two = &u->unit_state->attack2;
+    if ((mask & 1u) && api_weapon_matches_unit_type(w ? &w->attack1 : NULL, one->weapon, one->targetsAllowed, type)) return true;
+    if ((mask & 2u) && api_weapon_matches_unit_type(w ? &w->attack2 : NULL, two->weapon, two->targetsAllowed, type)) return true;
     return false;
 }
 
@@ -1324,11 +1335,11 @@ static bool api_unit_id_attack_matches_type(UnitWeapons_t const *w, uint32_t typ
     extern cstring_t weapon_type[];
     if (!w || !w->attacksEnabled) return false;
     if ((w->attacksEnabled & 1u) && w->attack1.damageDice > 0 &&
-        api_weapon_matches_unit_type((weaponType_t)FindEnumValue(w->attack1.weaponType, weapon_type),
+        api_weapon_matches_unit_type(&w->attack1, (weaponType_t)FindEnumValue(w->attack1.weaponType, weapon_type),
                                      (uint32_t)w->attack1.targetsAllowed, type))
         return true;
     if ((w->attacksEnabled & 2u) && w->attack2.damageDice > 0 &&
-        api_weapon_matches_unit_type((weaponType_t)FindEnumValue(w->attack2.weaponType, weapon_type),
+        api_weapon_matches_unit_type(&w->attack2, (weaponType_t)FindEnumValue(w->attack2.weaponType, weapon_type),
                                      (uint32_t)w->attack2.targetsAllowed, type))
         return true;
     return false;

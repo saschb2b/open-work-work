@@ -70,8 +70,8 @@ TEST(wc3_tower_acquire, armed_unit_without_an_acquire_cell_defaults_to_day_sight
         "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K420\nC;Y2;X3;K1400\nC;Y2;X4;K800\nE\n"));
     slkTestData_t *weapons = G_SetSLKRows("UnitWeapons", parse_slk_string(
         "ID;PWXL;N;E\n"
-        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\nC;Y1;X4;K\"dice1\"\n"
-        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K0\nC;Y2;X3;K1\nC;Y2;X4;K1\nE\n"));
+        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\nC;Y1;X4;K\"dice1\"\nC;Y1;X5;K\"atkType1\"\n"
+        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K0\nC;Y2;X3;K1\nC;Y2;X4;K1\nC;Y2;X5;K\"normal\"\nE\n"));
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local unit u = CreateUnit(Player(0), 'hfoo', 0., 0., 0.)\n"

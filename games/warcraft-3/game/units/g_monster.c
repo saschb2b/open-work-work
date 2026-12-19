@@ -10,6 +10,7 @@
  */
 #include "g_local.h"
 #include "script/handle_ids.h"
+#include "skills/s_move_ability.h"
 #include "units/acquisition.h"
 #include "units/death_timing.h"
 #include "units/unit_form.h"
