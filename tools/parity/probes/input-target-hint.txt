@@ -1,0 +1,63 @@
+# The "Select Target" line (input-target-hint.j): 1024x768, one shot a case.
+wait 8
+console s1; wait 1.5; move 512 300
+shot idle
+key a; wait 0.15; shot attack-0.15s
+wait 0.85; shot attack-1s
+wait 3; shot attack-4s
+wait 8; shot attack-12s
+key Escape; wait 0.2; shot attack-esc-0.2s
+wait 0.8; shot attack-esc-1s
+key m; wait 0.5; shot move
+key Escape; wait 0.3; key p; wait 0.5; shot patrol
+# a click ends the mode; a wrong one leaves it with an error line
+click 512 330; wait 0.2; shot patrol-clicked-0.2s
+wait 1
+# Shift keeps the mode for a queue
+key m; wait 0.3; hold shift; click 560 330; wait 0.4; shot move-shift-queue; release shift; wait 0.4; shot move-shift-released
+key Escape; wait 0.3
+console s2; wait 1.5; move 512 300
+key r; wait 0.5; shot repair
+click 512 330; wait 0.4; shot repair-on-ground
+wait 8; shot repair-on-ground-8s
+wait 3; shot repair-on-ground-11s
+key Escape; wait 0.3; key g; wait 0.5; shot gather
+key Escape; wait 0.3; key b; wait 0.5; shot build-menu
+key f; wait 0.5; shot farm
+key Escape; wait 0.3; key Escape; wait 0.3
+console s3; wait 1.5; move 512 300
+key t; wait 0.5; shot holy-light
+click 512 330; wait 0.4; shot holy-light-on-ground
+key Escape; wait 0.3
+click 680 705; wait 0.5; move 512 300; wait 0.3; shot item-staff
+key Escape; wait 0.3
+rclick 680 650; wait 0.5; move 512 300; wait 0.3; shot item-held
+key Escape; wait 0.5
+key a; wait 0.5; click 212 597; wait 0.5; move 512 300; wait 0.3; shot attack-then-signal
+key Escape; wait 0.3; shot signal-esc
+key Escape; wait 0.5
+console s4; wait 1.5; move 512 300
+key b; wait 0.5; shot blizzard
+key Escape; wait 0.3; key t; wait 0.5; shot mass-teleport
+key Escape; wait 0.3
+console s5; wait 1.5; move 512 300
+key y; wait 0.5; shot rally
+key Escape; wait 0.3
+console s6; wait 1.5; move 512 300
+key g; wait 0.5; shot attack-ground
+key Escape; wait 0.3
+console s7; wait 1.5; move 512 300
+key l; wait 0.5; shot load
+key Escape; wait 0.3
+console s9; wait 3; move 512 300
+key r; wait 0.5; shot root
+key Escape; wait 0.3
+console s10; wait 1.5; move 512 300
+key e; wait 0.5; shot heal
+key Escape; wait 0.3
+click 212 597; wait 0.5; move 512 300; wait 0.3; shot signal
+key Escape; wait 0.3
+console s1; wait 1.5; move 512 300
+key a; wait 0.5; key F10; wait 0.8; shot menu
+key Escape; wait 0.5; shot menu-closed
+key Escape; wait 0.3

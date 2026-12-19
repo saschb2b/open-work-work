@@ -216,7 +216,10 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
         return true;
     }
     if (!client->cursor_signal) return minimap_look(ent, argc, argv);
-    if (!strcmp(argv[0], "cancel") || !strcmp(argv[0], "smart") || !strcmp(argv[0], "smartpoint")) {
+    /* Escape over a waiting command is its Cancel button: it ended that command and left the signal (1.29.2: the
+     * signal goes first). */
+    if (!strcmp(argv[0], "cancel") || !strcmp(argv[0], "smart") || !strcmp(argv[0], "smartpoint") ||
+        (!strcmp(argv[0], "button") && argc >= 2 && !strcmp(argv[1], STR_CmdCancel))) {
         client->cursor_signal = false;
         return true;
     }
