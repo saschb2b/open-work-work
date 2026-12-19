@@ -7,7 +7,9 @@
 #include "units/inventory_size.h"
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
+#include "script/region_walk.h"
 #include "script/unit_state_death.h"
+#include "api_order_result.h"
 
 extern player_t *currentplayer;
 
@@ -459,43 +461,31 @@ uint32_t UnitSetUsesAltIcon(jass_t *j) {
     return 0;
 }
 uint32_t QueueUnitAnimation(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //cstring_t whichAnimation = jass_checkstring(j, 2);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) G_ScriptQueueClip(whichUnit, jass_checkstring(j, 2));
     return 0;
 }
 uint32_t SetUnitAnimation(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t whichAnimation = jass_checkstring(j, 2);
-    if (whichUnit) G_SetUnitAnimation(whichUnit, whichAnimation);
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), false);
     return 0;
 }
 uint32_t SetUnitAnimationByIndex(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //int32_t whichAnimation = jass_checkinteger(j, 2);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) G_ScriptSetClipIndex(whichUnit, jass_checkinteger(j, 2));
     return 0;
 }
 uint32_t SetUnitAnimationWithRarity(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t whichAnimation = jass_checkstring(j, 2);
     uint32_t *rarity = jass_checkhandle(j, 3, "raritycontrol");
-    animation_t const *animation;
-
-    if (whichUnit && whichAnimation) {
-        animation = G_GetAnimationVariant(whichUnit->s.model, whichAnimation, rarity && *rarity == 1);
-        G_SetUnitAnimation(whichUnit, whichAnimation);
-        if (animation) {
-            whichUnit->animation = animation;
-            whichUnit->s.frame = animation->interval[0];
-            G_SetUnitFlag(whichUnit, UNIT_FLAG_ANIMATION_OVERRIDE, true);
-        }
-    }
+    if (whichUnit) G_ScriptSetClip(whichUnit, jass_checkstring(j, 2), rarity && *rarity == 1);
     return 0;
 }
 uint32_t AddUnitAnimationProperties(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     cstring_t animProperties = jass_checkstring(j, 2);
     bool add = jass_checkboolean(j, 3);
-    if (whichUnit) G_AddUnitAnimationProperties(whichUnit, animProperties, add);
+    if (whichUnit) G_ScriptAddAnimationProperties(whichUnit, animProperties, add);
     return 0;
 }
 
@@ -1619,27 +1609,6 @@ uint32_t BlzUnitCancelTimedLife(jass_t *j) {
     /* Retail expires the timer immediately, including while paused. The summoned type alone is insufficient. */
     if (S_SpellRemoveTimedLife(whichUnit)) return KillUnit(j);
     return 0;
-}
-/* 1.29.2 runs a script order's ISSUED_ORDER triggers before the Issue* or Group* native returns (#1274, probe
- * issue-order-events.j: each trigger logged between the script's line before the call and its line after). Queued
- * for the frame's pass, they ran after the script had gone on. Earlier queued events go first, as with KillUnit. */
-static uint32_t api_order_result(jass_t *j, bool accepted) {
-    G_RunEventsNow();
-    return jass_pushboolean(j, accepted);
-}
-/* Fix (#1532): 1.29.2's IssuePointOrder* answer false for smart at a point, though the unit takes it: the issued order
- * event fired, its current order was smart and it walked there (tools/parity/probes/order-returns.j). "move" there,
- * and smart at a unit or an item, answered true. So does an uprooted Ancient's "root", which it takes as well (#3210,
- * input-root-order.j). Group point orders are not measured and keep their answer. */
-static uint32_t api_point_order_result(jass_t *j, uint32_t order, bool accepted) {
-    return api_order_result(j, accepted && order != G_OrderId("smart") && order != G_OrderId("root"));
-}
-
-static uint32_t api_script_point_order(jass_t *j, edict_t *unit, uint32_t order, vec2_t const *point) {
-    bool held_for_construction;
-    bool const accepted = G_ScriptPointOrder(unit, order, point, &held_for_construction);
-    if (held_for_construction) return jass_pushboolean(j, accepted);
-    return api_point_order_result(j, order, accepted);
 }
 /* The string-order natives resolve their string as retail does (the order table, then a unit type's UnitUI name:
  * "footman" trains, "barracks" builds) and issue that id exactly as their ById sibling; a string that is neither

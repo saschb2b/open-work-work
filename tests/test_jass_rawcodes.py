@@ -62,6 +62,8 @@ NOT_ORDER = {"OrderId2String"}
 # Rawcode-named parameters that take numeric order ids too (native, 1-based index), so they sit in the order-id
 # column: a unit rawcode still converts, an order id passes as it is. Keep each with its reason.
 ORDER_SLOTS = {
+    ("IssueNeutralImmediateOrderById", 3): "1.29.2 takes a ware's rawcode and any unit's order id (issue #3097)",
+    ("IssueNeutralPointOrderById", 3): "1.29.2 takes a building's rawcode and any unit's order id (issue #3097)",
     ("IssueNeutralTargetOrderById", 3): "1.29.2 takes the Tavern's awaken order, 852466 (issue #692)",
 }
 

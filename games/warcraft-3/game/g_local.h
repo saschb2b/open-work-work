@@ -2670,6 +2670,7 @@ typedef enum {
     UNIT_FLAG_PAUSED_STRENGTH_REGEN = 1u << 15, /* a Strength refresh enables regeneration during the current PauseUnit */
     UNIT_FLAG_PAUSED_INTELLIGENCE_REGEN = 1u << 16, /* the independent Intelligence refresh */
     UNIT_FLAG_SCRIPT_HIDDEN = 1u << 17, /* ShowUnit(false), separate from other uses of RF_HIDDEN */
+    UNIT_FLAG_SCRIPT_CLIP = 1u << 18, /* a standing unit shows a script's clip (units/script_clip.c) */
 } unitFlags_t;
 
 /* Authoritative game entity; server-shared prefix stays fixed and optional roles own their lifecycle state. */
@@ -2755,7 +2756,7 @@ struct edict_s {
      * so a property change can reselect the same logical animation family.
      * Owned names survive JASS caller strings and deferred model/animation resolution. */
     cstring_t animation_request; /* interned logical request; model resolution may be deferred */
-    cstring_t queued_animation; /* JASS follow-up to an authored destructable clip */
+    cstring_t queued_animation; /* JASS follow-ups to the clip that plays; a unit's names stand on lines of their own */
     cstring_t animation_props; /* interned normalized tag set */
     unitbalance_t runtime;
     color32_t vertex_color;
@@ -3603,7 +3604,7 @@ void G_BotHeroLevelUp(edict_t *);
 void G_BotUnitReady(edict_t *);
 void G_BotSendHome(edict_t *);
 bool G_BotGatherer(edict_t *, edict_t *target);
-void G_BotOrderEnded(edict_t *, uint32_t order, bool point);
+void G_BotOrderEnded(edict_t *, uint32_t order, bool point, bool target);
 void G_BotReturnToSpawn(bot_t *);
 void G_BotIdleCast(edict_t *);
 void G_BotHomeHit(edict_t *, edict_t *attacker);
@@ -3971,7 +3972,7 @@ animation_t const *G_GetAnimation(uint32_t modelindex, cstring_t animname);
 animation_t const *G_SelectAnimationForProperties(animation_t const *animations, uint32_t count, cstring_t animname, cstring_t properties);
 animation_t const *G_SelectAnimationVariantForProperties(animation_t const *animations, uint32_t count, cstring_t animname, cstring_t properties, bool randomize);
 animation_t const *G_GetAnimationForProperties(uint32_t modelindex, cstring_t animname, cstring_t properties);
-animation_t const *G_GetAnimationVariant(uint32_t modelindex, cstring_t animname, bool randomize);
+animation_t const *G_GetAnimationVariant(uint32_t modelindex, cstring_t animname, cstring_t properties, bool randomize);
 bool         G_AnimationHasPrimary(animation_t const *animation, cstring_t primary);
 animation_t const *G_GetUnitAnimation(edict_t *unit, cstring_t animname);
 cstring_t G_InternAnimationName(cstring_t text);

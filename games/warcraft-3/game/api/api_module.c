@@ -3,6 +3,7 @@
 #include "script/handle_ids.h"
 #include "script/handle_serial.h"
 #include "script/region_walk.h"
+#include "units/script_clip.h"
 
 #include "api_ai.h"
 #include "api_test.h"
@@ -12,6 +13,7 @@
 #include "api_camera.h"
 #include "api_misc.h"
 #include "api_player.h"
+#include "api_neutral_order.h"
 #include "api_leaderboard.h"
 #include "api_multiboard.h"
 #include "api_texttag.inc"

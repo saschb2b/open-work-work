@@ -471,8 +471,8 @@ engine shards.
 | `GroupEnumUnitsOfType`, `...Counted` | Replaces the group with the named type's units, any owner, through the filter ([group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations)) |
 | `IssueBuildOrder` | `IssueBuildOrderById`'s `G_IssueBuildOrder`; false for an unknown name |
 | `IssueImmediateOrder`, `IssuePointOrder`, `IssueTargetOrder`, `Group*Order` | The name after the order table, see [Order Strings](#order-strings) |
-| `IssueNeutralImmediateOrder` | The string through `G_StringOrderId`, then `IssueNeutralImmediateOrderById`'s purchase |
-| `IssueNeutralPointOrder`, `...TargetOrder` | Placeholders, see below |
+| `IssueNeutralImmediateOrder` | The string through `G_StringOrderId`, then `IssueNeutralImmediateOrderById`'s purchase or order |
+| `IssueNeutralPointOrder`, `...TargetOrder` | The name after the order table, then the order of the unit, see below |
 
 - **Names.** A stock unit's name is its row's (`hfoo` is `footman`). A map's object-editor unit is `custom_` and
   its rawcode (`custom_h000`): UnitMetaData.slk has no field for the UnitUI name, so a w3u cannot set one, and the
@@ -491,15 +491,12 @@ engine shards.
   `GetPlayerTypedUnitCount` and `IssueBuildOrder` all call `0x004770C0`, return null, 0 or false or leave the group
   alone when it fails, and otherwise run their id form (`IssueBuildOrder` jumps into `IssueBuildOrderById`).
   Blizzard.j's stock updates call `GroupEnumUnitsOfType(g, "marketplace", null)`.
-
-Still open:
-
-- `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
-  `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
-  order on the neutral building. `IssueNeutralImmediateOrder(ById)` buy here: `G_ShopSell` (`g_stock.c`) runs the
-  shop button's purchase for that player, with the shop's stock, a customer of theirs in its range, the cost and
-  the food. The point and target forms are placeholders, so their string forms are too. None of 56 downloaded maps calls an `IssueNeutral*` native, and
-  neither do retail's `common.ai` and `Blizzard.j`.
+- **Neutral natives.** `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
+  `OrderId` reads), then as a unit name, then jump into the `...ById` native. At a shop the immediate form buys:
+  `G_ShopSell` (`g_stock.c`) runs the shop button's purchase for that player, with the shop's stock, a customer of theirs
+  in its range, the cost and the food. Every other order goes to the unit, whoever owns it
+  ([what it refuses](../../docs/games/warcraft-3/neutral-orders.md)). None of 56 downloaded maps calls an
+  `IssueNeutral*` native, and neither do retail's `common.ai` and `Blizzard.j`.
 
 ## Unit and Hero Names
 

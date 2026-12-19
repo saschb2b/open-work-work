@@ -66,6 +66,7 @@ edict_t *make_combat_unit(uint32_t class_id, float hp, float x, float y); /* t_c
 typedef struct {
     cstring_t name;
     uint32_t start, end;
+    bool once; /* plays a single time, as an attack does; a stand loops */
 } testSeq_t;
 uint32_t test_register_model(cstring_t unique_name, testSeq_t const *seqs, uint32_t count);
 slkTestData_t *parse_slk_string(char const *slk_text);

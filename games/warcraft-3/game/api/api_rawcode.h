@@ -135,8 +135,8 @@ jassRawcode_t jass_rawcodes[] = {
     { "IssueImmediateOrderById", 0, JASS_RAWCODE_ARG(2) },
     { "IssueInstantPointOrderById", 0, JASS_RAWCODE_ARG(2) },
     { "IssueInstantTargetOrderById", 0, JASS_RAWCODE_ARG(2) },
-    { "IssueNeutralImmediateOrderById", JASS_RAWCODE_ARG(3), 0 },
-    { "IssueNeutralPointOrderById", JASS_RAWCODE_ARG(3), 0 },
+    { "IssueNeutralImmediateOrderById", 0, JASS_RAWCODE_ARG(3) }, /* a ware's rawcode or, at any unit, an order id (#3097) */
+    { "IssueNeutralPointOrderById", 0, JASS_RAWCODE_ARG(3) },
     { "IssueNeutralTargetOrderById", 0, JASS_RAWCODE_ARG(3) }, /* the Tavern's awaken, 852466, is an order id */
     { "IssuePointOrderById", 0, JASS_RAWCODE_ARG(2) },
     { "IssuePointOrderByIdLoc", 0, JASS_RAWCODE_ARG(2) },

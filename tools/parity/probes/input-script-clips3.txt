@@ -1,0 +1,4 @@
+# The script of input-script-clips3.j at 1024x768: before the calls, then 0.3 and 1.5 seconds after each stage's.
+wait 2; shot s00
+console s1; wait 0.3; shot s01; wait 1.2; shot s02
+console s2; wait 0.3; shot s03; wait 3; shot s04

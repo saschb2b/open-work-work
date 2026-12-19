@@ -1914,7 +1914,7 @@ void G_UpdateConstructionAnimation(edict_t *building) {
     float duration, fraction;
     uint32_t first, last, span, frame;
 
-    if (!building || !site || !building->data.UnitBalance) return;
+    if (!building || !site || !building->data.UnitBalance || G_UnitHasFlag(building, UNIT_FLAG_SCRIPT_CLIP)) return;
     if (building->data.UnitBalance->buildTime <= 0 && site->duration_ms <= 0) return;
 
     /* Construction owns the birth sequence. Re-resolve it instead of relying

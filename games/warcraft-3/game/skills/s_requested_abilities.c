@@ -1583,10 +1583,13 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
         return CAbilitySimpleSpell(ent, msg, call) &&
             destroyer_form_cost(ent, code, &target, &gold, &lumber, &food);
     }
-    if (msg == A_TOGGLE_ON && base == ID_BEAR_FORM_ABILITY) {
+    /* A bear has its tag from birth (#3221): the model has no clip for the `alternateex` its type asks for. */
+    if ((msg == A_TOGGLE_ON || msg == A_UNIT_INIT) && base == ID_BEAR_FORM_ABILITY) {
         uint32_t bear = 0;
         bear_form_types(ent, code, NULL, &bear);
-        return ent && bear && ent->class_id == bear;
+        bool const turned = ent && bear && ent->class_id == bear;
+        if (turned && msg == A_UNIT_INIT) G_AddUnitAnimationProperties(ent, "alternate", true);
+        return turned;
     }
     if (msg == A_VALIDATE && base == MAKEFOURCC('A','N','c','r')) {
         if (unit_findstatus(ent, MAKEFOURCC('B','N','c','r'))) return false;

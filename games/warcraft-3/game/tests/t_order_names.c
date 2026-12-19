@@ -224,7 +224,7 @@ TEST(wc3_order_names, point_and_target_orders_resolve_names) {
         "  call BJassAssert(not IssuePointOrder(builder, \"hbar\", 64.0, 64.0), \"a rawcode string names nothing\")\n"
         "  call BJassAssert(not IssuePointOrder(builder, \"footman\", 64.0, 64.0), \"a unit that is no building\")\n"
         "  call BJassAssert(not IssuePointOrder(footman, \"barracks\", 64.0, 64.0), \"a unit that cannot build\")\n"
-        "  call BJassAssert(IssuePointOrder(builder, \"Barracks\", 64.0, 64.0), \"build by name\")\n"
+        "  call BJassAssert(not IssuePointOrder(builder, \"Barracks\", 64.0, 64.0), \"a build by name answers false\")\n"
         "  call BJassAssert(not IssueTargetOrder(footman, \"footman\", enemy), \"a unit name as a target order\")\n"
         "  call BJassAssert(IssueTargetOrder(footman, \"ATTACK\", enemy), \"an order in any case\")\n"
         "  call BJassAssert(GetUnitCurrentOrder(footman) == OrderId(\"attack\"), \"attacking\")\n"

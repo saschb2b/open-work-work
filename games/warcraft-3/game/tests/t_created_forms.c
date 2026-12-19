@@ -14,45 +14,52 @@
 #define CFM_ENEMY 1u // player; the one that looks at player 0's units
 
 static char const cfm_abilities[] =
-    "ID;PWXL;N;E\nB;X8;Y4;D0\n"
+    "ID;PWXL;N;E\nB;X8;Y5;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"Dur1\"\nC;X5;K\"DataA1\"\nC;X6;K\"DataC1\"\n"
     "C;X7;K\"DataD1\"\nC;X8;K\"UnitID1\"\n"
     "C;X1;Y2;K\"Abur\"\nC;X2;K\"Abur\"\nC;X3;K1\nC;X4;K1.45\nC;X5;K\"ucry\"\nC;X6;K0\nC;X7;K0\nC;X8;K\"ucrm\"\n"
     "C;X1;Y3;K\"Asb1\"\nC;X2;K\"ANsu\"\nC;X3;K1\nC;X4;K0.67\nC;X5;K\"nmyr\"\nC;X6;K0\nC;X7;K0\nC;X8;K\"nmys\"\n"
-    "C;X1;Y4;K\"Astn\"\nC;X2;K\"Astn\"\nC;X3;K1\nC;X4;K0.5\nC;X5;K\"ugar\"\nC;X6;K0.5\nC;X7;K0.5\nC;X8;K\"ugrm\"\nE\n";
+    "C;X1;Y4;K\"Astn\"\nC;X2;K\"Astn\"\nC;X3;K1\nC;X4;K0.5\nC;X5;K\"ugar\"\nC;X6;K0.5\nC;X7;K0.5\nC;X8;K\"ugrm\"\n"
+    "C;X1;Y5;K\"Abrf\"\nC;X2;K\"Abrf\"\nC;X3;K1\nC;X4;K1.45\nC;X5;K\"edoc\"\nC;X6;K0\nC;X7;K0\nC;X8;K\"edcm\"\nE\n";
 static char const cfm_unit_ui[] =
-    "ID;PWXL;N;EBB;Y7;X2\nC;Y1;X1;K\"unitUIID\"\nC;Y1;X2;K\"file\"\n"
+    "ID;PWXL;N;EBB;Y9;X2\nC;Y1;X1;K\"unitUIID\"\nC;Y1;X2;K\"file\"\n"
     "C;Y2;X1;K\"ucry\"\nC;Y2;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
     "C;Y3;X1;K\"ucrm\"\nC;Y3;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
     "C;Y4;X1;K\"nmyr\"\nC;Y4;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
     "C;Y5;X1;K\"nmys\"\nC;Y5;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
     "C;Y6;X1;K\"ugar\"\nC;Y6;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
-    "C;Y7;X1;K\"ugrm\"\nC;Y7;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\nE\n";
+    "C;Y7;X1;K\"ugrm\"\nC;Y7;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
+    "C;Y8;X1;K\"edoc\"\nC;Y8;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
+    "C;Y9;X1;K\"edcm\"\nC;Y9;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\nE\n";
 static char const cfm_unit_data[] =
-    "ID;PWXL;N;EBB;Y7;X3\nC;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"
+    "ID;PWXL;N;EBB;Y9;X3\nC;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"
     "C;Y2;X1;K\"ucry\"\nC;Y2;X2;K\"ground\"\nC;Y2;X3;K\"foot\"\n"
     "C;Y3;X1;K\"ucrm\"\nC;Y3;X2;K\"ground\"\nC;Y3;X3;K\"\"\n"
     "C;Y4;X1;K\"nmyr\"\nC;Y4;X2;K\"ground\"\nC;Y4;X3;K\"amph\"\n"
     "C;Y5;X1;K\"nmys\"\nC;Y5;X2;K\"ground\"\nC;Y5;X3;K\"amph\"\n"
     "C;Y6;X1;K\"ugar\"\nC;Y6;X2;K\"air\"\nC;Y6;X3;K\"fly\"\n"
-    "C;Y7;X1;K\"ugrm\"\nC;Y7;X2;K\"ground\"\nC;Y7;X3;K\"\"\nE\n";
+    "C;Y7;X1;K\"ugrm\"\nC;Y7;X2;K\"ground\"\nC;Y7;X3;K\"\"\n"
+    "C;Y8;X1;K\"edoc\"\nC;Y8;X2;K\"ground\"\nC;Y8;X3;K\"foot\"\n"
+    "C;Y9;X1;K\"edcm\"\nC;Y9;X2;K\"ground\"\nC;Y9;X3;K\"foot\"\nE\n";
 static char const cfm_unit_balance[] =
-    "ID;PWXL;N;EBB;Y7;X2\nC;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"realHP\"\n"
+    "ID;PWXL;N;EBB;Y9;X2\nC;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"realHP\"\n"
     "C;Y2;X1;K\"ucry\"\nC;Y2;X2;K550\nC;Y3;X1;K\"ucrm\"\nC;Y3;X2;K550\n"
     "C;Y4;X1;K\"nmyr\"\nC;Y4;X2;K850\nC;Y5;X1;K\"nmys\"\nC;Y5;X2;K850\n"
-    "C;Y6;X1;K\"ugar\"\nC;Y6;X2;K410\nC;Y7;X1;K\"ugrm\"\nC;Y7;X2;K410\nE\n";
+    "C;Y6;X1;K\"ugar\"\nC;Y6;X2;K410\nC;Y7;X1;K\"ugrm\"\nC;Y7;X2;K410\n"
+    "C;Y8;X1;K\"edoc\"\nC;Y8;X2;K430\nC;Y9;X1;K\"edcm\"\nC;Y9;X2;K960\nE\n";
 static char const cfm_unit_abilities[] =
-    "ID;PWXL;N;E\nB;X2;Y7;D0\nC;X1;Y1;K\"unitAbilID\"\nC;X2;K\"abilList\"\n"
+    "ID;PWXL;N;E\nB;X2;Y9;D0\nC;X1;Y1;K\"unitAbilID\"\nC;X2;K\"abilList\"\n"
     "C;X1;Y2;K\"ucry\"\nC;X2;K\"Abur\"\nC;X1;Y3;K\"ucrm\"\nC;X2;K\"Abur\"\n"
     "C;X1;Y4;K\"nmyr\"\nC;X2;K\"Asb1\"\nC;X1;Y5;K\"nmys\"\nC;X2;K\"Asb1\"\n"
-    "C;X1;Y6;K\"ugar\"\nC;X2;K\"Astn\"\nC;X1;Y7;K\"ugrm\"\nC;X2;K\"Astn\"\nE\n";
+    "C;X1;Y6;K\"ugar\"\nC;X2;K\"Astn\"\nC;X1;Y7;K\"ugrm\"\nC;X2;K\"Astn\"\n"
+    "C;X1;Y8;K\"edoc\"\nC;X2;K\"Abrf\"\nC;X1;Y9;K\"edcm\"\nC;X2;K\"Abrf\"\nE\n";
 /* The stock cast points, which a unit morph skips. */
 static char const cfm_unit_weapons[] =
     "ID;PWXL;N;EBB;Y3;X3\nC;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"castpt\"\nC;Y1;X3;K\"castbsw\"\n"
     "C;Y2;X1;K\"nmyr\"\nC;Y2;X2;K0.55\nC;Y2;X3;K0.51\n"
     "C;Y3;X1;K\"nmys\"\nC;Y3;X2;K0.56\nC;Y3;X3;K0.51\nE\n";
 static char const cfm_profile[] = "[Abur]\nOrder=burrow\nUnorder=unburrow\n[Asb1]\nOrder=submerge\nUnorder=unsubmerge\n"
-    "[Astn]\nOrder=stoneform\nUnorder=unstoneform\n";
+    "[Astn]\nOrder=stoneform\nUnorder=unstoneform\n[Abrf]\nOrder=bearform\nUnorder=unbearform\n";
 #define CFM_TABLES 6 // the SLK tables a morph reads, each with its fixture text
 static char const *const cfm_tables[CFM_TABLES] = {
     "AbilityData", "UnitUI", "UnitData", "UnitBalance", "UnitAbilities", "UnitWeapons"
@@ -107,6 +114,8 @@ TEST(wc3_created_forms, a_second_form_stands_in_its_alternate_clips_from_birth) 
         { MAKEFOURCC('u','c','r','m'), "alternate", "unburrow", "", MAKEFOURCC('u','c','r','y') },
         { MAKEFOURCC('n','m','y','s'), "alternate,swim", "unsubmerge", "swim", MAKEFOURCC('n','m','y','r') },
         { MAKEFOURCC('u','g','r','m'), "alternate", "unstoneform", "", MAKEFOURCC('u','g','a','r') },
+        { MAKEFOURCC('e','d','c','m'), "alternate", "unbearform", "", MAKEFOURCC('e','d','o','c') }, /* #3221 */
+        { MAKEFOURCC('e','d','o','c'), "", NULL, "", 0 },
         { MAKEFOURCC('u','c','r','y'), "", NULL, "", 0 },
         { MAKEFOURCC('n','m','y','r'), "swim", NULL, "", 0 },
         { MAKEFOURCC('u','g','a','r'), "", NULL, "", 0 },

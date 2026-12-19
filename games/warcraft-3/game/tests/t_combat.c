@@ -4432,7 +4432,8 @@ TEST(wc3_combat, spell_cooldown_refreshes_inventory_only_for_connected_players) 
     free_slk_rows(rows);
 }
 
-TEST(wc3_combat, spell_cooldowns_do_not_consume_buff_slots_and_share_base_code) {
+/* The alias and its base shared one cooldown here; 1.29.2 keeps one for each ability (shared-orders.j, #3128). */
+TEST(wc3_combat, spell_cooldowns_do_not_consume_buff_slots_and_are_each_abilitys_own) {
     slkTestData_t *rows = parse_slk_string(slk_ability_helpers);
     slkTestData_t *old_abilities = G_SetSLKRows("AbilityData", rows);
     uint32_t const alias = MAKEFOURCC('A','h','r','p');
@@ -4446,11 +4447,13 @@ TEST(wc3_combat, spell_cooldowns_do_not_consume_buff_slots_and_share_base_code) 
     }
     S_SpellStartCooldownDuration(caster, alias, 3.0f);
     T_ASSERT(!S_SpellCooldownReady(caster, alias));
-    T_ASSERT(!S_SpellCooldownReady(caster, base));
-    T_FEQ(S_SpellCooldownRemaining(caster, base), 3.0f, 0.01f);
+    T_ASSERT(S_SpellCooldownReady(caster, base));
+    T_FEQ(S_SpellCooldownRemaining(caster, alias), 3.0f, 0.01f);
     FOR_LOOP(i, MAX_UNIT_STATUSES) T_EQ(caster->unit_state->statuses[i].level, 1);
 
     S_SpellEndCooldown(caster, base);
+    T_ASSERT(!S_SpellCooldownReady(caster, alias));
+    S_SpellEndCooldown(caster, alias);
     T_ASSERT(S_SpellCooldownReady(caster, alias));
 
     G_SetSLKRows("AbilityData", old_abilities);
