@@ -22,7 +22,8 @@ statically in the hash-verified `Warcraft III.exe`
    for the effect's row. The category is the first letter of the rawcode (`0x0076ea70`): `R` rain 0, `S` snow 1,
    `F` and `W` 2, every other letter (`L` rays of light, `M` Dalaran shield) -1, one shared slot.
 4. **The emitter covers its whole cell.** It takes the cell's rectangle (`0x007963d0`), sets its width and length
-   to the cell's extent and stands at the cell's centre (`0x007963f0`), not at the effect's rectangle.
+   to the cell's extent and stands at the cell's centre (`0x007963f0`), not at the effect's rectangle. The row's
+   `angx` and `angy` [tilt it](weather.md#size-and-motion-in-1292) about that centre.
 5. **It stands at the cell's mean ground height plus the row's `height`.** `0x00738d60` averages the heights of
    the terrain vertices inside the cell, both edges included (5 x 5 for a whole cell); `0x007963a0` adds the row's
    `height` column.
@@ -54,7 +55,7 @@ statically in the hash-verified `Warcraft III.exe`
 | Grid from the terrain corners | `R_WeatherGrid`: `tr.world->center` to `+ (width - 1, height - 1) * 128` |
 | Cells an effect covers | `R_WeatherCellRange` |
 | First effect of a category owns a cell | `R_WeatherSync` replays the effects on each cell's `weatherEmitter_t`s (`R_WeatherApply`): new effects join in handle order (creation order), the first of a category makes the emitter, later ones add a reference |
-| Emitter covers its cell | `R_WeatherSpawn` places particles anywhere in `R_WeatherCellRect` |
+| Emitter covers its cell | `R_WeatherSpawn` places particles anywhere on a plane of `R_WeatherCellRect`'s size, tilted by `R_WeatherTurn` |
 | Mean vertex height | `R_WeatherCellHeight`, cached per cell until the map or the grid changes |
 | `emrate / n` among enabled emitters | `R_WeatherEmitCell`; a disabled emitter keeps its category |
 | Enable and remove by rawcode | `R_WeatherApply` enables and drops references only on an emitter of the effect's own rawcode, so an emitter outlives its creator while effects of another rawcode hold it, drawing the creator's row |

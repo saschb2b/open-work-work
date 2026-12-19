@@ -53,8 +53,6 @@ static bool phoenix_egg_matches(edict_t const *egg, uint32_t unit_id) {
  * follow the exact same rebirth and recast-replacement contract (1.29.2). */
 void S_SummonPhoenix(edict_t *caster, uint32_t code) {
     uint32_t unit_id;
-    vec2_t loc;
-    float angle;
     edict_t *created;
 
     if (!caster || !code) return;
@@ -72,17 +70,10 @@ void S_SummonPhoenix(edict_t *caster, uint32_t code) {
         if (old->die) old->die(old, caster);
         else unit_die(old, caster);
     }
-    loc = caster->s.origin2;
-    angle = caster->facing;
-    loc.x += cosf(angle) * MAX(64.0f, caster->collision + 32.0f);
-    loc.y += sinf(angle) * MAX(64.0f, caster->collision + 32.0f);
-    SP_FindEmptySpaceAround(caster, unit_id, &loc, &angle);
-    created = SP_SpawnAtLocation(unit_id, caster->s.player, &loc);
+    vec2_t const at = S_SummonPoint(caster, code, S_SpellLevel(caster, code));
+    created = S_SummonQuietFacing(caster, unit_id, &at);
     if (!created) return;
-    created->owner = caster;
     created->phoenix_owner_spawn_time = caster->spawn_time;
-    G_ActivateUnitFood(created);
-    if (created->stand) created->stand(created);
     G_PublishSummonEvents(caster, created); /* 1.29.2 fires SUMMON for the Phoenix at EFFECT (#1379) */
 }
 

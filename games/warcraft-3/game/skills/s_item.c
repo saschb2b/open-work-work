@@ -863,16 +863,7 @@ static bool item_figurine_apply(edict_t *target, uint32_t code, uint32_t level) 
 
     FOR_LOOP(i, total_count) {
         uint32_t const unit_id = i < first_count ? first_unit : second_unit;
-        uint32_t const index = i;
-        vec2_t location = target->s.origin2;
-        float angle = (2.0f * (float)M_PI * (float)index) / (float)total_count;
-        float const radius = MAX(64.0f, target->collision + 32.0f);
-        edict_t *summon;
-
-        location.x += cosf(angle) * radius;
-        location.y += sinf(angle) * radius;
-        (void)SP_FindEmptySpaceAround(target, unit_id, &location, &angle);
-        summon = S_SummonAbilityAt(target, code, unit_id, &location, duration);
+        edict_t *summon = S_SummonAbilityAhead(target, code, unit_id, duration);
         if (!summon) continue;
         G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, summon, NULL, true);
         summoned++;
@@ -1118,8 +1109,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityItemDetectAoe) {
 /* Mechanical Critter creates a player-owned scout chosen for this map's terrain. */
 static bool item_mechanical_critter_apply(edict_t *caster, uint32_t code) {
     uint32_t unit_id;
-    vec2_t spawn;
-    float facing = 0.0f;
     edict_t *critter;
     if (!caster || !level.mapinfo) return false;
     unit_id = item_random_tileset_critter(level.mapinfo->mainGroundType);
@@ -1128,11 +1117,8 @@ static bool item_mechanical_critter_apply(edict_t *caster, uint32_t code) {
                 level.mapinfo->mainGroundType ? level.mapinfo->mainGroundType : '?');
         return false;
     }
-    spawn = caster->s.origin2;
-    if (!SP_FindEmptySpaceAround(caster, unit_id, &spawn, &facing)) return false;
-    critter = S_SummonAbilityAt(caster, code, unit_id, &spawn, 0.0f);
+    critter = S_SummonAbilityAhead(caster, code, unit_id, 0.0f);
     if (!critter) return false;
-    critter->s.angle = critter->facing = facing;
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, critter, NULL, true);
     return true;
 }
