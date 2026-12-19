@@ -52,7 +52,7 @@ typedef struct {
     onlineListView_t view;
     uiMapListState_t list;
     menuLanGame_t games[ONLINE_LIST_MAX]; /* the service's rows as last read; list item flags index them */
-    uint32_t num_games;
+    uint32_t num_games, shown;            /* games read, and how many of them the list shows (its rows hold notes too) */
     char selected[64];                    /* the selected game's address, kept across refreshes and re-sorts */
     uiMapListItem_t map;                  /* the selected game's map as read from disk (OnlineBrowser_Map) */
     PATHSTR map_path, preview;            /* the path map was read for ("" to read again), and its preview texture */

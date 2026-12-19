@@ -225,9 +225,11 @@ static void LAN_AddFolderRow(uiMapListState_t *view, cstring_t child) {
  * map that has the words when neither the name nor the folder shows them. */
 static void LAN_ShowHit(uiMapListItem_t *item, mapSearchHit_t hit) {
     cstring_t const reason = MapSearch_Reason(hit.parts & ~(1u << MSF_PATH));
-    char dir[MAX_PATHLEN];
+    char dir[sizeof(item->folder)];
     LAN_ParentDir(item->path, dir, sizeof(dir));
-    snprintf(item->folder, sizeof(item->folder), "%s%s%s", reason, reason[0] && dir[0] ? " - " : "", dir);
+    int const room = (int)(sizeof(dir) - sizeof(" - ") - strlen(reason)); /* a long path is cut, not the reason */
+    if (reason[0]) snprintf(item->folder, sizeof(item->folder), "%s%s%.*s", reason, dir[0] ? " - " : "", room, dir);
+    else snprintf(item->folder, sizeof(item->folder), "%s", dir);
     MapSearch_Mark(lan.view.query, item, 0);
 }
 

@@ -24,8 +24,8 @@ typedef enum {
 
 /* How well a map or game matches the search, best last: the lists show the better groups first. */
 typedef enum {
-    MAP_MATCH_NONE,  /* no word found */
-    MAP_MATCH_PART,  /* some words found, others nowhere: listed in Online Maps only, as the site's answer */
+    MAP_MATCH_NONE,  /* no word found; only Online Maps lists these two, as the site answered with them */
+    MAP_MATCH_PART,  /* some words found, others nowhere */
     MAP_MATCH_FUZZY, /* every word found, some only with a typo's difference ("tempel" for "Temple") */
     MAP_MATCH_TEXT,  /* every word found as typed in its name, author, folders, file name, details or description */
     MAP_MATCH_NAME,  /* every word found as typed in its name */
@@ -33,8 +33,8 @@ typedef enum {
 
 /* The parts of a map or game a search reads. The first MSF_FUZZY_COUNT find a word anywhere and with typos; the
  * others have too many words for either to mean anything there. */
-enum { MSF_NAME, MSF_PATH, MSF_AUTHOR, MSF_SUGGESTED, MSF_TILESET, MSF_SIZE, MSF_DESC, MSF_COUNT };
-#define MSF_FUZZY_COUNT 3 // parts; MSF_NAME, MSF_PATH (folders and file name) and MSF_AUTHOR (a game's host)
+enum { MSF_NAME, MSF_PATH, MSF_AUTHOR, MSF_CATEGORY, MSF_SUGGESTED, MSF_TILESET, MSF_SIZE, MSF_DESC, MSF_COUNT };
+#define MSF_FUZZY_COUNT 4 // parts; the name, the path (folders and file name), the author (a game's host), the site's category
 
 /* What a list knows of one row, by part; NULL for what it does not know. */
 typedef struct {
@@ -52,7 +52,8 @@ typedef struct {
     cstring_t query;
     cstring_t what;   /* what the list holds: "map" or "game" */
     cstring_t places; /* the note above MAP_MATCH_TEXT's rows: where this list looks besides the name */
-    mapMatch_t above; /* the group of the last row; MAP_MATCH_NONE before the first */
+    mapMatch_t above; /* the group of the last row, once there is one */
+    bool started;     /* a row was added */
 } mapSearchNotes_t;
 
 /* The player's choices, owned by lan_join.c (the lists share one). */

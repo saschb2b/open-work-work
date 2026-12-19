@@ -12,6 +12,7 @@
 
 #include "../menu_local.h"
 #include "../menu_screen.h"
+#include "../map_words.h"
 #include "../generated/local_multiplayer_join.h"
 #include "../generated/map_list_box.h"
 #include "../generated/map_info_pane.h"
@@ -29,6 +30,10 @@
 #define MB_ON_DISK "|cff80ff80" // the green of a map that is on disk, in the list and the On Disk row
 #define MB_POPUP_WIDTH 0.15f // FDF units; the sort and players popups beside "Maps:" fit the list's 0.37 width
 #define MB_POPUP_HEIGHT 0.025f // FDF units; OptionsPopupMenuTemplate's height
+#define MB_ROWS_MAX 200 // rows; client/cl_mapsite.c keeps no more (MS_ROWS_MAX)
+#define MB_SEEN_MAX 256 // names of the site's maps kept for correcting a search: the last dozen pages, 20 maps each
+#define MB_SEEN_NAME 64 // bytes of one of these names; the words that tell a map apart come first in it
+#define MB_NEAR_MAX 64 // bytes of the corrected words: a search's text in client/cl_mapsite.c (mapSiteQuery_t)
 
 /* Where the browser was opened from, and so where Back and Use Map return to. */
 typedef enum {
@@ -57,6 +62,9 @@ typedef struct {
     menuMapSite_t site;        /* the browser's state as last read */
     mbOrigin_t origin;
     bool built, searched;
+    /* names of maps listed since the game started, the oldest overwritten first: known words for MapBrowser_Words */
+    char seen[MB_SEEN_MAX][MB_SEEN_NAME];
+    uint32_t num_seen;         /* names ever added; the next goes to num_seen % MB_SEEN_MAX */
 } mapBrowser_t;
 
 static cstring_t const mb_left[] = {
@@ -78,6 +86,40 @@ static cstring_t const mb_sort_names[] = { "newest", "downloads", "rating" };
 
 static cstring_t const mb_info_labels[MB_INFO_ROWS] = { "File Size:", "Downloads:", "On Disk:" };
 
+/* Words a search may have meant before any map was listed or is on disk: kinds of custom maps, then names every
+ * player of them knows. Only the words count (MapWords_Learn); the maps themselves come from the site. */
+static cstring_t const mb_known_names[] = {
+    "Tower Defense",
+    "Hero Defense",
+    "Hero Arena",
+    "Footmen Wars",
+    "Altered Melee",
+    "Battle Tanks",
+    "Battle Ships",
+    "Castle Fight",
+    "Civilization Wars",
+    "DotA Allstars",
+    "Element TD",
+    "Enfos Team Survival",
+    "Footmen Frenzy",
+    "Gem TD",
+    "Green TD",
+    "Hero Line Wars",
+    "Hero Siege",
+    "Island Defense",
+    "Legion TD",
+    "Line Tower Wars",
+    "Lost Temple",
+    "Night of the Dead",
+    "Pudge Wars",
+    "Run Kitty Run",
+    "Sheep Tag",
+    "Tree Tag",
+    "Uther Party",
+    "Vampirism Fire",
+    "Wintermaul Wars",
+};
+
 static mapBrowser_t mb;
 
 static bool MapBrowser_LoadScreen(void) {
@@ -88,7 +130,7 @@ static bool MapBrowser_LoadScreen(void) {
 
 /* One console command: the browser's requests go to client/cl_mapsite.c as commands, as a script would send them. */
 static void MapBrowser_Run(cstring_t fmt, ...) {
-    char text[160];
+    char text[256]; /* a search with its corrected words takes up to 210; 160 would have cut it */
     va_list args;
     va_start(args, fmt);
     vsnprintf(text, sizeof(text), fmt, args);
@@ -225,12 +267,18 @@ static bool MapBrowser_Build(void) {
     return mb.built = true;
 }
 
+/* The selected map's row in the client's list, which its commands take: the screen's list has it elsewhere, grouped
+ * and with notes between (MapBrowser_FillList). */
+static uint32_t MapBrowser_ClientRow(void) {
+    return mb.list.selected < mb.list.count && mb.list.items[mb.list.selected].kind == UI_MAP_ITEM_MAP ? mb.list.items[mb.list.selected].flags : UINT32_MAX;
+}
+
 /* The selected row into the info pane and the rows below it. */
 static void MapBrowser_ShowRow(void) {
     menuMapSiteRow_t *r = &mb.row;
     PATHSTR preview;
     char text[160];
-    bool const have = mb.list.count && mb.list.selected < mb.list.count && mi.MapSiteRow && mi.MapSiteRow(mb.list.selected, r);
+    bool const have = mi.MapSiteRow && mi.MapSiteRow(MapBrowser_ClientRow(), r);
     cstring_t const tileset = have && r->tileset ? UI_MapTilesetName((uint8_t)r->tileset) : NULL;
     if (!have) memset(r, 0, sizeof(*r));
     /* the map's own preview when it is on disk, else the site's picture once the client has it */
@@ -256,42 +304,72 @@ static void MapBrowser_ShowRow(void) {
     MapBrowser_Text(mb.value[2], have ? text : NULL);
 }
 
-/* The client's rows into the list, keeping the selected map selected and the list where the player scrolled it:
- * a map's page arriving rebuilds the list too, so only bump generation when a row's visible entry changed (otherwise
- * background detail/preview responses break UI_MapListIsDoubleClick between clicks). */
+/* Keeps a listed map's name once, for the words of later searches. */
+static void MapBrowser_Remember(cstring_t name) {
+    char cut[MB_SEEN_NAME];
+    snprintf(cut, sizeof(cut), "%.*s", MB_SEEN_NAME - 1, name);
+    FOR_LOOP(i, MIN(mb.num_seen, MB_SEEN_MAX))
+        if (!strcmp(mb.seen[i], cut)) return;
+    snprintf(mb.seen[mb.num_seen++ % MB_SEEN_MAX], MB_SEEN_NAME, "%s", cut);
+}
+
+/* How close a site's map is to what was typed, whichever words the site was asked for. Its description and the other
+ * details are left out: they arrive one map at a time, and each would move its row under the player's pointer. */
+static mapSearchHit_t MapBrowser_Match(menuMapSiteRow_t const *r) {
+    mapSearchText_t const text = { .part = { [MSF_NAME] = r->name, [MSF_PATH] = r->file, [MSF_AUTHOR] = r->author, [MSF_CATEGORY] = r->category } };
+    return MapSearch_Text(mb.site.query, &text);
+}
+
+/* A map's row: green when it is on disk, the letters the search found marked, and at the right the detail that has
+ * them when the name does not. flags is the client's row (MapBrowser_ClientRow). */
+static void MapBrowser_Item(menuMapSiteRow_t const *r, uint32_t row, mapSearchHit_t hit, uiMapListItem_t *item) {
+    memset(item, 0, sizeof(*item));
+    snprintf(item->name, sizeof(item->name), "%s%.110s%s", r->on_disk ? MB_ON_DISK : "", r->name, r->on_disk ? "|r" : "");
+    snprintf(item->path, sizeof(item->path), "%s", r->path);
+    snprintf(item->folder, sizeof(item->folder), "%s", MapSearch_Reason(hit.parts));
+    item->players = MIN(r->players, 24);
+    item->kind = UI_MAP_ITEM_MAP, item->flags = row;
+    MapSearch_Mark(mb.site.query, item, 0);
+}
+
+/* The client's rows into the list in groups of closeness to the search, a note above each but the first kind (the
+ * words in the name) and the site's order within one. The selected map stays selected, and the map at the list's top
+ * stays there: More Maps may add maps to a group above it. A map's page arriving rebuilds the list too, so only bump
+ * generation when a row's visible entry changed (otherwise background detail/preview responses break
+ * UI_MapListIsDoubleClick between clicks). */
 static void MapBrowser_FillList(void) {
+    static mapSearchHit_t hits[MB_ROWS_MAX];
+    mapSearchNotes_t notes = { .query = mb.site.query, .what = "map", .places = "Found in other details:" };
     uint32_t const keep = mb.row.id, scroll = mb.list.scroll;
-    float const visual = mb.list.visualScroll;
-    uint32_t count = 0, selected = 0;
+    uint32_t total = 0, count = 0, selected = UINT32_MAX, top = scroll, top_row = UINT32_MAX, top_now = UINT32_MAX;
     bool kept = false, changed = false;
+    uiMapListItem_t item;
     menuMapSiteRow_t r;
-    for (uint32_t i = 0; mi.MapSiteRow && i < UI_MAX_MAP_LIST_ITEMS && mi.MapSiteRow(i, &r); i++) {
-        uiMapListItem_t *item = &mb.list.items[count];
-        char name[sizeof(item->name)];
-        uint32_t const players = MIN(r.players, 24);
-        snprintf(name, sizeof(name), "%s%.110s%s", r.on_disk ? MB_ON_DISK : "", r.name, r.on_disk ? "|r" : "");
-        if (count >= mb.list.count || strcmp(item->name, name) || strcmp(item->path, r.path) ||
-            item->players != players || item->kind != UI_MAP_ITEM_MAP) {
-            memset(item, 0, sizeof(*item));
-            snprintf(item->name, sizeof(item->name), "%s", name);
-            snprintf(item->path, sizeof(item->path), "%s", r.path);
-            item->players = players;
-            item->kind = UI_MAP_ITEM_MAP;
-            changed = true;
+    while (top < mb.list.count && mb.list.items[top].kind != UI_MAP_ITEM_MAP) top++; /* past a note */
+    if (top < mb.list.count) top_row = mb.list.items[top].flags;
+    for (; total < MB_ROWS_MAX && mi.MapSiteRow && mi.MapSiteRow(total, &r); total++) hits[total] = MapBrowser_Match(&r), MapBrowser_Remember(r.name);
+    for (int match = MAP_MATCH_NAME; match >= MAP_MATCH_NONE; match--)
+        FOR_LOOP(i, total) {
+            if ((int)hits[i].match != match || !mi.MapSiteRow(i, &r)) continue;
+            if (MapSearch_Note(&notes, hits[i].match, &item)) changed |= UI_SetMapListRow(&mb.list, count++, &item);
+            if (keep && r.id == keep) selected = count, kept = true;
+            else if (selected == UINT32_MAX) selected = count;
+            if (i == top_row) top_now = count;
+            MapBrowser_Item(&r, i, hits[i], &item);
+            changed |= UI_SetMapListRow(&mb.list, count++, &item);
         }
-        if (keep && r.id == keep) selected = count, kept = true;
-        count++;
+    if (mb.list.count > count) memset(&mb.list.items[count], 0, sizeof(mb.list.items[0]) * (mb.list.count - count));
+    mb.list.generation += changed || mb.list.count != count;
+    mb.list.count = count;
+    mb.list.selected = count ? selected : 0;
+    if (kept && top_now != UINT32_MAX) {
+        mb.list.scroll = top_now - MIN(top - scroll, top_now);
+        mb.list.visualScroll = MAX(mb.list.visualScroll + (float)mb.list.scroll - (float)scroll, 0.0f);
+    } else {
+        mb.list.scroll = 0;
+        UI_MapListReveal(&mb.list, MB_VISIBLE_ROWS);
+        mb.list.visualScroll = (float)mb.list.scroll;
     }
-    if (mb.list.count != count) {
-        if (mb.list.count > count)
-            memset(&mb.list.items[count], 0, sizeof(mb.list.items[0]) * (mb.list.count - count));
-        mb.list.count = count;
-        changed = true;
-    }
-    mb.list.generation += changed;
-    mb.list.selected = selected;
-    mb.list.scroll = kept && scroll < mb.list.count ? scroll : selected >= MB_VISIBLE_ROWS ? selected - MB_VISIBLE_ROWS + 1 : 0;
-    mb.list.visualScroll = kept && scroll < mb.list.count ? visual : (float)mb.list.scroll;
 }
 
 /* The buttons and the info line follow the state: Download, or Use Map when the map is on disk. */
@@ -318,7 +396,7 @@ static void MapBrowser_Sync(void) {
         mb.site = now;
         MapBrowser_FillList();
         MapBrowser_ShowRow();
-        if (fresh) MapBrowser_Run("mapsite_select %u\n", mb.list.selected);
+        if (fresh) MapBrowser_Run("mapsite_select %u\n", MapBrowser_ClientRow());
     }
     mb.site.percent = now.percent;
     MapBrowser_UpdateControls();
@@ -352,14 +430,28 @@ static void MapBrowser_Return(cstring_t map) {
     mi.Cmd_ExecuteText(mb.origin == MB_FROM_SKIRMISH ? "menu_single_player_skirmish\n" : "menu_startserver\n");
 }
 
+/* The words the site is asked for when it has little for the typed ones: each typed word's closest among the names
+ * known here, and one of them alone (map_words.c). The site lists only maps that have every word whole. */
+static void MapBrowser_Words(cstring_t query, string_t meant, string_t part) {
+    mapWords_t words;
+    mapCatalogEntry_t const *disk = MapCatalog_Entries();
+    MapWords_Begin(&words, query);
+    FOR_LOOP(i, sizeof(mb_known_names) / sizeof(*mb_known_names)) MapWords_Learn(&words, mb_known_names[i]);
+    FOR_LOOP(i, MapCatalog_Count()) MapWords_Learn(&words, disk[i].item.name);
+    FOR_LOOP(i, MIN(mb.num_seen, MB_SEEN_MAX)) MapWords_Learn(&words, mb.seen[i]);
+    MapWords_Near(&words, meant, MB_NEAR_MAX), MapWords_Part(&words, part, MAP_SEARCH_WORD);
+}
+
 void MapBrowser_Search(void) {
-    char query[MB_QUERY_MAX + 1], *p;
+    char query[MB_QUERY_MAX + 1], meant[MB_NEAR_MAX], part[MAP_SEARCH_WORD], *p;
     snprintf(query, sizeof(query), "%s", mb.f.PlayerNameEditBox ? UI_EditValue(mb.f.PlayerNameEditBox) : "");
     for (p = query; *p; p++)
         if (*p == '"' || *p == ';' || (unsigned char)*p < ' ') *p = ' '; /* one console command, its words as typed */
     UI_ClearEditFocus();
     mb.row.id = 0;
-    MapBrowser_Run("mapsite_search -sort %s -players %u %s\n", mb_sort_names[mb.sort.chosen], mb.players.items[mb.players.chosen].value, query);
+    MapBrowser_Words(query, meant, part);
+    MapBrowser_Run("mapsite_search -sort %s -players %u%s%s%s%s %s\n", mb_sort_names[mb.sort.chosen], mb.players.items[mb.players.chosen].value,
+                   meant[0] ? " -near " : "", meant, part[0] ? " -part " : "", part, query);
 }
 
 /* A popup's entry chosen: its title shows it, and the search runs again with it. */
@@ -378,19 +470,18 @@ void MapBrowser_Back(void) { MapBrowser_Return(NULL); }
 
 void MapBrowser_Select(uint32_t index) {
     if (index >= mb.list.count) return;
-    mb.list.selected = index;
-    if (index < mb.list.scroll) mb.list.scroll = index;
-    if (index >= mb.list.scroll + MB_VISIBLE_ROWS) mb.list.scroll = index - MB_VISIBLE_ROWS + 1;
+    mb.list.selected = UI_MapListStep(&mb.list, index);
+    UI_MapListReveal(&mb.list, MB_VISIBLE_ROWS);
     MapBrowser_ShowRow();
     MapBrowser_UpdateControls();
-    MapBrowser_Run("mapsite_select %u\n", index);
+    MapBrowser_Run("mapsite_select %u\n", MapBrowser_ClientRow());
 }
 
 /* Download, or on disk: Use Map. */
 void MapBrowser_Get(void) {
     if (!mb.row.id || (mb.row.too_big && !mb.row.on_disk)) return;
     if (mb.row.on_disk) MapBrowser_Return(mb.row.path);
-    else MapBrowser_Run("mapsite_get %u\n", mb.list.selected);
+    else MapBrowser_Run("mapsite_get %u\n", MapBrowser_ClientRow());
 }
 
 static void MapBrowser_KeyEvent(int key, bool down) {

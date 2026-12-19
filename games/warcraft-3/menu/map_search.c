@@ -25,7 +25,7 @@
 #define MAP_SEARCH_TIER_SHIFT 29 // bit; MapSearch_Order keeps an id's mapMatch_t in the three bits from it while sorting
 #define MAP_SEARCH_FUZZY_MIN 4 // letters; a shorter word with a typo matches too much ("tag" would find "tank")
 #define MAP_SEARCH_FUZZY_TWO 8 // letters; from this length two typos are allowed, below it one
-#define MAP_SEARCH_NOTE_QUERY 24 // bytes of the search a note repeats; a longer one would not fit the narrow list
+#define MAP_SEARCH_NOTE_QUERY 18 // bytes of the search a note repeats; with more the custom game's narrow list cuts the note
 
 /* A field of a map in the two forms the search reads: its words, lower case and split where a name's case or a digit
  * starts one ("LostTemple2" -> "lost temple 2"), and the same letters with nothing between them, for a word typed
@@ -38,7 +38,7 @@ typedef struct {
 
 /* What MapSearch_Reason calls the parts, in MSF_* order; a name needs no reason. */
 static cstring_t const map_search_parts[MSF_COUNT] = {
-    "", "file", "author", "suggested players", "tileset", "size", "description",
+    "", "file", "author", "category", "suggested players", "tileset", "size", "description",
 };
 
 /* qsort has no argument for its comparison: MapSearch_Order sets this for the one sort it runs (menu thread). */
@@ -159,7 +159,7 @@ bool MapSearch_Active(cstring_t query) {
 /* How a row's texts match the search's words (map_search.c's header says how). An empty search matches every row by
  * name, so a list without one keeps the sort's order alone. */
 mapSearchHit_t MapSearch_Text(cstring_t query, mapSearchText_t const *text) {
-    static mapSearchField_t fields[MSF_COUNT]; /* 34 KB: kept off the stack; menu thread only */
+    static mapSearchField_t fields[MSF_COUNT]; /* 38 KB: kept off the stack; menu thread only */
     mapSearchField_t words;
     mapSearchHit_t hit = { .match = MAP_MATCH_NAME };
     uint32_t found = 0, missed = 0;
@@ -224,12 +224,12 @@ cstring_t MapSearch_Reason(uint32_t parts) {
  * the words in their name need none. The first group says when no name has them, so near matches cannot pass for what
  * was searched. */
 bool MapSearch_Note(mapSearchNotes_t *notes, mapMatch_t match, uiMapListItem_t *item) {
-    bool const first = notes->above == MAP_MATCH_NONE;
+    bool const first = !notes->started;
     cstring_t const text = match == MAP_MATCH_TEXT ? notes->places : match == MAP_MATCH_PART ? "With some of the words:"
-                         : first ? "Closest matches:" : "Close matches:";
+                         : match == MAP_MATCH_NONE ? "Other results:" : first ? "Closest matches:" : "Close matches:";
     size_t cut = strlen(notes->query);
-    if (match == notes->above) return false;
-    notes->above = match;
+    if (!first && match == notes->above) return false;
+    notes->started = true, notes->above = match;
     if (match == MAP_MATCH_NAME) return false;
     memset(item, 0, sizeof(*item));
     item->kind = UI_MAP_ITEM_NOTE;

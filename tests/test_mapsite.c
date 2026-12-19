@@ -466,7 +466,7 @@ static menuMapSite_t search_site(cstring_t command) {
 TEST(mapsite, a_search_that_finds_little_asks_for_other_words) {
     size_t len = 0;
     char *three = read_page("search-footmen.html", &len), *empty = read_page("search-empty.html", &len);
-    char *other = swap(swap(swap(read_page("search-footmen.html", &len), "358240", "1"), "358239", "2"), "354818", "3");
+    char *other = swap(swap(swap(read_page("search-footmen.html", &len), "358240", "1"), "358239", "2"), "358238", "3");
     char feed[MAX_PATHLEN], path[2 * MAX_PATHLEN + 8];
     menuMapSiteRow_t row;
     menuMapSite_t s;

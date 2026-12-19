@@ -9,11 +9,11 @@ The main menu's Battle.net button (`menu_online`) opens a screen of its own for 
 
 | Part | What it does |
 | --- | --- |
-| Search | Live, as typed. Every word must occur, ignoring case, in the game's name, its map's file name (not its folders) or the host's name. |
+| Search | Live, as typed. Every word must be found, spelled right or nearly so, in the game's name, its map's file name (not its folders) or the host's name. Games whose name has the words come first, then those found by host or map file, then near ones, each group below a grey note; the matched letters are highlighted ([how a search matches](map-browser.md#how-a-search-matches)). |
 | Player Name | The `name` cvar, applied on Return, Escape, Join and leaving the screen; the host's lobby shows it. |
 | Open Games / All Games | Rooms with a free slot only (the default), or full rooms too. The service filters this, so a change is a new search. |
 | Any Map / Maps I Have | Hides games whose map this player lacks or has in another version. Local. |
-| Players, Game, Host, Age | The list's columns. A click on a title sorts by it; a second click reverses it. The sorted title is white with `+` (ascending) or `-`. Ties fall back to the newest room, then its address, so refreshes do not reorder equal rows. |
+| Players, Game, Host, Age | The list's columns. A click on a title sorts by it, within each group of a search; a second click reverses it. The sorted title is white with `+` (ascending) or `-`. Ties fall back to the newest room, then its address, so refreshes do not reorder equal rows. |
 | Row colours | Blue: the map is not installed and downloads from the host on joining. Orange: no Join for the map: another version is installed (same path, other CRC), or its path is one the download would not store. Red player count: the room is full. These are `Online_CheckMap`'s verdicts ([Maps](architecture/epic-online-services.md#maps)). |
 | Details | The selected game's map preview, suggested players, size, tileset and description from the player's own copy of the map (the W3I, read once per selection), then Game Creator (the host), Game Speed, Players (`3 of 10, 7 open`), Created (`12 min ago`) and Your Map (Yes, Downloads on join, Another version, Cannot download). Without a copy the description says the map downloads on joining, or why it cannot. |
 | Join Game | On for a game with a free slot whose map is installed in the host's version or downloads on joining (`OnlineList_Joinable`, Online_Join's rule). Double click and Return join too. |
@@ -91,7 +91,7 @@ checked" for LAN rows.
 
 | Command | What it covers |
 | --- | --- |
-| `tools/oww.py test menu 'online_list.*'` | Search, filters, sort and ties, ages, row text, header |
+| `tools/oww.py test menu 'online_list.*'` | Search with typos and its groups, filters, sort and ties, ages, row text, header |
 | `tools/oww.py test menu` | Also `menu_fdf.internet_list_filters_sorts_searches_and_joins_by_service_index`: the screen through its commands with fake `mi.Online_*` (run the whole suite: the menu tests need an earlier test's `M_Init`) |
 | `tools/oww.py test menu 'menu_lobby_online_status.*'` | The service's state in the lobby's chat, and the Game Name it leaves alone |
 | `tools/oww.py test core 'online_game.*'` | The attribute table, its required rows, types, bounds and sanitising |

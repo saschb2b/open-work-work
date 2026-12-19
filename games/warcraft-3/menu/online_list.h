@@ -6,7 +6,7 @@
 #ifndef ONLINE_LIST_H
 #define ONLINE_LIST_H
 
-#include "menu_local.h"
+#include "map_search.h"
 
 #define ONLINE_LIST_MAX 64     // games; the service returns at most this many per search (ONLINE_MAX_GAMES)
 #define ONLINE_LIST_QUERY 40   // characters of a search
@@ -22,13 +22,14 @@ typedef enum {
 
 /* The player's choices, owned by the browser screen. */
 typedef struct {
-    char query[ONLINE_LIST_QUERY + 1]; /* matches the game's name, map file or host, ignoring case */
+    char query[ONLINE_LIST_QUERY + 1]; /* words of the game's name, map file or host, spelled right or nearly so */
     bool open_only;                    /* rooms with a free slot only (the service filters them: Online_Refresh) */
     bool have_map;                     /* games whose map this player has, in the host's version */
     onlineSort_t sort;
     bool descending;                   /* the clicked column again reverses it */
 } onlineListView_t;
 
+mapMatch_t OnlineList_Match(onlineListView_t const *view, menuLanGame_t const *game);
 bool OnlineList_Matches(onlineListView_t const *view, menuLanGame_t const *game);
 uint32_t OnlineList_Order(onlineListView_t const *view, menuLanGame_t const *games, uint32_t count, uint32_t *order);
 void OnlineList_Age(uint32_t created, uint32_t now, string_t out, size_t size);

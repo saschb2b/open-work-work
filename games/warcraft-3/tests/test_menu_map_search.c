@@ -337,3 +337,103 @@ TEST(menu_map_search, the_map_lists_search_filter_and_sort) {
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
+
+/* A row says which part of a map has the words its name lacks, and marks the letters of the name that matched: those
+ * typed, or the whole word that is a typo away. */
+TEST(menu_map_search, a_match_names_its_reason_and_its_letters) {
+    mapCatalogEntry_t const td = mms_entry((mms_map_t){ "Maps\\epicwar\\Tower Defense\\Element TD\\ElementTD.w3x",
+                                                        "|cff00ff00Element|r TD", "Karawasa", "Build mazes.", 8, 1 });
+    mapSearchText_t const site = { .part = { [MSF_NAME] = "Element TD", [MSF_CATEGORY] = "Tower Defense" } };
+    uiMapListItem_t item = td.item;
+    char words[32];
+#define MMS_REASON(query) MapSearch_Reason(MapSearch_Entry(query, &td).parts)
+    T_STREQ(MMS_REASON("element"), "");
+    T_STREQ(MMS_REASON("defense"), "file");
+    T_STREQ(MMS_REASON("karawasa"), "author");
+    T_STREQ(MMS_REASON("karawsaa td"), "author"); /* with a typo */
+    T_STREQ(MMS_REASON("2v2"), "suggested players");
+    T_STREQ(MMS_REASON("summer"), "tileset");
+    T_STREQ(MMS_REASON("mazes"), "description");
+    T_STREQ(MMS_REASON("mazes karawasa"), "author"); /* one is enough */
+#undef MMS_REASON
+    T_STREQ(MapSearch_Reason(MapSearch_Text("defence", &site).parts), "category");
+
+    MapSearch_Mark("ment td", &item, 0); /* |cff00ff00Element|r TD */
+    T_EQ(item.marks[0], 0xfull << 13 | 3ull << 20);
+    T_EQ(item.marks[1], 0ull);
+    item.marks[0] = 0;
+    MapSearch_Mark("elemnet", &item, 0);
+    T_EQ(item.marks[0], 0x7full << 10);
+    item = (uiMapListItem_t){ .name = "3/12\tFootmen Wars\tTheo" }; /* an Internet game's cells */
+    MapSearch_Mark("theo", &item, 1);
+    T_EQ(item.marks[0], 0ull);
+    MapSearch_Mark("theo", &item, 2);
+    T_EQ(item.marks[0], 0xfull << 18);
+    MapSearch_Mark("theo", &item, 3); /* no such cell */
+    T_EQ(item.marks[0], 0xfull << 18);
+
+    /* the words as a person reads them, without the case split the matcher makes */
+    MapSearch_Words("|cffff0000DotA|r  Allstars-v6.83", words, sizeof(words));
+    T_STREQ(words, "dota allstars v6 83");
+    MapSearch_Words("Element TD", words, 8);
+    T_STREQ(words, "elemen"); /* cut to the buffer, with room for a gap and a letter */
+}
+
+/* The note above a group: the first says that no name has the words, with a long search cut to fit the narrow list. */
+TEST(menu_map_search, notes_start_each_group) {
+    mapSearchNotes_t notes = { .query = "footmen", .what = "game", .places = "Found by host or map file:" };
+    uiMapListItem_t item;
+    T_ASSERT(!MapSearch_Note(&notes, MAP_MATCH_NAME, &item));
+    T_ASSERT(!MapSearch_Note(&notes, MAP_MATCH_NAME, &item));
+    T_ASSERT(MapSearch_Note(&notes, MAP_MATCH_TEXT, &item));
+    T_STREQ(item.name, "Found by host or map file:");
+    T_EQ(item.kind, UI_MAP_ITEM_NOTE);
+    T_ASSERT(!MapSearch_Note(&notes, MAP_MATCH_TEXT, &item));
+    T_ASSERT(MapSearch_Note(&notes, MAP_MATCH_FUZZY, &item));
+    T_STREQ(item.name, "Close matches:");
+    notes = (mapSearchNotes_t){ .query = "night |red", .what = "map", .places = "" };
+    T_ASSERT(MapSearch_Note(&notes, MAP_MATCH_NONE, &item));
+    T_STREQ(item.name, "No map named \"night  red\". Other results:"); /* a typed '|' starts no colour code */
+    T_ASSERT(!MapSearch_Note(&notes, MAP_MATCH_NONE, &item));
+    notes = (mapSearchNotes_t){ .query = "the night of the l\xc3\xbcning", .what = "map", .places = "" };
+    T_ASSERT(MapSearch_Note(&notes, MAP_MATCH_FUZZY, &item));
+    T_STREQ(item.name, "No map named \"the night of the l...\". Closest matches:");
+    notes = (mapSearchNotes_t){ .query = "a night of the l\xc3\xbcning\xc3\xbcx", .what = "map", .places = "" };
+    T_ASSERT(MapSearch_Note(&notes, MAP_MATCH_FUZZY, &item));
+    T_STREQ(item.name, "No map named \"a night of the l\xc3\xbc...\". Closest matches:"); /* a letter is never cut in half */
+}
+
+/* The LAN list draws a found map's marks, and before its folder the detail that has the words. */
+TEST(menu_map_search, a_map_found_by_its_author_says_so) {
+    menuImport_t saved = mi;
+    mapCatalogEntry_t e = mms_entry((mms_map_t){ "Maps\\epicwar\\Tower Defense\\Element TD\\ElementTD.w3m", "Element TD", "Karawasa", "", 8, 10 });
+    char text[4096], header[128] = "";
+    uiMapListState_t const *list;
+    PATHSTR path;
+    FILE *f;
+    mms_setup();
+    mms_count = 1, mms_paths[0] = e.item.path, mms_times[0] = 10;
+    MapCatalog_Reset(), MapCatalog_Scan(); /* writes a cache, whose first line this version accepts */
+    mi.UserPath(MAP_CATALOG_CACHE, path, sizeof(path));
+    T_NOT_NULL(f = fopen(path, "rb"));
+    if (f && !fgets(header, sizeof(header), f)) header[0] = '\0';
+    if (f) fclose(f);
+    T_ASSERT(header[0] == '#');
+    MapCatalog_FormatLine(&e, text, sizeof(text));
+    T_NOT_NULL(f = fopen(path, "wb"));
+    if (f) fputs(header, f), fputs(text, f), fclose(f);
+    MapCatalog_Reset();
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    list = LAN_MapListState();
+    Cmd_ExecuteString("menu_maps_search karawasa");
+    T_EQ(list->count, 2u);
+    T_STREQ(list->items[0].name, "No map named \"karawasa\". Found in other details:");
+    T_STREQ(list->items[1].folder, "author - epicwar\\Tower Defense\\Element TD");
+    Cmd_ExecuteString("menu_maps_search defense"); /* the folder drawn there shows it */
+    T_STREQ(list->items[1].folder, "epicwar\\Tower Defense\\Element TD");
+    Cmd_ExecuteString("menu_maps_search");
+    remove(path), MapCatalog_Reset();
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
