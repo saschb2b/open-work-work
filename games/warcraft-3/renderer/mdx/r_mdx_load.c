@@ -887,7 +887,7 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
         node->flags &= ~(MDLXNODE_ViewDependent | MDLXNODE_CachedTrs);
         mdxNode_t const *up = node;
         for (uint32_t steps = 0; up && steps < MDX_MAX_NODES; steps++) { /* bounded: a parent cycle ends it */
-            if (up->flags & MDLXNODE_Billboarded) { node->flags |= MDLXNODE_ViewDependent; break; }
+            if (up->flags & MDLXNODE_FacesCamera) { node->flags |= MDLXNODE_ViewDependent; break; }
             up = up->parent_id < MDX_MAX_NODES ? model->nodes[up->parent_id] : NULL;
         }
         if (node->flags & MDLXNODE_ViewDependent) model->view_node_list[model->num_view_nodes++] = (uint16_t)i;
