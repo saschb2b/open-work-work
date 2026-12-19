@@ -254,6 +254,10 @@ becomes `DataB`; a hit above the reduction keeps what is left, even below `DataB
 Script attack damage (`G_ScriptDamageAmount`) reduces before armor, and its 1-point floor does not lift what Hardened
 Skin left (0.5 of 12.5). `wc3_hardened_skin_order.*` covers the rule and the remainder.
 
+It reduces `DAMAGE_TYPE_NORMAL` only, and not a hit by the giant's own player; an ally's hit is reduced. 1.29.2 took
+53.23 of a 100-point Piercing attack by an enemy or an ally, 60.48 by its own player, and 75.00, the attack type's
+share alone, with MAGIC, UNIVERSAL or ENHANCED (`tools/parity/probes/grace-stack.j`, #3084).
+
 #### Where it falls in a weapon hit
 
 1.29.2 adds flat bonuses to the roll, multiplies the critical hit and then subtracts Hardened Skin once.
@@ -278,6 +282,37 @@ Armor and attack type also apply after the flat bonuses.
   68 and 384. Learning Great Cleave rank 1 changed none of them. A Blademaster with the stock rank 3 multiplier
   and guaranteed chance also dealt 68 and 384. See `wc3_critical_skin.*`.
 
+### What a unit takes of a hit
+
+`S_DamageTaken` (`skills/s_damage_taken.c`) is what a unit's own abilities leave of a hit by its attack type. They meet
+every kind of damage: a script's with the attack flag or without, a weapon's with its splash and bounces, a spell's and
+a burn's ticks. Measured in 1.29.2 with `grace-damage.j` and `grace-stack.j`
+([#3084](https://github.com/saschb2b/open-work-work/issues/3084)):
+
+| Ability | Piercing | Magic | Spells |
+|---|---|---|---|
+| Elune's Grace (`Aegr`, made from `AIdd`) | 0.65 | 0.8 | 0.8 |
+| Arcanite Shield (item `arsh`, `AIdd`), each one held | 0.7 | 1 | 1 |
+| Defend (`Adef`) while it is up | 0.5 | 1 | 1 |
+| Magic Defense (`Amdf`) while it is on, which also makes the unit spell-immune | 1 | 0.33 | 0.33 |
+| Runed Bracers (item `brac`, `AIsr`), once however many | 1 | 1 | 0.67 |
+
+The shares are Data A for Piercing and Data E for the other two, Data B for `AIsr`. They multiply: a Footman with
+Defend, `Aegr` and `AIdd` took 0.2275 of a Piercing hit. A paused unit keeps them.
+
+Anti-magic Shell takes the whole amount first. Three 100-point Thunder Bolts did nothing to a shelled Paladin, each with
+a damage event of 0, and the fourth dealt 70. Then comes Hardened Skin, then the shares, then the 1-point floor of
+what they left, then armor and the attack type: 1 and 1.5 Piercing took 0.65 and 0.98 of an Archer, and 100 took 34.60
+of a Mountain Giant with Hardened Skin and `Aegr`, (100 - 12) x 0.65 x his armor and type.
+
+```sh
+python3 tools/oww.py test wc3-engine 'wc3_damage_taken.*'
+python3 tools/oww.py parity grace-stack
+```
+
+A computer's Footman that a script hits has Defend up before the first hit lands in 1.29.2, and his Magic Defense is on
+likewise. Ours puts Defend up only against a unit that attacks him with a Piercing weapon.
+
 ### How a weapon hit is built
 
 Every weapon hit lands through `attack_hit_lands` (s_attack.c) with its raw roll and attack type (`attackHit_t`:
@@ -291,7 +326,7 @@ splash resolver the aimed unit's ring share of it). The engine uses these stages
    backstab);
 3. critical strike;
 4. Hardened Skin;
-5. the timed item's flat bonus, then the attack type, Demolish, ethereal and armor (`attack_damage_type`), times
+5. the timed item's flat bonus, then the unit's [own shares](#what-a-unit-takes-of-a-hit), the attack type, Demolish, ethereal and armor (`attack_damage_type`), times
    the miss share. Only the potion's placement relative to armor was measured.
 
 Fragmentation Shards (`Afsh`, gated by `Rhfs`) deals a separate area hit after the Mortar Team's
@@ -926,16 +961,14 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
 2. A magical hit does nothing to a spell-immune unit (`S_UnitSpellImmune`), a physical one nothing to an ethereal unit.
 3. A magical hit is absorbed by Anti-magic Shell's pool (Bam2, `S_AntiMagicShellAbsorb`) before anything below: in
    1.29.2 a 300 pool took three 100-point Magic hits whole and the fourth dealt 200 to a Large Footman. With the
-   attack flag, Hardened Skin then takes its reduction and floor (`S_HardenedSkinDamage`): a Mountain Giant lost 6.5
-   to 20 and 2.4 to 10, that is (20 - 12) and 3 before its 4 armor (#1723; the rule in
-   [Hardened Skin](#hardened-skin)).
+   attack flag and `DAMAGE_TYPE_NORMAL`, Hardened Skin then takes its reduction and floor (`S_HardenedSkinHit`): a
+   Mountain Giant lost 6.5 to 20 and 2.4 to 10, that is (20 - 12) and 3 before its 4 armor (#1723; the rule in
+   [Hardened Skin](#hardened-skin)). Then come the unit's [own shares](#what-a-unit-takes-of-a-hit).
 4. Numeric armor reduces `DAMAGE_TYPE_NORMAL` only; ENHANCED and every other type skip it.
-5. Every hit takes the `DamageBonus` cell of its attack type and the target's defense type, and with the attack flag
-   Defend's damage taken for that type (`S_DefendDamageTaken`): 44.6 of a 100-point Pierce attack against 89.3 plain.
-   Hardened Skin and Defend were measured for attacks only, so a hit without the flag skips both.
+5. Every hit takes the `DamageBonus` cell of its attack type and the target's defense type.
 6. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
    `EtherealDamageBonusAlly` is 0. So `MELEE` + UNIVERSAL on a banished unit does nothing (physical by attack type).
-7. A hit that gets through never falls below `min(amount, 1)` (`amount` after Hardened Skin), except one an ethereal
+7. A hit that gets through never falls below `min(amount, 1)` (`amount` after step 3), except one an ethereal
    bonus of 0 zeroed: a weapon attack type with a magical damage type passes the ethereal gate, then does nothing to
    a Banished enemy (#1761;
    1.29.2 in `tools/parity/probes/combat-ethereal.j`, with stock Misc and with `MagicImmunesResistDamage=0`).
@@ -954,7 +987,7 @@ cover it.
 Not modeled yet (`TODO` at the code): retail reads a unit in one flag state (seemingly under construction) as defense type normal without
 armor; destructables and items take the amount as given; `UnitDamagePoint`'s `attack`/`ranged` flags, the
 `ranged` flag of `UnitDamageTarget` and the weapon type (impact sound) are unused.
-`wc3_script_damage_reductions.*` covers the shell, Hardened Skin and Defend. `wc3_script_damage.*` (`games/warcraft-3/game/tests/t_script_damage.c`) covers the rules with
+`wc3_script_damage_reductions.*` covers the shell, Hardened Skin and Defend, `wc3_damage_taken.*` the shares. `wc3_script_damage.*` (`games/warcraft-3/game/tests/t_script_damage.c`) covers the rules with
 stock values and with non-stock Misc values, in ROC and TFT.
 
 ### Hits for nothing
