@@ -1133,7 +1133,7 @@ TEST(wc3_slk, map_unit_name_resolves_wts_override) {
     entityState_t state = { 0 };
     edict_t ent = {
         .inuse = true, .class_id = custom_id, .svflags = SVF_MONSTER,
-        .s = { .class_id = custom_id, .player = 0 }
+        .s = { .class_id = custom_id, .player = PLAYER_NEUTRAL_AGGRESSIVE } /* the label names only a creep by its type */
     };
     unitData_t custom = {
         .originalUnitID = base_id, .newUnitID = custom_id,

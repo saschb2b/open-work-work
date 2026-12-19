@@ -8,6 +8,7 @@
 #include "test.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
+#include "../player/player_name.h"
 
 void reset_entities(void);
 void setup_test_world(void);

@@ -4228,6 +4228,10 @@ TEST(client_input, name_only_entity_survives_default_hover_filter) {
     cl.ents[7].current.name = 0;
     CL_UpdateHover(101, 202);
     T_EQ(cl.hover_entity, 0);
+    /* The player's own invulnerable building has neither a label nor a bar; the pointer still rings it. */
+    cl.ents[7].current.flags = EF_OVERLAY_A;
+    CL_UpdateHover(101, 202);
+    T_EQ(cl.hover_entity, 7);
     cl.ents[7].current.flags = EF_HOVER_HEALTH;
     CL_UpdateHover(101, 202);
     T_EQ(cl.hover_entity, 7);
