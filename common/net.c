@@ -223,7 +223,9 @@ static net_socket_t NET_UDPSocket(unsigned short port) {
 
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
+    /* PROTOTYPE (#2936): Quake 2's `ip` cvar, so several test instances stay on the loopback address. */
+    cstring_t const ip = Cvar_String("net_ip", "");
+    addr.sin_addr.s_addr = *ip ? inet_addr(ip) : INADDR_ANY;
     addr.sin_port = htons(port);
 
     if (bind(newsocket, (struct sockaddr *)&addr, sizeof(addr)) == SOCKET_ERROR) {
@@ -247,7 +249,7 @@ static net_socket_t NET_UDPSocket(unsigned short port) {
 #endif
 
     if (port) {
-        fprintf(stderr, "NET_UDPSocket: bound UDP 0.0.0.0:%u\n", (unsigned)port);
+        fprintf(stderr, "NET_UDPSocket: bound UDP %s:%u\n", *ip ? ip : "0.0.0.0", (unsigned)port);
     } else {
         fprintf(stderr, "NET_UDPSocket: bound ephemeral client UDP port\n");
     }
@@ -292,6 +294,7 @@ static bool NET_SendUDPPacket(NETSOURCE netsrc, int length, void const *data, ne
     }
 
     struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = to.port };
+    if (to.type == NA_BROADCAST && *Cvar_String("net_ip", "")) return true; /* PROTOTYPE: nothing leaves this machine */
     if (to.type == NA_BROADCAST) {
         uint32_t targets[NET_MAX_INTERFACES + 1]; /* each network's own broadcast and 255.255.255.255 */
         uint32_t const n = NET_BroadcastTargets(targets, NET_MAX_INTERFACES + 1);

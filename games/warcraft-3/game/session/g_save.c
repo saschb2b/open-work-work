@@ -3279,6 +3279,9 @@ bool WriteGame(cstring_t filename) {
         return false;
     }
     bool ok = false;
+    /* PROTOTYPE (#2936): where a save's time goes: start, world written, checksum, fsync, rename. */
+    double hm[5] = { gi.MonotonicMilliseconds() };
+    long hm_world = 0, hm_edicts = 0, hm_jass = 0, hm_size = 0;
     f = G_OpenSaveTemporary(filename, temporary);
     if (!f) { fprintf(stderr, "WC3 SaveGame: cannot open %s\n", filename); return false; }
     setvbuf(f, NULL, _IOFBF, SAVE_STREAM_BUFFER);
@@ -3295,6 +3298,7 @@ bool WriteGame(cstring_t filename) {
     FOR_LOOP(i, game.max_clients) {
         if (!WriteClient(f, game.clients + i)) { fprintf(stderr, "WC3 SaveGame: failed at client %d\n", i); goto done; }
     }
+    hm_world = ftell(f);
     FOR_LOOP(i, globals.num_edicts) {
         /* Minimap markers are derived from the units each frame: the save stores the slot as free and the first
          * frame after the load builds them again. Remembered camp discs went into WriteCampMemory instead. */
@@ -3305,7 +3309,9 @@ bool WriteGame(cstring_t filename) {
             fprintf(stderr, "WC3 SaveGame: failed at edict %d class=%08x\n", i, g_edicts[i].class_id); goto done;
         }
     }
+    hm_edicts = ftell(f);
     if (!WritePools(f)) { fprintf(stderr, "WC3 SaveGame: failed at lifecycle pools\n"); goto done; }
+    hm_jass = ftell(f);
     /* After edicts: nested HT_HANDLE unit/item slots call G_LoadJassHandle, which
      * requires restored inuse bits. SV_Map runs main() first, so a pre-edict
      * resolve would see baseline slots and drop script-created units. */
@@ -3313,16 +3319,19 @@ bool WriteGame(cstring_t filename) {
     if (!WriteJass(f)) { fprintf(stderr, "WC3 SaveGame: failed at jass\n"); goto done; }
     if (!G_WriteHeroNames(f)) { fprintf(stderr, "WC3 SaveGame: failed at Hero names\n"); goto done; }
     if (!G_BotSnapshot(&(jassSnapshot_t){ f, WriteJassBytes }, false)) goto done;
+    hm_size = ftell(f), hm[1] = gi.MonotonicMilliseconds();
     if (!WriteFooter(f)) { fprintf(stderr, "WC3 SaveGame: failed at footer/checksum\n"); goto done; }
     ok = true;
 done:
     if (ok && fflush(f)) ok = false;
+    hm[2] = gi.MonotonicMilliseconds();
 #ifdef _WIN32
     if (ok && _commit(_fileno(f)) != 0) ok = false;
 #else
     if (ok && fsync(fileno(f)) != 0) ok = false;
 #endif
     if (fclose(f)) ok = false;
+    hm[3] = gi.MonotonicMilliseconds();
     if (ok) {
 #ifdef _WIN32
         ok = MoveFileExA(temporary, filename, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
@@ -3331,6 +3340,10 @@ done:
 #endif
     }
     if (!ok) remove(temporary);
+    hm[4] = gi.MonotonicMilliseconds();
+    fprintf(stderr, "HM save: ok=%d t=%u total=%.1f write=%.1f checksum=%.1f fsync=%.1f rename=%.1f bytes=%ld before_edicts=%ld edicts=%ld pools=%ld jass=%ld num_edicts=%u\n",
+            ok, (unsigned)level.time, hm[4] - hm[0], hm[1] - hm[0], hm[2] - hm[1], hm[3] - hm[2], hm[4] - hm[3], hm_size,
+            hm_world, hm_edicts - hm_world, hm_jass - hm_edicts, hm_size - hm_jass, (unsigned)globals.num_edicts);
     return ok;
 }
 

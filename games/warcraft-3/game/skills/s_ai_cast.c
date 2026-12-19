@@ -753,6 +753,7 @@ static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t le
  * hexed or cycloned unit has no attack target, so no fight turn. */
 static bool ai_cast_short(edict_t *unit, abilityitem_t const *item, uint32_t level) {
     bool heal = false;
+    if (!item->ability) return false; /* PROTOTYPE (#2936): Aegr has no registry row; this read crashed every long game */
     FOR_LOOP(i, sizeof(ai_support_classes) / sizeof(*ai_support_classes))
         heal |= ai_support_classes[i].proc == item->ability->proc && (ai_support_classes[i].cast == ai_cast_heal ||
             ai_support_classes[i].cast == ai_cast_holy_light || ai_support_classes[i].cast == ai_cast_healing_wave);
