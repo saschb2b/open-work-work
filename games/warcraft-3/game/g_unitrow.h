@@ -544,6 +544,7 @@ cstring_t G_UnitTypeWord(uint32_t type); /* UNIT_TYPE_* → classification word 
 float G_UnitAttack1LaunchX(uint32_t id); /* TFT UnitWeapons.launchX → ROC UnitData.launchX */
 float G_UnitAttack1LaunchY(uint32_t id); /* TFT UnitWeapons.launchY → ROC UnitData.launchY */
 float G_UnitAttack1LaunchZ(uint32_t id); /* TFT UnitWeapons.launchZ → ROC UnitData.launchZ */
+vec3_t G_UnitLaunchOrigin(uint32_t id); /* in model space (g_monster.c) */
 float G_UnitImpactZ(uint32_t id); /* TFT UnitWeapons.impactZ → ROC UnitData.impactZ */
 bool G_UnitIsBuilding(uint32_t id); /* TFT UnitBalance.isbldg → ROC UnitUI.isbldg */
 

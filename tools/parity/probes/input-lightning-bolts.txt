@@ -1,0 +1,6 @@
+# The script of input-lightning-bolts.j at 1024x768.
+wait 1; move 1000 700
+console s1; wait 1; shot a1; shot a2; shot a3; wait 0.3; shot a4; wait 0.5; shot a5; wait 1; shot a6
+console s2; wait 1; shot b1; shot b2; shot b3; wait 0.3; shot b4; wait 0.5; shot b5; wait 1; shot b6
+console s3; wait 1; shot c1; wait 0.5; shot c2; wait 1; shot c3
+console s4; wait 1; shot d1; wait 0.5; shot d2

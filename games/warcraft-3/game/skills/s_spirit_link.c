@@ -2,7 +2,6 @@
 
 #define BZ_BSPL MAKEFOURCC('B', 's', 'p', 'l') // rawcode; Spirit Link buff
 #define SPL_MAX_CANDS 64 // units; static scratch capacity for DataB nearest selection
-#define SPL_CAST_ZAP_MS 300u // milliseconds; short authored Spirit Link cast lightning flash
 
 /* Bounded nearest-N insertion over the full eligible population. Only
  * strictly-closer candidates displace the retained farthest, so equal
@@ -55,13 +54,14 @@ static void spirit_link_execute(edict_t *caster, spellTarget_t st, abilityitem_t
 		}
 	if (n > maxn) n = maxn;
 	if (!powerup) {
-		/* Aspl authors both zap models and SPLK; show the point-target cast
-		 * connection once, independent of how many units receive the buff. */
+		/* Aspl authors both zap models and SPLK. Fix (#3165): 1.29.2's bolts join the linked units, the clicked one to
+		 * the next and that to the one after it, for a second (input-lightning-spells.j). Ours drew one from the caster
+		 * to the clicked unit for 300 ms. */
 		(void)G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
 		(void)G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, st.entity, NULL, true);
-		(void)G_SpawnAbilityLightning(&(abilityLightningParams_t){
-			.ability_id = spell->code, .index = 0, .source = caster,
-			.target = st.entity, .duration_ms = SPL_CAST_ZAP_MS,
+		for (j = 1; j < n; j++) (void)G_SpawnAbilityLightning(&(abilityLightningParams_t){
+			.ability_id = spell->code, .source = cands[j - 1], .target = cands[j], .linked = true,
+			.duration_ms = LIGHTNING_FADE_MS, .fade_ms = LIGHTNING_FADE_MS,
 		});
 	}
 	FOR_LOOP(i, n) {

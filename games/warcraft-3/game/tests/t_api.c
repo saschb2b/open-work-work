@@ -4417,8 +4417,9 @@ TEST(wc3_api, ability_lightning_tracks_attached_units_in_datagram) {
     memcpy(&wire, data + offset, sizeof(wire));
     T_FEQ(wire.source.x, 30.0f, 0.001f); T_FEQ(wire.source.y, 40.0f, 0.001f);
     T_FEQ(wire.target.x, 300.0f, 0.001f); T_FEQ(wire.target.y, 400.0f, 0.001f);
-    T_FEQ(wire.source.z, source.z + 4.0f, 0.001f);
-    T_FEQ(wire.target.z, target.z + 6.0f, 0.001f);
+    /* The fixture gives neither type an impact height; t_lightning_bolts.c covers the heights (#3165). */
+    T_FEQ(wire.source.z, source.z + G_UnitImpactZ(source_unit->class_id), 0.001f);
+    T_FEQ(wire.target.z, target.z + G_UnitImpactZ(target_unit->class_id), 0.001f);
 }
 
 TEST(wc3_api, jass_lightning_natives_use_the_presentation_registry) {

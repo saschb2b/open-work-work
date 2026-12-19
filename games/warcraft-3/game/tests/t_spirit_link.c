@@ -95,7 +95,8 @@ TEST(wc3_spell, spirit_link_renders_cast_zap_and_persistent_buff_target_art) {
 		"[Bspl]\nTargetArt=TestUI\\Models\\anim_pulse.mdx\nTargetattach=chest\n";
 	splFix_t fix;
 	uint32_t zap_model, buff_model, buff_art_count = 0;
-	bool caster_zap = false, target_zap = false, lightning = false;
+	bool caster_zap = false, target_zap = false;
+	uint32_t bolts = 0;
 	spl_setup(&fix);
 	T_ASSERT(G_TestPushAbilityConfig(presentation_config));
 	memset(level.lightning_effects, 0, sizeof(level.lightning_effects));
@@ -109,10 +110,13 @@ TEST(wc3_spell, spirit_link_renders_cast_zap_and_persistent_buff_target_art) {
 	FOR_LOOP(i, MAX_LIGHTNING_EFFECTS) {
 		gLightning_t const *beam = level.lightning_effects + i;
 		if (!beam->inuse || beam->state.effect_id != MAKEFOURCC('S','P','L','K')) continue;
-		lightning = true;
-		T_EQ(beam->state.end_time, G_Time() + 300u);
+		/* #3165: from each linked unit to the next, for a second; one ran from the caster to the clicked unit. */
+		T_ASSERT(beam->source_entity == (bolts ? fix.b : fix.a));
+		T_ASSERT(beam->target_entity == (bolts ? fix.c : fix.b));
+		T_EQ(beam->state.end_time, G_Time() + 1000u);
+		bolts++;
 	}
-	T_ASSERT(lightning);
+	T_EQ(bolts, 2u);
 	FILTER_EDICTS(effect, effect->inuse && effect->s.model == zap_model && effect->goalentity) {
 		if (effect->goalentity == fix.caster) caster_zap = true;
 		if (effect->goalentity == fix.a) target_zap = true;

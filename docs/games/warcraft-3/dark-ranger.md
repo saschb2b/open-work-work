@@ -252,16 +252,14 @@ thinker:
   index 1 (`DRAL`, DrainLightning texture); a mixed health/mana transfer uses
   index 0, and a mana-only transfer index 2. The ability alias's resolved
   function table supplies these IDs. The generic attached lightning API
-  updates both endpoints from live unit bodies every frame. Its current
-  half-radius endpoint offset is **not** proven to equal the retail chest
-  socket; exact chest-socket lightning endpoints remain parity work.
+  moves both ends with the units every frame, from the caster's launch point
+  to the target's impact point ([lightning bolts](lightning.md#ends)).
 - `ANdr.Effectsoundlooped=DrainLoop` resolves through the authored ability
   sound table (stock `LifeDrain.wav`) and plays on the channel thinker. This
   is a loop, not a fabricated one-shot cast sound.
 
 The beam is an **indefinite** lightning slot while the channel is live:
-`LightningData`'s duration of 2 describes authored beam animation data, not
-an 8-second channel timeout. The thinker's already-persisted `variation`
+1.29.2 does not read `LightningData`'s duration of 2. The thinker's already-persisted `variation`
 field stores the unique registry handle, which is saved alongside the
 lightning registry and moving endpoint entity identities. On Stop, stun,
 movement, caster/target death, range/target invalidation, completion or
@@ -273,7 +271,7 @@ network fields or version bump are necessary.
 The attached model presentation and beam use only game-module-authored
 entities/lightning; the universal client remains unaware of Dark Ranger.
 Missing models, sound rows or lightning declarations are allowed and do not
-change health drain gameplay. Siphon Mana visuals are not part of this patch.
+change health drain gameplay. Siphon Mana draws the same beam (`DRAM`, #3165).
 
 `game/tests/t_ability_lifecycle.c` covers the real `ANdr` cast, both model
 attachments, `DRAL` selection and moving endpoints, loop sound selection,

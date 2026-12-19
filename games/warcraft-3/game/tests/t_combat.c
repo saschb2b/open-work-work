@@ -3920,8 +3920,12 @@ TEST(wc3_combat, demon_hunter_evasion_prevents_attack_damage_at_authored_100_per
     free_slk_rows(rows);
 }
 
+/* A weapon without a missile draws its bolt as it hits; one with a missile, for the missile (t_lightning_bolts.c). */
 TEST(wc3_combat, lightning_attack_passive_emits_short_bolt_only_after_valid_hit) {
     static UnitAbilities_t const lightning_abilities = { .abilList = "Alit" };
+    static char const rows_slk[] = "ID;PWXL;N;EBB;Y2;X4\nC;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
+        "C;Y1;X4;K\"DataB1\"\nC;Y2;X1;K\"Alit\"\nC;Y2;X2;K\"Alit\"\nC;Y2;X3;K0.4\nC;Y2;X4;K0.3\nE\n";
+    slkTestData_t *rows = parse_slk_string(rows_slk), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *attacker, *target;
     gLightning_t *bolt = NULL;
 
@@ -3929,6 +3933,7 @@ TEST(wc3_combat, lightning_attack_passive_emits_short_bolt_only_after_valid_hit)
     attacker = make_combat_unit(MAKEFOURCC('n','t','h','l'), 500.0f, 0.0f, 0.0f);
     target = make_combat_unit(MAKEFOURCC('h','f','o','o'), 500.0f, 96.0f, 0.0f);
     attacker->data.UnitAbilities = &lightning_abilities;
+    attacker->unit_state->attack1.weapon = WPN_NORMAL;
     target->s.player = 1;
     S_ResolveAttackHit(attacker, target, 20);
 
@@ -3939,7 +3944,7 @@ TEST(wc3_combat, lightning_attack_passive_emits_short_bolt_only_after_valid_hit)
     T_EQ(bolt->state.effect_id, MAKEFOURCC('C','L','P','B'));
     T_EQ(bolt->state.source.x, attacker->s.origin.x);
     T_EQ(bolt->state.target.x, target->s.origin.x);
-    T_EQ(bolt->state.end_time - bolt->state.start_time, 250u);
+    T_EQ(bolt->state.end_time - bolt->state.start_time, 300u);
 
     G_LightningRemove(bolt);
     bolt = NULL;
@@ -3950,6 +3955,8 @@ TEST(wc3_combat, lightning_attack_passive_emits_short_bolt_only_after_valid_hit)
         if (level.lightning_effects[i].inuse) { bolt = &level.lightning_effects[i]; break; }
     }
     T_NULL(bolt);
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
 }
 
 /* Normal vs medium = 1.5× (footmen effective vs soldiers). */
