@@ -203,6 +203,27 @@ The manual `Ambt` replenish cast follows Warsmash's `CAbilityMoonWell` ordering 
 
 The fields are ratios, not per-cast caps. A full-health friendly target with missing mana is therefore still a valid replenish target. **The autocast serves the farthest unit in reach that needs it** (#1794): 1.29.2's well of 100 mana spent itself on the farther of a wounded Footman and a manaless Banshee in every layout of `tools/parity/probes/moon-well-target.j` (Footman 316 / Banshee 208, 325 / 188, 409 / 144: the Footman; 232 / 270: the Banshee); Warsmash's nearest-valid rule served the nearer one. A unit's collision counts toward the reach ([area spell reach](area-spell-reach.md)): the Footman at 409 from Area 400 was served. A Banshee at 200 mana was served by neither engine (layout w4). The autocast honors `DataC` and the authored `Area` acquisition radius; stock ROC and TFT `Ambt` have `Area=400` and `Rng=99999`, so cast range must not substitute when Area is zero. `DataE` gates the well's natural mana regeneration to night, and construction suppresses that natural regeneration until the construction completion tick. External mana regeneration bonuses and auras retain their ordinary behavior. Persistent water `EffectArt` height follows `DataD * current_mana_fraction`. The autocast is on from the moment the well exists, although `UnitAbilities.slk` leaves its `auto` cell blank ([On without an `auto` cell](autocast.md#on-without-an-auto-cell)); the player can switch it off to save the well's mana.
 
+## The root order
+
+`root` (852165) is a point order of an uprooted Ancient, for a script as for the player's click (#3210). Open Work Work
+refused it to scripts, and a click raised no issued order event and was no current order. Measured in 1.29.2 with
+`tools/parity/probes/input-root-order.j` (19 cases on the map `shadow-strength.py --plain` writes):
+
+- `IssuePointOrder(ancient, "root", x, y)` raises the issued point order event with the point as given, not the place
+  on the grid. A player's click raises it with the place on the grid.
+- The native returns false although the order is taken. So does `IssuePointOrderById`.
+- The order stays current on the way and while the Ancient roots (`Dur1`, 2.5 s), then reads 0. A second `root` on the way
+  sends it elsewhere.
+- A place it cannot root on (a Farm stands there) raises the event too. The Ancient stops, the order reads 0 and the owner
+  is told "Unable to root there." The same happens where the place got blocked on the way.
+- An own unit on the place is no obstacle and [leaves at once](building-construction/site-clearing.md). An enemy's is one.
+- A rooted Ancient refuses `root` without an event. So does any Ancient given `root` at a unit or without a target, and
+  an uprooted one given `unroot`.
+
+`ancient_root_order` (`s_utility_abilities.c`) answers Root's `A_POINT_ORDER`; the click gives the same order. One
+difference is left: a rooted Ancient ends at 256 to 260 degrees in 1.29.2 and at 250 here, and a created one turns from
+270 to 250 by itself there.
+
 ## Undead defensive tower upgrades
 
 Ziggurat -> Spirit Tower/Nerubian Tower does not require a dedicated race-specific morph path. The shared `UnitProfile.Upgrade` / `uupt` building-upgrade lifecycle preserves the existing edict, source Food Made contribution during progress, owner/position/health ratio, and then binds the completed target's authored unit/weapon data. See [In-place structure upgrades](building-construction/structure-upgrades.md).
@@ -219,7 +240,7 @@ Undead corpse mechanics now share authored raisability and lifetime state: `deat
 
 Undead worker conversion/destruction mechanics are also implemented at the broad-race level: `Auns` now channels authored `DataB` demolition damage, grants temporary `Buns` spell immunity, and returns the `DataA` resource pool progressively only for HP removed by Unsummon; `Asac`/`Alam` now queue the fixed Shade result at a Sacrificial Pit using the Shade's authored build time while hiding the Acolyte and preserving its food slot. See [Unsummon](unsummon.md) and [Undead Sacrifice](sacrifice.md). Remaining work in these two mechanics is presentation/command-error polish plus upgraded-building accumulated-cost parity for Unsummon.
 
-The principal remaining Night Elf race-mechanics gap is full Ancient Root/Uproot classification, footprint, ability, attack, defense, and movement transitions. The current `Aroo` handler remains a placeholder `no_pathing`/movetype toggle; it must not be treated as retail-compatible merely because the rawcode is recognized. Stable rooted and uprooted attack slots follow each root ability's authored `AbilityData` `DataA`/`DataB` masks: `Aro2` (Ancient Protector) permits a rooted attack, while `Aro1` and `Aroo` do not. The server resolves that mask from the authored root ability even before the per-unit root state is initialized, using the current structure/mobile state to select rooted versus uprooted data. Attack slots remain disabled during the actual root/unroot morph. Root/Uproot still needs one shared dynamic structure/attack-state seam so targeting, Repair, combat, pathing, and command availability change atomically.
+Stable rooted and uprooted attack slots follow each root ability's authored `AbilityData` `DataA`/`DataB` masks: `Aro2` (Ancient Protector) permits a rooted attack, while `Aro1` and `Aroo` do not. The server resolves that mask from the authored root ability even before the per-unit root state is initialized, using the current structure/mobile state to select rooted versus uprooted data. Attack slots remain disabled during the actual root/unroot morph.
 
 ## Verification
 
@@ -227,6 +248,8 @@ After building, focused automated coverage should include:
 
 ```sh
 make test-wc3-engine WC3_PATTERN='wc3_ancient_root.*'
+make test-wc3-engine WC3_PATTERN='wc3_root_order.*'
+make test-wc3-engine WC3_PATTERN='wc3_site_clear.*'
 make test-wc3-engine WC3_PATTERN='wc3_building.*'
 make test-wc3-engine WC3_PATTERN='wc3_combat.*acquisition*'
 make test-wc3-engine WC3_PATTERN='wc3_save.*construction*'

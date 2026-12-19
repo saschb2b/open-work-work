@@ -1,5 +1,6 @@
 #include "s_skills.h"
 #include "units/construction_finish.h"
+#include "units/site_clear.h"
 #include "units/unit_model.h"
 
 void build_walk(edict_t *ent);
@@ -258,6 +259,7 @@ bool G_ExecuteBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *l
     unit_setmove(builder, &build_move_walk);
     /* Every build entry (player, JASS, queued) retires a previous guard position. */
     S_UnitAbilityOrderAccepted(builder, "build");
+    G_ClearSite(builder, building_id, &snapped); /* own units stood there until the worker came (#3210) */
 #ifdef WC3_SC2API
     G_SetActiveUnitOrder(builder, &MAKE(unitOrder_t, .order = "build", .order_id = building_id,
         .target_type = UNIT_ORDER_TARGET_BUILD, .point = snapped, .issuer_player = builder->s.player));

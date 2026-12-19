@@ -1,0 +1,2 @@
+# The script of input-site-clear.j at 1024x768: the rows are the result.
+wait 12; shot s01

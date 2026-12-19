@@ -886,9 +886,13 @@ edict_t *G_GetIssuedOrderTarget(edict_t const *self) {
     return target;
 }
 
-/* A published order restarts the unit's idle autocast scan a frame later: 1.29.2's Priest given healon at 1.00 s
- * ordered its Heal at about 1.14 s, off its 3 s scan (autocast-cadence.j, #1247). The scan ran on regardless before. */
-static void unit_restart_autocast_scan(edict_t *self) {
+/* A new order restarts the unit's idle autocast scan a frame later: 1.29.2's Priest given healon at 1.00 s ordered its
+ * Heal at about 1.14 s, off its 3 s scan (autocast-cadence.j, #1247). The scan ran on regardless before. */
+static void unit_record_order(edict_t *self, uint32_t order_id) {
+    issued_order_ids[self->s.number] = order_id;
+    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
+    issued_order_ended[self->s.number] = issued_order_point_valid[self->s.number] = issued_order_target_valid[self->s.number] = false;
+    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
     if (self->unit_state) self->unit_state->autocast_scan = level.time + FRAMETIME;
 }
 
@@ -902,17 +906,16 @@ void G_PublishPointOrderEvents(edict_t *self, uint32_t order_id, vec2_t const *p
     G_PublishEventWithPoint(&evt);
 }
 
+void G_RecordPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point) {
+    unit_record_order(self, order_id);
+    issued_order_points[self->s.number] = *point;
+    issued_order_point_valid[self->s.number] = true;
+}
+
 void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point,
                                uint32_t issuer_player, cstring_t debug_order) {
     if (!self || self->s.number >= MAX_ENTITIES || !point) return;
-    issued_order_ids[self->s.number] = order_id;
-    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
-    issued_order_ended[self->s.number] = false;
-    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
-    unit_restart_autocast_scan(self);
-    issued_order_target_valid[self->s.number] = false;
-    issued_order_points[self->s.number] = *point;
-    issued_order_point_valid[self->s.number] = true;
+    G_RecordPointOrder(self, order_id, point);
     if (WC3_TUTORIAL_DEBUG_ENABLED()) {
         fprintf(stderr,
                 "WC3_QUEST_ORDER publish event=POINT player=%u unit=%u id=%.4s order=\"%s\" order_id=%u point=(%.1f,%.1f)\n",
@@ -925,13 +928,7 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
 
 /* Store the actual order before either its queued or construction-scoped event sees it. */
 void G_RecordNonpointOrder(edict_t *self, uint32_t order_id, edict_t *target) {
-    issued_order_ids[self->s.number] = order_id;
-    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
-    issued_order_ended[self->s.number] = false;
-    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
-    unit_restart_autocast_scan(self);
-    issued_order_point_valid[self->s.number] = false;
-    issued_order_target_valid[self->s.number] = false;
+    unit_record_order(self, order_id);
     if (target && target->s.number < globals.num_edicts &&
         globals.edicts + target->s.number == target) {
         issued_order_target_numbers[self->s.number] = target->s.number;
