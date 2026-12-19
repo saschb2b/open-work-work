@@ -3,8 +3,8 @@ function main takes nothing returns nothing
     if not SetProduce(1, 'halt', -1) then
         call MissingAIAction()
     endif
-    // The Altar's footprint is still pending, so no second worker is sent: the Farm waits, and the pass goes on.
-    if not SetProduce(1, 'hhou', -1) then
+    // The Altar's worker still walks, so no second one is sent, idle or not: 1.29.2 answers false (#2905).
+    if SetProduce(1, 'hhou', -1) then
         call MissingAIAction()
     endif
     if GetUnitCount('hhou') != 0 then

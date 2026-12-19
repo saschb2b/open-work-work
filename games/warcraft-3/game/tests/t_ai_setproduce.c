@@ -1,12 +1,10 @@
 #ifdef BZ_TESTS
 /*
- * What SetProduce answers. 1.29.2's common.ai ends StartUnit with "give the AI a chance to make the units (it may not
- * be able to right now but that doesn't stop us from trying other units after this as long as we have enough money to
- * make this AND the needed, unbuilt ones)" and "return SetProduce(afford_qty,unitid,town)", and OneBuildLoop leaves
- * the pass on false: "if not StartUnit(qty,id,build_town[index]) then return". StartUnit's own false is "we're
- * waiting on gold/wood; pause build orders". The native answered false whenever nothing started at that instant (the
- * Altar unfinished, the hall's queue full, another worker's footprint pending), so every later entry of the build
- * order was skipped for the pass.
+ * What SetProduce and SetUpgrade answer (#2905). common.ai's OneBuildLoop leaves its pass on a false StartUnit, which
+ * is SetProduce's own answer, so each answer decides whether the rest of the build order is asked for. 1.29.2
+ * (tools/parity/probes/produce-answers.j and produce-buildings.j) answers true when the whole request started, and
+ * for a trained unit also while a finished trainer of it stands idle or a dead Hero of it waits to be revived. The
+ * native answered true for nearly every unit it knew, read from common.ai's comment on that call.
  */
 #include "../g_local.h"
 #include "t_utils.h"
@@ -30,6 +28,12 @@ enum {
     SPR_PLAYER = 2, // player slot; the bot fixtures' usual computer player
     SPR_CELLS = 128, // pathmap cells per side; 4096 world units, room for the build search around the hall
 };
+
+/* The commands of test_set_produce_answers.ai; +1 when the answer must be true. */
+typedef enum {
+    SPR_ASK_ONE = 10, /* SetProduce(1, id, -1) */
+    SPR_ASK_TWO = 20, /* SetProduce(2, id, -1) */
+} sprAsk_t;
 
 static const char spr_balance_slk[] =
     "ID;PWXL;N;E\nB;X8;Y6;D0\n"
@@ -121,7 +125,7 @@ static bool spr_script(sprFix_t const *f, cstring_t script) {
 }
 
 /* human.ai's opening: SetBuildUnit(1, hero_id), then Peasants, Footmen and Farms, while the Altar is being built. */
-TEST(wc3_ai_setproduce, a_hero_waiting_for_its_altar_is_accepted_and_the_pass_goes_on) {
+TEST(wc3_ai_setproduce, a_hero_whose_altar_is_unfinished_is_refused_and_costs_nothing) {
     sprFix_t f = spr_install();
     edict_t *hall = spr_unit(SPR_HALL, 1024, 1024), *altar = spr_unit(SPR_ALTAR, 1024, 1536);
 
@@ -131,13 +135,13 @@ TEST(wc3_ai_setproduce, a_hero_waiting_for_its_altar_is_accepted_and_the_pass_go
     T_EQ(spr_count(SPR_HERO), 0);
     T_EQ(G_ProductionQueueCount(hall), 1);
     if (hall->build) T_EQ(hall->build->class_id, SPR_PEASANT);
-    /* Nothing was charged for what only waits: one Peasant's 75 gold left the 5000. */
-    T_EQ(f.player->stats[PLAYERSTATE_RESOURCE_GOLD], 5000 - 75);
+    T_EQ(f.player->stats[PLAYERSTATE_RESOURCE_GOLD], 5000 - 75); /* one Peasant */
     spr_restore(f);
 }
 
-/* Building placement is one footprint at a time: the Farm asked for behind the Altar waits and is no refusal. */
-TEST(wc3_ai_setproduce, a_building_behind_a_pending_footprint_is_accepted_and_queues_nothing) {
+/* Building placement is one footprint at a time, in 1.29.2 too: a second idle Peasant is not sent, whatever the
+ * building, and the request is refused. */
+TEST(wc3_ai_setproduce, a_building_behind_a_pending_footprint_is_refused_and_orders_nothing) {
     sprFix_t f = spr_install();
     edict_t *hall = spr_unit(SPR_HALL, 1024, 1024);
     edict_t *first = spr_unit(SPR_PEASANT, 1024, 1024 - 200), *second = spr_unit(SPR_PEASANT, 1024 + 64, 1024 - 200);
@@ -155,8 +159,99 @@ TEST(wc3_ai_setproduce, a_building_behind_a_pending_footprint_is_accepted_and_qu
     spr_restore(f);
 }
 
-/* The engine's own callers still learn whether anything started: a guard post spends a replacement only on a unit
- * that entered a queue, so G_BotProduce keeps answering that and only the native answers "accepted". */
+/* Asks through the native; the script fails when the answer is not `want` (test_set_produce_answers.ai). A script holds
+ * a rawcode in the other byte order than the engine. */
+static bool spr_answers(sprFix_t const *f, sprAsk_t ask, uint32_t id, bool want) {
+    jass_t *vm;
+    T_ASSERT(G_BotPushCommand(f->player, ask + want, (int32_t)jass_rawcode_swap(id)));
+    level.time += FRAMETIME;
+    G_BotRunFrame();
+    vm = level.bots[SPR_PLAYER].vm;
+    return vm && !jass_rterror_pending(vm) && !G_BotCommandsWaiting(f->player);
+}
+
+/* An idle trainer that cannot start the unit now (food, gold, a limit) keeps the request waiting; a training,
+ * unfinished or missing one refuses it. */
+TEST(wc3_ai_setproduce, a_unit_waits_only_for_an_idle_finished_trainer) {
+    sprFix_t f = spr_install();
+    edict_t *hall = spr_unit(SPR_HALL, 1024, 1024), *second;
+
+    T_ASSERT(spr_script(&f, "test_set_produce_answers.ai"));
+    f.player->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 0;
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_PEASANT, true));
+    f.player->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
+    f.player->stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_PEASANT, true));
+    T_EQ(G_ProductionQueueCount(hall), 0);
+    f.player->stats[PLAYERSTATE_RESOURCE_GOLD] = 5000;
+    /* Two asked of one hall: one starts, and no idle hall is left for the other. */
+    T_ASSERT(spr_answers(&f, SPR_ASK_TWO, SPR_PEASANT, false));
+    T_EQ(G_ProductionQueueCount(hall), 1);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_PEASANT, false));
+    second = spr_unit(SPR_HALL, 1024, 2048);
+    G_AddConstruction(second);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_PEASANT, false));
+    G_FreeEdict(hall);
+    G_FreeEdict(second);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_PEASANT, false));
+    spr_restore(f);
+}
+
+/* A new Hero is asked for like any unit: no Altar or a training one refuses it, an idle one that may not train it
+ * (here the type limit of a melee game) lets it wait. */
+TEST(wc3_ai_setproduce, a_new_hero_is_answered_like_any_unit) {
+    sprFix_t f = spr_install();
+    gameClient_t *client = &game.clients[SPR_PLAYER];
+    edict_t *altar;
+
+    spr_unit(SPR_HALL, 1024, 1024);
+    T_ASSERT(spr_script(&f, "test_set_produce_answers.ai"));
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_HERO, false));
+    altar = spr_unit(SPR_ALTAR, 1024, 1536);
+    G_SetPlayerTechMaxAllowed(client, SPR_HERO, 0);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_HERO, true));
+    T_NULL(altar->build);
+    G_SetPlayerTechMaxAllowed(client, SPR_HERO, -1);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_HERO, true));
+    T_EQ(G_ProductionQueueCount(altar), 1);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_HERO, false));
+    T_EQ(G_ProductionQueueCount(altar), 1);
+    spr_restore(f);
+}
+
+/* A building is accepted only when its worker is sent: none free, none at all or no gold refuses it. */
+TEST(wc3_ai_setproduce, a_building_is_accepted_only_when_a_worker_takes_it) {
+    sprFix_t f = spr_install();
+    edict_t *worker;
+
+    spr_unit(SPR_HALL, 1024, 1024);
+    T_ASSERT(spr_script(&f, "test_set_produce_answers.ai"));
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, false));
+    worker = spr_unit(SPR_PEASANT, 1024, 1024 - 200);
+    T_ASSERT(spr_answers(&f, SPR_ASK_TWO, SPR_FARM, false)); /* the first of the two is ordered all the same */
+    T_EQ(worker->orders->build_project, SPR_FARM);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, false));
+    spr_restore(f);
+}
+
+/* 1.29.2 sent no Peasant that was walking on a move order, though it was the only one. */
+TEST(wc3_ai_setproduce, a_worker_on_a_move_order_builds_nothing_until_it_arrives) {
+    sprFix_t f = spr_install();
+    edict_t *worker = spr_unit(SPR_PEASANT, 1024, 1024 - 200);
+
+    spr_unit(SPR_HALL, 1024, 1024);
+    T_ASSERT(spr_script(&f, "test_set_produce_answers.ai"));
+    T_ASSERT(unit_issueorder(worker, "move", &MAKE(vec2_t, 2560, 1024 - 200)));
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, false));
+    T_EQ(worker->orders->build_project, 0);
+    T_ASSERT(unit_issueimmediateorder(worker, "stop"));
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, true));
+    T_EQ(worker->orders->build_project, SPR_FARM);
+    spr_restore(f);
+}
+
+/* The engine's own callers learn how much started, not what the native answers: a guard post spends a replacement
+ * only on a unit that entered a queue. */
 TEST(wc3_ai_setproduce, the_engine_entry_point_still_reports_what_started) {
     sprFix_t f = spr_install();
     edict_t *hall = spr_unit(SPR_HALL, 1024, 1024), *altar = spr_unit(SPR_ALTAR, 1024, 1536);

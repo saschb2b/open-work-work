@@ -1,14 +1,13 @@
 function main takes nothing returns nothing
-    // human.ai's SetBuildUnit(1, hero_id) while the Altar is still being built: common.ai's StartUnit returns this
-    // result, and OneBuildLoop leaves the pass on false. Nothing can train the Paladin yet; the request stands.
-    if not SetProduce(1, 'Hpal', -1) then
+    // human.ai's SetBuildUnit(1, hero_id) while the Altar is still being built: no finished building trains the
+    // Paladin, and 1.29.2 answers false (#2905). common.ai's OneBuildLoop then ends its pass here.
+    if SetProduce(1, 'Hpal', -1) then
         call MissingAIAction()
     endif
-    // Accepted is not made: TownCount still has no Paladin, so StartUnit asks again on the next pass.
     if GetUnitCount('Hpal') != 0 or GetUnitCountDone('Hpal') != 0 then
         call MissingAIAction()
     endif
-    // The next entry of the same pass: the Peasant goes into the hall's queue.
+    // A script that goes on all the same gets its Peasant.
     if not SetProduce(1, 'hpea', -1) then
         call MissingAIAction()
     endif
