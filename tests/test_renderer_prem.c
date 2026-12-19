@@ -115,6 +115,30 @@ TEST(renderer_prem, authored_mdl_paths_name_the_archive_mdx) {
     T_ASSERT(!MDLX_ModelParticlePath("", path, sizeof(path)));
 }
 
+/* Dead units and shore waves that scrolled by (#2945) leave their slots behind. A table full of them must still give
+ * every living emitter a slot of its own and keep what it has saved up. */
+TEST(renderer_prem, living_emitters_keep_their_accumulators_among_dead_ones) {
+    int emitters[3];
+    float fallback = 0;
+
+    MDLX_ResetEmitterAccumulators();
+    tr.viewDef.rdflags = 0;
+    tr.viewDef.time = 1000;
+    FOR_LOOP(i, 6000) /* three tables' worth */
+        *MDLX_EmitterAccum(&emitters[i % 3], &(renderEntity_t){ .number = i % 4000, .generation = 1 + i }, &fallback) = 0.9f;
+    FOR_LOOP(frame, 3) {
+        tr.viewDef.time = 2000 + frame * 16;
+        FOR_LOOP(i, 900) {
+            renderEntity_t const entity = { .number = 1 + i / 3, .generation = 9000 };
+            float *accum = MDLX_EmitterAccum(&emitters[i % 3], &entity, &fallback);
+            T_FEQ(*accum, frame * 0.25f, 0.001f);
+            *accum += 0.25f;
+        }
+    }
+    T_FEQ(fallback, 0, 0.001f);
+    MDLX_ResetEmitterAccumulators();
+}
+
 /* #2799: two entities sharing one PREM model must keep independent emission accumulators so one entity
  * cannot steal fractional credit from its sibling and fire at 2x rate while the sibling emits nothing. */
 TEST(renderer_prem, shared_prem_emitter_keeps_independent_accumulators_per_entity) {

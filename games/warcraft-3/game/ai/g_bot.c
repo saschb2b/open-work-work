@@ -80,7 +80,7 @@ static botTraceWait_t *bot_trace_waits[MAX_PLAYERS];
 typedef enum {
     BOT_HERO_TRAIN, /* no Hero matter: train the unit at a producer */
     BOT_HERO_REVIVED, /* the player's dead Hero of the type entered an Altar's revive queue */
-    BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
+    BOT_HERO_REFUSED, /* a dead Hero no Altar can take now */
 } botHeroRequest_t;
 
 /* When a computer hero uses an item of one class, read by the hero item policy. The moments of the classes that
@@ -1139,12 +1139,13 @@ bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *from, vec2_t const *
 
 /* Fix: a worker inside a gold mine (a Peasant's trip, a Wisp boarded in its Entangled Mine, hidden cargo) was taken.
  * Its build order was accepted but never carried out, and its build_project kept G_BotBuildPending true, so a Night
- * Elf computer built nothing more after its first Moon Wells (#583). */
+ * Elf computer built nothing more after its first Moon Wells (#583). 1.29.2 takes none on a move order (#2905). */
 static bool G_BotBuilder(player_t *player, edict_t *worker, uint32_t class_id) {
     return G_BotUnitAlive(worker) && worker->s.player == PLAYER_NUM(player) && !G_GetConstruction(worker) &&
         !S_GoldMineWorkerIsInside(worker) && !(worker->s.renderfx & RF_HIDDEN) &&
         !G_UnitHasFlag(worker, UNIT_FLAG_TRAINING) && !(worker->orders ? worker->orders->build_project : 0) &&
-        (!worker->currentmove || worker->currentmove->proc != CAbilityRepair) && G_WorkerCanBuild(worker, class_id);
+        (!worker->currentmove || worker->currentmove->proc != CAbilityRepair) && !unit_is_walking(worker) &&
+        G_WorkerCanBuild(worker, class_id);
 }
 
 /* Pending footprints are not baked yet, so building orders go out one at a time: a later order could take an
@@ -1215,20 +1216,6 @@ static bool G_BotUpgradeBuilding(player_t *player, uint32_t class_id, int32_t to
     return false;
 }
 
-/* 1.29.2's scripts have no revive native: common.ai's build loop asks SetProduce for a Hero the player owns dead
- * (n03_purple.ai: "revive Tichondrius as first priority", a Hero no Altar trains). This is that Hero for a requested
- * type: one an Altar can take now before one still dissipating or already in a queue, which only says that the
- * request is no order for a new Hero. */
-static edict_t *G_BotDeadHero(player_t *player, uint32_t class_id) {
-    edict_t *dead = NULL;
-    FILTER_EDICTS(ent, ent->inuse && ent->s.player == PLAYER_NUM(player) && ent->class_id == class_id &&
-        (ent->svflags & SVF_DEADMONSTER) && G_UnitIsHero(ent) && !(ent->aiflags & AI_ILLUSION)) {
-        if (G_HeroAwaitsRevival(ent) && !G_HeroIsReviving(ent)) return ent;
-        dead = ent;
-    }
-    return dead;
-}
-
 /* The revival is the player's own command at a finished Altar of the requested town: G_QueueHeroRevive checks the
  * Hero, the price (never a hero token) and the queue, charges, and owns the refund. */
 static bool G_BotReviveHero(player_t *player, edict_t *hero, int32_t town_id) {
@@ -1237,17 +1224,13 @@ static bool G_BotReviveHero(player_t *player, edict_t *hero, int32_t town_id) {
     return false;
 }
 
-/* Decides one unit of a SetProduce request before any producer is looked for; a refusal names its reason for the
- * production trace. While no Altar can take a dead Hero nothing is trained in its place, with or without the type
- * limit. CampaignAI's SetNewHeroes(false): the player's Heroes are the ones its map placed (every campaign script
- * in use that asks for a Hero has it placed), so a request for one the player does not own trains none. */
-static botHeroRequest_t G_BotHeroRequest(player_t *player, uint32_t class_id, int32_t town_id, cstring_t *reason) {
+/* Decides one unit of a SetProduce request before any producer is looked for. While no Altar can take a dead Hero
+ * nothing is trained in its place, with or without the type limit. Fix (#2905): CampaignAI's SetNewHeroes(false)
+ * refused a Hero the player does not own; 1.29.2 trains it all the same, in a melee and in a campaign AI. */
+static botHeroRequest_t G_BotHeroRequest(player_t *player, uint32_t class_id, int32_t town_id) {
     edict_t *dead = G_BotDeadHero(player, class_id);
-    if (dead && G_BotReviveHero(player, dead, town_id)) return BOT_HERO_REVIVED;
-    if (!dead && ((G_BotState(PLAYER_NUM(player))->flags & BOT_NEW_HEROES) || !G_UnitTypeIsHero(class_id)))
-        return BOT_HERO_TRAIN;
-    *reason = dead ? "no_altar_can_revive_hero" : "new_heroes_off";
-    return BOT_HERO_REFUSED;
+    if (!dead) return BOT_HERO_TRAIN;
+    return G_BotReviveHero(player, dead, town_id) ? BOT_HERO_REVIVED : BOT_HERO_REFUSED;
 }
 
 /* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment.
@@ -1283,8 +1266,11 @@ uint32_t G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t 
             /* Fix: a request for a Hero the player owns dead went to training, which the type limit of a melee
              * game refused for the rest of the game and a campaign answered with a second, level 1 Hero. It is
              * the scripts' request to revive that Hero; while no Altar can take it, nothing is trained instead. */
-            botHeroRequest_t hero = G_BotHeroRequest(player, class_id, town_id, &stop_reason);
-            if (hero == BOT_HERO_REFUSED) break;
+            botHeroRequest_t hero = G_BotHeroRequest(player, class_id, town_id);
+            if (hero == BOT_HERO_REFUSED) {
+                stop_reason = "no_altar_can_revive_hero";
+                break;
+            }
             if (hero == BOT_HERO_REVIVED) {
                 made++;
                 continue;
@@ -3099,7 +3085,7 @@ bool G_BotStart(player_t *player, cstring_t script, botMode_t mode) {
     bot->player = player;
     bot->mode = mode;
     bot->replacement_count = BOT_DEFAULT_REPLACEMENT_COUNT;
-    bot->flags = BOT_NEW_HEROES; /* on until a script says otherwise: no melee script calls SetNewHeroes and all train Heroes */
+    bot->flags = BOT_NEW_HEROES; /* stored for SetNewHeroes; 1.29.2's SetProduce trains a Hero with it off too (#2905) */
     strlcpy(bot->script, path, sizeof(bot->script));
     if (!G_BotLoadProgram(bot, false)) {
         G_BotStop(playernum);
@@ -3158,6 +3144,7 @@ void G_BotRunNow(player_t *player) {
 }
 
 void G_BotRunFrame(void) {
+    G_BotFinishProduction();
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
         if (!bot->vm && ARRAY_COUNT(bot->homing)) G_BotReturnToSpawn(bot);

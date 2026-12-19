@@ -559,6 +559,7 @@ void S_AuraScanReset(void);
 bool S_AuraScanWalk(bool listed, bool skip_cold, auraScanClass_t (*visit)(edict_t *));
 bool S_UnitUsesInvisibilityRenderFlag(edict_t const *unit);
 bool S_PermanentInvisibilityActive(edict_t const *unit);
+float S_PermanentInvisibilityProgress(edict_t const *unit); /* 0 plain to 1 invisible, over the transition */
 bool S_GhostActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);
 void S_PermanentInvisibilityReveal(edict_t *unit);
@@ -715,6 +716,7 @@ bool S_MoveWorkerCrossing(edict_t *self, vec2_t const *goal);
 bool S_MoveTouchesOccupant(edict_t *self);
 bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
+bool S_FollowClick(edict_t *clent, edict_t *target, cstring_t order); /* Move or Patrol clicked on a unit */
 bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order);
 bool S_ReincarnationOnDeath(edict_t *unit);
 bool S_UnitWillReincarnate(edict_t const *unit); /* reads only; the same pick as S_ReincarnationOnDeath */

@@ -64,6 +64,8 @@ static void ctl_loss(bool last, bool direct, int redirect) {
     order_attack(independent, foe);
     if (other) order_attack(peer, other);
     if (direct) {
+        unit->s.origin2 = MAKE(vec2_t, 180, 60); /* in reach; from farther off it would walk on (#1737) */
+        gi.LinkEntity(unit);
         T_ASSERT(unit_issuetargetorder(unit, "attack", foe));
     } else {
         order_attack(unit, foe);

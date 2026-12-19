@@ -49,7 +49,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Agent documentation capture, placement, templates, and indexing | [docs/documentation-guide.md](documentation-guide.md) |
 | Diagnostic tools (mpqtool, mdxtool, ability_audit, profiler) | [docs/diagnostic-tools.md](diagnostic-tools.md) |
 | Vendored third-party code and its licenses | [docs/vendored-dependencies.md](vendored-dependencies.md) |
-| UI screen authoring, FDF conventions, ConsoleUI, stb_fdf.h, `uidump`/`click`/`type` console diagnostics | [docs/ui-authoring.md](ui-authoring.md) |
+| UI screen authoring, FDF conventions, backdrop borders and tiles, ConsoleUI, stb_fdf.h, `uidump`/`click`/`type` console diagnostics | [docs/ui-authoring.md](ui-authoring.md) |
 | Options Video and Graphics pages (main menu and in-game Esc dialog), their cvars, FSR 1/FXAA/gamma post-processing, anisotropic filtering, particle levels | [docs/video-and-graphics-options.md](video-and-graphics-options.md) |
 | Options Gameplay and Sound pages, their cvars (scroll speeds, subtitles, unit responses), the retail rows removed | [docs/gameplay-and-sound-options.md](gameplay-and-sound-options.md) |
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
@@ -59,7 +59,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 background music, `Music.slk`/skin lookup, `svc_music`, optional FFmpeg streaming | [docs/games/warcraft-3/music.md](games/warcraft-3/music.md) |
 | WC3 Phoenix summon, Phoenix Fire, self-damage, Egg rebirth and verification | [docs/games/warcraft-3/phoenix.md](games/warcraft-3/phoenix.md) |
 | WC3 Naga Sea Witch Tornado summon, damage/slow/spin/wander and lifecycle | [docs/games/warcraft-3/tornado.md](games/warcraft-3/tornado.md) |
-| WC3 MDX material filter ordering, layered composition, draw order of a portrait's layers and particles, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
+| WC3 MDX material filter ordering, layered composition, draw order of a portrait's layers and particles, flat (XY quad) particles, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
 | WC3 race-specific area targeting decal and transient green object preview | [docs/games/warcraft-3/area-targeting-preview.md](games/warcraft-3/area-targeting-preview.md) |
 | WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals, `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
 | WC3 custom doodad `.w3d` models, animation ownership and Rexxar Forcewall presentation | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
@@ -79,6 +79,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Wisp Detonate point cast, area dispel/mana/summons, Blight protection and remaining parity gaps | [docs/games/warcraft-3/detonate.md](games/warcraft-3/detonate.md) |
 | WC3 attack damage math, runtime modifiers, armor/type multipliers, projectile impact timing | [docs/games/warcraft-3/attack-damage.md](games/warcraft-3/attack-damage.md) |
 | WC3 attack reach: where a swing or shot starts on a unit and on a building (collision circle, footprint contact), measured in 1.29.2 | [docs/games/warcraft-3/attack-reach.md](games/warcraft-3/attack-reach.md) |
+| An Attack order whose target dies or is removed first: how far the attacker walks on, the orders a computer's unit gives itself afterwards | [docs/games/warcraft-3/attack-target-lost.md](games/warcraft-3/attack-target-lost.md) |
 | WC3 Spirit Walker forms, Rowt training, revival and remaining parity | [docs/games/warcraft-3/spirit-walker.md](games/warcraft-3/spirit-walker.md) |
 | WC3 Beastmaster Stampede (`ANst`/`Arsp`), channelled lizard missiles, delayed blasts, save callbacks | [docs/games/warcraft-3/stampede.md](games/warcraft-3/stampede.md) |
 | WC3 Pandaren Brewmaster cone ignition, Haze miss/slow, and Storm/Earth/Fire hero split lifecycle | [docs/games/warcraft-3/pandaren-brewmaster.md](games/warcraft-3/pandaren-brewmaster.md) |
@@ -99,6 +100,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 JASS choice dialogs, modal input, event context, remaining retail gaps | [docs/games/warcraft-3/jass-dialogs.md](games/warcraft-3/jass-dialogs.md) |
 | WC3 timer-dialog mission countdowns, stock FDF HUD, local visibility, save/load identity | [docs/games/warcraft-3/timer-dialogs.md](games/warcraft-3/timer-dialogs.md) |
 | WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
+| 1.29.2's 5 ms game clock: the float steps, where it starts over, whether a training, research, revival or upgrade ends before or after a script's look | [docs/games/warcraft-3/tick-clock.md](games/warcraft-3/tick-clock.md) |
 | WC3 leaderboards, counted-objective HUDs, per-player assignment, save/load identity | [docs/games/warcraft-3/leaderboards.md](games/warcraft-3/leaderboards.md) |
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
 | JASS leak cleanup idioms (DestroyGroup, RemoveLocation, DestroyForce, RemoveRect, run-once triggers, DestroyEffect, dummy casters, fading text tags, leaking maps): retail behaviour, ours, tests, leak cost | [docs/games/warcraft-3/leak-cleanup-idioms.md](games/warcraft-3/leak-cleanup-idioms.md) |
@@ -126,7 +128,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 `Preload`/`PreloadGenEnd` files in CustomMapData: the record, retail's text (1.29.2 measured), probe traces | [docs/games/warcraft-3/preload-files.md](games/warcraft-3/preload-files.md) |
 | WC3 HUD texture/font indices vs names across `SV_Map` / save-load | [docs/games/warcraft-3/hud-media.md](games/warcraft-3/hud-media.md) |
 | WC3 fog states, scripted reveals, fog modifiers, shared vision, cinematic separation | [docs/games/warcraft-3/fog-and-cinematics.md](games/warcraft-3/fog-and-cinematics.md) |
-| WC3 ground tile atlas layout, nested `<tileset>.mpq` texture layer, Water.slk water height/tint/animation | [docs/games/warcraft-3/terrain-tiles-and-water.md](games/warcraft-3/terrain-tiles-and-water.md) |
+| WC3 ground tile atlas layout, nested `<tileset>.mpq` texture layer, Water.slk water height/tint/animation, shore waves | [docs/games/warcraft-3/terrain-tiles-and-water.md](games/warcraft-3/terrain-tiles-and-water.md) |
 | WC3 environmental terrain fog / distance mist, `SetTerrainFogEx`, `DefaultZFog`, renderer handoff | [docs/games/warcraft-3/environmental-fog.md](games/warcraft-3/environmental-fog.md) |
 | WC3 runtime water tint, `SetWaterBaseColor`, scene configstring and W3M water-layer shader multiply | [docs/games/warcraft-3/water-base-color.md](games/warcraft-3/water-base-color.md) |
 | WC3 simulation time of day, Dawn/Dusk data, JASS game state, sight/regen consumers | [docs/games/warcraft-3/time-of-day.md](games/warcraft-3/time-of-day.md) |
@@ -140,7 +142,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | RoC aura RTTI registrations and hardcoded `AHad`→`BHad` mapping evidence | [docs/games/warcraft-3/roc-aura-registrations.md](games/warcraft-3/roc-aura-registrations.md) |
 | WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
 | WC3 Barkskin modal autocast, authored armor status, expiry/death inverse | [docs/games/warcraft-3/barkskin.md](games/warcraft-3/barkskin.md) |
-| WC3 camera viewport/bounds, cinematic camera state, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
+| WC3 camera viewport/bounds, cinematic camera state, cinematic bars, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
 | WC3 cine filter and fades: game, client and renderer roles, the rectangle 1.29.2 fits it in | [docs/games/warcraft-3/cine-filter.md](games/warcraft-3/cine-filter.md) |
 | WC3 Reforged player camera zoom, W3I force min/default/max policy, F5/reset controls | [docs/games/warcraft-3/camera-zoom.md](games/warcraft-3/camera-zoom.md) |
 | WC3 camera target height: 1.29.2's smoothed ground (block means, nine samples), game and renderer, how it was measured | [docs/games/warcraft-3/camera-height.md](games/warcraft-3/camera-height.md) |
@@ -172,7 +174,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Human Call to Arms, Peasant/Militia pairing, timed in-place transform, Back to Work | [docs/games/warcraft-3/call-to-arms-and-militia.md](games/warcraft-3/call-to-arms-and-militia.md) |
 | WC3 Polymorph (`Aply`), Ply1-Ply5 data, reversible morph presentation, dispel/JASS/save behavior | [docs/games/warcraft-3/polymorph.md](games/warcraft-3/polymorph.md) |
 | WC3 selected-unit timed-status countdown bar, Bmil/BTLF eligibility, HUD data flow | [docs/games/warcraft-3/timed-status-presentation.md](games/warcraft-3/timed-status-presentation.md) |
-| WC3 `SetUnitVertexColor`, per-frame tint transport, explicit alpha-zero semantics | [docs/games/warcraft-3/unit-vertex-color.md](games/warcraft-3/unit-vertex-color.md) |
+| WC3 `SetUnitVertexColor`, per-frame tint transport, explicit alpha-zero semantics, tints and fades of invisible, melded, banished and illusory units and portraits (1.29.2 measured) | [docs/games/warcraft-3/unit-vertex-color.md](games/warcraft-3/unit-vertex-color.md) |
 | WC3 dissipating Heroes and ethereal units drawn additive (`EF_ADDITIVE`), what 1.29.2 shows, game/client/renderer roles | [docs/games/warcraft-3/ghost-draw.md](games/warcraft-3/ghost-draw.md) |
 | WC3 enemy/neutral selection, relationship colours, command authority, fog/death deselection | [docs/games/warcraft-3/selection-and-control.md](games/warcraft-3/selection-and-control.md) |
 | WC3 click, Shift-click and drag-box selection rules from the 1.29.2 exe, foreign/neutral/shared-control units | [docs/games/warcraft-3/selection-rules.md](games/warcraft-3/selection-rules.md) |
@@ -265,6 +267,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Required Animation Names (`animProps`/`uani`), scripted idle variants, alternate forms, `AddUnitAnimationProperties`, tagged MDX sequence selection | [docs/games/warcraft-3/unit-animation-properties.md](games/warcraft-3/unit-animation-properties.md) |
 | WC3 resource-worker crowd routing and Human02 30-Peasant simulation | [docs/games/warcraft-3/worker-crowd-routing.md](games/warcraft-3/worker-crowd-routing.md) |
 | WC3 inventory, world-item lifecycle, item UI presentation | [docs/games/warcraft-3/inventory-and-items.md](games/warcraft-3/inventory-and-items.md) |
+| WC3 item keys: which number pad key uses which slot, NumLock and Shift, no keys while the script holds control, measured 1.29.2 | [docs/games/warcraft-3/item-keys.md](games/warcraft-3/item-keys.md) |
 | WC3 custom maps' inventories past six slots: `OwwSetUnitInventorySize`, melee refusal, the 3-column HUD grid, saves | [docs/games/warcraft-3/inventory-size.md](games/warcraft-3/inventory-size.md) |
 | WC3 JASS `UnitUseItem*` natives, scripted and computer-player item use | [docs/games/warcraft-3/script-item-use.md](games/warcraft-3/script-item-use.md) |
 | WC3 JASS `ChooseRandomItem`/`ChooseRandomItemEx`, ItemData `Level` versus `oldLevel` | [docs/games/warcraft-3/random-item-natives.md](games/warcraft-3/random-item-natives.md) |
@@ -372,7 +375,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Font fallback: Hangul and Han from MiscUI.txt `[ChatFonts]`, the per-run pick, shared font data | [docs/font-fallback.md](font-fallback.md) |
 | Text line breaks: `\n`, `\r`, `\r\n` and `\|n` as retail 1.29.2's text tokenizer reads them, CRLF in map strings | [docs/text-line-breaks.md](text-line-breaks.md) |
 | Word wrap: 1.29.2 breaks only at spaces and breaks an over-long word at its overflowing character, which wraps Chinese and Japanese; the retail probe | [docs/text-line-breaking.md](text-line-breaking.md) |
-| Glyph spacing: 1.29.2 steps a glyph by its ink box, a space by its advance, and kerns pairs; the retail probe | [docs/text-glyph-spacing.md](text-glyph-spacing.md) |
+| Glyph spacing: 1.29.2 steps a glyph by its ink box, a space by its advance, and kerns pairs; the launcher's own spacing; the retail probe | [docs/text-glyph-spacing.md](text-glyph-spacing.md) |
 | `<` and `>` in text: 1.29.2 draws them all, the renderer's one `<Icon,N>` tag, where tooltips' `<ABCD,Field>` references are resolved | [docs/text-angle-brackets.md](text-angle-brackets.md) |
 | `\|c` and `\|r` colour codes in text: what counts as a code, a short `\|c` drawn as text | [docs/text-colour-codes.md](text-colour-codes.md) |
 | `CS_SKY`, WC3 `SetSkyModel`, camera-relative sky models, sequence-0 animation, cross-game producer gaps | [docs/architecture/skybox-and-cs-sky.md](architecture/skybox-and-cs-sky.md) |

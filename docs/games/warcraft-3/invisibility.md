@@ -92,9 +92,11 @@ in that callback trace cannot establish that the ward died.
 
 ### How translucent the owner sees it
 
-`G_ClientVertexColor` in `world/g_weather.c` multiplies the authored alpha by 0.5 for the owner and allies
+`G_UnitTint` in `world/unit_tint.c` multiplies the authored alpha by 0.5 for the owner and allies
 sharing vision. A byte of 255 becomes 128 and 201 becomes 101, with the original vertex colour left in unit state.
-Shadow Meld keeps its own lower multiplier. A hostile detector viewer gets the unit's ordinary tint.
+The portrait has the same tint, and Shadow Meld and Banish end at the same half
+([measured](unit-vertex-color.md#faded-units-and-their-portraits), with how long each fade takes). A hostile detector
+viewer gets the unit's ordinary tint.
 
 The original estimate (#2216) sampled the body together with the dark ground shadow. The replay in #2335 used
 `tools/parity/probes/invis-owner-alpha.j` with a fixed noon camera. Capture the bare ground, then freeze unit poses
@@ -166,11 +168,9 @@ control stayed at 1.000. The separate shadow capture keeps the estimate clear of
 recipient sees the unit translucent (owner or shared vision, `S_UnitHasInvisibilityState`); the client copies it to
 `renderEntity_t.fade_shadow`, and `R_ShadowColor` (`renderer/r_ents.c`) weighs the classic shadow's alpha (128) by
 the tint's. The bit sits in the existing `flags` field; nothing else goes on the wire. The real-time shadow mode
-(`r_unit_shadows 2`) casts from the model's opaque layers and does not fade. A melded unit's shadow fades to its
-0.35 too, which is not measured.
-`MiscData.txt` has only `InvisSpeed` (the fade's speed), no alpha. Shadow Meld keeps its own 0.35 (`s_shadowmeld.c`)
-through the `MIN`; its retail value is not measured: a frozen Archer never melded on screen, and a moving one changes
-its pose and the night lighting between the two shots.
+(`r_unit_shadows 2`) casts from the model's opaque layers and does not fade. A melded unit's shadow fades to
+half with it, which is not measured.
+`MiscData.txt` has only `InvisSpeed` (the fade's speed), no alpha.
 
 Gameplay-invisible friendly units continue to reveal fog for their owner and shared-vision viewers as they move. `RF_HIDDEN` suppresses fog sight only when the unit is hidden from its own owner, preserving the ordinary hidden-unit behavior for cargo, training, and script-hidden entities.
 

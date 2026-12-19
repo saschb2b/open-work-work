@@ -8,7 +8,7 @@ the model's dark texels vanish. Open Work Work draws them the same way through o
 | Unit | Why | Alpha |
 |---|---|---|
 | A Hero in its Dissipate move (after the Death clip) | its spirit rising or sinking | `wait / duration`, from `DissipateTime` in `Units\MiscData.txt` |
-| An ethereal unit: Spirit Walker's ethereal form (`ospm`), a Banished unit (`BHbn`) | `WC3_STATUS_STATE_ETHEREAL` | 0.5 (`WC3_BANISH_PRESENTATION_ALPHA`) |
+| An ethereal unit: Spirit Walker's ethereal form (`ospm`), a Banished unit (`BHbn`) | `WC3_STATUS_STATE_ETHEREAL` | 0.5 (`WC3_FADED_ALPHA`), tinted [0.75, 1, 0.5](unit-vertex-color.md#faded-units-and-their-portraits) |
 
 An illusion's Hero, which does not dissipate, keeps the normal draw. Phase Shift, invisibility and Shadowmeld keep
 the alpha fade of the [tints](unit-vertex-color.md): their units are not additive.
@@ -29,7 +29,7 @@ clock (#2177, #2215):
 
 - **Game.** `G_UnitDrawsAdditive` (`units/ghost_draw.c`) decides; `G_CustomizeEntity` (`core/g_main.c`) sets
   `EF_ADDITIVE` in each recipient's copy of the entity state. The alpha still travels in the per-recipient tint
-  (`G_ClientVertexColor`), so nothing new goes on the wire: the bit sits in the existing `flags` field.
+  (`G_UnitTint`), so nothing new goes on the wire: the bit sits in the existing `flags` field.
 - **Client.** `V_AddClientEntity` (`client/cl_view.c`) maps `EF_ADDITIVE` to `RF_ADDITIVE`, as it does every other
   entity flag.
 - **Renderer.** `MDLX_RenderGeosets` (`r_mdx_geoset.c`) draws an `RF_ADDITIVE` entity in the alpha pass, and

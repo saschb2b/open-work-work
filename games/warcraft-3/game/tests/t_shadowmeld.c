@@ -307,7 +307,9 @@ TEST(wc3_shadowmeld, passive_fade_duration_uses_authored_shm1) {
 }
 
 
-TEST(wc3_shadowmeld, owner_presentation_uses_smoothstep_ghost_alpha) {
+/* At midnight, 1.5 s after it stopped, 1.29.2's melding unit had faded evenly to half (portrait-fade.j, #2943). It eased
+ * to 0.35 here. */
+TEST(wc3_shadowmeld, owner_presentation_fades_evenly_to_half) {
     shadowmeldFix_t fix;
     edict_t *clent;
     color32_t color;
@@ -321,21 +323,54 @@ TEST(wc3_shadowmeld, owner_presentation_uses_smoothstep_ghost_alpha) {
 
     S_RunAbilityUpdates(fix.unit);
     T_ASSERT(G_GetShadowMeld(fix.unit)->fading);
-    T_FEQ(S_ShadowMeldPresentationAlpha(fix.unit), 1.0f, 0.001f);
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 0.0f, 0.001f);
 
-    level.time += 750;
-    /* smoothstep(0.5) = 0.5; lerp 1.0 -> 0.35 therefore yields 0.675 */
-    T_FEQ(S_ShadowMeldPresentationAlpha(fix.unit), 0.675f, 0.001f);
+    level.time += 375;
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 0.25f, 0.001f);
+    level.time += 375;
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 0.5f, 0.001f);
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
     T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 255);
-    T_EQ(color.a, 172);
+    T_EQ(color.a, 191);
 
     level.time += 750;
     S_RunAbilityUpdates(fix.unit);
     T_ASSERT(S_ShadowMeldActive(fix.unit));
-    T_FEQ(S_ShadowMeldPresentationAlpha(fix.unit), 0.35f, 0.001f);
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 1.0f, 0.001f);
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
-    T_EQ(color.a, 89);
+    T_EQ(color.a, 128);
+
+    shadowmeld_done(&fix);
+}
+
+/* A unit told to Hide as night fell took the night counter's 2.5 s, not the fade's 1.5 s, and when noon came it was
+ * seen at once but came back evenly over 2.5 s for its owner (portrait-fade.j, #2943). */
+TEST(wc3_shadowmeld, owner_fade_follows_the_night_counter_both_ways) {
+    shadowmeldFix_t fix;
+
+    shadowmeld_setup(&fix);
+    ((AbilityData_t *)G_AbilityData(ID_ASHM))->level[0].data[1].number = 2.5f; /* Shm2 / DataB1 */
+    G_SetTimeOfDay(game.constants.duskTimeGameHours);
+    G_UpdateTimeOfDay();
+    S_RunAbilityUpdates(fix.unit);
+    shadowmeld_tick(fix.unit, 500);
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 0.2f, 0.001f);
+    shadowmeld_tick(fix.unit, 1500);
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 0.8f, 0.001f);
+    T_ASSERT(!S_ShadowMeldActive(fix.unit));
+    shadowmeld_tick(fix.unit, 500);
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 1.0f, 0.001f);
+    T_ASSERT(S_ShadowMeldActive(fix.unit));
+
+    G_SetTimeOfDay(12.0f);
+    G_UpdateTimeOfDay();
+    S_RunAbilityUpdates(fix.unit);
+    T_ASSERT(!S_ShadowMeldActive(fix.unit));
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 1.0f, 0.001f);
+    shadowmeld_tick(fix.unit, 1250);
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 0.5f, 0.001f);
+    shadowmeld_tick(fix.unit, 1250);
+    T_FEQ(S_ShadowMeldProgress(fix.unit), 0.0f, 0.001f);
 
     shadowmeld_done(&fix);
 }
@@ -358,7 +393,7 @@ TEST(wc3_shadowmeld, owner_ghost_alpha_multiplies_authored_vertex_alpha) {
 
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
     T_EQ(color.r, 210); T_EQ(color.g, 180); T_EQ(color.b, 150);
-    T_EQ(color.a, 70); /* round(200 * 0.35) */
+    T_EQ(color.a, 100); /* round(200 * 0.5) */
     T_EQ(fix.unit->vertex_color.a, 200); /* presentation did not mutate authority */
 
     shadowmeld_done(&fix);

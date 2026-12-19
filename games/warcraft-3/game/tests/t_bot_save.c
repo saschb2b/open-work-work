@@ -50,4 +50,32 @@ TEST(wc3_bot_save, resume_sleep_without_replaying_main) {
     T_STREQ(owner->name, "resumed");
     G_BotShutdown();
 }
+
+/* A refill after loading still ranks the survivors by the trips measured before (#2725). */
+TEST(wc3_bot_save, a_towns_wood_list_keeps_its_trips) {
+    cstring_t file = Test_TempPath("bot-wood-list.bin");
+    reset_entities();
+    setup_test_world();
+    edict_t *tree = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 256, 0);
+    uint32_t const index = (uint32_t)(tree - g_edicts);
+    botTown_t town = { .origin = { 64, 128 }, .nexttree = 1 };
+    town.trees[0] = MAKE(botTree_t, tree, tree->spawn_time, 1234);
+    town.trees[1] = MAKE(botTree_t, NULL, 7, 5678);
+    T_ASSERT(G_BotStart(&game.clients[1].ps, "test_idle.ai", BOT_MELEE));
+    level.bots[1].towns = gi.MemAlloc(sizeof(town));
+    *level.bots[1].towns = town;
+    ARRAY_COUNT(level.bots[1].towns) = 1;
+    T_ASSERT(WriteGame(file));
+    G_BotShutdown();
+    T_ASSERT(ReadGame(file));
+    remove(file);
+    T_EQ(ARRAY_COUNT(level.bots[1].towns), 1u);
+    botTown_t const *loaded = level.bots[1].towns;
+    T_EQ(loaded->nexttree, 1u);
+    T_EQ(loaded->trees[0].tree, g_edicts + index);
+    T_EQ(loaded->trees[0].spawn_time, g_edicts[index].spawn_time);
+    T_EQ(loaded->trees[0].trip, 1234);
+    T_EQ(loaded->trees[1].trip, 5678);
+    G_BotShutdown();
+}
 #endif

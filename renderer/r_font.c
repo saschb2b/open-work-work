@@ -27,6 +27,8 @@
                                // Chinese and FRIZQT at 720 lines: thin strokes keep their weight, stems do not blur
 #define FONT_DARKEN_FULL_EM 12.0f // pixels; em at which the full darkening applies, a size 10 tooltip at 720 lines
 #define FONT_DARKEN_NONE_EM 36.0f // pixels; em from which coverage is kept as rasterized, strokes 2+ pixels wide
+#define OWN_TEXELS 4 // texels per screen pixel across in an own-spacing page: a pen between pixels lands on one of them,
+                     // an eighth of a pixel off at most, too little to see in the spacing
 #define INV_SCALE_X(x) ((x) / (FONT_SCALE * UI_FONT_COORD_SCALE))
 #define INV_SCALE_Y(y) (INV_SCALE_X(y) * UI_PIXEL_ASPECT)
 #define TEXT_BATCH_VERTICES 1020
@@ -38,12 +40,15 @@
  * for a glyph without an outline), which R_RunAdvance rounds out to whole screen pixels; xadvance is in baked pixels
  * too. The bitmaps are rasterized for pixels, the textRun_t.pixels of the screen they draw on, at its whole-pixel em,
  * so a texel is a screen pixel; their xoff, yoff and atlas boxes are in those texels. pixels 0: baked at the font's
- * own size, one texel a baked pixel (no screen yet, the font tests). */
+ * own size, one texel a baked pixel (no screen yet, the font tests).
+ * own: the page of a DRAW_OWN_SPACING text. Its ink is all 0, so every glyph steps by its advance, and its atlas boxes
+ * are OWN_TEXELS texels a pixel across; xoff, the side bearing, stays in pixels. */
 typedef struct {
     texture_t *image;
     stbtt_bakedchar glyphs[MAX_GLYPHSET];
     float ink[MAX_GLYPHSET][2];
     float pixels;
+    bool own;
 } glyphSet_t;
 
 /* One font file at one size. Every size of a file shares the first size's file data (borrowed), so a 6 MB CJK
@@ -57,6 +62,7 @@ typedef struct  font {
     bool borrowed;
     stbtt_fontinfo stbfont;
     glyphSet_t **planes[GLYPH_PLANES]; // PLANE_GLYPHSETS page slots each, allocated by R_GetGlyphSet on first use
+    glyphSet_t **own_planes[GLYPH_PLANES]; // the same for DRAW_OWN_SPACING texts, whose pages are baked their own way
     float size;
     int height;
     int ascent;
@@ -74,6 +80,7 @@ typedef struct {
     float subpixels; // 26.6 units per baked pixel at the nearest whole-pixel em, shared by every face in this run
     font_t *ref; // DRAW_REFERENCE_STEPS: font's file at the game's reference size, whose steps scale to this one's
     float refsub, ratio; // the reference's subpixels, and this em over the reference em, both in whole screen pixels
+    bool own; // DRAW_OWN_SPACING: steps by the fonts' advances and kerns, unrounded
 } textRun_t;
 
 static font_t *r_fonts;
@@ -139,25 +146,43 @@ static bool R_WideCode(unsigned cp) {
     return false;
 }
 
+/* Rasterize page idx of an own-spacing text into a side x side image; false when it does not fit. Each glyph is
+ * OWN_TEXELS as wide as it draws, each texel the coverage of the whole pixel around it, so sampling every fourth one
+ * from any quarter of a pixel draws the glyph as if it had been rasterized there (get_screenrect). */
+static bool R_BakeOwnGlyphs(font_t const *font, int idx, float px_height, uint8_t *image, int side, glyphSet_t *set) {
+    stbtt_pack_context pack;
+    stbtt_packedchar chars[MAX_GLYPHSET];
+    if (!stbtt_PackBegin(&pack, image, side, side, 0, 1, NULL)) return false;
+    stbtt_PackSetOversampling(&pack, OWN_TEXELS, 1);
+    bool const fits = stbtt_PackFontRange(&pack, font->data, 0, px_height, idx * MAX_GLYPHSET, MAX_GLYPHSET, chars);
+    stbtt_PackEnd(&pack);
+    FOR_LOOP(i, MAX_GLYPHSET)
+        set->glyphs[i] = (stbtt_bakedchar){ .x0 = chars[i].x0, .y0 = chars[i].y0, .x1 = chars[i].x1, .y1 = chars[i].y1,
+                                            .xoff = chars[i].xoff, .yoff = chars[i].yoff,
+                                            .xadvance = chars[i].xadvance };
+    return fits;
+}
+
 /* Bake page idx of font for a screen of pixels per baked pixel (0: none). The bitmaps are rasterized at the screen's
  * em rounded to whole pixels, as 1.29.2 rasterizes, and drawn texel for pixel (process_text). They were baked at
  * twice the font size on every screen and scaled by the GPU: a size 10 tooltip, 20 px, drew 12 px tall at 720 lines,
  * so bilinear sampling skipped texels and thin strokes, a Song face's most of all, broke up (#1429). */
-static glyphSet_t* R_LoadGlyphSet(font_t *font, int idx, float pixels) {
+static glyphSet_t* R_LoadGlyphSet(font_t *font, int idx, float pixels, bool own) {
     glyphSet_t *set = ri.MemAlloc(sizeof(glyphSet_t));
     float const s = stbtt_ScaleForMappingEmToPixels(&font->stbfont, 1) /
                     stbtt_ScaleForPixelHeight(&font->stbfont, 1);
     float const k = pixels > 0.0f ? MAX(1.0f, roundf(font->size * pixels)) / font->size : 1.0f;
     float const px_height = font->size * s * k;
-    int width = R_GlyphAtlasSide(px_height);
+    int width = R_GlyphAtlasSide(own ? px_height * sqrtf(OWN_TEXELS) : px_height);
     int height = width;
     uint8_t *fontimage;
-    int res;
+    bool fits;
 
 retry:
     fontimage = ri.MemAlloc(width * height);
-    res = stbtt_BakeFontBitmap(font->data, 0, px_height, fontimage, width, height, idx * 256, 256, set->glyphs);
-    if (res < 0) {
+    fits = own ? R_BakeOwnGlyphs(font, idx, px_height, fontimage, width, set) :
+                 stbtt_BakeFontBitmap(font->data, 0, px_height, fontimage, width, height, idx * 256, 256, set->glyphs) >= 0;
+    if (!fits) {
         width *= 2;
         height *= 2;
         ri.MemFree(fontimage);
@@ -171,14 +196,15 @@ retry:
      * the bitmap is the box rounded out to whole pixels, so it starts at the pen; with none it starts on the baked
      * pixel at or left of the box's xMin. A wide glyph (r_wide_codes) steps by its advance, as a space does, and
      * draws at its side bearing: stepped by its ink, Chinese ran together and '，' and '。' took 2 or 3 pixels
-     * (#1429). That is for reading, not measured in 1.29.2 (docs/text-glyph-spacing.md#wide-glyphs). */
+     * (#1429). That is for reading, not measured in 1.29.2 (docs/text-glyph-spacing.md#wide-glyphs).
+     * A text with its font's own spacing is no game text: every glyph steps by its advance and draws at its bearing. */
     float const scale = stbtt_ScaleForPixelHeight(&font->stbfont, font->size * s);
-    set->pixels = pixels;
+    set->pixels = pixels, set->own = own;
     for (int i = 0; i < 256; i++) {
         stbtt_bakedchar *g = &set->glyphs[i];
         int x0 = 0, x1 = 0;
         stbtt_GetGlyphBox(&font->stbfont, stbtt_FindGlyphIndex(&font->stbfont, idx * 256 + i), &x0, NULL, &x1, NULL);
-        if (x1 > x0 && !R_WideCode((unsigned)(idx * 256 + i)))
+        if (x1 > x0 && !own && !R_WideCode((unsigned)(idx * 256 + i)))
             g->xoff = pixels > 0.0f ? 0.0f : g->xoff - x0 * scale, g->xadvance = (x1 - x0) * scale,
             set->ink[i][0] = x0 * scale, set->ink[i][1] = x1 * scale;
         else
@@ -216,13 +242,13 @@ retry:
  * codepoint >> 8 (issue #425: keying by its low byte, % MAX_GLYPHSET, drew U+1F600 from U+F600's page); a plane's
  * slots are allocated on its first glyph, so a font that draws only the Basic Multilingual Plane holds one plane.
  * A page baked for another screen (pixels, R_LoadGlyphSet) bakes again: the window was resized or the mode changed. */
-static glyphSet_t* R_GetGlyphSet(font_t *font, unsigned codepoint, float pixels) {
-    glyphSet_t ***plane = &font->planes[codepoint >> 16];
+static glyphSet_t* R_GetGlyphSet(font_t *font, unsigned codepoint, float pixels, bool own) {
+    glyphSet_t ***plane = &(own ? font->own_planes : font->planes)[codepoint >> 16];
     if (!*plane) *plane = ri.MemAlloc(sizeof(glyphSet_t *) * PLANE_GLYPHSETS);
     glyphSet_t **set = &(*plane)[(codepoint >> 8) % PLANE_GLYPHSETS];
     if (*set && (*set)->pixels != pixels)
         R_ReleaseTexture((*set)->image), ri.MemFree(*set), *set = NULL;
-    if (!*set) *set = R_LoadGlyphSet(font, (int)(codepoint >> 8), pixels);
+    if (!*set) *set = R_LoadGlyphSet(font, (int)(codepoint >> 8), pixels, own);
     return *set;
 }
 
@@ -285,6 +311,17 @@ fail:
     return NULL;
 }
 
+static void R_ReleasePlanes(glyphSet_t **planes[GLYPH_PLANES]) {
+    FOR_LOOP(p, GLYPH_PLANES) {
+        if (!planes[p]) continue;
+        FOR_LOOP(i, PLANE_GLYPHSETS) {
+            glyphSet_t *set = planes[p][i];
+            if (set) R_ReleaseTexture(set->image), ri.MemFree(set);
+        }
+        ri.MemFree(planes[p]);
+    }
+}
+
 /* Static: fonts of one file share its data (font_t.borrowed), so only R_ShutdownFonts may release them, all at once. */
 static void R_ReleaseFont(font_t *font) {
     font_t **link = &r_fonts;
@@ -296,14 +333,8 @@ static void R_ReleaseFont(font_t *font) {
         }
         link = &(*link)->next;
     }
-    FOR_LOOP(p, GLYPH_PLANES) {
-        if (!font->planes[p]) continue;
-        FOR_LOOP(i, PLANE_GLYPHSETS) {
-            glyphSet_t *set = font->planes[p][i];
-            if (set) R_ReleaseTexture(set->image), ri.MemFree(set);
-        }
-        ri.MemFree(font->planes[p]);
-    }
+    R_ReleasePlanes(font->planes);
+    R_ReleasePlanes(font->own_planes);
     if (!font->borrowed) ri.MemFree(font->data);
     ri.MemFree(font);
 }
@@ -366,7 +397,7 @@ static void R_LoadRunFallbacks(textRun_t *run) {
 /* text's fonts: font, and only when text has a glyph font lacks, the fallbacks and the one that has most of them. */
 static textRun_t R_TextRun(font_t *font, cstring_t text, uint32_t flags, float step_em) {
     rect_t const scene = R_UISceneRect();
-    textRun_t run = { .font = font };
+    textRun_t run = { .font = font, .own = flags & DRAW_OWN_SPACING };
     if (scene.w > 0.0f) run.pixels = tr.drawableSize.width / scene.w / (FONT_SCALE * UI_FONT_COORD_SCALE);
     if (run.pixels > 0.0f && font->size > 0.0f)
         run.subpixels = FONT_SUBPIXELS * MAX(1.0f, roundf(font->size * run.pixels)) / font->size;
@@ -408,7 +439,7 @@ static font_t *R_GlyphFont(textRun_t const *run, unsigned cp) {
 
 static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t **set, font_t **from) {
     *from = R_GlyphFont(run, cp);
-    *set = R_GetGlyphSet(*from, cp, run->pixels);
+    *set = R_GetGlyphSet(*from, cp, run->pixels, run->own);
     return &(*set)->glyphs[cp & 0xff];
 }
 
@@ -417,7 +448,8 @@ static stbtt_bakedchar *R_RunGlyph(textRun_t const *run, unsigned cp, glyphSet_t
  * without an outline floored to them (a size 20 space: 8.57 px, 8 there); moved by the font's kern for the pair where
  * both glyphs come from it, as 1.29.2 kerns FRIZQT's "11" and "AV", in whole screen pixels plus the game's pixels for
  * the pair (re.SetKernPairs). A colour code or line break between two glyphs ends the pair. With no screen yet the ink
- * box is not rounded, an advance floors to whole baked pixels and the kern stays fractional. */
+ * box is not rounded, an advance floors to whole baked pixels and the kern stays fractional. A DRAW_OWN_SPACING text
+ * takes the advance and the font's kern as they are, as its glyphs can draw between pixels. */
 static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
     glyphSet_t *set;
     font_t *from;
@@ -426,7 +458,7 @@ static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
     float kern = 0.0f, step = R_RunGlyph(run, cp, &set, &from)->xadvance;
     float const px = run->pixels > 0.0f ? run->pixels : 1.0f, *ink = set->ink[cp & 0xff];
     if (ink[1] <= ink[0])
-        step = floorf(step * px) / px;
+        step = run->own ? step : floorf(step * px) / px;
     else if (run->subpixels > 0.0f) {
         /* Taking the box at fractional em size added a pixel on each side of near-integer edges (#1083).
          * At 14 px the left edge 0.994 becomes 1 in 26.6 before we take the bitmap's floor. */
@@ -443,7 +475,7 @@ static float R_RunAdvance(textRun_t const *run, unsigned cp, cstring_t next) {
      * 1.29.2's title kerns FRIZQT's 17 (-128) by -1, -1, -2 pixels at a 13, 14, 20 px em and its 11 (-162) by -1,
      * -1, -2, a pixel past the truncation even in a font without kerns (#1016). The fractional kern used to add
      * unrounded. */
-    if (run->subpixels > 0.0f)
+    if (run->subpixels > 0.0f && !run->own)
         kern = (truncf(kern * run->subpixels / FONT_SUBPIXELS) + R_KernPairPixels(cp, nc)) / px;
     return INV_SCALE_X(step + kern);
 }
@@ -574,10 +606,11 @@ static bool R_LowResSharpFonts(void) {
            R_CvarEnabled("r_font_lowres_sharp", "1");
 }
 
-static vec2_t R_SnapTextAnchor(vec2_t pos) {
+/* pos moved to the nearest whole screen pixel vertically, and horizontally to the nearest 1/across of one. */
+static vec2_t R_SnapTextPoint(vec2_t pos, float across) {
     rect_t const scene = R_UISceneRect();
     if (scene.w > 0.0f && scene.h > 0.0f) {
-        float const pixels_x = (float)tr.drawableSize.width / scene.w;
+        float const pixels_x = (float)tr.drawableSize.width / scene.w * across;
         float const pixels_y = (float)tr.drawableSize.height / scene.h;
         pos.x = scene.x + roundf((pos.x - scene.x) * pixels_x) / pixels_x;
         pos.y = scene.y + roundf((pos.y - scene.y) * pixels_y) / pixels_y;
@@ -585,15 +618,21 @@ static vec2_t R_SnapTextAnchor(vec2_t pos) {
     return pos;
 }
 
+static vec2_t R_SnapTextAnchor(vec2_t pos) { return R_SnapTextPoint(pos, 1.0f); }
+
 /* Where glyph g of set draws with its baseline's left at pen: its bitmap, texel for screen pixel and on whole pixels
  * when set was baked for the screen (R_LoadGlyphSet), so the GPU samples each texel once instead of blending
  * neighbours; offset first, so a shadow lands on whole pixels too. Every step is whole pixels there (R_RunAdvance),
- * so rounding each glyph keeps the spacing even. */
+ * so rounding each glyph keeps the spacing even. An own-spacing text's steps are not whole: its pen goes to the nearest
+ * of a pixel's OWN_TEXELS places, and the bitmap, as many texels a pixel wide, samples one texel there too. Its xoff
+ * adds after that: stb_truetype's moves the bitmap by a part of a texel so that the samples meet texel centres. */
 static rect_t get_screenrect(vec2_t pen, glyphSet_t const *set, stbtt_bakedchar const *g, vec2_t const *offset) {
     float const t = set->pixels > 0.0f ? 1.0f / set->pixels : 1.0f; /* baked pixels per texel */
-    vec2_t at = { pen.x + INV_SCALE_X(g->xoff * t) + offset->x, pen.y + INV_SCALE_Y(g->yoff * t) + offset->y };
-    if (set->pixels > 0.0f) at = R_SnapTextAnchor(at);
-    return MAKE(rect_t, at.x, at.y, INV_SCALE_X((g->x1 - g->x0) * t), INV_SCALE_Y((g->y1 - g->y0) * t));
+    float const across = set->own ? OWN_TEXELS : 1.0f, bearing = INV_SCALE_X(g->xoff * t);
+    vec2_t at = { pen.x + offset->x + (set->own ? 0.0f : bearing), pen.y + INV_SCALE_Y(g->yoff * t) + offset->y };
+    if (set->pixels > 0.0f) at = R_SnapTextPoint(at, across);
+    if (set->own) at.x += bearing;
+    return MAKE(rect_t, at.x, at.y, INV_SCALE_X((g->x1 - g->x0) * t / across), INV_SCALE_Y((g->y1 - g->y0) * t));
 }
 
 typedef struct {

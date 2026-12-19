@@ -1374,8 +1374,10 @@ TEST(renderer_terrain, water_style_reads_tileset_row_from_water_slk) {
     T_STREQ(style->shore_models[W3_SHORE_LINE], "TestDoodads\\Water\\TestLine\\TestLine0.mdx");
     T_STREQ(style->shore_models[W3_SHORE_OUTSIDE_CORNER], "TestDoodads\\Water\\TestOuter\\TestOuter0.mdx");
     T_STREQ(style->shore_models[W3_SHORE_INSIDE_CORNER], "TestDoodads\\Water\\TestInner\\TestInner0.mdx");
+    T_ASSERT(style->shore_in_fog);
 
     R_LoadWaterStyle('X'); /* No frames: reported, and water is not drawn; the surface height still applies. */
+    T_ASSERT(!style->shore_in_fog); /* as in every stock row */
     T_EQ(style->num_frames, 0); T_NULL(R_WaterFrame(style, 1000));
     T_FEQ(style->height, -0.7f, 0.0001f);
     T_STREQ(style->shore_models[W3_SHORE_LINE], ""); /* The row names no shoreline: no stale path from 'L'. */

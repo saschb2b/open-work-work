@@ -2,6 +2,10 @@
 
 ## Implemented contract
 
+1.29.2 does more: every unit of a player goes back after a fight it took on itself, stopped before or not, and stands
+48 short of its place (`teleport-guard.j`,
+[#3014](https://github.com/saschb2b/open-work-work/issues/3014)). Ours remembers a place on Stop only:
+
 Open Work Work distinguishes the player's Stop guard point from Hold Position.
 
 - Stop captures the unit's current world position as its guard position.
@@ -12,6 +16,8 @@ Open Work Work distinguishes the player's Stop guard point from Hold Position.
 - A newer explicit behavior order clears the old player Stop guard point, including Move, Attack, Smart, and Harvest. It therefore cannot reassert after the newer order later completes.
 - A queued player order outranks guard return. Combat completion advances the FIFO instead of starting the internal return.
 - A second Stop captures the unit's then-current position as the new guard point.
+- `SetUnitPosition` and `SetUnitPositionLoc` stop the unit too, and its guard point is the place it was set to
+  ([pathfinding](pathfinding.md)).
 - Hold Position is separate: it suppresses automatic translation and does not use a return-to-anchor journey.
 
 Guard return is internal default AI behavior rather than a player FIFO entry. This keeps the priority order:

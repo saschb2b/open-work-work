@@ -16,14 +16,26 @@ working compatibility approximations, not proven retail algorithms.
 
 ## Unit alarms
 
-- `UnitIgnoreAlarm(unit, true)` suppresses the victim unit's automatic
-  under-attack notification path (`G_WC3_AttackAlert`), including owner and
-  help-request ally messages/pings. It does not change combat or retaliation.
-- `UnitIgnoreAlarmToggled` reports the flag, defaulting to false.
-- **BZ_COMPAT_GUESS:** the native returns `true` for a valid unit and `false`
-  for an invalid unit; retail return-value and exact per-notification scope
-  require direct comparison. Normal C edict values survive game saves; no
-  persistent pointer or network entity field was added.
+Measured 2026-12-19 in 1.29.2 (#2868). World Editor calls the action "Turn Alarm Generation On/Off" and says "This only
+affects buildings."; `Blizzard.j` wraps the natives as `UnitGenerateAlarms` and `DoesUnitGenerateAlarms`.
+
+- `UnitIgnoreAlarm(unit, flag)` takes **buildings only**. For a Farm it returned true, with either flag, and
+  `UnitIgnoreAlarmToggled` then gave the flag. For a Footman, a Grunt and an Ogre Warrior it returned false and the flag
+  stayed clear. `ignore-alarm.j`, `ignore-alarm-alert.j`.
+- Nothing measured so far reads the flag. With and without it, 1.29.2 did the same in each of these:
+
+  | What an attacked building does | Probe |
+  |---|---|
+  | its owner's alert (own Farm) and an ally's (allied Farm, #2810) | `ignore-alarm-alert.j` |
+  | `TownThreatened` of the computer player that owns it | `ignore-alarm-town.j` |
+  | the computer ally's army coming to defend it (`SetDefendPlayer`, #1627): the same orders, to the millisecond | `ally-defend.j` with `ad_ignore` |
+  | a computer player's home army coming to defend its own Farm | `ally-defend.j` with `ad_owner` 1 |
+  | a neighbour answering its call for help: creeps, a computer player, a player | `ignore-alarm.j` scenes 9 to 17 |
+
+- So the engine keeps the flag for the getter and in the save, and no rule reads it. It used to mute every alert about
+  its unit, on any unit.
+
+Tests: `t_attack_alert_range.c`. **BZ_COMPAT_GUESS:** a null unit answers false.
 
 ## Campaign AI navigation and captains
 

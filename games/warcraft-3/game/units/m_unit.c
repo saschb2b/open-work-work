@@ -1038,8 +1038,8 @@ void G_EndCurrentOrder(edict_t *self) {
     if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
-    if (issued_order_point_valid[number] && issued_order_ids[number] == G_OrderId("move") && !M_IsDead(self))
-        G_BotMoveEnded(self); /* a walk cut short by death sends nobody home */
+    if (!M_IsDead(self)) /* a walk cut short by death sends nobody home */
+        G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number]);
 }
 
 /* Stop and Hold Position are done once their issued order event has run (#1624): 1.29.2's GetUnitCurrentOrder read the
@@ -1240,7 +1240,7 @@ uint32_t G_UnitQueuedOrderCount(edict_t const *self) {
     return self && self->orders ? self->orders->queue.count : 0;
 }
 
-static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *point, float group_speed);
+static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams_t const *params);
 
 /* Inside an ordinary mine only. Queue an already validated command instead
  * of switching the worker's uninterruptible mining move or grant timing.
@@ -1327,7 +1327,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
             order_follow(self, target);
             return self->orders->follow_target == target;
         }
-        return unit_issueorder_now(self, "move", &target->s.origin2, 0.0f);
+        return unit_issueorder_now(self, "move", &MAKE(pointOrderParams_t, .point = &target->s.origin2));
     }
     /* #1553: a patrol at a unit follows it as a move on it does (1.29.2, patrol-unit-walk.j: at a paused Footman 400
      * away both stopped 359 from it, at a walking one both trailed it), under its own order, 851990. It was refused. */
@@ -1368,7 +1368,9 @@ static bool unit_cut_channel_order(edict_t *self) {
     return false;
 }
 
-static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *point, float group_speed) {
+static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams_t const *params) {
+    vec2_t const *point = params->point;
+    float const group_speed = params->group_speed;
     vec2_t target;
     edict_t *waypoint;
 
@@ -1387,8 +1389,9 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     /* #685: a point the unit cannot stand on resolves from where the unit is, as 1.29.2 does, not from a fixed scan */
     if (!G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         M_MoveStandPoint(self, point, &target);
-    waypoint = Waypoint_addShared(&target);
+    waypoint = params->shared_route ? Waypoint_add(&target) : Waypoint_addShared(&target);
     if (!waypoint) return false;
+    if (params->shared_route) waypoint->route->shared_goal = params->shared_route;
     if (!strcmp(order, "patrol")) {
         order_patrol(self, waypoint);
         return true;
@@ -1496,7 +1499,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
     if (!queue && G_GetIssuedOrderTarget(self) == target && unit_attack_order(self, G_OrderId(order), target) &&
         unit_attack_order(self, G_GetCurrentOrderId(self), target))
         return true;
-    if (queue && strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") &&
+    if (queue && strcmp(order, "smart") && strcmp(order, "move") && strcmp(order, "attack") && strcmp(order, "patrol") &&
         strcmp(order, "repair") && strcmp(order, "harvest") && strcmp(order, "militia") && strcmp(order, "militiaoff")) {
         /* Only orders with an owning ability may enter the FIFO. Generic
          * queued replay can then dispatch their concrete target order. */
@@ -1620,7 +1623,7 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
     }
     if (!queue) G_ClearUnitOrderQueue(self);
     {
-        bool const accepted = unit_issueorder_now(self, order, point, group_speed);
+        bool const accepted = unit_issueorder_now(self, order, params);
         if (accepted) {
             G_CreepGuardExplicitOrder(self);
             S_UnitAbilityOrderAccepted(self, order);
@@ -1648,8 +1651,9 @@ static bool unit_start_next_queued_order(edict_t *self) {
     if (!self || M_IsDead(self) || !S_AncientCanReceiveOrder(self)) return false;
     while (unit_queue_pop(self, &queued)) {
         if (queued.target_type == UNIT_ORDER_TARGET_POINT) {
-            if (unit_issueorder_now(self, queued.order, &queued.point, queued.group_speed)) {
-                if ((!strcmp(queued.order, "move") || !strcmp(queued.order, "attack")) && self->movement) {
+            if (unit_issueorder_now(self, queued.order, &MAKE(pointOrderParams_t, .point = &queued.point,
+                                                              .group_speed = queued.group_speed))) {
+                if (strcmp(queued.order, "patrol") && strcmp(queued.order, "attackground") && self->movement) {
                     self->movement->group_move_id = queued.group_move_id;
                     self->movement->group_goal = queued.group_goal;
                     self->movement->group_speed_checked = false;
@@ -1659,7 +1663,8 @@ static bool unit_start_next_queued_order(edict_t *self) {
                                       queued.target_type == UNIT_ORDER_TARGET_ENTITY ? globals.edicts + queued.target_number : NULL,
                                       queued.issuer_player, queued.group_speed);
                 G_PublishIssuedPointOrder(self, unit_order_event_id(queued.order),
-                                          queued.group_move_id ? &queued.group_goal : &queued.point,
+                                          queued.group_move_id || Vector2_len(&queued.group_goal) > 0 ?
+                                          &queued.group_goal : &queued.point, /* the click, not where it can stand */
                                           queued.issuer_player, queued.order);
                 return true;
             }

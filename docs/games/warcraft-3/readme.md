@@ -154,6 +154,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
   and the rule Open Work Work follows.
 - [Attacking a gate that closes a room](attack-enclosed-gate.md): why Archers stood still before NightElfX01's prison
   gate, and how a chase onto a destructable reaches its outer face.
+- [A lost attack target](attack-target-lost.md): the attacker walks on to the body, a computer's unit then goes home
 - [Attack reach](attack-reach.md): a building is reached at its collision circle, or with the attacker's pathing square
   pressed against its footprint; where 1.29.2's swings start and land.
 - [How often a unit swings](attack-swing-rate.md): the next swing starts when the cooldown and backswing run out, not
@@ -173,6 +174,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
+- [Item keys](item-keys.md): the number pad uses the Hero's items, and no key plays while the script holds control, measured in 1.29.2
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
@@ -247,6 +249,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [JASS Timers](jass-timers.md)
+- [The steps of the game clock](tick-clock.md): on which side of a script's look a production ends
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Death Message](hero-death-message.md)
 - [Select Target Hint](select-target-hint.md)

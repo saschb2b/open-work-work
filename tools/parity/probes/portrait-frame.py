@@ -48,26 +48,27 @@ def geoset(x: float, half: float, turn: float, material: int, middle: float = 0.
     return struct.pack("<I", len(body) + 4) + body
 
 
-def layer(texture: int) -> bytes:
-    data = struct.pack("<IIIIiIf", 28, 0, 1 | 16, texture, -1, 0, 1.0)  # opaque, unshaded, two-sided
+def layer(texture: int, sides: int = 2) -> bytes:
+    data = struct.pack("<IIIIiIf", 28, 0, 1 | (16 if sides == 2 else 0), texture, -1, 0, 1.0)  # opaque, unshaded
     data = struct.pack("<2I", 0, 0) + b"LAYS" + struct.pack("<I", 1) + data
     return struct.pack("<I", len(data) + 4) + data
 
 
-def model(fov: float) -> bytes:
+def model(fov: float, sides: int = 2, wall: bool = True) -> bytes:
+    """The square and the wall behind it. Each has faces both ways, so two-sided ones are drawn twice."""
     extent = struct.pack("<7f", 200, -100, -100, -100, 100, 100, 100)
     names = ("Stand", "Portrait")
     seqs = b"".join(text(n, 80) + struct.pack("<2IfIfI", i * 2000, i * 2000 + 1000, 0, 0, 0, 0) + extent
                     for i, n in enumerate(names))
     textures = b"".join(struct.pack("<I", 0) + text(f"war3mapImported\\{n}.blp", 260) + struct.pack("<I", 0)
                         for n in ("white", "green"))
-    colors = b"".join(struct.pack("<If I3fI", 28, 1.0, 0, 1, 1, 1, i) for i in range(2))
+    colors = b"".join(struct.pack("<If I3fI", 28, 1.0, 0, 1, 1, 1, i) for i in range(1 + wall))
     bone = struct.pack("<I", 96) + text("Root", 80) + struct.pack("<3I", 0, 0xffffffff, 256) + struct.pack("<2i", -1, -1)
     camera = text("Camera", 80) + struct.pack("<3f3f3f", DEPTH, 0, 0, math.radians(fov), 10000, 1, 0, 0, 0)
     return (b"MDLX" + tag("VERS", struct.pack("<I", 800)) +
             tag("MODL", text("portrait-frame", 80) + bytes(260) + extent + struct.pack("<I", 0)) +
-            tag("SEQS", seqs) + tag("MTLS", layer(0) + layer(1)) + tag("TEXS", textures) +
-            tag("GEOS", geoset(0, side(fov) / 2, math.radians(4), 0) + geoset(-10, 4000, 0, 1)) +
+            tag("SEQS", seqs) + tag("MTLS", layer(0, sides) + layer(1, sides)) + tag("TEXS", textures) +
+            tag("GEOS", geoset(0, side(fov) / 2, math.radians(4), 0) + (geoset(-10, 4000, 0, 1) if wall else b"")) +
             tag("GEOA", colors) + tag("BONE", bone) + tag("PIVT", struct.pack("<3f", 0, 0, 0)) +
             tag("CAMS", struct.pack("<I", len(camera) + 4) + camera))
 

@@ -63,13 +63,20 @@ Shadow Meld does not set authoritative `RF_HIDDEN`. Instead, `S_UnitIsInvisibleT
 
 This also avoids one invisibility source accidentally clearing another source's `RF_HIDDEN` bit. Aura membership treats active Shadow Meld like the other gameplay invisibility sources: a Shadowmelded source does not provide an aura and a Shadowmelded recipient does not receive one. Detection remains a viewer concern and does not reactivate aura participation.
 
+### What the owner sees
+
+Measured 2026-12-19 in 1.29.2 ([faded units](unit-vertex-color.md#faded-units-and-their-portraits)): the owner and
+shared vision see the unit and its portrait go evenly from whole to half. The stationary fade and the night counter
+both count, and the one that is behind shows: 1.5 s after a walk at night, 2.5 s as night falls on a unit that waits,
+and 2.5 s back to whole at dawn, when others already see it. `S_ShadowMeldProgress` gives that share to `G_UnitTint`.
+It replaced a guess, a smoothstep down to 35 %. A hostile detector's player sees the ordinary colour. None of this
+changes visibility, detection, selection or `vertex_color`.
+
 ## Known gaps
 
 Open Work Work's current classic Warcraft data baseline is 1.29.2. Patch 1.31 later made the Cloak of Shadows Hide variant usable during daytime and able to work with units that already have Shadow Meld. That exception should be driven by item/dataset provenance rather than making every Shadow Meld class daytime-capable.
 
 The Akama class is now kept separate and its documented no-auto-acquire distinction is modeled. Other class-specific `Ahid` differences are not inferred without stronger evidence.
-
-Owner/shared-vision Shadow Meld presentation now reuses the WC3 per-client vertex-tint datagram. During the authored gameplay fade, those viewers receive a presentation-only opacity that eases from the unit's authored alpha toward 35% of that authored alpha; active Shadow Meld remains at that 35% multiplier. The current curve is the standard smoothstep `t*t*(3-2*t)` approximation. Retail's exact final alpha and interpolation curve have not been recovered, so both values are deliberately documented presentation constants rather than compatibility claims. Other invisibility uses the [measured multiplier of 0.5](invisibility.md#how-translucent-the-owner-sees-it). Shadow Meld's 0.35 stays below that cap. Hostile detector viewers receive the ordinary authored tint instead of the friendly ghost alpha. This presentation does not alter gameplay visibility, detection, selection, or authoritative `vertex_color`.
 
 ## Regression coverage
 
@@ -82,7 +89,7 @@ Owner/shared-vision Shadow Meld presentation now reuses the WC3 per-client verte
 - Akama `Ahid` passive no-auto-acquire behavior;
 - passive 1.5-second night fade;
 - owner versus hostile invisibility query;
-- owner/shared-vision presentation alpha using the documented smoothstep approximation without mutating authoritative vertex colour;
+- the owner's even fade to half, by stationary time and by the night counter in both directions, without mutating authoritative vertex colour;
 - daylight cancellation/reveal;
 - Hide suppressing automatic acquisition;
 - Stop retiring explicit Hide while the unit stays melded (#1688);

@@ -2798,7 +2798,7 @@ TEST(wc3_movement, shift_smart_walkable_bridge_queues_clicked_ground_point) {
     T_EQ(G_UnitQueuedOrderCount(worker), 1);
     T_EQ(worker->orders->queue.entries[worker->orders->queue.head].target_type,
          UNIT_ORDER_TARGET_POINT);
-    T_STREQ(worker->orders->queue.entries[worker->orders->queue.head].order, "move");
+    T_STREQ(worker->orders->queue.entries[worker->orders->queue.head].order, "smart"); /* a right click's (#3004) */
     T_FEQ(worker->orders->queue.entries[worker->orders->queue.head].point.x, 192.0f, 0.01f);
     T_FEQ(worker->orders->queue.entries[worker->orders->queue.head].point.y, 64.0f, 0.01f);
 

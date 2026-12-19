@@ -1,0 +1,26 @@
+# The second script of input-order-events.j at 1024x768: the Move and Patrol buttons on units, trees, items and Farms.
+wait 2
+console s20; wait 1.2; key m; wait 0.3; click 602 295; wait 2.5
+console s21; wait 1.2; key m; wait 0.3; click 602 310; wait 2.5
+console s22; wait 1.2; key p; wait 0.3; click 602 295; wait 2.5
+console s23; wait 1.2; key p; wait 0.3; click 602 310; wait 2.5
+console s24; wait 1.2; key p; wait 0.3; click 602 300; wait 2.5
+console s25; wait 1.2; key m; wait 0.3; click 693 300; wait 2.5
+console s26; wait 1.2; rclick 420 260; wait 0.3; key m; wait 0.3; hold shift; click 602 300; release shift; wait 3
+console s27; wait 1.2; key p; wait 0.3; click 40 470; wait 2.5
+console s28; wait 1.2; key a; wait 0.3; click 40 470; wait 2.5
+console s29; wait 1.2; key m; wait 0.3; click 512 300; wait 2.5
+console s30; wait 1.2; key m; wait 0.3; click 602 300; wait 2.5
+console s31; wait 1.2; rclick 420 260; wait 0.3; key p; wait 0.3; hold shift; click 300 250; release shift; wait 3
+console s32; wait 1.2; rclick 420 260; wait 0.3; hold shift; rclick 40 470; release shift; wait 4
+console s33; wait 1.2; key p; wait 0.3; click 693 300; wait 2.5
+console s34; wait 1.2; key m; wait 0.3; click 693 300; wait 2.5
+console s35; wait 1.2; key a; wait 0.3; click 602 295; wait 2.5
+console s36; wait 1.2; key a; wait 0.3; click 602 310; wait 2.5
+console s37; wait 1.2; key a; wait 0.3; click 512 300; wait 2.5
+console s38; wait 1.2; key p; wait 0.3; click 512 300; wait 2.5
+console s39; wait 1.2; key a; wait 0.3; click 602 295; wait 2.5
+console s40; wait 1.2; key a; wait 0.3; click 602 295; wait 2.5
+console s41; wait 1.2; key a; wait 0.3; click 602 295; wait 2.5
+wait 1
+shot end

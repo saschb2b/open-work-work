@@ -172,6 +172,11 @@ Medians of four shots of `wisp-portrait.j` at 1024x768, inner area (282,653)–(
 | Far to near | (50,139,151) / (75,188,182) | (34,143,167) / (63,190,192) |
 | Retail 1.29.2 | (50,131,145) / (74,179,178) | (29,131,163) / (56,175,194) |
 
+**A faded portrait sorts its solid layers too** ([#2943](https://github.com/saschb2b/open-work-work/issues/2943)).
+Below full alpha, or drawn additive, every layer takes its place by distance. 1.29.2
+shows an invisible Shade's backdrop and smoke through its head. Here the solid layers were drawn first and hid both. `portrait-fade.j` has both cases, the Shade and a white square before a green wall: 125, 190, 125 in 1.29.2,
+128, 193, 129 here. A world view's faded solids keep [their own order](invisibility.md#how-translucent-the-owner-sees-it).
+
 A world view keeps the older rules, because its particles draw in one run for all models. Whether 1.29.2 orders a
 world view's units the same way, and across units, is not measured.
 
@@ -266,6 +271,31 @@ beside each, seen nearly side-on. In Footman heights, a streak is 4.8 tall in re
 replay isolated an origin difference by comparing [fixed and unfixed doodads at the same authored heights](doodad-animation.md#map-placement-height).
 Some submerged streaks still reach farther down in retail even when the origins are matched. The placement
 probe did not retest the original map.
+
+## Flat particles
+
+A `PRE2` head whose node has flag `0x100000` (XY quad) does not face the camera. 124 of the 3246 stock models have such
+emitters: shore foam, Flame Strike's rings, Crushing Wave, the wakes of naga, Cloud of Fog. Measured for #2945:
+
+- **The square lies flat on the world's ground plane**, not mirrored, with its texture's top edge toward where the
+  particle flies, seen from above. It is turned particle by particle, so latitude fans the squares out, and a negative
+  speed turns them round. Neither the node's roll nor its pitch tilts them.
+- **A particle that goes nowhere across the ground has no square.** At speed 0, or straight up with latitude 0, 1.29.2
+  draws nothing. One degree of latitude is enough to draw it at full size.
+- **A tail ignores the flag** and stays the streak described above.
+- **In model space** (flag `0x80000`) the same holds in the node's own plane: an upright node gives a flat square, a
+  tipped one a tipped square.
+
+Open Work Work spread the square along the node's own x and y axes. That is right only for an upright node. Emitters
+tipped by 90 degrees to blow along the ground, such as the shore's and Flame Strike's, drew their squares on edge.
+`mdx_xy_quad_axes` holds the rule now.
+
+The probe is `tools/parity/probes/xy-quads.py`: 24 emitters whose texture is an arrow, each on a Footman. Film it from
+no farther than 1500. With its OpenGL renderer 1.29.2 loses the flat squares, even 20 above the ground, from about
+2000 away. The shore's foam over water stays, so this looks like that renderer's depth offset, and we do not copy it.
+One difference is open: the tails that fly level at latitude 0 (cases 11, 12 and 16) show no streak there but do here.
+Tests: `renderer_model.mdx_xy_quad_lies_flat_with_its_top_along_the_flight`,
+`mdx_xy_quad_without_a_way_along_the_ground_is_not_drawn`, `mdx_xy_quad_in_model_space_lies_in_its_nodes_plane`.
 
 ## World ribbon lifetime (#1161)
 

@@ -8,7 +8,7 @@
 bool G_UnitIsDissipating(edict_t const *ent);
 
 /* A dissipating Hero and an ethereal unit (Banish, the ethereal Spirit Walker) draw additively: EF_ADDITIVE
- * (docs/games/warcraft-3/ghost-draw.md). Their tint's alpha, from G_ClientVertexColor, weighs the added light. */
+ * (docs/games/warcraft-3/ghost-draw.md). Their tint's alpha, from G_UnitTint, weighs the added light. */
 bool G_UnitDrawsAdditive(edict_t const *ent);
 
 /* Sets EF_ADDITIVE and EF_FADE_SHADOW in `player`'s copy of a unit's state. */

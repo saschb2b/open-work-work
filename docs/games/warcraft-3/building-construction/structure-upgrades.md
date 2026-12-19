@@ -76,7 +76,8 @@ python3 tools/oww.py parity upgrading-hall --ensure \
     --import Scripts/upgrading-hall.ai=tools/parity/probes/upgrading-hall.ai
 ```
 
-One of its 23 rows still differs: 1.29.2's `SetUpgrade` answered false for the research it started, ours answers true.
+All 23 rows match. `SetUpgrade` answers false even for the research it starts
+([every answer](../player-ai-setproduce.md#measured-every-answer)).
 
 ## Scripted progress and the completion cue
 

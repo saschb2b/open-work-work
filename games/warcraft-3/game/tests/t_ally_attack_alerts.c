@@ -273,9 +273,10 @@ TEST(wc3_ally_attack_alerts, town_classifier_follows_isbldg_and_root_state_not_r
     T_EQ(aaa_ally_town, 0u);
     T_EQ(aaa_pings, 1u);
 
-    /* Own & ally Farm with runtime UNIT_TYPE_STRUCTURE removed stay town alerts. */
-    edict_t *own_farm = alloc_test_unit(MAKEFOURCC('h','h','o','u'), 3000.0f, 3200.0f);
-    edict_t *ally_farm = alloc_test_unit(MAKEFOURCC('h','h','o','u'), 3000.0f, 3300.0f);
+    /* Own & ally Farm with runtime UNIT_TYPE_STRUCTURE removed stay town alerts. Each stands far from the other alerts:
+     * near a waiting one it would stay silent (#2867, t_attack_alert_range.c). */
+    edict_t *own_farm = alloc_test_unit(MAKEFOURCC('h','h','o','u'), 3000.0f, -3000.0f);
+    edict_t *ally_farm = alloc_test_unit(MAKEFOURCC('h','h','o','u'), -3000.0f, 3000.0f);
     own_farm->s.player = 0;
     ally_farm->s.player = 1;
     own_farm->script_unit_types_removed |= (1u << WC3_UNIT_TYPE_STRUCTURE);

@@ -1,0 +1,41 @@
+# The script of input-number-pad.j at 1024x768. Slots 1 to 6 stand at 680/731 x 644/693/742.
+wait 2
+# NumLock off, as on a fresh X server: each key alone, then the camera's rows tell which ones scroll
+console s1; wait 1.5; shot a1-bag
+key kp0; wait 0.6; key kp1; wait 0.6; key kp2; wait 0.6; key kp3; wait 0.6; key kp4; wait 0.6
+key kp5; wait 0.6; key kp6; wait 0.6; key kp7; wait 0.6; key kp8; wait 0.6; key kp9; wait 0.6
+shot a2-numlock-off
+# NumLock on
+key numlock
+console s1; wait 1.5
+key kp0; wait 0.7; shot b0-kp0
+key kp1; wait 0.7; shot b1-kp1
+key kp2; wait 0.7; shot b2-kp2
+key kp3; wait 0.7; shot b3-kp3
+key kp4; wait 0.7; shot b4-kp4
+key kp5; wait 0.7; shot b5-kp5
+key kp6; wait 0.7; shot b6-kp6
+key kp7; wait 0.7; shot b7-kp7
+key kp8; wait 0.7; shot b8-kp8
+key kp9; wait 0.7; shot b9-kp9
+# a Wand of Negation in slot 1: the key, the cursor it leaves, the point
+console s2; wait 1.5; move 420 320; key kp7; wait 0.5; shot c1-wand; click 420 320; wait 1; shot c2-after
+# and Escape takes the cursor back
+console s2; wait 1.5; move 420 320; key kp7; wait 0.5; key escape; wait 0.5; shot c3-escape; click 420 320; wait 1
+console s3; wait 2.5; key kp7; wait 0.7; shot d1-shop
+console s4; wait 1.5; key kp7; wait 0.7; shot d2-footman
+console s5; wait 1.5; key kp7; wait 0.7; shot d3-two-heroes; key tab; wait 0.5; key kp8; wait 0.7; shot d4-tab
+console s6; wait 1.5; key kp7; wait 0.7; shot e1-no-control; wait 3; key kp8; wait 0.7
+console s7; wait 1.5; key kp7; wait 0.7; shot e2-cinematic; wait 3; key kp8; wait 0.7
+console s8; wait 1.5; key kp7; wait 0.7; shot e3-paused; wait 4; key kp8; wait 0.7
+console s9; wait 1.5; key kp7; wait 0.7; shot f1-ally
+console s10; wait 1.5; key kp7; wait 0.7; shot f2-carrier
+# the modifiers: Shift turns the pad's keys into the camera's, as NumLock off does
+console s1; wait 1.5; key ctrl+kp7; wait 0.7; shot g1-ctrl; key alt+kp8; wait 0.7; shot g2-alt; key shift+kp4; wait 0.7; shot g3-shift
+hold ctrl; hold shift; key kp5; release shift; release ctrl; wait 0.7; shot g4-ctrl-shift; key kp4; wait 0.7; shot g5-plain
+# the plain digits 7 and 4 recall groups and use nothing
+key ctrl+7; wait 0.5; key 7; wait 0.7; key 4; wait 0.7; shot g6-digits
+# chat open, then the Game Menu
+console s1; wait 1.5; key return; wait 0.4; key kp7; wait 0.5; shot h1-chat; key escape; wait 0.5; key kp8; wait 0.7
+key f10; wait 0.8; key kp4; wait 0.5; shot h2-menu; click 512 492; wait 1; key kp5; wait 0.7; shot h3-after-menu
+wait 1

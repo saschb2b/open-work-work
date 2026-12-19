@@ -15,8 +15,9 @@
 
 #define WC3_PAUSE_TIMEOUTS 3 // pauses; each player's in a multiplayer game, 1.29.2's <2, <1, <0 timeouts remaining>
 
-/* What orders or selects, which a paused game refuses: 1.29.2 took no click into the world while paused. */
-static cstring_t const pause_refused[] = {
+/* What orders or selects. A paused game refuses these (1.29.2 took no click into the world while paused), and so does
+ * a script that holds the player's control. */
+static cstring_t const play_commands[] = {
     "autocast",
     "button",
     "cancel",
@@ -76,11 +77,36 @@ bool G_PauseAllowed(gameClient_t const *client) {
     return referee || level.pause.used[client->ps.number] < WC3_PAUSE_TIMEOUTS;
 }
 
-/* True when a player pause holds and `command` would order or select (G_ClientCommand drops it). */
-bool G_PauseRefuses(edict_t const *ent, cstring_t command) {
-    if (!level.pause.by || !ent || !ent->client || !command) return false;
-    for (cstring_t const *name = pause_refused; *name; name++) if (!strcmp(*name, command)) return true;
+static bool G_PlayCommand(cstring_t command) {
+    for (cstring_t const *name = play_commands; *name; name++) if (!strcmp(*name, command)) return true;
     return false;
+}
+
+/* Escape, as `cancel` or the command card's CmdCancel: it skips a cutscene whatever else the script holds back. */
+static bool G_EscapeCommand(uint32_t argc, cstring_t const argv[]) {
+    return !strcmp(argv[0], "cancel") || (argc > 1 && !strcmp(argv[0], "button") && !strcmp(argv[1], "CmdCancel"));
+}
+
+/* True when a player's pause or a script's PauseGame holds and the command would order or select (G_ClientCommand
+ * drops it). Under PauseGame 1.29.2 took no right click, no Hold, no F1, no box and no item key, also not once the game
+ * went on, but Escape's event came at once (input-pause-orders.j, #2994). Ours kept them and played them at the end. */
+bool G_PauseRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]) {
+    if (!ent || !ent->client || !argc || !argv || !argv[0]) return false;
+    if (!level.pause.by && (!level.script_paused || G_EscapeCommand(argc, argv))) return false;
+    return G_PlayCommand(argv[0]);
+}
+
+/* True when the script holds the player's control, or its interface is hidden, and the command would play: 1.29.2 took
+ * no key of a player then, so no order, no selection, no item and no camera jump (input-no-control.j, #2961). Escape
+ * passes (G_EscapeCommand). */
+bool G_ControlRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]) {
+    static cstring_t const camera[] = { "quickcamera", "+portraitcamera" };
+    gameClient_t const *client = ent ? ent->client : NULL;
+    if (!client || !argc || !argv || !argv[0]) return false;
+    if (!client->no_control && client->ps.client_ui_state != CLIENT_UI_CINEMATIC) return false;
+    if (G_EscapeCommand(argc, argv)) return false;
+    FOR_LOOP(i, sizeof(camera) / sizeof(*camera)) if (!strcmp(camera[i], argv[0])) return true;
+    return G_PlayCommand(argv[0]);
 }
 
 /* GlobalStrings' line with the player's coloured name (and the timeouts left), to every player. The name keeps its

@@ -262,7 +262,8 @@ static cstring_t const cm_pass =
     "  call PauseUnit(e2, true)\n"
     "endfunction\n"
     "function fled takes nothing returns nothing\n"
-    "  call SetUnitPosition(a, -1000.0, 0.0)\n"
+    "  call SetUnitX(a, -1000.0)\n" /* SetUnitPosition would end the chase with a stop (#3007) */
+    "  call SetUnitY(a, 0.0)\n"
     "  set e2 = CreateUnit(Player(1), 'hfoo', -1000.0, 450.0, 270.0)\n"
     "  call PauseUnit(e2, true)\n"
     "endfunction\n";

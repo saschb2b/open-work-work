@@ -127,9 +127,9 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   open. Replacing them laid the title strip over the minimize button; `MultiBoard.fdf` is the only retail frame doing
   both.
 - **Compact backdrop corners.** `MultiBoard.fdf` gives the minimize button `0.024 x 0.024` and the title strip height
-  `0.024` with `BackdropCornerSize 0.0125`, where `2 * 0.0125 > 0.024`. `renderer/r_backdrop.c` clamps `corner_size` to
-  half of `min(w, h)` and skips zero-area edge/background quads so compact bordered frames never emit inverted middle
-  edges.
+  `0.024` with `BackdropCornerSize 0.0125`, where `2 * 0.0125 > 0.024`. As in 1.29.2 the corners keep their size and
+  overlap, and `renderer/r_backdrop.c` skips the edges with no length left
+  ([backdrop repeats](../../ui-authoring.md#backdrop-repeats)).
 - **Text anchored top and bottom** spans them: `hud.c` no longer gives such single-line text its font size as height,
   which the client kept bottom-anchored and which dropped the title to the strip's bottom edge.
 - **Widths.** `MultiboardSetItemWidth`'s value is FDF units as it stands (0.8 is the 4:3 screen), although
@@ -268,6 +268,31 @@ Showing a dialog lays nothing out. So (#485):
   showed a board, then showed the dialog drew the board over the dialog's left end. A leaderboard shown with a board
   hangs below it and overlaps neither.
 
+**These rules hold on wide screens only.** The dialog stands at the screen's right edge and the boards in the 4:3
+column, so on a 4:3 screen the two meet and 1.29.2 stacks them instead
+([#521](https://github.com/saschb2b/open-work-work/issues/521), probe `tools/parity/probes/input-board-created.j`):
+
+| Screen | Dialog first, then the board | Board first, then the dialog |
+|---|---|---|
+| 1280x1024, 1024x768 | the board hangs below the dialog at its own size, right edges aligned | the board moves below the dialog |
+| 1072x768 (1.396) | the same, the multiboard 17 px narrower: its minimize button is cut off | not measured |
+| 1152x768 (1.5), 1280x800, 1280x720 | an empty frame at the dialog's left end, as above | the dialog overlaps the board, as above |
+
+Hiding the dialog puts the boards back under the resource bar at every size. With both boards the order is dialog,
+multiboard, leaderboard. If both stood before the dialog came, the leaderboard moves down less than the multiboard at
+1024x768 and covers its last row. When the script created the board does not matter, only when it displayed it.
+
+We draw the wide answer at every size. At 1024x768 a multiboard first displayed under a dialog stays hidden, with any
+leaderboard after it, and a dialog shown later covers the multiboard. A leaderboard alone does hang below the dialog
+there, as in 1.29.2. The server authors these layouts and does not know the viewer's screen (`client/cl_canvas.c`), so
+the 4:3 answer needs the client to tell it. **Owner decision (2026-12-19): we keep the wide answer on every screen**,
+because wide screens match 1.29.2 and few people play on 4:3. To measure again, at each size:
+
+```bash
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-board-created.j \
+    tools/parity/probes/input-board-created.txt --side retail --size 1024x768
+```
+
 Stacking, game side: each multiboard and timer dialog takes `serial` from `level.board_serial` when created (saved,
 version 194). `UI_TimerDialogsOnTop` (`hud_timer_dialog.c`) puts the newer of the viewer's drawn board and its newest
 shown dialog into `WC3_LAYER_MULTIBOARD`, the later-drawn layer, and the other into `WC3_LAYER_TIMERDIALOG`; a write
@@ -289,7 +314,8 @@ re-sends it (`G_TimerDialogsShown`). Both masks are saved (version 187). Tests: 
 `wc3_board_local_timer` runs both viewers of [#521](https://github.com/saschb2b/open-work-work/issues/521)
 in one native game. A timer dialog shown to P0 at 0.5 s delays the multiboard (1 s) and leaderboard (2 s)
 for P0 alone. At 3 s only P1 has both layouts. After P0 hides the dialog at 5 s both have them at 6 s.
-This combines the two separately measured local branches. Simultaneous 1.29.2 LAN frames are still needed.
+This combines the two separately measured local branches: at 1024x768 the viewer without the dialog keeps both boards in
+place and the one who hides it gets both back there. Simultaneous 1.29.2 LAN frames are still needed.
 
 How it was measured: timeline probes on `(2)BootyBay.w3m` as in [How the placement was measured](#hud), a 5 s
 periodic step function changing one thing per step and printing `PHASE n` with `DisplayTimedTextToPlayer`, and a

@@ -46,7 +46,9 @@ static edict_t *mn_unit(uint32_t class_id, float x, float y, uint32_t player) {
 }
 
 static edict_t *mn_building(float x, float y, uint32_t player) {
-    edict_t *bldg = mn_unit(MAKEFOURCC('h', 'b', 'a', 'r'), x, y, player);
+    static UnitData_t const undead = { .race = STR_UNDEAD }; /* Unsummon Building takes no other race (#2837) */
+    edict_t *bldg = mn_unit(MAKEFOURCC('u', 's', 'e', 'p'), x, y, player);
+    bldg->data.UnitData = &undead;
     bldg->s.flags |= EF_BUILDING;
     bldg->movetype = MOVETYPE_NONE;
     bldg->targtype = TARG_STRUCTURE;

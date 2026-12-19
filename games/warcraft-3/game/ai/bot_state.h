@@ -32,6 +32,29 @@ typedef struct {
     vec2_t flee_point; /* BOT_HOMING_STEP: distinguish the fight's step from a replacement move */
 } botHoming_t;
 
+#define BOT_TOWN_TREES 8 // trees; 1.29.2's woodcutting list of a computer town held 8 in every probe (#1226); bounds botTown_t.trees
+
+/* One slot of a town's woodcutting list (g_bot_tree.c). A slot whose tree is gone keeps its place and its trip until
+ * a tree takes it, and one that never held a tree has the trip 0 and so sorts first (#2725). */
+typedef struct {
+    struct edict_s *tree;
+    uint32_t spawn_time; /* the tree's, so a freed and reused edict is never taken for it */
+    int32_t trip; /* G_BotTreeRoute's score when the tree joined: 1.29.2 never measures a listed tree again (#2725) */
+} botTree_t;
+
+/* One AI town of a player (bot_t.towns; g_bot.c and the town natives of api_ai.h). Its index is the town id of
+ * common.ai and never changes. A town is the place a hall stood on first and outlives that hall: the site keeps its
+ * mine, its units and its build centre, so the script can ask for a hall there again after loading. */
+typedef struct {
+    vec2_t origin; /* the hall's position, as last seen standing */
+    struct edict_s *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
+    uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
+    /* The woodcutting list (G_BotNextTree): filled at the town's first wood pass and kept, its woodcutters sent to
+     * its slots in turn. */
+    botTree_t trees[BOT_TOWN_TREES];
+    uint32_t nexttree; /* the slot the next woodcutter goes to */
+} botTown_t;
+
 /* What TownThreatened answers for (ai/g_bot_threat.c): the enemy whose hit began it and when the answer ends. */
 typedef struct {
     struct edict_s *unit; /* the attacker, NULL when no hit counts; held with `born` as botHoming_t.unit is */

@@ -73,6 +73,7 @@ typedef struct {
     uint32_t numTex;
     float texRate;
     uint32_t color[4][4]; /* Smin, Smax, Dmin, Dmax; each R, G, B, A. */
+    uint32_t shoreInFog;
     cstring_t shoreDir, shoreFile[W3_SHORE_COUNT];
 } w3WaterRow_t;
 
@@ -92,6 +93,7 @@ static slkField_t const water_schema[] = {
     WATER_COLOR_FIELDS("Smax", 1),
     WATER_COLOR_FIELDS("Dmin", 2),
     WATER_COLOR_FIELDS("Dmax", 3),
+    { "shoreInFog", offsetof(w3WaterRow_t, shoreInFog), STB_SLK_INT },
     { "shoreDir", offsetof(w3WaterRow_t, shoreDir), STB_SLK_STR },
     { "shoreSFile", offsetof(w3WaterRow_t, shoreFile[W3_SHORE_LINE]), STB_SLK_STR },
     { "shoreOCFile", offsetof(w3WaterRow_t, shoreFile[W3_SHORE_OUTSIDE_CORNER]), STB_SLK_STR },
@@ -463,6 +465,7 @@ void R_LoadWaterStyle(uint8_t tileset) {
     g_water_style.shallow_max = R_WaterRowColor(row->color[1]);
     g_water_style.deep_min = R_WaterRowColor(row->color[2]);
     g_water_style.deep_max = R_WaterRowColor(row->color[3]);
+    g_water_style.shore_in_fog = row->shoreInFog != 0;
     /* Each shoreline model lives in a folder of its own name: <shoreDir>\\<file>\\<file>0.mdx. */
     FOR_LOOP(kind, W3_SHORE_COUNT) {
         if (row->shoreDir && row->shoreDir[0] && row->shoreFile[kind] && row->shoreFile[kind][0])
