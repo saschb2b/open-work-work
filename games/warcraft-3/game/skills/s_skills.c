@@ -1784,7 +1784,7 @@ bool G_TryUnitSwingAutocast(edict_t *ent) {
 void S_AttackDamagePoint(edict_t *attacker, edict_t *victim) {
     if (!attacker || !S_SpellIsAliveTarget(victim) || !S_SpellIsEnemy(attacker, victim)) return;
     FILTER_EDICTS(caster, (caster->aiflags & AI_AUTOCAST_ACTIVE) && caster->unit_state && !M_IsDead(caster) &&
-                  !S_SpellIsChanneling(caster) && !S_SpellPendingCode(caster) && S_SpellIsFriend(caster, victim)) {
+                  !S_SpellIsChanneling(caster) && !S_SpellPendingCode(caster) && S_SharesSpells(caster, victim)) {
         abilityitem_t item = S_AbilityItem(caster->unit_state->autocast);
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .entity = victim);
         edict_t *goal = S_UnitAttackTarget(caster);

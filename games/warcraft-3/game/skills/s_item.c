@@ -1407,7 +1407,7 @@ static bool item_resurrection_has_corpse(edict_t *caster, uint32_t code, uint32_
     abilityLevel_t const *row = G_AbilityLevel(code, level);
     if (!caster || !row || !(row->area >= 0.0f)) return false;
     FILTER_EDICTS(target, G_UnitIsRaisableCorpse(target) && !G_UnitIsHero(target) &&
-                 !G_UnitIsStructure(target) && S_SpellIsFriend(caster, target) &&
+                 !G_UnitIsStructure(target) && S_SharesSpells(caster, target) &&
                  S_SpellInArea(target, &caster->s.origin2, row->area))
         return true;
     G_ShowCommandErrorKey(G_GetPlayerEntityByNumber(caster->s.player),
@@ -1429,7 +1429,7 @@ static bool item_resurrection_apply(edict_t *caster, uint32_t code, uint32_t lev
         /* Fix (#2302): Area counts the unit's collision (S_SpellInArea), as in 1.29.2: area-items.j's Footmen at
          * Area + 30 were taken, at + 40 not. Ours measured the centre. */
         FILTER_EDICTS(target, G_UnitIsRaisableCorpse(target) && !G_UnitIsHero(target) &&
-                     !G_UnitIsStructure(target) && S_SpellIsFriend(caster, target) &&
+                     !G_UnitIsStructure(target) && S_SharesSpells(caster, target) &&
                      S_SpellInArea(target, &caster->s.origin2, row->area)) {
             if (item_resurrection_preferred(target, selected, caster)) selected = target;
         }

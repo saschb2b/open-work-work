@@ -4,11 +4,19 @@
 
 /* Publish the render hint for a unit whose UI row opts into water-level rings, and only while water supports it: the
  * client renderer stays independent of WC3 terrain data. */
-bool G_UnitRingOnWater(edict_t const *unit, entityState_t const *state) {
+static bool G_UnitRingOnWater(edict_t const *unit, entityState_t const *state) {
     if (!unit->data.UnitUI || !unit->data.UnitUI->selectionCircleOnWater) return false;
     float const ground_z = CM_GetHeightAtPoint(state->origin.x, state->origin.y);
     float const water_z = CM_GetWaterHeightAtPoint(state->origin.x, state->origin.y);
     return water_z > ground_z + 0.01f && fabsf(state->origin.z - (water_z + state->ground_offset)) <= 1.0f;
+}
+
+/* Where the viewer draws the unit's selection ring: in the air, on the water or (neither flag) on the ground. */
+void G_CustomizeRing(edict_t const *unit, entityState_t *state) {
+    /* The data gives a ring height to flyers alone; the ring of a hovering or a lifted ground unit stays on the ground
+     * (#3118). TODO: the snapshot says only that there is one, so a map's own height draws as the usual 230. */
+    if (unit->data.UnitUI && unit->data.UnitUI->selectionCircleHeight > 0) state->flags |= EF_RING_ALOFT;
+    if (G_UnitRingOnWater(unit, state)) state->flags |= EF_SELECTION_CIRCLE_ON_WATER;
 }
 
 /* Size and place of the art a unit wears, in a snapshot or, when the art leaves the unit, in its own state.

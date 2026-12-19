@@ -989,6 +989,12 @@ void S_MoveRepulse(void);
 float S_EnsnareMeleeRange(edict_t const *unit);
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);
+/* The side words of target lists (s_target_side.c). */
+uint32_t S_TargetSides(edict_t const *caster, edict_t const *target);
+bool S_ListAllowsSide(uint32_t mask, edict_t const *caster, edict_t const *target);
+bool S_SpellAllowsSide(uint32_t code, edict_t *caster, edict_t *target);
+bool S_SharesSpells(edict_t const *caster, edict_t const *target);
+bool S_SpellHurtsSide(uint32_t code, edict_t *caster, edict_t *target);
 void S_DispelMagicArea(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
 uint32_t S_DispelUnitMagic(edict_t *target);
 bool S_UnitIsSummoned(edict_t const *unit);

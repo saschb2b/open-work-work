@@ -2794,7 +2794,7 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
     if (G_IsDoodad(ent) && !ent->data.Doodads->animInFog && player < MAX_PLAYERS &&
         G_FowPointState(player, &ent->s.origin2) != WC3_FOG_STATE_VISIBLE)
         state->flags |= EF_MDX_EMISSION_PAUSED | EF_MDX_ANIMATION_PAUSED;
-    if (G_UnitRingOnWater(ent, state)) state->flags |= EF_SELECTION_CIRCLE_ON_WATER;
+    G_CustomizeRing(ent, state);
 
     /* RF_HIDDEN also represents cargo/mines/revival placeholders. Only known
      * gameplay invisibility may be cleared in a client snapshot. Owners/shared

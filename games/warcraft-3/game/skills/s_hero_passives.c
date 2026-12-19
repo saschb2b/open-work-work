@@ -571,17 +571,13 @@ static bool aura_allows_target(edict_t *source, edict_t *target, cstring_t targe
     bool const wants_vulnerability = aura_target_has_token(targets, "vulnerable", "vuln") ||
         aura_target_has_token(targets, "invulnerable", "invu");
 
-    /* `neutral` is a relation to the source, not a property of the target's
-     * slot: another owner's Neutral-typed slot can appear friendly under the
-     * default passive alliances, yet its authored relation remains neutral and
-     * requires an explicit mask token. A unit on the source's own slot is
-     * always a friend, whatever that slot's type (a creep aura buffs creeps). */
-    is_neutral = target->s.player != source->s.player &&
-        target->s.player < MAX_PLAYERS && level.mapinfo &&
-        level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral;
+    /* Fix (#2931): `friend` and `neutral` are the alliance's words (S_TargetSides). 1.29.2's Devotion Aura passed by a
+     * unit of a player the source's is only passive to, whom it reached here. */
+    uint32_t const sides = S_TargetSides(source, target);
     is_self = source == target;
-    is_friend = !is_neutral && S_SpellIsFriend(source, target);
-    is_enemy = !is_neutral && S_SpellIsEnemy(source, target);
+    is_friend = (sides & BZ_TARG_BIT(TARG_FRIEND)) != 0;
+    is_enemy = (sides & BZ_TARG_BIT(TARG_ENEMIES)) != 0;
+    is_neutral = (sides & BZ_TARG_BIT(TARG_NEUTRAL)) != 0;
     bool const wants_relation = aura_target_has_token(targets, "friend", "frie") ||
         aura_target_has_token(targets, "allies", "alli") ||
         aura_target_has_token(targets, "enemy", "enem") ||

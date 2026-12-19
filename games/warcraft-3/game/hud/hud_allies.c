@@ -252,6 +252,11 @@ static void AlliesBeginDraft(edict_t *ent) {
 /* The stock Units checkbox represents whether unit control is granted at all.
  * A map script can also grant advanced control independently, so a user turning
  * Units off must revoke both control bits in the staged alliance matrix. */
+/* Fix (#2931): the Ally box switches the five flags of an ally together, as the one ally action 1.29.2 writes to a
+ * replay does (0x50, bits 0-4). It set ALLIANCE_PASSIVE alone, and a player only passive to is neutral to spells. */
+#define ALLIES_ALLY_FLAGS ((1u << (ALLIANCE_SHARED_SPELLS + 1)) - 1) // alliance bits 0-4: passive, help request and
+                                                                     // response, shared experience, shared spells
+
 static uint16_t AlliesToggleDraftAlliance(uint16_t mask, PLAYERALLIANCE type) {
     uint16_t const passive = (uint16_t)(1u << ALLIANCE_PASSIVE);
     uint16_t const vision = (uint16_t)(1u << ALLIANCE_SHARED_VISION);
@@ -262,7 +267,10 @@ static uint16_t AlliesToggleDraftAlliance(uint16_t mask, PLAYERALLIANCE type) {
         if (mask & (basic | advanced)) return mask & (uint16_t)~(basic | advanced);
         return mask | basic | passive | vision;
     }
-    mask ^= (uint16_t)(1u << type);
+    if (type == ALLIANCE_PASSIVE)
+        mask = mask & passive ? mask & (uint16_t)~ALLIES_ALLY_FLAGS : mask | (uint16_t)ALLIES_ALLY_FLAGS;
+    else
+        mask ^= (uint16_t)(1u << type);
     if ((type == ALLIANCE_PASSIVE || type == ALLIANCE_SHARED_VISION) &&
         !(mask & (uint16_t)(1u << type)))
         mask &= (uint16_t)~(basic | advanced);
@@ -490,8 +498,8 @@ void UI_AlliesAccept(edict_t *ent) {
         target_client = AlliesTargetClient(target);
         if (!target_client) continue;
         PLAYERALLIANCE const types[] = {
-            ALLIANCE_PASSIVE, ALLIANCE_SHARED_VISION, ALLIANCE_SHARED_CONTROL,
-            ALLIANCE_SHARED_ADVANCED_CONTROL,
+            ALLIANCE_PASSIVE, ALLIANCE_HELP_REQUEST, ALLIANCE_HELP_RESPONSE, ALLIANCE_SHARED_XP,
+            ALLIANCE_SHARED_SPELLS, ALLIANCE_SHARED_VISION, ALLIANCE_SHARED_CONTROL, ALLIANCE_SHARED_ADVANCED_CONTROL,
         };
         FOR_LOOP(i, sizeof(types) / sizeof(types[0])) {
             PLAYERALLIANCE const type = types[i];
@@ -555,5 +563,13 @@ TEST(wc3_allies, removing_alliance_or_vision_revokes_both_control_levels) {
     T_EQ(AlliesToggleDraftAlliance(both, ALLIANCE_SHARED_VISION), passive);
     T_EQ(AlliesToggleDraftAlliance(passive | vision, ALLIANCE_PASSIVE), vision);
     T_EQ(AlliesToggleDraftAlliance(passive | vision, ALLIANCE_SHARED_VISION), passive);
+}
+
+/* Ticking Ally makes a friend for spells too, which ALLIANCE_PASSIVE alone does not (#2931); unticking takes it all. */
+TEST(wc3_allies, the_ally_box_switches_every_ally_flag) {
+    uint16_t const vision = (uint16_t)(1u << ALLIANCE_SHARED_VISION);
+
+    T_EQ(AlliesToggleDraftAlliance(vision, ALLIANCE_PASSIVE), vision | 0x1F);
+    T_EQ(AlliesToggleDraftAlliance(vision | 0x1F, ALLIANCE_PASSIVE), vision);
 }
 #endif

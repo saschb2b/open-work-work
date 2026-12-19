@@ -58,7 +58,7 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
         if (damage <= 0.0f || area <= 0.0f) continue;
         uint32_t const serial = ent->serial, code = status->code, instance = status->instance_id;
         FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
-                      S_SpellIsEnemy(ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
+                      S_SpellHurtsSide(passive.alias, ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                       Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
             uint32_t const victim = target->serial;
             if (S_SpellDamage(target, ent, (int)damage) && target->inuse && target->serial == victim &&
@@ -197,7 +197,7 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
             area = row->area;
             if (damage > 0.0f && area > 0.0f && (status->duration_ms + 1) % IMMOLATION_MANA_RATE == 0) {
                 FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
-                              S_SpellIsEnemy(ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
+                              S_SpellHurtsSide(code, ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                               !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                               Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
                     /* The buff's Specialart burns each unit the pulse damages, as 1.29.2 shows (issue #607). */
@@ -289,7 +289,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
 
 #define WAR_STOMP_HITS(t) ((t)->inuse && (t) != caster && S_SpellIsAliveTarget(t) && \
-                           S_SpellIsEnemy(caster, t) && G_UnitTargetType(t) == TARG_GROUND && \
+                           S_SpellHurtsSide(spell->code, caster, t) && G_UnitTargetType(t) == TARG_GROUND && \
                            !G_UnitIsStructure(t) && !G_UnitIsMechanical(t) && \
                            S_SpellInArea(t, &caster->s.origin2, radius))
     FILTER_EDICTS(target, WAR_STOMP_HITS(target)) {
@@ -418,7 +418,7 @@ static edict_t *frost_armor_victim;
  * attacking (autocast-friend-pick.j); the engine took the nearest friend on its scan, the Lich first. */
 static bool frost_armor_sense(edict_t *caster, uint32_t code, edict_t *target) {
     (void)code;
-    return target == frost_armor_victim && S_SpellIsFriend(caster, target);
+    return target == frost_armor_victim && S_SharesSpells(caster, target);
 }
 
 BZ_ABILITY_PROC(CAbilityFrostArmor) {

@@ -17,7 +17,7 @@ static bool pulse_contains(edict_t *area, edict_t *caster, edict_t *target) {
     if (area->think == death_and_decay_think)
         return S_SpellAllowsAreaTarget(area->class_id, caster, target) &&
                S_SpellInArea(target, &area->s.origin2, area->collision);
-    return target != caster && S_SpellIsEnemy(caster, target) &&
+    return target != caster && S_SpellHurtsSide(area->class_id, caster, target) &&
            (G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_AIR ||
             G_UnitIsStructure(target)) &&
            Vector2_distance(&target->s.origin2, &area->s.origin2) <= area->collision;
