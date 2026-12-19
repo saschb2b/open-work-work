@@ -62,22 +62,27 @@ UNIT_POSITION_ACCESS(X, s.origin.x);
 UNIT_POSITION_ACCESS(Y, s.origin.y);
 #undef UNIT_POSITION_ACCESS
 
+/* Fix (#3007): the position natives give the unit a "stop" first, whatever it was doing: 1.29.2 ran the order's event
+ * inside the call, the unit still at its old place, and read no current order after (teleport-orders.j). A paused or a
+ * dead unit got none. Ours ended a "move" and nothing else, without an event, so units on an attack-move, a patrol or a
+ * right click walked back to their old goal. */
 static void jass_set_unit_position(edict_t *unit, vec2_t const *requested) {
     box2_t const bounds = CM_GetWorldBounds();
-    vec2_t const old = unit->s.origin2;
-    vec2_t pos;
+    vec2_t old, pos;
+    bool const stopped = !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) && G_ScriptImmediateOrder(unit, G_OrderId("stop"));
 
+    G_RunEventsNow();
+    if (!unit->inuse || G_IsDeferredFree(unit)) return; /* the stop's trigger removed it */
+    old = unit->s.origin2;
     G_FindUnitUnstuckPosition(unit, requested, &pos);
     /* Retail keeps the world minimum and stops one pathing cell short of the world maximum. */
     unit->s.origin.x = MAX(bounds.min.x, MIN(pos.x, bounds.max.x - W3_PATH_CELL));
     unit->s.origin.y = MAX(bounds.min.y, MIN(pos.y, bounds.max.y - W3_PATH_CELL));
     if (unit->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(unit);
-    /* A teleport ends the current walk even when it leaves the unit at the same point. */
-    if (G_GetCurrentOrderId(unit) == G_OrderId("move")) {
-        order_stop_cleanup(unit);
-        G_ClearActiveUnitOrder(unit);
-    }
+    /* The stop remembered the old place to go back to after a fight; 1.29.2's units go back to the new one
+     * (teleport-guard.j). */
+    if (stopped && unit->orders && unit->orders->guard_state != GUARD_NONE) G_SetUnitGuardPosition(unit);
     G_UnitPositionChanged(unit, &old);
 }
 
