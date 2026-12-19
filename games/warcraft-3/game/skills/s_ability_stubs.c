@@ -14,8 +14,29 @@
 #define ID_PERMANENT_IMMOLATION MAKEFOURCC('A','N','p','i')
 #define ID_PIG_IMMOLATION MAKEFOURCC('A','p','i','g')
 
+/* The buff an Immolation keeps on its holder: the one its row names, with the fire its Targetart shows, and the family's
+ * own where the row has none (ROC's table has no BuffID column). Fix (#3156): every kind wore BEim, the Demon Hunter's
+ * green fire. 1.29.2 (input-immolation.j) gives the Fire panda Bpig, red, and an Infernal BNpi, which shows nothing. */
+static cstring_t immolation_buff(uint32_t code, uint32_t level) {
+    uint32_t const family = G_AbilityCode(code);
+    cstring_t const buff = S_SpellBuffId(code, level);
+    return buff ? buff : family == ID_PERMANENT_IMMOLATION ? "BNpi" : family == ID_PIG_IMMOLATION ? "Bpig" : "BEim";
+}
+
+/* The holder's own status: of the ability it has for good, or of the one it lights. The source tells it from the same
+ * buff laid on this unit by someone else's. */
+heroabilitystatus_t *S_ImmolationStatus(edict_t *ent, bool permanent) {
+    FOR_LOOP(i, ent && ent->unit_state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t *slot = ent->unit_state->statuses + i;
+        if (!slot->level || !slot->source_ability || slot->source != ent) continue;
+        ability_t const *ability = S_AbilityItem(slot->source_ability).ability;
+        if (ability && ability->proc == CAbilityImmolation && !(ability->flags & AB_PASSIVE) == !permanent) return slot;
+    }
+    return NULL;
+}
+
 /* Passive permanent immolation is enabled by owning the ability: no click,
- * upkeep mana, or toggled stance. The same saveable BEim status provides a
+ * upkeep mana, or toggled stance. Its saveable status provides a
  * one-second deadline without introducing a new edict field. */
 bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
     abilityAliasRef_t passive;
@@ -31,11 +52,18 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
         passive = (abilityAliasRef_t){ .alias = ID_PERMANENT_IMMOLATION, .level = 1 };
     if (!passive.alias && G_ActorHasSkill(ent, "Apig"))
         passive = (abilityAliasRef_t){ .alias = ID_PIG_IMMOLATION, .level = 1 };
-    if (!passive.alias) return false;
-    status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
+    /* A Cloak of Flames whose row is coded as ANpi burns by itself (CAbilityItemImmolation). */
+    ability_t const *ability = S_AbilityItem(passive.alias).ability;
+    if (!ability || ability->proc != CAbilityImmolation) return false;
+    cstring_t const buff = immolation_buff(passive.alias, passive.level);
+    status = S_ImmolationStatus(ent, true);
+    if (status && status->code != FS_SLKKey(buff)) {
+        unit_removestatus(ent, status, STATUS_REMOVE_SCRIPT);
+        status = NULL;
+    }
     if (!status) {
         status_application_t const app = {
-            .buff = "BEim", .level = passive.level, .source_ability = passive.alias,
+            .buff = buff, .level = passive.level, .source_ability = passive.alias,
             .data = passive.alias, .source = ent, .rank = passive.level,
             .buff_flags = WC3_STATUS_BUFF_TARGET_ART
         };
@@ -57,13 +85,11 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
         status->next_tick += IMMOLATION_TICK_MS;
         if (damage <= 0.0f || area <= 0.0f) continue;
         uint32_t const serial = ent->serial, code = status->code, instance = status->instance_id;
-        cstring_t const buff = S_SpellBuffToken(S_SpellBuffId(passive.alias, passive.level), 0);
-        uint32_t const mark = buff ? FS_SLKKey(buff) : ID_IMMOLATION_STATUS;
         FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                       S_SpellHurtsSide(passive.alias, ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                       Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
             uint32_t const victim = target->serial;
-            if (S_PulseDamage(target, ent, mark, (int)damage, IMMOLATION_TICK_MS) &&
+            if (S_PulseDamage(target, ent, code, (int)damage, IMMOLATION_TICK_MS) &&
                 target->inuse && target->serial == victim && !G_IsDeferredFree(target)) G_SpawnBuffSpecialArt(code, target);
             if (!ent->inuse || ent->serial != serial || G_IsDeferredFree(ent) || M_IsDead(ent) ||
                 unit_findstatus(ent, code) != status || status->instance_id != instance || !status->next_tick) return true;
@@ -72,8 +98,8 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
     return true;
 }
 /* Item Immolation (AIcf) has its own buff and a held-item source. Never
- * reuse the BEim toggle/permanent status: an equipped Cloak cannot switch
- * off a unit's unrelated ANpi or active AEim ability. A single item family
+ * reuse the toggle's or the permanent one's status: an equipped Cloak cannot
+ * switch off a unit's unrelated ANpi or active AEim ability. A single item family
  * produces one fire pulse, even when multiple identical items are held; the
  * exact retail stacking contract remains a separate retail test. */
 #define ID_ITEM_IMMOLATION MAKEFOURCC('A','I','c','f')
@@ -181,11 +207,12 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
     heroabilitystatus_t *status;
     uint32_t code;
     if (msg == A_TOGGLE_ON)
-        return ent && unit_findstatus(ent, ID_IMMOLATION_STATUS) != NULL;
+        return S_ImmolationStatus(ent, false) != NULL;
     if (msg == A_UPDATE) {
-        if (S_UpdatePermanentImmolation(ent, false)) return true;
-        if (!ent || !ent->unit_state || !S_AuraUnitActive(ent)) return true;
-        status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
+        /* One Immolation at a time burns a unit in 1.29.2, so the toggle beside the permanent one only drains mana. */
+        bool const permanent = S_UpdatePermanentImmolation(ent, false);
+        if (!ent || !ent->inuse || !ent->unit_state || !S_AuraUnitActive(ent)) return true;
+        status = S_ImmolationStatus(ent, false);
         if (!status || !status->level || !status->data) return true;
         if (!status->next_tick) status->next_tick = G_Time() + (IMMOLATION_TICK_MS + IMMOLATION_MANA_RATE - 1) / IMMOLATION_MANA_RATE;
         while (status->level && status->next_tick && G_Time() >= status->next_tick) {
@@ -198,13 +225,13 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
             damage = row->data[0].number;
             mana_drain = row->data[1].number;
             area = row->area;
-            if (damage > 0.0f && area > 0.0f && (status->duration_ms + 1) % IMMOLATION_MANA_RATE == 0) {
+            if (!permanent && damage > 0.0f && area > 0.0f && (status->duration_ms + 1) % IMMOLATION_MANA_RATE == 0) {
                 FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                               S_SpellHurtsSide(code, ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                               !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                               Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
                     /* The buff's Specialart burns each unit the pulse damages, as 1.29.2 shows (issue #607). */
-                    if (S_PulseDamage(target, ent, ID_IMMOLATION_STATUS, (int)damage, IMMOLATION_TICK_MS))
+                    if (S_PulseDamage(target, ent, status->code, (int)damage, IMMOLATION_TICK_MS))
                         G_SpawnBuffSpecialArt(status->code, target);
                 }
             }
@@ -231,7 +258,7 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
     if (msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
     code = call && call->item ? call->item->code : 0;
     if (!code || !ent || !ent->unit_state) return true;
-    status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
+    status = S_ImmolationStatus(ent, false);
     if (status) {
         unit_removestatus(ent, status, STATUS_REMOVE_SCRIPT);
         G_InvalidateUnitInfoPanel(ent);
@@ -241,23 +268,15 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
     {
         uint32_t const level = MAX(1u, S_SpellLevel(ent, code));
         status_application_t application = {
-            .buff = "BEim", .level = 1, .data = code,
+            .buff = immolation_buff(code, level), .level = 1, .data = code,
             .source_ability = code, .source = ent, .rank = level,
             .buff_flags = WC3_STATUS_BUFF_TARGET_ART
         };
         /* Lighting it is an instant cast (AB_INSTANT, #1381): the cast paid the cost before this effect, as 1.29.2's
          * FINISH read it spent. It paid here before, which the cast would now charge twice. */
-        if (!unit_applystatus(ent, &application)) return true;
-        status = unit_findstatus(ent, ID_IMMOLATION_STATUS);
-        if (status) {
-            status->data = code;
-            status->source_ability = code;
-            status->source = ent;
-            status->source_spawn_time = ent->spawn_time;
-            status->rank = level;
-            status->duration_ms = 0;
-            status->next_tick = G_Time() + (IMMOLATION_TICK_MS + IMMOLATION_MANA_RATE - 1) / IMMOLATION_MANA_RATE;
-        }
+        if (!(status = unit_applystatus(ent, &application))) return true;
+        status->duration_ms = 0;
+        status->next_tick = G_Time() + (IMMOLATION_TICK_MS + IMMOLATION_MANA_RATE - 1) / IMMOLATION_MANA_RATE;
         G_InvalidateUnitInfoPanel(ent);
         G_InvalidateUnitCommands(ent);
     }

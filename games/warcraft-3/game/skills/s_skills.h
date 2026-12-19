@@ -33,7 +33,6 @@ static inline bool S_IsBuildAbilityCode(uint32_t code) {
 }
 #define BZ_AATK MAKEFOURCC('A','a','t','k') // ability id; Attack, held through weapsOn, removable by script (s_attack.c)
 #include "s_move_ability.h"
-#define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
 #define ID_LIGHTNING_SHIELD MAKEFOURCC('B','l','s','h') // buff id; on the shield's carrier (s_orc_abilities.c)
 #define ID_BLADESTORM MAKEFOURCC('B','O','w','w') // buff id; on the spinning Blademaster (s_requested_abilities.c)
 /* Cluster Rockets' channelled waves, which Healing Spray (its derived class) shares: 1.29.2 (build/retail/hspray*.j,
@@ -576,6 +575,7 @@ void S_PermanentInvisibilityInitialize(edict_t *unit);
 void S_PermanentInvisibilityReveal(edict_t *unit);
 void S_InfernoLand(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point);
 bool S_UpdatePermanentImmolation(edict_t *ent, bool landing);
+heroabilitystatus_t *S_ImmolationStatus(edict_t *ent, bool permanent); /* s_ability_stubs.c */
 bool S_HoldPosition(edict_t *unit);
 bool S_HoldPositionQueued(edict_t *unit);
 bool S_MilitiaEnsureHallAbility(edict_t *hall);

@@ -174,12 +174,12 @@ TEST(wc3_ai_cast_forms, immolation_needs_a_hit_even_with_three_foes) {
     acf_actor("hfoo", NULL, 140);
     acf_run(30);
     T_NOT_NULL(S_UnitAttackTarget(ai));
-    T_NULL(unit_findstatus(ai, ID_IMMOLATION_STATUS));
+    T_NULL(S_ImmolationStatus(ai, false));
     ai->hurt_time = level.time;
     acf_run(20);
-    T_NOT_NULL(unit_findstatus(ai, ID_IMMOLATION_STATUS));
+    T_NOT_NULL(S_ImmolationStatus(ai, false));
     acf_run(40);
-    T_NULL(unit_findstatus(ai, ID_IMMOLATION_STATUS));
+    T_NULL(S_ImmolationStatus(ai, false));
     acf_end(w);
 }
 
@@ -194,11 +194,11 @@ TEST(wc3_ai_cast_forms, immolation_after_the_last_hit) {
     T_ASSERT(G_IssueImmediateOrderById(human, G_OrderId("immolation")));
     ai->hurt_time = human->hurt_time = level.time;
     acf_run(49);
-    T_NOT_NULL(unit_findstatus(ai, ID_IMMOLATION_STATUS));
+    T_NOT_NULL(S_ImmolationStatus(ai, false));
     acf_run(4);
-    T_NULL(unit_findstatus(ai, ID_IMMOLATION_STATUS));
+    T_NULL(S_ImmolationStatus(ai, false));
     T_EQ(G_GetIssuedOrderId(ai), G_OrderId("unimmolation"));
-    T_NOT_NULL(unit_findstatus(human, ID_IMMOLATION_STATUS));
+    T_NOT_NULL(S_ImmolationStatus(human, false));
     acf_end(w);
 }
 

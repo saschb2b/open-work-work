@@ -1,0 +1,9 @@
+# The script of input-immolation.j at 1024x768: the five fires, then each way to put them out, 2 s after it.
+wait 2; move 512 60
+console s1; wait 3; shot s01; wait 0.5; shot s01b; wait 1
+console s2; wait 5.5; shot s02; wait 1.5
+console s3; wait 5.5; shot s03; wait 1.5
+console s4; wait 5.5; shot s04; wait 1.5
+console s5; wait 6
+console s6; wait 6
+console s7; wait 6

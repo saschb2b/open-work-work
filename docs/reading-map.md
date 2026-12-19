@@ -291,7 +291,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Rexxar stash `h003`, Orc Backpack inventory activation, six-slot evidence and campaign handoff | [docs/games/warcraft-3/rexxar-stash.md](games/warcraft-3/rexxar-stash.md) |
 | WC3 HumanX06 elevators: authored height state, wall blockers, and transition sequences | [docs/games/warcraft-3/elevators.md](games/warcraft-3/elevators.md) |
 | WC3 Goblin Land Mines `AIpm`/`Amin`/`Amnx`, delayed death AOE, targeted-item charge completion | [docs/games/warcraft-3/land-mines.md](games/warcraft-3/land-mines.md) |
-| WC3 ability/item presentation art, effect edict lifetimes, JASS effect handles, consumable charge semantics | [docs/games/warcraft-3/ability-and-item-effects.md](games/warcraft-3/ability-and-item-effects.md) |
+| WC3 ability/item presentation art, the fires of Immolation, effect edict lifetimes, JASS effect handles, consumable charge semantics | [docs/games/warcraft-3/ability-and-item-effects.md](games/warcraft-3/ability-and-item-effects.md) |
 | WC3 ability and buff `Effectsound`/`Effectsoundlooped`: lookup, where the cast path and buff art play them, what is still silent | [docs/games/warcraft-3/ability-effect-sounds.md](games/warcraft-3/ability-effect-sounds.md) |
 | WC3 ability implementation from data, behavior, and focused evidence | [docs/games/warcraft-3/ability-implementation.md](games/warcraft-3/ability-implementation.md) |
 | WC3 Blood Mage Flame Strike authored warning, landing, fire-field and damage art | [docs/games/warcraft-3/flame-strike.md](games/warcraft-3/flame-strike.md) |

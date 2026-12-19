@@ -57,7 +57,7 @@ still follow the authored `DataC` delay. The landing starts the `DataB` timed li
 
 Both orders in `tools/parity/probes/inferno-impact.j` gave the same two damage events on 1.29.2.
 The Infernal dealt 50 at order +1.300 s and 10 at +1.310 s. The second hit comes from Permanent
-Immolation, so a custom summon without it only deals the blast. The passive's saved `BEim.next_tick`
+Immolation, so a custom summon without it only deals the blast. The passive's saved `BNpi.next_tick`
 starts 10 ms after the blast and retains the one-second interval thereafter. The frame hit clock
 rechecks the Infernal and its passive before damage, independently of any pending attack.
 The [regeneration clock](regeneration-auras.md#check-grid) advances life between hits and samples.
