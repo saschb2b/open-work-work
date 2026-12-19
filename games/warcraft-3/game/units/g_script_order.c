@@ -19,6 +19,15 @@ bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order) {
     return accepted;
 }
 
+/* Fix (#3037): a script's Patrol at the unit's own place is over at once: 1.29.2 answers true, raises the point event and
+ * reads no order right after the call (group-target-order.j). Ours patrolled on the spot for good. */
+static void end_patrol_on_the_spot(edict_t *unit, uint32_t order, vec2_t const *point) {
+    if (order != G_OrderId("patrol") || Vector2_distance(&unit->s.origin2, point) >= 1.0f ||
+        G_GetCurrentOrderId(unit) != order) return;
+    order_stop(unit);
+    G_EndCurrentOrder(unit);
+}
+
 bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool *held_for_construction) {
     bool accepted;
     bool const move = order == G_OrderId("move");
@@ -28,6 +37,7 @@ bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool
         S_CargoIsEntangledHarvester(unit, G_GetIssuedOrderTarget(unit))) return false;
     script_order_depth++;
     accepted = G_IssuePointOrderById(unit, order, point);
+    if (accepted) end_patrol_on_the_spot(unit, order, point);
     script_order_depth--;
     return accepted;
 }
@@ -65,8 +75,9 @@ bool G_ScriptTargetOrder(edict_t *unit, uint32_t order, edict_t *target) {
     script_order_depth++;
     bool const place = aimed && order_goes_to_place(unit, order, target);
     bool accepted = !place && G_IssueTargetOrderById(unit, order, target);
-    if (!accepted && aimed && (place || order_takes_point(unit, order)))
-        accepted = G_IssuePointOrderById(unit, order, &target->s.origin2);
+    if (!accepted && aimed && (place || order_takes_point(unit, order)) &&
+        (accepted = G_IssuePointOrderById(unit, order, &target->s.origin2)))
+        end_patrol_on_the_spot(unit, order, &target->s.origin2);
     script_order_depth--;
     return accepted;
 }

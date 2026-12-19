@@ -1308,8 +1308,8 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         order_follow(self, target);
         return self->orders->follow_target == target;
     }
-    /* Fix (#3037): a move on a tree or crate walks to it under its target order, as 1.29.2's does; it was refused. */
-    if (!strcmp(order, "move") && G_IsDestructable(target))
+    /* Fix (#3037): a move on a standing tree or crate walks to it under its target order, as 1.29.2's does. */
+    if (!strcmp(order, "move") && G_IsDestructable(target) && !M_IsDead(target))
         return unit_issueorder_now(self, "move", &MAKE(pointOrderParams_t, .point = &target->s.origin2));
     if (!strcmp(order, "attack")) {
         if (S_UnitPolymorphed(self)) return false;
