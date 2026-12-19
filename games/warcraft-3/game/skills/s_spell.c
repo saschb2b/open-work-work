@@ -685,6 +685,8 @@ static bool spell_pierces_immunity(uint32_t code, ability_t const *ability, edic
     };
     static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
     if (!ability) return false;
+    /* Unsummon's own Buns makes the building immune; a second Unsummon there is refused as such, not as immune (#2837). */
+    if (ability->proc == CAbilityUnsummon && G_BuildingIsUnsummoning(target)) return true;
     /* The stock Hero versions of Charm and Transmute reach immune Footmen (#1822). */
     if (code == MAKEFOURCC('A', 'N', 'c', 'h') || code == MAKEFOURCC('A', 'N', 't', 'm')) return true;
     if ((ability->proc == CAbilityEnsnare && !spell_misc_flag("EnsnareIsMagic")) ||
@@ -704,8 +706,14 @@ static bool spell_immunity_blocks(uint32_t code, edict_t *caster, edict_t *targe
            !spell_pierces_immunity(code, ability, caster, target) && S_UnitSpellImmune(target);
 }
 
+/* Do `code`'s targs name buildings and no other kind of unit (Unsummon Building's and Sacrifice's `structure,player`)? */
+static bool spell_targets_structures_only(uint32_t mask) {
+    return (mask & BZ_TARG_BIT(TARG_STRUCTURE)) && !(mask & (BZ_TARG_BIT(TARG_GROUND) | BZ_TARG_BIT(TARG_AIR)));
+}
+
 /* The CommandStrings [Errors] key 1.29.2 shows when a click on `target` is refused by `code`'s targs (#1211, #1259,
- * spell-target-refusals.md): self before the mask, a building before its owner, a ward as no unit at all. A resistant
+ * spell-target-refusals.md): a unit for a building-only spell before self (#2837, refused as "self" or in silence
+ * before), self before the mask, a building before its owner, a ward as no unit at all. A resistant
  * creep counts as a Hero for the hero tokens (S_SpellAllowsTarget): a nonhero spell names its Resistant Skin, a
  * hero-only one takes it (refuse5: a custom hero-only Storm Bolt, Charm on Misha). */
 static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *target) {
@@ -713,6 +721,7 @@ static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *targ
     cstring_t const targs = row ? row->targs : NULL;
     uint32_t const mask = targs ? S_SpellTargetMask(targs) : 0;
     if (!target || !targs) return NULL;
+    if (spell_targets_structures_only(mask) && !G_UnitIsStructure(target)) return "Targetstructure";
     if (target == caster && !(mask & BZ_TARG_BIT(TARG_SELF))) return "Notself";
     if (target->targtype == TARG_WARD && !(mask & BZ_TARG_BIT(TARG_WARD))) return "Targetunit";
     if (spell_immunity_blocks(code, caster, target)) return "Immunetomagic";
@@ -2517,10 +2526,15 @@ static bool spell_point_or_entity_target_selected(edict_t *clent, vec2_t const *
     return true;
 }
 
-/* A ground click while a unit-only spell is armed: 1.29.2 refuses it with this line and keeps the cursor (#1211). */
+/* A ground click while a unit-only spell is armed: 1.29.2 refuses it with this line and keeps the cursor (#1211). A
+ * building-only spell asks for a building, the Acolyte's Sacrifice for its pit (#2837); they asked for a unit. */
 static bool spell_unit_point_refused(edict_t *clent, vec2_t const *point) {
+    uint32_t const code = S_SpellCurrentCode(clent, 0);
+    abilityLevel_t const *row = G_AbilityLevel(code, S_SpellLevel(G_GetMainSelectedUnit(clent->client), code));
+    bool const building = row && row->targs && spell_targets_structures_only(S_SpellTargetMask(row->targs));
+    ability_t const *spell = S_SpellAbilityForCode(code);
     (void)point;
-    G_ShowCommandErrorKey(clent, "Targetunit", NULL);
+    G_ShowCommandErrorKey(clent, !building ? "Targetunit" : spell && spell->proc == CAbilitySacrifice ? "Targetpit" : "Targetstructure", NULL);
     return false;
 }
 

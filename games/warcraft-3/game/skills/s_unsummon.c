@@ -100,15 +100,24 @@ static void ai_unsummon_walk(edict_t *worker);
 static umove_t unsummon_move_walk = { "walk", ai_unsummon_walk, NULL, CAbilityUnsummon, .travel = true };
 static umove_t unsummon_move_channel = { "stand channel", ai_idle, NULL, CAbilityUnsummon };
 
-/* Owned living structure only; self-cast requires "self" in targs, and immobile casters require range (#2787). */
-static bool unsummon_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+/* The building's own race, as authored in its unit data: neither the caster's race nor UnitAddType's undead type counts
+ * in 1.29.2 (#2837, unsummon-race.j). Every owned building was taken before. */
+static bool unsummon_undead_building(edict_t const *building) {
+    return building->data.UnitData && WC3_RaceFromString(building->data.UnitData->race) == RACE_UNDEAD;
+}
+
+/* Owned living structure of race undead only; self-cast requires "self" in targs, and immobile casters require range
+ * (#2787). `player` is the player whose click this is, who reads 1.29.2's line for the refusal; NULL for an order from a
+ * script or the computer, and for the check at the cast. */
+static bool unsummon_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell, edict_t *player) {
     edict_t *building = st.entity;
     uint32_t const code = spell ? spell->code : MAKEFOURCC('A', 'u', 'n', 's');
     uint32_t const level = caster ? S_SpellLevel(caster, code) : 1u;
 
     if (!caster || !building || !S_SpellIsAliveTarget(building) ||
-        building->s.player != caster->s.player || !G_UnitIsStructure(building) ||
-        G_UnitStatusLevel(building, ID_UNSUMMON_BUFF)) return false;
+        building->s.player != caster->s.player || !G_UnitIsStructure(building)) return false;
+    if (G_BuildingIsUnsummoning(building)) return G_ShowCommandErrorKey(player, "Notunsummoned", NULL), false;
+    if (!unsummon_undead_building(building)) return G_ShowCommandErrorKey(player, "Undeadbuilding", NULL), false;
     if (caster == building) {
         abilityLevel_t const *row = G_AbilityLevel(code, level);
         if (!row || !row->targs || !(S_SpellTargetMask(row->targs) & BZ_TARG_BIT(TARG_SELF)))
@@ -118,11 +127,7 @@ static bool unsummon_validate(edict_t *caster, spellTarget_t st, abilityitem_t c
         return false;
     /* Retail rejects incomplete structures before mana spend; the old path
      * treated every allied building as a valid Unsummon target. */
-    if (G_GetConstruction(building)) {
-        G_ShowCommandErrorKey(G_GetPlayerEntityByNumber(caster->s.player),
-                              "UnderConstruction", "That building is currently under construction.");
-        return false;
-    }
+    if (G_GetConstruction(building)) return G_ShowCommandErrorKey(player, "Underconstruction", NULL), false;
     return true;
 }
 
@@ -262,7 +267,7 @@ static void unsummon_execute(edict_t *caster, spellTarget_t st, abilityitem_t co
     edict_t *thinker;
     uint32_t level;
 
-    if (!unsummon_validate(caster, st, spell)) return;
+    if (!unsummon_validate(caster, st, spell, NULL)) return;
     level = S_SpellLevel(caster, spell->code);
     if (S_SpellData(spell->code, level, 2) <= 0.0f) {
         S_SpellCancelChannel(caster);
@@ -322,7 +327,7 @@ BZ_ABILITY_PROC(CAbilityUnsummon) {
         *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
     switch (msg) {
     case A_VALIDATE:
-        return unsummon_validate(ent, target, call ? call->item : NULL);
+        return unsummon_validate(ent, target, call ? call->item : NULL, call ? call->entity : NULL);
     case A_EXECUTE:
         unsummon_execute(ent, target, call ? call->item : NULL);
         return true;
