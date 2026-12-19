@@ -17,7 +17,8 @@ keeping one constant prevents CPU storage and shader array sizes from drifting a
 and CPU upload counts. WC3 `MDLX_BindGeosetMatrixPalette` also stopped constructing palette entries above the reduced count.
 At 64 entries, an asset index of 83 became 63: unrelated vertices used the last matrix, corrupting animation and potentially
 the apparent size/position of portraits. A model's total skeleton count is not its draw's palette size: MDX geosets map palette
-slots through `matrixPalette[]` to node matrices.
+slots through `matrixPalette[]` to node matrices. A mesh of more than 128 is cut into several at load
+([more matrices than a draw holds](../games/warcraft-3/mdx-materials.md#light-on-scaled-and-bent-bones)).
 
 Imported [sookyboo's correction](https://github.com/sookyboo/open-realm/commit/069bdced50a477fe53458e1b4b3c398c669db3ba)
 initially retained the estimate only as a warning and restored the fixed palette and unchanged indices. The subsequent

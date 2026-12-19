@@ -1,136 +1,136 @@
 #include "r_mdx.h"
 
-typedef struct { uint32_t count; int first; } mdxPaletteError_t;
+/* A matrix group: its bones in the geoset's matrices, and where its vertices find them in the palette. A group of more
+ * than MAX_SKIN_BONES takes one place, for the mean of all its bones; before #3144 the fifth and later were left out. */
+typedef struct {
+    uint32_t first, count;
+    uint8_t skin[MAX_SKIN_BONES];
+} mdxSkinGroup_t;
 
-static uint8_t R_AddGeosetMatrixPaletteEntry(mdxGeoset_t *geoset, int matrix_id, mdxPaletteError_t *overflow) {
-    if (matrix_id < 0) {
-        matrix_id = 0;
+/* The groups of a geoset, at least one. The caller frees them. */
+static mdxSkinGroup_t *mdx_read_groups(mdxGeoset_t const *geoset, uint32_t *count) {
+    bool const any = geoset->num_matrixGroupSizes > 0 && geoset->matrixGroupSizes && geoset->matrices;
+    *count = any ? (uint32_t)geoset->num_matrixGroupSizes : 1;
+    mdxSkinGroup_t *groups = ri.MemAlloc(sizeof(*groups) * *count);
+    uint32_t first = 0;
+    memset(groups, 0, sizeof(*groups) * *count);
+    if (any) FOR_LOOP(i, *count) {
+        uint32_t const size = (uint32_t)MAX(0, geoset->matrixGroupSizes[i]), have = (uint32_t)MAX(0, geoset->num_matrices);
+        groups[i].first = first;
+        groups[i].count = first < have ? MIN(size, have - first) : 0;
+        first += size;
     }
+    return groups;
+}
+
+static mdxSkinGroup_t *mdx_vertex_group(mdxGeoset_t const *geoset, int vertex, mdxSkinGroup_t *groups, uint32_t count) {
+    return groups + (geoset->vertexGroups ? MIN((uint8_t)geoset->vertexGroups[vertex], count - 1) : 0);
+}
+
+/* The place of a matrix in the palette, added to it if new; -1 when the palette is full. */
+static int mdx_palette_place(mdxGeoset_t *geoset, mdxPaletteEntry_t entry) {
     FOR_LOOP(i, geoset->num_matrixPalette) {
-        if (geoset->matrixPalette[i] == matrix_id) {
-            return (uint8_t)i;
+        mdxPaletteEntry_t const *known = geoset->matrixPalette + i;
+        if (known->first == entry.first && known->count == entry.count) return (int)i;
+    }
+    if (geoset->num_matrixPalette == MDX_MATRIX_PALETTE) return -1;
+    geoset->matrixPalette[geoset->num_matrixPalette] = entry;
+    return geoset->num_matrixPalette++;
+}
+
+/* Puts a group's bones into the palette. Returns false when it had no room for all of them. */
+static bool mdx_use_group(mdxGeoset_t *geoset, mdxSkinGroup_t *group) {
+    bool const mean = group->count > MAX_SKIN_BONES;
+    bool fits = true;
+    FOR_LOOP(i, mean ? 1 : group->count) {
+        int const node = MAX(0, geoset->matrices[group->first + i]);
+        int const place = mdx_palette_place(geoset, mean ? (mdxPaletteEntry_t){ (int)group->first, group->count }
+                                                         : (mdxPaletteEntry_t){ node, 1 });
+        group->skin[i] = (uint8_t)MAX(0, place);
+        fits &= place >= 0;
+    }
+    return fits;
+}
+
+static void *mdx_copy(void const *data, size_t size) {
+    return data && size ? memcpy(ri.MemAlloc((long)size), data, size) : NULL;
+}
+
+/* A mesh that refers to more matrices than one draw holds (MDX_MATRIX_PALETTE) becomes several, one after the other: the
+ * first keeps the triangles whose matrices fit, its copy takes the rest and is looked at next. Every copy keeps all the
+ * vertices and groups, as the number of groups decides how normals are lit (u_manyGroups). Four stock models have such
+ * a mesh, the largest of 213 matrices: Tranquility's and three campaign screens'. Before #3144 every matrix past the
+ * limit was the first one's. */
+void MDX_SplitGeosets(mdxModel_t *model) {
+    FOR_EACH_LIST(mdxGeoset_t, geo, model->geosets) {
+        uint32_t count;
+        int kept = 0;
+        if (geo->num_matrices <= MDX_MATRIX_PALETTE || !geo->triangles) continue; /* an entry stands for one or more */
+        mdxSkinGroup_t *groups = mdx_read_groups(geo, &count);
+        geo->matrixPalette = ri.MemAlloc(sizeof(*geo->matrixPalette) * MDX_MATRIX_PALETTE);
+        geo->num_matrixPalette = 0;
+        for (bool fits = true; kept + 2 < geo->num_triangles; kept += 3) {
+            FOR_LOOP(i, 3) {
+                int const vertex = (uint16_t)geo->triangles[kept + i];
+                if (vertex < geo->num_vertices) fits &= mdx_use_group(geo, mdx_vertex_group(geo, vertex, groups, count));
+            }
+            if (!fits) break;
         }
+        SAFE_DELETE(geo->matrixPalette, ri.MemFree);
+        geo->num_matrixPalette = 0;
+        ri.MemFree(groups);
+        if (kept + 2 >= geo->num_triangles) continue;
+        mdxGeoset_t *rest = mdx_copy(geo, sizeof(*geo));
+        size_t const verts = (size_t)geo->num_vertices;
+        rest->vertices = mdx_copy(geo->vertices, verts * sizeof(*geo->vertices));
+        rest->normals = mdx_copy(geo->normals, (size_t)geo->num_normals * sizeof(*geo->normals));
+        rest->texcoord = mdx_copy(geo->texcoord, (size_t)geo->num_texcoord * MAX(1, geo->num_texcoordChannels) * sizeof(*geo->texcoord));
+        rest->vertexGroups = mdx_copy(geo->vertexGroups, (size_t)geo->num_vertexGroups);
+        rest->matrices = mdx_copy(geo->matrices, (size_t)geo->num_matrices * sizeof(*geo->matrices));
+        rest->matrixGroupSizes = mdx_copy(geo->matrixGroupSizes, (size_t)geo->num_matrixGroupSizes * sizeof(*geo->matrixGroupSizes));
+        rest->bounds = mdx_copy(geo->bounds, (size_t)geo->num_bounds * sizeof(*geo->bounds));
+        rest->primitiveTypes = rest->primitiveCounts = NULL;
+        rest->num_primitiveTypes = rest->num_primitiveCounts = 0;
+        rest->num_triangles = geo->num_triangles - kept;
+        rest->triangles = mdx_copy(geo->triangles + kept, (size_t)rest->num_triangles * sizeof(*geo->triangles));
+        geo->num_triangles = kept;
+        geo->next = rest;
     }
-    if (geoset->num_matrixPalette >= MDX_MATRIX_PALETTE) {
-        if (!overflow->count)
-            overflow->first = matrix_id;
-        overflow->count++;
-        return 0;
-    }
-    geoset->matrixPalette[geoset->num_matrixPalette] = matrix_id;
-    return (uint8_t)geoset->num_matrixPalette++;
 }
 
 /* Keep geoset-local palette indices while packing every stream into the shared vertex format. */
 static void mdx_pack_vertices(mdxGeoset_t *geoset, vertex_t *vertices) {
-    typedef uint8_t matrixGroup_t[MAX_SKIN_BONES];
-    uint32_t matrixGroupCount = geoset->num_matrixGroupSizes > 0 && geoset->matrixGroupSizes && geoset->matrices
-        ? (uint32_t)geoset->num_matrixGroupSizes
-        : 1;
-    matrixGroup_t *matrixGroups = ri.MemAlloc(sizeof(matrixGroup_t) * matrixGroupCount);
-    uint32_t indexOffset = 0;
-    mdxPaletteError_t overflow = {0};
+    uint32_t count;
+    mdxSkinGroup_t *groups = mdx_read_groups(geoset, &count);
+    bool *used = ri.MemAlloc((long)count);
+    bool fits = true;
+    memset(used, 0, count);
     geoset->matrixPalette = ri.MemAlloc(sizeof(*geoset->matrixPalette) * MDX_MATRIX_PALETTE);
     geoset->num_matrixPalette = 0;
-
-    FOR_LOOP(matrixGroupIndex, matrixGroupCount) {
-        memset(&matrixGroups[matrixGroupIndex], 0x00, sizeof(matrixGroup_t));
-        if (matrixGroupCount == 1 &&
-            (!geoset->matrixGroupSizes || !geoset->matrices || geoset->num_matrixGroupSizes <= 0)) {
-            matrixGroups[matrixGroupIndex][0] = R_AddGeosetMatrixPaletteEntry(geoset, 0, &overflow);
-            continue;
-        }
-        uint32_t sourceGroupSize = geoset->matrixGroupSizes[matrixGroupIndex];
-        uint32_t groupSize = MIN(sourceGroupSize, MAX_SKIN_BONES);
-        if (indexOffset >= (uint32_t)geoset->num_matrices) {
-            groupSize = 0;
-        } else if (indexOffset + groupSize > (uint32_t)geoset->num_matrices) {
-            groupSize = (uint32_t)geoset->num_matrices - indexOffset;
-        }
-        FOR_LOOP(matrixIndex, groupSize) {
-            int matrix_id = geoset->matrices[indexOffset + matrixIndex];
-            matrixGroups[matrixGroupIndex][matrixIndex] = R_AddGeosetMatrixPaletteEntry(geoset, matrix_id, &overflow);
-        }
-        /* Top-four filtering consumes four matrices but the next group still
-           starts after the complete file-shaped group. */
-        indexOffset += sourceGroupSize;
+    /* Only what is drawn: the parts of a split mesh hold each other's vertices too. */
+    FOR_LOOP(i, geoset->num_triangles) {
+        int const vertex = (uint16_t)geoset->triangles[i];
+        if (vertex < geoset->num_vertices) used[mdx_vertex_group(geoset, vertex, groups, count) - groups] = true;
     }
-    if (overflow.count) {
-        fprintf(stderr,
-                "MDX geoset uses more than %d unique matrices; %u matrix refs fell back to palette slot 0 (first node %d)\n",
-                MDX_MATRIX_PALETTE,
-                overflow.count,
-                overflow.first);
-    }
+    FOR_LOOP(i, count) if (used[i]) fits &= mdx_use_group(geoset, groups + i);
+    if (!fits) fprintf(stderr, "MDX geoset uses more than %d matrices; the rest move with its first\n", MDX_MATRIX_PALETTE);
+    if (!geoset->num_matrixPalette) mdx_palette_place(geoset, (mdxPaletteEntry_t){ 0, 1 }); /* no bones: the first node's */
 
     FOR_LOOP(vertex, geoset->num_vertices) {
+        mdxSkinGroup_t const *group = mdx_vertex_group(geoset, (int)vertex, groups, count);
+        uint32_t const bones = group->count > MAX_SKIN_BONES ? 1 : MAX(1, group->count);
         vertices[vertex].position = geoset->vertices[vertex];
         vertices[vertex].normal = geoset->normals[vertex];
         vertices[vertex].texcoord = geoset->texcoord[vertex];
         vertices[vertex].color = COLOR32_WHITE;
-        uint32_t matrixGroupIndex = 0;
-        uint32_t matrixGroupSize = 1;
-        uint8_t leftover = 0xff;
-        uint8_t leftoversize = 1;
-        if (geoset->vertexGroups && geoset->matrixGroupSizes && geoset->num_matrixGroupSizes > 0) {
-            matrixGroupIndex = (uint8_t)geoset->vertexGroups[vertex];
-            if (matrixGroupIndex >= matrixGroupCount) {
-                matrixGroupIndex = matrixGroupCount - 1;
-            }
-            matrixGroupSize = MAX(1, geoset->matrixGroupSizes[matrixGroupIndex]);
-            if (matrixGroupSize > MAX_SKIN_BONES) {
-                matrixGroupSize = MAX_SKIN_BONES;
-            }
-            if (matrixGroupSize > geoset->num_matrices) {
-                matrixGroupSize = MAX(1, geoset->num_matrices); /* a group without bones keeps its one entry */
-            }
-            leftoversize = matrixGroupSize;
-        }
-        uint8_t *matrixGroup = matrixGroups[matrixGroupIndex];
-        /* Distribute equal weights across all bones in the group, then keep
-           the top 4 by weight (descending) and renormalize to sum=255. */
-        uint8_t rawSkin[MAX_SKIN_BONES] = {0};
-        uint8_t rawWeight[MAX_SKIN_BONES] = {0};
-        memcpy(rawSkin, matrixGroup, MAX_SKIN_BONES);
-        FOR_LOOP(matrixIndex, matrixGroupSize) {
-            uint8_t value = (float)leftover / (float)leftoversize;
-            rawWeight[matrixIndex] = value;
-            leftover = MAX(0, leftover - value);
-            leftoversize = MAX(1, leftoversize - 1);
-        }
-        /* Insertion-sort top 4 (weight desc) into the 4-slot skin/boneWeight. */
-        memset(vertices[vertex].skin, 0, 4);
-        memset(vertices[vertex].boneWeight, 0, 4);
+        /* The bones of a group weigh alike; the weights add up to 255. */
         FOR_LOOP(i, MAX_SKIN_BONES) {
-            if (!rawWeight[i]) continue;
-            FOR_LOOP(j, 4) {
-                if (rawWeight[i] > vertices[vertex].boneWeight[j]) {
-                    /* Shift lower entries down, dropping slot 3. */
-                    for (int k = 3; k > (int)j; k--) {
-                        vertices[vertex].skin[k] = vertices[vertex].skin[k - 1];
-                        vertices[vertex].boneWeight[k] = vertices[vertex].boneWeight[k - 1];
-                    }
-                    vertices[vertex].skin[j] = rawSkin[i];
-                    vertices[vertex].boneWeight[j] = rawWeight[i];
-                    break;
-                }
-            }
-        }
-        /* Renormalize top-4 weights to sum=255. */
-        uint32_t wsum = 0;
-        FOR_LOOP(j, 4) wsum += vertices[vertex].boneWeight[j];
-        if (wsum && wsum != 255) {
-            uint32_t acc = 0;
-            FOR_LOOP(j, 4) {
-                uint32_t w = vertices[vertex].boneWeight[j] * 255 / wsum;
-                vertices[vertex].boneWeight[j] = (uint8_t)w;
-                acc += w;
-            }
-            /* Fix rounding remainder in the highest-weight slot. */
-            if (acc < 255) vertices[vertex].boneWeight[0] += (uint8_t)(255 - acc);
+            vertices[vertex].skin[i] = group->skin[i];
+            vertices[vertex].boneWeight[i] = i < bones ? (uint8_t)(255 / bones + (i < 255 % bones)) : 0;
         }
     }
-    ri.MemFree(matrixGroups);
+    ri.MemFree(used);
+    ri.MemFree(groups);
 }
 
 /* Primary UVs stay in the shared packed vertex format; secondary channels occupy a compact separate stream. */

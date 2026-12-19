@@ -421,7 +421,7 @@ float G_HealthRegenRate(edict_t *ent) {
         float const aura = S_RegenerationHealthAura(ent);
         float rate = aura + G_HeroStrengthRegeneration(ent) +
                      S_UnholyHealthRegen(ent) + (ent->unit_state ? ent->unit_state->health_regen_bonus : 0.0f) +
-                     S_UnitAbilityLifeRegen(ent);
+                     S_UnitAbilityLifeRegen(ent) + S_TranquilityRegen(ent);
         if (G_UnitRegeneratesHP(ent)) rate += ent->data.UnitBalance->healthRegen;
         return rate;
     }

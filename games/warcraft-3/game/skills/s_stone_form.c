@@ -81,6 +81,11 @@ BZ_ABILITY_PROC(CAbilityStoneForm) {
         return call && call->item && (S_SpellMorphMs(ent, code) || stone_form_execute(ent, code));
     case A_MORPH_END:
         return call && call->item && stone_form_execute(ent, code);
+    /* Fix (#3213): a statue a script creates is one from birth; only the cast set the tag, so it flapped its wings. */
+    case A_UNIT_INIT:
+        if (!code || ent->class_id != S_SpellUnitId(code, MAX(1u, S_SpellLevel(ent, code)))) return false;
+        G_AddUnitAnimationProperties(ent, "alternate", true);
+        return true;
     /* Fix (#1672): the statue regains DataE (Life Regeneration Rate, 8) a second on any ground; 1.29.2's went 228, 268,
      * 308 at 5, 10, 15 s while both forms' regenHP is blight-only. The engine's statue regained nothing. */
     case A_LIFE_REGEN: {

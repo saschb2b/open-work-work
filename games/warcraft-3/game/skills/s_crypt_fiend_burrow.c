@@ -156,6 +156,9 @@ BZ_ABILITY_PROC(CAbilityCryptFiendBurrow) {
         if (!ent || !hint || ent->class_id != S_SpellUnitId(hint, MAX(1u, S_SpellLevel(ent, hint)))) return false;
         ent->runtime.flags |= UNIT_BALANCE_PERMANENT_INVISIBLE;
         if (ent->vision) ent->vision->reveal_until = 0;
+        /* Fix (#3213): one a script creates burrowed lies under its mound from birth; only the cast set the tag, so it
+         * stood above the ground. */
+        G_AddUnitAnimationProperties(ent, "alternate", true);
         return true;
     }
     default:

@@ -167,7 +167,7 @@ static void MDLX_InstanceWritePose(mdxEntityDraw_t const *draw, uint32_t *base, 
     mdxModel_t const *model = draw->model;
     mdxPose_t const pose = { .model = model, .transform = draw->transform,
                              .frame = draw->entity->frame, .oldframe = draw->entity->oldframe };
-    mat4_t identity;
+    mat4_t bone;
     vec4_t *out;
     *base = inst.count;
     MDLX_InstanceWriteMatrix(inst.texels + inst.count, draw->transform);
@@ -177,16 +177,13 @@ static void MDLX_InstanceWritePose(mdxEntityDraw_t const *draw, uint32_t *base, 
         inst.stats.shared++;
         return;
     }
-    Matrix4_identity(&identity);
     *palette = inst.count;
     out = inst.texels + inst.count;
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
-        uint32_t const authored = (uint32_t)MAX(geoset->num_matrixPalette, 0);
-        uint32_t const count = MAX(1u, MIN(authored, (uint32_t)BZ_BONE_PALETTE_MAX));
+        uint32_t const count = MAX(1u, MIN((uint32_t)MAX(geoset->num_matrixPalette, 0), (uint32_t)BZ_BONE_PALETTE_MAX));
         FOR_LOOP(i, count) {
-            int const node = i < authored ? geoset->matrixPalette[i] : -1;
-            bool const valid = node >= 0 && node < MDX_MAX_NODES && model->nodes[node];
-            MDLX_InstanceWriteMatrix(out, valid ? &node_matrices[node] : &identity);
+            MDLX_PaletteMatrix(model, geoset, i, &bone);
+            MDLX_InstanceWriteMatrix(out, &bone);
             out += MDX_INSTANCE_MATRIX_TEXELS;
         }
     }

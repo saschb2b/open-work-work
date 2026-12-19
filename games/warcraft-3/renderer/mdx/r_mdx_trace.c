@@ -93,7 +93,7 @@ static bool MDLX_LineIntersectCylinder(line3_t const *line, vec3_t const *base, 
     return true;
 }
 
-/* Blend per-group bone matrices from node_matrices[] to match GPU linear skinning. */
+/* Blend per-group bone matrices from node_matrices[] to match GPU linear skinning: the mean of every bone of a group. */
 static uint32_t MDLX_BuildGeosetGroupMatrices(mdxModel_t const *model, mdxGeoset_t const *geoset,
                                               mat4_t *mats, uint32_t max_groups) {
     if (!geoset->vertexGroups || !geoset->matrixGroupSizes || !geoset->matrices ||
@@ -104,18 +104,8 @@ static uint32_t MDLX_BuildGeosetGroupMatrices(mdxModel_t const *model, mdxGeoset
     FOR_LOOP(g, count) {
         uint32_t const src_size = (uint32_t)MAX(0, geoset->matrixGroupSizes[g]);
         uint32_t const take = offset < (uint32_t)geoset->num_matrices
-            ? MIN(MIN(src_size, (uint32_t)MAX_SKIN_BONES), (uint32_t)geoset->num_matrices - offset) : 0;
-        uint32_t valid = 0;
-        memset(&mats[g], 0, sizeof(mats[g]));
-        FOR_LOOP(m, take) {
-            int const id = geoset->matrices[offset + m];
-            if (id < 0 || id >= MDX_MAX_NODES || !model->nodes[id]) continue;
-            if (!valid) mats[g] = node_matrices[id];
-            else FOR_LOOP(k, 16) mats[g].v[k] += node_matrices[id].v[k];
-            valid++;
-        }
-        if (valid == 0) Matrix4_identity(&mats[g]);
-        else if (valid > 1) { float const inv = 1.0f / (float)valid; FOR_LOOP(k, 16) mats[g].v[k] *= inv; }
+            ? MIN(src_size, (uint32_t)geoset->num_matrices - offset) : 0;
+        MDLX_MeanMatrix(model, geoset->matrices + offset, take, &mats[g]);
         offset += src_size;
     }
     return count;
