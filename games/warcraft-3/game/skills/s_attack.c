@@ -1334,6 +1334,7 @@ void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t w
  * by get nothing at all. The Sleep spell lasts on, which only lost life ends. */
 static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon, damageHit_t hit) {
     edict_t *source = dmg->source;
+    uint32_t const victim = target->serial, from = source ? source->serial : 0;
     if (!G_UnitIsWorldActive(target) || M_IsDead(target) || script_hit_immune(target, script_hit_class(dmg))) return;
     float const amount = damage_target_closed(target) ? 0.0f : G_ScriptDamageAmount(target, dmg);
     if (amount > 0.0f) {
@@ -1344,8 +1345,8 @@ static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint3
         .attack_type = dmg->atk, .damage_type = dmg->dtype, .weapon_type = weapon };
     if (source) G_WC3_AttackAlert(target, source);
     G_DispatchDamageEvent(&ev, false, false);
-    if (!target->inuse || M_IsDead(target)) return;
-    if (source && !source->inuse) source = NULL;
+    if (!attack_hit_same_unit(target, victim) || M_IsDead(target)) return;
+    if (source && !attack_hit_same_unit(source, from)) source = NULL;
     ev.damage = amount;
     attack_hit_reacts(&ev, source, HIT_PENDING);
 }
