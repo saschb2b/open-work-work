@@ -26,14 +26,14 @@ static UnitAbilities_t const magic_immune_abilities = { .abilList = "Amim" }; /*
 
 static void magic_setup(magicFix_t *fix, bool second_attack) {
     static char const one[] =
-        "ID;PWXL;N;EBB;Y3;X3\n"
-        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\n"
-        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K600\nC;Y2;X3;K1\n"
+        "ID;PWXL;N;EBB;Y3;X5\n"
+        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\nC;Y1;X4;K\"dice1\"\nC;Y1;X5;K\"dice2\"\n"
+        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K600\nC;Y2;X3;K1\nC;Y2;X4;K1\n"
         "C;Y3;X1;K\"hpea\"\nC;Y3;X2;K0\nC;Y3;X3;K0\nE\n";
     static char const two[] =
-        "ID;PWXL;N;EBB;Y3;X3\n"
-        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\n"
-        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K600\nC;Y2;X3;K3\n"
+        "ID;PWXL;N;EBB;Y3;X5\n"
+        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\nC;Y1;X4;K\"dice1\"\nC;Y1;X5;K\"dice2\"\n"
+        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K600\nC;Y2;X3;K3\nC;Y2;X4;K1\nC;Y2;X5;K1\n"
         "C;Y3;X1;K\"hpea\"\nC;Y3;X2;K0\nC;Y3;X3;K0\nE\n";
     /* A damage point of 0 never fires: the swing's timer only calls the hit when it runs down from above 0. */
     unitAttack_t const magic = { .type = ATK_MAGIC, .weapon = WPN_INSTANT, .range = 600.0f, .cooldown = 1.0f, .damageBase = 20,

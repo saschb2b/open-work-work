@@ -33,9 +33,9 @@ Tinker's `Bone_Turret_Tank` is another name and does not aim. The Siege Engine, 
    `MDLX_PushEntityAnimationTime` sets it up for every evaluation of the pose, so drawing, shadow, picking, lights and
    attached effects agree. An aiming entity leaves the shared pose samples; an idle one keeps sharing.
 
-`AI_IMMOBILE` marks who aims. `unit_spawn_base` (`units/g_monster.c`) sets it for buildings, for types without base
-speed and for types without a movement type. Before, wards took move orders and turned as a whole, and kept a target out
-of range for good. `attack_keeps_lost_target` (`skills/s_attack.c`) holds a lost target until the weapon is ready. A
+`AI_IMMOBILE` marks who aims. `unit_spawn_base` (`units/g_monster.c`) sets it for buildings and for types without base
+speed, and the loss of [the Move ability](empty-unit-fields.md#move-is-an-ability) sets it too. Before, wards took move
+orders and turned as a whole, and kept a target out of range for good. `attack_keeps_lost_target` (`skills/s_attack.c`) holds a lost target until the weapon is ready. A
 tower with another enemy in reach goes over to that one at the backswing's end, which keeps its measured shot cadence;
 when 1.29.2's head turns there was not measured.
 
@@ -64,7 +64,7 @@ nothing in ours (#2935).
   python3 tools/oww.py parity no-move-units --import war3map.w3u=build/nomove.w3u
   ```
 
-  The order's end comes one 0.1 s step later than in 1.29.2 (the head lets go in time). The other differences left are
-  units *with* speed: no turn rate, no movement type, and the level `GetUnitAbilityLevel` gives for `Amov` (#2939).
+  The order's end comes one 0.1 s step later than in 1.29.2 (the head lets go in time). The types with speed but no turn
+  rate or movement type are in [empty unit fields](empty-unit-fields.md).
 - By eye: `tools/parity/probes/turret-look.j` as a map's script, recorded with `python3 tools/oww.py retail MAP --video FILE`.
   A Knight circles four towers for 12 seconds, jumps to the other side and is removed.

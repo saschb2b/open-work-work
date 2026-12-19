@@ -25,9 +25,9 @@ typedef struct { slkTestData_t *rows, *old; edict_t *creep, *enemy; bool ok; } a
 
 static void acquire_setup(acquireFix_t *fix) {
     static char const weapons[] =
-        "ID;PWXL;N;EBB;Y3;X3\n"
-        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\n"
-        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K450\nC;Y2;X3;K1\n"
+        "ID;PWXL;N;EBB;Y3;X5\n"
+        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"acquire\"\nC;Y1;X3;K\"weapsOn\"\nC;Y1;X4;K\"dice1\"\nC;Y1;X5;K\"atkType1\"\n"
+        "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K450\nC;Y2;X3;K1\nC;Y2;X4;K1\nC;Y2;X5;K\"normal\"\n"
         "C;Y3;X1;K\"hpea\"\nC;Y3;X2;K0\nC;Y3;X3;K0\nE\n";
     reset_entities(); setup_test_world(); level.time = 1000;
     memset(level.alliances, 0, sizeof(level.alliances));

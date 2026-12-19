@@ -1,0 +1,31 @@
+# Clicks on items and destructables (input-select-widget.j), 1024x768. The pointer leaves before most shots.
+wait 4
+console s1; wait 1
+click 380 360; wait 0.5; shot s1-chest-under-pointer
+move 512 500; wait 0.5; shot s1-chest
+click 466 355; wait 0.3; move 512 500; wait 0.5; shot s1-wards
+click 549 362; wait 0.5; shot s1-barrel-under-pointer
+move 512 500; wait 0.5; shot s1-barrel
+click 645 350; wait 0.3; move 512 500; wait 0.5; shot s1-tree
+click 800 480; wait 0.3; move 512 500; wait 0.5; shot s1-ground
+console s2; wait 1
+click 370 208; wait 0.5; click 380 360; wait 0.3; move 512 500; wait 0.5; shot s2-footman-then-chest
+hold shift; click 370 208; release shift; wait 0.3; move 512 500; wait 0.5; shot s2-shift-footman
+click 370 208; wait 0.5; hold shift; click 380 360; release shift; wait 0.3; move 512 500; wait 0.5; shot s2-shift-chest
+console s3; wait 1
+drag 330 310 600 400; wait 0.3; move 512 500; wait 0.5; shot s3-box-widgets
+drag 330 310 420 400; wait 0.3; move 512 500; wait 0.5; shot s3-box-one
+drag 320 150 600 400; wait 0.3; move 512 500; wait 0.5; shot s3-box-all
+dclick 380 360; wait 0.3; move 512 500; wait 0.5; shot s3-double
+console s4; wait 1
+click 380 360; wait 0.5; key ctrl+1; wait 0.5; click 370 208; wait 0.5; key 1; wait 0.3; move 512 500; wait 0.5; shot s4-group
+click 380 360; wait 0.5; rclick 512 500; wait 0.5; shot s4-rclick
+key Escape; wait 0.5; shot s4-escape
+console s5; wait 1
+click 380 360; wait 0.3; move 512 500; wait 3; shot s5-dead
+console s6; wait 1
+click 380 360; wait 0.3; move 512 500; wait 3; shot s6-taken
+console s7; wait 1
+click 549 362; wait 0.3; move 512 500; wait 1.5; shot s7-hurt
+wait 3; shot s7-broken
+wait 1; shot end

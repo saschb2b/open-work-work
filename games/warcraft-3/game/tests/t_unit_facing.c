@@ -45,6 +45,9 @@ static void ufc_setup(ufcFix_t *fix, cstring_t main) {
         "function ufc_first takes nothing returns nothing\n"
         "  call BJassAssert(near(GetUnitFacing(u), 1.7189), \"GetUnitFacing reads the drawn facing\")\n"
         "endfunction\n"
+        "function ufc_east takes nothing returns nothing\n"
+        "  call BJassAssert(GetUnitFacing(u) == 0.0, \"east is 0\")\n"
+        "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  set u = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
         "  set v = CreateUnit(Player(0), 'hrif', 300.0, 300.0, 0.0)\n"
@@ -114,6 +117,19 @@ TEST(wc3_unit_facing, spawn_and_placement_set_both_angles) {
         T_FEQ(remainderf(fix.other->s.angle - DEG2RAD(270.0f), 2.0f * (float)M_PI), 0.0f, 0.0001f);
         T_EQ(fix.unit->turnvel, 0.0f);
         T_EQ(fix.other->turnvel, 0.0f);
+    }
+    ufc_done(&fix);
+}
+
+/* A drawn facing a float's rounding below east is 0 degrees (remove-move.j); adding the full turn read 360. */
+TEST(wc3_unit_facing, a_hair_below_east_reads_0) {
+    ufcFix_t fix;
+    ufc_setup(&fix, "");
+    T_ASSERT(fix.ok && fix.unit);
+    if (fix.unit) {
+        fix.unit->s.angle = -1e-7f;
+        jass_callbyname(level.vm, "ufc_east", false);
+        T_ASSERT(!jass_rterror_pending(level.vm));
     }
     ufc_done(&fix);
 }

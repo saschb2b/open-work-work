@@ -440,10 +440,7 @@ static cstring_t unit_movement_type_name(edict_t const *ent) {
     return ent && ent->data.UnitData ? ent->data.UnitData->moveTypeName : NULL;
 }
 
-static wc3MovementClass_t unit_movement_class(edict_t const *ent) {
-    cstring_t const movetp = unit_movement_type_name(ent);
-
-    if (unit_is_flying(ent)) return WC3_MOVE_AIR;
+static wc3MovementClass_t move_type_class(cstring_t movetp) {
     /* A map clearing umvt supplies "" (none), like the stock "_". Only an absent cell defaults to foot. */
     if (!movetp) return WC3_MOVE_GROUND;
     /* 1.29.2 matches umvt/movetp case-insensitively ("Fly", "FLY"); exact strcmp
@@ -452,6 +449,12 @@ static wc3MovementClass_t unit_movement_class(edict_t const *ent) {
         if (!strcasecmp(movetp, movement_types[i].name)) return movement_types[i].movement_class;
     return WC3_MOVE_DISABLED;
 }
+
+static wc3MovementClass_t unit_movement_class(edict_t const *ent) {
+    return unit_is_flying(ent) ? WC3_MOVE_AIR : move_type_class(unit_movement_type_name(ent));
+}
+
+bool M_MoveTypeIsNone(cstring_t movetp) { return move_type_class(movetp) == WC3_MOVE_DISABLED; }
 
 uint8_t M_UnitStaticPathingFlags(edict_t const *ent) {
     switch (unit_movement_class(ent)) {
@@ -512,6 +515,7 @@ uint8_t M_UnitDynamicPathingFlags(edict_t const *ent, uint8_t mover_flags) {
 /* Warsmash MovementType.DISABLED: a unit row whose movetp names no movement type is pathable anywhere and
  * collides with nothing. Retail UnitData authors "_" on every building and scenery unit, so this is the
  * class that keeps a scripted pedestal or structure exactly where CreateUnit/SetUnitPosition put it.
+ * One with a speed walks straight through everything (S_MoveFreeWalker).
  * A row with no movetp cell at all stays mobile: retail always authors the column, so absence is a
  * partial row rather than a statement about movement. */
 bool M_UnitMoveDisabled(edict_t const *ent) {
@@ -1099,8 +1103,7 @@ static void unit_turn_toward(edict_t *self, float target, uint32_t updates) {
      * 0x8b00c0 adds at most the mover's turn speed to its facing, once per update of the timer started at
      * 0x4ee0c0). A tick turns the updates that fall in it, so a turn ends on the update that completes it
      * (unit_turn_lag); it turned 100/30 of a turnRate every tick, which ended every turn on a tick boundary.
-     * TODO: a map's type with speed and turnRate 0 keeps the half radian a tick it had; 1.29.2 turned one 3 degrees in
-     * 2 s (#2939). Types without speed (structures, wards) never turn (unit_canface). */
+     * 0 is a row without the cell (unit_turn_rate). Types without speed (structures, wards) never turn (unit_canface). */
     turn = turn > 0.0f ? turn * updates : 0.5f;
 
     /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
@@ -3359,7 +3362,8 @@ static float unit_effective_speed(edict_t *ent) {
     return unit_clamp_speed(ent, speed);
 }
 
-float S_UnitMoveSpeed(edict_t *unit) { return unit_effective_speed(unit); }
+/* 0 once a script took the unit's Move, whatever SetUnitMoveSpeed stored (remove-move.j, #2939). */
+float S_UnitMoveSpeed(edict_t *unit) { return G_ActorSkillRemoved(unit, BZ_AMOV) ? 0.0f : unit_effective_speed(unit); }
 
 /* The base speed SetUnitMoveSpeed stores (#900): held to the unit's limits. It stored the
  * number as it came, so a Footman set to 0 read 0 and walked on at its type's 270, and one set to 50 read 50, where
@@ -4562,7 +4566,7 @@ bool S_MoveScriptGroupOrder(edict_t *const *group, uint32_t count, uint32_t orde
 
 static bool move_selecttarget(edict_t *clent, edict_t *target) { return S_FollowClick(clent, target, "move"); }
 
-BZ_COMMAND_PROC(AbilityMove) {
+void S_MoveCommand(edict_t *clent) {
     UI_AddCancelButton(clent);
     clent->client->menu.on_entity_selected = move_selecttarget;
     clent->client->menu.on_location_selected = move_selectlocation;

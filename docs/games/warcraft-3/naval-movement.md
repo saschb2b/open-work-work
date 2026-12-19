@@ -2,7 +2,7 @@
 
 ## Contract
 
-Warcraft III movement comes from `UnitData.slk` `movetp`. Open Work Work recognizes the retail/Warsmash values `foot`, `horse`, `fly`, `hover`, `float`, and `amph`; unknown authored values remain movement-disabled. Routing must preserve the movement type instead of treating every non-flyer as a ground unit.
+Warcraft III movement comes from `UnitData.slk` `movetp`. Open Work Work recognizes the retail/Warsmash values `foot`, `horse`, `fly`, `hover`, `float`, and `amph`; unknown authored values hold no pathing at all ([empty unit fields](empty-unit-fields.md)). Routing must preserve the movement type instead of treating every non-flyer as a ground unit.
 
 The shared WPM cell already stores `nowalk`, `nofly`, and `nowater`. WC3 routing exposes these policies through `M_UnitStaticPathingFlags()`:
 

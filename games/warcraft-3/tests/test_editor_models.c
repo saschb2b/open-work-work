@@ -307,7 +307,7 @@ TEST(editor, custom_objects_take_their_base_model) {
     T_ASSERT(row && table == W3_MODEL_ITEMS && own.file == row->file);
     if (row) {
         T_FEQ(row->scale, 1.75f, TM_EPSILON);
-        T_FEQ(W3_SelectionRadius(table, row->sel, row->radius), 40, TM_EPSILON);
+        T_FEQ(W3_SelectionRadius(table, row->sel, row->radius), 36, TM_EPSILON); /* not its selSize, 40 (#3068) */
         T_ASSERT(W3_RowModel(row, table, &MAKE(w3ModelPick_t, 0, 1), out, sizeof(out)));
         T_STREQ(out, "Objects\\Test\\Crown.mdx");
     }

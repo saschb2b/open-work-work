@@ -4481,6 +4481,8 @@ bool G_UnitHasUpgradeEffect(edict_t const *unit, uint32_t effect);
 #define ID_UPGRADE_EFFECT_SPILL_DISTANCE MAKEFOURCC('r', 'a', 's', 'd') // fourcc; "Attack Spill Distance", world units
 #define ID_UPGRADE_EFFECT_ATTACK_SPEED MAKEFOURCC('r', 'a', 't', 's') // fourcc; "Attack Speed", a fraction (0.25 = 25%)
 extern cstring_t defense_type[]; /* g_monster.c: the defType names in unitState_t.defense_type order */
+uint32_t G_UnitDefenseType(UnitBalance_t const *b); /* g_monster.c: the row's defType, normal for a word it does not know */
+#define UNIT_TURN_MIN 0.001f // radians per 0.03 s update; the least turn speed 1.29.2's setter stores (0x8009d0, 0x10db054)
 int32_t G_GetPlayerTechInProgress(gameClient_t *client, uint32_t techid);
 void G_AddPlayerTechInProgress(gameClient_t *client, uint32_t techid, int32_t levels);
 int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid);
@@ -5171,6 +5173,7 @@ bool S_AttackHitBack(edict_t *target, edict_t const *attacker, cstring_t order);
 bool S_WorkerYields(edict_t const *unit, edict_t const *attacker);
 bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot);
 uint32_t S_UnitWeaponsOn(edict_t const *attacker);
+bool S_UnitHasWeapon(edict_t const *ent);
 bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target);
 bool S_AttackTargetOutOfRange(edict_t *ent);
 void order_move(edict_t *, edict_t *);

@@ -33,6 +33,7 @@ TEST(wc3_bot_items_combat, staff_checks_life_before_damage) {
     S_ResolveAttackHit(foe, hero, 5);
     T_ASSERT(!G_BotReadingPortal(hero));
     hero->health.value = 300;
+    hero->facing = M_PI; /* toward the Hall: an item's cast turns first */
     S_ResolveAttackHit(foe, hero, 5);
     T_ASSERT(G_BotReadingPortal(hero));
     ic_restore(f);
@@ -57,6 +58,7 @@ TEST(wc3_bot_items_combat, staff_escape_requires_hero_flight) {
     T_ASSERT(!G_BotReadingPortal(hero));
     level.bots[IC_BOT].flags |= BOT_HEROES_FLEE;
     hero->health.value = 300;
+    hero->facing = M_PI;
     S_ResolveAttackHit(foe, hero, 25);
     T_ASSERT(G_BotReadingPortal(hero));
     ic_restore(f);
@@ -75,6 +77,7 @@ TEST(wc3_bot_items_combat, staff_needs_a_hall_but_can_use_one_nearby) {
     T_ASSERT(!G_BotReadingPortal(hero));
     T_NOT_NULL(ic_hall(-300, IC_BOT));
     T_ASSERT(ic_run(1));
+    hero->facing = M_PI; /* toward the Hall: an item's cast turns first */
     S_ResolveAttackHit(foe, hero, 5);
     T_ASSERT(G_BotReadingPortal(hero));
     ic_restore(f);

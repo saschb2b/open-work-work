@@ -180,6 +180,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 dissipating Heroes and ethereal units drawn additive (`EF_ADDITIVE`), what 1.29.2 shows, game/client/renderer roles | [docs/games/warcraft-3/ghost-draw.md](games/warcraft-3/ghost-draw.md) |
 | WC3 enemy/neutral selection, relationship colours, command authority, fog/death deselection | [docs/games/warcraft-3/selection-and-control.md](games/warcraft-3/selection-and-control.md) |
 | WC3 click, Shift-click and drag-box selection rules from the 1.29.2 exe, foreign/neutral/shared-control units | [docs/games/warcraft-3/selection-rules.md](games/warcraft-3/selection-rules.md) |
+| WC3 selecting an item on the ground or a barrel: panel, portrait, ring, box (1.29.2 measured) | [docs/games/warcraft-3/widget-selection.md](games/warcraft-3/widget-selection.md) |
 | WC3 player/team/unit color ownership, MDX TeamColor/TeamGlow precedence, projectile/effect/UI inheritance, lobby and JASS overrides | [docs/games/warcraft-3/team-colors.md](games/warcraft-3/team-colors.md) |
 | WC3 SDL2 gamepad input, Xbox/Nintendo face-button styles, 10-sector command radial and control-group bindings | [docs/games/warcraft-3/gamepad-controls.md](games/warcraft-3/gamepad-controls.md) |
 | WC3 mouse-edge scroll cursors, eight authored MDX directions, retail keyboard distinction | [docs/games/warcraft-3/scroll-cursors.md](games/warcraft-3/scroll-cursors.md) |
@@ -259,6 +260,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Fleeing a hit: a unit that cannot answer a hit takes an Attack order 300 straight away from the hitter; who runs, the probes | [docs/games/warcraft-3/flee-when-hit.md](games/warcraft-3/flee-when-hit.md) |
 | Unit facing: the gameplay facing (`edict_t.facing`) and the drawn one (`s.angle`, `GetUnitFacing`), the `orientInterp` curve and its exe addresses | [docs/games/warcraft-3/unit-facing.md](games/warcraft-3/unit-facing.md) |
 | Turret heads: which units turn the model bone `bone_turret` to their target, how fast, `entityState_t.look_at` and its exe addresses | [docs/games/warcraft-3/turret-heads.md](games/warcraft-3/turret-heads.md) |
+| Custom unit types with an emptied or zero field (turn rate, movement type, weapon, armor, range, missile speed, name), and `Amov` added, removed and given back | [docs/games/warcraft-3/empty-unit-fields.md](games/warcraft-3/empty-unit-fields.md) |
 | Formation movement: the player's on/off preference (minimap button, Alt-F), Alt flipping one order, the Options toggle row | [docs/games/warcraft-3/formation-movement.md](games/warcraft-3/formation-movement.md) |
 | Formation ranks: where each UnitData formation rank of a mixed group stands (melee in front), columns, rank gap, centre, measured in 1.29.2 | [docs/games/warcraft-3/formation-ranks.md](games/warcraft-3/formation-ranks.md) |
 | How two groups crossing head-on pass each other: the side a blocked walker takes, measured against 1.29.2 | [docs/games/warcraft-3/group-crossing.md](games/warcraft-3/group-crossing.md) |
