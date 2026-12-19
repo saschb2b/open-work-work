@@ -195,6 +195,8 @@ inspection.
   [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shore-waves-measured);
   `water-depths.py`, `input-water-depths.j`, `input-water-cliffs.j`: the ground, shadows and rings under ten depths of
   water, [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shadows-and-rings-on-water);
+  `shadow-strength.py`, `input-shadow-strength.j`, `input-shadow-anchor.j`, `input-shadow-trees.j`: how dark shadows are
+  and which cells those of buildings and destructables cover, [ground-shadows.md](../../docs/games/warcraft-3/ground-shadows.md#measured-in-1292);
   `portrait-fade.py`, `portrait-fade.j`: the tint of invisible, melded, banished and other faded units and portraits,
   [unit-vertex-color.md](../../docs/games/warcraft-3/unit-vertex-color.md#faded-units-and-their-portraits);
   `model-versions.py`, `model-versions.j`: which model file each edition loads for unit types with versions,

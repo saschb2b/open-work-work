@@ -121,7 +121,9 @@ shaderBindStats_t R_GetShaderBindStats(void);
 #define BZ_SHADOW_NONE 0 // shadowMode value; draw ignores the depth map
 #define BZ_SHADOW_RECEIVE 1 // shadowMode value; colour pass removes the occluded part of the first directional light
 #define BZ_SHADOW_CAST 2 // shadowMode value; depth pass: only depth and the alpha-key cutout matter
-#define BZ_SHADOW_BAKED 3 // shadowMode value (terrain only); darken by the baked map's alpha on unit 1 at v_texcoord2
+/* shadowMode value (terrain only); u_shadeColor, lit, covers the ground by the alpha of the map on unit 1. u_shadeGrid holds
+ * that map's width, height and the side of the pieces it is drawn in, each stretched until its outer texels lie on its edges. */
+#define BZ_SHADOW_BAKED 3
 
 /* Shared comparison/PCF contract; callers supply the shadow sampler (unit 1) and light-space position.
  * Nearest taps: GLES 3 cannot linearly filter depth textures, and GLSL 1.20 has no textureSize. */

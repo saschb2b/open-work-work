@@ -908,6 +908,10 @@ TEST(wc3_spawn, shadow_texture_probes_blp_then_optional_dds_without_full_file_re
     T_EQ(spawn_probe_calls, 1);
     T_EQ(spawn_probe_images, 0);
 
+    /* An Egg Sack (DTes) names its source file, "ShadowCrates.tga"; 1.29.2 finds the .blp (#3188). */
+    spawn_probe_existing = "ReplaceableTextures\\Shadows\\ShadowCrates.blp";
+    T_EQ(G_LoadShadowTexture("ShadowCrates.tga", false), 71);
+
     spawn_probe_existing = NULL;
     spawn_probe_calls = spawn_probe_images = 0;
     T_EQ(G_LoadShadowTexture("Shadow", true), 0);

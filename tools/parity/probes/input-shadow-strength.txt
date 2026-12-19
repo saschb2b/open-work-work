@@ -1,0 +1,9 @@
+# The script of input-shadow-strength.j at 1024x768: how much a shadow darkens the ground.
+wait 2; move 512 60
+console s1; wait 1.5; shot s01
+console s2; wait 1.5; shot s02
+console s3; wait 1.5; shot s03
+console s4; wait 1.5; shot s04
+console s5; wait 1.5; shot s05
+console s6; wait 1.5; shot s06
+console s7; wait 1.5; shot s07

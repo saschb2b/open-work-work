@@ -90,6 +90,11 @@ void R_WaterTileCorners(war3map_t const *map, uint32_t x, uint32_t y, vec3_t pos
 void R_LaySplatOnWater(rectSplatParams_t const *params);
 void R_DrawSplatsOnWater(void);
 void R_ResetWaterSplats(void);
+/* The ground's shadow grid (r_war3map_shade.c). */
+void R_ShadeBaked(uint8_t const *cells, uint32_t w, uint32_t h);
+void R_ShadeClear(void);
+void R_ShadeEntities(void);
+bool R_ShadeTakes(renderEntity_t const *entity);
 void R_UpdateBlightLayer(void);
 void R_InvalidateBlightLayer(void);
 void R_DrawBlightLayer(void);
