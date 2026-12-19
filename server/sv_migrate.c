@@ -12,6 +12,11 @@
  * all instances on one PC share.
  */
 #include "server.h"
+#ifdef _WIN32
+#include <winsock2.h> /* htons; before windows.h, as everywhere in this unity build */
+#else
+#include <arpa/inet.h>
+#endif
 #include <zlib.h>
 
 #define HM_SAVE "hm-handover"     // the raw multiplayer save

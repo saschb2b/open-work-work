@@ -157,6 +157,7 @@ static bool CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t con
 static void CL_CheckTimeout(void);
 static void CL_ResendConnect(void);
 static void CL_Rejoin_f(void);
+static void CL_HmFollow_f(void); /* PROTOTYPE (#2936) */
 static refExport_t *CL_UIGetRenderer(void);
 /* This uses the same deferred, map-aware path as an in-game named load. */
 static void CL_UI_LoadSavedGame(cstring_t name) {
@@ -2129,7 +2130,7 @@ bool CL_RejoinMoved(cstring_t host, clRejoin_t *out); /* cl_rejoin.c */
 cstring_t CL_HmRoster(void) { return cl_hm.roster; }
 
 static void CL_HmPacket(cstring_t text) {
-    char command[64], host[64];
+    char command[80], host[64];
     fprintf(stderr, "HM t=%.1f guest: %.40s\n", Com_MonotonicMilliseconds(), text);
     if (!strncmp(text, "hm_roster ", 10)) {
         cl_hm.copy = false;
