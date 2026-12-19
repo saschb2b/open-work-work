@@ -67,6 +67,11 @@ static bool G_BlightCircleSpan(blightCircle_t const *c, int32_t j, int32_t *lo, 
     return true;
 }
 
+/* The last row a change of the circle walks. Fix (#2726): clearing one of three corners or more leaves its northernmost
+ * row, by SetBlight and by a dispel alike, where painting it and clearing a smaller one take every row
+ * (blight-growth-death.j); a Farm's hole reached 128 farther north than in 1.29.2. */
+static int32_t G_BlightTopRow(blightCircle_t const *c, bool add) { return c->cy + c->n - (!add && c->n >= 3); }
+
 /* Whether one of the keepers' circles takes corner i, j. */
 static bool G_BlightCornerKept(blightCircle_t const *keepers, uint32_t count, int32_t i, int32_t j) {
     int32_t lo, hi;
@@ -260,7 +265,7 @@ void G_SetBlightRadius(vec2_t const *point, float radius, bool add) {
     /* Fix (#932): the corners 1.29.2 takes (G_BlightCircle); every corner within the radius of the point took a disc
      * one corner short at 192 and 256 and too wide at 128. */
     paint.mask = G_BlightConnectedMask(); c = G_BlightCircle(point, radius);
-    for (int32_t j = c.cy - c.n; j <= c.cy + c.n; j++)
+    for (int32_t j = c.cy - c.n; j <= G_BlightTopRow(&c, add); j++)
         if (G_BlightCircleSpan(&c, j, &lo, &hi))
             for (int32_t i = lo; i <= hi; i++) changed += G_SetBlightCornerAt(i, j, &paint);
     if (add && changed) {
@@ -302,7 +307,7 @@ void G_DispelBlightRadius(vec2_t const *point, float radius) {
     int32_t lo, hi;
     if (!point || !level.blight.cells || !(radius >= 0.0f)) return;
     paint.mask = G_BlightConnectedMask(); c = G_BlightCircle(point, radius); paint.kept = G_BlightKeepers(&c, keepers);
-    for (int32_t j = c.cy - c.n; j <= c.cy + c.n; j++)
+    for (int32_t j = c.cy - c.n; j <= G_BlightTopRow(&c, false); j++)
         if (G_BlightCircleSpan(&c, j, &lo, &hi))
             for (int32_t i = lo; i <= hi; i++)
                 if (!G_BlightCornerKept(keepers, paint.kept, i, j)) G_SetBlightCornerAt(i, j, &paint);

@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_hit_clock.h"
 
 /* Resolve the concrete authored ability alias whose AbilityData behavior is Abli.
  * This keeps custom object-data derivatives data-driven instead of hard-coding
@@ -52,7 +53,11 @@ static bool blight_growth_step(edict_t *ent, blightGrowth_t *growth) {
     uint32_t code, level, now;
     float interval, expansion, max_radius;
 
-    if (!ent->inuse || !growth || M_IsDead(ent) || !(code = growth->ability)) return false;
+    /* A unit RemoveUnit took waits for the frame's end to be freed, but takes no step it still owed. */
+    if (!ent->inuse || G_IsDeferredFree(ent) || !growth || !(code = growth->ability)) return false;
+    /* Fix (#2726): a dead structure steps on to its Area until it is removed (blight-growth-death.j), where ours
+     * stopped. A site that dies unfinished has laid nothing and starts nothing. */
+    if (M_IsDead(ent) && growth->radius <= 0.0f) return false;
     /* Construction owns the building's incomplete lifecycle.  Passive Abli
      * ticks resume only after the structure is complete; 1.29.2 lays no Blight under a Necropolis site
      * (tools/parity/probes/build-blight.j). */
@@ -67,7 +72,7 @@ static bool blight_growth_step(edict_t *ent, blightGrowth_t *growth) {
     /* Retail Bli1 (DataA) is Expansion Amount; previously read DataB which was 0 on Abds/Abdl and 1 on Abgs/Abgl. */
     expansion = S_SpellData(code, level, 1);
     max_radius = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
-    now = G_Time();
+    now = S_CastTime(); /* a step inside the frame's timer pass belongs to its own moment */
 
     if (interval <= 0.0f || expansion <= 0.0f || max_radius <= 0.0f) return false;
     /* Data changes affect future growth, not already-painted world state. */
@@ -90,8 +95,25 @@ static bool blight_growth_step(edict_t *ent, blightGrowth_t *growth) {
         BLIGHT_LOG("growth tick radius=%.3f max=%.3f\n", growth->radius, max_radius);
     }
     if (now >= growth->next_update) growth->next_update = now + (uint32_t)(interval * 1000.0f);
+    S_QueueFrameBlight(ent);
     return true;
 }
+
+/* Fix (#2726): the step ENT owes inside the running frame, so the timer pass takes it between the map's timers.
+ * Every step came in the unit update after them, and a script saw the Blight of the frame before: at 0.5 s a removed
+ * Ziggurat had grown to 384 where 1.29.2 had 448, and its replacement was moved to the Blight it found. An older step
+ * (a site just finished, an ability made available again) stays with the unit update. One tick early: 1.29.2 takes a
+ * step due at a timer's own moment first (blight-growth-clock.j). */
+bool S_BlightFrameDeadline(edict_t *ent, uint64_t *remaining) {
+    blightGrowth_t const *growth = G_GetBlightGrowth(ent);
+    if (!growth || !growth->ability || G_Time() - growth->next_update >= FRAMETIME || G_GetConstruction(ent)) return false;
+    uint32_t const ability_level = G_UnitAbilityLevel(ent, growth->ability);
+    if (!ability_level || growth->radius >= S_SpellNumber(growth->ability, ABILITY_NUMBER_AREA, ability_level)) return false;
+    *remaining = (G_Time() - growth->next_update) * TIMER_TICKS_PER_MS + 1;
+    return true;
+}
+
+void S_BlightFrameStep(edict_t *ent) { blight_growth_step(ent, G_GetBlightGrowth(ent)); }
 
 /* Retail 1.29.2 Abli (AbilityMetaData Bli1/Bli2): DataA is the radius grown
  * each Duration interval (64 in stock rows), DataB selects create (1) vs
@@ -107,11 +129,11 @@ BZ_ABILITY_PROC(CAbilityBlightGrowth) {
     switch (msg) {
     case A_UNIT_INIT:
         code = blight_growth_ability(ent);
-        blight_growth_reset(ent, code, G_Time());
+        blight_growth_reset(ent, code, S_CastTime());
         return code != 0;
     case A_ENABLE:
         code = call && call->item ? call->item->code : 0;
-        if (code) blight_growth_reset(ent, code, G_Time());
+        if (code) blight_growth_reset(ent, code, S_CastTime());
         return code != 0;
     case A_DISABLE:
         code = call && call->item ? call->item->code : 0;

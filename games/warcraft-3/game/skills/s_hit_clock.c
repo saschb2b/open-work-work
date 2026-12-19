@@ -7,10 +7,10 @@
 typedef struct {
     uint32_t index, serial;
     uint64_t remaining;
-    enum { HIT_MOVE, HIT_PULSE, HIT_WARD, HIT_SCAN } kind;
+    enum { HIT_MOVE, HIT_PULSE, HIT_WARD, HIT_SCAN, HIT_BLIGHT } kind;
 } frameHit_t;
 
-static frameHit_t frame_hits[MAX_ENTITIES * 3]; /* A detector can also attack and pulse in one frame. */
+static frameHit_t frame_hits[MAX_ENTITIES * 4]; /* A detector can also attack, pulse and spread Blight in one frame. */
 static uint32_t hit_count, next_hit;
 
 /* More time left in this frame means an earlier hit. Equal hits retain entity order. */
@@ -64,6 +64,8 @@ void S_CollectFrameHits(void) {
         uint64_t left;
         if (S_DetectorDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_SCAN);
+        if (S_BlightFrameDeadline(ent, &left))
+            frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_BLIGHT);
         S_CollectFrameRegen(ent);
         if (infernal_pulse(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PULSE);
@@ -77,15 +79,12 @@ void S_CollectFrameHits(void) {
     if (hit_count > 1) qsort(frame_hits, hit_count, sizeof(*frame_hits), hit_compare);
 }
 
-/* A timer can order a turn after collection. Insert the new deadline in the unplayed
- * suffix, reclaiming spent entries and the mover's old slot so repeated orders stay bounded. */
-void S_QueueFrameMove(edict_t *unit) {
-    uint64_t left;
-    if (!level.timer_at || level.timer_at == level.time || !hit_deadline(unit, &left)) return;
-    frameHit_t const hit = MAKE(frameHit_t, (uint32_t)(unit - globals.edicts), unit->serial, left, HIT_MOVE);
+/* Insert a new deadline in the unplayed suffix, reclaiming spent entries and the unit's old slot
+ * of that kind so repeated orders stay bounded. */
+static void queue_hit(frameHit_t hit) {
     uint32_t count = 0;
     for (uint32_t i = next_hit; i < hit_count; i++) {
-        if (frame_hits[i].index == hit.index && frame_hits[i].kind == HIT_MOVE) continue;
+        if (frame_hits[i].index == hit.index && frame_hits[i].kind == hit.kind) continue;
         frame_hits[count++] = frame_hits[i];
     }
     next_hit = 0;
@@ -95,6 +94,20 @@ void S_QueueFrameMove(edict_t *unit) {
         count--;
     }
     frame_hits[count] = hit;
+}
+
+/* A timer can order a turn after collection. */
+void S_QueueFrameMove(edict_t *unit) {
+    uint64_t left;
+    if (!level.timer_at || level.timer_at == level.time || !hit_deadline(unit, &left)) return;
+    queue_hit(MAKE(frameHit_t, (uint32_t)(unit - globals.edicts), unit->serial, left, HIT_MOVE));
+}
+
+/* The Blight step after the one just taken, or the second one of a structure a timer made, when it falls in this frame. */
+void S_QueueFrameBlight(edict_t *source) {
+    uint64_t left;
+    if (!level.timer_at || !S_BlightFrameDeadline(source, &left)) return;
+    queue_hit(MAKE(frameHit_t, (uint32_t)(source - globals.edicts), source->serial, left, HIT_BLIGHT));
 }
 
 bool S_NextFrameHit(uint64_t *remaining) {
@@ -110,6 +123,10 @@ void S_RunFrameHit(void) {
     if (!ent->inuse || ent->serial != hit.serial || G_IsDeferredFree(ent)) return;
     if (hit.kind == HIT_SCAN) {
         if (S_DetectorDeadline(ent, &left) && left == hit.remaining) S_ScanDetector(ent);
+        return;
+    }
+    if (hit.kind == HIT_BLIGHT) {
+        if (S_BlightFrameDeadline(ent, &left) && left == hit.remaining) S_BlightFrameStep(ent);
         return;
     }
     if (hit.kind == HIT_WARD) {
