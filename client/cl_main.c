@@ -2128,6 +2128,7 @@ static struct {
 bool CL_RejoinMoved(cstring_t host, clRejoin_t *out); /* cl_rejoin.c */
 
 cstring_t CL_HmRoster(void) { return cl_hm.roster; }
+netadr_t CL_HmHost(void) { return cls.netchan.remote_address; }
 
 static void CL_HmPacket(cstring_t text) {
     char command[80], host[64];

@@ -367,6 +367,7 @@ static void SV_CheckTimeouts(void) {
         SV_DropClient(cl);
     }
     SV_RejoinFrame();
+    SV_HmHostFrame(); /* PROTOTYPE (#2936) */
 }
 
 /* Read and dispatch all pending client messages from the network buffers. */
@@ -481,6 +482,7 @@ void SV_RunGameFrame(void) {
     sv.framenum++;
     sv.time += FRAMETIME;
     if (sv.load_gone) SV_LoadedPlayersGone();
+    SV_HmFrame(); /* PROTOTYPE (#2936) */
     ge->RunFrame();
 }
 

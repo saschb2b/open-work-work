@@ -2555,8 +2555,10 @@ static void Com_LoadMultiplayerGame_f(void) {
 bool SV_HmLobby(cstring_t roster, PATHSTR map);
 void SV_HmTokens(cstring_t roster);
 cstring_t CL_HmRoster(void);
+netadr_t CL_HmHost(void);
 static void Com_HmTakeover_f(void) {
     static char roster[1024];
+    netadr_t const host = CL_HmHost(); /* it waits, paused, until this game runs */
     PATHSTR map;
     snprintf(roster, sizeof(roster), "%s", CL_HmRoster()); /* leaving the old host clears the client's copy */
     CL_UseLoopback();
@@ -2565,6 +2567,7 @@ static void Com_HmTakeover_f(void) {
     CL_BeginLoadingMap(map);
     if (!SV_LoadMultiplayerGame("hm-handover", map)) { fprintf(stderr, "HM: cannot load the copy\n"); return; }
     SV_HmTokens(roster);
+    Netchan_OutOfBandPrint(NS_SERVER, host, "hm_running");
 }
 
 /* Run the in-engine test registry and exit with the failure count.  Tests are

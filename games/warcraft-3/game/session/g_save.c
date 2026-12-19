@@ -3257,6 +3257,7 @@ static FILE *G_OpenSaveTemporary(cstring_t filename, PATHSTR temporary) {
     return f;
 }
 
+void G_HmState(cstring_t when); /* PROTOTYPE (#2936), g_hm_state.c */
 bool WriteGame(cstring_t filename) {
     /* The markers as the next frame would make them from the units saved here, so a camp cleared in this frame is
      * remembered in the save; it may spawn or free marker edicts, so it runs before the header counts them. */
@@ -3278,6 +3279,7 @@ bool WriteGame(cstring_t filename) {
                 (unsigned)level.num_groups, (unsigned)MAX_SAVE_GROUP_HANDLES);
         return false;
     }
+    G_HmState("saved");
     bool ok = false;
     /* PROTOTYPE (#2936): where a save's time goes: start, world written, checksum, fsync, rename. */
     double hm[5] = { gi.MonotonicMilliseconds() };
@@ -3643,6 +3645,7 @@ bool ReadGame(cstring_t filename) {
      * but must keep the actual camera and any interpolation restored above. */
     FOR_LOOP(i, MAX_PLAYERS) level.camera_preferences[i].initialized = true;
     fprintf(stderr, "WC3 LoadGame: restored %s edicts=%u\n", filename, header.num_edicts);
+    G_HmState("loaded");
     return true;
 failed_entities:
     /* A rejected restore owns no usable gameplay records, even after a late VM/footer error. */

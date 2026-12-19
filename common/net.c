@@ -779,6 +779,10 @@ bool Netchan_Process(struct netchan *netchan, sizeBuf_t *msg) {
     reliable_acknowledge = acknowledge & NETCHAN_RELIABLE_BIT;
     sequence &= NETCHAN_SEQUENCE_MASK;
     acknowledge &= NETCHAN_SEQUENCE_MASK;
+    if (getenv("HM_NET"))
+        fprintf(stderr, "HM net %s: seq=%u ack=%u size=%u, have in=%u out=%u%s\n", NET_AdrToString(&netchan->remote_address),
+                sequence, acknowledge, (unsigned)msg->cursize, netchan->incoming_sequence, netchan->outgoing_sequence,
+                sequence <= netchan->incoming_sequence ? " DROP old" : acknowledge > netchan->outgoing_sequence ? " DROP ack" : "");
     if (sequence <= netchan->incoming_sequence) return false; // duplicate, or overtaken by a newer packet
     if (acknowledge > netchan->outgoing_sequence) return false; // acknowledges a packet we never sent
     if (fragment && !Netchan_Reassemble(netchan, msg, sequence)) return false; // more fragments to come

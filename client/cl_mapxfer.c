@@ -213,6 +213,7 @@ static void CL_SaveTransferPiece(sizeBuf_t const *msg) {
     case XFER_PIECE_DONE:
         fprintf(stderr, "CL_SaveTransfer: received %s (%u bytes, crc %08x)\n", x->path, (unsigned)x->size,
                 (unsigned)x->sum);
+        fprintf(stderr, "HM t=%.1f guest: stored %u bytes\n", Com_MonotonicMilliseconds(), (unsigned)x->size);
         CL_MapXferCommand("saveready %08x", (unsigned)x->sum);
         if (x->replay) cl_received_replay = true;
         memset(x, 0, sizeof(*x));

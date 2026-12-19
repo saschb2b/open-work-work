@@ -173,6 +173,7 @@ static void CL_LoadingStage(float progress) {
 }
 
 static void CL_SendBegin(void) {
+    fprintf(stderr, "HM t=%.1f client: loaded, sends begin\n", Com_MonotonicMilliseconds()); /* PROTOTYPE (#2936) */
     fprintf(stderr,
             "CL_SendBegin: sending begin world=\"%s\" state=%d player=%u team=%u race=%u color=%u\n",
             cl.configstrings[CS_WORLD],

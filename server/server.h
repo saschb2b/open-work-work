@@ -239,6 +239,9 @@ client_t *SV_ClientForAddress(netadr_t const *from);
 // sv_migrate.c, PROTOTYPE (#2936)
 void SV_HmReady_f(client_t *client, int argc, cstring_t *argv);
 void SV_HmAddCommands(void);
+void SV_HmFrame(void);
+void SV_HmHostFrame(void);
+void SV_HmRunning(netadr_t const *from);
 // sv_savexfer.c
 uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients);
 void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset);

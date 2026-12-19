@@ -2164,7 +2164,7 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
     sector_offset = (r->offset % mpq->sector_size);
     got = Mpq_ReadRawSectors(r, sector_start + (mpqfile->cache_sector_plus1 == sector_start + 1 &&
                                                 mpqfile->cache_data), &raw);
-    got = (sector = (uint8_t *)malloc(mpq->sector_size)) && got;
+    sector = NULL;
 
     while (got && read_so_far < toRead && sector_start < mpqfile->sector_count) {
         uint32_t sector_start_offset;
@@ -2214,6 +2214,7 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
 
         if (mpqfile->flags & MPQ_FILE_ENCRYPTED)
             DecryptBlock(compressed, sector_compressed_size, mpqfile->file_key + sector_start);
+        if (!sector && !(sector = (uint8_t *)malloc(mpq->sector_size))) break;
         mpqDecompress_t dec = { compressed, sector_compressed_size, sector, sector_uncompressed_size, 0 };
         if (!Mpq_UnpackSector(&dec)) {
             break;

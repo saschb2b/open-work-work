@@ -21,10 +21,15 @@
 
 #define HM_SAVE "hm-handover"     // the raw multiplayer save
 #define HM_PACKED "hm-handover-z" // the same, deflated at level 1 for the transfer
+#define HM_LOAD_MSEC 15000 // ms; a next host that has not started the game by then is given up; the slowest load measured took 6 s
 
 static struct {
     client_t *next;  /* the client that takes over; NULL while nothing is handed over */
-    bool leaving;    /* hm_exit: this host goes once the next one is ready */
+    bool leaving;    /* hm_exit: this host goes once the next one runs the game */
+    netadr_t to;       /* the next host's server address, from its hm_ready */
+    uint32_t deadline; /* svs.realtime by which it must say hm_running; 0 while it has no copy yet */
+    uint32_t tried;    /* clients, by index, that failed to take over */
+    uint32_t frames; /* game frames to time after a takeover; the first may run before the pause for the others */
 } sv_hm;
 
 #define HM_LOG(...) (fprintf(stderr, "HM t=%.1f ", Com_MonotonicMilliseconds()), fprintf(stderr, __VA_ARGS__))
@@ -54,6 +59,7 @@ static client_t *SV_HmSuccessor(void) {
     FOR_LOOP(i, svs.num_clients) {
         client_t *cl = &svs.clients[i];
         if (cl->state != cs_spawned || cl->netchan.remote_address.type != NA_IP || cl->playernum >= MAX_PLAYERS) continue;
+        if (sv_hm.tried & (1u << i)) continue;
         if (svs.lobby.slots[MIN(cl->lobby_slot, MAX_PLAYERS - 1)].team == LOBBY_TEAM_OBSERVER) continue;
         if (!best || cl->playernum < best->playernum) best = cl;
     }
@@ -93,6 +99,15 @@ static void SV_HmHandOver(bool leaving) {
 static void SV_HmExit_f(void) { SV_HmHandOver(true); }
 static void SV_HmStandby_f(void) { SV_HmHandOver(false); }
 
+/* Sends every guest but the next host `what` and the next host's address. */
+static void SV_HmTellOthers(cstring_t what) {
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *cl = &svs.clients[i];
+        if (cl->state < cs_connected || cl->netchan.remote_address.type != NA_IP || cl == sv_hm.next) continue;
+        Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "%s %s", what, NET_AdrToString(&sv_hm.to));
+    }
+}
+
 /* "hm_ready <port>" from the next host: it holds the copy and listens on that port. */
 void SV_HmReady_f(client_t *client, int argc, cstring_t *argv) {
     netadr_t to;
@@ -100,16 +115,33 @@ void SV_HmReady_f(client_t *client, int argc, cstring_t *argv) {
     to = client->netchan.remote_address;
     to.port = htons((unsigned short)atoi(argv[1]));
     HM_LOG("host: next host ready at %s\n", NET_AdrToString(&to));
-    FOR_LOOP(i, svs.num_clients) {
-        client_t const *cl = &svs.clients[i];
-        if (cl->state < cs_connected || cl->netchan.remote_address.type != NA_IP || cl == client) continue;
-        Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "%s %s", sv_hm.leaving ? "hm_moved" : "hm_spare",
-                               NET_AdrToString(&to));
-    }
-    if (!sv_hm.leaving) return;
+    sv_hm.to = to;
+    if (!sv_hm.leaving) { SV_HmTellOthers("hm_spare"); return; }
+    /* Fix: the first version told the others and quit here. A next host that died while it loaded took the game with
+     * it (hand.py double): this host stays, paused, until the next one runs the game. */
+    sv_hm.deadline = svs.realtime + HM_LOAD_MSEC;
     Netchan_OutOfBandPrint(NS_SERVER, client->netchan.remote_address, "hm_go");
+}
+
+/* "hm_running" from the next host's server: the game goes on there. */
+void SV_HmRunning(netadr_t const *from) {
+    if (!sv_hm.leaving || !sv_hm.deadline || !NET_CompareAdr(from, &sv_hm.to)) return;
+    HM_LOG("host: the next host runs the game\n");
+    SV_HmTellOthers("hm_moved");
     HM_LOG("host: gone\n");
     Cbuf_AddText("quit\n");
+}
+
+/* Every server frame of a leaving host, paused or not: a next host that dropped before it had the copy, or did not start
+ * the game in time, is passed over for the next one. With nobody left this host resumes its own game. */
+void SV_HmHostFrame(void) {
+    if (!sv_hm.leaving || !(sv_hm.deadline ? svs.realtime > sv_hm.deadline : sv_hm.next->state != cs_spawned)) return;
+    HM_LOG("host: the next host did not take over\n");
+    sv_hm.tried |= 1u << (uint32_t)(sv_hm.next - svs.clients);
+    sv_hm.leaving = false, sv_hm.deadline = 0;
+    if (SV_HmSuccessor()) { SV_HmHandOver(true); return; }
+    SV_SetPaused(false);
+    HM_LOG("host: goes on, nobody can take over\n");
 }
 
 /* The next host's lobby, as the LAN load lobby would author it: the saved rows, this machine's player on its own, the
@@ -152,9 +184,31 @@ void SV_HmTokens(cstring_t roster) {
         ge->PlayerConnection(player, PLAYER_CONNECTION_LOST, 10);
     }
     HM_LOG("next host: running at game time %u\n", (unsigned)sv.time);
+    sv_hm.frames = 20;
+}
+
+/* Times the first game frames after a takeover: the pause ends with the first one that follows everybody's return. */
+void SV_HmFrame(void) {
+    if (!sv_hm.frames) return;
+    sv_hm.frames--;
+    HM_LOG("next host: game frame at %u\n", (unsigned)sv.time);
+}
+
+/* hm_send <name>: offers a multiplayer save this host already has to every guest, to time the existing transfer. */
+static void SV_HmSend_f(void) {
+    HM_LOG("host: offering %s\n", Cmd_Argv(1));
+    SV_SendStorage(GAME_STORAGE_MULTIPLAYER_SAVE, Cmd_Argv(1), ~0u);
+}
+
+/* hm_pack <name> <to>: the deflated copy of a save, as a hand-over sends it. */
+static void SV_HmPack_f(void) {
+    HM_LOG("host: packing %s\n", Cmd_Argv(1));
+    if (SV_HmPack(Cmd_Argv(1), Cmd_Argv(2), true)) HM_LOG("host: packed %s\n", Cmd_Argv(1));
 }
 
 void SV_HmAddCommands(void) {
+    Cmd_AddCommand("hm_send", SV_HmSend_f);
+    Cmd_AddCommand("hm_pack", SV_HmPack_f);
     Cmd_AddCommand("hm_exit", SV_HmExit_f);
     Cmd_AddCommand("hm_standby", SV_HmStandby_f);
 }

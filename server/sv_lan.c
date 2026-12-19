@@ -161,6 +161,8 @@ void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
         SV_MapTransferRequest(from, attempt);
     } else if (!strcmp(command, "getsave") && protocol == BZ_PROTOCOL_VERSION) {
         SV_StorageTransferRequest(from, attempt);
+    } else if (!strcmp(command, "hm_running")) {
+        SV_HmRunning(from); /* PROTOTYPE (#2936) */
     }
 }
 
