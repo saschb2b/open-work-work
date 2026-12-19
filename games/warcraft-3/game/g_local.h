@@ -270,6 +270,7 @@ enum {
     AI_DEVOURED = 1 << 17, /* swallowed living unit: off-world until release or digestion */
     AI_TRANSMUTE_NO_BOUNTY = 1 << 18, /* transient death-policy bit set only during Transmute conversion */
     AI_CORPSE_FAST_DECAY = 1 << 19, /* corpse lifecycle; iocainepowder was on when decay began: each phase 16x shorter */
+    AI_CORPSE_SUSPENDED = 1 << 20, /* corpse lifecycle; a script's UnitSuspendDecay holds the decay (corpse_decay.c) */
 };
 
 /* Authored damage category indexing combat armor multipliers; values match WC3 table order. */
@@ -5094,10 +5095,11 @@ void unit_die(edict_t *, edict_t *);
 void G_SpawnSummonMagicalEffect(edict_t *);
 void unit_begin_decay(edict_t *);
 void unit_decay_think(edict_t *self);
-#define UNIT_DEATH_TYPE_RAISE (1 << 0) // UnitData deathType bit; the corpse can be raised (m_unit.c)
-#define UNIT_DEATH_TYPE_DECAY (1 << 1) // UnitData deathType bit; the corpse decays and is removed (m_unit.c)
+#define UNIT_DEATH_TYPE_RAISE (1 << 0) // UnitData deathType bit; the corpse can be raised (corpse_decay.c)
+#define UNIT_DEATH_TYPE_DECAY (1 << 1) // UnitData deathType bit; the corpse decays and is removed (corpse_decay.c)
 void G_RestartCorpseBoneDecayAfterCargo(edict_t *);
 edict_t *unit_create(uint32_t, uint32_t, vec2_t const *, float);
+edict_t *unit_place(uint32_t player, uint32_t unitid, vec2_t const *location, float facing);
 edict_t *unit_createorfind(uint32_t, uint32_t, vec2_t const *, float);
 bool unit_additemtoslot(edict_t *, edict_t *, uint32_t);
 bool unit_additem(edict_t *, edict_t *);
