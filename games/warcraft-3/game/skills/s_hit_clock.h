@@ -9,6 +9,7 @@
 static inline uint32_t S_CastTime(void) { return level.timer_at ? level.timer_at : G_Time(); }
 void S_CollectFrameHits(void);
 void S_QueueFrameMove(edict_t *unit);
+void S_QueueFrameBlight(edict_t *source);
 bool S_NextFrameHit(uint64_t *remaining);
 void S_RunFrameHit(void);
 bool S_IdleShotDeadline(edict_t *ent, uint64_t *remaining);
@@ -27,6 +28,8 @@ void S_BeginFrameRegen(void);
 void S_CollectFrameRegen(edict_t *ent);
 bool S_FrameRegenPaid(edict_t const *ent);
 void S_AdvanceFrameRegen(uint64_t ticks);
+bool S_BlightFrameDeadline(edict_t *ent, uint64_t *remaining);
+void S_BlightFrameStep(edict_t *ent);
 bool S_WardDeadline(edict_t *source, uint64_t *remaining);
 void S_WardCheck(edict_t *source);
 void S_StartWardRegen(edict_t *ent, float previous);
