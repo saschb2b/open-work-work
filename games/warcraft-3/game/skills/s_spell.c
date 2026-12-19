@@ -526,8 +526,8 @@ bool S_SpellIsEnemy(edict_t *caster, edict_t *target) {
         return false;
     }
     /* Fix (#2220): an empty slot's units were nobody's enemy here, so Possession and Storm Bolt at player 2's Footman
-     * were refused. 1.29.2 takes both and IsUnitEnemy says enemy (tools/parity/probes/possession-order.j). Acquisition
-     * keeps its own rule in m_unit.c, which this does not change. */
+     * were refused. 1.29.2 takes both and IsUnitEnemy says enemy (tools/parity/probes/possession-order.j). So is
+     * the target of a Smart, which walked to such a unit (#3041, unlisted-owner.j). */
     return !G_PlayerTreatsPlayerAsAlly(caster->s.player, owner);
 }
 
@@ -541,10 +541,8 @@ bool S_SpellIsFriend(edict_t *caster, edict_t *target) {
     if (caster->s.player == owner) {
         return true;
     }
-    if (owner < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
-        level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
-        return false;
-    }
+    /* Fix (#3041): an allied slot nobody plays is a friend too. A Move at its unit was refused and a Smart ended after
+     * one walk, where 1.29.2 follows it (tools/parity/probes/unlisted-owner.j). */
     return G_PlayerTreatsPlayerAsAlly(caster->s.player, owner);
 }
 

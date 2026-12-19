@@ -744,40 +744,6 @@ void unit_birth(edict_t *self) {
     self->s.renderfx |= RF_NO_UBERSPLAT;
 }
 
-static bool unit_smart_target_is_enemy(edict_t *self, edict_t *target) {
-    uint32_t owner;
-
-    if (!self || !target || self->s.player >= MAX_PLAYERS || target->s.player >= MAX_PLAYERS) {
-        return false;
-    }
-    owner = target->s.player;
-    if (owner == self->s.player) {
-        return false;
-    }
-    if (owner < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
-        level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
-        return false;
-    }
-    return !G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
-}
-
-static bool unit_smart_target_is_followable(edict_t *self, edict_t *target) {
-    uint32_t owner;
-
-    if (!self || !target || self->s.player >= MAX_PLAYERS || target->s.player >= MAX_PLAYERS) {
-        return false;
-    }
-    owner = target->s.player;
-    if (owner == self->s.player) {
-        return true;
-    }
-    if (owner < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
-        level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
-        return false;
-    }
-    return G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
-}
-
 static bool unit_order_name_valid(cstring_t order) {
     return order && *order && strlen(order) < UNIT_ORDER_NAME_SIZE;
 }
@@ -893,7 +859,7 @@ static uint32_t unit_order_event_id(cstring_t order) {
 /* An order id that attacks target: "attack", or "smart" on a hostile unit (unit_issuetargetorder_now's choice). */
 static bool unit_attack_order(edict_t *self, uint32_t order_id, edict_t *target) {
     return order_id && (order_id == G_OrderId("attack") ||
-                        (order_id == G_OrderId("smart") && unit_smart_target_is_enemy(self, target)));
+                        (order_id == G_OrderId("smart") && S_SpellIsEnemy(self, target)));
 }
 
 #ifdef WC3_SC2API
@@ -1309,7 +1275,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         /* Target-owned Smart interactions run before relation-based attack/follow
          * fallback. The target ability owns validation and any persistent move. */
         if (S_UnitTargetAbilityOrder(target, self, order)) return true;
-        if (unit_smart_target_is_enemy(self, target)) {
+        if (S_SpellIsEnemy(self, target)) {
             if (S_UnitPolymorphed(self)) return false;
             /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
              * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
@@ -1317,6 +1283,8 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
                 return order_follow(self, target), self->orders->follow_target == target;
             return S_OrderAttack(self, target);
         }
+        /* Fix (#3037): a script's group walks to nothing: it neither follows, boards nor repairs (script-group-orders.md). */
+        if (G_ScriptGroupTargetActive()) return false;
         /* Friendly transports, including Orc Burrows, consume Smart as a
          * boarding order when this unit satisfies their cargo restrictions. */
         if (S_CargoOrderBoard(self, target)) {
@@ -1325,7 +1293,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (S_RepairSmart(self, target)) {
             return true;
         }
-        if ((target->svflags & SVF_MONSTER) && unit_smart_target_is_followable(self, target)) {
+        if ((target->svflags & SVF_MONSTER) && S_SpellIsFriend(self, target)) {
             order_follow(self, target);
             return self->orders->follow_target == target;
         }
@@ -1334,12 +1302,15 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     /* #1553: a patrol at a unit follows it as a move on it does (1.29.2, patrol-unit-walk.j: at a paused Footman 400
      * away both stopped 359 from it, at a walking one both trailed it), under its own order, 851990. It was refused. */
     if ((!strcmp(order, "move") || !strcmp(order, "patrol")) && (target->svflags & SVF_MONSTER)) {
-        /* #1626 measured hostile Move only. Preserve Patrol's existing armed target restriction. */
-        if (!strcmp(order, "patrol") && S_UnitWeaponsOn(self) && unit_smart_target_is_enemy(self, target))
+        /* #1626 measured hostile Move only. A script's Patrol at an enemy is a point order (G_ScriptTargetOrder). */
+        if (!strcmp(order, "patrol") && S_UnitWeaponsOn(self) && S_SpellIsEnemy(self, target))
             return false;
         order_follow(self, target);
         return self->orders->follow_target == target;
     }
+    /* Fix (#3037): a move on a standing tree or crate walks to it under its target order, as 1.29.2's does. */
+    if (!strcmp(order, "move") && G_IsDestructable(target) && !M_IsDead(target))
+        return unit_issueorder_now(self, "move", &MAKE(pointOrderParams_t, .point = &target->s.origin2));
     if (!strcmp(order, "attack")) {
         if (S_UnitPolymorphed(self)) return false;
         if (G_IsDestructable(target) && !G_DestructableCanBeAttackedBy(self, target)) {

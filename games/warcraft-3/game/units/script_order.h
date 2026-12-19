@@ -5,12 +5,14 @@
 #include "skills/s_skills.h"
 
 bool G_ScriptOrderActive(void);
+bool G_ScriptGroupTargetActive(void);
 void G_RecordNonpointOrder(edict_t *unit, uint32_t id, edict_t *target);
 bool G_BeginDrink(edict_t *unit, edict_t *item, uint32_t slot);
 bool G_ItemUseIsInstant(ability_t const *ability, uint32_t code);
 bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order);
 bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool *held_for_construction);
 bool G_ScriptTargetOrder(edict_t *unit, uint32_t order, edict_t *target);
+bool G_ScriptGroupTargetOrder(edict_t *const *units, uint32_t count, uint32_t order, edict_t *target);
 uint32_t G_UnitSpellForOrder(edict_t *unit, cstring_t order);
 bool G_ScriptGroupPointOrder(edict_t *const *units, uint32_t count, uint32_t order, vec2_t const *point);
 
