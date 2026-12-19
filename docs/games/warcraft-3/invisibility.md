@@ -167,7 +167,7 @@ control stayed at 1.000. The separate shadow capture keeps the estimate clear of
 
 `G_CustomizeGhostDraw` (`units/ghost_draw.c`) sets `EF_FADE_SHADOW` in the recipient's copy of the state when that
 recipient sees the unit translucent (owner or shared vision, `S_UnitHasInvisibilityState`); the client copies it to
-`renderEntity_t.fade_shadow`, and `R_ShadowColor` (`renderer/r_ents.c`) weighs the classic shadow's alpha (128) by
+`renderEntity_t.fade_shadow`, and `R_ShadowColor` (`renderer/r_ents.c`) weighs the classic shadow's alpha (167) by
 the tint's. The bit sits in the existing `flags` field; nothing else goes on the wire. The real-time shadow mode
 (`r_unit_shadows 2`) casts from the model's opaque layers and does not fade. A melded unit's shadow fades to
 half with it, which is not measured.

@@ -301,18 +301,21 @@ static bool G_FileExists(cstring_t filename) {
     return filename && *filename && Game_FileExists(filename);
 }
 
+/* Some rows name the .tga a shadow's .blp was made from (DestructableData's DTes), which left an Egg Sack without one. */
 uint32_t G_LoadShadowTexture(cstring_t shadow, bool allowDDSFallback) {
     PATHSTR filename;
 
     if (!W3_AssetPath(shadow)) return 0;
+    cstring_t const ext = strrchr(shadow, '.');
+    int const len = ext && (!strcasecmp(ext, ".tga") || !strcasecmp(ext, ".blp")) ? (int)(ext - shadow) : (int)strlen(shadow);
 
-    snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%s.blp", shadow);
+    snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%.*s.blp", len, shadow);
     if (G_FileExists(filename)) {
         return GI_ImageIndex(&gi, filename);
     }
 
     if (allowDDSFallback) {
-        snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%s.dds", shadow);
+        snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%.*s.dds", len, shadow);
         if (G_FileExists(filename)) {
             return GI_ImageIndex(&gi, filename);
         }

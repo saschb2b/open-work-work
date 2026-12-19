@@ -449,6 +449,7 @@ static GLubyte const *test_glstring(GLenum name) { (void)name; return (GLubyte c
 static SDL_bool test_hasext(char const *name) { ext_count++; return !strcmp(name, test_extension) ? SDL_TRUE : SDL_FALSE; }
 
 /* Capture the actual GL upload contract without requiring a display or a particular GL backend. */
+static void test_shade_write(GLint x, GLint y, GLsizei w, GLsizei h, color32_t const *pixels);
 static void test_teximage(GLenum target, GLint level, GLint internal, GLsizei w, GLsizei h, GLint border, GLenum format, GLenum type, void const *data) {
     (void)target; (void)border;
     if (upload_count < 16 && data && w * h <= 128) {
@@ -459,6 +460,7 @@ static void test_teximage(GLenum target, GLint level, GLint internal, GLsizei w,
     T_EQ(type, GL_UNSIGNED_BYTE);
     upload_format = format; upload_internal = internal; upload_data = data; upload_count++;
     if (data) upload_pixel = *(color32_t const *)data;
+    if (!level && data) test_shade_write(0, 0, w, h, data);
 }
 static void test_gentex(GLsizei n, GLuint *ids) { while (n--) *ids++ = 99; }
 static uint32_t texture_bind_calls, texture_active_calls;
@@ -476,6 +478,7 @@ static void test_texparam(GLenum target, GLenum name, GLint value) {
     if (name == GL_TEXTURE_MIN_FILTER) test_min_filter = value;
     if (name == GL_TEXTURE_MAX_LEVEL) test_max_level = value;
 }
+#include "tests/test_renderer_ground_shade_gl.inc"
 static void test_genmip(GLenum target) { T_EQ(target, GL_TEXTURE_2D); test_genmip_calls++; }
 #undef glGenerateMipmap
 #define glGenerateMipmap test_genmip
@@ -4535,6 +4538,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #undef R_RenderSplat
 #define _W3M_ClearMap R_TestClearMap
 #define _W3M_RegisterMap R_TestUnusedRegisterMap
+#include "games/warcraft-3/renderer/w3m/r_war3map_shade.c"
 #include "games/warcraft-3/renderer/w3m/r_war3map.c"
 #undef _W3M_ClearMap
 #undef _W3M_RegisterMap
@@ -5035,10 +5039,11 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
 }
 
 #include "tests/test_renderer_map_part.inc"
+#include "tests/test_renderer_ground_shade.inc"
 
 /* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor/shadows.md): one cell per pathing
- * cell of the drawn map, each the shadow texture's alpha at half the cell, black; a second update fills the texture
- * the first made again; cells of another count, or with no map drawn, are refused and the shadows stay as drawn. */
+ * cell of the drawn map, any byte but 0 dark (#3188: ours halved the byte); a second update fills the texture the
+ * first made; cells of another count, or with no map drawn, are refused and the shadows stay as drawn. */
 TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {
     enum { W = 3, H = 3, CELLS = (W - 1) * 4 * (H - 1) * 4 }; /* 8 by 8 cells, inside upload_mips' 128 pixels */
     war3map_t map = { .version = 11, .tileset = 'L', .width = W, .height = H };
@@ -5057,18 +5062,21 @@ TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {
     T_EQ(upload_mips[0].height, 8);
     FOR_LOOP(i, CELLS) {
         color32_t const p = upload_mips[0].pixels[i];
-        T_ASSERT(p.r == 0 && p.g == 0 && p.b == 0 && p.a == cells[i] / 2);
+        T_ASSERT(p.r == 0 && p.g == 0 && p.b == 0 && p.a == cells[i]);
     }
-    cells[5] = 0xFF;
+    cells[5] = 0x01;
+    uint32_t const updates = test_shade_updates;
     T_ASSERT(_W3M_UpdateMapFile("war3map.shd", cells, CELLS));
     T_ASSERT(tr.texture[TEX_TERRAIN_SHADOW] == shadows);
-    T_EQ(upload_count, 2u);
-    T_EQ(upload_mips[1].pixels[5].a, 0x7F);
+    T_EQ(test_shade_updates, updates + 1);
+    T_EQ(test_shade_at(5, 0), 0xFF);
     T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", cells, CELLS - 1));
     tr.world = NULL;
     T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", cells, CELLS));
-    T_EQ(upload_count, 2u);
+    T_EQ(upload_count, 1u);
+    T_EQ(test_shade_updates, updates + 1);
     T_ASSERT(tr.texture[TEX_TERRAIN_SHADOW] == shadows);
+    R_ShadeClear();
     test_free(shadows);
     tr.texture[TEX_TERRAIN_SHADOW] = saved_shadows;
     tr.world = saved_world;
@@ -7127,7 +7135,7 @@ TEST(renderer_shader, shadow_receiver_contract) {
     /* Terrain: the same receiver, plus classic mode's baked map on the same sampler. */
     test_shader_source(1, &sd_default, false, NULL);
     T_NOT_NULL(strstr(shader_src, "u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0"));
-    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;"));
+    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb = mix(col.rgb, u_shadeColor.rgb * light, u_shadeColor.a * ground_shade());"));
     /* r_water switches the water response by itself, under either lighting mode. */
     T_NOT_NULL(strstr(shader_src, "bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;"));
     T_NOT_NULL(strstr(shader_src, "if ((u_lightMode == LIGHTING_ENHANCED || water) && u_lightCount > 0) {"));

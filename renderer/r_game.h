@@ -116,6 +116,9 @@ mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose);
 /* Authored source footprint before filtering margins; zero when no texture is supplied.
  * Return true when the game renderer handled the shadow, including custom fallbacks. */
 bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t const *footprint);
+/* Draws of tr.shader_default until it is turned off take the shadows that lie in the ground itself, as the ground does.
+ * Returns whether the world has such shadows now. */
+bool R_ShadeGround(bool on);
 /* Draw a ground decal conformed over authored walkable surfaces after entities and water draw. */
 void R_RenderSupportedDecal(renderDecal_t const *decal);
 /* Selection-circle radius for the shared entity path; the game renderer may tune it. */
