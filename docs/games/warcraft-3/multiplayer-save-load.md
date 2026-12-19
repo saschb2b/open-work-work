@@ -74,7 +74,8 @@ The game's state lives on the host's server, so the host writes every save, a gu
    (`SV_StorageTransferDrop`). A replay records the offer and ignores it.
 
 A Lost Temple save at the game's start is about 39 MB here (retail's was 1.4 MB), so a copy takes about as long as a
-map that size; the game runs on meanwhile.
+map that size; the game runs on meanwhile. Sizes, hitch and load times of later saves are in
+[host migration](../../architecture/host-migration.md#saves), with the size and time of compressed saves.
 
 Tests: `wc3_mp_save.*` (`games/warcraft-3/game/tests/t_mp_save.c`, the routing in
 `the_hosts_save_goes_to_every_machine_and_a_guests_to_its_own`), `server_save_transfer.*`
@@ -139,9 +140,10 @@ joins the guest and starts it.
 
 Not done, or not measurable in 1.29.2 under Wine:
 
-- The load itself fails on a melee map: the game's loader refuses a save once a unit the map's `main()` registered
-  events on is gone, single player too ([#816](https://github.com/saschb2b/open-work-work/issues/816)). Until then
-  `lan_pair.py --load` passes up to the Start and fails at "both players spawned in the loaded game".
+- `lan_pair.py --load` used to fail at "both players spawned in the loaded game", because the loader refused a save
+  once a unit the map's `main()` registered events on was gone
+  ([#816](https://github.com/saschb2b/open-work-work/issues/816), fixed). Lost Temple and Divide and Conquer saves
+  from 20 minutes into a game now load with one human player. The two-process run was not repeated.
 - How 1.29.2 matches a joining guest to a saved row (by name, or the first open one) could not be measured: its guest
   left a loaded game's lobby at once every time. Here a guest takes the first Open row, which may be another saved
   player's.
