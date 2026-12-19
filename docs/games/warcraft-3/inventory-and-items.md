@@ -241,8 +241,8 @@ The same completion hook is used for point/no-target spell commands where the
 shared spell pipeline can report execution success.
 
 `SetItemDroppable` supplies a runtime override of authored `ItemData.droppable`.
-Player/manual drop paths honor that effective value. Explicit JASS inventory
-manipulation can move an undroppable quest item deliberately. A missing
+Player/manual drop paths and `UnitDropItemPoint` honor that effective value. Other JASS inventory
+manipulation (`UnitRemoveItem`, `UnitAddItem`) can move an undroppable quest item deliberately. A missing
 ItemData row is logged and rejects dropping instead of silently treating the
 item as droppable. Drop-on-death remains a separate inventory policy, matching
 Warcraft's distinct droppable and death-drop controls. Synthetic tests that
@@ -691,10 +691,23 @@ it can receive items. The player order checks the *giver's* `inv5` and item
 droppability. By contrast, scripted `UnitAddItem` may transfer an already-carried
 item through the same primitive without imposing player-order drop restrictions.
 It still honours special scripted item reattachment before general transfer.
-`UnitDropItemTarget` queues the normal handoff rather than teleporting the item. Onto a shop it still only tries
-the handoff and does not sell as a player's drag does: no 1.29.2 map, campaign map or `Blizzard.j` function gives an
-item to a shop by script (`UnitDropItemTargetBJ`, World Editor's "Issue Give Item Order", is the only wrapper and no
-retail map calls it), so there is no call pattern to follow.
+
+`UnitDropItemPoint` is the player's drop order without an issued-order event
+([#3000](https://github.com/saschb2b/open-work-work/issues/3000), `drop-item-point.j`). In 1.29.2 a Paladin answered
+true with the item still in hand, read 852001 (dropitem) as his current order, walked, and let go 94 to 97 from the
+point. Stop cancelled it, a later call replaced it, and it also moved a Paladin who held his position. The native
+answered false for an undroppable item and for a paused or a dead carrier. A Guard Tower with an inventory dropped
+inside the call 90 away. 400 away it answered true and did nothing, where ours answers false. Giving reads 852001 on
+the way too. Ours detours farther round idle units
+([#3019](https://github.com/saschb2b/open-work-work/issues/3019)). Tests: `t_script_item_drop.c`.
+
+```sh
+python3 tools/oww.py test wc3-engine 'wc3_script_item_drop.*'
+python3 tools/oww.py parity drop-item-point
+```
+
+`UnitDropItemTarget` queues the normal handoff rather than teleporting the item. Onto a shop it is a sale
+([Neutral Shops And Mercenary Camps](neutral-shops.md)).
 
 These behaviours are exercised by `wc3_items.carried_item_transfer*`,
 `wc3_items.targeted_give*`,

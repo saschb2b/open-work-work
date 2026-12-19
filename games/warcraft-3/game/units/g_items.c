@@ -1094,10 +1094,12 @@ bool G_PawnItemOrderActive(edict_t const *carrier) {
     return carrier && carrier->currentmove == &item_move_pawn && carrier->orders && carrier->orders->item_drop;
 }
 
-/* Both ground drops and sales read as dropitem, but a give uses the same item pointer for a different move. */
+/* Ground drops, sales and gives all read as dropitem. Fix (#3000): a give read 0 on its way, where 1.29.2's Paladin
+ * walking to another one reads 852001 (drop-item-point.j, hit-on-errand.j). */
 bool G_DropItemOrderActive(edict_t const *carrier) {
-    return G_PawnItemOrderActive(carrier) ||
-        (carrier && carrier->currentmove == &item_move_drop && carrier->orders && carrier->orders->item_drop);
+    return G_PawnItemOrderActive(carrier) || (carrier && carrier->orders && carrier->orders->item_drop &&
+        (carrier->currentmove == &item_move_drop || carrier->currentmove == &item_move_give ||
+         (carrier->aiflags & AI_IMMOBILE)));
 }
 
 static bool G_FinishPawnItemOrder(shopPawnItemParams_t *sale) {
@@ -1176,15 +1178,23 @@ bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop) {
 bool G_OrderDropItemAt(edict_t *unit, edict_t *item, vec2_t const *position) {
     item_t *rec = G_GetItem(item);
     if (!unit || !item || !position || !G_InventoryCanDropItems(unit) ||
-        !G_ItemDroppable(item) || G_ItemAbilitiesPreventDrop(unit, item) || (unit->aiflags & AI_IMMOBILE) ||
+        !G_ItemDroppable(item) || G_ItemAbilitiesPreventDrop(unit, item) ||
         !G_IsItem(item) || rec->carrier != unit || rec->in_world ||
         rec->inventory_slot < 0 || rec->inventory_slot >= MAX_INVENTORY ||
         G_InventoryItem(unit, rec->inventory_slot) != item) {
         return false;
     }
 
+    /* A carrier that cannot walk drops at once within reach (1.29.2's Guard Tower with an inventory, 90 away). */
+    if ((unit->aiflags & AI_IMMOBILE) &&
+        Vector2_distance(&unit->s.origin2, position) > G_ItemReach(ITEM_REACH_DROP)) return false;
     unit->goalentity = Waypoint_add(position);
     if (!unit->goalentity) return false;
+    if (unit->aiflags & AI_IMMOBILE) {
+        unit->orders->item_drop = item;
+        G_DropItemThink(unit);
+        return true;
+    }
     move_reset_progress(unit);
     unit_setmove(unit, &item_move_drop);
     unit->orders->item_drop = item;
