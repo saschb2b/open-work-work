@@ -469,7 +469,6 @@ const shader_desc_t sd_model = {
         UNIFORM(texture,                   UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(shadowmap,                 UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(fogOfWar,                  UT_SAMPLER_2D, PRECISION_LOW),
-        UNIFORM(layerAlpha,                UT_FLOAT,      PRECISION_LOW),
         UNIFORM(geosetColor,               UT_FLOAT_VEC4, PRECISION_LOW),
         UNIFORM(boundary,                  UT_FLOAT,      PRECISION_LOW),
         UNIFORM(uvMatrix,                  UT_FLOAT_MAT3, PRECISION_HIGH),
@@ -645,8 +644,7 @@ const shader_desc_t sd_model = {
         "#else\n"
         /* The depth pass needs the cutout only: MSAA's alpha-to-coverage has no samples in a depth map. */
         "  if (u_shadowMode == SHADOW_CAST) {\n"
-        "    col *= u_layerAlpha;\n"
-        "    if (u_alphaKey && col.a < u_alphaCutoff) discard;\n"
+        "    if (col.a < u_alphaCutoff) discard;\n"
         "    return col;\n"
         "  }\n"
         "  if (!u_unshaded) {\n"
@@ -662,25 +660,19 @@ const shader_desc_t sd_model = {
         "    }\n"
         "  }\n"
         "#endif\n"
-        /* After the light: the tone curve is not linear, so a fading layer is shaded first and faded after. Classic's
-         * product is the same in either order. */
-        "  col *= u_layerAlpha;\n"
         "#ifdef USE_FOGOFWAR\n"
         "  float fog = get_fogofwar();\n"
         "  if (fog <= 0.0 && (u_fogMask == 1 || u_fogMask == 3)) discard;\n"
         "  col.rgb = apply_fow_object(col.rgb, fog, v_texcoord2.z);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
-        /* Faded cutouts blend their fractional alpha directly. A hole must never write depth. */
-        "  if (u_alphaKey && u_alphaCutoff == 0.0 && col.a <= 0.0) discard;\n"
-        "  if (u_alphaKey && u_alphaCutoff > 0.0) {\n"
-        "#ifndef BZ_USE_MSAA\n"
-        "    if (col.a < u_alphaCutoff) discard;\n"
-        "#else\n"
+        "#ifdef BZ_USE_MSAA\n"
+        "  if (u_alphaKey) {\n"
         "    float edge = max(fwidth(col.a), 1.0 / 255.0);\n"
         "    col.a = smoothstep(u_alphaCutoff - edge, u_alphaCutoff + edge, col.a);\n"
+        "  } else\n"
         "#endif\n"
-        "  }\n"
+        "  if (col.a < u_alphaCutoff) discard;\n"
         "  return col;\n"
         "}\n",
 };
@@ -853,7 +845,7 @@ static void R_LoadModelShader(modelProg_t *out, bool instancing) {
     memset(out, 0, sizeof(*out));
     R_LoadShader(&sd_model, R_ShaderDefines(instancing), out);
 
-    out->state.alphaCutoff = 0.5f;
+    out->state.alphaCutoff = ALPHA_CUT_KEY;
 }
 
 /* Returns the shared model shader, compiling it on first call. All three model

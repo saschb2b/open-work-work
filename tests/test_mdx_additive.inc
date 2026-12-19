@@ -27,7 +27,9 @@ TEST(mdx_geoset, additive_entity_adds_every_layer_weighted_once) {
         T_EQ(draw_count, 1u);
         T_STREQ(test_blend, "GL_SRC_ALPHA, GL_ONE");
         T_ASSERT(!test_depth_write);
-        T_FEQ(shader.state.layerAlpha, 1.0f, 0.0001f); /* the colour is weighed by the source alpha alone */
+        T_FEQ(shader.state.geosetColor.x, 1.0f, 0.0001f); /* the colour is weighed by the source alpha alone */
+        T_ASSERT(!shader.state.alphaKey);
+        T_FEQ(shader.state.alphaCutoff, ALPHA_CUT_BLEND, 0);
         T_FEQ(shader.state.geosetColor.w, 0.5f, 0.0001f);
     }
     layer = (mdxMaterialLayer_t){ .blendMode = BLEND_MODE_MODULATE, .staticAlpha = 1.0f, .transformId = UINT32_MAX };

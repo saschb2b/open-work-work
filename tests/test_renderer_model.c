@@ -7129,7 +7129,7 @@ TEST(renderer_shader, shadow_receiver_contract) {
     T_NOT_NULL(strstr(shader_src, "float visible = u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0;"));
     T_NOT_NULL(strstr(shader_src, "enh_lighting(bump, v_worldPos, visible)"));
     T_NOT_NULL(strstr(shader_src, "lobe = level * pow(lobe / level, ENH_KEY_CONTRAST) * shadow;"));
-    T_NOT_NULL(strstr(shader_src, "if (u_alphaKey && col.a < u_alphaCutoff) discard;"));
+    T_NOT_NULL(strstr(shader_src, "    if (col.a < u_alphaCutoff) discard;"));
     T_NULL(strstr(shader_src, "textureSize")); /* GLSL 1.20 has none; the texel is SHADOW_TEXSIZE */
 
     /* Terrain: the same receiver, plus classic mode's baked map on the same sampler. */

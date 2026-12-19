@@ -304,7 +304,6 @@ typedef struct modelState_s {
     int texture;
     int shadowmap;
     int fogOfWar;
-    float layerAlpha;
     vec4_t geosetColor;
     float boundary; /* BoundaryObject's weight, R_W3BoundaryObject: 1 draws this entity black where visible */
     mat3_t uvMatrix;

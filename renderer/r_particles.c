@@ -304,14 +304,13 @@ static const shader_desc_t sd_particle = {
         "  col.rgb = apply_fow_object(col.rgb, texture(u_fogOfWar, v_texcoord2).r, 0.0);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
+        "#ifdef BZ_USE_MSAA\n"
         "  if (u_alphaKey) {\n"
-        "#ifndef BZ_USE_MSAA\n"
-        "    if (col.a < u_alphaCutoff) discard;\n"
-        "#else\n"
         "    float edge = max(fwidth(col.a), 1.0 / 255.0);\n"
         "    col.a = smoothstep(u_alphaCutoff - edge, u_alphaCutoff + edge, col.a);\n"
+        "  } else\n"
         "#endif\n"
-        "  }\n"
+        "  if (col.a < u_alphaCutoff) discard;\n"
         "  return col;\n"
         "}\n",
 };
@@ -514,7 +513,9 @@ static void R_DrawParticleBatch(particleBatch_t const *batch, texture_t const **
     }
     R_ActiveTexture(GL_TEXTURE0);
     particles_resources.shader.state.alphaKey = blend_mode == BLEND_MODE_ALPHAKEY;
-    particles_resources.shader.state.alphaCutoff = 0.5f;
+    /* Fix (#3162): alpha key kept texels from 128 on and the other modes all of them, so modulated smoke darkened a
+     * whole square where 1.29.2 leaves its transparent texels out. */
+    particles_resources.shader.state.alphaCutoff = R_AlphaCutoff(blend_mode);
     /* Smoke, dust and blood take the scene's light; additive and modulated effects (fire, magic) glow as authored. */
     particles_resources.shader.state.lit = blend_mode == BLEND_MODE_BLEND || blend_mode == BLEND_MODE_NONE ||
         blend_mode == BLEND_MODE_ALPHAKEY;
@@ -525,12 +526,7 @@ static void R_DrawParticleBatch(particleBatch_t const *batch, texture_t const **
         R_Call(glDisable, GL_BLEND);
         R_Call(glDepthMask, GL_TRUE);
         R_Call(glBlendFunc, GL_ONE, GL_ZERO);
-    } else if (blend_mode == BLEND_MODE_ALPHAKEY) {
-        /* Alpha-key particles must not inherit additive state from an earlier batch. */
-        R_Call(glDisable, GL_BLEND);
-        R_Call(glDepthMask, GL_TRUE);
-        R_Call(glBlendFunc, GL_ONE, GL_ZERO);
-    } else {
+    } else if (blend_mode != BLEND_MODE_ALPHAKEY) {
         R_Call(glEnable, GL_BLEND);
         R_Call(glDepthMask, GL_FALSE);
         switch (blend_mode) {

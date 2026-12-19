@@ -1,18 +1,18 @@
 /*
  * test_mdx_layer_alpha.inc - included by test_mdx_geoset.c, whose translation unit holds the geoset and instance
- * draw paths' statics. How much of a layer's colour reaches the frame at layer alpha `a` (#959): Blend and Add Alpha
- * weigh the colour by the source alpha in the blend (GL_SRC_ALPHA), Additive (GL_ONE, GL_ONE) does not, and each must
- * come to `a` once. Circle of Power's rune star is an Add Alpha layer whose KMTA runs from 0.45 down to 0.13; 1.29.2
- * shows it plainly at 0.13, ours added 0.13 squared of its colour and showed a faint haze.
+ * draw paths' statics. A layer's alpha goes into the alpha of what it draws and nowhere else (#959, #3162,
+ * tools/parity/probes/alpha-cuts.py): the blend of Blend, Additive and AddAlpha weighs the colour by it once, and None
+ * and the modulating modes look the same at any layer alpha. Circle of Power's rune star is an Add Alpha layer whose KMTA
+ * runs from 0.45 down to 0.13; 1.29.2 shows it plainly at 0.13, ours added 0.13 squared of its colour. A modulating
+ * layer at 0.5 darkened the ground twice as much as in 1.29.2.
  */
+static BLEND_MODE const test_layer_modes[] = { BLEND_MODE_NONE, BLEND_MODE_ALPHAKEY, BLEND_MODE_BLEND, BLEND_MODE_ADD,
+                                               BLEND_MODE_ADDALPHA, BLEND_MODE_MODULATE, BLEND_MODE_MODULATE_2X };
+static cstring_t const test_layer_blends[] = { "GL_ONE, GL_ZERO", NULL, "GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA",
+                                               "GL_SRC_ALPHA, GL_ONE", "GL_SRC_ALPHA, GL_ONE", "GL_DST_COLOR, GL_ZERO",
+                                               "GL_DST_COLOR, GL_SRC_COLOR" }; /* alpha key's is R_SetAlphaKeyState's */
 
-/* What the blend adds of the texture's colour, the shader having multiplied colour and alpha by `color` and `fade`. */
-static float test_layer_weight(BLEND_MODE mode, vec4_t color, float fade) {
-    return mode == BLEND_MODE_ADD ? color.x * fade : color.x * fade * color.w * fade;
-}
-
-TEST(mdx_geoset, layer_alpha_weighs_the_colour_once) {
-    BLEND_MODE const modes[] = { BLEND_MODE_ADDALPHA, BLEND_MODE_BLEND, BLEND_MODE_ADD };
+TEST(mdx_geoset, layer_alpha_goes_into_the_alpha_alone) {
     mdxTexture_t texture = { 0 };
     modelProg_t shader = { 0 };
     uint32_t vao = 1;
@@ -22,8 +22,8 @@ TEST(mdx_geoset, layer_alpha_weighs_the_colour_once) {
     mdxModel_t model = { .materials = &material, .geosets = &geoset, .textures = &texture, .num_textures = 1 };
 
     mdlx.shader = &shader; tr.render_phase = RENDER_PHASE_SOLID; /* the alpha pass draws the same layers, later */
-    FOR_LOOP(i, sizeof(modes) / sizeof(*modes)) {
-        layer = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 0.13f, .transformId = UINT32_MAX };
+    FOR_LOOP(i, sizeof(test_layer_modes) / sizeof(*test_layer_modes)) {
+        layer = (mdxMaterialLayer_t){ .blendMode = test_layer_modes[i], .staticAlpha = 0.13f, .transformId = UINT32_MAX };
         material = (mdxMaterial_t){ .layers = &layer, .num_layers = 1 };
         geoset = (mdxGeoset_t){ .material = &material, .num_triangles = 3, .num_texcoordChannels = 1, .vaos = &vao,
                                 .vaos_count = 1 };
@@ -31,14 +31,17 @@ TEST(mdx_geoset, layer_alpha_weighs_the_colour_once) {
         MDLX_RenderGeoset(&(mdxGeosetDraw_t){ .model = &model, .geoset = &geoset, .material = &material,
                                               .tint = { 1, 1, 1, 1 } });
         T_EQ(draw_count, 1u);
-        T_FEQ(test_layer_weight(modes[i], shader.state.geosetColor, shader.state.layerAlpha), 0.13f, 0.0001f);
+        T_FEQ(shader.state.geosetColor.x, 1.0f, 0.0001f);
+        T_FEQ(shader.state.geosetColor.w, 0.13f, 0.0001f);
+        if (test_layer_blends[i]) T_STREQ(test_blend, test_layer_blends[i]);
+        T_FEQ(shader.state.alphaCutoff, R_AlphaCutoff(test_layer_modes[i]), 0);
     }
     mdlx.shader = NULL;
 }
 
-/* The instanced path folds the layer alpha into each record's colour; the shader's u_layerAlpha stays 1 there. */
-TEST(mdx_instance, layer_alpha_weighs_the_colour_once) {
-    BLEND_MODE const modes[] = { BLEND_MODE_ADDALPHA, BLEND_MODE_BLEND, BLEND_MODE_ADD };
+/* The instanced path folds it into each record's colour. */
+TEST(mdx_instance, layer_alpha_goes_into_the_alpha_alone) {
+    BLEND_MODE const modes[] = { BLEND_MODE_BLEND, BLEND_MODE_ADD, BLEND_MODE_ADDALPHA, BLEND_MODE_MODULATE };
     static testCrowdModel_t t;
     static renderEntity_t entity;
     ri.MemAlloc = test_mem_alloc; ri.MemFree = test_mem_free;
@@ -55,9 +58,29 @@ TEST(mdx_instance, layer_alpha_weighs_the_colour_once) {
         T_ASSERT(test_crowd_submit(&entity, &t.model));
         T_EQ(MDLX_InstanceStats().records, 1u);
         test_alpha_flush();
-        T_FEQ(test_layer_weight(modes[i], inst.texels[inst.count - MDX_INSTANCE_RECORD_TEXELS], 1.0f), 0.13f, 0.0001f);
+        T_FEQ(inst.texels[inst.count - MDX_INSTANCE_RECORD_TEXELS].x, 1.0f, 0.0001f);
+        T_FEQ(inst.texels[inst.count - MDX_INSTANCE_RECORD_TEXELS].w, 0.13f, 0.0001f);
         MDLX_InstanceEnd();
         MDLX_InstanceShutdown();
     }
     tr.render_phase = RENDER_PHASE_SOLID;
+}
+
+/* A ribbon's picture does not move with the texture animation of the layer drawn before it (#3162). */
+TEST(mdx_geoset, a_ribbon_has_no_texture_matrix_of_another) {
+    modelProg_t shader = { .state.uvMatrix = { .v = { 2, 0, 0, 0, 2, 0, 0.4f, 0.4f, 1 } } };
+    mat3_t const still = { .v = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } };
+    mdxTexture_t texture = { 0 };
+    mdxMaterialLayer_t layer = { .blendMode = BLEND_MODE_ADD };
+    mdxMaterial_t material = { .layers = &layer, .num_layers = 1 };
+    mdxModel_t model = { .textures = &texture, .num_textures = 1 };
+    vertex_t verts[6] = { 0 };
+
+    mdlx.shader = &shader; tr.render_phase = RENDER_PHASE_ALPHA;
+    draw_count = 0;
+    MDLX_DrawRibbonVerts(&model, verts, 6, &material, 0);
+    T_EQ(draw_count, 1u);
+    T_EQ(memcmp(&shader.state.uvMatrix, &still, sizeof(still)), 0);
+    T_FEQ(shader.state.alphaCutoff, ALPHA_CUT_BLEND, 0);
+    mdlx.shader = NULL; tr.render_phase = RENDER_PHASE_SOLID;
 }

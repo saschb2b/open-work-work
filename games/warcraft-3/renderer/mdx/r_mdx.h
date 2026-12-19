@@ -740,7 +740,6 @@ typedef struct mdxLayerDraw_s {
     mdxGeoset_t const *geoset;
     texture_t const *texture;
     vec4_t color; /* u_geosetColor */
-    float alpha; /* u_layerAlpha */
     mat3_t uv;
     uint32_t vao;
 } mdxLayerDraw_t;
@@ -766,13 +765,6 @@ bool MDLX_IsBlendedLayer(mdxMaterialLayer_t const *layer);
  * left that texture for the alpha pass, so water and smoke before a unit went under its skin. */
 static inline bool MDLX_IsBlendedMaterial(mdxMaterial_t const *material) {
     return material && material->num_layers > 0 && material->layers[0].blendMode >= BLEND_MODE_BLEND;
-}
-/* The share of a layer's alpha its colour takes. Blend and Add Alpha weigh the colour by the source alpha in the
- * blend itself (GL_SRC_ALPHA, MDLX_SetLayerBlend), so their colour keeps 1 and only the alpha fades; fading both
- * squared the layer alpha, and Circle of Power's Add Alpha rune star at KMTA 0.13 added 0.13 squared of its colour
- * where 1.29.2 shows it plainly (#959). The other modes have no source alpha in their blend: the colour fades. */
-static inline float MDLX_LayerColorFade(BLEND_MODE mode, float alpha) {
-    return mode == BLEND_MODE_BLEND || mode == BLEND_MODE_ADDALPHA ? 1.0f : alpha;
 }
 vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);
 bool MDLX_IsGeosetVisible(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);
