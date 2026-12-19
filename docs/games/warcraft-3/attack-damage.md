@@ -911,7 +911,8 @@ python3 tools/oww.py parity attack-tree-group
 
 `G_ScriptDamageAmount` (`s_attack.c`) is what a trigger's damage takes from a unit. It follows 1.29.2's unit damage
 method (`CUnit` vtable `+0x120`, `0x6677c0`; the native is `0x4aef70`). The native refuses an attack type above 7
-and returns true otherwise, even when the hit does nothing. A null `attacktype`/`damagetype` handle reads as 0.
+and returns true otherwise, even when [the hit does nothing](#hits-for-nothing). A null `attacktype`/`damagetype` handle
+reads as 0.
 
 common.j's attack types are not `attackType_t`: `ATTACK_TYPE_NORMAL` (0) is the spells row, `MELEE` (1) the
 ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no name and uses the None row.
@@ -950,12 +951,44 @@ ends. Here a thinker edict with a `damagePoint_t` record waits until `fire_ms`; 
 the damage without a source. `wc3_script_damage.unit_damage_point_*` and `wc3_save.unit_damage_point_delay_round_trips`
 cover it.
 
-Not modeled yet (`TODO`/`HACK` at the code): a negative amount with `ATTACK_TYPE_NORMAL` heals in retail and does
-nothing here; retail reads a unit in one flag state (seemingly under construction) as defense type normal without
+Not modeled yet (`TODO` at the code): retail reads a unit in one flag state (seemingly under construction) as defense type normal without
 armor; destructables and items take the amount as given; `UnitDamagePoint`'s `attack`/`ranged` flags, the
 `ranged` flag of `UnitDamageTarget` and the weapon type (impact sound) are unused.
 `wc3_script_damage_reductions.*` covers the shell, Hardened Skin and Defend. `wc3_script_damage.*` (`games/warcraft-3/game/tests/t_script_damage.c`) covers the rules with
 stock values and with non-stock Misc values, in ROC and TFT.
+
+### Hits for nothing
+
+Measured 2026-12-19 in 1.29.2 (`tools/parity/probes/zero-damage.j`, Lost Temple; the source stands 900 away, beyond
+acquisition range). Ours answered false to all of them and did nothing (#2953).
+
+| `UnitDamageTarget` | Answer | `EVENT_UNIT_DAMAGED` | Life |
+|---|---|---|---|
+| 0, with or without the attack flag, weapon or magic types | true | 0 | same |
+| -5 `ATTACK_TYPE_MELEE` | true | 0 | same |
+| -5 `ATTACK_TYPE_NORMAL`, `DAMAGE_TYPE_NORMAL`, armor 2 | true | -4.5 | +4.5 |
+| 40 at an invulnerable unit | true | 0 | same |
+| 0 magic at a Spell Breaker; any amount at a dead unit | true | none | same |
+| 0 at an item or a tree | true | none | same |
+| any, without a source | false | none | same |
+
+A hit that raises the event with 0 is a hit in everything but the damage:
+
+- The unit goes for the source and its friends answer the call for help, also when the unit is invulnerable; a Farm's
+  neighbours come too. A hit by the unit's own player raises the event and nobody answers it.
+- A creep asleep at night wakes. One under the Sleep spell sleeps on (5 damage wakes it).
+- It ends a Healing Salve as 5 damage does, and [alerts the owner](alerts-and-minimap-pings.md#which-damage-alerts).
+- `BlzSetEventDamage(50)` in its event changes nothing.
+
+`script_damage_unit` (`s_attack.c`) does this. The binary (`0x6677c0`) has the same order: a dead or immune unit returns
+first, then come the alert and the answer, then the event with 0 for an amount of 0 or an invulnerable unit, and only
+then armor and the other factors.
+
+`UnitDamagePoint` differs: 5 raises the event with 4.5 as `UnitDamageTarget` does, but 0 does nothing at all, and -5
+gives 5.0 life whatever its types, past armor and without an event, while the unit and its friends go for the source
+all the same (`script_heal_unit`). Whether that one alerts the owner is not measured.
+
+`wc3_script_empty_hit.*` (`games/warcraft-3/game/tests/t_script_empty_hit.c`) covers it.
 
 ## Known Gaps
 

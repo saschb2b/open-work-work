@@ -14,7 +14,7 @@ Spell orders: [What A Script May Aim A Spell At](script-spell-aims.md).
 | an enemy unit or building | attacks | attacks |
 | a Gold Mine or tree for a Peasant, a tree for a Wisp | gathers | gathers |
 | an item for a Hero | picks it up | picks it up |
-| an own unit for a Zeppelin | loads it | loads it |
+| an own unit for a Zeppelin | flies there and [loads it](transport-script-orders.md#smart) | the same |
 | anything for a Barracks | sets the rally point | sets the rally point |
 | an own or friendly unit or building, whole or damaged | walks to it, follows it, repairs it | **refused** |
 | an own Zeppelin or Burrow | boards it | **refused** |
@@ -32,13 +32,16 @@ order at the target's place, with the point event and no target in it. A group i
 
 | Order | Target order at | Point order at the place of |
 | --- | --- | --- |
-| `move` (851986) | any living unit or building, a tree, a crate (it walks there) | an item, a dead unit, the unit itself |
-| `attack` (851983) | a unit, building, item or tree its weapons can hit, own ones too | an invulnerable or dead unit, a Gold Mine, a flyer for a Footman, the unit itself; [trees](attack-damage.md) and [items](item-life.md) it cannot hit |
+| `move` (851986) | any living unit or building, a tree, a crate (it walks there) | an item, a dead unit, a felled tree, the unit itself |
+| `attack` (851983) | a unit, building, item or tree its weapons can hit, own ones too | an invulnerable or dead unit, a Gold Mine, a flyer for a Footman, anything for a Sheep, the unit itself; [trees](attack-damage.md) and [items](item-life.md) it cannot hit |
 | `patrol` (851990) | an own or friendly unit that is no building, invulnerable too | an enemy, any building, a mine, an item, a tree, a crate, a dead unit, the unit itself |
 
-After a point patrol the current order reads 851991 ([order queue](order-queue.md)). Ours refused a `move` at an item, a
-tree or a crate and a `patrol` at an enemy, an item or a tree, followed own buildings on `patrol`, and took an
-invulnerable unit as the target of an `attack`.
+After a point patrol the current order reads 851991 ([order queue](order-queue.md)). One at the unit's own place, as a
+target or as a point, is over at once and reads 0. An enemy the player cannot see (Permanent Invisibility) is a target
+like any other. A Guard Tower attacks what it reaches, a flyer too, and is refused the rest.
+
+Ours refused a `move` at an item, a tree or a crate and a `patrol` at an enemy, an item or a tree, followed own buildings
+on `patrol`, and took an invulnerable unit as the target of an `attack`.
 
 `stop` and `holdposition` with a target are refused.
 

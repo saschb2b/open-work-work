@@ -3011,7 +3011,7 @@ void IN_SelectUp(void) {
             }
             return;
         }
-        if (re.TraceEntity(&cl.viewDef, r.x, r.y, &entnum)) {
+        if (CL_TraceClick(r.x, r.y, &entnum)) {
             bool const same_type_enabled = Cvar_Integer("cl_same_type_select", 0) != 0;
             bool const ctrl_same_type = same_type_enabled && (mods & KMOD_CTRL);
             bool const double_click_same_type = same_type_enabled &&

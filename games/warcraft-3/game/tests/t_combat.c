@@ -3240,18 +3240,21 @@ TEST(wc3_combat, artillery_splash_uses_authored_three_damage_bands) {
     T_FEQ(outside->health.value, 500.0f, 0.001f);
 }
 
-TEST(wc3_combat, researched_meat_wagon_spawns_ten_second_plague_cloud_at_impact) {
+/* #3024: the researched shot leaves a Plague Ward, a unit that infects, not its model alone; 1.29.2 fires no SUMMON for
+ * it (disease-cloud-carrier.j, lane 31). The fixture has no uplg, so a Grunt stands in for the row's UnitID. */
+TEST(wc3_combat, researched_meat_wagon_leaves_a_ten_second_plague_ward_at_impact) {
     static UnitAbilities_t const abilities = { .abilList = "Apts" };
     static UnitWeapons_t const weapons = { .attacksEnabled = 3, .attack1 = { .areaTargets = WC3_TARGET_FLAG_GROUND } };
     static UnitProfile_t const wagon_profile = { .attack = { { .art = "TestUI\\Models\\anim_oneshot.mdx" } } };
-    static char const ward_ui_slk[] =
-        "C;Y1;X1;K\"unitUIID\"\nC;X2;K\"modelScale\"\nC;X3;K\"scale\"\n"
-        "C;Y2;X1;K\"uplg\"\nC;X2;K1.4\nC;X3;K96\n";
-    slkTestData_t *ward_ui_rows = parse_slk_string(ward_ui_slk);
-    slkTestData_t *old_ward_ui_rows;
+    static char const toss_slk[] =
+        "C;Y1;X1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"checkDep\"\nC;X4;K\"levels\"\nC;X5;K\"Dur1\"\nC;X6;K\"UnitID1\"\n"
+        "C;Y2;X1;K\"Apts\"\nC;X2;K\"Apts\"\nC;X3;K1\nC;X4;K1\nC;X5;K10\nC;X6;K\"ogru\"\nE\n";
+    static char const research_slk[] = "C;Y1;X1;K\"upgradeid\"\nC;X2;K\"maxlevel\"\nC;Y2;X1;K\"Rupc\"\nC;X2;K1\nE\n";
+    slkTestData_t *rows[] = { parse_slk_string(toss_slk), parse_slk_string(research_slk) }, *old[2];
+    uint32_t const first_event = level.events.write;
     edict_t *wagon;
     edict_t *target;
-    edict_t *cloud = NULL;
+    edict_t *ward = NULL;
     edict_t *impact_effect = NULL;
     artillery_t profile = { .area_targets = WC3_TARGET_FLAG_GROUND,
                             .targets_allowed = WC3_TARGET_FLAG_GROUND,
@@ -3268,6 +3271,9 @@ TEST(wc3_combat, researched_meat_wagon_spawns_ten_second_plague_cloud_at_impact)
     wagon->data.UnitProfile = &wagon_profile;
     wagon->s.player = 0;
     target->targtype = TARG_GROUND;
+    old[0] = G_SetSLKRows("AbilityData", rows[0]);
+    old[1] = G_SetSLKRows("UpgradeData", rows[1]);
+    T_ASSERT(G_TestPushAbilityConfig("[Apts]\nRequires=Rupc\n[Rupc]\nName=Disease Cloud\n"));
     target->unit_state->defense_type = 7;
     target->unit_state->armor_value = 0.0f;
 
@@ -3280,13 +3286,10 @@ TEST(wc3_combat, researched_meat_wagon_spawns_ten_second_plague_cloud_at_impact)
         T_FEQ(impact_effect->s.origin.x, impact.x, 0.001f);
         T_FEQ(impact_effect->s.origin.y, impact.y, 0.001f);
     }
-    FILTER_EDICTS(effect, effect->inuse && effect->s.model && effect != wagon && effect != target) {
-        if (effect->spawn_time == G_Time() + 10000u) cloud = effect;
-    }
-    T_NULL(cloud);
+    FILTER_EDICTS(unit, unit->inuse && unit->class_id == MAKEFOURCC('o','g','r','u')) ward = unit;
+    T_NULL(ward);
 
     G_SetPlayerTechResearched(&game.clients[0], MAKEFOURCC('R','u','p','c'), 1);
-    old_ward_ui_rows = G_SetSLKRows("UnitUI", ward_ui_rows);
     S_ResolveArtilleryPointHit(wagon, target, &impact, 100, &profile);
     {
         uint32_t impact_effect_count = 0;
@@ -3294,25 +3297,22 @@ TEST(wc3_combat, researched_meat_wagon_spawns_ten_second_plague_cloud_at_impact)
             impact_effect_count++;
         T_EQ(impact_effect_count, 2u);
     }
-    cloud = NULL;
-    FILTER_EDICTS(effect, effect->inuse && effect->s.model && effect != wagon && effect != target) {
-        if (effect->spawn_time == G_Time() + 10000u) { cloud = effect; break; }
+    FILTER_EDICTS(unit, unit->inuse && unit->class_id == MAKEFOURCC('o','g','r','u')) ward = unit;
+    T_NOT_NULL(ward);
+    if (ward) {
+        heroabilitystatus_t const *life = unit_findstatus(ward, MAKEFOURCC('B','p','l','g'));
+        T_ASSERT(Vector2_distance(&ward->s.origin2, &impact) < 100.0f);
+        T_EQ(ward->s.player, 0);
+        T_EQ(ward->summon_ability, MAKEFOURCC('A','p','t','s'));
+        T_NOT_NULL(life);
+        if (life) T_EQ(life->timestamp, G_Time() + 10000u);
+        for (uint32_t i = first_event; i < level.events.write; i++)
+            T_NE(G_QueuedEvent(i)->type, EVENT_PLAYER_UNIT_SUMMON);
     }
-    T_NOT_NULL(cloud);
-    if (cloud) {
-        T_FEQ(cloud->s.origin.x, impact.x, 0.001f);
-        T_FEQ(cloud->s.origin.y, impact.y, 0.001f);
-        T_EQ(cloud->spawn_time, G_Time() + 10000u);
-        T_EQ(cloud->summon_ability, MAKEFOURCC('A','p','t','s'));
-        T_FEQ(cloud->s.scale, 1.4f, 0.001f);
-        T_FEQ(cloud->s.radius, 96.0f * SEL_SCALE / 2.0f, 0.001f);
-    }
-    if (cloud && cloud->inuse) {
-        level.time = cloud->spawn_time;
-        G_EffectThink(cloud);
-        T_ASSERT(!cloud->inuse);
-    }
-    free_slk_rows(G_SetSLKRows("UnitUI", old_ward_ui_rows));
+    G_TestPopAbilityConfig();
+    free_slk_rows(G_SetSLKRows("AbilityData", old[0]));
+    free_slk_rows(G_SetSLKRows("UpgradeData", old[1]));
+    FOR_LOOP(i, 2) { free_slk_rows(old[i]); free_slk_rows(rows[i]); }
 }
 
 /* Warsmash snapshots an ARTILLERY unit target to a point at the damage point.

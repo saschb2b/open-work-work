@@ -731,7 +731,9 @@ _Static_assert(UI_PLAYERSTAT_ENV_PHASE != UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR
 enum {
     CURSOR_INPUT_MINIMAP_POINT = 1u << 0,
     /* This target mode consumes world points even when a scene entity is hit. */
-    CURSOR_INPUT_LOCATION_POINT = 1u << 1
+    CURSOR_INPUT_LOCATION_POINT = 1u << 1,
+    /* This target mode takes scenery (a tree): its click stops there instead of at a unit behind it. */
+    CURSOR_INPUT_SCENERY = 1u << 2
 };
 
 _Static_assert(UI_PLAYERSTAT_CURSOR_FLAGS < MAX_STATS,

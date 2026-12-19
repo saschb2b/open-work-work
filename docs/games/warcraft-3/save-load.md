@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 299 (browser 159) saves a Meat Wagon's plague cloud as a [Plague Ward](disease-cloud.md), a unit with a timed
+life (#3024). It was an effect that counted its own ten seconds, and nothing ends such an effect of an older save any
+more. Regression: `wc3_save.disease_cloud_model_and_ward_round_trip`.
+
 Version 298 (browser 158) saves the trip of each tree in a computer town's
 [woodcutting list](player-ai-gathering.md) (#2725). A refill ranks the survivors by those trips.
 Regression: `wc3_bot_save.a_towns_wood_list_keeps_its_trips`.

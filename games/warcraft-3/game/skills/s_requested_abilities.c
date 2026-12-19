@@ -1937,7 +1937,7 @@ static void doom_tick(edict_t *victim, heroabilitystatus_t *slot) {
         if (damage > 0) {
             /* Doom is a Level 6 Ultimate piercing Spell Immunity, and persists
              * if its original caster has died or been removed. */
-            if (caster) S_SpellDamageUltimate(victim, caster, damage, false);
+            if (caster) S_SpellTickDamage(victim, caster, damage, TICK_ULTIMATE);
             else T_Damage(victim, victim, damage);
         }
         if (M_IsDead(victim) || !slot->level) break;

@@ -562,7 +562,7 @@ void rain_of_fire_burn_think(edict_t *burn) {
         /* Advance before damage: death callbacks can retire this target. */
         burn->resources--;
         burn->freetime += RAIN_FIRE_BURN_TICK_MS;
-        if (burn->damage > 0) S_SpellDamage(target, source, (int)burn->damage);
+        if (burn->damage > 0) S_SpellTickDamage(target, source, (int)burn->damage, TICK_PLAIN);
         if (!burn->inuse) return;
         if (!S_SpellIsAliveTarget(target) ||
             target->spawn_time != G_GetChannel(burn)->target_spawn_time) break;

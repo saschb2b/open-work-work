@@ -9683,11 +9683,14 @@ TEST(wc3_api, dota_unit_damage_target_and_invulnerable) {
         "function main takes nothing returns nothing\n"
         "  local unit a = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
         "  local unit t = CreateUnit(Player(0), 'hfoo', 64.0, 0.0, 0.0)\n"
+        "  local real life = 0.0\n"
         "  call SetWidgetLife(t, 500.0)\n"
         "  call BJassAssert(UnitDamageTarget(a, t, 40.0, true, false, null, null, null), \"damage ok\")\n"
         "  call BJassAssert(GetWidgetLife(t) < 500.0, \"life dropped\")\n"
         "  call SetUnitInvulnerable(t, true)\n"
-        "  call BJassAssert(not UnitDamageTarget(a, t, 40.0, true, false, null, null, null), \"invuln rejected\")\n"
+        "  set life = GetWidgetLife(t)\n"
+        "  call BJassAssert(UnitDamageTarget(a, t, 40.0, true, false, null, null, null), \"1.29.2 answers true (#2953)\")\n"
+        "  call BJassAssert(GetWidgetLife(t) == life, \"the invulnerable unit loses nothing\")\n"
         "endfunction\n"));
     /* Also exercise the C damage path used by the native. */
     T_Damage(target, attacker, 40);

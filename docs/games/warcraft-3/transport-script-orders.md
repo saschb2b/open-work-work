@@ -29,6 +29,13 @@ step stays unchanged. The order frame only records whole ticks, so subframe time
 `S_CargoTryLoad` once it is in reach. A transport that cannot move takes only a unit already in reach, as its button
 does; a Burrow's script load is not measured.
 
+## Smart
+
+`IssueTargetOrder(zeppelin, "smart", unit)` and a group's `smart` with a Zeppelin in it load an own unit as `load` does:
+the order event and the current order read `smart` (851971) until the unit is in, the unit gets its `stop` and
+`undefend`, then the Zeppelin has no order (`group-target-order.j`, row 48). Ours flew there and hovered. 1.29.2 flew up
+to 100 between centres and took the Footman 1.3 s after it got there; ours takes it at Load's reach at once.
+
 ## Unload
 
 `IssueTargetOrder(zeppelin, "unload", unit)` (852047) on a carried unit answers true and fires the transport's event;

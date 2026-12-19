@@ -304,6 +304,15 @@ void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float dura
     FOR_LOOP(i, count) (void)summon_unit(caster, unit_id, i, count, duration);
 }
 
+/* A spawned summon joins its caster's side and the world. */
+static edict_t *summon_enter(edict_t *summon, edict_t *caster, float duration) {
+    summon->owner = caster; G_ActivateUnitFood(summon);
+    if (summon->stand) summon->stand(summon);
+    if (duration > 0.0f) S_SpellApplyTimedLife(summon, 1, duration);
+    G_UnitEnteredWorld(summon);
+    return summon;
+}
+
 /* S_SummonAt's unit without the SUMMON events. 1.29.2 fires none for a Locust, the Pocket Factory or its Clockwerk
  * Goblins (tools/parity/probes/summon-events.j, #1379); the engine fired one for each. */
 static edict_t *summon_quiet_at(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration, bool precise) {
@@ -315,11 +324,7 @@ static edict_t *summon_quiet_at(edict_t *caster, uint32_t unit_id, vec2_t const 
         G_FreeEdict(summon);
         return NULL;
     }
-    summon->owner = caster; G_ActivateUnitFood(summon);
-    if (summon->stand) summon->stand(summon);
-    if (duration > 0.0f) S_SpellApplyTimedLife(summon, 1, duration);
-    G_UnitEnteredWorld(summon);
-    return summon;
+    return summon_enter(summon, caster, duration);
 }
 
 edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
@@ -357,6 +362,13 @@ edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec
 /* S_SummonAbilityAt without the SUMMON events (S_SummonQuietAt). */
 edict_t *S_SummonAbilityQuietAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration) {
     return summon_ability_mark(S_SummonQuietAt(caster, unit_id, loc, duration), code);
+}
+
+/* S_SummonAbilityQuietAt on the very spot, blocked ground or not: 1.29.2 leaves a carrier's Plague Ward exactly where it
+ * died, on a Farm's footprint and beside trees too (tools/parity/probes/disease-cloud-carrier.j). */
+edict_t *S_SummonAbilityOnSpot(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc) {
+    edict_t *summon = caster && unit_id ? SP_SpawnAtLocation(unit_id, caster->s.player, loc) : NULL;
+    return summon ? summon_ability_mark(summon_enter(summon, caster, 0.0f), code) : NULL;
 }
 
 /* Common Object Editor summon contract used by simple campaign/requested
