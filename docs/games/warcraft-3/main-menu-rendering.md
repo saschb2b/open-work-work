@@ -248,7 +248,8 @@ the frame and the clear colour showed through the waves at 2560x1440.
 Evidence: retail 1.29.2 captures of both main menus (TFT at 2560x1440 and 1024x768, RoC at 4:3) against our shots
 on the same grid, within a few pixels. `mdxtool --dump-all <model>` prints a camera's eye and target keytracks per
 sequence when they are animated. The regression is `mdx_ui.model_camera_vertical_fov_is_three_fifths_of_authored_fov`
-(`make test-mdx-ui`). The change applies to every MDX camera view: portraits, glue backgrounds, campaign backdrops.
+(`make test-mdx-ui`). It applies to glue backgrounds and campaign backdrops. A portrait
+spreads the angle over its own rectangle's diagonal instead ([portrait framing](unit-portraits.md#portrait-framing)).
 
 The [UI canvas](../../architecture/ui-canvas.md#glue-screens-fill-the-window) places panels at the window edges.
 The background initially widens with the window. At 32:9 the left edge of the TFT sea exposes a black wedge.

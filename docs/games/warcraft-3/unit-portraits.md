@@ -48,6 +48,35 @@ To repeat it, pack the probe onto a flat map with `maptool -script`, make `h000`
 `STEP_SHOTS=shots STEP_READY=portrait-light-ready.txt STEP_SECONDS=3 STEP_COUNT=14 tools/oww.py retail` with
 `tools/parity/probes/step-shots-driver.py`, as for [portrait hit points](portrait-hit-points.md#how-it-was-measured).
 
+## Portrait framing
+
+Measured 2026-12-19 ([#2895](https://github.com/saschb2b/open-work-work/issues/2895)) with
+`tools/parity/probes/portrait-frame.j` and the models `portrait-frame.py` builds: a white square of known size before a
+green one, seen by cameras of 20 to 120 degrees. With empty console art the whole green rectangle shows.
+
+| Screen | 1.29.2's rectangle | Focal length at 34.4 degrees: 1.29.2 | Ours | Ours before |
+| --- | --- | ---: | ---: | ---: |
+| 1024x768 | (265,620) to (380,729) | 260.2 | 259.2 | 295.9 |
+| 1600x1200 | (414,968) to (594,1139) | 407.5 | 406.5 | 470.7 |
+| 1920x1080 | (613,871) to (775,1025) | 367.1 | 364.7 | 423.5 |
+
+- **Rectangle:** x 0.207, y 0.484, 0.090 wide and 0.0855 high in UI units (`WC3_HUD_PORTRAIT_*`). The console art
+  covers its sides and top corners.
+- **Field of view:** `FieldOfView` spans the diagonal of the portrait's own rectangle, so the vertical angle is
+  `FieldOfView * height / diagonal`. All seven cameras fit it to 0.2 %. `R_GetModelCameraMatrix` uses it for
+  `RDF_PORTRAIT` views. Menu scenes keep the 3/5 of a 4:3 frame
+  ([camera field of view](main-menu-rendering.md#camera-field-of-view-issue-41)).
+- **Transmissions:** the speaker's portrait follows the same rule, in the console's rectangle with the interface shown
+  and in the cinematic panel's square (share 0.707, measured 0.705) with it hidden.
+
+Our rectangle lands up to 2 pixels off, because `R_SetupViewport` cuts fractions where 1.29.2 rounds.
+
+To repeat it: `portrait-frame.py build DIR`, pack the probe with `maptool -script`, make `h000` to `h006` from `hwtw`
+with `maptool -objects` and `umdl` `war3mapImported\p0.mdx` to `p6.mdx`, and import the models, `white.blp` and
+`green.blp` there with `maptool -imports`. For the rectangle also import `clear.blp` as
+`UI\Console\Human\HumanUITile01.blp` to `06` and `HumanUIPortraitMask.blp`. Run it as the light probe above with
+`STEP_READY=portrait-frame-ready.txt STEP_COUNT=10`, then `portrait-frame.py measure` on the first seven shots.
+
 ## Implementation contracts
 
 - **Companion path and scope (`client/cl_configstrings.c`, `server/sv_main.c`):** `SV_ModelIndex` normalizes both

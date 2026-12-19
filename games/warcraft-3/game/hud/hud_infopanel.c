@@ -8,6 +8,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_portrait.h"
 #include "hud_unit_art.h"
 #include "hud_ship.h"
 #include "upkeep_notice.h"
