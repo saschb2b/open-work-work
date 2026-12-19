@@ -13,6 +13,7 @@
 #include "skills/s_skills.h"
 #include "script_order.h"
 #include "jass/jass.h"
+#include "script/event_filters.h"
 
 /* A listener can use another item, but cannot spend the one it is currently inspecting. */
 typedef struct drink_s {
@@ -32,7 +33,7 @@ static void drink_event(edict_t *unit, edict_t *subject, EVENTTYPE type, uint32_
         if (!unit->inuse || unit->serial != serial) break;
         if (!reg->inuse || reg->type != type || reg->subject != subject) continue;
         if (reg->subject_spawn_tracked && reg->subject_spawn_time != subject->spawn_time) continue;
-        jass_calltriggerevent_now(level.vm, reg->trigger, &event);
+        if (G_EventFilterPasses(reg, &event)) jass_calltriggerevent_now(level.vm, reg->trigger, &event);
     }
 }
 

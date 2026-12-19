@@ -1,6 +1,7 @@
 #include "../g_local.h"
 #include "jass/jass.h"
 #include "construction_events.h"
+#include "event_filters.h"
 #include "units/construction_finish.h"
 
 /* Construction needs live state between its two scopes. Keep the existing event queue and its ordinals
@@ -28,7 +29,7 @@ static void construction_event(gameEvent_t const *event, edict_t *subject, uint3
             !G_EventSubjectIsCurrent(registration)) continue;
         gameEvent_t context = *event;
         if (context.source && !G_ConstructionEntityCurrent(context.source, source_serial)) context.source = NULL;
-        jass_calltriggerevent_now(level.vm, registration->trigger, &context);
+        if (G_EventFilterPasses(registration, &context)) jass_calltriggerevent_now(level.vm, registration->trigger, &context);
     }
     if (refs != local) gi.MemFree(refs);
 }
