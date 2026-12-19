@@ -2,8 +2,8 @@
  * issue-order-events probe (Lost Temple) logged each order's trigger between the line before the call and the line
  * after it, for IssueImmediateOrder(ById), IssuePointOrder(ById, Loc), IssueTargetOrder and the three Group orders.
  * Ours queued the events for the frame's pass, so the script's following lines ran first. The fixture's units cannot
- * attack, so the target orders here are a Paladin's smart follow of a Footman (t_order_target_item.c); retail's probe
- * attacked. */
+ * attack, so the target orders here are a Paladin's smart follow of a Footman (t_order_target_item.c) and, as 1.29.2 refuses
+ * a group that smart (#3037), its group's move on him; retail's probe attacked. */
 #ifdef BZ_TESTS
 #include "test.h"
 #include "t_utils.h"
@@ -53,10 +53,10 @@ TEST(wc3_issue_order_events_now, script_order_triggers_run_inside_the_native) {
         "  call Back(IssueTargetOrder(foot, \"smart\", foe))\n"
         "  call Back(GroupImmediateOrder(g, \"stop\"))\n"
         "  call Back(GroupPointOrder(g, \"move\", -200., -300.))\n"
-        "  call Back(GroupTargetOrder(g, \"smart\", foe))\n"
+        "  call Back(GroupTargetOrder(g, \"move\", foe))\n"
         "endfunction\n"
         "function Check takes nothing returns nothing\n"
-        "  local string want = \"851972 | 851993 | 851986 | 851986 | 851986 | 851971 | 851972 | 851986 | 851971 | \"\n"
+        "  local string want = \"851972 | 851993 | 851986 | 851986 | 851986 | 851971 | 851972 | 851986 | 851986 | \"\n"
         "  call BJassAssert(log == want, \"[\" + log + \"]\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"

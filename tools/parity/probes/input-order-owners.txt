@@ -1,0 +1,16 @@
+# Clicks on an unplayed slot's units and on units an order cannot take (input-order-owners.j), 1024x768.
+wait 2
+console s1; wait 1.2; shot s1; rclick 602 295; wait 3
+console s2; wait 1.2; rclick 693 300; wait 3
+console s3; wait 1.2; key p; wait 0.3; click 602 295; wait 2.7
+console s4; wait 1.2; rclick 602 295; wait 3
+console s5; wait 1.2; rclick 602 295; wait 0.3; shot s5; wait 2.7
+console s6; wait 1.2; key a; wait 0.3; click 602 295; wait 0.3; shot s6; wait 2.4
+console s7; wait 1.2; key a; wait 0.3; click 693 300; wait 0.3; shot s7; wait 2.4
+console s8; wait 1.2; rclick 602 230; wait 0.3; shot s8; wait 2.7
+console s9; wait 1.2; key a; wait 0.3; click 602 230; wait 0.3; shot s9; wait 2.4
+console s10; wait 1.2; rclick 693 300; wait 3
+console s11; wait 1.2; rclick 602 295; wait 3
+console s12; wait 1.2; key a; wait 0.3; click 602 295; wait 0.3; shot s12; wait 2.4
+console s13; wait 1.2; rclick 693 300; wait 3
+wait 1

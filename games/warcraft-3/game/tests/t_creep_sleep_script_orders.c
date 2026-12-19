@@ -15,6 +15,7 @@ typedef struct {
     slkTestData_t *rows, *old_rows;
     UnitData_t *unit_data;
     bool old_can_sleep;
+    float old_cast_point;
     edict_t *creep, *target;
 } csoWorld_t;
 
@@ -29,6 +30,8 @@ static csoWorld_t cso_begin(float hour, float gap) {
     world.unit_data = (UnitData_t *)G_UnitData(BZ_WC3_UNIT_PEASANT);
     world.old_can_sleep = world.unit_data->canSleep;
     world.unit_data->canSleep = true;
+    world.old_cast_point = world.unit_data->castPoint;
+    world.unit_data->castPoint = 0.5f; /* a cast point: a cast over at once ends its order inside the call (#3065) */
     world.rows = parse_slk_string(cso_abilities);
     world.old_rows = G_SetSLKRows("AbilityData", world.rows);
     T_ASSERT(G_TestPushAbilityConfig("[ACsw]\nOrder=slow\n"));
@@ -47,6 +50,7 @@ static csoWorld_t cso_begin(float hour, float gap) {
 
 static void cso_end(csoWorld_t *world) {
     world->unit_data->canSleep = world->old_can_sleep;
+    world->unit_data->castPoint = world->old_cast_point;
     G_TestPopAbilityConfig();
     G_SetSLKRows("AbilityData", world->old_rows);
     free_slk_rows(world->rows);

@@ -32,6 +32,7 @@ typedef struct { slkTestData_t *rows, *old; edict_t *creep, *foe; } ctoWorld_t;
 /* A Neutral Hostile creep with Creep Slow and player 0's paused Footman `gap` south of it, the fog computed once. */
 static ctoWorld_t cto_begin(float gap) {
     static UnitAbilities_t spells = { .abilList = "ACsw" };
+    static UnitData_t const data = { .castPoint = 0.5f }; /* a cast point: a cast over at once ends its order inside the call (#3065) */
     ctoWorld_t w = { parse_slk_string(cto_abilities) };
     w.old = G_SetSLKRows("AbilityData", w.rows);
     T_ASSERT(G_TestPushAbilityConfig(cto_profile));
@@ -48,6 +49,7 @@ static ctoWorld_t cto_begin(float gap) {
         *(i ? &w.foe : &w.creep) = unit;
     }
     w.creep->data.UnitAbilities = &spells;
+    w.creep->data.UnitData = &data;
     w.creep->mana.value = w.creep->mana.max_value = 500;
     G_PauseUnit(w.foe, true);
     G_FowInit();

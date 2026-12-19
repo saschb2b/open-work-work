@@ -86,8 +86,8 @@ the spell effects and the buff 1.5 s later:
 The range query of `CAbilityForceOfNature` crashed this probe here: the number sits in the call's target field and was
 read as a target. Only a validation or an execution carries one.
 
-Still different here: a point ability refuses a script's order on a unit, which 1.29.2 casts at that unit's place, and
-the stock `ANse` on a unit takes no order at all.
+A script's order of a point ability on a unit goes to that unit's place here too
+([what a script may aim a spell at](script-spell-aims.md)).
 
 ## Tests
 

@@ -148,6 +148,9 @@ order native hands its order to `S_CastOrderedNoTargetSpell`, and `spell_cast_be
 cast is accepted, before CHANNEL, the place where a computer's own cast publishes its order (#872). A refused cast
 publishes nothing. Test: `tools/oww.py test wc3-engine 'wc3_instant_cast_order_event.*'`.
 
+A spell's target and point orders come first too, also when the caster walks into range (`spell-order-forms.j`,
+#3065): `S_IssueSpellOrder` hands the order to the cast, and `spell_publish_issued` publishes it.
+
 ## Known limitations
 
 - A right click on an item by a unit without an inventory raises `smart` with the item in 1.29.2 and leaves the unit
@@ -167,4 +170,4 @@ publishes nothing. Test: `tools/oww.py test wc3-engine 'wc3_instant_cast_order_e
 
 ## JASS spell orders
 
-`IssueImmediateOrder`, `IssuePointOrder`, and `IssueTargetOrder` now resolve stock spell order names against abilities actually owned by the caster and dispatch through the existing spell pipeline. The corresponding `Issue*OrderById` natives convert canonical Warcraft order IDs through the same table. Point casts currently require the requested point to be in authored cast range; unit-target casts may use the existing walk-into-range behavior. Toggle/autocast semantics are intentionally not synthesized through one-shot spell casting.
+`IssueImmediateOrder`, `IssuePointOrder`, and `IssueTargetOrder` now resolve stock spell order names against abilities actually owned by the caster and dispatch through the existing spell pipeline. The corresponding `Issue*OrderById` natives convert canonical Warcraft order IDs through the same table. A cast out of range walks there first. What each form of a spell takes, and the point order a target order on a point spell becomes, is in [What A Script May Aim A Spell At](script-spell-aims.md). Toggle/autocast semantics are intentionally not synthesized through one-shot spell casting.

@@ -11,7 +11,7 @@
 #include "g_local.h"
 
 /* One order: its name, its id and, for a spell order the engine casts through ability_t, the stock ability that
- * owns it (unit_spell_code_for_order resolves a unit's concrete alias from it; 0 for every other order, whose spell
+ * owns it (G_UnitSpellForOrder resolves a unit's concrete alias from it; 0 for every other order, whose spell
  * answers it through its profile Order, S_AbilityOrder). Cold Arrows' three rows name AHca, the AbilityData code of
  * AHca, ACcw and ANfa, whose profiles name no order: retail binds them to the class, and S_ToggleOrder and
  * S_ArrowTargetOrder read them from here (target, on, off; issue #510). The creeps' Heal (Anhe, Anh1, Anh2) is bound
@@ -28,7 +28,9 @@
  * "ancestralspirit" at a unit stays refused, as in 1.29.2 (tools/parity/probes/ancestral-spirit-orders.j). Devour
  * Magic (Advm) is bound to "devourmagic": its profile names no Order, and 1.29.2 took a script's "devourmagic" at a
  * unit (#1741, unit-buff-timers-3.j). Kaboom! (Asds) is bound to its three: its profile names the cast alone, and
- * 1.29.2 switched the autocast on for "selfdestructon" (#2915, kaboom-targets.j). A name
+ * 1.29.2 switched the autocast on for "selfdestructon" (#2915, kaboom-targets.j). Breath of Frost (ACbf) is bound to
+ * "breathoffrost": its profile names "breathoffire", which 1.29.2 refuses for it. The Rune of Shielding's spell (ANse)
+ * is bound to "spellshieldaoe", its id: its profile names no Order (#3065, spell-order-targets.j). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -331,7 +333,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "carrionscarabsinstant", 852554, 0 },
     { "impale", 852555, MAKEFOURCC('A','U','i','m') },
     { "locustswarm", 852556, MAKEFOURCC('A','U','l','s') },
-    { "breathoffrost", 852560, 0 },
+    { "breathoffrost", 852560, MAKEFOURCC('A','C','b','f') },
     { "frenzy", 852561, 0 },
     { "frenzyon", 852562, 0 },
     { "frenzyoff", 852563, 0 },
@@ -342,7 +344,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "sanctuary", 852569, 0 },
     { "shadowsight", 852570, 0 },
     { "spellshield", 852571, 0 },
-    { "spellshieldaoe", 852572, 0 },
+    { "spellshieldaoe", 852572, MAKEFOURCC('A','N','s','e') },
     { "spirittroll", 852573, 0 },
     { "steal", 852574, 0 },
     { "attributemodskill", 852576, 0 },

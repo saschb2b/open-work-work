@@ -44,6 +44,9 @@ packed with `maptool -newmap`, `-objects`, and `-script` plus an interactive `--
   - Self-targeting `AHmt` skips the caster and snaps to the nearest other valid unit within 1000
     units. Direct clicks on enemy or flying units are rejected; flying (`TARG_AIR`) destinations
     are rejected even when a custom `w3a` alias sets `targs=air,vuln,invu,player`.
+  - A creep or another neutral unit is no destination although `targs` names `neutral`: with no own
+    unit near, 1.29.2 refuses a neutral Footman by order and at a point (`mass-teleport-aims.j`, #3065).
+    #1710 had read the opposite from `hero-effects-human.j`, where an own unit stood near the creep.
   - Perishable `AImt` items also consume their charge only on completion (cancelled channels keep
     the charge).
 - **Staff of Preservation (`spre` / `ANpr`) and Staff of Sanctuary (`ssan` / `ANsa`)**:

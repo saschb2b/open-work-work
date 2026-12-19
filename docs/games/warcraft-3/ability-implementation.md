@@ -120,13 +120,12 @@ Minimum coverage, taken from the brief:
   or a live `edict->think` round-trip).
 
 For enemy targeting tests, mark both players `kPlayerTypeHuman` and clear
-their passive alliance. `S_SpellIsEnemy` checks alliances even for empty slots.
+their passive alliance. `S_SpellIsEnemy` and `S_SpellIsFriend` check alliances even for empty slots.
 The `neutral` token separately accepts Neutral Hostile and Neutral Passive
 without requiring a map player row, plus slots marked `kPlayerTypeNeutral`.
-In round 5 of `tools/parity/probes/hero-effects-human.j`, 1.29.2 accepts a
-Neutral Hostile Footman as a Mass Teleport destination. The TFT `AHmt` row
-includes `neutral` and excludes `enemy`, so an ordinary enemy still fails
-(`wc3_mass_teleport.neutral_hostile_destination`).
+Mass Teleport is an exception: its TFT row includes `neutral`, yet 1.29.2 takes
+no neutral unit as a destination
+([destinations](mass-teleport-channel-cleanup.md)).
 
 If edicts point at `UnitBalance` / `UnitData` stored in the fixture, fill the
 caller in place (`void setup(FIX *fix)`). Do not return the fixture by value

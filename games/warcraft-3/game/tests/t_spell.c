@@ -8546,12 +8546,14 @@ TEST(wc3_spell, target_order_name_routes_chain_lightning_through_spell_pipeline)
     T_FEQ(target->health.value, 400.0f, 0.001f);
     T_FEQ(caster->mana.value, 225.0f, 0.001f);
     T_EQ(G_GetIssuedOrderId(caster), 852119);
-    /* SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect (issue #595). */
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
-    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[5].type, EVENT_UNIT_SPELL_EFFECT);
-    T_EQ((uint32_t)level.events.queue[4].value, MAKEFOURCC('A','O','c','l'));
-    T_ASSERT(level.events.queue[4].source == target);
+    /* The issued order (#3065), SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect
+     * (issue #595). */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER);
+    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[7].type, EVENT_UNIT_SPELL_EFFECT);
+    T_EQ((uint32_t)level.events.queue[6].value, MAKEFOURCC('A','O','c','l'));
+    T_ASSERT(level.events.queue[6].source == target);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -8585,14 +8587,16 @@ TEST(wc3_spell, point_order_name_routes_blink_and_carries_spell_point) {
     T_FEQ(caster->s.origin.x, point.x, 0.001f);
     T_FEQ(caster->s.origin.y, point.y, 0.001f);
     T_EQ(G_GetIssuedOrderId(caster), 852525);
-    /* SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect (issue #595). */
-    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
-    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[5].type, EVENT_UNIT_SPELL_EFFECT);
-    T_ASSERT(level.events.queue[4].has_point);
-    T_FEQ(level.events.queue[4].point.x, point.x, 0.001f);
-    T_FEQ(level.events.queue[4].point.y, point.y, 0.001f);
-    T_EQ((uint32_t)level.events.queue[0].value, MAKEFOURCC('A','E','b','l'));
+    /* The issued order (#3065), SPELL_CHANNEL and SPELL_CAST, each player form then unit form, come before the effect
+     * (issue #595). */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER);
+    T_EQ(level.events.queue[2].type, EVENT_PLAYER_UNIT_SPELL_CHANNEL);
+    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[7].type, EVENT_UNIT_SPELL_EFFECT);
+    T_ASSERT(level.events.queue[6].has_point);
+    T_FEQ(level.events.queue[6].point.x, point.x, 0.001f);
+    T_FEQ(level.events.queue[6].point.y, point.y, 0.001f);
+    T_EQ((uint32_t)level.events.queue[2].value, MAKEFOURCC('A','E','b','l'));
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -10076,7 +10080,8 @@ TEST(wc3_spell, frenzy_unholy_frenzy_curse_use_authored_status_and_bonus_values)
 	T_EQ(fzy.ability->proc, CAbilityFrenzy); T_ASSERT(fzy.ability->flags & AB_AUTOCAST);
 	T_EQ(uhf.ability->proc, CAbilityUnholyFrenzy); T_ASSERT(!(uhf.ability->flags & AB_AUTOCAST));
 	T_EQ(crs.ability->proc, CAbilityCurse); T_ASSERT(crs.ability->flags & AB_AUTOCAST);
-	test_execute_code(caster, "Afzy", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
+	/* Frenzy takes no target in 1.29.2 and goes on its caster (spell-order-targets.j, #3065). */
+	test_execute_code(ally, "Afzy", MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
 	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','f','z','y')));
 	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.5f, 0.001f);
 	/* Afzy DataB is movement speed, not an armor reduction. */
@@ -10718,12 +10723,14 @@ TEST(wc3_spell, dark_conversion_consumes_target_and_publishes_zombie_summon) {
     T_EQ(summon->class_id, MAKEFOURCC('n','z','o','m'));
     T_EQ(summon->s.player, PLAYER_NEUTRAL_PASSIVE);
     T_FEQ(summon->s.origin2.x, 64, 0.001f); T_FEQ(summon->s.origin2.y, 0, 0.001f);
-    /* SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT come first, each player form then unit form (issue #595). */
-    T_EQ(level.events.queue[4].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
-    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_SUMMON);
-    T_ASSERT(level.events.queue[6].edict == caster);
-    T_ASSERT(level.events.queue[6].source == summon);
-    T_EQ(level.events.queue[7].type, EVENT_UNIT_SUMMON);
+    /* The issued order (#3065), SPELL_CHANNEL, SPELL_CAST and SPELL_EFFECT come first, each player form then unit form
+     * (issue #595). */
+    T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER);
+    T_EQ(level.events.queue[6].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);
+    T_EQ(level.events.queue[8].type, EVENT_PLAYER_UNIT_SUMMON);
+    T_ASSERT(level.events.queue[8].edict == caster);
+    T_ASSERT(level.events.queue[8].source == summon);
+    T_EQ(level.events.queue[9].type, EVENT_UNIT_SUMMON);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -11525,7 +11532,8 @@ TEST(wc3_spell, replenish_restores_health_and_mana_essence_heals_area_spirit_tou
 	T_EQ(rpb.ability->proc, CAbilityReplenish); T_ASSERT(rpb.ability->flags & AB_AUTOCAST);
 	T_EQ(rpl.ability->proc, CAbilityReplenishLife); T_ASSERT(rpl.ability->flags & AB_AUTOCAST);
 	T_EQ(rpm.ability->proc, CAbilityReplenishMana); T_ASSERT(rpm.ability->flags & AB_AUTOCAST);
-	test_execute_code(caster, "Arpb", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
+	/* Replenish takes no target in 1.29.2 (spell-order-targets.j, #3065). */
+	test_execute_code(caster, "Arpb", MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
 	T_FEQ(ally->health.value, 160.0f, 0.001f);
 	T_FEQ(ally->mana.value, 60.0f, 0.001f);
 	ally->health.value = 50; ally->health.max_value = 200;

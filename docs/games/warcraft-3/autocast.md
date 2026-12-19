@@ -312,7 +312,7 @@ So the order table's rows bind the class (their owner column is `Anhe` in `g_ord
 `ability_profile_order` (`s_skills.c`) passes over a profile order that is none of the rows the table gives the
 ability's class: `S_AbilityOrder`, `S_ToggleOrder` and `S_ArrowTargetOrder` then read the rows, as for Cold Arrows.
 Among the stock abilities only the creeps' Heal has both a profile order and class rows that differ. An autocast's
-on and off rows are no cast (`unit_spell_code_for_order` leaves them to `unit_toggle_order`). Lost Temple's own
+on and off rows are no cast (`G_UnitSpellForOrder` leaves them to `unit_toggle_order`). Lost Temple's own
 script sends `healoff` to its Shadow Priests in `main`; the engine took it, switched their Heal off and published
 the order (#873). Not settled: whether the High Priest's `false` for `innerfireoff` means "already off".
 Test: `t_creep_heal_orders.c`.
@@ -649,7 +649,7 @@ The computer players' spell policy ([spells cast by computer players and creeps]
 
 ### `self` in a target list
 
-`self` is a side of its own, beside `friend`, `player`, `ally`, `enemy` and `neutral`. `S_SpellAllowsAreaTarget` reads it: the caster passes a list that names it, and a list that names it and no other side reaches the caster alone. In 1.29.2 three rows are like that: Frenzy `Afzy` (`air,ground,self`), Mana Shield `ANms` and Chemical Rage `ANcr` (`self`). A player cannot cast Frenzy on another unit.
+`self` is a side of its own, beside `friend`, `player`, `ally`, `enemy` and `neutral`. `S_SpellAllowsAreaTarget` reads it: the caster passes a list that names it, and a list that names it and no other side reaches the caster alone. In 1.29.2 three rows are like that: Frenzy `Afzy` (`air,ground,self`), Mana Shield `ANms` and Chemical Rage `ANcr` (`self`). Frenzy asks for no target: 1.29.2 casts `frenzy` from `IssueImmediateOrder` and refuses it at any unit, the caster included (`spell-order-targets.j`, #3065).
 
 The acquisition skipped the caster whatever the list said. It now takes it:
 
