@@ -917,9 +917,9 @@ void MDLX_PrepareInstancing(mdxModel_t *model) {
     }
     bool has_alpha = false;
     FOR_EACH_LIST(mdxMaterial_t, material, model->materials) {
+        has_alpha |= MDLX_IsBlendedMaterial(material);
         FOR_LOOP(i, material->num_layers) {
             mdxMaterialLayer_t const *layer = &material->layers[i];
-            if (layer->blendMode >= BLEND_MODE_BLEND) has_alpha = true;
             if (layer->transformId != UINT32_MAX || layer->flipbook ||
                 layer->textureId >= (uint32_t)model->num_textures)
                 ok = false;

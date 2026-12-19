@@ -7,6 +7,7 @@
 #define WEATHER_SCALE_QUANT 16.0f
 #define WEATHER_MIN_EMIT_RADIUS 1024.0f
 #define WEATHER_DEG2RAD 0.01745329251994329577f
+#define WEATHER_PRIORITY INT32_MAX // particle priority; above every authored plane, so weather draws last (world-layers.py)
 
 /* Tagged so r_weather_cells.h can point a cell's emitter at its row without the schema. */
 typedef struct w3WeatherArt_s {
@@ -382,6 +383,9 @@ static bool R_WeatherSpawn(weatherEmitter_t const *effect, box2_t const *area, f
      * on black (LRaa's rays of light, the FD dungeon fogs) showed their background as dark streaks (issue #420).
      * TODO: an alphaMode no shipped row has is untraced; it keeps mode 0's blend, which R_WeatherResolve reports. */
     p->blend_mode = art->alphaMode < sizeof(weather_blends) / sizeof(*weather_blends) ? weather_blends[art->alphaMode] : BLEND_MODE_BLEND;
+    /* Fix (#2942): weather took a model emitter's plane 0 and went under every blended layer; 1.29.2's snow falls over
+     * them all, those of plane 1 too. */
+    p->priority = WEATHER_PRIORITY;
     p->time = 0.0f;
     p->lifespan = art->lifespan;
 

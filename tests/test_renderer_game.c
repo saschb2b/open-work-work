@@ -391,17 +391,19 @@ void MDX_RenderModel(renderEntity_t const *entity, mdxModel_t const *model, mat4
 
 /* r_mdx_instance.c is not linked here: count the view's crowd-batch lifecycle instead. */
 static uint32_t test_instance_begins, test_instance_flushes, test_instance_ends, test_instance_shutdowns;
-static uint32_t test_instance_flush_order, test_instance_end_order;
+static uint32_t test_instance_end_order;
 void MDLX_InstanceBegin(void) { test_instance_begins++; }
-void MDLX_InstanceFlush(void) { test_instance_flushes++; test_instance_flush_order = ++test_alpha_draw_order; }
+void MDLX_InstanceFlush(void) { test_instance_flushes++; }
 void MDLX_InstanceEnd(void) { test_instance_ends++; test_instance_end_order = ++test_alpha_draw_order; }
 void MDLX_InstanceShutdown(void) { test_instance_shutdowns++; }
 
 void R_TestWaterAlphaSurfacePass(void) {
     test_water_alpha_order = ++test_alpha_draw_order;
 }
-static uint32_t test_behind_particles_order;
-void R_DrawParticlesBehind(void) { test_behind_particles_order = ++test_alpha_draw_order; }
+/* Nor is r_mdx_scene.c: the models add their layers to the scene, which draws them all at once (#2942). */
+static uint32_t test_scene_flush_order;
+void MDLX_SceneFlush(void) { test_scene_flush_order = ++test_alpha_draw_order; }
+void MDLX_SceneShutdown(void) {}
 void R_TestLightningDraw(void) {}
 void R_TestWeatherEmit(void) {}
 
@@ -783,19 +785,9 @@ TEST(renderer_game, unit_alpha_models_draw_after_the_water_alpha_pass) {
 
     T_ASSERT(test_water_alpha_order > 0);
     T_ASSERT(test_unit_alpha_order > test_water_alpha_order);
-    /* Particles of a negative priority draw over water and under the models' blended layers (#940). */
-    T_ASSERT(test_behind_particles_order > test_water_alpha_order);
-    T_ASSERT(test_unit_alpha_order > test_behind_particles_order);
-    /* Instanced blended layers draw after the alpha entity loop, then the view's batches end. */
-    T_ASSERT(test_instance_flush_order > test_unit_alpha_order);
-    T_ASSERT(test_instance_end_order > test_instance_flush_order);
-
-    /* An entity camera's model calls for its particles layer by layer (#2034), so no run goes under all of them. */
-    uint32_t const saved_flags = tr.viewDef.rdflags;
-    tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA | RDF_NOWORLDMODEL; test_behind_particles_order = 0;
-    R_DrawAlphaSurfaces();
-    T_EQ(test_behind_particles_order, 0);
-    tr.viewDef.rdflags = saved_flags;
+    /* The models' blended layers and the particles draw as one list once every model has added its own (#2942). */
+    T_ASSERT(test_scene_flush_order > test_unit_alpha_order);
+    T_ASSERT(test_instance_end_order > test_scene_flush_order);
 
     tr.viewDef.entities = saved_entities;
     tr.viewDef.num_entities = saved_num_entities;
@@ -821,6 +813,7 @@ TEST(renderer_model, camera_alpha_pass_draws_owned_event_children_without_world_
     test_spn_render_count = test_water_alpha_order = 0;
     R_DrawAlphaSurfaces();
     T_EQ(test_spn_render_count, 2); /* Source layers and the retained child layers. */
+    T_ASSERT(test_scene_flush_order > test_unit_alpha_order); /* the child's are in the list too */
     T_EQ(test_spn_render_entity.number, MAX_GAME_ENTITIES + 1);
     T_EQ(test_water_alpha_order, 0);
     T_EQ(event_spawns[0].event_frame, 17);

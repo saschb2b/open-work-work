@@ -59,7 +59,8 @@ typedef struct particleProg_s {
 static struct {
     particleProg_t shader;
 //    renderTarget_t *rt[FOW_RT_COUNT];
-    buffer_t *particles;
+    buffer_t *particles; /* the open pass's particles; its vertices stay until the pass has drawn them all */
+    buffer_t *sprites; /* standalone sprites and ribbons, which may draw in between */
     texture_t *texture;
     particleVertex_t vertices[MAX_PARTICLES * NUM_PARTICLE_VERTICES];
 } particles_resources = { 0 };
@@ -70,14 +71,45 @@ int cl_numparticles = MAX_PARTICLES;
 static uint32_t particle_generation;
 
 /* Where one view's particle draws stand. A view that draws particles opens its alpha pass with R_OpenParticlePass;
- * R_DrawParticlesBehind may then draw the priorities of 0 and below under the models' blended layers (#940, #2218), or
- * R_DrawParticlesUnder those that lie under one layer (#2034). R_DrawParticles draws the rest and closes the pass. */
+ * R_DrawParticlesUnder may then draw those that lie under one blended layer of a model (#2034, #2942). R_DrawParticles
+ * draws the rest and closes the pass. */
 typedef enum {
     PARTICLE_PASS_CLOSED, /* R_DrawParticles ages and draws every particle */
     PARTICLE_PASS_OPEN,   /* the view draws particles and has drawn none yet */
-    PARTICLE_PASS_AGED,   /* aged, and some may be drawn: R_DrawParticles draws the rest */
+    PARTICLE_PASS_AGED,   /* aged and in order, and some may be drawn: R_DrawParticles draws the rest */
 } particlePass_t;
 static particlePass_t particle_pass;
+
+#define PARTICLE_PLACES 4096u // slots, a power of two; a busy view's visible emitters several times over, so probes stay short
+#define PARTICLE_PLACE_PROBES 32u // slots from an emitter's hash it may take
+#define PARTICLE_GROUP_SLOTS 16384u // slots, a power of two above MAX_PARTICLES: every particle may have its own group
+
+/* Where the emitters of the view being drawn are (R_PlaceParticles), by emitter. */
+static struct {
+    uint32_t emitter_id, pass;
+    vec3_t pivot;
+} particle_places[PARTICLE_PLACES];
+static uint32_t particle_place_pass = 1;
+
+/* The particles one emitter drew with one priority: they draw together, oldest first. */
+typedef struct {
+    vec3_t pivot;
+    float distance; /* world units from the eye to the pivot; 0 for particles without a place */
+    int32_t priority;
+    uint32_t emitter_id; /* 0: without a place, kept together by priority alone */
+    uint32_t first, count; /* in the draw order */
+    uint16_t rank;
+} particleGroup_t;
+
+/* The view's particles in draw order, uploaded once; R_DrawParticlesUnder moves through the groups. */
+static struct {
+    particleGroup_t groups[MAX_PARTICLES];
+    cparticle_t *order[MAX_PARTICLES];
+    particleBatch_t batches[MAX_PARTICLES];
+    uint32_t num_groups, num_batches;
+    uint32_t group, batch; /* the first of each that is not drawn yet */
+    cparticle_t const *newest; /* the list's head then: another one means particles spawned since */
+} particle_run;
 /* Standalone billboards can run between models; retain their shadow and fog bindings on units 1 and 2. */
 static int const particle_texunits[BZ_PARTICLE_TEXTURES] = {0, 3, 4, 5};
 
@@ -89,6 +121,8 @@ void R_ClearParticles(void) {
         particles[i].next = &particles[i+1];
     }
     particles[cl_numparticles-1].next = NULL;
+    particle_pass = PARTICLE_PASS_CLOSED; /* its order holds recycled particles */
+    particle_run.num_groups = particle_run.group = 0;
 }
 
 /* Reuse the particle pool while keeping independent views out of each other's draw/update lists. */
@@ -130,9 +164,8 @@ cparticle_t *R_SpawnParticle(void) {
     p->use_uv_curve = false;
     p->use_uv_phases = false;
     p->priority = 0;
-    p->distance = 0.0f;
     p->rank = 0;
-    p->drawn = false;
+    p->placed = p->drawn = false;
     p->uv_start = p->uv_mid = p->uv_end = 0;
     p->uv_life_start = p->uv_life_end = p->uv_life_repeat = 0;
     p->uv_decay_start = p->uv_decay_end = p->uv_decay_repeat = 0;
@@ -163,9 +196,30 @@ uint32_t R_CountParticlesForEmitter(uint32_t emitter_id) {
     return count;
 }
 
-/* An emitter's living particles follow its distance from the eye: 1.29.2 orders an emitter as a whole (#2034). */
-void R_PlaceParticles(uint32_t emitter_id, float distance) {
-    FOR_EACH_LIST(cparticle_t, p, active_particles) if (p->emitter_id == emitter_id) p->distance = distance;
+/* The slot that holds an emitter's place in this view, or the free one it may take. */
+static uint32_t R_ParticlePlaceSlot(uint32_t emitter_id) {
+    uint32_t const hash = emitter_id * 2654435761u >> 16;
+    FOR_LOOP(i, PARTICLE_PLACE_PROBES) {
+        uint32_t const slot = (hash + i) & (PARTICLE_PLACES - 1u);
+        if (particle_places[slot].pass != particle_place_pass || particle_places[slot].emitter_id == emitter_id) return slot;
+    }
+    return PARTICLE_PLACES;
+}
+
+/* Say where an emitter is in the view being drawn. Its living particles follow it, since 1.29.2 orders an emitter as a
+ * whole (#2034); when it is gone they stay where it was last. */
+void R_PlaceParticles(uint32_t emitter_id, vec3_t const *pivot) {
+    static bool warned;
+    uint32_t const slot = R_ParticlePlaceSlot(emitter_id);
+    if (slot < PARTICLE_PLACES) {
+        particle_places[slot].emitter_id = emitter_id;
+        particle_places[slot].pass = particle_place_pass;
+        particle_places[slot].pivot = *pivot;
+    } else if (!warned) {
+        fprintf(stderr, "Renderer: more particle emitters in view than places (%u); older particles keep their order\n",
+                PARTICLE_PLACES);
+        warned = true;
+    }
 }
 
 #define SHADER_TYPE particleState_t
@@ -313,65 +367,77 @@ particleVertex_t *R_AddParticle(particleVertex_t *buffer,
     return R_AddParticleQuad(buffer, &quad, PARTICLE_UV_BILLBOARD);
 }
 
-/* Above zero when `a` draws after `b`: a higher authored priority, as BloodElfBall's FireBack (-10) and FireFront (100)
- * name it, then a nearer emitter, then of two as far the first of the model (#2034). */
-static int R_CompareParticleOrder(cparticle_t const *a, cparticle_t const *b) {
-    if (a->priority != b->priority) return a->priority > b->priority ? 1 : -1;
-    if (a->distance != b->distance) return a->distance < b->distance ? 1 : -1;
-    return (int)b->rank - (int)a->rank;
+/* The order groups draw in: a lower authored priority first, as BloodElfBall's FireBack (-10) and FireFront (100) name it
+ * (#940), then the farther emitter, then of two as far the last of the model (#2034). */
+static int R_CompareParticleGroups(void const *a, void const *b) {
+    particleGroup_t const *lhs = a, *rhs = b;
+    if (lhs->priority != rhs->priority) return lhs->priority < rhs->priority ? -1 : 1;
+    if (lhs->distance != rhs->distance) return lhs->distance > rhs->distance ? -1 : 1;
+    if (lhs->rank != rhs->rank) return (int)rhs->rank - (int)lhs->rank;
+    return lhs->emitter_id < rhs->emitter_id ? -1 : lhs->emitter_id > rhs->emitter_id;
 }
 
-/* Fix (#940): the list was drawn in spawn order, so each frame's spawns landed over the frames before whatever their
- * priority. The list holds the reverse of the draw order (the last to draw first, and newest first within one key, as
- * R_SpawnParticle links them) and R_DrawParticleRun walks it backwards. One scene holds few distinct keys: one stable
- * pass each. */
-static cparticle_t *R_SortParticles(cparticle_t *list) {
-    cparticle_t *out = NULL, **tail = &out;
-    while (list) {
-        cparticle_t const *last = list;
-        FOR_EACH_LIST(cparticle_t const, p, list) if (R_CompareParticleOrder(p, last) > 0) last = p;
-        for (cparticle_t **link = &list; *link;) {
-            cparticle_t *p = *link;
-            if (R_CompareParticleOrder(p, last)) {
-                link = &p->next;
-                continue;
-            }
-            *link = p->next, p->next = NULL, *tail = p, tail = &p->next;
-        }
-    }
-    return out;
-}
-
-/* Age the view's particles unless its pass has done so, free the expired ones and put the rest in order. */
-static void R_AgeParticles(bool aged) {
-    float const seconds = aged ? 0.0f : tr.viewDef.deltaTime / 1000.f;
-    cparticle_t *active = NULL;
-    cparticle_t *tail = NULL;
-    cparticle_t *next = NULL;
-    bool mixed = false;
-
-    for (cparticle_t *p = active_particles; p; p = next) {
-        next = p->next;
+/* Age the view's particles and free the expired ones. The list stays in spawn order, the newest first. */
+void R_UpdateParticles(void) {
+    float const seconds = tr.viewDef.deltaTime / 1000.f;
+    for (cparticle_t **link = &active_particles; *link;) {
+        cparticle_t *p = *link;
         p->time += seconds;
-        p->drawn &= aged;
+        p->drawn = false;
         if (p->time > p->lifespan) {
+            *link = p->next;
             p->next = free_particles;
             free_particles = p;
-            continue;
-        }
-        p->next = NULL;
-        mixed |= active && R_CompareParticleOrder(p, active);
-        if (!tail) {
-            active = tail = p;
-        } else {
-            tail->next = p;
-            tail = p;
-        }
+        } else link = &p->next;
     }
-    active_particles = mixed ? R_SortParticles(active) : active;
 }
 
-void R_UpdateParticles(void) { R_AgeParticles(false); }
+/* Put the particles the pass has not drawn yet in draw order: group them by emitter, sort the groups, and lay out each
+ * one's particles from the oldest to the newest.
+ * Fix (#1184): equal priorities drew newest first, so the oldest, faded puff of a smoke trail covered the fresh ones
+ * and a Shade's trail read brighter than 1.29.2's; retail puts the newest on top (one puff every 0.5 s shows a
+ * sawtooth of that period). Returns how many there are. */
+static uint32_t R_OrderParticles(void) {
+    static uint16_t slots[PARTICLE_GROUP_SLOTS]; /* a group's index + 1 */
+    static uint16_t owner[MAX_PARTICLES], moved[MAX_PARTICLES]; /* a particle's group; a group's index after the sort */
+    uint32_t total = 0, num = 0, first = 0;
+
+    memset(slots, 0, sizeof(slots));
+    FOR_EACH_LIST(cparticle_t, p, active_particles) {
+        if (p->drawn) continue;
+        uint32_t const id = p->placed ? p->emitter_id : 0;
+        uint32_t const key = id ^ ((uint32_t)p->priority << 16 | p->rank);
+        uint32_t slot = (key * 2654435761u >> 16) & (PARTICLE_GROUP_SLOTS - 1u);
+        particleGroup_t *group;
+        for (;; slot = (slot + 1u) & (PARTICLE_GROUP_SLOTS - 1u)) {
+            group = particle_run.groups + (slots[slot] ? slots[slot] - 1u : num);
+            if (!slots[slot] || (group->emitter_id == id && group->priority == p->priority && group->rank == p->rank)) break;
+        }
+        if (!slots[slot]) {
+            uint32_t const place = id ? R_ParticlePlaceSlot(id) : PARTICLE_PLACES;
+            bool const here = place < PARTICLE_PLACES && particle_places[place].pass == particle_place_pass;
+            *group = (particleGroup_t){ .pivot = here ? particle_places[place].pivot : p->pivot, .emitter_id = id,
+                                        .priority = p->priority, .rank = p->rank, .first = num };
+            if (id) group->distance = Vector3_distance(&group->pivot, &tr.scene.eye);
+            slots[slot] = (uint16_t)++num;
+        }
+        p->pivot = group->pivot;
+        group->count++;
+        owner[total++] = (uint16_t)(group - particle_run.groups);
+    }
+    if (num > 1) qsort(particle_run.groups, num, sizeof(*particle_run.groups), R_CompareParticleGroups);
+    FOR_LOOP(i, num) {
+        particleGroup_t *group = particle_run.groups + i;
+        moved[group->first] = (uint16_t)i; /* `first` held its index before the sort */
+        first += group->count;
+        group->first = first; /* the list runs from the newest: each group fills from its end */
+    }
+    total = 0;
+    FOR_EACH_LIST(cparticle_t, p, active_particles)
+        if (!p->drawn) particle_run.order[--particle_run.groups[moved[owner[total++]]].first] = p;
+    particle_run.num_groups = num;
+    return total;
+}
 
 static inline float R_ParticleLerp(float a, float b, float t) {
     return a * (1.0f - t) + b * t;
@@ -406,9 +472,9 @@ color32_t FX_BlendColor(cparticle_t const *p) {
 }
 
 /* One VBO replacement owns the whole pass; material runs draw ranges without replacing in-flight data. */
-static void R_UploadParticles(particleVertex_t const *pv) {
-    R_Call(glBindVertexArray, particles_resources.particles->vao);
-    R_Call(glBindBuffer, GL_ARRAY_BUFFER, particles_resources.particles->vbo);
+static void R_UploadParticles(buffer_t const *buffer, particleVertex_t const *pv) {
+    R_Call(glBindVertexArray, buffer->vao);
+    R_Call(glBindBuffer, GL_ARRAY_BUFFER, buffer->vbo);
     R_Call(glBufferData, GL_ARRAY_BUFFER, sizeof(particleVertex_t) * (pv - particles_resources.vertices), particles_resources.vertices, GL_DYNAMIC_DRAW);
 }
 
@@ -494,9 +560,9 @@ static void R_DrawParticleBatch(particleBatch_t const *batch, texture_t const **
     R_Call(glDrawArrays, GL_TRIANGLES, batch->first, batch->count);
 }
 
-/* Standalone sprites and ribbons replace the shared buffer before their immediate draw. */
+/* Standalone sprites and ribbons replace their own buffer before their immediate draw. */
 static void R_FlushParticles(texture_t const *texture, mat4_t const *matrix, particleVertex_t *pv, BLEND_MODE blend_mode) {
-    R_UploadParticles(pv);
+    R_UploadParticles(particles_resources.sprites, pv);
     texture_t const *bound[BZ_PARTICLE_TEXTURES] = {0};
     GLboolean const cull_enabled = R_BeginParticleDraws(matrix);
     R_DrawParticleBatch(&(particleBatch_t){ .textures = {texture ? texture : particles_resources.texture}, .texcount = 1, .count = (uint32_t)(pv - particles_resources.vertices), .blend_mode = blend_mode }, bound);
@@ -559,35 +625,23 @@ static color32_t FX_GetFrame(cparticle_t const *p) {
     };
 }
 
-static particleBatch_t particle_batches[MAX_PARTICLES];
-static cparticle_t const *particle_order[MAX_PARTICLES];
-
-/* Draw the aged list's particles of a lower priority, or of this one and as far as `distance` or farther, that the pass
- * has not drawn yet: one upload.
- * Fix (#1184): equal priorities drew newest first, so the oldest, faded puff of a smoke trail covered the fresh ones
- * and a Shade's trail read brighter than 1.29.2's; retail puts the newest on top (one puff every 0.5 s shows a
- * sawtooth of that period). The list is walked backwards: priority ascending, oldest first. */
-static void R_DrawParticleRun(int32_t priority, float distance) {
-    mat4_t matrix;
+/* Order the particles the pass has not drawn yet, build their quads and batches, and upload them once. */
+static void R_PrepareParticles(void) {
     particleVertex_t *pv = particles_resources.vertices;
     particlePerf_t stats = {0};
-    uint32_t num_batches = 0, num = 0;
-
-    Matrix4_identity(&matrix);
     particleBatch_t batch = {0};
-    FOR_EACH_LIST(cparticle_t, p, active_particles) {
-        if (p->drawn || p->priority > priority || (p->priority == priority && p->distance < distance)) continue;
-        particle_order[num++] = p;
-        p->drawn = true;
-    }
-    while (num) {
-        cparticle_t const *p = particle_order[--num];
+    uint32_t const num = R_OrderParticles();
+
+    particle_run.newest = active_particles;
+    particle_run.num_batches = particle_run.group = particle_run.batch = 0;
+    FOR_LOOP(i, num) {
+        cparticle_t const *p = particle_run.order[i];
         uint32_t slot = R_ParticleTextureSlot(&batch, p);
         if (slot == BZ_PARTICLE_TEXTURES) {
             stats.blends += batch.blend_mode != p->blend_mode;
             stats.texfull += batch.blend_mode == p->blend_mode;
             stats.batches++; stats.texsum += batch.texcount;
-            particle_batches[num_batches++] = batch;
+            particle_run.batches[particle_run.num_batches++] = batch;
             batch = (particleBatch_t){ .first = batch.first + batch.count };
             slot = R_ParticleTextureSlot(&batch, p);
         }
@@ -638,44 +692,83 @@ static void R_DrawParticleRun(int32_t priority, float distance) {
         stats.alive++;
     }
     if (!stats.alive) return;
-    particle_batches[num_batches++] = batch;
+    particle_run.batches[particle_run.num_batches++] = batch;
     stats.batches++; stats.texsum += batch.texcount;
-    R_UploadParticles(pv);
-    texture_t const *bound[BZ_PARTICLE_TEXTURES] = {0};
-    GLboolean const cull_enabled = R_BeginParticleDraws(&matrix);
-    FOR_LOOP(i, num_batches) R_DrawParticleBatch(&particle_batches[i], bound);
-    if (cull_enabled) R_Call(glEnable, GL_CULL_FACE);
+    R_UploadParticles(particles_resources.particles, pv);
     stats.bytes = (uint64_t)stats.alive * NUM_PARTICLE_VERTICES * sizeof(particleVertex_t);
     R_ProfileParticles(&stats);
+}
+
+/* Whether a group lies under a layer of this priority, `distance` from the eye. */
+static bool R_ParticleGroupUnder(particleGroup_t const *group, int32_t priority, float distance) {
+    return group->priority < priority || (group->priority == priority && group->distance >= distance);
+}
+
+/* Draw the groups from the first undrawn one up to `last`. A batch may reach beyond them: it draws in parts. */
+static void R_DrawParticleGroups(uint32_t last) {
+    if (particle_run.group >= last) return;
+    particleGroup_t const *end = particle_run.groups + last - 1;
+    uint32_t const from = particle_run.groups[particle_run.group].first * NUM_PARTICLE_VERTICES;
+    uint32_t const to = (end->first + end->count) * NUM_PARTICLE_VERTICES;
+    texture_t const *bound[BZ_PARTICLE_TEXTURES] = {0};
+    mat4_t matrix;
+
+    Matrix4_identity(&matrix);
+    R_Call(glBindVertexArray, particles_resources.particles->vao);
+    GLboolean const cull_enabled = R_BeginParticleDraws(&matrix);
+    for (; particle_run.batch < particle_run.num_batches; particle_run.batch++) {
+        particleBatch_t part = particle_run.batches[particle_run.batch];
+        uint32_t const batch_end = part.first + part.count;
+        if (part.first >= to) break;
+        part.first = MAX(part.first, from);
+        part.count = MIN(batch_end, to) - part.first;
+        R_DrawParticleBatch(&part, bound);
+        if (batch_end > to) break;
+    }
+    if (cull_enabled) R_Call(glEnable, GL_CULL_FACE);
     R_SetAlphaKeyState(false);
+    particle_run.group = last;
 }
 
 void R_OpenParticlePass(void) { particle_pass = PARTICLE_PASS_OPEN; }
 
-/* Draw what an open pass has left of the particles that lie under a model's layer: those of a lower priority plane, and
- * those of its plane whose emitter is as far from the eye as the layer or farther. 1.29.2 draws a portrait's plane that
- * way, far to near and a layer after the particles as far as it (#2034). The first call ages the list. */
-void R_DrawParticlesUnder(int32_t priority, float distance) {
-    if (particle_pass == PARTICLE_PASS_CLOSED || !active_particles) return;
-    if (particle_pass == PARTICLE_PASS_OPEN) R_UpdateParticles();
-    particle_pass = PARTICLE_PASS_AGED;
-    R_DrawParticleRun(priority, distance);
+/* Whether an open pass has particles left that R_DrawParticlesUnder would draw. The first call ages and orders them. */
+bool R_ParticlesUnder(int32_t priority, float distance) {
+    if (particle_pass == PARTICLE_PASS_CLOSED) return false;
+    if (particle_pass == PARTICLE_PASS_OPEN) {
+        R_UpdateParticles();
+        R_PrepareParticles();
+        particle_pass = PARTICLE_PASS_AGED;
+    }
+    return particle_run.group < particle_run.num_groups &&
+           R_ParticleGroupUnder(particle_run.groups + particle_run.group, priority, distance);
 }
 
-/* 1.29.2 draws an emitter of a negative PriorityPlane before its model's blended layers of plane 0: the Wisp's black
- * backdrop (-100) darkens the ground under its additive glow instead of covering it (#940).
- * Fix (#2218): an emitter of plane 0 draws there too. 1.29.2 draws the Banshee's robe (Blend, plane 0) over its glow
- * (plane 0); drawn after the robe, the glow lit the whole body lavender to white. The game's alpha pass of a world view
- * calls this between water and those layers, once for every model, so its particles carry no distance. */
-void R_DrawParticlesBehind(void) { R_DrawParticlesUnder(0, 0.0f); }
+/* Draw what an open pass has left of the particles that lie under a model's layer: those of a lower priority plane, and
+ * those of its plane whose emitter is as far from the eye as the layer or farther. 1.29.2 draws a plane that way, far to
+ * near and a layer after the particles as far as it, in portraits (#2034) and in the world (#2942).
+ * The Wisp's black backdrop (-100) so darkens the ground under its additive glow instead of covering it (#940), and the
+ * Banshee's robe lies over its glow, whose emitter is in the body (#2218). */
+void R_DrawParticlesUnder(int32_t priority, float distance) {
+    if (!R_ParticlesUnder(priority, distance)) return;
+    uint32_t last = particle_run.group + 1;
+    while (last < particle_run.num_groups && R_ParticleGroupUnder(particle_run.groups + last, priority, distance)) last++;
+    R_DrawParticleGroups(last);
+}
 
 void R_DrawParticles(void) {
-    /* Particles spawned since an earlier draw of this pass are new: no time to add, only an order to keep. */
     bool const aged = particle_pass == PARTICLE_PASS_AGED;
     particle_pass = PARTICLE_PASS_CLOSED;
-    if (!active_particles) return;
-    R_AgeParticles(aged);
-    if (active_particles) R_DrawParticleRun(INT32_MAX, 0.0f);
+    if (!aged) R_UpdateParticles();
+    /* Particles spawned since an earlier draw of this pass are new: no time to add, only an order to take. */
+    if (aged && particle_run.newest != active_particles && particle_run.group) {
+        particleGroup_t const *drawn = particle_run.groups + particle_run.group - 1;
+        FOR_LOOP(i, drawn->first + drawn->count) particle_run.order[i]->drawn = true;
+    }
+    if (!aged || particle_run.newest != active_particles) R_PrepareParticles();
+    R_DrawParticleGroups(particle_run.num_groups);
+    particle_run.num_groups = particle_run.group = 0;
+    particle_place_pass++; /* the next view's emitters tell their own places */
 }
 
 /* Draw a single camera-facing (billboarded) sprite at a world position, reusing the particle
@@ -796,11 +889,13 @@ void R_InitParticles(void) {
     particles_resources.shader.state.fogOfWar = 2;
     memcpy(particles_resources.shader.state.texture, particle_texunits, sizeof(particle_texunits));
     particles_resources.particles = R_MakeParticlesVertexArrayObject();
+    particles_resources.sprites = R_MakeParticlesVertexArrayObject();
     R_ClearParticles();
 }
 
 void R_ShutdownParticles(void) {
     R_ReleaseVertexArrayObject(particles_resources.particles);
+    R_ReleaseVertexArrayObject(particles_resources.sprites);
     R_DeleteShader(&particles_resources.shader.prog);
     memset(&particles_resources.shader, 0, sizeof(particles_resources.shader));
 }

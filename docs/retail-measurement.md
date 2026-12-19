@@ -20,6 +20,13 @@ The game log is `build/logs/retail.log`.
   `UI\war3skins.txt` names the minimap's models, and a UI model's GEOS vertices are its size in UI units
   ([camp discs](games/warcraft-3/minimap-markers.md#camp-discs-take-their-models-size)). Measure a shot only for what
   the engine computes. Three minimap colours were measured pixel by pixel before they were found in `MiscData.txt`.
+- **A new prefix draws 195 stock models at Medium detail.** They are in `War3_med.mpq` and `War3x_med.mpq`, archives
+  inside `War3.mpq` and `War3x.mpq`, under the same names as the High ones that we load. Among them are the Footman, the
+  Banshee and the Water Elemental, whose Medium legs are solid and whose High legs are see-through. So compare a stock
+  model with a copy of its file under another name in the probe map: that copy is always the High one. 1.29.2 takes the
+  setting from the prefix's `user.reg`, section `Software\\Blizzard Entertainment\\Warcraft III\\Video`,
+  `"modeldetail"=dword:00000002`. That value alone is ignored. The whole section as the game writes it works
+  ([#3027](https://github.com/saschb2b/open-work-work/issues/3027): the runner should write it).
 - **Never start Wine or Xvfb by hand** for a retail run: no `xvfb-run`, no `wine "Warcraft III.exe"` in a script of
   your own. On 2026-12-13 such scripts opened a Wine desktop on the owner's screen (Wine on `DISPLAY=:0`) and left
   thirteen Xvfb servers running for hours after the scripts that started them had gone.

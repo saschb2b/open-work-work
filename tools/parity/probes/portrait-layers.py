@@ -41,6 +41,7 @@ class Sparks(typing.NamedTuple):
     at: tuple[float, float, float] = (20, 0, 0)  # its pivot
     spread: float = 0.01  # its length and width: particles start up to half of it away
     scale: float = 14  # half the side of a particle
+    plane: int = 0  # its priority plane
 
 
 class Case(typing.NamedTuple):
@@ -101,7 +102,7 @@ def emitter(sparks: Sparks, node: int) -> bytes:
     body = struct.pack("<8f", 0, 0, 0, 0, 1.0, 40.0, sparks.spread, sparks.spread)
     body += struct.pack("<4I", 0 if sparks.mode == BLEND else 1, 1, 1, 0) + struct.pack("<2f", 0, 0.5)
     body += struct.pack("<9f", *COLORS[sparks.color] * 3) + bytes((200, 200, 200)) + struct.pack("<3f", *(sparks.scale,) * 3)
-    body += struct.pack("<12I", *(0, 0, 1) * 4) + struct.pack("<iIiI", len(COLORS), 0, 0, 0)
+    body += struct.pack("<12I", *(0, 0, 1) * 4) + struct.pack("<iIiI", len(COLORS), 0, sparks.plane, 0)
     return struct.pack("<I", len(head) + len(body) + 4) + head + body
 
 

@@ -42,11 +42,10 @@ cparticle_t *R_SpawnParticle(void) {
     emitted[emit_count] = (cparticle_t){ .size_value_scale = 1, .size_time_scale = 1 };
     return &emitted[emit_count++];
 }
-static struct { uint32_t id; float distance; } placed[16];
+static struct { uint32_t id; vec3_t pivot; } placed[16]; /* the last 16 places the emitters told the particle renderer */
 static uint32_t placed_count;
-void R_PlaceParticles(uint32_t emitter_id, float distance) {
-    T_ASSERT(placed_count < 16);
-    placed[placed_count].id = emitter_id, placed[placed_count++].distance = distance;
+void R_PlaceParticles(uint32_t emitter_id, vec3_t const *pivot) {
+    placed[placed_count % 16].id = emitter_id, placed[placed_count++ % 16].pivot = *pivot;
 }
 texture_t const *MDLX_GetTexture(mdxModel_t const *model, uint32_t team, uint32_t tex, uint32_t repl, texture_t const *over, uint32_t slot) {
     (void)model; (void)team; (void)tex; (void)repl; (void)over; (void)slot; return NULL;
@@ -62,10 +61,8 @@ bool MDLX_ModelHasAlphaWork(renderEntity_t const *entity, mdxModel_t const *mode
     if (!entity || !model) return false;
     if (model->ribbons) return true;
     if (color.a != 255) return model->geosets != NULL;
-    FOR_EACH_LIST(mdxMaterial_t, material, model->materials) {
-        FOR_LOOP(i, material->num_layers)
-            if (material->layers[i].blendMode >= BLEND_MODE_BLEND) return true;
-    }
+    FOR_EACH_LIST(mdxMaterial_t, material, model->materials)
+        if (MDLX_IsBlendedMaterial(material)) return true;
     return false;
 }
 
@@ -1538,15 +1535,15 @@ TEST(renderer_model, mdx_ui_particles_preserve_pivot_sizes_and_both_quads) {
     tr.viewDef = saved;
 }
 
-/* In an entity camera's view 1.29.2 orders an emitter as a whole, by its pivot's distance from the eye (#2034). */
-TEST(renderer_model, mdx_emitters_of_an_entity_camera_carry_their_distance) {
+/* 1.29.2 orders an emitter as a whole, by its pivot's distance from the eye (#2034, #2942), so the particles carry the
+ * pivot, not their own place. */
+TEST(renderer_model, mdx_emitters_tell_their_particles_where_they_are) {
     mdxParticleEmitter_t emitters[2];
     vec3_t pivots[2] = { {20, 0, 0}, {-20, 0, 0} };
     mdxModel_t model = { .emitters = emitters, .pivots = pivots, .num_pivots = 2 };
     renderEntity_t entity = { .frame = 833, .oldframe = 833 };
     mat4_t matrix;
     viewDef_t saved = tr.viewDef;
-    vec3_t const eye = tr.scene.eye;
     FOR_LOOP(i, 2) {
         emitters[i] = (mdxParticleEmitter_t){ .node.node_id = i, .LifeSpan = 1, .EmissionRate = 50, .Length = 80,
             .Width = 80, .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1}, .Rows = 1, .Columns = 1,
@@ -1554,24 +1551,36 @@ TEST(renderer_model, mdx_emitters_of_an_entity_camera_carry_their_distance) {
         Matrix4_identity(&node_matrices[i]);
     }
     Matrix4_identity(&matrix);
-    tr.viewDef.deltaTime = 20; tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
-    emit_count = 0; placed_count = 0;
-    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
-    T_EQ(emit_count, 2); T_EQ(placed_count, 2);
-    T_FEQ(emitted[0].distance, 80, 0.01f); T_FEQ(emitted[1].distance, 120, 0.01f); /* wherever in its 80 it starts */
-    T_EQ(emitted[0].rank, 0); T_EQ(emitted[1].rank, 1);
-    T_ASSERT(emitted[0].emitter_id && emitted[1].emitter_id && emitted[0].emitter_id != emitted[1].emitter_id);
-    /* Its bone brings the first one nearer: the living particles are told, under the same key. */
+    matrix.v[13] = 7;
+    tr.viewDef.deltaTime = 20;
+    FOR_LOOP(i, 2) { /* a portrait and the world */
+        tr.viewDef.rdflags = i ? 0 : RDF_USE_ENTITY_CAMERA; emit_count = 0; placed_count = 0;
+        MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+        T_EQ(emit_count, 2); T_EQ(placed_count, 2);
+        T_ASSERT(emitted[0].placed && emitted[1].placed);
+        T_FEQ(emitted[0].pivot.x, 20, 0.01f); T_FEQ(emitted[1].pivot.x, -20, 0.01f); /* wherever in its 80 it starts */
+        T_FEQ(emitted[0].pivot.y, 7, 0.01f);
+        T_EQ(emitted[0].rank, 0); T_EQ(emitted[1].rank, 1);
+        T_ASSERT(emitted[0].emitter_id && emitted[1].emitter_id && emitted[0].emitter_id != emitted[1].emitter_id);
+        T_EQ(placed[0].id, emitted[0].emitter_id); T_FEQ(placed[0].pivot.x, 20, 0.01f);
+    }
+    /* Its model takes the first one along, and the living particles are told under the same key. Its bone moves where it
+     * emits, but not its place in the order: a Banshee's glow rose past her robe and covered it. */
     uint32_t const first = emitted[0].emitter_id;
-    node_matrices[0].v[12] = 30; emit_count = 0; placed_count = 0;
+    node_matrices[0].v[12] = 300; matrix.v[12] = 30; emit_count = 0; placed_count = 0;
     MDLX_RenderParticleEmitters(&entity, &model, &matrix);
-    T_EQ(placed[0].id, first); T_FEQ(placed[0].distance, 50, 0.01f);
-    /* A world view has one particle run under every model: no distance, no key. */
-    tr.viewDef.rdflags = 0; emit_count = 0; placed_count = 0;
-    MDLX_RenderParticleEmitters(&entity, &model, &matrix);
-    T_EQ(emit_count, 2); T_EQ(placed_count, 0); T_FEQ(emitted[0].distance, 0, 0.0001f); T_EQ(emitted[0].emitter_id, 0);
+    T_ASSERT(emitted[0].org.x > 300);
+    T_FEQ(emitted[0].pivot.x, 50, 0.01f);
+    T_EQ(placed[0].id, first); T_FEQ(placed[0].pivot.x, 50, 0.01f);
+    matrix.v[12] = 0;
+    /* A UI sprite has no eye to sort by, and a view without particles nothing to sort. */
+    FOR_LOOP(i, 2) {
+        tr.viewDef.rdflags = i ? RDF_UI_SPRITE : RDF_NOPARTICLES; emit_count = 0; placed_count = 0;
+        MDLX_RenderParticleEmitters(&entity, &model, &matrix);
+        T_EQ(emit_count, 2); T_EQ(placed_count, 0); T_ASSERT(!emitted[0].placed); T_EQ(emitted[0].emitter_id, 0);
+    }
     Matrix4_identity(&node_matrices[0]);
-    tr.viewDef = saved; tr.scene.eye = eye;
+    tr.viewDef = saved;
 }
 
 /* A gate's non-looping Open sequence must not indefinitely respawn PRE2
@@ -1817,6 +1826,35 @@ TEST(renderer_model, mdx_xy_quad_in_model_space_lies_in_its_nodes_plane) {
     T_FEQ(Vector3_dot(&emitted[0].quad_up, &emitted[0].quad_right), 0, 0.001f);
     T_FEQ(emitted[0].quad_up.y * emitted[0].vel.z, emitted[0].quad_up.z * emitted[0].vel.y, 0.001f);
     T_ASSERT(emitted[0].quad_up.y * emitted[0].vel.y + emitted[0].quad_up.z * emitted[0].vel.z > 0);
+}
+
+/* Measured with tools/parity/probes/emitter-spread.py (#2942): a line emitter fans its particles out in its node's y-z
+ * plane only, to both sides, up to its latitude. The Water Elemental's spray is such a fan, tipped to lie flat around its
+ * feet; as a ball of spray it covered the legs. */
+TEST(renderer_model, mdx_line_emitter_fans_out_in_its_nodes_plane) {
+    mdxParticleEmitter_t emitter = { .node.node_id = 0, .node.flags = MDLXNODE_LineEmitter, .LifeSpan = 1,
+        .EmissionRate = 1200, .Speed = 1, .Latitude = 60, .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1},
+        .SegmentColor = {1,1,1, 1,1,1, 1,1,1}, .Rows = 1, .Columns = 1 };
+    vec3_t const x = { 1, 0, 0 }, z = { 0, 0, 1 }, down = { 0, 0, -1 };
+    uint32_t left = 0, right = 0, round = 0;
+
+    test_xy_quad(&emitter, x, z); /* upright, on an instance twice its size */
+    T_EQ(emit_count, 12);
+    FOR_LOOP(i, emit_count) {
+        T_FEQ(emitted[i].vel.x, 0, 0.001f);
+        T_FEQ(Vector3_len(&emitted[i].vel), 2, 0.001f);
+        T_ASSERT(emitted[i].vel.z >= 2 * 0.499f); /* cos 60 */
+        *(emitted[i].vel.y < 0 ? &left : &right) += 1;
+    }
+    T_ASSERT(left && right);
+    emitter.Latitude = 180;
+    test_xy_quad(&emitter, down, x); /* tipped as the Water Elemental's: a ring on the ground */
+    T_EQ(emit_count, 12);
+    FOR_LOOP(i, emit_count) T_FEQ(emitted[i].vel.z, 0, 0.001f);
+    emitter.node.flags = 0;
+    test_xy_quad(&emitter, down, x); /* without the flag it is a ball */
+    FOR_LOOP(i, emit_count) round += fabsf(emitted[i].vel.z) > 0.01f;
+    T_ASSERT(round > 0);
 }
 
 TEST(renderer_model, mdx_ribbon_trail_emits_connected_edges_and_expires) {

@@ -1018,6 +1018,7 @@ void R_Shutdown(void) {
     R_WeatherShutdown();
     R_LightningShutdown();
     MDLX_InstanceShutdown();
+    MDLX_SceneShutdown();
     MDLX_Shutdown();
 }
 
@@ -1946,13 +1947,10 @@ void R_DrawAlphaSurfaces(void) {
         R_LightningDraw();
         R_WeatherEmit();
     }
-    /* Over water, under the blended model layers: emitters of PriorityPlane 0 and below (#940, #2218). An entity camera's
-     * view draws one model, whose layers each call for the particles that lie under them (#2034). */
-    if (!(tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA)) R_DrawParticlesBehind();
-
     /* MDX blended geosets must composite over water. Opaque geosets were
      * already rendered during the ordinary entity pass; RENDER_PHASE_ALPHA
-     * selects only transparent model layers and the alpha of tinted units. */
+     * selects only transparent model layers and the alpha of tinted units.
+     * The models only add them to the pass's list; MDLX_SceneFlush draws it. */
     bool const cull_results_valid = R_SolidVisibilityMatchesView();
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *entity = tr.viewDef.entities + i;
@@ -1972,7 +1970,6 @@ void R_DrawAlphaSurfaces(void) {
 #endif
         R_RenderModel(entity);
     }
-    MDLX_InstanceFlush(); /* blended layers of instanced units, in their models' layer order */
     if ((tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA) && tr.viewDef.num_entities) {
         renderEntity_t const *source = tr.viewDef.entities;
         R_W3DrawEventSpawns(true, source->model, source->instance_id);
@@ -1983,6 +1980,7 @@ void R_DrawAlphaSurfaces(void) {
      * the owner disappeared. A portrait has its own camera and says nothing about world trails. */
     if (!(tr.viewDef.rdflags & (RDF_NOWORLDMODEL | RDF_USE_ENTITY_CAMERA)))
         MDLX_TickDetachedRibbons();
+    MDLX_SceneFlush(); /* every model's blended layers, trails and particles, far to near (#2942) */
     MDLX_ViewPoseEnd(); /* no entries can outlive this view or a model reload */
     MDLX_InstanceEnd();
     R_W3ViewMatricesEnd();

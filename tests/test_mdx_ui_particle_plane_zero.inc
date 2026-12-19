@@ -15,7 +15,7 @@ TEST(mdx_ui, plane_zero_particles_draw_behind_the_blended_layers) {
     particle_plane_spawn(0);
     particle_plane_spawn(100);
     R_OpenParticlePass();
-    R_DrawParticlesBehind();
+    R_DrawParticlesUnder(0, 0);
     T_EQ(pcap.draws, 1); T_EQ(pcap.count[0], 6);
     R_DrawParticles();
     T_EQ(pcap.draws, 2); T_EQ(pcap.count[1], 6);
