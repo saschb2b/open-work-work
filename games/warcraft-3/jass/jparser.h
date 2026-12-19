@@ -4,7 +4,7 @@
 #include "jass_api.h"
 #include "jlex.h"
 
-#define JASS_DELIMITERS ",;()[]+-/*=<>!" // single-character JASS tokens; jlex pairs ==, <=, >=, !=
+#define JASS_DELIMITERS ",;()[]+-/*%=<>!" // single-character JASS tokens; jlex pairs ==, <=, >=, !=
 
 KNOWN_AS(token, token_t);
 

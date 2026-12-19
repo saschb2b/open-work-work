@@ -100,7 +100,7 @@ TEST(wc3_player_call_for_help, idle_neighbor_attacks_the_attacker_and_returns) {
     ch_hit(&fix);
     T_ASSERT(ch_attacks(mate, fix.enemy));
     T_EQ(mate->orders->guard_state, GUARD_COMBAT);
-    /* He closes in through the scheduler; once the enemy is dead he walks back to where Stop left him. */
+    /* He closes in through the scheduler; once the enemy is dead he walks back to where he was called, 48 short of it. */
     ch_run(1000);
     T_ASSERT(mate->s.origin2.x > CH_NEAR + 100.0f);
     T_ASSERT(ch_attacks(mate, fix.enemy));
@@ -108,8 +108,8 @@ TEST(wc3_player_call_for_help, idle_neighbor_attacks_the_attacker_and_returns) {
     T_ASSERT(M_IsDead(fix.enemy));
     T_EQ(mate->orders->guard_state, GUARD_RETURNING);
     ch_run(4000);
-    T_EQ(mate->orders->guard_state, GUARD_IDLE);
-    T_FEQ(mate->s.origin2.x, CH_NEAR, 32.0f);
+    T_EQ(mate->orders->guard_state, GUARD_NONE);
+    T_FEQ(mate->s.origin2.x, CH_NEAR + 48, 3.0f);
     ch_done(&fix);
 }
 

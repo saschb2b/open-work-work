@@ -8097,7 +8097,7 @@ TEST(wc3_spell, banish_uses_classic_rank_costs_and_unit_durations) {
     free_slk_rows(rows);
 }
 
-/* A command-card cast bypasses G_IssueUnitTargetOrder; it must still retire a Stop guard point. */
+/* A command-card cast bypasses G_IssueUnitTargetOrder; it must still retire a guard position. */
 TEST(wc3_spell, command_card_cast_clears_stop_guard) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y2;X7\n"
@@ -8122,7 +8122,8 @@ TEST(wc3_spell, command_card_cast_clears_stop_guard) {
     target->health.value = 100; target->health.max_value = 500;
     G_SelectEntity(client, caster);
     order_stop(caster);
-    T_ASSERT(caster->orders->guard_state == GUARD_IDLE);
+    S_UnitAbilityEvent(caster, A_AUTO_COMBAT_START);
+    T_ASSERT(caster->orders->guard_state == GUARD_COMBAT);
 
     G_ClientCommand(clent, 2, button);
     snprintf(number, sizeof(number), "%u", (unsigned)target->s.number);

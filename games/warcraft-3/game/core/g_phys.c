@@ -18,6 +18,7 @@
 #include "skills/s_hit_clock.h"
 #include "units/death_timing.h"
 #include "units/hero_regeneration.h"
+#include "world/unit_tint.h"
 
 /* IS_HOLLOW is shared and lives in g_local.h. */
 #define IS_STATIC(ent) (ent->movetype == MOVETYPE_NONE)
@@ -463,6 +464,7 @@ void G_RunEntity(edict_t *ent) {
     if (ent->unit_state &&
         ent->unit_state->timed_status_update_mask != (1u << MAX_UNIT_STATUSES))
         unit_updatestatuses(ent);
+    G_SettleUnitTint(ent);
     if (world_active) {
         SAFE_CALL(ent->prethink, ent);
         switch (ent->movetype) {

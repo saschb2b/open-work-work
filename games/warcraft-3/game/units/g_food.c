@@ -201,7 +201,7 @@ void G_SetUnitPlayer(edict_t *unit, uint32_t player) {
         G_AdjustFoodStat(new_client, PLAYERSTATE_RESOURCE_FOOD_CAP, ledger->made);
     }
     /* Ownership transfer must cancel an AI-owned return without resetting
-     * the independent Stop guard anchor to the creep's current position. */
+     * the independent guard position to the creep's current one. */
     if (unit->orders && unit->orders->creep_guard_enabled &&
         unit->orders->creep_guard_phase == CREEP_GUARD_RETURNING)
         order_stop_cleanup(unit);

@@ -670,7 +670,7 @@ static void attack_finish_after_combat(edict_t *attacker, edict_t const *target,
         order_follow_resume(attacker);
     } else if (G_CreepGuardCombatEnd(attacker)) {
         return;
-    } else if (S_UnitAbilityEvent(attacker, A_AUTO_COMBAT_END)) {
+    } else if ((!reason || strcmp(reason, "script_interrupt")) && S_UnitAbilityEvent(attacker, A_AUTO_COMBAT_END)) {
         return;
     } else if (attacker->stand) {
         /* Retail 1.29.2 towers continue on their cooldown cadence not only after a kill, but also when
@@ -1035,7 +1035,8 @@ static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 /* Whether the unit walks to an ordered job or works at one. 1.29.2 answered no hit then: not on the way to a building
  * site, a repair, a tree, a mine, home with its load, a transport, an item or a unit to follow, nor chopping, repairing
  * or building (hit-on-errand.j, #2982). Only a plain Move counted here, so a worker hit once gave up its building. A
- * patrol and an attack-move answer, and so does a unit that stands beside the one it follows. */
+ * patrol and an attack-move answer, and so does a unit that stands beside the one it follows. The walk back after a
+ * fight of its own (s_stop.c) is no job. */
 static bool attack_at_job(edict_t const *unit) {
     static abilityProc_t const work[] = {
         CAbilityHarvest, CAbilityWispHarvest, CAbilityGoldMine, CAbilityAcolyteHarvest, CAbilityRepair,
@@ -1043,7 +1044,7 @@ static bool attack_at_job(edict_t const *unit) {
     };
     umove_t const *move = unit->currentmove;
     if (!move || move->proc == CAbilityAttack || move->proc == CAbilityPatrol) return false;
-    if (move->proc == CAbilityMove) return unit_is_walking(unit);
+    if (move->proc == CAbilityMove) return unit_is_walking(unit) && unit->orders->guard_state != GUARD_RETURNING;
     FOR_LOOP(i, sizeof(work) / sizeof(*work)) if (move->proc == work[i]) return true;
     return move->travel;
 }

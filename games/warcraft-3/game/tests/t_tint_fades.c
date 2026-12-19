@@ -2,11 +2,14 @@
 /* t_tint_fades.c — the fades in the game datagram's tints (G_UnitTint, issue #1269): Banish and Spirit Walker's form
  * green at half alpha, Phase Shift at none, nothing for a unit without them, and scenery tinted only by its authored
  * colour, which the tint pass reads without asking doodads and destructables for statuses. The owner alone sees the
- * illusion's blue and the fade into invisibility. */
+ * illusion's blue.
+ * From a_state_draws_a_scripted_unit_at_its_own_alpha on: what 1.29.2 leaves of a script's colour (tint-order.j and
+ * tint-morph.j, #2989). The engine multiplied the script's colour and every state's. */
 #include "test.h"
 #include "t_utils.h"
 
 #define TF_OSPM MAKEFOURCC('o','s','p','m') // Spirit Walker's ethereal form, ethereal by unit type
+#define TF_SCRIPT MAKE(color32_t, 200, 100, 50, 64) // a script's colour, a quarter opaque, as in both probes
 
 /* The tint the datagram gives `number` for player 0, or false without one. */
 static bool tf_tint(uint32_t number, color32_t *out) {
@@ -121,5 +124,120 @@ TEST(wc3_tint_fades, scenery_is_tinted_by_its_authored_colour_alone) {
     G_SetUnitFlag(tree, UNIT_FLAG_VERTEX_COLOR_SET, true);
     T_ASSERT(tf_tint(tree->s.number, &color));
     T_EQ(color.r, 10); T_EQ(color.g, 20); T_EQ(color.b, 30); T_EQ(color.a, 200);
+}
+
+/* SetUnitVertexColor's effect. */
+static void tf_script(edict_t *unit, color32_t color) {
+    unit->vertex_color = color;
+    G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET | UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+}
+
+static bool tf_is(edict_t const *unit, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    color32_t color;
+    if (tf_tint(unit->s.number, &color) && color.r == r && color.g == g && color.b == b && color.a == a) return true;
+    return printf("    tint %u %u %u %u\n", color.r, color.g, color.b, color.a), false;
+}
+
+static heroabilitystatus_t *tf_status(edict_t *unit, cstring_t buff) {
+    return unit_applystatus(unit, &MAKE(status_application_t, .buff = buff, .level = 1, .duration = 5.0f));
+}
+
+static void tf_frame(edict_t *unit) { level.time += FRAMETIME, G_RunEntity(unit); }
+
+/* Invisibility is half whatever alpha the script gave, 0 too, and shows the script's RGB. Afterwards the unit is whole:
+ * the script's alpha is gone for good. */
+TEST(wc3_tint_fades, a_state_draws_a_scripted_unit_at_its_own_alpha) {
+    uint8_t const alphas[] = { 64, 0, 255 };
+    FOR_LOOP(i, sizeof(alphas)) {
+        edict_t *unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+        tf_script(unit, MAKE(color32_t, 200, 100, 50, alphas[i]));
+        T_ASSERT(tf_is(unit, 200, 100, 50, alphas[i]));
+        tf_frame(unit);
+        T_ASSERT(tf_is(unit, 200, 100, 50, alphas[i])); /* no state, so the script's alpha stays */
+        unit->runtime.flags |= UNIT_BALANCE_GHOST_INVISIBLE;
+        T_ASSERT(tf_is(unit, 200, 100, 50, 128));
+        tf_frame(unit);
+        T_ASSERT(tf_is(unit, 200, 100, 50, 128));
+        unit->runtime.flags &= ~UNIT_BALANCE_GHOST_INVISIBLE;
+        T_ASSERT(tf_is(unit, 200, 100, 50, 255));
+    }
+}
+
+/* A colour set while the unit is invisible shows its RGB at once; its alpha never shows. */
+TEST(wc3_tint_fades, a_script_colours_an_invisible_unit_without_its_alpha) {
+    edict_t *unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+    unit->runtime.flags |= UNIT_BALANCE_GHOST_INVISIBLE;
+    tf_frame(unit);
+    tf_script(unit, TF_SCRIPT);
+    T_ASSERT(tf_is(unit, 200, 100, 50, 128));
+    tf_frame(unit);
+    unit->runtime.flags &= ~UNIT_BALANCE_GHOST_INVISIBLE;
+    T_ASSERT(tf_is(unit, 200, 100, 50, 255));
+}
+
+/* Banish's green takes the place of the script's RGB, also of one set meanwhile, which shows once Banish is over. */
+TEST(wc3_tint_fades, banish_replaces_a_scripts_colour) {
+    edict_t *unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+    heroabilitystatus_t *banish;
+    tf_script(unit, MAKE(color32_t, 10, 20, 30, 64));
+    T_NOT_NULL(banish = tf_status(unit, "BHbn"));
+    T_ASSERT(tf_is(unit, 191, 255, 127, 128));
+    tf_script(unit, TF_SCRIPT);
+    T_ASSERT(tf_is(unit, 191, 255, 127, 128));
+    tf_frame(unit);
+    unit_removestatus(unit, banish, STATUS_REMOVE_SCRIPT);
+    T_ASSERT(tf_is(unit, 200, 100, 50, 255));
+}
+
+TEST(wc3_tint_fades, a_phase_shifted_unit_comes_back_whole) {
+    edict_t *unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+    heroabilitystatus_t *shift;
+    tf_script(unit, TF_SCRIPT);
+    T_NOT_NULL(shift = tf_status(unit, "Bpsh"));
+    T_ASSERT(tf_is(unit, 200, 100, 50, 0));
+    tf_frame(unit);
+    unit_removestatus(unit, shift, STATUS_REMOVE_SCRIPT);
+    T_ASSERT(tf_is(unit, 200, 100, 50, 255));
+}
+
+/* The owner's blue hides every other colour; Banish only halves it. An enemy sees the script's, like any unit's. */
+TEST(wc3_tint_fades, an_illusions_blue_replaces_every_other_colour) {
+    edict_t *unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+    unit->aiflags |= AI_ILLUSION;
+    tf_script(unit, TF_SCRIPT);
+    T_ASSERT(tf_is(unit, 19, 95, 255, 255));
+    T_NOT_NULL(tf_status(unit, "BHbn"));
+    T_ASSERT(tf_is(unit, 19, 95, 255, 128));
+    unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+    unit->aiflags |= AI_ILLUSION, unit->s.player = 1;
+    tf_script(unit, TF_SCRIPT);
+    T_ASSERT(tf_is(unit, 200, 100, 50, 64));
+}
+
+/* A change of form ends the script's alpha, and its RGB lasts until the next one (Bear Form and back, Stone Form and
+ * back). A colour set between the two lasts through the second. */
+TEST(wc3_tint_fades, a_new_type_keeps_a_scripts_rgb_once) {
+    UnitUI_t const ui = { .tintRed = 50, .tintGreen = 100, .tintBlue = 200 };
+    FOR_LOOP(again, 2) {
+        edict_t *unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+        unit->data.UnitUI = &ui;
+        tf_script(unit, TF_SCRIPT);
+        G_InitializeUnitVertexColor(unit);
+        T_ASSERT(tf_is(unit, 200, 100, 50, 255));
+        if (again) tf_script(unit, MAKE(color32_t, 10, 20, 30, 64));
+        G_InitializeUnitVertexColor(unit);
+        T_ASSERT(again ? tf_is(unit, 10, 20, 30, 255) : tf_is(unit, 50, 100, 200, 255));
+    }
+}
+
+/* A state that draws the unit as its type changes leaves the new type's colour, as Burrow does. */
+TEST(wc3_tint_fades, a_new_type_under_a_state_takes_its_own_colour) {
+    UnitUI_t const ui = { .tintRed = 50, .tintGreen = 100, .tintBlue = 200 };
+    edict_t *unit = tf_unit(MAKEFOURCC('h','f','o','o'));
+    unit->data.UnitUI = &ui;
+    tf_script(unit, TF_SCRIPT);
+    unit->runtime.flags |= UNIT_BALANCE_GHOST_INVISIBLE;
+    G_InitializeUnitVertexColor(unit);
+    T_ASSERT(tf_is(unit, 50, 100, 200, 128));
 }
 #endif

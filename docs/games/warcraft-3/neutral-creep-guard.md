@@ -1,7 +1,7 @@
 # Neutral Hostile guard and camp AI
 
 The Neutral Hostile guard system uses an anchor established at unit creation and
-keeps this separate from the player Stop/Hold Position guard anchor.
+keeps this separate from [a player unit's place](guard-position.md).
 It covers automatic acquisition, bounded pursuit, return-to-anchor movement,
 lethal-hit camp assistance, wake-up, construction-start provocation and Monster
 Lure placement.

@@ -387,6 +387,17 @@ uint32_t __div(jass_t *j) {
     return jass_pushnumber(j, jass_real_div(dividend, divisor));
 }
 
+/* The remainder with the dividend's sign, for integers alone: 1.29.2 does not compile a real beside %. A remainder by
+ * zero is 0 and the thread goes on, unlike a quotient by zero. The lowest integer % -1 closes 1.29.2, as / does; here
+ * only its thread ends. */
+uint32_t __mod(jass_t *j) {
+    if (jass_gettype(j, 1) != jasstype_integer || jass_gettype(j, 2) != jasstype_integer)
+        jass_rterror(j, "'%' takes two integers");
+    int32_t const dividend = jass_checkinteger(j, 1), divisor = jass_checkinteger(j, 2);
+    if (dividend == INT32_MIN && divisor == -1) jass_rterror(j, "integer division overflow");
+    return jass_pushinteger(j, divisor ? dividend % divisor : 0);
+}
+
 JASS_CMPOP(__le, <=);
 JASS_CMPOP(__ge, >=);
 JASS_CMPOP(__gt, >);
@@ -504,6 +515,7 @@ jassModule_t jass_operators[] = {
     JASS_OPERATOR(__sub),
     JASS_OPERATOR(__mul),
     JASS_OPERATOR(__div),
+    JASS_OPERATOR(__mod),
     JASS_OPERATOR(__ne),
     JASS_OPERATOR(__eq),
     JASS_OPERATOR(__ge),

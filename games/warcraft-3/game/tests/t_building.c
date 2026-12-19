@@ -5236,8 +5236,8 @@ TEST(wc3_building, shared_build_order_uses_authoritative_validation) {
     T_ASSERT(!G_IssueBuildOrder(builder, MAKEFOURCC('h','f','o','o'), &point));
 }
 
-/* Build orders install their own walk without G_IssueUnitPointOrder; they must still retire a Stop guard point. */
-TEST(wc3_building, build_order_clears_stop_guard) {
+/* Build orders install their own walk without G_IssueUnitPointOrder; they must still retire a guard position. */
+TEST(wc3_building, build_order_clears_guard_position) {
     gameClient_t *client = &game.clients[0];
     edict_t *builder;
     UnitProfile_t profile = { .builds = "hbar" };
@@ -5252,7 +5252,8 @@ TEST(wc3_building, build_order_clears_stop_guard) {
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = G_UnitBalance(barracks)->lumberCost;
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
     order_stop(builder);
-    T_ASSERT(builder->orders->guard_state == GUARD_IDLE);
+    S_UnitAbilityEvent(builder, A_AUTO_COMBAT_START);
+    T_ASSERT(builder->orders->guard_state == GUARD_COMBAT);
 
     T_ASSERT(G_IssueBuildOrder(builder, barracks, &point));
 

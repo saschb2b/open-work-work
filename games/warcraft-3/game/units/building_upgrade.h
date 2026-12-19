@@ -18,6 +18,7 @@ typedef struct {
 bool G_TryStartBuildingUpgrade(buildingUpgradeStartParams_t const *params);
 void G_StopBuildingUpgradeQuiet(edict_t *building, bool refund);
 void G_RefreshBuildingUpgradeUI(uint32_t player);
+void G_BeginBuildingUpgradeLook(edict_t *building); /* units/g_upgrade_progress.c */
 
 /* A producer takes no training, research or revival while it is built, unsummoned or upgraded in place, whoever asks:
  * the command card, a map script, the AI natives or the SC2 API. Fix (#2886): the checks knew only some of the three,

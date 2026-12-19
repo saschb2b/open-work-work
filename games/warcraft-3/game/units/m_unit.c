@@ -1170,10 +1170,11 @@ static void unit_publish_target_order(edict_t *self, cstring_t order, edict_t *t
     G_PublishIssuedTargetOrder(self, unit_order_event_id(order), target, issuer_player, order);
 }
 
+/* The way back after a fight (s_stop.c) is no order: a Shift order given during it starts at once. */
 bool G_UnitHasActiveOrder(edict_t const *self) {
     return self && (G_UnitIsBuildingInside(self) ||
            (self->currentmove && self->currentmove->proc != NULL &&
-            !move_is_terminal_hold(self)));
+            !move_is_terminal_hold(self) && !(self->orders && self->orders->guard_state == GUARD_RETURNING)));
 }
 
 bool G_QueueUnitOrder(edict_t *self, cstring_t order, unitOrderTargetType_t target_type,

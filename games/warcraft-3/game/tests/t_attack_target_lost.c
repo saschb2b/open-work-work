@@ -117,7 +117,7 @@ TEST(wc3_attack_target_lost, a_computer_s_unit_goes_home_from_the_body) {
     T_ASSERT(res.place > 330);
 }
 
-/* Scenes 10 to 12: after its own kill, from more than SLEEP_RETURN_RADIUS away. */
+/* Scenes 10 to 12: after its own kill, from more than GUARD_RETURN_RADIUS away. */
 TEST(wc3_attack_target_lost, a_computer_s_unit_goes_home_after_its_kill) {
     lostResult_t res = al_run(&MAKE(lostScene_t, .owner = AL_CPU, .from = 0));
     T_EQ(res.nameless, 3u);

@@ -69,8 +69,8 @@ UNIT_POSITION_ACCESS(Y, s.origin.y);
 static void jass_set_unit_position(edict_t *unit, vec2_t const *requested) {
     box2_t const bounds = CM_GetWorldBounds();
     vec2_t old, pos;
-    bool const stopped = !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) && G_ScriptImmediateOrder(unit, G_OrderId("stop"));
 
+    if (!G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) G_ScriptImmediateOrder(unit, G_OrderId("stop"));
     G_RunEventsNow();
     if (!unit->inuse || G_IsDeferredFree(unit)) return; /* the stop's trigger removed it */
     old = unit->s.origin2;
@@ -80,9 +80,6 @@ static void jass_set_unit_position(edict_t *unit, vec2_t const *requested) {
     unit->s.origin.y = MAX(bounds.min.y, MIN(pos.y, bounds.max.y - W3_PATH_CELL));
     if (unit->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(unit);
-    /* The stop remembered the old place to go back to after a fight; 1.29.2's units go back to the new one
-     * (teleport-guard.j). */
-    if (stopped && unit->orders && unit->orders->guard_state != GUARD_NONE) G_SetUnitGuardPosition(unit);
     G_UnitPositionChanged(unit, &old);
 }
 
