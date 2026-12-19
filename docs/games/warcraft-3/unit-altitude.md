@@ -82,7 +82,7 @@ A single raised vertex in shares of its height, by the cells from it along one a
 | even, between two points | 1 | 1 | 0.5 | 0 | 0 |
 | odd, on a point | 1 | 0.75 | 0.5 | 0.25 | 0 |
 
-`CM_W3FlyerHeight` (`games/warcraft-3/common/world_w3.c`) reads it from the vertices. The rows of
+`CM_W3FlyerHeight` reads it from the vertices (`games/warcraft-3/common/w3_flyer_height.h`). The rows of
 `tools/parity/probes/input-flyer-ground.j` come out within 0.03 of a bump of 1.29.2's wherever the units stand in the same
 place; ours move units that the script puts at the map's edge (#3126). Before, flyers stood on the ground right under
 them, 24 units too low at Lost Temple's start (1280, -6848) and 41 at (680, -6848).

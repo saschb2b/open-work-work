@@ -2,6 +2,7 @@
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/build_grid.h"
 #include "games/warcraft-3/common/w3_camera_height.h"
+#include "games/warcraft-3/common/w3_flyer_height.h"
 #include "war3map_vertices.h"
 #include "common/map_load_debug.h"
 #include "common/ui_constants.h"
@@ -607,35 +608,8 @@ float CM_W3LocationHeight(vec2_t const *point) {
     return CM_GetHeightAtPoint(point->x, point->y);
 }
 
-/* The surface a flyer clears at a vertex: the ground, or the water over a submerged one. Dry vertices keep a level too. */
-static float CM_W3VertexSurface(war3mapVertex_t const *vertex) {
-    float const ground = CM_GetWar3MapVertexHeight(vertex);
-    return vertex->water ? MAX(ground, CM_GetWar3MapVertexWaterHeight(vertex)) : ground;
-}
-
-#define W3_FLYER_NODE (2 * TILE_SIZE) // world units between the points 1.29.2 keeps a flyer's height at (#3118)
-
-/* The height of one point of the flyers' grid: the highest surface in the square of 3 by 3 cells around it. The surface
- * is bilinear in each cell, so only its vertices and the square's edge can be highest. */
-static float CM_W3FlyerNode(int nx, int ny) {
-    static float const reach[] = { -1.5f, -1, 0, 1, 1.5f }; /* cells */
-    float const x = world.map->center.x + (nx + 0.5f) * W3_FLYER_NODE, y = world.map->center.y + (ny + 0.5f) * W3_FLYER_NODE;
-    float top = -FLT_MAX;
-    FOR_LOOP(i, sizeof(reach) / sizeof(*reach)) FOR_LOOP(j, sizeof(reach) / sizeof(*reach))
-        top = MAX(top, CM_W3SampleHeight(x + reach[i] * TILE_SIZE, y + reach[j] * TILE_SIZE, CM_W3VertexSurface, 0));
-    return top;
-}
-
-/* What 1.29.2 measures a flyer's height from: not the ground under it but a coarse copy that stands over every hill
- * near it, bilinear between points 256 apart (unit-altitude.md#the ground of flyers). */
-float CM_W3FlyerHeight(vec2_t const *point) {
-    war3map_t const *map = world.map;
-    if (!map || !map->vertices || !map->width || !map->height) return 0;
-    float const x = (point->x - map->center.x) / W3_FLYER_NODE - 0.5f, y = (point->y - map->center.y) / W3_FLYER_NODE - 0.5f;
-    int const nx = (int)floorf(x), ny = (int)floorf(y);
-    return LerpNumber(LerpNumber(CM_W3FlyerNode(nx, ny), CM_W3FlyerNode(nx + 1, ny), x - nx),
-                      LerpNumber(CM_W3FlyerNode(nx, ny + 1), CM_W3FlyerNode(nx + 1, ny + 1), x - nx), y - ny);
-}
+/* A flyer's height counts from 1.29.2's coarse ground over the hills near it (w3_flyer_height.h). */
+float CM_W3FlyerHeight(vec2_t const *point) { return W3_FlyerHeight(world.map, cm_w3_water_height, point); }
 
 uint32_t CM_W3GroundTypeAtPoint(vec2_t const *point) {
     war3mapVertex_t const *corner = CM_W3NearestGroundCorner(point);
