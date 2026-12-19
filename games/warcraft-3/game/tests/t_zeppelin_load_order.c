@@ -62,6 +62,28 @@ TEST(wc3_zeppelin_load_order, a_load_order_flies_to_the_unit_and_takes_it) {
     zlo_done(&fix);
 }
 
+/* #3037: 1.29.2's Zeppelin takes a script's smart at an own Footman the same way, its order reading smart on the way. */
+TEST(wc3_zeppelin_load_order, a_smart_order_takes_the_unit_too) {
+    char seen[128];
+    zloFix_t fix;
+    uint32_t frames = 0;
+
+    zlo_setup(&fix);
+    edict_t *zep = zlo_zeppelin(), *foot = zlo_unit(MAKEFOURCC('h','f','o','o'), 350.0f, 0, NULL, 31.0f);
+    zlo_flush();
+    T_ASSERT(G_IssueUnitTargetOrder(zep, "smart", foot, false, 0));
+    zlo_events(zep, seen, sizeof(seen));
+    T_STREQ(seen, "smart ");
+    T_EQ(G_GetCurrentOrderId(zep), G_OrderId("smart"));
+    while (frames++ < 100 && S_CargoTransportForUnit(foot) != zep) {
+        level.time += FRAMETIME;
+        G_RunEntities();
+    }
+    T_EQ(S_CargoTransportForUnit(foot), zep);
+    T_EQ(G_GetCurrentOrderId(zep), 0u);
+    zlo_done(&fix);
+}
+
 TEST(wc3_zeppelin_load_order, an_enemy_unit_is_refused) {
     char seen[128];
     zloFix_t fix;

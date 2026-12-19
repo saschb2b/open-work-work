@@ -949,11 +949,22 @@ void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t abil
 edict_t *S_StatusExpirySource(heroabilitystatus_t const *status);
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage);
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
+/* A spell order at `unit` or at `point` (S_IssueSpellOrder): the caster's spell `code`, and the order its issued event
+ * names, by `order` or, for one the order table does not name, by `id`; neither for a cast that issues none. `aimed`
+ * takes a spell whose button names no target, for the one order of its own that does name one (S_IssueAimedSpell). */
+typedef struct {
+    edict_t *caster, *unit;
+    vec2_t const *point;
+    uint32_t code, id;
+    cstring_t order;
+    bool aimed;
+} spellOrder_t;
+bool S_IssueSpellOrder(spellOrder_t const *o);
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_IssueAimedSpell(edict_t *caster, uint32_t code, edict_t *unit);
 bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point);
 float S_SelfDestructReach(edict_t const *caster, edict_t const *target, float full);
-bool S_SelfDestructAimsAtGround(edict_t const *caster, edict_t const *target);
+bool S_SelfDestructLists(uint32_t code, edict_t *caster, edict_t *target);
 bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range);
 bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area);
 bool S_SpellCasterSees(edict_t const *caster, edict_t const *unit);

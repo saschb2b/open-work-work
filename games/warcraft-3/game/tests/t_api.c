@@ -6075,7 +6075,8 @@ TEST(wc3_api, customize_entity_packs_hover_cargo_count_and_capacity) {
     free_slk_rows(rows);
 }
 
-TEST(wc3_api, customize_entity_publishes_empty_acar_capacity_for_hover) {
+/* 1.29.2 draws no places over an empty holder (input-label-view.j, s20, s22 and s25); this test expected them until #3089. */
+TEST(wc3_api, customize_entity_publishes_no_capacity_of_an_empty_holder) {
     const char slk[] =
         "ID;PWXL;N;E\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"DataA1\"\n"
@@ -6087,8 +6088,7 @@ TEST(wc3_api, customize_entity_publishes_empty_acar_capacity_for_hover) {
 
     ent.health.value = 100.0f;
     globals.CustomizeEntity(3, &ent, &state);
-    T_EQ(EntityCargoCount(state.stats[ENT_CARGO]), 0);
-    T_EQ(EntityCargoCapacity(state.stats[ENT_CARGO]), 8);
+    T_EQ(state.stats[ENT_CARGO], 0);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
@@ -10295,11 +10295,12 @@ TEST(wc3_api, customize_entity_selectable_debris_publishes_hover_health) {
     T_ASSERT(state.flags & EF_HOVER_HEALTH);
     gi.CvarString = old_cvar_string;
 
+    /* 1.29.2 keeps it on an invulnerable gate (input-label-view.j, s30); this test expected none until #3089. */
     row.selectable = true;
     G_SetUnitFlag(&ent, UNIT_FLAG_INVULNERABLE, true);
     state = (entityState_t){ .number = 7, .model = 11 };
     globals.CustomizeEntity(0, &ent, &state);
-    T_ASSERT(!(state.flags & EF_HOVER_HEALTH));
+    T_ASSERT(state.flags & EF_HOVER_HEALTH);
 }
 
 TEST(wc3_api, customize_entity_non_debris_destructables_have_no_hover_label) {

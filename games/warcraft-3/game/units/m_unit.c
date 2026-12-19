@@ -744,40 +744,6 @@ void unit_birth(edict_t *self) {
     self->s.renderfx |= RF_NO_UBERSPLAT;
 }
 
-static bool unit_smart_target_is_enemy(edict_t *self, edict_t *target) {
-    uint32_t owner;
-
-    if (!self || !target || self->s.player >= MAX_PLAYERS || target->s.player >= MAX_PLAYERS) {
-        return false;
-    }
-    owner = target->s.player;
-    if (owner == self->s.player) {
-        return false;
-    }
-    if (owner < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
-        level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
-        return false;
-    }
-    return !G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
-}
-
-static bool unit_smart_target_is_followable(edict_t *self, edict_t *target) {
-    uint32_t owner;
-
-    if (!self || !target || self->s.player >= MAX_PLAYERS || target->s.player >= MAX_PLAYERS) {
-        return false;
-    }
-    owner = target->s.player;
-    if (owner == self->s.player) {
-        return true;
-    }
-    if (owner < PLAYER_NEUTRAL_AGGRESSIVE && level.mapinfo &&
-        level.mapinfo->players[owner].playerType == kPlayerTypeNone) {
-        return false;
-    }
-    return G_PlayerTreatsPlayerAsAlly(self->s.player, owner);
-}
-
 static bool unit_order_name_valid(cstring_t order) {
     return order && *order && strlen(order) < UNIT_ORDER_NAME_SIZE;
 }
@@ -817,7 +783,7 @@ static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code
     return G_UnitAbilityLevel(unit, base_code) ? base_code : 0;
 }
 
-static uint32_t unit_spell_code_for_order(edict_t *unit, cstring_t order) {
+uint32_t G_UnitSpellForOrder(edict_t *unit, cstring_t order) {
     if (!unit || !order) return 0;
     if ((!strcmp(order, "burrow") || !strcmp(order, "unburrow")) &&
         (unit->class_id == MAKEFOURCC('u','c','r','y') || unit->class_id == MAKEFOURCC('u','c','r','m'))) {
@@ -893,7 +859,7 @@ static uint32_t unit_order_event_id(cstring_t order) {
 /* An order id that attacks target: "attack", or "smart" on a hostile unit (unit_issuetargetorder_now's choice). */
 static bool unit_attack_order(edict_t *self, uint32_t order_id, edict_t *target) {
     return order_id && (order_id == G_OrderId("attack") ||
-                        (order_id == G_OrderId("smart") && unit_smart_target_is_enemy(self, target)));
+                        (order_id == G_OrderId("smart") && S_SpellIsEnemy(self, target)));
 }
 
 #ifdef WC3_SC2API
@@ -1309,7 +1275,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         /* Target-owned Smart interactions run before relation-based attack/follow
          * fallback. The target ability owns validation and any persistent move. */
         if (S_UnitTargetAbilityOrder(target, self, order)) return true;
-        if (unit_smart_target_is_enemy(self, target)) {
+        if (S_SpellIsEnemy(self, target)) {
             if (S_UnitPolymorphed(self)) return false;
             /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
              * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
@@ -1317,6 +1283,8 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
                 return order_follow(self, target), self->orders->follow_target == target;
             return S_OrderAttack(self, target);
         }
+        /* Fix (#3037): a script's group walks to nothing: it neither follows, boards nor repairs (script-group-orders.md). */
+        if (G_ScriptGroupTargetActive()) return false;
         /* Friendly transports, including Orc Burrows, consume Smart as a
          * boarding order when this unit satisfies their cargo restrictions. */
         if (S_CargoOrderBoard(self, target)) {
@@ -1325,7 +1293,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (S_RepairSmart(self, target)) {
             return true;
         }
-        if ((target->svflags & SVF_MONSTER) && unit_smart_target_is_followable(self, target)) {
+        if ((target->svflags & SVF_MONSTER) && S_SpellIsFriend(self, target)) {
             order_follow(self, target);
             return self->orders->follow_target == target;
         }
@@ -1334,12 +1302,15 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
     /* #1553: a patrol at a unit follows it as a move on it does (1.29.2, patrol-unit-walk.j: at a paused Footman 400
      * away both stopped 359 from it, at a walking one both trailed it), under its own order, 851990. It was refused. */
     if ((!strcmp(order, "move") || !strcmp(order, "patrol")) && (target->svflags & SVF_MONSTER)) {
-        /* #1626 measured hostile Move only. Preserve Patrol's existing armed target restriction. */
-        if (!strcmp(order, "patrol") && S_UnitWeaponsOn(self) && unit_smart_target_is_enemy(self, target))
+        /* #1626 measured hostile Move only. A script's Patrol at an enemy is a point order (G_ScriptTargetOrder). */
+        if (!strcmp(order, "patrol") && S_UnitWeaponsOn(self) && S_SpellIsEnemy(self, target))
             return false;
         order_follow(self, target);
         return self->orders->follow_target == target;
     }
+    /* Fix (#3037): a move on a standing tree or crate walks to it under its target order, as 1.29.2's does. */
+    if (!strcmp(order, "move") && G_IsDestructable(target) && !M_IsDead(target))
+        return unit_issueorder_now(self, "move", &MAKE(pointOrderParams_t, .point = &target->s.origin2));
     if (!strcmp(order, "attack")) {
         if (S_UnitPolymorphed(self)) return false;
         if (G_IsDestructable(target) && !G_DestructableCanBeAttackedBy(self, target)) {
@@ -1477,7 +1448,7 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         return accepted;
     }
     {
-        uint32_t const spell_code = unit_spell_code_for_order(self, order);
+        uint32_t const spell_code = G_UnitSpellForOrder(self, order);
         if (spell_code) {
             bool accepted;
             /* Shift-queued spell casts need a spell-aware queue entry with a
@@ -1485,12 +1456,11 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
              * silently enqueueing them as movement orders. */
             if (queue) return false;
             G_ClearUnitOrderQueue(self);
-            accepted = S_IssueUnitTargetSpell(self, spell_code, target);
+            accepted = S_IssueSpellOrder(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .unit = target, .order = order));
             if (accepted) {
                 G_CreepGuardExplicitOrder(self);
                 S_UnitAbilityOrderAccepted(self, order);
                 unit_set_active_order(self, order, UNIT_ORDER_TARGET_ENTITY, NULL, target, issuer_player, 0.0f);
-                unit_publish_target_order(self, order, target, issuer_player);
             }
             return accepted;
         }
@@ -1586,19 +1556,20 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
         return true;
     }
     {
-        uint32_t const spell_code = unit_spell_code_for_order(self, order);
+        uint32_t const spell_code = G_UnitSpellForOrder(self, order);
         abilityitem_t const owner = MAKE(abilityitem_t, .ability = spell_code || queue ? NULL : FindAbilityByOrder(order));
         intptr_t const owned = owner.ability ? S_AbilityMessage(self, A_POINT_ORDER, &MAKE(abilityCall_t, .item = &owner, .point = point, .order = order)) : ABILITY_ORDER_UNHANDLED; /* an ability's own point order, e.g. Drop's unloadall (#2178) */
         if (spell_code || owned != ABILITY_ORDER_UNHANDLED) {
             bool accepted;
             if (queue) return false;
             G_ClearUnitOrderQueue(self);
-            accepted = spell_code ? S_IssuePointTargetSpell(self, spell_code, point) : owned == ABILITY_ORDER_ACCEPTED;
+            accepted = spell_code ? S_IssueSpellOrder(&MAKE(spellOrder_t, .caster = self, .code = spell_code, .point = point, .order = order)) :
+                owned == ABILITY_ORDER_ACCEPTED;
             if (accepted) {
                 G_CreepGuardExplicitOrder(self);
                 S_UnitAbilityOrderAccepted(self, order);
                 unit_set_active_order(self, order, UNIT_ORDER_TARGET_POINT, point, NULL, issuer_player, group_speed);
-                G_PublishIssuedPointOrder(self, unit_order_event_id(order), point, issuer_player, order);
+                if (!spell_code) G_PublishIssuedPointOrder(self, unit_order_event_id(order), point, issuer_player, order);
             }
             return accepted;
         }
@@ -1844,7 +1815,7 @@ static bool unit_order_holds_acquire(edict_t const *self) {
 }
 
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
- * way or leaves it so; the cast of unit_spell_code_for_order would flip one already on. An autocast spell's on or off
+ * way or leaves it so; the cast of G_UnitSpellForOrder would flip one already on. An autocast spell's on or off
  * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
  * as 1.29.2 takes them from a script, and is refused when the autocast already is so: "healon" on a Priest, whose
  * Heal is on from birth, returned false (autocast.md#script-orders). It is instant: the unit keeps its current order.
@@ -1876,16 +1847,16 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     return ABILITY_ORDER_ACCEPTED;
 }
 
-/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing and spends
- * nothing, but takes the order when the spell could be cast now (researched, off cooldown, paid for) and the unit
- * stops: a walking Sorceress given "slow" stood and GetUnitCurrentOrder read 0. A unit already on that order keeps
- * it, as a Priest healing by autocast given "heal" did (raise-dead.md#script-orders). The engine refused every such
- * order before issue #711, as it still refuses one the spell could not cast. */
+/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing, but takes
+ * the order when the spell could be cast now (researched, off cooldown, paid for): its issued event fires (#3065) and
+ * the unit stops, no order current. A unit already on that order keeps it, as a Priest healing by autocast given
+ * "heal" did (raise-dead.md#script-orders). The engine refused every such order before issue #711. */
 static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t order) {
     if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
         return false;
     if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
     G_ClearUnitOrderQueue(self);
+    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     order_stop(self);
     G_ClearActiveUnitOrder(self);
     G_EndCurrentOrder(self);
@@ -2000,7 +1971,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         uint32_t code = (ability->proc == CAbilityManaFlare ||
                          ability->proc == CAbilityReplenishLife ||
                          ability->proc == CAbilityReplenishMana) ?
-            unit_spell_code_for_order(self, order) : 0;
+            G_UnitSpellForOrder(self, order) : 0;
         abilityitem_t item = MAKE(abilityitem_t, .code = code, .ability = ability);
         abilityCall_t call = MAKE(abilityCall_t, .item = &item, .order = order);
         uint32_t const mark = level.events.write; /* where 1.29.2 fires the order's own event: before the ability acts */
@@ -2017,7 +1988,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         }
     }
     {
-        uint32_t const spell_code = unit_spell_code_for_order(self, order);
+        uint32_t const spell_code = G_UnitSpellForOrder(self, order);
         if (spell_code) {
             abilityitem_t const item = S_AbilityItem(spell_code);
             if (item.ability && item.ability->proc == CAbilityNeutralSpell) {
@@ -2060,7 +2031,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
  * it (raise-dead.md#script-orders). Only the cast order: an autocast's on and off orders are other orders. The three
  * ById entries below are the natives' and nobody else's; a script cast these as the button does before (#656). */
 static bool unit_script_order_refused(edict_t *self, cstring_t order) {
-    uint32_t const code = unit_spell_code_for_order(self, order);
+    uint32_t const code = G_UnitSpellForOrder(self, order);
     abilityitem_t const item = S_AbilityItem(code);
     cstring_t const own = item.ability && (item.ability->flags & AB_NO_SCRIPT_ORDER) ? S_AbilityOrder(self, code) : NULL;
     return own && G_OrderId(own) == G_OrderId(order);

@@ -4,7 +4,6 @@
 #include "g_local.h"
 
 /* An item or a destructable a player has selected to read its panel (player/widget_selection.c, #3068). */
-bool G_DestructableRowSelectable(DestructableData_t const *row);
 bool G_WidgetTakesPointer(uint32_t player, edict_t const *ent, entityState_t const *state);
 bool G_WidgetCanBeSelected(gameClient_t const *client, edict_t const *ent);
 edict_t *G_SelectedWidget(gameClient_t const *client);

@@ -153,12 +153,8 @@ static bool group_point_order(ggroup_t const *whichGroup, uint32_t order, vec2_t
     return any;
 }
 static bool group_target_order(ggroup_t const *whichGroup, uint32_t order, edict_t *target) {
-    bool any = false;
-    FOR_LOOP(i, G_JassGroupValid(whichGroup) ? MIN(whichGroup->num_units, GROUP_ORDER_MAX) : 0) {
-        edict_t *unit = whichGroup->units[i];
-        if (unit && !G_IsDeferredFree(unit)) any |= G_ScriptTargetOrder(unit, order, target);
-    }
-    return any;
+    return G_JassGroupValid(whichGroup) &&
+        G_ScriptGroupTargetOrder(whichGroup->units, MIN(whichGroup->num_units, GROUP_ORDER_MAX), order, target);
 }
 uint32_t GroupImmediateOrder(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");

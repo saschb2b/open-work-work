@@ -15,12 +15,6 @@ float S_SelfDestructReach(edict_t const *caster, edict_t const *target, float fu
 	return MAX(full + KABOOM_REACH_SLACK, caster->collision + target->collision + KABOOM_WALL_GAP);
 }
 
-/* Whether an order at `target` is one at the ground there: the caster itself, a corpse and an item (1.29.2,
- * tools/parity/probes/kaboom-targets.j). */
-bool S_SelfDestructAimsAtGround(edict_t const *caster, edict_t const *target) {
-	return target == caster || G_IsItem(target) || (!G_IsDestructable(target) && M_IsDead(target));
-}
-
 /* Destructables use their own damage lifecycle and have no player alliance.
  * Kaboom's stock target list includes debris but omits wall; retail still lets
  * that blast destroy BTsc support columns, whose destructable class is wall. */
@@ -45,13 +39,21 @@ static bool self_destruct_allows_destructable(uint32_t code, uint32_t level, edi
     }
 }
 
-/* Fix (#2915): which unit the order takes. 1.29.2 asks the authored list, so stock Asds, which names no side, takes an
- * own unit and the Clockwerk Goblins' Asdg does not; a flyer passes although neither names air. */
-static bool self_destruct_takes(uint32_t code, edict_t *caster, edict_t *target) {
-	if (!target || !target->inuse || target == caster) return false;
+/* Fix (#2915): what the cast walks to and follows. 1.29.2 asks the authored list, so stock Asds, which names no side,
+ * takes an own unit and the caster itself and the Clockwerk Goblins' Asdg does not. Fix (#3065): an order at anything
+ * else is one at the ground there (G_ScriptTargetOrder): an unlisted side, an invulnerable unit and an unlisted tree
+ * were refused, and a flyer was followed as a target (tools/parity/probes/spell-order-rest.j). */
+bool S_SelfDestructLists(uint32_t code, edict_t *caster, edict_t *target) {
+	if (!target || !target->inuse || G_IsItem(target)) return false;
 	if (G_IsDestructable(target))
 		return self_destruct_allows_destructable(code, MAX(1u, G_UnitAbilityLevel(caster, code)), target);
-	return S_SpellAllowsAreaTarget(code, caster, target) || (S_SpellIsAliveTarget(target) &&
+	return S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(code, caster, target);
+}
+
+/* Which entity a click takes: also a flyer, although no row names air (#2915). */
+static bool self_destruct_takes(uint32_t code, edict_t *caster, edict_t *target) {
+	return S_SelfDestructLists(code, caster, target) || (target && target->inuse && !G_IsItem(target) &&
+		!G_IsDestructable(target) && S_SpellIsAliveTarget(target) &&
 		G_UnitTargetType(target) == TARG_AIR && !S_UnitInvulnerable(target));
 }
 
