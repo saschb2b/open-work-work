@@ -28,7 +28,9 @@ each other (not a per-cast clique ID). Redirected share damage is never fatal:
 it clamps the victim to 1 HP and clears `Bspl`.
 
 The point cast plays `Aspl`'s authored `CasterArt` and `TargetArt` zap models
-and its `SPLK` lightning between caster and selected unit. Each recipient gets
+and draws its `SPLK` lightning for a second from each linked unit to the next,
+in the order they were linked; none leaves the caster
+([lightning bolts](lightning.md#lives)). Each recipient gets
 the persistent `Bspl` target model on its authored chest attachment; this is
 separate from the one-shot cast zap. The rune applies the persistent buff art
 without a point-target cast beam.

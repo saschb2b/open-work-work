@@ -2589,9 +2589,15 @@ uint32_t AddLightningEx(jass_t *j) {
     vec3_t target = MAKE(vec3_t, jass_checknumber(j, 6), jass_checknumber(j, 7), jass_checknumber(j, 8));
     return JassLightningCreate(j, jass_checkstring(j, 1), jass_checkboolean(j, 2), &source, &target);
 }
+/* An end of a bolt given without a height. Fix (#3165): it lies on the ground (GetLocationZ). In 1.29.2 such a bolt hid
+ * under an AddLightningEx one at that height on ground at 126 and at -90 (input-lightning-ground.j). AddLightning used
+ * height 0, under or above most ground, and MoveLightning kept the height of where the bolt had been. */
+static vec3_t jass_lightning_end(jass_t *j, int x) {
+    vec2_t const at = { jass_checknumber(j, x), jass_checknumber(j, x + 1) };
+    return MAKE(vec3_t, at.x, at.y, CM_W3LocationHeight(&at));
+}
 uint32_t AddLightning(jass_t *j) {
-    vec3_t source = MAKE(vec3_t, jass_checknumber(j, 3), jass_checknumber(j, 4), 0);
-    vec3_t target = MAKE(vec3_t, jass_checknumber(j, 5), jass_checknumber(j, 6), 0);
+    vec3_t const source = jass_lightning_end(j, 3), target = jass_lightning_end(j, 5);
     return JassLightningCreate(j, jass_checkstring(j, 1), jass_checkboolean(j, 2), &source, &target);
 }
 uint32_t DestroyLightning(jass_t *j) {
@@ -2612,12 +2618,9 @@ uint32_t MoveLightningEx(jass_t *j) {
 }
 uint32_t MoveLightning(jass_t *j) {
     gLightning_t *bolt = jass_checkhandle(j, 1, "lightning");
-    vec3_t source, target;
+    vec3_t const source = jass_lightning_end(j, 3), target = jass_lightning_end(j, 5);
     (void)jass_checkboolean(j, 2);
     if (!G_LightningValid(bolt)) return jass_pushboolean(j, 0);
-    source = bolt->state.source; target = bolt->state.target;
-    source.x = jass_checknumber(j, 3); source.y = jass_checknumber(j, 4);
-    target.x = jass_checknumber(j, 5); target.y = jass_checknumber(j, 6);
     G_LightningMove(bolt, &source, &target);
     return jass_pushboolean(j, 1);
 }

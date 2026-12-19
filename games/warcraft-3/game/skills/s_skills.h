@@ -12,7 +12,6 @@ void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t w
 void T_DamageTick(edict_t *target, edict_t *source, float damage, bool answered); /* S_SpellTickDamage's, past the spell's own factors */
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
-#define CHAIN_LIGHTNING_BOLT_MS 2000 // ms of bolt art per link for Chain Lightning and related spells
 
 edict_t *S_SpellBeginAreaPresentation(edict_t *owner, uint32_t code, uint32_t level, vec2_t const *point);
 void S_SpellEndAreaPresentation(edict_t *owner);

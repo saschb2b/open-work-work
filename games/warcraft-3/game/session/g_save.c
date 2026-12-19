@@ -300,7 +300,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 158 saves the trip of each tree in a computer town's woodcutting list (native 298). */
 /* Browser version 159 saves a Meat Wagon's plague cloud as a Plague Ward (native 299). */
 /* Browser version 160 saves each Hero's place among the buttons and the places kept for own Heroes (native 300). */
-static uint32_t const save_version = 160;
+/* Browser version 161 saves how a lightning bolt fades and which end of it is a launch point (native 301). */
+static uint32_t const save_version = 161;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -537,7 +538,8 @@ static uint32_t const save_version = 160;
 /* Version 298 saves the trip of each tree in a computer town's woodcutting list (#2725). */
 /* Version 299 saves a Meat Wagon's plague cloud as a Plague Ward (#3024). */
 /* Version 300 saves each Hero's place among the buttons and the places kept for own Heroes (#3046). */
-static uint32_t const save_version = 300;
+/* Version 301 saves how a lightning bolt fades and which end of it is a launch point (#3165). */
+static uint32_t const save_version = 301;
 
 #endif
 
@@ -781,6 +783,8 @@ static field_t const lightning_fields[] = {
     TF(gLightning_t, target_entity, F_EDICT, 0, FIELD_NONE),
     TF(gLightning_t, target_spawn_time, F_INT),
     TF(gLightning_t, script_color, F_FLOAT),
+    TF(gLightning_t, fade_ms, F_INT),
+    TF(gLightning_t, launch, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 

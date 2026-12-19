@@ -459,7 +459,7 @@ void G_ApplyUnitAbilityTraits(edict_t *ent) {
  * and launchY are the unit's own right and ahead (#1538, #2763): 1.29.2's Firelord (launchY 100) and Archer (62) shot a
  * Footman 450 away in 350/1200 and 388/900 s, and a tower facing 270 deg (south) with launchX +200 launched 200 units
  * west (its right), hitting west in 0.505 s and east in 1.505 s at speed 400. */
-static vec3_t G_UnitLaunchOrigin(uint32_t id) { return MAKE(vec3_t, G_UnitAttack1LaunchY(id), -G_UnitAttack1LaunchX(id), G_UnitAttack1LaunchZ(id)); }
+vec3_t G_UnitLaunchOrigin(uint32_t id) { return MAKE(vec3_t, G_UnitAttack1LaunchY(id), -G_UnitAttack1LaunchX(id), G_UnitAttack1LaunchZ(id)); }
 
 /* Initialize the model, movement, vitals and sight for the current form. */
 static void unit_spawn_base(edict_t *self, uint32_t previous_type) {

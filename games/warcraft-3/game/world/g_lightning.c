@@ -3,6 +3,7 @@
  * docs/games/warcraft-3/lightning.md).
  */
 #include "g_local.h"
+#include "skills/s_skills.h"
 
 /* Reject pointers outside the stable level registry before any native mutates a handle. */
 bool G_LightningValid(gLightning_t const *effect) {
@@ -40,6 +41,7 @@ gLightning_t *G_LightningAdd(lightningAddParams_t const *params) {
     effect->script_color[2] = BYTE2FLOAT(params->color.b); effect->script_color[3] = BYTE2FLOAT(params->color.a);
     effect->state.start_time = now;
     effect->state.end_time = params->duration_ms ? now + params->duration_ms : 0;
+    effect->fade_ms = params->fade_ms;
     return effect;
 }
 
@@ -55,14 +57,28 @@ static bool G_LightningEntityValid(edict_t *entity, uint32_t spawn_time) {
     return entity && entity->inuse && entity->spawn_time == spawn_time;
 }
 
-/* Refresh one endpoint or clear it when its edict was freed or reused. */
-static void G_LightningEndpoint(edict_t * *entity, uint32_t *spawn_time, vec3_t *position) {
+vec3_t G_UnitLaunchPoint(edict_t const *unit) {
+    vec3_t const origin = G_UnitLaunchOrigin(unit->class_id);
+    mat4_t matrix;
+    M_GetEntityMatrix(&unit->s, &matrix);
+    return Matrix4_multiply_vector3(&matrix, &origin);
+}
+
+vec3_t G_UnitImpactPoint(edict_t const *unit) {
+    vec3_t at = unit->s.origin;
+    at.z += G_UnitImpactZ(unit->class_id);
+    return at;
+}
+
+/* Refresh one endpoint or clear it when its edict was freed or reused. Fix (#3165): both ends used to lie half a
+ * selection radius above the unit's origin. 1.29.2's bolts leave the caster where its missiles do and reach the target
+ * where they hit (tools/parity/probes/input-lightning-spells.j), and follow both. */
+static void G_LightningEndpoint(edict_t * *entity, uint32_t *spawn_time, vec3_t *position, bool launch) {
     if (!G_LightningEntityValid(*entity, *spawn_time)) {
         *entity = NULL; *spawn_time = 0;
         return;
     }
-    *position = (*entity)->s.origin;
-    position->z += (*entity)->s.radius * 0.5f;
+    *position = launch ? G_UnitLaunchPoint(*entity) : G_UnitImpactPoint(*entity);
 }
 
 /* Attach a spell bolt to the units that own its two moving endpoints. */
@@ -78,8 +94,8 @@ void G_LightningAttach(gLightning_t *effect, edict_t const *source, edict_t cons
 /* Refresh both attached endpoints before the next client datagram is emitted. */
 void G_LightningUpdateAttached(gLightning_t *effect) {
     if (!G_LightningValid(effect)) return;
-    G_LightningEndpoint(&effect->source_entity, &effect->source_spawn_time, &effect->state.source);
-    G_LightningEndpoint(&effect->target_entity, &effect->target_spawn_time, &effect->state.target);
+    G_LightningEndpoint(&effect->source_entity, &effect->source_spawn_time, &effect->state.source, effect->launch);
+    G_LightningEndpoint(&effect->target_entity, &effect->target_spawn_time, &effect->state.target, false);
 }
 
 /* Update the byte colour used by the renderer and the precise JASS colour cache. */
@@ -103,27 +119,30 @@ void G_LightningRemove(gLightning_t *effect) {
     memset(effect, 0, sizeof(*effect));
 }
 
+/* Fix (#3165): the fade is a result like any other, so the server authors it. Clients used to fade every bolt over the
+ * last quarter of its life or of LightningData's Duration, which 1.29.2 ignores. Its spells' bolts lose brightness from
+ * their first tick on, in even steps of a tenth of a second, and a drain's or a Finger of Death's keeps it. */
+lightningEffect_t G_LightningPresented(gLightning_t const *effect) {
+    lightningEffect_t state = effect->state;
+    uint32_t const age = G_Time() - state.start_time;
+    if (effect->fade_ms)
+        state.color.a = (uint8_t)(state.color.a * (effect->fade_ms - MIN(age, effect->fade_ms)) / effect->fade_ms);
+    return state;
+}
+
 /* Resolve and attach one ability-selected bolt to its caster and target. */
 gLightning_t *G_SpawnAbilityLightning(abilityLightningParams_t const *params) {
-    vec3_t from, to;
+    gLightning_t *effect;
     uint32_t effect_id;
 
     if (!params || !params->source || !params->target) return NULL;
     effect_id = G_AbilityLightningId(params->ability_id, params->index);
     if (!effect_id) return NULL;
-    from = params->source->s.origin;
-    to = params->target->s.origin;
-    /* Ability lightning connects unit bodies, not terrain.  A half-radius lift
-     * keeps the generic ribbon near the model centre without renderer-side WC3
-     * attachment knowledge. */
-    from.z += params->source->s.radius * 0.5f;
-    to.z += params->target->s.radius * 0.5f;
-    {
-        gLightning_t *effect = G_LightningAdd(&(lightningAddParams_t){
-            .effect_id = effect_id, .source = &from, .target = &to,
-            .color = COLOR32_WHITE, .duration_ms = params->duration_ms,
-        });
-        G_LightningAttach(effect, params->source, params->target);
-        return effect;
-    }
+    effect = G_LightningAdd(&(lightningAddParams_t){
+        .effect_id = effect_id, .source = &params->source->s.origin, .target = &params->target->s.origin,
+        .color = COLOR32_WHITE, .duration_ms = params->duration_ms, .fade_ms = params->fade_ms,
+    });
+    if (effect) effect->launch = !params->linked;
+    G_LightningAttach(effect, params->source, params->target); /* puts both ends where they belong */
+    return effect;
 }

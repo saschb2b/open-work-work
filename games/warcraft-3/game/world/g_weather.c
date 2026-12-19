@@ -159,10 +159,11 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
         memcpy(out, &wire_lightning_count, sizeof(wire_lightning_count));
         out += sizeof(wire_lightning_count);
         FOR_LOOP(i, MAX_LIGHTNING_EFFECTS) {
-            gLightning_t const *effect = level.lightning_effects + i;
+            lightningEffect_t state;
             if (!beam_sent[i]) continue;
-            memcpy(out, &effect->state, sizeof(effect->state));
-            out += sizeof(effect->state);
+            state = G_LightningPresented(level.lightning_effects + i);
+            memcpy(out, &state, sizeof(state));
+            out += sizeof(state);
         }
     }
     if (emit_tints) {
