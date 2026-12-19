@@ -71,6 +71,8 @@ void UI_WriteChatDialog(edict_t *ent, bool refresh) {
     ChatPlayerPopup(&c);
     UI_SetTextPointer(hud.chat.ChatHistoryDisplay, UI_MessageLogText(client));
     UI_SetOnClick(hud.chat.ChatAcceptButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
+    /* TODO: measured in the single-player Log, which F12 closes; Messaging needs a multiplayer game in 1.29.2. */
+    UI_SetWindowKey(hud.chat.ChatDialog, HUD_KEY_F12, UI_WINDOW_CLOSE_NOTIFY_ACTION);
     UI_WriteWindow(ent, hud.chat.ChatDialog, &MAKE(uiWindowDef_t, .id = BZ_WC3_WINDOW_CHAT,
         .class_id = BZ_WC3_WINDOW_CHAT,
         .flags = UI_WINDOW_MOVABLE | UI_WINDOW_MODAL | UI_WINDOW_UNIQUE | UI_WINDOW_NO_PAUSE |

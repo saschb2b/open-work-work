@@ -213,8 +213,8 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     itab = UI_FindChildFrame(o->OptionsPanel, "InterfaceButton");
     T_NOT_NULL(tab);
     T_NOT_NULL(itab);
-    T_STREQ(tab->OnClick, "wc3_menu_options_graphics");
-    T_STREQ(itab->OnClick, "wc3_menu_options_interface");
+    T_STREQ(tab->OnClick, MENU_OPTIONS_PAGE_COMMAND "graphics");
+    T_STREQ(itab->OnClick, MENU_OPTIONS_PAGE_COMMAND "interface");
     T_ASSERT(opt_below(tab, o->VideoButton) && opt_below(itab, tab) && opt_below(o->SoundButton, itab));
     T_ASSERT(opt_below(o->NetworkButton, o->SoundButton));
     T_STREQ(tab->Control.TabFocusNext, "InterfaceButton");

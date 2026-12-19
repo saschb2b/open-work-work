@@ -207,6 +207,9 @@ static bool AlliesEnsureLoaded(void) {
                   UI_WINDOW_CLOSE_COMMAND_PREFIX "allies_accept");
     UI_SetOnClick(hud.allies.AllianceCancelButton,
                   UI_WINDOW_CLOSE_COMMAND_PREFIX "allies_cancel");
+    /* TODO: F11 over the open dialog is not measured (it needs a second human player in 1.29.2); Help calls it a toggle
+     * like the other three, so it closes the dialog, and as Escape does it accepts nothing. */
+    UI_SetWindowKey(hud.allies.AllianceDialog, HUD_KEY_F11, UI_WINDOW_CLOSE_COMMAND_PREFIX "allies_cancel");
 
     FOR_LOOP(i, ALLIES_MAX_TARGETS) {
         frameDef_t *root = UI_CloneFrameTree(slot_template.AllianceSlot, hud.allies.AllianceDialog);

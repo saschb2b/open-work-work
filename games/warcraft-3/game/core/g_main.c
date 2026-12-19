@@ -2436,12 +2436,9 @@ void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
     uint32_t const old = player->client->modal_flags;
     if (open) player->client->modal_flags |= modal;
     else player->client->modal_flags &= ~modal;
-    /* The console caches the upper buttons. A choice blocks them immediately, so waiting for a resource change
-     * left the enabled hotkey labels behind the dialog (#537). Refresh just this viewer on either edge. */
-    if (((old ^ player->client->modal_flags) & WC3_MODAL_DIALOG) && player->client->connected) {
-        player->client->resourcebar.gold = -1;
-        G_RefreshResourceBar(player);
-    }
+    /* A window greys the HUD at once, so waiting for a resource change left the enabled hotkey labels behind a dialog
+     * (#537), and the cards behind every window (#2957). Refresh just this viewer on either edge. */
+    if (!old != !player->client->modal_flags && player->client->connected) UI_HudBlockedChanged(player);
     G_WriteClientCineFilter(player->client);
     G_RefreshQuestPause();
 }

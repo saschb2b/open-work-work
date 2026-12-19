@@ -331,8 +331,14 @@ void UI_WriteCommandButtonFrame(gameCommandButton_t const *button) {
     char onclick[320];
     char tooltip[1024];
 
-    if (!button) {
-        return;
+    if (!button) return;
+    /* Under an open window 1.29.2 shows the whole card disabled, its numbers and autocast border kept (#2957). Ours
+     * stayed lit, as if the buttons still took a click. */
+    gameCommandButton_t blocked;
+    if (UI_HudBlocked(ui_current_client)) {
+        blocked = *button;
+        blocked.disabled = blocked.indicator_dimmed = true;
+        button = &blocked;
     }
     vec2_t const pos = UI_CommandPosition(button->x, button->y);
     memset(&frame, 0, sizeof(frame));

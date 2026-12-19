@@ -15,6 +15,7 @@ void UI_TrackCommandAvailability(gameClient_t const *client, edict_t const *unit
                                  gameCommandButton_t const *buttons, uint8_t count);
 void G_UpdateClientCommandCards(void);
 void G_RefreshCommandCardPreservingMode(edict_t *clent);
+void UI_HudBlockedChanged(edict_t *player); /* hud_window_state.c: G_SetClientModal's first window opened or last closed */
 void G_PushClientMenuUISuppress(clientMenuUISuppress_t *scope, edict_t const *clent);
 void G_PopClientMenuUISuppress(clientMenuUISuppress_t const *scope);
 bool G_ClientMenuUISuppressed(edict_t const *clent);

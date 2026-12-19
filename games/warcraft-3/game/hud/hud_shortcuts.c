@@ -79,8 +79,9 @@ static uint32_t UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
      * corpse. Dim the portrait while dead and restore it on revival. */
     frame.color = G_UnitIsHero(unit) && M_IsDead(unit)
         ? MAKE(color32_t, 128, 128, 128, 255) : COLOR32_WHITE;
-    frame.tex.index = GI_ImageIndex(&gi, button->art);
-    frame.onclick = button->command;
+    /* An open window greys the icon in 1.29.2 and leaves the Hero's number and bars (#2957). */
+    if (UI_HudBlocked(ui_current_client)) UI_SetDisabledIcon(&frame, button->art);
+    else frame.tex.index = GI_ImageIndex(&gi, button->art), frame.onclick = button->command;
     frame.tooltip = button->tooltip;
     if (button->hero_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_STATUS_ICON;
     if (button->gamepad_hud_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_HUD_SHORTCUT;

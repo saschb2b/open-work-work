@@ -324,6 +324,14 @@ bool UI_TestUsesBuildingQueuePanel(gameClient_t *viewer, edict_t *unit);
 void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent);
 #endif
 
+/* An open window and the HUD (hud_window_state.c). The keys are 1.29.2's for its four windows, as config.cfg binds them. */
+#define HUD_KEY_F9 136 // key code, client/keys.h's K_F9: Quests
+#define HUD_KEY_F10 137 // key code, K_F10: the Game Menu
+#define HUD_KEY_F11 138 // key code, K_F11: Allies
+#define HUD_KEY_F12 139 // key code, K_F12: the Message Log, or Messaging in a multiplayer game
+bool UI_HudBlocked(gameClient_t const *client);
+void UI_SetWindowKey(frameDef_t *window, uint32_t key, cstring_t action);
+
 /* Quests (hud_quests.c) */
 uint32_t UI_QuestIndex(quest_t const *quest);
 bool UI_QuestsAvailable(void);
@@ -352,6 +360,9 @@ typedef enum {
     MENU_OPTIONS_HDR,
 } menuOptionsPanel_t;
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
+/* A page button's action, the page's name after it: begins the client's edit of its settings and opens the page. */
+#define MENU_OPTIONS_PAGE_COMMAND UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "wc3_menu_options_"
+void UI_WireGameMenuOptions(EscMenuOptionsPanel_t *options);
 /* hud_menu_video.c: Video, Graphics and Interface pages */
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options);
 /* hud_menu_gameplay.c: the Gameplay page's sliders, checkboxes and read-only rows */

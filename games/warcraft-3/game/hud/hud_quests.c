@@ -420,6 +420,7 @@ void UI_ShowQuest(edict_t *ent, quest_t const *quest) {
 
     /* Done is presentation-only: let the client close this window without a round trip. */
     UI_SetOnClick(hud.quest.QuestAcceptButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
+    UI_SetWindowKey(hud.quest.QuestDialog, HUD_KEY_F9, UI_WINDOW_CLOSE_NOTIFY_ACTION);
 
     PopulateQuestList(hud.quest.QuestMainContainer, true, quest);
     PopulateQuestList(hud.quest.QuestOptionalContainer, false, quest);
