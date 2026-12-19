@@ -3512,16 +3512,16 @@ static uint32_t move_crowd_query_ex(edict_t *self, box2_t const *box, edict_t **
     return count;
 }
 
-/* A walker has reached the body covering its point. A bystander along the route does not count. */
-bool S_MoveTouchesOccupant(edict_t *self) {
+/* The body covering a walker's point, once the walker has reached it. A bystander along the route does not count. */
+edict_t *S_MoveTouchedOccupant(edict_t *self) {
     edict_t *bodies[MOVE_LOCAL_IDLE_BLOCKERS];
     vec2_t const *goal = &self->goalentity->s.origin2;
-    if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) || M_DistanceToGoal(self) > MOVE_CROWD_REACH) return false;
+    if (G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING) || M_DistanceToGoal(self) > MOVE_CROWD_REACH) return NULL;
     uint32_t const n = move_crowd_query_ex(self, &MAKE(box2_t, *goal, *goal), bodies, false);
     FOR_LOOP(i, n)
         if (Vector2_distance(goal, &bodies[i]->s.origin2) <= bodies[i]->collision &&
-            move_touches(&self->s.origin2, self->collision, bodies[i])) return true;
-    return false;
+            move_touches(&self->s.origin2, self->collision, bodies[i])) return bodies[i];
+    return NULL;
 }
 
 /* 1.29.2 ends a point move when the unit reaches the crowd already standing on the point: 12 Footmen ordered to one
@@ -3875,7 +3875,7 @@ static bool move_ensure_goal(edict_t *ent) {
 static bool move_point_walk(edict_t *ent) {
     vec2_t point;
     uint32_t const id = G_GetCurrentOrderId(ent);
-    return (id == G_OrderId("move") || id == G_OrderId("smart") || id == G_OrderId("attack")) &&
+    return (id == G_OrderId("move") || id == G_OrderId("smart") || S_OrderIdAttacks(id)) &&
         G_GetIssuedOrderPoint(ent, &point) && Vector2_distance(&point, &ent->goalentity->s.origin2) < EPSILON &&
         move_goal_is_waypoint(ent->goalentity) && !G_UnitHasFlag(ent, UNIT_FLAG_NO_PATHING) &&
         !unit_is_flying(ent);
@@ -4069,7 +4069,7 @@ static float move_reach_share(edict_t *ent, float reach) {
 /* The walk on to where an ordered attack lost its target (s_attack_lost.c) is a Move under the attack's order. Its
  * waypoint's collision is the distance at which the order is done, from whichever side the unit gets there. */
 static float move_lost_reach(edict_t const *ent) {
-    return G_GetCurrentOrderId(ent) == G_OrderId("attack") ? ent->goalentity->collision : 0;
+    return S_OrderIdAttacks(G_GetCurrentOrderId(ent)) ? ent->goalentity->collision : 0;
 }
 
 static void ai_move_walk(edict_t *ent) {

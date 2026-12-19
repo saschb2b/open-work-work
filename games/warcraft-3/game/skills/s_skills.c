@@ -1769,7 +1769,7 @@ bool G_TryUnitWindupAutocast(edict_t *ent) {
  * (S_TryUnitAICast). Every attack had the autocast turn before issue #736. */
 bool G_TryUnitSwingAutocast(edict_t *ent) {
     uint32_t const order = G_GetCurrentOrderId(ent);
-    if ((order != G_OrderId("attack") && order != G_OrderId("smart")) || !ent->goalentity ||
+    if ((!S_OrderIdAttacks(order) && order != G_OrderId("smart")) || !ent->goalentity ||
         G_GetIssuedOrderTarget(ent) != ent->goalentity) return G_TryUnitCombatAutocast(ent);
     return G_ShouldAcquireThisFrame(ent) && S_TryUnitAICast(ent);
 }
@@ -1793,7 +1793,7 @@ void S_AttackDamagePoint(edict_t *attacker, edict_t *victim) {
         /* Told while it stands or fights a unit it acquired: 1.29.2's Liches that had taken on the enemy ordered Frost
          * Armor at their Footman (f2, f9, f10). A fight its player ordered keeps its swings, as on the swing turn
          * (G_TryUnitSwingAutocast). The unit's state is the test, not its current order. BZ_COMPAT_GUESS: a caster walking under an order is not told; not measured. */
-        if (goal ? (order == G_OrderId("attack") || order == G_OrderId("smart")) && G_GetIssuedOrderTarget(caster) == goal :
+        if (goal ? (S_OrderIdAttacks(order) || order == G_OrderId("smart")) && G_GetIssuedOrderTarget(caster) == goal :
             G_UnitHasActiveOrder(caster)) continue;
         /* The cast issues its order first, as the idle scan's does (G_TryUnitAutocast); the caster stands after and
          * acquires afresh, as after any cast that cut an acquired attack (#1247). */
