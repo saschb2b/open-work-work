@@ -1,0 +1,48 @@
+# Boxes over items and destructables only (input-select-widget-box.j), 1024x768. The panel names what was taken.
+wait 4
+console s1; wait 1
+drag 330 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s1-all; click 800 480; wait 0.2
+drag 700 410 330 300; wait 0.4; move 512 500; wait 0.3; shot s1-all-back; click 800 480; wait 0.2
+drag 330 300 510 410; wait 0.4; move 512 500; wait 0.3; shot s1-left2; click 800 480; wait 0.2
+drag 515 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s1-right2; click 800 480; wait 0.2
+drag 330 300 600 410; wait 0.4; move 512 500; wait 0.3; shot s1-left3; click 800 480; wait 0.2
+drag 425 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s1-right3; click 800 480; wait 0.2
+drag 200 280 720 450; wait 0.4; move 512 500; wait 0.3; shot s1-all-wide; click 800 480; wait 0.2
+console s2; wait 1
+drag 330 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s2-all; click 800 480; wait 0.2
+drag 700 410 330 300; wait 0.4; move 512 500; wait 0.3; shot s2-all-back; click 800 480; wait 0.2
+drag 330 300 510 410; wait 0.4; move 512 500; wait 0.3; shot s2-left2; click 800 480; wait 0.2
+drag 515 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s2-right2; click 800 480; wait 0.2
+drag 330 300 600 410; wait 0.4; move 512 500; wait 0.3; shot s2-left3; click 800 480; wait 0.2
+drag 425 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s2-right3; click 800 480; wait 0.2
+drag 200 280 720 450; wait 0.4; move 512 500; wait 0.3; shot s2-all-wide; click 800 480; wait 0.2
+console s3; wait 1
+drag 330 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s3-all; click 800 480; wait 0.2
+drag 700 410 330 300; wait 0.4; move 512 500; wait 0.3; shot s3-all-back; click 800 480; wait 0.2
+drag 330 300 510 410; wait 0.4; move 512 500; wait 0.3; shot s3-left2; click 800 480; wait 0.2
+drag 515 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s3-right2; click 800 480; wait 0.2
+drag 330 300 600 410; wait 0.4; move 512 500; wait 0.3; shot s3-left3; click 800 480; wait 0.2
+drag 425 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s3-right3; click 800 480; wait 0.2
+drag 200 280 720 450; wait 0.4; move 512 500; wait 0.3; shot s3-all-wide; click 800 480; wait 0.2
+console s4; wait 1
+drag 330 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s4-all; click 800 480; wait 0.2
+drag 700 410 330 300; wait 0.4; move 512 500; wait 0.3; shot s4-all-back; click 800 480; wait 0.2
+drag 330 300 510 410; wait 0.4; move 512 500; wait 0.3; shot s4-left2; click 800 480; wait 0.2
+drag 515 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s4-right2; click 800 480; wait 0.2
+drag 330 300 600 410; wait 0.4; move 512 500; wait 0.3; shot s4-left3; click 800 480; wait 0.2
+drag 425 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s4-right3; click 800 480; wait 0.2
+drag 200 280 720 450; wait 0.4; move 512 500; wait 0.3; shot s4-all-wide; click 800 480; wait 0.2
+console s5; wait 1
+drag 330 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s5-all; click 800 480; wait 0.2
+drag 700 410 330 300; wait 0.4; move 512 500; wait 0.3; shot s5-all-back; click 800 480; wait 0.2
+drag 330 300 510 410; wait 0.4; move 512 500; wait 0.3; shot s5-left2; click 800 480; wait 0.2
+drag 515 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s5-right2; click 800 480; wait 0.2
+drag 330 300 600 410; wait 0.4; move 512 500; wait 0.3; shot s5-left3; click 800 480; wait 0.2
+drag 425 300 700 410; wait 0.4; move 512 500; wait 0.3; shot s5-right3; click 800 480; wait 0.2
+drag 200 280 720 450; wait 0.4; move 512 500; wait 0.3; shot s5-all-wide; click 800 480; wait 0.2
+console s6; wait 1
+click 380 358; wait 0.4; move 512 500; wait 0.3; shot s6-spellbook
+click 466 358; wait 0.4; move 512 500; wait 0.3; shot s6-plant
+click 555 358; wait 0.4; move 512 500; wait 0.3; shot s6-shield
+click 645 358; wait 0.4; move 512 500; wait 0.3; shot s6-keg
+wait 1; shot end

@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "player/widget_selection.h"
 #include "script/jass_item_text.h"
 
 typedef struct itemTextOverride_s {
@@ -29,6 +30,13 @@ cstring_t G_ItemScriptText(uint32_t type, itemTextField_t field) {
     return G_ScriptTooltipString(authored, 0);
 }
 
+static void RefreshItemTextPanels(uint32_t type) {
+    FOR_LOOP(i, game.max_clients) {
+        edict_t const *widget = game.clients[i].connected ? G_SelectedWidget(game.clients + i) : NULL;
+        if (widget && widget->class_id == type) game.clients[i].selection_dirty = true;
+    }
+}
+
 static void RefreshItemTextInventories(uint32_t type) {
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
@@ -57,6 +65,7 @@ void G_SetItemTextOverride(uint32_t type, itemTextField_t field, cstring_t text)
     entry->fields[field] = gi.MemAlloc(size);
     memcpy(entry->fields[field], text, size);
     if (old) gi.MemFree(old);
+    if (field == ITEM_TEXT_NAME || field == ITEM_TEXT_DESCRIPTION) RefreshItemTextPanels(type);
     if (field == ITEM_TEXT_NAME || field == ITEM_TEXT_EXTENDED || field == ITEM_TEXT_ICON)
         RefreshItemTextInventories(type);
 }

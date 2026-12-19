@@ -184,7 +184,7 @@ bool W3_RowModel(w3ModelRow_t const *row, w3ModelTable_t table, w3ModelPick_t co
 
 float W3_SelectionRadius(w3ModelTable_t table, float sel, float radius) {
     if (table == W3_MODEL_UNITS) return sel * W3_SEL_SCALE / 2;
-    if (table == W3_MODEL_ITEMS) return sel;
+    if (table == W3_MODEL_ITEMS) return W3_SEL_SCALE / 2;
     return sel > 0 ? sel * 0.5f : radius > 0 ? radius : W3_SEL_DEFAULT;
 }
 

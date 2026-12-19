@@ -103,7 +103,8 @@ void W3_UnitModel(w3UnitModel_t const *m, w3Exists_t exists, string_t out, size_
 typedef struct { uint32_t variation, edition; w3Exists_t exists; } w3ModelPick_t;
 bool W3_RowModel(w3ModelRow_t const *row, w3ModelTable_t table, w3ModelPick_t const *pick, string_t out, size_t size);
 /* A row's selection circle radius in world units, as the game gives its entity one: a unit's scale times W3_SEL_SCALE
- * halved, an item's selSize; a destructable's selcircsize halved, else its radius, else W3_SEL_DEFAULT. TODO: the game
+ * halved; an item's W3_SEL_SCALE halved whatever its selSize (the Keg's 80 and the Glyphs' 120 have the same ring in
+ * 1.29.2, #3068); a destructable's selcircsize halved, else its radius, else W3_SEL_DEFAULT. TODO: the game
  * gives doodads none; their selSize is taken as a destructable's selcircsize, not compared with World Editor 1.29.2. */
 float W3_SelectionRadius(w3ModelTable_t table, float sel, float radius);
 /* Whether a unit type's own colour wins over its owner's: teamColor over 0, or 0 with customTeamColor (retail rows
