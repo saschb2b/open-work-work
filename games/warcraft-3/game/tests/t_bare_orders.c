@@ -214,6 +214,8 @@ TEST(wc3_bare_orders, autoharvest_finds_what_is_near_and_seen) {
     G_FowSetStateRect(&MAKE(fogWrite_t, 0, WC3_FOG_STATE_VISIBLE, false), &MAKE(box2_t, { -900.0f, -900.0f }, { 900.0f, 900.0f }));
     T_ASSERT(S_HarvestAutoFinds(unit, mine) && S_HarvestAutoFinds(unit, tree));
     G_FowShutdown();
+    G_DeferFreeEdict(mine);
+    T_STREQ(bor_bare(unit, 852021), "true o852021 now 0");
     reset_entities();
 }
 

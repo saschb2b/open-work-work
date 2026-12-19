@@ -274,7 +274,8 @@ static edict_t *find_another_tree(edict_t *ent) {
  * worker and its ability's own range (tools/parity/probes/harvest-reach.j). Fix (#3096): the engine sent the worker
  * to the nearest mine or tree of the whole map. */
 bool S_HarvestAutoFinds(edict_t const *worker, edict_t const *target) {
-    if (Vector2_distance(&worker->s.origin2, &target->s.origin2) > HARVEST_AUTO_RANGE) return false;
+    /* A mine RemoveUnit took is on its way out until the script returns, and 1.29.2 does not find it. */
+    if (G_IsDeferredFree(target) || Vector2_distance(&worker->s.origin2, &target->s.origin2) > HARVEST_AUTO_RANGE) return false;
     /* A tree has no owner; its player number 0 would pass for the first player's own. */
     return target->targtype == TARG_TREE ? G_FowPointState(worker->s.player, &target->s.origin2) == WC3_FOG_STATE_VISIBLE :
         G_FowPlayerCanHoverEntity(worker->s.player, target);

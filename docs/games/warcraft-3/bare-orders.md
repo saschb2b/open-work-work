@@ -38,7 +38,7 @@ raised one event and kept 852021.
 
 They look **2000** around the worker, centre to centre, and take only what its player sees at that moment
 (`harvest-reach.j`). A Peasant, Acolyte, Ghoul and Wisp each found a mine or tree 1960 away and none at 2088. In the fog,
-explored ground or not, a Peasant found nothing. Ours sent it to the nearest mine or tree of the whole map, and a Wisp to
+explored ground or not, a Peasant found nothing. Nor did it find a mine `RemoveUnit` had just taken. Ours sent it to the nearest mine or tree of the whole map, and a Wisp to
 a tree within 900. `S_HarvestAutoFinds` decides it, also for a Militia, a Town Hall's builders and a Burrow's Peon going
 back to work, which take the same way; that they share the limit in 1.29.2 is not measured.
 
@@ -81,3 +81,5 @@ python3 tools/oww.py parity order-bare
 - A rooted Tree of Life takes 851970, `smart` and `attackground` at an enemy in 1.29.2 and does nothing with them. It
   refuses them here.
 - An empty Meat Wagon reads 852054 on after `unloadallcorpses`, here 0.
+- An Acolyte finds no Haunted Mine a script made on open ground
+  ([#3214](https://github.com/saschb2b/open-work-work/issues/3214)).
