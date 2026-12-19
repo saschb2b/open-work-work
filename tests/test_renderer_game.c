@@ -2056,7 +2056,7 @@ TEST(renderer_game, overhead_art_sits_at_the_parents_overhead_ref) {
     tr = saved;
 }
 
-#include "test_renderer_socket_pose.h"
+#include "test_renderer_socket_pose.inc"
 
 /* The engine's entity pass ends with the game's deferred draws (WC3: instanced unit batches). */
 TEST(renderer_game, entity_pass_finishes_with_deferred_game_draws) {
