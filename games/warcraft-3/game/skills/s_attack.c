@@ -1658,11 +1658,11 @@ static void fragmentation_shards(edict_t *attacker, vec2_t const *impact, uint32
 }
 
 /* Use the walker's position when the shot crossed its aim, not the end of its 100 ms move.
- * A fresh spawn has no previous position. A teleport is not a walk through the blast. */
+ * A teleport is not a walk through the blast. */
 static float splash_distance(edict_t *unit, vec2_t const *impact, bool fixed_splash, float part) {
     vec2_t pos = unit->s.origin2;
     if (part < 1 && unit->movement && unit->movement->nav_state == MOVE_NAV_MOVING &&
-        unit->old_origin.x != FLT_MAX && !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) {
+        !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) {
         float const step = Vector2_distance(&unit->old_origin, &pos);
         float const speed = MAX(game.constants.maxUnitSpeed, unit->data.UnitBalance->maxSpeed);
         if (step <= speed * FRAMETIME / 1000.0f) pos = Vector2_lerp(&unit->old_origin, &pos, part);

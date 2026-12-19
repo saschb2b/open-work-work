@@ -318,6 +318,7 @@ static edict_t *summon_quiet_at(edict_t *caster, uint32_t unit_id, vec2_t const 
     summon->owner = caster; G_ActivateUnitFood(summon);
     if (summon->stand) summon->stand(summon);
     if (duration > 0.0f) S_SpellApplyTimedLife(summon, 1, duration);
+    G_UnitEnteredWorld(summon);
     return summon;
 }
 

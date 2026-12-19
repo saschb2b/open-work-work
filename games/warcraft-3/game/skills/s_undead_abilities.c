@@ -283,6 +283,7 @@ static void graveyard_spawn_corpse(edict_t *graveyard, uint32_t unit_id, float r
     point.y += sinf(angle) * MAX(0.0f, radius);
     corpse = SP_SpawnAtLocationNoBirth(unit_id, graveyard->s.player, &point);
     if (!corpse) return;
+    G_UnitEnteredWorld(corpse); /* 1.29.2's region filters still see it alive (enter-in-range.j) */
     corpse->health.value = 0.0f;
     corpse->svflags |= SVF_DEADMONSTER;
     corpse->s.flags |= EF_NOT_SELECTABLE;

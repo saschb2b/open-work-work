@@ -1001,6 +1001,7 @@ void S_MineOverlayBindPreplaced(void) {
             G_ReturnNewestJassObjectId(&best->script_id); /* 1.29.2's CreateBlightedGoldmine takes one number */
             best->resources = overlay->resources ? overlay->resources : S_GoldMineMaximumGold(best);
             S_MineOverlayBind(overlay, best);
+            G_UnitEnteredWorld(best); /* CreateBlightedGoldmine's mine enters before the mine on it (enter-in-range.j) */
 #ifdef WC3_DEBUG_MINING
             fprintf(stderr, "WC3_MINING preplaced-created-parent overlay=%ld parent=%ld gold=%u\n",
                     (long)(overlay - globals.edicts), (long)(best - globals.edicts),
@@ -1036,6 +1037,7 @@ edict_t *S_CreateBlightedGoldmine(uint32_t player, vec2_t const *origin, float f
         G_FreeEdict(overlay);
         return NULL;
     }
+    G_UnitEnteredWorld(overlay);
     return overlay;
 }
 
@@ -1740,6 +1742,7 @@ static bool entangle_goldmine_start(edict_t *caster, edict_t *target, bool insta
         if (client) G_InvalidateCommands(client);
     }
     CM_BakeStaticObstacles();
+    G_UnitEnteredWorld(entangled);
     if (!instant) G_PublishEvent(entangled, EVENT_PLAYER_UNIT_CONSTRUCT_START);
     {
         edict_t *effect = G_SpawnOwnedAbilityEffectTarget(entangled, alias, WC3_EFFECT_CASTER, 0, caster, NULL);

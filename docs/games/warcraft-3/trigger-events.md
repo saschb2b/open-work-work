@@ -300,12 +300,54 @@ trigger's condition and actions run on the event pass after the script. Probe `t
          made peasant, cond footman, act footman, cond peasant, act peasant
 ```
 
-`G_UnitEnteredWorldNow` (`g_events.c`) runs the filters and queues an `EVENT_GAME_ENTER_REGION` for each that
+`G_UnitEnteredWorldNow` (`region_arrival.c`) runs the filters and queues an `EVENT_GAME_ENTER_REGION` for each that
 passes. The `G_RunEventsNow` in `api_create_unit` runs the new unit's order triggers, but it holds region-enter
 events back and queues them again when it ends (`events_hold`). Ours ran condition and actions inside `CreateUnit`
 until #1275. Whether a
 computer unit's order triggers run before or after its enter filters is not measured. Tests:
 `wc3_create_unit_enter_deferred.*`, `wc3_sync_enter_region.*`.
+
+## Region enter of a new unit
+
+Every newly made unit raises the enter event in 1.29.2, not only `CreateUnit`'s
+([#3045](https://github.com/saschb2b/open-work-work/issues/3045)). Probes on Lost Temple, two runs each:
+
+| Probe in `tools/parity/probes/` | Shows |
+| --- | --- |
+| `enter-ways.j` | each way into play, with a map-wide region and one without the map centre |
+| `enter-while-away.j` | a unit that left play on one side of a region's edge and comes back on the other |
+| `enter-in-range.j` | the same arrivals beside a unit with `TriggerRegisterUnitInRange` |
+| `enter-region-order.j` | several regions and several units at once |
+
+```text
+1.29.2, Water Elemental:  f map, f spot, summon, enter map, enter spot
+ours, before:             summon, f spot, enter spot
+```
+
+- The filters (`f`) run when the unit is made, before the event that tells of it: summon, train finish, construction
+  start, or the return of `CreateUnit`, `RestoreUnit` and `CreateBlightedGoldmine`. `IsUnitIllusion` is already true.
+- The actions run after the other triggers of the moment, one registration after the other: eight skeletons of one
+  figurine run one region's action eight times, then the next region's.
+- A Graveyard's corpse and `CreateCorpse`'s are alive in the filter and dead in the action.
+- A unit that only comes back raises nothing where it left: Animate Dead, Resurrection, Reincarnation, an Altar or
+  `ReviveHero`, unloading, `ShowUnit`, a worker out of a mine. Nor does a Phoenix's egg. On the other side of an edge it
+  enters or leaves, `ReviveHero` too.
+
+`SP_SpawnAtLocation` marks a new unit with `edict_t.arrival`. Whoever tells of it calls `G_UnitEnteredWorld` first
+(`G_PublishSummonEvents`, a quiet summon, a hire, a construction start). `G_RunEntities` does it for any other new unit
+in the frame it was made. A trainee is made when it is queued here and waits for `ShowTrainedUnit`. `G_ArrivalsLast`
+moves new units' enter events behind the events already queued and leaves their slots inert, because an event at a lower
+ordinal would reach triggers registered after it.
+
+The old code took a summon's way from the map centre (`old_origin` 0, 0) as its step, so a region that held the centre
+never saw one. Trained and hired units entered one frame late.
+
+1.29.2 also looks at intervals for units that came within a watched unit's range and takes a new one into account
+whatever made it. Here each new unit is checked once, on the entity pass after it entered (`G_InRangeEntered`). A
+summon used to count by its way from the map centre and `CreateUnit`'s never did. Units shown, revived or standing there
+before the registration count in 1.29.2 and not here yet.
+
+Tests: `wc3_enter_region_ways.*`.
 
 ## The event pass
 
