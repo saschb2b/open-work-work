@@ -20,9 +20,9 @@ before it measures. Medians of 10 saves and 3 loads per mark, with nothing else 
 | Map | Game time | Save | Game stops for, median (longest) | Load: map start + reading the save | Load command to first snapshot |
 | --- | --- | --- | --- | --- | --- |
 | (4)LostTemple | 1 min | 41.3 MB | 159 ms (171) | 542 + 229 ms | 1.30 s |
-| (4)LostTemple | 5 min | 42.1 MB | 158 ms (164) | 543 + 236 ms | 1.30 s |
+| (4)LostTemple | 5 min | 42.1 MB | 157 ms (164) | 543 + 236 ms | 1.30 s |
 | (4)LostTemple | 20 min | 42.4 MB | 158 ms (248) | 544 + 235 ms | 1.32 s |
-| (12)DivideAndConquer | 1 min | 54.4 MB | 204 ms (227) | 683 + 452 ms | 1.73 s |
+| (12)DivideAndConquer | 1 min | 54.4 MB | 203 ms (227) | 683 + 452 ms | 1.73 s |
 | (12)DivideAndConquer | 20 min | 58.7 MB | 221 ms (227) | 685 + 471 ms | 1.86 s |
 | DotA 6.78c (8.3 MB map) | 1 min | 38.9 MB | 172 ms (222) | 5087 + 205 ms | 5.93 s |
 | DotA 6.78c | 30 min | 39.6 MB | 163 ms (176) | 4961 + 199 ms | 5.85 s |
