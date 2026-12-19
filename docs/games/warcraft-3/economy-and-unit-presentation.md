@@ -317,7 +317,7 @@ Bounded ROC and TFT startups both resolve `Ahar` slots to damage=1, lumber capac
 
 A Human02 regression observed while validating the gold/lumber return fixes was traced separately to training placement, not to the
 resource deposit thresholds themselves. A bounded runtime trace showed a newly trained Peasant created by Town Hall entity 102 at
-`(-3776,-4032)` being moved to `(-3961.8,-4217.8)`: the old `SP_FindEmptySpaceAround` accepted that point using dynamic-circle
+`(-3776,-4032)` being moved to `(-3961.8,-4217.8)`: the search of that time (`SP_FindEmptySpaceAround`, since removed) accepted that point using dynamic-circle
 collision, while `CM_PointIsPathableForRadius(..., 16)` reported it statically blocked. Every subsequent move was rejected with both
 `origin_pathable=0` and `candidate_pathable=0`, leaving the worker permanently stuck.
 

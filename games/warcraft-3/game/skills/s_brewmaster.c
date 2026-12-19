@@ -292,15 +292,17 @@ static bool brewmaster_split_start(edict_t *hero, uint32_t code) {
     edict_t *controller;
     float duration = S_SpellDuration(code, rank, false);
     vec2_t origin = hero->s.origin2;
+    float const area = S_SpellNumber(code, ABILITY_NUMBER_AREA, rank);
     if (!count || !brewmaster_split_valid(hero, code) || duration <= 0.0f) return false;
     controller = S_SpellIdentityThinker(hero, code, NULL);
     if (!controller) return false;
     FOR_LOOP(i, count) {
-        float angle = 2.0f * (float)M_PI * (float)i / (float)count;
-        vec2_t point = { origin.x + cosf(angle) * 96.0f, // world units; initial clearance around the hidden hero
-                         origin.y + sinf(angle) * 96.0f };
-        SP_FindEmptySpaceAround(hero, ids[i], &point, &angle);
-        spawned[i] = S_SummonAbilityAt(hero, code, ids[i], &point, duration);
+        /* Fix (#3110): they stood on the first free spots of a ring from the south-west, facing south. 1.29.2 puts the
+         * first of DataA the row's Area to the hero's left and each next one a third of a turn clockwise from it,
+         * facing as the hero did (summon-spots.j, split-*). Only the stock three are measured. */
+        float const angle = hero->facing + (float)M_PI / 2 - 2.0f * (float)M_PI * (float)i / (float)count;
+        vec2_t const point = { origin.x + cosf(angle) * area, origin.y + sinf(angle) * area };
+        spawned[i] = S_SummonAbilityFacing(hero, code, ids[i], &point, duration);
         if (!spawned[i]) {
             FOR_LOOP(j, i) if (spawned[j] && spawned[j]->inuse) G_FreeEdict(spawned[j]);
             G_FreeEdict(controller);

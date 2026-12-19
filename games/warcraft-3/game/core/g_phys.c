@@ -21,7 +21,6 @@
 #include "world/unit_tint.h"
 
 /* IS_HOLLOW is shared and lives in g_local.h. */
-#define IS_STATIC(ent) (ent->movetype == MOVETYPE_NONE)
 #define IS_MOVING(ent) (ent->currentmove && ent->currentmove->proc == CAbilityMove)
 extern void spell_run_frame(edict_t *ent);
 
@@ -531,19 +530,6 @@ void G_RunManaRegen(edict_t *ent, float seconds) {
     }
 }
 
-inline bool M_CheckCollision(vec2_t const *origin, float radius) {
-    for (edict_t *a = globals.edicts; a - globals.edicts < globals.num_edicts; a++) {
-        vec2_t d = Vector2_sub(&a->s.origin2, origin);
-        if (IS_HOLLOW(a))
-            continue;
-        if (IS_STATIC(a))
-            continue;
-        if (Vector2_len(&d) < radius + a->collision)
-            return true;
-    }
-    return false;
-}
-
 /* Collision is now enforced at move time: unit_trymove() (skills/s_move.c) only commits
  * a step into a position free of terrain and other units, so units never end up
  * overlapping through normal movement and there is nothing left to push apart
@@ -551,7 +537,7 @@ inline bool M_CheckCollision(vec2_t const *origin, float radius) {
  * never happens in WC3 — so it is retired.  G_SolveCollisions is kept as a
  * documented no-op so the frame loop (g_main.c) and the test suite retain a
  * stable symbol; spawn/teleport overlaps are resolved at the source by
- * nearest-free-space placement (SP_FindEmptySpaceAround) and by the
+ * nearest-free-space placement (G_FindUnitUnstuckPosition) and by the
  * "don't deepen penetration" rule in move_is_valid().
  *
  * The query helpers it used are retired with it; left commented in case a

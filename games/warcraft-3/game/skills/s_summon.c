@@ -106,7 +106,6 @@ void lava_spawn_split_think(edict_t *marker) {
     uint32_t rank, unit_id, max_generations, code;
     float bonus, factor, life;
     vec2_t loc;
-    float angle = 0.0f;
     edict_t *child;
     if (!parent || !parent->inuse || !identity ||
         parent->spawn_time != identity->owner_spawn_time || M_IsDead(parent)) {
@@ -124,13 +123,9 @@ void lava_spawn_split_think(edict_t *marker) {
     unit_id = parent->class_id;
     bonus = S_SpellData(code, rank, 5);
     factor = MAX(0.0f, S_SpellData(code, rank, 4));
-    /* A split copy uses collision-safe placement. */
-    loc = parent->s.origin2;
-    loc.x += MAX(32.0f, parent->collision + 24.0f);
-    if (!SP_FindEmptySpaceAround(parent, unit_id, &loc, &angle)) {
-        marker->freetime = G_Time() + 100;
-        return;
-    }
+    /* Fix (#3110): the copy stood on a ring round its parent, facing south. 1.29.2 puts it the row's Area ahead of the
+     * parent, facing as the parent does (summon-spots.j, lava-split); the free-spot search moves it from there. */
+    loc = S_SummonPoint(parent, code, rank);
     { heroabilitystatus_t const *clock = unit_findstatus(parent, ID_TIMED_LIFE);
       if (!clock || !clock->timestamp || clock->timestamp <= G_Time()) {
           G_FreeEdict(marker);
@@ -141,6 +136,7 @@ void lava_spawn_split_think(edict_t *marker) {
     /* Retail publishes SUMMON for the original cast only (#1855). */
     child = S_SummonAbilityQuietAt(caster, code, unit_id, &loc, life);
     if (child) {
+        child->s.angle = child->facing = parent->facing;
         (void)lava_extend_timed_life(parent, bonus);
         cstring_t buff = S_SpellBuffId(code, rank);
         /* DataD restores parent health; child spawns with parent's current HP. */
@@ -220,7 +216,7 @@ static bool summon_magical_death(uint32_t code) {
  * unit to a legal point using the same bounded pathing and unit-collision
  * search as SetUnitPosition. Since each accepted summon is linked before the
  * next one is created, repeated summons naturally get separate positions. */
-static bool summon_move_to_clear_position(edict_t *summon, vec2_t const *requested) {
+bool S_PlaceSummon(edict_t *summon, vec2_t const *requested) {
     vec2_t clear;
     if (!summon || !requested || !G_FindUnitUnstuckPosition(summon, requested, &clear)) return false;
     if (clear.x != summon->s.origin2.x || clear.y != summon->s.origin2.y) {
@@ -235,24 +231,13 @@ static bool summon_move_to_clear_position(edict_t *summon, vec2_t const *request
     return true;
 }
 
-static edict_t *summon_unit(edict_t *caster, uint32_t unit_id, uint32_t index, uint32_t count, float duration) {
-    vec2_t loc;
-    float angle;
-    edict_t *summon;
-
-    if (!caster || !unit_id)
-        return NULL;
-
-    angle = count > 0 ? (2.0f * (float)M_PI * (float)index) / (float)count : 0.0f;
-    loc = caster->s.origin2;
-    loc.x += cosf(angle) * MAX(64.0f, caster->collision + 32.0f);
-    loc.y += sinf(angle) * MAX(64.0f, caster->collision + 32.0f);
-    SP_FindEmptySpaceAround(caster, unit_id, &loc, &angle);
-
-    summon = S_SummonAt(caster, unit_id, &loc, duration);
-    if (!summon)
-        return NULL;
-    return summon;
+/* Where a summon of CODE beside UNIT (its caster, for a wand its target) stands before the free-spot search: ahead of
+ * the unit, as far as the row's Area says.
+ * Fix (#3110): the engine searched a ring round the unit, sized by the new unit's selection circle, from the south-west
+ * on; beside trees it ended hundreds of units away. 1.29.2 put every summon of summon-spots.j on this point. */
+vec2_t S_SummonPoint(edict_t const *unit, uint32_t code, uint32_t level) {
+    float const area = S_SpellNumber(code, ABILITY_NUMBER_AREA, level);
+    return MAKE(vec2_t, unit->s.origin2.x + cosf(unit->facing) * area, unit->s.origin2.y + sinf(unit->facing) * area);
 }
 
 /* #1786: BTLF alone left scripts unable to identify these summons. As on Water
@@ -276,17 +261,11 @@ static void summon_mark_life(edict_t *summon, uint32_t code) {
 
 static edict_t *summon_ability_unit(edict_t *caster, uint32_t code, uint32_t unit_id, uint32_t index,
                                     uint32_t count, float duration) {
-    edict_t *summon = summon_unit(caster, unit_id, index, count, duration);
+    edict_t *summon = S_SummonAbilityAhead(caster, code, unit_id, duration);
     if (summon) {
-        summon->summon_ability = code;
-        summon_mark_life(summon, code);
         if (code == MAKEFOURCC('A','E','s','v') &&
             unit_id == MAKEFOURCC('e','s','p','v'))
             (void)G_SetUnitAutocast(summon, MAKEFOURCC('A','v','n','g'), true);
-        if (summon_magical_death(code)) {
-            summon->aiflags |= AI_SUMMON_EXPLODES_ON_DEATH;
-            G_SpawnSummonMagicalEffect(summon);
-        }
         if (WC3_MISHA_DEBUG_ENABLED() && code == MAKEFOURCC('A','r','s','g'))
             fprintf(stderr, "WC3_MISHA summon-created caster=%u summon=%u id=%.4s owner=%u ability=%.4s index=%u/%u\n",
                     (unsigned)caster->s.number, (unsigned)summon->s.number,
@@ -299,10 +278,11 @@ static edict_t *summon_ability_unit(edict_t *caster, uint32_t code, uint32_t uni
     return summon;
 }
 
-void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float duration) {
-    if (!count) count = 1;
-    FOR_LOOP(i, count) (void)summon_unit(caster, unit_id, i, count, duration);
-}
+/* How summon_quiet_at makes its unit. */
+enum {
+    SUMMON_PRECISE = 1 << 0,      /* its identity is the cast's time, not the frame's */
+    SUMMON_FACES_CASTER = 1 << 1, /* turned as its caster is, else south */
+};
 
 /* A spawned summon joins its caster's side and the world. */
 static edict_t *summon_enter(edict_t *summon, edict_t *caster, float duration) {
@@ -315,12 +295,13 @@ static edict_t *summon_enter(edict_t *summon, edict_t *caster, float duration) {
 
 /* S_SummonAt's unit without the SUMMON events. 1.29.2 fires none for a Locust, the Pocket Factory or its Clockwerk
  * Goblins (tools/parity/probes/summon-events.j, #1379); the engine fired one for each. */
-static edict_t *summon_quiet_at(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration, bool precise) {
+static edict_t *summon_quiet_at(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration, uint32_t flags) {
     edict_t *summon;
     if (!caster || !unit_id || !loc) return NULL;
-    summon = precise ? SP_SpawnAtCastTime(unit_id, caster->s.player, loc) : SP_SpawnAtLocation(unit_id, caster->s.player, loc);
+    summon = flags & SUMMON_PRECISE ? SP_SpawnAtCastTime(unit_id, caster->s.player, loc) : SP_SpawnAtLocation(unit_id, caster->s.player, loc);
     if (!summon) return NULL;
-    if (!summon_move_to_clear_position(summon, loc)) {
+    if (flags & SUMMON_FACES_CASTER) summon->s.angle = summon->facing = caster->facing;
+    if (!S_PlaceSummon(summon, loc)) {
         G_FreeEdict(summon);
         return NULL;
     }
@@ -328,7 +309,12 @@ static edict_t *summon_quiet_at(edict_t *caster, uint32_t unit_id, vec2_t const 
 }
 
 edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
-    return summon_quiet_at(caster, unit_id, loc, duration, false);
+    return summon_quiet_at(caster, unit_id, loc, duration, 0);
+}
+
+/* S_SummonQuietAt for a summon that faces as its caster does (S_SummonAbilityFacing). */
+edict_t *S_SummonQuietFacing(edict_t *caster, uint32_t unit_id, vec2_t const *loc) {
+    return summon_quiet_at(caster, unit_id, loc, 0.0f, SUMMON_FACES_CASTER);
 }
 
 edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration) {
@@ -354,9 +340,24 @@ static edict_t *summon_ability_mark(edict_t *summon, uint32_t code) {
 
 edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration) {
     bool const ward = code == MAKEFOURCC('A','h','w','d');
-    edict_t *summon = summon_quiet_at(caster, unit_id, loc, duration, ward);
+    edict_t *summon = summon_quiet_at(caster, unit_id, loc, duration, ward ? SUMMON_PRECISE : 0);
     if (summon) G_PublishSummonEvents(caster, summon);
     return summon_ability_mark(summon, code);
+}
+
+/* S_SummonAbilityAt for a summon that faces as its caster does, as 1.29.2's do when the spell puts them beside it, and
+ * Infernals (#3110); they faced south. Wards, Treants and factories at a cast point face south in both games. */
+edict_t *S_SummonAbilityFacing(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration) {
+    edict_t *summon = summon_quiet_at(caster, unit_id, loc, duration, SUMMON_FACES_CASTER);
+    if (summon) G_PublishSummonEvents(caster, summon);
+    return summon_ability_mark(summon, code);
+}
+
+/* The summon of a spell without a target: ahead of its caster. */
+edict_t *S_SummonAbilityAhead(edict_t *caster, uint32_t code, uint32_t unit_id, float duration) {
+    if (!caster || !unit_id) return NULL;
+    vec2_t const at = S_SummonPoint(caster, code, S_SpellLevel(caster, code));
+    return S_SummonAbilityFacing(caster, code, unit_id, &at, duration);
 }
 
 /* S_SummonAbilityAt without the SUMMON events (S_SummonQuietAt). */
@@ -374,8 +375,8 @@ edict_t *S_SummonAbilityOnSpot(edict_t *caster, uint32_t code, uint32_t unit_id,
 /* Common Object Editor summon contract used by simple campaign/requested
  * abilities: UnitID selects the unit, DataA is count (minimum one), and Dur is
  * timed life. Every result records the concrete ability alias; point-target
- * variants spawn at the authored target point and other variants use the normal
- * collision-safe ring around the caster. */
+ * variants spawn at the authored target point and other variants ahead of the
+ * caster. */
 void S_SummonAbilityUnits(edict_t *caster, uint32_t code, spellTarget_t const *target) {
     uint32_t level, unit_id, count;
     float duration;
@@ -463,7 +464,8 @@ static uint32_t inferno_unit_id(uint32_t code, uint32_t level) {
 static void inferno_impact(edict_t *caster, uint32_t code, uint32_t level, vec2_t const *point) {
     inferno_blast(caster, code, level, point);
     uint32_t const unit_id = inferno_unit_id(code, level);
-    if (unit_id) S_SummonAbilityAt(caster, code, unit_id, point, S_SpellData(code, level, 2));
+    /* Facing as the caster does: summon-spots.j, inferno and inferno-north (#3110). */
+    if (unit_id) S_SummonAbilityFacing(caster, code, unit_id, point, S_SpellData(code, level, 2));
 }
 
 /* The Dreadlord's SUMMON callback sees the live Infernal at the cast point. The landing
@@ -478,6 +480,7 @@ static void inferno_prepare_summon(edict_t *thinker, uint32_t level) {
     if (!unit_id) return;
     summon = SP_SpawnAtLocationNoBirth(unit_id, thinker->owner->s.player, &thinker->s.origin2);
     if (!summon) return;
+    summon->s.angle = summon->facing = thinker->owner->facing; /* as 1.29.2's: summon-spots.j, dreadlord-north */
     summon->owner = thinker->owner;
     summon->summon_ability = thinker->class_id;
     summon->s.renderfx |= RF_HIDDEN;
@@ -496,7 +499,7 @@ static edict_t *inferno_pending_summon(edict_t const *thinker) {
 static void inferno_finish_summon(edict_t *summon, edict_t const *thinker) {
     float const life = S_SpellData(thinker->class_id, (uint32_t)thinker->wait, 2);
     if (!summon || M_IsDead(summon)) return;
-    if (!summon_move_to_clear_position(summon, &thinker->s.origin2)) {
+    if (!S_PlaceSummon(summon, &thinker->s.origin2)) {
         G_FreeEdict(summon);
         return;
     }
@@ -617,9 +620,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWaterElemental) {
     uint32_t unit_id = S_SpellUnitId(spell->code, level);
     uint32_t count = (uint32_t)S_SpellData(spell->code, level, 1);
     float duration = S_SpellDuration(spell->code, level, false);
-    float distance = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     cstring_t buff = S_SpellBuffId(spell->code, level);
-    vec2_t loc = caster->s.origin2;
 
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC 1.0 stores the summon unit rawcode in DataA and leaves UnitID
@@ -634,23 +635,10 @@ BZ_SIMPLE_SPELL_PROC(AbilityWaterElemental) {
     }
 #endif
     if (!caster || !unit_id || !count) return;
-    loc.x += cosf(caster->facing) * distance;
-    loc.y += sinf(caster->facing) * distance;
     FOR_LOOP(i, count) {
-        float const angle = caster->facing + 2.0f * (float)M_PI * (float)i / (float)count;
-        vec2_t spawn = { loc.x + cosf(angle) * MAX(32.0f, caster->collision),
-                          loc.y + sinf(angle) * MAX(32.0f, caster->collision) };
-        edict_t *summon = S_SummonAbilityAt(caster, spell->code, unit_id, &spawn, duration);
+        /* Fix (#3110): it stood 32 further than the row's Area, and several stood in a ring round that point. */
+        edict_t *summon = S_SummonAbilityAhead(caster, spell->code, unit_id, duration);
         if (!summon) continue;
-        if (G_FindUnitUnstuckPosition(summon, &spawn, &summon->s.origin2)) {
-            summon->s.origin.x = summon->s.origin2.x;
-            summon->s.origin.y = summon->s.origin2.y;
-        }
-        /* Warsmash creates the Elemental using the caster's facing. Relink
-         * after collision-safe displacement so the server broad phase follows
-         * the authoritative position rather than the original spawn point. */
-        summon->s.angle = summon->facing = caster->facing;
-        gi.LinkEntity(summon);
         /* Warsmash's CBuffTimedLife uses the ability's authored BuffID.
          * Open Work Work keeps BTLF as the authoritative timed-life clock (needed
          * by UnitPauseTimedLife/the timed-life bar), while this persistent
@@ -668,15 +656,13 @@ BZ_SIMPLE_SPELL_PROC(AbilityWaterElemental) {
 /* Replace only the caster's prior Feral Spirit summons before spawning the new cast. */
 BZ_SIMPLE_SPELL_PROC(AbilitySpiritWolf) {
     uint32_t level, unit_id, count;
-    float duration, distance;
-    vec2_t loc;
+    float duration;
 
     if (!caster) return;
     level = S_SpellLevel(caster, spell->code);
     unit_id = S_SpellUnitId(spell->code, level);
     count = (uint32_t)S_SpellData(spell->code, level, 2);
     duration = S_SpellDuration(spell->code, level, false);
-    distance = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC 1.0 AOsf has no UnitID or Area: its rank selects osw1-osw3,
      * DataB remains the summon count, and the wolves spawn at the caster. */
@@ -698,12 +684,7 @@ BZ_SIMPLE_SPELL_PROC(AbilitySpiritWolf) {
         else unit_die(unit, caster);
     }
 
-    loc = caster->s.origin2;
-    loc.x += cosf(caster->facing) * distance;
-    loc.y += sinf(caster->facing) * distance;
-    FOR_LOOP(i, count) {
-        (void)S_SummonAbilityAt(caster, spell->code, unit_id, &loc, duration);
-    }
+    FOR_LOOP(i, count) (void)S_SummonAbilityAhead(caster, spell->code, unit_id, duration);
 }
 
 static uint32_t force_of_nature_unit_id(uint32_t code, uint32_t level) {
