@@ -13,6 +13,7 @@
 #include "units/acquisition.h"
 #include "units/death_timing.h"
 #include "units/unit_form.h"
+#include "units/unit_model.h"
 
 #define ORDER_ID_GUARD_MADE 851974 // order id; nameless in 1.29.2's order table, issued after "stop" by a new creep (#982) or computer's unit (#1008)
 
@@ -444,7 +445,6 @@ static vec3_t G_UnitLaunchOrigin(uint32_t id) { return MAKE(vec3_t, G_UnitAttack
 static void unit_spawn_base(edict_t *self) {
     G_InitUnitOrders(self);
     G_InitUnitState(self);
-    PATHSTR model_filename;
     UnitBalance_t const *b = self->data.UnitBalance;
     UnitData_t const *d = self->data.UnitData;
     UnitUI_t const *ui = self->data.UnitUI;
@@ -455,8 +455,7 @@ static void unit_spawn_base(edict_t *self) {
     if (S_UnitTypeIsGoldMine(self->class_id)) self->s.flags |= EF_RESOURCE_SOURCE;
     if (S_UnitTypeReturnsGold(self->class_id)) self->s.flags |= EF_RESOURCE_RETURN;
     if (!d->moveTypeName || strcasecmp(d->moveTypeName, "float")) self->s.flags |= EF_GROUND_CONFORM;
-    W3_UnitModel(self->class_id, ui->modelFile, model_filename, sizeof(model_filename));
-    self->s.model = G_RegisterModel(model_filename);
+    self->s.model = G_UnitModel(ui);
     G_ResetUnitAnimationProperties(self);
     self->s.splat = M_LoadUberSplat(uber_splat);
     if (self->runtime.flags & UNIT_BALANCE_BUILDING) {

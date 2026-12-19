@@ -21,8 +21,10 @@ the stand sequence, `re.RenderFrame` with the view's entities), so a placement l
   up in both, as the game does), or `Units\UnitUI.slk` or `Units\ItemData.slk` for `war3mapUnits.doo`. A doodad's or
   destructable's model is `dir\file\file` or the whole path in `file`, followed by the variation when `numVar` is over
   1; a doodad whose variation file is missing takes the model without the number, as the game spawns it. A unit's or
-  item's is `file` with `.mdx`. A map's own object data (`war3map.w3d`, `w3b`, `w3u`, `w3t`) is read for the model:
-  a custom object takes its base id's row, and the first level's `dfil`, `bfil`, `umdl` or `ifil` replaces the file.
+  item's is `file` with `.mdx`; a unit's is its edition's own file where its row and the data have one
+  ([model versions](../games/warcraft-3/unit-model-versions.md)). A map's own object data (`war3map.w3d`, `w3b`, `w3u`, `w3t`) is read for the model:
+  a custom object takes its base id's row, and the first level's `dfil`, `bfil`, `umdl` or `ifil` replaces the file
+  and `uver` the versions.
 - **Scale, radius and colour.** A doodad or destructable at `war3map.doo`'s x scale; a unit at `UnitUI.slk`'s
   `modelScale`, an item at `ItemData.slk`'s `scale`. The selection circle, which the selected placement shows, is the
   game's: a unit's `scale` times 72 halved, an item's `selSize`, a destructable's `selcircsize` halved, else its

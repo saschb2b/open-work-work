@@ -1,5 +1,6 @@
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/unit_model.h"
 
 #define WC3_BUILD_SITE_INDICATOR_ALPHA 128 // 0..255 alpha; translucent Construction Site Indicator presentation
 
@@ -14,7 +15,6 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
     animation_t const *stand;
     UnitUI_t const *ui;
     UnitData_t const *data;
-    PATHSTR model_filename;
 
     if (!builder || !location || (!G_UnitIsBuilding(building_id) && !G_WorkerCanBuild(builder, building_id))) return NULL;
     preview = G_Spawn();
@@ -37,8 +37,7 @@ edict_t *G_CreateBuildPreview(edict_t *builder, uint32_t building_id, vec2_t con
     ui = preview->data.UnitUI;
     data = preview->data.UnitData;
     if (ui && ui->modelFile) {
-        W3_UnitModel(preview->class_id, ui->modelFile, model_filename, sizeof(model_filename));
-        preview->s.model = G_RegisterModel(model_filename);
+        preview->s.model = G_UnitModel(ui);
         preview->s.scale = ui->modelScale;
         preview->s.radius = ui->selectionScale * SEL_SCALE / 2;
     }

@@ -165,6 +165,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | How long a chop and a gold or lumber trip take, measured against 1.29.2 | [docs/games/warcraft-3/harvest-timing.md](games/warcraft-3/harvest-timing.md) |
 | When a Haunted or Entangled Gold Mine pays an Acolyte's or a Wisp's gold, measured against 1.29.2 | [docs/games/warcraft-3/haunted-and-entangled-mine-income.md](games/warcraft-3/haunted-and-entangled-mine-income.md) |
 | WC3 3D unit portraits: `_Portrait.mdx` scope/case resolution, `CAMS` skip, `animProps` & `Stand` fallback, vertex tinting, portrait light and framing (1.29.2 measured) | [docs/games/warcraft-3/unit-portraits.md](games/warcraft-3/unit-portraits.md) |
+| WC3 unit model versions: which of `NAME.mdx`, `NAME_V0.mdx` and `NAME_V1.mdx` a type shows, `UnitUI.slk` `fileVerFlags`, object data `uver`, custom types and imports, both editions (1.29.2 measured) | [docs/games/warcraft-3/unit-model-versions.md](games/warcraft-3/unit-model-versions.md) |
 | WC3 hit points and mana under the portrait: invulnerable buildings, text too wide for the portrait | [docs/games/warcraft-3/portrait-hit-points.md](games/warcraft-3/portrait-hit-points.md) |
 | WC3 neutral shops, patrons, item/mercenary stock and purchase/pawn flow | [docs/games/warcraft-3/neutral-shops.md](games/warcraft-3/neutral-shops.md) |
 | WC3 look of an open shop: sold-out, locked and customerless wares, count box, the Hero's dimmed items (1.29.2 measured) | [docs/games/warcraft-3/shop-looks.md](games/warcraft-3/shop-looks.md) |

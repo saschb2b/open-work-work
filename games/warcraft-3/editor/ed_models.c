@@ -146,19 +146,18 @@ static void Ed_ViewLights(void) {
 static void Ed_ResolveModel(edModel_t *m) {
     w3MapObjects_t objs = { { NULL } };
     w3ModelTable_t table = W3_MODEL_TABLES;
-    cstring_t file;
+    w3ModelRow_t row;
     PATHSTR path = "";
     FOR_LOOP(i, W3_MODEL_TABLES) {
         w3MapFile_t const *f = W3Map_Find(&ed.doc.map, ed_object_files[i]);
         objs.files[i] = f ? f->data : NULL;
     }
     bool const units = m->layer == LAYER_UNITS;
-    w3ModelRow_t const *base = W3_MapModelRow(&edm.tables, &objs, units, m->id, &table, &file);
-    w3ModelRow_t row = base ? *base : (w3ModelRow_t){ 0 };
-    row.file = file ? (char *)file : row.file;
+    w3ModelRow_t const *base = W3_MapModelRow(&edm.tables, &objs, units, m->id, &table, &row);
+    w3ModelPick_t const pick = { m->variation, (uint32_t)atoi(ed.ei.CvarString("fs_expansion", "0")), Ed_FileExists };
     int32_t art = units && m->id == W3_START_LOCATION ? ART_START : units && m->id == W3_RANDOM_UNIT ? ART_RANDOM_UNIT :
                   units && m->id == W3_RANDOM_BUILDING ? ART_RANDOM_BUILDING : !base ? ART_INVALID_OBJECT : -1;
-    if (art < 0 && W3_RowModel(&row, table, m->variation, Ed_FileExists, path, sizeof(path)))
+    if (art < 0 && W3_RowModel(&row, table, &pick, path, sizeof(path)))
         m->model = Ed_LoadModel(path);
     if (art < 0 && !m->model) {
         fprintf(stderr, "editor: %.4s's model %s does not load; World Editor's InvalidModel stands in\n",

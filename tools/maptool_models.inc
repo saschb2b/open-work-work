@@ -32,14 +32,14 @@ static mapToolModel_t MapTool_Model(w3ModelTables_t const *t, w3MapObjects_t con
     static uint32_t named[4096], num_named;
     w3ModelTable_t table;
     char path[MAX_PATHLEN] = "";
-    cstring_t file;
-    w3ModelRow_t const *base = W3_MapModelRow(t, objs, units, id, &table, &file);
-    w3ModelRow_t row = base ? *base : (w3ModelRow_t){ 0 };
-    row.file = file ? (char *)file : row.file;
+    w3ModelRow_t row;
+    w3ModelRow_t const *base = W3_MapModelRow(t, objs, units, id, &table, &row);
+    /* The Frozen Throne's models: without War3x.mpq among the -data archives none of them is there to pick. */
+    w3ModelPick_t const pick = { var, 1, MapTool_ModelExists };
     bool const random = units && (id == W3_RANDOM_UNIT || id == W3_RANDOM_BUILDING);
     mapToolModel_t const kind = units && id == W3_START_LOCATION ? MODEL_START : random ? MODEL_RANDOM :
                                 !base ? MODEL_UNLISTED :
-                                !W3_RowModel(&row, table, var, MapTool_ModelExists, path, sizeof(path)) ||
+                                !W3_RowModel(&row, table, &pick, path, sizeof(path)) ||
                                 !MapTool_ModelExists(path) ? MODEL_MISSING : base->id != id ? MODEL_CUSTOM : MODEL_OWN;
     bool seen = false;
     FOR_LOOP(i, num_named) seen |= named[i] == id;
