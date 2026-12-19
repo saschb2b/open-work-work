@@ -51,6 +51,29 @@ The same passive-frame contract applies to the WC3 selected-unit status strip. R
 client can draw that tooltip in the layer that owns the hovered icon. Do not make buff icons fake command buttons just to obtain
 hover behavior. See [WC3 economy and unit presentation](games/warcraft-3/economy-and-unit-presentation.md).
 
+### Backdrop repeats
+
+How often a BACKDROP's border and background repeat, read from 1.29.2's builder (`Warcraft III.exe` 0x87ac80) and
+checked against shots of the cinematic bars, a script dialog, the Game Menu and the boards
+([#2978](https://github.com/saschb2b/open-work-work/issues/2978)). `R_DrawBackdrop` (`renderer/r_backdrop.c`) follows
+it for the HUD and the menus alike. With c for `BackdropCornerSize`:
+
+| Piece | Where | Repeats of its strip |
+|---|---|---|
+| Corner | c × c in its corner, never made smaller | 1 |
+| Top or bottom edge | c high, between the corners | width / c − 2, not rounded, starting at the right end |
+| Left or right edge | c wide, from 0.95 c below the top to 0.95 c above the bottom | height / c − 2, from the top |
+| Tiled background | the frame less `BackdropBackgroundInsets` | the whole frame's size / `BackdropBackgroundSize`, else / c |
+
+- **A frame thinner than its border keeps the border's size.** `CinematicTopBorder` is 0.0275 high with c = 0.04, so its
+  lower edge starts above the window. Clamping c to half the frame squashed its stones to a thin line.
+- **The texture's size in pixels does not count.** Edges took the texture's height / 1000 as their repeat, rounded up,
+  which gave a script dialog three long stones between its corners where 1.29.2 has four.
+- **A background without a size keeps mip level 0.** It is drawn far below its size, and the stock `editbox-background.blp`
+  of the boards has alpha 191 in level 0 and 153 in the smaller ones, so the boards came out too light.
+
+Tests: `test renderer-model 'renderer_backdrop.*'`.
+
 ### TextLength semantics
 
 WC3 FDF `TextLength` is layout geometry, not merely a character limit. When a text frame has no explicit `Width`, its implicit width

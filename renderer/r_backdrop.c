@@ -12,28 +12,33 @@
 
 #define NUM_BACKDROP_CORNERS 8
 
+#define BACKDROP_SIDE_INSET 0.95f // of a corner; 1.29.2's side edges begin that far in, under the corners' ends (0x87b9d5)
+
+/* The nine pieces, by 1.29.2's backdrop builder (Warcraft III.exe 0x87ac80, #2978). Fix: the corner size was clamped
+ * to half the shorter side, so a frame thinner than its border (CinematicTopBorder: 0.0275 high, corner size 0.04) had
+ * its stones squashed to a thin line. 1.29.2 keeps the size: that edge starts above its frame, and the corners of a
+ * compact frame (the multiboard's 0.024 title with 0.0125) overlap. Pieces with no size left are not drawn. */
 static void backdrop_rects(rect_t const *screen, rect_t *rects, float corner_size) {
-    /* Clamp corners to half the shorter side so compact frames (e.g. MultiBoard's 0.024 chrome with 0.0125 corners)
-     * never overlap corners or produce inverted negative-size middle edge quads. */
-    float const c = MAX(0.0f, MIN(corner_size, MIN(screen->w, screen->h) * 0.5f));
-    float x[] = { 0, c, screen->w - c, screen->w };
-    float y[] = { 0, c, screen->h - c, screen->h };
-    FOR_LOOP(i, BACKDROP_SIZE) {
-        rects[i].x = screen->x + x[i % 3];
-        rects[i].y = screen->y + y[i / 3];
-        rects[i].w = x[(i % 3) + 1] - x[i % 3];
-        rects[i].h = y[(i / 3) + 1] - y[i / 3];
-    }
+    float const c = MAX(0.0f, corner_size);
+    float const x[] = { 0, c, screen->w - c, screen->w }, w[] = { c, screen->w - 2 * c, c };
+    float const y[] = { 0, c, screen->h - c, screen->h }, h[] = { c, screen->h - 2 * c, c };
+    FOR_LOOP(i, BACKDROP_SIZE)
+        rects[i] = MAKE(rect_t, screen->x + x[i % 3], screen->y + y[i / 3], w[i % 3], h[i / 3]);
+    rects[BACKDROP_LEFT_EDGE].y = rects[BACKDROP_RIGHT_EDGE].y = screen->y + BACKDROP_SIDE_INSET * c;
+    rects[BACKDROP_LEFT_EDGE].h = rects[BACKDROP_RIGHT_EDGE].h = screen->h - 2 * BACKDROP_SIDE_INSET * c;
 }
 
-static float backdrop_edge_tile(rect_t const *rect, BACKDROPCORNER edge, float imagesize) {
+/* How often a piece repeats its strip: an edge once for each corner size between the corners, with a part left over.
+ * Fix: the edge's length over the texture's height in pixels, rounded up, gave a script dialog three long stones where
+ * 1.29.2 has four. */
+static float backdrop_edge_tile(drawBackdrop_t const *db, BACKDROPCORNER edge) {
     switch (edge) {
         case BACKDROP_LEFT_EDGE:
         case BACKDROP_RIGHT_EDGE:
-            return imagesize > 0 ? ceilf(rect->h / imagesize) : 1;
+            return db->screen.h / db->corner.size - 2;
         case BACKDROP_TOP_EDGE:
         case BACKDROP_BOTTOM_EDGE:
-            return imagesize > 0 ? ceilf(rect->w / imagesize) : 1;
+            return (db->span > 0 ? db->span : db->screen.w) / db->corner.size - 2;
         default:
             return 1;
     }
@@ -43,10 +48,10 @@ static bool backdrop_edge_flip(BACKDROPCORNER edge) {
     return edge == BACKDROP_TOP_EDGE || edge == BACKDROP_BOTTOM_EDGE;
 }
 
-static rect_t backdrop_edge_uv(float tile, int idx) {
-    /* WC3 edge files hold 8 equal horizontal strips. */
+static rect_t backdrop_edge_uv(float tile, int idx, bool flip) {
+    /* WC3 edge files hold 8 equal horizontal strips. A top or bottom edge starts its strip at its right end. */
     float const k = 1.0f / NUM_BACKDROP_CORNERS;
-    return (rect_t){ idx * k, 0, k, tile };
+    return flip ? MAKE(rect_t, idx * k, tile, k, -tile) : MAKE(rect_t, idx * k, 0, k, tile);
 }
 
 void R_DrawBackdrop(drawBackdrop_t const *db) {
@@ -64,7 +69,7 @@ void R_DrawBackdrop(drawBackdrop_t const *db) {
         BACKDROP_BOTTOM_LEFT_CORNER,
         BACKDROP_BOTTOM_RIGHT_CORNER,
     };
-    size2_t backSize, edgeSize;
+    size2_t backSize;
 
     if (!db || (!db->bg.texture && !db->edge.texture)) {
         return;
@@ -84,15 +89,12 @@ void R_DrawBackdrop(drawBackdrop_t const *db) {
 
         if (background.w > 0.0f && background.h > 0.0f) {
             rect_t bg_uv = { 0, 0, 1, 1 };
-            if ((db->flags & DRAW_TILE) && db->backgroundSize > 0) {
-                /* FDF tile spans include the insets; using raw texture pixels cropped inset button icons off-center. */
-                float size = db->backgroundSize - (db->insets.left + db->insets.right + db->insets.top + db->insets.bottom) * 0.5f;
-                if (size <= 0) {
-                    fprintf(stderr, "R_DrawBackdrop: background size %g is consumed by insets\n", db->backgroundSize);
-                    return;
-                }
-                bg_uv.w = background.w / size;
-                bg_uv.h = background.h / size;
+            float const size = db->backgroundSize > 0 ? db->backgroundSize : db->corner.size;
+            if ((db->flags & DRAW_TILE) && size > 0) {
+                /* 1.29.2 counts the repeats over the whole frame and fits them into the inset rectangle, so an inset
+                 * button shows its whole icon; without BackdropBackgroundSize it takes the corner size (0x87ae25). */
+                bg_uv.w = (db->span > 0 ? db->span : db->screen.w) / size;
+                bg_uv.h = db->screen.h / size;
             } else if ((db->flags & DRAW_TILE) && backSize.width > 0 && backSize.height > 0) {
                 bg_uv.w = background.w / (backSize.width / 1000.f);
                 bg_uv.h = background.h / (backSize.height / 1000.f);
@@ -116,13 +118,15 @@ void R_DrawBackdrop(drawBackdrop_t const *db) {
                 .vertexCount = num_vertices,
                 .repeat = (db->flags & DRAW_TILE) && (fabsf(bg_uv.w) > 1 || bg_uv.h > 1),
                 .opaque = (db->flags & DRAW_BG_OPAQUE) && db->bg.color.a == 255,
+                /* A corner-sized tile is far below its texture's size, and the smaller mips of the boards' stock one
+                 * are more see-through (alpha 153, level 0 has 191). 1.29.2 shows level 0. */
+                .atlas = (db->flags & DRAW_TILE) && db->backgroundSize <= 0,
             });
         }
     }
 
     /* --- edge/corner quads (batched into one drawcall) --- */
     if (db->edge.texture) {
-        edgeSize = R_GetTextureSize(db->edge.texture);
         bool edge_repeat = false;
 
         num_vertices = 0;
@@ -131,10 +135,11 @@ void R_DrawBackdrop(drawBackdrop_t const *db) {
             if ((db->corner.flags & (1 << c)) == 0 || rects[c].w <= 0.0f || rects[c].h <= 0.0f)
                 continue;
 
-            float const tile = backdrop_edge_tile(rects + c, c, edgeSize.height / 1000.f);
-            rect_t const uv = backdrop_edge_uv(tile, i);
+            float const tile = backdrop_edge_tile(db, c);
             bool const flip = backdrop_edge_flip(c);
+            rect_t const uv = backdrop_edge_uv(tile, i, flip);
 
+            if (tile <= 0.0f) continue; /* the corners already meet */
             if (tile > 1.0f) edge_repeat = true;
             R_AddQuad(vertices + num_vertices, rects + c, &uv, db->edge.color, 0);
             if (flip) {
