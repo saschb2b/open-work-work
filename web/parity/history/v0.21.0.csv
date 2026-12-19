@@ -1,0 +1,39 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-19,Rendering,Units whose data names no shadow,I3049,3049,2026-12-19,2026-12-19,3212,2026-12-19,3212
+2026-12-19,Map scripts,Trigger order of overlapping regions,I3071,3071,2026-12-19,2026-12-19,3198,2026-12-19,3198
+2026-12-19,Map scripts,Units in range and event filters,I3072,3072,2026-12-19,2026-12-19,3194,2026-12-19,3194
+2026-12-19,Map scripts,Events of loaded units and changed alliances,I3073,3073,2026-12-19,2026-12-19,3190,2026-12-19,3190
+2026-12-19,Map scripts,CreateCorpse and decay events,I3074,3074,2026-12-19,2026-12-19,3172,2026-12-19,3172
+2026-12-19,Gameplay,Attack order at a unit no weapon can hit,I3082,3082,2026-12-19,2026-12-19,3225,2026-12-19,3225
+2026-12-19,Gameplay,Artillery target inside its minimum range,I3083,3083,2026-12-19,2026-12-19,3225,2026-12-19,3225
+2026-12-19,Gameplay,Spell and script damage under Elunes Grace,I3084,3084,2026-12-19,2026-12-19,3235,2026-12-19,3235
+2026-12-19,Map scripts,Orders without a target,I3096,3096,2026-12-19,2026-12-19,3220,2026-12-19,3220
+2026-12-19,Map scripts,IssueNeutral orders to ordinary units,I3097,3097,2026-12-19,2026-12-19,3229,2026-12-19,3229
+2026-12-19,Gameplay,Alerts and answers to hostile buff spells,I3103,3103,2026-12-19,2026-12-19,3184,2026-12-19,3184
+2026-12-19,Gameplay,Place of a Wand of Illusion copy beside trees,I3110,3110,2026-12-19,2026-12-19,3157,2026-12-19,3157
+2026-12-19,Gameplay,Phoenix Fire at a unit that already burns,I3113,3113,2026-12-19,2026-12-19,3192,2026-12-19,3192
+2026-12-19,Gameplay,Periodic damage on a paused unit,I3114,3114,2026-12-19,2026-12-19,3204,2026-12-19,3204
+2026-12-19,Map scripts,Damage events of Unholy Frenzy,I3115,3115,2026-12-19,2026-12-19,3204,2026-12-19,3204
+2026-12-19,Map scripts,Zero-damage event of Heal on an allied unit,I3120,3120,2026-12-19,2026-12-19,3184,2026-12-19,3184
+2026-12-19,Gameplay,Order shared by two spells of a unit,I3128,3128,2026-12-19,2026-12-19,3230,2026-12-19,3230
+2026-12-19,Gameplay,Healing steps and targets of Tranquility,I3129,3129,2026-12-19,2026-12-19,3211,2026-12-19,3211
+2026-12-19,Rendering,Shadows and rings on water,I3130,3130,2026-12-19,2026-12-19,3189,2026-12-19,3189
+2026-12-19,Map scripts,Orders by id without a name,I3132,3132,2026-12-19,2026-12-19,3220,2026-12-19,3220
+2026-12-19,Gameplay,Attack on a building shut in by rocks,I3139,3139,2026-12-19,2026-12-19,3166,2026-12-19,3166
+2026-12-19,Rendering,Vertices with up to eight bones and large meshes,I3144,3144,2026-12-19,2026-12-19,3208,2026-12-19,3208
+2026-12-19,Rendering,Model parts that turn about one axis,I3145,3145,2026-12-19,2026-12-19,3183,2026-12-19,3183
+2026-12-19,Rendering,Blood and footprints in shallow water,I3152,3152,2026-12-19,2026-12-19,3226,2026-12-19,3226
+2026-12-19,Rendering,Fire of each kind of Immolation,I3156,3156,2026-12-19,2026-12-19,3217,2026-12-19,3217
+2026-12-19,Gameplay,Places and facings of summoned units,P3157,,2026-12-19,2026-12-19,3157,2026-12-19,3157
+2026-12-19,Rendering,Cut-out of half-transparent particle texels,I3162,3162,2026-12-19,2026-12-19,3203,2026-12-19,3203
+2026-12-19,Rendering,Size of dungeon fog wind and light rays,I3163,3163,2026-12-19,2026-12-19,3195,2026-12-19,3195
+2026-12-19,Rendering,Width shape and life of lightning bolts,I3165,3165,2026-12-19,2026-12-19,3187,2026-12-19,3187
+2026-12-19,Map scripts,Rescuable units and rescue events,I3175,3175,2026-12-19,2026-12-19,3232,2026-12-19,3232
+2026-12-19,Rendering,Place and strength of building and unit shadows,I3188,3188,2026-12-19,2026-12-19,3197,2026-12-19,3197
+2026-12-19,Custom maps,Fixed direction of gates a script creates,P3205,,2026-12-19,2026-12-19,3205,2026-12-19,3205
+2026-12-19,Map scripts,Unit clips chosen by a script,I3206,3206,2026-12-19,2026-12-19,3231,2026-12-19,3231
+2026-12-19,Map scripts,Root order of a script,I3210,3210,2026-12-19,2026-12-19,3223,2026-12-19,3223
+2026-12-19,Custom maps,Units created burrowed submerged or as statues,I3213,3213,2026-12-19,2026-12-19,3219,2026-12-19,3219
+2026-12-19,Rendering,Demon forms a script creates,I3221,3221,2026-12-19,2026-12-19,3231,2026-12-19,3231
+2026-12-19,Gameplay,Own units leave a building site at the order,P3223,,2026-12-19,2026-12-19,3223,2026-12-19,3223
+2026-12-19,Rendering,Stance of paused and stunned units,P3231,,2026-12-19,2026-12-19,3231,2026-12-19,3231
