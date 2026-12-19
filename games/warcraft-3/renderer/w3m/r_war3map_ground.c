@@ -1062,16 +1062,19 @@ static void R_EmitTurnedTriangle(turnedSplat_t const *turn, vec3_t a, vec3_t b, 
     for (; v < ground_current_vertex; v++) v->position = R_TurnSplatPoint(turn, v->position, turn->sin);
 }
 
-/* The part of each of a cliff's triangles that lies in this cell; the neighbours bring the rest. */
+/* The part of each of a cliff's triangles that lies in this cell; the neighbours bring the rest. The index lists a triangle
+ * in every cell its box touches, so a slanted one can leave nothing. An empty polygon has no last corner for the next clip
+ * to start from, which read in front of the array and crashed. */
 static void R_EmitTurnedCliffCell(turnedSplat_t const *turn, uint32_t x, uint32_t y) {
     war3map_t const *map = tr.world;
     size_t const cell = (size_t)x + (size_t)y * (map->width - 1);
     float const west = map->center.x + x * TILE_SIZE, south = map->center.y + y * TILE_SIZE;
     for (size_t i = cliff_splat_index.offsets[cell]; i < cliff_splat_index.offsets[cell + 1]; i++) {
         vec3_t a[8], b[8];
-        uint32_t n = R_ClipSplatPolyX(cliff_splat_index.triangles[i], a, 3, west, true);
-        n = R_ClipSplatPolyX(a, b, n, west + TILE_SIZE, false);
-        n = R_ClipSplatPolyY(b, a, n, south, true);
+        uint32_t n;
+        if (!(n = R_ClipSplatPolyX(cliff_splat_index.triangles[i], a, 3, west, true)) ||
+            !(n = R_ClipSplatPolyX(a, b, n, west + TILE_SIZE, false)) ||
+            !(n = R_ClipSplatPolyY(b, a, n, south, true))) continue;
         n = R_ClipSplatPolyY(a, b, n, south + TILE_SIZE, false);
         for (uint32_t k = 2; k < n; k++) R_EmitTurnedTriangle(turn, b[0], b[k - 1], b[k]);
     }
