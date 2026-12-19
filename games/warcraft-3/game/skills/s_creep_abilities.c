@@ -269,16 +269,7 @@ static bool death_damage_aoe_allows(uint32_t code, uint32_t ability_level, edict
     if ((mask & BZ_TARG_BIT(TARG_ORGANIC)) && target->targtype == TARG_MECHANICAL) return false;
     if ((mask & BZ_TARG_BIT(TARG_MECHANICAL)) && target->targtype != TARG_MECHANICAL) return false;
 
-    if ((mask & BZ_TARG_BIT(TARG_PLAYERUNITS)) && target->s.player == source->s.player) return true;
-    if ((mask & BZ_TARG_BIT(TARG_FRIEND)) && S_SpellIsFriend(source, target)) return true;
-    if ((mask & BZ_TARG_BIT(TARG_ALLIES)) && target->s.player != source->s.player &&
-        source->s.player < MAX_PLAYERS && target->s.player < MAX_PLAYERS &&
-        G_PlayerTreatsPlayerAsAlly(source->s.player, target->s.player)) return true;
-    if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(source, target)) return true;
-    if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && target->s.player < MAX_PLAYERS && level.mapinfo &&
-        level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral) return true;
-    return !(mask & (BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES) |
-                     BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_NEUTRAL)));
+    return S_ListAllowsSide(mask, source, target);
 }
 
 /* AIdm was the old tree/wall helper; retail Amnx/Adda now uses its own
@@ -551,23 +542,11 @@ BZ_ABILITY_PROC(CAbilityBallsOfFire) {
 static bool pillage_allows_target(edict_t *attacker, edict_t *target, uint32_t alias, uint32_t rank) {
     abilityLevel_t const *row = G_AbilityLevel(alias, rank);
     cstring_t mask = row ? row->targs : NULL;
-    bool enemy = S_SpellIsEnemy(attacker, target);
-    bool friend = S_SpellIsFriend(attacker, target);
-    bool neutral = target->s.player < MAX_PLAYERS && level.mapinfo &&
-        level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral;
-
-    if (!mask || !*mask) return enemy;
-    {
-        uint32_t const bits = S_SpellTargetMask(mask);
-        if (bits & BZ_TARG_BIT(TARG_NONE)) return false;
-        if ((bits & BZ_TARG_BIT(TARG_ENEMIES)) && enemy) return true;
-        if ((bits & BZ_TARG_BIT(TARG_FRIEND)) && friend) return true;
-        if ((bits & BZ_TARG_BIT(TARG_ALLIES)) && attacker->s.player != target->s.player && friend) return true;
-        if ((bits & BZ_TARG_BIT(TARG_NEUTRAL)) && neutral) return true;
-        if ((bits & BZ_TARG_BIT(TARG_PLAYERUNITS)) && attacker->s.player == target->s.player) return true;
-        return !(bits & (BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES) |
-                         BZ_TARG_BIT(TARG_NEUTRAL) | BZ_TARG_BIT(TARG_PLAYERUNITS))) && enemy;
-    }
+    uint32_t const bits = mask ? S_SpellTargetMask(mask) : 0;
+    if (bits & BZ_TARG_BIT(TARG_NONE)) return false;
+    /* A list that names no side means enemies here. */
+    return S_SpellIsEnemy(attacker, target) ? S_ListAllowsSide(bits, attacker, target)
+                                            : (bits & S_TargetSides(attacker, target)) != 0;
 }
 
 /* Convert double-precision fractional entitlements into integral transactions.

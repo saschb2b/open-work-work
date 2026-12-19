@@ -80,7 +80,8 @@ static tpFix_t tp_setup(void) {
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[2].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
-    level.alliances[0][1] = level.alliances[1][0] = (1u << ALLIANCE_PASSIVE) | (1u << ALLIANCE_SHARED_VISION);
+    level.alliances[0][1] = level.alliances[1][0] =
+        (1u << ALLIANCE_PASSIVE) | (1u << ALLIANCE_SHARED_VISION) | (1u << ALLIANCE_SHARED_SPELLS);
     f.ab = parse_slk_string(tp_abilities_slk); f.old_ab = G_SetSLKRows("AbilityData", f.ab);
     f.it = parse_slk_string(tp_items_slk); f.old_it = G_SetSLKRows("ItemData", f.it);
     f.ud = parse_slk_string(tp_unit_data_slk); f.old_ud = G_SetSLKRows("UnitData", f.ud);

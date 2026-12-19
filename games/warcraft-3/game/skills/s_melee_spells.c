@@ -114,7 +114,7 @@ static bool bloodlust_autocast_acquire(edict_t *caster, uint32_t code) {
         float distance;
         if (!target->currentmove || target->currentmove->proc != CAbilityAttack ||
             !enemy || !enemy->inuse || !S_SpellIsAliveTarget(enemy) ||
-            !S_SpellIsEnemy(target, enemy) || !S_SpellIsFriend(caster, target) ||
+            !S_SpellIsEnemy(target, enemy) || !S_SharesSpells(caster, target) ||
             S_SpellTargetHasOwnBuff(target, code) || /* was Bblo only: a map's Bloodlust buff went on again */
             !S_SpellAllowsTarget(code, caster, target)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
@@ -263,7 +263,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityRoar) {
     /* Fix (#2824): previously gated research only on literal edcm, bypassing Reeb on custom
      * w3u Bear Forms; Ara2 authors Requires=Reeb while Aroa has none. */
     if (!G_UnitAbilityResearchAvailable(caster, spell->code) || !buff) return;
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsFriend(caster, target) &&
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsSide(spell->code, caster, target) &&
                   Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area) {
         heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(target, spell->code, level, buff, duration);
         if (status && status->code == MAKEFOURCC('B','r','o','a'))

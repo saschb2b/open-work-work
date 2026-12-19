@@ -186,10 +186,11 @@ TEST(wc3_spell_refusal, heroes_wards_allies_and_neutrals) {
     sref_end(&w);
     w = sref_begin(SREF('A','1','S','B'));
     T_STREQ(sref_click(&w, "A1SB", sref_unit(1, TARG_WARD)), "Must target a unit with this action.");
-    level.alliances[0][2] |= 1u << ALLIANCE_PASSIVE;
+    uint32_t const ally = 1u << ALLIANCE_PASSIVE | 1u << ALLIANCE_SHARED_SPELLS; // passive alone is neutral (#2931)
+    level.alliances[0][2] |= ally;
     ((mapInfo_t *)level.mapinfo)->players[2].playerType = kPlayerTypeHuman;
     T_STREQ(sref_click(&w, "A1SB", sref_unit(2, TARG_GROUND)), "Unable to target friendly units.");
-    level.alliances[0][2] &= ~(1u << ALLIANCE_PASSIVE);
+    level.alliances[0][2] &= ~ally;
     sref_end(&w);
     w = sref_begin(SREF('A','1','H','W'));
     mapPlayer_t *slot = &((mapInfo_t *)level.mapinfo)->players[PLAYER_NEUTRAL_PASSIVE];

@@ -504,16 +504,6 @@ bool S_SpellIsAliveTarget(edict_t *target) {
     return G_UnitIsWorldActive(target) && (target->svflags & SVF_MONSTER) && !M_IsDead(target);
 }
 
-/* Fix (#1660): whether a player's units answer a spell's `neutral` token: Neutral Passive's, or a slot the map makes
- * neutral. Only the slot was read, and a melee map describes none of the four neutral slots (24-27), so 1.29.2's
- * Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web at a Neutral Passive unit were refused
- * (tools/parity/probes/unit-buff-timers.j). */
-static bool spell_player_is_neutral(uint32_t player) {
-    /* Mass Teleport accepts Neutral Hostile through "neutral" even on maps without a neutral slot row (#1710). */
-    return player == PLAYER_NEUTRAL_AGGRESSIVE || player == PLAYER_NEUTRAL_PASSIVE ||
-        (player < MAX_PLAYERS && level.mapinfo && level.mapinfo->players[player].playerType == kPlayerTypeNeutral);
-}
-
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target) {
     uint32_t owner;
 
@@ -740,12 +730,11 @@ static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *targ
     if ((mask & BZ_TARG_BIT(TARG_ORGANIC)) && G_UnitIsMechanical(target)) return "Notmechanical";
     if (caster && target->s.player == caster->s.player && !(mask & (BZ_TARG_BIT(TARG_PLAYERUNITS) | BZ_TARG_BIT(TARG_FRIEND))))
         return "Notowned";
-    if (S_SpellIsEnemy(caster, target) && !(mask & BZ_TARG_BIT(TARG_ENEMIES))) return "Notenemy";
-    /* Neutral Passive is passive towards every player (G_InitPlayerAlliances) but is refused as neutral, not friendly. */
-    if (spell_player_is_neutral(target->s.player))
-        return S_SpellIsEnemy(caster, target) || (mask & BZ_TARG_BIT(TARG_NEUTRAL)) ? NULL : "Notneutral";
-    return caster && target->s.player != caster->s.player && S_SpellIsFriend(caster, target) &&
-           !(mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_ALLIES))) ? "Notfriendly" : NULL;
+    if (S_SpellIsEnemy(caster, target)) return mask & BZ_TARG_BIT(TARG_ENEMIES) ? NULL : "Notenemy";
+    /* A player the caster's is only passive to is refused as neutral, as Neutral Passive is (S_TargetSides). */
+    uint32_t const sides = S_TargetSides(caster, target);
+    if (!sides || (mask & sides)) return NULL;
+    return sides & BZ_TARG_BIT(TARG_NEUTRAL) ? "Notneutral" : "Notfriendly";
 }
 
 /* Evaluate `code`'s authored targs at explicit `level` (for in-flight projectiles/waves whose caster rank may change
@@ -807,27 +796,9 @@ bool S_SpellAllowsAreaTargetLevel(uint32_t code, uint32_t level, edict_t *caster
         if (target == caster) return true;
         if (!spell_targets_side_mask(mask)) return false;
     }
-    /* Fix (#1259): Neutral Passive is passive towards every player, so it passed as a friend; 1.29.2 refused Healing
-     * Wave on it as neutral ("Unable to target neutral units."). */
-    if ((mask & BZ_TARG_BIT(TARG_FRIEND)) && S_SpellIsFriend(caster, target) &&
-        !(target->s.player != caster->s.player && spell_player_is_neutral(target->s.player))) {
-        return true;
-    }
-    if ((mask & BZ_TARG_BIT(TARG_PLAYERUNITS)) && caster && target->s.player == caster->s.player) {
-        return true;
-    }
-    if ((mask & BZ_TARG_BIT(TARG_ALLIES)) && caster && target->s.player != caster->s.player &&
-        caster->s.player < MAX_PLAYERS && target->s.player < MAX_PLAYERS &&
-        G_PlayerTreatsPlayerAsAlly(caster->s.player, target->s.player)) {
-        return true;
-    }
-    if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(caster, target)) {
-        return true;
-    }
-    if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && spell_player_is_neutral(target->s.player)) {
-        return true;
-    }
-    return !spell_targets_side_mask(mask);
+    /* Fix (#1259, #2931): Neutral Passive and a player only passive to passed as friends; 1.29.2 refused Healing Wave
+     * on them ("Unable to target neutral units.") and took Storm Bolt, which names `neutral`. */
+    return S_ListAllowsSide(mask, caster, target);
 }
 
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
@@ -855,14 +826,7 @@ static bool spell_allows_corpse_target(uint32_t code, edict_t *caster, edict_t *
     if ((mask & BZ_TARG_BIT(TARG_ORGANIC)) && G_UnitIsMechanical(target)) return false;
     if ((mask & BZ_TARG_BIT(TARG_MECHANICAL)) && !G_UnitIsMechanical(target)) return false;
 
-    if ((mask & BZ_TARG_BIT(TARG_PLAYERUNITS)) && target->s.player == caster->s.player) return true;
-    if ((mask & BZ_TARG_BIT(TARG_FRIEND)) && S_SpellIsFriend(caster, target)) return true;
-    if ((mask & BZ_TARG_BIT(TARG_ALLIES)) && target->s.player != caster->s.player &&
-        caster->s.player < MAX_PLAYERS && target->s.player < MAX_PLAYERS &&
-        G_PlayerTreatsPlayerAsAlly(caster->s.player, target->s.player)) return true;
-    if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(caster, target)) return true;
-    if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && spell_player_is_neutral(target->s.player)) return true;
-    return !spell_targets_side_mask(mask);
+    return S_ListAllowsSide(mask, caster, target);
 }
 
 bool S_SpellAllowsCorpseTarget(uint32_t code, edict_t *caster, edict_t *target) {
@@ -2839,7 +2803,10 @@ bool S_AutocastAcquire(autocastPick_t const *pick) {
     }
     FILTER_EDICTS(target, (target != caster || self) && S_SpellIsAliveTarget(target)) {
         float distance, rank;
-        if (pick->sense ? !pick->sense(caster, code, target) : pick->friendly != S_SpellIsFriend(caster, target))
+        /* Fix (#2931): a friend is whom `friend` means. 1.29.2's Priest left a wounded Footman of a player its own was
+         * only passive to, and Neutral Passive's, alone, though Heal names `neutral` and takes both when ordered. */
+        if (pick->sense ? !pick->sense(caster, code, target) :
+            pick->friendly ? !S_SharesSpells(caster, target) : !S_SpellIsEnemy(caster, target))
             continue;
         if (pick->wounded && target->health.value >= target->health.max_value) continue;
         /* The ability's validation accepts a unit whose buff would only be refreshed, which a player's cast may
@@ -2887,8 +2854,7 @@ edict_t *S_UnitAttackTarget(edict_t const *unit) {
 bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
     edict_t *victim = S_UnitAttackTarget(target);
     (void)code;
-    return victim && !S_SpellIsFriend(caster, target) &&
-        S_SpellIsFriend(caster, victim);
+    return victim && S_SpellIsEnemy(caster, target) && S_SharesSpells(caster, victim);
 }
 
 /* Inner Fire's: a friend that is attacking, the caster too; a Priest passed over a Footman walking by. Fix (#1856):
@@ -2897,7 +2863,7 @@ bool S_AutocastFoeSense(edict_t *caster, uint32_t code, edict_t *target) {
  * BZ_COMPAT_GUESS: a friend still walking to its target counts; not measured. */
 bool S_AutocastFighterSense(edict_t *caster, uint32_t code, edict_t *target) {
     (void)code;
-    return S_SpellIsFriend(caster, target) && S_UnitAttackTarget(target);
+    return S_SharesSpells(caster, target) && S_UnitAttackTarget(target);
 }
 
 /* The same acquisition for an ability whose reason to cast is not one side: `sense` says, for autocast only, which
@@ -2997,7 +2963,7 @@ edict_t *S_SpellProjectileTarget(edict_t *missile) {
 bool S_SpellBounceTargetAllowed(edict_t *caster, uint32_t code, edict_t const *from, edict_t *target,
                                 float radius, bool friendly) {
     if (!caster || !from || !S_SpellIsAliveTarget(target)) return false;
-    if (friendly != S_SpellIsFriend(caster, target)) return false;
+    if (friendly ? !S_SharesSpells(caster, target) : !S_SpellIsEnemy(caster, target)) return false;
     if (!S_SpellAllowsTarget(code, caster, target)) return false;
     return radius <= 0.0f || Vector2_distance(&target->s.origin2, &from->s.origin2) <= radius;
 }

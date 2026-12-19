@@ -186,7 +186,7 @@ static bool ai_cast_target_valid(edict_t *caster, abilityitem_t const *item, uin
     spellTarget_t st = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     abilityCall_t call = MAKE(abilityCall_t, .item = item, .target = &st);
     return S_SpellIsAliveTarget(target) &&
-        (enemy ? S_SpellIsEnemy(caster, target) : S_SpellIsFriend(caster, target)) &&
+        (enemy ? S_SpellIsEnemy(caster, target) : S_SharesSpells(caster, target)) &&
         S_SpellTargetInRange(caster, target, S_SpellRange(item->code, level)) &&
         S_SpellAllowsTarget(item->code, caster, target) && S_AbilityMessage(caster, A_VALIDATE, &call) &&
         !ai_cast_wasted(item, level, target);
@@ -311,7 +311,7 @@ static aiAreaClass_t const *ai_area_class(abilityProc_t proc) {
 
 /* A unit of the caster's side, the caster too, that an effect burning its own side would reach. */
 static bool ai_area_own(edict_t *caster, abilityitem_t const *item, edict_t *unit) {
-    return S_SpellIsAliveTarget(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) &&
+    return S_SpellIsAliveTarget(unit) && (unit == caster || S_SharesSpells(caster, unit)) &&
         S_SpellAllowsAreaTarget(item->code, caster, unit);
 }
 
@@ -430,7 +430,7 @@ static bool ai_cast_pay(edict_t *caster, abilityitem_t const *item, uint32_t lev
 static bool ai_cast_heal_if(edict_t *caster, abilityitem_t const *item, uint32_t level, aiHealNeed_t need) {
     edict_t *hurt = NULL, *best = NULL, *goal = S_UnitAttackTarget(caster);
     float const range = S_SpellRange(item->code, level);
-    FILTER_EDICTS(unit, unit->hurt_time && unit_affectingcombat(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) && S_SpellTargetInRange(caster, unit, range))
+    FILTER_EDICTS(unit, unit->hurt_time && unit_affectingcombat(unit) && (unit == caster || S_SharesSpells(caster, unit)) && S_SpellTargetInRange(caster, unit, range))
         if (!hurt || unit->hurt_time > hurt->hurt_time) hurt = unit;
     if (hurt && need(hurt, item, level) && ai_cast_target_valid(caster, item, level, hurt, false))
         best = hurt;
@@ -606,7 +606,7 @@ static bool ai_cast_summon(edict_t *caster, abilityitem_t const *item, uint32_t 
 
 /* A unit of the caster's side, the caster too, that has lost AI_CAST_HEAL_MISSING of its life. */
 static bool ai_wounded_friend(edict_t *caster, edict_t *unit) {
-    return S_SpellIsAliveTarget(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) &&
+    return S_SpellIsAliveTarget(unit) && (unit == caster || S_SharesSpells(caster, unit)) &&
         !G_UnitIsStructure(unit) && ai_life(unit) <= 1.0f - AI_CAST_HEAL_MISSING;
 }
 
@@ -650,7 +650,7 @@ static bool ai_cast_heal_area(edict_t *caster, abilityitem_t const *item, uint32
 static bool ai_cast_heal_spray(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     edict_t *best = NULL;
     float const range = S_SpellRange(item->code, level);
-    FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) &&
+    FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == caster || S_SharesSpells(caster, unit)) &&
                   ai_life(unit) < AI_CAST_SPRAY_LIFE && S_SpellAllowsAreaTarget(item->code, caster, unit) &&
                   Vector2_distance(&unit->s.origin2, &caster->s.origin2) <= range)
         if (!best || ai_life(unit) < ai_life(best)) best = unit;

@@ -192,7 +192,7 @@ static void barkskin_execute(edict_t *caster, spellTarget_t st, abilityitem_t co
 static bool barkskin_acquire(edict_t *caster, uint32_t code) {
     edict_t *best = NULL;
     float range = S_SpellRange(code, S_SpellLevel(caster, code)), dist = FLT_MAX;
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsFriend(caster, target)) {
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SharesSpells(caster, target)) {
         float cur;
         if (G_UnitStatusLevel(target, BUFF_BARKSKIN) || !S_SpellAllowsTarget(code, caster, target)) continue;
         cur = Vector2_distance(&target->s.origin2, &caster->s.origin2);

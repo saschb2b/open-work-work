@@ -995,7 +995,7 @@ static void area_damage_status_execute(edict_t *caster, spellTarget_t st, abilit
 #endif
 
     FILTER_EDICTS(target, target->inuse && target != caster && S_SpellIsAliveTarget(target) &&
-                  S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND &&
+                  S_SpellHurtsSide(spell->code, caster, target) && G_UnitTargetType(target) == TARG_GROUND &&
                   !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                   S_SpellInArea(target, &caster->s.origin2, radius)) {
         if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && buff && strlen(buff) >= 4 && duration > 0.0f)
@@ -1037,13 +1037,14 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_EFFECT, 0, primary, NULL, true);
     /* Stock Nova notifies its primary target at zero before the area hit or slow is applied (#1788). */
     if (split_damage && buff && strlen(buff) >= 4 && frost_nova_current_unit(primary, primary_serial) &&
-        S_SpellIsAliveTarget(primary) && S_SpellIsEnemy(caster, primary) &&
+        S_SpellIsAliveTarget(primary) && !S_SharesSpells(caster, primary) &&
         S_SpellAllowsTarget(spell->code, caster, primary) && !S_UnitSpellImmune(primary) && !S_UnitInvulnerable(primary)) {
         jassDamageEvent_t event = { .target = primary, .source = caster, .damage_type = 14u /* DAMAGE_TYPE_MAGIC */ };
         (void)G_DispatchDamageEvent(&event, false, false);
         if (!frost_nova_current_unit(caster, caster_serial)) return;
     }
-    FILTER_EDICTS(target, S_SpellIsEnemy(caster, target) && S_SpellAllowsTarget(spell->code, caster, target) &&
+    /* The ring takes enemies alone, the aimed unit also a neutral one (alliance-spells.j). */
+    FILTER_EDICTS(target, (target == primary || S_SpellIsEnemy(caster, target)) && S_SpellAllowsTarget(spell->code, caster, target) &&
                   S_SpellInArea(target, &center, radius)) {
         uint32_t const target_serial = target == primary ? primary_serial : target->serial;
         float damage = S_SpellData(spell->code, rank, 1);
@@ -1064,7 +1065,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
     }
     /* Resolve the directed hit after the area pass. A script can cancel the area hit without cancelling this one. */
     if (primary_in_area && frost_nova_current_unit(primary, primary_serial) && S_SpellIsAliveTarget(primary) &&
-        S_SpellIsEnemy(caster, primary) && S_SpellAllowsTarget(spell->code, caster, primary))
+        !S_SharesSpells(caster, primary) && S_SpellAllowsTarget(spell->code, caster, primary))
         S_SpellDamage(primary, caster, (int)S_SpellData(spell->code, rank, 2));
 }
 

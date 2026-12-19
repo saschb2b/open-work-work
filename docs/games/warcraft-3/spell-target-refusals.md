@@ -42,8 +42,7 @@ race, being unsummoned, unfinished) are in [unsummon.md](unsummon.md#which-build
 
 The seven rows from Charm on a Hero to Death Coil on a full undead are from `refuse4.j` (#1259). A ward without `ward`
 in the targs is refused as no unit at all, not with `Noward`. A Neutral Passive unit is passive towards every player,
-yet a `friend` spell refuses it as neutral, so the engine's targs evaluator no longer counts a neutral player as a
-friend. An Ancient of War told to uproot still read `IsUnitType(STRUCTURE)` true and Holy Light refused it as a
+yet a `friend` spell refuses it as neutral ([the side words](#what-the-side-words-mean)). An Ancient of War told to uproot still read `IsUnitType(STRUCTURE)` true and Holy Light refused it as a
 building, so `nonancient` never decides alone. A Neutral Hostile unit is an enemy: Healing Wave on it says "Unable to
 target enemy units."
 
@@ -56,11 +55,11 @@ refused. Hex (no Hero tokens) took Misha.
 A `neutral` spell takes a Neutral Passive unit (#1660, `tools/parity/probes/unit-buff-timers.j`): a player-0
 Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web at a Neutral Passive Footman, level-1 Paladin or
 Gryphon 200 away were all taken and landed, while Slow (`air,ground,enemy`) was refused. Neutral Passive is player 27,
-and a melee map's W3I describes none of the four neutral slots (24-27), so the `neutral` token asks
-`spell_player_is_neutral`: Neutral Passive, or a W3I slot of type neutral. The spells' own `A_VALIDATE` (Polymorph,
+and a melee map's W3I describes none of the four neutral slots (24-27), so the `neutral` token does not ask the W3I
+alone (`side_player_is_neutral`). The spells' own `A_VALIDATE` (Polymorph,
 Cripple, Faerie Fire and Curse, Web) read the targs mask for the side too; an `S_SpellIsEnemy` test there refused the
-cast after the mask had taken it. Autocast still goes to enemies only: Neutral Passive counts as a friend to its
-passive alliance (`S_SpellIsFriend`), which the foe sense and Web's pick refuse. The Banshee's early
+cast after the mask had taken it. Autocast still goes to enemies only, and a helpful one to friends only: 1.29.2's
+Priest left a wounded Neutral Passive Footman alone. The Banshee's early
 [Curse](autocast.md) came from the nearby camp's first contact (#2291). Ensnare's buff still appears 0.1 s early
 ([#2292](https://github.com/saschb2b/open-work-work/issues/2292)). Test: `python3 tools/oww.py test wc3-engine
 'wc3_neutral_passive_targets.*'`.
@@ -85,6 +84,49 @@ same Footman with current order zero and no new issued order.
 
 A building is refused as a building before its owner is checked: Storm Bolt on your own Farm says "Unable to target
 buildings.", not "your own units". The valid click casts in silence.
+
+## What the side words mean
+
+`tools/parity/probes/alliance-words.j` and `alliance-spells.j` (#2931) set single alliance flags between player 0 and the
+target's owner. Only what the caster's player gives the owner counts:
+
+| Given to the owner | Word it answers |
+|---|---|
+| no `ALLIANCE_PASSIVE`, whatever else | `enemy` |
+| `ALLIANCE_PASSIVE` and `ALLIANCE_SHARED_SPELLS` | `friend`, `ally` |
+| `ALLIANCE_PASSIVE` without `ALLIANCE_SHARED_SPELLS`, whatever else | `neutral` |
+| the caster's own unit | `player`, `friend` |
+| Neutral Passive (every player gives it `ALLIANCE_PASSIVE` alone) | `neutral` |
+| Neutral Hostile | `enemy`, `neutral` |
+
+A melee ally, a lobby teammate and Blizzard.j's allied states all have shared spells. A map that only calls
+`SetPlayerAlliance(a, b, ALLIANCE_PASSIVE, true)` gets a neutral player. `IsUnitAlly`, `IsUnitEnemy`, attack orders,
+smart orders, acquisition and Kaboom ask `ALLIANCE_PASSIVE` alone.
+
+What 1.29.2's spells then do with a unit of a player only passive to, the same for Neutral Passive:
+
+| Spells | Result |
+|---|---|
+| Hostile ones on a unit: Storm Bolt, Chain and Forked Lightning, Frost Nova, Shadow Strike, Acid Bomb, Transmute, Soul Burn, Life Drain, Siphon Mana, Mana Burn, Hex, Sleep, Entangling Roots, Faerie Fire, Cripple, Curse, Possession, Ensnare, Devour, Charm, Polymorph | taken; refused for a friend |
+| Doom, Banish, Purge, Anti-magic Shell, Unholy Frenzy | taken, for every side |
+| Inner Fire, Bloodlust, Rejuvenation, Heal, Invisibility, Frost Armor | taken |
+| Slow, Healing Wave, Spirit Link, Repair, Scroll of Town Portal | refused |
+| Death Coil | hurts the living, heals the undead |
+| Holy Light | heals the living, hurts the undead |
+| Thunder Clap, War Stomp, Immolation, Impale, Cluster Rockets, Cleaving Attack, Drunken Haze, Silence, Starfall | hit it, and no friend |
+| Carrion Swarm, Shockwave, Breath of Fire, Fan of Knives, Frost Nova's ring, Chain Lightning's jumps | pass it by, also where the list names no side |
+| Blizzard, the Mortar Team's splash | hit it, as they hit everybody |
+| Devotion Aura, Scroll of Healing, Voodoo, Resurrection | pass it by |
+| Tranquility | heals it |
+| Priest's Heal on autocast | passes it by, though the order takes it |
+
+`S_TargetSides` (`skills/s_target_side.c`) answers the words, `S_ListAllowsSide` reads a list, `S_SharesSpells` is
+"friend" and `S_SpellHurtsSide` whom a hostile area hurts. Before, the engine took every passive player for a friend and
+only the map's neutral slots for neutral: Storm Bolt was refused and Healing Wave taken. The Allies dialog's Ally box
+switches the five ally flags together, so an ally made there stays one.
+
+Not measured at a player only passive to: Purge's slow, who gets a stolen buff, a dispel's damage to summons, and
+Spell Shield. Tests: `python3 tools/oww.py test wc3-engine 'wc3_passive_only_targets.*'`.
 
 ## How the game does it
 

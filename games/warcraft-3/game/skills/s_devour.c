@@ -119,7 +119,7 @@ static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
         (victim->aiflags & (AI_DEVOURED | AI_SOUL_TRAPPED)) ||
         G_UnitHasFlag(victim, UNIT_FLAG_PAUSED) || S_CargoTransportForUnit(victim) ||
         S_DevourHasVictim(caster) || (caster->aiflags & AI_DEVOURING) ||
-        !S_SpellIsEnemy(caster, victim) ||
+        S_SharesSpells(caster, victim) ||
         G_UnitAbilityLevel(victim, ID_DEVOUR) || G_UnitAbilityLevel(victim, ID_CREEP_DEVOUR) ||
         !S_SpellAllowsTarget(code, caster, victim)) return false;
     level = S_SpellLevel(caster, code);
