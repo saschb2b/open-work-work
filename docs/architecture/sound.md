@@ -236,8 +236,10 @@ This path is intentionally separate from one-shot `svc_sound`: an ability may pl
 A positioned loop occupies a mixer slot only inside the spatializer's 3000-unit cutoff. Moving the listener
 releases distant slots before the next snapshot pass. Updating a moving source can release its slot during that
 pass. The same snapshot state can start a loop again when it comes into range. An everywhere loop has no distance
-cutoff. An ordinary one-shot can take a loop's slot when all slots are busy and its normal priority rule would
-find none. Lost Temple's distant creep loops used to leave script sounds with zero available slots (#1925).
+cutoff. A one-shot, with or without an admission policy, takes a loop's slot when all slots are busy and its own
+rule would find none, and a policy's limits count one-shots only. Lost Temple's distant creep loops used to leave
+script sounds with zero available slots (#1925). Policy sounds kept counting loops until #2913, so 24 loops near
+the camera silenced campaign speech.
 
 Positioned ambient loops use lateral displacement along the listener's right vector for stereo balance.
 Normalizing by the source distance made a loop just off center completely silent in the opposite ear.
