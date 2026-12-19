@@ -171,11 +171,20 @@ even while its reference timer stays frozen. A menu, a held choice, a LAN pause 
 also stops the [script clock](jass-timers.md#script-sleeps). Check ownership between turns because the
 first wake in a batch can change it. See `wc3_jass_wake_clock.*`.
 
-A first sleep also waits for one finished run (`wake_run`). Game frames count those runs (`jass_runevents`),
-and during a pause each turn counts itself, also one with nobody to wake. Before that, a thread started by a chat
-line or another player event between two frames could pause the game, sleep and never wake, so the game stayed
-paused for good (#2994). In 1.29.2 four sleeps of one second held the game for about 4.3 s, which fits four times
-11 turns, with the game clock standing still. Test: `wc3_pause_from_event.*`.
+Each paused turn also runs the queued events and counts as a finished run, as a game frame does (`G_RunEvents`,
+`jass_runevents`). Both were missing (#2994). A thread's first sleep waits for one finished run (`wake_run`), so one
+started by a chat line could pause the game, sleep and never wake. Escape's trigger came only after the pause, so it
+could not end one. In 1.29.2 four sleeps of one second held the game for about 4.3 s, which fits four times 11 turns,
+with the game clock standing still. Test: `wc3_pause_from_event.*`.
+
+**What the player can still do under `PauseGame`.** In 1.29.2 a right click, Hold's H, F1, a box over two units and the
+number pad's 7 did nothing under the pause, also not once the game went on. Escape raised
+`EVENT_PLAYER_END_CINEMATIC` at once. `G_PauseRefuses` (`core/g_pause.c`) drops what orders or selects, as in a
+[multiplayer pause](#multiplayer-pause), and lets Escape pass. Test: `wc3_control_lock.*`. The scene against 1.29.2:
+
+```sh
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-pause-orders.j tools/parity/probes/input-pause-orders.txt
+```
 
 1.29.2 times text messages out on real time whatever paused the game (#809). Measured
 2026-12-13: Footman Frenzy's victory dialog after `PauseGame(true)` (its opening lines gone at 35 s), a script

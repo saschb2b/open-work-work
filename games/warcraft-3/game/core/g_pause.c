@@ -82,21 +82,29 @@ static bool G_PlayCommand(cstring_t command) {
     return false;
 }
 
-/* True when a player pause holds and `command` would order or select (G_ClientCommand drops it). */
-bool G_PauseRefuses(edict_t const *ent, cstring_t command) {
-    return level.pause.by && ent && ent->client && command && G_PlayCommand(command);
+/* Escape, as `cancel` or the command card's CmdCancel: it skips a cutscene whatever else the script holds back. */
+static bool G_EscapeCommand(uint32_t argc, cstring_t const argv[]) {
+    return !strcmp(argv[0], "cancel") || (argc > 1 && !strcmp(argv[0], "button") && !strcmp(argv[1], "CmdCancel"));
+}
+
+/* True when a player's pause or a script's PauseGame holds and the command would order or select (G_ClientCommand
+ * drops it). Under PauseGame 1.29.2 took no right click, no Hold, no F1, no box and no item key, also not once the game
+ * went on, but Escape's event came at once (input-pause-orders.j, #2994). Ours kept them and played them at the end. */
+bool G_PauseRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]) {
+    if (!ent || !ent->client || !argc || !argv || !argv[0]) return false;
+    if (!level.pause.by && (!level.script_paused || G_EscapeCommand(argc, argv))) return false;
+    return G_PlayCommand(argv[0]);
 }
 
 /* True when the script holds the player's control, or its interface is hidden, and the command would play: 1.29.2 took
  * no key of a player then, so no order, no selection, no item and no camera jump (input-no-control.j, #2961). Escape
- * passes, as `cancel` or the command card's CmdCancel: it skips the cutscene. */
+ * passes (G_EscapeCommand). */
 bool G_ControlRefuses(edict_t const *ent, uint32_t argc, cstring_t const argv[]) {
     static cstring_t const camera[] = { "quickcamera", "+portraitcamera" };
     gameClient_t const *client = ent ? ent->client : NULL;
     if (!client || !argc || !argv || !argv[0]) return false;
     if (!client->no_control && client->ps.client_ui_state != CLIENT_UI_CINEMATIC) return false;
-    if (!strcmp(argv[0], "cancel") || (argc > 1 && !strcmp(argv[0], "button") && !strcmp(argv[1], "CmdCancel")))
-        return false;
+    if (G_EscapeCommand(argc, argv)) return false;
     FOR_LOOP(i, sizeof(camera) / sizeof(*camera)) if (!strcmp(camera[i], argv[0])) return true;
     return G_PlayCommand(argv[0]);
 }
