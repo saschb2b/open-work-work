@@ -1,0 +1,8 @@
+# The script of input-alpha-cuts.j at 1024x768. The ribbons' nodes run in loops of four seconds: eight shots catch them.
+wait 2; move 1000 400
+console s1; wait 3; shot s01
+console s3; wait 3; shot s03
+console s4; wait 3; shot s04
+console s5; wait 3; shot s05
+console s2; wait 3; shot r01; wait 0.5; shot r02; wait 0.5; shot r03; wait 0.5; shot r04
+wait 0.5; shot r05; wait 0.5; shot r06; wait 0.5; shot r07; wait 0.5; shot r08

@@ -20,6 +20,14 @@ including 36 dead placements with flags 2 and excluding 1,282 boundary trees
 map at spawn and load. Only map placements consult it. This observation
 concerns enumeration alone and leaves pathing, targeting and harvesting unchanged.
 
+### The facing
+
+1.29.2 ignores the facing a script gives `CreateDestructable` when the type's `DestructableData` `fixedRot` is not -1
+(gates, walls, trees, bridges, ramps): the gates `LTg3` and `LTg4` and the Dalaran building `XTbd`, all created at 270
+degrees, stood at their own 0, 180 and 0 (`tools/parity/probes/input-shadow-trees.j`). `G_CreateDestructable` does the
+same. A `war3map.doo` placement keeps the angle its record holds, which World Editor writes as the fixed one; what
+1.29.2 does with another angle there is not measured. Test: `t_destructable_facing.c`.
+
 ### The pathing grid
 
 1.29.2 moves a destructable with a pathing texture onto the pathing grid, both one `CreateDestructable` makes and

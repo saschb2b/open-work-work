@@ -53,13 +53,14 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Options Video and Graphics pages (main menu and in-game Esc dialog), their cvars, FSR 1/FXAA/gamma post-processing, anisotropic filtering, particle levels | [docs/video-and-graphics-options.md](video-and-graphics-options.md) |
 | Options Gameplay and Sound pages, their cvars (scroll speeds, subtitles, unit responses), the retail rows removed | [docs/gameplay-and-sound-options.md](gameplay-and-sound-options.md) |
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
+| WC3 ground shadows: how dark, building shadows and `war3map.shd` in one grid, the red mark of a shadow picture | [docs/games/warcraft-3/ground-shadows.md](games/warcraft-3/ground-shadows.md) |
 | WC3 ground-shadow cutoffs, cliff receivers, transparent borders and framebuffer tests | [docs/games/warcraft-3/shadow-borders.md](games/warcraft-3/shadow-borders.md) |
 | Entity sound architecture | [docs/architecture/sound.md](architecture/sound.md) |
 | WC3 retail audio admission, Ghidra/r2 setup, recovered structures and parity gaps | [docs/games/warcraft-3/audio-retail-analysis.md](games/warcraft-3/audio-retail-analysis.md) |
 | WC3 background music, `Music.slk`/skin lookup, `svc_music`, optional FFmpeg streaming | [docs/games/warcraft-3/music.md](games/warcraft-3/music.md) |
 | WC3 Phoenix summon, Phoenix Fire, self-damage, Egg rebirth and verification | [docs/games/warcraft-3/phoenix.md](games/warcraft-3/phoenix.md) |
 | WC3 Naga Sea Witch Tornado summon, damage/slow/spin/wander and lifecycle | [docs/games/warcraft-3/tornado.md](games/warcraft-3/tornado.md) |
-| WC3 MDX material filter ordering, layered composition, draw order of blended layers, particles, ribbons and weather in the world and in portraits, flat (XY quad) particles, line emitters, light on scaled and bent bones, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
+| WC3 MDX filter modes (alpha cut-offs, blends, layer alpha), material filter ordering, layered composition, draw order of blended layers, particles, ribbons and weather in the world and in portraits, flat (XY quad) particles, line emitters, light on scaled and bent bones, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
 | WC3 race-specific area targeting decal and transient green object preview | [docs/games/warcraft-3/area-targeting-preview.md](games/warcraft-3/area-targeting-preview.md) |
 | WC3 MDX bones that turn to the camera (billboards), wholly or about one axis: rules measured in 1.29.2, the camera's direction | [docs/games/warcraft-3/mdx-billboards.md](games/warcraft-3/mdx-billboards.md) |
 | WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals (blood, footprints; blending, direction), `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
@@ -226,6 +227,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Where CreateUnit puts a structure in 1.29.2: grid snap, placement flags, the ring search off blocked ground | [docs/games/warcraft-3/create-structure-snap.md](games/warcraft-3/create-structure-snap.md) |
 | Where CreateUnit puts a unit next to units: squares of pathing cells, collision 0, Ghost and Locust (1.29.2 measured) | [docs/games/warcraft-3/unit-placement-cells.md](games/warcraft-3/unit-placement-cells.md) |
 | Where a trained, sold, revived or awakened unit leaves its building: the 32-unit ring walk past each pathing texture (1.29.2 measured) | [docs/games/warcraft-3/unit-exit-spot.md](games/warcraft-3/unit-exit-spot.md) |
+| Where a summoned unit, a Wand of Illusion's illusion or a split Brewmaster stands and faces (1.29.2 measured) | [docs/games/warcraft-3/summon-spots.md](games/warcraft-3/summon-spots.md) |
 | WC3 race-specific construction strategies and remaining Human/Orc/Undead/Night Elf mechanic gaps | [docs/games/warcraft-3/race-mechanics.md](games/warcraft-3/race-mechanics.md) |
 | WC3 research queues, player tech state, attack/armor/movement effects, Night Elf Nature’s Blessing | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 research effects `rats` (attack speed), `rart` (armor type), `raud` (War Drums), `rauv` (Ultravision), `rlum` (lumber per trip), and which `UpgradeData.slk` effect codes are applied | [docs/games/warcraft-3/research-effect-coverage.md](games/warcraft-3/research-effect-coverage.md) |

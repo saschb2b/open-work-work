@@ -280,6 +280,8 @@ const shader_desc_t sd_default = {
         UNIFORM(fogParams,      UT_FLOAT_VEC4, PRECISION_HIGH),
         UNIFORM(baseColor,      UT_FLOAT_VEC4, PRECISION_LOW),
         UNIFORM(shadowMode,     UT_INT,        PRECISION_LOW),
+        UNIFORM(shadeColor,     UT_FLOAT_VEC4, PRECISION_LOW),
+        UNIFORM(shadeGrid,      UT_FLOAT_VEC3, PRECISION_HIGH),
         UNIFORM(surface,        UT_INT,        PRECISION_LOW),
         UNIFORM_AT(scene.water, waterMode, UT_INT, PRECISION_LOW),
         UNIFORM_AT(scene.fogBounds, fogBounds, UT_FLOAT_VEC4, PRECISION_HIGH),
@@ -387,11 +389,19 @@ const shader_desc_t sd_default = {
         "#endif\n"
         BZ_FOW_BOUNDARY_GLSL
         BZ_FOW_TERRAIN_GLSL
+        "float ground_shade() {\n"
+        "  vec2 cell = clamp(v_texcoord2, 0.0, 1.0) * u_shadeGrid.xy;\n"
+        "  vec2 piece = min(floor(cell / u_shadeGrid.z) * u_shadeGrid.z, u_shadeGrid.xy - 1.0);\n"
+        "  vec2 at = piece + 0.5 + (cell - piece) * (u_shadeGrid.z - 1.0) / u_shadeGrid.z;\n"
+        "  return texture(u_shadowmap, at / u_shadeGrid.xy).a;\n"
+        "}\n"
         "vec4 frag() {\n"
         "  vec4 texel = texture(u_texture, v_texcoord);\n"
         "  vec4 col = texel * v_color * u_baseColor;\n"
+        "  vec3 light;\n"
         "#ifdef BZ_CLASSIC_ONLY\n"
-        "  col.rgb *= clamp(v_lighting, vec3(0.0), vec3(1.0));\n"
+        "  light = clamp(v_lighting, vec3(0.0), vec3(1.0));\n"
+        "  col.rgb *= light;\n"
         "#else\n"
         /* r_water is its own setting: Enhanced water also runs under Classic lighting, and Classic water under
          * Enhanced lighting is the plain surface lit like the rest. */
@@ -410,7 +420,7 @@ const shader_desc_t sd_default = {
         "      float height = enh_height(texture(u_texture, v_texcoord, ENH_RELIEF_BIAS));\n"
         "      bump = enh_relief(n, v_worldPos, height, water ? ENH_WATER_RELIEF : 1.0);\n"
         "    }\n"
-        "    vec3 light = enh_lighting(bump, v_worldPos, shadow);\n"
+        "    light = enh_lighting(bump, v_worldPos, shadow);\n"
         "    if (water) {\n"
         /* v_color.a is the Water.slk depth tint's alpha: 0 at the dry rim, rising with depth. */
         "      float mean = enh_height(texture(u_texture, v_texcoord, ENH_WATER_MEAN_BIAS));\n"
@@ -419,11 +429,12 @@ const shader_desc_t sd_default = {
         "      col.rgb = enh_material(col.rgb, n, view, toSun, sunColor, light, shadow);\n"
         "    }\n"
         "  } else {\n"
-        "    col.rgb *= get_lighting();\n"
+        "    light = get_lighting();\n"
+        "    col.rgb *= light;\n"
         "  }\n"
         "#endif\n"
         /* Baked map texels cover the whole map like the fog-of-war texture; apply before fog shading. */
-        "  if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;\n"
+        "  if (u_shadowMode == SHADOW_BAKED) col.rgb = mix(col.rgb, u_shadeColor.rgb * light, u_shadeColor.a * ground_shade());\n"
         "#ifdef USE_FOGOFWAR\n"
         "  col.rgb = apply_fow_terrain(col.rgb, get_fogofwar(), fow_boundary());\n"
         "#endif\n"
@@ -458,7 +469,6 @@ const shader_desc_t sd_model = {
         UNIFORM(texture,                   UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(shadowmap,                 UT_SAMPLER_2D, PRECISION_LOW),
         UNIFORM(fogOfWar,                  UT_SAMPLER_2D, PRECISION_LOW),
-        UNIFORM(layerAlpha,                UT_FLOAT,      PRECISION_LOW),
         UNIFORM(geosetColor,               UT_FLOAT_VEC4, PRECISION_LOW),
         UNIFORM(boundary,                  UT_FLOAT,      PRECISION_LOW),
         UNIFORM(uvMatrix,                  UT_FLOAT_MAT3, PRECISION_HIGH),
@@ -634,8 +644,7 @@ const shader_desc_t sd_model = {
         "#else\n"
         /* The depth pass needs the cutout only: MSAA's alpha-to-coverage has no samples in a depth map. */
         "  if (u_shadowMode == SHADOW_CAST) {\n"
-        "    col *= u_layerAlpha;\n"
-        "    if (u_alphaKey && col.a < u_alphaCutoff) discard;\n"
+        "    if (col.a < u_alphaCutoff) discard;\n"
         "    return col;\n"
         "  }\n"
         "  if (!u_unshaded) {\n"
@@ -651,25 +660,19 @@ const shader_desc_t sd_model = {
         "    }\n"
         "  }\n"
         "#endif\n"
-        /* After the light: the tone curve is not linear, so a fading layer is shaded first and faded after. Classic's
-         * product is the same in either order. */
-        "  col *= u_layerAlpha;\n"
         "#ifdef USE_FOGOFWAR\n"
         "  float fog = get_fogofwar();\n"
         "  if (fog <= 0.0 && (u_fogMask == 1 || u_fogMask == 3)) discard;\n"
         "  col.rgb = apply_fow_object(col.rgb, fog, v_texcoord2.z);\n"
         "#endif\n"
         BZ_SCENE_FOG_GLSL
-        /* Faded cutouts blend their fractional alpha directly. A hole must never write depth. */
-        "  if (u_alphaKey && u_alphaCutoff == 0.0 && col.a <= 0.0) discard;\n"
-        "  if (u_alphaKey && u_alphaCutoff > 0.0) {\n"
-        "#ifndef BZ_USE_MSAA\n"
-        "    if (col.a < u_alphaCutoff) discard;\n"
-        "#else\n"
+        "#ifdef BZ_USE_MSAA\n"
+        "  if (u_alphaKey) {\n"
         "    float edge = max(fwidth(col.a), 1.0 / 255.0);\n"
         "    col.a = smoothstep(u_alphaCutoff - edge, u_alphaCutoff + edge, col.a);\n"
+        "  } else\n"
         "#endif\n"
-        "  }\n"
+        "  if (col.a < u_alphaCutoff) discard;\n"
         "  return col;\n"
         "}\n",
 };
@@ -842,7 +845,7 @@ static void R_LoadModelShader(modelProg_t *out, bool instancing) {
     memset(out, 0, sizeof(*out));
     R_LoadShader(&sd_model, R_ShaderDefines(instancing), out);
 
-    out->state.alphaCutoff = 0.5f;
+    out->state.alphaCutoff = ALPHA_CUT_KEY;
 }
 
 /* Returns the shared model shader, compiling it on first call. All three model

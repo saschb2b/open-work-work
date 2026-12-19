@@ -195,6 +195,8 @@ inspection.
   [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shore-waves-measured);
   `water-depths.py`, `input-water-depths.j`, `input-water-cliffs.j`: the ground, shadows and rings under ten depths of
   water, [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shadows-and-rings-on-water);
+  `shadow-strength.py`, `input-shadow-strength.j`, `input-shadow-anchor.j`, `input-shadow-trees.j`: how dark shadows are
+  and which cells those of buildings and destructables cover, [ground-shadows.md](../../docs/games/warcraft-3/ground-shadows.md#measured-in-1292);
   `portrait-fade.py`, `portrait-fade.j`: the tint of invisible, melded, banished and other faded units and portraits,
   [unit-vertex-color.md](../../docs/games/warcraft-3/unit-vertex-color.md#faded-units-and-their-portraits);
   `model-versions.py`, `model-versions.j`: which model file each edition loads for unit types with versions,
@@ -219,7 +221,9 @@ inspection.
   `input-sel`, `input-groups`, `input-queue`, `input-smart` (right-click and rally resolution), `input-cards` (one
   command card per unit type), `input-keys` (`input-keychange.py` lists the keys that did something in one engine only), `input-tips`,
   `input-hud`, `input-stats`, `input-alerts`, `input-cooldown`, `input-ground`, `input-menu-keys` (F9 to F12 in an open
-  window; with `input-menu-options.txt` the Options pages' ways back), `input-menu-grey` (the HUD under an open window).
+  window; with `input-menu-options.txt` the Options pages' ways back), `input-menu-grey` (the HUD under an open window),
+  `input-bone-limits` (models on more bones than one mesh can hold,
+  [mdx-materials.md](../../docs/games/warcraft-3/mdx-materials.md#light-on-scaled-and-bent-bones)).
   The input scenes run from Player 0's seat. Only that player writes the files because camera and selection
   observations can give each player a different row count. A shared JASS `exitwhen` would end the loop at the
   shortest count. In `input-local-rows`, check that both the live and final files show `HOST`, the timestamped

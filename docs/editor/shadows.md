@@ -60,7 +60,7 @@ Editor's strings name its two stages, "Computing Heights" and "Adding Object Sha
 - **The viewport redraws them.** When a stroke ends, and after a doodad's edit, its undo and its redo, `ed_path.c`
   (`Ed_ShadeRedraw`) hands the document's cells to the renderer: `re.UpdateMapFile("war3map.shd", cells, size)`
   rewrites the terrain's shadow texture as loading the map wrote it (`R_W3UpdateShadows` in
-  `games/warcraft-3/renderer/w3m/r_war3map.c`, alpha half the cell). A buffer that is not one byte per pathing cell of
+  `games/warcraft-3/renderer/w3m/r_war3map.c`, any byte but 0 dark). A buffer that is not one byte per pathing cell of
   the open map, or one sent with no map open, is refused and logged.
 - **The models are read here, not by the renderer.** `W3_ReadMesh` reads an MDX's `GEOS` chunk: the vertices and
   triangle lists (`VRTX`, `PTYP`, `PVTX`), past the chunks it does not need (`NRMS`, `GNDX`, `MTGC`, `MATS` with its

@@ -135,7 +135,7 @@ void acid_bomb_think(edict_t *thinker) {
         G_FreeEdict(thinker);
         return;
     }
-    if (now < thinker->freetime) return;
+    if (S_HoldPausedBurn(target, 1000, &thinker->freetime, &thinker->spawn_time) || now < thinker->freetime) return;
     /* Each hit retains its fraction before spell resistance (8.5 every second, not alternating 8 and 9). */
     thinker->freetime += 1000;
     if (thinker->velocity > 0) S_SpellTickDamage(target, caster, thinker->velocity, TICK_ANSWERED);

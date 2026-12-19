@@ -1,10 +1,10 @@
 #include "r_weather.h"
 #include "r_weather_cells.h"
 #include "common/stb_slk.h"
+#include "renderer/r_emit.h"
 #include "games/warcraft-3/common/weather.h"
 
 #define MAX_RENDER_WEATHER_EFFECTS 256
-#define WEATHER_SCALE_QUANT 16.0f
 #define WEATHER_MIN_EMIT_RADIUS 1024.0f
 #define WEATHER_DEG2RAD 0.01745329251994329577f
 #define WEATHER_PRIORITY INT32_MAX // particle priority; above every authored plane, so weather draws last (world-layers.py)
@@ -143,24 +143,22 @@ static float R_WeatherRandom01(void) {
     return (float)(weather_rng & 0x00ffffffu) / 16777216.0f;
 }
 
-/* Weather latitude is the ParticleEmitter2-style cone around the authored base
- * direction. Keep this renderer-local so cosmetic randomness never consumes
- * gameplay RNG. */
-static vec3_t R_WeatherSpreadDirection(vec3_t const *axis, float latitude_degrees) {
-    float latitude = MAX(latitude_degrees, 0.0f) * WEATHER_DEG2RAD;
-    float theta = R_WeatherRandom01() * 6.28318530717958647692f;
-    float phi = R_WeatherRandom01() * latitude;
-    vec3_t reference = fabsf(axis->z) < 0.999f ? (vec3_t){ 0, 0, 1 } : (vec3_t){ 1, 0, 0 };
-    vec3_t tangent = Vector3_cross(&reference, axis);
-    vec3_t bitangent;
-    vec3_t spread;
+/* A cell's emitter is a plane that angy turns about the y axis and then angx about the x axis, and its particles leave it
+ * upright (tools/parity/probes/weather-rows.py): the snow of SNbs, at 40 and 40, starts up to 270 above or below the
+ * middle of its cell. */
+static vec3_t R_WeatherTurn(w3WeatherArt_t const *art, vec3_t const *v) {
+    float const ax = art->angleX * WEATHER_DEG2RAD, ay = art->angleY * WEATHER_DEG2RAD;
+    float const x = v->x * cosf(ay) + v->z * sinf(ay), z = v->z * cosf(ay) - v->x * sinf(ay);
+    return (vec3_t){ x, v->y * cosf(ax) - z * sinf(ax), v->y * sinf(ax) + z * cosf(ax) };
+}
 
-    Vector3_normalize(&tangent);
-    bitangent = Vector3_cross(axis, &tangent);
-    spread = Vector3_scale(axis, cosf(phi));
-    spread = Vector3_mad(&spread, sinf(phi) * cosf(theta), &tangent);
-    spread = Vector3_mad(&spread, sinf(phi) * sinf(theta), &bitangent);
-    return spread;
+/* Which way a particle leaves, in its emitter's space: up to the latitude away from upright on either side, in a plane
+ * turned up to the longitude about the upright (180, a full cone, in every shipped row). Renderer-local random numbers:
+ * cosmetic randomness never consumes gameplay RNG. */
+static vec3_t R_WeatherDirection(w3WeatherArt_t const *art) {
+    float const phi = (R_WeatherRandom01() * 2.0f - 1.0f) * art->latitude * WEATHER_DEG2RAD;
+    float const theta = (R_WeatherRandom01() * 2.0f - 1.0f) * art->longitude * WEATHER_DEG2RAD;
+    return (vec3_t){ sinf(phi) * cosf(theta), sinf(phi) * sinf(theta), cosf(phi) };
 }
 
 static renderWeatherEffect_t *R_WeatherFind(uint32_t handle) {
@@ -336,17 +334,17 @@ static uint8_t R_WeatherByte(uint32_t value) {
     return (uint8_t)MIN(value, 255u);
 }
 
-static uint8_t R_WeatherScale(float value) {
-    int32_t encoded = (int32_t)lroundf(MAX(value, 0.0f) * WEATHER_SCALE_QUANT);
-    return (uint8_t)MIN(MAX(encoded, 0), 255);
-}
-
-/* One particle of a cell's emitter: anywhere in the cell, at the cell's emitter height (base) plus the row's. */
+/* One particle of a cell's emitter: anywhere on its plane, which is as large as the cell and stands over its middle at
+ * the cell's emitter height (base) plus the row's.
+ * Fix (#3163): the size was kept in a byte of sixteenths, at most 15.9, and as the whole width where 1.29.2 takes the
+ * scale to each side, so dungeon fog (100) and wind (250) hardly showed and rain, snow and rays were half as wide. The
+ * plane lay flat whatever the angles, var was added to the speed instead of being a share of it, and accel ran along
+ * the particle's path instead of down. */
 static bool R_WeatherSpawn(weatherEmitter_t const *effect, box2_t const *area, float base) {
     w3WeatherArt_t const *art = effect->art;
     cparticle_t *p, *tail_particle = NULL;
-    float ax, ay, speed;
-    vec3_t direction;
+    vec3_t offset, direction;
+    float speed, scales[3];
     bool draw_head, draw_tail;
 
     if (!art || !area || art->lifespan <= 0.0f || (!art->head && !art->tail)) return false;
@@ -355,26 +353,18 @@ static bool R_WeatherSpawn(weatherEmitter_t const *effect, box2_t const *area, f
     p->emitter_id = effect->handle;
     memset(p->color, 0, sizeof(p->color));
     p->texture = effect->texture;
-    p->org.x = area->min.x + (area->max.x - area->min.x) * R_WeatherRandom01();
-    p->org.y = area->min.y + (area->max.y - area->min.y) * R_WeatherRandom01();
-    p->org.z = base + art->height;
-
-    ax = art->angleX * WEATHER_DEG2RAD;
-    ay = art->angleY * WEATHER_DEG2RAD;
-    direction = (vec3_t){ sinf(ay) * cosf(ax), -sinf(ax), cosf(ay) * cosf(ax) };
-    direction = R_WeatherSpreadDirection(&direction, art->latitude);
-    speed = art->velocity + (R_WeatherRandom01() - 0.5f) * art->variation;
+    offset = (vec3_t){ (area->max.x - area->min.x) * (R_WeatherRandom01() - 0.5f), (area->max.y - area->min.y) * (R_WeatherRandom01() - 0.5f), 0.0f };
+    offset = R_WeatherTurn(art, &offset);
+    p->org = (vec3_t){ (area->min.x + area->max.x) * 0.5f + offset.x, (area->min.y + area->max.y) * 0.5f + offset.y, base + art->height + offset.z };
+    direction = R_WeatherDirection(art);
+    direction = R_WeatherTurn(art, &direction);
+    speed = art->velocity * (1.0f + (R_WeatherRandom01() * 2.0f - 1.0f) * art->variation);
     p->vel = Vector3_scale(&direction, speed);
-    p->accel = Vector3_scale(&direction, art->acceleration);
+    p->accel = (vec3_t){ 0.0f, 0.0f, -art->acceleration };
 
     p->color[0] = (color32_t){ R_WeatherByte(art->redStart), R_WeatherByte(art->greenStart), R_WeatherByte(art->blueStart), R_WeatherByte(art->alphaStart) };
     p->color[1] = (color32_t){ R_WeatherByte(art->redMid), R_WeatherByte(art->greenMid), R_WeatherByte(art->blueMid), R_WeatherByte(art->alphaMid) };
     p->color[2] = (color32_t){ R_WeatherByte(art->redEnd), R_WeatherByte(art->greenEnd), R_WeatherByte(art->blueEnd), R_WeatherByte(art->alphaEnd) };
-    p->size[0] = R_WeatherScale(art->scaleStart);
-    p->size[1] = R_WeatherScale(art->scaleMid);
-    p->size[2] = R_WeatherScale(art->scaleEnd);
-    p->size_value_scale = 1.0f / WEATHER_SCALE_QUANT;
-    p->size_time_scale = 1.0f / art->lifespan;
     p->midtime = (uint8_t)MIN(MAX((int32_t)lroundf(art->midTime * 255.0f), 1), 254);
     p->rows = (uint8_t)MIN(MAX(art->rows, 1u), 255u);
     p->columns = (uint8_t)MIN(MAX(art->columns, 1u), 255u);
@@ -389,6 +379,10 @@ static bool R_WeatherSpawn(weatherEmitter_t const *effect, box2_t const *area, f
     p->priority = WEATHER_PRIORITY;
     p->time = 0.0f;
     p->lifespan = art->lifespan;
+    scales[0] = art->scaleStart * 2.0f;
+    scales[1] = art->scaleMid * 2.0f;
+    scales[2] = art->scaleEnd * 2.0f;
+    R_EncodeParticleSize(p, scales);
 
     draw_tail = art->tail;
     draw_head = art->head;

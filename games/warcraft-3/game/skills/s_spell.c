@@ -458,9 +458,10 @@ bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range) {
 
 /* 1.29.2's area spells take a unit whose collision circle reaches into the area, not only one whose centre is in it:
  * Footmen (collision 31) 5, 15 and 25 past the edge of Thunder Clap, Blizzard, Frost Nova and the rest were hit, 35
- * past spared (hx_geo probe, #1751). Fan of Knives is the exception and keeps measuring to the centre. */
+ * past spared (hx_geo probe, #1751). Fan of Knives is the exception and keeps measuring to the centre. None takes a unit
+ * that ShowUnit hid (held-area.j, #3114); ours did. */
 bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area) {
-    return Vector2_distance(&target->s.origin2, centre) <= area + MAX(0.0f, target->collision);
+    return !G_UnitHasFlag(target, UNIT_FLAG_SCRIPT_HIDDEN) && Vector2_distance(&target->s.origin2, centre) <= area + MAX(0.0f, target->collision);
 }
 
 static bool spell_is_tree_interaction(ability_t const *spell) {
@@ -503,6 +504,11 @@ static float spell_approach_range(uint32_t code, uint32_t level, ability_t const
 
 bool S_SpellIsAliveTarget(edict_t *target) {
     return G_UnitIsWorldActive(target) && (target->svflags & SVF_MONSTER) && !M_IsDead(target);
+}
+
+/* The same for an area spell, which passes over a unit that ShowUnit hid (S_SpellInArea). */
+bool S_SpellAreaReaches(edict_t *target) {
+    return S_SpellIsAliveTarget(target) && !G_UnitHasFlag(target, UNIT_FLAG_SCRIPT_HIDDEN);
 }
 
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target) {
@@ -583,6 +589,8 @@ bool S_UnitInvulnerable(edict_t const *unit) {
            unit_hasstatusstate(unit, WC3_STATUS_STATE_INVULNERABLE);
 }
 
+static bool spell_list_allows(uint32_t code, uint32_t level, edict_t *caster, edict_t *target);
+
 bool S_SpellAllowsTarget(uint32_t code, edict_t *caster, edict_t *target) {
     /* Sentinel is a tree-target spell. Ordinary unit-target masks are not
      * authoritative for destructables (which have no unit relationship). */
@@ -598,7 +606,7 @@ bool S_SpellAllowsTarget(uint32_t code, edict_t *caster, edict_t *target) {
                !S_UnitIsInvisibleToPlayer(target, caster->s.player);
     }
     if (S_ImpaleIsAirborne(target)) return false;
-    if (!S_SpellAllowsAreaTarget(code, caster, target)) return false;
+    if (!spell_list_allows(code, S_SpellLevel(caster, code), caster, target)) return false;
     return !(caster && caster->s.player < MAX_PLAYERS &&
              S_UnitIsInvisibleToPlayer(target, caster->s.player));
 }
@@ -672,7 +680,8 @@ static bool spell_pierces_immunity(uint32_t code, ability_t const *ability, edic
         CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage, CAbilityStampede,
         CAbilitySelfDestruct, /* physical: 1.29.2's Kaboom! took 212 off a Spell Breaker (#2915) */
     };
-    static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
+    static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave,
+                                           CAbilityTranquility /* a Faerie Dragon (tranquility-area.j, #3129) */ };
     if (!ability) return false;
     /* Unsummon's own Buns makes the building immune; a second Unsummon there is refused as such, not as immune (#2837). */
     if (ability->proc == CAbilityUnsummon && G_BuildingIsUnsummoning(target)) return true;
@@ -739,7 +748,7 @@ static cstring_t spell_refusal_key(uint32_t code, edict_t *caster, edict_t *targ
 /* Evaluate `code`'s authored targs at explicit `level` (for in-flight projectiles/waves whose caster rank may change
  * or be removed after cast, #2778). S_SpellTargetMask parses World Editor plurals ("enemies", "allies") and 4-char
  * alt tokens ("enem", "alli", "grou", ...) that substring checks for "enemy"/"ally" previously missed. */
-bool S_SpellAllowsAreaTargetLevel(uint32_t code, uint32_t level, edict_t *caster, edict_t *target) {
+static bool spell_list_allows(uint32_t code, uint32_t level, edict_t *caster, edict_t *target) {
     uint32_t const ability_level = level ? level : S_SpellLevel(caster, code);
     uint32_t const options = spell_channel_options(code, ability_level);
     cstring_t targets;
@@ -798,6 +807,11 @@ bool S_SpellAllowsAreaTargetLevel(uint32_t code, uint32_t level, edict_t *caster
     /* Fix (#1259, #2931): Neutral Passive and a player only passive to passed as friends; 1.29.2 refused Healing Wave
      * on them ("Unable to target neutral units.") and took Storm Bolt, which names `neutral`. */
     return S_ListAllowsSide(mask, caster, target);
+}
+
+/* An area also passes over a unit that ShowUnit hid (S_SpellInArea). */
+bool S_SpellAllowsAreaTargetLevel(uint32_t code, uint32_t level, edict_t *caster, edict_t *target) {
+    return S_SpellAreaReaches(target) && spell_list_allows(code, level, caster, target);
 }
 
 bool S_SpellAllowsAreaTarget(uint32_t code, edict_t *caster, edict_t *target) {
@@ -2985,7 +2999,7 @@ edict_t *S_SpellProjectileTarget(edict_t *missile) {
  * owning ability. */
 bool S_SpellBounceTargetAllowed(edict_t *caster, uint32_t code, edict_t const *from, edict_t *target,
                                 float radius, bool friendly) {
-    if (!caster || !from || !S_SpellIsAliveTarget(target)) return false;
+    if (!caster || !from || !S_SpellAreaReaches(target)) return false; /* 1.29.2 jumps past a hidden unit (#3114) */
     if (friendly ? !S_SharesSpells(caster, target) : !S_SpellIsEnemy(caster, target)) return false;
     if (!S_SpellAllowsTarget(code, caster, target)) return false;
     return radius <= 0.0f || Vector2_distance(&target->s.origin2, &from->s.origin2) <= radius;
@@ -3289,7 +3303,7 @@ heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration) {
  * ground/cone/target-mask/status variants keep their own enumeration policy. */
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage) {
     if (!caster || !center) return;
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
+    FILTER_EDICTS(target, S_SpellAreaReaches(target) && S_SpellIsEnemy(caster, target) &&
                   Vector2_distance(&target->s.origin2, center) <= radius)
         S_SpellDamage(target, caster, damage);
 }

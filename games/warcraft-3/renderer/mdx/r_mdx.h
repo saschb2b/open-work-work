@@ -434,6 +434,13 @@ typedef struct mdxDetachedRibbon_s {
     struct mdxDetachedRibbon_s *next;
 } mdxDetachedRibbon_t;
 
+/* One matrix a geoset's skin refers to: a node's, or the mean of a whole matrix group's, for a group of more bones than
+ * a vertex has slots. Built by mdx_pack_vertices, turned into matrices by MDLX_PaletteMatrix. */
+typedef struct {
+    int first;      /* the node's id; with more than one node, where they begin in the geoset's matrices */
+    uint32_t count; /* nodes; 1, or more than MAX_SKIN_BONES */
+} mdxPaletteEntry_t;
+
 typedef struct mdxGeoset_s {
     vec3_t *vertices;
     vec3_t *normals;
@@ -443,7 +450,7 @@ typedef struct mdxGeoset_s {
     mdxGeosetAnim_t *geosetAnim;
 //    mdxVertexSkin_t *skinning;
     int *matrices;
-    int *matrixPalette;
+    mdxPaletteEntry_t *matrixPalette;
     int *primitiveTypes;
     int *primitiveCounts;
     short *triangles;
@@ -471,6 +478,11 @@ typedef struct mdxGeoset_s {
     uint32_t palette_ofs; /* first entry of this geoset's bones in an instance's palette (MDLX_PrepareInstancing) */
     struct mdxGeoset_s *next;
 } mdxGeoset_t;
+
+/* The ids of the nodes whose mean a palette entry is. */
+static inline int const *MDX_PaletteNodes(mdxGeoset_t const *geo, mdxPaletteEntry_t const *entry) {
+    return entry->count > 1 ? geo->matrices + entry->first : &entry->first;
+}
 
 /* coordId=-1 is the untextured/native default; invalid positive channels must not silently use UV0. */
 static inline uint32_t MDX_GeosetArray(mdxGeoset_t const *geo, int coord) {
@@ -669,6 +681,7 @@ void MDX_PackBuffersCPU(mdxModel_t *model, mdxGeometryPack_t *out);
 void MDX_UploadBuffersGPU(mdxModel_t *model, mdxGeometryPack_t *pack);
 void MDX_FreeGeometryPack(mdxGeometryPack_t *pack);
 void MDX_BuildBuffers(mdxModel_t *model);
+void MDX_SplitGeosets(mdxModel_t *model);
 void MDX_ReleaseBuffers(mdxModel_t *model);
 void MDX_PackModelGeometry(mdxModel_t *model, vertex_t *vertices, uint16_t *indices);
 void MDLX_Init(void);
@@ -740,12 +753,13 @@ typedef struct mdxLayerDraw_s {
     mdxGeoset_t const *geoset;
     texture_t const *texture;
     vec4_t color; /* u_geosetColor */
-    float alpha; /* u_layerAlpha */
     mat3_t uv;
     uint32_t vao;
 } mdxLayerDraw_t;
 void MDLX_DrawLayer(mdxLayerDraw_t const *draw);
 uint32_t MDLX_GeosetPalette(mdxModel_t const *model, mdxGeoset_t const *geoset, mat4_t *bones);
+void MDLX_MeanMatrix(mdxModel_t const *model, int const *nodes, uint32_t count, mat4_t *out);
+void MDLX_PaletteMatrix(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t index, mat4_t *out);
 void MDLX_UseView(modelProg_t *shader);
 /* Where an emitter or a ribbon counts in the draw order: its pivot in the file, as a geoset counts by the extents in the
  * file. 1.29.2 places both with the model's matrix alone: neither the node's own tracks nor its parent's move them in the
@@ -766,13 +780,6 @@ bool MDLX_IsBlendedLayer(mdxMaterialLayer_t const *layer);
  * left that texture for the alpha pass, so water and smoke before a unit went under its skin. */
 static inline bool MDLX_IsBlendedMaterial(mdxMaterial_t const *material) {
     return material && material->num_layers > 0 && material->layers[0].blendMode >= BLEND_MODE_BLEND;
-}
-/* The share of a layer's alpha its colour takes. Blend and Add Alpha weigh the colour by the source alpha in the
- * blend itself (GL_SRC_ALPHA, MDLX_SetLayerBlend), so their colour keeps 1 and only the alpha fades; fading both
- * squared the layer alpha, and Circle of Power's Add Alpha rune star at KMTA 0.13 added 0.13 squared of its colour
- * where 1.29.2 shows it plainly (#959). The other modes have no source alpha in their blend: the colour fades. */
-static inline float MDLX_LayerColorFade(BLEND_MODE mode, float alpha) {
-    return mode == BLEND_MODE_BLEND || mode == BLEND_MODE_ADDALPHA ? 1.0f : alpha;
 }
 vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);
 bool MDLX_IsGeosetVisible(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);

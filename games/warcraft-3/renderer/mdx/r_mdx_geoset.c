@@ -56,11 +56,7 @@ bool MDLX_SetLayerBlend(mdxMaterialLayer_t const *layer, uint32_t layerID) {
             R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             R_Call(glDepthMask, GL_FALSE);
             break;
-        case BLEND_MODE_ADD:
-            R_Call(glEnable, GL_BLEND);
-            R_Call(glBlendFunc, GL_ONE, GL_ONE);
-            R_Call(glDepthMask, GL_FALSE);
-            break;
+        case BLEND_MODE_ADD: /* Additive and AddAlpha are one to 1.29.2 (#3162): both add the colour by its alpha */
         case BLEND_MODE_ADDALPHA:
             R_Call(glEnable, GL_BLEND);
             R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE);
@@ -202,6 +198,24 @@ mat3_t MDLX_LayerUVMatrix(mdxModel_t const *model, mdxMaterialLayer_t const *lay
     }
 }
 
+/* The mean of some nodes' bound matrices, as 1.29.2 moves a vertex by its whole matrix group; identity for no node. */
+void MDLX_MeanMatrix(mdxModel_t const *model, int const *nodes, uint32_t count, mat4_t *out) {
+    uint32_t valid = 0;
+    FOR_LOOP(i, count) {
+        if (nodes[i] < 0 || nodes[i] >= MDX_MAX_NODES || !model->nodes[nodes[i]]) continue;
+        if (!valid++) *out = node_matrices[nodes[i]];
+        else FOR_LOOP(k, 16) out->v[k] += node_matrices[nodes[i]].v[k];
+    }
+    if (!valid) Matrix4_identity(out);
+    if (valid > 1) FOR_LOOP(k, 16) out->v[k] /= (float)valid;
+}
+
+/* A geoset without a palette still reads one matrix, at skin index 0: identity. */
+void MDLX_PaletteMatrix(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t index, mat4_t *out) {
+    mdxPaletteEntry_t const *entry = index < (uint32_t)geoset->num_matrixPalette ? geoset->matrixPalette + index : NULL;
+    MDLX_MeanMatrix(model, entry ? MDX_PaletteNodes(geoset, entry) : NULL, entry ? entry->count : 0, out);
+}
+
 /* Copy the bound pose's matrices that a geoset's skin refers to and return how many (BZ_BONE_PALETTE_MAX at most). */
 uint32_t MDLX_GeosetPalette(mdxModel_t const *model, mdxGeoset_t const *geoset, mat4_t *bones) {
     /* Skin indices are geoset-local (0..num_matrixPalette-1), so only the
@@ -210,14 +224,7 @@ uint32_t MDLX_GeosetPalette(mdxModel_t const *model, mdxGeoset_t const *geoset, 
      * traffic for every draw. */
     uint32_t const count = MIN((uint32_t)geoset->num_matrixPalette, BZ_BONE_PALETTE_MAX);
 
-    FOR_LOOP(i, count) {
-        int node_id = geoset->matrixPalette[i];
-        if (node_id >= 0 && node_id < MDX_MAX_NODES && model->nodes[node_id]) {
-            bones[i] = node_matrices[node_id];
-        } else {
-            Matrix4_identity(&bones[i]);
-        }
-    }
+    FOR_LOOP(i, count) MDLX_PaletteMatrix(model, geoset, i, &bones[i]);
     return count;
 }
 
@@ -300,12 +307,13 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
     if (!MDLX_SetLayerBlend(layer, state->layerID))
         return false;
     shader->state.alphaKey = layer->blendMode == BLEND_MODE_ALPHAKEY;
-    shader->state.alphaCutoff = 0.5f;
+    shader->state.alphaCutoff = R_AlphaCutoff(layer->blendMode);
     /* Fix (#2177, #2215): 1.29.2 draws a dissipating Hero and an ethereal unit as light added onto the scene: under
      * them the ground only ever brightens and their dark texels vanish (ghost-units.j, ghost-two.j). We faded the
      * lit model with SRC_ALPHA, ONE_MINUS_SRC_ALPHA instead, so it showed dark and team-coloured. */
     if (state->additive) {
-        shader->state.alphaKey = 0;
+        shader->state.alphaKey = false;
+        shader->state.alphaCutoff = ALPHA_CUT_BLEND;
         R_SetAlphaKeyState(false);
         R_Call(glEnable, GL_BLEND);
         R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE);
@@ -319,10 +327,11 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
         (layer->blendMode == BLEND_MODE_NONE ||
          layer->blendMode == BLEND_MODE_ALPHAKEY)) {
         /* Front-first overlapping quads at vertex alpha 128 read 0.50 in retail, rear-first 0.75.
-         * Keep depth writes unless NoDepthSet overrides them. A faded cutout rejects only holes (#2335). */
+         * Keep depth writes unless NoDepthSet overrides them. A faded cutout rejects only holes (#2335), as Blend does:
+         * 1.29.2 draws both alike (alpha-cuts.py). */
         bool const colour = tr.render_phase != RENDER_PHASE_LIGHTS;
-        if (colour) shader->state.alphaCutoff = 0;
-        else shader->state.alphaKey = false;
+        shader->state.alphaKey = false;
+        shader->state.alphaCutoff = colour ? ALPHA_CUT_BLEND : 0.0f;
         R_SetAlphaKeyState(false);
         R_Call(glEnable, GL_BLEND);
         R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -344,7 +353,6 @@ void MDLX_DrawLayer(mdxLayerDraw_t const *draw) {
     modelProg_t *shader = draw->state.shader;
     mdxGeoset_t const *geoset = draw->geoset;
     if (!MDLX_ApplyLayerState(&draw->state)) return;
-    shader->state.layerAlpha = draw->alpha;
     shader->state.geosetColor = draw->color;
     shader->state.uvMatrix = draw->uv;
     shader->state.manyGroups = geoset->num_matrixGroupSizes > 1;
@@ -392,11 +400,11 @@ static void MDLX_RenderGeoset(mdxGeosetDraw_t const *geo) {
             .geoset = geo->geoset, .color = color, .vao = MDX_GeosetArray(geo->geoset, layer->coordId),
             .texture = MDLX_GetTexture(model, geo->team, textureId, model->textures[textureId].replaceableID, geo->skin,
                                        geo->skin_slot),
-            /* u_layerAlpha fades colour and alpha; a blend weighing by source alpha gets the rest in alpha alone. */
-            .alpha = MDLX_LayerColorFade(geo->additive ? BLEND_MODE_ADDALPHA : layer->blendMode, alpha),
             .uv = MDLX_LayerUVMatrix(model, layer, geo->frame),
         };
-        draw.color.w = color.w * alpha / draw.alpha;
+        /* Fix (#959, #3162): only the alpha takes the layer's, and the blend weighs the colour by it. 1.29.2 so leaves
+         * None and the modulating modes as they are at any layer alpha; we faded their colour. */
+        draw.color.w *= alpha;
         if (!draw.vao) {
             fprintf(stderr, "MDX model '%s': layer references unavailable UV channel %d\n", model->info.name, layer->coordId);
             continue;
@@ -420,7 +428,6 @@ void MDLX_ResetGeosetState(modelProg_t *shader, bool forceUnshaded) {
     R_Call(glCullFace, GL_BACK);
     R_Call(glDepthMask, GL_TRUE);
     shader->state.unshaded = forceUnshaded;
-    shader->state.layerAlpha = 1.0f;
     shader->state.geosetColor = (vec4_t){ 1.0f, 1.0f, 1.0f, 1.0f };
 }
 
@@ -523,7 +530,8 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
     shader->state.bones[0] = identity;
     shader->state.boneCount = 1;
     shader->state.geosetColor = (vec4_t){ 1, 1, 1, 1 };
-    shader->state.layerAlpha = 1.0f;
+    /* Fix (#3162): a ribbon took the texture matrix of whatever layer was drawn before it, and its picture slid along. */
+    shader->state.uvMatrix = (mat3_t){ .v = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } };
     R_Call(glBindVertexArray, ribbon_buf.vao);
     R_Call(glBindBuffer, GL_ARRAY_BUFFER, ribbon_buf.vbo);
     R_Call(glBufferData, GL_ARRAY_BUFFER, nverts * sizeof(vertex_t), verts, GL_STREAM_DRAW);
@@ -538,7 +546,7 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
         R_Call(glDisable, GL_CULL_FACE);
         if (!MDLX_SetLayerBlend(layer, layerID)) continue;
         shader->state.alphaKey = layer->blendMode == BLEND_MODE_ALPHAKEY;
-        shader->state.alphaCutoff = 0.5f;
+        shader->state.alphaCutoff = R_AlphaCutoff(layer->blendMode);
         MDLX_ApplyLayerFlags(layer);
         shader->state.unshaded = (layer->flags & MODEL_GEO_UNSHADED) ? 1 : 0;
         shader->state.fogEnable = tr.viewDef.fogEnable && !(layer->flags & MODEL_GEO_UNFOGGED) &&

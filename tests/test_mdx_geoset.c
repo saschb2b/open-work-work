@@ -287,7 +287,7 @@ typedef struct {
     mdxMaterial_t materials[2];
     mdxGeoset_t geosets[2];
     mdxTexture_t textures[2];
-    int palette[2];
+    mdxPaletteEntry_t palette[2];
     uint32_t vao;
     mdxModel_t model;
     model_t handle;
@@ -307,7 +307,7 @@ static void test_crowd_model(testCrowdModel_t *t) {
     t->materials[0] = (mdxMaterial_t){ .num_layers = 2, .layers = t->opaque, .next = &t->materials[1] };
     t->materials[1] = (mdxMaterial_t){ .num_layers = 1, .layers = t->blended };
     FOR_LOOP(i, 2) {
-        t->palette[i] = -1;
+        t->palette[i] = (mdxPaletteEntry_t){ -1, 1 };
         t->geosets[i] = (mdxGeoset_t){ .material = &t->materials[i], .num_triangles = 30 + 3 * (int)i,
             .matrixPalette = &t->palette[i], .num_matrixPalette = 1, .vaos = &t->vao, .vaos_count = 1,
             .next = i ? NULL : &t->geosets[1] };
@@ -358,10 +358,11 @@ TEST(mdx_instance, crowd_draws_one_batch_per_layer_and_texture) {
     T_EQ(draw_count, 3u);
     T_EQ(drawn[0], 30u); T_EQ(drawn_instances[0] + drawn_instances[1], 3u); /* team-colour layer, two teams */
     T_EQ(drawn_instances[2], 3u); /* alpha-key layer */
-    /* Records follow the batches. The alpha-key layer's colour carries its 0.5 layer alpha. */
+    /* Records follow the batches. The alpha-key layer's alpha carries its 0.5 layer alpha. */
     vec4_t const *records = inst.texels + inst.count - 6 * MDX_INSTANCE_RECORD_TEXELS;
     T_FEQ(records[0].w, 1.0f, 0.0001f);
-    T_FEQ(records[3 * MDX_INSTANCE_RECORD_TEXELS].x, 0.5f, 0.0001f);
+    T_FEQ(records[3 * MDX_INSTANCE_RECORD_TEXELS].x, 1.0f, 0.0001f);
+    T_FEQ(records[3 * MDX_INSTANCE_RECORD_TEXELS].w, 0.5f, 0.0001f);
     T_FEQ(records[1].y, records[3].y, 0.0001f); /* shared palette texel */
     T_ASSERT(records[1].x != records[3].x); /* own matrices */
 
@@ -456,5 +457,27 @@ TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
 #include "test_mdx_layer_cull.inc"
 #include "test_mdx_additive.inc"
 #include "test_mdx_instance_boundary.inc"
+/* A palette entry of a whole matrix group is the mean of its nodes' matrices, those the model lacks left out (#3144). */
+TEST(mdx_geoset, a_group_palette_entry_is_the_mean_of_its_nodes) {
+    static mdxNode_t node;
+    static mdxModel_t model;
+    int bones[] = { 7, 0, 1, 2, 3, 4, 5 }; /* the model has no node 5 */
+    mdxPaletteEntry_t entries[] = { { 4, 1 }, { 1, 6 }, { -1, 1 } };
+    mdxGeoset_t geo = { .matrices = bones, .num_matrices = 7, .matrixPalette = entries, .num_matrixPalette = 3 };
+    mat4_t out[BZ_BONE_PALETTE_MAX];
+    FOR_LOOP(i, 5) {
+        model.nodes[i] = &node;
+        Matrix4_identity(&node_matrices[i]);
+        node_matrices[i].v[0] = i == 4 ? 3 : 1;
+        node_matrices[i].v[12] = (float)i;
+    }
+    T_EQ(MDLX_GeosetPalette(&model, &geo, out), 3);
+    T_FEQ(out[0].v[0], 3, 0.001f);
+    T_FEQ(out[1].v[0], 1.4f, 0.001f);
+    T_FEQ(out[1].v[12], 2, 0.001f);
+    T_FEQ(out[2].v[0], 1, 0.001f);
+    T_FEQ(out[2].v[12], 0, 0.001f);
+}
+
 #include "test_mdx_scene_order.inc"
 #include "test_mdx_light_groups.inc"

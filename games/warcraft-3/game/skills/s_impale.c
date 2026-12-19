@@ -81,6 +81,8 @@ void S_ImpaleLiftUpdate(edict_t *unit) {
     edict_t *source = NULL;
     float damage = 0.0f;
     if (!lift) return;
+    /* A paused unit hangs in the air and is hurt once it has come down after the pause (1.29.2, held-lift.j, #3114). */
+    if (S_BuffTimeStands(unit) && !M_IsDead(unit)) lift->start_ms += FRAMETIME, lift->end_ms += FRAMETIME;
     if (M_IsDead(unit) || G_Time() >= lift->end_ms ||
         lift->end_ms <= lift->start_ms) {
         if (!M_IsDead(unit)) damage = lift->damage;

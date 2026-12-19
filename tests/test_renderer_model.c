@@ -449,6 +449,7 @@ static GLubyte const *test_glstring(GLenum name) { (void)name; return (GLubyte c
 static SDL_bool test_hasext(char const *name) { ext_count++; return !strcmp(name, test_extension) ? SDL_TRUE : SDL_FALSE; }
 
 /* Capture the actual GL upload contract without requiring a display or a particular GL backend. */
+static void test_shade_write(GLint x, GLint y, GLsizei w, GLsizei h, color32_t const *pixels);
 static void test_teximage(GLenum target, GLint level, GLint internal, GLsizei w, GLsizei h, GLint border, GLenum format, GLenum type, void const *data) {
     (void)target; (void)border;
     if (upload_count < 16 && data && w * h <= 128) {
@@ -459,6 +460,7 @@ static void test_teximage(GLenum target, GLint level, GLint internal, GLsizei w,
     T_EQ(type, GL_UNSIGNED_BYTE);
     upload_format = format; upload_internal = internal; upload_data = data; upload_count++;
     if (data) upload_pixel = *(color32_t const *)data;
+    if (!level && data) test_shade_write(0, 0, w, h, data);
 }
 static void test_gentex(GLsizei n, GLuint *ids) { while (n--) *ids++ = 99; }
 static uint32_t texture_bind_calls, texture_active_calls;
@@ -476,6 +478,7 @@ static void test_texparam(GLenum target, GLenum name, GLint value) {
     if (name == GL_TEXTURE_MIN_FILTER) test_min_filter = value;
     if (name == GL_TEXTURE_MAX_LEVEL) test_max_level = value;
 }
+#include "tests/test_renderer_ground_shade_gl.inc"
 static void test_genmip(GLenum target) { T_EQ(target, GL_TEXTURE_2D); test_genmip_calls++; }
 #undef glGenerateMipmap
 #define glGenerateMipmap test_genmip
@@ -2570,7 +2573,7 @@ typedef struct {
     mdxSequence_t seq;
     mdxNode_t root, board, arm, hand, other;
     vec3_t pivots[5];
-    int palette[2];
+    mdxPaletteEntry_t palette[2];
     mdxGeoset_t geoset;
     mdxModel_t model;
 } testSkeleton_t;
@@ -2603,8 +2606,8 @@ static void test_skeleton(testSkeleton_t *t, bool billboard_in_palette) {
         t->model.nodes[i] = t->model.node_list[i] = nodes[i];
         t->pivots[i] = (vec3_t){ (float)i, 2.0f * (float)i, 1.0f };
     }
-    t->palette[0] = 3;
-    t->palette[1] = billboard_in_palette ? 1 : 2;
+    t->palette[0] = (mdxPaletteEntry_t){ 3, 1 };
+    t->palette[1] = (mdxPaletteEntry_t){ billboard_in_palette ? 1 : 2, 1 };
     t->geoset = (mdxGeoset_t){ .matrixPalette = t->palette, .num_matrixPalette = 2 };
     t->model.num_nodes = 5;
     t->model.sequences = &t->seq; t->model.num_sequences = 1;
@@ -2739,7 +2742,7 @@ TEST(renderer_model, mdx_pose_samples_share_or_restore_billboards_per_instance) 
  * can share instanced draws. Billboards flag their subtree; a reprepare recomputes the flags. */
 TEST(renderer_model, mdx_instancing_layout_and_eligibility) {
     static testSkeleton_t t;
-    int big[200] = { 0 };
+    mdxPaletteEntry_t big[200] = { { 0 } };
     mdxGeoset_t empty = { 0 }, wide = { .matrixPalette = big, .num_matrixPalette = 200 };
     mdxMaterialLayer_t layer = { .transformId = UINT32_MAX, .textureId = 0 };
     mdxMaterial_t material = { .num_layers = 1, .layers = &layer };
@@ -3262,7 +3265,7 @@ TEST(renderer_model, mdx_geoset_with_one_group_shares_its_vertices_between_the_g
     T_EQ(geo.num_matrixPalette, 2);
     T_ASSERT(abs(vertex.boneWeight[0] - vertex.boneWeight[1]) <= 1);
     T_EQ(vertex.boneWeight[0] + vertex.boneWeight[1], 255);
-    T_EQ(geo.matrixPalette[vertex.skin[0]] + geo.matrixPalette[vertex.skin[1]], 13);
+    T_EQ(geo.matrixPalette[vertex.skin[0]].first + geo.matrixPalette[vertex.skin[1]].first, 13);
     ri.MemFree(geo.matrixPalette);
     /* No bones in the file: all weight on the one entry there is. */
     geo.matrices = NULL, geo.num_matrices = 0, geo.matrixGroupSizes = NULL, geo.num_matrixGroupSizes = 0;
@@ -3270,6 +3273,8 @@ TEST(renderer_model, mdx_geoset_with_one_group_shares_its_vertices_between_the_g
     T_EQ(vertex.boneWeight[0], 255);
     ri.MemFree(geo.matrixPalette);
 }
+
+#include "tests/test_renderer_bone_groups.inc"
 
 TEST(renderer_model, map_scope_precedes_base_model_and_clears_at_boundary) {
     model_t *first, *second;
@@ -4535,6 +4540,7 @@ static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *spli
 #undef R_RenderSplat
 #define _W3M_ClearMap R_TestClearMap
 #define _W3M_RegisterMap R_TestUnusedRegisterMap
+#include "games/warcraft-3/renderer/w3m/r_war3map_shade.c"
 #include "games/warcraft-3/renderer/w3m/r_war3map.c"
 #undef _W3M_ClearMap
 #undef _W3M_RegisterMap
@@ -5035,10 +5041,11 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
 }
 
 #include "tests/test_renderer_map_part.inc"
+#include "tests/test_renderer_ground_shade.inc"
 
 /* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor/shadows.md): one cell per pathing
- * cell of the drawn map, each the shadow texture's alpha at half the cell, black; a second update fills the texture
- * the first made again; cells of another count, or with no map drawn, are refused and the shadows stay as drawn. */
+ * cell of the drawn map, any byte but 0 dark (#3188: ours halved the byte); a second update fills the texture the
+ * first made; cells of another count, or with no map drawn, are refused and the shadows stay as drawn. */
 TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {
     enum { W = 3, H = 3, CELLS = (W - 1) * 4 * (H - 1) * 4 }; /* 8 by 8 cells, inside upload_mips' 128 pixels */
     war3map_t map = { .version = 11, .tileset = 'L', .width = W, .height = H };
@@ -5057,18 +5064,21 @@ TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {
     T_EQ(upload_mips[0].height, 8);
     FOR_LOOP(i, CELLS) {
         color32_t const p = upload_mips[0].pixels[i];
-        T_ASSERT(p.r == 0 && p.g == 0 && p.b == 0 && p.a == cells[i] / 2);
+        T_ASSERT(p.r == 0 && p.g == 0 && p.b == 0 && p.a == cells[i]);
     }
-    cells[5] = 0xFF;
+    cells[5] = 0x01;
+    uint32_t const updates = test_shade_updates;
     T_ASSERT(_W3M_UpdateMapFile("war3map.shd", cells, CELLS));
     T_ASSERT(tr.texture[TEX_TERRAIN_SHADOW] == shadows);
-    T_EQ(upload_count, 2u);
-    T_EQ(upload_mips[1].pixels[5].a, 0x7F);
+    T_EQ(test_shade_updates, updates + 1);
+    T_EQ(test_shade_at(5, 0), 0xFF);
     T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", cells, CELLS - 1));
     tr.world = NULL;
     T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", cells, CELLS));
-    T_EQ(upload_count, 2u);
+    T_EQ(upload_count, 1u);
+    T_EQ(test_shade_updates, updates + 1);
     T_ASSERT(tr.texture[TEX_TERRAIN_SHADOW] == shadows);
+    R_ShadeClear();
     test_free(shadows);
     tr.texture[TEX_TERRAIN_SHADOW] = saved_shadows;
     tr.world = saved_world;
@@ -7121,13 +7131,13 @@ TEST(renderer_shader, shadow_receiver_contract) {
     T_NOT_NULL(strstr(shader_src, "float visible = u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0;"));
     T_NOT_NULL(strstr(shader_src, "enh_lighting(bump, v_worldPos, visible)"));
     T_NOT_NULL(strstr(shader_src, "lobe = level * pow(lobe / level, ENH_KEY_CONTRAST) * shadow;"));
-    T_NOT_NULL(strstr(shader_src, "if (u_alphaKey && col.a < u_alphaCutoff) discard;"));
+    T_NOT_NULL(strstr(shader_src, "    if (col.a < u_alphaCutoff) discard;"));
     T_NULL(strstr(shader_src, "textureSize")); /* GLSL 1.20 has none; the texel is SHADOW_TEXSIZE */
 
     /* Terrain: the same receiver, plus classic mode's baked map on the same sampler. */
     test_shader_source(1, &sd_default, false, NULL);
     T_NOT_NULL(strstr(shader_src, "u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0"));
-    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;"));
+    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb = mix(col.rgb, u_shadeColor.rgb * light, u_shadeColor.a * ground_shade());"));
     /* r_water switches the water response by itself, under either lighting mode. */
     T_NOT_NULL(strstr(shader_src, "bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;"));
     T_NOT_NULL(strstr(shader_src, "if ((u_lightMode == LIGHTING_ENHANCED || water) && u_lightCount > 0) {"));

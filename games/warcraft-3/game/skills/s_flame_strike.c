@@ -92,6 +92,7 @@ void flame_strike_tick(edict_t *ent) {
             total += damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);
         FILTER_EDICTS(target, BZ_FLAME_HITS(target)) {
             float hit = damage * (G_UnitIsStructure(target) ? S_SpellData(code, rank, 5) : 1);
+            if (buff && S_PulseHeld(target, FS_SLKKey(buff))) continue;
             if (limit > 0 && total > limit) hit *= limit / total;
             /* The marker owns its TargetArt and lasts one pulse in either phase (#1786). */
             if (hit >= 1.0f && !S_UnitInvulnerable(target) && marker_end > now)

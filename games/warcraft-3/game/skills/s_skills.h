@@ -34,6 +34,8 @@ static inline bool S_IsBuildAbilityCode(uint32_t code) {
 #define BZ_AATK MAKEFOURCC('A','a','t','k') // ability id; Attack, held through weapsOn, removable by script (s_attack.c)
 #include "s_move_ability.h"
 #define ID_IMMOLATION_STATUS MAKEFOURCC('B','E','i','m') // buff id; Immolation's status (s_ability_stubs.c)
+#define ID_LIGHTNING_SHIELD MAKEFOURCC('B','l','s','h') // buff id; on the shield's carrier (s_orc_abilities.c)
+#define ID_BLADESTORM MAKEFOURCC('B','O','w','w') // buff id; on the spinning Blademaster (s_requested_abilities.c)
 /* Cluster Rockets' channelled waves, which Healing Spray (its derived class) shares: 1.29.2 (build/retail/hspray*.j,
  * crock*.j) lands wave k at EFFECT + FIRST + k * DataB and ends the channel at the last wave + DataB + TAIL. */
 #define CLUSTER_WAVE_FIRST_MS 790 // milliseconds; EFFECT to the first wave, 1.29.2 for intervals 0.25-2 s, targets 189-700 away
@@ -613,6 +615,7 @@ bool S_RegenerationAuraUpdateDue(edict_t *unit);
 float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);
 float S_UnholyHealthRegen(edict_t *unit);
+float S_TranquilityRegen(edict_t const *unit); /* life a second from a Tranquility the unit stands in */
 float S_UnitAbilityLifeRegen(edict_t *ent); /* life a second from ent's own abilities (A_LIFE_REGEN) */
 float S_UnitAbilityArmor(edict_t *ent);
 float S_UnholyMoveBonus(edict_t *unit);
@@ -679,11 +682,15 @@ float S_SlowAuraAttackReduction(edict_t const *unit);
 float S_CommandAuraAttackBonus(edict_t *unit);
 float S_WarDrumsAttackBonus(edict_t *unit);
 float S_ManaShieldDamage(edict_t *target, float damage);
-void S_SummonUnits(edict_t *caster, uint32_t unit_id, uint32_t count, float duration);
 void S_SummonAbilityUnits(edict_t *caster, uint32_t code, spellTarget_t const *target);
 bool S_WardSpellValidate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
 edict_t *S_SummonAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration);
 edict_t *S_SummonAbilityAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration);
+edict_t *S_SummonAbilityFacing(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration);
+edict_t *S_SummonAbilityAhead(edict_t *caster, uint32_t code, uint32_t unit_id, float duration);
+edict_t *S_SummonQuietFacing(edict_t *caster, uint32_t unit_id, vec2_t const *loc);
+vec2_t S_SummonPoint(edict_t const *unit, uint32_t code, uint32_t level);
+bool S_PlaceSummon(edict_t *summon, vec2_t const *requested);
 edict_t *S_SummonQuietAt(edict_t *caster, uint32_t unit_id, vec2_t const *loc, float duration);
 edict_t *S_SummonAbilityQuietAt(edict_t *caster, uint32_t code, uint32_t unit_id, vec2_t const *loc, float duration);
 uint32_t S_EnforceSummonedUnitTypeLimit(edict_t *caster, uint32_t unit_id, uint32_t max_count);
@@ -779,7 +786,6 @@ float S_RoarDamageBonus(edict_t const *unit);
 float S_FrenzyAttackBonus(edict_t const *unit);
 float S_FrenzyArmorDelta(edict_t const *unit);
 float S_UnholyFrenzyAttackBonus(edict_t const *unit);
-float S_UnholyFrenzyLifeDrain(edict_t const *unit);
 float S_CurseMissChance(edict_t const *unit);
 float S_CrippleMoveReduction(edict_t const *unit);
 float S_EarthquakeMoveReduction(edict_t const *unit);
@@ -959,6 +965,16 @@ bool S_SpellCastTouch(ability_t const *spell, edict_t *target, edict_t *caster);
 void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t ability);
 edict_t *S_StatusExpirySource(heroabilitystatus_t const *status);
 void S_StatusClosingEvent(edict_t *ent, edict_t *source, uint32_t ability);
+/* s_paused_buffs.c: what PauseUnit stops on a unit (#3114) */
+bool S_BuffTimeStands(edict_t const *unit);
+void S_HoldPausedBuffs(edict_t *unit);
+bool S_HoldPausedBurn(edict_t const *target, uint32_t ms, uint32_t *beat, uint32_t *end);
+uint32_t S_ShadowStrikeTickMs(uint32_t code, uint32_t rank);
+bool S_PulseHeld(edict_t *target, uint32_t mark);
+bool S_PulseSpares(edict_t *target, uint32_t buff);
+void S_PulseMark(edict_t *target, uint32_t buff, uint32_t ms);
+bool S_PulseDamage(edict_t *target, edict_t *source, uint32_t buff, float damage, uint32_t ms);
+bool S_UnitHasPulseMark(edict_t const *unit, uint32_t buff);
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage);
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 /* A spell order at `unit` or at `point` (S_IssueSpellOrder): the caster's spell `code`, and the order its issued event
@@ -978,6 +994,7 @@ bool S_IssuePointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point
 float S_SelfDestructReach(edict_t const *caster, edict_t const *target, float full);
 bool S_SelfDestructLists(uint32_t code, edict_t *caster, edict_t *target);
 bool S_SpellTargetInRange(edict_t *caster, edict_t *target, float range);
+bool S_SpellAreaReaches(edict_t *target);
 bool S_SpellInArea(edict_t const *target, vec2_t const *centre, float area);
 bool S_SpellCasterSees(edict_t const *caster, edict_t const *unit);
 bool S_SpellIsAliveTarget(edict_t *target);

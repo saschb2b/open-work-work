@@ -10,7 +10,7 @@
    per drawn frame, and converts trailVert_t into its own vertex format. No
    globals, no GL, no materials, no franchise literals. */
 
-#define TRAIL_MAX_EDGES 48 // max live edges; 20/s * 0.6s * 4 headroom covers stock missile ribbons
+#define TRAIL_MAX_EDGES 128 // max live edges; the longest stock ribbon, the Naga birth's, has 40/s * 3 s
 #define TRAIL_STALE_MS 250 // gap that drops a trail: owner id reused or long-culled entity reappearing
 
 typedef struct {

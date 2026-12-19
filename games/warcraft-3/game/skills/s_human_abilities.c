@@ -134,9 +134,15 @@ float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage) {
     return damage;
 }
 
-/* One tick of a buff's damage over time: spell damage that alerts nobody (T_DamageTick). */
+/* One tick of a buff's damage over time: spell damage that alerts nobody (T_DamageTick). Fix (#3114): on an
+ * invulnerable unit 1.29.2 still raises the damage event of each tick, with 0 (held-ticks.j); ours was silent. */
 bool S_SpellTickDamage(edict_t *target, edict_t *source, float damage, spellTick_t kind) {
-    if (!target || S_UnitInvulnerable(target) || (kind != TICK_ULTIMATE && S_UnitSpellImmune(target))) return false;
+    if (!target) return false;
+    if (S_UnitInvulnerable(target)) {
+        if (source) (void)S_DisableEvent(target, source);
+        return false;
+    }
+    if (kind != TICK_ULTIMATE && S_UnitSpellImmune(target)) return false;
     if ((damage = spell_damage_taken(target, damage)) <= 0.0f) return false;
     T_DamageTick(target, source, damage, kind == TICK_ANSWERED);
     return true;

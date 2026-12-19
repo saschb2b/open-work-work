@@ -1,5 +1,6 @@
 #include "s_skills.h"
 
+#define UNHOLY_FRENZY_TICK_MS 1000u // milliseconds; 1.29.2 deals DataB once a second, the first at the cast (#3115)
 #define REJUV_TICK_MS 1000u // milliseconds; 1.29.2 heals Rejuvenation in steps a second apart, the first at 1 s (#1662)
 
 /* ROC AbilityData omits BuffID; apply the TFT token like Aams→Bams / Acyc→Bcyc. */
@@ -359,23 +360,45 @@ static bool unholy_frenzy_validate(edict_t *caster, spellTarget_t st, abilityite
         S_SpellAllowsTarget(spell->code, caster, st.entity);
 }
 
-BZ_VALIDATED_SPELL_PROC(AbilityUnholyFrenzy, unholy_frenzy_validate, melee_status_execute)
-
-/* TFT BuffID is BUhf; item AIuf authors Buhf. Consumers accept both fourccs. */
-static uint32_t unholy_frenzy_level(edict_t const *unit) {
-    uint32_t level = G_UnitStatusLevel(unit, MAKEFOURCC('B', 'U', 'h', 'f'));
-    return level ? level : G_UnitStatusLevel(unit, MAKEFOURCC('B', 'u', 'h', 'f'));
+/* Fix (#3115): DataB is a hit of spell damage by the caster as the buff takes hold and every second after, 45 of 4.0 in
+ * 45 s, that raises the damage event and gives the caster the kill; a Hero takes 0.7 of it (1.29.2, frenzy-ticks.j). Ours
+ * took the life away a little each frame, from a Hero in full, without an event or a killer. It goes on without its
+ * caster. A buff without a beat, fresh or from an older save, starts one now. */
+static void unholy_frenzy_tick(edict_t *unit, heroabilitystatus_t *slot) {
+    float const damage = S_SpellData(slot->source_ability, slot->level, 2);
+    if (!slot->next_tick) slot->next_tick = G_Time();
+    while (unit_status_take_due_tick(slot, UNHOLY_FRENZY_TICK_MS, G_Time())) {
+        if (damage > 0.0f) S_SpellTickDamage(unit, S_SpellStatusSource(slot), damage, TICK_PLAIN);
+        if (M_IsDead(unit) || !slot->level) break;
+    }
 }
 
-/* DataA owns the attack-rate bonus as a fraction; DataB owns the life drain in HP/second. */
+/* Another caster's Unholy Frenzy takes the old one over, time and source, at the old beat (frenzy-ticks.j). */
+static void unholy_frenzy_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+    cstring_t const buff = melee_buff(spell, S_SpellLevel(caster, spell->code));
+    heroabilitystatus_t *status = buff && st.entity ? unit_findstatus(st.entity, FS_SLKKey(buff)) : NULL;
+    uint32_t const beat = status ? status->next_tick : 0;
+    melee_status_execute(caster, st, spell);
+    if (!buff || !st.entity || !(status = unit_findstatus(st.entity, FS_SLKKey(buff)))) return;
+    S_DisableSource(status, caster, spell->code);
+    status->next_tick = beat;
+}
+
+BZ_ABILITY_PROC(CAbilityUnholyFrenzy) {
+    spellTarget_t const target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ?
+        *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    switch (msg) {
+    case A_VALIDATE: return unholy_frenzy_validate(ent, target, call ? call->item : NULL);
+    case A_EXECUTE: unholy_frenzy_execute(ent, target, call ? call->item : NULL); return true;
+    case A_STATUS_TICK: if (call && call->status.slot) unholy_frenzy_tick(ent, call->status.slot); return true;
+    default: return CAbilitySimpleSpell(ent, msg, call);
+    }
+}
+
+/* DataA owns the attack-rate bonus as a fraction. */
 float S_UnholyFrenzyAttackBonus(edict_t const *unit) {
     (void)unit;
     return 0.0f; /* Consumed through WC3_STATUS_MOD_ATTACK_SPEED_PERCENT. */
-}
-
-float S_UnholyFrenzyLifeDrain(edict_t const *unit) {
-    uint32_t level = unholy_frenzy_level(unit);
-    return level ? S_SpellData(MAKEFOURCC('A', 'u', 'h', 'f'), level, 2) : 0.0f;
 }
 
 /* #2291: the creation scan precedes first contact. A camp earlier in edict order could

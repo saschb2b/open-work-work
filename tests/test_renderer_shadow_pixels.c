@@ -2,6 +2,8 @@
 #include "renderer/r_local.h"
 #include "renderer/r_shader.h"
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
+#include "games/warcraft-3/renderer/mdx/r_mdx.h"
+#include "renderer/r_game.h"
 #include <stdlib.h>
 
 static handle_t pixels_alloc(long size) { return calloc(1, size); }
@@ -59,7 +61,9 @@ static GLuint pixels_texture(void) {
 #include "tests/test_splat_fog_pixels.inc"
 #include "tests/test_ribbon_pixels.inc"
 #include "tests/test_water_depth_pixels.inc"
+#include "tests/test_ground_shade_pixels.inc"
 #include "tests/test_model_bone_light.inc"
+#include "tests/test_alpha_cut_pixels.inc"
 
 /* Opt-in driver test: CPU upload/source assertions cannot detect a fragment
  * cutoff. Run with a GL display (a hidden SDL window is sufficient). */

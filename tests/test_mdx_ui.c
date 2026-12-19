@@ -118,7 +118,10 @@ void R_DeleteShader(shaderProg_t *prog) { (void)prog; }
 void R_UploadShader(shaderProg_t *prog, void const *state) { (void)prog; (void)state; }
 modelProg_t *R_ModelShader(void) { return NULL; }
 void R_ReleaseVertexArrayObject(buffer_t *buffer) { (void)buffer; }
-void R_SetAlphaKeyState(bool enabled) { (void)enabled; }
+/* Alpha key blends what it keeps by its alpha and writes its depth (renderer_shadow_pixels.particles_draw_* has the real one). */
+void R_SetAlphaKeyState(bool enabled) {
+    if (enabled) pcap.src = GL_SRC_ALPHA, pcap.dst = GL_ONE_MINUS_SRC_ALPHA, pcap.depth = GL_TRUE;
+}
 uint32_t R_GetFogOfWarTexture(void) { return 13; }
 void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) { (void)mode; (void)count; (void)instances; }
 void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *track, uint32_t time, handle_t out) {
@@ -167,8 +170,8 @@ TEST(mdx_ui, particles_upload_once_preserving_material_runs_and_vertices) {
     BLEND_MODE const modes[] = {BLEND_MODE_BLEND, BLEND_MODE_BLEND, BLEND_MODE_ADD, BLEND_MODE_ADD,
         BLEND_MODE_ALPHAKEY, BLEND_MODE_MODULATE, BLEND_MODE_ADDALPHA, BLEND_MODE_NONE};
     uint32_t const counts[] = {12, 12, 6, 6, 6, 6};
-    GLenum const sources[] = {GL_SRC_ALPHA, GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE, GL_ONE};
-    GLenum const dests[] = {GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO, GL_SRC_COLOR, GL_ONE, GL_ZERO};
+    GLenum const sources[] = {GL_SRC_ALPHA, GL_SRC_ALPHA, GL_SRC_ALPHA, GL_ZERO, GL_ONE, GL_ONE};
+    GLenum const dests[] = {GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_COLOR, GL_ONE, GL_ZERO};
     test_particles_reset();
     FOR_LOOP(i, 8) { /* spawn order is draw order within a priority: the newest lands on top (#1184) */
         cparticle_t *p = R_SpawnParticle();
@@ -522,7 +525,7 @@ TEST(mdx_ui, wc3_weather_uses_authored_per_second_rate_without_aggregate_multipl
 TEST(mdx_ui, wc3_weather_variation_and_latitude_stay_within_authored_bounds) {
     w3WeatherArt_t art = { .id = MAKEFOURCC('T','E','S','T'), .emissionRate = 1.0f,
         .lifespan = 2.0f, .particles = 10, .head = false, .tail = true,
-        .velocity = 10.0f, .variation = 4.0f, .latitude = 30.0f };
+        .velocity = 10.0f, .variation = 0.2f, .latitude = 30.0f }; /* var is a share of the speed (#3163) */
     cparticle_t *p = weather_test_run(&art, 1000, 1);
     float speed = sqrtf(p->vel.x*p->vel.x + p->vel.y*p->vel.y + p->vel.z*p->vel.z);
     float angle = acosf(p->vel.z / speed) / WEATHER_DEG2RAD;
@@ -772,6 +775,7 @@ TEST(mdx_ui, portrait_camera_fov_spans_the_diagonal_of_its_rectangle) {
 #include "tests/test_mdx_ui_portrait.inc"
 #include "tests/test_mdx_ui_pause_clock.inc"
 #include "tests/test_mdx_ui_weather_blend.inc"
+#include "tests/test_mdx_ui_weather_size.inc"
 #include "tests/test_mdx_ui_weather_cells.inc"
 #include "tests/test_mdx_ui_lightning.inc"
 #include "tests/test_mdx_ui_weather_emitters.inc"

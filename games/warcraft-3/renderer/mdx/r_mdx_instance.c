@@ -167,7 +167,7 @@ static void MDLX_InstanceWritePose(mdxEntityDraw_t const *draw, uint32_t *base, 
     mdxModel_t const *model = draw->model;
     mdxPose_t const pose = { .model = model, .transform = draw->transform,
                              .frame = draw->entity->frame, .oldframe = draw->entity->oldframe };
-    mat4_t identity;
+    mat4_t bone;
     vec4_t *out;
     *base = inst.count;
     MDLX_InstanceWriteMatrix(inst.texels + inst.count, draw->transform);
@@ -177,16 +177,13 @@ static void MDLX_InstanceWritePose(mdxEntityDraw_t const *draw, uint32_t *base, 
         inst.stats.shared++;
         return;
     }
-    Matrix4_identity(&identity);
     *palette = inst.count;
     out = inst.texels + inst.count;
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
-        uint32_t const authored = (uint32_t)MAX(geoset->num_matrixPalette, 0);
-        uint32_t const count = MAX(1u, MIN(authored, (uint32_t)BZ_BONE_PALETTE_MAX));
+        uint32_t const count = MAX(1u, MIN((uint32_t)MAX(geoset->num_matrixPalette, 0), (uint32_t)BZ_BONE_PALETTE_MAX));
         FOR_LOOP(i, count) {
-            int const node = i < authored ? geoset->matrixPalette[i] : -1;
-            bool const valid = node >= 0 && node < MDX_MAX_NODES && model->nodes[node];
-            MDLX_InstanceWriteMatrix(out, valid ? &node_matrices[node] : &identity);
+            MDLX_PaletteMatrix(model, geoset, i, &bone);
+            MDLX_InstanceWriteMatrix(out, &bone);
             out += MDX_INSTANCE_MATRIX_TEXELS;
         }
     }
@@ -285,7 +282,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
         }
         FOR_LOOP(layerID, material->num_layers) {
             mdxMaterialLayer_t const *layer = &material->layers[layerID];
-            float alpha, fade;
+            float alpha;
             /* A layer blended over a solid one casts nothing (MDLX_SetLayerBlend). */
             if (tr.render_phase == RENDER_PHASE_LIGHTS && MDLX_IsBlendedLayer(layer)) continue;
             if (layer->alpha || material->alpha) {
@@ -294,15 +291,13 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
                 alpha = isfinite(layer->staticAlpha) ? MIN(MAX(layer->staticAlpha, 0.0f), 1.0f) : 1.0f;
             }
             if (alpha < EPSILON) continue;
-            fade = MDLX_LayerColorFade(layer->blendMode, alpha);
             mdxTexture_t const *modeltex = &model->textures[layer->textureId];
             if (!MDLX_InstanceQueue(&MAKE(mdxInstanceDraw_t, .model = model, .geoset = geoset,
                     .material = material, .layer = layerID, .base = base, .palette = palette, .seq = inst.seq++,
                     .unshaded = force_unshaded || (layer->flags & MODEL_GEO_UNSHADED), .boundary = boundary,
                     .texture = MDLX_GetTexture(model, TEAM_INDEX(entity->team), layer->textureId,
                                                modeltex->replaceableID, skin, skin_slot),
-                    .color = { geoset_color.x * fade, geoset_color.y * fade, geoset_color.z * fade,
-                               geoset_color.w * alpha })))
+                    .color = { geoset_color.x, geoset_color.y, geoset_color.z, geoset_color.w * alpha })))
                 return true; /* allocation failure is logged; the entity's remaining layers are lost */
             if (solid) continue;
             mdxScenePlace_t const place = MDLX_LayerPlace(geoset, material, layerID, draw->transform);
@@ -391,7 +386,6 @@ void MDLX_InstanceUploadRecords(void) {
     MDLX_SetViewState(shader);
     MDLX_SetLighting(shader, NULL);
     shader->state.geosetColor = (vec4_t){ 1.0f, 1.0f, 1.0f, 1.0f };
-    shader->state.layerAlpha = 1.0f;
 }
 
 /* Draw `count` uploaded records of one batch, the first of them the `record`th of the pass. */

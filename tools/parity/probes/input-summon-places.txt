@@ -1,0 +1,6 @@
+# The script of input-summon-places.j at 1024x768: one picture per stage, 2 s or more after its cast.
+wait 2; move 512 60
+console s1; wait 4; shot s01
+console s2; wait 4; shot s02
+console s3; wait 5; shot s03
+console s4; wait 4.5; shot s04
