@@ -477,15 +477,43 @@ When the hit points and mana under the portrait show, and when they are too wide
 
 ### Armor icon of units without an armor upgrade
 
-`war3skins.txt` has two armor icons per type, `InfoPanelIconArmor<Type>` (drawn with the upgrade level box) and
-`InfoPanelIconArmor<Type>Neutral`. A unit with an armor-class upgrade takes the first. Without one, 1.29.2 takes the
-Neutral icon for Small, Medium, Large, Fort and Normal only; Hero, Divine and None keep `InfoPanelIconArmor<Type>`,
-with no level box. Measured with probe maps whose `war3mapSkin.txt` `[CustomSkin]` gives each type's upgradeable key a
-distinct icon: the Peasant (Medium) and a Sheep (Normal) showed the stock Neutral art, a Peon made Hero, an Acolyte
-made Divine and a Wisp made None showed the skinned icons; invulnerability changes nothing. So the stock
+`war3skins.txt` has two armor icons per type, `InfoPanelIconArmor<Type>` (its art has the upgrade level box) and
+`InfoPanelIconArmor<Type>Neutral` (no box). A unit with an armor-class upgrade takes the first, whatever its type.
+Without one 1.29.2 takes
+
+| Armor type | Key |
+|---|---|
+| Small, Medium, Large, Fort, Normal, None | `InfoPanelIconArmor<Type>Neutral` |
+| Hero, Divine | `InfoPanelIconArmor<Type>`, with no level number |
+
+Measured with `tools/parity/probes/armor-icon.j`: Footmen of all eight types with and without their upgrades, a Wisp
+made None, an Acolyte made Divine, a Peon made Hero, and a stock Priest, Peasant, Paladin, Wisp and Sheep. Four copies
+of the map had the stock icons, a skin (`war3mapSkin.txt` `[CustomSkin]`) on the first key only, on the Neutral key
+only, and on both. The skin never changed which key was read. None was listed with Hero and Divine before, so a
+Priest's icon had an empty level box ([#2919](https://github.com/saschb2b/open-work-work/issues/2919)). The stock
 `InfoPanelIconArmorDivineNeutral` (`infocard-armor-divine.blp`) is not used for these units, and Element TD 3.0's
-Divine Builder shows the map's own purple `InfoPanelIconArmorDivine`. Damage icons were not measured. Code:
-`InfoPanelArmorUpgradeArt` in `hud/hud_infopanel.c`; test: `wc3_armor_icon_neutral.*`.
+Divine Builder shows the map's own purple `InfoPanelIconArmorDivine`. Invulnerability changes nothing.
+
+Damage icons have no such exception. Every attack type without a weapon upgrade takes its Neutral icon. But two keys are
+not named after their attack type. With a skin giving each key its own icon, 1.29.2 read
+
+| Attack type (`atkType1`) | Key |
+|---|---|
+| `normal` | `InfoPanelIconDamageMelee` |
+| `spells` | `InfoPanelIconDamageNormal` |
+| `pierce`, `siege`, `magic`, `chaos`, `hero` | of the same name |
+
+`common.j` names the two the same way, `ATTACK_TYPE_MELEE` and `ATTACK_TYPE_NORMAL`. The types' own names were used here,
+so a map's Melee icon never showed, and a Spells attack had the Magic icon instead of the sword.
+
+Code: `InfoPanelArmorUpgradeArt` in `hud/hud_infopanel.c`. Test: `wc3_armor_icon_neutral.*`. To measure again, make the
+units with `maptool -objects` (`-new hfoo`, `-obj h000.udty=small -obj h000.upgr=`) and the skins with `maptool -misc`
+(`-set 'CustomSkin.InfoPanelIconArmorNone=...'`), then take one frame a unit:
+
+```sh
+STEP_SHOTS=shots STEP_SECONDS=1 STEP_COUNT=24 python3 tools/oww.py retail armor-icon.w3x --size 1024x768 \
+    --fullscreen --driver "python3 tools/parity/probes/step-shots-driver.py"
+```
 
 An invulnerable unit's armor value is `UI\FrameDef\InfoPanelStrings.fdf`'s `INVULNERABLE`, which carries its own
 red (`|Cffff0000Unbesiegbar|R` in the German `War3xLocal.mpq`), through `UI_GetString`, so a map's
@@ -606,8 +634,7 @@ class first requests `InfoPanelIconDamageHeroNeutral` / `InfoPanelIconArmorHeroN
 if that Neutral asset is unavailable. A custom Hero whose `Upgrades Used` supplies the relevant class uses the ordinary family and
 shows the researched-level badge like any other unit.
 
-`Spells` is also a fallback rather than a hard alias: preserve `InfoPanelIconDamageSpells[Neutral]` when a custom skin defines it,
-and only retry the corresponding Magic skin field when the Spells field is absent. Warcraft's `Heavy` defense spelling normalizes
+Warcraft's `Heavy` defense spelling normalizes
 to the `Large` icon key, and Warsmash's compatibility spelling `SEIGE` normalizes to `Siege`. Invalid/null attack types use
 Warsmash's first attack-table entry (`Unknown`); invalid/null armor types use
 its first defense-table entry (`Small`). For stock Human data this means Footmen use Normal attack + Large (Heavy) armor artwork and

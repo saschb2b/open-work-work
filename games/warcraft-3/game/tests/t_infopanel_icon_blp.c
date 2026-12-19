@@ -18,8 +18,8 @@ TEST(wc3_infopanel_icon_blp, map_skin_tga_icon_loads_its_blp) {
     __typeof__(gi.AccessAsset) old_access = gi.AccessAsset;
     static char const skin_text[] =
         "[CustomSkin]\n"
-        "InfoPanelIconDamageNormal=UI\\Custom\\Punch.tga\n"
-        "InfoPanelIconDamageNormalNeutral=UI\\Custom\\Punch.tga\n"
+        "InfoPanelIconDamageMelee=UI\\Custom\\Punch.tga\n"
+        "InfoPanelIconDamageMeleeNeutral=UI\\Custom\\Punch.tga\n"
         "InfoPanelIconArmorDivine=UI\\Custom\\Absent.tga\n"
         "InfoPanelIconArmorDivineNeutral=UI\\Custom\\Absent.tga\n";
 

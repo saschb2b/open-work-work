@@ -1751,7 +1751,7 @@ TEST(wc3_game, hud_status_icon_keys_follow_upgrade_and_neutral_families) {
 
     /* Stock Footman: Normal attack + Heavy/Large armor, both upgradeable. */
     UI_InfoPanelIconSkinKey("Damage", "normal", true, key, sizeof(key));
-    T_STREQ(key, "InfoPanelIconDamageNormal");
+    T_STREQ(key, "InfoPanelIconDamageMelee");
     UI_InfoPanelIconSkinKey("Armor", "large", true, key, sizeof(key));
     T_STREQ(key, "InfoPanelIconArmorLarge");
 
@@ -1763,7 +1763,7 @@ TEST(wc3_game, hud_status_icon_keys_follow_upgrade_and_neutral_families) {
 
     /* Units without a matching upgrade class use Warcraft's Neutral family. */
     UI_InfoPanelIconSkinKey("Damage", "normal", false, key, sizeof(key));
-    T_STREQ(key, "InfoPanelIconDamageNormalNeutral");
+    T_STREQ(key, "InfoPanelIconDamageMeleeNeutral");
     UI_InfoPanelIconSkinKey("Armor", "large", false, key, sizeof(key));
     T_STREQ(key, "InfoPanelIconArmorLargeNeutral");
 
@@ -1776,10 +1776,9 @@ TEST(wc3_game, hud_status_icon_keys_follow_upgrade_and_neutral_families) {
     UI_InfoPanelIconSkinKey("Armor", "hero", true, key, sizeof(key));
     T_STREQ(key, "InfoPanelIconArmorHero");
 
-    /* Preserve a custom Spells skin field; the runtime resolver only retries
-     * Magic when the Spells field is absent, matching Warsmash. */
+    /* 1.29.2 reads "Normal" for a Spells attack and "Melee" for a Normal one (tools/parity/probes/armor-icon.j). */
     UI_InfoPanelIconSkinKey("Damage", "spells", false, key, sizeof(key));
-    T_STREQ(key, "InfoPanelIconDamageSpellsNeutral");
+    T_STREQ(key, "InfoPanelIconDamageNormalNeutral");
 
     /* Warsmash normalizes Warcraft's Heavy defense spelling to Large and its
      * enum fallback entries are Unknown for damage and Small for armor. */
