@@ -1,0 +1,77 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-17,Rendering,Corpses and shadows of units killed by cannons,I2764,2764,2026-12-17,2026-12-18,2917,2026-12-18,2917
+2026-12-17,Interface,Building as the pointer while placing it,I2769,2769,2026-12-17,2026-12-18,2922,2026-12-18,2922
+2026-12-18,Gameplay,Unsummon Building on other races buildings,I2837,2837,2026-12-18,2026-12-19,2974,2026-12-19,2974
+2026-12-18,Interface,Attack alerts close to the edge of the view,I2867,2867,2026-12-18,2026-12-19,2960,2026-12-19,2960
+2026-12-18,Map scripts,UnitIgnoreAlarm on buildings and other units,I2868,2868,2026-12-18,2026-12-19,2960,2026-12-19,2960
+2026-12-18,Interface,Info panel of a Hero without attribute points,I2870,2870,2026-12-18,2026-12-18,2921,2026-12-18,2921
+2026-12-18,Computer players,Research while a hall is upgrading,I2886,2886,2026-12-18,2026-12-18,2909,2026-12-18,2909
+2026-12-18,Gameplay,Scripted training in unfinished buildings,I2887,2887,2026-12-18,2026-12-18,2892,2026-12-18,2892
+2026-12-18,Rendering,Lighting of the Death Sheep portrait,I2889,2889,2026-12-18,2026-12-18,2896,2026-12-18,2896
+2026-12-18,Rendering,Lighting of Lego Wars building portraits,I2890,2890,2026-12-18,2026-12-18,2896,2026-12-18,2896
+2026-12-18,Interface,Info panel with food gold and a second attack,I2894,2894,2026-12-18,2026-12-18,2920,2026-12-18,2920
+2026-12-18,Rendering,Framing of unit portraits,I2895,2895,2026-12-18,2026-12-19,2934,2026-12-19,2934
+2026-12-18,Map scripts,Handle numbers of script objects,P2899,,2026-12-18,2026-12-18,2899,2026-12-18,2899
+2026-12-18,Rendering,Tower ward and Ancient heads facing their target,I2900,2900,2026-12-18,2026-12-19,2940,2026-12-19,2940
+2026-12-18,Interface,Minimap clicks while a command waits for a target,I2901,2901,2026-12-18,2026-12-18,2904,2026-12-18,2904
+2026-12-18,Gameplay,Gold text on every kill that pays gold,I2903,2903,2026-12-18,2026-12-18,2907,2026-12-18,2907
+2026-12-18,Computer players,Answers of SetProduce and SetUpgrade,I2905,2905,2026-12-18,2026-12-19,2993,2026-12-19,2993
+2026-12-18,Computer players,TownThreatened without a hit on the town,I2908,2908,2026-12-18,2026-12-19,2955,2026-12-19,2955
+2026-12-18,Sound,Campaign speech over busy ambient sound,I2913,2913,2026-12-18,2026-12-19,2928,,
+2026-12-18,Gameplay,Goblin Sapper deaths and Kaboom,I2915,2915,2026-12-18,2026-12-19,2932,2026-12-19,2932
+2026-12-18,Interface,Death message of a neutral passive Hero,I2916,2916,2026-12-18,2026-12-19,2925,2026-12-19,2925
+2026-12-18,Interface,Armor icon of a unit without armor upgrades,I2919,2919,2026-12-18,2026-12-19,2929,2026-12-19,2929
+2026-12-19,Interface,Select Target hint while a command waits,P2930,,2026-12-19,2026-12-19,2930,2026-12-19,2930
+2026-12-19,Gameplay,Spells at a player who is only passive to you,I2931,2931,2026-12-19,2026-12-19,3136,2026-12-19,3136
+2026-12-19,Custom maps,Custom units with emptied movement and turn fields,I2939,2939,2026-12-19,2026-12-19,3090,2026-12-19,3090
+2026-12-19,Interface,Wares counts and Hero items at an open shop,I2941,2941,2026-12-19,2026-12-19,2949,2026-12-19,2949
+2026-12-19,Rendering,Drawing order of smoke glows and see-through units,I2942,2942,2026-12-19,2026-12-19,3028,2026-12-19,3028
+2026-12-19,Rendering,Smoke over the face of the Shade portrait,I2943,2943,2026-12-19,2026-12-19,2992,2026-12-19,2992
+2026-12-19,Rendering,Shore waves where water meets land,I2945,2945,2026-12-19,2026-12-19,2976,2026-12-19,2976
+2026-12-19,Map scripts,UnitDamageTarget with 0 damage,I2953,2953,2026-12-19,2026-12-19,3116,2026-12-19,3116
+2026-12-19,Interface,F10 and Escape on the open Game Menu,I2957,2957,2026-12-19,2026-12-19,3043,2026-12-19,3043
+2026-12-19,Map scripts,Attack alert for UnitDamageTarget,I2959,2959,2026-12-19,2026-12-19,3116,2026-12-19,3116
+2026-12-19,Interface,Number pad items and keys in a cutscene,I2961,2961,2026-12-19,2026-12-19,2996,2026-12-19,2996
+2026-12-19,Interface,Cinematic bars and their stone borders,I2978,2978,2026-12-19,2026-12-19,2986,2026-12-19,2986
+2026-12-19,Gameplay,Food and slots of three Footmen queued at once,P2980,,,,,2026-12-19,2980
+2026-12-19,Gameplay,Worker hit on its way to an ordered job,I2982,2982,2026-12-19,2026-12-19,3003,2026-12-19,3003
+2026-12-19,Map scripts,Hit points of an item,I2988,2988,2026-12-19,2026-12-19,3067,2026-12-19,3067
+2026-12-19,Map scripts,Unit colour set by a script under a state,I2989,2989,2026-12-19,2026-12-19,3050,2026-12-19,3050
+2026-12-19,Gameplay,Fade before Wind Walk hides the Blademaster,I2990,2990,2026-12-19,2026-12-19,3044,2026-12-19,3044
+2026-12-19,Rendering,Frozen Throne models of older units,I2991,2991,2026-12-19,2026-12-19,3023,2026-12-19,3023
+2026-12-19,Map scripts,Pause ended by a chat or Escape trigger,I2994,2994,2026-12-19,2026-12-19,3005,2026-12-19,3005
+2026-12-19,Gameplay,Wand of Negation asking for a target,I2995,2995,2026-12-19,2026-12-19,3066,2026-12-19,3066
+2026-12-19,Map scripts,Item dropped at a distant point by a script,I3000,3000,2026-12-19,2026-12-19,3021,2026-12-19,3021
+2026-12-19,Gameplay,Idle workers hit by an enemy,I3001,3001,2026-12-19,2026-12-19,3056,2026-12-19,3056
+2026-12-19,Map scripts,Events of a player move order onto a unit,I3004,3004,2026-12-19,2026-12-19,3010,2026-12-19,3010
+2026-12-19,Map scripts,Camera distance set while a map starts,I3006,3006,2026-12-19,2026-12-19,3035,2026-12-19,3035
+2026-12-19,Map scripts,Orders of a unit that a script teleports,I3007,3007,2026-12-19,2026-12-19,3015,2026-12-19,3015
+2026-12-19,Gameplay,Attack orders at trees,I3008,3008,2026-12-19,2026-12-19,3026,2026-12-19,3026
+2026-12-19,Gameplay,Walking up to a building,I3009,3009,2026-12-19,2026-12-19,3038,2026-12-19,3038
+2026-12-19,Interface,Owner name on the label under the cursor,I3011,3011,2026-12-19,2026-12-19,3093,2026-12-19,3093
+2026-12-19,Gameplay,Target that dies before a unit reaches it,I3013,3013,2026-12-19,2026-12-19,3051,2026-12-19,3051
+2026-12-19,Gameplay,Idle units returning to their place after a fight,I3014,3014,2026-12-19,2026-12-19,3051,2026-12-19,3051
+2026-12-19,Rendering,Disease cloud of the Murloc Plaguebearer,I3024,3024,2026-12-19,2026-12-19,3112,2026-12-19,3112
+2026-12-19,Gameplay,Attack orders at items,I3025,3025,2026-12-19,2026-12-19,3067,2026-12-19,3067
+2026-12-19,Map scripts,Conditions that mix and with or,I3036,3036,2026-12-19,2026-12-19,3052,2026-12-19,3052
+2026-12-19,Map scripts,Smart group orders at a building,I3037,3037,2026-12-19,2026-12-19,3119,2026-12-19,3119
+2026-12-19,Map scripts,Smart order at a unit of an unlisted player,I3041,3041,2026-12-19,2026-12-19,3119,2026-12-19,3119
+2026-12-19,Map scripts,Region entry events for every way to make a unit,I3045,3045,2026-12-19,2026-12-19,3085,2026-12-19,3085
+2026-12-19,Interface,Hero buttons beyond the seventh Hero,I3046,3046,2026-12-19,2026-12-19,3150,2026-12-19,3150
+2026-12-19,Interface,Hero button of a Hero hidden by a script,I3047,3047,2026-12-19,2026-12-19,3150,2026-12-19,3150
+2026-12-19,Map scripts,Point spell ordered on a unit,I3065,3065,2026-12-19,2026-12-19,3104,2026-12-19,3104
+2026-12-19,Interface,Name and description of a clicked ground item,I3068,3068,2026-12-19,2026-12-19,3094,2026-12-19,3094
+2026-12-19,Rendering,Healing effect on a unit at full life,I3069,3069,2026-12-19,2026-12-19,3106,2026-12-19,3106
+2026-12-19,Map scripts,Single blow of an attackonce order,I3070,3070,2026-12-19,2026-12-19,3140,2026-12-19,3140
+2026-12-19,Interface,Width of the hover health bar,I3086,3086,2026-12-19,2026-12-19,3121,2026-12-19,3121
+2026-12-19,Rendering,Rune circles of a removed Haunted Gold Mine,I3087,3087,2026-12-19,2026-12-19,3141,2026-12-19,3141
+2026-12-19,Interface,Clicks on units and items behind a tree,I3088,3088,2026-12-19,2026-12-19,3102,2026-12-19,3102
+2026-12-19,Interface,Height of the hover label over items,I3089,3089,2026-12-19,2026-12-19,3121,2026-12-19,3121
+2026-12-19,Map scripts,Order event and Shift queue of the Gather button,I3100,3100,2026-12-19,2026-12-19,3102,2026-12-19,3102
+2026-12-19,Rendering,Brightness of additive layers on scaled bones,I3105,3105,2026-12-19,2026-12-19,3148,2026-12-19,3148
+2026-12-19,Gameplay,Cooldown when Attack Ground follows a shot,I3107,3107,2026-12-19,2026-12-19,3140,2026-12-19,3140
+2026-12-19,Rendering,Art of command war drum and blight auras,I3108,3108,2026-12-19,2026-12-19,3122,2026-12-19,3122
+2026-12-19,Rendering,Size of auras and effects on a scaled unit,I3109,3109,2026-12-19,2026-12-19,3137,2026-12-19,3137
+2026-12-19,Rendering,Colour of demon blood and turned ground stains,I3111,3111,2026-12-19,2026-12-19,3151,2026-12-19,3151
+2026-12-19,Rendering,Height of flyers and their rings over hills,I3118,3118,2026-12-19,2026-12-19,3138,2026-12-19,3138
+2026-12-19,Rendering,Far ground on maps without terrain fog,I3131,3131,2026-12-19,2026-12-19,3168,2026-12-19,3168

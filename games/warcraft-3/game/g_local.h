@@ -3730,7 +3730,6 @@ void G_CameraTraceSnapshot(cstring_t);
 #endif
 
 // g_environment_fog.c
-bool G_EnvironmentFogDefault(wc3EnvironmentFogState_t *fog); /* exposed: tests parse singleton DefaultZFog under both editions */
 void G_EnvironmentFogInitMap(void);
 void G_EnvironmentFogSet(wc3EnvironmentFogParams_t const *params);
 void G_EnvironmentFogReset(void);

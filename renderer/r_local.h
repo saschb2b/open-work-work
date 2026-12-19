@@ -209,7 +209,7 @@ static inline vec4_t R_SceneFogParams(viewDef_t const *view) {
 }
 
 /* What the lit and fogged programs need from the view besides its lights, set once per view (R_SetSceneLight) and
- * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat; the boundary tint
+ * copied into each program's state as one value. Read by sd_default, sd_model, sd_particle and the splats; the boundary tint
  * (fogBounds, fogTexels) by the ground's program, sd_default, only (BZ_FOW_BOUNDARY_GLSL). */
 typedef struct {
     int mode;        /* lightingMode_t */
@@ -234,7 +234,7 @@ typedef struct spritestate_s {
     bool fogEnable;
     vec3_t fogColor;
     vec4_t fogParams; /* start, end, density, fogEquation_t: R_SceneFogParams */
-    sceneLight_t scene; /* shadow splats only: their fog must match the terrain's */
+    sceneLight_t scene; /* splats only: their fog must match the terrain's */
 } spriteState_t;
 
 

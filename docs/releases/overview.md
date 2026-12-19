@@ -48,6 +48,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.20.0](v0.20.0.md) covers towers that aim, clicks on items and behind trees, LAN games over a VPN, a forgiving map search, Frozen Throne models and custom-map orders.
 - [Open Work Work 0.19.1](v0.19.1.md) fixes rally points during building upgrades, custom-map ending cinematics, multiplayer quit dialogs, custom object overrides, custom unit skills and consecutive script handle IDs.
 - [Open Work Work 0.19.0](v0.19.0.md) adds PortMaster support and improves bridge targeting, custom Heroes, large armies and launcher audio.
 - [Open Work Work 0.18.0](v0.18.0.md) covers Spell Books, building selling, active item abilities, Engineering Upgrade swaps, 3D portraits, shop ordering, lobby headers and chat, flying builders and a responsive Windows launcher.

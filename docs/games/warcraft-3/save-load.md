@@ -1323,7 +1323,7 @@ See [Neutral Creep Sleep](creep-sleep.md).
 
 ## Environmental distance fog
 
-Save format version 16 adds the active WC3 environmental terrain-fog state and its `[DefaultZFog]` reset target to the level field schema. `ReadGame()` republishes the restored active state through `CS_SCENE_FOG` after the map reload and level-state restore, preventing the client from keeping the freshly initialized map fog instead of the saved scripted value. See [Environmental Terrain Fog](environmental-fog.md).
+Save format version 16 adds the active WC3 environmental terrain-fog state and its reset target (`[TerrainZFog]`) to the level field schema. `ReadGame()` republishes the restored active state through `CS_SCENE_FOG` after the map reload and level-state restore, preventing the client from keeping the freshly initialized map fog instead of the saved scripted value. See [Environmental Terrain Fog](environmental-fog.md).
 
 Channel cast serials, saved origins, and owner/target incarnation stamps are persisted in version 21.
 The appended channel thinker callback roster and continuation tests are described in

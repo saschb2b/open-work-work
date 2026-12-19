@@ -334,14 +334,8 @@ bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
     }
     MDLX_ApplyLayerFlags(layer);
     shader->state.unshaded = state->unshaded;
-    /* Fog only affects opaque/alpha-blended geometry.  Additive and
-     * modulate layers (glows, the blue spire flare) must NOT mix toward
-     * the fog colour or they turn into solid fog-coloured quads. */
     shader->state.fogEnable = tr.viewDef.fogEnable && !state->additive &&
-        !(layer->flags & MODEL_GEO_UNFOGGED) &&
-        (layer->blendMode == BLEND_MODE_NONE ||
-         layer->blendMode == BLEND_MODE_ALPHAKEY ||
-         layer->blendMode == BLEND_MODE_BLEND);
+        !(layer->flags & MODEL_GEO_UNFOGGED) && MDLX_BlendTakesFog(layer->blendMode);
     return true;
 }
 
@@ -538,7 +532,6 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
         uint32_t textureId = layer->textureId;
         mdxTexture_t const *modeltex;
         texture_t const *texture;
-        bool layerFog;
 
         if (textureId >= (uint32_t)model->num_textures) continue;
         R_Call(glEnable, GL_DEPTH_TEST);
@@ -548,12 +541,8 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
         shader->state.alphaCutoff = 0.5f;
         MDLX_ApplyLayerFlags(layer);
         shader->state.unshaded = (layer->flags & MODEL_GEO_UNSHADED) ? 1 : 0;
-        layerFog = tr.viewDef.fogEnable &&
-            !(layer->flags & MODEL_GEO_UNFOGGED) &&
-            (layer->blendMode == BLEND_MODE_NONE ||
-             layer->blendMode == BLEND_MODE_ALPHAKEY ||
-             layer->blendMode == BLEND_MODE_BLEND);
-        shader->state.fogEnable = layerFog ? 1 : 0;
+        shader->state.fogEnable = tr.viewDef.fogEnable && !(layer->flags & MODEL_GEO_UNFOGGED) &&
+            MDLX_BlendTakesFog(layer->blendMode);
         modeltex = &model->textures[textureId];
         texture = MDLX_GetTexture(model, TEAM_INDEX(team), textureId, modeltex->replaceableID, NULL, 0);
         R_BindTexture(texture, 0);

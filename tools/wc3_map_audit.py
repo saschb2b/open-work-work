@@ -121,7 +121,7 @@ FAMILY_MEANINGS = {
     "TECH_CAPACITY": "Per-player tech-state capacity was exhausted.",
     "AI_STOP": "Campaign AI script stopped on an unimplemented native.",
     "FIRE_EFFECT_REGISTRATION": "Building-fire model registration failed.",
-    "DEFAULT_ZFOG": "DefaultZFog.Style is missing for version 1.",
+    "TERRAIN_ZFOG": "A TerrainZFog row is missing or has too few numbers.",
     "PARSER_ERROR": "Runtime emitted an otherwise unqualified parser error.",
 }
 
@@ -382,7 +382,7 @@ def compact_diagnostics(output: str, status: str, exit_code: int | None,
     if rows:
         errors.append(f"FIRE_EFFECT_REGISTRATION ×{sum(count for _, count in rows)} ({len(rows)} resources)")
         families.add("FIRE_EFFECT_REGISTRATION")
-    for pattern, family in ((r"DefaultZFog\.Style is missing", "DEFAULT_ZFOG"),
+    for pattern, family in ((r"^WC3: TerrainZFog\.", "TERRAIN_ZFOG"),
                             (r"^Parser Error$", "PARSER_ERROR")):
         rows = take(pattern)
         if rows:

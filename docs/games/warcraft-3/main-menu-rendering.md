@@ -53,7 +53,7 @@ must not fire nested sounds/events again or emit a second set of particles.
 
 The glue scene reads the mounted `UI/MiscData.txt` once per scene lifetime. Resetting
 the scene on edition changes reloads the values. This is menu-owned presentation;
-gameplay's `CS_SCENE_FOG` / `DefaultZFog` state is independent.
+gameplay's `CS_SCENE_FOG` / `TerrainZFog` state is independent.
 
 | Field | RoC archive | TFT archive cells (RoC, TFT) |
 |---|---|---|
@@ -70,6 +70,11 @@ disabled style `-1`, and requires finite values with `End > Start`. Density and
 color alpha are not needed by the existing linear RGB fog shader. Other fog styles
 remain unsupported. Additive glow/flare layers retain their material fog policy;
 do not tint every transparent quad toward the fog color.
+
+The background's blended particles take the fog by the same rule as
+[a map's](environmental-fog.md#what-fades-into-it). The teal clouds around the Frozen Throne used to show at full
+strength. Films of 1.29.2 show none of them, and no other particle either
+([#3161](https://github.com/saschb2b/open-work-work/issues/3161)).
 
 ## Campaign backdrop fog (issue 639)
 
