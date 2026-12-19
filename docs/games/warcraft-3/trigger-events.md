@@ -446,7 +446,8 @@ The bridge also provides:
   and `GetLearnedSkillLevel()`;
 - region enter/leave with `GetTriggeringRegion()` and entering/leaving unit;
 - `TriggerRegisterUnitInRange`, whose trigger and filter unit is the one that came
-  ([units in range](event-filters.md#units-in-range)).
+  ([units in range](event-filters.md#units-in-range));
+- the two rescue events with `GetRescuer()` ([rescuable units](rescue.md)).
 
 **Tomes after pickup (#1759).** The nine tome and manual cases in
 `tools/parity/probes/item-effects.j` read one charge, no ownership and zero

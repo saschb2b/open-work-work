@@ -1,0 +1,5 @@
+# Prisoners beside a Footman (input-rescue.j), 1024x768.
+wait 3
+console s1; wait 6; shot rescue
+wait 1
+shot end

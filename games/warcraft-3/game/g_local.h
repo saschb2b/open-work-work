@@ -1893,7 +1893,8 @@ typedef struct shopStockItem_s {
     X(36, REGEN_GRID, regen_grid, RegenGrid, regenGrid_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(37, TIMED_AURA_PROVIDER, timed_aura_provider, TimedAuraProvider, timedAuraProvider_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(38, TIMED_AURA_RECIPIENT, timed_aura_recipient, TimedAuraRecipient, timedAuraRecipient_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(39, DETECTION, detection, Detection, detection_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(39, DETECTION, detection, Detection, detection_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(40, RESCUE, rescue, Rescue, rescue_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1903,6 +1904,7 @@ typedef enum {
 
 #include "skills/s_timed_aura_state.h"
 #include "skills/s_detection.h"
+#include "script/unit_rescue.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:
@@ -4534,16 +4536,9 @@ void UI_ShowGameMenuTips(edict_t *, int32_t step);
 void UI_GameMenuEscape(edict_t *, uint32_t id);
 void UI_ShowGameMenuSave(edict_t *);
 bool UI_ShowGameMenuLoad(edict_t *);
-void UI_ShowRealmSelect(edict_t *, bool);
-void UI_ShowSinglePlayerMenu(edict_t *);
-void UI_ShowMultiplayerMenu(edict_t *);
-void UI_ShowMultiplayerCreateMenu(edict_t *);
-void UI_ShowMultiplayerGameSetupMenu(edict_t *, uint32_t);
 void UI_ShowGameInterface(edict_t *);
 void UI_WriteHoverLayout(edict_t *);
 void UI_WriteCinematicLayer(edict_t *);
-void UI_ShowMapSelectMenu(edict_t *, cstring_t);
-void UI_ShowMultiplayerCreateMapInfo(edict_t *);
 void UI_ClearCreateGameSlots(void);
 void UI_AddCreateGameSlot(uint32_t, cstring_t, cstring_t, cstring_t, uint32_t);
 
