@@ -434,14 +434,14 @@ uint32_t GetUnitUserData(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushinteger(j, whichUnit ? whichUnit->user_data : 0);
 }
-/* BZ_COMPAT_GUESS: retail does not document the return contract for null or
- * repeated requests.  For a valid unit, report success.  The getter always
- * reports the stored flag; this only mutes alarms, never retaliation/damage. */
+/* Buildings only, whatever the flag: 1.29.2 answered true for a Farm, set or cleared, and false for a Footman, a Grunt
+ * and an Ogre Warrior, whose flag stayed clear (#2868, campaign-ai-model-cinematic.md#unit-alarms). Every unit took the
+ * flag here and answered true. BZ_COMPAT_GUESS: null answers false, unmeasured. */
 uint32_t UnitIgnoreAlarm(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
-    bool ignore = jass_checkboolean(j, 2);
-    if (unit && unit->inuse) G_SetUnitFlag(unit, UNIT_FLAG_IGNORE_ALARM, ignore);
-    return jass_pushboolean(j, unit && unit->inuse);
+    bool const ignore = jass_checkboolean(j, 2), takes = unit && unit->inuse && G_UnitIsBuilding(unit->class_id);
+    if (takes) G_SetUnitFlag(unit, UNIT_FLAG_IGNORE_ALARM, ignore);
+    return jass_pushboolean(j, takes);
 }
 uint32_t UnitIgnoreAlarmToggled(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");

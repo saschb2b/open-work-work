@@ -59,13 +59,13 @@ Automatic normal-weapon attack alerts are also produced by the WC3 game module. 
 
 The following compatibility choices remain marked in code with `BZ_COMPAT_GUESS` because their full runtime rules still need follow-up work:
 
-1. `AttackNotifyRange` is currently interpreted as Euclidean world distance from the recipient's authoritative camera target position to the victim. Retail 1.29.2 measurements ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)) showed on-screen suppression (~700..1000 X / >850 Y at default zoom) is independent of `AttackNotifyRange=3000`, while cross-kind alerts within ~350 world units are also suppressed (and allowed at 1000).
+1. Retired: which attacks stay silent near the view and near the last alert is [measured](#how-near-an-attack-stays-silent).
 2. Retired: all four alert kinds (own unit, own town, ally unit, ally town) are [measured](#ally-and-own-attack-alerts-in-1292) apart.
 3. Retired: town classification is [measured](#ally-and-own-attack-alerts-in-1292) as authored `isbldg` excluding uprooted Ancients, unaffected by runtime `UNIT_TYPE_STRUCTURE`.
 4. Retired: the attacked signal's colour is `[PingColor] PingAttackColor` and its lifetime is [measured](#measured-in-1292).
 5. The automatic alarm is currently produced on a resolved primary normal-weapon hit. Probe 2 ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)) showed `UnitDamageTarget` (both `attack=true` and `attack=false`) also alerts in 1.29.2; keeping this entry point out of `T_Damage` avoids spell/DoT spam until the full damage-source filter is measured.
 6. Retired: positive allied-unit alerts in 1.29.2 [emit no advisor text](#ally-and-own-attack-alerts-in-1292), and `G_AttackAlertShowAllyUnitAdvisor` was removed.
-7. `UnitIgnoreAlarm(victim, true)` currently suppresses `G_WC3_AttackAlert` here, though retail 1.29.2 still fired attack alerts on both an own Footman and an allied Farm with `UnitIgnoreAlarmToggled == true` ([#2810](https://github.com/saschabecker/open-work-work/issues/2810)); its exact AI/alarm consumer remains to be measured.
+7. Retired: `UnitIgnoreAlarm` silences no alert ([Unit alarms](campaign-ai-model-cinematic.md#unit-alarms)).
 
 These guesses are confined to the attack-alert call site and `g_minimap.c`; replacing any of them after direct retail capture must not require changes to generic damage or ordinary minimap contact rendering. The generic ping packet intentionally retains its stable position/lifetime/RGBA/flags layout; matching a unit, building, or Hero alert to its WC3 contact footprint would require an approved wire-format change. Hero-revive and building-morph completion alerts remain separate work.
 
@@ -226,12 +226,13 @@ Misc.AttackNotifyDelay=N` for each run. The gaps are between the frames where ea
 | 30 (stock, no `war3mapMisc.txt`) | 18.23, 18.65 |
 | 50 | 18.16 to 18.62 |
 
-An alert waits 1.25 times the delay, at most 18 seconds, and comes with the first hit after that: one Grunt, a hit
-every 1.6 s, alerted every 19.0 to 19.3 s (12 swings). The wait counts from the last alert, so a unit hit without
-pause alerts again and again. A Farm attacked 5 s after the Footman alerted at once, and each kept its own rhythm:
-a unit alert and a town alert wait apart. All four kinds (own unit, own town, ally unit, ally town) were subsequently
-[measured apart](#ally-and-own-attack-alerts-in-1292) (`G_AttackAlertKind`). Why 1.25 and 18 is not known; the code holds them as
-`WC3_ATTACK_NOTIFY_DELAY_SCALE` and `WC3_ATTACK_NOTIFY_WAIT_MAX` (`g_minimap.c`). Test:
+An alert waits 1.25 times the delay, at most 18 seconds (and [3 at least](#how-near-an-attack-stays-silent) at one
+place), and comes with the first hit after that: one Grunt, a hit every 1.6 s, alerted every 19.0 to 19.3 s (12
+swings). The wait counts from the last alert, so a unit hit without pause alerts again and again. A Farm attacked 5 s
+after the Footman alerted at once, and each kept its own rhythm: a unit alert and a town alert wait apart. All four
+kinds (own unit, own town, ally unit, ally town) were subsequently [measured
+apart](#ally-and-own-attack-alerts-in-1292) (`G_AttackAlertKind`). Why 1.25 and 18 is not known; the code holds them
+as `WC3_ATTACK_NOTIFY_DELAY_SCALE` and `WC3_ATTACK_NOTIFY_WAIT_MAX` (`g_minimap.c`). Test:
 `games/warcraft-3/game/tests/t_attack_alert_repeat.c`.
 
 ### Ally and own attack alerts in 1.29.2
@@ -262,13 +263,49 @@ Additional range and cooldown observations from the same probes:
   apart without waiting on each other. Same-kind second alerts stayed suppressed even at distance 4400.
 - **Nearby cross-kind suppression:** When a second alert of a different kind landed 300–350 world units from a recent alert
   (own town then ally town at 350; own unit then ally town at 300), it stayed silent during the active wait, whereas 1000 units
-  alerted immediately.
-- **Camera suppression vs `AttackNotifyRange`:** With camera at `(0, 0)` at 800×600 default zoom, attacks at `(0, 0)`,
-  `(400, 0)`, `(700, 0)`, `(0, 450)`, and `(0, 850)` stayed silent, while `(1000, 0)` alerted with stock `AttackNotifyRange=1250`
-  and `(1500, 0)` still alerted with `AttackNotifyRange=3000`.
+  alerted immediately. [Narrowed down since](#how-near-an-attack-stays-silent).
 
 Tests: `games/warcraft-3/game/tests/t_ally_attack_alerts.c`, `games/warcraft-3/game/tests/t_attack_alert_text.c`, and
 `games/warcraft-3/game/tests/t_game.c`.
+
+## How near an attack stays silent
+
+Two distances silence an attack, both measured to the victim's edge: the distance to its centre less its collision size
+(`G_UnitCollision`). Measured 2026-12-19 in 1.29.2 at 800x600 on an empty map (`tools/oww.py retail` with
+`tools/parity/probes/step-shots-driver.py`; a shot of the minimap shows the red ping or not).
+
+**From the view.** An attack stays silent within `AttackNotifyRange` of the point the view looks at, and at most 1000
+(`WC3_ATTACK_NOTIFY_RANGE_MAX`). `attack-alert-size.j` hit units of four sizes, 4 apart:
+
+| Victim (collision) | range 900: silent at, alert at | range 1250 (stock): silent at, alert at |
+|---|---|---|
+| Peasant (16) | 916, 920 | 1016, 1020 |
+| Footman (31) | 931, 935 | 1031, 1035 |
+| Farm (72) | 972, 976 | 1072, 1076 |
+| Ancient Protector (144) | 1044, 1048 | 1144, 1148 |
+
+- `attack-alert-range.j` gave the same line for a Footman to the east, north, south, west and north-east, so it is a
+  circle. At range 500 it lay between 520 and 540, and at 3000 where it lies at 1250.
+- Whether the victim is on the screen does not matter. At range 500 a Footman in plain view 540 away alerted, and at
+  1250 one off the screen 1000 to the south did not.
+
+**From the last alert.** For 3 seconds after an alert nothing within 600 of its victim alerts, of any kind
+(`WC3_ATTACK_NOTIFY_NEAR_RANGE`, `WC3_ATTACK_NOTIFY_NEAR_TIME`). `attack-alert-near.j` and `attack-alert-gap.j`:
+
+| | Silent | Alerts |
+|---|---|---|
+| a Footman 1.5 s after a Farm | 628 away | 634 |
+| a Farm 1.5 s after a Footman | 670 | 674 |
+| a Farm 250 from a Footman, later by | 2.95 s | 3.05 s |
+
+- 3.00 s was silent in one run and an alert in another.
+- `AttackNotifyRange` (600, 1250, 2500) and `AttackNotifyDelay` (4, 10) do not change it.
+- It also explains the 3.1 s between repeats at `AttackNotifyDelay=2` [above](#how-often-an-attack-alerts), where the
+  wait alone is 2.5 s.
+
+`G_AttackAlertCanNotify` (`game/world/g_minimap.c`) checks both for each recipient. Before, only `AttackNotifyRange`
+counted, to the centre and with no limit, and one fight beside a building gave a unit alert and a town alert at once
+([#2867](https://github.com/saschb2b/open-work-work/issues/2867)). Test: `t_attack_alert_range.c`.
 
 ## Recent Alert History And Space
 
@@ -312,7 +349,7 @@ Shared additions are intentionally content-neutral: `game_import.MinimapPing` se
 
 ## Known Gaps
 
-- under-attack, town-under-attack and allied alert producers/throttling;
+- whether spell, splash and damage-over-time hits alert;
 - hero-revive and building-morph completion alert policy.
 
 Do not fill these gaps by guessing constants or emitting damage alerts every hit.
