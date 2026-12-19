@@ -7580,9 +7580,10 @@ TEST(wc3_building, autocast_mixed_focused_subgroup_displays_off_and_normalizes_o
     building_restore_repair_data(old_abilities, rows);
 }
 
+/* The orders are the ability's own Orderon and Orderoff: 1.29.2's Wisp (Aren, "renewon") refuses "repairon" (#3096). */
 TEST(wc3_building, repairon_and_repairoff_immediate_orders_toggle_without_starting_repair) {
     edict_t *worker;
-    UnitAbilities_t abilities = { .abilList = "Aren" };
+    UnitAbilities_t abilities = { .abilList = "Arep" };
     ability_t const *repair;
     slkTestData_t *rows, *old_abilities;
 
@@ -7590,7 +7591,8 @@ TEST(wc3_building, repairon_and_repairoff_immediate_orders_toggle_without_starti
     setup_test_world();
     worker = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0, 0);
     worker->data.UnitAbilities = &abilities;
-    repair = FindAbilityForCommand("Aren");
+    repair = FindAbilityForCommand("Arep");
+    T_ASSERT(G_TestPushAbilityConfig("[Arep]\nOrder=repair\nOrderon=repairon\nOrderoff=repairoff\n"));
 
     T_NOT_NULL(repair);
     T_EQ(G_OrderId("repair"), 852024);
@@ -7606,6 +7608,7 @@ TEST(wc3_building, repairon_and_repairoff_immediate_orders_toggle_without_starti
     T_ASSERT(!G_UnitAutocastIsOn(worker, FS_SLKKey(repair->classname)));
     T_NULL(worker->build);
 
+    G_TestPopAbilityConfig();
     building_restore_repair_data(old_abilities, rows);
 }
 

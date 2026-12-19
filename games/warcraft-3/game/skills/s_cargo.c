@@ -822,7 +822,7 @@ bool S_CargoOrderNearestEntangledMine(edict_t *unit) {
     FILTER_EDICTS(transport, transport != unit && cargo_is_entangled_mine(transport) &&
                   cargo_board_target_valid(unit, transport)) {
         float const distance = Vector2_distance(&unit->s.origin2, &transport->s.origin2);
-        if (distance >= best_distance) continue;
+        if (distance >= best_distance || !S_HarvestAutoFinds(unit, transport)) continue;
         best = transport;
         best_distance = distance;
     }
@@ -892,7 +892,7 @@ static bool battlestations_call(edict_t *transport) {
         G_PublishIssuedTargetOrder(candidates[i], G_OrderId("board"), transport, candidates[i]->s.player, "board");
         S_CargoOrderBoard(candidates[i], transport);
     }
-    return true;
+    return count != 0; /* 1.29.2 refuses the order with no Peon to call (order-table.j, #3096) */
 }
 
 /* Fix (#1764): the Burrow took Battle Stations only from the command card; 1.29.2 takes a script's battlestations too

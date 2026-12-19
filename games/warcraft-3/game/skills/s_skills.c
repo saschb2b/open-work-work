@@ -1296,6 +1296,13 @@ cstring_t S_ArrowTargetOrder(uint32_t code) {
     return G_OrderId2String(G_OrderId(on) - 1);
 }
 
+/* Fix (#3096): the registry rows of Replenish and Barkskin name their autocast's on and off orders, and a refused one
+ * went on to the cast: a script's "replenishlifeoff" cast Replenish Life. 1.29.2 refuses it (order-table.j). */
+bool S_AutocastSwitchOrder(uint32_t code, cstring_t order) {
+    ability_t const *ability = S_AbilityItem(code).ability;
+    return ability && (ability->flags & AB_AUTOCAST) && ability->orders && S_ToggleOrderState(code, order) >= 0;
+}
+
 /* One ability of S_UnitAbilityForOrder: its rawcode when the unit has the spell and it answers the order, compared
  * by id as retail resolves the string. A spell answers S_AbilityOrder's; for `toggle` a toggle or an autocast spell
  * its on and its off order (S_ToggleOrder): a toggle's own procedure answers them (A_ORDER) since a cast would flip
@@ -1306,12 +1313,17 @@ static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t c
     uint32_t const flags = item.ability ? item.ability->flags : 0;
     bool const neutral_spell = item.ability && item.ability->proc == CAbilityNeutralSpell;
     cstring_t own;
-    if (!id || (!(flags & AB_SPELL) && !(neutral_spell && !toggle)) ||
+    /* Fix (#3096): an autocast that is no spell, Repair, Renew and Restoration, answers its own on and off orders.
+     * 1.29.2's Wisp takes "renewon" and its Acolyte "restorationon"; ours took "repairon" from both instead. */
+    if (!id || (!(flags & AB_SPELL) && !(toggle ? flags & AB_AUTOCAST : neutral_spell)) ||
         (toggle ? !(flags & (AB_TOGGLE | AB_AUTOCAST)) : (flags & AB_TOGGLE)) ||
         !G_UnitAbilityLevel(ent, code)) return 0;
-    if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     own = S_AbilityOrder(ent, code);
+    /* Load Corpse's only order is its own, so it is no switch: 1.29.2 refuses "loadcorpse" without a target. */
+    if (toggle && !(flags & AB_SPELL) && own && G_OrderId(own) == id) return 0;
+    if (toggle) return S_ToggleOrderState(code, order) >= 0 ? code : 0;
     if (own && G_OrderId(own) == id) return code;
+    if (S_AutocastSwitchOrder(code, order)) return 0;
     /* Fix (#1689): the orders its registry row names answer too. Storm Crow Form's "unravenform" found Medivh's Crow
      * Form row first (FindAbilityByOrder), which a Druid of the Talon lacks, and its profile Order is "ravenform". */
     for (cstring_t const *named = item.ability->orders; named && *named; named++)
@@ -1683,6 +1695,13 @@ bool G_SetUnitAutocast(edict_t *ent, uint32_t code, bool enabled) {
         ent->aiflags &= ~AI_AUTOCAST_ACTIVE;
     }
     return true;
+}
+
+/* An autocast's own on or off order. Fix (#3096): 1.29.2 refuses the one that changes nothing and a unit without the
+ * ability (order-table.j); "barkskinoff" and "replenishlifeoff" were taken from every unit, switched off or not. */
+bool S_AutocastOrder(edict_t *ent, uint32_t code, bool on) {
+    return G_UnitAbilityLevel(ent, code) && G_UnitAbilityResearchAvailable(ent, code) &&
+        G_UnitAutocastIsOn(ent, code) != on && G_SetUnitAutocast(ent, code, on);
 }
 
 /* Dispatch the selected alias directly, including runtime-added abilities absent from UnitAbilities. Fix (#1610): an

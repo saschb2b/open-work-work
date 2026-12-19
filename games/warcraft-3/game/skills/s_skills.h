@@ -645,6 +645,8 @@ typedef struct { uint32_t alias; uint32_t level; } abilityAliasRef_t;
 float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *breath);
 bool S_FrostBreathHit(edict_t *attacker, edict_t *target, abilityAliasRef_t breath);
 abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code);
+bool S_AutocastOrder(edict_t *ent, uint32_t code, bool on); /* false when it is so already */
+bool S_AutocastSwitchOrder(uint32_t code, cstring_t order); /* its on or off order, no cast */
 bool S_BrewmasterHazeMiss(edict_t const *victim);
 void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t code);
 bool S_BreathWaveHit(edict_t *target);
@@ -834,6 +836,8 @@ edict_t *S_FindNearestResourceDropoff(edict_t *unit, returnResource_t resource);
 void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amount);
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
 edict_t *S_HarvestFindOrdinaryGoldTarget(edict_t *worker);
+edict_t *S_HarvestAutoGoal(edict_t const *worker);
+bool S_HarvestAutoFinds(edict_t const *worker, edict_t const *target);
 bool S_HarvestGather(edict_t *worker, edict_t *target);
 bool S_GatherTargetMode(gameClient_t const *client); /* Gather is armed and takes trees; not an Acolyte's */
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);

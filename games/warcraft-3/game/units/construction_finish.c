@@ -61,7 +61,7 @@ void G_ResumeConstructionWorker(constructionFinish_t const *finish, bool auto_go
     if (auto_gold && (G_ActorHasSkill(worker, "Aaha") || G_ActorHasSkill(worker, "Awha"))) {
         if (harvest_auto_start_gold(worker)) {
             G_PublishIssuedImmediateOrder(worker, ORDER_ID_NAMELESS, worker->s.player, "");
-            G_PublishIssuedTargetOrder(worker, G_OrderId("harvest"), worker->goalentity, worker->s.player, "harvest");
+            G_PublishIssuedTargetOrder(worker, G_OrderId("harvest"), S_HarvestAutoGoal(worker), worker->s.player, "harvest");
             return;
         }
     } else if (auto_gold) {

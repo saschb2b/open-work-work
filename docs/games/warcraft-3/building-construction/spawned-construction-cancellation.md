@@ -34,9 +34,12 @@ measured on 1.29.2 (issue #1677):
 - An upgrade (Town Hall to Keep) gets `UPGRADE_CANCEL` and 75% of its cost back.
 - A training or researching building drops the **last** item of its queue with a full refund (`TRAIN_CANCEL
   rifleman`, +205 gold +30 lumber).
-- An idle building (a Lumber Mill) answers true and changes nothing.
+- An idle building that trains, researches or upgrades (a Lumber Mill) answers true and changes nothing. A Farm, an Orc
+  Burrow and a shop refuse it.
 
-Units other than structures still refuse the id; 1.29.2 is unmeasured there. The command card shows the same Cancel (`CmdCancel`, its
+Each taken order, a construction site's too, raises the issued-order event with 851976 before its own events
+(`tools/parity/probes/order-bare.j`, [orders without a target](../bare-orders.md)); ours raised none (#3096). Units other
+than structures refuse the id. The command card shows the same Cancel (`CmdCancel`, its
 `ButtonPos` 3,2) while a structure trains or researches, and `CMD_CancelCommand` sends it through `G_IssueCancelOrder`
 (issue #1874). Tests: `wc3_construction_cancel_order.*`,
 `wc3_cancel_order.*`.

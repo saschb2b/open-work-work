@@ -1466,7 +1466,7 @@ bool S_AcolyteHarvestAutoStart(edict_t *worker) {
         !goldmine_actor_ability_alias(worker, MAKEFOURCC('A','a','h','a'))) return false;
     FILTER_EDICTS(mine, haunted_mine_valid_for(worker, mine)) {
         float const distance = Vector2_distance(&worker->s.origin2, &mine->s.origin2);
-        if (distance < best_dist) {
+        if (distance < best_dist && S_HarvestAutoFinds(worker, mine)) {
             best = mine;
             best_dist = distance;
         }

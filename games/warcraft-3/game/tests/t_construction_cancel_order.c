@@ -52,10 +52,15 @@ TEST(wc3_construction_cancel_order, a_site_ordered_to_cancel_is_refunded_and_rem
     build = G_AddConstruction(site);
     build->paid = true, build->payer = 0, build->gold = 160, build->lumber = 60;
     T_ASSERT(run_test_jass(cco_jass));
+    level.events.read = level.events.write;
+    uint32_t const issued = level.events.write;
     jass_pushfunction(level.vm, jass_functionbyname(level.vm, "cancel"));
     jass_pushlighthandle(level.vm, site, "unit");
     jass_call(level.vm, 1);
     T_ASSERT(!jass_rterror_pending(level.vm));
+    /* 1.29.2 raises the order itself first (order-bare.j, #3096); ours raised only the construction's cancel. */
+    T_EQ(G_QueuedEvent(issued)->type, EVENT_PLAYER_UNIT_ISSUED_ORDER);
+    T_EQ(G_QueuedEvent(issued)->value, 851976);
     T_EQ((int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 120);
     T_EQ((int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 45);
     T_ASSERT(M_IsDead(site));

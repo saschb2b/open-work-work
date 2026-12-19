@@ -101,9 +101,10 @@ So the false of `heal`, `innerfire` and `autodispel` in the first probe came fro
 and from research not done. The issued-order event fires before the unit stops (`spell-order-forms.j`, #3065).
 
 `unit_issueimmediateorder` (`m_unit.c`) hands a spell whose target type is not `SPELL_TARGET_NONE` to
-`unit_targetless_spell_order`: `G_UnitAbilityResearchAvailable` and `S_SpellCanActivate` (alive, not stunned or
+`G_TakeBareSpellOrder` (`units/bare_order.c`): `G_UnitAbilityResearchAvailable` and `S_SpellCanActivate` (alive, not stunned or
 silenced, off cooldown, paid for) decide the answer. A taken order fires its event, clears the queue and stops the unit
-as `stop` does, without the event of `stop`, unless the unit's current order is that one. Before issue #711 every such order returned
+as `stop` does, without the event of `stop`, unless the unit's current order is that one. The stopped unit then
+attacks nobody by itself ([orders without a target](bare-orders.md)). Before issue #711 every such order returned
 false. Test: `games/warcraft-3/game/tests/t_targetless_spell_order.c`.
 
 ## The engine
