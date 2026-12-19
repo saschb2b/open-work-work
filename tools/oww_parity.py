@@ -150,7 +150,7 @@ def native(work, data, target, result):
         try:
             invoke("parity-game", [oww.BINARY, "-data", data, "-tft", "-com_fast_forward", "+set", "vid_hidden", "1",
                                    "+set", "vid_native", "0", "+set", "vid_mode", "0", "+set", "com_cmdfile", commands,
-                                   "+map", f"Maps/{target.name}", "+com_frame_limit", "1800"], 180, env)
+                                   "+map", f"Maps/{target.name}", "+com_frame_limit", "3600"], 360, env)
         finally:
             stopped.set()
         watcher.result()

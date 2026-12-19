@@ -3836,8 +3836,8 @@ static void G_DispatchClientCommand(edict_t *ent, uint32_t argc, cstring_t argv[
     if (G_ScoreTransitionTerminal() &&
         (!argc || !argv || !argv[0] ||
          (strncmp(argv[0], "scorescreen_", strlen("scorescreen_")) && strcmp(argv[0], "status")))) return;
-    /* A multiplayer pause takes no order and no selection, as 1.29.2's took no click into the world (g_pause.c). */
-    if (argc && argv && G_PauseRefuses(ent, argv[0])) return;
+    /* A pause takes no order and no selection, as 1.29.2's took no click into the world (g_pause.c). */
+    if (G_PauseRefuses(ent, argc, argv)) return;
     if (G_ControlRefuses(ent, argc, argv)) return;
     /* Victory/defeat buttons can execute synchronous Blizzard.j after the
      * server has already paused, with no further G_RunFrame to flush scores.

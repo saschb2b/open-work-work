@@ -3703,15 +3703,6 @@ static void ai_follow_walk(edict_t *ent) {
     }
 
     ent->goalentity = target;
-    if (follow_can_auto_attack(ent) && G_ShouldAcquireThisFrame(ent)) {
-        edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
-        /* follow-enemy.j: an armed Footman keeps Move on its enemy even inside acquisition range. */
-        if (enemy && enemy != target) {
-            order_attack(ent, enemy);
-            return;
-        }
-    }
-
     /* Fix (#1571): a follow of a unit walks to where the unit stood at its last look, not to where it is. Looks come
      * every FOLLOW_LOOK_MSEC from the order and take the unit's place only when it stands
      * in another FOLLOW_SQUARE than at the last one. The follower trailed every frame at its line, 362 from a walking
@@ -3737,7 +3728,16 @@ static void ai_follow_walk(edict_t *ent) {
             ent->orders->follow_target_spawn_time = 0;
             ent->goalentity = NULL;
             unit_stand(ent);
-        } else if (!standing) unit_setanimation(ent, "stand");
+            return;
+        }
+        if (!standing) unit_setanimation(ent, "stand");
+        /* Fix (#2982): only beside its leader. 1.29.2's Footman on its way to one walked past the enemy that hit it
+         * from 150 behind; standing there it struck back (hit-on-errand.j). It left its way for any enemy in range. */
+        if (follow_can_auto_attack(ent) && G_ShouldAcquireThisFrame(ent)) {
+            edict_t *enemy = G_FindNearestEnemy(ent, G_AcquisitionRange(ent));
+            /* follow-enemy.j: an armed Footman keeps Move on its enemy even inside acquisition range. */
+            if (enemy && enemy != target) order_attack(ent, enemy);
+        }
         return;
     }
 

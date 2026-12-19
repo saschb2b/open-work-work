@@ -3,15 +3,17 @@
  * t_control_lock.c - while the script holds the player's control, no key plays (issue #2961). In 1.29.2 the number
  * pad, F1, F8, a group's digit, Hold's H, Tab and Space all did nothing under EnableUserControl(false), in cinematic
  * mode and with the interface hidden alone (input-no-control.j). Ours took every one of them, so a player could spend
- * a Hero's potion or walk its units out of a cutscene. Escape still skips it.
+ * a Hero's potion or walk its units out of a cutscene. Escape still skips it. The same holds under a script's
+ * PauseGame (input-pause-orders.j, #2994), where ours kept the keys and played them once the game went on.
  */
 #include "t_utils.h"
 
-typedef enum { CTL_FREE, CTL_NO_CONTROL, CTL_HIDDEN, CTL_STATES } ctlState_t;
+typedef enum { CTL_FREE, CTL_NO_CONTROL, CTL_HIDDEN, CTL_PAUSED, CTL_STATES } ctlState_t;
 
 static void ctl_set(gameClient_t *client, ctlState_t state) {
     client->no_control = state == CTL_NO_CONTROL;
     client->ps.client_ui_state = state == CTL_HIDDEN ? CLIENT_UI_CINEMATIC : CLIENT_UI_GAME;
+    level.script_paused = state == CTL_PAUSED;
 }
 
 TEST(wc3_control_lock, no_key_uses_an_item_or_selects_while_the_script_holds_control) {
@@ -45,7 +47,7 @@ TEST(wc3_control_lock, no_key_uses_an_item_or_selects_while_the_script_holds_con
 TEST(wc3_control_lock, escape_is_still_heard) {
     edict_t *player = &g_edicts[0];
     setup_test_world();
-    for (ctlState_t state = CTL_NO_CONTROL; state < CTL_STATES; state++) {
+    for (ctlState_t state = CTL_NO_CONTROL; state < CTL_PAUSED; state++) {
         ctl_set(player->client, state);
         T_ASSERT(!G_ControlRefuses(player, 1, (cstring_t[]){ "cancel" }));
         T_ASSERT(!G_ControlRefuses(player, 2, (cstring_t[]){ "button", "CmdCancel" })); /* the card's Escape */
@@ -53,7 +55,13 @@ TEST(wc3_control_lock, escape_is_still_heard) {
         T_ASSERT(G_ControlRefuses(player, 2, (cstring_t[]){ "button", "CmdHoldPos" }));
         T_ASSERT(G_ControlRefuses(player, 1, (cstring_t[]){ "quickcamera" }));
     }
+    ctl_set(player->client, CTL_PAUSED);
+    T_ASSERT(!G_PauseRefuses(player, 1, (cstring_t[]){ "cancel" }));
+    T_ASSERT(!G_PauseRefuses(player, 2, (cstring_t[]){ "button", "CmdCancel" }));
+    T_ASSERT(!G_PauseRefuses(player, 2, (cstring_t[]){ "say", "hello" }));
+    T_ASSERT(G_PauseRefuses(player, 2, (cstring_t[]){ "button", "CmdHoldPos" }));
     ctl_set(player->client, CTL_FREE);
     T_ASSERT(!G_ControlRefuses(player, 2, (cstring_t[]){ "button", "CmdHoldPos" }));
+    T_ASSERT(!G_PauseRefuses(player, 2, (cstring_t[]){ "button", "CmdHoldPos" }));
 }
 #endif

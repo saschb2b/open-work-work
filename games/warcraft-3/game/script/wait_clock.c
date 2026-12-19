@@ -73,11 +73,19 @@ void G_RunScriptTime(scriptFrame_t *frame, uint64_t elapsed) {
     G_RefreshPauseState();
 }
 
-/* Only PauseGame leaves script waits running. A resumed action can release it, open a menu or
- * finish the match. Check ownership again between turns when the server delivers a batch. */
+static bool script_pause_runs(void) {
+    return level.vm && level.script_paused && !level.modal_paused && !level.pause.by && !G_ScoreTransitionTerminal();
+}
+
+/* Only PauseGame leaves script waits and events running. A resumed action can release it, open a menu or
+ * finish the match. Check ownership again between turns when the server delivers a batch.
+ * Fix (#2994): the events of a paused turn run as a frame's do. Escape's trigger could not end a pause, and a thread
+ * that a chat line started slept for good: its first wake waits for a run of events, and none came. */
 void G_PausedScriptTurns(uint32_t msec) {
-    while (msec && level.vm && level.script_paused && !level.modal_paused && !level.pause.by &&
-           !G_ScoreTransitionTerminal()) {
+    while (msec && script_pause_runs()) {
+        G_RunEvents();
+        jass_runevents(level.vm);
+        if (!script_pause_runs()) return;
         uint32_t const part = MIN(msec, FRAMETIME);
         uint32_t const active = jass_waitstep(level.vm);
         jass_runwaits(level.vm, level.time, part * (active ? active : G_ScriptStep()) / FRAMETIME, 0);

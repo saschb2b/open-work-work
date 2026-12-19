@@ -62,6 +62,6 @@ The menus, chat and the Message Log pass too; 1.29.2 is not measured for them.
 python3 tools/parity/probes/input-probe.py tools/parity/probes/input-number-pad.j tools/parity/probes/input-number-pad.txt
 ```
 
-Two differences its trace still shows are other bugs: the Wand of Negation goes off without asking for a point
-([#2995](https://github.com/saschb2b/open-work-work/issues/2995)), and the pause of stage s8 never ends
-([#2994](https://github.com/saschb2b/open-work-work/issues/2994)).
+One difference its trace still shows is another bug: the Wand of Negation goes off without asking for a point
+([#2995](https://github.com/saschb2b/open-work-work/issues/2995)). Stage s8 also checks that the script's
+[pause ends](pause-and-modal-ui.md#time-semantics) (#2994).
