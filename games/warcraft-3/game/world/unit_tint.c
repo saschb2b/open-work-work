@@ -18,8 +18,18 @@ static color32_t tinted(color32_t color, color32_t tint) {
     return color;
 }
 
-/* Hero dissipation, ethereal form and Phase Shift show to every viewer. Shadow Meld, invisibility and the illusion's
- * blue show only to the owner and shared vision, so a hostile detector's player sees the unit's ordinary colour. */
+/* How far the unit has faded into an invisibility, 0 to 1. Every invisibility ends at the same half, and two fades at
+ * once go no further (a Banished unit with Permanent Invisibility); multiplying them drew such a unit at a quarter. */
+static float unit_hidden(edict_t const *unit) {
+    if (!unit->unit_state) return 0.0f;
+    return S_UnitHasInvisibilityState(unit) ? 1.0f : MAX(S_WindWalkProgress((edict_t *)unit),
+        MAX(S_PermanentInvisibilityProgress(unit), S_ShadowMeldProgress(unit)));
+}
+
+/* Hero dissipation, ethereal form, Phase Shift and the fade into invisibility show to every viewer who sees the unit;
+ * only the illusion's blue is for the owner and shared vision. Fix (#2990): the fade was for the owner alone too, so an
+ * enemy saw a Blademaster whole until he vanished. 1.29.2's enemy sees him fade to half, as his owner does
+ * (wind-walk-view.j), and sees a unit with Permanent Invisibility that he detects at half. */
 bool G_UnitTint(edict_t *viewer, edict_t const *unit, color32_t *out) {
     uint32_t player;
     color32_t color;
@@ -41,33 +51,18 @@ bool G_UnitTint(edict_t *viewer, edict_t const *unit, color32_t *out) {
         if (S_UnitHasStatus(unit, MAKEFOURCC('B','p','s','h'))) alpha *= WC3_PHASE_SHIFT_ALPHA;
     }
 
-    /* Most entities have no authored tint or fade. An ordinary one cannot get a viewer's own tint without Shadow
-     * Meld, permanent/ghost invisibility, an invisibility-backed RF_HIDDEN or being an illusion. Reject those before
-     * the potentially expensive FoW/detector queries. This is only a candidate check: the visibility and fade logic
-     * below remains authoritative for all possible tinted entities. */
-    if (!tint && alpha >= 1.0f && fade >= 1.0f) {
-        if (!viewer || !viewer->client) return false;
-        player = viewer->client->ps.number;
-        if (unit->s.player != player && !G_FowPlayersShareVision(player, unit->s.player)) return false;
-        if (!G_GetShadowMeld(unit) && !(unit->s.renderfx & RF_HIDDEN) &&
-            !(unit->runtime.flags & (UNIT_BALANCE_PERMANENT_INVISIBLE | UNIT_BALANCE_GHOST_INVISIBLE)) &&
-            !(unit->aiflags & AI_ILLUSION))
-            return false;
-    }
+    /* Most entities have no authored tint, no fade and are no illusion. Reject those before the potentially expensive
+     * FoW/detector queries, which decide for all others. */
+    if (!(unit->svflags & SVF_STATIC_SCENERY)) fade = MIN(fade, 1.0f - (1.0f - WC3_FADED_ALPHA) * unit_hidden(unit));
+    if (!tint && alpha >= 1.0f && fade >= 1.0f && !(unit->aiflags & AI_ILLUSION)) return false;
 
     if (viewer && viewer->client) {
         player = viewer->client->ps.number;
         if (unit->s.player != player && !G_FowPlayerCanSeeEntity(player, unit)) return false;
-        if (unit->s.player == player || G_FowPlayersShareVision(player, unit->s.player)) {
-            /* Every invisibility ends at the same half, and two fades at once go no further (a Banished unit with
-             * Permanent Invisibility). Multiplying them drew such a unit at a quarter. */
-            float const hidden = S_UnitHasInvisibilityState(unit) ? 1.0f :
-                MAX(S_PermanentInvisibilityProgress(unit), S_ShadowMeldProgress(unit));
-            fade = MIN(fade, 1.0f - (1.0f - WC3_FADED_ALPHA) * hidden);
-            if (unit->aiflags & AI_ILLUSION) {
-                color = tinted(color, illusion_tint);
-                tint = true;
-            }
+        if ((unit->aiflags & AI_ILLUSION) &&
+            (unit->s.player == player || G_FowPlayersShareVision(player, unit->s.player))) {
+            color = tinted(color, illusion_tint);
+            tint = true;
         }
     }
 

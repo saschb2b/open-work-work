@@ -147,7 +147,8 @@ void S_RunFrameHit(void) {
         bool const effect = !ent->freetime;
         morph_end(ent);
         if (effect) G_RunEventsNow(); /* #2193. The next map timer already saw the free EFFECT. */
-    } else if (S_IsTimedBolt(ent)) ent->currentmove->endfunc(ent);
-    else if (S_InstantShotPending(ent)) S_ReleaseInstantShot(ent);
+    } else if (S_IsTimedBolt(ent)) {
+        if (!G_MissileTargetHidden(ent)) ent->currentmove->endfunc(ent);
+    } else if (S_InstantShotPending(ent)) S_ReleaseInstantShot(ent);
     else S_StartIdleShot(ent);
 }

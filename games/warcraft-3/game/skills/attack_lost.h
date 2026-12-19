@@ -9,6 +9,8 @@ float S_AttackReachGap(edict_t const *ent, edict_t const *target);
  * start of that walk. */
 bool S_AttackWalksOn(edict_t const *ent, edict_t const *target);
 bool S_AttackWalkOn(edict_t *ent, edict_t const *target);
+/* Ends `unit`'s own attack without a blow more, its order too: in reach after the backswing, else once it is there. */
+void S_AttackLetGo(edict_t *unit);
 void S_AttackTargetRemoved(edict_t const *target); // RemoveUnit, while the target still has its place
 
 #endif
