@@ -24,9 +24,7 @@ bool G_SoundVariantIsLast(int index, uint32_t owner) {
 static float sound_index_volume[MAX_SOUNDS];
 static uint8_t sound_index_volume_valid[MAX_SOUNDS];
 
-#define WC3_COMMAND_ERROR_LIFETIME_MS 10000u
 
-static uint32_t command_error_end_time[MAX_CLIENTS];
 
 void G_ResetSoundPresentationState(void) {
     memset(sound_index_policy, 0, sizeof(sound_index_policy));
@@ -613,46 +611,13 @@ cstring_t G_ResolveCommandErrorText(gameClient_t const *client, cstring_t error_
     return NULL;
 }
 
-void G_CommandErrorReset(void) {
-    memset(command_error_end_time, 0, sizeof(command_error_end_time));
-}
-
-static void G_ShowCommandErrorPresentation(edict_t *clent, cstring_t text) {
-    uint32_t player;
-
-    if (!clent || !clent->client || !text || !text[0]) return;
-    player = clent->client->ps.number;
-    if (player >= MAX_CLIENTS) return;
-    if (!clent->client->connected) {
-        command_error_end_time[player] = 0;
-        return;
-    }
-    UI_WriteCommandError(clent, text);
-    command_error_end_time[player] = G_Time() + WC3_COMMAND_ERROR_LIFETIME_MS;
-}
-
-void G_ShowCommandNotificationText(edict_t *clent, cstring_t text) {
-    G_ShowCommandErrorPresentation(clent, text);
-}
-
-void G_UpdateCommandError(edict_t *clent) {
-    uint32_t player;
-
-    if (!clent || !clent->client) return;
-    player = clent->client->ps.number;
-    if (player >= MAX_CLIENTS || !command_error_end_time[player]) return;
-    if (G_Time() < command_error_end_time[player]) return;
-    command_error_end_time[player] = 0;
-    if (clent->client->connected) UI_WriteCommandError(clent, NULL);
-}
-
 void G_ShowCommandErrorKey(edict_t *clent, cstring_t error_key, cstring_t fallback) {
     cstring_t text;
 
     if (G_ScriptOrderActive() || !clent || !clent->client || !error_key || !error_key[0]) return;
     text = G_ResolveCommandErrorText(clent->client, error_key);
     if (!text || !text[0]) text = fallback;
-    if (text && text[0]) G_ShowCommandErrorPresentation(clent, text);
+    if (text && text[0]) G_ShowCommandNotificationText(clent, text);
     G_PlayCommandErrorSound(clent, error_key);
 }
 
@@ -662,7 +627,7 @@ void G_ShowCommandErrorText(edict_t *clent, cstring_t text) {
      * have a Warcraft CommandStrings key. Known Warcraft failures must call
      * G_ShowCommandErrorKey directly so simulation reasons are never recovered
      * by reverse-matching localized English. */
-    G_ShowCommandErrorPresentation(clent, text);
+    G_ShowCommandNotificationText(clent, text);
     G_PlayUISoundForPlayer(clent, "InterfaceError");
 }
 

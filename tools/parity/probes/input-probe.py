@@ -9,7 +9,7 @@ orders, resources) are the trace. The script uses the verbs both engines know (d
 scripts) at the same --size, plus `hold ctrl|shift|alt` and `release ...`; it starts when the map has (ours: once the
 start is on screen; retail: when the probe has written input-ready.txt, see input-driver.py). Rows are kept under
 build/parity/<scene>/ as retail.rows and native.rows, shots beside them in shots-retail/ and shots-native/. `--side`
-plays only one engine; `--shots` needs ffmpeg (set OWW_FFMPEG) for retail's.
+plays only one engine; `--prefix` names retail's Wine prefix; `--shots` needs ffmpeg (set OWW_FFMPEG) for retail's.
 """
 import argparse
 from pathlib import Path
@@ -64,6 +64,7 @@ def main() -> int:
     ap.add_argument("--size", default="1024x768")
     ap.add_argument("--side", choices=("both", "retail", "native"), default="both")
     ap.add_argument("--timeout", type=float, default=600.0)
+    ap.add_argument("--prefix", type=Path, default=oww_retail.RETAIL / "wine", help="retail's Wine prefix")
     args = ap.parse_args()
     oww.stop_on_signals()
     probe = merged(args.scene.read_text(encoding="utf-8"))
@@ -78,15 +79,15 @@ def main() -> int:
     if args.side in ("both", "retail"):
         shots = root / "shots-retail"
         for name in ("input-trace.txt", "input-live.txt", "input-ready.txt"):
-            for old in oww_retail.result_files(oww_retail.RETAIL / "wine", name):
+            for old in oww_retail.result_files(args.prefix.resolve(), name):
                 old.unlink()
         env = f"OWW_PROBE_SHOTS={shots} OWW_PROBE_SIZE={args.size}"
         driver = f"{env} python3 {HERE / 'input-driver.py'} {args.script.resolve()}"
         ok, text = oww_retail.run(str(target), result="input-trace.txt", size=args.size, driver=driver, fullscreen=True,
-                                  timeout=args.timeout)
+                                  timeout=args.timeout, prefix=args.prefix.resolve())
         print(text)
-        found = oww_retail.result_files(oww_retail.RETAIL / "wine", "input-trace.txt")
-        live = oww_retail.result_files(oww_retail.RETAIL / "wine", "input-live.txt")
+        found = oww_retail.result_files(args.prefix.resolve(), "input-trace.txt")
+        live = oww_retail.result_files(args.prefix.resolve(), "input-live.txt")
         if found or live:
             shutil.copyfile((found or live)[0], root / "retail.txt")
         out["retail"] = rows(root / "retail.txt") if (found or live) else ["(no trace)"]
