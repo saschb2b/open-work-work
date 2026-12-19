@@ -227,8 +227,9 @@ TEST(wc3_shortcuts, controlled_unit_invalidation_marks_player_dirty) {
     T_ASSERT(client->shortcuts.dirty);
 }
 
-
-TEST(wc3_shortcuts, hidden_hero_is_not_in_shortcut_roster) {
+/* 1.29.2 keeps the button of a Hero hidden with ShowUnit(false) (#3047); he left the roster here.
+ * t_hero_button_roster.c has what the button shows and does. */
+TEST(wc3_shortcuts, hidden_hero_stays_in_shortcut_roster) {
     gameClient_t *client = &game.clients[0];
     edict_t *hero;
 
@@ -241,8 +242,6 @@ TEST(wc3_shortcuts, hidden_hero_is_not_in_shortcut_roster) {
 
     T_ASSERT(G_UnitShowsHeroShortcut(client, hero));
     hero->s.renderfx |= RF_HIDDEN;
-    T_ASSERT(!G_UnitShowsHeroShortcut(client, hero));
-    hero->s.renderfx &= ~RF_HIDDEN;
     T_ASSERT(G_UnitShowsHeroShortcut(client, hero));
 }
 
@@ -615,6 +614,7 @@ TEST(wc3_shortcuts, controlled_hero_vitals_are_delta_sent_without_vision_and_fol
     hero->mana.value = 0.0f;
     G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[1].ps, ALLIANCE_PASSIVE, true);
     G_SetPlayerAlliance(&game.clients[1].ps, &game.clients[0].ps, ALLIANCE_SHARED_CONTROL, true);
+    G_SetPlayerAlliance(&game.clients[1].ps, &game.clients[0].ps, ALLIANCE_SHARED_ADVANCED_CONTROL, true);
     T_ASSERT(!G_GetPlayerAlliance(&game.clients[1].ps, &game.clients[0].ps, ALLIANCE_SHARED_VISION));
     T_ASSERT(G_UnitShowsHeroShortcut(client, hero));
 
@@ -670,7 +670,7 @@ TEST(wc3_shortcuts, controlled_hero_vitals_are_delta_sent_without_vision_and_fol
      * roster rather than continuing to stream that ally's health. */
     hero->spawn_time--;
     client->shortcuts.dirty = false;
-    level.alliances[1][0] &= ~(1u << ALLIANCE_SHARED_CONTROL);
+    level.alliances[1][0] &= ~(1u << ALLIANCE_SHARED_ADVANCED_CONTROL);
     G_SendUnitShortcutVitals(clent, false);
     T_ASSERT(client->shortcuts.dirty);
     T_EQ(shortcut_wire_packets, 6);
@@ -698,7 +698,8 @@ TEST(wc3_shortcuts, vital_authorization_matrix_preserves_world_fog) {
     uint32_t const advanced = 1u << ALLIANCE_SHARED_ADVANCED_CONTROL;
     struct { uint32_t flags; bool allowed; } const cases[] = {
         {0, false}, {passive, false}, {control, false},
-        {passive | control, true}, {passive | advanced, true}, {passive, false},
+        {passive | control, false}, {passive | advanced, true}, {passive | control | advanced, true},
+        {passive, false},
     };
 
     reset_entities(); setup_test_world();

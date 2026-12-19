@@ -818,6 +818,7 @@ typedef struct {
  * The pointer/count are runtime-only and must not be saved. */
 typedef struct {
     bool dirty;
+    uint8_t reserved_heroes; /* SetReservedLocalHeroButtons plus one; 0: the default (player/shortcuts.h) */
     uint32_t last_idle_worker;
     unitShortcutVital_t *vitals;
     uint32_t vital_count;
@@ -2634,6 +2635,7 @@ typedef struct {
     cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
+    uint32_t hero_order; /* a Hero's place among his owner's buttons, 0: his edict's serial (player/shortcuts.h) */
     heroability_t ranks[MAX_HERO_ABILITIES];
     heroabilitystatus_t statuses[MAX_UNIT_STATUSES];
     /* Derived index of occupied timed statuses; rebuilt after spawn/load. */
@@ -4518,14 +4520,12 @@ bool G_UnitIsWorker(edict_t const *ent);
 bool G_UnitIsIdleWorker(edict_t const *ent);
 bool G_UnitShowsIdleWorkerShortcut(gameClient_t *client, edict_t const *ent);
 bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent);
-edict_t *G_GetNextIdleWorker(gameClient_t *client, uint32_t after);
 void G_InvalidateUnitShortcuts(gameClient_t *client);
 void G_InvalidateAllUnitShortcuts(void);
 void G_InvalidateUnitShortcutsForUnit(edict_t *ent);
 void G_AlertHeroShortcutDamage(edict_t *ent);
 void G_ActivateHeroButton(edict_t *clent, uint32_t number);
 void G_ActivateHeroKey(edict_t *clent, uint32_t slot);
-int32_t G_CompareHeroShortcutOrder(edict_t const *, edict_t const *);
 void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number, bool additive);
 void G_UpdateClientUnitShortcuts(void);
 void G_ClearUnitShortcutVitals(gameClient_t *client);

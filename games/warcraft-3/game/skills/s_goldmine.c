@@ -3,6 +3,7 @@
 #include "audio/race_warning.h"
 #include "script/handle_ids.h"
 #include "games/warcraft-3/common/w3_pathing.h"
+#include "units/death_timing.h"
 
 extern float HARVEST_GOLD_CAPACITY;
 
@@ -1111,12 +1112,9 @@ void S_MineOverlayRelease(edict_t *overlay) {
     mineOverlay_t *ovl = G_GetMineOverlay(overlay);
     edict_t *parent;
 
-    if (!overlay || !ovl) return;
-    /* Warsmash removes the persistent Abgm EffectArt ring on both ability
-     * removal and mine death. Do this before clearing the overlay identity so
-     * the effect-owner markers remain available to the cleanup scan. */
-    haunted_mine_remove_effects(overlay);
+    if (!overlay) return;
     haunted_mine_dome(overlay, false); /* the dome loop ends with the Acolytes released below, at death too */
+    if (!ovl) return; /* a mine a script made on open ground, without a Gold Mine under it */
     entangle_remove_caster_effects(overlay);
     /* A Haunted Mine owns fixed Acolyte relationships. Retiring the mine must
      * free those slots before its edict can be reused. */
@@ -1184,17 +1182,23 @@ static float haunted_mine_ring_radius(edict_t *mine) {
     return alias ? MAX(0.0f, G_AbilityLevel(alias, 1)->data[3].number) : 0.0f;
 }
 
-/* Convert a fixed mining-ring slot into the world position used by the worker. */
+/* Where the rune circle of a fixed mining-ring slot lies: round the mine's own origin.
+ * Fix (#3087): the circles took the Acolytes' offset of #2495 too and lay 16 up and right of 1.29.2's
+ * (input-mine-circles.j). */
+static void haunted_mine_circle_position(edict_t *mine, uint32_t slot, uint32_t capacity, vec2_t *out) {
+    double const angle = ((M_PI * 2.0) / (double)capacity) * (double)slot + (M_PI / 2.0);
+    float const radius = haunted_mine_ring_radius(mine);
+    out->x = mine->s.origin2.x + (float)cos(angle) * radius;
+    out->y = mine->s.origin2.y + (float)sin(angle) * radius;
+}
+
+/* Convert a fixed mining-ring slot into the world position used by the worker: half a pathing cell northeast of its
+ * circle (#2495). The claim range still uses the mine itself. */
 static void haunted_mine_slot_position(edict_t *mine, uint32_t slot, uint32_t capacity, vec2_t *out) {
-    double angle;
-    float radius;
     if (!out || !mine || !capacity) return;
-    angle = ((M_PI * 2.0) / (double)capacity) * (double)slot + (M_PI / 2.0);
-    radius = haunted_mine_ring_radius(mine);
-    /* The ring is centred half a pathing cell northeast of the mine's origin (#2495).
-     * The claim range still uses the mine itself. */
-    out->x = mine->s.origin2.x + W3_PATH_CELL * 0.5f + (float)cos(angle) * radius;
-    out->y = mine->s.origin2.y + W3_PATH_CELL * 0.5f + (float)sin(angle) * radius;
+    haunted_mine_circle_position(mine, slot, capacity, out);
+    out->x += W3_PATH_CELL * 0.5f;
+    out->y += W3_PATH_CELL * 0.5f;
 }
 
 /* CAbilityBlightedGoldMine.onAdd() creates one persistent EFFECT render
@@ -1228,7 +1232,7 @@ static void haunted_mine_ensure_effects(edict_t *mine) {
         double angle;
 
         if (haunted_ring_effect(mine, alias, i)) continue;
-        haunted_mine_slot_position(mine, i, capacity, &point);
+        haunted_mine_circle_position(mine, i, capacity, &point);
         effect = G_SpawnOwnedAbilityEffectAtPoint(mine, alias, WC3_EFFECT_EFFECT, 0, &point);
         if (!effect) continue;
 
@@ -1477,9 +1481,14 @@ void blight_mine_think(edict_t *mine) {
     edict_t *parent;
     player_t *player;
     float base_ms;
+    bool const dying = G_UnitHasAuthoredDeath(mine);
 
     monster_think(mine);
-    if (!mine || !mine->inuse || M_IsDead(mine)) return;
+    if (!mine->inuse) return;
+    /* A dead mine keeps its circles until UnitData.death has passed (3 s for ugol) and its ruin begins, in 1.29.2 for
+     * a mine on a Gold Mine and for one on open ground alike (input-mine-circles.j, stage s8). */
+    if (dying && !G_UnitHasAuthoredDeath(mine)) haunted_mine_remove_effects(mine);
+    if (M_IsDead(mine)) return;
     /* Warsmash creates the Abgm ring render components in onAdd(), so they are
      * visible during construction as well as after completion. Lazy ensure on
      * the authoritative mine thinker gives preplaced, constructed, and loaded
@@ -1517,8 +1526,23 @@ void blight_mine_think(edict_t *mine) {
         unit_die(mine, NULL);
 }
 
+/* Fix (#3087): the circles went only with a mine bound to a Gold Mine, so those of a mine a script made on open ground
+ * stayed in the world after RemoveUnit and after its death. The ability now owns them: 1.29.2 takes them with the unit
+ * and with the ability, and gives them to a Farm that UnitAddAbility gives Abgm. */
 BZ_ABILITY_PROC(CAbilityBlightedGoldMine) {
-    return CAbilityPassive(ent, msg, call);
+    switch (msg) {
+    case A_ENABLE:
+        if (ent->think == monster_think) ent->think = blight_mine_think;
+        return true;
+    case A_DISABLE:
+        if (ent->think == blight_mine_think) ent->think = monster_think;
+        haunted_mine_remove_effects(ent);
+        return true;
+    case A_UNIT_REMOVE:
+        haunted_mine_remove_effects(ent);
+        return true;
+    default: return CAbilityPassive(ent, msg, call);
+    }
 }
 
 /* ---- Entangle Gold Mine / Entangled Mine -------------------------------- */

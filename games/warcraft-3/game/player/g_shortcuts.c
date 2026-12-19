@@ -8,9 +8,10 @@
  */
 #include "g_local.h"
 #include "g_tournament.h"
+#include "player/player_state.h"
 #include "player/shortcuts.h"
+#include "skills/s_skills.h"
 
-#define WC3_HERO_FUNCTION_KEYS 7
 #define WC3_HERO_BUTTON_DOUBLE_CLICK_MS 500 // milliseconds; matches the existing Hero shortcut double-activation window
 #define WC3_IDLE_WORKER_CYCLE_MS 1000 // milliseconds; retail 1.29.2 cycles F8/HUD clicks within 1.0 s and resets at >= 1.0 s
 #define WC3_HERO_DAMAGE_ALERT_MS 3000 // milliseconds; keeps a damaged Hero conspicuous through several red pulses without rebuilding on expiry
@@ -51,10 +52,14 @@ static bool shortcut_hidden(edict_t const *ent) {
     return (ent->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(ent);
 }
 
+/* A Hero has a button whatever becomes of him: hidden with ShowUnit, in a transport, trapped, split or dead
+ * (#3047: the button of a hidden or split one went here and came back). So this asks whose he is, not whether he can
+ * be controlled now. An ally's has one only with the advanced grant that also opens his resources: 1.29.2 shows none
+ * for basic shared control (input-hero-buttons.j s11, s12). */
 bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
-    return G_ShortcutIsControlledMonster(client, ent) && ent->data.UnitBalance &&
-        ent->data.UnitUI && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
-        (!shortcut_hidden(ent) || M_IsDead(ent)) &&
+    return client && ent && ent->inuse && (ent->svflags & SVF_MONSTER) &&
+        (ent->s.player == client->ps.number || G_CanViewTeamResources(client->ps.number, ent->s.player)) &&
+        ent->data.UnitBalance && ent->data.UnitUI && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
         !ent->data.UnitUI->hideHeroBar && !(ent->aiflags & AI_ILLUSION) &&
         G_UnitIsHero(ent);
 }
@@ -93,7 +98,7 @@ void G_InvalidateUnitShortcutsForUnit(edict_t *ent) {
 
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *client = game.clients + i;
-        if (G_UnitCanControl(client, ent)) G_InvalidateUnitShortcuts(client);
+        if (G_PlayerCanControl(client->ps.number, ent->s.player)) G_InvalidateUnitShortcuts(client);
     }
 }
 
@@ -129,64 +134,80 @@ edict_t *G_GetNextIdleWorker(gameClient_t *client, uint32_t after) {
     return NULL;
 }
 
+/* A place in creation order: the edict's serial, or a later number of the same counter once he changed hands. */
+static uint32_t shortcut_hero_order(edict_t const *hero) {
+    return hero->unit_state && hero->unit_state->hero_order ? hero->unit_state->hero_order : hero->serial;
+}
+
 /* Hero buttons and F1-F7 follow the order the Heroes came into play, as 1.29.2 does (measured 2026-12-13, #797): not
- * level, type or rawcode, and not the multiselect panel's order. spawn_time is the game time of the edict's spawn; in
- * one frame edicts are taken in index order, and a revived Hero keeps its edict and so its place. */
+ * level, type or rawcode, and not the multiselect panel's order. A revived Hero keeps his edict and so his place. */
 int32_t G_CompareHeroShortcutOrder(edict_t const *a, edict_t const *b) {
-    if (a->spawn_time != b->spawn_time) return a->spawn_time < b->spawn_time ? -1 : 1;
+    uint32_t const first = shortcut_hero_order(a), second = shortcut_hero_order(b);
+    if (first != second) return first < second ? -1 : 1;
     return a < b ? -1 : a > b;
 }
 
-static edict_t *G_GetHeroShortcut(gameClient_t *client, uint32_t slot) {
-    edict_t *ordered[WC3_HERO_FUNCTION_KEYS] = { 0 };
-    uint32_t seen = 0;
-
-    if (!client || slot >= WC3_HERO_FUNCTION_KEYS) return NULL;
-    FILTER_EDICTS(ent, G_UnitShowsHeroShortcut(client, ent)) {
-        uint32_t insert;
-
-        if (seen < WC3_HERO_FUNCTION_KEYS) {
-            insert = seen;
-            ordered[insert] = ent;
-        } else if (G_CompareHeroShortcutOrder(ent, ordered[WC3_HERO_FUNCTION_KEYS - 1]) < 0) {
-            insert = WC3_HERO_FUNCTION_KEYS - 1;
-            ordered[insert] = ent;
-        } else {
-            seen++;
-            continue;
-        }
-
-        while (insert > 0 && G_CompareHeroShortcutOrder(ordered[insert], ordered[insert - 1]) < 0) {
-            edict_t *swap = ordered[insert - 1];
-            ordered[insert - 1] = ordered[insert];
-            ordered[insert] = swap;
-            insert--;
-        }
-        seen++;
-    }
-
-    return slot < MIN(seen, (uint32_t)WC3_HERO_FUNCTION_KEYS) ? ordered[slot] : NULL;
+/* 1.29.2 puts a Hero given with SetUnitOwner behind the new owner's others, also one taken away and given back
+ * (input-hero-given.j); his spawn decided here. A trained Hero exists here from the order on, hidden, and counts from
+ * when he comes out. TODO: some Heroes their giver made second land further up in 1.29.2; rule not found (#3147). */
+void G_HeroShortcutJoins(edict_t *hero) {
+    if (hero && hero->unit_state && hero->data.UnitBalance && G_UnitIsHero(hero))
+        hero->unit_state->hero_order = ++level.edict_serial;
 }
 
-static bool G_SelectShortcutUnit(edict_t *clent, edict_t *target, bool additive) {
-    gameClient_t *client;
-    edict_t *next[WC3_SELECTION_MAX];
-    uint32_t bit, nnext = 0;
-
-    if (!clent || !(client = clent->client) ||
-        !G_UnitCanControl(client, target) || !G_UnitCanBeSelected(client, target)) {
-        return false;
+/* Sorts a Hero into the row; whoever is behind a full one gets no place. */
+static void shortcut_place_hero(edict_t **row, edict_t *hero) {
+    FOR_LOOP(i, WC3_HERO_BUTTONS) {
+        edict_t *next = row[i];
+        if (next && G_CompareHeroShortcutOrder(next, hero) < 0) continue;
+        row[i] = hero;
+        if (!(hero = next)) return;
     }
+}
+
+/* The player's own Heroes from the top, then his allies', who start behind the places reserved for his own: with two
+ * own Heroes 1.29.2 leaves the third place empty (input-hero-shared.j). Every Hero had a button here, in one order (#3046). */
+void G_HeroShortcutRoster(gameClient_t *client, edict_t *places[WC3_HERO_BUTTONS]) {
+    edict_t *allied[WC3_HERO_BUTTONS] = { 0 };
+    uint32_t place = client->shortcuts.reserved_heroes ? client->shortcuts.reserved_heroes - 1u
+                                                       : WC3_RESERVED_HERO_BUTTONS;
+
+    memset(places, 0, WC3_HERO_BUTTONS * sizeof(*places));
+    FILTER_EDICTS(ent, G_UnitShowsHeroShortcut(client, ent))
+        shortcut_place_hero(ent->s.player == client->ps.number ? places : allied, ent);
+    while (place < WC3_HERO_BUTTONS && places[place]) place++;
+    for (uint32_t i = 0; place < WC3_HERO_BUTTONS && allied[i]; i++, place++) places[place] = allied[i];
+}
+
+void G_SetReservedHeroButtons(int32_t player, int32_t places) {
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t *client = game.clients + i;
+        if (player >= 0 && client->ps.number != (uint32_t)player) continue;
+        client->shortcuts.reserved_heroes = 1 + MIN(MAX(places, 0), WC3_HERO_BUTTONS);
+        G_InvalidateUnitShortcuts(client);
+    }
+}
+
+/* Selects those of the units the player may select and control; additive toggles a single one. */
+static bool G_SelectShortcutUnits(edict_t *clent, edict_t *const *units, uint32_t count, bool additive) {
+    gameClient_t *client;
+    edict_t *able[WC3_SELECTION_MAX], *next[WC3_SELECTION_MAX];
+    uint32_t bit, nable = 0, nnext = 0;
+
+    if (!clent || !(client = clent->client)) return false;
+    FOR_LOOP(i, count) if (nable < WC3_SELECTION_MAX && G_UnitCanControl(client, units[i]) &&
+                           G_UnitCanBeSelected(client, units[i])) able[nable++] = units[i];
+    if (!nable) return false;
 
     bit = G_ClientViewBit(client); /* the selection of the machine that pressed it (g_views.c) */
-    if (additive) nnext = G_SelectRules(client, &target, 1, SELECT_ADD, next);
-    else next[nnext++] = target;
+    if (additive) nnext = G_SelectRules(client, able, nable, SELECT_ADD, next);
+    else FOR_LOOP(i, nable) next[nnext++] = able[i];
     FILTER_EDICTS(ent, ent->inuse && (ent->selected & bit)) G_DeselectEntity(client, ent);
     FOR_LOOP(i, nnext) G_SelectEntity(client, next[i]);
     if (nnext) {
         edict_t *ordered[1];
         if (G_GetOrderedSelectedUnits(client, ordered, 1)) G_FocusSelectedUnit(client, ordered[0]);
-        if (G_IsEntitySelected(client, target)) G_QueueSelectionSound(target, true);
+        if (G_IsEntitySelected(client, able[0])) G_QueueSelectionSound(able[0], true);
     }
     G_SyncClientSelection(client);
     return true;
@@ -198,16 +219,32 @@ static void G_CenterShortcutUnit(edict_t *clent, edict_t const *target) {
     G_ClientSetCameraPosition(clent, &target->s.origin2);
 }
 
+/* Who answers for a Hero's button in 1.29.2 (input-hero-buttons.j, input-hero-shared.j): the transport he is in, the
+ * living elementals he split into, nobody for a dead or ShowUnit-hidden one, else himself. A dead or hidden Hero's
+ * button moved the camera here, and one in a transport did nothing. */
+static uint32_t shortcut_hero_units(edict_t *hero, edict_t *units[WC3_SELECTION_MAX]) {
+    uint32_t count;
+
+    if (M_IsDead(hero)) return 0;
+    if ((units[0] = S_CargoTransportForUnit(hero))) return 1;
+    if ((count = S_BrewmasterElementals(hero, units, WC3_SELECTION_MAX))) return count;
+    if (shortcut_hidden(hero)) return 0;
+    units[0] = hero;
+    return 1;
+}
+
 static void G_ActivateHeroShortcut(edict_t *clent, edict_t *hero) {
+    edict_t *units[WC3_SELECTION_MAX];
     int32_t client_index;
     shortcutClick_t *click;
-    uint32_t number;
+    uint32_t number, count;
     uint32_t now;
     bool double_click;
 
     if (!clent || !clent->client || !hero || !G_UnitShowsHeroShortcut(clent->client, hero)) return;
     client_index = (int32_t)(clent->client - game.clients);
     if (client_index < 0 || client_index >= game.max_clients || client_index >= MAX_CLIENTS) return;
+    if (!(count = shortcut_hero_units(hero, units))) return;
 
     number = (uint32_t)(hero - globals.edicts);
     click = &hero_shortcut_clicks[client_index];
@@ -221,9 +258,9 @@ static void G_ActivateHeroShortcut(edict_t *clent, edict_t *hero) {
      * centers the camera. Being already selected does not turn a later single
      * activation into an implicit camera jump. */
     if (double_click)
-        G_CenterShortcutUnit(clent, hero);
+        G_CenterShortcutUnit(clent, units[0]);
     else
-        G_SelectShortcutUnit(clent, hero, false);
+        G_SelectShortcutUnits(clent, units, count, false);
 }
 
 void G_ActivateHeroButton(edict_t *clent, uint32_t number) {
@@ -234,7 +271,7 @@ void G_ActivateHeroButton(edict_t *clent, uint32_t number) {
         int32_t const client_index = (int32_t)(client - game.clients);
         edict_t *hero = &globals.edicts[number];
 
-        if (!G_UnitShowsHeroShortcut(client, hero)) return;
+        if (!G_UnitShowsHeroShortcut(client, hero) || M_IsDead(hero) || shortcut_hidden(hero)) return;
         /* A target click is not part of the select/double-click sequence. */
         if (client_index >= 0 && client_index < game.max_clients && client_index < MAX_CLIENTS)
             hero_shortcut_clicks[client_index] = (shortcutClick_t){0};
@@ -245,12 +282,11 @@ void G_ActivateHeroButton(edict_t *clent, uint32_t number) {
 }
 
 void G_ActivateHeroKey(edict_t *clent, uint32_t slot) {
-    edict_t *hero;
+    edict_t *places[WC3_HERO_BUTTONS];
 
-    if (!clent || !clent->client) return;
-    hero = G_GetHeroShortcut(clent->client, slot);
-    if (!hero) return;
-    G_ActivateHeroShortcut(clent, hero);
+    if (!clent || !clent->client || slot >= WC3_HERO_BUTTONS) return;
+    G_HeroShortcutRoster(clent->client, places);
+    G_ActivateHeroShortcut(clent, places[slot]); /* an empty place (NULL) does nothing */
 }
 
 /* F8 and the HUD button share one 1000 ms cycle window in 1.29.2 (#2762): activating again within
@@ -274,7 +310,7 @@ void G_ActivateIdleWorkerShortcut(edict_t *clent, uint32_t hinted_number, bool a
         return;
     }
 
-    if (!G_SelectShortcutUnit(clent, worker, additive)) return;
+    if (!G_SelectShortcutUnits(clent, &worker, 1, additive)) return;
     G_CenterShortcutUnit(clent, worker);
     *cycle = (shortcutClick_t){ .entity = (uint32_t)(worker - globals.edicts), .time = now };
     client->shortcuts.last_idle_worker = cycle->entity;

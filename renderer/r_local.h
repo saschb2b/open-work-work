@@ -295,6 +295,7 @@ typedef struct modelState_s {
     mat4_t textureMatrix;
     int lightCount;
     float firstBoneLookupIndex;
+    bool manyGroups; /* the mesh hangs on several matrix groups: its bones turn and scale the normals as they are */
     mat4_t lights[BZ_MODEL_LIGHT_MAX];
     mat4_t model;
     mat3_t normalMatrix;

@@ -457,3 +457,4 @@ TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
 #include "test_mdx_additive.inc"
 #include "test_mdx_instance_boundary.inc"
 #include "test_mdx_scene_order.inc"
+#include "test_mdx_light_groups.inc"

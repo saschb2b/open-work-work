@@ -1,0 +1,14 @@
+# The script of input-effect-scale.j at 1024x768.
+wait 2
+move 900 40
+console s1; wait 3; shot s1a; wait 0.7; shot s1b
+console s2; wait 3; shot s2a; wait 0.7; shot s2b
+console s3; wait 3; shot s3a; wait 0.7; shot s3b
+console s4; wait 3.5; shot s4a; wait 0.7; shot s4b
+console s5; wait 4; shot s5a; wait 0.7; shot s5b
+console s6; wait 0.3; shot s6a; wait 3; shot s6b
+console s7; wait 3; shot s7a; wait 0.7; shot s7b
+console s8; wait 0.5; shot s8a; wait 1.5; shot s8b; wait 1; shot s8c
+console s9; wait 2; shot s9a
+console s10; wait 2; shot s10a
+console s11; wait 2; shot s11a

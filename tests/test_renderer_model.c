@@ -3236,6 +3236,34 @@ TEST(renderer_model, mdx_geometry_packs_two_geosets_into_model_ranges) {
     ri.MemFree(first.matrixPalette); ri.MemFree(second.matrixPalette);
 }
 
+/* A geoset whose vertices all hang on one group of bones still averages them, as the Goblin Tinker's and the Mage
+ * Tower's do: the group's first bone took the whole weight, as if the geoset had no bones at all (#3105). */
+TEST(renderer_model, mdx_geoset_with_one_group_shares_its_vertices_between_the_groups_bones) {
+    vec3_t pos = { 1, 2, 3 }, normal = { 0, 0, 1 };
+    vec2_t uv = { 0 };
+    short index = 0;
+    char group = 0;
+    int bones[] = { 4, 9 }, size = 2;
+    mdxGeoset_t geo = { .vertices = &pos, .normals = &normal, .texcoord = &uv, .triangles = &index, .num_vertices = 1,
+        .num_normals = 1, .num_texcoord = 1, .num_triangles = 1, .vertexGroups = &group, .num_vertexGroups = 1,
+        .matrices = bones, .num_matrices = 2, .matrixGroupSizes = &size, .num_matrixGroupSizes = 1 };
+    mdxModel_t model = { .geosets = &geo };
+    vertex_t vertex;
+    uint16_t packed;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    MDX_PackModelGeometry(&model, &vertex, &packed);
+    T_EQ(geo.num_matrixPalette, 2);
+    T_ASSERT(abs(vertex.boneWeight[0] - vertex.boneWeight[1]) <= 1);
+    T_EQ(vertex.boneWeight[0] + vertex.boneWeight[1], 255);
+    T_EQ(geo.matrixPalette[vertex.skin[0]] + geo.matrixPalette[vertex.skin[1]], 13);
+    ri.MemFree(geo.matrixPalette);
+    /* No bones in the file: all weight on the one entry there is. */
+    geo.matrices = NULL, geo.num_matrices = 0, geo.matrixGroupSizes = NULL, geo.num_matrixGroupSizes = 0;
+    MDX_PackModelGeometry(&model, &vertex, &packed);
+    T_EQ(vertex.boneWeight[0], 255);
+    ri.MemFree(geo.matrixPalette);
+}
+
 TEST(renderer_model, map_scope_precedes_base_model_and_clears_at_boundary) {
     model_t *first, *second;
 
@@ -3747,7 +3775,7 @@ TEST(renderer_bones, model_shader_preserves_high_palette_indices) {
     T_ASSERT(sd_model.Uniforms[0].counted);
     T_NULL(strstr(shader_src, "BZ_BONE_COUNT"));
     /* Slot 83 must stay 83: the old clamp redirected it to 63 with a 64-matrix palette. */
-    T_NOT_NULL(strstr(shader_src, "int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);"));
+    T_NOT_NULL(strstr(shader_src, "bone += u_bones[int(a_skin1[i]) + int(u_firstBoneLookupIndex)] * a_boneWeight1[i];"));
     T_NULL(strstr(shader_src, "#define BZ_USE_INSTANCING"));
 }
 
@@ -3761,9 +3789,9 @@ TEST(renderer_bones, instanced_shader_reads_palettes_from_the_instance_texture) 
     T_NOT_NULL(strstr(shader_src, "texelFetch(u_instances, ivec2(index & 1023, index >> 10), 0)"));
     T_NOT_NULL(strstr(shader_src, "int record = u_instanceBase + gl_InstanceID * 2;"));
     T_NOT_NULL(strstr(shader_src, "int palette = int(where.y) + int(u_firstBoneLookupIndex) * 3;"));
-    T_NOT_NULL(strstr(shader_src, "mat4 bone = instance_matrix(palette + int(a_skin1[i]) * 3);"));
+    T_NOT_NULL(strstr(shader_src, "bone += instance_matrix(palette + int(a_skin1[i]) * 3) * a_boneWeight1[i];"));
     /* The single-draw palette stays in the same source for the other variant. */
-    T_NOT_NULL(strstr(shader_src, "int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);"));
+    T_NOT_NULL(strstr(shader_src, "bone += u_bones[int(a_skin1[i]) + int(u_firstBoneLookupIndex)] * a_boneWeight1[i];"));
     T_NULL(strstr(shader_src, "a_instance"));
     T_EQ(BZ_INSTANCE_ROW_TEXELS, 1 << BZ_INSTANCE_ROW_SHIFT);
     T_EQ(BZ_INSTANCE_ROW_MASK, BZ_INSTANCE_ROW_TEXELS - 1);
