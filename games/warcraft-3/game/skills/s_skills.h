@@ -12,7 +12,6 @@ void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t w
 void T_DamageTick(edict_t *target, edict_t *source, float damage, bool answered); /* S_SpellTickDamage's, past the spell's own factors */
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
-#define CHAIN_LIGHTNING_BOLT_MS 2000 // ms of bolt art per link for Chain Lightning and related spells
 
 edict_t *S_SpellBeginAreaPresentation(edict_t *owner, uint32_t code, uint32_t level, vec2_t const *point);
 void S_SpellEndAreaPresentation(edict_t *owner);
@@ -507,6 +506,10 @@ BZ_ABILITY_PROC(CAbilityDevour);
 void devour_think(edict_t *thinker);
 void S_DevourUnitExit(edict_t *unit);
 bool S_DevourHasVictim(edict_t const *caster);
+edict_t *S_UnitHolder(edict_t const *unit);
+void S_CargoPublishLoaded(edict_t *unit, edict_t *holder);
+void S_CargoPublishStop(edict_t *unit);
+void S_CargoHolderGone(edict_t *transport);
 BZ_ABILITY_PROC(CAbilityRaiseDead);
 BZ_ABILITY_PROC(CAbilityExhumeCorpses);
 BZ_ABILITY_PROC(CAbilityGraveyard);

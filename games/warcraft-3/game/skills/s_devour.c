@@ -28,6 +28,18 @@ static edict_t *devour_find(edict_t const *unit, bool by_owner) {
     return NULL;
 }
 
+/* Who holds a swallowed unit, NULL for any other. */
+static edict_t *devour_holder(edict_t const *victim) {
+    edict_t *thinker = victim && (victim->aiflags & AI_DEVOURED) ? devour_find(victim, false) : NULL;
+    return thinker ? S_SpellChannelOwner(thinker) : NULL;
+}
+
+/* What IsUnitInTransport and IsUnitLoaded see: 1.29.2 counts Devour's stomach as a hold too (load-events.j). */
+edict_t *S_UnitHolder(edict_t const *unit) {
+    edict_t *transport = S_CargoTransportForUnit(unit);
+    return transport ? transport : devour_holder(unit);
+}
+
 bool S_DevourHasVictim(edict_t const *caster) {
     return caster && (caster->aiflags & AI_DEVOURING) && devour_find(caster, true);
 }
@@ -53,6 +65,8 @@ static void devour_stop(edict_t *thinker, bool release) {
             victim->s.flags &= ~EF_NOT_SELECTABLE;
             gi.LinkEntity(victim);
             if (victim->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
+            /* As S_CargoHolderGone's passengers: 1.29.2's Grunt got a stop from a killed and a removed Kodo. */
+            S_CargoPublishStop(victim);
         } else {
             /* A fully digested victim must not leave an invisible, raisable
              * corpse behind after its normal death/event lifecycle. */
@@ -131,7 +145,8 @@ static bool devour_level_counts(edict_t const *victim) {
 /* Fix (#3065): Dev1 counted for Neutral Hostile's units alone, and a caster without Devour Cargo swallowed a unit it had
  * no room for. 1.29.2 refuses level 6 creeps, naga and demons of any owner and takes a level 6 Mountain Giant of any
  * owner (devour-levels.j), and refuses every order of a Paladin given Devour alone (spell-order-targets.j). Its side
- * is the list's, `enemy,neutral`: a Neutral Passive Footman was refused and is swallowed there (spell-order-rest.j). */
+ * is the list's, `enemy,neutral`: a Neutral Passive Footman was refused and is swallowed there (spell-order-rest.j).
+ * A unit a script has paused is taken like any other (load-events.j). */
 static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
     float max_level;
     uint32_t level;
@@ -142,7 +157,7 @@ static bool devour_valid(edict_t *caster, edict_t *victim, uint32_t code) {
         unit_hasstatusstate(victim, WC3_STATUS_STATE_INVULNERABLE) ||
         (victim->s.renderfx & RF_HIDDEN) ||
         (victim->aiflags & (AI_DEVOURED | AI_SOUL_TRAPPED)) ||
-        G_UnitHasFlag(victim, UNIT_FLAG_PAUSED) || S_CargoTransportForUnit(victim) ||
+        S_CargoTransportForUnit(victim) ||
         S_DevourHasVictim(caster) || (caster->aiflags & AI_DEVOURING) || !devour_cargo(caster) ||
         G_UnitAbilityLevel(victim, ID_DEVOUR) || G_UnitAbilityLevel(victim, ID_CREEP_DEVOUR) ||
         !S_SpellAllowsTarget(code, caster, victim)) return false;
@@ -195,6 +210,7 @@ static bool devour_start(edict_t *caster, edict_t *victim, uint32_t code) {
     victim->selected = 0;
     G_InvalidateUnitShortcutsForUnit(victim);
     G_InvalidateCommands(G_GetPlayerClientByNumber(caster->s.player));
+    S_CargoPublishLoaded(victim, caster);
     return true;
 }
 

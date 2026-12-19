@@ -27,6 +27,7 @@
 #include "g_unitrow.h"
 #include "jass/jlex.h"
 #include "world/g_day_night.h"
+#include "world/lightning.h"
 #include "audio/volume_groups.h"
 #include "units/group_id.h"
 
@@ -1411,17 +1412,6 @@ typedef struct {
 
 
 
-/* Script lightning handle and endpoint/color state used by presentation serialization. */
-typedef struct glightning_s {
-    bool inuse;
-    lightningEffect_t state;
-    edict_t *source_entity;
-    uint32_t source_spawn_time;
-    edict_t *target_entity;
-    uint32_t target_spawn_time;
-    float script_color[4];
-} gLightning_t;
-
 #define WC3_TARGET_TINTS 8 // entries per player; 1.29.2 keeps 8 widget indicators (world UI +0x420), a ninth replaces the oldest
 
 /* One player's Smart flash on a destructable. Retail 1.29.2 tints the destructable's model with [TargetingColors]
@@ -1429,25 +1419,6 @@ typedef struct glightning_s {
  * that recipient only by G_WriteClientDatagram. Transient presentation, not in level_fields: a load or a new map
  * drops it. entity 0 is an empty slot; start is G_Time() in ms. */
 typedef struct { uint32_t entity, start; } targetTint_t;
-
-
-
-/* Generic game lightning creation inputs passed by JASS and ability helpers. */
-typedef struct lightningaddparams_s {
-    uint32_t effect_id;
-    vec3_t const *source, *target;
-    color32_t color;
-    uint32_t duration_ms;
-} lightningAddParams_t;
-
-
-
-/* Ability-specific lightning art/attachment request resolved through authored data. */
-typedef struct abilityLightningParams_s {
-    uint32_t ability_id, index;
-    edict_t const *source, *target;
-    uint32_t duration_ms;
-} abilityLightningParams_t;
 
 
 
@@ -2976,7 +2947,7 @@ typedef struct {
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
     uint64_t game_state_event_mask[MAX_EVENTS / 64]; /* derived slots for game-state-limit subscriptions */
     uint64_t variable_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterVariableEvent subscriptions */
-    uint64_t player_state_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterPlayerStateEvent */
+    uint64_t player_state_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterPlayerStateEvent and ...AllianceChange */
 } levelEvents_t;
 enum {
     WC3_FOG_STATE_MASKED = 1,  /* JASS FOG_OF_WAR_MASKED: unexplored */
@@ -4343,15 +4314,6 @@ void G_DestroyStatusEffectTarget(uint32_t status_id, edict_t *target);
 void G_DestroyEffect(edict_t *effect);
 void G_ReclaimFinishedEffects(void);
 uint32_t G_AbilityLightningId(uint32_t ability_id, uint32_t index);
-gLightning_t *G_LightningAdd(lightningAddParams_t const *params);
-bool G_LightningValid(gLightning_t const *effect);
-void G_LightningAttach(gLightning_t *effect, edict_t const *source, edict_t const *target);
-void G_LightningUpdateAttached(gLightning_t *effect);
-void G_LightningMove(gLightning_t *effect, vec3_t const *source, vec3_t const *target);
-void G_LightningColor(gLightning_t *effect, color32_t color);
-void G_LightningScriptColor(gLightning_t *effect, color32_t color, float const *precise);
-void G_LightningRemove(gLightning_t *effect);
-gLightning_t *G_SpawnAbilityLightning(abilityLightningParams_t const *params);
 edict_t *G_SpawnOwnedAbilityEffectTarget(edict_t *owner, uint32_t ability_id, wc3EffectType_t type, uint32_t index, edict_t *target, cstring_t attach_point);
 edict_t *G_SpawnOwnedAbilityEffectAtPoint(edict_t *owner, uint32_t ability_id, wc3EffectType_t type, uint32_t index, vec2_t const *point);
 void G_DestroyOwnedEffects(edict_t *owner);

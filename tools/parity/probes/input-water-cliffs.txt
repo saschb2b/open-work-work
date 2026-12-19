@@ -1,0 +1,6 @@
+# The script of input-water-cliffs.j at 1024x768: shallow water in front of cliffs on (4)LostTemple.
+wait 2; move 512 60
+console s1; wait 1.5; shot s01
+console s2; wait 1.5; shot s02
+console s3; wait 1.5; shot s03
+console s4; wait 1.5; shot s04

@@ -98,6 +98,7 @@ static handle_t calloc_test(long size) { return calloc(1, size); }
 #include "games/warcraft-3/renderer/mdx/r_mdx_render.c"
 #include "games/warcraft-3/renderer/r_weather.c"
 #include "games/warcraft-3/renderer/r_weather_cells.c"
+#include "games/warcraft-3/renderer/r_lightning.c"
 
 void R_RenderView(void) { drawn = tr.viewDef; drawn_frame = tr.viewDef.entities[0].frame; drawn_skin = tr.viewDef.entities[0].skin; drawn_skin_slot = tr.viewDef.entities[0].skin_slot; R_UpdateParticles(); }
 
@@ -108,6 +109,7 @@ void R_LoadTextureMipLevel(texture_t *tex, texMip_t const *mip) { (void)tex; (vo
 void R_LoadShaderState(shaderLoad_t const *load) { (void)load; }
 static texture_t weather_test_texture;
 texture_t *R_LoadTexture(cstring_t path) { (void)path; return &weather_test_texture; }
+void R_SetTextureWrap(texture_t const *texture, bool wrap_width, bool wrap_height) { (void)texture; (void)wrap_width; (void)wrap_height; }
 /* Flat ground unless a weather test tilts it along x. */
 static float weather_test_ground_slope;
 float R_GetHeightAtPoint(float x, float y) { (void)y; return weather_test_ground_slope * x; }
@@ -235,13 +237,14 @@ TEST(mdx_ui, full_particle_pool_uses_one_upload_and_standalone_draws_replace_it)
     R_DrawBillboardSprite(particle_textures, points, 7, COLOR32_WHITE);
     T_EQ(pcap.uploads, 2); T_EQ(pcap.first[1], 0); T_EQ(pcap.count[1], 6);
     ribbonDraw_t const ribbon = { .texture = particle_textures + 1, .points = points, .point_count = 3,
-        .width = 2, .texcoord_scale = 0.5f, .color = COLOR32_WHITE, .blend_mode = BLEND_MODE_ADD };
+        .half_width = 2, .color = COLOR32_WHITE, .blend_mode = BLEND_MODE_ADD };
     R_DrawRibbon(&ribbon);
     T_EQ(pcap.uploads, 3); T_EQ(pcap.first[2], 0); T_EQ(pcap.count[2], 12);
     T_EQ(pcap.textures[2], particle_textures[1].texid);
     particleVertex_t const *v = (particleVertex_t const *)pcap.drawn + MAX_PARTICLES * 6;
     T_FEQ(v->position.x, 1, 0.0001f); T_FEQ(v->size, 7, 0.0001f);
-    T_FEQ(v[6].tail.x, 1, 0.0001f); T_FEQ(v[12].tail.y, 2, 0.0001f);
+    T_FEQ(v[6].position.x, 1, 0.0001f); T_FEQ(v[16].position.y, 4, 0.0001f); T_FEQ(v[6].size, 0, 0);
+    T_FEQ(Vector3_distance(&v[8].position, &v[10].position), 4, 0.0001f);
     test_particles_reset();
 }
 
@@ -771,6 +774,7 @@ TEST(mdx_ui, portrait_camera_fov_spans_the_diagonal_of_its_rectangle) {
 #include "tests/test_mdx_ui_weather_blend.inc"
 #include "tests/test_mdx_ui_weather_size.inc"
 #include "tests/test_mdx_ui_weather_cells.inc"
+#include "tests/test_mdx_ui_lightning.inc"
 #include "tests/test_mdx_ui_weather_emitters.inc"
 #include "tests/test_mdx_ui_particle_priority.inc"
 #include "tests/test_mdx_ui_particle_draw_order.inc"

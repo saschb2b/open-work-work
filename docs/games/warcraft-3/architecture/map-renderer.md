@@ -11,8 +11,8 @@ R_RenderFogOfWar   → update fog-of-war render targets
 R_RenderShadowMap  → real-time shadows only: depth pass into RT_DEPTHMAP
                      (cliffs and models, from the DNC light)
 R_RenderView       → colour pass: ground + cliffs, then entities,
-                     then water color, low-priority particles, transparent MDX geosets,
-                     supported selection overlays + remaining particles
+                     then water color, shadows on the water, low-priority particles,
+                     transparent MDX geosets, selection rings + remaining particles
 ```
 
 `R_DrawWorld` opens the pose and instance caches in the shadow pass and draws only `CLIFF` casters.
@@ -65,8 +65,7 @@ to 7936, 8448 and 8960 respectively, then switch `SetWaterBaseColor` alpha from 
 At 1024×768 in TFT 1.29.2 the three streaks extend to the bed in both stages, even with
 Outland's black surface. A second model with stationary opaque Blend PRE2 squares at Z −102
 and +158 shows both rows, including the submerged squares. This separates water occlusion
-from emitter placement, tail length and particle age. The ground tint under zero-alpha water
-is a separate terrain colour calculation.
+from emitter placement, tail length and particle age.
 
 ## Ground Layers (`r_war3map_ground.c`)
 
@@ -177,18 +176,11 @@ The fixed Human03 and side-view NightElfX04 captures were inspected at these loc
 joins remain continuous without the reported black slits. The numerical regression remains the
 reproducible check; the diagnostic captures do not exercise the original campaign scripts.
 
-### Water Depth Tinting
+### Water Colour
 
-Ground tiles that sit under water are tinted darker the deeper they are. `GetTileDepth(waterlevel, height)` returns a value in [0.05, 1] that is stored in the vertex `color` channel and multiplied with the sampled texture colour in the fragment shader. The colour channels are additionally brightened toward white proportionally to depth to simulate water scattering:
+Ground tiles and cliffs keep their colour at any depth; [only the water in front of them colours them](../terrain-tiles-and-water.md#shadows-and-rings-on-water).
 
-The separate water-surface layer also consumes `viewDef.waterBaseColor`. WC3 `SetWaterBaseColor` publishes this runtime RGBA through the generic scene contract; `R_DrawTerrainSegment` assigns the multiplier only while drawing `MAPLAYERTYPE_WATER`, then restores neutral white so ground, cliffs and later default-shader users are unaffected. See [Water Base Color](../water-base-color.md).
-
-
-```c
-#define WATER(INDEX) MakeColor(color[INDEX],
-                               LerpNumber(color[INDEX], 1, 0.25f),
-                               LerpNumber(color[INDEX], 1, 0.5f), 1)
-```
+The water layer consumes `viewDef.waterBaseColor`. WC3 `SetWaterBaseColor` publishes this runtime RGBA through the generic scene contract; `R_DrawTerrainSegment` assigns the multiplier only while drawing `MAPLAYERTYPE_WATER`, then restores neutral white so ground, cliffs and later default-shader users are unaffected. See [Water Base Color](../water-base-color.md).
 
 ## Cliff Layers (`r_war3map_cliffs.c`)
 
@@ -543,7 +535,7 @@ and cliff choices before the next map is registered; texture storage remains own
 | `games/warcraft-3/renderer/w3m/r_war3map_ground.c` | Ground and ramp tile geometry, splat rendering, height/normal queries |
 | `games/warcraft-3/renderer/w3m/r_war3map_cliffs.c` | Cliff model loading, vertex baking, height snapping |
 | `games/warcraft-3/renderer/w3m/r_war3map_water.c` | Water tile geometry and opacity |
-| `games/warcraft-3/renderer/w3m/r_war3map_utils.c` | Shared helpers: `GetTile`, `SetTileUV`, `GetTileDepth`, vertex accessors |
+| `games/warcraft-3/renderer/w3m/r_war3map_utils.c` | Shared helpers: `GetTile`, `SetTileUV`, `R_WaterTileCorners`, vertex accessors |
 | `renderer/r_fogofwar.c` | Fog-of-war render targets and ray-cast sight shader |
 | `renderer/r_main.c` | `R_SetupGL`, `R_RenderView`, `R_RenderFrame` |
 | `renderer/r_shadow.c` | `r_unit_shadows`, `R_RenderShadowMap`, light-box fit, depth target |

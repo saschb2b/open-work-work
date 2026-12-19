@@ -25,20 +25,6 @@ vec2_t GetWar3MapPosition(war3map_t const *war3Map, float x, float y) {
     return point;
 }
 
-float GetTileDepth(float waterlevel, float height) {
-    float const opacity = MIN(0.95, (waterlevel - height) / 250.0f);
-    return 1 - MAX(0, opacity);
-}
-
-struct color32 MakeColor(float r, float g, float b, float a) {
-    return (struct color32) {
-        .r = r * 255,
-        .g = g * 255,
-        .b = b * 255,
-        .a = a * 255,
-    };
-}
-
 /* Water.slk colors interpolate across two depth bands; depth is in tiles below the water surface.
  * Band edges follow HiveWE/Warsmash: shallow from 10/128 to 64/128, deep from 64/128 to 72/128. */
 color32_t R_WaterDepthColor(wc3WaterStyle_t const *style, float depth) {
@@ -156,4 +142,17 @@ uint32_t IsTileWater(war3mapVertex_t const *vertices) {
         bIsWater |= vertices[index].water;
     }
     return bIsWater;
+}
+
+/* The surface over a cell that has water: its corners SW, SE, NE and NW, and the water's colour and opacity at each. The
+ * water and the shadows on it (R_DrawSplatsOnWater) share them. */
+void R_WaterTileCorners(war3map_t const *map, uint32_t x, uint32_t y, vec3_t pos[4], color32_t color[4]) {
+    wc3WaterStyle_t const *style = R_WaterStyle();
+    FOR_LOOP(i, 4) {
+        uint32_t const cx = x + (i == 1 || i == 2), cy = y + (i > 1);
+        war3mapVertex_t const *vertex = GetWar3MapVertex(map, cx, cy);
+        float const level = GetWar3MapVertexWaterLevel(vertex);
+        pos[i] = (vec3_t){ map->center.x + cx * TILE_SIZE, map->center.y + cy * TILE_SIZE, level };
+        color[i] = R_WaterCornerColor(style, vertex, (level - GetWar3MapVertexHeight(vertex)) / TILE_SIZE);
+    }
 }

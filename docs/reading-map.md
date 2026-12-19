@@ -152,6 +152,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 triggered dialogue, gameplay/cinematic presentation split, message and transmission lifetimes | [docs/games/warcraft-3/triggered-dialogue.md](games/warcraft-3/triggered-dialogue.md) |
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |
+| WC3 lightning bolts: `LightningData.slk`, shape, texture run, ends, life and fade of every spell's bolt, Lightning Attack, `AddLightning` | [docs/games/warcraft-3/lightning.md](games/warcraft-3/lightning.md) |
 | WC3 weather emitters: retail's 512-unit cells, categories, rate split, the traced addresses | [docs/games/warcraft-3/weather-cells.md](games/warcraft-3/weather-cells.md) |
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
@@ -175,6 +176,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 look of an open shop: sold-out, locked and customerless wares, count box, the Hero's dimmed items (1.29.2 measured) | [docs/games/warcraft-3/shop-looks.md](games/warcraft-3/shop-looks.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
 | WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin), measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
+| WC3 load events (`EVENT_UNIT_LOADED`), alliance change event, events 1.29.2 never raises | [docs/games/warcraft-3/load-events.md](games/warcraft-3/load-events.md) |
 | WC3 gold/lumber gain transactions and world-space `+N` presentation | [docs/games/warcraft-3/resource-gain-text.md](games/warcraft-3/resource-gain-text.md) |
 | WC3 Human Call to Arms, Peasant/Militia pairing, timed in-place transform, Back to Work | [docs/games/warcraft-3/call-to-arms-and-militia.md](games/warcraft-3/call-to-arms-and-militia.md) |
 | WC3 Polymorph (`Aply`), Ply1-Ply5 data, reversible morph presentation, dispel/JASS/save behavior | [docs/games/warcraft-3/polymorph.md](games/warcraft-3/polymorph.md) |

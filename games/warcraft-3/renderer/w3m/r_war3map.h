@@ -86,6 +86,10 @@ void R_W3OpenTilesetArchive(uint8_t tileset);
 wc3WaterStyle_t const *R_WaterStyle(void);
 color32_t R_WaterDepthColor(wc3WaterStyle_t const *style, float depth);
 color32_t R_WaterCornerColor(wc3WaterStyle_t const *style, war3mapVertex_t const *vertex, float depth);
+void R_WaterTileCorners(war3map_t const *map, uint32_t x, uint32_t y, vec3_t pos[4], color32_t color[4]);
+void R_LaySplatOnWater(rectSplatParams_t const *params);
+void R_DrawSplatsOnWater(void);
+void R_ResetWaterSplats(void);
 void R_UpdateBlightLayer(void);
 void R_InvalidateBlightLayer(void);
 void R_DrawBlightLayer(void);
@@ -100,8 +104,6 @@ float R_W3TerrainOffsetAtPoint(float x, float y);
 extern bool w3_terrain_offsets_active;
 
 vec2_t GetWar3MapPosition(war3map_t const *war3Map, float x, float y);
-float GetTileDepth(float waterlevel, float height);
-struct color32 MakeColor(float r, float g, float b, float a);
 war3mapVertex_t const *GetWar3MapVertex(war3map_t const *terrain, uint32_t x, uint32_t y);
 uint32_t GetTile(war3mapVertex_t const *mv, uint32_t ground);
 float GetWar3MapVertexHeight(war3mapVertex_t const *vert);
@@ -111,6 +113,12 @@ void SetTileUV(war3mapVertex_t const *mv, uint32_t tile, vertex_t *vertices, tex
 uint32_t GetTileRamps(war3mapVertex_t const *vertices);
 uint32_t IsTileCliff(war3mapVertex_t const *vertices);
 uint32_t IsTileWater(war3mapVertex_t const *vertices);
+
+/* Water draws over a cell when one of its corners has the flag. */
+static inline bool R_CellHasWater(war3map_t const *map, uint32_t x, uint32_t y) {
+    return GetWar3MapVertex(map, x, y)->water || GetWar3MapVertex(map, x + 1, y)->water ||
+        GetWar3MapVertex(map, x, y + 1)->water || GetWar3MapVertex(map, x + 1, y + 1)->water;
+}
 
 /* Retail checks SW,SE,NW,NE, then an X-major 5x5 neighbourhood. A fixed slot turns Undead04 grass into dirt. */
 static inline uint32_t R_CliffTexture(war3map_t const *map, int x, int y) {

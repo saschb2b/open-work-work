@@ -1,0 +1,25 @@
+# The script of input-lightning-spells.j at 1024x768: the bolts with --shots, their times with a recording.
+wait 1; move 1000 700
+console s1; wait 1.3; wait 0.1; shot a1; wait 0.1; shot a2; wait 0.1; shot a3; wait 2.5
+console s2; wait 1.3; wait 0.1; shot b1; wait 0.1; shot b2; wait 0.1; shot b3; wait 2.5
+console s3; wait 1.3; wait 0.1; shot c1; wait 0.1; shot c2; wait 0.1; shot c3; wait 2.5
+console s4; wait 1.3; wait 0.1; shot d1; wait 0.1; shot d2; wait 0.1; shot d3; wait 2.5
+console s5; wait 1.3; wait 0.1; shot e1; wait 0.1; shot e2; wait 0.1; shot e3; wait 2.5
+console s6; wait 1.3; wait 0.1; shot f1; wait 0.1; shot f2; wait 0.1; shot f3; wait 4
+console s7; wait 1.3; wait 0.1; shot g1; wait 0.1; shot g2; wait 0.1; shot g3; wait 4
+console s8; wait 1.3; wait 0.1; shot h1; wait 0.1; shot h2; wait 0.1; shot h3; wait 2.5
+console s9; wait 1.3; wait 0.1; shot i1; wait 0.1; shot i2; wait 0.1; shot i3; wait 4
+console s10; wait 1.3; wait 0.1; shot j1; wait 0.1; shot j2; wait 0.1; shot j3; wait 2.5
+console s11; wait 1.3; wait 0.1; shot k1; wait 0.1; shot k2; wait 0.1; shot k3; wait 4
+console s12; wait 1.3; wait 0.1; shot l1; wait 0.1; shot l2; wait 0.1; shot l3; wait 0.5
+console s21; wait 1.3; wait 0.1; shot ta1; wait 0.1; shot ta2; wait 0.1; shot ta3; wait 2.5
+console s22; wait 1.3; wait 0.1; shot tb1; wait 0.1; shot tb2; wait 0.1; shot tb3; wait 2.5
+console s23; wait 1.3; wait 0.1; shot tc1; wait 0.1; shot tc2; wait 0.1; shot tc3; wait 2.5
+console s24; wait 1.3; wait 0.1; shot td1; wait 0.1; shot td2; wait 0.1; shot td3; wait 2.5
+console s25; wait 1.3; wait 0.1; shot te1; wait 0.1; shot te2; wait 0.1; shot te3; wait 2.5
+console s26; wait 1.3; wait 0.1; shot tf1; wait 0.1; shot tf2; wait 0.1; shot tf3; wait 4
+console s27; wait 1.3; wait 0.1; shot tg1; wait 0.1; shot tg2; wait 0.1; shot tg3; wait 4
+console s28; wait 1.3; wait 0.1; shot th1; wait 0.1; shot th2; wait 0.1; shot th3; wait 2.5
+console s29; wait 1.3; wait 0.1; shot ti1; wait 0.1; shot ti2; wait 0.1; shot ti3; wait 4
+console s30; wait 1.3; wait 0.1; shot tj1; wait 0.1; shot tj2; wait 0.1; shot tj3; wait 2.5
+console s31; wait 1.3; wait 0.1; shot tk1; wait 0.1; shot tk2; wait 0.1; shot tk3; wait 4

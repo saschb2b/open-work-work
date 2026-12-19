@@ -1650,7 +1650,9 @@ BZ_ABILITY_PROC(CAbilitySleep) {
     return CAbilitySimpleSpell(ent, msg, call);
 }
 
-/* Neutral direct-damage bolt; unlike Fire Bolt it has no authored stun. */
+/* Neutral direct-damage bolt; unlike Fire Bolt it has no authored stun. Fix (#3165): the damage is DataC ("Nfd3", 500).
+ * Ours dealt DataA, the graphic's delay of 0.25 s, which is no damage at all, and drew no bolt. 1.29.2's keeps its full
+ * brightness for DataB ("Nfd2", 1 s; input-lightning-spells.j). */
 BZ_ABILITY_PROC(CAbilityFingerOfDeath) {
     if (msg == A_VALIDATE)
         return call && call->target && call->target->entity &&
@@ -1658,7 +1660,11 @@ BZ_ABILITY_PROC(CAbilityFingerOfDeath) {
             !S_SharesSpells(ent, call->target->entity);
     if (msg == A_EXECUTE && call && call->item && call->target && call->target->entity) {
         uint32_t level = S_SpellLevel(ent, call->item->code);
-        S_SpellDamage(call->target->entity, ent, (int)S_SpellData(call->item->code, level, 1));
+        G_SpawnAbilityLightning(&(abilityLightningParams_t){
+            .ability_id = call->item->code, .source = ent, .target = call->target->entity,
+            .duration_ms = G_LightningMs(S_SpellData(call->item->code, level, 2)),
+        });
+        S_SpellDamage(call->target->entity, ent, (int)S_SpellData(call->item->code, level, 3));
         G_SpawnAbilityEffectTarget(call->item->code, WC3_EFFECT_TARGET, 0, call->target->entity, NULL, true);
         return true;
     }
@@ -1735,8 +1741,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityForkedLightning) {
         edict_t *target = targets[i];
         G_SpawnAbilityLightning(&(abilityLightningParams_t){
             .ability_id = spell->code, .index = 0,
-            .source = caster, .target = target,
-            .duration_ms = CHAIN_LIGHTNING_BOLT_MS,
+            .source = caster, .target = target, /* 1.29.2 cuts it off at Dur (0.7 s), before it has faded (#3165) */
+            .duration_ms = G_LightningMs(S_SpellDuration(spell->code, level, false)), .fade_ms = LIGHTNING_FADE_MS,
         });
         S_SpellDamage(target, caster, (int)MAX(1.0f, S_SpellData(spell->code, level, 1)));
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_SPECIAL, 0, target, NULL, true);
@@ -1988,6 +1994,8 @@ BZ_ABILITY_PROC(CAbilityDoom) {
     }
     return CAbilitySimpleSpell(ent, msg, call);
 }
+#define HEALING_WAVE_BOLT_MS 2000 // ms a bolt lasts and fades in 1.29.2, twice Chain Lightning's (#3165)
+
 /* Name=Healing Wave
  * Ubertip="Heals a target friendly unit and bounces to nearby friendlies, healing less each jump."
  */
@@ -1999,8 +2007,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityHealingWave) {
         if (!current || !S_SpellIsAliveTarget(current) || !S_SpellIsFriend(caster, current)) break;
         G_SpawnAbilityLightning(&(abilityLightningParams_t){
             .ability_id = spell->code, .index = i ? 1 : 0,
-            .source = source, .target = current,
-            .duration_ms = CHAIN_LIGHTNING_BOLT_MS,
+            .source = source, .target = current, .linked = i > 0,
+            .duration_ms = HEALING_WAVE_BOLT_MS, .fade_ms = HEALING_WAVE_BOLT_MS,
         });
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, current, NULL, true);
         S_SpellHeal(current, amount); visited[i] = current; amount *= 1.0f - loss;

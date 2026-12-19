@@ -16,11 +16,6 @@ typedef struct particle_vertex {
     uint8_t axis[2];
 } particleVertex_t;
 
-typedef enum {
-    PARTICLE_UV_BILLBOARD,
-    PARTICLE_UV_RIBBON,
-} PARTICLEUVORDER;
-
 typedef struct particlequad_s {
     vec3_t const *point, *tail, *quad_right, *quad_up;
     float u0, v0, u1, v1;
@@ -322,14 +317,10 @@ static const shader_desc_t sd_particle = {
 };
 #undef SHADER_TYPE
 
-/* Emit one billboard or ribbon quad from a shared vertex-order table, stamping its batch texture slot. */
-static particleVertex_t *R_AddParticleQuadSlot(particleVertex_t *buffer, particleQuad_t const *quad,
-                                               PARTICLEUVORDER order, float tex_slot) {
+/* Emit one billboard, tail or flat quad in the batch's first texture slot. */
+static particleVertex_t *R_AddParticleQuad(particleVertex_t *buffer, particleQuad_t const *quad) {
     static uint8_t const axis[NUM_PARTICLE_VERTICES][2] = {{0,0}, {255,0}, {255,255}, {255,255}, {0,255}, {0,0}};
-    static uint8_t const uv_index[2][NUM_PARTICLE_VERTICES][2] = {
-        {{0,1}, {2,1}, {2,3}, {2,3}, {0,3}, {0,1}},
-        {{0,3}, {0,1}, {2,1}, {2,1}, {2,3}, {0,3}},
-    };
+    static uint8_t const uv_index[NUM_PARTICLE_VERTICES][2] = {{0,1}, {2,1}, {2,3}, {2,3}, {0,3}, {0,1}};
     float const uv[4] = {quad->u0, quad->v0, quad->u1, quad->v1};
     particleVertex_t base = {
         .position = *quad->point,
@@ -338,23 +329,16 @@ static particleVertex_t *R_AddParticleQuadSlot(particleVertex_t *buffer, particl
         .tail = quad->tail ? *quad->tail : (vec3_t){0},
         .quadRight = quad->quad_right ? *quad->quad_right : (vec3_t){0},
         .quadUp = quad->quad_up ? *quad->quad_up : (vec3_t){0},
-        .uv = { 0.0f, 0.0f, tex_slot },
     };
-    uint8_t const (*uv_ord)[2] = uv_index[order];
 
     FOR_LOOP(i, NUM_PARTICLE_VERTICES) {
-        base.uv[0] = uv[uv_ord[i][0]];
-        base.uv[1] = uv[uv_ord[i][1]];
+        base.uv[0] = uv[uv_index[i][0]];
+        base.uv[1] = uv[uv_index[i][1]];
         base.axis[0] = axis[i][0];
         base.axis[1] = axis[i][1];
         *buffer++ = base;
     }
     return buffer;
-}
-
-static particleVertex_t *R_AddParticleQuad(particleVertex_t *buffer,
-                                           particleQuad_t const *quad, PARTICLEUVORDER order) {
-    return R_AddParticleQuadSlot(buffer, quad, order, 0.0f);
 }
 
 particleVertex_t *R_AddParticle(particleVertex_t *buffer,
@@ -373,7 +357,7 @@ particleVertex_t *R_AddParticle(particleVertex_t *buffer,
         .u1 = BYTE2FLOAT(uv[2]), .v1 = BYTE2FLOAT(uv[3]),
         .color = color, .size = size,
     };
-    return R_AddParticleQuad(buffer, &quad, PARTICLE_UV_BILLBOARD);
+    return R_AddParticleQuad(buffer, &quad);
 }
 
 /* The order groups draw in: a lower authored priority first, as BloodElfBall's FireBack (-10) and FireFront (100) name it
@@ -800,38 +784,55 @@ void R_DrawBillboardSprite(texture_t const *texture, vec3_t const *origin, float
     R_SetAlphaKeyState(false);
 }
 
-/* Generic camera-facing textured polyline.  The particle shader expands each
- * segment into a camera-facing quad, while continuous U coordinates allow
- * tiled textures to move along the complete strip. */
-void R_DrawRibbon(ribbonDraw_t const *draw) {
-    mat4_t matrix;
-    particleVertex_t *pv = particles_resources.vertices;
-    GLboolean depth_enabled;
-    float distance = 0.0f;
-    ribbonDraw_t actual;
+/* The offset from a ribbon's line to its edge at one point: across the sum of the directions of the segments that meet
+ * there, as wide as anywhere else, and turned to the eye. Nothing at the two ends. */
+static vec3_t R_RibbonSide(ribbonDraw_t const *draw, uint32_t point, vec3_t const *eye) {
+    vec3_t const *at = draw->points + point;
+    vec3_t before, after, along, view, side;
+    if (!point || point + 1 == draw->point_count) return (vec3_t){ 0 };
+    before = Vector3_sub(at, at - 1), after = Vector3_sub(at + 1, at);
+    Vector3_normalize(&before); Vector3_normalize(&after);
+    along = Vector3_add(&before, &after), view = Vector3_sub(eye, at);
+    side = Vector3_cross(&along, &view);
+    Vector3_normalize(&side);
+    return Vector3_scale(&side, draw->half_width);
+}
 
-    if (!draw || !draw->points || draw->point_count < 2 || draw->width <= 0.0f) return;
-    if (!draw->texture) { actual = *draw; actual.texture = particles_resources.texture; draw = &actual; }
-    Matrix4_identity(&matrix);
-    depth_enabled = glIsEnabled(GL_DEPTH_TEST);
-    if (!draw->depth_test && depth_enabled) R_Call(glDisable, GL_DEPTH_TEST);
+/* Write a ribbon's quads, two triangles a segment that share their edge with the next segment's. The particle shader
+ * leaves a vertex without a size where it is. Fix (#3165): each segment was a quad of its own, which gaped and doubled
+ * at the bends, and ended as wide as it began. 1.29.2's strips (input-lightning-bolts.j) join along one edge. The top of
+ * the texture lies on the left as seen from the first point, and its middle on both end points, so it runs straight
+ * into them. */
+static particleVertex_t *R_AddRibbon(particleVertex_t *pv, ribbonDraw_t const *draw, vec3_t const *eye) {
+    particleVertex_t const *limit = particles_resources.vertices + MAX_PARTICLES * NUM_PARTICLE_VERTICES;
+    float const step = 1.0f / (float)(draw->point_count - 1);
+    vec3_t side = { 0 };
     FOR_LOOP(i, draw->point_count - 1) {
-        vec3_t tail = Vector3_sub(draw->points + i + 1, draw->points + i);
-        float length = Vector3_len(&tail);
-        if (length <= 0.001f) continue;
-        if (pv + NUM_PARTICLE_VERTICES > particles_resources.vertices + MAX_PARTICLES * NUM_PARTICLE_VERTICES) break;
-        particleQuad_t const quad = {
-            .point = draw->points + i + 1, .tail = &tail,
-            .u0 = draw->texcoord_phase + distance * draw->texcoord_scale,
-            .v0 = 0.0f,
-            .u1 = draw->texcoord_phase + (distance + length) * draw->texcoord_scale,
-            .v1 = 1.0f,
-            .color = draw->color, .size = draw->width,
-        };
-        pv = R_AddParticleQuad(pv, &quad, PARTICLE_UV_RIBBON);
-        distance += length;
+        static uint8_t const corner[NUM_PARTICLE_VERTICES][2] = { {0,0}, {0,1}, {1,1}, {1,1}, {1,0}, {0,0} }; /* point, edge */
+        vec3_t const next = R_RibbonSide(draw, i + 1, eye);
+        if (pv + NUM_PARTICLE_VERTICES > limit) break;
+        FOR_LOOP(k, NUM_PARTICLE_VERTICES) {
+            uint32_t const point = i + corner[k][0], edge = corner[k][1];
+            bool const tip = !point || point + 1 == draw->point_count;
+            *pv++ = (particleVertex_t){
+                .position = Vector3_mad(draw->points + point, edge ? -1.0f : 1.0f, corner[k][0] ? &next : &side),
+                .color = draw->color,
+                .uv = { draw->texcoord + (float)point * step, tip ? 0.5f : edge ? 0.0f : 1.0f, 0.0f },
+            };
+        }
+        side = next;
     }
-    if (pv != particles_resources.vertices) R_FlushParticles(draw->texture, &matrix, pv, draw->blend_mode);
+    return pv;
+}
+
+void R_DrawRibbon(ribbonDraw_t const *draw) {
+    GLboolean const depth_enabled = glIsEnabled(GL_DEPTH_TEST);
+    mat4_t matrix;
+
+    if (draw->point_count < 2 || draw->half_width <= 0.0f) return;
+    Matrix4_identity(&matrix);
+    if (!draw->depth_test && depth_enabled) R_Call(glDisable, GL_DEPTH_TEST);
+    R_FlushParticles(draw->texture, &matrix, R_AddRibbon(particles_resources.vertices, draw, &tr.scene.eye), draw->blend_mode);
     if (!draw->depth_test && depth_enabled) R_Call(glEnable, GL_DEPTH_TEST);
     R_SetAlphaKeyState(false);
 }
