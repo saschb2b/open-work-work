@@ -36,7 +36,9 @@ static char const alct_script[] =
     "  call alct_set(2, 1, alct_passive, true)\n"
     "  call alct_set(1, 0, alct_passive, true)\n"
     "  call alct_set(1, 2, alct_vision, true)\n"
-    "  call BJassAssert(alct_log == \"ran on|back|back|ran|back|back|ran|back|back|\", alct_log)\n"
+    "  call TriggerRegisterPlayerAllianceChange(t, Player(1), alct_vision)\n"
+    "  call alct_set(1, 1, alct_vision, true)\n"
+    "  call BJassAssert(alct_log == \"ran on|back|back|ran|back|back|ran|back|back|back|\", alct_log)\n"
     "endfunction\n";
 
 TEST(wc3_alliance_change, the_trigger_runs_inside_the_native_for_the_players_own_setting) {

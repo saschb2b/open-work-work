@@ -34,8 +34,10 @@ Devour's `UNIT_FLAG_PAUSED` refusal was wrong: 1.29.2 swallows a unit that a scr
 
 `TriggerRegisterPlayerAllianceChange(t, player, setting)` runs its trigger inside `SetPlayerAlliance`, before the native
 returns, when that player's setting toward any other player really changes. Setting the value it already has raises
-nothing, nor does the other player's setting or another kind of setting. `GetTriggerPlayer` is null, and the trigger
-registered last runs first. The registration used to be refused. Probe: `tools/parity/probes/alliance-change.j`.
+nothing, nor does the other player's setting, another kind of setting or a player's setting toward itself.
+`GetTriggerPlayer` is null, and the trigger registered last runs first. The registration used to be refused.
+`TriggerRegisterPlayerEvent(EVENT_PLAYER_ALLIANCE_CHANGED)` hears `ALLIANCE_PASSIVE` alone. Probe:
+`tools/parity/probes/alliance-change.j`.
 
 ## Events 1.29.2 did not raise either
 

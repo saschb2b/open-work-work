@@ -919,7 +919,9 @@ void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE 
             G_InvalidateCommands(game.clients + i);
         }
     }
-    if (before != level.alliances[p1->number][p2->number]) G_RunAllianceEventsNow(p1->number, type);
+    /* A player's setting toward itself raised nothing in 1.29.2 (alliance-change.j). */
+    if (p1->number != p2->number && before != level.alliances[p1->number][p2->number])
+        G_RunAllianceEventsNow(p1->number, type);
 }
 
 bool G_GetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE type) {
