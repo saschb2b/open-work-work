@@ -1037,7 +1037,6 @@ static void InitConstants(void) {
     /* BZ_HARDCODED_DATA_FALLBACK: stock WC3 follow distances. These are
      * distinct from AcquireRange; map Misc overrides remain authoritative. */
     InitMiscValueDefault("FollowRange", &game.constants.followRange, 300.0f);
-    InitMiscValueDefault("StructureFollowRange", &game.constants.structureFollowRange, 100.0f);
     /* Stock WC3 Units\MiscData.txt values. war3mapMisc.txt remains authoritative. */
     InitMiscValueDefault("AttackNotifyDelay", &game.constants.attackNotifyDelay, 30.0f);
     InitMiscValueDefault("AttackNotifyRange", &game.constants.attackNotifyRange, 1250.0f);

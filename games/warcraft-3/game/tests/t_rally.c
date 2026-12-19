@@ -179,7 +179,6 @@ TEST(wc3_rally, default_self_target_does_not_issue_order_to_trained_unit) {
 
 TEST(wc3_rally, explicit_smart_order_stops_at_building_footprint) {
     enum { W = 8, H = 8 };
-    float const old_structure = game.constants.structureFollowRange;
     size_t const pathtex_size = sizeof(pathTex_t) + W * H * sizeof(color32_t);
     pathTex_t *pathtex;
     edict_t *producer, *trained;
@@ -197,7 +196,6 @@ TEST(wc3_rally, explicit_smart_order_stops_at_building_footprint) {
     producer->collision = 128.0f;
     trained->collision = 16.0f;
     trained->stand = unit_stand;
-    game.constants.structureFollowRange = 100.0f;
 
     pathtex = gi.MemAlloc(pathtex_size);
     T_NOT_NULL(pathtex);
@@ -213,8 +211,7 @@ TEST(wc3_rally, explicit_smart_order_stops_at_building_footprint) {
     trained->s.origin.x = exit.x;
     trained->s.origin.y = exit.y;
     T_ASSERT(CM_PointIsPathableForRadius(&exit, trained->collision));
-    T_ASSERT(CM_DistanceToPathingFootprint(producer, &exit) <
-             game.constants.structureFollowRange);
+    T_ASSERT(G_FootprintTouches(producer, &exit, trained->collision));
     T_ASSERT(Vector2_distance(&producer->s.origin2, &exit) >
              G_FollowStopRange(trained, producer));
 
@@ -231,7 +228,6 @@ TEST(wc3_rally, explicit_smart_order_stops_at_building_footprint) {
     producer->pathtex = NULL;
     gi.MemFree(pathtex);
     CM_BakeStaticObstacles();
-    game.constants.structureFollowRange = old_structure;
 }
 
 TEST(wc3_rally, setrally_and_smart_store_point_and_widget_targets) {
