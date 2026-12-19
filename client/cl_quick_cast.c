@@ -13,6 +13,14 @@
 
 static int quick_key; /* the hotkey whose press went as a Quick Cast, until it is let go; 0 none */
 
+/* The entity a click at (x, y) takes. 1.29.2's Gather takes the tree though a unit behind it is marked (#3088). */
+bool CL_TraceClick(float x, float y, uint32_t *number) {
+    cl.viewDef.trace_scenery = (cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_SCENERY) != 0;
+    bool const hit = re.TraceEntity(&cl.viewDef, x, y, number);
+    cl.viewDef.trace_scenery = false;
+    return hit;
+}
+
 /* The cursor's "<entity> <x> <y>", traced as a world click traces it (CL_InputModeSelect). */
 static cstring_t CL_QuickCastTarget(void) {
     static char text[48];
@@ -21,7 +29,7 @@ static cstring_t CL_QuickCastTarget(void) {
     uint32_t number = 0;
     vec3_t point;
     char ent[16] = "-";
-    if (world && re.TraceEntity(&cl.viewDef, x, y, &number)) snprintf(ent, sizeof(ent), "%u", (unsigned)number);
+    if (world && CL_TraceClick(x, y, &number)) snprintf(ent, sizeof(ent), "%u", (unsigned)number);
     if (world && re.TraceLocation(&cl.viewDef, x, y, &point))
         snprintf(text, sizeof(text), "%s %d %d", ent, (int)point.x, (int)point.y);
     else

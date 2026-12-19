@@ -44,6 +44,28 @@ Presentation-only JASS `effect` handles are deliberately outside this widget-sel
 
 `renderer/r_trace.c:R_TraceEntity()` asks the active game renderer (`R_TraceModel()`) for each selectable entity's world-ray intersection and tier (`traceHitTier_t`), and picks the highest tier first (`R_TRACE_HIT_MESH` above `R_TRACE_HIT_VOLUME`), breaking ties within the same tier by nearest distance from the ray origin. Hover highlight, left-click selection, right-click Smart orders, and quick-cast targeting (`client/cl_input.c`, `client/cl_quick_cast.c`) all share `R_TraceEntity()`.
 
+#### Through a tree
+
+A tree does not shield what stands behind it ([#3088](https://github.com/saschb2b/open-work-work/issues/3088)).
+1.29.2, with the pointer on a tree's crown (`tools/parity/probes/input-behind-tree.j`):
+
+| Behind the crown | Hover | Left click | Right click, or Attack and a click |
+|---|---|---|---|
+| own or enemy unit | marks the unit | selects it | `smart` or `attack` on the unit |
+| item | shows its name | selects it | `smart` on the item |
+| nothing | nothing | keeps the selection | a worker chops the tree, others walk to the ground |
+
+With Gather armed the pointer still marks the unit, but the click takes the tree (s17 and s18).
+
+`V_AddClientEntity` sets `renderEntity_t.pointed` for what the pointer marks (`CL_EntityAllowsWorldHover`: units, items,
+barrels and gates), and `R_TraceEntity()` takes those before any scenery, whatever the tier and the distance. For a
+command that takes trees (`G_CommandTakesTrees`: Gather, or an ability whose targets name `tree`) the game sets
+`CURSOR_INPUT_SCENERY` in the cursor's player stat, and `CL_TraceClick` then takes the nearest hit of all. Before, the
+crown's mesh took every click. Open: a Quick Cast of Eat Tree on a crown with a unit behind it takes the unit, as the
+game only arms the spell once the key has arrived.
+
+Tests: `renderer_view.trace_entity_*`, `client_screen.a_click_stops_at_scenery_*`, `wc3_cursor.gather_*`.
+
 #### Measured in 1.29.2
 
 Live click/hover probes against Warcraft III 1.29.2 and disassembly of `Warcraft III.exe` (`0x60fa40` -> `0x60e770` -> `0x877730` -> `0x966060` -> `0x919840`, tie-breaker `0x60e0f0`, `ReadCLID` `0x90c354`, `IntersectCLID` `0x918520`) establish the exact single-click world picking contract implemented in `games/warcraft-3/renderer/mdx/r_mdx_trace.c`:

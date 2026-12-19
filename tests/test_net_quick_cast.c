@@ -107,3 +107,26 @@ TEST(client_screen, quick_cast_hotkey_always_carries_the_cursor_target) {
     test_client_stubs_set_cvar("cl_quick_cast", "0");
     re.TraceEntity = NULL, re.TraceLocation = NULL;
 }
+
+static bool qct_scenery;
+
+static bool qct_trace_scenery(viewDef_t const *view, float x, float y, uint32_t *number) {
+    (void)x, (void)y;
+    qct_scenery = view->trace_scenery;
+    *number = 42;
+    return true;
+}
+
+/* A unit behind a tree takes the click, but not from a command that takes trees (#3088). */
+TEST(client_screen, a_click_stops_at_scenery_only_for_a_command_that_takes_it) {
+    uint32_t number = 0, *flags = &cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS];
+    test_client_stubs_init();
+    re.TraceEntity = qct_trace_scenery;
+    *flags = CURSOR_INPUT_MINIMAP_POINT;
+    T_ASSERT(CL_TraceClick(700, 500, &number) && number == 42 && !qct_scenery);
+    *flags |= CURSOR_INPUT_SCENERY;
+    T_ASSERT(CL_TraceClick(700, 500, &number) && qct_scenery);
+    T_ASSERT(!cl.viewDef.trace_scenery); /* the pointer's own trace still marks the unit */
+    *flags = 0;
+    re.TraceEntity = NULL;
+}
