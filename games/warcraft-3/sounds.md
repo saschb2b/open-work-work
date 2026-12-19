@@ -491,6 +491,13 @@ The four-instance filename cap has a separate oldest-preemption rule.
 user preemption, without bypassing an incoming duplicate check. A sample that
 ends exactly at a mix-block boundary releases its channel in that callback.
 
+Snapshot loops count toward none of these limits and give up a slot when none is free. They used to count, so
+24 ambient loops in earshot refused every policy sound: campaign lines (`DialogSounds.slk` rows have no priority
+and no Channel), unit replies, combat hits. In `NightElfX01` (German 1.29.2 data) 19 loops were in range at the
+opening and 24 at the cutscene two minutes in, where `S01WatcherTwo18.mp3` and `S01Maiev19.mp3` showed their
+subtitles and stayed silent (#2913). The localized archives hold the speech under the English paths: of the
+table's 2438 rows, 7 name a file that is not there.
+
 The player-wide response lock has been removed. Owner response packets now carry
 an opaque request ID, and the mixer returns reliable `sound_event user request
 event` receipts. `SOUND_ACCEPTED` commits the What/Pissed count and that owner's

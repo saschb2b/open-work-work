@@ -913,12 +913,16 @@ void S_Shutdown(void) {
  * ========================================================================= */
 
 /* Called under the device lock. List heads are the lowest-priority instances;
- * equal priorities insert at the head (newest first). Retail 1.27.1 admission: 6f0af5e0. */
+ * equal priorities insert at the head (newest first). Retail 1.27.1 admission: 6f0af5e0.
+ * The policy's limits are between one-shots. Snapshot loops fill whatever slots are left, so they count toward none of
+ * them and give one up when no slot is free. They were counted as voices at priority zero: 24 ambient loops refused
+ * every campaign line, unit reply and combat sound near them (#2913). */
 static int S_AdmitSound(sfxcache_t *sc, soundPolicy_t const *p) {
-    int free_slot = -1, count = 0, group_count = 0, duplicates = 0;
+    int free_slot = -1, loop_slot = -1, count = 0, group_count = 0, duplicates = 0;
     int head = -1, oldest = -1, group_head = -1, group_oldest = -1, duplicate = -1;
     FOR_LOOP(i, S_MAX_CHANNELS) {
         if (!s.channels[i].active) { if (free_slot < 0) free_slot = i; continue; }
+        if (s.channels[i].looping) { if (loop_slot < 0) loop_slot = i; continue; }
         count++;
         if (head < 0 || s.channels[i].priority < s.channels[head].priority ||
             (s.channels[i].priority == s.channels[head].priority &&
@@ -968,7 +972,7 @@ static int S_AdmitSound(sfxcache_t *sc, soundPolicy_t const *p) {
     }
     if (p->max_duplicates && duplicates >= p->max_duplicates)
         return p->flags & SOUND_CHANNEL_OLDEST ? duplicate : -1;
-    return free_slot;
+    return free_slot >= 0 ? free_slot : loop_slot;
 }
 
 static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, bool is_positional, int channel,
