@@ -60,6 +60,7 @@ typedef struct {
     color32_t shallow_min, shallow_max, deep_min, deep_max;
     float height; /* tiles below the W3E water level; see W3_WaterSurfaceHeight */
     PATHSTR shore_models[W3_SHORE_COUNT]; /* empty when the row names no shoreline model */
+    bool shore_in_fog; /* shoreInFog: shore waves go on pouring foam in the fog of war; 0 in every stock row */
 } wc3WaterStyle_t;
 /* What the renderer reads from war3map.w3i (R_W3ParseMapInfo): the flags that turn shore waves on, and the four
  * margins (left, right, bottom, top, in tiles) the minimap leaves out, since World Editor draws war3mapMap.blp over

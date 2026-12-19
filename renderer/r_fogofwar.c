@@ -431,6 +431,17 @@ void R_ShutdownFogOfWar(void) {
     fow_resources.last_update_time = 0;
 }
 
+/* Whether the view's player sees this point of the world now, by the cell the server sent and not by the texture, which
+ * fades after it. A view without fog of war sees everything; beyond the map there is nothing to see. */
+bool R_PointSeen(float x, float y) {
+    uint32_t const width = tr.viewDef.fow_width, height = tr.viewDef.fow_height;
+    vec2_t const at = R_WorldOrigin(), size = R_WorldSize();
+    if (!tr.viewDef.fow_data || !width || !height || (tr.viewDef.rdflags & (RDF_NOFOG | RDF_NOWORLDMODEL))) return true;
+    if (x < at.x || y < at.y || x >= at.x + size.x || y >= at.y + size.y) return false;
+    uint32_t const col = (uint32_t)((x - at.x) / size.x * width), row = (uint32_t)((y - at.y) / size.y * height);
+    return tr.viewDef.fow_data[MIN(row, height - 1) * width + MIN(col, width - 1)] == 255;
+}
+
 /* Step displayed fog values toward target by at most max_step; returns true if any cell changed. */
 bool R_FogFadeStep(uint8_t *current, uint8_t const *target, size_t count, uint8_t max_step) {
     bool changed = false;

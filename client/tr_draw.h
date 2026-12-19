@@ -30,6 +30,7 @@ enum {
     DRAW_CUT_AT_WRAP = 1 << 4, /* with DRAW_WORD_WRAP: where a line would wrap, the rest of it up to its |n is dropped */
     DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
     DRAW_REFERENCE_STEPS = 1 << 6, /* text: glyph steps scale from the game's reference size (SetTextStepReference) */
+    DRAW_OWN_SPACING = 1 << 7, /* text: the font's own advances, bearings and kerns, not the game's ink-box steps */
 };
 
 /* Image drawing parameters */

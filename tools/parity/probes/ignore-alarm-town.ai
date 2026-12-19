@@ -1,0 +1,16 @@
+// Imported by ignore-alarm-town.j: the computer player's name carries what TownThreatened answers, twice a second.
+function main takes nothing returns nothing
+    local string s
+    call SetCampaignAI()
+    call CreateCaptains()
+    call SetCaptainHome(3, 1500.0, 1500.0)
+    loop
+        if TownThreatened() then
+            set s = "threatened"
+        else
+            set s = "calm"
+        endif
+        call SetPlayerName(Player(GetAiPlayer()), s)
+        call Sleep(0.5)
+    endloop
+endfunction

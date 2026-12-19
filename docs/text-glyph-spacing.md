@@ -71,6 +71,25 @@ side bearing. Its font sets it on a whole em, ink and gap: stepped by its ink bo
 `。` took 2 or 3 pixels ([#1429](https://github.com/saschb2b/open-work-work/issues/1429)). This is for reading;
 1.29.2's Chinese client is not measured. Test: `tests/test_renderer_font_wide.c` (`renderer_font_wide.*`).
 
+### Own spacing for the launcher
+
+The rule above is 1.29.2's and belongs to the game's texts. The launcher is an app's interface in Noto Sans: stepped
+by its ink boxes, "ll", "il" and "ni" ran together and "f a" stood apart
+([#2958](https://github.com/saschb2b/open-work-work/issues/2958)). A text drawn with `DRAW_OWN_SPACING`
+(`client/tr_draw.h`) steps by the font's advance and kern, neither rounded, draws each glyph at its side bearing and
+ignores the game's pair table. `CL_SetupDrawText` in `client/cl_setup.c` sets it for every launcher text, measured or
+drawn; nothing in the game does.
+
+Unrounded steps put the pen between pixels, so these texts have their own pages (`font_t.own_planes`,
+`R_BakeOwnGlyphs`): stb_truetype's oversampling makes each bitmap `OWN_TEXELS` (4) times as wide, every texel the
+coverage of the whole pixel around it. `get_screenrect` moves the pen to the nearest quarter pixel and adds the
+bearing, and the GPU then samples one texel per pixel, the glyph as if rasterized at that place. The baseline stays on
+whole pixels. Tests: `tests/test_renderer_font_own_spacing.c` (`renderer_font_own_spacing.*`) and
+`launcher.text_is_drawn_and_measured_with_its_fonts_own_spacing`.
+
+Measure a text in the scene it draws in. A page is baked for one screen size, so a width taken in another scene bakes
+the page again, and the next draw bakes it back: the launcher's labels did that in every frame.
+
 ### The pair table
 
 The pixels a pair gets beyond its kern are game data, not renderer code. `re.SetKernPairs` takes `kernPair_t` rows

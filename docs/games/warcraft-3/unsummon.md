@@ -11,7 +11,7 @@ share `code=Auns` in stock data.
 | --- | ---: | --- | --- |
 | `DataA` | 0.5 | `recoveredResources` | maximum fraction of building gold/lumber cost recoverable by Unsummon |
 | `DataB` | 50 | `acumulationStep` | demolition damage per second |
-| `targs` | ROC `structure,debris,player`; TFT `structure,player` | — | owned living structure |
+| `targs` | ROC `structure,debris,player`; TFT `structure,player` | — | owned living structure of race undead ([below](#which-buildings-it-takes)) |
 | `Cost` / `Cool` / `Rng` | 0 / 0 / 0 | — | free, no cooldown; `Rng=0` does not bypass worker interaction range |
 
 Retail/Classic documentation describes Unsummon as destroying the building over
@@ -35,6 +35,27 @@ per tick:
 Fractional gold/lumber is accumulated on the ability thinker and only whole
 resources are credited. Damage from attacks/spells is not part of `removed`, so
 it naturally reduces the maximum final refund.
+
+## Which buildings it takes
+
+The building's own `race` in `UnitData` must be `undead`; the caster's race does not count. Measured in 1.29.2 with
+`tools/parity/probes/unsummon-race.j` (#2837): an Acolyte, and a Peasant, a Peon and an Ogre Warrior given `Auns`, were
+each taken on a Ziggurat (order 852210) and refused on a Farm, an Orc Burrow, a Moon Well, a Mercenary Camp and a
+Spawning Grounds. A custom Farm with `urac=undead` was taken. A custom Ziggurat with `urac=human` was refused, and so was
+a Farm after `UnitAddType(UNIT_TYPE_UNDEAD)`, so the unit type plays no part. Open Work Work took every owned building.
+
+A click on any other target keeps the cursor and shows one line of `Units\CommandStrings.txt`:
+
+| Click | Key | Line |
+| --- | --- | --- |
+| Your own Farm | `Undeadbuilding` | Must target an Undead building. |
+| A building being unsummoned | `Notunsummoned` | Target is being unsummoned. |
+| An unfinished Ziggurat | `Underconstruction` | That building is currently under construction. |
+| A unit of yours, the caster itself, bare ground | `Targetstructure` | Must target a building. |
+| An enemy's Ziggurat | `Notenemy` | Unable to target enemy units. |
+
+`unsummon_validate` shows the first three to the player whose click it is. The targs refuse the other two
+([spell-target-refusals.md](spell-target-refusals.md)). Orders from scripts and the computer are refused in silence.
 
 ## Lifecycle
 
@@ -86,7 +107,7 @@ ability-owned thinker remains active without requiring the Acolyte's live order
 or channel state.
 
 An incomplete structure is not a valid Unsummon target. The command is
-rejected before mana is spent and reports the data-driven `UnderConstruction`
+rejected before mana is spent and reports the data-driven `Underconstruction`
 command error from `Units\\CommandStrings.txt`.
 
 The active thinker owns the demolition state (`owner`, `goalentity`, target
@@ -134,6 +155,7 @@ Focused tests use non-stock `DataA=.25`, `DataB=80`, and `Cost=15` so a stock
 constant cannot pass. They cover approach-before-start, start-at-range,
 progressive demolition/refund, enemy damage reducing the result, interruption
 before and after channel start, invalid target rejection, and live-thinker
-save/load, and overlapping approach casts. An approaching worker is matched to
+save/load, and overlapping approach casts. `wc3_spell.unsummon_takes_buildings_of_race_undead_only` covers the race and
+`wc3_spell_refusal.unsummon_names_each_refused_target` the lines. An approaching worker is matched to
 its own channel serial and target spawn time, so an older Unsummon thinker
 cannot start a newer order when the worker reaches a building.

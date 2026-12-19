@@ -98,7 +98,9 @@ merges by line: a program writes the settings it changed itself and keeps what t
 
   Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box.
 - **What's New** opens on the installed release's title, introduction and first highlight. Select the picture
-  to enlarge it. **Previous** and **Next** step through the highlights at your pace. The LAN and save notice stays
+  to enlarge it. It takes half the width beside its text, less for a longer text, and gives way only to one that
+  needs the whole width (`nr_side_width`, `launcher.the_column_beside_a_highlight_narrows_before_it_goes`).
+  **Previous** and **Next** step through the highlights at your pace. The LAN and save notice stays
   below them. **N more changes** opens the topic index, with a count beside each topic and pages of changes on the
   right. **Back to highlights** returns to the same highlight. The [bundled notes](updates.md#whats-new) and
   screenshots work offline and with `cl_update_check 0`. A newer release preview offers **Up Next** shortcuts in
@@ -293,7 +295,7 @@ written in Noto Sans, the accent blue, and nothing plays.
 | Pills | Rounded 36 px dark-glass pills with leading/trailing geometric icons, top highlight and animated accent border glow on hover |
 | Stage and card | Full-bleed live 3D scene behind dark scrims, a 68 px translucent top utility bar with install status pip, and a rounded glass release reader with a painted title band, a version badge, an uncropped screenshot and a segmented position indicator |
 | Dialogs | Rounded elevated obsidian modals (`cl_launcher_draw.c`) with soft multi-layer drop shadow, 2 px accent top crown, pill toggle switches in Settings and an accent primary action button |
-| Text | White `#F4F6FA` with subtle drop shadows on display headings and primary buttons, secondary `#949BA8`, labels in 12 px capitals |
+| Text | White `#F4F6FA` with subtle drop shadows on display headings and primary buttons, secondary `#949BA8`, labels in 14 px capitals |
 | Focus | A 2 px rounded `#C4E0FF` ring just inside the control, once a key or a controller moves the focus |
 
 ![Nothing found](images/first-run-setup-empty.jpg)
@@ -301,12 +303,14 @@ written in Noto Sans, the accent blue, and nothing plays.
 Layout is in FDF units (screen height 0.6) on a 720-pixel reference grid (`SETUP_PX(n)`, `client/cl_launcher.h`),
 so the page scales with the window. Dialogs (the chooser, Settings) are bordered cards on a centred 0.8-wide canvas;
 a dialog dims the page under it, the title bar stays lit. Text switches to a scene of one unit per 2000 window
-pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K. Text has a least size of 8 font
-units (16 pixels) at 720 pixels high and above; a shorter window, down to its 800 by 450 minimum, scales that floor
-with it (`CL_SetupFont`), so the page is the 720 layout made smaller and its text stays inside its boxes. (A fixed
-floor made the text 1.8 times too large at 450 pixels, the AppImage catalog's 800 by 600 test screen: the empty
-state ran under the buttons. `launcher.small_window_scales_the_reference_fonts` holds it.) **TODO:** lay out in screen pixels
-at the desktop's scale, as the editor does ([UI scale](editor/ui-scale.md)), so the page reflows instead of growing
+pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K. Text steps by its
+[font's own spacing](text-glyph-spacing.md#own-spacing-for-the-launcher), not by the game's. Body text is 16 pixels of
+the 720 in every window, 24 at 1080 (small text 15 and labels 14, which 720 rounds up to 16), so what fits its box at
+720 fits in every larger window. A text has a least size of 8 font units (16 pixels) at 720 pixels high and above; a
+shorter window, down to its 800 by 450 minimum, scales that floor with it (`CL_SetupFont`), so the page is the 720
+layout made smaller and its text stays inside its boxes. (A fixed floor made the text 1.8 times too large at 450
+pixels, the AppImage catalog's 800 by 600 test screen: the empty state ran under the buttons.
+`launcher.small_window_scales_the_reference_text` holds it.) **TODO:** lay out in screen pixels at the desktop's scale, as the editor does ([UI scale](editor/ui-scale.md)), so the page reflows instead of growing
 with the window.
 
 ### Its own program

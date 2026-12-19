@@ -1718,32 +1718,105 @@ TEST(renderer_model, mdx_particle_velocity_follows_emitter_node_rotation) {
     tr.viewDef = saved;
 }
 
-TEST(renderer_model, mdx_xyquad_axes_use_orientation_without_world_translation) {
-    mdxParticleEmitter_t emitter = { .node.node_id = 0, .node.flags = MDLXNODE_XYQuad,
-        .LifeSpan = 1, .EmissionRate = 100, .Speed = 1, .Latitude = 0,
-        .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1},
-        .SegmentColor = {1,1,1, 1,1,1, 1,1,1}, .Rows = 1, .Columns = 1 };
+/* Emits one particle of an XY quad emitter whose node sends its z (the way particles fly) to `fly` and its x to `side`,
+ * on an instance twice its size and away from the origin. */
+static void test_xy_quad(mdxParticleEmitter_t const *base, vec3_t side, vec3_t fly) {
+    mdxParticleEmitter_t emitter = *base;
     mdxModel_t model = { .emitters = &emitter };
     renderEntity_t entity = { .frame = 0, .oldframe = 0 };
     mat4_t matrix;
     viewDef_t saved = tr.viewDef;
+    vec3_t const up = Vector3_cross(&fly, &side);
 
     Matrix4_identity(&matrix);
+    FOR_LOOP(i, 3) matrix.v[i * 5] = 2.0f;
     matrix.v[12] = 17.0f; matrix.v[13] = -23.0f; matrix.v[14] = 31.0f;
     Matrix4_identity(&node_matrices[0]);
-    Matrix4_rotate(&node_matrices[0], &(vec3_t){90, 0, 0}, ROTATE_XYZ);
+    FOR_LOOP(i, 3) {
+        node_matrices[0].v[i] = (&side.x)[i]; node_matrices[0].v[4 + i] = (&up.x)[i];
+        node_matrices[0].v[8 + i] = (&fly.x)[i];
+    }
     tr.viewDef.deltaTime = 10;
     emit_count = 0;
     MDLX_RenderParticleEmitters(&entity, &model, &matrix);
-
-    T_EQ(emit_count, 1);
-    T_FEQ(emitted[0].quad_right.x, 1.0f, 0.001f);
-    T_FEQ(emitted[0].quad_right.y, 0.0f, 0.001f);
-    T_FEQ(emitted[0].quad_right.z, 0.0f, 0.001f);
-    T_FEQ(emitted[0].quad_up.x, 0.0f, 0.001f);
-    T_FEQ(emitted[0].quad_up.y, 0.0f, 0.001f);
-    T_FEQ(emitted[0].quad_up.z, 1.0f, 0.001f);
     tr.viewDef = saved;
+}
+
+static void test_axis(vec3_t got, float x, float y, float z) {
+    T_FEQ(got.x, x, 0.001f); T_FEQ(got.y, y, 0.001f); T_FEQ(got.z, z, 0.001f);
+}
+
+/* #2945, measured with tools/parity/probes/xy-quads.py: 1.29.2 lays an XY quad flat on the world's ground plane and turns
+ * the texture's top edge the way the particle flies, however its node is rolled or pitched. The quad used to lie in the
+ * node's own plane, so an emitter tipped to blow along the ground (the shore foam, Flame Strike's rings) drew it on edge. */
+TEST(renderer_model, mdx_xy_quad_lies_flat_with_its_top_along_the_flight) {
+    mdxParticleEmitter_t emitter = { .node.node_id = 0, .node.flags = MDLXNODE_XYQuad, .LifeSpan = 1,
+        .EmissionRate = 100, .Speed = 1, .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1},
+        .SegmentColor = {1,1,1, 1,1,1, 1,1,1}, .Rows = 1, .Columns = 1 };
+    vec3_t const x = { 1, 0, 0 }, y = { 0, 1, 0 }, down = { 0, 0, -1 };
+
+    test_xy_quad(&emitter, down, x); /* tipped by 90 degrees: flies along x */
+    T_EQ(emit_count, 1);
+    test_axis(emitted[0].quad_up, 1, 0, 0);
+    test_axis(emitted[0].quad_right, 0, -1, 0);
+    test_xy_quad(&emitter, y, x); /* rolled about its own axis: the same */
+    T_EQ(emit_count, 1);
+    test_axis(emitted[0].quad_up, 1, 0, 0);
+    test_axis(emitted[0].quad_right, 0, -1, 0);
+    test_xy_quad(&emitter, (vec3_t){ 0.6f, 0, -0.8f }, (vec3_t){ 0.8f, 0, 0.6f }); /* flies up as well: flat all the same */
+    T_EQ(emit_count, 1);
+    test_axis(emitted[0].quad_up, 1, 0, 0);
+    test_axis(emitted[0].quad_right, 0, -1, 0);
+    emitter.Speed = -1;
+    test_xy_quad(&emitter, down, y); /* backwards out of a node that points along y */
+    T_EQ(emit_count, 1);
+    test_axis(emitted[0].quad_up, 0, -1, 0);
+    test_axis(emitted[0].quad_right, -1, 0, 0);
+}
+
+/* 1.29.2 draws no XY quad of a particle that does not move across the ground: it has no way to turn it. */
+TEST(renderer_model, mdx_xy_quad_without_a_way_along_the_ground_is_not_drawn) {
+    mdxParticleEmitter_t emitter = { .node.node_id = 0, .node.flags = MDLXNODE_XYQuad, .LifeSpan = 1,
+        .EmissionRate = 100, .Speed = 1, .TailLength = 2, .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1},
+        .SegmentColor = {1,1,1, 1,1,1, 1,1,1}, .Rows = 1, .Columns = 1 };
+    vec3_t const x = { 1, 0, 0 }, z = { 0, 0, 1 }, down = { 0, 0, -1 };
+
+    test_xy_quad(&emitter, x, z);
+    T_EQ(emit_count, 0);
+    emitter.Speed = 0;
+    test_xy_quad(&emitter, down, x);
+    T_EQ(emit_count, 0);
+    /* A tail is a streak along its flight and needs no turning, so it ignores the flag. */
+    emitter.Speed = 1; emitter.FrameFlags = BZ_MDX_PARTICLE_BOTH;
+    test_xy_quad(&emitter, x, z);
+    T_EQ(emit_count, 1);
+    test_axis(emitted[0].tail, 0, 0, 4);
+    T_FEQ(Vector3_lengthsq(&emitted[0].quad_right), 0, 0.001f);
+    test_xy_quad(&emitter, down, x);
+    T_EQ(emit_count, 2);
+    T_FEQ(Vector3_lengthsq(&emitted[0].tail), 0, 0.001f);
+    test_axis(emitted[0].quad_up, 1, 0, 0);
+    test_axis(emitted[1].tail, 4, 0, 0);
+    T_FEQ(Vector3_lengthsq(&emitted[1].quad_right), 0, 0.001f);
+}
+
+/* An emitter in model space turns the quad in its node's plane, by the flight in that plane. */
+TEST(renderer_model, mdx_xy_quad_in_model_space_lies_in_its_nodes_plane) {
+    mdxParticleEmitter_t emitter = { .node.node_id = 0, .node.flags = MDLXNODE_XYQuad | MDLXNODE_ModelSpace,
+        .LifeSpan = 1, .EmissionRate = 100, .Speed = 1, .Alpha = {255, 255, 255}, .ParticleScaling = {1, 1, 1},
+        .SegmentColor = {1,1,1, 1,1,1, 1,1,1}, .Rows = 1, .Columns = 1 };
+    vec3_t const x = { 1, 0, 0 }, down = { 0, 0, -1 };
+
+    test_xy_quad(&emitter, down, x); /* along x in the world, straight up in its node */
+    T_EQ(emit_count, 0);
+    emitter.Latitude = 60;
+    test_xy_quad(&emitter, down, x);
+    T_EQ(emit_count, 1);
+    T_FEQ(emitted[0].quad_up.x, 0, 0.001f); T_FEQ(emitted[0].quad_right.x, 0, 0.001f);
+    T_FEQ(Vector3_len(&emitted[0].quad_up), 1, 0.001f); T_FEQ(Vector3_len(&emitted[0].quad_right), 1, 0.001f);
+    T_FEQ(Vector3_dot(&emitted[0].quad_up, &emitted[0].quad_right), 0, 0.001f);
+    T_FEQ(emitted[0].quad_up.y * emitted[0].vel.z, emitted[0].quad_up.z * emitted[0].vel.y, 0.001f);
+    T_ASSERT(emitted[0].quad_up.y * emitted[0].vel.y + emitted[0].quad_up.z * emitted[0].vel.z > 0);
 }
 
 TEST(renderer_model, mdx_ribbon_trail_emits_connected_edges_and_expires) {
@@ -5834,16 +5907,25 @@ w3CliffType_t const *R_CliffType(uint32_t id) {
 }
 static wc3WaterStyle_t test_shore_style;
 static model_t test_shore_model;
-static uint32_t test_shore_loads, test_shore_draws, test_shore_last_frame;
+static uint32_t test_shore_loads, test_shore_draws;
+static renderEntity_t test_shore_drawn[4]; /* the entities of the last draws */
+static int test_shore_roll; /* what the waves draw by chance */
 static wc3WaterStyle_t const *test_shore_water_style(void) { return &test_shore_style; }
 static model_t *test_shore_load_model(cstring_t path) { (void)path; test_shore_loads++; return &test_shore_model; }
 static void test_shore_render_model(renderEntity_t const *entity) {
-    test_shore_draws++; test_shore_last_frame = entity->frame;
+    test_shore_drawn[test_shore_draws++ % 4] = *entity;
 }
+static int test_shore_rand(void) { return test_shore_roll; }
+static bool test_shore_fog; /* fog of war east of x 1128 */
+static bool test_shore_point_seen(float x, float y) { (void)y; return !test_shore_fog || x < 1128; }
+#define R_PointSeen test_shore_point_seen
 #define R_WaterStyle test_shore_water_style
 #define R_LoadRegisteredModel test_shore_load_model
 #define R_RenderModel test_shore_render_model
+#define rand test_shore_rand
 #include "games/warcraft-3/renderer/w3m/r_war3map_shore.c"
+#undef rand
+#undef R_PointSeen
 #undef R_WaterStyle
 #undef R_LoadRegisteredModel
 #undef R_RenderModel
@@ -5967,18 +6049,96 @@ TEST(renderer_terrain, map_info_flags_are_read_past_the_authored_strings) {
     T_EQ(read.flags, 7);
 }
 
-TEST(renderer_terrain, shore_waves_cycle_stands_so_the_emitter_pulse_is_reached) {
-    /* Stock Shoreline0.mdx: "Stand 2" hides its emitter; only "Stand 3" pulses it visible at 15367. */
-    mdxSequence_t sequences[2] = { { .interval = { 3633, 5933 } }, { .interval = { 14600, 18367 } } };
-    mdxModel_t model = { .sequences = sequences, .num_sequences = 2 };
-    T_EQ(R_W3ShoreWaveFrame(&model, 0), 3633);
-    T_EQ(R_W3ShoreWaveFrame(&model, 2299), 5932);
-    T_EQ(R_W3ShoreWaveFrame(&model, 2300), 14600);
-    T_EQ(R_W3ShoreWaveFrame(&model, 2300 + 767), 15367);
-    T_EQ(R_W3ShoreWaveFrame(&model, 2300 + 3767), 3633); /* Wraps to the first stand. */
-    sequences[0].interval[1] = sequences[0].interval[0];
-    sequences[1].interval[1] = sequences[1].interval[0];
-    T_EQ(R_W3ShoreWaveFrame(&model, 500), 3633); /* Zero-length sequences hold a pose. */
+/* Stock Shoreline0.mdx: both stands pour foam, and "Stand 3" alone bursts white at 15367. */
+static mdxSequence_t const test_shore_stands[2] = {
+    { .interval = { 3633, 5933 } },
+    { .interval = { 14600, 18367 }, .rarity = 3 },
+};
+
+/* #2945, tools/parity/probes/shore-waves.py: in 1.29.2 the white burst came in 57 of some 510 stands at its stock rarity 3
+ * and in a third of them at rarity 1. It used to play every second stand. */
+TEST(renderer_terrain, shore_wave_stands_are_drawn_by_rarity) {
+    mdxSequence_t stands[2] = { test_shore_stands[0], test_shore_stands[1] };
+    mdxModel_t model = { .sequences = stands, .num_sequences = 2 };
+    T_EQ(R_W3PickShoreStand(&model, 0.0f), 0);
+    T_EQ(R_W3PickShoreStand(&model, 0.88f), 0); /* eight in nine */
+    T_EQ(R_W3PickShoreStand(&model, 0.89f), 1);
+    T_EQ(R_W3PickShoreStand(&model, 1.0f), 1);
+    stands[1].rarity = 1;
+    T_EQ(R_W3PickShoreStand(&model, 0.66f), 0);
+    T_EQ(R_W3PickShoreStand(&model, 0.67f), 1);
+    model.num_sequences = 1; /* the corner models */
+    T_EQ(R_W3PickShoreStand(&model, 1.0f), 0);
+}
+
+/* Draws the waves of the test's map at a time and returns how many were drawn. */
+static uint32_t test_shore_draw(uint32_t time) {
+    test_shore_draws = 0;
+    tr.viewDef.time = time;
+    R_W3DrawShoreWaves();
+    return test_shore_draws;
+}
+
+/* #2945: all waves of a map shared one emission accumulator (#2799's key needs an identity), so a few tiles poured the
+ * foam of all and the shore between them stayed bare. In 1.29.2 every tile pours its own, starts it and its stand anew
+ * when it comes into view, and pours none in the fog of war (Water.slk shoreInFog). */
+TEST(renderer_terrain, shore_waves_run_one_by_one_and_start_anew_when_they_come_into_view) {
+    mdxModel_t mdx = { .sequences = (mdxSequence_t *)test_shore_stands, .num_sequences = 2 };
+    model_t const model = { .modeltype = ID_MDLX, .mdx = &mdx };
+    viewDef_t const saved_view = tr.viewDef;
+    refImport_t const saved = ri;
+    uint32_t generation;
+
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    tr.render_phase = RENDER_PHASE_SOLID;
+    memset(&tr.viewDef, 0, sizeof(tr.viewDef));
+    R_W3ClearShoreWaves();
+    shore_waves = ri.MemAlloc(2 * sizeof(*shore_waves));
+    shore_wave_count = 2;
+    FOR_LOOP(i, 2) shore_waves[i] = (w3ShoreWave_t){ .model = &model, .origin = { 1064 + 128.0f * i, 2064, 1 } };
+
+    test_shore_roll = 0;
+    T_EQ(test_shore_draw(7000), 2);
+    T_ASSERT(test_shore_drawn[0].instance_id && test_shore_drawn[1].instance_id);
+    T_ASSERT(test_shore_drawn[0].instance_id != test_shore_drawn[1].instance_id);
+    T_EQ(test_shore_drawn[0].frame, 3633); /* from the top, at whatever time the view comes to it */
+    generation = test_shore_drawn[0].generation;
+    test_shore_roll = RAND_MAX;
+    T_EQ(test_shore_draw(9299), 2);
+    T_EQ(test_shore_drawn[0].frame, 5932);
+    test_shore_draw(9300); /* the stand has ended: the next draw of the lot */
+    T_EQ(test_shore_drawn[0].frame, 14600);
+    test_shore_roll = 0;
+    test_shore_draw(9300 + 767);
+    T_EQ(test_shore_drawn[0].frame, 15367);
+    test_shore_draw(9300 + 3767 + 10);
+    T_EQ(test_shore_drawn[0].frame, 3643);
+    T_EQ(test_shore_drawn[0].generation, generation);
+
+    test_shore_fog = true;
+    T_EQ(test_shore_draw(14000), 1);
+    T_FEQ(test_shore_drawn[0].origin.x, 1064, 0.001f);
+    T_EQ(test_shore_draw(14100), 1);
+    test_shore_fog = false;
+    T_EQ(test_shore_draw(14200), 2); /* seen again: a new stand and a new emission, beside one that went on */
+    T_EQ(test_shore_drawn[0].generation, generation);
+    T_ASSERT(test_shore_drawn[1].generation != generation);
+    T_EQ(test_shore_drawn[1].frame, 3633);
+    test_shore_fog = test_shore_style.shore_in_fog = true; /* Water.slk may let them run on */
+    T_EQ(test_shore_draw(14300), 2);
+
+    test_shore_fog = test_shore_style.shore_in_fog = false;
+    R_W3ClearShoreWaves();
+    tr.viewDef = saved_view; ri = saved;
+}
+
+TEST(renderer_terrain, shore_wave_stands_without_a_length_hold_their_pose) {
+    mdxSequence_t stand = { .interval = { 3633, 3633 } };
+    mdxModel_t mdx = { .sequences = &stand, .num_sequences = 1 };
+    model_t const model = { .modeltype = ID_MDLX, .mdx = &mdx };
+    w3ShoreWave_t wave = { .model = &model, .start = 100 };
+    T_EQ(R_W3ShoreWaveFrame(&wave, 100), 3633);
+    T_EQ(R_W3ShoreWaveFrame(&wave, 5000), 3633);
 }
 
 TEST(renderer_terrain, shore_waves_follow_map_flags_and_draw_only_in_the_solid_pass) {
@@ -6024,7 +6184,7 @@ TEST(renderer_terrain, shore_waves_follow_map_flags_and_draw_only_in_the_solid_p
     tr.render_phase = RENDER_PHASE_SOLID;
     R_W3DrawShoreWaves();
     T_EQ(test_shore_draws, 1);
-    T_ASSERT(test_shore_last_frame >= 100 && test_shore_last_frame < 200);
+    T_ASSERT(test_shore_drawn[0].frame >= 100 && test_shore_drawn[0].frame < 200);
 
     test_shore_model.mdx = NULL; /* A missing asset loads as an empty model: nothing to place. */
     R_W3BuildShoreWaves(&map, W3I_WAVES_ON_ROLLING_SHORES);

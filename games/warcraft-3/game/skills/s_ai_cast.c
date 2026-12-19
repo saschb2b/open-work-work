@@ -750,15 +750,17 @@ static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t le
 
 /* Is the spell a heal of ai_cast_heal_if that the unit owns as ai_cast_usable says, ready and not silenced, and only
  * short of its mana? It is still tried in a fight, where the heal pays with an item (ai_cast_pay, #580). A stunned,
- * hexed or cycloned unit has no attack target, so no fight turn. */
+ * hexed or cycloned unit has no attack target, so no fight turn.
+ * Fix (#2984): ask ai_cast_owned first. An ability without a registry row (the Archer's Elune's Grace, Aegr) is in
+ * no class, and reading the row's procedure crashed the game at the Archer's first fight turn. */
 static bool ai_cast_short(edict_t *unit, abilityitem_t const *item, uint32_t level) {
     bool heal = false;
-    if (!item->ability) return false; /* PROTOTYPE (#2936): Aegr has no registry row; this read crashed every long game */
+    if (!ai_cast_owned(unit, item, level)) return false;
     FOR_LOOP(i, sizeof(ai_support_classes) / sizeof(*ai_support_classes))
         heal |= ai_support_classes[i].proc == item->ability->proc && (ai_support_classes[i].cast == ai_cast_heal ||
             ai_support_classes[i].cast == ai_cast_holy_light || ai_support_classes[i].cast == ai_cast_healing_wave);
-    return heal && ai_cast_owned(unit, item, level) && !S_SpellCanPay(unit, item->code, level) &&
-        S_SpellCooldownReady(unit, item->code) && !S_UnitIsSilenced(unit);
+    return heal && !S_SpellCanPay(unit, item->code, level) && S_SpellCooldownReady(unit, item->code) &&
+        !S_UnitIsSilenced(unit);
 }
 
 /* Is a live unit attacking `unit` with a Piercing weapon? 1.29.2's creep Footman switched Defend on at a Rifleman's
