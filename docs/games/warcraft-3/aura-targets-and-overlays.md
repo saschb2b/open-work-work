@@ -104,10 +104,11 @@ native aliases, added abilities, hero ranks, removed aliases and direct
 fixture edits. `combat_aura_alias_resolution_scales_with_edicts` also checks
 that discovery visits each live edict at most once per cache rebuild.
 
-`S_UpdateHeroAuraEffects` selects the strongest eligible Devotion or Unholy Aura
-for each recipient and keeps that buff's `TargetArt` on the recipient. The
-ability's own `TargetArt` is a second effect, spawned only on the unit that owns
-the aura.
+`skills/s_aura_art.c` draws every aura from one table, `aura_art`: for each family
+`S_UpdateHeroAuraEffects` selects the strongest eligible aura for each recipient
+and keeps that buff's `TargetArt` on the recipient. The ability's own `TargetArt`
+is a second effect, spawned only on the unit that owns the aura. See
+[What each aura shows](#what-each-aura-shows) for the measured rules.
 
 | | Brilliance Aura | Devotion Aura | Unholy Aura |
 |---|---|---|---|
@@ -123,12 +124,12 @@ is `origin` for each. TFT ranks set `AHad` `BuffID` to `BHad` and `AUau` to
 column, but the RoC executable has a hardcoded Devotion Aura mapping from
 `AHad` to `BHad`. The missing field therefore does not mean the recipient uses
 the caster's model. For RoC Devotion, render ability art once on the owner and
-buff art on each eligible recipient, as TFT data does explicitly. The owner is
-also a recipient when `targs` includes `friend` or `self`. The executable path
+buff art on each other eligible recipient, as TFT data does explicitly. The owner
+has the buff when `targs` includes `self`, but never wears its glow. The executable path
 and registration evidence are documented in [RoC Aura Registrations](roc-aura-registrations.md).
 
 This engine mapping has only been traced for `AHad`→`BHad` in this investigation.
-The matching Open Work Work fallback is a stock `AHad` compatibility entry gated by
+The matching Open Work Work fallback is the `roc_buff` column of `aura_art`, gated by
 `BZ_COMPAT_WORKAROUNDS`; it applies when the resolved aura has no authored buff
 ID. Explicit `BuffID` values continue to take precedence. Do not generalize the
 mapping to every aura from the class registration table alone.
@@ -136,12 +137,13 @@ mapping to every aura from the class registration table alone.
 Each effect is a persistent `WC3_EFFECT_TARGET` owned by the unit it follows.
 Both effects store the base rawcode (`AHad` or `AUau`) in `summon_ability`,
 and `aura_effect_role` records `AURA_EFFECT_SOURCE` or `AURA_EFFECT_RECIPIENT`
-when the edict is spawned. `regen_aura_cache_update` clears the slot arrays
-every simulation frame and rebinds each live edict by that stable role. It
-clears only the rows below `regen_overlay_rows`, the highest `num_edicts` seen
-since `G_ResetHeroPassiveCaches`: every slot is written at a live edict's
-number, so the rows above hold nothing. Readers (`hero_aura_sync_overlay`,
-the regeneration overlay sync) re-check a slot's `inuse`, owner, target and
+when the edict is spawned. `regen_aura_cache_update` clears the bindings
+every simulation frame (`S_AuraArtUnbind`) and rebinds each live edict by that
+stable role (`S_AuraArtBind`). It clears only rows that hold a pointer, below
+`regen_overlay_rows`, the highest `num_edicts` seen since
+`G_ResetHeroPassiveCaches`: every row is written at a live edict's
+number, so the rows above hold nothing. The one writer (`aura_art_sync`)
+re-checks a slot's `inuse`, owner, target and
 `summon_ability` before keeping it anyway. It does
 not resolve current artwork to decide ownership. A custom alias can author a
 different rune from its base ability; after removal the alias is absent, and
@@ -159,8 +161,7 @@ Devotion and Unholy Aura, and exposes its active recipient buff virtually in
 the selected-unit status strip. Only friendly recipients with a positive max
 mana value receive its mana bonus or presentation. TFT reads the authored `AHab` `BuffID`
 (`BHab`); RoC has no `BuffID` column, so the `BZ_COMPAT_WORKAROUNDS` mapping
-supplies `BHab` for stock `AHab`. Endurance, Vampiric, Thorns, and Command Aura
-do not use these world-space overlay slots. Vampiric's extra buff `SpecialArt`
+supplies `BHab` for stock `AHab`. Vampiric's extra buff `SpecialArt`
 is a separate contract.
 
 In `tools/parity/probes/brilliance-invisibility.j` (TFT Lost Temple, #1771), two Paladins 680 units from Khadgar's
@@ -177,7 +178,7 @@ Scripts see the same virtual buffs. `GetUnitAbilityLevel(u, buff)` (and so `Unit
 recipient's aura buff through `S_UnitHasAuraBuff` (`skills/s_aura_buffs.c`), as 1.29.2 does for every unit inside
 Devotion, Unholy, Endurance, Brilliance, Trueshot, Vampiric and Thorns Aura, the Hero included, and for the Crypt
 Lord's own Spiked Carapace (`BUts`) (hero-effect kit, #1840). The recipient buffs carry the edict lifetime they were written for
-(`recipient_buff_serial`): a unit in a recycled slot read the freed unit's aura buff until its own first update.
+(`aura_buffs_serial`): a unit in a recycled slot read the freed unit's aura buff until its own first update.
 
 Retail 1.29.2 counts Devotion once on a recipient with `aura=true` and no magic, physical, or automatic-dispel
 filter (#2044). The positive filter includes it and the negative filter excludes it. `UnitHasBuffsEx` tests the
@@ -190,6 +191,9 @@ the 50 ms probe, a removal at 1.00 s reapplied at the 2.05 s provider refresh. T
 Inner Fire when both were present. Dispel Magic removed Inner Fire and left Devotion active on both the mixed
 and aura-only recipients.
 
+Slow Aura's `Basl` counts and leaves with the negative filter, every other aura's buff with the positive one
+([what each aura shows](#what-each-aura-shows)).
+
 The daylight Lost Temple probe `tools/parity/probes/aura-buff-filters.j` checks all seven Hero auras and Ancient
 Janggo separately. In 1.29.2 each recipient had one positive aura buff, zero with the magical filter, zero
 immediately after filtered removal at 1 s and one again at 2.5 s. The three speed grants dropped from 297 to
@@ -198,7 +202,44 @@ immediately after filtered removal at 1 s and one again at 2.5 s. The three spee
 `S_CountAuraBuffs` reads the same family getters as the buff-level native. `S_RemoveAuraBuffs` releases the
 timed grants while preserving provider contacts. For cached grants it clears each affected data column and
 holds the icon and values off until the regular cache refresh. That temporary mask follows the cache lifetime
-and is rebuilt on load. Spiked Carapace is a personal passive outside the seven aura families.
+and is rebuilt on load. Spiked Carapace is a personal passive outside the aura families.
+
+## What each aura shows
+
+Measured in 1.29.2 for [#3108](https://github.com/saschb2b/open-work-work/issues/3108) with
+`tools/parity/probes/input-aura-each-art.j` (pictures, one carrier of every aura beside one unit) and
+`aura-recipient-rules.j` (buffs and life). Ours had seven families with art; the same table now serves all of them.
+
+- The **carrier** wears its ability's `Targetart`, whichever way it has the ability: its type, a script or a held
+  item. War Drums and Command Aura share `DrumsCasterHeal.mdl`, a thin orange ring that pulses and is gone between
+  pulses; Aura of Blight's is the pink cloud `ObsidianRegenAura.mdl`; Slow Aura, `Aoar` and `Aarm` name none.
+- **Everyone else the aura helps** wears the buff's `Targetart`: `GeneralAuraTarget.mdl` for every family but Slow
+  Aura, whose `Basl` is `Tornado_Target.mdl`. Each buff has its own copy, so stacked auras glow brighter.
+- A unit that **carries a family never wears that family's glow**, also beside a second carrier and for another
+  ability of the family (`AHad` beside `ACav`). It still has the buff: `GetUnitAbilityLevel` reads 1. It wears the
+  glow of the other families.
+- `BOac`, `Bakb` and `Babr` count as positive auras, `Basl` as a negative one (`UnitCountBuffsEx`).
+  `UnitRemoveBuffsEx` with the aura filter takes them off until the next check. The info panel draws `Basl`,
+  `Bakb`, `BOac` in this order, and no icon for `Babr`.
+
+Who gets one:
+
+| Rule | 1.29.2 |
+| --- | --- |
+| Reach | `Area` plus the unit's collision size. 900: Footman (31) at 929 yes, 933 no; Abomination (48) 946 yes, 950 no. Slow Aura and `Aoar` the same |
+| `friend` without `self` | Leaves the carrier out: a hurt Footman with `Aoar` gets neither `Boar` nor life |
+| Trueshot, Command Aura, War Drums | `DataB` (Melee Bonus) and `DataC` (Ranged Bonus) choose the weapon, not the rawcode. Only a weapon `weapsOn` enables counts: the Paladin's second, ranged one gives no Trueshot |
+| The same, no weapon | None for wards, buildings (a Farm, a Guard Tower) or a unit whose `Aatk` a script removed. Peasants, Mortar Teams, Sorceresses, Acolytes and Obsidian Statues have one |
+| Vampiric Aura | Needs a melee weapon |
+| Aura of Blight (`Aabr`) | Only hurt units of the type `undead`, off the blight ([regeneration](regeneration-auras.md#aura-of-blight)) |
+
+`S_AuraReaches` and `S_AuraAttackAllows` (`skills/s_hero_passives.c`) hold the rules for the value and the art
+alike. `t_aura_art.c` covers them.
+
+Still different: every aura starts at its carrier's next 0.5 s check and ends 4 s after the last renewal, the schedule
+`s_timed_aura.c` gives `AHad` and `AIae` alone; the others start and lose their buff at once. `DataD` (Flat Bonus)
+of the three attack auras adds `DataA` as damage, not as a share: 20 gave 20 more, ours gives 20 times. The info panel
+shows their bonus in green beside the damage (12 - 13 +2 under Command Aura and War Drums); ours does not.
 
 The scenery bug made recipient art appear under crates and trees. The recipient
 regression runs `monster_think` on a friendly unit and two static destructables,
@@ -288,9 +329,9 @@ cropped into a corner of that PNG is not a placement bug.
 
 `wc3_spell.devotion_aura_source_shows_pattern_and_recipient_keeps_glow` uses
 fixture `AHad` art `panel_sprite.mdx` and `BHad` art `anim_pulse.mdx`. The caster
-keeps one of each, the ally keeps only the glow, a second refresh does not
+keeps only the rune, the ally only the glow, a second refresh does not
 stack a copy, leaving range removes the ally glow, and clearing the ability
-removes both of the caster's effects.
+removes the caster's rune.
 `wc3_spell.devotion_aura_roc_compat_uses_bhad_recipient_art` omits `BuffID` and,
 with `BZ_COMPAT_WORKAROUNDS` enabled, checks the caster pattern and recipient
 glow from `BHad.TargetArt`. With the flag disabled,

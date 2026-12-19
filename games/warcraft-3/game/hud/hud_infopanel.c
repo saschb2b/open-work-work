@@ -1238,7 +1238,7 @@ static void WriteVirtualBuffStatusFrame(uint32_t buff_code, uint32_t shown[MAX_U
 
 static void WriteBuffStatusFrames(edict_t *ent) {
     uint32_t slot = 0;
-    uint32_t shown[MAX_UNIT_STATUSES] = { 0 };
+    uint32_t shown[MAX_UNIT_STATUSES] = { 0 }, auras[MAX_UNIT_STATUSES];
 
     if (!ent || !hud.simple.SimpleInfoPanelUnitDetail) return;
     /* Fix (#1879): 1.29.2 draws no "Status:" under a Town Hall or a Goblin Merchant, only under units and Heroes. The
@@ -1294,13 +1294,7 @@ static void WriteBuffStatusFrames(edict_t *ent) {
     /* Passive auras do not own gameplay status slots. Their recipient
      * presentation is reconciled by the shared aura cadence; render authored
      * BuffIDs virtually without fabricating abilstatus[]. */
-    WriteVirtualBuffStatusFrame(S_BrillianceAuraBuff(ent), shown, &slot);
-    WriteVirtualBuffStatusFrame(S_DevotionAuraBuff(ent), shown, &slot);
-    WriteVirtualBuffStatusFrame(S_UnholyAuraBuff(ent), shown, &slot);
-    WriteVirtualBuffStatusFrame(S_EnduranceAuraBuff(ent), shown, &slot);
-    WriteVirtualBuffStatusFrame(S_VampiricAuraBuff(ent), shown, &slot);
-    WriteVirtualBuffStatusFrame(S_ThornsAuraBuff(ent), shown, &slot);
-    WriteVirtualBuffStatusFrame(S_TrueshotAuraBuff(ent), shown, &slot);
+    FOR_LOOP(i, S_AuraBuffIcons(ent, auras, MAX_UNIT_STATUSES)) WriteVirtualBuffStatusFrame(auras[i], shown, &slot);
 }
 
 static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) {

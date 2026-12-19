@@ -1,0 +1,14 @@
+# The script of input-aura-each-art.j at 1024x768.
+wait 2
+move 900 40
+console s1; wait 3; shot s1a; wait 0.4; shot s1b; wait 0.4; shot s1c; wait 0.4; shot s1d
+console s2; wait 3; shot s2a; wait 0.4; shot s2b; wait 0.4; shot s2c; wait 0.4; shot s2d
+console s3; wait 3; shot s3a; wait 0.4; shot s3b; wait 0.4; shot s3c; wait 0.4; shot s3d
+console s4; wait 3; shot s4a; wait 0.4; shot s4b; wait 0.4; shot s4c; wait 0.4; shot s4d
+console s5; wait 3; shot s5a; wait 0.4; shot s5b; wait 0.4; shot s5c; wait 0.4; shot s5d
+console s6; wait 3; shot s6a; wait 0.4; shot s6b; wait 0.4; shot s6c; wait 0.4; shot s6d
+console s7; wait 0.5; shot s7a; wait 2; shot s7b; wait 2; shot s7c; wait 2; shot s7d
+console s8; wait 3; shot s8a; wait 0.4; shot s8b; wait 0.4; shot s8c
+console s9; wait 3; shot s9a; wait 0.4; shot s9b; wait 0.4; shot s9c
+console s10; wait 3; shot s10a; wait 0.4; shot s10b
+console s11; wait 3; shot s11a; wait 0.4; shot s11b
