@@ -1508,16 +1508,15 @@ typedef struct {
     jassFunc_t const *a, *b;
 } jassBoolExpr_t;
 
-bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit);
-
+/* The operands see what the composite sees. They got the filter unit as trigger unit where the composite had none. */
 static uint32_t jass_boolexpr_native(jass_t *j) {
     jassBoolExpr_t const *expr = jass_stackvalue(j, 0)->value;
-    edict_t *unit = jass_getcontext(j)->filter_unit ? jass_getcontext(j)->filter_unit : jass_getcontext(j)->unit;
+    jassEventFilter_t const same = { .unit = jass_getcontext(j)->filter_unit, .shares_thread = true };
     bool result;
     switch (expr->op) {
-        case '&': result = jass_evaluateboolexpr(j, expr->a, unit) && jass_evaluateboolexpr(j, expr->b, unit); break;
-        case '|': result = jass_evaluateboolexpr(j, expr->a, unit) || jass_evaluateboolexpr(j, expr->b, unit); break;
-        default: result = !jass_evaluateboolexpr(j, expr->a, unit); break;
+        case '&': result = jass_evaluateeventfilter(j, expr->a, &same) && jass_evaluateeventfilter(j, expr->b, &same); break;
+        case '|': result = jass_evaluateeventfilter(j, expr->a, &same) || jass_evaluateeventfilter(j, expr->b, &same); break;
+        default: result = !jass_evaluateeventfilter(j, expr->a, &same); break;
     }
     return jass_pushboolean(j, result);
 }

@@ -709,9 +709,11 @@ void G_FreeRegionAreas(region_t *region) {
     ARRAY_COUNT(region->areas) = 0;
 }
 
-/* RegionAddRect/RegionClearRect and the cell natives append an area. The list starts at REGION_AREA_CHUNK and doubles
- * when a power-of-two count fills it; DotA adds more than the 16 rectangles regions were once limited to. */
-void G_RegionAddArea(region_t *region, box2_t const *box, bool clear) {
+static uint32_t region_order; /* regionArea_t.order of the area added last; a load goes on from the highest saved one */
+
+/* The list starts at REGION_AREA_CHUNK and doubles when a power-of-two count fills it; DotA adds more than the 16
+ * rectangles regions were once limited to. */
+void G_RegionRestoreArea(region_t *region, regionArea_t const *area) {
     uint32_t n = ARRAY_COUNT(region->areas);
     if (!n || (n >= REGION_AREA_CHUNK && !(n & (n - 1)))) {
         regionArea_t *grown = gi.MemAlloc((long)(sizeof(*grown) * (n ? n * 2 : REGION_AREA_CHUNK)));
@@ -719,7 +721,13 @@ void G_RegionAddArea(region_t *region, box2_t const *box, bool clear) {
         if (region->areas) gi.MemFree(region->areas);
         region->areas = grown;
     }
-    region->areas[ARRAY_COUNT(region->areas)++] = MAKE(regionArea_t, .box = *box, .clear = clear);
+    region->areas[ARRAY_COUNT(region->areas)++] = *area;
+    region_order = MAX(region_order, area->order);
+}
+
+/* RegionAddRect/RegionClearRect and the cell natives append an area. */
+void G_RegionAddArea(region_t *region, box2_t const *box, bool clear) {
+    G_RegionRestoreArea(region, &MAKE(regionArea_t, .box = *box, .order = clear ? 0 : region_order + 1));
 }
 
 void G_ClearRegionRegistry(void) {
@@ -827,12 +835,15 @@ static void G_RetireSubjectEvents(edict_t const *ent) {
     }
 }
 
-/* The latest area covering the point decides: inside an added area, outside a cleared one. */
-bool G_RegionContains(region_t const *region, vec2_t const *point) {
+/* The latest area covering the point decides: inside an added area, outside a cleared one. Its order is the region's place
+ * among the regions there, the highest first (#3071, region-cell-order.j); 0 is outside. */
+uint32_t G_RegionOrderAt(region_t const *region, vec2_t const *point) {
     for (uint32_t i = ARRAY_COUNT(region->areas); i-- > 0;)
-        if (Box2_containsPoint(&region->areas[i].box, point)) return !region->areas[i].clear;
-    return false;
+        if (Box2_containsPoint(&region->areas[i].box, point)) return region->areas[i].order;
+    return 0;
 }
+
+bool G_RegionContains(region_t const *region, vec2_t const *point) { return G_RegionOrderAt(region, point) != 0; }
 
 quest_t *G_MakeQuest(void) {
     FOR_LOOP(i, MAX_QUESTS) if (!level.quests[i].inuse) {

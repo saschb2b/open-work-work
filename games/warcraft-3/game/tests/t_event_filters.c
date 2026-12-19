@@ -35,6 +35,7 @@ static char const evf_script[] =
     "endfunction\n"
     "function evf_passed takes nothing returns nothing\n"
     "  call evf_saw(\"F\", GetTriggerUnit())\n"
+    "  call BJassAssert(GetFilterUnit() == null, \"an action has no filter unit\")\n"
     "endfunction\n"
     "function evf_plain takes nothing returns nothing\n"
     "  call evf_saw(\"P\", GetTriggerUnit())\n"
@@ -59,6 +60,9 @@ static char const evf_script[] =
     "function evf_unit takes integer e returns nothing\n"
     "  call evf_on(null, ConvertUnitEvent(e), Filter(function evf_pass), function evf_passed)\n"
     "  call evf_on(null, ConvertUnitEvent(e), Filter(function evf_refuse), function evf_refused)\n"
+    "endfunction\n"
+    "function evf_composite takes integer e returns nothing\n"
+    "  call evf_on(ConvertPlayerUnitEvent(e), null, And(Filter(function evf_pass), Not(Filter(function evf_refuse))), function evf_passed)\n"
     "endfunction\n"
     "function evf_region takes integer e returns nothing\n"
     "  local region r = CreateRegion()\n"
@@ -163,6 +167,11 @@ TEST(wc3_event_filters, a_region_filter_has_no_trigger_unit) { evf_run("region",
 
 TEST(wc3_event_filters, a_construction_asks_with_the_building) {
     evf_run("player", EVENT_PLAYER_UNIT_CONSTRUCT_FINISH, evf_construct, "fa Fa Pa na ");
+}
+
+/* And, Or and Not gave their operands the unit as trigger unit. */
+TEST(wc3_event_filters, a_composite_filter_has_no_trigger_unit) {
+    evf_run("composite", EVENT_PLAYER_UNIT_CONSTRUCT_FINISH, evf_construct, "fa na Fa ");
 }
 
 TEST(wc3_event_filters, a_units_death_never_comes_with_a_filter) {

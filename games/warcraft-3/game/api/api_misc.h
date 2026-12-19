@@ -686,10 +686,8 @@ uint32_t GetWorldBounds(jass_t *j) {
     *rect = CM_GetWorldBounds();
     return 1;
 }
-uint32_t GetFilterUnit(jass_t *j) {
-    jassContext_t const *context = jass_getcontext(j);
-    return jass_pushlighthandle(j, context->filter_unit ? context->filter_unit : context->unit, "unit");
-}
+/* Null outside a filter, also in a trigger's condition and action (1.29.2, event-filters.j). It gave the trigger unit. */
+uint32_t GetFilterUnit(jass_t *j) { return jass_pushlighthandle(j, jass_getcontext(j)->filter_unit, "unit"); }
 uint32_t GetEnumUnit(jass_t *j) {
     extern edict_t *currentenumunit;
     return jass_pushlighthandle(j, currentenumunit, "unit");
