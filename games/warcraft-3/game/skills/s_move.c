@@ -3830,7 +3830,7 @@ static void move_hold(edict_t *ent) {
     if (ent->orders->guard_state == GUARD_RETURNING) {
         /* Treat the normal near-goal blocked settle as completion of the
          * internal guard return; do not strand the unit in an active Move pose. */
-        ent->orders->guard_state = GUARD_IDLE;
+        ent->orders->guard_state = GUARD_NONE;
         ent->goalentity = NULL;
         unit_stand(ent);
         return;
@@ -3955,7 +3955,7 @@ static void move_finish_arrival(edict_t *ent) {
     bool const waypoint = ent->goalentity && move_goal_is_waypoint(ent->goalentity);
     if (S_UnitAbilityMoveArrive(ent)) return;
     if (ent->orders->guard_state == GUARD_RETURNING)
-        ent->orders->guard_state = GUARD_IDLE, ent->goalentity = NULL;
+        ent->orders->guard_state = GUARD_NONE, ent->goalentity = NULL;
     else if (waypoint && !G_UnitQueuedOrderCount(ent))
         S_MoveCrowdMarkSettled(ent, &goal);
     ent->stand(ent);
@@ -4091,7 +4091,7 @@ static float move_lost_reach(edict_t const *ent) {
 static void ai_move_walk(edict_t *ent) {
     /* RemoveUnit retires the handle after the frame. Its last pass
      * must not stop a walker just created in the same lane (#1608). */
-    if (G_IsDeferredFree(ent)) return;
+    if (G_IsDeferredFree(ent) || G_GuardReturnScan(ent)) return;
     /* Move's destination may be a private waypoint or an interaction entity.
      * Reused edict slots must not silently become this order's destination. */
     if (!ent->movement || !move_ensure_goal(ent)) {
