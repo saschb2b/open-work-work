@@ -51,7 +51,7 @@ makes a second `heal` order on it return false while the buff lasts, which first
 
 `S_SpellAllowsAreaTarget` (`games/warcraft-3/game/skills/s_spell.c`) refuses a target for which `S_UnitSpellImmune`
 holds unless `spell_pierces_immunity` lets the ability through. It uses the registered procedure for the
-`MiscGame.txt` list and heals, and the measured hero rawcodes for Charm and Transmute. The four heals check
+`MiscGame.txt` list and heals, and the measured hero rawcodes for Charm and Transmute. The four heals and Tranquility check
 `S_SpellIsFriend`. A Channel with the Universal Spell option skips the check. `S_SpellAllowsTarget`
 (unit-target orders) and every area effect go through it; auras have their own check (`aura_allows_target` in
 `s_hero_passives.c`). Before issue #717 the heals were refused on a spell-immune ally.
@@ -61,8 +61,9 @@ table in `m_unit.c`), so `S_UnitSpellImmune` holds for a shielded unit and spell
 `UNIT_FLAG_INVULNERABLE`, which both Divine Shield and `SetUnitInvulnerable` set, stays invulnerability alone, as do
 the potion's `Bvul` and Big Bad Voodoo's `BOvd`. Before issue #660 Abolish Magic and an enemy's Death Coil were taken
 on a shielded unit. The readers of spell immunity outside targeting (magic attack damage, Feedback) already did
-nothing to an invulnerable unit. Area effects whose `targs` admit invulnerable units (item area heals, Tranquility)
-now pass a shielded unit by, as they pass an Avatar; 1.29.2 was not probed for those.
+nothing to an invulnerable unit. Item area heals, whose `targs` admit invulnerable units,
+now pass a shielded unit by, as they pass an Avatar; 1.29.2 was not probed for those. Tranquility heals a spell-immune
+friend, as it does a Faerie Dragon in 1.29.2 (`tranquility-area.j`, #3129).
 
 Death Coil and Holy Light carry `invu` in their `targs`, which `S_SpellAllowsAreaTarget` reads as "an invulnerable
 unit may be the target", so their own validators keep it to the friendly branch: `death_coil_validate`

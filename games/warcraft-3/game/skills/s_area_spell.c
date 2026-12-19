@@ -1067,67 +1067,6 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostNova) {
         S_SpellDamage(primary, caster, (int)S_SpellData(spell->code, rank, 2));
 }
 
-void tranquility_think(edict_t *ent) {
-    uint32_t now = G_Time();
-    edict_t *caster = ent->owner;
-    static uint32_t const heal_art_code = MAKEFOURCC('A','E','t','r');
-
-    if (!S_SpellChannelActive(ent)) {
-        S_SpellEndAreaPresentation(ent);
-        S_SpellEndChannel(ent);
-        return;
-    }
-    /* As Starfall: Dur / DataB heals in Dur seconds ("<AEtq,DataA1> hit
-     * points per second. Lasts <AEtq,Dur1> seconds"), not one more at the end. */
-    if (ent->spawn_time && now >= ent->spawn_time) {
-        S_SpellEndAreaPresentation(ent);
-        S_SpellEndChannel(ent);
-        return;
-    }
-    if (ent->freetime && now < ent->freetime) return;
-    FILTER_EDICTS(target, target->inuse && S_SpellIsAliveTarget(target) &&
-                  S_SpellIsFriend(caster, target) &&
-                  !G_UnitIsStructure(target) && target->targtype != TARG_WARD &&
-                  Vector2_distance(&target->s.origin2, &ent->s.origin2) <= ent->collision) {
-        edict_t *effect;
-        S_SpellHeal(target, ent->damage);
-        effect = G_SpawnAbilityEffectTarget(heal_art_code, WC3_EFFECT_TARGET, 0, target, NULL, true);
-        if (!effect)
-            G_SpawnAbilityEffectTarget(heal_art_code, WC3_EFFECT_EFFECT, 0, target, NULL, true);
-    }
-    ent->freetime = now + (uint32_t)(MAX(0.1f, ent->velocity) * 1000.0f);
-}
-
-/* Name=Tranquility
- * Ubertip="Heals nearby friendly units over time."
- */
-BZ_SIMPLE_SPELL_PROC(AbilityTranquility) {
-    uint32_t level = S_SpellLevel(caster, spell->code);
-    edict_t *thinker = S_SpellChannelThinker(caster, spell->code);
-    thinker->s.origin2 = caster->s.origin2;
-    thinker->s.origin.x = caster->s.origin.x;
-    thinker->s.origin.y = caster->s.origin.y;
-    thinker->collision = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    thinker->damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
-    thinker->velocity = MAX(0.1f, S_SpellData(spell->code, level, 2));
-    {
-        float const dur = S_SpellDuration(spell->code, level, false);
-        float const invuln = S_SpellData(spell->code, level, 4);
-        thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.1f, dur > 0.0f ? dur : S_SpellDuration(spell->code, level, true)) * 1000.0f);
-        /* Retail Tranquility grants initial invulnerability (DataD = 3.0s) on cast. */
-        if (invuln > 0.0f) {
-            heroabilitystatus_t *status = S_SpellApplyTimedStatus(caster, "BEtq", level, invuln);
-            if (status) {
-                status->state_mask |= WC3_STATUS_STATE_INVULNERABLE;
-                status->buff_flags |= WC3_STATUS_BUFF_UNDISPELLABLE;
-            }
-        }
-    }
-    S_SpellBeginAreaPresentation(thinker, spell->code, level, &thinker->s.origin2);
-    thinker->think = tranquility_think;
-    tranquility_think(thinker);
-}
-
 /* Name=Starfall
  * Ubertip="Calls down falling stars that damage nearby enemy units over time."
  */

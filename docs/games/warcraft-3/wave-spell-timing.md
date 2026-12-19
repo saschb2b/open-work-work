@@ -65,6 +65,26 @@ and the last on the expiry. For a Footman (`Dur` 7) that is 0.20 ... 7.00, 35 hi
 `BLADESTORM_TICK_MS` beside `whirlwind_think`. Until December 2026 the engine dealt the whole `DataA` at the cast
 and then once a second, 7 hits from 0.0 to 6.1 (#1789; `wc3_bladestorm_ticks.*`).
 
+## Tranquility
+
+Tranquility (`AEtq`, `s_tranquility.c`) has no pulses. Its row's buff `AEtr` raises the life regeneration of the unit that
+carries it by `DataA` / `DataB` a second, 0.8 life in each 0.02 s at the stock 40 and 1. Measured in 1.29.2 with
+`tools/parity/probes/heal-steps.j` and `tranquility-area.j`:
+
+- **The beat.** The spell looks for units at its EFFECT and every 0.5 s after it, whatever `DataB` is. A Knight put in or
+  out between two beats is healed, or no longer healed, from the next one on.
+- **Whom.** Every unit of the target list whose collision circle reaches into `Area`: a spell-immune, a mechanical, an
+  invulnerable and a paused one too, and those of Neutral Passive and of a passive player. No building, ward or hidden
+  unit. `DataC` (Building Reduction) changed nothing, because the stock list names no building.
+- **How much.** It adds to a Healing Ward and to the unit's own regeneration. Two Tranquilities give what one gives, and
+  when one is stopped the other goes on without a gap. A banished unit gets 1.66 times as much.
+- **The end.** Buff and heal end with the channel: at its last moment, at a stop and at the caster's death.
+  `UnitRemoveBuffs` leaves the buff on. `UnitRemoveAbility` takes it off, and 1.29.2 does not heal that unit again; here the
+  next beat lays it once more.
+
+Until December 2026 the engine gave `DataA` at the EFFECT and every `DataB` seconds after, 79 life two seconds after the
+order where 1.29.2 gives 51, and passed spell-immune units by (#3129). Tests: `wc3_tranquility.*`.
+
 ## The other wave spells
 
 The engine uses these pulse schedules for the stock rows.
@@ -72,7 +92,7 @@ The engine uses these pulse schedules for the stock rows.
 | Spell | Interval | Channel | Engine |
 |---|---|---|---|
 | Starfall `AEsf` | `DataB` Damage Interval (1.5) | `Dur` 45 | a wave at EFFECT, then every interval, for 30 waves in 45 s |
-| Tranquility `AEtq` | `DataB` Heal Interval (1) | `HeroDur` 15 | as Starfall: 15 heals in 15 s |
+| Tranquility `AEtq` | none: `DataA` / `DataB` life a second | `HeroDur` 15 | [its own section](#tranquility) |
 | Death and Decay `AUdd`, `SNdd` | none in the row: 1 s, from the `Udd1` label "Max Life Drained per Second (%)" | `HeroDur` 35 | a pulse at the cast, then every second; the end is checked before the pulse, so none falls at 35 s |
 | Earthquake `AOeq` | none in the row: 1 s, from the `Oeq2` label "Damage per Second to Buildings", after `DataA` Effect Delay (0.5) | `Dur` 25 | the end is checked before the pulse: 25 pulses in 25 s (`EARTHQUAKE_PULSE_MS`) |
 | Monsoon `ANmo` | `DataB` Damage Interval (1.5) | `Dur` 12/15 | absolute deadlines from the cast to `Dur` |
