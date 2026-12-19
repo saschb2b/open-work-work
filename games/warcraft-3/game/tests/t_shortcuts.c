@@ -246,6 +246,34 @@ TEST(wc3_shortcuts, hidden_hero_is_not_in_shortcut_roster) {
     T_ASSERT(G_UnitShowsHeroShortcut(client, hero));
 }
 
+/* 1.29.2 (invisible-shortcuts.j, #2990) keeps the button of a Hero under Wind Walk or Invisibility and counts an idle
+ * Peasant under Invisibility. Both left here, because invisibility shares RF_HIDDEN with ShowUnit(false), and the bars
+ * under the other Heroes went black for a frame as the buttons were rebuilt. */
+TEST(wc3_shortcuts, an_invisible_hero_or_idle_worker_keeps_its_button) {
+    gameClient_t *client = &game.clients[0];
+    edict_t *hero, *worker;
+
+    reset_entities();
+    setup_test_world();
+    client->ps.number = 0;
+    hero = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 64.0f, 64.0f);
+    worker = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 164.0f, 64.0f);
+    worker->stand = unit_stand;
+    unit_stand(worker);
+    edict_t *const units[] = { hero, worker };
+    FOR_LOOP(i, sizeof(units) / sizeof(*units)) {
+        units[i]->svflags |= SVF_MONSTER;
+        units[i]->s.player = 0;
+        units[i]->s.renderfx |= RF_HIDDEN;
+    }
+    T_ASSERT(!G_UnitIsIdleWorker(worker)); /* ShowUnit(false): 1.29.2 stops counting him too */
+    unit_addtimedstatus(hero, "BOwk", 1, 20.0f);
+    unit_addtimedstatus(worker, "Binv", 1, 20.0f);
+    T_ASSERT(S_UnitUsesInvisibilityRenderFlag(hero) && S_UnitUsesInvisibilityRenderFlag(worker));
+    T_ASSERT(G_UnitShowsHeroShortcut(client, hero));
+    T_ASSERT(G_UnitIsIdleWorker(worker));
+}
+
 TEST(wc3_shortcuts, hero_skill_point_change_invalidates_shortcut_badge) {
     gameClient_t *client = &game.clients[0];
     edict_t *hero;
