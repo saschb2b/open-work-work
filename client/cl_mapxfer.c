@@ -54,7 +54,7 @@ static clXferKind_t const cl_map_kind = { "getmap", FS_CreateUserMap, FS_CloseUs
 static clXferKind_t const cl_save_kind = { "getsave", FS_CreatePartFile, FS_ClosePartFile };
 static clXfer_t cl_mapxfer, cl_savexfer;
 static bool cl_received_replay;
-static PATHSTR cl_mapxfer_confirmed; /* lobby map already confirmed on this connection */
+static PATHSTR cl_mapxfer_confirmed; /* lobby map already confirmed in this netchan session (CL_MapTransferSession) */
 
 static uint32_t CL_MapXferLong(uint8_t const *in) {
     return (uint32_t)in[0] | ((uint32_t)in[1] << 8) | ((uint32_t)in[2] << 16) | ((uint32_t)in[3] << 24);
@@ -142,6 +142,12 @@ void CL_MapTransferReset(void) {
     CL_MapXferReset();
     CL_XferStop(&cl_savexfer, &cl_save_kind);
 }
+
+/* A new netchan session (CL_ClearState) dropped what the old one still had to send, a "mapready" included, so the next
+ * lobby setup confirms the map again. The confirmation used to count for the whole connection: an Internet guest whose
+ * slow relay made it repeat its connect got a second client_connect after the lobby setup, lost its "mapready", and
+ * the host waited for its map for good. A file coming in goes on: its requests are out of band. */
+void CL_MapTransferSession(void) { cl_mapxfer_confirmed[0] = '\0'; }
 
 static void CL_MapXferConfirm(cstring_t path, uint32_t crc) {
     /* a path is a PATHSTR; GCC sizes the receiver's (a struct member) by the struct and warned of truncation */

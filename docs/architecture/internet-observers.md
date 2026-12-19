@@ -51,7 +51,7 @@ optional lobby attributes ([what each lobby publishes](../internet-game-list.md#
   another protocol search another bucket and never see it.
 - The release workflow builds the adapter with the SDK when the EOS mirror is configured.
   Checking the observer request locally still leaves the room update and live admission untested
-  ([#1235](https://github.com/saschb2b/open-work-work/issues/1235)). Live acceptance is a third player joining a
+  ([#1260](https://github.com/saschb2b/open-work-work/issues/1260)). Live acceptance is a third player joining a
   running 1v1 from the Internet list ([live acceptance](epic-online-services.md#github-eos-checks)).
 
 ## Tests

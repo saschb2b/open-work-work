@@ -292,6 +292,8 @@ void SV_MapReady_f(client_t *client, int argc, cstring_t *argv) {
         SV_MapTransferAnnounce(client, "has a different version of this map and cannot join the game.");
         return;
     }
+    /* a guest whose session restarted confirms again (CL_MapTransferSession): the lobby heard it the first time */
+    if (!strcasecmp(client->map_ready_path, path)) return;
     snprintf(client->map_ready_path, sizeof(client->map_ready_path), "%s", path);
     client->map_percent = 100;
     SV_MapTransferAnnounce(client, "has the map.");
