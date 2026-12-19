@@ -559,6 +559,7 @@ void S_AuraScanReset(void);
 bool S_AuraScanWalk(bool listed, bool skip_cold, auraScanClass_t (*visit)(edict_t *));
 bool S_UnitUsesInvisibilityRenderFlag(edict_t const *unit);
 bool S_PermanentInvisibilityActive(edict_t const *unit);
+float S_PermanentInvisibilityProgress(edict_t const *unit); /* 0 plain to 1 invisible, over the transition */
 bool S_GhostActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);
 void S_PermanentInvisibilityReveal(edict_t *unit);

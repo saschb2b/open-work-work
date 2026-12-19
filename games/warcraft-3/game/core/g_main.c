@@ -52,6 +52,7 @@
 #include "common/map_load_debug.h"
 #include "jass/jass.h"
 #include "hud/chat_lines.h"
+#include "hud/hud_portrait.h"
 #include "hud/hud_ship.h"
 #include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
@@ -1747,7 +1748,7 @@ void G_RunClients(void) {
         }
         if (client_ent) client_ent->s.origin = client->ps.vieworigin;
         if (UI_UpdateTransmissionLifetime(client, 0)) client->presentation_dirty = true;
-        if (UI_FadeTextMessages(client)) client->presentation_dirty = true;
+        if (UI_FadeTextMessages(client) || HUD_PortraitTintChanged(client_ent)) client->presentation_dirty = true;
         if (client_ent) G_UpdateCommandError(client_ent);
         if (client->connected && client->presentation_dirty && client_ent) {
             UI_WriteDialoguePresentation(client_ent);
