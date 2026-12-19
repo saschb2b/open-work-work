@@ -3144,6 +3144,7 @@ void G_BotRunNow(player_t *player) {
 }
 
 void G_BotRunFrame(void) {
+    G_BotFinishProduction();
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
         if (!bot->vm && ARRAY_COUNT(bot->homing)) G_BotReturnToSpawn(bot);

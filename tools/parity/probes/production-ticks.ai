@@ -1,0 +1,60 @@
+// Imported by production-ticks.j. Every two seconds each producer that has finished gets its next order.
+globals
+    integer array pt_tech
+    integer pt_next = 1
+    boolean pt_keep = false
+    boolean pt_castle = false
+endglobals
+
+function Unit takes integer id returns nothing
+    if GetUnitCount(id) == GetUnitCountDone(id) then
+        call SetProduce(1, id, -1)
+    endif
+endfunction
+
+// The Blacksmith's next research once the one before it is in.
+function Research takes nothing returns nothing
+    if pt_next > 4 then
+        return
+    endif
+    if pt_next == 1 or GetUpgradeLevel(pt_tech[pt_next - 1]) == 1 then
+        call SetUpgrade(pt_tech[pt_next])
+        set pt_next = pt_next + 1
+    endif
+endfunction
+
+function Hero takes nothing returns nothing
+    if GetUnitCount('Hpal') == 0 then
+        call SetProduce(1, 'Hpal', -1)
+    elseif GetUnitCountDone('Hpal') == 1 and GetUnitCount('Hamg') == 0 then
+        call SetProduce(1, 'Hamg', -1)
+    elseif GetUnitCountDone('Hamg') == 1 and GetUnitCount('Hmkg') == 0 then
+        call SetProduce(1, 'Hmkg', -1)
+    endif
+endfunction
+
+function Hall takes nothing returns nothing
+    if not pt_keep then
+        set pt_keep = true
+        call SetProduce(1, 'hkee', -1)
+    elseif not pt_castle and GetUnitCountDone('hkee') == 1 then
+        set pt_castle = true
+        call SetProduce(1, 'hcas', -1)
+    endif
+endfunction
+
+function main takes nothing returns nothing
+    set pt_tech[1] = 'Rhme'
+    set pt_tech[2] = 'Rhar'
+    set pt_tech[3] = 'Rhra'
+    set pt_tech[4] = 'Rhla'
+    call SetMeleeAI()
+    loop
+        call Unit('hfoo')
+        call Unit('hrif')
+        call Research()
+        call Hero()
+        call Hall()
+        call Sleep(2.0)
+    endloop
+endfunction

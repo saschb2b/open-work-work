@@ -155,20 +155,19 @@ either ask for one Footman when count equals done, or reset the build array, cal
 calls `StartUnit`. Log count, done and `TownCount` before the call, using a string array for digits
 (`I2S` returned empty strings in the retail AI). Record train events with `R2SW(TimerGetElapsed(clock),1,5)`.
 
-Both loops on both engines saw 1/0/1, 2/1/2 and 3/2/3 on passes 20, 42 and 64. Native finishes came
-after those passes at 20.00000, 42.00000 and 64.00000, retail at 20.00781, 42.00781 and 64.00781.
-Both started at 0, 22 and 44 seconds. `wc3_ai_train_pass.*` covers the direct loop. This does not
-establish a universal delay. In the earlier cold run on #2342 the second finish at 41.99958 preceded
-the 42-second pass, and even stock retail `buildlogq` logged both the fifth finish and sixth start at
-182.102. Millisecond precision cannot establish a tie. Keep the order of `G_BotRunFrame` and
-`G_RunEntities` out of conclusions drawn from rounded event times.
+Both loops on both engines saw 1/0/1, 2/1/2 and 3/2/3 on passes 20, 42 and 64, and started at 0, 22 and 44 seconds:
+the Footmen of those runs end just after the pass they are due on. Others end just before it and are replaced on it,
+such as one begun at 110 s. Which of the two follows from the second the unit was begun at
+([the clock's steps](tick-clock.md)). `wc3_ai_train_pass.*` covers both, `tools/parity/probes/production-ticks.j`
+compares 285 s of Footmen, Riflemen, Heroes, researches and hall upgrades. Until #2342 every unit due on a pass was
+still in training here when the script looked, so its successor waited two more seconds.
 
 **A waking thread (#2342).** Repeat the direct loop inside `StartThread`. After the check at 20 s
 sleep 0.1 s, then repeat the same cycle from that wake. With a finished Barracks and six Farms,
 retail finished at 20.00266 and 40.10120 and started the next two at 20.10001 and 40.20001.
 Native finished at 20.00000 and 40.10000 and started at 20.10000 and 40.20000. The first pass
 after completion can train again. This control separates the timing of the next check from any
-fixed two-second cooldown. The finishes still fell on opposite sides of a pass in the earlier runs.
+fixed two-second cooldown.
 `python3 tools/oww.py test wc3-engine 'wc3_ai_train*'` checks the queue on every frame for both loops.
 
 **Measuring.** `python3 build/probe/run.py buildlogq` (the local retail probe kit; results in

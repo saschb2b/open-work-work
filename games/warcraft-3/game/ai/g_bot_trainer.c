@@ -1,5 +1,6 @@
 #include "ai/bot_trainer.h"
 #include "units/building_upgrade.h"
+#include "units/production_early.h"
 
 /* How a finished building of the player's town could train the unit, training or not (BUILD_COMMAND_ABSENT for any
  * other edict): a SetProduce request goes to an AVAILABLE one that is not busy. */
@@ -7,6 +8,16 @@ buildCommandState_t G_BotTrainer(player_t *player, edict_t *ent, uint32_t class_
     if (!G_BotUnitAlive(ent) || ent->s.player != PLAYER_NUM(player) || G_GetConstruction(ent) ||
         !G_BotUnitAtTown(player, ent, town_id)) return BUILD_COMMAND_ABSENT;
     return G_GetTrainCommandState(G_GetPlayerClientByNumber(ent->s.player), ent, class_id, NULL, 0);
+}
+
+/* The frame's scripts run ahead of its entities, so a unit due on a pass was always still in training there and its
+ * successor waited for the next pass. 1.29.2 wakes a script between two steps of its clock, and the step that finished
+ * the unit fell up to 3 ms before the pass about as often as after it (#2342). Finish the ones that did come first. */
+void G_BotFinishProduction(void) {
+    bool done = false;
+    FILTER_EDICTS(ent, ent->inuse && ent->s.player < MAX_PLAYERS && level.bots[ent->s.player].vm &&
+        !level.bots[ent->s.player].paused && G_UnitIsStructure(ent) && G_FinishProductionDue(ent)) done = true;
+    if (done) G_RunEventsNow(); /* a finish reaches its triggers before the script goes on */
 }
 
 bool G_BotTrainerBusy(edict_t *ent) { return G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) || G_ProductionQueueCount(ent); }

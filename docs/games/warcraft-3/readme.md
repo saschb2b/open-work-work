@@ -248,6 +248,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Time Of Day](time-of-day.md)
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [JASS Timers](jass-timers.md)
+- [The steps of the game clock](tick-clock.md): on which side of a script's look a production ends
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Death Message](hero-death-message.md)
 - [Select Target Hint](select-target-hint.md)
