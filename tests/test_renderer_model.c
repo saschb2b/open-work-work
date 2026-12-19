@@ -7285,13 +7285,13 @@ TEST(renderer_buffer, splice_copies_head_and_tail_around_the_new_range) {
 }
 
 /* Capture backdrop UV generation before GPU submission, including mirrored repeat. */
-static rect_t backdrop_quads[10];
+static rect_t backdrop_quads[10], backdrop_uvs[10];
 static uint32_t backdrop_quad_count;
 static uint32_t backdrop_batch_verts;
 static size2_t test_backdrop_size(texture_t const *tex) { (void)tex; return backdrop_size; }
 static vertex_t *test_backdrop_quad(vertex_t *buf, rect_t const *rect, rect_t const *uv, color32_t color, float z) {
     (void)color; (void)z; backdrop_uv = *uv; backdrop_rect = *rect;
-    if (backdrop_quad_count < 10) backdrop_quads[backdrop_quad_count++] = *rect;
+    if (backdrop_quad_count < 10) backdrop_uvs[backdrop_quad_count] = *uv, backdrop_quads[backdrop_quad_count++] = *rect;
     return buf + 6;
 }
 /* The edge strips are one atlas batch (any vertex count, never mipmapped); the background is one quad. */
@@ -7373,27 +7373,30 @@ TEST(renderer_backdrop, authored_tile_size_keeps_inset_icons_centered) {
     draw.insets = (typeof(draw.insets)){.002f, .004f, .006f, .008f};
     draw.screen.w = .09f; draw.screen.h = .03f;
     R_DrawBackdrop(&draw);
-    T_FEQ(backdrop_uv.w, 2, .00001f); T_FEQ(backdrop_uv.h, .5f, .00001f);
+    /* The repeats are the frame's whole size over the tile's, whatever the insets (0x87ae25 in 1.29.2, #2978). */
+    T_FEQ(backdrop_uv.w, 1.8f, .00001f); T_FEQ(backdrop_uv.h, .6f, .00001f);
     T_ASSERT(backdrop_repeat);
     draw.flags |= DRAW_MIRRORED;
     R_DrawBackdrop(&draw);
-    T_FEQ(backdrop_uv.x, 2, .00001f); T_FEQ(backdrop_uv.w, -2, .00001f);
-    T_FEQ(backdrop_uv.h, .5f, .00001f); T_ASSERT(backdrop_repeat);
+    T_FEQ(backdrop_uv.x, 1.8f, .00001f); T_FEQ(backdrop_uv.w, -1.8f, .00001f);
+    T_FEQ(backdrop_uv.h, .6f, .00001f); T_ASSERT(backdrop_repeat);
     draw.flags = 0;
     R_DrawBackdrop(&draw);
     T_FEQ(backdrop_uv.w, 1, .00001f); T_FEQ(backdrop_uv.h, 1, .00001f);
     T_ASSERT(!backdrop_repeat);
     draw.flags = DRAW_TILE;
+    /* A tile smaller than the insets still draws: they take nothing from it. */
     draw.backgroundSize = .001f;
     backdrop_calls = 0;
     R_DrawBackdrop(&draw);
-    T_EQ(backdrop_calls, 0);
+    T_EQ(backdrop_calls, 1);
+    T_FEQ(backdrop_uv.w, 90, .001f);
     backdrop_size = saved;
 }
 
 /* MultiBoard.fdf sizes its button 0.024 x 0.024 and title strip 0.024 tall with CornerSize 0.0125 (> half height).
- * Clamping the corner size prevents overlapping corners and negative-size inverted middle edge quads. */
-TEST(renderer_backdrop, compact_backdrop_clamps_corners_without_inverted_edges) {
+ * The corners keep that size and overlap, as in 1.29.2 (#2978), and no inverted middle edge is drawn between them. */
+TEST(renderer_backdrop, compact_backdrop_keeps_its_corners_without_inverted_edges) {
     drawBackdrop_t draw = {
         .screen = { .1f, .2f, .024f, .024f },
         .edge = { .texture = (texture_t const *)1, .color = COLOR32_WHITE },
@@ -7406,11 +7409,11 @@ TEST(renderer_backdrop, compact_backdrop_clamps_corners_without_inverted_edges) 
     T_EQ(backdrop_quad_count, 4u);
     T_EQ(backdrop_batch_verts, 24u);
     FOR_LOOP(i, backdrop_quad_count) {
-        T_FEQ(backdrop_quads[i].w, 0.012f, 0.00001f);
-        T_FEQ(backdrop_quads[i].h, 0.012f, 0.00001f);
+        T_FEQ(backdrop_quads[i].w, 0.0125f, 0.00001f);
+        T_FEQ(backdrop_quads[i].h, 0.0125f, 0.00001f);
     }
 
-    /* Wide 0.180 x 0.024 title strip: 4 square 0.012 corners + top and bottom edges, no inverted side edges. */
+    /* Wide 0.180 x 0.024 title strip: 4 square 0.0125 corners + top and bottom edges, no inverted side edges. */
     draw.screen.w = .180f;
     backdrop_quad_count = backdrop_calls = backdrop_batch_verts = 0;
     R_DrawBackdrop(&draw);
@@ -7422,6 +7425,8 @@ TEST(renderer_backdrop, compact_backdrop_clamps_corners_without_inverted_edges) 
         T_ASSERT(backdrop_quads[i].h > 0.0f);
     }
 }
+
+#include "test_renderer_backdrop_tiles.inc"
 
 TEST(renderer_shader, commandbutton_supports_generic_radial_shade) {
     T_NOT_NULL(strstr(sd_commandbutton.FragmentBody, "u_radialShade"));

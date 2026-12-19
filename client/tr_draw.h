@@ -30,6 +30,7 @@ enum {
     DRAW_CUT_AT_WRAP = 1 << 4, /* with DRAW_WORD_WRAP: where a line would wrap, the rest of it up to its |n is dropped */
     DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
     DRAW_REFERENCE_STEPS = 1 << 6, /* text: glyph steps scale from the game's reference size (SetTextStepReference) */
+    DRAW_OWN_SPACING = 1 << 7, /* text: the font's own advances, bearings and kerns, not the game's ink-box steps */
 };
 
 /* Image drawing parameters */
@@ -51,9 +52,10 @@ typedef struct drawImage_s {
 typedef struct drawBackdrop_s {
     rect_t screen;
     struct { texture_t const *texture; color32_t color; } bg, edge;
-    float backgroundSize; /* Nominal square tile span including insets; zero uses texture dimensions. */
-    struct { int16_t flags; float size; } corner;
+    float backgroundSize; /* side of one square background tile, counted over the whole frame; 0 takes corner.size */
+    struct { int16_t flags; float size; } corner; /* size: also the length of one repeat of the border */
     struct { float right, top, bottom, left; } insets;
+    float span; /* the width whose repeats are counted, border and background; 0 for screen.w */
     uint8_t flags;
 } drawBackdrop_t;
 

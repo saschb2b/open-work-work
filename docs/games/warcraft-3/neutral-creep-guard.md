@@ -148,7 +148,8 @@ The southern guard scans 736 from the Hall and 655 from the Barracks. The old ce
 weapon reach, compare buildings by centre distance within the scan's collision edges. Keep the
 margin for moving targets. To reverse retail's initial alert, delay the Barracks to 0.55 s and
 omit training. Only the southern guard switches in retail, at 0.799 s. Here the Barracks misses
-its 0.500 s scan and the Hall is in reach before the next scan. The initial scan phases still differ.
+its 0.500 s scan and the Hall is in reach before the next scan. The initial scan phases still differ
+(#2979).
 
 A newly started construction provokes eligible nearby creeps, by day and by night, using
 `[Misc] BuildingPlacementNotifyRadius` (`Units\MiscData.txt`, "Radius of creep notification when a new building gets
