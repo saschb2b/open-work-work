@@ -61,7 +61,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Naga Sea Witch Tornado summon, damage/slow/spin/wander and lifecycle | [docs/games/warcraft-3/tornado.md](games/warcraft-3/tornado.md) |
 | WC3 MDX material filter ordering, layered composition, draw order of blended layers, particles, ribbons and weather in the world and in portraits, flat (XY quad) particles, line emitters, light on scaled and bent bones, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
 | WC3 race-specific area targeting decal and transient green object preview | [docs/games/warcraft-3/area-targeting-preview.md](games/warcraft-3/area-targeting-preview.md) |
-| WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals, `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
+| WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals (blood, footprints; blending, direction), `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
 | WC3 custom doodad `.w3d` models, animation ownership and Rexxar Forcewall presentation | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
 | WC3 data model (SLK, unit stats, combat) | [docs/wc3-data-model.md](wc3-data-model.md) |
 | WC3 optional SC2API Raw agent transport, observations, actions and stepping | [docs/games/warcraft-3/sc2api-agent-interface.md](games/warcraft-3/sc2api-agent-interface.md) |
