@@ -7,6 +7,7 @@
 #include "units/inventory_size.h"
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
+#include "script/region_walk.h"
 #include "script/unit_state_death.h"
 #include "api_order_result.h"
 

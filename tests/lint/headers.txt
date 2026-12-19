@@ -19,7 +19,6 @@ games/warcraft-3/game/api/api_quest.h: does not compile on its own
 games/warcraft-3/game/api/api_rawcode.h: does not compile on its own
 games/warcraft-3/game/api/api_test.h: does not compile on its own
 games/warcraft-3/game/api/api_trigger.h: does not compile on its own
-games/warcraft-3/game/api/api_unit.h: does not compile on its own
 games/warcraft-3/game/g_shared.h: does not compile on its own
 games/warcraft-3/game/hud/hud_utils.h: does not compile on its own
 games/warcraft-3/menu/controls/menu_control_backdrop.h: does not compile on its own
