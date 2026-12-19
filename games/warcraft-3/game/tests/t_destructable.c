@@ -519,15 +519,19 @@ TEST(wc3_destructable, smart_order_requires_destructable_target_mask) {
     T_ASSERT(attacker->goalentity == NULL);
 }
 
+/* #3008: a weapon that lists "tree" attacks one on an attack order, never on a right click; one that lists only debris
+ * takes the order as an attack-move (t_attack_tree_order.c). */
 TEST(wc3_destructable, tree_requires_explicit_attack) {
     edict_t *attacker = make_destructable_test_attacker(0.0f, 0.0f);
     edict_t *dest = make_test_destructable(50.0f, 32.0f, 0.0f);
 
     dest->targtype = TARG_TREE;
-    /* Standard melee targs1 commonly contains debris but not tree. Retail
-     * still lets explicit Attack cut a tree down. */
     attacker->unit_state->attack1.targetsAllowed = 256u; /* TARGET_FLAG_DEBRIS */
+    T_ASSERT(!unit_issuetargetorder(attacker, "smart", dest));
+    T_ASSERT(unit_issuetargetorder(attacker, "attack", dest));
+    T_ASSERT(attacker->goalentity != dest && attacker->orders->attackmove_waypoint != NULL);
 
+    attacker->unit_state->attack1.targetsAllowed = 256u | 64u; /* and TARGET_FLAG_TREE */
     T_ASSERT(!unit_issuetargetorder(attacker, "smart", dest));
     T_ASSERT(unit_issuetargetorder(attacker, "attack", dest));
     T_ASSERT(attacker->goalentity == dest);
