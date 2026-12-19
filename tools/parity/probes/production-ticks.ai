@@ -1,7 +1,6 @@
 // Imported by production-ticks.j. Every two seconds each producer that has finished gets its next order.
 globals
     integer array pt_tech
-    integer pt_next = 1
     boolean pt_keep = false
     boolean pt_castle = false
 endglobals
@@ -12,15 +11,17 @@ function Unit takes integer id returns nothing
     endif
 endfunction
 
-// The Blacksmith's next research once the one before it is in.
+// The Blacksmith's first research that is not in. An order for the one under way does nothing.
 function Research takes nothing returns nothing
-    if pt_next > 4 then
-        return
-    endif
-    if pt_next == 1 or GetUpgradeLevel(pt_tech[pt_next - 1]) == 1 then
-        call SetUpgrade(pt_tech[pt_next])
-        set pt_next = pt_next + 1
-    endif
+    local integer i = 1
+    loop
+        exitwhen i > 4
+        if GetUpgradeLevel(pt_tech[i]) == 0 then
+            call SetUpgrade(pt_tech[i])
+            return
+        endif
+        set i = i + 1
+    endloop
 endfunction
 
 function Hero takes nothing returns nothing

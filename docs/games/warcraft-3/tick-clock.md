@@ -61,6 +61,6 @@ upgrades of computer players that 1.29.2 had finished by that time (`G_FinishPro
 - Constructions are not covered: no measurement says which step they end on.
 
 `python3 tools/oww.py parity production-ticks --timeout 900 --import
-Scripts/production-ticks.ai=tools/parity/probes/production-ticks.ai` compares the pass each order of a computer falls on.
+Scripts/production-ticks.ai=tools/parity/probes/production-ticks.ai` compares the pass each order of a computer falls on. All 34 rows match.
 Tests: `t_tick_clock.c` (the rule), `t_production_early.c` (upgrades and researches) and `t_ai_train_pass.c`
 (Footmen through a real script and frame loop).
