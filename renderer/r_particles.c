@@ -32,6 +32,7 @@ typedef struct particleBatch_s {
     texture_t const *textures[BZ_PARTICLE_TEXTURES];
     uint32_t first, count, texcount;
     BLEND_MODE blend_mode;
+    bool fogged; /* its particles take the view's distance fog */
 } particleBatch_t;
 
 
@@ -45,6 +46,9 @@ typedef struct particleState_s {
     bool alphaKey;
     float alphaCutoff;
     bool lit;            /* Enhanced lighting lights this batch: blended or opaque, not additive or modulated */
+    bool fogEnable;      /* this batch fades into the view's distance fog */
+    vec3_t fogColor;
+    vec4_t fogParams;    /* start, end, density, fogEquation_t: R_SceneFogParams */
     sceneLight_t scene;  /* the view's (tr.scene), set once per pass */
 } particleState_t;
 
@@ -165,7 +169,7 @@ cparticle_t *R_SpawnParticle(void) {
     p->use_uv_phases = false;
     p->priority = 0;
     p->rank = 0;
-    p->placed = p->drawn = false;
+    p->placed = p->drawn = p->fogged = false;
     p->uv_start = p->uv_mid = p->uv_end = 0;
     p->uv_life_start = p->uv_life_end = p->uv_life_repeat = 0;
     p->uv_decay_start = p->uv_decay_end = p->uv_decay_repeat = 0;
@@ -235,6 +239,9 @@ static const shader_desc_t sd_particle = {
         UNIFORM(alphaKey,       UT_BOOL,       PRECISION_LOW),
         UNIFORM(alphaCutoff,    UT_FLOAT,      PRECISION_LOW),
         UNIFORM(lit,            UT_BOOL,       PRECISION_LOW),
+        UNIFORM(fogEnable,      UT_BOOL,       PRECISION_LOW),
+        UNIFORM(fogColor,       UT_FLOAT_VEC3, PRECISION_LOW),
+        UNIFORM(fogParams,      UT_FLOAT_VEC4, PRECISION_HIGH),
         UNIFORM_AT(scene.mode,     lightMode, UT_INT,        PRECISION_LOW),
         UNIFORM_AT(scene.fogMask,  fogMask,   UT_INT,        PRECISION_LOW),
         UNIFORM_AT(scene.toSun,    toSun,     UT_FLOAT_VEC3, PRECISION_LOW),
@@ -284,6 +291,7 @@ static const shader_desc_t sd_particle = {
         "}\n",
     /* Waterfalls are PRE2-only models; the old unfogged particle pass exposed the whole effect through black FOW. */
     .FragmentBody =
+        BZ_ENHANCED_FOG_GLSL
         BZ_ENHANCED_PARTICLE_GLSL
         BZ_FOW_OBJECT_GLSL
         "vec4 frag() {\n"
@@ -300,6 +308,7 @@ static const shader_desc_t sd_particle = {
         "#ifdef USE_FOGOFWAR\n"
         "  col.rgb = apply_fow_object(col.rgb, texture(u_fogOfWar, v_texcoord2).r, 0.0);\n"
         "#endif\n"
+        BZ_SCENE_FOG_GLSL
         "  if (u_alphaKey) {\n"
         "#ifndef BZ_USE_MSAA\n"
         "    if (col.a < u_alphaCutoff) discard;\n"
@@ -478,14 +487,15 @@ static void R_UploadParticles(buffer_t const *buffer, particleVertex_t const *pv
     R_Call(glBufferData, GL_ARRAY_BUFFER, sizeof(particleVertex_t) * (pv - particles_resources.vertices), particles_resources.vertices, GL_DYNAMIC_DRAW);
 }
 
-/* Keep interleaved textures in vertex order; blend changes and a full sampler set end the batch. */
+/* Keep interleaved textures in vertex order; blend or fog changes and a full sampler set end the batch. */
 static uint32_t R_ParticleTextureSlot(particleBatch_t *batch, cparticle_t const *p) {
     texture_t const *texture = p->texture ? p->texture : particles_resources.texture;
-    if (batch->count && batch->blend_mode != p->blend_mode) return BZ_PARTICLE_TEXTURES;
+    if (batch->count && (batch->blend_mode != p->blend_mode || batch->fogged != p->fogged)) return BZ_PARTICLE_TEXTURES;
     FOR_LOOP(i, batch->texcount)
         if (batch->textures[i] == texture) return i;
     if (batch->texcount == BZ_PARTICLE_TEXTURES) return BZ_PARTICLE_TEXTURES;
     batch->blend_mode = p->blend_mode;
+    batch->fogged = p->fogged;
     batch->textures[batch->texcount] = texture;
     return batch->texcount++;
 }
@@ -497,6 +507,8 @@ static GLboolean R_BeginParticleDraws(mat4_t const *matrix) {
     particles_resources.shader.state.viewProjection = tr.viewDef.viewProjectionMatrix;
     particles_resources.shader.state.eye = tr.viewDef.camerastate[0].eye;
     particles_resources.shader.state.scene = tr.scene;
+    particles_resources.shader.state.fogColor = tr.viewDef.fogColor;
+    particles_resources.shader.state.fogParams = R_SceneFogParams(&tr.viewDef);
     particles_resources.shader.state.textureMatrix = tr.viewDef.textureMatrix;
 #ifdef USE_FOGOFWAR
     R_ActiveTexture(GL_TEXTURE2);
@@ -522,6 +534,8 @@ static void R_DrawParticleBatch(particleBatch_t const *batch, texture_t const **
     /* Smoke, dust and blood take the scene's light; additive and modulated effects (fire, magic) glow as authored. */
     particles_resources.shader.state.lit = blend_mode == BLEND_MODE_BLEND || blend_mode == BLEND_MODE_NONE ||
         blend_mode == BLEND_MODE_ALPHAKEY;
+    /* Fix (#3131): the program knew no distance fog, so smoke stood bright over ground that had faded to black. */
+    particles_resources.shader.state.fogEnable = batch->fogged && tr.viewDef.fogEnable;
     R_SetAlphaKeyState(blend_mode == BLEND_MODE_ALPHAKEY);
     if (blend_mode == BLEND_MODE_NONE) {
         R_Call(glDisable, GL_BLEND);

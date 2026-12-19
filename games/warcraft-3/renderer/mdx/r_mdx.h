@@ -317,6 +317,12 @@ static inline BLEND_MODE MDLX_ParticleBlendMode(uint32_t filter_mode) {
     }
 }
 
+/* The blends 1.29.2 fades into the distance fog, unless the model marks the layer or emitter Unfogged. Additive and
+ * modulated art keeps its strength: mixed toward the fog's colour, it would draw its whole quad in it (#3131). */
+static inline bool MDLX_BlendTakesFog(BLEND_MODE mode) {
+    return mode == BLEND_MODE_NONE || mode == BLEND_MODE_ALPHAKEY || mode == BLEND_MODE_BLEND;
+}
+
 typedef struct mdxParticleEmitter1_s {
     mdxNode_t node;
     float EmissionRate;

@@ -35,21 +35,57 @@ The supplied Warsmash reference maps the integer passed to `SetTerrainFogEx` thr
 `SetTerrainFogEx(style, start, end, density, r, g, b)` stores all seven values and republishes `CS_SCENE_FOG`. RGB inputs stay
 normalized floats; they are not interpreted as 0..255 values.
 
-`level.environment_fog` contains `active`, `defaults`, and a `defaults_valid` latch. On map initialization, `active` starts disabled. This matches the
-supplied Warsmash tree: loading `DefaultZFog` does not automatically copy it into `worldScene.fogSettings`. `ResetTerrainFog()` copies
-the saved default state into the active state and republishes it when that row was present; if no default row was loaded, reset is a no-op, matching the supplied Warsmash guard.
+`level.environment_fog` contains `active`, `defaults`, and a `defaults_valid` latch. A map starts in its default fog and
+`ResetTerrainFog()` goes back to it. If the row cannot be read, the map starts without fog and the reset does nothing.
 
-The default reset target comes from the merged MiscData cache's `[DefaultZFog]` row. Retail ships it as a singleton
-in both MPQs (`Style=0/Start=20000/End=50000/Density=0/Color=0,0,0,0`); only `[MenuZFog]` was ever versioned in TFT.
-`fs_expansion == 0` therefore selects the same index-0 entry as TFT: the parser tries the expansion cell per field
-(per `Color` lane) and retries index 0 when that cell is absent. `Style`, `Start`, `End`, and `Density` use that
-resolved index. `Color` is stored as four values per version in A,R,G,B order; Open Work Work retains RGB after dividing
-the authored 0..255 values by 255. `war3mapMisc.txt` participates in
-the same existing merged MiscData cache, so its row can override earlier data through the normal loader.
+## The fog a map starts in
 
-The W3I parser also retains `fogStyle`, `fogStartZ`, `fogEndZ`, `fogDensity`, and `fogColor`. This patch intentionally does not make
-those parsed fields a second runtime authority: the supplied Warsmash tree does not directly copy its W3I fog fields into the scene
-fog state, and establishing retail precedence between W3I, map script calls, and `DefaultZFog` needs separate evidence.
+Every map of 1.29.2 starts in `[TerrainZFog]` of `UI\MiscData.txt`: linear, black, from 3000 to 5000 from the eye (RoC and
+TFT ship the same row; style, start, end, density and ARGB colour). So far ground fades to black before the usual far clip
+at 5000. A game camera at 1650 never looks that far; cinematics and zoomed-out custom maps do. Measured for
+[#3131](https://github.com/saschb2b/open-work-work/issues/3131) with `input-map-fog.j`, flat ground seen from above at
+noon, mean colour of the ground (clear: 141, 98, 54):
+
+| Map (`map-fog.py`) | From 2500 at start | After `ResetTerrainFog` | From 4000 | Reads |
+| --- | --- | --- | --- | --- |
+| `plain.w3x`, `plain.w3m` | clear | clear | 70, 49, 27 | 3000 to 5000: half at 4000 |
+| `info.w3x`: red fog and its flag in `war3map.w3i` | clear | clear | 70, 49, 27 | the same: the fields are not read |
+| `default.w3x`: `[DefaultZFog]` in `war3mapMisc.txt` | clear | clear | 70, 49, 27 | the same: no map shows this row |
+| `terrain.w3x`: `[TerrainZFog]` there, blue, 500 to 4000 | 60, 42, 169 | 60, 42, 169 | 0, 0, 255 | the map's row |
+| `curve.w3x`: the same with style 1, density 0.0005 | 40, 28, 197 | 40, 28, 197 | 19, 13, 228 | the map's row |
+
+Ours agrees within 1 of 255 on all of them. World Editor's fog settings work through the script: it writes them into
+`main` as `SetTerrainFogEx` when the flag is set. `G_EnvironmentFogDefault` reads the row from the merged MiscData cache.
+
+Ours used to start clear and to reset to `[DefaultZFog]` (20000 to 50000), after the Warsmash reference.
+
+## What fades into it
+
+Measured with `input-fog-things.j` on `things.w3x`, half and wholly in green fog and wholly in black fog:
+
+| Fades | Keeps its strength |
+| --- | --- |
+| ground, cliffs, water, units, shadows | lightning |
+| model layers and ribbons: opaque, alpha key, blend | the same marked Unfogged; additive, modulate, modulate 2x |
+| particles (`PRE2`): alpha key, blend | the same marked Unfogged (node flag `0x40000`); additive, modulate, modulate 2x |
+| weather rows with `useFog`, additive ones too | rows without it: rays of light, rays of moonlight, the Dalaran shield |
+| selection rings, images, ubersplats, stains | additive stains, such as demon blood |
+
+A particle carries this as `cparticle_t.fogged`, which its spawner sets. A particle batch takes the fog as a whole.
+
+Seen in the same pictures and still open: images and ubersplats of scripts aren't drawn
+([#3164](https://github.com/saschb2b/open-work-work/issues/3164)), alpha-key particles keep too much
+([#3162](https://github.com/saschb2b/open-work-work/issues/3162)), weather over small rectangles
+([#3163](https://github.com/saschb2b/open-work-work/issues/3163)) and the look of lightning
+([#3165](https://github.com/saschb2b/open-work-work/issues/3165)).
+
+```sh
+python3 tools/parity/probes/map-fog.py build/fog
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-map-fog.j tools/parity/probes/input-map-fog.txt \
+  --stock "$PWD/build/fog/terrain.w3x" --size 1024x768
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-fog-things.j tools/parity/probes/input-fog-things.txt \
+  --stock "$PWD/build/fog/things.w3x" --size 1024x768
+```
 
 ## Renderer Path
 
@@ -62,7 +98,7 @@ JASS SetTerrainFogEx / ResetTerrainFog
     -> client V_UpdateSceneFog() (client/cl_scene_fog.c)
     -> viewDef.fogEnable / fogEquation / fogStart / fogEnd / fogDensity / fogColor
     -> u_fogParams = (start, end, density, equation), R_SceneFogParams (renderer/r_local.h)
-    -> WC3 terrain + MDX renderers + shared shadow-splat shader
+    -> WC3 terrain + MDX renderers + shared particle, splat and shadow-splat shaders
 ```
 
 The WC3 W3M renderer copies the view fog state into `shader_default` before its ground/cliff pass and again before its alpha water
@@ -79,14 +115,8 @@ A zero-length range is guarded in the shader so malformed `start == end` input c
 The exponential curves ignore start and end. Enhanced lighting reshapes the linear ramp's corners only. The depth is
 planar eye depth, `1 / gl_FragCoord.w`. Multiplying by window depth made the result depend on the clip planes.
 
-MDX layers apply environmental fog only when all of these are true:
-
-- scene fog is enabled;
-- the layer does not carry `MODEL_GEO_UNFOGGED`;
-- blend mode is `NONE`, `ALPHAKEY`, or `BLEND`.
-
-Additive/modulate-style layers retain the pre-existing exclusion because blending those transparent effects toward an opaque fog
-colour produces solid fog-coloured quads. `MODEL_GEO_UNSHADED` controls lighting only; environmental fog is applied after that lighting
+`MDLX_BlendTakesFog` holds the blends that fade, for layers and particles alike. Mixing an additive or modulated quad
+toward an opaque fog colour would draw the whole quad in it. `MODEL_GEO_UNSHADED` controls lighting only; environmental fog is applied after that lighting
 branch, so `Unshaded` no longer accidentally means `Unfogged`.
 
 ## Exponential styles in 1.29.2
@@ -158,7 +188,7 @@ This distinguished the shadow path from MDX material flags and missing textures.
 
 ## Save / Load
 
-Save format version 16 serializes both the active environmental fog state, its `DefaultZFog` reset target, and the validity latch through the level field
+Save format version 16 serializes both the active environmental fog state, its reset target, and the validity latch through the level field
 schema. After a successful load, `G_EnvironmentFogPublish()` republishes the restored active state so connected clients do not retain
 the freshly reloaded map's pre-save presentation.
 
@@ -170,9 +200,6 @@ format version bump.
 - `SetTerrainFog` remains a placeholder. The supplied Warsmash implementation does not implement that legacy native, so this patch does
   not infer its contract.
 - `SetUnitFog` remains unrelated and unimplemented.
-- Generic `cparticle_t` particles/ribbons do not yet carry an authored MDX `Unfogged` bit or environmental-fog state. Extending that
-  path requires a deliberate generic particle contract rather than WC3-specific fields in engine particle structures.
-- W3I environmental-fog fields remain parsed metadata rather than an independent runtime source until precedence is established.
 
 ## Verification
 
@@ -190,7 +217,7 @@ Useful runtime checks are:
 3. Exercise an MDX model containing both `Unshaded` and `Unfogged` material flags. `Unshaded` layers should still mist; `Unfogged`
    layers should not.
 4. Check additive glows and spell-like transparent layers for fog-coloured rectangles.
-5. Call `ResetTerrainFog()` after a scripted override and verify the `[DefaultZFog]` values return.
+5. Call `ResetTerrainFog()` after a scripted override and verify the `[TerrainZFog]` values return.
 6. Save while scripted fog is active, change/reload state, then load the save; the saved active fog should be republished.
 
 To verify Human02 shadows, capture the same intro with `r_unit_shadows` set to `1` and `0`. Distant fully fogged ground should

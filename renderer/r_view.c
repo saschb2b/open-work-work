@@ -130,7 +130,8 @@ static void R_SetSceneLight(void) {
         tr.scene.toSun = sun->dir, Vector3_normalize(&tr.scene.toSun);
         tr.scene.sunColor = Vector3_scale(&sun->color, sun->intensity);
     }
-    tr.shader_default.state.scene = tr.shader_shadowSplat.state.scene = tr.shader_minimapFog.state.scene = tr.scene;
+    tr.shader_default.state.scene = tr.shader_splat.state.scene = tr.shader_shadowSplat.state.scene =
+        tr.shader_minimapFog.state.scene = tr.scene;
 }
 
 /* UI scenes borrow the renderer view; retaining a portrait hid the later minimap camera outline. */
@@ -142,6 +143,9 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
     tr.shader_shadowSplat.state.fogEnable = viewDef->fogEnable && !(viewDef->rdflags & RDF_NOWORLDMODEL);
     tr.shader_shadowSplat.state.fogColor = viewDef->fogColor;
     tr.shader_shadowSplat.state.fogParams = R_SceneFogParams(viewDef);
+    tr.shader_splat.state.fogEnable = tr.shader_shadowSplat.state.fogEnable;
+    tr.shader_splat.state.fogColor = tr.shader_shadowSplat.state.fogColor;
+    tr.shader_splat.state.fogParams = tr.shader_shadowSplat.state.fogParams;
 
     /* UI scene and portrait callers zero-initialise their viewDef, leaving
      * time == 0, which would freeze model animations (MDLX_SetEntityAnimationFrame

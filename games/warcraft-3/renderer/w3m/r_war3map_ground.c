@@ -967,7 +967,12 @@ static void R_SetupSplatState(rectSplatParams_t const *params) {
     R_Call(glBindVertexArray, tr.buffer[RBUF_TEMP1]->vao);
     R_Call(glBindBuffer, GL_ARRAY_BUFFER, tr.buffer[RBUF_TEMP1]->vbo);
     ground_current_vertex = ground_vertex_buffer;
+    /* Added light keeps its strength in the distance fog, as on models: 1.29.2's demon blood glows in full fog (#3131).
+     * Only the ground's program draws additive splats. */
+    bool const fog = tr.shader_default.state.fogEnable;
+    if (params->additive) tr.shader_default.state.fogEnable = false;
     R_ApplyShader(shader);
+    tr.shader_default.state.fogEnable = fog;
 }
 
 /* The persistent cache deliberately misses moving splats. Their adjacent
