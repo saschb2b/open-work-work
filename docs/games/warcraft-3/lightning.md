@@ -1,0 +1,79 @@
+# Lightning bolts
+
+What 1.29.2 draws between two points for a spell, an attack and a script's `AddLightning`, and how Open Work Work
+draws it (#3165). The game module decides which bolt, its ends, its colour and its life
+(`games/warcraft-3/game/world/lightning.h` and `g_lightning.c`); the renderer gives it a shape
+(`games/warcraft-3/renderer/r_lightning.c`, `R_DrawRibbon` in `renderer/r_particles.c`). Who is sent a bolt is in
+[fog leaks](../../architecture/fog-leaks.md).
+
+## Shape
+
+Measured on rows whose texture is a ruler or a set of bands, 119 600 pixels of them for the joints
+(`tools/parity/probes/lightning-bolts.py` makes the map, `input-lightning-bolts.j` is the scene).
+
+| Column of `Splats\LightningData.slk` | 1.29.2 |
+|---|---|
+| `AvgSegLen` | A bolt has `floor(length / AvgSegLen) + 2` segments of one length: 110 and 160 units of 100 made 3, 240 and 260 made 4, 390 made 5, 700 made 9 |
+| `Width` | World units from the line to **each** edge, the same at every joint. The first and the last segment taper to a point |
+| `NoiseScale` | Every joint between the ends moves by its own random amount on all three axes, as far near the ends as in the middle. The spread is 0.22 * `NoiseScale` * length an axis and the most seen 0.66 of it, as the sum of three even throws of 0.22 gives. Every frame throws again, also while the menu pauses the game |
+| `TexCoordScale` | Seconds in which the texture runs one bolt length from the source to the target: 0.5 twice a second, -0.8 (the drains) the other way, 0 (the leash) not at all. It starts with the bolt's creation; moving the bolt does not restart it |
+| `R`, `G`, `B`, `A` | Multiply the texture and `SetLightningColor`. An alpha of 128 halves the light |
+| `Duration`, `version` | No effect. Every stock row looked alike with 2 and 4 |
+
+- The texture lies on the bolt **once**, however long it is, with its middle on both tips and its top on the left as
+  seen from the source.
+- The strip is joined: at a joint its edge is square to the sum of the directions of the two segments that meet there,
+  and it turns to the camera at each joint.
+- It adds its light (texture alpha times light), and it is drawn over units and buildings in front of it.
+
+## Ends
+
+A spell's bolt leaves the caster at its **launch point** (`UnitWeapons` `launchX`, `launchY`, `launchZ`, turned with the
+unit, `G_UnitLaunchPoint`) and reaches the target at its **impact point** (`impactZ` above its origin,
+`G_UnitImpactPoint`). It follows both. A jump (Chain Lightning, Healing Wave) and a Spirit Link bolt run between impact
+points; the units of the scene have their launch and impact points at one height, so 1.29.2 may take the first unit's
+launch point there.
+
+`AddLightning` and `MoveLightning` put both ends on the ground (`GetLocationZ`): on ground at 126 and at -90 an
+`AddLightningEx` bolt at that height covered them (`input-lightning-ground.j`).
+
+## Lives
+
+Read off recordings of 60 frames a second of `input-lightning-spells.j` and `input-lightning-ground.j` on rows that
+draw one white line. The brightness steps every tenth of a second, so the game module authors it: `fade_ms` in
+`gLightning_t` becomes the alpha of the bolt each client is sent (`G_LightningPresented`). The message is unchanged.
+
+| Bolt | Lasts | Brightness |
+|---|---|---|
+| Chain Lightning, both rows | 1 s | falls evenly from its first tick to 0 |
+| Healing Wave, both rows | 2 s | falls evenly to 0 |
+| Mana Burn | `DataC` (1 s) | falls evenly to 0 |
+| Forked Lightning, all from the caster | `Dur` (0.7 s) | falls as for 1 s and is cut off |
+| Spirit Link, each linked unit to the next | 1 s | falls evenly to 0 |
+| Mana Flare, dragon to caster, the row of `Bmfl` | 1 s | falls evenly to 0 |
+| Finger of Death | `DataB` (1 s) | full |
+| Life Drain, Siphon Mana, Aerial Shackles | the channel | full |
+| Lightning Attack (`Alit`) | `DataB` (0.25 s) | falls as for 1 s and is cut off |
+| A script's | until `DestroyLightning` | `SetLightningColor` |
+
+**Lightning Attack** takes the missile's place. An Archer given it, a Thunder Lizard and a Chimaera (on a Knight and on
+a Farm) shot no missile: the bolt and the target art appeared at the damage point, and the damage fell 0.25 to 0.30 s
+later, `DataA`, over 130 units as over 460. A Footman given it drew the bolt with the hit. Ours sends the shot as a
+missile without a model that takes `DataA` (`throw_missile`).
+
+In the first tick of a spell's bolt 1.29.2 shows the target's end on the ground. That is not copied.
+
+## Checks
+
+- `wc3_lightning_bolts.*` (lives, fades, ends, Lightning Attack, script heights), `wc3_lightning_fog.*`,
+  `mdx_ui.a_bolt*` (shape, texture), `renderer_shadow_pixels.a_ribbon_is_a_joined_strip_with_one_pass_of_its_texture`
+  (a real driver).
+- `python3 tools/parity/probes/lightning-bolts.py DIR`, then `python3 tools/parity/probes/input-probe.py
+  tools/parity/probes/input-lightning-bolts.j tools/parity/probes/input-lightning-bolts.txt --stock
+  DIR/lightning-bolts.w3x`; the spells take the same map, `input-lightning-ground.j` the stock one.
+
+## Open
+
+- Healing Wave heals all its targets at once; 1.29.2 heals a quarter of a second after each bolt. Mana Burn burns at
+  once; 1.29.2 burns `DataB` (0.25 s) after its bolt (#3185).
+- Whether an arrow ability (Searing Arrows, Black Arrow) or Lightning Attack wins on a unit that has both.

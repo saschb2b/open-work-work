@@ -166,6 +166,12 @@ void S_ManaFlareOnCast(edict_t *caster, uint32_t spell_code, uint32_t spell_leve
 		if (st && st->next_tick && now < st->next_tick) continue;
 		if (st) st->next_tick = gate ? now + gate : 0;
 
+		/* Fix (#3165): the flare struck unseen. 1.29.2 draws Bmfl's LightningEffect (MFPB) from the dragon to the
+		 * caster, fading over a second (input-lightning-spells.j). */
+		(void)G_SpawnAbilityLightning(&(abilityLightningParams_t){
+			.ability_id = ID_BMFL, .source = flare, .target = caster,
+			.duration_ms = LIGHTNING_FADE_MS, .fade_ms = LIGHTNING_FADE_MS,
+		});
 		damage = mana_flare_damage(flare, caster, cost);
 		if (damage > 0) S_SpellDamage(caster, flare, damage);
 

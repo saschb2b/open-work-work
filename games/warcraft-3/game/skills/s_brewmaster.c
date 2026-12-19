@@ -89,8 +89,12 @@ static void brewmaster_haze_hit(edict_t *missile) {
         FILTER_EDICTS(victim, S_SpellIsAliveTarget(victim) && !S_SharesSpells(caster, victim) &&
                       S_SpellAllowsAreaTargetLevel(code, rank, caster, victim) &&
                       Vector2_distance(&victim->s.origin2, &center) <= radius) {
-            S_SpellApplyTimedTargetStatus(victim, code, rank, buff,
-                                          S_SpellResistantDuration(code, rank, victim));
+            uint32_t const serial = caster->serial;
+            /* 1.29.2 raises a zero before the haze and one once it lies, for each victim (#3103). */
+            if (S_SpellTouch(victim, caster) &&
+                S_SpellApplyTimedTargetStatus(victim, code, rank, buff, S_SpellResistantDuration(code, rank, victim)))
+                S_DisableEvent(victim, caster);
+            if (!caster->inuse || caster->serial != serial || G_IsDeferredFree(caster)) break; /* by a trigger on a hit */
         }
     }
     G_FreeEdict(missile);

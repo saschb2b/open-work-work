@@ -282,9 +282,9 @@ hits alerted here ([#2959](https://github.com/saschb2b/open-work-work/issues/295
 | A weapon's hit, the Mortar Team's splash, Thorns | alerts |
 | Storm Bolt, Chain Lightning, Frost Nova, Carrion Swarm, Thunder Clap, War Stomp, Cluster Rockets, Fan of Knives, Mana Burn | alerts |
 | Blizzard, Rain of Fire, Flame Strike and the ground it leaves burning, Death and Decay, Immolation, Life Drain | alerts, as long as it hurts |
-| The cast of Slow, Entangling Roots, Shadow Strike, Soul Burn, Acid Bomb, Parasite, Phoenix Fire, Doom, Hex, Banish, Faerie Fire, Purge, Curse, Cripple, Cyclone; Disease Cloud's first touch | alerts |
+| The cast of Slow, Sleep, Entangling Roots, Shadow Strike, Soul Burn, Acid Bomb, Parasite, Phoenix Fire, Doom, Hex, Banish, Faerie Fire, Purge, Curse, Cripple, Cyclone; Disease Cloud's first touch | alerts |
 | The damage over time of Entangling Roots, Shadow Strike, Soul Burn, Acid Bomb, Parasite, Disease Cloud, Phoenix Fire, Doom, Slow Poison and Envenomed Spears | silent |
-| The cast of Sleep and Silence | silent |
+| The cast of Silence | silent |
 | A magical hit on a spell-immune unit; damage by the unit's own player or by Neutral Passive | silent |
 
 Damage over time goes through `S_SpellTickDamage` (`s_human_abilities.c`) here. The binary has one flag for damage
@@ -301,7 +301,8 @@ and watched what the ticks alone set off.
 | none, but one hit by `UnitDamageTarget` | goes | goes |
 
 The friend came for every one of them here, and a Footman fled from a flying source. Burning Oil, Liquid Fire, Breath of Fire and what Rain of Fire leaves on a unit are treated as
-the same class without a measurement of their own. Of the casts that only lay a buff, ours alerts for none yet
+the same class without a measurement of their own. The casts that only lay a buff alert through the
+[hit for nothing](status-effects.md#the-hit-for-nothing-before-a-spell) a spell at a unit begins with
 ([#3103](https://github.com/saschb2b/open-work-work/issues/3103)).
 
 Tests: `games/warcraft-3/game/tests/t_damage_alerts.c`.

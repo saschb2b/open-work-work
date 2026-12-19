@@ -294,11 +294,8 @@ BZ_SIMPLE_SPELL_PROC(AbilityStomp) {
                            S_SpellInArea(t, &caster->s.origin2, radius))
     FILTER_EDICTS(target, WAR_STOMP_HITS(target)) {
         float const duration = S_SpellResistantDuration(spell->code, level, target);
-        if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && duration > 0.0f) {
-            heroabilitystatus_t *stun = S_SpellApplyStun(target, duration);
-            if (spell->code == MAKEFOURCC('A','O','w','s'))
-                S_DisableSource(stun, caster, spell->code);
-        }
+        if (S_SpellDamage(target, caster, damage) && !M_IsDead(target) && duration > 0.0f)
+            S_DisableSource(S_SpellApplyStun(target, duration), caster, spell->code);
     }
 #undef WAR_STOMP_HITS
 }
@@ -323,7 +320,9 @@ static void mana_burn_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
 
     G_SpawnAbilityLightning(&(abilityLightningParams_t){
         .ability_id = spell->code, .index = 0, .source = caster, .target = target,
-        .duration_ms = 300,
+        /* Fix (#3165): the bolt stood for 300 ms. 1.29.2's takes DataC ("Emb3", 1 s) to fade out. */
+        .duration_ms = G_LightningMs(S_SpellData(spell->code, level, 3)),
+        .fade_ms = G_LightningMs(S_SpellData(spell->code, level, 3)),
     });
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     target->mana.value -= amount;

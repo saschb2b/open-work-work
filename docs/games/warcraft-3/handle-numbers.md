@@ -36,14 +36,14 @@ Every constructor takes one number. These took none in ours and now take one eac
 - `CreateTrackable`, `TriggerRegisterTrackableHitEvent`, `TriggerRegisterTrackableTrackEvent`
 - `CreateDefeatCondition`, `CreateUnitPool`
 
-These events never fire and these objects do nothing yet. Only their numbers are right.
+Of these the alliance change event [fires](load-events.md#alliance-changes) and the filtered unit events
+[do too](event-filters.md). The other events never do and the objects do nothing yet. Only their numbers are right.
 
 `CreateBlightedGoldmine` takes one number, not two. `GetUnitRallyPoint` returns null, and takes none, for a unit that
 has no rally point ([rally points](rally-points.md)).
 
 ## Still different
 
-- `CreateCorpse` takes one number. Ours returns null and takes none.
 - A location native called for the local player (`GetCameraTargetPositionLoc`) takes one number. Ours makes one
   location per player and takes 16.
 - 1.29.2 gives the number of a destroyed object whose variables are all null to a later object, last freed first. Ours

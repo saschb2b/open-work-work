@@ -127,11 +127,11 @@ static intptr_t test_execute_code(edict_t *ent, cstring_t code, spellTarget_t ta
 
 TEST(wc3_spell, mana_burn_drains_mana_and_deals_equal_health_damage_at_each_rank) {
     char const slk[] =
-        "ID;PWXL;N;EBB;Y2;X6\n"
+        "ID;PWXL;N;EBB;Y2;X7\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
-        "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataA2\"\nC;Y1;X6;K\"DataA3\"\n"
+        "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataA2\"\nC;Y1;X6;K\"DataA3\"\nC;Y1;X7;K\"DataC1\"\n"
         "C;Y2;X1;K\"AEmb\"\nC;Y2;X2;K\"AEmb\"\nC;Y2;X3;K\"3\"\n"
-        "C;Y2;X4;K\"50\"\nC;Y2;X5;K\"100\"\nC;Y2;X6;K\"150\"\nE\n";
+        "C;Y2;X4;K\"50\"\nC;Y2;X5;K\"100\"\nC;Y2;X6;K\"150\"\nC;Y2;X7;K1\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old;
     edict_t *caster, *target;
     uint32_t rank;
@@ -159,7 +159,7 @@ TEST(wc3_spell, mana_burn_drains_mana_and_deals_equal_health_damage_at_each_rank
             T_STREQ(G_AbilityEffectArt(MAKEFOURCC('A','E','m','b'), WC3_EFFECT_TARGET, 0), "TestUI\\Models\\anim_pulse.mdx");
             T_ASSERT(level.lightning_effects[0].inuse);
             T_EQ(level.lightning_effects[0].state.effect_id, MAKEFOURCC('M','B','U','R'));
-            T_EQ(level.lightning_effects[0].state.end_time, 300);
+            T_EQ(level.lightning_effects[0].state.end_time, 1000); /* DataC (#3165) */
         }
         T_FEQ(target->mana.value, 300.0f - amounts[rank - 1], 0.001f);
         T_FEQ(target->health.value, 500.0f - amounts[rank - 1], 0.001f);
@@ -9601,7 +9601,7 @@ TEST(wc3_spell, control_magic_costs_current_health_and_transfers_summon) {
 	summon->combatentity = enemy_summoner;
 	second_summon->summon_ability = MAKEFOURCC('A','s','u','m');
 	second_summon->owner = enemy_summoner;
-	second_summon->health.value = 100.0f;
+	second_summon->health.value = second_summon->health.max_value = 100.0f;
 
 	T_FEQ(S_SpellData(code, 1, 2), 0.45f, 0.001f);
 	T_FEQ(S_SpellRange(code, 1), 70.0f, 0.001f);
@@ -9673,7 +9673,7 @@ TEST(wc3_spell, control_magic_can_target_enemy_wards) {
 	caster->targtype = TARG_GROUND; ward->targtype = TARG_WARD;
 	caster->mana.value = caster->mana.max_value = 100.0f;
 	caster->unit_state->ranks[0] = MAKE(heroability_t, .code = code, .level = 1);
-	ward->health.value = 100.0f;
+	ward->health.value = ward->health.max_value = 100.0f;
 	ward->owner = summoner;
 	ward->summon_ability = MAKEFOURCC('A','s','u','m');
 	T_ASSERT(S_SpellAllowsTarget(code, caster, ward));
@@ -12296,6 +12296,7 @@ TEST(wc3_spell, phoenix_fire_uses_authored_projectile_damage_burn_and_cooldown) 
             "TestUI\\Models\\anim_pulse.mdx");
 
     level.time = 1000;
+    phoenix->phoenix_fire_next_ms = 1000; /* its clock has run up: the first beat comes a cooldown after the ability */
     S_RunAbilityUpdates(phoenix);
     T_EQ(phoenix->phoenix_fire_next_ms, 3500u);
     FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f') &&
@@ -12317,20 +12318,27 @@ TEST(wc3_spell, phoenix_fire_uses_authored_projectile_damage_burn_and_cooldown) 
         T_ASSERT(burn_art_spawned);
     }
 
-    level.time = 2000; unit_updatestatuses(target);
+    /* #3113: the first tick falls with the hit, so a burn of 3 s has three. */
+    unit_updatestatuses(target);
     T_FEQ(health_after_hit - target->health.value, 7.0f, 0.001f);
-    level.time = 3000; unit_updatestatuses(target);
+    level.time = 2000; unit_updatestatuses(target);
     T_FEQ(health_after_hit - target->health.value, 14.0f, 0.001f);
+    level.time = 3000; unit_updatestatuses(target);
+    T_FEQ(health_after_hit - target->health.value, 21.0f, 0.001f);
     level.time = 3499; S_RunAbilityUpdates(phoenix);
     FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f'))
         second_missile = ent;
     T_NULL(second_missile);
-    level.time = 3500; S_RunAbilityUpdates(phoenix);
+    level.time = 3500; S_RunAbilityUpdates(phoenix); /* a beat, but the target still burns (#3113) */
+    FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f'))
+        second_missile = ent;
+    T_NULL(second_missile);
+    level.time = 4000; unit_updatestatuses(target);
+    T_FEQ(health_after_hit - target->health.value, 21.0f, 0.001f);
+    level.time = 6000; S_RunAbilityUpdates(phoenix); /* the next beat */
     FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f'))
         second_missile = ent;
     T_NOT_NULL(second_missile);
-    level.time = 4000; unit_updatestatuses(target);
-    T_FEQ(health_after_hit - target->health.value, 14.0f, 0.001f);
 
     reset_entities();
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);

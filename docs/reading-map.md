@@ -61,6 +61,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Naga Sea Witch Tornado summon, damage/slow/spin/wander and lifecycle | [docs/games/warcraft-3/tornado.md](games/warcraft-3/tornado.md) |
 | WC3 MDX material filter ordering, layered composition, draw order of blended layers, particles, ribbons and weather in the world and in portraits, flat (XY quad) particles, line emitters, light on scaled and bent bones, HumanX03Secret portal | [docs/games/warcraft-3/mdx-materials.md](games/warcraft-3/mdx-materials.md) |
 | WC3 race-specific area targeting decal and transient green object preview | [docs/games/warcraft-3/area-targeting-preview.md](games/warcraft-3/area-targeting-preview.md) |
+| WC3 MDX bones that turn to the camera (billboards), wholly or about one axis: rules measured in 1.29.2, the camera's direction | [docs/games/warcraft-3/mdx-billboards.md](games/warcraft-3/mdx-billboards.md) |
 | WC3 MDX `EVTS` presentation events, `SND` sounds, `SPN` child models, `SPL`/`FPT` SplatData decals (blood, footprints; blending, direction), `UBR` UberSplats, transient lifetimes | [docs/games/warcraft-3/mdx-event-objects.md](games/warcraft-3/mdx-event-objects.md) |
 | WC3 custom doodad `.w3d` models, animation ownership and Rexxar Forcewall presentation | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
 | WC3 data model (SLK, unit stats, combat) | [docs/wc3-data-model.md](wc3-data-model.md) |
@@ -74,6 +75,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Mass Teleport, Scroll of Town Portal (`AItp`), Staff of Teleportation (`AImt`), Preservation/Sanctuary (`ANpr`/`ANsa`), and Dark Summoning (`AUds`): ground/minimap 1000-unit snap, `UNIT_TYPE_TOWNHALL`, charge timing, measured in 1.29.2 | [docs/games/warcraft-3/mass-teleport-channel-cleanup.md](games/warcraft-3/mass-teleport-channel-cleanup.md) |
 | WC3 Shockwave travelling wave measured in 1.29.2: hit timing, reach, lateral width, the cap split per tick | [docs/games/warcraft-3/shockwave.md](games/warcraft-3/shockwave.md) |
 | WC3 Raise Dead corpse search radius measured in 1.29.2: edge to edge by the caster type's acquire | [docs/games/warcraft-3/raise-dead.md](games/warcraft-3/raise-dead.md) |
+| WC3 corpses a script makes: CreateCorpse, UnitSuspendDecay, CreatePermanentCorpseLocBJ, the decay event, a Hero's corpse, a Graveyard's corpses | [docs/games/warcraft-3/script-corpses.md](games/warcraft-3/script-corpses.md) |
 | WC3 Carrion Swarm / Crushing Wave finite sweep, optional missile art, damage-cap order, persistence and tests | [docs/games/warcraft-3/carrion-wave.md](games/warcraft-3/carrion-wave.md) |
 | WC3 Pit Lord Howl/Cleave art, Rain of Fire waves/burns and Doom persistent damage/death summon | [docs/games/warcraft-3/pit-lord.md](games/warcraft-3/pit-lord.md) |
 | WC3 Wisp Detonate point cast, area dispel/mana/summons, Blight protection and remaining parity gaps | [docs/games/warcraft-3/detonate.md](games/warcraft-3/detonate.md) |
@@ -96,6 +98,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 JASS native coverage, callback contracts, state ownership | [games/warcraft-3/jass-native-coverage.md](https://github.com/saschb2b/open-work-work/blob/dev/games/warcraft-3/jass-native-coverage.md) |
 | WC3 AI next-upgrade cost queries and `ShiftTownSpot` construction placement state | [docs/games/warcraft-3/ai-upgrade-costs-and-town-spot.md](games/warcraft-3/ai-upgrade-costs-and-town-spot.md) |
 | WC3 event-trigger queueing, synchronous `TriggerExecute`, coroutine context | [docs/games/warcraft-3/trigger-events.md](games/warcraft-3/trigger-events.md) |
+| WC3 event filters (`TriggerRegisterPlayerUnitEvent`, `TriggerRegisterFilterUnitEvent`), `TriggerRegisterUnitInRange` | [docs/games/warcraft-3/event-filters.md](games/warcraft-3/event-filters.md) |
 | WC3 JASS `GetLocalPlayer()`, per-player values (lanes), local-player `if` chains, their snapshot encoding and limits | [docs/games/warcraft-3/jass-local-player.md](games/warcraft-3/jass-local-player.md) |
 | WC3 JASS choice dialogs, modal input, event context, remaining retail gaps | [docs/games/warcraft-3/jass-dialogs.md](games/warcraft-3/jass-dialogs.md) |
 | WC3 timer-dialog mission countdowns, stock FDF HUD, local visibility, save/load identity | [docs/games/warcraft-3/timer-dialogs.md](games/warcraft-3/timer-dialogs.md) |
@@ -141,7 +144,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Disease Cloud carriers, cloud model, Plague Ward, Meat Wagon's Plague Toss | [docs/games/warcraft-3/disease-cloud.md](games/warcraft-3/disease-cloud.md) |
 | WC3 aura target masks, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
 | RoC aura RTTI registrations and hardcoded `AHad`→`BHad` mapping evidence | [docs/games/warcraft-3/roc-aura-registrations.md](games/warcraft-3/roc-aura-registrations.md) |
-| WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
+| WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), the dirt it leaves, Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |
 | WC3 Barkskin modal autocast, authored armor status, expiry/death inverse | [docs/games/warcraft-3/barkskin.md](games/warcraft-3/barkskin.md) |
 | WC3 camera viewport/bounds, cinematic camera state, cinematic bars, world-overlay clipping | [docs/games/warcraft-3/cinematics.md](games/warcraft-3/cinematics.md) |
 | WC3 cine filter and fades: game, client and renderer roles, the rectangle 1.29.2 fits it in | [docs/games/warcraft-3/cine-filter.md](games/warcraft-3/cine-filter.md) |
@@ -150,6 +153,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 triggered dialogue, gameplay/cinematic presentation split, message and transmission lifetimes | [docs/games/warcraft-3/triggered-dialogue.md](games/warcraft-3/triggered-dialogue.md) |
 | WC3 pre-rendered movies, optional FFmpeg backend, `PlayCinematic` lifecycle, campaign camera rows | [docs/games/warcraft-3/pre-rendered-movies.md](games/warcraft-3/pre-rendered-movies.md) |
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |
+| WC3 lightning bolts: `LightningData.slk`, shape, texture run, ends, life and fade of every spell's bolt, Lightning Attack, `AddLightning` | [docs/games/warcraft-3/lightning.md](games/warcraft-3/lightning.md) |
 | WC3 weather emitters: retail's 512-unit cells, categories, rate split, the traced addresses | [docs/games/warcraft-3/weather-cells.md](games/warcraft-3/weather-cells.md) |
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
@@ -173,6 +177,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 look of an open shop: sold-out, locked and customerless wares, count box, the Hero's dimmed items (1.29.2 measured) | [docs/games/warcraft-3/shop-looks.md](games/warcraft-3/shop-looks.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
 | WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin), measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
+| WC3 load events (`EVENT_UNIT_LOADED`), alliance change event, events 1.29.2 never raises | [docs/games/warcraft-3/load-events.md](games/warcraft-3/load-events.md) |
 | WC3 gold/lumber gain transactions and world-space `+N` presentation | [docs/games/warcraft-3/resource-gain-text.md](games/warcraft-3/resource-gain-text.md) |
 | WC3 Human Call to Arms, Peasant/Militia pairing, timed in-place transform, Back to Work | [docs/games/warcraft-3/call-to-arms-and-militia.md](games/warcraft-3/call-to-arms-and-militia.md) |
 | WC3 Polymorph (`Aply`), Ply1-Ply5 data, reversible morph presentation, dispel/JASS/save behavior | [docs/games/warcraft-3/polymorph.md](games/warcraft-3/polymorph.md) |
@@ -253,7 +258,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
 | How 1.29.2 spreads a group given one GroupPointOrder or a player's right-click (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |
 | Where a unit ordered to an unreachable point stops, measured in 1.29.2 on a flat map, the rule Open Work Work follows, and what is open | [docs/games/warcraft-3/move-unreachable-goal.md](games/warcraft-3/move-unreachable-goal.md) |
-| Why a chase onto a gate that closes a room stood still (field rooted inside the room), and how a destructable target is reached now | [docs/games/warcraft-3/attack-enclosed-gate.md](games/warcraft-3/attack-enclosed-gate.md) |
+| Why a chase onto a gate that closes a room, or onto a building beside a closed pocket, stood still (field rooted inside the room), and how both are reached now | [docs/games/warcraft-3/attack-enclosed-gate.md](games/warcraft-3/attack-enclosed-gate.md) |
 | When a unit's next swing starts: weapon cooldown and backswing, not the attack animation's end; damage points and recovery in whole ticks; measured in 1.29.2 | [docs/games/warcraft-3/attack-swing-rate.md](games/warcraft-3/attack-swing-rate.md) |
 | How long a ranged attack's missile flies: the launch point (launchY ahead), Missilespeed, the near hit at the damage point, the launch frame's step; measured in 1.29.2 | [docs/games/warcraft-3/missile-flight.md](games/warcraft-3/missile-flight.md) |
 | How 1.29.2 spreads a group given one GroupPointOrder (grid, spacing per collision, speed) and how it is matched | [docs/games/warcraft-3/group-order-spread.md](games/warcraft-3/group-order-spread.md) |

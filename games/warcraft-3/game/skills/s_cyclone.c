@@ -114,7 +114,7 @@ BZ_ABILITY_PROC(CAbilityCyclone) {
     /* Timed-status replacement clears payload; restore the applying rawcode. */
     if (slot) {
         slot->data = call->item->code;
-        slot->source_ability = call->item->code;
+        S_DisableSource(slot, ent, call->item->code);
         if (cyclone_is_lift_buff(slot->code)) {
             slot->next_tick = original_height.bits;
             cyclone_set_fly_height(target->entity, BZ_CYCLONE_LIFT_HEIGHT);

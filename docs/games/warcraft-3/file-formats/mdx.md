@@ -49,10 +49,10 @@ The `flags` field uses the following bitmasks:
 | `DontInheritTranslation` | `1` | Ignore parent translation |
 | `DontInheritRotation` | `2` | Ignore parent rotation |
 | `DontInheritScaling` | `4` | Ignore parent scale |
-| `Billboarded` | `8` | Always faces the camera |
-| `BillboardedLockX` | `16` | Billboarded on X axis only |
-| `BillboardedLockY` | `32` | Billboarded on Y axis only |
-| `BillboardedLockZ` | `64` | Billboarded on Z axis only |
+| `Billboarded` | `8` | Always faces the camera ([rules](../mdx-billboards.md)) |
+| `BillboardedLockX` | `16` | Turns to the camera about its X axis only |
+| `BillboardedLockY` | `32` | Turns to the camera about its Y axis only |
+| `BillboardedLockZ` | `64` | Turns to the camera about its Z axis only |
 | `CameraAnchored` | `128` | Positioned relative to the camera |
 | `Bone` | `256` | This node is a skeleton bone |
 | `Light` | `512` | This node is a light source |

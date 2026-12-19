@@ -84,7 +84,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWarStompCampaign) {
     FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellHurtsSide(spell->code, caster, target) && G_UnitTargetType(target) == TARG_GROUND && S_SpellInArea(target, &caster->s.origin2, area)) {
         S_SpellDamage(target, caster, damage);
         if (!M_IsDead(target))
-            S_SpellApplyStun(target, S_SpellResistantDuration(spell->code, level, target));
+            S_DisableSource(S_SpellApplyStun(target, S_SpellResistantDuration(spell->code, level, target)), caster, spell->code);
     }
 }
 BZ_SIMPLE_SPELL_PROC(AbilityFeralSpiritCampaign) { S_SummonAbilityUnits(caster, spell->code, &st); }
@@ -528,11 +528,20 @@ static void ensnare_bind(edict_t *target, abilityitem_t const *spell, uint32_t l
     target->goalentity = NULL;
 }
 
+/* The net's hit for nothing comes as it arrives, and a second zero once it lies (#3103, buff-events.j); Web has one more
+ * before it. A caster gone by then raises none. */
+static void ensnare_land(edict_t *caster, edict_t *target, abilityitem_t const *spell, uint32_t rank) {
+    if (caster && !S_SpellTouch(target, caster)) return;
+    if (caster && spell->ability->proc == CAbilityWeb && !S_DisableEvent(target, caster)) return;
+    ensnare_bind(target, spell, rank);
+    if (caster && !S_SharesSpells(caster, target)) S_DisableEvent(target, caster);
+}
+
 /* The casting rank travels with the net. Only the original target can catch it. */
 static void ensnare_hit(edict_t *net) {
     edict_t *target = S_SpellProjectileTarget(net);
     abilityitem_t spell = S_AbilityItem(net->class_id);
-    if (S_SpellIsAliveTarget(target)) ensnare_bind(target, &spell, net->resources);
+    if (S_SpellIsAliveTarget(target)) ensnare_land(S_SpellProjectileOwner(net), target, &spell, net->resources);
     G_FreeEdict(net);
 }
 
@@ -545,7 +554,7 @@ static void ensnare_execute(edict_t *caster, edict_t *target, abilityitem_t cons
     cstring_t speed = spell->ability->proc == CAbilityEnsnare ? S_SpellString(spell->code, "Missilespeed", 0) : NULL;
     float const velocity = speed ? (float)atof(speed) : 0;
     if (velocity <= 0) {
-        ensnare_bind(target, spell, rank);
+        ensnare_land(caster, target, spell, rank);
         return;
     }
     edict_t *net = S_SpawnUnitTargetSpellMissile(caster, spell->code, target, velocity, &ensnare_move);
@@ -645,6 +654,7 @@ BZ_ABILITY_PROC(CAbilityParasiteCampaign) {
         slot->source_spawn_time = ent->spawn_time;
         slot->next_tick = G_Time() + PARASITE_TICK_MS;
         slot->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
+        S_DisableEvent(call->target->entity, ent); /* a zero once it lies, as 1.29.2 (#3103, buff-splash.j) */
         return true;
     }
     if (msg == A_AUTOCAST_ACQUIRE && call && call->item)

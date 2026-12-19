@@ -22,8 +22,6 @@ static char const w3_shadow_fragment[] =
 
 #define MAX_MAP_LAYERS 16
 #define GROUND_SEGMENT_SIZE 8
-#define WATER(INDEX) \
-MakeColor(color[INDEX], LerpNumber(color[INDEX], 1, 0.25f), LerpNumber(color[INDEX], 1, 0.5f), 1)
 
 texture_t const *g_groundTextures[MAX_MAP_LAYERS] = { NULL };
 static bool g_warn_missing_terrain_art[MAX_MAP_LAYERS];
@@ -255,27 +253,15 @@ static void R_MakeTile(war3map_t const *map, uint32_t x, uint32_t y, uint32_t gr
         R_GetVertexNormal(map, x, y + 1),
     };
 
-    float const waterlevel[] = {
-        GetWar3MapVertexWaterLevel(&tile[3]),
-        GetWar3MapVertexWaterLevel(&tile[2]),
-        GetWar3MapVertexWaterLevel(&tile[0]),
-        GetWar3MapVertexWaterLevel(&tile[1]),
-    };
-
-    float const color[] = {
-        GetTileDepth(waterlevel[0], p[0].z),
-        GetTileDepth(waterlevel[1], p[1].z),
-        GetTileDepth(waterlevel[2], p[2].z),
-        GetTileDepth(waterlevel[3], p[3].z),
-    };
-
+    /* Fix (#3130): the ground used to darken with the water level above it, also where no water lies, so dry ground
+     * with a level left in its vertices showed dark patches. 1.29.2 colours neither the bed nor dry ground. */
     struct vertex geom[] = {
-        { .position = p[0], .texcoord = {0, 0}, .normal = n[0], .color = WATER(0), },
-        { .position = p[1], .texcoord = {1, 0}, .normal = n[1], .color = WATER(1), },
-        { .position = p[2], .texcoord = {1, 1}, .normal = n[2], .color = WATER(2), },
-        { .position = p[0], .texcoord = {0, 0}, .normal = n[0], .color = WATER(0), },
-        { .position = p[2], .texcoord = {1, 1}, .normal = n[2], .color = WATER(2), },
-        { .position = p[3], .texcoord = {0, 1}, .normal = n[3], .color = WATER(3), },
+        { .position = p[0], .texcoord = {0, 0}, .normal = n[0], .color = COLOR32_WHITE, },
+        { .position = p[1], .texcoord = {1, 0}, .normal = n[1], .color = COLOR32_WHITE, },
+        { .position = p[2], .texcoord = {1, 1}, .normal = n[2], .color = COLOR32_WHITE, },
+        { .position = p[0], .texcoord = {0, 0}, .normal = n[0], .color = COLOR32_WHITE, },
+        { .position = p[2], .texcoord = {1, 1}, .normal = n[2], .color = COLOR32_WHITE, },
+        { .position = p[3], .texcoord = {0, 1}, .normal = n[3], .color = COLOR32_WHITE, },
     };
     
     if (texture) {
@@ -1224,6 +1210,99 @@ void R_EndSplatBatch(void) {
     g_splat_batch_active = false;
     g_splat_texture = NULL;
     g_splat_shader = NULL;
+}
+
+/* The shadows of this view that reach over water, laid on its surface once it is drawn. Values, not the caller's
+ * pointers: the rectangles live on the stack of the pass that lays them on the ground. */
+typedef struct {
+    vec2_t mins, maxs, uv_mins, uv_maxs;
+    texture_t const *texture;
+    splat_shader_t *shader;
+    color32_t color;
+} waterSplat_t;
+static waterSplat_t *water_splats;
+static uint32_t num_water_splats, max_water_splats;
+
+void R_ResetWaterSplats(void) {
+    SAFE_DELETE(water_splats, ri.MemFree);
+    num_water_splats = max_water_splats = 0;
+}
+
+/* The cells under a rectangle, clamped to the map: x0 to x1 and y0 to y1, both ends excluded at the top. */
+typedef struct { int x0, y0, x1, y1; } splatCells_t;
+
+static splatCells_t R_SplatCells(vec2_t const *mins, vec2_t const *maxs) {
+    war3map_t const *map = tr.world;
+    return (splatCells_t){
+        .x0 = MAX(0, (int)floorf((mins->x - map->center.x) / TILE_SIZE)),
+        .y0 = MAX(0, (int)floorf((mins->y - map->center.y) / TILE_SIZE)),
+        .x1 = MIN((int)map->width - 1, (int)ceilf((maxs->x - map->center.x) / TILE_SIZE)),
+        .y1 = MIN((int)map->height - 1, (int)ceilf((maxs->y - map->center.y) / TILE_SIZE)),
+    };
+}
+
+/* Fix (#3130): shadows lay on the bed alone, so deep water hid them. 1.29.2 draws a shadow on the ground and a second
+ * time on the surface, there as strong as the water is opaque: in shallow water the one on the bed still shows, over deep
+ * water only the one on the surface does (input-water-depths.j). */
+void R_LaySplatOnWater(rectSplatParams_t const *params) {
+    if (!tr.world || (tr.viewDef.rdflags & RDF_NOWORLDMODEL)) return;
+    splatCells_t const at = R_SplatCells(params->mins, params->maxs);
+    bool wet = false;
+    for (int y = at.y0; y < at.y1 && !wet; y++) for (int x = at.x0; x < at.x1 && !wet; x++) wet = R_CellHasWater(tr.world, x, y);
+    if (!wet) return;
+    if (num_water_splats == max_water_splats) {
+        uint32_t const room = MAX(64, max_water_splats * 2);
+        waterSplat_t *grown = ri.MemAlloc(room * sizeof(*grown));
+        if (!grown) { fprintf(stderr, "WC3 renderer: no memory for %u shadows on water\n", room); return; }
+        if (water_splats) memcpy(grown, water_splats, num_water_splats * sizeof(*grown)), ri.MemFree(water_splats);
+        water_splats = grown, max_water_splats = room;
+    }
+    water_splats[num_water_splats++] = (waterSplat_t){ .mins = *params->mins, .maxs = *params->maxs,
+        .uv_mins = *params->uv_mins, .uv_maxs = *params->uv_maxs, .texture = params->texture, .shader = params->shader,
+        .color = params->color };
+}
+
+/* One cell's share of a splat on the surface, its strength taken from the water's corners. */
+static void R_EmitWaterCell(splatTileParams_t const *clip, vec2_t const *maxs) {
+    vec3_t p[4];
+    color32_t water[4];
+    R_WaterTileCorners(clip->map, clip->x, clip->y, p, water);
+    FOR_LOOP(half, 2) {
+        int const b = half ? 2 : 1, c = half ? 3 : 2; /* the water's own two triangles: 0 1 2 and 0 2 3 */
+        float const east = half ? water[2].a - water[3].a : water[1].a - water[0].a;
+        float const north = half ? water[3].a - water[0].a : water[2].a - water[1].a;
+        vec3_t const triangle[3] = { p[0], p[b], p[c] };
+        vertex_t *v = ground_current_vertex;
+        R_EmitSplatTriangle(clip, triangle, clip->mins, maxs, SPLAT_CLIP_ALL);
+        for (; v < ground_current_vertex; v++) {
+            float const opaque = water[0].a + (east * (v->position.x - p[0].x) + north * (v->position.y - p[0].y)) / TILE_SIZE;
+            v->color.a = (uint8_t)(clip->color.a * MIN(255, MAX(0, opaque)) / 255 + 0.5f);
+        }
+    }
+}
+
+void R_DrawSplatsOnWater(void) {
+    if (!num_water_splats) return;
+    R_BeginSplatBatch(water_splats->shader);
+    FOR_LOOP(i, num_water_splats) {
+        waterSplat_t const *splat = water_splats + i;
+        splatCells_t const at = R_SplatCells(&splat->mins, &splat->maxs);
+        if (splat->texture != g_splat_texture || splat->shader != g_splat_shader) {
+            R_FlushSplatBatch();
+            R_SetupSplatState(&MAKE(rectSplatParams_t, .texture = splat->texture, .shader = splat->shader));
+        }
+        for (int y = at.y0; y < at.y1; y++) for (int x = at.x0; x < at.x1; x++) {
+            if (!R_CellHasWater(tr.world, x, y)) continue;
+            if (ground_current_vertex - ground_vertex_buffer > GROUND_VERTEX_BUFFER_CAPACITY - SPLAT_TILE_MAX_VERTICES)
+                R_FlushSplatBatch();
+            R_EmitWaterCell(&MAKE(splatTileParams_t, .map = tr.world, .x = (uint32_t)x, .y = (uint32_t)y,
+                .mins = &splat->mins, .uv_mins = &splat->uv_mins, .uv_maxs = &splat->uv_maxs,
+                .width = splat->maxs.x - splat->mins.x, .height = splat->maxs.y - splat->mins.y,
+                .color = splat->color), &splat->maxs);
+        }
+    }
+    R_EndSplatBatch();
+    num_water_splats = 0;
 }
 
 typedef struct {

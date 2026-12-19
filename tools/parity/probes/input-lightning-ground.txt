@@ -1,0 +1,7 @@
+# The script of input-lightning-ground.j at 1024x768.
+wait 1; move 1000 700
+console s1; wait 1; shot g1
+console s2; wait 1; shot g2
+console s3; wait 1; shot g3; wait 0.5; shot g4; wait 5
+console s4; wait 1; shot g5; wait 0.5; shot g6; wait 8
+console s5; wait 1; shot g7; wait 0.5; shot g8; wait 5

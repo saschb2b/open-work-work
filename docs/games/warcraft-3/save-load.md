@@ -254,6 +254,17 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 303 (browser 163) saves where the last look for [units in range](event-filters.md#units-in-range) found each unit
+(`edict_t.look`), so that a load raises no event for those who stood there already (#3072). `edict_t.arrival` lost its two
+range states.
+
+Version 302 (browser 162) saves two fields of each lightning bolt (#3165, [lightning bolts](lightning.md)): `fade_ms`,
+in which its brightness falls to nothing, and `launch`, that its source end is the caster's launch point. Regression:
+`wc3_save.lightning_registry_round_trip`.
+
+Version 301 (browser 161) saves a [corpse a script suspended](script-corpses.md) (`AI_CORPSE_SUSPENDED`) and the move of a
+Hero's corpse that `CreateCorpse` laid (#3074). Regression: `wc3_suspend_decay.survives_a_save`.
+
 Version 300 (browser 160) saves where a Hero stands among the [Hero buttons](unit-shortcuts.md#hero-roster) once he
 changed hands or left an altar, and how many places a map reserved for own Heroes (#3046). Regressions:
 `wc3_hero_button_roster.a_given_hero_goes_to_the_end` and `.the_native_sets_the_reserved_places`.

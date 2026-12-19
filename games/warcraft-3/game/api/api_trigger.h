@@ -378,12 +378,13 @@ uint32_t TriggerRegisterPlayerUnitEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     EVENTTYPE *whichPlayerUnitEvent = jass_checkhandle(j, 3, "playerunitevent");
-    //handle_t filter = jass_checkhandle(j, 4, "boolexpr");
+    jassFunc_t const *filter = jass_checkhandle(j, 4, "boolexpr");
     if (!whichTrigger || !whichPlayer || !whichPlayerUnitEvent) return jass_pushnullhandle(j, "event");
     event_t *evt = G_MakeEvent(*whichPlayerUnitEvent);
     if (!evt) return jass_pushnullhandle(j, "event");
     G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
     evt->trigger = whichTrigger;
+    evt->filter = filter;
     QuestPeonStageLogRegistration(whichTrigger, *whichPlayerUnitEvent, evt->subject, "player-unit");
     if (WC3_TUTORIAL_DEBUG_ENABLED() &&
         (*whichPlayerUnitEvent == EVENT_PLAYER_UNIT_CONSTRUCT_START ||
@@ -399,8 +400,16 @@ uint32_t TriggerRegisterPlayerUnitEvent(jass_t *j) {
     return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterPlayerAllianceChange(jass_t *j) {
-    if (!jass_checkhandle(j, 2, "player")) return jass_pushnullhandle(j, "event");
-    return api_register_unsupported(j);
+    trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    player_t *whichPlayer = jass_checkhandle(j, 2, "player");
+    PLAYERALLIANCE *whichAlliance = jass_checkhandle(j, 3, "alliancetype");
+    event_t *evt;
+    if (!whichTrigger || !whichPlayer || !whichAlliance) return jass_pushnullhandle(j, "event");
+    if (!(evt = G_MakeEvent(EVENT_PLAYER_ALLIANCE_CHANGED))) return jass_pushnullhandle(j, "event");
+    G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
+    evt->trigger = whichTrigger;
+    evt->state = *whichAlliance;
+    return jass_pushlighthandle(j, evt, "event");
 }
 /* "Player's Property becomes Operator Value" (TriggerStrings.txt): the trigger runs when the state enters the limit.
  * Tower defenses start each level on the creep player's food used becoming 0. The state at registration is the
@@ -513,22 +522,31 @@ uint32_t TriggerRegisterUnitEvent(jass_t *j) {
     return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterFilterUnitEvent(jass_t *j) {
-    if (!jass_checkhandle(j, 2, "unit")) return jass_pushnullhandle(j, "event");
-    return api_register_unsupported(j);
+    trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    edict_t *whichUnit = jass_checkhandle(j, 2, "unit");
+    EVENTTYPE *whichEvent = jass_checkhandle(j, 3, "unitevent");
+    jassFunc_t const *filter = jass_checkhandle(j, 4, "boolexpr");
+    if (!whichTrigger || !whichUnit || !whichEvent) return jass_pushnullhandle(j, "event");
+    if (!G_FilterUnitEventRuns(*whichEvent)) return api_register_unsupported(j);
+    event_t *evt = G_MakeEvent(*whichEvent);
+    if (!evt) return jass_pushnullhandle(j, "event");
+    G_SetEventSubject(evt, whichUnit);
+    evt->trigger = whichTrigger;
+    evt->filter = filter;
+    return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterUnitInRange(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     edict_t *whichUnit = jass_checkhandle(j, 2, "unit");
     float range = jass_checknumber(j, 3);
-//    handle_t filter = jass_checkhandle(j, 4, "boolexpr");
-    if (!whichTrigger || !whichUnit) {
-        return jass_pushnullhandle(j, "event");
-    }
+    jassFunc_t const *filter = jass_checkhandle(j, 4, "boolexpr");
+    if (!whichTrigger || !whichUnit) return jass_pushnullhandle(j, "event");
     event_t *evt = G_MakeEvent(EVENT_UNIT_IN_RANGE);
     if (!evt) return jass_pushnullhandle(j, "event");
     G_SetEventSubject(evt, whichUnit);
     evt->trigger = whichTrigger;
     evt->range = range;
+    evt->filter = filter;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_UNIT_IN_RANGE, evt->subject, "unit-in-range");
     return jass_pushlighthandle(j, evt, "event");
 }
@@ -754,8 +772,11 @@ uint32_t TriggerExecuteWait(jass_t *j) {
     jass_executetriggerwait(j, whichTrigger, context ? context->unit : NULL);
     return 0;
 }
+/* Fix (#3072): a player's SUMMON gave the summoner. 1.29.2's trigger unit there is the summoned one (event-filters.j),
+ * while the unit's own SUMMON keeps the summoner. */
 uint32_t GetTriggerUnit(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->unit, "unit");
+    jassContext_t const *context = jass_getcontext(j);
+    return jass_pushlighthandle(j, context->eventType == EVENT_PLAYER_UNIT_SUMMON ? context->source : context->unit, "unit");
 }
 uint32_t GetTriggerWidget(jass_t *j) {
     /* The widget whose event fired this trigger.  Units/destructables/items are

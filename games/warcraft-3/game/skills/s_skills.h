@@ -12,7 +12,6 @@ void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t w
 void T_DamageTick(edict_t *target, edict_t *source, float damage, bool answered); /* S_SpellTickDamage's, past the spell's own factors */
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
-#define CHAIN_LIGHTNING_BOLT_MS 2000 // ms of bolt art per link for Chain Lightning and related spells
 
 edict_t *S_SpellBeginAreaPresentation(edict_t *owner, uint32_t code, uint32_t level, vec2_t const *point);
 void S_SpellEndAreaPresentation(edict_t *owner);
@@ -507,6 +506,10 @@ BZ_ABILITY_PROC(CAbilityDevour);
 void devour_think(edict_t *thinker);
 void S_DevourUnitExit(edict_t *unit);
 bool S_DevourHasVictim(edict_t const *caster);
+edict_t *S_UnitHolder(edict_t const *unit);
+void S_CargoPublishLoaded(edict_t *unit, edict_t *holder);
+void S_CargoPublishStop(edict_t *unit);
+void S_CargoHolderGone(edict_t *transport);
 BZ_ABILITY_PROC(CAbilityRaiseDead);
 BZ_ABILITY_PROC(CAbilityExhumeCorpses);
 BZ_ABILITY_PROC(CAbilityGraveyard);
@@ -952,8 +955,11 @@ heroabilitystatus_t *S_SpellApplyTimedTargetStatus(edict_t *target, uint32_t cod
 heroabilitystatus_t *S_SpellApplyTimedStatusFromAbility(edict_t *target, uint32_t code, uint32_t level, cstring_t buff, float duration);
 heroabilitystatus_t *S_SpellApplyStun(edict_t *target, float duration);
 bool S_DisableEvent(edict_t *target, edict_t *caster);
+bool S_SpellTouch(edict_t *target, edict_t *caster);
+bool S_SpellCastTouch(ability_t const *spell, edict_t *target, edict_t *caster);
 void S_DisableSource(heroabilitystatus_t *status, edict_t *caster, uint32_t ability);
 edict_t *S_StatusExpirySource(heroabilitystatus_t const *status);
+void S_StatusClosingEvent(edict_t *ent, edict_t *source, uint32_t ability);
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage);
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);
 /* A spell order at `unit` or at `point` (S_IssueSpellOrder): the caster's spell `code`, and the order its issued event

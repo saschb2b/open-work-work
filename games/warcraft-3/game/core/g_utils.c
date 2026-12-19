@@ -2,6 +2,7 @@
 #include "g_local.h"
 #include "skills/attack_lost.h"
 #include "script/handle_ids.h"
+#include "script/player_state_events.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #include "core/g_state_hash.h"
@@ -159,7 +160,7 @@ void G_FreeEdict(edict_t *ent) {
     if ((ovl && ovl->parent) || ent->think == blight_mine_think) S_MineOverlayRelease(ent);
     if (S_AcolyteHarvestIsActive(ent)) S_AcolyteHarvestRelease(ent);
     S_CargoReleaseUnit(ent);
-    if (hold && hold->count > 0) cargo_drop_all(ent);
+    if (hold && hold->count > 0) S_CargoHolderGone(ent);
     S_CancelRepair(ent); /* No-op without an active Repair rawcode. */
     /* Remove both the active accepted-build indicator and any owner-only
      * indicators attached to delayed Shift-build queue entries. Direct
@@ -251,7 +252,7 @@ static uint64_t *G_EventTypeMask(EVENTTYPE type) {
             return level.events.touch_trigger_mask;
         case EVENT_GAME_STATE_LIMIT: return level.events.game_state_event_mask;
         case EVENT_GAME_VARIABLE_LIMIT: return level.events.variable_event_mask;
-        case EVENT_PLAYER_STATE_LIMIT: return level.events.player_state_event_mask;
+        case EVENT_PLAYER_STATE_LIMIT: case EVENT_PLAYER_ALLIANCE_CHANGED: return level.events.player_state_event_mask;
         default: return NULL;
     }
 }
@@ -263,7 +264,7 @@ event_t *G_MakeEvent(EVENTTYPE type) {
         memset(evt, 0, sizeof(*evt)); evt->handle_generation = generation;
         evt->inuse = true; evt->type = type; evt->since = level.events.write;
         evt->script_id = G_AllocJassObjectId(NULL);
-        if (type == EVENT_PLAYER_STATE_LIMIT || type == EVENT_GAME_VARIABLE_LIMIT)
+        if (type == EVENT_PLAYER_STATE_LIMIT || type == EVENT_GAME_VARIABLE_LIMIT || type == EVENT_PLAYER_ALLIANCE_CHANGED)
             evt->limit_order = ++level.events.last_limit_order;
         uint64_t *mask = G_EventTypeMask(type);
         if (i >= level.events.registry_high_water) level.events.registry_high_water = i + 1;
@@ -918,6 +919,9 @@ void G_SetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE 
             G_InvalidateCommands(game.clients + i);
         }
     }
+    /* A player's setting toward itself raised nothing in 1.29.2 (alliance-change.j). */
+    if (p1->number != p2->number && before != level.alliances[p1->number][p2->number])
+        G_RunAllianceEventsNow(p1->number, type);
 }
 
 bool G_GetPlayerAlliance(player_t const *p1, player_t const *p2, PLAYERALLIANCE type) {

@@ -28,17 +28,41 @@ Footmen walked up and broke it.
 - A unit target is unchanged: a mover that cannot reach it (across water) waits on its side
   (`group_smart_attack_keeps_unreachable_member_on_its_side_of_water` in `games/warcraft-3/game/tests/t_movement.c`).
 
+## A building beside a closed pocket
+
+A building had the same gap (issue [#3139](https://github.com/saschb2b/open-work-work/issues/3139)). On
+(4)LostTemple a Farm at (-2112, -512) has rocks round its south side that shut in four by two free cells. The cell
+nearest the Farm's middle lies there, so the field reached nobody outside. A Footman ordered to attack it from the east
+stopped half way, and one ordered to move to it walked round the rocks to the far side.
+
+1.29.2's walker goes to the free cell beside the building nearest to itself that it can get to
+(`tools/parity/probes/chase-pocket.j`, the Farm in the middle of such rocks, a Footman from (560, 40)):
+
+| Order | 1.29.2 | Before | Now |
+|---|---|---|---|
+| `attack`, `smart` | (180, 47), strikes | (-183, 55), round the rocks | (182, 46), strikes |
+| `attack` from (-560, 40) | (-180, 47), strikes | (-183, 55), round the rocks | (-162, 49), strikes |
+| `move` | (123, 47) | (-88, 99), round the rocks | (125, 47) |
+
+`move_pocket_approach` (`skills/s_move.c`) picks that cell with the workers' search
+(`CM_FindInnerApproachPointToFootprintForRadius`) when the field's root lies in another walkable region than the mover,
+and `move_fallback_steer` walks there. Repair, harvest and unsummon pick their own cell and arrived before.
+
 ## Open
 
-- A structure target still takes the old path. A building whose nearest stand cell lies in a closed pocket would
-  stall a chase the same way; rooting the field at every outer cell of the target's footprint would fix both at the
-  source. Not seen in a map yet and not measured in 1.29.2.
+- **Off the building's axis** 1.29.2 aims at a cell beside the building, ours at its middle while the way is clear, so
+  the two end up to 100 apart along the wall (`tools/parity/probes/building-face.j`,
+  [#3159](https://github.com/saschb2b/open-work-work/issues/3159)).
+- **A unit nobody can walk to** (a closed ring, across water): 1.29.2's attacker walks up to the nearest point and its
+  order ends there. Ours stands there and keeps the order ([#3160](https://github.com/saschb2b/open-work-work/issues/3160)).
 
 ## Running it
 
 - `tools/oww.py test wc3-engine 'wc3_attack_enclosed_gate*'` (`games/warcraft-3/game/tests/t_attack_enclosed_gate.c`):
   a room closed by a four-deep debris gate; a collision-32 attacker reaches the gate's outer face, and so does a
   collision-31 one.
+- `tools/oww.py test wc3-engine 'wc3_pocket_chase.*'` (`games/warcraft-3/game/tests/t_pocket_chase.c`): attack and move
+  at a Farm beside a pocket, from both sides.
 - `tools/wc3_campaign_complete.py --binary build/bin/openwarcraft3 --mpqtool build/bin/mpqtool --map NightElfX01.w3x
   --output-dir build/campaign-629`: the plan's `destroy` step sends one army unit to each gate; its log's
   `ROSTER ... DTg1` lines stop once the gate is broken. Before the fix the Archer sent to `DTg1` stood at

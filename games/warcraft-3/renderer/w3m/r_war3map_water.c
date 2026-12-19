@@ -6,41 +6,13 @@ static vertex_t *water_current_vertex = NULL;
 // FUNCTIONS
 
 static void R_MakeWaterTile(war3map_t const *map, uint32_t x, uint32_t y) {
-    struct War3MapVertex tile[4];
-    GetTileVertices(x, y, tr.world, tile);
-
-    if (!IsTileWater(tile))
+    if (!R_CellHasWater(map, x, y))
         return;
 
-    vec2_t const pos[] = {
-        { tr.world->center.x + x * TILE_SIZE, tr.world->center.y + y * TILE_SIZE },
-        { tr.world->center.x + (x + 1) * TILE_SIZE, tr.world->center.y + y * TILE_SIZE },
-        { tr.world->center.x + (x + 1) * TILE_SIZE, tr.world->center.y + (y + 1) * TILE_SIZE },
-        { tr.world->center.x + x * TILE_SIZE, tr.world->center.y + (y + 1) * TILE_SIZE },
-    };
+    vec3_t pos[4];
+    color32_t color[4];
+    R_WaterTileCorners(map, x, y, pos, color);
 
-    float const waterlevel[] = {
-        GetWar3MapVertexWaterLevel(&tile[3]),
-        GetWar3MapVertexWaterLevel(&tile[2]),
-        GetWar3MapVertexWaterLevel(&tile[0]),
-        GetWar3MapVertexWaterLevel(&tile[1]),
-    };
-
-    float const height[] = {
-        GetWar3MapVertexHeight(&tile[3]),
-        GetWar3MapVertexHeight(&tile[2]),
-        GetWar3MapVertexHeight(&tile[0]),
-        GetWar3MapVertexHeight(&tile[1]),
-    };
-
-    wc3WaterStyle_t const *style = R_WaterStyle();
-    struct color32 const color[] = {
-        R_WaterCornerColor(style, &tile[3], (waterlevel[0] - height[0]) / TILE_SIZE),
-        R_WaterCornerColor(style, &tile[2], (waterlevel[1] - height[1]) / TILE_SIZE),
-        R_WaterCornerColor(style, &tile[0], (waterlevel[2] - height[2]) / TILE_SIZE),
-        R_WaterCornerColor(style, &tile[1], (waterlevel[3] - height[3]) / TILE_SIZE),
-    };
-    
 #define WATER_SCALE(x,y) (((x%3)+y)/3.0)
     
     vec2_t const tc[] = {
@@ -52,37 +24,37 @@ static void R_MakeWaterTile(war3map_t const *map, uint32_t x, uint32_t y) {
 
     struct vertex geom[] = {
         {
-            .position = { pos[0].x, pos[0].y, waterlevel[0] },
+            .position = pos[0],
             .texcoord = tc[0],
             .normal = { 0, 0, 1 },
             .color = color[0],
         },
         {
-            .position = { pos[1].x, pos[1].y, waterlevel[1] },
+            .position = pos[1],
             .texcoord = tc[1],
             .normal = { 0, 0, 1 },
             .color = color[1],
         },
         {
-            .position = { pos[2].x, pos[2].y, waterlevel[2] },
+            .position = pos[2],
             .texcoord = tc[2],
             .normal = { 0, 0, 1 },
             .color = color[2],
         },
         {
-            .position = { pos[0].x, pos[0].y, waterlevel[0] },
+            .position = pos[0],
             .texcoord = tc[0],
             .normal = { 0, 0, 1 },
             .color = color[0],
         },
         {
-            .position = { pos[2].x, pos[2].y, waterlevel[2] },
+            .position = pos[2],
             .texcoord = tc[2],
             .normal = { 0, 0, 1 },
             .color = color[2],
         },
         {
-            .position = { pos[3].x, pos[3].y, waterlevel[3] },
+            .position = pos[3],
             .texcoord = tc[3],
             .normal = { 0, 0, 1 },
             .color = color[3],

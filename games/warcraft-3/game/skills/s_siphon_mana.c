@@ -79,19 +79,19 @@ static void siphon_mana_end(edict_t *thinker) {
 static void siphon_mana_begin_presentation(edict_t *thinker, edict_t *caster,
                                            edict_t *target, uint32_t code, uint32_t rank) {
     gLightning_t *lightning;
-    if (!thinker || !caster || !target || !siphon_mana_is_life_drain(code)) return;
+    if (!thinker || !caster || !target) return;
+    /* Fix (#3165): Siphon Mana drew no bolt. 1.29.2 draws the one of its transfer too, as bright for the whole channel. */
+    lightning = G_SpawnAbilityLightning(&(abilityLightningParams_t){
+        .ability_id = code, .index = siphon_mana_lightning_index(code, rank),
+        .source = caster, .target = target,
+        .duration_ms = 0, /* the channel owns and ends it */
+    });
+    if (lightning) thinker->variation = lightning->state.handle;
+    if (!siphon_mana_is_life_drain(code)) return;
     (void)G_SpawnOwnedAbilityEffectTarget(thinker, MAKEFOURCC('B','d','c','l'),
                                           WC3_EFFECT_TARGET, 0, caster, "chest");
     (void)G_SpawnOwnedAbilityEffectTarget(thinker, MAKEFOURCC('B','d','t','l'),
                                           WC3_EFFECT_TARGET, 0, target, "chest");
-    lightning = G_SpawnAbilityLightning(&(abilityLightningParams_t){
-        .ability_id = code, .index = siphon_mana_lightning_index(code, rank),
-        .source = caster, .target = target,
-        /* A channel owns this beam; the 2-second LightningData duration is
-         * the ribbon's animation data, not the scripted channel lifetime. */
-        .duration_ms = 0,
-    });
-    if (lightning) thinker->variation = lightning->state.handle;
     thinker->s.origin = caster->s.origin;
     thinker->s.origin2 = caster->s.origin2;
     thinker->s.sound = (uint16_t)G_AbilityEffectSoundIndex(code, true);

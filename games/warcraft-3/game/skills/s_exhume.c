@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/corpse_decay.h"
 
 #define BZ_AEXH MAKEFOURCC('A', 'e', 'x', 'h') // rawcode; Exhume Corpses TFT Meat Wagon research
 
@@ -20,18 +21,17 @@ static edict_t *exhume_find_thinker(edict_t *wagon) {
 	return NULL;
 }
 
+/* 1.29.2 digs up a Neutral Passive corpse, so that player hears of its loading (load-events.j, #3073). It was the
+ * wagon's owner's here. */
 static void exhume_spawn(edict_t *wagon, uint32_t unit_id) {
-	edict_t *corpse = SP_SpawnAtLocationNoBirth(unit_id, wagon->s.player, &wagon->s.origin2);
+	edict_t *corpse = SP_SpawnAtLocationNoBirth(unit_id, PLAYER_NEUTRAL_PASSIVE, &wagon->s.origin2);
 	if (!corpse) {
 		fprintf(stderr, "WC3 Exhume: failed to spawn corpse %.4s for wagon %u\n",
 			(cstring_t)&unit_id, wagon->s.number);
 		return;
 	}
-	G_UnitEnteredWorld(corpse); /* 1.29.2's region filters still see it alive (enter-ways.j) */
 	corpse->owner = wagon;
-	corpse->health.value = 0;
-	corpse->svflags |= SVF_DEADMONSTER;
-	unit_begin_decay(corpse);
+	G_LayCorpse(corpse, false);
 	if (!S_CorpseCargoTryLoad(wagon, corpse)) G_FreeEdict(corpse);
 }
 
