@@ -138,12 +138,24 @@ endfunction
 
 function SS_Report takes nothing returns nothing
     local group g = CreateGroup()
+    local integer i = 0
+    local integer n = 0
     set ss_row = "PROBE " + ss_name[ss_at]
     call GroupEnumUnitsInRect(g, GetWorldBounds(), null)
     call ForGroup(g, function SS_Tell)
     call DestroyGroup(g)
     if ss_ref != null then
         set ss_row = ss_row + " beside " + SS_Whole(ss_rx - ss_x) + "," + SS_Whole(ss_ry - ss_y)
+    endif
+    loop
+        exitwhen i == ss_trees
+        if GetDestructableLife(ss_tree[i]) <= 0.0 then
+            set n = n + 1
+        endif
+        set i = i + 1
+    endloop
+    if n > 0 then
+        set ss_row = ss_row + " felled " + I2S(n)
     endif
     call Preload(ss_row)
     call DestroyTimer(GetExpiredTimer())

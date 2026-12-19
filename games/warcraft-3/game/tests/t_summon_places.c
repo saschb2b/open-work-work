@@ -227,7 +227,7 @@ TEST(wc3_summon_places, a_portal_lets_its_troops_out_at_its_point) {
     smp_end(&w);
 }
 
-static void smp_tree(float x, float y) {
+static edict_t *smp_tree(float x, float y) {
     edict_t *tree = G_Spawn();
     tree->class_id = tree->s.class_id = SMP('B','0','0','X');
     tree->s.origin = MAKE(vec3_t, x, y, 0), tree->s.origin2 = MAKE(vec2_t, x, y), tree->s.scale = 1.0f;
@@ -235,19 +235,21 @@ static void smp_tree(float x, float y) {
     tree->health.value = tree->health.max_value = 200.0f;
     G_AddDestructable(tree);
     G_GetDestructable(tree)->item_table = (uint32_t)-1; // no drops
+    return tree;
 }
 
-/* Force of Nature's Treants stand at the point of the cast and the free spots round it, facing south (the probe's
- * treants). Each stood where its tree had been. */
+/* Force of Nature fells every tree in its area, however few Treants it makes, and these stand at the point of the cast
+ * and the free spots round it, facing south (the probe's treants). One tree fell for each, and it stood in its place. */
 TEST(wc3_summon_places, the_treants_stand_at_the_point_and_not_at_their_trees) {
     smpWorld_t w = smp_begin(SMP_NORTH);
-    edict_t *made[SMP_MOST];
+    edict_t *made[SMP_MOST], *near[] = { smp_tree(256, 0), smp_tree(384, 0), smp_tree(256, 128) }, *far = smp_tree(384, 128);
     spellTarget_t const at = MAKE(spellTarget_t, .type = SPELL_TARGET_POINT, .point = { 300, 0 });
     uint32_t count;
-    smp_tree(256, 0), smp_tree(384, 0);
     count = smp_cast(w.caster, SMP('A','E','f','n'), at, made);
     T_EQ(count, 2);
     if (count == 2) smp_stands(made[0], 300, 0, -SMP_NORTH), smp_stands(made[1], 272, -48, -SMP_NORTH);
+    FOR_LOOP(i, 3) T_ASSERT(G_GetDestructable(near[i])->dead);
+    T_ASSERT(!G_GetDestructable(far)->dead);
     smp_end(&w);
 }
 

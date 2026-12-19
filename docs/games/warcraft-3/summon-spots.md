@@ -13,7 +13,7 @@ searched rings sized by the unit's selection circle. Trees near the unit pushed 
 | Storm, Earth, And Fire | `Area` (128) from the hero: the first of DataA 90° to the left, each next one 120° clockwise | The hero's | `brewmaster_split_start` |
 | Split Lava Spawn | `Area` ahead of its parent | The parent's | `lava_spawn_split_think` |
 | Dark Portal, Inferno (`ANin`, `AUin`) | The point of the cast | The caster's | `dark_portal_spawn`, `inferno_impact` |
-| Serpent Ward, Force of Nature, Pocket Factory | The point of the cast. Treants do not stand where their trees were | 270° | `S_SummonAbilityAt` |
+| Serpent Ward, Force of Nature, Pocket Factory | The point of the cast | 270° | `S_SummonAbilityAt` |
 
 - **A taken spot.** The unit goes through the [free-spot search of `CreateUnit`](unit-placement-cells.md)
   (`S_PlaceSummon`): 32-unit rings round the point, each from its south-west corner. Units, buildings and trees block.
@@ -21,6 +21,8 @@ searched rings sized by the unit's selection circle. Trees near the unit pushed 
 - **The illusion never takes the point.** It starts with the second ring, or the third for a unit four pathing cells
   wide, and passes over ring corners, so a Footman's illusion stands 176 ahead and 48 to the side on open ground.
   `G_FindUnitSpotBeside` walks it.
+- **Force of Nature** fells every tree in its `Area` first, also more than the DataA Treants it makes: rank 1 felled
+  four trees for two Treants. The Treants then stand at the point, not where the trees were.
 - **The caster's surroundings do not matter**, only those of the point. A hero between two Farms or inside a wood
   still gets its wolves ahead.
 

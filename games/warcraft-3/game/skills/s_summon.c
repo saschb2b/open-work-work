@@ -711,20 +711,6 @@ static uint32_t force_of_nature_count_trees(vec2_t const *point, float area) {
     return count;
 }
 
-static edict_t *force_of_nature_nearest_tree(vec2_t const *point, float area) {
-    edict_t *nearest = NULL;
-    float nearest_distance = 1e30f;
-    FILTER_EDICTS(tree, force_of_nature_tree(tree) &&
-                  Vector2_distance(&tree->s.origin2, point) <= area) {
-        float const distance = Vector2_distance(&tree->s.origin2, point);
-        if (distance < nearest_distance) {
-            nearest = tree;
-            nearest_distance = distance;
-        }
-    }
-    return nearest;
-}
-
 static bool force_of_nature_validate(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level, unit_id, count;
     float area;
@@ -742,7 +728,7 @@ static bool force_of_nature_validate(edict_t *caster, spellTarget_t st, abilityi
     unit_id = force_of_nature_unit_id(spell->code, level);
     count = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1));
     area = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
-    /* Fix (#1374): one tree in the area is enough; force_of_nature_execute makes a Treant of each tree up to DataA.
+    /* Fix (#1374): one tree in the area is enough; force_of_nature_execute makes as many Treants as trees, up to DataA.
      * The engine asked for DataA trees, and 1.29.2's rank 1 Keeper (2 Treants) cast on a lone tree for one Treant. */
     return unit_id && count && area > 0.0f && force_of_nature_count_trees(&point, area) > 0;
 }
@@ -750,7 +736,7 @@ static bool force_of_nature_validate(edict_t *caster, spellTarget_t st, abilityi
 static void force_of_nature_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
     uint32_t level = S_SpellLevel(caster, spell->code);
     uint32_t unit_id = force_of_nature_unit_id(spell->code, level);
-    uint32_t count = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1));
+    uint32_t count = (uint32_t)MAX(0.0f, S_SpellData(spell->code, level, 1)), felled = 0;
     float const area = MAX(0.0f, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
     float const duration = S_SpellDuration(spell->code, level, false);
     vec2_t point;
@@ -758,14 +744,13 @@ static void force_of_nature_execute(edict_t *caster, spellTarget_t st, abilityit
         return;
     }
     point = st.type == SPELL_TARGET_POINT ? st.point : st.entity->s.origin2;
-    FOR_LOOP(i, count) {
-        edict_t *tree = force_of_nature_nearest_tree(&point, area), *summon;
-        if (!tree) break;
-        /* Each consumed tree contributes one Treant and leaves its footprint free for it.
-         * Fix (#3110): a Treant stood where its tree had been. 1.29.2 puts them all at the point of the cast, the later
-         * ones on the free spots round it (summon-spots.j, treants). */
-        if (!G_KillDestructable(tree, caster)) continue;
-        summon = S_SummonAbilityAt(caster, spell->code, unit_id, &point, duration);
+    /* Fix (#3110): one tree fell for each Treant, which stood in its place. 1.29.2 fells every tree in the area, also
+     * beyond the DataA Treants it makes, and then puts them at the point of the cast and the free spots round it
+     * (summon-spots.j, treants: four trees felled for two Treants). */
+    FILTER_EDICTS(tree, force_of_nature_tree(tree) && Vector2_distance(&tree->s.origin2, &point) <= area)
+        if (G_KillDestructable(tree, caster)) felled++;
+    FOR_LOOP(i, MIN(count, felled)) {
+        edict_t *summon = S_SummonAbilityAt(caster, spell->code, unit_id, &point, duration);
         if (!summon) continue;
         if (!summon_magical_death(spell->code))
             G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, summon, NULL, true);
