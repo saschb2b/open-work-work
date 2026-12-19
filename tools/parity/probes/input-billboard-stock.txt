@@ -1,0 +1,6 @@
+# The script of input-billboard-stock.j at 1024x768.
+wait 2; move 1000 400
+console s1; wait 2; shot s01
+console s2; wait 2; shot s02
+console s3; wait 2; shot s03
+console s4; wait 2; shot s04

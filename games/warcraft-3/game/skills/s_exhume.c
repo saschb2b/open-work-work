@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/corpse_decay.h"
 
 #define BZ_AEXH MAKEFOURCC('A', 'e', 'x', 'h') // rawcode; Exhume Corpses TFT Meat Wagon research
 
@@ -29,11 +30,8 @@ static void exhume_spawn(edict_t *wagon, uint32_t unit_id) {
 			(cstring_t)&unit_id, wagon->s.number);
 		return;
 	}
-	G_UnitEnteredWorld(corpse); /* 1.29.2's region filters still see it alive (enter-ways.j) */
 	corpse->owner = wagon;
-	corpse->health.value = 0;
-	corpse->svflags |= SVF_DEADMONSTER;
-	unit_begin_decay(corpse);
+	G_LayCorpse(corpse, false);
 	if (!S_CorpseCargoTryLoad(wagon, corpse)) G_FreeEdict(corpse);
 }
 

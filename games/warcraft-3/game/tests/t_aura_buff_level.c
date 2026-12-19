@@ -38,6 +38,7 @@ TEST(wc3_aura_buff_level, a_unit_in_devotion_aura_has_its_buff) {
     edict_t *paladin, *near, *far;
 
     setup_test_world();
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-4096, -4096}, .max = {4096, 4096})); /* room for the far unit */
     T_ASSERT(run_test_jass(
         "globals\n"
         "  unit abl_paladin = null\n"

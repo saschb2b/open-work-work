@@ -118,6 +118,7 @@ TEST(wc3_cmd_status, roster_line_names_relation_kind_hidden_and_invulnerable) {
     edict_t *mine = NULL, *theirs = NULL;
     char line[160];
 
+    setup_test_world(); /* the bare state's map ends at 512, 384, and CreateUnit keeps a unit inside it */
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "    local unit u = CreateUnit(Player(1), 'hfoo', 512, -64, 0)\n"

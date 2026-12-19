@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/corpse_decay.h"
 
 #define BZ_UPGRADE_RAISE_DEAD_LIFE MAKEFOURCC('r','r','a','i')
 #define RAISE_DEAD_SUMMON_LIMIT 25u
@@ -273,12 +274,7 @@ static void graveyard_spawn_corpse(edict_t *graveyard, uint32_t unit_id, float r
     point.y += sinf(angle) * MAX(0.0f, radius);
     corpse = SP_SpawnAtLocationNoBirth(unit_id, graveyard->s.player, &point);
     if (!corpse) return;
-    G_UnitEnteredWorld(corpse); /* 1.29.2's region filters still see it alive (enter-in-range.j) */
-    corpse->health.value = 0.0f;
-    corpse->svflags |= SVF_DEADMONSTER;
-    corpse->s.flags |= EF_NOT_SELECTABLE;
-    corpse->aiflags |= AI_HOLD_FRAME;
-    unit_begin_decay(corpse);
+    G_LayCorpse(corpse, false);
 }
 
 void graveyard_think(edict_t *thinker) {
