@@ -23,6 +23,8 @@ enum {
     K_PAGEUP = 144, K_PAGEDOWN = 145, K_HOME = 146, K_END = 147,
     K_LALT = 148, K_RALT = 149,
     K_PRINTSCREEN = 150,
+    /* The number pad's digits, with NumLock on; without it the pad is the arrow keys (CL_EventKey). */
+    K_KP_0 = 151, K_KP_1, K_KP_2, K_KP_3, K_KP_4, K_KP_5, K_KP_6, K_KP_7, K_KP_8, K_KP_9 = 160,
 
     /* Leave existing mouse, JOY and raw AUX numbers intact. Paddles follow SDL order. */
     K_JOY_PADDLE1 = 196, K_JOY_PADDLE2, K_JOY_PADDLE3, K_JOY_PADDLE4,

@@ -117,6 +117,11 @@ Cinematic filter state is transient and is not persisted.
 - The map registers a trigger via `TriggerRegisterPlayerEventEndCinematic(trigger, player)`. When the event fires, the trigger sets a skip flag (e.g. `udg_IntroSkipped = true`) and calls cleanup: `CinematicModeBJ(false, ...)`, `SetUserControlForceOn(...)`, `ResetToGameCameraForPlayer(...)`.
 - The main cinematic coroutine checks the skip flag after each `TriggerSleepAction` and returns early.
 
+### Keys during a cutscene
+
+No key plays while the interface is hidden or control is off: no order, selection, item or camera jump, as in 1.29.2
+([item keys](item-keys.md#while-the-script-holds-control)).
+
 ### Skip Cutscene Cvar
 
 The `skip_cutscene` cvar provides an engine-level fast-forward. When set to `1`:
