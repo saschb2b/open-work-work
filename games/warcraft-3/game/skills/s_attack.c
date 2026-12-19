@@ -931,10 +931,8 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
     if (magic && (amount = S_AntiMagicShellAbsorb(target, amount)) <= 0.0f) return 0.0f;
     /* Fix (#2186): the 1-point floor does not lift what Hardened Skin left: 1.29.2 (hardened-skin-floor.j) dealt 0.5
      * of a 12.5-point attack to a Mountain Giant with 12 off; ours lifted it to 1. */
-    /* Fix (#3084): it reduces an attack's DAMAGE_TYPE_NORMAL only and not its own player's (grace-stack.j); every attack
-     * lost the 12. */
-    if (dmg->attack && dmg->dtype == SCRIPT_DAMAGE_NORMAL && S_HardenedSkinMeets(target, dmg->source))
-        amount = S_HardenedSkinDamage(target, amount);
+    /* Fix (#3084): it reduces an attack's DAMAGE_TYPE_NORMAL only (grace-stack.j); every type lost the 12. */
+    if (dmg->attack && dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount = S_HardenedSkinHit(target, dmg->source, amount);
     /* Fix (#3084): Elune's Grace, Defend and the shields reduce any damage of their attack types, not attacks only, and
      * before the floor: 1.29.2 left 0.65 of a 1-point and 0.98 of a 1.5-point Piercing hit on an Archer. */
     amount = S_DamageTaken(target, atk, amount), least = MIN(least, amount);
@@ -1580,8 +1578,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     float const critical = non_struct_enemy && target->targtype != TARG_WARD
         ? S_CriticalStrikeMultiplier(attacker, damage) : 1.0f;
     /* Fixed rolls (#2538): 99 doubled loses 12 once (186). Reducing first doubled the loss too (174). */
-    damage *= critical;
-    if (S_HardenedSkinMeets(target, attacker)) damage = S_HardenedSkinDamage(target, damage);
+    damage = S_HardenedSkinHit(target, attacker, damage * critical);
     /* A 40-point hit with Vampirism (+12) deals 32.5 at armor 10, not 37 (#2263). */
     damage += unit_status_modifier_total(attacker, WC3_STATUS_MOD_ATTACK_DAMAGE_FLAT);
     damage = attack_damage_type(attacker, target, damage, hit->atk) * hit->share;

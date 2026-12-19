@@ -765,7 +765,7 @@ float S_HumanAttackDamage(edict_t *attacker, edict_t *target, float damage);
 bool S_DefendDeflectsHit(edict_t *attacker, edict_t *target, uint32_t attack_type, float damage);
 float S_FeedbackDamage(edict_t *attacker, edict_t *target, float damage);
 float S_HardenedSkinDamage(edict_t *target, float damage);
-bool S_HardenedSkinMeets(edict_t const *target, edict_t const *source);
+float S_HardenedSkinHit(edict_t *target, edict_t const *source, float damage);
 float S_ArmorDamageFactor(float armor);
 bool S_UnitIsResistant(edict_t const *unit);
 void S_HumanAttackSplash(edict_t *attacker, edict_t *target, float damage);

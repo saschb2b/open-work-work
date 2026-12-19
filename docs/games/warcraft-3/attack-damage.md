@@ -961,7 +961,7 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
 2. A magical hit does nothing to a spell-immune unit (`S_UnitSpellImmune`), a physical one nothing to an ethereal unit.
 3. A magical hit is absorbed by Anti-magic Shell's pool (Bam2, `S_AntiMagicShellAbsorb`) before anything below: in
    1.29.2 a 300 pool took three 100-point Magic hits whole and the fourth dealt 200 to a Large Footman. With the
-   attack flag and `DAMAGE_TYPE_NORMAL`, Hardened Skin then takes its reduction and floor (`S_HardenedSkinDamage`): a
+   attack flag and `DAMAGE_TYPE_NORMAL`, Hardened Skin then takes its reduction and floor (`S_HardenedSkinHit`): a
    Mountain Giant lost 6.5 to 20 and 2.4 to 10, that is (20 - 12) and 3 before its 4 armor (#1723; the rule in
    [Hardened Skin](#hardened-skin)). Then come the unit's [own shares](#what-a-unit-takes-of-a-hit).
 4. Numeric armor reduces `DAMAGE_TYPE_NORMAL` only; ENHANCED and every other type skip it.
