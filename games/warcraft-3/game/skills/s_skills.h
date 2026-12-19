@@ -7,6 +7,7 @@
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
 void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon);
+void T_DamageTick(edict_t *target, edict_t *source, float damage, bool answered); /* S_SpellTickDamage's, past the spell's own factors */
 
 #define AURA_UPDATE_MS 2000 // milliseconds; retail aura refresh interval; used to throttle recipient recalculation
 #define CHAIN_LIGHTNING_BOLT_MS 2000 // ms of bolt art per link for Chain Lightning and related spells
@@ -748,6 +749,10 @@ float S_PossessionDamageTaken(edict_t *target, float damage);
 /* Return the amount passed to T_Damage after spell resistance and absorption. */
 float S_ApplySpellDamage(edict_t *target, edict_t *caster, float damage);
 bool S_SpellDamage(edict_t *target, edict_t *caster, float damage);
+/* A buff's damage over time (1.29.2, tick-reaction.j). Most ticks call no friend and make nobody flee. An Ultimate's
+ * pierces spell immunity; Shadow Strike's and Acid Bomb's are answered as any hit. */
+typedef enum { TICK_PLAIN, TICK_ULTIMATE, TICK_ANSWERED } spellTick_t;
+bool S_SpellTickDamage(edict_t *target, edict_t *source, float damage, spellTick_t kind);
 void S_AttackDropTarget(edict_t *target);
 void S_AttackScriptDeath(edict_t *target, uint32_t death);
 void S_AttackCompletionRan(edict_t *unit);

@@ -614,7 +614,7 @@ BZ_ABILITY_PROC(CAbilityParasiteCampaign) {
             /* The deadline advances before damage because lethal hits invoke
              * A_STATUS_DEATH recursively through unit_die. */
             float damage = MAX(0.0f, S_SpellData(code, rank, 1));
-            if (damage > 0.0f) S_SpellDamage(ent, source, (int)damage);
+            if (damage > 0.0f) S_SpellTickDamage(ent, source, (int)damage, TICK_PLAIN);
             if (M_IsDead(ent)) break;
         }
         return true;

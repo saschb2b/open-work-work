@@ -875,6 +875,25 @@ static float attack_damage_type(edict_t *attacker, edict_t *target, float base, 
     return MAX(1.0f, dmg * attack_armor_factor(target));
 }
 
+/* The class G_ScriptDamageAmount picks by a script's attack and damage type. */
+typedef enum { SCRIPT_HIT_NEITHER, SCRIPT_HIT_MAGIC, SCRIPT_HIT_PHYSICAL } scriptHitClass_t;
+
+static scriptHitClass_t script_hit_class(scriptDamage_t const *dmg) {
+    attackType_t const atk = script_attack_types[dmg->atk % SCRIPT_ATTACK_TYPES];
+    uint32_t const mask = dmg->dtype < 32 ? 1u << dmg->dtype : 0;
+    bool const resist = !game.constants.combatConstantsLoaded || game.constants.magicImmuneResist;
+    if (resist ? atk == ATK_MAGIC || (mask & SCRIPT_DAMAGE_MAGICAL) : !(mask & SCRIPT_DAMAGE_NONMAGICAL))
+        return SCRIPT_HIT_MAGIC;
+    return resist && ((atk != ATK_NONE && atk != ATK_SPELLS && atk != ATK_MAGIC) || (mask & SCRIPT_DAMAGE_PHYSICAL))
+        ? SCRIPT_HIT_PHYSICAL : SCRIPT_HIT_NEITHER;
+}
+
+/* Whether the hit passes the unit by: magic a spell-immune one, physical damage an ethereal one. */
+static bool script_hit_immune(edict_t *target, scriptHitClass_t kind) {
+    return kind == SCRIPT_HIT_MAGIC ? S_UnitSpellImmune(target)
+                                    : kind == SCRIPT_HIT_PHYSICAL && unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL);
+}
+
 /* What a script's damage (UnitDamageTarget, UnitDamagePoint) takes from a unit, as 1.29.2's unit damage method
  * (CUnit vtable +0x120, 0x6677c0) works it out. With Misc.MagicImmunesResistDamage the types pick a class: magical
  * (ATTACK_TYPE_MAGIC or a magical damage type) does nothing to a spell-immune unit, physical (a weapon attack type
@@ -884,17 +903,17 @@ static float attack_damage_type(edict_t *attacker, edict_t *target, float base, 
  * 0. A hit that gets through never falls below min(amount, 1). */
 float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
     attackType_t const atk = script_attack_types[dmg->atk % SCRIPT_ATTACK_TYPES];
-    uint32_t const mask = dmg->dtype < 32 ? 1u << dmg->dtype : 0;
-    bool const resist = !game.constants.combatConstantsLoaded || game.constants.magicImmuneResist;
-    bool const magic = resist ? atk == ATK_MAGIC || (mask & SCRIPT_DAMAGE_MAGICAL) : !(mask & SCRIPT_DAMAGE_NONMAGICAL);
-    bool const phys = resist && ((atk != ATK_NONE && atk != ATK_SPELLS && atk != ATK_MAGIC) ||
-                                 (mask & SCRIPT_DAMAGE_PHYSICAL));
-    bool const ethereal = unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL);
-    /* HACK: retail lets ATTACK_TYPE_NORMAL heal with a negative amount; T_Damage cannot heal, so it does nothing. */
+    scriptHitClass_t const kind = script_hit_class(dmg);
+    bool const magic = kind == SCRIPT_HIT_MAGIC, ethereal = unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL);
     float amount = MAX(dmg->amount, 0.0f), least = MIN(amount, 1.0f);
     /* TODO: destructables and items have damage methods of their own, not read yet; they take the amount as is. */
     if (!target->unit_state) return amount;
-    if (magic ? S_UnitSpellImmune(target) : phys && ethereal) return 0.0f;
+    if (script_hit_immune(target, kind)) return 0.0f;
+    /* Fix (#2953): ATTACK_TYPE_NORMAL alone carries a negative amount and heals by it: 1.29.2 gave a Footman (armor 2)
+     * 4.5 for -5 (zero-damage.j). It did nothing here. What a shield or an ethereal target makes of one is unmeasured. */
+    if (dmg->amount < 0.0f && atk == ATK_SPELLS)
+        return dmg->amount * (dmg->dtype == SCRIPT_DAMAGE_NORMAL ? attack_armor_factor(target) : 1.0f) *
+               G_AttackTypeDamageMultiplier(atk, target->unit_state->defense_type);
     /* Fix (#1723): Anti-magic Shell, Hardened Skin and Defend take their share of a script's damage, as of a weapon's
      * or a spell's; none of them reached this path. 1.29.2 (unit-damage-abilities.j): the shell's 300 took three
      * 100-point magic hits whole and the fourth hit for 200 (Magic against Large), so it absorbs the amount before
@@ -920,6 +939,20 @@ float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
     return MAX(amount, least);
 }
 
+/* Damage sources that trigger a computer's items. Only the primary weapon hit applies attack effects. A buff's damage
+ * over time alerts nobody: HIT_TICK calls for no help either, HIT_TICK_ANSWERED is answered as any hit. */
+typedef enum {
+    HIT_OTHER,
+    HIT_TICK,
+    HIT_TICK_ANSWERED,
+    HIT_PRIMARY,
+    HIT_AREA,
+    HIT_SCRIPT_TARGET
+} damageHit_t;
+
+static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon, damageHit_t hit);
+static void script_heal_unit(edict_t *target, scriptDamage_t const *dmg);
+
 /* Who UnitDamagePoint hits: 1.29.2 (0x4aeea0 -> 0x6eb640) enumerates with the target mask its "_" default names,
  * 0xfdd1f00e: ground, air and structure units that are alive and vulnerable, of every owner, the source included
  * (self, player, allies, neutral, enemies). Wards, items and destructables are not in it. A unit counts when its
@@ -928,8 +961,10 @@ static void damage_point_hit(scriptDamage_t const *dmg, vec2_t const *at, float 
     uint32_t const kinds = WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE;
     FILTER_EDICTS(other, other->inuse && other->unit_state && !M_IsDead(other) && !S_UnitInvulnerable(other) &&
                   (G_TargetFlagForType(G_UnitTargetType(other)) & kinds) &&
-                  Vector2_distance(&other->s.origin2, at) - MAX(0.0f, other->collision) <= radius)
-        T_DamageTyped(other, dmg->source, G_ScriptDamageAmount(other, dmg), false, dmg->atk, dmg->dtype, 0);
+                  Vector2_distance(&other->s.origin2, at) - MAX(0.0f, other->collision) <= radius) {
+        if (dmg->amount > 0.0f) script_damage_unit(other, dmg, 0, HIT_OTHER);
+        else if (dmg->amount < 0.0f) script_heal_unit(other, dmg);
+    }
 }
 
 /* A delay above 0 waits as 1.29.2's delayed area damage (0x6ec000) does: the targets are the ones at the point
@@ -1029,8 +1064,8 @@ static void attack_answer_hit(edict_t *target, edict_t *attacker, bool turn, boo
     }
 }
 
-/* A damage trigger can replace an early order. Never issue it again after the callback. */
-typedef enum { HIT_PENDING, HIT_DEFENDED, HIT_FLED } hitResponse_t;
+/* A damage trigger can replace an early order. Never issue it again after the callback. HIT_QUIET is a buff's tick. */
+typedef enum { HIT_PENDING, HIT_DEFENDED, HIT_FLED, HIT_QUIET } hitResponse_t;
 static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, hitResponse_t response);
 static bool attack_hit_same_unit(edict_t const *unit, uint32_t serial);
 
@@ -1072,14 +1107,6 @@ static bool damage_is_lethal(edict_t const *target, float damage) {
     return damage > 0.0f && target->health.value - damage <= (target->unit_state ? UNIT_MIN_LIFE : 0.0f);
 }
 
-/* Damage sources that trigger a computer's items. Only the primary weapon hit applies attack effects. */
-typedef enum {
-    HIT_OTHER,
-    HIT_PRIMARY,
-    HIT_AREA,
-    HIT_SCRIPT_TARGET
-} damageHit_t;
-
 static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, damageHit_t hit,
                              bool is_attack, uint32_t arrow_code, uint32_t arrow_level,
                              uint32_t attack_type, uint32_t damage_type, uint32_t weapon_type) {
@@ -1090,6 +1117,11 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
         .attack_type = attack_type, .damage_type = damage_type, .weapon_type = weapon_type,
     };
 
+    /* Fix (#2959): 1.29.2 alerts for every hit from an enemy, a script's, a spell's and a splash as a weapon's, also at
+     * an invulnerable unit, but not for a buff's ticks (alert-sources.j, alert-spells.j, alert-ticks.j). */
+    bool const tick = hit == HIT_TICK || hit == HIT_TICK_ANSWERED;
+    if (attacker && !tick && target->unit_state && G_UnitIsWorldActive(target) && !M_IsDead(target))
+        G_WC3_AttackAlert(target, attacker);
     if (damage_target_closed(target)) return false;
     /* whosyourdaddy: an attack on the player's unit does nothing (1.29.2, issue #623). */
     if (is_attack && G_PlayerChatCheat(target->s.player, CHAT_CHEAT_GOD)) return false;
@@ -1143,14 +1175,14 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, float damage, d
     if (primary_attack && attacker)
         S_PillageOnAttackDamage(attacker, target, MIN(target->health.value, damage));
     /* The damage event already reads the life the potion gave (#580, #1652). */
-    if (hit != HIT_OTHER) {
+    if (hit != HIT_OTHER && !tick) {
         G_BotUnitHit(target, attacker);
         /* #1651: drinking Invulnerability blocks this hit too. The damage event still fires with zero. */
         if (S_UnitInvulnerable(target)) damage = 0.0f;
     }
     /* #1783 and #2188. The Farm's defenders issue AImove and an unarmed victim or a worker flees before
      * the damage callback. Dispatch the orders together, then recheck both units after triggers. */
-    hitResponse_t response = HIT_PENDING;
+    hitResponse_t response = hit == HIT_TICK ? HIT_QUIET : HIT_PENDING;
     if (primary_attack && attacker && !damage_is_lethal(target, damage)) {
         uint32_t const from = level.events.write, victim = target->serial, source = attacker->serial;
         if (G_UnitIsStructure(target)) {
@@ -1202,9 +1234,13 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
     G_BotTownHit(target, attacker); /* a lethal hit threatens the town too (#2908) */
 
     /* Notify the camp while the victim is still alive: killing blows must
-     * alert surviving allies too. This is a single non-recursive fan-out. */
-    G_CreepGuardCallForHelp(target, attacker);
-    G_UnitCallForHelp(target, attacker);
+     * alert surviving allies too. This is a single non-recursive fan-out.
+     * Fix (#2959): a buff's tick calls nobody: in 1.29.2 a Footman that Soul Burn, a Parasite, Slow Poison or Entangling
+     * Roots went on hurting went for the source again, its friend stayed (tick-reaction.j). The friend came here. */
+    if (response != HIT_QUIET) {
+        G_CreepGuardCallForHelp(target, attacker);
+        G_UnitCallForHelp(target, attacker);
+    }
     if (damage_is_lethal(target, damage)) {
         G_SetHealth(target, 0);
         unit_leavecombat(target);
@@ -1228,8 +1264,9 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
     if (response == HIT_FLED) return;
     bool const idle = turn || attack_idle_on_hit(target);
     /* Fix (#1580): a unit with no weapon that can reach its attacker, not already fighting, runs from it
-     * (S_AttackFleeHit); it stood and took the hits. */
-    if (idle && attack_flee_on_hit(target, attacker)) return;
+     * (S_AttackFleeHit); it stood and took the hits. Not from a tick: 1.29.2's Footman stood under Envenomed Spears and
+     * Phoenix Fire (tick-reaction.j). */
+    if (idle && response != HIT_QUIET && attack_flee_on_hit(target, attacker)) return;
     if (can_attack(target) && idle && S_SpellIsEnemy(target, attacker) && !S_WorkerYields(target, attacker)) {
         attack_answer_hit(target, attacker, turn, held);
     } else if (target->pain) {
@@ -1268,8 +1305,38 @@ void T_DamageDeflected(edict_t *target, edict_t *attacker) {
 /* #1652: UnitDamageTarget used to lose its source in T_DamageTyped. Both attack flags trigger healing
  * on an already wounded victim. Keep the script's damage types and leave point damage and bonus hits alone. */
 void S_ScriptDamageTarget(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon) {
-    float const amount = G_ScriptDamageAmount(target, dmg);
-    T_DamageInternal(target, dmg->source, amount, HIT_SCRIPT_TARGET, dmg->attack, 0, 0, dmg->atk, dmg->dtype, weapon);
+    if (target->unit_state) script_damage_unit(target, dmg, weapon, HIT_SCRIPT_TARGET);
+    else if (dmg->amount > 0.0f)
+        T_DamageInternal(target, dmg->source, dmg->amount, HIT_SCRIPT_TARGET, dmg->attack, 0, 0, dmg->atk, dmg->dtype, weapon);
+}
+
+/* Fix (#2953): a script's hit for nothing is a hit in 1.29.2 (zero-damage.j). It alerts the owner, raises the damage
+ * event with 0 whatever the trigger writes, and the unit and its friends answer the source; so do a negative amount and
+ * any amount at an invulnerable unit. Ours answered false and did nothing. A dead unit and one the damage class passes
+ * by get nothing at all. The Sleep spell lasts on, which only lost life ends. */
+static void script_damage_unit(edict_t *target, scriptDamage_t const *dmg, uint32_t weapon, damageHit_t hit) {
+    edict_t *source = dmg->source;
+    if (!G_UnitIsWorldActive(target) || M_IsDead(target) || script_hit_immune(target, script_hit_class(dmg))) return;
+    float const amount = damage_target_closed(target) ? 0.0f : G_ScriptDamageAmount(target, dmg);
+    if (amount > 0.0f) {
+        T_DamageInternal(target, source, amount, hit, dmg->attack, 0, 0, dmg->atk, dmg->dtype, weapon);
+        return;
+    }
+    jassDamageEvent_t ev = { .target = target, .source = source, .damage = amount, .is_attack = dmg->attack,
+        .attack_type = dmg->atk, .damage_type = dmg->dtype, .weapon_type = weapon };
+    if (source) G_WC3_AttackAlert(target, source);
+    G_DispatchDamageEvent(&ev, false, false);
+    if (!target->inuse || M_IsDead(target)) return;
+    if (source && !source->inuse) source = NULL;
+    ev.damage = amount;
+    attack_hit_reacts(&ev, source, HIT_PENDING);
+}
+
+/* Fix (#2953): a negative UnitDamagePoint gives the whole amount, whatever its types, without a damage event, and the
+ * units there and their friends still go for the source; 0 does nothing at all (1.29.2, zero-damage.j). */
+static void script_heal_unit(edict_t *target, scriptDamage_t const *dmg) {
+    jassDamageEvent_t const ev = { .target = target, .source = dmg->source, .damage = dmg->amount };
+    attack_hit_reacts(&ev, dmg->source, HIT_PENDING);
 }
 
 void T_DamageTyped(edict_t *target, edict_t *attacker, float damage, bool is_attack,
@@ -1284,6 +1351,10 @@ void T_DamageEx(edict_t *target, edict_t *attacker, float damage, bool is_attack
 
 void T_Damage(edict_t *target, edict_t *attacker, float damage) {
     T_DamageWithDefaultTypes(target, attacker, damage, HIT_OTHER, false, 0, 0);
+}
+
+void T_DamageTick(edict_t *target, edict_t *source, float damage, bool answered) {
+    T_DamageWithDefaultTypes(target, source, damage, answered ? HIT_TICK_ANSWERED : HIT_TICK, false, 0, 0);
 }
 
 /* #1652: splash and cleave trigger the victim's potion without granting primary attack effects or changing
@@ -1526,7 +1597,6 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, NULL);
     damage = S_PossessionDamageTaken(target, damage);
     if (damage <= 0.0f) return;
-    G_WC3_AttackAlert(target, attacker);
     G_PlayCombatImpactSound(attacker, target);
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
     if (!T_DamageInternal(target, attacker, damage, HIT_PRIMARY, true, hit->arrow_code, hit->arrow_level,
