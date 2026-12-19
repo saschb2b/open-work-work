@@ -1347,22 +1347,29 @@ void wisp_harvest_start(edict_t * self, edict_t * target) {
     unit_setmove(self, &wisp_harvest_walk);
 }
 
-static bool wisp_harvest_selecttarget(edict_t * clent, edict_t * target) {
+/* Fix (#3100): a click with Gather armed is the target order harvest, as a script's and in 1.29.2 (input-behind-tree.j).
+ * Each button started its own walk, so a map's order triggers heard nothing and Shift dropped the orders running. */
+static bool gather_click(edict_t *clent, edict_t *target) {
     bool issued = false;
-    if (!clent || !clent->client || !target || target->targtype != TARG_TREE || M_IsDead(target))
-        return false;
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-        if (!S_WispHarvestCanLumber(ent)) continue;
-        wisp_harvest_start(ent, target);
-        issued = true;
-    }
+    if (!clent || !clent->client || !target) return false;
+    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent)
+        if (G_IssueUnitTargetOrder(ent, "harvest", target, clent->client->menu.order_queued, clent->client->ps.number))
+            issued = true;
     return issued;
 }
 
-static void wisp_harvest_command(edict_t * clent) {
-    if (!clent || !clent->client) return;
+static void gather_arm(edict_t *clent, bool (*click)(edict_t *, edict_t *)) {
     UI_AddCancelButton(clent);
-    clent->client->menu.on_entity_selected = wisp_harvest_selecttarget;
+    clent->client->menu.on_entity_selected = click;
+    clent->client->menu.supports_order_queue = true;
+}
+
+static bool wisp_harvest_selecttarget(edict_t * clent, edict_t * target) {
+    return target && target->targtype == TARG_TREE && gather_click(clent, target);
+}
+
+static void wisp_harvest_command(edict_t * clent) {
+    if (clent && clent->client) gather_arm(clent, wisp_harvest_selecttarget);
 }
 
 /* Ahrb (CAbilityHarvestBase) inherits CPower in TFT. Neither abstract class
@@ -1438,8 +1445,6 @@ bool S_HarvestGather(edict_t *worker, edict_t *target) {
 
 /* ---- Acolyte harvest: target blighted gold mine ------------------------- */
 static bool acolyte_harvest_selecttarget(edict_t *clent, edict_t *target) {
-    bool issued = false;
-
     if (!clent || !clent->client) return false;
     if (!target || !G_ActorHasSkill(target, "Abgm")) {
         G_ShowCommandErrorKey(clent, "Targetblightedmine", "Must target a Haunted Gold Mine.");
@@ -1450,15 +1455,11 @@ static bool acolyte_harvest_selecttarget(edict_t *clent, edict_t *target) {
                               "Unable to use a mine controlled by another player.");
         return false;
     }
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-        if (S_AcolyteHarvestOrder(ent, target)) issued = true;
-    }
-    return issued;
+    return gather_click(clent, target);
 }
 
 BZ_COMMAND_PROC(AbilityAcolyteHarvest) {
-    UI_AddCancelButton(clent);
-    clent->client->menu.on_entity_selected = acolyte_harvest_selecttarget;
+    gather_arm(clent, acolyte_harvest_selecttarget);
 }
 
 /* ---- Return Resources: standalone command to deposit carried resources --- */
@@ -1499,43 +1500,25 @@ BZ_COMMAND_PROC(AbilityReturn) {
 }
 
 /* ---- Harvest menu dispatch (extended for wisp/acolyte) ------------------ */
-bool harvest_menu_selecttarget(edict_t *clent, edict_t *target) {
-    if (target && G_ActorHasSkill(target, "Abgm")) {
-        bool has_acolyte = false;
-        if (target->s.player != clent->client->ps.number) {
-            G_ShowCommandErrorKey(clent, "Nototherplayersmine",
-                                  "Unable to use a mine controlled by another player.");
-            return false;
-        }
-        FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-            if (G_ActorHasSkill(ent, "Aaha")) {
-                has_acolyte = true;
-                S_AcolyteHarvestOrder(ent, target);
-            }
-        }
-        if (!has_acolyte) return false;
-    } else if (S_GoldMineCanHarvest(target)) {
-        FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-            if (S_HarvestCanGold(ent)) harvest_gold_order(ent, target);
-        }
-    } else if (target && target->targtype == TARG_TREE) {
-        FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-            if (S_HarvestCanLumber(ent)) harvest_start(ent, target);
-        }
-    }
-    return true;
-}
-
-static bool harvest_is_toggle_on(edict_t *ent) {
-    return ent && ((ent->harvest ? ent->harvest->lumber : 0) > 0 || (ent->harvest ? ent->harvest->gold : 0) > 0);
-}
-
-/* A click on the ground or the minimap: 1.29.2 answers with this line and keeps the cursor (minimap-clicks.md). The
- * key is spelled so in CommandStrings.txt. */
+/* A click on the ground, the minimap or a unit: 1.29.2 answers with this line and keeps the cursor (minimap-clicks.md).
+ * The key is spelled so in CommandStrings.txt. */
 static bool harvest_point_refused(edict_t *clent, vec2_t const *point) {
     (void)point;
     G_ShowCommandErrorKey(clent, "Targgetresources", "Must target resources.");
     return false;
+}
+
+bool harvest_menu_selecttarget(edict_t *clent, edict_t *target) {
+    if (target && G_ActorHasSkill(target, "Abgm") && target->s.player != clent->client->ps.number) {
+        G_ShowCommandErrorKey(clent, "Nototherplayersmine", "Unable to use a mine controlled by another player.");
+        return false;
+    }
+    /* Fix (#3100): a unit clicked closed the command without a word. 1.29.2 says what it wants and keeps it armed. */
+    return gather_click(clent, target) || harvest_point_refused(clent, NULL);
+}
+
+static bool harvest_is_toggle_on(edict_t *ent) {
+    return ent && ((ent->harvest ? ent->harvest->lumber : 0) > 0 || (ent->harvest ? ent->harvest->gold : 0) > 0);
 }
 
 void harvest_command(edict_t *ent) {
@@ -1549,24 +1532,13 @@ void harvest_command(edict_t *ent) {
         return;
     }
 
-    UI_AddCancelButton(ent);
+    gather_arm(ent, harvest_menu_selecttarget);
     ent->client->menu.on_location_selected = harvest_point_refused;
-    ent->client->menu.on_entity_selected = harvest_menu_selecttarget;
 }
 
 /* Issue a lumber target to the selected workers while preserving ability ownership. */
 static bool harvest_lumber_selecttarget(edict_t *clent, edict_t *target) {
-    bool issued = false;
-
-    if (!clent || !clent->client || !target || target->targtype != TARG_TREE || M_IsDead(target))
-        return false;
-    FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
-        if (!S_HarvestCanLumber(ent)) continue;
-        harvest_start(ent, target);
-        S_UnitAbilityOrderAccepted(ent, "harvest");
-        issued = true;
-    }
-    return issued;
+    return target && target->targtype == TARG_TREE && gather_click(clent, target);
 }
 
 /* Enter lumber target mode or return carried lumber through the owning ability. */
@@ -1579,8 +1551,7 @@ static void harvest_lumber_command(edict_t *clent) {
         AbilityReturn_Command(clent);
         return;
     }
-    UI_AddCancelButton(clent);
-    clent->client->menu.on_entity_selected = harvest_lumber_selecttarget;
+    gather_arm(clent, harvest_lumber_selecttarget);
 }
 
 BZ_ABILITY_PROC(CAbilityHarvestLumber) {
@@ -1612,4 +1583,10 @@ BZ_ABILITY_PROC(CAbilityHarvest) {
     }
     default: return false;
     }
+}
+
+bool S_GatherTargetMode(gameClient_t const *client) {
+    return client->menu.on_entity_selected == harvest_menu_selecttarget ||
+           client->menu.on_entity_selected == harvest_lumber_selecttarget ||
+           client->menu.on_entity_selected == wisp_harvest_selecttarget;
 }

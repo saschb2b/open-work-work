@@ -58,6 +58,7 @@ bool R_TraceEntity(viewDef_t const *viewdef, float x, float y, uint32_t *number)
     traceHitTier_t best_tier = R_TRACE_HIT_NONE;
     float best_dist = FLT_MAX;
     uint32_t best_number = 0;
+    bool best_pointed = false;
 
     FOR_LOOP(i, viewdef->num_entities) {
         renderEntity_t *ent = &viewdef->entities[i];
@@ -66,10 +67,15 @@ bool R_TraceEntity(viewDef_t const *viewdef, float x, float y, uint32_t *number)
         if (!ent->number || !ent->model || (ent->flags & (RF_HIDDEN | RF_NOT_SELECTABLE))) {
             continue;
         }
-        /* Higher hit tiers (direct visible mesh) beat lower tiers (coarse collision volume);
-         * nearest distance breaks ties within the same tier. */
-        if (R_TraceModel(ent, &line, &hit) && hit.tier > R_TRACE_HIT_NONE &&
-            (hit.tier > best_tier || (hit.tier == best_tier && hit.distance < best_dist))) {
+        bool const pointed = ent->pointed && !viewdef->trace_scenery;
+        if (best_pointed && !pointed) continue;
+        if (!R_TraceModel(ent, &line, &hit) || hit.tier == R_TRACE_HIT_NONE) continue;
+        /* Fix (#3088): what the pointer marks beats the scenery in front of it. A tree's crown took every click on the
+         * units and items behind it; 1.29.2 hits them through it. Higher hit tiers (direct visible mesh) beat lower
+         * tiers (coarse collision volume); nearest distance breaks ties within the same tier. */
+        if (pointed != best_pointed || hit.tier > best_tier ||
+            (hit.tier == best_tier && hit.distance < best_dist)) {
+            best_pointed = pointed;
             best_tier = hit.tier;
             best_dist = hit.distance;
             best_number = ent->number;
