@@ -9,6 +9,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
+#include "../core/g_footprint.h"
 #include "../game/skills/s_skills.h"
 
 

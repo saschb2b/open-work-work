@@ -3,6 +3,7 @@
 #include "test.h"
 #include "t_utils.h"
 #include "../g_local.h"
+#include "../core/g_footprint.h"
 #include "../hud/hud_local.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
