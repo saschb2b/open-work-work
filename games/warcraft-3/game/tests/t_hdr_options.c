@@ -1,7 +1,7 @@
 #ifdef BZ_TESTS
 #include "test.h"
 #include "../g_local.h"
-#include "../hud/hud_local.h"
+#include "../hud/hud_menu_options.h"
 
 void setup_test_world(void);
 bool opt_video_load(EscMenuOptionsPanel_t *o);
@@ -15,7 +15,7 @@ TEST(wc3_options_video, hdr_reuses_the_options_window_and_local_controls) {
     frameDef_t *panel = UI_GameMenuCopiedPanel(o, "HDR");
     T_NOT_NULL(panel);
     if (panel) {
-        T_STREQ(o->NetworkButton->OnClick, "wc3_menu_options_video hdr");
+        T_STREQ(o->NetworkButton->OnClick, MENU_OPTIONS_PAGE_COMMAND "video hdr");
         frameDef_t *slider = UI_FindChildFrame(panel, "GammaSlider");
         T_NOT_NULL(slider);
         if (slider) T_ASSERT(strstr(slider->OnClick, UI_WINDOW_CVAR_SLIDER_PREFIX "r_hdr_peak ") == slider->OnClick);

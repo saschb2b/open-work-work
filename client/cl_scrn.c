@@ -662,7 +662,8 @@ bool SCR_GamepadNavigate(int direction, vec2_t from, vec2_t *to) {
             uiFrame_t const *frame = SCR_Frame(i);
             if (!frame || !SCR_LayoutFrameHasClickCommand(frame)) continue;
             rect_t const *rect = SCR_LayoutRect(frame);
-            if (!rect) continue;
+            /* A frame of no size is there for its hotkey alone (a window's own key): the stick stopped on it. */
+            if (!rect || rect->w <= 0.001f || rect->h <= 0.001f) continue;
             if (gamepad_nav_count < GAMEPAD_NAV_MAX) {
                 gamepad_nav[gamepad_nav_count++] = (typeof(*gamepad_nav)) {
                     { rect->x + rect->w * 0.5f, rect->y + rect->h * 0.5f }, true };
