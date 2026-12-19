@@ -281,7 +281,7 @@ TEST(wc3_hero_ticks, permanent_and_active_immolation_do_not_block_mana_regen) {
         "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataB1\"\nC;Y1;X6;K\"Area1\"\n"
         "C;Y1;X7;K\"Cost1\"\nC;Y1;X8;K\"Dur1\"\nC;Y1;X9;K\"HeroDur1\"\n"
         "C;Y1;X10;K\"BuffID1\"\nC;Y1;X11;K\"targs1\"\n"
-        "C;Y2;X1;K\"ANpi\"\nC;Y2;X2;K\"ANpi\"\nC;Y2;X3;K1\nC;Y2;X4;K10\nC;Y2;X5;K0\nC;Y2;X6;K160\nC;Y2;X7;K0\nC;Y2;X8;K0\nC;Y2;X9;K0\nC;Y2;X10;K\"BEim\"\nC;Y2;X11;K\"ground,enemy\"\n"
+        "C;Y2;X1;K\"ANpi\"\nC;Y2;X2;K\"ANpi\"\nC;Y2;X3;K1\nC;Y2;X4;K10\nC;Y2;X5;K0\nC;Y2;X6;K160\nC;Y2;X7;K0\nC;Y2;X8;K0\nC;Y2;X9;K0\nC;Y2;X10;K\"BNpi\"\nC;Y2;X11;K\"ground,enemy\"\n"
         "C;Y3;X1;K\"AEim\"\nC;Y3;X2;K\"AEim\"\nC;Y3;X3;K1\nC;Y3;X4;K10\nC;Y3;X5;K7\nC;Y3;X6;K160\nC;Y3;X7;K35\nC;Y3;X8;K0\nC;Y3;X9;K0\nC;Y3;X10;K\"BEim\"\nC;Y3;X11;K\"ground,enemy\"\nE\n";
     static UnitBalance_t const anpi_bal = {
         .id = MAKEFOURCC('H','p','a','l'), .strength = 14, .intelligence = 19,
@@ -318,7 +318,7 @@ TEST(wc3_hero_ticks, permanent_and_active_immolation_do_not_block_mana_regen) {
     G_ApplyUnitAbilityTraits(anpi_hero);
 
     hcmr_step_seconds(10.0f);
-    T_NOT_NULL(unit_findstatus(anpi_hero, MAKEFOURCC('B','E','i','m')));
+    T_NOT_NULL(unit_findstatus(anpi_hero, MAKEFOURCC('B','N','p','i')));
     T_FEQ(anpi_hero->mana.value, 29.5f, 0.2f);
 
     /* 2. Demon Hunter with active toggled Immolation (AEim) drains 7/s while still

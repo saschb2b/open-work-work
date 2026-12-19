@@ -139,7 +139,7 @@ TEST(wc3_ai_cast_toggle, human_players_footman_does_not_defend) {
 TEST(wc3_ai_cast_toggle, no_immolation_beside_two_enemies) {
     atgWorld_t w = atg_begin();
     edict_t *foe, *unit = atg_fight(&atg_immolation, PLAYER_NEUTRAL_AGGRESSIVE, 2, ATK_NORMAL, &foe);
-    T_ASSERT(!unit_findstatus(unit, ID_IMMOLATION_STATUS));
+    T_ASSERT(!S_ImmolationStatus(unit, false));
     T_EQ(unit->mana.value, ATG_MANA);
     atg_end(w);
 }
@@ -148,7 +148,7 @@ TEST(wc3_ai_cast_toggle, no_immolation_beside_two_enemies) {
 TEST(wc3_ai_cast_toggle, immolation_beside_three_enemies) {
     atgWorld_t w = atg_begin();
     edict_t *foe, *unit = atg_fight(&atg_immolation, PLAYER_NEUTRAL_AGGRESSIVE, 3, ATK_NORMAL, &foe);
-    T_ASSERT(unit_findstatus(unit, ID_IMMOLATION_STATUS));
+    T_ASSERT(S_ImmolationStatus(unit, false));
     T_EQ(G_GetIssuedOrderId(unit), G_OrderId("immolation"));
     T_ASSERT(S_UnitAttackTarget(unit));
     atg_end(w);
