@@ -132,6 +132,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
+- [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
   turns or swings, which orders take it, and the retail probes.
 - [Fleeing a hit](flee-when-hit.md): a unit that cannot answer a hit runs 300 from the hitter under an Attack order.

@@ -112,19 +112,6 @@ float GetAccurateHeightAtPoint(float sx, float sy) {
     return DECODE_HEIGHT(LerpNumber(ab, cd, y - fy)) + R_W3TerrainOffsetAtPoint(sx, sy);
 }
 
-/* Water surface Z under a cliff mesh vertex, for its depth tint. It interpolates GetWar3MapVertexWaterLevel, the
- * W3_WaterSurfaceHeight decode ground tiles, water tiles and shore waves use. It used to decode the raw W3E level
- * without the Water.slk height, so submerged cliff tiles tinted 0.7 tiles deeper than the ground tiles beside them
- * and showed as hard-edged dark squares along cliff shores. */
-static float GetAccurateWaterLevelAtPoint(float sx, float sy) {
-    float x = sx / TILE_SIZE, y = sy / TILE_SIZE, fx = floorf(x), fy = floorf(y);
-    float a = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx, fy));
-    float b = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx + 1, fy));
-    float c = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx, fy + 1));
-    float d = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx + 1, fy + 1));
-    return LerpNumber(LerpNumber(a, b, x - fx), LerpNumber(c, d, x - fx), y - fy);
-}
-
 // FUNCTIONS
 
 static model_t const *R_LoadCliffModel(cliffData_t const *data, char const *ccfg, bool ramp) {
@@ -302,13 +289,11 @@ static vertex_t R_BakeCliffVertex(war3map_t const *map, mdxGeoset_t const *geose
     vec3_t pos = Matrix4_multiply_vector3(&r_cliff_axes, &geoset->vertices[index]);
     float const fx = pos.x + offset->x, fy = pos.y + offset->y;
     float const fh = GetAccurateHeightAtPoint(fx, fy);
-    float const fw = GetAccurateWaterLevelAtPoint(fx, fy);
     float const fz = geoset->vertices[index].z + baselevel * TILE_SIZE + fh - HEIGHT_COR;
-    float const dp = GetTileDepth(fw, fz);
     vec3_t fn = Matrix4_multiply_vector3(&r_cliff_axes, &geoset->normals[index]);
     vec3_t an = GetAccurateNormalAtPoint(fx, fy);
     vertex_t vertex = { 0 };
-    vertex.color = MakeColor(dp, LerpNumber(dp, 1, 0.25), LerpNumber(dp, 1, 0.5), 1);
+    vertex.color = COLOR32_WHITE; /* #3130: 1.29.2 colours a cliff below the surface like one above it */
     vertex.position.x = map->center.x + fx;
     vertex.position.y = map->center.y + fy;
     vertex.position.z = fz;

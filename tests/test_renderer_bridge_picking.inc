@@ -88,7 +88,7 @@ TEST(renderer_game, bridge_supported_decal_defers_and_conforms_above_bridge_deck
     test_splat_verts_count = 0;
     R_DrawDecals();
     T_EQ(test_splat_batch_adds, 0u);
-    R_DrawSupportedEntityOverlays();
+    R_DrawEntityOverlays();
     T_EQ(test_splat_verts_draws, 1u);
     T_EQ(test_splat_verts_count, (uint32_t)(W3_DECAL_GRID_STEPS * W3_DECAL_GRID_STEPS * 6));
     T_FEQ(test_splat_verts_min_z, 260.0f + W3_DECAL_SURFACE_LIFT, 0.01f);

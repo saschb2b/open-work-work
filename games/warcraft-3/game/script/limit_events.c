@@ -1,5 +1,6 @@
-/* Limit events: a script's threshold on a player state (TriggerRegisterPlayerStateEvent) or on one of its variables
- * (TriggerRegisterVariableEvent). */
+/* Events that run inside the native that makes the change: a script's threshold on a player state
+ * (TriggerRegisterPlayerStateEvent) or on one of its variables (TriggerRegisterVariableEvent), and a changed alliance
+ * setting (TriggerRegisterPlayerAllianceChange). */
 #include "g_local.h"
 #include "jass/jass.h"
 #include "player_state_events.h"
@@ -28,12 +29,32 @@ static int limit_event_order(void const *left, void const *right) {
 
 #define MAX_LIMIT_EVENT_DEPTH 16 // bound nested JASS stacks when callbacks write the watched value again
 
+/* What just changed. A variable has its name and new value, the player events the player (number) and either a mask of
+ * the states or the one alliance setting. */
+typedef struct {
+    cstring_t variable;
+    float after;
+    uint32_t player, states, setting;
+} limitChange_t;
+
+/* Whether `evt` waits for this change. Refreshes a player state's frame baseline on the way. */
+static bool limit_event_matches(event_t *evt, EVENTTYPE type, limitChange_t const *change) {
+    if (!evt->inuse || evt->type != type || !G_EventSubjectIsCurrent(evt)) return false;
+    if (type == EVENT_GAME_VARIABLE_LIMIT)
+        return evt->variable && !strcmp(evt->variable, change->variable) && G_LimitMatches(evt->limitop, change->after, evt->limitval);
+    if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != change->player) return false;
+    if (type == EVENT_PLAYER_ALLIANCE_CHANGED) return evt->state == change->setting;
+    if (evt->state >= MAX_STATS || !(change->states & (UINT32_C(1) << evt->state))) return false;
+    evt->limit_seen = G_PlayerStateValue(change->player, evt->state);
+    return G_LimitMatches(evt->limitop, G_PlayerStateIsUpkeep(evt->state) ? 100.0f - evt->limit_seen : evt->limit_seen, evt->limitval);
+}
+
 /* Collect matches and refresh the frame baselines before calling JASS. Nested writes take their own snapshot,
  * and a callback can retire a subscription without running its replacement for the outer write. */
-static void run_limit_events_now(gameEvent_t *event, cstring_t variable, float after, uint32_t states) {
+static void run_limit_events_now(gameEvent_t *event, limitChange_t const *change) {
     static uint32_t depth;
     uint32_t const high_water = G_EventRegistryHighWater();
-    uint64_t const *mask = variable ? level.events.variable_event_mask : level.events.player_state_event_mask;
+    uint64_t const *mask = change->variable ? level.events.variable_event_mask : level.events.player_state_event_mask;
     limitEventRef_t local[16], *refs = local;
     uint32_t count = 0;
 
@@ -42,18 +63,7 @@ static void run_limit_events_now(gameEvent_t *event, cstring_t variable, float a
         for (uint64_t bits = mask[word]; bits; bits &= bits - 1) {
             uint32_t const slot = word * 64 + (uint32_t)__builtin_ctzll(bits);
             event_t *evt = &level.events.handlers[slot];
-            float compared = after;
-            if (!evt->inuse || !G_EventSubjectIsCurrent(evt)) continue;
-            if (variable) {
-                if (!evt->variable || strcmp(evt->variable, variable)) continue;
-            } else {
-                if (evt->state >= MAX_STATS || !(states & (UINT32_C(1) << evt->state)) ||
-                    !evt->subject || !evt->subject->client ||
-                    evt->subject->client->ps.number + 1 != event->player) continue;
-                evt->limit_seen = G_PlayerStateValue(event->player - 1, evt->state);
-                compared = G_PlayerStateIsUpkeep(evt->state) ? 100.0f - evt->limit_seen : evt->limit_seen;
-            }
-            if (!G_LimitMatches(evt->limitop, compared, evt->limitval)) continue;
+            if (!limit_event_matches(evt, event->type, change)) continue;
             if (count == sizeof(local) / sizeof(*local) && refs == local) {
                 refs = gi.MemAlloc(high_water * sizeof(*refs));
                 memcpy(refs, local, sizeof(local));
@@ -80,7 +90,15 @@ static void run_limit_events_now(gameEvent_t *event, cstring_t variable, float a
 
 void G_JassVariableChanged(cstring_t name, float before, float after) {
     gameEvent_t event = { .type = EVENT_GAME_VARIABLE_LIMIT };
-    if (before != after) run_limit_events_now(&event, name, after, 0);
+    if (before != after) run_limit_events_now(&event, &MAKE(limitChange_t, .variable = name, .after = after));
+}
+
+/* Fix (#3073): the registration was refused and nothing raised the event. 1.29.2 runs the trigger inside
+ * SetPlayerAlliance, for the player whose setting toward any other player really changes, and names no trigger player
+ * (rescue-events.j). */
+void G_RunAllianceEventsNow(uint32_t player, uint32_t setting) {
+    gameEvent_t event = { .type = EVENT_PLAYER_ALLIANCE_CHANGED };
+    run_limit_events_now(&event, &MAKE(limitChange_t, .player = player, .setting = setting));
 }
 
 /* Only states 0..15 have matching replicated slots. The HUD overwrote 16 and 25 on each frame.
@@ -103,7 +121,7 @@ float G_PlayerStateValue(uint32_t player, uint32_t state) {
 
 void G_RunPlayerStateEventsNow(uint32_t player, uint32_t states) {
     gameEvent_t event = { .type = EVENT_PLAYER_STATE_LIMIT, .player = player + 1 };
-    if (states) run_limit_events_now(&event, NULL, 0.0f, states);
+    if (states) run_limit_events_now(&event, &MAKE(limitChange_t, .player = player, .states = states));
 }
 
 /* Player states change in many places (income, purchases, training, food of every unit that is made or dies), so
@@ -119,6 +137,7 @@ void G_CheckPlayerStateEvents(void) {
             float const before = evt->limit_seen, after = G_PlayerStateValue(player, evt->state);
             bool const upkeep = G_PlayerStateIsUpkeep(evt->state);
             gameEvent_t *published;
+            if (evt->type != EVENT_PLAYER_STATE_LIMIT) continue;
             evt->limit_seen = after;
             if (!evt->inuse || player >= MAX_PLAYERS ||
                 G_LimitMatches(evt->limitop, upkeep ? 100.0f - before : before, evt->limitval) ||

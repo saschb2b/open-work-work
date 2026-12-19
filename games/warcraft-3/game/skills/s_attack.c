@@ -59,7 +59,6 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_MEAT_WAGON_IMPACT MAKEFOURCC('u','m','t','i')
 #define ID_PLAGUE_TOSS MAKEFOURCC('A','p','t','s')
 #define LIGHTNING_ATTACK_ABILITY MAKEFOURCC('A','l','i','t')
-#define LIGHTNING_ATTACK_BOLT_MS 250u
 #define NEGATIVE_ARMOR_CAP 20.0f // armor points; 1.29.2 counted -30 armor as -20 (#1669); caps the damage bonus
 #define ATTACK_POST_HIT_MIN_MS 20u // ms after a nonzero damage point before another swing (1.29.2 td-wave.j)
 #define ID_ORB_OF_VENOM MAKEFOURCC('o','v','e','n')
@@ -131,25 +130,30 @@ static unitAttack_t const *orb_air_attack(edict_t const *unit) {
     return &profile;
 }
 
-/* Alit is a passive attack presentation: it changes neither the attack roll
- * nor damage, but draws the authored lightning ribbon after a valid hit. */
-static void attack_lightning_effect(edict_t *attacker, edict_t *target) {
+/* Alit draws a bolt for an attack, and its target art: a weapon's with a missile as it fires and instead of the missile
+ * (throw_missile), any other's as it hits. It changes neither the attack roll nor the damage. The bolt lasts DataB
+ * ("Lit2", 0.25 s). False when the attacker has no Alit.
+ * Fix (#3165), measured with tools/parity/probes/input-lightning-ground.j: ours drew it from feet to feet when the hit
+ * landed, after the missile had flown. */
+static bool attack_lightning_effect(edict_t *attacker, edict_t *target, abilityAliasRef_t const *bolt) {
+    gLightning_t *lightning;
     uint32_t effect;
-    if (!attacker || !target || !G_UnitAbilityLevel(attacker, LIGHTNING_ATTACK_ABILITY)) return;
-    effect = G_AbilityLightningId(LIGHTNING_ATTACK_ABILITY, 0);
+    if (!bolt->level) return false;
+    effect = G_AbilityLightningId(bolt->alias, 0);
 #if BZ_COMPAT_WORKAROUNDS
     /* Stock RoC/TFT neutral attack-passive rows do not author a LightningEffect
      * list. Use the stock primary lightning ribbon for those rows. */
     if (!effect) effect = MAKEFOURCC('C','L','P','B');
 #endif
-    if (!effect) return;
-    (void)G_LightningAdd(&(lightningAddParams_t){
-        .effect_id = effect,
-        .source = &attacker->s.origin,
-        .target = &target->s.origin,
-        .color = COLOR32_WHITE,
-        .duration_ms = LIGHTNING_ATTACK_BOLT_MS,
+    if (!effect) return false;
+    lightning = G_LightningAdd(&(lightningAddParams_t){
+        .effect_id = effect, .source = &attacker->s.origin, .target = &target->s.origin, .color = COLOR32_WHITE,
+        .duration_ms = G_LightningMs(S_SpellData(bolt->alias, bolt->level, 2)), .fade_ms = LIGHTNING_FADE_MS,
     });
+    if (lightning) lightning->launch = true;
+    G_LightningAttach(lightning, attacker, target);
+    G_SpawnAbilityEffectTarget(bolt->alias, WC3_EFFECT_TARGET, 0, target, NULL, true);
+    return true;
 }
 
 static void artillery_spawn_meat_wagon_impact(edict_t *attacker, vec2_t const *impact) {
@@ -1608,7 +1612,10 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
     /* No procs or Lava Spawn replication on invulnerable/fully shielded hits. */
     if (!T_DamageInternal(target, attacker, damage, HIT_PRIMARY, true, hit->arrow_code, hit->arrow_level,
                           jass_attack_type_from_atk(hit->atk), SCRIPT_DAMAGE_NORMAL, 0)) return;
-    attack_lightning_effect(attacker, target);
+    if (weapon == WPN_NORMAL || weapon == WPN_INSTANT) {
+        abilityAliasRef_t const bolt = S_ResolveAbilityAlias(attacker, LIGHTNING_ATTACK_ABILITY);
+        attack_lightning_effect(attacker, target, &bolt);
+    }
     if (non_struct_enemy && attacker->inuse && !M_IsDead(attacker)) S_LavaSpawnAttackHit(attacker);
     if (!attack_hit_same_unit(attacker, attacker_serial) || !attack_hit_same_unit(target, target_serial)) return;
     if (weapon != WPN_MISSILE && breath.alias && !M_IsDead(target) && !S_FrostBreathHit(attacker, target, breath)) return;
@@ -2037,12 +2044,21 @@ static void throw_missile(edict_t *ent) {
         if (isfinite(configured) && configured > 0.0f) missile_speed = configured;
     }
     attack_set_backswing_deadline(ent);
+    /* Lightning Attack's hit lands DataA ("Lit1", 0.25 s) after its bolt appears, however far the target is. The missile
+     * that carries it has no model. An arrow ability's missile flies as it did: that pair is not measured. */
+    abilityAliasRef_t const bolt = S_ResolveAbilityAlias(ent, LIGHTNING_ATTACK_ABILITY);
+    bool const lightning = !missile_art && attack_lightning_effect(ent, other, &bolt);
+    if (lightning) {
+        vec3_t const at = G_UnitImpactPoint(other);
+        float const delay = S_SpellData(bolt.alias, bolt.level, 1);
+        missile_speed = delay > 0.0f ? Vector3_distance(&origin, &at) / delay : 0.0f; /* 0 hits at once */
+    }
     fire_rocket(ent, &(rocketDesc_t) {
         .start = origin,
         .target = other,
         .fixed_target = (atk->weapon == WPN_ARTILLERY || atk->weapon == WPN_ALINE) ? &impact : NULL,
         .speed = missile_speed,
-        .model = missile_art ? G_RegisterModel(missile_art) : atk->projectile.model,
+        .model = missile_art ? G_RegisterModel(missile_art) : lightning ? 0 : atk->projectile.model,
         .arrow_ability = arrow_code,
         .arrow_level = arrow_level,
         .allow_destroyer_orb = !arrow_code,

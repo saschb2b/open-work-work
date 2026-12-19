@@ -127,11 +127,11 @@ static intptr_t test_execute_code(edict_t *ent, cstring_t code, spellTarget_t ta
 
 TEST(wc3_spell, mana_burn_drains_mana_and_deals_equal_health_damage_at_each_rank) {
     char const slk[] =
-        "ID;PWXL;N;EBB;Y2;X6\n"
+        "ID;PWXL;N;EBB;Y2;X7\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
-        "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataA2\"\nC;Y1;X6;K\"DataA3\"\n"
+        "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataA2\"\nC;Y1;X6;K\"DataA3\"\nC;Y1;X7;K\"DataC1\"\n"
         "C;Y2;X1;K\"AEmb\"\nC;Y2;X2;K\"AEmb\"\nC;Y2;X3;K\"3\"\n"
-        "C;Y2;X4;K\"50\"\nC;Y2;X5;K\"100\"\nC;Y2;X6;K\"150\"\nE\n";
+        "C;Y2;X4;K\"50\"\nC;Y2;X5;K\"100\"\nC;Y2;X6;K\"150\"\nC;Y2;X7;K1\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old;
     edict_t *caster, *target;
     uint32_t rank;
@@ -159,7 +159,7 @@ TEST(wc3_spell, mana_burn_drains_mana_and_deals_equal_health_damage_at_each_rank
             T_STREQ(G_AbilityEffectArt(MAKEFOURCC('A','E','m','b'), WC3_EFFECT_TARGET, 0), "TestUI\\Models\\anim_pulse.mdx");
             T_ASSERT(level.lightning_effects[0].inuse);
             T_EQ(level.lightning_effects[0].state.effect_id, MAKEFOURCC('M','B','U','R'));
-            T_EQ(level.lightning_effects[0].state.end_time, 300);
+            T_EQ(level.lightning_effects[0].state.end_time, 1000); /* DataC (#3165) */
         }
         T_FEQ(target->mana.value, 300.0f - amounts[rank - 1], 0.001f);
         T_FEQ(target->health.value, 500.0f - amounts[rank - 1], 0.001f);

@@ -81,14 +81,10 @@ Renderer code: `r_war3map_water.c`, `R_WaterCornerColor` in `r_war3map_utils.c`,
 - **Edge fade.** A tile draws when any corner has the water flag, so the outer edge of every water region has only dry
   corners. Those corners get alpha 0. At `Smin_A` (10 in stock data) they left a faint grid-aligned line in the shallows.
   Only 27 of Human03's dry corners on mixed tiles are below the surface, so this is a seam fix and not a depth change.
-- **Underwater ground tint.** Ground tiles (`R_MakeTile`) and cliff meshes (`R_BakeCliffVertex`) darken submerged
-  ground by its depth below the surface: `GetTileDepth` = `1 - min(0.95, depth / 250)` in red, moved a quarter and a
-  half of the way back to 1 in green and blue. Both measure depth from `GetWar3MapVertexWaterLevel`, the same
-  `W3_WaterSurfaceHeight` decode the water tiles and shore waves use; the cliff baker interpolates it between grid
-  corners (`GetAccurateWaterLevelAtPoint`). The baker used to decode the raw W3E level without the `Water.slk` height,
-  so every submerged cliff tile tinted 0.7 tiles (89.6 units) deeper than the ground tiles beside it. On
-  (4)LostTemple's shallow cliff shores, 38 units deep, that was 0.49 against 0.85: hard-edged dark squares along the
-  cliff, plainest in the fog of war because the fog darkens everything around them. The fog shader was not involved.
+- **No tint below the surface.** Ground tiles (`R_MakeTile`) and cliff meshes (`R_BakeCliffVertex`) keep their own
+  colour at any depth, wet or dry ([measured](#shadows-and-rings-on-water)). Only the water in front of them colours
+  them. Both used to darken with the water level above them, which also drew dark patches on dry ground whose vertices
+  keep a level.
 - **Shore waves.** `war3map.w3i` flags `0x0800` (cliff shores) and `0x1000` (rolling shores) enable them. `Water.slk`
   `shoreDir` with `shoreSFile`/`shoreOCFile`/`shoreICFile` names `<dir>\<file>\<file>0.mdx`. A wet corner is deep when it
   is more than 25/128 tiles below the surface (`WavesDepth` in `Game.dll`; value and rotations follow Warsmash's
@@ -113,7 +109,8 @@ The LostTemple cliff shore, explored and then fogged: once `G_ClientBegin` is lo
 300 `wait`s, `screenshot 1` on `-tft +map 'Maps/(4)LostTemple.w3m'`; the shore is the right third of the frame.
 
 Tests: `renderer_terrain.water_tiles_continue_through_the_map_edge_margin`, `water_fades_to_nothing_only_at_dry_corners`,
-`cliff_tint_measures_depth_from_the_water_slk_surface_like_ground_tiles`, `shore_wave_model_and_rotation_follow_deep_corners`,
+`ground_and_cliffs_below_a_water_level_keep_their_colour`, `shadow_lies_on_the_water_as_strong_as_the_water_is_opaque`,
+`shore_wave_model_and_rotation_follow_deep_corners`,
 `map_info_flags_are_read_past_the_authored_strings`, `shore_waves_follow_map_flags_and_draw_only_in_the_solid_pass`,
 `shore_wave_stands_are_drawn_by_rarity`, `shore_waves_run_one_by_one_and_start_anew_when_they_come_into_view`,
 `renderer_fow.a_point_is_seen_by_its_cell`.
@@ -149,6 +146,34 @@ python3 tools/oww.py shot "Maps/shore-waves.w3x" --home "$PWD/build/home" --do "
 ```
 
 `shot` finds the map in `build/home/warcraft-3/Maps/`.
+
+### Shadows and rings on water
+
+Measured for #3130 on a map of ten flat plates with the water 0 to 350 above them, one row with the W3E water flag and
+one without, and a beach. 1.29.2 and, since then, ours:
+
+| | What is drawn |
+|---|---|
+| Ground and cliffs | Their own colour at every depth, with `SetWaterBaseColor` alpha 0 as bright as beside the water |
+| Shadow | Twice: on the bed before the water, and on the surface after it. The second one is as strong as the water is opaque at that point, so it fades out toward dry corners. `SetWaterBaseColor` alpha does not change it |
+| Selection ring | At the bed, after the water and every blended model layer, in its full colour. Only solid models hide it |
+| Ring of a unit with `selCircOnWater` 1 (56 stock units, ships among them) | At the level of the water |
+
+`R_RenderShadow` hands every shadow rectangle over water to `R_LaySplatOnWater`; `R_DrawSplatsOnWater`
+(`r_war3map_ground.c`) draws them after the water, cut to its cells, with the opacity `R_WaterTileCorners` gives the
+water itself. `R_DrawEntityOverlays` (`renderer/r_ents.c`) draws all rings late.
+
+Two differences are left. `shadowOnWater` 0 keeps a unit's shadow off the surface, but the snapshot does not carry the
+field; every stock unit has 1. And a ship that a script puts on dry ground whose vertices keep a water level stands on
+the ground in 1.29.2 with its ring at the level, while ours lifts the ship too (`M_CheckGround`).
+
+```bash
+python3 tools/parity/probes/water-depths.py build/parity/water-depths.w3x
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-water-depths.j \
+  tools/parity/probes/input-water-depths.txt --stock "$PWD/build/parity/water-depths.w3x" --size 1024x768
+```
+
+`input-water-cliffs.j` shows the same at (4)LostTemple's cliff shores.
 
 ## Special terrain doodad geometry (#630)
 

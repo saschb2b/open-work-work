@@ -87,6 +87,19 @@ static edict_t *corpse_cargo_thinker(edict_t *wagon) {
 }
 
 
+/* #3073: 1.29.2 tells Neutral Passive of the corpse the wagon dug up, whoever owns the wagon (load-events.j). */
+TEST(wc3_exhume, the_dug_up_corpse_is_neutral_passives) {
+	exhFix_t fix;
+	exh_setup(&fix);
+	exh_tick(FRAMETIME);
+	exh_tick(2000);
+	edict_t *corpse = S_CargoUnitAt(fix.wagon, 0);
+	T_NOT_NULL(corpse);
+	T_EQ((int)corpse->s.player, PLAYER_NEUTRAL_PASSIVE);
+	T_EQ((int)fix.wagon->s.player, 0);
+	exh_done(&fix);
+}
+
 /* #3045: 1.29.2's region filter sees the dug-up unit alive, the action its corpse inside the wagon (enter-ways.j). */
 TEST(wc3_spell, exhume_corpse_enters_regions_alive_in_the_filter) {
 	exhFix_t fix;
