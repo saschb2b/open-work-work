@@ -2,7 +2,7 @@
 /*
  * t_hero_death_message.c - Units\CommandStrings.txt's Herodeath line (docs/games/warcraft-3/hero-death-message.md).
  * 1.29.2 printed "<name> the <unit> (level N) has fallen." when a Hero's death time ended, to its owner and to the
- * players allied with it both ways, in each reader's race's words (tools/parity/probes/hero-death-message.j); in Open
+ * players with ALLIANCE_HELP_RESPONSE both ways, in each reader's race's words (tools/parity/probes/hero-death-message.j); in Open
  * Work Work Legend Of The Dragon's allied Heroes fell without a word.
  */
 #include "test.h"
@@ -11,6 +11,8 @@
 
 #define HDM_PLAYERS 3 // players; the reader 0, its ally 1 and their enemy 2
 #define HDM_LINE(words) "|cff0042ffMoriune the Mighty|r  the Paladin (level 3) " words // 0042ff: colour 1, the ally's
+
+#define HDM_ALLY (1u << ALLIANCE_HELP_RESPONSE) // the one setting 1.29.2 asks for, both ways
 
 static char hdm_names[HDM_PLAYERS][8] = { "Reader", "Ally", "Foe" };
 
@@ -26,7 +28,7 @@ static void hdm_seat(void) {
         client->ps.stats[PLAYERSTATE_OBSERVER] = 0;
         client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = WC3_MINIMAP_ALLY_COLOR_PLAYERS;
     }
-    level.alliances[0][1] = level.alliances[1][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = level.alliances[1][0] = HDM_ALLY;
 }
 
 static void hdm_end(void) {
@@ -99,11 +101,11 @@ TEST(wc3_hero_death_message, one_way_allies_enemies_creeps_and_illusions_print_n
     level.alliances[1][0] = 0;
     hdm_die(hdm_hero(1));
     T_STREQ(hdm_line(0), "");
-    level.alliances[1][0] = 1u << ALLIANCE_PASSIVE, level.alliances[0][1] = 0;
+    level.alliances[1][0] = HDM_ALLY, level.alliances[0][1] = 0;
     hdm_die(hdm_hero(1));
     T_STREQ(hdm_line(0), "");
     T_STREQ(hdm_line(1), HDM_LINE("has fallen.")); /* its owner reads it whatever its alliances */
-    level.alliances[0][1] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][1] = HDM_ALLY;
     memset(&game.clients[1].message, 0, sizeof(game.clients[1].message));
     hdm_die(hdm_hero(2));
     hdm_die(hdm_hero(PLAYER_NEUTRAL_AGGRESSIVE));
@@ -112,6 +114,35 @@ TEST(wc3_hero_death_message, one_way_allies_enemies_creeps_and_illusions_print_n
     hdm_die(illusion);
     T_STREQ(hdm_line(0), "");
     T_STREQ(hdm_line(1), "");
+    hdm_end();
+}
+
+/* 1.29.2 printed the line for a player whose one setting was ALLIANCE_HELP_RESPONSE, and for none of the six others
+ * (tools/parity/probes/hero-death-message-neutral.j, phase C). */
+TEST(wc3_hero_death_message, only_help_response_makes_a_reader) {
+    FOR_LOOP(flag, ALLIANCE_SHARED_CONTROL + 1) {
+        hdm_seat();
+        level.alliances[0][1] = level.alliances[1][0] = 1u << flag;
+        hdm_die(hdm_hero(1));
+        T_STREQ(hdm_line(0), flag == ALLIANCE_HELP_RESPONSE ? HDM_LINE("has fallen.") : "");
+        T_STREQ(hdm_line(1), HDM_LINE("has fallen."));
+    }
+    hdm_end();
+}
+
+/* Neutral Passive is at peace with everyone, and its Heroes fell in silence in 1.29.2 as those of the other neutral
+ * owners did; Open Work Work named them (#2916). A map that allies a neutral owner fully has its lines. */
+TEST(wc3_hero_death_message, a_neutral_owners_hero_is_named_only_for_its_allies) {
+    for (uint32_t owner = PLAYER_NEUTRAL_AGGRESSIVE; owner < MAX_PLAYERS; owner++) {
+        hdm_seat();
+        G_InitPlayerAlliances(NULL);
+        hdm_die(hdm_hero(owner));
+        T_STREQ(hdm_line(0), "");
+        level.alliances[0][owner] |= HDM_ALLY, level.alliances[owner][0] |= HDM_ALLY;
+        hdm_die(hdm_hero(owner));
+        T_ASSERT(strstr(hdm_line(0), "Moriune the Mighty") && strstr(hdm_line(0), "the Paladin (level 3) has fallen."));
+        T_STREQ(hdm_line(1), "");
+    }
     hdm_end();
 }
 

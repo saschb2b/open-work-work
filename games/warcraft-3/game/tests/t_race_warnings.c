@@ -101,7 +101,7 @@ TEST(wc3_race_warnings, hero_voice_is_separate_from_local_death_sound_and_text) 
     T_EQ(hero->sound->world_pending, WARNING_WORLD);
     T_EQ(warning_plays[1][WARNING_HERO], 1u);
     T_EQ(warning_plays[0][WARNING_ALLY_HERO], 0u);
-    T_ASSERT(game.clients[0].message.lines[0].inuse);
+    T_ASSERT(!game.clients[0].message.lines[0].inuse); /* passive alone: no line in 1.29.2 (hero-death-message-neutral.j) */
 
     hero = warning_hero();
     level.alliances[1][0] = 1u << ALLIANCE_HELP_RESPONSE;
@@ -119,7 +119,7 @@ TEST(wc3_race_warnings, hero_voice_is_separate_from_local_death_sound_and_text) 
     T_EQ(warning_plays[1][WARNING_HERO], 3u);
     T_EQ(warning_plays[0][WARNING_ALLY_HERO], 1u);
     T_EQ(warning_plays[2][WARNING_ALLY_HERO], 0u);
-    T_ASSERT(!game.clients[0].message.lines[0].inuse);
+    T_ASSERT(game.clients[0].message.lines[0].inuse); /* help response both ways: the voice and the line */
 
     hero = warning_hero();
     UnitUI_t hidden = *hero->data.UnitUI;
