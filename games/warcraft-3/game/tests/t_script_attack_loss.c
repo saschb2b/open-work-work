@@ -1,7 +1,8 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
 
-/* #1737. A script kills the target while two computer units are closing on it. */
+/* #1737. A script kills the target while two computer units stand in reach of it between their swings. Units still on
+ * their way walk on instead (t_attack_target_lost.c). */
 static char const loss_script[] =
     "globals\n"
     "  unit first = null\n"
@@ -49,13 +50,13 @@ static edict_t *loss_unit(uint32_t owner, float x) {
     return unit;
 }
 
-TEST(wc3_script_attack_loss, kill_notifies_direct_chasers_before_death_and_keeps_replacements) {
+TEST(wc3_script_attack_loss, kill_notifies_direct_attackers_before_death_and_keeps_replacements) {
     setup_test_world();
     level.time = 1000;
     game.clients[1].jass.controller = 1;
     T_ASSERT(run_test_jass(loss_script));
     edict_t *victim = loss_unit(0, 500);
-    edict_t *first = loss_unit(1, 0), *second = loss_unit(1, 50), *swing = loss_unit(1, 450);
+    edict_t *first = loss_unit(1, 420), *second = loss_unit(1, 430), *swing = loss_unit(1, 450);
     T_ASSERT(unit_issuetargetorder(first, "attack", victim));
     T_ASSERT(unit_issuetargetorder(second, "attack", victim));
     T_ASSERT(unit_issuetargetorder(swing, "attack", victim));

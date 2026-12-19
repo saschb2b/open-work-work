@@ -1038,8 +1038,8 @@ void G_EndCurrentOrder(edict_t *self) {
     if (!unit_issued_order_lifetime_valid(self) || issued_order_ended[self->s.number]) return;
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
-    if (issued_order_point_valid[number] && issued_order_ids[number] == G_OrderId("move") && !M_IsDead(self))
-        G_BotMoveEnded(self); /* a walk cut short by death sends nobody home */
+    if (!M_IsDead(self)) /* a walk cut short by death sends nobody home */
+        G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number]);
 }
 
 /* Stop and Hold Position are done once their issued order event has run (#1624): 1.29.2's GetUnitCurrentOrder read the
