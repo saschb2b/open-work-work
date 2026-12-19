@@ -1,5 +1,6 @@
 #include <limits.h>
 #include "g_local.h"
+#include "skills/attack_lost.h"
 #include "script/handle_ids.h"
 #include "g_minimap_markers.h"
 #include "skills/s_skills.h"
@@ -216,7 +217,10 @@ static void G_QueueDeferredFree(edict_t *ent, bool script_removal) {
 
 void G_DeferFreeEdict(edict_t *ent) { G_QueueDeferredFree(ent, false); }
 
-void G_DeferScriptUnitRemoval(edict_t *ent) { G_QueueDeferredFree(ent, true); }
+void G_DeferScriptUnitRemoval(edict_t *ent) {
+    if (!G_IsDeferredFree(ent)) S_AttackTargetRemoved(ent); /* its attackers walk on to where it stands now (#1737) */
+    G_QueueDeferredFree(ent, true);
+}
 
 /* Complete queued JASS removals after entity iteration and before the next snapshot, the first removed first. */
 void G_RunDeferredFrees(void) {

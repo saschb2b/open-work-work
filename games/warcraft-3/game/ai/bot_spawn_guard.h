@@ -6,5 +6,7 @@
 /* Resume an unscripted computer guard's attack-move after Sleep expires. */
 void G_BotWakeGuard(edict_t *unit);
 bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker);
+bool G_BotGuardRemoved(edict_t const *unit); // RemoveGuardPosition took the post of this computer's unit
+void G_BotGuardBack(edict_t *unit); // its order is over: an attack back to its post on the next frame
 
 #endif

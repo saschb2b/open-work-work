@@ -66,6 +66,14 @@ static botHoming_t *G_BotTrackHome(edict_t *unit) {
     return &bot->homing[ARRAY_COUNT(bot->homing) - 1];
 }
 
+bool G_BotGuardRemoved(edict_t const *unit) {
+    bot_t const *bot = &level.bots[unit->s.player];
+    FOR_EACH_ARRAY(botHoming_t const, it, bot->removed_guards)
+        if (it->unit == unit && it->spawn_time == unit->spawn_time) return true;
+    return false;
+}
+
+static bool G_BotDropHome(edict_t *unit);
 static bool G_BotSpawnGuard(edict_t *unit) {
     if (!G_BotUnitAlive(unit) || unit->s.player >= MAX_PLAYERS || level.bots[unit->s.player].vm ||
         G_UnitIsWorker(unit) || G_UnitIsStructure(unit) || !unit->orders || unit->orders->creep_guard_enabled)
@@ -136,7 +144,7 @@ static bool G_BotBlockedPoint(edict_t const *unit) {
 
 /* A blocked move gives a creep or computer 851974 even without a guard. Leave an active walk to
  * G_BotWalkBack, which publishes the pair after the stand transition has finished (#1164). */
-void G_BotMoveEnded(edict_t *unit) {
+static void G_BotMoveEnded(edict_t *unit) {
     gameClient_t const *client = unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
     if (!(unit->orders && unit->orders->creep_guard_enabled) &&
         (!client || client->jass.controller != BOT_CONTROL_COMPUTER)) return;
@@ -153,12 +161,31 @@ void G_BotMoveEnded(edict_t *unit) {
     if (step && G_BotSpawnGuard(unit) && !G_UnitIsHero(unit)) flight->state = BOT_HOMING_OUT;
     G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
-    if (!step && G_BotSpawnGuard(unit)) {
-        bot_t *bot = &level.bots[unit->s.player];
-        FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards)
-            if (it->unit == unit && it->spawn_time == unit->spawn_time) return;
-        G_BotTrackHome(unit);
-    }
+    if (!step && G_BotSpawnGuard(unit) && !G_BotGuardRemoved(unit)) G_BotTrackHome(unit);
+}
+
+/* #1737. 1.29.2's unit of a computer without a script attacks back to its post after any Attack order, on a target or
+ * on a point, that ends more than SLEEP_RETURN_RADIUS from it. Ours stayed where the fight had taken it. */
+void G_BotGuardBack(edict_t *unit) {
+    if (!G_BotSpawnGuard(unit) || G_BotGuardRemoved(unit) ||
+        Vector2_distance(&unit->s.origin2, &unit->orders->creep_guard_origin) <= SLEEP_RETURN_RADIUS) return;
+    G_BotDropHome(unit);
+    G_BotTrackHome(unit);
+}
+
+/* An attack-move or the walk on to a lost target is over: 851974 ahead of the way back, as for a direct Attack. The
+ * attack back itself ends in G_BotReturnToSpawn, which publishes two. */
+static void G_BotAttackEnded(edict_t *unit) {
+    if (!G_BotSpawnGuard(unit) || G_BotGuardRemoved(unit) || G_BotHoming(unit, BOT_HOMING_GATHERED)) return;
+    G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
+    G_EndCurrentOrder(unit);
+    G_BotGuardBack(unit);
+}
+
+/* G_EndCurrentOrder ended `order`, given on a point or not. */
+void G_BotOrderEnded(edict_t *unit, uint32_t order, bool point) {
+    if (order == G_OrderId("attack")) G_BotAttackEnded(unit);
+    else if (point && order == G_OrderId("move")) G_BotMoveEnded(unit);
 }
 
 /* The old timer mistook a move into trees for a late order. Removing the trees at the same point removed
@@ -232,9 +259,7 @@ bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker) {
     unitAttack_t const *atk = &attacker->unit_state->attack1;
     if (atk->type == ATK_NONE || atk->range <= 0 ||
         !(atk->targetsAllowed & G_TargetFlagForType(G_UnitTargetType(unit)))) return false;
-    bot_t *bot = &level.bots[unit->s.player];
-    FOR_EACH_ARRAY(botHoming_t, it, bot->removed_guards)
-        if (it->unit == unit && it->spawn_time == unit->spawn_time) return false;
+    if (G_BotGuardRemoved(unit)) return false;
     vec2_t away = Vector2_sub(&unit->s.origin2, &attacker->s.origin2);
     float const len = Vector2_len(&away);
     if (!len) return false;
