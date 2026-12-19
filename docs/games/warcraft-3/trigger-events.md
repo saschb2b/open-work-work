@@ -333,6 +333,7 @@ ours, before:             summon, f spot, enter spot
 - A unit that only comes back raises nothing where it left: Animate Dead, Resurrection, Reincarnation, an Altar or
   `ReviveHero`, unloading, `ShowUnit`, a worker out of a mine. On the other side of an edge it enters or leaves.
 - A Phoenix's egg raises nothing either: the Phoenix itself turns into it, with no death event.
+- Mirror Image makes one hidden illusion more than it shows, and that one enters too. Ours makes only the shown ones.
 - Not measured: a hired unit (the probe's order was refused) and Pair Up (the two never met). Ours enter when made.
 
 `SP_SpawnAtLocation` marks a new unit with `edict_t.arrival`. Whoever tells of it calls `G_UnitEnteredWorld` first

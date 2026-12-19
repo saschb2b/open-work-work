@@ -31,6 +31,9 @@ static char const erw_script[] =
     "  if GetUnitState(u, UNIT_STATE_LIFE) <= 0.0 then\n"
     "    set s = s + \"+\"\n"
     "  endif\n"
+    "  if IsUnitHidden(u) then\n"
+    "    set s = s + \"-\"\n"
+    "  endif\n"
     "  set erw_log = erw_log + s + \"|\"\n"
     "endfunction\n"
     "function erw_filter_map takes nothing returns boolean\n"
@@ -378,9 +381,9 @@ TEST(wc3_enter_region_ways, a_summon_comes_within_range) {
     erw_in_range(NULL, "f map foot|f spot foot|map foot|spot foot|range foot|");
 }
 
-/* Both mines CreateBlightedGoldmine makes enter, the Gold Mine under the haunted one first. */
+/* Both mines CreateBlightedGoldmine makes enter, the Gold Mine under the haunted one first and not hidden yet. */
 TEST(wc3_enter_region_ways, a_blighted_mine_enters_after_the_mine_under_it) {
-    erw_begin("f map|f spot|f map|f spot|back|map|map|spot|spot|");
+    erw_begin("f map|f spot|f map|f spot|back|map-|map|spot-|spot|");
     erw_call("erw_blight");
     erw_end();
 }

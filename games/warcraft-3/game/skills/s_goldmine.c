@@ -1000,8 +1000,8 @@ void S_MineOverlayBindPreplaced(void) {
         if (best) {
             G_ReturnNewestJassObjectId(&best->script_id); /* 1.29.2's CreateBlightedGoldmine takes one number */
             best->resources = overlay->resources ? overlay->resources : S_GoldMineMaximumGold(best);
+            G_UnitEnteredWorld(best); /* CreateBlightedGoldmine's own mine enters first, before it is hidden (enter-ways.j) */
             S_MineOverlayBind(overlay, best);
-            G_UnitEnteredWorld(best); /* CreateBlightedGoldmine's mine enters before the mine on it (enter-in-range.j) */
 #ifdef WC3_DEBUG_MINING
             fprintf(stderr, "WC3_MINING preplaced-created-parent overlay=%ld parent=%ld gold=%u\n",
                     (long)(overlay - globals.edicts), (long)(best - globals.edicts),
