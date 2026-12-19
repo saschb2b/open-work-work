@@ -2649,7 +2649,11 @@ TEST(wc3_combat, attack_minimum_range_uses_unit_collision_edges) {
 
     order_attack(attacker, target);
     attacker->currentmove->think(attacker);
-    T_STREQ(attacker->currentmove->animation, "walk");
+    T_ASSERT(attacker->goalentity == NULL); /* 110 between the edges: the attack is over (#3083) */
+    target->s.origin.x = target->s.origin2.x = 165.0f;
+    order_attack(attacker, target);
+    attacker->currentmove->think(attacker);
+    T_STREQ(attacker->currentmove->animation, "attack"); /* 125 */
 }
 
 TEST(wc3_combat, cooldown_survives_a_chase_that_stops_inside_weapon_range) {
@@ -3023,7 +3027,8 @@ TEST(wc3_combat, artillery_uses_ranged_attack_state) {
     T_STREQ(attacker->currentmove->animation, "attack range");
 }
 
-TEST(wc3_combat, artillery_minimum_range_makes_mobile_attacker_back_away) {
+/* It stepped back until it could fire. 1.29.2's Mortar Team drops the target and stands (dead-zone.j, #3083). */
+TEST(wc3_combat, artillery_minimum_range_ends_the_attack_where_it_stands) {
     UnitWeapons_t weapons = { .attacksEnabled = 3, .minimumAttackRange = 100.0f };
     setup_test_world();
     reset_entities();
@@ -3042,8 +3047,8 @@ TEST(wc3_combat, artillery_minimum_range_makes_mobile_attacker_back_away) {
     before = Vector2_distance(&attacker->s.origin2, &target->s.origin2);
     attacker->currentmove->think(attacker);
     after = Vector2_distance(&attacker->s.origin2, &target->s.origin2);
-    T_ASSERT(after > before);
-    T_STREQ(attacker->currentmove->animation, "walk");
+    T_FEQ(after, before, 0.001f);
+    T_ASSERT(attacker->goalentity == NULL);
 }
 
 TEST(wc3_combat, missile_splash_attack_order_selects_ranged_windup) {

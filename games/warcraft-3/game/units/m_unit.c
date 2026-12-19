@@ -1105,18 +1105,14 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
             if (S_UnitPolymorphed(self) || !G_DestructableAcceptsSmartAttack(self, target)) {
                 return false;
             }
-            return S_OrderAttack(self, target);
+            return S_OrderAttackOrFollow(self, target, true);
         }
         /* Target-owned Smart interactions run before relation-based attack/follow
          * fallback. The target ability owns validation and any persistent move. */
         if (S_UnitTargetAbilityOrder(target, self, order)) return true;
         if (S_SpellIsEnemy(self, target)) {
             if (S_UnitPolymorphed(self)) return false;
-            /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
-             * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
-            if ((!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
-                return order_follow(self, target), self->orders->follow_target == target;
-            return S_OrderAttack(self, target);
+            return S_OrderAttackOrFollow(self, target, true); /* one it cannot hit is followed (#1602, #3082) */
         }
         /* Fix (#3037): a script's group walks to nothing: it neither follows, boards nor repairs (script-group-orders.md). */
         if (G_ScriptGroupTargetActive()) return false;
@@ -1151,7 +1147,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (G_IsDestructable(target) && !G_DestructableCanBeAttackedBy(self, target)) {
             return false;
         }
-        return S_OrderAttack(self, target);
+        return S_OrderAttackOrFollow(self, target, false);
     }
     if (!strcmp(order, "militia") || !strcmp(order, "militiaoff")) {
         return S_MilitiaTargetOrder(self, order, target);
