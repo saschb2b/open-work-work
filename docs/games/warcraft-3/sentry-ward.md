@@ -99,7 +99,7 @@ make test-wc3-engine WC3_PATTERN='wc3_spell.sentry_ward*'
 
 ## Rune of the Watcher
 
-`APwt` uses `AB_ITEM | AB_POWERUP`. On acquisition it summons the ability's
+`APwt` uses `AB_ITEM | AB_POWERUP`. A carried item with it [asks for a point](item-aims.md). On acquisition it summons the ability's
 `UnitID` at the collector's position, belonging to the collector's player. The
 ordinary `Aeye`/`AIsw` `Dur` and `HeroDur` timed-life rule does **not** apply:
 Blizzard's Rune of the Watcher explicitly creates a ward without a timer.

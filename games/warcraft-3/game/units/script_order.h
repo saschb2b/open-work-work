@@ -2,10 +2,12 @@
 #define UNITS_SCRIPT_ORDER_H
 
 #include "server/game.h"
+#include "skills/s_skills.h"
 
 bool G_ScriptOrderActive(void);
 void G_RecordNonpointOrder(edict_t *unit, uint32_t id, edict_t *target);
 bool G_BeginDrink(edict_t *unit, edict_t *item, uint32_t slot);
+bool G_ItemUseIsInstant(ability_t const *ability, uint32_t code);
 bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order);
 bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool *held_for_construction);
 bool G_ScriptTargetOrder(edict_t *unit, uint32_t order, edict_t *target);

@@ -179,6 +179,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Item keys](item-keys.md): the number pad uses the Hero's items, and no key plays while the script holds control, measured in 1.29.2
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
+- [What A Carried Item Aims At](item-aims.md): which items ask for a point or a unit, and the runes that share their ability.
 - [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.

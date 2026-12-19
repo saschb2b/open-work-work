@@ -272,14 +272,17 @@ TEST(wc3_spell, anti_magic_shell_item_aixs_applies_bams_with_authored_duration) 
     T_EQ(S_AbilityItem(BZ_AIXS).ability->proc, CAbilityAntiMagicShellInstant);
     T_FEQ(S_SpellDuration(BZ_AIXS, 1, false), 17, 0.001f);
     T_FEQ(S_SpellData(BZ_AIXS, 1, 2), 10, 0.001f);
-    T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_AIXS, fix.ally));
-    T_EQ(G_UnitStatusLevel(fix.ally, BZ_BAMS), 1);
-    T_EQ(G_UnitStatusLevel(fix.ally, BZ_BAM2), 0);
-    T_ASSERT(S_UnitSpellImmune(fix.ally));
-    T_ASSERT(!S_SpellDamage(fix.ally, fix.enemy, 40));
-    T_FEQ(fix.ally->health.value, 500, 0.001f);
-    level.time += 17000; unit_updatestatuses(fix.ally);
-    T_ASSERT(!S_UnitSpellImmune(fix.ally));
+    fix.caster->health.value = fix.caster->health.max_value = 500;
+    /* the drinker is the target (#2995): 1.29.2 refuses the potion on a unit */
+    T_ASSERT(!S_CastUnitTargetSpell(fix.caster, BZ_AIXS, fix.ally));
+    T_ASSERT(S_CastNoTargetSpell(fix.caster, BZ_AIXS));
+    T_EQ(G_UnitStatusLevel(fix.caster, BZ_BAMS), 1);
+    T_EQ(G_UnitStatusLevel(fix.caster, BZ_BAM2), 0);
+    T_ASSERT(S_UnitSpellImmune(fix.caster));
+    T_ASSERT(!S_SpellDamage(fix.caster, fix.enemy, 40));
+    T_FEQ(fix.caster->health.value, 500, 0.001f);
+    level.time += 17000; unit_updatestatuses(fix.caster);
+    T_ASSERT(!S_UnitSpellImmune(fix.caster));
     ams_done(fix);
 }
 
@@ -296,12 +299,15 @@ TEST(wc3_spell, anti_magic_shell_item_aixs_datac_uses_bam2_absorb) {
         "C;Y2;X7;K\"17\"\nC;Y2;X8;K\"17\"\nC;Y2;X9;K\"140\"\n"
         "C;Y2;X10;K\"Bams,Bam2\"\nC;Y2;X11;K\"10\"\nE\n";
     amsFix_t fix = ams_setup(slk, BZ_AIXS);
-    T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_AIXS, fix.ally));
-    T_EQ(G_UnitStatusLevel(fix.ally, BZ_BAM2), 1);
-    T_EQ(G_UnitStatusLevel(fix.ally, BZ_BAMS), 0);
-    T_EQ(ams_remaining(fix.ally), 140);
-    T_ASSERT(!S_SpellDamage(fix.ally, fix.enemy, 40));
-    T_EQ(ams_remaining(fix.ally), 100);
+    fix.caster->health.value = fix.caster->health.max_value = 500;
+    /* the drinker is the target (#2995): 1.29.2 refuses the potion on a unit */
+    T_ASSERT(!S_CastUnitTargetSpell(fix.caster, BZ_AIXS, fix.ally));
+    T_ASSERT(S_CastNoTargetSpell(fix.caster, BZ_AIXS));
+    T_EQ(G_UnitStatusLevel(fix.caster, BZ_BAM2), 1);
+    T_EQ(G_UnitStatusLevel(fix.caster, BZ_BAMS), 0);
+    T_EQ(ams_remaining(fix.caster), 140);
+    T_ASSERT(!S_SpellDamage(fix.caster, fix.enemy, 40));
+    T_EQ(ams_remaining(fix.caster), 100);
     ams_done(fix);
 }
 
