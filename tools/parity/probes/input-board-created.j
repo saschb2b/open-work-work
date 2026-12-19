@@ -1,7 +1,8 @@
 // Scene for input-probe.py (issue #521): a multiboard and a leaderboard beside a timer dialog, with the board's
-// creation, its display and the dialog each at a time of its own. One case every 8 s, one word of it a second, shots at
-// 3.5, 4.5 and 5.5 s; the case's number stands in the game text. The answer depends on the screen's shape, so run it
-// at 1024x768 and at 1280x720 (docs/games/warcraft-3/multiboard-and-texttag.md#boards-and-timer-dialogs).
+// creation, its display and the dialog each at a time of its own. One case every 10 s, one word of it a second, shots
+// at 3.5, 4.5 and 7.2 s: under the dialog, then after it went. A side that lags is a second late, so read the clock
+// in the dialog. The case's number stands in the game text. The answer depends on the screen's shape, so run it at
+// 1024x768 and at 1280x720 (docs/games/warcraft-3/multiboard-and-texttag.md#boards-and-timer-dialogs).
 // Everything is created from a timer: retail drops titles and cells that main() sets. After four to six cases retail
 // stops drawing boards and dialogs at all, so add no more cases here.
 //
@@ -81,18 +82,18 @@ function Bc_Tick takes nothing returns nothing
     local integer i = 0
     local string s
     set bc_tick = bc_tick + 1
-    set t = ModuloInteger(bc_tick, 8)
-    if bc_tick / 8 >= bc_cases then
+    set t = ModuloInteger(bc_tick, 10)
+    if bc_tick / 10 >= bc_cases then
         call PauseTimer(GetExpiredTimer())
         return
     endif
-    set s = bc_case[bc_tick / 8]
+    set s = bc_case[bc_tick / 10]
     if t == 0 then
         call ClearTextMessages()
-        call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 7.0, "case " + I2S(bc_tick / 8) + ": " + s)
-    elseif t == 7 then
+        call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 7.0, "case " + I2S(bc_tick / 10) + ": " + s)
+    elseif t == 9 then
         call Bc_Clean()
-    elseif t <= 4 then
+    elseif t <= 6 then
         loop
             exitwhen i >= 5
             call Bc_Do(SubString(s, (t - 1) * 5 + i, (t - 1) * 5 + i + 1))
@@ -107,10 +108,10 @@ function Bc_Add takes string s returns nothing
 endfunction
 
 function Probe_Start takes nothing returns nothing
-    call Bc_Add("Dd...Mm...Ll...x....")  // 0 the dialog, then each board created and shown at once; the dialog hidden
-    call Bc_Add("Mm...Ll...Dd...x....")  // 1 both boards, then the dialog; hidden
-    call Bc_Add("Dd...Ll...x.........")  // 2 the dialog, the leaderboard alone; hidden
-    call Bc_Add("M....Dd...m.........")  // 3 the board created, the dialog, the board shown
+    call Bc_Add("Dd...Mm...Ll.............x....")  // 0 the dialog, then each board created and shown at once; hidden
+    call Bc_Add("Mm...Ll...Dd.............x....")  // 1 both boards, then the dialog; hidden
+    call Bc_Add("Dd...Ll..................x....")  // 2 the dialog, the leaderboard alone; hidden
+    call Bc_Add("M....Dd...m...................")  // 3 the board created, the dialog, the board shown
     call TimerStart(CreateTimer(), 1.0, true, function Bc_Tick)
-    call IP_Begin(40.0)
+    call IP_Begin(48.0)
 endfunction

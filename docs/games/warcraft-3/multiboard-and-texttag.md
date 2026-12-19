@@ -279,10 +279,13 @@ column, so on a 4:3 screen the two meet and 1.29.2 stacks them instead
 | 1152x768 (1.5), 1280x800, 1280x720 | an empty frame at the dialog's left end, as above | the dialog overlaps the board, as above |
 
 Hiding the dialog puts the boards back under the resource bar at every size. With both boards the order is dialog,
-multiboard, leaderboard. When the script created the board does not matter, only when it displayed it. We draw the
-wide answer at every size: a board first displayed under a dialog stays hidden at 4:3 too. The server authors these
-layouts and does not know the viewer's screen (`client/cl_canvas.c`), so the 4:3 answer needs the client to tell it,
-which is the owner's question on #521. To measure again, at each size:
+multiboard, leaderboard. If both stood before the dialog came, the leaderboard moves down less than the multiboard at
+1024x768 and covers its last row. When the script created the board does not matter, only when it displayed it.
+
+We draw the wide answer at every size. At 1024x768 a multiboard first displayed under a dialog stays hidden, with any
+leaderboard after it, and a dialog shown later covers the multiboard. A leaderboard alone does hang below the dialog
+there, as in 1.29.2. The server authors these layouts and does not know the viewer's screen (`client/cl_canvas.c`), so
+the 4:3 answer needs the client to tell it, which is the owner's question on #521. To measure again, at each size:
 
 ```bash
 python3 tools/parity/probes/input-probe.py tools/parity/probes/input-board-created.j \
