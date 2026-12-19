@@ -73,10 +73,17 @@ uint32_t G_ItemUseCode(edict_t const *item) {
     return G_ItemUseAbility(item, &code) ? code : 0;
 }
 
-/* Does the order's aim fit what the ability takes? An item ability (a potion) takes nothing; a cast takes its row's
- * target type, and a unit-or-point cast either. */
+/* Does a carried item's ability go off with the click on its slot (a potion)? One that takes a unit or a point asks for
+ * it, also where a rune uses the same ability at its pickup: 1.29.2's Wand of Negation (AIdi), and items that carry
+ * Aspp, APwt or a map's copy of the Healing Salve (item-aims.j). Every AB_ITEM row went off at once here (#2995). */
+bool G_ItemUseIsInstant(ability_t const *ability, uint32_t code) {
+    return ability->flags & AB_ITEM && S_SpellTargetTypeForCode(ability, code) == SPELL_TARGET_NONE;
+}
+
+/* Does the order's aim fit what the ability takes? A cast takes its row's target type, and a unit-or-point cast
+ * either; a potion takes nothing. */
 static bool G_ItemUseFits(ability_t const *ability, uint32_t code, spellTargetType_t aim) {
-    spellTargetType_t const type = ability->flags & AB_ITEM ? SPELL_TARGET_NONE : S_SpellTargetTypeForCode(ability, code);
+    spellTargetType_t const type = S_SpellTargetTypeForCode(ability, code);
     return type == aim || (type == SPELL_TARGET_UNIT_OR_POINT && aim != SPELL_TARGET_NONE);
 }
 

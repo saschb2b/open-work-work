@@ -208,7 +208,8 @@ the first registered item ability it can handle. This matters because
 `abilList` is an `ItemData.slk` field; `FindConfigValue` searches TXT/INI
 configuration and therefore cannot be the primary lookup for a real carried
 item. A TXT/INI lookup remains only as a fallback when the typed field is
-absent. Immediate effects declare `AB_ITEM` and handle `A_ITEM_USE`, which returns
+absent. An ability that takes a unit or a point asks for it ([what an item aims at](item-aims.md)).
+Immediate effects declare `AB_ITEM` and handle `A_ITEM_USE`, which returns
 true only when the gameplay effect actually applies. Current handlers cover the
 existing heal, mana, permanent-life/stat, experience/level, and figurine item
 abilities, plus stock item-defense AOE (`AIda`, used by Scroll of Protection).
@@ -764,7 +765,8 @@ shows as the green bonus.
 ### Rune of Dispel Magic (`AIdi`)
 
 The `AIdi` power-up invokes shared `S_DispelMagicArea` at the collecting
-unit's position. `AbilityData` owns Area and DataB (summoned damage). The
+unit's position. The Wand of Negation has the same ability and
+[asks for a point](item-aims.md). `AbilityData` owns Area and DataB (summoned damage). The
 procedure dispels removable statuses, preserves timed-life and other
 non-dispellable statuses, and damages hostile, dispellable summoned units.
 It consumes the rune even when no magical effects are nearby and uses the

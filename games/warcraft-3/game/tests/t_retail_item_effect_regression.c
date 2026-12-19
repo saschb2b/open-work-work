@@ -294,7 +294,7 @@ TEST(retail_item_effect, pams_blocks_hostile_magic_until_15_seconds) {
      * G_UseItem's UI target-selection path is covered separately. */
     f.hero_abilities.abilList = "AInv,AIxs";
     re_equip(&f, "pams", 0);
-    T_ASSERT(S_CastUnitTargetSpell(f.hero, FS_SLKKey("AIxs"), f.hero));
+    T_ASSERT(S_CastNoTargetSpell(f.hero, FS_SLKKey("AIxs")));
     T_ASSERT(S_UnitSpellImmune(f.hero));
     T_ASSERT(!S_SpellDamage(f.hero, f.enemy, 40));
     T_FEQ(f.hero->health.value, 500, 0.001f);

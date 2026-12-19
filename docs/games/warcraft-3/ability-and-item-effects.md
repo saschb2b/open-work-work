@@ -283,7 +283,7 @@ Item object data remains authoritative for item properties. `abilList` is an
 `ItemData_t.abilList` row first. `FindConfigValue(itemRawcode, "abilList")` is
 retained only as a compatibility fallback for custom/legacy data; that helper
 searches TXT/INI configuration and is not an authoritative ItemData SLK lookup.
-Immediate item abilities declare `AB_ITEM` and handle `A_ITEM_USE` when they can
+Item abilities without a target ([item aims](item-aims.md)) declare `AB_ITEM` and handle `A_ITEM_USE` when they can
 synchronously report whether the gameplay effect actually happened. The
 callback is append-only at the end of `ability_t`; existing dispatch-field
 offsets must not be changed.
@@ -336,7 +336,7 @@ Far Sight snapshots the casting player, target point, authored Area, and normal 
 
 Feral Spirit reads its summoned unit from UnitID, count from Data B, lifetime from the normal duration field, and spawn distance from Area. Recasting kills surviving summons created by the caster's previous `AOsf` cast, then creates the new summons at the same authored point in front of the caster, matching the Warsmash reference. Spirit Wolves and Rexxar/Beastmaster summons (`ANsg` Grizzly, `ANsq` Quilbeast, `ANsw` Hawk, and campaign `Arsg` Misha / `Arsq` Quilbeast) use the BuffID’s EffectArt or the unit’s SpecialArt fallback as a one-shot on creation and magical disappearance. On expiry and combat death they preserve ordinary death events/food/bounty cleanup, then retire the hidden body without blood, the Death animation/sound, or a corpse. During Spirit Wolf recast, both the outgoing wolves and incoming summons show the magical burst, matching retail replacement behavior. Other timed-life summons keep their existing death presentation. The generic attack path consumes stock creep Critical Strike (`ACct`), which makes the authored Dire/Shadow Wolf critical-strike ability functional. Stock Permanent Invisibility (`Apiv`) is registered as a passive and represented by a dedicated per-unit reveal deadline instead of `RF_HIDDEN`: after the authored transition time on spawn the unit is invisible to hostile viewers unless detected, while starting an attack or committing a spell restarts that authored reveal/transition window. Undetected units are excluded from hostile automatic acquisition, ongoing hostile attack validity, unit-target spell validation, networking, and selection; owners/shared-vision allies retain access, and Far Sight/passive detectors expose the unit only to the corresponding viewer. A zero authored transition keeps the unit continuously invisible across attacks/casts, while a negative transition disables entry into permanent invisibility. The reveal deadline is authoritative saved state, so save/load cannot make a revealed Shadow Wolf vanish early or reset its transition.
 
-Force of Nature (`AEfn`) needs one tree inside its Area and makes a Treant of each tree there, nearest first, up to
+Force of Nature (`AEfn`, the creeps' `ACfr` and a map's copies) needs one tree inside its Area and makes a Treant of each tree there, nearest first, up to
 Data A. With fewer trees it makes fewer Treants and still spends the whole cost and cooldown. The hero probe
 (`build/retail/heroprobe.py nightelf`, issue #1374) had a rank 1 Keeper (2 Treants) cast on a lone tree: one Treant.
 The engine used to refuse any area with fewer than Data A trees (`force_of_nature_validate` in `s_summon.c`,

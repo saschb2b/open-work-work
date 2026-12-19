@@ -34,7 +34,7 @@ for `<AIxs,Dur1>` seconds.
 
 | Field | ROC `AIxs` | TFT `AIxs` | MetaData |
 | --- | --- | --- | --- |
-| `targs` / `cost` / `rng` | `air,ground` / 0 / 0 | same | unit-target item use (`AB_SPELL`) |
+| `targs` / `cost` / `rng` | `air,ground` / 0 / 0 | same | no target: the [drinker](item-aims.md) takes it (`AB_INSTANT`) |
 | `cool` / `Dur` / `HeroDur` | 0 / 90 / 90 | 30 / 15 / 15 | item row owns duration |
 | `DataA` | 0 | 0 | Ixs1 Damage To Summoned Units |
 | `DataB` | 0 | 10 | Ixs2 Magic Damage Reduction |
