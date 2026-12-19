@@ -537,7 +537,7 @@ TEST(renderer_game, water_supported_selection_ring_is_flat_at_water_surface) {
 
     /* The entity pass defers this overlay; the post-water pass emits it as a
      * flat quad at its support water height, plus the one-unit depth bias. */
-    R_RenderSelectedCircle(&entity, (vec2_t const *)&entity.origin, false);
+    R_RenderSelectedCircle(&entity, false);
     T_EQ(test_splat_count, 0);
     T_EQ(test_flat_splat_count, 0);
     R_DrawSupportedEntityOverlays();
@@ -556,16 +556,41 @@ TEST(renderer_game, ordinary_selected_ring_still_uses_terrain_conforming_path) {
         .flags = RF_SELECTED,
         .radius = 12.0f,
     };
-    vec2_t const origin = { entity.origin.x, entity.origin.y };
 
     test_splat_count = 0;
     test_flat_splat_count = 0;
-    R_RenderSelectedCircle(&entity, &origin, false);
+    R_RenderSelectedCircle(&entity, false);
 
     T_EQ(test_splat_count, 1);
     T_EQ(test_flat_splat_count, 0);
     T_FEQ(test_splat_origin.x, entity.origin.x, 0.001f);
     T_FEQ(test_splat_origin.y, entity.origin.y, 0.001f);
+}
+
+/* Read off 1.29.2 (#3118): the ring of a Gryphon Rider at its own 240, lifted to 400 and lowered to 90, and the rings of
+ * a Banshee, which hovers at 50, and of a Footman a script lifted, which lie on the ground. */
+TEST(renderer_game, ring_of_a_flyer_hangs_in_the_air_and_any_other_lies_on_the_ground) {
+    struct { uint32_t flags; float height, ring; } const cases[] = {
+        { RF_RING_ALOFT, 240, 230 }, { RF_RING_ALOFT, 400, 230 }, { RF_RING_ALOFT, 90, 80 },
+        { RF_RING_ALOFT, 0, 0 }, { 0, 50, 0 }, { 0, 240, 0 },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        renderEntity_t unit = { .origin = { 64, 96, 100 + cases[i].height }, .flags = cases[i].flags, .radius = 12,
+            .ground_offset = cases[i].height, .number = 7 };
+        FOR_LOOP(ring, 3) {
+            renderEntity_t drawn = unit;
+            uint32_t const hover = tr.viewDef.hover_entity;
+            bool const late = cases[i].ring > 0; /* after the water, which covered it over a lake */
+            test_splat_count = test_flat_splat_count = 0;
+            if (ring == 0) drawn.flags |= RF_SELECTED, R_RenderSelectedCircle(&drawn, late);
+            if (ring == 1) tr.viewDef.hover_entity = 7, R_RenderHoverHighlight(&drawn, late);
+            if (ring == 2) drawn.indicator = COLOR32_WHITE, R_RenderEntityIndicator(&drawn, late);
+            tr.viewDef.hover_entity = hover;
+            T_EQ(test_flat_splat_count, cases[i].ring > 0);
+            T_EQ(test_splat_count, !cases[i].ring);
+            if (cases[i].ring > 0) T_FEQ(test_flat_splat_z, 100 + cases[i].ring, 1.01f); /* one unit clear of the surface */
+        }
+    }
 }
 
 TEST(renderer_game, bridge_supported_selection_ring_uses_walkable_surface_height) {

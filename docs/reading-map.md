@@ -266,7 +266,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Formation ranks: where each UnitData formation rank of a mixed group stands (melee in front), columns, rank gap, centre, measured in 1.29.2 | [docs/games/warcraft-3/formation-ranks.md](games/warcraft-3/formation-ranks.md) |
 | How two groups crossing head-on pass each other: the side a blocked walker takes, measured against 1.29.2 | [docs/games/warcraft-3/group-crossing.md](games/warcraft-3/group-crossing.md) |
 | WC3 Way Gates, JASS destination/activation state, explicit Smart traversal, portal-routing gap | [docs/games/warcraft-3/way-gates.md](games/warcraft-3/way-gates.md) |
-| WC3 unit altitude, `moveHeight`, water/bridge support surfaces, fly-height natives, projectile impact Z | [docs/games/warcraft-3/unit-altitude.md](games/warcraft-3/unit-altitude.md) |
+| WC3 unit altitude, `moveHeight`, the ground of flyers over hills, rings of flyers (`selZ`), water/bridge support surfaces, fly-height natives, projectile impact Z | [docs/games/warcraft-3/unit-altitude.md](games/warcraft-3/unit-altitude.md) |
 | WC3 runtime unit spawn, `CreateUnit` birth ownership, immediate stand state, and stale birth waits | [docs/games/warcraft-3/unit-spawn-lifecycle.md](games/warcraft-3/unit-spawn-lifecycle.md) |
 | WC3 Human07 mission-end investigation, confirmed fixes, and regression evidence | [docs/games/warcraft-3/human07-troubleshooting.md](games/warcraft-3/human07-troubleshooting.md) |
 | WC3 Required Animation Names (`animProps`/`uani`), scripted idle variants, alternate forms, `AddUnitAnimationProperties`, tagged MDX sequence selection | [docs/games/warcraft-3/unit-animation-properties.md](games/warcraft-3/unit-animation-properties.md) |

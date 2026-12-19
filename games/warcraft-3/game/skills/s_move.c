@@ -2828,17 +2828,6 @@ static cstring_t M_UnitMoveTypeName(edict_t const *self) {
     return self && self->data.UnitData ? self->data.UnitData->moveTypeName : NULL;
 }
 
-static bool M_UnitUsesWaterSurface(edict_t const *self, cstring_t movetp) {
-    if (!movetp) return false;
-    if (!strcasecmp(movetp, "fly") || !strcasecmp(movetp, "hover") || !strcasecmp(movetp, "float"))
-        return true;
-    if (!strcasecmp(movetp, "amph")) {
-        return CM_TerrainPointIsSwimmable(&self->s.origin2) &&
-               !CM_TerrainPointIsWalkable(&self->s.origin2);
-    }
-    return false;
-}
-
 static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
     vec2_t dir;
 
@@ -2929,8 +2918,9 @@ float M_GroundSupportHeight(vec2_t const *point) {
 }
 
 /* Resolve the visual/support surface, then apply the unit's mutable fly height.
- * FOOT/HORSE stay terrain-based; FLY/HOVER/float and swimming AMPH units use
- * max(terrain, water).  Walkable destructables can raise every movement type
+ * FOOT/HORSE stay terrain-based, also when a script lifts them; FLY units clear every hill near them, HOVER units stand
+ * where a location does, on the water from half a tile off the shore (both measured, #3118); floats and swimming AMPH
+ * units use max(terrain, water).  Walkable destructables can raise every movement type
  * except float, matching Warsmash's "boats can't go on bridges" rule. */
 void M_CheckGround(edict_t *self) {
     cstring_t const movetp = M_UnitMoveTypeName(self);
@@ -2945,7 +2935,11 @@ void M_CheckGround(edict_t *self) {
      * surface so crossing the shoreline restores ordinary land animations. */
     if (self && self->inuse) G_AddUnitAnimationProperties(self, "swim", swimming);
 
-    if (M_UnitUsesWaterSurface(self, movetp))
+    if (movetp && !strcasecmp(movetp, "fly"))
+        height = CM_W3FlyerHeight(&self->s.origin2);
+    else if (movetp && !strcasecmp(movetp, "hover"))
+        height = CM_W3LocationHeight(&self->s.origin2);
+    else if (floating || swimming)
         height = MAX(height, CM_GetWaterHeightAtPoint(self->s.origin.x, self->s.origin.y));
 
     if (!floating)

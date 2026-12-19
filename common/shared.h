@@ -197,7 +197,7 @@ enum {
     FLAG(RF_ORTHO_CAMERA, 15), /* HUD model: use orthographic camera (console chrome) */
     FLAG(RF_GROUND_EFFECT, 15),
     FLAG(RF_ADDITIVE, 16),     /* renderer: add every model layer onto the scene, alpha-weighted (EF_ADDITIVE) */
-    FLAG(RF_HAS_QUEST, 17),    /* show overhead "?" sprite */
+    FLAG(RF_RING_ALOFT, 17),   /* the selection, hover and indicator rings hang in the air under the model */
     FLAG(RF_QUEST_COMPLETE, 18), /* tint "?" sprite yellow */
     FLAG(RF_NOT_SELECTABLE, 19), /* render normally but exclude from world hit/box selection */
     FLAG(RF_NEUTRAL, 20),        /* neutral/passive relationship presentation */
@@ -219,7 +219,7 @@ enum {
     FLAG(EF_FOW_BLOCKER, 1),
     FLAG(EF_FOW_REVEALER, 2),
     FLAG(EF_FADE_SHADOW, 3),    /* the entity tint's alpha also weighs its ground shadow (renderEntity_t.fade_shadow) */
-    FLAG(EF_HAS_QUEST, 4),     /* entity has a quest in progress — show "?" sprite */
+    FLAG(EF_RING_ALOFT, 4),    /* its rings hang in the air (a flyer), not on the ground under it */
     FLAG(EF_QUEST_COMPLETE, 5), /* quest is ready to turn in — tint "?" yellow */
     FLAG(EF_HOSTILE, 6),        /* hostile relationship to this snapshot recipient */
     FLAG(EF_NOT_SELECTABLE, 7), /* render entity, but exclude it from world/box selection */

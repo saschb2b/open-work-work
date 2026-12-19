@@ -382,7 +382,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     if (ef & EF_GROUND_ANCHOR) rf |= RF_GROUND_ANCHOR;
     if (ef & EF_FOW_BLOCKER) rf |= RF_FOW_BLOCKER;
     if (ef & EF_FOW_REVEALER) rf |= RF_FOW_REVEALER;
-    if (ef & EF_HAS_QUEST) rf |= RF_HAS_QUEST;
+    if (ef & EF_RING_ALOFT) rf |= RF_RING_ALOFT;
     if (ef & EF_QUEST_COMPLETE) rf |= RF_QUEST_COMPLETE;
     if (ef & EF_HOSTILE) rf |= RF_HOSTILE;
     if (ef & EF_NEUTRAL) rf |= RF_NEUTRAL;
