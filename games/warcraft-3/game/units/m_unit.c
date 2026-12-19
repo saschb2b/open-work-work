@@ -87,13 +87,6 @@ static void unit_prepare_stand(edict_t *self) {
 /* Let a persistent ability claim the stand transition before the generic idle move is installed. */
 static void unit_install_stand_move(edict_t *self) {
     if (S_UnitAbilityEvent(self, A_UNIT_STAND)) return;
-    /* Orc07 sets the Enchanted Gemstone Obelisk to the looping Stand Second
-     * clip while it is already idle. Let that scripted variant survive the
-     * idle clip's completion callback; later orders still replace this move. */
-    if (self->class_id == MAKEFOURCC('n', 'g', 'o', 'b') && self->currentmove &&
-        self->currentmove->think == ai_stand && self->animation_request &&
-        !strcasecmp(self->animation_request, "stand second"))
-        return;
     /* The stand loop of a channelling caster keeps the channel's order current (unit_stand_channel); the channel's own
      * end stands the caster again with the channel gone (S_SpellEndChannel). A caster that stands inside a morph's hold
      * (its Morph animation ran out) keeps the morph's order too, as 1.29.2 kept it to the end of Dur (#1382); the hold's
@@ -843,7 +836,7 @@ void G_EndCurrentOrder(edict_t *self) {
     uint32_t const number = self->s.number;
     issued_order_ended[number] = true;
     if (!M_IsDead(self)) /* a walk cut short by death sends nobody home */
-        G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number]);
+        G_BotOrderEnded(self, issued_order_ids[number], issued_order_point_valid[number], issued_order_target_valid[number]);
 }
 
 /* Stop and Hold Position are done once their issued order event has run (#1624): 1.29.2's GetUnitCurrentOrder read the
@@ -1869,7 +1862,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
     if (!self || !point || G_UnitIsSleeping(self)) return false;
     if (G_NamelessPointOrder(self, id, point)) return false;
-    if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssueBuildOrder(self, id, point);
+    if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssuePointBuildOrder(self, id, point);
     cstring_t const order = G_OrderId2String(id);
     if (!order) return S_IssueUnitSpellOrderById(self, id, point, NULL);
     return !unit_script_order_refused(self, order) && unit_issueorder(self, order, point);

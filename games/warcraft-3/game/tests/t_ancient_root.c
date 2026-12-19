@@ -112,6 +112,10 @@ TEST(wc3_ancient_root, rooted_turning_faces_target_without_travel) {
     unit_facegoal(unit);
     T_FEQ(unit->facing, 0, 0.001f);
     T_NULL(unit->movement);
+    /* An Ancient a script orders in the moment it makes it has no record before its first update. */
+    G_FreeAncientRoot(unit);
+    T_ASSERT(S_AncientIsRooted(unit));
+    T_ASSERT(!unit_canface(unit));
 }
 
 static void ancient_update(edict_t *unit) {

@@ -5246,7 +5246,7 @@ TEST(wc3_api, issue_build_order_by_id_uses_authoritative_build_path) {
         "  call BJassAssert(not IssueBuildOrderById(testBuilder, 'hfoo', 96.0, 96.0), \"build native must reject a non-Builds rawcode\")\n"
         "endfunction\n"
         "function issuePointBuild takes nothing returns nothing\n"
-        "  call BJassAssert(IssuePointOrderById(testBuilder, 'hbar', 128.0, 128.0), \"point-order-by-id must accept a building rawcode\")\n"
+        "  call BJassAssert(not IssuePointOrderById(testBuilder, 'hbar', 128.0, 128.0), \"point-order-by-id answers false for a building it takes\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  set testBuilder = CreateUnit(Player(0), 'hpea', -128.0, -128.0, 0.0)\n"

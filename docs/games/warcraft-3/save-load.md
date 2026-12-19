@@ -254,8 +254,12 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 306 (browser 166) saves the mark of a [rescuable unit](rescue.md), its range and the moment of its next look
+Version 307 (browser 167) saves the mark of a [rescuable unit](rescue.md), its range and the moment of its next look
 (`rescue_t`) (#3175). Regression: `wc3_unit_rescue.half_a_second_after_the_mark_also_across_a_save`.
+
+Version 306 (browser 166) saves that a unit shows [a script's clip](unit-animation-properties.md#clips-from-a-script)
+(`UNIT_FLAG_SCRIPT_CLIP`) and the clips queued behind it (`edict_t.queued_animation`, one name to a line) (#3206).
+Regression: `wc3_script_clip.a_save_keeps_the_clip_and_its_queue`.
 
 Version 305 (browser 165) keeps a spell's cooldown under the ability's own code instead of its base ability's, as
 [every ability has its own cooldown](shared-orders.md#every-ability-has-its-own-cooldown) (#3128). The layout is the same.

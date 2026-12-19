@@ -1135,7 +1135,7 @@ int32_t unit_turn_lag(edict_t const *self, float off, float tol, uint32_t from) 
 /* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's
  * facing gate asks the same question, so a unit that cannot turn is never made to wait for a turn. */
 bool unit_canface(edict_t const *self) {
-    return !(self->aiflags & AI_IMMOBILE) || (S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning);
+    return !(self->aiflags & AI_IMMOBILE) || S_AncientTurnsRooted(self);
 }
 
 /* Stationary attacks/work can face their target without owning route scratch, turning on this tick's updates after

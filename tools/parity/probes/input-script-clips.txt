@@ -1,0 +1,6 @@
+# The script of input-script-clips.j at 1024x768: before the calls, then 0.5, 3 and 8 seconds after them.
+wait 2; shot s00
+console s1
+wait 0.5; shot s01
+wait 2.5; shot s02
+wait 5; shot s03

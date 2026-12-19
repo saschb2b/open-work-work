@@ -14,6 +14,7 @@
 #include "units/acquisition.h"
 #include "units/corpse_decay.h"
 #include "units/death_timing.h"
+#include "units/script_clip.h"
 #include "units/unit_form.h"
 #include "world/unit_tint.h"
 #include "units/unit_model.h"
@@ -124,12 +125,10 @@ void M_MoveFrame(edict_t *self) {
      * independently of authoritative construction progress. Human progress is
      * Repair-driven; Orc/Undead/Night Elf progress is advanced by
      * G_RunConstructionFrame(). */
-    if ((self->aiflags & AI_HOLD_FRAME) && G_GetConstruction(self)) {
-        G_UpdateConstructionAnimation(self);
+    if ((self->aiflags & AI_HOLD_FRAME) && !G_UnitHasFlag(self, UNIT_FLAG_SCRIPT_CLIP)) {
+        if (G_GetConstruction(self)) G_UpdateConstructionAnimation(self);
         return;
     }
-    if (self->aiflags & AI_HOLD_FRAME)
-        return;
     /* JASS owns destructable sequences; do not restart them via the unit move clock. */
     if (G_IsDestructable(self) && G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE))
         return;
@@ -169,6 +168,7 @@ void M_MoveFrame(edict_t *self) {
     {
         self->s.frame = anim->interval[0] ;
     } else if (next_frame >= anim->interval[1]) {
+        if (G_StandingClipEnds(self)) return;
         SAFE_CALL(move->endfunc, self);
         if (!self->inuse) return;
         if ((self->svflags & SVF_DEADMONSTER) && self->currentmove == move && !G_UnitIsHeroCorpse(self)) {
@@ -208,7 +208,8 @@ void monster_think(edict_t *self) {
     if (!self->currentmove)
         return;
     if (!(self->svflags & SVF_DEADMONSTER) && (G_UnitHasFlag(self, UNIT_FLAG_PAUSED) || unit_hasstatusstate(self, WC3_STATUS_STATE_STUNNED))) {
-        if (G_UnitHasFlag(self, UNIT_FLAG_PAUSED) && G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE)) M_MoveFrame(self);
+        if ((G_UnitHasFlag(self, UNIT_FLAG_PAUSED) && G_UnitHasFlag(self, UNIT_FLAG_ANIMATION_OVERRIDE)) || G_StoppedUnitStands(self))
+            M_MoveFrame(self);
         if (self->inuse && G_UnitHasAuthoredDeath(self)) self->currentmove->think(self);
         return;
     }

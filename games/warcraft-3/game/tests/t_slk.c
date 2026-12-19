@@ -1723,7 +1723,8 @@ TEST(wc3_slk, randomized_walk_variants_keep_the_selected_tag_set) {
     }
 }
 
-TEST(wc3_slk, required_animation_names_alternateex_falls_back_to_alternate_sequences) {
+/* #3221: 1.29.2 shows a created Edmm and Eilm as the elf (tools/parity/probes/input-script-clips3.j); ours the demon. */
+TEST(wc3_slk, required_animation_names_alternateex_shows_the_untagged_clip_without_one_of_its_own) {
     animation_t animations[] = {
         { .name = "Stand" },
         { .name = "Stand Alternate" },
@@ -1734,11 +1735,11 @@ TEST(wc3_slk, required_animation_names_alternateex_falls_back_to_alternate_seque
 
     selected = G_SelectAnimationForProperties(animations, 4, "stand", "alternateex");
     T_NOT_NULL(selected);
-    if (selected) T_STREQ(selected->name, "Stand Alternate");
+    if (selected) T_STREQ(selected->name, "Stand");
 
     selected = G_SelectAnimationForProperties(animations, 4, "walk", "alternateex");
     T_NOT_NULL(selected);
-    if (selected) T_STREQ(selected->name, "Walk Alternate");
+    if (selected) T_STREQ(selected->name, "Walk");
 }
 
 TEST(wc3_slk, required_animation_names_alternateex_prefers_real_alternateex_sequence) {
