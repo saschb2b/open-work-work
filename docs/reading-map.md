@@ -215,6 +215,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 building cost taken at the build order, refunds before the site starts | [docs/games/warcraft-3/building-construction/build-cost-at-order.md](games/warcraft-3/building-construction/build-cost-at-order.md) |
 | WC3 building placement: grid snap, placement checks, Construction Site Indicators, arrival-time revalidation | [docs/games/warcraft-3/building-construction/placement.md](games/warcraft-3/building-construction/placement.md) |
 | WC3 unbuildable (blue) path-texture texels and the ring around halls, measured 1.29.2 | [docs/games/warcraft-3/building-construction/unbuildable-footprint-texels.md](games/warcraft-3/building-construction/unbuildable-footprint-texels.md) |
+| WC3 own units leaving a building site or an Ancient's root place as the order is given, what busy ones do next, measured 1.29.2 | [docs/games/warcraft-3/building-construction/site-clearing.md](games/warcraft-3/building-construction/site-clearing.md) |
 | WC3 JASS construction orders: `IssueBuildOrderById`, building rawcodes as point orders | [docs/games/warcraft-3/building-construction/jass-construction-orders.md](games/warcraft-3/building-construction/jass-construction-orders.md) |
 | WC3 build placement cancellation and Shift-chained build sites | [docs/games/warcraft-3/building-construction/placement-cancellation.md](games/warcraft-3/building-construction/placement-cancellation.md) |
 | WC3 green/red placement grid preview under the build ghost | [docs/games/warcraft-3/building-construction/placement-grid-preview.md](games/warcraft-3/building-construction/placement-grid-preview.md) |
@@ -287,6 +288,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 JASS `UnitUseItem*` natives, scripted and computer-player item use | [docs/games/warcraft-3/script-item-use.md](games/warcraft-3/script-item-use.md) |
 | WC3 carried items: which ask for a point or a unit and which go off at the click | [docs/games/warcraft-3/item-aims.md](games/warcraft-3/item-aims.md) |
 | WC3 script orders at a target: what `smart`, `move`, `attack`, `patrol`, `attackonce`, `attackground` take from a unit and from a group, slots nobody plays | [docs/games/warcraft-3/script-orders-at-targets.md](games/warcraft-3/script-orders-at-targets.md) |
+| WC3 script orders without a target (`IssueImmediateOrder(u, "move")` stops the unit), order ids without a name (851970, 851988, 852460), how far `autoharvestgold` looks | [docs/games/warcraft-3/bare-orders.md](games/warcraft-3/bare-orders.md) |
 | WC3 script orders of a spell: `IssueTargetOrder` on a point spell, which form each spell takes, event order | [docs/games/warcraft-3/script-spell-aims.md](games/warcraft-3/script-spell-aims.md) |
 | WC3 JASS `ChooseRandomItem`/`ChooseRandomItemEx`, ItemData `Level` versus `oldLevel` | [docs/games/warcraft-3/random-item-natives.md](games/warcraft-3/random-item-natives.md) |
 | WC3 Rexxar stash `h003`, Orc Backpack inventory activation, six-slot evidence and campaign handoff | [docs/games/warcraft-3/rexxar-stash.md](games/warcraft-3/rexxar-stash.md) |

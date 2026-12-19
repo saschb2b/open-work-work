@@ -6,7 +6,11 @@
 
 bool G_ScriptOrderActive(void);
 bool G_ScriptGroupTargetActive(void);
+void G_RecordPointOrder(edict_t *unit, uint32_t id, vec2_t const *point);
 void G_RecordNonpointOrder(edict_t *unit, uint32_t id, edict_t *target);
+bool G_CutChannelForOrder(edict_t *unit); /* false: an ENDCAST trigger killed or removed the unit */
+bool G_OrderHoldsAcquire(edict_t const *unit); /* the order an instant cast, toggle or bare order ends (#1521) */
+void G_PublishPointOrderEvents(edict_t *unit, uint32_t id, vec2_t const *point);
 bool G_BeginDrink(edict_t *unit, edict_t *item, uint32_t slot);
 bool G_ItemUseIsInstant(ability_t const *ability, uint32_t code);
 bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order);

@@ -210,8 +210,8 @@ BZ_ABILITY_PROC(CAbilityBarkskin) {
     case A_EXECUTE: barkskin_execute(ent, target, call ? call->item : NULL); return true;
     case A_AUTOCAST_ACQUIRE: return barkskin_acquire(ent, code);
     case A_ORDER:
-        if (call && call->order && !strcmp(call->order, "barkskinon")) return G_SetUnitAutocast(ent, code, true);
-        if (call && call->order && !strcmp(call->order, "barkskinoff")) return G_SetUnitAutocast(ent, code, false);
+        if (call && call->order && !strcmp(call->order, "barkskinon")) return S_AutocastOrder(ent, code, true);
+        if (call && call->order && !strcmp(call->order, "barkskinoff")) return S_AutocastOrder(ent, code, false);
         return false;
     default: return CAbilityModalSpell(ent, msg, call);
     }

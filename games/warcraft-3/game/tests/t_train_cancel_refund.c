@@ -95,7 +95,7 @@ static char const cancel_refund_script[] =
     "endfunction\n";
 
 TEST(wc3_train_cancel_refund, rifleman_callback_reads_before_refund_and_keep_reads_after) {
-    static UnitProfile_t const upgrade_profile = { .upgrade = "hkee" };
+    static UnitProfile_t const upgrade_profile = { .upgrade = "hkee" }, barracks_profile = { .trains = "hfoo,hrif" };
     slkTestData_t *rows, *old;
     edict_t *bar = NULL, *hall = NULL;
     gameClient_t *client = &game.clients[0];
@@ -116,6 +116,7 @@ TEST(wc3_train_cancel_refund, rifleman_callback_reads_before_refund_and_keep_rea
         client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 1000;
         client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 1000;
         hall->data.UnitProfile = &upgrade_profile;
+        bar->data.UnitProfile = &barracks_profile; /* who produces nothing refuses the empty cancel (#3096) */
         T_ASSERT(G_StartBuildingUpgrade(hall, REFUND_KEEP));
         T_ASSERT(check_jass("CancelUpgrade"));
         T_ASSERT(!G_BuildingUpgradeActive(hall));

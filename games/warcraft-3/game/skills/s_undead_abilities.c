@@ -209,8 +209,8 @@ BZ_ABILITY_PROC(CAbilityReplenishLife) {
     case A_AUTOCAST_ACQUIRE: return undead_area_autocast_acquire(ent, code, REPLENISH_LIFE);
     case A_ORDER:
         if (!code || !call || !call->order) return false;
-        if (!strcmp(call->order, "replenishlifeon")) return G_SetUnitAutocast(ent, code, true);
-        if (!strcmp(call->order, "replenishlifeoff")) return G_SetUnitAutocast(ent, code, false);
+        if (!strcmp(call->order, "replenishlifeon")) return S_AutocastOrder(ent, code, true);
+        if (!strcmp(call->order, "replenishlifeoff")) return S_AutocastOrder(ent, code, false);
         return false;
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
@@ -225,8 +225,8 @@ BZ_ABILITY_PROC(CAbilityReplenishMana) {
     case A_AUTOCAST_ACQUIRE: return undead_area_autocast_acquire(ent, code, REPLENISH_MANA);
     case A_ORDER:
         if (!code || !call || !call->order) return false;
-        if (!strcmp(call->order, "replenishmanaon")) return G_SetUnitAutocast(ent, code, true);
-        if (!strcmp(call->order, "replenishmanaoff")) return G_SetUnitAutocast(ent, code, false);
+        if (!strcmp(call->order, "replenishmanaon")) return S_AutocastOrder(ent, code, true);
+        if (!strcmp(call->order, "replenishmanaoff")) return S_AutocastOrder(ent, code, false);
         return false;
     default: return CAbilitySimpleSpell(ent, msg, call);
     }

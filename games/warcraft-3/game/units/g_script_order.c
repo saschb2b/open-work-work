@@ -33,6 +33,8 @@ bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool
     bool const move = order == G_OrderId("move");
     *held_for_construction = move && G_HoldConstructionMove(unit, point, &accepted);
     if (*held_for_construction) return accepted;
+    /* #3096: a Sheep refuses "attackonce" at a point too (order-table.j); it walked there. */
+    if (unit && order == G_OrderId("attackonce") && !S_UnitWeaponsOn(unit)) return false;
     if (move && unit && (unit->s.renderfx & RF_HIDDEN) &&
         S_CargoIsEntangledHarvester(unit, G_GetIssuedOrderTarget(unit))) return false;
     script_order_depth++;

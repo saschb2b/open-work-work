@@ -15,6 +15,7 @@ page there and a row here.
 | [Paying for a building](building-construction/build-cost-at-order.md) | The cost taken at the order, `unitOrders_t.build_paid`, refunds before the site starts, measured in 1.29.2 |
 | [Placement](building-construction/placement.md) | Grid snapping, `G_EvaluateBuildPlacement` checks, Construction Site Indicators, arrival-time revalidation |
 | [Unbuildable footprint texels](building-construction/unbuildable-footprint-texels.md) | The blue pathing channel and the 64-unit ring around halls, measured in 1.29.2 |
+| [Clearing the site](building-construction/site-clearing.md) | Own units leave the place as the order is given and take their orders up again, measured in 1.29.2 |
 | [JASS construction orders](building-construction/jass-construction-orders.md) | `IssueBuildOrderById`, building rawcodes as point orders, construct-finish events |
 | [Placement cancellation and Shift chaining](building-construction/placement-cancellation.md) | Placement-mode teardown, Shift-queued sites and their indicators |
 | [Placement grid preview](building-construction/placement-grid-preview.md) | The green/red per-cell plan under the ghost, the cursor's preview bits |

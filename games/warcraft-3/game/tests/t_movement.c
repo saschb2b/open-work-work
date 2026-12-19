@@ -6550,6 +6550,8 @@ TEST(wc3_movement, autoharvestgold_immediate_order_boards_wisp_into_entangled_mi
     /* NightElf07's script assigns this immediate order to Wisps. It must
      * select the player's Entangled Mine and enter the mine's cargo. */
     T_ASSERT(unit_issueimmediateorder(wisp, "autoharvestgold"));
+    /* Its harvest order names the mine, not the point beside it the Wisp walks to (order-bare.j, #3096). */
+    T_EQ(G_GetIssuedOrderTarget(wisp), mine);
     T_ASSERT(!G_GetCargo(mine) || G_GetCargo(mine)->count == 0);
     T_EQ(wisp->orders->resource_goal, mine);
     T_ASSERT(wisp->currentmove && wisp->currentmove->proc == CAbilityBattlestations);

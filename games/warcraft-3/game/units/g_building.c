@@ -6,14 +6,14 @@
 #include "hud/command_card_refresh.h"
 #include "units/construction_finish.h"
 #include "units/production_tick.h"
+#include "units/site_clear.h"
 #include "units/upgrade_effect.h"
 #include "units/upgrade_progress.h"
 #include "core/g_event_order.h"
 
-/* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: none (rooting),
- * the builder's own it can shove off (a build order), or all its own but structures (the computer's site search). */
+/* Which live units a placement check (G_EvaluateBuildPlacementPolicy) lets stand on the footprint: the builder's own it
+ * can shove off (a build order, rooting), or all its own but structures (the computer's site search). */
 typedef enum {
-    PLACE_UNITS_NONE,
     PLACE_UNITS_DISPLACEABLE,
     PLACE_UNITS_OWN,
 } placeUnits_t;
@@ -1625,7 +1625,7 @@ bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *o
 /* Fix (#1512): a paused unit on the map is not shoved; 1.29.2 refused a Farm order over a paused Footman of the
  * builder's own (IssueBuildOrderById false) and took it over one that walks. Cargo and a worker inside its site are
  * paused and hidden, and keep out of this. */
-static bool G_BuildUnitCanDisplace(edict_t *builder, edict_t *ent) {
+bool G_BuildUnitCanDisplace(edict_t *builder, edict_t *ent) {
     return builder && ent && ent->s.player == builder->s.player && !G_UnitIsStructure(ent) &&
            ent->movetype != MOVETYPE_NONE && ent->collision > 0.0f &&
            !(G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) && !(ent->s.renderfx & RF_HIDDEN));
@@ -1647,7 +1647,7 @@ static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t co
         vec2_t nearest = { x, y };
         if (Vector2_distance(&nearest, &ent->s.origin2) < ent->collision &&
             !(units == PLACE_UNITS_OWN ? ent->s.player == builder->s.player && !G_UnitIsStructure(ent) :
-              units == PLACE_UNITS_DISPLACEABLE && G_BuildUnitCanDisplace(builder, ent))) return true;
+              G_BuildUnitCanDisplace(builder, ent))) return true;
     }
     return false;
 }
@@ -1892,8 +1892,10 @@ buildPlacementResult_t G_EvaluateBotSitePlacement(edict_t *builder, uint32_t bui
     return G_EvaluateBuildPlacementPolicy(builder, building_id, requested, NULL, PLACE_UNITS_OWN);
 }
 
+/* Fix (#3210): 1.29.2's Ancient roots over a Footman of its own, which walks off, whoever gives the order
+ * (input-root-order.j); any unit on the place refused it. */
 buildPlacementResult_t G_EvaluateRootPlacement(edict_t *unit, vec2_t const *requested, vec2_t *snapped) {
-    return unit ? G_EvaluateBuildPlacementPolicy(unit, unit->class_id, requested, snapped, PLACE_UNITS_NONE) :
+    return unit ? G_EvaluateBuildPlacementPolicy(unit, unit->class_id, requested, snapped, PLACE_UNITS_DISPLACEABLE) :
         PLACE_INVALID_BUILDING;
 }
 

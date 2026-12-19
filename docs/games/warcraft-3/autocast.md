@@ -220,7 +220,8 @@ Left click remains the normal Repair targeting action. Right-button down/up over
 
 The server toggles all controllable selected units that carry the requested authored rawcode and plays `AutoCastButtonClick`. Enabling Auto Repair on an already idle worker immediately tries one acquisition pass; toggling during active movement/work does not interrupt that behavior.
 
-JASS/string immediate orders `repairon` and `repairoff` use the same toggle path. The canonical order table also exposes `repair=852024`, `repairon=852025`, and `repairoff=852026`, so numeric `IssueTargetOrderById` / `IssueImmediateOrderById` resolve through the same ordinary order paths.
+JASS/string immediate orders `repairon` and `repairoff`, a Wisp's `renewon` and an Acolyte's `restorationon` switch it like
+any autocast's ([which are refused](bare-orders.md)). The canonical order table also exposes `repair=852024`, `repairon=852025`, and `repairoff=852026`, so numeric `IssueTargetOrderById` / `IssueImmediateOrderById` resolve through the same ordinary order paths.
 
 ### Script orders
 

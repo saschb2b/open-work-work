@@ -2,6 +2,7 @@
 #include "skills/s_skills.h"
 #include "skills/s_channel_end.h"
 #include "script/construction_events.h"
+#include "units/bare_order.h"
 #include "units/construction_finish.h"
 #include "units/corpse_decay.h"
 #include "units/death_timing.h"
@@ -28,7 +29,6 @@ bool G_UnitIsHero(edict_t const *ent);
 
 #define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
 #define WORLD_EDGE_CELL 32.0f // world units; one pathing cell, how far inside the upper world bound 1.29.2 puts a unit
-#define ORDER_ID_CANCEL 851976 // order id; 1.29.2's Cancel button (IssueImmediateOrderById(site, 851976), issue #700)
 /* Visits the occupied status slots of state (non-NULL) in index order, as a scan of all MAX_UNIT_STATUSES did: most
  * units carry no status, and their per-tick lookups (Soul Burn, armor, modifiers) were a tenth of the tick (#2144). */
 #define FOR_EACH_STATUS(state, i) \
@@ -632,7 +632,7 @@ uint32_t G_UnitSpellForOrder(edict_t *unit, cstring_t order) {
     if (ordered && (ordered->flags & AB_SPELL) && ordered->classname) {
         uint32_t code = 0;
         memcpy(&code, ordered->classname, MIN(sizeof(code), strlen(ordered->classname)));
-        if (G_UnitAbilityLevel(unit, code) && S_SpellAbilityForCode(code)) return code;
+        if (G_UnitAbilityLevel(unit, code) && S_SpellAbilityForCode(code) && !S_AutocastSwitchOrder(code, order)) return code;
     }
     FOR_LOOP(i, G_OrderDefinitionCount()) {
         uint32_t code = 0;
@@ -886,15 +886,19 @@ edict_t *G_GetIssuedOrderTarget(edict_t const *self) {
     return target;
 }
 
-/* A published order restarts the unit's idle autocast scan a frame later: 1.29.2's Priest given healon at 1.00 s
- * ordered its Heal at about 1.14 s, off its 3 s scan (autocast-cadence.j, #1247). The scan ran on regardless before. */
-static void unit_restart_autocast_scan(edict_t *self) {
+/* A new order restarts the unit's idle autocast scan a frame later: 1.29.2's Priest given healon at 1.00 s ordered its
+ * Heal at about 1.14 s, off its 3 s scan (autocast-cadence.j, #1247). The scan ran on regardless before. */
+static void unit_record_order(edict_t *self, uint32_t order_id) {
+    issued_order_ids[self->s.number] = order_id;
+    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
+    issued_order_ended[self->s.number] = issued_order_point_valid[self->s.number] = issued_order_target_valid[self->s.number] = false;
+    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
     if (self->unit_state) self->unit_state->autocast_scan = level.time + FRAMETIME;
 }
 
 /* The issued point order's two events, apart from the unit's order record. A later order can overwrite the record
  * before dispatch, so the events carry their own copy of the order. */
-static void unit_publish_point_events(edict_t *self, uint32_t order_id, vec2_t const *point) {
+void G_PublishPointOrderEvents(edict_t *self, uint32_t order_id, vec2_t const *point) {
     gameEventPointParams_t evt = { .edict = self, .type = EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER,
                                    .value = (int32_t)order_id, .point = point };
     G_PublishEventWithPoint(&evt);
@@ -902,17 +906,16 @@ static void unit_publish_point_events(edict_t *self, uint32_t order_id, vec2_t c
     G_PublishEventWithPoint(&evt);
 }
 
+void G_RecordPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point) {
+    unit_record_order(self, order_id);
+    issued_order_points[self->s.number] = *point;
+    issued_order_point_valid[self->s.number] = true;
+}
+
 void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *point,
                                uint32_t issuer_player, cstring_t debug_order) {
     if (!self || self->s.number >= MAX_ENTITIES || !point) return;
-    issued_order_ids[self->s.number] = order_id;
-    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
-    issued_order_ended[self->s.number] = false;
-    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
-    unit_restart_autocast_scan(self);
-    issued_order_target_valid[self->s.number] = false;
-    issued_order_points[self->s.number] = *point;
-    issued_order_point_valid[self->s.number] = true;
+    G_RecordPointOrder(self, order_id, point);
     if (WC3_TUTORIAL_DEBUG_ENABLED()) {
         fprintf(stderr,
                 "WC3_QUEST_ORDER publish event=POINT player=%u unit=%u id=%.4s order=\"%s\" order_id=%u point=(%.1f,%.1f)\n",
@@ -920,18 +923,12 @@ void G_PublishIssuedPointOrder(edict_t *self, uint32_t order_id, vec2_t const *p
                 (cstring_t)&self->class_id, debug_order ? debug_order : "",
                 (unsigned)order_id, point->x, point->y);
     }
-    unit_publish_point_events(self, order_id, point);
+    G_PublishPointOrderEvents(self, order_id, point);
 }
 
 /* Store the actual order before either its queued or construction-scoped event sees it. */
 void G_RecordNonpointOrder(edict_t *self, uint32_t order_id, edict_t *target) {
-    issued_order_ids[self->s.number] = order_id;
-    issued_order_source_spawn_times[self->s.number] = self->spawn_time;
-    issued_order_ended[self->s.number] = false;
-    if (self->orders) self->orders->acquire_held = false; /* an ordinary order ends an instant cast's hold (#1521) */
-    unit_restart_autocast_scan(self);
-    issued_order_point_valid[self->s.number] = false;
-    issued_order_target_valid[self->s.number] = false;
+    unit_record_order(self, order_id);
     if (target && target->s.number < globals.num_edicts &&
         globals.edicts + target->s.number == target) {
         issued_order_target_numbers[self->s.number] = target->s.number;
@@ -1108,18 +1105,14 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
             if (S_UnitPolymorphed(self) || !G_DestructableAcceptsSmartAttack(self, target)) {
                 return false;
             }
-            return S_OrderAttack(self, target);
+            return S_OrderAttackOrFollow(self, target, true);
         }
         /* Target-owned Smart interactions run before relation-based attack/follow
          * fallback. The target ability owns validation and any persistent move. */
         if (S_UnitTargetAbilityOrder(target, self, order)) return true;
         if (S_SpellIsEnemy(self, target)) {
             if (S_UnitPolymorphed(self)) return false;
-            /* Fix (#1602): a unit without a weapon follows the enemy, as 1.29.2's did (disarm-orders.j); it was sent to
-             * S_OrderAttack, which refused it, so the click answered false and the unit stood. */
-            if ((!S_UnitWeaponsOn(self) || !S_CargoAttacksEnabled(self)) && (target->svflags & SVF_MONSTER))
-                return order_follow(self, target), self->orders->follow_target == target;
-            return S_OrderAttack(self, target);
+            return S_OrderAttackOrFollow(self, target, true); /* one it cannot hit is followed (#1602, #3082) */
         }
         /* Fix (#3037): a script's group walks to nothing: it neither follows, boards nor repairs (script-group-orders.md). */
         if (G_ScriptGroupTargetActive()) return false;
@@ -1154,7 +1147,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
         if (G_IsDestructable(target) && !G_DestructableCanBeAttackedBy(self, target)) {
             return false;
         }
-        return S_OrderAttack(self, target);
+        return S_OrderAttackOrFollow(self, target, false);
     }
     if (!strcmp(order, "militia") || !strcmp(order, "militiaoff")) {
         return S_MilitiaTargetOrder(self, order, target);
@@ -1170,7 +1163,7 @@ static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *t
 }
 
 /* ENDCAST sees the old order. Its listeners can remove or kill this unit. */
-static bool unit_cut_channel_order(edict_t *self) {
+bool G_CutChannelForOrder(edict_t *self) {
     channelEnd_t end;
     if (!S_TakeChannelEnd(self, &end)) return true;
     if (!S_RunChannelEnd(&end) || M_IsDead(self)) return false;
@@ -1193,7 +1186,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
     if (self->aiflags & AI_IMMOBILE) return false;
     bool const walk = !strcmp(order, "smart") || !strcmp(order, "move");
-    if (walk && (!S_UnitCanTranslate(self) || !unit_cut_channel_order(self))) return false;
+    if (walk && (!S_UnitCanTranslate(self) || !G_CutChannelForOrder(self))) return false;
     if (S_OrderAttacks(order) && S_UnitPolymorphed(self)) return false;
 
     target = *point;
@@ -1648,7 +1641,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
  * an order to end, or a hold already that the order's publish would clear. 1.29.2's idle Demon Hunters, and one in a
  * fight it had taken on itself, acquired as before after Immolation (tsc8.j, tsc9.j); unimmolation kept a hold
  * (tsc4.j). */
-static bool unit_order_holds_acquire(edict_t const *self) {
+bool G_OrderHoldsAcquire(edict_t const *self) {
     return G_GetCurrentOrderId(self) || (self->orders && self->orders->acquire_held);
 }
 
@@ -1662,10 +1655,10 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
     abilityitem_t const item = S_AbilityItem(toggle);
     abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
-    bool const on = S_ToggleOrderState(toggle, order) == 1, hold = unit_order_holds_acquire(self);
+    bool const on = S_ToggleOrderState(toggle, order) == 1, hold = G_OrderHoldsAcquire(self);
     if (!toggle) return ABILITY_ORDER_UNHANDLED;
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
-        G_UnitAutocastIsOn(self, toggle) == on || !G_SetUnitAutocast(self, toggle, on)) return ABILITY_ORDER_REJECTED;
+        !S_AutocastOrder(self, toggle, on)) return ABILITY_ORDER_REJECTED; /* "innerfireon" unresearched too (#3096) */
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
     /* HACK: an orb's arrows ("coldarrows") keep attacking and the publish's clear: not measured, an arrow switched on
      * mid-fight being the fight's own attack (instant-cast-acquire-hold.md#not-measured). */
@@ -1685,25 +1678,9 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     return ABILITY_ORDER_ACCEPTED;
 }
 
-/* A unit- or point-target spell ordered with no target ("slow", "heal", "dispel"). 1.29.2 casts nothing, but takes
- * the order when the spell could be cast now (researched, off cooldown, paid for): its issued event fires (#3065) and
- * the unit stops, no order current. A unit already on that order keeps it, as a Priest healing by autocast given
- * "heal" did (raise-dead.md#script-orders). The engine refused every such order before issue #711. */
-static bool unit_targetless_spell_order(edict_t *self, uint32_t code, cstring_t order) {
-    if (!G_UnitAbilityResearchAvailable(self, code) || !S_SpellCanActivate(self, code, S_SpellLevel(self, code), false))
-        return false;
-    if (G_GetCurrentOrderId(self) == G_OrderId(order)) return true;
-    G_ClearUnitOrderQueue(self);
-    G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-    order_stop(self);
-    G_ClearActiveUnitOrder(self);
-    G_EndCurrentOrder(self);
-    return true;
-}
-
 /* An immediate order naming one of the unit's spells: a targetless cast, or one that picks its own target. */
 static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t spell_code) {
-    bool accepted, hold = unit_order_holds_acquire(self);
+    bool accepted, hold = G_OrderHoldsAcquire(self);
     if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf")) {
         fprintf(stderr,
                 "WC3_MISHA order unit=%u id=%.4s player=%u order=%s ability=%.4s mana=%.1f/%.1f\n",
@@ -1712,7 +1689,7 @@ static bool unit_immediate_spell_order(edict_t *self, cstring_t order, uint32_t 
                 self->mana.value, self->mana.max_value);
     }
     if (S_SpellTargetTypeForCode(S_SpellAbilityForCode(spell_code), spell_code) != SPELL_TARGET_NONE)
-        return unit_targetless_spell_order(self, spell_code, order);
+        return G_TakeBareSpellOrder(self, spell_code, order);
     accepted = S_CastOrderedNoTargetSpell(self, spell_code, order); /* issues the order as the cast starts (#2184) */
     if (WC3_MISHA_DEBUG_ENABLED() && !strcmp(order, "spiritwolf"))
         fprintf(stderr, "WC3_MISHA order-result unit=%u ability=%.4s accepted=%u mana=%.1f/%.1f\n",
@@ -1780,7 +1757,7 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         return true;
     }
     if (!strcmp(order, "stop")) {
-        if (!unit_cut_channel_order(self)) return false;
+        if (!G_CutChannelForOrder(self)) return false;
         G_ClearUnitOrderQueue(self);
         order_stop(self);
         G_ClearActiveUnitOrder(self);
@@ -1841,25 +1818,13 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     case ABILITY_ORDER_REJECTED: return false;
     default: break;
     }
-    if (!strcmp(order, "repairon")) {
-        bool const accepted = S_SetRepairAutocast(self, true);
-        if (accepted) G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-        return accepted;
-    }
-    if (!strcmp(order, "repairoff")) {
-        bool const accepted = S_SetRepairAutocast(self, false);
-        if (accepted) G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-        return accepted;
-    }
-    if (!strcmp(order, "autoharvestgold")) {
-        bool const accepted = harvest_auto_start_gold(self);
-        if (accepted) G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-        return accepted;
-    }
-    if (!strcmp(order, "autoharvestlumber")) {
-        bool const accepted = harvest_auto_start_lumber(self);
-        if (accepted) G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-        return accepted;
+    /* 1.29.2 raises the order, then "harvest" at the mine or tree it found, the current order (order-bare.j). Ours
+     * raised no harvest and read 852021 or 852022 for as long as the worker gathered. */
+    if (!strcmp(order, "autoharvestgold") ? harvest_auto_start_gold(self) :
+        !strcmp(order, "autoharvestlumber") && harvest_auto_start_lumber(self)) {
+        G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
+        unit_publish_target_order(self, "harvest", S_HarvestAutoGoal(self), self->s.player);
+        return true;
     }
     return false;
 }
@@ -1885,7 +1850,7 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
 
     /* A sleeping neutral creep takes scripted Stop without waking. Other orders are refused (#2255). */
     if (G_UnitIsSleeping(self)) return order && !strcmp(order, "stop");
-    if (order) return !unit_script_order_refused(self, order) && unit_issueimmediateorder(self, order);
+    if (order) return !unit_script_order_refused(self, order) && (unit_issueimmediateorder(self, order) || G_TakeBareOrder(self, id));
     if (!self || M_IsDead(self)) return false;
     /* The Cancel button's order has an id but no name in 1.29.2's table; a structure takes it as the button (#700,
      * #1677). */
@@ -1896,16 +1861,14 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
         G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
         G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id);
     if (accepted) G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
-    return accepted;
+    return accepted || G_TakeBareOrder(self, id);
 }
 
 /* A building's rawcode is a point order too, the build order of retail's build buttons; it is no entry of the
  * order table, so it takes the construction path rather than the order router. */
 bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
     if (!self || !point || G_UnitIsSleeping(self)) return false;
-    /* #1553: 1.29.2 fires the issued point event for ORDER_ID_PATROLLING, then refuses it: the native answers false
-     * and the unit's order reads as before (0 for an idle Footman, patrol-order-id.j). The engine fired nothing. */
-    if (id == ORDER_ID_PATROLLING) return unit_publish_point_events(self, id, point), false;
+    if (G_NamelessPointOrder(self, id, point)) return false;
     if (G_UnitIsBuilding(id) || G_WorkerCanBuild(self, id)) return G_IssueBuildOrder(self, id, point);
     cstring_t const order = G_OrderId2String(id);
     if (!order) return S_IssueUnitSpellOrderById(self, id, point, NULL);
@@ -1918,6 +1881,8 @@ bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
     if (!self || G_UnitIsSleeping(self)) return false;
     if (id == BZ_WC3_UNIT_HAUNTED_GOLD_MINE && target && target->class_id == BZ_WC3_UNIT_GOLD_MINE)
         return G_IssueBuildOrder(self, id, &target->s.origin2);
+    bareOrderResult_t const nameless = G_NamelessTargetOrder(self, id, target);
+    if (nameless != BARE_ORDER_OTHER) return nameless == BARE_ORDER_TAKEN;
     cstring_t const order = G_OrderId2String(id);
     if (!order) return S_IssueUnitSpellOrderById(self, id, NULL, target);
     return !unit_script_order_refused(self, order) && unit_issuetargetorder(self, order, target);

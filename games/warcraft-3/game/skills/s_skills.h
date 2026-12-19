@@ -5,6 +5,14 @@
 #include "s_shadowmeld.h"
 
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target);
+bool S_AttackTooClose(edict_t const *ent, edict_t const *target); /* s_attack.c: inside the minimum range */
+/* s_attack_misfit.c: a target no weapon of the unit hits, or one inside its minimum range */
+cstring_t S_AttackMisfitKey(edict_t const *ent, edict_t const *target);
+bool S_AttackClickActive(void);
+bool S_AttackClickError(edict_t *clent, edict_t *target, bool button);
+bool S_AttackClickUnits(edict_t *clent, edict_t *target);
+bool S_OrderAttackOrFollow(edict_t *ent, edict_t *target, bool smart);
+bool S_AttackFollowStrikes(edict_t *ent, edict_t *target);
 bool S_OrderIdAttacks(uint32_t order);
 bool S_OrderAttacks(cstring_t order);
 bool S_AttackCanReachFrom(edict_t const *ent, vec2_t const *at);
@@ -645,6 +653,8 @@ typedef struct { uint32_t alias; uint32_t level; } abilityAliasRef_t;
 float S_ColdArrowsBonus(edict_t *attacker, edict_t *target, abilityAliasRef_t *breath);
 bool S_FrostBreathHit(edict_t *attacker, edict_t *target, abilityAliasRef_t breath);
 abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code);
+bool S_AutocastOrder(edict_t *ent, uint32_t code, bool on); /* false when it is so already */
+bool S_AutocastSwitchOrder(uint32_t code, cstring_t order); /* its on or off order, no cast */
 bool S_BrewmasterHazeMiss(edict_t const *victim);
 void S_BrewmasterBreathOfFire(edict_t *caster, vec2_t const *point, uint32_t code);
 bool S_BreathWaveHit(edict_t *target);
@@ -739,6 +749,7 @@ edict_t *S_MoveTouchedOccupant(edict_t *self);
 bool S_MovePointArrival(edict_t *ent, float step);
 /* A player's group "move" or "attack" to a point: slots round it, formation as the player's preference says (s_move.c). */
 bool S_FollowClick(edict_t *clent, edict_t *target, cstring_t order); /* Move or Patrol clicked on a unit */
+void S_FlashClickTarget(edict_t *clent, edict_t *target);
 bool S_MovePlayerGroupOrder(edict_t *clent, vec2_t const *location, cstring_t order);
 bool S_ReincarnationOnDeath(edict_t *unit);
 bool S_UnitWillReincarnate(edict_t const *unit); /* reads only; the same pick as S_ReincarnationOnDeath */
@@ -834,6 +845,8 @@ edict_t *S_FindNearestResourceDropoff(edict_t *unit, returnResource_t resource);
 void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amount);
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
 edict_t *S_HarvestFindOrdinaryGoldTarget(edict_t *worker);
+edict_t *S_HarvestAutoGoal(edict_t const *worker);
+bool S_HarvestAutoFinds(edict_t const *worker, edict_t const *target);
 bool S_HarvestGather(edict_t *worker, edict_t *target);
 bool S_GatherTargetMode(gameClient_t const *client); /* Gather is armed and takes trees; not an Acolyte's */
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
