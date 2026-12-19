@@ -138,14 +138,30 @@ Hero predicate, alliance state, and invulnerability flag. This is not a general 
 for the broader WC3 target-mask system; keep future target-category work centralized rather
 than adding fountain rawcode checks.
 
+A row that names `friend` and not `self` leaves its carrier out: in 1.29.2 a hurt Footman given `Aoar` regains
+nothing from it (`aura-recipient-rules.j`, #3108).
+
+## Aura of Blight
+
+`Aabr`, the Obsidian Statue's, gives what the blight gives, away from it. `tools/parity/probes/aura-recipient-rules.j`
+in 1.29.2 (#3108): it heals 0.4% of maximum life a second and puts `Babr` on
+
+- hurt units only, and not on the carrier (its row names no `self`);
+- units of the **type** `undead` (`UnitBalance.type`), whoever made them: Ghoul, Crypt Fiend, Zombie, Skeleton
+  Warrior, Dark Minion, Dreadlord, Dark Ranger. Not the Obsidian Statue (Mechanical), a Footman or an Archer;
+- units that stand off the blight. On it a Ghoul regains what the blight alone gives and has no `Babr`;
+- no burrowed Crypt Fiend.
+
+It healed every organic unit here, also on the blight (`blight_aura_helps`, `t_aura_art.c`).
+
 ## Natural Regeneration
 
 `UnitBalance.regenType` (`uhrt`) gates the unit's *natural* HP regeneration. It must not
 gate an external healing aura. `G_RunEntity` therefore computes regeneration aura HP
 separately. `G_UnitRegeneratesHP` gates base HP regeneration. Strength and Unholy Aura have their own rules.
 
-This matters for units whose authored natural regeneration is `none`, `night`, or (until
-blight exists) `blight`: an eligible Fountain of Health can still restore them.
+This matters for units whose authored natural regeneration is `none`, `night`, or (off the
+blight) `blight`: an eligible Fountain of Health can still restore them.
 
 **A unit in a training queue gets no HP regeneration at all** (`UNIT_FLAG_TRAINING`, #1612).
 Its life is its training progress: `skills/s_train.c` raises it to full over `bldtm` and the

@@ -3,7 +3,7 @@
  * once, skips edicts with neither unit ability metadata nor unit state, and clears only the overlay rows live edicts
  * can have written (#1268). These pin what it must keep: a source whose aura is only a learned hero rank still
  * provides it, and a recipient spawned past every row cleared so far keeps exactly one overlay frame after frame and
- * gets a new one when its art is removed. (hero_aura_sync_overlay re-checks a slot before keeping it, so the row
+ * gets a new one when its art is removed. (aura_art_sync re-checks a slot before keeping it, so the row
  * bound saves the memset without any slot ever being trusted stale.)
  */
 #ifdef BZ_TESTS

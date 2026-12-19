@@ -511,6 +511,7 @@ TEST(retail_item_effect, shield_of_honor_provides_authored_command_aura) {
     retailEffectFixture_t f;
     re_init(&f, ability_slk, items);
     f.enemy->s.player = 0;
+    f.enemy->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 90.0f);
     re_equip(&f, "shhn", 0);
     level.framenum++;
     T_FEQ(S_CommandAuraAttackBonus(f.enemy), 0.1f, 0.001f);
@@ -610,7 +611,7 @@ TEST(retail_item_effect, warsong_battle_drums_provide_authored_command_aura) {
         "C;Y1;X6;K\"targs1\"\nC;Y1;X7;K\"BuffID1\"\n"
         "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X4;K\"6\"\nC;Y2;X5;K\"1\"\n"
         "C;Y3;X1;K\"AIcd\"\nC;Y3;X2;K\"AOac\"\n"
-        "C;Y3;X3;K\"900\"\nC;Y3;X4;K\"0.1\"\n"
+        "C;Y3;X3;K\"900\"\nC;Y3;X4;K\"0.1\"\nC;Y3;X5;K\"1\"\n"
         "C;Y3;X6;K\"air,ground,friend,self,vuln,invu\"\nC;Y3;X7;K\"BOac\"\nE\n";
     char const *items =
         "ID;PWXL;N;EBB;Y2;X2\n"
@@ -619,6 +620,7 @@ TEST(retail_item_effect, warsong_battle_drums_provide_authored_command_aura) {
     retailEffectFixture_t f;
     re_init(&f, ability_slk, items);
     f.enemy->s.player = 0;
+    f.enemy->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_PIERCE, .weapon = WPN_MISSILE, .range = 400.0f);
     re_equip(&f, "ward", 0);
     level.framenum++;
     T_FEQ(S_CommandAuraAttackBonus(f.enemy), 0.1f, 0.001f);
@@ -666,7 +668,7 @@ TEST(retail_item_effect, allerias_flute_boosts_nearby_ranged_units) {
         "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"DataC1\"\nC;Y1;X6;K\"targs1\"\nC;Y1;X7;K\"BuffID1\"\n"
         "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X4;K\"6\"\nC;Y2;X5;K\"1\"\n"
         "C;Y3;X1;K\"AIar\"\nC;Y3;X2;K\"AEar\"\n"
-        "C;Y3;X3;K\"900\"\nC;Y3;X4;K\"0.1\"\n"
+        "C;Y3;X3;K\"900\"\nC;Y3;X4;K\"0.1\"\nC;Y3;X5;K\"1\"\n"
         "C;Y3;X6;K\"air,ground,friend,self,vuln,invu\"\nC;Y3;X7;K\"BEar\"\nE\n";
     char const *items =
         "ID;PWXL;N;EBB;Y2;X2\n"
@@ -680,6 +682,7 @@ TEST(retail_item_effect, allerias_flute_boosts_nearby_ranged_units) {
     level.framenum++;
     T_FEQ(S_TrueshotAttackBonus(f.enemy), 0.0f, 0.001f);
     f.enemy->unit_state->attack1.weapon = WPN_MISSILE;
+    level.time += AURA_UPDATE_MS; /* the next check finds the new weapon */
     T_FEQ(S_TrueshotAttackBonus(f.enemy), 0.1f, 0.001f);
     Vector2_set(&f.enemy->s.origin2, 1000, 0);
     level.time += AURA_UPDATE_MS;

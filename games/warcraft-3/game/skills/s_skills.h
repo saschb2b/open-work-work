@@ -596,9 +596,14 @@ uint32_t S_EnduranceAuraBuff(edict_t *unit);
 uint32_t S_VampiricAuraBuff(edict_t *unit);
 uint32_t S_ThornsAuraBuff(edict_t *unit);
 uint32_t S_TrueshotAuraBuff(edict_t *unit);
+uint32_t S_CommandAuraBuff(edict_t *unit);
+uint32_t S_WarDrumsAuraBuff(edict_t *unit);
+uint32_t S_SlowAuraBuff(edict_t *unit);
+uint32_t S_BlightAuraBuff(edict_t *unit);
 bool S_UnitHasAuraBuff(edict_t *unit, uint32_t buff); /* s_aura_buffs.c: a passive aura's buff on unit (#1840) */
-int32_t S_CountAuraBuffs(edict_t *unit);
-void S_RemoveAuraBuffs(edict_t *unit);
+int32_t S_CountAuraBuffs(edict_t *unit, bool positive); /* one side: Slow Aura's is the negative one */
+uint32_t S_AuraBuffIcons(edict_t *unit, uint32_t *buffs, uint32_t max);
+void S_RemoveAuraBuffs(edict_t *unit, bool positive);
 bool S_RegenerationAuraUpdateDue(edict_t *unit);
 float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);

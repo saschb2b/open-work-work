@@ -1476,15 +1476,15 @@ TEST(wc3_spell, creep_slow_aura_reads_authored_move_and_attack_factors) {
 
 TEST(wc3_spell, creep_command_and_war_drums_auras_share_damage_consumer) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y4;X6\n"
+        "ID;PWXL;N;EBB;Y4;X7\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
-        "C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"levels\"\n"
+        "C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"levels\"\nC;Y1;X7;K\"DataB1\"\n"
         "C;Y2;X1;K\"ACac\"\nC;Y2;X2;K\"ACac\"\nC;Y2;X3;K\"ground,friend\"\n"
-        "C;Y2;X4;K\"300\"\nC;Y2;X5;K\"0.2\"\nC;Y2;X6;K\"1\"\n"
+        "C;Y2;X4;K\"300\"\nC;Y2;X5;K\"0.2\"\nC;Y2;X6;K\"1\"\nC;Y2;X7;K\"1\"\n"
         "C;Y3;X1;K\"Aakb\"\nC;Y3;X2;K\"Aakb\"\nC;Y3;X3;K\"ground,friend\"\n"
-        "C;Y3;X4;K\"300\"\nC;Y3;X5;K\"0.15\"\nC;Y3;X6;K\"1\"\n"
+        "C;Y3;X4;K\"300\"\nC;Y3;X5;K\"0.15\"\nC;Y3;X6;K\"1\"\nC;Y3;X7;K\"1\"\n"
         "C;Y4;X1;K\"AOac\"\nC;Y4;X2;K\"AOac\"\nC;Y4;X3;K\"ground,friend\"\n"
-        "C;Y4;X4;K\"300\"\nC;Y4;X5;K\"0.1\"\nC;Y4;X6;K\"1\"\nE\n";
+        "C;Y4;X4;K\"300\"\nC;Y4;X5;K\"0.1\"\nC;Y4;X6;K\"1\"\nC;Y4;X7;K\"1\"\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *source = make_hero(MAKEFOURCC('o','g','r','u'), 100, 0, 0, 0);
     edict_t *ally = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 100, 0);
@@ -1493,6 +1493,7 @@ TEST(wc3_spell, creep_command_and_war_drums_auras_share_damage_consumer) {
     source->data.UnitAbilities = &abilities;
     source->s.player = ally->s.player = 0;
     source->targtype = ally->targtype = TARG_GROUND;
+    ally->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 90.0f);
     T_FEQ(S_CommandAuraAttackBonus(ally), 0.2f, 0.001f);
     T_FEQ(S_WarDrumsAttackBonus(ally), 0.15f, 0.001f);
     ally->s.origin2.x = 400;
@@ -1507,11 +1508,11 @@ TEST(wc3_spell, creep_command_and_war_drums_auras_share_damage_consumer) {
  * turn its same-owner creeps into non-friends. */
 TEST(wc3_spell, neutral_owned_aura_source_still_buffs_same_owner_creeps) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y2;X6\n"
+        "ID;PWXL;N;EBB;Y2;X7\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
-        "C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"levels\"\n"
+        "C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"levels\"\nC;Y1;X7;K\"DataB1\"\n"
         "C;Y2;X1;K\"ACac\"\nC;Y2;X2;K\"ACac\"\nC;Y2;X3;K\"air,ground,friend,self\"\n"
-        "C;Y2;X4;K\"300\"\nC;Y2;X5;K\"0.2\"\nC;Y2;X6;K\"1\"\nE\n";
+        "C;Y2;X4;K\"300\"\nC;Y2;X5;K\"0.2\"\nC;Y2;X6;K\"1\"\nC;Y2;X7;K\"1\"\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *source = make_hero(MAKEFOURCC('o','g','r','u'), 100, 0, 0, 0);
     edict_t *fellow = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 100, 0);
@@ -1527,6 +1528,8 @@ TEST(wc3_spell, neutral_owned_aura_source_still_buffs_same_owner_creeps) {
     sheep->s.player = PLAYER_NEUTRAL_PASSIVE;
     human->s.player = 0;
     source->targtype = fellow->targtype = sheep->targtype = human->targtype = TARG_GROUND;
+    source->unit_state->attack1 = fellow->unit_state->attack1 = sheep->unit_state->attack1 = human->unit_state->attack1 =
+        MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = WPN_NORMAL, .range = 90.0f);
 
     T_FEQ(S_CommandAuraAttackBonus(fellow), 0.2f, 0.001f);
     T_FEQ(S_CommandAuraAttackBonus(source), 0.2f, 0.001f);
@@ -1934,7 +1937,8 @@ TEST(wc3_spell, selected_devotion_recipient_invalidates_status_panel_on_aura_tra
 }
 
 /* TFT AHad.BuffID is BHad. BHad.TargetArt is the soft recipient glow;
- * AHad.TargetArt is the rune that stays on the aura source. */
+ * AHad.TargetArt is the rune that stays on the aura source. 1.29.2's source
+ * has the buff and wears the rune alone (#3108, input-aura-each-art.j). */
 TEST(wc3_spell, devotion_aura_source_shows_pattern_and_recipient_keeps_glow) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y3;X7\n"
@@ -1973,7 +1977,7 @@ TEST(wc3_spell, devotion_aura_source_shows_pattern_and_recipient_keeps_glow) {
         if (effect->owner == target && effect->s.model == glow) target_glow++;
     }
     T_EQ(source_pattern, 1);
-    T_EQ(source_glow, 1);
+    T_EQ(source_glow, 0);
     T_EQ(target_pattern, 0);
     T_EQ(target_glow, 1);
 
@@ -1991,7 +1995,7 @@ TEST(wc3_spell, devotion_aura_source_shows_pattern_and_recipient_keeps_glow) {
         if (effect->owner == target && effect->s.model == glow) target_glow++;
     }
     T_EQ(source_pattern, 1);
-    T_EQ(source_glow, 1);
+    T_EQ(source_glow, 0);
     T_EQ(target_glow, 1);
 
     target->s.origin2.x = 2000.0f;
@@ -2374,7 +2378,7 @@ TEST(wc3_spell, devotion_aura_roc_compat_uses_bhad_recipient_art) {
         "ID;PWXL;N;EBB;Y3;X6\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
         "C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"levels\"\n"
-        "C;Y2;X1;K\"XHad\"\nC;Y2;X2;K\"AHad\"\nC;Y2;X3;K\"ground,friend,organic\"\n"
+        "C;Y2;X1;K\"XHad\"\nC;Y2;X2;K\"AHad\"\nC;Y2;X3;K\"ground,friend,self,organic\"\n"
         "C;Y2;X4;K\"500\"\nC;Y2;X5;K\"3\"\nC;Y2;X6;K\"1\"\n"
         "C;Y3;X1;K\"AHad\"\nC;Y3;X2;K\"AHad\"\nC;Y3;X6;K\"1\"\nE\n";
     const char buff_slk[] =
@@ -2405,7 +2409,7 @@ TEST(wc3_spell, devotion_aura_roc_compat_uses_bhad_recipient_art) {
 
     G_RunEntities();
     T_EQ(hero_aura_art_count(source, base, pattern), 1);
-    T_EQ(hero_aura_art_count(source, base, glow), 1);
+    T_EQ(hero_aura_art_count(source, base, glow), 0);
     T_EQ(hero_aura_art_count(target, base, glow), 1);
     T_EQ(S_DevotionAuraBuff(source), buff);
     T_EQ(S_DevotionAuraBuff(target), buff);
@@ -2414,7 +2418,7 @@ TEST(wc3_spell, devotion_aura_roc_compat_uses_bhad_recipient_art) {
     level.framenum++;
     G_RunEntities();
     T_EQ(hero_aura_art_count(source, base, pattern), 1);
-    T_EQ(hero_aura_art_count(source, base, glow), 1);
+    T_EQ(hero_aura_art_count(source, base, glow), 0);
     T_EQ(hero_aura_art_count(target, base, glow), 1);
 
     G_SetSLKRows("AbilityData", old);
@@ -2487,7 +2491,7 @@ static void custom_hero_aura_removal(cstring_t base, cstring_t alias, cstring_t 
         source->think = other->think = monster_think;
         G_RunEntities();
         T_EQ(hero_aura_art_count(source, code, pattern), 1);
-        T_EQ(hero_aura_art_count(source, code, glow), 1);
+        T_EQ(hero_aura_art_count(source, code, glow), 0); /* a carrier wears its rune alone (#3108) */
 
         if (saved) {
             T_ASSERT(WriteGame(path));
@@ -2896,6 +2900,7 @@ TEST(wc3_spell, regeneration_auras_use_alias_object_data_and_maximum_resources) 
 	blight_source->unit_state->overrides.added[0] = MAKEFOURCC('A','a','b','r'); ARRAY_COUNT(blight_source->unit_state->overrides.added) = 1;
 	target->health.max_value = 1000.0f; target->health.value = 500.0f;
 	target->mana.max_value = 400.0f; target->mana.value = 100.0f;
+	target->script_unit_types = 1u << WC3_UNIT_TYPE_UNDEAD; /* Aabr helps no other unit (#3108) */
 
 	/* The two non-hero sources' ACnr and ANre give 4 s instances at their first check, 0.6 s after they spawned at 0
 	 * (t_regen_grid.c); Aabr stays live and drops at the next two-second refresh after the target left. */
@@ -3110,11 +3115,11 @@ TEST(wc3_spell, thorns_aura_shows_recipient_status_and_buff_art) {
 
 TEST(wc3_spell, trueshot_aura_shows_recipient_status_art_and_ranged_bonus) {
 	const char ability_slk[] =
-		"ID;PWXL;N;EBB;Y2;X7\n"
+		"ID;PWXL;N;EBB;Y2;X8\n"
 		"C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"targs\"\n"
-		"C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"levels\"\n"
+		"C;Y1;X4;K\"Area1\"\nC;Y1;X5;K\"DataA1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"levels\"\nC;Y1;X8;K\"DataC1\"\n"
 		"C;Y2;X1;K\"AEar\"\nC;Y2;X2;K\"AEar\"\nC;Y2;X3;K\"air,ground,friend,self,vuln,invu\"\n"
-		"C;Y2;X4;K900\nC;Y2;X5;K0.1\nC;Y2;X6;K\"BEar\"\nC;Y2;X7;K1\nE\n";
+		"C;Y2;X4;K900\nC;Y2;X5;K0.1\nC;Y2;X6;K\"BEar\"\nC;Y2;X7;K1\nC;Y2;X8;K1\nE\n";
 	const char buff_slk[] =
 		"ID;PWXL;N;EBB;Y2;X4\n"
 		"C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"TargetArt\"\nC;Y1;X4;K\"Buffart\"\n"
