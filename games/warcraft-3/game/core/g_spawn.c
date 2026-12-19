@@ -1298,6 +1298,10 @@ void G_SetDestructableScriptBinding(bool enabled) {
 /* HACK: Positional binding is required until the map parser exposes the
  * generated script variable's editor creation ID. */
 edict_t *G_CreateDestructable(uint32_t class_id, float x, float y, float z, float facing, float scale, uint32_t variation) {
+    DestructableData_t const *row = G_DestructableData(class_id);
+    /* 1.29.2 turns a gate, tree, wall or bridge its own way whatever the script asks; the script's facing used to count,
+     * so a gate stood across its pathing texture and its shadow. */
+    if (row->id && row->fixedRot >= 0) facing = DEG2RAD(row->fixedRot);
     if (bind_map_destructables) {
         edict_t *best = NULL;
         float best_distance = 10.0f;
