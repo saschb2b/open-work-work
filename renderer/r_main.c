@@ -1017,7 +1017,8 @@ void R_InitRenderer(uint32_t width, uint32_t height, uint32_t flags) {
     fprintf(stderr, "Refresher initialized.\n\n");
 }
 
-/* Alpha-key shader variants discard without MSAA and convert alpha to sample coverage with it. */
+/* Alpha-key shader variants discard without MSAA and convert alpha to sample coverage with it. Fix (#3162): what is
+ * kept covers the ground by its alpha, as in 1.29.2 (204 on black shows 204 * 204 / 255); we drew it solid. */
 void R_SetAlphaKeyState(bool enabled) {
     if (!enabled) {
         R_Call(glDisable, GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -1040,12 +1041,12 @@ void R_SetAlphaKeyState(bool enabled) {
         R_Call(glDisable, GL_SAMPLE_ALPHA_TO_COVERAGE);
         R_Call(glEnable, GL_BLEND);
         R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        R_Call(glDepthMask, GL_FALSE);
+        R_Call(glDepthMask, GL_TRUE);
     }
 #else
     R_Call(glDisable, GL_SAMPLE_ALPHA_TO_COVERAGE);
-    R_Call(glDisable, GL_BLEND);
-    R_Call(glBlendFunc, GL_ONE, GL_ZERO);
+    R_Call(glEnable, GL_BLEND);
+    R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     R_Call(glDepthMask, GL_TRUE);
 #endif
 }

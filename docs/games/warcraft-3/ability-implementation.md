@@ -265,7 +265,8 @@ liveness, relation, range, impact/tick policy, and cleanup. Simple
 `UnitID` + DataA count + Dur summon procedures use `S_SummonAbilityUnits()`,
 which records the concrete ability alias on every point/ring result; specialized
 point summons use `S_SummonAbilityAt()` instead of open-coding
-`summon_ability`. The owning ability still controls effects, buffs, facing,
+`summon_ability`, and summons without a target `S_SummonAbilityAhead()` ([where a summoned unit
+stands](summon-spots.md)). The owning ability still controls effects, buffs, facing,
 corpse handling, replacement and other summon policy. See
 [Ability Message Procedures](ability-procedures.md#shared-mechanic-families). The final authoritative position commit is shared through `S_SpellCommitRelocation()` so `s.origin2` and `s.origin.x/y` stay synchronized before FOW dirtiness, relinking and position-change events even when presentation differs; `S_SpellRelocateUnit()` is the standard `SpecialArt`-at-both-ends wrapper, while Blink keeps its own source/destination art.
 

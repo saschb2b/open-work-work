@@ -91,7 +91,7 @@ TEST(wc3_brewmaster, breath_of_fire_cone_ignites_haze_and_limits_initial_damage)
     float front_before = front->health.value, side_before = side->health.value, behind_before = behind->health.value;
     T_ASSERT(G_TestPushAbilityConfig(brewmaster_presentation_config));
     S_BrewmasterBreathOfFire(caster, &aim, BREW_FIRE_CODE);
-    T_FEQ(front->health.value, front_before - 40.0f, .001f);
+    T_FEQ(front->health.value, front_before - 40.0f - 9.0f, .001f); /* the burn starts with the hit (#3114) */
     T_FEQ(side->health.value, side_before, .001f);
     T_FEQ(behind->health.value, behind_before, .001f);
     T_NOT_NULL(unit_findstatus(front, FS_SLKKey("BNbf")));

@@ -340,8 +340,7 @@ TEST(wc3_wave_spell_timing, death_and_decay_damages_every_side_and_its_caster) {
 }
 
 /* Starfall and Tranquility as their 1.29.2 rows are shaped (Dur, HeroDur, Area, DataA damage or heal, DataB the
- * interval), with a 4 s duration and a 1 s interval: "<AEtq,DataA1> hit points per second. Lasts <AEtq,Dur1>
- * seconds" is four heals, not five. */
+ * interval), with a 4 s duration and a 1 s interval: Starfall's waves end with it and Tranquility's heal too. */
 static char const wv_rains[] =
     "ID;PWXL;N;E\nB;X9;Y3;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Dur1\"\nC;X5;K\"HeroDur1\"\nC;X6;K\"Area1\"\n"
@@ -391,11 +390,12 @@ TEST(wc3_wave_spell_timing, starfall_cuts_off_at_channel_end) {
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
-/* Tranquility heals at 0, 1, 2 and 3 s: four heals in four seconds. */
-TEST(wc3_wave_spell_timing, tranquility_heals_duration_over_interval_times) {
+/* Tranquility heals in every frame of its four seconds, and no longer. This counted four whole pulses until 1.29.2 was
+ * measured giving the life in steps (#3129, t_tranquility.c). */
+TEST(wc3_wave_spell_timing, tranquility_heals_all_through_its_duration) {
     slkTestData_t *rows = parse_slk_string(wv_rains), *old = G_SetSLKRows("AbilityData", rows);
     uint32_t released, heals = wv_rain_pulses("AEtq", true, &released);
-    T_EQ(heals, 4u);
+    T_EQ(heals, 4000u / FRAMETIME);
     T_EQ(released, WV_START + 4000);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }

@@ -59,7 +59,7 @@ TEST(renderer_shadow_pixels, bones_scale_the_light_on_a_model) {
         Matrix4_scale(&s->model, &(vec3_t){ cases[i].entity, cases[i].entity, cases[i].entity });
         Matrix3_normal(&s->normalMatrix, &s->model);
         s->uvMatrix = (mat3_t){ .v = { 1, 0, 0, 0, 1, 0, 0, 0, 1 } };
-        s->layerAlpha = 1, s->geosetColor = (vec4_t){ 1, 1, 1, 1 }, s->scene.mode = mode, s->scene.eye.z = 50;
+        s->geosetColor = (vec4_t){ 1, 1, 1, 1 }, s->scene.mode = mode, s->scene.eye.z = 50;
         modelLighting_t sun = { .count = 1, .lights = { { .type = R_MODEL_LIGHT_DIRECT, .dir = { 0, 0, 1 },
             .color = { 0.4f, 0.4f, 0.4f }, .intensity = 1, .ambient = { 0.1f, 0.1f, 0.1f }, .ambient_intensity = 1 } } };
         R_SetModelLighting(shader, &sun);

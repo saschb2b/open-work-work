@@ -181,8 +181,7 @@ BZ_ABILITY_PROC(CAbilityTornado) {
     summon = S_SummonAbilityAt(ent, call->item->code, unit_id, &location, duration);
     if (!summon) return false;
     /* Spawn at the chosen point, nudging only when pathing or another unit
-     * blocks it. Unlike SP_FindEmptySpaceAround, which searches around its
-     * unit argument, this keeps the requested target as the placement origin. */
+     * blocks it. */
     (void)G_FindUnitUnstuckPosition(summon, &location, &clear_location);
     if (clear_location.x != summon->s.origin2.x || clear_location.y != summon->s.origin2.y) {
         vec2_t const old_location = summon->s.origin2;

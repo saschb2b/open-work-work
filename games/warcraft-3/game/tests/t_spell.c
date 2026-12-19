@@ -10083,6 +10083,7 @@ TEST(wc3_spell, frenzy_unholy_frenzy_curse_use_authored_status_and_bonus_values)
 	abilityitem_t crs = S_AbilityItem(FS_SLKKey("Acrs"));
 	edict_t *curse_effect = NULL;
 	uint32_t curse_effect_count = 0;
+	level.time = 1000;
 	caster->s.player = ally->s.player = 0; enemy->s.player = 1;
 	ally->unit_state->armor_value = 5; ally->svflags |= SVF_MONSTER; enemy->svflags |= SVF_MONSTER;
 	ally->health.value = ally->health.max_value = 100;
@@ -10099,7 +10100,8 @@ TEST(wc3_spell, frenzy_unholy_frenzy_curse_use_authored_status_and_bonus_values)
 	test_execute_code(caster, "Auhf", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
 	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','u','h','f')));
 	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 1.0f, 0.001f);
-	T_FEQ(S_UnholyFrenzyLifeDrain(ally), 2.0f, 0.001f);
+	unit_updatestatuses(ally); /* DataB, at the cast and then once a second (#3115) */
+	T_FEQ(ally->health.value, 98.0f, 0.001f);
 	test_execute_code(caster, "Acrs", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = enemy));
 	T_ASSERT(S_UnitHasStatus(enemy, MAKEFOURCC('B','c','r','s'))); T_FEQ(S_CurseMissChance(enemy), 0.33f, 0.001f);
 	T_ASSERT(unit_findstatus(enemy, MAKEFOURCC('B','c','r','s'))->buff_flags & WC3_STATUS_BUFF_TARGET_ART);
@@ -10408,6 +10410,7 @@ TEST(wc3_spell, unholy_frenzy_accepts_enemy_and_reads_tft_buffid) {
 	UnitBalance_t enemy_balance = { .healthRegenType = "none" };
 	edict_t *caster = make_hero(MAKEFOURCC('u','n','e','c'), 300, 300, 0, 0);
 	edict_t *enemy = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 64, 0);
+	level.time = 1000;
 	((mapInfo_t *)level.mapinfo)->players[0].playerType = kPlayerTypeHuman;
 	((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
 	memset(level.alliances, 0, sizeof(level.alliances));
@@ -10437,7 +10440,6 @@ TEST(wc3_spell, unholy_frenzy_accepts_enemy_and_reads_tft_buffid) {
 		T_EQ(target_art_count, 1u);
 	}
 	T_FEQ(unit_status_modifier_total(enemy, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.75f, 0.001f);
-	T_FEQ(S_UnholyFrenzyLifeDrain(enemy), 4.0f, 0.001f);
 	enemy->unit_state->attack1.cooldown = 1.0f;
 	enemy->unit_state->attack1.damagePoint = 0.3f;
 	attack_melee(enemy);

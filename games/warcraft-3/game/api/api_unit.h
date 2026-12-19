@@ -671,6 +671,8 @@ static heroabilitystatus_t *api_unit_buff(edict_t *unit, uint32_t buff) {
 /* A timer can run before the status sweep. Sleep falls with SLEEPING (#2198)
  * and pulse markers end at their deadlines before same-time impacts (#1786). */
 static bool api_unit_buff_active(edict_t *unit, uint32_t buff) {
+    /* A unit that Immolation, Lightning Shield or Bladestorm hit carries their buff until the next pulse (#3114). */
+    if (S_UnitHasPulseMark(unit, buff)) return true;
     /* Bladestorm keeps its immunity in BOww, but the spinning caster reads zero (#1786). */
     if (buff == MAKEFOURCC('B','O','w','w')) return false;
     if (S_UnitHasLifeDrainBuff(unit, buff)) return true;

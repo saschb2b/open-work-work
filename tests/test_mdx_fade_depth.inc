@@ -16,16 +16,18 @@ TEST(mdx_geoset, fading_a_solid_keeps_its_depth_write) {
     layer.blendMode = BLEND_MODE_ALPHAKEY;
     T_ASSERT(MDLX_ApplyLayerState(&state));
     T_ASSERT(test_depth_write);
-    T_ASSERT(shader.state.alphaKey);
-    T_FEQ(shader.state.alphaCutoff, 0, 0);
+    T_ASSERT(!shader.state.alphaKey);
+    T_FEQ(shader.state.alphaCutoff, ALPHA_CUT_BLEND, 0); /* 1.29.2 draws it as Blend (#3162): only the holes are out */
     tr.render_phase = RENDER_PHASE_LIGHTS;
     T_ASSERT(MDLX_ApplyLayerState(&state));
     T_ASSERT(!test_depth_write);
     T_ASSERT(!shader.state.alphaKey);
+    T_FEQ(shader.state.alphaCutoff, 0, 0);
     tr.render_phase = RENDER_PHASE_ALPHA;
     state.translucent = false;
     T_ASSERT(MDLX_ApplyLayerState(&state));
-    T_FEQ(shader.state.alphaCutoff, 0.5f, 0);
+    T_ASSERT(shader.state.alphaKey);
+    T_FEQ(shader.state.alphaCutoff, ALPHA_CUT_KEY, 0);
     state.translucent = true;
     layer.blendMode = BLEND_MODE_BLEND;
     T_ASSERT(MDLX_ApplyLayerState(&state));

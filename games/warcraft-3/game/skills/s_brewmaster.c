@@ -34,7 +34,7 @@ void brewmaster_burn_think(edict_t *burn) {
         G_FreeEdict(burn);
         return;
     }
-    if (now < burn->freetime) return;
+    if (S_HoldPausedBurn(victim, 1000, &burn->freetime, &burn->damage) || now < burn->freetime) return;
     if (source) S_SpellTickDamage(victim, source, (int)MAX(0.0f, burn->velocity), TICK_PLAIN);
     burn->freetime = now + 1000;
 }
@@ -58,10 +58,13 @@ static void brewmaster_ignite(edict_t *caster, edict_t *victim, uint32_t code, u
     burn->resources = BREW_FIRE;
     burn->variation = status->instance_id;
     burn->velocity = S_SpellData(code, rank, 5); /* DataE: burn DPS */
-    burn->freetime = G_Time() + 1000;
+    burn->freetime = G_Time();
     burn->damage = G_Time() + (uint32_t)(duration * 1000.0f);
     burn->svflags |= SVF_NOCLIENT;
     burn->think = brewmaster_burn_think;
+    /* Fix (#3114): the first of the five burns of 5 s falls with the breath (1.29.2, held-beats.j); ours came a second
+     * later, four in all. */
+    brewmaster_burn_think(burn);
 }
 
 /* Sample Haze when the advancing wave reaches this victim (#1824). */
@@ -317,15 +320,17 @@ static bool brewmaster_split_start(edict_t *hero, uint32_t code) {
     edict_t *controller;
     float duration = S_SpellDuration(code, rank, false);
     vec2_t origin = hero->s.origin2;
+    float const area = S_SpellNumber(code, ABILITY_NUMBER_AREA, rank);
     if (!count || !brewmaster_split_valid(hero, code) || duration <= 0.0f) return false;
     controller = S_SpellIdentityThinker(hero, code, NULL);
     if (!controller) return false;
     FOR_LOOP(i, count) {
-        float angle = 2.0f * (float)M_PI * (float)i / (float)count;
-        vec2_t point = { origin.x + cosf(angle) * 96.0f, // world units; initial clearance around the hidden hero
-                         origin.y + sinf(angle) * 96.0f };
-        SP_FindEmptySpaceAround(hero, ids[i], &point, &angle);
-        spawned[i] = S_SummonAbilityAt(hero, code, ids[i], &point, duration);
+        /* Fix (#3110): they stood on the first free spots of a ring from the south-west, facing south. 1.29.2 puts the
+         * first of DataA the row's Area to the hero's left and each next one a third of a turn clockwise from it,
+         * facing as the hero did (summon-spots.j, split-*). Only the stock three are measured. */
+        float const angle = hero->facing + (float)M_PI / 2 - 2.0f * (float)M_PI * (float)i / (float)count;
+        vec2_t const point = { origin.x + cosf(angle) * area, origin.y + sinf(angle) * area };
+        spawned[i] = S_SummonAbilityFacing(hero, code, ids[i], &point, duration);
         if (!spawned[i]) {
             FOR_LOOP(j, i) if (spawned[j] && spawned[j]->inuse) G_FreeEdict(spawned[j]);
             G_FreeEdict(controller);

@@ -2818,8 +2818,8 @@ static inline void G_SetUnitFlag(edict_t *ent, unitFlags_t flag, bool enabled) {
 static inline bool G_UnitIsMoving(edict_t const *ent) { return ent && ent->movement != NULL; }
 
 /* An entity that should be ignored by collision and physics: dead, hidden, or
- * not a live model.  Shared by g_phys.c (M_CheckCollision) and g_ai.c
- * (collision-aware movement). */
+ * not a live model.  Shared by the placement search, g_ai.c and
+ * collision-aware movement. */
 #define IS_HOLLOW(ent) ((ent->svflags & SVF_DEADMONSTER) || (ent->s.renderfx & RF_HIDDEN) || !ent->s.model || !ent->inuse)
 #define MAX_UPKEEP_TIERS 10
 
@@ -3787,9 +3787,9 @@ uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 #ifdef BZ_TESTS
 bool G_TestMapObjectCreatedByMapScript(uint32_t id);
 #endif
-bool SP_FindEmptySpaceAround(edict_t *, uint32_t, vec2_t *, float *);
 int32_t G_NearestCliffLevel(vec2_t const *p);
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out);
+bool G_FindUnitSpotBeside(edict_t *unit, vec2_t const *at, vec2_t *out);
 /* Whether a free-spot search may place its subject at SPOT; CTX is the search's subject. */
 typedef bool (*freeSpotFits_t)(void *ctx, vec2_t const *spot);
 bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out);
@@ -4198,7 +4198,6 @@ bool S_UnitPolymorphed(edict_t const *unit);
 BZ_ABILITY_PROC(CAbilityOnFireHuman);
 void G_ApplyUnitAbilityTraits(edict_t *);
 void G_SolveCollisions(void);
-bool M_CheckCollision(vec2_t const *, float);
 void G_PushEntity(edict_t *ent, float distance, vec2_t const *direction);
 void G_PushEntity3(edict_t *ent, float distance, vec3_t const *direction);
 bool G_ClosestStaticPathablePointInRectForRadiusFlags(vec2_t const *location, box2_t const *bounds,

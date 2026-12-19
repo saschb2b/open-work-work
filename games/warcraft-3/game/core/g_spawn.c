@@ -18,7 +18,6 @@
 #include "hud/chat_lines.h"
 #include "player/player_name.h"
 
-#define MAX_SPAWN_ITERATIONS 10
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
 #define UNSTUCK_CELL 32.0f // world units; one pathing cell, the ring step of 1.29.2's free-spot search (0x8bf620)
 #define UNSTUCK_RINGS 31 // rings; 0x7fce70 allows 32 tries and the point itself is the first, 992 units of reach
@@ -1302,6 +1301,10 @@ void G_SetDestructableScriptBinding(bool enabled) {
 /* HACK: Positional binding is required until the map parser exposes the
  * generated script variable's editor creation ID. */
 edict_t *G_CreateDestructable(uint32_t class_id, float x, float y, float z, float facing, float scale, uint32_t variation) {
+    DestructableData_t const *row = G_DestructableData(class_id);
+    /* 1.29.2 turns a gate, tree, wall or bridge its own way whatever the script asks; the script's facing used to count,
+     * so a gate stood across its pathing texture and its shadow. */
+    if (row->id && row->fixedRot >= 0) facing = DEG2RAD(row->fixedRot);
     if (bind_map_destructables) {
         edict_t *best = NULL;
         float best_distance = 10.0f;
@@ -1375,26 +1378,6 @@ edict_t *G_CreateDeadDestructable(uint32_t class_id,
         G_SetDestructableDeadState(ent, false);
     }
     return ent;
-}
-
-bool SP_FindEmptySpaceAround(edict_t *townhall, uint32_t class_id, vec2_t *out, float *angle) {
-    float const colsize = G_UnitUI(class_id)->selectionScale * SEL_SCALE / 2;
-    float const start_angle = M_PI * 1.25f;
-    FOR_LOOP(i, MAX_SPAWN_ITERATIONS) {
-        float const radius = townhall->s.radius + colsize * (i * 2 + 1);
-        float const num_points = M_PI * radius / colsize;
-        FOR_LOOP(j, num_points) {
-            *angle = start_angle + 2 * M_PI * j / num_points;
-            *out = MAKE(vec2_t,
-                townhall->s.origin2.x + cosf(*angle) * radius,
-                townhall->s.origin2.y + sinf(*angle) * radius,
-            );
-            if (M_CheckCollision(out, colsize))
-                continue;
-            return true;
-        }
-    }
-    return false;
 }
 
 /* The center of the 32-unit pathing cell holding POINT, cells counted from the map minimum as 1.29.2's free-spot
@@ -1481,6 +1464,12 @@ typedef struct {
     int32_t level;
 } unitSpotCtx_t;
 
+/* The same search begun beside its point instead of on it, with the centre of the point's cell. */
+typedef struct {
+    unitSpotCtx_t spot;
+    vec2_t cell;
+} unitBesideCtx_t;
+
 /* The cliff level 1.29.2 reads at a point: its nearest terrain corner's. GetTerrainCliffLevel on Wintermaul DV 4 read
  * level 2 at 48 east of a level 2 corner and level 1 at 64 east of it, the level 1 corner 128 east. */
 int32_t G_NearestCliffLevel(vec2_t const *p) {
@@ -1533,6 +1522,25 @@ static bool G_WalkRingsFrom(vec2_t const *centre, float step, int first, int rin
 
 bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out) {
     return G_WalkRingsFrom(centre, step, 1, rings, fits, ctx, out);
+}
+
+/* A free spot off the straight diagonals of the search's centre cell. */
+static bool G_UnitFitsBeside(void *ctx, vec2_t const *spot) {
+    unitBesideCtx_t *beside = ctx;
+    bool const corner = fabsf(fabsf(spot->x - beside->cell.x) - fabsf(spot->y - beside->cell.y)) < UNSTUCK_CELL / 2;
+    return !corner && G_UnitFitsAt(&beside->spot, spot);
+}
+
+/* Where a Wand of Illusion's illusion goes from the point ahead of its target, free or not (#3110). 1.29.2 walks the
+ * same rings as for CreateUnit but begins with the second, or the third for a unit four cells wide, and passes over
+ * their corners: on open ground a Footman's, a Peasant's, a Gryphon Rider's and a Mountain King's illusion took
+ * the second ring's first spot, a Siege Engine's the third's, and beside a wood the corner a CreateUnit took stayed
+ * empty (tools/parity/probes/summon-spots.j, wand-*).
+ * TODO: illusions cast one after the other on the same unit fill the spots near the point in another order. */
+bool G_FindUnitSpotBeside(edict_t *unit, vec2_t const *at, vec2_t *out) {
+    unitBesideCtx_t ctx = { { unit, G_NearestCliffLevel(at) }, G_UnstuckCellCenter(at) };
+    int const first = MAX(2, CM_FootprintCells(unit->collision) / 2 + 1);
+    return G_WalkRingsFrom(&ctx.cell, UNSTUCK_CELL, first, UNSTUCK_RINGS, G_UnitFitsBeside, &ctx, out);
 }
 
 /* A spot the unit CTX may leave a producer to: outside every cell of each building's pathing texture, the unbuildable
