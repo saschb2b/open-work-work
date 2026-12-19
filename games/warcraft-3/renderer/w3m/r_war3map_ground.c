@@ -787,7 +787,7 @@ static bool R_EnsureCliffSplatIndex(war3map_t const *map) {
         cliff_splat_index.map = map;
         cliff_splat_index.segments = g_mapSegments;
         cliff_splat_index.failed = true;
-        fprintf(stderr, "WC3 renderer: no memory for the cliffs' splat index; turned splats are left out on cliffs\n");
+        fprintf(stderr, "WC3 renderer: no memory for the cliffs' splat index; splats on cliffs are slower\n");
         return false;
     }
     return true;
@@ -1029,69 +1029,18 @@ static bool R_GenerateSplatTilesWithSharedCorners(rectSplatParams_t const *param
     return any_cliff;
 }
 
-/* A rectangle turned about its middle, as footprints and stains are. Receivers are turned back into the rectangle's own
- * frame, clipped and textured there like any other, and their vertices are turned out again. */
-typedef struct { splatTileParams_t clip; vec2_t middle, maxs; float cos, sin; } turnedSplat_t;
-
-static vec3_t R_TurnSplatPoint(turnedSplat_t const *turn, vec3_t p, float sin) {
-    float const dx = p.x - turn->middle.x, dy = p.y - turn->middle.y;
-    return MAKE(vec3_t, turn->middle.x + dx * turn->cos - dy * sin, turn->middle.y + dx * sin + dy * turn->cos, p.z);
-}
-
-static void R_EmitTurnedTriangle(turnedSplat_t const *turn, vec3_t a, vec3_t b, vec3_t c) {
-    vec3_t const local[3] = { R_TurnSplatPoint(turn, a, -turn->sin), R_TurnSplatPoint(turn, b, -turn->sin),
-                              R_TurnSplatPoint(turn, c, -turn->sin) };
-    if (ground_vertex_buffer + GROUND_VERTEX_BUFFER_CAPACITY - ground_current_vertex < SPLAT_TILE_MAX_VERTICES)
-        R_FlushSplatBatch();
-    vertex_t *v = ground_current_vertex;
-    R_EmitSplatTriangle(&turn->clip, local, turn->clip.mins, &turn->maxs, SPLAT_CLIP_ALL);
-    for (; v < ground_current_vertex; v++) v->position = R_TurnSplatPoint(turn, v->position, turn->sin);
-}
-
-/* The part of each of a cliff's triangles that lies in this cell; the neighbours bring the rest. The index lists a triangle
- * in every cell its box touches, so a slanted one can leave nothing. An empty polygon has no last corner for the next clip
- * to start from, which read in front of the array and crashed. */
-static void R_EmitTurnedCliffCell(turnedSplat_t const *turn, uint32_t x, uint32_t y) {
-    war3map_t const *map = tr.world;
-    size_t const cell = (size_t)x + (size_t)y * (map->width - 1);
-    float const west = map->center.x + x * TILE_SIZE, south = map->center.y + y * TILE_SIZE;
-    for (size_t i = cliff_splat_index.offsets[cell]; i < cliff_splat_index.offsets[cell + 1]; i++) {
-        vec3_t a[8], b[8];
-        uint32_t n;
-        if (!(n = R_ClipSplatPolyX(cliff_splat_index.triangles[i], a, 3, west, true)) ||
-            !(n = R_ClipSplatPolyX(a, b, n, west + TILE_SIZE, false)) ||
-            !(n = R_ClipSplatPolyY(b, a, n, south, true))) continue;
-        n = R_ClipSplatPolyY(a, b, n, south + TILE_SIZE, false);
-        for (uint32_t k = 2; k < n; k++) R_EmitTurnedTriangle(turn, b[0], b[k - 1], b[k]);
-    }
-}
-
-static void R_GenerateTurnedSplat(rectSplatParams_t const *params) {
-    war3map_t const *map = tr.world;
-    float const width = params->maxs->x - params->mins->x, height = params->maxs->y - params->mins->y;
-    turnedSplat_t const turn = {
-        .clip = { .map = map, .mins = params->mins, .uv_mins = params->uv_mins, .uv_maxs = params->uv_maxs,
-                  .width = width, .height = height, .color = params->color },
-        .middle = { params->mins->x + width / 2, params->mins->y + height / 2 }, .maxs = *params->maxs,
-        .cos = cosf(params->angle), .sin = sinf(params->angle),
-    };
-    float const reach_x = (fabsf(turn.cos) * width + fabsf(turn.sin) * height) / 2;
-    float const reach_y = (fabsf(turn.sin) * width + fabsf(turn.cos) * height) / 2;
-    int const x0 = MAX(0, (int)floorf((turn.middle.x - reach_x - map->center.x) / TILE_SIZE));
-    int const y0 = MAX(0, (int)floorf((turn.middle.y - reach_y - map->center.y) / TILE_SIZE));
-    int const x1 = MIN((int)map->width - 1, (int)ceilf((turn.middle.x + reach_x - map->center.x) / TILE_SIZE));
-    int const y1 = MIN((int)map->height - 1, (int)ceilf((turn.middle.y + reach_y - map->center.y) / TILE_SIZE));
-    for (int x = x0; x < x1; x++) for (int y = y0; y < y1; y++) {
-        if (!R_TileAcceptsSplat(map, (uint32_t)x, (uint32_t)y)) {
-            if (R_EnsureCliffSplatIndex(map) && cliff_splat_index.triangle_count) R_EmitTurnedCliffCell(&turn, (uint32_t)x, (uint32_t)y);
-            continue;
-        }
-        vec3_t const p[4] = {
-            R_GetVertexPosition(map, (uint32_t)x, (uint32_t)y, true), R_GetVertexPosition(map, (uint32_t)x + 1, (uint32_t)y, true),
-            R_GetVertexPosition(map, (uint32_t)x + 1, (uint32_t)y + 1, true), R_GetVertexPosition(map, (uint32_t)x, (uint32_t)y + 1, true),
-        };
-        R_EmitTurnedTriangle(&turn, p[0], p[1], p[2]);
-        R_EmitTurnedTriangle(&turn, p[0], p[2], p[3]);
+/* Two triangles for a level square, its picture turned with it. */
+static void R_EmitLevelSplat(rectSplatParams_t const *params) {
+    static uint8_t const corner[6][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } }; /* east, north */
+    vec2_t const half = { (params->maxs->x - params->mins->x) / 2, (params->maxs->y - params->mins->y) / 2 };
+    vec2_t const middle = { params->mins->x + half.x, params->mins->y + half.y };
+    float const c = cosf(params->angle), s = sinf(params->angle);
+    if (ground_vertex_buffer + GROUND_VERTEX_BUFFER_CAPACITY - ground_current_vertex < 6) R_FlushSplatBatch();
+    FOR_LOOP(i, 6) {
+        float const dx = corner[i][0] ? half.x : -half.x, dy = corner[i][1] ? half.y : -half.y;
+        R_WriteSplatVertex(ground_current_vertex++, MAKE(vec3_t, middle.x + dx * c - dy * s, middle.y + dx * s + dy * c, params->z),
+                           corner[i][0] ? params->uv_maxs->x : params->uv_mins->x,
+                           corner[i][1] ? params->uv_mins->y : params->uv_maxs->y, params->color);
     }
 }
 
@@ -1106,8 +1055,8 @@ static void R_GenerateSplatTiles(rectSplatParams_t const *params) {
     if (width <= 0 || height <= 0) {
         return;
     }
-    if (params->angle != 0.0f) {
-        R_GenerateTurnedSplat(params);
+    if (params->level) {
+        R_EmitLevelSplat(params);
         return;
     }
 
