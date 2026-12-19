@@ -169,8 +169,7 @@ static void G_AttackAlertNotify(gameClient_t *recipient, edict_t *victim, bool a
     G_AttackAlertCommitCooldown(recipient, &victim->s.origin2, kind);
 }
 
-/* BZ_COMPAT_GUESS: use the resolved normal-weapon hit as the alarm producer. Probe 2 (#2810) showed UnitDamageTarget
- * also alerts in 1.29.2, while keeping this entry point out of T_Damage avoids DoT/spell spam until fully measured.
+/* Every hit on a unit but a buff's damage over time calls this (T_DamageInternal, #2959), a hit for nothing too.
  * UnitIgnoreAlarm has no say here (#2868): a Farm with the flag alerted its owner in 1.29.2 like one without it
  * (tools/parity/probes/ignore-alarm-alert.j). The flag muted every alert about its unit. */
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker) {

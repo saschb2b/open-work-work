@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "hud_local.h"
+#include "player/smart_tree.h"
 #include "skills/rally_click.h"
 #include "hud_utils.h"
 #include "skills/s_skills.h"
@@ -759,6 +760,8 @@ void UI_UpdateCursorPresentation(gameClient_t *client) {
         if (!places) client->ps.stats[UI_PLAYERSTAT_CURSOR_INTERACTION] = WC3_POINTER_TARGETING;
         if (client->menu.on_location_selected && !client->menu.on_entity_selected)
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_LOCATION_POINT;
+        if (G_CommandTakesTrees(client))
+            client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_SCENERY;
         /* Only spells and Rally took the minimap's left click: with Move, Attack or Patrol it moved the view (#2901). */
         if (!places)
             client->ps.stats[UI_PLAYERSTAT_CURSOR_FLAGS] |= CURSOR_INPUT_MINIMAP_POINT;

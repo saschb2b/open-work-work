@@ -594,11 +594,6 @@ static bool G_EffectIsFinishingDestroyedPoint(edict_t const *effect) {
 }
 
 void G_EffectThink(edict_t *effect) {
-    if (effect->summon_ability == MAKEFOURCC('A','p','t','s') &&
-        effect->spawn_time && G_Time() >= effect->spawn_time) {
-        G_FreeEdict(effect);
-        return;
-    }
     if (effect->goalentity &&
         (effect->status_effect_code == MAKEFOURCC('B','c','y','c') ||
          effect->status_effect_code == MAKEFOURCC('B','c','y','2'))) {

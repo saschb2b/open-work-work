@@ -155,6 +155,23 @@ TEST(renderer_view, trace_entity_ranks_mesh_above_volume_and_restores_view) {
     T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
     T_EQ(picked, 20u);
 
+    /* What the pointer marks (a unit, an item, a barrel) beats the scenery before it, whatever was hit of either:
+     * 1.29.2 selects a Footman through a tree's crown (#3088). Scenery alone is still hit. */
+    entities[1].pointed = true;
+    test_trace_mocks[0].hit = (traceHit_t){ .distance = 50.0f, .tier = R_TRACE_HIT_MESH };
+    T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(picked, 20u);
+    entities[0].pointed = true;
+    T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(picked, 10u);
+    entities[0].pointed = false;
+    view.trace_scenery = true; /* a command that takes trees */
+    T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(picked, 10u);
+    view.trace_scenery = entities[1].pointed = false;
+    T_ASSERT(R_TraceEntity(&view, 512, 384, &picked));
+    T_EQ(picked, 10u);
+
     test_trace_mock_count = 0;
     T_ASSERT(!R_TraceEntity(&view, 512, 384, &picked));
     T_EQ(tr.viewDef.time, 999u);

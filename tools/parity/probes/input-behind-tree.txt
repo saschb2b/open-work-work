@@ -16,4 +16,9 @@ console s13; wait 1.2; move 648 300; wait 0.5; shot s13-hover; rclick 648 300; w
 console s14; wait 1.2; key a; wait 0.3; move 648 300; wait 0.5; shot s14-hover; click 648 300; wait 1
 console s15; wait 1.2; key a; wait 0.3; move 648 300; wait 0.5; shot s15-hover; click 648 300; wait 1
 console s16; wait 1.2; key a; wait 0.3; move 648 300; wait 0.5; shot s16-hover; click 648 300; wait 1
+console s17; wait 1.2; key g; wait 0.3; move 648 300; wait 0.5; shot s17-hover; click 648 300; wait 1
+console s18; wait 1.2; key g; wait 0.3; move 648 300; wait 0.5; shot s18-hover; click 648 300; wait 1
+console s19; wait 1.2; key g; wait 0.3; move 648 300; wait 0.5; shot s19-hover; click 648 300; wait 1
+console s20; wait 1.2; key g; wait 0.3; move 648 300; wait 0.5; click 648 300; wait 0.4; shot s20-click; key Escape; wait 0.3
+console s21; wait 1.2; move 648 318; wait 0.3; rclick 648 318; wait 5
 shot end
