@@ -1,8 +1,8 @@
 //===========================================================================
 // PROBE (#3199): which orders 1.29.2 issues for a unit that goes out of play or is switched off, after silent-events.j
 // showed "undefend" (852056) for a Footman. One unit a case, named by its kind and what is done to it.
-//   kinds    F Footman, D the same with Defend on, G Grunt given Defend, H the same with Defend hidden and permanent as
-//            unit indexing libraries do, I Demon Hunter with Immolation on, J with it off, M Naga Sea Witch with Mana
+//   kinds    F Footman, D the same with Defend on, G Grunt given Defend, H the same with Defend permanent (TODO: hide it
+//            with SetPlayerAbilityAvailable as unit indexing libraries do; Udf_Hide comes when all units are gone), I Demon Hunter with Immolation on, J with it off, M Naga Sea Witch with Mana
 //            Shield on, P Priest, B Druid of the Claw given a permanent Defend, C one that is not, Z Paladin with Defend
 //   actions  k KillUnit, then RemoveUnit; r RemoveUnit; o SetUnitOwner; p PauseUnit and back; h ShowUnit and back;
 //            a UnitRemoveAbility, UnitAddAbility, RemoveUnit; n KillUnit and left to decay; x exploded; d killed by
