@@ -519,7 +519,7 @@ TEST(mdx_ui, wc3_weather_uses_authored_per_second_rate_without_aggregate_multipl
 TEST(mdx_ui, wc3_weather_variation_and_latitude_stay_within_authored_bounds) {
     w3WeatherArt_t art = { .id = MAKEFOURCC('T','E','S','T'), .emissionRate = 1.0f,
         .lifespan = 2.0f, .particles = 10, .head = false, .tail = true,
-        .velocity = 10.0f, .variation = 4.0f, .latitude = 30.0f };
+        .velocity = 10.0f, .variation = 0.2f, .latitude = 30.0f }; /* var is a share of the speed (#3163) */
     cparticle_t *p = weather_test_run(&art, 1000, 1);
     float speed = sqrtf(p->vel.x*p->vel.x + p->vel.y*p->vel.y + p->vel.z*p->vel.z);
     float angle = acosf(p->vel.z / speed) / WEATHER_DEG2RAD;
@@ -769,6 +769,7 @@ TEST(mdx_ui, portrait_camera_fov_spans_the_diagonal_of_its_rectangle) {
 #include "tests/test_mdx_ui_portrait.inc"
 #include "tests/test_mdx_ui_pause_clock.inc"
 #include "tests/test_mdx_ui_weather_blend.inc"
+#include "tests/test_mdx_ui_weather_size.inc"
 #include "tests/test_mdx_ui_weather_cells.inc"
 #include "tests/test_mdx_ui_weather_emitters.inc"
 #include "tests/test_mdx_ui_particle_priority.inc"
