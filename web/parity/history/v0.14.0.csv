@@ -4,7 +4,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Hero mana regeneration with zero authored mana,I1691,1691,2026-12-14,2026-12-15,2502,2026-12-15,2502
 2026-12-14,Gameplay,Paused Hero life and mana regeneration,I1692,1692,2026-12-14,2026-12-15,2400,2026-12-15,2400
 2026-12-14,Computer players,Captain targeting and direct attack move orders,I1734,1734,2026-12-14,2026-12-15,2523,,
-2026-12-14,Computer players,Completion of computer direct attacks,I1737,1737,2026-12-14,2026-12-15,2518,,
+2026-12-14,Computer players,Completion of computer direct attacks,I1737,1737,2026-12-14,2026-12-19,3018,2026-12-19,3018
 2026-12-14,Gameplay,Kill experience at the configured Hero level cap,I1738,1738,2026-12-14,2026-12-15,2507,2026-12-15,2507
 2026-12-14,Map scripts,Cyclone buff on a Talon target,I1742,1742,2026-12-14,2026-12-15,2439,2026-12-15,2439
 2026-12-14,Gameplay,Unit removal delay after death,I1747,1747,2026-12-14,2026-12-15,2520,,
@@ -57,7 +57,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Interface,Chat position and lifetime beside game text,I1938,1938,2026-12-14,2026-12-15,2522,,
 2026-12-14,Map scripts,Trigger action and condition registration order,I1944,1944,2026-12-14,2026-12-15,2394,,
 2026-12-14,Map scripts,Remaining conditions after a false predicate,I1945,1945,2026-12-14,2026-12-15,2394,,
-2026-12-14,Map scripts,Wait duration in timer callbacks,I1946,1946,2026-12-14,2026-12-15,2403,,
+2026-12-14,Map scripts,Wait duration in timer callbacks,I1946,1946,2026-12-14,2026-12-18,2884,2026-12-18,2884
 2026-12-14,Map scripts,Start order of tied timers,I1947,1947,2026-12-14,2026-12-15,2425,,
 2026-12-14,Map scripts,Editing the current damage event,I1948,1948,2026-12-14,2026-12-15,2407,2026-12-15,2407
 2026-12-14,Map scripts,Death threshold after a scripted life change,I1949,1949,2026-12-14,2026-12-15,2402,2026-12-15,2402
@@ -96,7 +96,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Interface,First idle worker from F8 and the HUD,I2006,2006,2026-12-14,2026-12-15,2472,2026-12-15,2472
 2026-12-14,Interface,Space recall before the first alert,I2007,2007,2026-12-14,2026-12-15,2473,2026-12-15,2473
 2026-12-14,Map scripts,Limit callbacks during player state writes,I2016,2016,2026-12-14,2026-12-15,2391,2026-12-15,2391
-2026-12-14,Map scripts,Scripted sound and timer dialog functions,I2017,2017,2026-12-14,2026-12-15,2529,,
+2026-12-14,Map scripts,Scripted sound and timer dialog functions,I2017,2017,2026-12-14,2026-12-18,2912,2026-12-18,2912
 2026-12-14,Map scripts,Item and ability script operations,I2020,2020,2026-12-14,2026-12-15,2460,,
 2026-12-14,Sound,Hero level-up sound,I2025,2025,2026-12-14,2026-12-15,2365,2026-12-15,2365
 2026-12-14,Sound,Building upgrade completion voice,I2026,2026,2026-12-14,2026-12-15,2416,2026-12-15,2416
@@ -104,7 +104,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Sound,Race warnings for Hero deaths and mines,I2028,2028,2026-12-14,2026-12-15,2540,,
 2026-12-14,Sound,Audio feedback for refused script orders,I2029,2029,2026-12-14,2026-12-15,2413,2026-12-15,2413
 2026-12-14,Gameplay,Scripted building upgrade progress,I2030,2030,2026-12-14,2026-12-15,2416,2026-12-15,2416
-2026-12-14,Map scripts,Type and player group filter order,I2035,2035,2026-12-14,2026-12-15,2426,,
+2026-12-14,Map scripts,Type and player group filter order,I2035,2035,2026-12-14,2026-12-18,2923,2026-12-18,2923
 2026-12-14,Gameplay,Shadow Meld at running nightfall,I2039,2039,2026-12-14,2026-12-15,2362,2026-12-15,2362
 2026-12-14,Gameplay,Mine queue admission with crossed arrival order,I2042,2042,2026-12-14,2026-12-15,2480,2026-12-15,2480
 2026-12-14,Map scripts,Devotion Aura presence in scripted buff queries,I2044,2044,2026-12-14,2026-12-15,2432,,
@@ -130,7 +130,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Guard retargeting at a Barracks and Town Hall,I1916,1916,2026-12-14,,,,
 2026-12-14,Gameplay,First Peasant mining trip and deposit,I2024,2024,2026-12-14,2026-12-15,2700,2026-12-15,2700
 2026-12-14,Gameplay,First movement after a Taunt order,I2319,2319,2026-12-14,,,,
-2026-12-14,Computer players,Training completion at an AI pass boundary,I2342,2342,,,,,
+2026-12-14,Computer players,Training completion at an AI pass boundary,I2342,2342,2026-12-14,2026-12-19,3017,2026-12-19,3017
 2026-12-14,Computer players,Retreat changes on paired hits,I1633,1633,2026-12-14,,,,
 2026-12-14,Computer players,Summoning item timing on a first hit,I1651,1651,2026-12-14,,,,
 2026-12-14,Computer players,Timing of redirects during gathering,I1783,1783,2026-12-14,,,,

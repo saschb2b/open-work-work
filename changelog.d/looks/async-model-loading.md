@@ -1,1 +1,0 @@
-- **New unit models and textures decode in the background instead of stalling the frame.** Mid-game spawns in custom maps such as DotA now read archives, decode BLP textures, and pack MDX geometry on worker threads while uploading to OpenGL within a per-frame budget (`r_async_load`, [async asset loading](docs/architecture/async-asset-loading.md)).
