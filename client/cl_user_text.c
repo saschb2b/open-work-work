@@ -3,6 +3,8 @@
  * the host's game now needs for a guest's card, issue #724). */
 #include "client.h"
 
+_Static_assert(BZ_USER_TEXT_MAX + 4096 <= NETCHAN_RELIABLE_MAX, "a begin with the largest text fits one reliable message");
+
 /* Before begin, beside the camera preference: the server hands the text to the game (ClientUserText). Too large a
  * text is logged and not sent: the game then keeps the data's keys for this player. */
 void CL_SendUserText(void) {

@@ -68,6 +68,7 @@ static void CL_MapXferCommand(cstring_t format, ...) {
     va_end(args);
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     MSG_WriteString(&cls.netchan.message, text);
+    Netchan_MessageToReliable(&cls.netchan); /* a lost "mapready" kept the host from starting the game (#2997) */
 }
 
 static void CL_XferRequest(clXfer_t *x, clXferKind_t const *kind) {

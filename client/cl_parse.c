@@ -916,7 +916,9 @@ static bool CL_ParseFogOfWar(sizeBuf_t *msg) {
     return true;
 }
 
-/* Publish only a complete loading layout; offsets reject missing, reordered, or mismatched chunks. */
+/* Publish only a complete loading layout; offsets reject missing, reordered, or mismatched chunks. Over UDP the host
+ * shows its guests the screen once while it loads and sends it again, reliably, when they ask: a guest that lost a
+ * piece of the first copy waits for the second, which starts at 0. It used to end the game there (#2997). */
 static void CL_ParseLoadingScreen(sizeBuf_t *netmsg) {
     uint8_t *buf;
     uLongf size = MAX_MSGLEN;
@@ -928,7 +930,16 @@ static void CL_ParseLoadingScreen(sizeBuf_t *netmsg) {
         SAFE_DELETE(cl.loading.data, MemFree);
         SZ_Init(&cl.loading, MemAlloc(total), total);
     }
-    if (!cl.loading.data || cl.loading.maxsize != total || cl.loading.cursize != pos) goto invalid;
+    bool const gap = !cl.loading.data || cl.loading.maxsize != total || cl.loading.cursize != pos;
+    if (gap && !Netchan_IsSequenced(&cls.netchan)) goto invalid;
+    if (gap) {
+        fprintf(stderr, "CL_ParseLoadingScreen: piece at %u of %u without the one before; waiting for the next copy\n",
+                (unsigned)pos, (unsigned)total);
+        SAFE_DELETE(cl.loading.data, MemFree);
+        SZ_Clear(&cl.loading);
+        netmsg->readcount += len;
+        return;
+    }
     MSG_Read(netmsg, cl.loading.data + pos, len);
     cl.loading.cursize += len;
     if (cl.loading.cursize < total) return;
@@ -943,7 +954,9 @@ static void CL_ParseLoadingScreen(sizeBuf_t *netmsg) {
         MemFree(buf);
         goto invalid;
     }
-    if (cl.refresh_prepped) {
+    bool const strings_lost = !*cl.configstrings[CS_WORLD] && Netchan_IsSequenced(&cls.netchan);
+    if (strings_lost) fprintf(stderr, "CL_ParseLoadingScreen: no map name yet; waiting for the next copy\n");
+    if (cl.refresh_prepped || strings_lost) {
         MemFree(buf);
         return;
     }
@@ -973,6 +986,7 @@ void CL_MirrorMessage(sizeBuf_t *msg) {
     if (!strcmp(buf, "precache")) { cl.precache_ready = true; return; }
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     MSG_WriteString(&cls.netchan.message, buf);
+    Netchan_MessageToReliable(&cls.netchan); /* the request for the next page: lost, the signon ended there (#2997) */
 }
 
 static void CL_ParseLobbySetup(sizeBuf_t *msg) {

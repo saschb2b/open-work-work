@@ -17,15 +17,17 @@
 #define BZ_SIGNON_SIZE NETCHAN_DATAGRAM_SIZE // bytes; one unfragmented datagram per remote startup batch
 #define BZ_CLIENT_ZOMBIE_MSEC 2000 // milliseconds; Quake 2 disconnect grace period before a client slot can be reused
 #define BZ_LOBBY_TIMEOUT_MSEC 45000 // milliseconds; retail 1.29 dropped a silent LAN lobby guest after 43-49 s
+#define BZ_RESTART_NOTICE_MSEC 500 // milliseconds between two notices of a map change to a client that missed it; below
+                                   // CL_RESTART_GUARD_MSEC, so a client never takes a late copy for a second restart
 #define BZ_GAME_TIMEOUT_MSEC 20000 // milliseconds; a playing UDP client acknowledges 10 snapshots a second, so 20 s of
                                    // silence means its game is gone (the client itself gives up after 10 s)
 
 /* Loopback accepts engine-sized messages; a UDP or EOS datagram must fit BZ_SIGNON_SIZE with its netchan header. */
 static inline uint32_t SV_DatagramLimit(struct netchan const *chan) { return chan->remote_address.type == NA_LOOPBACK ? chan->message.maxsize : MIN(chan->message.maxsize, BZ_SIGNON_SIZE - (Netchan_IsSequenced(chan) ? NETCHAN_HEADER_SIZE : 0)); }
-/* Room for a startup reply. The next packet also carries the pending reliable message (a new batch, or a resend of the
- * one in flight) in front of it, so that comes off the datagram budget; it used to be added on top. */
+/* Room for a startup reply. The next packet also carries the pending reliable message (a resend of the one in flight,
+ * or the new batch the reply joins) in front of it, so that comes off the datagram budget; it used to be added on top. */
 static inline uint32_t SV_SignonLimit(struct netchan const *chan) {
-    uint32_t const limit = SV_DatagramLimit(chan), pending = chan->inflight_length ? chan->inflight_length : chan->reliable.cursize;
+    uint32_t const limit = SV_DatagramLimit(chan), pending = chan->inflight_length + chan->reliable.cursize;
     return chan->remote_address.type == NA_LOOPBACK ? limit : limit - MIN(limit, pending);
 }
 
@@ -97,6 +99,8 @@ struct client {
     uint32_t drop_time;
     uint32_t lastmessage;         // svs.realtime of the last packet accepted from this client; lobby timeout
     uint32_t connect_attempt;     // UDP connection attempt, unchanged across lobby-to-game signon
+    uint32_t restart_notice;      // svs.realtime a client that missed a map change may be told again; 0 before any
+    bool start_burst;             // the HUD its begin authored is still on the reliable stream (SV_GameMessage)
     char userinfo[256];
     UINAME name;
     PATHSTR map_ready_path;       // lobby map this client confirmed with "mapready" (matching the host's CRC-32)
@@ -208,6 +212,8 @@ void SV_DropClient(client_t *cl);
 void SV_LeaveClient(edict_t *ent);
 bool SV_BuildLoadingScreen(void);
 void SV_SendLoadingScreen(client_t *cl);
+uint32_t SV_WriteLoadingPage(client_t *cl, uint32_t at);
+uint32_t SV_LoadingEnd(void);
 client_t *SV_FindClientByAddr(netadr_t const *from);
 void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg);
@@ -297,7 +303,9 @@ entityState_t *SV_NextClientEntity(void);
 void SV_DelayBegin(client_t *cl);
 void SV_DelayStop(client_t const *cl);
 bool SV_Delayed(client_t const *cl);
-sizeBuf_t *SV_ClientMessage(client_t *cl);
+sizeBuf_t *SV_ClientMessage(client_t *cl, uint32_t size);
+sizeBuf_t *SV_GameMessage(client_t *cl, uint32_t size);
+void SV_StartBurst(client_t *cl);
 sizeBuf_t *SV_DelayConfigStrings(client_t *cl);
 uint32_t SV_DelaySend(client_t *cl);
 bool SV_ClientLinkBusy(client_t const *client);
