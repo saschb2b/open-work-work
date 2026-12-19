@@ -39,9 +39,12 @@ static inline bool UI_HasSecondAttack(UnitWeapons_t const *weapons, uint32_t ena
 
 /* Warcraft exposes two parallel status-icon skin families. Units whose type
  * has a matching weapon/armor upgrade use the normal infocard artwork; units
- * without that upgrade class use the corresponding Neutral artwork. Keep the
- * authored attack/defense type in the key here: Warsmash only falls Spells
- * back to Magic when the Spells skin field itself is absent. */
+ * without that upgrade class use the corresponding Neutral artwork. The damage
+ * keys are not named after the attack types: 1.29.2 showed a map skin's Melee
+ * icon for a Normal attack and its Normal icon for a Spells attack (common.j's
+ * ATTACK_TYPE_MELEE and ATTACK_TYPE_NORMAL; docs/games/warcraft-3/
+ * economy-and-unit-presentation.md). The types' own names were used here, with
+ * the Magic icon for Spells, so a map's Melee icon never showed. */
 static inline void UI_InfoPanelIconSkinKey(cstring_t prefix, cstring_t type, bool has_upgrade,
                                     string_t out, uint32_t out_size) {
     char code[32];
@@ -53,7 +56,11 @@ static inline void UI_InfoPanelIconSkinKey(cstring_t prefix, cstring_t type, boo
     if (!type || !*type)
         type = !strcasecmp(prefix, "Armor") ? "Small" : "Unknown";
     if (!strcasecmp(prefix, "Armor") && !strcasecmp(type, "heavy")) type = "Large";
-    if (!strcasecmp(prefix, "Damage") && !strcasecmp(type, "seige")) type = "Siege";
+    if (!strcasecmp(prefix, "Damage")) {
+        if (!strcasecmp(type, "seige")) type = "Siege";
+        else if (!strcasecmp(type, "normal")) type = "Melee";
+        else if (!strcasecmp(type, "spells")) type = "Normal";
+    }
     length = MIN(strlen(type), sizeof(code) - 1);
     memcpy(code, type, length);
     code[length] = '\0';
