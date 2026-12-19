@@ -6052,7 +6052,7 @@ TEST(wc3_spell, human_attack_passives_and_defend_change_damage) {
 	T_EQ(S_HumanAttackDamage(attacker, target, 10), 30); T_FEQ(target->mana.value, 30.0f, 0.001f);
 	unit_addstatus(target, "Adef", 1); attacker->unit_state->attack1.type = ATK_PIERCE;
 	T_FEQ(S_HumanMoveFactor(target), 0.7f, 0.001f);
-	T_EQ(S_HumanAttackDamage(attacker, target, 100), 60);
+	T_EQ(S_HumanAttackDamage(attacker, target, S_DamageTaken(target, ATK_PIERCE, 100)), 60);
 
 	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -6450,7 +6450,7 @@ TEST(wc3_spell, defend_data_b_and_e_scale_outgoing_and_magic_attack_damage) {
 	T_EQ(S_HumanAttackDamage(attacker, target, 100), 75);
 	memset(attacker->unit_state->statuses, 0, sizeof(attacker->unit_state->statuses));
 	attacker->unit_state->attack1.type = ATK_MAGIC; unit_addstatus(target, "Adef", 1);
-	T_FEQ(S_HumanAttackDamage(attacker, target, 100), 60.0f, 0.001f); /* real damage: 100 x 0.6f is not exactly 60 */
+	T_FEQ(S_HumanAttackDamage(attacker, target, S_DamageTaken(target, ATK_MAGIC, 100)), 60.0f, 0.001f); /* real damage: 100 x 0.6f is not exactly 60 */
 
 	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }

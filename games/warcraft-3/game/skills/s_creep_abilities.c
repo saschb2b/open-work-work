@@ -812,3 +812,9 @@ float S_HardenedSkinDamage(edict_t *target, float damage) {
     return damage > S_SpellData(ref.alias, ref.level, 3)
         ? damage - S_SpellData(ref.alias, ref.level, 3) : S_SpellData(ref.alias, ref.level, 2);
 }
+
+/* Fix (#3084): a hit by the unit's own player passes Hardened Skin by, an ally's does not (1.29.2, grace-stack.j); every
+ * attack lost the 12. */
+float S_HardenedSkinHit(edict_t *target, edict_t const *source, float damage) {
+    return source && source->s.player == target->s.player ? damage : S_HardenedSkinDamage(target, damage);
+}
