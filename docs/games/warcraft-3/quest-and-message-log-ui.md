@@ -17,9 +17,9 @@ server-authored HUD dialogs.
 - `UpperButtonBarChatButton` currently sends `log`, implementing the
   single-player Log role of Warcraft's fourth system button. Multiplayer Chat
   mode selection is separate work.
-- Quest and Log are modal on the client: opening either disables the four upper
-  system buttons, suppresses world hover/tooltips, and prevents lower gameplay
-  UI from receiving modal clicks. The earlier server-clock pause experiment was
+- Quest and Log are modal on the client: opening either
+  [greys the HUD](pause-and-modal-ui.md#what-an-open-window-changes), suppresses world hover/tooltips, and prevents
+  lower gameplay UI from receiving modal clicks. F9 closes Quests again and F12 the Log. The earlier server-clock pause experiment was
   removed because it starved normal frame/network cadence and could time out or
   crash on modal close. A safe Warcraft-style pause remains separate work.
 - Default system-button key bindings use the same configurable input path as

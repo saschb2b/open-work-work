@@ -8,6 +8,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 #include "hud_portrait.h"
 #include "hud_unit_art.h"
 #include "hud_ship.h"
@@ -2062,7 +2063,7 @@ static void FormatInventoryTooltip(gameInventoryItem_t const *icon, edict_t cons
  * in 1.29.2 (#2941, owner decision 2026-12-19: no using or selling from an open shop, though nothing would break).
  * They were the enabled icon at half brightness. A shop's customer's items also say nothing but their name. */
 static void WriteInventory(edict_t *player, edict_t *ent, bool shop_mode, bool can_control) {
-    bool const disabled = shop_mode || !can_control;
+    bool const disabled = shop_mode || !can_control || UI_HudBlocked(player->client); /* or a window is open (#2957) */
     gameInventoryItem_t items[MAX_INVENTORY];
     uint32_t capacity = G_InventoryCapacity(ent);
     uint8_t count;

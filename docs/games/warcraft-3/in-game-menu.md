@@ -268,8 +268,14 @@ command of the page's own back button, and `UI_GameMenuEscape` runs it:
 | End Game Options | Previous Menu: `menu` | yes |
 | Save Game, Load Game | Cancel: `menu` | yes |
 | Options categories | Previous Menu: `menu` | yes |
-| Gameplay, Video, Sound | Cancel, after the client cancelled its cvar transaction | no (TODO in `MenuWriteOptions`) |
-| Confirm Quit | Cancel: `menu_endgame` | no |
+| Gameplay, Video, Sound | Cancel: `wc3_menu_options`, after the client cancelled its cvar transaction | yes |
+| Confirm Quit | Cancel: `menu_endgame` | yes |
+
+F10 does the same on every page and closes the main panel
+([what an open window changes](pause-and-modal-ui.md#what-an-open-window-changes)). OK and Cancel on an Options page
+also go back to the Options list in 1.29.2, not to the main panel as ours did. Both end the client's
+[edit transaction](../../architecture/client-windows.md#server-authored-cvar-controls), so each page's own button
+begins one (`UI_WireGameMenuOptions`). Measured on 2026-12-19 with `input-menu-options.txt` (#2957).
 
 A single-player client removed with a result keeps `UI_WINDOW_NO_ESCAPE`, which wins: Escape does nothing there.
 Tests: `t_menu_escape_back.c` (each page's flag and where its Escape goes) and `client_windows.escape_back_*` in

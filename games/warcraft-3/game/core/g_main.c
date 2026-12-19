@@ -56,6 +56,7 @@
 #include "hud/hud_ship.h"
 #include "hud/transmission_lifetime.h"
 #include "hud/command_card_refresh.h"
+#include "hud/hud_window_state.h"
 #include "hud/replay_console.h"
 #include "hud/score_screen_table.h"
 #include "units/effect_draw.h"
@@ -2435,12 +2436,9 @@ void G_SetClientModal(edict_t *player, uint32_t modal, bool open) {
     uint32_t const old = player->client->modal_flags;
     if (open) player->client->modal_flags |= modal;
     else player->client->modal_flags &= ~modal;
-    /* The console caches the upper buttons. A choice blocks them immediately, so waiting for a resource change
-     * left the enabled hotkey labels behind the dialog (#537). Refresh just this viewer on either edge. */
-    if (((old ^ player->client->modal_flags) & WC3_MODAL_DIALOG) && player->client->connected) {
-        player->client->resourcebar.gold = -1;
-        G_RefreshResourceBar(player);
-    }
+    /* A window greys the HUD at once, so waiting for a resource change left the enabled hotkey labels behind a dialog
+     * (#537), and the cards behind every window (#2957). Refresh just this viewer on either edge. */
+    if (!old != !player->client->modal_flags && player->client->connected) UI_HudBlockedChanged(player);
     G_WriteClientCineFilter(player->client);
     G_RefreshQuestPause();
 }
@@ -2575,18 +2573,17 @@ float G_ClientCameraDefaultDistance(gameClient_t const *client) {
     return policy.default_distance;
 }
 
-/* Apply only the player's interactive default before map scripts run. Scripted
- * camera fields remain free to author their own initial or cinematic state. */
+/* main() ran while the map loaded, before this: a distance it gave the camera stays, as in 1.29.2, where the player's
+ * default used to replace it, and a timed change it began keeps running, where this used to end it (#3006). */
 static void G_ApplyClientCameraPreference(gameClient_t *client) {
     clientCameraPreference_t *preference = G_CameraPreference(client);
     if (!preference || preference->initialized) return;
     preference->initialized = true;
-    if (!preference->valid) return;
+    if (!preference->valid || preference->scripted) return;
     float const default_distance = G_ClientCameraDefaultDistance(client);
     client->camera.state.target_distance = default_distance;
     client->camera.old_state.target_distance = default_distance;
     client->ps.distance = default_distance;
-    client->camera.start_time = client->camera.end_time = G_Time();
 }
 
 /* Called when a client finishes the connection handshake and is ready to play.

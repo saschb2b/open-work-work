@@ -108,9 +108,9 @@ title and two or five buttons, or no title and two or five buttons, all centre t
 (0.0547) above the middle; Element TD 3.0's host dialog does the same. Test: `wc3_dialog_centre.*`. Whether the
 escape menu, the allies dialog and the log follow the same rule is not measured (they still centre on the middle).
 
-The upper bar belongs to the viewer's cached console. `G_SetClientModal` invalidates and refreshes it immediately
-when `WC3_MODAL_DIALOG` changes, since the pause can prevent another tick. `UI_WriteConsoleBackdrop` clears all
-four commands while the dialog shows. This selects the FDF's disabled art and plain keys (`QUESTS`, `MENU`,
+The dialog greys the HUD as every window does
+([what an open window changes](pause-and-modal-ui.md#what-an-open-window-changes)). `UI_WriteConsoleBackdrop` clears
+the upper bar's four commands while it shows. This selects the FDF's disabled art and plain keys (`QUESTS`, `MENU`,
 `ALLIES`, and `LOG` in single player, where the fourth button shares the Chat frame). BattleShips PRO renames
 only the enabled `KEY_*` strings and shows stock names under a vote. Fight Of Characters overrides `QUESTS` too.
 Test with `wc3_dialog_choices.*`.

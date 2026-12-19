@@ -92,11 +92,12 @@ in that callback trace cannot establish that the ward died.
 
 ### How translucent the owner sees it
 
-`G_UnitTint` in `world/unit_tint.c` multiplies the authored alpha by 0.5 for the owner and allies
-sharing vision. A byte of 255 becomes 128 and 201 becomes 101, with the original vertex colour left in unit state.
+`G_UnitTint` in `world/unit_tint.c` multiplies the authored alpha by 0.5 for every player who sees the unit: the
+owner, allies sharing vision and an enemy who detects it. A byte of 255 becomes 128 and 201 becomes 101, with the original vertex colour left in unit state.
 The portrait has the same tint, and Shadow Meld and Banish end at the same half
-([measured](unit-vertex-color.md#faded-units-and-their-portraits), with how long each fade takes). A hostile detector
-viewer gets the unit's ordinary tint.
+([measured](unit-vertex-color.md#faded-units-and-their-portraits), with how long each fade takes).
+1.29.2 showed a Shade's player an enemy Footman with `Apiv` at half as well (`tint-order.j`, #2989); until #2990 a
+hostile detector's player got the ordinary tint here.
 
 The original estimate (#2216) sampled the body together with the dark ground shadow. The replay in #2335 used
 `tools/parity/probes/invis-owner-alpha.j` with a fixed noon camera. Capture the bare ground, then freeze unit poses
@@ -192,6 +193,48 @@ Cast during an order (an attack, a move), it also leaves the hold every such ins
 `BOwk`: with the buff removed by script he still attacked nothing until an ordinary order or a hit
 (`build/retail/tsc5.j`,
 [the hold after an instant cast](instant-cast-acquire-hold.md)).
+
+### The fade before Wind Walk hides
+
+**1.29.2 gives the caster `BOwk` and its speed at the cast but hides him only when DataA ("Transition Time (seconds)",
+0.6 at every stock rank of `AOwk` and `ANwk`) is over** ([#2990](https://github.com/saschb2b/open-work-work/issues/2990)).
+The engine hid him in the cast's frame. Measured with `tools/parity/probes/wind-walk-fade.j`, 32 pairs of a level 10
+Blademaster and an enemy that cannot detect him, and his look with `wind-walk-view.j`, rows of them each a little
+further on. Times count from the cast.
+
+| What happens | 1.29.2 |
+|---|---|
+| `IsUnitInvisible` for the enemy's player | true from 0.60 s, not at 0.58 s |
+| A Rifleman's shot or an Archer's arrow lands at 0.16 or 0.24 s | it hits |
+| A Footman attacking him | its order ends at 0.60 s |
+| Storm Bolt ordered at 0.20 to 0.50 s (its cast point is 0.4 s later) | cancelled at the cast point |
+| Storm Bolt ordered at 0.70 s | refused |
+| Storm Bolts thrown at 0.40 and 0.50 s, an arrow loosed at 0.12 s, in flight at 0.60 s | they reach him, show their impact and do nothing |
+| The same bolt and arrow at a Blademaster without Wind Walk who gets Ghost (`Agho`) at 0.60 s | nothing either |
+| His own blow lands at 0.50 s | ordinary damage, no DataC, and he still hides at 0.60 s |
+| His attack, between two blows at 0.60 s | the order ends with the backswing, 0.5 s after the blow |
+| His attack ordered at 0.50 s, in its swing at 0.60 s | swing and order end |
+| Attack or smart ordered at 0.10 s on a Footman 700 or 1400 away | he walks up, stands 172 to 179 from it and does nothing |
+| How he looks | fades evenly from whole to half, to his owner and to an enemy alike, who then no longer sees him |
+| Attack-move ordered at 0.10 s past a Footman | he passes it and ends at the point, hidden |
+| Attack ordered at 2.00 s | strikes with DataC and shows him |
+| Mirror Image ordered at 0.10 or 2.00 s | `BOwk` and the speed end 0.02 s later, 0.28 s before its effect |
+| Wind Walk ordered again at 8.00 s, cooldown over | refused |
+
+In the engine, `BOwk`'s saved `next_tick` holds the moment he hides. It is 0 once he is hidden, which is also what an
+older save holds, so the save version stays. `CAbilityWindWalk` takes `A_STATUS_TICK`, sets `RF_HIDDEN` and calls
+`S_AttackLetGo` (`skills/s_attack_lost.c`), the [walk of a lost target](attack-target-lost.md). A copy with DataA 0
+hides at the cast. `S_UnitStatusIsTemporaryInvisibility` leaves out a fading `BOwk`, and `S_WindWalkProgress` gives
+`G_UnitTint` the fade. `G_MissileTargetHidden` (`core/g_phys.c`) ends any homing missile, attack or spell, whose
+target its player cannot see on arrival; the flight (`SV_Physics_Toss`) and a Storm Bolt's hit clock
+(`S_RunFrameHit`) both ask it. An area shot strikes the ground as before. A spell's begin
+(`spell_publish_begin`) sends `A_SPELL_COMMIT` too, which ends the Wind Walk. `G_FindNearestEnemy` finds nobody for a
+unit that answers `A_NO_SELF_ACQUIRE`, so an attack-move, a patrol and Hold Position keep him hidden as well.
+
+Not measured: whether he walks through units during the fade (here he does, as `BOwk` is on), and what an attack of
+his does that was under way as another invisibility hid him. Patrol and Hold Position under Wind Walk follow the
+attack-move by analogy. One of the 32 pairs still differs: a scripted `smart` on a unit of a player slot the map does
+not list only walks here ([#3041](https://github.com/saschb2b/open-work-work/issues/3041)).
 
 While `BOwk` is active, both steering and final movement commits ignore dynamic unit collision but retain static terrain/building pathing. `S_StatusIsUndispellable()` treats `BOwk` as non-dispellable. The breaking attack reads Data C from the rawcode saved in `BOwk.data`, rather than assuming `AOwk`. Wind Walk and temporary Invisibility share `RF_HIDDEN`; removing either effect preserves the flag while the other remains active.
 
@@ -304,6 +347,7 @@ Focused automated coverage lives in:
 
 - `games/warcraft-3/game/tests/t_spell.c`: authored Wind Walk duration/cooldown, `AOwk`/`ANwk` procedure coverage, undispellable `BOwk`, applying-rawcode save/load, overlapping Wind Walk/temporary-invisibility expiry, and Ghost aura exclusion through the shared gameplay-invisibility contract.
 - `games/warcraft-3/game/tests/t_collision.c`: Wind Walk movement through a live unit while retaining the normal movement order path.
+- `games/warcraft-3/game/tests/t_wind_walk_fade.c`: the fade, what enemies and their missiles do during and after it, his own attacks and spells in it, a saved fade.
 - `games/warcraft-3/game/tests/t_wind_walk_hold.c`: the cast ends an attack (ordered, and a creep's own cast, once), and an idle Blademaster under it acquires no enemy until it ends.
 - `games/warcraft-3/game/tests/t_items.c`: non-stock `AIvi` Dur/HeroDur/BuffID, selection/control while active, timed expiry/recast and break cleanup, invalid dead-carrier use, and rejection without visibility changes when the status table is full.
 - `games/warcraft-3/game/tests/t_spell.c`: non-stock `Aivs` BuffID, temporary-invisibility break/expiry ownership, and Wind Walk overlap in both expiry orders.

@@ -65,5 +65,5 @@ static void EscHDRButton(frameDef_t *button) {
     EscHDRLabel(button, "NetworkButtonText", "|CffffffffH|RDR Calibration");
     snprintf(button->Control.ShortcutKey, sizeof(button->Control.ShortcutKey), "H");
     UI_SetEnabled(button, true);
-    UI_SetOnClick(button, "wc3_menu_options_video hdr");
+    UI_SetOnClick(button, MENU_OPTIONS_PAGE_COMMAND "video hdr");
 }

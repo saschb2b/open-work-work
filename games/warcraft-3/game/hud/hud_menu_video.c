@@ -9,7 +9,7 @@
  * FDF's anchors (UI_TakePlace).
  * The client sets each cvar (local_cvar_popup / local_cvar_slider, docs/architecture/client-windows.md).
  */
-#include "hud_local.h"
+#include "hud_menu_options.h"
 #include "common/video_options.h"
 
 #define ESC_ROWS 7 // popup rows on a page; VideoPanel's four and three copies below them, as many as the main menu's
@@ -27,8 +27,8 @@ typedef struct {
 /* The copied pages, their tabs in this order between Video and Sound. Interface carries the client's Gameplay popups
  * (gameplay_rows): below Difficulty they grew the dialog past a 720-line screen (issue #1214). */
 static escPage_t const esc_pages[] = {
-    { "Graphics", "Graphics Options", "G|Cffffffffr|Raphics", "R", "wc3_menu_options_graphics", graphics_rows, GRAPHICS_ROW_COUNT },
-    { "Interface", "Interface Options", "|CffffffffI|Rnterface", "I", "wc3_menu_options_interface", gameplay_rows, GAMEPLAY_ROW_COUNT },
+    { "Graphics", "Graphics Options", "G|Cffffffffr|Raphics", "R", MENU_OPTIONS_PAGE_COMMAND "graphics", graphics_rows, GRAPHICS_ROW_COUNT },
+    { "Interface", "Interface Options", "|CffffffffI|Rnterface", "I", MENU_OPTIONS_PAGE_COMMAND "interface", gameplay_rows, GAMEPLAY_ROW_COUNT },
 };
 
 /* VideoPanel's popup rows from the top: <slot>Label and EscOptions<slot>Menu. */

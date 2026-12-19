@@ -1107,7 +1107,7 @@ typedef enum {
     A_ISSUED_TARGET_ORDER, /* Issuer ability sees entity as target and order as name before generic Smart fallback. */
     A_NATURAL_MANA_REGEN_BLOCKED, /* Ability query: return true to suppress UnitBalance.manaRegen. */
     A_MOVE_COLLISION_QUERY, /* Active status ability query: true ignores dynamic unit collision for Move. */
-    A_SPELL_COMMIT,      /* Accepted spell commit notification; call->item is the spell being committed. */
+    A_SPELL_COMMIT,      /* A cast of call->item begins (its cast point), and again as it commits. */
     A_ATTACK_DAMAGE_BONUS, /* Active status ability query: return additive attack damage. */
     A_ATTACK_LANDED,     /* Non-missed attack hit; active status abilities may end on hit. */
     A_MELEE_ATTACKED,    /* Defender status event after a melee hit; entity is the attacker. */
@@ -3230,7 +3230,7 @@ typedef struct startLocationPriorities_s {
 
 typedef struct {
     float default_distance, maximum_distance;
-    bool valid, initialized;
+    bool valid, initialized, scripted; /* scripted: the script set the camera's distance (G_CameraDistanceScripted) */
 } clientCameraPreference_t;
 
 /* Pause Game in a multiplayer game's menu (g_pause.c, issue #554): who holds the pause, the pauses each player has

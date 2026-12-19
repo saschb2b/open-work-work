@@ -14,7 +14,7 @@ Current scope is intentionally narrow:
   per-unit override across type rebinds.
 - `SetWaterBaseColor` is implemented separately through the scene water-color contract; see [Water Base Color](water-base-color.md).
 - JASS `texttag` / `SetTextTagColor` store registry state and publish generic keyed texttag presentation updates ([multiboard-and-texttag.md](multiboard-and-texttag.md)).
-- Gameplay visibility/detection remains independent from vertex alpha. Shadow Meld and active gameplay invisibility reuse the same per-client tint transport for owner/shared-vision presentation; the recipient tint multiplies authored alpha by the [measured fade](#faded-units-and-their-portraits).
+- Gameplay visibility/detection remains independent from vertex alpha. Shadow Meld and active gameplay invisibility reuse the same per-client tint transport, for every player who sees the unit; the recipient tint multiplies authored alpha by the [measured fade](#faded-units-and-their-portraits).
 
 ## Data Flow
 
@@ -61,13 +61,13 @@ Measured 2026-12-19 in 1.29.2 ([#2943](https://github.com/saschb2b/open-work-wor
 square before a green wall, so a colour on screen is the tint. **The portrait always had the body's colour**, whatever
 made it:
 
-| State | What its owner sees, R G B of 255 | Opacity |
+| State | What a player who sees it sees, R G B of 255 | Opacity |
 |---|---|---|
 | `SetUnitVertexColor` alpha 128 | 126, 126, 126 | half |
 | Permanent Invisibility (`Apiv`, also an ally's), Ghost (`Agho`), Invisibility, Wind Walk, Shadow Meld | 126, 126, 126 | half |
 | Banish, the ethereal Spirit Walker | 94, 189, 62 over a wall of 126 | half, tint 0.75, 1, 0.5, [added](ghost-draw.md) |
 | Permanent Invisibility and Banish at once | as Banish alone | half, not a quarter |
-| An illusion of one's own | 19, 95, 254 | whole |
+| An illusion of one's own or an ally's | 19, 95, 254 | whole |
 | Phase Shift | nothing, body and portrait | none |
 
 The fades run evenly from whole to half:
@@ -75,14 +75,14 @@ The fades run evenly from whole to half:
 | State | Time |
 |---|---|
 | Permanent Invisibility | its transition (`Dur1`, 2 s), and invisible at the end of it; back at once when the ability goes |
-| Wind Walk | 0.6 s (`DataA`), and invisible only at the end of it |
+| Wind Walk | 0.6 s (`DataA`), and [invisible only at the end of it](invisibility.md#the-fade-before-wind-walk-hides) |
 | Invisibility (the spell) | at once |
 | Shadow Meld | 1.5 s after a walk at night, 2.5 s as night falls, 2.5 s back at dawn |
 
 `G_UnitTint` (`world/unit_tint.c`) holds these rules for both the datagram's tints and the portrait
-([how the portrait follows](unit-portraits.md#implementation-contracts)). Two differences are left. A state's tint
+([how the portrait follows](unit-portraits.md#implementation-contracts)). One difference is left. A state's tint
 replaces the script's colour in 1.29.2 (alpha 64 and then `Apiv` gave half, 128, 128, 255, 200 and then Banish gave
-Banish's plain tint), and ours multiplies them. Our Wind Walk is at half from its first moment.
+Banish's plain tint), and ours multiplies them.
 
 To repeat it (the second line films 1.29.2, the third shoots ours):
 

@@ -6,6 +6,7 @@
  */
 
 #include "hud_local.h"
+#include "hud_window_state.h"
 
 void UI_LoadHudLog(void) {
     if (hud.log.LogDialog) return;
@@ -15,6 +16,7 @@ void UI_LoadHudLog(void) {
     UI_CenterFrame(hud.log.LogDialog);
     UI_SetPoint(hud.log.LogDialog, FRAMEPOINT_CENTER, NULL, FRAMEPOINT_CENTER, 0.0f, 0.0485f);
     UI_SetOnClick(hud.log.LogOkButton, UI_WINDOW_CLOSE_NOTIFY_ACTION);
+    UI_SetWindowKey(hud.log.LogDialog, HUD_KEY_F12, UI_WINDOW_CLOSE_NOTIFY_ACTION);
 }
 
 void UI_MessageLogAppend(edict_t *ent, cstring_t text) {
