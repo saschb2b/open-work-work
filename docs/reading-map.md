@@ -138,6 +138,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Idle units going back to where they stood after a fight of their own (guard position, 48 short, next enemy first), explicit-order priority, the call for help between a player's units (`[Misc] CallForHelp`), and broader creep/JASS guard follow-up | [docs/games/warcraft-3/guard-position.md](games/warcraft-3/guard-position.md) |
 | WC3 Neutral Hostile camp assistance, creep guard leash, scripted guard controls and persistence | [docs/games/warcraft-3/neutral-creep-guard.md](games/warcraft-3/neutral-creep-guard.md) |
 | WC3 regeneration auras and Fountain health/mana alias/data flow | [docs/games/warcraft-3/regeneration-auras.md](games/warcraft-3/regeneration-auras.md) |
+| WC3 Disease Cloud carriers, cloud model, Plague Ward, Meat Wagon's Plague Toss | [docs/games/warcraft-3/disease-cloud.md](games/warcraft-3/disease-cloud.md) |
 | WC3 aura target masks, RoC rank columns, source pattern vs recipient glow | [docs/games/warcraft-3/aura-targets-and-overlays.md](games/warcraft-3/aura-targets-and-overlays.md) |
 | RoC aura RTTI registrations and hardcoded `AHad`→`BHad` mapping evidence | [docs/games/warcraft-3/roc-aura-registrations.md](games/warcraft-3/roc-aura-registrations.md) |
 | WC3 mutable Blight world state, what one corner covers (SetBlight's circle, the four-tile read), Abli growth, placement/regen, JASS natives, save/load | [docs/games/warcraft-3/blight.md](games/warcraft-3/blight.md) |

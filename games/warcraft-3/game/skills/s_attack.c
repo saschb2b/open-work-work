@@ -15,6 +15,7 @@
  * is killed.
  */
 #include "s_skills.h"
+#include "s_disease_cloud.h"
 #include "s_move_crowd.h"
 #include "s_hit_clock.h"
 #include "attack_lost.h"
@@ -57,8 +58,6 @@ static umove_t attack_move_ranged_cooldown;
 #define ID_MEAT_WAGON MAKEFOURCC('u','m','t','w')
 #define ID_MEAT_WAGON_IMPACT MAKEFOURCC('u','m','t','i')
 #define ID_PLAGUE_TOSS MAKEFOURCC('A','p','t','s')
-#define ID_DISEASE_CLOUD_RESEARCH MAKEFOURCC('R','u','p','c')
-#define MEAT_WAGON_PLAGUE_CLOUD_MS 10000u
 #define LIGHTNING_ATTACK_ABILITY MAKEFOURCC('A','l','i','t')
 #define LIGHTNING_ATTACK_BOLT_MS 250u
 #define NEGATIVE_ARMOR_CAP 20.0f // armor points; 1.29.2 counted -30 armor as -20 (#1669); caps the damage bonus
@@ -170,29 +169,13 @@ static void artillery_spawn_meat_wagon_impact(edict_t *attacker, vec2_t const *i
     }
 }
 
-static void artillery_spawn_meat_wagon_plague_cloud(edict_t *attacker, vec2_t const *impact) {
-    abilityAliasRef_t ref;
-    gameClient_t *owner;
-    edict_t *effect;
-    UnitUI_t const *ward_ui;
-    /* Fix (#2824): previously hardcoded ID_MEAT_WAGON, skipping custom w3u Meat Wagons with Apts. */
-    if (!attacker) return;
-    ref = S_ResolveAbilityAlias(attacker, ID_PLAGUE_TOSS);
-    if (!ref.alias || !G_UnitAbilityResearchAvailable(attacker, ref.alias)) return;
-    if (ref.alias == ID_PLAGUE_TOSS) {
-        owner = G_GetPlayerClientByNumber(attacker->s.player);
-        if (!owner || G_GetPlayerTechResearchedLevel(owner, ID_DISEASE_CLOUD_RESEARCH) <= 0) return;
-    }
-    effect = G_SpawnModelEffect("Units\\Undead\\PlagueCloud\\PlagueCloud.mdl",
-                                impact, NULL, NULL, false);
-    if (effect) {
-        uint32_t const ward_id = S_SpellUnitId(ref.alias, ref.level);
-        ward_ui = G_UnitUI(ward_id ? ward_id : MAKEFOURCC('u','p','l','g'));
-        effect->s.scale = ward_ui->modelScale > 0.0f ? ward_ui->modelScale : 1.0f;
-        effect->s.radius = ward_ui->selectionScale * SEL_SCALE / 2.0f;
-        effect->spawn_time = G_Time() + MEAT_WAGON_PLAGUE_CLOUD_MS;
-        effect->summon_ability = ref.alias;
-    }
+/* Fix (#3024): the shot left only the ward's model, which infected nobody. 1.29.2 leaves the Plague Ward itself, with
+ * no SUMMON event (tools/parity/probes/disease-cloud-carrier.j, lane 31). Any wagon with Apts does, custom ones too
+ * (#2824). */
+static void artillery_leave_plague_ward(edict_t *attacker, vec2_t const *impact) {
+    abilityAliasRef_t const ref = S_ResolveAbilityAlias(attacker, ID_PLAGUE_TOSS);
+    if (ref.alias && G_IsUnitAbilityAvailable(attacker, ref.alias) && G_UnitAbilityResearchAvailable(attacker, ref.alias))
+        S_PlagueWardAt(attacker, ref, impact);
 }
 
 typedef struct {
@@ -1767,7 +1750,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     aimed = (mask & ~(uint32_t)WC3_SPLASH_FLAG_SIDES) | profile->targets_allowed;
     if (!missile_splash) {
         artillery_spawn_meat_wagon_impact(attacker, impact);
-        artillery_spawn_meat_wagon_plague_cloud(attacker, impact);
+        artillery_leave_plague_ward(attacker, impact);
         S_BurningOilImpact(attacker, impact);
     }
     max_radius = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
@@ -2227,6 +2210,10 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     /* Fix (#1384): nobody acquires a unit Sleep holds; 1.29.2's idle Dreadlord and Footman left a slept Footman alone
      * for the 13 s logged (build/retail/sleep.j). The engine acquired it once the 2 s grace ended and woke it. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_SLEEPING)) return false;
+    /* #3024: nobody turns on a Plague Ward, the one stock unit of priority 0; 1.29.2's Footman stood 130 beside one for
+     * three seconds and left it alone (disease-cloud-carrier.j). TODO: only a ward is measured, so another type a map
+     * gives priority 0 is still acquired. */
+    if (target->targtype == TARG_WARD && target->data.UnitData && !target->data.UnitData->priority) return false;
     /* Immobile towers cannot chase, so auto-acquisition must require base range even while cooling down;
      * allowing RngBuff here re-acquired out-of-range targets only for ai_attack_walk to drop them (#2816). */
     if ((attacker->aiflags & AI_IMMOBILE) &&

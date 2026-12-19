@@ -1,0 +1,18 @@
+# The script of aura-carrier-art.j at 1024x768.
+wait 2
+move 900 40
+console s1; wait 3; shot s1
+console s2; wait 3; shot s2
+console s3; wait 3; shot s3
+console s4; wait 3; shot s4
+console s5; wait 0.6; shot s5a; wait 2; shot s5b
+console s6; wait 2; shot s6
+console s7; wait 4; shot s7
+console s8; wait 4; shot s8
+console s9; wait 3; shot s9
+console s10; wait 0.5; shot s10a; wait 1; shot s10b; wait 2; shot s10c; wait 3; shot s10d
+console s11; wait 2; shot s11
+console s12; wait 1.5; shot s12a; wait 1.2; shot s12b; wait 1; shot s12c
+console s13; wait 4; shot s13
+console s14; wait 1.5; shot s14a; wait 3; shot s14b
+console s15; wait 9; shot s15
