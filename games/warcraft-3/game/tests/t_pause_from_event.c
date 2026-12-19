@@ -70,23 +70,25 @@ static void pfe_check(cstring_t name) {
     T_ASSERT(!jass_rterror_pending(level.vm));
 }
 
-TEST(wc3_pause_from_event, the_sleeping_trigger_ends_its_own_pause) {
-    cstring_t const lines[] = { "p", "n" };
-    FOR_LOOP(i, 2) {
-        setup_test_world();
-        level.started = level.scriptsStarted = true, level.setup.speed = 2;
-        T_ASSERT(run_test_jass(pfe_script));
-        pfe_frames(3);
-        G_ClientCommand(g_edicts, 2, (cstring_t[]){ "say", lines[i] });
-        T_ASSERT(level.script_paused);
-        FOR_LOOP(k, 42) G_PausedFrame(FRAMETIME);
-        T_ASSERT(level.script_paused);
-        pfe_check("Held");
-        FOR_LOOP(k, 4) G_PausedFrame(FRAMETIME);
-        T_ASSERT(!level.script_paused);
-        pfe_check("Released");
-    }
+/* One script per test: a second one would leave the first's chat triggers behind, whose functions went with its VM. */
+static void pfe_sleeps_through(cstring_t line) {
+    setup_test_world();
+    level.started = level.scriptsStarted = true, level.setup.speed = 2;
+    T_ASSERT(run_test_jass(pfe_script));
+    pfe_frames(3);
+    G_ClientCommand(g_edicts, 2, (cstring_t[]){ "say", line });
+    T_ASSERT(level.script_paused);
+    FOR_LOOP(k, 42) G_PausedFrame(FRAMETIME);
+    T_ASSERT(level.script_paused);
+    pfe_check("Held");
+    FOR_LOOP(k, 4) G_PausedFrame(FRAMETIME);
+    T_ASSERT(!level.script_paused);
+    pfe_check("Released");
 }
+
+TEST(wc3_pause_from_event, the_sleeping_trigger_ends_its_own_pause) { pfe_sleeps_through("p"); }
+
+TEST(wc3_pause_from_event, so_does_the_function_it_executes) { pfe_sleeps_through("n"); }
 
 TEST(wc3_pause_from_event, escape_ends_a_pause) {
     setup_test_world();
