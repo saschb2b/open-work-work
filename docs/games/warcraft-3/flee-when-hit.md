@@ -2,7 +2,7 @@
 
 A unit that has nothing to answer a hit with runs from the enemy that hit it. Units without a weapon do this: a
 Footman whose `Aatk` a script removed, a wisp, a dummy. So does an armed unit whose weapon cannot reach the hitter,
-such as a Footman hit by a Gryphon Rider. Issue #1580.
+such as a Footman hit by a Gryphon Rider. Issue #1580. An idle [worker](#idle-workers) runs although it is armed.
 
 **Who owns the defender matters (#2188).** Run
 `python3 tools/oww.py parity tools/parity/probes/unarmed-owner.j --record`. The probe reverses the owners
@@ -29,6 +29,32 @@ All paused defenders took 30 in both engines. The Crypt Lord's second hit finds 
 (−3200, −3517) in both engines, but its pursuer stands at (−3200, −3655) here and
 (−3190, −3668) in retail. The next steps diverge. Retail's last nine hits find it stationary
 at (−4426, −1084), while ours keeps moving. The paused controls give no reason to change cooldown.
+
+## Idle workers
+
+An idle worker runs from the enemy that hit it, armed or not (#3001). Ours fought back. Measured in 1.29.2 with
+`tools/parity/probes/idle-worker-hit.j`: an enemy appears behind the unit and hits it once for 5.
+
+| Hit unit | Hit by | 1.29.2 |
+| --- | --- | --- |
+| Peasant | Footman 100, 150 or 370 away, Rifleman, Knight, Mortar Team, Gryphon Rider, Guard Tower, a Footman without `Aatk` | Move order (851986) at once, to the point 300 straight away; stands 284 on |
+| Peon, Acolyte, Wisp, a Footman given `UNIT_TYPE_PEON` | Footman | the same |
+| Peasant | another worker: a Peasant, a Wisp, a Footman given `UNIT_TYPE_PEON` | fights it |
+| Wisp | Peasant | runs, as it has no weapon |
+| Peasant | a Peasant without `UNIT_TYPE_PEON` | runs |
+| Peasant without `UNIT_TYPE_PEON`, Militia, Ghoul | Footman | fights it |
+| Peasant on Hold Position | Footman in its reach | fights it |
+| Peasant | Footman 1300 away, out of its sight | stands |
+| A computer's Peasant or Acolyte | Footman | Move order to the hitter's range and 100 (190), 851974 at the end, no way back |
+| A computer's Peon | Rifleman | the same, 500 |
+| Peasant hit again 0.5 or 1 s later | | runs on as before |
+| Peasant hit again after it stood | | runs again |
+
+The class decides, not Harvest: `S_WorkerYields` (`skills/s_attack_flee.c`) asks `G_UnitIsWorker` on both sides and
+wants the hit unit under `ai_stand`. The order comes before the damage callback, like every flight. A computer's
+worker takes `G_BotFleeGuard`'s step. A computer with a running AI script sends its worker 300 on, which is not
+measured. Neither is a worker on a patrol or an attack-move: it turns on its attacker, as a Footman does.
+Test: `wc3_idle_worker_hit.*`.
 
 ## A job comes first
 
@@ -57,8 +83,7 @@ A follower also left its way for any enemy within its acquisition range. It now 
 (`ai_follow_walk`, `skills/s_move.c`). Whether 1.29.2's standing follower needs the hit to fight is not measured.
 Test: `wc3_hit_on_errand.*`.
 
-Still different in that probe: an idle Peasant runs from the hit under a Move order in 1.29.2
-([#3001](https://github.com/saschb2b/open-work-work/issues/3001)), the item rows
+Still different in that probe: the item rows
 ([#3000](https://github.com/saschb2b/open-work-work/issues/3000)) and the Zeppelin
 ([#3002](https://github.com/saschb2b/open-work-work/issues/3002)).
 
@@ -68,7 +93,7 @@ Still different in that probe: an idle Peasant runs from the hit under a Move or
 
 - it is idle: no [job](#a-job-comes-first), not a creep walking home;
 - the attacker is an enemy (`S_SpellIsEnemy`);
-- no weapon of the target can hit back (`attack_can_retaliate`);
+- no weapon of the target can hit back (`attack_can_retaliate`), or it is an [idle worker](#idle-workers);
 - it is not attacking already.
 
 When they hold, `T_Damage` calls `S_AttackFleeHit` (`skills/s_attack_flee.c`). That function refuses in these cases:
@@ -94,7 +119,7 @@ as defender kept the Move and return. Reversing owners or removing the guard gav
 ordinary 300-unit Attack. The Guard Tower in [unit-detection.j](invisibility.md#why-the-detection-rows-cycle-on-lost-temple)
 sent the Shade 800. These controls do not establish a rule for secondary weapons.
 
-Otherwise `S_AttackHitBack` (`skills/s_attack.c`) gives the unit an Attack order (851983) to the point
+Otherwise `S_AttackHitBack` (`skills/s_attack.c`) gives the unit an Attack order (851983; a worker a Move) to the point
 `ATTACK_HELD_HIT_BACK` (300) straight away from the attacker. A unit an instant cast holds answers its hit with the
 same order ([The hold after an instant cast](instant-cast-acquire-hold.md), #1594). That is the ordinary point
 Attack, so it raises `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `GetUnitCurrentOrder` reads 851983 until the unit
