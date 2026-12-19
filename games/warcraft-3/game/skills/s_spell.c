@@ -510,7 +510,7 @@ bool S_SpellIsAliveTarget(edict_t *target) {
  * Polymorph, Cripple, Curse, Faerie Fire, Cyclone, Ensnare and Web at a Neutral Passive unit were refused
  * (tools/parity/probes/unit-buff-timers.j). */
 static bool spell_player_is_neutral(uint32_t player) {
-    /* Mass Teleport accepts Neutral Hostile through "neutral" even on maps without a neutral slot row (#1710). */
+    /* Neutral Hostile answers it too on maps without a neutral slot row. Mass Teleport refuses it all the same. */
     return player == PLAYER_NEUTRAL_AGGRESSIVE || player == PLAYER_NEUTRAL_PASSIVE ||
         (player < MAX_PLAYERS && level.mapinfo && level.mapinfo->players[player].playerType == kPlayerTypeNeutral);
 }
@@ -3384,9 +3384,10 @@ static bool spell_issue_unit_target(spellOrder_t const *o) {
         if (Vector2_distance(&caster->s.origin2, &unit->s.origin2) > cast_range) return spell_issue_approach(&cast);
         return spell_cast_begin(&cast);
     }
-    if (!o->aimed && S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT &&
-        S_SpellTargetTypeForCode(spell, code) != SPELL_TARGET_UNIT_OR_POINT)
-        return false;
+    spellTargetType_t const type = S_SpellTargetTypeForCode(spell, code);
+    if (!o->aimed && type != SPELL_TARGET_UNIT && type != SPELL_TARGET_UNIT_OR_POINT) return false;
+    /* The caster itself is a place to such a spell: Mass Teleport on itself is a point order (mass-teleport-aims.j). */
+    if (type == SPELL_TARGET_UNIT_OR_POINT && unit == caster) return false;
     range = spell_unit_reach(spell, caster, unit, S_SpellRange(code, level));
     if (!spell_validate(NULL, caster, code, level, unit, 0.0f, NULL) ||
         !S_SpellAllowsTarget(code, caster, unit)) return false;

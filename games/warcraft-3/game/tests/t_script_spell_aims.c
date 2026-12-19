@@ -7,6 +7,7 @@
  * published the order behind the cast's own events. */
 
 #include "t_utils.h"
+#include "../units/script_order.h"
 
 #define SSA(a, b, c, d) MAKEFOURCC(a, b, c, d)
 #define SSA_GAP 300.0f    // world units; the widget from the caster, inside every Rng1 below

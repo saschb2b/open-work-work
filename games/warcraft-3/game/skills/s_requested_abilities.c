@@ -747,9 +747,10 @@ static bool mass_teleport_destination_valid(uint32_t code, edict_t *caster, edic
         return S_UnitIsTownHall(target) && !G_GetConstruction(target) && S_SpellIsFriend(caster, target);
     /* Retail 1.29.2: Mass Teleport / Staff of Teleportation never accepts flying destinations. */
     if (G_UnitTargetType(target) == TARG_AIR) return false;
-    /* Nor critters, shops and gold mines: Neutral Passive is refused where the same Footman of Neutral Hostile is
-     * taken. A click near a mine used to send the army there (spell-order-rest.j). */
-    if (target->s.player == PLAYER_NEUTRAL_PASSIVE) return false;
+    /* Nor a creep, a critter, a shop or a gold mine, though the list names `neutral`: alone, a neutral Footman is refused
+     * at a click, at a point and by order (mass-teleport-aims.j). #1710 read the opposite from a scene with an own unit
+     * near the creep, which was the destination. Ours sent the army to a creep or a mine near the click. */
+    if (target->s.player >= PLAYER_NEUTRAL_AGGRESSIVE) return false;
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC AHmt has no player/ally relationship tokens in targs, so retain
      * its retail friendly-destination rule explicitly. */

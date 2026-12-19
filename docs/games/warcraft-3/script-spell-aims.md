@@ -29,7 +29,7 @@ for each unit.
 | Spell | 1.29.2 |
 | --- | --- |
 | Kaboom! (`Asds`, `Asdg`) | A flyer, an invulnerable or dead unit, an item or a unit outside the list: the ground under it, which it does not follow. `Asdg` ordered on itself goes off at its own place; `Asds`, whose list names no side, takes itself as the target. It fires ENDCAST and no FINISH, as the caster died. With a unit standing on the place it walks round it, and after 2 s the order ends and the Goblin lives; here the order stays |
-| Mass Teleport | Refuses Neutral Passive units and flyers, and does not snap to them. Ordered on such a unit, or on an enemy, it looks for an own unit near that place |
+| Mass Teleport | No creep or other neutral unit, no enemy and no flyer is a destination. Ordered on one of them, or on the caster itself, it is a point order there and goes to the nearest own unit within 1000; with none it is refused ([destinations](mass-teleport-channel-cleanup.md)) |
 | Dark Conversion (`ANdc`) | Only a unit of race `commoner` (`DataA1`), any owner |
 | Dark Ritual (`AUdr`) | Only an own unit classified undead |
 | Devour | Level 5 (`DataA`) is the limit for creeps, naga and demons of every owner, not for a unit of the four playable races. Takes Neutral Passive. Needs the cargo hold `Advc` |
