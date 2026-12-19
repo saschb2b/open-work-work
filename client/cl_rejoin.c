@@ -107,6 +107,15 @@ static void CL_RejoinWrite(clRejoin_t const *entry, cstring_t skip) {
     }
 }
 
+/* PROTOTYPE (#2936): the running game's entry with the new host's address; false without a token for it. */
+bool CL_RejoinMoved(cstring_t host, clRejoin_t *out) {
+    if (!cl_rejoin.game[0] || !cl_rejoin.token[0]) return false;
+    snprintf(cl_rejoin.host, sizeof(cl_rejoin.host), "%s", host);
+    *out = cl_rejoin;
+    CL_RejoinStore(out);
+    return true;
+}
+
 void CL_RejoinStore(clRejoin_t const *entry) {
     if (CL_RejoinHexId(entry->game) && CL_RejoinHexId(entry->token)) CL_RejoinWrite(entry, entry->game);
 }

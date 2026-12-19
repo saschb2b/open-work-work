@@ -83,6 +83,16 @@ static void SV_SaveGame_f(void) {
     SV_SaveNamed(Cmd_Argv(1), false);
 }
 
+/* PROTOTYPE (#2936): hm_save <name> <count> writes the same multiplayer save <count> times to time it. */
+static void SV_HmSave_f(void) {
+    Com_ServerWorkerJoin();
+    for (int i = 0, n = Cmd_Argc() > 2 ? atoi(Cmd_Argv(2)) : 1; i < n && Cmd_Argc() > 1; i++) {
+        double const start = Com_MonotonicMilliseconds();
+        SV_SaveNamed(Cmd_Argv(1), true);
+        fprintf(stderr, "HM command: %s %.1f ms\n", Cmd_Argv(1), Com_MonotonicMilliseconds() - start);
+    }
+}
+
 #ifdef BZ_TESTS
 static char sv_named_save_steps[8];
 static bool sv_named_save_fail;
@@ -287,9 +297,13 @@ static bool SV_RestoreSaveFile(cstring_t path, cstring_t name, cstring_t map, ga
     if (!path || !map || !*map) return false;
     /* Q2 SpawnEntities then SV_CheckForSavegame: ClearWorld + ReadLevel before
      * reconnect/begin. JASS main() must run during SV_Map before ReadGame. */
+    double const hm_start = Com_MonotonicMilliseconds(); /* PROTOTYPE (#2936) */
     SV_Map(map);
     if (sv.state != ss_game) return false;
-    if (!ge || !ge->LoadGame || !ge->LoadGame(path)) {
+    double const hm_map = Com_MonotonicMilliseconds();
+    bool const loaded = ge && ge->LoadGame && ge->LoadGame(path);
+    fprintf(stderr, "HM load: ok=%d map=%.1f read=%.1f\n", loaded, hm_map - hm_start, Com_MonotonicMilliseconds() - hm_map);
+    if (!loaded) {
         fprintf(stderr, "load: failed to read %s; restoring map baseline\n", path);
         SV_Map(map);
         return false;
@@ -974,6 +988,8 @@ void SV_Init(void) {
     Cmd_AddCommand("lobby_prepare", SV_StartLobby_f);
     Cmd_AddCommand("lobby_start_local", SV_StartLobby_f);
     Cmd_AddCommand("save", SV_SaveGame_f);
+    Cmd_AddCommand("hm_save", SV_HmSave_f);
+    SV_HmAddCommands();
     SV_LobbyAddCommands();
 #endif
 }

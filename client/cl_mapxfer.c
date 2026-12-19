@@ -191,6 +191,8 @@ void CL_MapTransferFrame(void) {
     CL_XferFrame(&cl_savexfer, &cl_save_kind);
 }
 
+void CL_HmCopyArrived(void); /* PROTOTYPE (#2936), cl_main.c */
+
 /* A save piece ("savedata"): the offered save comes in; nothing shows, as 1.29.2's guest showed nothing. */
 static void CL_SaveTransferPiece(sizeBuf_t const *msg) {
     clXfer_t *x = &cl_savexfer;
@@ -214,6 +216,7 @@ static void CL_SaveTransferPiece(sizeBuf_t const *msg) {
         CL_MapXferCommand("saveready %08x", (unsigned)x->sum);
         if (x->replay) cl_received_replay = true;
         memset(x, 0, sizeof(*x));
+        CL_HmCopyArrived(); /* PROTOTYPE (#2936) */
         break;
     default:
         break;

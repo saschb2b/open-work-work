@@ -2551,6 +2551,22 @@ static void Com_LoadMultiplayerGame_f(void) {
     if (!SV_LoadMultiplayerGame(Cmd_Argv(1), lobby.map)) fprintf(stderr, "mpload: cannot load %s\n", Cmd_Argv(1));
 }
 
+/* PROTOTYPE (#2936): hm_takeover, the next host's side of a handover (server/sv_migrate.c, client/cl_main.c). */
+bool SV_HmLobby(cstring_t roster, PATHSTR map);
+void SV_HmTokens(cstring_t roster);
+cstring_t CL_HmRoster(void);
+static void Com_HmTakeover_f(void) {
+    static char roster[1024];
+    PATHSTR map;
+    snprintf(roster, sizeof(roster), "%s", CL_HmRoster()); /* leaving the old host clears the client's copy */
+    CL_UseLoopback();
+    if (!SV_HmLobby(roster, map)) { fprintf(stderr, "HM: cannot take the game over\n"); return; }
+    CL_SetGameplayBindings();
+    CL_BeginLoadingMap(map);
+    if (!SV_LoadMultiplayerGame("hm-handover", map)) { fprintf(stderr, "HM: cannot load the copy\n"); return; }
+    SV_HmTokens(roster);
+}
+
 /* Run the in-engine test registry and exit with the failure count.  Tests are
  * compiled into the game module only when it is built with -DBZ_TESTS; in a
  * production build the registry is empty and this reports zero tests. */
@@ -2577,6 +2593,7 @@ void Com_Init(int argc, cstring_t *argv) {
     Cmd_AddCommand("map", Com_Map_f);
     Cmd_AddCommand("load", Com_LoadGame_f);
     Cmd_AddCommand("mpload", Com_LoadMultiplayerGame_f);
+    Cmd_AddCommand("hm_takeover", Com_HmTakeover_f);
     Cmd_AddCommand("maps", Com_Maps_f);
     Cmd_AddCommand("path", Com_Path_f);
     Cmd_AddCommand("dir", Com_Dir_f);

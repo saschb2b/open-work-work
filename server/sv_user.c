@@ -230,6 +230,7 @@ ucmd_t ucmds[] = {
     { "mapready", SV_MapReady_f },
     { "mapprogress", SV_MapProgress_f },
     { "saveready", SV_SaveReady_f },
+    { "hm_ready", SV_HmReady_f },
     { "loading", SV_Loading_f },
     { NULL }
 };

@@ -2098,6 +2098,7 @@ void CL_Init(void) {
     Cmd_AddCommand("quit", CL_Quit_f);
     Cmd_AddCommand("disconnect", CL_Disconnect_f);
     Cmd_AddCommand("rejoin", CL_Rejoin_f);
+    Cmd_AddCommand("hm_follow", CL_HmFollow_f);
     Cmd_AddCommand("continue_loading", CL_ContinueLoading_f);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     Cmd_AddCommand("menu_restart", CL_MenuRestart_f);
@@ -2113,6 +2114,64 @@ void CL_Init(void) {
     scr_initialized = true;
     CL_MenuCommand(Cvar_String("cl_start_menu", "menu_main"));
     CL_StatisticsEvent(STATS_GAME);
+}
+
+/* PROTOTYPE (#2936): a guest's side of a handover. The next host keeps the roster and the copy, any other guest the
+ * address it must go to; "hm_takeover" (common.c) and "hm_follow" then run from the command buffer, outside the packet. */
+static struct {
+    char roster[1024]; /* "hm_roster ..." as the host sent it; empty on every other guest */
+    bool copy;         /* the save it belongs to is here */
+    char spare[64];    /* the standby's address after hm_standby; empty for none */
+    uint32_t until;    /* cl_realtime until which hm_follow keeps asking the new host; 0 outside a move */
+} cl_hm;
+bool CL_RejoinMoved(cstring_t host, clRejoin_t *out); /* cl_rejoin.c */
+
+cstring_t CL_HmRoster(void) { return cl_hm.roster; }
+
+static void CL_HmPacket(cstring_t text) {
+    char command[64], host[64];
+    fprintf(stderr, "HM t=%.1f guest: %.40s\n", Com_MonotonicMilliseconds(), text);
+    if (!strncmp(text, "hm_roster ", 10)) {
+        cl_hm.copy = false;
+        snprintf(cl_hm.roster, sizeof(cl_hm.roster), "%s", text);
+    } else if (!strncmp(text, "hm_go", 5)) {
+        Cbuf_AddText("hm_takeover\n");
+    } else if (sscanf(text, "hm_spare %63s", cl_hm.spare) == 1) {
+        return;
+    } else if (sscanf(text, "hm_moved %63s", host) == 1) {
+        snprintf(command, sizeof(command), "hm_follow %s\n", host);
+        Cbuf_AddText(command);
+    }
+}
+
+/* The next host holds the copy: it opens its server port, so connects that come while it loads wait there. */
+void CL_HmCopyArrived(void) {
+    if (!cl_hm.roster[0]) return;
+    cl_hm.copy = true;
+    NET_ConfigSource(NS_SERVER, true);
+    fprintf(stderr, "HM t=%.1f next host: has the copy\n", Com_MonotonicMilliseconds());
+    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+    SZ_Printf(&cls.netchan.message, "hm_ready %d", Cvar_Integer("game_port", PORT_SERVER));
+}
+
+static void CL_HmFollow_f(void) {
+    clRejoin_t entry;
+    if (Cmd_Argc() < 2 || !CL_RejoinMoved(Cmd_Argv(1), &entry)) return;
+    CL_DisconnectInternal("Moving to the new host.", false, false);
+    if (CL_ConnectRejoin(entry.host, PORT_SERVER, &entry)) cl_hm.until = cl_realtime + CL_LOADING_TIMEOUT_MSEC;
+}
+
+/* The host fell silent: the standby takes over from its copy, the others go to the standby. */
+static bool CL_HmHostLost(void) {
+    char command[96];
+    if (cl_hm.roster[0] && cl_hm.copy) snprintf(command, sizeof(command), "hm_takeover\n");
+    else if (cl_hm.spare[0]) snprintf(command, sizeof(command), "hm_follow %s\n", cl_hm.spare);
+    else return false;
+    fprintf(stderr, "HM t=%.1f guest: host lost, %s", Com_MonotonicMilliseconds(), command);
+    cl_hm.copy = false, cl_hm.spare[0] = '\0';
+    Cbuf_AddText(command);
+    cl_last_packet_time = cl_realtime; /* not a second time before the command ran */
+    return true;
 }
 
 void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
@@ -2152,6 +2211,10 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
         CL_RejoinFailed();
         Cvar_Set("cl_reject_reason", info && info[1] ? info + 1 : "The host refused the connection.");
         CL_Disconnect(Cvar_String("cl_reject_reason", ""), true);
+        return;
+    }
+    if (!strncmp(command, "hm_", 3)) {
+        if (cls.state >= ca_connected && NET_CompareAdr(from, &cls.netchan.remote_address)) CL_HmPacket(payload);
         return;
     }
     if (strcmp(command, "client_connect")) {
@@ -2930,7 +2993,8 @@ static bool CL_HostTimedOut(void) {
 }
 
 static void CL_CheckTimeout(void) {
-    if (CL_HostTimedOut()) CL_RejoinOffer(), CL_Disconnect("Connection to host timed out.", true);
+    if (!CL_HostTimedOut() || CL_HmHostLost()) return;
+    CL_RejoinOffer(), CL_Disconnect("Connection to host timed out.", true);
 }
 
 #ifdef BZ_TESTS
@@ -2994,7 +3058,8 @@ static void CL_SendConnectRequest(netadr_t address) {
  * than BZ_CLIENT_ZOMBIE_MSEC ago (a guest rejoining right after leaving). Loopback cannot lose it. */
 static void CL_ResendConnect(void) {
     if (cls.state != ca_connecting || cls.netchan.remote_address.type == NA_LOOPBACK) return;
-    if (cl_realtime - cl_connect_started > CL_TIMEOUT_MSEC) {
+    /* PROTOTYPE (#2936): the new host answers once it has loaded, which may take longer than an ordinary connect */
+    if (cl_realtime - cl_connect_started > CL_TIMEOUT_MSEC && cl_realtime >= cl_hm.until) {
         CL_RejoinFailed(), CL_RejoinOffer(); /* a LAN rejoin nobody answered keeps its token: Rejoin tries again */
         CL_Disconnect(cls.netchan.remote_address.type == NA_EOS ? "Internet host connection timed out." : "Connection to host timed out.", true);
     } else if (cl_realtime - cl_connect_retry >= 1000) {
