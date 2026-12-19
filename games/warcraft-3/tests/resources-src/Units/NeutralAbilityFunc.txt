@@ -13,6 +13,18 @@ Buttonpos=1,1
 Art=ReplaceableTextures\PassiveButtons\PASBTNGenericSpellImmunity.blp
 Buttonpos=1,2
 
+// Permanent Immolation: the Infernal's buff shows nothing on it, the Fire panda's a fire of its own at the chest.
+[BNpi]
+Targetart=
+Specialart=TestUI\Models\anim_oneshot.mdx
+Specialattach=head
+
+[Bpig]
+Targetart=TestUI\Models\anim_oneshot.mdx
+Targetattach=chest
+Specialart=TestUI\Models\anim_pulse.mdx
+Specialattach=chest
+
 // Silence uses ability EffectArt for the point burst and buff TargetArt for the overhead lock.
 [ANsi]
 EffectArt=TestUI\Models\anim_oneshot.mdx

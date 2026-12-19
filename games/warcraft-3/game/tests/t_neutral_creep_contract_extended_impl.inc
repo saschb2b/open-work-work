@@ -497,7 +497,7 @@ static void contract_extended(creepExtendedCase_t const *c) {
             abilityCall_t call = MAKE(abilityCall_t, .item = &item);
             T_ASSERT(item.ability && item.ability->proc == CAbilityImmolation);
             T_ASSERT(CAbilityImmolation(f.caster, A_UPDATE, &call));
-            T_ASSERT(S_UnitHasStatus(f.caster, FS_SLKKey("BEim")));
+            T_ASSERT(S_UnitHasStatus(f.caster, buff)); /* the one of its row (#3156) */
             level.time += 1000;
             T_ASSERT(CAbilityImmolation(f.caster, A_UPDATE, &call));
         } else {

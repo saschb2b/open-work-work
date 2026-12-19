@@ -197,6 +197,7 @@ inspection.
   water, [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shadows-and-rings-on-water);
   `shadow-strength.py`, `input-shadow-strength.j`, `input-shadow-anchor.j`, `input-shadow-trees.j`: how dark shadows are
   and which cells those of buildings and destructables cover, [ground-shadows.md](../../docs/games/warcraft-3/ground-shadows.md#measured-in-1292);
+  `no-shadow.py`, `input-no-shadow.j`: which units have no shadow, and an Ancient's while it uproots, the same page;
   `portrait-fade.py`, `portrait-fade.j`: the tint of invisible, melded, banished and other faded units and portraits,
   [unit-vertex-color.md](../../docs/games/warcraft-3/unit-vertex-color.md#faded-units-and-their-portraits);
   `model-versions.py`, `model-versions.j`: which model file each edition loads for unit types with versions,

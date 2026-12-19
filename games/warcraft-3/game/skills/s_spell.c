@@ -1465,7 +1465,7 @@ static spellTake_t spell_execute_no_target(edict_t *caster, uint32_t code, uint3
     return !source_item || executed ? SPELL_TOOK : SPELL_REFUSED;
 }
 
-/* A unit's own morph (Bear Form, Burrow, Stone Form, Storm Crow Form) keeps the unit's type until the morph ends,
+/* A unit's own morph (Bear Form, Burrow, Submerge, Stone Form, Storm Crow Form) keeps the unit's type until the morph ends,
  * where its ability turns it (A_MORPH_END). Fix (#1670): 1.29.2's units changed type 1.5 s (Bear Form, Burrow), 1.1 s
  * (stoneform) and 1.7 s (unravenform) after the order (unit-morphs.j, GetUnitTypeId read every 0.1 s); the engine
  * changed it at the order. The hero morphs above took effect at the order (#1382) and are not these. */
@@ -1474,8 +1474,13 @@ static bool spell_caster_morph(ability_t const *spell, uint32_t code) {
         (spell->proc == CAbilityMetamorphosis && G_AbilityCode(code) == MAKEFOURCC('A','b','r','f')));
 }
 
+static bool spell_submerge(ability_t const *spell) {
+    return spell->proc == CAbilitySubmergeMyrmidon || spell->proc == CAbilitySubmergeRoyalGuard ||
+        spell->proc == CAbilitySubmergeSnapDragon;
+}
+
 static bool spell_unit_morph(ability_t const *spell, uint32_t code) {
-    return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow ||
+    return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow || spell_submerge(spell) ||
         spell->proc == CAbilityRavenForm || spell_caster_morph(spell, code));
 }
 

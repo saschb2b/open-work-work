@@ -282,6 +282,7 @@ The effect fired at the order both ways; none of these waited the unit's `castpt
 |---|---|---|---|
 | `bearform`, `unbearform`, `burrow`, `unburrow` | `Dur` | 1.45 s | 1.5 s |
 | `corporealform`, `uncorporealform` | `Dur` | 0.7 s | 0.8 s |
+| `submerge`, `unsubmerge` (#3213, read every 0.05 s) | `Dur` | 0.6 to 0.7 s | 0.65 to 0.75 s |
 | `stoneform` (a landing) | `DataD` + `Dur` | 1.0 s | 1.1 s |
 | `unstoneform`, `ravenform` (takeoffs) | none | 0 | 0.1 s |
 | `unravenform` (a landing) | `DataD` + `Dur` | 1.6 s | 1.7 s |
@@ -289,7 +290,7 @@ The effect fired at the order both ways; none of these waited the unit's `castpt
 A landing is a flying form (`movetp` `fly`) turning into one that is not, a takeoff the reverse.
 `S_SpellMorphMs` (`s_spell.c`) gives these forms that time and no cast point. A takeoff casts at
 once (`spell_cast_now`). Their `A_EXECUTE` plays the morph clip and keeps the type; `spell_hold_end` sends `A_MORPH_END`
-and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `stone_form_execute`, `raven_form_turn`). A death
+and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `submerge_turn`, `stone_form_execute`, `raven_form_turn`). A death
 during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
 `A_EXECUTE`. The Crypt Fiend's 1.0 s clips end before its type changes, so each direction's clip end stands it in the
 form it is becoming. Bear Form and both [Spirit Walker forms](spirit-walker.md) turn on the timer clock after
