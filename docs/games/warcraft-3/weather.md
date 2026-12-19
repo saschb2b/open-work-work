@@ -490,8 +490,6 @@ change does not alter the datagram wire format, protocol version, or save state.
 The initial renderer intentionally does **not** guess behavior that was not
 confirmed strongly enough:
 
-- `useFog` is parsed but is not mapped to a new weather-specific fog policy;
-  the existing shared particle FOW behavior remains unchanged;
 - `long` is parsed but not yet used because its exact legacy emitter-extent
   transform is not verified;
 - `AmbientSound` is parsed but weather ambient audio is not yet wired through

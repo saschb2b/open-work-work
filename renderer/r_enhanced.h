@@ -281,9 +281,9 @@
 
 /* Enhanced light for alpha-blended particles (smoke, dust, blood): a quad has no normal, so the sun share depends on
  * where the sun is relative to the view, and a puff's opaque core gets less of it than its thin edge. Never above
- * the texture's own colour, so effects stay recognisable; additive and modulated ones stay emissive. */
+ * the texture's own colour, so effects stay recognisable; additive and modulated ones stay emissive. After
+ * BZ_ENHANCED_FOG_GLSL, which declares LIGHTING_ENHANCED. */
 #define BZ_ENHANCED_PARTICLE_GLSL \
-    BZ_LIGHTING_MODES_GLSL \
     BZ_ENHANCED_KNEE_GLSL \
     "const float ENH_PARTICLE_SUN = 0.7;\n" /* share of the sun a puff scatters to the eye from any side */ \
     "const float ENH_PARTICLE_FORWARD = 0.3;\n" /* extra share with the sun behind the puff (cos^2 lobe) */ \
