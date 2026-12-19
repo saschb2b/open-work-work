@@ -358,6 +358,7 @@ test-unity-shards:
 .PHONY: test-oww-retail
 test-oww-retail:
 	python3 tests/test_oww_retail.py
+	python3 tests/test_oww_retail_video.py
 
 # One input script drives our engine and retail (tools/oww_input.py), against a fake game, Clicker and ffmpeg.
 .PHONY: test-oww-input
