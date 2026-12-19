@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import oww  # noqa: E402
 
 PROTO = ROOT
-REL = PROTO / "build/release/bin" / ("openwarcraft3.exe" if os.name == "nt" else "openwarcraft3")
+BUILD = os.environ.get("HM_BUILD", "build/release")  # build/asan looks for memory errors; only a release build is timed
+REL = PROTO / BUILD / "bin" / ("openwarcraft3.exe" if os.name == "nt" else "openwarcraft3")
 RUNS = ROOT / "build/research/runs"
 
 
