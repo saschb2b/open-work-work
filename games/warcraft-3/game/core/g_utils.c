@@ -234,6 +234,8 @@ void G_RunDeferredFrees(void) {
             jass_runevents(level.vm);
             continue;
         }
+        if (level.vm && pending.script_removal && pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time &&
+            G_RemoveInventoryNow(pending.ent)) continue;
         /* G_FreeEdict retires the matching queue entry. A replaced edict must remain untouched. */
         if (pending.ent->inuse && pending.ent->spawn_time == pending.spawn_time) G_FreeEdict(pending.ent);
         else memmove(deferred_frees, deferred_frees + 1, --deferred_free_count * sizeof(*deferred_frees));

@@ -268,6 +268,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 Required Animation Names (`animProps`/`uani`), scripted idle variants, alternate forms, `AddUnitAnimationProperties`, tagged MDX sequence selection | [docs/games/warcraft-3/unit-animation-properties.md](games/warcraft-3/unit-animation-properties.md) |
 | WC3 resource-worker crowd routing and Human02 30-Peasant simulation | [docs/games/warcraft-3/worker-crowd-routing.md](games/warcraft-3/worker-crowd-routing.md) |
 | WC3 inventory, world-item lifecycle, item UI presentation | [docs/games/warcraft-3/inventory-and-items.md](games/warcraft-3/inventory-and-items.md) |
+| WC3 item hit points, death events, what a used-up or removed item reports, attack orders on items (1.29.2 measured) | [docs/games/warcraft-3/item-life.md](games/warcraft-3/item-life.md) |
 | WC3 item keys: which number pad key uses which slot, NumLock and Shift, no keys while the script holds control, measured 1.29.2 | [docs/games/warcraft-3/item-keys.md](games/warcraft-3/item-keys.md) |
 | WC3 custom maps' inventories past six slots: `OwwSetUnitInventorySize`, melee refusal, the 3-column HUD grid, saves | [docs/games/warcraft-3/inventory-size.md](games/warcraft-3/inventory-size.md) |
 | WC3 JASS `UnitUseItem*` natives, scripted and computer-player item use | [docs/games/warcraft-3/script-item-use.md](games/warcraft-3/script-item-use.md) |

@@ -3,6 +3,8 @@
  * tools/parity/probes/item-effects.j: GetItemCharges of a Tome of Strength (and the other tomes, all authored with
  * one use) reads 1 after a Hero picks it up, while UnitHasItem is false. Ours set the charges to 0 at the pickup, so a
  * pickup or use trigger read 0. tstr and AIsm are the stock 1.29.2 rows; only the model is a fixture placeholder.
+ * 1.29.2 reports such a pickup as a pickup and a drop with the tome's death between them, and no use
+ * (tools/parity/probes/item-death.j, #2988).
  */
 #ifdef BZ_TESTS
 #include "test.h"
@@ -43,20 +45,26 @@ TEST(wc3_tome_charges, a_used_up_tome_keeps_its_charge) {
         "  set tc_seen = tc_seen + 1\n"
         "  call BJassAssert(GetItemCharges(GetManipulatedItem()) == 1, \"the used-up tome keeps its charge\")\n"
         "endfunction\n"
+        "function TC_Use takes nothing returns nothing\n"
+        "  call BJassAssert(false, \"a tome taken reports no use\")\n"
+        "endfunction\n"
         "function TC_Pick takes nothing returns nothing\n"
         "  call BJassAssert(UnitAddItem(tc_hero, tc_tome), \"the Hero takes the tome\")\n"
         "  call BJassAssert(not UnitHasItem(tc_hero, tc_tome), \"it is used up\")\n"
         "endfunction\n"
         "function TC_Verify takes nothing returns nothing\n"
-        "  call BJassAssert(tc_seen == 2, \"pickup and use triggers ran \" + I2S(tc_seen) + \" times, not 2\")\n"
+        "  call BJassAssert(tc_seen == 2, \"pickup and drop triggers ran \" + I2S(tc_seen) + \" times, not 2\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
+        "  local trigger u = CreateTrigger()\n"
         "  set tc_hero = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
         "  set tc_tome = CreateItem('tstr', 64.0, 0.0)\n"
         "  call BJassAssert(GetItemCharges(tc_tome) == 1, \"a tome has one charge\")\n"
         "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_PICKUP_ITEM, null)\n"
-        "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_USE_ITEM, null)\n"
+        "  call TriggerRegisterPlayerUnitEvent(t, Player(0), ConvertPlayerUnitEvent(48), null)\n"
+        "  call TriggerRegisterPlayerUnitEvent(u, Player(0), EVENT_PLAYER_UNIT_USE_ITEM, null)\n"
+        "  call TriggerAddAction(u, function TC_Use)\n"
         "  call TriggerAddAction(t, function TC_Event)\n"
         "endfunction\n"));
     FOR_LOOP(i, globals.num_edicts)

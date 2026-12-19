@@ -12,7 +12,9 @@
 
 edict_t *G_ClickTarget(gameClient_t const *client, uint32_t number) {
     edict_t *ent = number < globals.num_edicts ? &globals.edicts[number] : NULL;
-    return ent && ent->inuse && G_SnapshotCanSeeEntity(client->ps.number, ent) ? ent : NULL;
+    if (!ent || !ent->inuse || !G_SnapshotCanSeeEntity(client->ps.number, ent)) return NULL;
+    /* 1.29.2 clicks the ground where a dead item lies (input-item-death.txt, #2988). */
+    return G_ItemIsDead(ent) ? NULL : ent;
 }
 
 bool G_ParseSelectClickPoint(uint32_t argc, cstring_t argv[], vec2_t *point, uint32_t *entity_argc) {

@@ -2041,6 +2041,8 @@ TEST(retail_item_effect, ankh_brings_the_hero_back_once_with_authored_life_and_m
                  G_QueuedEvent(i)->type != EVENT_PLAYER_UNIT_DEATH));
     /* The ankh is used up at death and goes away. */
     T_NULL(G_InventoryItem(f.hero, 0));
+    G_RunEvents();
+    G_RunConsumedItemFrees();
     T_ASSERT(!G_IsItem(ankh));
     re_run_reincarnation(died + 6900);
     T_ASSERT(M_IsDead(f.hero));
