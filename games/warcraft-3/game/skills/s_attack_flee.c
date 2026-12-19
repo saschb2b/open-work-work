@@ -14,5 +14,12 @@ bool S_AttackFleeHit(edict_t *unit, edict_t *attacker) {
         unit->orders->holding_position || S_SpellIsChanneling(unit) || S_SpellIsCasting(unit) ||
         S_UnitIsHiddenFromPlayer(attacker, unit->s.player) || !G_FowPlayerCanHoverEntity(unit->s.player, attacker))
         return false;
-    return G_BotFleeGuard(unit, attacker) || S_AttackHitBack(unit, attacker);
+    return G_BotFleeGuard(unit, attacker) || S_AttackHitBack(unit, attacker, G_UnitIsWorker(unit) ? "move" : "attack");
+}
+
+/* Fix (#3001): an idle worker fought back. 1.29.2's answers only another worker's hit and runs from any other as an
+ * unarmed unit does, but under a Move order (idle-worker-hit.j); from out of sight it is hit and stands. "Worker" is
+ * the class, so UnitAddType makes one on either side. On Hold Position it strikes back. */
+bool S_WorkerYields(edict_t const *unit, edict_t const *attacker) {
+    return G_UnitIsWorker(unit) && !G_UnitIsWorker(attacker) && unit->currentmove && unit->currentmove->think == ai_stand;
 }
