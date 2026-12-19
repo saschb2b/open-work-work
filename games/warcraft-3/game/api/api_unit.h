@@ -273,9 +273,8 @@ uint32_t ShowUnit(jass_t *j) {
         /* Visibility is authoritative for static footprint stamping. */
         if (whichUnit->s.flags & EF_BUILDING) CM_BakeStaticObstacles();
         if (whichUnit->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
-        /* Visibility is part of both Hero-shortcut and idle-worker eligibility.
-         * Rebuild only on a real transition; the shared hook cheaply rejects
-         * ordinary non-Hero/non-worker units. */
+        /* Visibility is part of idle-worker eligibility, not of a Hero's button, which 1.29.2 keeps (#3047).
+         * Rebuild only on a real transition. */
         G_InvalidateUnitShortcuts(G_GetPlayerClientByNumber(whichUnit->s.player));
     }
     return 0;

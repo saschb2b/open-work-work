@@ -1,0 +1,27 @@
+# The script of input-hero-given.j at 1024x768.
+wait 2
+move 900 400
+console s1; wait 1.0; shot h01
+console s2; wait 1.0; shot h02
+console s3; wait 1.0; shot h03
+console s4; wait 1.0; shot h04
+console s5; wait 1.0; shot h05
+console s6; wait 1.0; shot h06
+console s7; wait 1.0; shot h07
+console s8; wait 1.0; shot h08
+console s9; wait 1.0; shot h09
+console s10; wait 1.0; shot h10
+console s11; wait 1.0; shot h11
+console s12; wait 1.0; shot h12
+console s13; wait 1.0; shot h13
+console s14; wait 1.0; shot h14
+console s15; wait 1.0; shot h15
+console s16; wait 1.0; shot h16
+console s17; wait 1.0; shot h17
+console s18; wait 1.0; shot h18
+console s19; wait 1.0; shot h19
+console s20; wait 1.0; shot h20
+console s21; wait 1.0; shot h21
+console s22; wait 1.0; shot h22
+console s23; wait 1.0; shot h23
+console s24; wait 1.0; shot h24
