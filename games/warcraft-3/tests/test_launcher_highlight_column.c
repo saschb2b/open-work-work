@@ -12,9 +12,10 @@
 enum { HC_SHORT = 500, HC_LONGER = 605, HC_WHOLE = 900 };
 
 static cstring_t hc_want; /* whether the column shows: "UP NEXT" or nothing */
+static char hc_title[32]; /* each check's own release title: the one before shows until the updater's thread answers */
 
 static void hc_step(void) {
-    if (!LT_Find("Two stories")) return;
+    if (!LT_Find(hc_title)) return;
     T_ASSERT(LT_DrawnPart("word word"));
     T_ASSERT(!LT_DrawnPart("word..."));
     T_EQ(LT_Find("UP NEXT") != NULL, hc_want != NULL);
@@ -32,7 +33,8 @@ static void hc_check(uint32_t chars, cstring_t want) {
     FILE *f = fopen(path, "wb");
     T_NOT_NULL(f);
     if (!f) return;
-    fputs("{\"tag\":\"v1.2.3\",\"title\":\"Two stories\",\"entries\":[\"First\",\"Second\"],\"details\":[\"", f);
+    snprintf(hc_title, sizeof(hc_title), "Two stories, %u", chars);
+    fprintf(f, "{\"tag\":\"v1.2.3\",\"title\":\"%s\",\"entries\":[\"First\",\"Second\"],\"details\":[\"", hc_title);
     for (uint32_t i = 0; i + 5 <= chars; i += 5) fputs(i ? " word" : "word", f);
     fputs("\",\"Short.\"]}", f);
     fclose(f);
