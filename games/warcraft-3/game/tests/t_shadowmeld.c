@@ -375,7 +375,8 @@ TEST(wc3_shadowmeld, owner_fade_follows_the_night_counter_both_ways) {
     shadowmeld_done(&fix);
 }
 
-TEST(wc3_shadowmeld, owner_ghost_alpha_multiplies_authored_vertex_alpha) {
+/* 1.29.2 draws a melded unit in the script's RGB at half, whatever alpha the script gave (tint-order.j, #2989). */
+TEST(wc3_shadowmeld, owner_ghost_alpha_replaces_a_scripts_alpha) {
     shadowmeldFix_t fix;
     edict_t *clent;
     color32_t color;
@@ -393,7 +394,7 @@ TEST(wc3_shadowmeld, owner_ghost_alpha_multiplies_authored_vertex_alpha) {
 
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
     T_EQ(color.r, 210); T_EQ(color.g, 180); T_EQ(color.b, 150);
-    T_EQ(color.a, 100); /* round(200 * 0.5) */
+    T_EQ(color.a, 128); /* round(255 * 0.5) */
     T_EQ(fix.unit->vertex_color.a, 200); /* presentation did not mutate authority */
 
     shadowmeld_done(&fix);
@@ -435,13 +436,13 @@ TEST(wc3_shadowmeld, persistent_invisibility_uses_owner_ghost_alpha) {
     G_InitVisibility(fix.unit);
     fix.unit->vision->reveal_until = 0;
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
-    T_EQ(color.a, 100); /* round(200 * 0.5) (#2335) */
+    T_EQ(color.a, 128); /* round(255 * 0.5), not the script's 200 (#2989) */
 
     fix.unit->runtime.flags &= ~UNIT_BALANCE_PERMANENT_INVISIBLE;
     T_ASSERT(S_AbilityMessage(fix.unit, A_ENABLE, &call));
     T_ASSERT(S_GhostActive(fix.unit));
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));
-    T_EQ(color.a, 100); /* round(200 * 0.5) (#2335) */
+    T_EQ(color.a, 128); /* round(255 * 0.5), not the script's 200 (#2989) */
 
     T_ASSERT(S_AbilityMessage(fix.unit, A_DISABLE, &call));
     T_ASSERT(shadowmeld_datagram_tint(clent, fix.unit->s.number, &color));

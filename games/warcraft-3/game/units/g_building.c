@@ -1431,8 +1431,7 @@ bool G_TryStartBuildingUpgrade(buildingUpgradeStartParams_t const *params) {
                            .duration = (float)MAX(0, target->buildTime), .started = G_Time() };
     G_SetUnitFoodUsed(building, MAX(0, target->foodUsed));
     G_AddPlayerTechInProgress(client, unit_id, 1);
-    building->aiflags |= AI_HOLD_FRAME;
-    G_UpdateBuildingUpgradeAnimation(building);
+    G_BeginBuildingUpgradeLook(building);
     G_PublishEvent(building, EVENT_PLAYER_UNIT_UPGRADE_START);
     G_PublishEvent(building, EVENT_UNIT_UPGRADE_START);
     if (!params->quiet) G_RefreshBuildingUpgradeUI(building->s.player);

@@ -4314,7 +4314,8 @@ TEST(wc3_api, authored_white_unit_ui_tint_clears_previous_color) {
     T_EQ(unit.vertex_color.b, 255); T_EQ(unit.vertex_color.a, 255);
 }
 
-TEST(wc3_api, explicit_vertex_color_override_survives_authored_rebind) {
+/* tint-morph.j (#2989): the RGB lasts through one change of type, the alpha through none. */
+TEST(wc3_api, explicit_vertex_color_override_survives_one_authored_rebind) {
     UnitUI_t ui = { .tintRed = 255, .tintGreen = 255, .tintBlue = 255 };
     edict_t unit = {
         .data.UnitUI = &ui,
@@ -4324,9 +4325,10 @@ TEST(wc3_api, explicit_vertex_color_override_survives_authored_rebind) {
 
     G_InitializeUnitVertexColor(&unit);
     T_ASSERT(G_UnitHasFlag(&unit, UNIT_FLAG_VERTEX_COLOR_SET));
-    T_ASSERT(G_UnitHasFlag(&unit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET));
     T_EQ(unit.vertex_color.r, 17); T_EQ(unit.vertex_color.g, 34);
-    T_EQ(unit.vertex_color.b, 51); T_EQ(unit.vertex_color.a, 68);
+    T_EQ(unit.vertex_color.b, 51); T_EQ(unit.vertex_color.a, 255);
+    G_InitializeUnitVertexColor(&unit);
+    T_ASSERT(!G_UnitHasFlag(&unit, UNIT_FLAG_VERTEX_COLOR_SET | UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET));
 }
 
 
