@@ -270,8 +270,31 @@ it stood on its line.
 A follow of a building is over on arrival: in 1.29.2 (`tools/parity/probes/follow-building.j`, #3004) the order of a
 Footman given `move` or `smart` at an own Farm, an own Barracks, an enemy Farm and a Goblin Merchant read 0 as soon as
 it stood, while one given `move` at a Footman kept it. `ai_follow_walk` now ends it there (`wc3_rally`, `wc3_unit`,
-`wc3_player_move_orders.a_move_at_a_building_*`). Open: 1.29.2's stood about 40 closer (121 from a Farm's centre and
-168 from a Barracks') than `StructureFollowRange` (100) from the footprint gives (162, 206).
+`wc3_player_move_orders.a_move_at_a_building_*`).
+
+It walks straight at the building and stops (`follow-building-stop.j`, #3009) where the two collision circles touch,
+the building's being its authored UnitBalance collision, or beside its blocked footprint where that keeps the unit
+farther off: in the pathing cell from which its square of cells lies against the footprint, as a melee attack and a
+sale reach it. MiscData `StructureFollowRange` changes nothing: 100 and an imported 200 gave the same 25 rows. Ours
+stopped that far from the footprint and walked round to another side of a large one.
+
+| Unit, building (collisions) | From the west | 1.29.2 | Ours before | Ours |
+|---|---|---|---|---|
+| Footman, Farm (31 + 72 = 103) | circles | 98 to 102 | 158 to 172 | 95 to 103 |
+| Footman, Barracks (31 + 144 = 175) | circles | 172 | 233 to 241 | 168 to 173 |
+| Footman, Goblin Merchant (31 + 50 = 81) | footprint (128) | 156 | 241 | 152 |
+| Footman, Town Hall (31 + 176 = 207) | footprint (192) | 220 | 333 | 219 |
+| Knight, Barracks (32 + 144 = 176) | footprint, 3x3 cells | 192 | 274 | 187 |
+| Peasant, Farm (16 + 72 = 88) | footprint (64) | 94 | 161 | 93 |
+| Gryphon Rider, Farm (8 + 72 = 80) | footprint, though it flies | 93 | 152 | 88 |
+
+Both stop on a movement update, up to 8 units past the line for a Footman. At a corner 1.29.2 goes on to the middle of
+the last cell (211 from a Barracks on the diagonal), ours stops in that cell (219). 1.29.2 also aims 16 east and north
+of the centre, the middle of a pathing cell, which ours does not. Of twelve Footmen given `move` at one Farm,
+those without room beside it end their order standing behind the others, within 5 to 8 s in both
+(`follow-building-crowd.j`). Open: `GroupTargetOrder(g, "smart", building)` answers false in 1.29.2 and moves nobody,
+ours walks. `follow_building` (`skills/s_move.c`) shares the
+walk of a sale (`S_MoveToPawnRange`, #2259). Test: `wc3_follow_building.*`.
 
 An enemy follows the same distance rule (#1626). In two 1.29.2 runs of `follow-enemy.j`, an armed Footman
 given Move and one without Aatk given Smart both stopped 163 from a Footman initially 268 away, 358 on
