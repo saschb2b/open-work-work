@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 296 (browser 156) saves what [`TownThreatened`](ai-town-threatened.md) answers for: the attacker, how
+long the answer still holds, when `CreateCaptains` ran, and whether `SetMeleeAI` and `StopGathering` did. Regression:
+`wc3_town_threatened.survives_a_save`.
+
 Version 295 (browser 155) adds `level.group_ids` and each unit's `group_id`, the
 [ids groups sort units by](group-member-order.md) (#2035).
 

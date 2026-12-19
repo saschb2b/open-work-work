@@ -2055,66 +2055,6 @@ TEST(wc3_bot, is_towered_requires_nearby_base_and_attack_capable_defending_build
     (void)hall;
 }
 
-TEST(wc3_bot, town_threatened_tracks_active_hostile_attacks_on_any_owned_unit) {
-    player_t *player = &game.clients[2].ps;
-    edict_t *unit, *building, *enemy, *friendly;
-
-    reset_entities();
-    InitUnitData();
-    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
-    building = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 64, 0);
-    enemy = alloc_test_unit(MAKEFOURCC('o','g','r','u'), 128, 0);
-    friendly = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 192, 0);
-    unit->s.player = building->s.player = friendly->s.player = 2;
-    enemy->s.player = 1;
-    unit->svflags |= SVF_MONSTER;
-    building->svflags |= SVF_MONSTER;
-    building->s.flags |= EF_BUILDING;
-    enemy->svflags |= SVF_MONSTER;
-    friendly->svflags |= SVF_MONSTER;
-    enemy->stand = friendly->stand = unit_stand;
-    unit->data.UnitWeapons = enemy->data.UnitWeapons = friendly->data.UnitWeapons = NULL;
-    unit->targtype = building->targtype = TARG_GROUND;
-    enemy->unit_state->attack1.type = ATK_NORMAL;
-    enemy->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_STRUCTURE;
-    enemy->targtype = TARG_GROUND;
-    enemy->data.UnitWeapons = &(UnitWeapons_t const){ .attacksEnabled = 1 };
-    G_SetPlayerAlliance(&game.clients[1].ps, player, ALLIANCE_PASSIVE, false);
-    G_SetPlayerAlliance(player, &game.clients[1].ps, ALLIANCE_PASSIVE, false);
-    ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeComputer;
-    ((mapInfo_t *)level.mapinfo)->players[2].playerType = kPlayerTypeHuman;
-
-    T_ASSERT(!G_BotTownThreatened(player));
-    order_attack(enemy, unit);
-    T_ASSERT(S_AttackCanTarget(enemy, unit));
-    T_ASSERT(enemy->currentmove && enemy->currentmove->proc == CAbilityAttack);
-    T_EQ(enemy->goalentity, unit);
-    T_ASSERT(G_BotTownThreatened(player));
-    order_stop(enemy);
-    T_ASSERT(!G_BotTownThreatened(player));
-
-    order_attack(enemy, building);
-    T_ASSERT(G_BotTownThreatened(player));
-    order_stop(enemy);
-
-    /* Friendly force-fire may install attack behavior, but it is not a hostile threat. */
-    order_attack(friendly, unit);
-    T_ASSERT(!G_BotTownThreatened(player));
-}
-
-TEST(wc3_bot, town_threatened_ignores_owned_units_attacking_outward) {
-    player_t *player = &game.clients[2].ps;
-    edict_t *owned, *enemy;
-
-    reset_entities();
-    InitUnitData();
-    owned = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
-    enemy = alloc_test_unit(MAKEFOURCC('o','g','r','u'), 96, 0);
-    owned->s.player = 2; enemy->s.player = 1;
-    order_attack(owned, enemy);
-    T_ASSERT(!G_BotTownThreatened(player));
-}
-
 TEST(wc3_bot, convert_units_rejects_missing_conversion_ability) {
     player_t *player = &game.clients[2].ps;
     edict_t *source;

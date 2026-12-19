@@ -2,6 +2,7 @@
 #define api_ai_h
 
 #include "../skills/s_skills.h"
+#include "../ai/bot_threat.h"
 
 /* Blizzard AI traces use %d substitution, but the script string must never become a C format string. */
 void BotDisplayFormat(string_t dst, size_t size, cstring_t format, int32_t const *values, uint32_t count) {
@@ -431,8 +432,8 @@ static uint32_t BotSetFlag(jass_t *j, botFlag_t flag) {
     return 0;
 }
 
-uint32_t SetCampaignAI(jass_t *j) { bot_t *bot = BotState(j); if (bot) bot->mode = BOT_CAMPAIGN; return 0; }
-uint32_t SetMeleeAI(jass_t *j) { bot_t *bot = BotState(j); if (bot) bot->mode = BOT_MELEE; return 0; }
+uint32_t SetCampaignAI(jass_t *j) { bot_t *bot = BotState(j); if (bot) bot->mode = BOT_CAMPAIGN, bot->threat.melee = false; return 0; }
+uint32_t SetMeleeAI(jass_t *j) { bot_t *bot = BotState(j); if (bot) bot->mode = BOT_MELEE, bot->threat.melee = true; return 0; }
 uint32_t SetHeroLevels(jass_t *j) { bot_t *bot = BotState(j); if (bot) bot->hero_levels = jass_checkcode(j, 1); return 0; }
 uint32_t SetTargetHeroes(jass_t *j) { return BotSetFlag(j, BOT_TARGET_HEROES); }
 uint32_t SetPeonsRepair(jass_t *j) { return BotSetFlag(j, BOT_PEONS_REPAIR); }

@@ -201,8 +201,10 @@ void G_BotSendHome(edict_t *unit) {
     if (G_UnitIsStructure(unit) || !G_BotNewWorkerJob(unit, &job)) G_PublishGuardOrders(unit);
     else G_BotWorkerOrders(unit, job);
     if (G_BotSpawnGuard(unit)) unit->orders->creep_guard_origin = unit->s.origin2;
-    if (!(captain = G_BotHomeCaptain(unit)) || G_UnitIsStructure(unit)) return;
+    if (!level.bots[unit->s.player].vm || G_UnitIsStructure(unit)) return;
+    /* A computer without a home leads its new units too: TownThreatened tells them from the town (#2908). */
     if (!G_UnitIsWorker(unit)) G_BotTrackHome(unit);
+    if (!(captain = G_BotHomeCaptain(unit))) return;
     weapon = unit->unit_state->attack1.weapon;
     if (S_HarvestGathers(unit, RETURN_RESOURCE_GOLD) || weapon == WPN_ARTILLERY || weapon == WPN_ALINE) return;
     G_BotWalkHome(unit, captain);

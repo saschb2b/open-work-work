@@ -536,23 +536,10 @@ leaves fighting units alone are not visible in the scripts.
 
 ### Threatened Town Query
 
-`TownThreatened()` reports whether any live unit or building owned by the invoking AI is currently the target of a live
-hostile unit's active Warcraft attack behavior. The name is misleading: retail-facing `common.ai` documentation records
-that the native covers any owned unit/building, and stock melee AI uses it as a global defense gate before launching
-attacks and while refreshing `AttackMoveKill` pursuit. Open Work Work therefore does not invent a town radius, base
-classifier, or recent-damage timer.
-
-`BZ_COMPAT_GUESS`: retail documentation establishes the broad "any owned unit/building is being attacked" condition,
-but not whether the engine latches that state briefly after an attack order or damage event ends. Open Work Work currently
-uses the live attack-order state itself; keep that timing choice local to `G_BotTownThreatened` if direct retail capture
-later establishes a persistence window. A Footman Frenzy game says the condition is much too wide
-([#2908](https://github.com/saschb2b/open-work-work/issues/2908)).
-
-The query requires the attacker to be executing `CAbilityAttack`, to have a live owned monster/building as its current
-goal, and to be hostile under the ordinary WC3 alliance/targeting rules. Attack-move waypoints, friendly force-fire,
-spell/DoT damage, stale combat links, and an owned unit merely fighting an enemy do not make the town threatened unless
-an enemy is actively attacking an owned unit. This keeps `TownThreatened` a read-only AI query; it does not form the
-defense captain or issue any orders.
+`TownThreatened()` is true for up to 4 s after an enemy's hit on the computer's buildings or workers, or on its army near
+one of them. Stock melee AI uses it as a defense gate before launching attacks and while refreshing
+`AttackMoveKill` pursuit. What counts, how near and how long is measured in
+[When A Computer's Town Is Threatened](ai-town-threatened.md).
 
 ### Towered Target Query
 
