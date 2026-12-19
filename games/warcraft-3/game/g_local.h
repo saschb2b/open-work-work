@@ -3231,7 +3231,7 @@ typedef struct startLocationPriorities_s {
 
 typedef struct {
     float default_distance, maximum_distance;
-    bool valid, initialized;
+    bool valid, initialized, scripted; /* scripted: the script set the camera's distance (G_CameraDistanceScripted) */
 } clientCameraPreference_t;
 
 /* Pause Game in a multiplayer game's menu (g_pause.c, issue #554): who holds the pause, the pauses each player has
