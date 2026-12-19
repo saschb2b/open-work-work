@@ -53,7 +53,7 @@ void S_CollectFrameRegen(edict_t *ent) {
     if (!ent->unit_state || ent->health.value >= ent->health.max_value || ent->health.value <= 0) return;
     heroabilitystatus_t const *stun = unit_findstatus(ent, MAKEFOURCC('B','s','t','u'));
     if ((stun && stun->source_ability && G_AbilityCode(stun->source_ability) == MAKEFOURCC('A','U','i','n')) ||
-        S_RegenGridHasBuff(ent, MAKEFOURCC('B','o','a','r')))
+        S_RegenGridHasBuff(ent, MAKEFOURCC('B','o','a','r')) || S_TranquilityRegen(ent) > 0.0f)
         track_regen(ent, G_HealthRegenRate(ent));
 }
 
@@ -63,6 +63,12 @@ void S_StartWardRegen(edict_t *ent, float previous) {
     if (!S_FrameRegenPaid(ent) && previous > 0)
         G_AddHealth(ent, previous * (FRAMETIME - (G_Time() - S_CastTime())) / 1000.0f);
     track_regen(ent, rate);
+}
+
+/* A source that ends between two frames: the rest of this one pays what is left. The unit stays on the list, so a rate
+ * of nothing is the smallest above it. */
+void S_EndFrameRegen(edict_t *ent) {
+    if (S_FrameRegenPaid(ent)) regen_step(ent)->rate = MAX(G_HealthRegenRate(ent), FLT_MIN);
 }
 
 void S_AdvanceFrameRegen(uint64_t ticks) {

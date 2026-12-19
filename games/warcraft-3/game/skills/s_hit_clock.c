@@ -21,10 +21,15 @@ static int hit_compare(void const *a, void const *b) {
     return (int)x->index - (int)y->index;
 }
 
+/* Thinkers whose next step is due at freetime. #1791: a chain's 250 ms strikes can fall between two script callbacks in
+ * this frame, as can a Tranquility's beats and its end (#3129). */
+static bool thinks_at_freetime(edict_t const *ent) {
+    return ent->think == chain_lightning_think || ent->think == S_ChannelPulseThink || ent->think == tranquility_think ||
+        (ent->think == impale_wave_think && ent->class_id == IMPALE_ECHO_ID);
+}
+
 static bool hit_deadline(edict_t *ent, uint64_t *remaining) {
-    /* #1791: a chain's 250 ms strikes can fall between two script callbacks in this frame. */
-    if (ent->think == chain_lightning_think || ent->think == S_ChannelPulseThink ||
-        (ent->think == impale_wave_think && ent->class_id == IMPALE_ECHO_ID)) {
+    if (thinks_at_freetime(ent)) {
         uint32_t const left = G_Time() - ent->freetime;
         if (left >= FRAMETIME) return false;
         *remaining = left * TIMER_TICKS_PER_MS;
@@ -71,8 +76,8 @@ void S_CollectFrameHits(void) {
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_PULSE);
         else if (S_WardDeadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_WARD);
-        if (!ent->currentmove && ent->think != S_SpellTargetApproachThink && ent->think != impale_wave_think &&
-            ent->think != morph_end && ent->think != chain_lightning_think && ent->think != S_ChannelPulseThink) continue;
+        if (!ent->currentmove && ent->think != S_SpellTargetApproachThink && ent->think != morph_end &&
+            !thinks_at_freetime(ent)) continue;
         if (hit_deadline(ent, &left))
             frame_hits[hit_count++] = MAKE(frameHit_t, (uint32_t)(ent - globals.edicts), ent->serial, left, HIT_MOVE);
     }
@@ -139,9 +144,7 @@ void S_RunFrameHit(void) {
     }
     if (!hit_deadline(ent, &left) || left != hit.remaining || G_IsDeferredFree(ent->goalentity)) return;
     if (ent->currentmove && ent->currentmove->proc == CAbilityBattlestations) ent->currentmove->think(ent);
-    else if (ent->think == chain_lightning_think) chain_lightning_think(ent);
-    else if (ent->think == S_ChannelPulseThink) S_ChannelPulseThink(ent);
-    else if (ent->think == impale_wave_think) impale_wave_think(ent);
+    else if (thinks_at_freetime(ent)) ent->think(ent);
     else if (ent->think == S_SpellTargetApproachThink) S_SpellTargetApproachThink(ent);
     else if (ent->think == morph_end) {
         bool const effect = !ent->freetime;

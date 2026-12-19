@@ -680,7 +680,8 @@ static bool spell_pierces_immunity(uint32_t code, ability_t const *ability, edic
         CAbilityInferno, CAbilityTornado, CAbilityTornadoSpin, CAbilityTornadoDamage, CAbilityStampede,
         CAbilitySelfDestruct, /* physical: 1.29.2's Kaboom! took 212 off a Spell Breaker (#2915) */
     };
-    static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave };
+    static abilityProc_t const heals[] = { CAbilityHeal, CAbilityHolyBolt, CAbilityRejuvination, CAbilityHealingWave,
+                                           CAbilityTranquility /* a Faerie Dragon (tranquility-area.j, #3129) */ };
     if (!ability) return false;
     /* Unsummon's own Buns makes the building immune; a second Unsummon there is refused as such, not as immune (#2837). */
     if (ability->proc == CAbilityUnsummon && G_BuildingIsUnsummoning(target)) return true;

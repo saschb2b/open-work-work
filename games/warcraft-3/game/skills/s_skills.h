@@ -615,6 +615,7 @@ bool S_RegenerationAuraUpdateDue(edict_t *unit);
 float S_BrillianceManaRegen(edict_t *unit);
 float S_DevotionArmorBonus(edict_t *unit);
 float S_UnholyHealthRegen(edict_t *unit);
+float S_TranquilityRegen(edict_t const *unit); /* life a second from a Tranquility the unit stands in */
 float S_UnitAbilityLifeRegen(edict_t *ent); /* life a second from ent's own abilities (A_LIFE_REGEN) */
 float S_UnitAbilityArmor(edict_t *ent);
 float S_UnholyMoveBonus(edict_t *unit);

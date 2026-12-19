@@ -34,6 +34,7 @@ void S_BlightFrameStep(edict_t *ent);
 bool S_WardDeadline(edict_t *source, uint64_t *remaining);
 void S_WardCheck(edict_t *source);
 void S_StartWardRegen(edict_t *ent, float previous);
+void S_EndFrameRegen(edict_t *ent);
 edict_t *SP_SpawnAtCastTime(uint32_t id, uint32_t player, vec2_t const *loc);
 
 #endif
