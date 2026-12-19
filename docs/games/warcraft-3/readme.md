@@ -132,6 +132,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Team Colors](team-colors.md)
 - [Shift Order Queue](order-queue.md)
 - [Event filters and units in range](event-filters.md): which events ask the filter of their registration and with which unit, and when `TriggerRegisterUnitInRange` finds a unit
+- [Order of region events](region-event-order.md): which enter and leave filters and actions come first where regions overlap and when several units cross
 - [Transport script orders](transport-script-orders.md): a script's `load` and `unload` on a Zeppelin, measured in 1.29.2
 - [Load events and alliance changes](load-events.md): who hears that a unit is taken by a transport, Burrow, mine or Kodo, and the alliance change event
 - [Attack reaction delay](attack-reaction-delay.md): the random `ReactionDelay` wait before an Attack order walks,
@@ -282,6 +283,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Where CreateUnit puts a structure](create-structure-snap.md) — the 64-grid snap and the ring search off blocked ground, measured in 1.29.2.
 - [Where CreateUnit puts a unit next to units](unit-placement-cells.md) — squares of pathing cells, collision 0, Ghost and Locust, measured in 1.29.2.
 - [Where a trained or sold unit leaves its building](unit-exit-spot.md) — the 32-unit ring walk past each pathing texture, measured in 1.29.2.
+- [Where a summoned unit stands](summon-spots.md) — ahead of its caster, the illusion beside its target, the split Brewmaster, measured in 1.29.2.
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 

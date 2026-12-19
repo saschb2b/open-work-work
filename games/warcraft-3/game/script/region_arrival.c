@@ -11,45 +11,14 @@
  * SP_SpawnAtLocation marks each new unit ARRIVAL_ENTER. Whoever tells of it calls G_UnitEnteredWorld first;
  * G_RunEntities does it for the rest, in the frame the unit was made. */
 
-/* gameEvent_t.value of a new unit's enter event until events_drain has moved it behind the other queued events. */
-#define ENTER_ARRIVED 1
-
 /* Retail CreateUnit evaluates matching EVENT_GAME_ENTER_REGION filters before returning so UnitIndexer-style
- * scripts set GetUnitUserData(u) immediately, and queues the triggers that pass. Setting old_origin here
- * prevents G_RunEntities from replaying the crossing. */
+ * scripts set GetUnitUserData(u) immediately, and queues the triggers that pass (#1275, probe create-unit-enter.j).
+ * Setting old_origin here prevents G_RunEntities from replaying the crossing. */
 void G_UnitEnteredWorldNow(edict_t *ent) {
-    uint32_t registry_high_water, spawn_time;
     if (!ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) return;
     ent->old_origin = ent->s.origin2;
     ent->arrival = ARRIVAL_NONE;
-    if (!level.vm) return;
-    registry_high_water = G_EventRegistryHighWater();
-    spawn_time = ent->spawn_time;
-    for (uint32_t word = 0; word < (registry_high_water + 63) / 64; ++word) {
-        uint64_t touch_events = level.events.touch_trigger_mask[word];
-        while (touch_events) {
-            uint32_t const event_index = word * 64 + (uint32_t)__builtin_ctzll(touch_events);
-            event_t *evt = &level.events.handlers[event_index];
-            handle_t event_handle, region_handle;
-            region_t *region;
-            touch_events &= touch_events - 1;
-            if (!evt->inuse || evt->type != EVENT_GAME_ENTER_REGION) continue;
-            event_handle = G_EventHandle(evt);
-            region_handle = evt->region;
-            region = G_RegionFromHandle(evt->region);
-            if (region && G_RegionContains(region, &ent->s.origin2) &&
-                jass_evaluateeventfilter(level.vm, evt->filter, &MAKE(jassEventFilter_t, .unit = ent)) &&
-                ent->inuse && ent->spawn_time == spawn_time && !G_IsDeferredFree(ent) &&
-                G_EventFromHandle(event_handle) == evt && evt->region == region_handle)
-            {
-                /* Only the filter runs inside CreateUnit; 1.29.2 runs the trigger's condition and actions on the
-                 * event pass after the script (#1275, probe create-unit-enter.j). They ran here before. */
-                gameEvent_t *queued = G_PublishEventWithValue(ent, EVENT_GAME_ENTER_REGION, NULL, ENTER_ARRIVED);
-                if (queued) queued->responseTo = evt;
-            }
-            if (!ent->inuse || ent->spawn_time != spawn_time || G_IsDeferredFree(ent)) return;
-        }
-    }
+    if (level.vm) G_TouchRegions(ent, NULL);
 }
 
 /* Reports a new unit once, from the place that tells of it. A unit that was in play already (a raised corpse, which
@@ -61,39 +30,63 @@ void G_UnitEnteredWorld(edict_t *ent) {
 /* A move made outside the entity pass: evaluate its crossings, then make the new place the next baseline. */
 void G_UnitCrossed(edict_t *ent, vec2_t const *old_position) {
     ent->old_origin = *old_position;
-    G_TouchTriggers(ent, NULL);
+    G_TouchRegions(ent, &ent->old_origin);
     ent->old_origin = ent->s.origin2;
 }
 
-static bool enter_is_arrival(gameEvent_t const *evt) {
-    return evt->type == EVENT_GAME_ENTER_REGION && evt->value == ENTER_ARRIVED && evt->responseTo;
+/* A queued region event with its place in the queue, for grouping the events of one registration. */
+typedef struct {
+    gameEvent_t event;
+    uint32_t ordinal, group; /* group: the ordinal of the registration's first event */
+} regionEvent_t;
+
+static bool event_is_new_region(gameEvent_t const *evt) {
+    return (evt->type == EVENT_GAME_ENTER_REGION || evt->type == EVENT_GAME_LEAVE_REGION) &&
+        evt->value == REGION_EVENT_NEW && evt->responseTo;
 }
 
-/* The event pass reached a new unit's enter event. Moves it and every other one in the queue behind the rest, one
- * registration after the other: 1.29.2 runs the summon or train-finish trigger first, and eight summoned skeletons ran
- * one region's actions eight times before the next region's (enter-ways.j). The slots they leave stay, without a
- * registration, so that no event moves to an ordinal a later trigger would not hear (event_t.since). False when the
- * event can run where it is. */
-bool G_ArrivalsLast(gameEvent_t *reached) {
+static int compare_registrations(void const *a, void const *b) {
+    regionEvent_t const *l = a, *r = b;
+    event_t const *left = l->event.responseTo, *right = r->event.responseTo;
+    return left != right ? (left < right ? -1 : 1) : (l->ordinal > r->ordinal) - (l->ordinal < r->ordinal);
+}
+
+static int compare_groups(void const *a, void const *b) {
+    regionEvent_t const *l = a, *r = b;
+    return l->group != r->group ? (l->group < r->group ? -1 : 1) : (l->ordinal > r->ordinal) - (l->ordinal < r->ordinal);
+}
+
+/* The event pass reached a region event. Moves it and every other one in the queue behind the rest, each registration's
+ * together, in the order in which the registrations first appear. 1.29.2 does so for every unit that is made, put
+ * somewhere or walks (region-moment-order.j): the order, death and summon triggers of the moment run first, and a script
+ * that puts 1 in, 2 out and 3 in runs the enter trigger for 1 and 3 and then the leave trigger for 2. Ours did it for new
+ * units only, by the order of the registrations, and for walkers within one region.
+ * The slots they leave stay, without a registration, so that no event moves to an ordinal a later trigger would not hear
+ * (event_t.since). False when the event can run where it is. */
+bool G_RegionEventsLast(gameEvent_t *reached) {
     uint32_t const first = level.events.read, end = level.events.write;
     uint32_t count = 0;
-    if (!enter_is_arrival(reached)) return false;
+    if (!event_is_new_region(reached)) return false;
     reached->value = 0;
     if (first == end) return false;
-    walkEnter_t *entries = gi.MemAlloc((end - first + 1) * sizeof(*entries));
+    regionEvent_t *entries = gi.MemAlloc((end - first + 1) * sizeof(*entries));
     if (!entries) {
-        fprintf(stderr, "Region enter: out of memory ordering a new unit's events, its trigger runs before later ones\n");
+        fprintf(stderr, "Region events: out of memory ordering them, a region's trigger runs before later ones\n");
         return false;
     }
-    entries[count] = (walkEnter_t){ .event = *reached, .ordinal = count }, count++;
+    entries[count] = (regionEvent_t){ .event = *reached, .ordinal = count }, count++;
     for (uint32_t i = first; i < end; i++) {
         gameEvent_t *evt = G_QueuedEvent(i);
-        if (!enter_is_arrival(evt)) continue;
+        if (!event_is_new_region(evt)) continue;
         evt->value = 0;
-        entries[count] = (walkEnter_t){ .event = *evt, .ordinal = count }, count++;
+        entries[count] = (regionEvent_t){ .event = *evt, .ordinal = count }, count++;
         evt->responseTo = NULL;
     }
-    qsort(entries, count, sizeof(*entries), G_CompareEnters);
+    qsort(entries, count, sizeof(*entries), compare_registrations);
+    FOR_LOOP(i, count)
+        entries[i].group = i && entries[i].event.responseTo == entries[i - 1].event.responseTo ? entries[i - 1].group
+                                                                                               : entries[i].ordinal;
+    qsort(entries, count, sizeof(*entries), compare_groups);
     FOR_LOOP(i, count) {
         gameEvent_t *queued = G_PublishEvent(NULL, EVENT_GAME_ENTER_REGION);
         if (queued) *queued = entries[i].event;

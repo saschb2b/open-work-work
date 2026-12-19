@@ -67,14 +67,16 @@ alpha *= edge.x * edge.y;
 
 The producer expands geometry and UVs by half a source texel on all four sides. Original texel centres, source scale,
 pivot, and explicit unit rectangles stay fixed. Opaque edge texels fade outward; already transparent borders remain
-transparent. Interior texture alpha is still multiplied by vertex alpha 128, with the existing blend function.
+transparent. Interior texture alpha is multiplied by vertex alpha 167 ([how dark](ground-shadows.md#measured-in-1292)).
 The source assets and their mip levels are not rewritten.
 
 ## Ownership and composition
 
 `R_DrawEntityShadow` computes the authored source footprint once and passes it to the game's `R_RenderShadow` hook.
 With no explicit rectangle, dimensions are texture dimensions times 32 world units, with rounded pivots `width*0.3`
-and `height*0.7`. WC3 owns the filtering expansion and shader.
+and `height*0.7`. WC3 owns the filtering expansion and shader. Buildings and destructables have no rectangle and since
+#3188 lie in [the ground's shadow grid](ground-shadows.md) instead, so the pivots and the soft border serve only a
+picture without a red mark.
 This is an internal renderer contract; no client export, network, or save format changes.
 
 `G_LoadShadowTexture` resolves `ReplaceableTextures\\Shadows\\<name>.blp`. Destructables use the SLK `shadow` row;
@@ -85,8 +87,8 @@ equation from `renderer/r_shader.h`. It is created lazily and released at render
 `R_SetupSplatState` retains `GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`, disables depth writes, and enables polygon offset.
 Building ground textures (ubersplats) draw before the shadow batch, so shadows lie on them; drawn after it, they cut
 off each building's shadow at their edge ([Classic draw order](../../architecture/model-shader.md#real-time-shadows)).
-The baked `war3map.shd` map is not a splat any more: the terrain shader darkens ground and cliffs by its sample/2 alpha
-in Classic mode ([map renderer](architecture/map-renderer.md#shadows)). Entity shadows can now receive on cliff
+The baked `war3map.shd` map is not a splat any more: the terrain shader covers ground and cliffs with it
+in Classic mode ([the ground's shadow grid](ground-shadows.md)). Entity shadows can now receive on cliff
 geometry. Fog-aware RGB composition remains as described in [environmental fog](environmental-fog.md#ground-shadow-composition).
 
 ## Measured assets

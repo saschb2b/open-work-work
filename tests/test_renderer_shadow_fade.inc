@@ -11,10 +11,10 @@ TEST(renderer_game, a_fade_shadow_entity_weighs_its_shadow_by_the_tint_alpha) {
     vec2_t origin = {1000, 2000};
     tr.world = &map; tr.viewDef.rdflags = RDF_NOFRUSTUMCULL;
     R_DrawEntityShadow(&entity, &origin, true);
-    T_EQ(test_splat_color.a, 128); /* an authored tint alone leaves the shadow whole */
+    T_EQ(test_splat_color.a, 167); /* an authored tint alone leaves the shadow whole */
     entity.fade_shadow = true;
     R_DrawEntityShadow(&entity, &origin, true);
-    T_EQ(test_splat_color.a, 74); /* round(128 * 148 / 255) */
+    T_EQ(test_splat_color.a, 97); /* round(167 * 148 / 255) */
     T_EQ(test_splat_color.r, 0); T_EQ(test_splat_color.g, 0); T_EQ(test_splat_color.b, 0);
     tr = saved;
 }

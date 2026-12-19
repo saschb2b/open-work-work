@@ -13,6 +13,7 @@ typedef struct {
     uint32_t code;   /* casting rawcode (alias included): Dur, BuffID and the status's procedure */
     uint32_t level;  /* casting rank */
     vec2_t loc;      /* where it appears */
+    bool steps_aside; /* loc is not its own spot: the free-spot search moves it off (the wand) */
     float dealt;     /* factor on its attack damage: 0 deals none (stock), 1 deals normal damage */
     float taken;     /* factor on damage it takes: 2 takes double (stock) */
 } illusionParams_t;
@@ -52,6 +53,13 @@ static void illusion_copy_bonuses(edict_t *image, edict_t const *of) {
     }
 }
 
+/* The wand's illusion moves off the point ahead of the unit it copies even when that point is free (summon-spots.j,
+ * wand-*): it takes the first free spot of the rings clear of the point's own cells. */
+static void illusion_step_aside(edict_t *image, vec2_t const *at) {
+    vec2_t spot;
+    if (G_FindUnitSpotBeside(image, at, &spot)) S_PlaceSummon(image, &spot);
+}
+
 /* The illusion carries the ability's BuffID. Its damage factors live on that status, so they last as long as the
  * illusion, and the status's procedure is the casting ability's, so a dispel ends the illusion (illusion_dispelled).
  * Timed life (BTLF) stays the clock it dies by, as for other summons. An illusion takes no food, gains no
@@ -62,6 +70,7 @@ static edict_t *illusion_spawn(illusionParams_t const *p) {
     heroabilitystatus_t *status;
     edict_t *image = SP_SpawnAtLocation(p->of->class_id, p->caster->s.player, &p->loc);
     if (!image) return NULL;
+    if (p->steps_aside) illusion_step_aside(image, &p->loc);
     image->owner = p->caster;
     image->aiflags |= AI_ILLUSION;
     /* The spawn switched the type's default autocast on, as for any unit; an illusion has none unless Misc says so. */
@@ -276,12 +285,10 @@ BZ_ABILITY_PROC(CAbilityItemIllusion) {
     spellTarget_t const *st = call ? call->target : NULL;
     uint32_t level;
     vec2_t loc;
-    float angle;
     if (msg == A_STATUS_REMOVE && illusion_dispelled(ent, call)) return true;
     if (msg != A_EXECUTE || !call || !call->item || !st || st->type != SPELL_TARGET_UNIT || !st->entity)
         return CAbilitySimpleSpell(ent, msg, call);
     level = S_SpellLevel(ent, call->item->code);
-    loc = st->entity->s.origin2, angle = st->entity->facing;
-    SP_FindEmptySpaceAround(st->entity, st->entity->class_id, &loc, &angle);
-    return illusion_spawn(&MAKE(illusionParams_t, .of = st->entity, .caster = ent, .code = call->item->code, .level = level, .loc = loc, .dealt = S_SpellData(call->item->code, level, 1), .taken = S_SpellData(call->item->code, level, 2))) != NULL;
+    loc = S_SummonPoint(st->entity, call->item->code, level);
+    return illusion_spawn(&MAKE(illusionParams_t, .of = st->entity, .caster = ent, .code = call->item->code, .level = level, .loc = loc, .steps_aside = true, .dealt = S_SpellData(call->item->code, level, 1), .taken = S_SpellData(call->item->code, level, 2))) != NULL;
 }

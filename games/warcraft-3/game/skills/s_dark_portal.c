@@ -13,13 +13,13 @@ static uint32_t dark_portal_count(uint32_t code, uint32_t level) {
 /* Permanent campaign troop: food/stand/summon events, but no owner/BTLF mark. */
 static edict_t *dark_portal_spawn(edict_t *caster, uint32_t unit_id, vec2_t const *loc) {
     edict_t *troop;
-    vec2_t spot;
-    float angle = 0.0f;
     if (!caster || !unit_id || !loc) return NULL;
-    spot = *loc;
-    SP_FindEmptySpaceAround(caster, unit_id, &spot, &angle);
-    troop = SP_SpawnAtLocation(unit_id, caster->s.player, &spot);
+    /* Fix (#3110): the troops came out round the caster, up to 800 from the portal, and faced south. 1.29.2 puts them
+     * on the portal's point and the free spots round it, facing as the caster does (summon-spots.j, portal-*). */
+    troop = SP_SpawnAtLocation(unit_id, caster->s.player, loc);
     if (!troop) return NULL;
+    (void)S_PlaceSummon(troop, loc);
+    troop->s.angle = troop->facing = caster->facing;
     G_ActivateUnitFood(troop);
     if (troop->stand) troop->stand(troop);
     G_PublishSummonEvents(caster, troop);

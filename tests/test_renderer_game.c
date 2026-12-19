@@ -529,7 +529,7 @@ TEST(renderer_game, shadow_footprint_keeps_source_texel_scale_pivot_and_explicit
     /* Original UV=0/1 positions and texel centers stay fixed inside the added border. */
     T_FEQ(LerpNumber(test_splat_mins.x, test_splat_maxs.x,
         -test_splat_uv_mins.x / (test_splat_uv_maxs.x-test_splat_uv_mins.x)), 904, 0.001f);
-    T_EQ(test_splat_color.a, 128);
+    T_EQ(test_splat_color.a, 167);
     entity.shadow_rect = (rect_t){ 13, 17, 96, 48 };
     R_DrawEntityShadow(&entity, &origin, true);
     T_FEQ(test_splat_mins.x, 987-96.0f/18, 0.001f); T_FEQ(test_splat_maxs.x, 1083+96.0f/18, 0.001f);

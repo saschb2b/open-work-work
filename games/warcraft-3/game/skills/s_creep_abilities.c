@@ -516,7 +516,8 @@ BZ_ABILITY_PROC(CAbilityScout) {
     if (msg == A_EXECUTE) {
         spellTarget_t const target = call && call->target ? *call->target :
             MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
-        S_SummonAbilityUnits(ent, MAKEFOURCC('A', 'E', 's', 't'), &target);
+        /* The cast's own row: a map's copy of Scout summoned the stock Owl (found by the sweep of #3110). */
+        S_SummonAbilityUnits(ent, call && call->item ? call->item->code : MAKEFOURCC('A', 'E', 's', 't'), &target);
         return true;
     }
     return CAbilitySimpleSpell(ent, msg, call);

@@ -9,7 +9,8 @@ How 1.29.2 uses the `boolexpr` of an event registration, and when `TriggerRegist
 A filter runs when its event is handed to its trigger: after the triggers registered before it, right before that
 trigger's condition. `GetTriggerUnit` is null in it and `GetTriggerEventId` is 0, except that a range filter's trigger unit is the
 unit that came. A disabled trigger still asks its filter. The filters of enter and leave regions have no trigger unit
-either and run earlier, see [trigger events](trigger-events.md#region-enter-of-a-new-unit).
+either and run earlier, see [order of region events](region-event-order.md). Outside a filter `GetFilterUnit` is null, also
+in the trigger's own condition and action. Ours gave the trigger unit.
 
 `tools/parity/probes/event-filter-kinds.j` raises the events one after the other, each with a filter that refuses, and
 `event-filters.j` a few of them with filters that pass. Most events ask with their own unit: the ordered, the selected,

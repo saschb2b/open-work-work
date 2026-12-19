@@ -264,6 +264,8 @@ typedef struct defaultState_s {
     vec4_t fogParams; /* start, end, density, fogEquation_t: R_SceneFogParams */
     vec4_t baseColor;
     int shadowMode; /* BZ_SHADOW_NONE/RECEIVE/BAKED (r_shader.h); terrain casts through the model-less cliff pass */
+    vec4_t shadeColor; /* BZ_SHADOW_BAKED's colour and opacity */
+    vec3_t shadeGrid;  /* BZ_SHADOW_BAKED's width and height in texels, and the side of its pieces */
     int surface;    /* surfaceKind_t; plain unless the layer being drawn says otherwise */
     sceneLight_t scene;
 } defaultState_t;
@@ -457,6 +459,8 @@ void R_InitTextureFormats(void);
 void R_SetBoundAnisotropy(void);
 void R_UpdateAnisotropy(void);
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip);
+void R_UpdateTextureRect(texture_t const *texture, uint32_t x, uint32_t y, texMip_t const *part);
+bool R_ReadTexture(texture_t const *texture, color32_t *pixels);
 void R_SetMipChain(texture_t *texture, uint32_t levels);
 texture_t *R_LoadTextureSTB(handle_t data, uint32_t filesize);
 void R_BindTexture(texture_t const *texture, uint32_t unit);

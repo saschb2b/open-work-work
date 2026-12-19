@@ -2,7 +2,7 @@
 
 Mirror Image (`AOmi`) and Item Illusions (`AIil`, Wand of Illusion) make illusions through one function,
 `illusion_spawn` in `games/warcraft-3/game/skills/s_mirror_image.c`. Mirror Image copies its caster around it; the
-wand copies its target unit beside that unit, for the caster's player.
+wand copies its target unit [beside the point ahead of that unit](summon-spots.md), for the caster's player.
 
 ## What an illusion is
 

@@ -586,11 +586,11 @@ typedef enum {
 
 /* struct uiFrameDef_s is defined in common/stb_fdf.h (shared with UI module) */
 
-/* One rectangle or cell a script added to (clear = 0) or cleared from (clear = 1) a region. Owned by the region's
- * area list (g_utils.c); later areas decide where they overlap, so a cleared rectangle can be added back. */
+/* One rectangle or cell a script added to a region or cleared from it. Owned by the region's area list (g_utils.c);
+ * later areas decide where they overlap, so a cleared rectangle can be added back. */
 typedef struct {
     box2_t box;
-    uint32_t clear;
+    uint32_t order; /* counts the areas added to any region: where regions overlap the highest comes first; 0 clears */
 } regionArea_t;
 
 /* A JASS region: its areas in the order the script made them. The list is heap-owned and grows without a limit, as
@@ -2818,8 +2818,8 @@ static inline void G_SetUnitFlag(edict_t *ent, unitFlags_t flag, bool enabled) {
 static inline bool G_UnitIsMoving(edict_t const *ent) { return ent && ent->movement != NULL; }
 
 /* An entity that should be ignored by collision and physics: dead, hidden, or
- * not a live model.  Shared by g_phys.c (M_CheckCollision) and g_ai.c
- * (collision-aware movement). */
+ * not a live model.  Shared by the placement search, g_ai.c and
+ * collision-aware movement. */
 #define IS_HOLLOW(ent) ((ent->svflags & SVF_DEADMONSTER) || (ent->s.renderfx & RF_HIDDEN) || !ent->s.model || !ent->inuse)
 #define MAX_UPKEEP_TIERS 10
 
@@ -3787,9 +3787,9 @@ uint32_t G_MapPlayerTeam(mapInfo_t const *mapinfo, uint32_t playernum);
 #ifdef BZ_TESTS
 bool G_TestMapObjectCreatedByMapScript(uint32_t id);
 #endif
-bool SP_FindEmptySpaceAround(edict_t *, uint32_t, vec2_t *, float *);
 int32_t G_NearestCliffLevel(vec2_t const *p);
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out);
+bool G_FindUnitSpotBeside(edict_t *unit, vec2_t const *at, vec2_t *out);
 /* Whether a free-spot search may place its subject at SPOT; CTX is the search's subject. */
 typedef bool (*freeSpotFits_t)(void *ctx, vec2_t const *spot);
 bool G_WalkFreeSpotRings(vec2_t const *centre, float step, int rings, freeSpotFits_t fits, void *ctx, vec2_t *out);
@@ -3829,6 +3829,7 @@ void G_ClearJassGroupRegistry(void);
 void G_ClearJassFrames(void);
 void G_ClearRegionRegistry(void);
 void G_RegionAddArea(region_t *region, box2_t const *box, bool clear);
+void G_RegionRestoreArea(region_t *region, regionArea_t const *area);
 void G_FreeRegionAreas(region_t *region);
 region_t *G_RegionFromHandle(handle_t);
 handle_t G_RegionHandle(uint32_t);
@@ -4196,7 +4197,6 @@ bool S_UnitPolymorphed(edict_t const *unit);
 BZ_ABILITY_PROC(CAbilityOnFireHuman);
 void G_ApplyUnitAbilityTraits(edict_t *);
 void G_SolveCollisions(void);
-bool M_CheckCollision(vec2_t const *, float);
 void G_PushEntity(edict_t *ent, float distance, vec2_t const *direction);
 void G_PushEntity3(edict_t *ent, float distance, vec3_t const *direction);
 bool G_ClosestStaticPathablePointInRectForRadiusFlags(vec2_t const *location, box2_t const *bounds,
@@ -4991,6 +4991,7 @@ void G_CheckPlayerStateEvents(void);
 bool G_LimitMatches(uint32_t, float, float);
 quest_t *G_MakeQuest(void);
 bool G_RegionContains(region_t const *, vec2_t const *);
+uint32_t G_RegionOrderAt(region_t const *, vec2_t const *);
 void G_RemoveQuest(quest_t *);
 void G_InitPlayerAlliances(mapInfo_t const *);
 void G_SetPlayerAlliance(player_t const *, player_t const *, PLAYERALLIANCE, bool);
