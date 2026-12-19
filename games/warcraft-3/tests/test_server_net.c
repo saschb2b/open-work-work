@@ -2921,6 +2921,48 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
     test_mapinfo = NULL;
 }
 
+/* A guest that joined just before the start (#3020): its last lobby acknowledgement waits in the host's socket while the
+ * host restarts the connection and pushes the loading screen. Once the host had pushed as many packets as the guest had
+ * got in the lobby, it took that acknowledgement for the new connection's, dropped the guest's "new" as a duplicate and
+ * left it on the loading screen. */
+TEST(server_net, lobby_packet_read_after_the_start_does_not_strand_a_guest) {
+    mapInfo_t info = { 0 };
+    testPeer_t *peer = test_peer_create();
+    peerDrain_t got;
+
+    NET_Shutdown();
+    unsigned short const port = use_free_game_port();
+    T_ASSERT(port);
+    reset_server_state(4);
+    test_mapinfo = &info;
+    SV_StartLobby("Maps\\Melee\\Test.w3m");
+    SV_LobbySetConfig(2, 2, "Test");
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+                                       .team = 1, .color = 1, .name = "Open" });
+    int const sock = open_peer_socket();
+    T_ASSERT(sock >= 0); T_NOT_NULL(peer);
+    send_connect_oob(sock, port); pump_server_connects();
+    T_ASSERT(peer_drain(sock, peer, NULL).accepted > 0); /* the lobby's setup */
+    uint32_t const lobby_packets = peer->chan.incoming_sequence;
+    peer_send(sock, peer, port, NULL); /* waits in the socket: no server frame reads it before the start */
+
+    snprintf(svs.clients[1].map_ready_path, sizeof(svs.clients[1].map_ready_path), "Maps\\Melee\\Test.w3m");
+    SV_Map("Maps\\Melee\\Test.w3m");
+    T_EQ(sv.state, ss_game);
+    T_ASSERT(svs.clients[1].netchan.outgoing_sequence >= lobby_packets); /* else the old check would do */
+    got = peer_drain(sock, peer, NULL);
+    T_EQ(got.connects, 1); T_EQ(got.stale, 0);
+    peer_send(sock, peer, port, "new");
+    SV_Frame(FRAMETIME); drain_client_packets();
+    got = peer_drain(sock, peer, "configstrings");
+    T_ASSERT(got.found); T_EQ(got.stale, 0);
+
+    free(peer); close(sock);
+    SV_Shutdown(); NET_Shutdown();
+    test_mapinfo = NULL;
+}
+
 /* A client that reconnects from the same address gets client_connect again and restarts its netchan; the server must
  * restart the slot's netchan with it, and forget which snapshots the old session acknowledged. */
 TEST(server_net, udp_same_port_reconnect_restarts_server_netchan) {
