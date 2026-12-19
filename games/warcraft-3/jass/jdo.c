@@ -1549,12 +1549,14 @@ bool jass_evaluateboolexpr(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
     return jass_evaluatecode(j, expr, &e) && e.value;
 }
 
-/* Engine region-enter/leave event filter: isolated like a trigger condition so a failing filter on one
- * registration never aborts later registrations or a synchronous CreateUnit caller. */
-bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit) {
+/* The filter of an event registration: isolated like a trigger condition so a failing filter on one registration never
+ * aborts later registrations or a synchronous CreateUnit caller. GetTriggerUnit answers `trigger_unit` in it, which
+ * 1.29.2 leaves null for player-unit and unit events (event-filters.md). */
+bool jass_evaluateeventfilter(jass_t *j, jassFunc_t const *expr, edict_t *unit, edict_t *trigger_unit) {
     if (!expr) return true;
     jassEvaluation_t e = { .context = j->context, .unit = unit, .type = jasstype_boolean };
-    e.context.filter_unit = unit; /* 1.29.2 gives an event's filter no trigger unit (event-filters.j) */
+    e.context.filter_unit = unit;
+    if (!e.context.unit) e.context.unit = trigger_unit;
     return jass_evaluatecode_event(j, expr, &e) && e.value;
 }
 

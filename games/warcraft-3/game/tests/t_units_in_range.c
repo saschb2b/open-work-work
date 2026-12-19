@@ -15,6 +15,7 @@ static char const uir_script[] =
     "endglobals\n"
     "function uir_filter takes nothing returns boolean\n"
     "  set uir_log = uir_log + \"f \" + GetUnitName(GetFilterUnit()) + \"|\"\n"
+    "  call BJassAssert(GetTriggerUnit() == GetFilterUnit(), \"a range filter has its unit as trigger unit\")\n"
     "  return uir_pass\n"
     "endfunction\n"
     "function uir_range takes nothing returns nothing\n"

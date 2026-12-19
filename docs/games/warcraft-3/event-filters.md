@@ -7,8 +7,9 @@ How 1.29.2 uses the `boolexpr` of an event registration, and when `TriggerRegist
 ## Filters
 
 A filter runs when its event is handed to its trigger: after the triggers registered before it, right before that
-trigger's condition. `GetFilterUnit` is the event's unit. `GetTriggerUnit` is null and `GetTriggerEventId` is 0. The
-filters of enter and leave regions run earlier, see [trigger events](trigger-events.md#region-enter-of-a-new-unit).
+trigger's condition. `GetTriggerUnit` is null in it and `GetTriggerEventId` is 0, except that a range filter's trigger unit is the
+unit that came. A disabled trigger still asks its filter. The filters of enter and leave regions run earlier, see
+[trigger events](trigger-events.md#region-enter-of-a-new-unit).
 
 `tools/parity/probes/event-filter-kinds.j` raises the events one after the other, each with a filter that refuses, and
 `event-filters.j` a few of them with filters that pass. Most events ask with their own unit: the ordered, the selected,
@@ -48,7 +49,7 @@ summoner in both.
 - The range reaches the edge of the unit that comes. A Peasant (collision 16) counts from 310 and not from 320, a Town
   Hall (176) from 440 and not from 480.
 - The watched unit may be hidden or dead. A hidden or dead unit that comes does not count, nor does a corpse or a unit
-  with Locust. Buildings and flyers count.
+  with Locust. Buildings, flyers and invisible units count.
 - Each registration has its own range, filter and memory. The filter runs right before its trigger, unit by unit.
 
 Ours only counted a step across the range and, once, a newly made unit.

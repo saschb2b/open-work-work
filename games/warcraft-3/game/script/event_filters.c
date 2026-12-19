@@ -62,6 +62,8 @@ bool G_FilterUnitEventRuns(EVENTTYPE type) { return filter_use(type) != FILTER_N
 bool G_EventFilterPasses(event_t const *registration, gameEvent_t const *evt) {
     if (!registration->filter) return true;
     filterUse_t const use = filter_use(evt->type);
-    return use == FILTER_IGNORED || jass_evaluateeventfilter(level.vm, registration->filter,
-        use == FILTER_OTHER_UNIT ? evt->source : use == FILTER_SHOP ? evt->sold_unit : evt->edict);
+    if (use == FILTER_IGNORED) return true;
+    return jass_evaluateeventfilter(level.vm, registration->filter,
+        use == FILTER_OTHER_UNIT ? evt->source : use == FILTER_SHOP ? evt->sold_unit : evt->edict,
+        evt->type == EVENT_UNIT_IN_RANGE ? evt->edict : NULL);
 }
