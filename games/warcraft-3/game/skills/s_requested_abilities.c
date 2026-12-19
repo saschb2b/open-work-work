@@ -60,12 +60,14 @@ static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t co
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     bool const is_whirlwind = spell && S_SpellAbilityForCode(spell->code)->proc == CAbilityWhirlwind;
     cstring_t buff = is_whirlwind ? NULL : spell_buff(spell, level);
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
+    FILTER_EDICTS(target, S_SpellAreaReaches(target) && S_SpellIsEnemy(caster, target) &&
                   (!exclude_air || G_UnitTargetType(target) != TARG_AIR) &&
                   Vector2_distance(&target->s.origin2, &point) <= area) {
         float const dmg = MAX(1.0f, S_SpellData(spell->code, level, data)) * scale;
-        if (is_whirlwind) S_SpellDamageUltimate(target, caster, dmg, false);
-        else S_SpellDamage(target, caster, dmg);
+        uint32_t const victim = target->serial;
+        if (!is_whirlwind) S_SpellDamage(target, caster, dmg);
+        else if (!S_PulseSpares(target, ID_BLADESTORM) && S_SpellDamageUltimate(target, caster, dmg, false) &&
+                 target->serial == victim) S_PulseMark(target, ID_BLADESTORM, BLADESTORM_TICK_MS);
         if (buff && !M_IsDead(target))
             S_SpellApplyTimedStatus(target, buff, level, S_SpellResistantDuration(spell->code, level, target));
     }
@@ -151,6 +153,7 @@ void earthquake_think(edict_t *ent) {
     FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsAreaTarget(ent->class_id, ent->owner, target) &&
                   S_SpellInArea(target, &ent->s.origin2, radius)) {
         if (G_UnitIsStructure(target)) {
+            if (structure_buff && S_PulseHeld(target, FS_SLKKey(structure_buff))) continue;
             /* The one-second structure buff is already visible to the damage callback. Friendly buildings
              * receive it too, even when the damage policy excludes them (#2064). */
             if (structure_buff)
@@ -1709,7 +1712,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityForkedLightning) {
         count++;
     }
 
-    FILTER_EDICTS(target, target != st.entity && S_SpellIsAliveTarget(target) &&
+    FILTER_EDICTS(target, target != st.entity && S_SpellAreaReaches(target) &&
                   S_SpellIsEnemy(caster, target) &&
                   S_SpellAllowsTarget(spell->code, caster, target)) {
         vec2_t const offset = Vector2_sub(&target->s.origin2, &caster->s.origin2);

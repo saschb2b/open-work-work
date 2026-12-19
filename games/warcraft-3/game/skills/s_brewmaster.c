@@ -34,7 +34,7 @@ void brewmaster_burn_think(edict_t *burn) {
         G_FreeEdict(burn);
         return;
     }
-    if (now < burn->freetime) return;
+    if (S_HoldPausedBurn(victim, 1000, &burn->freetime, &burn->damage) || now < burn->freetime) return;
     if (source) S_SpellTickDamage(victim, source, (int)MAX(0.0f, burn->velocity), TICK_PLAIN);
     burn->freetime = now + 1000;
 }
@@ -58,10 +58,13 @@ static void brewmaster_ignite(edict_t *caster, edict_t *victim, uint32_t code, u
     burn->resources = BREW_FIRE;
     burn->variation = status->instance_id;
     burn->velocity = S_SpellData(code, rank, 5); /* DataE: burn DPS */
-    burn->freetime = G_Time() + 1000;
+    burn->freetime = G_Time();
     burn->damage = G_Time() + (uint32_t)(duration * 1000.0f);
     burn->svflags |= SVF_NOCLIENT;
     burn->think = brewmaster_burn_think;
+    /* Fix (#3114): the first of the five burns of 5 s falls with the breath (1.29.2, held-beats.j); ours came a second
+     * later, four in all. */
+    brewmaster_burn_think(burn);
 }
 
 /* Sample Haze when the advancing wave reaches this victim (#1824). */

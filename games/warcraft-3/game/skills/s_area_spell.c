@@ -98,6 +98,7 @@ static void blizzard_wave_damage(edict_t *ent) {
 
     FILTER_EDICTS(target, blizzard_hits(ent, target)) {
         float amount = damage;
+        if (marker && S_PulseHeld(target, FS_SLKKey(marker))) continue;
         if (G_UnitIsStructure(target))
             amount *= building_scale;
         /* #1786: the second token is visible during damage, until the next wave. */
@@ -558,6 +559,7 @@ void rain_of_fire_burn_think(edict_t *burn) {
         G_FreeEdict(burn);
         return;
     }
+    if (S_HoldPausedBurn(target, RAIN_FIRE_BURN_TICK_MS, &burn->freetime, NULL)) return;
     while (burn->resources && now >= burn->freetime) {
         /* Advance before damage: death callbacks can retire this target. */
         burn->resources--;
@@ -682,6 +684,7 @@ static void rain_of_fire_wave_damage(edict_t *wave) {
     float amount = (float)wave->damage;
     float const limit = wave->velocity;
     float const building_multiplier = MAX(0.0f, S_SpellData(wave->class_id, rank, 4));
+    cstring_t const marker = S_SpellBuffToken(S_SpellBuffId(wave->class_id, rank), 1);
     uint32_t count = 0;
 
     FILTER_EDICTS(target, rain_of_fire_hits(wave, target)) count++;
@@ -693,6 +696,7 @@ static void rain_of_fire_wave_damage(edict_t *wave) {
         amount = limit / (float)count;
     FILTER_EDICTS(target, rain_of_fire_hits(wave, target)) {
         float const scaled = amount * (G_UnitIsStructure(target) ? building_multiplier : 1.0f);
+        if (marker && S_PulseHeld(target, FS_SLKKey(marker))) continue;
         if (scaled >= 1.0f && S_SpellDamage(target, wave->owner, (int)scaled) &&
             !M_IsDead(target) && !G_UnitIsStructure(target))
             rain_of_fire_burn(wave, target, rank);

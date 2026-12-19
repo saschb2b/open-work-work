@@ -123,7 +123,8 @@ void siphon_mana_think(edict_t *ent) {
     edict_t *caster = ent->owner, *target = S_SpellChannelTarget(ent);
     uint32_t now = G_Time(), code = ent->class_id, rank = ent->resources;
     float amount, before;
-    if (!S_SpellChannelActive(ent) || !S_SpellIsAliveTarget(target) || !S_SpellAllowsTarget(code, caster, target) ||
+    /* ShowUnit on the target ends the drain, as invulnerability does (1.29.2, held-ticks.j); ours went on. */
+    if (!S_SpellChannelActive(ent) || !S_SpellAreaReaches(target) || !S_SpellAllowsTarget(code, caster, target) ||
         !S_SpellTargetInRange(caster, target, ent->collision)) { siphon_mana_end(ent); return; }
     if (now < ent->freetime) return;
     if (S_SharesSpells(caster, target)) {

@@ -225,6 +225,42 @@ the cast time; Soul Burn's own schedule in `status->data` starts at the cast (`s
 and its tick deals `DataA x DataB` unrounded. Each used to wait an interval for the first tick (Soul Burn also
 rounded every tick to a whole number). Tests: `wc3_dot_first_tick.*`.
 
+**Unholy Frenzy** (`frenzy-ticks.j`, #3115) is such a burn too: DataB as spell damage by its caster at the cast and each
+second after, 45 hits of 4.0 in 45 s, 2.8 on a Hero. It raises the damage event, names the caster as the killer, raises 0
+on an invulnerable unit, and goes on with no source once the caster is removed. Another caster's takes over the time and
+the source and keeps the beat. The engine took the life away a little each frame, without an event or a killer.
+
+## A paused or hidden unit
+
+What `PauseUnit` and `ShowUnit(false)` keep from a unit (#3114). Measured in 1.29.2 with `held-buffs.j`, `held-ticks.j`,
+`held-beats.j`, `held-area.j`, `held-phase.j` and `held-lift.j`; before, both took every hit here.
+
+| On the unit | Paused | Stunned | Invulnerable | Hidden |
+| --- | --- | --- | --- | --- |
+| Time of every buff and of a timed life | stands still | runs | runs | runs |
+| Slow Poison, Envenomed Spears, Shadow Strike, Entangling Roots, Acid Bomb, Parasite, Disease Cloud, Doom, Unholy Frenzy, Phoenix Fire, Liquid Fire, Burning Oil, Breath of Fire's and Rain of Fire's burn | wait | hurt | raise 0 | hurt |
+| Soul Burn, Rejuvenation, healing items | go on | go on | go on | go on |
+| Immolation (all three), Bladestorm, Lightning Shield, Rain of Fire, Blizzard, Flame Strike, Volcano, Earthquake | hit once, then no more | hit | spare it | spare it |
+| Death and Decay, Starfall, Monsoon, spells that strike once | hit | hit | spare it | spare it |
+| Life Drain, Siphon Mana | go on | go on | end | end |
+| Tranquility, Healing Ward, Fountain of Health | heal | heal | heal | do not |
+
+- **The beats** (`S_HoldPausedBuffs`, `S_HoldPausedBurn`, `s_paused_buffs.c`). After the unpause a whole interval passes
+  before the next hit, whatever was left of the old one. A buff laid during the pause hurts as soon as it is over.
+- **The area pulses.** A hit leaves a buff on the unit until the next pulse, and a unit that carries it is not hit. A pause
+  keeps the buff, so one hit is all. Blizzard, Flame Strike, Rain of Fire, Volcano and Earthquake name that buff in their
+  rows. Immolation, Lightning Shield and Bladestorm use the carrier's own code, which here means that the unit burns or
+  spins itself. Their victims carry it with a small first letter instead (`bEim`, `S_PulseMark`), and
+  `GetUnitAbilityLevel` answers 1 for the real code. In 1.29.2 the same buff keeps a second source away (#3202).
+- **The carrier.** A paused unit's Lightning Shield strikes nobody and lasts longer by the pause.
+- **Impale.** A paused unit hangs in the air. Its damage falls when the rest of the air time is over.
+- **Hidden units** are left out where an area is searched: `S_SpellInArea`, `S_SpellAllowsAreaTarget`,
+  `S_SpellHurtsSide`, or `S_SpellAreaReaches` for a search that uses none of them. A spell aimed at the unit itself
+  (`S_SpellAllowsTarget`) still reaches it.
+
+The pause of a stun, a transport, a mine or training is another flag and holds nothing. Tests: `wc3_paused_buffs.*`,
+`wc3_impale_landing.a_paused_unit_lands_after_the_pause`.
+
 ## Dispel and transfer policy
 
 `buff_flags` explicitly classifies positive/negative, magical/physical,

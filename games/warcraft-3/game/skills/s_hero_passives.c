@@ -1716,7 +1716,7 @@ void S_PulverizeAttack(edict_t *attacker, edict_t const *primary) {
     full_radius = S_SpellData(code, level, 3);
     partial_radius = S_SpellData(code, level, 4);
     FILTER_EDICTS(target, target != attacker && target != primary &&
-                  S_SpellIsAliveTarget(target) && S_SpellIsEnemy(attacker, target) &&
+                  S_SpellAreaReaches(target) && S_SpellIsEnemy(attacker, target) &&
                   G_UnitTargetType(target) == TARG_GROUND) {
         float distance = Vector2_distance(&target->s.origin2, &primary->s.origin2);
         float amount = distance <= full_radius ? full_damage :

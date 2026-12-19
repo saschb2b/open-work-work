@@ -57,12 +57,14 @@ bool S_UpdatePermanentImmolation(edict_t *ent, bool landing) {
         status->next_tick += IMMOLATION_TICK_MS;
         if (damage <= 0.0f || area <= 0.0f) continue;
         uint32_t const serial = ent->serial, code = status->code, instance = status->instance_id;
+        cstring_t const buff = S_SpellBuffToken(S_SpellBuffId(passive.alias, passive.level), 0);
+        uint32_t const mark = buff ? FS_SLKKey(buff) : ID_IMMOLATION_STATUS;
         FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
                       S_SpellHurtsSide(passive.alias, ent, target) && G_UnitTargetType(target) == TARG_GROUND &&
                       Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
             uint32_t const victim = target->serial;
-            if (S_SpellDamage(target, ent, (int)damage) && target->inuse && target->serial == victim &&
-                !G_IsDeferredFree(target)) G_SpawnBuffSpecialArt(code, target);
+            if (S_PulseDamage(target, ent, mark, (int)damage, IMMOLATION_TICK_MS) &&
+                target->inuse && target->serial == victim && !G_IsDeferredFree(target)) G_SpawnBuffSpecialArt(code, target);
             if (!ent->inuse || ent->serial != serial || G_IsDeferredFree(ent) || M_IsDead(ent) ||
                 unit_findstatus(ent, code) != status || status->instance_id != instance || !status->next_tick) return true;
         }
@@ -147,7 +149,8 @@ static void item_immolation_update(edict_t *unit, edict_t const *excluded, bool 
         FILTER_EDICTS(target, target != unit && S_SpellIsAliveTarget(target) &&
                       S_SpellAllowsAreaTarget(code, unit, target) &&
                       Vector2_distance(&target->s.origin2, &unit->s.origin2) <= area)
-            if (S_SpellDamage(target, unit, (int)damage)) G_SpawnBuffSpecialArt(status->code, target);
+            if (S_PulseDamage(target, unit, FS_SLKKey(buff), (int)damage, IMMOLATION_TICK_MS))
+                G_SpawnBuffSpecialArt(status->code, target);
     }
 }
 
@@ -201,7 +204,8 @@ BZ_ABILITY_PROC(CAbilityImmolation) {
                               !G_UnitIsStructure(target) && !G_UnitIsMechanical(target) &&
                               Vector2_distance(&target->s.origin2, &ent->s.origin2) <= area) {
                     /* The buff's Specialart burns each unit the pulse damages, as 1.29.2 shows (issue #607). */
-                    if (S_SpellDamage(target, ent, (int)damage)) G_SpawnBuffSpecialArt(status->code, target);
+                    if (S_PulseDamage(target, ent, ID_IMMOLATION_STATUS, (int)damage, IMMOLATION_TICK_MS))
+                        G_SpawnBuffSpecialArt(status->code, target);
                 }
             }
             /* Damage timing must not depend on DataB. The old variable step

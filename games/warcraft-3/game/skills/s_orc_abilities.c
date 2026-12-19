@@ -337,9 +337,12 @@ void lsh_think(edict_t *thinker) {
     edict_t *carrier = S_SpellChannelOwner(thinker);
     uint32_t level;
     float area, damage;
-    if (!carrier || !S_SpellChannelTarget(thinker)) { G_FreeEdict(thinker); return; }
-    level = G_UnitStatusLevel(carrier, MAKEFOURCC('B', 'l', 's', 'h'));
+    /* Fix (#3114): a carrier that RemoveUnit took away this frame still hurt the units around it once more. */
+    if (!carrier || G_IsDeferredFree(carrier) || !S_SpellChannelTarget(thinker)) { G_FreeEdict(thinker); return; }
+    level = G_UnitStatusLevel(carrier, ID_LIGHTNING_SHIELD);
     if (!level || G_Time() >= thinker->spawn_time) { G_FreeEdict(thinker); return; }
+    /* A paused carrier's shield strikes nobody and lasts longer by the pause (1.29.2, held-beats.j). */
+    if (S_HoldPausedBurn(carrier, LSH_TICK_MS, &thinker->freetime, &thinker->spawn_time)) return;
     if (thinker->freetime && G_Time() < thinker->freetime) return;
     /* The cast's own alias (the wand's AIls, a creep's ACls), as every other spell reads its row; Alsh's was read. */
     area = S_SpellNumber(thinker->class_id, ABILITY_NUMBER_AREA, level);
@@ -348,9 +351,9 @@ void lsh_think(edict_t *thinker) {
      * collision: Footmen 190 away were hit by Area 160, 204 away not), a sleeping creep is left alone and the damage
      * comes in halves every 0.5 s. The engine took centres within Area only, DataA1 once a second, and hit sleepers,
      * which woke a whole creep camp onto the caster. */
-    FILTER_EDICTS(target, target != carrier && S_SpellIsAliveTarget(target) && !G_UnitIsSleeping(target) &&
+    FILTER_EDICTS(target, target != carrier && S_SpellAreaReaches(target) && !G_UnitIsSleeping(target) &&
                   Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area + MAX(0.0f, target->collision))
-        S_SpellDamage(target, carrier, (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f));
+        S_PulseDamage(target, carrier, ID_LIGHTNING_SHIELD, (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f), LSH_TICK_MS);
     thinker->freetime = G_Time() + LSH_TICK_MS;
 }
 

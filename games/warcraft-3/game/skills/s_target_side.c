@@ -47,8 +47,9 @@ bool S_SharesSpells(edict_t const *caster, edict_t const *target) {
 /* Whom a hostile area effect hurts: every enemy, and a neutral unit where the list names `neutral` or no side.
  * 1.29.2's Immolation, Impale, Drunken Haze, Thunder Clap and War Stomp hit a unit its player was only passive to.
  * Carrion Swarm, Shockwave, Breath of Fire, Frost Nova's ring and Chain Lightning's jumps did not: they ask
- * S_SpellIsEnemy. */
+ * S_SpellIsEnemy. A unit that ShowUnit hid is spared (S_SpellInArea). */
 bool S_SpellHurtsSide(uint32_t code, edict_t *caster, edict_t *target) {
+    if (G_UnitHasFlag(target, UNIT_FLAG_SCRIPT_HIDDEN)) return false;
     if (S_SpellIsEnemy(caster, target)) return true;
     return !S_SharesSpells(caster, target) && S_SpellAllowsSide(code, caster, target);
 }
