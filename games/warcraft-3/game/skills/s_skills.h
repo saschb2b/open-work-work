@@ -147,6 +147,7 @@ BZ_ABILITY_PROC(CAbilityFireBolt);
 BZ_ABILITY_PROC(CAbilityWaterElemental);
 BZ_ABILITY_PROC(CAbilitySpiritWolf);
 BZ_ABILITY_PROC(CAbilityForceOfNature);
+BZ_ABILITY_PROC(CAbilitySpawnSpiders);
 BZ_ABILITY_PROC(CAbilitySummonGrizzly);
 BZ_ABILITY_PROC(CAbilitySummonQuillbeast);
 BZ_ABILITY_PROC(CAbilitySummonWarEagle);

@@ -71,8 +71,16 @@ static void anti_magic_shell_execute(edict_t *caster, spellTarget_t st, abilityi
  */
 BZ_VALIDATED_SPELL_PROC(AbilityAntiMagicShell, anti_magic_shell_validate, anti_magic_shell_execute)
 
-/* Item Instant AMS (Aami/AIxs): same Bams/Bam2 DataC path; distinct TFT class, not an Aams alias. */
-BZ_VALIDATED_SPELL_PROC(AbilityAntiMagicShellInstant, anti_magic_shell_validate, anti_magic_shell_execute)
+/* Item Instant AMS (Aami/AIxs): same Bams/Bam2 DataC path; distinct TFT class, not an Aams alias. The drinker is the
+ * target: 1.29.2 drinks an Anti-magic Potion at the click and refuses it on a unit (item-aims.j, #2995). It asked for
+ * a unit here. */
+BZ_ABILITY_PROC(CAbilityAntiMagicShellInstant) {
+    spellTarget_t const drinker = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ent);
+    if (msg == A_VALIDATE) return anti_magic_shell_validate(ent, drinker, call ? call->item : NULL);
+    if (msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
+    anti_magic_shell_execute(ent, drinker, call ? call->item : NULL);
+    return true;
+}
 
 /* Bam2 is not magic-immune: spells may target the unit, but S_SpellDamage consumes the authored pool first. */
 float S_AntiMagicShellAbsorb(edict_t *target, float damage) {

@@ -62,6 +62,12 @@ void test_sound_event(edict_t *ent, uint32_t request, uint32_t event);
 slkTestData_t *building_install_repair_data(slkTestData_t **rows_out);
 void building_restore_repair_data(slkTestData_t *old, slkTestData_t *rows);
 edict_t *make_combat_unit(uint32_t class_id, float hp, float x, float y); /* t_combat.c: a standing unit that attacks */
+/* t_dead_unit_lifecycle.c: registers a model of nothing but these sequences, for a test of what they play */
+typedef struct {
+    cstring_t name;
+    uint32_t start, end;
+} testSeq_t;
+uint32_t test_register_model(cstring_t unique_name, testSeq_t const *seqs, uint32_t count);
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *data);
 void CM_SetupTestPathmap(uint32_t width, uint32_t height, uint8_t const *cells); /* server/sv_routing.c */
