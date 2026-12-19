@@ -16,6 +16,7 @@ All of it was measured in 1.29.2 on Lost Temple, two runs each:
 | `rescue-events.j` | both events in the order they come, who rescues, who does not |
 | `rescue-range.j` | the range, the moment of the looks, rescuers and owners |
 | `rescue-marks.j` | several marks, unmarking, rescuable slots, the filter |
+| `input-rescue.j` with `input-probe.py` | a picture: prisoners of Blizzard.j's `MakeUnitRescuableToForceBJ` change sides |
 
 ## Range and moment
 
@@ -29,6 +30,8 @@ All of it was measured in 1.29.2 on Lost Temple, two runs each:
 ## Who rescues
 
 - Of several units in range the oldest rescues, not the nearest.
+- A unit that was just rescued and handed over rescues the next one in its own range, so a line of prisoners comes free
+  one after the other.
 - Workers, Heroes, buildings, wards, catapults, paused and invisible units and a computer's units rescue. Flyers, hidden
   and dead units and units with Locust do not.
 - A sleeping, invulnerable, hidden or flying unit is rescued, also after it was given to another player, even to the
