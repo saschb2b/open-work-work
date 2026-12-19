@@ -849,7 +849,11 @@ uint32_t GetSummoningUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, 
 uint32_t GetSummonedUnit(jass_t *j) {
     return jass_pushlighthandle(j, jass_getcontext(j)->source, "unit");
 }
-uint32_t GetTransportUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(LOADED, LOADED))); }
+/* The loaded unit is the trigger unit and its holder the event's source (S_CargoPublishLoaded, #3073). */
+uint32_t GetTransportUnit(jass_t *j) {
+    bool const loaded = G_EventIn(j, UNIT_EVENTS(LOADED, LOADED));
+    return jass_pushlighthandle(j, loaded ? jass_getcontext(j)->source : NULL, "unit");
+}
 uint32_t GetLoadedUnit(jass_t *j) { return JassPushEventUnit(j, G_EventIn(j, UNIT_EVENTS(LOADED, LOADED))); }
 /* GetChangingUnit/GetChangingUnitPrevOwner read ownership-change event context.
  * eventValue carries prev_owner+1; zero means no change context.

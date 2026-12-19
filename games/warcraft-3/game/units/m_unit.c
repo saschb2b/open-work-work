@@ -651,9 +651,7 @@ void unit_die(edict_t *self, edict_t *attacker) {
         self->sound->world_pending_event = EV_DEATH;
     }
     /* Destroying a transport ejects its passengers at the wreck. */
-    if (hold && hold->count > 0) {
-        cargo_drop_all(self);
-    }
+    if (hold && hold->count > 0) S_CargoHolderGone(self);
     /* Inventory abilities own their death policy. Non-Hero Backpack carriers
      * use inv2/Drop Items On Death; Hero inventory normally leaves this off. */
     G_DropInventoryOnDeath(self);

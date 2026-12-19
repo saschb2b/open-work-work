@@ -1474,11 +1474,11 @@ uint32_t IsUnitInTransport(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *whichTransport = jass_checkhandle(j, 2, "unit");
     return jass_pushboolean(j, whichUnit && whichTransport &&
-                              S_CargoTransportForUnit(whichUnit) == whichTransport);
+                              S_UnitHolder(whichUnit) == whichTransport);
 }
 uint32_t IsUnitLoaded(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, whichUnit && S_CargoTransportForUnit(whichUnit) != NULL);
+    return jass_pushboolean(j, whichUnit && S_UnitHolder(whichUnit) != NULL);
 }
 /* A hero's rawcode starts with a capital letter, the rule World Editor follows when it numbers custom heroes (H000)
  * and units (h000). The id arrives in engine byte order, first letter in the low byte. */

@@ -35,6 +35,7 @@ shared corpse lifecycle. Exhume stores its interval in `Dur` instead.
 ## Meat Wagon cargo
 
 Retail places exhumed corpses inside Meat Wagon cargo (`Amel` / `Amed` / `Amtc`).
+They belong to Neutral Passive, whoever owns the wagon ([load events](load-events.md#load-events)).
 Open Work Work now stores the actual dead edict in the authored eight-slot `Sch2` cargo
 hold, suspending its decay state. `Amtc` is corpse-only storage: it contributes corpse capacity
 but does not qualify the Meat Wagon for ordinary living-unit Load or Smart/right-click boarding.
