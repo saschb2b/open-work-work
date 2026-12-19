@@ -11,6 +11,20 @@ buildCommandState_t G_BotTrainer(player_t *player, edict_t *ent, uint32_t class_
 
 bool G_BotTrainerBusy(edict_t *ent) { return G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) || G_ProductionQueueCount(ent); }
 
+/* 1.29.2's scripts have no revive native: common.ai's build loop asks SetProduce for a Hero the player owns dead
+ * (n03_purple.ai: "revive Tichondrius as first priority", a Hero no Altar trains). This is that Hero for a requested
+ * type: one an Altar can take now before one still dissipating or already in a queue, which only says that the
+ * request is no order for a new Hero. */
+edict_t *G_BotDeadHero(player_t *player, uint32_t class_id) {
+    edict_t *dead = NULL;
+    FILTER_EDICTS(ent, ent->inuse && ent->s.player == PLAYER_NUM(player) && ent->class_id == class_id &&
+        (ent->svflags & SVF_DEADMONSTER) && G_UnitIsHero(ent) && !(ent->aiflags & AI_ILLUSION)) {
+        if (G_HeroAwaitsRevival(ent) && !G_HeroIsReviving(ent)) return ent;
+        dead = ent;
+    }
+    return dead;
+}
+
 /* Whether a SetProduce request that did not start in full still waits for something the player has, which 1.29.2
  * answers with true (tools/parity/probes/produce-answers.j, #2905). common.ai's OneBuildLoop ends its pass on false, so
  * the answer decides whether the rest of the build order is asked for in this pass. A trained unit waits while one
