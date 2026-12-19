@@ -1,0 +1,5 @@
+[Misc]
+DecayTime=4
+BoneDecayTime=10
+StructureDecayTime=7
+DissipateTime=6

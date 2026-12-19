@@ -144,22 +144,12 @@ def model(mode: int, kind: tuple, texture: str = "lit", high: float = HIGH, scal
         tag("BONE", bones), tag("PIVT", struct.pack("<3f", 0, 0, high) * (2 if by == "parent" else count))))
 
 
-def build(out: Path) -> None:
+def pack(target: Path, files: dict[str, bytes]) -> None:
+    """An empty map with these files in it."""
     tools, data = oww.ROOT / "build" / "bin", oww.data_dir()
     maptool, mpqtool = tools / f"maptool{oww.EXE}", tools / f"mpqtool{oww.EXE}"
     stock = [a for name in ("War3.mpq", "War3x.mpq") for a in ("-data", data / name)]
-    out.mkdir(parents=True, exist_ok=True)
-    files = {f"ll{m}_{k}.mdx": model(m, kind) for m in range(len(MODES)) for k, kind in enumerate(KINDS)}
-    files["under.mdx"] = model(0, KINDS[0], "under", LOW)
-    files |= {f"ls{r}_{c}.mdx": model(0, (name, 0, normal, turns), scale=scale, by=by)
-              for r, (name, normal, turns, by) in enumerate(SCALED) for c, scale in enumerate(SCALES)}
-    files |= {f"ls{len(SCALED)}_{c}.mdx": model(0, KINDS[1], scale=pair, by="pair") for c, pair in enumerate(PAIRS)}
-    files |= {f"ls{r}_8.mdx": model(0, KINDS[1], scale=crowd, by="crowd") for r, crowd in enumerate(CROWDS)}
-    files |= {f"lg{r}_{c}.mdx": model(0, KINDS[1], scale=scale, by="groups", groups=groups)
-              for r, groups in enumerate(GROUPS) for c, scale in enumerate(SCALES)}
-    files |= {f"lg{r % 7}_{8 + r // 7}.mdx": model(0, (name, 0, normal, 0), scale=scale, by=by, groups=2)
-              for r, (name, normal, scale, by) in enumerate(TWOS)}
-    files |= {"war3mapImported\\under.blp": shore.plain(*(UNDER,) * 3), "war3mapImported\\lit.blp": shore.plain(*(LIT,) * 3)}
+    target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=oww.ROOT / "build") as work:
         empty, body, args = Path(work) / "empty.w3x", Path(work) / "body.mpq", []
         shore.run(maptool, "-newmap", *stock, "-save", empty)
@@ -171,8 +161,23 @@ def build(out: Path) -> None:
             (Path(work) / str(n)).write_bytes(content)
             args += [Path(work) / str(n), name]
         shore.run(mpqtool, "-mpq", body, "pack", *args)
-        (out / "layer-light.w3x").write_bytes(empty.read_bytes()[:shore.MAP_HEADER] + body.read_bytes())
-    print(out / "layer-light.w3x")
+        target.write_bytes(empty.read_bytes()[:shore.MAP_HEADER] + body.read_bytes())
+    print(target)
+
+
+def build(out: Path) -> None:
+    files = {f"ll{m}_{k}.mdx": model(m, kind) for m in range(len(MODES)) for k, kind in enumerate(KINDS)}
+    files["under.mdx"] = model(0, KINDS[0], "under", LOW)
+    files |= {f"ls{r}_{c}.mdx": model(0, (name, 0, normal, turns), scale=scale, by=by)
+              for r, (name, normal, turns, by) in enumerate(SCALED) for c, scale in enumerate(SCALES)}
+    files |= {f"ls{len(SCALED)}_{c}.mdx": model(0, KINDS[1], scale=pair, by="pair") for c, pair in enumerate(PAIRS)}
+    files |= {f"ls{r}_8.mdx": model(0, KINDS[1], scale=crowd, by="crowd") for r, crowd in enumerate(CROWDS)}
+    files |= {f"lg{r}_{c}.mdx": model(0, KINDS[1], scale=scale, by="groups", groups=groups)
+              for r, groups in enumerate(GROUPS) for c, scale in enumerate(SCALES)}
+    files |= {f"lg{r % 7}_{8 + r // 7}.mdx": model(0, (name, 0, normal, 0), scale=scale, by=by, groups=2)
+              for r, (name, normal, scale, by) in enumerate(TWOS)}
+    files |= {"war3mapImported\\under.blp": shore.plain(*(UNDER,) * 3), "war3mapImported\\lit.blp": shore.plain(*(LIT,) * 3)}
+    pack(out / "layer-light.w3x", files)
 
 
 def main() -> None:

@@ -13,6 +13,8 @@ authored raise bit, and is neither unraisable nor reserved. Ability-specific tar
 masks are then applied by `S_SpellAllowsCorpseTarget`; corpse checks deliberately do
 not reuse the living-target spell-immunity/invisibility gate.
 
+Corpses a script lays, holds or is told about are in [Corpses a script makes](script-corpses.md).
+
 ## Decay timing
 
 For ordinary units, `UnitData.death` controls when the death period ends and corpse decay begins. The Death

@@ -994,6 +994,75 @@ static void R_CalculateNodeMatrix(mdxModel_t const *model, mdxNode_t *node, uint
     }
 }
 
+/* From world space to the camera's front (towards it), right and up, one per row. The projection's rows hold them even for
+ * authored cameras and camera roll. The game's picture has its centre above the middle of the screen: that leans the row of
+ * the screen's height by 4.3 degrees, and bones turned by it did not face the camera squarely as in 1.29.2 (#3145). So a
+ * perspective's front comes from the row of depth, which points straight into the picture. A flat picture has none there.
+ * MDX billboard quads lie in YZ, with their normal along +X. Cached for the current viewProjectionMatrix so crowds of
+ * billboarded nodes skip repeated normalizes. */
+static mat4_t const *MDLX_CameraBasis(void) {
+    static mat4_t cached_vp;
+    static mat4_t basis;
+    static bool valid;
+    mat4_t const *vp = &tr.viewDef.viewProjectionMatrix;
+    if (!valid || memcmp(&cached_vp, vp, sizeof(*vp))) {
+        vec3_t right = {vp->v[0], vp->v[4], vp->v[8]};
+        vec3_t up = {vp->v[1], vp->v[5], vp->v[9]};
+        vec3_t front = {-vp->v[3], -vp->v[7], -vp->v[11]};
+        if (Vector3_len(&front) < 0.001f) front = Vector3_cross(&right, &up);
+        Vector3_normalize(&front);
+        right = Vector3_mad(&right, -Vector3_dot(&right, &front), &front);
+        Vector3_normalize(&right);
+        up = Vector3_cross(&front, &right);
+        Matrix4_identity(&basis);
+        FOR_LOOP(i, 3) {
+            basis.m[i][0] = ((float *)&front)[i];
+            basis.m[i][1] = ((float *)&right)[i];
+            basis.m[i][2] = ((float *)&up)[i];
+        }
+        cached_vp = *vp;
+        valid = true;
+    }
+    return &basis;
+}
+
+/* Turns a bone to the camera about one axis only, as arrows, light streaks and flags do. Measured in 1.29.2 (#3145): X and
+ * Y stay where the turns of the bone, its parents and the model put them, while Z always points up in the world. The bone's
+ * +X then faces the camera's direction, wherever on the screen it is. With X locked +Y faces it and the bone is mirrored. */
+static void MDLX_TurnAboutAxis(mdxModel_t const *model, mat4_t const *model_matrix, mdxNode_t const *node, mat4_t *global) {
+    uint32_t const lock = node->flags & MDLXNODE_BillboardedLockX ? 0 : node->flags & MDLXNODE_BillboardedLockY ? 1 : 2;
+    uint32_t const facing = lock ? 0 : 1, side = 3 - lock - facing;
+    mat4_t const *camera = MDLX_CameraBasis();
+    vec3_t const front = {camera->m[0][0], camera->m[1][0], camera->m[2][0]};
+    vec3_t const up = {camera->m[0][2], camera->m[1][2], camera->m[2][2]};
+    vec3_t pivot = {0, 0, 0}, axes[3], size;
+    mat4_t world, inverse, turned;
+    if (node->node_id < (uint32_t)model->num_pivots) pivot = *(vec3_t const *)&model->pivots[node->node_id];
+    vec3_t const place = Matrix4_multiply_vector3(global, &pivot);
+
+    Matrix4_multiply_affine(model_matrix, global, &world);
+    FOR_LOOP(i, 3) ((float *)&size)[i] = Vector3_len((vec3_t const *)world.m[i]);
+    if (size.x <= 0 || size.y <= 0 || size.z <= 0) return; /* shrunk to nothing: no direction to keep and nothing to see */
+    axes[lock] = lock == 2 ? (vec3_t){0, 0, 1} : *(vec3_t const *)world.m[lock];
+    Vector3_normalize(&axes[lock]);
+    float const along = Vector3_dot(&front, &axes[lock]);
+    axes[facing] = Vector3_mad(&front, -along, &axes[lock]);
+    /* Seen along the axis itself, as Z from a camera that looks straight down, the direction is lost in the noise of the view
+     * matrix: the bone turned around at random. The bottom of the picture is where it comes from on the way there. */
+    if (Vector3_len(&axes[facing]) < 0.01f) axes[facing] = Vector3_scale(&up, -along);
+    Vector3_normalize(&axes[facing]);
+    axes[side] = lock == 2 ? Vector3_cross(&axes[lock], &axes[facing]) : Vector3_cross(&axes[facing], &axes[lock]);
+
+    Matrix4_identity(&world);
+    FOR_LOOP(i, 3) *(vec3_t *)world.m[i] = Vector3_scale(&axes[i], ((float *)&size)[i]);
+    inverse = *model_matrix;
+    *(vec3_t *)inverse.m[3] = (vec3_t){0, 0, 0};
+    Matrix4_inverse(&inverse, &turned);
+    Matrix4_multiply_affine(&turned, &world, global);
+    vec3_t const moved = Matrix4_multiply_vector3(global, &pivot);
+    *(vec3_t *)global->m[3] = Vector3_sub(&place, &moved);
+}
+
 mat4_t const *R_GetNodeGlobalMatrix(mdxModel_t const *model, mat4_t const *model_matrix, mdxNode_t const *node) {
     if (!node || node->node_id >= MDX_MAX_NODES) {
         return NULL;
@@ -1041,30 +1110,8 @@ mat4_t const *R_GetNodeGlobalMatrix(mdxModel_t const *model, mat4_t const *model
                 Matrix4_multiply_affine(&tmp1, global_matrix, &tmp2);
                 *global_matrix = tmp2;
             }
-            
-            /* Projection rows retain camera right/up even for authored cameras and camera roll.
-             * MDX billboard quads lie in YZ, with their normal along +X. Cache the basis for the
-             * current viewProjectionMatrix so crowds of billboarded nodes skip repeated normalizes. */
-            static mat4_t cached_bb_vp;
-            static mat4_t cached_bb_basis;
-            static bool cached_bb_valid;
-            mat4_t const *vp = &tr.viewDef.viewProjectionMatrix;
-            if (!cached_bb_valid || memcmp(&cached_bb_vp, vp, sizeof(*vp))) {
-                vec3_t right = {vp->v[0], vp->v[4], vp->v[8]};
-                vec3_t up = {vp->v[1], vp->v[5], vp->v[9]};
-                Vector3_normalize(&right);
-                Vector3_normalize(&up);
-                vec3_t front = Vector3_cross(&right, &up);
-                Matrix4_identity(&cached_bb_basis);
-                FOR_LOOP(i, 3) {
-                    cached_bb_basis.m[i][0] = ((float *)&front)[i];
-                    cached_bb_basis.m[i][1] = ((float *)&right)[i];
-                    cached_bb_basis.m[i][2] = ((float *)&up)[i];
-                }
-                cached_bb_vp = *vp;
-                cached_bb_valid = true;
-            }
-            Matrix4_multiply(&cached_bb_basis, model_matrix, &tmp2);
+
+            Matrix4_multiply(MDLX_CameraBasis(), model_matrix, &tmp2);
             FOR_LOOP(i, 3) Vector3_normalize((vec3_t *)tmp2.m[i]);
 
             quaternion_t viewrot = Quaternion_fromMatrix(&tmp2);
@@ -1072,6 +1119,8 @@ mat4_t const *R_GetNodeGlobalMatrix(mdxModel_t const *model, mat4_t const *model
             Matrix4_from_rotation_origin(&tmp1, &viewrot, &tmppvt);
             Matrix4_multiply_affine(&tmp1, global_matrix, &tmp2);
             *global_matrix = tmp2;
+        } else if (node->flags & MDLXNODE_BillboardedLocked) {
+            MDLX_TurnAboutAxis(model, model_matrix, node, global_matrix);
         }
     }
     return global_matrix;

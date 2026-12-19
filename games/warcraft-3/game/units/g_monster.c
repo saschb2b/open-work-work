@@ -12,6 +12,7 @@
 #include "script/handle_ids.h"
 #include "skills/s_move_ability.h"
 #include "units/acquisition.h"
+#include "units/corpse_decay.h"
 #include "units/death_timing.h"
 #include "units/unit_form.h"
 #include "world/unit_tint.h"
@@ -170,8 +171,8 @@ void M_MoveFrame(edict_t *self) {
     } else if (next_frame >= anim->interval[1]) {
         SAFE_CALL(move->endfunc, self);
         if (!self->inuse) return;
-        if ((self->svflags & SVF_DEADMONSTER) && self->currentmove == move) {
-            /* Dead units must never wrap their last/Death clip back to frame 0 (#2798). */
+        if ((self->svflags & SVF_DEADMONSTER) && self->currentmove == move && !G_UnitIsHeroCorpse(self)) {
+            /* Dead units must never wrap their last/Death clip back to frame 0 (#2798). A laid Hero stands (#3074). */
             self->s.frame = anim->interval[1] > anim->interval[0] ? anim->interval[1] - 1 : anim->interval[0];
             self->aiflags |= AI_HOLD_FRAME;
             return;

@@ -2,7 +2,7 @@
 
 When a Hero dies, Warcraft III 1.29.2 tells its owner and the owner's allies with one line in the game messages:
 "Moriune the Mighty the Paladin (level 3) has fallen." The words come from `Units\CommandStrings.txt`. Open Work
-Work prints the line from `units/hero_death.c`, called by `unit_begin_decay` (`units/m_unit.c`) when the Hero's
+Work prints the line from `units/hero_death.c`, called by `unit_begin_decay` (`units/corpse_decay.c`) when the Hero's
 Death clip ends and its dissipation starts.
 
 ## What 1.29.2 does
