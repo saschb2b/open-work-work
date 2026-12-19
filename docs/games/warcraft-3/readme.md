@@ -212,6 +212,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Fan of Knives](fan-of-knives.md): target-cap selection, enhanced-physical damage, authored cast/knife effects, and remaining retail questions.
 - [Adding Warcraft III Abilities](ability-implementation.md): data, procedure macros, registration, and tests.
 - [Creep Ability Aliases](creep-ability-aliases.md): `code=` mapping, parent-owned registry rows, not `s_creep.c`.
+- [Disease Cloud](disease-cloud.md): which carrier wears the cloud, infects and leaves a Plague Ward.
 - [Creep Combat Effects](creep-combat-effects.md): Disease Cloud, Pulverize, Web, Monsoon and Incinerate data contracts, lifecycle and save/load tests.
 <- [Item Orbs](item-orbs.md): `AIDB` orb DataA damage via `CAbilityAttackBonus`, `S_OrbOnHit` BuffID state.
 - [Unit Stat Modifiers](unit-stat-modifiers.md): modifier ledgers, physical/spell/direct damage paths, and implementation checklist.

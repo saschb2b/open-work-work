@@ -6215,17 +6215,20 @@ TEST(wc3_spell, creep_disease_cloud_alias_ticks_authored_area_damage) {
 
 TEST(wc3_spell, abomination_disease_cloud_waits_for_research_and_shows_emitter) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y2;X6\n"
+        "ID;PWXL;N;EBB;Y2;X7\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"Area1\"\n"
-        "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"targs\"\nC;Y1;X6;K\"DataB1\"\n"
+        "C;Y1;X4;K\"DataA1\"\nC;Y1;X5;K\"targs\"\nC;Y1;X6;K\"DataB1\"\nC;Y1;X7;K\"checkDep\"\n"
         "C;Y2;X1;K\"Aap1\"\nC;Y2;X2;K\"Aapl\"\nC;Y2;X3;K\"100\"\n"
-        "C;Y2;X4;K\"5\"\nC;Y2;X5;K\"ground,enemy,organic\"\nC;Y2;X6;K\"13\"\nE\n";
+        "C;Y2;X4;K\"5\"\nC;Y2;X5;K\"ground,enemy,organic\"\nC;Y2;X6;K\"13\"\nC;Y2;X7;K1\nE\n";
+    const char research[] = "C;Y1;X1;K\"upgradeid\"\nC;X2;K\"maxlevel\"\nC;Y2;X1;K\"Rupc\"\nC;X2;K1\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
+    slkTestData_t *upgrades = parse_slk_string(research), *old_upgrades = G_SetSLKRows("UpgradeData", upgrades);
     UnitAbilities_t abilities = { .abilList = "Aap1" };
     edict_t *abomination = alloc_test_unit(MAKEFOURCC('u','a','b','o'), 0, 0);
     edict_t *enemy = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 20, 0);
     uint32_t emitter_count = 0;
 
+    T_ASSERT(G_TestPushAbilityConfig("[Aap1]\nRequires=Rupc\n[Rupc]\nName=Disease Cloud\n"));
     abomination->data.UnitAbilities = &abilities;
     abomination->s.player = 0;
     enemy->s.player = PLAYER_NEUTRAL_AGGRESSIVE;
@@ -6252,6 +6255,8 @@ TEST(wc3_spell, abomination_disease_cloud_waits_for_research_and_shows_emitter) 
         emitter_count++;
     T_EQ(emitter_count, 1);
 
+    G_TestPopAbilityConfig();
+    G_SetSLKRows("UpgradeData", old_upgrades); free_slk_rows(upgrades);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 

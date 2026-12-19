@@ -143,13 +143,11 @@ TEST(wc3_dead_unit_lifecycle, die_clears_cloak_of_flames_and_disease_cloud_effec
 
     S_RunAbilityUpdates(hero);
     T_NOT_NULL(unit_findstatus(hero, MAKEFOURCC('B','I','c','f')));
-    /* Spawn an attached Abomination cloud effect directly (fixture MPQ has no Aap1 TargetArt). */
-    edict_t *cloud = G_Spawn();
-    cloud->owner = abom;
-    cloud->goalentity = abom;
-    cloud->summon_ability = MAKEFOURCC('A','a','p','1');
-    cloud->s.flags |= EF_NOT_SELECTABLE;
-    cloud->s.sound = 55;
+    S_RunAbilityUpdates(abom);
+    edict_t *cloud = NULL;
+    FILTER_EDICTS(fx, fx->inuse && fx->goalentity == abom && fx->summon_ability == MAKEFOURCC('A','a','p','1')) cloud = fx;
+    T_NOT_NULL(cloud);
+    if (cloud) cloud->s.sound = 55;
 
     unit_die(hero, enemy);
     unit_die(abom, enemy);
@@ -158,7 +156,7 @@ TEST(wc3_dead_unit_lifecycle, die_clears_cloak_of_flames_and_disease_cloud_effec
     G_SetHealth(hero, 100.0f);
     G_SetHealth(phoenix_tower, 100.0f);
 
-    T_ASSERT(!cloud->inuse);
+    T_ASSERT(!cloud || !cloud->inuse);
     float const hp_before = enemy->health.value;
     FOR_LOOP(i, 15) {
         level.time += FRAMETIME;
