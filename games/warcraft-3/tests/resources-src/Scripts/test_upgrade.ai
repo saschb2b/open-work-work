@@ -1,5 +1,6 @@
 function main takes nothing returns nothing
-    if not SetUpgrade('Rhme') then
+    // 1.29.2 answers false for every SetUpgrade, also for the one that starts the research (#2905).
+    if SetUpgrade('Rhme') then
         call MissingAIAction()
     endif
     if SetUpgrade('Rhme') then

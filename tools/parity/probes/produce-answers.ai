@@ -1,0 +1,40 @@
+// Imported by produce-answers.j and produce-buildings.j. The player's name carries the answer to the map script.
+function Answer takes boolean b returns string
+    if b then
+        return "true"
+    endif
+    return "false"
+endfunction
+
+function Ask takes integer cmd, integer id returns string
+    local string s
+    if cmd == 1 or cmd == 2 then
+        return Answer(SetProduce(cmd, id, -1))
+    elseif cmd == 3 then
+        set s = Answer(SetProduce(1, id, -1))
+        set s = s + "/" + Answer(SetProduce(1, 'hbar', -1))
+        return s + "/" + Answer(SetProduce(1, 'halt', -1))
+    elseif cmd == 4 then
+        return Answer(SetUpgrade(id))
+    endif
+    // CampaignAI's setting, for this one ask.
+    call SetNewHeroes(false)
+    set s = Answer(SetProduce(1, id, -1))
+    call SetNewHeroes(true)
+    return s
+endfunction
+
+function main takes nothing returns nothing
+    local integer cmd
+    local integer id
+    call SetMeleeAI()
+    loop
+        if CommandsWaiting() > 0 then
+            set cmd = GetLastCommand()
+            set id = GetLastData()
+            call PopLastCommand()
+            call SetPlayerName(Player(GetAiPlayer()), Ask(cmd, id))
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

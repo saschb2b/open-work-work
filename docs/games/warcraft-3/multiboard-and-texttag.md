@@ -127,9 +127,9 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   open. Replacing them laid the title strip over the minimize button; `MultiBoard.fdf` is the only retail frame doing
   both.
 - **Compact backdrop corners.** `MultiBoard.fdf` gives the minimize button `0.024 x 0.024` and the title strip height
-  `0.024` with `BackdropCornerSize 0.0125`, where `2 * 0.0125 > 0.024`. `renderer/r_backdrop.c` clamps `corner_size` to
-  half of `min(w, h)` and skips zero-area edge/background quads so compact bordered frames never emit inverted middle
-  edges.
+  `0.024` with `BackdropCornerSize 0.0125`, where `2 * 0.0125 > 0.024`. As in 1.29.2 the corners keep their size and
+  overlap, and `renderer/r_backdrop.c` skips the edges with no length left
+  ([backdrop repeats](../../ui-authoring.md#backdrop-repeats)).
 - **Text anchored top and bottom** spans them: `hud.c` no longer gives such single-line text its font size as height,
   which the client kept bottom-anchored and which dropped the title to the strip's bottom edge.
 - **Widths.** `MultiboardSetItemWidth`'s value is FDF units as it stands (0.8 is the 4:3 screen), although

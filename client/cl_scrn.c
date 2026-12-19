@@ -210,15 +210,18 @@ static bool SCR_LayoutLayerVisible(uint32_t layer);
 
 /* A RDF_FILL_SCISSOR world covers the whole window so the map shows beside a centred HUD root, but inside the root
  * only the camera image shows, as before: the bands above and below it stay black, so the console's transparent
- * holes never show terrain.  At 4:3 the root is the whole scene and the window looks as it always did. */
+ * holes never show terrain.  At 4:3 the root is the whole scene and the window looks as it always did.
+ * Fix (#2978): the letterbox layer's bars are see-through as well and reach both window sides, and they stand on black
+ * too. The bands went with the console that layer replaces, so the map showed through the bars and lit them up. */
 void SCR_DrawWorldMask(void) {
-    rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
+    bool const letterbox = SCR_LayoutLayerVisible(LAYER_CINEMATIC);
+    rect_t const root = letterbox ? CL_Canvas()->scene : SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
     float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
-    if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR) || CL_Canvas()->full_width) return;
+    if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR) || (CL_Canvas()->full_width && !letterbox)) return;
     /* The backing belongs to the console it fills in. Fix (#1344): it was kept unless the background layer was
      * hidden, so a view with no console authored at all (a replay through a computer's perspective) or one hidden
      * (an observer's full-screen camera hides both) left black rectangles across an otherwise full-screen world. */
-    if (!SCR_LayoutLayerVisible(LAYER_CONSOLE)) return;
+    if (!letterbox && !SCR_LayoutLayerVisible(LAYER_CONSOLE)) return;
     re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
     re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
 }
@@ -995,7 +998,8 @@ void SCR_LayoutSimpleButton(uiFrame_t const *frame, rect_t const *screen) {
         .textWidth = screen->w));
 }
 
-static void SCR_LayoutDrawBackdrop2(color32_t tint, rect_t const *screen, uiBackdrop_t const *bd) {
+/* `span`: the width whose repeats are counted, 0 for the rectangle's own (drawBackdrop_t.span). */
+static void SCR_LayoutDrawBackdropSpan(color32_t tint, rect_t const *screen, uiBackdrop_t const *bd, float span) {
     texture_t const *background, *edge;
     if (!bd || !screen || screen->w <= 0 || screen->h <= 0) return;
     background = SCR_LayoutPic(bd->Background);
@@ -1014,13 +1018,26 @@ static void SCR_LayoutDrawBackdrop2(color32_t tint, rect_t const *screen, uiBack
         .insets.top    = bd->BackgroundInsets[1],
         .insets.bottom = bd->BackgroundInsets[2],
         .insets.left   = bd->BackgroundInsets[3],
+        .span          = span,
         .flags = (bd->TileBackground ? DRAW_TILE     : 0)
                | (bd->Mirrored       ? DRAW_MIRRORED : 0)
                | (bd->Opaque         ? DRAW_BG_OPAQUE : 0)));
 }
 
+static void SCR_LayoutDrawBackdrop2(color32_t tint, rect_t const *screen, uiBackdrop_t const *bd) {
+    SCR_LayoutDrawBackdropSpan(tint, screen, bd, 0);
+}
+
+/* A frame that reaches both window sides goes past them by its corner size, so no corner shows, and counts its repeats
+ * from the centred HUD root's left side: 1.29.2's two letterbox bars (Warcraft III.exe 0x87ace6, #2978). */
 void SCR_LayoutDrawBackdrop(uiFrame_t const *frame, rect_t const *screen) {
-    SCR_LayoutDrawBackdrop2(frame->color, screen, frame->buffer.data);
+    uiBackdrop_t const *bd = frame->buffer.data;
+    if (!bd || !(frame->flagsvalue & UIFLAG_EXTEND_WIDESCREEN_X)) {
+        SCR_LayoutDrawBackdrop2(frame->color, screen, bd);
+        return;
+    }
+    rect_t const wide = { screen->x - bd->CornerSize, screen->y, screen->w + 2 * bd->CornerSize, screen->h };
+    SCR_LayoutDrawBackdropSpan(frame->color, &wide, bd, (screen->w + UI_BASE_WIDTH) / 2 + bd->CornerSize);
 }
 
 static bool SCR_LayoutBackdropHasArt(uiBackdrop_t const *bd) {

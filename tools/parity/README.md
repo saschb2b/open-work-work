@@ -193,6 +193,8 @@ inspection.
   `routes.j`: routes, group spread and tight corners on Lost Temple and Echo Isles, in both engines;
   `shore-waves.py`, `shore-waves.j`: lakes with every kind of shore, to film the waves,
   [terrain-tiles-and-water.md](../../docs/games/warcraft-3/terrain-tiles-and-water.md#shore-waves-measured);
+  `portrait-fade.py`, `portrait-fade.j`: the tint of invisible, melded, banished and other faded units and portraits,
+  [unit-vertex-color.md](../../docs/games/warcraft-3/unit-vertex-color.md#faded-units-and-their-portraits);
   `xy-quads.py`, `xy-quads.j`: which way a flat particle is turned,
   [mdx-materials.md](../../docs/games/warcraft-3/mdx-materials.md#flat-particles);
   `hero-effects-*.j`: every melee and Tavern Hero ability at each level in four areas at once, with the spell events,

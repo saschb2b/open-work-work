@@ -4233,7 +4233,7 @@ TEST(wc3_api, owner_ghost_and_spirit_walker_get_presentation_alpha) {
     memcpy(&number, data + offset, sizeof(number)); offset += sizeof(number);
     memcpy(&color, data + offset, sizeof(color));
     T_EQ(number, (uint16_t)unit->s.number);
-    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 255);
+    T_EQ(color.r, 191); T_EQ(color.g, 255); T_EQ(color.b, 127); /* 1.29.2's ethereal tint (#2943) */
     T_EQ(color.a, 128);
 
     unit->class_id = MAKEFOURCC('o','s','p','w');
@@ -4275,7 +4275,7 @@ TEST(wc3_api, banish_presentation_alpha_does_not_make_unit_invisible) {
     memcpy(&number, data + offset, sizeof(number)); offset += sizeof(number);
     memcpy(&color, data + offset, sizeof(color));
     T_EQ(number, (uint16_t)unit->s.number);
-    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 255);
+    T_EQ(color.r, 191); T_EQ(color.g, 255); T_EQ(color.b, 127); /* 1.29.2's ethereal tint (#2943) */
     T_EQ(color.a, 128); /* 50% opacity */
 
     status = unit_findstatus(unit, MAKEFOURCC('B','H','b','n'));

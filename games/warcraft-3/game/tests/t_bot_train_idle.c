@@ -7,6 +7,7 @@
  * them all at once and OneBuildLoop ran through human.ai's build_sequence in a quarter of 1.29.2's time.
  */
 #include "../g_local.h"
+#include "../ai/bot_trainer.h"
 #include "t_utils.h"
 #include "shared/test.h"
 
@@ -72,16 +73,16 @@ TEST(wc3_bot_train_idle, set_produce_refuses_a_unit_whose_every_producer_trains)
     G_BotRunFrame();
     T_ASSERT(level.bots[BTI_PLAYER].vm && !jass_rterror_pending(level.bots[BTI_PLAYER].vm));
     T_EQ(G_ProductionQueueCount(barracks), 1);
-    T_ASSERT(G_BotTrainBusy(player, MAKEFOURCC('h','f','o','o'), -1));
+    T_ASSERT(!G_BotRequestWaits(player, MAKEFOURCC('h','f','o','o'), -1));
     G_BotStop(BTI_PLAYER);
-    /* With no producer at all nothing is busy: the request stays accepted (test_set_produce_waiting.ai's Paladin). */
+    /* With no producer at all the request waits for nothing either (#2905). */
     G_FreeEdict(barracks);
-    T_ASSERT(!G_BotTrainBusy(player, MAKEFOURCC('h','f','o','o'), -1));
+    T_ASSERT(!G_BotRequestWaits(player, MAKEFOURCC('h','f','o','o'), -1));
 }
 
 /* buildlogq at 150 s: the Barracks trained the fourth Footman and the fifth lacked food; the Blacksmith behind it
  * waited until that Footman started. A busy producer stays busy when the price is missing too; an idle one short of
- * it is unmeasured and keeps the accepted answer. */
+ * it keeps the request waiting (#2905). */
 TEST(wc3_bot_train_idle, a_busy_producer_short_of_food_is_still_busy) {
     static UnitProfile_t const profile = { .trains = "hfoo" };
     player_t *player;
@@ -90,14 +91,14 @@ TEST(wc3_bot_train_idle, a_busy_producer_short_of_food_is_still_busy) {
     player = bti_player();
     barracks = bti_barracks(64, &profile);
     player->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 0;
-    T_ASSERT(!G_BotTrainBusy(player, MAKEFOURCC('h','f','o','o'), -1));
+    T_ASSERT(G_BotRequestWaits(player, MAKEFOURCC('h','f','o','o'), -1));
     player->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 200;
     T_ASSERT(G_BotProduce(player, 1, MAKEFOURCC('h','f','o','o'), -1));
     player->stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 0;
     T_EQ(G_ProductionQueueCount(barracks), 1);
     T_EQ(G_GetTrainCommandState(&game.clients[BTI_PLAYER], barracks, MAKEFOURCC('h','f','o','o'), NULL, 0),
          BUILD_COMMAND_UNAFFORDABLE);
-    T_ASSERT(G_BotTrainBusy(player, MAKEFOURCC('h','f','o','o'), -1));
+    T_ASSERT(!G_BotRequestWaits(player, MAKEFOURCC('h','f','o','o'), -1));
 }
 
 /* buildlogq, native: the Construction Site Indicator of an ordered Blacksmith (G_CreateBuildPreview, a spawned unit

@@ -1851,7 +1851,7 @@ void Get_Commands_f(edict_t *ent) {
     UI_SetCurrentClient(previous_ui_client);
 }
 
-static void WritePortraitFrame(edict_t *ent) {
+static void WritePortraitFrame(edict_t *viewer, edict_t *ent) {
     uiFrame_t frame;
     char command[64];
     char anim[WC3_ANIMATION_PROPERTIES_SIZE + 24];
@@ -1861,9 +1861,8 @@ static void WritePortraitFrame(edict_t *ent) {
     if (!ent || !ent->s.model) return;
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_PORTRAIT;
-    /* Retail 1.29.2 tints portraits with authored UnitUI RGB and SetUnitVertexColor RGBA;
-     * alpha 0 hides the portrait while keeping the frame clickable for +portraitcamera. */
-    tint = G_UnitHasFlag(ent, UNIT_FLAG_VERTEX_COLOR_SET) ? ent->vertex_color : COLOR32_WHITE;
+    /* Alpha 0 hides the portrait while keeping the frame clickable for +portraitcamera. */
+    tint = HUD_PortraitTint(viewer, ent);
     frame.color = tint;
     frame.tex.index = tint.a ? ent->s.model : 0;
     frame.stat = G_GetUnitTeamColor(ent);
@@ -1963,19 +1962,15 @@ static void WritePortraitStats(edict_t *ent) {
 }
 
 void UI_WriteSelectedPortraitLayer(edict_t *ent) {
-    edict_t *selected[MAX_SELECTED_ENTITIES];
     edict_t *focused;
-    uint32_t count;
 
     if (!ent || !ent->client) return;
-    count = SelectedUnits(ent->client, selected, MAX_SELECTED_ENTITIES);
-    focused = count ? G_GetMainSelectedUnit(ent->client) : NULL;
-    if (!focused && count) focused = selected[0];
+    focused = HUD_PortraitUnit(ent->client);
 
     UI_WriteStart(LAYER_PORTRAIT);
     UI_WriteModernPortraitBacking(ent->client);
     if (focused) {
-        WritePortraitFrame(focused);
+        WritePortraitFrame(ent, focused);
         WritePortraitStats(focused);
     }
     UI_WriteEnd(ent);

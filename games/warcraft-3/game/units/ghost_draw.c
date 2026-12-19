@@ -8,7 +8,7 @@ bool G_UnitDrawsAdditive(edict_t const *ent) {
     return ent && ent->inuse && (G_UnitIsDissipating(ent) || unit_hasstatusstate(ent, WC3_STATUS_STATE_ETHEREAL));
 }
 
-/* The owner and allies sharing vision see an invisible unit translucent (G_ClientVertexColor), and 1.29.2 fades its
+/* The owner and allies sharing vision see an invisible unit translucent (G_UnitTint), and 1.29.2 fades its
  * ground shadow with it; a SetUnitVertexColor alpha fades only the model (shadow-fade.j, #2278). */
 void G_CustomizeGhostDraw(uint32_t player, edict_t const *ent, entityState_t *state) {
     bool const unit = ent->svflags & SVF_MONSTER;

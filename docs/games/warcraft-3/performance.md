@@ -1624,7 +1624,7 @@ lost samples. Top exclusive sampled CPU shares were:
 | `G_FowFaerieFireRevealsUnit` | 2.76% | Unit visibility rules; required for Faerie Fire behavior. |
 | `R_EmitSplatTriangle` | 2.39% | Shadow-splat geometry; can be disabled with `r_unit_shadows 0`. |
 | `memcpy` under `MDLX_RenderGeoset` | 2.18% | Unit model rendering. |
-| `S_UnitHasStatus` under `G_ClientVertexColor` | 2.07% | Status-derived presentation tint. |
+| `S_UnitHasStatus` under `G_ClientVertexColor` (now `G_UnitTint`) | 2.07% | Status-derived presentation tint. |
 | `G_CheckTimeOfDayEvents` | 1.94% | Scripted time-of-day events. |
 | `regen_aura_cache_update` | 1.36% | Aura mechanics and presentation. |
 | `G_UpdateClientSelections` | 1.34% | Selection validation and cleanup. |

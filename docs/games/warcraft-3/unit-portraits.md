@@ -21,6 +21,7 @@ TFT) established the retail 1.29.2 rules:
 | Under-construction building | Constructing Farm (`hhou`) | Renders the finished building's `Portrait`, not `Birth`. |
 | No `_Portrait.mdx` and no `CAMS` | Forgotten One Tentacle (`nfgt`), Tornado (`ntor`), doodad-model buildings (`DalaranRuinTower`, `City_Statue`, `WheelBarrel`) | Portrait well stays solid black; no fallback bounding-box camera is synthesized. |
 | Unit vertex color | `SetUnitVertexColor` `(255,0,0,255)`, `(255,0,0,128)`, `(255,0,0,0)`; authored `UnitUI` `uclr`/`uclg`/`uclb` `(0,255,0)` | Full RGBA tint applies to the 3D portrait; alpha `0` hides the portrait while keeping the box clickable. |
+| Invisible, melded, banished, phase-shifted or illusory unit | `Apiv`, `Agho`, `Binv`, `BOwk`, `Ashm`, `BHbn`, `Bpsh`, an own illusion | The portrait has exactly the body's tint for that player, and changes with it ([measured](unit-vertex-color.md#faded-units-and-their-portraits)). A Shade's is always half see-through. |
 
 ## Portrait light
 
@@ -94,14 +95,19 @@ with `maptool -objects` and `umdl` `war3mapImported\p0.mdx` to `p6.mdx`, and imp
   tags first (without crossing into unrequested `alternate`/`upgrade` forms), then `Portrait` without `Talk` keeping
   the unit's tags, then `Stand` with the unit's tags (matching 60 stock models that carry `CAMS` without a `Portrait`
   sequence), and `sequences[0]` only when neither family exists.
-- **Vertex color and invalidation (`client/cl_scrn.c`, `games/warcraft-3/game/`):** `WritePortraitFrame` forwards
-  `ent->vertex_color` in `uiFrame_t.color` (clearing `frame.tex.index` to `0` at alpha `0` while keeping
-  `+portraitcamera`), and `SCR_LayoutDrawPortrait` sets `entity.tint` and `entity.tint_valid` when `frame->color.a`
-  is non-zero. `G_AddUnitAnimationProperties`, `SetUnitVertexColor`, and `JassSetUnitTint` call
-  `G_InvalidateUnitPortrait`.
+- **Vertex color and invalidation (`client/cl_scrn.c`, `games/warcraft-3/game/`):** `WritePortraitFrame` sends
+  `HUD_PortraitTint` (`hud/hud_portrait.c`), the colour `G_UnitTint` gives this player's body of the unit, in
+  `uiFrame_t.color` (clearing `frame.tex.index` to `0` at alpha `0` while keeping `+portraitcamera`), and
+  `SCR_LayoutDrawPortrait` sets `entity.tint` and `entity.tint_valid` when `frame->color.a` is non-zero.
+  `G_AddUnitAnimationProperties`, `SetUnitVertexColor`, and `JassSetUnitTint` call `G_InvalidateUnitPortrait`. A state
+  that starts, fades or ends calls nothing, so `HUD_PortraitTintChanged` compares the tint once per frame and has the
+  layer written again when it moved.
+- **Faded models (`games/warcraft-3/renderer/mdx/r_mdx_geoset.c`):** a portrait below full alpha sorts its solid layers
+  with the blended ones and the particles, [far to near](mdx-materials.md#portraits-and-menu-scenes-draw-a-plane-far-to-near).
 
 ## Verification
 
+- `tools/oww.py test mdx-geoset 'mdx_geoset.an_entity_camera_*'` (order of layers)
 - `tools/oww.py test mdx-ui 'mdx_ui.portrait_*'`
 - `tools/oww.py test renderer-model 'renderer_model.portrait_*'` (light, Enhanced)
 - `tools/oww.py test renderer-view 'renderer_view.*'`

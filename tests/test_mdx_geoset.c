@@ -209,6 +209,39 @@ TEST(mdx_geoset, an_entity_camera_draws_a_planes_layers_far_to_near) {
     tr.viewDef.rdflags = 0; tr.scene.eye = (vec3_t){ 0 }; mdlx.shader = NULL;
 }
 
+/* A faded portrait (#2943): 1.29.2 showed the green wall through the white square before it, though the square is first
+ * in the file and both are solid (portrait-fade.j), and the backdrop and smoke through an invisible Shade's head. We
+ * drew the solids first in file order, so the head hid both. A world view keeps that order (#2335). */
+TEST(mdx_geoset, an_entity_camera_draws_a_faded_models_solids_far_to_near) {
+    float const middles[] = { 40, -40, 0 };
+    BLEND_MODE const modes[] = { BLEND_MODE_NONE, BLEND_MODE_ALPHAKEY, BLEND_MODE_BLEND };
+    mdxMaterialLayer_t layers[3]; mdxMaterial_t mats[3]; mdxGeoset_t geos[3];
+    mdxTexture_t texture = {0}; modelProg_t shader = {0}; uint32_t vao = 1;
+    renderEntity_t entity = { .tint = { 255, 255, 255, 128 }, .tint_valid = true };
+    mdxModel_t model = { .materials = mats, .geosets = geos, .textures = &texture, .num_textures = 1 };
+    FOR_LOOP(i, 3) {
+        layers[i] = (mdxMaterialLayer_t){ .blendMode = modes[i], .staticAlpha = 1, .transformId = UINT32_MAX };
+        mats[i] = (mdxMaterial_t){ .layers = &layers[i], .num_layers = 1, .next = i < 2 ? &mats[i + 1] : NULL };
+        geos[i] = (mdxGeoset_t){ .materialID = i, .num_triangles = i + 1, .num_texcoordChannels = 1, .vaos = &vao,
+            .vaos_count = 1, .next = i < 2 ? &geos[i + 1] : NULL,
+            .default_bounds.box = { { middles[i] - 5, -5, -5 }, { middles[i] + 5, 5, 5 } } };
+    }
+    Matrix4_identity(&shader.state.model);
+    tr.render_phase = RENDER_PHASE_ALPHA; tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; tr.scene.eye = (vec3_t){ 100, 0, 0 };
+    mdlx.shader = &shader; draw_count = 0;
+    MDLX_RenderGeosets(&entity, &model);
+    T_EQ(draw_count, 3); T_EQ(drawn[0], 2); T_EQ(drawn[1], 3); T_EQ(drawn[2], 1);
+    T_FEQ(test_under[0], 140, 0.01f); T_FEQ(test_under[1], 100, 0.01f); T_FEQ(test_under[2], 60, 0.01f);
+    tr.viewDef.rdflags = 0; draw_count = 0;
+    MDLX_RenderGeosets(&entity, &model);
+    T_EQ(draw_count, 3); T_EQ(drawn[0], 1); T_EQ(drawn[1], 2); T_EQ(drawn[2], 3);
+    /* An opaque portrait's solids stay with the solid pass. */
+    tr.viewDef.rdflags = RDF_USE_ENTITY_CAMERA; entity.tint.a = 255; draw_count = 0;
+    MDLX_RenderGeosets(&entity, &model);
+    T_EQ(draw_count, 1); T_EQ(drawn[0], 3);
+    tr.viewDef.rdflags = 0; tr.scene.eye = (vec3_t){ 0 }; mdlx.shader = NULL;
+}
+
 /* One model, two geosets: a team-colour layer under an alpha-key texture, and a blended overlay. */
 typedef struct {
     mdxMaterialLayer_t opaque[2], blended[1];
