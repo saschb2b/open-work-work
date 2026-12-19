@@ -42,7 +42,7 @@ focused tests (non-stock DataA/DataB × two buffs).
 `S_UnitIsSummoned` (`s_human_abilities.c`) is the one answer to "is this a summon" for Purge, Dispel Magic,
 Devour Magic, Abolish Magic and Control Magic. A unit is a summon when:
 
-- an ability summoned it: `S_SummonAt` / `summon_unit` set `edict->owner` to the summoner, and some set
+- an ability summoned it: `S_SummonAt` and its siblings set `edict->owner` to the summoner, and some set
   `summon_ability`; or
 - a script made it one: `UnitAddType(u, UNIT_TYPE_SUMMONED)` or `UnitApplyTimedLife(u, buff, t)`, which both set
   bit `WC3_UNIT_TYPE_SUMMONED` of `script_unit_types` (`UnitRemoveType` clears it).
