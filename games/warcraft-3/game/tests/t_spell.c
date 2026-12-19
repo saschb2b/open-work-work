@@ -12296,6 +12296,7 @@ TEST(wc3_spell, phoenix_fire_uses_authored_projectile_damage_burn_and_cooldown) 
             "TestUI\\Models\\anim_pulse.mdx");
 
     level.time = 1000;
+    phoenix->phoenix_fire_next_ms = 1000; /* its clock has run up: the first beat comes a cooldown after the ability */
     S_RunAbilityUpdates(phoenix);
     T_EQ(phoenix->phoenix_fire_next_ms, 3500u);
     FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f') &&
@@ -12317,20 +12318,27 @@ TEST(wc3_spell, phoenix_fire_uses_authored_projectile_damage_burn_and_cooldown) 
         T_ASSERT(burn_art_spawned);
     }
 
-    level.time = 2000; unit_updatestatuses(target);
+    /* #3113: the first tick falls with the hit, so a burn of 3 s has three. */
+    unit_updatestatuses(target);
     T_FEQ(health_after_hit - target->health.value, 7.0f, 0.001f);
-    level.time = 3000; unit_updatestatuses(target);
+    level.time = 2000; unit_updatestatuses(target);
     T_FEQ(health_after_hit - target->health.value, 14.0f, 0.001f);
+    level.time = 3000; unit_updatestatuses(target);
+    T_FEQ(health_after_hit - target->health.value, 21.0f, 0.001f);
     level.time = 3499; S_RunAbilityUpdates(phoenix);
     FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f'))
         second_missile = ent;
     T_NULL(second_missile);
-    level.time = 3500; S_RunAbilityUpdates(phoenix);
+    level.time = 3500; S_RunAbilityUpdates(phoenix); /* a beat, but the target still burns (#3113) */
+    FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f'))
+        second_missile = ent;
+    T_NULL(second_missile);
+    level.time = 4000; unit_updatestatuses(target);
+    T_FEQ(health_after_hit - target->health.value, 21.0f, 0.001f);
+    level.time = 6000; S_RunAbilityUpdates(phoenix); /* the next beat */
     FILTER_EDICTS(ent, ent->inuse && ent->owner == phoenix && ent->class_id == MAKEFOURCC('A','p','x','f'))
         second_missile = ent;
     T_NOT_NULL(second_missile);
-    level.time = 4000; unit_updatestatuses(target);
-    T_FEQ(health_after_hit - target->health.value, 14.0f, 0.001f);
 
     reset_entities();
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
