@@ -650,6 +650,7 @@ void _W3M_ClearMap(void) {
     R_ResetBlightCache();
     R_W3CloseTilesetArchive();
     R_ShutdownFogOfWar();
+    R_ShadeClear();
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
     tr.texture[TEX_TERRAIN_SHADOW] = NULL;
     if (shadow) R_ReleaseTexture(shadow);
@@ -659,25 +660,18 @@ void _W3M_ClearMap(void) {
     }
 }
 
-/* war3map.shd's cells as the baked-shadow texture, black with half the cell as alpha: into the map's texture, made at
- * the first cells. Load reads them from the map, the map editor hands new ones after each edit (_W3M_UpdateMapFile). */
-static void R_W3ShadowCells(uint8_t const *cells, uint32_t w, uint32_t h) {
-    texture_t *shadows = tr.texture[TEX_TERRAIN_SHADOW] ? tr.texture[TEX_TERRAIN_SHADOW] : R_AllocateTexture(w, h);
-    color32_t *pixels = ri.MemAlloc((long)(w * h * sizeof(color32_t)));
-    FOR_LOOP(i, w * h) pixels[i] = (color32_t){ 0, 0, 0, cells[i] / 2 };
-    R_LoadTextureMipLevel(shadows, &(texMip_t){ pixels, w, h, 0, PIXEL_RGBA });
-    ri.MemFree(pixels);
-    tr.texture[TEX_TERRAIN_SHADOW] = shadows;
-}
-
+/* The map's baked shadows; one without war3map.shd still has a grid, for the shadows of its buildings. */
 static void R_FileReadShadowMap(handle_t hMpq, war3map_t *pWorld) {
     handle_t file;
+    uint32_t const w = (pWorld->width - 1) * R_W3_SHADOW_CELLS, h = (pWorld->height - 1) * R_W3_SHADOW_CELLS;
     if (!SFileOpenFileEx(hMpq, "war3map.shd", SFILE_OPEN_FROM_MPQ, &file)) {
+        R_ShadeBaked(NULL, w, h);
         return;
     }
-    uint32_t const w = (pWorld->width - 1) * R_W3_SHADOW_CELLS, h = (pWorld->height - 1) * R_W3_SHADOW_CELLS;
     uint8_t *shadows = ri.MemAlloc((long)(w * h));
-    if (SFileReadFile(file, shadows, w * h, NULL, NULL)) R_W3ShadowCells(shadows, w, h);
+    bool const read = SFileReadFile(file, shadows, w * h, NULL, NULL);
+    if (!read) fprintf(stderr, "WC3 renderer: war3map.shd holds fewer than %u by %u cells; no baked shadows\n", w, h);
+    R_ShadeBaked(read ? shadows : NULL, w, h);
     SFileCloseFile(file);
     ri.MemFree(shadows);
 }
@@ -692,7 +686,7 @@ static bool R_W3UpdateShadows(uint8_t const *cells, uint32_t size) {
         fprintf(stderr, "WC3 renderer: war3map.shd has %u cells, the map drawn %u by %u; shadows stay\n", size, w, h);
         return false;
     }
-    R_W3ShadowCells(cells, w, h);
+    R_ShadeBaked(cells, w, h);
     return true;
 }
 
@@ -1123,18 +1117,6 @@ float R_W3TerrainHeightAtPoint(float x, float y) {
     return LerpNumber(h0, h1, ty) + R_W3TerrainOffsetAtPoint(x, y);
 }
 
-/* war3map.shd: the World Editor's baked doodad and cliff shadows, one byte per 32-unit texel over the whole
- * map (R_FileReadShadowMap halves it into alpha, the opacity of unit shadow textures). Classic mode darkens
- * ground and cliffs by it in the terrain shader, reading unit 1 at the fog-of-war coordinates: no geometry,
- * where clipping it as a splat cost 0.35 ms a frame over a wide view. Real-time mode replaces it. */
-static bool _W3M_BeginBakedShadows(void) {
-    if (!tr.texture[TEX_TERRAIN_SHADOW] || tr.render_phase != RENDER_PHASE_SOLID ||
-        R_ShadowMode() != SHADOWS_CLASSIC) return false;
-    R_BindTexture(tr.texture[TEX_TERRAIN_SHADOW], 1);
-    tr.shader_default.state.shadowMode = BZ_SHADOW_BAKED;
-    return true;
-}
-
 /* Real-time shadows' terrain casters: the cliff meshes, which also hold war3map.shd's largest baked shadows.
  * Ground tiles only receive; their gentle slopes would mostly shadow themselves. */
 void _W3M_DrawShadowCasters(void) {
@@ -1163,7 +1145,10 @@ void _W3M_DrawWorld(void) {
     R_Call(glDepthMask, GL_TRUE);
     R_Call(glDepthFunc, GL_LEQUAL);
     _W3M_SetSceneFog();
-    bool const baked = _W3M_BeginBakedShadows();
+    /* Ground and cliffs read the shadow grid in the terrain shader at the fog-of-war coordinates: no geometry, where
+     * clipping it as a splat cost 0.35 ms a frame over a wide view. */
+    if (R_ShadowMode() == SHADOWS_CLASSIC) R_ShadeEntities();
+    bool const shaded = R_ShadeGround(true);
 
     /* Day/night environment light plus per-chunk omni lights from the current view's scene light list
      * (R_W3CollectSceneLights in R_DrawWorld). Selecting up to 15 omni lights per 8x8-tile ground/cliff chunk
@@ -1221,8 +1206,7 @@ void _W3M_DrawWorld(void) {
         R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_CLIFF));
     }
     if (cliff_omni) R_SetTerrainLighting(&tr.shader_default, &view_lighting);
-    /* Splats, ubersplats and water share this program but lie on top of the shadowed terrain. */
-    if (baked) tr.shader_default.state.shadowMode = BZ_SHADOW_NONE;
+    if (shaded) R_ShadeGround(false); /* splats and water share this program */
     R_W3DrawShoreWaves();
 }
 
