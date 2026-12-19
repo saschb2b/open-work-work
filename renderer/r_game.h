@@ -122,6 +122,8 @@ void R_RenderSupportedDecal(renderDecal_t const *decal);
 float R_SelectionRadius(renderEntity_t const *entity);
 float R_EntityHeight(renderEntity_t const *entity);
 bool R_EntityOverheadPosition(renderEntity_t const *entity, vec3_t *out);
+/* How far above the ground or water under an entity its rings hang, in world units; 0 lays them on the ground. */
+float R_EntityRingLift(renderEntity_t const *entity);
 bool R_EntityAttachmentPosition(renderEntity_t const *entity, cstring_t prefix, vec3_t *out);
 
 bool R_ExtractEntityCamera(renderEntity_t const *entity, float aspect, viewDef_t *viewdef);

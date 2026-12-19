@@ -7153,7 +7153,10 @@ TEST(wc3_building, repair_friend_target_allows_allied_completed_structure) {
     building->health.value = 500.0f;
 
     T_ASSERT(!S_OrderRepair(worker, building, MAKEFOURCC('A','r','e','n')));
+    /* 1.29.2's Peasant refuses the house of a player its own is only passive to (#2931, alliance-spells.j). */
     level.alliances[0][1] |= 1u << ALLIANCE_PASSIVE;
+    T_ASSERT(!S_OrderRepair(worker, building, MAKEFOURCC('A','r','e','n')));
+    level.alliances[0][1] |= 1u << ALLIANCE_SHARED_SPELLS;
     T_ASSERT(S_OrderRepair(worker, building, MAKEFOURCC('A','r','e','n')));
     T_ASSERT(worker->build == building);
 

@@ -166,10 +166,14 @@ The following existing abilities now use the common resolver rather than owning 
 - Natural Neutral Hostile creep sleep: persistent hidden `ACsp` `WC3_EFFECT_TARGET`
   attached at `overhead`; wake/behavior replacement destroys the effect through
   the same independent-effect lifecycle.  See [Neutral Creep Sleep](creep-sleep.md).
-- Haunted Gold Mine (`Abgm`): one persistent `WC3_EFFECT_EFFECT` is placed at
-  each authored Acolyte mining-ring slot using the slot's radial facing. The
-  effect edicts are owned by the mine and destroyed through the normal effect
-  death lifecycle when the Haunted Mine dies or is removed.
+- Haunted Gold Mine (`Abgm`): one persistent `WC3_EFFECT_EFFECT`, a rune circle, for
+  each mining-ring slot, DataD from the mine's own origin and facing it. The ability
+  owns them, whether or not a Gold Mine lies below
+  ([#3087](https://github.com/saschb2b/open-work-work/issues/3087), measured in 1.29.2
+  with `tools/parity/probes/input-mine-circles.j`): they go with `RemoveUnit` and
+  `UnitRemoveAbility`, and a Farm given `Abgm` gets them. A killed mine keeps them for
+  its `UnitData.death` (3 s), until the ruin starts to decay. A hidden mine keeps them,
+  and a mine moved or scaled by a script leaves them as they lie.
 - Wisp Harvest (`Awha`): persistent `WC3_EFFECT_TARGET` follows the reserved
   tree and uses `DataC` as its vertical attachment offset. The same effect
   carries authored `EffectSoundLooped`, so retask/removal destroys the model

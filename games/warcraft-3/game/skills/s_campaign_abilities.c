@@ -81,7 +81,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWarStompCampaign) {
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
     uint32_t damage = (uint32_t)MAX(1.0f, S_SpellData(spell->code, level, 1));
     G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_CASTER, 0, caster, NULL, true);
-    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) && G_UnitTargetType(target) == TARG_GROUND && S_SpellInArea(target, &caster->s.origin2, area)) {
+    FILTER_EDICTS(target, target != caster && S_SpellIsAliveTarget(target) && S_SpellHurtsSide(spell->code, caster, target) && G_UnitTargetType(target) == TARG_GROUND && S_SpellInArea(target, &caster->s.origin2, area)) {
         S_SpellDamage(target, caster, damage);
         if (!M_IsDead(target))
             S_SpellApplyStun(target, S_SpellResistantDuration(spell->code, level, target));
@@ -112,7 +112,7 @@ static bool abolish_hurts(edict_t *caster, uint32_t code, edict_t *target) {
  * S_DispelSense, which the computer's Purge and Dispel Magic keep, and cast at the summon until it died.
  * BZ_COMPAT_GUESS: which of several such units goes first is not measured; the nearest does. */
 static bool abolish_autocast_sense(edict_t *caster, uint32_t code, edict_t *target) {
-    bool const friendly = S_SpellIsFriend(caster, target);
+    bool const friendly = S_SharesSpells(caster, target);
     (void)code;
     if (!friendly && !S_SpellIsEnemy(caster, target)) return false;
     FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
@@ -125,7 +125,7 @@ static bool abolish_autocast_sense(edict_t *caster, uint32_t code, edict_t *targ
  * names ("Dispels positive buffs from enemy units, and negative buffs from friendly units. Deals <Aadm,DataB1>
  * damage to summoned units."). */
 bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target) {
-    return (S_SpellIsFriend(caster, target) || S_SpellIsEnemy(caster, target)) &&
+    return (S_SharesSpells(caster, target) || S_SpellIsEnemy(caster, target)) &&
         (abolish_hurts(caster, code, target) || abolish_autocast_sense(caster, code, target));
 }
 
@@ -678,7 +678,7 @@ BZ_SIMPLE_SPELL_PROC(AbilitySummonMisha) {
 BZ_SIMPLE_SPELL_PROC(AbilityBattleRoar) {
     uint32_t level = S_SpellLevel(caster, spell->code); cstring_t buff = S_SpellBuffId(spell->code, level);
     float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellIsFriend(caster, target) && Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area)
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellAllowsSide(spell->code, caster, target) && Vector2_distance(&target->s.origin2, &caster->s.origin2) <= area)
         if (buff) S_SpellApplyTimedStatus(target, buff, level, S_SpellDuration(spell->code, level, false));
 }
 BZ_SIMPLE_SPELL_PROC(AbilityStormBoltCampaign) {

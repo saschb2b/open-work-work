@@ -11,12 +11,8 @@ static bool unstable_concoction_splash_allows(uint32_t code, edict_t *caster, ed
 	{
 		uint32_t const mask = S_SpellTargetMask(targets);
 		if (mask & BZ_TARG_BIT(TARG_NONE)) return false;
-		if ((mask & BZ_TARG_BIT(TARG_ENEMIES)) && S_SpellIsEnemy(caster, target)) return true;
-		if ((mask & BZ_TARG_BIT(TARG_NEUTRAL)) && target->s.player < MAX_PLAYERS && level.mapinfo &&
-			level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral)
-			return true;
+		return (mask & S_TargetSides(caster, target) & (BZ_TARG_BIT(TARG_ENEMIES) | BZ_TARG_BIT(TARG_NEUTRAL))) != 0;
 	}
-	return false;
 }
 
 static void unstable_concoction_explode(edict_t *caster, edict_t *primary, uint32_t code) {

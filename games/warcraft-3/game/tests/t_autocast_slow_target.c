@@ -60,7 +60,8 @@ static astWorld_t ast_begin(void) {
     reset_entities(); setup_test_world(); level.time = AST_START;
     FOR_LOOP(i, 4) ((mapInfo_t *)level.mapinfo)->players[i].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
-    level.alliances[0][AST_ALLY] = level.alliances[AST_ALLY][0] = 1u << ALLIANCE_PASSIVE;
+    level.alliances[0][AST_ALLY] = level.alliances[AST_ALLY][0] =
+        1u << ALLIANCE_PASSIVE | 1u << ALLIANCE_SHARED_SPELLS; // an ally; passive alone is neutral (#2931)
     w.old = G_SetSLKRows("AbilityData", w.abils);
     return w;
 }

@@ -14,12 +14,13 @@ BZ_ABILITY_PROC(CAbilityHolyBolt) {
          * which was taken before issue #725. */
         /* 1.29.2 names a click's refusal to its player, the call's entity (#1211, spell-target-refusals.md): the wrong
          * side or kind, a full friend, an invulnerable undead enemy (#1259). */
-        if (S_SpellIsEnemy(ent, target) != G_UnitIsUndead(target))
+        /* Fix (#2931): a unit the player is only passive to, or Neutral Passive's, is healed when it lives and hurt
+         * when it is undead (alliance-spells.j); ours refused the undead one. */
+        if (G_UnitIsUndead(target) ? S_SharesSpells(ent, target) : S_SpellIsEnemy(ent, target))
             return G_ShowCommandErrorKey(call->entity, "Holybolttarget", NULL), false;
-        if (S_SpellIsEnemy(ent, target) && S_UnitInvulnerable(target))
+        if (G_UnitIsUndead(target) && S_UnitInvulnerable(target))
             return G_ShowCommandErrorKey(call->entity, "Notinvulnerable", NULL), false;
-        if (S_SpellIsEnemy(ent, target)) return true;
-        if (!S_SpellIsFriend(ent, target)) return false;
+        if (G_UnitIsUndead(target)) return true;
         if (target->health.value >= target->health.max_value)
             return G_ShowCommandErrorKey(call->entity, "UnitHPmaxed", NULL), false;
         return true;
@@ -35,7 +36,7 @@ BZ_ABILITY_PROC(CAbilityHolyBolt) {
         level = S_SpellLevel(ent, spell->code);
         amount = S_SpellData(spell->code, level, 1);
         G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
-        if (S_SpellIsFriend(ent, target))
+        if (!G_UnitIsUndead(target))
             S_SpellHeal(target, amount);
         else
             S_SpellDamage(target, ent, (int)(amount * 0.5f));

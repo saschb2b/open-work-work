@@ -2718,7 +2718,7 @@ static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool quiet, b
         return G_BotRestoreGain(hero, row, code);
     if (hit || row->use != BOT_ITEM_RESTORE || (dispel ? heals && !quiet : quiet)) return 0.0f;
     if (!(area > 0.0f) || !dispel) return G_BotRestoreGain(hero, row, code);
-    FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == hero || S_SpellIsFriend(hero, unit)) &&
+    FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == hero || S_SharesSpells(hero, unit)) &&
                   Vector2_distance(&unit->s.origin2, &hero->s.origin2) <= area &&
                   S_SpellAllowsAreaTarget(code, hero, unit)) {
         float const gain = G_BotRestoreGain(unit, row, code);
@@ -2766,7 +2766,7 @@ bool G_BotNeedsSummon(edict_t *carrier) {
     FILTER_EDICTS(unit, G_BotUnitAlive(unit) && (unit->svflags & SVF_MONSTER) &&
                   Vector2_distance(&carrier->s.origin2, &unit->s.origin2) <= BOT_FIGURINE_RADIUS + unit->collision) {
         if (G_BotIsHostile(player, unit)) enemies++;
-        else if (S_SpellIsFriend(carrier, unit)) friends++;
+        else if (S_SharesSpells(carrier, unit)) friends++;
     }
     return enemies >= BOT_FIGURINE_ENEMIES && enemies >= friends;
 }

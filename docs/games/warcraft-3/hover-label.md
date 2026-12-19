@@ -94,7 +94,6 @@ distance changes none of it, nor does `SetUnitScale`.
 
 - `SetUnitScale` lifts our bar with the model. The client knows only the product of both scales; telling them apart needs
   another field in the snapshot.
-- A flyer's bar and label hang about 36 lower here over hilly ground, as the flyer itself does.
 - Our text keeps its own size, which the owner chose for readability.
 - Not measured: what an observer or a replay's viewer reads. Ours treats them as a player without alliances.
 
