@@ -20,7 +20,7 @@ TEST(wc3_jass_target_damage_event, retail_probe_e5_can_replace_pending_damage) {
         "  call BJassAssert(GetEventDamage() == 7.0, \"the setter changes live readback\")\n"
         "endfunction\n"
         "function verify_yield takes nothing returns nothing\n"
-        "  call BJassAssert(hits == 2, \"no duplicate deferred notifications\")\n"
+        "  call BJassAssert(hits == 3, \"no duplicate deferred notifications\")\n"
         "endfunction\n"
         "function hit takes unit u, real amount returns nothing\n"
         "  call UnitDamageTarget(source, u, amount, true, false, ConvertAttackType(0), ConvertDamageType(26), ConvertWeaponType(0))\n"
@@ -45,8 +45,10 @@ TEST(wc3_jass_target_damage_event, retail_probe_e5_can_replace_pending_damage) {
         "  call hit(untouched, 100.0)\n"
         "  call BJassAssert(GetUnitState(untouched, UNIT_STATE_LIFE) == 320.0, \"unmodified hit still lands\")\n"
         "  call SetUnitInvulnerable(victim, true)\n"
+        "  set expected = 0.0\n" /* 1.29.2 raises it with 0, and the 7 changes nothing (zero-damage.j, #2953) */
+        "  set before_life = 406.0\n"
         "  call hit(victim, 100.0)\n"
-        "  call BJassAssert(hits == 2 and GetUnitState(victim, UNIT_STATE_LIFE) == 406.0, \"invulnerable hit stays rejected\")\n"
+        "  call BJassAssert(hits == 3 and GetUnitState(victim, UNIT_STATE_LIFE) == 406.0, \"an invulnerable unit loses nothing\")\n"
         "endfunction\n"));
     if (jass_rterror_pending(level.vm)) return;
     G_RunEvents();

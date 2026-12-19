@@ -256,7 +256,7 @@ static void shadow_strike_tick(edict_t *victim, heroabilitystatus_t *slot) {
         float const before = victim->health.value;
         /* The shared scheduler advances the deadline before recursive damage
          * or death notifications can redispatch this status. */
-        if (damage > 0.0f && S_SpellDamage(victim, caster, (int)damage))
+        if (damage > 0.0f && S_SpellTickDamage(victim, caster, (int)damage, TICK_ANSWERED))
             shadow_strike_emit_text(victim, (int)(before - victim->health.value + 0.5f), false);
         if (M_IsDead(victim)) break;
     }

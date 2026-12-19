@@ -787,7 +787,9 @@ uint32_t UnitDropItemTarget(jass_t *j) {
     return jass_pushboolean(j, G_OrderPawnItem(whichUnit, whichItem, target) || G_OrderGiveItemTarget(whichUnit, whichItem, target));
 }
 /* 1.29.2 (0x4aef70) refuses an attack type above 7, then hands the damage to the target's damage method, whose
- * attack/damage-type rules G_ScriptDamageAmount follows. A null attacktype or damagetype handle reads as 0. */
+ * attack/damage-type rules G_ScriptDamageAmount follows. A null attacktype or damagetype handle reads as 0.
+ * Fix (#2953): otherwise it answers true, also for an amount of 0 or less and for an invulnerable or dead unit
+ * (zero-damage.j); ours answered false to all of them. */
 uint32_t UnitDamageTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *target = jass_checkhandle(j, 2, "widget");
@@ -796,13 +798,12 @@ uint32_t UnitDamageTarget(jass_t *j) {
     (void)jass_checkboolean(j, 5);
     uint32_t const *atk = jass_checkhandle(j, 6, "attacktype"), *dtype = jass_checkhandle(j, 7, "damagetype");
     uint32_t const *wtype = jass_checkhandle(j, 8, "weapontype");
-    if (!whichUnit || !target || amount <= 0.0f || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
+    if (!whichUnit || !target || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
     if (G_IsItem(target)) { /* the whole amount, whatever its types, and true for a dead or an invulnerable one too */
-        G_DamageItem(target, amount);
+        if (amount > 0.0f) G_DamageItem(target, amount);
         G_RunEventsNow();
         return jass_pushboolean(j, 1);
     }
-    if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
     scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
                                  .dtype = dtype ? *dtype : 0, .attack = attack };
     S_ScriptDamageTarget(target, &dmg, wtype ? *wtype : 0u);

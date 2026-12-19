@@ -133,7 +133,7 @@ static void phoenix_fire_burn(edict_t *target, heroabilitystatus_t *slot) {
      * apply damage without attributing it to a different unit incarnation. */
     while (unit_status_take_due_tick(slot, PHOENIX_FIRE_TICK_MS, G_Time())) {
         int const damage = (int)MAX(0.0f, S_SpellData(slot->data, slot->rank, 2));
-        if (damage > 0) S_SpellDamage(target, source, damage);
+        if (damage > 0) S_SpellTickDamage(target, source, damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }

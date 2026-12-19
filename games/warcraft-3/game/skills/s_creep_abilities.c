@@ -149,7 +149,7 @@ static void burning_oil_status_tick(edict_t *target, heroabilitystatus_t *slot) 
     if (!target || !slot || !source) { if (target && slot) unit_expirestatus(target, slot); return; }
     damage = MAX(0.0f, S_SpellData(code, slot->rank, 1));
     while (unit_status_take_due_tick(slot, BURNING_OIL_TICK_MS, G_Time())) {
-        if (damage > 0.0f) S_SpellDamage(target, source, (int)damage);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }
@@ -236,7 +236,7 @@ static void liquid_fire_tick(edict_t *target, heroabilitystatus_t *slot) {
     }
     damage = MAX(0.0f, S_SpellData(ID_LIQUID_FIRE, slot->rank, 1));
     while (unit_status_take_due_tick(slot, LIQUID_FIRE_TICK_MS, G_Time())) {
-        if (damage > 0.0f) S_SpellDamage(target, source, (int)damage);
+        if (damage > 0.0f) S_SpellTickDamage(target, source, (int)damage, TICK_PLAIN);
         if (M_IsDead(target)) break;
     }
 }
