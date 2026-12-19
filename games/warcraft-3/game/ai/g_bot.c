@@ -1216,20 +1216,6 @@ static bool G_BotUpgradeBuilding(player_t *player, uint32_t class_id, int32_t to
     return false;
 }
 
-/* 1.29.2's scripts have no revive native: common.ai's build loop asks SetProduce for a Hero the player owns dead
- * (n03_purple.ai: "revive Tichondrius as first priority", a Hero no Altar trains). This is that Hero for a requested
- * type: one an Altar can take now before one still dissipating or already in a queue, which only says that the
- * request is no order for a new Hero. */
-edict_t *G_BotDeadHero(player_t *player, uint32_t class_id) {
-    edict_t *dead = NULL;
-    FILTER_EDICTS(ent, ent->inuse && ent->s.player == PLAYER_NUM(player) && ent->class_id == class_id &&
-        (ent->svflags & SVF_DEADMONSTER) && G_UnitIsHero(ent) && !(ent->aiflags & AI_ILLUSION)) {
-        if (G_HeroAwaitsRevival(ent) && !G_HeroIsReviving(ent)) return ent;
-        dead = ent;
-    }
-    return dead;
-}
-
 /* The revival is the player's own command at a finished Altar of the requested town: G_QueueHeroRevive checks the
  * Hero, the price (never a hero token) and the queue, charges, and owns the refund. */
 static bool G_BotReviveHero(player_t *player, edict_t *hero, int32_t town_id) {
@@ -3158,6 +3144,7 @@ void G_BotRunNow(player_t *player) {
 }
 
 void G_BotRunFrame(void) {
+    G_BotFinishProduction();
     FOR_LOOP(player, MAX_PLAYERS) {
         bot_t *bot = level.bots + player;
         if (!bot->vm && ARRAY_COUNT(bot->homing)) G_BotReturnToSpawn(bot);

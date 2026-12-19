@@ -100,6 +100,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 JASS choice dialogs, modal input, event context, remaining retail gaps | [docs/games/warcraft-3/jass-dialogs.md](games/warcraft-3/jass-dialogs.md) |
 | WC3 timer-dialog mission countdowns, stock FDF HUD, local visibility, save/load identity | [docs/games/warcraft-3/timer-dialogs.md](games/warcraft-3/timer-dialogs.md) |
 | WC3 JASS timers: countdown, expiry order within a frame, periods shorter than a frame, measured 1.29.2 period floor | [docs/games/warcraft-3/jass-timers.md](games/warcraft-3/jass-timers.md) |
+| 1.29.2's 5 ms game clock: the float steps, where it starts over, whether a training, research, revival or upgrade ends before or after a script's look | [docs/games/warcraft-3/tick-clock.md](games/warcraft-3/tick-clock.md) |
 | WC3 leaderboards, counted-objective HUDs, per-player assignment, save/load identity | [docs/games/warcraft-3/leaderboards.md](games/warcraft-3/leaderboards.md) |
 | WC3 Team Resources HUD, multiboard sharing and advanced shared-control permission boundary | [docs/games/warcraft-3/team-resources.md](games/warcraft-3/team-resources.md) |
 | JASS leak cleanup idioms (DestroyGroup, RemoveLocation, DestroyForce, RemoveRect, run-once triggers, DestroyEffect, dummy casters, fading text tags, leaking maps): retail behaviour, ours, tests, leak cost | [docs/games/warcraft-3/leak-cleanup-idioms.md](games/warcraft-3/leak-cleanup-idioms.md) |
