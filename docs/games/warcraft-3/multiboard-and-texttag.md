@@ -285,7 +285,8 @@ multiboard, leaderboard. If both stood before the dialog came, the leaderboard m
 We draw the wide answer at every size. At 1024x768 a multiboard first displayed under a dialog stays hidden, with any
 leaderboard after it, and a dialog shown later covers the multiboard. A leaderboard alone does hang below the dialog
 there, as in 1.29.2. The server authors these layouts and does not know the viewer's screen (`client/cl_canvas.c`), so
-the 4:3 answer needs the client to tell it, which is the owner's question on #521. To measure again, at each size:
+the 4:3 answer needs the client to tell it. **Owner decision (2026-12-19): we keep the wide answer on every screen**,
+because wide screens match 1.29.2 and few people play on 4:3. To measure again, at each size:
 
 ```bash
 python3 tools/parity/probes/input-probe.py tools/parity/probes/input-board-created.j \
