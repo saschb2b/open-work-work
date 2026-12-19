@@ -550,8 +550,6 @@ static bool can_attack(edict_t const *ent) {
 /* Weapon target masks are authoritative for ordinary unit targets as well as
  * destructables.  UnitData.targetType supplies the target category while
  * UnitWeapons.targs1/ua1g supplies the attacker's allowed categories. */
-static bool attack_target_too_close_for(edict_t const *ent, edict_t const *target);
-
 static bool attack_can_target_mask(edict_t const *attacker, edict_t const *target, uint32_t mask,
                                    bool ignore_ethereal_target) {
     uint32_t flag;
@@ -591,13 +589,16 @@ bool S_OrderAttacks(cstring_t order) { return !strcmp(order, "attack") || !strcm
 /* Banish alone can turn an explicit physical attack into an attack-move (#1758).
  * A compatible magic slot keeps a unit order. Acquisition and retaliation still require a real hit.
  * So does a tree no enabled weapon lists, or one inside the minimum range (1.29.2, attack-tree-order.j, #3008), and
- * an item the unit cannot hit for any reason, a dead or invulnerable one too (item-attack.j, #3025). */
+ * an item the unit cannot hit for any reason, a dead or invulnerable one too (item-attack.j, #3025).
+ * Fix (#3083): so does a unit, a building (attack-misfit.j, farm-near.j) or a crate (ground-near.j) inside the minimum
+ * range: 1.29.2's Mortar Team walks on to its place and never shoots it. Ours took the target, stepped back and fired. */
 bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target) {
-    if (G_IsItem(target)) return !S_AttackCanTarget(attacker, target) || attack_target_too_close_for(attacker, target);
+    if (G_IsItem(target)) return !S_AttackCanTarget(attacker, target) || S_AttackTooClose(attacker, target);
     if (G_GetDestructable(target))
-        return target->targtype == TARG_TREE && G_DestructableIsAttackable(target) &&
-            (!S_AttackCanTarget(attacker, target) || attack_target_too_close_for(attacker, target));
+        return G_DestructableIsAttackable(target) && (S_AttackTooClose(attacker, target) ||
+            (target->targtype == TARG_TREE && !S_AttackCanTarget(attacker, target)));
     if (!S_UnitWeaponsOn(attacker) || !S_CargoAttacksEnabled(attacker)) return true;
+    if (S_AttackTooClose(attacker, target)) return !S_AttackClickActive();
     return G_UnitStatusLevel(target, MAKEFOURCC('B','H','b','n')) && !S_AttackCanTarget(attacker, target) &&
         attack_can_target_mask(attacker, target, attack_order_mask(attacker), true);
 }
@@ -605,7 +606,8 @@ bool S_AttackOrderUsesPoint(edict_t const *attacker, edict_t const *target) {
 /* Unlike an explicit Attack order, a counterattack never targets the
  * attacker's own units (e.g. after Charm changes the damage source owner). */
 static bool attack_can_retaliate(edict_t const *attacker, edict_t const *target) {
-    return attacker && target && attacker->s.player != target->s.player &&
+    /* #3083: nor one inside the minimum range: 1.29.2's Mortar Team runs from the Footman that hits it there. */
+    return attacker && target && attacker->s.player != target->s.player && !S_AttackTooClose(attacker, target) &&
         attack_can_target_mask(attacker, target, attack_retaliation_mask(attacker), false);
 }
 
@@ -2115,9 +2117,10 @@ static void ai_melee(edict_t *ent) {
      * 1.29.2, where a target moved away after EVENT_UNIT_ATTACKED took the hit up to 380 with the stock buffer of 250
      * and not at 400, up to 240 with 100, up to 140 with 0 (centres apart, collisions 32 and 16, range 100). Here the
      * windup was cancelled at the base range, so a Rock Golem's first swing at a passing Peasant missed. The swing
-     * still starts only within the base range, and the backswing after the hit keeps it. */
-    if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
-        attack_target_too_close(ent)) {
+     * still starts only within the base range, and the backswing after the hit keeps it. The minimum range does not
+     * stop it either (ai_ranged). */
+    if (ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) :
+        attack_target_out_of_base_range(ent) || attack_target_too_close(ent)) {
         if (ent->wait <= 0.0f && attack_keeps_lost_target(ent)) return; /* the hit is dealt: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
@@ -2145,10 +2148,11 @@ static void ai_ranged(edict_t *ent) {
     }
     if (attack_once_done(ent)) return;
     /* A pending ranged windup survives target movement up to range + RngBuff for mobile units and
-     * immobile towers alike (Witch Doctor #2014; Cannon/Guard Tower and Mortar Team #2816), while
-     * still cancelling if the target enters minRange. */
-    if ((ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) : attack_target_out_of_base_range(ent)) ||
-        attack_target_too_close(ent)) {
+     * immobile towers alike (Witch Doctor #2014; Cannon/Guard Tower and Mortar Team #2816).
+     * Fix (#3083): and a target that is inside the minimum range by then. 1.29.2's Mortar Team fired in every scene of
+     * min-windup.j, at one put or walked to 100 or 200 from it 0.01 to 0.9 s into the swing. Ours dropped the shot. */
+    if (ent->wait > 0.0f ? attack_target_out_of_swing_range(ent) :
+        attack_target_out_of_base_range(ent) || attack_target_too_close(ent)) {
         if (ent->wait <= 0.0f && attack_keeps_lost_target(ent)) return; /* the shot is gone: stand out the backswing */
         ent->wait = 0.0f;
         attack_walk(ent);
@@ -2198,7 +2202,7 @@ static float attack_target_distance(edict_t const *ent, edict_t const *target, v
 
 /* Fix (#3008): a tree's trunk does not count: 1.29.2's Mortar Team (250, collision 32) took one 276 from its middle as
  * too close and fired at one 284 away (attack-tree-group.j), where the footprint kept ours off up to 346. */
-static bool attack_target_too_close_for(edict_t const *ent, edict_t const *target) {
+bool S_AttackTooClose(edict_t const *ent, edict_t const *target) {
     float const minimum = attack_minimum_range(ent);
     if (!ent || !target || minimum <= 0.0f) return false;
     if (target->targtype == TARG_TREE)
@@ -2207,24 +2211,7 @@ static bool attack_target_too_close_for(edict_t const *ent, edict_t const *targe
 }
 
 static bool attack_target_too_close(edict_t *ent) {
-    return ent && attack_target_too_close_for(ent, ent->goalentity);
-}
-
-static void attack_retreat_from_target(edict_t *ent) {
-    vec2_t dir;
-    float len;
-
-    if (!ent || !ent->goalentity) return;
-    dir = Vector2_sub(&ent->s.origin2, &ent->goalentity->s.origin2);
-    len = Vector2_len(&dir);
-    if (len <= 0.001f) dir = MAKE(vec2_t, cosf(ent->facing + (float)M_PI), sinf(ent->facing + (float)M_PI));
-    else { dir.x /= len; dir.y /= len; }
-    ent->facing = atan2f(dir.y, dir.x);
-    G_BeginMovement(ent);
-    ent->movement->heading = ent->facing;
-    ent->movement->flow_direct = true;
-    ent->movement->flow_generation = 0;
-    unit_moveindirection(ent);
+    return ent && S_AttackTooClose(ent, ent->goalentity);
 }
 
 /* RngBuff applies until the simulation-time deadline, even while another
@@ -2329,11 +2316,12 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (target->targtype == TARG_WARD && target->data.UnitData && !target->data.UnitData->priority) return false;
     /* Immobile towers cannot chase, so auto-acquisition must require base range even while cooling down;
      * allowing RngBuff here re-acquired out-of-range targets only for ai_attack_walk to drop them (#2816). */
-    if ((attacker->aiflags & AI_IMMOBILE) &&
-        (attack_target_out_of_range_for_mode(attacker, target, ATTACK_REACH_BASE) ||
-         attack_target_too_close_for(attacker, target)))
+    if ((attacker->aiflags & AI_IMMOBILE) && attack_target_out_of_range_for_mode(attacker, target, ATTACK_REACH_BASE))
         return false;
-    return true;
+    /* Fix (#3083): nobody picks a target inside its minimum range. 1.29.2's idle Mortar Team leaves the Footman beside
+     * it alone and fires at the one 600 or 900 away, as it does on an attack-move and on patrol (attack-misfit.j,
+     * dead-zone.j). Only towers looked: a mobile one took the near Footman and backed off from it. */
+    return !S_AttackTooClose(attacker, target);
 }
 
 /* Is the attacker's current target beyond its weapon's reach (range buffer included)? Read by the creep guard
@@ -2590,14 +2578,10 @@ static void ai_attack_walk(edict_t *ent) {
         if (ent->movement->flow_unreachable) return;
         S_MoveChaseStep(ent, before);
     } else if (attack_target_too_close(ent)) {
-        /* Artillery minimum range is a real dead zone. Mobile siege units back
-         * away until they can fire; Hold Position/immobile attackers cannot. */
-        if (ent->orders->holding_position || (ent->aiflags & AI_IMMOBILE)) {
-            attack_finish_after_combat(ent, ent->goalentity, "immobile_target_too_close");
-            return;
-        }
-        if (!S_UnitCanTranslate(ent)) return;
-        attack_retreat_from_target(ent);
+        /* Fix (#3083): a target inside the minimum range ends the attack. 1.29.2's Mortar Team whose target came up to
+         * it stands with order 0, or goes on with its attack-move or patrol (dead-zone.j). Ours stepped back until it
+         * could fire, for as long as the target followed. */
+        attack_finish_after_combat(ent, ent->goalentity, "target_too_close");
     } else {
         /* In range: turn on the spot, and wait in the recovery move (a standing pose, where the turn continues)
          * until the weapon is ready and the unit faces its target. Before, only the cooldown was waited for. */
@@ -2642,7 +2626,7 @@ bool S_InstantShotPending(edict_t *ent) {
 
 void S_ReleaseInstantShot(edict_t *ent) {
     if (!ent || (ent->svflags & SVF_DEADMONSTER) || S_UnitIsDisarmed(ent) || attack_stop_if_target_invalid(ent) ||
-        attack_target_out_of_swing_range(ent) || attack_target_too_close(ent)) return;
+        attack_target_out_of_swing_range(ent)) return;
     ent->wait = 0;
     damage_target(ent);
 }
@@ -3015,9 +2999,11 @@ static bool attack_ground_out_of_range(edict_t const *ent) {
     return !ent || attack_ground_distance(ent) > ent->unit_state->attack1.range;
 }
 
-static bool attack_ground_too_close(edict_t const *ent) {
+/* Fix (#3083): the minimum range of Attack Ground runs from the collision edge too: 1.29.2's Mortar Team (250, collision
+ * 32) refuses a place 275 away and takes one at 290 (ground-near.j). It ran from the middle here. */
+static bool attack_ground_too_close(edict_t const *ent, vec2_t const *point) {
     float const minimum = attack_minimum_range(ent);
-    return ent && minimum > 0.0f && attack_ground_distance(ent) < minimum;
+    return minimum > 0.0f && Vector2_distance(&ent->s.origin2, point) - MAX(0.0f, ent->collision) < minimum;
 }
 
 static void attack_ground_walk(edict_t *ent);
@@ -3070,7 +3056,7 @@ static void ai_attack_ground_cooldown(edict_t *ent) {
     if (!attack_ground_valid(ent)) { attack_ground_stop(ent); return; }
     bool const ready = attack_cooldown_elapsed(ent);
     int32_t const lag = attack_turn_carry(ent); /* the turn first, as between two shots at a unit */
-    if (attack_ground_out_of_range(ent) || attack_ground_too_close(ent)) attack_ground_walk(ent);
+    if (attack_ground_out_of_range(ent) || attack_ground_too_close(ent, &G_GetChannel(ent)->origin)) attack_ground_walk(ent);
     else if (attack_ground_fires(ent) && ready && lag >= 0) attack_swing(ent, attack_ground_ranged, lag);
 }
 
@@ -3083,10 +3069,8 @@ static void ai_attack_ground_walk(edict_t *ent) {
         if (!S_UnitCanTranslate(ent)) return;
         unit_changeangle(ent);
         unit_moveindirection(ent);
-    } else if (attack_ground_too_close(ent)) {
-        if (ent->aiflags & AI_IMMOBILE) { attack_ground_stop(ent); return; }
-        if (!S_UnitCanTranslate(ent)) return;
-        attack_retreat_from_target(ent);
+    } else if (attack_ground_too_close(ent, &G_GetChannel(ent)->origin)) {
+        attack_ground_stop(ent); /* something moved the unit; the order itself is refused there (S_OrderAttackGround) */
     /* Fix (#3107): the weapon may still cool down from its last shot, at the ground or at a unit. 1.29.2's Mortar Team
      * lands the next one 3.50 s after it (attack-once-times.j), the Meat Wagon 4 s; ours fired at once. */
     } else if (attack_ground_fires(ent) && !attack_is_cooling_down(ent) && (lag = attack_turn(ent)) >= 0) {
@@ -3151,7 +3135,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {
     edict_t *waypoint;
 
     if (!unit || !point || S_UnitIsDisarmed(unit) || !attack_ground_valid(unit) || S_GoldMineWorkerIsInside(unit) ||
-        S_UnitPolymorphed(unit)) return false;
+        S_UnitPolymorphed(unit) || attack_ground_too_close(unit, point)) return false;
     waypoint = Waypoint_add(point);
     if (!waypoint) return false;
     unit->orders->attackmove_waypoint = NULL;
@@ -3171,7 +3155,7 @@ bool S_OrderAttackGround(edict_t *unit, vec2_t const *point) {
 
 bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
     bool const scenery = G_DestructableIsAttackable(target) || G_IsItem(target);
-    bool issued = false, aims = false;
+    bool aims = false;
 
     /* Explicit Attack may force-fire on friendly units and buildings.  Smart
      * right-click attack selection remains enemy-only. */
@@ -3187,16 +3171,10 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
         ent->client->menu.ground_click = true;
         return false;
     }
-    FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, e) {
-        if (e == target) continue;
-        if (G_IssueUnitTargetOrder(e, "attack", target,
-                                   ent->client->menu.order_queued,
-                                   ent->client->ps.number)) {
-            issued = true;
-        }
-    }
-    if (issued) G_QueueAttackOrderSound(G_GetMainControllableUnit(ent->client));
-    return issued;
+    if (!scenery && S_AttackClickError(ent, target, true)) return false;
+    if (!S_AttackClickUnits(ent, target)) return false;
+    G_QueueAttackOrderSound(G_GetMainControllableUnit(ent->client));
+    return true;
 }
 
 /* Attack-move: walk toward the goal, but each tick prefer engaging the
@@ -3276,9 +3254,10 @@ static void ai_attackmove_walk(edict_t *ent) {
         unit_moveindirection(ent);
         /* An unarmed Attack targets the enemy's position. End on contact as in disarm-orders.j
          * (#1625), before steering takes the walker round the body it cannot attack. So does an armed one at an
-         * invulnerable unit (attack-once.j, #3070); it parked there with the order still running. */
+         * invulnerable unit (attack-once.j, #3070); it parked there with the order still running. And at any unit its
+         * weapons cannot hit (#3083, attack-misfit.j): a Siege Engine circled the Footman on the place for good. */
         edict_t const *body = S_MoveTouchedOccupant(ent);
-        if (body && (!S_UnitWeaponsOn(ent) || !S_CargoAttacksEnabled(ent) || S_UnitInvulnerable(body))) {
+        if (body && (!S_UnitWeaponsOn(ent) || !S_CargoAttacksEnabled(ent) || S_AttackMisfitKey(ent, body))) {
             ent->orders->attackmove_waypoint = NULL;
             ent->stand(ent);
         }
@@ -3337,7 +3316,7 @@ BZ_COMMAND_PROC(AbilityAttack) {
 }
 
 static bool attack_ground_selectlocation(edict_t *clent, vec2_t const *location) {
-    bool any = false;
+    bool any = false, near = false;
 
     if (!clent || !clent->client || !location) return false;
     FOR_CONTROLLABLE_SELECTED_UNITS(clent->client, ent) {
@@ -3345,7 +3324,10 @@ static bool attack_ground_selectlocation(edict_t *clent, vec2_t const *location)
         if (G_IssueUnitPointOrder(ent, "attackground", location,
                                   clent->client->menu.order_queued,
                                   clent->client->ps.number, 0.0f)) any = true;
+        else near |= attack_ground_too_close(ent, location);
     }
+    /* 1.29.2 says why and keeps the cursor, and sends those far enough without a word (input-misfit.j, s9 and s10). */
+    if (!any && near) G_ShowCommandErrorKey(clent, "UnderRange", NULL);
     if (any) {
         S_SpellCursorSplat(clent, 0.0f);
         G_SendPointConfirmation(clent, location, true);

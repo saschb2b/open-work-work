@@ -34,7 +34,7 @@ order at the target's place, with the point event and no target in it. A group i
 | Order | Target order at | Point order at the place of |
 | --- | --- | --- |
 | `move` (851986) | any living unit or building, a tree, a crate (it walks there) | an item, a dead unit, a felled tree, the unit itself |
-| `attack` (851983) | a unit, building, item or tree its weapons can hit, own ones too | an invulnerable or dead unit, a Gold Mine, a flyer for a Footman, anything for a Sheep, the unit itself; [trees](attack-damage.md) and [items](item-life.md) it cannot hit |
+| `attack` (851983) | a unit, building, item or tree its weapons can hit, own ones too | an invulnerable or dead unit, a Gold Mine, a flyer for a Footman, anything for a Sheep, anything [too near](#an-attack-that-cannot-hit), the unit itself; [trees](attack-damage.md) and [items](item-life.md) it cannot hit |
 | `patrol` (851990) | an own or friendly unit that is no building, invulnerable too | an enemy, any building, a mine, an item, a tree, a crate, a dead unit, the unit itself |
 
 After a point patrol the current order reads 851991 ([order queue](order-queue.md)). One at the unit's own place, as a
@@ -45,6 +45,30 @@ Ours refused a `move` at an item, a tree or a crate and a `patrol` at an enemy, 
 on `patrol`, and took an invulnerable unit as the target of an `attack`.
 
 `stop` and `holdposition` with a target are refused.
+
+## An attack that cannot hit
+
+A target no weapon of the unit may hit, and one inside the weapon's minimum range, are the same to 1.29.2
+([#3082](https://github.com/saschb2b/open-work-work/issues/3082),
+[#3083](https://github.com/saschb2b/open-work-work/issues/3083); `attack-misfit.j`, `dead-zone.j`, `farm-near.j`,
+`min-windup.j`, `ground-near.j`).
+
+| Case | 1.29.2 |
+| --- | --- |
+| `attack` or `attackonce` by script at a Gryphon Rider with a Footman, at a Footman with a Siege Engine, at a Spell Breaker with a Sorceress, at a Footman, Farm or crate too near for a Mortar Team | an attack-move to its place: the point event, and order 0 once the unit stands against it or has arrived |
+| the same with an enemy on the way that it can hit | it fights that one and then walks on |
+| `smart` by script at any of them | refused |
+| a Mortar Team without an order, on an attack-move, on patrol or on hold, with an enemy too near | leaves it alone and shoots one farther away |
+| the target of its attack comes too near | a shot that has begun is fired, then the order is over and it stands; an attack-move or a patrol goes on |
+| an enemy too near hits it | it [flees](flee-when-hit.md), as an unarmed unit does |
+| `attackground` up to 275 away | refused, by the button with the line `UnderRange` |
+| `attackground` at 290 and more | fires; from 1300 it walks 150 nearer |
+
+The Mortar Team's minimum range of 250 counts from its collision edge (32) to the target's edge or to the point: the
+ground is too near at 275 and not at 290. A Farm built 300 away is too near, one that stands 384 away is in reach.
+
+Ours refused the order at a unit no weapon can hit. A Mortar Team stepped back from a target that was too near until it
+could fire, and gave up a shot when the target came near during the windup.
 
 ## Attackonce: one blow and the order is over
 
@@ -103,22 +127,38 @@ walk to the unit, refused `move` at an allied one and left it out of spells for 
 
 ## The player's clicks
 
-They follow rules of their own (`input-order-owners.txt`, 1.29.2):
+They follow rules of their own (`input-order-owners.txt` and `input-misfit.txt`, 1.29.2):
 
 | Click | 1.29.2 |
 | --- | --- |
 | Right click on an invulnerable enemy | the target order, which a script's `smart` is refused; the unit walks to it |
 | Right click of two Footmen on an own Farm or Footman | the target order for each, they walk to it |
-| Attack on an invulnerable unit, a Gold Mine, or a flyer with a Footman | nothing: no order, no event |
+| Right click on an enemy no weapon can hit, or one too near | the same, with the error line; the unit fires once it can, and the order stays |
+| Attack on an invulnerable unit, a Gold Mine, a flyer with a Footman, or a target too near | the error line, no order, no event; the cursor still waits for a target |
+| Attack on it with a group in which one unit can hit it | the target order for all, no line; the others walk up and fire once they can |
+| Attack Ground too near with one Mortar Team of two | the order for the other one, no line |
 | Right click on a unit of a slot the map does not have | attacks it, or follows it once allied; Patrol on it is a point patrol |
+
+The line comes from `Units\CommandStrings.txt`:
+
+| Unit and target | Key | Line |
+| --- | --- | --- |
+| Mortar Team at anything too near | `UnderRange` | Target is inside minimum range. |
+| Siege Engine at a Footman or a Gryphon Rider | `Nounits` | Unable to target units. |
+| Footman at a Gryphon Rider | `Noair` | Unable to target air units. |
+| Flying Machine at a Footman, a Farm or a Healing Ward | `Targetair` | Must target an air unit. |
+| Sorceress at a Spell Breaker | `Immunetomagic` | That unit is immune to magic. |
+| any unit at an invulnerable one | `Notinvulnerable` | That target is invulnerable. |
 
 The other clicks: [Move and Patrol](issued-target-order-events.md#the-move-and-patrol-buttons-on-a-unit).
 
 ## In the code
 
 `G_ScriptTargetOrder` (`units/g_script_order.c`) sends the order to the place when `order_goes_to_place` says so or when
-the target order is refused. `attack_once_done` (`skills/s_attack.c`) ends an `attackonce`. `G_ScriptGroupTargetOrder` marks a group's order, and `unit_issuetargetorder_now`
-(`units/m_unit.c`) then stops before boarding, repairing and following. Who is an enemy or a friend is
+the target order is refused. `attack_once_done` (`skills/s_attack.c`) ends an `attackonce`.
+`S_AttackOrderUsesPoint` (`skills/s_attack.c`) turns an attack that cannot hit into an attack-move, and
+`S_AttackMisfitKey` (`skills/s_attack_misfit.c`) says why it cannot. `G_ScriptGroupTargetOrder` marks a group's order,
+and `unit_issuetargetorder_now` (`units/m_unit.c`) then stops before boarding, repairing and following. Who is an enemy or a friend is
 `S_SpellIsEnemy` and `S_SpellIsFriend` (`skills/s_spell.c`), which ask the alliances only.
 
 ```sh
@@ -129,7 +169,14 @@ python3 tools/oww.py test wc3-engine 'wc3_attack_once.*'
 python3 tools/oww.py test wc3-engine 'wc3_attack_ground_cooldown.*'
 python3 tools/oww.py parity attack-once
 python3 tools/oww.py parity attack-once-times
+python3 tools/oww.py test wc3-engine 'wc3_attack_misfit.*'
+python3 tools/oww.py parity attack-misfit
+python3 tools/oww.py parity dead-zone
+python3 tools/parity/probes/input-probe.py tools/parity/probes/input-misfit.j tools/parity/probes/input-misfit.txt --side native
 ```
 
 Not measured: a Peasant with gold or lumber in a group's `smart` at a Town Hall (here it returns the load), and a group
 without weapons at an enemy (here it follows), and `attackground` by a tower without artillery (here refused).
+
+Not explained: after a right click on a Farm 320 away 1.29.2's Mortar Team walked 190, ended with no order and had hit
+the Farm once. Ours does not hit it. An attack-move against a body it cannot hit stops up to 40 units later here.
