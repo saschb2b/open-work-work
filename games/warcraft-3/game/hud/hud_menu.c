@@ -1,6 +1,8 @@
 /* hud_menu.c — Server-authored in-game pause menu using Blizzard's Esc FDF. */
 
 #include "hud_local.h"
+#include "hud_menu_options.h"
+#include "hud_window_state.h"
 #include "hud_parts.h"
 #include <time.h>
 #include <stddef.h>
@@ -51,7 +53,7 @@ static frameDef_t *MenuPanel(menuPanel_t panel) {
 static frameDef_t *MenuPanelBack(menuPanel_t panel) {
     switch (panel) {
         case MENU_PANEL_END_GAME: return hud.menu.PreviousButton;
-        case MENU_PANEL_CONFIRM_QUIT: return hud.menu.ConfirmQuitCancelButton; /* TODO: not measured in 1.29.2 */
+        case MENU_PANEL_CONFIRM_QUIT: return hud.menu.ConfirmQuitCancelButton;
         case MENU_PANEL_HELP: return hud.menu.HelpOKButton;
         case MENU_PANEL_TIPS: return hud.menu.TipsOKButton;
         case MENU_PANEL_MAIN:
@@ -59,13 +61,24 @@ static frameDef_t *MenuPanelBack(menuPanel_t panel) {
     }
 }
 
+/* A single-player result is terminal: Blizzard.j's CustomDefeatBJ and the
+ * fallback both RemovePlayer before any result dialog offers Load, so a removed
+ * player may only load, restart or quit from every Esc-menu page. */
+static bool MenuReturnLocked(edict_t const *ent) {
+    return G_IsSinglePlayer() && ent->client->jass.removed;
+}
+
 /* Remember the back button of the page about to be written for this client: Escape runs its command, as 1.29.2 goes
  * back from Help, Tips, Options, Save Game, Load Game and End Game Options to the main panel (probe ht4, #966). An
- * Options page's Cancel is a client transaction action; the client cancels it on Escape and the game runs its suffix. */
-static void MenuSetBack(gameClient_t const *client, frameDef_t const *button) {
+ * Options page's Cancel is a client transaction action; the client cancels it on Escape and the game runs its suffix.
+ * F10 is the same step in 1.29.2 (#2957, input-menu-keys.txt): it presses that button, and closes the main panel. It
+ * did nothing here, as the open window took the key and no frame of it had that hotkey. */
+static void MenuSetBack(edict_t const *ent, frameDef_t const *button) {
     size_t const prefix = strlen(UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX);
     cstring_t command = button ? button->OnClick : "";
-    char *back = hud.menu_back[client - game.clients];
+    char *back = hud.menu_back[ent->client - game.clients];
+    UI_SetWindowKey(hud.menu.EscMenuMainPanel, HUD_KEY_F10,
+                    MenuReturnLocked(ent) ? "" : button ? button->OnClick : UI_WINDOW_CLOSE_NOTIFY_ACTION);
     if (!strncmp(command, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX, prefix)) command += prefix;
     if (snprintf(back, sizeof(hud.menu_back[0]), "%s", command) >= (int)sizeof(hud.menu_back[0]))
         fprintf(stderr, "WC3: Game Menu back command \"%s\" is too long; Escape will close the menu\n", command),
@@ -261,6 +274,24 @@ static cstring_t HudMenuString(cstring_t key, cstring_t fallback) {
 }
 
 
+/* Where the Options buttons lead. Gameplay, Video, Graphics and Interface (hud_menu_video.c) and Sound are the pages
+ * with client-owned behavior; an unsupported page's button stays visible but disabled.
+ * OK and Cancel go back to the Options list, as in 1.29.2 (#2957, input-menu-options.txt); both left for the Game
+ * Menu's main panel. The edit they end belongs to one page now, so each page's button begins it. The Options button
+ * did, which left a second page with no edit to cancel. */
+void UI_WireGameMenuOptions(EscMenuOptionsPanel_t *options) {
+    UI_SetOnClick(options->OptionsPreviousButton, "menu");
+    UI_SetOnClick(options->OptionsOKButton, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "wc3_menu_options");
+    UI_SetOnClick(options->OptionsCancelButton, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "wc3_menu_options");
+    UI_SetEnabled(options->GameplayButton, options->GameplayPanel != NULL);
+    UI_SetOnClick(options->GameplayButton, MENU_OPTIONS_PAGE_COMMAND "gameplay");
+    UI_SetEnabled(options->VideoButton, true);
+    UI_SetOnClick(options->VideoButton, MENU_OPTIONS_PAGE_COMMAND "video");
+    UI_SetEnabled(options->SoundButton, true);
+    UI_SetOnClick(options->SoundButton, MENU_OPTIONS_PAGE_COMMAND "sound");
+    UI_SetEnabled(options->NetworkButton, false);
+}
+
 void UI_LoadHudMenu(void) {
     if (hud.menu.EscMenuBackdrop) return;
     if (!EscMenuMainPanelGame_Load(&hud.menu)) return;
@@ -300,29 +331,12 @@ void UI_LoadHudMenu(void) {
      * JASS RestartGame native and the game-result dialog. */
     MenuConfigureMainSaveLoad(NULL);
     MenuSetButton(hud.menu.OptionsButton, hud.options.EscMenuOptionsPanel != NULL,
-                  hud.options.EscMenuOptionsPanel
-                      ? UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "wc3_menu_options"
-                      : NULL);
+                  hud.options.EscMenuOptionsPanel ? "wc3_menu_options" : NULL);
 
     if (hud.options.EscMenuOptionsPanel) {
-        UI_SetOnClick(hud.options.OptionsPreviousButton, "menu");
-        UI_SetOnClick(hud.options.OptionsOKButton,
-                      UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "menu");
-        UI_SetOnClick(hud.options.OptionsCancelButton,
-                      UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "menu");
-
-        /* Gameplay, Video, Graphics and Interface (hud_menu_video.c) and Sound are the in-game Options pages with
-         * client-owned behavior. Keep unsupported pages and controls visible but disabled
-         * rather than pretending they change anything. */
         UI_ConfigureGameMenuGameplay(&hud.options);
-        UI_SetEnabled(hud.options.GameplayButton, hud.options.GameplayPanel != NULL);
-        UI_SetOnClick(hud.options.GameplayButton, "wc3_menu_options_gameplay");
-        UI_SetEnabled(hud.options.VideoButton, true);
-        UI_SetOnClick(hud.options.VideoButton, "wc3_menu_options_video");
-        UI_SetEnabled(hud.options.SoundButton, true);
-        UI_SetEnabled(hud.options.NetworkButton, false);
-        UI_SetOnClick(hud.options.SoundButton, "wc3_menu_options_sound");
-        UI_ConfigureGameMenuVideo(&hud.options);
+        UI_WireGameMenuOptions(&hud.options);
+        UI_ConfigureGameMenuVideo(&hud.options); /* copies the wired buttons for the Graphics and Interface pages */
         UI_ConfigureGameMenuSound(&hud.options); /* each control names the client cvar it edits (hud_menu_sound.c) */
     }
 
@@ -396,13 +410,6 @@ static void MenuSelectPanel(gameClient_t const *client, menuPanel_t panel) {
     MenuPlace();
 }
 
-/* A single-player result is terminal: Blizzard.j's CustomDefeatBJ and the
- * fallback both RemovePlayer before any result dialog offers Load, so a removed
- * player may only load, restart or quit from every Esc-menu page. */
-static bool MenuReturnLocked(edict_t const *ent) {
-    return G_IsSinglePlayer() && ent->client->jass.removed;
-}
-
 /* The game menu frees the pointer from the game window, as retail's CEscMenu does while it is shown
  * (docs/architecture/cursor-confinement.md). */
 static uint32_t MenuWindowFlags(edict_t const *ent) {
@@ -440,7 +447,7 @@ static void MenuWrite(edict_t *ent, menuPanel_t panel, uint32_t extra) {
     UI_SetEnabled(hud.menu.RestartButton, G_IsSinglePlayer());
     UI_SetEnabled(hud.menu.ReturnButton, !MenuReturnLocked(ent));
     MenuSelectPanel(ent->client, panel);
-    MenuSetBack(ent->client, MenuPanelBack(panel));
+    MenuSetBack(ent, MenuPanelBack(panel));
     MenuConfigurePause(ent);
     G_PauseMenuShown(ent, panel == MENU_PANEL_MAIN);
     UI_WriteWindow(ent, hud.menu.EscMenuMainPanel, &MAKE(uiWindowDef_t,
@@ -511,8 +518,8 @@ static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
 
     UI_SetCurrentClient(ent->client);
     MenuSelectSavePanel(panel);
-    MenuSetBack(ent->client, panel == MENU_SAVE_PANEL_SAVE ? hud.save_menu.SaveGameCancelButton
-                                                            : hud.save_menu.LoadGameCancelButton);
+    MenuSetBack(ent, panel == MENU_SAVE_PANEL_SAVE ? hud.save_menu.SaveGameCancelButton
+                                                   : hud.save_menu.LoadGameCancelButton);
     G_PauseMenuShown(ent, false);
     /* Reuse the same unique menu identity as MainPanel. Replacing the window
      * preserves modal ownership while Main <-> Save/Load transitions occur. */
@@ -569,10 +576,9 @@ static void MenuWriteOptions(edict_t *ent, menuOptionsPanel_t panel) {
     if (!ent || !ent->client || !ent->client->connected || !hud.options.EscMenuOptionsPanel) return;
     UI_SetCurrentClient(ent->client);
     MenuSelectOptionsPanel(panel);
-    /* TODO: Escape on Gameplay, Video and Sound was not measured in 1.29.2; it runs their Cancel, as Escape on the
-     * Options categories (measured, probe ht4) runs Previous Menu. */
-    MenuSetBack(ent->client, panel == MENU_OPTIONS_CATEGORIES ? hud.options.OptionsPreviousButton
-                                                              : hud.options.OptionsCancelButton);
+    /* A page runs its Cancel, the list Previous Menu: 1.29.2 went from each page to the list and from there to the main
+     * panel (probe ht4 and input-menu-options.txt). */
+    MenuSetBack(ent, panel == MENU_OPTIONS_CATEGORIES ? hud.options.OptionsPreviousButton : hud.options.OptionsCancelButton);
     UI_ShowGameMenuCustomKeys(&hud.options, ent->client);
     UI_ShowGameMenuDifficulty(&hud.options);
     UI_ShowGameMenuGameSpeed(&hud.options);

@@ -1,0 +1,6 @@
+# What greys while the game menu, the log and a script's dialog are open (issue #2957).
+wait 4; move 512 200
+shot play
+key F10; wait 1; shot menu; key Escape; wait 1; shot back
+key F12; wait 1; shot log; key Escape; wait 1
+console s1; wait 1.5; shot dialog; key g; wait 1; shot after
