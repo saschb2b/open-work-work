@@ -21,6 +21,26 @@ static uint32_t UI_MapListColumnAt(uiMapListControl_t const *control, float x, f
     return column;
 }
 
+/* The text a row draws: its name with the bytes a search matched (item->marks) in the list's gold, or in white on the
+ * selected row, whose text is gold. The name's own colour goes on after a mark; a tab starts a cell without one. */
+static void UI_MapListRowText(uiMapListItem_t const *item, bool selected, string_t out, size_t size) {
+    cstring_t const name = item->name[0] ? item->name : item->path;
+    char colour[11] = "|r"; /* the code in force around the marks */
+    size_t n = (size_t)snprintf(out, size, "%s", name);
+    bool in = false;
+    if (!item->name[0] || !(item->marks[0] | item->marks[1])) return;
+    n = 0;
+    for (size_t i = 0; name[i] && n + sizeof(colour) + 1 < size; i++) {
+        bool const mark = item->marks[i / 64] >> i % 64 & 1;
+        if (mark != in) n += (size_t)snprintf(out + n, size - n, "%s", mark ? (selected ? "|cffffffff" : "|cfffcd211") : colour);
+        in = mark;
+        if (name[i] == '\t') snprintf(colour, sizeof(colour), "|r");
+        else if (name[i] == '|' && name[i + 1]) snprintf(colour, sizeof(colour), "%.*s", tolower((unsigned char)name[i + 1]) == 'c' ? 10 : 2, name + i);
+        out[n++] = name[i];
+    }
+    out[n] = '\0';
+}
+
 /* Draw a row's tab-separated cells at the control's column edges, each clipped to its own column so a long game
  * name cannot run under the next cell. */
 static void UI_DrawMapListCells(refExport_t *renderer, uiMapListControl_t const *control, font_t const *font,
@@ -134,7 +154,7 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
     for (uint32_t row = 0; row <= visible_rows; row++) {
         uint32_t const index = first_row + row;
         uiMapListItem_t const *item;
-        char text[256];
+        char text[512]; /* a 127 byte name and the colour codes around its marks */
         bool selected;
         rect_t row_rect = content;
         rect_t icon_rect;
@@ -166,10 +186,13 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
                                          .flags = DRAW_CLIP,
                                         .clip = clip));
         }
-        snprintf(text,
-                 sizeof(text),
-                 "%s",
-                 item->name[0] ? item->name : item->path);
+        if (item->kind == UI_MAP_ITEM_NOTE) {
+            rect_t note = row_rect;
+            note.x += 0.004f, note.w -= 0.008f;
+            renderer->DrawText(&MAKE(drawText_t, .font = font, .text = item->name, .rect = note, .color = Theme_HintTextColor(), .textWidth = note.w, .lineHeight = 1.0f, .flags = DRAW_CLIP, .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYMIDDLE, .clip = clip));
+            continue;
+        }
+        UI_MapListRowText(item, selected, text, sizeof(text));
         icon_rect = row_rect;
         icon_rect.x += 0.004f;
         icon_rect.y += 0.001f;

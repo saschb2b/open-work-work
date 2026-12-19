@@ -172,15 +172,6 @@ static int LAN_CompareFolders(void const *a, void const *b) {
     return strcasecmp(((uiMapListItem_t const *)a)->name, ((uiMapListItem_t const *)b)->name);
 }
 
-static void LAN_EnsureRowVisible(uiMapListState_t *list, uint32_t visible_rows) {
-    if (list->selected < list->scroll) {
-        list->scroll = list->selected;
-    }
-    if (list->selected >= list->scroll + visible_rows) {
-        list->scroll = list->selected - visible_rows + 1;
-    }
-}
-
 static bool LAN_FolderListed(uiMapListState_t const *list, cstring_t name) {
     for (uint32_t i = 0; i < list->count; i++) {
         if (list->items[i].kind == UI_MAP_ITEM_FOLDER && !strcasecmp(list->items[i].name, name)) {
@@ -230,9 +221,20 @@ static void LAN_AddFolderRow(uiMapListState_t *view, cstring_t child) {
         view->count++;
 }
 
+/* A found map's row: the matched part of its name marked, and at its right the folder it is in, after the part of the
+ * map that has the words when neither the name nor the folder shows them. */
+static void LAN_ShowHit(uiMapListItem_t *item, mapSearchHit_t hit) {
+    cstring_t const reason = MapSearch_Reason(hit.parts & ~(1u << MSF_PATH));
+    char dir[MAX_PATHLEN];
+    LAN_ParentDir(item->path, dir, sizeof(dir));
+    snprintf(item->folder, sizeof(item->folder), "%s%s%s", reason, reason[0] && dir[0] ? " - " : "", dir);
+    MapSearch_Mark(lan.view.query, item, 0);
+}
+
 /* Fill lan.maps: without a search, "[..]", the folders of lan.dir by name and its maps; with one, the matching maps
- * of every folder (map_search.c). The players filter and the sort apply to both. `select_path` picks the row to
- * select; without it the first map (or, failing that, the first row) is selected, as the original client does. */
+ * of every folder (map_search.c), a note above those found other than by name. The players filter and the sort apply
+ * to both. `select_path` picks the row to select; without it the first map (or, failing that, the first row) is
+ * selected, as the original client does. */
 static void LAN_BuildMapView(cstring_t select_path) {
     uiMapListState_t *view = &lan.maps;
     mapCatalogEntry_t const *entries = MapCatalog_Entries();
@@ -264,10 +266,13 @@ static void LAN_BuildMapView(cstring_t select_path) {
     mapSearchView_t chosen = lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE ? single : lan.view;
     snprintf(chosen.query, sizeof(chosen.query), "%s", lan.view.query);
     MapSearch_Order(&chosen, &list);
-    FOR_LOOP(i, MIN(list.count, UI_MAX_MAP_LIST_ITEMS - view->count)) {
-        uiMapListItem_t *item = &view->items[view->count++];
-        *item = entries[list.ids[i]].item;
-        if (search) LAN_ParentDir(item->path, item->folder, sizeof(item->folder));
+    mapSearchNotes_t notes = { .query = lan.view.query, .what = "map", .places = "Found in other details:" };
+    for (uint32_t i = 0; i < list.count && view->count + 1 < UI_MAX_MAP_LIST_ITEMS; i++) { /* room for a note too */
+        mapCatalogEntry_t const *entry = &entries[list.ids[i]];
+        mapSearchHit_t const hit = MapSearch_Entry(lan.view.query, entry);
+        view->count += MapSearch_Note(&notes, hit.match, &view->items[view->count]);
+        view->items[view->count++] = entry->item;
+        if (search) LAN_ShowHit(&view->items[view->count - 1], hit);
     }
     if (list.ids) mi.MemFree(list.ids);
 
@@ -284,7 +289,7 @@ static void LAN_BuildMapView(cstring_t select_path) {
         selected = first_map;
     }
     view->selected = selected == UINT32_MAX ? 0 : selected;
-    LAN_EnsureRowVisible(view, LAN_MapRows());
+    UI_MapListReveal(view, LAN_MapRows());
     view->visualScroll = (float)view->scroll;
 }
 
@@ -301,7 +306,7 @@ void LAN_OpenSelectedFolder(void) {
         snprintf(lan.dir, sizeof(lan.dir), "%s", item->path + 5);
         LAN_BuildMapView(NULL);
         lan.maps.selected = 0; /* "[..]" */
-        LAN_EnsureRowVisible(&lan.maps, LAN_MapRows());
+        UI_MapListReveal(&lan.maps, LAN_MapRows());
         lan.maps.visualScroll = (float)lan.maps.scroll;
     } else if (item->kind == UI_MAP_ITEM_PARENT) {
         char *slash;
@@ -654,7 +659,7 @@ static void LAN_LoadGames(void) {
         lan.games.scroll = 0;
         return;
     }
-    LAN_EnsureRowVisible(&lan.games, LAN_VISIBLE_GAMES);
+    UI_MapListReveal(&lan.games, LAN_VISIBLE_GAMES);
 }
 
 static void LAN_UpdateBrowserControls(void) {
@@ -1085,12 +1090,12 @@ void LAN_SelectMapIndex(uint32_t index) {
     if (index >= list->count) {
         return;
     }
-    list->selected = index;
+    list->selected = index = UI_MapListStep(list, index);
     if (lan.mode == LAN_MODE_BROWSER) {
         menuLanGame_t game;
         snprintf(lan.selected_game, sizeof(lan.selected_game), "%s", LAN_Game(list->items[index].flags, &game) ? game.address : "");
     }
-    LAN_EnsureRowVisible(list, visible_rows);
+    UI_MapListReveal(list, visible_rows);
     LAN_RememberSelection();
     LAN_UpdateControls();
     GameSetup_MapSelectionChanged();

@@ -273,16 +273,23 @@ TEST(menu_map_search, the_map_lists_search_filter_and_sort) {
     T_EQ(list->count, 3u); /* Download, epicwar, Zeta */
 
     Cmd_ExecuteString("menu_maps_search tower");
-    T_EQ(list->count, 2u); /* from both folders, no folder rows */
+    T_EQ(list->count, 3u); /* from both folders, no folder rows, and a note between the two groups */
     T_STREQ(list->items[0].path, "Maps\\Download\\TowerWars.w3m"); /* by name before the folder's "Tower Defense" */
-    T_STREQ(list->items[1].path, "Maps\\epicwar\\Tower Defense\\Element TD\\ElementTD.w3m");
+    T_STREQ(list->items[1].name, "Found in other details:");
+    T_STREQ(list->items[2].path, "Maps\\epicwar\\Tower Defense\\Element TD\\ElementTD.w3m");
     T_STREQ(list->items[0].folder, "Download"); /* drawn beside the name: where each result is */
-    T_STREQ(list->items[1].folder, "epicwar\\Tower Defense\\Element TD");
+    T_STREQ(list->items[2].folder, "epicwar\\Tower Defense\\Element TD");
     if (box) T_STREQ(UI_EditValue(box), "tower");
-    Cmd_ExecuteString("menu_lan_select 1");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\TowerWars.w3m");
+    Cmd_ExecuteString("menu_lan_select 1"); /* the note is passed over, down and up */
     T_STREQ(LAN_SelectedMapPath(), "Maps\\epicwar\\Tower Defense\\Element TD\\ElementTD.w3m");
-    Cmd_ExecuteString("menu_maps_search hreo"); /* a typo */
-    T_EQ(list->count, 1u);
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\TowerWars.w3m");
+    Cmd_ExecuteString("menu_maps_search hreo"); /* a typo: the list says no name has the word */
+    T_EQ(list->count, 2u);
+    T_STREQ(list->items[0].name, "No map named \"hreo\". Closest matches:");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\epicwar\\RPG\\Hero Quest\\HeroQuest.w3m");
+    Cmd_ExecuteString("menu_lan_select 0"); /* nothing above the first map to select */
     T_STREQ(LAN_SelectedMapPath(), "Maps\\epicwar\\RPG\\Hero Quest\\HeroQuest.w3m");
     Cmd_ExecuteString("menu_maps_search nothing like it");
     T_EQ(list->count, 0u);

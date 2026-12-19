@@ -222,7 +222,8 @@ static bool OnlineBrowser_Build(void) {
 
 /* The selected game, or NULL. */
 static menuLanGame_t const *OnlineBrowser_Selected(void) {
-    return ob.list.count && ob.list.selected < ob.list.count ? &ob.games[ob.list.items[ob.list.selected].flags] : NULL;
+    uiMapListItem_t const *item = ob.list.selected < ob.list.count ? &ob.list.items[ob.list.selected] : NULL;
+    return item && item->kind != UI_MAP_ITEM_NOTE ? &ob.games[item->flags] : NULL;
 }
 
 /* The selected game's map, read from disk when the selection moves to another map or the player's copy of it
@@ -274,40 +275,45 @@ static void OnlineBrowser_ShowGame(void) {
                        g->map == MENU_GAME_MAP_UNSAFE ? "|cffffa040Cannot download|r" : "|cff99ccffDownloads on join|r");
 }
 
-/* The service's rows through the player's search, filters and sort into the list, keeping the selected game
- * selected and the list where the player scrolled it. The list's generation moves only when a row changed: a
- * double click (UI_MapListIsDoubleClick) needs both clicks on the same generation, and this runs every frame. */
+/* A listed game's row, its name and host marked where the search found them. */
+static void OnlineBrowser_Item(uint32_t game, uiMapListItem_t *item) {
+    menuLanGame_t const *g = &ob.games[game];
+    memset(item, 0, sizeof(*item));
+    OnlineList_Row(g, OnlineBrowser_Now(), item->name, sizeof(item->name));
+    snprintf(item->path, sizeof(item->path), "%s", g->mapname);
+    item->kind = UI_MAP_ITEM_TEXT;
+    item->flags = game;
+    MapSearch_Mark(ob.view.query, item, ONLINE_SORT_GAME), MapSearch_Mark(ob.view.query, item, ONLINE_SORT_HOST);
+}
+
+/* The service's rows through the player's search, filters and sort into the list, a note above the games found other
+ * than by name, keeping the selected game selected and the list where the player scrolled it. The list's generation
+ * moves only when a row changed: a double click (UI_MapListIsDoubleClick) needs both clicks on the same generation,
+ * and this runs every frame. */
 static void OnlineBrowser_FillList(void) {
-    uint32_t order[ONLINE_LIST_MAX], shown, selected = 0;
-    uint32_t const now = OnlineBrowser_Now();
-    bool kept = false, changed;
+    mapSearchNotes_t notes = { .query = ob.view.query, .what = "game", .places = "Found by host or map file:" };
+    uint32_t order[ONLINE_LIST_MAX], rows = 0, first = UINT32_MAX, selected = UINT32_MAX;
+    uiMapListItem_t item;
+    bool changed = false;
     ob.num_games = 0;
     for (uint32_t i = 0; mi.Online_NumGames && mi.Online_Game && i < MIN(mi.Online_NumGames(), ONLINE_LIST_MAX); i++)
         if (mi.Online_Game(i, &ob.games[ob.num_games])) ob.num_games++;
-    shown = OnlineList_Order(&ob.view, ob.games, ob.num_games, order);
-    changed = shown != ob.list.count;
-    FOR_LOOP(i, shown) {
-        uiMapListItem_t *item = &ob.list.items[i];
+    ob.shown = OnlineList_Order(&ob.view, ob.games, ob.num_games, order);
+    FOR_LOOP(i, ob.shown) {
         menuLanGame_t const *g = &ob.games[order[i]];
-        char row[sizeof(item->name)];
-        OnlineList_Row(g, now, row, sizeof(row));
-        if (strcmp(item->name, row) || strcmp(item->path, g->mapname) || item->flags != order[i]) {
-            memset(item, 0, sizeof(*item));
-            snprintf(item->name, sizeof(item->name), "%s", row);
-            snprintf(item->path, sizeof(item->path), "%s", g->mapname);
-            item->kind = UI_MAP_ITEM_TEXT;
-            item->flags = order[i];
-            changed = true;
-        }
-        if (!kept && ob.selected[0] && !strcmp(g->address, ob.selected)) selected = i, kept = true;
+        if (MapSearch_Note(&notes, OnlineList_Match(&ob.view, g), &item)) changed |= UI_SetMapListRow(&ob.list, rows++, &item);
+        if (first == UINT32_MAX) first = rows;
+        if (selected == UINT32_MAX && ob.selected[0] && !strcmp(g->address, ob.selected)) selected = rows;
+        OnlineBrowser_Item(order[i], &item);
+        changed |= UI_SetMapListRow(&ob.list, rows++, &item);
     }
-    ob.list.count = shown;
-    ob.list.generation += changed;
-    ob.list.selected = selected;
-    if (!kept) ob.list.scroll = 0, ob.list.visualScroll = 0.0f;
-    ob.list.scroll = MIN(ob.list.scroll, shown > OB_VISIBLE_ROWS ? shown - OB_VISIBLE_ROWS : 0);
-    if (selected < ob.list.scroll || selected >= ob.list.scroll + OB_VISIBLE_ROWS) ob.list.scroll = selected >= OB_VISIBLE_ROWS ? selected - OB_VISIBLE_ROWS + 1 : 0;
-    snprintf(ob.selected, sizeof(ob.selected), "%s", shown ? ob.games[order[selected]].address : "");
+    ob.list.generation += changed || rows != ob.list.count;
+    ob.list.count = rows;
+    if (selected == UINT32_MAX) ob.list.scroll = 0, ob.list.visualScroll = 0.0f;
+    ob.list.selected = selected != UINT32_MAX ? selected : ob.shown ? first : 0;
+    ob.list.scroll = MIN(ob.list.scroll, rows > OB_VISIBLE_ROWS ? rows - OB_VISIBLE_ROWS : 0);
+    UI_MapListReveal(&ob.list, OB_VISIBLE_ROWS);
+    snprintf(ob.selected, sizeof(ob.selected), "%s", OnlineBrowser_Selected() ? OnlineBrowser_Selected()->address : "");
     if (ob.list_box.MapListBox) OnlineList_Header(&ob.view, ob.list_box.MapListBox->MapListControl.Header, sizeof(ob.list_box.MapListBox->MapListControl.Header));
     OnlineBrowser_ShowGame();
 }
@@ -319,8 +325,8 @@ static void OnlineBrowser_UpdateControls(void) {
     bool const online = OnlineBrowser_Online();
     cstring_t const status = mi.Online_Status ? mi.Online_Status() : "Internet play is not available.";
     if (!online || !ob.num_games) OnlineBrowser_Text(ob.f.GameListLabel, "%s", status);
-    else if (ob.list.count == ob.num_games) OnlineBrowser_Text(ob.f.GameListLabel, "Games: %u", ob.num_games);
-    else OnlineBrowser_Text(ob.f.GameListLabel, "Games: %u of %u", ob.list.count, ob.num_games);
+    else if (ob.shown == ob.num_games) OnlineBrowser_Text(ob.f.GameListLabel, "Games: %u", ob.num_games);
+    else OnlineBrowser_Text(ob.f.GameListLabel, "Games: %u of %u", ob.shown, ob.num_games);
     OnlineBrowser_Text(ob.f.CustomCreateInfo, "%s", status);
     UI_SetEnabled(ob.f.JoinButton, online && g && OnlineList_Joinable(g));
     UI_SetEnabled(ob.f.CreateButton, online);
@@ -383,10 +389,9 @@ static void OnlineBrowser_ApplyName(void) {
 
 void OnlineBrowser_Select(uint32_t index) {
     if (index >= ob.list.count) return;
-    ob.list.selected = index;
-    if (index < ob.list.scroll) ob.list.scroll = index;
-    if (index >= ob.list.scroll + OB_VISIBLE_ROWS) ob.list.scroll = index - OB_VISIBLE_ROWS + 1;
-    snprintf(ob.selected, sizeof(ob.selected), "%s", ob.games[ob.list.items[index].flags].address);
+    ob.list.selected = UI_MapListStep(&ob.list, index);
+    UI_MapListReveal(&ob.list, OB_VISIBLE_ROWS);
+    snprintf(ob.selected, sizeof(ob.selected), "%s", ob.games[ob.list.items[ob.list.selected].flags].address);
     OnlineBrowser_ShowGame();
     OnlineBrowser_UpdateControls();
 }

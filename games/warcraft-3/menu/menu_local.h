@@ -125,6 +125,10 @@ void UI_EditboxClearFocusOnMiss(void);
 void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y);
 bool UI_MapListIsDoubleClick(uiMapListState_t const *state, uint32_t index, uint32_t now);
 void UI_MapListScroll(frameDef_t const *frame, bool scroll_up);
+/* Rows and selection of the screens' map lists (menu_map_list.c) */
+bool UI_SetMapListRow(uiMapListState_t *list, uint32_t index, uiMapListItem_t const *item);
+uint32_t UI_MapListStep(uiMapListState_t const *list, uint32_t index);
+void UI_MapListReveal(uiMapListState_t *list, uint32_t visible_rows);
 drawText_t UI_FrameText(frameDef_t const *frame, rect_t const *rect);
 /* TEXTAREA control (menu_textarea.c) */
 void UI_TextAreaAddText(frameDef_t *frame, cstring_t line);

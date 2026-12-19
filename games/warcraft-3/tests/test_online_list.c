@@ -47,6 +47,35 @@ TEST(online_list, search_words_match_game_map_or_host_ignoring_case) {
     T_EQ(strlen(order), ONLINE_TEST_COUNT); /* blanks are no search */
 }
 
+/* A misspelled game, map or host is found as on the lists of maps on disk (#2911); games whose name has the words
+ * come first, then those found by host or map file, then near ones, and the chosen column orders each group. */
+TEST(online_list, typos_are_found_below_games_that_have_the_words) {
+    menuLanGame_t const games[] = {
+        { .address = "eos:n", .hostname = "Footman Wars", .mapname = "Maps\\FW.w3x", .host = "a", .players = 9, .slots = 12 },
+        { .address = "eos:h", .hostname = "Melee", .mapname = "Maps\\M.w3x", .host = "Footmen", .players = 8, .slots = 12 },
+        { .address = "eos:x", .hostname = "Footmen Frenzy", .mapname = "Maps\\FF.w3x", .host = "b", .players = 1, .slots = 12 },
+        { .address = "eos:y", .hostname = "Footmen Vs All", .mapname = "Maps\\FV.w3x", .host = "c", .players = 2, .slots = 12 },
+        { .address = "eos:z", .hostname = "Castle Fight", .mapname = "Maps\\CF.w3x", .host = "d", .players = 7, .slots = 12 },
+    };
+    onlineListView_t view = { .sort = ONLINE_SORT_PLAYERS, .descending = true };
+    uint32_t ids[ONLINE_LIST_MAX];
+    char order[8];
+    snprintf(view.query, sizeof(view.query), "dotta");
+    online_test_order(&view, order);
+    T_STREQ(order, "b");
+    snprintf(view.query, sizeof(view.query), "grubyb"); /* the host */
+    online_test_order(&view, order);
+    T_STREQ(order, "a");
+    snprintf(view.query, sizeof(view.query), "dotta grubby");
+    online_test_order(&view, order);
+    T_STREQ(order, ""); /* every word must still match */
+    snprintf(view.query, sizeof(view.query), "footmen");
+    T_EQ(OnlineList_Order(&view, games, 5, ids), 4u);
+    T_EQ(ids[0], 3u); T_EQ(ids[1], 2u); /* by name, most players first */
+    T_EQ(ids[2], 1u);                   /* by host */
+    T_EQ(ids[3], 0u);                   /* a letter off, though most players are in it */
+}
+
 TEST(online_list, filters_hide_full_rooms_and_maps_this_player_cannot_use) {
     onlineListView_t view = { .open_only = true };
     char order[8];

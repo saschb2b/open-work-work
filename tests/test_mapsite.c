@@ -451,6 +451,81 @@ TEST(mapsite, browser_downloads_a_map_larger_than_128_mib) {
     free(search), free(page), free(huge);
 }
 
+static bool search_done(menuMapSite_t const *s) { return !s->busy; }
+
+/* A search through the browser, its state once every page it asks for is there. */
+static menuMapSite_t search_site(cstring_t command) {
+    run_command(command);
+    return wait_browser(search_done);
+}
+
+/* The site finds whole words only (measured 2026-12-19: "battle tanks" and "tanks battle" list the same maps, "battle
+ * tan" and "batle tnaks" none), so a misspelled name found nothing (#2911). A search that finds fewer than five maps
+ * asks for the screen's corrected words (-near), and one that still has none for fewer words (-part). Each answer's new
+ * maps go below the rows, More Maps continues the last answer, and a search that found enough asks nothing else. */
+TEST(mapsite, a_search_that_finds_little_asks_for_other_words) {
+    size_t len = 0;
+    char *three = read_page("search-footmen.html", &len), *empty = read_page("search-empty.html", &len);
+    char *other = swap(swap(swap(read_page("search-footmen.html", &len), "358240", "1"), "358239", "2"), "354818", "3");
+    char feed[MAX_PATHLEN], path[2 * MAX_PATHLEN + 8];
+    menuMapSiteRow_t row;
+    menuMapSite_t s;
+    FILE *f;
+
+    T_ASSERT(three && empty && other);
+    if (!three || !empty || !other) goto done;
+    snprintf(feed, sizeof(feed), "%s", Test_TempPath("mapsite-words-feed"));
+    snprintf(engine.home, sizeof(engine.home), "%s", Test_TempPath("mapsite-words-home"));
+    mkdir(feed, 0755), mkdir(engine.home, 0755);
+    snprintf(path, sizeof(path), "%s/search-batle-tnaks-1.html", feed), put_bytes(path, empty);
+    snprintf(path, sizeof(path), "%s/search-battle-tanks-1.html", feed), put_bytes(path, three);
+    snprintf(path, sizeof(path), "%s/search-battle-tanks-2.html", feed), put_bytes(path, other);
+    snprintf(path, sizeof(path), "%s/search-nothing-1.html", feed), put_bytes(path, empty);
+    snprintf(path, sizeof(path), "%s/search-footmen-1.html", feed), put_bytes(path, three);
+    snprintf(path, sizeof(path), "%s/search-many-1.html", feed), put_bytes(path, three);
+    if ((f = fopen(path, "ab"))) fputs(other, f), fclose(f); /* six maps on one page */
+    setenv("OWW_MAPSITE_FEED", feed, 1);
+    CL_MapSiteInit();
+
+    /* nothing for the typed words: the corrected ones, and no third request once they found something */
+    s = search_site("mapsite_search -near battle+tanks -part missing batle tnaks");
+    T_EQ(s.count, 3u);
+    T_STREQ(s.query, "batle tnaks"); /* what was typed: the screen ranks the rows by it */
+    T_ASSERT(strstr(s.status, "\"battle tanks\"") != NULL);
+    T_ASSERT(CL_MapSiteRow(0, &row) && row.id == 358240u);
+    T_ASSERT(s.page == 1 && s.pages > 1);
+    s = search_site("mapsite_more"); /* the corrected words' next page */
+    T_EQ(s.count, 6u);
+    T_ASSERT(CL_MapSiteRow(3, &row) && row.id == 1u);
+
+    /* corrected words that find nothing either: fewer words */
+    s = search_site("mapsite_search -near nothing -part footmen batle tnaks");
+    T_EQ(s.count, 3u);
+    T_ASSERT(strstr(s.status, "\"footmen\"") != NULL);
+
+    /* a few maps: the corrected words' maps below them, a map both found listed once, and not fewer words */
+    s = search_site("mapsite_search -near many -part missing footmen");
+    T_EQ(s.count, 6u);
+    T_ASSERT(CL_MapSiteRow(0, &row) && row.id == 358240u);
+    T_ASSERT(CL_MapSiteRow(3, &row) && row.id == 1u);
+    s = search_site("mapsite_search -part missing footmen");
+    T_EQ(s.count, 3u);
+    T_ASSERT(strstr(s.status, "3 maps") == s.status);
+
+    /* enough maps: "missing" has no page in the feed, so asking for it would be an error here */
+    s = search_site("mapsite_search -near missing -part missing many");
+    T_EQ(s.count, 6u);
+    T_ASSERT(strstr(s.status, "6 maps") == s.status);
+
+    /* nothing at all */
+    s = search_site("mapsite_search -near nothing batle tnaks");
+    T_EQ(s.count, 0u);
+    T_STREQ(s.status, "No maps found");
+    CL_MapSiteShutdown();
+done:
+    free(three), free(empty), free(other);
+}
+
 /* =========================================================================
  * The info pane of a map not on disk: its description as it fits a text box, and its preview without FFmpeg.
  * ========================================================================= */

@@ -1,8 +1,10 @@
 /*
- * map_search.h — what the local map lists (Custom Game, LAN Create Game) know of the maps on disk and how a player
- * finds one in them: the catalog's entries, the search box's matching from scraps of a map's name, author, folder or
- * description, the players filter and the sort (docs/map-browser.md#finding-a-map-on-disk). Pure functions of their
- * arguments, so tests check them without a screen; menu_map_catalog.c fills the entries, lan_join.c lists them.
+ * map_search.h — how a player finds a map or a game by scraps of its name, spelled right or nearly so
+ * (docs/map-browser.md#how-a-search-matches). One matcher serves the three lists with a search box: the maps on disk
+ * (screens/lan_join.c), Online Maps (screens/map_browser.c) and the Internet games (online_list.c). It says how close
+ * each row is, the note above each group of rows and which letters of a name matched. The rest is the maps on disk:
+ * the catalog's entries, which menu_map_catalog.c fills, the players filter and the sort. Pure functions of their
+ * arguments, so tests check them without a screen.
  */
 #ifndef MAP_SEARCH_H
 #define MAP_SEARCH_H
@@ -20,13 +22,38 @@ typedef enum {
     MAP_SORT_COUNT
 } mapSort_t;
 
-/* How well a map matches the search, best last: the list shows the better tiers first. */
+/* How well a map or game matches the search, best last: the lists show the better groups first. */
 typedef enum {
-    MAP_MATCH_NONE,  /* a word found nowhere: the map is not listed */
+    MAP_MATCH_NONE,  /* no word found */
+    MAP_MATCH_PART,  /* some words found, others nowhere: listed in Online Maps only, as the site's answer */
     MAP_MATCH_FUZZY, /* every word found, some only with a typo's difference ("tempel" for "Temple") */
     MAP_MATCH_TEXT,  /* every word found as typed in its name, author, folders, file name, details or description */
     MAP_MATCH_NAME,  /* every word found as typed in its name */
 } mapMatch_t;
+
+/* The parts of a map or game a search reads. The first MSF_FUZZY_COUNT find a word anywhere and with typos; the
+ * others have too many words for either to mean anything there. */
+enum { MSF_NAME, MSF_PATH, MSF_AUTHOR, MSF_SUGGESTED, MSF_TILESET, MSF_SIZE, MSF_DESC, MSF_COUNT };
+#define MSF_FUZZY_COUNT 3 // parts; MSF_NAME, MSF_PATH (folders and file name) and MSF_AUTHOR (a game's host)
+
+/* What a list knows of one row, by part; NULL for what it does not know. */
+typedef struct {
+    cstring_t part[MSF_COUNT];
+} mapSearchText_t;
+
+/* How a row matched, and where the words were found that its name does not have (a bit 1 << MSF_* each). */
+typedef struct {
+    mapMatch_t match;
+    uint32_t parts;
+} mapSearchHit_t;
+
+/* The grey notes of one list of results, kept while its rows are added in order (MapSearch_Note). */
+typedef struct {
+    cstring_t query;
+    cstring_t what;   /* what the list holds: "map" or "game" */
+    cstring_t places; /* the note above MAP_MATCH_TEXT's rows: where this list looks besides the name */
+    mapMatch_t above; /* the group of the last row; MAP_MATCH_NONE before the first */
+} mapSearchNotes_t;
 
 /* The player's choices, owned by lan_join.c (the lists share one). */
 typedef struct {
@@ -54,6 +81,15 @@ typedef struct {
 } mapSearchList_t;
 
 bool MapSearch_Active(cstring_t query);
+mapSearchHit_t MapSearch_Text(cstring_t query, mapSearchText_t const *text);
+bool MapSearch_Note(mapSearchNotes_t *notes, mapMatch_t match, uiMapListItem_t *item);
+cstring_t MapSearch_Reason(uint32_t parts);
+void MapSearch_Mark(cstring_t query, uiMapListItem_t *item, uint32_t cell);
+void MapSearch_Words(cstring_t text, string_t out, size_t size);
+cstring_t MapSearch_NextWord(cstring_t at, char word[MAP_SEARCH_WORD]);
+uint32_t MapSearch_Typos(size_t len);
+
+mapSearchHit_t MapSearch_Entry(cstring_t query, mapCatalogEntry_t const *entry);
 mapMatch_t MapSearch_Match(cstring_t query, mapCatalogEntry_t const *entry);
 bool MapSearch_Passes(mapSearchView_t const *view, mapCatalogEntry_t const *entry);
 int MapSearch_Compare(mapSort_t sort, mapCatalogEntry_t const *a, mapCatalogEntry_t const *b);

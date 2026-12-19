@@ -113,8 +113,9 @@ typedef struct {
 } uiMenuItem_t;
 
 /* Row kinds of a MapListBox list. TEXT is a bare name (the single-player profile list) with no file icon; FILE has the
- * plain file icon (a custom campaign, as 1.29.2 lists one). */
-enum { UI_MAP_ITEM_MAP = 0, UI_MAP_ITEM_FOLDER, UI_MAP_ITEM_PARENT, UI_MAP_ITEM_TEXT, UI_MAP_ITEM_FILE };
+ * plain file icon (a custom campaign, as 1.29.2 lists one). NOTE is a grey line about the rows below it, which the
+ * selection passes over. */
+enum { UI_MAP_ITEM_MAP = 0, UI_MAP_ITEM_FOLDER, UI_MAP_ITEM_PARENT, UI_MAP_ITEM_TEXT, UI_MAP_ITEM_FILE, UI_MAP_ITEM_NOTE };
 
 typedef struct {
     PATHSTR path;
@@ -123,7 +124,9 @@ typedef struct {
     char suggestedPlayers[96];
     char mapSize[32];
     char tileset[64];
-    char folder[64]; /* drawn grey at the row's right: a search result's folder below Maps, as names repeat there */
+    char folder[64]; /* drawn grey at the row's right: a search result's folder below Maps, as names repeat there, and
+                      * the part of the map a search found when its name does not say so */
+    uint64_t marks[2]; /* a bit for each byte of name that a search matched: drawn highlighted */
     uint32_t players;
     uint32_t flags;
     bool strongSigned; /* mapInfo_t.strongSigned: the map pane shows the Blizzard seal */
