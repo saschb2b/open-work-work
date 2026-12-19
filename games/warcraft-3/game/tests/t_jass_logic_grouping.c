@@ -1,15 +1,21 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
 
-/* A side effect records which operands actually ran, in their evaluation order. */
-TEST(wc3_jass_logic_grouping, chains_short_circuit_in_left_to_right_groups) {
+/* A side effect records which operands actually ran, in their evaluation order. `or` binds tighter than `and`, so a
+ * false left of `and` skips the whole `or` chain after it. */
+TEST(wc3_jass_logic_grouping, a_chain_runs_only_the_operands_retail_runs) {
     static struct {
         cstring_t expression;
         cstring_t result;
         cstring_t trace;
     } const cases[] = {
         { "Side(1, true) or Side(2, true) and Side(3, false)", "false", "13" },
-        { "Side(1, false) and Side(2, false) or Side(3, true)", "true", "13" },
+        { "Side(1, false) and Side(2, false) or Side(3, true)", "false", "1" },
+        { "Side(1, true) and Side(2, false) or Side(3, true)", "true", "123" },
+        { "Side(1, true) and Side(2, true) or Side(3, false)", "true", "12" },
+        { "(Side(1, false) and Side(2, false)) or Side(3, true)", "true", "13" },
+        { "not Side(1, true) and Side(2, false) or Side(3, true)", "false", "1" },
+        { "Side(1, true) and Side(2, false) or Side(3, false) and Side(4, true)", "false", "123" },
         { "Side(1, false) or Side(2, true) and Side(3, true) or Side(4, true)", "true", "123" },
         { "Side(1, true) or (Side(2, true) and Side(3, false))", "true", "1" },
         { "(Side(1, true) or Side(2, true)) and Side(3, false)", "false", "13" },

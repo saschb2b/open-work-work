@@ -288,6 +288,10 @@ bool unit_is_walking(edict_t const *ent) {
 static bool unit_routes_to_location(edict_t const *ent) {
     if (!ent->currentmove)
         return false;
+    /* A building walked to is blocked ground, as an attack's target is: the route runs up to its near side (#3009). */
+    if (ent->currentmove->proc == CAbilityMove && ent->goalentity && ent->goalentity == ent->orders->follow_target &&
+        G_UnitIsStructure(ent->goalentity))
+        return false;
     if (ent->currentmove->proc == CAbilityMove || ent->currentmove->proc == CAbilityPatrol)
         return true;
     return ent->currentmove->proc == CAbilityAttack && ent->goalentity == ent->orders->attackmove_waypoint;
@@ -2424,7 +2428,7 @@ static void unit_changeangle_policy(edict_t *self, moveAvoidPolicy_t policy, vec
      * flow_goal_reached below still hands the real target to the attack behavior
      * for its authored interaction-range check. */
     float const radius = (unit_routes_to_location(self) || G_PawnItemOrderActive(self) ||
-        (self->currentmove && self->currentmove->proc == CAbilityAttack))
+        (self->currentmove && (self->currentmove->proc == CAbilityAttack || self->currentmove->proc == CAbilityMove)))
         ? self->collision : 0.0f;
     uint8_t const blocked_flags = M_UnitStaticPathingFlags(self);
 
@@ -3643,8 +3647,6 @@ static bool follow_can_auto_attack(edict_t const *self) {
 }
 
 float G_FollowStopRange(edict_t const *follower, edict_t const *target) {
-    float collision_range;
-
     if (!follower || !target) return 0.0f;
     /* Fix (#1571, #1595): a follow of a unit stops on a gap between the two collision edges, set as it begins
      * (order_follow_resume); a unit not following this one gets FollowRange. It stopped at FollowRange between centres:
@@ -3652,46 +3654,54 @@ float G_FollowStopRange(edict_t const *follower, edict_t const *target) {
     if (!G_UnitIsStructure(target))
         return follower->collision + target->collision + (follower->orders && follower->orders->follow_target == target
             ? follower->orders->follow_gap : game.constants.followRange);
-    /* StructureFollowRange is not measured. A pathing-footprint distance already includes the building extent, so
-     * only the follower radius remains as its no-overlap lower bound. */
-    collision_range = follower->collision;
-    if (!target->pathtex)
-        collision_range += target->collision;
-    return MAX(game.constants.structureFollowRange, collision_range);
+    /* Fix (#3009): a building is reached where the two collision circles touch, its authored ucol as a melee attack
+     * measures it: 1.29.2's Footman (31) stood 98 to 102 from a Farm (72) and 171 to 175 from a Barracks (144). Its
+     * StructureFollowRange changes nothing (follow-building-stop.j with 100 and 200); ours stopped that far out. */
+    return follower->collision + G_UnitRowsCollision(target->data.UnitBalance, target->data.UnitData);
 }
 
-/* Warsmash's unit canReach() tests a building target against its authored
- * pathing pixels instead of requiring the follower to approach the building
- * centre.  Open Work Work already uses the same footprint distance for Attack,
- * Repair, harvesting, militia, and cargo interactions; follow/rally must use
- * it too or a freshly trained unit can be nudged legally out of its producer
- * and then immediately walk back into the producer's blocked footprint.
- *
- * CM_DistanceToPathingFootprint() measures from the follower centre to the
- * blocked footprint edge.  StructureFollowRange remains the authored follow
- * margin, while the follower radius is the hard no-overlap lower bound.  The
- * target collision radius is intentionally not added when a real footprint is
- * available because that would count the building extent twice. */
-static bool follow_footprint_distance(edict_t const *follower, edict_t const *target,
-                                      float *distance) {
-    float footprint;
+static bool follow_building_reached(edict_t const *ent, edict_t const *target) {
+    return Vector2_distance(&ent->s.origin2, &target->s.origin2) <= G_FollowStopRange(ent, target) ||
+        G_FootprintTouches(target, &ent->s.origin2, ent->collision);
+}
 
-    if (!follower || !target || !distance ||
-        !G_UnitIsStructure(target) || !target->pathtex) {
-        return false;
+/* How far from the building's middle the unit arrives on the straight way there, so that a clear way is walked straight:
+ * the route to blocked ground ends at any of its sides, and took a Footman round the corner of a Goblin Merchant. */
+static float follow_building_stop(edict_t const *ent, edict_t const *target) {
+    float const cell = CM_PathCellWorldSize(), circle = G_FollowStopRange(ent, target);
+    vec2_t const from = Vector2_sub(&ent->s.origin2, &target->s.origin2);
+    float const len = Vector2_len(&from);
+    if (!target->pathtex) return circle;
+    float const far = MAX(circle, cell * (hypotf(target->pathtex->width, target->pathtex->height) / 2 + 2) + ent->collision);
+    if (len > far) return far;
+    for (float at = len; at > circle; at -= cell / 4) {
+        vec2_t const point = Vector2_mad(&target->s.origin2, at / len, &from);
+        if (G_FootprintTouches(target, &point, ent->collision)) return at;
     }
-    footprint = CM_DistanceToPathingFootprint(target, &follower->s.origin2);
-    if (footprint >= FLT_MAX) return false;
+    return circle;
+}
 
-    *distance = footprint;
-    return true;
+/* The walk to a building: up to the touching circles, or to the footprint where its corner or its size keeps the unit
+ * off them, as a sale's carrier walks (S_MoveToPawnRange). A building goes nowhere: 1.29.2's order to it is over on
+ * arrival (input-order-targets.txt, #3004). So is the order of a unit that others standing there keep away. */
+static void follow_building(edict_t *ent, edict_t *target) {
+    if (!ent->movement) move_reset_progress(ent);
+    if (!follow_building_reached(ent, target) && !move_is_blocked(ent, M_DistanceToGoal(ent), unit_movedistance(ent))) {
+        S_MoveToPawnRange(ent, follow_building_stop(ent, target));
+        if (!follow_building_reached(ent, target)) return;
+    }
+    G_FreeMovement(ent);
+    ent->orders->follow_target = NULL;
+    ent->orders->follow_target_spawn_time = 0;
+    ent->goalentity = NULL;
+    unit_stand(ent);
 }
 
 static void ai_follow_walk(edict_t *ent) {
     edict_t *target = ent->orders->follow_target;
     float distance;
     float follow_range;
-    bool standing, footprint;
+    bool standing;
 
     if (!follow_target_is_valid(ent, target) ||
         ent->orders->follow_target_spawn_time != (target ? target->spawn_time : 0)) {
@@ -3703,11 +3713,15 @@ static void ai_follow_walk(edict_t *ent) {
     }
 
     ent->goalentity = target;
+    if (G_UnitIsStructure(target)) {
+        follow_building(ent, target);
+        return;
+    }
     /* Fix (#1571): a follow of a unit walks to where the unit stood at its last look, not to where it is. Looks come
      * every FOLLOW_LOOK_MSEC from the order and take the unit's place only when it stands
      * in another FOLLOW_SQUARE than at the last one. The follower trailed every frame at its line, 362 from a walking
      * Footman where 1.29.2's trailed at 499 and stood short until its next look (follow-trail.j, follow-restart.j). */
-    if (!G_UnitIsStructure(target) && !((level.time - ent->orders->follow_since) % FOLLOW_LOOK_MSEC) &&
+    if (!((level.time - ent->orders->follow_since) % FOLLOW_LOOK_MSEC) &&
         (floorf(target->s.origin2.x / FOLLOW_SQUARE) != floorf(ent->orders->follow_goal.x / FOLLOW_SQUARE) ||
          floorf(target->s.origin2.y / FOLLOW_SQUARE) != floorf(ent->orders->follow_goal.y / FOLLOW_SQUARE))) {
         /* #1635: only a settled follower restarts at FollowRange. Resetting mid-walk stopped the slow
@@ -3716,20 +3730,11 @@ static void ai_follow_walk(edict_t *ent) {
             ent->orders->follow_gap = game.constants.followRange;
         ent->orders->follow_goal = target->s.origin2;
     }
-    distance = G_UnitIsStructure(target) ? M_DistanceToGoal(ent) : Vector2_distance(&ent->orders->follow_goal, &ent->s.origin2);
+    distance = Vector2_distance(&ent->orders->follow_goal, &ent->s.origin2);
     follow_range = G_FollowStopRange(ent, target);
-    footprint = follow_footprint_distance(ent, target, &distance);
     standing = G_AnimationHasPrimary(ent->animation, "stand");
     if (distance <= follow_range) {
         G_FreeMovement(ent);
-        if (G_UnitIsStructure(target)) {
-            /* A building goes nowhere: 1.29.2's order to it is over on arrival (input-order-targets.txt, #3004). */
-            ent->orders->follow_target = NULL;
-            ent->orders->follow_target_spawn_time = 0;
-            ent->goalentity = NULL;
-            unit_stand(ent);
-            return;
-        }
         if (!standing) unit_setanimation(ent, "stand");
         /* Fix (#2982): only beside its leader. 1.29.2's Footman on its way to one walked past the enemy that hit it
          * from 150 behind; standing there it struck back (hit-on-errand.j). It left its way for any enemy in range. */
@@ -3747,15 +3752,14 @@ static void ai_follow_walk(edict_t *ent) {
      * approach worked out the tick before, so a follower of a unit it cannot reach stood in its pocket, 481 from
      * the mate where 1.29.2's walked out to 358 (follow-stop.j f450). */
     if (!ent->movement) move_reset_progress(ent);
-    unit_changeangle_policy(ent, MOVE_AVOID_GENERIC, G_UnitIsStructure(target) ? NULL : &ent->orders->follow_goal);
+    unit_changeangle_policy(ent, MOVE_AVOID_GENERIC, &ent->orders->follow_goal);
     if (ent->movement->flow_unreachable) {
         unit_setanimation(ent, "stand");
         return;
     }
     /* The step that would cross the line lands on it (#1571): 1.29.2's 0.03 s updates stopped its follower within
-     * one of them, 356 to 362 from a paused Footman, where a whole 100 ms step stood 346. A unit target only: a
-     * structure's footprint distance is not along the line to its centre. */
-    if (!footprint && !G_UnitIsStructure(target) && distance - unit_movedistance(ent) < follow_range) {
+     * one of them, 356 to 362 from a paused Footman, where a whole 100 ms step stood 346. */
+    if (distance - unit_movedistance(ent) < follow_range) {
         vec2_t const dir = Vector2_sub(&ent->orders->follow_goal, &ent->s.origin2);
         vec2_t const to = Vector2_mad(&ent->s.origin2, (distance - follow_range) / distance, &dir);
         if (move_is_valid_policy(ent, &to, MOVE_COLLIDE_UNITS, true)) {
@@ -3826,7 +3830,7 @@ static void move_hold(edict_t *ent) {
     if (ent->orders->guard_state == GUARD_RETURNING) {
         /* Treat the normal near-goal blocked settle as completion of the
          * internal guard return; do not strand the unit in an active Move pose. */
-        ent->orders->guard_state = GUARD_IDLE;
+        ent->orders->guard_state = GUARD_NONE;
         ent->goalentity = NULL;
         unit_stand(ent);
         return;
@@ -3951,7 +3955,7 @@ static void move_finish_arrival(edict_t *ent) {
     bool const waypoint = ent->goalentity && move_goal_is_waypoint(ent->goalentity);
     if (S_UnitAbilityMoveArrive(ent)) return;
     if (ent->orders->guard_state == GUARD_RETURNING)
-        ent->orders->guard_state = GUARD_IDLE, ent->goalentity = NULL;
+        ent->orders->guard_state = GUARD_NONE, ent->goalentity = NULL;
     else if (waypoint && !G_UnitQueuedOrderCount(ent))
         S_MoveCrowdMarkSettled(ent, &goal);
     ent->stand(ent);
@@ -4087,7 +4091,7 @@ static float move_lost_reach(edict_t const *ent) {
 static void ai_move_walk(edict_t *ent) {
     /* RemoveUnit retires the handle after the frame. Its last pass
      * must not stop a walker just created in the same lane (#1608). */
-    if (G_IsDeferredFree(ent)) return;
+    if (G_IsDeferredFree(ent) || G_GuardReturnScan(ent)) return;
     /* Move's destination may be a private waypoint or an interaction entity.
      * Reused edict slots must not silently become this order's destination. */
     if (!ent->movement || !move_ensure_goal(ent)) {

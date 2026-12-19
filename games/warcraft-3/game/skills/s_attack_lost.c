@@ -34,6 +34,15 @@ bool S_AttackWalkOn(edict_t *ent, edict_t const *target) {
     return true;
 }
 
+/* 1.29.2's Blademaster as his Wind Walk hides him (#2990): a swing under way broke off, the order of one whose blow had
+ * landed ended with the backswing, and one on his way walked on and stood 179 from his target, the reach and 16.
+ * Another incarnation of the target is what the attack's own checks let go that way (attack_stop_if_target_invalid). */
+void S_AttackLetGo(edict_t *unit) {
+    edict_t const *target = unit->goalentity;
+    if (!target || !unit->currentmove || unit->currentmove->proc != CAbilityAttack || S_AttackWalkOn(unit, target)) return;
+    unit->unit_state->attack_target_spawn_time = ~target->spawn_time;
+}
+
 void S_AttackTargetRemoved(edict_t const *target) {
     FILTER_EDICTS(unit, unit->inuse && unit->goalentity == target && unit->orders && !M_IsDead(unit) &&
         G_Time() >= unit->unit_state->attack_backswing_end_time) S_AttackWalkOn(unit, target);

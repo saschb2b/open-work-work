@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "world/unit_tint.h"
 
 /* Clamp a Warcraft playercolor to the payload width reserved by entityState_t. */
 static uint32_t G_ClampTeamColor(uint32_t color) {
@@ -102,10 +103,28 @@ void G_InitializeAuthoredVertexColor(edict_t *ent, int32_t const rgb[3]) {
     G_SetUnitFlag(ent, UNIT_FLAG_VERTEX_COLOR_SET, !white);
 }
 
+/* A new unit's or a new form's colour. Fix (#2989): a script's colour outlived every change of form. In 1.29.2
+ * (tint-morph.j) its alpha ends with the first one and its RGB with the second, or with the first while a state draws
+ * the unit: a Druid of the Claw keeps the RGB in Bear Form and is plain again afterwards, a burrowed Crypt Fiend is
+ * plain at once. A colour set between two changes lasts through the second. */
 void G_InitializeUnitVertexColor(edict_t *unit) {
     UnitUI_t const *ui = unit ? unit->data.UnitUI : NULL;
 
-    if (ui) G_InitializeAuthoredVertexColor(unit, (int32_t const[3]){ ui->tintRed, ui->tintGreen, ui->tintBlue });
+    if (!ui) return;
+    if (G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET)) {
+        G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, false);
+        if (!G_UnitStateDraws(unit)) {
+            unit->vertex_color.a = 255;
+            return;
+        }
+    }
+    G_InitializeAuthoredVertexColor(unit, (int32_t const[3]){ ui->tintRed, ui->tintGreen, ui->tintBlue });
+}
+
+/* Ends a script's colour altogether, for the type's own. */
+void G_DropUnitVertexColor(edict_t *unit) {
+    G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, false);
+    G_InitializeUnitVertexColor(unit);
 }
 
 /* Apply the map placement custom color when the unit type permits authored colors. */

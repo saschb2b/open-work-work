@@ -947,11 +947,10 @@ typedef struct {
     uint32_t count;
 } unitOrderQueue_t;
 
-/* Stop guard-point lifecycle distinguishing idle, automatic combat detour and return travel. */
+/* Whether an idle unit took a fight on by itself and where it is with it (s_stop.c). Saves keep the numbers. */
 typedef enum {
     GUARD_NONE,
-    GUARD_IDLE,
-    GUARD_COMBAT,
+    GUARD_COMBAT = 2,
     GUARD_RETURNING,
 } unitGuardState_t;
 
@@ -1107,7 +1106,7 @@ typedef enum {
     A_ISSUED_TARGET_ORDER, /* Issuer ability sees entity as target and order as name before generic Smart fallback. */
     A_NATURAL_MANA_REGEN_BLOCKED, /* Ability query: return true to suppress UnitBalance.manaRegen. */
     A_MOVE_COLLISION_QUERY, /* Active status ability query: true ignores dynamic unit collision for Move. */
-    A_SPELL_COMMIT,      /* Accepted spell commit notification; call->item is the spell being committed. */
+    A_SPELL_COMMIT,      /* A cast of call->item begins (its cast point), and again as it commits. */
     A_ATTACK_DAMAGE_BONUS, /* Active status ability query: return additive attack damage. */
     A_ATTACK_LANDED,     /* Non-missed attack hit; active status abilities may end on hit. */
     A_MELEE_ATTACKED,    /* Defender status event after a melee hit; entity is the attacker. */
@@ -2526,11 +2525,11 @@ typedef struct {
     /* An instant cast or a toggle ended the unit's order: it acquires nothing itself until its next ordinary order,
      * and a hit makes it issue "attack" (#1521). Cleared by every other published order. */
     bool acquire_held;
-    /* Stop establishes a WC3 guard point. Automatic idle combat may leave
-     * that point temporarily, then returns once the combat detour ends. */
+    /* Where an idle unit stood as it took a fight on by itself. It goes back there once
+     * nobody is left to fight (s_stop.c). */
     vec2_t guard_position;
     unitGuardState_t guard_state;
-    /* Neutral Hostile's spawn anchor is independent of player Stop. */
+    /* Neutral Hostile's spawn anchor is independent of that place. */
     vec2_t creep_guard_origin;
     uint32_t creep_guard_last_hit_ms;
     uint32_t creep_guard_outside_ms;
@@ -2881,7 +2880,6 @@ struct game_locals {
         /* Unit-target Move/Smart follows use WC3 Misc distances, not attack
          * acquisition range. war3mapMisc.txt may override either value. */
         float followRange;
-        float structureFollowRange;
         /* Automatic attack alarms use stock MiscGame tuning; map Misc overrides win. */
         float attackNotifyDelay;
         float attackNotifyRange;
@@ -5199,8 +5197,10 @@ void G_CreepGuardLure(edict_t *, float);
 void G_CreepGuardTick(edict_t *);
 bool G_CreepGuardCombatEnd(edict_t *);
 void G_CreepGuardExplicitOrder(edict_t *);
-void G_SetUnitGuardPosition(edict_t *);
 void G_ClearUnitGuardPosition(edict_t *);
+void G_GuardRelocated(edict_t *);
+void G_GuardReturn(edict_t *);
+bool G_GuardReturnScan(edict_t *);
 void order_attackmove(edict_t *, edict_t *);
 void order_patrol(edict_t *, edict_t *);
 void order_patrol_resume(edict_t *);

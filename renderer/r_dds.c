@@ -7,12 +7,13 @@
 
 texture_t const *dds = NULL;
 
+static uint32_t DDS_U32(uint8_t const *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+
 static void DDS_ParseHeader(uint8_t const *buf, uint32_t *headerSize, uint32_t *width, uint32_t *height, uint32_t *mipMapCount) {
-    *headerSize   = (buf[4])  | (buf[5]  << 8) | (buf[6]  << 16) | (buf[7]  << 24);
-    *height       = (buf[12]) | (buf[13] << 8) | (buf[14] << 16) | (buf[15] << 24);
-    *width        = (buf[16]) | (buf[17] << 8) | (buf[18] << 16) | (buf[19] << 24);
-    uint32_t flags=(buf[8]) | (buf[9]<<8) | (buf[10]<<16) | (buf[11]<<24);
-    uint32_t count=(buf[28]) | (buf[29]<<8) | (buf[30]<<16) | (buf[31]<<24);
+    *headerSize = DDS_U32(buf + 4);
+    *height = DDS_U32(buf + 12);
+    *width = DDS_U32(buf + 16);
+    uint32_t const flags = DDS_U32(buf + 8), count = DDS_U32(buf + 28);
     /* DDSD_MIPMAPCOUNT is optional. A single-level DDS still has level zero. */
     *mipMapCount=(flags & 0x20000) && count ? count : 1;
 }
@@ -20,14 +21,8 @@ static void DDS_ParseHeader(uint8_t const *buf, uint32_t *headerSize, uint32_t *
 static void DDS_ParsePixelFormat(uint8_t const *buf, uint32_t *flags, uint32_t *fourcc, uint32_t *rgbBitCount,
                                   uint32_t *rMask, uint32_t *gMask, uint32_t *bMask, uint32_t *aMask) {
     /* Pixel format struct begins at header offset 76. */
-    uint8_t const *pf = buf + 76;
-    *flags        = (pf[4])  | (pf[5]  << 8) | (pf[6]  << 16) | (pf[7]  << 24);
-    *fourcc       = (pf[8])  | (pf[9]  << 8) | (pf[10] << 16) | (pf[11] << 24);
-    *rgbBitCount  = (pf[12]) | (pf[13] << 8) | (pf[14] << 16) | (pf[15] << 24);
-    *rMask        = (pf[16]) | (pf[17] << 8) | (pf[18] << 16) | (pf[19] << 24);
-    *gMask        = (pf[20]) | (pf[21] << 8) | (pf[22] << 16) | (pf[23] << 24);
-    *bMask        = (pf[24]) | (pf[25] << 8) | (pf[26] << 16) | (pf[27] << 24);
-    *aMask        = (pf[28]) | (pf[29] << 8) | (pf[30] << 16) | (pf[31] << 24);
+    uint32_t *const fields[] = { flags, fourcc, rgbBitCount, rMask, gMask, bMask, aMask };
+    FOR_LOOP(i, 7) *fields[i] = DDS_U32(buf + 76 + 4 + i * 4);
 }
 
 static void DDS_UnsupportedOnce(void) {
@@ -51,7 +46,7 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
     bool const isFourCC = (flags & 0x4) != 0;
     bool const isRGB    = (flags & 0x40) != 0;
 
-    uint32_t pixelOffset = headerSize + 4;
+    uint64_t const pixelOffset = (uint64_t)headerSize + 4;
 
     texture_t *texture = ri.MemAlloc(sizeof(texture_t));
     R_Call(glGenTextures, 1, &texture->texid);
@@ -87,8 +82,8 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
         uint32_t offset = 0, w = width, h = height;
         for (uint32_t i = 0; i < mipMapCount; i++) {
 
-            uint32_t size = ((w + 3) / 4) * ((h + 3) / 4) * blockSize;
-            if (pixelOffset>filesize || offset>filesize-pixelOffset || size>filesize-pixelOffset-offset) {
+            uint64_t const size = ((w + 3ull) / 4) * ((h + 3ull) / 4) * blockSize;
+            if (pixelOffset + offset + size > filesize) {
                 fprintf(stderr,"DDS: truncated compressed level %u (%ux%u)\n",i,w,h);
                 R_DeleteGLTextures(1,&texture->texid); ri.MemFree(texture); return NULL;
             }
@@ -136,7 +131,14 @@ texture_t *R_LoadTextureDDS(handle_t data, uint32_t filesize) {
         for (uint32_t i = 0; i < levels; i++) {
             uint8_t *pixels = NULL;
             if (w == 0 || h == 0) { levels--; continue; }
-            uint32_t pitch = w * bpp;
+            uint64_t const pitch = (uint64_t)w * bpp;
+            /* Only compressed levels were checked: the driver read a cut off picture past its file. */
+            if (pitch > filesize || pixelOffset + offset + pitch * h > filesize) {
+                fprintf(stderr, "DDS: truncated level %u (%ux%u)\n", i, w, h);
+                R_DeleteGLTextures(1, &texture->texid);
+                ri.MemFree(texture);
+                return NULL;
+            }
             if (swap_rb) {
                 pixels = ri.MemAlloc(pitch * h); memcpy(pixels, buf + pixelOffset + offset, pitch * h);
                 R_SwapRedBlue(pixels, w * h, bpp);

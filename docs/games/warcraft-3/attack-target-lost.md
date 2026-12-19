@@ -45,7 +45,6 @@ gives only attackers in reach their 851974 ahead of the death event.
 unit whose guard position was removed, workers, buildings and players with a running AI script, whose captains and
 [walk home](player-ai-unit-homing.md) decide instead.
 
-Open: a user's Footman that attacked by itself stays where it was when the target died
-([#3013](https://github.com/saschb2b/open-work-work/issues/3013)).
+A unit that attacked by itself [goes back to where it stood](guard-position.md) instead (#3013).
 
 Tests: `t_attack_target_lost.c`, `t_script_attack_loss.c`, `t_computer_attack_completion.c`.

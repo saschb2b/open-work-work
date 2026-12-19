@@ -1,5 +1,7 @@
 #include "g_local.h"
+#include "units/building_upgrade.h"
 #include "units/upgrade_progress.h"
+#include "world/unit_tint.h"
 
 /* Retail 1.29.2 keeps the source building's model during an in-place upgrade and scrubs its Birth sequence
  * resolved against the target unit's animProps (e.g. Town Hall -> Keep plays "Birth Upgrade First",
@@ -28,6 +30,14 @@ void G_UpdateBuildingUpgradeAnimation(edict_t *building) {
     frame = first + (uint32_t)((float)span * fraction);
     if (frame >= last) frame = last - 1;
     building->s.frame = frame;
+}
+
+/* Fix (#2989): a script's colour stayed on the building. 1.29.2's Town Hall shows its type's own from the moment the
+ * upgrade to a Keep is ordered (tint-morph.j). */
+void G_BeginBuildingUpgradeLook(edict_t *building) {
+    G_DropUnitVertexColor(building);
+    building->aiflags |= AI_HOLD_FRAME;
+    G_UpdateBuildingUpgradeAnimation(building);
 }
 
 bool G_SetBuildingUpgradeProgress(edict_t *building, uint32_t percent) {

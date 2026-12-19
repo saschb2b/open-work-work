@@ -86,7 +86,7 @@ TEST(wc3_order_lifecycle, optional_movement_stop_pause_arrival_and_reuse) {
     G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, false);
     T_ASSERT(unit_issueimmediateorder(unit, "stop"));
     T_NULL(unit->movement);
-    T_EQ(unit->orders->guard_state, GUARD_IDLE);
+    T_EQ(unit->orders->guard_state, GUARD_NONE);
     T_ASSERT(unit_issueorder(unit, "move", &point));
     T_NOT_NULL(unit->movement);
     T_EQ(unit->movement->flow_generation, 0);
@@ -638,19 +638,20 @@ TEST(wc3_order_lifecycle, move_and_idle_transitions_refresh_stop_glow) {
     T_ASSERT(lifecycle_stop_frame_flags & UIFLAG_ABILITY_ENGAGED);
 }
 
-TEST(wc3_order_lifecycle, stop_records_guard_position_and_returns_after_auto_combat) {
+/* A Stop used to record the place to go back to. 1.29.2 takes the one the fight begins at (#3014). */
+TEST(wc3_order_lifecycle, auto_combat_records_guard_position_and_returns) {
     setup_test_world();
     edict_t *unit = review_order_unit(0, 0), *enemy = review_order_unit(300, 1);
 
     order_stop(unit);
-    T_ASSERT(unit->orders->guard_state == GUARD_IDLE);
-    T_FEQ(unit->orders->guard_position.x, 0, 0.001f);
-    T_FEQ(unit->orders->guard_position.y, 0, 0.001f);
+    T_ASSERT(unit->orders->guard_state == GUARD_NONE);
 
     level.time = AI_ACQUIRE_INTERVAL - G_AcquirePhase(unit);
     unit->currentmove->think(unit);
     T_ASSERT(unit->goalentity == enemy);
     T_ASSERT(unit->orders->guard_state == GUARD_COMBAT);
+    T_FEQ(unit->orders->guard_position.x, 0, 0.001f);
+    T_FEQ(unit->orders->guard_position.y, 0, 0.001f);
 
     unit->s.origin2.x = unit->s.origin.x = 180;
     gi.LinkEntity(unit);
@@ -659,20 +660,25 @@ TEST(wc3_order_lifecycle, stop_records_guard_position_and_returns_after_auto_com
     T_ASSERT(unit->orders->guard_state == GUARD_RETURNING);
     T_ASSERT(unit->currentmove->proc == CAbilityMove);
     T_NOT_NULL(unit->goalentity);
-    T_FEQ(unit->goalentity->s.origin2.x, 0, 0.001f);
+    T_FEQ(unit->goalentity->s.origin2.x, 48, 0.001f);
     T_FEQ(unit->goalentity->s.origin2.y, 0, 0.001f);
 }
 
-TEST(wc3_order_lifecycle, internal_stop_cleanup_does_not_create_guard_position) {
-    setup_test_world();
-    edict_t *unit = review_order_unit(96, 0);
+TEST(wc3_order_lifecycle, every_stop_ends_the_guard_position) {
+    void (*const stops[])(edict_t *) = { order_stop, order_stop_cleanup, order_stop_queued };
+    FOR_LOOP(i, 3) {
+        setup_test_world();
+        edict_t *unit = review_order_unit(96, 0);
 
-    order_stop_cleanup(unit);
+        S_UnitAbilityEvent(unit, A_AUTO_COMBAT_START);
+        T_ASSERT(unit->orders->guard_state == GUARD_COMBAT);
+        stops[i](unit);
 
-    T_ASSERT(unit->orders->guard_state == GUARD_NONE);
+        T_ASSERT(unit->orders->guard_state == GUARD_NONE);
+    }
 }
 
-TEST(wc3_order_lifecycle, guard_return_completion_restores_stopped_idle) {
+TEST(wc3_order_lifecycle, guard_return_completion_restores_idle) {
     setup_test_world();
     edict_t *unit = review_order_unit(0, 0), *enemy = review_order_unit(300, 1);
 
@@ -684,41 +690,43 @@ TEST(wc3_order_lifecycle, guard_return_completion_restores_stopped_idle) {
     T_Damage(enemy, unit, (int)enemy->health.value);
     T_ASSERT(unit->orders->guard_state == GUARD_RETURNING);
 
-    unit->s.origin2 = unit->orders->guard_position;
+    unit->s.origin2 = unit->goalentity->s.origin2;
     unit->s.origin.x = unit->s.origin2.x;
     unit->s.origin.y = unit->s.origin2.y;
     gi.LinkEntity(unit);
     unit->currentmove->think(unit);
 
-    T_ASSERT(unit->orders->guard_state == GUARD_IDLE);
+    T_ASSERT(unit->orders->guard_state == GUARD_NONE);
     T_ASSERT(unit->currentmove->think == ai_stand);
 }
 
-TEST(wc3_order_lifecycle, explicit_move_clears_old_stop_guard) {
+TEST(wc3_order_lifecycle, explicit_move_clears_old_guard_position) {
     setup_test_world();
     edict_t *unit = review_order_unit(40, 0);
     vec2_t point = {500, 0};
 
-    order_stop(unit);
-    T_ASSERT(unit->orders->guard_state == GUARD_IDLE);
+    S_UnitAbilityEvent(unit, A_AUTO_COMBAT_START);
+    T_ASSERT(unit->orders->guard_state == GUARD_COMBAT);
     T_FEQ(unit->orders->guard_position.x, 40, 0.001f);
 
     T_ASSERT(unit_issueorder(unit, "move", &point));
     T_ASSERT(unit->orders->guard_state == GUARD_NONE);
 }
 
-TEST(wc3_order_lifecycle, second_stop_refreshes_guard_position) {
+TEST(wc3_order_lifecycle, second_fight_refreshes_guard_position) {
     setup_test_world();
     edict_t *unit = review_order_unit(20, 0);
 
-    order_stop(unit);
+    S_UnitAbilityEvent(unit, A_AUTO_COMBAT_START);
     T_FEQ(unit->orders->guard_position.x, 20, 0.001f);
+    T_ASSERT(S_UnitAbilityEvent(unit, A_AUTO_COMBAT_END));
+    T_ASSERT(unit->orders->guard_state == GUARD_NONE); /* it stands where it began */
 
     unit->s.origin2.x = unit->s.origin.x = 240;
     gi.LinkEntity(unit);
-    order_stop(unit);
+    S_UnitAbilityEvent(unit, A_AUTO_COMBAT_START);
 
-    T_ASSERT(unit->orders->guard_state == GUARD_IDLE);
+    T_ASSERT(unit->orders->guard_state == GUARD_COMBAT);
     T_FEQ(unit->orders->guard_position.x, 240, 0.001f);
 }
 
@@ -743,16 +751,17 @@ TEST(wc3_order_lifecycle, queued_player_order_outranks_guard_return) {
     T_ASSERT(unit->currentmove->proc == CAbilityMove);
 }
 
-TEST(wc3_order_lifecycle, neutral_creep_guard_keeps_spawn_anchor_independent_of_stop) {
+TEST(wc3_order_lifecycle, neutral_creep_guard_keeps_spawn_anchor_and_no_other_place) {
     setup_test_world();
     edict_t *creep = review_order_unit(128, PLAYER_NEUTRAL_AGGRESSIVE);
     G_CreepGuardInit(creep);
     T_ASSERT(creep->orders->creep_guard_enabled);
     T_FEQ(creep->orders->creep_guard_origin.x, 128, 0.01f);
     creep->s.origin2.x = 256;
-    G_SetUnitGuardPosition(creep);
+    order_stop(creep);
+    S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
     T_FEQ(creep->orders->creep_guard_origin.x, 128, 0.01f);
-    T_FEQ(creep->orders->guard_position.x, 256, 0.01f);
+    T_EQ(creep->orders->guard_state, GUARD_NONE);
 }
 
 TEST(wc3_order_lifecycle, explicit_order_drops_only_creep_auto_combat) {
@@ -794,12 +803,11 @@ TEST(wc3_order_lifecycle, creep_guard_native_disable_keeps_anchor_and_explicit_o
 }
 
 /* Disabling an active autonomous return must stop the Move, but it must not
- * assign a new player Stop guard position or move the original creep anchor. */
+ * assign a player unit's guard position or move the original creep anchor. */
 TEST(wc3_order_lifecycle, disable_creep_guard_cancels_active_return_move) {
     setup_test_world();
     edict_t *creep = review_order_unit(128, PLAYER_NEUTRAL_AGGRESSIVE);
     G_CreepGuardInit(creep);
-    G_SetUnitGuardPosition(creep);
     creep->s.origin2.x = creep->s.origin.x = 900;
     gi.LinkEntity(creep);
     G_CreepGuardAutoCombat(creep);
@@ -812,7 +820,7 @@ TEST(wc3_order_lifecycle, disable_creep_guard_cancels_active_return_move) {
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_IDLE);
     T_ASSERT(creep->currentmove && creep->currentmove->proc != CAbilityMove);
     T_FEQ(creep->orders->creep_guard_origin.x, 128, 0.001f);
-    T_FEQ(creep->orders->guard_position.x, 128, 0.001f);
+    T_EQ(creep->orders->guard_state, GUARD_NONE);
     level.time += 5000;
     G_CreepGuardTick(creep);
     T_ASSERT(creep->currentmove && creep->currentmove->proc != CAbilityMove);
@@ -997,13 +1005,12 @@ TEST(wc3_order_lifecycle, creep_guard_explicit_point_move_cancels_return) {
     T_ASSERT(creep->currentmove && creep->currentmove->proc == CAbilityMove);
 }
 
-/* Ownership transfer aborts an AI return without recording a new Stop
- * guard anchor at the creep's displaced position. */
-TEST(wc3_order_lifecycle, creep_guard_owner_transfer_preserves_stop_anchor) {
+/* Ownership transfer aborts an AI return without recording a guard
+ * position at the creep's displaced place. */
+TEST(wc3_order_lifecycle, creep_guard_owner_transfer_records_no_place) {
     setup_test_world();
     edict_t *creep = review_order_unit(128, PLAYER_NEUTRAL_AGGRESSIVE);
     G_CreepGuardInit(creep);
-    G_SetUnitGuardPosition(creep);
     creep->s.origin2.x = creep->s.origin.x = 900;
     gi.LinkEntity(creep);
     G_CreepGuardAutoCombat(creep);
@@ -1014,7 +1021,7 @@ TEST(wc3_order_lifecycle, creep_guard_owner_transfer_preserves_stop_anchor) {
     T_ASSERT(!creep->orders->creep_guard_enabled);
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_IDLE);
     T_ASSERT(creep->currentmove && creep->currentmove->proc != CAbilityMove);
-    T_FEQ(creep->orders->guard_position.x, 128, 0.001f);
+    T_EQ(creep->orders->guard_state, GUARD_NONE);
 }
 
 TEST(wc3_order_lifecycle, creep_guard_owner_transfer_reconciles_policy) {

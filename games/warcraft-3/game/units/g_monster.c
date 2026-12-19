@@ -13,6 +13,7 @@
 #include "units/acquisition.h"
 #include "units/death_timing.h"
 #include "units/unit_form.h"
+#include "world/unit_tint.h"
 #include "units/unit_model.h"
 
 #define ORDER_ID_GUARD_MADE 851974 // order id; nameless in 1.29.2's order table, issued after "stop" by a new creep (#982) or computer's unit (#1008)
@@ -640,7 +641,9 @@ void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
     /* Resolve WC3's authored team-color precedence in the game module and
      * publish it through the generic entity effect bits consumed by MDX. */
     G_InitializeUnitTeamColor(self);
-    G_InitializeUnitVertexColor(self);
+    /* 1.29.2's ethereal Spirit Walker turns corporeal in its type's colour, as under any state that draws it. */
+    if (previous_type == MAKEFOURCC('o','s','p','m')) G_DropUnitVertexColor(self);
+    else G_InitializeUnitVertexColor(self);
     /* Establish the authored altitude immediately; MOVETYPE_STEP will refresh
      * the same support-surface calculation each simulation frame. */
     M_CheckGround(self);

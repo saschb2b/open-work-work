@@ -44,10 +44,17 @@ static bool G_ShortcutIsControlledMonster(gameClient_t *client, edict_t const *e
  * made a worker here before. */
 bool G_UnitIsWorker(edict_t const *ent) { return G_UnitHasClassification(ent, WC3_UNIT_TYPE_PEON); }
 
+/* Hidden from the world, as by ShowUnit(false). Fix (#2990): invisibility shares RF_HIDDEN, so a Hero's button went as
+ * he walked the wind or drank an Invisibility potion, and an invisible idle worker was not counted. 1.29.2 keeps both
+ * (invisible-shortcuts.j). */
+static bool shortcut_hidden(edict_t const *ent) {
+    return (ent->s.renderfx & RF_HIDDEN) && !S_UnitUsesInvisibilityRenderFlag(ent);
+}
+
 bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
     return G_ShortcutIsControlledMonster(client, ent) && ent->data.UnitBalance &&
         ent->data.UnitUI && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) &&
-        (!(ent->s.renderfx & RF_HIDDEN) || M_IsDead(ent)) &&
+        (!shortcut_hidden(ent) || M_IsDead(ent)) &&
         !ent->data.UnitUI->hideHeroBar && !(ent->aiflags & AI_ILLUSION) &&
         G_UnitIsHero(ent);
 }
@@ -55,7 +62,7 @@ bool G_UnitShowsHeroShortcut(gameClient_t *client, edict_t const *ent) {
 bool G_UnitIsIdleWorker(edict_t const *ent) {
     if (!ent || !ent->inuse || !(ent->svflags & SVF_MONSTER) ||
         !ent->data.UnitBalance || G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) || G_UnitIsStructure(ent) ||
-        M_IsDead(ent) || (ent->s.renderfx & RF_HIDDEN) ||
+        M_IsDead(ent) || shortcut_hidden(ent) ||
         S_GoldMineWorkerIsInside(ent) || (ent->orders && ent->orders->holding_position) ||
         !ent->currentmove || ent->currentmove->proc || !ent->currentmove->animation ||
         strcmp(ent->currentmove->animation, "stand")) {

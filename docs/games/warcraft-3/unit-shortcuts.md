@@ -31,7 +31,7 @@ is separate from this shortcut subsystem.
 - is controlled by the viewing player through `G_UnitCanControl()`;
 - has Hero attributes according to `G_UnitIsHero()`;
 - is not a hidden training-queue entity;
-- is not currently hidden through `ShowUnit(false)` / `RF_HIDDEN`;
+- is not currently hidden through `ShowUnit(false)`. An invisible Hero shares `RF_HIDDEN` but keeps the button;
 - does not have `UnitUI.hideHeroBar` set.
 
 Dead Heroes remain in the roster because Warcraft Hero identity survives death and Open Work Work keeps the Hero edict for revival. A dead Hero cannot become normal selection, but its shortcut can still center the camera on its current location.
@@ -55,11 +55,17 @@ an Altar's train buttons, and so does Open Work Work. Tree Tag 6.94's `EC29` ("P
 probe found the Hero buttons stacked in the opposite order to retail's
 ([#797](https://github.com/saschb2b/open-work-work/issues/797)).
 
+**Invisible units keep their place.** Measured 2026-12-19 in 1.29.2 with `tools/parity/probes/invisible-shortcuts.j`
+([#2990](https://github.com/saschb2b/open-work-work/issues/2990)): a Blademaster under Wind Walk and a Paladin under
+Invisibility kept their buttons, and an idle Peasant under Invisibility stayed in the idle-worker count. A Peasant
+hidden with `ShowUnit(false)` left the count. A Hero hidden that way kept his button, which he loses here
+([#3047](https://github.com/saschb2b/open-work-work/issues/3047)).
+
 ## Idle Worker Definition
 
 `G_UnitIsIdleWorker()` deliberately uses gameplay state instead of animation alone. A unit is an idle worker only when it:
 
-- is alive, visible, in use, and a monster unit;
+- is alive, not hidden with `ShowUnit(false)`, in use, and a monster unit (an invisible worker counts);
 - is not a building or training-queue entity;
 - is classified Worker (`peon` in UnitBalance's `type`, `UNIT_TYPE_PEON`; `G_UnitIsWorker`), whatever it can build
   or harvest. 1.29.2 lists Hero Line Wars 9.3's Wisp (classification kept, abilities and build list cleared by the

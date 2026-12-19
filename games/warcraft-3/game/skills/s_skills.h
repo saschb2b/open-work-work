@@ -330,6 +330,7 @@ abilityitem_t S_ItemTypePowerup(edict_t const *unit, uint32_t class_id, ItemData
 bool S_ItemSpeedActive(edict_t const *unit);
 float S_ItemSpeedBonus(edict_t const *unit);
 float S_WindWalkMoveBonus(edict_t *unit);
+float S_WindWalkProgress(edict_t *unit); /* 0 without one, then to 1 over its fade */
 BZ_ABILITY_PROC(CAbilityItemChangeTOD);
 BZ_ABILITY_PROC(CAbilitySoulTrap);
 BZ_ABILITY_PROC(CAbilitySoulTrapped);
@@ -559,6 +560,7 @@ void S_AuraScanReset(void);
 bool S_AuraScanWalk(bool listed, bool skip_cold, auraScanClass_t (*visit)(edict_t *));
 bool S_UnitUsesInvisibilityRenderFlag(edict_t const *unit);
 bool S_PermanentInvisibilityActive(edict_t const *unit);
+bool S_UnitIsBurrowed(edict_t const *unit); /* in the burrowed form of an Abur ability */
 float S_PermanentInvisibilityProgress(edict_t const *unit); /* 0 plain to 1 invisible, over the transition */
 bool S_GhostActive(edict_t const *unit);
 void S_PermanentInvisibilityInitialize(edict_t *unit);

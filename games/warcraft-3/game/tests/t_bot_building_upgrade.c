@@ -217,6 +217,24 @@ TEST(wc3_bot_building_upgrade, idle_hall_serves_requests_while_another_upgrades)
     upg_restore(rows);
 }
 
+/* A script's colour ends as the upgrade is ordered; 1.29.2's Keep and Castle were plain from then on (tint-morph.j,
+ * #2989). A colour set during the upgrade shows. */
+TEST(wc3_bot_building_upgrade, an_upgrade_ends_a_scripts_colour) {
+    upgRows_t rows = upg_install();
+    edict_t *hall = upg_unit(UPG_HALL, 0, UPG_PLAYER);
+
+    hall->vertex_color = MAKE(color32_t, 200, 100, 50, 64);
+    G_SetUnitFlag(hall, UNIT_FLAG_VERTEX_COLOR_SET | UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+    T_ASSERT(G_StartBuildingUpgrade(hall, UPG_KEEP));
+    T_ASSERT(!G_UnitHasFlag(hall, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET));
+    T_EQ(hall->vertex_color.a, 255); T_EQ(hall->vertex_color.b, 255);
+    hall->vertex_color = MAKE(color32_t, 10, 20, 30, 64);
+    G_SetUnitFlag(hall, UNIT_FLAG_VERTEX_COLOR_SET | UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+    G_RunEntity(hall);
+    T_EQ(hall->vertex_color.r, 10); T_EQ(hall->vertex_color.a, 64);
+    upg_restore(rows);
+}
+
 /* 1.29.2 refuses a Lumber Mill's research while a Peasant still builds it; only training was refused before. */
 TEST(wc3_building, scripted_research_waits_for_construction) {
     upgRows_t rows = upg_install();

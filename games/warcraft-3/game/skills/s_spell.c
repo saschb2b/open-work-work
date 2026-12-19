@@ -983,8 +983,12 @@ static void spell_publish(gameEventPointParams_t params, EVENTTYPE type) {
     G_PublishEventWithPoint(&params);
 }
 
-/* A cast begins, when its caster faces its target and its cast point starts: SPELL_CHANNEL, then SPELL_CAST. */
+/* A cast begins, when its caster faces its target and its cast point starts: SPELL_CHANNEL, then SPELL_CAST. Fix
+ * (#2990): that ends the caster's Wind Walk. 1.29.2's Mirror Image took BOwk 0.02 s after its order, 0.28 s before its
+ * effect (wind-walk-fade.j); it ended with the effect here, so he stayed hidden through the cast point. */
 static void spell_publish_begin(edict_t *caster, uint32_t code, spellTarget_t const *st) {
+    abilityitem_t const item = S_AbilityItem(code);
+    S_UnitStatusAbilityEvent(caster, A_SPELL_COMMIT, &MAKE(abilityCall_t, .item = &item));
     spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CHANNEL);
     spell_publish(spell_event(caster, code, st), EVENT_PLAYER_UNIT_SPELL_CAST);
 }
@@ -2299,7 +2303,7 @@ static bool spell_begin_target_approach(edict_t *caster, uint32_t code, edict_t 
 }
 
 /* Command-card casts bypass G_IssueUnit*Order, so report the accepted spell
- * order to innate owners such as Stop's guard point the same way. */
+ * order to innate owners such as Stop's guard position the same way. */
 static void spell_order_accepted(edict_t *caster, ability_t const *spell) {
     S_UnitAbilityOrderAccepted(caster, spell->orders && *spell->orders ? *spell->orders : spell->classname);
 }
@@ -2948,6 +2952,7 @@ void S_SpellCommitRelocation(edict_t *unit, vec2_t const *position) {
     if (unit->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
     gi.LinkEntity(unit);
     G_UnitPositionChanged(unit, &old_position);
+    G_GuardRelocated(unit);
 }
 
 /* Standard relocation presentation used by Mass Teleport/Way Gate: SpecialArt

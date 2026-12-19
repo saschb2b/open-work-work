@@ -18,6 +18,7 @@
 #include "skills/s_hit_clock.h"
 #include "units/death_timing.h"
 #include "units/hero_regeneration.h"
+#include "world/unit_tint.h"
 
 /* IS_HOLLOW is shared and lives in g_local.h. */
 #define IS_STATIC(ent) (ent->movetype == MOVETYPE_NONE)
@@ -259,6 +260,19 @@ static bool projectile_tick_death_presentation(edict_t *ent) {
     return false;
 }
 
+/* Fix (#2990): a homing missile that reaches a target its player no longer sees does nothing. 1.29.2's Storm Bolts and
+ * arrows in flight as Wind Walk or Ghost hid their target flew on to it and took no life (wind-walk-fade.j); they used
+ * to hit. True when that ended the missile. */
+bool G_MissileTargetHidden(edict_t *missile) {
+    edict_t const *at = missile->goalentity;
+    vec3_t const from = missile->s.origin;
+    if (!S_UnitIsInvisibleToPlayer(at, missile->s.player)) return false;
+    missile->s.origin = at->s.origin, missile->s.origin2 = at->s.origin2;
+    missile->s.origin.z += G_UnitImpactZ(at->class_id);
+    projectile_finish_impact(missile, &from, missile->s.frame);
+    return true;
+}
+
 /* Move a projectile (MOVETYPE_FLYMISSILE) one frame toward its target.
  * If the distance remaining is less than the per-frame travel distance the
  * projectile hits, deals damage via T_Damage(), and is freed. */
@@ -290,6 +304,7 @@ void SV_Physics_Toss(edict_t *ent) {
                        : planar ? Vector2_distance(&ent->s.origin2, &ent->goalentity->s.origin2)
                        : Vector3_len(&dir);
     if (length < distance || (planar && length == distance)) {
+        if (!fixed_target && G_MissileTargetHidden(ent)) return;
         if (ent->currentmove && ent->currentmove->endfunc) {
             ent->currentmove->endfunc(ent);
         } else {
@@ -449,6 +464,7 @@ void G_RunEntity(edict_t *ent) {
     if (ent->unit_state &&
         ent->unit_state->timed_status_update_mask != (1u << MAX_UNIT_STATUSES))
         unit_updatestatuses(ent);
+    G_SettleUnitTint(ent);
     if (world_active) {
         SAFE_CALL(ent->prethink, ent);
         switch (ent->movetype) {

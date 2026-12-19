@@ -3,6 +3,8 @@
 
 #include "g_local.h"
 
+#define GUARD_RETURN_RADIUS 81.0f // world units; sleep-return.j gives a Footman no order at 81, Attack at 82
+
 /* Resume an unscripted computer guard's attack-move after Sleep expires. */
 void G_BotWakeGuard(edict_t *unit);
 bool G_BotFleeGuard(edict_t *unit, edict_t const *attacker);

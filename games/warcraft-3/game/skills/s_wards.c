@@ -417,7 +417,8 @@ float S_PermanentInvisibilityProgress(edict_t const *unit) {
 bool S_UnitStatusIsTemporaryInvisibility(heroabilitystatus_t const *status) {
 	abilityitem_t item;
 	if (!status || !status->level) return false;
-	if (status->code == ID_BINV || status->code == ID_BOWK) return true;
+	if (status->code == ID_BOWK) return !status->next_tick; /* the moment a Wind Walk still fading hides (#2990) */
+	if (status->code == ID_BINV) return true;
 	if (!status->data) return false;
 	item = S_AbilityItem(status->data);
 	return item.ability && (item.ability->proc == CAbilityInvisibility ||

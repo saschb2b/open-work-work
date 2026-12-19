@@ -233,6 +233,7 @@ a short swing waiting out its recovery in six ticks.
 out that backswing; then the order ends.** The order's end is what moves the unit on: it goes to its next queued
 order, resumes an attack-move or patrol, returns to a creep camp, walks back to a computer player's guard home, or
 stands and acquires the next target at its scan phase ([acquisition timing](neutral-creep-guard.md#acquisition-timing)).
+A fight the unit took on by itself goes on with the next enemy at once, or with [the way back](guard-position.md).
 A new order given during the held backswing takes over at once. An [automatically firing tower](tower-defense.md)
 can take a new target after the kill without waiting for another idle scan.
 

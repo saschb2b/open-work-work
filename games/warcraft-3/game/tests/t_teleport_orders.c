@@ -124,14 +124,15 @@ TEST(wc3_teleport_orders, set_unit_position_stops_the_unit_whatever_it_did) {
     T_EQ(n, 7);
 }
 
-/* A Stop remembers the place to go back to after a fight: the one the unit was set to, not where it came from
- * (teleport-guard.j). */
+/* The place to go back to after a fight is the one the unit was set to, not where it came from (teleport-guard.j). */
 TEST(wc3_teleport_orders, a_set_unit_guards_its_new_place) {
     tpo_start();
     T_ASSERT(check_jass("Set"));
     uint32_t n = 0;
     FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','f','o','o') && n < 7) {
-        T_ASSERT(ent->orders && ent->orders->guard_state == GUARD_IDLE);
+        T_ASSERT(ent->orders && ent->orders->guard_state == GUARD_NONE);
+        S_UnitAbilityEvent(ent, A_AUTO_COMBAT_START);
+        T_ASSERT(ent->orders->guard_state == GUARD_COMBAT);
         T_FEQ(ent->orders->guard_position.y, ent->s.origin2.y, 0.5f);
         n++;
     }

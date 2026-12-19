@@ -341,7 +341,7 @@ TEST(wc3_spell, wind_walk_starts_authored_cooldown_at_cast_and_round_trips_origi
         "C;Y1;X7;K\"HeroDur1\"\nC;Y1;X8;K\"DataA1\"\nC;Y1;X9;K\"DataC1\"\n"
         "C;Y2;X1;K\"AOwk\"\nC;Y2;X2;K\"AOwk\"\nC;Y2;X3;K\"1\"\n"
         "C;Y2;X4;K\"17\"\nC;Y2;X5;K\"13\"\nC;Y2;X6;K\"2.75\"\n"
-        "C;Y2;X7;K\"2.75\"\nC;Y2;X8;K\"33\"\nC;Y2;X9;K\"77\"\nE\n";
+        "C;Y2;X7;K\"2.75\"\nC;Y2;X8;K\"0.5\"\nC;Y2;X9;K\"77\"\nE\n";
     cstring_t save = Test_TempPath("wind-walk-save.bin");
     UnitAbilities_t abilities = { .abilList = "AOwk" };
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
@@ -376,6 +376,7 @@ TEST(wc3_spell, wind_walk_starts_authored_cooldown_at_cast_and_round_trips_origi
     T_FEQ(S_SpellCooldownRemaining(caster, MAKEFOURCC('A','O','w','k')), 13.0f, 0.001f);
 
     level.time += 1000;
+    unit_updatestatuses(caster); /* the fade of 0.5 s is over, so the blow ends the Wind Walk (#2990) */
     S_ResolveAttackHit(caster, target, 10);
     T_NULL(unit_findstatus(caster, MAKEFOURCC('B','O','w','k')));
     T_ASSERT(target->health.value < 100.0f);
@@ -8096,7 +8097,7 @@ TEST(wc3_spell, banish_uses_classic_rank_costs_and_unit_durations) {
     free_slk_rows(rows);
 }
 
-/* A command-card cast bypasses G_IssueUnitTargetOrder; it must still retire a Stop guard point. */
+/* A command-card cast bypasses G_IssueUnitTargetOrder; it must still retire a guard position. */
 TEST(wc3_spell, command_card_cast_clears_stop_guard) {
     const char slk[] =
         "ID;PWXL;N;EBB;Y2;X7\n"
@@ -8121,7 +8122,8 @@ TEST(wc3_spell, command_card_cast_clears_stop_guard) {
     target->health.value = 100; target->health.max_value = 500;
     G_SelectEntity(client, caster);
     order_stop(caster);
-    T_ASSERT(caster->orders->guard_state == GUARD_IDLE);
+    S_UnitAbilityEvent(caster, A_AUTO_COMBAT_START);
+    T_ASSERT(caster->orders->guard_state == GUARD_COMBAT);
 
     G_ClientCommand(clent, 2, button);
     snprintf(number, sizeof(number), "%u", (unsigned)target->s.number);
