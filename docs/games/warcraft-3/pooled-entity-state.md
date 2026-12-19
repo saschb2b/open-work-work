@@ -20,7 +20,7 @@ The reference is id Software's [Quake II edict definition](https://github.com/id
 
 Dispatch fast paths and presentation candidate checks must query the typed getters too:
 `S_RunAbilityUpdates` checks retained components without allocating, and
-`G_ClientVertexColor` uses `G_GetShadowMeld` for its tint eligibility check.
+`G_UnitTint` uses `G_GetShadowMeld` for its tint eligibility check.
 Tests for dynamic ability ownership, blight rescans, Moon Well construction cleanup
 and repair rejection use the same component attachments and getters.
 

@@ -17,7 +17,7 @@ So the snapshot path asks a question of scenery only when scenery can have the a
 
 | Question | Who asks it per edict | Scenery skips it because |
 |---|---|---|
-| Banish, Phase Shift, hero dissipation fades (`G_ClientVertexColor`) | the game datagram's tints, per recipient | doodads and destructables are never Banished, Phase Shifted or dissipating |
+| Banish, Phase Shift, hero dissipation fades (`G_UnitTint`) | the game datagram's tints, per recipient | doodads and destructables are never Banished, Phase Shifted or dissipating |
 | Invisibility (`S_UnitIsInvisibleToPlayer`: Shadow Meld component, invisibility flags and statuses) | `G_FowPlayerCanSeeEntity` for edicts in a seen or explored cell, per snapshot | scenery is never invisible; explored trees were most of the calls |
 | Faerie Fire and Shadow Strike marks (`G_FowFaerieFireRevealsUnit`) | `G_FowPlayerCanSeeEntity` for fogged edicts, per snapshot | both mark units only; trees on unexplored ground were most of the calls |
 

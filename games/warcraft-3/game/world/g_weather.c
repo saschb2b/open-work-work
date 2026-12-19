@@ -1,13 +1,9 @@
 #include "g_local.h"
 #include "g_minimap_markers.h"
 #include "games/warcraft-3/common/weather.h"
-#include "skills/s_skills.h"
 #include "world/effect_sight.h"
+#include "world/unit_tint.h"
 #include "common/replay.h"
-
-#define WC3_BANISH_PRESENTATION_ALPHA 0.5f
-#define WC3_PHASE_SHIFT_PRESENTATION_ALPHA 0.0f
-#define WC3_OWNER_INVISIBLE_ALPHA 0.5f // 1.29.2's owner tint matches vertex alpha 128 after separating the shadow (#2335)
 
 static bool G_WeatherValid(gweather_t const *effect) {
     return effect && effect >= level.weather_effects &&
@@ -47,75 +43,6 @@ void G_WeatherRemove(gweather_t *effect) {
     memset(effect, 0, sizeof(*effect));
 }
 
-/* Build the presentation tint for this recipient. Authoritative vertex colour
- * remains unit state. Hero dissipation fades for every viewer; Shadow Meld and
- * invisibility additionally multiply only owner/shared-vision presentation so
- * hostile detector viewers retain the normal authored tint. */
-static bool G_ClientVertexColor(edict_t *client_ent, edict_t const *unit, color32_t *out) {
-    uint32_t player;
-    color32_t color;
-    float presentation_alpha = 1.0f;
-    bool illusion_tint = false;
-
-    if (!unit || !unit->inuse || !out) return false;
-    color = G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET) ? unit->vertex_color : COLOR32_WHITE;
-    /* Hero dissipation, Ethereal form (Banish, or a Spirit Walker's current
-     * unit type) and Phase Shift fade for every viewer. Doodads and
-     * destructables never have any of them, and they are most edicts (6,000
-     * of 8,500 on Divide and Conquer, each with an empty unit_state): asking
-     * every one of them for both statuses, for each recipient, was over half
-     * the tint pass (#1269). */
-    if (!(unit->svflags & SVF_STATIC_SCENERY)) {
-        presentation_alpha = G_UnitDissipatePresentationAlpha(unit);
-        if (unit_hasstatusstate(unit, WC3_STATUS_STATE_ETHEREAL))
-            presentation_alpha *= WC3_BANISH_PRESENTATION_ALPHA;
-        if (S_UnitHasStatus(unit, MAKEFOURCC('B','p','s','h')))
-            presentation_alpha *= WC3_PHASE_SHIFT_PRESENTATION_ALPHA;
-    }
-
-    /* Most entities have no authored tint or presentation fade. An ordinary
-     * entity cannot acquire viewer-relative alpha without Shadow Meld,
-     * permanent/ghost invisibility, or an invisibility-backed RF_HIDDEN state.
-     * Reject those before the potentially expensive FoW/detector queries.
-     * This is only a candidate check: the original visibility and fade logic
-     * below remains authoritative for all possible tinted entities. */
-    if (!G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET) && presentation_alpha >= 1.0f) {
-        if (!client_ent || !client_ent->client) return false;
-        player = client_ent->client->ps.number;
-        if (unit->s.player != player && !G_FowPlayersShareVision(player, unit->s.player)) return false;
-        if (!G_GetShadowMeld(unit) && !(unit->s.renderfx & RF_HIDDEN) &&
-            !(unit->runtime.flags & (UNIT_BALANCE_PERMANENT_INVISIBLE | UNIT_BALANCE_GHOST_INVISIBLE)) &&
-            !(unit->aiflags & AI_ILLUSION))
-            return false;
-    }
-
-    if (client_ent && client_ent->client) {
-        player = client_ent->client->ps.number;
-        if (unit->s.player != player && !G_FowPlayerCanSeeEntity(player, unit)) return false;
-        if (unit->s.player == player || G_FowPlayersShareVision(player, unit->s.player)) {
-            float ghost_alpha = S_ShadowMeldPresentationAlpha(unit);
-            /* Permanent Invisibility, Ghost, Wind Walk and Invisibility share this cap (#2335).
-             * A melded unit keeps its own lower alpha through the MIN. */
-            if (S_UnitHasInvisibilityState(unit)) ghost_alpha = MIN(ghost_alpha, WC3_OWNER_INVISIBLE_ALPHA);
-            presentation_alpha *= ghost_alpha;
-            /* Warcraft marks Mirror Image clones with a blue cast for their
-             * owner and shared-vision allies. Other viewers retain the normal
-             * unit/team tint so the illusion does not reveal itself. */
-            if (unit->aiflags & AI_ILLUSION) {
-                color.r = (uint8_t)((uint32_t)color.r * 160u / 255u);
-                color.g = (uint8_t)((uint32_t)color.g * 192u / 255u);
-                color.b = (uint8_t)((uint32_t)color.b * 255u / 255u);
-                illusion_tint = true;
-            }
-        }
-    }
-
-    if (!G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET) && presentation_alpha >= 1.0f && !illusion_tint) return false;
-    color.a = (uint8_t)MIN(255, MAX(0, (int)((float)color.a * presentation_alpha + 0.5f)));
-    *out = color;
-    return true;
-}
-
 /* Most snapshots have no recent Smart target. Check the player's eight slots once before the edict walk. */
 static bool G_HasTargetTints(edict_t const *ent) {
     uint32_t const player = ent && ent->client ? ent->client->ps.number : MAX_PLAYERS;
@@ -140,7 +67,7 @@ static uint32_t G_StageTints(edict_t *ent, uint8_t *data, uint32_t capacity, boo
             if (ent && ent->client && !G_SnapshotCanSeeEntity(ent->client->ps.number, unit)) continue;
         } else {
             if (camps_only) continue;
-            if (!(targets && G_TargetTintColor(ent, unit, &color)) && !G_ClientVertexColor(ent, unit, &color)) continue;
+            if (!(targets && G_TargetTintColor(ent, unit, &color)) && !G_UnitTint(ent, unit, &color)) continue;
         }
         if (count == capacity) return count + 1;
         uint16_t number = (uint16_t)unit->s.number;

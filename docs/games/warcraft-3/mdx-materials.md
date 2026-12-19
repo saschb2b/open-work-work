@@ -172,6 +172,11 @@ Medians of four shots of `wisp-portrait.j` at 1024x768, inner area (282,653)–(
 | Far to near | (50,139,151) / (75,188,182) | (34,143,167) / (63,190,192) |
 | Retail 1.29.2 | (50,131,145) / (74,179,178) | (29,131,163) / (56,175,194) |
 
+**A faded portrait sorts its solid layers too** ([#2943](https://github.com/saschb2b/open-work-work/issues/2943)).
+Below full alpha, or drawn additive, every layer takes its place by distance. 1.29.2
+shows an invisible Shade's backdrop and smoke through its head. Here the solid layers were drawn first and hid both. `portrait-fade.j` has both cases, the Shade and a white square before a green wall: 125, 190, 125 in 1.29.2,
+128, 193, 129 here. A world view's faded solids keep [their own order](invisibility.md#how-translucent-the-owner-sees-it).
+
 A world view keeps the older rules, because its particles draw in one run for all models. Whether 1.29.2 orders a
 world view's units the same way, and across units, is not measured.
 

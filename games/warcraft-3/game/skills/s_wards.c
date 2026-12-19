@@ -404,6 +404,16 @@ bool S_PermanentInvisibilityActive(edict_t const *unit) {
 		(!unit->vision || G_Time() >= unit->vision->reveal_until);
 }
 
+/* 1.29.2's owner sees the unit fade evenly over the transition and it is invisible at the end (portrait-fade.j, #2943).
+ * It stayed plain until then here. */
+float S_PermanentInvisibilityProgress(edict_t const *unit) {
+	float transition_ms;
+	if (!unit || !unit->inuse || !(unit->runtime.flags & UNIT_BALANCE_PERMANENT_INVISIBLE)) return 0.0f;
+	if (S_PermanentInvisibilityActive(unit)) return 1.0f;
+	transition_ms = permanent_invisibility_transition(unit) * 1000.0f;
+	return transition_ms > 0.0f ? MAX(0.0f, 1.0f - (float)(unit->vision->reveal_until - G_Time()) / transition_ms) : 0.0f;
+}
+
 bool S_UnitStatusIsTemporaryInvisibility(heroabilitystatus_t const *status) {
 	abilityitem_t item;
 	if (!status || !status->level) return false;
