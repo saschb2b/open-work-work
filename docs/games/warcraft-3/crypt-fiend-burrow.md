@@ -40,6 +40,8 @@ engine, while 1.29.2 read all four invisible; that is #1813. Test: `games/warcra
 - Both orders keep the old type for the row's `Dur` (1.45 s; 1.29.2 read the new
   type at 1.5 s) and turn the Fiend at `A_MORPH_END`; see
   [when a unit morph changes type](spell-cast-phases.md#when-a-unit-morph-changes-type).
+- A Fiend a script creates burrowed lies under its mound from birth, see
+  [units created in a second form](unit-animation-properties.md#units-created-in-a-second-form).
 - The transform path relies on `ucrm` authored row for regeneration and visibility;
   compare those effects in actual loaded Warcraft data during manual verification.
 

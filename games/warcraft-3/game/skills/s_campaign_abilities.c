@@ -167,14 +167,20 @@ BZ_ABILITY_PROC(CAbilityAbolishMagic) {
 }
 cstring_t const submerge_orders[] = { "submerge", "unsubmerge", NULL };
 
+/* The end of a morph clip stands the Naga in the form it is becoming, since the clips (0.57 s) end before the type
+ * changes (0.6 to 0.7 s, #3213), as a Crypt Fiend's. */
 static void submerge_morph_end(edict_t *unit) {
-    if (!unit) return;
-    if (!S_UnitIsSubmerged(unit)) G_AddUnitAnimationProperties(unit, "alternate", false);
+    G_AddUnitAnimationProperties(unit, "alternate", true);
+    unit_stand(unit);
+}
+
+static void surface_morph_end(edict_t *unit) {
+    G_AddUnitAnimationProperties(unit, "alternate", false);
     unit_stand(unit);
 }
 
 static umove_t submerge_morph = { "morph", NULL, submerge_morph_end, CAbilitySubmergeMyrmidon };
-static umove_t surface_morph = { "morph alternate", NULL, submerge_morph_end, CAbilitySubmergeMyrmidon };
+static umove_t surface_morph = { "morph alternate", NULL, surface_morph_end, CAbilitySubmergeMyrmidon };
 
 static void submerge_play_morph(edict_t *unit, bool entering) {
     animation_t const *morph;
@@ -183,12 +189,12 @@ static void submerge_play_morph(edict_t *unit, bool entering) {
     if (entering) G_AddUnitAnimationProperties(unit, "alternate", false);
     unit_setmove(unit, entering ? &submerge_morph : &surface_morph);
     morph = unit->animation;
-    G_AddUnitAnimationProperties(unit, "alternate", entering);
+    G_AddUnitAnimationProperties(unit, "alternate", true);
     if (morph) {
         unit->animation = morph;
         unit->s.frame = morph->interval[0];
     } else {
-        submerge_morph_end(unit);
+        (entering ? submerge_morph_end : surface_morph_end)(unit);
     }
 }
 
@@ -202,15 +208,7 @@ static bool submerge_base_code(uint32_t code) {
     return base == ID_ASB1 || base == ID_ASB2 || base == ID_ASB3 || base == ID_ANSU;
 }
 
-static heroabilitystatus_t *submerge_status(edict_t *unit) {
-    if (!unit) return NULL;
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t *status = unit->unit_state->statuses + i;
-        if (status->level && submerge_base_code(status->code)) return status;
-    }
-    return NULL;
-}
-
+/* Hidden under water: from the moment it has the submerged type until it begins to surface. */
 bool S_UnitIsSubmerged(edict_t const *unit) {
     if (!unit) return false;
     FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
@@ -259,36 +257,50 @@ static uint32_t submerge_find_code(edict_t const *unit) {
     return 0;
 }
 
-static bool submerge_validate(edict_t *unit, uint32_t code) {
-    uint32_t normal, submerged;
-    heroabilitystatus_t *status;
-    if (!unit || !submerge_types(code, &normal, &submerged)) return false;
-    status = submerge_status(unit);
-    if (status) return unit->class_id == submerged;
-    return unit->class_id == normal && submerge_deep_water(unit);
+/* Whether the unit has the type that lies under water. Its status says whether it is hidden, which ends as it begins
+ * to surface, before its type changes. */
+static bool submerge_is_down(edict_t const *unit, uint32_t code) {
+    uint32_t submerged;
+    return unit && submerge_types(code, NULL, &submerged) && unit->class_id == submerged;
 }
 
+/* Both ways need deep water: 1.29.2 refused `unsubmerge` to a Naga created submerged on dry ground (#3213). */
+static bool submerge_validate(edict_t *unit, uint32_t code) {
+    uint32_t normal, submerged;
+    return unit && submerge_types(code, &normal, &submerged) &&
+        (unit->class_id == normal || unit->class_id == submerged) && submerge_deep_water(unit);
+}
+
+/* Hides a submerged Naga from its enemies, or shows it. */
+static void submerge_hide(edict_t *unit, uint32_t code, bool hide) {
+    if (hide != S_UnitIsSubmerged(unit)) S_ToggleUnitAbilityStatus(unit, code, MAX(1u, G_UnitAbilityLevel(unit, code)));
+    if (hide) unit->s.renderfx |= RF_HIDDEN;
+    else unit->s.renderfx &= ~RF_HIDDEN;
+    gi.LinkEntity(unit);
+}
+
+/* The Naga takes its other type, in place. */
+static bool submerge_turn(edict_t *unit, uint32_t code) {
+    uint32_t normal, submerged;
+    bool const entering = !submerge_is_down(unit, code);
+    if (!submerge_types(code, &normal, &submerged) || !G_TransformUnitType(unit, entering ? submerged : normal)) return false;
+    submerge_hide(unit, code, entering);
+    (entering ? submerge_morph_end : surface_morph_end)(unit);
+    return true;
+}
+
+/* Fix (#3213): the Naga keeps its type for its row's Dur (S_SpellMorphMs) and turns at A_MORPH_END, invisible from
+ * then on, and one that surfaces shows at the order (input-created-water.j). Ours waited the cast point, 0.5 s, and
+ * turned it at the effect. */
 static bool submerge_execute(edict_t *unit, uint32_t code) {
-    uint32_t normal, submerged, level;
-    bool const active = S_UnitIsSubmerged(unit);
-    if (!unit || !submerge_types(code, &normal, &submerged)) return false;
-    if (!active && !submerge_deep_water(unit)) return false;
-    if ((active && unit->class_id != submerged) || (!active && unit->class_id != normal)) return false;
-    level = G_UnitAbilityLevel(unit, code);
-    if (!level) level = 1;
-    if (!G_TransformUnitType(unit, active ? normal : submerged)) return false;
-    if (active) {
-        S_ToggleUnitAbilityStatus(unit, code, level);
-        unit->s.renderfx &= ~RF_HIDDEN;
-    } else {
-        S_ToggleUnitAbilityStatus(unit, code, level);
-        unit->s.renderfx |= RF_HIDDEN;
-    }
+    bool const entering = !submerge_is_down(unit, code);
+    if (!submerge_validate(unit, code)) return false;
+    if (!entering) submerge_hide(unit, code, false);
     unit->goalentity = NULL;
     unit->orders->resource_goal = NULL;
     move_reset_progress(unit);
-    submerge_play_morph(unit, !active);
-    gi.LinkEntity(unit);
+    if (!S_SpellMorphMs(unit, code) && !submerge_turn(unit, code)) return false;
+    submerge_play_morph(unit, entering);
     return true;
 }
 
@@ -297,7 +309,7 @@ static intptr_t submerge_ability(edict_t *ent, abilityMsg_t msg, abilityCall_t c
     bool active;
 
     if (!code) code = submerge_find_code(ent);
-    active = S_UnitIsSubmerged(ent);
+    active = submerge_is_down(ent, code);
     switch (msg) {
     case A_COMMAND: {
         gameClient_t *client;
@@ -308,7 +320,7 @@ static intptr_t submerge_ability(edict_t *ent, abilityMsg_t msg, abilityCall_t c
         FOR_CONTROLLABLE_SELECTED_UNITS(client, unit) {
             uint32_t unit_code;
             if (unit->class_id != subgroup_class || !(unit_code = submerge_find_code(unit))) continue;
-            if (!S_UnitIsSubmerged(unit) && !submerge_deep_water(unit)) {
+            if (!submerge_is_down(unit, unit_code) && !submerge_deep_water(unit)) {
                 invalid_water = true;
                 continue;
             }
@@ -332,6 +344,15 @@ static intptr_t submerge_ability(edict_t *ent, abilityMsg_t msg, abilityCall_t c
         return code && submerge_validate(ent, code);
     case A_EXECUTE:
         return code && submerge_execute(ent, code);
+    case A_MORPH_END:
+        return code && submerge_turn(ent, code);
+    /* Fix (#3213): a Naga a script creates submerged lies under water from birth, unseen by its enemies, and can
+     * surface. It swam above the water, everyone saw it and `unsubmerge` was refused, as only the cast set this. */
+    case A_UNIT_INIT:
+        if (!active) return false;
+        submerge_hide(ent, code, true);
+        G_AddUnitAnimationProperties(ent, "alternate", true);
+        return true;
     default:
         return CAbilitySimpleSpell(ent, msg, call);
     }
