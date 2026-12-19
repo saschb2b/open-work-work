@@ -4,6 +4,10 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+/* Drop windows.h's empty 16-bit macros, as g_save.c and sys_lock.h do: files after this one in a unity shard name
+ * locals near and far. s_stop.c's `far` fell into this file's shard and no longer compiled on Windows. */
+#undef far
+#undef near
 typedef SOCKET net_socket_t;
 typedef int net_socklen_t;
 #define NET_INVALID_SOCKET INVALID_SOCKET

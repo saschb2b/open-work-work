@@ -24,12 +24,12 @@ void G_GuardReturn(edict_t *ent) {
     if (!ent->orders || ent->orders->guard_state == GUARD_NONE || !ent->currentmove ||
         ent->currentmove->think != ai_stand || G_GetCurrentOrderId(ent) || !S_UnitCanTranslate(ent)) return;
     vec2_t const way = Vector2_sub(&ent->s.origin2, &ent->orders->guard_position);
-    float const far = Vector2_len(&way);
-    if (far <= GUARD_RETURN_RADIUS) {
+    float const gap = Vector2_len(&way); /* no `far`: the Windows headers define it away */
+    if (gap <= GUARD_RETURN_RADIUS) {
         ent->orders->guard_state = GUARD_NONE;
         return;
     }
-    vec2_t const end = Vector2_mad(&ent->orders->guard_position, GUARD_STOP_SHORT / far, &way);
+    vec2_t const end = Vector2_mad(&ent->orders->guard_position, GUARD_STOP_SHORT / gap, &way);
     edict_t *waypoint = Waypoint_add(&end);
     if (!waypoint) return;
     order_move(ent, waypoint);
