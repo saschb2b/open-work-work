@@ -34,8 +34,10 @@ static bool hero_death_fill(char *out, size_t size, cstring_t format, cstring_t 
 }
 
 /* 1.29.2 printed the line when the Hero's death time ended (UnitData's death, the Death clip), not at the blow: to
- * its owner and to each player allied with the owner both ways (one way printed nothing), never to an enemy, and a
- * creep's Hero to no one. Each reader gets its own race's words (Human and Night Elf "has fallen.", Orc "has been
+ * its owner and to each player with ALLIANCE_HELP_RESPONSE set both ways between them (one way printed nothing), so
+ * to allies and not to enemies. ALLIANCE_PASSIVE does not count: asking for it printed the Heroes of Neutral Passive,
+ * which is at peace with everyone, while 1.29.2 stayed silent (#2916). A map that gives a neutral owner the flag
+ * gets its lines. Each reader gets its own race's words (Human and Night Elf "has fallen.", Orc "has been
  * slain.", Undead "has been killed.") and the owner's name in the colour that reader sees it in; the line stays in
  * the Message Log. UnitUI's hideHeroDeathMsg (TFT) keeps a Hero type silent. */
 void G_HeroDeathMessage(edict_t const *hero) {
@@ -50,8 +52,8 @@ void G_HeroDeathMessage(edict_t const *hero) {
         cstring_t const words[2] = { name, G_UnitDisplayName(hero) };
         if (reader->ps.number >= MAX_PLAYERS)
             continue;
-        if (reader != owner && !(G_GetPlayerAlliance(&owner->ps, &reader->ps, ALLIANCE_PASSIVE) &&
-            G_GetPlayerAlliance(&reader->ps, &owner->ps, ALLIANCE_PASSIVE)))
+        if (reader != owner && !(G_GetPlayerAlliance(&owner->ps, &reader->ps, ALLIANCE_HELP_RESPONSE) &&
+            G_GetPlayerAlliance(&reader->ps, &owner->ps, ALLIANCE_HELP_RESPONSE)))
             continue;
         G_PlayerColorNameAs(owner, reader, G_HeroDisplayName(hero), name);
         format = G_ResolveCommandErrorText(reader, "Herodeath");

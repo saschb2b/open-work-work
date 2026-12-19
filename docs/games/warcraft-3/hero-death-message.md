@@ -17,7 +17,16 @@ player 2 their enemy. Each phase kills one or more Heroes.
 | Ally's Hero, the alliance set one way only (either way) | no |
 | Enemy's Hero, killed by player 0 | no |
 | Neutral Hostile Hero, killed by player 0 | no |
+| Neutral Hostile, Victim, Extra or Passive Hero, as the map leaves their alliances | no |
+| The same four, allied with player 0 both ways by the script | yes |
+| Any player's Hero, `ALLIANCE_HELP_RESPONSE` set both ways and nothing else | yes |
+| Any player's Hero, one other alliance setting both ways (passive, help request, shared XP, spells, vision, control) | no |
 
+- **Who:** the readers are the owner and every player with `ALLIANCE_HELP_RESPONSE` set both ways between the two,
+  the same rule the advisor voice follows. Passive does not count. Neutral Passive is passive with everyone both ways
+  and Neutral Victim is passive toward the player, so asking for passive printed Neutral Passive's Heroes
+  ([#2916](https://github.com/saschb2b/open-work-work/issues/2916)). A neutral owner has no rule of its own. The last
+  four rows come from `tools/parity/probes/hero-death-message-neutral.j`, where a Hero's level names its case.
 - **When:** the line comes when the Hero's death time ends, not at the blow. A Paladin's (UnitData `death` 1.5 s)
   came about 1.5 s after it; a Blood Mage's (3.0 s) about 3 s after it. That is the end of the Death clip, where
   Open Work Work starts the Hero's dissipation.
@@ -64,15 +73,13 @@ The advisor voice starts at the same death-time boundary as the line. An off-scr
 warning about 1.5 s after a marked death, even though its positional unit sound was inaudible. The listener's race
 skin selects `HeroDiesSound` for their own Hero and `AllyHeroDiesSound` for an eligible ally's Hero. A custom Paladin
 whose only change was `uhhd` (`hideHeroDeathMsg`) suppressed both the line and the voice. An ally hears the voice
-when `ALLIANCE_HELP_RESPONSE` is set in both directions. The message's audience still follows mutual
-`ALLIANCE_PASSIVE`. [Measured controls](https://github.com/saschb2b/open-work-work/issues/2028#issuecomment-7720824121)
+when `ALLIANCE_HELP_RESPONSE` is set in both directions, as the line does. [Measured controls](https://github.com/saschb2b/open-work-work/issues/2028#issuecomment-7720824121)
 
 Not measured:
 
 - How long the line stays on screen. Open Work Work uses `DisplayTextToPlayer`'s duration
   (`UI_MessageDuration`).
-- Which alliance flag counts. Open Work Work asks for `ALLIANCE_PASSIVE` both ways; the probe set
-  `bj_ALLIANCE_ALLIED`.
+- Whether the advisor voice plays for a neutral owner's Hero that a map allied with the player. Ours stays silent.
 - What an exploded Hero (`SetUnitExploded`) prints. 1.29.2 lets it die as any Hero
   ([explosions](corpse-mechanics.md#explosions-and-shadows)), so Open Work Work prints the usual line.
 
@@ -83,6 +90,8 @@ build/bin/maptool -script "$D/Maps/(4)LostTemple.w3m" -data "$D/War3.mpq" -data 
   -j tools/parity/probes/hero-death-message.j -save build/hdm/hdm.w3x
 python3 tools/oww.py retail build/hdm/hdm.w3x --do "wait 14; shot r00; wait 0.5; shot r01" --timeout 120
 python3 tools/oww.py test wc3-engine 'wc3_hero_death_message.*'
+# hero-death-message-neutral.j packs the same way; its first deaths come 6 s after the start
+python3 tools/oww.py retail build/hdm/hdn.w3x --do "wait 11; shot a; wait 6; shot b; wait 6; shot c" --timeout 120
 ```
 
 `$D` is the game folder (`oww.data_dir()`). The Lost Temple copy plays Human. To read another race's words,
