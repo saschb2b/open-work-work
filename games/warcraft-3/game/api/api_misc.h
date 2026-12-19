@@ -7,6 +7,7 @@
 #include "script/jass_ability_presentation.h"
 #include "script/pawn_item_events.h"
 #include "script/unit_state_death.h"
+#include "player/shortcuts.h"
 #include "units/death_timing.h"
 #include "units/stock.h"
 #include "units/unit_model.h"
@@ -1200,7 +1201,11 @@ uint32_t EnableMinimapFilterButtons(jass_t *j) { (void)jass_checkboolean(j, 1); 
 uint32_t EnableDragSelect(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
 uint32_t EnablePreSelect(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
 uint32_t EnableSelect(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
-uint32_t SetReservedLocalHeroButtons(jass_t *j) { (void)jass_checkinteger(j, 1); return 0; }
+/* Each player's own too. It did nothing here, so a map's allied Heroes always left three places free (#3046). */
+uint32_t SetReservedLocalHeroButtons(jass_t *j) {
+    G_SetReservedHeroButtons(currentplayer ? (int32_t)PLAYER_NUM(currentplayer) : -1, jass_checkinteger(j, 1));
+    return 0;
+}
 uint32_t CopySaveGame(jass_t *j) {
     cstring_t source = jass_checkstring(j, 1);
     cstring_t target = jass_checkstring(j, 2);

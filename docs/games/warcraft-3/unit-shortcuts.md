@@ -10,8 +10,8 @@ The current behavior is:
 
 | Control | Action |
 |---|---|
-| Hero HUD button | A single click selects the Hero. A second click on the same Hero within the 500 ms double-click window centers the camera. While an entity-target command is active, clicking the Hero sends it to that command's target validation callback instead of cancelling targeting or changing selection. |
-| Default F1-F7 | A single press selects the corresponding controlled Hero. A second press on the same Hero within the same 500 ms double-activation window centers the camera. |
+| Hero HUD button | A single click selects the Hero, or [whoever answers for him](#hidden-carried-split-and-dead-heroes). A second click on the same Hero within the 500 ms double-click window centers the camera. While an entity-target command is active, clicking the Hero sends it to that command's target validation callback instead of cancelling targeting or changing selection. |
+| Default F1-F4 (`herokey 0` to `3`) | A single press selects the corresponding controlled Hero. A second press on the same Hero within the same 500 ms double-activation window centers the camera. |
 | Idle-worker HUD button | Select and center the first eligible idle worker; repeating within 1000 ms cycles to the next idle worker in roster order and wraps around. Holding Shift toggles that worker in the selection while centering on it. |
 | Default F8 (`Shift+F8`) | Shares the exact same 1000 ms cycle cursor, camera centering, and Shift toggle behavior as the idle-worker HUD button. |
 
@@ -28,21 +28,57 @@ is separate from this shortcut subsystem.
 `G_UnitShowsHeroShortcut()` in `games/warcraft-3/game/player/g_shortcuts.c` accepts a unit when it:
 
 - is an in-use `SVF_MONSTER`;
-- is controlled by the viewing player through `G_UnitCanControl()`;
+- is the viewing player's own, or an ally's who gave him advanced shared control (`G_CanViewTeamResources()`);
 - has Hero attributes according to `G_UnitIsHero()`;
-- is not a hidden training-queue entity;
-- is not currently hidden through `ShowUnit(false)`. An invisible Hero shares `RF_HIDDEN` but keeps the button;
+- is neither a training-queue entity nor an illusion;
 - does not have `UnitUI.hideHeroBar` set.
 
-Dead Heroes remain in the roster because Warcraft Hero identity survives death and Open Work Work keeps the Hero edict for revival. A dead Hero cannot become normal selection, but its shortcut can still center the camera on its current location.
+`G_HeroShortcutRoster()` gives these Heroes their places. The HUD and F1-F7 both read it. Measured 2026-12-19 in
+1.29.2 ([#3046](https://github.com/saschb2b/open-work-work/issues/3046),
+[#3047](https://github.com/saschb2b/open-work-work/issues/3047)) with `tools/parity/probes/input-hero-buttons.j`,
+`input-hero-shared.j` and `input-hero-given.j`:
+
+- **Seven places.** The eighth of ten Heroes had no button. When one ahead of him was removed or given away, the row
+  closed up and he took the last place. Every Hero had a button here, down into the minimap.
+- **Own Heroes first, allied ones behind three reserved places.** With two own Heroes, the first allied button stood
+  in the fourth place and the third stayed empty. Without own ones the first three were empty. The Heroes of several allies were sorted together by creation.
+  A fourth own Hero pushed them down, and whoever fell off the seventh place had no button. Basic shared control gave
+  none. Advanced control granted on top of basic showed them only at the next change of the row in 1.29.2, at once
+  here ([#3149](https://github.com/saschb2b/open-work-work/issues/3149)).
+- **`SetReservedLocalHeroButtons(n)` sets how many places are reserved.** With 0 or 1 the allied Heroes followed the two
+  own ones directly, with 5 they began in the sixth place. It was a stub here. A `GetLocalPlayer()` block sets it for
+  one player, as any local native. The count is saved with the player (save version 300).
+- **F1-F5 select the Hero in that place**, and the key of an empty place does nothing. F6 is the quick save and F7
+  selects nobody, here too. Our F5 resets the zoom
+  ([#3146](https://github.com/saschb2b/open-work-work/issues/3146)).
 
 Hero slots follow the order the Heroes came into play, top first (`G_CompareHeroShortcutOrder` in `player/g_shortcuts.c`:
-the edict's `spawn_time`, then its index, which in one frame follows creation). Measured 2026-12-13 in 1.29.2
+the edict's `serial`, or `unitState_t.hero_order` once he changed hands or left an altar). Measured 2026-12-13 in 1.29.2
 ([#797](https://github.com/saschb2b/open-work-work/issues/797)): a script created Paladin copies H002, H000, H003,
 H001, H004, a stock Paladin and H004 again, then set H003 to level 3, and the buttons stacked in exactly that order;
 level, type and rawcode do not move a Hero, and the multiselect panel's order (priority, level, rawcode) is not the
-buttons'. A revived Hero keeps its edict and so its place (not measured). F1-F7 address the first seven Heroes in
-that ordered roster; the HUD itself is not artificially capped.
+buttons'. A revived Hero comes back in his old place.
+
+**A Hero given with `SetUnitOwner` goes to the end** of the new owner's own ones, also one taken away and given back
+(`input-hero-given.j`; his creation decided here). Six of the seventeen measured gifts were Heroes their giver had made
+second, and 1.29.2 put them at the first, second or third place, the same one in each run. That rule is not found
+([#3147](https://github.com/saschb2b/open-work-work/issues/3147)). A trained Hero counts from the moment
+he comes out of the altar, because 1.29.2 makes him then. Our order of trained Heroes is not compared with it.
+
+### Hidden, Carried, Split And Dead Heroes
+
+Measured in the same scenes. Tests: `wc3_hero_button_roster.*`.
+
+| The Hero | His button in 1.29.2 | Click or F-key | Double click |
+|---|---|---|---|
+| hidden with `ShowUnit(false)` | stays, with number and bars | nothing | nothing |
+| in a transport | stays, with number and bars | selects the transport | centers on the transport |
+| split by Storm, Earth, and Fire | stays, with number and bars | selects the living elementals | centers on the first living one in the ability's list |
+| dead, also hidden and dead | the grey icon alone: no number, bars or border | nothing | nothing |
+| trapped in a Soul Gem (`input-hero-soul.j`) | stays, with number and bars | nothing | not measured, nothing here |
+
+The button of a hidden, split or trapped Hero disappeared here, one in a transport did nothing, and a dead Hero's kept number,
+bars and a camera jump. `shortcut_hero_units()` decides who answers.
 
 The button art uses `UnitProfile.art`, the same unit icon source used by train/revive presentation. This keeps the shortcut race/unit-specific without introducing a hard-coded asset path.
 
@@ -58,8 +94,8 @@ probe found the Hero buttons stacked in the opposite order to retail's
 **Invisible units keep their place.** Measured 2026-12-19 in 1.29.2 with `tools/parity/probes/invisible-shortcuts.j`
 ([#2990](https://github.com/saschb2b/open-work-work/issues/2990)): a Blademaster under Wind Walk and a Paladin under
 Invisibility kept their buttons, and an idle Peasant under Invisibility stayed in the idle-worker count. A Peasant
-hidden with `ShowUnit(false)` left the count. A Hero hidden that way kept his button, which he loses here
-([#3047](https://github.com/saschb2b/open-work-work/issues/3047)).
+hidden with `ShowUnit(false)` left the count. A Hero hidden that way kept
+[his button](#hidden-carried-split-and-dead-heroes).
 
 ## Idle Worker Definition
 
@@ -106,7 +142,8 @@ Relevant gameplay transitions mark `dirty`:
 - Hold Position;
 - training completion;
 - worker visibility/cargo transitions that change idle eligibility;
-- `ShowUnit` visibility transitions for Heroes, so a scripted hidden Hero leaves the roster immediately and returns when shown.
+- `ShowUnit` visibility transitions, for the idle-worker count;
+- `SetReservedLocalHeroButtons`.
 
 The generic free path calls the invalidation hook, but the hook rejects non-monsters and ordinary non-Hero/non-worker units before touching the player's server-side dirty state. Projectiles, spell effects, destructables, and routine combat-unit destruction therefore do not cause shortcut-roster rescans.
 
@@ -117,8 +154,8 @@ Shortcut activations may perform bounded entity scans because those happen only 
 - F1-F7 finds the requested Hero slot using the same ordering as the visible Hero-button roster;
 - F8 and the idle-worker HUD button share one per-view 1000 ms cycle window (`WC3_IDLE_WORKER_CYCLE_MS`, measured in 1.29.2, [#2762](https://github.com/saschb2b/open-work-work/issues/2762)). Repeating either input within `< 1000 ms` advances from the previously activated worker in roster order (skipping busy/hidden workers and wrapping around); waiting `>= 1000 ms` resets to the first eligible worker. Selecting another unit mid-cycle does not reset the cursor within the 1000 ms window. Holding Shift (HUD Shift-click or `Shift+F8`) follows the same cycle and camera centering while toggling the chosen worker in the selection. The server verifies eligibility at activation so a stale HUD button hint cannot select an ineligible worker.
 
-A dirty HUD rebuild uses one combined entity pass to collect and stably order Hero buttons while also counting idle
-workers and finding the first eligible worker. The temporary Hero pointer list exists only during that dirty rebuild.
+A dirty HUD rebuild makes one entity pass for the Hero buttons' seven places and one that counts the idle workers and
+finds the first eligible one.
 
 ### Idle Worker Cycling Measured in 1.29.2
 
@@ -160,7 +197,7 @@ No `entityState_t` or `playerState_t` network fields are added.
   (`wc3_idle_worker_tooltip.idle_worker_button_reads_idle_peon_strings`).
 - The idle-worker count is drawn in the skin's `CommandButtonNumberOverlay` box, `0.0135` square, flush in the button's bottom-right corner, with the digit centred in it (retail's framed count; [Count Box](#count-box)).
 - A Hero with unspent skill points uses the same number box with a smaller digit. At zero points the box is hidden.
-- Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a dark blue mana bar when the Hero has a mana pool. Dead Heroes keep their icon and display an empty health fill.
+- Each Hero icon has a health bar coloured by its life fraction (red at 0%, yellow at 50%, green at 100%), followed by a dark blue mana bar when the Hero has a mana pool. A dead Hero has neither.
 - During an active unit-target command, a Hero icon can be clicked as a target even when that Hero is not in the current selection. The server validates it through the active game target callback; rejected targets leave targeting active. A target click does not count toward Hero select/double-click camera activation.
 - Real damage to an owned Hero refreshes a transient red pulse on that Hero shortcut. The server rebuilds the shortcut once with an absolute expiry timestamp; the client animates the tint locally until expiry, so there is no per-frame shortcut serialization.
 
@@ -210,10 +247,10 @@ and the runtime vital cache is discarded and rebuilt after loading.
 passive-only, control-without-passive, basic shared control, advanced shared
 control, and revoked-control recipients. It checks both cached-roster sends and
 `globals.CanSeeEntity`: granting HUD vitals must leave hidden world entities
-excluded. Authorization follows `G_UnitCanControl`: passive from the viewer's
-side, shared control from the owner's grant (`level.alliances[owner][viewer]`).
+excluded. Authorization follows the buttons: passive from the viewer's side,
+advanced control from the owner's grant (`level.alliances[owner][viewer]`).
 
-`hud_shortcuts.c` emits *both* passive `FT_SIMPLESTATUSBAR` frames for each Hero. Art uses the multiselect status panel's `SimpleHpBarConsole` and `SimpleManaBarConsole`. Health uses the shared continuous red-to-yellow-to-green gradient. A pure-blue mana tint on the skin's fill texture gives the dark body and bright top edge seen in retail. The client hides mana fills for Heroes without a mana pool, including when max mana changes to zero, without resending the layout. The native-frame geometry uses normalized UI coordinates in the game module.
+`hud_shortcuts.c` emits *both* passive `FT_SIMPLESTATUSBAR` frames for each living Hero. Art uses the multiselect status panel's `SimpleHpBarConsole` and `SimpleManaBarConsole`. Health uses the shared continuous red-to-yellow-to-green gradient. A pure-blue mana tint on the skin's fill texture gives the dark body and bright top edge seen in retail. The client hides mana fills for Heroes without a mana pool, including when max mana changes to zero, without resending the layout. The native-frame geometry uses normalized UI coordinates in the game module.
 
 The generic renderer in `client/cl_scrn.c` interprets `UIFLAG_ENTITY_STATUSBAR` as a binding: `uiFrame_t.value` is the integral entity number and `uiFrame_t.stat` is `ENT_HEALTH` or `ENT_MANA`. `svc_ui_entity_stats` supplies only `(entity number, compressed HP, compressed mana, has_mana)` to the recipient's HUD cache, not the unit's world position. The client clips the statusbar image/UV by the live normalized fraction. Invalid bindings or missing cache entries are not drawn. This does not change the ordinary statusbar/playerstate/context bindings.
 
@@ -223,7 +260,7 @@ The generic renderer in `client/cl_scrn.c` interprets `UIFLAG_ENTITY_STATUSBAR` 
 
 `LAYER_UNIT_SHORTCUTS` is a normal gameplay layer. Existing interface/cinematic `uiflags` behavior therefore hides it with the rest of the normal interface; no special cinematic client code is required.
 
-Shared-control changes invalidate all shortcut layers because `G_UnitCanControl()` can change for units belonging to another player. Owner changes invalidate both the old and new control relationships.
+Shared-control changes invalidate all shortcut layers because they decide about the buttons and idle workers of another player's units. Owner changes invalidate both the old and new control relationships.
 
 ## Hero Damage Alert
 
@@ -236,8 +273,6 @@ The server stores only a transient deadline on the Hero edict and marks the owne
 The first implementation intentionally does not guess at retail behavior that is not already represented by reliable Open Work Work state:
 
 - no additional low-health flashing tied to the Hero bars (the existing real-damage red pulse remains on the portrait);
-- no dedicated dead/reviving visual treatment beyond retaining the Hero icon;
-- no `SetReservedLocalHeroButtons` JASS/native implementation;
 - no backtick idle-worker binding while that key owns the developer console;
 
 These are presentation/compatibility additions and should not be implemented by reintroducing per-frame roster scans.
@@ -258,12 +293,12 @@ Unit tests cover the idle-worker predicate, shortcut dirty invalidation, Hero ba
 10. Kill/free/transfer a worker and confirm the count/roster changes.
 11. Give a Hero one or more unspent skill points and confirm the number appears in the lower-right of its shortcut; spend the final point and confirm the number disappears.
 12. Damage the owned Hero and confirm its shortcut pulses red for several flashes without affecting the portrait art or selection behavior. Repeated damage should refresh the warning window.
-13. Hide a Hero with `ShowUnit(hero, false)` and confirm its shortcut disappears; show it again and confirm the shortcut returns.
-14. Kill and revive a Hero and confirm its persistent shortcut remains available.
+13. Hide a Hero with `ShowUnit(hero, false)` and confirm its shortcut stays with its bars and that a click does nothing.
+14. Kill a Hero and confirm a grey icon without number and bars; revive it and confirm the shortcut is back in its place.
 15. Damage/heal a Hero and spend/regenerate mana while it is not selected; confirm the green/cyan bars update directly underneath its top-left icon without requiring a selection or shortcut rebuild.
-16. Confirm multiple Hero bars do not overlap adjacent icons at both 4:3 and widescreen resolutions; verify a Hero without mana shows only the green bar, and a dead Hero shows an empty health bar until revived.
+16. Confirm multiple Hero bars do not overlap adjacent icons at both 4:3 and widescreen resolutions; verify a Hero without mana shows only the green bar.
 
-The dedicated headless regressions include `wc3_shortcuts.hero_button_targets_visible_hero_during_entity_targeting`, `wc3_shortcuts.hero_buttons_follow_creation_not_multiselect_order`, `wc3_hero_button_order.*`, `wc3_shortcuts.hud_buttons_share_full_canvas_left_root`, `wc3_shortcuts.controlled_hero_vitals_are_delta_sent_without_vision_and_follow_mana_pool`, `client_layout.hero_statusbars_decode_out_of_view_vitals_and_mana_pool_changes`, and `client_layout.hero_statusbars_clear_roster_on_reuse_and_ignore_malformed_packets`. Static checks cannot verify framebuffer pixels, real network behaviour or ROC/TFT art availability; verify the bars in both game variants at 4:3 and widescreen after building.
+The dedicated headless regressions include `wc3_shortcuts.hero_button_targets_visible_hero_during_entity_targeting`, `wc3_shortcuts.hero_buttons_follow_creation_not_multiselect_order`, `wc3_hero_button_order.*`, `wc3_hero_button_roster.*`, `wc3_shortcuts.hud_buttons_share_full_canvas_left_root`, `wc3_shortcuts.controlled_hero_vitals_are_delta_sent_without_vision_and_follow_mana_pool`, `client_layout.hero_statusbars_decode_out_of_view_vitals_and_mana_pool_changes`, and `client_layout.hero_statusbars_clear_roster_on_reuse_and_ignore_malformed_packets`. Static checks cannot verify framebuffer pixels, real network behaviour or ROC/TFT art availability; verify the bars in both game variants at 4:3 and widescreen after building.
 
 ## See Also
 

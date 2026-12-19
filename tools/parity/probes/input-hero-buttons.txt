@@ -1,0 +1,38 @@
+# The script of input-hero-buttons.j at 1024x768. The Hero buttons stand at x 29, from y 58 down, 64 apart.
+wait 2
+move 900 400
+console s1; wait 1.5; shot a1
+console s2; wait 1.2; shot a2
+console s3; wait 1.2; shot a3
+console s4; wait 1.2; shot a4
+console s5; wait 1.2; shot a5
+console s6; wait 1.2; shot a6
+console s7; wait 1.0; shot a7; wait 4; shot a7late
+console s8; wait 1.2; shot a8
+console s9; wait 1.2; shot a9
+console s11; wait 1.5; shot b1
+console s12; wait 1.2; shot b2
+console s13; wait 1.2; shot b3
+console s14; wait 1.2; shot b4
+console s15; wait 1.2; shot b5
+console s20; wait 1.5; shot c0
+click 29 122; wait 0.8
+console s21; wait 1.2; shot c1
+click 29 58; wait 0.8; shot c1click
+move 900 400; wait 0.6
+click 29 58; wait 0.15; click 29 58; wait 0.8
+key F1; wait 0.8
+key F2; wait 0.8
+move 900 400
+console s22; wait 1.0; shot c2
+console s23; wait 0.3; shot c3a; wait 0.5; shot c3b; wait 2; shot c3c
+click 29 250; wait 0.8; shot c3click
+move 900 400
+console s24; wait 2.5; shot c4
+click 29 122; wait 0.8; shot c4click
+move 900 400; wait 0.6
+click 29 122; wait 0.15; click 29 122; wait 0.8
+move 900 400
+console s25; wait 2; shot c5
+console s26; wait 0.1; shot c6a; shot c6b; shot c6c; shot c6d; shot c6e; wait 1; shot c6f
+console s27; wait 1; shot c7

@@ -5,9 +5,10 @@
 #include "hud_window_state.h"
 #include "hud_unit_art.h"
 #include "../g_tournament.h"
+#include "../player/shortcuts.h"
 
-/* One shortcut button, a Hero's or the idle-worker one (UI_WriteUnitShortcutLayer): `unit` dims a dead Hero and
- * pulses a damaged one, `art` is the icon it shows. */
+/* One shortcut button, a Hero's or the idle-worker one (UI_WriteUnitShortcutLayer): `unit` is a damaged Hero to
+ * pulse, `art` the icon it shows, `dead` a button that takes no click. */
 typedef struct {
     uint32_t parent;
     float x, y, size;
@@ -16,6 +17,7 @@ typedef struct {
     cstring_t command;
     cstring_t tooltip;
     bool damage_alert;
+    bool dead;
     bool hero_shortcut;
     bool gamepad_hud_shortcut;
     bool queueable;
@@ -76,12 +78,10 @@ static uint32_t UI_WriteUnitShortcutButton(shortcutButton_t const *button) {
     if (!unit || !button->art || !*button->art) return 0;
     memset(&frame, 0, sizeof(frame));
     frame.flags.type = FT_COMMANDBUTTON;
-    /* Dead Heroes stay in the roster so their button can still locate the
-     * corpse. Dim the portrait while dead and restore it on revival. */
-    frame.color = G_UnitIsHero(unit) && M_IsDead(unit)
-        ? MAKE(color32_t, 128, 128, 128, 255) : COLOR32_WHITE;
-    /* An open window greys the icon in 1.29.2 and leaves the Hero's number and bars (#2957). */
-    if (UI_HudBlocked(ui_current_client)) UI_SetDisabledIcon(&frame, button->art);
+    frame.color = COLOR32_WHITE;
+    /* An open window greys the icon in 1.29.2 and leaves the Hero's number and bars (#2957). A dead Hero's place keeps
+     * the grey icon alone, which takes no click (#3046); it was the coloured one at half brightness. */
+    if (button->dead || UI_HudBlocked(ui_current_client)) UI_SetDisabledIcon(&frame, button->art);
     else frame.tex.index = GI_ImageIndex(&gi, button->art), frame.onclick = button->command;
     frame.tooltip = button->tooltip;
     if (button->hero_shortcut) frame.flagsvalue |= UIFLAG_GAMEPAD_STATUS_ICON;
@@ -135,8 +135,8 @@ static void UI_WriteHeroShortcutBar(uint32_t parent, float x, float y, edict_t c
 void UI_WriteUnitShortcutLayer(edict_t *clent) {
     gameClient_t *client;
     edict_t *first_idle = NULL;
-    edict_t * *heroes;
-    uint32_t hero_count = 0;
+    edict_t *heroes[WC3_HERO_BUTTONS];
+    uint32_t living = 0;
     uint32_t idle_count = 0;
     uint32_t shortcut_root;
     char command[64];
@@ -149,65 +149,49 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         return;
     }
 
-    heroes = gi.MemAlloc(MAX(1u, globals.num_edicts) * sizeof(*heroes));
     UI_SetCurrentClient(client);
     UI_WriteStart(LAYER_UNIT_SHORTCUTS);
     shortcut_root = UI_WriteShortcutRoot();
 
-    /* One entity pass per dirty rebuild: collect Hero buttons while also
-     * counting workers and choosing the first eligible one. Hero emission is
-     * deferred so the roster can be sorted in the order the Heroes came into
-     * play, as F1-F7 are (G_CompareHeroShortcutOrder). */
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *unit = &globals.edicts[i];
-
-        if (G_UnitShowsHeroShortcut(client, unit)) {
-            uint32_t insert = hero_count++;
-
-            heroes[insert] = unit;
-            while (insert > 0 && G_CompareHeroShortcutOrder(heroes[insert], heroes[insert - 1]) < 0) {
-                edict_t *swap = heroes[insert - 1];
-                heroes[insert - 1] = heroes[insert];
-                heroes[insert] = swap;
-                insert--;
-            }
-        }
-
-        if (G_UnitShowsIdleWorkerShortcut(client, unit)) {
-            idle_count++;
-            if (!first_idle) first_idle = unit;
-        }
+    /* Entity passes only in a dirty rebuild: the Hero buttons' places, and the idle workers with the first one. */
+    G_HeroShortcutRoster(client, heroes);
+    FILTER_EDICTS(unit, G_UnitShowsIdleWorkerShortcut(client, unit)) {
+        idle_count++;
+        if (!first_idle) first_idle = unit;
     }
 
     /* Replace the whole cached roster on an invalidation, not on each tick.
      * The game sends small vital deltas from these entries independently of
      * world-visibility snapshots; shared control never grants extra vision. */
     G_ClearUnitShortcutVitals(client);
-    if (hero_count) client->shortcuts.vitals = gi.MemAlloc(hero_count * sizeof(*client->shortcuts.vitals));
+    FOR_LOOP(place, WC3_HERO_BUTTONS) if (heroes[place] && !M_IsDead(heroes[place])) living++;
     /* Keep the buttons and their existing interactions available if only the
      * optional HUD cache allocation fails. The bars stay unbound until the
      * next dirty rebuild can create a cache. */
-    client->shortcuts.vital_count = client->shortcuts.vitals ? hero_count : 0;
-    FOR_LOOP(hero_slot, hero_count) {
-        edict_t *unit = heroes[hero_slot];
+    if (living) client->shortcuts.vitals = gi.MemAlloc(living * sizeof(*client->shortcuts.vitals));
+    FOR_LOOP(place, WC3_HERO_BUTTONS) {
+        edict_t *unit = heroes[place];
+        if (!unit) continue;
         uint32_t const number = (uint32_t)(unit - globals.edicts);
-        float const y = 0.0265f + hero_slot * 0.0500f;
+        float const y = 0.0265f + place * 0.0500f;
         float const x = 0.0040f;
         uint32_t const points = unit->unit_state->hero.skillpoints;
-        bool const owned = unit->s.player == client->ps.number;
+        bool const owned = unit->s.player == client->ps.number, dead = M_IsDead(unit);
         /* The icon names the Hero as the info panel and world hover do, so a script-given proper name shows here too. */
         cstring_t name = G_HeroDisplayName(unit);
         shortcutButton_t const button = {
             .parent = shortcut_root, .x = x, .y = y, .size = 0.0375f, .unit = unit, .command = command,
-            .tooltip = tooltip, .art = G_UnitArtPath(unit, unit->class_id),
-            .damage_alert = owned, .hero_shortcut = true, .gamepad_hud_shortcut = true,
+            .tooltip = tooltip, .art = G_UnitArtPath(unit, unit->class_id), .dead = dead,
+            .damage_alert = owned && !dead, .hero_shortcut = true, .gamepad_hud_shortcut = true,
         };
 
-        if (client->shortcuts.vitals)
-            client->shortcuts.vitals[hero_slot] = (unitShortcutVital_t){ .entity = number, .spawn_time = unit->spawn_time };
         snprintf(command, sizeof(command), "herobutton %u", (unsigned)number);
         snprintf(tooltip, sizeof(tooltip), "Select %s", name && *name ? name : "Hero");
         uint32_t const portrait = UI_WriteUnitShortcutButton(&button);
+        if (dead) continue; /* 1.29.2 shows neither his number nor his bars (input-hero-buttons.j s7) */
+        if (client->shortcuts.vitals)
+            client->shortcuts.vitals[client->shortcuts.vital_count++] =
+                (unitShortcutVital_t){ .entity = number, .spawn_time = unit->spawn_time };
         if (points && portrait) UI_WriteHeroPointGlow(client, portrait);
         UI_WriteShortcutNumber(&button, points);
         /* Two passive bars always exist; a zero-max-mana Hero hides its mana
@@ -236,5 +220,4 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
 
     UI_WriteEnd(clent);
     UI_SetCurrentClient(NULL);
-    gi.MemFree(heroes);
 }
