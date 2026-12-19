@@ -41,6 +41,22 @@ enum tBLPFormat {
     BLP_FORMAT_DXT5_ALPHA_8  = (BLP_ENCODING_DXT << 16) | (BLP_ALPHA_DEPTH_8 << 8) | BLP_ALPHA_ENCODING_DXT5,
 };
 
+#define BLP_MAX_SIDE 16384 // pixels; the largest texture side common GL drivers take, and 4 bytes a pixel still fit 32 bits
+
+/* One mip as its file gives it. The decoders read `need` bytes, which follow from the picture's size, so a header with a
+ * wrong offset or length, or a file that ends early, must not decide how far they read. */
+typedef struct {
+    handle_t file;
+    uint32_t filesize, offset, size, need; // bytes; `size` is what the header says belongs to the mip
+} blpMip_t;
+
+uint8_t *R_CopyBlpMip(blpMip_t const *mip);
+
+/* Bytes of a paletted mip: an index, then 0, 1, 4 or 8 alpha bits, for each pixel. */
+static inline uint32_t R_BlpPaletteBytes(enum tBLPFormat format, uint32_t pixels) {
+    return pixels + (pixels * (format >> 8 & 0xff) + 7) / 8;
+}
+
 texture_t *R_LoadTextureBLP1(handle_t data, uint32_t filesize);
 texture_t *R_LoadTextureBLP1Named(handle_t data, uint32_t filesize, cstring_t texture_name);
 
