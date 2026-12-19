@@ -64,6 +64,33 @@ TEST(wc3_impale_landing, damage_on_landing_and_stun_covers_air_time) {
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
+/* 1.29.2 (held-lift.j): paused 0.31 s into its second in the air, a unit was hurt 0.69 s after the unpause. */
+TEST(wc3_impale_landing, a_paused_unit_lands_after_the_pause) {
+    slkTestData_t *rows = parse_slk_string(iml_slk), *old;
+    reset_entities(); setup_test_world();
+    old = G_SetSLKRows("AbilityData", rows);
+    FOR_LOOP(i, 2) ((mapInfo_t *)level.mapinfo)->players[i].playerType = kPlayerTypeHuman;
+    edict_t *lord = iml_unit(0, 0), *foot = iml_unit(80, 1);
+    lord->data.UnitAbilities = &iml_spells;
+    level.time = 1000;
+    T_ASSERT(S_CastPointTargetSpell(lord, MAKEFOURCC('A', 'U', 'i', 'm'), &(vec2_t){ 700, 0 }));
+    iml_run_to(1400);
+    G_PauseUnit(foot, true);
+    iml_run_to(4400);
+    T_ASSERT(S_ImpaleIsAirborne(foot));
+    T_FEQ(foot->health.value, 500.0f, 0.001f);
+    G_PauseUnit(foot, false);
+    iml_run_to(5000);
+    T_FEQ(foot->health.value, 500.0f, 0.001f);
+    iml_run_to(5200);
+    T_FEQ(foot->health.value, 425.0f, 0.001f);
+    iml_run_to(7000); /* the stun lasts longer by the pause too */
+    T_ASSERT(unit_hasstatusstate(foot, WC3_STATUS_STATE_STUNNED));
+    iml_run_to(7200);
+    T_ASSERT(!unit_hasstatusstate(foot, WC3_STATUS_STATE_STUNNED));
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
 bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 

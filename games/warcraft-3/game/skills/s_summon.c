@@ -434,7 +434,7 @@ uint32_t S_EnforceSummonedUnitTypeLimit(edict_t *caster, uint32_t unit_id, uint3
 
 /* Inferno blast hits living ground/structure enemies; air is out of authored targs. */
 static bool inferno_hits(edict_t *caster, edict_t *target, float radius, vec2_t const *origin) {
-    if (!S_SpellIsAliveTarget(target) || !S_SpellIsEnemy(caster, target)) return false;
+    if (!S_SpellAreaReaches(target) || !S_SpellIsEnemy(caster, target)) return false;
     if (Vector2_distance(&target->s.origin2, origin) > radius) return false;
     if (G_UnitTargetType(target) == TARG_AIR) return false;
     return G_UnitTargetType(target) == TARG_GROUND || G_UnitTargetType(target) == TARG_STRUCTURE;

@@ -188,7 +188,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
     /* Maximum damage is a budget for full-strength victims, NOT an amount to
      * distribute over every unit inside the area. DataB <= 0 is uncapped.
      * Sort candidates by ascending distance so closest enemies are struck first. */
-#define FOK_HITS(t) ((t)->inuse && (t) != caster && S_SpellIsEnemy(caster, t) && \
+#define FOK_HITS(t) (S_SpellAreaReaches(t) && (t) != caster && S_SpellIsEnemy(caster, t) && \
                      S_SpellAllowsTarget(spell->code, caster, t) &&               \
                      fan_of_knives_can_damage(t) &&                              \
                      Vector2_distance(&(t)->s.origin2, &caster->s.origin2) <= radius)
@@ -231,7 +231,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityFanOfKnives) {
 
 #define SHADOW_STRIKE_TICK_FALLBACK_MS 1000u // ms; fallback when minimal test row omits Cast
 
-static uint32_t shadow_strike_tick_ms(uint32_t code, uint32_t rank) {
+uint32_t S_ShadowStrikeTickMs(uint32_t code, uint32_t rank) {
     /* Retail AEsh/ACss store the poison tick interval in Cast (3.0s). */
     float const interval = S_SpellNumber(code, ABILITY_NUMBER_CAST, rank);
     return interval > 0.0f ? (uint32_t)MAX((float)FRAMETIME, interval * 1000.0f)
@@ -250,7 +250,7 @@ static void shadow_strike_tick(edict_t *victim, heroabilitystatus_t *slot) {
     uint32_t const code = slot->source_ability, rank = slot->rank;
     uint32_t interval_ms;
     if (!code || !rank) { unit_expirestatus(victim, slot); return; }
-    interval_ms = shadow_strike_tick_ms(code, rank);
+    interval_ms = S_ShadowStrikeTickMs(code, rank);
     while (unit_status_take_due_tick(slot, interval_ms, G_Time())) {
         float const damage = MAX(0.0f, S_SpellData(code, rank, 1));
         float const before = victim->health.value;
@@ -276,7 +276,7 @@ static bool shadow_strike_apply(edict_t *caster, edict_t *victim, uint32_t code)
     slot->rank = rank;
     slot->source = caster;
     slot->source_spawn_time = caster->spawn_time;
-    slot->next_tick = G_Time() + shadow_strike_tick_ms(code, rank);
+    slot->next_tick = G_Time() + S_ShadowStrikeTickMs(code, rank);
     slot->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
     slow = MAKE(wc3_status_modifier_t,
         .type = WC3_STATUS_MOD_MOVE_SPEED_PERCENT,

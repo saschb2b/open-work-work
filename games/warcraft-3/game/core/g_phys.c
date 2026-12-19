@@ -457,6 +457,7 @@ void G_RunEntity(edict_t *ent) {
     bool const world_active = G_UnitIsWorldActive(ent);
     spell_run_frame(ent);
     S_ArrowCastFrame(ent);
+    S_HoldPausedBuffs(ent);
     /* A validated empty timed-status index cannot expire or tick anything.
      * Keep the unindexed case: newly spawned/restored or explicitly edited
      * status arrays must still be rebuilt by unit_updatestatuses(). */
@@ -485,13 +486,6 @@ void G_RunEntity(edict_t *ent) {
     if (world_active) G_RunDestructableAnimation(ent);
     if (world_active && !S_ManaRegenDeferred(ent)) G_RunManaRegen(ent, FRAMETIME / 1000.0f);
     G_RunHealthRegen(ent);
-    /* Unholy Frenzy drains HP at DataB HP/sec and kills cleanly at UNIT_MIN_LIFE (1.29.2, #2803). */
-    { float const drain = S_UnholyFrenzyLifeDrain(ent);
-      if (drain > 0.0f && !M_IsDead(ent)) {
-          float const next = ent->health.value - drain * (FRAMETIME / 1000.0f);
-          if (next <= UNIT_MIN_LIFE) { G_SetHealth(ent, 0.0f); if (ent->die) ent->die(ent, NULL); else unit_die(ent, NULL); }
-          else G_SetHealth(ent, next);
-      } }
     /* Soul Burn deals DataA lethal spell damage per second credited to its caster. */
     if (world_active && !M_IsDead(ent)) S_SoulBurnTick(ent);
     ent->s.stats[ENT_HEALTH] = compress_stat(&ent->health);
