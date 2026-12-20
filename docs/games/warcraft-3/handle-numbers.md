@@ -42,10 +42,13 @@ Of these the alliance change event [fires](load-events.md#alliance-changes) and 
 `CreateBlightedGoldmine` takes one number, not two. `GetUnitRallyPoint` returns null, and takes none, for a unit that
 has no rally point ([rally points](rally-points.md)).
 
+A native called once for every machine takes one number for what each machine makes, as 1.29.2 takes for the local
+player's: `GetCameraTargetPositionLoc`, `GetCameraEyePositionLoc`, and `Location` or `Rect` given a camera coordinate.
+Ours runs such a call once per player and took one number in each run, 16 for one call. Now each player's run gives
+its objects the numbers the first run gave its objects of the same type, in the same order (`jassLaneIds_t`, `jdo.c`).
+
 ## Still different
 
-- A location native called for the local player (`GetCameraTargetPositionLoc`) takes one number. Ours makes one
-  location per player and takes 16.
 - 1.29.2 gives the number of a destroyed object whose variables are all null to a later object, last freed first. Ours
   never reuses a number.
 
@@ -55,5 +58,5 @@ has no rally point ([rally points](rally-points.md)).
 
 ## Tests
 
-`wc3_handle_id_start.*`, `wc3_jass_handle_ids.*`. For another map, `python3 tools/oww.py parity handle-numbers --ensure
+`wc3_handle_id_start.*`, `wc3_jass_handle_ids.*`, `wc3_jass_handle_ids_lanes.*`. For another map, `python3 tools/oww.py parity handle-numbers --ensure
 --stock Maps/NAME` measures the same rows there.
