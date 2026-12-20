@@ -1297,11 +1297,11 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
             count++;
         }
     }
-    /* A Tavern's dead Heroes follow its merchandise (Awaken, s_awaken.c); they were not on the card at all. */
+    /* A Tavern's dead Heroes follow its merchandise (Awaken, s_awaken.c); they were not on the card at all. Each goes
+     * to its slot's cell, the top row of the stock Tavern; they closed up to the first free cells before (#3239). */
     sub.buttons = params->buttons + count;
     sub.max_buttons = (uint8_t)(params->max_buttons - count);
-    added = G_GetAwakenButtons(&sub);
-    FOR_LOOP(i, added) params->buttons[count].x = params->buttons[count].y = UINT8_MAX, count++; /* first free cell */
+    count = (uint8_t)(count + G_GetAwakenButtons(&sub));
     if (count < params->max_buttons && G_BuildShopSelectUser(params, count)) ++count;
     return G_ResolveCommandButtonCollisions(params->buttons, count, 0);
 }

@@ -7,6 +7,7 @@
 #include "hud_utils.h"
 #include "hud/hud_hotkey.h"
 #include "hud/command_card_refresh.h"
+#include "hud/card_order.h"
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
 #include "../world/g_day_night.h"
@@ -552,13 +553,7 @@ bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t 
     return G_BuildCommandButtonState(ent, code, research, level, -1, button);
 }
 
-static void G_AddCommandButton(edict_t *ent,
-                               gameCommandButton_t *buttons,
-                               uint8_t max_buttons,
-                               uint8_t *count,
-                               cstring_t code,
-                               bool research,
-                               uint32_t level) {
+void G_AddCommandButton(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons, uint8_t *count, cstring_t code, bool research, uint32_t level) {
     if (!buttons || !count || *count >= max_buttons) {
         return;
     }
@@ -801,6 +796,12 @@ static bool G_IsPassiveEffectAbility(uint32_t rawcode) {
         MAKEFOURCC('A','t','r','u'), MAKEFOURCC('A','d','t','g'), MAKEFOURCC('A','N','t','r'),
         MAKEFOURCC('A','m','i','m'), MAKEFOURCC('A','C','m','i'), MAKEFOURCC('A','C','m','2'), MAKEFOURCC('A','C','m','3'),
         MAKEFOURCC('A','N','d','e'), MAKEFOURCC('A','N','d','1'), MAKEFOURCC('A','N','d','2'), MAKEFOURCC('A','N','d','3'),
+        /* The bases of ACbh, ACce and ACes and of every stock creep aura: 1.29.2 shows each on a unit that lists it
+         * (input-revive-card.j's a11 and a12, #3239). The HUD knew none of them and left the icon off. */
+        MAKEFOURCC('A','H','b','h'), MAKEFOURCC('A','N','c','a'), MAKEFOURCC('A','E','e','v'),
+        MAKEFOURCC('A','H','a','d'), MAKEFOURCC('A','H','a','b'), MAKEFOURCC('A','E','a','h'),
+        MAKEFOURCC('A','E','a','r'), MAKEFOURCC('A','U','a','u'), MAKEFOURCC('A','U','a','v'),
+        MAKEFOURCC('A','O','a','e'), MAKEFOURCC('A','O','a','c'), MAKEFOURCC('A','a','k','b'),
     };
     AbilityData_t const *data = G_AbilityData(rawcode);
     uint32_t const base = data && data->code ? data->code : rawcode;
@@ -906,6 +907,8 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
         G_RepairAbilityDataTrace(ent, code);
         G_RepairCommandTrace(ent, code, "consider", ability, S_AbilityHasCommand(ability), false);
     }
+    /* ARal is the Set Rally Point button G_CollectCommandButtons adds; its own button stood beside that one (#3239). */
+    if (!strcmp(code, "ARal")) return;
     /* Retail 1.29.2 emits CmdBuild solely from ubui; explicit A?bu (or w3a copies) in uabi never emit a button (#2786). */
     if (!S_AbilityHasCommand(ability) || ability->proc == CAbilityBuild ||
         !G_AncientAbilityVisible(ent, ability) || strlen(code) != 4 || *count >= max_buttons) {
@@ -1043,81 +1046,46 @@ bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slo
     cstring_t const prof_hotkey = hero->data.UnitProfile ? hero->data.UnitProfile->hotkey : NULL;
     cstring_t const raw_hotkey = ck_hotkey ? ck_hotkey : prof_hotkey ? prof_hotkey : FindConfigValue(code, STR_HOTKEY);
     button->hotkey = G_ResolveCommandHotkey(raw_hotkey, 1, false);
-    button->x = slot % 4;
-    button->y = slot / 4;
+    button->x = slot % COMMAND_CARD_COLUMNS;
+    button->y = slot / COMMAND_CARD_COLUMNS; /* a slot past the twelfth names no cell and takes one left over */
+    button->number = hero->unit_state->hero.level; /* in the number box, as in 1.29.2 */
     button->active = 255;
     return true;
 }
 
-uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons) {
-    cargo_t *ent_hold = G_GetCargo(ent);
-    uint8_t count = 0;
-    UnitBalance_t const *b;
-    UnitWeapons_t const *w;
-    UnitAbilities_t const *a;
-    bool is_burrow;
-    bool burrow_occupied;
-    bool armed_structure;
-    bool undead_hall;
-
-    if (!ent || !ent->class_id || !buttons) {
-        return 0;
-    }
-    memset(buttons, 0, sizeof(*buttons) * max_buttons);
-    b = ent->data.UnitBalance;
-    w = ent->data.UnitWeapons;
-    a = ent->data.UnitAbilities;
-    is_burrow = S_CargoIsBurrow(ent);
-    burrow_occupied = is_burrow && ent_hold && ent_hold->count > 0;
-    undead_hall = ent->class_id == MAKEFOURCC('u','n','p','1') || ent->class_id == MAKEFOURCC('u','n','p','2');
-    armed_structure = !undead_hall && G_UnitIsStructure(ent) &&
+/* The plain commands, which every card places first: movement and attack, Build, Hero Abilities and Cancel. */
+static void G_AddPlainCommands(cardButtons_t const *card) {
+    edict_t *ent = card->ent;
+    gameCommandButton_t *buttons = card->buttons;
+    uint8_t const max_buttons = card->max_buttons;
+    uint8_t *count = card->count;
+    cargo_t const *hold = G_GetCargo(ent);
+    UnitWeapons_t const *w = ent->data.UnitWeapons;
+    bool const is_burrow = S_CargoIsBurrow(ent), burrow_occupied = is_burrow && hold && hold->count > 0;
+    bool const undead_hall = ent->class_id == MAKEFOURCC('u','n','p','1') || ent->class_id == MAKEFOURCC('u','n','p','2');
+    bool const armed_structure = !undead_hall && G_UnitIsStructure(ent) &&
         ((w->attack1.damageDice && S_UnitAttackSlotEnabled(ent, 0)) ||
          (w->attack2.damageDice && S_UnitAttackSlotEnabled(ent, 1)));
 
-    /* Unsummon owns the building until destruction. Rally metadata remains
-     * editable, but actions and cancellation are hidden. */
-    if (G_BuildingIsUnsummoning(ent)) {
-        if (G_UnitHasRally(ent))
-            G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
-        return G_ResolveCommandButtonCollisions(buttons, count, 0);
-    }
-
-    /* Retail 1.29.2 (#2875): upgrading and constructing rally-capable structures expose
-     * CmdRally (3,1) alongside CmdCancelBuild (3,2) instead of hiding Rally. */
-    if (G_BuildingUpgradeActive(ent) || G_GetConstruction(ent)) {
-        if (G_UnitHasRally(ent))
-            G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancelBuild, false, 0);
-        return G_ResolveCommandButtonCollisions(buttons, count, 0);
-    }
-    /* Map-start buildings play their Birth move even though they are already
-     * complete and usable. Only suppress the ordinary unit command card for
-     * a mobile unit's birth presentation; the construction pointer above owns the
-     * actual unfinished-building command state. */
-    if (ent->currentmove && ent->currentmove->think == ai_birth && !G_UnitIsStructure(ent)) {
-        return 0;
-    }
-    if (S_AncientIsMorphing(ent)) return 0;
-
-    if (b->speed > 0 && !(ent->aiflags & AI_IMMOBILE)) {
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdMove, false, 0);
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdHoldPos, false, 0);
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdPatrol, false, 0);
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdStop, false, 0);
+    if (ent->data.UnitBalance->speed > 0 && !(ent->aiflags & AI_IMMOBILE)) {
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdMove, false, 0);
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdHoldPos, false, 0);
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdPatrol, false, 0);
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdStop, false, 0);
     } else if (burrow_occupied || (armed_structure &&
                (!S_AncientIsRooted(ent) || S_AncientCanShowRootedAttackCommand(ent)))) {
         /* Immobile armed structures (including Guard Towers) still need Stop
          * to cancel their current attack/order. Burrows expose it only while
          * occupied, when their attack slot is enabled. */
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdStop, false, 0);
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdStop, false, 0);
     }
     if (!undead_hall && !S_UnitPolymorphed(ent) && S_AncientCanShowRootedAttackCommand(ent) &&
         ((w->attack1.damageDice != 0 && S_UnitAttackSlotEnabled(ent, 0)) ||
          (w->attack2.damageDice != 0 && S_UnitAttackSlotEnabled(ent, 1))) && (!is_burrow || burrow_occupied)) {
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdAttack, false, 0);
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdAttack, false, 0);
         if ((S_UnitAttackSlotEnabled(ent, 0) && (ent->unit_state->attack1.weapon == WPN_ARTILLERY || ent->unit_state->attack1.weapon == WPN_ALINE)) ||
             (S_UnitAttackSlotEnabled(ent, 1) && (ent->unit_state->attack2.weapon == WPN_ARTILLERY || ent->unit_state->attack2.weapon == WPN_ALINE)))
-            G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdAttackGround, false, 0);
+            G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdAttackGround, false, 0);
     }
     /* Some WC3 data paths expose the Burrow hold/battle-stations abilities
      * without listing Astd in UnitAbilities.  Stand Down is nevertheless a
@@ -1125,21 +1093,33 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
      * button while cargo exists.  G_AddAbilityCommandButtons() deduplicates
      * it if Astd is also present in the authored ability list. */
     if (burrow_occupied) {
-        G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, "Astd");
+        G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, "Astd");
     }
     if (ent->class_id != MAKEFOURCC('h','m','i','l') && G_UnitHasBuildMenu(ent)) {
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdBuild, false, 0);
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdBuild, false, 0);
     }
-    if (a->heroAbilList) {
-        uint8_t const idx = count;
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdSelectSkill, false, 0);
-        if (count > idx) {
+    if (ent->data.UnitAbilities->heroAbilList) {
+        uint8_t const idx = *count;
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdSelectSkill, false, 0);
+        if (*count > idx) {
             buttons[idx].number = ent->unit_state->hero.skillpoints;
         }
     }
-    if ((!S_AncientHasRootAbility(ent) || S_AncientIsRooted(ent)) && G_UnitHasRally(ent)) {
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
+    /* 1.29.2 shows Cancel while a structure revives, trains or researches (input-hud.j stage 5, #1874); it took the
+     * last item back (G_IssueCancelOrder). It used to show only for a revival. */
+    if (ent->build && (G_HeroIsReviving(ent->build) || (G_UnitIsStructure(ent) && G_ProductionQueueCount(ent)))) {
+        G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdCancel, false, 0);
     }
+}
+
+/* What the unit's ability list, its added abilities and their passive icons show, in the list's order. */
+static void G_AddOwnedAbilities(cardButtons_t const *card) {
+    edict_t *ent = card->ent;
+    gameCommandButton_t *buttons = card->buttons;
+    uint8_t const max_buttons = card->max_buttons;
+    uint8_t *count = card->count;
+    UnitAbilities_t const *a = ent->data.UnitAbilities;
+
     if (a->abilList) {
         PARSE_LIST(a->abilList, abil, parse_segment) {
             char ability_code[5] = {0};
@@ -1161,26 +1141,26 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
                  * corporeal form instead presents the reciprocal Aetf icon. */
                 if (ent->class_id == MAKEFOURCC('o','s','p','w') &&
                     (!strcmp(ability_code, "Acpf") || !strcmp(ability_code, "Aetf")))
-                    G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, "Aetf");
+                    G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, "Aetf");
                 else if (ent->class_id == MAKEFOURCC('o','s','p','m') && !strcmp(ability_code, "Aetf"))
-                    G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, "Acpf");
+                    G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, "Acpf");
                 else
-                    G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, ability_code);
+                    G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, ability_code);
             }
         }
     }
     /* The stock Bear Form unit row omits Roar. In TFT it is still a visible
      * disabled command while Mark of the Claw is available but unresearched. */
     if (ent->class_id == MAKEFOURCC('e','d','c','m'))
-        G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, "Aroa");
+        G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, "Aroa");
     /* The retail Storm elemental (npn2) has Dispel Magic (Adsm). Some
      * map/object-data combinations omit the creep ability from the resolved
      * UnitAbilities row even though the spawned Storm still uses the stock
      * unit class. Keep its command available from the unit's canonical row;
      * the ability helper handles availability and duplicate buttons. */
     if (ent->class_id == MAKEFOURCC('n','p','n','2'))
-        G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, "Adsm");
-    G_AddBurningOilIndicator(ent, buttons, max_buttons, &count);
+        G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, "Adsm");
+    G_AddBurningOilIndicator(ent, buttons, max_buttons, count);
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
         char abil[5] = {0};
         uint32_t const raw = ent->unit_state->overrides.added[i];
@@ -1191,7 +1171,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
         code = S_EngineeringResolve(ent, raw);
         memcpy(abil, &code, 4);
         if (G_IsImplementedAbility(abil))
-            G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, abil);
+            G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, abil);
     }
     /* TFT uses AEvi for Illidan's Metamorphosis command and keeps that code
      * on Eevm. Preserve the learned command while the timed BEme morph is
@@ -1202,7 +1182,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
         FOR_LOOP(i, MAX_HERO_ABILITIES) {
             heroability_t const *rank = ent->unit_state->ranks + i;
             if (rank->level && G_AbilityCode(rank->code) == MAKEFOURCC('A','E','m','e')) {
-                G_AddAbilityCommandButtons(ent, buttons, max_buttons, &count, GetClassName(rank->code));
+                G_AddAbilityCommandButtons(ent, buttons, max_buttons, count, GetClassName(rank->code));
                 break;
             }
         }
@@ -1213,10 +1193,10 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     if ((ent->class_id == MAKEFOURCC('u','c','r','y') ||
          ent->class_id == MAKEFOURCC('u','c','r','m')) &&
         G_UnitAbilityResearchVisible(ent, MAKEFOURCC('A','b','u','r')) &&
-        !G_HasCommandRawcode(buttons, count, MAKEFOURCC('A','b','u','r'))) {
-        uint8_t const idx = count;
-        G_AddCommandButton(ent, buttons, max_buttons, &count, "Abur", false, 0);
-        if (count > idx && !G_UnitAbilityResearchAvailable(ent, MAKEFOURCC('A','b','u','r'))) {
+        !G_HasCommandRawcode(buttons, *count, MAKEFOURCC('A','b','u','r'))) {
+        uint8_t const idx = *count;
+        G_AddCommandButton(ent, buttons, max_buttons, count, "Abur", false, 0);
+        if (*count > idx && !G_UnitAbilityResearchAvailable(ent, MAKEFOURCC('A','b','u','r'))) {
             uint32_t research_id = 0;
             int32_t required_level = 0;
             buttons[idx].disabled = 1;
@@ -1225,105 +1205,81 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
                 G_AddResearchRequirementTooltip(&buttons[idx], research_id, required_level);
         }
     }
-    G_AddPillageIndicator(ent, buttons, max_buttons, &count);
-    G_AddDiseaseCloudIndicator(ent, buttons, max_buttons, &count);
-    G_AddExhumeCorpsesIndicator(ent, buttons, max_buttons, &count);
-    G_AddFreezingBreathIndicator(ent, buttons, max_buttons, &count);
-    G_AddPassiveEffectIndicators(ent, buttons, max_buttons, &count);
+    G_AddPillageIndicator(ent, buttons, max_buttons, count);
+    G_AddDiseaseCloudIndicator(ent, buttons, max_buttons, count);
+    G_AddExhumeCorpsesIndicator(ent, buttons, max_buttons, count);
+    G_AddFreezingBreathIndicator(ent, buttons, max_buttons, count);
+    G_AddPassiveEffectIndicators(ent, buttons, max_buttons, count);
+}
+
+static void G_AddLearnedSkills(cardButtons_t const *card) {
+    edict_t *ent = card->ent;
+    gameCommandButton_t *buttons = card->buttons;
+    uint8_t const max_buttons = card->max_buttons;
+    uint8_t *count = card->count;
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
         uint32_t const code = ha->level > 0 ? S_EngineeringResolve(ent, ha->code) : 0;
         /* Fix (#3238): a level SetUnitAbilityLevel gave an ability of a Spell Book put its button on the card. */
         if (code && G_IsUnitAbilityAvailable(ent, code) && !S_SpellBookHoldsRank(ent, ha->code) &&
             G_UnitAbilityResearchVisible(ent, code) &&
-            !G_HasCommandRawcode(buttons, count, code) &&
-            !G_HasCommandRawcode(buttons, count, G_PassiveIndicatorButtonCode(code))) {
-            uint8_t const idx = count;
-            G_AddCommandButton(ent, buttons, max_buttons, &count, GetClassName(code), false, ha->level);
-            if (count > idx) {
+            !G_HasCommandRawcode(buttons, *count, code) &&
+            !G_HasCommandRawcode(buttons, *count, G_PassiveIndicatorButtonCode(code))) {
+            uint8_t const idx = *count;
+            G_AddCommandButton(ent, buttons, max_buttons, count, GetClassName(code), false, ha->level);
+            if (*count > idx) {
                 if (!G_UnitAbilityResearchAvailable(ent, code)) buttons[idx].disabled = 1;
                 G_SetCommandCooldown(&(commandCooldownParams_t){ .ent = ent, .code = code, .level = ha->level, .button = &buttons[idx] });
             }
         }
     }
-    if ((!S_AncientHasRootAbility(ent) || S_AncientIsRooted(ent)) && G_UnitProfile(ent->class_id)->upgrade) {
-        PARSE_LIST(G_UnitProfile(ent->class_id)->upgrade, upgrade_to, parse_segment) {
-            char upgrade_code[5] = {0};
-            gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player);
-            uint32_t unit_id = 0;
-            buildCommandState_t state;
-            buildingUpgradeCommandParams_t params;
-            char reason[128];
-            uint8_t idx;
+}
 
-            if (strlen(upgrade_to) != 4 || !client || client->ps.number != ent->s.player) continue;
-            memcpy(upgrade_code, upgrade_to, 4);
-            memcpy(&unit_id, upgrade_code, sizeof(unit_id));
-            params = (buildingUpgradeCommandParams_t){
-                .client = client, .producer = ent, .unit_id = unit_id,
-                .reason = reason, .reason_size = sizeof(reason) };
-            state = G_GetBuildingUpgradeCommandState(&params);
-            if (state == BUILD_COMMAND_ABSENT || state == BUILD_COMMAND_HIDDEN) continue;
-            idx = count;
-            G_AddCommandButton(ent, buttons, max_buttons, &count, upgrade_code, false, 0);
-            if (count > idx) {
-                buttons[idx].building_upgrade = 1;
-                if (state == BUILD_COMMAND_DISABLED) G_DisableCommandButton(&buttons[idx], client, reason);
-            }
-        }
-    }
-    if (G_UnitProfile(ent->class_id)->trains) {
-        PARSE_LIST(G_UnitProfile(ent->class_id)->trains, unit, parse_segment) {
-            char unit_code[5] = {0};
-            gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player);
-            uint32_t unit_id = 0;
-            buildCommandState_t state;
-            char reason[128];
-            uint8_t idx;
+/* Everything the unit's card offers, in the order its own type registers it, with no cells resolved: G_BuildCard
+ * (card_order.c) sorts the buttons by the game's order and places them. */
+uint8_t G_CollectCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons) {
+    uint8_t count = 0;
+    cardButtons_t const card = { .ent = ent, .buttons = buttons, .max_buttons = max_buttons, .count = &count };
 
-            if (strlen(unit) != 4 || !client || client->ps.number != ent->s.player) continue;
-            memcpy(unit_code, unit, 4);
-            memcpy(&unit_id, unit_code, sizeof(unit_id));
-            state = G_GetTrainCommandState(client, ent, unit_id, reason, sizeof(reason));
-            if (state == BUILD_COMMAND_ABSENT || state == BUILD_COMMAND_HIDDEN) continue;
-            idx = count;
-            G_AddCommandButton(ent, buttons, max_buttons, &count, unit_code, false, 0);
-            if (state == BUILD_COMMAND_DISABLED && count > idx) G_DisableCommandButton(&buttons[idx], client, reason);
-        }
+    if (!ent || !ent->class_id || !buttons) {
+        return 0;
     }
-    if (G_UnitProfile(ent->class_id)->researches) {
-        PARSE_LIST(G_UnitProfile(ent->class_id)->researches, upgrade, parse_segment) {
-            char research_code[5] = {0};
-            gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player);
-            uint32_t upgrade_id = 0;
-            int32_t next_level = 0;
-            buildCommandState_t state;
-            char reason[128];
-            uint8_t idx;
+    memset(buttons, 0, sizeof(*buttons) * max_buttons);
 
-            if (strlen(upgrade) != 4 || !client || client->ps.number != ent->s.player) continue;
-            memcpy(research_code, upgrade, 4);
-            memcpy(&upgrade_id, research_code, sizeof(upgrade_id));
-            state = G_GetResearchCommandState(client, ent, upgrade_id, &next_level, reason, sizeof(reason));
-            if (state == BUILD_COMMAND_ABSENT || state == BUILD_COMMAND_HIDDEN) continue;
-            idx = count;
-            G_AddCommandButton(ent, buttons, max_buttons, &count, research_code, true, (uint32_t)next_level);
-            if (state == BUILD_COMMAND_DISABLED && count > idx) G_DisableCommandButton(&buttons[idx], client, reason);
-        }
-    }
-    if (G_UnitCanReviveHeroes(ent)) {
-        FILTER_EDICTS(hero, hero->inuse && hero->s.player == ent->s.player) {
-            if (count >= max_buttons) break;
-            if (G_HeroCanBeRevivedAt(ent, hero) && G_BuildHeroReturnButton(hero, HERO_RETURN_REVIVE, count, &buttons[count])) count++;
-        }
-    }
-    /* 1.29.2 shows Cancel while a structure revives, trains or researches (input-hud.j stage 5, #1874); it took the
-     * last item back (G_IssueCancelOrder). It used to show only for a revival. */
-    if (ent->build && (G_HeroIsReviving(ent->build) || (G_UnitIsStructure(ent) && G_ProductionQueueCount(ent)))) {
-        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancel, false, 0);
+    /* Unsummon owns the building until destruction. Rally metadata remains
+     * editable, but actions and cancellation are hidden. */
+    if (G_BuildingIsUnsummoning(ent)) {
+        if (G_UnitHasRally(ent))
+            G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
+        return count;
     }
 
-    count = G_ResolveCommandButtonCollisions(buttons, count, 0);
+    /* Retail 1.29.2 (#2875): upgrading and constructing rally-capable structures expose
+     * CmdRally (3,1) alongside CmdCancelBuild (3,2) instead of hiding Rally. */
+    if (G_BuildingUpgradeActive(ent) || G_GetConstruction(ent)) {
+        if (G_UnitHasRally(ent))
+            G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
+        G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdCancelBuild, false, 0);
+        return count;
+    }
+    /* Map-start buildings play their Birth move even though they are already
+     * complete and usable. Only suppress the ordinary unit command card for
+     * a mobile unit's birth presentation; the construction pointer above owns the
+     * actual unfinished-building command state. */
+    if (ent->currentmove && ent->currentmove->think == ai_birth && !G_UnitIsStructure(ent)) {
+        return 0;
+    }
+    if (S_AncientIsMorphing(ent)) return 0;
+
+    G_AddPlainCommands(&card);
+    G_AddResearchButtons(&card);
+    G_AddTrainButtons(&card);
+    G_AddReviveButtons(&card);
+    G_AddUpgradeButtons(&card);
+    G_AddOwnedAbilities(&card);
+    G_AddLearnedSkills(&card);
+    /* Last, where 1.29.2 has it; a type that lists ARal holds it at that place instead (G_SortCardButtons). */
+    if (G_UnitHasRally(ent)) G_AddCommandButton(ent, buttons, max_buttons, &count, STR_CmdRally, false, 0);
     if (S_ManaFlareActive(ent)) {
         FOR_LOOP(i, count) {
             /* Keep only the active Mana Flare toggle usable until Bmfl ends. */

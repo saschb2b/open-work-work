@@ -13,6 +13,7 @@
 #include "../skills/s_move_crowd.h"
 #include "../player/shortcuts.h"
 #include "../g_minimap_markers.h"
+#include "../hud/card_order.h"
 #include "../hud/chat_lines.h"
 #include "../hud/hud_local.h"
 #include "jass/jass.h"
@@ -98,6 +99,8 @@ void reset_entities(void) {
     uint32_t cap = globals.max_edicts;
     G_ResetDeferredFrees();
     G_ResetHeroPassiveCaches();
+    G_ResetCardOrder();
+    G_ResetReviveSlots();
     S_MoveCrowdReset();
     G_ResetSelectionSoundState();
     G_ResetSoundPresentationState();
@@ -203,6 +206,8 @@ void reset_test_state(void) {
      * slot an earlier test's aura recipient used read that aura's buff (wc3_aura_buff_level.*). A map does this reset
      * in G_SpawnEntities. */
     G_ResetHeroPassiveCaches();
+    G_ResetCardOrder();
+    G_ResetReviveSlots();
     S_MoveCrowdReset();
     G_ResetClientViews(); /* a test's extra machine on a client would make the next test's client a shared seat */
     UI_ResetChatLines();

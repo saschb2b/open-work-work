@@ -220,7 +220,8 @@ inspection.
   minutes to load, which `oww.py parity` does not wait for), shots of both go to `build/parity/<scene>/shots-*`.
   `probes/input-diff.py SCENE` lines the shots up by region. Scenes: `input-sel-grid` (what a click hits),
   `input-sel`, `input-groups`, `input-queue`, `input-smart` (right-click and rally resolution), `input-cards` (one
-  command card per unit type), `input-keys` (`input-keychange.py` lists the keys that did something in one engine only), `input-tips`,
+  command card per unit type), `input-revive-card` (full producer cards with dead Heroes,
+  [command-card-layout.md](../../docs/games/warcraft-3/command-card-layout.md#measured-cards)), `input-keys` (`input-keychange.py` lists the keys that did something in one engine only), `input-tips`,
   `input-hud`, `input-stats`, `input-alerts`, `input-cooldown`, `input-ground`, `input-menu-keys` (F9 to F12 in an open
   window; with `input-menu-options.txt` the Options pages' ways back), `input-menu-grey` (the HUD under an open window),
   `input-bone-limits` (models on more bones than one mesh can hold,

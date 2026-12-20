@@ -9,6 +9,7 @@
  * which advances the current animation frame and calls the active umove_t *think callback each game tick.
  */
 #include "g_local.h"
+#include "hud/card_order.h"
 #include "script/handle_ids.h"
 #include "skills/s_move_ability.h"
 #include "units/acquisition.h"
@@ -625,6 +626,7 @@ static void unit_spawn_combat(edict_t *self) {
 void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
     unit_spawn_base(self, previous_type);
     unit_spawn_combat(self);
+    G_RegisterCardCommands(self);
     /* Only buildings own a footprint pathing texture; a building-derived unit
      * with ubdg=0 keeps its base pathTex in UnitData but moves by collision. */
     if ((self->runtime.flags & UNIT_BALANCE_BUILDING) &&

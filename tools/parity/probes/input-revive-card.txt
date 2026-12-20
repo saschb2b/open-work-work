@@ -1,0 +1,52 @@
+# The script of input-revive-card.j at 1024x768: the cards with no Hero dead (a), one (b), three (c) and four (d), with
+# a research (e), a revival (f) and a training (g) under way, with the first dead Hero back (h), dead again (i) and the
+# second one removed (j). One order holds for a whole game: to see a building as the first of its type, start a game
+# with its stage (s7 for h006, s9 for h008, s10 for h009).
+wait 2
+move 500 200
+console s1; wait 0.8; shot a01-full
+console s2; wait 0.8; shot a02-trains
+console s3; wait 0.8; shot a03-researches
+console s4; wait 0.8; shot a04-mixed
+console s5; wait 0.8; shot a05-no-revive
+console s6; wait 0.8; shot a06-empty
+console s11; wait 0.8; shot a11-auras
+console s12; wait 0.8; shot a12-passives
+console s25; wait 0.4
+console s7; wait 0.8; shot a07-one-cell-after-reversed
+console s20; wait 7.5
+console s1; wait 0.8; shot b01-full
+console s6; wait 0.8; shot b06-empty
+console s21; wait 8.5
+console s1; wait 0.8; shot c01-full
+console s2; wait 0.8; shot c02-trains
+console s3; wait 0.8; shot c03-researches
+console s4; wait 0.8; shot c04-mixed
+console s5; wait 0.8; shot c05-no-revive
+console s7; wait 0.8; shot c07-one-cell
+console s13; wait 0.8; shot c13-altar
+console s22; wait 7.5
+console s1; wait 0.8; shot d01-full
+console s4; wait 0.8; shot d04-mixed
+console s13; wait 0.8; shot d13-altar
+console s14; wait 0.8; shot d14-tavern
+wait 3; shot d15-tavern-later
+console s31; wait 0.8; shot e01-full
+console s29; wait 0.4
+console s34; wait 0.8; shot e04-mixed
+console s29; wait 0.4
+console s51; wait 0.8; shot f01-full
+console s29; wait 0.4
+console s56; wait 0.8; shot f06-empty
+console s29; wait 0.4
+console s77; wait 0.8; shot g07-one-cell
+console s29; wait 0.4
+console s23; wait 1
+console s6; wait 0.8; shot h06-empty
+console s14; wait 0.8; shot h14-tavern
+console s20; wait 7.5
+console s6; wait 0.8; shot i06-empty
+console s14; wait 0.8; shot i14-tavern
+console s24; wait 1
+console s6; wait 0.8; shot j06-empty
+console s14; wait 0.8; shot j14-tavern

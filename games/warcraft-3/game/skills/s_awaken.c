@@ -27,22 +27,29 @@ bool G_HeroCanBeAwakenedAt(gameClient_t const *client, edict_t const *shop, edic
 
 /* The Tavern's part of the shop card: one button per Hero it can awaken, disabled only without a nearby
  * customer; affordability and food refusals stay clickable and belong to G_AwakenHero (1.29.2, #2812).
- * Slots are assigned by G_GetShopButtons, after the merchandise. */
+ * Each names the cell of the Hero's slot (units/revive_slots.c), as on an Altar; G_GetShopButtons places them after
+ * the merchandise. */
 uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params) {
     gameClient_t *client = params->client;
-    edict_t *patron;
+    edict_t *patron, *heroes[REVIVE_SLOTS];
+    uint32_t slots;
     uint8_t count = 0;
 
     if (!client || !G_UnitCanAwakenHeroes(params->shop)) return 0;
     patron = G_FindUnitShopPatron(client, params->shop);
-    FILTER_EDICTS(hero, G_HeroCanBeAwakenedAt(client, params->shop, hero)) {
+    slots = G_GetReviveSlots(client->ps.number, heroes);
+    FOR_LOOP(i, slots) {
+        edict_t const *hero = heroes[i];
         gameCommandButton_t *button = &params->buttons[count];
         uint32_t gold, lumber;
 
         if (count >= params->max_buttons) break;
-        if (!G_HeroAwakenCost(hero, &gold, &lumber)) continue;
-        if (!G_BuildHeroReturnButton(hero, HERO_RETURN_AWAKEN, count, button)) continue;
-        if (!patron) G_ShopPatronRequirement(button);
+        if (!G_HeroCanBeAwakenedAt(client, params->shop, hero) || !G_HeroAwakenCost(hero, &gold, &lumber)) continue;
+        if (!G_BuildHeroReturnButton(hero, HERO_RETURN_AWAKEN, (uint8_t)i, button)) continue;
+        if (!patron) {
+            G_ShopPatronRequirement(button);
+            button->number = 0; /* 1.29.2 prints the Hero's level only once a customer stands by */
+        }
         count++;
     }
     return count;

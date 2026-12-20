@@ -16,7 +16,6 @@ dist-scripts/flathub/open-work-work-flatpak-helper.c: pick_data_directory() over
 games/warcraft-3/game/core/g_spawn.c: G_SpawnEntities() over 120 lines
 games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
-games/warcraft-3/game/hud/hud_unit.c: G_GetCommandButtons() over 120 lines
 games/warcraft-3/game/player/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
 games/warcraft-3/game/player/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
 games/warcraft-3/game/player/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines

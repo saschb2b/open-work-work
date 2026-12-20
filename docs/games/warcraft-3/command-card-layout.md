@@ -21,10 +21,84 @@ authored one.
 
 `CommandCard_Place` (`games/warcraft-3/common/command_card.h`) is the rule, shared with the Options' Hotkeys page
 ([hotkey editor](hotkey-editor.md)); `G_ResolveCommandButtonCollisions` (`games/warcraft-3/game/hud/hud_unit.c`)
-applies it to every card: the unit
-card at each return of `G_GetCommandButtons`, the build menu (`G_BuildMenuButtons`, `skills/s_build.c`), and the
-Hero Skills learn submenu (`SelectSkillButtons`, `skills/s_selectskill.c`, [hero abilities](hero-abilities.md#skill-menu)),
-where Cancel's cell counts as taken first. It returns the count of buttons left, packed at the front in card order.
+applies it to every card: the unit card (`G_BuildCard`, `hud/card_order.c`), the build menu (`G_BuildMenuButtons`,
+`skills/s_build.c`), and the Hero Skills learn submenu (`SelectSkillButtons`, `skills/s_selectskill.c`,
+[hero abilities](hero-abilities.md#skill-menu)), where Cancel's cell counts as taken first. It returns the count of
+buttons left, packed at the front in card order.
+
+## Card order
+
+Which button goes first decides what a full card drops (#3239). In 1.29.2 one order holds for every card of a game:
+
+1. The plain commands come first: Move, Stop, Attack, Build, Hero Abilities, Cancel. Cancel keeps 3,2 on a full card.
+2. The first unit made of a type, whoever owns it and whether or not anyone selects it, adds what its card can show
+   and the order does not hold yet, at the end: its `Researches`, its `Trains`, the revival of Heroes (`urev`), its
+   `Upgrade` list, then its `abilList`. Set Rally Point is the list's `ARal` at its place there. A producer that does
+   not list `ARal` has it after the abilities.
+3. Nothing leaves the order. A type made later follows it for every entry the two share, though its own lists are in
+   another order, and though the first type's units are gone. A trained unit or a finished research does not add its
+   own button. A unit that carries an ability does add that ability.
+
+So a button's place on one building depends on what was made before. `G_RegisterCardCommands` (called by
+`G_SpawnUnitForm`, for new units and new forms) keeps the order, `G_SortCardButtons` applies it, and `G_BuildCard`
+collects every button the unit offers before the first one takes a cell. Cards used to place Set Rally Point and the
+abilities first and the dead Heroes last, and to stop collecting at twelve buttons: a full producer lost its revive
+buttons and Cancel. A button no type lists, such as a learned Hero skill, stays behind the one collected before it.
+
+The order is no part of a save. After a load it is made again from the living units in entity order, which can differ
+from the first game's if the first unit of a type is gone.
+
+### A dead Hero's cell
+
+Each dead Hero holds a slot, and slot *n* names the card's *n*th cell, row by row (`units/revive_slots.c`). The
+button then moves from there as any other.
+
+- A Hero takes its player's lowest free slot as it becomes revivable, at the end of its death time and not at the
+  kill. Six killed in one frame stood in the order their death times ended.
+- It keeps the slot until it lives again or is removed. The cells after it do not close up, also while it is being
+  revived, and the next Hero to become revivable takes the gap.
+- The slots are the same on an Altar, on any other `urev` building and for a Tavern's Awaken buttons.
+- A revive button shows the Hero's level in its number box. So does an Awaken button while a customer stands by the
+  Tavern. Without one it is dark and shows no number.
+
+Like the order, the slots are no part of a save: after a load the dead Heroes take them in entity order.
+
+### Measured cards
+
+Measured 2026-12-20 with `tools/parity/probes/input-revive-card.j`, whose header gives the map's `maptool` command.
+Play it with `nice python3 tools/parity/probes/input-probe.py tools/parity/probes/input-revive-card.j
+tools/parity/probes/input-revive-card.txt --stock "$PWD/build/parity/revive-card.w3x" --size 1024x768`. `h000` has the
+lists of a custom map's barracks: `ures=Rhan,Rhme,Rhar`, `uupt=htow,hbla,hkee,hcas`, `uabi=Adts,ACnr,ACav,ARal` and
+`urev=1`. MK, BM, Pal and Arch are the Mountain King, Blademaster, Paladin and Archmage, dead in this order.
+
+| `h000`, the first type of its game | Row 0 | Row 1 | Row 2 | Not shown |
+|---|---|---|---|---|
+| No Hero dead | Rhme, htow, -, hbla | Rhar, -, Adts, Rally | hkee, hcas, Rhan, ACav | |
+| One | Rhme, MK, htow, hbla | Rhar, -, Adts, Rally | hkee, hcas, Rhan, ACav | |
+| Three | Rhme, MK, BM, Pal | Rhar, htow, hbla, Adts | hkee, hcas, Rhan, ACav | Rally |
+| Four | Rhme, MK, BM, Pal | Rhar, Arch, htow, hbla | hkee, hcas, Rhan, Adts | ACav, Rally |
+| Four, Rhme under research | MK, BM, Pal, Arch | Rhar, htow, hbla, Adts | hkee, hcas, Rhan, Cancel | ACav, Rally |
+| Four, MK being revived | Rhme, BM, Pal, Arch | Rhar, htow, hbla, Adts | hkee, hcas, Rhan, Cancel | ACav, Rally |
+
+`ACnr` has no icon. During a research that upgrade's button is gone and the other upgrades are dark. The revive
+buttons stay bright. The same lists without `urev` offer no revival, and neither does the stock Barracks.
+
+Other cards of the scene and its variants:
+
+- A building whose two researches, trains, upgrades and abilities all name 0,0 (`h006`, first of its game, three
+  dead) shows them in the order above: both researches, both trains, the three Heroes, both upgrades, both abilities.
+  Set Rally Point goes to the last cell, and during a training to none.
+- The same lists reversed (`h007`) look exactly like `h006` when `h006` stood first. `h006` takes the reversed order
+  when an `h007` was made before it, also one that nobody selected.
+- An Altar with dead Heroes moves its own train buttons out of their cells, the Blood Mage's from 0,1 to 2,1.
+- A Tavern with six dead Heroes shows slots 0 to 3 on its top row. The eight Heroes it sells hold the other rows, and
+  slots 4 and 5 are not shown.
+- Two custom Footman types with the same two abilities in opposite order show them in the first type's order.
+- With `ARal` listed before the abilities (`h008`) Set Rally Point keeps 3,1. Not listed (`h009`) it comes after them
+  at 0,2. Each type was the first of its own game.
+- A building shows the icon of every passive it lists: the auras `ACav`, `ACba`, `ACah`, `ACat`, `ACua`, `ACvp`, `ACac`,
+  `Aakb` (`h00A`) and `AOae`, and `ACbh`, `ACce`, `ACes`, `ACpv`, `ACct` (`h00B`). Ours left off the auras and the first
+  three (`G_IsPassiveEffectAbility`, `hud_unit.c`).
 
 ## Undead town halls
 
@@ -37,7 +111,8 @@ their manual weapon commands.
 
 Measured 2026-12-13 with `tools/oww.py retail` on an Altar of Kings whose `Trains` list names Paladin copies, each
 with its own icon (`maptool -objects ... -new Hpal -obj H000.uico=... -obj H000.ubpx=1 -obj H000.ubpy=1 -obj
-halt.utra=H000,...`). Set Rally Point holds 3,1 and is placed before the Trains list.
+halt.utra=H000,...`). Set Rally Point holds 3,1 and is placed before the Trains list. That fits the
+[card order](#card-order) of a match, where a Town Hall was made before the Altar.
 
 | Copies and their cell | 1.29.2 card |
 |---|---|
@@ -73,9 +148,9 @@ A shop's `Sellitems`/`Makeitems` and `Sellunits` buttons take their own `Buttonp
 - **Units** (`Sellunits`), in list order on both Mercenary Camps and Taverns, for Heroes and non-Heroes alike. A unit
   whose data names no `Buttonpos` (`nrat`, `nmrl`, `nrog`, `nass`) sits at `0,0`. Map `war3map.w3u` `ubpx`/`ubpy`
   edits apply per axis (`AddMapUnitProfileOverride`, `core/g_metadata.c`).
-- **Select Hero / Select Unit** (`Anei`) and a Tavern's dead Heroes (**Awaken**, `s_awaken.c`, placed from the first
-  free cell) resolve through `G_ResolveCommandButtonCollisions` alongside merchandise, so `Anei` shifts (for example
-  `3,2` to `2,2`) instead of disappearing when merchandise occupies `3,2`.
+- **Select Hero / Select Unit** (`Anei`) and a Tavern's dead Heroes (**Awaken**, `s_awaken.c`, each at the cell of
+  [its slot](#a-dead-heros-cell)) resolve through `G_ResolveCommandButtonCollisions` alongside merchandise, so
+  `Anei` shifts (for example `3,2` to `2,2`) instead of disappearing when merchandise occupies `3,2`.
 
 The card rule above (`CommandCard_Place`) then moves each clashing button in list order. The stock slots
 (`SetAllItemTypeSlots`, `SetAllUnitTypeSlots`, 11 after `InitBlizzard`) do not shorten the authored lists: they bound
@@ -139,13 +214,18 @@ from `Units/UnitGlobalStrings.txt`. Run `tools/oww.py test wc3-engine 'wc3_ship_
 - Cross-shop shared unit-type registration order (where retail 1.29.2 iterates unit types previously sold by an
   earlier neutral shop before newly seen types) and duplicate `Buttonpos` lines inside one INI section (`[nogm]` in
   `Units/NeutralUnitFunc.txt` lists `Buttonpos=3,0` before `Buttonpos=0,0`; retail places `nogm` at `3,0` on `nmer`).
-- The order in which 1.29.2 places the kinds of button (commands, abilities, Trains, research) is measured only as
-  far as the cases above go; the card adds them in `G_GetCommandButtons` order.
+  The first is the [card order](#card-order) applied to shops, which `G_GetShopButtons` does not use yet.
+- 1.29.2 finds no customer in a Tavern's first moments and keeps Awaken dark that long. Ours lights it at once.
+- 1.29.2 darkens a Bash icon (`ACbh`) while its building works. Ours stays bright.
+- Where a learned Hero skill or an ability added by a script joins the card order is not measured.
+- Heroes that die together take their slots a server tick (0.1 s) apart at best. Those whose death times end in the
+  same tick stand in entity order: the Far Seer before the Tauren Chieftain, the other way round in 1.29.2.
 
 ## Tests
 
-`games/warcraft-3/game/tests/t_button_collisions.c` (`wc3_button_collisions.*`): the three Altar layouts above and
-a Peasant whose map moves Repair onto Gather's cell. `games/warcraft-3/game/tests/t_shop_button_positions.c`
+`games/warcraft-3/game/tests/t_card_order.c` (`wc3_card_order.*`): the card order and the revive slots, with the cards
+of the table above. `games/warcraft-3/game/tests/t_button_collisions.c` (`wc3_button_collisions.*`): the three Altar
+layouts above and a Peasant whose map moves Repair onto Gather's cell. `games/warcraft-3/game/tests/t_shop_button_positions.c`
 (`wc3_shop_button_positions.*`): the shop cards above. `wc3_custom_maps.build_menu_moves_towers_that_share_a_button_place`
 and `wc3_upgrade_button_collisions.*` cover the build menu and an Upgrade list. The fixture's Call to Arms
 (`games/warcraft-3/tests/resources-src/Units/HumanAbilityFunc.txt`) sat on Repair's 1,1; it now has 1.29.2's `Buttonpos=1,2` and

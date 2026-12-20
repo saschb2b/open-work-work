@@ -29,6 +29,12 @@ typedef struct {
     float seconds;
 } heroCost_t;
 
+/* A dead Hero's place among its player's on the cards of Altars and Taverns (revive_slots.c). */
+#define REVIVE_SLOTS 32 // Heroes of one player dead at once; the card shows 12, a map's player owns a few more
+void G_ResetReviveSlots(void); // a new map
+void G_TakeReviveSlot(edict_t *hero);
+uint32_t G_GetReviveSlots(uint32_t player, edict_t *heroes[REVIVE_SLOTS]);
+
 /* Transient set of Heroes queued in the same frame. Only progress persists between frames. */
 typedef struct {
     uint32_t time;

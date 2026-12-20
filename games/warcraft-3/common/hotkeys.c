@@ -5,7 +5,7 @@
  * key is where it sits; 1.29.2 has only a hand-edited CustomKeys.txt. The page writes that file (the game reads it,
  * g_custom_keys.c): Grid gives every button of the race, neutral and command profile files the letter of its cell,
  * and a change of one button sets one key of the file. A unit's cards are built from the data as the game builds
- * them (G_GetCommandButtons): the commands, its abilities, what it trains, researches and upgrades to, laid out by
+ * them (G_GetCommandButtons): the commands, what it researches, trains and upgrades to, its abilities, laid out by
  * CommandCard_Place.
  */
 #include <ctype.h>
@@ -293,8 +293,8 @@ static void HK_AddList(hotkeysUnit_t const *in, cstring_t list, hotkeysKeys_t co
 }
 
 /* A unit's card as the data (and the player's file) lays it out, the buttons the card shows in card order with their
- * cells: the commands, the Build and Hero Abilities buttons, its abilities, what it trains, researches and upgrades
- * to; the build menu with what it builds; the learn menu with its hero abilities. The menus' Cancel holds 3,2. */
+ * cells: the commands, the Build and Hero Abilities buttons, what it researches, trains and upgrades to, its
+ * abilities; the build menu with what it builds; the learn menu with its hero abilities. The menus' Cancel holds 3,2. */
 uint32_t Hotkeys_Card(hotkeysUnit_t const *in, hotkeysCard_t card, hotkeysButton_t *out) {
     hotkeysButton_t list[HOTKEYS_MAX_BUTTONS];
     int8_t from[HOTKEYS_MAX_BUTTONS], cells[HOTKEYS_MAX_BUTTONS];
@@ -306,11 +306,20 @@ uint32_t Hotkeys_Card(hotkeysUnit_t const *in, hotkeysCard_t card, hotkeysButton
             HK_AddList(in, hotkeys_unit_commands[i], &hotkeys_keys[0], list, &count);
         if (in->build && *in->build) HK_AddList(in, in->cmdbuild, &hotkeys_keys[0], list, &count);
         if (in->heroabil && *in->heroabil) HK_AddList(in, "CmdSelectSkill", &hotkeys_keys[0], list, &count);
+        /* 1.29.2's order for a type of its own (game/hud/card_order.c). The abilities used to come before the lists. */
+        HK_AddList(in, Stb_IniCacheFind(in->data, in->unit, "Researches"), &hotkeys_keys[0], list, &count);
+        HK_AddList(in, Stb_IniCacheFind(in->data, in->unit, "Trains"), &hotkeys_keys[0], list, &count);
+        HK_AddList(in, Stb_IniCacheFind(in->data, in->unit, "Upgrade"), &hotkeys_keys[0], list, &count);
         HK_AddList(in, in->abilities, &hotkeys_keys[0], list, &count);
         HK_AddList(in, in->heroabil, &hotkeys_keys[0], list, &count);
-        HK_AddList(in, Stb_IniCacheFind(in->data, in->unit, "Trains"), &hotkeys_keys[0], list, &count);
-        HK_AddList(in, Stb_IniCacheFind(in->data, in->unit, "Researches"), &hotkeys_keys[0], list, &count);
-        HK_AddList(in, Stb_IniCacheFind(in->data, in->unit, "Upgrade"), &hotkeys_keys[0], list, &count);
+        /* Only an uprooted Ancient has Eat Tree, and then none of its lists: the rooted card's buttons go first. */
+        FOR_LOOP(i, in->building && count ? count - 1 : 0) {
+            hotkeysButton_t const eat = list[i];
+            if (strcmp(eat.section, "Aeat")) continue;
+            memmove(list + i, list + i + 1, sizeof(*list) * (count - 1 - i));
+            list[count - 1] = eat;
+            break;
+        }
     }
     FOR_LOOP(i, count) from[i] = (int8_t)HK_Cell(Hotkeys_Value(in->data, in->custom, list[i].section, list[i].keys->pos));
     CommandCard_Place(from, cells, count, card == HOTKEYS_CARD_COMMANDS ? 0 : 1u << (COMMAND_CARD_CELLS - 1));

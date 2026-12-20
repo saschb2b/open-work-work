@@ -15,6 +15,7 @@
 #include "skills/s_hit_clock.h"
 #include "skills/s_move_crowd.h"
 #include "script/jass_ability_presentation.h"
+#include "hud/card_order.h"
 #include "hud/chat_lines.h"
 #include "player/player_name.h"
 #include "core/map_control.h"
@@ -1043,6 +1044,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_CommandErrorReset();
     G_PreloadReset();
     G_ResetHeroPassiveCaches();
+    G_ResetCardOrder();
+    G_ResetReviveSlots();
     S_MoveCrowdReset();
     FOR_LOOP(i, MAX_PLAYERS) level.player_leaderboards[i] = -1;
     G_ResetStartingResourceCheat();

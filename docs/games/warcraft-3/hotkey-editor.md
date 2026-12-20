@@ -128,7 +128,9 @@ on.
 
 `Hotkeys_Card` builds a card from the data as `G_GetCommandButtons` does, in that order: Move, Stop, Hold Position,
 Attack and Patrol for a unit that is not a building; the race's Build button for a builder; Hero Abilities for a hero;
-the `abilList` and `heroAbilList` of `UnitAbilities.slk`; `Trains`, `Researches` and `Upgrade` of the profile. The
+`Researches`, `Trains` and `Upgrade` of the profile; the `abilList` and `heroAbilList` of `UnitAbilities.slk`. This is
+the order of a type that is the first of its game ([card order](command-card-layout.md#card-order)). An Ancient's Eat
+Tree goes last: only the uprooted form has it, and it names the cell of the rooted form's first research. The
 build menu holds `Builds`, the learn menu the hero abilities by their research keys; both keep 3,2 for Cancel. Buttons
 that share a cell are laid out by `CommandCard_Place` (`games/warcraft-3/common/command_card.h`), the rule the game's
 cards use ([command card layout](command-card-layout.md)). The player's file (not under Classic) is asked before the
