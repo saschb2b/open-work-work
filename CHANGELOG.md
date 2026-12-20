@@ -7,6 +7,47 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+## 0.21.1 (2026-12-20)
+
+Creep camps fight back as they do in Warcraft III 1.29.2, and LAN games end cleanly. Custom Hero maps, Footmen Frenzy and LegoWars get their skills, revive buttons and walking buildings. Saved games from older versions no longer load.
+
+### Highlights
+
+- **Creep camps fight as one and open with their spells.** Hit or meet one creep and its whole camp answers, however wide it stands, and so do the creeps of other camps right beside it. Dark Troll High Priests and Storm-hags sleep one of your soldiers at once, and Cyclone, Purge, Charm, Drain Life and the bolts come the same way, also at whoever hits a creep. A creep alone waits for your first hit.
+- **The end of a LAN game no longer leaves everyone on a black screen.** OK on the score screen waited until every guest had the replay, which took longer the longer the game was. It now waits two seconds at most, and a guest that is cut off keeps its own recording. A lost packet no longer strands a guest at the end either.
+- **A dead Hero can always be revived at a building with a full command card.** In maps such as Footmen Frenzy the barracks had no room for the Hero's button. Now the Heroes take their places first, as in 1.29.2, and the rally point or a passive icon leaves the card instead. Cancel no longer goes missing either.
+- **Picked skills fill a custom Hero's slots.** In maps like Custom Hero Line War each skill you pick now takes its slot and can be learned. The Hero could learn only one of them, about half of the picks did nothing, and the last row of the command card filled with blocked Engineering Upgrade buttons.
+- **Custom buildings that can walk now do.** LegoWars' Lesser Graveyard and Siege Tower have a Move button and take every order a unit takes, as in 1.29.2. All buildings stood rooted to the spot before. A tower that walks off leaves its ground texture and its blocked ground behind.
+- **Q presses the command card's button again if you have played since an older version.** Up to 0.17.1 Q opened the Quest Log, and that key stayed in your settings after the default was gone. The shops and summoning houses of custom maps, where Q is the first unit, opened the log instead. F12 likewise opens the Log again instead of taking a screenshot. Keys you bound yourself stay as they are.
+
+### LAN, internet and replays
+
+- **OK on the score screen takes only you out of a LAN game.** When a guest pressed it, everyone's scores closed. The
+  host's OK still ends the game for all.
+- **The score screen's OK works when the map opens a dialog behind it.** The hidden dialog took every click and key.
+- **A map whose next level is missing returns to the menu after Continue.** It left the players in the finished game.
+
+### Interface, options and minimap
+
+- **The Hotkeys page shows every upgrade's icon.** Upgrades with several levels, such as the Blacksmith's or the
+  Hunter's Hall's, were pink squares, and the note beside the card named all their levels at once.
+- **The Grid layout names its key on every level of a spell or upgrade.** Only the last level's tooltip ended in the
+  new key; levels 1 and 2 showed none. If you use Grid already, choose it once more on the Hotkeys page.
+- **A default key you take off with `unbind` stays off.** It used to come back at the next start.
+- **Each dead Hero keeps its place on the Altar's and the Tavern's card until it lives again.** The button also shows the
+  Hero's level.
+- **Buildings show the icon of every aura and passive ability they have,** as in 1.29.2. Most of these icons were missing
+  in custom maps.
+- **The Hotkeys page shows an Ancient's research in the places it has in the game.**
+
+### Custom maps and scripts
+
+- **Auras a map levels up work at their level.** An aura or another passive ability that a map's script adds and then
+  raises kept the strength of its first level.
+- **Buildings block the way again after loading a saved game.** Units walked straight through all of them.
+- **A unit type's own top speed holds below the general minimum.** LegoWars' Siege Tower creeps at 10 and its Star
+  Destroyer flies at 120, as in 1.29.2. Both were raised to the minimum before.
+
 ## 0.21.0 (2026-12-19)
 
 Lightning strikes as it should, wading units splash, and arrows, flags and light columns turn to the camera. Map makers get units to rescue, corpses, animations and events that work as in Warcraft III 1.29.2, and many spells hit, burn and heal at the original's pace. Saved games from older versions no longer load.

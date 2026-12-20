@@ -167,7 +167,7 @@ agrees in both engines. Gnolls (radius 31) stand in a row, and the one at 0 sees
 | 0, -800, the Footman 2070 from the second | | the first |
 
 The engine used to compare each creep's home with the caller's, within 832 on sight and 600 on a hit. Half of a wide
-camp stayed behind, and a Shadow Priest at its far end never joined. Tests: `wc3_creep_camp.*`.
+camp stayed behind, and a High Priest at its far end never joined. Tests: `wc3_creep_camp.*`.
 
 `BZ_COMPAT_GUESS`: a stranger's home must be as near to the caller's home as the two creeps are to each other. So a creep
 chasing far from its camp does not raise the camps it passes.

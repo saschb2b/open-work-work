@@ -48,6 +48,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.21.1](v0.21.1.md) fixes creep camps and their opening spells, the end of LAN games, revive buttons on full command cards, custom Hero skills, walking buildings and old key bindings.
 - [Open Work Work 0.21.0](v0.21.0.md) covers lightning, splashes and shadows in water, flat model parts that face the camera, summons, and rescues, corpses and animations in custom maps.
 - [Open Work Work 0.20.0](v0.20.0.md) covers towers that aim, clicks on items and behind trees, LAN games over a VPN, a forgiving map search, Frozen Throne models and custom-map orders.
 - [Open Work Work 0.19.1](v0.19.1.md) fixes rally points during building upgrades, custom-map ending cinematics, multiplayer quit dialogs, custom object overrides, custom unit skills and consecutive script handle IDs.

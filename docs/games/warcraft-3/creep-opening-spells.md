@@ -58,7 +58,7 @@ there, and 1.29.2's never did. `BZ_COMPAT_GUESS`: Siphon Mana (`AHdr`) follows i
 
 The engine used to want a camp mate attacking the same enemy inside the spell's range, or a hit on the caster itself,
 and knew this for Sleep and Hurl Boulder only. The other spells were cast in ordinary turns, at whatever enemy was near.
-A Shadow Priest beside a fighting camp seldom slept anybody (#2267). Tests: `wc3_creep_opener.*`.
+A Dark Troll High Priest (`ndth`) beside a fighting camp seldom slept anybody (#2267). Tests: `wc3_creep_opener.*`.
 
 ## One spell a second
 
@@ -100,11 +100,11 @@ Run `python3 tools/oww.py parity tools/parity/probes/creep-sleep-pairs.j --recor
 - The range sweep agrees on all sixteen cast decisions. The nine-hag replay (`creep-sleep-rifle.j`) gives eleven replies
   in both engines, from five hags here against six in 1.29.2.
 
-In `creep-sleep-acquire.j`, a lone Storm-hag and a lone Dark Troll Shadow Priest both acquired a held Footman at 350
+In `creep-sleep-acquire.j`, a lone Storm-hag and a lone Dark Troll High Priest both acquired a held Footman at 350
 without casting in either engine. In two runs of `creep-sleep-rifle.j`, the three sites with no Rifleman 750 west never
 cast.
 
-The Dark Troll Shadow Priests in `unit-creep-spells.j` can fight before the probe's order at 1 s, because
+The Dark Troll High Priests in `unit-creep-spells.j` can fight before the probe's order at 1 s, because
 [setting acquisition to zero](neutral-creep-guard.md) leaves the type's range in place. All twenty fights start together
 there, so [one creep throws](#one-spell-a-second) and the first scans decide which. In 1.29.2 a priest slept the Footman.
 Here both priests want to and another creep's Purge has the second. `wc3_troll_sleep_order.*` isolates a hit with a
