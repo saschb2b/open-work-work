@@ -142,6 +142,7 @@ adds them first.
 | A building type's (an uprooted Ancient: `isbldg=1`, `spd=40`) | `MinBldgSpeed`, `MaxBldgSpeed` | 25, 400 |
 | One unit type's own | `Units\UnitBalance.slk` `minSpd`, `maxSpd`; 0 means the Misc limit | critters `minSpd=100`, `ntor` 75, `nskk` 200; `Nal2`/`Nal3`/`Nalm` (Naga Sea Witch) `maxSpd=522` |
 | A map saved in the Reign of Chaos format | the same Misc limits: no 25 | see below |
+| Where a minimum is above a maximum | the maximum holds, whichever of the two is the type's own | `umas=120` walks at 120, `umis=450` at 400, `umis=300;umas=200` at 200, a building with `umas=10` at 10 (`tools/parity/probes/own-speed-limits.j`, #3245) |
 
 So a Footman (270) under Slow (`Aslo` DataA 0.6) walks at 150, not 108, and a Blademaster (320) under level 3
 Endurance Aura (`AOae` DataA 0.3) runs at 400, not 416, with or without Boots of Speed (`AIms` DataA 60). The four

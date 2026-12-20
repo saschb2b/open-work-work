@@ -190,7 +190,7 @@ TEST(wc3_w3u_dual_table, tft_building_ubdg_zero_becomes_movable_non_structure) {
     w3dt_restore_slk(&saved);
 }
 
-/* Issue #2796: w3u ubdg=1 on a normal unit (hfoo) turns it into an immobile structure. */
+/* Issue #2796: w3u ubdg=1 on a normal unit (hfoo) turns it into a structure, which walks on with the unit's speed. */
 TEST(wc3_w3u_dual_table, tft_unit_ubdg_one_becomes_structure) {
     int32_t is_bldg_true = 1;
     unitModification_t mods[] = {
@@ -217,9 +217,10 @@ TEST(wc3_w3u_dual_table, tft_unit_ubdg_one_becomes_structure) {
     T_NOT_NULL(h1);
     T_ASSERT(G_UnitIsStructure(h1));
     T_ASSERT((h1->s.flags & EF_BUILDING) != 0);
-    T_ASSERT((h1->aiflags & AI_IMMOBILE) != 0);
     T_ASSERT(UnitMetaBoolean(h1, W3DT('u','b','d','g')));
-    T_ASSERT(!unit_issueorder(h1, "move", &MAKE(vec2_t, 256.0f, 0.0f)));
+    /* Fix (#3245): it keeps hfoo's speed, and 1.29.2's walks (moving-building.j). This asserted a refused move. */
+    T_ASSERT(!(h1->aiflags & AI_IMMOBILE));
+    T_ASSERT(unit_issueorder(h1, "move", &MAKE(vec2_t, 256.0f, 0.0f)));
 
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"

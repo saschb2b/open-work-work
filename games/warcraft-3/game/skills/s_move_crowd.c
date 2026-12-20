@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "s_move_crowd.h"
+#include "../units/moving_building.h"
 
 #define MOVE_CROWD_SLOT_MARGIN 8.0f // world units; matches MOVE_SLOT_MARGIN in s_move.c
 #define MOVE_CROWD_ORBIT_SLACK 24.0f // world units; catches 90-120 deg slide-chord lift-off once already in contact
@@ -118,7 +119,7 @@ bool S_MoveCrowdBodyMatchesGoal(edict_t const *self, edict_t const *body, vec2_t
 }
 
 static bool crowd_neighbor_filter(edict_t const *ent) {
-    if (ent == crowd_query_self || IS_HOLLOW(ent) || ent->collision <= 0.0f || G_UnitIsStructure(ent))
+    if (ent == crowd_query_self || IS_HOLLOW(ent) || ent->collision <= 0.0f || G_BlocksByFootprint(ent))
         return false;
     if (ent->runtime.flags & (UNIT_BALANCE_GHOST_VISIBLE | UNIT_BALANCE_GHOST_INVISIBLE))
         return false;

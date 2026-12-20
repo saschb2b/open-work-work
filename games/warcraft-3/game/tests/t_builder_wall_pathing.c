@@ -48,7 +48,10 @@ static pathTex_t *bwp_make_solid_pathtex(uint32_t w, uint32_t h) {
 
 /* Completed solid structure baked into the static pathmap. */
 static edict_t *bwp_place_tower(float x, float y, uint32_t cells, float collision) {
+    static UnitData_t data; /* the "_" movement type every stock building has */
     edict_t *tower = alloc_test_unit(bwp_farm, x, y);
+    data = *tower->data.UnitData, data.moveTypeName = "_";
+    tower->data.UnitData = &data;
     tower->s.player = 0;
     tower->svflags |= SVF_MONSTER;
     tower->s.flags |= EF_BUILDING;

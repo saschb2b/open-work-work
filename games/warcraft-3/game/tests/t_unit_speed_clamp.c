@@ -182,6 +182,27 @@ TEST(wc3_unit_speed_clamp, unit_type_limits_replace_the_misc_ones) {
     speed_done(&f);
 }
 
+/* Where the two limits cross, 1.29.2 holds the unit to the maximum (own-speed-limits.j, #3245): LegoWars' Siege Tower
+ * (umas=10) walks at 10, under MinBldgSpeed, its Star Destroyer (umas=120) at 120. The minimum won: 25 and 150. */
+TEST(wc3_unit_speed_clamp, maximum_wins_over_a_higher_minimum) {
+    static UnitBalance_t const tower = { .speed = 10.0f, .maxSpeed = 10.0f, .isBuilding = true };
+    static UnitBalance_t const slow = { .speed = 270.0f, .maxSpeed = 120.0f };
+    static UnitBalance_t const fast = { .speed = 270.0f, .minSpeed = 450.0f };
+    static UnitBalance_t const crossed = { .speed = 270.0f, .minSpeed = 300.0f, .maxSpeed = 200.0f };
+    speedFix_t f;
+    edict_t *unit;
+
+    speed_init(&f, 150.0f, 400.0f);
+    T_FEQ(speed_of(speed_unit(&tower, 0)), 10.0f, 0.01f);
+    T_FEQ(speed_of(speed_unit(&fast, 100)), 400.0f, 0.01f);
+    T_FEQ(speed_of(speed_unit(&crossed, 200)), 200.0f, 0.01f);
+    unit = speed_unit(&slow, 300);
+    T_FEQ(speed_of(unit), 120.0f, 0.01f);
+    T_FEQ(S_UnitSetMoveSpeed(unit, 50.0f), 120.0f, 0.01f);
+    T_FEQ(S_UnitSetMoveSpeed(unit, 600.0f), 120.0f, 0.01f);
+    speed_done(&f);
+}
+
 /* MiscGame.txt: "Maps saved with a Reign of Chaos version of the editor will use 25 for the min unit speed value
  * since it wasn't increased to 150 until Frozen Throne." Every retail .w3m is w3i format 18, every .w3x format 25.
  * 1.29.2 does not do that (#1681): on (4)LostTemple.w3m a Footman (270) under Slow, two Slows, Cripple or Slow and

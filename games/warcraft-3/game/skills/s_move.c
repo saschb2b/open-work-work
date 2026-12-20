@@ -19,6 +19,7 @@
 #include "s_move_idle.h"
 #include "../core/g_footprint.h"
 #include "../script/region_walk.h"
+#include "../units/moving_building.h"
 #include "../units/point_order.h"
 #include "../units/stock.h"
 
@@ -290,7 +291,7 @@ static bool unit_routes_to_location(edict_t const *ent) {
         return false;
     /* A building walked to is blocked ground, as an attack's target is: the route runs up to its near side (#3009). */
     if (ent->currentmove->proc == CAbilityMove && ent->goalentity && ent->goalentity == ent->orders->follow_target &&
-        G_UnitIsStructure(ent->goalentity))
+        G_BuildingStays(ent->goalentity))
         return false;
     if (ent->currentmove->proc == CAbilityMove || ent->currentmove->proc == CAbilityPatrol)
         return true;
@@ -476,8 +477,9 @@ typedef enum {
 static uint8_t unit_collision_domains(edict_t const *ent) {
     if (!ent) return MOVE_DOMAIN_NONE;
     /* Structures remain precise ground/sea blockers in addition to their
-     * authored footprint, avoiding leakage through coarse 32u pathing cells. */
-    if (G_UnitIsStructure(ent)) return MOVE_DOMAIN_GROUND | MOVE_DOMAIN_SEA;
+     * authored footprint, avoiding leakage through coarse 32u pathing cells. One that walks off its footprint through
+     * everything meets nobody, and one without a footprint is met as a unit of its movement type (#3245). */
+    if (G_BlocksByFootprint(ent) && (ent->pathtex || !S_UnitWalksFreely(ent))) return MOVE_DOMAIN_GROUND | MOVE_DOMAIN_SEA;
     switch (unit_movement_class(ent)) {
     case WC3_MOVE_AIR: return MOVE_DOMAIN_AIR;
     case WC3_MOVE_SEA: return MOVE_DOMAIN_SEA;
@@ -547,8 +549,9 @@ static bool filter_blockers(edict_t const *ent) {
     /* In 1.29.2 structures block movement strictly through their baked pathing texture,
      * never their ucol circle: a Footman walks through a 64-unit gap between Ziggurats
      * (ucol 120) and straight across a building whose pathTex was cleared (issue #2759).
-     * Counting structures here used to block those gaps before footprints were baked. */
-    if (G_UnitIsStructure(ent))
+     * Counting structures here used to block those gaps before footprints were baked.
+     * Those buildings name no movement type; one on foot without a footprint is walked around as a unit (#3245). */
+    if (G_BlocksByFootprint(ent))
         return false;
     /* An alive walkable destructable is a ground surface, not a circle-shaped
      * obstacle. Its authored path texture remains responsible for deck edges.
@@ -818,6 +821,7 @@ static uint32_t move_step_phase(edict_t *ent) {
 
 static void unit_commit_step(edict_t *self, vec2_t const *cand) {
     if (self->s.flags & EF_FOW_BLOCKER) G_FowMarkBlockersDirty();
+    if (self->s.flags & EF_BUILDING) G_BuildingSteps(self);
     vec2_t to = *cand;
     if (level.vm && move_on_group_leg(self) && self->goalentity && G_EventRegistryHighWater()) {
         uint32_t const phase = move_step_phase(self);
@@ -1165,6 +1169,15 @@ void S_FinishPointTurn(edict_t *self) {
 static bool move_steer_egress(edict_t *self) {
     vec2_t dir;
 
+    /* A building its own footprint holds turns to the order's point and stays in 1.29.2 (moving-building.j, #3245). No
+     * route means no step. */
+    if (G_FootprintHolds(self)) {
+        move_local_route_clear(self);
+        self->movement->flow_direct = self->movement->route_resume_active = false;
+        self->movement->flow_generation = 0;
+        unit_facegoal(self);
+        return true;
+    }
     if (!move_egress_begin(self)) return false;
     dir = Vector2_sub(&self->movement->egress_target, &self->s.origin2);
     if (Vector2_len(&dir) <= 0.001f) {
@@ -1788,7 +1801,7 @@ bool unit_changeangle_towards_point_ignore_units(edict_t *self, vec2_t const *po
 /* Expand the held square by the mover's cells on the opposite side of its anchor.
  * Two cells extend west and south (#1871), three extend both ways (#2259). */
 static void move_idle_cells(moveIdleSnapshot_t *snapshot, edict_t const *body, vec2_t const *start) {
-    if (G_UnitIsStructure(body) || !(body->svflags & SVF_MONSTER) || M_UnitMoveDisabled(body) ||
+    if (G_BlocksByFootprint(body) || !(body->svflags & SVF_MONSTER) || M_UnitMoveDisabled(body) ||
         (body->runtime.flags & UNIT_BALANCE_GHOST_INVISIBLE) || G_ActorHasSkill(body, "Aloc"))
         return;
     box2_t box = G_FootprintBox(&body->s.origin2, body->collision);
@@ -1910,7 +1923,7 @@ bool M_ChaseCrowded(edict_t *self, edict_t *enemy) {
 
 static bool move_pile_blocker(edict_t const *other) {
     return other != trymove_self && (other->svflags & SVF_MONSTER) && !IS_HOLLOW(other) &&
-        !G_UnitIsStructure(other) && M_UnitsShareCollisionDomain(other, trymove_self) &&
+        !G_BlocksByFootprint(other) && M_UnitsShareCollisionDomain(other, trymove_self) &&
         !(other->runtime.flags & (UNIT_BALANCE_GHOST_VISIBLE | UNIT_BALANCE_GHOST_INVISIBLE)) &&
         !G_ActorHasSkill(other, "Aloc");
 }
@@ -3336,7 +3349,8 @@ void move_start_displacement(edict_t *self, vec2_t const *target) {
 /* Holds a speed to the limits retail holds it to: MiscGame's MinUnitSpeed..MaxUnitSpeed, MinBldgSpeed..MaxBldgSpeed
  * for a building type (an uprooted Ancient walks at 40), and the unit type's own UnitBalance minSpd/maxSpd where it
  * sets them (critters keep their 100, the Naga Sea Witch may reach 522). MiscGame.txt's note that maps saved by a
- * Reign of Chaos editor use 25 does not hold in 1.29.2: a slowed Footman on (4)LostTemple.w3m stops at 150 (#1681). */
+ * Reign of Chaos editor use 25 does not hold in 1.29.2: a slowed Footman on (4)LostTemple.w3m stops at 150 (#1681).
+ * Fix (#3245): the maximum wins where the two cross. The minimum did, and LegoWars' Siege Tower (umas=10) ran at 25. */
 static float unit_clamp_speed(edict_t const *ent, float speed) {
     UnitBalance_t const *row = ent->data.UnitBalance;
     bool const bldg = row->isBuilding || (ent->data.UnitUI && ent->data.UnitUI->isBuilding);
@@ -3344,7 +3358,7 @@ static float unit_clamp_speed(edict_t const *ent, float speed) {
     float hi = bldg ? game.constants.maxBldgSpeed : game.constants.maxUnitSpeed;
     if (row->minSpeed > 0) lo = row->minSpeed;
     if (row->maxSpeed > 0) hi = row->maxSpeed;
-    return MAX(lo, MIN(hi, speed));
+    return MIN(hi, MAX(lo, speed));
 }
 
 /* Effective current move speed of a unit (runtime override, else data table). */
@@ -3662,7 +3676,7 @@ float G_FollowStopRange(edict_t const *follower, edict_t const *target) {
     /* Fix (#1571, #1595): a follow of a unit stops on a gap between the two collision edges, set as it begins
      * (order_follow_resume); a unit not following this one gets FollowRange. It stopped at FollowRange between centres:
      * 292 from a paused Footman where 1.29.2's stood 359. */
-    if (!G_UnitIsStructure(target))
+    if (!G_BuildingStays(target))
         return follower->collision + target->collision + (follower->orders && follower->orders->follow_target == target
             ? follower->orders->follow_gap : game.constants.followRange);
     /* Fix (#3009): a building is reached where the two collision circles touch, its authored ucol as a melee attack
@@ -3725,7 +3739,7 @@ static void ai_follow_walk(edict_t *ent) {
 
     if (S_AttackFollowStrikes(ent, target)) return; /* a clicked attack on one that can be hit by now (#3082) */
     ent->goalentity = target;
-    if (G_UnitIsStructure(target)) {
+    if (G_BuildingStays(target)) {
         follow_building(ent, target);
         return;
     }
@@ -3787,7 +3801,7 @@ static umove_t follow_move_walk = { "walk", ai_follow_walk, NULL, CAbilityMove, 
 void order_follow_resume(edict_t *self) {
     edict_t *target;
 
-    if (!self || S_GoldMineWorkerIsInside(self) || (self->aiflags & AI_IMMOBILE)) {
+    if (!self || S_GoldMineWorkerIsInside(self) || G_UnitStandsFast(self)) {
         return;
     }
     target = self->orders->follow_target;
@@ -3817,7 +3831,7 @@ void order_follow_resume(edict_t *self) {
 }
 
 void order_follow(edict_t *self, edict_t *target) {
-    if (!self || (self->aiflags & AI_IMMOBILE) || S_GoldMineWorkerIsInside(self) ||
+    if (!self || G_UnitStandsFast(self) || S_GoldMineWorkerIsInside(self) ||
         !follow_target_is_valid(self, target)) {
         return;
     }
@@ -4122,7 +4136,7 @@ static void ai_move_walk(edict_t *ent) {
         ent->stand(ent);
         return;
     }
-    if (lost > 0 && distance <= lost) {
+    if ((lost > 0 && distance <= lost) || G_HeldOrderIsOver(ent)) {
         ent->stand(ent);
         return;
     }
@@ -4390,7 +4404,7 @@ bool S_UnitIsDisarmed(edict_t const *unit) {
 bool S_UnitCanTranslate(edict_t const *unit) {
     if (!unit) return false;
     if (S_ManaFlareActive(unit)) return false;
-    if ((unit->aiflags & AI_IMMOBILE) || S_UnitIsCycloned(unit) ||
+    if (G_UnitStandsFast(unit) || S_UnitIsCycloned(unit) ||
         unit_hasstatusstate(unit, WC3_STATUS_STATE_STUNNED) ||
         unit_hasstatusstate(unit, WC3_STATUS_STATE_ROOTED) || S_PurgeIsImmobilized(unit)) return false;
     return true;
@@ -4401,7 +4415,7 @@ bool S_UnitCanTranslate(edict_t const *unit) {
 void order_move(edict_t *self, edict_t *target) {
     if (S_GoldMineWorkerIsInside(self))
         return;
-    if ((self->aiflags & AI_IMMOBILE) || S_UnitIsCycloned(self) || unit_hasstatusstate(self, WC3_STATUS_STATE_ROOTED)
+    if (G_UnitStandsFast(self) || S_UnitIsCycloned(self) || unit_hasstatusstate(self, WC3_STATUS_STATE_ROOTED)
         || S_PurgeIsImmobilized(self))
         return;
     S_SpellCancelChannel(self);

@@ -1626,7 +1626,7 @@ bool G_FindBuildOnTarget(uint32_t building_id, vec2_t const *point, edict_t * *o
  * builder's own (IssueBuildOrderById false) and took it over one that walks. Cargo and a worker inside its site are
  * paused and hidden, and keep out of this. */
 bool G_BuildUnitCanDisplace(edict_t *builder, edict_t *ent) {
-    return builder && ent && ent->s.player == builder->s.player && !G_UnitIsStructure(ent) &&
+    return builder && ent && ent->s.player == builder->s.player && !G_BuildingStays(ent) &&
            ent->movetype != MOVETYPE_NONE && ent->collision > 0.0f &&
            !(G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) && !(ent->s.renderfx & RF_HIDDEN));
 }
@@ -1646,7 +1646,7 @@ static bool G_LiveUnitBlocksBuild(edict_t *builder, edict_t *build_on, box2_t co
         y = MAX(footprint->min.y, MIN(footprint->max.y, ent->s.origin2.y));
         vec2_t nearest = { x, y };
         if (Vector2_distance(&nearest, &ent->s.origin2) < ent->collision &&
-            !(units == PLACE_UNITS_OWN ? ent->s.player == builder->s.player && !G_UnitIsStructure(ent) :
+            !(units == PLACE_UNITS_OWN ? ent->s.player == builder->s.player && !G_BuildingStays(ent) :
               G_BuildUnitCanDisplace(builder, ent))) return true;
     }
     return false;
@@ -1737,8 +1737,8 @@ static void G_TeleportBuildingOccupants(edict_t *building, edict_t *excluded_uni
         if (ent == building || ent == excluded_unit || !ent->inuse ||
             !(ent->svflags & SVF_MONSTER) || (ent->svflags & SVF_DEADMONSTER) || M_IsDead(ent) ||
             G_IsDeferredFree(ent) || G_UnitHasFlag(ent, UNIT_FLAG_SCRIPT_HIDDEN) ||
-            /* Ground footprints do not overlap the independent air collision layer. */
-            !M_UnitsShareCollisionDomain(building, ent) ||
+            /* Ground footprints do not overlap the independent air collision layer. No building moves (#3245). */
+            G_BlocksByFootprint(ent) || !M_UnitsShareCollisionDomain(building, ent) ||
             ent->movetype == MOVETYPE_NONE || ent->collision <= 0.0f ||
             CM_DistanceToPathingFootprint(building, &ent->s.origin2) >= ent->collision)
             continue;

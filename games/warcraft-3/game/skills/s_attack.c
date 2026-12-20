@@ -27,6 +27,7 @@
 #include "../ai/bot_threat.h"
 #include "../core/g_event_order.h"
 #include "../units/death_timing.h"
+#include "../units/moving_building.h"
 
 void attack_walk(edict_t *ent);
 void attack_melee(edict_t *ent);
@@ -2185,15 +2186,15 @@ static float attack_target_distance(edict_t const *ent, edict_t const *target, v
     if (!ent || !target) return FLT_MAX;
     tcol = G_UnitIsStructure(target) ? G_UnitRowsCollision(target->data.UnitBalance, target->data.UnitData) : target->collision;
     circle = MAX(0.0f, Vector2_distance(&target->s.origin2, at) - edge - MAX(0.0f, tcol));
-    if ((G_UnitIsStructure(target) || G_IsDestructable(target)) && target->pathtex &&
-        (footprint = CM_DistanceToPathingFootprint(target, at)) < FLT_MAX) {
+    edict_t const *base = G_UnitIsStructure(target) ? G_FootprintOf(target) : G_IsDestructable(target) ? target : NULL;
+    if (base && base->pathtex && (footprint = CM_DistanceToPathingFootprint(base, at)) < FLT_MAX) {
         footprint = MAX(0.0f, footprint - edge);
         if (!G_UnitIsStructure(target)) return footprint;
         /* Even footprints extend one cell farther west and south. Measuring from the unit origin with
          * symmetric slack made it swing early on one corner and walk around the opposite one (#1940). */
         box2_t const box = G_FootprintBox(at, edge);
         vec2_t const center = Box2_center(&box);
-        if (CM_SquareGapToPathingFootprint(target, &center) <= box.max.x - center.x)
+        if (CM_SquareGapToPathingFootprint(base, &center) <= box.max.x - center.x)
             return MIN(footprint, circle);
     }
     return circle;
@@ -2315,7 +2316,7 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     if (target->targtype == TARG_WARD && target->data.UnitData && !target->data.UnitData->priority) return false;
     /* Immobile towers cannot chase, so auto-acquisition must require base range even while cooling down;
      * allowing RngBuff here re-acquired out-of-range targets only for ai_attack_walk to drop them (#2816). */
-    if ((attacker->aiflags & AI_IMMOBILE) && attack_target_out_of_range_for_mode(attacker, target, ATTACK_REACH_BASE))
+    if (G_UnitStandsFast(attacker) && attack_target_out_of_range_for_mode(attacker, target, ATTACK_REACH_BASE))
         return false;
     /* Fix (#3083): nobody picks a target inside its minimum range. 1.29.2's idle Mortar Team leaves the Footman beside
      * it alone and fires at the one 600 or 900 away, as it does on an attack-move and on patrol (attack-misfit.j,
@@ -2540,7 +2541,7 @@ static void ai_attack_walk(edict_t *ent) {
         /* Hold Position and movement-disabled structures cannot chase an
          * out-of-range target.  Finish the attack behavior instead of leaving
          * an immobile tower stuck forever in attack_walk. */
-        if (ent->orders->holding_position || (ent->aiflags & AI_IMMOBILE)) {
+        if (ent->orders->holding_position || G_UnitStandsFast(ent)) {
             attack_finish_after_combat(ent, ent->goalentity, "immobile_target_out_of_range");
             return;
         }
@@ -2796,7 +2797,7 @@ bool S_OrderAttack(edict_t *self, edict_t *target) {
         !S_AttackCanTarget(self, target))
         return false;
     /* Fix (#3025): 1.29.2's Guard Tower refused a unit and an item 900 away; ours took both and fired at neither. */
-    if ((self->aiflags & AI_IMMOBILE) && attack_target_out_of_range_for_mode(self, target, ATTACK_REACH_BASE)) return false;
+    if (G_UnitStandsFast(self) && attack_target_out_of_range_for_mode(self, target, ATTACK_REACH_BASE)) return false;
     S_SpellCancelChannel(self);
     self->orders->attackmove_waypoint = NULL;
     self->orders->patrol_a = self->orders->patrol_b = self->orders->patrol_target = NULL;
@@ -3181,7 +3182,7 @@ bool attack_menu_selecttarget(edict_t *ent, edict_t *target) {
 static void ai_attackmove_walk(edict_t *ent) {
     if (!ent || (ent->svflags & SVF_DEADMONSTER)) return;
     edict_t *wp = attackmove_ensure_waypoint(ent);
-    if (!wp) {
+    if (!wp || G_HeldOrderIsOver(ent)) {
         ent->orders->attackmove_waypoint = NULL;
         ent->stand(ent);
         return;

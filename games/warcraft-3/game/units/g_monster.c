@@ -15,6 +15,7 @@
 #include "units/acquisition.h"
 #include "units/corpse_decay.h"
 #include "units/death_timing.h"
+#include "units/moving_building.h"
 #include "units/script_clip.h"
 #include "units/unit_form.h"
 #include "world/unit_tint.h"
@@ -422,9 +423,6 @@ void G_RegisterGlobalSounds(void) {
     }
 }
 
-/* Unit data decides the persistent AI capabilities assigned at spawn. */
-uint32_t unit_spawn_aiflags(uint32_t class_id) { return G_UnitIsBuilding(class_id) ? AI_IMMOBILE : 0; }
-
 /* Apply static ability traits after ordinary collision and vulnerability state. */
 void G_ApplyUnitAbilityTraits(edict_t *ent) {
     if (!G_ActorHasSkill(ent, "Aloc")) return;
@@ -449,7 +447,7 @@ static void unit_spawn_base(edict_t *self, uint32_t previous_type) {
     UnitUI_t const *ui = self->data.UnitUI;
     cstring_t uber_splat = ui->groundTexture;
     self->s.flags |= EF_UNIT;
-    self->runtime.flags = (unit_spawn_aiflags(self->class_id) & AI_IMMOBILE) ? UNIT_BALANCE_BUILDING : 0;
+    self->runtime.flags = G_UnitIsBuilding(self->class_id) ? UNIT_BALANCE_BUILDING : 0;
     if (G_UnitIsBuilding(self->class_id)) self->s.flags |= EF_BUILDING;
     if (S_UnitTypeIsGoldMine(self->class_id)) self->s.flags |= EF_RESOURCE_SOURCE;
     if (S_UnitTypeReturnsGold(self->class_id)) self->s.flags |= EF_RESOURCE_RETURN;
@@ -508,15 +506,15 @@ static void unit_spawn_base(edict_t *self, uint32_t previous_type) {
     }
     self->svflags |= SVF_MONSTER;
     G_CreepGuardInit(self);
-    if (self->runtime.flags & UNIT_BALANCE_BUILDING) self->aiflags |= AI_IMMOBILE;
     /* Fix (#2939): a map's type with speed and an empty movement type walks, straight through terrain, buildings and
      * units, as 1.29.2's did (tools/parity/probes/no-movement-type.j). It was locked like a building. */
     S_MoveFreeWalker(self, previous_type);
     G_ActorRestoreSkill(self, BZ_AMOV); /* a morph's: 1.29.2's Bear Form moved again (remove-move-morph.j, #2939) */
     /* Fix (#2900): a type without base speed (wards, the Forgotten One's tentacle, maps' dummies) has no Move ability
      * in 1.29.2: it refuses moves and keeps its facing, whatever its turnRate (tools/parity/probes/no-move-units.j).
-     * Ours took the order and turned the whole ward to its target. */
-    if (b->speed <= 0.0f) self->aiflags |= AI_IMMOBILE;
+     * Ours took the order and turned the whole ward to its target.
+     * Fix (#3245): a building type with a speed has Move (moving-building.j). Every building was locked to its place. */
+    if (G_BuildingTypeStays(self)) self->aiflags |= AI_IMMOBILE;
     /* Cache the air/ground collision layer once. 1.29.2 matches movetp/umvt
      * case-insensitively ("Fly", "FLY"); exact strcmp left custom flyers
      * without AI_FLYING and marked them immobile (issue #2759). */
@@ -629,6 +627,7 @@ void G_SpawnUnitForm(edict_t *self, uint32_t previous_type) {
     G_RegisterCardCommands(self);
     /* Only buildings own a footprint pathing texture; a building-derived unit
      * with ubdg=0 keeps its base pathTex in UnitData but moves by collision. */
+    if (previous_type) G_DropFootprint(self);
     if ((self->runtime.flags & UNIT_BALANCE_BUILDING) &&
         (self->pathtex = M_LoadPathTex(self->data.UnitData->pathingTexture)))
         self->collision = get_unit_collision(self->pathtex);

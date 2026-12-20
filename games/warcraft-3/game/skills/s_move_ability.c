@@ -29,9 +29,10 @@ void S_MoveUnlock(edict_t *unit) {
     if (!G_ActorSkillRemoved(unit, BZ_AMOV)) unit->aiflags &= ~AI_IMMOBILE;
 }
 
-/* A type with a speed whose movement type a map emptied: terrain, buildings and units do not hold it, nor it them. */
+/* A type with a speed whose movement type a map emptied: terrain, buildings and units do not hold it, nor it them. A
+ * building type too: 1.29.2's Guard Tower with a speed walks out of its own footprint (#3245). */
 bool S_UnitWalksFreely(edict_t const *unit) {
-    return M_UnitMoveDisabled(unit) && !G_UnitIsStructure(unit) && unit->data.UnitBalance->speed > 0;
+    return M_UnitMoveDisabled(unit) && unit->data.UnitBalance->speed > 0;
 }
 
 /* At a spawn or a morph, on the unit's new rows. UNIT_FLAG_NO_PATHING is what SetUnitPathing(u, false) sets, which walks

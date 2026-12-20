@@ -4069,7 +4069,6 @@ bool M_UnitsShareCollisionDomain(edict_t const *, edict_t const *);
 bool M_UnitMoveDisabled(edict_t const *);
 bool M_IsDead(edict_t const *);
 void SP_SpawnUnit(edict_t *);
-uint32_t unit_spawn_aiflags(uint32_t);
 bool SP_TrainUnit(edict_t *, uint32_t);
 uint32_t G_ProductionQueueCount(edict_t *);
 bool G_ProductionQueueOverrun(edict_t const *producer, uint32_t steps); /* a walk past MAX_BUILD_QUEUE: logged */

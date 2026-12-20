@@ -353,8 +353,13 @@ static void build_publish_construct_start(edict_t *building) {
 }
 
 /* The client's terrain lacks baked buildings. The movement radius missed their corners and
- * the walkable no-build rim, so publish the live footprint in the existing snapshot dimensions. */
+ * the walkable no-build rim, so publish the live footprint in the existing snapshot dimensions.
+ * What a walking building left is drawn as a building's ground is, but the game counts no building there (#3245). */
 void S_BuildFootprint(edict_t const *building, entityState_t *state) {
+    if (building->think == left_footprint_think) {
+        state->flags |= EF_BUILDING;
+        if (building->owner->s.renderfx & RF_HIDDEN) state->renderfx |= RF_HIDDEN;
+    }
     if ((building->svflags & SVF_DEADMONSTER) || (state->renderfx & RF_HIDDEN) || entity_is_pathing_ignored(building)) {
         state->collision = 0;
         return;

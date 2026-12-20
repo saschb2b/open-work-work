@@ -11,6 +11,7 @@
 #include "script/jass_item_text.h"
 #include "script/region_walk.h"
 #include "units/hero_names.h"
+#include "units/moving_building.h"
 #include "skills/s_skills.h"
 #include "skills/s_hit_clock.h"
 #include "skills/s_move_crowd.h"
@@ -1423,7 +1424,7 @@ static bool G_RepositionBlocker(edict_t const *other) {
     if (other == unit) return false;
     item_t const *rec = G_ItemState(unit);
     if ((rec && other == rec->carrier) || IS_HOLLOW(other) || !M_UnitsShareCollisionDomain(other, unit)) return false;
-    if ((other->svflags & SVF_MONSTER) && (unit->svflags & SVF_MONSTER) && !G_UnitIsStructure(other)) {
+    if ((other->svflags & SVF_MONSTER) && (unit->svflags & SVF_MONSTER) && !G_BlocksByFootprint(other)) {
         if (!G_UnitSquaresOverlap(other, unit, reposition_point)) return false;
     } else {
         /* An item placed off a unit, or a unit off a structure's circle: not measured against 1.29.2 yet. */
@@ -1451,8 +1452,9 @@ bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
      * MeleeStartingUnitsNightElf puts the Tree of Life within 3.5 cells of the mine and entangles it from there;
      * the walking-unit search moved it off that spot (929 units from the mine at Lost Temple's north start), out of
      * the entangle range, and the mine stayed a plain one. Uproot clears EF_BUILDING, so a walking Ancient is
-     * still nudged. */
-    if (G_UnitIsStructure(unit)) return true;
+     * still nudged. So is a building on foot without a footprint: 1.29.2 made three on one point beside each other
+     * (moving-building-others.j, #3245). */
+    if (G_BlocksByFootprint(unit) || S_AncientIsRooted(unit)) return true;
     if (!CM_PointIsPathableForRadiusFlags(point, unit->collision, M_UnitStaticPathingFlags(unit))) return false;
     /* Three cells wider than the mover's circle: a unit links by its circle, and its square and the mover's each reach
      * up to a cell and a half past their circles (collision 16 on the far edge of its cell takes the cell below). */

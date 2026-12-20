@@ -86,7 +86,8 @@ walk (a rooted Ancient's sets its rally point).
 
 - `games/warcraft-3/game/skills/s_move_ability.c` owns Move: the removal, the uprooting and the walkers no movement type
   holds. Those get `UNIT_FLAG_NO_PATHING`, what `SetUnitPathing(u, false)` sets, and lose it with a morph.
-- `AI_IMMOBILE` means buildings, types without a base speed and units without Move. `overrides.removed` keeps the reason
+- `AI_IMMOBILE` means types without a base speed, rooted Ancients and units without Move. A building with a speed
+  [walks](moving-buildings.md). `overrides.removed` keeps the reason
   and is in the save, so the save layout is unchanged.
 - `unit_attack_type`, `G_UnitDefenseType` and `unit_turn_rate` (`units/g_monster.c`) read the fields at spawn. A slot
   without dice has `ATK_NONE`, which every weapon check already skips.

@@ -309,7 +309,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 166 saves that a unit shows a script's clip, and the clips queued behind it (native 306). */
 /* Browser version 167 saves whom a unit may be rescued by and when it looks next (native 307). */
 /* Browser version 168 keeps 21 ability levels per unit, not a Hero's five alone (native 308). */
-static uint32_t const save_version = 168;
+/* Browser version 169 saves what a walking building left on the ground (native 309). */
+static uint32_t const save_version = 169;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -554,7 +555,8 @@ static uint32_t const save_version = 168;
 /* Version 306 saves that a unit shows a script's clip, and the clips queued behind it (#3206). */
 /* Version 307 saves whom a unit may be rescued by and when it looks next (#3175). */
 /* Version 308 keeps 21 ability levels per unit, not a Hero's five alone (#3238). */
-static uint32_t const save_version = 308;
+/* Version 309 saves what a walking building left on the ground (#3245). */
+static uint32_t const save_version = 309;
 
 #endif
 
@@ -664,6 +666,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(mirror_image_think),
     SAVE_CFUNCTION(volcano_rock_launch),
     SAVE_CFUNCTION(volcano_rock_land_wait),
+    SAVE_CFUNCTION(left_footprint_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
@@ -3614,6 +3617,7 @@ bool ReadGame(cstring_t filename) {
      * destructables and structures can have different footprints (notably
      * a gate opened before saving). Rebuild once after every saved entity has
      * been rebound, rather than retaining the pre-load blocking cells. */
+    G_RestoreFootprints();
     CM_BakeStaticObstacles();
     /* The restored edicts replaced whatever markers the reloaded map had made; the next frame makes them anew from the
      * units, beside the remembered camps the save kept (#1197). */
