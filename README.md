@@ -15,6 +15,8 @@ from your own copy of the game, and stays fast with thousands of units on screen
   <img src="docs/images/v0.4.0/pr-215-roc-melee-start-after.jpg" width="49%" alt="A Human melee start with a Town Hall, five Peasants and a Gold Mine" />
 </p>
 
+**[Download the One More Game trailer](https://github.com/saschb2b/open-work-work/releases/download/v0.21.1/Open-Work-Work-One-More-Game-1080p.mp4)** (1080p MP4, 2:35, 283 MiB) · [English captions and chapter guide](docs/trailer.md)
+
 Open Work Work ships no game data: it reads the archives of a Warcraft III you own. It is not affiliated with
 Blizzard Entertainment. It started as a fork of [OpenRealm](https://github.com/corepunch/open-realm).
 

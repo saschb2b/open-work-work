@@ -31,6 +31,7 @@ theme:
 nav:
   - Download Open Work Work: https://saschb2b.github.io/open-work-work/download/
   - Documentation: index.md
+  - One More Game Trailer: trailer.md
   - Reading Map: reading-map.md
   - Launcher and First-Run Setup: first-run-setup.md
   - The Map Browser: map-browser.md
