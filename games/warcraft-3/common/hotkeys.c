@@ -312,6 +312,14 @@ uint32_t Hotkeys_Card(hotkeysUnit_t const *in, hotkeysCard_t card, hotkeysButton
         HK_AddList(in, Stb_IniCacheFind(in->data, in->unit, "Upgrade"), &hotkeys_keys[0], list, &count);
         HK_AddList(in, in->abilities, &hotkeys_keys[0], list, &count);
         HK_AddList(in, in->heroabil, &hotkeys_keys[0], list, &count);
+        /* Only an uprooted Ancient has Eat Tree, and then none of its lists: the rooted card's buttons go first. */
+        FOR_LOOP(i, in->building && count ? count - 1 : 0) {
+            hotkeysButton_t const eat = list[i];
+            if (strcmp(eat.section, "Aeat")) continue;
+            memmove(list + i, list + i + 1, sizeof(*list) * (count - 1 - i));
+            list[count - 1] = eat;
+            break;
+        }
     }
     FOR_LOOP(i, count) from[i] = (int8_t)HK_Cell(Hotkeys_Value(in->data, in->custom, list[i].section, list[i].keys->pos));
     CommandCard_Place(from, cells, count, card == HOTKEYS_CARD_COMMANDS ? 0 : 1u << (COMMAND_CARD_CELLS - 1));

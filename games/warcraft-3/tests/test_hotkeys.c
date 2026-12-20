@@ -136,6 +136,27 @@ TEST(hotkeys, a_producers_lists_take_their_cells_before_its_abilities) {
     Stb_IniCacheFree(&data);
 }
 
+/* An Ancient of War's clash in short: its research and Eat Tree name 0,2, and Uproot 3,2. The rooted card, which has no
+ * Eat Tree, shows research and Uproot in their own cells, so Eat Tree takes one that is left. */
+TEST(hotkeys, eat_tree_leaves_an_ancients_rooted_buttons_their_cells) {
+    static struct { cstring_t code; int32_t cell; } const want[] = {
+        { "R000", 8 }, { "R001", 9 }, { "R002", 10 }, { "Aro1", 11 }, { "Aeat", 7 },
+    };
+    stbIniCache_t data = th_load("[e000]\nResearches=R000,R001,R002\n"
+                                 "[R000]\nButtonpos=0,2\nHotkey=M\n[R001]\nButtonpos=1,2\nHotkey=G\n"
+                                 "[R002]\nButtonpos=2,2\nHotkey=P\n[Aeat]\nButtonpos=0,2\nHotkey=E\n"
+                                 "[Aro1]\nButtonpos=3,2\nHotkey=R\n");
+    hotkeysUnit_t const in = { .data = &data, .unit = "e000", .abilities = "Aeat,Aro1", .building = true };
+    hotkeysButton_t card[HOTKEYS_MAX_BUTTONS];
+    uint32_t const n = Hotkeys_Card(&in, HOTKEYS_CARD_COMMANDS, card);
+    T_EQ(n, 5u);
+    FOR_LOOP(i, MIN(n, 5u)) {
+        T_STREQ(card[i].section, want[i].code);
+        T_EQ(card[i].cell, want[i].cell);
+    }
+    Stb_IniCacheFree(&data);
+}
+
 /* A hero's learn card uses each hero ability's research keys. */
 TEST(hotkeys, a_heros_learn_card_uses_the_research_keys) {
     stbIniCache_t data = th_load(th_data);
