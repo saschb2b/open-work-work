@@ -6,7 +6,7 @@
  * walks into range. At an enemy it found itself it orders one only if that is a Hero and a camp mate stands by, so a
  * creep alone waits for the first hit (units/creep_camp.c). Which enemies a spell wants differs per spell. Measured in
  * docs/games/warcraft-3/creep-opening-spells.md (creep-opener.j). The engine asked for another creep attacking the same
- * unit, inside the spell's range, so a Shadow Priest beside a fighting camp seldom slept anybody.
+ * unit, inside the spell's range, so a Dark Troll High Priest beside a fighting camp seldom slept anybody.
  */
 #include "s_skills.h"
 #include "s_ai_cast.h"

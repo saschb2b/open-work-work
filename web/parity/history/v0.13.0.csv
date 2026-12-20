@@ -146,7 +146,7 @@ documented,area,behavior,source,issue,gap,merged,change,matched,proof
 2026-12-14,Gameplay,Script-enabled Black Arrow and Cold Arrows bonuses,I2264,2264,2026-12-14,,,2026-12-15,2561
 2026-12-14,Gameplay,Aura scaling of flat bonuses,I2265,2265,,2026-12-15,2666,,
 2026-12-14,Gameplay,Damage basis for reflected and cleaved hits,I2266,2266,2026-12-15,2026-12-15,2542,2026-12-15,2542
-2026-12-14,Gameplay,Shadow Priest automatic Sleep,I2267,2267,2026-12-14,,,,
+2026-12-14,Gameplay,Dark Troll High Priest automatic Sleep,I2267,2267,2026-12-14,2026-12-20,3256,2026-12-20,3256
 2026-12-14,Gameplay,Idle Sorceress first hit time,I2269,2269,2026-12-14,,,,
 2026-12-14,Gameplay,Dryad automatic Abolish at zero acquisition,I2270,2270,2026-12-14,2026-12-14,2344,2026-12-14,2344
 2026-12-14,Gameplay,Control Magic buff and expiry,I2271,2271,2026-12-14,2026-12-14,2311,2026-12-14,2311

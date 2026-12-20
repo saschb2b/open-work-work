@@ -1,0 +1,10 @@
+documented,area,behavior,source,issue,gap,merged,change,matched,proof
+2026-12-14,Computer players,Hits and calls that make a creep cast Sleep,I1684,1684,2026-12-20,2026-12-20,3256,2026-12-20,3256
+2026-12-20,Custom maps,Skills a custom Hero picks through Spell Books,I3238,3238,2026-12-20,2026-12-20,3241,2026-12-20,3241
+2026-12-20,Interface,Dead Heroes on a full command card,I3239,3239,2026-12-20,2026-12-20,3242,2026-12-20,3242
+2026-12-20,Custom maps,Hotkeys of a summoning house with older settings,I3244,3244,2026-12-20,2026-12-20,3248,,
+2026-12-20,Custom maps,Orders of a building type with a speed,I3245,3245,2026-12-20,2026-12-20,3253,2026-12-20,3253
+2026-12-20,Map scripts,Strength of an aura a script adds and levels,P3241,,2026-12-20,2026-12-20,3241,2026-12-20,3241
+2026-12-20,Interface,Aura icons of a building,P3242,,2026-12-20,2026-12-20,3242,2026-12-20,3242
+2026-12-20,Custom maps,Top speed of a type below the general minimum,P3253,,2026-12-20,2026-12-20,3253,2026-12-20,3253
+2026-12-20,Computer players,Creeps that answer a sighting or a hit,P3256,,2026-12-20,2026-12-20,3256,2026-12-20,3256
