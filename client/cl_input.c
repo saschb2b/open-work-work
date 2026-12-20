@@ -5474,4 +5474,5 @@ TEST(client_input, gamepad_right_stick_scrolls_menu_at_virtual_cursor) {
 #include "cl_gamepad_test.inc"
 #include "cl_gamepad_paddle_test.inc"
 #include "cl_gamepad_trackpads_test.inc"
+#include "cl_player_bindings_test.inc"
 #endif

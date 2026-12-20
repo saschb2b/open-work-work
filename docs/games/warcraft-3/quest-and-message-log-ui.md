@@ -388,8 +388,8 @@ command: the retail `(F10)` Menu label and the default key action now agree.
 The screenshot is on Print Screen (`bind PRINTSCREEN "screenshot"`, the client's `K_PRINTSCREEN`), as in 1.29.2.
 The shipped `games/warcraft-3/share/config.cfg` bound F12 to `screenshot` until
 [#1872](https://github.com/saschb2b/open-work-work/issues/1872), so F12 took a picture under a "Log (F12)" button
-(`client_input.f12_opens_the_log_and_print_screen_takes_the_screenshot`). A player's own `config.cfg` keeps the
-binds it saved.
+(`client_input.f12_opens_the_log_and_print_screen_takes_the_screenshot`). A player's own `config.cfg` from
+that time had the old bind in it and loses it at the next start ([player bindings](../../architecture/runtime.md#player-bindings)).
 The `menu` and `allies` command routes are present for mouse/key parity. The
 Menu route opens the separate modal Esc-menu window documented in
 [in-game-menu.md](in-game-menu.md); Allies rendering is implemented separately.

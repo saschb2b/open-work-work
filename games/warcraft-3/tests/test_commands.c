@@ -48,6 +48,10 @@ void Key_WriteBindings(FILE *file) {
     (void)file;
 }
 
+void Key_BeginConfigs(void) {}
+void Key_KeepDefaults(void) {}
+void Key_DropRetired(void) {}
+
 void Cmd_ForwardToServer(cstring_t text) {
     forwarded_count++;
     snprintf(last_forwarded, sizeof(last_forwarded), "%s", text ? text : "");
