@@ -93,6 +93,32 @@ TEST(hotkeys, tip_marks_the_new_key) {
     free(a), free(b);
 }
 
+/* Most level lists of the data have no quotes (99 of 1.29.2's tooltips: every hero ability, the upgrades): each level
+ * ends in the new key, not only the last; a comma inside quotes is text. */
+TEST(hotkeys, tip_marks_the_new_key_on_every_level_of_a_list_without_quotes) {
+    char *a = Hotkeys_Tip("|cffffcc00B|rlink - [|cffffcc00Level 1|r],|cffffcc00B|rlink - [|cffffcc00Level 2|r]", 'Q');
+    char *b = Hotkeys_Tip("\"Root, now\",Two", 'W');
+    T_STREQ(a, "Blink - [|cffffcc00Level 1|r] (|cffffcc00Q|r),Blink - [|cffffcc00Level 2|r] (|cffffcc00Q|r)");
+    T_STREQ(b, "\"Root, now (|cffffcc00W|r)\",Two (|cffffcc00W|r)");
+    free(a), free(b);
+}
+
+/* An upgrade's Name is a list too, one for each level: the page's notes name the first, not the whole list. */
+TEST(hotkeys, an_upgrade_is_named_after_its_first_level) {
+    stbIniCache_t data = th_load("[Rhme]\nName=Iron Forged Swords,Steel Forged Swords,Mithril Forged Swords\n"
+                                 "[Rhra]\nTip=Upgrade to Black |cffffcc00G|runpowder,Upgrade to Refined Gunpowder\n"
+                                 "[Rhan]\nName=\"Swords, of a kind\",\"Other\"\n");
+    hotkeysUnit_t const in = { .data = &data };
+    char name[64];
+    Hotkeys_Name(&in, "Rhme", name, sizeof(name));
+    T_STREQ(name, "Iron Forged Swords");
+    Hotkeys_Name(&in, "Rhra", name, sizeof(name));
+    T_STREQ(name, "Upgrade to Black Gunpowder");
+    Hotkeys_Name(&in, "Rhan", name, sizeof(name));
+    T_STREQ(name, "Swords, of a kind");
+    Stb_IniCacheFree(&data);
+}
+
 /* A worker's command card: the commands, then its abilities; Repair names Gather's cell and takes the next free one,
  * as on the game's card. Its build menu holds what it builds, beside the menu's Cancel. */
 TEST(hotkeys, a_units_cards_as_the_data_lays_them_out) {

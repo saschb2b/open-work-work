@@ -248,6 +248,18 @@ static void HK_QuickCastRow(hotkeysUnit_t const *unit) {
     HK_SetRow(HK_ROW_QUICK, items, b ? HK_QC_CHOICES : 0, b ? HK_QuickCastOf(unit, b) : 0, "quickcast");
 }
 
+/* A button's icon. An upgrade's Art is a list, one icon for each level, and the card shows the first; the whole list
+ * used to be taken as one file name, which drew the missing texture's pink square (#3243). The commands' Art is a
+ * war3skins.txt key (CommandMove), the others' a path. */
+static uint32_t HK_Icon(hotkeysUnit_t const *unit, hotkeysButton_t const *b) {
+    cstring_t const list = Hotkeys_Value(unit->data, unit->custom, b->section,
+                                         b->keys == &hotkeys_keys[2] ? "Researchart" : "Art");
+    PATHSTR art;
+    if (!list) return 0;
+    snprintf(art, sizeof(art), "%.*s", (int)strcspn(list, ","), list);
+    return UI_LoadTexture(art, !strchr(art, '\\'));
+}
+
 /* Every row from the data and the player's file, then the card. */
 static void HK_Refresh(void) {
     static char names[HK_MAX_UNITS + HOTKEYS_CARDS][64];
@@ -285,13 +297,11 @@ static void HK_Refresh(void) {
     FOR_LOOP(i, COMMAND_CARD_CELLS) if (hk.cells[i]) UI_SetHidden(hk.cells[i], true), UI_SetText(hk.keys[i], "%s", "");
     FOR_LOOP(i, hk.nbuttons) {
         hotkeysButton_t const *b = &hk.buttons[i];
-        cstring_t const art = Hotkeys_Value(unit.data, unit.custom, b->section, b->keys == &hotkeys_keys[2] ? "Researchart" : "Art");
         cstring_t const key = Hotkeys_Value(unit.data, unit.custom, b->section, b->keys->hotkey);
         bool const clash = Hotkeys_Conflict(&unit, hk.buttons, hk.nbuttons, i) >= 0;
         if (!hk.cells[b->cell]) continue;
         UI_SetHidden(hk.cells[b->cell], false);
-        /* The commands' Art is a war3skins.txt key (CommandMove), the others' a path. */
-        hk.cells[b->cell]->Texture.Image = art ? UI_LoadTexture(art, !strchr(art, '\\')) : 0;
+        hk.cells[b->cell]->Texture.Image = HK_Icon(&unit, b);
         UI_SetText(hk.keys[b->cell], "%s%c%s", clash ? "|cffff4040" : "", hk.chosen == (int32_t)i ? '?' : key ? *key : ' ',
                    clash ? "|r" : "");
         UI_SetHidden(hk.plates[b->cell], !key && hk.chosen != (int32_t)i); /* no empty dark square */

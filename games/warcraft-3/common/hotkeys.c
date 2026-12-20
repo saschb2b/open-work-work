@@ -130,20 +130,26 @@ cstring_t Hotkeys_Value(stbIniCache_t const *data, stbIniCache_t const *custom, 
 static bool HK_Pressable(cstring_t hotkey) { return hotkey && *hotkey && strcmp(hotkey, HOTKEYS_ESCAPE); }
 
 /* A tooltip with its new key: the data marks the old letter inside a word (Train |cffffcc00F|rootman), which loses
- * its colour, and each tooltip (each level's of a quoted list) ends in the new key, as the grid files players share
- * do. */
+ * its colour, and each tooltip (each level's of a comma list, whose texts may stand in quotes) ends in the new key, as
+ * the grid files players share do. A list without quotes, as the data writes the hero abilities' and upgrades', used
+ * to get the key at its end only, so every level but the last showed none. */
 char *Hotkeys_Tip(cstring_t tip, char key) {
     hotkeysText_t t = { 0 };
     size_t const mark = strlen(HOTKEYS_HIGHLIGHT);
-    bool const quoted = tip[0] == '"';
-    bool open = false;
+    bool quoted = tip[0] == '"', open = false; /* this level's text stands in quotes; p is inside them */
     for (cstring_t p = tip; *p; p++) {
         if (!strncasecmp(p, HOTKEYS_HIGHLIGHT, mark) && p[mark] && p[mark + 1] == '|' && (p[mark + 2] | 32) == 'r') {
             HK_Append(&t, "%c", p[mark]), p += mark + 2;
             continue;
         }
-        if (quoted && *p == '"' && open) HK_Append(&t, HOTKEYS_TIP_KEY, key);
-        if (*p == '"') open = !open;
+        if (quoted && *p == '"') {
+            if (open) HK_Append(&t, HOTKEYS_TIP_KEY, key);
+            open = !open;
+        }
+        if (!open && *p == ',') {
+            if (!quoted) HK_Append(&t, HOTKEYS_TIP_KEY, key);
+            quoted = p[1] == '"';
+        }
         HK_Append(&t, "%c", *p);
     }
     if (!quoted) HK_Append(&t, HOTKEYS_TIP_KEY, key);
@@ -261,20 +267,21 @@ char *Hotkeys_Bind(cstring_t text, stbIniCache_t const *data, cstring_t section,
 }
 
 /* A button's name for the page: its Name, else its tooltip without colour codes (the commands have only tooltips),
- * else its section. */
+ * else its section. An upgrade has one for each level, in quotes or not: the first, where the page's notes used to
+ * name the whole list of one without quotes. */
 void Hotkeys_Name(hotkeysUnit_t const *in, cstring_t section, string_t out, uint32_t size) {
     cstring_t const name = Stb_IniCacheFind(in->data, section, "Name");
-    cstring_t const tip = name ? NULL : Stb_IniCacheFind(in->data, section, "Tip");
+    cstring_t const tip = name ? NULL : Stb_IniCacheFind(in->data, section, "Tip"), text = name ? name : tip;
     uint32_t at = 0;
     if (!size) return;
-    if (!name && !tip) {
+    if (!text) {
         snprintf(out, size, "%s", section);
         return;
     }
-    for (cstring_t p = name ? name : tip; *p && at + 1 < size; p++) {
+    for (cstring_t p = text; *p && at + 1 < size; p++) {
         if (p[0] == '|' && (p[1] | 32) == 'c' && strlen(p) >= 10) p += 9;
         else if (p[0] == '|' && (p[1] | 32) == 'r') p++;
-        else if (*p == '"' && p != (name ? name : tip)) break;
+        else if (*p == '"' ? p != text : *p == ',' && *text != '"') break; /* the first level's ends here */
         else if (*p != '"') out[at++] = *p;
     }
     out[at] = '\0';

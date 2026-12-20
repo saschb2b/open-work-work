@@ -164,6 +164,19 @@ TEST(menu_hotkeys, grid_writes_the_file_and_shows_the_card) {
     mhk_close(&saved);
 }
 
+/* An upgrade's Art is a list, one icon for each level (Strength of the Wild on the Hunter's Hall): the button shows the
+ * first, where the whole list as one file name was a pink square (#3243). The player's file stands in for the data. */
+TEST(menu_hotkeys, a_button_with_an_icon_for_each_level_shows_the_first) {
+    menuImport_t const saved = mi;
+    frameDef_t const *cell;
+    mhk_open("[Ahar]\nArt=Icons\\LevelOne.blp,Icons\\LevelTwo.blp,Icons\\LevelThree.blp\n", "1");
+    mhk_peasant();
+    cell = UI_FindFrame("HotkeysCell4");
+    T_ASSERT(cell && !cell->hidden);
+    if (cell) T_STREQ(UI_TextureName(cell->Texture.Image), "Icons\\LevelOne.blp");
+    mhk_close(&saved);
+}
+
 /* A player's own CustomKeys.txt is kept as CustomKeys.bak.txt before Grid replaces it, and the page says so. */
 TEST(menu_hotkeys, grid_keeps_the_players_own_file) {
     menuImport_t const saved = mi;
