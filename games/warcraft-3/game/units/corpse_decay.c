@@ -31,6 +31,7 @@ static void hero_become_revivable(edict_t *self) {
     revival_t *revival = G_AddRevival(self);
     revival->awaiting = true;
     revival->reviving = false;
+    G_TakeReviveSlot(self);
     self->s.renderfx |= RF_HIDDEN;
     G_PublishEvent(self, EVENT_PLAYER_HERO_REVIVABLE);
     G_PublishEvent(self, EVENT_UNIT_HERO_REVIVABLE);

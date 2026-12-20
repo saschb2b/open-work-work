@@ -118,6 +118,24 @@ TEST(hotkeys, a_units_cards_as_the_data_lays_them_out) {
     Stb_IniCacheFree(&data);
 }
 
+/* A producer's buttons on one cell: its research keeps it, then what it trains, its upgrade and last its ability, as on
+ * the game's card (#3239). The ability used to come first. */
+TEST(hotkeys, a_producers_lists_take_their_cells_before_its_abilities) {
+    static cstring_t const want[] = { "R000", "h001", "h002", "A000" };
+    stbIniCache_t data = th_load("[h000]\nTrains=h001\nResearches=R000\nUpgrade=h002\n"
+                                 "[R000]\nButtonpos=0,0\nHotkey=A\n[h001]\nButtonpos=0,0\nHotkey=B\n"
+                                 "[h002]\nButtonpos=0,0\nHotkey=C\n[A000]\nButtonpos=0,0\nHotkey=D\n");
+    hotkeysUnit_t const in = { .data = &data, .unit = "h000", .abilities = "A000", .building = true };
+    hotkeysButton_t card[HOTKEYS_MAX_BUTTONS];
+    uint32_t const n = Hotkeys_Card(&in, HOTKEYS_CARD_COMMANDS, card);
+    T_EQ(n, 4u);
+    FOR_LOOP(i, MIN(n, 4u)) {
+        T_STREQ(card[i].section, want[i]);
+        T_EQ(card[i].cell, (int32_t)i);
+    }
+    Stb_IniCacheFree(&data);
+}
+
 /* A hero's learn card uses each hero ability's research keys. */
 TEST(hotkeys, a_heros_learn_card_uses_the_research_keys) {
     stbIniCache_t data = th_load(th_data);

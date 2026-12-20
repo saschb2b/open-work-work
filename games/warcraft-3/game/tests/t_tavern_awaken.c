@@ -339,6 +339,35 @@ TEST(wc3_tavern_awaken, needs_a_customer_and_leaves_an_altars_revival_alone) {
     awa_restore(f);
 }
 
+/* 1.29.2 prints the Hero's level on the button while a customer stands by, and nothing on the greyed one (#3239). */
+TEST(wc3_tavern_awaken, button_shows_the_heros_level_to_a_customer) {
+    awaFix_t f = awa_install(awa_misc_stock, &awa_tavern_abilities);
+    edict_t *hero = awa_dead_hero(AWA_HERO, 0, 5);
+    gameCommandButton_t const *button = awa_button(&f, hero);
+
+    T_ASSERT(button && button->number == 5);
+    f.patron->s.origin2.x = 1600; /* outside Ane2's radius */
+    gi.LinkEntity(f.patron);
+    button = awa_button(&f, hero);
+    T_ASSERT(button && button->disabled && button->number == 0);
+    awa_restore(f);
+}
+
+/* A dead Hero keeps its cell when one before it is awakened, as 1.29.2's Tavern leaves the gap open (#3239). The
+ * buttons closed up to the first free cells. */
+TEST(wc3_tavern_awaken, button_keeps_its_cell_after_another_hero_lives) {
+    awaFix_t f = awa_install(awa_misc_stock, &awa_tavern_abilities);
+    edict_t *first = awa_dead_hero(AWA_HERO, 0, 1), *second = awa_dead_hero(AWA_HERO, 0, 1);
+    gameCommandButton_t const *button = awa_button(&f, second);
+
+    T_ASSERT(button && button->x == 1 && button->y == 0);
+    awa_click(&f, first);
+    T_ASSERT(!M_IsDead(first));
+    button = awa_button(&f, second);
+    T_ASSERT(button && button->x == 1 && button->y == 0);
+    awa_restore(f);
+}
+
 /* Non-stock keys on a non-stock price (400 gold, 90 lumber, 120 starting mana). Level 2 is under every cap:
  * 400 * (0.5 + 0.25) = 300 and 90 * (0.3 + 0.1) = 36. At level 4 AwakenMaxFactor holds gold at 400 * 1.2 = 480
  * (500 without it) and HeroMaxAwakenCostLumber holds lumber at 50 (54 without it). The hero returns with a quarter
