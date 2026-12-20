@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 309 (browser 169) saves the edict a [building that walked off](moving-buildings.md#what-stays-where-it-was-made)
+left its footprint to (`left_footprint_think`) (#3245). A load also reads every building's footprint again from its type.
+No save held them, so a loaded game's buildings blocked nobody. Regression: `wc3_moving_building.footprints_round_trip`.
+
 Version 308 (browser 168) keeps 21 [ability levels](spell-book.md#the-levels-of-a-units-abilities) per unit
 (`unitState_t.ranks`), a Hero's five skills and one for each ability a script added (#3238). Regression:
 `wc3_hero_picks.a_save_keeps_the_levels`.

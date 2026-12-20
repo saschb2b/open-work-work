@@ -3,6 +3,7 @@
 #define S_MOVE_ABILITY_H
 
 #include "../g_local.h"
+#include "../units/moving_building.h"
 
 #define BZ_AMOV MAKEFOURCC('A','m','o','v') // ability id; Move, held through the type's speed, removable by script (s_move_ability.c)
 

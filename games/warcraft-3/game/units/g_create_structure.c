@@ -4,6 +4,7 @@
  * (both call WC3_SnapBuildPoint, build_grid.h) but does not walk the rings; this is the script path.
  */
 #include "g_local.h"
+#include "units/moving_building.h"
 
 #define CREATE_CELL WC3_BUILD_CELL // world units, 32; one pathing cell, one path-texture texel, the ring walk's step
 #define CREATE_BLOCKERS 4 // entities; bounded broad-phase results, any hit rejects the spot
@@ -25,7 +26,7 @@ static box2_t create_footprint; /* the footprint G_CreatedStructureBlocker tests
 static bool G_CreatedStructureBlocker(edict_t const *ent) {
     vec2_t const near = { MAX(create_footprint.min.x, MIN(create_footprint.max.x, ent->s.origin2.x)),
                           MAX(create_footprint.min.y, MIN(create_footprint.max.y, ent->s.origin2.y)) };
-    if (!(ent->svflags & SVF_MONSTER) || IS_HOLLOW(ent) || ent->collision <= 0.0f || G_UnitIsStructure(ent) ||
+    if (!(ent->svflags & SVF_MONSTER) || IS_HOLLOW(ent) || ent->collision <= 0.0f || G_BlocksByFootprint(ent) ||
         (ent->runtime.flags & UNIT_BALANCE_NO_BUILD_BLOCK) || !M_UnitDynamicPathingFlags(ent, CM_PATHING_UNWALKABLE))
         return false;
     return Vector2_distance(&near, &ent->s.origin2) < ent->collision;

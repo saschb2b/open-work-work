@@ -139,10 +139,8 @@ un-updated sibling column (`wc3_w3u_dual_table.*`). Measured in retail 1.29.2 (#
 allow it without baking a static footprint (`G_SpawnUnitForm` loads `pathtex` only for buildings), still snaps `CreateUnit` to
 the build grid whenever `pathTex` remains non-empty, and still allows construction when listed in a builder's `Builds` (`ubui`,
 firing `EVENT_PLAYER_UNIT_CONSTRUCT_START` with `IsUnitType(..., UNIT_TYPE_STRUCTURE) == false`). Setting `ulpy=300` on an
-Archer (`earc`, stock `launchY=62`) shortened 450-range missile impact time from 1285 ms to 960 ms in 1.29.2. Note: in 1.29.2 a
-unit-derived structure (`hfoo` with `ubdg=1` keeping `spd=270`, `movetp="foot"`) can still walk unless immobilized by `spd=0`,
-`movetp="_"`, or Root; Open Work Work currently still sets `AI_IMMOBILE` at spawn on `G_UnitIsBuilding` types for rooted
-Ancient compatibility.
+Archer (`earc`, stock `launchY=62`) shortened 450-range missile impact time from 1285 ms to 960 ms in 1.29.2. The other way
+round, a type with `ubdg=1` that has a speed [walks](games/warcraft-3/moving-buildings.md).
 
 Ability object edits from `war3map.w3a` land in `MAPINFO.originalAbilities` / `userCreatedAbilities` (w3a modifications include
 the level + data-pointer ints that w3u omits). `G_SetMapAbilityOverrides` builds `AbilityData_t` rows, and `G_AbilityData` checks

@@ -1,0 +1,52 @@
+wait 2
+console s1; wait 1.2; move 900 200; wait 0.3; shot card1
+console s2; wait 1.2; move 900 200; wait 0.3; shot card2
+console s3; wait 1.2; move 900 200; wait 0.3; shot card3
+console s4; wait 1.2; move 900 200; wait 0.3; shot card4
+console s5; wait 1.2; move 900 200; wait 0.3; shot card5
+console s6; wait 1.2; move 900 200; wait 0.3; shot card6
+console s7; wait 1.2; move 900 200; wait 0.3; shot card7
+console s8; wait 1.2; move 900 200; wait 0.3; shot card8
+console s11; wait 0.8
+click 512 305; wait 0.5; shot grave-sel
+rclick 700 305; wait 1.5; shot grave-walk
+key s; wait 0.5
+key m; wait 0.2; click 512 200; wait 1
+key p; wait 0.2; click 420 300; wait 1
+key h; wait 0.5
+key a; wait 0.2; click 600 400; wait 1
+key s; wait 0.5
+console s12; wait 0.8
+click 512 305; wait 0.5; shot foot-sel
+rclick 700 305; wait 1.5; shot foot-walk
+key s; wait 0.5
+key m; wait 0.2; click 512 200; wait 1
+key p; wait 0.2; click 420 300; wait 1
+key h; wait 0.5
+key a; wait 0.2; click 600 400; wait 1
+key s; wait 0.5
+console s13; wait 0.8
+click 512 305; wait 0.5; shot tower-sel
+rclick 700 305; wait 1.5; shot tower-walk
+key s; wait 0.5
+key m; wait 0.2; click 512 200; wait 1
+key p; wait 0.2; click 420 300; wait 1
+key h; wait 0.5
+key a; wait 0.2; click 600 400; wait 1
+key s; wait 0.5
+console s14; wait 0.8
+click 512 305; wait 0.5; shot barracks-sel
+rclick 700 305; wait 1.5; shot barracks-walk
+key s; wait 0.5
+key m; wait 0.2; click 512 200; wait 1
+key p; wait 0.2; click 420 300; wait 1
+key h; wait 0.5
+key a; wait 0.2; click 600 400; wait 1
+key s; wait 0.5
+console s21; wait 0.8; shot mix
+drag 250 130 820 470; wait 0.5; shot mix-box
+drag 250 130 430 470; wait 0.5; shot mix-left
+key ctrl+1; wait 0.3
+drag 560 130 820 470; wait 0.5
+key ctrl+2; wait 0.3; key 1; wait 0.5; rclick 512 305; wait 1.5; shot mix-group
+key 2; wait 0.5

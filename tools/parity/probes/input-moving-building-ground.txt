@@ -1,0 +1,8 @@
+wait 2
+console s31; wait 4.5; shot walked
+console s32; wait 1.5; shot put
+console s33; wait 4.5; shot walked2
+console s34; wait 1; shot killed1; wait 5; shot killed6
+console s35; wait 2; shot seen
+console s36; wait 2; shot fogged
+console s37; wait 2; shot fog-walk; wait 4; shot fog-walked

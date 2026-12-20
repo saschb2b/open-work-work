@@ -11,6 +11,7 @@
 #include "units/hero_death.h"
 #include "units/hero_level.h"
 #include "units/hero_morph.h"
+#include "units/moving_building.h"
 #include "units/point_order.h"
 #include "units/script_order.h"
 #include "units/stock.h"
@@ -1178,7 +1179,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
     /* Attack Ground is an artillery firing order, not movement. Keep the exact
      * clicked point and allow immobile artillery to accept it. */
     if (!strcmp(order, "attackground")) return S_OrderAttackGround(self, point);
-    if (self->aiflags & AI_IMMOBILE) return false;
+    if (G_UnitStandsFast(self)) return false;
     bool const walk = !strcmp(order, "smart") || !strcmp(order, "move");
     if (walk && (!S_UnitCanTranslate(self) || !G_CutChannelForOrder(self))) return false;
     if (S_OrderAttacks(order) && S_UnitPolymorphed(self)) return false;
@@ -1399,10 +1400,9 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
             return accepted;
         }
     }
-    if ((self->aiflags & AI_IMMOBILE) && strcmp(order, "attackground")) return false;
+    if (G_UnitStandsFast(self) && strcmp(order, "attackground")) return false;
     if (strcmp(order, "smart") && strcmp(order, "move") && !S_OrderAttacks(order) &&
-        strcmp(order, "patrol") &&
-        strcmp(order, "attackground")) return false;
+        strcmp(order, "patrol") && strcmp(order, "attackground")) return false;
 
     /* Fix (#1474): a move given during a morph's hold was carried out at once. 1.29.2 issued a move, smart, attack-move
      * and patrol given then only on the frame of the morph's ENDCAST, the morph's order current until then

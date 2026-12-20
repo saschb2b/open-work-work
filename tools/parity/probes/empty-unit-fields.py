@@ -20,8 +20,8 @@ import oww  # noqa: E402
 
 
 def types(text: str) -> list[tuple[str, str, str]]:
-    """The (id, stock unit, edit) of each custom type."""
-    return [(code, *name.split(".", 1)) for code, name in re.findall(r"call \w+_Type\('(\w{4})', \"([^\"]*)\"\)", text)
+    """The (id, stock unit, edit) of each custom type; a path's \\\\ is JASS's way to write one backslash."""
+    return [(code, *name.replace("\\\\", "\\").split(".", 1)) for code, name in re.findall(r"call \w+_Type\('(\w{4})', \"([^\"]*)\"\)", text)
             if "." in name]
 
 

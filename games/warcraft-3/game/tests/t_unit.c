@@ -731,7 +731,9 @@ TEST(wc3_unit, stand_clears_no_ubersplat_flag) {
 }
 
 TEST(wc3_unit, spawned_building_is_immobile) {
-    T_ASSERT(unit_spawn_aiflags(MAKEFOURCC('h','b','a','r')) & AI_IMMOBILE);
+    reset_test_entities();
+    edict_t *ent = SP_SpawnAtLocation(MAKEFOURCC('h','b','a','r'), 0, &MAKE(vec2_t, 0, 0));
+    T_ASSERT(ent->aiflags & AI_IMMOBILE);
 }
 
 TEST(wc3_unit, spawned_building_carries_renderer_building_flag) {
@@ -739,7 +741,9 @@ TEST(wc3_unit, spawned_building_carries_renderer_building_flag) {
 }
 
 TEST(wc3_unit, spawned_mobile_unit_is_not_immobile) {
-    T_ASSERT(!(unit_spawn_aiflags(MAKEFOURCC('h','p','e','a')) & AI_IMMOBILE));
+    reset_test_entities();
+    edict_t *ent = SP_SpawnAtLocation(MAKEFOURCC('h','p','e','a'), 0, &MAKE(vec2_t, 0, 0));
+    T_ASSERT(!(ent->aiflags & AI_IMMOBILE));
 }
 
 /* -----------------------------------------------------------------------
@@ -1126,7 +1130,7 @@ TEST(wc3_unit, follow_stop_range_uses_misc_data_not_acquisition_range) {
     UnitBalance_t row = *target->data.UnitBalance;
     row.collision = 72.0f;
     target->data.UnitBalance = &row, target->collision = 64.0f;
-    target->s.flags |= EF_BUILDING;
+    target->s.flags |= EF_BUILDING, target->aiflags |= AI_IMMOBILE;
     T_FEQ(G_FollowStopRange(follower, target), 104.0f, 0.001f);
     target->data.UnitBalance = G_UnitBalance(target->class_id);
 
@@ -1150,7 +1154,7 @@ TEST(wc3_unit, smart_at_a_building_is_over_beside_its_footprint) {
     G_InitUnitOrders(building);
     building->svflags |= SVF_MONSTER;
     follower->s.player = building->s.player = 0;
-    building->s.flags |= EF_BUILDING;
+    building->s.flags |= EF_BUILDING, building->aiflags |= AI_IMMOBILE;
     building->collision = 128.0f;
 
     pathtex = gi.MemAlloc(pathtex_size);
