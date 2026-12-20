@@ -160,6 +160,17 @@ struct jass_program {
 #define BZ_JASS_STACK_PAGE 64u
 #define BZ_JASS_STACK_LIMIT (1u << 18)
 #define BZ_JASS_HANDLE_ID_BUCKETS 256 // buckets; keeps each return-bug id lookup to a short list; used by handle_ids
+#define BZ_JASS_LANE_OBJECT_IDS 8 // objects one per-player native call numbers alike in every lane; used by jassLaneIds_t
+
+/* The numbers the first player's run of a per-player native call gave the objects it made. Every machine runs the call
+ * once and numbers what it makes from the same count, so each later player's run gives its objects of the same type
+ * the same numbers in the same order (#2897). Lives on the C stack of the call; the root points at it, never saved. */
+typedef struct {
+    cstring_t type[BZ_JASS_LANE_OBJECT_IDS];
+    uint32_t id[BZ_JASS_LANE_OBJECT_IDS];
+    uint32_t count; /* numbered by the first lane that ran */
+    uint32_t next;  /* the next one this lane's run reuses */
+} jassLaneIds_t;
 
 /* A code function the engine evaluates on its caller's state (jass_evaluatecode: a trigger condition, a unit or force
  * filter, an AI callback) and what it puts back there: when the function returns, and from jass_rterror when a
@@ -209,6 +220,7 @@ struct jass_s {
     jmp_buf *sync_rterror_jmp; /* active synchronous error boundary on C stack; NULL outside synchronous calls */
     jassfilterframe_t *filters; /* root only: the evaluations running now, innermost first; never saved */
     uint32_t next_handle_id;
+    jassLaneIds_t *lane_ids; /* root only: the per-player native call running now; NULL otherwise, never saved */
     /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
     jassVar_t *handle_ids;

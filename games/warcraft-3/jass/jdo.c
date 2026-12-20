@@ -991,6 +991,7 @@ void jass_rterror(jass_t *j, cstring_t message) {
     jmp_buf *boundary;
     jass_setruntimeerror(root, message);
     root->calling_native = NULL, root->calling_function = NULL; /* the longjmp below skips the calls' own restore */
+    root->lane_ids = NULL; /* and a per-player call's, whose numbers live on the stack it unwinds */
     /* No active coroutine boundary — abort process (parser-path fallback). */
     if (!(boundary = jass_errorboundary(root))) abort();
     /* It skips the evaluations' own restore too: put their callers' states back, innermost first, so each state ends
@@ -2079,6 +2080,20 @@ uint32_t jass_pushnullhandle(jass_t *j, cstring_t type) {
     return jass_pushhandle(j, 0, type);
 }
 
+/* A VM-owned object's public number. A later lane of a per-player native call reuses the number its first lane gave
+ * the object of that type made in the same order, as every machine numbers its own from the same count. */
+static uint32_t jass_newownedid(jass_t *j, cstring_t type) {
+    jassLaneIds_t *const lanes = jass_root(j)->lane_ids;
+    if (lanes && type && lanes->next < lanes->count && !strcmp(lanes->type[lanes->next], type))
+        return lanes->id[lanes->next++];
+    uint32_t const id = jass_host.NewOwnedObjectId ? jass_host.NewOwnedObjectId(j, type) : 0;
+    if (lanes && type && id && lanes->count < BZ_JASS_LANE_OBJECT_IDS) {
+        lanes->type[lanes->count] = type, lanes->id[lanes->count] = id;
+        lanes->next = ++lanes->count;
+    }
+    return id;
+}
+
 handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type) {
     handle_t data = size ? jass_alloc(size) : NULL;
     jass_pushhandle(j, data, type);
@@ -2086,7 +2101,7 @@ handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type) {
         jassVar_t *var = jass_topvalue(j);
         var->ref->size = size;
         var->ref->id = ++jass_root(j)->next_handle_id;
-        if (jass_host.NewOwnedObjectId) var->ref->script_id = jass_host.NewOwnedObjectId(j, type);
+        var->ref->script_id = jass_newownedid(j, type);
     }
     return data;
 }
@@ -2541,11 +2556,13 @@ static bool jass_hasperplayerargs(jass_t *j, uint32_t args) {
 /* A native given a per-player argument runs once per player, in that player's context with that player's
  * arguments, as each machine runs it, and answers per player. One that answers nothing was called to change
  * something; unless a per-player argument names the player it is for, that may be one shared object (a multiboard
- * title), which keeps the last player's value where retail keeps one per machine. */
+ * title), which keeps the last player's value where retail keeps one per machine. Objects it makes take one set of
+ * numbers, the same in every lane (jassLaneIds_t). */
 static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
     uint32_t const base = j->num_stack - args - 1;
     player_t *const previous = currentplayer;
     jassVar_t built = { 0 };
+    jassLaneIds_t ids = { 0 }, *const outer = jass_root(j)->lane_ids;
     bool addressed = false;
     FOR_LOOP(i, args) {
         jassVar_t const *arg = jass_slot(j, base + 1 + i);
@@ -2554,11 +2571,13 @@ static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
     FOR_LOOP(k, BZ_JASS_LANES) {
         if (!jass_enterlane(k)) continue;
         FOR_LOOP(i, args + 1) jass_pushvalue(j, jass_slot(j, base + i));
+        jass_root(j)->lane_ids = &ids, ids.next = 0;
         uint32_t const count = jass_call(j, args);
         if (!count) continue;
         jass_poplane(j, &built, k);
         jass_discard(j, count - 1);
     }
+    jass_root(j)->lane_ids = outer;
     currentplayer = previous;
     jass_discard(j, args + 1);
     if (built.lanes) return jass_pushlanes(j, &built);
@@ -2570,17 +2589,22 @@ static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
 
 /* A native that presents to one machine (camera, interface, user control, transmissions), called in the shared
  * context, is run by every machine: run it once in each player's context, where it presents to that player's client,
- * and gather a query's answers per player. The native reads its arguments from its own frame, which stays put. */
+ * and gather a query's answers per player. The native reads its arguments from its own frame, which stays put. Its
+ * objects, one per lane (GetCameraTargetPositionLoc), take one set of numbers as in jass_callperplayer. */
 uint32_t jass_eachplayer(jass_t *j, jassCFunction_t native) {
     player_t *const previous = currentplayer;
     jassVar_t built = { 0 };
+    jassLaneIds_t ids = { 0 }, *const outer = jass_root(j)->lane_ids;
     FOR_LOOP(k, BZ_JASS_LANES) {
         uint32_t count;
         /* A host without players would leave the shared context in place, and the native would call back here. */
-        if (!(currentplayer = jass_getplayerbyindex(k)) || !(count = native(j))) continue;
+        if (!(currentplayer = jass_getplayerbyindex(k))) continue;
+        jass_root(j)->lane_ids = &ids, ids.next = 0;
+        if (!(count = native(j))) continue;
         jass_poplane(j, &built, k);
         jass_discard(j, count - 1);
     }
+    jass_root(j)->lane_ids = outer;
     currentplayer = previous;
     return built.lanes ? jass_pushlanes(j, &built) : 0;
 }
