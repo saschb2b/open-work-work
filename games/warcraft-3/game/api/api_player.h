@@ -1,4 +1,5 @@
 #include "player/player_state.h"
+#include "player/script_selection.h"
 #include "session/tournament_score.h"
 #include "script/player_state_events.h"
 #include "units/food.h"
@@ -852,53 +853,15 @@ uint32_t SetBlightLoc(jass_t *j) {
     return 0;
 }
 
-/* Fix (#2789): no-op SelectUnit/ClearSelection calls (e.g. deselecting a wave unit not in the
- * player's selection) used to set selection_dirty -> G_SyncClientSelection -> Get_Commands_f,
- * closing open Build/Hero Skills submenus and placement mode. Only dirty changed clients. */
-static void JassMarkSelectionChanged(uint32_t changed) {
-    if (!changed) return;
-    FOR_LOOP(i, game.max_clients)
-        if (G_ClientSelectionMask(&game.clients[i]) & changed) game.clients[i].selection_dirty = true;
-}
-
 uint32_t ClearSelection(jass_t *j) {
-    uint32_t changed = 0;
-    FOR_LOOP(i, globals.num_edicts) {
-        uint32_t const old = g_edicts[i].selected;
-        if (currentplayer) {
-            /* Selection is a per-player bitmask; clear only this player's bits, every machine's of it (g_views.c). */
-            g_edicts[i].selected &= ~G_PlayerSelectionMask(PLAYER_NUM(currentplayer));
-        } else {
-            g_edicts[i].selected = 0;
-        }
-        changed |= old ^ g_edicts[i].selected;
-    }
-    JassMarkSelectionChanged(changed);
+    (void)j;
+    G_ScriptClearSelection(currentplayer);
     return 0;
 }
 uint32_t SelectUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     bool flag = jass_checkboolean(j, 2);
-    uint32_t old;
-    if (!whichUnit) {
-        return 0;
-    }
-    old = whichUnit->selected;
-    if (flag) {
-        if (currentplayer) {
-            whichUnit->selected |= G_PlayerSelectionMask(PLAYER_NUM(currentplayer)); /* on every machine of it */
-        } else {
-            whichUnit->selected = -1;
-        }
-    } else {
-        if (currentplayer) {
-            /* SelectUnit(false) must preserve every other player's selection bit. */
-            whichUnit->selected &= ~G_PlayerSelectionMask(PLAYER_NUM(currentplayer));
-        } else {
-            whichUnit->selected = 0;
-        }
-    }
-    JassMarkSelectionChanged(old ^ whichUnit->selected);
+    if (whichUnit) G_ScriptSelectUnit(currentplayer, whichUnit, flag);
     return 0;
 }
 /* Scales the owner's Hero revive time (G_HeroReviveTime); 1 is the authored time. */

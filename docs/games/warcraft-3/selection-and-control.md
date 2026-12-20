@@ -113,6 +113,21 @@ that remain selected. This event path is
 required by campaign tutorial triggers such as Prologue02's `G1_SelectPeon`
 sequence before later Peon-training stages can become active.
 
+`SelectUnit` and `ClearSelection` raise the same events (#3200,
+`player/script_selection.c`). 1.29.2 ran `SelectUnit(u, true)` twice,
+`SelectUnit(u, false)`, `SelectUnit(u, true)` and `ClearSelection()` in one
+script and raised selected, selected, deselected, selected, deselected after it
+(the `silent-events.j` probe on the `fix/undefend-events` branch). Like a click, `SelectUnit(u, true)`
+raises `SELECTED` for a unit selected already. Ours raises a deselection only
+for a unit that was selected, and only for a player with a machine (a connected
+client): a slot nobody plays has no selection. Tests:
+`wc3_script_selection_events.*`.
+
+Still different: 1.29.2's events came about 0.17 s after the script, a network
+turn, where ours run in the next event pass. Not measured: a unit of another
+player, `SelectUnit(u, false)` on a unit that is not selected, and whose
+player the events name with several machines.
+
 `wc3_quest_debug 1` additionally prints `WC3_QUEST_SELECT` lines for the
 authoritative selected/deselected transitions, including player, entity number,
 and unit rawcode.

@@ -12,6 +12,7 @@
 #include "player/smart_tree.h"
 #include "player/click_target.h"
 #include "player/widget_selection.h"
+#include "player/script_selection.h"
 #include "skills/rally_click.h"
 #include "skills/s_skills.h"
 #include "skills/train_group.h"
@@ -191,18 +192,6 @@ static bool G_SelectionListContains(edict_t *const *selection, uint32_t count, e
         if (selection[i] == ent) return true;
     }
     return false;
-}
-
-/* A player-unit selection event belongs to the player who selected, not to the unit's owner: hero-pick maps register
- * Player(0)'s selection trigger and click heroes that a neutral slot owns. The unit-scoped event keeps the owner. */
-static void G_PublishSelectionEvent(gameClient_t *client, edict_t *ent, bool selected) {
-    gameEvent_t *evt = G_PublishEvent(ent, selected ? EVENT_PLAYER_UNIT_SELECTED : EVENT_PLAYER_UNIT_DESELECTED);
-    if (WC3_TUTORIAL_DEBUG_ENABLED())
-        fprintf(stderr, "WC3_QUEST_SELECT publish event=%s player=%u unit=%u id=%.4s\n",
-                selected ? "SELECTED" : "DESELECTED", (unsigned)client->ps.number, (unsigned)ent->s.number,
-                (cstring_t)&ent->class_id);
-    if (evt) evt->player = client->ps.number + 1;
-    G_PublishEvent(ent, selected ? EVENT_UNIT_SELECTED : EVENT_UNIT_DESELECTED);
 }
 
 static void G_PublishSelectionDelta(gameClient_t *client, selectionDelta_t const *delta) {
