@@ -137,7 +137,9 @@ heroes a neutral slot owns). See
 call applies to every **connected local client view**, not to unused map-player
 slots. When JASS is executing under a local-player context, only that connected
 client view is changed. Disconnected placeholder clients must never acquire
-selection bits or generate selection events.
+selection bits or generate selection events. Each connected client's change
+raises its selection events, as in 1.29.2
+([selection events](selection-and-control.md#jass-selection-events)).
 
 ## Attacked events
 
