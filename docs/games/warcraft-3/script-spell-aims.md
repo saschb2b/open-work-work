@@ -39,6 +39,7 @@ for each unit.
 | The Acolyte's Sacrifice (`Alam`), Spirit of Vengeance (`Avng`) | No script order at all, as [Raise Dead](raise-dead.md#script-orders) |
 | Breath of Frost (`ACbf`) | Answers `breathoffrost`, not the `breathoffire` of its profile |
 | The Rune of Shielding's spell (`ANse`) | Answers `spellshieldaoe` (852572) |
+| Dark Portal (`ANdp`) | Answers `darkportal` (852229), which its profile does not name; the troops step out at the point ([#3154](https://github.com/saschb2b/open-work-work/issues/3154), `summon-spots.j`) |
 
 ## The engine
 
@@ -58,6 +59,9 @@ left its order current after it was over.
 - The commands that need a target (`attack`, `move`, `patrol`, `repair`, `harvest` and others) answer true without one
   in 1.29.2, fire the event and stop the unit. Here they answer false.
 - The arrows' target orders (`poisonarrowstarg`, `flamingarrowstarg`) on a melee unit that was given the ability.
+- Other spells whose profile names no `Order` and that no row of the order table owns answer no string order, though
+  the table names one: Rain of Chaos (`ANrc`, `rainofchaos`), Finger of Death (`ANfd`, `fingerofdeath`, #3177) and
+  more. Their retail orders are not measured yet ([#3261](https://github.com/saschb2b/open-work-work/issues/3261)).
 - Force of Nature with no tree near answers true and fires CHANNEL, FINISH and ENDCAST. Here it answers false.
 
 ## How it was measured

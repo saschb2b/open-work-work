@@ -159,6 +159,8 @@ TEST(wc3_script_spell_aims, a_point_spell_at_a_widget_is_a_point_order) {
     T_EQ(ssa_self_case("AHfs", "flamestrike"), 'p');
     /* ANse has no profile order; 1.29.2 takes 852572 in every form and the engine took none. */
     T_EQ(ssa_case("ANse", "spellshieldaoe", 0, NULL), 'p');
+    /* ANdp has no profile order either; 1.29.2 casts it on "darkportal" (#3154, summon-spots.j). */
+    T_EQ(ssa_case("ANdp", "darkportal", 0, NULL), 'p');
 }
 
 /* Shockwave takes units and points: a unit of its list is the target, any other widget gives its place. */

@@ -30,7 +30,8 @@
  * unit (#1741, unit-buff-timers-3.j). Kaboom! (Asds) is bound to its three: its profile names the cast alone, and
  * 1.29.2 switched the autocast on for "selfdestructon" (#2915, kaboom-targets.j). Breath of Frost (ACbf) is bound to
  * "breathoffrost": its profile names "breathoffire", which 1.29.2 refuses for it. The Rune of Shielding's spell (ANse)
- * is bound to "spellshieldaoe", its id: its profile names no Order (#3065, spell-order-targets.j). A name
+ * is bound to "spellshieldaoe", its id: its profile names no Order (#3065, spell-order-targets.j). Dark Portal (ANdp)
+ * is bound to "darkportal": its profile names no Order, and 1.29.2 cast it on that (#3154, summon-spots.j). A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -228,7 +229,7 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "sleep", 852227, MAKEFOURCC('A','U','s','l') },
     { "darkconversion", 852228, MAKEFOURCC('S','N','d','c') },
     { "darkconversion", 852228, MAKEFOURCC('A','N','d','c') },
-    { "darkportal", 852229, 0 },
+    { "darkportal", 852229, MAKEFOURCC('A','N','d','p') },
     { "fingerofdeath", 852230, 0 },
     { "firebolt", 852231, MAKEFOURCC('A','N','f','b') },
     { "inferno", 852232, 0 },
