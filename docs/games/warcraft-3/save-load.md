@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 308 (browser 168) keeps 21 [ability levels](spell-book.md#the-levels-of-a-units-abilities) per unit
+(`unitState_t.ranks`), a Hero's five skills and one for each ability a script added (#3238). Regression:
+`wc3_hero_picks.a_save_keeps_the_levels`.
+
 Version 307 (browser 167) saves the mark of a [rescuable unit](rescue.md), its range and the moment of its next look
 (`rescue_t`) (#3175). Regression: `wc3_unit_rescue.half_a_second_after_the_mark_also_across_a_save`.
 

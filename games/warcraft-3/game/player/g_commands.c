@@ -4,6 +4,7 @@
 
 #include "g_local.h"
 #include "hud/command_card_refresh.h"
+#include "units/ability_ranks.h"
 #include "units/construction_finish.h"
 #include "units/stock.h"
 #include "g_minimap_markers.h"
@@ -1944,7 +1945,7 @@ CLIENTCOMMAND(Hero) {
     gameClient_t *client = clent ? clent->client : NULL;
     edict_t *hero;
     char hero_number[16];
-    uint32_t max_level, spent_points = 0, expected_points;
+    uint32_t max_level, expected_points;
     float value;
 
     if (!G_CheatsEnabled()) {
@@ -2053,8 +2054,7 @@ CLIENTCOMMAND(Hero) {
 
     max_level = G_MaxHeroLevel();
     G_HeroSetXP(hero, G_HeroXPForLevel(max_level));
-    FOR_LOOP(i, hero->unit_state ? MAX_HERO_ABILITIES : 0) spent_points += hero->unit_state->ranks[i].level;
-    expected_points = max_level > spent_points ? max_level - spent_points : 0;
+    expected_points = max_level - MIN(max_level, G_HeroSpentPoints(hero));
     if (hero->unit_state->hero.skillpoints < expected_points) {
         G_HeroModifySkillPoints(hero, (int32_t)(expected_points - hero->unit_state->hero.skillpoints));
     }

@@ -2,6 +2,7 @@
 #include "skills/s_skills.h"
 #include "skills/s_channel_end.h"
 #include "script/construction_events.h"
+#include "units/ability_ranks.h"
 #include "units/bare_order.h"
 #include "units/construction_finish.h"
 #include "units/corpse_decay.h"
@@ -588,7 +589,7 @@ static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code
         heroability_t const *hero_ability = unit->unit_state->ranks + i;
         uint32_t code = hero_ability->level ? S_EngineeringResolve(unit, hero_ability->code) : 0;
         abilityitem_t item;
-        if (!code || G_AbilityCode(code) != base_code) continue;
+        if (!code || G_AbilityCode(code) != base_code || S_SpellBookHoldsRank(unit, hero_ability->code)) continue;
         item = S_AbilityItem(code);
         if (item.ability && (item.ability->flags & AB_SPELL)) return code;
     }
@@ -2796,7 +2797,7 @@ static uint32_t G_HeroSkillLevel(edict_t const *ent, uint32_t abilcode) {
 }
 
 void G_HeroInitializeProgression(edict_t *ent) {
-    uint32_t spent_points = 0;
+    uint32_t spent_points;
 
     if (!ent) {
         return;
@@ -2805,9 +2806,7 @@ void G_HeroInitializeProgression(edict_t *ent) {
     if (ent->unit_state->hero.level == 0) {
         ent->unit_state->hero.level = 1;
     }
-    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
-        spent_points += ent->unit_state->ranks[i].level;
-    }
+    spent_points = G_HeroSpentPoints(ent);
     if (!ent->unit_state->hero.skillpoints && ent->unit_state->hero.level > spent_points) {
         ent->unit_state->hero.skillpoints = ent->unit_state->hero.level - spent_points;
     }
@@ -2941,19 +2940,15 @@ uint32_t G_UnitSetAbilityLevel(edict_t *ent, uint32_t abilcode, int32_t level) {
     memcpy(id, &slot_code, 4);
     if (!G_ActorHasSkill(ent, id) && !S_EngineeringOwnsContained(ent, slot_code) &&
         !S_SpellBookOwnsContained(ent, slot_code)) return 0;
-    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
-        heroability_t *ha = ent->unit_state->ranks + i;
-        if (ha->level == 0) {
-            ha->code = slot_code;
-            ha->level = (uint32_t)level;
-            if (S_IsSpellBook(slot_code)) S_SpellBookOnLevelChanged(ent, slot_code, ha->level);
-            if (S_EngineeringIsContainerOrUpgrade(abilcode) || S_EngineeringIsContainerOrUpgrade(slot_code))
-                S_EngineeringOnChanged(ent);
-            S_AuraProviderOwnershipChanged(ent);
-            return ha->level;
-        }
-    }
-    return 0;
+    heroability_t *ha = G_FreeAbilityRank(ent, slot_code);
+    if (!ha) return 0;
+    ha->code = slot_code;
+    ha->level = (uint32_t)level;
+    if (S_IsSpellBook(slot_code)) S_SpellBookOnLevelChanged(ent, slot_code, ha->level);
+    if (S_EngineeringIsContainerOrUpgrade(abilcode) || S_EngineeringIsContainerOrUpgrade(slot_code))
+        S_EngineeringOnChanged(ent);
+    S_AuraProviderOwnershipChanged(ent);
+    return ha->level;
 }
 
 void unit_learnability(edict_t *ent, uint32_t abilcode) {
@@ -2963,15 +2958,11 @@ void unit_learnability(edict_t *ent, uint32_t abilcode) {
         S_AuraProviderOwnershipChanged(ent);
         return;
     }
-    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
-        heroability_t *ha = ent->unit_state->ranks + i;
-        if (ha->level == 0) {
-            ha->level = 1;
-            ha->code = abilcode;
-            S_AuraProviderOwnershipChanged(ent);
-            return;
-        }
-    }
+    heroability_t *ha = G_FreeAbilityRank(ent, abilcode);
+    if (!ha) return;
+    ha->level = 1;
+    ha->code = abilcode;
+    S_AuraProviderOwnershipChanged(ent);
 }
 
 static uint32_t G_HeroAbilityLevelSkip(void) {

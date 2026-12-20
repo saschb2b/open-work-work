@@ -1,6 +1,7 @@
 #include "s_skills.h"
 #include "skills/s_hero_aura.h"
 #include "skills/s_timed_aura.h"
+#include "units/ability_ranks.h"
 
 #define ID_ITEM_INVIS MAKEFOURCC('A', 'I', 'v', 'i')
 #define ID_CRITICAL_STRIKE MAKEFOURCC('A', 'O', 'c', 'r')
@@ -174,7 +175,8 @@ static bool aura_alias_matches_base(uint32_t alias, uint32_t base_code) {
 
 /* Shared owned-alias resolver: actual rawcode plus actual rank for base_code,
  * across native abilList, runtime-added abilities (honoring removals) and
- * ranked hero slots, via the authored code mapping. */
+ * ranked hero slots, via the authored code mapping. Fix (#3238): an ability of the type or of a script counted as
+ * level 1 whatever SetUnitAbilityLevel had set, so Custom Hero Line War's 200% armour aura gave 125%. */
 abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code) {
     abilityAliasRef_t result = {0};
     char alias_name[5] = {0};
@@ -184,10 +186,11 @@ abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code) {
             uint32_t alias = 0;
             if (strlen(token) != 4 || !G_ActorHasSkill(ent, token)) continue;
             memcpy(&alias, token, sizeof(alias));
+            uint32_t const raw = alias;
             alias = S_EngineeringResolve(ent, alias);
             if (aura_alias_matches_base(alias, base_code)) {
                 result.alias = alias;
-                result.level = 1;
+                result.level = G_AbilityRank(ent, raw);
                 return result;
             }
         }
@@ -201,7 +204,7 @@ abilityAliasRef_t S_ResolveAbilityAlias(edict_t *ent, uint32_t base_code) {
         alias = S_EngineeringResolve(ent, raw);
         if (aura_alias_matches_base(alias, base_code)) {
             result.alias = alias;
-            result.level = 1;
+            result.level = G_AbilityRank(ent, raw);
             return result;
         }
     }
@@ -340,6 +343,7 @@ static void aura_resolve_owned_abilities_uncached(edict_t *ent, auraAbilityRef_t
             uint32_t alias = 0, mask;
             if (strlen(token) != 4) continue;
             memcpy(&alias, token, sizeof(alias));
+            uint32_t const raw = alias;
             alias = S_EngineeringResolve(ent, alias);
             mask = aura_owned_family_mask(alias);
             if (!mask) continue;
@@ -347,7 +351,7 @@ static void aura_resolve_owned_abilities_uncached(edict_t *ent, auraAbilityRef_t
             test_aura_ownership_checks++;
 #endif
             if (G_ActorHasSkill(ent, token))
-                aura_record_owned_alias(resolved, alias, 1, mask);
+                aura_record_owned_alias(resolved, alias, G_AbilityRank(ent, raw), mask);
         }
     }
     FOR_LOOP(i, (ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)) {
@@ -362,7 +366,7 @@ static void aura_resolve_owned_abilities_uncached(edict_t *ent, auraAbilityRef_t
         test_aura_ownership_checks++;
 #endif
         if (G_ActorHasSkill(ent, alias_name))
-            aura_record_owned_alias(resolved, alias, 1, mask);
+            aura_record_owned_alias(resolved, alias, G_AbilityRank(ent, raw), mask);
     }
     /* Item-owned aura abilities require physical inventory state. Most map
      * units have no inventory component; skip the inventory ability/data
@@ -471,10 +475,11 @@ static auraAbilityRef_t unit_ability_with_proc(edict_t *ent, abilityProc_t proc)
             abilityitem_t item;
             if (strlen(token) != 4 || !G_ActorHasSkill(ent, token)) continue;
             memcpy(&alias, token, sizeof(alias));
+            uint32_t const raw = alias;
             alias = S_EngineeringResolve(ent, alias);
             item = S_AbilityItem(alias);
             if (item.ability && item.ability->proc == proc) {
-                result.alias = alias; result.level = 1; return result;
+                result.alias = alias; result.level = G_AbilityRank(ent, raw); return result;
             }
         }
     }
@@ -488,7 +493,7 @@ static auraAbilityRef_t unit_ability_with_proc(edict_t *ent, abilityProc_t proc)
         alias = S_EngineeringResolve(ent, raw);
         item = S_AbilityItem(alias);
         if (item.ability && item.ability->proc == proc) {
-            result.alias = alias; result.level = 1; return result;
+            result.alias = alias; result.level = G_AbilityRank(ent, raw); return result;
         }
     }
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {

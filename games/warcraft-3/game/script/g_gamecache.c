@@ -301,7 +301,7 @@ static bool G_GameCacheWriteUnit(FILE *f, gameCacheUnit_t const *unit) {
         !G_GameCacheWriteU32(f, (uint32_t)unit->hero.perm_intel)) {
         return false;
     }
-    FOR_LOOP(i, MAX_HERO_ABILITIES) {
+    FOR_LOOP(i, GAMECACHE_ABILITIES) {
         if (!G_GameCacheWriteU32(f, unit->abilities[i].code) ||
             !G_GameCacheWriteU32(f, unit->abilities[i].level)) {
             return false;
@@ -345,7 +345,7 @@ static bool G_GameCacheReadUnit(FILE *f, gameCacheUnit_t *unit, uint32_t version
         return false;
     }
     unit->hero.suspend_xp = suspend_xp != 0;
-    FOR_LOOP(i, MAX_HERO_ABILITIES) {
+    FOR_LOOP(i, GAMECACHE_ABILITIES) {
         if (!G_GameCacheReadU32(f, &unit->abilities[i].code) ||
             !G_GameCacheReadU32(f, &unit->abilities[i].level)) {
             return false;
@@ -656,6 +656,17 @@ bool G_GameCacheStoreString(gameCache_t *cache, cstring_t mission, cstring_t key
     return true;
 }
 
+/* The file holds five levels (GAMECACHE_ABILITIES), so a Hero's own skills go before those a script set. */
+static void G_GameCacheStoreRanks(gameCacheUnit_t *saved, edict_t const *unit) {
+    uint32_t count = 0;
+    FOR_LOOP(pass, 2) FOR_LOOP(i, MAX_HERO_ABILITIES) {
+        heroability_t const *rank = unit->unit_state->ranks + i;
+        if (!rank->level || G_HeroHasCandidateSkill(unit, rank->code) != !pass) continue;
+        if (count < GAMECACHE_ABILITIES) saved->abilities[count++] = *rank;
+        else fprintf(stderr, "Game cache: the level of '%.4s' is not stored\n", (cstring_t)&rank->code);
+    }
+}
+
 bool G_GameCacheStoreUnit(gameCache_t *cache, cstring_t mission, cstring_t key, edict_t const *unit) {
     gameCacheEntry_t *entry;
     gameCacheUnit_t *saved;
@@ -667,7 +678,7 @@ bool G_GameCacheStoreUnit(gameCache_t *cache, cstring_t mission, cstring_t key, 
     memset(saved, 0, sizeof(*saved));
     saved->class_id = unit->class_id;
     saved->hero = unit->unit_state->hero;
-    memcpy(saved->abilities, unit->unit_state->ranks, sizeof(saved->abilities));
+    G_GameCacheStoreRanks(saved, unit);
     saved->health = unit->health;
     saved->mana = unit->mana;
     saved->unit_color = unit->unit_color;
@@ -724,7 +735,8 @@ edict_t *G_GameCacheRestoreUnit(gameCache_t const *cache, cstring_t mission, cst
         G_HeroApplyLevel(unit, saved->hero.level);
     }
     unit->unit_state->hero = saved->hero;
-    memcpy(unit->unit_state->ranks, saved->abilities, sizeof(unit->unit_state->ranks));
+    memset(unit->unit_state->ranks, 0, sizeof(unit->unit_state->ranks));
+    memcpy(unit->unit_state->ranks, saved->abilities, sizeof(saved->abilities));
     S_AuraProviderOwnershipChanged(unit);
     G_RecomputeHeroStats(unit);
     unit->health = saved->health;

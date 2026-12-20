@@ -102,7 +102,7 @@ typedef struct {
 typedef enum { ITEM_REACH_DROP, ITEM_REACH_GIVE, ITEM_REACH_PICKUP, ITEM_REACH_PAWN, ITEM_REACH_COUNT } itemReach_t;
 #define MAX_SHOP_STOCK 24 // entries; exceeds Blizzard.j's default 11 item slots; bounds persisted shop merchandise
 #define MAX_CARGO 10 // passenger references, enough for Sch5's ten seats in both archives (#2433)
-#define MAX_HERO_ABILITIES 5 // Three standard skills, ultimate, and the Hero Attribute Bonus ability.
+#define MAX_HERO_ABILITIES 21 // slots; one unit's ability levels: a Hero's 5 skills and one per MAX_ABILITIES a script set (#3238)
 #define MAX_ABILITIES 16 // slots; extra ability codes granted or stripped at runtime
 #define MAX_UNIT_COOLDOWNS 16 // independent per-unit ability cooldown records; does not consume buff/status capacity
 #define MAX_UNIT_COOLDOWN_SETS 8 // per-unit cooldown and cost overrides; ranks a map retunes on one unit (F-Day: one)
