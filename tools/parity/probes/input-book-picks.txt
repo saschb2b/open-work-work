@@ -1,0 +1,14 @@
+# The script of input-book-picks.j at 1024x768.
+wait 2
+move 500 300
+console s1; wait 2
+console s2; wait 2
+console s3; wait 2; shot s3
+console s4; wait 2; shot s4
+console s5; wait 2; shot s5
+console s6; wait 2; shot s6
+console s7; wait 2; shot s7
+console s8; wait 2; shot s8
+console s9; wait 1.5; click 990 678; wait 1; shot s9; key escape; wait 0.5
+console s10; wait 2; shot s10
+console s11; wait 2; shot s11

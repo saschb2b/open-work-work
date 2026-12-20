@@ -7,6 +7,7 @@
  * weapon's hits, Defend them and a script's attacks, the bracers only spells, the shield nothing. They multiply.
  */
 #include "s_skills.h"
+#include "units/ability_ranks.h"
 
 #define ID_DEFEND_PASSIVE MAKEFOURCC('A','I','d','d') // rawcode; base of Aegr and of the Arcanite Shield's ability
 #define ID_DEFEND MAKEFOURCC('A','d','e','f') // rawcode; Defend, a status of that code while it is up
@@ -28,13 +29,20 @@ static float taken_by_passives(edict_t *unit, uint32_t atk) {
     float share = 1.0f;
     if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
         PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment) {
-            if (strlen(token) == 4 && G_ActorHasSkill(unit, token)) share *= taken_passive(unit, FS_SLKKey(token), 1, atk);
+            uint32_t const code = strlen(token) == 4 && G_ActorHasSkill(unit, token) ? FS_SLKKey(token) : 0;
+            share *= taken_passive(unit, code, G_AbilityRank(unit, code), atk);
         }
     }
-    FOR_LOOP(i, ARRAY_COUNT(unit->unit_state->overrides.added))
-        share *= taken_passive(unit, unit->unit_state->overrides.added[i], 1, atk);
-    FOR_LOOP(i, MAX_HERO_ABILITIES)
-        share *= taken_passive(unit, unit->unit_state->ranks[i].code, unit->unit_state->ranks[i].level, atk);
+    FOR_LOOP(i, ARRAY_COUNT(unit->unit_state->overrides.added)) {
+        uint32_t const code = unit->unit_state->overrides.added[i];
+        share *= taken_passive(unit, code, G_AbilityRank(unit, code), atk);
+    }
+    /* Fix (#3238): an ability counted above, whose level a script had set, counted here a second time. */
+    FOR_LOOP(i, MAX_HERO_ABILITIES) {
+        heroability_t const *rank = unit->unit_state->ranks + i;
+        if (rank->level && !G_ActorHasSkill(unit, GetClassName(rank->code)))
+            share *= taken_passive(unit, rank->code, rank->level, atk);
+    }
     if (!G_InventoryCanUseItems(unit)) return share;
     FOR_LOOP(slot, G_InventoryCapacity(unit)) {
         edict_t *item = G_InventoryItem(unit, slot);

@@ -1101,6 +1101,7 @@ cstring_t S_SpellBookOrder(edict_t const *unit, uint32_t book_code);
 uint32_t S_SpellBookCollectContained(edict_t const *unit, uint32_t *codes, uint32_t capacity);
 bool S_SpellBookOwnsContained(edict_t const *unit, uint32_t abilcode);
 uint32_t S_SpellBookAbilityLevel(edict_t const *unit, uint32_t abilcode);
+bool S_SpellBookHoldsRank(edict_t const *unit, uint32_t code);
 void S_SpellBookOnLevelChanged(edict_t *unit, uint32_t book_code, uint32_t new_level);
 bool S_SpellBookRemoveContained(edict_t *unit, uint32_t child_code);
 void S_SpellBookOnSpellCooldown(edict_t *caster, uint32_t spell_code, float duration);
