@@ -1,0 +1,45 @@
+Open Work Work | Warcraft III with Online Play, Classic Custom Maps and Campaign Co-op
+
+Host an online match or join one from the Internet Games list. No account needed. And if your connection drops forty minutes in, your friends can keep fighting while you rejoin.
+
+Open Work Work is a free, open-source engine for Warcraft III. Take command of 24 units at once, fill two teams of twelve on a custom map, or share an army with a friend in the campaign over LAN.
+
+Still have your old Maps folder? Play the custom maps you grew up with. Look for your copy on disk or download a map from EpicWar in the game.
+
+Get Open Work Work
+https://github.com/saschb2b/open-work-work/releases/latest
+
+You’ll need your own Warcraft III Legacy 1.29.2 files. No game data is included. This is an unofficial fan project, independent of Blizzard Entertainment.
+
+00:00 Work, work | One army, two commanders
+00:14 Classic and enhanced lighting, shadows and water
+00:29 Widescreen, mine workers, controllers and Quick Cast
+00:46 From 12 to 24 units, online multiplayer and 12v12
+00:57 Cross-platform LAN and Rejoin
+01:07 Custom maps | Legion TD Mega, BattleShips Pro, DotA Allstars and Footman Frenzy
+01:25 Map editor preview, live observers and Cinema
+01:37 Tournament view
+01:48 Eight players, one replay
+02:06 Two thousand units and the final charge
+02:24 One more game
+
+A few things to try in your next game
+
+• Open Internet Games from the Battle.net button, find a match by map or host, or create your own. Missing maps can download from the host when you join.
+• In a LAN campaign, each player gets a camera and selection. Share the army and advance to the next mission together.
+• Hold LT or L2 in free cursor mode for command shortcuts. On the keyboard, set Quick Cast separately for each ability.
+• Select up to 24 units you control, twice the classic 12. The 12-unit setting is still available.
+• On maps built for 24 players, you can fill all 24 slots, as in Warcraft III 1.29.
+• If a guest disconnects, the host holds their slot for ten minutes. Rejoin works in LAN and internet games while the host is still running.
+• Search for a custom map by name or author, even with a typo. You can also drag a map onto the menu.
+• Join a LAN match as Projector. Cinema follows the action. In Tournament view, choose a player’s vision and compare production, armies and gold. Hosts can delay the feed for spectators who join late.
+• Every LAN player keeps a replay. Press Tab to cycle through players, including computer opponents, and V to change vision.
+
+Captured in Open Work Work at 1080p. The 4K edition is upscaled. The Internet Games browser shows sample lobbies. The 12v12 montage shows both teams from a staged LAN lobby with a host and 23 computer players. The Rejoin scene shows a staged LAN connection loss with the wait and loading cut for time. The eight-view montage combines separate perspectives from one replay. The large battle includes the 2,000-unit benchmark and custom encounters staged for this trailer. The map editor is a preview.
+
+Thanks to the Warcraft III mapmakers who gave us so many reasons to play one more game. The custom map montage combines separate in-engine captures of Legion TD Mega 3.44, BattleShips PRO 1.187, DotA v6.78c and Footman Frenzy v5.0 AI. We staged the matches for filming. Support varies by map and version, and some scripted features are still in development.
+
+Original trailer score — War Drums (Extended)
+Warcraft III voices, effects and artwork © Blizzard Entertainment
+Built on the work of OpenRealm and the Open Work Work contributors
+https://github.com/saschb2b/open-work-work

@@ -1,0 +1,91 @@
+;FFMETADATA1
+[CHAPTER]
+TIMEBASE=1/1000
+START=0
+END=7200
+title=Work, work
+[CHAPTER]
+TIMEBASE=1/1000
+START=7200
+END=14400
+title=One army, two commanders
+[CHAPTER]
+TIMEBASE=1/1000
+START=14400
+END=28800
+title=Classic and enhanced • Lighting, shadows and water
+[CHAPTER]
+TIMEBASE=1/1000
+START=28800
+END=36000
+title=Widescreen and mine workers
+[CHAPTER]
+TIMEBASE=1/1000
+START=36000
+END=46800
+title=Controller shortcuts and Quick Cast
+[CHAPTER]
+TIMEBASE=1/1000
+START=46800
+END=50400
+title=Unit selection • From 12 to 24
+[CHAPTER]
+TIMEBASE=1/1000
+START=50400
+END=54000
+title=Online multiplayer • Host or join without an account
+[CHAPTER]
+TIMEBASE=1/1000
+START=54000
+END=57600
+title=Custom games • 12 vs 12
+[CHAPTER]
+TIMEBASE=1/1000
+START=57600
+END=66600
+title=Cross-platform LAN and Rejoin
+[CHAPTER]
+TIMEBASE=1/1000
+START=66600
+END=73800
+title=Find and download custom maps
+[CHAPTER]
+TIMEBASE=1/1000
+START=73800
+END=84600
+title=Legion TD Mega, BattleShips Pro, DotA Allstars and Footman Frenzy
+[CHAPTER]
+TIMEBASE=1/1000
+START=84600
+END=88200
+title=Map editor preview
+[CHAPTER]
+TIMEBASE=1/1000
+START=88200
+END=97200
+title=Live observers and Cinema
+[CHAPTER]
+TIMEBASE=1/1000
+START=97200
+END=108000
+title=Tournament view
+[CHAPTER]
+TIMEBASE=1/1000
+START=108000
+END=120600
+title=Eight players, one replay
+[CHAPTER]
+TIMEBASE=1/1000
+START=120600
+END=126000
+title=Rewind and change speed
+[CHAPTER]
+TIMEBASE=1/1000
+START=126000
+END=144000
+title=Two thousand units
+[CHAPTER]
+TIMEBASE=1/1000
+START=144000
+END=154800
+title=One more game
