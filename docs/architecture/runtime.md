@@ -137,6 +137,24 @@ bind ALT+MOUSE1 "+pan"
 
 SDL key-repeat is ignored while `key_dest == key_game`. Named keys include `TAB`, `ESCAPE`, `F1`–`F12`, `UPARROW`/`DOWNARROW`/`LEFTARROW`/`RIGHTARROW` (aliases `UP`/`DOWN`/`LEFT`/`RIGHT`), `MOUSE1`–`MOUSE3`, and `MWHEELUP`/`MWHEELDOWN`. `zoom <delta>` is a generic client command that adjusts `cl.playerstate.distance`, clamped by `camera_min_distance` / `camera_max_distance` when those cvars are set. New gameplay hotkeys belong in config `bind` lines.
 
+### Player bindings
+
+The player's own `config.cfg` holds only the bindings they changed. Its first line is `bindchanges`, then `bind KEY` for a
+new or changed one and `unbind KEY` for a default they took off. `Com_ExecConfigs` (`common/common.c`) keeps the shipped
+file's bindings as the defaults, and `Key_WriteBindings` writes what differs from them. A default changed in a later
+version therefore reaches everyone who did not change that key.
+
+Up to 0.21.0 the file held every binding, so a default outlived the version that shipped it. `Q` opened the Quest Log up
+to 0.17.1 (`bind q "cmd quests"`). A player who came from there still had that line, and a binding goes before the
+command card: no card's Q button could be pressed, and the open log took the keys that followed
+([#3244](https://github.com/saschb2b/open-work-work/issues/3244)). `F12` still took a screenshot for players from 0.12.
+The shipped file names those two with `bindretired KEY "command"`. A player's file without `bindchanges` loses them at
+its next start, which the log says. A default that changes from here on needs no such line.
+
+Where no writable folder exists the player's file is the shipped one, and it is written whole. Tests:
+`oww test wc3-engine 'player_bindings.*'` and `oww test commands 'commands.config_merge*'` (the launcher and the game
+write the same file, `common/config_merge.c`).
+
 ## Command-Line Arguments
 
 One command line holds at most `MAX_NUM_ARGVS` (1024, `common/common.h`) arguments, the program's name included.

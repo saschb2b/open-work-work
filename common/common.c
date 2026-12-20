@@ -52,6 +52,9 @@ double Com_MonotonicMilliseconds(void) {
 #endif
 
 extern void Key_Init(void);
+extern void Key_BeginConfigs(void);
+extern void Key_KeepDefaults(void);
+extern void Key_DropRetired(void);
 
 #define MAX_FS_MAPS 4096
 #define MAX_ARG_CHARS 1024
@@ -2563,6 +2566,26 @@ static void Com_Test_f(void) {
     Sys_Exit(failures ? 1 : 0);
 }
 
+/* The config files of a start, in the order of docs/architecture/runtime.md: the shipped defaults, the player's own
+ * config.cfg, autoexec.cfg. */
+void Com_ExecConfigs(void) {
+    PATHSTR cfg;
+    Key_BeginConfigs();
+    /* Shipped game defaults (bindings, per-game cvars): share/<game>/config.cfg. */
+    if (snprintf(cfg, sizeof(cfg), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME) < (int)sizeof(cfg)) Cvar_LoadConfig(cfg);
+    Cbuf_Execute();
+    /* Writable user config (~/.local/share/<game>/config.cfg, or the
+     * share/<game>/ copy when no writable home is available: that one is written whole, its defaults are not kept). */
+    bool const own = strcmp(cfg, Cvar_String("config", "")) != 0;
+    if (own) Key_KeepDefaults();
+    Cvar_LoadConfig(Cvar_String("config", ""));
+    Cbuf_Execute();
+    if (own) Key_DropRetired();
+    FS_UserPath("autoexec.cfg", cfg, sizeof(cfg));
+    Cvar_LoadConfig(cfg);
+    Cbuf_Execute();
+}
+
 void Com_Init(int argc, cstring_t *argv) {
     if (!COM_InitArgv(argc, argv)) Sys_Exit(EXIT_FAILURE); /* before Cbuf, cvars or files start: none to shut down */
     Cbuf_Init();
@@ -2592,23 +2615,7 @@ void Com_Init(int argc, cstring_t *argv) {
     Cbuf_AddEarlyCommands(false);
     Cbuf_Execute();
     FS_Init();
-    {
-        PATHSTR cfg;
-        /* Shipped game defaults (bindings, per-game cvars): share/<game>/config.cfg. */
-        if (snprintf(cfg, sizeof(cfg), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME) < (int)sizeof(cfg))
-            Cvar_LoadConfig(cfg);
-    }
-    Cbuf_Execute();
-    /* Writable user config (~/.local/share/<game>/config.cfg, or the
-     * share/<game>/ copy when no writable home is available). */
-    Cvar_LoadConfig(Cvar_String("config", ""));
-    Cbuf_Execute();
-    {
-        PATHSTR cfg;
-        FS_UserPath("autoexec.cfg", cfg, sizeof(cfg));
-        Cvar_LoadConfig(cfg);
-    }
-    Cbuf_Execute();
+    Com_ExecConfigs();
     Cvar_Set("map", "");
     Cvar_Set("connect", "");
     Cvar_ApplyCommandLine(argc, argv);

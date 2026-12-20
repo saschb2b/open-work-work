@@ -27,6 +27,9 @@ TEST(commands, config_merge_keeps_what_only_the_other_program_changed) {
     /* The other one unbound F5 and bound F6; a key this one unbound stays off. */
     cfm_expect("bind F5 \"save\"\n", "bind F5 \"save\"\nbind F7 \"x\"\n", "bind F6 \"load\"\nbind F7 \"x\"\n",
                "bind F6 \"load\"\n");
+    /* bind and unbind are one setting of a key: F5 bound again there, F6 at its default there, F7 bound here. */
+    cfm_expect("unbind F5\nunbind F6\nbind F7 \"x\"\n", "unbind F5\nunbind F6\n", "bind F5 \"save\"\nunbind F7\n",
+               "bind F5 \"save\"\nbind F7 \"x\"\n");
     /* A cvar the other one does not know is no change; names are whole words. */
     cfm_expect("seta ab \"1\"\nseta a \"1\"\n", "seta ab \"1\"\nseta a \"1\"\n", "seta a \"5\"\n",
                "seta ab \"1\"\nseta a \"5\"\n");

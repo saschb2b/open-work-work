@@ -52,6 +52,10 @@ void Key_SetBinding(keyCode_t key, uint32_t mods, cstring_t binding);
 cstring_t Key_GetBinding(keyCode_t key, uint32_t mods);
 void Key_Event(keyCode_t key, uint32_t mods, bool down, uint32_t time);
 void Key_WriteBindings(FILE *file);
+/* Com_ExecConfigs's three steps around the shipped and the player's config.cfg. */
+void Key_BeginConfigs(void);
+void Key_KeepDefaults(void);
+void Key_DropRetired(void);
 #ifdef BZ_TESTS
 cstring_t Key_FindBindingForTest(keyCode_t key, uint32_t mods);
 #endif

@@ -188,6 +188,7 @@ KNOWN_AS(CliffInfo, cliffInfo_t);
 
 // common.c
 void Com_Init(int argc, cstring_t *argv);
+void Com_ExecConfigs(void); /* Com_Init's config files: the shipped defaults, the player's, autoexec.cfg */
 #define MAXPRINTMSG 4096 // bytes; one formatted console or error message, as Quake 2's; also com_errormsg's size
 /* Com_Error never returns (docs/architecture/runtime.md#errors). ERR_DROP longjmps to *com_abortframe with ERR_DROP + 1
  * and the armed site cleans up: Main_Frame disconnects and shuts the server down, the server thread's frame hands the
