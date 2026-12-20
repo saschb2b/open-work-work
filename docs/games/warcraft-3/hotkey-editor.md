@@ -26,7 +26,8 @@ own card under a Grid file).
 | Quick Cast | Default (On) or Default (Off), On, Off | only while an ability's button of the card is chosen: [Quick Cast of one ability](#quick-cast-of-one-ability) |
 
 Below the rows the card is drawn as the 4 by 3 command card: each button's icon (`Art`, `Researchart` on the learn
-menu; the commands' `Art` is a `war3skins.txt` key such as `CommandMove`) and its key in the corner, on a black
+menu; the commands' `Art` is a `war3skins.txt` key such as `CommandMove`; an upgrade's lists one icon for each level,
+and the button shows the first, as its name in the notes is the first level's) and its key in the corner, on a black
 square at 88% opacity (`HotkeysPlate<N>`, `Textures\Black32.blp`). The plate keeps the yellow letter above 10:1 and
 a conflict's red above 4.5:1 even over white art; drawn straight on the icon, the letter vanished on Flame Strike's
 orange or Repair's yellow corners (#1348, `test_menu_hotkeys_plate.c`). The menu's text draw ignores FDF
@@ -100,7 +101,10 @@ CustomKeysSample.txt's scope plus the Taverns and shops) the letter of the cell 
   list of levels keeps its length (`Hotkey=W,W,W`).
 - Only buttons whose data has a key: Esc (`512`, every Cancel) and passive buttons are left alone.
 - The tooltip's old letter loses its highlight (`Train |cffffcc00F|rootman` becomes `Train Footman`) and each
-  tooltip, each level's of a quoted list, ends in the new key: `Train Footman (|cffffcc00Q|r)`.
+  tooltip, each level's of a comma list, ends in the new key: `Train Footman (|cffffcc00Q|r)`. 99 of 1.29.2's level
+  lists have no quotes (hero abilities such as Blink, upgrades such as Iron Forged Swords); until
+  [#3243](https://github.com/saschb2b/open-work-work/issues/3243) only their last level got the key, so levels 1 and 2
+  showed none. A Grid file written before keeps those tooltips until Grid is chosen again.
 - Campaign and item buttons keep the data's keys.
 
 With 1.29.2's TFT data the file is 59 KB (`BZ_USER_TEXT_MAX` is 128 KB) and the game's reader keeps all of its 1728
