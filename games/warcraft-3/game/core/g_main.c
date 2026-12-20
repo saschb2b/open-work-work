@@ -234,9 +234,9 @@ static bool G_ActiveScoreViewer(edict_t *player, wc3ScoreSnapshot_t const **snap
 
 void G_ScoreTransitionContinue(edict_t *player) {
     uint32_t const slot = player && player->client ? (uint32_t)(player->client - game.clients) : MAX_CLIENTS;
-    if (score_transition.pending && score_transition.shown && slot < MAX_CLIENTS && score_transition.awaiting[slot])
-        G_CompleteScoreTransition();
-    else G_PlayerQuitContinue(player);
+    if (!score_transition.pending || !score_transition.shown || slot >= MAX_CLIENTS || !score_transition.awaiting[slot])
+        G_PlayerQuitContinue(player);
+    else if (!G_PlayerQuitGuest(player)) G_CompleteScoreTransition();
 }
 
 void G_ScoreTransitionSelectTab(edict_t *player, uint32_t tab) {
@@ -336,11 +336,12 @@ bool G_ScoreTransitionPending(void) { return score_transition.pending; }
  * ChangeLevel or Reduce Difficulty staged, which otherwise made a later test's gameresult_reduce_difficulty a no-op. */
 static void G_ResetDifficultyTransition(void);
 void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficultyTransition(); }
-/* The fixture MPQ has no score FDF, so UI_ShowScoreScreen cannot present: mark the pending transition shown to
- * client 0 as G_FlushScoreTransition does after a successful presentation. */
+/* The fixture MPQ has no score FDF, so UI_ShowScoreScreen cannot present: mark the pending transition shown to client 0
+ * and every connected one as G_FlushScoreTransition does after a successful presentation. */
 void G_TestPresentScoreTransition(void) {
     G_FreezePendingScoreSnapshot();
-    score_transition.shown = score_transition.awaiting[0] = true;
+    score_transition.shown = true;
+    FOR_LOOP(i, game.max_clients) score_transition.awaiting[i] = !i || game.clients[i].connected;
     G_OfferScoreReplay();
     G_EnterScorePresentation();
 }
@@ -366,9 +367,7 @@ void G_FlushScoreTransition(void) {
         edict_t *ent;
         if (!client->connected) continue;
         ent = G_GetPlayerEntityByNumber(client->ps.number);
-        if (!ent) {
-            continue;
-        }
+        if (!ent) continue;
         bool shown = UI_ShowScoreScreen(ent, &score_transition.frozen, 0, 0, &score_transition.view[i]);
         if (shown) {
             score_transition.awaiting[i] = true;
@@ -426,6 +425,16 @@ static bool G_StageDifficultyTransition(cstring_t map) {
     difficulty_transition.campaign_session = level.setup.campaign_session;
     difficulty_transition.pending = true;
     return true;
+}
+
+/* The game goes on to `map`. Without that map it ends: ChangeLevel did nothing then, with the dialog that had called it
+ * already closed, and its player sat in a finished game, behind the black fade of the map's ending (#3240). */
+static void G_LeaveForLevel(cstring_t map, bool scores) {
+    if (!G_StageDifficultyTransition(map)) {
+        fprintf(stderr, "WC3 ChangeLevel: there is no map %s; the game ends\n", map);
+        G_RequestEndGame(scores);
+    } else if (scores) G_QueueScoreTransition(SESSION_LEVEL, map);
+    else gi.RequestSession(SESSION_LEVEL, map);
 }
 
 static bool G_SameMapPath(cstring_t a, cstring_t b) {
@@ -591,10 +600,7 @@ void G_FlushScriptSave(void) {
                           request.map, (unsigned)request.score_screen);
         /* SaveAndChangeLevel commits the source snapshot before the destination
          * transition is published. Stage difficulty before the deferred score flow. */
-        if (G_StageDifficultyTransition(request.map)) {
-            if (request.score_screen) G_QueueScoreTransition(SESSION_LEVEL, request.map);
-            else gi.RequestSession(SESSION_LEVEL, request.map);
-        }
+        G_LeaveForLevel(request.map, request.score_screen);
     } else if (request.load_game) {
         /* Retain the current script scope, unlike a manual user load. */
         gi.RequestSession(SESSION_SCRIPT_LOAD, request.load_name);
@@ -2010,10 +2016,7 @@ void G_RequestChangeLevel(cstring_t map, bool do_score_screen) {
         strlcpy(script_save_request.map, map, sizeof(script_save_request.map));
         return;
     }
-    if (G_StageDifficultyTransition(map)) {
-        if (do_score_screen) G_QueueScoreTransition(SESSION_LEVEL, map);
-        else gi.RequestSession(SESSION_LEVEL, map);
-    }
+    G_LeaveForLevel(map, do_score_screen);
 }
 
 void G_RequestRestartGame(bool do_score_screen) {
@@ -2023,10 +2026,7 @@ void G_RequestRestartGame(bool do_score_screen) {
         (gi.CvarString ? gi.CvarString("map", "") : "");
     BZ_WC3_SCORE_LOG("request RestartGame map=%s score_screen=%u", map ? map : "(null)", (unsigned)do_score_screen);
     if (script_save_rejected || script_standalone_load[0] || script_save_request.pending) return;
-    if (map && *map && G_StageDifficultyTransition(map)) {
-        if (do_score_screen) G_QueueScoreTransition(SESSION_LEVEL, map);
-        else gi.RequestSession(SESSION_LEVEL, map);
-    }
+    if (map && *map) G_LeaveForLevel(map, do_score_screen);
 }
 
 void G_RequestLoadGameMenu(void) {
@@ -3600,7 +3600,7 @@ TEST(wc3_difficulty_transition, invalid_map_cannot_queue_or_leave_override) {
     G_RequestChangeLevel("OrcX01_02.w3x", false);
     T_EQ(script_save_test_menu_actions, 1);
     G_RequestChangeLevel("missing.w3x", false);
-    T_EQ(script_save_test_menu_actions, 1);
+    T_STREQ(script_save_test_last_action, "menu"); /* it asked for nothing, and the game that was over stayed up */
     T_ASSERT(!G_TakeDifficultyTransition("Maps/FrozenThrone/Campaign/OrcX01_02.w3x",
                                          &current, &original_default));
     G_ResetDifficultyTransition();

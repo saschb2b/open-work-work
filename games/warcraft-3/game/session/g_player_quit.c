@@ -66,6 +66,15 @@ static void PlayerQuitLeaveRemote(edict_t *ent) {
     gi.RequestSession(SESSION_LEAVE_CLIENT, arg);
 }
 
+/* OK on the score screen every player has: a guest's takes that guest out of the game, at once. Any first OK used to
+ * end the session for all, which threw the host out of its scores and left the next guest's OK unheard, its screen
+ * black for as long as the host went on (#3240). False for the host's own player, whose OK ends the session. */
+bool G_PlayerQuitGuest(edict_t *player) {
+    if (G_IsSinglePlayer() || gi.ClientIsLocal(player)) return false;
+    PlayerQuitLeaveRemote(player);
+    return true;
+}
+
 static void PlayerQuitFinish(uint32_t slot, edict_t *ent) {
     bool const local = player_quit[slot].local_host;
     PlayerQuitClear(slot);

@@ -1,13 +1,17 @@
 /*
- * test_map_launch_lan_loss.c - a UDP guest joins a lobby and its game starts, with packets lost on the way (#2997,
- * docs/architecture/lossy-start.md). The host and the guest are the real server, game and client of one process, talking
- * over two UDP sockets on 127.0.0.1; a packet hook counts every datagram of both directions and drops the ones a run
- * names. The renderer is a stand-in that draws nothing.
+ * test_map_launch_lan_loss.c - a UDP guest joins a lobby, its game starts (#2997) and ends (#3240), with packets lost
+ * on the way (docs/architecture/lossy-start.md). The host and the guest are the real server, game and client of one
+ * process, talking over two UDP sockets on 127.0.0.1; a packet hook counts every datagram of both directions and drops
+ * the ones a run names. The renderer is a stand-in that draws nothing.
  */
 #include "client/client.h"
 #include "server/server.h"
 #include "shared/test.h"
 
+void G_TestEndLanGame(void);
+
+#define LAL_END_STEPS 60  // steps (3 s) for the score screen to come and for the guest to leave; far below the 10 s after
+                          // which a guest gives a silent host up, which would hide a lost goodbye
 #define LAL_MAP "Maps/Transport.w3m"
 #define LAL_STEP 50       // milliseconds; one client frame and one server frame, half a game tick
 #define LAL_JOIN_STEPS 400 // steps (20 s of simulated time); a lossless join takes about ten
@@ -212,6 +216,71 @@ TEST(process_map_launch, lan_start_survives_the_loss_of_any_one_packet) {
     T_EQ(stuck, 0);
     fprintf(stderr, "lan loss: %u packets, %u of the guest and %u of the host, each lost once\n", (unsigned)packets,
             (unsigned)sent[0], (unsigned)sent[1]);
+}
+
+/* The score screen's window as the game writes it, without its frames: the fixture data has no score screen. */
+static void lal_send_scores(void) {
+    SZ_Clear(&sv.multicast);
+    MSG_WriteByte(&sv.multicast, svc_window); MSG_WriteByte(&sv.multicast, UI_WINDOW_OPEN);
+    MSG_WriteLong(&sv.multicast, 9); MSG_WriteLong(&sv.multicast, 109);
+    MSG_WriteLong(&sv.multicast, UI_WINDOW_MODAL | UI_WINDOW_PRESENTATION | UI_WINDOW_NO_PAUSE);
+    MSG_WriteLong(&sv.multicast, 0); MSG_WriteShort(&sv.multicast, 0);
+    MSG_WriteLong(&sv.multicast, 1); MSG_WriteByte(&sv.multicast, 0);
+    PF_Unicast(lal_guest()->edict);
+}
+
+/* The started game ends with its score screen and the guest presses OK. Returns how far the guest came: 0 it never saw
+ * the score screen, 1 its OK did not take it out, 2 it is out of the game. */
+static int lal_end(void) {
+    int reached = 0;
+    lal.count = 0, lal.lost[0] = '\0', lal.open = true;
+    G_TestEndLanGame();
+    lal_send_scores();
+    for (int i = 0; i < LAL_END_STEPS && !reached; i++) {
+        lal_step();
+        if (CL_WindowPresentationActive()) reached = 1;
+    }
+    if (reached) {
+        Cmd_ForwardToServer("scorescreen_continue"); /* what the window sends once OK has faded to black */
+        for (int i = 0; i < LAL_END_STEPS && reached == 1; i++) {
+            lal_step();
+            if (cls.state == ca_disconnected) reached = 2;
+        }
+    }
+    lal.open = false;
+    return reached;
+}
+
+/* Lose each datagram of a game's end in turn. The score screen, the guest's OK and the host's goodbye each went out
+ * once, so one lost packet left a guest without its scores, or on black until it gave the host up (#3240). */
+TEST(process_map_launch, lan_end_survives_the_loss_of_any_one_packet) {
+    lal_renderer();
+    CL_ClearState();
+    NET_Config(false);
+    unsigned short const port = lal_port();
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    Cvar_Set("sv_replay", "0"); /* the replay's offer and receipt, always resent, would take the others along */
+
+    uint32_t stuck = 0, packets = 1;
+    for (uint32_t lost = 0; lost <= packets; lost++) {
+        lal.drop = lal.percent = 0;
+        T_EQ(lal_run(port), 2);
+        lal.drop = lost;
+        int const reached = lal_end();
+        if (!lost) {
+            packets = MIN(lal.count, LAL_MAX_PACKETS);
+            T_EQ(reached, 2);
+            T_ASSERT(packets > 3);
+        } else if (reached != 2) {
+            stuck++;
+            fprintf(stderr, "lan loss: packet %u of %u of the end lost (%s): reached %d\n", (unsigned)lost,
+                    (unsigned)packets, lal.lost, reached);
+        }
+        lal_leave();
+    }
+    T_EQ(stuck, 0);
+    Cvar_Set("sv_replay", "1");
 }
 
 /* Several losses in one start, as a bad Wi-Fi link has them. */

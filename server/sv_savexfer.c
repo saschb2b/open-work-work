@@ -12,7 +12,8 @@
 
 #include <zlib.h>
 
-#define REPLAY_IDLE_MS 30000 // ms without progress, the LAN harness's transfer deadline, before allowing a pending exit
+#define REPLAY_EXIT_WAIT_MS 2000 // ms an exit waits for guests still fetching the replay, every screen black; about 4 MB
+                                 // on a good LAN, and a guest that gets no further keeps the recording it made itself
 
 /* One file's bytes and the number of offers that still hold them. */
 typedef struct {
@@ -27,7 +28,6 @@ typedef struct {
 static struct {
     netadr_t to;
     svStoredFile_t *file;
-    uint32_t progress, offset; /* server real time and furthest request, independent of simulation pause */
 } sv_offers[MAX_CLIENTS];
 
 static void SV_ClearOffer(uint32_t i) {
@@ -38,12 +38,14 @@ static void SV_ClearOffer(uint32_t i) {
 
 void SV_StorageTransferReset(void) { FOR_LOOP(i, MAX_CLIENTS) SV_ClearOffer(i); }
 
-/* The first Continue used to tear down the server mid-transfer. Keep servicing getsave until receipt, drop or stall. */
-bool SV_ReplayTransferPending(void) {
+/* Whether an exit asked for at `since` (svs.realtime) still waits for a guest's replay. The first Continue used to tear
+ * down the server mid-transfer, then it waited for as long as pieces kept coming: the replay of a long game over a slow
+ * link held the host and every guest on a black screen for minutes (#3240). Now it answers getsave a moment longer. */
+bool SV_ReplayTransferPending(uint32_t since) {
     FOR_LOOP(i, MAX_CLIENTS) {
         if (!sv_offers[i].file || sv_offers[i].file->kind != GAME_STORAGE_REPLAY) continue;
-        if (svs.realtime - sv_offers[i].progress < REPLAY_IDLE_MS) return true;
-        fprintf(stderr, "SV_StorageTransfer: timed out waiting for %s's replay receipt\n", svs.clients[i].name);
+        if (svs.realtime - since < REPLAY_EXIT_WAIT_MS) return true;
+        fprintf(stderr, "SV_StorageTransfer: the game ends before %s has the replay\n", svs.clients[i].name);
         SV_ClearOffer(i);
     }
     return false;
@@ -108,7 +110,6 @@ uint32_t SV_SendStorage(gameStorageKind_t kind, cstring_t name, uint32_t clients
             fprintf(stderr, "SV_SendStorage: %s replaces %s for %s before it arrived\n", name, sv_offers[i].file->name,
                     client->name);
         SV_ClearOffer(i);
-        sv_offers[i].progress = svs.realtime;
         sv_offers[i].to = client->netchan.remote_address, sv_offers[i].file = file, file->refs++;
         /* Fix (#2997): it went out once, and a guest that lost it never asked for its save. */
         sizeBuf_t *msg = Netchan_Reliable(&client->netchan);
@@ -127,8 +128,6 @@ void SV_StorageTransferRequest(netadr_t const *from, uint32_t offset) {
     FOR_LOOP(i, MAX_CLIENTS) {
         svStoredFile_t const *file = sv_offers[i].file;
         if (!file || !NET_CompareAdr(from, &sv_offers[i].to)) continue;
-        if (offset > sv_offers[i].offset && offset < file->size)
-            sv_offers[i].progress = svs.realtime, sv_offers[i].offset = offset;
         uint32_t const want = offset < file->size ? MIN(NET_MapXferPace(from->type).window, file->size - offset) : 0;
         SV_XferSend(from, &(xferWindow_t){ BZ_SAVEXFER_TAG, file->size, file->crc, offset, want, file->bytes + MIN(offset, file->size) });
         return;

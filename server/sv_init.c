@@ -383,6 +383,19 @@ client_t *SV_AllocClientSlot(uint32_t *clientnum) {
     return &svs.clients[*clientnum];
 }
 
+/* The server is done with this client and tells it so. Nothing can ask for it again, so over UDP it goes out several
+ * times, as Quake 2's SV_FinalMessage and the client's own goodbye (CL_SendDisconnect) do: a guest that lost the only
+ * one kept its last picture, black after the OK of its score screen, until it gave the host up 10 s later (#3240). A
+ * client that has left ignores the copies. */
+#define SV_UDP_DISCONNECT_COPIES 3 // packets; as many as the client's CL_UDP_DISCONNECT_COPIES
+static void SV_SendDisconnect(client_t *cl) {
+    uint32_t const copies = Netchan_IsSequenced(&cl->netchan) ? SV_UDP_DISCONNECT_COPIES : 1;
+    FOR_LOOP(i, copies) {
+        MSG_WriteByte(&cl->netchan.message, svc_disconnect);
+        Netchan_Transmit(NS_SERVER, &cl->netchan);
+    }
+}
+
 /* Quake 2 SV_DropClient: tell the game a spawned player left, tell the peer (unless notify is false), then keep a
  * remote address as a zombie briefly so stale datagrams are rejected. Loopback has no stale datagrams, and a lingering
  * zombie would push the next local connect off slot 0, so that slot is released at once. */
@@ -401,10 +414,7 @@ static void SV_DropClientNotify(client_t *cl, bool notify, bool leave) {
     SV_ReplayDropClient(cl); /* the replay keeps what the player saw, not the server's goodbye */
     SV_DelayStop(cl);
     SV_StorageTransferDrop(cl); /* a save it was fetching must not go to the next client at its index */
-    if (notify) {
-        MSG_WriteByte(&cl->netchan.message, svc_disconnect);
-        Netchan_Transmit(NS_SERVER, &cl->netchan);
-    }
+    if (notify) SV_SendDisconnect(cl);
     cl->state = cs_zombie;
     cl->drop_time = svs.realtime;
     cl->edict = NULL;
@@ -700,8 +710,7 @@ void SV_Map(cstring_t mapFilename) {
             SV_SaveClient(&seat_guests[num_guests++], i);
             continue;
         }
-        MSG_WriteByte(&cl->netchan.message, svc_disconnect);
-        Netchan_Transmit(NS_SERVER, &cl->netchan);
+        SV_SendDisconnect(cl);
     }
     SV_ClearLobbyClients();
     SV_InitGame();
@@ -875,8 +884,7 @@ void SV_Shutdown(void) {
         if (client->state == cs_free || client->state == cs_zombie) {
             continue;
         }
-        MSG_WriteByte(&client->netchan.message, svc_disconnect);
-        Netchan_Transmit(NS_SERVER, &client->netchan);
+        SV_SendDisconnect(client);
     }
     if (Online_IsHost()) Online_Leave();
     /* Release the UDP server port after telling guests goodbye so stale packets cannot queue while idle or leak into

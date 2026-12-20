@@ -79,10 +79,24 @@ stream (`SV_GameMessage`). In the ordinary message they would arrive first, and 
 over them. Once the stream has drained they are ordinary messages again. A late observer's HUD comes out of its
 [delay line](../games/warcraft-3/observers.md) with the first record, which is sent the same way.
 
+## The end of a game
+
+The end is a chain too: the host sends the score screen, a player's OK fades that machine to black and goes to the host,
+and the host's answer takes it out of the game. Each link was sent once. Losing each packet of an end in turn left the
+guest stuck on three of them ([#3240](https://github.com/saschb2b/open-work-work/issues/3240)):
+
+| Lost packet | Result | What carries it now |
+|---|---|---|
+| the score screen | the guest stays in the finished game | `SV_UnicastMessage`: every `svc_window` goes on the reliable stream |
+| the guest's OK | its screen stays black | `Cmd_ForwardToServer`: every command a window, a key or the console sends is reliable |
+| the host's goodbye | black until the 10 s timeout | three copies ([leaving](network.md#leaving-a-lan-lobby)) |
+
+The same holds for script dialogs and their answers, which are windows as well.
+
 ## What stays open
 
 A running game still sends HUD layers, command cards, chat and sounds once. A loss there leaves a layer as it was until
-the game changes it again ([#3057](https://github.com/saschb2b/open-work-work/issues/3057)).
+the game changes it again ([#3057](https://github.com/saschb2b/open-work-work/issues/3057)). Unit orders are sent once too.
 
 ## Tests
 
@@ -90,6 +104,8 @@ the game changes it again ([#3057](https://github.com/saschb2b/open-work-work/is
   sockets on 127.0.0.1, counts the packets of a start and loses each one in turn, in both directions. Every guest must
   get in with the host's strings and every HUD layer.
 - `process_map_launch.lan_start_survives_a_link_that_loses_a_tenth` does the same at 10 % loss, 20 times.
+- `process_map_launch.lan_end_survives_the_loss_of_any_one_packet` ends a game the same way and loses each packet of its
+  end. It plays without a replay, whose offer and receipt are reliable and would carry the other messages along.
 - `server_lossy_start.*` covers the rules above one by one, and
   `client_session.connection_reply_restarts_sequenced_netchan` the guest's guard.
 

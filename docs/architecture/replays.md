@@ -118,9 +118,12 @@ A LAN guest still ends up with the game's replay, as 1.29.2's guest wrote its ow
 `GAME_STORAGE_REPLAY`), where it replaces that machine's `LastReplay.owr`. It goes as a multiplayer save does
 ([save transfer](network.md#save-transfer-protocol-52)): the guest fetches it while its score screen or end dialog shows.
 The host's copy holds every player's view and full vision, so it replaces the guest's own recording, which its
-offer has just closed; the guest's autosaved copy stays. The first OK queues the session transition while the server finishes
-serving the recording. Each guest releases its offer with a matching `saveready`, a disconnect or 30 seconds
-without progress on a pending exit. A guest disconnected before installation keeps its own recording of the game.
+offer has just closed; the guest's autosaved copy stays. A guest releases its offer with a matching `saveready` or a
+disconnect.
+
+The host's OK waits for guests that still fetch the replay, but for 2 seconds at most (`REPLAY_EXIT_WAIT_MS`,
+`SV_ReplayTransferPending`): every screen is black meanwhile ([why](../games/warcraft-3/lan-game-end.md)). Then the host
+logs `the game ends before NAME has the replay` and goes. A guest that is cut off keeps its own recording of the game.
 `tools/lan_pair.py --guest native --replay` compares the two files and saves a named copy on the guest alone.
 
 The host's copy comes into `LastReplay.owr.part` and replaces `LastReplay.owr` only once whole and matching the host's
@@ -406,7 +409,7 @@ A guest's copy: `games/warcraft-3/game/tests/t_score_replay_guests.c` (`test wc3
 checks the game sends `LastReplay` to every player's machine once a recorded game's score screen is up, and nothing
 for an unrecorded one; `test_server_save_transfer.c` (`test server-net 'server_save_transfer.the_hosts_replay*'`)
 carries the host's replay to the guest's machine through the real server and client, over the guest's last one.
-`test_server_client_local_replay.c` covers an early OK, a stale receipt, an idle transfer and a forbidden destination.
+`test_server_client_local_replay.c` covers an early OK, the bound of its wait, a stale receipt and a forbidden destination.
 `t_score_replay_guest_panel.c` checks the guest cannot edit host files. `test_net_window_guest_replay.c` drives
 the private panel through save, overwrite and delete with an installed recording.
 

@@ -2706,9 +2706,11 @@ TEST(server_net, udp_signon_without_baselines_disconnects_client) {
     SZ_Clear(&msg);
     MSG_WriteString(&msg, "baselines");
     SV_ExecuteUserCommand(&msg, &svs.clients[0]);
-    int size = recv_netchan(sock, buf, sizeof(buf));
-    T_EQ(size, 1);
-    if (size == 1) T_EQ(buf[0], svc_disconnect);
+    FOR_LOOP(copy, 3) { /* nobody asks for a goodbye again, so it comes three times (#3240) */
+        int size = recv_netchan(sock, buf, sizeof(buf));
+        T_EQ(size, 1);
+        if (size == 1) T_EQ(buf[0], svc_disconnect);
+    }
     T_EQ(svs.clients[0].state, cs_zombie);
     T_EQ(svs.clients[1].state, cs_connected);
 

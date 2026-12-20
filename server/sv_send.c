@@ -43,6 +43,18 @@ sizeBuf_t *SV_GameMessage(client_t *cl, uint32_t size) {
     return cl->start_burst && size <= reliable->maxsize - reliable->cursize ? reliable : &cl->netchan.message;
 }
 
+/* Where a message of the game to one player goes. A window opens and closes once, and its player waits for it: a lost
+ * dialog or score screen left a guest looking at a game that was over, black where the map had faded it out (#3240). So
+ * windows take the reliable stream, behind the images and fonts they name and in front of the replay's offer, at which
+ * a guest's own recording ends. Every other message is replaced by the next of its kind and stays unreliable. */
+static sizeBuf_t *SV_UnicastMessage(client_t *cl, sizeBuf_t const *msg) {
+    sizeBuf_t *out = SV_ClientMessage(cl, msg->cursize), *reliable = Netchan_Reliable(&cl->netchan);
+    if (out != &cl->netchan.message || msg->data[0] != svc_window || !Netchan_IsSequenced(&cl->netchan)) return out;
+    if (msg->cursize <= reliable->maxsize - reliable->cursize) return reliable;
+    fprintf(stderr, "PF_Unicast: no room for a window of %u bytes to %s; it goes out once\n", (unsigned)msg->cursize, cl->name);
+    return out;
+}
+
 void PF_Unicast(edict_t *ent) {
     if (Cvar_Integer("sv_debug_layout", 0)) SV_DebugLayoutMessage(&sv.multicast);
     if (!ent || SV_ReplayCapture(ent, sv.multicast.data, sv.multicast.cursize)) {
@@ -79,7 +91,7 @@ void PF_Unicast(edict_t *ent) {
             cl->netchan.message.cursize + sv.multicast.cursize > MAX_MSGLEN / 2)
             Netchan_Transmit(NS_SERVER, &cl->netchan);
         SV_ReplayKeep(cl, sv.multicast.data, sv.multicast.cursize);
-        SZ_Write(SV_ClientMessage(cl, sv.multicast.cursize), sv.multicast.data, sv.multicast.cursize);
+        SZ_Write(SV_UnicastMessage(cl, &sv.multicast), sv.multicast.data, sv.multicast.cursize);
         if (!sv.defer_unicast) Netchan_Transmit(NS_SERVER, &cl->netchan);
     }
     SZ_Clear(&sv.multicast);

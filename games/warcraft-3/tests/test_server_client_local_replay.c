@@ -52,13 +52,42 @@ TEST(server_save_transfer, a_stalled_guest_cannot_hold_the_host_forever) {
     Test_EndReplayOffer();
 }
 
-TEST(server_save_transfer, transfer_progress_keeps_a_guest_alive_until_disconnect) {
+/* Every machine is black once a player's OK asked for the menu. The exit waited for as long as pieces kept coming, so a
+ * long game's replay over a slow link held the host and all its guests there for minutes (#3240). */
+TEST(server_save_transfer, a_transfer_that_goes_on_holds_the_exit_only_a_moment) {
+    sessionRequest_t request;
+    uint32_t waited = 0;
+    Test_OfferReplay();
+    svs.realtime += 60000; /* reading the scores is not waiting: the moment starts with the OK */
+    SV_RequestSession(SESSION_MENU, "menu_main");
+    while (!SV_TakeSessionTransition(&request) && waited < 60000) {
+        svs.realtime += 100, waited += 100;
+        SV_StorageTransferRequest(&svs.clients[1].netchan.remote_address, waited / 100);
+    }
+    T_ASSERT(waited > 0);
+    T_ASSERT(waited <= 3000);
+    T_EQ(request.type, SESSION_MENU);
+    Test_EndReplayOffer();
+}
+
+/* A second request must not start the moment again: the pending exit is the one the players wait for. */
+TEST(server_save_transfer, a_replaced_exit_keeps_the_first_ones_moment) {
+    sessionRequest_t request;
+    uint32_t waited = 0;
+    Test_OfferReplay();
+    while (waited < 60000) {
+        SV_RequestSession(SESSION_MENU, "menu_main");
+        if (SV_TakeSessionTransition(&request)) break;
+        svs.realtime += 100, waited += 100;
+    }
+    T_ASSERT(waited <= 3000);
+    Test_EndReplayOffer();
+}
+
+TEST(server_save_transfer, a_guest_that_leaves_ends_the_wait_for_its_replay) {
     sessionRequest_t request;
     Test_OfferReplay();
     SV_RequestSession(SESSION_MENU, "menu_main");
-    svs.realtime += 20000;
-    SV_StorageTransferRequest(&svs.clients[1].netchan.remote_address, 1024);
-    svs.realtime += 20000;
     T_ASSERT(!SV_TakeSessionTransition(&request));
     SV_StorageTransferDrop(&svs.clients[1]);
     T_ASSERT(SV_TakeSessionTransition(&request));

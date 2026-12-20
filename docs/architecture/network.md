@@ -237,8 +237,8 @@ it overflowed). The rest of this section applies to `NA_IP`.
   `server_net.eos_map_transfer_sends_the_map_one_p2p_packet_per_piece`).
 - **Two streams.** `netchan.message` is unreliable: snapshots, sounds, layouts are sent once. `netchan.reliable` is resent
   whenever a later packet is acknowledged without it. Live configstrings (`SV_QueuePendingConfigStrings`) use it, so a lost
-  datagram can no longer lose a unit name or image; the client uses it for `nodelta`, and a join and a game's start go
-  through it on both sides ([start-up over a lossy link](lossy-start.md)). One reliable batch is in flight at a
+  datagram can no longer lose a unit name or image; the client uses it for `nodelta`, and a join, a game's start, its
+  windows and what a player answers them go through it ([over a lossy link](lossy-start.md)). One reliable batch is in flight at a
   time; a configstring that does not fit is retried next frame. The message is never dropped to make room: a reliable
   message that does not fit beside it waits, and `Netchan_Transmit` sends it in a second packet straight after. A message
   that overflowed (truncated) is dropped with a log, as Quake 2 does, and `netchan.unreliable_sequence` then does not name
@@ -618,10 +618,11 @@ queries. A host's `disconnect` in the lobby does not reset to the main menu; the
 screen. Release 0.2.0 only changed screens, so the server kept running and stayed listed, the host's own list
 included.
 
-A guest whose host left or removed it gets `svc_disconnect`, or the client timeout (`CL_TIMEOUT_MSEC`, 10 s) when
-that one unreliable packet is lost, and `menu_disconnected`. From a LAN guest's lobby that opens the LAN list with a
-`DialogWar3` box (`LAN_ShowLobbyClosed`: "You were removed from the game, the game creator canceled it, or the
-connection was lost."); OK closes it. Anywhere else `menu_disconnected` still shows the main menu's disconnected box.
+A guest whose host left or removed it gets `svc_disconnect`, or the client timeout (`CL_TIMEOUT_MSEC`, 10 s) when it
+is lost, and `menu_disconnected`. The host keeps nothing of a guest it drops, so it can't resend the message: it sends
+three copies at once (`SV_SendDisconnect`, `SV_UDP_DISCONNECT_COPIES`), and the guest has left by the second.
+From a LAN guest's lobby `menu_disconnected` opens the LAN list with a `DialogWar3` box (`LAN_ShowLobbyClosed`: "You
+were removed from the game, the game creator canceled it, or the connection was lost."); OK closes it. Anywhere else `menu_disconnected` still shows the main menu's disconnected box.
 
 The Internet room (`online_mode` 1) keeps its own leave path (`CL_OnlineLeave`), and single-player Custom Game
 (`lobby_start_local`, loopback only) keeps its lobby when Escape returns to the single-player menu.
@@ -661,8 +662,6 @@ older host's games deduplicate by `address` (or `game` when running). When multi
 link-local `169.254.*` to a routable address, and fails over to a surviving interface if the previous one missed a
 probe. Cached entries also clear on `game_port` change, on `CL_BeginLoadingMap`, and when unseen past
 `CL_LAN_STALE_MSEC` (8 s) while the browser was closed.
-
-Known gaps: `SV_Shutdown` sends `svc_disconnect` once.
 
 Tests: `menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations`,
 `menu_fdf.only_a_lan_lobby_ends_its_session_when_left`, `menu_fdf.lan_guest_whose_lobby_closed_lands_on_the_game_list`,
@@ -896,7 +895,8 @@ multiplayer saves logs the offer and refuses it, so the kind needed no protocol 
 Protocol 65 adds the [guest's local replay chooser](replays.md#save-replay). A v64 client would forward its actions.
 Only `LastReplay` is a valid replay offer. A matching receipt releases the offer and calls `ge->ClientStorageReady`
 for that player. While leaving the score screen, `SV_TakeSessionTransition` keeps a transition queued until every
-replay offer completes, the recipient disconnects or its requests stop advancing for 30 seconds of server real time.
+replay offer completes or the recipient disconnects, for 2 seconds at most (`REPLAY_EXIT_WAIT_MS`,
+[why](replays.md#the-hosts-copy-on-the-guest)).
 Ordinary save transfers never hold the transition. The shared download writer discards stale partial files and
 creates a fresh `.part` file exclusively so a link cannot redirect the incoming bytes into an existing replay.
 
