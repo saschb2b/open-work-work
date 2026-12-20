@@ -9,7 +9,7 @@
  * Retail 1.29.2 rules measured via oww retail:
  * - DataA (spb1) lists contained abilities; DataB (spb2) enables shared cooldown;
  *   DataC/DataD (spb3/spb4) bound min/max selected spells (deterministic prefix
- *   when min == max, random subset preserving order when min < max); DataE (spb5)
+ *   when min >= max, random subset preserving order when min < max); DataE (spb5)
  *   sets the Base Order ID (default "spellbook").
  * - Owned Spell Books (unit abilList, UnitAddAbility, learned Hero skill, or
  *   carried item) activate every selected contained ability on the unit — even
@@ -26,7 +26,7 @@
 
 #define SB_CODE MAKEFOURCC('A','s','p','b') // rawcode; Spell Book base class
 #define SB_MAX_SPELLS 11u // cells; 12 command-card slots minus Cancel at (3,2)
-#define SB_MAX_BOOKS_PER_UNIT 8u // cap; distinct owned Spell Books per unit
+#define SB_MAX_BOOKS_PER_UNIT 16u // cap; distinct owned Spell Books per unit, one per MAX_ABILITIES (a Custom Hero Line War Hero has nine)
 #define SB_CLIENT_SLOTS (sizeof(uint32_t) * CHAR_BIT) // per-view slots indexed by G_ClientViewBit
 
 typedef struct {
@@ -128,6 +128,7 @@ static uint8_t sb_select_spells(uint32_t book_code, uint32_t level, uint32_t out
     uint8_t total = 0;
     uint32_t raw = 0;
     int32_t min_s, max_s, chosen;
+    uint8_t keep[SB_MAX_SPELLS], remain, out_n = 0;
 
     if (!cur || !*cur || !strcmp(cur, "-") || !strcmp(cur, "_")) return 0;
     while (total < SB_MAX_SPELLS && sb_next_fourcc(&cur, &raw)) {
@@ -135,40 +136,28 @@ static uint8_t sb_select_spells(uint32_t book_code, uint32_t level, uint32_t out
         all[total++] = raw;
     }
     if (!total) return 0;
-    min_s = (int32_t)row->data[2].number; /* spb3 / DataC */
-    max_s = (int32_t)row->data[3].number; /* spb4 / DataD */
-    if (min_s <= 0 && max_s <= 0) {
-        memcpy(out, all, total * sizeof(*out));
-        return total;
+    min_s = MAX(0, (int32_t)row->data[2].number); /* spb3 / DataC */
+    max_s = MIN((int32_t)total, (int32_t)row->data[3].number); /* spb4 / DataD */
+    if (max_s <= 0) return 0;
+    /* Fix (#3238): a maximum at or below the minimum holds the first spells of the list, as many as the maximum; a
+     * higher one a random count above the minimum, up to the maximum, in list order (input-book-picks.j, 60 units per
+     * book). The minimum itself was one of the counts, so the one-spell books of Custom Hero Line War, 0 to 5, came up
+     * empty for every second Hero, and a book of 0 to 0 held its whole list instead of nothing. */
+    chosen = min_s < max_s ? min_s + 1 + (int32_t)(G_Rand() % (uint32_t)(max_s - min_s)) : max_s;
+    if (min_s >= max_s || chosen == total) {
+        memcpy(out, all, (size_t)chosen * sizeof(*out));
+        return (uint8_t)chosen;
     }
-    if (min_s < 0) min_s = 0;
-    if (max_s < min_s) max_s = min_s;
-    if (min_s > total) min_s = total;
-    if (max_s > total) max_s = total;
-    /* Retail 1.29.2: min == max deterministically selects the first min spells;
-     * min < max selects a random count in [min, max] and random subset preserving list order. */
-    if (min_s == max_s || max_s == total) {
-        chosen = min_s == max_s ? min_s : min_s + (int32_t)(G_Rand() % (uint32_t)(max_s - min_s + 1));
-        if (min_s == max_s || chosen == total) {
-            memcpy(out, all, (size_t)chosen * sizeof(*out));
-            return (uint8_t)chosen;
+    FOR_LOOP(i, total) keep[i] = 1;
+    for (remain = total; remain > (uint8_t)chosen; remain--) {
+        uint8_t pick = (uint8_t)(G_Rand() % remain), seen = 0;
+        FOR_LOOP(i, total) {
+            if (!keep[i]) continue;
+            if (seen++ == pick) { keep[i] = 0; break; }
         }
-    } else {
-        chosen = min_s + (int32_t)(G_Rand() % (uint32_t)(max_s - min_s + 1));
     }
-    { uint8_t keep[SB_MAX_SPELLS];
-      uint8_t remain = total, out_n = 0;
-      FOR_LOOP(i, total) keep[i] = 1;
-      while (remain > (uint8_t)chosen) {
-          uint8_t pick = (uint8_t)(G_Rand() % remain), seen = 0;
-          FOR_LOOP(i, total) {
-              if (!keep[i]) continue;
-              if (seen++ == pick) { keep[i] = 0; remain--; break; }
-          }
-      }
-      FOR_LOOP(i, total) if (keep[i]) out[out_n++] = all[i];
-      return out_n;
-    }
+    FOR_LOOP(i, total) if (keep[i]) out[out_n++] = all[i];
+    return out_n;
 }
 
 static spellBookUnit_t *sb_find_unit(edict_t const *unit) {
@@ -232,7 +221,10 @@ static void sb_enable_book(edict_t *unit, uint32_t book_code, uint32_t level, ed
     entry = sb_find_entry(u, book_code, source_item);
     if (entry && entry->book_level == level) return;
     if (!entry) {
-        if (u->book_count >= SB_MAX_BOOKS_PER_UNIT) return;
+        if (u->book_count >= SB_MAX_BOOKS_PER_UNIT) {
+            fprintf(stderr, "Spell Book: '%.4s' is past the %u a unit may have\n", (cstring_t)&book_code, SB_MAX_BOOKS_PER_UNIT);
+            return;
+        }
         entry = u->books + u->book_count++;
         memset(entry, 0, sizeof(*entry));
         entry->book_code = book_code;
@@ -449,6 +441,14 @@ bool S_SpellBookOwnsContained(edict_t const *unit, uint32_t abilcode) {
     count = S_SpellBookCollectContained(unit, contained, sizeof(contained) / sizeof(contained[0]));
     FOR_LOOP(i, count) if (contained[i] == abilcode) return true;
     return false;
+}
+
+/* Whether a level the unit keeps is that of an ability it has only inside its Spell Books. Such an ability has no
+ * button on the card and takes no order from a script, also after SetUnitAbilityLevel gave it one (#3238). */
+bool S_SpellBookHoldsRank(edict_t const *unit, uint32_t code) {
+    char id[5] = { 0 };
+    memcpy(id, &code, 4);
+    return code && !G_HeroHasCandidateSkill(unit, code) && !G_ActorHasSkill(unit, id) && S_SpellBookOwnsContained(unit, code);
 }
 
 uint32_t S_SpellBookAbilityLevel(edict_t const *unit, uint32_t abilcode) {

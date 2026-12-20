@@ -1233,7 +1233,8 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0) {
         heroability_t const *ha = ent->unit_state->ranks + i;
         uint32_t const code = ha->level > 0 ? S_EngineeringResolve(ent, ha->code) : 0;
-        if (code && G_IsUnitAbilityAvailable(ent, code) &&
+        /* Fix (#3238): a level SetUnitAbilityLevel gave an ability of a Spell Book put its button on the card. */
+        if (code && G_IsUnitAbilityAvailable(ent, code) && !S_SpellBookHoldsRank(ent, ha->code) &&
             G_UnitAbilityResearchVisible(ent, code) &&
             !G_HasCommandRawcode(buttons, count, code) &&
             !G_HasCommandRawcode(buttons, count, G_PassiveIndicatorButtonCode(code))) {

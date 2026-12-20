@@ -308,7 +308,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 165 keeps a cooldown under the ability's own code, not its base's (native 305). */
 /* Browser version 166 saves that a unit shows a script's clip, and the clips queued behind it (native 306). */
 /* Browser version 167 saves whom a unit may be rescued by and when it looks next (native 307). */
-static uint32_t const save_version = 167;
+/* Browser version 168 keeps 21 ability levels per unit, not a Hero's five alone (native 308). */
+static uint32_t const save_version = 168;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -552,7 +553,8 @@ static uint32_t const save_version = 167;
 /* Version 305 keeps a cooldown under the ability's own code, not its base's (#3128). */
 /* Version 306 saves that a unit shows a script's clip, and the clips queued behind it (#3206). */
 /* Version 307 saves whom a unit may be rescued by and when it looks next (#3175). */
-static uint32_t const save_version = 307;
+/* Version 308 keeps 21 ability levels per unit, not a Hero's five alone (#3238). */
+static uint32_t const save_version = 308;
 
 #endif
 

@@ -64,7 +64,8 @@ static void order_spells_collect(edict_t *ent, orderAsk_t const *ask, orderSpell
     for (uint32_t i = ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0; i-- > 0;)
         order_spell_try(ent, ask, ent->unit_state->overrides.added[i], out);
     for (uint32_t i = ent->unit_state ? MAX_HERO_ABILITIES : 0; i-- > 0;)
-        if (ent->unit_state->ranks[i].level) order_spell_try(ent, ask, ent->unit_state->ranks[i].code, out);
+        if (ent->unit_state->ranks[i].level && !S_SpellBookHoldsRank(ent, ent->unit_state->ranks[i].code))
+            order_spell_try(ent, ask, ent->unit_state->ranks[i].code, out);
     if (!ent->data.UnitAbilities || !ent->data.UnitAbilities->abilList) return;
     uint32_t const own = out->count;
     PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {

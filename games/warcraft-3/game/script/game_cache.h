@@ -4,6 +4,7 @@
 #include "g_local.h"
 
 #define MAX_GAMECACHE_ENTRIES 256 // mission/key slots per campaign cache blob
+#define GAMECACHE_ABILITIES 5 // slots; a stored unit's ability levels in the sidecar file, a Hero's skills first
 
 /* Campaign game-cache value tag distinguishing scalars, strings and stored unit snapshots. */
 typedef enum {
@@ -24,7 +25,7 @@ typedef struct {
 typedef struct {
     uint32_t class_id;
     doodadHero_t hero;
-    heroability_t abilities[MAX_HERO_ABILITIES];
+    heroability_t abilities[GAMECACHE_ABILITIES];
     edictStat_t health;
     edictStat_t mana;
     uint32_t unit_color;

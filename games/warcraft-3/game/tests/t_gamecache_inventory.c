@@ -107,7 +107,7 @@ TEST(wc3_gamecache_inventory, version_three_cache_still_loads) {
     fputc(GAMECACHE_UNIT, f), gcinv_str(f, "m"), gcinv_str(f, "k");
     gcinv_u32(f, MAKEFOURCC('H','p','a','l'));
     FOR_LOOP(i, 10) gcinv_u32(f, i ? 0 : 1); /* level 1, attributes, xp, suspend, skill points, tome gains */
-    FOR_LOOP(i, MAX_HERO_ABILITIES * 2) gcinv_u32(f, 0);
+    FOR_LOOP(i, GAMECACHE_ABILITIES * 2) gcinv_u32(f, 0);
     FOR_LOOP(i, 4) gcinv_u32(f, 0x42c80000u); /* health and mana, value and max: 100.0f */
     gcinv_u32(f, 0);
     FOR_LOOP(i, CLASSIC_INVENTORY) gcinv_u32(f, i ? 0 : MAKEFOURCC('r','a','t','f')), gcinv_u32(f, 0);
