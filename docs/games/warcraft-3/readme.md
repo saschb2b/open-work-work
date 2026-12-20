@@ -235,6 +235,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Preload files](preload-files.md): what `Preload`/`PreloadGenEnd` write to CustomMapData, 1.29.2's text measured.
 - [JASS location-handle lifecycle](jass-location-lifecycle.md): safe removal, alias invalidation and snapshot treatment.
 - [Score Screen](score-screen.md): authoritative player-score accounting, `GetPlayerScore`, save contract, and remaining retail-FDF/result-transition work.
+- [The End of a LAN Game](lan-game-end.md): who leaves on whose OK, and the black screens it had.
 - [Score Debug Build](score-debug-build.md): `WC3_DEBUG_SCORE=1` plus runtime cvar, compiled-out logging and regression coverage.
 - [Retail Score Experiments](retail-score-experiments.md): repeatable retail map extraction, passive score tracing, safe repacking, Wine capture, and UnitBalance comparison.
 - [Custom-Map Compatibility Sweep](custom-map-compatibility.md): running popular custom maps in bulk, the fixes it led to, and the open gaps.

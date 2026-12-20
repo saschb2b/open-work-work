@@ -70,6 +70,9 @@ If the FDF root is absent, the UI cannot be sent, or there are no connected
 recipients, the engine immediately follows the previously resolved destination.
 A broken/absent MPQ must not strand the outgoing session.
 
+In a multiplayer game a guest's OK takes only that guest out and the host's ends the session:
+[the end of a LAN game](lan-game-end.md).
+
 ### Retail FDF and artwork: presentation Patch 1
 
 An earlier report described the RoC and TFT
@@ -709,9 +712,9 @@ scope replacement; they test lookup, not real GPU artwork.
    an unmodified map and confirm that its stock score artwork returns.
    Inspect both model and texture resolution and watch for stale or missing
    textures after map cleanup.
-6. Confirm multiplayer behavior is unchanged: no terminal single-player
-   pause is introduced for multiple connected viewers, and disconnect/OK
-   still uses the existing shared-transition policy.
+6. Confirm multiplayer behavior: no terminal single-player pause is
+   introduced for multiple connected viewers, and OK follows
+   [the end of a LAN game](lan-game-end.md).
 
 **Outstanding evidence:** The headless tests do not exercise the full
 `SV_Frame` network scheduler or the GL sprite path, and there is no bundled

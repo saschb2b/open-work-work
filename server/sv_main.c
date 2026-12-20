@@ -33,6 +33,7 @@ static bool SV_ProcessExternalMap(void);
  * milliseconds SV_BuildClientFrame took for all clients, the visibility scan apart from encoding and sending. */
 static struct { bool on; double build; } sv_tick;
 static sessionRequest_t sv_session_transition;
+static uint32_t sv_session_asked; /* svs.realtime when the first of the pending transitions was asked for */
 static sessionRequest_t sv_session_presentation[SV_SESSION_PRESENTATION_MAX];
 static uint32_t sv_session_presentation_count;
 
@@ -114,6 +115,7 @@ void SV_RequestSession(sessionAction_t action, cstring_t arg) {
         if (sv_session_transition.type != SESSION_NONE)
             fprintf(stderr, "SV_RequestSession: replacing pending transition %u with %u\n",
                     (unsigned)sv_session_transition.type, (unsigned)pending.type);
+        else sv_session_asked = svs.realtime;
         sv_session_transition = pending;
     }
 }
@@ -128,7 +130,7 @@ bool SV_TakeSessionPresentation(sessionRequest_t *request) {
 }
 
 bool SV_TakeSessionTransition(sessionRequest_t *request) {
-    if (sv_session_transition.type == SESSION_NONE || SV_ReplayTransferPending()) return false;
+    if (sv_session_transition.type == SESSION_NONE || SV_ReplayTransferPending(sv_session_asked)) return false;
     *request = sv_session_transition;
     sv_session_transition.type = SESSION_NONE;
     return true;

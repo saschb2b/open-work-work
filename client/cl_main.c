@@ -83,6 +83,9 @@ void Cmd_ForwardToServer(cstring_t text) {
     }
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     SZ_Printf(&cls.netchan.message, "%s", text);
+    /* Quake 2's string commands are reliable. A button's command went out once while its window closed or turned black
+     * on the spot, so a lost OK of the score screen left a guest on black for good (#3240). */
+    Netchan_MessageToReliable(&cls.netchan);
 }
 
 cstring_t CL_GetConfigString(uint32_t index) {

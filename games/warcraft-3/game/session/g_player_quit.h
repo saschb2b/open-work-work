@@ -16,6 +16,7 @@ bool G_PlayerQuitPending(void);
 void G_FlushPlayerQuits(void);
 bool G_PlayerQuitAwaiting(edict_t const *player);
 bool G_PlayerQuitContinue(edict_t *player);
+bool G_PlayerQuitGuest(edict_t *player); /* OK on the score screen of the whole game; false: the session ends */
 bool G_PlayerQuitViewer(edict_t *player, wc3ScoreSnapshot_t const **snapshot, wc3ScoreView_t **view,
                         uint8_t **tab, uint8_t **scroll);
 void G_PlayerQuitDisconnect(edict_t *edict);

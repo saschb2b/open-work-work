@@ -465,9 +465,18 @@ static clientWindow_t *CL_WindowByClass(uint32_t class_id) {
     return NULL;
 }
 
+/* While a presentation is up, only presentations are drawn. */
+static bool CL_WindowShouldDraw(clientWindow_t const *window, bool exclusive) {
+    return window &&
+           (!exclusive || (window->flags & UI_WINDOW_PRESENTATION));
+}
+
+/* The frontmost modal window takes the input, of those that are drawn. A dialog a map opened behind the score screen
+ * took it too, unseen: the score screen's OK did nothing on any machine, and only Alt+F4 left the game (#3240). */
 static clientWindow_t *CL_WindowModal(void) {
+    bool const exclusive = CL_WindowPresentationActive();
     for (clientWindow_t *window = cl_windows.last; window; window = window->prev)
-        if (window->flags & UI_WINDOW_MODAL) return window;
+        if ((window->flags & UI_WINDOW_MODAL) && CL_WindowShouldDraw(window, exclusive)) return window;
     return NULL;
 }
 
@@ -1360,11 +1369,6 @@ bool CL_WindowTextInputActive(void) {
 static uint8_t CL_WindowBlackoutAlpha(uint32_t elapsed_ms) {
     if (elapsed_ms >= PRESENTATION_BLACKOUT_FADE_MS) return 255;
     return (uint8_t)((elapsed_ms * 255u) / PRESENTATION_BLACKOUT_FADE_MS);
-}
-
-static bool CL_WindowShouldDraw(clientWindow_t const *window, bool exclusive) {
-    return window &&
-           (!exclusive || (window->flags & UI_WINDOW_PRESENTATION));
 }
 
 void CL_WindowDraw(void) {
