@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 310 (browser 170) saves the [camp](neutral-creep-guard.md#which-creeps-make-a-camp) each creep belongs to
+(`edict_t.creep_camp`, in the raw record) (#2267). It cannot be rebuilt from where the creeps stand, since a camp
+outlives its leader. Regression: `wc3_creep_camp.the_camp_survives_a_save`.
+
 Version 309 (browser 169) saves the edict a [building that walked off](moving-buildings.md#what-stays-where-it-was-made)
 left its footprint to (`left_footprint_think`) (#3245). A load also reads every building's footprint again from its type.
 No save held them, so a loaded game's buildings blocked nobody. Regression: `wc3_moving_building.footprints_round_trip`.

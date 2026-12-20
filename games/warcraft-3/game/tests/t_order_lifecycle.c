@@ -2,6 +2,7 @@
 #include "shared/test.h"
 #include "t_utils.h"
 #include "../skills/s_skills.h"
+#include "../units/creep_camp.h"
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void setup_test_world(void);

@@ -224,7 +224,8 @@ prove that behavior matches.
 ### Probe format
 
 The command splices `// globals` through `// endglobals` and `Probe_Start()` into a temporary copy of
-`Maps/(4)LostTemple.w3m` (override with `--stock` relative to the data folder). The route harness supplies the
+`Maps/(4)LostTemple.w3m` (override with `--stock` relative to the data folder, or with the full path of
+[an empty map](#a-probe-map) made under this checkout's `build/`). The route harness supplies the
 splice. It inserts declarations before the first line starting with the keyword `endglobals`, ignoring
 indentation and skipping generated library comments such as `//endglobals from Library`. It removes the
 calls to `InitCustomTriggers` and `RunInitializationTriggers` in `main`. A probe that needs the map's own

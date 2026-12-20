@@ -26,6 +26,7 @@
 #include "../ai/bot_spawn_guard.h"
 #include "../ai/bot_threat.h"
 #include "../core/g_event_order.h"
+#include "../units/creep_camp.h"
 #include "../units/death_timing.h"
 #include "../units/moving_building.h"
 
@@ -1250,7 +1251,7 @@ static void attack_hit_reacts(jassDamageEvent_t const *hit, edict_t *attacker, h
      * Fix (#2959): a buff's tick calls nobody: in 1.29.2 a Footman that Soul Burn, a Parasite, Slow Poison or Entangling
      * Roots went on hurting went for the source again, its friend stayed (tick-reaction.j). The friend came here. */
     if (response != HIT_QUIET) {
-        G_CreepGuardCallForHelp(target, attacker);
+        G_CreepGuardCallForHelp(target, attacker, damage_is_lethal(target, damage));
         G_UnitCallForHelp(target, attacker);
     }
     if (damage_is_lethal(target, damage)) {

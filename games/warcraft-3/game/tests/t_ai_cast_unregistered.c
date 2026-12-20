@@ -10,7 +10,7 @@ static char const acu_data[] =
     "ID;PWXL;N;E\nB;X6;Y3;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Rng1\"\n"
     "C;X1;Y2;K\"Aegr\"\nC;X2;K\"Aegr\"\nC;X3;K\"_\"\n"
-    "C;X1;Y3;K\"ACfb\"\nC;X2;K\"ACfb\"\nC;X3;K\"ground,enemy\"\nC;X4;K75\nC;X5;K8\nC;X6;K800\nE\n";
+    "C;X1;Y3;K\"ACen\"\nC;X2;K\"Aens\"\nC;X3;K\"ground,enemy\"\nC;X4;K75\nC;X5;K8\nC;X6;K800\nE\n";
 
 /* A fighting creep with `skills` and `mana`, through the turns its attack gives it. Returns its mana afterwards. */
 static float acu_fight(UnitAbilities_t const *skills, float mana) {
@@ -22,7 +22,7 @@ static float acu_fight(UnitAbilities_t const *skills, float mana) {
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     ((mapInfo_t *)level.mapinfo)->players[ACF_CREEP].playerType = kPlayerTypeNeutral;
     old = G_SetSLKRows("AbilityData", rows);
-    T_ASSERT(G_TestPushAbilityConfig("[ACfb]\nOrder=firebolt\n"));
+    T_ASSERT(G_TestPushAbilityConfig("[ACen]\nOrder=ensnare\n"));
     T_ASSERT(!S_AbilityItem(FS_SLKKey("Aegr")).ability); /* a row of its own would need another rowless ability here */
     edict_t *archer = acf_actor("earc", skills, 0), *foe = acf_actor("hfoo", NULL, 300);
     archer->mana.value = mana;
@@ -42,7 +42,7 @@ TEST(wc3_ai_cast_unregistered, fight_turn_passes_over_an_ability_without_a_regis
 }
 
 TEST(wc3_ai_cast_unregistered, the_next_spell_still_gets_its_turn) {
-    static UnitAbilities_t const both = { .abilList = "Aegr,ACfb" };
+    static UnitAbilities_t const both = { .abilList = "Aegr,ACen" };
     T_EQ((int)acu_fight(&both, 600), 525);
     T_EQ((int)acu_fight(&both, 10), 10); /* too little mana: the second spell is the one ai_cast_short is for */
 }

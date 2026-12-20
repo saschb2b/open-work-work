@@ -136,24 +136,17 @@ leash remains independent of a player unit's place.
 
 ## Neutral Hostile camp assistance (Stage B)
 
-After a surviving Neutral Hostile takes positive attack damage, the game broadcasts
-a **single, non-recursive** help event to idle, eligible, attack-capable Neutral
-Hostile neighbors. The radius is read from `[Misc] CreepCallForHelp` (600
-world units fallback). To avoid pulling neighboring camps through moving units,
-responders must be within radius both by their fixed Stage A guard anchors and
-by current world position. Responders validate hostility and legal attack targets,
-respect queued orders, and use the existing attack/order and Stage A leash paths.
+A hit on a Neutral Hostile calls its whole camp and the creeps beside it, and so does an enemy one of them takes on
+by itself. Which creeps make a camp and who answers is in
+[Camp assistance](neutral-creep-guard.md#camp-assistance-and-target-eligibility). Responders validate hostility and
+legal attack targets, respect queued orders, and use the existing attack/order and Stage A leash paths.
 Natural `ACsp` sleepers wake through `G_UnitWakeUp`; magical Sleep is not cleared.
 A creep hit while walking home inside `MaxGuardDistance` turns on its attacker and calls its camp like an idle one
 ([When a returning creep is hit](neutral-creep-guard.md#when-a-returning-creep-is-hit)).
 
-**Compatibility limits:** This bounded proximity policy is not proof of retail
-camp identity: the true `CreepCampPathingCellDistance` connectivity, map-authored
-groups, multiple indirect alert triggers, attacking a sleeping creep without
-positive damage, and nighttime re-sleep scheduling remain future verification
-work. The guard natives are implemented in the separate Neutral Hostile
-subsystem, with documented retail-compatibility limits. No per-tick
-world scan is added: only a confirmed surviving positive-damage event broadcasts.
+**Compatibility limits:** attacking a sleeping creep without positive damage and nighttime re-sleep scheduling
+remain future verification work. The guard natives are implemented in the separate Neutral Hostile subsystem, with
+documented retail-compatibility limits. No per-tick world scan is added: only a sighting or a hit calls.
 
 ### Stage C: retail creep acquisition special cases (2026-10-10)
 

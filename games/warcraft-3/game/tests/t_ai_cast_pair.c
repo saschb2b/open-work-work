@@ -12,6 +12,13 @@ static char const pair_data[] =
 
 typedef enum { PAIR_FIRE, PAIR_AI, PAIR_OOM, PAIR_REMOVE, PAIR_MANUAL_FIRST, PAIR_MANUAL_SECOND } pairMode_t;
 
+/* Does the hit draw the golem's spell? */
+static bool pair_hit(edict_t *golem, edict_t *foe) {
+    float const mana = golem->mana.value;
+    T_Damage(golem, foe, 10);
+    return golem->mana.value < mana;
+}
+
 static void boulder_pair(uint32_t gap, pairMode_t mode, bool second) {
     static UnitAbilities_t const skills = { .abilList = "ACtb" }, fire = { .abilList = "ACfb" };
     uint32_t const code = FS_SLKKey("ACtb");
@@ -41,13 +48,13 @@ static void boulder_pair(uint32_t gap, pairMode_t mode, bool second) {
     }
     if (mode == PAIR_OOM) golem[0]->mana.value = 0;
     if (mode == PAIR_MANUAL_FIRST) T_ASSERT(S_CastUnitTargetSpell(golem[0], code, foe[0]));
-    else T_EQ(S_TryUnitAICast(golem[0]), mode != PAIR_OOM);
+    else T_EQ(pair_hit(golem[0], foe[0]), mode != PAIR_OOM);
     T_EQ(golem[0]->mana.value, mode == PAIR_OOM ? 0 : 325);
     if (mode == PAIR_REMOVE) G_FreeEdict(golem[0]);
     level.time += gap;
     T_ASSERT(S_SpellCooldownReady(golem[1], code));
     if (mode == PAIR_MANUAL_SECOND) T_ASSERT(S_CastUnitTargetSpell(golem[1], code, foe[1]));
-    else T_EQ(S_TryUnitAICast(golem[1]), second);
+    else T_EQ(pair_hit(golem[1], foe[1]), second);
     T_EQ(golem[1]->mana.value, second ? 325 : 400);
     if (mode != PAIR_MANUAL_SECOND) T_EQ(G_GetIssuedOrderTarget(golem[1]) == foe[1], second);
     G_TestPopAbilityConfig();

@@ -301,6 +301,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Corpses a script makes](script-corpses.md): `CreateCorpse`, `UnitSuspendDecay`, permanent corpses and the decay event.
 - [Images and ubersplats a script makes](script-images.md): `CreateImage` and `CreateUbersplat` as 1.29.2 draws them; not drawn here yet.
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
+- [The spells creeps open a fight with](creep-opening-spells.md): when a creep throws Sleep, Purge, its bolts and the like, and at whom, measured in 1.29.2.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.
 - [Item Pickup Sandbox Map](item-pickup-sandbox.md) — generate and launch a map with every retail item, including runes.

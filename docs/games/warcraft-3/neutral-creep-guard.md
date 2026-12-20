@@ -37,8 +37,8 @@ target, in `creep_guard_reacquire`, and starts the return only when there is non
 
 1. the nearest enemy the creep's own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`, 200 on a
    melee map), excluding flying scouts and respecting the guard's attack target mask;
-2. else the nearest enemy with a live Attack order on the creep or on a member of its camp, at any distance. The
-   camp is the call-for-help group: same owner, anchors and positions both within `[Misc] CreepCallForHelp`.
+2. else the nearest enemy with a live Attack order on the creep or on one [whose hits call it](#who-answers)
+   (`G_CreepsStandTogether`), at any distance.
 
 Why two groups and not one wider radius: the acquisition range is what the map's script set for what a creep picks
 by itself, and a kill is no reason to widen it. Scanning at `GuardDistance` or `CreepCallForHelp` instead would
@@ -93,8 +93,8 @@ each leash gave the player free hits for the whole walk back. Since the owner's 
   the creep is returning and both it and its attacker are within `MaxGuardDistance` of its guard anchor, the hit is
   answered as for an idle creep: an ordinary retaliation Attack, then `G_CreepGuardExplicitOrder` and
   `G_CreepGuardAutoCombat` move it from `CREEP_GUARD_RETURNING` to `CREEP_GUARD_COMBAT`.
-- **Camp mates.** The hit's `G_CreepGuardCallForHelp` already fired for a returning victim; idle mates within
-  `CreepCallForHelp` of its anchor and position answer as for an idle camp. Returning mates do not: they were not hit.
+- **Camp mates.** The hit's `G_CreepGuardCallForHelp` already fired for a returning victim. Idle mates
+  [answer](#who-answers) as for an idle camp. Returning mates do not: they were not hit.
 - **Beyond the leash.** A creep further than `MaxGuardDistance` from its anchor keeps walking and ignores the
   attacker.
 
@@ -125,11 +125,54 @@ Do not use the ability notification as proof of external player/script intent.
 
 ## Camp assistance and target eligibility
 
-A post-mitigation positive hit, including a lethal hit, calls for help while the
-victim still exists. Eligible idle nearby Neutral Hostile creeps within
-`[Misc] CreepCallForHelp` (600 fallback) of both anchors and current positions
-can attack the assailant. One fan-out per hit prevents recursive chains.
-Naturally sleeping eligible units are woken through the existing sleep API.
+### Which creeps make a camp
+
+Every creep belongs to one camp from the moment it is made, or given to Neutral Hostile (`G_CreepCampJoin`,
+`units/creep_camp.c`). The first creep of a camp leads it. A new creep joins the camp whose leader is nearest, nearer
+than `[Misc] CreepCampPathingCellDistance` (26 cells of 32 units, so 831 and not 832), however near the other
+members are. As near to two leaders it joins the camp made first. With no leader that near it leads a camp of its own.
+A camp keeps its creeps when its leader dies or is removed, and through a change of form. `edict_t.creep_camp` holds
+the leader's serial.
+
+A creep removed in the same instant still leads. Map scripts and probes that clear an area and fill it again at once
+therefore put the new creeps into the old one's camp. Wait a moment between the two to keep camps apart.
+
+### Who answers
+
+| What happens | Who comes |
+| --- | --- |
+| A creep takes on an enemy by itself | its whole camp, and for each mate that comes, the creeps of other camps beside that mate |
+| A creep is hit, the last hit too | its whole camp, the creeps of other camps beside it, and those beside each mate that comes |
+
+Beside means within `[Misc] CreepCallForHelp` (600) to the other creep's edge. Whoever comes as a stranger calls nobody.
+A creep more than 2000 from the enemy, edge to edge, stays (`CREEP_ANSWER_RANGE`). Creeps under an order, walking
+home or unable to move stay too, and sleepers wake. A called creep with a spell for the occasion
+[throws it at once](creep-opening-spells.md).
+
+Measured with `creep-camp.j` (#2267) on [an empty map](creep-opening-spells.md#which-enemies-each-spell-wants). Every row
+agrees in both engines. Gnolls (radius 31) stand in a row, and the one at 0 sees a Footman (31) or is hit by one:
+
+| Gnolls at, in the order made | Seen | Hit |
+| --- | --- | --- |
+| 0, -831 | both | both |
+| 0, -832 | the first | the first |
+| -800, -1600, 0 | all three, whoever calls | all three |
+| 0, -800, -1600 | the first two | the first two |
+| 0, -1000, -550 | the first | the first and the third |
+| 0, -1200, -631 | | the first and the third |
+| 0, -1200, -632 | | the first |
+| 0, -800, -1431 | all three | |
+| 0, -800, -1432 | the first two | |
+| 0, -800, the Footman 2060 from the second | | both |
+| 0, -800, the Footman 2070 from the second | | the first |
+
+The engine used to compare each creep's home with the caller's, within 832 on sight and 600 on a hit. Half of a wide
+camp stayed behind, and a Shadow Priest at its far end never joined. Tests: `wc3_creep_camp.*`.
+
+`BZ_COMPAT_GUESS`: a stranger's home must be as near to the caller's home as the two creeps are to each other. So a creep
+chasing far from its camp does not raise the camps it passes.
+
+### Which enemies count
 
 Autonomous idle creeps ignore flying scouts. An awake guard can acquire a finished structure on its ordinary
 scan. On Lost Temple (#1916), the isolated Forest Troll Berserker at (-6788, -2780) left the Barracks at
@@ -156,7 +199,7 @@ A newly started construction provokes eligible nearby creeps, by day and by nigh
 placed", 600 in 1.29.2 and the fallback), measured from the building to both the creep's anchor and its position.
 
 Every notice (call for help, sale, construction, Monster Lure) hands each eligible creep to one helper,
-`creep_guard_provoke` in `g_ai.c`, which keeps one order:
+`G_CreepGuardProvoke` in `g_ai.c`, which keeps one order:
 
 1. A creep under Sleep cast as a spell (`BUsl`, `WC3_STATUS_STATE_SLEEPING`) is left asleep: only damage ends it.
 2. A naturally sleeping creep (`ACsp`) is woken, before its abilities are asked, because natural sleep itself
@@ -210,7 +253,7 @@ already fighting or returning, and what the creeps do once at the ward.
 duration. That buff is the saved owner of the pulls: its `next_tick` is the next pull, DataB + DataC after placement
 and then DataC after the last, so a save resumes the beat without a thinker or a save field of its own. When the
 tick arrives (`A_STATUS_TICK`), `G_CreepGuardLure(lure, Area)` hands every eligible guard within Area of the ward to
-`creep_guard_provoke`, which wakes a naturally sleeping creep before asking `A_NO_ACQUIRE` and leaves one under the
+`G_CreepGuardProvoke`, which wakes a naturally sleeping creep before asking `A_NO_ACQUIRE` and leaves one under the
 Sleep spell down. Eligible means idle or asleep at its camp: queued, scripted, returning, fighting and immobile
 creeps keep their orders, as with camp assistance. A row with no interval pulls once. A row without a `BuffID`
 cannot hold the delay; the lure then pulls at placement and says so on `stderr`. Tests:
@@ -294,8 +337,8 @@ exactly 500 plus both collision radii.
 
 With the golem set to 200 the Peasant boundary becomes 248/249. With the Peasant at 520 and the golem
 back at 500, moving the sleeping troll west to x = -831 still wakes it. At -832 it sleeps. This fits
-`CreepCampPathingCellDistance` (26 cells of 32 units), distinct from the 600-unit call on damage.
-`ai_stand` alerts the guard's idle neighbours once on taking the target. Responders do not relay the alert.
+`CreepCampPathingCellDistance` (26 cells of 32 units), the reach of [a camp's leader](#which-creeps-make-a-camp).
+`G_UnitAcquire` calls the camp once on taking the target.
 `t_creep_first_contact.c` checks both boundaries through the scheduler before the first hit.
 
 ### Structures in reach of a creep made later
