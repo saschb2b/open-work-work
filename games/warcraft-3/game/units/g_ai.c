@@ -1,11 +1,11 @@
 #include <float.h>
 #include "g_local.h"
 #include "units/acquisition.h"
+#include "units/creep_camp.h"
 #include "units/script_clip.h"
 #include "skills/s_skills.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 
-static void creep_guard_alert(edict_t *guard, edict_t *enemy, bool first_contact);
 
 void unit_setanimation(edict_t *self, cstring_t anim) {
     /* Walk is requested every movement tick. Keep the selected numbered walk
@@ -421,8 +421,7 @@ void G_UnitAcquire(edict_t *self) {
     S_AttackIdle(self, best);
     if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack) {
         G_CreepGuardAutoCombat(self);
-        if (self->orders && self->orders->creep_guard_enabled)
-            creep_guard_alert(self, best, true);
+        G_CreepSawEnemy(self, best);
     }
     /* Fix (#912): a computer's or a creep's first cast turn of a fight came once its own first swing had hit, after
      * the enemy's first hit as often as not. 1.29.2's creep healers ordered their first heal 0.04 to 0.45 s into the
@@ -442,7 +441,7 @@ void ai_pain(edict_t *self) {
 
 /* Stage A: only automatically acquired/retaliatory Neutral Hostile attacks
  * participate. Scripted commands are authoritative and suspend the policy. */
-static float creep_guard_misc(cstring_t key, float fallback) {
+float G_CreepGuardMisc(cstring_t key, float fallback) {
     cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
     char *end;
     double parsed;
@@ -462,6 +461,7 @@ void G_CreepGuardInit(edict_t *unit) {
     unit->orders->creep_guard_return_retries = 0;
     unit->orders->creep_guard_retry_at_ms = 0;
     unit->orders->creep_guard_phase = CREEP_GUARD_IDLE;
+    if (unit->orders->creep_guard_enabled) G_CreepCampJoin(unit);
 }
 
 /* Script controls the auto-guard policy, never the player's Stop anchor.
@@ -527,7 +527,7 @@ bool G_CreepGuardReturnHit(edict_t const *unit, edict_t const *attacker) {
  * down, natural sleep is woken before the abilities are asked, because natural sleep itself answers A_NO_ACQUIRE,
  * then it attacks `target`. Fix: the construction notice asked first, so a camp asleep at night ignored a building
  * started beside it; and Sleep cast as a spell (BUsl, a disable only damage ends) took the attack order. */
-static void creep_guard_provoke(edict_t *creep, edict_t *target) {
+void G_CreepGuardProvoke(edict_t *creep, edict_t *target) {
     if (unit_hasstatusstate(creep, WC3_STATUS_STATE_SLEEPING)) return;
     if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
     if (S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) return;
@@ -535,42 +535,6 @@ static void creep_guard_provoke(edict_t *creep, edict_t *target) {
     order_attack(creep, target);
     if (creep->goalentity == target && creep->currentmove && creep->currentmove->proc == CAbilityAttack)
         G_CreepGuardAutoCombat(creep);
-}
-
-/* The first acquisition wakes camp mates before any damage (#1114). The measured last distance is
- * 831, just inside 26 pathing cells. Hits keep their separate CreepCallForHelp radius. */
-static void creep_guard_alert(edict_t *victim, edict_t *attacker, bool first_contact) {
-    float radius;
-    if (!victim || !attacker || (!victim->orders || !victim->orders->creep_guard_enabled) ||
-        victim->s.player != PLAYER_NEUTRAL_AGGRESSIVE || M_IsDead(victim) ||
-        !attacker->inuse || M_IsDead(attacker) ||
-        !S_SpellIsEnemy(victim, attacker)) return;
-    radius = first_contact ? creep_guard_misc("CreepCampPathingCellDistance", 26) * W3_PATH_CELL :
-        creep_guard_misc("CreepCallForHelp", 600.0f);
-    if (radius <= 0.0f) return;
-    /* One event fan-out, never recursive: each responder receives an ordinary
-     * automatic combat order, not a second camp notification. */
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ally = g_edicts + i;
-        if (ally == victim || !ally->inuse || (!ally->orders || !ally->orders->creep_guard_enabled) ||
-            ally->s.player != victim->s.player || M_IsDead(ally) ||
-            ally->orders->creep_guard_phase == CREEP_GUARD_RETURNING ||
-            (ally->aiflags & AI_IMMOBILE) ||
-            G_UnitQueuedOrderCount(ally) ||
-            !ally->currentmove ||
-            (ally->currentmove->think != ai_stand && !G_UnitIsSleeping(ally)) ||
-            !unit_has_attack(ally)) continue;
-        float const home = Vector2_distance(&ally->orders->creep_guard_origin, &victim->orders->creep_guard_origin);
-        if (first_contact ? home >= radius : home > radius) continue;
-        if (!first_contact && Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius) continue;
-        if (!S_SpellIsEnemy(ally, attacker) || !S_AttackCanTarget(ally, attacker)) continue;
-        creep_guard_provoke(ally, attacker);
-        if (first_contact) S_TryCampOpener(ally, attacker);
-    }
-}
-
-void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
-    creep_guard_alert(victim, attacker, false);
 }
 
 /* The players' call for help: Units\MiscGame.txt has CallForHelp ("Combat - Call For Help Range", 600 in 1.29.2)
@@ -593,7 +557,7 @@ void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
         !(victim->svflags & SVF_MONSTER) || victim->s.player >= MAX_PLAYERS ||
         level.mapinfo->players[victim->s.player].playerType == kPlayerTypeNeutral ||
         !S_SpellIsEnemy(victim, attacker)) return;
-    radius = creep_guard_misc("CallForHelp", 600.0f);
+    radius = G_CreepGuardMisc("CallForHelp", 600.0f);
     if (radius <= 0.0f) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ally = g_edicts + i;
@@ -626,7 +590,7 @@ void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind) {
     };
     float radius;
     if (!shop || !shop->inuse || !buyer || !buyer->inuse || M_IsDead(buyer)) return;
-    radius = creep_guard_misc(ranges[kind].key, ranges[kind].stock);
+    radius = G_CreepGuardMisc(ranges[kind].key, ranges[kind].stock);
     if (radius <= 0.0f) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *creep = g_edicts + i;
@@ -640,7 +604,7 @@ void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind) {
             Vector2_distance(&creep->orders->creep_guard_origin, &shop->s.origin2) > radius ||
             Vector2_distance(&creep->s.origin2, &shop->s.origin2) > radius ||
             !S_SpellIsEnemy(creep, buyer) || !S_AttackCanTarget(creep, buyer)) continue;
-        creep_guard_provoke(creep, buyer);
+        G_CreepGuardProvoke(creep, buyer);
     }
 }
 
@@ -652,7 +616,7 @@ void G_CreepGuardConstructionStarted(edict_t *building) {
     float radius;
     if (!building || !building->inuse ||
         !(building->runtime.flags & UNIT_BALANCE_BUILDING)) return;
-    radius = creep_guard_misc("BuildingPlacementNotifyRadius", 600.0f);
+    radius = G_CreepGuardMisc("BuildingPlacementNotifyRadius", 600.0f);
     if (radius <= 0.0f) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *creep = g_edicts + i;
@@ -667,7 +631,7 @@ void G_CreepGuardConstructionStarted(edict_t *building) {
             Vector2_distance(&creep->s.origin2, &building->s.origin2) > radius ||
             !S_SpellIsEnemy(creep, building) ||
             !S_AttackCanTarget(creep, building)) continue;
-        creep_guard_provoke(creep, building);
+        G_CreepGuardProvoke(creep, building);
     }
 }
 
@@ -690,7 +654,7 @@ void G_CreepGuardLure(edict_t *lure, float radius) {
             !S_SpellIsEnemy(creep, lure) || !S_AttackCanTarget(creep, lure)) continue;
         /* 1.29.2's lure woke a camp asleep at night and drew it; this asked A_NO_ACQUIRE first, which natural sleep
          * answers, so sleepers stayed. The camp notices' helper wakes before it asks. */
-        creep_guard_provoke(creep, lure);
+        G_CreepGuardProvoke(creep, lure);
     }
 }
 
@@ -739,16 +703,13 @@ static bool creep_guard_begin_return(edict_t *unit) {
     return true;
 }
 
-/* Is `ent` an enemy with a live Attack order on `unit` or on a member of its camp? The camp is the call-for-help
- * group: same owner, anchors and positions both within [Misc] CreepCallForHelp. */
-static bool creep_guard_is_assailant(edict_t const *unit, edict_t const *ent, float radius) {
+/* Is `ent` an enemy with a live Attack order on `unit` or on a creep whose hits call it (units/creep_camp.c)? */
+static bool creep_guard_is_assailant(edict_t const *unit, edict_t const *ent) {
     edict_t const *victim = ent->goalentity;
     if (!ent->inuse || M_IsDead((edict_t *)ent) || !victim || !ent->currentmove ||
         ent->currentmove->proc != CAbilityAttack) return false;
-    if (victim != unit && (!victim->inuse || M_IsDead((edict_t *)victim) || victim->s.player != unit->s.player ||
-        !victim->orders || !victim->orders->creep_guard_enabled ||
-        Vector2_distance(&victim->orders->creep_guard_origin, &unit->orders->creep_guard_origin) > radius ||
-        Vector2_distance(&victim->s.origin2, &unit->s.origin2) > radius)) return false;
+    if (victim != unit && (!victim->inuse || M_IsDead((edict_t *)victim) || !G_CreepsStandTogether(unit, victim)))
+        return false;
     /* Hold can acquire or answer a hit with an Attack it cannot reach. That transient goal made the
      * camp chase a stationary Peasant beyond acquisition range just after Hurl Boulder (#1247). */
     if (ent->orders->holding_position && !S_AttackCanReachFrom(ent, &ent->s.origin2)) return false;
@@ -763,7 +724,6 @@ static bool creep_guard_is_assailant(edict_t const *unit, edict_t const *ent, fl
  * enemy beyond the acquisition range stays ignored, and the leash timers are not reset, so the tick still ends a
  * chase. Immobile creeps keep the throttled idle scan: an out-of-reach target would restart their attack each tick. */
 static bool creep_guard_reacquire(edict_t *unit) {
-    float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
     float dist, best_dist = FLT_MAX;
     edict_t *best;
     /* A creep under Wind Walk (A_NO_SELF_ACQUIRE) took the attack up again here as its cast ended it; 1.29.2's stood
@@ -772,7 +732,7 @@ static bool creep_guard_reacquire(edict_t *unit) {
         S_UnitAbilityEvent(unit, A_NO_ACQUIRE) || S_UnitAbilityEvent(unit, A_NO_SELF_ACQUIRE)) return false;
     best = G_FindNearestEnemy(unit, G_AcquisitionRange(unit));
     FOR_LOOP(i, best || S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
-        if (!creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
+        if (!creep_guard_is_assailant(unit, g_edicts + i)) continue;
         dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
         if (dist >= best_dist) continue;
         best_dist = dist;
@@ -792,7 +752,6 @@ static bool creep_guard_reacquire(edict_t *unit) {
  * BZ_COMPAT_GUESS: the rule and its margin are not in any data file; they keep two enemies at about the same
  * distance from swapping the chase on every acquisition interval. */
 static void creep_guard_retarget(edict_t *unit) {
-    float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
     edict_t *cur = unit->goalentity, *best = NULL;
     float dist, limit;
     if (!cur || !unit->currentmove->travel || !G_ShouldAcquireThisFrame(unit) || (unit->aiflags & AI_IMMOBILE) ||
@@ -801,7 +760,7 @@ static void creep_guard_retarget(edict_t *unit) {
     float const distance = Vector2_distance(&cur->s.origin2, &unit->s.origin2);
     limit = distance - AI_RETARGET_MARGIN;
     FOR_LOOP(i, S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
-        if (g_edicts + i == cur || !creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
+        if (g_edicts + i == cur || !creep_guard_is_assailant(unit, g_edicts + i)) continue;
         dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
         if (dist >= limit) continue;
         limit = dist;

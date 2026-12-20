@@ -884,7 +884,8 @@ def main() -> int:
                       help="test program (default wc3-engine)")
     loop.add_argument("--roc", action="store_true", help="run test with ROC data (test only, probes are TFT)")
     for parser in (p, loop):
-        parser.add_argument("--stock", default="Maps/(4)LostTemple.w3m", help="stock map relative to WC3DATA")
+        parser.add_argument("--stock", default="Maps/(4)LostTemple.w3m",
+                            help="stock map relative to WC3DATA, or the full path of a map under build/")
         parser.add_argument("--import", dest="imports", action="append", default=[], metavar="PATH=FILE",
                             help="also write FILE into the probe map as PATH, e.g. war3mapMisc.txt=misc.txt; repeatable")
     q = sub.add_parser("queue", help="list or claim a group of related GitHub issues")

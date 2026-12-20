@@ -2,8 +2,8 @@
 
 #include "t_ai_cast_forms.h"
 
-/* #1684. Both archives implement the Storm-hag's ACsl with AUsl. Only the creep spell waits for
- * a hit or camp support. A Neutral Hostile unit given the hero spell keeps the ordinary AI turn. */
+/* #1684, #2267. Both archives implement the Storm-hag's ACsl with AUsl. A creep with either waits for a hit and a
+ * second enemy: so did 1.29.2's creep Dreadlord with his AUsl (creep-opener.j). He slept whom he saw here. */
 static void csa_acquire(bool creep) {
     static UnitAbilities_t const hag = { .abilList = "ACsl" }, hero = { .abilList = "AUsl" };
     static char const data[] =
@@ -23,24 +23,22 @@ static void csa_acquire(bool creep) {
     edict_t *foe = acf_actor("hfoo", NULL, 350);
     T_ASSERT(unit_issueimmediateorder(foe, "holdposition"));
     acf_run(6);
-    T_EQ(G_UnitStatusLevel(foe, FS_SLKKey("BUsl")), creep ? 0 : 1);
-    T_EQ(caster->mana.value, creep ? 600 : 475);
-    if (creep) {
-        T_EQ(S_UnitAttackTarget(caster), foe);
-        T_Damage(caster, foe, 10);
-        T_EQ(caster->mana.value, 600);
-        acf_actor("hfoo", NULL, -750);
-        T_Damage(caster, foe, 10);
-        T_EQ(caster->mana.value, 475);
-        T_EQ(G_GetIssuedOrderTarget(caster), foe);
-    }
+    T_EQ(G_UnitStatusLevel(foe, FS_SLKKey("BUsl")), 0);
+    T_EQ(caster->mana.value, 600);
+    T_EQ(S_UnitAttackTarget(caster), foe);
+    T_Damage(caster, foe, 10);
+    T_EQ(caster->mana.value, 600);
+    acf_actor("hfoo", NULL, -750);
+    T_Damage(caster, foe, 10);
+    T_EQ(caster->mana.value, 475);
+    T_EQ(G_GetIssuedOrderTarget(caster), foe);
     G_TestPopAbilityConfig();
     reset_entities();
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);
 }
 
-TEST(wc3_creep_sleep_alias, only_creep_sleep_waits_for_a_trigger) {
+TEST(wc3_creep_sleep_alias, both_sleeps_wait_for_a_trigger) {
     csa_acquire(true);
     csa_acquire(false);
 }

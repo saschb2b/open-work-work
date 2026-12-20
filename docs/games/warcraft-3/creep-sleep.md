@@ -222,10 +222,9 @@ clears sleep and destroys its restored overhead effect.
 
 The patch does **not** guess the following retail details:
 
-- the exact guard/camp association and radius used for propagation. A hit on one creep wakes the sleeping creeps
-  of its camp through the camp's call for help (`G_CreepGuardCallForHelp` → `creep_guard_provoke` in `g_ai.c`,
-  within `CreepCallForHelp`), and a sale or a building started beside a camp wakes it the same way
-  ([neutral creep guard](neutral-creep-guard.md)); the radius and the camp grouping are the engine's;
+- how far a sale or a building started beside a camp wakes it. A hit on one creep wakes
+  [everybody it calls](neutral-creep-guard.md#who-answers), and the other two use the same helper
+  (`G_CreepGuardProvoke` in `g_ai.c`) with a radius of their own;
 - wake behavior caused by using a guarded neutral building other than a sale (`NeutralUseNotifyRadius`, 900,
   has no consumer named in the data);
 - `ACsp`-owned audio details such as the exact snore/loop sound lifecycle;

@@ -310,7 +310,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 167 saves whom a unit may be rescued by and when it looks next (native 307). */
 /* Browser version 168 keeps 21 ability levels per unit, not a Hero's five alone (native 308). */
 /* Browser version 169 saves what a walking building left on the ground (native 309). */
-static uint32_t const save_version = 169;
+/* Browser version 170 saves which camp a creep belongs to (native 310). */
+static uint32_t const save_version = 170;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -556,7 +557,8 @@ static uint32_t const save_version = 169;
 /* Version 307 saves whom a unit may be rescued by and when it looks next (#3175). */
 /* Version 308 keeps 21 ability levels per unit, not a Hero's five alone (#3238). */
 /* Version 309 saves what a walking building left on the ground (#3245). */
-static uint32_t const save_version = 309;
+/* Version 310 adds edict_t.creep_camp: the camp a creep belongs to, whoever of it is left (#2267). */
+static uint32_t const save_version = 310;
 
 #endif
 

@@ -2708,6 +2708,9 @@ struct edict_s {
      * a unit made later: 1.29.2 ranks a camp by those creeps alone and keeps the rank when they die (#1096). Only a
      * creep made later walks at enemy structures (creep_structure_walk, #1181). */
     uint8_t camp_tier;
+    /* The serial of the first creep of this creep's camp, its own for that one, 0 for a unit that never was a creep
+     * (units/creep_camp.c): who sees or suffers an enemy calls its whole camp (#2267). */
+    uint32_t creep_camp;
     wander_t *wander;
     routeCache_t *route;
     visibility_t *vision; /* optional forced/shared sight and invisibility reveal deadline */
@@ -5151,9 +5154,6 @@ void G_CreepGuardInit(edict_t *);
 void G_PublishGuardOrders(edict_t *);
 void G_CreepGuardAutoCombat(edict_t *);
 void G_CreepGuardSetEnabled(edict_t *, bool);
-void G_CreepGuardDamaged(edict_t *);
-bool G_CreepGuardReturnHit(edict_t const *unit, edict_t const *attacker);
-void G_CreepGuardCallForHelp(edict_t *, edict_t *);
 void G_UnitCallForHelp(edict_t *, edict_t *);
 void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind);
 void G_CreepGuardConstructionStarted(edict_t *);

@@ -505,7 +505,9 @@ static void unit_spawn_base(edict_t *self, uint32_t previous_type) {
         self->think = blight_mine_think;
     }
     self->svflags |= SVF_MONSTER;
+    uint32_t const camp = self->creep_camp; /* a creep that changes its form stays in its camp */
     G_CreepGuardInit(self);
+    if (previous_type) self->creep_camp = camp;
     /* Fix (#2939): a map's type with speed and an empty movement type walks, straight through terrain, buildings and
      * units, as 1.29.2's did (tools/parity/probes/no-movement-type.j). It was locked like a building. */
     S_MoveFreeWalker(self, previous_type);

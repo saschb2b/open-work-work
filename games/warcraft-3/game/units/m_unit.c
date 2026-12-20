@@ -1937,8 +1937,7 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
     if (!unit) return NULL;
     /* SP_SpawnUnit captured the requested location before the unstuck search.
      * Guard the actual final spawn point, not an obstructed requested point. */
-    if (unit->orders->creep_guard_enabled)
-        unit->orders->creep_guard_origin = unit->s.origin2;
+    if (unit->orders->creep_guard_enabled) G_CreepGuardInit(unit);
     if (unit->stand) {
         unit->stand(unit);
     }

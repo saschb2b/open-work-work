@@ -221,6 +221,16 @@ class Loop(unittest.TestCase):
         self.assertFalse(self.report.exists())
         self.assertEqual(self.native.call_count, 3)
 
+    def test_map_comes_from_the_game_or_from_this_checkouts_build(self):
+        made = self.root / "build/flat.w3x"
+        with patch.object(oww, "data_dir", return_value=self.root / "game"):
+            self.assertEqual(self.cli("parity", "walk", "--ensure", "--stock", str(made)), 0)
+            self.assertEqual(self.prepare.call_args.args[2], made)
+            self.assertEqual(self.cli("parity", "walk", "--stock", str(self.root / "else/flat.w3x")), 2)
+            self.assertEqual(self.cli("parity", "walk", "--stock", "../else/flat.w3x"), 2)
+            self.assertEqual(self.cli("parity", "walk", "--stock", str(made.with_suffix(".txt"))), 2)
+        self.assertEqual(self.prepare.call_count, 1)
+
     def test_explicit_record_still_measures_and_corrupt_fixture_never_counts(self):
         self.assertEqual(self.cli("parity", str(self.probe), "--record"), 0)
         self.assertEqual(self.cli("parity", "walk", "--record"), 0)

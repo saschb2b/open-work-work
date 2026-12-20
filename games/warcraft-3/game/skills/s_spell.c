@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_ai_cast.h"
 #include "s_channel_end.h"
 #include "s_hit_clock.h"
 #include "hud/command_card_refresh.h"
@@ -12,7 +13,7 @@
 
 #define DEFAULT_SPELL_AREA_CURSOR "ReplaceableTextures\\Selection\\SpellAreaOfEffect.blp"
 #define NEUTRAL_BOLT_INTERVAL 1001 // ms from one AI order to the next, inclusive at 1001 (#1174)
-#define NEUTRAL_SLEEP_INTERVAL 1000 // ms between Sleep orders in separate fights, 999 blocked (#1684)
+#define NEUTRAL_SLEEP_INTERVAL 1000 // ms from any creep's order to the next Sleep, 999 blocked (#1684, #2267)
 typedef struct {
     edict_t *caster;
     uint32_t code, level;
@@ -1887,27 +1888,23 @@ static bool spell_cast_now(spellCast_t const *c) {
     return take != SPELL_REFUSED;
 }
 
-/* #1174. Two independent fights 4000 apart shared the interval, even across Hurl Boulder and
- * Firebolt and after removal of the first caster. Keep the timer on Neutral Hostile's own edict.
- * The caster's command-card cooldown still starts at the effect, independently of this order. */
+/* #1174, #2267. A spell a creep orders by itself at an enemy holds off every other creep's for a second, whatever the
+ * spells, the camps and the distance, also once its caster is gone. Keep the timer on Neutral Hostile's own edict, under
+ * Hurl Boulder's code. Sleep had one of its own. Script orders bypass it, and the caster's command-card cooldown still
+ * starts at the effect. */
 static bool spell_ai_order_ready(edict_t *caster, uint32_t code) {
-    uint32_t const boulder = MAKEFOURCC('A','C','t','b');
-    bool const sleep = code == MAKEFOURCC('A','C','s','l');
-    if (caster->s.player != PLAYER_NEUTRAL_AGGRESSIVE ||
-        (!sleep && code != boulder && code != MAKEFOURCC('A','C','f','b'))) return true;
-    /* A hag's Sleep also holds off a distant priest. Manual orders bypass this player timer. */
-    uint32_t const key = sleep ? code : boulder;
-    edict_t *player = G_GetPlayerEntityByNumber(caster->s.player);
+    if (spell_issuer != caster || caster->s.player != PLAYER_NEUTRAL_AGGRESSIVE || !S_CreepSpellShares(code)) return true;
+    abilityCooldown_t *timer = S_SpellAllocCooldown(G_GetPlayerEntityByNumber(caster->s.player), MAKEFOURCC('A','C','t','b'));
     /* A timer's 999 ms hit and its 1000 ms hit can land in the same server frame. */
-    uint32_t const now = sleep ? S_CastTime() : G_Time();
-    abilityCooldown_t *timer = S_SpellAllocCooldown(player, key);
+    uint32_t const now = S_CastTime();
+    uint32_t const wait = S_SpellAbilityForCode(code)->proc == CAbilitySleep ? NEUTRAL_SLEEP_INTERVAL : NEUTRAL_BOLT_INTERVAL;
     if (!timer) {
-        fprintf(stderr, "No Neutral Hostile cooldown slot for %s\n", sleep ? "Sleep" : "Hurl Boulder");
+        fprintf(stderr, "No Neutral Hostile cooldown slot for %s\n", GetClassName(code));
         return false;
     }
-    if ((int32_t)(timer->end_time - now) > 0) return false;
+    if (timer->end_time && (int32_t)(now - timer->start_time) < (int32_t)wait) return false;
     timer->start_time = now;
-    timer->end_time = timer->start_time + (sleep ? NEUTRAL_SLEEP_INTERVAL : NEUTRAL_BOLT_INTERVAL);
+    timer->end_time = now + NEUTRAL_BOLT_INTERVAL;
     return true;
 }
 
@@ -1923,7 +1920,7 @@ static bool spell_cast_begin(spellCast_t const *c) {
     if (S_SpellOrdersLocked(c->caster)) return false;
     /* Fix (#872): a computer's or a creep's own cast published its spell's events alone; 1.29.2 issued the order
      * first, `order windwalk` and the Wind Walk at one instant, so GetIssuedOrderId saw it. */
-    if (spell_issuer == c->caster && !spell_ai_order_ready(c->caster, c->code)) return false;
+    if (!spell_ai_order_ready(c->caster, c->code)) return false;
     /* Fix (#2184): a script's no-target order is issued here, once the cast is accepted and before its CHANNEL.
      * 1.29.2 fired the issued-order trigger first, then CHANNEL, CAST and EFFECT inside IssueImmediateOrder (Robo-Goblin,
      * Avatar, Wind Walk, Divine Shield, War Stomp: hero-morphs.j, instant-cast-order.j); the order natives published it
@@ -1960,6 +1957,16 @@ uint32_t S_SpellPendingCode(edict_t *unit) {
         if (cast && (cast->phase == CAST_TURN || cast->phase == CAST_POINT)) return t->class_id;
     }
     return 0;
+}
+
+/* Is a spell of `unit` ordered and not cast yet, its walk into range included? */
+bool S_SpellOnItsWay(edict_t *unit) {
+    if (S_SpellPendingCode(unit)) return true;
+    FILTER_EDICTS(t, t->inuse && t->owner == unit && t->think == S_SpellTargetApproachThink) {
+        channel_t const *cast = G_GetChannel(t);
+        if (cast && cast->phase == CAST_APPROACH) return true;
+    }
+    return false;
 }
 
 /* A Channel with Disable Other Abilities (DataE) locks its caster from its cast point to its end: 1.29.2 refused every
@@ -3408,9 +3415,11 @@ void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level) {
     unit_addstatus(unit, GetClassName(code), level);
 }
 
-/* An accepted order out of its spell's reach walks there first: its issued event comes as the walk starts. */
+/* An accepted order out of its spell's reach walks there first: its issued event comes as the walk starts. A creep's
+ * own order holds off the others from then on, not from the cast (#2267); one that cannot walk holds off nobody. */
 static bool spell_issue_approach(spellCast_t const *c) {
-    if (!spell_begin_target_approach(c->caster, c->code, c->target, c->point, NULL, 0)) return false;
+    if (!S_UnitCanTranslate(c->caster) || !spell_ai_order_ready(c->caster, c->code) ||
+        !spell_begin_target_approach(c->caster, c->code, c->target, c->point, NULL, 0)) return false;
     if (c->order || c->order_id) spell_publish_issued(c);
     return true;
 }

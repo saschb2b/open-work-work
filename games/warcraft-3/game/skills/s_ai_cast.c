@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "s_ai_cast.h"
 
 #include <float.h>
 
@@ -36,9 +37,6 @@ typedef struct {
 #define AI_STONE_WOUND 100 // missing HP; idle Gargoyles transformed at 310/410 and 900/1000
 #define AI_STONE_LIFE 150 // remaining HP; in combat both maximum lives gave the same cutoff
 #define AI_BEAR_RADIUS 300.0f // units before collision: 332 at size 32, 316 at size 16 (#581)
-#define AI_BOULDER_MIN 150 // HP; a supported Rock Golem threw at a passing Footman with 150 life but not 149
-#define AI_BOULDER_MAX 250 // HP; the same Footman at 250 drew a boulder and at 251 did not
-#define AI_SLEEP_RADIUS 1000.0f // units to the second enemy's edge, Footman at 1031 but not 1032 (#1684)
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
 #define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS: 1.29.2's rule differs per spell (#584: Holy Light and Healing Wave below); a friend must have lost this much before a heal is spent on it
 #define AI_CAST_SAVE_LIFE (1.0f / 3.0f) // fraction of max life; 1.29.2's creep Blademaster cast Wind Walk at 33.1-33.2%, never at 33.5% or 34% (#678); at or under it a caster raises its self-preservation spell
@@ -57,7 +55,7 @@ typedef enum {
  * `friend` and `self` because it burns them too. The registered procedure can, and every alias of a class, a
  * map's own included, is cast with it. `own` marks an effect that burns the caster's side as well, which then
  * counts against the cast (ai_area_worth). Channelled classes (Blizzard, Starfall) hold while enemies stay in
- * their area: see ai_cast_usable and S_AIChannelSpent. */
+ * their area: see S_AICastUsable and S_AIChannelSpent. */
 typedef struct {
     abilityProc_t proc;
     aiAreaShape_t shape;
@@ -163,7 +161,7 @@ static aiHostileClass_t const ai_hostile_classes[] = {
 /* Would the cast only repeat what the target already suffers? True when the target carries one of the buffs the
  * spell's row names in BuffID (a stun on a stunned unit, Hex on a hexed one). G_UnitStatusBuffCode gives each
  * status its retail buff, so the engine's own stun status counts as the rows' BPSE. */
-static bool ai_cast_wasted(abilityitem_t const *item, uint32_t level, edict_t *target) {
+bool S_AICastWasted(abilityitem_t const *item, uint32_t level, edict_t *target) {
     cstring_t const buffs = S_SpellBuffId(item->code, level);
     cstring_t buff;
     for (uint32_t i = 0; (buff = S_SpellBuffToken(buffs, i)); i++) {
@@ -189,7 +187,7 @@ static bool ai_cast_target_valid(edict_t *caster, abilityitem_t const *item, uin
         (enemy ? S_SpellIsEnemy(caster, target) : S_SharesSpells(caster, target)) &&
         S_SpellTargetInRange(caster, target, S_SpellRange(item->code, level)) &&
         S_SpellAllowsTarget(item->code, caster, target) && S_AbilityMessage(caster, A_VALIDATE, &call) &&
-        !ai_cast_wasted(item, level, target);
+        !S_AICastWasted(item, level, target);
 }
 
 /* Does a target list name a side? Holy Light's and Death Coil's (`notself`) name none: they are for both. */
@@ -205,47 +203,12 @@ static aiHostileClass_t const *ai_hostile_class(abilityProc_t proc) {
     return NULL;
 }
 
-/* #1125. The same life band held on Move, Attack and Hold Position, including when hit. */
-static bool ai_boulder_life(edict_t *target) {
-    return G_UnitIsHero(target) || (target->health.value >= AI_BOULDER_MIN && target->health.value <= AI_BOULDER_MAX);
-}
-
-/* Support for a creep's opener on `target`: a lone golem waits for a hit even after the enemy stops, and so does a
- * lone Storm-hag with its Sleep (#1125, #1247). BZ_COMPAT_GUESS: a camp mate attacking the same unit stands for
- * support. The alert already woke sleepers, so use their permission to sleep at night to distinguish them from an
- * already awake ally. */
-static bool ai_camp_support(edict_t *caster, edict_t *target) {
-    FILTER_EDICTS(ally, ally != caster && ally->inuse && ally->s.player == caster->s.player &&
-                  S_UnitAttackTarget(ally) == target && S_SpellIsAliveTarget(ally) &&
-                  !G_UnitHasFlag(ally, UNIT_FLAG_PAUSED)) {
-        if (G_UnitIsHero(target)) return true;
-        /* A troll acquiring the Peasant enabled a throw. Ordering the troll onto him explicitly
-         * did not, even when it struck him first. A passing Paladin drew both throws (#1125). */
-        if (G_GetCurrentOrderId(ally) == G_OrderId("attack") && G_GetIssuedOrderTarget(ally) == target) continue;
-        if (!G_IsNight() || !G_UnitCanSleep(ally) ||
-            (game.clients && PLAYER_NEUTRAL_AGGRESSIVE < game.max_clients &&
-             game.clients[PLAYER_NEUTRAL_AGGRESSIVE].jass.no_creep_sleep)) return true;
-    }
-    return false;
-}
-
-/* #1684. A lone attacker took fifteen hits without drawing Sleep. The same first hit drew it with
- * another enemy nearby, even outside cast range. Count from the caster, not from the attacker. */
-static bool ai_sleep_company(edict_t *caster, edict_t *target) {
-    FILTER_EDICTS(foe, foe != target && S_SpellIsAliveTarget(foe) && S_SpellIsEnemy(caster, foe) &&
-                  S_SpellInArea(foe, &caster->s.origin2, AI_SLEEP_RADIUS) && S_SpellCasterSees(caster, foe))
-        return true;
-    return false;
-}
-
 /* An enemy the spell can be cast on now, and for a hostile class one its rule finds worth it. */
 static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target,
                                 aiHostileClass_t const *hostile) {
-    if (!ai_cast_target_valid(caster, item, level, target, true)) return false;
-    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && caster->class_id == MAKEFOURCC('n','g','s','t') &&
-        G_AbilityCode(item->code) == MAKEFOURCC('A','C','t','b'))
-        return ai_boulder_life(target) && ai_camp_support(caster, target);
-    return !hostile || !hostile->worth || hostile->worth(caster, item->code, target);
+    return ai_cast_target_valid(caster, item, level, target, true) &&
+        S_CreepSpellWants(caster, item->ability->proc, target) &&
+        (!hostile || !hostile->worth || hostile->worth(caster, item->code, target));
 }
 
 /* Spells that target one enemy unit: the registry row takes a unit target and the row's target list names
@@ -269,12 +232,9 @@ static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint3
             (mask & (BZ_TARG_BIT(TARG_FRIEND) | BZ_TARG_BIT(TARG_SELF) | BZ_TARG_BIT(TARG_PLAYERUNITS) |
                      BZ_TARG_BIT(TARG_ALLIES))))) return false;
     }
-    /* #1684. Stock ACsl implements AUsl. A neighbour enables Sleep, but searching other fights
-     * here slept that neighbour instead of waiting for a hit. Hero Sleep keeps the ordinary search. */
-    uint32_t const sleep = MAKEFOURCC('A','C','s','l');
-    if (caster->s.player == PLAYER_NEUTRAL_AGGRESSIVE && (item->code == sleep || G_AbilityCode(item->code) == sleep))
-        return ai_cast_target_valid(caster, item, level, best, true) && ai_camp_support(caster, best) &&
-            ai_sleep_company(caster, best) && S_CastUnitTargetSpell(caster, item->code, best);
+    /* Fix (#2267): a creep keeps Sleep, its bolts, Purge, Charm and Drain Life for the moments s_ai_opener.c names. It
+     * cast them here too, in the turns in which 1.29.2's only ever struck. */
+    if (S_CreepSpellWaits(caster, item->ability->proc)) return false;
     if (!ai_cast_enemy_valid(caster, item, level, best, hostile)) {
         best = NULL;
         FILTER_EDICTS(target, ai_cast_enemy_valid(caster, item, level, target, hostile)) {
@@ -299,7 +259,7 @@ static bool ai_area_covers(aiArea_t const *area, edict_t const *unit) {
 static bool ai_area_target(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target) {
     return target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
         S_SpellAllowsAreaTarget(item->code, caster, target) && !S_UnitIsInvisibleToPlayer(target, caster->s.player) &&
-        !ai_cast_wasted(item, level, target);
+        !S_AICastWasted(item, level, target);
 }
 
 /* The area class of a registered procedure, or NULL. */
@@ -493,7 +453,7 @@ static bool ai_cast_ally_buff(edict_t *caster, abilityitem_t const *item, uint32
  * yet. A row
  * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
 static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    return !ai_cast_wasted(item, level, caster) && S_CastNoTargetSpell(caster, item->code);
+    return !S_AICastWasted(item, level, caster) && S_CastNoTargetSpell(caster, item->code);
 }
 
 /* Self-preservation (Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. Divine Shield is
@@ -744,11 +704,11 @@ static bool ai_cast_owned(edict_t *unit, abilityitem_t const *item, uint32_t lev
         !(item->ability->flags & (AB_AUTOCAST | AB_TOGGLE | AB_PASSIVE)) && G_UnitAbilityResearchAvailable(unit, item->code);
 }
 
-static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t level) {
+bool S_AICastUsable(edict_t *unit, abilityitem_t const *item, uint32_t level) {
     return ai_cast_owned(unit, item, level) && S_SpellCanActivate(unit, item->code, level, false);
 }
 
-/* Is the spell a heal of ai_cast_heal_if that the unit owns as ai_cast_usable says, ready and not silenced, and only
+/* Is the spell a heal of ai_cast_heal_if that the unit owns as S_AICastUsable says, ready and not silenced, and only
  * short of its mana? It is still tried in a fight, where the heal pays with an item (ai_cast_pay, #580). A stunned,
  * hexed or cycloned unit has no attack target, so no fight turn.
  * Fix (#2984): ask ai_cast_owned first. An ability without a registry row (the Archer's Elune's Grace, Aegr) is in
@@ -844,7 +804,7 @@ static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     uint32_t const level = G_UnitAbilityLevel(unit, code);
     if (item.ability && (item.ability->flags & AB_TOGGLE)) return ai_cast_toggle(unit, &item, level, idle);
     if (idle && !ai_cast_idle(unit, item.ability)) return false;
-    if (!ai_cast_usable(unit, &item, level)) return !idle && ai_cast_short(unit, &item, level) && ai_cast_support(unit, &item, level);
+    if (!S_AICastUsable(unit, &item, level)) return !idle && ai_cast_short(unit, &item, level) && ai_cast_support(unit, &item, level);
     if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
         if (ai_cast_classes[i].cast(unit, &item, level)) return true;
@@ -856,7 +816,7 @@ static bool ai_cast_hit(edict_t *unit, uint32_t code, float life) {
     abilityitem_t const item = S_AbilityItem(code);
     if (!item.ability) return false;
     if (item.ability->proc == CAbilityCannibalize)
-        return life <= unit->health.max_value * AI_EAT_LIFE && ai_cast_usable(unit, &item, G_UnitAbilityLevel(unit, code)) &&
+        return life <= unit->health.max_value * AI_EAT_LIFE && S_AICastUsable(unit, &item, G_UnitAbilityLevel(unit, code)) &&
             ai_use_corpse(unit, &item, true);
     if (item.ability->proc == CAbilityManaShield && life <= AI_DEFENSIVE_LIFE && unit->mana.value > 0) {
         abilityCall_t const call = { .item = &item };
@@ -884,39 +844,15 @@ static bool ai_cast_any(edict_t *unit, bool idle, float hit_life) {
 /* Is `unit` one no player micro-manages: a unit of a computer player whose AI script runs, or of Neutral Hostile?
  * A human player's units never are, and neither are a computer slot's without a running script (a campaign's
  * scripted army, a custom map's triggered units). An illusion casts nothing: it is a copy that only attacks. */
-static bool ai_cast_policy_unit(edict_t const *unit) {
+bool S_AICastUnit(edict_t const *unit) {
     return unit && unit->unit_state && unit->s.player < MAX_PLAYERS && !(unit->aiflags & AI_ILLUSION) &&
         (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
-}
-
-/* A creep's opener `code` cast back at the enemy whose hit just landed: Hurl Boulder followed the hit by 1 ms in
- * 1.29.2 (#1125), and a Storm-hag ordered its Sleep in the frame a Rifleman's shot hit it (#1247). React to the actual
- * attacker on this tick, before the ordinary retaliation order, without selecting another enemy. */
-static void ai_hit_reply(edict_t *unit, edict_t *attacker, uint32_t code) {
-    uint32_t const rank = G_UnitAbilityLevel(unit, code);
-    if (!rank || G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || S_SpellPendingCode(unit)) return;
-    abilityitem_t const item = S_AbilityItem(code);
-    if (!ai_cast_usable(unit, &item, rank) || !ai_cast_target_valid(unit, &item, rank, attacker, true)) return;
-    if (code == MAKEFOURCC('A','C','s','l') && !ai_sleep_company(unit, attacker)) return;
-    S_SpellIssues(unit);
-    if (S_UnitAttackTarget(unit)) S_SpellInterrupt(unit);
-    S_CastUnitTargetSpell(unit, code, attacker);
-    S_SpellInterrupt(NULL);
-    S_SpellIssues(NULL);
-}
-
-/* #1247. A Rock Golem called by a camp mate throws from its acquisition position. Waiting for its
- * own scan let it walk into acquisition range before throwing, then reacquire a Peasant 550 or 575 away. */
-void S_TryCampOpener(edict_t *unit, edict_t *target) {
-    if (unit->class_id != MAKEFOURCC('n','g','s','t') || !ai_cast_policy_unit(unit) ||
-        S_UnitAttackTarget(unit) != target || !ai_boulder_life(target) || !ai_camp_support(unit, target)) return;
-    ai_hit_reply(unit, target, MAKEFOURCC('A','C','t','b'));
 }
 
 /* #581. The Walker tries every two seconds, even in an attack windup. Acquisition turns can miss
  * the whole window, so take this turn in the ability update, before the attack advances. */
 void S_AIAncestralSpirit(edict_t *unit) {
-    if (!ai_cast_policy_unit(unit) || !unit->currentmove) return;
+    if (!S_AICastUnit(unit) || !unit->currentmove) return;
     uint32_t const age = level.time - MAX(unit->spawn_time, unit->unit_state->unpaused);
     if (age < AI_CORPSE_BEAT || age % AI_CORPSE_BEAT >= FRAMETIME ||
         (unit->currentmove->think != ai_stand && !S_UnitAttackTarget(unit)) ||
@@ -925,7 +861,7 @@ void S_AIAncestralSpirit(edict_t *unit) {
     abilityAliasRef_t const ref = S_ResolveAbilityAlias(unit, MAKEFOURCC('A','a','s','t'));
     if (!ref.level) return;
     abilityitem_t const item = S_AbilityItem(ref.alias);
-    if (!ai_cast_usable(unit, &item, ref.level)) return;
+    if (!S_AICastUsable(unit, &item, ref.level)) return;
     S_SpellIssues(unit);
     ai_use_corpse(unit, &item, false);
     S_SpellIssues(NULL);
@@ -934,11 +870,9 @@ void S_AIAncestralSpirit(edict_t *unit) {
 /* #581, #1109. Mana Shield and Ethereal Form react to life before the blow, so crossing 100
  * on this hit is too late. Leave the hit itself and its mitigation to the normal damage path. */
 void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit) {
-    if (!ai_cast_policy_unit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return;
-    if (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE && unit->class_id == MAKEFOURCC('n','g','s','t') &&
-        ai_boulder_life(attacker))
-        ai_hit_reply(unit, attacker, MAKEFOURCC('A','C','t','b'));
-    if (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE) ai_hit_reply(unit, attacker, MAKEFOURCC('A','C','s','l'));
+    if (!S_AICastUnit(unit) || !attacker || !S_SpellIsEnemy(unit, attacker) || S_SpellIsChanneling(unit)) return;
+    /* A hit has had its spell from the call for help already. A buff's tick calls nobody, but its victim answers it. */
+    S_TryCreepOpener(unit, attacker);
     /* A Footman dealing scripted magic damage still provoked the change. A Sorceress dealing
      * the same damage never did. The attacker matters, even when the hit is not a weapon strike. */
     if (life_before_hit <= AI_DEFENSIVE_LIFE && unit->class_id == MAKEFOURCC('o','s','p','w') &&
@@ -954,9 +888,9 @@ void S_TryUnitAIHitCast(edict_t *unit, edict_t *attacker, float life_before_hit)
  * at its acquisition cadence when there is no enemy to engage, so only a unit that stands idle gets it: one under an
  * order, on a script's move, on Hold Position, asleep or walking back to its camp does not. Fix: healing ran only
  * in a fight, and a computer's Paladin stood beside wounded allies once it was over. True when a cast was made. */
-bool S_TryUnitAIIdleCast(edict_t *unit) { return ai_cast_policy_unit(unit) && ai_cast_any(unit, true, 0); }
+bool S_TryUnitAIIdleCast(edict_t *unit) { return S_AICastUnit(unit) && ai_cast_any(unit, true, 0); }
 
-/* The cast turn of a fighting unit that no player micro-manages (ai_cast_policy_unit). Called from
+/* The cast turn of a fighting unit that no player micro-manages (S_AICastUnit). Called from
  * G_TryUnitCombatAutocast, so at the autocast cadence, between two swings or shots of an attack. True when a cast
  * was made; the caller ends its tick. The cast interrupts the attack, and the caster takes it up again with its target
  * after the backswing (S_SpellInterrupt); a creep's guard combat goes on with it. A move the spell gives the caster
@@ -965,7 +899,7 @@ bool S_TryUnitAIIdleCast(edict_t *unit) { return ai_cast_policy_unit(unit) && ai
 bool S_TryUnitAICast(edict_t *unit) {
     bool cast;
 
-    if (!ai_cast_policy_unit(unit) || !S_UnitAttackTarget(unit)) return false;
+    if (!S_AICastUnit(unit) || !S_UnitAttackTarget(unit)) return false;
     S_SpellInterrupt(unit);
     cast = ai_cast_any(unit, false, 0);
     S_SpellInterrupt(NULL);
@@ -985,7 +919,7 @@ bool S_AIChannelSpent(edict_t *unit) {
     uint32_t const level = row ? G_UnitAbilityLevel(unit, cast->code) : 0;
     aiArea_t const area = { .shape = AI_AREA_POINT, .from = row && cast->has_point ? cast->point : unit->s.origin2,
         .radius = row ? S_SpellNumber(cast->code, ABILITY_NUMBER_AREA, level) : 0.0f };
-    if (!row || row->shape == AI_AREA_LINE || !ai_cast_policy_unit(unit) || !(area.radius > 0.0f)) return false;
+    if (!row || row->shape == AI_AREA_LINE || !S_AICastUnit(unit) || !(area.radius > 0.0f)) return false;
     FILTER_EDICTS(target, ai_area_covers(&area, target) && ai_area_target(unit, &item, level, target)) return false;
     return true;
 }

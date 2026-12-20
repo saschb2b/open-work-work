@@ -55,7 +55,7 @@ The unit's spells are tried in the order it carries them: `UnitAbilities.abilLis
 
 An idle unit gets a turn of its own for healing, raising, Stone Form and Corporeal Form. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
 after the unit's autocast turn and when it finds no enemy to engage, calls `S_TryUnitAIIdleCast`, which holds for the same owners (rule 1,
-`ai_cast_policy_unit`) and tries the rules allowed by `ai_cast_idle`. The heals and corpse spells use the same targets
+`S_AICastUnit`) and tries the rules allowed by `ai_cast_idle`. The heals and corpse spells use the same targets
 as in a fight. Stone Form has its own idle threshold. In 1.29.2 the creep Alchemist sprayed and the Paladin and
 Death Knight raised the dead with no enemy near (#581).
 So after a fight a computer's or a creep's Paladin lights the wounded and a Keeper channels Tranquility, until nobody
@@ -90,7 +90,7 @@ caster does not walk to a wounded friend out of its cast range.
 
 ## Which spells
 
-A spell is usable (`ai_cast_usable`) when its registry row is on the shared cast processor (`AB_SPELL`) and is not
+A spell is usable (`S_AICastUsable`) when its registry row is on the shared cast processor (`AB_SPELL`) and is not
 `AB_AUTOCAST`, `AB_TOGGLE` or `AB_PASSIVE`, the unit owns it at a level and has its research
 (`G_UnitAbilityResearchAvailable`), and `S_SpellCanActivate` passes: cooldown ready, mana for the cost, caster not
 stunned, silenced, polymorphed or cycloned.
@@ -113,7 +113,8 @@ Doom (`air,ground,nonhero,organic`) have the shape of Anti-magic Shell's row. Th
 (`CAbilityFingerOfDeath`) and Drain (`CAbilityDrain`, `CAbilityDrainNeutral`) damage, Banish (`CAbilityBanish`)
 and Doom (`CAbilityDoom`) leave their negative buffs, and Purge (`CAbilityPurge`) strips an enemy's buffs and slows it. A row may carry a
 further rule for the target: Purge's is `S_DispelSense`, Dispel Magic's question, so it is cast only on an enemy that
-carries a positive dispellable buff. Purge's row (`DataB` 0) deals no summon damage through that rule, so an enemy
+carries a positive dispellable buff. That is the computer players' rule,
+[creeps purge anybody](creep-opening-spells.md#which-enemies-each-spell-wants). Purge's row (`DataB` 0) deals no summon damage through that rule, so an enemy
 summon without a buff is not purged. Aerial Shackles (`Amls`, `air,enemy,organic`) and the Banshee's channelled
 Possession (`Aps2`) name `enemy` and are cast by the first rule.
 
@@ -133,133 +134,8 @@ A target is taken only when everything the order checks holds for it (`ai_cast_e
 the spell's cast range from where the caster stands, `S_SpellAllowsTarget` (the `targs` list, magic immunity,
 invulnerability, visibility) and the ability's own `A_VALIDATE`; and when the cast would not be wasted.
 
-**Shared interval for neutral bolts (#1174).** Isolate fights when measuring AI spell choices.
-At fixed noon put two Neutral Hostile Rock Golems 4000 apart. For each golem, put a separate
-paused enemy Footman 585 east with current and maximum HP 220. Have each Footman deal 10 normal
-damage to its golem. In 1.29.2 the second golem issued no Hurl Boulder order at a hit spacing
-of 0.999 or 1.000 s. From 1.001 through 1.010 s both ordered, each 0.001 s after its hit.
-
-Removing the first caster, even killing it before the effect, did not release the second one.
-An order issued by the script or a first golem without mana left the second one free to cast.
-At 0.600 s spacing, replacing either bolt with Firebolt (`ACfb`) or giving Hurl Boulder (`ACtb`)
-to a Grunt as the second caster still suppressed the second order. Both cast at 1.200 s.
-The AI order path stores the interval on Neutral Hostile's player edict, separate from the
-caster's own cooldown. These controls cover only those two spells and that owner.
-
-**Hurl Boulder on a passing unit (#1125).** Give a lone unit a Move from (1600, -6400) toward (3728, -7024)
-on Lost Temple with TFT data. Leave the Rock Golem (`ngst`) at (1538, -7131) and its camp intact. In separate
-1.29.2 runs the golem chose these attacks. Times are seconds from creation to the first spell effect or melee hit.
-
-| Target | Midnight | Noon | Noon with the other creeps removed |
-| --- | --- | --- | --- |
-| Peasant | melee 3.440 and 5.300, no spell | boulder 1.750 | melee 3.380, no spell |
-| Footman | melee 2.870, boulder 6.391 after retaliation | melee 2.510, boulder 6.361 after retaliation | melee 2.870, no spell in 12 s |
-| Paladin | boulder 1.780 | boulder 1.270 | melee 2.750, boulder 5.845 after retaliation |
-
-On an empty map, start a Footman 585 east of the golem and send it northwest past three Forest Troll
-Berserkers. With its maximum set to match its current HP, it drew a boulder at 150 and 250 but neither
-149 nor 251. With normal regeneration and 420 maximum, 249 drew one and 250 had already climbed past
-the cutoff. Changing the number of supporting trolls from zero to one was enough for a Peasant or a
-Paladin to draw a boulder. Disabling the trolls' sleep at midnight reproduced the noon orders.
-
-With the same three trolls, order Attack on the golem or Hold Position instead of Move. For either order
-the Footman drew a boulder at 150, 220 and 250 HP. At 103, 149, 251 and 420 it drew none in three seconds.
-
-At noon, place one Footman 130 east of a lone Rock Golem. At 220 HP, Attack and Hold Position gave
-the first hit on the golem at 0.717 and 0.836 s and order 852252 at 0.718 and 0.837. The effect came
-0.470 s after each order. Neither 149 nor 420 HP drew a throw. At 90 east a paused or disarmed
-Footman at 149, 220 or 5000 HP drew only melee. With a Forest Troll Berserker beside the golem, both
-the paused and disarmed Footmen drew a throw at 220 only. Run these fights separately (#1174).
-
-`ai_boulder_target` requires support for an opener even after Move ends. `ai_boulder_reply` checks
-the attacker on the hit itself, without requiring support. The automatic Attack cannot cancel the
-pending throw. On the midnight shore the native Footman hit and drew the order at 6.000 s, with the
-effect at 6.400. The first melee hit still depends on the chase (#1149).
-
-For a non-Hero the opener requires a camp mate that acquired the target itself. A paused troll
-or one occupied with a different enemy gave no help. Put a Berserker 100 east and 100 south of the
-golem, with a paused Footman 200 east and 300 south damaging it two seconds before the Peasant
-arrives. Kill the Footman at arrival or 0.45, 0.90, 1.35 or 1.80 s earlier. At noon all five cases
-and a sixth without the Footman gave a throw. Explicitly ordering the troll to attack the Peasant
-gave none in all six. At midnight the troll was asleep at arrival in all twelve trials.
-
-From 585 east, walking northwest, west or southwest gave the same split at noon. A Paladin on
-each route drew a throw even with an explicit order on the troll. Both units walking east out of
-contact drew none; native creeps still acquire them (#1201). Prior alertness is still approximated from the hour and sleep permission.
-
-**Reacquisition after a camp alert (#1247).** Run
-`python3 tools/oww.py parity tools/parity/probes/golem-reacquire.j --record --timeout 120`.
-On Lost Temple at noon, the Berserker stands (100, −100) from the Rock Golem. Both have acquisition 500.
-A Peasant appears on Hold Position 0.5 s later. Count only the golem's acquisitions of that Peasant, target
-orders 852252 on it and attack starts against it over 3.5 s. Check the actual spawn offsets first.
-
-| Peasant offset east | Retail 1.29.2 acquisitions / orders / swings | Engine before | Engine after |
-| --- | --- | --- | --- |
-| 450, 500 | 1 / 0 / 2 | 2 / 1 / 1 | 2 / 1 / 1 |
-| 475, 525 | 2 / 1 / 1 | 2 / 1 / 1 | 2 / 1 / 1 |
-| 550, 575 | 1 / 1 / 0 | 2 / 1 / 1 | 1 / 1 / 0 |
-
-Two independent paths caused the distant chase. A golem alerted by a camp mate waited for its own scan
-and could walk into range before throwing. `S_TryCampOpener` gives Hurl Boulder its turn at first contact.
-Even without moving, the golem's next `G_CreepGuardTick` could treat the Peasant's unreachable Hold Position
-attack as an assault on its camp. `creep_guard_is_assailant` now checks weapon reach for held attackers.
-The ordinary post-cast acquisition scan still runs. See `t_camp_boulder_acquire.c`.
-
-The original report saw throws at 450 and 500 too. Both retail repeats here went straight to melee there.
-These rows do not establish a distance rule for choosing the opening spell.
-
-**A creep's Sleep (#1247, #1684).** Both ROC and TFT list `ACsl` with implementation code `AUsl`
-(`python3 tools/oww.py data slk AbilityData ACsl code`, repeat with `--roc`). The AI used to compare
-only that implementation with `ACsl`, so stock creeps bypassed the check and slept a lone enemy on
-acquisition. `ai_cast_enemy_unit` checks the ability ID too. The hero spell itself keeps its ordinary
-target selection. Test: `wc3_creep_sleep_alias.*`.
-
-In `creep-sleep-acquire.j`, a lone Storm-hag and a lone Dark Troll Shadow Priest both acquired a
-held Footman at 350 without casting in either engine. A free Footman at 200 hit the priest twice
-in retail without drawing Sleep. The priest now ignores the isolated hits here too.
-
-Two separate 1.29.2 runs of `creep-sleep-rifle.j` gave identical probe rows, including acquisitions
-and all eleven Sleep orders. Reversing the loop in `Cs_Tick` (last index first for both creations)
-changed the first caster from g to c at 1.46 s. The same sites a, b and e never cast in either order.
-Those are exactly the sites with no Rifleman 750 west. That second enemy enables a cast on the
-attacker. Searching other fights instead sent the spell to the neighbouring Rifleman.
-
-A Neutral Hostile caster's `ACsl` follows the boulder's two triggers, without its life
-band. It sleeps an enemy as that enemy's hit lands on it (`ai_hit_reply`, from `S_TryUnitAIHitCast`), or an enemy a
-camp mate already fights (`ai_camp_support`, the boulder's support check). The engine used to sleep every enemy at
-acquisition. Probes: `tools/parity/probes/creep-sleep-ai.j` and `creep-sleep-support.j` (Harpy Storm-hag `nhrh`, noon,
-map units removed). In 1.29.2:
-
-| Case | Sleep |
-| --- | --- |
-| lone Footman, Paladin or Rifleman, at acquisition | never (about 12 trials) |
-| Paladin a Gnoll of the camp fights | at once, 0.01 s after acquisition |
-| Gnoll fighting a Footman beside the hag, five copies | 2 (at acquisition, mid-fight), none in 12 s in 3 |
-| nine hags shot by Riflemen for 20 s | eleven orders, all on the attacker in the frame of a hit |
-
-Run `python3 tools/oww.py parity tools/parity/probes/creep-sleep-pairs.j --record --timeout 90`.
-Repeat with `creep-sleep-range.j` and `creep-sleep-interval.j`. At noon on Lost Temple:
-
-- Fifteen scripted hits from one held Footman drew no Sleep from either caster, including beside
-  a Gnoll. Add another held Footman 350 or 750 west and the first hit draws Sleep on the attacker.
-  Varying the western distance with the attacker 200 or 400 east gave the same last positive
-  distance of 1031 and first negative of 1032. `ai_sleep_company` checks 1000 to the collision edge.
-- In fights 4400 apart the priest could answer 1000 ms after the hag ordered Sleep. At 999 ms
-  it could not. The neutral player's cooldown uses `S_CastTime()` so those callbacks remain distinct
-  inside one frame. Manual orders and the caster's own six-second cooldown stay independent.
-- The range sweep agrees on all sixteen cast decisions. With Gnoll support five orders still come
-  before the scripted hit here. The nine-hag replay gives eleven replies here too, from five hags
-  against six in retail. Acquisition and hit times differ. Tests: `wc3_creep_sleep_gate.*` and
-  `wc3_creep_sleep_trigger.*`.
-
-The Dark Troll Shadow Priests in `unit-creep-spells.j` (#2267) can fight before the order at 1 s.
-[Setting acquisition to zero](neutral-creep-guard.md) leaves the type's range in place. Retail refuses both
-orders. In particular, `r=-1` means the scene has yet to log its own caster's first effect. A buff
-on the target alone does not identify the caster. Log the acquired unit and issued target for
-`ub_c[9]` and `ub_c[10]`. Both priests acquire the Footman at x=750 before the first 0.1 s poll.
-The priest at x=1650 orders Sleep on it and lands the effect at tick 8. Here that priest acquires
-the Paladin at x=1776 instead, leaving the Footman's scripted order legal. `wc3_troll_sleep_order.*`
-isolates a hit with a second enemy present and compares a legal acquisition range of 100.
+A creep keeps Sleep, Purge, its bolts, Charm and Drain Life for other moments and casts Cyclone only at soldiers:
+[the spells creeps open a fight with](creep-opening-spells.md) (`S_CreepSpellWaits`, `S_CreepSpellWants`).
 
 `BZ_COMPAT_GUESS`: which unit retail picks, and when, is not known. No table or script states it, so the rule above
 is only the simplest one that matches what is seen in play. Tests assert "casts when valid, not when invalid" and
@@ -362,7 +238,7 @@ before the hit. Even a scripted Magic attack from a Footman worked, while a Sorc
 Low life alone left the Walker solid. `wc3_ai_cast_walker.*` checks both directions and human control (#1109).
 
 The class casts in a fight, where the turn is the attack's, so a healer heals while it attacks; its healing rules
-also cast from an idle stand (above). An explicit order (move, hold, a player's order) is never interrupted. The waste rule (`ai_cast_wasted`) holds as for the other classes:
+also cast from an idle stand (above). An explicit order (move, hold, a player's order) is never interrupted. The waste rule (`S_AICastWasted`) holds as for the other classes:
 a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does not go berserk again.
 
 `BZ_COMPAT_GUESS`: `AI_CAST_HEAL_MISSING` is a simple, data-free rule for the heals not measured; the tests assert only
@@ -648,15 +524,15 @@ Known rough edges of the first class:
 
 - The caster does not walk into cast range; it casts on what is in range from where it fights or chases.
 - A computer player's Sleep is cast on the unit the caster is attacking, and its next hit wakes it. Nothing in the
-  data says that a buff breaks on damage. A creep's waits for a hit or a camp mate
-  ([a creep's Sleep](#one-enemy-unit-ai_cast_enemy_unit)).
+  data says that a buff breaks on damage. A creep's waits for
+  [its moments](creep-opening-spells.md#the-moments).
 - Mana is not saved for anything: the first usable spell in the unit's list is cast as soon as it can be.
 
 ## Extending
 
-Add a function with the class's rule and one row to `ai_cast_classes`; `ai_cast_usable` (owned, researched, ready,
+Add a function with the class's rule and one row to `ai_cast_classes`; `S_AICastUsable` (owned, researched, ready,
 affordable) has already passed when it is called. Keep the cast on the ordinary path (`S_CastUnitTargetSpell`,
-`S_CastPointTargetSpell`, `S_CastNoTargetSpell`) and reuse `ai_cast_wasted` for buffs. A new procedure whose effect is
+`S_CastPointTargetSpell`, `S_CastNoTargetSpell`) and reuse `S_AICastWasted` for buffs. A new procedure whose effect is
 an area of enemies is one row of `ai_area_classes`, and a new supporting procedure one row of `ai_support_classes`
 with the rule it follows (a new rule is a function beside `ai_cast_heal`). A unit spell whose row names no side but
 whose effect is hostile is one row of `ai_hostile_classes`. A channelled spell needs nothing more: its channel is

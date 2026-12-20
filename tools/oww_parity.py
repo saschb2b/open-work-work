@@ -244,8 +244,10 @@ def run(args, ensure=False):
     root = report.parent
     data = oww.data_dir().resolve()
     stock = (data / args.stock).resolve()
-    if not stock.is_relative_to(data) or stock.suffix.lower() not in (".w3m", ".w3x"):
-        raise ValueError("expected a stock map inside the data folder")
+    # An empty map made with maptool -newmap lies under build/. The reference's key covers its bytes.
+    if (not any(stock.is_relative_to(home) for home in (data, (oww.ROOT / "build").resolve()))
+            or stock.suffix.lower() not in (".w3m", ".w3x")):
+        raise ValueError("expected a map inside the data folder or this checkout's build/")
     path = args.probe
     if re.fullmatch(r"[\w-]+", str(path)) and not path.exists():
         path = oww.ROOT / "tools/parity/probes" / f"{path}.j"
