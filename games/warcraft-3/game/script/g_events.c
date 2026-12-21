@@ -9,6 +9,7 @@
 #include "core/g_event_order.h"
 #include "skills/s_skills.h"
 #include "skills/s_channel_end.h"
+#include "units/leave_orders.h"
 #include "units/moving_building.h"
 
 /* GetSaveBasicFilename is a short-lived context provided by the host save/load
@@ -200,7 +201,7 @@ static void G_ExecuteEvent(gameEvent_t *evt, uint32_t ordinal) {
     /* KillUnit followed by RemoveUnit still owes death notifications while the corpse exists, and a removed carrier's
      * drops come as it is taken (G_RemoveInventoryNow). */
     bool const outlives = G_IsDeathEvent(evt->type) || evt->type == EVENT_UNIT_DROP_ITEM ||
-        evt->type == EVENT_PLAYER_UNIT_DROP_ITEM;
+        evt->type == EVENT_PLAYER_UNIT_DROP_ITEM || G_LeaveOrderEvent(evt->type, evt->value);
     if (evt->edict_spawn_tracked &&
         (!subject || !subject->inuse || subject->spawn_time != evt->edict_spawn_time ||
          (!outlives && G_IsDeferredFree(subject))))
