@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 311 (browser 171) registers `healing_wave_think` and `mana_burn_think`, the thinkers of a Healing Wave or Mana
+Burn bolt that has not landed yet ([when the bolt lands](lightning.md#when-the-bolt-lands), #3185). A save made between
+the cast and the heal or burn keeps it. Regression: `wc3_bolt_landing.*`.
+
 Version 310 (browser 170) saves the [camp](neutral-creep-guard.md#which-creeps-make-a-camp) each creep belongs to
 (`edict_t.creep_camp`, in the raw record) (#2267). It cannot be rebuilt from where the creeps stand, since a camp
 outlives its leader. Regression: `wc3_creep_camp.the_camp_survives_a_save`.

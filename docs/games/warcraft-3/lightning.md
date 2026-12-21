@@ -63,9 +63,24 @@ missile without a model that takes `DataA` (`throw_missile`).
 
 In the first tick of a spell's bolt 1.29.2 shows the target's end on the ground. That is not copied.
 
+## When the bolt lands
+
+Measured with `input-lightning-spells.j`, seconds after the spell's EFFECT event (#3185):
+
+| Spell | 1.29.2 |
+|---|---|
+| Healing Wave, three targets | bolts at 0, 0.25 and 0.5; heals at 0.25, 0.5 and 0.75 |
+| Mana Burn | bolt at 0; mana and damage at `DataB` ("Emb2", 0.25) |
+| Chain Lightning | damage 0.25 after EFFECT and 0.25 between strikes (#1791) |
+
+Ours healed and burned as the spell was cast. Healing Wave's thinker (`s_healing_wave.c`) now heals its target when
+the bolt lands and sends the next bolt on at that moment, chosen then; Mana Burn's (`mana_burn_think`) burns after
+`DataB`. Both keep the bolt's thinker in the [save](save-load.md) since version 311. A target or caster gone before the
+bolt lands ends the spell, as Chain Lightning ends; 1.29.2's answer is not measured. Test: `wc3_bolt_landing.*`.
+
 ## Checks
 
-- `wc3_lightning_bolts.*` (lives, fades, ends, Lightning Attack, script heights), `wc3_lightning_fog.*`,
+- `wc3_lightning_bolts.*` (lives, fades, ends, Lightning Attack, script heights), `wc3_bolt_landing.*`, `wc3_lightning_fog.*`,
   `mdx_ui.a_bolt*` (shape, texture), `renderer_shadow_pixels.a_ribbon_is_a_joined_strip_with_one_pass_of_its_texture`
   (a real driver).
 - `python3 tools/parity/probes/lightning-bolts.py DIR`, then `python3 tools/parity/probes/input-probe.py
@@ -74,6 +89,6 @@ In the first tick of a spell's bolt 1.29.2 shows the target's end on the ground.
 
 ## Open
 
-- Healing Wave heals all its targets at once; 1.29.2 heals a quarter of a second after each bolt. Mana Burn burns at
-  once; 1.29.2 burns `DataB` (0.25 s) after its bolt (#3185).
+- What Healing Wave and Mana Burn do when a target dies, turns invulnerable or leaves before its bolt lands, and when
+  the caster dies in between (#3185).
 - Whether an arrow ability (Searing Arrows, Black Arrow) or Lightning Attack wins on a unit that has both.

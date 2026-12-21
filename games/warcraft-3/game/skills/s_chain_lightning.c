@@ -8,8 +8,8 @@
 /* A null target asks whether any strike has landed. The main
  * thinker owns the next damage/radius/jump count, while small no-client marker
  * edicts remember target identity (pointer + spawn generation) so simultaneous
- * or delayed jumps cannot revisit an earlier unit. */
-static bool chain_lightning_visited(edict_t *thinker, edict_t const *target) {
+ * or delayed jumps cannot revisit an earlier unit. Healing Wave's thinker keeps its visits the same way. */
+bool S_BounceVisited(edict_t *thinker, edict_t const *target) {
     FILTER_EDICTS(marker, marker->class_id == ID_CHAIN_LIGHTNING_VISIT &&
                   S_SpellChannelOwner(marker) == thinker &&
                   (!target || (marker->goalentity == target && marker->resources == target->spawn_time)))
@@ -17,7 +17,7 @@ static bool chain_lightning_visited(edict_t *thinker, edict_t const *target) {
     return false;
 }
 
-static bool chain_lightning_mark_visited(edict_t *thinker, edict_t *target) {
+bool S_BounceMarkVisited(edict_t *thinker, edict_t *target) {
     edict_t *marker = G_Spawn();
     if (!marker) return false;
     marker->class_id = ID_CHAIN_LIGHTNING_VISIT;
@@ -30,7 +30,7 @@ static bool chain_lightning_mark_visited(edict_t *thinker, edict_t *target) {
     return true;
 }
 
-static void chain_lightning_finish(edict_t *thinker) {
+void S_BounceFinish(edict_t *thinker) {
     edict_t *markers[32];
     uint32_t count = 0;
     FILTER_EDICTS(marker, marker->class_id == ID_CHAIN_LIGHTNING_VISIT &&
@@ -48,7 +48,7 @@ static edict_t *chain_lightning_next(edict_t *thinker, edict_t *caster) {
     FILTER_EDICTS(target, S_SpellBounceTargetAllowed(caster, thinker->class_id, thinker, target,
                                                     thinker->collision, false)) {
         float distance;
-        if (chain_lightning_visited(thinker, target)) continue;
+        if (S_BounceVisited(thinker, target)) continue;
         distance = Vector2_distance(&target->s.origin2, &thinker->s.origin2);
         /* Warcraft Chain Lightning follows the nearest eligible unvisited unit.
          * FILTER_EDICTS' stable scan order is the deterministic tie breaker. */
@@ -86,11 +86,11 @@ void chain_lightning_think(edict_t *thinker) {
     if (!thinker || !thinker->inuse) return;
     caster = S_SpellChannelOwner(thinker);
     if (!caster || !thinker->resources) {
-        chain_lightning_finish(thinker);
+        S_BounceFinish(thinker);
         return;
     }
     if (G_Time() < thinker->freetime) return;
-    if (chain_lightning_visited(thinker, NULL)) {
+    if (S_BounceVisited(thinker, NULL)) {
         next = chain_lightning_next(thinker, caster);
         if (next) chain_lightning_bolt(thinker, next);
     } else {
@@ -98,13 +98,13 @@ void chain_lightning_think(edict_t *thinker) {
         if (!S_SpellIsAliveTarget(next) || next->spawn_time != thinker->damage) next = NULL;
     }
     if (!next) {
-        chain_lightning_finish(thinker);
+        S_BounceFinish(thinker);
         return;
     }
     S_SpellDamage(next, caster, (int)MAX(1.0f, thinker->wait));
     G_SpawnAbilityEffectTarget(thinker->class_id, WC3_EFFECT_TARGET, 0, next, NULL, true);
-    if (!--thinker->resources || !chain_lightning_mark_visited(thinker, next)) {
-        chain_lightning_finish(thinker);
+    if (!--thinker->resources || !S_BounceMarkVisited(thinker, next)) {
+        S_BounceFinish(thinker);
         return;
     }
     thinker->goalentity = next;

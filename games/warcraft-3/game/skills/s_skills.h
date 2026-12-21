@@ -219,6 +219,12 @@ void S_TinkerOnEngineeringLearned(edict_t *unit, uint32_t previous_rank);
 void tinker_rockets_think(edict_t *pulse);
 void volcano_rock_launch(edict_t *rock); /* a Volcano rock waiting to leave (s_volcano.c) */
 void volcano_rock_land_wait(edict_t *rock); /* a Volcano rock in flight, landing on its own clock */
+/* A bouncing bolt's visits (s_chain_lightning.c) and the bolts that land late (#3185). */
+bool S_BounceVisited(edict_t *thinker, edict_t const *target);
+bool S_BounceMarkVisited(edict_t *thinker, edict_t *target);
+void S_BounceFinish(edict_t *thinker);
+void healing_wave_think(edict_t *thinker); /* s_healing_wave.c: the next heal of a Healing Wave */
+void mana_burn_think(edict_t *thinker);    /* s_ability_stubs.c: a Mana Burn's bolt landing */
 BZ_ABILITY_PROC(CAbilityEngineeringUpgrade);
 BZ_ABILITY_PROC(CAbilityDemolish);
 BZ_ABILITY_PROC(CAbilityFactory);

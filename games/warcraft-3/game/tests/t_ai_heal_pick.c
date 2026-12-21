@@ -97,22 +97,33 @@ static pkScene_t pk_scene(uint32_t spell, float xs, float ys, float cs) {
     return s;
 }
 
-/* Runs PK_FIGHT frames or until the caster's mana drops: the unit whose life rose (no fixture unit regenerates), or
- * NULL. */
+#define PK_LANDING 500 // ms; at most this long after the cast for the first heal: a wave's bolt lands at 250 (#3185)
+
+static void pk_frame(void) {
+    level.time += FRAMETIME;
+    level.framenum++;
+    G_RunEntities();
+    CM_ProcessPathJobs(65536);
+}
+
+static edict_t *pk_risen(edict_t *const units[3], float const life[3]) {
+    FOR_LOOP(i, 3)
+        if (units[i]->health.value > life[i] + 0.5f) return units[i];
+    return NULL;
+}
+
+/* Runs PK_FIGHT frames or until the caster's mana drops, then until the first heal lands: the unit whose life rose
+ * (no fixture unit regenerates), or NULL. */
 static edict_t *pk_healed(pkScene_t const *s) {
     edict_t *const units[] = { s->x, s->y, s->caster };
     float life[3];
     FOR_LOOP(i, 3) life[i] = units[i]->health.value;
     FOR_LOOP(i, PK_FIGHT) {
         if (s->caster->mana.value < PK_MANA - 0.5f) break;
-        level.time += FRAMETIME;
-        level.framenum++;
-        G_RunEntities();
-        CM_ProcessPathJobs(65536);
+        pk_frame();
     }
-    FOR_LOOP(i, 3)
-        if (units[i]->health.value > life[i] + 0.5f) return units[i];
-    return NULL;
+    for (uint32_t const end = level.time + PK_LANDING; !pk_risen(units, life) && level.time < end;) pk_frame();
+    return pk_risen(units, life);
 }
 
 static int pk_number(edict_t const *unit) { return unit ? unit->s.number : -1; }

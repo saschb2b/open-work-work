@@ -2000,48 +2000,6 @@ BZ_ABILITY_PROC(CAbilityDoom) {
     }
     return CAbilitySimpleSpell(ent, msg, call);
 }
-#define HEALING_WAVE_BOLT_MS 2000 // ms a bolt lasts and fades in 1.29.2, twice Chain Lightning's (#3165)
-
-/* Name=Healing Wave
- * Ubertip="Heals a target friendly unit and bounces to nearby friendlies, healing less each jump."
- */
-BZ_SIMPLE_SPELL_PROC(AbilityHealingWave) {
-    uint32_t level = S_SpellLevel(caster, spell->code), count = (uint32_t)S_SpellData(spell->code, level, 2);
-    float amount = S_SpellData(spell->code, level, 1), loss = S_SpellData(spell->code, level, 3);
-    edict_t *source = caster, *current = st.entity, *visited[32] = {0};
-    FOR_LOOP(i, MIN(count ? count : 1, 32)) {
-        if (!current || !S_SpellIsAliveTarget(current) || !S_SpellIsFriend(caster, current)) break;
-        G_SpawnAbilityLightning(&(abilityLightningParams_t){
-            .ability_id = spell->code, .index = i ? 1 : 0,
-            .source = source, .target = current, .linked = i > 0,
-            .duration_ms = HEALING_WAVE_BOLT_MS, .fade_ms = HEALING_WAVE_BOLT_MS,
-        });
-        G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, current, NULL, true);
-        S_SpellHeal(current, amount); visited[i] = current; amount *= 1.0f - loss;
-        current = NULL;
-        {
-            edict_t *best_wounded = NULL, *best_any = NULL;
-            float best_wounded_dist = FLT_MAX, best_any_dist = FLT_MAX;
-            float const bounce_area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-            FILTER_EDICTS(target, S_SpellBounceTargetAllowed(caster, spell->code, visited[i], target,
-                                                             bounce_area, true)) {
-                float dist;
-                if (S_SpellTargetVisited(visited, i + 1, target)) continue;
-                dist = Vector2_distance(&visited[i]->s.origin2, &target->s.origin2);
-                if (target->health.value < target->health.max_value && dist < best_wounded_dist) {
-                    best_wounded = target;
-                    best_wounded_dist = dist;
-                }
-                if (dist < best_any_dist) {
-                    best_any = target;
-                    best_any_dist = dist;
-                }
-            }
-            current = best_wounded ? best_wounded : best_any;
-        }
-        source = visited[i];
-    }
-}
 BZ_SIMPLE_SPELL_PROC(AbilitySpiritOfVengeance) { S_SummonAbilityUnits(caster, spell->code, NULL); }
 
 /* Spirit of Vengeance (Avng) raises a temporary invulnerable spirit from a

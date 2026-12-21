@@ -311,7 +311,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 168 keeps 21 ability levels per unit, not a Hero's five alone (native 308). */
 /* Browser version 169 saves what a walking building left on the ground (native 309). */
 /* Browser version 170 saves which camp a creep belongs to (native 310). */
-static uint32_t const save_version = 170;
+/* Browser version 171 saves a Healing Wave or Mana Burn bolt that has not landed (native 311). */
+static uint32_t const save_version = 171;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -558,7 +559,8 @@ static uint32_t const save_version = 170;
 /* Version 308 keeps 21 ability levels per unit, not a Hero's five alone (#3238). */
 /* Version 309 saves what a walking building left on the ground (#3245). */
 /* Version 310 adds edict_t.creep_camp: the camp a creep belongs to, whoever of it is left (#2267). */
-static uint32_t const save_version = 310;
+/* Version 311 registers healing_wave_think and mana_burn_think: a bolt that has not landed (#3185). */
+static uint32_t const save_version = 311;
 
 #endif
 
@@ -669,6 +671,8 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(volcano_rock_launch),
     SAVE_CFUNCTION(volcano_rock_land_wait),
     SAVE_CFUNCTION(left_footprint_think),
+    SAVE_CFUNCTION(healing_wave_think),
+    SAVE_CFUNCTION(mana_burn_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
