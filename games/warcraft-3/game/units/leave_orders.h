@@ -4,7 +4,7 @@
 #include "g_local.h"
 
 /* The off orders of Defend and Immolation that 1.29.2 issues as their unit goes out of play or is switched off
- * (leave_orders.c, docs/games/warcraft-3/issued-target-order-events.md#a-toggles-off-order-as-its-unit-goes). */
+ * (leave_orders.c, docs/games/warcraft-3/issued-target-order-events.md#off-orders-as-a-unit-goes). */
 
 uint32_t G_PublishLeaveOrders(edict_t *unit); // the off orders, the toggles in place; how many
 uint32_t G_RemoveLeaveToggles(edict_t *unit); // takes the toggles away, then issues their off orders; how many

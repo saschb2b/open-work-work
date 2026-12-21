@@ -4,7 +4,7 @@
  * order 851973 for every unit (tools/parity/probes/undefend-events.j, owner-pause-events.j). Ours raised them only for
  * a unit a transport took in. Each order event appends its letter (U undefend, I unimmolation, S stop, P 851973), the
  * unit's Defend and Immolation level, its owner, "x" when it reads dead and "!" when its user data no longer answers.
- * See docs/games/warcraft-3/issued-target-order-events.md#a-toggles-off-order-as-its-unit-goes. */
+ * See docs/games/warcraft-3/issued-target-order-events.md#off-orders-as-a-unit-goes. */
 #include "t_utils.h"
 
 void free_slk_rows(slkTestData_t *rows);
@@ -144,6 +144,26 @@ static cstring_t const lo_script =
     "  call RemoveUnit(u)\n"
     "  call lo_check(\"D \")\n"
     "endfunction\n"
+    "function lo_defend_on takes nothing returns nothing\n"
+    "  call lo_make('hfoo')\n"
+    "  call BJassAssert(IssueImmediateOrder(u, \"defend\"), \"defend\")\n"
+    "endfunction\n"
+    "function lo_seen_clear takes nothing returns nothing\n"
+    "  set seen = \"\"\n"
+    "endfunction\n"
+    "function lo_ability_on takes nothing returns nothing\n"
+    "  call BJassAssert(UnitRemoveAbility(u, 'Adef'), \"removed\")\n"
+    "  call lo_check(\"U00 U00 \")\n"
+    "endfunction\n"
+    "function lo_remove_on takes nothing returns nothing\n"
+    "  call RemoveUnit(u)\n"
+    "  call lo_check(\"\")\n"
+    "endfunction\n"
+    "function lo_kill_on takes nothing returns nothing\n"
+    "  call KillUnit(u)\n"
+    "  call RemoveUnit(u)\n"
+    "  call lo_check(\"U10x D \")\n"
+    "endfunction\n"
     "function lo_after_kill takes nothing returns nothing\n"
     "  call lo_check(\"U10x D U00x \")\n"
     "endfunction\n"
@@ -217,17 +237,56 @@ TEST(wc3_leave_orders, immolation_issues_unimmolation_and_a_unit_without_either_
     lo_case("lo_immolation", "lo_plain", "lo_after_death");
 }
 
+/* The Footman the script made, NULL when there is none. */
+static edict_t *lo_footman(void) {
+    FOR_LOOP(i, globals.num_edicts)
+        if (g_edicts[i].inuse && g_edicts[i].class_id == MAKEFOURCC('h','f','o','o')) return g_edicts + i;
+    return NULL;
+}
+
+/* A case run with the Footman's Defend switched on first. 1.29.2 read Defend's level 0 in the second "undefend" of a
+ * unit whose Defend was on (case D of undefend-events.j); ours read 1, the "on" status outliving its ability, and a
+ * Footman that lost Defend kept its damage reduction. */
+static void lo_case_on(cstring_t act, cstring_t after) {
+    loFix_t fix;
+    uint32_t const adef = MAKEFOURCC('A','d','e','f');
+    uint32_t frames = 0;
+    lo_setup(&fix);
+    T_ASSERT(run_test_jass(lo_script));
+    lo_call("lo_defend_on");
+    edict_t *foot = lo_footman();
+    T_NOT_NULL(foot);
+    while (foot && frames++ < 20 && !G_UnitStatusLevel(foot, adef)) lo_frame();
+    T_ASSERT(foot && G_UnitStatusLevel(foot, adef));
+    lo_call("lo_seen_clear");
+    lo_call(act);
+    lo_frame();
+    T_ASSERT(!foot || !foot->inuse || !G_UnitStatusLevel(foot, adef));
+    lo_call(after);
+    lo_done(&fix);
+}
+
+TEST(wc3_leave_orders, removing_defend_while_it_is_on_ends_it_and_reads_level_0) {
+    lo_case_on("lo_ability_on", "lo_after_ability");
+}
+
+TEST(wc3_leave_orders, removing_a_living_unit_with_defend_on_reads_level_0_the_second_time) {
+    lo_case_on("lo_remove_on", "lo_after_living");
+}
+
+TEST(wc3_leave_orders, removing_a_corpse_whose_defend_was_on_reads_level_0) {
+    lo_case_on("lo_kill_on", "lo_after_kill");
+}
+
 /* The corpse's decay frees it inside the entity pass: its event runs before the free, not lost with the edict. */
 TEST(wc3_leave_orders, a_decayed_corpse_issues_it_at_level_0_while_its_data_answers) {
     loFix_t fix;
-    edict_t *foot = NULL;
     uint32_t frames = 0, serial = 0;
     float const decay = game.constants.decayTime, bones = game.constants.boneDecayTime;
     lo_setup(&fix);
     T_ASSERT(run_test_jass(lo_script));
     lo_call("lo_kill");
-    FOR_LOOP(i, globals.num_edicts)
-        if (g_edicts[i].inuse && g_edicts[i].class_id == MAKEFOURCC('h','f','o','o')) foot = g_edicts + i;
+    edict_t *foot = lo_footman();
     T_NOT_NULL(foot);
     if (foot) serial = foot->serial;
     /* The fixture's Footman has no model, so its Death clip never ends: start the decay as that end does. */

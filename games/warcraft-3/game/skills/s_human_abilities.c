@@ -845,6 +845,12 @@ BZ_ABILITY_PROC(CAbilityDefend) {
         human_toggle_execute(ent, target, call->item);
         return true;
     case A_PROJECTILE_HIT: return defend_projectile_reaction(call ? call->entity : NULL);
+    /* Fix (#3199): Defend that was on stayed on after UnitRemoveAbility or RemoveUnit took it, so the unit kept its
+     * damage reduction and GetUnitAbilityLevel read 1 through the status. 1.29.2 read 0 in the "undefend" right after
+     * (case D of undefend-events.j). Taking the ability now ends the status as switching it off does. */
+    case A_DISABLE:
+        if (ent && code) human_remove_status(ent, FS_SLKKey(GetClassName(code)));
+        return CAbilitySimpleSpell(ent, msg, call);
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

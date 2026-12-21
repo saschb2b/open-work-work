@@ -117,7 +117,7 @@ sequence before later Peon-training stages can become active.
 `player/script_selection.c`). 1.29.2 ran `SelectUnit(u, true)` twice,
 `SelectUnit(u, false)`, `SelectUnit(u, true)` and `ClearSelection()` in one
 script and raised selected, selected, deselected, selected, deselected after it
-(the `silent-events.j` probe on the `fix/undefend-events` branch). Like a click, `SelectUnit(u, true)`
+(`tools/parity/probes/silent-events.j`). Like a click, `SelectUnit(u, true)`
 raises `SELECTED` for a unit selected already. Ours raises a deselection only
 for a unit that was selected, and only for a player with a machine (a connected
 client): a slot nobody plays has no selection. Tests:

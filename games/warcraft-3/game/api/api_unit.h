@@ -5,6 +5,7 @@
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
+#include "units/leave_orders.h"
 #include "units/script_clip.h"
 #include "units/script_order.h"
 #include "../common/w3_pathing.h"
