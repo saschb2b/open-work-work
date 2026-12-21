@@ -6,7 +6,8 @@
  * turns it off, by string and by id, as retail does. IssueImmediateOrder(u, "immolation") lights a Demon Hunter's
  * Immolation and "unimmolation" puts it out; "defend"/"undefend", "magicdefense"/"magicundefense" and the arrows'
  * autocast orders ("flamingarrows", "blackarrowon", "incineratearrowon", "poisonarrows") go the same way. An on order
- * while the toggle is on leaves it on, and an off order while it is off leaves it off; both are accepted. Before, the
+ * while the toggle is on leaves it on, and an off order while it is off leaves it off; both are accepted, except
+ * Defend's "undefend" while off, which 1.29.2 refuses (#3199; the others are not measured). Before, the
  * order table rows of these 13 toggles named no ability and S_UnitAbilityForOrder skipped toggles, so every one of
  * these orders was refused while the buttons worked (issue #480).
  *
@@ -98,10 +99,11 @@ typedef struct {
     uint32_t code;
     cstring_t on, off;
     bool (*is_on)(edict_t *, uint32_t);
+    bool off_refused; /* 1.29.2 answers the off order false, without an event, while the toggle is off (#3199) */
 } toggleCase_t;
 
 static toggleCase_t const to_cases[] = {
-    { TO('A','d','e','f'), "defend", "undefend", to_status },
+    { TO('A','d','e','f'), "defend", "undefend", to_status, true },
     { TO('A','m','d','f'), "magicdefense", "magicundefense", to_status },
     { TO('A','E','i','m'), "immolation", "unimmolation", to_immolating },
     { TO('A','H','f','a'), "flamingarrows", "unflamingarrows", to_autocast },
@@ -133,17 +135,29 @@ static void to_expect(edict_t *unit, toggleCase_t const *c, cstring_t order, boo
     T_EQ(G_GetIssuedOrderId(unit), G_OrderId(order));
 }
 
-/* On, on while on, off, off while off: by string and by id, for every toggle. */
+/* Issues `order` and checks it is refused without an event, the toggle staying off and the issued order unchanged. */
+static void to_refused(edict_t *unit, toggleCase_t const *c, cstring_t order, bool by_id) {
+    uint32_t const from = level.events.write, issued = G_GetIssuedOrderId(unit);
+    T_ASSERT(!to_issue(unit, order, by_id));
+    T_ASSERT(!c->is_on(unit, c->code));
+    T_EQ(to_events(unit, EVENT_PLAYER_UNIT_ISSUED_ORDER, from), 0);
+    T_EQ(G_GetIssuedOrderId(unit), issued);
+}
+
+/* Off while off first, then on, on while on, off, off while off: by string and by id, for every toggle. Defend's
+ * "undefend" while off is refused: 1.29.2's Footman and Grunt answered false without an event (undefend-events.j). */
 static void to_cycle(bool by_id) {
     toWorld_t w = to_begin();
     FOR_LOOP(i, sizeof(to_cases) / sizeof(*to_cases)) {
         toggleCase_t const *c = to_cases + i;
         edict_t *unit = to_caster(GetClassName(c->code));
         T_ASSERT(!c->is_on(unit, c->code));
+        if (c->off_refused) to_refused(unit, c, c->off, by_id);
         to_expect(unit, c, c->on, by_id, true);
         to_expect(unit, c, c->on, by_id, true);
         to_expect(unit, c, c->off, by_id, false);
-        to_expect(unit, c, c->off, by_id, false);
+        if (c->off_refused) to_refused(unit, c, c->off, by_id);
+        else to_expect(unit, c, c->off, by_id, false);
     }
     to_end(&w);
 }

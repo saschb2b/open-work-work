@@ -2,6 +2,7 @@
 #include "skills/s_skills.h"
 #include "units/death_timing.h"
 #include "units/hero_death.h"
+#include "units/leave_orders.h"
 
 /* WC3 corpse lifetime: DecayTime (flesh, 2s) + BoneDecayTime (bone, 88s) = 90s
  * after the death animation, then the corpse is removed (MiscData.txt). */
@@ -213,6 +214,15 @@ void G_SuspendDecay(edict_t *corpse, bool suspend) {
     if (!suspend) unit_begin_bone_decay(corpse);
 }
 
+/* A decayed or exploded corpse goes. 1.29.2 issued its Defend's or Immolation's off order first, the level reading 0
+ * and the corpse still shown, 85 s after a Footman's death and right after an exploded one's (undefend-events.j,
+ * #3199); a trigger that removes the corpse in it leaves the free to RemoveUnit's queue. */
+static void unit_decay_gone(edict_t *self) {
+    uint32_t const serial = self->serial;
+    if (G_RemoveLeaveToggles(self)) G_RunEventsNow();
+    if (self->inuse && self->serial == serial && !G_IsDeferredFree(self)) G_FreeEdict(self);
+}
+
 /* Ordinary corpses are removed. Heroes instead finish their dissipation timer,
  * become hidden/awaiting-revive, and keep the same authoritative edict. */
 void unit_decay_think(edict_t *self) {
@@ -221,5 +231,5 @@ void unit_decay_think(edict_t *self) {
         if (!G_HeroAwaitsRevival(self)) unit_runwait(self, hero_become_revivable);
         return;
     }
-    unit_runwait(self, G_FreeEdict);
+    unit_runwait(self, unit_decay_gone);
 }

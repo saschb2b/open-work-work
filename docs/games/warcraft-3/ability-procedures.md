@@ -150,7 +150,10 @@ for every toggle procedure that delegates there, and the arrows' procedures answ
 is accepted; otherwise it flips as the button does, by `A_EXECUTE` or, for the arrows, `G_SetUnitAutocast`, and is
 accepted when the flip took (Immolation without its mana refuses). The order is instant: it publishes the immediate
 issued-order event and leaves the unit's current order. Submerge keeps its own `A_ORDER` through `submerge_orders`
-(`FindAbilityByOrder`), which refuses `submerge` while submerged.
+(`FindAbilityByOrder`), which refuses `submerge` while submerged. `CAbilityDefend` refuses `undefend` while Defend is
+off, without an event, as 1.29.2 did for a Footman and a Grunt
+([off orders as a unit goes](issued-target-order-events.md#off-orders-as-a-unit-goes), #3199). The other toggles' off
+order while off is not measured.
 
 The command card publishes the same orders: a toggle button's click (`spell_cmd`'s toggle branch) issues the on or off
 order it carried out, after the flip, and a right-click on any autocast (`CMD_Autocast`, `g_commands.c`) issues its

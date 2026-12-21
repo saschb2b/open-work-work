@@ -395,7 +395,8 @@ void G_BotRemoveHome(edict_t *unit) {
 }
 
 /* RecycleGuardPosition starts a fresh walk even after arrival. A removed guard skips the first stop.
- * The Footman lowers Defend before taking the new guard position, even when it was already down. */
+ * The Footman lowers Defend before taking the new guard position, even when it was already down: then the order's
+ * event comes alone, since a script's "undefend" on it is refused (#3199). */
 void G_BotRecycleHome(edict_t *unit) {
     if (!G_BotUnitAlive(unit) || G_UnitIsStructure(unit)) return;
     if (G_BotGoldWorker(unit)) {
@@ -404,7 +405,8 @@ void G_BotRecycleHome(edict_t *unit) {
     }
     if (!G_BotHomeCaptain(unit) || G_UnitIsWorker(unit)) return;
     if (G_BotDropHome(unit)) unit_issueimmediateorder(unit, "stop");
-    if (S_UnitAbilityForOrder(unit, "undefend", true)) unit_issueimmediateorder(unit, "undefend");
+    if (S_UnitAbilityForOrder(unit, "undefend", true) && !unit_issueimmediateorder(unit, "undefend"))
+        G_PublishIssuedImmediateOrder(unit, G_OrderId("undefend"), unit->s.player, "undefend");
     G_BotSendHome(unit);
 }
 

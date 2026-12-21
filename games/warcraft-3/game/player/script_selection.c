@@ -3,7 +3,7 @@
  *
  * A selection belongs to one machine, and its player's selection events follow every change to it, a script's too.
  * 1.29.2 raised selected, selected, deselected, selected, deselected after a script that ran SelectUnit(u, true) twice,
- * SelectUnit(u, false), SelectUnit(u, true) and ClearSelection() (silent-events.j on the fix/undefend-events branch):
+ * SelectUnit(u, false), SelectUnit(u, true) and ClearSelection() (tools/parity/probes/silent-events.j):
  * SelectUnit raises its event for a unit selected already, as a click on it does. Only a player with a machine selects,
  * so a slot nobody plays raises nothing. See docs/games/warcraft-3/selection-and-control.md#jass-selection-events.
  */
