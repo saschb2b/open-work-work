@@ -200,30 +200,32 @@ static bool unit_has_proc_ability(edict_t const *ent, abilityProc_t proc, bool r
     return false;
 }
 
+/* An attack passive the attacker has, at its level, once its research is done; 0 without either. Fix (#3186): Liquid
+ * Fire (Requires=Rolf) and Corrosive Breath (Requires=Recb) worked from the start. 1.29.2's Chimaera put no Bcor on a
+ * Knight before Corrosive Breath was researched (input-lightning-ground.j). */
+static uint32_t creep_on_hit_level(edict_t *attacker, uint32_t code) {
+    uint32_t const level = G_UnitAbilityLevel(attacker, code);
+    return level && G_UnitAbilityResearchAvailable(attacker, code) ? level : 0;
+}
+
 void S_CreepAttackOnHit(edict_t *attacker, edict_t *target) {
-    uint32_t level, code;
+    uint32_t level;
     if (!attacker || !target || !S_SpellIsEnemy(attacker, target) || M_IsDead(target)) return;
-    code = G_UnitAbilityLevel(attacker, ID_MIND_ROT) ? ID_MIND_ROT : 0;
-    if (code) {
-        level = MAX(1u, G_UnitAbilityLevel(attacker, code));
-        target->mana.value = MAX(0.0f, target->mana.value - S_SpellData(code, level, 1));
-    }
-    code = G_UnitAbilityLevel(attacker, ID_LIQUID_FIRE) ? ID_LIQUID_FIRE : 0;
-    if (code && G_UnitIsStructure(target)) {
-        level = MAX(1u, G_UnitAbilityLevel(attacker, code));
+    if ((level = creep_on_hit_level(attacker, ID_MIND_ROT)))
+        target->mana.value = MAX(0.0f, target->mana.value - S_SpellData(ID_MIND_ROT, level, 1));
+    if ((level = creep_on_hit_level(attacker, ID_LIQUID_FIRE)) && G_UnitIsStructure(target)) {
         heroabilitystatus_t *status = S_SpellApplyTimedTargetStatus(
-            target, code, level, "Bliq", S_SpellDuration(code, level, false));
+            target, ID_LIQUID_FIRE, level, "Bliq", S_SpellDuration(ID_LIQUID_FIRE, level, false));
         if (status) {
             status->source = attacker;
             status->source_spawn_time = attacker->spawn_time;
             status->next_tick = G_Time() + LIQUID_FIRE_TICK_MS;
         }
     }
-    code = G_UnitAbilityLevel(attacker, ID_CORROSIVE_BREATH) ? ID_CORROSIVE_BREATH : 0;
-    if (code) {
-        level = MAX(1u, G_UnitAbilityLevel(attacker, code));
-        S_SpellApplyTimedStatus(target, "Bcor", level, S_SpellHeroDuration(code, level, target));
-    }
+    /* Corrosive Breath takes what its targs1 names: structures in stock data. */
+    if ((level = creep_on_hit_level(attacker, ID_CORROSIVE_BREATH)) &&
+        S_SpellAllowsTarget(ID_CORROSIVE_BREATH, attacker, target))
+        S_SpellApplyTimedStatus(target, "Bcor", level, S_SpellHeroDuration(ID_CORROSIVE_BREATH, level, target));
 }
 
 static void liquid_fire_tick(edict_t *target, heroabilitystatus_t *slot) {
