@@ -64,24 +64,44 @@ bool S_PulseHeld(edict_t *target, uint32_t mark) {
  * that the unit burns or spins itself, so a victim's is the same code with a small first letter: the private `bEim`. */
 #define PULSE_MARK(BUFF) ((BUFF) | 0x20u)
 
-/* Marks a unit that `buff`'s pulse has just hit for the `ms` until the next. */
-void S_PulseMark(edict_t *target, uint32_t buff, uint32_t ms) {
+/* Whether `status` is a mark of a pulse of `kind`, held now. The mark keeps the kind in data and its source. */
+static bool pulse_mark_held(heroabilitystatus_t const *status, pulseKind_t kind) {
+    return status->level && (status->code & 0xFFu) == 'b' && status->data == (uint32_t)kind &&
+        status->timestamp > G_Time();
+}
+
+/* Marks a unit that `source`'s pulse of `kind` has just hit, with `buff` small, for the `ms` until its next. */
+void S_PulseMark(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, uint32_t ms) {
     char code[5] = { 0 };
     uint32_t const mark = PULSE_MARK(buff);
     if (!target->inuse || G_IsDeferredFree(target) || M_IsDead(target)) return;
     memcpy(code, &mark, sizeof(mark));
-    (void)unit_applystatus(target, &MAKE(status_application_t, .buff = code, .level = 1, .duration = (float)ms / 1000.0f,
-                                         .buff_flags = WC3_STATUS_BUFF_UNDISPELLABLE));
+    heroabilitystatus_t *const status = unit_applystatus(target, &MAKE(status_application_t, .buff = code, .level = 1,
+        .duration = (float)ms / 1000.0f, .buff_flags = WC3_STATUS_BUFF_UNDISPELLABLE, .data = kind, .source = source));
+    if (status) status->data = kind, status->source = source, status->source_spawn_time = source ? source->spawn_time : 0;
 }
 
-/* Was `target` hit by such a pulse before or in this pause? */
-bool S_PulseSpares(edict_t *target, uint32_t buff) { return S_PulseHeld(target, PULSE_MARK(buff)); }
+/* Does a mark keep `source`'s pulse of `kind` off `target`? A paused unit keeps every mark, so it is hit once and not
+ * again before the pause is over. Fix (#3202): a free unit took every source's pulse, and two Demon Hunters burned it
+ * twice. 1.29.2 lets one source of a kind hit it until that source's next pulse (pulse-stack.j): two Immolations, an
+ * Immolation and a permanent one or a Cloak of Flames, two Lightning Shields or two Bladestorms hit as one. */
+bool S_PulseSpares(edict_t *target, edict_t *source, pulseKind_t kind) {
+    bool const paused = S_BuffTimeStands(target);
+    if (!target->unit_state) return false;
+    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+        heroabilitystatus_t const *status = target->unit_state->statuses + i;
+        if (!pulse_mark_held(status, kind)) continue;
+        if (paused || status->source != source || !source || status->source_spawn_time != source->spawn_time)
+            return true;
+    }
+    return false;
+}
 
 /* One hit of such a pulse. */
-bool S_PulseDamage(edict_t *target, edict_t *source, uint32_t buff, float damage, uint32_t ms) {
+bool S_PulseDamage(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, float damage, uint32_t ms) {
     uint32_t const serial = target->serial;
-    if (S_PulseSpares(target, buff) || !S_SpellDamage(target, source, damage)) return false;
-    if (target->serial == serial) S_PulseMark(target, buff, ms);
+    if (S_PulseSpares(target, source, kind) || !S_SpellDamage(target, source, damage)) return false;
+    if (target->serial == serial) S_PulseMark(target, source, buff, kind, ms);
     return true;
 }
 

@@ -269,6 +269,51 @@ TEST(wc3_paused_buffs, a_paused_carriers_lightning_shield_waits) {
     pbf_end();
 }
 
+/* A source of a pulse beside the target, with an ability list of its own. */
+static edict_t *pbf_source(pbfScene_t const *scene, UnitAbilities_t *skills, float x) {
+    uint32_t const code = FS_SLKKey(scene->code);
+    *skills = (UnitAbilities_t){ .abilList = scene->cast == PBF_SHIELD ? NULL : scene->code };
+    edict_t *source = pbf_unit(0, x, skills);
+    abilityitem_t item = S_AbilityItem(code);
+    spellTarget_t const self = { .type = SPELL_TARGET_UNIT, .entity = source };
+    if (scene->cast == PBF_AT_ONCE) T_ASSERT(S_CastNoTargetSpell(source, code));
+    if (scene->cast == PBF_SHIELD) S_AbilityMessage(source, A_EXECUTE, &MAKE(abilityCall_t, .item = &item, .target = &self));
+    return source;
+}
+
+/* The life the target loses in the 4 s after b starts, 0.5 s after a, while both work (a Dur of 5 s ends a first);
+ * b NULL for a alone. */
+static float pbf_pair(pbfScene_t const *a, pbfScene_t const *b) {
+    static UnitAbilities_t skills[2];
+    pbf_begin();
+    edict_t *target = pbf_unit(1, 0.0f, NULL);
+    pbf_source(a, &skills[0], 100.0f);
+    pbf_run_to(500);
+    if (b) pbf_source(b, &skills[1], -100.0f);
+    float const life = target->health.value;
+    pbf_run_to(4500);
+    float const lost = life - target->health.value;
+    pbf_end();
+    return lost;
+}
+
+/* Two sources of a kind beside one unit hit it as one: 1.29.2's unit took all of it from the first (pulse-stack.j,
+ * #3202). Here it took both. Different kinds, an Immolation and a Lightning Shield, still both hit. */
+TEST(wc3_paused_buffs, two_sources_of_a_kind_hit_as_one) {
+    static pbfScene_t const immolation = { "AEim", PBF_AT_ONCE }, permanent = { "ANpi", PBF_OWNED },
+        cloak = { "AIcf", PBF_OWNED }, bladestorm = { "AOww", PBF_AT_ONCE }, shield = { "Alsh", PBF_SHIELD };
+    static struct { pbfScene_t const *a, *b; } const pairs[] = {
+        { &immolation, &immolation }, { &immolation, &permanent }, { &immolation, &cloak }, { &permanent, &cloak },
+        { &bladestorm, &bladestorm }, { &shield, &shield },
+    };
+    FOR_LOOP(i, sizeof(pairs) / sizeof(*pairs)) {
+        float const alone = pbf_pair(pairs[i].a, NULL), both = pbf_pair(pairs[i].a, pairs[i].b);
+        T_ASSERT(alone > 0.0f);
+        if (fabsf(both - alone) > 0.01f) { T_FEQ(both, alone, 0.01f); T_STREQ(pairs[i].b->code, "hits as one"); }
+    }
+    T_ASSERT(pbf_pair(&immolation, &shield) > pbf_pair(&immolation, NULL) + 1.0f);
+}
+
 /* Unholy Frenzy, seen by a script. */
 static char const pbf_script[] =
     "globals\n unit caster\n unit other\n unit victim\n integer hits = 0\n integer zeros = 0\n integer byother = 0\n real sum = 0\n"

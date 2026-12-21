@@ -66,8 +66,8 @@ static void radial_damage_status(edict_t *caster, vec2_t point, abilityitem_t co
         float const dmg = MAX(1.0f, S_SpellData(spell->code, level, data)) * scale;
         uint32_t const victim = target->serial;
         if (!is_whirlwind) S_SpellDamage(target, caster, dmg);
-        else if (!S_PulseSpares(target, ID_BLADESTORM) && S_SpellDamageUltimate(target, caster, dmg, false) &&
-                 target->serial == victim) S_PulseMark(target, ID_BLADESTORM, BLADESTORM_TICK_MS);
+        else if (!S_PulseSpares(target, caster, PULSE_BLADESTORM) && S_SpellDamageUltimate(target, caster, dmg, false) &&
+                 target->serial == victim) S_PulseMark(target, caster, ID_BLADESTORM, PULSE_BLADESTORM, BLADESTORM_TICK_MS);
         if (buff && !M_IsDead(target))
             S_SpellApplyTimedStatus(target, buff, level, S_SpellResistantDuration(spell->code, level, target));
     }

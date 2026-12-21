@@ -990,9 +990,11 @@ void S_HoldPausedBuffs(edict_t *unit);
 bool S_HoldPausedBurn(edict_t const *target, uint32_t ms, uint32_t *beat, uint32_t *end);
 uint32_t S_ShadowStrikeTickMs(uint32_t code, uint32_t rank);
 bool S_PulseHeld(edict_t *target, uint32_t mark);
-bool S_PulseSpares(edict_t *target, uint32_t buff);
-void S_PulseMark(edict_t *target, uint32_t buff, uint32_t ms);
-bool S_PulseDamage(edict_t *target, edict_t *source, uint32_t buff, float damage, uint32_t ms);
+/* The pulses that hit a unit one source at a time (#3202): every Immolation is one kind. */
+typedef enum { PULSE_IMMOLATION = 1, PULSE_BLADESTORM, PULSE_LIGHTNING_SHIELD } pulseKind_t;
+bool S_PulseSpares(edict_t *target, edict_t *source, pulseKind_t kind);
+void S_PulseMark(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, uint32_t ms);
+bool S_PulseDamage(edict_t *target, edict_t *source, uint32_t buff, pulseKind_t kind, float damage, uint32_t ms);
 bool S_UnitHasPulseMark(edict_t const *unit, uint32_t buff);
 void S_SpellDamageEnemiesInRadius(edict_t *caster, vec2_t const *center, float radius, uint32_t damage);
 void S_ToggleUnitAbilityStatus(edict_t *unit, uint32_t code, uint32_t level);

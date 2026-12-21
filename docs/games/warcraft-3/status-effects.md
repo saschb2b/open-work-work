@@ -251,7 +251,13 @@ What `PauseUnit` and `ShowUnit(false)` keep from a unit (#3114). Measured in 1.2
   keeps the buff, so one hit is all. Blizzard, Flame Strike, Rain of Fire, Volcano and Earthquake name that buff in their
   rows. Immolation, Lightning Shield and Bladestorm use the carrier's own code, which here means that the unit burns or
   spins itself. Their victims carry it with a small first letter instead (`bEim`, `S_PulseMark`), and
-  `GetUnitAbilityLevel` answers 1 for the real code. In 1.29.2 the same buff keeps a second source away (#3202).
+  `GetUnitAbilityLevel` answers 1 for the real code.
+- **One source of a kind.** The mark keeps a second source of its kind away from a free unit too, until the first
+  source's next pulse (#3202, `pulse-stack.j`): every Immolation (the toggle, the permanent one, a Cloak of Flames) is
+  one kind, Lightning Shield and Bladestorm one each (`pulseKind_t`, `S_PulseSpares`). The source that left the mark
+  hits again at its next pulse. Here two Demon Hunters burned a unit twice. Still different: the stronger Immolation
+  takes over in 1.29.2 (rank 1, then rank 3: all by the rank 3); here the first keeps the unit. Rain of Fire and Death
+  and Decay twice also hit as one there, here twice.
 - **The carrier.** A paused unit's Lightning Shield strikes nobody and lasts longer by the pause.
 - **Impale.** A paused unit hangs in the air. Its damage falls when the rest of the air time is over.
 - **Hidden units** are left out where an area is searched: `S_SpellInArea`, `S_SpellAllowsAreaTarget`,
