@@ -1894,7 +1894,8 @@ typedef struct shopStockItem_s {
     X(37, TIMED_AURA_PROVIDER, timed_aura_provider, TimedAuraProvider, timedAuraProvider_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(38, TIMED_AURA_RECIPIENT, timed_aura_recipient, TimedAuraRecipient, timedAuraRecipient_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(39, DETECTION, detection, Detection, detection_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(40, RESCUE, rescue, Rescue, rescue_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(40, RESCUE, rescue, Rescue, rescue_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(41, HELD_ORDER, held_order, HeldOrder, heldOrder_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1905,6 +1906,7 @@ typedef enum {
 #include "skills/s_timed_aura_state.h"
 #include "skills/s_detection.h"
 #include "script/unit_rescue.h"
+#include "units/held_orders.h"
 
 /* Target-owned Pillage ledger. Only buildings that suffer qualifying hits allocate
  * one. Damage/remainder belong to the receiving building AND attacking player:

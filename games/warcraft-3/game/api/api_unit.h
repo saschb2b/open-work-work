@@ -736,12 +736,15 @@ uint32_t GetUnitLevel(jass_t *j) {
 #define ORDER_ID_PAUSED 851973 // order id; what 1.29.2's GetUnitCurrentOrder reads for a script-paused unit (#1454)
 /* A unit PauseUnit holds reads ORDER_ID_PAUSED from the pause to the end of the frame that lets it go, the unpausing
  * call included, then its own order again (pause-current-order.j: 0.05 s after the unpause the move read on). The
- * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause. */
+ * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause.
+ * Fix (#3218, #3179): so does a stunned or sleeping unit, a Storm Bolt's or Sleep's, and the order it takes then
+ * (held-orders.j, buff-events.j). It read its old order or 0. */
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     unitState_t const *st = whichUnit ? whichUnit->unit_state : NULL;
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
-    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed))
+    bool const stunned = whichUnit && !M_IsDead(whichUnit) && unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED);
+    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed || stunned))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
     /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
      * (input-order-events.j, stage 7, #3004). */
@@ -990,7 +993,10 @@ uint32_t SetUnitInvulnerable(jass_t *j) {
 uint32_t PauseUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     bool flag = jass_checkboolean(j, 2);
-    if (whichUnit) G_PauseUnit(whichUnit, flag);
+    if (!whichUnit) return 0;
+    bool const was = G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED);
+    G_PauseUnit(whichUnit, flag);
+    if (was && !flag) G_UnpauseOrders(whichUnit); /* its order's event again, unless a stop waits (#3218) */
     return 0;
 }
 uint32_t IsUnitPaused(jass_t *j) {
