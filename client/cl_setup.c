@@ -23,8 +23,20 @@
 
 #define SETUP_MAX_ROWS 5
 #define SETUP_TEXT_H 720u // window pixels; the reference layout's height, the least one text bakes for (CL_SetupLayout)
+#define SETUP_UPDATE_H SETUP_PX(44)  // FDF units; the update strip in the chooser: the page banner's 32-pixel button
+#define SETUP_UPDATE_GAP SETUP_PX(8) // FDF units; between the update strip and the list; the dialog grows by both
 
-enum { BUTTON_PLAY, BUTTON_BROWSE, BUTTON_RESCAN, BUTTON_QUIT, NUM_BUTTONS };
+/* The chooser's buttons in their row, then BUTTON_UPDATE: the update banner's button above the list, outside the row
+ * (focus rows + BUTTON_UPDATE), there only while the updater offers something (setup.update). */
+enum { BUTTON_PLAY, BUTTON_BROWSE, BUTTON_RESCAN, BUTTON_QUIT, NUM_BUTTONS, BUTTON_UPDATE = NUM_BUTTONS };
+
+/* A dialog of the chooser's (the install list, the folder browser): its title, the line under it, and how much taller
+ * than the list's own it is (the update strip). */
+typedef struct {
+    cstring_t title, subtitle;
+    color32_t subtitle_color;
+    float extra;
+} setupDialog_t;
 
 static struct {
     wc3Data_t found[WC3DATA_MAX_FOUND];
@@ -39,6 +51,8 @@ static struct {
     wc3Data_t chosen;
     rect_t dialog, row_rects[SETUP_MAX_ROWS], button_rects[NUM_BUTTONS];
     int hover;
+    bool update;          /* the update strip has a button (set when drawn): Update, Restart, Try Again, Releases */
+    rect_t update_rect;
 } setup;
 
 launcherLook_t look;
@@ -180,14 +194,15 @@ static bool CL_SetupCanPlay(void) {
 }
 
 /* The dialog shared by the install list and the folder browser; returns the frame. */
-static rect_t CL_SetupDialog(cstring_t title, cstring_t subtitle, color32_t subtitle_color, float *y) {
-    rect_t const dialog = { CL_FX(0.07f), 0.03f, 0.66f, 0.515f };
+static rect_t CL_SetupDialog(setupDialog_t const *d, float *y) {
+    rect_t const dialog = { CL_FX(0.07f), 0.03f, 0.66f, 0.515f + d->extra };
     CL_SetupPanel(&dialog, PANEL_DIALOG);
     *y = dialog.y + 0.042f;
-    *y += CL_SetupText(&(setupText_t){ look.title, title, dialog.x, *y, dialog.w, SETUP_WHITE, FONT_JUSTIFYCENTER, false, true });
+    *y += CL_SetupText(&(setupText_t){ look.title, d->title, dialog.x, *y, dialog.w, SETUP_WHITE, FONT_JUSTIFYCENTER,
+                                       false, true });
     *y += 0.008f;
-    *y += CL_SetupText(&(setupText_t){ look.small, subtitle, dialog.x + 0.04f, *y, dialog.w - 0.08f, subtitle_color,
-                                       FONT_JUSTIFYCENTER });
+    *y += CL_SetupText(&(setupText_t){ look.small, d->subtitle, dialog.x + 0.04f, *y, dialog.w - 0.08f,
+                                       d->subtitle_color, FONT_JUSTIFYCENTER });
     *y += 0.012f;
     return dialog;
 }
@@ -248,20 +263,50 @@ static void CL_SetupDrawEmpty(rect_t const *box) {
     }
 }
 
-/* The chooser on top of the launcher page, or its folder browser; false when it is closed. */
-bool CL_SetupDrawPage(float W) {
+/* Where down goes from the update's button, and where the focus falls when that button goes (a download has none):
+ * the list's first row, or Choose Folder when nothing was found. */
+static int CL_SetupBelowUpdate(void) { return CL_SetupRows() ? 0 : BUTTON_BROWSE; }
+
+/* The updater's banner as the page shows it above What's New (CL_SetupUpdateBanner), between the chooser's subtitle
+ * and its list. The chooser covers the page, and without an install it cannot be left: the page's banner lay dimmed
+ * under it, out of reach, though an update may be the one that fixes a folder's import. Its button is the launcher's
+ * own (CL_LauncherUpdateAction). */
+static void CL_SetupDrawUpdate(rect_t const *strip, updateStatus_t const *status, launcherUpdateView_t const *update) {
+    int const target = CL_SetupRows() + BUTTON_UPDATE;
+    bool const accent = update->action == LU_INSTALL || update->action == LU_RESTART;
+    CL_SetupUpdateBanner(&(launcherUpdateBanner_t){
+        .rect = strip, .state = status->state, .text = update->text, .progress = update->progress,
+        .time_ms = SDL_GetTicks(), .has_button = setup.update, .button_rect = &setup.update_rect,
+        .button_label = update->button, .button_hover = setup.hover == target ? 1.0f : 0.0f,
+        .button_state = SB_ON | (accent ? SB_ACCENT : 0) | (setup.focus == target ? SB_FOCUS : 0) |
+                        (setup.hover == target ? SB_HOVER : 0),
+    });
+}
+
+/* The chooser on top of the launcher page, or its folder browser; false when it is closed. update is the page's
+ * update row: an update to offer shows in the chooser too. */
+bool CL_SetupDrawPage(float W, updateStatus_t const *status, launcherUpdateView_t const *update) {
     static cstring_t const labels[NUM_BUTTONS] = { "Select", "Choose Folder...", "Search Again", "Quit" };
     float const pad = 0.035f, bh = 0.031f, gap = 0.008f;
+    float const strip = update->banner ? SETUP_UPDATE_H + SETUP_UPDATE_GAP : 0;
     float y, by, bw;
     rect_t dialog, box;
 
     if (!setup.active) return false;
+    setup.update = update->banner && update->action != LU_NONE;
+    if (!setup.update) setup.update_rect = (rect_t){ 0 };
+    if (!setup.update && setup.focus == CL_SetupRows() + BUTTON_UPDATE) setup.focus = CL_SetupBelowUpdate();
 #ifndef _WIN32
     if (CL_BrowseDraw(W)) return true;
 #endif
     /* Nothing found is the first start's normal state, not an error: the title says what to do, as the list's does. */
-    dialog = setup.dialog = CL_SetupDialog(setup.count ? "Select Warcraft III" : "Find Warcraft III",
-                                           "Open Work Work plays your own copy of Warcraft III.", SETUP_GREY, &y);
+    dialog = setup.dialog = CL_SetupDialog(&(setupDialog_t){ setup.count ? "Select Warcraft III" : "Find Warcraft III",
+                                           "Open Work Work plays your own copy of Warcraft III.", SETUP_GREY, strip },
+                                           &y);
+    if (update->banner) {
+        CL_SetupDrawUpdate(&(rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, SETUP_UPDATE_H }, status, update);
+        y += strip;
+    }
     by = dialog.y + dialog.h - pad - bh;
     box = (rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, by - 0.05f - y };
     CL_SetupPanel(&box, PANEL_BOX);
@@ -601,9 +646,9 @@ static bool CL_BrowseDraw(float W) {
     char shown[MAX_PATHLEN];
 
     if (!browse.active) return false;
-    dialog = browse.dialog = CL_SetupDialog("Choose Warcraft III Folder",
+    dialog = browse.dialog = CL_SetupDialog(&(setupDialog_t){ "Choose Warcraft III Folder",
                                             CL_SetupFit(look.small, browse.dir, 0.58f, shown, sizeof(shown)),
-                                            browse.here_ok ? SETUP_YELLOW : SETUP_GREY, &y);
+                                            browse.here_ok ? SETUP_YELLOW : SETUP_GREY }, &y);
     by = dialog.y + dialog.h - pad - bh;
     box = (rect_t){ dialog.x + pad, y, dialog.w - 2 * pad, by - 0.04f - y };
     CL_SetupPanel(&box, PANEL_BOX);
@@ -742,6 +787,9 @@ static void CL_SetupActivate(int target) {
     case BUTTON_QUIT:
         CL_SetupBack();
         break;
+    case BUTTON_UPDATE:
+        if (setup.update) CL_LauncherUpdateAction();
+        break;
     }
 }
 
@@ -750,22 +798,30 @@ void CL_SetupRescan(void) {
     if (setup.active) CL_SetupActivate(CL_SetupRows() + BUTTON_RESCAN);
 }
 
+/* Rows top to bottom, then the buttons' row; the update's button, while there, sits above them all: up from the first
+ * row (from the buttons when nothing was found) reaches it, down leaves it, sideways stays on it. */
 static void CL_SetupMove(int dx, int dy) {
-    int const rows = CL_SetupRows(), total = rows + NUM_BUTTONS;
-    if (dy) {
-        if (setup.focus < rows) setup.focus = setup.focus + dy < 0 ? 0 : setup.focus + dy;
-        else if (dy < 0 && rows) setup.focus = rows - 1;
-        if (setup.focus >= rows && dy > 0) setup.focus = rows + BUTTON_PLAY;
+    int const rows = CL_SetupRows(), total = rows + NUM_BUTTONS, update = rows + BUTTON_UPDATE;
+    bool const top = rows ? setup.focus == 0 : setup.focus >= rows;
+    if (setup.focus == update) setup.focus = dy > 0 ? CL_SetupBelowUpdate() : update;
+    else if (dy < 0 && setup.update && top) setup.focus = update;
+    else {
+        if (dy) {
+            if (setup.focus < rows) setup.focus = setup.focus + dy < 0 ? 0 : setup.focus + dy;
+            else if (dy < 0 && rows) setup.focus = rows - 1;
+            if (setup.focus >= rows && dy > 0) setup.focus = rows + BUTTON_PLAY;
+        }
+        if (dx) {
+            if (setup.focus < rows) setup.focus = rows + (dx > 0 ? BUTTON_BROWSE : BUTTON_PLAY);
+            else setup.focus = rows + (setup.focus - rows + dx + NUM_BUTTONS) % NUM_BUTTONS;
+        }
+        setup.focus = MAX(0, MIN(total - 1, setup.focus));
     }
-    if (dx) {
-        if (setup.focus < rows) setup.focus = rows + (dx > 0 ? BUTTON_BROWSE : BUTTON_PLAY);
-        else setup.focus = rows + (setup.focus - rows + dx + NUM_BUTTONS) % NUM_BUTTONS;
-    }
-    setup.focus = MAX(0, MIN(total - 1, setup.focus));
     if (setup.focus < rows) setup.row = setup.focus;
 }
 
 static int CL_SetupHit(float x, float y) {
+    if (setup.update && CL_SetupInside(&setup.update_rect, x, y)) return CL_SetupRows() + BUTTON_UPDATE;
     for (int i = 0; i < CL_SetupRows(); i++)
         if (CL_SetupInside(&setup.row_rects[i], x, y)) return i;
     for (int b = 0; b < NUM_BUTTONS; b++)
@@ -801,8 +857,8 @@ bool CL_SetupEvent(SDL_Event const *event) {
     case SDL_MOUSEMOTION:
         setup.hover = CL_SetupHit(event->motion.x * look.px, event->motion.y * look.px);
         break;
-    case SDL_MOUSEWHEEL:
-        if (CL_SetupRows() > 0) CL_SetupMove(0, -event->wheel.y);
+    case SDL_MOUSEWHEEL: /* along the list; the update's button above it is for the pointer, keys and the D-pad */
+        if (CL_SetupRows() > 0 && (event->wheel.y <= 0 || setup.focus > 0)) CL_SetupMove(0, -event->wheel.y);
         break;
     case SDL_MOUSEBUTTONDOWN:
         if (event->button.button == SDL_BUTTON_LEFT) {
@@ -819,7 +875,10 @@ bool CL_SetupEvent(SDL_Event const *event) {
         case SDLK_LEFT: CL_SetupMove(-1, 0); break;
         case SDLK_RIGHT: CL_SetupMove(1, 0); break;
         case SDLK_TAB: CL_SetupMove(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1, 0); break;
-        case SDLK_F5: CL_SetupRescan(); break;
+        case SDLK_F5: /* refresh what the chooser shows: the installs, and the update as the page's F5 does */
+            CL_SetupRescan();
+            if (!event->key.repeat) CL_LauncherCheckNow();
+            break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: CL_SetupActivate(setup.focus); break;
         case SDLK_ESCAPE: CL_SetupBack(); break;
         default: break;

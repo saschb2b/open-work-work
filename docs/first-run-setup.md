@@ -96,7 +96,9 @@ merges by line: a program writes the settings it changed itself and keeps what t
   | Ready | Stage banner | `Open Work Work X.Y.Z is ready — restart to apply` | Restart |
   | Failed | Stage banner | `Update failed: …` | Try Again, or Releases when it cannot retry |
 
-  Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box.
+  Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box. While
+  the chooser is open, the stage banner shows in it as well ([the chooser](#the-chooser)), so an update installs
+  before any folder is chosen.
 - **What's New** opens on the installed release's title, introduction and first highlight. Select the picture
   to enlarge it. It takes half the width beside its text, less for a longer text, and gives way only to one that
   needs the whole width (`nr_side_width`, `launcher.the_column_beside_a_highlight_narrows_before_it_goes`).
@@ -185,7 +187,7 @@ default **Borderless** the launcher took the whole screen.
 Input: mouse (hover and click, the hand cursor over enabled controls only, a tooltip naming the square beside Play,
 clicking the dimmed backdrop outside Settings, the folder browser or the chooser when an install is chosen dismisses
 that dialog, and clicking disabled or already-selected controls stays silent); keyboard (arrows, `Tab` / `Shift+Tab`,
-Enter or Space, `M` to mute or unmute launcher audio, `F5` to check for updates or rescan in the chooser, `Ctrl+Q` / `Cmd+Q` to close; Escape backs out of
+Enter or Space, `M` to mute or unmute launcher audio, `F5` to check for updates (in the chooser it also searches again), `Ctrl+Q` / `Cmd+Q` to close; Escape backs out of
 a dialog and leaves the page as it is); controller (D-pad or Left Stick with repeat in `client/cl_launcher_pad.c`, A
 select, Start plays, X Change Folder, Y Settings, B quits; in Settings A changes and B closes). Leaving the window or losing focus clears stale hover highlights and
 tooltips immediately. The focus ring shows once a key or a controller moves the focus, not for the mouse, which a
@@ -227,8 +229,21 @@ first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at th
 - **Nothing found**: the title reads "Find Warcraft III" (the first start's normal state, not an error: the AppImage
   catalog's screenshot check reads "Not Found" as one), and an empty state explains which folder is needed and where
   Battle.net, copied-folder and Steam Deck users find it (1.29.2; the discs' own versions are refused).
+- **An update**: while the updater has something to offer (available, downloading, ready, failed: the page's
+  [stage banner](#the-page)), the same banner sits between the subtitle and the list, 44 pixels high, and the dialog
+  grows by it and an 8-pixel gap (`CL_SetupDrawUpdate`, `SETUP_UPDATE_H`), so the list keeps its five rows. Its button is the page's (`CL_LauncherUpdateAction`): Update,
+  the download's progress, Restart, Try Again or Releases. Restart starts the new version with the chooser open again,
+  since no folder is remembered. Passive states (checking, up to date, offline) stay in the dimmed rail footer. The
+  folder browser below does not show it; backing out to the list does.
 
-Controller: D-pad, A select, X choose folder, Y search again, B back or quit.
+  Until this change the chooser took every key, click and button while the page's banner lay dimmed under it, and
+  without an install it cannot be left (its last button is Quit), so a player without the game's files could not
+  install a release that fixes their import. The look itself was never blocked: `CL_LauncherBegin` starts the
+  updater whatever the install, and Restart needs none.
+
+Controller: D-pad, A select, X choose folder, Y search again, B back or quit. Up from the first row (from the buttons
+when nothing was found) reaches the update's button, down leaves it; the mouse wheel stays on the list. `F5` searches
+again and looks for an update too (`CL_LauncherCheckNow`).
 
 ### Folder browser
 
@@ -388,7 +403,8 @@ versions, Reforged, empty folders, damaged and incomplete archives, half-present
 than 1.29 are in `games/warcraft-3/tests/test_launcher_old_version.c`.
 
 `launcher.direct_start*` and `launcher.minimized*` cover the minimized launcher, `commands.config_*` the config both
-programs write.
+programs write. `launcher.chooser_*update*` (`test_launcher_chooser_update.c`) start without a folder, put the updater where a release build's look leaves it (`CL_UpdateTestState`,
+[updates.md](updates.md#testing)) and reach the chooser's update with the mouse, the D-pad and `F5`.
 
 To see it, give each run its own user folder, so the player's real config isn't touched, and drive it through
 `com_cmdfile`:

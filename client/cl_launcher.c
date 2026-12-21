@@ -162,7 +162,9 @@ static void CL_LauncherUseFolder(cstring_t path) {
     else if (CL_SetupProbeFolder(path, &data, ln.notice, sizeof(ln.notice))) CL_LauncherSetInstall(&data);
 }
 
-static void CL_LauncherUpdateAction(void) {
+/* The update's button does what the updater's state offers. The chooser (cl_setup.c) shows the same button: without a
+ * Warcraft III folder it cannot be left, and an update may be the one that fixes the folder's import. */
+void CL_LauncherUpdateAction(void) {
     updateStatus_t status;
     launcherUpdateView_t view;
     CL_UpdateStatus(&status);
@@ -174,6 +176,12 @@ static void CL_LauncherUpdateAction(void) {
     case LU_RELEASES: Sys_OpenURL(UPD_RELEASES); break;
     case LU_NONE: break;
     }
+}
+
+void CL_LauncherCheckNow(void) {
+    updateStatus_t st;
+    CL_UpdateStatus(&st);
+    if (st.can_look && !st.looking) Cmd_ExecuteString("update_check");
 }
 
 /* Toggle launcher audio (cl_launcher_music): stays silent when muting, plays a subtle confirmation click when unmuting. */
@@ -567,7 +575,7 @@ static void CL_LauncherDraw(void) {
                     false);
     if (ln.modal_a > 0.01f) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 5, 7, 11, (uint8_t)(175 * ln.modal_a) });
     if (CL_StatsVisible()) CL_StatsDraw(W);
-    else if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
+    else if (!CL_SetupDrawPage(W, &status, &view) && ln.settings) CL_LauncherDrawSettings(W);
     CL_LauncherDrawBar(W); /* last: the title bar stays lit over a dialog's dimming */
     CL_SkinCursor(ln.mx, ln.my, ln.inside, ln.idle); /* fallback when hardware OS cursor is unavailable */
 }
@@ -629,13 +637,7 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDLK_LEFT: CL_LauncherMove(MOVE_LEFT); break;
         case SDLK_RIGHT: CL_LauncherMove(MOVE_RIGHT); break;
         case SDLK_TAB: CL_LauncherTab(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1); break;
-        case SDLK_F5: {
-            updateStatus_t st;
-            if (event->key.repeat) break;
-            CL_UpdateStatus(&st);
-            if (st.can_look && !st.looking) Cmd_ExecuteString("update_check");
-            break;
-        }
+        case SDLK_F5: if (!event->key.repeat) CL_LauncherCheckNow(); break;
         case SDLK_m:
             if (!event->key.repeat && !(event->key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)))
                 ln.press[LN_MUTE] = 1.0f, CL_LauncherToggleAudio();

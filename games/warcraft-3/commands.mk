@@ -27,10 +27,14 @@ endif
 $(COMMAND_DIR)/client/cl_editor.o $(COMMAND_DIR)/client/cl_editor_input.o \
 $(COMMAND_DIR)/client/cl_launcher.o $(COMMAND_DIR)/client/cl_launcher_skin.o \
 $(COMMAND_DIR)/client/cl_launcher_pad.o: UI_CLOCK := -include tests/test_ui_clock.h
+# The updater's test copy and the test that drives it keep their BZ_TESTS hooks (CL_UpdateTestState): a dev build
+# never finds a newer release, so the launcher's tests put the updater where a release build's look leaves it.
+$(COMMAND_DIR)/client/cl_update.o \
+$(COMMAND_DIR)/$(WC3_TEST_DIR)/test_launcher_chooser_update.o: TEST_HOOKS := -DBZ_TESTS
 
 $(COMMAND_OBJS): $(COMMAND_DIR)/%.o: %.c $(COMMAND_RECIPES)
 	@mkdir -p $(@D)
-	@$(CCACHE) $(CC) $(TEST_CFLAGS) $(UI_CLOCK) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+	@$(CCACHE) $(CC) $(TEST_CFLAGS) $(UI_CLOCK) $(TEST_HOOKS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
 
 # A missing dependency file invalidates its own object, even on an otherwise warm build.
 .PHONY: commands-missing-deps

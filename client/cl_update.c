@@ -413,6 +413,25 @@ void CL_UpdateStatus(updateStatus_t *out) {
     SDL_UnlockMutex(upd.lock);
 }
 
+#ifdef BZ_TESTS
+/* A release found (newer than this build, same protocol), its file to go into root, in state; UPDATE_NONE puts back
+ * what CL_UpdateInitInternal leaves a dev build: nothing known, "a dev build" as why it cannot install, no Restart.
+ * The manifest names no file, so an Update fails at once without writing when root has no .oww-update folder. */
+void CL_UpdateTestState(updateState_t state, cstring_t version, cstring_t root) {
+    bool const found = state != UPDATE_NONE;
+    SDL_LockMutex(upd.lock);
+    upd.known = found, upd.manifest = (updManifest_t){ .protocol = BZ_PROTOCOL_VERSION };
+    snprintf(upd.manifest.tag, sizeof(upd.manifest.tag), "v%s", version);
+    strlcpy(upd.root, found ? root : "", sizeof(upd.root));
+    strlcpy(upd.why_not, found || upd.release ? "" : "a dev build", sizeof(upd.why_not));
+    CL_UpdateSet(state, NULL);
+    SDL_UnlockMutex(upd.lock);
+    if (!found) upd_launch.restart = upd_launch.launcher = false;
+}
+
+bool CL_UpdateTestRestart(void) { return upd_launch.restart; }
+#endif
+
 /* Shipped notes for the installed build (<base>/<game>/release-notes.json): What's New shows them immediately,
  * even offline or with cl_update_check 0, until a fetched update.json replaces them. */
 bool CL_UpdateReadBundledNews(cstring_t base, updNews_t *out) {

@@ -45,5 +45,11 @@ bool CL_UpdateReadBundledNews(cstring_t base, updNews_t *out);
 void CL_UpdateRestart(bool launcher); /* launcher: the new start shows it, whatever cl_launcher says (-launcher) */
 void CL_UpdateStartup(string_t *argv);
 void CL_UpdateRelaunchIfAsked(void);
+#ifdef BZ_TESTS
+/* The commands suite's copy (games/warcraft-3/commands.mk): a dev build never finds a newer release, so the launcher's
+ * tests put the updater where a release build's look leaves it, installable into root, or back (UPDATE_NONE). */
+void CL_UpdateTestState(updateState_t state, cstring_t version, cstring_t root);
+bool CL_UpdateTestRestart(void); /* the launcher's Restart asked for a start again; UPDATE_NONE clears it */
+#endif
 
 #endif
