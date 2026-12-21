@@ -353,7 +353,8 @@ void lsh_think(edict_t *thinker) {
      * which woke a whole creep camp onto the caster. */
     FILTER_EDICTS(target, target != carrier && S_SpellAreaReaches(target) && !G_UnitIsSleeping(target) &&
                   Vector2_distance(&target->s.origin2, &carrier->s.origin2) <= area + MAX(0.0f, target->collision))
-        S_PulseDamage(target, carrier, ID_LIGHTNING_SHIELD, (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f), LSH_TICK_MS);
+        S_PulseDamage(target, carrier, ID_LIGHTNING_SHIELD, PULSE_LIGHTNING_SHIELD,
+                      (int)MAX(1.0f, damage * LSH_TICK_MS / 1000.0f), LSH_TICK_MS);
     thinker->freetime = G_Time() + LSH_TICK_MS;
 }
 
