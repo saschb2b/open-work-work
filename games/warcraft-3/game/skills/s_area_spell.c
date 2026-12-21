@@ -15,6 +15,13 @@ static uint32_t wave_level(edict_t const *ent) {
 #define ID_CARRION_WAVE_HIT MAKEFOURCC('C','W','h','t')
 #define ID_CARRION_SWARM MAKEFOURCC('A','U','c','s')
 #define ID_BREATH_OF_FIRE MAKEFOURCC('A','N','b','f')
+#define ID_BREATH_OF_FROST MAKEFOURCC('A','C','b','f')
+
+/* A breath's cone (Breath of Fire, Breath of Frost, #3095): it widens from its first circle, unlike a wave's band. */
+static bool wave_is_breath(uint32_t ability) {
+    uint32_t const code = G_AbilityCode(ability);
+    return code == ID_BREATH_OF_FIRE || code == ID_BREATH_OF_FROST;
+}
 #define CARRION_SWARM_MARKER_SECONDS 0.13f // seconds; #1786, first off poll about 0.13 after last contact
 static uint32_t carrion_wave_identity;
 static float carrion_clamp(float value, float low, float high) { return MIN(high, MAX(low, value)); }
@@ -217,7 +224,7 @@ static bool carrion_wave_candidate(edict_t *wave, edict_t *caster, carrionWave_t
     *hit = MAKE(carrionCandidate_t, .index = target - globals.edicts, .serial = target->serial);
     offset = Vector2_sub(&target->s.origin2, start);
     along = Vector2_dot(&offset, &state->direction);
-    if (state->ability == ID_CARRION_SWARM || G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE) {
+    if (state->ability == ID_CARRION_SWARM || wave_is_breath(state->ability)) {
         float const section = carrion_clamp(along - state->initial_width, 0.0f, step);
         vec2_t const center = Vector2_mad(start, state->initial_width + section, &state->direction);
         width = carrion_wave_width(state, state->travelled + section);
@@ -254,6 +261,8 @@ static void carrion_wave_hit(edict_t *wave, edict_t *caster, carrionWave_t *stat
     if (state->capped) state->remaining_damage = MAX(0.0f, state->remaining_damage - applied);
     if (G_AbilityCode(state->ability) == ID_BREATH_OF_FIRE)
         S_BrewmasterBreathHit(caster, target, state);
+    else if (G_AbilityCode(state->ability) == ID_BREATH_OF_FROST)
+        S_BreathOfFrostHit(caster, target, state->ability, state->level);
 }
 
 static void wave_refresh_marker(edict_t *wave, carrionWave_t const *state, cstring_t buff,
@@ -403,7 +412,7 @@ static bool carrion_wave_launch(edict_t *missile, edict_t *caster) {
 /* The selected point establishes direction; authored DataC controls travel. */
 static void carrion_swarm_spawn_missile(edict_t *caster, uint32_t code, uint32_t level,
                                        vec2_t const *point) {
-    bool const breath = G_AbilityCode(code) == ID_BREATH_OF_FIRE;
+    bool const breath = wave_is_breath(code);
     cstring_t art = G_AbilityEffectArt(code, WC3_EFFECT_MISSILE, 0);
     cstring_t speed_text = S_SpellString(code, "Missilespeed", 0);
     float speed = speed_text ? (float)atof(speed_text) : 0.0f;

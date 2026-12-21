@@ -412,6 +412,8 @@ BZ_ABILITY_PROC(CAbilityResurrection);
 BZ_ABILITY_PROC(CAbilitySoulPreservation);
 BZ_ABILITY_PROC(CAbilityAncestralSpirit);
 BZ_ABILITY_PROC(CAbilityBreathOfFire);
+BZ_ABILITY_PROC(CAbilityBreathOfFrost); /* s_breath_of_frost.c: Breath of Fire's cone, then a buff that hurts (#3095) */
+void S_BreathOfFrostHit(edict_t *caster, edict_t *victim, uint32_t code, uint32_t level);
 BZ_ABILITY_PROC(CAbilityHowlOfTerror);
 BZ_ABILITY_PROC(CAbilityFlamingArrows);
 BZ_ABILITY_PROC(CAbilityHealingWave);
