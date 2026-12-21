@@ -151,6 +151,56 @@ publishes nothing. Test: `tools/oww.py test wc3-engine 'wc3_instant_cast_order_e
 A spell's target and point orders come first too, also when the caster walks into range (`spell-order-forms.j`,
 #3065): `S_IssueSpellOrder` hands the order to the cast, and `spell_publish_issued` publishes it.
 
+## Off orders as a unit goes
+
+1.29.2 issues Defend's `undefend` (852056) and Immolation's `unimmolation` (852178) as their unit goes out of play or
+is switched off, whether the toggle is on or off (#3199). Unit indexing libraries rely on it: they give every unit a
+hidden Defend and free a unit's number on the `undefend` that reads `GetUnitAbilityLevel(u, 'Adef')` 0. In every such
+event the unit's type, owner and user data still answer. Mana Shield and a Priest's Heal issue nothing.
+
+Measured with `tools/parity/probes/undefend-events.j` and `owner-pause-events.j` (Lost Temple, Player 0):
+
+| Script | 1.29.2 | Level read |
+| --- | --- | --- |
+| `KillUnit`, a killing blow, timed life | once, right before the death event; life 0 and dead | 1 |
+| The corpse decays, 85 s later, or an exploded one goes | once | 0 |
+| `RemoveUnit` on a corpse | once, after the script | 0 |
+| `RemoveUnit` on a living unit | twice after the script, no death event; life 0, dead and hidden | 1, then 0 |
+| `SetUnitOwner` to another player | `stop` for the old owner, then the off order for the new one, in the call | 1 |
+| `PauseUnit(u, true)` | a point order 851973 at (0, 0), then the off order, in the call | 1 |
+| `PauseUnit(u, false)` | once, after the script; none when a `stop` waits ([held orders](held-orders.md)) | 1 |
+| `UnitRemoveAbility` | twice, in the call | 0, 0 |
+| `ReviveHero` | once, in the call, alive | 1 |
+| `ShowUnit` off and on, `UnitAddAbility`, a second `PauseUnit(u, true)` | nothing | |
+
+`SetUnitOwner` stops every unit, also a Priest, a Peasant and a Knight without either toggle, and a walking Knight
+stands. `PauseUnit(u, true)` raises 851973 for every unit. `SetUnitOwner` to the owner the unit has raises nothing. A
+script's `IssueImmediateOrder(u, "undefend")` answers false without an event while Defend is off.
+
+Open Work Work issues them from `units/leave_orders.c`. `unit_die` issues them before the death events, and
+`G_RunDeferredFrees` before it frees a `RemoveUnit` unit. That one is killed first when alive, and then its toggles are
+taken away. The decay's end (`unit_decay_gone`, `corpse_decay.c`) does the same. The natives `SetUnitOwner`,
+`PauseUnit`, `UnitRemoveAbility` and `ReviveHero` issue theirs. They are events alone: the unit's current order stays.
+A `RemoveUnit` unit's other queued events are dropped, but these run (`G_LeaveOrderEvent`). `CAbilityDefend` refuses
+`undefend` while Defend is off. Taking Defend while it is on ends it (`A_DISABLE`), so the second `undefend` reads 0 as
+1.29.2's did. Its status used to stay, reading 1, and the unit kept the damage reduction. Only a unit a transport took
+in used to raise `undefend`. Test: `tools/oww.py test wc3-engine 'wc3_leave_orders.*'`.
+
+Still different or not measured:
+
+- 1.29.2 runs the off orders that come after the script within the same moment. Ours run in the frame's event pass or
+  at its end, so the probe reads `+0.1` in some rows where 1.29.2 read `+0.0`. Timed life (`+0.6` against `+0.5`) and
+  the decay (`+84.2` against `+84.1`) are each a frame late too.
+- An exploded unit reads hidden in its off order and death event. 1.29.2's does not.
+- After `PauseUnit(u, false)`, `owner-pause-events.j` saw 1.29.2 raise a target order 851973 at `+0.09` and the off
+  order at `+0.35`. `undefend-events.j` saw the off order at `+0.0`. Ours raises the off order at once.
+
+- A morph drops a script's Defend that is not permanent and issues `undefend` twice, reading 0, when the morph is done
+  ([#3267](https://github.com/saschb2b/open-work-work/issues/3267)). Ours keeps the ability.
+- Not measured: Magic Defense and the other toggles, Defend hidden with `SetPlayerAbilityAvailable` before the unit
+  goes, `SetUnitOwner` or `PauseUnit` on a dead unit, and where the off order of `SetUnitOwner` and `ReviveHero` falls
+  against their change-owner and revive events.
+
 ## Known limitations
 
 - A right click on an item by a unit without an inventory raises `smart` with the item in 1.29.2 and leaves the unit

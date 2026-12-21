@@ -24,8 +24,10 @@ o (immediate), p (point) or t (target) with the order id.
 - A stunned unit reads 851973 (`GetUnitCurrentOrder`) through the stun, whatever it was told. No event comes in the call.
 - A paused unit that refused an order goes on with its own after the unpause. Its event comes again after the script,
   p851986 for the walk.
-- 1.29.2 also raised `undefend` (852056) after the unpause, but not where a held `stop` came. That is Defend's off order
-  as a unit goes out of play ([#3199](https://github.com/saschb2b/open-work-work/issues/3199)), not this page's.
+- Defend's `undefend` (852056) came after the unpause, before the walk's event, but not where a held `stop` came: the
+  stop took its place. The off orders of a pause are in
+  [order events](issued-target-order-events.md#off-orders-as-a-unit-goes)
+  ([#3199](https://github.com/saschb2b/open-work-work/issues/3199)).
 
 Before, ours refused the stunned unit's walks and spells and took the rest at once, with their events. The paused unit took
 every order with its event, and its own order was lost. Units read their old order or 0.
@@ -40,17 +42,17 @@ every order with its event, and its own order was lost. Units read their old ord
   order again through its script funnel, so its event, its spell and its walk are the ordinary ones. Its triggers run at
   once (`G_RunEventsNow`).
 - `G_UnpauseOrders` raises the point events of the order a unit goes on with after `PauseUnit(u, false)`, unless a `stop`
-  waits. They run in the frame's event pass, after the script.
+  waits. They run in the frame's event pass, after the script and the off orders. `PauseUnit` skips the off orders when
+  a `stop` waits.
 - `GetUnitCurrentOrder` reads 851973 for a stunned or sleeping unit, as for a paused one (also part of
   [#3179](https://github.com/saschb2b/open-work-work/issues/3179)).
 - The record is saved with the other component pools (save version 312).
 
 ## Replay
 
-`tools/oww.py parity held-orders` went from 81 differences to 59. Every order, answer, event and current order now matches
-1.29.2's, except:
+`tools/oww.py parity held-orders` went from 81 differences to 58, all 127 rows present. Every order, answer, event and
+current order now matches 1.29.2's, `undefend` included, except:
 
-- The 7 `later o852056` rows, Defend's off order (#3199, its own fix).
 - Positions, by up to 80: where the Storm Bolt reaches the Paladin, and when the Footman walks after the unpause.
 - Cases 1, 4 and 7 read 0 at 2.0 s where 1.29.2's Footman still reads 851986. Ours walks on about a frame sooner after
   the unpause and is at -1400 just before the look; 1.29.2's is 10 short.

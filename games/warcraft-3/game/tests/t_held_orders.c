@@ -17,8 +17,8 @@ static cstring_t const ho_script =
     "function ho_order takes nothing returns nothing\n"
     "  local eventid e = GetTriggerEventId()\n"
     "  local string s = \"o\"\n"
-    /* #3199's off order and the pause's 851973 are leave-orders.md's business, not this test's */
-    "  if GetTriggerUnit() != u or GetIssuedOrderId() == 852056 or GetIssuedOrderId() == 851973 then\n"
+    /* the pause's own 851973 is issued-target-order-events.md's business, not this test's */
+    "  if GetTriggerUnit() != u or GetIssuedOrderId() == 851973 then\n"
     "    return\n"
     "  endif\n"
     "  if e == EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER then\n"
@@ -94,7 +94,9 @@ static cstring_t const ho_script =
     "  call ho_check(\"\")\n"
     "  call ho_reads(0)\n"
     "endfunction\n"
+    /* Lost Temple's Footman has Defend: its "undefend" comes at the pause and the unpause (#3199) */
     "function ho_walk_paused takes nothing returns nothing\n"
+    "  call BJassAssert(GetUnitAbilityLevel(u, 'Adef') == 1, \"defends\")\n"
     "  call BJassAssert(IssuePointOrder(u, \"move\", -400.0, 0.0), \"walks\")\n"
     "  call PauseUnit(u, true)\n"
     "  set seen = \"\"\n"
@@ -116,11 +118,11 @@ static cstring_t const ho_script =
     "  call ho_check(\"\")\n"
     "endfunction\n"
     "function ho_after_stop takes nothing returns nothing\n"
-    "  call ho_check(\"o851972 \")\n"
+    "  call ho_check(\"o851972 \")\n" /* no "undefend": 1.29.2's held stop took its place */
     "  call ho_reads(0)\n"
     "endfunction\n"
     "function ho_after_walk takes nothing returns nothing\n"
-    "  call ho_check(\"p851986 \")\n"
+    "  call ho_check(\"o852056 p851986 \")\n"
     "  call ho_reads(851986)\n"
     "endfunction\n";
 
@@ -142,6 +144,10 @@ static edict_t *ho_unit(void) {
     return NULL;
 }
 
+void free_slk_rows(slkTestData_t *rows);
+
+static slkTestData_t *ho_rows, *ho_old; /* Defend's AbilityData row, and the one it replaced */
+
 static void ho_begin(void) {
     reset_entities();
     setup_test_world();
@@ -150,12 +156,21 @@ static void ho_begin(void) {
         game.clients[i].ps.number = (uint32_t)i;
     }
     currentplayer = NULL;
+    ho_rows = parse_slk_string("ID;PWXL;N;E\nB;X3;Y2;D0\nC;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\n"
+                               "C;X1;Y2;K\"Adef\"\nC;X2;K\"Adef\"\nC;X3;K1\nE\n");
+    ho_old = G_SetSLKRows("AbilityData", ho_rows);
+    T_ASSERT(G_TestPushAbilityConfig("[Adef]\nOrder=defend\nUnorder=undefend\n"));
     level.started = level.scriptsStarted = true;
     T_ASSERT(run_test_jass(ho_script));
     ho_call("ho_make");
 }
 
-static void ho_end(void) { reset_entities(); }
+static void ho_end(void) {
+    G_TestPopAbilityConfig();
+    G_SetSLKRows("AbilityData", ho_old);
+    free_slk_rows(ho_rows);
+    reset_entities();
+}
 
 /* Stuns the unit for HO_STUN; false when there is none to stun. */
 static bool ho_stun(void) {
