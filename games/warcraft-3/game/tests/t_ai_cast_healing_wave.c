@@ -87,16 +87,24 @@ static edict_t *ahw_scene(edict_t **hunter, float life) {
     return friend;
 }
 
-/* Runs AHW_FIGHT frames or until the Shadow Hunter's mana drops: whether he cast. */
+#define AHW_LANDING 300 // ms; the wave heals its first unit 250 ms after it is cast (#3185)
+
+static void ahw_frame(void) {
+    level.time += FRAMETIME;
+    level.framenum++;
+    G_RunEntities();
+    CM_ProcessPathJobs(65536);
+}
+
+/* Runs AHW_FIGHT frames or until the Shadow Hunter's mana drops: whether he cast. Then lets the first bolt land. */
 static bool ahw_cast(edict_t *hunter) {
     FOR_LOOP(i, AHW_FIGHT) {
         if (hunter->mana.value < AHW_MANA - 0.5f) break;
-        level.time += FRAMETIME;
-        level.framenum++;
-        G_RunEntities();
-        CM_ProcessPathJobs(65536);
+        ahw_frame();
     }
-    return hunter->mana.value < AHW_MANA - 0.5f;
+    bool const cast = hunter->mana.value < AHW_MANA - 0.5f;
+    for (uint32_t const end = level.time + AHW_LANDING; cast && level.time < end;) ahw_frame();
+    return cast;
 }
 
 /* A friend at 95%, the probe's Footman, gets the wave, which fills it. */

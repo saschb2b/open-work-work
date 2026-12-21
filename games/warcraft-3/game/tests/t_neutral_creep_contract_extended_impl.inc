@@ -63,7 +63,7 @@ static void contract_extended_slk(char *out, size_t len, cstring_t alias,
     case CE_SHADOW_MELD: case CE_HIDE: a = 1.5f; break;
     case CE_PASSIVE_REINCARNATION: a = 1.0f; break;
     case CE_SELF_IMMOLATION: a = 11.0f; b = 7.0f; break;
-    case CE_UNIT_MANA_BURN: a = 37.0f; break;
+    case CE_UNIT_MANA_BURN: a = 37.0f; b = 0.3f; break; /* DataB is the bolt's delay (#3185) */
     case CE_UNIT_SLEEP: a = 2.0f; break; /* Sleep DataA is the 2s invulnerability grace period */
     case CE_SUMMON_NO_TARGET: a = 2.0f; break;
     case CE_SUMMON_POINT: a = 3.0f; break;
@@ -276,6 +276,7 @@ static void contract_extended(creepExtendedCase_t const *c) {
     case CE_UNIT_MANA_BURN:
         before = f.enemy->mana.value;
         T_ASSERT(S_CastUnitTargetSpell(f.caster, id, f.enemy));
+        contract_ext_tick(500, f.caster); /* the burn lands DataB after the bolt (#3185) */
         T_ASSERT(f.enemy->mana.value < before);
         T_ASSERT(f.enemy->health.value < 500);
         T_FEQ(f.ally->mana.value, 500, 0.001f);
@@ -410,6 +411,7 @@ static void contract_extended(creepExtendedCase_t const *c) {
     case CE_UNIT_HEAL_CHAIN:
         f.caster->health.value = 200; /* Another wounded nearby ally: bounce */
         T_ASSERT(S_CastUnitTargetSpell(f.caster, id, f.ally));
+        contract_ext_tick(750, f.caster); /* each heal lands 0.25 s after its bolt (#3185) */
         T_ASSERT(f.ally->health.value > 100);
         T_ASSERT(f.caster->health.value > 200);
         break;

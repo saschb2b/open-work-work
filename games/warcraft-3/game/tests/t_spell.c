@@ -5929,6 +5929,7 @@ TEST(wc3_spell, creep_healing_wave_bounces_to_four_distinct_units_with_falling_h
         "LightningEffect=HWPB,HWSB\n";
     slkTestData_t *rows = parse_slk_string(slk), *old;
     edict_t *caster, *targets[5];
+    UnitBalance_t still[5]; /* the Footmen's rows without regeneration: only the wave moves their life */
     uint32_t target_art_model, primary_lightning = 0, secondary_lightning = 0;
     uint32_t target_art_count = 0;
 
@@ -5946,6 +5947,9 @@ TEST(wc3_spell, creep_healing_wave_bounces_to_four_distinct_units_with_falling_h
         targets[i]->health.value = 500.0f;
         targets[i]->svflags |= SVF_MONSTER;
         targets[i]->targtype = TARG_GROUND;
+        still[i] = targets[i]->data.UnitBalance ? *targets[i]->data.UnitBalance : (UnitBalance_t){ 0 };
+        still[i].healthRegen = 0;
+        targets[i]->data.UnitBalance = &still[i];
     }
 
     T_ASSERT(S_SpellIsAliveTarget(targets[1]));
@@ -5955,6 +5959,8 @@ TEST(wc3_spell, creep_healing_wave_bounces_to_four_distinct_units_with_falling_h
 
     T_ASSERT(test_execute_code(caster, "AChv",
         MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = targets[0])));
+    T_FEQ(targets[0]->health.value, 500.0f, 0.01f); /* each heal lands 0.25 s after its bolt (#3185) */
+    FOR_LOOP(jump, 4) level.time += 250, G_RunEntities();
 
     T_EQ(G_AbilityLightningId(MAKEFOURCC('A','C','h','v'), 0), MAKEFOURCC('H','W','P','B'));
     T_EQ(G_AbilityLightningId(MAKEFOURCC('A','C','h','v'), 1), MAKEFOURCC('H','W','S','B'));
@@ -8658,6 +8664,7 @@ TEST(wc3_spell, campaign_shadow_hunter_healing_wave_uses_bounce_heal_handler) {
     UnitAbilities_t const abilities = { .abilList = "ANhw" };
     slkTestData_t *rows = parse_slk_string(slk), *old;
     edict_t *caster, *first, *second;
+    UnitBalance_t still[2]; /* the Footmen's rows without regeneration: only the wave moves their life */
     setup_test_world(); reset_entities();
     old = G_SetSLKRows("AbilityData", rows);
     caster = make_hero(MAKEFOURCC('O','s','h','d'), 500, 200, 0, 0);
@@ -8669,12 +8676,21 @@ TEST(wc3_spell, campaign_shadow_hunter_healing_wave_uses_bounce_heal_handler) {
     first->targtype = second->targtype = TARG_GROUND;
     first->health.value = 100; first->health.max_value = 500;
     second->health.value = 100; second->health.max_value = 500;
+    FOR_LOOP(i, 2) {
+        edict_t *const unit = i ? second : first;
+        still[i] = unit->data.UnitBalance ? *unit->data.UnitBalance : (UnitBalance_t){ 0 };
+        still[i].healthRegen = 0;
+        unit->data.UnitBalance = &still[i];
+    }
     T_EQ(FindAbilityForCommand("ANhw")->proc, CAbilityHealingWave);
     T_EQ(G_UnitAbilityLevel(caster, MAKEFOURCC('A','N','h','w')), 1u);
     T_ASSERT(S_SpellAllowsTarget(MAKEFOURCC('A','N','h','w'), caster, first));
     T_ASSERT(S_SpellCanActivate(caster, MAKEFOURCC('A','N','h','w'), 1, false));
     T_ASSERT(S_CastUnitTargetSpell(caster, MAKEFOURCC('A','N','h','w'), first));
+    T_FEQ(first->health.value, 100, 0.001f); /* each heal lands 0.25 s after its bolt (#3185) */
+    level.time += 250; G_RunEntities();
     T_FEQ(first->health.value, 180, 0.001f);
+    level.time += 250; G_RunEntities();
     T_FEQ(second->health.value, 140, 0.001f);
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
