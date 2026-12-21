@@ -266,7 +266,7 @@ bool CL_SetupGameMode(void);
 /* cl_setup.c: the install chooser */
 void CL_SetupOpen(cstring_t problem, bool can_back);
 void CL_SetupClose(void);
-bool CL_SetupDrawPage(float W);
+bool CL_SetupDrawPage(float W, updateStatus_t const *status, launcherUpdateView_t const *update);
 bool CL_SetupEvent(SDL_Event const *event);
 setupState_t CL_SetupState(wc3Data_t *chosen);
 bool CL_SetupProbeFolder(cstring_t path, wc3Data_t *out, string_t notice, size_t size);
@@ -286,6 +286,8 @@ void CL_StatsInput(SDL_Event const *event);
 
 /* cl_launcher.c / cl_launcher_size.c */
 void CL_LauncherUpdateView(updateStatus_t const *status, launcherUpdateView_t *out);
+void CL_LauncherUpdateAction(void); /* the update's button, on the page or in the chooser: Check, Update, Restart... */
+void CL_LauncherCheckNow(void);     /* F5: look for a newer release unless a look is under way */
 bool CL_LauncherDirectArg(cstring_t arg);
 void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out);
 bool CL_LauncherGameArgs(launcherCommand_t *cmd, int argc, cstring_t *argv);

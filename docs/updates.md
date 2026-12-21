@@ -29,7 +29,10 @@ What's New:
   **Release Notes** opens its page.
 
 Mouse, keyboard and controller reach these buttons like the rest of the page, so Steam Deck Game Mode needs no
-keyboard. With **Start the game directly** the launcher looks while it is minimized and comes up after the game, once
+keyboard. Updating never waits for the game's files: the look starts whatever the install, and while the install
+chooser covers the page (the first start, a folder that moved, **Change Folder**) the banner shows in the chooser too,
+above its list, with the same button ([the chooser](first-run-setup.md#the-chooser)). A fix to the data import can so
+be installed, and restarted into, before a folder is chosen; `F5` there searches again and looks for an update. With **Start the game directly** the launcher looks while it is minimized and comes up after the game, once
 for each release ([how](first-run-setup.md#start-the-game-directly)). A start that goes past the launcher (`-play`,
 `+map`, `-data`) still looks; `update_status` prints what it found, and the next start's launcher offers it.
 
@@ -131,7 +134,8 @@ Notes** opens the GitHub release URL built from the validated tag by `UPD_NotesU
 | `common/update_apply.c` | The `.tar.gz` (Linux) and `.zip` (Windows) readers on zlib, the entries a release may hold, staging, and the move into the install with rollback |
 | `client/cl_http.c` | HTTPS GET: libcurl on Linux, WinHTTP on Windows, redirects followed by hand |
 | `client/cl_update.c` | The cvar and commands, the start's look and the download on a thread, the state and news the launcher reads (`CL_UpdateStatus`, `CL_UpdateNews`) |
-| `client/cl_launcher.c` | The Update row (`CL_LauncherUpdateView`) and input routing |
+| `client/cl_launcher.c` | The Update row (`CL_LauncherUpdateView`), its button (`CL_LauncherUpdateAction`) and input routing |
+| `client/cl_setup.c` | The same banner and button in the install chooser (`CL_SetupDrawUpdate`), in its focus order |
 | `client/cl_launcher_news.c` | What's New, its highlights, picture viewer, topic index and page breaks |
 | `common/main.c` | `-version`, `Sys_ApplyStagedUpdate` before `Com_Init`, `Sys_Relaunch` for Restart |
 | `tools/update_manifest.py` | update.json from the release's files, and its news from the release's notes (`tools/release_notes.py`) |
@@ -253,6 +257,11 @@ reader, unpacks the same ZIP with each and compares their output. The original 0
   `launcher.manual_f5_ignores_key_repeat_and_refreshes_nonblocking` cover staggered startup, non-blocking F5 refresh,
   async deadline budgets, and bounded shutdown. The `launcher.release_reader*` tests browse highlights and topics,
   page with the keyboard and mouse, go back by controller and refresh the feed while reading.
+  `launcher.chooser_*update*` start with no folder and install from the chooser by mouse (a download that fails keeps
+  Try Again there), restart from it by D-pad and A, and look again with `F5`. Their build is a dev build, which
+  never finds a newer release, so the commands suite compiles `client/cl_update.c` and that test with `BZ_TESTS`
+  (`games/warcraft-3/commands.mk`), and `CL_UpdateTestState` puts the updater where a release build's look leaves it.
+  Its release names no file and its root has no `.oww-update`, so the real download fails at once and writes nothing.
 
 **End to end with a local feed.** `OWW_UPDATE_FEED=<folder>` reads `update.json` and the release file from a
 folder instead of GitHub (and lets a `com_frame_limit` run look). This plays a whole update without a release:
