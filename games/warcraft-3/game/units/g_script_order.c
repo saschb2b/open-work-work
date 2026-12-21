@@ -13,8 +13,10 @@ bool G_ScriptOrderActive(void) { return script_order_depth != 0; }
 bool G_ScriptGroupTargetActive(void) { return script_group_target; }
 
 bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order) {
+    bool accepted;
+    if (G_HoldScriptOrder(unit, order, NULL, NULL, &accepted)) return accepted; /* stunned or paused (#3218) */
     script_order_depth++;
-    bool const accepted = G_IssueImmediateOrderById(unit, order);
+    accepted = G_IssueImmediateOrderById(unit, order);
     script_order_depth--;
     return accepted;
 }
@@ -37,6 +39,7 @@ bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool
     if (unit && order == G_OrderId("attackonce") && !S_UnitWeaponsOn(unit)) return false;
     if (move && unit && (unit->s.renderfx & RF_HIDDEN) &&
         S_CargoIsEntangledHarvester(unit, G_GetIssuedOrderTarget(unit))) return false;
+    if (G_HoldScriptOrder(unit, order, point, NULL, &accepted)) return accepted; /* stunned or paused (#3218) */
     script_order_depth++;
     accepted = G_IssuePointOrderById(unit, order, point);
     if (accepted) end_patrol_on_the_spot(unit, order, point);
@@ -84,9 +87,11 @@ bool G_ScriptTargetOrder(edict_t *unit, uint32_t order, edict_t *target) {
         S_SpellIsEnemy(unit, target)) return false;
     /* #3070: a Sheep, without a weapon, refuses "attackonce", where its "attack" walks to the place (attack-once.j). */
     if (aimed && order == G_OrderId("attackonce") && !S_UnitWeaponsOn(unit)) return false;
+    bool accepted;
+    if (aimed && G_HoldScriptOrder(unit, order, NULL, target, &accepted)) return accepted; /* stunned or paused (#3218) */
     script_order_depth++;
     bool const place = aimed && order_goes_to_place(unit, order, target);
-    bool accepted = !place && G_IssueTargetOrderById(unit, order, target);
+    accepted = !place && G_IssueTargetOrderById(unit, order, target);
     if (!accepted && aimed && (place || order_takes_point(unit, order)) &&
         (accepted = G_IssuePointOrderById(unit, order, &target->s.origin2)))
         end_patrol_on_the_spot(unit, order, &target->s.origin2);

@@ -741,12 +741,15 @@ uint32_t GetUnitLevel(jass_t *j) {
 #define ORDER_ID_PAUSED 851973 // order id; what 1.29.2's GetUnitCurrentOrder reads for a script-paused unit (#1454)
 /* A unit PauseUnit holds reads ORDER_ID_PAUSED from the pause to the end of the frame that lets it go, the unpausing
  * call included, then its own order again (pause-current-order.j: 0.05 s after the unpause the move read on). The
- * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause. */
+ * engine read the old order throughout. Only the script's answer changes: the order itself goes on under the pause.
+ * Fix (#3218, #3179): so does a stunned or sleeping unit, a Storm Bolt's or Sleep's, and the order it takes then
+ * (held-orders.j, buff-events.j). It read its old order or 0. */
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     unitState_t const *st = whichUnit ? whichUnit->unit_state : NULL;
     bool const freed = st && st->unpaused && st->unpaused == level.time; /* let go this frame */
-    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed))
+    bool const stunned = whichUnit && !M_IsDead(whichUnit) && unit_hasstatusstate(whichUnit, WC3_STATUS_STATE_STUNNED);
+    if (whichUnit && (G_UnitHasFlag(whichUnit, UNIT_FLAG_SCRIPT_PAUSED) || freed || stunned))
         return jass_pushinteger(j, ORDER_ID_PAUSED);
     /* Inside its own event a point patrol still reads 851990, as issued; 851991 only once the event has run
      * (input-order-events.j, stage 7, #3004). */
@@ -1002,10 +1005,12 @@ uint32_t PauseUnit(jass_t *j) {
     if (was == flag) return 0;
     /* Fix (#3199): 1.29.2 raised a point order 851973 at (0, 0) for every unit it paused, then Defend's or Immolation's
      * off order, their triggers inside the call; a second pause raised nothing. The unpause issued the off order
-     * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. */
+     * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. A stop held through the
+     * pause took the off order's place at the unpause (#3218, held-orders.j case 0). */
     if (flag) G_PublishPointOrderEvents(whichUnit, ORDER_ID_PAUSED, &(vec2_t){ 0.0f, 0.0f });
-    G_PublishLeaveOrders(whichUnit);
+    if (flag || !G_GetHeldOrder(whichUnit)) G_PublishLeaveOrders(whichUnit);
     if (flag) G_RunEventsNow();
+    else G_UnpauseOrders(whichUnit); /* its order's event again, after the off orders, unless a stop waits (#3218) */
     return 0;
 }
 uint32_t IsUnitPaused(jass_t *j) {

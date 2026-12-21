@@ -79,8 +79,6 @@ python3 tools/oww.py parity order-bare
 
 ## Still different
 
-- A stunned unit takes an order for after the stun in 1.29.2, and a paused one refuses all but `stop`
-  ([#3218](https://github.com/saschb2b/open-work-work/issues/3218), `held-orders.j`).
 - A Mortar Team's and Meat Wagon's `smart`, `attack` and `attackonce` at an enemy that stands too close
   ([#3082](https://github.com/saschb2b/open-work-work/issues/3082)).
 - A rooted Tree of Life takes 851970, `smart` and `attackground` at an enemy in 1.29.2 and does nothing with them. It

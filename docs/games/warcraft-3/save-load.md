@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 312 (browser 172) saves the order a stunned unit or a paused unit's `stop` waits with
+([held orders](held-orders.md), `heldOrder_t`, a new component pool) (#3218). Regression:
+`wc3_held_orders.the_held_order_survives_a_save`.
+
 Version 311 (browser 171) registers `healing_wave_think` and `mana_burn_think`, the thinkers of a Healing Wave or Mana
 Burn bolt that has not landed yet ([when the bolt lands](lightning.md#when-the-bolt-lands), #3185). A save made between
 the cast and the heal or burn keeps it. Regression: `wc3_bolt_landing.*`.

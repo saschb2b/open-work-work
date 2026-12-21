@@ -168,7 +168,7 @@ Measured with `tools/parity/probes/undefend-events.j` and `owner-pause-events.j`
 | `RemoveUnit` on a living unit | twice after the script, no death event; life 0, dead and hidden | 1, then 0 |
 | `SetUnitOwner` to another player | `stop` for the old owner, then the off order for the new one, in the call | 1 |
 | `PauseUnit(u, true)` | a point order 851973 at (0, 0), then the off order, in the call | 1 |
-| `PauseUnit(u, false)` | once, after the script | 1 |
+| `PauseUnit(u, false)` | once, after the script; none when a `stop` waits ([held orders](held-orders.md)) | 1 |
 | `UnitRemoveAbility` | twice, in the call | 0, 0 |
 | `ReviveHero` | once, in the call, alive | 1 |
 | `ShowUnit` off and on, `UnitAddAbility`, a second `PauseUnit(u, true)` | nothing | |
