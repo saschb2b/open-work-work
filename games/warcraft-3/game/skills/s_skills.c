@@ -464,7 +464,7 @@ static ability_t abilitylist[] = {
     { "Atsp", CAbilityTornadoSpin, AB_PASSIVE },  /* Tornado Spin */
     { "Atwa", CAbilityWander, AB_PASSIVE },  /* Tornado Wander: autonomous movement */
     { "ANef", CAbilityStormEarthFire, AB_SPELL },  /* Storm, Earth, And Fire */
-    { "ACbf", CAbilityFrostNova, AB_SPELL, SPELL_TARGET_UNIT },  /* Breath of Frost */
+    { "ACbf", CAbilityBreathOfFrost, AB_SPELL, SPELL_TARGET_POINT },  /* Breath of Frost */
     { "ANmr", CAbilityMindRot, AB_PASSIVE },  /* Mind Rot */
     { "ANmo", CAbilityMonsoon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Monsoon */
     { "ANwm", CAbilityWaterElemental, AB_SPELL },  /* Watery Minion */

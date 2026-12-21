@@ -292,12 +292,13 @@ TEST(wc3_script_spell_aims, the_side_is_the_lists) {
     T_EQ(ssa_self_case("ACls", "lightningshield"), '-');
 }
 
-/* Breath of Frost answers "breathoffrost", not the "breathoffire" its profile names. The Acolyte's Sacrifice and the
- * Avatar's Vengeance take no script order in any form. */
+/* Breath of Frost answers "breathoffrost", not the "breathoffire" its profile names; at a unit it breathes at the unit's
+ * place, a point order, as its cone does (#3095). The Acolyte's Sacrifice and the Avatar's Vengeance take no script
+ * order in any form. */
 TEST(wc3_script_spell_aims, orders_1_29_2_binds_otherwise) {
     UnitAbilities_t const lists[] = { { .abilList = "Alam" }, { .abilList = "Avng" } };
     cstring_t const orders[] = { "sacrifice", "Vengeance" };
-    T_EQ(ssa_case("ACbf", "breathoffrost", SSA_FOE, NULL), 't');
+    T_EQ(ssa_case("ACbf", "breathoffrost", SSA_FOE, NULL), 'p');
     T_EQ(ssa_case("ACbf", "breathoffire", SSA_FOE, NULL), '-');
     FOR_LOOP(i, 2) {
         ssaWorld_t w = ssa_begin(&lists[i], 0, SSA_GAP);

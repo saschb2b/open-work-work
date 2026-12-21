@@ -37,7 +37,7 @@ for each unit.
 | The creeps' Lightning Shield | Not the caster itself; the Wand of Lightning Shield (`AIls`) does take its Hero |
 | Frenzy, Replenish Life and Mana (`Arpb`) | No target: they work on the caster, or around it |
 | The Acolyte's Sacrifice (`Alam`), Spirit of Vengeance (`Avng`) | No script order at all, as [Raise Dead](raise-dead.md#script-orders) |
-| Breath of Frost (`ACbf`) | Answers `breathoffrost`, not the `breathoffire` of its profile |
+| Breath of Frost (`ACbf`) | Answers `breathoffrost`, not the `breathoffire` of its profile. A cone like Breath of Fire's: `DataA1` at once, `DataE1` each second from its buff, own units spared; at a unit it breathes at the unit's place ([#3095](https://github.com/saschb2b/open-work-work/issues/3095), `s_breath_of_frost.c`) |
 | The Rune of Shielding's spell (`ANse`) | Answers `spellshieldaoe` (852572) |
 
 ## The engine
@@ -54,7 +54,7 @@ left its order current after it was over.
 
 ## Still different
 
-- Breath of Frost is a cone in 1.29.2 and also takes a point. Here it is a Frost Nova on its target.
+- Breath of Frost's buff: whether it slows, and whether it hurts a last time when `Dur1` ends, are not measured.
 - The commands that need a target (`attack`, `move`, `patrol`, `repair`, `harvest` and others) answer true without one
   in 1.29.2, fire the event and stop the unit. Here they answer false.
 - The arrows' target orders (`poisonarrowstarg`, `flamingarrowstarg`) on a melee unit that was given the ability.
