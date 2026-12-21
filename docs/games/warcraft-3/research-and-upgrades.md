@@ -507,7 +507,10 @@ Undead Ghoul Cannibalize (`Ruac` / `Acan`) has the same command-card and
 direct-execution gate as an `rlev` dependency, but the ability does not gain a
 level from the research. Fragmentation Shards' attack bonus checks
 `G_UnitAbilityResearchAvailable`, as 1.29.2's unresearched Mortar Team dealt its
-plain 52-64 to a Footman (#2169). The test fixture profiles in
+plain 52-64 to a Footman (#2169). The attack passives of `S_CreepAttackOnHit` check it too: Corrosive Breath (`Acor`
+/ `Recb`) and Liquid Fire (`Aliq` / `Rolf`) worked from the start, and 1.29.2's Chimaera put no `Bcor` and no green
+cloud on a Knight before the research (#3186, `input-lightning-ground.j`). Corrosive Breath takes what its `targs1`
+names, structures in stock data. Test: `wc3_corrosive_breath.*`. The test fixture profiles in
 `games/warcraft-3/tests/resources-src/Units/*AbilityFunc.txt` carry the retail
 `Requires` of the abilities the tests gate; `t_frag_shards_research.c` covers a
 non-stock link and its level.
