@@ -189,7 +189,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Inventory And World Items](inventory-and-items.md)
 - [Item Life, Death And Attacks On Items](item-life.md)
 - [Death Events Of Units, Trees And Items](widget-death-events.md): `TriggerRegisterDeathEvent`, the order of a unit's death events, removed units and trees, and a tree's life from a script.
-- [Item keys](item-keys.md): the number pad uses the Hero's items, and no key plays while the script holds control, measured in 1.29.2
+- [Item keys](item-keys.md): the number pad uses the Hero's items, also while a spell waits for its target, and no key plays while the script holds control, measured in 1.29.2
 - [Inventories Past Six Slots](inventory-size.md): custom maps' opt-in `OwwSetUnitInventorySize`, never in melee
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [What A Carried Item Aims At](item-aims.md): which items ask for a point or a unit, and the runes that share their ability.
