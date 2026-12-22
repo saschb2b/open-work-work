@@ -49,6 +49,11 @@ typedef int lsSocket_t;
 #define ls_seek(f, offset) fseeko((f), (off_t)(offset), SEEK_SET)
 #endif
 
+#ifdef MSG_NOSIGNAL
+#define LS_SEND_FLAGS MSG_NOSIGNAL // send(2) flag; a closed connection fails the send, without SIGPIPE (ls_prepare)
+#else
+#define LS_SEND_FLAGS 0 // send(2) flags; none: Windows has no SIGPIPE, macOS takes a socket option (ls_prepare)
+#endif
 #define LS_BLOCK      65536  // bytes; one read or write of a file and one socket send
 #define LS_HELLO_MS   10000  // ms a host waits for a receiver's hello after it connected
 #define LS_IDLE_MS    30000  // ms a host waits for a receiver's next request before it closes the connection
@@ -145,12 +150,20 @@ static void ls_startup(void) {
 #endif
 }
 
-static void ls_nonblocking(lsSocket_t s) {
+/* Every socket here is non-blocking: a send to a computer that went to sleep would otherwise hold its worker thread, and
+ * the window that stops it. One accept() returned is so on macOS and Windows already, on Linux not. And a send to a
+ * computer that hung up fails instead of ending the program: SDL blocks SIGPIPE in the threads it starts, but macOS
+ * sends the signal to the whole process, where another thread takes it. */
+static void ls_prepare(lsSocket_t s) {
 #ifdef _WIN32
     u_long on = 1;
     ioctlsocket(s, FIONBIO, &on);
 #else
     fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+#endif
+#ifdef SO_NOSIGPIPE /* macOS; elsewhere MSG_NOSIGNAL in ls_send_all says the same */
+    int const quiet = 1;
+    setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &quiet, sizeof(quiet));
 #endif
 }
 
@@ -170,7 +183,7 @@ static lsSocket_t ls_open(int type, uint16_t port) {
         ls_close(s);
         return LS_NO_SOCKET;
     }
-    ls_nonblocking(s);
+    ls_prepare(s);
     return s;
 }
 
@@ -204,7 +217,7 @@ static bool ls_send_all(lsSocket_t s, void const *data, size_t size, atomic_bool
     char const *p = data;
     while (size) {
         if (atomic_load(stop) || !ls_wait_write(s, LS_DATA_MS, stop)) return false;
-        int const n = (int)send(s, p, (int)MIN(size, (size_t)LS_BLOCK), 0);
+        int const n = (int)send(s, p, (int)MIN(size, (size_t)LS_BLOCK), LS_SEND_FLAGS);
         if (n <= 0) return false;
         p += n, size -= (size_t)n;
     }
@@ -422,6 +435,7 @@ static int SDLCALL ls_host_main(void *data) {
         if (!ls_wait(ls_host.tcp, false, LS_POLL_MS)) continue;
         lsSocket_t const s = accept(ls_host.tcp, (struct sockaddr *)&from, &len);
         if (s == LS_NO_SOCKET) continue;
+        ls_prepare(s);
         if (LS_LocalAddress(from.sin_addr.s_addr)) ls_serve(s, from.sin_addr.s_addr);
         ls_close(s);
     }
@@ -714,7 +728,7 @@ static int SDLCALL ls_copy_main(void *data) {
     ls_startup();
     conn = (lsConn_t){ .sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) };
     if (conn.sock == LS_NO_SOCKET) return ls_copy_fail("No network socket."), 0;
-    ls_nonblocking(conn.sock);
+    ls_prepare(conn.sock);
     connect(conn.sock, (struct sockaddr *)&to, sizeof(to));
     int error = 1;
     socklen_t error_size = sizeof(error);

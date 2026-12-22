@@ -104,6 +104,10 @@ The finished folder goes through `WC3Data_Probe`, the check a picked folder goes
 Windows, Linux, macOS and the Steam Deck. Windows asks the player to let the launcher through its firewall when
 sharing is first switched on; the settings row's hint says so. When the port is taken, the hint says that instead.
 
+A send to a computer that hung up raises SIGPIPE. SDL blocks it in the threads it starts, which is enough on Linux, but
+macOS sends it to the whole process, and it ended the launcher there. Every socket therefore goes through `ls_prepare`
+(`SO_NOSIGPIPE`), and sends pass `MSG_NOSIGNAL` where the system has it.
+
 ## Tests
 
 - `make test-lan-share` (`tests/test_lan_share.c`): both ends in one process over loopback, with made-up files under

@@ -335,7 +335,7 @@ static int lst_connect_stalled(lstFix_t const *fix) {
 }
 
 /* The receiver goes before the manifest, or stops in the middle of a file: the host's next send meets a closed
- * connection (EPIPE; SDL blocks SIGPIPE in the threads it starts). The host goes on and serves the next copy. */
+ * connection. On macOS its SIGPIPE ended the whole program. The host goes on and serves the next copy. */
 TEST(lan_share, a_receiver_that_hangs_up_leaves_the_host_running) {
     lstFix_t fix;
     lanSharePeer_t peer;
