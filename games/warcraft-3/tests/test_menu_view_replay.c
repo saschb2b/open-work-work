@@ -38,7 +38,7 @@ static frameDef_t *mvr_frame(cstring_t name) { return UI_FindChildFrame(UI_FindF
 
 TEST(menu_view_replay, lists_the_replays_and_watches_the_selected_one) {
     menuImport_t saved = mi;
-    frameDef_t *button, *ok, *list;
+    frameDef_t *button, *ok, *list, *note;
     time_t const date = MVR_DATE;
     char when[32];
 
@@ -57,9 +57,11 @@ TEST(menu_view_replay, lists_the_replays_and_watches_the_selected_one) {
     T_ASSERT(UI_GetCurrentScreen() == &viewReplayScreen);
     list = mvr_frame("MapListBox");
     ok = mvr_frame("OKButton");
+    note = UI_FindChildFrame(mvr_frame("MapInfoPane"), "ViewReplayNote");
     T_NOT_NULL(list);
     T_NOT_NULL(ok);
-    if (!list || !ok) {
+    T_NOT_NULL(note);
+    if (!list || !ok || !note) {
         mi = saved;
         return;
     }
@@ -75,9 +77,11 @@ TEST(menu_view_replay, lists_the_replays_and_watches_the_selected_one) {
     T_STREQ(mvr_frame("ViewReplayRowValue1")->Text, when);
     T_STREQ(mvr_frame("ViewReplayPlayers")->Text,
             "Alice, Fixture Human, Fixture Team 1\nComputer, Fixture Orc, Fixture Team 2");
-    /* Rivercross is not among the fixture's maps: the pane names the replay's map and says it is not here */
+    /* Rivercross is not among the fixture's maps: the pane names the replay's map, and its empty preview says why. The
+     * pane is too low for a description, where those words stood unseen. */
     T_STREQ(UI_FindChildFrame(mvr_frame("MapInfoPane"), "MapNameValue")->Text, "Rivercross");
-    T_STREQ(UI_FindChildFrame(mvr_frame("MapInfoPane"), "MapDescValue")->Text, "Fixture map not found");
+    T_ASSERT(UI_FindChildFrame(mvr_frame("MapInfoPane"), "MapDescValue")->hidden && !note->hidden);
+    T_STREQ(note->Text, "Fixture map not found");
     T_ASSERT(!ok->disabled);
     T_STREQ(ok->OnClick, "menu_replay_watch");
     captured_command[0] = '\0';
@@ -90,7 +94,7 @@ TEST(menu_view_replay, lists_the_replays_and_watches_the_selected_one) {
     T_ASSERT(rows->selected == 1);
     T_ASSERT(ok->disabled);
     T_STREQ(mvr_frame("ViewReplayRowValue0")->Text, " ");
-    T_STREQ(UI_FindChildFrame(mvr_frame("MapInfoPane"), "MapDescValue")->Text, "Fixture Incompatible Replay!");
+    T_STREQ(note->Text, "Fixture Incompatible Replay!");
     captured_command[0] = '\0';
     Cmd_ExecuteString("menu_replay_watch");
     T_STREQ(captured_command, "");

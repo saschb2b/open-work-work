@@ -1,37 +1,66 @@
 #include "s_skills.h"
+#include "units/script_order.h"
 
 #define ID_MANA_FLARE MAKEFOURCC('A', 'm', 'f', 'l') // rawcode; Faerie Dragon Mana Flare
 #define ID_BMFL MAKEFOURCC('B', 'm', 'f', 'l') // rawcode; Mana Flare caster buff
-
-static void mana_flare_strip(edict_t *unit) {
-	FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0)
-		if (unit->unit_state->statuses[i].level && unit->unit_state->statuses[i].code == ID_BMFL)
-			unit_removestatus(unit, unit->unit_state->statuses + i, STATUS_REMOVE_SCRIPT);
-	G_AddUnitAnimationProperties(unit, "channel", false);
-	G_InvalidateUnitInfoPanel(unit);
-	G_InvalidateUnitCommands(unit);
-}
-
-bool S_ManaFlareActive(edict_t const *unit) {
-	return unit && G_UnitStatusLevel(unit, ID_BMFL) > 0;
-}
-
-bool S_ManaFlareAllowsOrder(edict_t const *unit, cstring_t order) {
-	if (!S_ManaFlareActive(unit)) return true;
-	/* The active toggle remains available so the player can end the status. */
-	return order && ((!strncmp(order, "Amfl", 4) && (!order[4] || order[4] == ':')) ||
-		!strcmp(order, "amfl") || !strcmp(order, "manaflareon") || !strcmp(order, "manaflareoff"));
-}
-
-static void mana_flare_present(edict_t *unit, bool active) {
-	G_AddUnitAnimationProperties(unit, "channel", active);
-}
 
 static heroabilitystatus_t *mana_flare_status(edict_t *unit) {
 	FOR_LOOP(i, unit && unit->unit_state ? MAX_UNIT_STATUSES : 0)
 		if (unit->unit_state->statuses[i].level && unit->unit_state->statuses[i].code == ID_BMFL)
 			return unit->unit_state->statuses + i;
 	return NULL;
+}
+
+/* The status's own end takes the tag and the armor back (A_STATUS_REMOVE). A trigger of that end may light a new flare,
+ * which stays. */
+static void mana_flare_strip(edict_t *unit, status_remove_reason_t reason) {
+	heroabilitystatus_t *status = mana_flare_status(unit);
+	if (status) unit_removestatus(unit, status, reason);
+}
+
+bool S_ManaFlareActive(edict_t const *unit) {
+	return unit && G_UnitStatusLevel(unit, ID_BMFL) > 0;
+}
+
+/* A flaring dragon takes only its toggle's orders and, fix (#3293), `stop`: 1.29.2's ended the flare's order and left the
+ * flare burning, and `move`, `holdposition` and Phase Shift were refused before and after it (spell-end-moments.j). */
+bool S_ManaFlareAllowsOrder(edict_t const *unit, cstring_t order) {
+	if (!S_ManaFlareActive(unit)) return true;
+	return order && ((!strncmp(order, "Amfl", 4) && (!order[4] || order[4] == ':')) || !strcmp(order, "stop") ||
+		!strcmp(order, "amfl") || !strcmp(order, "manaflareon") || !strcmp(order, "manaflareoff"));
+}
+
+/* Turns a running flare off, by its off `order` or for none; refused without a flare and for the on order. 1.29.2 cuts
+ * the flare's order (ENDCAST), issues the off order and ends the flare under it with FINISH (S_ManaFlareEnded). */
+bool S_ManaFlareOff(edict_t *unit, uint32_t code, cstring_t order) {
+	if (!S_ManaFlareActive(unit) || !S_SpellIsAliveTarget(unit) || (order && S_ToggleOrderState(code, order))) return false;
+	if (order) {
+		if (!G_CutChannelForOrder(unit)) return false;
+		G_PublishIssuedImmediateOrder(unit, G_OrderId(order), unit->s.player, order);
+	}
+	mana_flare_strip(unit, STATUS_REMOVE_SCRIPT);
+	return true;
+}
+
+/* A buff that ability `code` gave `unit` is gone, and Mana Flare's is the end of its cast. Fix (#3293): the cast ended
+ * right after its effect, so ENDCAST came 30 s early and nothing at the flare's end. 1.29.2 raises FINISH and ENDCAST as
+ * the buff runs out, both under `manaflareon`; FINISH alone where a stop or the off order has cut that order before. A
+ * dying dragon's runs with its death, behind ENDCAST and with no order; a removed one raises none (spell-end-moments.j). */
+void S_ManaFlareEnded(edict_t *unit, uint32_t code, status_remove_reason_t reason) {
+	ability_t const *spell = code ? S_SpellAbilityForCode(code) : NULL;
+	uint32_t const order = G_GetCurrentOrderId(unit), serial = unit->serial;
+	if (!spell || spell->proc != CAbilityManaFlare || reason == STATUS_REMOVE_REPLACED || reason == STATUS_REMOVE_SOURCE_LOST)
+		return;
+	S_SpellPublishFinish(unit, code);
+	if (reason == STATUS_REMOVE_DEATH) return;
+	G_RunEventsNow(); /* a trigger that gave the dragon another order, killed or removed it, owns it from there */
+	if (unit->inuse && unit->serial == serial && !G_IsDeferredFree(unit) && S_SpellIsAliveTarget(unit) &&
+		!S_SpellIsChanneling(unit) && order && G_GetCurrentOrderId(unit) == order && unit->currentmove &&
+		unit->currentmove->think == ai_stand) unit_stand(unit);
+}
+
+static void mana_flare_present(edict_t *unit, bool active) {
+	G_AddUnitAnimationProperties(unit, "channel", active);
 }
 
 /* Preflight the exact first BuffID token used by execute. A full status list
@@ -42,7 +71,7 @@ static bool mana_flare_can_apply(edict_t *unit, uint32_t code) {
 	wc3_status_apply_check_t result;
 	if (!unit) return false;
 	unit_updatestatuses(unit);
-	if (mana_flare_status(unit)) return true; /* toggling off needs no free slot */
+	if (mana_flare_status(unit)) return true; /* a burning flare has its slot */
 	level = S_SpellLevel(unit, code);
 	buff = S_SpellBuffId(code, level);
 	if (!buff || strlen(buff) < 4) buff = "Bmfl";
@@ -69,7 +98,8 @@ static int mana_flare_damage(edict_t *flare, edict_t *victim, float cost) {
 }
 
 /* Name=Mana Flare
- * Timed Bmfl status on caster, DataE armor, flare enemies that spend mana in Area.
+ * Timed Bmfl status on caster, DataE armor, flare enemies that spend mana in Area. A channel by its order and events,
+ * though cutting it leaves the status (A_CANCEL).
  */
 BZ_ABILITY_PROC(CAbilityManaFlare) {
 	uint32_t code = call && call->item && call->item->code ? call->item->code : ID_MANA_FLARE;
@@ -81,14 +111,7 @@ BZ_ABILITY_PROC(CAbilityManaFlare) {
 	case A_TOGGLE_ON:
 		return mana_flare_status(ent) != NULL;
 	case A_ORDER:
-		/* Immediate orders are explicit state requests, unlike the HUD's
-		 * toggle command. Check ability ownership before executing either. */
-		if (!ent || !call || !call->order || !G_UnitAbilityLevel(ent, code)) return false;
-		if (!strcmp(call->order, "manaflareon"))
-			return mana_flare_status(ent) || S_CastNoTargetSpell(ent, code);
-		if (!strcmp(call->order, "manaflareoff"))
-			return !mana_flare_status(ent) || S_CastNoTargetSpell(ent, code);
-		return false;
+		return false; /* both orders go to the shared cast, which hands the off order to S_ManaFlareOff (#3293) */
 	case A_STATUS_REMOVE:
 		if (call && call->status.slot && call->status.slot->code == ID_BMFL) {
 			mana_flare_present(ent, false);
@@ -96,10 +119,6 @@ BZ_ABILITY_PROC(CAbilityManaFlare) {
 		}
 		return false;
 	case A_EXECUTE:
-		if (mana_flare_status(ent)) {
-			mana_flare_strip(ent);
-			return true;
-		}
 		level = S_SpellLevel(ent, code);
 		buff = S_SpellBuffId(code, level);
 		if (!buff || strlen(buff) < 4) buff = "Bmfl";
@@ -111,8 +130,6 @@ BZ_ABILITY_PROC(CAbilityManaFlare) {
 				WC3_STATUS_BUFF_TARGET_ART;
 			unit_status_enabletargetart(ent, status, "overhead");
 			mana_flare_present(ent, true);
-			order_stop_cleanup(ent);
-			G_ClearActiveUnitOrder(ent);
 			G_InvalidateUnitCommands(ent);
 		}
 		return true;
@@ -123,9 +140,10 @@ BZ_ABILITY_PROC(CAbilityManaFlare) {
 		}
 		return true;
 	case A_CANCEL:
+		return true; /* the order is over, the flare burns on (#3293) */
 	case A_DISABLE:
 	case A_UNIT_REMOVE:
-		if (G_UnitStatusLevel(ent, ID_BMFL)) mana_flare_strip(ent);
+		if (G_UnitStatusLevel(ent, ID_BMFL)) mana_flare_strip(ent, msg == A_DISABLE ? STATUS_REMOVE_SCRIPT : STATUS_REMOVE_SOURCE_LOST);
 		return true;
 	default:
 		return CAbilitySimpleSpell(ent, msg, call);

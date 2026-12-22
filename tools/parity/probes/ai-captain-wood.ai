@@ -1,0 +1,34 @@
+// Imported by ai-captain-wood.j. The size of the attack captain's group goes out as gold.
+function answers takes nothing returns nothing
+    loop
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_GOLD, CaptainGroupSize())
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call InitAssault()
+                call AddAssault(3, 'ugho')
+            elseif c == 2 then
+                call ClearHarvestAI()
+                call HarvestWood(0, 20)
+            elseif c == 3 then
+                call InitAssault()
+            elseif c == 4 then
+                call InitAssault()
+                call AddAssault(1, 'ugho')
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

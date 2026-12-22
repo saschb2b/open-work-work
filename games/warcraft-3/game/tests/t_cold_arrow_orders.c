@@ -108,15 +108,23 @@ static void cw_expect_toggle(coldWorld_t *w, uint32_t code, cstring_t order, boo
     T_EQ(G_GetIssuedOrderId(w->archer), G_OrderId(order));
 }
 
+/* `order` changes nothing and is refused without an event, as 1.29.2 answered (#3323, toggle-orders-twice.j). */
+static void cw_refuse_toggle(coldWorld_t *w, uint32_t code, cstring_t order, bool by_id, bool on) {
+    uint32_t const from = level.events.write;
+    T_ASSERT(!cw_immediate(w->archer, order, by_id));
+    T_EQ(G_UnitAutocastIsOn(w->archer, code), on);
+    T_EQ(cw_events(w->archer, EVENT_PLAYER_UNIT_ISSUED_ORDER, from), 0);
+}
+
 /* On, on while on, off, off while off, for each rawcode. */
 static void cw_toggle(bool by_id) {
     FOR_LOOP(i, sizeof(cw_cases) / sizeof(*cw_cases)) {
         coldWorld_t w = cw_begin(cw_cases[i].code);
         T_ASSERT(!G_UnitAutocastIsOn(w.archer, cw_cases[i].code));
         cw_expect_toggle(&w, cw_cases[i].code, "coldarrows", by_id, true);
-        cw_expect_toggle(&w, cw_cases[i].code, "coldarrows", by_id, true);
+        cw_refuse_toggle(&w, cw_cases[i].code, "coldarrows", by_id, true);
         cw_expect_toggle(&w, cw_cases[i].code, "uncoldarrows", by_id, false);
-        cw_expect_toggle(&w, cw_cases[i].code, "uncoldarrows", by_id, false);
+        cw_refuse_toggle(&w, cw_cases[i].code, "uncoldarrows", by_id, false);
         T_FEQ(w.archer->mana.value, CW_MANA, 0.001f);
         cw_end(&w);
     }

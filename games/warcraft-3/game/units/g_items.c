@@ -361,8 +361,9 @@ bool G_InventoryCanGetItems(edict_t const *unit) {
 
 bool G_InventoryCanDropItems(edict_t const *unit) {
     /* inv5 / DataE gates player-issued drop/handoff orders. ItemData.droppable
-     * (plus SetItemDroppable overrides) is a separate per-item gate. */
-    return G_InventoryAbilityFlag(unit, 4, true);
+     * (plus SetItemDroppable overrides) is a separate per-item gate.
+     * Fix (#3342): a Blademaster hidden by Mirror Image keeps its items; it walked off to put one down once landed. */
+    return G_InventoryAbilityFlag(unit, 4, true) && !S_MirrorImageHides(unit);
 }
 
 bool G_ItemDroppable(edict_t const *item) {
@@ -425,6 +426,12 @@ void G_SetItemCharges(edict_t *item, uint32_t charges) {
 
 static void G_RetainConsumedItemForUseEvent(edict_t *item);
 
+/* A perishable item without charges ends. */
+static void item_end_spent(edict_t *item) {
+    G_EndItemLife(item, G_ItemState(item)->carrier);
+    G_RetainConsumedItemForUseEvent(item);
+}
+
 void G_ConsumeItemCharge(edict_t *item) {
     item_t *rec = G_ItemState(item);
     if (!rec || !item->data.ItemData || rec->charges == 0) return;
@@ -435,11 +442,28 @@ void G_ConsumeItemCharge(edict_t *item) {
      * copy immediately before final perishable removal. */
     if (rec->charges == 1 && item->data.ItemData->perishable) {
         rec->charges = 0;
-        G_EndItemLife(item, rec->carrier);
-        G_RetainConsumedItemForUseEvent(item);
+        item_end_spent(item);
         return;
     }
     G_SetItemCharges(item, rec->charges - 1);
+}
+
+/* The end of a use without a target: the charge goes first and the item last, so its use events read no charge and
+ * find it in its slot, as in 1.29.2 (#3291, item-spell-events.j). A trigger that gives it charges keeps it. The item
+ * used to be gone from the slot before they ran. */
+void G_SpendItemUse(edict_t *unit, edict_t *item) {
+    item_t *rec = G_ItemState(item);
+    uint32_t const serial = item->serial;
+    bool const last = rec->charges == 1 && item->data.ItemData && item->data.ItemData->perishable;
+    if (last) rec->charges = 0; /* no HUD update: the item is about to go */
+    else if (rec->charges) G_SetItemCharges(item, rec->charges - 1);
+    G_InvalidateUnitInfoPanel(unit);
+    G_PublishEventWithSource(unit, EVENT_PLAYER_UNIT_USE_ITEM, item);
+    G_PublishEventWithSource(unit, EVENT_UNIT_USE_ITEM, item);
+    G_RunEventsNow();
+    if (!last || !item->inuse || item->serial != serial || G_IsDeferredFree(item)) return;
+    rec = G_ItemState(item);
+    if (rec && !rec->charges && !rec->pending_use_removal) item_end_spent(item);
 }
 
 static void G_RetainConsumedItemForUseEvent(edict_t *item) {
@@ -1320,7 +1344,7 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
     edict_t *clent;
     cstring_t abilities;
 
-    if (!unit || !G_InventoryCanUseItems(unit) ||
+    if (!unit || !G_InventoryCanUseItems(unit) || S_SpellOrdersLocked(unit) || /* UnitUseItem is refused (#3342) */
         slot >= G_InventoryCapacity(unit) || unit->s.player >= MAX_PLAYERS) {
         return false;
     }
@@ -1338,8 +1362,6 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
         ability_t const *ability = FindAbilityForCommand(ability_name);
         abilityitem_t ability_item = MAKE(abilityitem_t, .code = FS_SLKKey(ability_name), .ability = ability);
         abilityCall_t call = MAKE(abilityCall_t, .item = &ability_item, .entity = clent);
-        bool succeeded = false;
-        bool const clarity = ability_item.code == MAKEFOURCC('A','I','p','r');
 
         if (!ability) continue;
         clent->client->menu.ability_code = FS_SLKKey(ability_name);
@@ -1349,12 +1371,10 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
                 G_ShowCommandErrorKey(clent, "Cooldown", NULL);
                 return false;
             }
-            /* #2535: Clarity's order is accepted even when a listener replaces it before consumption. */
-            if (clarity) {
-                if (!S_AbilityMessage(unit, A_VALIDATE, &call)) return false;
-                if (!G_BeginDrink(unit, item, slot)) return true;
-            }
-            succeeded = S_AbilityMessage(clarity ? unit : clent, A_ITEM_USE, &call);
+            /* A tome's procedure answers A_ITEM_USE alone. The order is accepted even when a listener replaces it
+             * before anything is spent (#2535). */
+            if ((ability->flags & AB_SPELL) && !S_AbilityMessage(unit, A_VALIDATE, &call)) return false;
+            return G_UseItemNow(unit, slot, &call);
         } else if (S_AbilityHasCommand(ability)) {
             clent->client->menu.ability_item = item;
             clent->client->menu.ability_item_spawn_time = item->spawn_time;
@@ -1364,22 +1384,7 @@ bool G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller) 
                 clent->client->menu.ability_item_spawn_time = 0;
             }
             return false;
-        } else {
-            continue;
         }
-
-        if (succeeded) {
-            /* #1552: a potion's drink is its slot's immediate order, done at once (1.29.2: 852008, then 0) */
-            if (!clarity) {
-                G_PublishItemSlotOrder(unit, (int32_t)slot, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
-                G_EndCurrentOrder(unit);
-            }
-            G_StartItemCooldown(unit, item, ability_item.code, 1);
-            /* An instant item use is no cast either: it plays its Effectsound here, as a pickup does (#756). */
-            G_CastEffectSound(unit, ability_item.code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
-            G_CompleteItemUse(unit, item);
-        }
-        return succeeded;
     }
     return false;
 }

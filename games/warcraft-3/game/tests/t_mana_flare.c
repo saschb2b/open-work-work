@@ -99,7 +99,8 @@ TEST(wc3_spell, mana_flare_registers_timed_status_procedure) {
 	abilityitem_t item = S_AbilityItem(BZ_AMFL);
 	T_EQ(item.ability->proc, CAbilityManaFlare);
 	T_ASSERT(item.ability->flags & AB_SPELL);
-	T_ASSERT(!(item.ability->flags & AB_CHANNEL));
+	T_ASSERT(item.ability->flags & AB_CHANNEL); /* 1.29.2's keeps its order to its buff's end (#3293) */
+	T_ASSERT(!(item.ability->flags & AB_TOGGLE));
 	T_ASSERT(item.ability->flags & AB_UPDATE);
 	T_EQ(item.ability->target_type, SPELL_TARGET_NONE);
 	T_EQ(S_AbilityItem(BZ_APSH).ability->proc, CAbilityPhaseShift);
@@ -112,7 +113,7 @@ TEST(wc3_spell, mana_flare_activates_status_and_armor) {
 	T_ASSERT(S_CastNoTargetSpell(fix.flare, BZ_AMFL));
 	T_FEQ(fix.flare->mana.value, 175, 0.001f);
 	T_EQ(G_UnitStatusLevel(fix.flare, BZ_BMFL), 1);
-	T_ASSERT(!G_GetChannel(fix.flare) || G_GetChannel(fix.flare)->code != BZ_AMFL);
+	T_ASSERT(G_GetChannel(fix.flare) && G_GetChannel(fix.flare)->code == BZ_AMFL);
 	T_FEQ(G_UnitArmorValue(fix.flare), 9, 0.001f);
 	mfl_done(&fix);
 }
@@ -277,7 +278,7 @@ TEST(wc3_spell, mana_flare_blocks_phase_shift_without_cancel) {
 	T_ASSERT(S_CastNoTargetSpell(fix.flare, BZ_AMFL));
 	T_ASSERT(!S_CastNoTargetSpell(fix.flare, BZ_APSH));
 	T_FEQ(fix.flare->mana.value, 175, 0.001f);
-	T_ASSERT(!G_GetChannel(fix.flare) || G_GetChannel(fix.flare)->code != BZ_AMFL);
+	T_ASSERT(G_GetChannel(fix.flare) && G_GetChannel(fix.flare)->code == BZ_AMFL); /* the refused cast left it */
 	T_EQ(G_UnitStatusLevel(fix.flare, BZ_BMFL), 1);
 	T_FEQ(G_UnitArmorValue(fix.flare), 9, 0.001f);
 	mfl_done(&fix);
@@ -335,7 +336,7 @@ TEST(wc3_spell, mana_flare_order_ids_and_idempotent_state_requests) {
 	mfl_setup(&fix, MFL_SLK_WITH_COOL("5"));
 	T_ASSERT(!unit_issueimmediateorder(fix.enemy, "manaflareon"));
 	T_ASSERT(!unit_issueimmediateorder(fix.enemy, "manaflareoff"));
-	T_ASSERT(unit_issueimmediateorder(fix.flare, "manaflareoff")); /* already off */
+	T_ASSERT(!unit_issueimmediateorder(fix.flare, "manaflareoff")); /* no flare, so 1.29.2 refuses it (#3293) */
 	T_FEQ(fix.flare->mana.value, 200.0f, 0.001f);
 	T_ASSERT(S_SpellCooldownReady(fix.flare, BZ_AMFL));
 
@@ -344,14 +345,14 @@ TEST(wc3_spell, mana_flare_order_ids_and_idempotent_state_requests) {
 	T_FEQ(fix.flare->mana.value, 175.0f, 0.001f);
 	cooldown = S_SpellCooldownRemaining(fix.flare, BZ_AMFL);
 	T_ASSERT(cooldown > 0.0f);
-	T_ASSERT(unit_issueimmediateorder(fix.flare, "manaflareon")); /* already on */
+	T_ASSERT(!unit_issueimmediateorder(fix.flare, "manaflareon")); /* burning, so refused too */
 	T_FEQ(fix.flare->mana.value, 175.0f, 0.001f);
 	T_FEQ(S_SpellCooldownRemaining(fix.flare, BZ_AMFL), cooldown, 0.001f);
 
 	fix.flare->mana.value = 0.0f;
 	T_ASSERT(unit_issueimmediateorder(fix.flare, G_OrderId2String(852513)));
 	T_ASSERT(!S_ManaFlareActive(fix.flare));
-	T_ASSERT(unit_issueimmediateorder(fix.flare, "manaflareoff")); /* still off */
+	T_ASSERT(!unit_issueimmediateorder(fix.flare, "manaflareoff")); /* off again */
 	T_FEQ(fix.flare->mana.value, 0.0f, 0.001f);
 	T_FEQ(S_SpellCooldownRemaining(fix.flare, BZ_AMFL), cooldown, 0.001f);
 	T_ASSERT(!unit_issueimmediateorder(fix.flare, "manaflareon")); /* still cooling down */

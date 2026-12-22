@@ -129,8 +129,9 @@ The existing cargo and order records preserve this distinction on reload.
 
 With one Wisp mining on Lost Temple, a scripted Load on a second Wisp in reach issued Board (852043) targeting
 the mine, then Stop (851972) on that Wisp in 1.29.2. Targeted Unload on the miner succeeded and issued Stop on
-the released Wisp. Loading it again left its current order at zero. The mine's Load ability routes targeted
-Unload through the same single-passenger drop as a Zeppelin ([#2487](https://github.com/saschb2b/open-work-work/issues/2487)).
+the released Wisp. Loading it again left its current order at zero. A targeted
+Unload lets a Wisp out as it does [from every hold](transport-script-orders.md#unload)
+([#2487](https://github.com/saschb2b/open-work-work/issues/2487)).
 
 A Peon boarding an Orc Burrow is different: a circle of range + both collisions (about 208), centre to centre. Ours
 boards from 225 ([#2158](https://github.com/saschb2b/open-work-work/issues/2158)).

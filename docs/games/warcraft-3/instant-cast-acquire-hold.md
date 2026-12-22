@@ -74,9 +74,13 @@ An ordinary retaliation issues no order. A Footman never ordered (`ret.j`), or a
   already (which the order's publish would clear). An idle unit, or one in a fight it took on itself, keeps acquiring.
 - **What sets it:** `unit_immediate_spell_order` sets it when the cast ended inside the order. A cast with a cast point
   ends in `spell_cast_end`, which acquires at once ([after the cast](spell-cast-phases.md#after-the-cast)).
-  `unit_toggle_order` also sets it for a plain `AB_TOGGLE`, after stopping the unit and ending its order.
+  `unit_toggle_order` also sets it for a toggle's, an autocast's (#1856) and an arrow's (#3323) on or off order.
+  `G_IssuedOrderEventRan` stops the unit and ends the order after the order's own event, which reads it
+  ([script orders](autocast.md#script-orders)).
 - **What clears it:** every published order (the three `G_Publish*` paths in `m_unit.c`). The instant and toggle paths
   set it again after they publish, which is why `unimmolation` keeps it.
+- **An item without a target leaves no hold:** 1.29.2's Paladin, walking or attacking under an order, hit the Footman
+  beside him 0.6 s after a potion (`tools/parity/probes/item-use-interrupt.j`, #3291).
 - **No acquisition:** `S_AttackCanAutoAcquire` refuses every enemy while the flag is set.
 - **The hit:** `attack_answer_hit` (`s_attack.c`) issues `attack` at the point `ATTACK_HELD_HIT_BACK` (300) away from
   the attacker in place of the retaliation. The flag is read before
@@ -85,8 +89,6 @@ An ordinary retaliation issues no order. A Footman never ordered (`ret.j`), or a
 
 ## Not measured
 
-- An orb's arrows (`coldarrows`). These keep attacking and get no hold. An autocast's on or off order (`healoff`) was
-  measured and follows the toggle rule ([script orders](autocast.md#script-orders), #1856).
 - Hide (`ambush`) ends inside its order, so it holds too when given during an order, by the rule. A hidden unit
   acquires nothing either way (`A_NO_ACQUIRE`), so only what happens after it shows again depends on the hold.
 - A unit that casts after `stop` or `holdposition`. The engine reads `stop` (851972) as the current order after a stop,

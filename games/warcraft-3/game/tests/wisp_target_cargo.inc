@@ -40,7 +40,7 @@ TEST(wc3_wisp_mining_order, targeted_load_and_unload_publish_passenger_orders) {
     T_ASSERT(!jass_rterror_pending(level.vm));
     jass_rterror_clear(level.vm);
     T_EQ(S_CargoTransportForUnit(other), mine);
-    T_ASSERT(G_IssueUnitTargetOrder(mine, "unload", miner, false, mine->s.player));
+    T_ASSERT(G_IssueTargetOrderById(mine, G_OrderId("unload"), miner));
     level.time += FRAMETIME;
     G_RunEntities();
     G_RunEventsNow();
@@ -50,7 +50,8 @@ TEST(wc3_wisp_mining_order, targeted_load_and_unload_publish_passenger_orders) {
     jass_call(level.vm, 0);
     T_ASSERT(!jass_rterror_pending(level.vm));
     jass_rterror_clear(level.vm);
-    T_ASSERT(!G_IssueUnitTargetOrder(mine, "unload", miner, false, mine->s.player));
+    T_ASSERT(G_IssueTargetOrderById(mine, G_OrderId("unload"), miner)); /* not aboard: an event, nobody out (#3286) */
+    T_EQ(S_CargoTransportForUnit(other), mine);
     T_ASSERT(G_IssueUnitTargetOrder(mine, "load", miner, false, mine->s.player));
     T_EQ(S_CargoTransportForUnit(miner), mine);
     T_EQ(G_GetCurrentOrderId(miner), 0u);

@@ -102,7 +102,12 @@ void CL_ShareFrame(wc3Data_t const *install, bool chooser) {
     if (!share.view && status.state >= LSC_DONE) LS_CopyForget(); /* a copy the chooser closed over, once it stopped */
 }
 
-void CL_ShareShutdown(void) { LS_Shutdown(), share.asking = share.view = false; }
+/* The launcher closed. Fix: `hosting` stayed set, so the next launcher of this process, in the tests, took the host it
+ * found running for its own and stopped it (TEST_ORDER=reverse). */
+void CL_ShareShutdown(void) {
+    LS_Shutdown();
+    share.asking = share.view = share.failed = false, share.hosting[0] = '\0';
+}
 
 uint32_t CL_ShareSearch(lanSharePeer_t *out, uint32_t max) {
     LS_Search(&share.self, CL_SharePort(), SDL_GetTicks());

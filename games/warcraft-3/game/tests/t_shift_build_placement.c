@@ -1,5 +1,6 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
+#include "../player/selectable.h"
 #include "../units/building_upgrade.h"
 
 void build_menu_selectlocation(edict_t *ent, uint32_t building_id);
@@ -367,6 +368,7 @@ TEST(wc3_shift_build, inside_construction_worker_rejects_unqueued_orders_and_ene
 
     T_ASSERT(G_UnitCanBeSelected(player->client, peon));
     T_ASSERT(!G_UnitCanBeSelected(&game.clients[1], peon));
+    T_ASSERT(G_UnitStaysSelected(&game.clients[1], peon)); /* one who had it selected keeps looking at it (#3314) */
     T_ASSERT(!G_IssueUnitBuildOrder(peon, shb_burrow, &dest, false, 0));
     T_ASSERT(!G_IssueUnitPointOrder(peon, "move", &dest, false, 0, 0.0f));
     T_ASSERT(peon->build == burrow);

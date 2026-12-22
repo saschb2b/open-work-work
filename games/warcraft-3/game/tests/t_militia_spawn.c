@@ -38,7 +38,7 @@ TEST(wc3_militia_spawn, alternate_form_starts_once_and_back_to_work_is_unlit) {
     }
     gameCommandButton_t button;
     T_ASSERT(G_BuildCommandButton(unit, "Amil", false, 0, &button));
-    T_ASSERT(button.engaged);
+    T_ASSERT(button.toggled);
     __typeof__(gi.Write) write = gi.Write;
     gi.Write = msp_capture;
     msp_seen = msp_lit = false;

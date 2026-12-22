@@ -64,6 +64,13 @@ static void wind_walk_cleanup(edict_t *unit, heroabilitystatus_t const *status) 
      * Blademaster read 5.00 s at the cast and 3.00 s 2 s on, broken by an attack or not (build/retail/windwalk.j).
      * The cooldown used to wait for this end and start here. */
     G_InvalidateUnitInfoPanel(unit);
+    G_InvalidateUnitCommands(unit);
+}
+
+/* Is the Wind Walk that `code` cast still on? Another ability's takes its place and frees it (own-buff-recast.j). */
+static bool wind_walk_running(edict_t *unit, uint32_t code) {
+    heroabilitystatus_t const *status = wind_walk_status(unit);
+    return status && status->data == code;
 }
 
 static void wind_walk_end(edict_t *unit) {
@@ -77,8 +84,9 @@ static bool wind_walk_validate(edict_t *unit, abilityCall_t const *call) {
     uint32_t level;
 
     if (!unit || !call || !call->item) return false;
-    /* Fix (#2990): 1.29.2 refused the order 8 s into a Wind Walk, its cooldown over; it used to start afresh here. */
-    if (has_slot) return false;
+    /* Fix (#2990): 1.29.2 refused the order 8 s into a Wind Walk, its cooldown over; it used to start afresh here.
+     * Fix (#3315): another ability's Wind Walk refused it too. */
+    if (wind_walk_running(unit, call->item->code)) return false;
     FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0)
         if (!unit->unit_state->statuses[i].level) { has_slot = true; break; }
     /* Retail 1.29.2 (#2787): Dur=0 means permanent until broken (used by custom maps for instant Sell abilities). */
@@ -99,6 +107,7 @@ static void wind_walk_execute(edict_t *unit, abilityitem_t const *spell) {
         return;
     }
     status->data = spell->code;
+    G_InvalidateUnitCommands(unit);
     if (fade > 0.0f) {
         status->next_tick = G_Time() + (uint32_t)(fade * 1000.0f + 0.5f);
         unit_status_invalidate_update_mask(unit); /* a lasting BOwk (Dur 0) has no other deadline */
@@ -116,6 +125,8 @@ BZ_ABILITY_PROC(CAbilityWindWalk) {
     switch (msg) {
     case A_VALIDATE:
         return wind_walk_validate(ent, call);
+    case A_SPELL_RUNNING:
+        return call && call->item && wind_walk_running(ent, call->item->code);
     case A_EXECUTE:
         if (!ent || !call || !call->item) return false;
         wind_walk_execute(ent, call->item);

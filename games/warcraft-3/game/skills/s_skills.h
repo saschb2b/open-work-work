@@ -118,6 +118,8 @@ BZ_ABILITY_PROC(CAbilityPower);
 BZ_ABILITY_PROC(CAbilityMove);
 BZ_ABILITY_PROC(CAbilityRavenForm);
 bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type);
+void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from the ground, under any order */
+float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise ends at */
 BZ_ABILITY_PROC(CAbilityAttack);
 BZ_ABILITY_PROC(CAbilityAttackGround);
 BZ_ABILITY_PROC(CAbilityBuild);
@@ -434,7 +436,6 @@ void S_ManaFlareOnCast(edict_t *caster, uint32_t spell_code, uint32_t spell_leve
 BZ_ABILITY_PROC(CAbilityOnFireHuman);
 BZ_ABILITY_PROC(CAbilityAttributeModSkill);
 BZ_ABILITY_PROC(CAbilitySpawnTentacle);
-BZ_ABILITY_PROC(CAbilityAvatarCampaign);
 BZ_ABILITY_PROC(CAbilityDarkConversion);
 BZ_ABILITY_PROC(CAbilityShockwaveCampaign);
 void S_ShockwaveExecute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell);
@@ -679,6 +680,8 @@ void brewmaster_burn_think(edict_t *burn);
 void brewmaster_split_think(edict_t *controller);
 uint32_t S_BrewmasterElementals(edict_t *hero, edict_t **out, uint32_t cap); /* his living ones, in list order */
 void mirror_image_think(edict_t *self); /* a Mirror Image missile in flight; lands its image or the Blademaster */
+bool S_MirrorImageHides(edict_t const *unit); /* a Blademaster from the effect until its own missile lands */
+bool S_MirrorImageTakesStop(edict_t *unit); /* the event of a stop it is given; true */
 void S_BrewmasterOnUnitRemoved(edict_t *hero);
 bool S_EvasionRoll(edict_t *target);
 float S_CriticalStrikeDamage(edict_t *attacker, float damage);
@@ -838,6 +841,8 @@ float S_BarkskinArmorBonus(edict_t const *unit);
 float S_ManaFlareArmorBonus(edict_t const *unit);
 bool S_ManaFlareActive(edict_t const *unit);
 bool S_ManaFlareAllowsOrder(edict_t const *unit, cstring_t order);
+bool S_ManaFlareOff(edict_t *unit, uint32_t code, cstring_t order);
+void S_ManaFlareEnded(edict_t *unit, uint32_t buff, status_remove_reason_t reason);
 
 /* Channel's (ANcl) Options, its DataC bits, as UnitEditorData.txt's [channelFlags] names them; what each does in
  * play is in spell-cast-phases.md#channel-options. Read by s_spell.c's target rules and hud_unit.c's command card. */
@@ -905,10 +910,13 @@ void S_AIAncestralSpirit(edict_t *unit);
 edict_t *S_CannibalizeCorpse(edict_t *caster, abilityitem_t const *spell);
 uint32_t S_SpellDataId(uint32_t code, uint32_t level, uint32_t index);
 uint32_t S_SpellUnitId(uint32_t code, uint32_t level);
+bool S_SpellIsUnitForm(uint32_t code);
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code); /* a morph's hold; a unit morph's type changes at its end */
 void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank);
 void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type); /* one SPELL event: `type`, then its unit form */
+edict_t *S_SpellSelfTarget(edict_t *caster, uint32_t code); /* whom the events of a cast without a target name, or NULL */
 void S_SpellPublishEffect(edict_t *caster, uint32_t code); /* a lone EFFECT: a timed Hero morph's way back */
+void S_SpellPublishFinish(edict_t *caster, uint32_t code); /* a channel's end, or FINISH alone once it was cut */
 float S_SpellRange(uint32_t code, uint32_t level);
 float S_SpellDuration(uint32_t code, uint32_t level, bool hero);
 float S_SpellHeroDuration(uint32_t code, uint32_t level, edict_t const *target);
@@ -916,6 +924,7 @@ float S_SpellResistantDuration(uint32_t code, uint32_t level, edict_t const *tar
 cstring_t S_SpellBuffId(uint32_t code, uint32_t level);
 bool S_SpellCooldownReady(edict_t *caster, uint32_t code);
 bool S_SpellCanActivate(edict_t *caster, uint32_t code, uint32_t level, bool ignore_cooldown);
+void S_SpellReportRefusal(edict_t *clent, edict_t *caster, uint32_t code);
 void S_SpellCommitCast(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellInterrupt(edict_t *unit); /* casts `unit` starts until S_SpellInterrupt(NULL) resume its order after */
 void S_AttackIdle(edict_t *self, edict_t *target);
@@ -1029,6 +1038,7 @@ typedef struct {
 void S_UnitSpellsForOrder(edict_t *ent, cstring_t order, uint32_t code, orderSpells_t *out);
 void S_UnitSpellsForOrderId(edict_t *ent, uint32_t id, orderSpells_t *out);
 bool S_IssueOrderSpells(spellOrder_t const *o);
+bool S_FormCommand(edict_t *clent, edict_t *lead, uint32_t code);
 bool S_OrderCastGoesOn(edict_t *unit, uint32_t order); /* the order again, while the cast it began lasts */
 bool S_SpellOrderedAgain(edict_t *caster, uint32_t order, bool *accepted); /* as above, for every other spell; s_spell.c */
 bool S_IssueUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
@@ -1097,6 +1107,9 @@ float S_SpellCorpseReach(edict_t *caster);
 bool S_SpellApproachArrived(edict_t *caster, uint32_t code);
 bool S_SpellStraightApproach(edict_t *caster, vec2_t *end);
 bool S_SpellIsHeld(edict_t const *unit); /* a morph holds its order to the end of its Dur */
+bool S_SpellIsRising(edict_t const *unit); /* that morph is a takeoff: the unit has its new type already */
+void S_RiseAutocastOrder(edict_t *ent); /* s_skills.c: the new form's autocast order, during that hold */
+bool S_StopWaits(edict_t *ent); /* s_stop.c: a stop given meanwhile is queued for that end */
 void S_SpellCancelChannel(edict_t *caster);
 edict_t *S_SpellIdentityThinker(edict_t *owner, uint32_t code, edict_t *target);
 edict_t *S_SpellChannelThinker(edict_t *caster, uint32_t code);
@@ -1139,6 +1152,7 @@ void S_SpellBookAfterTargetCast(edict_t *clent);
 /* Retail 1.29.2 numeric order IDs for active item abilities without OrderId2String names (s_skills.c / s_spell.c). */
 uint32_t S_AbilityOrderId(edict_t *ent, uint32_t code);
 uint32_t S_UnitAbilityForOrderId(edict_t *ent, uint32_t id);
+uint32_t S_UnitOrderedSpell(edict_t *ent);
 bool S_IssueUnitSpellOrderById(edict_t *self, uint32_t id, vec2_t const *point, edict_t *target);
 
 #endif

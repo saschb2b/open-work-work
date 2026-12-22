@@ -141,7 +141,6 @@ BZ_ABILITY_PROC(CAbilityCorpseDrop) {
     case A_ORDER_ACCEPTED:
         if (G_GetCargo(ent) && call->order && !strcmp(call->order, "stop")) corpse_drop_end(ent);
         return false;
-    case A_ISSUED_TARGET_ORDER: return CAbilityCargoDrop(ent, msg, call); /* "unload" at one of them */
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }

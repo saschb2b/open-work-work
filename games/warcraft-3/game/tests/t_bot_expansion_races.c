@@ -59,10 +59,11 @@ static const char ber_ui_slk[] =
     "C;X1;Y5;K\"egol\"\nC;X2;K1\nC;X3;K\"TestUI\\\\Models\\\\ui_panel.mdx\"\n"
     "C;X1;Y6;K\"ngol\"\nC;X2;K1\nC;X3;K\"TestUI\\\\Models\\\\ui_panel.mdx\"\nE\n";
 static const char ber_data_slk[] =
-    "ID;PWXL;N;E\nB;X3;Y3;D0\n"
-    "C;X1;Y1;K\"unitID\"\nC;X2;K\"isBuildOn\"\nC;X3;K\"canBuildOn\"\n"
+    "ID;PWXL;N;E\nB;X4;Y4;D0\n"
+    "C;X1;Y1;K\"unitID\"\nC;X2;K\"isBuildOn\"\nC;X3;K\"canBuildOn\"\nC;X4;K\"cargoSize\"\n"
     "C;X1;Y2;K\"ugol\"\nC;X2;K1\nC;X3;K0\n"
-    "C;X1;Y3;K\"ngol\"\nC;X2;K0\nC;X3;K1\nE\n";
+    "C;X1;Y3;K\"ngol\"\nC;X2;K0\nC;X3;K1\n"
+    "C;X1;Y4;K\"ewsp\"\nC;X2;K0\nC;X3;K0\nC;X4;K1\nE\n";
 static const char ber_profile_slk[] =
     "ID;PWXL;N;E\nB;X2;Y7;D0\n"
     "C;X1;Y1;K\"id\"\nC;X2;K\"Builds\"\n"

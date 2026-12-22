@@ -1,0 +1,16 @@
+# The script of input-hold-panel.j at 1024x768: a picture of each holder's panel with the pointer off it. h2tip has the
+# pointer on the Burrow's first passenger, h3tip on the last dark seat of the Siege Engine, which it then clicks
+# (h3out), h6tip on the Meat Wagon's first corpse, which it then clicks too (h6out).
+wait 2
+move 500 150
+console s1; wait 4; shot h1
+console s2; wait 7; shot h2; move 491 672; wait 1; shot h2tip; move 500 150
+console s3; wait 9; shot h3; move 443 734; wait 1; shot h3tip; click 443 734; wait 1; move 500 150; wait 1; shot h3out
+console s4; wait 9; shot h4
+console s5; wait 13; shot h5
+console s6; wait 11; shot h6; move 443 672; wait 1; shot h6tip; click 443 672; wait 1; move 500 150; wait 1; shot h6out
+console s7; wait 8; shot h7
+console s8; wait 5; shot h8
+console s9; wait 5; shot h9
+console s10; wait 5; shot h10
+console s11; wait 9; shot h11

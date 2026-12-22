@@ -6820,12 +6820,16 @@ TEST(wc3_spell, mana_shield_rank_ratios_absorb_damage_and_drain_authored_mana) {
 	T_ASSERT(unit_issueimmediateorder(caster, "manashieldoff"));
 	T_ASSERT(!S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
 	caster->mana.value = 100.0f;
+	T_ASSERT(!unit_issueimmediateorder(caster, "manashieldon")); /* its order is the cast, which waits its cooldown */
+	level.time += 10000;
 	T_ASSERT(unit_issueimmediateorder(caster, "manashieldon"));
+	T_FEQ(caster->mana.value, 75.0f, 0.001f);
 	T_ASSERT(S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
-	T_ASSERT(unit_issueimmediateorder(caster, "manashieldon"));
+	T_ASSERT(!unit_issueimmediateorder(caster, "manashieldon")); /* 1.29.2 refuses it while on (toggle-orders-twice.j) */
 	T_ASSERT(S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
 	T_ASSERT(unit_issueimmediateorder(caster, "manashieldoff"));
 	T_ASSERT(!S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
+	T_ASSERT(!unit_issueimmediateorder(caster, "manashieldoff"));
 	G_SetSLKRows("AbilityData", old);
 	free_slk_rows(rows);
 }
@@ -9040,9 +9044,10 @@ TEST(wc3_spell, metamorphosis_alias_applies_timer_and_reverts_bonus_health) {
     T_ASSERT(unit_findstatus(demon, MAKEFOURCC('B','E','m','e')) != NULL);
     T_ASSERT(unit_statusshowstimedbar(MAKEFOURCC('B','E','m','e')));
     T_FEQ(unit_statusremainingfraction(unit_findstatus(demon, MAKEFOURCC('B','E','m','e'))), 1.0f, 0.001f);
-    T_ASSERT(G_ActorHasSkill(demon, "AEmb"));
-    T_ASSERT(G_ActorHasSkill(demon, "AEim"));
-    T_ASSERT(G_ActorHasSkill(demon, "AEev"));
+    /* Learned none, so the form has none: 1.29.2's levels read 0 (tools/parity/probes/metamorphosis-skills.j, #3321). */
+    T_ASSERT(!G_ActorHasSkill(demon, "AEmb"));
+    T_ASSERT(!G_ActorHasSkill(demon, "AEim"));
+    T_ASSERT(!G_ActorHasSkill(demon, "AEev"));
     {
         edict_t *enemy = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 500.0f, 64.0f);
         edict_t *missile = NULL;
@@ -9096,9 +9101,8 @@ TEST(wc3_spell, metamorphosis_alias_applies_timer_and_reverts_bonus_health) {
     G_SetSLKRows("AbilityData", old_ability); free_slk_rows(ability_rows);
 }
 
-/* A custom hero ability on an AEme base with a custom form. Only the stock
- * Demon Hunter forms inherit AEmb/AEim/AEev; a custom hero must end the
- * morph with the abilities it started with. */
+/* A custom hero ability on an AEme base with a custom form: the hero must end
+ * the morph with the abilities it started with, as every form does (#3321). */
 TEST(wc3_spell, custom_metamorphosis_form_does_not_gain_demon_hunter_skills) {
     char const ability_data[] =
         "ID;PWXL;N;EBB;Y5;X7\n"

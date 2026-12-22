@@ -85,6 +85,11 @@ When the client searches LAN servers or starts a remote connection, it calls
 LAN lobby is hosted, the server socket opens on `game_port`, defaulting to
 `PORT_SERVER` (27910).
 
+The client socket stays open after the LAN list, also while the client plays on loopback. As in Quake 2, a client takes
+messages and `client_connect` from its own server alone, on loopback as over UDP and EOS (`cls.netchan.remote_address`,
+checked in `CL_ReadPacketMessage` and `CL_ConnectionlessPacket`). From any other machine it takes `info` alone, the LAN
+list's answer (`client_session.a_client_on_loopback_hears_its_own_server_alone`).
+
 UDP datagrams are sent raw, matching Quake 2.  An out-of-band packet begins
 with the normal `-1` message marker in the payload; there is no extra network
 length prefix. A sequenced packet larger than `NETCHAN_DATAGRAM_SIZE` (1400 bytes) leaves as several datagrams; see
@@ -276,7 +281,9 @@ it overflowed). The rest of this section applies to `NA_IP`.
   carried: `SV_BuildClientFrame` also sends entities with only a looping sound or an event, which the client lists in
   `cl.modelless_entities` beside the model ones in `cl.active_entities`, and a delta for an entity already in the
   snapshot decodes from its current state, not its baseline, whether or not it has a model
-  (`client_frames.entities_without_a_model_survive_delta_base_rebuild`).
+  (`client_frames.entities_without_a_model_survive_delta_base_rebuild`). Each of these snapshots has its own copies of
+  the player's texts (`MSG_CopyPlayerState`), since the reader frees a text it replaces. They were shared: a guest whose
+  acknowledgement came late while a transmission spoke freed one twice (`client_text_frames.*`).
 - **Missing base.** If the named base is not held, the client reads past the frame (header, player state, entities) without
   applying or saving it, stays on its last good frame, and queues one `nodelta` string command on its reliable stream. The
   netchan still acknowledges that packet, so the server's `SV_NoDelta_f` -> `SV_ResetDeltaBase` sends the next snapshot in
@@ -489,6 +496,8 @@ bounded by `BZ_SIGNON_SIZE` (1400 bytes, leaving UDP/IP header room within a 150
 retains the engine message budget. `svc_mirror` asks for the next `configstrings <index>` or `baselines <index>`
 page. The final baseline reply is `precache`, which opens the client registration gate; registration then queues `begin`. Opening that
 gate at the first baseline request would let registration and gameplay overtake the remaining entity pages.
+The server runs these commands in `ss_game` alone (`in_game` in `server/sv_user.c`'s `ucmds`): a guest gets its player's
+entity from them, so in a lobby nothing it sends reaches the game (`server_lobby_commands.*`).
 The early loading presentation still puts its media before the eight binary loading-layout configstrings.
 
 `SV_SetConfigString` does not queue live resynchronization while `ss_loading`: every connecting client fetches
@@ -1052,6 +1061,10 @@ its `SV_CheckTimeouts` runs after `SV_ReadPackets`, so the guests' packets queue
 the same as a busy machine: (4)WarChasers' guest left this way before the fix (#695). `tools/lan_pair.py --guest
 native --slow-host 15` freezes the host (SIGSTOP) for 15 s once every guest is on its plaque and checks that they
 wait and spawn; with the 10 s limit on the plaque the guest logs `Connection to host timed out.`
+A client never gives up a server of its own, on loopback, while that runs. When the whole process stood still for more
+than 10 s, as on a computer that hangs, the client's next frame comes before the server's: unless a snapshot was waiting,
+a host or a single player landed in the menu ("You were disconnected from the game.") and the game ran on without them,
+in three of four tries with 12 s of SIGSTOP (`process_client_session.a_stall_does_not_end_ones_own_game`).
 `SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
 timeout and a `disconnect` (the window closed, Quit) both leave the slot waiting (`rejoinSlot_t.away`) for
 `sv_rejoin_minutes` (default 10, archived). The game hears `ge->PlayerConnection(player, PLAYER_CONNECTION_LOST,

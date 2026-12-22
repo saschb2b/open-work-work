@@ -182,10 +182,10 @@ Open Work Work issues them from `units/leave_orders.c`. `unit_die` issues them b
 `G_RunDeferredFrees` before it frees a `RemoveUnit` unit. That one is killed first when alive, and then its toggles are
 taken away. The decay's end (`unit_decay_gone`, `corpse_decay.c`) does the same. The natives `SetUnitOwner`,
 `PauseUnit`, `UnitRemoveAbility` and `ReviveHero` issue theirs. They are events alone: the unit's current order stays.
-A `RemoveUnit` unit's other queued events are dropped, but these run (`G_LeaveOrderEvent`). `CAbilityDefend` refuses
-`undefend` while Defend is off. Taking Defend while it is on ends it (`A_DISABLE`), so the second `undefend` reads 0 as
-1.29.2's did. Its status used to stay, reading 1, and the unit kept the damage reduction. Only a unit a transport took
-in used to raise `undefend`. Test: `tools/oww.py test wc3-engine 'wc3_leave_orders.*'`.
+A `RemoveUnit` unit's other queued events are dropped, but these run (`G_LeaveOrderEvent`). `undefend` is refused
+while Defend is off, as [every toggle's off order](ability-procedures.md#toggle-orders) is. Taking Defend while it is on
+ends it (`A_DISABLE`), so the second `undefend` reads 0 as 1.29.2's did. Its status used to stay, reading 1, and the
+unit kept the damage reduction. Only a unit a transport took in used to raise `undefend`. Test: `tools/oww.py test wc3-engine 'wc3_leave_orders.*'`.
 
 Still different or not measured:
 

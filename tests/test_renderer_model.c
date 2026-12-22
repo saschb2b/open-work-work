@@ -19,12 +19,11 @@ uint32_t test_marker_batch_counts[3];
 uint32_t test_marker_batch_texture_ids[3];
 vertex_t test_marker_batch_vertices[3][12];
 void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shader, BLEND_MODE blend,
-                      float glow, float radial, bool has_clip, rect_t const *clip,
+                      float radial, bool has_clip, rect_t const *clip,
                       vertex_t const *vertices, uint32_t count, bool repeat) {
     if (!test_marker_batch_capture) return;
     T_EQ(shader, SHADER_UI);
     T_EQ(blend, BLEND_MODE_NONE);
-    T_FEQ(glow, 0.0f, 0.001f);
     T_FEQ(radial, 0.0f, 0.001f);
     T_ASSERT(!has_clip && !clip && !repeat);
     T_ASSERT(texture && vertices && count && !(count % 6u));

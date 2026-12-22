@@ -140,7 +140,8 @@ TEST(wc3_bot_harvest_races, undead_acolytes_mine_and_free_ghouls_chop) {
     FOR_LOOP(i, 3) aco[i] = bhr_unit(MAKEFOURCC('u','a','c','o'), 32 + 16.0f * i, 0, BHR_PLAYER, i ? &bhr_acolyte : &bhr_map_acolyte);
     soldier = bhr_unit(MAKEFOURCC('u','g','h','o'), 0, 32, BHR_PLAYER, &bhr_ghoul);
     ghoul = bhr_unit(MAKEFOURCC('u','g','h','o'), 0, 64, BHR_PLAYER, &bhr_ghoul);
-    /* SetAssaultGroup(AG,AG,GHOUL): a Ghoul of the attack wave is not a wood Ghoul, however near the town it stands. */
+    /* SetAssaultGroup(AG,AG,GHOUL) and HarvestWood(0,WG) with the others: a Ghoul of the attack wave is not a wood Ghoul
+     * while there are enough, however near the town it stands. */
     G_BotInitAssault(player);
     bot->captains[BOT_CAPTAIN_ATTACK].units = gi.MemAlloc(sizeof(edict_t *));
     ARRAY_COUNT(bot->captains[BOT_CAPTAIN_ATTACK].units) = 1; bot->captains[BOT_CAPTAIN_ATTACK].units[0] = soldier;
@@ -152,7 +153,7 @@ TEST(wc3_bot_harvest_races, undead_acolytes_mine_and_free_ghouls_chop) {
         T_EQ(aco[i]->goalentity, haunted);
     }
     T_NULL(ghoul->currentmove); T_NULL(soldier->currentmove);
-    G_BotHarvest(player, 0, 2, false);
+    G_BotHarvest(player, 0, 1, false);
     T_EQ(ARRAY_COUNT(bot->harvesters), 4); T_ASSERT(bhr_reserved(ghoul)); T_ASSERT(!bhr_reserved(soldier));
     T_ASSERT(ghoul->currentmove && ghoul->currentmove->proc == CAbilityHarvest); T_EQ(ghoul->goalentity, tree);
     T_NULL(soldier->currentmove);
@@ -160,9 +161,16 @@ TEST(wc3_bot_harvest_races, undead_acolytes_mine_and_free_ghouls_chop) {
     /* The next pass of the script's loop counts the same workers at their work and gives them no new order. */
     umove_t const *walk = aco[0]->currentmove;
     G_BotClearHarvest(player);
-    G_BotHarvest(player, 0, 5, true); G_BotHarvest(player, 0, 2, false);
+    G_BotHarvest(player, 0, 5, true); G_BotHarvest(player, 0, 1, false);
     T_EQ(ARRAY_COUNT(bot->harvesters), 4); T_EQ(aco[0]->currentmove, walk); T_EQ(ghoul->goalentity, tree);
     FOR_LOOP(i, 3) T_ASSERT(bhr_reserved(aco[i]));
+    T_EQ(G_BotCaptainGroupSize(player), 1u);
+
+    /* A pass for more than are free takes the wave's too, out of its captain's group (1.29.2, ai-captain-wood.j). */
+    G_BotClearHarvest(player);
+    G_BotHarvest(player, 0, 5, true); G_BotHarvest(player, 0, 2, false);
+    T_EQ(ARRAY_COUNT(bot->harvesters), 5); T_ASSERT(bhr_reserved(soldier)); T_EQ(G_BotCaptainGroupSize(player), 0u);
+    T_ASSERT(soldier->currentmove && soldier->currentmove->proc == CAbilityHarvest);
 
     /* The Acolytes arrive, take their ring slots and the mine pays the player from the Gold Mine under it. */
     FOR_LOOP(i, 3) {

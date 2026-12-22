@@ -4,7 +4,8 @@
  * and range probes, in the AI workers' notes): at whole game seconds + 0.008 s each unit made since the AI started and
  * within 855 of the home got the point order AImove (851988) to it once, a Footman 858 away none; a script's stop at
  * creation did not keep it out. Arriving, the unit issued 851974 twice. A Peasant was never gathered, and while a unit
- * still on its way was paused nobody was, unless RemoveGuardPosition had dropped it. The engine never gathered.
+ * still on its way was out of range or hidden nobody was (#2139), unless RemoveGuardPosition had dropped it. The engine
+ * never gathered.
  */
 #ifdef BZ_TESTS
 #include "test.h"
@@ -72,6 +73,25 @@ static void cug_begin(void) {
         "  call RemoveGuardPosition(far)\n"
         "  call PauseUnit(far, true)\n"
         "endfunction\n"
+        "function Late takes nothing returns nothing\n"
+        "  set far = CreateUnit(Player(2), 'hfoo', 256. - 1100., 400., 0.)\n"
+        "  call IssueImmediateOrder(far, \"stop\")\n"
+        "endfunction\n"
+        "function Closer takes nothing returns nothing\n"
+        "  call SetUnitPosition(far, 256. - 600., 400.)\n"
+        "endfunction\n"
+        "function Hidden takes nothing returns nothing\n"
+        "  set far = CreateUnit(Player(2), 'hfoo', 256. - 600., 400., 0.)\n"
+        "  call IssueImmediateOrder(far, \"stop\")\n"
+        "  call ShowUnit(far, false)\n"
+        "endfunction\n"
+        "function Shown takes nothing returns nothing\n"
+        "  call ShowUnit(far, true)\n"
+        "endfunction\n"
+        "function PausedNear takes nothing returns nothing\n"
+        "  set far = CreateUnit(Player(2), 'hfoo', 256. - 600., 400., 0.)\n"
+        "  call PauseUnit(far, true)\n"
+        "endfunction\n"
         "function Expect takes string want returns nothing\n"
         "  call BJassAssert(log == want, \"[\" + log + \"] wanted [\" + want + \"]\")\n"
         "  set log = \"\"\n"
@@ -84,6 +104,9 @@ static void cug_begin(void) {
         "endfunction\n"
         "function Gathered takes nothing returns nothing\n"
         "  call Expect(\"851988@256,288 \")\n"
+        "endfunction\n"
+        "function BothGathered takes nothing returns nothing\n"
+        "  call Expect(\"851988@256,288 851988@256,288 \")\n"
         "endfunction\n"
         "function Arrived takes nothing returns nothing\n"
         "  call Expect(\"851974 851974 \")\n"
@@ -174,6 +197,42 @@ TEST(wc3_computer_unit_gather, a_paused_unit_on_its_way_holds_the_gathering_back
 TEST(wc3_computer_unit_gather, a_paused_unit_without_its_guard_position_does_not) {
     cug_begin();
     cug_make("Dropped");
+    cug_make("Near");
+    cug_run(5);
+    cug_expect("Gathered");
+    cug_end();
+}
+
+/* #2139 (tools/parity/probes/ai-gather-held.j): the paused Footman above stands out of range, and that is what holds
+ * the gathering back. A stopped one 1210 from the home did too, until it was put 600 away; a paused one 717 away did
+ * not. */
+TEST(wc3_computer_unit_gather, a_unit_out_of_range_holds_the_gathering_back_until_it_is_near) {
+    cug_begin();
+    cug_make("Late");
+    cug_make("Near");
+    cug_run(15); /* to 3.0 s */
+    cug_expect("Nothing");
+    cug_make("Closer");
+    cug_run(10);
+    cug_expect("BothGathered");
+    cug_end();
+}
+
+TEST(wc3_computer_unit_gather, a_hidden_unit_holds_the_gathering_back_until_it_is_shown) {
+    cug_begin();
+    cug_make("Hidden");
+    cug_make("Near");
+    cug_run(15);
+    cug_expect("Nothing");
+    cug_make("Shown");
+    cug_run(10);
+    cug_expect("BothGathered");
+    cug_end();
+}
+
+TEST(wc3_computer_unit_gather, a_paused_unit_near_the_home_does_not_hold_it_back) {
+    cug_begin();
+    cug_make("PausedNear");
     cug_make("Near");
     cug_run(5);
     cug_expect("Gathered");

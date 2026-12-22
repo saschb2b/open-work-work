@@ -19,7 +19,8 @@ typedef struct {
     uint8_t building_upgrade; /* unit-type morph command; uses target unit data/costs */
     uint32_t level; /* authored research level used for owner-specific tooltip costs */
     uint8_t active;
-    uint8_t engaged; /* ability is active; drives the command button's edge glow */
+    uint8_t engaged; /* what the unit does now (#3310); drives the command button's green frame */
+    uint8_t toggled; /* a switch that is on: the click turns it off and needs no mana, unlike a form's way back */
     uint8_t disabled;
     uint8_t mana_dimmed; /* tint the icon while retaining the spell's input bindings */
     uint8_t unmet; /* the ubertip lists unmet requirements; the tooltip leaves out the cost line */

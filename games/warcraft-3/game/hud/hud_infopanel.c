@@ -11,7 +11,7 @@
 #include "hud_window_state.h"
 #include "hud_portrait.h"
 #include "hud_unit_art.h"
-#include "hud_ship.h"
+#include "hud_hold.h"
 #include "hud_widget.h"
 #include "player/widget_selection.h"
 #include "upkeep_notice.h"
@@ -1304,15 +1304,21 @@ static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) 
         UI_SetText(frame, "%lu", (unsigned long)total);
 }
 
+/* The gold of the unit's panel, 0 for none. Fix (#3306): it read the unit's own, which a Haunted or Entangled Gold Mine
+ * has none of: the Gold Mine under it holds it. 1.29.2 shows it there too, to everyone (input-mine-gold.j). */
+static uint32_t panel_gold(edict_t *ent) {
+    return G_UnitIsHero(ent) ? 0 : S_GoldMineReservoir(ent)->resources;
+}
+
 /* A resource holder's gold. 1.29.2 always draws it top left. It shows gold and damage over each other there when the
  * unit also attacks; here the gold then takes a free place on the right, so both can be read. */
-static void WriteGoldStatusFrame(edict_t const *ent, bool attacks, uint32_t *used) {
+static void WriteGoldStatusFrame(uint32_t gold, bool attacks, uint32_t *used) {
     if (!attacks) PlaceStatusLeft(&hud.gold, 0);
     else if (!PlaceStatusRight(&hud.gold, 0, used)) return;
     UI_SetTexture(hud.simple.InfoPanelIconBackdrop_5, "InfoPanelIconGold", false);
     UI_SetText(hud.simple.InfoPanelIconLevel_5, "%s", "");
     UI_SetHidden(hud.simple.InfoPanelIconLevel_5, true);
-    UI_SetText(hud.simple.InfoPanelIconValue_5, "%u", (unsigned)ent->resources);
+    UI_SetText(hud.simple.InfoPanelIconValue_5, "%u", (unsigned)gold);
     UI_WriteFrame(&hud.gold);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconGold, &hud.gold);
 }
@@ -1337,7 +1343,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     char value[64];
     uint32_t const weapon_upgrade = UnitWeaponUpgrade(ent);
     uint32_t const armor_upgrade = UnitArmorUpgrade(ent);
-    bool const gold = !is_hero && ent->resources > 0;
+    uint32_t const gold = panel_gold(ent);
     uint32_t const shown = is_hero ? MIN(count, 1u) : count;
     uint32_t const armor_row = shown || gold ? 1 : 0, beside_row = shown == 1 ? 0 : armor_row;
     uint32_t used = is_hero ? 3u : shown > 1 ? 1u : 0u; // rows of the right column that are taken
@@ -1387,7 +1393,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconArmor, &hud.armor);
     WriteCasterRankStatusFrame(ent, beside_row, &used);
     if (ent->data.UnitBalance->foodMade > 0 && G_UnitIsStructure(ent)) WriteFoodStatusFrame(ent, beside_row, &used);
-    if (gold) WriteGoldStatusFrame(ent, shown > 0, &used);
+    if (gold) WriteGoldStatusFrame(gold, shown > 0, &used);
 
     if (is_hero) {
         SetHeroPrimaryAttributeIcon(ent->data.UnitBalance->primaryAttribute);
@@ -1496,15 +1502,9 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
             UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
             UI_SetHidden(hud.simple.SimpleClassValue, false);
         } else {
-            /* The Abomination shows its Undead classification here, independent of the player's race (#2363). */
-            cstring_t label = G_UnitHasClassification(ent, 14) ? G_DataConfigValue("Categories", "UndeadClass") : NULL;
-            if (HUD_IsTransportShip(ent) && G_UnitIsMechanical(ent)) {
-                cargo_t const *hold = G_GetCargo(ent);
-                bool loaded = viewer && viewer->ps.number == ent->s.player && hold && hold->count;
-                label = loaded ? NULL : G_DataConfigValue("Categories", "MechanicalClass");
-            }
-            UI_SetText(hud.simple.SimpleClassValue, "%s", label ? label : "");
-            UI_SetHidden(hud.simple.SimpleClassValue, !label || !*label);
+            HUD_UnitClassLine(ent, class_text, sizeof(class_text));
+            UI_SetText(hud.simple.SimpleClassValue, "%s", class_text);
+            UI_SetHidden(hud.simple.SimpleClassValue, !*class_text);
         }
         hud.simple.SimpleProgressIndicator->Stat = 0;
         UI_SetHidden(hud.simple.SimpleProgressIndicator, true);
@@ -1553,9 +1553,6 @@ uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool sho
 }
 
 void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
-    bool const ship = HUD_IsTransportShip(ent);
-    /* A ship's passenger identities and health belong only to its owner. */
-    cargo_t *hold = !ship || (viewer && viewer->ps.number == ent->s.player) ? G_GetCargo(ent) : NULL;
     UnitBalance_t const *balance = ent->data.UnitBalance;
     UnitWeapons_t const *weapons = ent->data.UnitWeapons;
     cstring_t name = G_HeroDisplayName(ent), unit_name = G_UnitDisplayName(ent);
@@ -1565,72 +1562,14 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     uint32_t slots[2], count = InfoPanelAttacks(ent, slots);
 
     if (hud.simple.SimpleInfoPanelUnitDetail) {
-        /* SimpleNameValue owns the Warcraft title font/anchors. Ordinary units
-         * have no synthetic "Level N <type>" line; Heroes use the XP bar in
-         * that slot instead of a duplicate level/class label. */
+        /* SimpleNameValue owns the Warcraft title font/anchors. Heroes use the XP bar in
+         * the slot of an ordinary unit's level and class (hud_class_line.c). */
         HideLegacyUnitStats();
-        WriteSimpleUnitHeader(ent, is_hero ? name : unit_name, is_hero, viewer);
-
-        /* Warsmash replaces the ordinary damage/armor/stat presentation with
-         * transport slots whenever a cargo holder contains units.  Capacity
-         * comes from the holder ability (Abun is four in standard data), so
-         * custom maps can author a different number of visible slots. The
-         * stock FDF has no slot frame definitions, so these native proxy
-         * frames use inline authored values as permitted for native controls. */
-        if (hold && hold->count > 0 && S_CargoCapacity(ent) > 0) {
-            uint32_t const capacity = S_CargoCapacity(ent);
-            cstring_t const slot_art = Theme_String("CargoBackdrop", NULL);
-            uint32_t slot_image;
-
-            if (!slot_art || !*slot_art) {
-                fprintf(stderr, "UI_WC3: missing CargoBackdrop texture for cargo panel\n");
-                return;
-            }
-            slot_image = GI_ImageIndex(&gi, slot_art);
-            if (!slot_image) {
-                fprintf(stderr, "UI_WC3: failed to load CargoBackdrop texture \"%s\"\n", slot_art);
-                return;
-            }
-
-            FOR_LOOP(i, capacity) {
-                float const x = 0.310f + (float)i * (0.02671875f * 1.20f);
-                edict_t *occupant = S_CargoUnitAt(ent, i);
-                uiFrame_t backdrop = { .flags = { .type = FT_TEXTURE }, .tex = { .index = slot_image },
-                                       .color = COLOR32_WHITE };
-
-                if (ship) HUD_ShipSocket(&backdrop, i);
-                else UI_SetFrameRect(&backdrop, x, 0.5000390625f, 0.02671875f, 0.02671875f);
-                UI_WriteProxyFrame(&backdrop, NULL, 0);
-                if (occupant) {
-                    uiFrame_t frame;
-                    char command[64];
-                    cstring_t art = G_UnitArtPath(occupant, occupant->class_id);
-                    cstring_t tip = G_UnitDisplayName(occupant);
-
-                    if (!art || !*art) {
-                        fprintf(stderr, "UI_WC3: missing cargo art for unit %s\n", GetClassName(occupant->class_id));
-                        continue;
-                    }
-
-                    memset(&frame, 0, sizeof(frame));
-                    frame.flags.type = FT_COMMANDBUTTON;
-                    frame.color = COLOR32_WHITE;
-                    frame.tex.index = GI_ImageIndex(&gi, art);
-                    if (!frame.tex.index) {
-                        fprintf(stderr, "UI_WC3: failed to load cargo art \"%s\" for unit %s\n", art,
-                                GetClassName(occupant->class_id));
-                        continue;
-                    }
-                    frame.tooltip = tip && *tip ? tip : GetClassName(occupant->class_id);
-                    snprintf(command, sizeof(command), "cargounload %u", (unsigned)i);
-                    frame.onclick = command;
-                    if (ship) HUD_ShipPassenger(&frame, occupant, i);
-                    else UI_SetFrameRect(&frame, x, 0.5000390625f, 0.02671875f, 0.02671875f);
-                    UI_WriteProxyFrame(&frame, NULL, 0);
-                }
-            }
+        if (HUD_HoldShown(ent, viewer)) {
+            HUD_WriteHold(ent, is_hero ? name : unit_name);
             return;
         }
+        WriteSimpleUnitHeader(ent, is_hero ? name : unit_name, is_hero, viewer);
     } else {
         char buffer[128];
         UI_SetText(hud.unit.NameValue, "%s", name);
@@ -1710,13 +1649,28 @@ bool UI_TestUsesBuildingQueuePanel(gameClient_t *viewer, edict_t *unit) {
 }
 #endif
 
+/* A group panel's cache key in infopanel.xp, which only a single unit's panel needs: the types its icons show, in order.
+ * Fix (#3323): the panel was sent again for another count alone, so two statues turned Destroyers kept the statue's
+ * icon until the next selection; 1.29.2 shows the Destroyer's (input-destroyer-rise.j). */
+static int32_t group_types_key(edict_t * *selected, uint32_t count) {
+    uint32_t key = 0;
+    FOR_LOOP(i, count) key = key * 31 + selected[i]->class_id;
+    return (int32_t)key;
+}
+
+/* The same of a single unit: a Hero's experience, else the gold its panel shows. Fix (#3306): the gold was written once,
+ * when the unit was selected; in 1.29.2 it counts down with the mine. */
+static int32_t single_panel_key(edict_t *unit) {
+    return (int32_t)(G_UnitIsHero(unit) && unit->unit_state ? unit->unit_state->hero.xp : panel_gold(unit));
+}
+
 void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
     if (!ent->client) return;
     if (count == 1 && !UI_UsesBuildingQueuePanel(ent->client, selected[0])) {
         ent->client->infopanel.entity = selected[0]->s.number;
-        HUD_ShipHealthChanged(ent->client, selected[0]);
+        HUD_HoldChanged(ent->client, selected[0]);
         ent->client->infopanel.count = 0;
-        ent->client->infopanel.xp = (int32_t)(selected[0]->unit_state ? selected[0]->unit_state->hero.xp : 0);
+        ent->client->infopanel.xp = single_panel_key(selected[0]);
     } else {
         ent->client->infopanel.entity = 0;
         /* HP/mana no longer drive the live portrait bars. Reuse hp as the
@@ -1724,7 +1678,7 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
          * can invalidate a still-multiselect info panel. -1 distinguishes
          * the building queue from an empty selection. */
         ent->client->infopanel.count = count == 1 ? -1 : (int32_t)count;
-        ent->client->infopanel.xp = 0;
+        ent->client->infopanel.xp = count == 1 ? 0 : group_types_key(selected, count);
     }
 }
 
@@ -2277,7 +2231,8 @@ void G_RefreshInfoPanel(edict_t *ent) {
     UpdateSelectedLiveStats(ent->client, count ? G_GetMainSelectedUnit(ent->client) : NULL);
     if (count != 1) {
         if (ent->client->infopanel.entity == 0 &&
-            ent->client->infopanel.count == (int32_t)count) {
+            ent->client->infopanel.count == (int32_t)count &&
+            ent->client->infopanel.xp == group_types_key(selected, count)) {
             return;
         }
         UI_SendInfoPanel(ent, selected, count);
@@ -2302,8 +2257,8 @@ void G_RefreshInfoPanel(edict_t *ent) {
     /* HP/mana/timed-status progress are live player-state bindings, so changing
      * their values must not force LAYER_INFOPANEL/FDF reserialization every frame. */
     if (selected[0]->s.number == ent->client->infopanel.entity &&
-        (int32_t)(selected[0]->unit_state ? selected[0]->unit_state->hero.xp : 0) == ent->client->infopanel.xp &&
-        !HUD_ShipHealthChanged(ent->client, selected[0])) {
+        single_panel_key(selected[0]) == ent->client->infopanel.xp &&
+        !HUD_HoldChanged(ent->client, selected[0])) {
         return;
     }
     UI_SendInfoPanel(ent, selected, count);

@@ -69,6 +69,45 @@ from the hidden hero at `Missilespeed`; `mirror_image_missile_move`'s endfunc la
 Blademaster's flies, the Blademaster is hidden (`RF_HIDDEN`) and paused. A row without `Missilespeed` lands at
 `DataD`; one with neither lands everything at the effect.
 
+### While it is hidden
+
+What 1.29.2 lets happen to the Blademaster from the effect until its own missile lands, about 0.7 s in a stock game
+([#3342](https://github.com/saschb2b/open-work-work/issues/3342)). Measured with
+`tools/parity/probes/input-mirror-select.j` (the player) and `mirror-hidden.j` (a script) on a map whose `DataD` is 4 s:
+
+| What | 1.29.2 |
+|---|---|
+| Selected by its player, alone or with others | stays selected, no selection event |
+| Selected by another player | leaves that selection for good, no event |
+| Its panel and card | name, level, damage and items, "Invulnerable" for its armor, no command button |
+| A control group's key, a box, F1 | do not select it |
+| A script's `SelectUnit` | raises the selected event 0.2 s later, selects nothing |
+| Its player's right-click, Shift right-click, H, W and S | nothing, no event |
+| S with a Footman that leads the selection | the stop event of both |
+| A click on a potion in its bag | nothing |
+| A right-click on it, then a click on the ground | "Unable to drop this item.", the potion stays |
+| A script's move, smart, attack, holdposition, windwalk, mirrorimage, `UnitUseItem` | false, no event |
+| A script's stop | true with its event, changes nothing |
+| `SetUnitPosition` | a stop with its event, then the move; it still lands round the place of the cast |
+| `UnitDamageTarget`, `UnitDamagePoint`, an enemy's Storm Bolt | true, true and refused; no damage |
+| `SetWidgetLife` | works; the images copy the life it has when they land |
+| Life and mana | do not regenerate |
+| `IsUnitPaused` | false, unless a script paused it |
+| `KillUnit` | the body shows up at its spot when the missile lands, the images come with the life it had before |
+
+`S_MirrorImageHides` answers whether a unit is in this state: hidden, paused by the engine, and with its own missile
+under way. The rest asks it: `G_SelectionLastsInside`, `G_ScriptSelectUnit`, `G_CollectCommandButtons`,
+`S_SpellOrdersLocked` (`S_MirrorImageTakesStop` raises the stop's event), `G_InventoryCanDropItems`,
+`S_UnitInvulnerable`, `G_HealthRegenRate`, `G_RunManaRegen` and `api_unit_paused`. Before, each cast dropped the
+Blademaster from the selection, its orders were taken and carried out once it had landed, a script could hurt it, and
+one that was killed stayed hidden and paused.
+
+Tests: `wc3_mirror_image_hidden.*`. Only in 1.29.2, not in ours: `IsUnitSelected` answers true right after such
+a `SelectUnit`, F1 raises the selected event though it selects nothing, `IsUnitSelected` stays true for the other player
+whose panel and ring are gone, and a range enumeration finds the hidden body of one that was killed. Not measured:
+whether 1.29.2 refuses the potion at the right-click, as ours does, or at the click on the ground, and a script's
+`UnitDropItemPoint`, which ours refuses like its other orders.
+
 ### Spots
 
 Measured with `build/retail/mirror2.j` and `mirror3.j` (not committed; three Blademasters facing 0, 90 and 180,
@@ -80,7 +119,11 @@ computes them; each lands on the free spot nearest its own (`G_FindUnitUnstuckPo
 
 ## Not modelled
 
-- Mirror Image's spots past 8 (a `DataA` above 7) follow the same circle unmeasured.
+- Mirror Image's spots past 8 (a `DataA` above 7) follow the same circle unmeasured. With 2 spots 1.29.2 used the left
+  and right of the circle, ours its top and bottom
+  ([#3349](https://github.com/saschb2b/open-work-work/issues/3349)).
+- `RemoveUnit` on the Blademaster takes its images along in 1.29.2, ours stay
+  ([#3350](https://github.com/saschb2b/open-work-work/issues/3350)).
 - Mirror Image's landing times are `DataD` plus the straight flight, to the 100 ms frame: a missile takes its first
   step on the frame it leaves (`SV_Physics_Toss` from `mirror_image_think`), so the spot 72 away lands at `DataD`
   as in 1.29.2, and the farther ones 0.1 s later, where 1.29.2 spread them over 0.60 to 0.71 s.
@@ -94,3 +137,5 @@ computes them; each lands on the free spot nearest its own (`G_FindUnitUnstuckPo
 `games/warcraft-3/game/tests/t_illusion.c`: stock `AIil` (0 dealt, 2 taken), a non-stock `AIil` alias (0.5 and 3,
 5 s timer), a non-stock `AOmi` alias (2 images, 0.25 and 1.5), dispel against the copied unit, and bounty.
 `games/warcraft-3/game/tests/t_misc_agi_illusions.c`: `IllusionsGet*Bonus` flags and hero `AgiMoveBonus`.
+`games/warcraft-3/game/tests/t_mirror_image_timing.c` and `t_mirror_image_hidden.c`: the landing, and the
+Blademaster until then.

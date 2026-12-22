@@ -1,0 +1,34 @@
+# The script of input-lit-buttons.j at 1024x768: the card of each unit 5 s after its order.
+wait 2
+move 500 150
+console s1; wait 5; shot 01-burrow
+console s2; wait 5; shot 02-bear
+console s3; wait 5; shot 03-crow
+console s4; wait 5; shot 04-stone
+console s5; wait 5; shot 05-submerge
+console s6; wait 5; shot 06-robot
+console s7; wait 5; shot 07-hide
+console s8; wait 5; shot 08-ether
+console s9; wait 5; shot 09-corporeal
+console s10; wait 5; shot 10-unroot
+console s11; wait 5; shot 11-defend
+console s12; wait 5; shot 12-manashield
+console s13; wait 5; shot 13-immolation
+console s14; wait 5; shot 14-manaflare
+console s15; wait 5; shot 15-windwalk
+console s16; wait 5; shot 16-gold
+console s17; wait 5; shot 17-heal
+console s18; wait 5; shot 18-arrows
+console s19; wait 5; shot 19-repair
+console s20; wait 5; shot 20-hold
+console s21; wait 5; shot 21-move
+console s22; wait 5; shot 22-patrol
+console s23; wait 5; shot 23-attack
+console s24; wait 5; shot 24-blizzard
+console s25; wait 5; shot 25-flare-stop
+console s26; wait 5; shot 26-berserk
+console s27; wait 5; shot 27-blizzard-far
+console s28; wait 5; shot 28-smart
+console s29; wait 5; shot 29-fight
+console s30; wait 5; shot 30-repairing
+console s31; wait 5; shot 31-building

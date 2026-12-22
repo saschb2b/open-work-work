@@ -13,11 +13,13 @@
 #define HMS_BACK_FRAMES 640    // frames; past HeroDur (60 s) and the turn back's Dur after the form
 
 static char const hms_abilities[] =
-    "ID;PWXL;N;E\nB;X10;Y2;D0\n"
+    "ID;PWXL;N;E\nB;X10;Y5;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"Cost1\"\nC;X5;K\"Dur1\"\nC;X6;K\"HeroDur1\"\n"
     "C;X7;K\"DataA1\"\nC;X8;K\"UnitID1\"\nC;X9;K\"BuffID1\"\nC;X10;K\"DataE1\"\n"
     "C;X1;Y2;K\"AEme\"\nC;X2;K\"AEme\"\nC;X3;K1\nC;X4;K150\nC;X5;K1.5\nC;X6;K60\nC;X7;K\"Edem\"\nC;X8;K\"Edmm\"\n"
-    "C;X9;K\"BEme\"\nC;X10;K500\nE\n";
+    "C;X9;K\"BEme\"\nC;X10;K500\n"
+    "C;X1;Y3;K\"AEmb\"\nC;X2;K\"AEmb\"\nC;X3;K3\nC;X1;Y4;K\"AEim\"\nC;X2;K\"AEim\"\nC;X3;K3\n"
+    "C;X1;Y5;K\"AEev\"\nC;X2;K\"AEev\"\nC;X3;K3\nE\n";
 static char const hms_unit_ui[] =
     "ID;PWXL;N;EBB;Y3;X2\nC;Y1;X1;K\"unitUIID\"\nC;Y1;X2;K\"file\"\n"
     "C;Y2;X1;K\"Edem\"\nC;Y2;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\n"
@@ -110,6 +112,30 @@ TEST(wc3_hero_morph_stats, metamorphosis_keeps_a_trigger_armor_and_gives_attack_
     T_FEQ(G_UnitArmorValue(hero), 0.0f, 0.01f);
     T_ASSERT(G_ActorHasSkill(hero, "Aatk")); /* and keeps it after the turn back */
     hms_end(&fix);
+}
+
+/* The skills the Hero has in its form and after it are the ones it learned, at their levels
+ * (tools/parity/probes/metamorphosis-skills.j, #3321). The demon form gave Mana Burn, Immolation and Evasion to a
+ * Demon Hunter without them, which kept them for good. */
+TEST(wc3_hero_morph_stats, metamorphosis_teaches_no_other_skill) {
+    static uint32_t const skills[] = { MAKEFOURCC('A','E','m','b'), MAKEFOURCC('A','E','i','m'), MAKEFOURCC('A','E','e','v') };
+    static uint32_t const learned[][3] = { { 0, 0, 0 }, { 3, 0, 2 } };
+    FOR_LOOP(n, 2) {
+        hmsFix_t fix;
+        edict_t *hero = hms_begin(&fix);
+        FOR_LOOP(i, 3) if (learned[n][i])
+            hero->unit_state->ranks[i + 1] = MAKE(heroability_t, .code = skills[i], .level = learned[n][i]);
+        T_ASSERT(unit_issueimmediateorder(hero, "metamorphosis"));
+        hms_run(HMS_FORM_FRAMES);
+        T_EQ(hero->class_id, MAKEFOURCC('E','d','m','m'));
+        FOR_LOOP(i, 3) T_EQ(G_UnitAbilityLevel(hero, skills[i]), learned[n][i]);
+        T_EQ(G_UnitAbilityLevel(hero, MAKEFOURCC('A','E','m','e')), 1u);
+        hms_run(HMS_BACK_FRAMES);
+        T_EQ(hero->class_id, MAKEFOURCC('E','d','e','m'));
+        FOR_LOOP(i, 3) T_EQ(G_UnitAbilityLevel(hero, skills[i]), learned[n][i]);
+        T_EQ(G_UnitAbilityLevel(hero, MAKEFOURCC('A','E','m','e')), 1u);
+        hms_end(&fix);
+    }
 }
 
 #endif

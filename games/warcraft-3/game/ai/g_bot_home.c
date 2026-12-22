@@ -4,7 +4,9 @@
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "ai/bot_captain.h"
 #include "ai/bot_defend.h"
+#include "ai/bot_release.h"
 #include "ai/bot_spawn_guard.h"
 #include "core/g_event_order.h"
 
@@ -40,6 +42,14 @@ static botHoming_t *G_BotHoming(edict_t const *unit, botHomingState_t state) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
         if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == state) return it;
     return NULL;
+}
+
+/* The attack captain has the unit now: nothing walks it back or gathers it at the defence captain's home any more, which
+ * would pull it out of the wave. It stays the army's (G_BotArmyUnit). BZ_COMPAT_GUESS: 1.29.2 was not asked about a unit
+ * that AddAssault takes on its walk home. */
+void G_BotHomeTaken(edict_t const *unit) {
+    FOR_EACH_ARRAY(botHoming_t, it, level.bots[unit->s.player].homing)
+        if (it->unit == unit && it->spawn_time == unit->spawn_time) it->state = BOT_HOMING_HOME, it->foe = NULL;
 }
 
 /* A hit on the walk home (#1006). 1.29.2's Footman answered its first hit at once with a point attack where its
@@ -319,10 +329,16 @@ static bool G_BotSetGuardRemoved(edict_t *unit, bool remove) {
     return G_BotListSet(&bot->removed_guards, &ARRAY_COUNT(bot->removed_guards), unit, remove);
 }
 
+static void G_BotSetGatherer(edict_t *unit, bool add) {
+    bot_t *bot = &level.bots[unit->s.player];
+    G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, add);
+}
+
 /* 1.29.2's harvest passes count only workers the AI itself sent to work: one the map or a recycle ordered to the
  * mine is assigned again (#1170). Without a target, asks whether the AI sent the unit. With one, marks it, and for
- * a Peasant without cargo publishes 851974 then smart on the tree or harvest on the mine, as 1.29.2 did; the old
- * silent start left map triggers without either. False leaves the order to the caller. */
+ * a worker without cargo publishes 851974 then smart on the tree or harvest on the free mine, as 1.29.2 did; the
+ * old silent start, a Wisp's at a tree until #2139, left map triggers without either. False leaves the order to the
+ * caller. */
 bool G_BotGatherer(edict_t *unit, edict_t *target) {
     bot_t *bot = &level.bots[unit->s.player];
     bool const wood = target && target->targtype == TARG_TREE;
@@ -330,9 +346,13 @@ bool G_BotGatherer(edict_t *unit, edict_t *target) {
         FOR_EACH_ARRAY(botHoming_t, it, bot->gatherers) if (it->unit == unit && it->spawn_time == unit->spawn_time) return true;
         return false;
     }
-    G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, true);
+    G_BotSetGatherer(unit, true);
+    /* A Ghoul at its tree is no longer to be gathered at the home: 1.29.2 left it there, ours called it back once. */
+    FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
+        if (it->unit == unit && it->spawn_time == unit->spawn_time) it->state = BOT_HOMING_HOME, it->foe = NULL;
     if ((unit->harvest && (unit->harvest->gold || unit->harvest->lumber)) ||
-        !(wood ? S_HarvestCanLumber(unit) : !S_GoldMineIsOverlay(target) && S_HarvestCanGold(unit))) return false;
+        !(wood ? S_HarvestGathers(unit, RETURN_RESOURCE_LUMBER) :
+        !S_GoldMineIsOverlay(target) && S_HarvestCanGold(unit))) return false;
     G_PublishIssuedImmediateOrder(unit, ORDER_ID_NAMELESS, unit->s.player, "");
     G_EndCurrentOrder(unit);
     return unit_issuetargetorder(unit, wood ? "smart" : "harvest", target);
@@ -369,29 +389,30 @@ static bool G_BotNewWorkerJob(edict_t *unit, edict_t **job) {
 }
 
 /* In 1.29.2 a Peasant or Peon recycled with or without a script takes two guard assignments, each
- * followed by a harvest if the town still has a mine. Leave the script's harvester reservations alone, but the
- * worker is no longer one the AI sent: its next harvest pass assigns it again, a woodcutter back to a tree. */
-static void G_BotRecycleGoldWorker(edict_t *unit) {
-    bot_t *bot = &level.bots[unit->s.player];
-    G_BotListSet(&bot->gatherers, &ARRAY_COUNT(bot->gatherers), unit, false);
+ * followed by a harvest if the town still has a mine, and a Wisp two of a tree (#2139): the orders of a new worker.
+ * Leave the script's harvester reservations alone, but the worker is no longer one the AI sent: its next harvest
+ * pass assigns it again, a woodcutter back to a tree. */
+static void G_BotRecycleWorker(edict_t *unit) {
+    edict_t *job = NULL;
+    G_BotSetGatherer(unit, false);
     if (!G_BotSetGuardRemoved(unit, false)) unit_issueimmediateorder(unit, "stop");
-    G_BotWorkerOrders(unit, G_BotWorkerMine(unit));
+    if (G_BotGoldWorker(unit)) G_BotWorkerOrders(unit, G_BotWorkerMine(unit));
+    else if (G_BotNewWorkerJob(unit, &job)) G_BotWorkerOrders(unit, job);
+    else G_PublishGuardOrders(unit);
 }
 
 /* RemoveGuardPosition: 1.29.2 stopped a computer's new unit on its walk home, near or far, and the AI never gathered
- * it (guard probe s1, s3, s4); a paused one no longer held the gathering back (s10). */
+ * it (guard probe s1, s3, s4); a paused one no longer held the gathering back (s10). It stopped a new Wisp and Ghoul
+ * and a captain's Footmen under way too, and every pass leaves the unit to the script from then on
+ * (g_bot_release.c). Only Peasants, Peons and the units of a computer without a script were remembered (#2139). */
 void G_BotRemoveHome(edict_t *unit) {
-    botCaptain_t const *captain = unit ? G_BotHomeCaptain(unit) : NULL;
-    if (G_BotGoldWorker(unit) || G_BotSpawnGuard(unit)) {
-        G_BotDropHome(unit);
-        if (!G_BotSetGuardRemoved(unit, true)) unit_issueimmediateorder(unit, "stop");
-        return;
-    }
-    if (!captain) return;
-    if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
-        Vector2_distance(&unit->goalentity->s.origin2, &captain->home_widget) <= 1.0f)
-        unit_issueimmediateorder(unit, "stop");
+    gameClient_t const *client = unit && unit->s.player < MAX_PLAYERS ? G_GetPlayerClientByNumber(unit->s.player) : NULL;
+    if (!client || !G_BotUnitAlive(unit) || G_UnitIsStructure(unit) ||
+        (client->jass.controller != BOT_CONTROL_COMPUTER && !level.bots[unit->s.player].vm)) return;
     G_BotDropHome(unit);
+    G_BotLeaveCaptains(unit);
+    G_BotSetGatherer(unit, false);
+    if (!G_BotSetGuardRemoved(unit, true)) unit_issueimmediateorder(unit, "stop");
 }
 
 /* RecycleGuardPosition starts a fresh walk even after arrival. A removed guard skips the first stop.
@@ -399,11 +420,12 @@ void G_BotRemoveHome(edict_t *unit) {
  * event comes alone, since a script's "undefend" on it is refused (#3199). */
 void G_BotRecycleHome(edict_t *unit) {
     if (!G_BotUnitAlive(unit) || G_UnitIsStructure(unit)) return;
-    if (G_BotGoldWorker(unit)) {
-        G_BotRecycleGoldWorker(unit);
+    if (G_UnitIsWorker(unit)) {
+        G_BotRecycleWorker(unit);
         return;
     }
-    if (!G_BotHomeCaptain(unit) || G_UnitIsWorker(unit)) return;
+    G_BotSetGuardRemoved(unit, false);
+    if (!G_BotHomeCaptain(unit)) return;
     if (G_BotDropHome(unit)) unit_issueimmediateorder(unit, "stop");
     if (S_UnitAbilityForOrder(unit, "undefend", true) && !unit_issueimmediateorder(unit, "undefend"))
         G_PublishIssuedImmediateOrder(unit, G_OrderId("undefend"), unit->s.player, "undefend");
@@ -474,11 +496,17 @@ static void G_BotHomeFight(botHoming_t *it, botCaptain_t const *captain) {
     if (captain->home_valid) G_BotGather(it, captain);
 }
 
+static bool G_BotInGatherRange(edict_t const *unit, botCaptain_t const *captain) {
+    return Vector2_distance(&unit->s.origin2, &captain->home) < BOT_GATHER_RANGE;
+}
+
 /* The AI's walk back and gathering, run every frame.
  * Gathering: a gathered unit that has arrived issues 851974 twice; one ordered elsewhere since is done. On the first
- * frame of each game second (1.29.2's tick came at whole seconds + 0.008) every unit not yet gathered and within
- * BOT_GATHER_RANGE of the home gets AImove to it, whatever its order: it overrode a script's move. While one of those
- * units is paused, nobody is gathered (take s22, back s14, guard s9). */
+ * frame of each game second (1.29.2's tick came at whole seconds + 0.008) the units not yet gathered get AImove to the
+ * home, whatever their orders: it overrode a script's move. Nobody does while one of them is hidden or out of
+ * BOT_GATHER_RANGE. Fix (#2139): the others were gathered around a unit that a script had hidden or sent away, and a
+ * paused unit held them back at the home too: in the scenes that rule came from it stood far away (take s22, back s14,
+ * guard s9). A paused unit in range gets the order once it is free. */
 void G_BotGatherHome(bot_t *bot) {
     botCaptain_t const *captain = &bot->captains[BOT_CAPTAIN_DEFENSE];
     uint32_t const aimove = G_OrderId("AImove");
@@ -495,15 +523,17 @@ void G_BotGatherHome(bot_t *bot) {
             G_BotArrived(unit);
             it->state = BOT_HOMING_HOME;
         }
-        held |= it->state == BOT_HOMING_OUT && G_UnitHasFlag(unit, UNIT_FLAG_PAUSED);
+        held |= it->state == BOT_HOMING_OUT &&
+            (G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_HIDDEN) || !G_BotInGatherRange(unit, captain));
         bot->homing[kept++] = *it;
     }
     ARRAY_COUNT(bot->homing) = kept;
     if (level.time % 1000 >= FRAMETIME || !captain->home_valid) return;
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing) {
-        if (held || it->state != BOT_HOMING_OUT ||
-            Vector2_distance(&it->unit->s.origin2, &captain->home) >= BOT_GATHER_RANGE) continue;
-        if (G_BotDefendGather(bot, it, captain)) continue; /* an ally's building is under attack nearby (#1627) */
+        if (it->state != BOT_HOMING_OUT || !G_BotInGatherRange(it->unit, captain) ||
+            G_UnitHasFlag(it->unit, UNIT_FLAG_PAUSED) || G_UnitHasFlag(it->unit, UNIT_FLAG_SCRIPT_HIDDEN)) continue;
+        /* An ally's building is under attack nearby (#1627): its Footmen went one by one, at 3.007 and 4.007 s. */
+        if (G_BotDefendGather(bot, it, captain) || held) continue;
         G_BotGather(it, captain);
         gathered = true;
     }

@@ -45,6 +45,7 @@
 #include "script/jass_item_text.h"
 #include "units/hero_names.h"
 #include "skills/s_skills.h"
+#include "skills/s_cargo_query.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
 #endif
@@ -2881,12 +2882,9 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
         if (ent->mana.max_value > 0.0f) state->flags |= EF_OVERLAY_MANA;
     }
     if (hoverable) {
-        cargo_t const *hold = G_GetCargo(ent);
         /* Who is inside is the owner's alone (#2212), and an empty holder shows no places, even under the pointer. */
-        if (hold && hold->count > 0 && player == ent->s.player) {
-            uint32_t const cargo_capacity = S_CargoCapacity((edict_t *)ent);
-            if (cargo_capacity > 0) state->stats[ENT_CARGO] = EntityCargoPack(hold->count, cargo_capacity);
-        }
+        uint32_t const seats = player == ent->s.player ? S_CargoSeatsTaken(ent) : 0;
+        if (seats) state->stats[ENT_CARGO] = EntityCargoPack(seats, S_CargoCapacity((edict_t *)ent));
         UI_PublishHoverLabel(player, ent, state);
         /* Retail's world hover shows only the health bar, never mana. An invulnerable building has none; an invulnerable
          * unit keeps it, with Avul or by SetUnitInvulnerable (#3011): ours hid both. */

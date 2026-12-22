@@ -678,6 +678,7 @@ void UI_ShowGameMenuSave(edict_t *ent) {
     MenuWriteSavePanel(ent, MENU_SAVE_PANEL_SAVE);
 }
 
+/* False when the authored in-game Load panel cannot be written. */
 bool UI_ShowGameMenuLoad(edict_t *ent) {
     return MenuWriteSavePanel(ent, MENU_SAVE_PANEL_LOAD);
 }

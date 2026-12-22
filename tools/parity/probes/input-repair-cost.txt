@@ -1,0 +1,12 @@
+# The script of input-repair-cost.j at 1024x768: R and a click on the damaged Farm, the message half a second later.
+wait 2
+move 500 150; console s1; wait 1; shot 01-card; key r; wait 0.3; shot 01-target; click 512 300; wait 0.5; shot 01-gold0-lumber0; wait 3
+move 500 150; console s2; wait 1; key r; wait 0.3; click 512 300; wait 0.5; shot 02-gold500-lumber0; wait 3
+move 500 150; console s3; wait 1; key r; wait 0.3; click 512 300; wait 0.5; shot 03-gold0-lumber500; wait 3
+move 500 150; console s4; wait 1; key r; wait 0.3; click 512 300; wait 0.5; shot 04-gold500-lumber500; wait 3
+move 500 150; console s5; wait 1; rclick 512 300; wait 0.5; shot 05-right-click; wait 3
+move 500 150; console s6; wait 1; key r; wait 0.3; click 512 300; wait 0.5; shot 06-two; wait 3
+move 500 150; console s7; wait 1; key r; wait 0.3; click 512 300; wait 2.7; shot 07-broke; wait 1; shot 07-later; wait 1
+move 500 150; console s8; wait 1; key r; wait 0.3; click 512 300; wait 0.5; shot 08-undamaged; wait 3
+move 500 150; console s9; wait 1; key r; wait 0.3; click 512 300; wait 0.5; shot 09-tank; wait 3
+move 500 150; console s10; wait 1; key r; wait 0.3; click 512 300; wait 0.5; shot 10-gold1-lumber1; wait 3; shot 10-later

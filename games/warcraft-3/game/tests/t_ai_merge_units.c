@@ -225,8 +225,8 @@ TEST(wc3_ai_merge, leaves_a_departed_wave_and_fighting_units_alone) {
     level.bots[MU_BOT].captains[BOT_CAPTAIN_ATTACK].state = BOT_CAPTAIN_ACTIVE;
     T_ASSERT(!mu_merge(1));
     T_EQ(mu_orders(), 0);
-    /* The same two units while the wave is still forming at home may mount. */
-    level.bots[MU_BOT].captains[BOT_CAPTAIN_ATTACK].state = BOT_CAPTAIN_FORMING;
+    /* The same two units while the captain is still at rest at home may mount. */
+    level.bots[MU_BOT].captains[BOT_CAPTAIN_ATTACK].state = BOT_CAPTAIN_IDLE;
     enemy = mu_unit(MU_RIDE, 900, 0, NULL);
     enemy->s.player = 1;
     hipp->combatentity = enemy;

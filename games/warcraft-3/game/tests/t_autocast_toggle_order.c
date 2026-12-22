@@ -5,12 +5,13 @@
  * and 0 as soon as IssueImmediateOrder returned, for an idle Priest, one fighting a unit it took on itself, one walking
  * under Move and one under an Attack order. The walking one stopped where it was and the ordered attacker stopped
  * attacking, its enemy beside it, as after Defend (#1521); the one fighting on its own went on. The engine kept the
- * order as the current one until the unit next stood, and walked and attacked on. */
+ * order as the current one until the unit next stood, and walked and attacked on.
+ * An arrow's on or off order does the same (#3323): four Destroyers given "unflamingattack" and a Dark Ranger given
+ * "blackarrowon" in those four states (arrow-current-order.j). Ours left the arrows out, so they walked and fought on. */
 
 #include "test.h"
 #include "../skills/s_skills.h"
 
-#define ATO_SLOW MAKEFOURCC('A', 's', 'l', 'o')
 #define ATO_LIFE 5000.0f // hit points; nothing dies while a test runs
 #define ATO_FRAMES 10 // frames; 1 s, several swings' worth of walking or fighting
 
@@ -22,16 +23,34 @@ void CM_ProcessPathJobs(uint32_t work_budget);
 slkTestData_t *parse_slk_string(char const *text);
 void free_slk_rows(slkTestData_t *rows);
 
-/* Slow as 1.29.2's AbilityData has it, with the profile's on and off orders. */
+/* Slow and Searing Arrows as 1.29.2's AbilityData has them, with the profiles' on and off orders. */
 static char const ato_abilities[] =
-    "ID;PWXL;N;E\nB;X4;Y2;D0\n"
+    "ID;PWXL;N;E\nB;X4;Y3;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"levels\"\nC;X4;K\"targs1\"\n"
     "C;X1;Y2;K\"Aslo\"\nC;X2;K\"Aslo\"\nC;X3;K1\nC;X4;K\"air,ground,enemy,organic\"\n"
+    "C;X1;Y3;K\"AHfa\"\nC;X2;K\"AHfa\"\nC;X3;K1\nC;X4;K\"air,ground,enemy,neutral\"\n"
     "E\n";
-static char const ato_profile[] = "[Aslo]\nOrder=slow\nOrderon=slowon\nOrderoff=slowoff\n";
-static UnitAbilities_t const ato_sorc = { .abilList = "Aslo" };
+static char const ato_profile[] =
+    "[Aslo]\nOrder=slow\nOrderon=slowon\nOrderoff=slowoff\n"
+    "[AHfa]\nOrder=flamingarrows\nUnorder=unflamingarrows\n";
 
-typedef struct { slkTestData_t *rows, *old; } atoFix_t;
+/* The unit's one ability, on from birth, and the order that turns it off. */
+typedef struct {
+    uint32_t code;
+    cstring_t off;
+    UnitAbilities_t list;
+} atoCase_t;
+
+static atoCase_t const ato_cases[] = {
+    { MAKEFOURCC('A', 's', 'l', 'o'), "slowoff", { .abilList = "Aslo" } },
+    { MAKEFOURCC('A', 'H', 'f', 'a'), "unflamingarrows", { .abilList = "AHfa" } },
+};
+
+typedef struct {
+    slkTestData_t *rows, *old;
+    atoCase_t const *kind;
+    edict_t *unit, *foe;
+} atoFix_t;
 
 /* A live unit of `player` on the ordinary thinker with a melee attack. */
 static edict_t *ato_unit(float x, float y, uint32_t player) {
@@ -47,21 +66,20 @@ static edict_t *ato_unit(float x, float y, uint32_t player) {
     return unit;
 }
 
-/* Player 0's Sorceress-like unit with Slow's autocast on from birth, and a paused enemy 100 east of it. */
-static edict_t *ato_begin(atoFix_t *fix, edict_t **foe) {
-    edict_t *unit;
+/* Player 0's unit with `kind`'s autocast on from birth, and a paused enemy 100 east of it. */
+static void ato_begin(atoFix_t *fix, atoCase_t const *kind) {
     reset_entities(); setup_test_world(); level.time = 1000;
     FOR_LOOP(i, 2) ((mapInfo_t *)level.mapinfo)->players[i].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     fix->rows = parse_slk_string(ato_abilities);
     fix->old = G_SetSLKRows("AbilityData", fix->rows);
     T_ASSERT(G_TestPushAbilityConfig(ato_profile));
-    unit = ato_unit(0, 0, 0);
-    unit->data.UnitAbilities = &ato_sorc;
-    T_ASSERT(G_SetUnitAutocast(unit, ATO_SLOW, true));
-    *foe = ato_unit(100, 0, 1);
-    G_PauseUnit(*foe, true);
-    return unit;
+    fix->kind = kind;
+    fix->unit = ato_unit(0, 0, 0);
+    fix->unit->data.UnitAbilities = &kind->list;
+    T_ASSERT(G_SetUnitAutocast(fix->unit, kind->code, true));
+    fix->foe = ato_unit(100, 0, 1);
+    G_PauseUnit(fix->foe, true);
 }
 
 static void ato_end(atoFix_t *fix) {
@@ -78,65 +96,73 @@ static void ato_run(uint32_t frames) {
     }
 }
 
-/* slowoff as a script gives it: the order and its events, then what GetUnitCurrentOrder reads after. */
-static uint32_t ato_slowoff(edict_t *unit) {
-    uint32_t const id = G_StringOrderId("slowoff");
-    T_ASSERT(G_IssueImmediateOrderById(unit, id));
-    T_EQ(G_GetCurrentOrderId(unit), id); /* what its own event reads */
+/* The off order as a script gives it: the order and its events, then what GetUnitCurrentOrder reads after. */
+static uint32_t ato_off(atoFix_t const *fix) {
+    uint32_t const id = G_StringOrderId(fix->kind->off);
+    T_ASSERT(G_IssueImmediateOrderById(fix->unit, id));
+    T_EQ(G_GetCurrentOrderId(fix->unit), id); /* what its own event reads */
     G_RunEvents(); /* the frame's pass; a script's own IssueImmediateOrder runs them before it returns */
-    return G_GetCurrentOrderId(unit);
+    return G_GetCurrentOrderId(fix->unit);
 }
 
 /* p1: idle. */
 TEST(wc3_autocast_toggle_order, an_idle_unit_reads_no_order_after_it) {
-    atoFix_t fix;
-    edict_t *foe, *unit = ato_begin(&fix, &foe);
-    T_ASSERT(foe != NULL && !G_GetCurrentOrderId(unit));
-    T_EQ(ato_slowoff(unit), 0);
-    T_ASSERT(!G_UnitAutocastIsOn(unit, ATO_SLOW));
-    ato_end(&fix);
+    FOR_LOOP(i, sizeof(ato_cases) / sizeof(*ato_cases)) {
+        atoFix_t fix;
+        ato_begin(&fix, ato_cases + i);
+        T_ASSERT(fix.foe != NULL && !G_GetCurrentOrderId(fix.unit));
+        T_EQ(ato_off(&fix), 0);
+        T_ASSERT(!G_UnitAutocastIsOn(fix.unit, fix.kind->code));
+        ato_end(&fix);
+    }
 }
 
 /* p3: a unit walking under Move stops where it is. */
 TEST(wc3_autocast_toggle_order, a_walking_unit_stops) {
-    atoFix_t fix;
-    edict_t *foe, *unit = ato_begin(&fix, &foe);
-    vec2_t const far = { 0, 1200 };
-    T_ASSERT(G_IssueUnitPointOrder(unit, "move", &far, false, 0, 0.0f));
-    ato_run(3);
-    T_EQ(ato_slowoff(unit), 0);
-    vec2_t const at = unit->s.origin2;
-    ato_run(ATO_FRAMES);
-    T_FEQ(Vector2_distance(&unit->s.origin2, &at), 0.0f, 1.0f);
-    ato_end(&fix);
+    FOR_LOOP(i, sizeof(ato_cases) / sizeof(*ato_cases)) {
+        atoFix_t fix;
+        vec2_t const far = { 0, 1200 };
+        ato_begin(&fix, ato_cases + i);
+        T_ASSERT(G_IssueUnitPointOrder(fix.unit, "move", &far, false, 0, 0.0f));
+        ato_run(3);
+        T_EQ(ato_off(&fix), 0);
+        vec2_t const at = fix.unit->s.origin2;
+        ato_run(ATO_FRAMES);
+        T_FEQ(Vector2_distance(&fix.unit->s.origin2, &at), 0.0f, 1.0f);
+        ato_end(&fix);
+    }
 }
 
 /* p4: a unit attacking under an Attack order stops attacking and takes on nobody, its enemy beside it. */
 TEST(wc3_autocast_toggle_order, an_ordered_attacker_stops_and_holds) {
-    atoFix_t fix;
-    edict_t *foe, *unit = ato_begin(&fix, &foe);
-    T_ASSERT(G_IssueUnitTargetOrder(unit, "attack", foe, false, 0));
-    ato_run(3);
-    T_ASSERT(S_UnitAttackTarget(unit) == foe);
-    T_EQ(ato_slowoff(unit), 0);
-    float const life = foe->health.value;
-    ato_run(ATO_FRAMES);
-    T_ASSERT(S_UnitAttackTarget(unit) == NULL);
-    T_ASSERT(foe->health.value >= life); /* no hit since; it regenerates */
-    ato_end(&fix);
+    FOR_LOOP(i, sizeof(ato_cases) / sizeof(*ato_cases)) {
+        atoFix_t fix;
+        ato_begin(&fix, ato_cases + i);
+        T_ASSERT(G_IssueUnitTargetOrder(fix.unit, "attack", fix.foe, false, 0));
+        ato_run(3);
+        T_ASSERT(S_UnitAttackTarget(fix.unit) == fix.foe);
+        T_EQ(ato_off(&fix), 0);
+        float const life = fix.foe->health.value;
+        ato_run(ATO_FRAMES);
+        T_ASSERT(S_UnitAttackTarget(fix.unit) == NULL);
+        T_ASSERT(fix.foe->health.value >= life); /* no hit since; it regenerates */
+        ato_end(&fix);
+    }
 }
 
 /* p2: a unit fighting an enemy it took on itself goes on fighting. */
 TEST(wc3_autocast_toggle_order, a_unit_in_its_own_fight_fights_on) {
-    atoFix_t fix;
-    edict_t *foe, *unit = ato_begin(&fix, &foe);
-    unit->runtime.acquisition_range = 600.0f;
-    G_UnitAcquire(unit);
-    T_ASSERT(S_UnitAttackTarget(unit) == foe);
-    T_EQ(ato_slowoff(unit), 0);
-    ato_run(ATO_FRAMES);
-    T_ASSERT(S_UnitAttackTarget(unit) == foe);
-    ato_end(&fix);
+    FOR_LOOP(i, sizeof(ato_cases) / sizeof(*ato_cases)) {
+        atoFix_t fix;
+        ato_begin(&fix, ato_cases + i);
+        fix.unit->runtime.acquisition_range = 600.0f;
+        G_UnitAcquire(fix.unit);
+        T_ASSERT(S_UnitAttackTarget(fix.unit) == fix.foe);
+        T_EQ(ato_off(&fix), 0);
+        ato_run(ATO_FRAMES);
+        T_ASSERT(S_UnitAttackTarget(fix.unit) == fix.foe);
+        ato_end(&fix);
+    }
 }
 
 #endif

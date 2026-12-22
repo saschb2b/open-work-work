@@ -254,6 +254,32 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 321 (browser 181) keeps `buildwork_t.gold_wait` and `lumber_wait`, the seconds to a repair's next payment, where
+it kept what the repair owed ([payment](building-construction/repair-orders.md#payment), #3322).
+Regression: `wc3_repair_cost.a_save_keeps_the_time_to_the_next_payment`.
+
+Version 320 (browser 180) saves the place, pace and target of a computer's attack captain, whether its group is full or
+has new members to order, whether it has been out yet and whether it has an enemy in reach
+([the captain's walk](player-ai-captain-walk.md), #2139).
+Regression: `wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`.
+
+Version 319 (browser 179) keeps the ability and the buff of a running Divine Shield in its thinker's `class_id` and
+`damage` ([a spell that is still on](command-card-layout.md#a-spell-that-is-still-on), #3315).
+Regression: `wc3_spell_running.a_save_keeps_a_divine_shield_held`.
+
+Version 318 (browser 178) adds `cargo_t.muted`, an Orc Burrow that lost its attack
+([seats and the attack](orc-burrows.md#seats-and-the-attack), #3311).
+Regression: `wc3_burrow_seats.a_save_keeps_a_burrow_disarmed`.
+
+Version 317 (browser 177) registers `cargo_leave_think`, a unit on its way out of a hold with the time it is due
+([unload](transport-script-orders.md#unload), #3286).
+Regression: `wc3_hold_unload_order.a_save_keeps_the_units_on_their_way_out`.
+
+Version 316 (browser 176) saves what a spell without a target still holds: a takeoff's hold (`CAST_RISE` in
+`channel_t.phase`), the cast of a burning [Mana Flare](mana-flare.md#its-order), and a `stop` that waits for a hold, a
+queued Stop entry with its `order_id` set (#3293).
+Regression: `wc3_spell_end_moments.a_save_keeps_a_takeoffs_hold_and_a_flares_order`.
+
 Version 315 (browser 175) saves the attack rate a running cooldown was set for (`unitState_t.attack_rate`), so a change
 of that rate still finds its old value after a load ([a swing under way](attack-swing-rate.md#a-rate-that-changes-during-a-swing))
 (#3280). Regression: `wc3_save.field_attack_rate_round_trip`.

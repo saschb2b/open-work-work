@@ -314,6 +314,7 @@ void UI_AddCommandButtonExtended(cstring_t code, bool research, uint32_t level);
 
 /* Info panel (hud_infopanel.c) */
 void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer);
+void HUD_UnitClassLine(edict_t const *ent, string_t out, uint32_t size); /* hud_class_line.c: under a unit's name */
 uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool show_queue_slots);
 void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer);
 void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count);
@@ -368,16 +369,6 @@ struct optionsRow_s; /* common/video_options.h */
 void UI_SetGameMenuOptionsRow(frameDef_t *label, frameDef_t *popup, struct optionsRow_s const *row);
 frameDef_t *UI_GameMenuCopiedPanel(EscMenuOptionsPanel_t *options, cstring_t name); /* hud_menu_video.c */
 void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
-void UI_ShowGameMenuOptionsGameplay(edict_t *ent);
-void UI_ShowGameMenuOptionsVideo(edict_t *ent, bool hdr);
-void UI_ShowGameMenuOptionsGraphics(edict_t *ent);
-void UI_ShowGameMenuOptionsInterface(edict_t *ent);
-void UI_ShowGameMenuOptionsSound(edict_t *ent);
-void UI_ShowGameMenuEndGame(edict_t *ent);
-void UI_ShowGameMenuConfirmExit(edict_t *ent);
-void UI_ShowGameMenuOptions(edict_t *ent);
-void UI_ShowGameMenuSave(edict_t *ent);
-bool UI_ShowGameMenuLoad(edict_t *ent); /* false when the authored in-game Load panel cannot be written */
 
 /* Game result dialog (hud_game_result.c) */
 void UI_ShowGameResult(edict_t *ent, uint32_t result);

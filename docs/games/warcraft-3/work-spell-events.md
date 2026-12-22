@@ -66,7 +66,9 @@ repeated order. The buttons give every selected Burrow the order, so they raise 
 - `workCast_t` is the begun work: the ability, its target by edict number and spawn time, and its point. The record is
   freed when the work ends and is saved (version 313).
 - `S_WorkCastBegin` publishes the first three events and runs their triggers before the work is done, so it answers
-  false when one of them stopped the unit.
+  false when one of them stopped the unit. Each event's triggers run before the next is raised, so an order given at
+  CHANNEL is heard before CAST. That order is measured for items ([an item without a
+  target](script-item-use.md#an-item-without-a-target), which begins one inside its call), not for work.
 - `S_WorkCastFinish` ends work that is done. It runs its triggers while the order is current and answers false when one of
   them gave the unit something else to do.
 - `S_TakeChannelEnd` also takes begun work, so a stop, a move, an attack order at a point and a death raise its ENDCAST
@@ -85,7 +87,6 @@ repeated order. The buttons give every selected Burrow the order, so they raise 
   ([#3274](https://github.com/saschb2b/open-work-work/issues/3274)).
 - An order other than stop, smart, move, attack at a point or repair. Its ENDCAST comes first, but
   `GetUnitCurrentOrder` in that trigger already reads the new order.
-- `GetUnitCurrentOrder` of a called Peon in its `stop` event reads that stop in 1.29.2, `board` here.
 - When the Burrow dies, 1.29.2 raises a second `board` target order for each Peon on its way, before the ENDCAST. When it
   is removed, each gets a `board` order at a point 0.5 s later. Ours raises neither.
 

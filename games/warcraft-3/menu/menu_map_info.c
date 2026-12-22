@@ -55,6 +55,22 @@ void UI_ShowMapInfoAuth(MapInfoPane_t const *pane, bool shown) {
         UI_CentreMapInfoName(pane);
 }
 
+/* A line of the pane's small text in the middle of the preview's box, for the screen to say why it is empty: an empty
+ * box says nothing, and a compact pane has no description to say it in. Made once per pane, as its child `name`. */
+frameDef_t *UI_MapPreviewNote(MapInfoPane_t const *pane, cstring_t name) {
+    frameDef_t *note = UI_FindChildFrame(pane->MapInfoPane, name);
+    if (note || !pane->MapDescValue || !pane->MinimapImageBackdrop ||
+        !(note = UI_CloneFrameTree(pane->MapDescValue, pane->MapInfoPane)))
+        return note;
+    snprintf(note->Name, sizeof(note->Name), "%s", name);
+    note->Font.Justification.Horizontal = FONT_JUSTIFYCENTER, note->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
+    note->AnyPointsSet = false; /* the description's anchors came with the clone: below its label, to the bottom */
+    UI_SetSize(note, pane->MinimapImage ? pane->MinimapImage->Width : 0.13125f, 0.0f);
+    UI_SetPoint(note, FRAMEPOINT_CENTER, pane->MinimapImageBackdrop, FRAMEPOINT_CENTER, 0.0f, 0.0f);
+    UI_SetHidden(note, false);
+    return note;
+}
+
 /* Retail MapInfoPane.fdf leaves these anchors to the native pane. The full pane follows retail 1.29.2's Custom Game
  * (Skirmish.fdf container, 0.234375 x 0.2875), measured from its 2560x1440 capture: the player icon and the name are
  * one row centred 0.0117 below the top, the authored 0.13125 preview starts 0.0327 below the top, the metadata rows

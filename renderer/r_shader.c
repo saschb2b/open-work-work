@@ -173,7 +173,7 @@ const shader_desc_t sd_shadow_splat = {
 };
 #undef SHADER_TYPE
 
-/* --- commandbutton: edge glow controlled by u_activeGlow ---------------- */
+/* --- commandbutton: clockwise cooldown shade by u_radialShade ----------- */
 #define SHADER_TYPE spriteState_t
 const shader_desc_t sd_commandbutton = {
     .Name = "commandbutton",
@@ -181,7 +181,6 @@ const shader_desc_t sd_commandbutton = {
         UNIFORM(viewProjection, UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(model,          UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(texture,        UT_SAMPLER_2D, PRECISION_LOW),
-        UNIFORM(activeGlow,     UT_FLOAT,      PRECISION_LOW),
         UNIFORM(radialShade,    UT_FLOAT,      PRECISION_LOW),
     },
     .Attributes = {
@@ -202,9 +201,6 @@ const shader_desc_t sd_commandbutton = {
     .FragmentBody =
         "vec4 frag() {\n"
         "  vec4 col = texture(u_texture, v_texcoord) * v_color;\n"
-        "  float glow = max(abs(v_texcoord.x - 0.5), abs(v_texcoord.y - 0.5));\n"
-        "  glow = smoothstep(0.33, 0.5, glow) * 0.75 * u_activeGlow;\n"
-        "  col.rgb = mix(col.rgb, vec3(0.5, 1.0, 0.5), glow);\n"
         "  vec2 radial = v_texcoord - vec2(0.5);\n"
         "  float angle = atan(radial.x, -radial.y) / 6.28318530718;\n"
         "  angle = angle < 0.0 ? angle + 1.0 : angle;\n"

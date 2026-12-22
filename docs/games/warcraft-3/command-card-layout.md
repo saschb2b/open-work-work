@@ -182,11 +182,141 @@ unit types, retail 1.29.2 iterates previously registered unit types in first-reg
 eliminates the Tower Wars Summoning Shrine bug (`#2815`) where `nhar` (`1,0`) jumped ahead of earlier creeps that omit
 `Buttonpos`.
 
+## The lit button
+
+In 1.29.2 the green frame lies round the button of what the unit does now, and round no other. Measured 5 s after each
+order with `tools/parity/probes/input-lit-buttons.j`:
+
+| The unit | Framed |
+|---|---|
+| Stands and can move | Stop |
+| Walks by `move` or `smart`, patrols, attack-moves | Move, Patrol, Attack |
+| Fights a creep without an order (current order 0) | Attack |
+| Holds its position (current order 0) | Hold Position |
+| Hides (current order 0) | Hide |
+| Archmage on the way to a Blizzard, or channelling it | Blizzard |
+| Peasant that builds a Farm (current order `repair`) | Repair |
+| Peasant on the way to a Gold Mine and inside it (current order `harvest`, `input-mine-select.j`) | Gather |
+| Faerie Dragon with Mana Flare, its order still `manaflareon` | Mana Flare, while Stop is dark and plain |
+| The same after a `stop`, the flare still on | Stop, dark as it is |
+
+What is only switched on has no frame. It shows its `Un` art, plain:
+
+- a form's way back: Unburrow, Night Elf Form from Storm Crow, the Tinker's Robo-Goblin button, a rooted Ancient's
+  Uproot, the Militia's Back to Work
+- a switch: Defend, Mana Shield, Immolation
+- an autocast: Heal, Repair and Phase Shift have the moving yellow border alone
+
+A unit without Move on its card has Stop plain, though it cancels an attack there: the Guard, Cannon and Arcane Tower, the
+Watch Tower, Spirit and Nerubian Tower, a rooted Ancient Protector and an Orc Burrow (`tools/parity/probes/input-cards.j`,
+types `hgtw`, `hctw`, `hatw`, `owtw`, `uzg1`, `uzg2`, `etrp`, and `input-hold-panel.j`,
+[#3307](https://github.com/saschb2b/open-work-work/issues/3307)).
+
+While Mana Flare is on, the rest of the card is dark, a passive's picture (Spell Immunity) included.
+
+Ours framed whatever was switched on, and Move or Stop for the Archmage
+([#3310](https://github.com/saschb2b/open-work-work/issues/3310)). `G_LightCommandButton`
+(`games/warcraft-3/game/hud/card_lit.c`) now sets `engaged` by the unit's current order, and `toggled` keeps the `Un` art
+apart from it. Move, Attack, Patrol and Repair run by moves of their own, which name their ability in
+`entityState_t.ability`. The client frames those itself ([how](building-construction/command-button-highlight.md)). A gold
+trip runs by moves of the mine's ability, so Gather gets its frame from the order `harvest`. A new
+order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
+`wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
+
+Not measured: two abilities of one unit that share an order, and an item that is walked to its target. Ours frames the
+ability asked first, and Move.
+
+### The look of the frame
+
+The frame is the skin's `CommandButtonActiveHighlight` (`war3skins.txt`, in ROC and TFT the same
+`UI\Widgets\Console\Human\CommandButton\human-activebutton.blp` for every race): 64×64, a green rim that is black in the
+middle and opaque throughout. 1.29.2 adds it, once and without a pulse, over the whole icon. Taking the Stop and the Move
+button lit and plain from two captures at 1024×768, plain plus texture gives the lit button to 1.7 and 1.4 of 255 levels
+on average ([#3316](https://github.com/saschb2b/open-work-work/issues/3316)). So the icon's own white border shines
+through. On a darkened button the frame keeps its full light. A cooldown's sweep darkens both to 0.4 (Mana Flare, stage 14
+of the probe).
+
+`UI_WriteCommandButtonFrame` names the picture in the button's second image (`uiFrame_t.tex.index2`), and the client adds
+it while the button is lit (`SCR_DrawCommandButtonArt`), on the card and in the gamepad's radial menu. A map's
+`war3mapSkin.txt` can replace it, and a skin without the key has no frame. Before, an effect of the button's shader drew a
+flat, pale green that covered the border. Tests: `wc3_lit_button_frame.*` and
+`client_layout.command_glow_requires_the_current_action`.
+
+## A spell that is still on
+
+1.29.2 refuses some spells while the caster's last cast of them is still on, whatever their cooldown says, and darkens
+the button for as long. A cooldown that runs meanwhile sweeps over the dark button. Measured 5 s after each cast, with the
+cooldown reset at 2 s and the same order given again at 7 s (`tools/parity/probes/input-own-buff.j`):
+
+| Spell | Button while it is on | The order again |
+|---|---|---|
+| Wind Walk (`AOwk`, `ANwk`) | dark | refused |
+| Divine Shield (`AHds`, `ACds`) | dark | refused |
+| Avatar (`AHav`, Garithos's `ANav`) | dark | refused |
+| Chemical Rage (`ANcr`) | dark | refused |
+| Berserk, Roar, Mirror Image, Metamorphosis, Locust Swarm | bright | taken |
+
+What holds the spell is the ability that cast it, and it holds until the effect is gone
+(`tools/parity/probes/own-buff-recast.j`):
+
+| Case | 1.29.2 |
+|---|---|
+| The buff ends by a script, an attack out of Wind Walk, or death | free at once |
+| `BHds` is taken away by a script | the Paladin can be hurt at once |
+| Chemical Rage runs out | refused 0.3 s after `BNcr` ended, taken at 0.7 s, once the Alchemist has turned back |
+| A Potion of Divinity's shield is on | the Paladin's own Divine Shield is bright and taken |
+| His own shield is on, then the potion renews `BHds` | his own stays refused past its 15 s, until `BHds` is gone |
+| The potion has charges left and its shield is on | the potion is refused |
+| `AHds` and `ACds` on one unit, both cast | both refused |
+| `AOwk`'s Wind Walk is on, then `ANwk` is cast | `ANwk` takes its place and `AOwk` is free |
+
+Ours kept the buttons bright and refused only Wind Walk, Avatar and Chemical Rage
+([#3315](https://github.com/saschb2b/open-work-work/issues/3315)). A second Divine Shield in the first one left the unit
+invulnerable for good. The ability now answers `A_SPELL_RUNNING`, which its `A_VALIDATE` asks too, and
+`G_DarkenRunningSpells` (`games/warcraft-3/game/hud/card_lit.c`) disables the button of whatever answers yes. Its start and
+its end redraw the card. A Divine Shield's thinker holds the ability in `class_id` and the buff in `damage`, and ends with
+that buff. Garithos's Avatar did nothing in ours; it is `CAbilityAvatar` like the Mountain King's, with its 500 life. The
+tests are `wc3_spell_running.*`.
+
+Not measured: the inventory icon of an item that is held this way (ours stays bright), and a script that takes `BNcr`
+away. 1.29.2 has the Alchemist back in his own form 0.7 s later, ours leaves him in the rage's.
+
+## The button of a form
+
+A unit in its other form keeps the ability's button in 1.29.2. Measured with
+`tools/parity/probes/input-form-buttons.j`, both for a unit that was ordered into the form and for one made in it:
+
+| The form | Its button | A click orders |
+|---|---|---|
+| Bear | Night Elf Form (`Unart`, `Untip`) | `unbearform` |
+| Stone Form Gargoyle | Gargoyle Form | `unstoneform` |
+| Storm Crow, Medivh's too | Night Elf Form, Human Form | `unravenform` |
+| Spirit Walker in the flesh | Ethereal Form | `uncorporealform`, as both forms hold `Acpf` |
+| Ethereal Spirit Walker | Corporeal Form | `corporealform` |
+| Demon Hunter's demon form | the same button, cooling down | nothing: "Spell is not ready yet." |
+| Alchemist in Chemical Rage | the same button, cooling down | nothing |
+| Destroyer | none, though its row names `Aave` | |
+
+The click orders every selected unit of the lead's type, each with its own event and its own mana. When none can, the
+player reads why: "Not enough mana." for a bear and a crow, "Spell is not ready yet." for a Gargoyle that has just left
+its stone form. The way back costs its mana (25 and 50) and its icon turns blue without it, while a switch that is on
+(Immolation) goes off for nothing. The Tinker's Robo-Goblin is not measured.
+
+Ours hid the button of every form of Metamorphosis' procedure, so a player's bear could not turn back
+([#3313](https://github.com/saschb2b/open-work-work/issues/3313)). `G_OneWayFormTaken`
+(`games/warcraft-3/game/hud/hud_unit.c`) now hides Destroyer Form alone. `S_FormCommand`
+(`games/warcraft-3/game/skills/s_order_spells.c`) is the click of all these forms but Metamorphosis and Chemical Rage,
+and of a statue's Destroyer Form, which turns every selected statue
+([#3323](https://github.com/saschb2b/open-work-work/issues/3323)). The
+tests are `wc3_form_buttons.*` and `wc3_spell_end_moments.a_forms_button_gives_its_order`. A demon form shows the skills
+the Demon Hunter learned and no other ([its skills](unit-stat-modifiers.md#a-hero-keeps-its-skills-in-its-form)).
+
 ## Naval transports
 
 An empty Orc Transport Ship (`obot`) shows Load (`Slo3`) at 0,2. Its naval Unload command (`Sdro`) appears at
 1,2 as soon as the first passenger boards and disappears when the last one leaves. At ten passengers
-Load disappears until a seat opens. Boarding and unloading invalidate the card without a new selection.
+Load disappears until a seat opens, [as on every holder](hold-panel.md#buttons-on-the-card). Boarding and unloading
+invalidate the card without a new selection.
 
 On Lost Temple, keep the ship selected and issue `load` on a new friendly Grunt 90 units away every
 two seconds. Check `IsUnitLoaded` before issuing the next order. Of eleven attempts, TFT 1.29.2 took ten.
@@ -202,10 +332,8 @@ ship has no persistent bar. Hovering the enemy shows life but no occupancy, and 
 segments for owned entities between hovers using the same layout as the hover and held health bars.
 Run `tools/oww.py test core 'client_layout.occupied*'` and `tools/oww.py test wc3-engine 'wc3_ship*'`.
 
-At 1024×768 the retail sockets start near (397,649) and repeat every 49×58 pixels in five columns.
-The old single row put passengers seven and eight behind the inventory. The owner's panel tracks health
-bytes per view because hidden passengers have no world snapshots. The empty ship uses `MechanicalClass`
-from `Units/UnitGlobalStrings.txt`. Run `tools/oww.py test wc3-engine 'wc3_ship_panel.*'`.
+The panel of a loaded ship is that of [every hold](hold-panel.md). The empty ship uses `MechanicalClass` from
+`Units/UnitGlobalStrings.txt`.
 
 ## Not covered
 

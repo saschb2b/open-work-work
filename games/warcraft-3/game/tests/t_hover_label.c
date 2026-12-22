@@ -327,6 +327,7 @@ TEST(wc3_hover_label, cargo_shows_to_the_owner_of_a_loaded_holder) {
     edict_t *burrow = hol_building(MAKEFOURCC('o','t','r','b'), HOL_OWNER, &hol_plain);
     burrow->data.UnitAbilities = &abilities;
     G_AttachComponent(burrow, &cargo.component, COMPONENT_CARGO);
+    FOR_LOOP(i, 2) cargo.units[i] = alloc_test_unit(MAKEFOURCC('o','p','e','o'), 0.0f, 0.0f);
     FOR_LOOP(count, 3) {
         cargo.count = count;
         FOR_LOOP(viewer, HOL_ENEMY + 1) {

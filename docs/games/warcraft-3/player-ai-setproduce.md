@@ -37,6 +37,7 @@ python3 tools/oww.py parity produce-buildings --ensure --timeout 400 --import $I
 | Farm, Barracks and Altar at once, five idle Peasants | true, false, false | one order at a time |
 | Two Farms, three idle Peasants | false ×3 | never both at once; the first two asks order one each |
 | Farm, a Peasant on a move order, or none | false ×3 | nobody is sent |
+| Farm, a Peasant patrolling, attacking a point, hidden or released | false | nobody is sent ([units a script takes](player-ai-released-units.md)) |
 | Arcane Sanctum without its requirement | false ×3 | a building never waits |
 | Keep, idle hall | true, false, false | the upgrade started |
 | Keep, hall training, or no gold | false ×3 | a building never waits |
@@ -184,7 +185,7 @@ probe's 240 s are up (a shorter run writes nothing). Its s1 times start about 10
 - `G_BotRequestWaits` (`games/warcraft-3/game/ai/g_bot_trainer.c`): never for a building. For a type the player owns a
   dead Hero of, while he is not being revived. Otherwise while one finished producer of the town that trains the type
   has nothing in training and is not upgrading, whatever its train command lacks.
-- `G_BotBuilder` (`g_bot.c`) passes over a worker on a move order, as 1.29.2 does.
+- `G_BotBuilder` (`g_bot.c`) passes over a worker the script has in hand (`G_BotWorkerBusy`), as 1.29.2 does.
 - `G_BotProduce` answers how many of `qty` started; the engine's own caller (`G_BotFillGuardPosts`) spends a guard
   post's replacement only on a unit that entered a queue. A trainee goes only into an **idle** producer of the town
   (no unit training, empty queue, train command AVAILABLE), the one nearest the town hall first, so a request
@@ -205,7 +206,7 @@ probe's 240 s are up (a shorter run writes nothing). Its s1 times start about 10
 - `python3 tools/oww.py test wc3-engine 'wc3_ai_setproduce.*'` (`games/warcraft-3/game/tests/t_ai_setproduce.c`,
   scripts `Scripts/test_set_produce_waiting.ai`, `test_set_produce_builders.ai` and `test_set_produce_answers.ai`, which
   asks one native per waiting AI command and fails on the wrong answer): the rows above for units, Heroes and
-  buildings, the worker on a move order, and what each request costs.
+  buildings, the worker on a script's order or released, and what each request costs.
 - `python3 tools/oww.py test wc3-engine 'wc3_bot_train_idle.*'` (`games/warcraft-3/game/tests/t_bot_train_idle.c`,
   script `Scripts/test_set_produce_busy.ai`): one unit per idle producer; two Footmen asked of one Barracks start
   one and answer false, a second ask answers false; a training Barracks out of food is still busy, an idle one out

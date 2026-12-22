@@ -316,7 +316,13 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 173 saves a begun repair, load or unload and what its last events name (native 313). */
 /* Browser version 174 saves the corpses a Meat Wagon still has to let out (native 314). */
 /* Browser version 175 saves the attack rate a running cooldown was set for (native 315). */
-static uint32_t const save_version = 175;
+/* Browser version 176 saves a takeoff's hold, a burning Mana Flare's cast and a `stop` queued by its id (native 316). */
+/* Browser version 177 saves a unit on its way out of a hold (native 317). */
+/* Browser version 178 saves an Orc Burrow that lost its attack (native 318). */
+/* Browser version 179 saves which ability and which buff a Divine Shield is of (native 319). */
+/* Browser version 180 saves where a computer's attack captain is and what it goes for (native 320). */
+/* Browser version 181 saves the time to a repair's next payment (native 321). */
+static uint32_t const save_version = 181;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -568,7 +574,13 @@ static uint32_t const save_version = 175;
 /* Version 313 adds the workCast_t pool and buildwork_t.self_given: a begun repair, load or unload (#3201). */
 /* Version 314 registers corpse_drop_think in place of corpse_cargo_approach_think, whose walk is a cast's now (#3215). */
 /* Version 315 adds unitState_t.attack_rate: the attack rate a running cooldown was set for (#3280). */
-static uint32_t const save_version = 315;
+/* Version 316 saves a takeoff's hold (CAST_RISE), a burning Mana Flare's cast and a `stop` queued by its id (#3293). */
+/* Version 317 registers cargo_leave_think: a unit on its way out of a hold (#3286). */
+/* Version 318 adds cargo_t.muted: an Orc Burrow that lost its attack (#3311). */
+/* Version 319 has a Divine Shield's ability and buff in its thinker's class_id and damage (#3315). */
+/* Version 320 saves botCaptain_t's at, pace, target, full, called, fresh and engaged: a captain on its way (#2139). */
+/* Version 321 has buildwork_t's gold_wait and lumber_wait, seconds to a repair's next payment, for what it owed (#3322). */
+static uint32_t const save_version = 321;
 
 #endif
 
@@ -681,6 +693,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(left_footprint_think),
     SAVE_CFUNCTION(healing_wave_think),
     SAVE_CFUNCTION(mana_burn_think),
+    SAVE_CFUNCTION(cargo_leave_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
@@ -5081,7 +5094,7 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     G_GetFood(unit)->used = 3;
     G_GetFood(unit)->made = 10;
     G_GetBuildwork(unit)->ability = MAKEFOURCC('A','r','e','p');
-    G_GetBuildwork(unit)->gold_accum = 2.5f;
+    G_GetBuildwork(unit)->gold_wait = 2.5f;
     G_GetShadowMeld(unit)->fade_start = 1750;
     G_GetShadowMeld(unit)->hide_order_active = true;
     G_GetMilitia(unit)->normal_type = MAKEFOURCC('h','p','e','a');
@@ -5159,7 +5172,7 @@ TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) {
     T_FEQ(G_GetResearch(unit)->progress, 9.25f, 0.001f);
     T_EQ(G_GetFood(unit)->used, 3); T_EQ(G_GetFood(unit)->made, 10);
     T_EQ(G_GetBuildwork(unit)->ability, MAKEFOURCC('A','r','e','p'));
-    T_FEQ(G_GetBuildwork(unit)->gold_accum, 2.5f, 0.001f);
+    T_FEQ(G_GetBuildwork(unit)->gold_wait, 2.5f, 0.001f);
     T_EQ(G_GetShadowMeld(unit)->fade_start, 1750);
     T_ASSERT(G_GetShadowMeld(unit)->hide_order_active);
     T_EQ(G_GetMilitia(unit)->normal_type, MAKEFOURCC('h','p','e','a'));

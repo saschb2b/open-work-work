@@ -35,9 +35,9 @@ static char const exh_slk[] =
 	"C;Y5;X9;K\"10\"\nC;Y5;X11;K\"800\"\nE\n";
 
 static char const exh_unit_slk[] =
-	"ID;PWXL;N;EBB;Y2;X3\n"
-	"C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"deathType\"\nC;Y1;X3;K\"targType\"\n"
-	"C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K3\nC;Y2;X3;K\"ground\"\nE\n";
+	"ID;PWXL;N;EBB;Y2;X4\n"
+	"C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"deathType\"\nC;Y1;X3;K\"targType\"\nC;Y1;X4;K\"cargoSize\"\n"
+	"C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K3\nC;Y2;X3;K\"ground\"\nC;Y2;X4;K1\nE\n";
 
 /* Fill in place: fixture must not return-by-value when pointing at local SLK state. */
 static void exh_setup(exhFix_t *fix) {

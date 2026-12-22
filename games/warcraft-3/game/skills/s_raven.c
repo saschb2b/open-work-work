@@ -63,15 +63,34 @@ static void raven_begin_rise(edict_t *unit) {
     }
 }
 
+/* Destroyer Form's rise, whose start the ability knows: raven_update carries it out, as the crow's. */
+void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds) {
+    raven_t *raven = G_AddRaven(unit);
+    raven->fly_height = height;
+    raven->rise_start = (float)(G_Time() + delay_ms);
+    raven->rise_duration = seconds;
+    raven->rise_state = RAVEN_RISE_ACTIVE;
+    unit->unitinfo.FlyHeight = 0.0f;
+    M_CheckGround(unit);
+    gi.LinkEntity(unit);
+}
+
+/* Fix (#3323): 1.29.2's GetUnitFlyHeight read the new form's 240 inside the order that turned a statue or a Druid
+ * (destroyer-form-orders.j), its model still on the ground; ours read the height the model had reached. */
+float S_UnitFlyHeight(edict_t const *unit) {
+    raven_t const *raven = G_GetRaven(unit);
+    return raven && raven->rise_state != RAVEN_RISE_NONE ? raven->fly_height : unit->unitinfo.FlyHeight;
+}
+
 static void raven_forward_end(edict_t *unit) {
     G_AddUnitAnimationProperties(unit, "alternate", true);
     raven_begin_rise(unit);
     unit_stand(unit);
 }
 
-/* Advance Raven Form's authored takeoff height independently from animation. */
+/* Advance the authored takeoff height (Raven Form's, Destroyer Form's) independently from animation. */
 static void raven_update(edict_t *unit) {
-    float fraction;
+    float elapsed;
     raven_t *raven = G_GetRaven(unit);
     if (!raven) return;
     /* Prologue01 replaces Morph with Move after 0.5s. Its endfunc then never runs;
@@ -79,12 +98,13 @@ static void raven_update(edict_t *unit) {
     if (raven->rise_state == RAVEN_RISE_AFTER_MORPH && unit->currentmove != &raven_morph)
         raven_begin_rise(unit);
     if (raven->rise_state != RAVEN_RISE_ACTIVE) return;
-    fraction = ((float)G_Time() - raven->rise_start) / (raven->rise_duration * 1000.0f);
-    if (fraction >= 1.0f) {
+    elapsed = (float)G_Time() - raven->rise_start;
+    if (elapsed < 0.0f) return; /* Destroyer Form's: its clip still breaks the statue */
+    if (elapsed >= raven->rise_duration * 1000.0f) {
         unit->unitinfo.FlyHeight = raven->fly_height;
         raven->rise_state = RAVEN_RISE_NONE;
     } else {
-        unit->unitinfo.FlyHeight = raven->fly_height * MAX(0.0f, fraction);
+        unit->unitinfo.FlyHeight = raven->fly_height * elapsed / (raven->rise_duration * 1000.0f);
     }
     M_CheckGround(unit);
     gi.LinkEntity(unit);
@@ -194,19 +214,6 @@ bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type) {
            previous_type == form.base_type && unit->class_id == form.raven_type;
 }
 
-/* An order for the form the unit is in changes nothing and is taken; the other goes on to the shared cast, which
- * turns the unit to the form it is not in. */
-static bool raven_order_done(edict_t *unit, uint32_t code, cstring_t order) {
-    ravenForm_t form;
-    return raven_form_data(unit, code, &form) &&
-           unit->class_id == (!strcmp(order, raven_orders[0]) ? form.raven_type : form.base_type);
-}
-
-static void raven_command(edict_t *ent, uint32_t code) {
-    FOR_CONTROLLABLE_SELECTED_UNITS(ent->client, unit)
-        unit_issueimmediateorder(unit, raven_orders[raven_is_on(unit, code) ? 1 : 0]);
-}
-
 /* Fix (#1689, #1718, #1670): Storm Crow Form is a cast. Its orders took the immediate path, so 1.29.2's Cost1 (50
  * each way) was never taken, a Druid without Redt turned anyway, and the landing (DataD + Dur, 1.6 s) turned at once.
  * The shared cast now pays, validates and holds; the takeoff turns at its effect, the landing at A_MORPH_END. */
@@ -214,9 +221,10 @@ BZ_ABILITY_PROC(CAbilityRavenForm) {
     uint32_t const code = call && call->item ? call->item->code : 0;
     ravenForm_t form;
     switch (msg) {
-    case A_COMMAND: raven_command(call && call->entity ? call->entity : ent, code); return true;
+    /* Fix (#3313): the shared click of a form, which names a refusal ("Not enough mana."); this one said nothing. */
+    case A_COMMAND: return ent && call && call->entity && call->entity->client && S_FormCommand(call->entity, ent, code);
     case A_TOGGLE_ON: return raven_is_on(ent, code);
-    case A_ORDER: return call && call->order && raven_order_done(ent, code, call->order);
+    case A_ORDER: return false; /* the shared cast's, which refuses the form the unit has (spell_form_kept) */
     case A_VALIDATE: return code && raven_form_data(ent, code, &form) && G_UnitAbilityResearchAvailable(ent, code);
     case A_EXECUTE: {
         bool const into = code && !raven_is_on(ent, code);

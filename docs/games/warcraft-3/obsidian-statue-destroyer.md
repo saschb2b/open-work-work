@@ -57,15 +57,36 @@ own stats/attack/flight profile, and has no reversion thinker.
 
 Both `uobs` and `ubsp` use
 `Units\\Undead\\ObsidianStatue\\ObsidianStatue.mdx`. The destination's
-`alternate` animation property selects Destroyer visuals. The game plays the
-untagged `Morph` sequence while keeping the unit at ground height, then adds
-`alternate` at the authored Crumble2/geoset handoff (about 48.35% through the
-sequence) and raises it to the destination's authored `moveHeight` over the
-remainder. This preserves the stock rubble effect on the ground. The property
-change preserves the active Morph frame instead of restarting into `Morph
-Alternate`; normal alternate Stand/Walk/Attack sequences take over after the
-morph ends. The timing is based on the inspected stock MDX event tracks and
-still warrants an in-game visual check against retail.
+`alternate` animation property selects Destroyer visuals. `destroyer_form_play_morph`
+(`skills/s_requested_abilities.c`) starts the untagged `Morph` sequence at the
+order and gives the unit its `alternate` tag back at once, for whatever clip
+comes next. The unit stays on the ground up to the authored Crumble2/geoset
+handoff (about 48.35% through the sequence), then rises to the destination's
+`moveHeight` over the row's Altitude Adjustment Duration (`DataC`, 1 s).
+`S_BeginRise` (`skills/s_raven.c`) hands that rise to the Raven Form component,
+so it goes on under any order. This preserves the stock rubble effect on the ground.
+
+### The form's order
+
+The order is `avengerform` (852531). The profile's `sphinxform` has no id. Measured in
+1.29.2 with `tools/parity/probes/destroyer-form-orders.j`
+([#3323](https://github.com/saschb2b/open-work-work/issues/3323)), times from the order:
+
+| Time | What happens |
+|---|---|
+| 0 | The order event, `CHANNEL`, `CAST` and `EFFECT`. Type, cost, food and mana 0 are the Destroyer's, and `GetUnitFlyHeight` reads 240. |
+| 1.0 s (`DataC`) | The Destroyer issues `flamingattack`, its orb's on order. `GetUnitCurrentOrder` still reads `avengerform`. |
+| 1.1 s (`Dur`) | `ENDCAST` without a `FINISH`, and the order is over. A `move` or `stop` given meanwhile is issued now. |
+
+A second `avengerform`, `unavengerform` and `sphinxform` are refused without an event, as is
+`avengerform` without the research or the gold. A statue killed on the way raises `ENDCAST`.
+One click on the button turns every selected statue.
+
+`tools/parity/probes/input-destroyer-rise.j` shows the look: the statue breaks after about 1 s and
+the Destroyer rises for another second. Sent off at 1.1 s, it rises as it flies. Ours refused the
+order, turned one statue a click, ended the order inside it and issued the orb's order there. A move
+during the morph sent a statue sliding along the ground for good, as its height and tag followed the
+clip's frames. The rubble of ours stays longer than 1.29.2's.
 
 ## Destroyer abilities
 

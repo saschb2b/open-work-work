@@ -4,7 +4,8 @@
 #include "common/game_datagram.h"
 
 /* Largest grid a client allocates and a server may publish; both ends check it, so a grid the server sends is a
- * grid the client takes. 1024x1024 rejected every chunk of a 480x256-tile Warcraft III map (1920x1024 cells). */
+ * grid the client takes. 1024x1024 rejected every chunk of a 480x256-tile Warcraft III map (1920x1024 cells). The
+ * client holds the fog to it too, whose grid has two cells a tile (960x960 for the largest map). */
 #define TERRAIN_MASK_MAX_CELLS (2048u * 2048u) // cells; 4 MiB client mask; holds 1920x1920, a 480x480-tile map
 
 typedef struct {

@@ -45,18 +45,18 @@ Tests: `t_attack_alert_range.c`. **BZ_COMPAT_GUESS:** a null unit answers false.
   and ground-only units cannot. On explicit captain point orders, enabling
   this AI policy performs a **per-member closest-reachable waypoint preflight**
   using that unit's actual movement mask, rather than forcing all members to
-  share one land-oriented route. Each order stores the actual waypoint sent
-  to each living member; `CaptainAtGoal` checks these reachable waypoints
-  instead of waiting for a land unit to cross inaccessible water. The captain's
-  authored common goal is preserved. **BZ_COMPAT_GUESS:** partial arrival means
-  a unit reached its reachable bank, NOT that it crossed water; if no route can
-  be found the member's current coordinate is used. This prevents hung scripts
-  but is not Blizzard's undocumented group-level routing algorithm.
+  share one land-oriented route. The captain itself walks on to the goal
+  ([its walk](player-ai-captain-walk.md)), so `CaptainAtGoal` does not wait for a
+  land unit to cross inaccessible water. **BZ_COMPAT_GUESS:** a member reaches
+  its bank, NOT that it crossed water; if no route can
+  be found the member's current coordinate is used.
 - `DisablePathing()` switches off the optional AI preflight when it is active;
   it never disables collision or static pathing enforced by the movement
   system. This separation is intentional; exact retail policy is unknown.
-- `TeleportCaptain(x,y)` updates the calling player's attack captain's
-  logical position; no soldier is teleported, and home and goal are preserved.
+- `TeleportCaptain(x,y)` puts the calling player's attack captain on the free
+  cell at the point; no soldier is teleported, and home and goal are preserved.
+  What `CaptainAtGoal`, `CaptainIsHome`, `ResetCaptainLocs` and
+  `ClearCaptainTargets` do is measured in [its walk](player-ai-captain-walk.md).
 - `CaptainAttack`, `CaptainGoHome`, `CaptainVsUnits`, and `CaptainVsPlayer`
   use normal attack-move/move/target orders for existing assault members.
   Candidates require current fog visibility (`G_FowPlayerCanHoverEntity`),
@@ -66,15 +66,6 @@ Tests: `t_attack_alert_range.c`. **BZ_COMPAT_GUESS:** a null unit answers false.
   order cannot silently overwrite the group objective. If nothing eligible is visible, neither invents a target by
   falling back to an unrelated stage waypoint. **BZ_COMPAT_GUESS:** the
   retail targeting preference between these two natives is not fully known.
-- `CaptainAtGoal` and `CaptainIsHome` use the captain's explicitly teleported
-  logical coordinate when set, even if living members still occupy their old
-  locations. A later attack/go-home order clears the override and queries
-  compare living members with the requested goal/home. **BZ_COMPAT_GUESS:** their tolerance uses the existing group-flee
-  home radius; retail captain arrival and in-flight teleport effects are
-  unverified. `ResetCaptainLocs` and `ClearCaptainTargets` are separate
-  operations and retain the group roster. `ClearCaptainTargets` clears logical
-  targets/routes but preserves soldiers' already-issued orders and does not
-  falsely mark an actively fighting captain idle (BZ_COMPAT_GUESS).
 
 ## Full-screen model cinematics
 
@@ -118,17 +109,9 @@ Tests: `t_attack_alert_range.c`. **BZ_COMPAT_GUESS:** a null unit answers false.
 
 ## Save/load and limitations
 
-The current save format is version 76. It persists `edict_t.ignore_alarm` and
-texttag presentation identity; the round-trip suites cover both contracts, and
-older version 75 files are rejected according to `CONTRIBUTING.md`.
-
-**Existing limitation (not solved by this change):** the WC3 save serializer
-explicitly does **not** snapshot AI JASS VM roots, pending AI coroutines,
-rosters or bot runtime (`save-load.md`). That means captain/planning settings
-cannot be accurately resumed from a saved mid-battle AI script yet. This
-change deliberately does not pretend that copying bot flags into `level_fields`
-would provide AI script restoration. A complete bot save feature must serialize
-or reconstruct each bot's VM and outstanding work alongside its captain data.
+Save version 76 added `edict_t.ignore_alarm` and texttag presentation identity; the
+round-trip suites cover both contracts. Since version 285 a save also holds each
+running AI's VM, its rosters and its captains ([save and load](save-load.md)).
 
 ## Verification (not run in this patch preparation)
 

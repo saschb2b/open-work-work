@@ -2485,6 +2485,7 @@ TEST(wc3_unit, stoneform_command_applies_to_focused_unit_type_subgroup) {
     g_edicts[0].client = &game.clients[0];
     game.clients[0].ps.number = 0;
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
+    T_ASSERT(G_TestPushAbilityConfig("[Astn]\nOrder=stoneform\nUnorder=unstoneform\n")); /* the button gives an order */
     first = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64.0f, 64.0f);
     second = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 96.0f, 64.0f);
     other_form = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 128.0f, 64.0f);
@@ -2511,6 +2512,7 @@ TEST(wc3_unit, stoneform_command_applies_to_focused_unit_type_subgroup) {
     /* This selected unit began in the other type subgroup and must not receive
      * the focused Gargoyle subgroup command. */
     T_EQ(other_form->class_id, MAKEFOURCC('h','f','o','o'));
+    G_TestPopAbilityConfig();
     restore_raven_form_test_data(ability_rows, old_ability, ui_rows, old_ui, profile_rows, old_profile);
 }
 
@@ -2563,6 +2565,7 @@ TEST(wc3_unit, raven_ability_dispatch_and_toggle) {
     abilityCall_t call;
     reset_test_entities(); setup_test_world();
     install_raven_form_test_data(&ability_rows, &old_ability, &ui_rows, &old_ui, &profile_rows, &old_profile);
+    T_ASSERT(G_TestPushAbilityConfig("[Amrf]\nOrder=ravenform\nUnorder=unravenform\n"));
     edict_t *ent = raven_test_unit(MAKEFOURCC('h','p','e','a'));
     item = MAKE(abilityitem_t, .ability = ability);
     call = MAKE(abilityCall_t, .item = &item);
@@ -2578,12 +2581,13 @@ TEST(wc3_unit, raven_ability_dispatch_and_toggle) {
     T_ASSERT(S_AbilityMessage(ent, A_TOGGLE_ON, &call));
     T_ASSERT(ent->currentmove->proc == ability->proc);
     T_NULL(ent->currentmove->think); /* Morph cannot acquire enemies and replace itself with Attack. */
-    T_ASSERT(unit_issueimmediateorder(ent, "ravenform")); /* Already in this form. */
+    T_ASSERT(!unit_issueimmediateorder(ent, "ravenform")); /* 1.29.2 refuses the form it has (#3293). */
     T_ASSERT(unit_issueimmediateorder(ent, "unravenform"));
     T_ASSERT(!S_AbilityMessage(ent, A_TOGGLE_ON, &call));
     T_EQ(G_GetRaven(ent)->rise_state, RAVEN_RISE_NONE);
     ent->class_id = MAKEFOURCC('o','g','r','u');
     T_ASSERT(!unit_issueimmediateorder(ent, "ravenform"));
+    G_TestPopAbilityConfig();
     restore_raven_form_test_data(ability_rows, old_ability, ui_rows, old_ui, profile_rows, old_profile);
 }
 

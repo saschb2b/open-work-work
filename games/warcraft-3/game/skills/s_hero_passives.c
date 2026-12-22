@@ -1539,21 +1539,6 @@ BZ_ABILITY_PROC(CAbilityManaShield) {
         if (active) mana_shield_remove(ent, buff);
         else mana_shield_apply(ent, code, level, buff);
         return true;
-    case A_ORDER:
-        if (!call || !call->order) return false;
-        ref = mana_shield_ability(ent);
-        if (!ref.alias) return false;
-        code = ref.alias; level = ref.level; buff = mana_shield_buff(code, level);
-        active = buff && G_UnitStatusLevel(ent, buff);
-        if (!strcmp(call->order, "manashieldon")) {
-            if (!active) mana_shield_apply(ent, code, level, buff);
-            return true;
-        }
-        if (!strcmp(call->order, "manashieldoff")) {
-            if (active) mana_shield_remove(ent, buff);
-            return true;
-        }
-        return false;
     case A_DISABLE:
     case A_UNIT_REMOVE:
         if (active) mana_shield_remove(ent, buff);

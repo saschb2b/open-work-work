@@ -38,6 +38,7 @@ typedef struct {
     MapInfoPane_t pane_template, pane;
     frameDef_t *label[VR_NUM_ROWS], *value[VR_NUM_ROWS];
     frameDef_t *players;     /* one line per player: name, race and team */
+    frameDef_t *note;        /* in the preview's box, why it is empty: no such map here, or another version's replay */
     uiMapListState_t list;
     PATHSTR dir;             /* the folder shown, in <home>/replays: "" or "Autosaved/Custom" */
     replayHeader_t hdr;      /* the selected replay's header */
@@ -101,9 +102,12 @@ static bool ViewReplay_Build(void) {
         snprintf(root->MapListControl.ActivateCommand, sizeof(root->MapListControl.ActivateCommand),
                  "menu_replay_open");
     }
+    vr.note = NULL;
     if ((root = ViewReplay_Child(vr.f.MapInfoPaneContainer, vr.pane_template.MapInfoPane, "MapInfoPane")) &&
-        MapInfoPane_Bind(&vr.pane, root))
+        MapInfoPane_Bind(&vr.pane, root)) {
         UI_LayoutMapInfoPane(root);
+        vr.note = UI_MapPreviewNote(&vr.pane, "ViewReplayNote");
+    }
     FOR_LOOP(i, VR_NUM_ROWS) ViewReplay_AddRow(i, i ? vr.label[i - 1] : vr.f.NumPlayersLabel);
     if (!(vr.players = UI_FindChildFrame(vr.f.ViewReplayScreen, "ViewReplayPlayers")) &&
         (vr.players = UI_CloneFrameTree(vr.f.NumPlayersLabel, vr.f.ViewReplayScreen)))
@@ -147,6 +151,7 @@ static void ViewReplay_FormatPlayers(string_t out, uint32_t size) {
 static void ViewReplay_Show(void) {
     uiMapListItem_t const *sel = vr.list.selected < vr.list.count ? &vr.list.items[vr.list.selected] : NULL;
     uiMapListItem_t const *row = sel && sel->kind == UI_MAP_ITEM_MAP ? sel : NULL;
+    cstring_t note = NULL;
     char text[4096], when[64];
     PATHSTR preview = "";
     time_t date;
@@ -154,10 +159,11 @@ static void ViewReplay_Show(void) {
     memset(&vr.map, 0, sizeof(vr.map));
     if (vr.readable) snprintf(vr.map.path, sizeof(vr.map.path), "%s", vr.hdr.map);
     if (vr.readable && !LAN_ParseMapInfo(&vr.map)) /* retail's words for a map not on this computer */
-        snprintf(vr.map.description, sizeof(vr.map.description), "%s", UI_GetString("UNKNOWNMAP_DESCRIPTION"));
+        note = UI_GetString("UNKNOWNMAP_DESCRIPTION");
     if (vr.readable && !vr.map.name[0]) snprintf(vr.map.name, sizeof(vr.map.name), "%s", vr.hdr.map_name);
-    if (row && !vr.readable) /* another format version, or not a replay: retail's title for a replay it cannot run */
-        snprintf(vr.map.description, sizeof(vr.map.description), "%s", UI_GetString("REPLAY_CONFIRM"));
+    if (row && !vr.readable) /* another version, or not a replay: retail's title for a replay it cannot run */
+        note = UI_GetString("REPLAY_CONFIRM");
+    ViewReplay_Text(vr.note, note);
     if (vr.readable) UI_FindMapPreviewTexture(vr.hdr.map, preview, sizeof(preview));
     UI_ShowMapPreview(vr.pane.MinimapImage, preview);
     snprintf(text, sizeof(text), "%u", vr.map.players);

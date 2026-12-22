@@ -6,6 +6,43 @@
 
 struct edict_s;
 
+/* AI captain role selecting attack versus defense force ownership. */
+typedef enum {
+    BOT_CAPTAIN_ATTACK,
+    BOT_CAPTAIN_DEFENSE,
+    BOT_CAPTAIN_COUNT,
+} botCaptainType_t;
+
+/* What a captain is at; the attack captain's own walk follows from it (ai/g_bot_captain_walk.c). Only
+ * BOT_CAPTAIN_RETREATING answers CaptainRetreating, and InitAssault changes none of them (1.29.2). */
+typedef enum {
+    BOT_CAPTAIN_IDLE, /* at rest, at its home or where a script put it */
+    BOT_CAPTAIN_GATHERING, /* the same, but going up to its home with a group that has new members */
+    BOT_CAPTAIN_ACTIVE, /* sent out to its goal */
+    BOT_CAPTAIN_RETURNING, /* on its way home: CaptainGoHome, or a goal with nothing to fight */
+    BOT_CAPTAIN_RETREATING, /* running home from a fight, won or lost, ahead of its group */
+} botCaptainState_t;
+
+/* Player AI force membership, goal and own place of one captain. 1.29.2's attack captain is no unit but walks the
+ * map by itself, and CaptainIsHome and CaptainAtGoal ask where it is, not where its units are
+ * (docs/games/warcraft-3/player-ai-captain-walk.md). */
+typedef struct {
+    ARRAY(struct edict_s *, units); /* the first `claimed` are those AddAssault counted since InitAssault */
+    uint32_t claimed, desired; /* units counted and asked for since InitAssault */
+    bool full; /* CaptainIsFull: InitAssault ran, and every AddAssault since got as many as it asked for */
+    bool called; /* AddAssault took new units: the group gets its order at the captain's next look */
+    bool home_valid; /* home is the town's (G_BotTownHome) or a script's SetCaptainHome, not the unset (0, 0) */
+    bool fresh; /* not out yet since CreateCaptains: its goal is the home it got then, whatever SetCaptainHome said */
+    bool engaged; /* out, with an enemy in reach at its last look: only then does an enemy's death turn it home */
+    vec2_t home, goal;
+    vec2_t home_widget; /* the free cell at the home, where the captain stands and new units walk */
+    vec2_t at; /* where the captain itself stands */
+    float pace; /* world units a second; its slowest member's, and still that once the last one has left it */
+    struct edict_s *target; /* the unit it goes for, or NULL; held with `born` as botHoming_t.unit is */
+    uint32_t born; /* the target's spawn_time */
+    botCaptainState_t state;
+} botCaptain_t;
+
 /* Where a computer's unit stands with its AI's gathering (g_bot_home.c): sent home and not yet gathered, gathered
  * with AImove and on its way, or home (or ordered elsewhere after the AImove), which is never gathered again; or
  * answering a hit taken on its walk home until that attacker is gone (G_BotHomeHit); or sent to an ally's attacked

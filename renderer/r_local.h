@@ -229,7 +229,6 @@ typedef struct spritestate_s {
     mat4_t viewProjection;
     mat4_t model;
     int texture;
-    float activeGlow;
     float radialShade;
     bool fogEnable;
     vec3_t fogColor;
@@ -611,7 +610,7 @@ typedef struct {
     texture_t const *texture;
     SHADERTYPE shader;
     BLEND_MODE alphamode;
-    float activeGlow, radialShade;
+    float radialShade;
     bool hasClip;
     rect_t const *clip;
     vertex_t const *vertices;
@@ -621,7 +620,7 @@ typedef struct {
     bool opaque; /* GL_BLEND off: texture alpha ignored */
     bool atlas; /* images packed side by side: sample level 0 only, the smaller mips would bleed them together */
 } drawImageBatchParams_t;
-void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shaderType, BLEND_MODE alphamode, float uActiveGlow, float uRadialShade, bool hasClip, rect_t const *clip, vertex_t const *vertices, uint32_t num_vertices, bool repeat);
+void R_DrawImageBatch(texture_t const *texture, SHADERTYPE shaderType, BLEND_MODE alphamode, float uRadialShade, bool hasClip, rect_t const *clip, vertex_t const *vertices, uint32_t num_vertices, bool repeat);
 void R_DrawImageBatchEx(drawImageBatchParams_t const *params);
 void R_DrawMinimapScene(rect_t const *screen, cstring_t map, texture_t const *terrain);
 bool R_TraceMinimap(float x, float y, vec2_t *outWorld);

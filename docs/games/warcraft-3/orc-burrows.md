@@ -12,6 +12,7 @@ whether the Burrow may attack and which HUD controls are exposed.
 |---|---|---|---|---|
 | `cargo.count == 0` | hidden/disabled | hidden | hidden | normal Burrow stats + portrait |
 | `cargo.count > 0` | visible/enabled | visible | visible | Burrow portrait + cargo slots |
+| `cargo.count > 0`, `cargo.muted` ([below](#seats-and-the-attack)) | hidden/disabled | hidden | visible | as above |
 
 Every gameplay attack entry point must also check `S_CargoAttacksEnabled()` so
 hiding Attack is presentation, not authority.
@@ -22,7 +23,7 @@ hiding Attack is presentation, not authority.
 its authored capacity. Standard Burrow data yields four slots, but UI slot count
 must follow the ability data rather than hard-coding four.
 
-For `N > 0` loaded Peons, retail 1.29.2 scales the authored cooldown linearly:
+For `N` [seats taken](hold-panel.md#seats), retail 1.29.2 scales the authored cooldown linearly:
 
 ```text
 runtime cooldown = authored cooldown / (1 + N)
@@ -34,20 +35,51 @@ A Peon that boards or leaves changes the cooldown already running too: what is l
 as in 1.29.2 ([#3280](https://github.com/saschb2b/open-work-work/issues/3280)). The numbers are in
 [a rate that changes during a swing](attack-swing-rate.md#a-rate-that-changes-during-a-swing).
 
-**Not matched yet** ([#3286](https://github.com/saschb2b/open-work-work/issues/3286)): a script's `unload` order at a Peon
-aboard lets it out in 1.29.2 and ends the Burrow's attack. Ours ignores it.
+A script's `unload` order at a Peon aboard lets it out and ends an attack the Burrow was ordered to make, as for
+[every hold](transport-script-orders.md#unload).
 
 If that scaled cooldown is less than or equal to the weapon damage point there
 is no post-shot recovery. The attack state must begin the next swing/shot
 immediately; leaving `wait == 0` in a `unit_runwait()` phase stalls after one
 attack. Stop remains the normal way to terminate a persistent attack order.
 
+### Seats and the attack
+
+A map can give a Peon two seats (`opeo.ucar=2`). In 1.29.2 a Burrow whose first Peon takes several seats has no attack,
+and never gets one again ([#3311](https://github.com/saschb2b/open-work-work/issues/3311)). An attack order at an enemy
+returns false, it shoots at nobody by itself, and the card shows neither Stop nor Attack.
+`tools/parity/probes/burrow-seats.j` boards units of one and two seats, in the order of the digits:
+
+| Aboard | Attacks | Time between shots |
+|---|---|---|
+| 1, 11, 1111 | yes | 2.00 s, 1.33 s, 0.80 s |
+| 2, 22, 21 | no | |
+| 12, 112 | yes | 1.00 s, 0.80 s |
+| 12, then the first is removed | yes | 1.33 s |
+| 21, then the first is removed | no | |
+| 1, which is removed, then 1 | yes | 2.00 s |
+| 1, which is removed, then 2 | no | |
+| 2, which is removed, then 1 | no | |
+| 21, the first is removed, then 1 | no | |
+
+This fits an attack that is given when exactly one seat is taken and taken away when none is, both counted. A first Peon
+of two seats skips the former, so its leaving takes away an attack that was not given. The next one-seat Peon only makes
+up for that. `cargo_add_unit` therefore sets `cargo_t.muted` once and nothing clears it. Ours counted Peons for the
+attack and for the rate. Tests: `wc3_burrow_seats.*`.
+
+Battle Stations lets one unit type aboard, so the probe's Burrow is a copy without it. Make its map and run it with:
+
+```sh
+build/bin/maptool -objects "MAP" -data War3.mpq -data War3x.mpq -data War3xLocal.mpq \
+  -new otrb -obj opeo.ucar=2 -obj o000.uabi=Abds,Aspi,Abun,Slo3,Astd,Arbr -save build/holds/g.w3m
+python3 tools/oww.py parity burrow-seats --stock "$PWD/build/holds/g.w3m" --ensure --timeout 600
+```
+
 ### Cargo UI
 
-When cargo is non-empty, the ordinary stat subsection is replaced by capacity-
-driven cargo slots while the Burrow portrait remains visible. Each occupied
-slot references the actual loaded Peon; clicking it unloads that exact unit.
-Empty capacity slots keep their backdrop but have no unit icon/action.
+With a Peon inside, [the panel of a hold](hold-panel.md) replaces the ordinary stats while the Burrow's portrait
+stays. Clicking an icon lets that Peon out,
+with [an order event and without ending the Burrow's own order](transport-script-orders.md#unload).
 
 Cargo transitions invalidate the info panel, portrait, and command card so the
 first load and final unload immediately switch presentation state.

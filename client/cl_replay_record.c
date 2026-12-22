@@ -51,7 +51,7 @@ static struct {
     uint32_t frame, datagram, datagram_end;   /* where its svc_frame and game datagram lie in msg */
     entityState_t *ents;                      /* the last snapshot written, by entity number (malloc'd) */
     uint32_t num_ents;
-    player_t ps;
+    player_t ps;                              /* its player state, with texts of its own (MSG_CopyPlayerState) */
     int32_t framenum;                         /* its server frame, -1 before the first */
     uint32_t next_keyframe;                   /* game time from which the next snapshot is written in full */
     uint8_t buf[MAX_MSGLEN];                  /* a snapshot is composed here */
@@ -107,6 +107,7 @@ static void CL_RecordFinish(clRecordState_t next) {
     CL_RecordFree(&cl_rec.waiting);
     SAFE_DELETE(cl_rec.ents, free);
     cl_rec.num_ents = 0;
+    MSG_CopyPlayerState(&cl_rec.ps, &(player_t){ 0 });
 }
 
 /* The first snapshot arrived: open the file with the signon, begin the perspective and write what waited. */
@@ -131,12 +132,20 @@ static void CL_RecordOpen(void) {
     CL_RecordFree(&cl_rec.waiting);
 }
 
+/* A player's text for a delta: the last one written unless it says something new, since the writer tells texts apart by
+ * their address (MSG_GetBits). The client has none (NULL) where a full snapshot left out an empty text; a delta does
+ * not tell of an emptied text either. */
+static cstring_t CL_RecordText(cstring_t now, cstring_t last) {
+    return !now || (last && !strcmp(now, last)) ? last : now;
+}
+
 /* Write the snapshot the parser just applied, from the client's entity table and player state. */
 static void CL_RecordWriteSnapshot(void) {
     uint32_t const count = cl.num_active + cl.num_modelless;
     bool const key = cl_rec.framenum < 0 || (uint32_t)cl.frame.servertime >= cl_rec.next_keyframe;
     entityState_t *now = malloc(MAX(1u, count) * sizeof(*now));
     player_t const none = { 0 };
+    player_t ps = cl.playerstate;
     sizeBuf_t msg;
     if (!now) {
         fprintf(stderr, "CL_Record: out of memory; frame %d is not in the replay\n", cl.frame.serverframe);
@@ -151,7 +160,12 @@ static void CL_RecordWriteSnapshot(void) {
     packetEntities_t const pe = { .from = { cl_rec.ents, cl_rec.num_ents, 0, key ? 0 : cl_rec.num_ents },
                                   .to = { now, count, 0, count }, .baseline = CL_RecordBaseline,
                                   .frame = (uint32_t)cl.frame.serverframe, .tag = "CL_Record" };
-    if (key) cl_rec.next_keyframe = (uint32_t)cl.frame.servertime + BZ_REPLAY_KEYFRAME_MSEC;
+    if (key) {
+        cl_rec.next_keyframe = (uint32_t)cl.frame.servertime + BZ_REPLAY_KEYFRAME_MSEC;
+    } else {
+        ps.name = (string_t)CL_RecordText(ps.name, cl_rec.ps.name);
+        FOR_LOOP(i, PLAYERTEXT_COUNT) ps.texts[i] = CL_RecordText(ps.texts[i], cl_rec.ps.texts[i]);
+    }
     SZ_Init(&msg, cl_rec.buf, sizeof(cl_rec.buf));
     MSG_WriteByte(&msg, svc_frame);
     MSG_WriteLong(&msg, cl.frame.serverframe);
@@ -159,11 +173,12 @@ static void CL_RecordWriteSnapshot(void) {
     MSG_WriteLong(&msg, key ? -1 : cl_rec.framenum);
     MSG_Write(&msg, cl_rec.msg->data + cl_rec.datagram, cl_rec.datagram_end - cl_rec.datagram);
     MSG_WriteByte(&msg, svc_playerinfo);
-    MSG_WriteDeltaPlayerState(&msg, key ? &none : &cl_rec.ps, &cl.playerstate);
+    MSG_WriteDeltaPlayerState(&msg, key ? &none : &cl_rec.ps, &ps);
     MSG_WritePacketEntities(&msg, &pe);
     Replay_Write(&cl_rec.rec.writer, key ? REPLAY_REC_KEYFRAME : REPLAY_REC_FRAME, 0, REPLAY_VIEW_FOG, msg.data, msg.cursize);
     free(cl_rec.ents);
-    cl_rec.ents = now, cl_rec.num_ents = count, cl_rec.ps = cl.playerstate, cl_rec.framenum = cl.frame.serverframe;
+    MSG_CopyPlayerState(&cl_rec.ps, &ps);
+    cl_rec.ents = now, cl_rec.num_ents = count, cl_rec.framenum = cl.frame.serverframe;
     if (key) Replay_Flush(&cl_rec.rec.writer); /* a crash keeps everything up to the last keyframe */
 }
 
@@ -179,7 +194,9 @@ void CL_RecordMessage(sizeBuf_t const *msg) {
  * a disconnect or the host's replay offer, which ends the recording (the host's own ended with the score screen). */
 void CL_RecordCommand(uint8_t cmd, uint32_t start) {
     if (!cl_rec.msg || cl_rec.state == CL_RECORD_IDLE || cl_rec.state == CL_RECORD_DONE) return;
-    if (cmd == svc_frame) cl_rec.framing = true, cl_rec.frame = start, cl_rec.datagram = start + CL_RECORD_FRAME_HEADER;
+    if (cmd == svc_frame)
+        cl_rec.framing = true, cl_rec.frame = start,
+        cl_rec.datagram = start + CL_RECORD_FRAME_HEADER, cl_rec.datagram_end = 0;
     if (cmd == svc_playerinfo && cl_rec.framing) cl_rec.datagram_end = start;
     if (cmd == svc_disconnect) CL_RecordEvents(start);
     if (cmd == svc_save_offer && start + 1 < cl_rec.msg->cursize && cl_rec.msg->data[start + 1] == GAME_STORAGE_REPLAY)
@@ -190,6 +207,12 @@ void CL_RecordCommand(uint8_t cmd, uint32_t start) {
  * snapshot is written, and the first opens the file. */
 void CL_RecordSnapshot(bool applied) {
     if (!cl_rec.msg || !cl_rec.framing) return;
+    /* The player part ends the game datagram. Without one, or behind a cut header, the datagram had the length of the
+     * snapshot before, which reached past the message, or a negative one. */
+    if (applied && cl_rec.datagram_end < cl_rec.datagram) {
+        fprintf(stderr, "CL_Record: frame %d came without its player; it is not in the replay\n", cl.frame.serverframe);
+        applied = false;
+    }
     if (applied && cl_rec.state == CL_RECORD_WAITING) CL_RecordOpen();
     if (cl_rec.state == CL_RECORD_ON) Replay_Tick(&cl_rec.rec, (uint32_t)cl.frame.servertime, (uint32_t)cl.frame.serverframe);
     CL_RecordEvents(cl_rec.frame);

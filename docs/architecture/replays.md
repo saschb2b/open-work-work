@@ -91,7 +91,7 @@ refuses). The client is not told anything new and decodes nothing for it: `CL_Pa
 | What | How the guest records it |
 |---|---|
 | Events | every received message with its snapshot (`svc_frame` to the end of `svc_packetentities`) cut out, as the server's tap records them |
-| Snapshots | written again after the parser applied them: the host deltas against the newest frame this client acknowledged, which a viewer that sought to a keyframe never decoded. Each is the client's entity table (`active_entities` and `modelless_entities`) and player state, delta against the last one written and in full every `BZ_REPLAY_KEYFRAME_MSEC`, with the game datagram's bytes as they came. A snapshot the parser discarded (its base no longer held) is not written |
+| Snapshots | written again after the parser applied them: the host deltas against the newest frame this client acknowledged, which a viewer that sought to a keyframe never decoded. Each is the client's entity table (`active_entities` and `modelless_entities`) and player state, delta against the last one written and in full every `BZ_REPLAY_KEYFRAME_MSEC`, with the game datagram's bytes as they came. A snapshot the parser discarded (its base no longer held) is not written, nor one without its player part, which ends the datagram. The recorder keeps its own copies of the player's texts and compares their words: the writer goes by a text's address alone, and a line that got the address of the one before was missing |
 | Signon | built when the first snapshot opens the file: the client's configstrings, the signon's loading screen (kept, compressed, when `CL_ParseLoadingScreen` completes it) and every baseline the signon gave |
 | Header | the last lobby setup's players (`Replay_LobbyPlayers`, as the host's), the map, one perspective: the player's number and `name` |
 
@@ -281,14 +281,14 @@ client.
 | Import | Client | What |
 |---|---|---|
 | `ListReplays(dir)` | `CL_ReplayList` | `FS_ListUserFiles("replays/<dir>", ".owr")`: the folder's folders by name, each with a trailing `/` (hidden ones left out), then the base names newest first by modification time, as `FS_ListSaves` lists saves; `dir` is `""` or a folder such as `Autosaved/Custom`, and one that leaves the replays folder is refused |
-| `ReadReplay` | `CL_ReplayReadHeader` | `Replay_ReadHeader` of `<home>/replays/<name>.owr`, `name` relative to the replays folder (`Autosaved/Custom/Replay_...`); an absolute path, `\` or `..` is refused |
+| `ReadReplay` | `CL_ReplayReadHeader` | `Replay_ReadHeader` of `<home>/replays/<name>.owr`, `name` relative to the replays folder (`Autosaved/Custom/Replay_...`); an absolute path, `\` or `..` is refused, and so is a replay of another format version or `BZ_PROTOCOL_VERSION`, which playback refuses too |
 
 | Frame | Filled with |
 |---|---|
 | `FileListFrame` | a `MapListBox` clone of the folder shown: in a folder first `UP_ONE_LEVEL` ("(up one level)", `icon-folder-up.blp`), then its folders (`icon-folder.blp`), then its replays (`icon-file-melee.blp` with no player count, as retail); the first row is selected. Click selects (`menu_replay_select <n>`); double click or Return (`menu_replay_open`) opens a folder with "(up one level)" selected, goes up with the folder left selected, or watches a replay. Each visit starts in the replays folder |
-| `MapInfoPaneContainer` | a `MapInfoPane` clone of the header's map, read as the lobby reads it (`LAN_ParseMapInfo`); a map not on this computer shows the header's map name and `UNKNOWNMAP_DESCRIPTION`; a folder or an unreadable replay leaves it empty and hides `MaxPlayersIcon`, as retail shows no icon without a map |
+| `MapInfoPaneContainer` | a `MapInfoPane` clone of the header's map, read as the lobby reads it (`LAN_ParseMapInfo`); a map not on this computer shows the header's map name and, in the empty preview's box, `UNKNOWNMAP_DESCRIPTION` (`UI_MapPreviewNote`: the pane is too low for a description, in whose hidden frame the words stood unseen); a folder or an unreadable replay leaves it empty and hides `MaxPlayersIcon`, as retail shows no icon without a map |
 | `NumPlayersLabel` / `Value` | the header's player count; two copies below carry `COLON_GAME_TIME` (the length) and `COLON_GAME_CREATION_TIME` (the header's date, local time), then one line per player: name, race, team (`TEAM_FORMAT`, as the lobby) |
-| OK (`KEY_VIEW_REPLAY`, "View Replay") | `menu_replay_watch`: `replay "<folder/name>"`, then the [playback](#playback) above; disabled for a folder, whose pane stays empty, and for a replay of another format version, whose rows stay empty and whose pane says `REPLAY_CONFIRM` ("Incompatible Replay!"). Retail keeps the button on a folder and answers it with "The replay file could not be loaded." |
+| OK (`KEY_VIEW_REPLAY`, "View Replay") | `menu_replay_watch`: `replay "<folder/name>"`, then the [playback](#playback) above; disabled for a folder, whose pane stays empty, and for a replay of another format version or protocol, whose rows stay empty and whose preview's box says `REPLAY_CONFIRM` ("Incompatible Replay!"). Retail keeps the button on a folder and answers it with "The replay file could not be loaded." |
 | Cancel (`KEY_BACK`, "Back") | back to Single Player |
 
 Leaving a replay returns to the Single Player menu, as in 1.29.2: `CL_Disconnect` runs `menu_replay_ended` instead of

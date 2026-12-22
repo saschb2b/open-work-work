@@ -53,8 +53,20 @@ woken, so none can enter an empty mine. A worker that deposits the final trip do
 A Haunted or Entangled Gold Mine holds no gold of its own: the Gold Mine hidden under it does. `GetResourceAmount`,
 `SetResourceAmount` and `AddResourceAmount` on the overlay work on that mine through `S_GoldMineReservoir`. 1.29.2's
 `GetResourceAmount` of a start's ugol or egol reads 12500, then 11950 after 90 s of mining (`econ-harvest.j`). Before
-[#1679](https://github.com/saschb2b/open-work-work/issues/1679) we read the overlay's own 0. `AddResourceAmount` on an
-overlay is not measured: it follows Set. The test is `games/warcraft-3/game/tests/t_overlay_resource_amount.c`.
+[#1679](https://github.com/saschb2b/open-work-work/issues/1679) we read the overlay's own 0. The test is
+`games/warcraft-3/game/tests/t_overlay_resource_amount.c`.
+
+1.29.2 has two counts instead (`tools/parity/probes/covered-mine-gold.j`). An Entangled Gold Mine copies the Gold Mine's
+gold when it is made and hands its own back in the frame it dies. Until then the natives change either alone. A Haunted
+one from `CreateBlightedGoldmine` starts at 12500, whatever the Gold Mine under it has, and hands nothing back when it is
+removed. Ours differs for a script that changes the covered mine or sets no gold on a new Haunted one
+([#3338](https://github.com/saschb2b/open-work-work/issues/3338)). `BlightGoldMineForPlayer` does set it.
+
+`CreateBlightedGoldmine` answers with the overlay that stands at the point already. One that dies or is being removed
+does not count (`mineoverlay_stands`): a script that removed an Entangled Gold Mine and made a Haunted one in its place
+held the old one, which was gone a tick later. When only the overlay is removed, the next one takes over the Gold Mine
+under it in the same frame, and the old one's end leaves that mine covered. The test is
+`wc3_movement.a_haunted_mine_never_is_the_overlay_being_removed_there`.
 
 ### Race-Specific Gold Mining
 
@@ -442,6 +454,10 @@ remains independent of the `LAYER_INFOPANEL` presentation cache (important while
 queue). A normal gameplay transmission can still replace the portrait layer; once the selected-unit portrait is authored again, the
 same live bindings immediately display the current values.
 
+A group's panel is sent again when the number of its units or one unit's type changes (`group_types_key`, `hud_infopanel.c`), so two
+Obsidian Statues that turn get the Destroyer's icon there, as in 1.29.2 (#3323). Test:
+`wc3_multiselect_frames.a_type_change_in_a_group_sends_its_icons_again`.
+
 Holding the selected-unit portrait is also a camera control. The server-authored portrait uses a Quake-style
 `+portraitcamera <entity>` layout command: press recenters on the currently focused selected unit and installs that unit as the existing
 camera target controller; release sends the captured `-portraitcamera` command and clears the controller even if the pointer left the
@@ -546,6 +562,15 @@ the first free place on the right, and is left out when a second attack and food
 and food was not measured; the food then takes the other right place.
 `wc3_info_panel_attacks.food_gold_and_armor_never_share_a_place` and `a_hero_shows_one_attack_beside_its_attributes`
 check the table.
+
+### Gold of a selected mine
+
+A Haunted and an Entangled Gold Mine show the gold as a plain one does, an enemy's and an ally's too, and the number
+counts down while the mine is selected ([#3306](https://github.com/saschb2b/open-work-work/issues/3306), 1.29.2 with
+`tools/parity/probes/input-mine-gold.j`). Ours read the overlay's own gold, which it has none of, and wrote the number
+once. `panel_gold` (`games/warcraft-3/game/hud/hud_infopanel.c`) now asks `S_GoldMineReservoir`, and `single_panel_key`
+sends the panel again when the gold changes. With Wisps inside, the owner sees [the hold's panel](hold-panel.md)
+instead. The test is `wc3_info_panel_attacks.a_mines_gold_counts_down_and_shows_on_what_stands_over_it`.
 
 ### Selected unit damage blocks
 
@@ -655,7 +680,7 @@ current-level XP fraction. Hovering the bar shows cumulative XP against the next
 `500 / 900` at the start of level 3 and `700 / 900` halfway through it. The capped bar reads `5400 / 5400` and is
 filled. The game authors the totals and the near-source placement marker on the status-bar frame. The shared
 info-panel presenter places the compact tooltip beside the bar with either Enhanced Tooltips setting.
-Ordinary units keep the class line empty. Heroes populate `SimpleClassValue` through
+Ordinary units show [a creep's level and one class](unit-class-line.md) there. Heroes populate `SimpleClassValue` through
 `INFOPANEL_LEVEL_CLASS`, for example `Level 2 Paladin`. Runtime values may override a status-bar value, but its geometry and anchors
 stay FDF-authored.
 
@@ -817,6 +842,8 @@ The investigative trace was removed after the root cause was confirmed.
 In retail 1.29.2, Holy Light's icon is blue when the Paladin is below the rank-one cost of 65 mana. Comparing the low- and sufficient-mana frames gives a `(64, 64, 255)` colour multiplier on the normal icon. Clicking the icon or pressing `T` still submits the spell command. The game reports `Not enough mana.` before opening target mode. The normal colours return at the affordability threshold, and the cooldown sweep retains its own timing. The stages in `tools/parity/probes/input-cooldown.j` provide the low-mana and cooldown controls.
 
 `hud_unit.c` uses `S_SpellUnitCost()` for the focused unit's current rank and its per-unit overrides. `hud_commands.c` applies the tint while keeping the input bindings. `hud/command_card_refresh.c` remembers each view's highest affordable and lowest unaffordable cost, then republishes the card when the focused unit crosses either threshold. `spell_cmd()` checks affordability before arming target mode and uses the ordinary spell refusal path. The `wc3_spell_button_mana.*` regression exercises both transitions through the shared controller's view.
+
+A switch that is on (Immolation) stays bright, as turning it off costs nothing. An arrow whose autocast is on does turn blue, because its click is a shot: 1.29.2's new Destroyer, at 0 mana, has a blue Orb of Annihilation inside its autocast border (`tools/parity/probes/input-destroyer-rise.j`, #3323). The other arrows follow the same rule in ours without being measured. Test: `wc3_destroyer_form_orders.the_orbs_button_is_blue_without_mana`.
 
 ### Human building construction
 

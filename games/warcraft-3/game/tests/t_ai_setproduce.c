@@ -250,6 +250,24 @@ TEST(wc3_ai_setproduce, a_worker_on_a_move_order_builds_nothing_until_it_arrives
     spr_restore(f);
 }
 
+/* Nor one its script released with RemoveGuardPosition (#2139, tools/parity/probes/ai-worker-released.j). */
+TEST(wc3_ai_setproduce, a_released_worker_builds_nothing_until_it_is_recycled) {
+    sprFix_t f = spr_install();
+    edict_t *worker = spr_unit(SPR_PEASANT, 1024, 1024 - 200);
+
+    game.clients[SPR_PLAYER].jass.controller = 1;
+    spr_unit(SPR_HALL, 1024, 1024);
+    T_ASSERT(spr_script(&f, "test_set_produce_answers.ai"));
+    G_BotRemoveGuardPosition(worker);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, false));
+    T_EQ(worker->orders->build_project, 0);
+    G_BotRecycleGuardPosition(worker);
+    T_ASSERT(spr_answers(&f, SPR_ASK_ONE, SPR_FARM, true));
+    T_EQ(worker->orders->build_project, SPR_FARM);
+    game.clients[SPR_PLAYER].jass.controller = 0;
+    spr_restore(f);
+}
+
 /* The engine's own callers learn how much started, not what the native answers: a guard post spends a replacement
  * only on a unit that entered a queue. */
 TEST(wc3_ai_setproduce, the_engine_entry_point_still_reports_what_started) {

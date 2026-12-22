@@ -136,6 +136,7 @@ profile, own id first and then the AbilityData `code`, as `S_AbilityOrder` does:
 | `AHfa`, `ACsa` Searing Arrows | `flamingarrows` | `unflamingarrows` | its autocast |
 | `ANba`, `ACbk` Black Arrow | `blackarrowon` (`Orderon`) | `blackarrowoff` | its autocast |
 | `ANia` Incinerate Arrow | `incineratearrowon` (`Orderon`) | `incineratearrowoff` (see below) | its autocast |
+| `Afak` Orb of Annihilation, `ANak` Quill Spray | `flamingattack` (order table, #3323) | `unflamingattack` | its autocast |
 | `Asb1`-`Asb3` Submerge | `submerge` | `unsubmerge` | submerged (its own `submerge_orders` `A_ORDER`) |
 
 The arrows' `Order` (`blackarrow`, `poisonarrowstarg`, `incineratearrow`) is their one-shot attack at a target
@@ -146,14 +147,16 @@ order one after its on (852177 `immolation`, 852178 `unimmolation`), so `S_Toggl
 `unit_issueimmediateorder` (`m_unit.c`) asks `S_UnitAbilityForOrder(unit, order, true)` for a toggle the unit has
 whose on or off order it is, after the spell walk, and sends that toggle `A_ORDER`. `CAbilitySimpleSpell` answers it
 for every toggle procedure that delegates there, and the arrows' procedures answer it themselves; both call
-`S_SpellToggleOrder` (`s_spell.c`): an order that finds the toggle that way already (`A_TOGGLE_ON`) leaves it so and
-is accepted; otherwise it flips as the button does, by `A_EXECUTE` or, for the arrows, `G_SetUnitAutocast`, and is
-accepted when the flip took (Immolation without its mana refuses). The order is instant: it publishes the immediate
-issued-order event and leaves the unit's current order. Submerge keeps its own `A_ORDER` through `submerge_orders`
-(`FindAbilityByOrder`), which refuses `submerge` while submerged. `CAbilityDefend` refuses `undefend` while Defend is
-off, without an event, as 1.29.2 did for a Footman and a Grunt
-([off orders as a unit goes](issued-target-order-events.md#off-orders-as-a-unit-goes), #3199). The other toggles' off
-order while off is not measured.
+`S_SpellToggleOrder` (`s_spell.c`): an order that finds the toggle that way already (`A_TOGGLE_ON`) is refused without
+an event; otherwise it flips as the button does, by `A_EXECUTE` or, for the arrows, `G_SetUnitAutocast`, and is
+accepted when the flip took (Immolation without its mana refuses). It replaces the unit's order and is over after its
+own event ([the hold after an instant cast](instant-cast-acquire-hold.md)). Submerge keeps its own `A_ORDER` through
+`submerge_orders` (`FindAbilityByOrder`), which refuses `submerge` while submerged.
+
+`tools/parity/probes/toggle-orders-twice.j` (#3323) gave a Paladin each of 14 toggles and Heal in turn, with the orders
+off, on, on, off, off. 1.29.2 answered false, true, false, true, false for all 15. `GetUnitCurrentOrder` read the order
+inside its event and 0 after it. Ours took and issued the ones that change nothing, except Defend's `undefend`
+([off orders as a unit goes](issued-target-order-events.md#off-orders-as-a-unit-goes), #3199).
 
 The command card publishes the same orders: a toggle button's click (`spell_cmd`'s toggle branch) issues the on or off
 order it carried out, after the flip, and a right-click on any autocast (`CMD_Autocast`, `g_commands.c`) issues its
@@ -174,7 +177,7 @@ table's row before the on order, as retail numbers each arrow's target, on and o
 | `AEpa` Poison Arrows | `poisonarrowstarg` (852254) | `Order` |
 | `AHfa`, `ACsa` Searing Arrows | `flamingarrowstarg` (852173) | the id before `Order`'s `flamingarrows` (`HACK:`, logged once) |
 | `AHca`, `ACcw`, `ANfa` Cold Arrows | `coldarrowstarg` (852243) | the order table (see below) |
-| `Afak` Orb of Annihilation | none | its profile names no order at all |
+| `Afak` Orb of Annihilation, `ANak` Quill Spray | `flamingattacktarg` (852539) | the order table, as Cold Arrows (#3323) |
 
 The arrow's procedure owns it. `S_UnitIssuedTargetOrder` sends the issuer's abilities `A_ISSUED_TARGET_ORDER` (after
 the built-in target orders of `unit_issuetargetorder_now`, `m_unit.c`), and each arrow procedure answers it with

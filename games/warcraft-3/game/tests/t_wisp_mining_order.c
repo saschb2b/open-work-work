@@ -147,6 +147,7 @@ TEST(wc3_wisp_mining_order, harvest_readback_survives_boarding_and_load_until_de
     FOR_LOOP(i, 60) {
         level.time += FRAMETIME;
         G_RunEntities();
+        G_RunEventsNow(); /* the `stop` of a Wisp put out is over after its event (#3286) */
     }
     T_EQ(parent->resources, 0u);
     T_ASSERT(!S_CargoTransportForUnit(wisp));

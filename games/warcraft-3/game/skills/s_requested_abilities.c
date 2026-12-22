@@ -278,7 +278,18 @@ void morph_end(edict_t *thinker) {
     if (owner && G_TransformUnitType(owner, thinker->resources) && base == MAKEFOURCC('A','E','m','e') &&
         thinker->velocity > 0.0f)
         G_ApplyTemporaryMaxHealthBonus(owner, -thinker->velocity);
+    G_InvalidateUnitCommands(owner);
     G_FreeEdict(thinker);
+}
+
+/* Is the Alchemist in the rage of `code`, or on his way back from it? Fix (#3315): the buff ends a Dur (0.35 s) before
+ * he has his own form again, and ours took the next rage in between; 1.29.2 refuses it (own-buff-recast.j). */
+static bool chemical_rage_running(edict_t *unit, uint32_t code) {
+    if (unit_findstatus(unit, MAKEFOURCC('B','N','c','r'))) return true;
+    if (!unit || unit->class_id != S_SpellUnitId(code, MAX(1u, S_SpellLevel(unit, code)))) return false;
+    FILTER_EDICTS(ent, ent->inuse && ent->think == morph_end && ent->freetime && ent->class_id == code &&
+                  S_SpellChannelOwner(ent) == unit) return true;
+    return false;
 }
 
 /* Black Arrow is a per-hit attack modifier. Never consult a mutable
@@ -1362,66 +1373,36 @@ static bool destroyer_form_cost(edict_t *caster, uint32_t code, uint32_t *target
 
 /* The stock Obsidian Statue Morph sequence spawns Crumble2 and hands the
  * statue geoset over to the Destroyer at 24.3s/24.333s of its 23.333-25.333s
- * sequence. Keep the model grounded through that handoff, then rise for the
- * remainder of the animation. These are normalized sequence times so custom
- * model frame rates remain supported. */
-#define DESTROYER_MORPH_GROUND_PROGRESS 0.4835f
-static float destroyer_morph_progress(edict_t const *unit) {
-    uint32_t const start = unit && unit->animation ? unit->animation->interval[0] : 0;
-    uint32_t const end = unit && unit->animation ? unit->animation->interval[1] : 0;
-    if (end <= start) return 1.0f;
-    return MAX(0.0f, MIN(1.0f,
-        ((float)unit->s.frame - (float)start) / (float)(end - start)));
-}
+ * sequence. Keep the model grounded through that handoff, then rise. This is a
+ * normalized sequence time so custom model frame rates remain supported. */
+#define DESTROYER_MORPH_GROUND_PROGRESS 0.4835f // of the Morph clip; where the Destroyer leaves its base
 
-static void destroyer_morph_end(edict_t *unit) {
-    if (!unit) return;
-    G_AddUnitAnimationProperties(unit, "alternate", true);
-    unit->unitinfo.FlyHeight = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
-    unit_stand(unit);
-}
+static void destroyer_morph_end(edict_t *unit) { unit_stand(unit); }
 
-static void destroyer_morph_think(edict_t *unit) {
-    float const progress = destroyer_morph_progress(unit);
-    float const rise = MAX(0.0f, MIN(1.0f,
-        (progress - DESTROYER_MORPH_GROUND_PROGRESS) /
-        (1.0f - DESTROYER_MORPH_GROUND_PROGRESS)));
+static umove_t destroyer_form_morph = { "morph", NULL, destroyer_morph_end, CAbilityMetamorphosis };
+
+/* The Statue and Destroyer resolve to one model. Its Morph clip has no tag, so the type's `alternate` is lifted to
+ * select it and is back at once for whatever clip comes next, the clip staying. Fix (#3323): the tag came back and the
+ * height rose with the clip's frames, from its handoff on, so a move at the end of the form's hold (1.1 s) took a
+ * statue on its base along the ground for good. 1.29.2's Destroyer rose on over about 1 s, the row's Altitude Adjustment
+ * Duration (DataC), as it flew off (input-destroyer-rise.j). The clip starts at the order; its first frame came a tick
+ * late, after which the move cut it ahead of its handoff. */
+static void destroyer_form_play_morph(edict_t *unit, uint32_t code) {
     float const height = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
-    if (progress >= DESTROYER_MORPH_GROUND_PROGRESS) {
-        /* Adding an animation tag re-resolves the current request. Preserve
-         * the Morph clip and frame so the geoset transition does not restart
-         * at the beginning or jump to Morph Alternate. */
-        animation_t const *animation = unit->animation;
-        uint32_t const frame = unit->s.frame;
-        G_AddUnitAnimationProperties(unit, "alternate", true);
-        unit->animation = animation;
-        unit->s.frame = frame;
-        unit->unitinfo.FlyHeight = height * rise;
-    } else {
-        unit->unitinfo.FlyHeight = 0.0f;
-    }
-}
-
-static umove_t destroyer_form_morph = {
-    "morph", destroyer_morph_think, destroyer_morph_end, CAbilityMetamorphosis
-};
-
-/* The Statue and Destroyer resolve to one model. Lock the untagged Morph
- * sequence while selecting alternate geosets for the destination's stand,
- * walk and attack. The animation-end owner restores normal unit orders. */
-static void destroyer_form_play_morph(edict_t *unit) {
     animation_t const *morph;
-    if (!unit) return;
     G_AddUnitAnimationProperties(unit, "alternate", false);
-    unit->unitinfo.FlyHeight = 0.0f;
     unit_setmove(unit, &destroyer_form_morph);
     morph = unit->animation;
+    G_AddUnitAnimationProperties(unit, "alternate", true);
     if (!morph) {
-        G_AddUnitAnimationProperties(unit, "alternate", true);
-        unit->unitinfo.FlyHeight = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
+        unit->unitinfo.FlyHeight = height;
         unit_stand(unit);
         return;
     }
+    unit->animation = morph;
+    unit->s.frame = morph->interval[0];
+    S_BeginRise(unit, height, (uint32_t)((morph->interval[1] - morph->interval[0]) * DESTROYER_MORPH_GROUND_PROGRESS),
+                S_SpellData(code, 1, 3));
 }
 
 static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
@@ -1434,7 +1415,7 @@ static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
     owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= (uint32_t)gold;
     owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= (uint32_t)lumber;
     caster->mana.value = 0.0f;
-    destroyer_form_play_morph(caster);
+    destroyer_form_play_morph(caster, code);
     G_RefreshResourceBar(G_GetPlayerEntityByNumber(caster->s.player));
     return true;
 }
@@ -1491,26 +1472,15 @@ void S_ApplyChemicalRageBuff(edict_t *caster, uint32_t code, uint32_t rank) {
     cstring_t buff = S_SpellBuffId(code, rank);
     if (!buff || strlen(buff) < 4) buff = "BNcr";
     (void)S_SpellApplyTimedStatus(caster, buff, rank, S_SpellDuration(code, rank, true));
+    G_InvalidateUnitCommands(caster); /* the button goes dark (#3315) */
 }
 
 /* The Hero takes its form at the end of the morph's hold (#1830): type, buff, bonus life and the way-back thinker. */
 static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool held) {
     uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level), original = caster->class_id;
     float duration = S_SpellDuration(spell->code, level, true);
-    float bonus_health = 0.0f;
-    heroability_t saved_rank = { .code = spell->code, .level = level };
+    float const bonus_health = metamorphosis_ability(spell->code) ? S_SpellData(spell->code, level, 5) : 0.0f;
     if (!form || duration <= 0.0f) return;
-    if (metamorphosis_ability(spell->code)) {
-        G_InitUnitState(caster);
-        FOR_LOOP(i, MAX_HERO_ABILITIES) {
-            if (caster->unit_state->ranks[i].code == spell->code && caster->unit_state->ranks[i].level) {
-                saved_rank = caster->unit_state->ranks[i];
-                level = saved_rank.level;
-                break;
-            }
-        }
-        bonus_health = S_SpellData(spell->code, level, 5);
-    }
     /* The thinker turns the form back, so it is taken before the morph: with the edict table full (issue #493) the
      * caster used to morph and then crash writing through G_Spawn's NULL; now it does not morph at all. */
     edict_t *thinker = G_Spawn();
@@ -1529,28 +1499,9 @@ static void metamorphosis_take(edict_t *caster, abilityitem_t const *spell, bool
             G_FreeEdict(thinker);
             return;
         }
-        static uint32_t const metamorphosis_abilities[] = {
-            MAKEFOURCC('A','E','m','b'), MAKEFOURCC('A','E','i','m'), MAKEFOURCC('A','E','e','v')
-        };
-        uint32_t rank_slot = MAX_HERO_ABILITIES;
-        FOR_LOOP(i, MAX_HERO_ABILITIES) {
-            if (caster->unit_state->ranks[i].code == spell->code || !caster->unit_state->ranks[i].level) {
-                rank_slot = i;
-                break;
-            }
-        }
-        if (rank_slot < MAX_HERO_ABILITIES) caster->unit_state->ranks[rank_slot] = saved_rank;
+        /* Fix (#3321): the Hero brings the skills it learned (G_HeroMorphTake). The stock demon forms were given Mana
+         * Burn, Immolation and Evasion besides, learned or not, and the Demon Hunter kept them after the form. */
         S_AuraProviderOwnershipChanged(caster);
-        /* These belong to the stock Demon Hunter forms only. Custom heroes can
-         * morph through an AEme alias into their own form, which authors its
-         * own hero list. overrides.added also outlives the
-         * morph, so granting them here would leak them to the base unit. */
-        if (form == MAKEFOURCC('E','d','m','m') || form == MAKEFOURCC('E','e','v','m')) {
-            FOR_LOOP(i, sizeof(metamorphosis_abilities) / sizeof(metamorphosis_abilities[0])) {
-                if (!G_ActorHasSkill(caster, GetClassName(metamorphosis_abilities[i])))
-                    G_ActorAddSkill(caster, metamorphosis_abilities[i]);
-            }
-        }
         /* Edmm reuses the Demon Hunter model; its alternate geosets and
          * attack/walk sequences are selected by the Required Animation Name. */
         G_AddUnitAnimationProperties(caster, "alternate", true);
@@ -1583,6 +1534,11 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
         return CAbilitySimpleSpell(ent, msg, call) &&
             destroyer_form_cost(ent, code, &target, &gold, &lumber, &food);
     }
+    /* Fix (#3313): one click turns every selected Druid of the subgroup, by the order that leaves its form. The shared
+     * cast's click turned the lead alone, and from the bear it issued `bearform`. Fix (#3323): Destroyer Form's click
+     * too: 1.29.2 turned both of two selected statues (input-destroyer-rise.j). */
+    if (msg == A_COMMAND && (base == ID_BEAR_FORM_ABILITY || base == ID_DESTROYER_FORM))
+        return ent && call->entity && call->entity->client && S_FormCommand(call->entity, ent, code);
     /* A bear has its tag from birth (#3221): the model has no clip for the `alternateex` its type asks for. */
     if ((msg == A_TOGGLE_ON || msg == A_UNIT_INIT) && base == ID_BEAR_FORM_ABILITY) {
         uint32_t bear = 0;
@@ -1591,10 +1547,9 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
         if (turned && msg == A_UNIT_INIT) G_AddUnitAnimationProperties(ent, "alternate", true);
         return turned;
     }
-    if (msg == A_VALIDATE && base == MAKEFOURCC('A','N','c','r')) {
-        if (unit_findstatus(ent, MAKEFOURCC('B','N','c','r'))) return false;
-        return CAbilitySimpleSpell(ent, msg, call);
-    }
+    if (msg == A_SPELL_RUNNING) return base == MAKEFOURCC('A','N','c','r') && chemical_rage_running(ent, code);
+    if (msg == A_VALIDATE && base == MAKEFOURCC('A','N','c','r'))
+        return !chemical_rage_running(ent, code) && CAbilitySimpleSpell(ent, msg, call);
     if (msg == A_VALIDATE && code && metamorphosis_ability(code)) {
         uint32_t level = S_SpellLevel(ent, code);
         cstring_t buff = S_SpellBuffId(code, level);

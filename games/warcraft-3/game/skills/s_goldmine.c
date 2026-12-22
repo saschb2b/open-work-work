@@ -902,10 +902,11 @@ static edict_t *mineoverlay_release_parent(edict_t *overlay) {
     return parent;
 }
 
-/* Check whether another overlay already owns the candidate parent mine. */
+/* Check whether another overlay already owns the candidate parent mine. Fix (#3306): one that RemoveUnit has queued
+ * counted too, so CreateBlightedGoldmine in the same frame found no mine for the next overlay and answered null. */
 static bool mineoverlay_parent_in_use(edict_t *parent, edict_t *except) {
     if (!parent) return false;
-    FILTER_EDICTS(ent, ent != except && ent->inuse) {
+    FILTER_EDICTS(ent, ent != except && ent->inuse && !G_IsDeferredFree(ent)) {
         mineOverlay_t const *ovl = G_GetMineOverlay(ent);
         if (ovl && ovl->parent == parent && ovl->parent_spawn_time == parent->spawn_time) return true;
     }
@@ -967,6 +968,10 @@ bool S_MineOverlayBind(edict_t *overlay, edict_t *parent) {
     return true;
 }
 
+static bool mineoverlay_stands(edict_t *ent) {
+    return goldmine_is_overlay_type(ent) && !M_IsDead(ent) && !G_IsDeferredFree(ent);
+}
+
 /* Pair map-placed overlay units with the neutral mine loaded at the same
  * location; construction performs this binding itself, but map units have no
  * builder callback to establish the relationship. */
@@ -977,7 +982,7 @@ void S_MineOverlayBindPreplaced(void) {
         edict_t *best = NULL;
         float best_distance = FLT_MAX;
 
-        if (!overlay->inuse || !goldmine_is_overlay_type(overlay) || (ovl && ovl->parent)) continue;
+        if (!overlay->inuse || !mineoverlay_stands(overlay) || (ovl && ovl->parent)) continue;
         FOR_LOOP(j, globals.num_edicts) {
             edict_t *parent = &globals.edicts[j];
             float distance;
@@ -1024,8 +1029,10 @@ edict_t *S_CreateBlightedGoldmine(uint32_t player, vec2_t const *origin, float f
     edict_t *overlay;
 
     if (!origin) return NULL;
-    FILTER_EDICTS(existing, existing->inuse && existing->s.player == player &&
-                  S_GoldMineIsOverlay(existing) && Vector2_distance(&existing->s.origin2, origin) <= 1.0f) {
+    /* Fix (#3306): an overlay that dies or is being removed answered here, and the script held a mine that was gone a
+     * tick later. */
+    FILTER_EDICTS(existing, existing->inuse && existing->s.player == player && mineoverlay_stands(existing) &&
+                  Vector2_distance(&existing->s.origin2, origin) <= 1.0f) {
         existing->facing = facing;
         return existing;
     }
@@ -1141,7 +1148,7 @@ void S_MineOverlayRelease(edict_t *overlay) {
     ovl->parent_spawn_time = 0;
     ovl->income_time = 0;
     ovl->active_interval_index = 0;
-    if (!parent) return;
+    if (!parent || mineoverlay_parent_in_use(parent, overlay)) return; /* the next overlay covers it already */
     parent->s.renderfx &= ~RF_HIDDEN;
     G_SetUnitFlag(parent, UNIT_FLAG_PAUSED, false);
     G_InvalidateUnitShortcutsForUnit(parent);

@@ -411,11 +411,12 @@ static bool G_UnitRegeneratesHP(edict_t const *ent) {
  * regen bonus (MiscGame StrRegenBonus = 0.05 HP/sec per Strength). Only base
  * healthRegen ('uhpr') is gated by 'uhrt' regenType.
  * Fix (#1612): a unit in a training queue is skipped. Its life is its training progress (skills/s_train.c), so
- * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55. */
+ * regeneration, auras and the regeneration grid finished it early: the Paladin in 49.4 s against 1.29.2's 55.
+ * Fix (#3342): nor does a Blademaster regenerate life or mana while Mirror Image hides it (mirror-hidden.j). */
 float G_HealthRegenRate(edict_t *ent) {
     /* Retail 1.29.2 also suppresses HP regeneration during building construction (#2785, probe-construct.txt). */
     if (ent->data.UnitBalance && ent->health.max_value > 0 && ent->health.value > 0 &&
-        !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && !G_GetConstruction(ent) &&
+        !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING) && !G_GetConstruction(ent) && !S_MirrorImageHides(ent) &&
         (ent->health.value < ent->health.max_value ||
          (G_UnitRegeneratesHP(ent) && ent->data.UnitBalance->healthRegen < 0.0f))) {
         float const aura = S_RegenerationHealthAura(ent);
@@ -503,7 +504,7 @@ void G_RunManaRegen(edict_t *ent, float seconds) {
     /* Mana regeneration (WC3 'umpr', mana/second), plus a hero's Intelligence
      * regen bonus (MiscGame IntRegenBonus = 0.05 mana/sec per Intelligence;
      * hero.intel is 0 for non-heroes). Living active units only. */
-    if (M_IsDead(ent) || ent->mana.max_value <= 0) return;
+    if (M_IsDead(ent) || ent->mana.max_value <= 0 || S_MirrorImageHides(ent)) return;
     if (ent->mana.value > ent->mana.max_value) {
         /* Excess from Siphon Mana decays until the ordinary maximum, but the
          * active Siphon channel temporarily suspends that decay. */

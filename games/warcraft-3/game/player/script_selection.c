@@ -8,6 +8,7 @@
  * so a slot nobody plays raises nothing. See docs/games/warcraft-3/selection-and-control.md#jass-selection-events.
  */
 #include "player/script_selection.h"
+#include "skills/s_skills.h"
 
 /* A player-unit selection event belongs to the player who selected, not to the unit's owner: hero-pick maps register
  * Player(0)'s selection trigger and click heroes that a neutral slot owns. The unit-scoped event keeps the owner. */
@@ -39,16 +40,19 @@ static void script_selection_changed(uint32_t changed) {
         if (G_ClientSelectionMask(&game.clients[i]) & changed) game.clients[i].selection_dirty = true;
 }
 
+/* #3342: 1.29.2's SelectUnit of a Blademaster that Mirror Image hides raised the event and selected nothing, then or
+ * once it had landed (input-mirror-select.j). */
 void G_ScriptSelectUnit(player_t const *player, edict_t *unit, bool selected) {
     uint32_t const mask = script_selection_mask(player), old = unit->selected;
+    bool const hidden = selected && S_MirrorImageHides(unit);
     bool was[MAX_CLIENTS] = { false };
     FOR_LOOP(i, MIN(game.max_clients, MAX_CLIENTS)) was[i] = G_IsEntitySelected(&game.clients[i], unit);
-    unit->selected = selected ? unit->selected | mask : unit->selected & ~mask;
+    if (!hidden) unit->selected = selected ? unit->selected | mask : unit->selected & ~mask;
     script_selection_changed(old ^ unit->selected);
     FOR_LOOP(i, MIN(game.max_clients, MAX_CLIENTS)) {
         gameClient_t *const client = &game.clients[i];
         if (!script_selection_client(client, mask)) continue;
-        bool const now = G_IsEntitySelected(client, unit);
+        bool const now = hidden || G_IsEntitySelected(client, unit);
         if (selected ? now : was[i] && !now) G_PublishSelectionEvent(client, unit, selected);
     }
 }

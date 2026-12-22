@@ -46,10 +46,6 @@ BZ_ABILITY_PROC(CAbilityAttributeModSkill) {
     return false;
 }
 BZ_SIMPLE_SPELL_PROC(AbilitySpawnTentacle) { S_SummonAbilityUnits(caster, spell->code, &st); }
-BZ_SIMPLE_SPELL_PROC(AbilityAvatarCampaign) {
-    uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level);
-    if (form) G_TransformUnitType(caster, form);
-}
 /* Fix (#3065): Dark Conversion took any unit of its list. Its DataA names the races it takes, "commoner" in the stock
  * row: 1.29.2 takes a Villager of any owner and refuses a Footman, a Peasant, a Zombie and a Sheep
  * (spell-order-targets.j). */
@@ -312,32 +308,18 @@ static intptr_t submerge_ability(edict_t *ent, abilityMsg_t msg, abilityCall_t c
     active = submerge_is_down(ent, code);
     switch (msg) {
     case A_COMMAND: {
-        gameClient_t *client;
-        uint32_t subgroup_class;
-        bool executed = false, invalid_water = false;
-        if (!ent || !call || !call->entity || !(client = call->entity->client) || !code) return false;
-        subgroup_class = ent->class_id;
-        FOR_CONTROLLABLE_SELECTED_UNITS(client, unit) {
-            uint32_t unit_code;
-            if (unit->class_id != subgroup_class || !(unit_code = submerge_find_code(unit))) continue;
-            if (!submerge_is_down(unit, unit_code) && !submerge_deep_water(unit)) {
-                invalid_water = true;
-                continue;
-            }
-            if (S_CastNoTargetSpell(unit, unit_code)) executed = true;
-        }
-        if (!executed && invalid_water) G_ShowCommandErrorKey(call->entity, "Cantsubmergethere", NULL);
-        if (executed) G_RefreshCommandCardPreservingMode(call->entity);
-        return executed;
+        bool invalid_water = false;
+        if (!ent || !call || !call->entity || !call->entity->client || !code) return false;
+        if (S_FormCommand(call->entity, ent, code)) return true;
+        FOR_CONTROLLABLE_SELECTED_UNITS(call->entity->client, unit)
+            invalid_water |= unit->class_id == ent->class_id && !submerge_is_down(unit, code) && !submerge_deep_water(unit);
+        if (invalid_water) G_ShowCommandErrorKey(call->entity, "Cantsubmergethere", NULL);
+        return false;
     }
+    /* Fix (#3293): the order goes to the shared cast, which runs under it (unit_immediate_spell_order). Taken here, it
+     * cast without one and its spell events read 0. */
     case A_ORDER:
-        if (!call || !call->order || !code) return false;
-        if (!strcmp(call->order, submerge_orders[0])) {
-            if (active) return false;
-        } else if (!strcmp(call->order, submerge_orders[1])) {
-            if (!active) return false;
-        } else return false;
-        return S_CastNoTargetSpell(ent, code);
+        return false;
     case A_TOGGLE_ON:
         return active;
     case A_VALIDATE:

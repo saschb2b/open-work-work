@@ -16,6 +16,7 @@ typedef struct {
     bool steps_aside; /* loc is not its own spot: the free-spot search moves it off (the wand) */
     float dealt;     /* factor on its attack damage: 0 deals none (stock), 1 deals normal damage */
     float taken;     /* factor on damage it takes: 2 takes double (stock) */
+    float life;      /* its life when the unit copied is dead by then */
 } illusionParams_t;
 
 /* Read a boolean MiscGame.txt flag (0/absent -> false, non-zero -> true). */
@@ -83,6 +84,7 @@ static edict_t *illusion_spawn(illusionParams_t const *p) {
     illusion_copy_bonuses(image, p->of);
     S_AuraProviderOwnershipChanged(image);
     image->health = p->of->health;
+    if (M_IsDead(p->of)) G_SetHealth(image, p->life);
     image->mana = p->of->mana;
     image->unit_color = p->of->unit_color;
     image->s.effect_flags = (image->s.effect_flags & ~EFX_TEAM_COLOR_MASK) | (p->of->s.effect_flags & EFX_TEAM_COLOR_MASK);
@@ -161,41 +163,57 @@ static float mirror_image_speed(uint32_t code) {
 }
 
 /* An image lands on the free spot nearest its own, found when it lands: what landed before it (the other images, the
- * Blademaster) is in the way by then, as it was not when the missiles left. */
-static void mirror_image_land(edict_t *hero, uint32_t code, vec2_t const *loc) {
+ * Blademaster) is in the way by then, as it was not when the missiles left. It has the Blademaster's life at that moment,
+ * or, when a script killed it meanwhile, `life`, what it had at the cast (mirror-hidden.j; ours made no image then). */
+static void mirror_image_land(edict_t *hero, uint32_t code, vec2_t const *loc, float life) {
     uint32_t const level = S_SpellLevel(hero, code);
     vec2_t spot;
     G_FindUnitUnstuckPosition(hero, loc, &spot);
-    illusion_spawn(&MAKE(illusionParams_t, .of = hero, .caster = hero, .code = code, .level = level, .loc = spot, .dealt = S_SpellData(code, level, 2), .taken = S_SpellData(code, level, 3)));
+    illusion_spawn(&MAKE(illusionParams_t, .of = hero, .caster = hero, .code = code, .level = level, .loc = spot, .dealt = S_SpellData(code, level, 2), .taken = S_SpellData(code, level, 3), .life = life));
+}
+
+/* What the player sees of a Blademaster changes as it vanishes and as it lands: its card, panel and Hero button. */
+static void mirror_image_redraw(edict_t *hero) {
+    G_InvalidateUnitShortcutsForUnit(hero);
+    G_InvalidateUnitCommands(hero);
+    G_InvalidateUnitInfoPanel(hero);
 }
 
 /* The Blademaster takes its spot. One the cast hid comes back as 1.29.2's did: shown, free to act, and issued `stop`,
- * which the player's ISSUED_ORDER triggers see, which drops any queued order and which is over at once (no current
- * order after it), as G_PublishGuardOrders' stop. */
+ * which the player's ISSUED_ORDER triggers see, which drops any queued order and which is over once they ran
+ * (G_IssuedOrderEventRan). Fix (#3293): it was over ahead of them, so they read 0 for 1.29.2's 851972.
+ * Fix (#3342): one that a script killed meanwhile lands as a body, without the order. It stayed hidden and paused, a
+ * Hero revived from it too. */
 static void mirror_image_show(edict_t *hero, vec2_t const *loc) {
-    bool const hidden = hero->s.renderfx & RF_HIDDEN;
+    bool const hidden = hero->s.renderfx & RF_HIDDEN, dead = M_IsDead(hero);
     vec2_t spot;
+    if (dead && G_HeroAwaitsRevival(hero)) return; /* its body is gone already */
     G_FindUnitUnstuckPosition(hero, loc, &spot);
     hero->s.origin2 = spot, hero->s.origin.x = spot.x, hero->s.origin.y = spot.y;
     hero->s.origin.z = CM_GetHeightAtPoint(spot.x, spot.y);
     gi.LinkEntity(hero);
     if (!hidden) return;
     hero->s.renderfx &= ~RF_HIDDEN;
-    G_SetUnitFlag(hero, UNIT_FLAG_PAUSED, G_UnitHasFlag(hero, UNIT_FLAG_SCRIPT_PAUSED));
-    G_InvalidateUnitShortcutsForUnit(hero);
+    mirror_image_redraw(hero);
+    if (dead) return;
     G_ClearUnitOrderQueue(hero);
     G_PublishIssuedImmediateOrder(hero, G_OrderId("stop"), hero->s.player, "stop");
-    G_EndCurrentOrder(hero);
     /* Fix (#1483): then a SUMMON with no summoned unit, which 1.29.2's player-unit SUMMON triggers saw every time. */
     G_PublishEventWithSource(hero, EVENT_PLAYER_UNIT_SUMMON, NULL);
+}
+
+/* The hide's own pause is over; one of a script lasts on. */
+static void mirror_image_unpause(edict_t *hero) {
+    G_SetUnitFlag(hero, UNIT_FLAG_PAUSED,
+                  G_UnitHasFlag(hero, UNIT_FLAG_SCRIPT_PAUSED) || (hero->unit_state && hero->unit_state->pause_count));
 }
 
 /* A missile reached its spot (channel origin): its image lands, or the Blademaster (goalentity) comes back. */
 static void mirror_image_arrive(edict_t *self) {
     edict_t *hero = S_SpellChannelOwner(self);
     vec2_t const spot = G_GetChannel(self)->origin;
-    if (hero && !M_IsDead(hero) && self->goalentity) mirror_image_show(hero, &spot);
-    else if (hero && !M_IsDead(hero)) mirror_image_land(hero, self->class_id, &spot);
+    if (hero && self->goalentity) mirror_image_unpause(hero), mirror_image_show(hero, &spot);
+    else if (hero) mirror_image_land(hero, self->class_id, &spot, (float)self->damage);
     G_FreeEdict(self);
 }
 
@@ -238,9 +256,10 @@ static bool mirror_image_send(edict_t *hero, uint32_t code, uint32_t level, vec2
     edict_t *missile = waits ? S_SpellIdentityThinker(hero, code, self ? hero : NULL) : NULL;
     if (!missile) {
         if (self) mirror_image_show(hero, loc);
-        else mirror_image_land(hero, code, loc);
+        else mirror_image_land(hero, code, loc, hero->health.value);
         return false;
     }
+    missile->damage = (uint32_t)MAX(1.0f, hero->health.value); /* mirror_image_land's life; the missile hits nobody */
     G_GetChannel(missile)->origin = *loc;
     missile->freetime = G_Time() + (uint32_t)(delay * 1000.0f + 0.5f);
     missile->svflags |= SVF_NOCLIENT, missile->think = mirror_image_think;
@@ -248,12 +267,32 @@ static bool mirror_image_send(edict_t *hero, uint32_t code, uint32_t level, vec2
 }
 
 /* The Blademaster vanishes at the effect until its own missile lands: its order ends (1.29.2's GetUnitCurrentOrder read
- * none from then, and the cast fired ENDCAST alone), and hidden and paused it neither acts nor is a target. */
+ * none from then, and the cast fired ENDCAST alone), and hidden and paused it neither acts nor is a target. The order
+ * lasts through that ENDCAST, which the cast's end ends (spell_cast_resolve_none, #3293). */
 static void mirror_image_hide(edict_t *hero) {
-    unit_stand_no_queue(hero);
+    unit_stand_channel(hero);
     G_SetUnitFlag(hero, UNIT_FLAG_PAUSED, true);
     hero->s.renderfx |= RF_HIDDEN;
-    G_InvalidateUnitShortcutsForUnit(hero);
+    mirror_image_redraw(hero);
+}
+
+/* Whether `unit` is a Blademaster that Mirror Image hides. Fix (#3342): in 1.29.2 it stays selected, takes no order, is
+ * invulnerable and regenerates nothing till it lands (input-mirror-select.j, mirror-hidden.j; illusions.md); ours left
+ * the selection for good, walked where it was sent, and was hurt. Its own missile under way tells it from a unit hidden
+ * by a script or in a transport; the cheap questions come first, as units ask this every frame. */
+bool S_MirrorImageHides(edict_t const *unit) {
+    if (!unit || !(unit->s.renderfx & RF_HIDDEN) || !G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) ||
+        !S_ResolveAbilityAlias((edict_t *)unit, MAKEFOURCC('A','O','m','i')).alias) return false;
+    FILTER_EDICTS(e, e->inuse && e->goalentity == unit && S_SpellChannelOwner(e) == unit &&
+                  (e->think == mirror_image_think || e->currentmove == &mirror_image_missile_move)) return true;
+    return false;
+}
+
+/* A stop that a unit locked against orders takes (S_SpellOrdersLocked) changes nothing. The hidden Blademaster's raises
+ * its event all the same, a script's and that of a group its player stops (1.29.2). */
+bool S_MirrorImageTakesStop(edict_t *unit) {
+    if (S_MirrorImageHides(unit)) G_PublishIssuedImmediateOrder(unit, G_OrderId("stop"), unit->s.player, "stop");
+    return true;
 }
 
 /* Fix (#1376): the images and the Blademaster land DataD after the effect and their missiles' flight, the Blademaster

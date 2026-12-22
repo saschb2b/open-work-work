@@ -1322,7 +1322,7 @@ static uint32_t minimap_marker_batch_count;
 static void R_FlushMinimapMarkerBatch(void) {
     if (minimap_marker_batch_texture && minimap_marker_batch_count) {
         R_DrawImageBatch(minimap_marker_batch_texture, SHADER_UI, BLEND_MODE_NONE,
-                         0.0f, 0.0f, false, NULL, minimap_marker_batch_vertices,
+                         0.0f, false, NULL, minimap_marker_batch_vertices,
                          minimap_marker_batch_count, false);
     }
     minimap_marker_batch_texture = NULL;

@@ -2,6 +2,7 @@
 #include "units/corpse_decay.h"
 #include "units/death_timing.h"
 #include "units/hero_level.h"
+#include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
 #include "units/hero_ability_delete.h"
 #include "units/inventory_size.h"
@@ -67,15 +68,21 @@ UNIT_POSITION_ACCESS(X, s.origin.x);
 UNIT_POSITION_ACCESS(Y, s.origin.y);
 #undef UNIT_POSITION_ACCESS
 
+/* Whether a script sees the unit paused. Fix (#3342): ours answered true for a Blademaster hidden by Mirror Image, which
+ * only the engine pauses; 1.29.2 answers false unless a script paused it as well (mirror-hidden.j). */
+static bool api_unit_paused(edict_t const *unit) {
+    return G_UnitHasFlag(unit, S_MirrorImageHides(unit) ? UNIT_FLAG_SCRIPT_PAUSED : UNIT_FLAG_PAUSED);
+}
+
 /* Fix (#3007): the position natives give the unit a "stop" first, whatever it was doing: 1.29.2 ran the order's event
  * inside the call, the unit still at its old place, and read no current order after (teleport-orders.j). A paused or a
  * dead unit got none. Ours ended a "move" and nothing else, without an event, so units on an attack-move, a patrol or a
- * right click walked back to their old goal. */
+ * right click walked back to their old goal. A Blademaster that Mirror Image hides gets it too (#3342). */
 static void jass_set_unit_position(edict_t *unit, vec2_t const *requested) {
     box2_t const bounds = CM_GetWorldBounds();
     vec2_t old, pos;
 
-    if (!G_UnitHasFlag(unit, UNIT_FLAG_PAUSED)) G_ScriptImmediateOrder(unit, G_OrderId("stop"));
+    if (!api_unit_paused(unit)) G_ScriptImmediateOrder(unit, G_OrderId("stop"));
     G_RunEventsNow();
     if (!unit->inuse || G_IsDeferredFree(unit)) return; /* the stop's trigger removed it */
     old = unit->s.origin2;
@@ -130,7 +137,7 @@ uint32_t SetUnitFlyHeight(jass_t *j) {
 
 uint32_t GetUnitFlyHeight(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
+    return jass_pushnumber(j, whichUnit ? S_UnitFlyHeight(whichUnit) : 0);
 }
 /* The 1.29.2 query also returned true for Locust, hidden units and retained corpses (#2001). */
 uint32_t BlzIsUnitSelectable(jass_t *j) {
@@ -1005,6 +1012,7 @@ uint32_t PauseUnit(jass_t *j) {
     if (!whichUnit) return 0;
     G_PauseUnit(whichUnit, flag);
     if (was == flag) return 0;
+    if (flag) S_CargoHolderPaused(whichUnit);
     /* Fix (#3199): 1.29.2 raised a point order 851973 at (0, 0) for every unit it paused, then Defend's or Immolation's
      * off order, their triggers inside the call; a second pause raised nothing. The unpause issued the off order
      * after the script (owner-pause-events.j, undefend-events.j). Ours raised none of them. A stop held through the
@@ -1017,7 +1025,7 @@ uint32_t PauseUnit(jass_t *j) {
 }
 uint32_t IsUnitPaused(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushboolean(j, whichUnit && G_UnitHasFlag(whichUnit, UNIT_FLAG_PAUSED));
+    return jass_pushboolean(j, whichUnit && api_unit_paused(whichUnit));
 }
 uint32_t SetUnitPathing(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

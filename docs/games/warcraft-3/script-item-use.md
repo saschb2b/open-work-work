@@ -75,11 +75,60 @@ case, the use at 1 s) in 1.29.2:
 `useslot1`..6 are not in this engine's order table (what 1.29.2's `OrderId("useslot1")` answers is not measured);
 `ORDER_ID_USESLOT1` (`g_local.h`) names the first. `G_PublishItemSlotOrder` (`g_item_order.c`) publishes the event by the use's target.
 A cast item publishes it from `spell_issue_order` (`skills/s_spell.c`) in place of the spell's own order, so the cast
-ends it as a spell's order ends. Except for Clarity below, a potion publishes it in `G_UseItemWithController` once
-the drink is taken, and ends it at once. A player's click on the slot takes the same path, so it issues the same
+ends it as a spell's order ends. An item without a target issues it in `G_UseItemNow`
+([below](#an-item-without-a-target)). A player's click on the slot takes the same path, so it issues the same
 order. Before [#1552](https://github.com/saschb2b/open-work-work/issues/1552), neither issued any order. Not
-measured: a refused use (the potion at full life) and a player's click. The turn before the Flare and the mine is
+measured: a player's click. The turn before the Flare and the mine is
 [an item's turn](spell-cast-phases.md#an-items-turn) (#1563).
+
+## An item without a target
+
+**A potion, a scroll or a figurine is an instant spell cast under its slot's order, all inside the call.**
+`tools/parity/probes/item-spell-events.j` ([#3291](https://github.com/saschb2b/open-work-work/issues/3291), a hurt
+Paladin of Player 0) in 1.29.2:
+
+| Step | `GetUnitCurrentOrder` | Charges | Effect |
+| --- | --- | --- | --- |
+| issued order, `SPELL_CHANNEL`, `SPELL_CAST`, `SPELL_EFFECT` | the slot's, 852008 | 1 | not yet |
+| `SPELL_FINISH`, `SPELL_ENDCAST` | 852008 | 1 | applied |
+| `EVENT_PLAYER_UNIT_USE_ITEM`, `EVENT_UNIT_USE_ITEM` | 852008 | 0, the item still in its slot | applied |
+| after `UnitUseItem`, which returns true | 0 | the item is gone | applied |
+
+The spell is the item's own ability (`AIh1`), and its target the user; Mechanical Critter (`Amec`) and Moonstone
+(`AIct`) name nobody. Recorded for the potions of Healing, Mana, Clarity, Invulnerability and Invisibility, the scrolls of
+Healing and Protection, a Skeletal figurine, Mechanical Critter and Moonstone, and for the Potion of Anti-magic in
+`spell-end-moments.j` (#3293). A potion at full life or mana, a Scroll of
+Resurrection without a corpse and a use during the cooldown return false and raise nothing, the order's event included.
+A rune raises none of these when it is picked up.
+
+What a trigger does in the middle decides what is left of the use:
+
+| Trigger's action | At the order's event | At CHANNEL or EFFECT | At ENDCAST |
+| --- | --- | --- | --- |
+| order `stop` | not measured | `ENDCAST` first, then the order's event. No effect, no cooldown, charge kept | use events under order 0, charge spent |
+| order `move` | no spell event, no effect, charge kept, he moves | `ENDCAST`, the move's event. **The effect comes** and the cooldown starts, but the charge is kept and he moves | use events under the move, charge spent |
+| `KillUnit` | not measured | `ENDCAST`, the death. No effect, charge kept | not measured |
+| `RemoveItem` | no spell event, no effect | `ENDCAST`, the item still in its slot. The effect comes | not measured |
+| `RemoveUnit` | [below](#clarity-inside-issued-order-callbacks) | `ENDCAST`. No effect | not measured |
+
+A cut use raises no `SPELL_FINISH` and no use event, and `UnitUseItem` still returns true. A cut at CHANNEL does not hold
+back CAST and EFFECT: they follow under whatever order he has then. So the effect comes whenever he still has an order
+after the EFFECT triggers, the slot's or a new one.
+
+**The use ends what the unit did.** `tools/parity/probes/item-use-interrupt.j`: a move, an attack-move and a patrol stop
+on the spot, an Archmage's Blizzard ends (its ENDCAST ahead of the slot's order), and a Wind Walk is over. After it he
+takes on an enemy beside him by himself, also when he had an order, which an instant spell or a toggle keeps him from
+([acquisition after an instant cast](instant-cast-acquire-hold.md)).
+
+`G_UseItemNow` (`units/g_item_order.c`) does this, once `G_UseItemWithController` has asked the ability (`A_VALIDATE`)
+and the cooldown. The spell events are those of a begun work cast (`S_WorkCastBegin`, `skills/s_work_cast.c`), so an
+order, a death or `RemoveItem` (`G_CutItemUse`) ends it with ENDCAST from inside. `G_SpendItemUse` (`units/g_items.c`)
+takes the charge before the use events and the item after them, so a trigger that sets the charges in the event keeps the
+item (inferred, not measured). Ours applied the item first and raised the order and the use events afterwards, with no
+current order and the item gone from its slot, and no spell event. The hero walked on or went on channeling with order 0.
+
+Not measured: whether the use events of an item used at a point or a unit find it in its slot (`G_CompleteItemUse` takes
+it out first), and an item dropped rather than removed in the middle.
 
 ## Clarity inside issued-order callbacks
 
@@ -103,10 +152,10 @@ The move replaces the drink before it spends a charge. A snapshot of the origina
 would hide that replacement and the item removal from the unit listener. The carrier removal row only
 measures access during this call. It establishes no longer lifetime for a removed unit.
 
-`G_BeginDrink` in `units/g_item_order.c` records the accepted Clarity order and runs each scope synchronously.
-The inventory and order remain live. A recursive use of the same item is refused while another item can
-replace the order. The original carrier and item lifetimes, slot and current order must survive both scopes
-for the drink to take effect. Removal leaves the carrier available to its unit listener until deferred cleanup.
+`drink_order` in `units/g_item_order.c` records the accepted order and runs each scope synchronously, for every item
+without a target since #3291. The inventory and order remain live. A recursive use of the same item is refused, from the
+spell and use events too, while another item can replace the order. The original carrier and item lifetimes, slot and
+current order must survive both scopes for the drink to take effect. Removal leaves the carrier available to its unit listener until deferred cleanup.
 
 In two 1.29.2 runs, two Archmages started at zero mana and only one drank Clarity. Their mana difference
 sampled every 0.1 seconds was zero through sample 10, 4.444 at sample 11 and 8.889 at sample 21.
@@ -125,7 +174,7 @@ Nothing is spent when:
 - the ability refuses the use: its cooldown group is running, the target fails the row's `targs` or the cast's own
   `A_VALIDATE` (a Healing Salve on a unit at full life), or the unit cannot act.
 
-A successful immediate ability or an interrupted Clarity order counts as taken. For casts without a prompt
+An accepted item without a target counts as taken, also when a trigger cut its use. For other casts without a prompt
 the evidence is a spent item, a spent charge or a started cooldown group. A use
 with a prompt is taken when the prompt's answer is, and for a target out of range that is the accepted walk (the
 charge goes on arrival).
@@ -134,7 +183,6 @@ charge goes on arrival).
 
 - A unit no player can select (Locust dummies, hidden units) cannot be the caster of the click path, so its use is
   refused (`/* TODO: */` in `G_OrderUseItem`). Custom maps that make a dummy caster use an item hit this.
-- An item with unlimited uses and no cooldown that takes no target cannot be told from a refusal and returns false.
 - A use given while the owner is in the middle of a target prompt of their own keeps that prompt but clears its cursor
   preview.
 
@@ -145,6 +193,9 @@ gone, life up), a Healing Salve on a legal and an illegal target and on a target
 and each native refusing an item the unit does not carry or an aim the item does not take, with 1.29.2's answers
 (true from `UnitUseItem` for the unused salve and flare gun, false from `UnitUseItemPoint` for the fired flare gun).
 `wc3_item_slot_order.*` (`t_item_slot_order.c`) covers the slot orders: the event's kind and id, slot 3's 852010, the
-order through the walk to a far ally and 0 after an instant use. `wc3_bot_items.*` covers
+order through the walk to a far ally and 0 after an instant use. `wc3_item_spell_events.*` (`t_item_spell_events.c`)
+logs every event of a potion's use with the order, the charges and the life it reads, for each trigger's action above,
+and the walk, the channel and the Wind Walk it ends. `wc3_clarity_order.*` covers the order's callbacks.
+`wc3_bot_items.*` covers
 the computer hero's uses. The fixture's `hfoo` has no `targType` and collision 0; the test sets the footmen to ground
 units and keeps the near ally inside the salve's 50 range.

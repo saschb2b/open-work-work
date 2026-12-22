@@ -115,7 +115,10 @@ TEST(wc3_mirror_image_timing, the_cast_ends_at_the_effect_and_the_images_land_af
     T_ASSERT(shown >= effect + MIT_DELAY);
     T_ASSERT(!G_UnitHasFlag(caster, UNIT_FLAG_PAUSED));
     T_EQ(mit_count(caster, from, EVENT_PLAYER_UNIT_ISSUED_ORDER, stop), 1u);
-    T_EQ(G_GetCurrentOrderId(caster), 0u); /* the stop is over at once, as any stop */
+    /* Its triggers read the stop, which is over once they ran, as any stop (#3293). No script runs here, so call it. */
+    T_EQ(G_GetCurrentOrderId(caster), stop);
+    G_IssuedOrderEventRan(caster, stop);
+    T_EQ(G_GetCurrentOrderId(caster), 0u);
     T_EQ(mit_count(caster, from, EVENT_PLAYER_UNIT_SPELL_ENDCAST, 0), 1u);
     T_EQ(mit_count(caster, from, EVENT_PLAYER_UNIT_SPELL_FINISH, 0), 0u);
     mit_end(&fix);

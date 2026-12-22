@@ -795,7 +795,7 @@ typedef struct clientCamera_s {
 typedef struct {
     uint32_t entity;
     int32_t count; /* zero for a single portrait; -1 for a building queue */
-    int32_t xp;     /* hero experience, so the XP/attribute display updates live */
+    int32_t xp;     /* hero experience, so the XP/attribute display updates live; else single_panel_key, group_types_key */
 } infoPanelCache_t;
 
 /* Last authored resource values; changed values invalidate the resource-bar layout. */
@@ -1060,6 +1060,7 @@ typedef enum {
     A_COMMAND,          /* Command card: begin the ability through call->entity; return handled. */
     A_TOGGLE_ON,        /* Command card: return whether ent currently uses its alternate/off button. */
     A_VALIDATE,         /* Spell pipeline: validate call->target before spending resources; return allowed. */
+    A_SPELL_RUNNING,    /* Command card: ent's last cast of call->item still runs, which A_VALIDATE refuses another for. */
     A_EXECUTE,          /* Spell pipeline: apply the effect to call->target; return whether it executed. */
     A_ITEM_USE,         /* Inventory click: apply an immediate item effect; return success for charge use. */
     A_ITEM_ADD,         /* Inventory pickup: apply this item's authored passive modifier. */
@@ -2117,8 +2118,8 @@ typedef struct {
     uint32_t ability;
     bool primary;
     bool self_given; /* the worker's own: an autocast's or its building site's; the spell events name no place (#3201) */
-    float gold_accum;
-    float lumber_accum;
+    float gold_wait;   /* seconds until the next gold is paid; s_repair_cost.c */
+    float lumber_wait; /* the same for lumber */
 } buildwork_t;
 
 /* Hidden sacrifice-result queue record retaining the consumed worker for cancellation.
@@ -2313,6 +2314,7 @@ typedef struct {
     component_t component;
     edict_t *units[MAX_CARGO];
     uint32_t count;
+    bool muted; /* an Orc Burrow that never attacks again (S_CargoAttacksEnabled) */
 } cargo_t;
 
 /* Way Gate-owned destination and activation state retained independently of traveler routes. */
@@ -3051,43 +3053,6 @@ typedef enum {
     BOT_MELEE,
 } botMode_t;
 
-/* AI captain role selecting attack versus defense force ownership. */
-typedef enum {
-    BOT_CAPTAIN_ATTACK,
-    BOT_CAPTAIN_DEFENSE,
-    BOT_CAPTAIN_COUNT,
-} botCaptainType_t;
-
-/* Captain execution phase used by group assembly, travel and combat decisions. */
-typedef enum {
-    BOT_CAPTAIN_IDLE,
-    BOT_CAPTAIN_FORMING,
-    BOT_CAPTAIN_ACTIVE,
-    BOT_CAPTAIN_RETREATING,
-} botCaptainState_t;
-
-/* Transient captain orders: record the destination actually issued to each
- * member, so amphibious planning cannot strand CaptainAtGoal at an
- * unreachable original coordinate. */
-typedef struct {
-    edict_t *unit;
-    vec2_t destination;
-    bool partial;
-} botCaptainRoute_t;
-
-/* Player AI force membership, target and route ownership for one captain. */
-typedef struct {
-    ARRAY(edict_t *, units);
-    ARRAY(botCaptainRoute_t, routes);
-    vec2_t home, goal;
-    vec2_t home_widget; /* walk target placed when the captain gets its home, independent of the gathering point */
-    vec2_t position; /* TeleportCaptain logical control position, not world unit coordinates */
-    bool position_valid;
-    bool home_valid; /* home is the town's (G_BotStart) or a script's SetCaptainHome, not the unset (0, 0) */
-    uint32_t desired;
-    botCaptainState_t state;
-} botCaptain_t;
-
 /* Queued AI command payload consumed by the bot execution scheduler. */
 typedef struct {
     int32_t command, data;
@@ -3154,7 +3119,7 @@ typedef struct {
     ARRAY(botCommand_t, commands);
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
-    ARRAY(botHoming_t, removed_guards); /* guard removals on units outside the combat gathering list */
+    ARRAY(botHoming_t, removed_guards); /* units a script released (RemoveGuardPosition); every pass leaves them to it */
     ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     ARRAY(botHoming_t, homing); /* units the AI gathers at its home, in the order they came into play */
     ARRAY(botHoming_t, gatherers); /* workers the AI's own harvest passes sent to work, across ClearHarvestAI */
@@ -3580,10 +3545,8 @@ void G_BotClearHarvest(player_t *);
 void G_BotHarvest(player_t *, int32_t, int32_t, bool);
 void G_BotCreateCaptains(player_t *);
 void G_BotInitAssault(player_t *);
-void G_BotCaptainReset(botCaptain_t *); /* g_bot_captain.c */
 void G_BotCaptainHit(edict_t *unit); /* g_bot_captain.c */
 void G_BotCaptainKilled(edict_t *dead); /* g_bot_captain.c; unit_die */
-void G_BotCaptainBeginRetreat(botCaptain_t *);
 uint32_t G_BotIgnoredUnits(player_t *, uint32_t);
 bool G_BotCaptainInCombat(player_t *, bool);
 void G_BotAttackMoveKill(player_t *, edict_t *);
@@ -3591,7 +3554,6 @@ bool G_BotAddAssault(player_t *, int32_t, uint32_t);
 uint32_t G_BotCaptainGroupSize(player_t *);
 bool G_BotCaptainIsFull(player_t *);
 bool G_BotCaptainRetreating(player_t *);
-void G_BotUpdateGroupFlee(player_t *);
 void G_BotRefreshPeonsRepair(player_t *);
 void G_BotUpdateIndividualFlee(player_t *);
 void G_BotFleeHit(edict_t *, edict_t *attacker, float life);
@@ -5278,6 +5240,7 @@ void dark_portal_think(edict_t *);
 void exhume_think(edict_t *);
 void graveyard_think(edict_t *);
 void corpse_drop_think(edict_t *);
+void cargo_leave_think(edict_t *);
 void cannibalize_approach_think(edict_t *);
 void healing_spray_think(edict_t *);
 void cannibalize_think(edict_t *);

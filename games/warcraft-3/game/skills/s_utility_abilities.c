@@ -604,6 +604,9 @@ static void ancient_root_commit(edict_t *unit, bool rooted) {
         gameClient_t *owner = G_GetPlayerClientByNumber(unit->s.player);
         if (owner) G_InvalidateCommands(owner);
     }
+    /* Fix (#3305): only the card was sent anew, so the panel of a selected Ancient kept a building's class line and
+     * armor until the next selection. 1.29.2 changes the line at once (input-class-line.j). */
+    G_InvalidateUnitInfoPanel(unit);
 }
 
 static bool ancient_root_validate(edict_t *unit, vec2_t const *point, vec2_t *snapped) {

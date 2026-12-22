@@ -88,7 +88,8 @@ target still stays at the home (#1310).
 
 ### Guard positions
 
-The walk is the AI's guard position: the natives that remove it end the walk.
+The walk is the AI's guard position: the natives that remove it end the walk. What else they do to a unit is in
+[units a script takes from its computer](player-ai-released-units.md).
 
 - **`RemoveGuardPosition` right after `CreateUnit`** issues `stop`; the unit stays and is never gathered, near or far
   from home (`guard` s1, s3). The same during the walk, at 1.5 s, stops it too, and a later script move does not end
@@ -106,7 +107,9 @@ On Plunder Isle a computer's Peasant stopped at 0.5 s and recycled at 1.5 s issu
 Removing the guard at 0.25 s skipped the first stop. Removing the mine instead left two pairs of
 `stop` and 851974. All three controls gave the same orders with `MeleeStartingAI` disabled (#1170).
 
-`G_BotRecycleGoldWorker` asks the town for its mine and orders the worker directly. It does not change
+A Wisp gave the same orders with `smart` on a tree (`ai-harvest-released.j`).
+
+`G_BotRecycleWorker` asks the town for its mine or tree and orders the worker directly. It does not change
 the script's harvester reservations or add the worker to the combat gathering list. It drops the worker from
 `bot->gatherers`, so the next harvest pass assigns it again ([gathering](player-ai-gathering.md)). The runtime list of
 removed guards checks the edict's spawn time. Bot shutdown and a successful load clear the list, since
@@ -121,8 +124,11 @@ loading can restore the same edict address and spawn time. `t_ai_worker_recycle.
 - **It takes** Sorceress, Rifleman, Knight, Gryphon Rider, Mortar Team, Water Elemental, Militia, Grunt, Paladin,
   Priest, even a Sheep; never a Peasant. A script's `stop` or `move` at creation does not keep a unit out: `AImove`
   at 0.008 s overrides the script's move.
-- **A paused unit of the computer that is on its walk holds the gathering back**: while one is paused no unit gets
-  `AImove` (`take` s22, `back` s14, `guard` s9). A paused unit whose guard position was removed does not (s10).
+- **A unit not yet gathered that is out of range or hidden holds the gathering back**: no other gets `AImove` until it
+  is near, shown or released (`ai-gather-held.j`,
+  [units a script takes](player-ai-released-units.md#gathering-at-the-home)). The paused units of `take` s22, `back`
+  s14 and `guard` s9 did so because they stood out of range. One paused near the home does not, nor does one whose
+  guard position was removed (s10).
 - **An arrived Footman stays gathered.** Moving it 400 or 900 away at 4 s gave no further `AImove` for
   11 s. Recycling it at 4 s instead gave a new `AImove` at 4.008 s and two more 851974 at 4.359 s.
 
@@ -228,8 +234,9 @@ three Neutral Hostile Footmen beyond it attack the Farm, 1 s into a walk scene a
 
 `G_BotGatherHome`, from `G_BotRunFrame`, drops dead units from `homing`, publishes 851974 twice for a gathered unit
 whose `AImove` has ended (`G_GetCurrentOrderId` 0), and on the frame that starts each game second (`level.time % 1000
-< FRAMETIME`) gives every unit not yet gathered and nearer the home than `BOT_GATHER_RANGE` (856) a published point
-order `AImove` and a move there, unless one of them is paused. A gathered unit ordered elsewhere is done with.
+< FRAMETIME`) gives every unit not yet gathered a published point order `AImove` and a move there, unless one of them
+is hidden or `BOT_GATHER_RANGE` (856) or more from the home. A paused one waits for the next second after its pause. A
+gathered unit ordered elsewhere is done with, and so is a Ghoul a harvest pass took.
 
 A hit taken on the walk (`T_DamageInternal` calls `G_BotHomeHit` once the unit survived it) by an enemy unit, while the
 unit is still on its move to the home widget, issues a point `attack` where the attacker stands and puts the entry in
@@ -271,18 +278,21 @@ walkable cell beside the trees even when the requested point is blocked. Patrol 
 the order. `ai_stand` tells `G_BotIdleCast` when a Hero cast on its own, so a scripted spell with the same order
 ID does not cause a return.
 
-`G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine).
-`G_BotSetCaptainHome` keeps this point for gathering and places `home_widget` once with
-`G_FindUnitUnstuckPosition`. With no hall and mine the AI has no home and nothing walks.
+`G_BotStart` gives both captains their default homes (`G_BotTownHome` in `ai/g_bot_captain_home.c`): the defence captain,
+where new units walk, the middle of the main hall and its mine, and the attack captain
+[a place behind the hall](player-ai-captain-walk.md#its-home-without-setcaptainhome). `G_BotSetCaptainHome` keeps the
+point for gathering and places `home_widget` once with `G_FindUnitUnstuckPosition`. With no hall and mine the defence
+captain has no home and nothing walks.
 The stock `common.ai` calls `CreateCaptains` during `StandardAI`. Clearing their orders and membership erased
 both destinations, so `G_BotCreateCaptains` must initialise the town home again. The old `test_idle.ai`
 fixture skipped that call. `test_create_captains.ai` exercises it.
-`G_BotRemoveGuardPosition` stops a unit on its way home and drops it from `homing` (`G_BotRemoveHome`).
-`G_BotRecycleHome` drops the old assignment before sending the unit home again, so it can be gathered
-again exactly once. Workers remain under harvest control. The bot's state is not saved.
+`G_BotRemoveGuardPosition` stops any unit of the computer, drops it from `homing` (`G_BotRemoveHome`) and leaves it to
+the script ([units a script takes](player-ai-released-units.md#in-the-engine)). `G_BotRecycleHome` drops the old
+assignment before sending the unit home again, so it can be gathered again exactly once. Workers remain under harvest
+control.
 
 Tests: `t_computer_unit_walk.c` (no AI, AI walk, worker and artillery, `RemoveGuardPosition`, trained, built),
-`t_computer_unit_gather.c` (range and the second tick, arrival, a worker, a paused unit with and without its guard
-position), `t_computer_unit_walk_back.c` (issued orders on open and blocked ground) and `t_ai_guard_return.c`
+`t_computer_unit_gather.c` (range and the second tick, arrival, a worker, what holds the gathering back),
+`t_computer_unit_walk_back.c` (issued orders on open and blocked ground) and `t_ai_guard_return.c`
 (captain creation, Heroes, the two Footman moves, Patrol, attack-move and both sources of Holy Light).
 `t_ai_recycle_guard.c` checks stopped, removed and arrived guards with separate captain homes.

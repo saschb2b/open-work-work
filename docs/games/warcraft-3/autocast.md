@@ -56,8 +56,11 @@ the ability the unit carries for that value through
 ability-owned policy state, `AI_AUTOCAST_ACTIVE`, and the command-card active
 glow synchronized. A morph runs the same spawn, so the new form's default
 applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`). In `unit-morphs.j` the Druid takes off
-without issuing `faeriefireon`. The order fires once on landing. A newly created crow still uses
-the normal creation path (#1866).
+without issuing `faeriefireon`. The order fires once on landing, under the form's own order: its event reads
+`unravenform` as the current order, which stays to the landing's `ENDCAST` (`spell-end-moments.j`, #3293). A takeoff
+issues it once its altitude's change is over (`DataC`), if its hold (`Dur`) lasts that long: the Destroyer's
+`flamingattack` came 1.0 s into its 1.1 s, while the crow's hold of 0.6 s ends ahead of its 1 s (`spell_rise_think`,
+`destroyer-form-orders.j`, #3323). A newly created crow still uses the normal creation path (#1866).
 
 ### The default names the base rawcode
 
@@ -175,6 +178,12 @@ state. The selection is the only memory of the default: a toggle (command card,
 order or script) replaces or clears it, and a cleared one does not come back
 with the research.
 
+A unit made while the research is missing issues no on order. `tools/parity/probes/autocast-pending-order.j` (#3293)
+made a Shaman, a Dryad and a Crypt Fiend for Player 0 before their research, and none issued one, nor did the Fiend as
+it rose from its burrow; made after it, all three did, and the Fiend issued `webon` (852212) on rising. Ours issued it
+every time. In 1.29.2 the research itself makes the standing Fiend and Shaman issue the order; ours issues none
+([#3296](https://github.com/saschb2b/open-work-work/issues/3296), with a crow made as one that lands).
+
 ### Illusions
 
 `MiscGame.txt` `[Misc] IllusionsGetAutocast` is 0 in both the Reign of Chaos
@@ -208,7 +217,7 @@ custom unit without changing the stock row.
 
 ## Command-card toggle
 
-A command button can expose an optional secondary command through `gameCommandButton_t.alternate`. The WC3 HUD serializes it in the command frame's `text` field; `alternate_active` maps to `UIFLAG_ALTERNATE_ACTIVE` for the active glow.
+A command button can expose an optional secondary command through `gameCommandButton_t.alternate`. The WC3 HUD serializes it in the command frame's `text` field; `alternate_active` maps to `UIFLAG_ALTERNATE_ACTIVE`, and the card adds the moving yellow border ([sprite](ui-button-particles.md)). The green frame is for [what the unit does now](command-card-layout.md#the-lit-button).
 
 For Repair the secondary command is:
 
@@ -256,8 +265,9 @@ fighting kept `innerfireon`, so its next autocast took the fight for an ordered 
 walked and attacked on. `unit_toggle_order` sets the hold, and `G_IssuedOrderEventRan` (`m_unit.c`) stops the unit and
 ends the order once the order's own event has run, as for `stop` and `holdposition` (#1624). The player's right-click
 (`g_commands.c`) publishes the same order, which ends the same way, but never stops the unit: its publish clears the
-hold and nothing sets it again (whether a retail right-click stops a walking unit is not measured). An orb's arrows (`coldarrows`, `AB_TOGGLE | AB_AUTOCAST`) are not
-measured and keep their order (`/* HACK: */`). Test: `t_autocast_toggle_order.c`.
+hold and nothing sets it again (whether a retail right-click stops a walking unit is not measured). An arrow's on or
+off order (`unflamingattack`, `blackarrowon`) did the same in the same four states
+(`tools/parity/probes/arrow-current-order.j`, #3323); ours left the arrows out. Test: `t_autocast_toggle_order.c`.
 
 `unit_issueimmediateorder` (`m_unit.c`) hands an order no spell casts to `unit_toggle_order`, which finds the unit's
 toggle or `AB_SPELL` autocast that names it on or off (`S_UnitAbilityForOrder` with `toggle`, `S_ToggleOrder`). A

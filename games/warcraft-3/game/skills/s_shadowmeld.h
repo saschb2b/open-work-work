@@ -17,6 +17,7 @@ struct shadowMeld_s {
 };
 
 bool S_ShadowMeldActive(edict_t const *unit);
+bool S_ShadowMeldHideOrdered(edict_t const *unit); /* told to Hide, by day or before it has faded too */
 float S_ShadowMeldProgress(edict_t const *unit); /* 0 plain to 1 melded, for the owner's fade (world/unit_tint.c) */
 void S_ShadowMeldBreak(edict_t *unit);
 void S_ResetShadowMeldCache(void);

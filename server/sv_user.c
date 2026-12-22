@@ -231,14 +231,15 @@ void SV_Disconnect_f(client_t *cl, int argc, cstring_t *argv) {
 typedef struct {
     cstring_t name;
     void (*func)(client_t *client, int argc, cstring_t *argv);
+    bool in_game; /* only while a map runs: the command gives the client its player's entity or uses it */
 } ucmd_t;
 
 ucmd_t ucmds[] = {
     { "new", SV_New_f },
-    { "configstrings", SV_Configstrings_f },
-    { "baselines", SV_Baselines_f },
-    { "playerinfo", SV_PlayerInfo_f },
-    { "begin", SV_Begin_f },
+    { "configstrings", SV_Configstrings_f, true },
+    { "baselines", SV_Baselines_f, true },
+    { "playerinfo", SV_PlayerInfo_f, true },
+    { "begin", SV_Begin_f, true },
     { "nodelta", SV_NoDelta_f },
     { "disconnect", SV_Disconnect_f },
     { "lobby_say", SV_LobbySayClient_f },
@@ -302,7 +303,10 @@ void SV_ExecuteUserCommand(sizeBuf_t *msg, client_t *client) {
     }
     for (ucmd_t *u = ucmds; u->name; u++) {
         if (!strcmp(argv[0], u->name)) {
-            u->func(client, (int)argc, argv);
+            /* A lobby has no map yet: a guest's "begin" there made the game run a script it had not loaded. Without an
+             * entity, which only these commands give, nothing else a client sends reaches the game either. */
+            if (!u->in_game || sv.state == ss_game) u->func(client, (int)argc, argv);
+            else fprintf(stderr, "SV_ExecuteUserCommand: %s from %s ignored, no map is running\n", u->name, client->name);
             return;
         }
     }

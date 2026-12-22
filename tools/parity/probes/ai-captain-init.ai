@@ -1,0 +1,77 @@
+// Imported by ai-captain-init.j. The answers go out as lumber: the size times 100 and one bit for each native; what
+// AddAssault answered last goes out as gold. InitAI is left out because its StopGathering makes new units walk home.
+globals
+    real ci_x = 0.0
+    real ci_y = 0.0
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 100 * CaptainGroupSize()
+        if CaptainIsHome() then
+            set n = n + 1
+        endif
+        if CaptainAtGoal() then
+            set n = n + 2
+        endif
+        if CaptainRetreating() then
+            set n = n + 4
+        endif
+        if CaptainInCombat(true) then
+            set n = n + 8
+        endif
+        if CaptainIsFull() then
+            set n = n + 16
+        endif
+        if CaptainIsEmpty() then
+            set n = n + 32
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function add takes integer qty, integer id returns nothing
+    local integer got = 1
+    if AddAssault(qty, id) then
+        set got = 2
+    endif
+    call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_GOLD, got)
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    set ci_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set ci_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(3, ci_x - 500.0, ci_y + 250.0)
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 or c == 3 or c == 4 or c == 5 then
+                call InitAssault()
+            endif
+            if c == 1 then
+                call add(3, 'hfoo')
+            elseif c == 2 then
+                call add(1, 'hfoo')
+            elseif c == 3 then
+                call add(2, 'hrif')
+            elseif c == 4 then
+                call add(4, 'hfoo')
+            elseif c == 6 then
+                call CaptainAttack(ci_x - 2300.0, ci_y + 450.0)
+            elseif c == 8 then
+                call InitAssault()
+                call CaptainGoHome()
+                call TeleportCaptain(ci_x - 500.0, ci_y + 250.0)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

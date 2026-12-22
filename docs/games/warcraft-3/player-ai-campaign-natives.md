@@ -48,16 +48,17 @@ A custom AI script that calls either is stopped with the runtime error naming it
 `CommonSuicideOnPlayer(standard, bldgs, seconds, p, x, y)` picks the native: `SuicidePlayer` when `bldgs` is true
 (`SuicideOnPlayer`), `SuicidePlayerUnits` when it is false (`SuicideOnUnits`), with the same
 `check_full = sleep_seconds >= -60`. Both are one launch in `g_bot.c` (`G_BotSuicideWave`): the units-only wave leaves
-buildings out of the targets its members are ordered to attack. When the target player has no visible unit left,
-the members attack-move to the staged point, as `SuicidePlayer`'s do when nothing is visible. The roster rules are
-`SuicidePlayer`'s: false while the captain is empty, retreating, or short with `check_full`.
+buildings out of the targets its captain goes for. When the target player has no visible unit left,
+the group attack-moves to the staged point, as `SuicidePlayer`'s does when nothing is visible. The roster rules are
+`SuicidePlayer`'s: false while the captain is empty, or short with `check_full`. A retreating group turns round
+([measured](player-ai-captain-walk.md#what-its-natives-change)).
 
 ### AttackMoveXY
 
 `u08x02.ai` calls `AttackMoveXY(town_x[slot]+dx, town_y[slot]+dy)`, sleeps five seconds, then waits in
 `SleepUntilAtGoal` and `SleepInCombat`. The native therefore has to set the captain's goal, which `CaptainAtGoal`
 measures against. It is `CaptainAttack` with the integer arguments `common.ai` declares, and like `AttackMoveKill`
-it does nothing while the captain retreats or has no living member.
+it calls a retreating captain back. One without a living member goes alone.
 
 `common.ai` also reaches it through `AttackMoveXYA` (`SuicideOnPoint`, `ExpansionAttack`), which no shipped script
 calls.

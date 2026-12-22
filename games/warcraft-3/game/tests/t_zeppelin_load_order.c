@@ -110,7 +110,7 @@ TEST(wc3_zeppelin_load_order, an_unload_order_lets_the_unit_out) {
     foot = zlo_unit(MAKEFOURCC('h','f','o','o'), 100.0f, 0, NULL, 31.0f);
     T_ASSERT(S_CargoTryLoad(zep, foot));
     zlo_flush();
-    T_ASSERT(G_IssueUnitTargetOrder(zep, "unload", foot, false, 0));
+    T_ASSERT(G_IssueTargetOrderById(zep, G_OrderId("unload"), foot));
     zlo_events(zep, seen, sizeof(seen));
     T_STREQ(seen, "unload ");
     zlo_events(foot, seen, sizeof(seen));

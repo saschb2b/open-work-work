@@ -1,0 +1,10 @@
+# The script of input-cargo-slot.j at 1024x768: the first passenger's icon. 1.29.2 lays the icons out by the hold's
+# capacity (two rows of two for a Burrow, two of four for a Zeppelin, one of five for a mine), ours in one row, so each
+# click is made twice: at our first icon (414 657), which is bare in 1.29.2, and at 1.29.2's, which is bare in ours.
+wait 2
+move 500 150
+console s1; wait 6; shot s1; click 414 657; click 491 688; wait 1; shot s1out; wait 2
+console s2; wait 6; shot s2; click 414 657; click 491 688; wait 6
+console s3; wait 4; shot s3; click 414 657; click 443 688; wait 3; shot s3out
+console s4; wait 4; click 414 657; click 443 688; wait 0.1; click 414 657; click 443 688; wait 3; shot s4
+console s5; wait 14; shot s5; click 414 657; click 418 712; wait 3; shot s5out

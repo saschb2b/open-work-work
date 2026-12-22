@@ -3340,7 +3340,7 @@ static bool CL_TestCutTail(char *command, cstring_t tail) {
     return true;
 }
 static void CL_TestMarqueeRelease(uint32_t hits, uint32_t num_selected, uint32_t const *selected, SDL_Keymod mods,
-                                  char *command) {
+                                  char command[512]) {
     static uint8_t data[1024];
     re.EntitiesInRect = CL_TestManyEntitiesInRect;
     cls.state = ca_active;
@@ -3360,7 +3360,7 @@ static void CL_TestMarqueeRelease(uint32_t hits, uint32_t num_selected, uint32_t
 
     T_EQ(marquee_test_capacity, CL_SELECTION_CANDIDATE_LIMIT);
     T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
-    MSG_ReadString(&cls.netchan.message, command);
+    MSG_ReadStringN(&cls.netchan.message, command, 512);
     T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
 }
 static bool CL_TestCameraUsesTerrainHeight(void) { return false; }
