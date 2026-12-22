@@ -541,7 +541,7 @@ that lands at the miss factor ([Missed area attacks](#missed-area-attacks)).
 | The color, `MissTextColor=255,255,0,0` (alpha, red, green, blue: opaque red) | Data: `UI\MiscData.txt`, "missile 'miss' text tag data" |
 | The lifetime and the fade, `MissTextLifetime=3`, `MissTextFadeStart=1` (seconds) | Data: `UI\MiscData.txt` |
 | The rise, `MissTextVelocity=0,0.03,100` | Data: `UI\MiscData.txt`; [its unit](#combat-text-velocity) is measured |
-| The text is over the unit that attacked, not over the unit it missed | Established behavior, not data: Warsmash's `CUnitAttack.runPreDamageListeners` spawns the tag on the attacker |
+| The text is over the unit that attacked, not over the unit it missed | Measured in 1.29.2: it [stands on](resource-gain-text.md#where-it-stands) the attacker's position (`input-gain-place.j`'s s7, #2139) |
 | Every player who sees the attacker sees the text, its owner or not | Established behavior, not data |
 | An area weapon that lands at the damage factor shows it too | Established behavior: Blizzard's [combat guide](https://classic.battle.net/war3/basics/combat.shtml) says splash units that get a "Miss!" deal 1/2 damage |
 
@@ -570,7 +570,7 @@ Every floating text of `UI\MiscData.txt` (`Miss`, `CriticalStrike`, `ShadowStrik
 
 | Measured in 1.29.2 (1600x900 window, 30 frames a second) | Key | Rise |
 |---|---|---|
-| A Blademaster's critical strike, `90!` in red over the target | `CriticalStrikeTextVelocity=0,0.04,100` | 35 px/s |
+| A Blademaster's critical strike, `90!` in red over the Blademaster | `CriticalStrikeTextVelocity=0,0.04,100` | 35 px/s |
 | A JASS text tag, `SetTextTagVelocity(t, 0, 0.04)` | | 35 px/s |
 | A bounty's `+10` in gold | `BountyTextVelocity=0,0.03,100` | 26 px/s |
 
@@ -588,9 +588,12 @@ the same run, although the data has `BashTextColor=255,0,0,255` (opaque blue) an
 sends none. The probe was a script spliced into Echo Isles (`maptool -objects ... -obj AHbh.Hbh1:1=100
 -obj AOcr.Ocr1:1=100`), the targets healed every 0.2 seconds, captured with `ffmpeg -f x11grab` from Xvfb.
 
+A blow [out of Wind Walk](invisibility.md#wind-walk-lifecycle) shows its bonus in the critical strike's style.
+[Where the texts stand](resource-gain-text.md#where-it-stands) was measured apart.
+
 `wc3_combat_text.*` (`games/warcraft-3/game/tests/t_combat_text.c`) captures the writes: a table's own critical strike
 velocity, both components; retail's critical strike (0.04) and miss (0.03); no text without the key; the gold text's
-key and its 0.03 fallback; and a certain bash that lands its bonus with no text.
+key and its 0.03 fallback; the places; Wind Walk's bonus; and a certain bash that lands its bonus with no text.
 
 ## Gameplay Constants
 

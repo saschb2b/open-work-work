@@ -1623,7 +1623,7 @@ static void attack_hit_lands(edict_t *attacker, edict_t *target, attackHit_t con
             S_SpellApplyStun(target, S_SpellResistantDuration(bash.alias, bash.level, target));
         }
     }
-    S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, NULL);
+    S_UnitStatusAbilityEvent(attacker, A_ATTACK_LANDED, non_struct_enemy ? &MAKE(abilityCall_t, .entity = target) : NULL);
     damage = S_PossessionDamageTaken(target, damage);
     if (damage <= 0.0f) return;
     G_PlayCombatImpactSound(attacker, target);

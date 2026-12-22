@@ -341,13 +341,14 @@ with `tools/parity/probes/texttag-layout.j` on Lost Temple at 1280x720 (issue #7
 |---|---|---|
 | Font | `TextTagSize2Height(s)` = `s * 0.023 / 10` of the viewport's height: lines 17, 25-26 and 33 px apart at sizes 10, 15 and 20 | registered at `height * 0.6 * 1000` font coordinates (`G_TextTagPresentation`); it was `height * 500`, 5/6 as tall |
 | Line pitch | one em | `lineAdvance` = the registered em (`CL_FontEm`) |
-| Left edge | 33-34 px right of the position, at sizes 10 and 20 and camera distances 1650 and 2500 | `UI_TEXTTAG_INDENT` 0.027 |
+| Left edge | 32 px right of the position, at sizes 10 and 20 and camera distances 1650 and 2500. In a 1440x900 window 24 px, in a 1024x768 one on the position (`input-gain-place.j`, #2139) | a tenth of what the canvas is wider than 4:3's, `UI_TEXTTAG_INDENT` 0.1. Until #2139 it was 0.027 of the canvas in every window |
 | Bottom | the last line's descenders on the position; more lines grow upwards | `FONT_JUSTIFYBOTTOM` on the position |
 | Wrap | words wrap at about 236 px: a 222 px line of words stayed, 238 px wrapped; a word longer than a line breaks mid-word, and no glyph began past 235 px | `UI_TEXTTAG_WRAP` 0.197, `DRAW_WORD_WRAP` |
 
-`CL_FloatingTextLayout` in `client/cl_tent.c` lays out `TE_TEXT_TAG` labels that way; `TE_FLOATING_TEXT`
-([resource-gain-text.md](resource-gain-text.md)) still hangs from its position on one line. Before #781 a text tag
-hung from its position unwrapped, its left edge on it.
+The wrap is the same 0.197 of the canvas in all three windows. `CL_FloatingTextLayout` in `client/cl_tent.c` lays out
+`TE_TEXT_TAG` labels that way and, since #2139, the game's own `TE_FLOATING_TEXT`, which 1.29.2 draws
+[like a tag](resource-gain-text.md#where-it-stands). Before #781 a text tag hung from its position unwrapped, and the
+game's own texts did until #2139.
 
 Two differences that put 11 letters of a size 20 word on a line where 1.29.2 puts 13 are gone. Until #905 our FRIZQT
 glyphs stepped 1-2 px further each, by their advance rather than their ink box

@@ -1112,7 +1112,7 @@ typedef enum {
     A_MOVE_COLLISION_QUERY, /* Active status ability query: true ignores dynamic unit collision for Move. */
     A_SPELL_COMMIT,      /* A cast of call->item begins (its cast point), and again as it commits. */
     A_ATTACK_DAMAGE_BONUS, /* Active status ability query: return additive attack damage. */
-    A_ATTACK_LANDED,     /* Non-missed attack hit; active status abilities may end on hit. */
+    A_ATTACK_LANDED,     /* Non-missed attack hit, which may end a status; entity is a target that took its bonus. */
     A_MELEE_ATTACKED,    /* Defender status event after a melee hit; entity is the attacker. */
     A_SPELL_APPROACH_RANGE, /* Spell query: ability-specific distance for the shared approach behavior. */
     A_SPELL_TARGET_MODE, /* Spell query: choose generic point or entity target selection. */
@@ -4263,11 +4263,11 @@ void G_EffectValidateTarget(edict_t *);
 
 // hud/hud_resource_text.c
 /* One floating text of UI\MiscData.txt's "<name>Text*" family (Gold, Lumber, Bounty, Miss), as its owner hands it to
- * G_MiscFloatingText: the Misc key prefix, the words, and the unit it rises from. The fallbacks stand in only for a
+ * G_MiscFloatingText: the Misc key prefix, the words, and the place it rises from. The fallbacks stand in only for a
  * key the data omits; a lifetime of 0 there means no text without the data. */
 typedef struct {
     cstring_t name, text;
-    edict_t const *source;
+    vec3_t origin;
     color32_t fallback_color;
     float fallback_lifetime, fallback_fade_start; /* seconds */
     float fallback_height;                         /* WC3 UI units */

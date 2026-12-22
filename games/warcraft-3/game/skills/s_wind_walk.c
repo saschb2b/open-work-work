@@ -79,6 +79,27 @@ static void wind_walk_end(edict_t *unit) {
     unit_removestatus(unit, status, STATUS_REMOVE_SCRIPT);
 }
 
+/* DataC ("Backstab Damage"), which a blow out of Wind Walk has on top. One in the fade is an ordinary one (#2990). */
+static int wind_walk_bonus(edict_t const *unit, heroabilitystatus_t const *status) {
+    if (wind_walk_fading(status)) return 0;
+    if (!status->data) {
+        fprintf(stderr, "WC3 Wind Walk: status on unit %u has no applying ability rawcode\n", unit->s.number);
+        return 0;
+    }
+    return (int)S_SpellData(status->data, status->level, 3);
+}
+
+/* The blow ends the Wind Walk. 1.29.2 shows the bonus over him in the critical strike's style (its CBuffWindWalk reads
+ * the CriticalStrikeText keys; "40!" in input-gain-place.j's s11, #2139). It showed nothing. */
+static void wind_walk_struck(edict_t *unit, abilityCall_t const *call) {
+    if (call->entity) {
+        char text[16];
+        snprintf(text, sizeof(text), "%d!", wind_walk_bonus(unit, call->status.slot));
+        G_CombatFloatingText(unit, "CriticalStrike", text);
+    }
+    wind_walk_end(unit);
+}
+
 static bool wind_walk_validate(edict_t *unit, abilityCall_t const *call) {
     bool has_slot = wind_walk_status(unit) != NULL;
     uint32_t level;
@@ -147,17 +168,9 @@ BZ_ABILITY_PROC(CAbilityWindWalk) {
          * 18 s. An enemy that sees him (true sight) may still attack him, so not A_NO_ACQUIRE (#875). */
         return wind_walk_status(ent) != NULL;
     case A_ATTACK_DAMAGE_BONUS:
-        if (!wind_walk_event_status(call)) return 0;
-        status = call->status.slot;
-        if (!status || wind_walk_fading(status)) return 0; /* a blow in the fade is an ordinary one (#2990) */
-        if (!status->data) {
-            fprintf(stderr, "WC3 Wind Walk: status on unit %u has no applying ability rawcode\n",
-                    ent->s.number);
-            return 0;
-        }
-        return (intptr_t)(int)S_SpellData(status->data, status->level, 3);
+        return wind_walk_event_status(call) ? wind_walk_bonus(ent, call->status.slot) : 0;
     case A_ATTACK_LANDED:
-        if (wind_walk_event_status(call) && !wind_walk_fading(call->status.slot)) wind_walk_end(ent);
+        if (wind_walk_event_status(call) && !wind_walk_fading(call->status.slot)) wind_walk_struck(ent, call);
         return true;
     case A_SPELL_COMMIT:
         if (!wind_walk_event_status(call)) return false;

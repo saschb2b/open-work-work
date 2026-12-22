@@ -10,8 +10,9 @@
 #define UI_MIN_ASPECT  (4.0f / 3.0f) // ratio; authored WC3 canvas aspect
 #define UI_FRAMEPOINT_SCALE 32767.0 // signed wire units per FDF unit; packs layout anchor offsets
 #define UI_FONT_COORD_SCALE 1000.0f // font coordinates per FDF unit; converts authored font heights
-#define UI_TEXTTAG_INDENT 0.027f // FDF units; 1.29.2 drew a text tag's left edge 33 px right of its position at 720
-                                // lines, at any size and camera distance (issue #781); CL_FloatingTextLayout's indent
+#define UI_TEXTTAG_INDENT 0.1f // share of what the canvas is wider than 4:3's; 1.29.2 drew a world text's left edge on
+                               // its position at 1024x768 and 32 px right of it at 1280x720, anywhere on the screen
+                               // (input-gain-place.j, #2139); CL_FloatingTextLayout's indent
 #define UI_TEXTTAG_WRAP 0.197f // FDF units; 1.29.2 kept a 222 px line of words and wrapped a 238 px one, and began no
                               // glyph past 235 px, at 720 lines (issue #781); CL_FloatingTextLayout's wrap
 #define UI_VIEW_BLEND_TOP 0.02f // FDF units from the top; 1.29.2's cine filter starts under the top bar (#949):
