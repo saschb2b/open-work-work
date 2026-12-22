@@ -141,8 +141,7 @@ static void CL_DrawMinimapPings(void) {
 void CL_LayoutDrawMinimap(uiFrame_t const *frame, rect_t const *screen) {
     /* bool is a byte and truncated bit 15 to zero, selecting the unloaded gameplay texture. */
     bool preview = frame->flagsvalue & UIFLAG_MINIMAP_PREVIEW;
-    texture_t const *terrain = !preview && frame->tex.index && frame->tex.index < MAX_IMAGES
-                             ? cl.pics[frame->tex.index] : NULL;
+    texture_t const *terrain = !preview && frame->tex.index ? CL_Pic(frame->tex.index) : NULL;
     re.DrawMinimap(screen, preview ? frame->text : NULL, terrain);
     if (preview) return;
     CL_DrawMinimapPings();

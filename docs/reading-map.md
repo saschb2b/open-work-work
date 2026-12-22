@@ -296,7 +296,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 inventory, world-item lifecycle, item UI presentation | [docs/games/warcraft-3/inventory-and-items.md](games/warcraft-3/inventory-and-items.md) |
 | WC3 item hit points, death events, what a used-up or removed item reports, attack orders on items (1.29.2 measured) | [docs/games/warcraft-3/item-life.md](games/warcraft-3/item-life.md) |
 | WC3 `TriggerRegisterDeathEvent` (id 89) for units, trees and items, the order of a unit's death events, what `RemoveUnit` and `RemoveDestructable` report, a tree's life, new maximum and restoring from a script (1.29.2 measured) | [docs/games/warcraft-3/widget-death-events.md](games/warcraft-3/widget-death-events.md) |
-| WC3 item keys: which number pad key uses which slot, NumLock and Shift, no keys while the script holds control, measured 1.29.2 | [docs/games/warcraft-3/item-keys.md](games/warcraft-3/item-keys.md) |
+| WC3 item keys: which number pad key uses which slot, NumLock and Shift, an item used while a spell waits for its target, no keys while the script holds control, measured 1.29.2 | [docs/games/warcraft-3/item-keys.md](games/warcraft-3/item-keys.md) |
 | WC3 custom maps' inventories past six slots: `OwwSetUnitInventorySize`, melee refusal, the 3-column HUD grid, saves | [docs/games/warcraft-3/inventory-size.md](games/warcraft-3/inventory-size.md) |
 | WC3 JASS `UnitUseItem*` natives, scripted and computer-player item use | [docs/games/warcraft-3/script-item-use.md](games/warcraft-3/script-item-use.md) |
 | WC3 carried items: which ask for a point or a unit and which go off at the click | [docs/games/warcraft-3/item-aims.md](games/warcraft-3/item-aims.md) |
@@ -370,6 +370,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Where a computer's attack captain is: its own walk, `CaptainIsHome`, `CaptainAtGoal`, `CaptainIsFull`, what `InitAssault`, `AddAssault`, `AttackMoveKill` and `SuicidePlayer` change, its home | [docs/games/warcraft-3/player-ai-captain-walk.md](games/warcraft-3/player-ai-captain-walk.md) |
 | Whom a computer's attack captain fights, what its group is told, what ends the fight, `CaptainInCombat` | [docs/games/warcraft-3/player-ai-captain-fight.md](games/warcraft-3/player-ai-captain-fight.md) |
 | What 1.29.2's engine does with a computer's attack captain (retreat, home after the goal, order events) and with `SetDefendPlayer`, measured | [docs/games/warcraft-3/player-ai-captain-measured.md](games/warcraft-3/player-ai-captain-measured.md) |
+| Whom a computer's script is told to attack: `GetEnemyBase`, `GetEnemyExpansion`, `GetMegaTarget`, `IsTowered`, `GetExpansionFoe`, and where 1.29.2's go wrong | [docs/games/warcraft-3/player-ai-enemy-targets.md](games/warcraft-3/player-ai-enemy-targets.md) |
 | Where a computer builds: rings round the point between hall and mine, the clearances, the measured runs | [docs/games/warcraft-3/ai-build-site.md](games/warcraft-3/ai-build-site.md) |
 | Where a computer's expansion hall goes, and how close to a Gold Mine a Town Hall may stand (768), measured | [docs/games/warcraft-3/ai-expansion-site.md](games/warcraft-3/ai-expansion-site.md) |
 | When a computer's unit steps back from a fight: under 150 life on each hit, a Hero under a third, the open cases | [docs/games/warcraft-3/ai-unit-flee.md](games/warcraft-3/ai-unit-flee.md) |
@@ -404,6 +405,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | Server thread: what runs where, joins, locks on archives/cvars/SLK pools, game RNG, `com_server_worker`, ThreadSanitizer recipe | [docs/architecture/threads.md](architecture/threads.md) |
 | Asynchronous model and texture loading: `asset-decode` workers, budgeted main-thread GL upload, `r_async_load`, 1.29.2 `Preload`/first-sight measurements | [docs/architecture/async-asset-loading.md](architecture/async-asset-loading.md) |
 | Replays: the server-side recorder, a LAN guest's own recording, fog and full-vision views, keyframes, the `.owr` format and seeking | [docs/architecture/replays.md](architecture/replays.md) |
+| Tampered hosts and broken replay files: which numbers, sizes and circles the client checks, where, and what it does past a limit | [What a host sends](architecture/network.md#what-a-host-sends) |
 | Fog leaks (maphack hardening): every server-to-client channel checked for what a player's fog hides, each leak's issue or decision, how to check a new channel | [docs/architecture/fog-leaks.md](architecture/fog-leaks.md) |
 | Code patterns that work well (file-shaped structs, table-driven parsing, pointer-walk parsers) | [docs/code-patterns-that-work.md](code-patterns-that-work.md) |
 | Launching UI/model scenes and maps from the command line; `make run` and `make run-map` shortcuts | [docs/rendering-scene-workflow.md](rendering-scene-workflow.md) |

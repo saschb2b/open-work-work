@@ -1,6 +1,7 @@
 #ifndef api_ai_h
 #define api_ai_h
 
+#include "../ai/bot_enemy.h"
 #include "../ai/bot_trainer.h"
 #include "../skills/s_skills.h"
 #include "../ai/bot_threat.h"
@@ -319,7 +320,7 @@ uint32_t TownThreatened(jass_t *j) {
 }
 
 uint32_t IsTowered(jass_t *j) {
-    return jass_pushboolean(j, G_BotIsTowered(jass_getcontext(j)->playerState, jass_checkhandle(j, 1, "unit")));
+    return jass_pushboolean(j, G_BotIsTowered(jass_checkhandle(j, 1, "unit")));
 }
 
 uint32_t StartGetEnemyBase(jass_t *j) {

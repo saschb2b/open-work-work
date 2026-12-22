@@ -95,6 +95,33 @@ with the normal `-1` message marker in the payload; there is no extra network
 length prefix. A sequenced packet larger than `NETCHAN_DATAGRAM_SIZE` (1400 bytes) leaves as several datagrams; see
 [Netchan fragments](#netchan-fragments-protocol-28).
 
+## What a host sends
+
+The host of a joined game can be any computer with a changed program, and a replay is a file from anywhere. The client
+checks what it takes from them. Our own server keeps to every limit below, so a real game never meets one. Each of
+these used to read other memory, crash the client or keep it busy for good.
+
+| What | Checked in | Past its limit |
+|---|---|---|
+| The number of a picture, model, font, sound, unit or name in a snapshot, an event or a layout | `client/cl_tables.h`, the one place that reads those tables by number (`make lint` holds the rest of the client to it) | read as 0, which names nothing; told once per table |
+| A number under which something is stored | `client/cl_parse.c`, while it reads the message | the thing is left out, or the message ends there |
+| A frame's payload | `drawers[]` in `client/cl_scrn.c`, with the bytes each type's drawer needs | the frame is not drawn; told once per type |
+| The tiles of a selection panel | `SCR_MultiselectCount` | as many as its payload holds |
+| Frames that hang on each other, or hold each other, in a circle | `client/cl_layout.c` | the circle ends the walk; each frame is followed once |
+| A window's scrollbar without a command, a list's command that fills its field | `client/cl_window.c` | the bar only moves; the command ends with its field |
+
+A new field that names an entry of these tables is read through `client/cl_tables.h`, and a new frame type with a
+payload gets its size in `drawers[]`.
+
+One thing is bounded but slow: a host can still send layers of a thousand frames in long chains, which are measured
+anew for every picture.
+
+Tests: `tools/oww.py test core` with `client_layout.a_*`, `client_layout.rows_that*`, `client_layout.frames_that*`
+(`games/warcraft-3/tests/test_client_layer_numbers.c`, `test_client_layer_circle.c`) and `net.window_*`
+(`tests/test_net_window_host.c`), and `test wc3-engine` with `client_entities.a_number_past*` and
+`client_sound.an_event_past*` (`client/cl_host_numbers_test.inc`). They put something behind each table that must never
+be drawn. What a broken replay file can hold besides is in [Replays](replays.md#a-broken-file).
+
 ## Initialisation
 
 `NET_Init()` is called once from `main.c` and only clears loopback state. UDP

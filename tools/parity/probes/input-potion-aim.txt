@@ -1,0 +1,12 @@
+# An item used while a spell waits for its target (input-potion-aim.j), 1024x768. The bag's slots 1 and 2 stand at
+# 680/731 x 644, the Footman at 602 295.
+wait 2
+key numlock
+console s1; wait 1.5; move 512 200; key t; wait 0.5; shot s1-aim; click 602 295; wait 2; shot s1-end
+console s2; wait 1.5; move 512 200; key t; wait 0.5; key kp7; wait 0.7; shot s2-drunk; click 602 295; wait 2; shot s2-end
+console s3; wait 1.5; key t; wait 0.5; click 680 644; wait 0.5; move 512 200; wait 0.3; shot s3-drunk; click 602 295; wait 2; shot s3-end
+console s4; wait 1.5; move 512 200; key t; wait 0.5; key kp7; wait 0.7; shot s4-refused; click 602 295; wait 2; shot s4-end
+console s5; wait 1.5; move 512 200; key a; wait 0.5; key kp7; wait 0.7; shot s5-drunk; click 602 295; wait 2; shot s5-end
+console s6; wait 1.5; move 512 200; key t; wait 0.5; key kp8; wait 0.7; shot s6-wand; click 602 295; wait 2; shot s6-end
+console s7; wait 1.5; move 512 200; key t; wait 0.5; key kp7; wait 0.7; key escape; wait 0.4; shot s7-escape; click 602 295; wait 2; shot s7-end
+wait 1

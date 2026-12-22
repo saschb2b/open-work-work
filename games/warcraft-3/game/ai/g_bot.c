@@ -1,7 +1,9 @@
 #include "g_local.h"
 #include "ai/bot_captain.h"
+#include "ai/bot_enemy.h"
 #include "ai/bot_hit.h"
 #include "ai/bot_release.h"
+#include "ai/bot_route.h"
 #include "ai/bot_save.h"
 #include "ai/bot_site.h"
 #include "ai/bot_threat.h"
@@ -19,11 +21,7 @@
 #define BOT_MINE_FACE_REACH 2.0f // ratio to a mine's nearest ground; BZ_COMPAT_GUESS: a square footprint's face is up to
                                  // sqrt(2) as far, plus cell rounding; tells the mine's own face from ground past trees
 #define BOT_BUILD_SEARCH_RINGS 32 // 32-unit grid rings; searches 1024 world units around a town for legal placement
-#define BOT_TOWERED_BASE_RADIUS 1024.0f // world units; BZ_COMPAT_GUESS: exact retail IsTowered base-proximity radius is unknown
-#define BOT_TOWERED_GUARD_RADIUS 1024.0f // world units; BZ_COMPAT_GUESS: exact retail IsTowered tower-proximity radius is unknown
-#define BOT_MEGA_DEFENDER_RADIUS 1200.0f // world units; BZ_COMPAT_GUESS: exact retail mega-target protection radius is unknown
 #define BOT_CREEP_CAMP_RADIUS 600.0f // world units; BZ_COMPAT_GUESS: exact retail creep-camp grouping radius is unknown
-#define BOT_ENEMY_BASE_SEARCH_DELAY_MS 1000u // milliseconds; BZ_COMPAT_GUESS: exact retail asynchronous discovery latency is unknown
 #define BOT_DEFAULT_REPLACEMENT_COUNT 3
 #define BOT_INDIVIDUAL_FLEE_SCAN_MS 250u // BZ_COMPAT_GUESS: retail reevaluation cadence is unknown
 #define BOT_INDIVIDUAL_FLEE_DANGER_RADIUS 800.0f // BZ_COMPAT_GUESS: hostile proximity radius is unknown
@@ -302,8 +300,6 @@ static void G_BotTraceClearWaits(uint32_t player) {
 #endif
 }
 
-static bool G_BotIsHostile(player_t *, edict_t *);
-
 static void G_BotClearCaptains(bot_t *bot) {
     FOR_LOOP(i, BOT_CAPTAIN_COUNT) {
         if (bot->captains[i].units) gi.MemFree(bot->captains[i].units);
@@ -323,98 +319,6 @@ bool G_BotUnitAlive(edict_t *unit) {
  * A channelling member keeps its channel and takes the next refresh. A retreat (a move order) still interrupts it. */
 static void G_BotAttackMove(edict_t *unit, edict_t *waypoint) {
     if (!S_SpellIsChanneling(unit)) order_attackmove(unit, waypoint);
-}
-
-/* Retail-facing AI documentation says IsTowered(target) requires the target to be near a
- * base and guarded by a tower, while the tower's authored acquisition/attack ranges do
- * not affect the result. Custom towers are allowed, so classify by authoritative unit
- * properties rather than stock rawcodes. BZ_COMPAT_GUESS: Blizzard does not publish the
- * two internal proximity radii; keep both constants local to this query for replacement
- * after direct native capture. */
-static bool G_BotTowerDefenseBuilding(edict_t *unit, uint32_t owner) {
-    return G_BotUnitAlive(unit) && unit->s.player == owner && G_UnitIsBuilding(unit->class_id) &&
-        ((unit->unit_state->attack1.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 0)) ||
-         (unit->unit_state->attack2.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 1)));
-}
-
-bool G_BotIsTowered(player_t *player, edict_t *target) {
-    player_t *defender;
-    edict_t *town;
-    uint32_t owner;
-    bool near_base = false;
-
-    (void)player; /* Query is about the target's defenses; caller identity does not classify the tower. */
-    if (!G_BotUnitAlive(target) || target->s.player >= MAX_PLAYERS) return false;
-    owner = target->s.player;
-    defender = &game.clients[owner].ps;
-
-    for (int32_t town_id = 0, count = G_BotTownCount(defender); town_id < count; town_id++) {
-        if ((town = G_BotTown(defender, town_id)) && /* a town that lost its hall is no base to tower */
-            Vector2_distance(&town->s.origin2, &target->s.origin2) <= BOT_TOWERED_BASE_RADIUS) {
-            near_base = true;
-            break;
-        }
-    }
-    if (!near_base) return false;
-
-    FILTER_EDICTS(tower, G_BotTowerDefenseBuilding(tower, owner) && tower != target &&
-        Vector2_distance(&tower->s.origin2, &target->s.origin2) <= BOT_TOWERED_GUARD_RADIUS)
-        return true;
-    return false;
-}
-
-/* Stock melee AI gives GetMegaTarget priority over ordinary expansion/base discovery,
- * and contemporary analysis describes it as exploiting an enemy main base left
- * unprotected while defenders are elsewhere. SetWatchMegaTargets gates the engine-side
- * watch. Keep the vulnerable-base heuristic isolated here: retail does not publish the
- * exact defender radius, defender weighting, or arbitration when several mains qualify. */
-static bool G_BotMegaCombatDefender(edict_t *unit, uint32_t owner, edict_t *hall) {
-    if (!G_BotUnitAlive(unit) || unit == hall || unit->s.player != owner || G_UnitIsBuilding(unit->class_id)) return false;
-    /* Workers remaining at an economy do not by themselves make the main base a defended
-     * military position. Ahar is the stock/custom worker harvest command shared by melee workers. */
-    if (G_ActorHasSkill(unit, "Ahar")) return false;
-    return (unit->unit_state->attack1.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 0)) ||
-           (unit->unit_state->attack2.type != ATK_NONE && S_UnitAttackSlotEnabled(unit, 1));
-}
-
-edict_t *G_BotGetMegaTarget(player_t *player) {
-    bot_t *bot;
-    edict_t *home, *best = NULL;
-    float best_dist = 0.0f;
-    uint32_t caller;
-
-    if (!player || (caller = PLAYER_NUM(player)) >= MAX_PLAYERS) return NULL;
-    bot = G_BotState(caller);
-    if (!bot || !(bot->flags & BOT_WATCH_MEGA)) return NULL;
-    home = G_BotMainHall(player);
-
-    FOR_LOOP(i, MAX_PLAYERS) {
-        player_t *enemy;
-        edict_t *hall;
-        bool defended = false;
-        float dist;
-
-        if (i == caller) continue;
-        enemy = &game.clients[i].ps;
-        hall = G_BotMainHall(enemy);
-        if (!G_BotUnitAlive(hall) || !G_BotIsHostile(player, hall)) continue;
-        if (G_BotIsTowered(player, hall)) continue;
-
-        FILTER_EDICTS(unit, G_BotMegaCombatDefender(unit, i, hall) &&
-            Vector2_distance(&unit->s.origin2, &hall->s.origin2) <= BOT_MEGA_DEFENDER_RADIUS) {
-            defended = true;
-            break;
-        }
-        if (defended) continue;
-
-        /* BZ_COMPAT_GUESS: when several enemy mains are simultaneously vulnerable,
-         * retail's arbitration is unknown. Prefer the one nearest our primary town;
-         * without a town, stable player-slot order wins. */
-        if (!home) return hall;
-        dist = Vector2_distance(&home->s.origin2, &hall->s.origin2);
-        if (!best || dist < best_dist) { best = hall; best_dist = dist; }
-    }
-    return best;
 }
 
 /* GetCreepCamp returns a representative unit from the nearest Neutral Hostile camp whose
@@ -561,99 +465,6 @@ void G_BotPurchaseZeppelin(player_t *player) {
     if (best_shop) G_ShopPurchaseUnit(clent, best_shop, zeppelin);
 }
 
-/* Start/Wait/Get form one asynchronous discovery contract in common.ai. Retail-facing
- * documentation requires Start before Get, while stock scripts poll Wait once per second.
- * BZ_COMPAT_GUESS: retail does not expose the exact discovery latency or internal path/search
- * algorithm. Open Work Work uses a one-second asynchronous latch and chooses the nearest live hostile
- * AI town hall to the caller's primary town (or first live owned unit when no town exists). */
-static edict_t *G_BotFindEnemyBase(player_t *player) {
-    edict_t *origin = NULL, *best = NULL;
-    float best_dist = 0.0f;
-    uint32_t caller;
-    if (!player || (caller = PLAYER_NUM(player)) >= MAX_PLAYERS) return NULL;
-    origin = G_BotMainHall(player);
-    if (!origin) FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == caller) { origin = unit; break; }
-
-    FOR_LOOP(i, MAX_PLAYERS) {
-        player_t *enemy;
-        edict_t *hall;
-        if (i == caller) continue;
-        enemy = &game.clients[i].ps;
-        for (int32_t town_id = 0, count = G_BotTownCount(enemy); town_id < count; town_id++) {
-            float dist;
-            if (!(hall = G_BotTown(enemy, town_id)) || !G_BotIsHostile(player, hall)) continue;
-            if (!origin) return hall;
-            dist = Vector2_distance(&origin->s.origin2, &hall->s.origin2);
-            if (!best || dist < best_dist || (dist == best_dist && hall->s.number < best->s.number)) {
-                best = hall; best_dist = dist;
-            }
-        }
-    }
-    return best;
-}
-
-void G_BotStartGetEnemyBase(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (!bot) return;
-    bot->enemy_base_target = NULL;
-    bot->enemy_base_search_active = true;
-    bot->enemy_base_ready_time = G_Time() + BOT_ENEMY_BASE_SEARCH_DELAY_MS;
-}
-
-bool G_BotWaitGetEnemyBase(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (!bot || !bot->enemy_base_search_active) return false;
-    if (G_Time() < bot->enemy_base_ready_time) return true;
-    bot->enemy_base_target = G_BotFindEnemyBase(player);
-    bot->enemy_base_search_active = false;
-    return false;
-}
-
-edict_t *G_BotGetEnemyBase(player_t *player) {
-    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    if (!bot || bot->enemy_base_search_active || !G_BotUnitAlive(bot->enemy_base_target) ||
-        !G_BotIsHostile(player, bot->enemy_base_target)) {
-        if (bot && !bot->enemy_base_search_active) bot->enemy_base_target = NULL;
-        return NULL;
-    }
-    return bot->enemy_base_target;
-}
-
-/* Retail common.ai asks GetEnemyExpansion before asynchronous enemy-main
- * discovery. Map "enemy expansion base" to hostile town IDs after the primary
- * town (1+), using the existing AI town model. BZ_COMPAT_GUESS: when several
- * hostile expansions exist, prefer the one nearest the caller's primary town;
- * without a caller town, stable player/town enumeration wins. Town ids are kept, so an
- * expansion stays one after its player's first town lost its hall. */
-edict_t *G_BotGetEnemyExpansion(player_t *player) {
-    edict_t *home, *best = NULL;
-    float best_dist = 0.0f;
-    uint32_t caller;
-
-    if (!player || (caller = PLAYER_NUM(player)) >= MAX_PLAYERS) return NULL;
-    home = G_BotMainHall(player);
-
-    FOR_LOOP(i, MAX_PLAYERS) {
-        player_t *enemy;
-        edict_t *hall;
-
-        if (i == caller) continue;
-        enemy = &game.clients[i].ps;
-        for (int32_t town_id = 1, count = G_BotTownCount(enemy); town_id < count; town_id++) {
-            float dist;
-            if (!(hall = G_BotTown(enemy, town_id)) || !G_BotIsHostile(player, hall)) continue;
-            if (!home) return hall;
-            dist = Vector2_distance(&home->s.origin2, &hall->s.origin2);
-            if (!best || dist < best_dist ||
-                (dist == best_dist && hall->s.number < best->s.number)) {
-                best = hall;
-                best_dist = dist;
-            }
-        }
-    }
-    return best;
-}
-
 /* common.ai uses this as a shared assault rendezvous, not as an order primitive.
  * Publish the same target into each mutually-passive ally's bot slot so a later
  * GetAllianceTarget observes the common value. Publishing NULL clears that shared
@@ -722,7 +533,7 @@ void G_BotClearHarvest(player_t *player) {
  * them. Towns were gold drop-offs before, which missed the Necropolis and Tree of Life (they return lumber only) and
  * maps whose base is a building the map marks TownHall, such as Footmen Frenzy's barracks: GetEnemyBase found no
  * enemy base and the AI never attacked. */
-static bool G_BotIsHall(player_t *player, edict_t *ent) {
+bool G_BotIsHall(player_t *player, edict_t *ent) {
     /* The Construction Site Indicator of an ordered hall (G_CreateBuildPreview, shown to its owner only) is a
      * spawned unit of the hall's type and passed for a finished hall while the worker walked to the site;
      * G_BotUnitAlive refuses it. */
@@ -974,23 +785,6 @@ int32_t G_BotNextExpansion(player_t *player) {
 vec2_t G_BotExpansionPosition(player_t *player) {
     edict_t *mine = G_BotExpansionMine(player);
     return mine ? mine->s.origin2 : MAKE(vec2_t, 0, 0);
-}
-
-edict_t *G_BotExpansionFoe(player_t *player) {
-    edict_t *mine = G_BotExpansionMine(player), *best = NULL;
-    float best_dist = 0;
-    if (!mine || !player) return NULL;
-    /* BZ_COMPAT_GUESS: a 1200-unit site radius and nearest hostile live unit/building identify a contested expansion. */
-    FILTER_EDICTS(ent, ent != mine && ent->inuse && ent->health.value > 0 &&
-        !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
-        ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) && G_BotIsHostile(player, ent)) {
-        float dist = Vector2_distance(&mine->s.origin2, &ent->s.origin2);
-        if (dist > 1200.0f) continue;
-        if (!best || dist < best_dist || (dist == best_dist && ent->s.number < best->s.number)) {
-            best = ent; best_dist = dist;
-        }
-    }
-    return best;
 }
 
 /* A worker free to found an expansion: one that gathers gold by any race's ability class (S_HarvestGathers) and
@@ -1564,14 +1358,6 @@ void G_BotShiftTownSpot(player_t *player, float x, float y) {
     if (!bot) return;
     bot->town_spot = MAKE(vec2_t, x, y);
     bot->town_spot_valid = true;
-}
-
-static bool G_BotIsHostile(player_t *player, edict_t *ent) {
-    player_t *owner;
-    if (!player || !ent) return false;
-    if (ent->s.player == PLAYER_NUM(player)) return false;
-    owner = G_GetPlayerByNumber(ent->s.player);
-    return !G_GetPlayerAlliance(player, owner, ALLIANCE_PASSIVE);
 }
 
 /* Assault targeting stays inside ordinary combat validity: visible, live
@@ -2542,6 +2328,7 @@ void G_BotStop(uint32_t player) {
     if (bot->guards) gi.MemFree(bot->guards);
     if (bot->towns) gi.MemFree(bot->towns);
     if (bot->homing) gi.MemFree(bot->homing);
+    if (bot->enemies.left) gi.MemFree(bot->enemies.left);
     G_BotClearRemovedGuards(bot);
     memset(bot, 0, sizeof(*bot));
 }
@@ -2554,6 +2341,7 @@ void G_BotRequestStop(uint32_t player) {
 
 void G_BotShutdown(void) {
     FOR_LOOP(player, MAX_PLAYERS) G_BotStop(player);
+    G_BotForgetWalks();
 }
 
 /* Each bot gets a private JASS root because common.ai stores all policy state in globals. */
@@ -2652,6 +2440,7 @@ void G_BotRunFrame(void) {
         G_BotCaptainPrune(bot);
         if (bot->paused) continue;
         G_BotThreatTick(bot);
+        G_BotEnemyTick(bot);
         G_BotApplyRepairPolicy(bot);
         G_BotCaptainWalk(bot);
         if (!G_BotStep(player)) continue;

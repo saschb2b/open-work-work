@@ -1,0 +1,46 @@
+// Imported by ai-enemy-targets.j. Command 1 asks, command 2 is SetWatchMegaTargets (data 0 for off). An answer goes out as
+// lumber, the numbers of the units GetEnemyBase, GetEnemyExpansion and GetMegaTarget return (two digits each, 0 for null,
+// 99 for one without a number), and as gold, 1 or, when IsTowered says so of the base, 2.
+function number takes unit u returns integer
+    if u == null then
+        return 0
+    elseif GetUnitUserData(u) == 0 then
+        return 99
+    endif
+    return GetUnitUserData(u)
+endfunction
+
+function answer takes nothing returns nothing
+    local unit base
+    local integer gold = 1
+    call StartGetEnemyBase()
+    loop
+        exitwhen not WaitGetEnemyBase()
+        call Sleep(0.1)
+    endloop
+    set base = GetEnemyBase()
+    if base != null and IsTowered(base) then
+        set gold = 2
+    endif
+    call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, 10000 * number(base) + 100 * number(GetEnemyExpansion()) + number(GetMegaTarget()))
+    call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_GOLD, gold)
+    set base = null
+endfunction
+
+function main takes nothing returns nothing
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    call SetWatchMegaTargets(true)
+    loop
+        if CommandsWaiting() > 0 then
+            if GetLastCommand() == 1 then
+                call answer()
+            else
+                call SetWatchMegaTargets(GetLastData() != 0)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction
