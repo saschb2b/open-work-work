@@ -201,6 +201,16 @@ swing with no lag until this carry reached it too. Test: `games/warcraft-3/game/
 missile). `t_attack_cooldown_order.c` and `t_attack_stop_cancel.c` now expect 1.29.2's 1350 ms between a swing and
 the one after a re-order, where they read 1400.
 
+### A swing that starts at the animation's end
+
+`M_MoveFrame` calls the attack move's endfunc when the sequence ends, and a ready weapon starts the next swing there. The
+same frame then runs the new move's think, which counts a whole tick off the windup. So the hit came 0.1 s early
+([#3288](https://github.com/saschb2b/open-work-work/issues/3288)), and a windup of one tick hit on the swing's own frame,
+where scripts heard `EVENT_UNIT_DAMAGED` before `EVENT_PLAYER_UNIT_ATTACKED`. `attack_end_animation` gives the tick back.
+In the `agiup` case of `running-cooldown.j` the swing is at 0.947 s and its hit at 1.050 s in 1.29.2. Ours were both at
+1.0 s, the hit first, and are now at 1.0 and 1.1 s. It takes a sequence that ends on the frame the weapon is ready, melee or
+ranged. Test: `games/warcraft-3/game/tests/t_attack_end_swing.c`.
+
 ## A rate that changes during a swing
 
 **What is left of a running cooldown, of a windup whose hit is still to come and of a backswing lasts

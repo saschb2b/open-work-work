@@ -55,6 +55,9 @@ static float attack_speed_divisor(edict_t *self);
 static void attack_set_backswing_deadline(edict_t *ent);
 static float attack_backswing_remaining(edict_t const *ent);
 static bool attack_holds_backswing(edict_t const *ent);
+static bool attack_winding_up(edict_t const *ent);
+static void attack_melee_end(edict_t *ent);
+static void attack_ranged_end(edict_t *ent);
 static umove_t attack_move_melee_cooldown;
 static umove_t attack_move_ranged_cooldown;
 
@@ -2615,9 +2618,9 @@ static void ai_attack_walk(edict_t *ent) {
 
 static umove_t attack_move_walk = { "walk", ai_attack_walk, NULL, CAbilityAttack, .travel = true };
 static umove_t attack_move_melee_cooldown = { "stand ready", ai_melee_cooldown, NULL, CAbilityAttack };
-static umove_t attack_move_melee = { "attack", ai_melee, attack_melee_cooldown, CAbilityAttack };
+static umove_t attack_move_melee = { "attack", ai_melee, attack_melee_end, CAbilityAttack };
 static umove_t attack_move_ranged_cooldown = { "stand ready", ai_ranged_cooldown, NULL, CAbilityAttack };
-static umove_t attack_move_ranged = { "attack range", ai_ranged, attack_ranged_cooldown, CAbilityAttack };
+static umove_t attack_move_ranged = { "attack range", ai_ranged, attack_ranged_end, CAbilityAttack };
 
 /* A ranged instant attack shares the melee move, but its damage point is visible between ticks (#2420). */
 bool S_InstantShotPending(edict_t *ent) {
@@ -2977,6 +2980,17 @@ void attack_ranged(edict_t *self) {
     attack_start_swing(self, &attack_move_ranged);
 }
 
+/* The attack animation ended (M_MoveFrame): `recover` stands ready, or starts the next swing when the weapon is ready.
+ * Fix (#3288): this frame still runs that swing's think, which counts a whole frame off a windup that has just begun. The
+ * hit came 0.1 s early, for a short windup on the swing's own frame and before the attacked event. Give that frame back,
+ * as S_StartIdleShot does. A windup of no length stays due now. */
+static void attack_end_animation(edict_t *ent, void (*recover)(edict_t *)) {
+    recover(ent);
+    if (ent->inuse && attack_winding_up(ent)) ent->wait += FRAMETIME / 1000.0f;
+}
+static void attack_melee_end(edict_t *ent) { attack_end_animation(ent, attack_melee_cooldown); }
+static void attack_ranged_end(edict_t *ent) { attack_end_animation(ent, attack_ranged_cooldown); }
+
 /* ---- Attack Ground --------------------------------------------------------
  * Warsmash exposes Attack Ground for ARTILLERY weapons. The order keeps the
  * clicked point authoritative, walks a mobile siege unit into its normal
@@ -3090,7 +3104,8 @@ static void ai_attack_ground_walk(edict_t *ent) {
 
 static umove_t attack_ground_move_walk = { "walk", ai_attack_ground_walk, NULL, CAbilityAttackGround, .travel = true };
 static umove_t attack_ground_move_cooldown = { "stand ready", ai_attack_ground_cooldown, NULL, CAbilityAttackGround };
-static umove_t attack_ground_move_ranged = { "attack range", ai_attack_ground_ranged, attack_ground_cooldown, CAbilityAttackGround };
+static void attack_ground_end(edict_t *ent) { attack_end_animation(ent, attack_ground_cooldown); }
+static umove_t attack_ground_move_ranged = { "attack range", ai_attack_ground_ranged, attack_ground_end, CAbilityAttackGround };
 
 /* Name what a fixed attacker's head points at to one viewer (#2900, turret-heads.md). 1.29.2 (0xb19010, 0xb1fdd0) aims
  * the model bone bone_turret from the attack's start to its end, between the shots too, and only for a unit without a
