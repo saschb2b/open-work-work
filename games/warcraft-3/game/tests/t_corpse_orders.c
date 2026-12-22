@@ -34,9 +34,9 @@ static char const mwc_abilities[] =
     "C;Y4;X1;K\"Amed\"\nC;Y4;X2;K\"Amed\"\nC;Y4;X6;K0\nC;Y4;X7;K1\nE\n";
 
 static char const mwc_types[] =
-    "ID;PWXL;N;EBB;Y2;X3\n"
-    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"deathType\"\nC;Y1;X3;K\"targType\"\n"
-    "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K3\nC;Y2;X3;K\"ground\"\nE\n";
+    "ID;PWXL;N;EBB;Y2;X4\n"
+    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"deathType\"\nC;Y1;X3;K\"targType\"\nC;Y1;X4;K\"cargoSize\"\n"
+    "C;Y2;X1;K\"hfoo\"\nC;Y2;X2;K3\nC;Y2;X3;K\"ground\"\nC;Y2;X4;K1\nE\n";
 
 typedef struct {
     slkTestData_t *rows, *old, *types, *old_types;

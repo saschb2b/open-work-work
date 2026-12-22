@@ -2,6 +2,7 @@
 
 #include "sc2api_raw.h"
 #include "sc2api_map.h"
+#include "../skills/s_cargo_query.h"
 
 /* Retain only public, immutable-looking snapshot fields. Current health,
  * ownership, type changes and unseen deaths must not update remembered state.
@@ -295,7 +296,7 @@ bool WC3_SC2API_FillRawUnit(uint32_t player, edict_t const *ent, wc3Sc2RawUnit_t
 
         cargo_capacity = S_CargoCapacity((edict_t *)ent);
         if (cargo_capacity) {
-            out->cargo_space_taken = (int32_t)(hold ? hold->count : 0);
+            out->cargo_space_taken = (int32_t)S_CargoSeatsTaken(ent);
             out->cargo_space_max = (int32_t)cargo_capacity;
             FOR_LOOP(i, MIN((hold ? hold->count : 0), (uint32_t)MAX_CARGO)) {
                 edict_t *passenger = hold->units[i];

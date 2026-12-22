@@ -59,6 +59,21 @@ uint32_t S_CargoCapacity(edict_t *transport) {
     return authored > 0.0f ? MIN((uint32_t)authored, (uint32_t)MAX_CARGO) : 0;
 }
 
+/* The seats a unit takes: UnitData's cargoSize. Ours gave every unit one seat, so a Zeppelin of eight took two Siege
+ * Engines and two Footmen (#3304); in 1.29.2 a Siege Engine takes four (hold-seats.j). A unit whose size is 0 or "-", as
+ * a ward's or an uprooted Ancient's, goes into no hold there, and neither does its corpse. */
+uint32_t S_CargoSeats(edict_t const *unit) {
+    return unit && unit->data.UnitData ? (uint32_t)MAX(0, unit->data.UnitData->cargoSize) : 0;
+}
+
+/* The seats of a holder that are taken. The bar above it, its panel and what still fits all count these. */
+uint32_t S_CargoSeatsTaken(edict_t const *transport) {
+    cargo_t const *hold = transport ? G_GetCargo(transport) : NULL;
+    uint32_t seats = 0;
+    FOR_LOOP(i, hold ? hold->count : 0) seats += S_CargoSeats(hold->units[i]);
+    return seats;
+}
+
 bool S_CargoIsBurrow(edict_t *transport) {
     return S_CargoActorAbilityAlias(transport, MAKEFOURCC('A','b','u','n')) != 0;
 }

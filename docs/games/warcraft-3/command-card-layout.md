@@ -202,10 +202,8 @@ ship has no persistent bar. Hovering the enemy shows life but no occupancy, and 
 segments for owned entities between hovers using the same layout as the hover and held health bars.
 Run `tools/oww.py test core 'client_layout.occupied*'` and `tools/oww.py test wc3-engine 'wc3_ship*'`.
 
-At 1024×768 the retail sockets start near (397,649) and repeat every 49×58 pixels in five columns.
-The old single row put passengers seven and eight behind the inventory. The owner's panel tracks health
-bytes per view because hidden passengers have no world snapshots. The empty ship uses `MechanicalClass`
-from `Units/UnitGlobalStrings.txt`. Run `tools/oww.py test wc3-engine 'wc3_ship_panel.*'`.
+The panel of a loaded ship is that of [every hold](hold-panel.md). The empty ship uses `MechanicalClass` from
+`Units/UnitGlobalStrings.txt`.
 
 ## Not covered
 
