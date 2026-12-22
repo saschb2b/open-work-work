@@ -1652,6 +1652,15 @@ bool UI_TestUsesBuildingQueuePanel(gameClient_t *viewer, edict_t *unit) {
 }
 #endif
 
+/* A group panel's cache key in infopanel.xp, which only a single unit's panel needs: the types its icons show, in order.
+ * Fix (#3323): the panel was sent again for another count alone, so two statues turned Destroyers kept the statue's
+ * icon until the next selection; 1.29.2 shows the Destroyer's (input-destroyer-rise.j). */
+static int32_t group_types_key(edict_t * *selected, uint32_t count) {
+    uint32_t key = 0;
+    FOR_LOOP(i, count) key = key * 31 + selected[i]->class_id;
+    return (int32_t)key;
+}
+
 void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
     if (!ent->client) return;
     if (count == 1 && !UI_UsesBuildingQueuePanel(ent->client, selected[0])) {
@@ -1666,7 +1675,7 @@ void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
          * can invalidate a still-multiselect info panel. -1 distinguishes
          * the building queue from an empty selection. */
         ent->client->infopanel.count = count == 1 ? -1 : (int32_t)count;
-        ent->client->infopanel.xp = 0;
+        ent->client->infopanel.xp = count == 1 ? 0 : group_types_key(selected, count);
     }
 }
 
@@ -2224,7 +2233,8 @@ void G_RefreshInfoPanel(edict_t *ent) {
     UpdateSelectedLiveStats(ent->client, count ? G_GetMainSelectedUnit(ent->client) : NULL);
     if (count != 1) {
         if (ent->client->infopanel.entity == 0 &&
-            ent->client->infopanel.count == (int32_t)count) {
+            ent->client->infopanel.count == (int32_t)count &&
+            ent->client->infopanel.xp == group_types_key(selected, count)) {
             return;
         }
         UI_SendInfoPanel(ent, selected, count);

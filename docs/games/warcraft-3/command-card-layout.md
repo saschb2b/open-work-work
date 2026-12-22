@@ -252,7 +252,9 @@ its stone form. The way back costs its mana (25 and 50) and its icon turns blue 
 Ours hid the button of every form of Metamorphosis' procedure, so a player's bear could not turn back
 ([#3313](https://github.com/saschb2b/open-work-work/issues/3313)). `G_OneWayFormTaken`
 (`games/warcraft-3/game/hud/hud_unit.c`) now hides Destroyer Form alone. `S_FormCommand`
-(`games/warcraft-3/game/skills/s_order_spells.c`) is the click of all these forms but Metamorphosis and Chemical Rage. The
+(`games/warcraft-3/game/skills/s_order_spells.c`) is the click of all these forms but Metamorphosis and Chemical Rage,
+and of a statue's Destroyer Form, which turns every selected statue
+([#3323](https://github.com/saschb2b/open-work-work/issues/3323)). The
 tests are `wc3_form_buttons.*` and `wc3_spell_end_moments.a_forms_button_gives_its_order`. A demon form shows the skills
 the Demon Hunter learned and no other ([its skills](unit-stat-modifiers.md#a-hero-keeps-its-skills-in-its-form)).
 

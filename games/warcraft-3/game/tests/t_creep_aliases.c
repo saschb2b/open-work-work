@@ -165,7 +165,7 @@ TEST(wc3_spell, creep_mana_shield_uses_alias_data_and_orders) {
     caster->mana.value = 3.0f;
     T_ASSERT(unit_issueimmediateorder(caster, "manashieldon"));
     T_ASSERT(S_UnitHasStatus(caster, BZ_BNMS));
-    T_ASSERT(unit_issueimmediateorder(caster, "manashieldon"));
+    T_ASSERT(!unit_issueimmediateorder(caster, "manashieldon")); /* refused while on, as in 1.29.2 (#3323) */
     T_ASSERT(S_UnitHasStatus(caster, BZ_BNMS));
     T_ASSERT(unit_issueimmediateorder(caster, "manashieldoff"));
     T_ASSERT(!S_UnitHasStatus(caster, BZ_BNMS));

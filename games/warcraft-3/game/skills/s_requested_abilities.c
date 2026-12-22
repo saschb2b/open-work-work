@@ -1362,66 +1362,36 @@ static bool destroyer_form_cost(edict_t *caster, uint32_t code, uint32_t *target
 
 /* The stock Obsidian Statue Morph sequence spawns Crumble2 and hands the
  * statue geoset over to the Destroyer at 24.3s/24.333s of its 23.333-25.333s
- * sequence. Keep the model grounded through that handoff, then rise for the
- * remainder of the animation. These are normalized sequence times so custom
- * model frame rates remain supported. */
-#define DESTROYER_MORPH_GROUND_PROGRESS 0.4835f
-static float destroyer_morph_progress(edict_t const *unit) {
-    uint32_t const start = unit && unit->animation ? unit->animation->interval[0] : 0;
-    uint32_t const end = unit && unit->animation ? unit->animation->interval[1] : 0;
-    if (end <= start) return 1.0f;
-    return MAX(0.0f, MIN(1.0f,
-        ((float)unit->s.frame - (float)start) / (float)(end - start)));
-}
+ * sequence. Keep the model grounded through that handoff, then rise. This is a
+ * normalized sequence time so custom model frame rates remain supported. */
+#define DESTROYER_MORPH_GROUND_PROGRESS 0.4835f // of the Morph clip; where the Destroyer leaves its base
 
-static void destroyer_morph_end(edict_t *unit) {
-    if (!unit) return;
-    G_AddUnitAnimationProperties(unit, "alternate", true);
-    unit->unitinfo.FlyHeight = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
-    unit_stand(unit);
-}
+static void destroyer_morph_end(edict_t *unit) { unit_stand(unit); }
 
-static void destroyer_morph_think(edict_t *unit) {
-    float const progress = destroyer_morph_progress(unit);
-    float const rise = MAX(0.0f, MIN(1.0f,
-        (progress - DESTROYER_MORPH_GROUND_PROGRESS) /
-        (1.0f - DESTROYER_MORPH_GROUND_PROGRESS)));
+static umove_t destroyer_form_morph = { "morph", NULL, destroyer_morph_end, CAbilityMetamorphosis };
+
+/* The Statue and Destroyer resolve to one model. Its Morph clip has no tag, so the type's `alternate` is lifted to
+ * select it and is back at once for whatever clip comes next, the clip staying. Fix (#3323): the tag came back and the
+ * height rose with the clip's frames, from its handoff on, so a move at the end of the form's hold (1.1 s) took a
+ * statue on its base along the ground for good. 1.29.2's Destroyer rose on over about 1 s, the row's Altitude Adjustment
+ * Duration (DataC), as it flew off (input-destroyer-rise.j). The clip starts at the order; its first frame came a tick
+ * late, after which the move cut it ahead of its handoff. */
+static void destroyer_form_play_morph(edict_t *unit, uint32_t code) {
     float const height = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
-    if (progress >= DESTROYER_MORPH_GROUND_PROGRESS) {
-        /* Adding an animation tag re-resolves the current request. Preserve
-         * the Morph clip and frame so the geoset transition does not restart
-         * at the beginning or jump to Morph Alternate. */
-        animation_t const *animation = unit->animation;
-        uint32_t const frame = unit->s.frame;
-        G_AddUnitAnimationProperties(unit, "alternate", true);
-        unit->animation = animation;
-        unit->s.frame = frame;
-        unit->unitinfo.FlyHeight = height * rise;
-    } else {
-        unit->unitinfo.FlyHeight = 0.0f;
-    }
-}
-
-static umove_t destroyer_form_morph = {
-    "morph", destroyer_morph_think, destroyer_morph_end, CAbilityMetamorphosis
-};
-
-/* The Statue and Destroyer resolve to one model. Lock the untagged Morph
- * sequence while selecting alternate geosets for the destination's stand,
- * walk and attack. The animation-end owner restores normal unit orders. */
-static void destroyer_form_play_morph(edict_t *unit) {
     animation_t const *morph;
-    if (!unit) return;
     G_AddUnitAnimationProperties(unit, "alternate", false);
-    unit->unitinfo.FlyHeight = 0.0f;
     unit_setmove(unit, &destroyer_form_morph);
     morph = unit->animation;
+    G_AddUnitAnimationProperties(unit, "alternate", true);
     if (!morph) {
-        G_AddUnitAnimationProperties(unit, "alternate", true);
-        unit->unitinfo.FlyHeight = unit->data.UnitData ? G_UnitFlyHeight(unit->data.UnitData) : 0.0f;
+        unit->unitinfo.FlyHeight = height;
         unit_stand(unit);
         return;
     }
+    unit->animation = morph;
+    unit->s.frame = morph->interval[0];
+    S_BeginRise(unit, height, (uint32_t)((morph->interval[1] - morph->interval[0]) * DESTROYER_MORPH_GROUND_PROGRESS),
+                S_SpellData(code, 1, 3));
 }
 
 static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
@@ -1434,7 +1404,7 @@ static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
     owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= (uint32_t)gold;
     owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= (uint32_t)lumber;
     caster->mana.value = 0.0f;
-    destroyer_form_play_morph(caster);
+    destroyer_form_play_morph(caster, code);
     G_RefreshResourceBar(G_GetPlayerEntityByNumber(caster->s.player));
     return true;
 }
@@ -1553,8 +1523,9 @@ BZ_ABILITY_PROC(CAbilityMetamorphosis) {
             destroyer_form_cost(ent, code, &target, &gold, &lumber, &food);
     }
     /* Fix (#3313): one click turns every selected Druid of the subgroup, by the order that leaves its form. The shared
-     * cast's click turned the lead alone, and from the bear it issued `bearform`. */
-    if (msg == A_COMMAND && base == ID_BEAR_FORM_ABILITY)
+     * cast's click turned the lead alone, and from the bear it issued `bearform`. Fix (#3323): Destroyer Form's click
+     * too: 1.29.2 turned both of two selected statues (input-destroyer-rise.j). */
+    if (msg == A_COMMAND && (base == ID_BEAR_FORM_ABILITY || base == ID_DESTROYER_FORM))
         return ent && call->entity && call->entity->client && S_FormCommand(call->entity, ent, code);
     /* A bear has its tag from birth (#3221): the model has no clip for the `alternateex` its type asks for. */
     if ((msg == A_TOGGLE_ON || msg == A_UNIT_INIT) && base == ID_BEAR_FORM_ABILITY) {

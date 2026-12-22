@@ -131,7 +131,7 @@ uint32_t SetUnitFlyHeight(jass_t *j) {
 
 uint32_t GetUnitFlyHeight(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
+    return jass_pushnumber(j, whichUnit ? S_UnitFlyHeight(whichUnit) : 0);
 }
 /* The 1.29.2 query also returned true for Locust, hidden units and retained corpses (#2001). */
 uint32_t BlzIsUnitSelectable(jass_t *j) {

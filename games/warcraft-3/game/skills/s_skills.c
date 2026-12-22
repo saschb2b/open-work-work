@@ -17,7 +17,6 @@ cstring_t const ancient_root_orders[] = { "root", "unroot", NULL };
 static cstring_t const bear_form_orders[] = { "bearform", "unbearform", NULL };
 /* Robo-Goblin's way back too: 1.29.2 cast "unrobogoblin" like the way out (#2023, hero-morphs.j). */
 static cstring_t const robo_goblin_orders[] = { "robogoblin", "unrobogoblin", NULL };
-static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff", NULL };
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
@@ -228,8 +227,8 @@ static ability_t abilitylist[] = {
 
     /* NeutralAbilityStrings.txt */
     { "ANab", CAbilityAcidBomb, AB_SPELL, SPELL_TARGET_UNIT },  /* Acid Bomb */
-    { "ANms", CAbilityManaShield, AB_SPELL | AB_TOGGLE | AB_INSTANT, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield */
-    { "ACmf", CAbilityManaShield, AB_SPELL | AB_TOGGLE | AB_INSTANT, SPELL_TARGET_NONE, mana_shield_orders },  /* Mana Shield (creep) */
+    { "ANms", CAbilityManaShield, AB_SPELL | AB_TOGGLE | AB_INSTANT },  /* Mana Shield */
+    { "ACmf", CAbilityManaShield, AB_SPELL | AB_TOGGLE | AB_INSTANT },  /* Mana Shield (creep) */
     { "ANrf", CAbilityRainOfFire, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Rain of Fire */
     { "AHca", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Cold Arrows */
     { "ANht", CAbilityHowlOfTerror, AB_SPELL },  /* Howl of Terror */
@@ -1564,6 +1563,18 @@ void G_ApplyDefaultAutocast(edict_t *ent) {
     G_ApplyFormAutocast(ent, 0);
 }
 
+/* The on order of a morphing unit's autocast: its events alone, as the morph's order stays the unit's current one. */
+static void form_autocast_order(edict_t *ent, uint32_t id) {
+    G_PublishEventWithValue(ent, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
+    G_PublishEventWithValue(ent, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
+}
+
+/* A unit that took off issues its new form's autocast now, at the end of its altitude's change (spell_rise_think). */
+void S_RiseAutocastOrder(edict_t *ent) {
+    uint32_t const code = ent->unit_state ? ent->unit_state->autocast : 0;
+    if (code && G_UnitAutocastIsOn(ent, code)) form_autocast_order(ent, G_OrderId(S_ToggleOrder(code, true)));
+}
+
 void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
     uint32_t code = G_UnitAutoAbility(ent);
     /* A unit has one autocast slot, so an `auto` the unit carries keeps it; otherwise the first
@@ -1576,6 +1587,8 @@ void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
     /* Fix (#3293): no order while the autocast waits for its research. 1.29.2's Shaman and Dryad made without theirs issued
      * none, nor did a Crypt Fiend made or risen from its burrow without Web (autocast-pending-order.j); ours did. */
     if (!code || !G_SetUnitAutocast(ent, code, true) || !G_UnitAutocastIsOn(ent, code)) return;
+    /* Fix (#3323): a unit that takes off issues it later (S_RiseAutocastOrder); the Destroyer did as it turned. */
+    if (previous_type && S_SpellIsRising(ent)) return;
     /* Storm Crow (and custom w3u/w3a Talon pairs) takes its Faerie Fire default silently on takeoff.
      * Landing still issues faeriefireon (#1866, #2824). */
     if ((G_AbilityCode(code) == MAKEFOURCC('A','f','a','e') || code == MAKEFOURCC('A','f','a','2')) &&
@@ -1587,8 +1600,7 @@ void G_ApplyFormAutocast(edict_t *ent, uint32_t previous_type) {
     /* Fix (#3293): a form that turns back keeps its order. 1.29.2's landing Druid and rising Crypt Fiend read
      * `unravenform` and `unburrow` at their autocast's order and to ENDCAST (spell-end-moments.j); ours ended it here. */
     if (previous_type && G_GetCurrentOrderId(ent) && S_SpellIsHeld(ent)) {
-        G_PublishEventWithValue(ent, EVENT_PLAYER_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
-        G_PublishEventWithValue(ent, EVENT_UNIT_ISSUED_ORDER, NULL, (int32_t)id);
+        form_autocast_order(ent, id);
         return;
     }
     G_PublishIssuedImmediateOrder(ent, id, ent->s.player, S_ToggleOrder(code, true));

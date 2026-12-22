@@ -835,11 +835,6 @@ BZ_ABILITY_PROC(CAbilityDefend) {
     uint32_t const code = call && call->item ? call->item->code : 0;
     switch (msg) {
     case A_TOGGLE_ON: return ent && human_has_status(ent, code);
-    /* Fix (#3199): 1.29.2 answered a script's "undefend" false, without an event, while Defend was off; ours took it
-     * and issued it (undefend-events.j). "defend" while on is not measured. */
-    case A_ORDER:
-        if (!S_ToggleOrderState(code, call->order) && !human_has_status(ent, code)) return false;
-        return CAbilitySimpleSpell(ent, msg, call);
     case A_EXECUTE:
         if (!call || !call->item || !G_UnitAbilityResearchAvailable(ent, code)) return false;
         human_toggle_execute(ent, target, call->item);

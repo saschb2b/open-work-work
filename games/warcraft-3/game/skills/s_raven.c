@@ -63,15 +63,34 @@ static void raven_begin_rise(edict_t *unit) {
     }
 }
 
+/* Destroyer Form's rise, whose start the ability knows: raven_update carries it out, as the crow's. */
+void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds) {
+    raven_t *raven = G_AddRaven(unit);
+    raven->fly_height = height;
+    raven->rise_start = (float)(G_Time() + delay_ms);
+    raven->rise_duration = seconds;
+    raven->rise_state = RAVEN_RISE_ACTIVE;
+    unit->unitinfo.FlyHeight = 0.0f;
+    M_CheckGround(unit);
+    gi.LinkEntity(unit);
+}
+
+/* Fix (#3323): 1.29.2's GetUnitFlyHeight read the new form's 240 inside the order that turned a statue or a Druid
+ * (destroyer-form-orders.j), its model still on the ground; ours read the height the model had reached. */
+float S_UnitFlyHeight(edict_t const *unit) {
+    raven_t const *raven = G_GetRaven(unit);
+    return raven && raven->rise_state != RAVEN_RISE_NONE ? raven->fly_height : unit->unitinfo.FlyHeight;
+}
+
 static void raven_forward_end(edict_t *unit) {
     G_AddUnitAnimationProperties(unit, "alternate", true);
     raven_begin_rise(unit);
     unit_stand(unit);
 }
 
-/* Advance Raven Form's authored takeoff height independently from animation. */
+/* Advance the authored takeoff height (Raven Form's, Destroyer Form's) independently from animation. */
 static void raven_update(edict_t *unit) {
-    float fraction;
+    float elapsed;
     raven_t *raven = G_GetRaven(unit);
     if (!raven) return;
     /* Prologue01 replaces Morph with Move after 0.5s. Its endfunc then never runs;
@@ -79,12 +98,13 @@ static void raven_update(edict_t *unit) {
     if (raven->rise_state == RAVEN_RISE_AFTER_MORPH && unit->currentmove != &raven_morph)
         raven_begin_rise(unit);
     if (raven->rise_state != RAVEN_RISE_ACTIVE) return;
-    fraction = ((float)G_Time() - raven->rise_start) / (raven->rise_duration * 1000.0f);
-    if (fraction >= 1.0f) {
+    elapsed = (float)G_Time() - raven->rise_start;
+    if (elapsed < 0.0f) return; /* Destroyer Form's: its clip still breaks the statue */
+    if (elapsed >= raven->rise_duration * 1000.0f) {
         unit->unitinfo.FlyHeight = raven->fly_height;
         raven->rise_state = RAVEN_RISE_NONE;
     } else {
-        unit->unitinfo.FlyHeight = raven->fly_height * MAX(0.0f, fraction);
+        unit->unitinfo.FlyHeight = raven->fly_height * elapsed / (raven->rise_duration * 1000.0f);
     }
     M_CheckGround(unit);
     gi.LinkEntity(unit);
