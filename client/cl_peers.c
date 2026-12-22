@@ -212,15 +212,16 @@ void CL_DrawPeersMinimap(void) {
 }
 
 /* Where this client's pointer is over the world: under it, at the map place it is over on the minimap, or where a held
- * structure would go. Nowhere over the rest of the HUD, while it turns or drags the camera, behind a dialog and in a
- * window without focus. Typing a chat line keeps it: players point at what they write about. */
+ * structure would go, which is never on the minimap: a click there moves the view. Nowhere over the rest of the HUD,
+ * while it turns or drags the camera, behind a dialog and in a window without focus. Typing a chat line keeps it:
+ * players point at what they write about. */
 static bool CL_PointerWorld(vec2_t *world) {
     vec2_t at = mouse.origin;
     vec3_t point;
     if (!CL_InputFocused() || cl.playerstate.client_ui_state != CLIENT_UI_GAME || (cls.key_dest != key_game && cls.key_dest != key_message) ||
         SCR_LayoutModalActive() || CL_WindowModalActive() || CL_MouseCaptured()) return false;
     if (!CL_PlacementPointer(&at)) {
-        if (re.TraceMinimap(at.x, at.y, world)) return true;
+        if (!cl.cursorEntity && re.TraceMinimap(at.x, at.y, world)) return true;
         if (CL_MouseOverGameplayUI()) return false;
     }
     if (!CL_PlacementPoint(at.x, at.y, &point)) return false;

@@ -168,3 +168,41 @@ TEST(client_cursor, a_structure_taken_from_the_hud_waits_in_the_world) {
     T_ASSERT(!CL_PlacementPointer(&at)); /* nothing held: the pointer draws itself */
     CL_PlaceRestore(&saved);
 }
+
+void CL_ParseLayout(sizeBuf_t *msg);
+static bool CL_PlaceTraceMinimap(float x, float y, vec2_t *point) { (void)x; (void)y; *point = (vec2_t){ 300, 400 }; return true; }
+
+/* A click on the minimap with a structure in hand moves the view, and the pointer is a pointer there (1.29.2:
+ * docs/games/warcraft-3/minimap-clicks.md). The others were shown the structure at the place the minimap stands for. */
+TEST(client_cursor, a_held_structure_is_not_reported_from_the_minimap) {
+    entityState_t cursor = { .model = 1 };
+    clPlaceSaved_t const saved = CL_PlaceSetup(&cursor);
+    sizeBuf_t const message = cls.netchan.message;
+    uiFrame_t const empty = { 0 }, console = { .number = 1, .flags.type = FT_TEXTURE, .size = { UI_BASE_WIDTH, UI_BASE_HEIGHT } };
+    uint8_t packet[256];
+    sizeBuf_t msg;
+
+    SZ_Init(&msg, packet, sizeof(packet));
+    MSG_WriteByte(&msg, LAYER_CONSOLE), MSG_WriteDeltaUIFrame(&msg, &empty, &console, true), MSG_WriteByte(&msg, 0);
+    MSG_WriteLong(&msg, 0), MSG_WriteShort(&msg, 0);
+    CL_ParseLayout(&msg);
+    re.TraceMinimap = CL_PlaceTraceMinimap, cl.playerstate.uiflags = 0;
+    mouse.origin = (vec2_t){ 10, 20 }, cl.pointer.world = (vec2_t){ 64, 32 };
+    FOR_LOOP(i, 3) {
+        inputCmd_t cmd = { 0 };
+        cl.cursorEntity = i ? &cursor : NULL, cl.pointer.waits = i == 2;
+        cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = 0;
+        CL_ReportPointer(); /* nobody watches: the last report is forgotten */
+        cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_REPORT;
+        SZ_Init(&cls.netchan.message, packet, sizeof(packet));
+        CL_ReportPointer();
+        T_EQ(MSG_ReadByte(&cls.netchan.message), clc_input);
+        T_ASSERT(MSG_ReadInput(&cls.netchan.message, &cmd));
+        T_EQ(cmd.pointer.on, i != 1);
+        if (!i) T_EQ(cmd.pointer.x, 300); /* an empty hand points at the map */
+        if (i == 2) T_EQ(cmd.pointer.x, 64); /* taken from its button, it still waits in the world */
+    }
+    SCR_ClearLayoutLayer(LAYER_CONSOLE);
+    cls.netchan.message = message;
+    CL_PlaceRestore(&saved);
+}
