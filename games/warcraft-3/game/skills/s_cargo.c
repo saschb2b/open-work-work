@@ -25,11 +25,13 @@ static uint32_t cargo_hold_alias(edict_t *transport) {
     return S_CargoHoldAlias(transport);
 }
 
-static bool cargo_has_capacity(edict_t *transport, uint32_t needed) {
-    cargo_t *hold = G_GetCargo(transport);
-    uint32_t const capacity = S_CargoCapacity(transport);
-    uint32_t const count = transport && hold ? hold->count : 0;
-    return capacity > 0 && count + needed <= capacity && count + needed <= MAX_CARGO;
+/* Does `unit` fit into the seats that are free? A large unit asks for several, and one without a size never fits. The
+ * list's own end counts too: a passenger that turned into a type without a size takes no seat but keeps its entry. */
+static bool cargo_has_room(edict_t *transport, edict_t const *unit) {
+    cargo_t const *hold = G_GetCargo(transport);
+    uint32_t const seats = S_CargoSeats(unit);
+    return seats && (!hold || hold->count < MAX_CARGO) &&
+           S_CargoSeatsTaken(transport) + seats <= S_CargoCapacity(transport);
 }
 
 /* Cargo Hold is a passive capability row; load/drop commands own interaction. */
@@ -109,7 +111,7 @@ void S_CargoPublishLoaded(edict_t *unit, edict_t *holder) {
 static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     uint32_t old_count;
 
-    if (!transport || !unit || !cargo_has_capacity(transport, 1)) return;
+    if (!transport || !unit || !cargo_has_room(transport, unit)) return;
     cargo_t *hold = G_AddCargo(transport);
     old_count = hold->count;
     hold->units[hold->count++] = unit;
@@ -434,7 +436,7 @@ bool S_CorpseCargoTargetValid(edict_t *transport, edict_t *target) {
     if (!transport || !target || !S_CargoIsCorpseHolder(transport) ||
         M_IsDead(transport) || !G_UnitIsRaisableCorpse(target) || target->currentmove == &unit_move_death ||
         S_CorpseCargoIsStored(target) || (target->s.renderfx & RF_HIDDEN) ||
-        S_CargoTransportForUnit(target) || !cargo_has_capacity(transport, 1)) return false;
+        S_CargoTransportForUnit(target) || !cargo_has_room(transport, target)) return false;
     alias = cargo_actor_ability_alias(transport, MAKEFOURCC('A','m','e','l'));
     return alias && S_SpellAllowsCorpseTarget(alias, transport, target);
 }
@@ -448,7 +450,7 @@ static bool cargo_try_load(edict_t *transport, edict_t *target, bool ordered) {
     /* Amtc is the Meat Wagon corpse hold, not a normal transport hold.  Keep
      * living-unit Load/Smart boarding on Acar/Abun/Aenc so a Wagon can never
      * accept a live unit merely because its corpse hold has free slots. */
-    if (!cargo_living_hold_alias(transport) || !cargo_has_capacity(transport, 1)) return false;
+    if (!cargo_living_hold_alias(transport) || !cargo_has_room(transport, target)) return false;
     if (S_CargoTransportForUnit(target) || (target->s.renderfx & RF_HIDDEN)) return false;
     if (!cargo_load_type_allowed(transport, target)) return false;
     if (!cargo_load_target_allowed(transport, target)) return false;
@@ -530,7 +532,7 @@ static uint32_t battlestations_alias(edict_t *transport) {
 bool S_CargoBoardTargetValid(edict_t *unit, edict_t *transport) {
     if (!unit || !transport || unit == transport || M_IsDead(unit) || M_IsDead(transport)) return false;
     if (G_UnitHasFlag(unit, UNIT_FLAG_PAUSED) || G_UnitHasFlag(transport, UNIT_FLAG_PAUSED) || unit->s.player != transport->s.player) return false;
-    if (!cargo_living_hold_alias(transport) || !cargo_has_capacity(transport, 1)) return false;
+    if (!cargo_living_hold_alias(transport) || !cargo_has_room(transport, unit)) return false;
     /* Keep the approach order alive through Entangled Mine construction. The
      * final load attempt is retried by this same movement order on completion. */
     if (S_CargoTransportForUnit(unit) || (unit->s.renderfx & RF_HIDDEN)) return false;
@@ -736,10 +738,9 @@ static uint32_t battlestations_collect(edict_t *transport, edict_t * *out, uint3
 
 /* The Peons Battle Stations would call to this Burrow now: the nearest ones, as many as it has room for. */
 static uint32_t battlestations_peons(edict_t *transport, edict_t * *out) {
-    cargo_t const *hold = G_GetCargo(transport);
-    uint32_t const aboard = hold ? hold->count : 0;
+    uint32_t const taken = S_CargoSeatsTaken(transport);
     uint32_t const capacity = S_CargoIsBurrow(transport) ? S_CargoCapacity(transport) : 0;
-    return capacity > aboard ? battlestations_collect(transport, out, MIN(capacity - aboard, (uint32_t)MAX_CARGO)) : 0;
+    return capacity > taken ? battlestations_collect(transport, out, MIN(capacity - taken, (uint32_t)MAX_CARGO)) : 0;
 }
 
 /* Battle Stations on one Burrow: the nearest Peons fill its free slots. 1.29.2 gave each a stop and a board target

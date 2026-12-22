@@ -32,10 +32,11 @@ void CM_SetupTestWorldBounds(box2_t const *bounds);
 /* 1.29.2's rows cut to what placement and entangling read: the tree walks (`foot`) yet is a building, mines are `_`. */
 static char const mes_data[] =
     "ID;PWXL;N;E\n"
-    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"movetp\"\nC;Y1;X3;K\"collision\"\n"
+    "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"movetp\"\nC;Y1;X3;K\"collision\"\nC;Y1;X4;K\"cargoSize\"\n"
     "C;Y2;X1;K\"etol\"\nC;Y2;X2;K\"foot\"\nC;Y2;X3;K128\n"
     "C;Y3;X1;K\"ngol\"\nC;Y3;X2;K\"_\"\nC;Y3;X3;K0\n"
     "C;Y4;X1;K\"egol\"\nC;Y4;X2;K\"_\"\nC;Y4;X3;K0\n"
+    "C;Y5;X1;K\"ewsp\"\nC;Y5;X2;K\"hover\"\nC;Y5;X3;K16\nC;Y5;X4;K1\n"
     "E\n";
 static char const mes_balance[] =
     "ID;PWXL;N;E\n"

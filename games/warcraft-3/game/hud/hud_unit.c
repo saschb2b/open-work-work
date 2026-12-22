@@ -10,6 +10,7 @@
 #include "hud/card_order.h"
 #include "script/jass_item_text.h"
 #include "../skills/s_skills.h"
+#include "../skills/s_cargo_query.h"
 #include "../world/g_day_night.h"
 #include "script/jass_ability_presentation.h"
 
@@ -950,8 +951,8 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
     /* A full ship keeps Unload alone until a seat opens (#2433). An empty one, and an empty Meat Wagon (#3215), has
      * nothing to unload. */
     if (rawcode == MAKEFOURCC('S','l','o','3')) {
-        cargo_t const *hold = G_GetCargo(ent);
-        if (hold && hold->count && hold->count >= S_CargoCapacity(ent)) return;
+        uint32_t const taken = S_CargoSeatsTaken(ent);
+        if (taken && taken >= S_CargoCapacity(ent)) return;
     }
     if (rawcode == MAKEFOURCC('S','d','r','o') || ability->proc == CAbilityCorpseDrop) {
         cargo_t const *hold = G_GetCargo(ent);

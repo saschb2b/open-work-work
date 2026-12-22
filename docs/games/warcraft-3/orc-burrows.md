@@ -44,11 +44,9 @@ attack. Stop remains the normal way to terminate a persistent attack order.
 
 ### Cargo UI
 
-When cargo is non-empty, the ordinary stat subsection is replaced by capacity-
-driven cargo slots while the Burrow portrait remains visible. Each occupied
-slot references the actual loaded Peon; clicking it unloads that exact unit,
+With a Peon inside, [the panel of a hold](hold-panel.md) replaces the ordinary stats while the Burrow's portrait
+stays. Clicking an icon lets that Peon out,
 with [an order event and without ending the Burrow's own order](transport-script-orders.md#unload).
-Empty capacity slots keep their backdrop but have no unit icon/action.
 
 Cargo transitions invalidate the info panel, portrait, and command card so the
 first load and final unload immediately switch presentation state.

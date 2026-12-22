@@ -6076,7 +6076,8 @@ TEST(wc3_api, customize_entity_packs_hover_cargo_count_and_capacity) {
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = 3 }, .data = { .UnitAbilities = &abilities } };
 
     ent.health.value = 100.0f;
-    cargo_t cargo_state = { .count = 3 };
+    edict_t peon = { .data = { .UnitData = &(UnitData_t){ .cargoSize = 1 } } };
+    cargo_t cargo_state = { .count = 3, .units = { &peon, &peon, &peon } };
     G_AttachComponent(&ent, &cargo_state.component, COMPONENT_CARGO);
     globals.CustomizeEntity(3, &ent, &state);
     T_EQ(EntityCargoCount(state.stats[ENT_CARGO]), 3);
