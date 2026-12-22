@@ -1304,15 +1304,21 @@ static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) 
         UI_SetText(frame, "%lu", (unsigned long)total);
 }
 
+/* The gold of the unit's panel, 0 for none. Fix (#3306): it read the unit's own, which a Haunted or Entangled Gold Mine
+ * has none of: the Gold Mine under it holds it. 1.29.2 shows it there too, to everyone (input-mine-gold.j). */
+static uint32_t panel_gold(edict_t *ent) {
+    return G_UnitIsHero(ent) ? 0 : S_GoldMineReservoir(ent)->resources;
+}
+
 /* A resource holder's gold. 1.29.2 always draws it top left. It shows gold and damage over each other there when the
  * unit also attacks; here the gold then takes a free place on the right, so both can be read. */
-static void WriteGoldStatusFrame(edict_t const *ent, bool attacks, uint32_t *used) {
+static void WriteGoldStatusFrame(uint32_t gold, bool attacks, uint32_t *used) {
     if (!attacks) PlaceStatusLeft(&hud.gold, 0);
     else if (!PlaceStatusRight(&hud.gold, 0, used)) return;
     UI_SetTexture(hud.simple.InfoPanelIconBackdrop_5, "InfoPanelIconGold", false);
     UI_SetText(hud.simple.InfoPanelIconLevel_5, "%s", "");
     UI_SetHidden(hud.simple.InfoPanelIconLevel_5, true);
-    UI_SetText(hud.simple.InfoPanelIconValue_5, "%u", (unsigned)ent->resources);
+    UI_SetText(hud.simple.InfoPanelIconValue_5, "%u", (unsigned)gold);
     UI_WriteFrame(&hud.gold);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconGold, &hud.gold);
 }
@@ -1337,7 +1343,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     char value[64];
     uint32_t const weapon_upgrade = UnitWeaponUpgrade(ent);
     uint32_t const armor_upgrade = UnitArmorUpgrade(ent);
-    bool const gold = !is_hero && ent->resources > 0;
+    uint32_t const gold = panel_gold(ent);
     uint32_t const shown = is_hero ? MIN(count, 1u) : count;
     uint32_t const armor_row = shown || gold ? 1 : 0, beside_row = shown == 1 ? 0 : armor_row;
     uint32_t used = is_hero ? 3u : shown > 1 ? 1u : 0u; // rows of the right column that are taken
@@ -1387,7 +1393,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconArmor, &hud.armor);
     WriteCasterRankStatusFrame(ent, beside_row, &used);
     if (ent->data.UnitBalance->foodMade > 0 && G_UnitIsStructure(ent)) WriteFoodStatusFrame(ent, beside_row, &used);
-    if (gold) WriteGoldStatusFrame(ent, shown > 0, &used);
+    if (gold) WriteGoldStatusFrame(gold, shown > 0, &used);
 
     if (is_hero) {
         SetHeroPrimaryAttributeIcon(ent->data.UnitBalance->primaryAttribute);
@@ -1652,13 +1658,19 @@ static int32_t group_types_key(edict_t * *selected, uint32_t count) {
     return (int32_t)key;
 }
 
+/* The same of a single unit: a Hero's experience, else the gold its panel shows. Fix (#3306): the gold was written once,
+ * when the unit was selected; in 1.29.2 it counts down with the mine. */
+static int32_t single_panel_key(edict_t *unit) {
+    return (int32_t)(G_UnitIsHero(unit) && unit->unit_state ? unit->unit_state->hero.xp : panel_gold(unit));
+}
+
 void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count) {
     if (!ent->client) return;
     if (count == 1 && !UI_UsesBuildingQueuePanel(ent->client, selected[0])) {
         ent->client->infopanel.entity = selected[0]->s.number;
         HUD_HoldChanged(ent->client, selected[0]);
         ent->client->infopanel.count = 0;
-        ent->client->infopanel.xp = (int32_t)(selected[0]->unit_state ? selected[0]->unit_state->hero.xp : 0);
+        ent->client->infopanel.xp = single_panel_key(selected[0]);
     } else {
         ent->client->infopanel.entity = 0;
         /* HP/mana no longer drive the live portrait bars. Reuse hp as the
@@ -2250,7 +2262,7 @@ void G_RefreshInfoPanel(edict_t *ent) {
     /* HP/mana/timed-status progress are live player-state bindings, so changing
      * their values must not force LAYER_INFOPANEL/FDF reserialization every frame. */
     if (selected[0]->s.number == ent->client->infopanel.entity &&
-        (int32_t)(selected[0]->unit_state ? selected[0]->unit_state->hero.xp : 0) == ent->client->infopanel.xp &&
+        single_panel_key(selected[0]) == ent->client->infopanel.xp &&
         !HUD_HoldChanged(ent->client, selected[0])) {
         return;
     }

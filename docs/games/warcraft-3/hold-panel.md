@@ -57,8 +57,8 @@ The owner, and a player with shared control. An enemy and an ally without it rea
 does everybody once it is empty. Ours showed the passengers of all but the ship to everyone
 ([fog leaks](../../architecture/fog-leaks.md)).
 
-Passengers are in no snapshot. `HUD_HoldChanged` keeps what each view was last sent of their life and of the mine's gold
-and sends the panel anew when that changes.
+Passengers are in no snapshot. `HUD_HoldChanged` keeps what each view was last sent of their life and sends the panel anew
+when that changes. The mine's gold does so on [every panel of a mine](economy-and-unit-presentation.md#gold-of-a-selected-mine).
 
 ## Buttons on the card
 

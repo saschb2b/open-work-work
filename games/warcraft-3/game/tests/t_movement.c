@@ -6070,6 +6070,43 @@ TEST(wc3_movement, scripted_haunted_mine_creation_binds_parent) {
     free_slk_rows(rows);
 }
 
+/* A mine in place of one that is being removed is a new one, also in the frame of the removal (#3306): the native gave a
+ * script the old overlay, which was gone a tick later. */
+TEST(wc3_movement, a_haunted_mine_never_is_the_overlay_being_removed_there) {
+    slkTestData_t *rows, *old_abilities;
+    edict_t *parent, *removed, *haunted;
+    vec2_t point = { 256.0f, 256.0f };
+
+    reset_entities();
+    setup_test_world();
+    old_abilities = install_racial_goldmine_test_data(&rows);
+    parent = alloc_test_unit(MAKEFOURCC('n','g','o','l'), point.x, point.y);
+    parent->s.player = PLAYER_NEUTRAL_PASSIVE;
+    setup_test_goldmine(parent, &test_goldmine_stock, 3200);
+    removed = S_CreateBlightedGoldmine(0, &point, 90.0f);
+    T_ASSERT(removed && S_CreateBlightedGoldmine(0, &point, 90.0f) == removed);
+
+    /* Without the mine under it: the next takes that over, and the old one's end leaves it covered. */
+    G_DeferFreeEdict(removed);
+    haunted = S_CreateBlightedGoldmine(0, &point, 90.0f);
+    T_ASSERT(haunted && haunted != removed);
+    G_RunDeferredFrees();
+    T_ASSERT(haunted && haunted->inuse && S_GoldMineReservoir(haunted) == parent);
+    T_EQ(parent->resources, 3200);
+    T_ASSERT((parent->s.renderfx & RF_HIDDEN) && G_UnitHasFlag(parent, UNIT_FLAG_PAUSED));
+
+    removed = haunted;
+    G_DeferFreeEdict(parent);
+    G_DeferFreeEdict(removed);
+    haunted = S_CreateBlightedGoldmine(0, &point, 90.0f);
+    T_ASSERT(haunted && haunted != removed);
+    G_RunDeferredFrees();
+    T_ASSERT(haunted && haunted->inuse && S_GoldMineReservoir(haunted) != haunted);
+
+    G_SetSLKRows("AbilityData", old_abilities);
+    free_slk_rows(rows);
+}
+
 /* BlightGoldMineForPlayer removes ngol before creating ugol. The replacement
  * must retain the old mine's gold and restore an ordinary mine on destruction. */
 TEST(wc3_movement, replaced_goldmine_restores_after_haunted_mine_dies) {
