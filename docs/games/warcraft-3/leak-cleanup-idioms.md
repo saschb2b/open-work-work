@@ -52,10 +52,10 @@ lifetime remain separate from the initial playback rule.
 handle ends its own way (`games/warcraft-3/jass/jdo.c`):
 
 - **Handles the VM owns** (locations, rects, forces, ...: `API_ALLOC`) are marked `invalid` by
-  `jass_invalidateownedhandle`. `RemoveRect` and `DestroyForce` did not mark theirs and only emptied the object.
+  `jass_destroyownedhandle`. `RemoveRect` and `DestroyForce` did not mark theirs and only emptied the object.
 - **Light handles** (groups, units, timers, text tags) record the host's serial when pushed
   (`G_JassHandleSerial` in `script/handle_serial.c`, given the type the handle was pushed with: only a `group` is looked up as a group, since some light handles are encoded values, not pointers), and `jass_handleended` compares it with the object's current
-  one. Handle equality compares the pointer and the serial. A group's serial is `ggroup_t.serial`: 1 for a new slot,
+  one. Handle equality compares the numbers, the pointer and the serial. A group's serial is `ggroup_t.serial`: 1 for a new slot,
   one more each time `G_AllocJassGroup` gives the slot out again, `~serial` while the slot is free
   (`core/g_utils.c`). It is not saved: a load rebuilds the groups and the script's handles together, so both start
   over at the same lifetime.
@@ -63,11 +63,13 @@ handle ends its own way (`games/warcraft-3/jass/jdo.c`):
 All JASS agent handle families (units, items, destructables, timers, groups, locations, triggers, forces, rects,
 effects, dialogs, buttons, multiboards, multiboard items, leaderboards, quests, quest items, regions, fog
 modifiers, hashtables, gamecaches, sounds, camera setups, timer dialogs, item pools, boolexprs, trigger
-conditions/actions, and events) receive a public ID from one continuous monotonic `0x100000+` creation counter
+conditions/actions, and events) receive a public ID from one `0x100000+` creation counter
 ([#1917](https://github.com/saschb2b/open-work-work/issues/1917)). A retired handle held in a script variable
-retains that ID without access to the old object or its replacement, including across save/load. An integer
-keyed by the old ID remains readable, and a stale stored group or removed unit handle in a hashtable never
-aliases a later slot occupant. Non-agent graphical pools (`texttag` 99..0, `lightning`, `weathereffect`,
+retains that ID without access to the old object or its replacement, including across save/load. A stale stored
+group or removed unit handle in a hashtable never aliases a later slot occupant. Once no variable or entry names a
+destroyed object, [the next one gets its ID](handle-numbers.md#when-a-number-is-used-again), so a map that cleans up
+keeps its IDs low. An integer that kept the old ID can then find the new object's data.
+Non-agent graphical pools (`texttag` 99..0, `lightning`, `weathereffect`,
 `image`, `ubersplat`, `terraindeformation`) stay outside `0x100000+`. Covered by `wc3_jass_handle_ids.*`.
 
 ## Leaking costs
