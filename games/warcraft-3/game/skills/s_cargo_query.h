@@ -8,6 +8,7 @@ uint32_t S_CargoLivingHoldAlias(edict_t *transport);
 uint32_t S_CargoHoldAlias(edict_t *transport);
 uint32_t S_CargoSeats(edict_t const *unit);           /* the seats this unit takes in a hold */
 uint32_t S_CargoSeatsTaken(edict_t const *transport); /* the seats of this holder that are taken */
+bool S_CargoButtonShown(edict_t *holder, ability_t const *ability); /* false for one that could do nothing now */
 uint32_t S_CargoUnloadInterval(edict_t *transport); /* s_cargo.c: ms between two units let out */
 void S_CargoBurrowsOrder(edict_t *clent, cstring_t order); /* s_cargo_drop_all.c: a Burrow button, by its order */
 bool S_CorpseCargoTargetValid(edict_t *transport, edict_t *target); /* s_cargo.c: may Get Corpse take it now? */

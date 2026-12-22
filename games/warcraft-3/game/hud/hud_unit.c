@@ -319,6 +319,12 @@ bool G_CommandButtonToggleOn(edict_t *ent, abilityitem_t const *item, bool resea
     return S_AbilityMessage(ent, A_TOGGLE_ON, &call);
 }
 
+/* Has the unit Move on its card? If not, 1.29.2 never lights its Stop either, though a tower's or a Burrow's cancels an
+ * attack (#3307): ours lit it on all of them but the Arcane Tower (#2424). */
+static bool card_unit_moves(edict_t const *ent) {
+    return ent->data.UnitBalance->speed > 0 && !(ent->aiflags & AI_IMMOBILE);
+}
+
 static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool research, uint32_t level, int toggle_state, gameCommandButton_t *button) {
     char command_code[256];
     char art_level[256];
@@ -522,9 +528,7 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
      * state while its persistent no-chase policy is active, including after
      * combat returns the unit to idle. */
     if (!research && ability && ability->proc == CAbilityStop) {
-        /* The idle Arcane Tower can cancel an attack, but its stand move never lights Stop (#2424). */
-        button->engaged = ent->class_id != MAKEFOURCC('h','a','t','w') &&
-                          !ent->orders->holding_position && ent->currentmove &&
+        button->engaged = card_unit_moves(ent) && !ent->orders->holding_position && ent->currentmove &&
                           ent->currentmove->think == ai_stand;
     } else if (!research && ability && ability->proc == CAbilityHoldPosition) {
         button->engaged = ent->orders->holding_position ? 1 : 0;
@@ -944,20 +948,7 @@ static void G_AddAbilityCommandButtons(edict_t *ent, gameCommandButton_t *button
         if (G_IsRepairDiagnosticRawcode(code)) G_RepairCommandTrace(ent, code, "filtered-research-visibility", ability, false, false);
         return;
     }
-    /* Stand Down only has meaning while a Burrow contains cargo. Resolve by
-     * implementation pointer rather than rawcode so custom abilities derived
-     * from Astd inherit the same visibility rule. */
-    if (ability->proc == CAbilityStandDown && (!S_CargoIsBurrow(ent) || !G_GetCargo(ent) || G_GetCargo(ent)->count == 0)) return;
-    /* A full ship keeps Unload alone until a seat opens (#2433). An empty one, and an empty Meat Wagon (#3215), has
-     * nothing to unload. */
-    if (rawcode == MAKEFOURCC('S','l','o','3')) {
-        uint32_t const taken = S_CargoSeatsTaken(ent);
-        if (taken && taken >= S_CargoCapacity(ent)) return;
-    }
-    if (rawcode == MAKEFOURCC('S','d','r','o') || ability->proc == CAbilityCorpseDrop) {
-        cargo_t const *hold = G_GetCargo(ent);
-        if (!hold || !hold->count) return;
-    }
+    if (!S_CargoButtonShown(ent, ability)) return;
     if (G_HasCommandRawcode(buttons, *count, rawcode)) {
         if (G_IsRepairDiagnosticRawcode(code)) G_RepairCommandTrace(ent, code, "filtered-duplicate", ability, true, false);
         return;
@@ -1069,7 +1060,7 @@ static void G_AddPlainCommands(cardButtons_t const *card) {
         ((w->attack1.damageDice && S_UnitAttackSlotEnabled(ent, 0)) ||
          (w->attack2.damageDice && S_UnitAttackSlotEnabled(ent, 1)));
 
-    if (ent->data.UnitBalance->speed > 0 && !(ent->aiflags & AI_IMMOBILE)) {
+    if (card_unit_moves(ent)) {
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdMove, false, 0);
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdHoldPos, false, 0);
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdPatrol, false, 0);

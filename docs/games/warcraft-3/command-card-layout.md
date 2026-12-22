@@ -182,11 +182,23 @@ unit types, retail 1.29.2 iterates previously registered unit types in first-reg
 eliminates the Tower Wars Summoning Shrine bug (`#2815`) where `nhar` (`1,0`) jumped ahead of earlier creeps that omit
 `Buttonpos`.
 
+## The lit Stop
+
+In 1.29.2 the green frame lies round Stop on an idle unit that can move: a Footman, a Zeppelin, a Meat Wagon. A unit
+without Move on its card has Stop plain, though it cancels an attack there: the Guard, Cannon and Arcane Tower, the
+Watch Tower, Spirit and Nerubian Tower, a rooted Ancient Protector and an Orc Burrow (`tools/parity/probes/input-cards.j`,
+types `hgtw`, `hctw`, `hatw`, `owtw`, `uzg1`, `uzg2`, `etrp`, and `input-hold-panel.j`). Ours lit it on all of them but
+the Arcane Tower ([#3307](https://github.com/saschb2b/open-work-work/issues/3307)).
+
+1.29.2 shows a rooted Ancient's Uproot plain too. Ours still lights it
+([#3310](https://github.com/saschb2b/open-work-work/issues/3310)).
+
 ## Naval transports
 
 An empty Orc Transport Ship (`obot`) shows Load (`Slo3`) at 0,2. Its naval Unload command (`Sdro`) appears at
 1,2 as soon as the first passenger boards and disappears when the last one leaves. At ten passengers
-Load disappears until a seat opens. Boarding and unloading invalidate the card without a new selection.
+Load disappears until a seat opens, [as on every holder](hold-panel.md#buttons-on-the-card). Boarding and unloading
+invalidate the card without a new selection.
 
 On Lost Temple, keep the ship selected and issue `load` on a new friendly Grunt 90 units away every
 two seconds. Check `IsUnitLoaded` before issuing the next order. Of eleven attempts, TFT 1.29.2 took ten.
