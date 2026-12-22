@@ -82,6 +82,8 @@ Who answers:
 - **Idle only**: the unit's current move thinks with `ai_stand`. Hold Position (its own stand move), a running or
   Shift-queued order, a unit already attacking, one on its way back and a worker that is gathering,
   returning resources or building all have another move and are never overridden.
+- **Not a computer's attack group for one of its own**: its captain decides
+  ([its orders](player-ai-captain-fight.md#its-orders)).
 - **Able to attack by itself**: an enabled weapon (`unit_has_attack`, so the `renw` weapon mask and transports
   count), not `AI_IMMOBILE` (a tower acquires what is in its range by itself), not a worker (classified
   `UNIT_TYPE_PEON`, the Peasant's UnitBalance `type`, or given it by `UnitAddType`), and no ability vetoing with

@@ -127,7 +127,10 @@ def install(work, data, stock, source, imports):
     return target
 
 
-def native(work, data, target, result):
+def native(work, data, target, result, seconds=0):
+    """Replay TARGET in our engine and return its rows. SECONDS, retail's --timeout, bounds the game time and the wall
+    time, never under six minutes."""
+    limit = max(360, int(seconds))
     home = work / "warcraft-3"
     (home / "Maps").mkdir(parents=True)
     shutil.copy(target, home / "Maps")
@@ -150,7 +153,7 @@ def native(work, data, target, result):
         try:
             invoke("parity-game", [oww.BINARY, "-data", data, "-tft", "-com_fast_forward", "+set", "vid_hidden", "1",
                                    "+set", "vid_native", "0", "+set", "vid_mode", "0", "+set", "com_cmdfile", commands,
-                                   "+map", f"Maps/{target.name}", "+com_frame_limit", "3600"], 360, env)
+                                   "+map", f"Maps/{target.name}", "+com_frame_limit", str(limit * 10)], limit, env)
         finally:
             stopped.set()
         watcher.result()
@@ -234,7 +237,7 @@ def measure(work, data, target, result, args, ensure, validate=None):
     with lock:
         record = writer and (args.record or not fixture.exists())
         expected = reference(fixture, key, sample if record else None)
-    return key, fixture, record, expected, native(work, data, target, result)
+    return key, fixture, record, expected, native(work, data, target, result, args.timeout)
 
 
 def run(args, ensure=False):

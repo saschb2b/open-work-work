@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 326 (browser 186) saves the fight of a computer's attack captain: its enemy, where that was last, when its group
+struck last, when it took him or turned home, and whether its script sent it away meanwhile
+([in the engine](player-ai-captain-fight.md#in-the-engine), #2139). Whether an enemy is in reach is no longer saved.
+Regression: `wc3_bot_save.a_captain_fights_on_after_a_load`.
+
 Version 325 (browser 185) has what [hashtables](hashtables.md) hold in the script machine's snapshot (`jtable.c`), table
 by table and chain by chain, so a flush after the load frees the numbers in the same order. They had a payload of their
 own, which knew an object by its id in the host. A point, a rect, a force, an image or an ability has none, so its entry

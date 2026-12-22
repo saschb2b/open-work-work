@@ -221,18 +221,19 @@ TEST(wc3_captain_walk, it_takes_an_enemy_its_group_has_not_noticed) {
 }
 
 /* Only an enemy that the captain itself has taken turns it home when it dies. 1.29.2's went on to its goal when a Farm
- * died that one of its Ghouls was on already, about 500 ahead of the captain (ai-captain-pass.j, scene 3). */
+ * died about 500 ahead of it, with one of its Ghouls there already (ai-captain-pass.j, scene 3). */
 TEST(wc3_captain_walk, a_kill_far_ahead_of_it_does_not_turn_it_home) {
     player_t *player = capt_camp(4);
-    FOR_LOOP(i, 3) cwk_captain()->units[i]->unitinfo.MoveSpeed = 150.0f;
-    edict_t *foe = cwk_foe(CAPT_BASE + 1300, 0, 1); /* one blow, 5 s after they leave */
+    edict_t *foe = cwk_foe(CAPT_BASE + 1300, 0, CAPT_LIFE);
     G_BotCaptainAttack(player, CWK_FAR, 0);
-    FOR_LOOP(i, CWK_LONG / FRAMETIME) if (!M_IsDead(foe)) capt_frame();
-    T_ASSERT(M_IsDead(foe));
+    capt_run(2500);
     float const ahead = Vector2_distance(&foe->s.origin2, &cwk_captain()->at);
     T_ASSERT(ahead > 500 && ahead < 800);
+    T_Damage(foe, cwk_captain()->units[0], CAPT_LIFE);
+    T_ASSERT(M_IsDead(foe));
     T_EQ(cwk_captain()->state, BOT_CAPTAIN_ACTIVE);
-    T_ASSERT(capt_tells("--- -G- --- HG-", 60000));
+    T_ASSERT(capt_all_ordered("AImove"));
+    T_ASSERT(capt_tells("--- -G- --- HG-", CWK_LONG));
 }
 
 /* CaptainAttack at an invulnerable Farm: 1.29.2's captain went home 0.3 s after it got there (ai-captain-goal.j, scene

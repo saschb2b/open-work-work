@@ -1044,9 +1044,18 @@ TEST(wc3_bot, captain_retreating_reports_attack_captain_state_only) {
     T_ASSERT(!G_BotCaptainRetreating(player));
 }
 
+/* Whether the order this unit got last is this one, at this point. In a group order each member walks to its own place
+ * round the point. */
+static bool bot_unit_sent(edict_t const *unit, cstring_t order, float x, float y) {
+    vec2_t at;
+    return G_GetIssuedOrderId(unit) == G_OrderId(order) && G_GetIssuedOrderPoint(unit, &at) &&
+        Vector2_distance(&at, &MAKE(vec2_t, x, y)) < 0.01f;
+}
+
 /* 1.29.2 turned the group home in the tick a member took a hit while the enemy outweighed it (player-ai-captain-measured.md,
- * "Group retreat"): no persistence, the hit itself retreats (G_BotFleeHit is what the damage path calls). The retreat
- * is over once the captain itself is home (player-ai-captain-walk.md), wherever its Footmen are by then. */
+ * "Group retreat"): no persistence, the hit itself retreats (G_BotFleeHit is what the damage path calls), but for the
+ * first 0.3 s after the captain took that enemy. The retreat is over once the captain itself is home
+ * (player-ai-captain-walk.md), wherever its Footmen are by then. */
 TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) {
     static UnitBalance_t const friendly_balance = { .maxHealth = 100, .level = 1 };
     static UnitBalance_t const enemy_balance = { .maxHealth = 100, .level = 4 };
@@ -1062,7 +1071,8 @@ TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) 
     second = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 544, 0, 2, NULL);
     enemy = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 600, 0, 1, NULL);
     first->data.UnitBalance = second->data.UnitBalance = &friendly_balance;
-    enemy->data.UnitBalance = &enemy_balance; enemy->data.UnitWeapons = &enabled_attack;
+    enemy->data.UnitBalance = &enemy_balance;
+    first->data.UnitWeapons = second->data.UnitWeapons = enemy->data.UnitWeapons = &enabled_attack;
     G_InitUnitOrders(enemy);
     enemy->svflags |= SVF_MONSTER;
     first->health.value = first->health.max_value = 100;
@@ -1082,15 +1092,17 @@ TEST(wc3_bot, group_flee_enters_retreat_at_local_disadvantage_and_returns_home) 
     level.time = 1000;
     G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE); /* in combat but not hit yet: no turn */
+    level.time += 200;
+    G_BotFleeHit(first, enemy, first->health.value);
+    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
+    level.time += 200;
     G_BotFleeHit(first, enemy, first->health.value);
     T_EQ(captain->state, BOT_CAPTAIN_RETREATING);
     T_ASSERT(G_BotCaptainRetreating(player));
     T_NULL(first->combatentity); T_NULL(second->combatentity);
     T_NOT_NULL(first->currentmove); T_EQ(first->currentmove->proc, CAbilityMove);
     T_NOT_NULL(second->currentmove); T_EQ(second->currentmove->proc, CAbilityMove);
-    T_NOT_NULL(first->goalentity); T_EQ(second->goalentity, first->goalentity);
-    T_FEQ(first->goalentity->s.origin2.x, 0, 0.001f);
-    T_FEQ(first->goalentity->s.origin2.y, 0, 0.001f);
+    T_ASSERT(bot_unit_sent(first, "move", 0, 0) && bot_unit_sent(second, "move", 0, 0));
 
     FOR_LOOP(i, 4) level.time += FRAMETIME, G_BotCaptainWalk(bot);
     T_EQ(captain->state, BOT_CAPTAIN_RETREATING); /* 208 of the 260 to where it rests, at 522 a second */
@@ -1143,8 +1155,7 @@ TEST(wc3_bot, attack_move_kill_turns_a_retreating_captain_round) {
 
     G_BotAttackMoveKill(player, target);
     T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
-    T_NOT_NULL(member->goalentity);
-    T_FEQ(member->goalentity->s.origin2.x, 900, 0.001f);
+    T_ASSERT(bot_unit_sent(member, "AImove", 900, 0));
     T_FEQ(captain->goal.x, 900, 0.001f);
     T_FEQ(captain->goal.y, 0, 0.001f);
 }
@@ -1155,7 +1166,6 @@ TEST(wc3_bot, attack_move_kill_orders_live_assault_members_toward_current_target
     edict_t *second = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 32, 0, 2, NULL);
     edict_t *dead = make_bot_harvest_unit(MAKEFOURCC('h','f','o','o'), 64, 0, 2, NULL);
     edict_t *target = make_bot_harvest_unit(MAKEFOURCC('o','g','r','u'), 512, 256, 1, NULL);
-    edict_t *waypoint;
 
     dead->health.value = 0;
     bot->player = &game.clients[2].ps;
@@ -1170,26 +1180,25 @@ TEST(wc3_bot, attack_move_kill_orders_live_assault_members_toward_current_target
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_ACTIVE);
     T_FEQ(bot->captains[BOT_CAPTAIN_ATTACK].goal.x, 512, 0.001f);
     T_FEQ(bot->captains[BOT_CAPTAIN_ATTACK].goal.y, 256, 0.001f);
-    waypoint = first->goalentity;
-    T_NOT_NULL(waypoint);
-    T_EQ(second->goalentity, waypoint);
+    T_ASSERT(bot_unit_sent(first, "AImove", 512, 256) && bot_unit_sent(second, "AImove", 512, 256));
     T_NULL(dead->goalentity);
-    T_FEQ(waypoint->s.origin2.x, 512, 0.001f);
-    T_FEQ(waypoint->s.origin2.y, 256, 0.001f);
 
     target->s.origin2 = MAKE(vec2_t, 768, -64);
     G_BotAttackMoveKill(&game.clients[2].ps, target);
-    T_FEQ(first->goalentity->s.origin2.x, 768, 0.001f);
-    T_FEQ(first->goalentity->s.origin2.y, -64, 0.001f);
+    T_ASSERT(bot_unit_sent(first, "AImove", 768, -64) && bot_unit_sent(second, "AImove", 768, -64));
 
     target->health.value = 0;
-    waypoint = first->goalentity;
+    target->s.origin2 = MAKE(vec2_t, 0, 512);
     G_BotAttackMoveKill(&game.clients[2].ps, target);
-    T_EQ(first->goalentity, waypoint);
+    T_ASSERT(bot_unit_sent(first, "AImove", 768, -64));
 }
 
-TEST(wc3_bot, captain_in_combat_selects_roster_and_clears_stale_targets) {
+/* The attack captain answers for its own fight, not for whom a member fought once: a Footman that its own Blood Mage's
+ * Flame Strike had burnt kept a stock computer from ever attacking again (#2139). The defence captain's answer is still
+ * its members'. */
+TEST(wc3_bot, captain_in_combat_asks_its_own_captain_and_clears_stale_targets) {
     bot_t *bot = level.bots + 2;
+    player_t *player = &game.clients[2].ps;
     edict_t *attack = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
     edict_t *defense = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 32, 0);
     edict_t *enemy = alloc_test_unit(MAKEFOURCC('o','g','r','u'), 64, 0);
@@ -1201,12 +1210,21 @@ TEST(wc3_bot, captain_in_combat_selects_roster_and_clears_stale_targets) {
     ARRAY_COUNT(bot->captains[BOT_CAPTAIN_DEFENSE].units) = 1;
     bot->captains[BOT_CAPTAIN_ATTACK].units[0] = attack;
     bot->captains[BOT_CAPTAIN_DEFENSE].units[0] = defense;
+    G_SetPlayerAlliance(player, &game.clients[1].ps, ALLIANCE_PASSIVE, false);
     attack->combatentity = enemy;
 
-    T_ASSERT(G_BotCaptainInCombat(&game.clients[2].ps, true));
-    T_ASSERT(!G_BotCaptainInCombat(&game.clients[2].ps, false));
-    enemy->inuse = false;
-    T_ASSERT(!G_BotCaptainInCombat(&game.clients[2].ps, true)); T_NULL(attack->combatentity);
+    T_ASSERT(!G_BotCaptainInCombat(player, true));
+    bot->captains[BOT_CAPTAIN_ATTACK].foe = enemy;
+    T_ASSERT(G_BotCaptainInCombat(player, true));
+    T_ASSERT(!G_BotCaptainInCombat(player, false));
+    bot->captains[BOT_CAPTAIN_ATTACK].foe = NULL;
+    defense->combatentity = enemy;
+    T_ASSERT(!G_BotCaptainInCombat(player, true));
+    T_ASSERT(G_BotCaptainInCombat(player, false));
+    enemy->s.player = 2; /* hurt by its own side it is in no fight */
+    T_ASSERT(!G_BotCaptainInCombat(player, false));
+    enemy->s.player = 1; enemy->inuse = false;
+    T_ASSERT(!G_BotCaptainInCombat(player, false)); T_NULL(defense->combatentity);
 }
 
 TEST(wc3_bot, add_defenders_fills_idempotently_from_completed_owned_units) {
@@ -1320,9 +1338,7 @@ TEST(wc3_bot, suicide_player_launches_full_and_timeout_partial_assaults_at_targe
     T_FEQ(bot->captains[BOT_CAPTAIN_ATTACK].goal.y, 128, 0.001f);
     T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].target, enemy);
     T_EQ(G_GetCurrentOrderId(first), G_OrderId("AImove"));
-    T_EQ(G_GetCurrentOrderId(second), G_OrderId("AImove"));
-    T_NOT_NULL(first->goalentity);
-    T_FEQ(first->goalentity->s.origin2.x, -400, 0.001f);
+    T_ASSERT(bot_unit_sent(first, "AImove", -400, 128) && bot_unit_sent(second, "AImove", -400, 128));
 
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(!G_BotAddAssault(&game.clients[2].ps, 3, type));
@@ -1377,6 +1393,7 @@ TEST(wc3_bot, suicide_player_native_runs_in_player_bound_ai_vm) {
     G_BotCreateCaptains(&game.clients[2].ps);
     G_BotInitAssault(&game.clients[2].ps);
     T_ASSERT(G_BotAddAssault(&game.clients[2].ps, 1, MAKEFOURCC('h','f','o','o')));
+    level.time = FRAMETIME; /* between two looks of the captain, which would take an enemy this near before the script runs */
     G_BotRunFrame();
     T_NOT_NULL(bot->vm);
     T_ASSERT(!jass_rterror_pending(bot->vm));
