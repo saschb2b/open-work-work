@@ -397,21 +397,19 @@ static float CL_FontEm(int32_t font) {
     return split ? atoi(split + 1) / UI_FONT_COORD_SCALE : 0.0f;
 }
 
-/* Where a floating text sits on the canvas, its projected position at `screen`. A JASS text tag stands on it: its
- * block's bottom-left corner UI_TEXTTAG_INDENT to the right, words wrapped at UI_TEXTTAG_WRAP, lines one em apart,
- * so more lines grow upwards (1.29.2, issue #781, docs/games/warcraft-3/multiboard-and-texttag.md#text-tag-layout);
- * it hung from its position unwrapped before. Its glyphs step from the game's reference size (DRAW_REFERENCE_STEPS,
- * #1403). Other floating texts hang from theirs, on one line. */
+/* Where a floating text sits on the canvas, its projected position at `screen`. It stands on it: its block's
+ * bottom-left corner there, or further right in a window wider than 4:3 (UI_TEXTTAG_INDENT), words wrapped at
+ * UI_TEXTTAG_WRAP, lines one em apart, so more lines grow upwards
+ * (1.29.2, issue #781, docs/games/warcraft-3/multiboard-and-texttag.md#text-tag-layout). Its glyphs step from the
+ * game's reference size (DRAW_REFERENCE_STEPS, #1403). A script's tag and the game's own "+10" are laid out alike;
+ * the "+10" hung from its position before #2139. */
 static drawText_t CL_FloatingTextLayout(floatingText_t const *text, vec2_t screen) {
-    bool const tag = text->is_texttag;
-    float const width = tag ? UI_TEXTTAG_WRAP : SCR_UICanvasWidth();
-    float const left = tag ? screen.x + UI_TEXTTAG_INDENT : screen.x, top = tag ? screen.y - UI_BASE_HEIGHT : screen.y;
-    rect_t const rect = MAKE(rect_t, left, top, width, UI_BASE_HEIGHT);
-    return MAKE(drawText_t, .font = cl.fonts[text->font], .text = text->text, .rect = rect, .textWidth = width,
-                .flags = tag ? DRAW_WORD_WRAP | DRAW_REFERENCE_STEPS : 0, .lineAdvance = tag ? CL_FontEm(text->font) : 0.0f,
-                .stepEm = tag ? text->em : 0.0f,
-                .halign = FONT_JUSTIFYLEFT,
-                .valign = tag ? FONT_JUSTIFYBOTTOM : FONT_JUSTIFYTOP);
+    float const left = screen.x + UI_TEXTTAG_INDENT * (SCR_UICanvasWidth() - UI_BASE_WIDTH);
+    rect_t const rect = MAKE(rect_t, left, screen.y - UI_BASE_HEIGHT, UI_TEXTTAG_WRAP, UI_BASE_HEIGHT);
+    return MAKE(drawText_t, .font = cl.fonts[text->font], .text = text->text, .rect = rect,
+                .textWidth = UI_TEXTTAG_WRAP, .flags = DRAW_WORD_WRAP | DRAW_REFERENCE_STEPS,
+                .lineAdvance = CL_FontEm(text->font), .stepEm = text->em,
+                .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYBOTTOM);
 }
 
 /* Draw generic world labels after the 3D frame so they remain presentation
@@ -602,41 +600,61 @@ TEST(client_tent, texttag_updates_keep_identity_and_ignore_stale_removal) {
     cl.time = old_time;
 }
 
-/* A text tag stands on its position, indented and word-wrapped as 1.29.2's (issue #781); a floating text hangs from
- * its position on one line. */
-TEST(client_tent, a_texttag_stands_on_its_position_wrapped) {
-    floatingText_t text = { .is_texttag = true, .font = 1, .text = "Pick The Hero Of Your Choice!" };
-    vec2_t const at = { 0.3f, 0.2f };
+static size2_t test_text_window;
+static size2_t test_text_window_size(void) { return test_text_window; }
+static void test_text_scene(rect_t const *scene) { (void)scene; }
+
+/* The layout of a text whose position is at (0.3, 0.2) of the canvas of a window. The caller restores `re`. */
+static drawText_t test_text_layout(floatingText_t const *text, uint32_t width, uint32_t height) {
+    test_text_window = MAKE(size2_t, .width = width, .height = height);
+    re.GetWindowSize = test_text_window_size, re.SetUIScene = test_text_scene;
+    CL_CanvasInit();
+    return CL_FloatingTextLayout(text, MAKE(vec2_t, 0.3f, 0.2f));
+}
+
+/* A script's text tag and the game's own "+10" stand on their position, word-wrapped as 1.29.2's (issue #781). Until
+ * #2139 the game's own hung from it on one line. */
+TEST(client_tent, a_floating_text_stands_on_its_position_wrapped) {
+    refExport_t const old_re = re;
     PATHSTR saved;
     strlcpy(saved, cl.configstrings[CS_FONTS + 1], sizeof(saved));
     strlcpy(cl.configstrings[CS_FONTS + 1], "Fonts\\FRIZQT__.TTF,21", sizeof(saved));
-    drawText_t draw = CL_FloatingTextLayout(&text, at);
-    T_FEQ(draw.lineAdvance, 0.021f, 0.0001f); /* lines one em apart, as 1.29.2's */
-    T_FEQ(draw.rect.x, 0.3f + UI_TEXTTAG_INDENT, 0.0001f);
-    T_FEQ(draw.rect.y + draw.rect.h, 0.2f, 0.0001f);
-    T_EQ(draw.halign, FONT_JUSTIFYLEFT);
-    T_EQ(draw.valign, FONT_JUSTIFYBOTTOM);
-    T_FEQ(draw.textWidth, UI_TEXTTAG_WRAP, 0.0001f);
-    T_ASSERT(draw.flags & DRAW_WORD_WRAP);
-    text.is_texttag = false;
-    draw = CL_FloatingTextLayout(&text, at);
-    T_FEQ(draw.rect.x, 0.3f, 0.0001f);
-    T_FEQ(draw.rect.y, 0.2f, 0.0001f);
-    T_EQ(draw.valign, FONT_JUSTIFYTOP);
-    T_FEQ(draw.textWidth, SCR_UICanvasWidth(), 0.0001f);
-    T_ASSERT(!(draw.flags & DRAW_WORD_WRAP));
-    T_FEQ(draw.lineAdvance, 0.0f, 0.0001f);
+    FOR_LOOP(tag, 2) {
+        floatingText_t const text = { .is_texttag = tag, .font = 1, .text = "Pick The Hero Of Your Choice!" };
+        drawText_t const draw = test_text_layout(&text, 1024, 768);
+        T_FEQ(draw.lineAdvance, 0.021f, 0.0001f); /* lines one em apart, as 1.29.2's */
+        T_FEQ(draw.rect.y + draw.rect.h, 0.2f, 0.0001f);
+        T_EQ(draw.halign, FONT_JUSTIFYLEFT);
+        T_EQ(draw.valign, FONT_JUSTIFYBOTTOM);
+        T_FEQ(draw.textWidth, UI_TEXTTAG_WRAP, 0.0001f);
+        T_ASSERT(draw.flags & DRAW_WORD_WRAP);
+    }
     strlcpy(cl.configstrings[CS_FONTS + 1], saved, sizeof(saved));
+    re = old_re, CL_CanvasInit();
 }
 
-/* A text tag takes its glyph steps from the game's reference size, as 1.29.2 scales a tag's from the 0.05 tag's
- * (#1403); a floating text keeps the label rule at its own size. */
-TEST(client_tent, a_texttag_steps_from_the_reference_size) {
+/* A text's left edge is on its position in a 4:3 window. In a wider one 1.29.2 draws it further right, by a tenth of
+ * what the canvas is wider than 4:3's: 32 px in a 1280x720 window (#2139). Ours was 0.027 to the right in both. */
+TEST(client_tent, a_floating_text_starts_further_right_in_a_wide_window) {
+    refExport_t const old_re = re;
+    FOR_LOOP(tag, 2) {
+        floatingText_t const text = { .is_texttag = tag, .font = 1, .text = "+77" };
+        T_FEQ(test_text_layout(&text, 1024, 768).rect.x, 0.3f, 0.0001f);
+        T_FEQ(test_text_layout(&text, 1440, 900).rect.x, 0.3f + 0.016f, 0.0001f);
+        T_FEQ(test_text_layout(&text, 1280, 720).rect.x, 0.3f + 0.02667f, 0.0001f);
+    }
+    re = old_re, CL_CanvasInit();
+}
+
+/* A text takes its glyph steps from the game's reference size, as 1.29.2 scales a tag's from the 0.05 tag's (#1403):
+ * a script's tag to the exact em the game sent, the game's own "+10" to its font's (0). */
+TEST(client_tent, a_floating_text_steps_from_the_reference_size) {
     floatingText_t text = { .is_texttag = true, .font = 1, .text = "H17H", .em = 0.0276f };
     T_ASSERT(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).flags & DRAW_REFERENCE_STEPS);
     T_FEQ(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).stepEm, 0.0276f, 0.00001f);
-    text.is_texttag = false;
-    T_ASSERT(!(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).flags & DRAW_REFERENCE_STEPS));
+    text = MAKE(floatingText_t, .font = 1, .text = "+77");
+    T_ASSERT(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).flags & DRAW_REFERENCE_STEPS);
+    T_FEQ(CL_FloatingTextLayout(&text, (vec2_t){ 0.3f, 0.2f }).stepEm, 0.0f, 0.00001f);
 }
 
 /* A text tag keeps the whole text the game sent: Troll And Elves' 150-byte map description lost all past 127 bytes,

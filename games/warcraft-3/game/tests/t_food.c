@@ -351,7 +351,7 @@ TEST(wc3_food, credited_gold_emits_net_resource_gain_world_text) {
     T_EQ(resource_gain_capture.types[2], PF_POSITION);
     T_FEQ(resource_gain_capture.position.x, 100.0f, 0.001f);
     T_FEQ(resource_gain_capture.position.y, 200.0f, 0.001f);
-    T_FEQ(resource_gain_capture.position.z, 13.0f, 0.001f);
+    T_FEQ(resource_gain_capture.position.z, 3.0f, 0.001f); /* 1.29.2 lifts no gold text, input-gain-place.j (#2139) */
     T_EQ(resource_gain_capture.types[3], PF_STRING);
     T_STREQ(resource_gain_capture.text, "+7");
     T_EQ(resource_gain_capture.types[4], PF_LONG);
@@ -367,7 +367,7 @@ TEST(wc3_food, credited_gold_emits_net_resource_gain_world_text) {
     T_EQ(resource_gain_capture.types[9], PF_FLOAT);
     T_FEQ(resource_gain_capture.real[9], 0.03f, 0.0001f);
     T_STREQ(resource_gain_capture.font_name, "Fonts\\FRIZQT__.TTF");
-    T_EQ(resource_gain_capture.font_size, 12);
+    T_EQ(resource_gain_capture.font_size, 14); /* 14.4: 1.29.2 draws "+125" 14 px tall in a 768 px window (#2139) */
     T_EQ(resource_gain_capture.multicast_count, 0);
     T_EQ(resource_gain_capture.unicast_count, 1);
     T_ASSERT(resource_gain_capture.unicast_viewer == &g_edicts[0]);

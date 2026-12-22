@@ -1,0 +1,17 @@
+# The script of input-gain-place.j at 1024x768, 1280x720 and 1440x900: the bounty's "+N" and the game's other world texts
+# beside text tags whose place is known.
+wait 2
+move 500 150
+console s1; wait 2; shot p1a; wait 0.7; shot p1b
+wait 3; console s2; wait 2; shot p2a; wait 0.7; shot p2b
+wait 3; console s3; wait 2; shot p3a; wait 0.7; shot p3b
+wait 3; console s4; wait 5; shot p4a; wait 0.5; shot p4b; wait 0.5; shot p4c; wait 0.5; shot p4d; wait 0.5; shot p4e; wait 0.5; shot p4f; wait 0.5; shot p4g; wait 0.5; shot p4h
+wait 3; console s5; wait 2; shot p5a; wait 0.7; shot p5b
+wait 3; console s6; wait 2; shot p6a; wait 0.7; shot p6b
+wait 3; console s7; wait 2; shot p7a; wait 0.5; shot p7b; wait 0.5; shot p7c
+wait 3; console s8; wait 2; shot p8a; wait 0.5; shot p8b; wait 0.5; shot p8c
+wait 3; console s9; wait 2; shot p9a
+wait 3; console s10; wait 2; shot p10a; wait 0.7; shot p10b
+wait 3; console s11; wait 4; shot p11a; wait 0.7; shot p11b; wait 0.7; shot p11c; wait 0.7; shot p11d
+wait 3; console s12; wait 2; shot p12a; wait 0.7; shot p12b; wait 0.7; shot p12c
+wait 3; console s13; wait 8; shot p13a; wait 0.7; shot p13b; wait 0.7; shot p13c; wait 0.7; shot p13d; wait 0.7; shot p13e

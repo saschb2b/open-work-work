@@ -9,6 +9,7 @@
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "units/effect_draw.h"
 
 #define DENY_TEXT "\x10" "cl_deny_indicator" "\x10" "Denied" // UI_TEXT_OPTION, the viewer's cvar, the word shown
 #define DENY_TEXT_HEIGHT 0.024f   // WC3 UI units; the gold text's size, readable beside a bounty
@@ -25,7 +26,7 @@ void G_DenyEvent(edict_t const *victim, edict_t const *killer) {
     miscText_t const tag = {
         .name = "Deny",
         .text = DENY_TEXT,
-        .source = victim,
+        .origin = G_UnitDrawPlace(victim),
         .fallback_color = MAKE(color32_t, 230, 230, 255, 255), /* cool white: not gold's yellow nor damage's red */
         .fallback_lifetime = DENY_TEXT_LIFETIME,
         .fallback_fade_start = DENY_TEXT_FADE_START,
