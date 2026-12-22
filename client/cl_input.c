@@ -1500,12 +1500,6 @@ static void CL_GamepadFrame(float dt) {
     }
 }
 
-/* Commands share a typed controller contract; each game decides how its player can move. */
-static void CL_SendInput(inputCmd_t const *cmd) {
-    MSG_WriteByte(&cls.netchan.message, clc_input);
-    MSG_WriteInput(&cls.netchan.message, cmd);
-}
-
 /* A game may publish player-local camera preferences without teaching the
  * universal client its cvar names. Send them before `begin` so the game can
  * apply them to the initial server-authored camera sample. */
@@ -2468,14 +2462,7 @@ bool CL_PlacementPointer(vec2_t *at) {
     return true;
 }
 
-bool CL_GameplayInputReady(void) {
-    if (!input.focus || cls.key_dest != key_game || cls.state != ca_active ||
-        cl.playerstate.client_ui_state != CLIENT_UI_GAME) {
-        return false;
-    }
-    if (SCR_LayoutModalActive() || CL_WindowModalActive()) return false;
-    return true;
-}
+bool CL_GameplayInputReady(void) { return cls.key_dest == key_game && CL_PointerInGame(); }
 
 /* A drag or a directional navigation mode keeps ownership until it ends. */
 static bool CL_GamepadPointerReady(void) {

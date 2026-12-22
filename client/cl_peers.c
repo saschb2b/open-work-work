@@ -11,19 +11,19 @@
 #include "cl_peers.h"
 #include "cl_input_local.h"
 #include "cl_replay.h"
-#include "ui_layout.h"
 #include "common/peers.h"
 
-#define PEER_REPORT_MSEC 100 // ms between two reports; the game's frame, so that each is worth one sample to the others
+#define PEER_REPORT_MSEC 100 // ms between two looks for the pointer's place, each worth a report if it moved: a frame of
+                             // the game, which takes one sample to the others
 #define PEER_REPEAT_MSEC 1000 // ms; a pointer at rest is told again this often: a report goes out once and may be lost
 #define PEER_SPAN 150 // ms a pointer takes to a new sample: one and a half of the game's frames (CL_PeersShare)
 #define PEER_GLIDE_MAX 1500.0f // world units, about a screen; one that went further in a frame jumped (minimap, camera)
-#define PEER_AREA_ALPHA 170 // 0..255; a spell area at full strength, below the player's own (180)
+#define PEER_AREA_ALPHA 170 // 0..255; a spell area at full strength, below the player's own (CURSOR_AREA_ALPHA, cl_view.c)
 #define PEER_ICON_SIZE 0.019f // UI units; half a command button, so that the pointer stays the first thing seen
-#define PEER_ICON_X 0.013f // UI units right of the pointer's tip, clear of the hand and the crosshair
-#define PEER_ICON_Y 0.004f // UI units below it
+#define PEER_ICON_X 0.016f // UI units right of the pointer's tip, clear of every race's hand and crosshair
+#define PEER_ICON_Y 0.003f // UI units below it
 #define PEER_NAME_X 0.006f // UI units right of the pointer's tip
-#define PEER_NAME_Y 0.027f // UI units below it, under the hand and the icon
+#define PEER_NAME_Y 0.026f // UI units below it, under the hand and the icon
 #define PEER_MAP_ARM 4.0f // window pixels; half a minimap mark's length, longer than a unit's dot is wide
 #define PEER_MAP_HALF 1.0f // window pixels; half its thickness
 
@@ -44,10 +44,11 @@ static struct {
 } peers;
 
 static struct {
-    inputCmd_t cmd; /* the last report */
-    uint32_t at;    /* CL_RealTime() ms it went out */
-    uint32_t count; /* reports since the client started, for `peers` */
-    bool sent;      /* since the game asked */
+    inputCmd_t cmd;  /* the last report */
+    uint32_t at;     /* CL_RealTime() ms it went out */
+    uint32_t looked; /* CL_RealTime() ms the pointer's place was last looked for */
+    uint32_t count;  /* reports since the client started, for `peers` */
+    bool sent;       /* since the game asked */
 } report;
 
 void CL_ClearPeers(void) { peers.count = (peersHeader_t){ 0 }; }
@@ -166,7 +167,8 @@ static cstring_t CL_PeerName(peer_t const *peer) {
     return i < CS_MAX_NAMES ? cl.configstrings[CS_GENERAL + i / ENT_NAMES_PER_CS] + i % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE : "";
 }
 
-/* The player's name, in the player's colour on a dark edge: two colours can look alike, a name does not. */
+/* The player's name, as two colours can look alike and names do not. White on a dark edge: in the player's own colour a
+ * brown, purple or dark blue one was as dark as the grass it stood on (contrast 1.1 to 1.7). */
 static void CL_DrawPeerName(peer_t const *peer, vec2_t at, color32_t color) {
     uint32_t const font = peers.count.font;
     size2_t const window = re.GetWindowSize();
@@ -194,7 +196,7 @@ static void CL_DrawPeer(peer_t const *peer) {
                                        .origin = screen, .tint = color, .time = CL_RealTime() });
     if (icon && icon < MAX_IMAGES && cl.pics[icon])
         re.DrawImage(cl.pics[icon], &(rect_t){ screen.x + PEER_ICON_X, screen.y + PEER_ICON_Y, PEER_ICON_SIZE, PEER_ICON_SIZE }, NULL, white);
-    CL_DrawPeerName(peer, screen, color);
+    CL_DrawPeerName(peer, screen, white);
 }
 
 /* Over the world and under the HUD, as if the pointers were part of the scene. */
@@ -228,8 +230,7 @@ void CL_DrawPeersMinimap(void) {
 static bool CL_PointerWorld(vec2_t *world) {
     vec2_t at = mouse.origin;
     vec3_t point;
-    if (!CL_InputFocused() || cl.playerstate.client_ui_state != CLIENT_UI_GAME || (cls.key_dest != key_game && cls.key_dest != key_message) ||
-        SCR_LayoutModalActive() || CL_WindowModalActive() || CL_MouseCaptured()) return false;
+    if (!CL_PointerInGame() || (cls.key_dest != key_game && cls.key_dest != key_message) || CL_MouseCaptured()) return false;
     if (!CL_PlacementPointer(&at)) {
         if (!cl.cursorEntity && re.TraceMinimap(at.x, at.y, world)) return true;
         if (CL_MouseOverGameplayUI()) return false;
@@ -239,27 +240,25 @@ static bool CL_PointerWorld(vec2_t *world) {
     return true;
 }
 
-static int16_t CL_WorldShort(float value) { return (int16_t)MAX(INT16_MIN, MIN(INT16_MAX, value)); }
-
-/* Every client frame. Nothing goes out unless somebody watches, then at most one report for each of the game's frames,
- * and only one a second from a pointer that does not move. */
+/* Every client frame. Nothing goes out unless somebody watches, and nothing at all from a player who opted out: the game
+ * asks none, but the host may run another game than ours. Then the place is looked for once in each of the game's frames,
+ * as that takes a trace through the terrain, and told if it changed, or once a second from a pointer that rests. */
 void CL_ReportPointer(void) {
     inputCmd_t cmd = { .action = BZ_INPUT_POINTER };
-    uint32_t const now = CL_RealTime(), age = now - report.at;
+    uint32_t const now = CL_RealTime();
     vec2_t world;
 
-    if (cls.state != ca_active || CL_ReplayActive() || !(cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT)) {
+    if (cls.state != ca_active || CL_ReplayActive() || !(cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] & CURSOR_INPUT_REPORT) ||
+        !Cvar_Integer("cl_share_plans", 1)) {
         report.sent = false;
         return;
     }
-    if (report.sent && age < PEER_REPORT_MSEC) return;
-    if (CL_PointerWorld(&world)) {
-        cmd.pointer.on = true, cmd.pointer.x = CL_WorldShort(world.x), cmd.pointer.y = CL_WorldShort(world.y);
-    }
-    if (report.sent && age < PEER_REPEAT_MSEC && cmd.pointer.on == report.cmd.pointer.on &&
+    if (report.sent && now - report.looked < PEER_REPORT_MSEC) return;
+    report.looked = now;
+    if (CL_PointerWorld(&world)) cmd.pointer.on = true, cmd.pointer.x = peers_coord(world.x), cmd.pointer.y = peers_coord(world.y);
+    if (report.sent && now - report.at < PEER_REPEAT_MSEC && cmd.pointer.on == report.cmd.pointer.on &&
         cmd.pointer.x == report.cmd.pointer.x && cmd.pointer.y == report.cmd.pointer.y) return;
-    MSG_WriteByte(&cls.netchan.message, clc_input);
-    MSG_WriteInput(&cls.netchan.message, &cmd);
+    CL_SendInput(&cmd);
     report.cmd = cmd, report.at = now, report.sent = true, report.count++;
 }
 

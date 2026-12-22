@@ -15,6 +15,9 @@ extern void CL_ResetModelLoadDebug(void);
 extern void CL_ReportModelLoadDebug(cstring_t phase, cstring_t map);
 #endif
 
+#define CURSOR_AREA_ALPHA 180 // 0..255; the area of the player's own armed spell, a little above another player's
+                              // (PEER_AREA_ALPHA, client/cl_peers.c)
+
 /* A scene entity whose render fields CL_AddEntities refreshes every frame between snapshots, while the rest are
  * reused: one that moves, turns or scales, and one on the frame clock (EF_FRAME_CLOCK), whose two frame samples the
  * renderer overwrites with the frame it draws. */
@@ -656,7 +659,7 @@ static void CL_RefreshCursorSplat(void) {
     decal->origin = (vec2_t){ point.x, point.y };
     decal->radius = cl.cursor_splat.radius;
     decal->texture = cl.pics[cl.cursor_splat.image];
-    decal->color = (color32_t){ 255, 255, 255, 180 };
+    decal->color = (color32_t){ 255, 255, 255, CURSOR_AREA_ALPHA };
     cl.viewDef.cursor_area_origin = decal->origin;
     cl.viewDef.cursor_area_radius = decal->radius;
 }

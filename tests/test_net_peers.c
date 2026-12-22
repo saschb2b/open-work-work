@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "test.h"
 #include "../client/cl_peers.h"
+#include "../client/ui_layout.h"
 #include "../common/game_datagram.h"
 #include "../common/peers.h"
 
@@ -12,6 +13,10 @@
 #define NPT_X(world) (((world) / NPT_WORLD * 0.5f + 0.5f) * SCR_UICanvasWidth()) // UI units a world X is drawn at
 
 void test_client_stubs_init(void);
+void test_client_stubs_set_window_size(uint32_t width, uint32_t height);
+void test_client_stubs_set_cvar(cstring_t name, cstring_t value);
+void test_client_stubs_clear_cvars(void);
+void SCR_DrawScreenField(uint32_t msec);
 extern uint32_t test_client_realtime, test_cursor_draw_calls, test_scene_entities, test_scene_decals;
 extern drawCursor_t test_cursor_presented;
 extern renderEntity_t test_scene_entity;
@@ -261,8 +266,9 @@ TEST(net_peers, a_pointer_that_jumped_does_not_sweep_the_map) {
     T_FEQ(npt_drawn_x(0), NPT_X(0), 0.0001f);
 }
 
-/* The hand, the command it is about to give and the name, all as strong as the pointer; the name on a dark edge. What
- * the pointer has none of is left out, and a pointer that is not in the picture draws nothing. */
+/* The hand, the command it is about to give and the name, all as strong as the pointer; the name white on a dark edge,
+ * as a brown or a dark blue one was hard to read on grass. What the pointer has none of is left out, and a pointer that
+ * is not in the picture draws nothing. */
 TEST(net_peers, a_pointer_draws_its_hand_its_command_and_its_name) {
     peerPointer_t pointer = { .id = 1, .color = 7, .alpha = 200, .interaction = 2, .model = 1, .icon = 3, .name = ENT_NAMES_PER_CS + 2 };
 
@@ -277,7 +283,7 @@ TEST(net_peers, a_pointer_draws_its_hand_its_command_and_its_name) {
     T_EQ(npt_drawn.images, 1); T_EQ(npt_drawn.image_color.a, 200); T_EQ(npt_drawn.image_color.r, 255);
     T_ASSERT(npt_drawn.image.x > test_cursor_presented.origin.x && npt_drawn.image.y > test_cursor_presented.origin.y);
     T_STREQ(npt_drawn.name, "Jaina");
-    T_EQ(npt_drawn.text.color.r, 70); T_EQ(npt_drawn.text.color.a, 200);
+    T_EQ(npt_drawn.text.color.r, 255); T_EQ(npt_drawn.text.color.a, 200);
     T_ASSERT(npt_drawn.text.shadowOffset.x > 0 && npt_drawn.text.shadowColor.a);
 
     /* A structure stands for the hand; the name stays. */
@@ -297,6 +303,30 @@ TEST(net_peers, a_pointer_draws_its_hand_its_command_and_its_name) {
     CL_DrawPeersMinimap();
     T_EQ(npt_drawn.fills, 4); T_EQ(npt_drawn.fill_color.r, 70);
     cl.pics[3] = NULL, cl.fonts[1] = NULL;
+}
+
+static uint32_t npt_covered; /* the pointers drawn when the picture's last black band was */
+static void npt_cover(rect_t const *rect, color32_t color) { (void)rect, (void)color; npt_covered = test_cursor_draw_calls; }
+static void npt_no_frame(void) {}
+
+/* The console has see-through places, which SCR_DrawWorldMask makes black. A pointer on the ground behind them came
+ * after that and showed inside the console. */
+TEST(net_peers, the_console_covers_the_pointers_behind_it) {
+    static uint32_t const no_frames = 0;
+    peerPointer_t const pointer = { .id = 1, .alpha = 255, .model = 1 };
+
+    npt_init();
+    test_client_stubs_set_window_size(1280, 720);
+    test_client_stubs_set_cvar("r_hud", "0");
+    cl.models[1] = NPT_MODEL, cl.viewDef.rdflags = RDF_FILL_SCISSOR;
+    SCR_SetLayoutLayer(LAYER_CONSOLE, (handle_t)&no_frames);
+    re.BeginFrame = re.EndFrame = npt_no_frame, re.DrawFill = npt_cover;
+    npt_pointers(0, 1, &pointer);
+    test_client_realtime += 1000, npt_covered = 0;
+    SCR_DrawScreenField(0);
+    T_EQ(npt_covered, 1);
+    SCR_ClearLayoutLayer(LAYER_CONSOLE);
+    test_client_stubs_clear_cvars();
 }
 
 /* The area of the command goes along under the pointer; a structure whose model the client does not have is left out. */
@@ -384,6 +414,45 @@ TEST(net_peers, the_pointer_is_reported_only_while_the_game_asks) {
     T_EQ(npt_report(16).action, BZ_INPUT_POINTER);
 }
 
+/* The game asks nobody who opted out of being seen. A host that was changed to ask all the same gets nothing either:
+ * the option holds on the player's own machine. */
+TEST(net_peers, a_player_who_shares_nothing_reports_nothing) {
+    npt_init();
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_REPORT;
+    test_client_stubs_set_cvar("cl_share_plans", "0");
+    T_EQ(npt_report(5000).action, UINT8_MAX);
+    test_client_stubs_set_cvar("cl_share_plans", "1");
+    T_EQ(npt_report(16).action, BZ_INPUT_POINTER);
+    test_client_stubs_set_cvar("cl_share_plans", "0"); /* changed in the game */
+    mouse.origin.x = 500;
+    T_EQ(npt_report(5000).action, UINT8_MAX);
+    test_client_stubs_clear_cvars();
+}
+
+static uint32_t npt_traces;
+static bool npt_count_ground(viewDef_t const *view, float x, float y, vec3_t *point) {
+    npt_traces++;
+    return npt_ground(view, x, y, point);
+}
+
+/* The ground under the pointer is found by a trace through the terrain: ten a second, one for each report it may be
+ * worth, not one for each picture. */
+TEST(net_peers, the_ground_is_looked_for_ten_times_a_second) {
+    npt_init();
+    re.TraceLocation = npt_count_ground, npt_traces = 0;
+    FOR_LOOP(i, 100) npt_report(10); /* a second in which nobody asks */
+    T_EQ(npt_traces, 0);
+    cl.playerstate.stats[UI_PLAYERSTAT_CURSOR_FLAGS] = CURSOR_INPUT_REPORT;
+    FOR_LOOP(i, 100) npt_report(10); /* and one at rest */
+    T_EQ(npt_traces, 10);
+}
+
+/* Whether the pointer was reported to be nowhere. */
+static bool npt_off(uint32_t msec) {
+    inputCmd_t const cmd = npt_report(msec);
+    return cmd.action == BZ_INPUT_POINTER && !cmd.pointer.on;
+}
+
 /* Where the pointer has no place in the world it is off, and says so once: a rest of it would be a lie. */
 TEST(net_peers, a_pointer_off_the_world_is_reported_off) {
     npt_init();
@@ -391,7 +460,7 @@ TEST(net_peers, a_pointer_off_the_world_is_reported_off) {
     mouse.origin = (vec2_t){ 100, 50 };
     T_ASSERT(npt_report(200).pointer.on);
     test_mouse_over_ui = true;
-    T_ASSERT(!npt_report(200).pointer.on);
+    T_ASSERT(npt_off(200));
     T_EQ(npt_report(200).action, UINT8_MAX);
     re.TraceMinimap = npt_over_map; /* the HUD's minimap is the world in small */
     inputCmd_t const map = npt_report(200);
@@ -399,15 +468,19 @@ TEST(net_peers, a_pointer_off_the_world_is_reported_off) {
     re.TraceMinimap = npt_no_map, test_mouse_over_ui = false;
     T_ASSERT(npt_report(200).pointer.on);
     test_input_focused = false;
-    T_ASSERT(!npt_report(200).pointer.on);
+    T_ASSERT(npt_off(200));
     test_input_focused = true, test_mouse_captured = true; /* it turns the camera */
     T_EQ(npt_report(200).action, UINT8_MAX);
     test_mouse_captured = false, cls.key_dest = key_message; /* a chat line is about what it points at */
     T_ASSERT(npt_report(200).pointer.on);
     cls.key_dest = key_console;
-    T_ASSERT(!npt_report(200).pointer.on);
+    T_ASSERT(npt_off(200));
     cls.key_dest = key_game, re.TraceLocation = npt_sky;
     T_EQ(npt_report(200).action, UINT8_MAX);
+    re.TraceLocation = npt_ground;
+    T_ASSERT(npt_report(200).pointer.on);
+    cl.playerstate.client_ui_state = CLIENT_UI_CINEMATIC;
+    T_ASSERT(npt_off(200));
 }
 
 /* A held structure is where it would be put, and the map's corners are world units a report can hold. */
