@@ -558,3 +558,5 @@ TEST(net_peers, peers_prints_what_the_client_was_sent) {
     T_EQ(frames, more_frames);
     T_NOT_NULL(strstr(text, " pointers=0 ghosts=0 marks=0\n"));
 }
+
+#include "test_net_peers_wiring.inc"

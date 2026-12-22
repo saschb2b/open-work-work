@@ -203,6 +203,7 @@ TEST(client_cursor, a_held_structure_is_not_reported_from_the_minimap) {
         if (i == 2) T_EQ(cmd.pointer.x, 64); /* taken from its button, it still waits in the world */
     }
     SCR_ClearLayoutLayer(LAYER_CONSOLE);
+    SAFE_DELETE(cl.layout[LAYER_CONSOLE], MemFree); /* a later test that puts the layers back would cover the world with it */
     cls.netchan.message = message;
     CL_PlaceRestore(&saved);
 }
