@@ -6953,10 +6953,11 @@ TEST(wc3_building, completed_repair_uses_repair_time_ratios_and_fractional_costs
     /* Aren fixture: DataA=1, DataB=2, reptm=10 -> total repair duration 20s.
      * Over eight seconds the building gains 400 HP. Costs accumulate at 0.25
      * gold/sec and 0.15 lumber/sec, proving sub-unit tick costs are retained.
+     * Each is paid in advance (#3322): gold at 0, 4 and 8 s, lumber at 0 and 6.7 s.
      * buildTime=100 also proves reptm wins as the completed-repair duration source. */
     T_FEQ(building->health.value, 900.0f, 0.001f);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 98);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 99);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 97);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 98);
 
     building_restore_repair_data(old_abilities, rows);
 }

@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 321 (browser 181) keeps `buildwork_t.gold_wait` and `lumber_wait`, the seconds to a repair's next payment, where
+it kept what the repair owed ([payment](building-construction/repair-orders.md#payment), #3322).
+Regression: `wc3_repair_cost.a_save_keeps_the_time_to_the_next_payment`.
+
 Version 320 (browser 180) saves the place, pace and target of a computer's attack captain, whether its group is full or
 has new members to order, whether it has been out yet and whether it has an enemy in reach
 ([the captain's walk](player-ai-captain-walk.md), #2139).

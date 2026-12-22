@@ -42,13 +42,14 @@ TEST(wc3_repair_retail, repair_time_ratio_scales_total_duration_not_speed) {
 
     T_ASSERT(S_OrderRepair(worker, building, MAKEFOURCC('A','h','r','p')));
     saved_client = g_edicts[0].client; g_edicts[0].client = NULL;
-    /* 10.5 seconds = 1/5 of total repair time (35 * 1.5 = 52.5s): +100 HP, ~5.6 gold, ~1.4 lumber. */
+    /* 10.5 seconds = 1/5 of total repair time (35 * 1.5 = 52.5s): +100 HP. Paid in advance (#3322): a gold and a lumber
+     * as the work begins, then a gold every 1.875 s and a lumber every 7.5 s. */
     FOR_LOOP(i, 105) worker->currentmove->think(worker);
     g_edicts[0].client = saved_client;
 
     T_FEQ(building->health.value, 200.0f, 0.5f);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 495);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 499);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 494);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 498);
 
     /* Non-stock row: DataA=0.5, DataB=2.0, reptm=10 -> total duration 20s -> 2s heals 10% (100 HP). */
     abilities.abilList = "Arep";
@@ -61,7 +62,7 @@ TEST(wc3_repair_retail, repair_time_ratio_scales_total_duration_not_speed) {
     g_edicts[0].client = saved_client;
 
     T_FEQ(building->health.value, 600.0f, 0.5f);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 98);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 97); /* at 0, 1 and 2 s */
 
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
