@@ -13,8 +13,10 @@ other's colour must be where its pointer, its ring or its cross is, and nowhere 
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import signal
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -536,12 +538,39 @@ class Stage:
         self.tell(CANCEL)
         return self.number
 
+    def aims(self) -> bool | None:
+        """Whether the watcher is shown the planner's pointer with an order now; None when it does not answer."""
+        got = ask(self.watcher)
+        return any(p.icon != "-" for p in got[-1].pointers) if got else None
+
+    def hang(self) -> None:
+        """The planner's game hangs with a spell armed (SIGSTOP, which Windows does not have) and tells nothing any more. Its
+        order goes within seconds, long before the host gives the client up, and is back when the game runs on. The selection
+        stays, as that is the host's to know."""
+        if self.planner.kind != "native" or not hasattr(signal, "SIGSTOP"):
+            return
+        os.kill(self.planner.proc.pid, signal.SIGSTOP)
+        self.sent = time.monotonic()
+        try:
+            gone = poll(lambda: self.aims() is False, 9)
+            after = time.monotonic() - self.sent
+            got = look(self.watcher, self.picture(self.watcher, "hung"))
+        finally:
+            os.kill(self.planner.proc.pid, signal.SIGCONT)
+        self.check(f"{self.number:02d} hung: {self.planner.name}'s game hangs with a spell armed, and {after:.1f} s later "
+                   f"{self.watcher.name} is shown {describe(got[-1]) if got else 'no answer'}",
+                   bool(gone and got) and not got[-1].pointers and len(got[-1].marks) == 1)
+        self.check(f"   {self.planner.name}'s game runs on and the spell is shown again", bool(poll(self.aims, 8)))
+        self.number += 1
+
     def leave(self, number: int) -> None:
-        """The planner leaves the game with a spell armed. Nothing of it stays on the watcher's screen."""
+        """The planner's game hangs with a spell armed, runs on and is ended so. Then nothing of it stays on the watcher's
+        screen."""
         self.number = number
         self.watcher.command(f"cmd camera move {self.place[0]} {self.place[1]}", *turn(EVERYTHING), ASIDE)
         self.tell(SPELL)
-        armed = poll(lambda: not self.dark(), 8)
+        armed = poll(self.aims, 8)
+        self.hang()
         self.planner.command("quit")
         poll(self.dark, 8)
         got = look(self.watcher, self.picture(self.watcher, "left"))
@@ -551,7 +580,7 @@ class Stage:
 
 def run(host, ally, enemy, run_dir: Path, check) -> None:
     """Both directions: Guest1 plans and the host watches, then the other way round. With --keep the game goes on as it
-    is then, otherwise Guest1 leaves it first."""
+    is then, otherwise Guest1 hangs for a while and leaves it first."""
     first = Stage(run_dir, check, host, ally, host, enemy, PLACES[0])
     number = Stage(run_dir, check, host, host, ally, enemy, PLACES[1], first.play()).play()
     if not host.args.keep:

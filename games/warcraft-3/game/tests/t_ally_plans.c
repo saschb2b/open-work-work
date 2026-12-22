@@ -85,7 +85,22 @@ static void apl_leave(uint32_t player) {
     globals.ClientInput(g_edicts + player, &(inputCmd_t){ .action = BZ_INPUT_POINTER });
 }
 
-static void apl_run(uint32_t ticks) { FOR_LOOP(i, ticks) G_RunClients(); }
+static void apl_wait(uint32_t ticks, bool paused) {
+    FOR_LOOP(i, ticks) {
+        if (paused) globals.PausedFrame(FRAMETIME);
+        else G_RunClients();
+    }
+}
+
+static void apl_run(uint32_t ticks) { apl_wait(ticks, false); }
+
+/* Player 2's pointer rests at 100,100, which its client tells again once a second (CL_ReportPointer). */
+static void apl_rest(uint32_t ticks, bool paused) {
+    FOR_LOOP(i, ticks) {
+        if (!(i % 10)) apl_point(2, 100, 100);
+        apl_wait(1, paused);
+    }
+}
 
 /* One player joins, with every box checked, which its client says before begin. */
 static void apl_join(uint32_t player) {
@@ -372,13 +387,13 @@ TEST(wc3_ally_plans, only_a_watched_pointer_is_asked_for) {
 }
 
 /* A pointer that rests points at nothing any more: after four seconds it fades within one, and it is back at once when
- * it moves. Its client tells the same place again every second, which is no move. Over the HUD it fades sooner. */
+ * it moves. That its client tells the same place again is no move. Over the HUD it fades sooner. */
 TEST(wc3_ally_plans, a_pointer_at_rest_fades_and_comes_back) {
     uint8_t alpha;
     apl_world();
-    apl_point(2, 100, 100), apl_run(39);
+    apl_rest(39, false);
     T_EQ(apl_seen(0).pointers[0].alpha, 255);
-    apl_point(2, 100, 100), apl_run(5);
+    apl_rest(5, false);
     alpha = apl_seen(0).pointers[0].alpha;
     T_ASSERT(alpha > 0 && alpha < 255);
     apl_run(6);
@@ -393,12 +408,31 @@ TEST(wc3_ally_plans, a_pointer_at_rest_fades_and_comes_back) {
     T_ASSERT(!apl_seen(0).shown);
 }
 
+/* A client whose game hangs, was killed or lost its line tells nothing any more, also not once a second. What it was
+ * aiming hung there for the twenty seconds until the server gave it up; it goes after three, in a pause too, and is
+ * back with the client's next word. The selection stays, as that is the game's to know. */
+TEST(wc3_ally_plans, the_order_of_a_client_gone_silent_goes) {
+    FOR_LOOP(paused, 2) {
+        edict_t *unit;
+        apl_world();
+        G_SelectEntity(game.clients + 2, unit = apl_unit(2, 0, 0));
+        G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "button", "CmdAttack" });
+        apl_rest(1, false), apl_wait(29, paused);
+        T_EQ(apl_seen(0).pointers[0].alpha, 255);
+        apl_wait(3, paused);
+        T_EQ(apl_seen(0).count.pointers, 0); T_EQ(apl_seen(0).count.marks, 1);
+        apl_rest(1, paused);
+        T_EQ(apl_seen(0).pointers[0].alpha, 255);
+        T_STREQ(apl_image(apl_seen(0).pointers[0].icon), APL_ART);
+        G_FreeEdict(unit);
+    }
+}
+
 /* In a pause players show each other the plan: a resting pointer stays, a moved one is seen, and when somebody chooses
  * to see plans then, the allies are asked for their pointers although no frame runs. */
 TEST(wc3_ally_plans, a_paused_game_goes_on_showing_plans) {
     apl_world();
-    apl_point(2, 100, 100), apl_run(1);
-    FOR_LOOP(i, 100) globals.PausedFrame(FRAMETIME);
+    apl_rest(1, false), apl_rest(100, true);
     T_EQ(apl_seen(0).pointers[0].alpha, 255);
     apl_point(2, 300, 100), globals.PausedFrame(FRAMETIME);
     T_EQ(apl_seen(0).pointers[0].x, 300);
@@ -415,9 +449,8 @@ TEST(wc3_ally_plans, an_armed_command_shows_until_it_is_cancelled) {
     aplSeen_t seen;
     apl_world();
     G_SelectEntity(game.clients + 2, apl_unit(2, 0, 0));
-    apl_point(2, 100, 100);
     G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "button", "CmdAttack" });
-    apl_run(80);
+    apl_rest(80, false);
     seen = apl_seen(0);
     T_EQ(seen.pointers[0].alpha, 255);
     T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);
@@ -441,14 +474,14 @@ TEST(wc3_ally_plans, an_order_given_at_once_is_shown_for_half_a_second) {
         aplSeen_t seen;
         apl_world(), apl_choose(0, "cl_ally_cursors", cursors);
         G_SelectEntity(game.clients + 2, apl_unit(2, 0, 0));
-        apl_run(1), apl_point(2, 300, 200), apl_run(80);
+        apl_run(1), apl_rest(80, false);
         T_ASSERT(!apl_seen(0).count.pointers);
         G_ClientCommand(g_edicts + 2, 2, (cstring_t[]){ "button", "CmdAttack" });
-        G_ClientCommand(g_edicts + 2, 3, (cstring_t[]){ "point", "300", "200" });
+        G_ClientCommand(g_edicts + 2, 3, (cstring_t[]){ "point", "100", "100" });
         T_NULL(game.clients[2].menu.on_location_selected); /* given: nothing waits for a click any more */
         FOR_LOOP(tick, APL_SHOWN) {
             apl_run(1);
-            if (paused) FOR_LOOP(wait, 20) globals.PausedFrame(FRAMETIME);
+            if (paused) apl_rest(20, true);
             seen = apl_seen(0);
             T_EQ(seen.count.pointers, 1); T_EQ(seen.pointers[0].alpha, 255);
             T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);

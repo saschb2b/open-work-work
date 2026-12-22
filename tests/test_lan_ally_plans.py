@@ -1,6 +1,7 @@
 """tools/lan_ally_plans.py, the Ally Plans run of tools/lan_pair.py, against made-up clients (no game is run)."""
 import argparse
 import itertools
+import signal
 import struct
 import sys
 import tempfile
@@ -54,6 +55,7 @@ class StartOptions(unittest.TestCase):
 class Client:
     """A made-up game: it logs what `sees` returns to every `peers` it is told, and takes the pictures it is told."""
     remote = ""
+    kind = "wine"  # a game that is not native is never made to hang
 
     def __init__(self, name: str, run: Path, sees):
         self.name, self.sees, self.text, self.told, self.folder = name, sees, "", [], run / name
@@ -317,6 +319,22 @@ class Stage(unittest.TestCase):
                 with mock.patch.object(plans, "poll", side_effect=lambda probe, seconds: probe()):
                     stage.leave(9)
                 self.assertEqual(self.outcome(), [not stays])
+
+    @unittest.skipUnless(hasattr(signal, "SIGSTOP"), "Windows cannot stop a process")
+    def test_an_ally_whose_game_hangs_aims_at_nothing(self):
+        """Its order must go while it is stopped and its selection stay, and the order be back once it runs on."""
+        aims, rests, gone = says(9, 0, records=(POINTER, MARK)), says(9, 0, records=(MARK,)), says(9)
+        for case, stopped, later, ok in (("goes", rests, aims, [True, True]), ("hangs there", aims, aims, [False, True]),
+                                         ("selects nothing", gone, aims, [False, True]), ("stays away", rests, rests, [True, False])):
+            with self.subTest(case), tempfile.TemporaryDirectory() as run:
+                self.run_dir, self.results, signals = Path(run), [], []
+                stage = self.stage()
+                stage.planner.kind, stage.planner.proc = "native", argparse.Namespace(pid=7)
+                stage.watcher.sees = lambda signals=signals, said=(aims, stopped, later): said[len(signals)]
+                with mock.patch.object(plans.os, "kill", side_effect=lambda *call, signals=signals: signals.append(call)):
+                    stage.hang()
+                self.assertEqual(signals, [(7, signal.SIGSTOP), (7, signal.SIGCONT)])
+                self.assertEqual(self.outcome(), ok, self.results)
 
     def test_a_plan_that_is_sent_but_not_drawn_fails(self):
         """The picture must have the ally's colour where its hand is, and the clean one is what it is held against."""

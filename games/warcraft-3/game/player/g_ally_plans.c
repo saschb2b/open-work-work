@@ -30,6 +30,7 @@
 #define PLAN_REST_MSEC 4000 // ms; a pointer that rests this long points at nothing any more and starts to fade
 #define PLAN_FADE_STEP 26 // of 255 a tick; gone within a second, slowly enough to be seen going
 #define PLAN_LEAVE_STEP 85 // of 255 a tick; 0.3 s for one that left the world, so a slip over the HUD does not blink
+#define PLAN_SILENT_MSEC 3000 // ms; a client tells even a pointer at rest once a second, and two lost packets are no end
 #define PLAN_ORDER_TICKS 6 // ticks; the next five frames (0.5 s) show an order, however soon after its key it is given
 #define PLAN_COMMAND_LEN 32 // bytes; a command word ("CmdAttackGround") or a rawcode
 
@@ -60,10 +61,11 @@ typedef struct {
     bool armed;     /* its next click gives an order: a command waits for its target, or an item it holds for its place */
     uint8_t hold;   /* ticks that order goes on being shown, also if it was given or taken back by now */
     struct {
-        bool on;       /* over the world */
-        uint8_t alpha; /* 0 not shown */
-        int16_t x, y;  /* world units; where it was last on */
-        uint32_t rest; /* ms it has not moved */
+        bool on;         /* over the world */
+        uint8_t alpha;   /* 0 not shown */
+        int16_t x, y;    /* world units; where it was last on */
+        uint32_t rest;   /* ms it has not moved */
+        uint32_t silent; /* ms its client has told nothing */
     } pointer;
     char pressed[PLAN_COMMAND_LEN]; /* the command that runs now; empty between commands */
     char command[PLAN_COMMAND_LEN]; /* the one that is armed; empty once its icon is looked up */
@@ -156,7 +158,7 @@ void G_PlanPointer(edict_t *clent, inputCmd_t const *cmd) {
         if (!plan->pointer.on || plan->pointer.x != cmd->pointer.x || plan->pointer.y != cmd->pointer.y) plan->pointer.rest = 0;
         plan->pointer.x = cmd->pointer.x, plan->pointer.y = cmd->pointer.y;
     }
-    plan->pointer.on = cmd->pointer.on;
+    plan->pointer.on = cmd->pointer.on, plan->pointer.silent = 0;
 }
 
 /* A command of the player's is about to run, or has (NULL). A spell's registry row serves every rawcode made from it,
@@ -247,9 +249,13 @@ void G_PlanCursor(gameClient_t *client) {
 }
 
 /* How strongly the pointer is shown: at full strength while it moves or aims, then fading. A pause does not count as
- * rest, nor against an order just given: players stop the game to show each other something. */
+ * rest, nor against an order just given: players stop the game to show each other something. The pointer of a client
+ * that hangs, was killed or lost its line goes like one that left the world. What it was aiming hung there until the
+ * server gave the client up, twenty seconds later. */
 static void G_FadePlan(plan_t *plan, bool paused) {
     if (plan->hold && !paused) plan->hold--;
+    if (plan->pointer.silent >= PLAN_SILENT_MSEC) plan->pointer.on = false;
+    plan->pointer.silent += FRAMETIME;
     bool const shown = plan->pointer.on && (plan->armed || plan->hold || plan->pointer.rest < PLAN_REST_MSEC);
     uint8_t const step = plan->pointer.on ? PLAN_FADE_STEP : PLAN_LEAVE_STEP;
     plan->pointer.alpha = shown ? 255 : (uint8_t)(plan->pointer.alpha - MIN(plan->pointer.alpha, step));

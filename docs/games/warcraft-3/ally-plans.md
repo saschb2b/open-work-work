@@ -30,6 +30,8 @@ have already armed.
   [Quick Cast](quick-cast.md) click for them, is done with it before the next frame, and nobody would see it.
 - A pointer that rests for 4 seconds fades within one more, and one that leaves the world (over the HUD, a dialog, a
   window without focus) within a third of a second. One that aims an order or holds a structure stays.
+- An ally whose game hangs, was killed or lost its line tells nothing any more. After 3 seconds its pointer goes as if it
+  had left the world, with what it was aiming. The server gives such a client up only after 20.
 - In a paused game pointers do not grow old: players stop the game to show each other something.
 - A cinematic hides the pointers with the rest of the interface, and the console covers those behind it.
 - A pointer goes by the name its player had when it was first shown, and a co-op guest's by the guest's own. A map that
@@ -169,8 +171,9 @@ for each race and colour in the game.
   (that takes Pillow). The one who plans has the options off and the enemy has them on: neither is ever sent a section,
   and for the enemy the host's replay, the server's record of all it sent outside a pause, says so for the whole game.
   Then the watcher turns the options off and on again, all of them and one by one, and the one who plans opts out of
-  being seen and in again while it watches too. With `--coop-campaign` the two machines of one player watch each other.
-  In any game with `OWW_UI_TEST=1` the console command `peers` prints what a client was sent last
+  being seen and in again while it watches too. At the end Guest1's game is stopped with a spell armed (not on Windows),
+  runs on and leaves. With `--coop-campaign` the two machines of one player watch each other. In any game with
+  `OWW_UI_TEST=1` the console command `peers` prints what a client was sent last
   ([diagnostic tools](../../diagnostic-tools.md)).
 
 ## Not covered
