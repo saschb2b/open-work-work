@@ -146,7 +146,9 @@ for each race and colour in the game.
   `'client_entities.a_game_that_ends*'`): what the others show moves on in a paused scene and goes with the game. In
   `client/cl_cursor.c`, `'client_cursor.a_watched*'`: the report follows the frame's own input.
 - `games/warcraft-3/tests/test_server_replay_peers.c` (`tools/oww.py test server-net 'server_replay_peers.*'`): a replay
-  shows the plans its player saw, its viewer reports no pointer, and a replay of another protocol is refused.
+  shows the plans its player saw, its viewer reports no pointer, and a replay of another protocol is refused. In
+  `test_server_shared_seat_view.c` (`'server_shared_seat_view.*'`) each of two machines on one player tells its own
+  choices and its own pointer.
 - `tests/test_renderer_peer_cursor.inc` (`tools/oww.py test mdx-ui 'renderer_peer_cursor.*'`) and
   `tests/test_renderer_marks.inc` (`tools/oww.py test renderer-model 'renderer_marks.*'`): the coloured cursors and the
   broken rings.

@@ -116,6 +116,21 @@ TEST(wc3_ally_plans, a_players_own_sites_are_not_shown_to_its_machines) {
     globals.ClientView(clent, 1, CLIENT_VIEW_GONE);
 }
 
+/* Sites are not all that only its owner is sent. The flag an ally's selected Barracks sends its units to waits for no
+ * builder: it is no plan, and stays the ally's own. */
+TEST(wc3_ally_plans, an_allys_rally_flag_is_no_site) {
+    static UnitProfile_t const profile = { .trains = "hfoo" };
+    edict_t *barracks, *flag;
+    apl_world();
+    barracks = apl_unit(2, 0, 0), barracks->data.UnitProfile = &profile;
+    G_SelectEntity(game.clients + 2, barracks);
+    T_ASSERT(G_SetRallyPoint(barracks, &(vec2_t){ 256, 256 }));
+    flag = game.clients[2].rally_indicator;
+    T_ASSERT(flag && flag->svflags & SVF_OWNER_ONLY && flag->s.player == 2);
+    apl_run(1);
+    T_EQ(apl_seen(0).count.marks, 1); T_EQ(apl_seen(0).count.ghosts, 0);
+}
+
 /* Who has the world in ally colours sees the plans in them too: pointer, structures and selections alike. */
 TEST(wc3_ally_plans, plans_follow_the_viewers_ally_color_mode) {
     stbIniCache_t const misc = game.config.misc;
@@ -196,6 +211,43 @@ TEST(wc3_ally_plans, selections_leave_the_terrain_mask_its_room) {
     memcpy(&header, data, sizeof(header)), memcpy(&count, data + at, sizeof(count));
     T_EQ(header, BZ_GAME_DATAGRAM_PEERS | BZ_GAME_DATAGRAM_ENTITY_TINTS | BZ_GAME_DATAGRAM_TERRAIN_MASK);
     T_EQ(count.pointers, 1); T_EQ(count.marks, 4);
+}
+
+/* Colours that do not fit are left out as a whole, their count included, so the plans follow the frame's flags at once:
+ * where the count would have been the client looks for the first pointer. */
+TEST(wc3_ally_plans, plans_take_the_place_of_colours_left_out) {
+    uint8_t data[200] = { 0 }; /* 40 colours are 240 bytes */
+    uint16_t header;
+    peersHeader_t count;
+    peerPointer_t pointer;
+
+    apl_world();
+    FOR_LOOP(i, 40) {
+        edict_t *unit = apl_unit(0, 32.0f * i, 0);
+        G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET, true);
+        unit->vertex_color = MAKE(color32_t, 0, 0, 200, 255);
+    }
+    apl_point(2, 10, 20), apl_run(1);
+    T_EQ(G_WriteClientDatagram(g_edicts, data, sizeof(data)), sizeof(header) + sizeof(count) + sizeof(pointer));
+    memcpy(&header, data, sizeof(header)), memcpy(&count, data + sizeof(header), sizeof(count));
+    memcpy(&pointer, data + sizeof(header) + sizeof(count), sizeof(pointer));
+    T_EQ(header, BZ_GAME_DATAGRAM_PEERS);
+    T_EQ(count.pointers, 1); T_EQ(pointer.x, 10); T_EQ(pointer.y, 20);
+}
+
+/* The weather goes first, and a frame too small for all of it is not sent. What is left for the plans is less than
+ * nothing there, which is no room without an end. */
+TEST(wc3_ally_plans, a_frame_too_small_for_its_weather_is_not_written_past) {
+    uint8_t data[128];
+    uint32_t const size = sizeof(uint16_t) + sizeof(wc3WeatherEffect_t) - 1;
+
+    apl_world();
+    T_NOT_NULL(G_WeatherAdd(&(box2_t){ { 0, 0 }, { 512, 512 } }, MAKEFOURCC('R','A','h','r'), true));
+    apl_point(2, 10, 10), apl_run(1);
+    memset(data, 0xa5, sizeof(data));
+    T_EQ(G_WriteClientDatagram(g_edicts, data, size), 0u);
+    for (uint32_t i = size; i < sizeof(data); i++) T_EQ(data[i], 0xa5);
+    G_WeatherRemove(level.weather_effects);
 }
 
 /* The lines logged while player 0's machine is written `frames` frames with room for `size` bytes each. */

@@ -148,6 +148,23 @@ TEST(server_shared_seat_view, each_machine_pans_and_sees_its_own_camera) {
     }
 }
 
+/* A machine's pointer reaches the game in that machine's view as well: the game keeps one for each of a player's
+ * machines (player/g_ally_plans.c), and a guest's told in no view would move the host's. */
+TEST(server_shared_seat_view, each_machine_tells_its_own_pointer) {
+    uint8_t buf[64];
+    sizeBuf_t msg;
+
+    ssv_game();
+    FOR_LOOP(i, 2) {
+        SZ_Init(&msg, buf, sizeof(buf));
+        MSG_WriteByte(&msg, clc_input);
+        MSG_WriteInput(&msg, &(inputCmd_t){ .action = BZ_INPUT_POINTER, .pointer = { true, 128, 64 } });
+        SV_ParseClientMessage(&msg, &svs.clients[i]);
+        T_EQ(ssv.input_view, (int32_t)i);
+        T_EQ(ssv.active, -1);
+    }
+}
+
 /* What follows one machine's selection (its command card, its info panel) reaches that machine only; the player's own
  * messages still reach both. */
 TEST(server_shared_seat_view, a_unicast_in_one_view_reaches_only_its_machine) {
