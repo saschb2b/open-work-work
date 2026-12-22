@@ -77,7 +77,7 @@ follows too. Ours went by the ship's rawcodes `Slo3` and `Sdro` before.
 A Burrow with Peons shows Stop and Attack, and its Stop is never framed in green. No tower's is
 ([the lit button](command-card-layout.md#the-lit-button)).
 
-In 1.29.2 a Burrow whose Peons have size 2 (map d) shows neither Stop nor Attack. Why is not measured, and ours shows both.
+A Burrow whose Peons have size 2 (map d) shows neither, as [it has no attack](orc-burrows.md#seats-and-the-attack).
 
 ## Reproduce
 

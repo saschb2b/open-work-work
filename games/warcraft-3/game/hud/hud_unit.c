@@ -1042,7 +1042,7 @@ static void G_AddPlainCommands(cardButtons_t const *card) {
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdHoldPos, false, 0);
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdPatrol, false, 0);
         G_AddCommandButton(ent, buttons, max_buttons, count, STR_CmdStop, false, 0);
-    } else if (burrow_occupied || (armed_structure &&
+    } else if ((is_burrow && S_CargoAttacksEnabled(ent)) || (armed_structure &&
                (!S_AncientIsRooted(ent) || S_AncientCanShowRootedAttackCommand(ent)))) {
         /* Immobile armed structures (including Guard Towers) still need Stop
          * to cancel their current attack/order. Burrows expose it only while

@@ -2314,6 +2314,7 @@ typedef struct {
     component_t component;
     edict_t *units[MAX_CARGO];
     uint32_t count;
+    bool muted; /* an Orc Burrow that never attacks again (S_CargoAttacksEnabled) */
 } cargo_t;
 
 /* Way Gate-owned destination and activation state retained independently of traveler routes. */
