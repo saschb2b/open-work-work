@@ -33,6 +33,7 @@ import glob
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import select
 import shutil
@@ -48,6 +49,7 @@ RETAIL = oww.ROOT / "build" / "retail"  # prefix, results and run records; build
 RUNS = RETAIL / "runs"
 GAME_EXE = "Warcraft III.exe"
 PROTON_DIRS = ("~/.local/share/Steam/compatibilitytools.d", "~/.steam/root/compatibilitytools.d")
+WINE_LIB = Path(f"/usr/lib/{platform.machine()}-linux-gnu/wine")  # Debian's and Ubuntu's loader and wineserver
 PR_SET_PDEATHSIG = 1      # prctl option: the signal the kernel sends a process when its parent ends
 XVFB_READY_S = 15         # seconds; Xvfb writes its display number within a second, a loaded machine needs more
 PREFIX_INIT_S = 300       # seconds; wineboot -i makes a new prefix in about a minute, Proton's first one in three
@@ -81,9 +83,12 @@ def find_wine() -> Path | None:
 
 
 def find_wineserver(wine: Path) -> str:
-    """The wineserver of the same build: another build's would not see the prefix's server."""
-    beside = wine.with_name("wineserver")
-    return str(beside) if beside.exists() else shutil.which("wineserver") or "wineserver"
+    """The wineserver of the same build: another build's would not see the prefix's server. Empty when there is none.
+    Debian's and Ubuntu's /usr/bin/wine is a script with no wineserver beside it or on PATH."""
+    beside, packaged = wine.with_name("wineserver"), WINE_LIB / "wineserver"
+    if beside.exists():
+        return str(beside)
+    return shutil.which("wineserver") or (str(packaged) if packaged.exists() else "")
 
 
 def windows_path(path: Path) -> str:
@@ -227,7 +232,8 @@ def doctor_line() -> str:
         return "retail runs: Linux only"
     wine, xvfb = find_wine(), shutil.which(os.environ.get("OWW_XVFB", "Xvfb"))
     left = len(leftover_records())
-    return (f"retail runs: wine {wine or 'MISSING'}; Xvfb {xvfb or 'MISSING'}" +
+    server = "; wineserver MISSING" if wine and not find_wineserver(wine) else ""
+    return (f"retail runs: wine {wine or 'MISSING'}{server}; Xvfb {xvfb or 'MISSING'}" +
             (f"; {left} ended runs not cleaned up (tools/oww.py retail --cleanup)" if left else ""))
 
 
@@ -280,6 +286,15 @@ def lan_namespaces() -> list[subprocess.Popen]:
             oww.stop_child(holder)
         raise
     return holders
+
+
+def keep_inside(prefix: Path) -> None:
+    """Folders of the prefix's own in place of the links plain Wine makes to the user's Documents, Desktop and so on.
+    1.29.2 writes results, logs, crash reports and replays there, and runs of two prefixes would share them."""
+    for folder in (prefix / "drive_c" / "users").glob("*/*"):
+        if folder.is_symlink() and not folder.resolve().is_relative_to(prefix.resolve()):
+            folder.unlink()  # the link alone
+            folder.mkdir()
 
 
 def place_map(prefix: Path, game_map: Path) -> list[str]:
@@ -457,6 +472,9 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
     wine = find_wine()
     if not wine:
         return False, "retail: no Wine: install wine or GE-Proton, or set OWW_WINE"
+    wineserver = find_wineserver(wine)
+    if not wineserver:  # nothing else ends a prefix's processes
+        return False, f"retail: no wineserver of {wine}: set OWW_WINE to a wine with its wineserver beside it"
     pfx = Path(prefix).resolve() if prefix else RETAIL / "wine"
     pfxs = [pfx, *([Path(guest_prefix).resolve() if guest_prefix else pfx.with_name(f"{pfx.name}-guest")] * lan)]
     locks = []
@@ -469,7 +487,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             for lock in locks:
                 lock.close()
             return False, f"retail: another run uses the prefix {p}; wait for it or pass --prefix"
-    wineserver, logs = find_wineserver(wine), [oww.LOGS / "retail.log", oww.LOGS / "retail-guest.log"][:len(pfxs)]
+    logs = [oww.LOGS / "retail.log", oww.LOGS / "retail-guest.log"][:len(pfxs)]
     logs[0].parent.mkdir(parents=True, exist_ok=True)
     holders, xvfbs, envs, records, games, notes = [], [], [], [], [], []
     recorders: list[Recorder] = []
@@ -485,6 +503,7 @@ def run(map_path: str, result: str = "", timeout: float = 120.0, prefix: str = "
             if not (p / "drive_c").exists():
                 oww.run_owned([str(wine), "wineboot", "-i"], timeout=PREFIX_INIT_S, env=envs[n])
                 oww.run_owned([wineserver, "-w"], timeout=PREFIX_INIT_S, env=envs[n])
+            keep_inside(p)
             detail = oww_retail_video.prepare(p, size)
             notes += [f"retail: {detail}"] if detail else []
             if lan and game_map:

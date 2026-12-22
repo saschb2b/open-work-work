@@ -242,9 +242,22 @@ class RetailRunTest(unittest.TestCase):
         ok, text = oww_retail.run(str(self.map), result="probe.txt", timeout=30, prefix=str(self.prefix), size="1280x720")
         self.assertTrue(ok, text)
         reg = (self.prefix / "reg-at-start").read_text(encoding="utf-8")
-        for row in ('"modeldetail"=dword:00000002', '"reswidth"=dword:00000500', '"resheight"=dword:000002d0'):
+        for row in ('"modeldetail"=dword:00000002', '"reswidth"=dword:00000500', '"resheight"=dword:000002d0',
+                    '"seenintromovie"=dword:00000001'):
             self.assertIn(row, reg)
         self.assertNotIn("detail", text)
+
+    def test_without_a_wineserver_the_run_says_so_and_starts_nothing(self):
+        (self.tmp / "bin" / "wineserver").unlink()
+        saved = (os.environ["PATH"], oww_retail.WINE_LIB)
+        os.environ["PATH"], oww_retail.WINE_LIB = str(self.tmp / "bin"), self.tmp / "no-lib"
+        try:
+            ok, text = oww_retail.run(str(self.map), timeout=1, prefix=str(self.prefix))
+        finally:
+            os.environ["PATH"], oww_retail.WINE_LIB = saved
+        self.assertFalse(ok)
+        self.assertIn("no wineserver", text)
+        self.assertEqual(self.pids("xvfb"), [])
 
     def test_a_run_that_measures_medium_models_keeps_them_and_says_so(self):
         os.environ["FAKE_RESULT"] = "probe.txt"
@@ -351,6 +364,21 @@ class RetailRunTest(unittest.TestCase):
         (users / "login" / "Documents").symlink_to(outside)  # plain Wine links Documents to the user's own
         self.assertEqual(oww_retail.place_map(self.prefix, self.map), [])
         self.assertEqual(list(outside.iterdir()), [])
+
+    def test_a_run_writes_into_its_prefix_not_the_users_documents(self):
+        """Plain Wine links Documents to the user's own, which runs of two prefixes would share as well."""
+        own = self.tmp / "home-documents" / "Warcraft III" / "CustomMapData" / "probe.txt"
+        own.parent.mkdir(parents=True)
+        own.write_text("the user's", encoding="utf-8")
+        user = self.prefix / "drive_c" / "users" / "steamuser"
+        user.mkdir(parents=True)
+        (user / "Documents").symlink_to(self.tmp / "home-documents")
+        (self.prefix / "user.reg").write_text("WINE REGISTRY Version 2\n", encoding="utf-8")
+        os.environ["FAKE_RESULT"] = "probe.txt"
+        ok, text = oww_retail.run(str(self.map), "probe.txt", timeout=30, prefix=str(self.prefix))
+        self.assertTrue(ok, text)
+        self.assertEqual((oww_retail.RETAIL / "probe.txt").read_text(encoding="utf-8"), "PR measured 42")
+        self.assertEqual(own.read_text(encoding="utf-8"), "the user's")
 
     def test_cleanup_leaves_a_live_run_alone(self):
         oww_retail.RUNS.mkdir(parents=True)
@@ -515,6 +543,24 @@ class PathsTest(unittest.TestCase):
             finally:
                 for key, value in saved.items():
                     os.environ.pop(key, None) if value is None else os.environ.__setitem__(key, value)
+
+    def test_wineserver_of_the_same_build_and_ubuntus_off_path(self):
+        """Ubuntu's /usr/bin/wine is a script and its wineserver lies in /usr/lib/<machine>-linux-gnu/wine, off PATH."""
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = (os.environ["PATH"], oww_retail.WINE_LIB)
+            usr, lib, build = Path(tmp, "bin"), Path(tmp, "lib", "wine"), Path(tmp, "proton", "bin")
+            os.environ["PATH"], oww_retail.WINE_LIB = str(usr), lib
+            try:
+                for folder in (usr, lib, build):
+                    folder.mkdir(parents=True)
+                self.assertEqual(oww_retail.find_wineserver(usr / "wine"), "")
+                for server in (lib / "wineserver", build / "wineserver"):
+                    server.write_text("#!/bin/sh\n", encoding="utf-8")
+                    server.chmod(0o755)
+                self.assertEqual(oww_retail.find_wineserver(usr / "wine"), str(lib / "wineserver"))
+                self.assertEqual(oww_retail.find_wineserver(build / "wine"), str(build / "wineserver"))
+            finally:
+                os.environ["PATH"], oww_retail.WINE_LIB = saved
 
 
 if __name__ == "__main__":
