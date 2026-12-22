@@ -344,7 +344,10 @@ Measured in 1.29.2 with `tools/parity/probes/input-mine-select.j`
 - The key of a control group selects a builder inside its building, but no miner. Ctrl-click on a worker leaves out one
   of its type that is in the mine.
 - A miner takes orders. It comes out with its gold and walks where a right-click sent it; after Stop or Hold Position
-  it stands there instead of going back to the hall.
+  it stands there instead of going back to the hall. Its order stays `harvest` inside, and the new order's event comes
+  as it leaves the mine. A building is
+  [paid at the click](building-construction/build-cost-at-order.md#ordered-inside-a-gold-mine) and begun outside
+  (`wc3_mine_orders.*`).
 
 A Blademaster stays in its player's selection while Mirror Image hides it, and another player's leaves it: see
 [While it is hidden](illusions.md#while-it-is-hidden).

@@ -5583,7 +5583,9 @@ TEST(wc3_building, acolyte_places_haunted_mine_on_off_grid_gold_mine) {
     T_FEQ(worker->goalentity->s.origin2.y, mine->s.origin2.y, 0.001f);
 }
 
-TEST(wc3_building, shared_build_order_releases_builder_from_gold_mine) {
+void harvestgold_walkback(edict_t *ent);
+
+TEST(wc3_building, a_build_order_in_a_gold_mine_starts_as_the_builder_leaves) {
     gameClient_t *client = &game.clients[0];
     edict_t *builder, *mine;
     UnitProfile_t profile = { .builds = "hbar" };
@@ -5601,7 +5603,12 @@ TEST(wc3_building, shared_build_order_releases_builder_from_gold_mine) {
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = G_UnitBalance(barracks)->lumberCost;
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 100;
 
+    /* 1.29.2 pays it at once and lets the worker finish its stay (#3328, t_mine_orders.c); the order used to pull it out.
+     * The exit gives the mine's place back and starts the order. */
     T_ASSERT(G_IssueBuildOrder(builder, barracks, &point));
+    T_ASSERT(S_GoldMineWorkerIsInside(builder)); T_EQ(G_GetGoldMine(mine)->occupants, 1);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 0);
+    harvestgold_walkback(builder);
     T_ASSERT(!S_GoldMineWorkerIsInside(builder)); T_EQ((G_GetGoldMine(mine) ? G_GetGoldMine(mine)->occupants : 0), 0);
     T_ASSERT(!(builder->s.renderfx & RF_HIDDEN)); T_ASSERT(!G_UnitHasFlag(builder, UNIT_FLAG_INVULNERABLE));
     T_EQ(builder->orders->build_project, barracks); T_NOT_NULL(builder->goalentity);

@@ -198,6 +198,9 @@ TEST(wc3_passive_command_icons, hero_aliased_passives_do_not_duplicate_sibling_i
     slkTestData_t *ab_rows = parse_slk_string(pci_abilities_slk), *old_ab;
     slkTestData_t *up_rows = parse_slk_string(pci_upgrades_slk), *old_up;
     gameCommandButton_t buttons[12];
+    /* A row for each Hero that lasts until the reset. One declared in the loop was gone by the last research, which
+     * reads the default autocast of every unit (#3296). */
+    UnitAbilities_t rows[sizeof(cases) / sizeof(*cases)] = { 0 };
 
     reset_entities();
     setup_test_world();
@@ -207,8 +210,8 @@ TEST(wc3_passive_command_icons, hero_aliased_passives_do_not_duplicate_sibling_i
     G_SetPlayerTechResearched(&game.clients[0], FS_SLKKey("Rupc"), 1);
 
     FOR_LOOP(c, sizeof(cases) / sizeof(*cases)) {
-        UnitAbilities_t ab = { .abilList = "AInv", .heroAbilList = cases[c].learned };
-        edict_t *hero = pci_spawn_hero("Obla", &hero_bal, &ab);
+        rows[c] = MAKE(UnitAbilities_t, .abilList = "AInv", .heroAbilList = cases[c].learned);
+        edict_t *hero = pci_spawn_hero("Obla", &hero_bal, &rows[c]);
         T_ASSERT(G_HeroLearnSkill(hero, FS_SLKKey(cases[c].learned)));
         uint8_t const count = G_GetCommandButtons(hero, buttons, sizeof(buttons) / sizeof(*buttons));
         T_EQ(pci_count_command(buttons, count, cases[c].learned), 1);

@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 323 (browser 183) has queued build orders without an indicator, which are not paid and give nothing back, and
+keeps the id of a Stop or Hold Position that waits for the exit from a Gold Mine
+([ordered inside a Gold Mine](building-construction/build-cost-at-order.md#ordered-inside-a-gold-mine), #3328).
+The layout is that of version 322. Regression: `wc3_mine_orders.a_save_keeps_what_was_paid_inside`.
+
 Version 322 (browser 182) adds `unitState_t.form_type` and `form_autocast`, the type a unit turned from last and the
 autocast it had on then ([each form keeps its own switch](form-autocast.md#each-form-keeps-its-own-switch), #3324).
 Regression: `wc3_form_autocast.a_save_keeps_the_other_forms_switch`.

@@ -1045,7 +1045,9 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, pointOrderParams
 
 /* Inside an ordinary mine only. Queue an already validated command instead
  * of switching the worker's uninterruptible mining move or grant timing.
- * Non-Shift replacements remove older successors only after validation. */
+ * Non-Shift replacements remove older successors only after validation.
+ * Fix (#3328): the callers issued the event at once, and all but Stop and Hold again as the order started. 1.29.2
+ * issues each as the worker comes out (build-from-mine.j); a Stop or Hold with its id in the entry is, too. */
 static bool unit_defer_goldmine_order(edict_t *self, cstring_t order,
                                        unitOrderTargetType_t type, vec2_t const *point,
                                        edict_t *target, bool queue, uint32_t issuer,
@@ -1053,7 +1055,8 @@ static bool unit_defer_goldmine_order(edict_t *self, cstring_t order,
     if (!self || !self->orders || !S_GoldMineWorkerIsInside(self)) return false;
     if (queue && G_UnitQueuedOrderCount(self) >= MAX_UNIT_ORDER_QUEUE) return false;
     if (!queue) G_ClearUnitOrderQueue(self);
-    return G_QueueUnitOrder(self, order, type, point, target, issuer, speed, 0);
+    return G_QueueUnitOrder(self, order, type, point, target, issuer, speed,
+                            type == UNIT_ORDER_TARGET_NONE ? G_OrderId(order) : 0);
 }
 
 static bool unit_issuetargetorder_now(edict_t *self, cstring_t order, edict_t *target) {
@@ -1232,10 +1235,8 @@ static bool unit_issue_target_order(edict_t *self, cstring_t order, edict_t *tar
         bool const follow = !strcmp(order, "move") && (target->svflags & SVF_MONSTER) &&
             S_UnitCanTranslate(self);
         if ((!harvest || !resource) && !follow) return false;
-        if (!unit_defer_goldmine_order(self, order, UNIT_ORDER_TARGET_ENTITY,
-                                      NULL, target, queue, issuer_player, 0.0f)) return false;
-        unit_publish_target_order(self, order, target, issuer_player);
-        return true;
+        return unit_defer_goldmine_order(self, order, UNIT_ORDER_TARGET_ENTITY,
+                                         NULL, target, queue, issuer_player, 0.0f);
     }
     if (!strcmp(order, "harvest")) {
         /* Shift-Harvest uses the same validated, generation-guarded FIFO as
@@ -1373,7 +1374,6 @@ bool unit_issue_point_order(edict_t *self, cstring_t order, pointOrderParams_t c
         if (!unit_defer_goldmine_order(self, order, UNIT_ORDER_TARGET_POINT,
                                       point, NULL, queue, issuer_player, group_speed)) return false;
         unit_set_queued_group_move(self, group_move_id, group_goal);
-        G_PublishIssuedPointOrder(self, unit_order_event_id(order), issued, issuer_player, order);
         return true;
     }
     {
@@ -1486,14 +1486,14 @@ static bool unit_start_next_queued_order(edict_t *self) {
                 }
                 continue; /* cargo/drop-off no longer permits Return */
             }
-            if (!strcmp(queued.order, "stop")) {
-                order_stop_queued(self);
-                /* One a morph's hold kept waiting (S_StopWaits) is issued now; Shift+Stop was at the click. */
+            bool const hold = !strcmp(queued.order, "holdposition");
+            if (hold || !strcmp(queued.order, "stop")) {
+                if (hold && !S_HoldPositionQueued(self)) return false;
+                if (!hold) order_stop_queued(self);
+                /* One that a morph's hold (S_StopWaits) or a Gold Mine kept waiting is issued now; with Shift it was
+                 * at the click. */
                 if (queued.order_id) G_PublishIssuedImmediateOrder(self, queued.order_id, queued.issuer_player, queued.order);
                 return true;
-            }
-            if (!strcmp(queued.order, "holdposition")) {
-                return S_HoldPositionQueued(self);
             }
             if (S_UnitQueuedOrderEvent(self, &queued, A_QUEUE_ORDER_START)) return true;
         } else if (S_UnitQueuedOrderEvent(self, &queued, A_QUEUE_ORDER_START)) return true;
@@ -1732,10 +1732,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
     if (M_IsDead(self)) return false;
     if (S_GoldMineWorkerIsInside(self)) {
         if (strcmp(order, "stop") && strcmp(order, "holdposition")) return false;
-        if (!unit_defer_goldmine_order(self, order, UNIT_ORDER_TARGET_NONE,
-                                      NULL, NULL, false, self->s.player, 0.0f)) return false;
-        G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-        return true;
+        return unit_defer_goldmine_order(self, order, UNIT_ORDER_TARGET_NONE,
+                                         NULL, NULL, false, self->s.player, 0.0f);
     }
     if (!strcmp(order, "returnresources")) {
         if (!S_HarvestIssueReturnResources(self)) return false;
