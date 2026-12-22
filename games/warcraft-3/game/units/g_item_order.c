@@ -12,16 +12,30 @@
 #include "hud/command_card_refresh.h"
 #include "skills/s_skills.h"
 #include "script_order.h"
+#include "bare_order.h"
 #include "jass/jass.h"
 #include "script/event_filters.h"
 
-/* A listener can use another item, but cannot spend the one it is currently inspecting. */
+/* A use without a target that is under way, on the stack of G_UseItemNow. A listener can use another item, but cannot
+ * spend the one it is currently inspecting. */
 typedef struct drink_s {
-    edict_t *item;
-    uint32_t serial;
+    edict_t *unit, *item;
+    uint32_t unit_serial, item_serial, slot;
+    uint32_t code; /* the ability its spell events name */
     struct drink_s *outer;
 } drink_t;
 static drink_t *drinking;
+
+static bool drink_unit_lives(drink_t const *drink) {
+    edict_t *unit = drink->unit;
+    return unit->inuse && unit->serial == drink->unit_serial && !G_IsDeferredFree(unit) && !M_IsDead(unit);
+}
+
+static bool drink_carried(drink_t const *drink) {
+    edict_t *item = drink->item;
+    return item->inuse && item->serial == drink->item_serial && !G_IsDeferredFree(item) &&
+           G_InventoryItem(drink->unit, drink->slot) == item;
+}
 
 /* Dispatch only this order. A deferred RemoveUnit still owes its unit listener until the call unwinds (#2535). */
 static void drink_event(edict_t *unit, edict_t *subject, EVENTTYPE type, uint32_t id) {
@@ -37,22 +51,74 @@ static void drink_event(edict_t *unit, edict_t *subject, EVENTTYPE type, uint32_
     }
 }
 
-/* A replacement order or item ends the accepted drink without spending it. */
-bool G_BeginDrink(edict_t *unit, edict_t *item, uint32_t slot) {
-    uint32_t const id = ORDER_ID_USESLOT1 + slot, serial = unit->serial;
-    drink_t drink = { item, item->serial, drinking };
+/* The slot's order and its events. A replacement order or item ends the accepted use without spending it: false. */
+static bool drink_order(drink_t const *drink, uint32_t id) {
+    edict_t *unit = drink->unit;
     G_RecordNonpointOrder(unit, id, NULL);
-    drinking = &drink;
     drink_event(unit, G_GetPlayerEntityByNumber(unit->s.player), EVENT_PLAYER_UNIT_ISSUED_ORDER, id);
-    if (unit->inuse && unit->serial == serial) {
+    if (unit->inuse && unit->serial == drink->unit_serial) {
         if (G_IsDeferredFree(unit)) G_EndCurrentOrder(unit);
         drink_event(unit, unit, EVENT_UNIT_ISSUED_ORDER, id);
     }
+    return drink_unit_lives(drink) && G_GetCurrentOrderId(unit) == id && drink_carried(drink);
+}
+
+/* The accepted use: the spell events around the effect, then the spent charge and the use events. A trigger that gives
+ * the unit an order, or takes it or the item away, cuts it (S_WorkCastBegin): no FINISH, no use event, no charge. In
+ * 1.29.2 the effect still came while the unit had any order at all, the slot's after RemoveItem or a new "move", and did
+ * not after a "stop", a death or RemoveUnit. */
+static void drink_run(drink_t const *drink, abilityCall_t *call) {
+    edict_t *unit = drink->unit;
+    /* A Blademaster who drank left his Wind Walk at once (item-use-interrupt.j), as with any cast. */
+    S_UnitStatusAbilityEvent(unit, A_SPELL_COMMIT, &MAKE(abilityCall_t, .item = call->item));
+    bool const whole = S_WorkCastBegin(unit, drink->code, S_SpellSelfTarget(unit, drink->code), NULL);
+    if (!drink_unit_lives(drink) || !G_GetCurrentOrderId(unit)) return;
+    if (!S_AbilityMessage(unit, A_ITEM_USE, call)) {
+        if (S_WorkCastCut(unit)) G_RunEventsNow();
+        return;
+    }
+    /* An item use has no cast sound: it plays its Effectsound here, as a pickup does (#756). */
+    G_CastEffectSound(unit, drink->code, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE));
+    /* A cut use that had its effect cools down too: the potion that healed under a new "move" was refused after it. */
+    if (drink_carried(drink)) G_StartItemCooldown(unit, drink->item, drink->code, 1);
+    if (!whole) return;
+    S_ItemCastFinish(unit);
+    if (unit->inuse && unit->serial == drink->unit_serial && drink_carried(drink)) G_SpendItemUse(unit, drink->item);
+}
+
+/* Uses the item in `slot`, whose ability takes no target and accepted the use (#3291). False: a trigger of the cast it
+ * cuts took the unit or the item away. 1.29.2 casts it as an instant spell under the slot's order, inside the call
+ * (item-spell-events.j): the order's event, CHANNEL, CAST and EFFECT before anything is applied, FINISH and ENDCAST after
+ * it, the use events last. The order ends what the unit did, as any order does: a walking hero stopped on the spot and an
+ * Archmage's Blizzard ended, and unlike after an instant spell the unit takes on an enemy beside it at once, also when it
+ * had an order: it hit 0.6 s after the potion (item-use-interrupt.j). Ours applied the item first, raised no spell event,
+ * gave the use events no order and let the unit walk on or go on channeling with no order at all. */
+bool G_UseItemNow(edict_t *unit, uint32_t slot, abilityCall_t *call) {
+    edict_t *item = G_InventoryItem(unit, slot);
+    uint32_t const id = ORDER_ID_USESLOT1 + slot;
+    drink_t drink = { unit, item, unit->serial, item->serial, slot, call->item->code, drinking };
+    drinking = &drink;
+    bool const taken = G_CutChannelForOrder(unit) && drink_carried(&drink);
+    if (taken) {
+        S_SpellCancelChannel(unit);
+        if (drink_order(&drink, id)) drink_run(&drink, call);
+    }
     drinking = drink.outer;
-    if (!unit->inuse || unit->serial != serial || G_GetCurrentOrderId(unit) != id) return false;
-    G_EndCurrentOrder(unit);
-    return !G_IsDeferredFree(unit) && !M_IsDead(unit) && item->inuse && item->serial == drink.serial &&
-           !G_IsDeferredFree(item) && G_InventoryItem(unit, slot) == item;
+    if (taken && drink_unit_lives(&drink) && G_GetCurrentOrderId(unit) == id) {
+        G_StandFromOrder(unit, false);
+        if (unit->currentmove && unit->currentmove->think == ai_stand) G_UnitAcquire(unit);
+    }
+    return taken;
+}
+
+/* RemoveItem of an item in the middle of its use: 1.29.2 raises ENDCAST inside the native, the item still in its slot. */
+void G_CutItemUse(edict_t const *item) {
+    for (drink_t *d = drinking; d; d = d->outer) {
+        if (d->item != item || d->item_serial != item->serial || !drink_unit_lives(d)) continue;
+        workCast_t const *cast = G_GetWorkCast(d->unit);
+        if (cast && cast->code == d->code) G_CutChannelForOrder(d->unit);
+        return;
+    }
 }
 
 /* The ability a click on the item's slot runs: the first of its abilList that is an item use or a command, as in
@@ -103,7 +169,7 @@ static bool G_UseItemSelected(edict_t *clent, edict_t *unit, edict_t *item, spel
     uint32_t const charges = G_ItemCharges(item), group = G_ItemCooldownCode(item, code);
     bool const ready = !group || S_SpellCooldownReady(unit, group);
     for (drink_t *d = drinking; d; d = d->outer)
-        if (d->item == item && d->serial == item->serial) return false;
+        if (d->item == item && d->item_serial == item->serial) return false;
     if (G_UseItemWithController(unit, (uint32_t)slot, clent)) return true;
     if (!client->menu.on_entity_selected && !client->menu.on_location_selected)
         return G_InventoryItem(unit, slot) != item || G_ItemCharges(item) != charges ||

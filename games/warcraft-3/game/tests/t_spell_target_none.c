@@ -18,7 +18,8 @@ static struct { char const *code; bool names_caster; } const stn_spells[] = {
     { "AHtc", true }, { "AHre", true }, { "AOws", true }, { "AOvd", true }, { "AEfk", true }, { "AUan", true },
     { "AUls", true }, { "ANef", true }, { "ANms", true }, { "Amfl", true }, { "Atau", true }, { "Arpb", true },
     { "Arpl", true }, { "Arpm", true }, { "Adec", true }, { "ANbr", true }, { "ACtc", true }, { "Afzy", true },
-    { "ANta", true }, { "Awrs", true },
+    { "ANta", true }, { "Awrs", true }, { "AIhe", true },
+    { "Amec", false }, { "AIct", false }, /* items: Mechanical Critter and Moonstone (#3291) */
     { "AHav", false }, { "AHwe", false }, { "AHds", false }, { "AHpx", false }, { "AOsf", false }, { "AOmi", false },
     { "AOwk", false }, { "AOww", false }, { "AEim", false }, { "AEme", false }, { "AEst", false }, { "AEsf", false },
     { "AEtq", false }, { "AEsv", false }, { "ANsg", false }, { "ANsq", false }, { "ANsw", false }, { "ANcr", false },

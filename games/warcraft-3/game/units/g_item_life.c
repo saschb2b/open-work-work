@@ -9,6 +9,7 @@
 #include "../g_local.h"
 #include "skills/s_skills.h"
 #include "death_timing.h"
+#include "script_order.h"
 
 #define ITEM_DEATH_PARTICLES 2.0f // s a dead item is kept past its Death; 1.29.2's puffs are gone 2.2 s after it
 
@@ -76,6 +77,8 @@ static void item_end_now(edict_t *item, bool remove) {
 
 /* RemoveItem reports a living item's death as well. */
 void G_ScriptRemoveItem(edict_t *item) {
+    G_CutItemUse(item);
+    if (!item->inuse) return; /* an ENDCAST trigger removed it */
     if (!G_IsItem(item) || G_ItemIsDead(item) || item->health.max_value <= 0.0f) G_RemoveItem(item);
     else item_end_now(item, true);
 }

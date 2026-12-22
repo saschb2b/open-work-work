@@ -77,6 +77,8 @@ An ordinary retaliation issues no order. A Footman never ordered (`ret.j`), or a
   `unit_toggle_order` also sets it for a plain `AB_TOGGLE`, after stopping the unit and ending its order.
 - **What clears it:** every published order (the three `G_Publish*` paths in `m_unit.c`). The instant and toggle paths
   set it again after they publish, which is why `unimmolation` keeps it.
+- **An item without a target leaves no hold:** 1.29.2's Paladin, walking or attacking under an order, hit the Footman
+  beside him 0.6 s after a potion (`tools/parity/probes/item-use-interrupt.j`, #3291).
 - **No acquisition:** `S_AttackCanAutoAcquire` refuses every enemy while the flag is set.
 - **The hit:** `attack_answer_hit` (`s_attack.c`) issues `attack` at the point `ATTACK_HELD_HIT_BACK` (300) away from
   the attacker in place of the retaliation. The flag is read before

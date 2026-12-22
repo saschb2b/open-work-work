@@ -12,7 +12,9 @@ bool G_CutChannelForOrder(edict_t *unit); /* false: an ENDCAST trigger killed or
 bool G_OrderHoldsAcquire(edict_t const *unit); /* the order an instant cast, toggle or bare order ends (#1521) */
 void G_PublishPointOrderEvents(edict_t *unit, uint32_t id, vec2_t const *point);
 bool G_IssuePointBuildOrder(edict_t *builder, uint32_t building_id, vec2_t const *location); /* skills/s_build.c */
-bool G_BeginDrink(edict_t *unit, edict_t *item, uint32_t slot);
+bool G_UseItemNow(edict_t *unit, uint32_t slot, abilityCall_t *call); /* an item without a target; g_item_order.c */
+void G_CutItemUse(edict_t const *item);
+void G_SpendItemUse(edict_t *unit, edict_t *item); /* g_items.c */
 bool G_ItemUseIsInstant(ability_t const *ability, uint32_t code);
 bool G_ScriptImmediateOrder(edict_t *unit, uint32_t order);
 bool G_ScriptPointOrder(edict_t *unit, uint32_t order, vec2_t const *point, bool *held_for_construction);

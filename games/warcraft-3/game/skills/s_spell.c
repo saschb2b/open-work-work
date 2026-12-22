@@ -962,6 +962,8 @@ static bool spell_names_nobody(ability_t const *spell, uint32_t code) {
         CAbilityCryptFiendBurrow,
         /* the area around the caster */
         CAbilityRoar, CAbilityHowlOfTerror, CAbilityStarfall, CAbilityTranquility,
+        /* items: Mechanical Critter and Moonstone (#3291) */
+        CAbilityMechanicalCritter, CAbilityItemChangeTOD,
     };
     FOR_LOOP(i, sizeof(nobody) / sizeof(nobody[0])) if (spell->proc == nobody[i]) return true;
     return spell->proc == CAbilityFrenzy && G_AbilityCode(code) == MAKEFOURCC('A','b','s','k');
@@ -982,6 +984,8 @@ static gameEventPointParams_t spell_event(edict_t *caster, uint32_t code, spellT
                 .source = self ? caster : st && st->type == SPELL_TARGET_UNIT ? st->entity : NULL,
                 .point = placed ? &st->point : NULL);
 }
+
+edict_t *S_SpellSelfTarget(edict_t *caster, uint32_t code) { return spell_event(caster, code, NULL).source; }
 
 /* One spell lifecycle event, its player form then its unit form, as 1.29.2 dispatches them (spell-cast-phases.md). */
 void S_SpellPublish(gameEventPointParams_t params, EVENTTYPE type) {
