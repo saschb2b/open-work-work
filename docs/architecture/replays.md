@@ -178,6 +178,17 @@ After each set of keyframes the recorder issues `Z_SYNC_FLUSH` and queues an `ff
 Crash recovery reaches the last completed flush. The loader accepts an unfinished stream and takes its length
 from whole records. A keyframe still in the queue can be lost in a crash.
 
+### A broken file
+
+A replay goes through the client's own parser, so what holds for [what a host sends](network.md#what-a-host-sends)
+holds for it. Two things only a file can do:
+
+- Its records unpack to 4 GiB less 4 MiB at most (`Replay_Inflate`), as their places in the file are 32-bit numbers. A
+  longer stream, which takes a file of a few MB to write, is played as far as it goes ("the record stream is damaged").
+  One step more freed the records and then read them.
+- Its date can lie billions of years away. The replay list leaves its date row empty
+  (`menu_view_replay.a_date_no_calendar_holds_leaves_its_row_empty`); it crashed when such a file was selected.
+
 ## Seeking
 
 `Replay_Load` inflates the whole file and indexes its records. `Replay_Seek(rp, perspective, view, time, visit)`

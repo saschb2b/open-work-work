@@ -89,7 +89,7 @@ static model_t const *V_ConfigLightModel(uint32_t configstring) {
     if (!value || !*value) return NULL;
     index = strtoul(value, &end, 10);
     if (end == value || !end || *end || index == 0 || index >= MAX_MODELS) return NULL;
-    return cl.models[index];
+    return CL_Model((uint32_t)index);
 }
 
 static model_t const *V_ConfigSkyModel(void) {
@@ -97,7 +97,7 @@ static model_t const *V_ConfigSkyModel(void) {
     unsigned long index = strtoul(cl.configstrings[CS_SKY], &end, 10);
     if (!*cl.configstrings[CS_SKY] || end == cl.configstrings[CS_SKY] || *end || index == 0 || index >= MAX_MODELS)
         return NULL;
-    return cl.models[index];
+    return CL_Model((uint32_t)index);
 }
 
 /* CS_SCENE_FOG is a generic server-authored distance-fog contract. Games may
@@ -367,17 +367,10 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     re->oldframe = ent->prev.frame;
     re->health = ent->current.stats[ENT_HEALTH];
     re->effect_flags = ent->current.effect_flags;
-    /* The wire effect field is independently 16-bit, but the negotiated model
-     * pool is limited to MAX_MODELS. Never trust a snapshot model index as an
-     * array subscript without validating it. */
-    re->effect_model = ent->current.effect < MAX_MODELS ? cl.models[ent->current.effect] : NULL;
-    re->model = ent->current.model < MAX_MODELS ? cl.models[ent->current.model] : NULL;
-    re->skin = cl.pics[ent->current.image];
-    if (ent->current.name) {
-        uint32_t i = ent->current.name - 1;
-        cstring_t cs = cl.configstrings[CS_GENERAL + i / ENT_NAMES_PER_CS];
-        re->name = cs ? cs + (i % ENT_NAMES_PER_CS) * ENT_NAME_SLOT_SIZE : NULL;
-    }
+    re->effect_model = CL_Model(ent->current.effect);
+    re->model = CL_Model(ent->current.model);
+    re->skin = CL_Pic(ent->current.image);
+    re->name = CL_EntityName(ent->current.name);
     {
         uint32_t const encoded_color = (ent->current.effect_flags & EFX_TEAM_COLOR_MASK) >> EFX_TEAM_COLOR_SHIFT;
         re->team = encoded_color ? encoded_color - 1 : ent->current.player;
@@ -425,16 +418,13 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     re->hover_bar = ef & EF_HOVER_HEALTH;
     re->hover_value = ent->current.hover_value;
     if ((ef & EF_NAMED_ATTACHMENT) && ent->current.hover_value && ent->current.name) {
-        uint32_t i = ent->current.name - 1;
         re->attachment_entity = ent->current.hover_value - 1;
-        cstring_t cs = i / ENT_NAMES_PER_CS < CS_MAX_NAMES / ENT_NAMES_PER_CS
-            ? cl.configstrings[CS_GENERAL + i / ENT_NAMES_PER_CS] : NULL;
-        re->attachment_name = cs ? cs + (i % ENT_NAMES_PER_CS) * ENT_NAME_SLOT_SIZE : NULL;
+        re->attachment_name = CL_EntityName(ent->current.name);
     }
     re->generation = ent->presentation_generation;
-    re->splat = cl.pics[ent->current.splat & 0xffff];
+    re->splat = CL_Pic(ent->current.splat & 0xffff);
     re->splatsize = ent->current.splat >> 16;
-    re->shadow = cl.pics[ent->current.shadow];
+    re->shadow = CL_Pic(ent->current.shadow);
     uint32_t const sr = ent->current.shadow_rect;
     if (sr) {
         re->shadow_rect = MAKE(rect_t,
@@ -450,8 +440,7 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
         if (view_state.num_entities >= MAX_CLIENT_ENTITIES) return;
         renderEntity_t *re2 = &view_state.entities[view_state.num_entities++];
         *re2 = *re;
-        /* model2 is a uint16_t and MAX_MODELS bounds the configstring lookup. */
-        re2->model = cl.models[ent->current.model2];
+        re2->model = CL_Model(ent->current.model2);
         re2->skin = 0; re2->frame = 0; re2->oldframe = 0; re2->scale = 1;
         re2->name = NULL; re2->number = 0; re2->health = 0; re2->look_at_target = 0;
         re2->indicator = (color32_t){ 0 };
@@ -625,7 +614,7 @@ static void CL_AddBuilding(void) {
     }
     ent.frame = cl.cursorEntity->frame;
     ent.oldframe = cl.cursorEntity->frame;
-    ent.model = cl.models[cl.cursorEntity->model];
+    ent.model = CL_Model(cl.cursorEntity->model);
     ent.tint = MAKE(color32_t, 255, 255, 255, 255);
     /* 1.29.2 holds the ghost still: three shots over 1.1 s were alike. The Haunted Gold Mine's spirits flew here. */
     ent.flags = RF_MDX_EMISSION_PAUSED | RF_MDX_ANIMATION_PAUSED;
@@ -645,20 +634,19 @@ static void CL_AddCursorSplat(void) {
 }
 
 static void CL_RefreshCursorSplat(void) {
+    texture_t const *const picture = CL_Pic(cl.cursor_splat.image);
     vec3_t point;
     renderDecal_t *decal;
     cl.viewDef.cursor_area_radius = 0.0f;
     if (cursor_decal_slot < 0 || (uint32_t)cursor_decal_slot >= view_state.num_decals) return;
     decal = &view_state.decals[cursor_decal_slot];
     decal->radius = 0.0f;
-    if (!cl.cursor_splat.image || cl.cursor_splat.image >= MAX_IMAGES ||
-        !cl.pics[cl.cursor_splat.image] || !isfinite(cl.cursor_splat.radius) ||
-        cl.cursor_splat.radius <= 0.0f || CL_MouseOverGameplayUI() ||
+    if (!picture || !isfinite(cl.cursor_splat.radius) || cl.cursor_splat.radius <= 0.0f || CL_MouseOverGameplayUI() ||
         !re.TraceLocation(&cl.viewDef, mouse.origin.x, mouse.origin.y, &point)) return;
 
     decal->origin = (vec2_t){ point.x, point.y };
     decal->radius = cl.cursor_splat.radius;
-    decal->texture = cl.pics[cl.cursor_splat.image];
+    decal->texture = picture;
     decal->color = (color32_t){ 255, 255, 255, CURSOR_AREA_ALPHA };
     cl.viewDef.cursor_area_origin = decal->origin;
     cl.viewDef.cursor_area_radius = decal->radius;
@@ -689,6 +677,17 @@ static void CL_UpdateMovingEntity(viewMovingEntity_t const *m, float frac) {
     }
 }
 
+/* The sound an entity makes as long as it is there; false without one. With an event the sound is a single one, which
+ * CL_EntityEvent plays. */
+static bool CL_UpdateEntitySound(entityState_t const *state) {
+    cstring_t const path = state->event ? "" : CL_SoundName(state->sound);
+    if (!*path) return false;
+    S_UpdateLoopingSound(state->number, path, state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2,
+                         (255 - state->sound_damp) / 255.0f, DEFAULT_SOUND_PACKET_ATTENUATION,
+                         state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
+    return true;
+}
+
 static void CL_AddEntities(void) {
     bool const debug_entities = V_EntityDebugEnabled();
     bool const has_indicators = CL_HasActiveIndicators();
@@ -700,16 +699,7 @@ static void CL_AddEntities(void) {
     if (can_reuse) {
         float const frac = cl.viewDef.lerpfrac;
         view_state.num_entities = view_state.base_num_entities;
-        FOR_LOOP(i, view_state.num_sound_entities) {
-            entityState_t const *state = &cl.ents[view_state.sound_entities[i]].current;
-            if (state->sound && !state->event && state->sound < MAX_SOUNDS &&
-                cl.configstrings[CS_SOUNDS + state->sound][0])
-                S_UpdateLoopingSound(state->number, cl.configstrings[CS_SOUNDS + state->sound],
-                                     state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2,
-                                     (255 - state->sound_damp) / 255.0f,
-                                     DEFAULT_SOUND_PACKET_ATTENUATION,
-                                     state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
-        }
+        FOR_LOOP(i, view_state.num_sound_entities) CL_UpdateEntitySound(&cl.ents[view_state.sound_entities[i]].current);
         FOR_LOOP(i, view_state.num_moving) CL_UpdateMovingEntity(&view_state.moving[i], frac);
         if (has_indicators || view_state.had_indicators) {
             FOR_LOOP(i, view_state.base_num_entities) {
@@ -726,15 +716,8 @@ static void CL_AddEntities(void) {
             uint32_t const ent_idx = cl.active_entities[i];
             centity_t *cent = &cl.ents[ent_idx];
             entityState_t const *state = &cent->current;
-            if (state->sound && !state->event && state->sound < MAX_SOUNDS &&
-                cl.configstrings[CS_SOUNDS + state->sound][0]) {
+            if (CL_UpdateEntitySound(state))
                 view_state.sound_entities[view_state.num_sound_entities++] = (uint16_t)ent_idx;
-                S_UpdateLoopingSound(state->number, cl.configstrings[CS_SOUNDS + state->sound],
-                                     state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2,
-                                     (255 - state->sound_damp) / 255.0f,
-                                     DEFAULT_SOUND_PACKET_ATTENUATION,
-                                     state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
-            }
             int const slot_before = view_state.num_entities;
             V_AddClientEntity(cent, debug_entities);
             if (view_state.num_entities > slot_before && ((state->flags & EF_FRAME_CLOCK) ||
@@ -1515,4 +1498,5 @@ TEST(client_entities, a_frame_clock_entity_gets_its_two_samples_every_frame) {
 }
 #include "cl_projectile_interp_test.inc"
 #include "cl_hud_clock_test.inc"
+#include "cl_host_numbers_test.inc"
 #endif

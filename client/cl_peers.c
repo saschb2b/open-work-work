@@ -139,7 +139,7 @@ static void CL_AddPeerGhost(peerGhost_t const *ghost) {
     color32_t const team = re.TeamColor(ghost->color);
     renderEntity_t ent = {
         .origin = { ghost->x, ghost->y, re.GetHeightAtPoint(ghost->x, ghost->y) },
-        .model = ghost->model < MAX_MODELS ? cl.models[ghost->model] : NULL,
+        .model = CL_Model(ghost->model),
         .team = ghost->color, .scale = ghost->scale, .angle = ghost->angle, .frame = ghost->frame, .oldframe = ghost->frame,
         .tint = { 128 + team.r / 2, 128 + team.g / 2, 128 + team.b / 2, ghost->alpha }, .tint_valid = true,
         .flags = RF_MDX_EMISSION_PAUSED | RF_MDX_ANIMATION_PAUSED | RF_NO_SHADOW | RF_NOT_SELECTABLE,
@@ -150,7 +150,7 @@ static void CL_AddPeerGhost(peerGhost_t const *ghost) {
 static void CL_AddPeerArea(peer_t const *peer) {
     renderDecal_t decal = {
         .origin = CL_PeerPoint(peer), .color = re.TeamColor(peer->now.color), .radius = peer->now.area_radius,
-        .texture = peer->now.area < MAX_IMAGES ? cl.pics[peer->now.area] : NULL, .recolor = true,
+        .texture = CL_Pic(peer->now.area), .recolor = true,
     };
     decal.color.a = (uint8_t)(PEER_AREA_ALPHA * CL_PeerAlpha(peer) / 255.0f);
     if (peer->now.area && decal.texture && decal.radius > 0) V_AddDecal(&decal);
@@ -182,19 +182,19 @@ void CL_MarkPeers(viewDef_t *view) {
 }
 
 static cstring_t CL_PeerName(peer_t const *peer) {
-    uint32_t const i = peer->now.name - 1u;
-    return i < CS_MAX_NAMES ? cl.configstrings[CS_GENERAL + i / ENT_NAMES_PER_CS] + i % ENT_NAMES_PER_CS * ENT_NAME_SLOT_SIZE : "";
+    cstring_t const name = CL_EntityName(peer->now.name);
+    return name ? name : "";
 }
 
 /* The player's name, as two colours can look alike and names do not. White on a dark edge: in the player's own colour a
  * brown, purple or dark blue one was as dark as the grass it stood on (contrast 1.1 to 1.7). */
 static void CL_DrawPeerName(peer_t const *peer, vec2_t at, color32_t color) {
-    uint32_t const font = peers.count.font;
+    font_t const *const font = CL_Font(peers.count.font);
     size2_t const window = re.GetWindowSize();
     cstring_t const text = CL_PeerName(peer);
-    if (!*text || !font || font >= MAX_FONTSTYLES || !cl.fonts[font] || !window.width || !window.height) return;
+    if (!*text || !font || !window.width || !window.height) return;
     drawText_t const draw = {
-        .font = cl.fonts[font], .text = text, .color = color, .textWidth = SCR_UICanvasWidth(),
+        .font = font, .text = text, .color = color, .textWidth = SCR_UICanvasWidth(),
         .rect = { at.x + PEER_NAME_X, at.y + PEER_NAME_Y, SCR_UICanvasWidth(), UI_BASE_HEIGHT },
         .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYTOP,
         .shadowOffset = { SCR_UICanvasWidth() / window.width, UI_BASE_HEIGHT / window.height }, .shadowColor = { 0, 0, 0, 255 },
@@ -205,16 +205,17 @@ static void CL_DrawPeerName(peer_t const *peer, vec2_t at, color32_t color) {
 static void CL_DrawPeer(peer_t const *peer) {
     vec2_t const at = CL_PeerPoint(peer);
     color32_t color = re.TeamColor(peer->now.color), white = COLOR32_WHITE;
-    uint16_t const model = peer->now.model, icon = peer->now.icon;
+    model_t const *const model = CL_Model(peer->now.model);
+    texture_t const *const icon = CL_Pic(peer->now.icon);
     vec2_t screen;
 
     color.a = white.a = (uint8_t)CL_PeerAlpha(peer);
     if (!color.a || !SCR_ProjectWorldPoint(&(vec3_t){ at.x, at.y, re.GetHeightAtPoint(at.x, at.y) }, &screen)) return;
-    if (model && model < MAX_MODELS && cl.models[model])
-        re.DrawCursor(&(drawCursor_t){ .peer = true, .game = true, .model = cl.models[model], .interaction = peer->now.interaction,
+    if (model)
+        re.DrawCursor(&(drawCursor_t){ .peer = true, .game = true, .model = model, .interaction = peer->now.interaction,
                                        .origin = screen, .tint = color, .time = CL_RealTime() });
-    if (icon && icon < MAX_IMAGES && cl.pics[icon])
-        re.DrawImage(cl.pics[icon], &(rect_t){ screen.x + PEER_ICON_X, screen.y + PEER_ICON_Y, PEER_ICON_SIZE, PEER_ICON_SIZE }, NULL, white);
+    if (icon)
+        re.DrawImage(icon, &(rect_t){ screen.x + PEER_ICON_X, screen.y + PEER_ICON_Y, PEER_ICON_SIZE, PEER_ICON_SIZE }, NULL, white);
     CL_DrawPeerName(peer, screen, white);
 }
 

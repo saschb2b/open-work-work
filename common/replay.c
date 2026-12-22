@@ -200,6 +200,9 @@ static bool Replay_Inflate(replay_t *rp, uint8_t const *in, uint32_t size) {
     if (inflateInit2(&zs, -MAX_WBITS) != Z_OK) return false;
     while (ret == Z_OK) {
         if (rp->size == cap) {
+            /* The last step before 4 GiB made the 32-bit size 0. realloc() to 0 frees the records, which were read all
+             * the same: a broken or made-up file of a few MB crashed the game. */
+            if (cap > UINT32_MAX - REPLAY_INFLATE_STEP) break;
             uint8_t *grown = realloc(rp->data, cap + REPLAY_INFLATE_STEP);
             if (!grown) break;
             rp->data = grown, cap += REPLAY_INFLATE_STEP;

@@ -365,7 +365,7 @@ void CL_AddMissile(missile_t const *missile) {
     ent.frame = 0;//cl.time % 1000;
     ent.oldframe = 0;//cl.time % 1000;
     ent.angle = missile->angle;
-    ent.model = cl.models[missile->model];
+    ent.model = CL_Model(missile->model);
     V_AddEntity(&ent);
 }
 
@@ -406,7 +406,7 @@ static float CL_FontEm(int32_t font) {
 static drawText_t CL_FloatingTextLayout(floatingText_t const *text, vec2_t screen) {
     float const left = screen.x + UI_TEXTTAG_INDENT * (SCR_UICanvasWidth() - UI_BASE_WIDTH);
     rect_t const rect = MAKE(rect_t, left, screen.y - UI_BASE_HEIGHT, UI_TEXTTAG_WRAP, UI_BASE_HEIGHT);
-    return MAKE(drawText_t, .font = cl.fonts[text->font], .text = text->text, .rect = rect,
+    return MAKE(drawText_t, .font = CL_Font(text->font), .text = text->text, .rect = rect,
                 .textWidth = UI_TEXTTAG_WRAP, .flags = DRAW_WORD_WRAP | DRAW_REFERENCE_STEPS,
                 .lineAdvance = CL_FontEm(text->font), .stepEm = text->em,
                 .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYBOTTOM);
@@ -440,7 +440,7 @@ void CL_DrawTEnts(void) {
             text->origin = cl.ents[text->attached_entity].current.origin;
             text->origin.z += text->height_offset;
         }
-        if (!text->font || !cl.fonts[text->font] || !SCR_ProjectWorldPoint(&text->origin, &screen))
+        if (!CL_Font(text->font) || !SCR_ProjectWorldPoint(&text->origin, &screen))
             continue;
 
         if (age >= text->fade_start && text->lifetime > text->fade_start) {
