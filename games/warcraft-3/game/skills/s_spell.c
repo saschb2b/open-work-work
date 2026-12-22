@@ -958,7 +958,7 @@ static bool spell_names_nobody(ability_t const *spell, uint32_t code) {
         CAbilitySummonGrizzly, CAbilitySummonQuillbeast, CAbilitySummonQuilbeastCampaign, CAbilitySummonWarEagle,
         CAbilitySpiritOfVengeance, CAbilityScout, CAbilityMirrorImage,
         /* what the caster turns into or puts on */
-        CAbilityAvatar, CAbilityAvatarCampaign, CAbilityDivineShield, CAbilityWindWalk, CAbilityWhirlwind,
+        CAbilityAvatar, CAbilityDivineShield, CAbilityWindWalk, CAbilityWhirlwind,
         CAbilityImmolation, CAbilityMetamorphosis, CAbilityRoboGoblin, CAbilityRavenForm, CAbilityStoneForm,
         CAbilityCryptFiendBurrow,
         /* the area around the caster */
@@ -1254,7 +1254,7 @@ static void spell_begin_channel(edict_t *caster, uint32_t code, spellTarget_t co
 /* #1709: both effects end the cast without FINISH. Starting the cooldown at
  * commit exposed it to ENDCAST triggers, which read zero in 1.29.2. */
 static bool spell_cools_after_end(ability_t const *spell) {
-    return spell && (spell->proc == CAbilityAvatar || spell->proc == CAbilityAvatarCampaign || spell->proc == CAbilityMirrorImage);
+    return spell && (spell->proc == CAbilityAvatar || spell->proc == CAbilityMirrorImage);
 }
 
 /* Retire any cast thinker before running triggers that may order another spell. */

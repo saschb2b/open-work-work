@@ -363,6 +363,49 @@ TEST(wc3_info_panel_attacks, food_gold_and_armor_never_share_a_place) {
     panel_end(&fix);
 }
 
+/* The next server frame's look at the selection of player 0, with the texts it writes recorded. */
+static void panel_next_frame(void) {
+    __typeof__(gi.Write) old_write = gi.Write;
+    __typeof__(gi.unicast) old_unicast = gi.unicast;
+    panel_written_count = 0;
+    gi.Write = panel_capture_write, gi.unicast = panel_ignore_unicast;
+    G_RefreshInfoPanel(&g_edicts[0]);
+    gi.Write = old_write, gi.unicast = old_unicast;
+}
+
+/* #3306: a Haunted or Entangled Gold Mine shows the gold of the mine under it, an enemy's too, and the number follows the
+ * mine while it is selected (tools/parity/probes/input-mine-gold.j). Ours showed the overlay's own gold, which it has
+ * none of, and wrote a plain Gold Mine's once. */
+TEST(wc3_info_panel_attacks, a_mines_gold_counts_down_and_shows_on_what_stands_over_it) {
+    static UnitAbilities_t const gold_mine = { .abilList = "Agld" };
+    panelFixture_t fix;
+    mineOverlay_t *ovl;
+    edict_t *shown[2];
+
+    panel_begin(&fix);
+    hud.simple.InfoPanelIconValue_5 = UI_Spawn(FT_TEXT, hud.simple.SimpleInfoPanelIconGold);
+    FOR_LOOP(i, 2) shown[i] = panel_unit(ID_OTRB, 400.0f * i);
+    shown[0]->data.UnitAbilities = &gold_mine;
+    shown[1]->s.player = 1;
+    ovl = G_AddMineOverlay(shown[1]);
+    ovl->parent = shown[0], ovl->parent_spawn_time = shown[0]->spawn_time;
+    FOR_LOOP(i, 2) {
+        shown[0]->resources = 5000;
+        G_SelectEntity(&game.clients[0], shown[i]);
+        panel_next_frame();
+        T_ASSERT(panel_was_written("5000"));
+        panel_next_frame();
+        T_EQ(panel_written_count, 0u);
+        shown[0]->resources = 4990;
+        panel_next_frame();
+        T_ASSERT(panel_was_written("4990"));
+        panel_next_frame();
+        T_EQ(panel_written_count, 0u);
+        G_DeselectEntity(&game.clients[0], shown[i]);
+    }
+    panel_end(&fix);
+}
+
 /* A Hero's attributes fill the right column: 1.29.2 shows its first attack alone and no food or gold. */
 TEST(wc3_info_panel_attacks, a_hero_shows_one_attack_beside_its_attributes) {
     panelFixture_t fix;

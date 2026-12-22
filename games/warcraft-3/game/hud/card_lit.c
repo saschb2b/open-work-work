@@ -1,8 +1,9 @@
 /*
- * card_lit.c — the green frame of a command card: 1.29.2 lays it round the button of what the unit does now.
+ * card_lit.c — the green frame of a command card: 1.29.2 lays it round the button of what the unit does now. And the
+ * dark button of a spell that is still on.
  *
- * Ours laid it round every ability that was switched on, every form's way back and every autocast, and round Move or
- * Stop for a unit that walked up to its spell or channelled it (#3310). Measured with
+ * Ours laid the frame round every ability that was switched on, every form's way back and every autocast, and round Move
+ * or Stop for a unit that walked up to its spell or channelled it (#3310). Measured with
  * tools/parity/probes/input-lit-buttons.j; docs/games/warcraft-3/command-card-layout.md, "The lit button".
  */
 
@@ -38,4 +39,15 @@ void G_LightCommandButton(edict_t *ent, uint32_t code, ability_t const *ability,
     else button->engaged = spell && spell == code;
     /* The way to a spell's target is the spell's, though it runs by the move of Move. */
     if (spell && ability->proc == CAbilityMove) button->active = UINT8_MAX;
+}
+
+/* Fix (#3315): 1.29.2 darkens Wind Walk, Divine Shield, Avatar and Chemical Rage while they are on, when it takes no
+ * other cast of them (input-own-buff.j). Ours left them bright, and a click did nothing. */
+void G_DarkenRunningSpells(edict_t *ent, gameCommandButton_t *buttons, uint8_t count) {
+    FOR_LOOP(i, count) {
+        if (buttons[i].research || buttons[i].indicator || strlen(buttons[i].command) != 4) continue;
+        abilityitem_t const item = S_AbilityItem(FS_SLKKey(buttons[i].command));
+        abilityCall_t const call = { .item = &item };
+        if (item.ability && S_AbilityMessage(ent, A_SPELL_RUNNING, &call)) buttons[i].disabled = 1;
+    }
 }

@@ -48,9 +48,8 @@ Engines and two Footmen.
 
 The name and the line under it come from the stock layout `SimpleInfoPanelCargoDetail` (`SimpleInfoPanel.fdf`). The line
 shows over a single row only: `Gold:4990` for an Entangled Gold Mine, else the class the holder has without passengers.
-Over two rows the name stands alone. 1.29.2's class line reads `Level 1 Mechanical` for a Goblin Zeppelin and
-`Mechanical` for a Meat Wagon. Ours has that line for the Orc Transport Ship and for undead units so far
-([#3305](https://github.com/saschb2b/open-work-work/issues/3305)).
+Over two rows the name stands alone. [That line](unit-class-line.md) reads
+`Level 1 Mechanical` for a Goblin Zeppelin and `Mechanical` for a Meat Wagon.
 
 ## Who sees it
 
@@ -58,8 +57,8 @@ The owner, and a player with shared control. An enemy and an ally without it rea
 does everybody once it is empty. Ours showed the passengers of all but the ship to everyone
 ([fog leaks](../../architecture/fog-leaks.md)).
 
-Passengers are in no snapshot. `HUD_HoldChanged` keeps what each view was last sent of their life and of the mine's gold
-and sends the panel anew when that changes.
+Passengers are in no snapshot. `HUD_HoldChanged` keeps what each view was last sent of their life and sends the panel anew
+when that changes. The mine's gold does so on [every panel of a mine](economy-and-unit-presentation.md#gold-of-a-selected-mine).
 
 ## Buttons on the card
 
@@ -78,7 +77,7 @@ follows too. Ours went by the ship's rawcodes `Slo3` and `Sdro` before.
 A Burrow with Peons shows Stop and Attack, and its Stop is never framed in green. No tower's is
 ([the lit button](command-card-layout.md#the-lit-button)).
 
-In 1.29.2 a Burrow whose Peons have size 2 (map d) shows neither Stop nor Attack. Why is not measured, and ours shows both.
+A Burrow whose Peons have size 2 (map d) shows neither, as [it has no attack](orc-burrows.md#seats-and-the-attack).
 
 ## Reproduce
 

@@ -223,10 +223,48 @@ trip runs by moves of the mine's ability, so Gather gets its frame from the orde
 order and an order's end redraw the card. The tests are `wc3_lit_action.*`,
 `wc3_shadowmeld.hide_takes_the_green_frame_from_stop` and `client_layout.command_glow_requires_the_current_action`.
 
-Known gaps seen with the same probe: Wind Walk's dark button
-([#3315](https://github.com/saschb2b/open-work-work/issues/3315)) and the look of the frame itself
+Known gap seen with the same probe: the look of the frame itself
 ([#3316](https://github.com/saschb2b/open-work-work/issues/3316)). Not measured: two abilities of one unit that share an
 order, and an item that is walked to its target. Ours frames the ability asked first, and Move.
+
+## A spell that is still on
+
+1.29.2 refuses some spells while the caster's last cast of them is still on, whatever their cooldown says, and darkens
+the button for as long. A cooldown that runs meanwhile sweeps over the dark button. Measured 5 s after each cast, with the
+cooldown reset at 2 s and the same order given again at 7 s (`tools/parity/probes/input-own-buff.j`):
+
+| Spell | Button while it is on | The order again |
+|---|---|---|
+| Wind Walk (`AOwk`, `ANwk`) | dark | refused |
+| Divine Shield (`AHds`, `ACds`) | dark | refused |
+| Avatar (`AHav`, Garithos's `ANav`) | dark | refused |
+| Chemical Rage (`ANcr`) | dark | refused |
+| Berserk, Roar, Mirror Image, Metamorphosis, Locust Swarm | bright | taken |
+
+What holds the spell is the ability that cast it, and it holds until the effect is gone
+(`tools/parity/probes/own-buff-recast.j`):
+
+| Case | 1.29.2 |
+|---|---|
+| The buff ends by a script, an attack out of Wind Walk, or death | free at once |
+| `BHds` is taken away by a script | the Paladin can be hurt at once |
+| Chemical Rage runs out | refused 0.3 s after `BNcr` ended, taken at 0.7 s, once the Alchemist has turned back |
+| A Potion of Divinity's shield is on | the Paladin's own Divine Shield is bright and taken |
+| His own shield is on, then the potion renews `BHds` | his own stays refused past its 15 s, until `BHds` is gone |
+| The potion has charges left and its shield is on | the potion is refused |
+| `AHds` and `ACds` on one unit, both cast | both refused |
+| `AOwk`'s Wind Walk is on, then `ANwk` is cast | `ANwk` takes its place and `AOwk` is free |
+
+Ours kept the buttons bright and refused only Wind Walk, Avatar and Chemical Rage
+([#3315](https://github.com/saschb2b/open-work-work/issues/3315)). A second Divine Shield in the first one left the unit
+invulnerable for good. The ability now answers `A_SPELL_RUNNING`, which its `A_VALIDATE` asks too, and
+`G_DarkenRunningSpells` (`games/warcraft-3/game/hud/card_lit.c`) disables the button of whatever answers yes. Its start and
+its end redraw the card. A Divine Shield's thinker holds the ability in `class_id` and the buff in `damage`, and ends with
+that buff. Garithos's Avatar did nothing in ours; it is `CAbilityAvatar` like the Mountain King's, with its 500 life. The
+tests are `wc3_spell_running.*`.
+
+Not measured: the inventory icon of an item that is held this way (ours stays bright), and a script that takes `BNcr`
+away. 1.29.2 has the Alchemist back in his own form 0.7 s later, ours leaves him in the rage's.
 
 ## The button of a form
 

@@ -159,6 +159,37 @@ TEST(wc3_ancient_root, roc_and_tft_use_separate_root_and_uproot_durations) {
     ancient_assert_direction_durations(ancient_root_tft);
 }
 
+/* The panel of a selected Ancient is sent anew when it has uprooted and when it has taken root (#3305): what it says of a
+ * building and of a walking unit differs, as the class under the name and the armor do. */
+TEST(wc3_ancient_root, a_change_of_mode_sends_the_info_panel_again) {
+    slkTestData_t *rows = parse_slk_string(ancient_root_tft), *old = G_SetSLKRows("AbilityData", rows);
+    gameClient_t *client;
+    edict_t *unit;
+
+    reset_entities();
+    setup_test_world();
+    level.time = 1000;
+    client = G_GetPlayerEntityByNumber(0)->client;
+    client->connected = true;
+    unit = ancient_test_unit(true);
+    G_SelectEntity(client, unit);
+    FOR_LOOP(i, 2) {
+        bool const rooting = i == 1;
+        S_AncientBeginMorph(unit, rooting);
+        client->infopanel.entity = unit->s.number;
+        ancient_update(unit);
+        T_EQ(client->infopanel.entity, unit->s.number);
+        level.time = G_GetAncientRoot(unit)->transition_end_time;
+        ancient_update(unit);
+        T_EQ(G_UnitIsStructure(unit), rooting);
+        T_EQ(client->infopanel.entity, UINT32_MAX);
+    }
+    G_DeselectEntity(client, unit);
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+    reset_entities();
+}
+
 TEST(wc3_ancient_root, missing_ability_data_does_not_start_morph) {
     static char const missing_aro2[] =
         "ID;PWXL;N;EBB;Y4;X10\n"

@@ -182,6 +182,7 @@ static void avatar_expire_internal(edict_t *unit, bool remove_buff) {
     G_FreeAvatar(unit);
     if (remove_buff) human_remove_status(unit, BZ_AVATAR_BUFF);
     G_AddUnitAnimationProperties(unit, "alternate", false); G_InvalidateUnitInfoPanel(unit);
+    G_InvalidateUnitCommands(unit);
 }
 
 void S_AvatarExpire(edict_t *unit) {
@@ -222,6 +223,7 @@ static void avatar_execute(edict_t *caster, spellTarget_t target, abilityitem_t 
     G_SetHealth(caster, MIN(caster->health.max_value, caster->health.value + MAX(0.0f, avatar->health)));
     caster->s.scale = avatar->original_scale * (1.0f + S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, rank));
     G_AddUnitAnimationProperties(caster, "alternate", true); G_InvalidateUnitInfoPanel(caster);
+    G_InvalidateUnitCommands(caster);
 }
 
 /* BuffID orders the caster and victim markers; only the victim marker owns movement/attack locks. Returns the victim
@@ -1120,11 +1122,14 @@ BZ_ABILITY_PROC(CAbilityHex) {
     default: return CAbilitySimpleSpell(ent, msg, call);
     }
 }
-/* Name=Avatar */
+/* Name=Avatar
+ * Fix (#3315): Garithos's ANav, made from AHav, is this ability too. It had a class of its own that only turned him into
+ * its UnitID, which it has none of, so his Avatar cost 150 mana and did nothing; 1.29.2 gives the 500 life. */
 BZ_ABILITY_PROC(CAbilityAvatar) {
     spellTarget_t target = (msg == A_VALIDATE || msg == A_EXECUTE) && call && call->target ?
         *call->target : MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
     switch (msg) {
+    case A_SPELL_RUNNING: return G_GetAvatar(ent) && G_GetAvatar(ent)->level;
     case A_VALIDATE: return avatar_validate(ent, target, call ? call->item : NULL);
     case A_EXECUTE: avatar_execute(ent, target, call ? call->item : NULL); return true;
     case A_DISABLE: S_AvatarExpire(ent); return true;

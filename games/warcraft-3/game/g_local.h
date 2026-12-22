@@ -795,7 +795,7 @@ typedef struct clientCamera_s {
 typedef struct {
     uint32_t entity;
     int32_t count; /* zero for a single portrait; -1 for a building queue */
-    int32_t xp;     /* hero experience, so the XP/attribute display updates live; of a group, its types (group_types_key) */
+    int32_t xp;     /* hero experience, so the XP/attribute display updates live; else single_panel_key, group_types_key */
 } infoPanelCache_t;
 
 /* Last authored resource values; changed values invalidate the resource-bar layout. */
@@ -1060,6 +1060,7 @@ typedef enum {
     A_COMMAND,          /* Command card: begin the ability through call->entity; return handled. */
     A_TOGGLE_ON,        /* Command card: return whether ent currently uses its alternate/off button. */
     A_VALIDATE,         /* Spell pipeline: validate call->target before spending resources; return allowed. */
+    A_SPELL_RUNNING,    /* Command card: ent's last cast of call->item still runs, which A_VALIDATE refuses another for. */
     A_EXECUTE,          /* Spell pipeline: apply the effect to call->target; return whether it executed. */
     A_ITEM_USE,         /* Inventory click: apply an immediate item effect; return success for charge use. */
     A_ITEM_ADD,         /* Inventory pickup: apply this item's authored passive modifier. */
@@ -2314,6 +2315,7 @@ typedef struct {
     component_t component;
     edict_t *units[MAX_CARGO];
     uint32_t count;
+    bool muted; /* an Orc Burrow that never attacks again (S_CargoAttacksEnabled) */
 } cargo_t;
 
 /* Way Gate-owned destination and activation state retained independently of traveler routes. */

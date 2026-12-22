@@ -181,6 +181,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 neutral shops, patrons, item/mercenary stock and purchase/pawn flow | [docs/games/warcraft-3/neutral-shops.md](games/warcraft-3/neutral-shops.md) |
 | WC3 look of an open shop: sold-out, locked and customerless wares, count box, the Hero's dimmed items (1.29.2 measured) | [docs/games/warcraft-3/shop-looks.md](games/warcraft-3/shop-looks.md) |
 | WC3 Orc Burrow cargo, Load/Stand Down, occupant state, Burrow attack gating/scaling | [docs/games/warcraft-3/orc-burrows.md](games/warcraft-3/orc-burrows.md) |
+| WC3 info panel's line under a unit's name: a creep's level, the class (Mechanical, Undead, Tauren, Giant), measured 1.29.2 | [docs/games/warcraft-3/unit-class-line.md](games/warcraft-3/unit-class-line.md) |
 | WC3 info panel of a holder with units aboard (Burrow, Zeppelin, ship, Meat Wagon, Entangled Gold Mine), seats per unit (`cargoSize`), who sees the passengers, measured 1.29.2 | [docs/games/warcraft-3/hold-panel.md](games/warcraft-3/hold-panel.md) |
 | WC3 script `load` and `unload` orders on a transport (Goblin Zeppelin), `unload` on an Orc Burrow, mine or Meat Wagon, a click on a passenger's icon, measured 1.29.2 | [docs/games/warcraft-3/transport-script-orders.md](games/warcraft-3/transport-script-orders.md) |
 | WC3 load events (`EVENT_UNIT_LOADED`), alliance change event, events 1.29.2 never raises | [docs/games/warcraft-3/load-events.md](games/warcraft-3/load-events.md) |
@@ -207,7 +208,7 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | WC3 arrow key player events (`EVENT_PLAYER_ARROW_*`): a press and a release each, no repeats, none from the chat box, measured 1.29.2 | [docs/games/warcraft-3/arrow-key-events.md](games/warcraft-3/arrow-key-events.md) |
 | WC3 CustomKeys.txt: the player's own hotkeys, button positions and tips, precedence over map edits, measured 1.29.2 | [docs/games/warcraft-3/custom-keys.md](games/warcraft-3/custom-keys.md) |
 | WC3 Deny Indicator: a floating "Denied" over a unit killed by its own side, fog, the per-player option (`UI_TEXT_OPTION`), not measured against Reforged | [docs/games/warcraft-3/deny-indicator.md](games/warcraft-3/deny-indicator.md) |
-| WC3 command card: buttons that share a Buttonpos cell, where each goes, the card order, dead Heroes' cells, which is not shown, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
+| WC3 command card: buttons that share a Buttonpos cell, where each goes, the card order, dead Heroes' cells, which is not shown, the lit button, the dark button of a spell that is still on, measured 1.29.2 | [docs/games/warcraft-3/command-card-layout.md](games/warcraft-3/command-card-layout.md) |
 | WC3 Options Hotkeys page: Classic, Grid and Custom layouts, rebinding a card's buttons, conflicts, the CustomKeys.txt it writes | [docs/games/warcraft-3/hotkey-editor.md](games/warcraft-3/hotkey-editor.md) |
 | WC3 building construction: the index of the construction pages below | [docs/games/warcraft-3/building-construction.md](games/warcraft-3/building-construction.md) |
 | WC3 build menu authority, `wc3_build_all`, tech maxima, training queues | [docs/games/warcraft-3/building-construction/build-menu.md](games/warcraft-3/building-construction/build-menu.md) |

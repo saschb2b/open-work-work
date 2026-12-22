@@ -46,10 +46,6 @@ BZ_ABILITY_PROC(CAbilityAttributeModSkill) {
     return false;
 }
 BZ_SIMPLE_SPELL_PROC(AbilitySpawnTentacle) { S_SummonAbilityUnits(caster, spell->code, &st); }
-BZ_SIMPLE_SPELL_PROC(AbilityAvatarCampaign) {
-    uint32_t level = S_SpellLevel(caster, spell->code), form = S_SpellUnitId(spell->code, level);
-    if (form) G_TransformUnitType(caster, form);
-}
 /* Fix (#3065): Dark Conversion took any unit of its list. Its DataA names the races it takes, "commoner" in the stock
  * row: 1.29.2 takes a Villager of any owner and refuses a Footman, a Peasant, a Zombie and a Sheep
  * (spell-order-targets.j). */

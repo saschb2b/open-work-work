@@ -66,11 +66,10 @@ bool S_CargoAttacksEnabled(edict_t const *ent) {
     if (!ent) return false;
     if (!S_CargoIsBurrow((edict_t *)ent)) return true;
     hold = G_GetCargo(ent);
-    return hold && hold->count > 0;
+    return hold && hold->count > 0 && !hold->muted;
 }
 
 static void cargo_update_burrow_attacks(edict_t *transport) {
-    cargo_t *hold = G_GetCargo(transport);
     UnitWeapons_t const *weapons;
     float divisor;
 
@@ -80,8 +79,9 @@ static void cargo_update_burrow_attacks(edict_t *transport) {
     float const old = transport->unit_state->attack1.cooldown;
     /* Retail 1.29.2 Orc Burrow (cool1=4.0) scales as cool / (1 + N):
      * 1->2.00s, 2->1.33s, 3->1.00s, 4->0.80s (previously used 2^N, which
-     * yielded 0.25s at 4 Peons and left the scaled cooldown stale when emptied). */
-    divisor = (hold && hold->count > 0) ? (float)(1u + hold->count) : 1.0f;
+     * yielded 0.25s at 4 Peons and left the scaled cooldown stale when emptied).
+     * N is the seats taken, not the Peons: a map's Peon of two seats counts twice (#3311, burrow-seats.j). */
+    divisor = (float)(1u + S_CargoSeatsTaken(transport));
     if (weapons->attack1.cooldown > 0.0f)
         transport->unit_state->attack1.cooldown = weapons->attack1.cooldown / divisor;
     if (weapons->attack2.cooldown > 0.0f)
@@ -114,6 +114,9 @@ static void cargo_add_unit(edict_t *transport, edict_t *unit) {
     if (!transport || !unit || !cargo_has_room(transport, unit)) return;
     cargo_t *hold = G_AddCargo(transport);
     old_count = hold->count;
+    /* Fix (#3311): 1.29.2 gives a Burrow its attack when one seat is taken and takes it away when none is. A first
+     * Peon of several seats skips the former and not the latter, so the Burrow has no attack, nor ever after. */
+    if (!old_count && S_CargoSeats(unit) > 1) hold->muted = true;
     hold->units[hold->count++] = unit;
     if (!old_count && cargo_is_entangled_mine(transport))
         S_EntangledMineStartIncome(transport);

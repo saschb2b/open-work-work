@@ -63,7 +63,7 @@ static ability_t abilitylist[] = {
     { "Aamk", CAbilityAttributeModSkill, AB_SPELL },  /* Attribute Bonus */
     { "ACtn", CAbilitySpawnTentacle, AB_SPELL, SPELL_TARGET_POINT },  /* Spawn Tentacle */
     { "ACs7", CAbilitySpiritWolf, AB_SPELL },  /* Feral Spirit (Akama) */
-    { "ANav", CAbilityAvatarCampaign, AB_SPELL | AB_INSTANT },  /* Avatar */
+    { "ANav", CAbilityAvatar, AB_SPELL | AB_INSTANT },  /* Avatar (Garithos) */
     { "ANdc", CAbilityDarkConversion, AB_SPELL, SPELL_TARGET_UNIT },  /* Malganis - Dark Conversion */
     { "SNdc", CAbilityDarkConversion, AB_SPELL, SPELL_TARGET_UNIT },  /* Dark Conversion (Fast) */
     { "ANsh", CAbilityShockwaveCampaign, AB_SPELL, SPELL_TARGET_POINT },  /* Shockwave */

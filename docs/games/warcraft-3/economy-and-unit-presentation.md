@@ -53,8 +53,20 @@ woken, so none can enter an empty mine. A worker that deposits the final trip do
 A Haunted or Entangled Gold Mine holds no gold of its own: the Gold Mine hidden under it does. `GetResourceAmount`,
 `SetResourceAmount` and `AddResourceAmount` on the overlay work on that mine through `S_GoldMineReservoir`. 1.29.2's
 `GetResourceAmount` of a start's ugol or egol reads 12500, then 11950 after 90 s of mining (`econ-harvest.j`). Before
-[#1679](https://github.com/saschb2b/open-work-work/issues/1679) we read the overlay's own 0. `AddResourceAmount` on an
-overlay is not measured: it follows Set. The test is `games/warcraft-3/game/tests/t_overlay_resource_amount.c`.
+[#1679](https://github.com/saschb2b/open-work-work/issues/1679) we read the overlay's own 0. The test is
+`games/warcraft-3/game/tests/t_overlay_resource_amount.c`.
+
+1.29.2 has two counts instead (`tools/parity/probes/covered-mine-gold.j`). An Entangled Gold Mine copies the Gold Mine's
+gold when it is made and hands its own back in the frame it dies. Until then the natives change either alone. A Haunted
+one from `CreateBlightedGoldmine` starts at 12500, whatever the Gold Mine under it has, and hands nothing back when it is
+removed. Ours differs for a script that changes the covered mine or sets no gold on a new Haunted one
+([#3338](https://github.com/saschb2b/open-work-work/issues/3338)). `BlightGoldMineForPlayer` does set it.
+
+`CreateBlightedGoldmine` answers with the overlay that stands at the point already. One that dies or is being removed
+does not count (`mineoverlay_stands`): a script that removed an Entangled Gold Mine and made a Haunted one in its place
+held the old one, which was gone a tick later. When only the overlay is removed, the next one takes over the Gold Mine
+under it in the same frame, and the old one's end leaves that mine covered. The test is
+`wc3_movement.a_haunted_mine_never_is_the_overlay_being_removed_there`.
 
 ### Race-Specific Gold Mining
 
@@ -551,6 +563,15 @@ and food was not measured; the food then takes the other right place.
 `wc3_info_panel_attacks.food_gold_and_armor_never_share_a_place` and `a_hero_shows_one_attack_beside_its_attributes`
 check the table.
 
+### Gold of a selected mine
+
+A Haunted and an Entangled Gold Mine show the gold as a plain one does, an enemy's and an ally's too, and the number
+counts down while the mine is selected ([#3306](https://github.com/saschb2b/open-work-work/issues/3306), 1.29.2 with
+`tools/parity/probes/input-mine-gold.j`). Ours read the overlay's own gold, which it has none of, and wrote the number
+once. `panel_gold` (`games/warcraft-3/game/hud/hud_infopanel.c`) now asks `S_GoldMineReservoir`, and `single_panel_key`
+sends the panel again when the gold changes. With Wisps inside, the owner sees [the hold's panel](hold-panel.md)
+instead. The test is `wc3_info_panel_attacks.a_mines_gold_counts_down_and_shows_on_what_stands_over_it`.
+
 ### Selected unit damage blocks
 
 The panel shows **one damage block per attack the unit can use now**, in attack order: `InfoPanelAttacks`
@@ -659,7 +680,7 @@ current-level XP fraction. Hovering the bar shows cumulative XP against the next
 `500 / 900` at the start of level 3 and `700 / 900` halfway through it. The capped bar reads `5400 / 5400` and is
 filled. The game authors the totals and the near-source placement marker on the status-bar frame. The shared
 info-panel presenter places the compact tooltip beside the bar with either Enhanced Tooltips setting.
-Ordinary units keep the class line empty. Heroes populate `SimpleClassValue` through
+Ordinary units show [a creep's level and one class](unit-class-line.md) there. Heroes populate `SimpleClassValue` through
 `INFOPANEL_LEVEL_CLASS`, for example `Level 2 Paladin`. Runtime values may override a status-bar value, but its geometry and anchors
 stay FDF-authored.
 

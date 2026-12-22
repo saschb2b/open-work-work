@@ -7,11 +7,10 @@
 #include "../skills/s_cargo_query.h"
 
 /* What the panel last told each view of a hold. Passengers are in no snapshot, so this is what notices that one healed or
- * was hurt, or that a mine's gold went down. By selection bit; runtime only. */
+ * was hurt. A mine's gold is in the panel's own key (single_panel_key). By selection bit; runtime only. */
 typedef struct {
     bool shown;
     uint8_t life[MAX_CARGO];
-    uint32_t gold;
 } holdSent_t;
 static holdSent_t hold_sent[sizeof(uint32_t) * CHAR_BIT];
 
@@ -38,7 +37,6 @@ bool HUD_HoldChanged(gameClient_t *viewer, edict_t *holder) {
     if (HUD_HoldShown(holder, viewer)) {
         cargo_t const *hold = G_GetCargo(holder);
         now.shown = true;
-        now.gold = hold_gold(holder);
         FOR_LOOP(i, hold->count) now.life[i] = compress_stat(&hold->units[i]->health);
     }
     bool const changed = memcmp(sent, &now, sizeof(now)) != 0;
@@ -119,14 +117,15 @@ static void hold_write_passenger(edict_t *holder, uint32_t index, uint32_t seat)
  * The seats themselves are native, as no layout file places them. */
 void HUD_WriteHold(edict_t *holder, cstring_t name) {
     uint32_t const seats = S_CargoCapacity(holder), gold = hold_gold(holder);
-    cstring_t const label = hold_rows(seats) == 1 ? HUD_UnitClassLabel(holder) : NULL;
     frameDef_t *line = hud.simple.SimpleHoldDescriptionValue;
     uint32_t seat = 0;
+    char label[128] = "";
 
+    if (hold_rows(seats) == 1) HUD_UnitClassLine(holder, label, sizeof(label));
     UI_SetText(hud.simple.SimpleHoldNameValue, "%s", name ? name : "");
     if (gold) UI_SetText(line, "%s%u", UI_GetString("COLON_GOLD"), (unsigned)gold);
-    else UI_SetText(line, "%s", label ? label : "");
-    UI_SetHidden(line, !gold && (!label || !*label));
+    else UI_SetText(line, "%s", label);
+    UI_SetHidden(line, !gold && !*label);
     UI_WriteFrame(&hud.bottom);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelCargoDetail, &hud.bottom);
     if (!hold_write_sockets(seats)) return;

@@ -1,0 +1,11 @@
+# The script of input-mine-gold.j at 1024x768: each mine's panel before (a) and after (b) its gold changes.
+wait 2
+move 500 150
+console s1; wait 8; shot m1a; wait 4; shot m1b
+console s2; wait 8; shot m2a; wait 4; shot m2b
+console s3; wait 8; shot m3a; wait 4; shot m3b
+console s4; wait 8; shot m4a; wait 4; shot m4b
+console s5; wait 12; shot m5a; wait 4; shot m5b
+console s6; wait 8; shot m6a; wait 4; shot m6b
+console s7; wait 12; shot m7a; wait 4; shot m7b
+console s8; wait 8; shot m8a; wait 4; shot m8b
