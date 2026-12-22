@@ -5,6 +5,7 @@
 #include "s_cargo_turn.h"
 #include "s_cargo_query.h"
 #include "s_cargo_load.h"
+#include "s_graveyard.h"
 #include "units/corpse_decay.h"
 
 static void cargo_unload_all(edict_t *transport);
@@ -494,6 +495,7 @@ bool S_CorpseCargoTryLoad(edict_t *transport, edict_t *target) {
     target->currentmove = move;
     target->wait = wait;
     target->aiflags |= AI_CORPSE_IN_CARGO;
+    S_GraveyardCorpseTaken(target);
     return S_CargoTransportForUnit(target) == transport;
 }
 

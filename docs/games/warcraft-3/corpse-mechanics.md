@@ -189,39 +189,39 @@ the cast rejects before cost/cooldown commitment with `Cantfindcorpse`.
 
 ## Graveyard Create Corpse (`Agyd`)
 
-`Agyd` is a passive update ability. Stock Blizzard documentation says a Graveyard produces
-one Ghoul corpse every 15 seconds and can maintain up to five corpses within 25 displayed
-game units. The object-data fields expose that contract directly: `Cool` is the production
-interval, `DataA`/`Gyd1` the corpse cap, `DataB`/`Gyd2` **Radius of Gravestones** (spawn
-radius), `DataC`/`Gyd3` **Radius of Corpses** (the area used for the cap), and `UnitID`/`Gydu`
-the generated corpse type.
+Measured in 1.29.2 with `tools/parity/probes/grave-slots.j` and `grave-corpses.j`
+([#3076](https://github.com/saschb2b/open-work-work/issues/3076)). `DataA`/`Gyd1` is the number of places (5),
+`DataC`/`Gyd3` (**Radius of Corpses**, 250) the circle they lie on, `Cool` (15 s) the time between two corpses and
+`UnitID`/`Gydu` their type. `DataB`/`Gyd2` (200) is the **Radius of Gravestones** and places no corpse.
 
-Open Work Work arms an ability-owned saveable thinker only after the Graveyard has completed
-construction; both the explicit construction state and the legacy self-linked build marker mean
-the building is incomplete. The first `Cool` interval starts after completion rather than while
-the building is still being summoned. A restored/stale producer also retires if its owner is
-incomplete. Each `Cool` pulse counts matching dead `UnitID` corpses inside `DataC`; when below
-the `DataA` cap, it creates one dead, non-selectable corpse on the deterministic placement ring
-defined by `DataB` and enters the normal
-corpse-decay lifecycle. Stored corpses are counted at their current holder's position rather
-than their hidden pre-load origin. Generated corpses therefore use the same authored
-raisability and map decay constants as combat corpses and can be consumed by Raise Dead or
-Cannibalize. Exact retail random/grave-marker placement within `Gyd2` remains presentation/
-placement fidelity work.
+- The first place is due north, the others follow clockwise, evenly: (0, 250), (238, 77), (147, -202), (-147, -202) and
+  (-238, 77). A blocked place gives way like `CreateUnit`'s.
+- The corpses face 0 and belong to Neutral Passive.
+- A Graveyard a script makes lays its first corpse at once, a built one a whole `Cool` after it is finished.
+- Every `Cool` the first free place gets one. With all of them taken the clock stands: a corpse taken away at 70 s was
+  replaced at 85.05 s, in its own place. Two taken at 100 s came back at 115.04 and 130.04.
+- Only its own corpses count. Two dead Footmen within 250, or a second Graveyard 384 away, changed nothing.
+- They do not decay while it stands. When it falls they all begin as fresh ones, with the decay event.
+
+`skills/s_graveyard.c` keeps the places. `graveyard_think` is the clock (`freetime`, 0 while it stands). A corpse names
+its Graveyard as `owner` and is `AI_CORPSE_SUSPENDED`. One that was raised, taken by a Meat Wagon or told to go on
+decaying is no longer the Graveyard's and leaves its place free. Before, the building counted every Ghoul corpse nearby,
+laid its own on a spiral of `DataB`, gave them to its player and let them decay.
+
+1.29.2 lays a script's first corpse inside `CreateUnit`, ours in the Graveyard's first frame.
 
 ## Shared / deferred work
 
 The high-confidence corpse-cargo follow-up resolves several earlier ambiguities:
 
 - Meat Wagon cargo keeps the actual corpse edict hidden/paused, but its **effective gameplay
-  position is the current holder position**. Cannibalize range, Raise Dead range/spawn
-  position, and Graveyard nearby-corpse counting therefore follow a moving Wagon rather
-  than the corpse's stale pre-load coordinates.
+  position is the current holder position**. Cannibalize range and Raise Dead range/spawn
+  position therefore follow a moving Wagon rather than the corpse's stale pre-load coordinates.
 - Dropping a corpse that was already in the bone/remains phase restarts the map-authored
   `BoneDecayTime`, matching Warcraft's cargo/decay behavior. The generic cargo death path
   already spills stored corpses when the Wagon is destroyed.
-- `Agyd` now treats `Gyd2` and `Gyd3` as distinct authored radii, and Raise Dead honors its
-  authored `Raiu` limit-check unit type with the stock 25-per-player oldest-first cap.
+- Raise Dead honors its authored `Raiu` limit-check unit type with the stock 25-per-player
+  oldest-first cap.
 
 Remaining work is deliberately limited to behavior that still lacks an exact contract:
 
@@ -258,5 +258,5 @@ python3 tools/oww.py test wc3-engine 'wc3_dead_unit_lifecycle.*'
 python3 tools/oww.py test wc3-engine 'wc3_unit.*corpse*'
 python3 tools/oww.py test wc3-engine 'wc3_ability_lifecycle.cannibalize*'
 python3 tools/oww.py test wc3-engine 'wc3_spell.raise_dead*'
-python3 tools/oww.py test wc3-engine 'wc3_spell.graveyard*'
+python3 tools/oww.py test wc3-engine 'wc3_graveyard.*'
 ```

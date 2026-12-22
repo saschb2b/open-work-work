@@ -521,7 +521,7 @@ riders that already exist to its melee waves and never researches it, so a melee
 `G_BotMergeUnits` therefore:
 
 - counts the player's live, finished `make` units, and the pairs already walking to each other
-  (`S_CoupleApproach`); the shortfall to `qty` is how many pairs it may still order;
+  (`S_CoupleResult`); the shortfall to `qty` is how many pairs it may still order;
 - takes each free `a` unit with its nearest free `b` unit. Free means live, finished, not fighting, not already under a
   couple order, and not a member of an attack wave that has left (its captain is not at rest); a wave still
   forming at home and the defense captain's units may mount, which is what makes a defender rider out of the
@@ -529,7 +529,7 @@ riders that already exist to its melee waves and never researches it, so a melee
 - finds the couple ability from the units themselves (`G_BotFindAbility` over the type's `abilList`, added abilities
   and hero ranks): any Couple procedure whose `DataA` is the partner type and whose `UnitID` is `make`. That is `Aco2`
   on a stock Archer and `Aco3` on a stock Hippogryph, and a map's own unit types or ability copies work the same way;
-- orders the pair with `S_CastCoupleWith`, the couple button's own order onto a named partner
+- orders the pair with `S_CastCoupleWith`, a `smart` at the partner, as a player's right-click
   ([Hippogryph Couple](hippogryph-couple.md#couple-instant)). Research (`Requires=Reht`), cooldown, cost and the
   authored `Area` hold as for a player. The unit whose row authors `DataB` (World Editor "Move To Partner": `1` on
   `Aco3`, `0` on `Aco2`) casts, otherwise the `a` unit; who walks is then the casting row's `DataB`, as for a player,

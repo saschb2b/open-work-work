@@ -1697,7 +1697,7 @@ static bool G_BotMergeFree(player_t *player, edict_t *unit, uint32_t type) {
     botCaptain_t const *wave = G_BotState(PLAYER_NUM(player))->captains + BOT_CAPTAIN_ATTACK;
     if (!G_BotUnitAlive(unit) || unit->s.player != PLAYER_NUM(player) || unit->class_id != type ||
         G_GetConstruction(unit) || G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) || unit_affectingcombat(unit) ||
-        S_CoupleApproach(unit)) return false;
+        S_CoupleResult(unit)) return false;
     if (wave->state <= BOT_CAPTAIN_GATHERING) return true;
     FOR_EACH_ARRAY(edict_t *, member, wave->units)
         if (*member == unit) return false;
@@ -1721,11 +1721,8 @@ bool G_BotMergeUnits(player_t *player, int32_t qty, uint32_t a, uint32_t b, uint
     FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == owner &&
         ent->class_id == make && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) have++;
     need = qty - have;
-    FILTER_EDICTS(ent, need > 0 && G_BotUnitAlive(ent) && ent->s.player == owner && ent->class_id == a) {
-        edict_t const *approach = S_CoupleApproach(ent);
-        edict_t *walker = approach ? S_SpellChannelOwner(approach) : NULL;
-        if (walker && S_SpellUnitId(approach->class_id, S_SpellLevel(walker, approach->class_id)) == make) need--;
-    }
+    FILTER_EDICTS(ent, need > 0 && G_BotUnitAlive(ent) && ent->s.player == owner && ent->class_id == a)
+        if (S_CoupleResult(ent) == make) need--;
     FILTER_EDICTS(first, need > 0 && G_BotMergeFree(player, first, a)) {
         uint32_t const code_a = G_BotFindAbility(first, G_BotIsMergeAbility, &from_a);
         uint32_t code_b = 0;
@@ -1742,7 +1739,7 @@ bool G_BotMergeUnits(player_t *player, int32_t qty, uint32_t a, uint32_t b, uint
             if (!S_CastCoupleWith(best, code_b, first)) continue;
         } else if (!S_CastCoupleWith(first, code_a, best)) continue;
         need--;
-        if (!first->inuse) have++; /* the two already touched: the merged unit stands now */
+        if (!first->inuse || M_IsDead(first)) have++; /* the two are spent: the merged unit stands now */
     }
     return have >= qty;
 }

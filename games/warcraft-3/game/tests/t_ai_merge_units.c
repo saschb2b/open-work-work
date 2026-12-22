@@ -87,10 +87,14 @@ static uint32_t mu_count(uint32_t class_id) {
     return n;
 }
 
-/* The couple orders under way: one approach per pair, owned by the unit that cast it. */
+static bool mu_walks(edict_t const *unit) {
+    return S_CoupleActive(unit) && unit->currentmove->travel;
+}
+
+/* The couple orders under way: one unit of each pair walks. */
 static uint32_t mu_orders(void) {
     uint32_t n = 0;
-    FILTER_EDICTS(ent, ent->inuse && ent->think == S_CoupleInstantApproachThink) n++;
+    FILTER_EDICTS(ent, ent->inuse && mu_walks(ent)) n++;
     return n;
 }
 
@@ -104,20 +108,15 @@ static void mu_run(void) {
 }
 
 TEST(wc3_ai_merge, two_archers_and_two_hippogryphs_become_two_riders) {
-    edict_t *arch[2], *hipp[2], *walker[2] = { 0 }, *goal[2] = { 0 };
-    uint32_t n = 0;
+    edict_t *arch[2], *hipp[2];
     mu_setup();
     FOR_LOOP(i, 2) arch[i] = mu_unit(MU_ARCH, 0, 200.0f * i, &mu_arch_abil);
     FOR_LOOP(i, 2) hipp[i] = mu_unit(MU_HIPP, 400, 200.0f * i, &mu_hipp_abil);
     T_ASSERT(!mu_merge(2));
     T_EQ(mu_orders(), 2);
-    FILTER_EDICTS(ent, ent->inuse && ent->think == S_CoupleInstantApproachThink && n < 2) {
-        walker[n] = ent->owner; goal[n++] = ent->goalentity;
-    }
     /* Two different pairs, and the Hippogryph is the one that moves: its row authors DataB, the Archer's does not. */
-    T_ASSERT(walker[0] != walker[1] && goal[0] != goal[1]);
-    FOR_LOOP(i, 2) T_ASSERT(walker[i] && walker[i]->class_id == MU_HIPP && goal[i] && goal[i]->class_id == MU_ARCH);
-    FOR_LOOP(i, 2) T_ASSERT(move_is_active_order_walk(hipp[i]) && arch[i]->inuse);
+    T_ASSERT(hipp[0]->goalentity != hipp[1]->goalentity);
+    FOR_LOOP(i, 2) T_ASSERT(mu_walks(hipp[i]) && hipp[i]->goalentity->class_id == MU_ARCH && !mu_walks(arch[i]));
     /* The script calls again every few seconds: units already merging are not ordered twice. */
     T_ASSERT(!mu_merge(2));
     T_EQ(mu_orders(), 2);
@@ -167,7 +166,7 @@ TEST(wc3_ai_merge, hippogryph_comes_when_only_the_archer_has_the_ability) {
     hipp = mu_unit(MU_HIPP, 400, 0, NULL);
     T_ASSERT(!mu_merge(1));
     T_EQ(mu_orders(), 1);
-    T_ASSERT(move_is_active_order_walk(hipp) && hipp->goalentity == arch && !move_is_active_order_walk(arch));
+    T_ASSERT(mu_walks(hipp) && hipp->goalentity == arch && !mu_walks(arch));
     mu_run();
     T_ASSERT(mu_merge(1));
     mu_done();
@@ -182,8 +181,9 @@ TEST(wc3_ai_merge, targeted_couple_merges_inside_its_range) {
     T_ASSERT(!mu_merge(1));
     T_EQ(mu_count(MU_RIDE), 0);
     mu_unit(MU_HIPP, 60, 0, NULL);
-    T_ASSERT(mu_merge(1));    T_EQ(mu_count(MU_RIDE), 1);
-    T_ASSERT(far_hipp->inuse);
+    T_ASSERT(mu_merge(1));
+    T_EQ(mu_count(MU_RIDE), 1);
+    T_ASSERT(!M_IsDead(far_hipp));
     mu_done();
 }
 

@@ -254,6 +254,13 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 332 (browser 192) saves both units of a [couple order](hippogryph-couple.md#couple-instant-orders) (`couple_t`,
+#3079). Two walking to each other were told apart by a thinker that no save knew. A
+[Mirror Image](illusions.md#mirror-image-timing) missile now names the hidden illusion it will show (`goalentity`, for
+the Blademaster's the channel's `target`) and its number in `phase` (#3080). A Graveyard's corpses name it as `owner`,
+and its thinker's `freetime` is 0 while every place is taken (#3076). Regressions: `wc3_couple_orders`,
+`wc3_mirror_image_hidden` and `wc3_graveyard`.
+
 Version 331 (browser 191) has `workCast_t.finished`: a repair whose target was no building site as the work began, which
 [ends when the worker next looks at the purse](building-construction/repair-orders.md#payment) (#3274). An older save's
 repair would end as its target is whole.

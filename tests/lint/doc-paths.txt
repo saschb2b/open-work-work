@@ -5,7 +5,6 @@ docs/games/warcraft-3/entangling-roots.md: names missing path tests/resources-sr
 docs/games/warcraft-3/impale.md: names missing path tests/t_game.c
 docs/games/warcraft-3/impale.md: names missing path tests/t_impale.c
 docs/games/warcraft-3/pathfinding.md: names missing path tests/tools
-docs/games/warcraft-3/performance.md: names missing path tests/t_exhume.c
 docs/games/warcraft-3/performance.md: names missing path tests/t_shadowmeld.c
 docs/games/warcraft-3/team-resources.md: names missing path tests/t_api.c
 docs/games/warcraft-3/team-resources.md: names missing path tests/t_building.c
