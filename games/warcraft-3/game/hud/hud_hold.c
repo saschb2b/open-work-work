@@ -119,14 +119,15 @@ static void hold_write_passenger(edict_t *holder, uint32_t index, uint32_t seat)
  * The seats themselves are native, as no layout file places them. */
 void HUD_WriteHold(edict_t *holder, cstring_t name) {
     uint32_t const seats = S_CargoCapacity(holder), gold = hold_gold(holder);
-    cstring_t const label = hold_rows(seats) == 1 ? HUD_UnitClassLabel(holder) : NULL;
     frameDef_t *line = hud.simple.SimpleHoldDescriptionValue;
     uint32_t seat = 0;
+    char label[128] = "";
 
+    if (hold_rows(seats) == 1) HUD_UnitClassLine(holder, label, sizeof(label));
     UI_SetText(hud.simple.SimpleHoldNameValue, "%s", name ? name : "");
     if (gold) UI_SetText(line, "%s%u", UI_GetString("COLON_GOLD"), (unsigned)gold);
-    else UI_SetText(line, "%s", label ? label : "");
-    UI_SetHidden(line, !gold && (!label || !*label));
+    else UI_SetText(line, "%s", label);
+    UI_SetHidden(line, !gold && !*label);
     UI_WriteFrame(&hud.bottom);
     UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelCargoDetail, &hud.bottom);
     if (!hold_write_sockets(seats)) return;

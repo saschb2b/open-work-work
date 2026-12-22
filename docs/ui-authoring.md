@@ -128,7 +128,8 @@ viewers' cards on each transition and `Get_Commands_f` clears the layer for a sc
 says nothing about orders issued by scripts.
 
 The Footman had a blank line under its name. The Abomination showed the Undead classification there.
-`WriteSimpleUnitHeader` uses `SimpleClassValue` for this line after timed status and Hero text take precedence.
+`WriteSimpleUnitHeader` uses `SimpleClassValue` for this line after timed status and Hero text take precedence
+([what it says](games/warcraft-3/unit-class-line.md)).
 Check `tools/oww.py data slk UnitBalance uabo type` and `tools/oww.py data cat Units/UnitGlobalStrings.txt`.
 Both editions provide `[Categories]` → `UndeadClass`. Run `tools/oww.py test wc3-engine 'wc3_selection_hud.*'`.
 

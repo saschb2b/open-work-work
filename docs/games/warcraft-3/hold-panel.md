@@ -48,9 +48,8 @@ Engines and two Footmen.
 
 The name and the line under it come from the stock layout `SimpleInfoPanelCargoDetail` (`SimpleInfoPanel.fdf`). The line
 shows over a single row only: `Gold:4990` for an Entangled Gold Mine, else the class the holder has without passengers.
-Over two rows the name stands alone. 1.29.2's class line reads `Level 1 Mechanical` for a Goblin Zeppelin and
-`Mechanical` for a Meat Wagon. Ours has that line for the Orc Transport Ship and for undead units so far
-([#3305](https://github.com/saschb2b/open-work-work/issues/3305)).
+Over two rows the name stands alone. [That line](unit-class-line.md) reads
+`Level 1 Mechanical` for a Goblin Zeppelin and `Mechanical` for a Meat Wagon.
 
 ## Who sees it
 

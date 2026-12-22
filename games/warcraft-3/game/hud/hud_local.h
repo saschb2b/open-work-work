@@ -314,6 +314,7 @@ void UI_AddCommandButtonExtended(cstring_t code, bool research, uint32_t level);
 
 /* Info panel (hud_infopanel.c) */
 void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer);
+void HUD_UnitClassLine(edict_t const *ent, string_t out, uint32_t size); /* hud_class_line.c: under a unit's name */
 uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool show_queue_slots);
 void UI_WriteMultiselect(edict_t * *ents, uint32_t count, gameClient_t *viewer);
 void UI_SeedInfoPanelCache(edict_t *ent, edict_t * *selected, uint32_t count);
