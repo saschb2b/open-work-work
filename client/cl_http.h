@@ -25,9 +25,11 @@ typedef struct {
     void *user;
     bool (*allowed)(cstring_t url); /* the hosts this request and its redirects may reach; NULL: UPD_UrlAllowed */
     cstring_t json;
+    cstring_t agent;         /* User-Agent; NULL: HTTP_USER_AGENT */
 } httpRequest_t;
 
-/* What every request says it is: the project and where to find it, so a site's operator can reach us. */
+/* What a request says it is: the project and where to find it, so a site's operator can reach us. Only the usage
+ * statistics name another (client/cl_statistics.c). */
 #define HTTP_USER_AGENT "OpenWorkWork/" BZ_VERSION " (+https://github.com/" UPD_REPO ")"
 
 /* Next bounded poll slice (ms) for an async wait subject to an optional total hop budget (rem_ms) and per-operation

@@ -9,6 +9,24 @@
 #define BZ_STATS_CAP 8 // events waiting for a slow connection, never saved to disk
 #define BZ_STATS_SHUTDOWN_WAIT_MS 500 // milliseconds; bounded wait at exit so a stuck network call never freezes shutdown
 
+/* Umami (docs/usage-statistics.md) takes address and User-Agent together for a visitor. With the version in it,
+ * as before, every update counted the same player again; the events' data carries the version. The system in a
+ * browser's words fills its OS panel. Keep the parentheses: its bot filter answers 200 to "Mozilla/5.0 OpenWorkWork"
+ * and records nothing. */
+#ifdef _WIN32
+#define BZ_STATS_SYSTEM "Windows NT 10.0" // Umami's "Windows 10/11", the versions the downloads are for
+#elif defined(__APPLE__)
+#define BZ_STATS_SYSTEM "Macintosh"
+#else
+#define BZ_STATS_SYSTEM "Linux"
+#endif
+#define BZ_STATS_AGENT "Mozilla/5.0 (" BZ_STATS_SYSTEM ") OpenWorkWork"
+
+/* What both requests of stats_post start with, up to the page: "launcher" or "game". The version is the page's title
+ * for Umami's filters: a page view has no data, so filtering the Overview by the events' version finds nobody. */
+#define BZ_STATS_BODY "{\"type\":\"event\",\"payload\":{\"website\":\"" BZ_STATS_SITE "\"," \
+                      "\"hostname\":\"open-work-work\",\"title\":\"Open Work Work " BZ_VERSION "\",\"url\":\"/%s\""
+
 static cstring_t const stats_names[] = {
     [STATS_LAUNCHER] = "launcher-open",
     [STATS_PLAY] = "play-start",
@@ -64,14 +82,14 @@ bool CL_StatisticsSave(bool allow) {
 
 static bool stats_allowed(cstring_t url) { return !strcmp(url, BZ_STATS_URL); }
 
-static void stats_send(statsEvent_t event) {
+/* One request, if sharing is still on: the event called name, or without a name a view of the page. */
+static void stats_post(cstring_t page, cstring_t name) {
     char body[512], err[256];
-    httpRequest_t req = { .allowed = stats_allowed, .json = body, .cancel = &stats.stop,
+    httpRequest_t req = { .allowed = stats_allowed, .json = body, .agent = BZ_STATS_AGENT, .cancel = &stats.stop,
                           .connect_s = 2, .stall_s = 2, .total_s = 4 };
-    int const len = snprintf(body, sizeof(body),
-        "{\"type\":\"event\",\"payload\":{\"website\":\"" BZ_STATS_SITE "\",\"hostname\":\"open-work-work\","
-        "\"url\":\"/%s\",\"name\":\"%s\",\"data\":{\"version\":\"" BZ_VERSION "\",\"platform\":\"%s\"}}}",
-        event <= STATS_EDITOR ? "launcher" : "game", stats_names[event], SDL_GetPlatform());
+    int const len = name ? snprintf(body, sizeof(body), BZ_STATS_BODY ",\"name\":\"%s\",\"data\":{\"version\":\""
+                                    BZ_VERSION "\",\"platform\":\"%s\"}}}", page, name, SDL_GetPlatform())
+                         : snprintf(body, sizeof(body), BZ_STATS_BODY "}}", page);
     if (len < 0 || (size_t)len >= sizeof(body)) {
         fprintf(stderr, "Statistics: dropped an oversized event\n");
         return;
@@ -79,6 +97,14 @@ static void stats_send(statsEvent_t event) {
     if (stats_read(stats.path) != STATS_ON) return;
     if (!HTTP_PostJSON(BZ_STATS_URL, &req, err) && !SDL_AtomicGet(&stats.stop))
         fprintf(stderr, "Statistics: %s\n", err);
+}
+
+/* Umami's Overview leaves out every visit without a page view, and a named event is none: it read 0 visitors while its
+ * Events tab filled. So a program that opens posts a view of its page, then the event with the version. */
+static void stats_send(statsEvent_t event) {
+    cstring_t const page = event <= STATS_EDITOR ? "launcher" : "game";
+    if (event == STATS_LAUNCHER || event == STATS_GAME) stats_post(page, NULL);
+    stats_post(page, stats_names[event]);
 }
 
 static int SDLCALL stats_worker(void *unused) {

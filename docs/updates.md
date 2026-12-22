@@ -262,6 +262,10 @@ reader, unpacks the same ZIP with each and compares their output. The original 0
   never finds a newer release, so the commands suite compiles `client/cl_update.c` and that test with `BZ_TESTS`
   (`games/warcraft-3/commands.mk`), and `CL_UpdateTestState` puts the updater where a release build's look leaves it.
   Its release names no file and its root has no `.oww-update`, so the real download fails at once and writes nothing.
+  `launcher.an_update_that_fails_at_once_says_so` lets the install thread finish before its starter goes on
+  (`tests/test_thread_first.h`). "Downloading" was once set after the thread's start and then hid its failure for good
+  ([#3284](https://github.com/saschb2b/open-work-work/issues/3284)), so `CL_UpdateStart` sets it before. A launcher test
+  that times out prints its stage and the updater's state.
 
 **End to end with a local feed.** `OWW_UPDATE_FEED=<folder>` reads `update.json` and the release file from a
 folder instead of GitHub (and lets a `com_frame_limit` run look). This plays a whole update without a release:

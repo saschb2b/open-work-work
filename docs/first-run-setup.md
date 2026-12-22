@@ -141,31 +141,9 @@ merges by line: a program writes the settings it changed itself and keeps what t
 | Usage statistics | `<home>/statistics` | Off until the player selects **Allow**. Opens the explanation again. |
 | Share files on my network | `cl_share` | Off (`0`). On: the player's other computers can [copy the game files](launcher-lan-share.md) from this one, each after a prompt here |
 
-**Usage statistics** follow the same first-launch and Settings flow as CyberWorld Endless. **No thanks** has
-initial focus. Escape or controller B declines the first time and cancels a settings change later. Closing the
-window leaves an unanswered question for the next launcher visit. Direct starts skip the question and respect
-the saved answer. Use `-launcher` to change it. Update checks and online map requests have separate controls.
-
-Only the launcher writes the answer. The file beside `config.cfg` must contain exactly one byte, `1` for yes or
-`0` for no. Missing, unreadable and malformed files give no permission. Keeping it outside the cvars prevents a
-running game's configuration write from restoring stale permission. Both processes check before queuing and
-the worker checks again before sending. A request already in flight may finish. No queue survives exit.
-
-`client/cl_statistics.c` sends [Umami custom events](https://docs.umami.is/docs/api/sending-stats) to
-`https://umami.saschb2b.com/api/send` over HTTPS without redirects. In Umami, filter Events by the fixed
-hostname `open-work-work`. Event data contains only `version` and `platform`. The service receives the connection
-IP and user agent. The client supplies no player identifier, chat, map name, path, save or replay contents.
-
-| URL | Event | Counted when |
-|---|---|---|
-| `/launcher` | `launcher-open` | Launcher opens with permission or the player allows sharing at the initial prompt |
-| `/launcher` | `play-start`, `editor-start` | The launcher successfully starts the corresponding process |
-| `/game` | `game-open` | The game client finishes initialization, including a direct start |
-| `/game` | `local-session`, `remote-session`, `replay-start` | First active snapshot. Local includes a multiplayer host. Remote counts joining a host. Replay takes precedence over connection type. |
-
-Run `python3 tools/oww.py test commands 'launcher.statistics*'` to exercise the modal and capture requests
-without sending them. `python3 tools/oww.py test core 'replay_playback.*'` checks that playing many snapshots
-counts a single start.
+**Usage statistics** stay off until the player allows them. The launcher asks once, with **No thanks** focused, and
+the row opens the question again. [Usage statistics](usage-statistics.md) has the consent file, what is sent and where
+to read it in Umami.
 
 The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
 sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).

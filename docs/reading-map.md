@@ -411,3 +411,4 @@ Search this index by topic. [AGENTS.md](https://github.com/saschb2b/open-work-wo
 | `CS_SKY`, WC3 `SetSkyModel`, camera-relative sky models, sequence-0 animation, cross-game producer gaps | [docs/architecture/skybox-and-cs-sky.md](architecture/skybox-and-cs-sky.md) |
 | The launcher every start shows (install, edition, Play, Update, What's New, Settings, Editor) and its install chooser: finding the player's Warcraft III files, folder picker, test hooks | [first-run-setup.md](first-run-setup.md) |
 | Copying the game files from another launcher on the local network: `cl_share*`, port 27912, search, consent prompt, transfer, what is copied and checked | [launcher-lan-share.md](launcher-lan-share.md) |
+| Usage statistics to Umami (`client/cl_statistics.c`): consent file, page views and events, why the Overview read 0 visitors, the User-Agent and Umami's bot filter, testing without live traffic | [usage-statistics.md](usage-statistics.md) |
