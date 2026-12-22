@@ -110,8 +110,10 @@ uint32_t G_WriteClientDatagram(edict_t *ent, uint8_t *data, uint32_t size) {
     base = sizeof(wire_count) + weather_count * sizeof(wc3WeatherEffect_t);
     lightning_need = lightning_header_size + lightning_count * sizeof(lightningEffect_t);
     mask_min = 0;
+    /* The mask's header and one packed row, a byte that tells how and a bit for each cell (G_BlightPackRows). Without
+     * that byte a row of blight in patches found no room when the rest took all but this. */
     if (G_BlightDatagramPending(ent) && level.blight.width)
-        mask_min = sizeof(terrainMaskChunk_t) + (level.blight.width + 7) / 8;
+        mask_min = sizeof(terrainMaskChunk_t) + 1 + (level.blight.width + 7) / 8;
     /* Wire order is weather, lightning, tints, peers, terrain mask. The lightning
      * and terrain decisions do not depend on the tint count. */
     emit_lightning = lightning_count && base + lightning_need <= size;

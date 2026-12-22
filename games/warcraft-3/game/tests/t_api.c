@@ -4166,7 +4166,7 @@ TEST(wc3_api, tint_datagram_reserves_pending_blight_mask_before_staging) {
     unit->s.player = 0;
     G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET, true);
     unit->vertex_color = MAKE(color32_t, 40, 60, 80, 200);
-    minimum_mask = sizeof(terrainMaskChunk_t) + (level.blight.width + 7) / 8;
+    minimum_mask = sizeof(terrainMaskChunk_t) + 1 + (level.blight.width + 7) / 8; /* a row and how it is packed */
     just_short = sizeof(header) + sizeof(count) + sizeof(number) + sizeof(color) + minimum_mask - 1;
     T_ASSERT(just_short + 1 <= sizeof(data));
 
