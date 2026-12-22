@@ -13,6 +13,7 @@
 #include "units/hero_death.h"
 #include "units/hero_level.h"
 #include "units/hero_morph.h"
+#include "units/income.h"
 #include "units/moving_building.h"
 #include "units/point_order.h"
 #include "units/script_order.h"
@@ -311,55 +312,51 @@ static int32_t G_RollBounty(int32_t base, int32_t dice, int32_t sides) {
     return (int32_t)MIN(amount, INT32_MAX / 100);
 }
 
-/* Exposed for combat regression coverage. The real death hook calls this
- * once, guarded by unit_die()'s SVF_DEADMONSTER early exit. */
-void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
-    gameClient_t *victim_owner, *recipient;
-    uint32_t killer_player;
-    int32_t gold, lumber;
+/* Rolls the bounty that `victim` pays `killer`, before upkeep. False, with `gold` and `lumber` as they were, if none. */
+bool G_KillBounty(edict_t const *victim, edict_t const *killer, int32_t *gold, int32_t *lumber) {
+    gameClient_t const *victim_owner, *recipient;
 
     if (!victim || !killer || killer == victim || !victim->data.UnitBalance ||
         killer->s.player >= MAX_PLAYERS || victim->s.player >= MAX_PLAYERS ||
         killer->s.player == victim->s.player ||
-        (victim->aiflags & AI_ILLUSION)) return;
-    if (G_PlayerTreatsPlayerAsAlly(killer->s.player, victim->s.player)) return;
+        (victim->aiflags & AI_ILLUSION)) return false;
+    if (G_PlayerTreatsPlayerAsAlly(killer->s.player, victim->s.player)) return false;
 
     victim_owner = G_GetPlayerClientByNumber(victim->s.player);
-    killer_player = killer->s.player;
-    recipient = G_GetPlayerClientByNumber(killer_player);
+    recipient = G_GetPlayerClientByNumber(killer->s.player);
     if (!victim_owner || !recipient || victim_owner->ps.number != victim->s.player ||
-        recipient->ps.number != killer_player ||
-        !victim_owner->ps.stats[PLAYERSTATE_GIVES_BOUNTY]) return;
+        recipient->ps.number != killer->s.player ||
+        !victim_owner->ps.stats[PLAYERSTATE_GIVES_BOUNTY]) return false;
     if (victim->runtime.flags & UNIT_BALANCE_RESTATED) {
         /* A map script restated this unit's bounty (Reforged unit fields). */
-        gold = G_RollBounty(victim->runtime.bounty[0].base, victim->runtime.bounty[0].dice, victim->runtime.bounty[0].sides);
-        lumber = G_RollBounty(victim->runtime.bounty[1].base, victim->runtime.bounty[1].dice, victim->runtime.bounty[1].sides);
+        *gold = G_RollBounty(victim->runtime.bounty[0].base, victim->runtime.bounty[0].dice, victim->runtime.bounty[0].sides);
+        *lumber = G_RollBounty(victim->runtime.bounty[1].base, victim->runtime.bounty[1].dice, victim->runtime.bounty[1].sides);
     } else {
         UnitBalance_t const *bal = victim->data.UnitBalance;
-        gold = G_RollBounty(bal->goldBountyBase, bal->goldBountyDice, bal->goldBountySides);
-        lumber = G_RollBounty(bal->lumberBountyBase, bal->lumberBountyDice, bal->lumberBountySides);
+        *gold = G_RollBounty(bal->goldBountyBase, bal->goldBountyDice, bal->goldBountySides);
+        *lumber = G_RollBounty(bal->lumberBountyBase, bal->lumberBountyDice, bal->lumberBountySides);
     }
+    return true;
+}
 
-    /* Retail upkeep only taxes gold returned from mines. A kill bounty is a
-     * direct resource change like Bundle of Gold, so credit the rolled amount
-     * in full and clamp it only to the resource cap (RESOURCE_MAX); it used to pass
-     * through G_ApplyResourceIncome and lose up to 60% under High Upkeep. */
-    gold = MIN(gold, RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD]);
-    lumber = MIN(lumber, RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]);
-    if (gold > 0) {
-        recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += gold;
-        G_BountyGainEvent(victim, killer_player, PLAYERSTATE_RESOURCE_GOLD, gold);
-    }
-    if (lumber > 0) {
-        recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += lumber;
-        G_BountyGainEvent(victim, killer_player, PLAYERSTATE_RESOURCE_LUMBER, lumber);
-    }
+/* Exposed for combat regression coverage. The real death hook calls this
+ * once, guarded by unit_die()'s SVF_DEADMONSTER early exit. */
+void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
+    int32_t gold, lumber;
+
+    if (!G_KillBounty(victim, killer, &gold, &lumber)) return;
     /* Presentation-only coin model, visible only to the beneficiary. 1.29.2 plays it once for any payout, a lumber
      * one too (#2903, bounty-effect.j); only gold spawned it. */
     edict_t *effect = gold <= 0 && lumber <= 0 ? NULL :
         G_SpawnModelEffect("UI\\Feedback\\GoldCredit\\GoldCredit.mdl", &victim->s.origin2, NULL, NULL, true);
+    /* #2139: upkeep taxes a bounty in 1.29.2 (60 gold paid 42 at Low and 24 at High Upkeep, upkeep-gains.j), but no
+     * counter of gathered gold moves and the text still says "+60" (input-gain-text.j). Ours paid it in full. */
+    G_CreditTaxedGain(G_GetPlayerByNumber(killer->s.player), PLAYERSTATE_RESOURCE_GOLD, gold);
+    G_CreditTaxedGain(G_GetPlayerByNumber(killer->s.player), PLAYERSTATE_RESOURCE_LUMBER, lumber);
+    G_BountyGainEvent(victim, killer->s.player, PLAYERSTATE_RESOURCE_GOLD, gold);
+    G_BountyGainEvent(victim, killer->s.player, PLAYERSTATE_RESOURCE_LUMBER, lumber);
     if (effect) {
-        effect->s.player = killer_player;
+        effect->s.player = killer->s.player;
         effect->svflags |= SVF_OWNER_ONLY;
     }
 }

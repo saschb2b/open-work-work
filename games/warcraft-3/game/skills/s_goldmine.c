@@ -4,6 +4,7 @@
 #include "script/handle_ids.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 #include "units/death_timing.h"
+#include "units/income.h"
 
 extern float HARVEST_GOLD_CAPACITY;
 

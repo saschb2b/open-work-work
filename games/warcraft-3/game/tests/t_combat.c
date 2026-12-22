@@ -1899,9 +1899,9 @@ TEST(wc3_combat, bounty_requires_victim_flag_and_enemy_killer) {
     T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 109);
 }
 
-/* Retail upkeep taxes only gold returned from mines; a kill bounty is credited
- * in full, the same way Bundle of Gold / Lumber pickups bypass the tax. */
-TEST(wc3_combat, bounty_clamps_to_resource_cap_and_bypasses_upkeep) {
+/* 1.29.2's upkeep taxes a kill bounty like mined gold (#2139, upkeep-gains.j); a Bundle of Lumber or Gold Coins come in
+ * in full. This test held that a bounty did too. */
+TEST(wc3_combat, bounty_pays_upkeep_and_clamps_to_resource_cap) {
     static UnitBalance_t const bounty = { .goldBountyBase = 10, .lumberBountyBase = 5, .maxHealth = 100.0f };
     edict_t *killer, *victim;
     gameClient_t *receiver = game.clients, *owner = game.clients + 1;
@@ -1913,16 +1913,16 @@ TEST(wc3_combat, bounty_clamps_to_resource_cap_and_bypasses_upkeep) {
     victim->data.UnitBalance = &bounty;
     receiver->ps.number = 0; owner->ps.number = 1;
     owner->ps.stats[PLAYERSTATE_GIVES_BOUNTY] = 1;
-    receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9999992; /* 7 short of retail's cap: a 10-gold bounty clamps */
+    receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9999995; /* 4 short of retail's cap: 7 of 10 gold clamps */
     receiver->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 70;
     receiver->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 40;
     G_AwardKillBounty(victim, killer);
     T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 9999999);
-    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 5);
+    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 2);
     receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 100;
     G_AwardKillBounty(victim, killer);
-    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 110);
-    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 10);
+    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 107);
+    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 4);
 }
 
 TEST(wc3_combat, grant_kill_xp_applies_receiving_player_handicap) {

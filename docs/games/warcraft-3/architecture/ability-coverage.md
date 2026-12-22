@@ -57,8 +57,8 @@ The unit's active `Asal`-family alias determines its `DataA` salvage ratio
 ability additions/removals are respected. Stock `Asal` is gated by researched
 `Ropg` when the unit's Upgrades Used list contains `Ropg`. Direct custom
 aliases without the stock dependency work immediately. Income is awarded via
-`G_CreditResourceIncome` for the owning player, including ordinary upkeep and
-score/HUD accounting. Per-structure, per-attacking-player fractional damage
+`G_CreditTaxedGain` for the owning player: less upkeep, and not counted as
+mined. Per-structure, per-attacking-player fractional damage
 and resource entitlements reside in the optional Pillage component and survive
 save/load; component ID 29 and save version 117 are reserved for this contract.
 Invalid DataB (non-positive/nonfinite) disables payment instead of hanging.

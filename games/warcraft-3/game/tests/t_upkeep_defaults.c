@@ -3,7 +3,7 @@
  * UpkeepGoldTax or UpkeepLumberTax, so these tests run the constants' initialisation against a Misc cache without
  * them (the retail case) and against one that sets them (a map's war3mapMisc.txt). */
 #include "test.h"
-#include "../g_local.h"
+#include "units/income.h"
 
 static cstring_t upkeep_roc_cvar(cstring_t name, cstring_t fallback) { return !strcmp(name, "fs_expansion") ? "0" : fallback; }
 static cstring_t upkeep_tft_cvar(cstring_t name, cstring_t fallback) { return !strcmp(name, "fs_expansion") ? "1" : fallback; }
@@ -31,7 +31,7 @@ static int32_t upkeep_income_at(int32_t food, uint32_t resource) {
 
     client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = (uint32_t)food;
     G_RecomputePlayerUpkeep(client);
-    return G_ApplyResourceIncome(&client->ps, resource, 10);
+    return G_CreditResourceIncome(&client->ps, NULL, resource, 10);
 }
 
 /* The Frozen Throne: a 100 food limit, Low Upkeep from 51 food (70% gold) and High Upkeep from 81 (40% gold). */

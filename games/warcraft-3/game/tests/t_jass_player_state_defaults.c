@@ -1,5 +1,9 @@
 #ifdef BZ_TESTS
 #include "t_utils.h"
+#include "units/income.h"
+
+/* What a player keeps of ten that come in. */
+static int32_t psd_kept(uint32_t resource) { return G_CreditTaxedGain(&game.clients[0].ps, resource, 10); }
 
 /* Use map initialization because a fixture's zeroed client bypasses the state defaults. */
 TEST(wc3_jass_player_state_defaults, starts_neutral_and_placed_and_records_actual_results) {
@@ -59,7 +63,6 @@ TEST(wc3_jass_player_state_defaults, starts_placed_after_config_seats_a_computer
 
 /* The script sees the percent removed while the economy credits the percent kept. */
 TEST(wc3_jass_player_state_defaults, upkeep_reports_the_tax_and_keeps_computed_income) {
-    gameClient_t *client = game.clients;
     setup_test_world();
     G_InitMapPlayer(g_edicts, level.mapinfo, 0);
     T_ASSERT(run_test_jass(
@@ -87,20 +90,19 @@ TEST(wc3_jass_player_state_defaults, upkeep_reports_the_tax_and_keeps_computed_i
         "  call SetPlayerState(p, food, 80)\n"
         "  call CheckRates(30, 0)\n"
         "endfunction\n"));
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_GOLD, 10), 7);
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, 10), 10);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_GOLD), 7);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_LUMBER), 10);
     jass_callbyname(level.vm, "HighUpkeep", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_GOLD, 10), 4);
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, 10), 10);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_GOLD), 4);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_LUMBER), 10);
     jass_callbyname(level.vm, "ResetRates", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_GOLD, 10), 10);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_GOLD), 10);
 }
 
 /* Manual setters read back the tax and apply it until food used changes. */
 TEST(wc3_jass_player_state_defaults, manual_upkeep_rates_round_trip_and_apply_the_tax) {
-    gameClient_t *client = game.clients;
     setup_test_world();
     T_ASSERT(run_test_jass(
         "function ChangeFood takes nothing returns nothing\n"
@@ -118,12 +120,12 @@ TEST(wc3_jass_player_state_defaults, manual_upkeep_rates_round_trip_and_apply_th
         "  call BJassAssert(GetPlayerState(p, gold) == 70, \"manual gold tax survives food cap changes\")\n"
         "  call BJassAssert(GetPlayerState(p, lumber) == 60, \"manual lumber tax survives food cap changes\")\n"
         "endfunction\n"));
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_GOLD, 10), 3);
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, 10), 4);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_GOLD), 3);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_LUMBER), 4);
     jass_callbyname(level.vm, "ChangeFood", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_GOLD, 10), 7);
-    T_EQ(G_ApplyResourceIncome(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, 10), 10);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_GOLD), 7);
+    T_EQ(psd_kept(PLAYERSTATE_RESOURCE_LUMBER), 10);
 }
 
 /* A tax-side subscription crosses once, with its income-side observation preserved across saves. */

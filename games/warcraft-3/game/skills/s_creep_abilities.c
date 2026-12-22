@@ -1,4 +1,5 @@
 #include "s_skills.h"
+#include "units/income.h"
 
 #define ID_MIND_ROT MAKEFOURCC('A','N','m','r')
 #define ID_LIQUID_FIRE MAKEFOURCC('A','l','i','q')
@@ -554,20 +555,20 @@ static bool pillage_allows_target(edict_t *attacker, edict_t *target, uint32_t a
 
 /* Convert double-precision fractional entitlements into integral transactions.
  * Payout is bounded so malicious custom data cannot overflow the player state. */
-static void pillage_credit(edict_t *target, player_t *player, uint32_t resource, double *remainder,
-                           double gained) {
+static void pillage_credit(player_t *player, uint32_t resource, double *remainder, double gained) {
     int32_t whole;
     if (!isfinite(gained) || gained <= 0.0) return;
     *remainder += gained;
     if (!isfinite(*remainder)) { *remainder = 0.0; return; }
     if (*remainder < 1.0) return;
-    /* G_CreditResourceIncome adds a signed player stat. Do not overflow the
+    /* G_CreditTaxedGain adds a signed player stat. Do not overflow the
      * resource counter when a map authors extreme building costs/ratios. */
     whole = (int32_t)MIN(floor(*remainder + 1e-9),
                          (double)MAX(0, INT32_MAX - MAX(0, player->stats[resource])));
     if (whole <= 0) return;
     *remainder -= whole;
-    G_CreditResourceIncome(player, target, resource, whole);
+    /* #2139: not mined gold (upkeep-gains.j), and 1.29.2 shows no "+N" for it (input-gain-text.j). Ours did both. */
+    G_CreditTaxedGain(player, resource, whole);
 }
 
 void S_PillageOnAttackDamage(edict_t *attacker, edict_t *target, float health_removed) {
@@ -605,11 +606,9 @@ void S_PillageOnAttackDamage(edict_t *attacker, edict_t *target, float health_re
     ledger->damage_remainder[owner] = hp - completed * step;
     hp = completed * step / (double)target->health.max_value;
     if (building->goldCost > 0)
-        pillage_credit(target, &client->ps, PLAYERSTATE_RESOURCE_GOLD,
-                       &ledger->gold_remainder[owner], building->goldCost * ratio * hp);
+        pillage_credit(&client->ps, PLAYERSTATE_RESOURCE_GOLD, &ledger->gold_remainder[owner], building->goldCost * ratio * hp);
     if (building->lumberCost > 0)
-        pillage_credit(target, &client->ps, PLAYERSTATE_RESOURCE_LUMBER,
-                       &ledger->lumber_remainder[owner], building->lumberCost * ratio * hp);
+        pillage_credit(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, &ledger->lumber_remainder[owner], building->lumberCost * ratio * hp);
 }
 
 BZ_ABILITY_PROC(CAbilitySalvage) { return CAbilityPassive(ent, msg, call); }

@@ -337,6 +337,17 @@ class RetailRunTest(unittest.TestCase):
             self.assertTrue(gone(pid), f"{pid} outlived the run")
         self.assertEqual(list(oww_retail.RUNS.glob("*.json")), [], "a record stayed")
 
+    def test_a_menu_run_starts_one_game_at_the_main_menu_with_the_map_in_its_list(self):
+        os.environ["FAKE_RESULT"] = "probe.txt"
+        ok, text = oww_retail.run(str(self.map), "probe.txt", timeout=30, prefix=str(self.prefix), menu=True)
+        self.assertTrue(ok, text)
+        self.assertNotIn("-loadfile", (self.prefix / "argv").read_text())
+        maps = self.prefix / "drive_c" / "users" / "steamuser" / "Documents" / "Warcraft III" / "Maps" / "Download"
+        self.assertTrue((maps / self.map.name).exists(), "the map is not in the Custom Game list")
+        self.assertEqual(self.ns_lines(), [], "one game needs no namespace")
+        self.assertFalse(self.guest.exists(), "a menu run has no guest")
+        self.assertTrue(oww_retail.run("", timeout=1, prefix=str(self.prefix), menu=True)[0], "the menu needs no map")
+
     def test_killed_lan_tool_takes_its_namespaces_and_xvfbs(self):
         tool = subprocess.Popen([sys.executable, "-c", TOOL, str(TOOLS), str(oww_retail.RETAIL), str(self.map),
                                  str(self.prefix), "lan"])

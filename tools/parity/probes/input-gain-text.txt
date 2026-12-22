@@ -1,0 +1,13 @@
+# The script of input-gain-text.j at 1024x768: the "+N" of each gain, more than one picture where its time varies.
+wait 2
+move 500 150
+console s1; wait 3.5; shot t1
+wait 3; console s2; wait 3.5; shot t2
+wait 3; console s3; wait 3.5; shot t3
+wait 3; console s4; wait 4; shot t4a; wait 1; shot t4b
+wait 3; console s5; wait 3; shot t5a; wait 1; shot t5b
+wait 3; console s6; wait 6; shot t6a; wait 2; shot t6b; wait 2; shot t6c
+console s7; wait 4; shot t7a; wait 1; shot t7b; wait 1; shot t7c; wait 1; shot t7d
+console s8; wait 5; shot t8a; wait 1; shot t8b; wait 1; shot t8c; wait 1; shot t8d; wait 1; shot t8e; wait 1; shot t8f
+console s9; wait 5; shot t9a; wait 1; shot t9b; wait 1; shot t9c; wait 1; shot t9d; wait 1; shot t9e; wait 1; shot t9f
+console s10; wait 3; shot t10a; wait 0.5; shot t10b; wait 0.5; shot t10c; wait 0.5; shot t10d; wait 0.5; shot t10e

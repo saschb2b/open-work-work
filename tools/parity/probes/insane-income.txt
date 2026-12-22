@@ -1,0 +1,12 @@
+# The script of insane-income.j for 1.29.2 at 1024x768, from the main menu: Single Player, Custom Game, the map in the
+# Download folder, then the second slot Computer (Easy), the third Computer (Normal) and the fourth Computer (Insane).
+wait 25; key s
+wait 4; key g
+wait 5; click 300 53; wait 1; key return
+wait 2; click 300 79; wait 2
+click 165 290; wait 1; click 120 363; wait 1
+click 165 322; wait 1; click 120 412; wait 1
+click 165 354; wait 1; click 120 462; wait 1; shot slots
+click 883 632
+wait 60; shot game
+wait 300
