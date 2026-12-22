@@ -6,7 +6,6 @@
 #include "hud/command_card_refresh.h"
 #include "units/ability_ranks.h"
 #include "units/bare_order.h"
-#include "units/construction_finish.h"
 #include "units/stock.h"
 #include "g_minimap_markers.h"
 #include "g_tournament.h"
@@ -14,6 +13,7 @@
 #include "player/click_target.h"
 #include "player/widget_selection.h"
 #include "player/script_selection.h"
+#include "player/selectable.h"
 #include "skills/rally_click.h"
 #include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
@@ -412,7 +412,7 @@ bool G_IsEntitySelected(gameClient_t *client, edict_t *ent) {
     return client && ent && ent->inuse && (ent->selected & G_ClientViewBit(client)) && !M_IsDead(ent) &&
         !(ent->s.flags & EF_NOT_SELECTABLE) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
         (!(ent->s.renderfx & RF_HIDDEN) ||
-         (G_UnitIsBuildingInside(ent) && G_UnitCanControl(client, ent)) ||
+         G_SelectionLastsInside(ent) ||
          (S_UnitUsesInvisibilityRenderFlag(ent) &&
           !S_UnitIsInvisibleToPlayer(ent, client->ps.number)));
 }
@@ -442,27 +442,6 @@ selectionRelation_t G_SelectionRelation(uint32_t viewer, edict_t const *ent) {
         return SELECT_RELATION_FRIEND;
     }
     return SELECT_RELATION_NEUTRAL;
-}
-
-bool G_UnitCanBeSelected(gameClient_t *client, edict_t const *ent) {
-    if (!client || !ent || !ent->inuse || !(ent->svflags & SVF_MONSTER)) {
-        return false;
-    }
-    if ((ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
-        !G_UnitIsWorldActive(ent) ||
-        (ent->s.flags & EF_NOT_SELECTABLE)) {
-        return false;
-    }
-    /* Fix (#2768): Orc Peons and non-Ancient Night Elf Wisps stay selected while hidden inside
-     * construction in 1.29.2; deselecting them triggered G_SyncClientSelection -> Get_Commands_f
-     * and exited Shift build placement mode. Consuming Ancients still deselect their Wisp. */
-    if ((ent->s.renderfx & RF_HIDDEN) &&
-        !(G_UnitIsBuildingInside(ent) && G_UnitCanControl(client, ent)) &&
-        (!S_UnitUsesInvisibilityRenderFlag(ent) ||
-         S_UnitIsInvisibleToPlayer(ent, client->ps.number))) {
-        return false;
-    }
-    return G_FowPlayerCanHoverEntity(client->ps.number, ent);
 }
 
 /* Test the grant independently of a unit so a resource change can exclude unrelated viewers before selection. */
@@ -529,17 +508,18 @@ void G_UpdateClientSelections(void) {
          * clear stale selection bits after visibility/selectability changes. */
         uint32_t count = 0;
         uint32_t const limit = G_SelectionLimit();
-        edict_t *widget = NULL;
+        edict_t *widget = NULL, *gone = NULL;
         FILTER_EDICTS(ent, ent->selected & bit) {
             if (G_IsItem(ent) || G_IsDestructable(ent)) {
                 widget = ent; /* a view has one at most */
-            } else if (!G_UnitCanBeSelected(client, ent)) {
-                G_DeselectEntity(client, ent);
+            } else if (!G_UnitStaysSelected(client, ent)) {
+                G_DeselectEntity(client, gone = ent);
                 changed = true;
             } else {
                 count++;
             }
         }
+        if (gone && !count && !widget) G_SelectHolderOf(client, gone);
         /* An item goes when it is picked up or dies, a barrel when it breaks, and both when a script selects a unit. */
         if (widget && (count || !G_WidgetCanBeSelected(client, widget))) {
             G_DeselectEntity(client, widget);

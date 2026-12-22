@@ -1,0 +1,26 @@
+# The script of input-mine-select.j at 1024x768: the panel and the card while a unit is inside, and orders it gets there.
+wait 2
+move 500 150; console s1; wait 1.0; shot 01-inside; wait 0.4; shot 01-late; wait 3; shot 01-out
+console s2; wait 1.0; shot 02-inside; wait 0.4; shot 02-late; wait 3; shot 02-out
+console s3; wait 1.2; rclick 620 480; wait 0.4; shot 03-clicked; wait 3; shot 03-out
+move 500 150; console s4; wait 1.2; key s; wait 0.3; shot 04-stopped; wait 3; shot 04-out
+console s5; wait 1; key ctrl+1; wait 0.5; console go; wait 1.2; key 1; wait 0.3; shot 05-group; wait 3; shot 05-out; key 1; wait 0.5; shot 05-again
+console s6; wait 4; shot 06-wisp; wait 2
+console s7; wait 4; shot 07-zeppelin; wait 1
+console s8; wait 4; shot 08-burrow; wait 1
+console s9; wait 4; shot 09-builds; wait 1
+console s10; wait 4; shot 10-acolyte; wait 1
+console s11; wait 1.2; hold shift; rclick 620 480; release shift; wait 0.4; shot 11-queued; wait 4; shot 11-out
+move 500 150; console s12; wait 4; shot 12-one-of-two; wait 1
+console s13; wait 4; shot 13-both; wait 1
+console s14; wait 4; shot 14-ally; wait 1
+console s15; wait 4; shot 15-unselected; wait 1
+console s16; wait 1; key ctrl+1; wait 0.5; console go; wait 4; key 1; wait 0.3; shot 16-group; wait 1
+console s17; wait 1.2; shot 17-theirs; wait 2; shot 17-out
+console s18; wait 1.2; hold ctrl; click 512 285; release ctrl; wait 0.3; shot 18-ctrl; wait 2
+move 500 150; console s19; wait 1.2; key s; wait 0.3; shot 19-stop; wait 4; shot 19-out
+console s20; wait 1.2; key h; wait 0.3; shot 20-hold; wait 4; shot 20-out
+console s21; wait 5.5; shot 21-plain; wait 1
+console s22; wait 3; shot 22-their-zeppelin; wait 1
+console s23; wait 4; shot 23-their-peon; wait 1
+console s24; wait 1.1; key b; key f; click 620 480; wait 0.2; shot 24-build; wait 3; shot 24-out; wait 3

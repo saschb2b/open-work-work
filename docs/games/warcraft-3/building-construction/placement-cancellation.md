@@ -50,9 +50,10 @@ remained held, and received a second Shift-click ~3.4 s later.
 
 - `G_UnitIsBuildingInside()` (`units/construction_finish.c`) identifies workers hidden inside non-consuming
   construction (Orc, non-Ancient Night Elf, Naga) without pre-existing script hiding.
-- `G_UnitCanBeSelected()` and `G_IsEntitySelected()` (`player/g_commands.c`) keep those workers selected for a
-  controlling player so `G_UpdateClientSelections()` does not deselect them and tear down placement mode, while
-  consuming Ancients still deselect their Wisp and exit placement mode.
+- `G_UnitStaysSelected()` (`player/selectable.c`) and `G_IsEntitySelected()` (`player/g_commands.c`) keep those workers
+  selected so `G_UpdateClientSelections()` does not deselect them and tear down placement mode, while consuming
+  Ancients still deselect their Wisp and exit placement mode. What else stays selected inside:
+  [Unit Selection And Control](../selection-and-control.md#inside-a-mine-or-a-transport).
 - `G_UnitHasActiveOrder()` (`units/m_unit.c`), `build_selected_worker()` and `G_IssueUnitBuildOrder()`
   (`skills/s_build.c`) treat inside-construction workers as actively busy so Shift-queued orders enqueue onto their
   order FIFO and unqueued orders cannot yank them out.

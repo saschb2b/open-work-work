@@ -8,7 +8,7 @@ Warcraft III selection is server-authoritative and keeps three decisions separat
 visible/selectable -> relationship presentation -> control authority
 ```
 
-`games/warcraft-3/game/player/g_commands.c` owns the shared policy:
+`games/warcraft-3/game/player/g_commands.c` and `games/warcraft-3/game/player/selectable.c` own the shared policy:
 
 - `G_UnitCanBeSelected(client, ent)` accepts a live `SVF_MONSTER` that is in use, not hidden, not `EF_NOT_SELECTABLE`, and actively visible through `G_FowPlayerCanHoverEntity`.
 - `G_SelectionRelation(viewer, ent)` returns friend, neutral, or enemy independently of command authority.
@@ -316,12 +316,35 @@ Selection acknowledgement voices are queued only for controllable selections. Or
 
 ## Selection Lifetime
 
-`G_UpdateClientSelections` runs immediately after `G_FowUpdate` each server frame. It scans the raw per-player selection bits (not `G_IsEntitySelected`, which intentionally hides already-invalid entities), removes any entry that no longer passes `G_UnitCanBeSelected`, then calls `G_SyncClientSelection()`. That helper mirrors the authoritative surviving entity list with `svc_set_selection` and refreshes portrait/info/inventory plus command presentation. The same helper is used after normal `select` filtering, server-driven Hero/idle-worker shortcuts, and immediate death removal, so the client-side current-selection cache cannot retain entities the server discarded.
+`G_UpdateClientSelections` runs immediately after `G_FowUpdate` each server frame. It scans the raw per-player selection bits (not `G_IsEntitySelected`, which intentionally hides already-invalid entities), removes any entry that no longer passes `G_UnitStaysSelected` (`games/warcraft-3/game/player/selectable.c`), then calls `G_SyncClientSelection()`. That helper mirrors the authoritative surviving entity list with `svc_set_selection` and refreshes portrait/info/inventory plus command presentation. The same helper is used after normal `select` filtering, server-driven Hero/idle-worker shortcuts, and immediate death removal, so the client-side current-selection cache cannot retain entities the server discarded.
 
 Consequences:
 
 - an enemy that leaves active vision stops being selected;
-- a hidden or newly unselectable unit has its stale selection bit removed.
+- a hidden or newly unselectable unit has its stale selection bit removed, except for the ones below.
+
+### Inside a mine or a transport
+
+Measured in 1.29.2 with `tools/parity/probes/input-mine-select.j`
+([#3314](https://github.com/saschb2b/open-work-work/issues/3314)):
+
+| A selected unit goes into | It | And then |
+|---|---|---|
+| a Gold Mine, whoever owns it | stays selected, with its panel and card | |
+| the building it builds (a Peon), whoever owns it | stays selected | |
+| an Entangled Gold Mine, an Orc Burrow or a Zeppelin of its player | leaves the selection | if it was the last one, the holder is selected |
+| another player's Zeppelin, looked at | leaves the selection | nothing is selected |
+
+- Neither the unit that boards nor the holder raises a selection event.
+- The key of a control group selects a builder inside its building, but no miner. Ctrl-click on a worker leaves out one
+  of its type that is in the mine.
+- A miner takes orders. It comes out with its gold and walks where a right-click sent it; after Stop or Hold Position
+  it stands there instead of going back to the hall.
+
+`G_UnitStaysSelected` and `G_IsEntitySelected` count a miner and a builder inside (`G_SelectionLastsInside`), and
+`G_UnitCanBeSelected`, which clicks, boxes and groups ask, leaves out the miner. `G_SelectHolderOf` selects the holder
+that took the last unit. Before, a miner left the selection for a second of every trip, so no order of its player
+reached it there, and a unit that boarded left nothing selected. Tests: `wc3_inside_selection.*`.
 
 Death has a stronger immediate path in `unit_die`: it snapshots which players had the unit selected, sets health to zero, clears all selection bits, sets `EF_NOT_SELECTABLE`, releases any held animation frame, and starts the death animation. After death/event bookkeeping it synchronizes every connected affected client. This is necessary because clearing the raw bit before `G_UpdateClientSelections()` means the later revalidation pass cannot discover which client lost membership. The info-panel cache also retains the last non-single selection count so a multiselect that shrinks but remains a multiselect is reserialized instead of leaving the corpse icon behind. The order entry points reject dead units as well, so a corpse cannot be picked or receive a new movement/order that would replace its death animation. `G_ReviveHero` clears `EF_NOT_SELECTABLE` when the persistent Hero edict is revived.
 
