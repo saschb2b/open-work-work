@@ -254,6 +254,10 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 322 (browser 182) adds `unitState_t.form_type` and `form_autocast`, the type a unit turned from last and the
+autocast it had on then ([each form keeps its own switch](form-autocast.md#each-form-keeps-its-own-switch), #3324).
+Regression: `wc3_form_autocast.a_save_keeps_the_other_forms_switch`.
+
 Version 321 (browser 181) keeps `buildwork_t.gold_wait` and `lumber_wait`, the seconds to a repair's next payment, where
 it kept what the repair owed ([payment](building-construction/repair-orders.md#payment), #3322).
 Regression: `wc3_repair_cost.a_save_keeps_the_time_to_the_next_payment`.

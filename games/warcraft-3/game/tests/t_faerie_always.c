@@ -18,7 +18,7 @@ static cstring_t faerie_always_tft(cstring_t key, cstring_t def) {
 /* The script orders an idle Footman targeted half a second after Enchanted Crows finishes (#2244). */
 static void faerie_always_case(bool crow, bool enabled) {
     cstring_t (*saved)(cstring_t, cstring_t) = gi.CvarString;
-    UnitAbilities_t abilities = { .abilList = crow ? "Afa2" : "Afae" };
+    UnitAbilities_t abilities = { .abilList = crow ? "Afa2" : "Afae", .defaultActiveAbility = FS_SLKKey("Afae") };
     UnitBalance_t balance = { .upgrades = "Reec", .healthRegenType = "none" };
     reset_entities();
     setup_test_world();
@@ -57,6 +57,7 @@ static void faerie_always_case(bool crow, bool enabled) {
         if (i == 15) {
             T_FEQ(unit->mana.value, 200, 0.001f);
             G_SetPlayerTechResearched(&game.clients[0], tech, 1);
+            if (!enabled) T_ASSERT(G_SetUnitAutocast(unit, code, false)); /* the research switches it on (#3296) */
         }
         level.time += FRAMETIME;
         level.framenum++;

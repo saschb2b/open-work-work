@@ -8,6 +8,7 @@ static int rfc_faerie_orders(edict_t *druid, uint32_t first) {
     return count;
 }
 
+/* Without Reec, which the crow's own Faerie Fire waits for (t_form_autocast.c has it researched). */
 TEST(wc3_raven_form_cast, faerie_fire_order_only_on_landing) {
     rfcFix_t fix;
     edict_t *druid = rfc_begin(&fix, 1);
@@ -17,6 +18,10 @@ TEST(wc3_raven_form_cast, faerie_fire_order_only_on_landing) {
         "C;X1;Y3;K\"edtm\"\nC;X2;K\"Afa2\"\nC;X3;K\"Arav,Afa2\"\nE\n");
     slkTestData_t *old = G_SetSLKRows("UnitAbilities", forms);
     T_ASSERT(G_TestPushAbilityConfig("[Afa2]\nOrderon=faeriefireon\n[Afae]\nOrderon=faeriefireon\n"));
+    /* The druid was made before these rows, without the Faerie Fire it takes off with. */
+    UnitAbilities_t const carried = { .abilList = "Arav,Afae", .defaultActiveAbility = MAKEFOURCC('A','f','a','e') };
+    druid->data.UnitAbilities = &carried;
+    T_ASSERT(G_SetUnitAutocast(druid, carried.defaultActiveAbility, true));
     uint32_t start = level.events.write;
     T_EQ(rfc_change_frame(druid, "ravenform", MAKEFOURCC('e','d','t','m')), 0u);
     T_EQ(rfc_faerie_orders(druid, start), 0);
