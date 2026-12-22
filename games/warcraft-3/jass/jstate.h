@@ -22,12 +22,14 @@ KNOWN_AS(jass_item_ref, jassItemRef_t);
 KNOWN_AS(jass_missing, jassmissing_t);
 KNOWN_AS(jass_chatstr, jassChatStr_t);
 KNOWN_AS(jass_filterframe, jassfilterframe_t);
+KNOWN_AS(jass_node, jassNode_t);
 
 struct jass_missing { jassmissing_t *next; char name[]; };
 struct jass_chatstr { jassChatStr_t *next; char text[]; };
 
 #define BZ_JASS_HASH_SIZE 4096 // buckets; keeps lookup chains near one entry; used for root globals/functions
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
+#define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player, as a condition true for all has them
 
 struct jass_var {
     jassType_t const *type;
@@ -109,6 +111,18 @@ struct jass_arraytable {
     uint32_t count, bits;
 };
 
+/* One table of a hashtable (jtable.c): what it holds by key, in chains. */
+typedef struct {
+    jassNode_t **slots; /* the chains, none before the first node */
+    uint16_t count;     /* chains, a power of two */
+    uint16_t load;      /* how full the chains were for the last nodes; too full doubles them */
+} jassTable_t;
+
+/* What the script saved in its hashtables, by the host's slot. The host says which slots are in use. */
+typedef struct {
+    ARRAY(jassTable_t, items);
+} jassTables_t;
+
 struct jass_dict {
     jassdict_t *next;
     jassdict_t *hash_next;
@@ -179,6 +193,7 @@ typedef struct {
     uint32_t id[BZ_JASS_LANE_OBJECT_IDS];
     uint32_t count; /* numbered by the first lane that ran */
     uint32_t next;  /* the next one this lane's run reuses */
+    bool kept;      /* the call changed what is kept per player (jtable.c), so every lane's change stands */
 } jassLaneIds_t;
 
 /* A code function the engine evaluates on its caller's state (jass_evaluatecode: a trigger condition, a unit or force
@@ -234,6 +249,7 @@ struct jass_s {
      * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
     jassVar_t *handle_ids;
     jassItemRef_t **items; /* root only, rebuilt by restoring light handles */
+    jassTables_t tables; /* root only: the contents of the script's hashtables, saved after handle_ids */
 };
 
 jassref_t *jass_lightref(jass_t *j, handle_t value, jassref_t ref);
@@ -251,6 +267,25 @@ void jass_free_coroutine(jasscoroutine_t *co);
 jassVar_t *jass_arrayfind(jassArrayTable_t const *table, uint32_t index);
 jassVar_t *jass_arrayensure(jassVar_t *array, uint32_t index);
 
+/* jtable.c: the hashtables' contents over a VM's life and its saves. jass.h has what the natives call. */
+void jass_freetables(jassTables_t *tables);
+bool jass_snapshot_writetables(jass_t *root, jassSnapshot_t *snapshot);
+bool jass_snapshot_readtables(jass_t *root, jassSnapshot_t *snapshot, jassTables_t *tables);
+
+/* jdo.c: values, types and players for the files beside it. */
+void jass_setnull(jassVar_t *var);
+void jass_assign(jass_t *j, jassVar_t *dest, jassVar_t const *src, bool lanewrite);
+jassVar_t *jass_stackvalue(jass_t *j, int index);
+uint32_t jass_pushvalue(jass_t *j, jassVar_t const *other);
+uint32_t jass_pushmask(jass_t *j, uint32_t mask);
+int32_t jass_currentlane(void);
+JASSTYPEID jass_getvarbasetype(jassVar_t const *var);
+jassType_t const *jass_findtype(jass_t const *j, cstring_t name);
+bool jass_handleended(jassVar_t const *var);
+bool jass_snapshot_io(jassSnapshot_t *snapshot, void *data, size_t size);
+bool jass_snapshot_writevar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t const *var);
+bool jass_snapshot_readvar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t *var);
+
 static inline bool jass_samenumber(jassNumber_t a, jassNumber_t b) { return a.id == b.id && a.life == b.life; }
 
 /* jnumber.c: what the VM holds of the numbers GetHandleId gives (jassNumbers_t, #2897). */
@@ -259,6 +294,7 @@ jassNumber_t jass_newnumber(jass_t *j, cstring_t type);
 void jass_holdnumber(jassVar_t const *var);
 void jass_dropnumber(jassVar_t const *var);
 void jass_countvar(jassVar_t const *var, bool hold);
+bool jass_objectgone(jassVar_t const *var); /* a hashtable gives null for it */
 void jass_holdanswer(jasscoroutine_t *co, uint32_t what, jassNumber_t number);
 void jass_inheritholds(jasscoroutine_t *co, jasscoroutine_t const *outer);
 void jass_endthread(jasscoroutine_t *co);

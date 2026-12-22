@@ -782,6 +782,14 @@ static bool G_EventIn(jass_t *j, eventRange_t r) {
 static uint32_t JassPushEventUnit(jass_t *j, bool own) {
     return jass_pushlighthandle(j, own ? jass_getcontext(j)->unit : NULL, "unit");
 }
+/* A widget is pushed as what it is, which decides what a hashtable entry of it loads as. */
+static uint32_t JassPushWidget(jass_t *j, edict_t *widget) {
+    cstring_t type = "widget";
+    if (G_IsItem(widget)) type = "item";
+    else if (G_IsDestructable(widget)) type = "destructable";
+    else if (widget && widget->unit_state) type = "unit";
+    return jass_pushlighthandle(j, widget, type);
+}
 uint32_t GetEnteringUnit(jass_t *j) {
     return JassPushEventUnit(j, jass_getcontext(j)->eventType == EVENT_GAME_ENTER_REGION);
 }
@@ -896,9 +904,7 @@ uint32_t GetOrderPointLoc(jass_t *j) {
     *location = jass_getcontext(j)->point;
     return 1;
 }
-uint32_t GetOrderTarget(jass_t *j) {
-    return jass_pushlighthandle(j, jass_getcontext(j)->source, "widget");
-}
+uint32_t GetOrderTarget(jass_t *j) { return JassPushWidget(j, jass_getcontext(j)->source); }
 uint32_t GetOrderTargetDestructable(jass_t *j) {
     edict_t *target = jass_getcontext(j)->source;
     return target && G_IsDestructable(target) ?

@@ -1363,11 +1363,9 @@ typedef struct {
                               // (probe texttag-length.j), but no script literal is longer than this
 #define MAX_MULTIBOARD_ITEMS 256 // views; MultiboardGetItem refcounted cell handles
 #define MAX_TEXTTAGS 100 // handles; retail-ish floating-text pool
-#define MAX_HASHTABLES 256 // handles; DotA uses many tables but not thousands; overflow logs to stderr
-#define MAX_HASHTABLE_ENTRIES 65536 // hard cap per table; grow from a small capacity
-#define MAX_HASHTABLE_TYPE 24 // chars; longest JASS handle type name + NUL for nested HT_HANDLE slots
+#define MAX_HASHTABLES 256 // handles; the most 1.29.2 has at once (hashtable-entries.j); one more logs to stderr
 #define HASHTABLE_HANDLE_ID_BASE 0x100000u // keep allocated GetHandleId values out of low edict range
-#define MAX_GAMECACHE_STRING 256 // chars; shared string cap for gamecache and hashtable string slots
+#define MAX_GAMECACHE_STRING 256 // chars; a string that a game cache stores, with its terminator
 #define WC3_LAYER_TIMERDIALOG LAYER_GAME_0
 #define WC3_LAYER_LEADERBOARD LAYER_GAME_1
 #define WC3_LAYER_MULTIBOARD LAYER_GAME_3 // custom multiboard / Team Resources; LAYER_GAME_2 belongs to WC3_LAYER_COMMAND_ERROR
@@ -1557,42 +1555,11 @@ struct gtexttag_s {
     char text[MAX_TEXTTAG_TEXT];
 };
 
-/* JASS hashtable value discriminator preserving typed handle/scalar semantics. */
-typedef enum {
-    HT_INTEGER = 1,
-    HT_REAL,
-    HT_BOOLEAN,
-    HT_STRING,
-    HT_HANDLE,
-} hashtableSlotType_t;
-
-/* One parent/child-key hashtable value with typed payload and linked storage. */
-typedef struct {
-    int32_t parent, child;
-    hashtableSlotType_t type;
-    bool string_null; /* HT_STRING only; an explicitly saved null still occupies the slot */
-    char handle_type[MAX_HASHTABLE_TYPE]; /* HT_HANDLE only; SaveUnitHandle vs SaveItemHandle */
-    /* HT_HANDLE only: G_JassHandleSerial of the value when it was saved (an edict's lifetime, 0 for other handles).
-     * Load*Handle pushes it with the pointer, so a removed unit's entry names the removed unit, not its slot's next
-     * occupant. Runtime only: the save writes such an entry as null and a load takes the restored edict's serial.
-     * `script_id` and `life` are the public number (jassNumber_t) the handle had then, which the entry holds. */
-    uint32_t serial, script_id, life;
-    union {
-        int32_t integer;
-        float real;
-        bool boolean;
-        handle_t handle;
-        char string[MAX_GAMECACHE_STRING];
-    } value;
-} hashtableEntry_t;
-
-/* JASS hashtable handle owning script key/value entries across trigger calls. */
+/* A JASS hashtable's handle. The script machine has its contents, by its place in level.hashtables (jass/jtable.c). */
 struct ghashtable_s {
     bool inuse;
-    bool retired; /* whole flush leaves the registry handle reserved */
+    uint32_t serial; /* tables this slot has had: the handle of a flushed one never reaches the next (handle_serial.c) */
     uint32_t script_id;
-    uint32_t num_entries, capacity; /* capacity is runtime only; entries pointer is not in the level schema */
-    hashtableEntry_t *entries;
 };
 
 /* Script quest requirement text/completion state retained by its owning quest. */
@@ -3302,7 +3269,7 @@ struct level_locals {
     struct { uint32_t seq, served, left; } paths;
     /* The game time (ms) of the timer expiry G_RunTimers is running, 0 outside one: an Attack order its callback gives
      * waits its ReactionDelay draw from that moment, not from the tick's end (s_attack.c, #1511). Not saved. */
-    uint32_t timer_at;
+    uint32_t timer_at, timer_early; /* rounded up, and by how many TIMER_TICKS_PER_MS ticks (G_TimerMoment) */
     uint64_t timer_order; /* current callback's start order, zero outside G_RunTimers, not saved */
     uint32_t framenum;
     uint32_t time;
@@ -3888,9 +3855,8 @@ void G_SetMineWorkers(edict_t *ent, bool on);
 void G_SetTextTagVisible(texttag_t *tag, player_t *player, bool visible);
 bool G_IsTextTagVisible(texttag_t const *tag, player_t const *player);
 hashtable_t *G_AllocHashtable(void);
-void G_ClearHashtableRegistry(void);
-bool G_HashtableIndex(hashtable_t const *table, uint32_t *index);
-bool G_HashtableReserve(hashtable_t *table, uint32_t need);
+bool G_HashtableIndex(hashtable_t const *table, uint32_t *index); /* false for one that was flushed whole */
+uint32_t G_HashtableSerial(hashtable_t const *table);
 void G_ClearSaveRegistries(void);
 bool G_GetSaveMap(cstring_t filename, string_t map, uint32_t map_size);
 bool G_GetSaveLobby(cstring_t filename, saveLobby_t *out);

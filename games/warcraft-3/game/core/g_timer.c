@@ -164,6 +164,11 @@ uint64_t G_TimerTicks(float seconds) { return (uint64_t)llroundf(MAX(0.0f, secon
 
 float G_TimerSeconds(uint64_t ticks) { return (float)((double)ticks / (1000.0 * TIMER_TICKS_PER_MS)); }
 
+/* The game time in ticks, to the one: a timer started 0.1 ms after another has the same level.timer_at. */
+uint64_t G_TimerMoment(void) {
+    return (uint64_t)(level.timer_at ? level.timer_at : level.time) * TIMER_TICKS_PER_MS - level.timer_early;
+}
+
 /* During its own expiry, a periodic timer reports the completed period even though it has re-armed (#1796).
  * A zero or negative period still counts down one scheduling tick. It reports no elapsed time before expiry. */
 float G_TimerElapsed(gtimer_t const *timer, bool own_expiry) {
@@ -305,6 +310,7 @@ void G_RunTimers(void) {
         if (!override) G_AdvanceDayClock(at / (1000.0 * TIMER_TICKS_PER_MS));
         left -= at;
         level.timer_at = level.time - (uint32_t)(left / TIMER_TICKS_PER_MS);
+        level.timer_early = (uint32_t)(left % TIMER_TICKS_PER_MS);
         if (dispatch) G_RunScriptTime(&scripts, script);
         else if (hit) S_RunFrameHit();
         else {
@@ -312,7 +318,7 @@ void G_RunTimers(void) {
             G_TimerExpire(timer);
         }
         level.timer_order = 0;
-        level.timer_at = 0;
+        level.timer_at = level.timer_early = 0;
     }
     G_AdvanceTimers(left, scripts.held);
     if (!override) G_AdvanceDayClock(left / (1000.0 * TIMER_TICKS_PER_MS));

@@ -313,9 +313,29 @@ TEST(wc3_handle_reuse, every_destroy_call_gives_up_its_own_count) {
 }
 
 /* handle-reuse-when.j "mixed": what one thread destroys comes back last first, but its units' numbers come free after
- * all others, and a removed carrier's items just before it. A unit in a group or an event is not held by them. */
+ * all others, and a removed carrier's items just before it. Later only are the events and conditions of its triggers
+ * (hashtable-ended.j "number of the"). A unit in a group or an event is not held by them. */
 TEST(wc3_handle_reuse, removed_units_come_free_after_everything_else) {
     static reuseCase_t const rows[] = {
+        { "triggers around units and points", "  trigger held = null\n",
+          "function Yes takes nothing returns boolean\n  return true\nendfunction\n"
+          "function EndTrigger takes boolean keep returns nothing\n"
+          "  local trigger x = CreateTrigger()\n  call Note(GetHandleId(x))\n"
+          "  call Note(GetHandleId(TriggerRegisterTimerEvent(x, 9.0, false)))\n"
+          "  call Note(GetHandleId(TriggerAddCondition(x, Condition(function Yes))))\n"
+          "  if keep then\n    set held = x\n  endif\n"
+          "  call DestroyTrigger(x)\n  set x = null\nendfunction\n"
+          "function EndPoint takes nothing returns nothing\n"
+          "  local location l = Location(0.0, 0.0)\n  call Note(GetHandleId(l))\n  call RemoveLocation(l)\n"
+          "  set l = null\nendfunction\n"
+          "function EndHero takes nothing returns nothing\n"
+          "  local unit u = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n  local item i = UnitAddItemById(u, 'ratf')\n"
+          "  call Note(GetHandleId(u))\n  call Note(GetHandleId(i))\n"
+          "  call RemoveUnit(u)\n  set u = null\n  set i = null\nendfunction\n",
+          "  call EndTrigger(false)\n  call EndPoint()\n"                               /* 1 2 3, 4 */
+          "  call EndHero()\n  call EndHero()\n"                                        /* 5 6, 7 8 */
+          "  call EndTrigger(true)\n  call EndPoint()\n", NULL,                         /* 9 10 11, 12 */
+          "step 11 10 3 2 7 8 5 6 12 4 1;" },
         { "unit between", NULL, NULL,
           "  local location a = Location(0.0, 0.0)\n  local unit u = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
           "  local group g = CreateGroup()\n"
@@ -339,8 +359,9 @@ TEST(wc3_handle_reuse, removed_units_come_free_after_everything_else) {
     HR_CASES(rows);
 }
 
-/* A hashtable entry counts like a variable. Its number is free at once when the entry goes and nothing else has it. A
- * flushed table's own number ("?") follows at the next step, as `ht` got it from its initializer and does not count. */
+/* A hashtable entry counts like a variable, also when it already loads as null (t_hashtable_entries.c). Its number is
+ * free at once when the entry goes and nothing else has it. A flushed table's own number ("?") follows at the next
+ * step, as `ht` got it from its initializer and does not count. */
 TEST(wc3_handle_reuse, a_hashtable_entry_holds_the_number) {
     static cstring_t const globals_text = "  hashtable ht = InitHashtable()\n";
     static cstring_t const make =
@@ -359,7 +380,7 @@ TEST(wc3_handle_reuse, a_hashtable_entry_holds_the_number) {
         { "a timer", globals_text, NULL,
           "  local timer x = CreateTimer()\n  call Note(GetHandleId(x))\n  call SaveTimerHandle(ht, 1, 1, x)\n"
           "  call DestroyTimer(x)\n  set x = null\n",
-          "  call BJassAssert(GetHandleId(LoadTimerHandle(ht, 1, 1)) == id[1], \"the entry still names the timer\")\n"
+          "  call BJassAssert(LoadTimerHandle(ht, 1, 1) == null, \"no entry gives a destroyed timer\")\n"
           "  call RemoveSavedHandle(ht, 1, 1)\n", "then 1;" },
     };
     HR_CASES(rows);
