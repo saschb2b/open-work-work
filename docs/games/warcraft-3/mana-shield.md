@@ -4,13 +4,15 @@
 
 `ANms` is TFT `CAbilityManaShield`, whose extracted parent is `AAsm`
 (`CAbilitySimpleSpell`). Creep `ACmf` is a `code=ANms` alias (stock DataA=2, not
-ANms L1's 1). Both rows share `mana_shield_orders`. It is a no-target toggle, not
-a passive. Activation adds the authored `BuffID` status and deactivation removes
-it. The stock TFT row uses `BNms`, and the stock immediate orders are
-`manashieldon` (`852589`) and `manashieldoff` (`852590`). Those orders are
-directional: issuing the on order twice must leave the shield on rather than
-toggle it off. `S_ManaShieldDamage` and `A_ORDER` resolve the owner's alias
-through `G_AbilityCode` so an `abilList` of `ACmf` is not ignored.
+ANms L1's 1). The order table binds both to `manashieldon` (`852589`) and
+`manashieldoff` (`852590`), as the profile of `ACmf` names only `manashield`,
+which has no id. It is a no-target toggle, not a passive. Activation adds the
+authored `BuffID` status, `BNms` in the stock TFT row, and deactivation removes
+it. The orders are directional and follow
+[every toggle's rule](ability-procedures.md#toggle-orders): in 1.29.2 the on
+order while the shield is on, or the off order while it is off, is refused.
+`S_ManaShieldDamage` resolves the owner's alias through `G_AbilityCode` so an
+`abilList` of `ACmf` is not ignored.
 
 The TFT `AbilityData.slk` row has three levels:
 

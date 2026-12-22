@@ -1,0 +1,6 @@
+# The script of input-destroyer-rise.j at 1024x768: the row of rising statues, one click for two, a move given meanwhile.
+wait 2
+move 500 150; console s1; wait 1; shot 01-rise; wait 1; shot 02-rise; wait 5; shot 03-risen
+console s2; wait 2; click 982 745; wait 4; shot 04-two-after
+move 500 150; console s3; wait 1; shot 05-move; wait 1; shot 06-move; wait 3; shot 07-moved
+wait 2

@@ -487,9 +487,8 @@ morph identity.
 
 `BZ_COMPAT_GUESS`: Blizzard does not document the `qty` interpretation directly; deriving it as a desired final target
 count comes from the surrounding stock `Conversions(desire, unitid)` helper and avoids over-converting when target-form
-units already exist. Open Work Work's generic `CAbilityMetamorphosis` path does not yet model Destroyer Form's retail
-gold/lumber/food delta, so that resource-cost parity remains separate ability work rather than special-cased AI-native
-accounting.
+units already exist. The spell takes [Destroyer Form's cost](obsidian-statue-destroyer.md#permanent-destroyer-form)
+itself, so the native accounts for none.
 
 ### Unit Merging
 

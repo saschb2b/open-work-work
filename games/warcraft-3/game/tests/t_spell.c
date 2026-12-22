@@ -6820,12 +6820,16 @@ TEST(wc3_spell, mana_shield_rank_ratios_absorb_damage_and_drain_authored_mana) {
 	T_ASSERT(unit_issueimmediateorder(caster, "manashieldoff"));
 	T_ASSERT(!S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
 	caster->mana.value = 100.0f;
+	T_ASSERT(!unit_issueimmediateorder(caster, "manashieldon")); /* its order is the cast, which waits its cooldown */
+	level.time += 10000;
 	T_ASSERT(unit_issueimmediateorder(caster, "manashieldon"));
+	T_FEQ(caster->mana.value, 75.0f, 0.001f);
 	T_ASSERT(S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
-	T_ASSERT(unit_issueimmediateorder(caster, "manashieldon"));
+	T_ASSERT(!unit_issueimmediateorder(caster, "manashieldon")); /* 1.29.2 refuses it while on (toggle-orders-twice.j) */
 	T_ASSERT(S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
 	T_ASSERT(unit_issueimmediateorder(caster, "manashieldoff"));
 	T_ASSERT(!S_UnitHasStatus(caster, MAKEFOURCC('B', 'N', 'm', 's')));
+	T_ASSERT(!unit_issueimmediateorder(caster, "manashieldoff"));
 	G_SetSLKRows("AbilityData", old);
 	free_slk_rows(rows);
 }

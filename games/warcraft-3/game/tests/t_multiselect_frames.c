@@ -76,4 +76,39 @@ TEST(wc3_multiselect_frames, authors_a_framed_classic_grid_and_keeps_compact_cel
     Stb_IniCacheFree(&theme);
     reset_entities();
 }
+
+/* A unit that changes its type in a group gets its new icon (#3323): the panel is sent again, once. */
+TEST(wc3_multiselect_frames, a_type_change_in_a_group_sends_its_icons_again) {
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    edict_t *player, *selected[2];
+    reset_entities();
+    setup_test_world();
+    player = G_GetPlayerEntityByNumber(0);
+    player->client->connected = true;
+    FOR_LOOP(i, 2) {
+        selected[i] = alloc_test_unit(FS_SLKKey("hfoo"), (float)i * 32, 0);
+        selected[i]->svflags |= SVF_MONSTER;
+        selected[i]->s.player = 0;
+        G_SelectEntity(player->client, selected[i]);
+    }
+    G_InitUnitOrders(selected[1]);
+    gi.Write = msf_capture;
+    G_RefreshInfoPanel(player);
+    T_EQ(msf_count, 2);
+    msf_count = 0;
+    G_RefreshInfoPanel(player);
+    T_EQ(msf_count, 0);
+
+    T_ASSERT(G_TransformUnitType(selected[1], FS_SLKKey("hpea")));
+    G_RefreshInfoPanel(player);
+    T_EQ(msf_count, 2);
+    T_EQ(msf_items[1].entity, selected[1]->s.number);
+    T_ASSERT(msf_items[0].flags & UI_MULTISELECT_ITEM_FOCUSED);
+    T_ASSERT(!(msf_items[1].flags & UI_MULTISELECT_ITEM_FOCUSED));
+    msf_count = 0;
+    G_RefreshInfoPanel(player);
+    T_EQ(msf_count, 0);
+    gi.Write = old_write;
+    reset_entities();
+}
 #endif

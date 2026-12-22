@@ -32,7 +32,11 @@
  * "breathoffrost": its profile names "breathoffire", which 1.29.2 refuses for it. The Rune of Shielding's spell (ANse)
  * is bound to "spellshieldaoe", its id: its profile names no Order (#3065, spell-order-targets.j). Dark Portal (ANdp)
  * is bound to "darkportal": its profile names no Order, and 1.29.2 cast it on that (#3154, summon-spots.j). Drop All
- * Corpses (Amed) is bound to "unloadallcorpses": its profile's "unloadcorpse" has no id (#3215, corpse-orders.j). A name
+ * Corpses (Amed) is bound to "unloadallcorpses": its profile's "unloadcorpse" has no id (#3215, corpse-orders.j).
+ * Destroyer Form (Aave) is bound to "avengerform" and "unavengerform": its profile names "sphinxform", which has no id.
+ * Orb of Annihilation (Afak, and Quill Spray, ANak, of its code) is bound to its three as Cold Arrows is: neither
+ * profile names an order (#3323, destroyer-form-orders.j: ours refused all of them and raised events of id 0). Mana
+ * Shield (ANms) is bound to its two for the creeps' ACmf, whose profile names "manashield", which has no id. A name
  * appears twice when two stock abilities share its order. Read by G_OrderId, G_OrderId2String and the SC2 API's
  * ability catalog through G_OrderDefinitionInfo. */
 typedef struct {
@@ -312,14 +316,14 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "shadowstrike", 852527, MAKEFOURCC('A','E','s','h') },
     { "spiritofvengeance", 852528, MAKEFOURCC('A','E','s','v') },
     { "absorb", 852529, 0 },
-    { "avengerform", 852531, 0 },
-    { "unavengerform", 852532, 0 },
+    { "avengerform", 852531, MAKEFOURCC('A','a','v','e') },
+    { "unavengerform", 852532, MAKEFOURCC('A','a','v','e') },
     { "burrow", 852533, 0 },
     { "unburrow", 852534, 0 },
     { "devourmagic", 852536, MAKEFOURCC('A','d','v','m') },
-    { "flamingattacktarg", 852539, 0 },
-    { "flamingattack", 852540, 0 },
-    { "unflamingattack", 852541, 0 },
+    { "flamingattacktarg", 852539, MAKEFOURCC('A','f','a','k') },
+    { "flamingattack", 852540, MAKEFOURCC('A','f','a','k') },
+    { "unflamingattack", 852541, MAKEFOURCC('A','f','a','k') },
     { "replenish", 852542, 0 },
     { "replenishon", 852543, 0 },
     { "replenishoff", 852544, 0 },
@@ -360,8 +364,8 @@ static unitOrderDef_t const unit_order_defs[] = {
     { "elementalfury", 852586, 0 },
     { "forkedlightning", 852587, MAKEFOURCC('A','N','f','l') },
     { "howlofterror", 852588, 0 },
-    { "manashieldon", 852589, 0 },
-    { "manashieldoff", 852590, 0 },
+    { "manashieldon", 852589, MAKEFOURCC('A','N','m','s') },
+    { "manashieldoff", 852590, MAKEFOURCC('A','N','m','s') },
     { "monsoon", 852591, 0 },
     { "silence", 852592, MAKEFOURCC('A','N','s','i') },
     { "stampede", 852593, MAKEFOURCC('A','N','s','t') },

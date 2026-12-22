@@ -118,6 +118,8 @@ BZ_ABILITY_PROC(CAbilityPower);
 BZ_ABILITY_PROC(CAbilityMove);
 BZ_ABILITY_PROC(CAbilityRavenForm);
 bool S_RavenIsTakeoff(edict_t *unit, uint32_t previous_type);
+void S_BeginRise(edict_t *unit, float height, uint32_t delay_ms, float seconds); /* from the ground, under any order */
+float S_UnitFlyHeight(edict_t const *unit); /* what a script reads: the height a rise ends at */
 BZ_ABILITY_PROC(CAbilityAttack);
 BZ_ABILITY_PROC(CAbilityAttackGround);
 BZ_ABILITY_PROC(CAbilityBuild);
@@ -1104,6 +1106,8 @@ float S_SpellCorpseReach(edict_t *caster);
 bool S_SpellApproachArrived(edict_t *caster, uint32_t code);
 bool S_SpellStraightApproach(edict_t *caster, vec2_t *end);
 bool S_SpellIsHeld(edict_t const *unit); /* a morph holds its order to the end of its Dur */
+bool S_SpellIsRising(edict_t const *unit); /* that morph is a takeoff: the unit has its new type already */
+void S_RiseAutocastOrder(edict_t *ent); /* s_skills.c: the new form's autocast order, during that hold */
 bool S_StopWaits(edict_t *ent); /* s_stop.c: a stop given meanwhile is queued for that end */
 void S_SpellCancelChannel(edict_t *caster);
 edict_t *S_SpellIdentityThinker(edict_t *owner, uint32_t code, edict_t *target);

@@ -442,6 +442,10 @@ remains independent of the `LAYER_INFOPANEL` presentation cache (important while
 queue). A normal gameplay transmission can still replace the portrait layer; once the selected-unit portrait is authored again, the
 same live bindings immediately display the current values.
 
+A group's panel is sent again when the number of its units or one unit's type changes (`group_types_key`, `hud_infopanel.c`), so two
+Obsidian Statues that turn get the Destroyer's icon there, as in 1.29.2 (#3323). Test:
+`wc3_multiselect_frames.a_type_change_in_a_group_sends_its_icons_again`.
+
 Holding the selected-unit portrait is also a camera control. The server-authored portrait uses a Quake-style
 `+portraitcamera <entity>` layout command: press recenters on the currently focused selected unit and installs that unit as the existing
 camera target controller; release sends the captured `-portraitcamera` command and clears the controller even if the pointer left the
@@ -817,6 +821,8 @@ The investigative trace was removed after the root cause was confirmed.
 In retail 1.29.2, Holy Light's icon is blue when the Paladin is below the rank-one cost of 65 mana. Comparing the low- and sufficient-mana frames gives a `(64, 64, 255)` colour multiplier on the normal icon. Clicking the icon or pressing `T` still submits the spell command. The game reports `Not enough mana.` before opening target mode. The normal colours return at the affordability threshold, and the cooldown sweep retains its own timing. The stages in `tools/parity/probes/input-cooldown.j` provide the low-mana and cooldown controls.
 
 `hud_unit.c` uses `S_SpellUnitCost()` for the focused unit's current rank and its per-unit overrides. `hud_commands.c` applies the tint while keeping the input bindings. `hud/command_card_refresh.c` remembers each view's highest affordable and lowest unaffordable cost, then republishes the card when the focused unit crosses either threshold. `spell_cmd()` checks affordability before arming target mode and uses the ordinary spell refusal path. The `wc3_spell_button_mana.*` regression exercises both transitions through the shared controller's view.
+
+A switch that is on (Immolation) stays bright, as turning it off costs nothing. An arrow whose autocast is on does turn blue, because its click is a shot: 1.29.2's new Destroyer, at 0 mana, has a blue Orb of Annihilation inside its autocast border (`tools/parity/probes/input-destroyer-rise.j`, #3323). The other arrows follow the same rule in ours without being measured. Test: `wc3_destroyer_form_orders.the_orbs_button_is_blue_without_mana`.
 
 ### Human building construction
 

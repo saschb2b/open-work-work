@@ -851,13 +851,13 @@ void G_EndCurrentOrder(edict_t *self) {
 void G_IssuedOrderEventRan(edict_t *self, uint32_t order_id) {
     cstring_t const name = G_GetCurrentOrderId(self) == order_id ? G_OrderId2String(order_id) : NULL;
     abilityitem_t const item = S_AbilityItem(name ? S_UnitAbilityForOrder(self, name, true) : 0);
-    /* Fix (#1856): an autocast's on or off order too: 1.29.2's GetUnitCurrentOrder read 0 once IssueImmediateOrder
-     * "healoff" returned, for a Priest idle, fighting, walking or attacking (toggle-current-order.j); the engine kept it
-     * until the unit stood, so a Lich that fought from birth kept "frostarmoron". An orb's arrows are not measured. */
-    bool const autocast = item.ability && (item.ability->flags & (AB_TOGGLE | AB_AUTOCAST)) == AB_AUTOCAST;
-    if (!name || (order_id != G_OrderId("stop") && order_id != G_OrderId("holdposition") && !autocast)) return;
+    /* Fix (#1856, #3323): a toggle's or autocast's on or off order too: 1.29.2's GetUnitCurrentOrder read 0 once
+     * IssueImmediateOrder "healoff" or "unflamingattack" returned, for a unit idle, fighting, walking or attacking
+     * (toggle-current-order.j, arrow-current-order.j); the engine kept it until the unit stood. */
+    bool const toggle = item.ability && (item.ability->flags & (AB_TOGGLE | AB_AUTOCAST));
+    if (!name || (order_id != G_OrderId("stop") && order_id != G_OrderId("holdposition") && !toggle)) return;
     /* The stop unit_toggle_order left to this point for a unit that had an order: the hold it set says so. */
-    if (autocast && self->orders && self->orders->acquire_held) order_stop(self), self->orders->acquire_held = true;
+    if (toggle && self->orders && self->orders->acquire_held) order_stop(self), self->orders->acquire_held = true;
     G_EndCurrentOrder(self);
 }
 
@@ -1637,10 +1637,9 @@ bool G_OrderHoldsAcquire(edict_t const *self) {
 }
 
 /* A toggle's on or off order ("immolation", "undefend"), answered by the toggle's own procedure, which turns it that
- * way or leaves it so; the cast of G_UnitSpellForOrder would flip one already on. An autocast spell's on or off
- * order ("raisedeadon", "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast),
- * as 1.29.2 takes them from a script, and is refused when the autocast already is so: "healon" on a Priest, whose
- * Heal is on from birth, returned false (autocast.md#script-orders). It is instant: the unit keeps its current order.
+ * way; the cast of G_UnitSpellForOrder would flip one already on. An autocast spell's on or off order ("raisedeadon",
+ * "slowoff") switches its autocast as the command card's right-click does (G_SetUnitAutocast). Either is refused when it
+ * is so already: "healon" on a Priest, whose Heal is on from birth, returned false in 1.29.2 (autocast.md#script-orders).
  * Unhandled when the unit has neither with that order. Toggles were refused before issue #480, autocasts before #709. */
 static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     uint32_t const toggle = S_UnitAbilityForOrder(self, order, true);
@@ -1651,19 +1650,16 @@ static abilityOrderResult_t unit_toggle_order(edict_t *self, cstring_t order) {
     if (item.ability->flags & AB_TOGGLE ? !S_AbilityMessage(self, A_ORDER, &call) :
         !S_AutocastOrder(self, toggle, on)) return ABILITY_ORDER_REJECTED; /* "innerfireon" unresearched too (#3096) */
     G_PublishIssuedImmediateOrder(self, G_OrderId(order), self->s.player, order);
-    /* HACK: an orb's arrows ("coldarrows") keep attacking and the publish's clear: not measured, an arrow switched on
-     * mid-fight being the fight's own attack (instant-cast-acquire-hold.md#not-measured). */
-    if ((item.ability->flags & (AB_TOGGLE | AB_AUTOCAST)) == (AB_TOGGLE | AB_AUTOCAST)) return ABILITY_ORDER_ACCEPTED;
     /* Fix (#1521): a toggle's order replaces the unit's and ends at once, and acquisition holds as after an instant
      * cast. 1.29.2's Footman given Defend while it attacked stopped, read no current order and stood beside the enemy
      * for 25 s; unimmolation kept the Demon Hunter's hold (tsc3.j, tsc4.j). A walking Footman given Defend or
      * undefend stopped at once (tsc5.j). The engine went on attacking and walking under Defend. A unit with no current
      * order, idle or in a fight it took on itself, keeps acquiring (tsc8.j, tsc9.j). Fix (#1856): an autocast's on or
      * off order ("healoff") does the same; 1.29.2's Priest under Move or an Attack order stopped and held, and one
-     * fighting on its own fought on (toggle-current-order.j). The engine walked and attacked on. Its stop waits for
-     * its own event, which read the order in 1.29.2, and ends it there (G_IssuedOrderEventRan). */
+     * fighting on its own fought on (toggle-current-order.j). The engine walked and attacked on. Fix (#3323): so does an
+     * arrow's ("unflamingattack", arrow-current-order.j), which was left out. The stop waits for the order's own event,
+     * which read the order in 1.29.2 for every toggle, and ends it there (G_IssuedOrderEventRan). */
     if (!hold) return ABILITY_ORDER_ACCEPTED;
-    if (item.ability->flags & AB_TOGGLE) order_stop(self), G_EndCurrentOrder(self);
     G_InitUnitOrders(self);
     self->orders->acquire_held = true;
     return ABILITY_ORDER_ACCEPTED;

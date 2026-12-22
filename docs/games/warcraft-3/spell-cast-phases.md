@@ -300,9 +300,9 @@ until the end:
 | Bear Form (`Abrf`, 1.45) | 1.45 s | `FINISH`, `ENDCAST` |
 
 Then the order was over. A `move` ordered 0.2 s in returned true but was issued only at the end, on the frame of
-`ENDCAST`; the morph was not cut. Destroyer Form could not be cast in the probe and is unmeasured.
+`ENDCAST`; the morph was not cut.
 
-The engine: `S_SpellMorphMs` (`s_spell.c`) gives these classes (`CAbilityMetamorphosis` but Destroyer Form,
+The engine: `S_SpellMorphMs` (`s_spell.c`) gives these classes (`CAbilityMetamorphosis`,
 `CAbilityRoboGoblin`) no cast point and a hold of `Dur`. After the effect the cast thinker enters `CAST_HOLD`, which ends
 on time whatever the caster does (its Morph move may run out first), fires the end events and ends the order;
 `unit_stand` keeps a held caster's order (`S_SpellIsHeld`). A new cast during the hold cuts it with `ENDCAST` alone.
@@ -355,15 +355,16 @@ The effect fired at the order both ways; none of these waited the unit's `castpt
 | `submerge`, `unsubmerge` (#3213, read every 0.05 s) | `Dur` | 0.6 to 0.7 s | 0.65 to 0.75 s |
 | `stoneform` (a landing) | `DataD` + `Dur` | 1.0 s | 1.1 s |
 | `unstoneform`, `ravenform` (takeoffs) | none; the order ends after `Dur`, 0.5 and 0.6 s | 0 | 0.1 s |
+| `avengerform` (a takeoff, [Destroyer Form](obsidian-statue-destroyer.md#the-forms-order), #3323) | none; the order ends after `Dur`, 1.1 s | 0 | inside the order |
 | `unravenform` (a landing) | `DataD` + `Dur` | 1.6 s | 1.7 s |
 
 A landing is a flying form (`movetp` `fly`) turning into one that is not, a takeoff the reverse.
 `S_SpellMorphMs` (`s_spell.c`) gives these forms that time and no cast point. A takeoff turns at once and keeps its
-order for `Dur` (`spell_rise_ms`, phase `CAST_RISE`, #3293): `FINISH` and `ENDCAST` come then, and orders wait as in
-any morph. Either hold starts ahead of the effect (`spell_hold_start`), because the new form's stand would end the
-order. The landings' `A_EXECUTE` plays the morph clip and keeps the type; `spell_hold_end` sends `A_MORPH_END`
-and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`, `submerge_turn`, `stone_form_execute`, `raven_form_turn`). A death
-during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
+order for `Dur` (`spell_rise_ms`, phase `CAST_RISE`, #3293): `FINISH` and `ENDCAST` come then (`ENDCAST` alone for
+Destroyer Form), and orders wait as in any morph. Either hold starts ahead of the effect (`spell_hold_start`), because
+the new form's stand would end the order. The landings' `A_EXECUTE` plays the morph clip and keeps the type;
+`spell_hold_end` sends `A_MORPH_END` and the ability turns the unit there (`bear_form_turn`, `crypt_fiend_burrow_turn`,
+`submerge_turn`, `stone_form_execute`, `raven_form_turn`). A death during the hold leaves the old form; orders wait for the hold (above). A row with no `Dur` turns the unit at
 `A_EXECUTE`. The Crypt Fiend's 1.0 s clips end before its type changes, so each direction's clip end stands it in the
 form it is becoming. Every unit morph ends on the timer clock after
 tied timers, before regeneration can round the [trained mana](research-and-upgrades.md) in the wrong form (#1890, and

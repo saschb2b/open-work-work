@@ -129,6 +129,7 @@ TEST(wc3_instant_cast_acquire, defend_holds_acquisition) {
     ica_run(5);
     T_ASSERT(ica_attacking(fix.hero, fix.foe));
     T_ASSERT(unit_issueimmediateorder(fix.hero, "defend"));
+    G_RunEvents(); /* as the script's native runs them; the order ends after its own (#3323) */
     ica_run(ICA_HELD);
     T_ASSERT(!ica_attacking(fix.hero, fix.foe));
     ica_end(&fix);
@@ -145,6 +146,8 @@ TEST(wc3_instant_cast_acquire, a_toggle_stops_a_walking_unit) {
     at = fix.hero->s.origin2;
     T_ASSERT(at.x < ICA_X - 1.0f); /* it was walking */
     T_ASSERT(unit_issueimmediateorder(fix.hero, "defend"));
+    T_EQ(G_GetCurrentOrderId(fix.hero), G_OrderId("defend")); /* what its own event reads (toggle-orders-twice.j) */
+    G_RunEvents();
     T_EQ(G_GetCurrentOrderId(fix.hero), 0u);
     ica_run(ICA_CLEAR);
     T_FEQ(fix.hero->s.origin2.x, at.x, 1.0f);

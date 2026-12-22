@@ -42,7 +42,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Way Gate | `s_waygate.c` | JASS destination/activation natives | entity teardown |
 | Avatar | `s_human_abilities.c` | Avatar activation | Avatar expiry/dispel |
 | Polymorph | `s_human_abilities.c` | first successful `Aply` cast; refreshes keep the first snapshot | buff expiry, `S_PolymorphRemove`, death |
-| Raven Form | `s_raven.c` | `ravenform`/`unravenform` order after the type rebind | entity teardown; `rise_state` marks settled forms |
+| Raven Form | `s_raven.c` | `ravenform`/`unravenform` order after the type rebind, or `S_BeginRise` (Destroyer Form) | entity teardown; `rise_state` marks settled forms |
 | Ensnare | `s_campaign_abilities.c` | gradual DataA land or rise; a snapped land frees it | finished rise, non-flyer, zero DataA |
 | Artillery | `s_attack.c` | fixed-point projectile launch with an authored weapon | projectile teardown after `g_phys.c` impact |
 | Sleep | `s_creep_sleep.c` | `A_UNIT_INIT` for `UnitData.canSleep` units; `UnitAddSleep` enable/disable on neutrals | entity teardown; `can_sleep`/`sleeping` are the live state |

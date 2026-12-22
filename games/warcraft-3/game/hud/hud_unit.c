@@ -516,8 +516,11 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     button->y = y == UINT_MAX ? 255 : (uint8_t)MIN(y, 2);
     button->research = research ? 1 : 0;
     button->level = level;
-    /* Fix (#3313): a taken form counted as a switch that is on, so a bear's or crow's way back never turned blue. */
-    button->toggled = !research && toggle_on && !S_SpellIsUnitForm(query_code);
+    /* Fix (#3313): a taken form counted as a switch that is on, so a bear's or crow's way back never turned blue. Fix
+     * (#3323): so did an arrow whose autocast is on, though its click is a shot; 1.29.2's Destroyer without mana has its
+     * orb blue (input-destroyer-rise.j). */
+    button->toggled = !research && toggle_on && !S_SpellIsUnitForm(query_code) &&
+        !(ability && (ability->flags & AB_AUTOCAST));
     button->queueable = !research && ability && (ability->flags & AB_QUEUEABLE);
     G_LightCommandButton(ent, query_code, ability, button);
     if (query_code) {

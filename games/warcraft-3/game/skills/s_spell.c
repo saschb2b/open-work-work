@@ -1583,9 +1583,14 @@ static bool spell_submerge(ability_t const *spell) {
         spell->proc == CAbilitySubmergeSnapDragon;
 }
 
+/* Destroyer Form, a takeoff without a way back. Fix (#3323): it was left out of the morphs as unmeasured, so its order
+ * ended inside the click. 1.29.2 turns the statue at the order and holds it for the Dur, 1.1 s: an order given meanwhile
+ * waits (destroyer-form-orders.j). Its ability turns the unit at A_EXECUTE and answers no A_MORPH_END. */
+static bool spell_destroyer_form(uint32_t code) { return G_AbilityCode(code) == MAKEFOURCC('A','a','v','e'); }
+
 static bool spell_unit_morph(ability_t const *spell, uint32_t code) {
     return spell && (spell->proc == CAbilityStoneForm || spell->proc == CAbilityCryptFiendBurrow || spell_submerge(spell) ||
-        spell->proc == CAbilityRavenForm || spell_caster_morph(spell, code));
+        spell->proc == CAbilityRavenForm || spell_caster_morph(spell, code) || spell_destroyer_form(code));
 }
 
 /* Whether both ways of `code` are casts of a unit's form: the way back costs its mana too, unlike a switch's off. */
@@ -1593,9 +1598,9 @@ bool S_SpellIsUnitForm(uint32_t code) { return spell_unit_morph(S_SpellAbilityFo
 
 /* A Hero's own morph (Metamorphosis, Chemical Rage, Robo-Goblin): it too takes hold at its morph's end (A_MORPH_END).
  * Fix (#1830): 1.29.2's form, buff and bonuses came Dur after the effect (hero-morphs.j: Metamorphosis 1.5 s, Chemical
- * Rage 0.35 s, Robo-Goblin 1.5 s); the engine took them at the effect. Destroyer Form (Aave) is unmeasured, as below. */
+ * Rage 0.35 s, Robo-Goblin 1.5 s); the engine took them at the effect. */
 static bool spell_hero_morph(ability_t const *spell, uint32_t code) {
-    return spell && !spell_unit_morph(spell, code) && G_AbilityCode(code) != MAKEFOURCC('A','a','v','e') &&
+    return spell && !spell_unit_morph(spell, code) &&
         (spell->proc == CAbilityRoboGoblin || spell->proc == CAbilityMetamorphosis);
 }
 
@@ -1629,8 +1634,8 @@ static uint32_t spell_rise_ms(edict_t const *caster, uint32_t code) {
 /* A morph's hold in ms, its row's Dur; 0 for any other spell. Fix (#1382, #1383): 1.29.2's Metamorphosis, Robo-Goblin,
  * Chemical Rage and Bear Form fired their effect at the order, their caster's castpt skipped, and kept the order to the
  * end of their Dur (1.5, 1.5, 0.35 and 1.45 s; build/retail/morph.j); a move ordered meanwhile waited. The engine waited
- * the castpt and ended the cast at the effect. Destroyer Form (Aave) is left out: unmeasured, the probe could not cast
- * it. A unit morph (spell_unit_morph) holds until its type changes instead; a Hero morph changes at the hold's end. */
+ * the castpt and ended the cast at the effect. A unit morph (spell_unit_morph) holds until its type changes instead; a
+ * Hero morph changes at the hold's end. */
 uint32_t S_SpellMorphMs(edict_t const *caster, uint32_t code) {
     ability_t const *spell = S_SpellAbilityForCode(code);
     if (spell_unit_morph(spell, code)) return spell_unit_morph_ms(caster, code);
@@ -1704,6 +1709,24 @@ bool S_SpellIsHeld(edict_t const *unit) {
     FILTER_EDICTS(thinker, thinker->inuse && thinker->owner == unit && thinker->think == S_SpellTargetApproachThink)
         if (spell_phase_holds(G_GetChannel(thinker))) return true;
     return false;
+}
+
+bool S_SpellIsRising(edict_t const *unit) {
+    FILTER_EDICTS(thinker, thinker->inuse && thinker->owner == unit && thinker->think == S_SpellTargetApproachThink)
+        if (G_GetChannel(thinker)->phase == CAST_RISE) return true;
+    return false;
+}
+
+/* The new form's autocast issues its on order during a takeoff's hold, the row's Altitude Adjustment Duration (DataC)
+ * after the effect. Fix (#3323): 1.29.2's Destroyer issued `flamingattack` 1.0 s into its 1.1 s, under `avengerform`
+ * (destroyer-form-orders.j); ours did inside the form's order. Storm Crow Form's hold (0.6 s) ends ahead of its DataC
+ * (1 s), and 1.29.2's crow issues none (#1866). An unset DataC is the first step after the effect. */
+static void spell_rise_think(edict_t const *thinker, edict_t *caster) {
+    uint32_t const code = thinker->class_id, level = MAX(1u, S_SpellLevel(caster, code));
+    float const rest = S_SpellNumber(code, ABILITY_NUMBER_DURATION, level) - MAX(0.001f, S_SpellData(code, level, 3));
+    if (rest < 0.0f || G_Time() - (G_GetChannel(thinker)->phase_end - (uint32_t)(rest * 1000.0f + 0.5f)) >= FRAMETIME) return;
+    S_RiseAutocastOrder(caster);
+    G_RunEventsNow(); /* its triggers read the form's order */
 }
 
 /* Whether `unit` is in a cast: turning to its target, in its cast point or in its backswing, or held by a morph. */
@@ -1794,7 +1817,8 @@ static uint32_t spell_hold_order(edict_t *caster, uint32_t code) {
 }
 
 /* The end of a morph's hold (CAST_HOLD): FINISH and ENDCAST, and the order is over. A caster still in its cast pose
- * (Metamorphosis takes no Morph move) leaves it as after a backswing. 1.29.2's Chemical Rage fired ENDCAST alone. */
+ * (Metamorphosis takes no Morph move) leaves it as after a backswing. 1.29.2's Chemical Rage and Destroyer Form
+ * fired ENDCAST alone. */
 static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     uint32_t const code = thinker->class_id;
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
@@ -1813,7 +1837,7 @@ static void spell_hold_end(edict_t *thinker, edict_t *caster) {
     if (alive && spell_cast_holds(caster)) spell_cast_end(thinker, caster);
     else {
         if (caster && caster->inuse)
-            spell_publish_end(caster, code, rage ? &none : NULL);
+            spell_publish_end(caster, code, rage || spell_destroyer_form(code) ? &none : NULL);
         G_FreeEdict(thinker);
         /* FINISH and ENDCAST run their triggers now, under the morph's order, as spell_cast_end runs them (#1496):
          * they waited for the next frame and read the order given during the hold (#1474). */
@@ -1875,7 +1899,10 @@ static bool spell_cast_think(edict_t *thinker, edict_t *caster, bool turn) {
     spellTarget_t st;
 
     if (spell_phase_holds(cast)) {
-        if (!caster || M_IsDead(caster) || G_Time() >= cast->phase_end) spell_hold_end(thinker, caster);
+        if (cast->phase == CAST_RISE && caster && !M_IsDead(caster)) spell_rise_think(thinker, caster);
+        /* A trigger on the autocast's order may have removed the caster, and the hold with it. */
+        if (thinker->inuse && (!caster || !caster->inuse || M_IsDead(caster) || G_Time() >= cast->phase_end))
+            spell_hold_end(thinker, caster);
         return false;
     }
     if (!caster || M_IsDead(caster) || unit_hasstatusstate(caster, WC3_STATUS_STATE_STUNNED) ||
@@ -2530,14 +2557,14 @@ void S_SpellPublishOrder(edict_t *caster, uint32_t code, cstring_t order, spellT
 }
 
 /* A toggle's A_ORDER: its on or off order (S_ToggleOrderState) turns it that way as its button does, by casting it
- * or, for `autocast` (the arrows, whose button is a one-shot cast), by selecting its autocast. One that finds it
- * that way already leaves it so and is accepted, as retail's "immolation" on a burning Demon Hunter; a cast that
- * does not take (Immolation without its mana) is refused. These orders were refused before (issue #480). */
+ * or, for `autocast` (the arrows, whose button is a one-shot cast), by selecting its autocast. A cast that does not take
+ * (Immolation without its mana) is refused. These orders were refused before (issue #480). Fix (#3323): one that finds
+ * the toggle that way already is refused too, without an event: 1.29.2 answered false for all 15 toggles asked
+ * (toggle-orders-twice.j); ours took and issued it, but for Defend's "undefend" (#3199). */
 bool S_SpellToggleOrder(edict_t *ent, abilityCall_t const *call, bool autocast) {
     int const on = S_ToggleOrderState(call->item->code, call->order);
     spellTarget_t const none = { .type = SPELL_TARGET_NONE };
-    if (on < 0) return false;
-    if (!!S_AbilityMessage(ent, A_TOGGLE_ON, call) == on) return true;
+    if (on < 0 || !!S_AbilityMessage(ent, A_TOGGLE_ON, call) == on) return false;
     if (autocast) return G_SetUnitAutocast(ent, call->item->code, on);
     spell_message(ent, A_EXECUTE, call->item, &none);
     G_InvalidateUnitCommands(ent);
