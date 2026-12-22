@@ -112,8 +112,6 @@ static void urs_frames(uint32_t count) { FOR_LOOP(i, count) level.time += FRAMET
 static void urs_begin(cstring_t want) {
     static char script[sizeof(urs_script) + 512];
     reset_entities();
-    /* A test may run more than one script: the triggers of the one before went with its program. */
-    G_FreeEventQueue(); memset(level.events.handlers, 0, sizeof(level.events.handlers));
     setup_test_world();
     level.time = 1000;
     memset(level.alliances, 0, sizeof(level.alliances));

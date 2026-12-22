@@ -332,7 +332,12 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
     string_t buf = gi.MemAlloc(len + 1);
     memcpy(buf, src, len + 1);
 
-    if (level.vm) { G_ClearJassNumbers(); jass_close(level.vm); level.vm = NULL; }
+    /* A test may run more than one script. The triggers of the one before go with its program, so its events go too:
+     * a second script of wc3_site_cancel ran the first one's freed actions. */
+    if (level.vm) {
+        G_ClearJassNumbers(); jass_close(level.vm); level.vm = NULL;
+        G_FreeEventQueue(); memset(&level.events, 0, sizeof(level.events));
+    }
 
     jass_sethost(&MAKE(jassHost_t,
         .MemAlloc         = gi.MemAlloc,
