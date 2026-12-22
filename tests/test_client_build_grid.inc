@@ -187,6 +187,9 @@ TEST(client_cursor, a_held_structure_is_not_reported_from_the_minimap) {
     MSG_WriteLong(&msg, 0), MSG_WriteShort(&msg, 0);
     CL_ParseLayout(&msg);
     re.TraceMinimap = CL_PlaceTraceMinimap, cl.playerstate.uiflags = 0;
+    /* The canvas outlives a test: on the 16:9 one of wc3_multiboard_layout.* the console no longer lay under the pointer. */
+    re.GetWindowSize = v_test_window, re.SetUIScene = NULL;
+    CL_CanvasInit();
     mouse.origin = (vec2_t){ 10, 20 }, cl.pointer.world = (vec2_t){ 64, 32 };
     FOR_LOOP(i, 3) {
         inputCmd_t cmd = { 0 };

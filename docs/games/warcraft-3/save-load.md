@@ -254,10 +254,24 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
-Version 325 (browser 185) saves the fight of a computer's attack captain: its enemy, where that was last, when its group
+Version 326 (browser 186) saves the fight of a computer's attack captain: its enemy, where that was last, when its group
 struck last, when it took him or turned home, and whether its script sent it away meanwhile
 ([in the engine](player-ai-captain-fight.md#in-the-engine), #2139). Whether an enemy is in reach is no longer saved.
 Regression: `wc3_bot_save.a_captain_fights_on_after_a_load`.
+
+Version 325 (browser 185) has what [hashtables](hashtables.md) hold in the script machine's snapshot (`jtable.c`), table
+by table and chain by chain, so a flush after the load frees the numbers in the same order. They had a payload of their
+own, which knew an object by its id in the host. A point, a rect, a force, an image or an ability has none, so its entry
+came back as null. The level fields keep the `serial` of each hashtable's slot, and each handle number has the moment from
+which on an entry gives null for its object (`gone_at`). JSVM snapshot version 21 also:
+
+- writes the own type of an object without a number, so a lightning bolt in a `handle` variable loads. It was null.
+- saves `eventid` values, abilities, images and ubersplats.
+- takes a value that the return bug put into a variable of another type, and an expression of `And`, `Or` or `Not`. The
+  load refused such a save. The expression still loads as null, with a line on stderr.
+
+Regressions: `wc3_hashtable_entries.an_entry_alone_keeps_its_object`, `wc3_hashtable_flush_order.a_save_keeps_the_order`
+and `wc3_jass_saved_handles.*`.
 
 Version 324 (browser 184) saves what holds each handle number, the free numbers and those that wait for their step
 ([when a number is used again](handle-numbers.md#when-a-number-is-used-again), #2897). They come last, after the AI
@@ -885,12 +899,10 @@ from the object-data maximum, so both item merchants and Mercenary Camps restore
 or map object data. The current count and absolute replenishment deadline continue to restore against the saved simulation clock.
 Version 30 persists the fixed multiboard, multiboard-item, and texttag registries (including `texttag.unit` via `F_EDICT`) so JASS
 scoreboard/floating-text handles relocate by slot index. See [Multiboard And TextTag](multiboard-and-texttag.md).
-Version 31 adds the fixed hashtable registry (`level.hashtables[MAX_HASHTABLES]`) plus a typed nested-handle entry payload written
-after edicts (not after groups). Nested `unit`/`item` slots call `G_LoadJassHandle` only once restored edict `inuse` bits exist;
-`SV_Map` runs `main()` first, so a pre-edict resolve would see the map baseline and drop script-created units. Each `HT_HANDLE`
-slot stores the JASS type name; nested types without a host domain (`location`, `lightning`, `image`, `ubersplat`, …) restore as
-null with a one-shot stderr diagnostic. JSVM snapshot format remains version 4 — hashtable globals relocate through the host codec,
-not an owned-payload allowlist entry. See [DotA Custom-Map Playability](dota-map-playability.md#hashtable-saveload).
+Version 31 adds the fixed hashtable registry (`level.hashtables[MAX_HASHTABLES]`) and an entry payload written after edicts. A
+handle of a unit or an item calls `G_LoadJassHandle` only once restored edict `inuse` bits exist: `SV_Map` runs `main()` first, so
+resolving it earlier would see the map baseline and drop script-created units. Hashtable variables relocate through the host
+codec. Since version 325 the entries are in the script machine's snapshot, which also comes after edicts.
 Version 31 also persists the Human construction `build_preview` edict reference, so an accepted build order's owner-only
 Construction Site Indicator survives save/load as an entity-index fixup rather than a process pointer. Older saves are rejected
 by the exact-version guard.
@@ -941,7 +953,7 @@ format version change remain follow-up work; see [Game difficulty](game-difficul
 
 ## JASS Snapshot
 
-The embedded snapshot starts with `JSVM`, snapshot format version 20, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
+The embedded snapshot starts with `JSVM`, snapshot format version 21, a program-identity hash, mutable-global count, and sleeping-coroutine count. It stores:
 
 - mutable scalar globals and sparse array entries;
 - integer, real, boolean, string, code, null, and supported typed-handle values;
@@ -949,7 +961,8 @@ The embedded snapshot starts with `JSVM`, snapshot format version 20, a program-
 - shared-handle identity by stable native-domain ID;
 - each handle's [number](handle-numbers.md) with which of its owners the value means, also for a retired one, and a separate tag where its living object goes by another number now;
 - the numbers a sleeping coroutine holds of its destroyed trigger and removed trigger unit;
-- VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, and converted value objects;
+- VM-owned handle identity and bounded payloads for sounds, camera setups, rects, locations, forces, game caches, regions, fog modifiers, images, ubersplats, abilities, and converted value objects;
+- what [hashtables](hashtables.md#saves) hold, each entry like a variable;
 - `boolexpr`, `conditionfunc`, and `filterfunc` handles by semantic JASS function name;
 - sleeping coroutine frames as function names, body and statement token ordinals, locals, loop counters, wake delay, and event context, including scalar and optional point spell response data.
 
@@ -1124,7 +1137,7 @@ Do not replace JASS VM `HANDLE` / `LPCJASSFUNC` / `LPEDICT` fields with integers
 - Host-owned natives (`unit`, `widget`, `item`, `player`, `quest`, `trigger`, `group`, `timer`, `timerdialog`, `event`, `weathereffect`) snapshot as stable ordinals through `G_SaveJassHandle` / `G_LoadJassHandle`.
 - Stale host-owned handles are normalized to null at the save boundary, including handles retained by yielded coroutine/event contexts. Removed units can outlive their edict only as stale JASS pointers; they must not make an otherwise valid save fail. A missing host codec or snapshot I/O failure remains fatal.
 - A pointer alone cannot tell a removed unit from the unit `G_Spawn` later put in its slot. `jassref_t.serial` holds the edict's `serial` from when the handle was pushed; a handle whose serial no longer matches its slot is stale, `jass_checkhandle` gives null for it and the snapshot writes it as null, even though `G_SaveJassHandle` would find a live edict there.
-- Hashtable `HT_HANDLE` entries follow the same rule through `hashtableEntry_t.serial`, recorded by `Save*Handle`: `WriteHashtableEntry` writes an entry whose serial no longer matches its slot as null (id `-1`), and `ReadHashtableEntry` sets the serial from the restored edict. The serial itself is not written; before, such an entry was written with the id of the unit that took the slot. Since version 324 every entry keeps its handle's number, the null ones too, because it holds that number until it is removed.
+- A [hashtable's](hashtables.md) entry has a `jassVar_t` and is written like a variable. One whose object is gone keeps its number, because it holds that until it is removed.
 - VM-owned payloads (sounds, rects, locations, forces, game caches) snapshot identity plus bytes.
 - `code` / trigger actions snapshot as function names, the analog of Q2 `F_FUNCTION` without a relocated code segment.
 

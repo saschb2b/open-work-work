@@ -61,20 +61,29 @@ static void wbr_end(wbrFix_t *fix) {
     G_SetSLKRows("AbilityData", fix->old), free_slk_rows(fix->rows);
 }
 
-/* A Wisp made at (x, y) and ordered to harvest the mine: where it stood when it went in, or NAN when it never did. */
-static vec2_t wbr_board(wbrFix_t *fix, float x, float y, bool *at_once) {
+/* A Wisp of client 0 standing at (x, y). */
+static edict_t *wbr_wisp(float x, float y) {
     edict_t *wisp = alloc_test_unit(MAKEFOURCC('e','w','s','p'), x, y);
-    vec2_t at = MAKE(vec2_t, NAN, NAN);
     wisp->data.UnitAbilities = &wbr_wisp_ab, wisp->s.player = game.clients[0].ps.number, wisp->stand = unit_stand;
     wisp->collision = 16.0f, wisp->unitinfo.MoveSpeed = 270.0f, wisp->targtype = TARG_GROUND;
     wisp->health.value = wisp->health.max_value = 120;
     unit_stand(wisp);
-    T_ASSERT(S_HarvestGather(wisp, fix->mine));
-    *at_once = S_CargoTransportForUnit(wisp) == fix->mine;
+    return wisp;
+}
+
+/* The Wisp thinks until it is in the mine: whether it went in. */
+static bool wbr_walk_in(wbrFix_t *fix, edict_t *wisp) {
     for (int tick = 0; tick < WBR_TICKS && wisp->currentmove && !S_CargoTransportForUnit(wisp); tick++)
         wisp->currentmove->think(wisp);
-    if (S_CargoTransportForUnit(wisp) == fix->mine) at = wisp->s.origin2;
-    return at;
+    return S_CargoTransportForUnit(wisp) == fix->mine;
+}
+
+/* A Wisp made at (x, y) and ordered to harvest the mine: where it stood when it went in, or NAN when it never did. */
+static vec2_t wbr_board(wbrFix_t *fix, float x, float y, bool *at_once) {
+    edict_t *wisp = wbr_wisp(x, y);
+    T_ASSERT(S_HarvestGather(wisp, fix->mine));
+    *at_once = S_CargoTransportForUnit(wisp) == fix->mine;
+    return wbr_walk_in(fix, wisp) ? wisp->s.origin2 : MAKE(vec2_t, NAN, NAN);
 }
 
 /* North of the mine at 170 its cell (160) is in reach: it boards on the order. South at -170 its cell (-192) is not:
@@ -97,6 +106,31 @@ TEST(wc3_wisp_board_reach, a_wisp_boards_an_entangled_mine_once_its_cell_is_with
     at = wbr_board(&fix, -260.0f, -260.0f, &at_once);
     T_ASSERT(!at_once);
     T_ASSERT(at.x >= -160.0f && at.y >= -160.0f && (at.x < -128.0f || at.y < -128.0f));
+    wbr_end(&fix);
+}
+
+/* A Wisp waits at a mine still being entangled, 12 off its core. As the mine is done, its footprint puts that Wisp at
+ * its south-west corner, out of reach. It kept the waiting move there: it slid back in its stand pose and, once its
+ * standing clip began again, had no movement record left, which ended the game (#2139). It walks in as if ordered. */
+TEST(wc3_wisp_board_reach, a_waiting_wisp_the_finished_mine_puts_out_of_reach_walks_in) {
+    wbrFix_t fix;
+
+    wbr_begin(&fix);
+    G_AddConstruction(fix.mine);
+    edict_t *wisp = wbr_wisp(0.0f, 140.0f);
+    wisp->svflags |= SVF_MONSTER, wisp->movetype = MOVETYPE_STEP;
+    T_ASSERT(S_HarvestGather(wisp, fix.mine));
+    wisp->currentmove->think(wisp);
+    T_STREQ(wisp->currentmove->animation, "stand");
+    T_NULL(S_CargoTransportForUnit(wisp));
+    G_SetConstructionProgress(fix.mine, 1.0f);
+    T_NULL(G_GetConstruction(fix.mine));
+    T_ASSERT(wisp->s.origin2.y < -160.0f);
+    wisp->currentmove->think(wisp);
+    T_STREQ(wisp->currentmove->animation, "walk");
+    T_NOT_NULL(wisp->movement);
+    unit_setmove(wisp, wisp->currentmove); /* its clip begins again */
+    T_ASSERT(wbr_walk_in(&fix, wisp));
     wbr_end(&fix);
 }
 #endif

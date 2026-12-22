@@ -117,7 +117,7 @@ Unregistered groups, by identifier count:
 
 | Group | Natives | Refs | Why it matters |
 | --- | ---: | ---: | --- |
-| Hashtables (`InitHashtable`, `GetHandleId`, `Save*`/`Load*`/`HaveSaved*`/`FlushChild*`/`RemoveSaved*`) | 53 | 8,692 | DotA 6.83d's primary data model (YDWE / patch 1.24). Runtime natives + save/load registry in `api_hashtable.h` / `g_hashtable.c` (#437). |
+| Hashtables (`InitHashtable`, `GetHandleId`, `Save*`/`Load*`/`HaveSaved*`/`FlushChild*`/`RemoveSaved*`) | 53 | 8,692 | DotA 6.83d's primary data model (YDWE / patch 1.24). Implemented (#437), see [hashtables](hashtables.md). |
 | `GetObjectName` | 1 | 833 | Ability/item/unit tooltips and chat. |
 | Multiboard | 17 | 1,022 | Scoreboard / KDA / player list. DotA surface implemented (#434); HUD draw deferred — [multiboard-and-texttag.md](multiboard-and-texttag.md). |
 | `GetEventDamageSource` | 1 | 213 | Kill credit, lifesteal, on-hit scripts. |
@@ -161,8 +161,8 @@ Suggested order (GitHub #431 and children):
 1. Honor MPQ sector sizes above 64 KiB so protected maps open (#435).
 2. Read `scripts\war3map.j` when `war3map.j` is absent; refuse null mapscripts
    instead of crashing (#433).
-3. Implement the hashtable native family (#437) — runtime + save/load registry
-   done; see below.
+3. Implement the hashtable native family (#437). Done, with saves, see
+   [hashtables](hashtables.md).
 4. Resolve map-archive `Units\*.txt`, `war3mapMisc.txt`, and `war3map.w3a`
    through the existing sheet/object-data path (#432 — map FS priority + w3a
    parse/apply for DataA–I and common leveled fields; full AbilityMetaData
@@ -197,29 +197,7 @@ There is no automated DotA scenario yet. After the load bugs, a dedicated run
 must get past `jass_dobuffer` and `main()` without `SIGSEGV` or
 `unimplemented native: InitHashtable`. Object-data work needs tests that a
 map-scoped `Units\CampaignUnitFunc.txt` and `war3map.w3a` row win over base
-TFT data. Hashtable natives need handle-lifetime tests, including
-`FlushChildHashtable` and typed `Save*Handle` / `Load*Handle`.
-
-## Hashtable save/load
-
-Runtime natives live in `games/warcraft-3/game/api/api_hashtable.h` and are
-registered from `api_module.c`. Tables are host-owned registry slots on
-`level.hashtables[MAX_HASHTABLES]` (`G_AllocHashtable` / `jass_pushlighthandle`),
-not VM-owned `API_ALLOC` blobs. `InitHashtable` identity is the stable slot
-ordinal (via `G_SaveJassHandle("hashtable", …)`); JSVM snapshot version 4 is
-unchanged because the host codec relocates the light handle.
-
-Each `HT_HANDLE` entry stores the JASS type string (`unit`, `item`, `player`,
-…) alongside the pointer so save/load can call `G_SaveJassHandle` /
-`G_LoadJassHandle`. Scalars persist by value. Nested types without a host
-domain (`location`, `lightning`, `image`, `ubersplat`, and other VM-owned
-payloads) log once to stderr and restore as null rather than writing a raw
-address. An entry also records the edict's lifetime serial (`hashtableEntry_t.serial`): in a running game a removed
-unit's entry loads as the removed unit, never as what took its slot, and a save writes it as null, as it writes a
-variable holding it ([the contract](custom-map-script-contracts.md#jass)). Save format version **31** introduced the registry `inuse` bits to the level
-field stream plus a per-slot entry payload **after edicts**, so nested unit/item
-handles resolve against restored `inuse` bits (production `SV_Map` runs `main()`
-before `ReadGame`). See [Save/Load](save-load.md).
+TFT data. What 1.29.2 does with [hashtables](hashtables.md) is measured and has its own tests.
 
 See also [Campaign Map Audit](map-audit.md), [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md),
 [WC3 Data Model](../../wc3-data-model.md), and [Loading and Assets](loading-and-assets.md).

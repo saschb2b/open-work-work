@@ -12,6 +12,7 @@ struct jass_item_ref {
 };
 
 jassref_t *jass_lightref(jass_t *j, handle_t value, jassref_t ref) {
+    ref.light = true;
     if (!ref.serial || !ref.type || strcmp(ref.type->name, "item")) {
         jassref_t *plain = jass_alloc(sizeof(*plain));
         if (plain) *plain = ref;

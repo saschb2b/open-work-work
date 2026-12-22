@@ -49,6 +49,17 @@ void jass_countvar(jassVar_t const *var, bool hold) {
     else jass_dropnumber(var);
 }
 
+/* The host knows it by the number. A handle without one goes by what it says itself. */
+bool jass_objectgone(jassVar_t const *var) {
+    bool const ended = var->ref && (var->ref->invalid || jass_handleended(var));
+    return jass_numbered(var) ? jass_host.Numbers->Gone(var->ref->number, ended) : ended;
+}
+
+bool jass_handlelives(jass_t *j, int index) {
+    jassVar_t const *const var = jass_stackvalue(j, index);
+    return var->value && !jass_objectgone(var);
+}
+
 /* Condition() of one function gives one number, which its handle finds here. */
 uint32_t *jass_functionnumber(jassFunc_t const *func) { return func ? &((jassFunc_t *)func)->script_id : NULL; }
 

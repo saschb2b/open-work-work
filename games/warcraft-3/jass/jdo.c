@@ -21,18 +21,20 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000 // iterations per loop without a scheduler break; bounds runaway map scripts
 #define BZ_JASS_OP_LIMIT 3000000u // first blocked operation per thread slice, measured by vm-batch.j
-#define BZ_JASS_SNAPSHOT_VERSION 20 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+#define BZ_JASS_SNAPSHOT_VERSION 21 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
                                     // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16), v15 contexts keep
                                     // eventAmount (fractional GetEventDamage, #1663), v16 marks unassigned locals (#1921),
                                     // v17 preserves public ids and retired handle identities (#1917),
                                     // v18 extends unified consecutive public ids across all agent families (#1917),
                                     // v19 numbers players, trackables, unit pools and defeat conditions (#2897),
-                                    // v20 a number's owner (jassNumber_t.life) and the numbers threads hold (#2897)
-#define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
+                                    // v20 a number's owner (jassNumber_t.life) and the numbers threads hold (#2897),
+                                    // v21 the hashtables' contents (jtable.c), and the type of an object without a
+                                    // number in a variable of a wider type
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
 #define BZ_JASS_SNAPSHOT_UNINITIALIZED 3 // tag; an unassigned local, with no payload
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
 #define BZ_JASS_SNAPSHOT_MAX_STRING (1u << 20) // bytes; bounds strings from corrupt snapshots
+#define BZ_JASS_SNAPSHOT_CHAINS 4096u // chains; keep the VM-owned objects a load has read by id, a few in each
 #define BZ_JASS_NATIVE_DEPTH_LIMIT 256u
 _Static_assert(BZ_JASS_LANES < 32, "lane masks are uint32_t");
 
@@ -98,7 +100,6 @@ typedef struct {
 } while (0)
 #define JASSALLOC(type) jass_alloc(sizeof(type))
 
-static void jass_setnull(jassVar_t *var);
 static void jass_deletedict(jassdict_t *dict);
 static void jass_deletelocals(jassdict_t *locals);
 
@@ -188,9 +189,7 @@ jassType_t jass_types[] = {
  * ========================================================================= */
 
 static void jass_missingcall(jass_t *j, cstring_t name, bool native);
-static jassVar_t *jass_stackvalue(jass_t *j, int index);
 static jassVar_t *jass_topvalue(jass_t *j);
-static JASSTYPEID jass_getvarbasetype(jassVar_t const *var);
 static uint32_t jass_dotoken(jass_t *j, token_t const *token);
 static jassFunc_t const *find_function(jass_t const *j, cstring_t name);
 static jassVar_t *find_global(jass_t const *j, cstring_t name);
@@ -201,11 +200,9 @@ static void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other);
 void jass_setreturn(jass_t *j);
 static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func);
 bool jass_mustreturn(jass_t *j);
-static void jass_setnull(jassVar_t *var);
 static uint32_t jass_popmask(jass_t *j);
 static uint32_t jass_truthmask(jassVar_t const *var);
 static void jass_runperplayerif(jass_t *j, token_t const *branch, uint32_t mask);
-static jassType_t const *find_type(jass_t const *j, cstring_t name);
 static jassType_t const *get_base_type(jassType_t const *type);
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index);
 static void jass_discard(jass_t *j, uint32_t count);
@@ -276,7 +273,7 @@ static uint32_t jass_hostserial(handle_t value, cstring_t type) {
  * unit). 1.29.2 keeps such a handle naming the removed object, on which natives do nothing; the raw pointer alone
  * named the newcomer, and Footmen Frenzy's periodic RemoveUnit of a defeated team's shops removed whatever took
  * their slots. */
-static bool jass_handleended(jassVar_t const *var) {
+bool jass_handleended(jassVar_t const *var) {
     return var->ref && var->ref->serial && jass_hostserial(var->value, var->ref->type ? var->ref->type->name : NULL) != var->ref->serial;
 }
 
@@ -293,7 +290,7 @@ static bool jass_enterlane(uint32_t k) {
 static bool jass_lanelive(uint32_t k) { return !jass_host.GetPlayerByNumber || jass_getplayerbyindex(k); }
 
 /* Lane of the player whose context runs (currentplayer), or -1 in the shared context. */
-static int32_t jass_currentlane(void) {
+int32_t jass_currentlane(void) {
     if (currentplayer) FOR_LOOP(k, BZ_JASS_LANES) if (jass_getplayerbyindex(k) == currentplayer) return (int32_t)k;
     return -1;
 }
@@ -407,7 +404,7 @@ JASS_CMPOP(__lt, <);
 static bool jass_valuehandle(cstring_t type) {
     static cstring_t const value_handles[] = {
         "race", "alliancetype", "racepreference", "igamestate", "fgamestate", "playerstate",
-        "playergameresult", "unitstate", "gameevent", "playerevent", "playerunitevent", "widgetevent",
+        "playergameresult", "unitstate", "eventid", "gameevent", "playerevent", "playerunitevent", "widgetevent",
         "dialogevent", "unitevent", "limitop", "unittype", "gamespeed", "placement", "startlocprio",
         "gamedifficulty", "aidifficulty", "gametype", "mapflag", "mapvisibility", "mapsetting", "mapdensity", "mapcontrol",
         "playercolor", "playerslotstate", "volumegroup", "camerafield", "blendmode", "raritycontrol",
@@ -443,6 +440,11 @@ static bool jass_samehandle(jassVar_t const *a, jassVar_t const *b) {
     return a->value == b->value && (x ? x->serial : 0) == (y ? y->serial : 0);
 }
 
+/* The type a handle was pushed with, not the `handle` variable or parameter it went through (jassref_t.type). */
+static jassType_t const *jass_objecttype(jassVar_t const *var) {
+    return var->ref && var->ref->type ? var->ref->type : var->type;
+}
+
 static bool var_eq(jassVar_t const *a, jassVar_t const *b, bool approximate) {
     switch ((a->value == NULL) + (b->value == NULL)) {
         case 2: return true;
@@ -474,16 +476,17 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b, bool approximate) {
         case jasstype_boolean: return !memcmp(a->value, b->value, sizeof(bool));
         case jasstype_code: return !memcmp(a->value, b->value, sizeof(handle_t));
         case jasstype_cfunction: return a->cfunction == b->cfunction;
-        case jasstype_handle:
+        case jasstype_handle: {
+            jassType_t const *const x = jass_objecttype(a), *const y = jass_objecttype(b);
             /* One edict, two lifetimes: a removed unit is not the unit that took its slot. */
             if (a->value == b->value || (a->ref && b->ref && a->ref->invalid && b->ref->invalid))
                 return jass_samehandle(a, b);
-            /* GetTriggerEventId() returns eventid; the constants it is compared with are its subtypes. */
-            if (a->type && b->type && jass_eventid_family(a->type->name) && jass_eventid_family(b->type->name))
-                return !memcmp(a->value, b->value, sizeof(uint32_t));
-            if (a->type != b->type) return false;
             /* Undeclared (opaque) types have no type record; unequal identities must not dereference a null type. */
-            return a->type && jass_valuehandle(a->type->name) && !memcmp(a->value, b->value, sizeof(uint32_t));
+            if (!x || !y) return false;
+            /* GetTriggerEventId() returns eventid; the constants it is compared with are its subtypes. */
+            if (x != y && !(jass_eventid_family(x->name) && jass_eventid_family(y->name))) return false;
+            return jass_valuehandle(x->name) && !memcmp(a->value, b->value, sizeof(uint32_t));
+        }
     }
     return false;
 }
@@ -1829,7 +1832,7 @@ static jassVar_t *find_global(jass_t const *j, cstring_t name) {
 bool jass_hasglobal(jass_t *vm, cstring_t name) { return find_global(vm, name) != NULL; }
 bool jass_hasnative(jass_t *vm, cstring_t name) { return find_cfunction(vm, name) != NULL; }
 
-static jassType_t const *find_type(jass_t const *j, cstring_t name) {
+jassType_t const *jass_findtype(jass_t const *j, cstring_t name) {
     FOR_LOOP(i, sizeof(jass_types)/sizeof(*jass_types)) {
         if (!strcmp(jass_types[i].name, name)) {
             return &jass_types[i];
@@ -1931,6 +1934,15 @@ static void jass_deletearray(jassArrayTable_t *table) {
     jass_free(table);
 }
 
+/* No value holds the object any more. A light handle's record used to stay behind, one for each unit, player or trigger
+ * that a native gave the script, so a map with a busy timer grew by megabytes a second. */
+static void jass_freeref(jassref_t *ref, handle_t value) {
+    if (ref->tracked_item) { jass_release_item(ref); return; }
+    if (!ref->light) jass_free(value);
+    SAFE_DELETE(ref->transient, jass_free);
+    jass_free(ref);
+}
+
 void jass_setnull(jassVar_t *var) {
     if (!var || !var->type) {
         return;
@@ -1954,16 +1966,9 @@ void jass_setnull(jassVar_t *var) {
     switch (type) {
         case jasstype_handle:
             jass_dropnumber(var); /* first: at the last one the host may still need the object */
-            if (var->ref && var->ref->refs > 0) {
-                var->ref->refs--;
-                if (!var->ref->refs && var->ref->tracked_item) jass_release_item(var->ref);
-                var->value = NULL;
-                var->ref = NULL;
-            } else {
-                SAFE_DELETE(var->value, jass_free);
-                if (var->ref) SAFE_DELETE(var->ref->transient, jass_free);
-                SAFE_DELETE(var->ref, jass_free);
-            }
+            if (var->ref && !--var->ref->refs) jass_freeref(var->ref, var->value);
+            var->value = NULL;
+            var->ref = NULL;
             break;
         case jasstype_code:
         case jasstype_cfunction:
@@ -1987,8 +1992,8 @@ bool is_handle_convertible(jassType_t const *from, jassType_t const *to) {
 /* Exact native names also work with scripts that omit a handle type declaration. */
 bool jass_handletypeis(jass_t const *j, cstring_t actual, cstring_t expected) {
     if (!strcmp(actual, expected)) return true;
-    jassType_t const *from = find_type(j, actual);
-    jassType_t const *to = find_type(j, expected);
+    jassType_t const *from = jass_findtype(j, actual);
+    jassType_t const *to = jass_findtype(j, expected);
     return from && to && is_handle_convertible(from, to);
 }
 
@@ -2085,11 +2090,11 @@ uint32_t jass_pushinteger(jass_t *j, int32_t value) {
 uint32_t jass_pushhandle(jass_t *j, handle_t value, cstring_t type) {
     JASS_ADD_STACK(j, var, jasstype_handle);
     jass_setnull(var);
-    var->type = find_type(j, type);
+    var->type = jass_findtype(j, type);
     if (value) {
         var->value = value;
         var->ref = jass_alloc(sizeof(*var->ref));
-        *var->ref = (jassref_t){ .type = var->type };
+        *var->ref = (jassref_t){ .refs = 1, .type = var->type };
     }
     return 1;
 }
@@ -2112,14 +2117,11 @@ handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type) {
 }
 
 uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type) {
-    return jass_pushidentifiedhandle(j, value, type, jass_hostserial(value, type), jass_objectnumber(value, type));
-}
-
-uint32_t jass_pushidentifiedhandle(jass_t *j, handle_t value, cstring_t type, uint32_t serial, jassNumber_t number) {
     JASS_ADD_STACK(j, var, jasstype_handle);
     jass_setnull(var);
-    var->type = find_type(j, type);
-    jassref_t ref = { .refs = 1, .serial = serial, .type = var->type, .number = number };
+    var->type = jass_findtype(j, type);
+    jassref_t ref = { .refs = 1, .serial = jass_hostserial(value, type), .number = jass_objectnumber(value, type) };
+    ref.type = var->type;
     var->ref = jass_lightref(j, value, ref);
     if (!var->ref) jass_rterror(j, "cannot allocate light handle");
     var->value = value;
@@ -2348,7 +2350,7 @@ jassFunc_t const *jass_checkcode(jass_t *j, int index) {
 
 bool jass_invalidateownedhandle(jass_t *j, int index, cstring_t type) {
     jassVar_t *var = jass_stackvalue(j, index);
-    jassType_t const *expected = find_type(j, type);
+    jassType_t const *expected = jass_findtype(j, type);
     if (!var || !var->value || !var->ref || !var->type || !expected || var->ref->invalid ||
         !is_handle_convertible(var->type, expected) || !var->ref->size || !var->ref->id) return false;
     /* All copied variables share the same ref. Retain the payload until
@@ -2367,7 +2369,7 @@ void jass_destroyownedhandle(jass_t *j, int index, cstring_t type) {
 
 handle_t jass_ownedhandletransient(jass_t *j, int index, cstring_t type, uint32_t size) {
     jassVar_t const *var = jass_stackvalue(j, index);
-    jassType_t const *expected = find_type(j, type);
+    jassType_t const *expected = jass_findtype(j, type);
     if (!var || !var->value || !var->ref || !var->type || !expected ||
         !is_handle_convertible(var->type, expected) || !var->ref->size || !var->ref->id || var->ref->invalid) return NULL;
     if (!var->ref->transient && size) {
@@ -2384,7 +2386,7 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {
     }
     /* Skip the type check for undeclared types (type == NULL). */
     if (var->type) {
-        jassType_t const *expected = find_type(j, type);
+        jassType_t const *expected = jass_findtype(j, type);
         if (expected && !is_handle_convertible(var->type, expected)) {
             fprintf(stderr, "Warning: jass_checkhandle type mismatch\n");
         }
@@ -2404,11 +2406,10 @@ cstring_t jass_handletypename(jass_t *j, int index) {
     return type ? type->name : NULL;
 }
 
-/* The type the handle was pushed with decides, not the `handle` parameter it was passed through (jassref_t.type). */
 int32_t const *jass_tovaluehandle(jass_t *j, int index) {
     jassVar_t const *var = jass_stackvalue(j, index);
-    jassType_t const *type = var->ref && var->ref->type ? var->ref->type : var->type;
-    bool value = type && (jass_valuehandle(type->name) || jass_eventid_family(type->name));
+    jassType_t const *type = jass_objecttype(var);
+    bool value = type && jass_valuehandle(type->name);
     return value && var->value && var->ref && var->ref->size >= sizeof(int32_t) ? var->value : NULL;
 }
 
@@ -2533,7 +2534,7 @@ static uint32_t jass_popmask(jass_t *j) {
     return mask;
 }
 
-static uint32_t jass_pushmask(jass_t *j, uint32_t mask) {
+uint32_t jass_pushmask(jass_t *j, uint32_t mask) {
     jassVar_t built = { 0 };
     if (!mask || mask == BZ_JASS_ALL_LANES) return jass_pushboolean(j, mask != 0);
     FOR_LOOP(k, BZ_JASS_LANES) {
@@ -2545,7 +2546,7 @@ static uint32_t jass_pushmask(jass_t *j, uint32_t mask) {
 
 /* A write in one player's context changes only that player's copy, as only that machine ran it. Locals of a
  * function called in that context are the player's alone and take a plain write (lanewrite false). */
-static void jass_assign(jass_t *j, jassVar_t *dest, jassVar_t const *src, bool lanewrite) {
+void jass_assign(jass_t *j, jassVar_t *dest, jassVar_t const *src, bool lanewrite) {
     int32_t const lane = lanewrite ? jass_currentlane() : -1;
     if (lane < 0) {
         jass_copy(j, dest, src);
@@ -2575,9 +2576,9 @@ static bool jass_hasperplayerargs(jass_t *j, uint32_t args) {
 
 /* A native given a per-player argument runs once per player, in that player's context with that player's
  * arguments, as each machine runs it, and answers per player. One that answers nothing was called to change
- * something; unless a per-player argument names the player it is for, that may be one shared object (a multiboard
- * title), which keeps the last player's value where retail keeps one per machine. Objects it makes take one set of
- * numbers, the same in every lane (jassLaneIds_t). */
+ * something; unless a per-player argument names the player it is for or a hashtable took each player's own, that may
+ * be one shared object (a multiboard title), which keeps the last player's value where retail keeps one per machine.
+ * Objects it makes take one set of numbers, the same in every lane (jassLaneIds_t). */
 static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
     uint32_t const base = j->num_stack - args - 1;
     player_t *const previous = currentplayer;
@@ -2601,7 +2602,7 @@ static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
     currentplayer = previous;
     jass_discard(j, args + 1);
     if (built.lanes) return jass_pushlanes(j, &built);
-    if (!addressed)
+    if (!addressed && !ids.kept)
         jass_perplayerlimit(name, "got a per-player argument and ran once per player; a shared object it changes "
                                   "keeps the last player's value");
     return 0;
@@ -2765,7 +2766,7 @@ static jassdict_t *jass_declare(jass_t *j, token_t const *token) {
     item->value.constant = token->flags & TF_CONSTANT;
     item->value.array = token->flags & TF_ARRAY;
     item->value.uninitialized = token->type == TT_VARDECL && !item->value.array;
-    item->value.type = find_type(j, token->primary);
+    item->value.type = jass_findtype(j, token->primary);
     item->key = token->secondary;
     return item;
 }
@@ -2780,7 +2781,7 @@ static void jass_addglobal(jass_t *j, jassdict_t *global) {
 TOKENFUNC(TYPEDEF) {
     jassType_t *type = JASSALLOC(jassType_t);
     type->name = token->primary;
-    type->inherit = find_type(j, token->secondary);
+    type->inherit = jass_findtype(j, token->secondary);
     ADD_TO_LIST(type, j->types);
 }
 
@@ -2790,11 +2791,11 @@ TOKENFUNC(FUNCTION) {
     func->name = token->primary;
     func->code = token->body;
     func->native = token->flags & TF_NATIVE;
-    func->returns = find_type(j, token->secondary);
+    func->returns = jass_findtype(j, token->secondary);
     FOR_EACH_LIST(token_t, arg, token->args) {
         jassarg_t *jarg = JASSALLOC(jassarg_t);
         jarg->name = arg->secondary;
-        jarg->type = find_type(j, arg->primary);
+        jarg->type = jass_findtype(j, arg->primary);
         PUSH_BACK(jassarg_t, jarg, func->args);
     }
     if (token->flags & TF_NATIVE) {
@@ -2925,7 +2926,7 @@ static token_t *jass_dropdeclared(jass_t const *j, token_t *program) {
     token_t * *link = &program;
     while (*link) {
         token_t *t = *link;
-        bool const known = (t->type == TT_TYPEDEF && find_type(j, t->primary)) ||
+        bool const known = (t->type == TT_TYPEDEF && jass_findtype(j, t->primary)) ||
                            (t->type == TT_GLOBAL && find_global(j, t->secondary)) ||
                            (t->type == TT_FUNCTION && find_function(j, t->primary));
         if (!known) {
@@ -3035,7 +3036,7 @@ static uint32_t jass_snapshot_identity(jass_t const *j) {
 
 uint32_t jass_programidentity(jass_t *j) { return jass_snapshot_identity(jass_root(j)); }
 
-static bool jass_snapshot_io(jassSnapshot_t *snapshot, void *data, size_t size) {
+bool jass_snapshot_io(jassSnapshot_t *snapshot, void *data, size_t size) {
     return size <= UINT32_MAX && snapshot && snapshot->transfer && snapshot->transfer(snapshot->context, data, (uint32_t)size);
 }
 
@@ -3076,12 +3077,14 @@ typedef struct jass_snapshot_handle_s {
     jassref_t *ref;
 } jassSnapshotHandle_t;
 
-/* Item pools contain only inline weights/rawcodes; the VM codec preserves their shared identity. */
+/* Item pools contain only inline weights/rawcodes, and an ability its rawcode; the VM codec preserves their shared
+ * identity. */
 static bool jass_snapshot_ownedhandle(cstring_t type) {
     static cstring_t const types[] = {
         "sound", "camerasetup", "rect", "location", "force", "gamecache", "region", "fogmodifier",
         "version", "itemtype", "attacktype", "damagetype", "weapontype", "soundtype", "pathingtype",
-        "mousebuttontype", "aidifficulty", "playerscore", "itempool", "unitpool", "trackable", "defeatcondition"
+        "mousebuttontype", "aidifficulty", "playerscore", "itempool", "unitpool", "trackable", "defeatcondition",
+        "image", "ubersplat", "ability"
     };
     FOR_LOOP(i, sizeof(types) / sizeof(*types)) if (!strcmp(type, types[i])) return true;
     return false;
@@ -3093,58 +3096,71 @@ static bool jass_snapshot_functionhandle(cstring_t type) {
     return false;
 }
 
-static jassSnapshotHandle_t *jass_snapshot_findhandle(jassSnapshot_t *snapshot, uint32_t id) {
-    jassSnapshotHandle_t *handles = snapshot->handles;
-    FOR_EACH_LIST(jassSnapshotHandle_t, item, handles) if (item->id == id) return item;
-    return NULL;
+/* Where the load keeps the object with this id, or will once it has read it. A hashtable can hold thousands of them. */
+static jassSnapshotHandle_t **jass_snapshot_findhandle(jassSnapshot_t *snapshot, uint32_t id) {
+    if (!snapshot->handles) snapshot->handles = jass_alloc(BZ_JASS_SNAPSHOT_CHAINS * sizeof(jassSnapshotHandle_t *));
+    jassSnapshotHandle_t **item = (jassSnapshotHandle_t **)snapshot->handles + id % BZ_JASS_SNAPSHOT_CHAINS;
+    while (*item && (*item)->id != id) item = &(*item)->next;
+    return item;
 }
 
 static void jass_snapshot_freehandles(jassSnapshot_t *snapshot) {
-    while (snapshot->handles) {
-        jassSnapshotHandle_t *item = snapshot->handles;
-        snapshot->handles = item->next;
-        jass_free(item);
-    }
+    jassSnapshotHandle_t **const chains = snapshot->handles;
+    FOR_LOOP(i, chains ? BZ_JASS_SNAPSHOT_CHAINS : 0) DELETE_LIST(jassSnapshotHandle_t, chains[i], jass_free);
+    SAFE_DELETE(snapshot->handles, jass_free);
+}
+
+/* What a handle is saved as: the type its object was made with, though the variable's may be wider (`handle`). The
+ * return bug can put it into a variable of another type altogether, and a load takes only that variable's then. */
+static jassType_t const *jass_snapshot_handletype(jassVar_t const *var) {
+    jassType_t const *const own = jass_objecttype(var);
+    return is_handle_convertible(own, var->type) ? own : var->type;
 }
 
 /* How a handle is written, and its host id. A retired value carries no payload, and neither do a renderer-only
  * terrain deformation and a host object the host no longer knows. VM-owned and function handles must bypass the host:
- * a host miss means stale only for host-owned domains. */
+ * a host miss means stale only for host-owned domains. What the return bug put there is no payload of this type, but
+ * the host knows its own objects: a unit that came as a widget is one. */
 static bool jass_snapshot_encoding(jassVar_t const *var, cstring_t type, uint32_t *encoding, uint32_t *id) {
+    bool const own = !strcmp(jass_objecttype(var)->name, type);
     *encoding = JASS_SNAPSHOT_HANDLE_NULL;
     if (!strcmp(type, "terraindeformation") || (var->ref && var->ref->invalid) || jass_handleended(var)) return true;
-    if (jass_valuehandle(type)) *encoding = JASS_SNAPSHOT_HANDLE_VALUE;
-    else if (jass_snapshot_ownedhandle(type) && var->ref && var->ref->size) *encoding = JASS_SNAPSHOT_HANDLE_OWNED;
-    else if (jass_snapshot_functionhandle(type)) *encoding = JASS_SNAPSHOT_HANDLE_FUNCTION;
-    else if (!jass_host.SaveHandle) {
+    if (own && jass_valuehandle(type)) *encoding = JASS_SNAPSHOT_HANDLE_VALUE;
+    else if (own && jass_snapshot_ownedhandle(type) && var->ref && var->ref->size) *encoding = JASS_SNAPSHOT_HANDLE_OWNED;
+    else if (own && jass_snapshot_functionhandle(type)) {
+        /* TODO: save what And(), Or() and Not() made. No function has its name, for which the load refused the save. */
+        if (((jassFunc_t const *)var->value)->nativefunc != jass_boolexpr_native) *encoding = JASS_SNAPSHOT_HANDLE_FUNCTION;
+        else fprintf(stderr, "JASS snapshot: And, Or and Not expressions are saved without what they do\n");
+    } else if (!jass_host.SaveHandle) {
         fprintf(stderr, "JASS snapshot: cannot encode %s handle\n", type);
         return false;
     } else if (jass_host.SaveHandle(type, var->value, id)) *encoding = JASS_SNAPSHOT_HANDLE_HOST;
     return true;
 }
 
-/* A handle's public number, which a retired one keeps too. A load checks it against the object's own, so a value whose
- * object has another number now, or none, says so: a pool's slot freed or given to the next object, or an object whose
- * number went to another. The load refused the whole save there. Only an encoded object still has a slot to read. */
+/* A handle's public number, which a retired one keeps too, with its own type. A load checks it against the object's
+ * own, so a value whose object has another number now, or none, says so: a pool's slot freed or given to the next
+ * object, or an object whose number went to another. The load refused the whole save there. Only an encoded object
+ * still has a slot to read. An object without a number has its type here when the variable's is another: a lightning
+ * bolt in a `handle` variable used to load as null. */
 static bool jass_snapshot_writenumber(jassSnapshot_t *snapshot, jassVar_t const *var, uint32_t encoding) {
-    jassref_t const *ref = var->ref;
+    jassNumber_t const number = var->ref ? var->ref->number : (jassNumber_t){ 0 };
+    jassType_t const *const type = jass_snapshot_handletype(var);
     uint32_t tag = JASS_SNAPSHOT_HANDLE_IDENTIFIED;
-    if (!ref || !ref->number.id) return true;
-    if (!ref->type) return false;
-    if (encoding == JASS_SNAPSHOT_HANDLE_HOST || encoding == JASS_SNAPSHOT_HANDLE_FUNCTION) {
-        uint32_t const *slot = jass_host.Numbers->Slot(var->value, ref->type->name);
-        if (!slot || !jass_samenumber(ref->number, (jassNumber_t){ *slot, jass_host.Numbers->Life(*slot) }))
+    if (!number.id && type == var->type) return true;
+    if (number.id && (encoding == JASS_SNAPSHOT_HANDLE_HOST || encoding == JASS_SNAPSHOT_HANDLE_FUNCTION)) {
+        uint32_t const *slot = jass_host.Numbers->Slot(var->value, type->name);
+        if (!slot || !jass_samenumber(number, (jassNumber_t){ *slot, jass_host.Numbers->Life(*slot) }))
             tag = JASS_SNAPSHOT_HANDLE_FORMER;
     }
     return jass_snapshot_io(snapshot, &tag, sizeof(tag)) &&
-        jass_snapshot_io(snapshot, (void *)&ref->number, sizeof(ref->number)) &&
-        jass_snapshot_writestr(snapshot, ref->type->name);
+        jass_snapshot_io(snapshot, (void *)&number, sizeof(number)) && jass_snapshot_writestr(snapshot, type->name);
 }
 
 /* Handles use explicit encodings: native IDs relocate through the host, while safe VM-owned payloads carry identity+bytes. */
 static bool jass_snapshot_writehandle(jassSnapshot_t *snapshot, jassVar_t const *var) {
     jassref_t *ref = var->ref;
-    cstring_t const type = ref && ref->number.id && ref->type ? ref->type->name : var->type->name;
+    cstring_t const type = jass_snapshot_handletype(var)->name;
     uint32_t encoding, id = 0;
     if (!jass_snapshot_encoding(var, type, &encoding, &id) || !jass_snapshot_writenumber(snapshot, var, encoding) ||
         !jass_snapshot_io(snapshot, &encoding, sizeof(encoding))) return false;
@@ -3189,15 +3205,16 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
     string_t name = NULL;
     if (!jass_snapshot_io(snapshot, &encoding, sizeof(encoding))) return false;
     if (encoding == JASS_SNAPSHOT_HANDLE_IDENTIFIED || encoding == JASS_SNAPSHOT_HANDLE_FORMER) {
-        identified = encoding == JASS_SNAPSHOT_HANDLE_IDENTIFIED;
+        bool const former = encoding == JASS_SNAPSHOT_HANDLE_FORMER;
         if (!jass_snapshot_io(snapshot, &number, sizeof(number)) ||
-            !jass_host.Numbers || !jass_host.Numbers->Valid(number.id) ||
+            (number.id && (!jass_host.Numbers || !jass_host.Numbers->Valid(number.id))) ||
             !jass_snapshot_readstr(snapshot, &name)) return false;
-        type = name ? find_type(j, name) : NULL;
+        identified = number.id && !former;
+        type = name ? jass_findtype(j, name) : NULL;
         SAFE_DELETE(name, jass_free);
         if (!type || !is_handle_convertible(type, var->type) ||
             !jass_snapshot_io(snapshot, &encoding, sizeof(encoding)) ||
-            !jass_snapshot_identified_ok(type->name, encoding)) return false;
+            (number.id && !jass_snapshot_identified_ok(type->name, encoding))) return false;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_NULL) {
         if (number.id) {
@@ -3206,16 +3223,16 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
             if (!var->value) return false;
             var->ref = jass_alloc(sizeof(*var->ref));
             if (!var->ref) return false;
-            *var->ref = (jassref_t){ .invalid = true, .number = number, .type = type };
+            *var->ref = (jassref_t){ .refs = 1, .invalid = true, .number = number, .type = type };
         } else var->value = NULL;
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_VALUE) {
-        if (!jass_valuehandle(var->type->name) || !(var->value = jass_alloc(sizeof(uint32_t))) ||
+        if (!jass_valuehandle(type->name) || !(var->value = jass_alloc(sizeof(uint32_t))) ||
             !jass_snapshot_io(snapshot, var->value, sizeof(uint32_t))) return false;
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
-        *var->ref = (jassref_t){ .size = sizeof(uint32_t), .type = var->type };
+        *var->ref = (jassref_t){ .refs = 1, .size = sizeof(uint32_t), .type = type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_HOST) {
@@ -3236,15 +3253,12 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
             !(var->value = (handle_t)find_function(j, name))) { SAFE_DELETE(name, jass_free); return false; }
         SAFE_DELETE(name, jass_free);
         if (identified) *jass_functionnumber(var->value) = number.id;
-        var->ref = jass_alloc(sizeof(*var->ref));
-        if (!var->ref) return false;
-        *var->ref = (jassref_t){ .refs = 1, .number = number, .type = type };
-        return true;
+        return (var->ref = jass_lightref(j, var->value, (jassref_t){ .refs = 1, .number = number, .type = type })) != NULL;
     }
     if (encoding != JASS_SNAPSHOT_HANDLE_OWNED || !jass_snapshot_ownedhandle(type->name) ||
         !jass_snapshot_io(snapshot, &id, sizeof(id)) || !id ||
         !jass_snapshot_io(snapshot, &size, sizeof(size)) || !size || size > BZ_JASS_SNAPSHOT_MAX_STRING) return false;
-    jassSnapshotHandle_t *item = jass_snapshot_findhandle(snapshot, id);
+    jassSnapshotHandle_t **const kept = jass_snapshot_findhandle(snapshot, id), *item = *kept;
     if (item) {
         if (item->size != size || !jass_samenumber(item->ref->number, number) || strcmp(item->type, type->name) ||
             !jass_snapshot_io(snapshot, item->value, size)) return false;
@@ -3258,15 +3272,15 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         return false;
     }
     item->id = id; item->size = size; item->type = type->name;
-    *item->ref = (jassref_t){ .size = size, .id = id, .number = number, .type = type };
-    ADD_TO_LIST(item, snapshot->handles);
+    *item->ref = (jassref_t){ .refs = 1, .size = size, .id = id, .number = number, .type = type };
+    *kept = item;
     var->value = item->value; var->ref = item->ref;
     jass_root(j)->next_handle_id = MAX(jass_root(j)->next_handle_id, id);
     return true;
 }
 
 /* Values carry their declared type. The presence tag distinguishes null, a value/array, lanes and unassigned locals. */
-static bool jass_snapshot_writevar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t const *var) {
+bool jass_snapshot_writevar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t const *var) {
     uint32_t present = var->lanes ? BZ_JASS_SNAPSHOT_PERPLAYER : var->value || var->_array;
     uint32_t count = jass_snapshot_arraycount(var->_array);
     JASSTYPEID base;
@@ -3296,11 +3310,11 @@ static bool jass_snapshot_writevar(jass_t *j, jassSnapshot_t *snapshot, jassVar_
     }
 }
 
-static bool jass_snapshot_readvar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t *var) {
+bool jass_snapshot_readvar(jass_t *j, jassSnapshot_t *snapshot, jassVar_t *var) {
     string_t type = NULL, text = NULL;
     uint32_t present, count;
     jassType_t const *declared;
-    if (!jass_snapshot_readstr(snapshot, &type) || !type || !(declared = find_type(j, type)) ||
+    if (!jass_snapshot_readstr(snapshot, &type) || !type || !(declared = jass_findtype(j, type)) ||
         !jass_snapshot_io(snapshot, &present, sizeof(present)) || present > BZ_JASS_SNAPSHOT_UNINITIALIZED ||
         !jass_snapshot_io(snapshot, &count, sizeof(count)) || count > BZ_JASS_SNAPSHOT_MAX_COUNT) {
         SAFE_DELETE(type, jass_free); return false;
@@ -3630,7 +3644,7 @@ bool jass_writesnapshot(jass_t *j, jassSnapshot_t *snapshot) {
             fprintf(stderr, "JASS snapshot: return-bug handle table could not be saved\n");
             return false;
         }
-    return jass_snapshot_writecoroutines(root, snapshot);
+    return jass_snapshot_writetables(root, snapshot) && jass_snapshot_writecoroutines(root, snapshot);
 }
 
 bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
@@ -3639,6 +3653,7 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
     jassdict_t *staged = NULL;
     jasscoroutine_t *coroutines = NULL;
     jassVar_t *handle_ids = NULL;
+    jassTables_t tables = { 0 };
     uint32_t buckets = 0;
     bool ok = false;
     if (root->current_coroutine || root->sync_rterror_jmp || !jass_snapshot_io(snapshot, &header, sizeof(header)) ||
@@ -3667,7 +3682,8 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
             jass_countvar(handle_ids + i, false);
         }
     }
-    if (!jass_snapshot_readcoroutines(root, snapshot, &coroutines) ||
+    if (!jass_snapshot_readtables(root, snapshot, &tables) ||
+        !jass_snapshot_readcoroutines(root, snapshot, &coroutines) ||
         header.coroutines != jass_snapshot_coroutinecount(&(jass_t){ .coroutines = coroutines })) goto done;
     FOR_EACH_LIST(jassdict_t, item, staged) {
         jassVar_t *live = find_global(root, item->key);
@@ -3683,9 +3699,12 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
         root->coroutine_tail = root->coroutine_tail->next;
     jass_freehandleids(root->handle_ids);
     root->handle_ids = handle_ids, handle_ids = NULL;
+    jass_freetables(&root->tables);
+    root->tables = tables, tables = (jassTables_t){ 0 };
     ok = true;
 done:
     jass_freehandleids(handle_ids);
+    jass_freetables(&tables);
     SAFE_DELETE(staged, jass_deletedict);
     while (coroutines) { jasscoroutine_t *next = coroutines->next; jass_free_coroutine(coroutines); coroutines = next; }
     jass_snapshot_freehandles(snapshot);
@@ -3713,6 +3732,7 @@ void jass_close(jass_t *j) {
     jass_stack_trim(root, 0);
     SAFE_DELETE(root->globals, jass_deletedict);
     jass_freehandleids(root->handle_ids);
+    jass_freetables(&root->tables);
     SAFE_DELETE(root->items, jass_free);
     DELETE_LIST(jassmissing_t, root->missing, jass_free);
     DELETE_LIST(jassChatStr_t, root->chat_strings, jass_free);

@@ -31,6 +31,8 @@ uint32_t G_JassHandleSerial(handle_t value, cstring_t type) {
     if (object) return object;
     uint32_t const board = G_MultiboardSerial(value); /* 0 for a destroyed board and for anything that is no board slot */
     if (board) return board;
+    uint32_t const table = G_HashtableSerial(value);
+    if (table) return table;
     /* G_AllocJassGroup gives a destroyed group's slot to the next CreateGroup at once; a handle that kept only the
      * pointer then added units to, and compared equal to, that next group (a trigger's stale udg_TempGroup).
      * Only a handle pushed as a group is read as one: an event id or a region token is no pointer. */
