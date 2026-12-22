@@ -117,23 +117,27 @@ TEST(wc3_ally_plans, a_spell_that_summons_shows_no_structure) {
 }
 
 /* A shop's Select User aims without an order of a unit's behind it, so its crosshair carries no icon. It would carry that
- * of the last command the player gave, if that one's name outlived it. */
+ * of the last command the player gave, if that one's name outlived it, or its icon: an order that is over is still shown
+ * for half a second, and the crosshair may be there sooner. */
 TEST(wc3_ally_plans, a_shops_crosshair_carries_no_earlier_orders_icon) {
     static UnitProfile_t const wares = { .sellItems = "spro" };
     static UnitAbilities_t const merchant = { .abilList = "Aneu" };
-    aplPack_t const kit = apl_kit("AInv,Aclf", "Aclf");
-    edict_t *shop = alloc_test_unit(MAKEFOURCC('n','g','m','e'), 64, 0);
+    FOR_LOOP(at_once, 2) {
+        aplPack_t const kit = apl_kit("AInv,Aclf", "Aclf");
+        edict_t *shop = alloc_test_unit(MAKEFOURCC('n','g','m','e'), 64, 0);
 
-    shop->s.player = PLAYER_NEUTRAL_PASSIVE, shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1;
-    shop->data.UnitProfile = &wares, shop->data.UnitAbilities = &merchant;
-    apl_button(2, "Aclf"), apl_run(1);
-    T_STREQ(apl_image(apl_seen(0).pointers[0].icon), APL_ART);
-    apl_button(2, "CmdCancel"), apl_run(10);
-    G_DeselectEntity(game.clients + 2, kit.hero), G_SelectEntity(game.clients + 2, shop);
-    apl_button(2, SHOP_SELECT_USER_COMMAND), apl_run(1);
-    T_EQ(apl_seen(0).pointers[0].interaction, WC3_POINTER_TARGETING);
-    T_EQ(apl_seen(0).pointers[0].icon, 0);
-    apl_unpack(&kit);
+        shop->s.player = PLAYER_NEUTRAL_PASSIVE, shop->spawn_time = G_Time() - SHOP_OPEN_DELAY - 1;
+        shop->data.UnitProfile = &wares, shop->data.UnitAbilities = &merchant;
+        apl_button(2, "Aclf"), apl_run(1);
+        T_STREQ(apl_image(apl_seen(0).pointers[0].icon), APL_ART);
+        apl_button(2, "CmdCancel"), apl_run(at_once ? 0 : 10);
+        G_DeselectEntity(game.clients + 2, kit.hero), G_SelectEntity(game.clients + 2, shop);
+        apl_button(2, SHOP_SELECT_USER_COMMAND), apl_run(1);
+        T_EQ(apl_seen(0).pointers[0].interaction, WC3_POINTER_TARGETING);
+        T_EQ(apl_seen(0).pointers[0].icon, 0);
+        apl_button(2, "CmdCancel"), G_DeselectEntity(game.clients + 2, shop);
+        apl_unpack(&kit);
+    }
 }
 
 /* What the ally sees of a structure of `type` that player 2 holds at 100,100: the structure on the grid under the name,
@@ -217,6 +221,37 @@ TEST(wc3_ally_plans, a_structure_put_away_is_not_in_the_next_orders_hand) {
     T_EQ(seen.count.pointers, 1); T_EQ(seen.count.ghosts, 0);
     T_NE(seen.pointers[0].model, 0); T_EQ(seen.pointers[0].interaction, WC3_POINTER_TARGETING);
     T_STREQ(apl_image(seen.pointers[0].icon), APL_ART);
+}
+
+/* An order is shown for half a second after its click. A structure needs none of that: it stands on as an ordered one, and
+ * a viewer who sees orders but no cursors has no use for the empty hand, whatever was armed a moment before. */
+TEST(wc3_ally_plans, a_placed_structure_leaves_no_hand_behind) {
+    aplSeen_t seen;
+    apl_world(), apl_choose(0, "cl_ally_cursors", false);
+    apl_builder(), apl_point(2, 64, 64), apl_run(1);
+    apl_button(2, "CmdAttack"), apl_run(1);
+    T_EQ(apl_seen(0).count.pointers, 1); T_EQ(apl_seen(0).count.ghosts, 0);
+    build_menu_selectlocation(g_edicts + 2, APL_BARRACKS), apl_run(1);
+    T_EQ(apl_seen(0).count.pointers, 1); T_EQ(apl_seen(0).count.ghosts, 1);
+    G_ClientCommand(g_edicts + 2, 3, (cstring_t[]){ "point", "64", "64" }), apl_run(1);
+    seen = apl_seen(0);
+    T_NULL(game.clients[2].menu.on_location_selected);
+    T_EQ(seen.count.pointers, 0); T_EQ(seen.count.ghosts, 1);
+}
+
+/* Its place is looked for once a tick, for all who see it, and again in the next one: it goes where the pointer goes. */
+TEST(wc3_ally_plans, a_structure_in_hand_moves_with_its_pointer) {
+    static vec2_t const places[] = { { 100, 100 }, { 900, -300 }, { -500, 700 } };
+    apl_world(), apl_builder();
+    FOR_LOOP(i, sizeof(places) / sizeof(*places)) {
+        vec2_t at = places[i];
+        aplSeen_t seen;
+        apl_point(2, at.x, at.y), apl_run(1);
+        G_SnapBuildingPoint(APL_BARRACKS, &at);
+        seen = apl_seen(0);
+        T_EQ(seen.count.ghosts, 1);
+        T_EQ(seen.ghosts[0].x, (int16_t)at.x); T_EQ(seen.ghosts[0].y, (int16_t)at.y);
+    }
 }
 
 /* A structure in hand goes with the pointer that holds it, and comes back with it. */

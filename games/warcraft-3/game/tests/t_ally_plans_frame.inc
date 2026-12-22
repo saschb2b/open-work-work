@@ -172,6 +172,23 @@ TEST(wc3_ally_plans, a_frame_carries_no_more_than_its_reader_takes) {
     T_EQ(seen.count.ghosts, MAX_PEER_GHOSTS); T_EQ(seen.count.marks, MAX_PEER_MARKS);
 }
 
+/* A queue longer than that is shown from its beginning, which is built first, and behind the structure in its player's
+ * hand, which moves while the others stand. */
+TEST(wc3_ally_plans, a_long_queue_leaves_out_its_end) {
+    vec2_t hand = { 100, 100 };
+    edict_t *worker;
+    aplSeen_t seen;
+    apl_world();
+    worker = apl_builder();
+    FOR_LOOP(i, MAX_PEER_GHOSTS + 2) T_NOT_NULL(G_CreateBuildPreview(worker, APL_BARRACKS, &(vec2_t){ i * 64.0f, 512 }));
+    apl_point(2, hand.x, hand.y), apl_run(1);
+    G_SnapBuildingPoint(APL_BARRACKS, &hand);
+    seen = apl_seen(0);
+    T_EQ(seen.count.ghosts, MAX_PEER_GHOSTS);
+    T_EQ(seen.ghosts[0].x, (int16_t)hand.x); T_EQ(seen.ghosts[0].y, (int16_t)hand.y);
+    FOR_LOOP(i, MAX_PEER_GHOSTS - 1) T_EQ(seen.ghosts[i + 1].x, (int16_t)(i * 64));
+}
+
 /* Once the selections are gone the structures go too, from the last one ordered to the one in hand, and the pointer with
  * its name stays. */
 TEST(wc3_ally_plans, a_tight_frame_keeps_the_pointer_over_the_structures) {
