@@ -1,7 +1,8 @@
 # Attack captain and allied defence, measured
 
 What 1.29.2's engine does with a computer's attack captain and with `SetDefendPlayer`, measured on 2026-12-14 (#584).
-The engine side lives in `games/warcraft-3/game/ai/g_bot.c`; the script side is in [Player AI](player-ai.md#captain-group-flee-lifecycle).
+Where the captain itself is, and what its natives answer and change, is in [its walk](player-ai-captain-walk.md).
+The engine side lives in `games/warcraft-3/game/ai/g_bot_captain.c`; the script side is in [Player AI](player-ai.md#captain-group-flee-lifecycle).
 
 ## How it was measured
 
@@ -57,22 +58,24 @@ scripted hit, first 1.5 s later to start the retreat, then once at the offset be
 | +2.05 s, assault setup delayed 0.55 s | 9.016 | 10.820 | −1575 | Attack at 11.063 |
 
 All four members attacked the shooter's point on either side of the quiet control's flag change.
-Halving speed changed progress without changing the clear time. Delaying setup changed formation too,
-so it does not isolate an absolute AI tick. These runs give no fixed delay for accepting a hit.
+Halving speed changed progress without changing the clear time: the captain runs home ahead of its group and the flag
+clears when it is within 500 of its home ([its walk](player-ai-captain-walk.md#in-a-fight)). Delaying setup changed
+formation too, so it does not isolate an absolute AI tick. These runs give no fixed delay for accepting a hit.
 
 ## Home after a cleared goal
 
 When the last enemy at the goal dies, 1.29.2 orders every member to move to the attack captain's home in the same frame
 (after 1, 3 and 4 foes alike), although the script never calls `CaptainGoHome`. Ours now walks home in
-the frame of the last kill (#1622, `G_BotCaptainKilled`, `t_captain_goal_cleared.c`). The point attack at death
-names the lost foe's last position, as the separated targets below show.
+the frame of the last kill (#1622, `G_BotCaptainKilled`, `t_captain_goal_cleared.c`), if the captain itself
+[had taken an enemy](player-ai-captain-walk.md#in-a-fight). The point attack at death names the lost foe's last
+position, as the separated targets below show.
 
 ## Order events
 
 A trigger on `EVENT_PLAYER_UNIT_ISSUED_*_ORDER` sees each captain order in 1.29.2:
 
 - at `AddAssault`, the nameless immediate order 851974, then `move` (851986) as a target order on a widget near the
-  members (scene of 3 foes: members' centre -1002,192, widget -991,233);
+  members (scene of 3 foes: members' centre -1002,192, widget -991,233), which is the captain itself;
 - `AImove` (851988) to the `CaptainAttack` goal, which then reads as the current order;
 - `attack` (851983) at one enemy's position, 3 s after the AImove and at kills (#1734);
 - `move` home, at a retreat or a cleared goal.
@@ -81,16 +84,19 @@ The original captain trace logged 851974 from killers in the frame their target 
 probe found 851974 at the end of the backswing. See [the attack completion](attack-swing-rate.md#after-the-last-hit)
 for the seated direct-attack measurements ([#1737](https://github.com/saschb2b/open-work-work/issues/1737)).
 
-Ours now fires `AImove` at `CaptainAttack` and `move` home at a retreat, a cleared goal and `CaptainGoHome`
-(`t_captain_order_events.c`). The gather at `AddAssault` remains open (#1623). The saved target widget moves
-during an assault and survives home changes. A fixed waypoint at the initial home would give scripts stale coordinates.
+Ours fires 851974 and `move` at `AddAssault` (`t_captain_group.c`), `AImove` at `CaptainAttack` and `move` home at a
+retreat, a cleared goal and `CaptainGoHome` (`t_captain_order_events.c`, #1623). The target widget of `AddAssault`'s
+`move` goes along with the captain in 1.29.2. Ours is a point where the captain stood at the order, so a script that
+keeps the widget and reads it later gets the old place.
 
 A separate seated probe distinguished the direct `AttackMoveKill` call from autonomous retargeting. The call issued one
 point `AImove` to each of three members before returning. After `CaptainAttack`, retail's first autonomous `attack` was
 to the same nearby position in three layouts with reversed enemy creation and swapped opponents. It came 1.405 s after
 the initial `AImove`. When the foe there died, the group issued `attack` at the dead foe's last point and resumed
-`AImove` to the captain's goal. A different live foe drew the next `attack` about 1.894 s later. These observations leave
-the autonomous selection and update rules open ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
+`AImove` to the captain's goal. A different live foe drew the next `attack` about 1.894 s later. The choice is the
+captain's: at a look every 0.5 s it takes an enemy within about 470 of itself
+([its walk](player-ai-captain-walk.md#in-a-fight)). Ours leaves it to the units until the captain arrives
+([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
 
 **Target loss in 1.29.2.** On an empty map, Player 1 (computer, playing, AI lumber marker 41) sent three Footmen
 from home (-900, 0) toward (400, 0) at 2.200 s. Pause two hostile Footmen at (-160, -220) and (-100, 220).

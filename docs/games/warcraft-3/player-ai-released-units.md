@@ -22,6 +22,7 @@ Plunder Isle, Player 2 a computer with one Town Hall and an AI script of the pro
 | hidden on an order | left alone | left alone |
 | on a script's `move` or `patrol` | left alone | taken |
 | on a script's `attack` at a point | left alone | left alone |
+| on the `AImove` of its [attack captain](player-ai-captain-walk.md#what-its-natives-change) (`ai-captain-pass.j`) | not measured | taken |
 | stopped, holding position, done with its order, shown or recycled | taken | taken |
 
 ### Build orders and counts
@@ -39,7 +40,8 @@ Plunder Isle, Player 2 a computer with one Town Hall and an AI script of the pro
 - A released member leaves the group at once: `CaptainGroupSize` went from 8 to 4 with four of them released.
 - A hidden member stays in the group, and so does one a script ordered home.
 - `RecycleGuardPosition` does not bring a member back. The next `AddAssault` does.
-- `AddAssault` and `AddDefenders` take hidden and walking Footmen, never released ones.
+- `AddAssault` and `AddDefenders` take hidden and walking Footmen, never released ones. Each gets 851974 and `move` on
+  the captain ([its walk](player-ai-captain-walk.md#what-its-natives-change)), a hidden one only the 851974, and stays.
 
 ### Orders of the two natives
 
@@ -98,8 +100,7 @@ Fountain, buy items, harass, send wounded units home and call Militia.
 ## Left open
 
 - After the unit that held the gathering back is released or killed, ours gathers the others on the next whole second.
-- `AddAssault` gives each unit 851974 and `move` in 1.29.2
-  ([#1623](https://github.com/saschb2b/open-work-work/issues/1623)). A hidden one gets only the 851974 and stays.
+- `AddDefenders` orders nothing in ours.
 - When members leave the group, 1.29.2 orders `AImove` for the ones that stay
   ([#1734](https://github.com/saschb2b/open-work-work/issues/1734)).
 - A Peasant that a script stops or that holds position goes back to its mine by itself (851974, `harvest`) before the

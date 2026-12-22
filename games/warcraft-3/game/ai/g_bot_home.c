@@ -4,6 +4,7 @@
  */
 #include "g_local.h"
 #include "skills/s_skills.h"
+#include "ai/bot_captain.h"
 #include "ai/bot_defend.h"
 #include "ai/bot_release.h"
 #include "ai/bot_spawn_guard.h"
@@ -41,6 +42,14 @@ static botHoming_t *G_BotHoming(edict_t const *unit, botHomingState_t state) {
     FOR_EACH_ARRAY(botHoming_t, it, bot->homing)
         if (it->unit == unit && it->spawn_time == unit->spawn_time && it->state == state) return it;
     return NULL;
+}
+
+/* The attack captain has the unit now: nothing walks it back or gathers it at the defence captain's home any more, which
+ * would pull it out of the wave. It stays the army's (G_BotArmyUnit). BZ_COMPAT_GUESS: 1.29.2 was not asked about a unit
+ * that AddAssault takes on its walk home. */
+void G_BotHomeTaken(edict_t const *unit) {
+    FOR_EACH_ARRAY(botHoming_t, it, level.bots[unit->s.player].homing)
+        if (it->unit == unit && it->spawn_time == unit->spawn_time) it->state = BOT_HOMING_HOME, it->foe = NULL;
 }
 
 /* A hit on the walk home (#1006). 1.29.2's Footman answered its first hit at once with a point attack where its

@@ -1,5 +1,5 @@
 /*
- * g_bot_captain.c -- when a computer's attack captain turns home, and what InitAssault keeps (#1621).
+ * g_bot_captain.c -- when a computer's attack captain turns home from a fight (#1621).
  *
  * 1.29.2 measured on the Plunder Isle walkback kit (docs/games/warcraft-3/player-ai-captain-measured.md, "Group
  * retreat"): four Footmen of a SetGroupsFlee AI sent with CaptainAttack at 1 to 16 enemy Footmen. The move home went
@@ -9,8 +9,7 @@
  * Against 1, 3 and 4 the group was ordered home in the frame the last enemy at the goal died (#1622), though the
  * script never called CaptainGoHome.
  */
-#include "g_local.h"
-#include "ai/bot_hit.h"
+#include "ai/bot_captain.h"
 #include "core/g_event_order.h"
 #include "skills/s_skills.h"
 
@@ -47,41 +46,31 @@ static bool G_BotRetreatEnemyNearCaptain(botCaptain_t const *captain, edict_t *e
     return false;
 }
 
-/* A live fighting unit of a player hostile to `player`, near the captain's group: what the captain weighs and fights. */
+/* A live fighting unit of a player hostile to `player`, near the captain's group: what the captain weighs. */
 static bool G_BotCaptainEnemy(botCaptain_t const *captain, player_t *player, edict_t *enemy) {
     return enemy->s.player != PLAYER_NUM(player) && G_BotRetreatEnemyCombatant(enemy) &&
         !G_GetPlayerAlliance(player, G_GetPlayerByNumber(enemy->s.player), ALLIANCE_PASSIVE) &&
         G_BotRetreatEnemyNearCaptain(captain, enemy);
 }
 
-/* InitAssault: a new, empty assault in formation that keeps the home its script set (SetCaptainHome before it). */
-void G_BotCaptainReset(botCaptain_t *captain) {
-    vec2_t home = captain->home, widget = captain->home_widget;
-    bool valid = captain->home_valid;
-    if (captain->units) gi.MemFree(captain->units);
-    if (captain->routes) gi.MemFree(captain->routes);
-    *captain = MAKE(botCaptain_t, .home = home, .home_widget = widget, .home_valid = valid, .state = BOT_CAPTAIN_FORMING);
-}
-
-/* An attack hit `unit` (G_BotFleeHit, after the damage): a member of a SetGroupsFlee player's active attack captain
- * turns the whole group home when the hostile power near it outweighs the group's. */
+/* An attack hit `unit` (G_BotFleeHit, after the damage): a member of a SetGroupsFlee player's attack captain, sent out
+ * or on its way back, turns the whole group home when the hostile power near it outweighs the group's. */
 void G_BotCaptainHit(edict_t *unit) {
     bot_t *bot = unit && unit->s.player < MAX_PLAYERS ? &level.bots[unit->s.player] : NULL;
     botCaptain_t *captain = bot ? bot->captains + BOT_CAPTAIN_ATTACK : NULL;
     player_t *player = bot ? G_GetPlayerByNumber(unit->s.player) : NULL;
     float friendly_power = 0.0f, enemy_power = 0.0f;
     bool member = false;
-    if (!captain || !(bot->flags & BOT_GROUPS_FLEE) || captain->state != BOT_CAPTAIN_ACTIVE) return;
+    if (!captain || !(bot->flags & BOT_GROUPS_FLEE) ||
+        (captain->state != BOT_CAPTAIN_ACTIVE && captain->state != BOT_CAPTAIN_RETURNING)) return;
     FOR_EACH_ARRAY(edict_t *, it, captain->units)
         member |= *it == unit, friendly_power += G_BotRetreatUnitPower(*it);
     if (!member) return;
     FILTER_EDICTS(enemy, G_BotCaptainEnemy(captain, player, enemy))
         enemy_power += G_BotRetreatUnitPower(enemy);
     if (friendly_power > 0.0f && enemy_power > friendly_power * BOT_GROUP_FLEE_POWER_RATIO)
-        G_BotCaptainBeginRetreat(captain);
+        G_BotCaptainReturn(bot, NULL, BOT_CAPTAIN_RETREATING);
 }
-
-void G_BotCaptainGoHome(player_t *player) { G_BotCaptainReturn(player, NULL); }
 
 /* A captain member retains its route while fighting. Direct attacks and replacement orders do not own it. */
 static bool captain_fighting(edict_t *unit, edict_t const *dead, uint32_t order) {
@@ -113,15 +102,15 @@ static void captain_lost_target(botCaptain_t *cap, edict_t *dead, edict_t **lost
 
 /* Remember which point attacks we issued. An independent attack-move can be fighting the same foe.
  * The attack ability resumes the retained route, which can differ from the group goal. */
-static void captain_after_kill(botCaptain_t *cap, player_t *player, edict_t *dead) {
+static void captain_after_kill(bot_t *bot, edict_t *dead) {
+    botCaptain_t *cap = &bot->captains[BOT_CAPTAIN_ATTACK];
     uint32_t const count = ARRAY_COUNT(cap->units);
     edict_t *local[16], **lost = count <= sizeof(local) / sizeof(*local) ? local : gi.MemAlloc(count * sizeof(*lost));
     vec2_t const goal = cap->goal;
     captain_lost_target(cap, dead, lost);
     bool const active = count == ARRAY_COUNT(cap->units) && cap->state == BOT_CAPTAIN_ACTIVE;
     if (active && Vector2_distance(&goal, &cap->goal) == 0) {
-        bool left = false;
-        FILTER_EDICTS(enemy, !left && G_BotCaptainEnemy(cap, player, enemy)) left = true;
+        bool const left = G_BotCaptainHasFoe(cap);
         FOR_LOOP(i, count) {
             edict_t *unit = cap->units[i];
             if (lost[i] == unit && captain_fighting(unit, dead, G_OrderId("attack"))) {
@@ -132,26 +121,21 @@ static void captain_after_kill(botCaptain_t *cap, player_t *player, edict_t *dea
                     G_GetIssuedOrderId(unit) == G_OrderId("AImove") ? unit : NULL;
             }
         }
-        if (!left) G_BotCaptainReturn(player, lost);
+        if (!left) G_BotCaptainReturn(bot, lost, BOT_CAPTAIN_RETREATING);
     }
     if (lost != local) gi.MemFree(lost);
 }
 
-/* A unit died (unit_die, its life already 0): an attack captain sent at a goal whose group had it as a hostile
- * neighbour, and has none left, walks home in this frame. Runs on every death, so a captain not on an attack goal
- * costs one look. */
+/* A unit died (unit_die, its life already 0): an attack captain on its way or at its goal that had it for an enemy, and
+ * has none left where it stands, runs home in this frame with CaptainRetreating true. One sent with AttackMoveKill goes
+ * on while its target lives. Runs on every death, so a captain that is not out costs one look. */
 void G_BotCaptainKilled(edict_t *dead) {
     if (!dead || !(dead->svflags & SVF_MONSTER)) return;
     FOR_LOOP(i, MAX_PLAYERS) {
-        botCaptain_t *captain = level.bots[i].captains + BOT_CAPTAIN_ATTACK;
-        player_t *player;
-        if (!level.bots[i].vm || captain->state != BOT_CAPTAIN_ACTIVE || dead->s.player == i ||
-            Vector2_distance(&captain->goal, &captain->home) < 1.0f)
-            continue;
-        player = G_GetPlayerByNumber(i);
-        if (G_GetPlayerAlliance(player, G_GetPlayerByNumber(dead->s.player), ALLIANCE_PASSIVE) ||
-            !G_BotRetreatEnemyNearCaptain(captain, dead))
-            continue;
-        captain_after_kill(captain, player, dead);
+        bot_t *bot = &level.bots[i];
+        botCaptain_t const *captain = &bot->captains[BOT_CAPTAIN_ATTACK];
+        if (!bot->vm || captain->state != BOT_CAPTAIN_ACTIVE || dead->s.player == i || !G_BotCaptainNear(captain, dead) ||
+            G_GetPlayerAlliance(G_GetPlayerByNumber(i), G_GetPlayerByNumber(dead->s.player), ALLIANCE_PASSIVE)) continue;
+        captain_after_kill(bot, dead);
     }
 }

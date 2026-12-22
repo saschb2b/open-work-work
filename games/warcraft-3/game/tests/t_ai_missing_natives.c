@@ -73,9 +73,10 @@ TEST(wc3_ai_natives, every_registered_native_runs_to_the_next_sleep) {
     T_ASSERT(mn_run("test_missing_natives.ai", NULL));
 }
 
-/* common.ai's SuicideOnUnits is SuicideOnPlayer without the buildings: the wave takes the player's units. */
+/* common.ai's SuicideOnUnits is SuicideOnPlayer without the buildings: the wave goes for the player's units, with an
+ * AImove to where the captain's target stands. */
 TEST(wc3_ai_natives, suicide_player_units_attacks_units_and_passes_buildings) {
-    bot_t *bot = level.bots + MN_BOT;
+    botCaptain_t const *captain = level.bots[MN_BOT].captains + BOT_CAPTAIN_ATTACK;
     player_t *player = &game.clients[MN_BOT].ps;
     edict_t *first = mn_unit(MN_FOOT, 0, 0, MN_BOT), *second = mn_unit(MN_FOOT, 32, 0, MN_BOT);
     edict_t *hall = mn_building(128, 0, MN_FOE), *enemy = mn_unit(MN_FOOT, 512, 0, MN_FOE);
@@ -83,18 +84,22 @@ TEST(wc3_ai_natives, suicide_player_units_attacks_units_and_passes_buildings) {
 
     mn_unit(MN_FOOT, 2000, 2000, PLAYER_NEUTRAL_AGGRESSIVE); /* the script also asks CreepsOnMap */
     T_ASSERT(mn_run("test_suicide_player_units.ai", NULL));
-    T_EQ(bot->captains[BOT_CAPTAIN_ATTACK].state, BOT_CAPTAIN_ACTIVE);
-    T_EQ(first->goalentity, enemy);
-    T_EQ(second->goalentity, enemy);
-    T_ASSERT(first->currentmove && first->currentmove->proc == CAbilityAttack);
+    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
+    T_EQ(captain->target, enemy);
+    T_FEQ(captain->goal.x, enemy->s.origin2.x, 0.001f);
+    T_EQ(G_GetCurrentOrderId(first), G_OrderId("AImove"));
+    T_EQ(G_GetCurrentOrderId(second), G_OrderId("AImove"));
+    T_FEQ(first->orders->attackmove_origin.x, enemy->s.origin2.x, 0.001f);
 
     /* The building is the nearer target, and SuicidePlayer, which takes buildings too, picks it. */
     T_ASSERT(G_BotSuicidePlayer(player, MN_FOE, false));
-    T_EQ(first->goalentity, hall);
+    T_EQ(captain->target, hall);
+    T_FEQ(first->orders->attackmove_origin.x, hall->s.origin2.x, 0.001f);
 
     /* With no unit left the wave goes to the staged point rather than at the building. */
     enemy->health.value = 0;
     T_ASSERT(mn_run("test_suicide_player_units.ai", &stage));
+    T_NULL(captain->target);
     T_NOT_NULL(first->goalentity);
     T_ASSERT(first->goalentity != hall);
     T_EQ(first->orders->attackmove_waypoint, first->goalentity);
@@ -128,8 +133,8 @@ TEST(wc3_ai_natives, attack_move_xy_sends_the_attack_captain_to_the_point) {
     T_ASSERT(Vector2_distance(&second->s.origin2, &point) < far2 - 100.0f);
 }
 
-/* A retreating captain is going home: like AttackMoveKill, the point order must not turn it around. */
-TEST(wc3_ai_natives, attack_move_xy_leaves_a_retreating_captain_alone) {
+/* 1.29.2's AttackMoveXY calls a retreating captain and its group back, as CaptainAttack and AttackMoveKill do. */
+TEST(wc3_ai_natives, attack_move_xy_turns_a_retreating_captain_round) {
     player_t *player = &game.clients[MN_BOT].ps;
     botCaptain_t *captain = level.bots[MN_BOT].captains + BOT_CAPTAIN_ATTACK;
     edict_t *unit = mn_unit(MN_FOOT, 0, 0, MN_BOT);
@@ -138,14 +143,14 @@ TEST(wc3_ai_natives, attack_move_xy_leaves_a_retreating_captain_alone) {
     G_BotCreateCaptains(player);
     G_BotInitAssault(player);
     T_ASSERT(G_BotAddAssault(player, 1, MN_FOOT));
-    G_BotSetCaptainHome(player, 1, 4000, 4000); /* far from the unit, or the retreat ends as arrived this frame */
+    G_BotSetCaptainHome(player, 1, 4000, 4000); /* far from the captain, or its retreat ends as arrived this frame */
     captain->state = BOT_CAPTAIN_RETREATING;
     G_BotRunFrame();
     T_NOT_NULL(level.bots[MN_BOT].vm);
     T_ASSERT(!jass_rterror_pending(level.bots[MN_BOT].vm));
-    T_EQ(captain->state, BOT_CAPTAIN_RETREATING);
-    T_NULL(unit->orders->attackmove_waypoint);
-    T_ASSERT(Vector2_distance(&captain->goal, &MAKE(vec2_t, 512, 256)) > 1.0f);
+    T_EQ(captain->state, BOT_CAPTAIN_ACTIVE);
+    T_NOT_NULL(unit->orders->attackmove_waypoint);
+    T_ASSERT(Vector2_distance(&captain->goal, &MAKE(vec2_t, 512, 256)) < 1.0f);
 }
 
 /* common.ai's UnsummonAll (n07_rainbow.ai): one building after another until GetBuilding has none to give. */

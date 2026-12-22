@@ -278,9 +278,11 @@ walkable cell beside the trees even when the requested point is blocked. Patrol 
 the order. `ai_stand` tells `G_BotIdleCast` when a Hero cast on its own, so a scripted spell with the same order
 ID does not cause a return.
 
-`G_BotStart` gives both captains the default home (`G_BotTownHome`: the middle of the first town's hall and its mine).
-`G_BotSetCaptainHome` keeps this point for gathering and places `home_widget` once with
-`G_FindUnitUnstuckPosition`. With no hall and mine the AI has no home and nothing walks.
+`G_BotStart` gives both captains their default homes (`G_BotTownHome` in `ai/g_bot_captain_home.c`): the defence captain,
+where new units walk, the middle of the main hall and its mine, and the attack captain
+[a place behind the hall](player-ai-captain-walk.md#its-home-without-setcaptainhome). `G_BotSetCaptainHome` keeps the
+point for gathering and places `home_widget` once with `G_FindUnitUnstuckPosition`. With no hall and mine the defence
+captain has no home and nothing walks.
 The stock `common.ai` calls `CreateCaptains` during `StandardAI`. Clearing their orders and membership erased
 both destinations, so `G_BotCreateCaptains` must initialise the town home again. The old `test_idle.ai`
 fixture skipped that call. `test_create_captains.ai` exercises it.

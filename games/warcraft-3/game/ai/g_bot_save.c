@@ -40,22 +40,23 @@ static bool bot_ref(botSave_t *io, edict_t **ent) {
 
 static bool bot_captain(botSave_t *io, botCaptain_t *cap) {
     BOT_ARRAY(cap->units);
-    FOR_LOOP(i, ARRAY_COUNT(cap->units)) if (!bot_ref(io, &cap->units[i])) return false;
-    BOT_ARRAY(cap->routes);
-    FOR_EACH_ARRAY(botCaptainRoute_t, route, cap->routes) {
-        if (!bot_ref(io, &route->unit)) return false;
-        BOT_FIELD(route->destination);
-        BOT_FIELD(route->partial);
-    }
+    FOR_LOOP(i, ARRAY_COUNT(cap->units)) if (!bot_ref(io, &cap->units[i]) || !cap->units[i]) return false;
+    BOT_FIELD(cap->claimed);
+    BOT_FIELD(cap->desired);
+    BOT_FIELD(cap->full);
+    BOT_FIELD(cap->called);
+    BOT_FIELD(cap->home_valid);
+    BOT_FIELD(cap->fresh);
+    BOT_FIELD(cap->engaged);
     BOT_FIELD(cap->home);
     BOT_FIELD(cap->goal);
     BOT_FIELD(cap->home_widget);
-    BOT_FIELD(cap->position);
-    BOT_FIELD(cap->position_valid);
-    BOT_FIELD(cap->home_valid);
-    BOT_FIELD(cap->desired);
+    BOT_FIELD(cap->at);
+    BOT_FIELD(cap->pace);
+    if (!bot_ref(io, &cap->target)) return false;
+    BOT_FIELD(cap->born);
     BOT_FIELD(cap->state);
-    return (uint32_t)cap->state <= BOT_CAPTAIN_RETREATING;
+    return cap->claimed <= ARRAY_COUNT(cap->units) && (uint32_t)cap->state <= BOT_CAPTAIN_RETREATING;
 }
 
 static bool bot_homing(botSave_t *io, botHoming_t *list, uint32_t count) {

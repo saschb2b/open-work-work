@@ -318,7 +318,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 175 saves the attack rate a running cooldown was set for (native 315). */
 /* Browser version 176 saves a takeoff's hold, a burning Mana Flare's cast and a `stop` queued by its id (native 316). */
 /* Browser version 177 saves a unit on its way out of a hold (native 317). */
-static uint32_t const save_version = 177;
+/* Browser version 178 saves where a computer's attack captain is and what it goes for (native 318). */
+static uint32_t const save_version = 178;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -572,7 +573,8 @@ static uint32_t const save_version = 177;
 /* Version 315 adds unitState_t.attack_rate: the attack rate a running cooldown was set for (#3280). */
 /* Version 316 saves a takeoff's hold (CAST_RISE), a burning Mana Flare's cast and a `stop` queued by its id (#3293). */
 /* Version 317 registers cargo_leave_think: a unit on its way out of a hold (#3286). */
-static uint32_t const save_version = 317;
+/* Version 318 saves botCaptain_t's at, pace, target, full, called, fresh and engaged: a captain on its way (#2139). */
+static uint32_t const save_version = 318;
 
 #endif
 

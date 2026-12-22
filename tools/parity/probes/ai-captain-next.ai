@@ -1,0 +1,69 @@
+// Imported by ai-captain-next.j. The answers go out as lumber: the size times 100 and one bit for each native. InitAI
+// is left out because its StopGathering makes new units walk home by themselves.
+globals
+    real cn_x = 0.0
+    real cn_y = 0.0
+endglobals
+
+function answers takes nothing returns nothing
+    local integer n
+    loop
+        set n = 100 * CaptainGroupSize()
+        if CaptainIsHome() then
+            set n = n + 1
+        endif
+        if CaptainAtGoal() then
+            set n = n + 2
+        endif
+        if CaptainRetreating() then
+            set n = n + 4
+        endif
+        if CaptainInCombat(true) then
+            set n = n + 8
+        endif
+        if CaptainIsFull() then
+            set n = n + 16
+        endif
+        if CaptainIsEmpty() then
+            set n = n + 32
+        endif
+        call SetPlayerState(ai_player, PLAYER_STATE_RESOURCE_LUMBER, n)
+        call Sleep(0.1)
+    endloop
+endfunction
+
+function main takes nothing returns nothing
+    local integer c
+    set ai_player = Player(GetAiPlayer())
+    call SetMeleeAI()
+    call CreateCaptains()
+    set cn_x = GetStartLocationX(GetPlayerStartLocation(ai_player))
+    set cn_y = GetStartLocationY(GetPlayerStartLocation(ai_player))
+    call SetCaptainHome(3, cn_x - 500.0, cn_y + 250.0)
+    call StartThread(function answers)
+    loop
+        if CommandsWaiting() > 0 then
+            set c = GetLastCommand()
+            if c == 1 then
+                call InitAssault()
+                call AddAssault(3, 'hfoo')
+            elseif c == 2 then
+                call CaptainAttack(cn_x - 2300.0, cn_y + 450.0)
+            elseif c == 3 then
+                call CaptainGoHome()
+            elseif c == 4 then
+                call AttackMoveXY(R2I(cn_x) - 2300, R2I(cn_y) + 450)
+            elseif c == 5 then
+                call SuicidePlayer(Player(0), false)
+            elseif c == 6 then
+                call CaptainAttack(cn_x - 1700.0, cn_y + 400.0)
+            elseif c == 8 then
+                call InitAssault()
+                call CaptainGoHome()
+                call TeleportCaptain(cn_x - 500.0, cn_y + 250.0)
+            endif
+            call PopLastCommand()
+        endif
+        call Sleep(0.1)
+    endloop
+endfunction

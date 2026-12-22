@@ -254,6 +254,11 @@ Version 282 (browser 142) keeps each inventory's newest-first item acquisition o
 it in a transfer makes it newest. Rearrangement carries an item's place in that order to its new slot. On a primary
 weapon hit, a running AI uses the saved order to decide which potion to try first.
 
+Version 318 (browser 178) saves the place, pace and target of a computer's attack captain, whether its group is full or
+has new members to order, whether it has been out yet and whether it has an enemy in reach
+([the captain's walk](player-ai-captain-walk.md), #2139).
+Regression: `wc3_bot_save.a_captain_on_its_way_goes_on_after_a_load`.
+
 Version 317 (browser 177) registers `cargo_leave_think`, a unit on its way out of a hold with the time it is due
 ([unload](transport-script-orders.md#unload), #3286).
 Regression: `wc3_hold_unload_order.a_save_keeps_the_units_on_their_way_out`.
