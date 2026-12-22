@@ -1038,6 +1038,10 @@ its `SV_CheckTimeouts` runs after `SV_ReadPackets`, so the guests' packets queue
 the same as a busy machine: (4)WarChasers' guest left this way before the fix (#695). `tools/lan_pair.py --guest
 native --slow-host 15` freezes the host (SIGSTOP) for 15 s once every guest is on its plaque and checks that they
 wait and spawn; with the 10 s limit on the plaque the guest logs `Connection to host timed out.`
+A client never gives up a server of its own, on loopback, while that runs. When the whole process stood still for more
+than 10 s, as on a computer that hangs, the client's next frame comes before the server's: unless a snapshot was waiting,
+a host or a single player landed in the menu ("You were disconnected from the game.") and the game ran on without them,
+in three of four tries with 12 s of SIGSTOP (`process_client_session.a_stall_does_not_end_ones_own_game`).
 `SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
 timeout and a `disconnect` (the window closed, Quit) both leave the slot waiting (`rejoinSlot_t.away`) for
 `sv_rejoin_minutes` (default 10, archived). The game hears `ge->PlayerConnection(player, PLAYER_CONNECTION_LOST,

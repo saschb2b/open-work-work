@@ -2953,10 +2953,13 @@ void CL_SendCmd(void) {
 }
 
 /* A host loading the map, and a saved game after it, sends nothing until it is done: on a busy or slow machine that
- * passed 10 s and every guest left the starting game (#883). On the loading plaque a guest waits as the plaque does. */
+ * passed 10 s and every guest left the starting game (#883). On the loading plaque a guest waits as the plaque does.
+ * A server of the client's own cannot be gone while it runs. Its silence is this process standing still, as when the
+ * computer hangs, and the client's next frame comes before the server's: a host and a single player lost their game. */
 static bool CL_HostTimedOut(void) {
     uint32_t const limit = cls.disable_screen ? CL_LOADING_TIMEOUT_MSEC : CL_TIMEOUT_MSEC;
-    return cls.state >= ca_connected && cl_last_packet_time && cl_realtime - cl_last_packet_time > limit;
+    return cls.state >= ca_connected && cl_last_packet_time && cl_realtime - cl_last_packet_time > limit &&
+           !(cls.netchan.remote_address.type == NA_LOOPBACK && SV_IsActive());
 }
 
 static void CL_CheckTimeout(void) {

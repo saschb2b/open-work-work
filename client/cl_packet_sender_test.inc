@@ -64,3 +64,28 @@ TEST(client_session, another_machine_does_not_stand_in_for_a_silent_host) {
     T_ASSERT(!CL_HostTimedOut());
     cls = old_cls, cl_last_packet_time = old_time, cl_realtime = old_real;
 }
+
+/* The server of one's own game runs on in this process, however long the whole process stood still because the computer
+ * hung. The client gave it up before the first frame after that: its player stood in the menu while the game ran on. */
+TEST(process_client_session, a_stall_does_not_end_ones_own_game) {
+    struct client_static old_cls = cls;
+    uint32_t const old_time = cl_last_packet_time, old_real = cl_realtime;
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t from;
+    memset(&cls, 0, sizeof(cls));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    Cmd_ExecuteString("lobby_start_local Maps/Transport.w3m"); /* the single-player lobby: no UDP port */
+    T_ASSERT(SV_IsActive());
+    cls.state = ca_active;
+    cl_last_packet_time = 1000, cl_realtime = cl_last_packet_time + 60 * 60 * 1000;
+    T_ASSERT(!CL_HostTimedOut());
+    SV_Shutdown();
+    T_ASSERT(!SV_IsActive());
+    T_ASSERT(CL_HostTimedOut()); /* one that ended without a word is still given up */
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
+    Cvar_Set("map", "");
+    cls = old_cls, cl_last_packet_time = old_time, cl_realtime = old_real;
+}

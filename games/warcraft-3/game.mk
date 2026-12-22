@@ -567,6 +567,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-lan-expiry.xml" TEST_JUNIT_SUITE="test-wc3-lan-expiry" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.lan_expiry*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-quit-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-quit-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.quit*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-lan-broadcast.xml" TEST_JUNIT_SUITE="test-wc3-lan-broadcast" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.lan_broadcast*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-own-game-stall.xml" TEST_JUNIT_SUITE="test-wc3-own-game-stall" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.a_stall*'
 
 .PHONY: test-jass-build
 test-jass-build: $(JASS_LIB)
