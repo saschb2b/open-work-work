@@ -15,6 +15,7 @@
 #include "player/widget_selection.h"
 #include "player/script_selection.h"
 #include "skills/rally_click.h"
+#include "skills/s_cargo_query.h"
 #include "skills/s_skills.h"
 #include "skills/train_group.h"
 #include "jass/jass.h"
@@ -2286,7 +2287,7 @@ CLIENTCOMMAND(CargoUnload) {
     slot = atoi(argv[1]);
     if (!G_UnitCanControl(client, transport) || slot < 0) return;
     if (!hold || (uint32_t)slot >= hold->count) return;
-    S_CargoUnloadAt(transport, (uint32_t)slot);
+    S_CargoIconClicked(transport, (uint32_t)slot);
 }
 
 CLIENTCOMMAND(CancelTrain) {

@@ -39,10 +39,33 @@ to 100 between centres and took the Footman 1.3 s after it got there; ours takes
 
 ## Unload
 
-`IssueTargetOrder(zeppelin, "unload", unit)` (852047) on a carried unit answers true and fires the transport's event;
-a step later (0.01 s in retail) the unit fires `stop` and stands beside the transport, which does not move. The
-transport's current order then reads none. `CAbilityCargoDrop` answers it (`drop_order_unit`) with a one-think move,
-`cargo_move_unload_unit`, so the unit's event follows the transport's.
+`IssueTargetOrder(holder, "unload", unit)` (852047) lets one unit out of a Zeppelin, an Orc Burrow, an Entangled Gold
+Mine or, as a corpse, a Meat Wagon. Measured with `tools/parity/probes/hold-unload-order.j`
+([#3286](https://github.com/saschb2b/open-work-work/issues/3286)):
+
+- it answers true and raises the holder's target event, which reads `unload`. The order is over inside the call and the
+  holder stops what it did. One that had an order attacks nobody by itself afterwards. A Burrow that fought on its own
+  fights on;
+- a step later (0.01 s) the unit has its `stop`, which reads `stop`, and is out. A corpse has no event;
+- several units wait for each other, in the order they were named: the hold's `Dur` lies between two of them, 0.5 s for
+  a Zeppelin and a Meat Wagon and nothing for a Burrow. An order given once nobody waits takes effect at once;
+- an `attack` or a `move` given in between goes on while they leave, each at the holder's place of that moment. Only a
+  `stop` keeps those who still wait aboard, `holdposition` does not;
+- `PauseUnit` on a Zeppelin keeps them aboard as well, also after the unpause. A paused Burrow's Peons leave all the same
+  (`tools/parity/probes/hold-unload-pause.j`). Only these two are measured. Ours lets the units out of every paused
+  holder that cannot move;
+- a second `unload` at a unit that waits is refused, without an event;
+- Stand Down on top of it gives a waiting Peon one `stop` and the others two;
+- at a unit that is not aboard it is [an event and nothing else](bare-orders.md#ids-without-a-name).
+
+A click on a passenger's icon in the info panel (`tools/parity/probes/input-cargo-slot.j`) raises the same target event
+and lets the unit out the same way, but the holder's own order stays: a Burrow went on attacking, a Zeppelin flying. The
+event reads that order.
+
+`G_NamelessTargetOrder` (`units/bare_order.c`) takes the order and `S_CargoLetOut` (`skills/s_cargo_leave.c`) puts the
+unit on its way: one thinker for each waiting unit, `cargo_leave_think`, which holds when it is due and is saved. The
+click goes through `S_CargoIconClicked`. Before, a Burrow refused the order, only the last unit named left, the next
+order kept it aboard and a click raised no event. Test: `games/warcraft-3/game/tests/t_hold_unload_order.c`.
 
 ## Unload all
 

@@ -10,4 +10,11 @@ uint32_t S_CargoUnloadInterval(edict_t *transport); /* s_cargo.c: ms between two
 void S_CargoBurrowsOrder(edict_t *clent, cstring_t order); /* s_cargo_drop_all.c: a Burrow button, by its order */
 bool S_CorpseCargoTargetValid(edict_t *transport, edict_t *target); /* s_cargo.c: may Get Corpse take it now? */
 
+/* s_cargo_leave.c: one unit let out on its own, by a script's "unload" at it or a click on its icon. */
+bool S_CargoLetOut(edict_t *holder, edict_t *unit);
+bool S_CargoIsLeaving(edict_t *holder, edict_t const *unit);
+void S_CargoKeepAboard(edict_t *holder);
+void S_CargoHolderPaused(edict_t *holder);
+void S_CargoIconClicked(edict_t *holder, uint32_t slot);
+
 #endif

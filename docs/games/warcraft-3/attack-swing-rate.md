@@ -254,8 +254,7 @@ The test puts the change after the hit.
   (`unitState_t.attack_rate`, saved) and rescales them, with the `wait` of the attack's move.
   `G_RecomputeHeroStats` (agility) and the timed-buff helpers call it at the moment of the change, inside a frame too
   (`level.timer_at`). `G_RunEntity` calls it once a frame for the rest: items, auras, research and buffs that end.
-- `cargo_update_burrow_attacks` calls `S_AttackCooldownScaled` with the Burrow's factor. The probe's `unload` case is
-  about another gap ([Orc Burrows](orc-burrows.md#cargo-and-attack-timing)).
+- `cargo_update_burrow_attacks` calls `S_AttackCooldownScaled` with the Burrow's factor.
 
 Test: `games/warcraft-3/game/tests/t_running_cooldown.c`.
 
